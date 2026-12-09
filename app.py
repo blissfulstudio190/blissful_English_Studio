@@ -22,6 +22,14 @@ CLIENT=os.environ.get('TOSS_CLIENT_KEY',''); SECRET=os.environ.get('TOSS_SECRET_
 DEMO=not(CLIENT and SECRET); ADMIN=os.environ.get('ADMIN_KEY','')
 PREVIEW_ADMIN_HASH='9e641b7866f3ad94a3f8738261fa94f7af6deb0f506aa9353750c6ace7c3f685'
 PUBLIC=os.environ.get('PUBLIC_DEPLOYMENT')=='1' or not DEMO
+# A Render demo must never be publicly accessible without a separate access key.
+STAGING=os.environ.get('STAGING_MODE')=='1' or (os.environ.get('RENDER')=='true' and not PUBLIC)
+STAGING_KEY=os.environ.get('STAGING_KEY','')
+if STAGING:
+    if PUBLIC or not DEMO: raise RuntimeError('Staging cannot use public mode or payment keys.')
+    if len(STAGING_KEY)<24 or len(ADMIN)<20 or len(os.environ.get('SESSION_SECRET',''))<32 or STAGING_KEY==ADMIN: raise RuntimeError('Configure separate strong STAGING_KEY, ADMIN_KEY and SESSION_SECRET.')
+    if hashlib.sha256(ADMIN.encode()).hexdigest()==PREVIEW_ADMIN_HASH: raise RuntimeError('Replace preview admin password.')
+    if Path(DB).name!='staging.sqlite3': raise RuntimeError('Staging requires a separate staging.sqlite3 database.')
 if PUBLIC and (len(ADMIN)<20 or hashlib.sha256(ADMIN.encode()).hexdigest()==PREVIEW_ADMIN_HASH): raise RuntimeError('Set a strong unique ADMIN_KEY (20+ characters) before public deployment.')
 BASE_URL=os.environ.get('PUBLIC_BASE_URL','').rstrip('/')
 SMTP_HOST=os.environ.get('SMTP_HOST',''); SMTP_PORT=int(os.environ.get('SMTP_PORT','587'))
@@ -40,7 +48,7 @@ if PUBLIC:
 SESSION_KEY=os.environ.get('SESSION_SECRET','')
 if PUBLIC and len(SESSION_KEY)<32: raise RuntimeError('Set a persistent random SESSION_SECRET (32+ characters).')
 app.secret_key=SESSION_KEY or secrets.token_hex(32)
-app.config.update(SESSION_COOKIE_HTTPONLY=True,SESSION_COOKIE_SAMESITE='Lax',SESSION_COOKIE_SECURE=PUBLIC,PERMANENT_SESSION_LIFETIME=timedelta(hours=12))
+app.config.update(SESSION_COOKIE_HTTPONLY=True,SESSION_COOKIE_SAMESITE='Lax',SESSION_COOKIE_SECURE=(PUBLIC or STAGING),PERMANENT_SESSION_LIFETIME=timedelta(hours=12))
 ATTEMPTS=defaultdict(deque)
 def throttled(kind):
     q=ATTEMPTS[(kind,request.remote_addr)]; t=time.monotonic()
@@ -170,6 +178,19 @@ def accept_policies():
         if not r: return error('Sign in first.',401)
         c.execute('UPDATE students SET policy_version=?,consented_at=? WHERE id=?',(POLICY_VERSION,time.time(),r['id']))
         return jsonify(student=dict(student(c)))
+
+@app.get('/healthz')
+def staging_health():
+    return 'OK', 200
+
+@app.before_request
+def staging_access():
+    if not STAGING or (request.path=='/healthz' and request.method in ('GET','HEAD')):
+        return None
+    credentials=request.authorization
+    if credentials and credentials.type=='basic' and credentials.username=='studio' and hmac.compare_digest((credentials.password or '').encode(),STAGING_KEY.encode()):
+        return None
+    return 'Private test site. Sign in to continue.', 401, {'WWW-Authenticate':'Basic realm="Blissful English Studio test"', 'Cache-Control':'no-store'}
 
 @app.before_request
 def protect_posts():
@@ -352,7 +373,7 @@ def board_delete():
 
 @app.after_request
 def headers(resp):
-    if PUBLIC: resp.headers['Strict-Transport-Security']='max-age=31536000'
+    if PUBLIC or STAGING: resp.headers['Strict-Transport-Security']='max-age=31536000'
     resp.headers['X-Content-Type-Options']='nosniff';resp.headers['Referrer-Policy']='no-referrer';resp.headers['Cache-Control']='no-store';resp.headers['X-Frame-Options']='DENY'
     return resp
 @app.route('/')
