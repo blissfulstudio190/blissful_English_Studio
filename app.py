@@ -1,0 +1,683 @@
+"""English lesson booking starter. Run behind HTTPS in production."""
+from io import BytesIO
+from PIL import Image
+import os, sqlite3, secrets, hmac, re, base64, json, hashlib, time, smtplib, ssl
+from email.message import EmailMessage
+from pathlib import Path
+from urllib.parse import urlsplit
+from collections import defaultdict, deque
+from datetime import datetime, date, timedelta
+from zoneinfo import ZoneInfo
+from contextlib import contextmanager
+from urllib.request import Request, urlopen
+from urllib.error import HTTPError
+from flask import Flask, request, jsonify, redirect, send_from_directory, session
+
+os.umask(0o077)
+app=Flask(__name__,static_folder='static')
+app.config['MAX_CONTENT_LENGTH']=3*1024*1024
+KST=ZoneInfo('Asia/Seoul'); PRICES={50:48000,100:90000}; VALID_DURATIONS={30,50,60,90,100,120}
+DB=os.environ.get('BOOKING_DB',os.path.join(os.path.dirname(__file__),'bookings.sqlite3'))
+CLIENT=os.environ.get('TOSS_CLIENT_KEY',''); SECRET=os.environ.get('TOSS_SECRET_KEY','')
+DEMO=not(CLIENT and SECRET); ADMIN=os.environ.get('ADMIN_KEY','')
+PREVIEW_ADMIN_HASH='9e641b7866f3ad94a3f8738261fa94f7af6deb0f506aa9353750c6ace7c3f685'
+PUBLIC=os.environ.get('PUBLIC_DEPLOYMENT')=='1' or not DEMO
+if PUBLIC and (len(ADMIN)<20 or hashlib.sha256(ADMIN.encode()).hexdigest()==PREVIEW_ADMIN_HASH): raise RuntimeError('Set a strong unique ADMIN_KEY (20+ characters) before public deployment.')
+BASE_URL=os.environ.get('PUBLIC_BASE_URL','').rstrip('/')
+SMTP_HOST=os.environ.get('SMTP_HOST',''); SMTP_PORT=int(os.environ.get('SMTP_PORT','587'))
+SMTP_USER=os.environ.get('SMTP_USER',''); SMTP_PASSWORD=os.environ.get('SMTP_PASSWORD',''); MAIL_FROM=os.environ.get('MAIL_FROM','')
+MAIL_READY=bool(SMTP_HOST and MAIL_FROM and BASE_URL)
+POLICY_VERSION=os.environ.get('POLICY_VERSION','draft-1')
+POLICY_DIR=Path(os.environ.get('POLICY_DIR',str(Path(__file__).parent/'policies')))
+POLICY_APPROVED=os.environ.get('POLICIES_APPROVED')=='1'
+CONTACT=os.environ.get('STUDIO_CONTACT','')
+if bool(CLIENT)!=bool(SECRET): raise RuntimeError('Configure both Toss keys or neither.')
+if PUBLIC:
+    u=urlsplit(BASE_URL)
+    if not (u.scheme=='https' and u.netloc and not u.path and not u.query and not u.fragment and MAIL_READY and SMTP_USER and SMTP_PASSWORD): raise RuntimeError('Configure HTTPS PUBLIC_BASE_URL and authenticated SMTP.')
+    if not POLICY_APPROVED or POLICY_VERSION.startswith('draft') or not CONTACT or not all((POLICY_DIR/n).is_file() and not (POLICY_DIR/n).read_text(encoding='utf-8').lstrip().startswith('DRAFT') for n in ('privacy.txt','terms.txt','refund.txt')): raise RuntimeError('Publish reviewed policy files, set POLICY_VERSION, POLICIES_APPROVED=1 and STUDIO_CONTACT.')
+    if not DEMO and (CLIENT.startswith('test_') != SECRET.startswith('test_')): raise RuntimeError('Use matching test or live payment keys.')
+SESSION_KEY=os.environ.get('SESSION_SECRET','')
+if PUBLIC and len(SESSION_KEY)<32: raise RuntimeError('Set a persistent random SESSION_SECRET (32+ characters).')
+app.secret_key=SESSION_KEY or secrets.token_hex(32)
+app.config.update(SESSION_COOKIE_HTTPONLY=True,SESSION_COOKIE_SAMESITE='Lax',SESSION_COOKIE_SECURE=PUBLIC,PERMANENT_SESSION_LIFETIME=timedelta(hours=12))
+ATTEMPTS=defaultdict(deque)
+def throttled(kind):
+    q=ATTEMPTS[(kind,request.remote_addr)]; t=time.monotonic()
+    while q and q[0]<t-300: q.popleft()
+    if len(q)>=12: return True
+    q.append(t); return False
+
+def password_hash(password,salt=None):
+    salt=salt or secrets.token_hex(16)
+    digest=hashlib.scrypt(password.encode(),salt=bytes.fromhex(salt),n=16384,r=8,p=1).hex()
+    return salt+':'+digest
+
+def valid_password(password): return isinstance(password,str) and 8<=len(password)<=128
+
+def password_matches(password,stored):
+    return valid_password(password) and hmac.compare_digest(password_hash(password,stored.split(':')[0]),stored)
+@contextmanager
+def db():
+    c=sqlite3.connect(DB,timeout=15,isolation_level=None); c.row_factory=sqlite3.Row; c.execute('PRAGMA busy_timeout=15000')
+    try: yield c
+    finally: c.close()
+with db() as c:
+    c.execute('''CREATE TABLE IF NOT EXISTS bookings(id TEXT PRIMARY KEY,date TEXT NOT NULL,start TEXT NOT NULL,end TEXT NOT NULL,duration INTEGER,amount INTEGER,name TEXT,email TEXT,phone TEXT,focus TEXT,reason TEXT,status TEXT NOT NULL,expires REAL,customerKey TEXT,paymentKey TEXT,created REAL)''')
+    c.execute('CREATE INDEX IF NOT EXISTS by_date ON bookings(date,status)')
+    c.execute('CREATE TABLE IF NOT EXISTS students(id TEXT PRIMARY KEY,name TEXT NOT NULL,email TEXT UNIQUE NOT NULL,phone TEXT,password_hash TEXT NOT NULL,created REAL NOT NULL)')
+    if 'student_id' not in [r['name'] for r in c.execute('PRAGMA table_info(bookings)')]: c.execute('ALTER TABLE bookings ADD COLUMN student_id TEXT')
+    c.execute('CREATE INDEX IF NOT EXISTS by_student ON bookings(student_id)')
+    cols={r['name'] for r in c.execute('PRAGMA table_info(students)')}
+    for name,typ in [('verified','INTEGER NOT NULL DEFAULT 0'),('session_version','INTEGER NOT NULL DEFAULT 0'),('policy_version','TEXT'),('consented_at','REAL'),('avatar','TEXT')]:
+        if name not in cols: c.execute(f'ALTER TABLE students ADD COLUMN {name} {typ}')
+    c.execute('CREATE TABLE IF NOT EXISTS account_tokens(digest TEXT PRIMARY KEY, student_id TEXT NOT NULL, email TEXT NOT NULL, purpose TEXT NOT NULL, expires REAL NOT NULL)')
+    c.execute('CREATE INDEX IF NOT EXISTS token_owner ON account_tokens(student_id,purpose)')
+    c.execute('CREATE TABLE IF NOT EXISTS purchase_consents(order_id TEXT PRIMARY KEY, policy_version TEXT NOT NULL, accepted_at REAL NOT NULL)')
+    if 'pass_order' not in [r['name'] for r in c.execute('PRAGMA table_info(bookings)')]: c.execute('ALTER TABLE bookings ADD COLUMN pass_order TEXT')
+    c.execute("""CREATE TABLE IF NOT EXISTS pass_orders(id TEXT PRIMARY KEY,student_id TEXT NOT NULL,duration INTEGER NOT NULL,quantity INTEGER NOT NULL,remaining INTEGER NOT NULL DEFAULT 0,amount INTEGER NOT NULL,status TEXT NOT NULL,customerKey TEXT,paymentKey TEXT,created REAL NOT NULL)""")
+    c.execute('CREATE INDEX IF NOT EXISTS pass_owner ON pass_orders(student_id,duration,status)')
+    c.execute("CREATE TABLE IF NOT EXISTS board_posts(id TEXT PRIMARY KEY,title TEXT NOT NULL,content TEXT NOT NULL,category TEXT NOT NULL,pinned INTEGER NOT NULL DEFAULT 0,created REAL NOT NULL,updated REAL NOT NULL)")
+
+    c.execute("CREATE TABLE IF NOT EXISTS board_comments(id TEXT PRIMARY KEY,post_id TEXT NOT NULL,student_id TEXT,name TEXT NOT NULL,content TEXT NOT NULL,created REAL NOT NULL)")
+    c.execute("CREATE INDEX IF NOT EXISTS board_comments_post ON board_comments(post_id,created)")
+
+def error(message,status=400): return jsonify(error=message),status
+def now(): return datetime.now(KST)
+def expire(c): c.execute("UPDATE bookings SET status='failed' WHERE status='pending' AND expires<=?",(now().timestamp(),))
+def parse_date(s):
+    d=date.fromisoformat(s)
+    if d.isoformat()!=s or not now().date()<=d<=now().date()+timedelta(days=90): raise ValueError('Choose a date within the next 90 days.')
+    return d
+def mins(s):
+    if not isinstance(s,str) or not re.fullmatch(r'(?:[01]\d|2[0-3]):[0-5]\d',s): raise ValueError('Invalid time.')
+    h,m=map(int,s.split(':')); return 60*h+m
+def hm(n): return f'{n//60:02}:{n%60:02}'
+def hours(d): return (600,1080) if d.weekday()==5 else (840,1200) if d.weekday()==6 else (1080,1320)
+def overlaps(c,d,a,b,exclude=""):
+    return c.execute("SELECT 1 FROM bookings WHERE date=? AND start<? AND end>? AND id<>? AND status IN ('pending','processing','paid','demo','blocked','review') LIMIT 1",(d,b,a,exclude)).fetchone() is not None
+def slots(c,d,n,exclude=""):
+    a,b=hours(d); out=[]
+    for t in range(a,b-n+1,30):
+        if datetime.fromisoformat(f'{d}T{hm(t)}:00').replace(tzinfo=KST)<=now(): continue
+        if not overlaps(c,str(d),hm(t),hm(t+n),exclude): out.append(hm(t))
+    return out
+
+def body():
+    x=request.get_json(silent=True)
+    if not isinstance(x,dict): raise ValueError('Invalid request.')
+    return x
+
+def auth(): return session.get('teacher') is True
+
+def student(c):
+    r=c.execute('SELECT id,name,email,phone,verified,session_version,policy_version,avatar FROM students WHERE id=?',(session.get('student_id'),)).fetchone()
+    if not r or r['session_version']!=session.get('student_version',0) or (PUBLIC and not r['verified']): return None
+    return r
+
+def set_student(ident,version=0):
+    session.clear();session['student_id']=ident;session['student_version']=version;session.permanent=True
+
+def send_token(ident,email,purpose):
+    if not MAIL_READY: return False
+    token=secrets.token_urlsafe(32); digest=hashlib.sha256(token.encode()).hexdigest()
+    with db() as c:
+        c.execute('BEGIN IMMEDIATE');c.execute('DELETE FROM account_tokens WHERE expires<=? OR (student_id=? AND purpose=?)',(time.time(),ident,purpose));c.execute('INSERT INTO account_tokens VALUES(?,?,?,?,?)',(digest,ident,email,purpose,time.time()+(86400 if purpose=='verify' else 1800)));c.commit()
+    msg=EmailMessage();msg['From']=MAIL_FROM;msg['To']=email;msg['Subject']='Blissful English Studio — '+('Verify your email' if purpose=='verify' else 'Reset your password')
+    msg.set_content('Open this one-time link: '+BASE_URL+'/#'+purpose+'='+token+'\n\n'+('Expires in 24 hours.' if purpose=='verify' else 'Expires in 30 minutes.')+' If you did not request this, ignore this email.')
+    try:
+        ctx=ssl.create_default_context()
+        with (smtplib.SMTP_SSL(SMTP_HOST,SMTP_PORT,timeout=10,context=ctx) if SMTP_PORT==465 else smtplib.SMTP(SMTP_HOST,SMTP_PORT,timeout=10)) as mail:
+            if SMTP_PORT!=465: mail.starttls(context=ctx)
+            if SMTP_USER: mail.login(SMTP_USER,SMTP_PASSWORD)
+            mail.send_message(msg)
+        return True
+    except (OSError,smtplib.SMTPException):
+        app.logger.error('Account email delivery failed (no token logged)');return False
+
+@app.post('/api/student/request-link')
+def request_link():
+    if throttled('account-mail'): return error('Too many attempts. Try again in five minutes.',429)
+    x=body(); email=str(x.get('email','')).strip().lower(); purpose=x.get('purpose')
+    if purpose not in ('verify','reset'): return error('Invalid request.')
+    if not MAIL_READY: return error('Email delivery is not configured. Contact the studio.',503)
+    with db() as c: r=c.execute('SELECT id,email,verified FROM students WHERE email=?',(email,)).fetchone()
+    if r and ((purpose=='verify' and not r['verified']) or (purpose=='reset' and r['verified'])): send_token(r['id'],r['email'],purpose)
+    return jsonify(ok=True)
+
+@app.post('/api/student/consume-link')
+def consume_link():
+    if throttled('account-token'): return error('Too many attempts. Try again in five minutes.',429)
+    x=body();token=x.get('token');purpose=x.get('purpose');password=x.get('password')
+    if not isinstance(token,str) or not 30<=len(token)<=100 or purpose not in ('verify','reset') or (purpose=='reset' and not valid_password(password)): return error('Invalid link or password.')
+    with db() as c:
+        c.execute('BEGIN IMMEDIATE');r=c.execute('SELECT t.*,s.verified FROM account_tokens t JOIN students s ON s.id=t.student_id AND s.email=t.email WHERE digest=? AND purpose=? AND expires>?',(hashlib.sha256(token.encode()).hexdigest(),purpose,time.time())).fetchone()
+        if not r or (purpose=='reset' and not r['verified']): c.rollback();return error('This link has expired or is invalid. Request a new link.')
+        if purpose=='verify': c.execute('UPDATE students SET verified=1 WHERE id=?',(r['student_id'],))
+        else: c.execute('UPDATE students SET password_hash=?,session_version=session_version+1 WHERE id=?',(password_hash(password),r['student_id']))
+        c.execute('DELETE FROM account_tokens WHERE student_id=? AND purpose=?',(r['student_id'],purpose));c.commit()
+    session.clear();return jsonify(ok=True)
+
+@app.get('/api/policies')
+def policies():
+    return jsonify(version=POLICY_VERSION,approved=POLICY_APPROVED,contact=CONTACT,**{n:(POLICY_DIR/(n+'.txt')).read_text(encoding='utf-8') for n in ('privacy','terms','refund')})
+
+@app.post('/api/student/accept-policies')
+def accept_policies():
+    if body().get('version')!=POLICY_VERSION: return error('Review the current policies.')
+    with db() as c:
+        r=student(c)
+        if not r: return error('Sign in first.',401)
+        c.execute('UPDATE students SET policy_version=?,consented_at=? WHERE id=?',(POLICY_VERSION,time.time(),r['id']))
+        return jsonify(student=dict(student(c)))
+
+@app.before_request
+def protect_posts():
+    if request.method=='POST' and (not request.is_json or request.headers.get('X-Booking-Request')!='1'):
+        return error('Invalid request.',403)
+
+@app.post('/api/admin/login')
+def admin_login():
+    if session.get('student_id'): return error('Sign out of your student account first.',403)
+    if throttled('teacher'): return error('Too many attempts. Try again in five minutes.',429)
+    password=body().get('password','')
+    if not isinstance(password,str) or len(password)>256: return error('Incorrect password.',401)
+    expected=hashlib.sha256(ADMIN.encode()).hexdigest() if ADMIN else PREVIEW_ADMIN_HASH
+    if not hmac.compare_digest(hashlib.sha256(password.encode()).hexdigest(),expected): return error('Incorrect password.',401)
+    session['teacher']=True; session.permanent=True
+    return jsonify(ok=True)
+
+@app.post('/api/admin/logout')
+def admin_logout():
+    session.pop('teacher',None); return jsonify(ok=True)
+
+@app.post('/api/student/register')
+def register():
+    if throttled('registration'): return error('Too many attempts. Try again in five minutes.',429)
+    x=body(); name=str(x.get('name','')).strip(); email=str(x.get('email','')).strip().lower(); phone=str(x.get('phone','')).strip(); password=x.get('password')
+    if x.get('consent')!='on' or x.get('policy_version')!=POLICY_VERSION or not name or len(name)>100 or len(email)>200 or not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',email) or len(phone)>40 or not valid_password(password): return error('Check your details. Passwords must have 8–128 characters.')
+    ident=secrets.token_hex(16)
+    try:
+        with db() as c: c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version,consented_at) VALUES(?,?,?,?,?,?,?,?,?)',(ident,name,email,phone,password_hash(password),now().timestamp(),0 if MAIL_READY else 1,POLICY_VERSION,time.time()))
+    except sqlite3.IntegrityError: return error('Unable to create account. Try signing in or contact your teacher.',409)
+    if MAIL_READY:
+        sent=send_token(ident,email,'verify');return jsonify(verificationRequired=True,delivery=sent)
+    set_student(ident)
+    with db() as c: return jsonify(student=dict(student(c)))
+
+@app.post('/api/student/login')
+def student_login():
+    if throttled('student'): return error('Too many attempts. Try again in five minutes.',429)
+    x=body();email=str(x.get('email','')).strip().lower();password=x.get('password')
+    with db() as c:
+        r=c.execute('SELECT * FROM students WHERE email=?',(email,)).fetchone()
+        if not r or not password_matches(password,r['password_hash']): return error('Incorrect email or password.',401)
+        if MAIL_READY and not r['verified']: return error('Verify your email first. Use Resend verification below.',403)
+        set_student(r['id'],r['session_version'])
+        return jsonify(student=dict(student(c)))
+
+@app.post('/api/student/logout')
+def student_logout():
+    session.pop('student_id',None);return jsonify(ok=True)
+
+@app.get('/api/student/me')
+def student_me():
+    with db() as c:
+        r=student(c); return jsonify(student=dict(r) if r else None,teacher=auth() and not r)
+
+@app.post('/api/student/profile')
+def update_profile():
+    x=body(); name=str(x.get('name','')).strip(); email=str(x.get('email','')).strip().lower(); phone=str(x.get('phone','')).strip()
+    if not name or len(name)>100 or len(email)>200 or not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',email) or len(phone)>40: return error('Check your contact details.')
+    try:
+        with db() as c:
+            account=student(c)
+            if not account: return error('Please sign in.',401)
+            c.execute('BEGIN IMMEDIATE')
+            r=c.execute('SELECT * FROM students WHERE id=?',(account['id'],)).fetchone()
+            if email!=r['email']:
+                if throttled('profile-email'): c.rollback();return error('Too many attempts. Try again in five minutes.',429)
+                if not password_matches(x.get('password'),r['password_hash']): c.rollback();return error('Enter your current password to change your email.',403)
+            changed=email!=r['email'] and MAIL_READY
+            c.execute('UPDATE students SET name=?,email=?,phone=?,verified=CASE WHEN ? THEN 0 ELSE verified END,session_version=session_version+? WHERE id=?',(name,email,phone,int(changed),int(changed),r['id']))
+            if changed: c.execute('DELETE FROM account_tokens WHERE student_id=?',(r['id'],))
+            c.commit()
+            if changed:
+                session.clear();sent=send_token(r['id'],email,'verify');return jsonify(verificationRequired=True,delivery=sent)
+            return jsonify(student=dict(student(c)))
+    except sqlite3.IntegrityError: return error('That email is unavailable.',409)
+
+@app.post('/api/student/avatar')
+def update_avatar():
+    photo=body().get('avatar')
+    with db() as c:
+        account=student(c)
+        if not account: return error('Please sign in.',401)
+        if photo is not None:
+            try:
+                prefix='data:image/jpeg;base64,'
+                if not isinstance(photo,str) or not photo.startswith(prefix) or len(photo)>150000: raise ValueError()
+                raw=base64.b64decode(photo[len(prefix):],validate=True)
+                with Image.open(BytesIO(raw)) as im:
+                    if im.format!='JPEG' or im.size!=(256,256): raise ValueError()
+                    out=BytesIO(); im.convert('RGB').save(out,format='JPEG',quality=85)
+                photo=prefix+base64.b64encode(out.getvalue()).decode('ascii')
+            except Exception: return error('Invalid profile photo.')
+        c.execute('UPDATE students SET avatar=? WHERE id=?',(photo,account['id']))
+        return jsonify(student=dict(student(c)))
+
+@app.get('/api/student/history')
+def student_history():
+    with db() as c:
+        r=student(c)
+        if not r: return error('Please sign in.',401)
+        expire(c)
+        return jsonify(records=[dict(x) for x in c.execute('SELECT id,date,start,end,duration,amount,focus,status,pass_order FROM bookings WHERE student_id=? ORDER BY date DESC,start DESC',(r['id'],))])
+
+@app.get('/api/board')
+def board_list():
+    with db() as c:
+        if not auth() and not student(c): return error('Please sign in.',401)
+        account=student(c)
+        posts=[dict(r) for r in c.execute('SELECT * FROM board_posts ORDER BY pinned DESC,created DESC,id DESC')]
+        for p in posts:
+            p['comments']=[dict(id=r['id'],name=r['name'],content=r['content'],created=r['created'],avatar=r['avatar'],mine=bool(account and r['student_id']==account['id'])) for r in c.execute('SELECT bc.*,s.avatar AS avatar FROM board_comments bc LEFT JOIN students s ON bc.student_id=s.id WHERE bc.post_id=? ORDER BY bc.created,bc.id',(p['id'],))]
+        return jsonify(posts=posts)
+
+@app.post('/api/board/comment/add')
+def comment_add():
+    try: x=body()
+    except ValueError as e: return error(str(e))
+    post=x.get('post_id'); content=x.get('content')
+    if not isinstance(post,str) or not isinstance(content,str) or not content.strip() or len(content.strip())>1000: return error('Enter a comment of up to 1,000 characters.')
+    with db() as c:
+        account=student(c)
+        if not account and not auth(): return error('Please sign in.',401)
+        if throttled('board-comment'): return error('Too many comments. Try again in five minutes.',429)
+        c.execute('BEGIN IMMEDIATE')
+        if not c.execute('SELECT 1 FROM board_posts WHERE id=?',(post,)).fetchone(): return error('Post not found.',404)
+        c.execute('INSERT INTO board_comments VALUES(?,?,?,?,?,?)',(secrets.token_hex(16),post,account['id'] if account else None,account['name'] if account else 'Karen · Teacher',content.strip(),now().timestamp()))
+        c.commit()
+    return jsonify(ok=True)
+
+@app.post('/api/board/comment/delete')
+def comment_delete():
+    try: x=body()
+    except ValueError as e: return error(str(e))
+    ident=x.get('id')
+    if not isinstance(ident,str): return error('Invalid comment.')
+    with db() as c:
+        account=student(c)
+        if not account and not auth(): return error('Please sign in.',401)
+        c.execute('BEGIN IMMEDIATE')
+        r=c.execute('SELECT student_id FROM board_comments WHERE id=?',(ident,)).fetchone()
+        if not r: return error('Comment not found.',404)
+        if not auth() and (not account or r['student_id']!=account['id']): return error('You can only delete your own comments.',403)
+        c.execute('DELETE FROM board_comments WHERE id=?',(ident,));c.commit()
+    return jsonify(ok=True)
+
+@app.post('/api/admin/board/save')
+def board_save():
+    if not auth(): return error('Teacher access required.',403)
+    try: x=body()
+    except ValueError as e: return error(str(e))
+    title=x.get('title'); content=x.get('content'); category=x.get('category'); ident=x.get('id',''); pinned=x.get('pinned',False)
+    if not isinstance(title,str) or not isinstance(content,str) or not isinstance(ident,str) or not isinstance(pinned,bool) or category not in ('Notice','Lesson materials','English tips','General'):
+        return error('Invalid post.')
+    title=title.strip(); content=content.strip()
+    if not title or len(title)>120 or not content or len(content)>3000: return error('Enter a title (up to 120 characters) and post (up to 3,000 characters).')
+    t=now().timestamp()
+    with db() as c:
+        if ident:
+            r=c.execute('UPDATE board_posts SET title=?,content=?,category=?,pinned=?,updated=? WHERE id=?',(title,content,category,int(pinned),t,ident))
+            if not r.rowcount: return error('Post not found.',404)
+        else:
+            ident=secrets.token_hex(16)
+            c.execute('INSERT INTO board_posts VALUES(?,?,?,?,?,?,?)',(ident,title,content,category,int(pinned),t,t))
+    return jsonify(ok=True,id=ident)
+
+@app.post('/api/admin/board/delete')
+def board_delete():
+    if not auth(): return error('Teacher access required.',403)
+    try: x=body()
+    except ValueError as e: return error(str(e))
+    ident=x.get('id')
+    if not isinstance(ident,str) or not ident: return error('Invalid post.')
+    with db() as c:
+        c.execute('BEGIN IMMEDIATE')
+        r=c.execute('DELETE FROM board_posts WHERE id=?',(ident,))
+        if not r.rowcount: return error('Post not found.',404)
+        c.execute('DELETE FROM board_comments WHERE post_id=?',(ident,));c.commit()
+    return jsonify(ok=True)
+
+@app.after_request
+def headers(resp):
+    if PUBLIC: resp.headers['Strict-Transport-Security']='max-age=31536000'
+    resp.headers['X-Content-Type-Options']='nosniff';resp.headers['Referrer-Policy']='no-referrer';resp.headers['Cache-Control']='no-store';resp.headers['X-Frame-Options']='DENY'
+    return resp
+@app.route('/')
+def index(): return send_from_directory(app.static_folder,'index.html')
+@app.get('/api/config')
+def config(): return jsonify(demo=DEMO,test=CLIENT.startswith('test_'),clientKey=CLIENT,checkoutEnabled=not DEMO,emailEnabled=MAIL_READY,public=PUBLIC,policyVersion=POLICY_VERSION,contact=CONTACT)
+# The frontend treats demo=true as a simulated booking, so test API keys must use checkout mode.
+@app.get('/api/slots')
+def get_slots():
+    try:
+        d=parse_date(request.args.get('date','')); n=int(request.args.get('duration','0'))
+        if n not in VALID_DURATIONS: raise ValueError('Invalid duration.')
+        with db() as c:
+            expire(c); exclude=request.args.get('reschedule','')
+            if exclude:
+                account=student(c); r=c.execute('SELECT * FROM bookings WHERE id=?',(exclude,)).fetchone()
+                if not account or not r or r['student_id']!=account['id'] or r['duration']!=n or not changeable(r): return error('This booking cannot be changed.',403)
+            return jsonify(slots=slots(c,d,n,exclude))
+    except (ValueError,TypeError) as e: return error(str(e))
+def changeable(r):
+    return bool(r['pass_order'] and r['status'] in ('paid','demo') and datetime.fromisoformat(r['date']+'T'+r['start']).replace(tzinfo=KST)-now()>=timedelta(hours=48))
+
+def order_rows(c,ident):
+    return [dict(r) for r in c.execute('SELECT id,duration,quantity,remaining,amount,status,created FROM pass_orders WHERE student_id=? ORDER BY created DESC',(ident,))]
+
+@app.get('/api/student/passes')
+def student_passes():
+    with db() as c:
+        account=student(c)
+        if not account: return error('Please sign in.',401)
+        return jsonify(orders=order_rows(c,account['id']))
+
+@app.post('/api/passes/purchase')
+def purchase():
+    try:
+        x=body(); n=int(x.get('duration',0)); q=int(x.get('quantity',0))
+        if n not in PRICES or (q not in (4,8) and not (q==1 and n==50)): return error('Choose a valid bundle.')
+        with db() as c:
+            account=student(c)
+            if not account: return error('Please sign in.',401)
+            if PUBLIC and DEMO: return error('Payments are not enabled yet.',503)
+            if x.get('policy_version')!=POLICY_VERSION or x.get('accept') is not True or account['policy_version']!=POLICY_VERSION: return error('Accept the current terms and refund policy first.',403)
+            ident='bundle_'+secrets.token_hex(16); cust='customer_'+secrets.token_hex(16); amount=PRICES[n]*q if q!=1 else PRICES[n]//2; status='demo' if DEMO else 'pending'
+            c.execute('BEGIN IMMEDIATE')
+            if q==1:
+                existing=c.execute("SELECT * FROM pass_orders WHERE student_id=? AND quantity=1 AND amount=24000 AND status IN ('pending','processing','review','paid','demo')",(account['id'],)).fetchone()
+                if existing:
+                    c.rollback()
+                    if existing['status']=='pending': return jsonify(id=existing['id'],amount=existing['amount'],status='pending',customerKey=existing['customerKey'])
+                    return error('The one-time trial has already been purchased or is under review. Choose a regular lesson bundle.',409)
+            c.execute('INSERT INTO pass_orders VALUES(?,?,?,?,?,?,?,?,?,?)',(ident,account['id'],n,q,q if DEMO else 0,amount,status,cust,None,now().timestamp()))
+            c.execute('INSERT INTO purchase_consents VALUES(?,?,?)',(ident,POLICY_VERSION,time.time()));c.commit()
+        return jsonify(id=ident,amount=amount,status=status,customerKey=cust)
+    except (ValueError,TypeError) as e: return error(str(e))
+
+@app.post('/api/book')
+def book():
+    try:
+        x=body(); d=parse_date(x.get('date','')); n=int(x.get('duration',0)); s=x.get('start',''); t=mins(s); focus=str(x.get('focus','')).strip()
+        if n not in VALID_DURATIONS or len(focus)>80: return error('Invalid lesson.')
+        with db() as c:
+            account=student(c)
+            if not account: return error('Please sign in.',401)
+            c.execute('BEGIN IMMEDIATE');expire(c)
+            if s not in slots(c,d,n): c.rollback();return error('That time is no longer available.',409)
+            order=c.execute("SELECT * FROM pass_orders WHERE student_id=? AND duration=? AND remaining>0 AND status=? ORDER BY created,id LIMIT 1",(account['id'],n,'demo' if DEMO else 'paid')).fetchone()
+            if not order: c.rollback();return error('Buy a matching lesson bundle first.',409)
+            ident='lesson_'+secrets.token_hex(16); status=order['status']; ts=now().timestamp()
+            c.execute('UPDATE pass_orders SET remaining=remaining-1 WHERE id=?',(order['id'],))
+            c.execute('INSERT INTO bookings(id,date,start,end,duration,amount,name,email,phone,focus,status,created,student_id,pass_order) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',(ident,str(d),s,hm(t+n),n,0,account['name'],account['email'],account['phone'],focus,status,ts,account['id'],order['id']));c.commit()
+        return jsonify(id=ident,status=status)
+    except (ValueError,TypeError) as e: return error(str(e))
+
+@app.post('/api/student/change')
+def change_booking():
+    try:
+        x=body(); action=x.get('action'); ident=x.get('id')
+        if action not in ('cancel','reschedule'): return error('Invalid action.')
+        with db() as c:
+            account=student(c)
+            if not account: return error('Please sign in.',401)
+            c.execute('BEGIN IMMEDIATE');expire(c)
+            r=c.execute('SELECT * FROM bookings WHERE id=? AND student_id=?',(ident,account['id'])).fetchone()
+            if not r or not changeable(r): c.rollback();return error('Changes are only allowed at least 48 hours before your lesson.',409)
+            if action=='cancel':
+                c.execute("UPDATE bookings SET status='cancelled' WHERE id=?",(ident,))
+                c.execute('UPDATE pass_orders SET remaining=remaining+1 WHERE id=? AND remaining<quantity',(r['pass_order'],))
+            else:
+                d=parse_date(x.get('date',''));s=x.get('start','');n=r['duration'];t=mins(s)
+                if s not in slots(c,d,n,ident): c.rollback();return error('That time is no longer available.',409)
+                c.execute('UPDATE bookings SET date=?,start=?,end=? WHERE id=?',(str(d),s,hm(t+n),ident))
+            c.commit()
+        return jsonify(ok=True)
+    except (ValueError,TypeError) as e: return error(str(e))
+
+def admin_changeable(r):
+    return bool(r and r['student_id'] and r['duration'] in VALID_DURATIONS and r['status'] in ('paid','demo') and datetime.fromisoformat(r['date']+'T'+r['start']).replace(tzinfo=KST)>now())
+
+@app.get('/api/admin/booking-slots')
+def admin_booking_slots():
+    if not auth(): return error('Admin login required.',403)
+    try:
+        d=parse_date(request.args.get('date',''))
+        with db() as c:
+            expire(c)
+            r=c.execute('SELECT * FROM bookings WHERE id=?',(request.args.get('id',''),)).fetchone()
+            if not admin_changeable(r): return error('Only confirmed, future lessons can be changed.',409)
+            return jsonify(slots=slots(c,d,r['duration'],r['id']))
+    except (ValueError,TypeError) as e: return error(str(e))
+
+@app.post('/api/admin/booking-change')
+def admin_booking_change():
+    if not auth(): return error('Admin login required.',403)
+    try:
+        x=body(); action=x.get('action'); ident=x.get('id')
+        if action not in ('cancel','reschedule') or not isinstance(ident,str): return error('Invalid booking change.')
+        with db() as c:
+            c.execute('BEGIN IMMEDIATE');expire(c)
+            r=c.execute('SELECT * FROM bookings WHERE id=?',(ident,)).fetchone()
+            if not admin_changeable(r): return error('Only confirmed, future lessons can be changed.',409)
+            if action=='cancel':
+                if r['pass_order']:
+                    changed=c.execute("UPDATE pass_orders SET remaining=remaining+1 WHERE id=? AND student_id=? AND duration=? AND remaining<quantity AND status IN ('paid','demo')",(r['pass_order'],r['student_id'],r['duration']))
+                    if changed.rowcount!=1: return error('Pass balance needs reconciliation before cancelling.',409)
+                c.execute("UPDATE bookings SET status='cancelled' WHERE id=?",(ident,))
+            else:
+                d=parse_date(x.get('date','')); start=x.get('start',''); n=r['duration']; t=mins(start)
+                if start not in slots(c,d,n,ident): return error('That time is no longer available.',409)
+                c.execute('UPDATE bookings SET date=?,start=?,end=? WHERE id=?',(str(d),start,hm(t+n),ident))
+            c.commit()
+        return jsonify(ok=True,pass_returned=action=='cancel' and bool(r['pass_order']))
+    except (ValueError,TypeError) as e: return error(str(e))
+
+@app.get('/payment/success')
+def payment_success():
+    ident=request.args.get('orderId','');key=request.args.get('paymentKey','');amount=request.args.get('amount','')
+    if DEMO or not re.fullmatch(r'bundle_[0-9a-f]{32}',ident) or not key or len(key)>300 or not amount.isdigit(): return redirect('/?result=failed')
+    with db() as c:
+        c.execute('BEGIN IMMEDIATE'); r=c.execute('SELECT * FROM pass_orders WHERE id=?',(ident,)).fetchone(); account=student(c)
+        if not r or not account or r['student_id']!=account['id'] or r['amount']!=int(amount): c.rollback();return redirect('/?result=failed')
+        if r['status']=='paid': c.rollback();return redirect('/?result=paid&ref='+ident)
+        if r['status']!='pending': c.rollback();return redirect('/?result=review&ref='+ident)
+        c.execute("UPDATE pass_orders SET status='processing',paymentKey=? WHERE id=?",(key,ident));c.commit()
+    try:
+        payload=json.dumps({'paymentKey':key,'orderId':ident,'amount':int(amount)}).encode();token=base64.b64encode((SECRET+':').encode()).decode()
+        req=Request('https://api.tosspayments.com/v1/payments/confirm',data=payload,headers={'Authorization':'Basic '+token,'Content-Type':'application/json','Idempotency-Key':ident},method='POST')
+        with urlopen(req,timeout=15) as response: result=json.load(response)
+        paid=result.get('status')=='DONE' and result.get('orderId')==ident and result.get('totalAmount')==int(amount) and result.get('paymentKey')==key
+        status='paid' if paid else 'review'
+    except Exception: status='review'
+    with db() as c:
+        c.execute("UPDATE pass_orders SET status=?,remaining=CASE WHEN ?='paid' THEN quantity ELSE 0 END WHERE id=? AND status='processing'",(status,status,ident))
+    return redirect('/?result='+status+'&ref='+ident)
+@app.get('/payment/fail')
+def payment_fail():
+    # A failed redirect does not grant passes.
+    return redirect('/?result=failed')
+@app.get('/api/admin/records')
+def records():
+    if not auth(): return error('Incorrect admin key.',401)
+    with db() as c:
+        expire(c);return jsonify(records=[dict(r) for r in c.execute('SELECT id,date,start,end,duration,amount,name,email,phone,focus,reason,status,pass_order,student_id FROM bookings ORDER BY date,start')])
+@app.get('/api/admin/passes')
+def admin_passes():
+    if not auth(): return error('Teacher login required.',401)
+    with db() as c: return jsonify(orders=[dict(r) for r in c.execute('SELECT p.id,p.student_id,p.duration,p.quantity,p.remaining,p.amount,p.status,p.created,s.name,s.email FROM pass_orders p JOIN students s ON p.student_id=s.id ORDER BY p.created DESC')])
+@app.post('/api/admin/block')
+def block():
+    if not auth(): return error('Incorrect admin key.',401)
+    try:
+        x=body();d=parse_date(x.get('date',''));a=x.get('start','');b=x.get('end','');reason=str(x.get('reason',''))[:100]
+        if mins(a)>=mins(b): raise ValueError('End time must follow start time.')
+        with db() as c:
+            c.execute('BEGIN IMMEDIATE');expire(c)
+            if overlaps(c,str(d),a,b): c.rollback();return error('This overlaps an existing booking or block.',409)
+            c.execute('INSERT INTO bookings(id,date,start,end,reason,status,created) VALUES(?,?,?,?,?,?,?)',(secrets.token_hex(16),str(d),a,b,reason,'blocked',now().timestamp()));c.commit()
+        return jsonify(ok=True)
+    except (ValueError,TypeError) as e: return error(str(e))
+@app.post('/api/admin/remove')
+def remove():
+    if not auth(): return error('Incorrect admin key.',401)
+    try:
+        with db() as c:
+            c.execute('BEGIN IMMEDIATE'); ident=str(body().get('id','')); existing=c.execute('SELECT * FROM bookings WHERE id=?',(ident,)).fetchone()
+            if existing and existing['pass_order'] and existing['status'] in ('paid','demo'):
+                c.execute("UPDATE bookings SET status='cancelled' WHERE id=?",(ident,))
+                c.execute('UPDATE pass_orders SET remaining=remaining+1 WHERE id=? AND remaining<quantity',(existing['pass_order'],));c.commit();return jsonify(ok=True)
+            r=c.execute("DELETE FROM bookings WHERE id=? AND status IN ('blocked','demo','pending','failed')",(ident,));c.commit()
+            if not r.rowcount: return error('Paid or uncertain transactions must be reconciled in the payment provider console.',409)
+        return jsonify(ok=True)
+    except ValueError as e: return error(str(e))
+# Extended studio workspace. All writes are checked against the authenticated account.
+with db() as c:
+    c.execute('CREATE TABLE IF NOT EXISTS studio_items(id TEXT PRIMARY KEY, kind TEXT NOT NULL, owner TEXT NOT NULL, payload TEXT NOT NULL, created REAL NOT NULL)')
+    c.execute('CREATE INDEX IF NOT EXISTS studio_items_owner ON studio_items(kind,owner)')
+    c.execute('CREATE TABLE IF NOT EXISTS pass_adjustments(id TEXT PRIMARY KEY, student_id TEXT NOT NULL, duration INTEGER NOT NULL, delta INTEGER NOT NULL, reason TEXT NOT NULL, created REAL NOT NULL)')
+
+def studio_read(c,kind=None,owner=None):
+    return [dict(json.loads(r['payload']),id=r['id'],kind=r['kind'],owner=r['owner'],created=r['created']) for r in c.execute('SELECT * FROM studio_items WHERE (? IS NULL OR kind=?) AND (? IS NULL OR owner=?) ORDER BY created DESC',(kind,kind,owner,owner))]
+
+def studio_save(c,kind,owner,payload,ident=None):
+    ident=ident or secrets.token_hex(16)
+    c.execute('INSERT INTO studio_items VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload',(ident,kind,owner,json.dumps(payload,ensure_ascii=False),time.time()));return ident
+
+def studio_text(x,k,n=4000,required=True):
+    v=x.get(k,'')
+    if not isinstance(v,str) or len(v)>n or (required and not v.strip()): raise ValueError('Invalid '+k+'.')
+    return v.strip()
+
+def studio_attachment(x):
+    a=x.get('attachment')
+    if not a: return None
+    if not isinstance(a,dict): raise ValueError('Invalid attachment.')
+    name=studio_text(a,'name',120); data=a.get('data',''); ext=name.rsplit('.',1)[-1].lower()
+    if ext not in ('pdf','png','jpg','jpeg','txt','docx','xlsx','pptx') or not isinstance(data,str) or len(data)>2800000: raise ValueError('Choose a supported file up to 2 MB.')
+    raw=base64.b64decode(data,validate=True)
+    if len(raw)>2*1024*1024: raise ValueError('File exceeds 2 MB.')
+    return {'name':name,'data':data}
+
+def studio_grant(c,owner,n,q,reason):
+    ident='grant_'+secrets.token_hex(16)
+    c.execute('INSERT INTO pass_orders VALUES(?,?,?,?,?,?,?,?,?,?)',(ident,owner,n,q,q,0,'demo' if DEMO else 'paid',None,None,time.time()))
+    c.execute('INSERT INTO pass_adjustments VALUES(?,?,?,?,?,?)',(secrets.token_hex(16),owner,n,q,reason,time.time()))
+
+def studio_completed(c,owner,booking=None,regular=False):
+    for r in c.execute("SELECT b.*,p.amount AS order_amount,p.quantity AS order_quantity FROM bookings b LEFT JOIN pass_orders p ON b.pass_order=p.id WHERE b.student_id=? AND b.status IN ('paid','demo')",(owner,)):
+        if booking and r['id']!=booking: continue
+        if regular and not (r['order_amount'] and r['order_quantity'] in (4,8)): continue
+        if datetime.fromisoformat(r['date']+'T'+r['end']).replace(tzinfo=KST)<=now(): return True
+    return False
+
+@app.get('/api/studio/reviews')
+def public_reviews():
+    with db() as c: return jsonify(items=[{'rating':r['rating'],'text':r['text'],'name':'Anonymous visitor · unverified' if r.get('anonymous') or r['owner'].startswith('guest_') else 'Verified student','anonymous':bool(r.get('anonymous') or r['owner'].startswith('guest_'))} for r in studio_read(c,'review') if r.get('state')=='approved'])
+
+@app.post('/api/studio/reviews')
+def anonymous_review():
+    if throttled('anonymous_review'): return error('Too many review attempts. Please try again later.',429)
+    try:
+        x=body(); rating=x.get('rating'); text=studio_text(x,'text',1500)
+        if type(rating) is not int or not 1<=rating<=5: raise ValueError('Choose a rating from 1 to 5.')
+        with db() as c:
+            if auth() or student(c): return error('Use your account review form.',403)
+            studio_save(c,'review','guest_'+secrets.token_hex(16),{'rating':rating,'text':text,'state':'pending','anonymous':True})
+        return jsonify(ok=True),201
+    except (ValueError,TypeError,KeyError) as e: return error(str(e))
+
+@app.get('/api/studio/workspace')
+def studio_workspace():
+    with db() as c:
+        a=student(c); teacher=auth()
+        if not a and not teacher: return error('Sign in first.',401)
+        items=[r for r in studio_read(c,owner=None if teacher else a['id']) if r['kind']!='message']; expire(c)
+        for r in items:
+            if r['kind']=='wait' and r.get('state')=='waiting':
+                try: r['available']=r['start'] in slots(c,parse_date(r['date']),r['duration'])
+                except ValueError: r['available']=False
+        return jsonify(items=items,students=[dict(r) for r in c.execute('SELECT id,name,email,phone FROM students ORDER BY name')] if teacher else [],adjustments=[dict(r) for r in c.execute('SELECT * FROM pass_adjustments ORDER BY created DESC')] if teacher else [],code=a['id'] if a else None)
+
+@app.post('/api/studio/action')
+def studio_action():
+    try:
+        x=body(); act=x.get('action')
+        with db() as c:
+            teacher=auth(); a=student(c)
+            if not teacher and not a: return error('Sign in first.',401)
+            owner=x.get('owner') if teacher else a['id']
+            c.execute('BEGIN IMMEDIATE');expire(c)
+            target=c.execute('SELECT id,name,email,phone FROM students WHERE id=?',(owner,)).fetchone()
+            if not target and not (teacher and act=='moderate' and isinstance(owner,str) and owner.startswith('guest_')): raise ValueError('Choose a student.')
+            if act=='message': return error('Messaging is disabled.',403)
+            elif act=='note' and teacher:
+                ident=studio_text(x,'booking',100); b=c.execute("SELECT * FROM bookings WHERE id=? AND student_id=? AND status IN ('paid','demo')",(ident,owner)).fetchone()
+                if not b: raise ValueError('Choose a valid lesson.')
+                old=next((r for r in studio_read(c,'note',owner) if r['booking']==ident),None)
+                studio_save(c,'note',owner,{'booking':ident,'text':studio_text(x,'text',8000),'attachment':studio_attachment(x) or (old or {}).get('attachment')},old['id'] if old else None)
+            elif act in ('manual','wait'):
+                if act=='manual' and not teacher or act=='wait' and teacher: return error('Not permitted.',403)
+                d=parse_date(x.get('date','')); n=int(x.get('duration',0)); s=x.get('start',''); t=mins(s)
+                if n not in PRICES or t not in range(hours(d)[0],hours(d)[1]-n+1,30) or datetime.fromisoformat(str(d)+'T'+s).replace(tzinfo=KST)<=now(): raise ValueError('Choose a valid future slot.')
+                if act=='wait':
+                    if s in slots(c,d,n): raise ValueError('This slot is available. Book it directly.')
+                    if any(r['date']==str(d) and r['start']==s and r['duration']==n and r['state']=='waiting' for r in studio_read(c,'wait',owner)): raise ValueError('Already on this waiting list.')
+                    studio_save(c,'wait',owner,{'date':str(d),'start':s,'duration':n,'state':'waiting'})
+                else:
+                    if s not in slots(c,d,n): raise ValueError('Time unavailable.')
+                    o=c.execute('SELECT * FROM pass_orders WHERE student_id=? AND duration=? AND remaining>0 AND status=? ORDER BY created,id LIMIT 1',(owner,n,'demo' if DEMO else 'paid')).fetchone()
+                    if not o: raise ValueError('Student needs a matching pass.')
+                    c.execute('UPDATE pass_orders SET remaining=remaining-1 WHERE id=?',(o['id'],))
+                    c.execute('INSERT INTO bookings(id,date,start,end,duration,amount,name,email,phone,focus,status,created,student_id,pass_order) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',('lesson_'+secrets.token_hex(16),str(d),s,hm(t+n),n,0,target['name'],target['email'],target['phone'],'Teacher booking',o['status'],time.time(),owner,o['id']))
+            elif act=='adjust' and teacher:
+                n=int(x.get('duration',0)); q=int(x.get('delta',0)); reason=studio_text(x,'reason',200)
+                if n not in PRICES or q==0 or abs(q)>100: raise ValueError('Invalid adjustment.')
+                if q>0: studio_grant(c,owner,n,q,reason)
+                else:
+                    orders=c.execute('SELECT * FROM pass_orders WHERE student_id=? AND duration=? AND remaining>0 AND status=? ORDER BY created,id',(owner,n,'demo' if DEMO else 'paid')).fetchall()
+                    if sum(r['remaining'] for r in orders)<-q: raise ValueError('Not enough unused passes.')
+                    left=-q
+                    for r in orders:
+                        take=min(left,r['remaining']);c.execute('UPDATE pass_orders SET remaining=remaining-? WHERE id=?',(take,r['id']));left-=take
+                        if not left: break
+                    c.execute('INSERT INTO pass_adjustments VALUES(?,?,?,?,?,?)',(secrets.token_hex(16),owner,n,q,reason,time.time()))
+            elif act=='referral' and not teacher:
+                code=studio_text(x,'code',100)
+                if code==owner or not c.execute('SELECT 1 FROM students WHERE id=?',(code,)).fetchone() or studio_read(c,'referral',owner): raise ValueError('Invalid code or referral already submitted.')
+                studio_save(c,'referral',owner,{'referrer':code,'state':'pending'})
+            elif act=='reward' and teacher:
+                r=next((r for r in studio_read(c,'referral',owner) if r['id']==x.get('id') and r['state']=='pending'),None)
+                if not r or not studio_completed(c,owner,regular=True): raise ValueError('The referred student must finish a lesson from a regular purchased bundle.')
+                studio_grant(c,r['referrer'],50,1,'Referral reward');studio_save(c,'referral',owner,{'referrer':r['referrer'],'state':'approved'},r['id'])
+            elif act=='review' and not teacher:
+                rating=int(x.get('rating',0)); text=studio_text(x,'text',1500)
+                if not 1<=rating<=5 or not studio_completed(c,owner): raise ValueError('Complete a lesson before submitting a review.')
+                old=next(iter(studio_read(c,'review',owner)),None);studio_save(c,'review',owner,{'rating':rating,'text':text,'state':'pending'},old['id'] if old else None)
+            elif act=='moderate' and teacher:
+                r=next((r for r in studio_read(c,'review',owner) if r['id']==x.get('id')),None)
+                if not r or x.get('state') not in ('approved','rejected'): raise ValueError('Invalid review.')
+                studio_save(c,'review',owner,{'rating':r['rating'],'text':r['text'],'state':x['state'],'anonymous':bool(r.get('anonymous'))},r['id'])
+            elif act=='withdraw' and not teacher:
+                r=next((r for r in studio_read(c,'wait',owner) if r['id']==x.get('id')),None)
+                if not r: raise ValueError('Waiting list entry not found.')
+                c.execute('DELETE FROM studio_items WHERE id=?',(r['id'],))
+            else: return error('Not permitted.',403)
+            c.commit()
+        return jsonify(ok=True)
+    except (ValueError,TypeError,KeyError) as e: return error(str(e))
+
+if __name__=='__main__': app.run(host='127.0.0.1',port=int(os.environ.get('PORT','5000')),debug=False)
