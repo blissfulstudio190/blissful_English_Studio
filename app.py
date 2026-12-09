@@ -408,15 +408,16 @@ def student_passes():
 
 @app.post('/api/passes/purchase')
 def purchase():
+    # No simulated purchases, including staging and local server development.
+    if DEMO: return error('Online payments are not available yet.',503)
     try:
         x=body(); n=int(x.get('duration',0)); q=int(x.get('quantity',0))
         if n not in PRICES or (q not in (4,8) and not (q==1 and n==50)): return error('Choose a valid bundle.')
         with db() as c:
             account=student(c)
             if not account: return error('Please sign in.',401)
-            if PUBLIC and DEMO: return error('Payments are not enabled yet.',503)
             if x.get('policy_version')!=POLICY_VERSION or x.get('accept') is not True or account['policy_version']!=POLICY_VERSION: return error('Accept the current terms and refund policy first.',403)
-            ident='bundle_'+secrets.token_hex(16); cust='customer_'+secrets.token_hex(16); amount=PRICES[n]*q if q!=1 else PRICES[n]//2; status='demo' if DEMO else 'pending'
+            ident='bundle_'+secrets.token_hex(16); cust='customer_'+secrets.token_hex(16); amount=PRICES[n]*q if q!=1 else PRICES[n]//2; status='pending'
             c.execute('BEGIN IMMEDIATE')
             if q==1:
                 existing=c.execute("SELECT * FROM pass_orders WHERE student_id=? AND quantity=1 AND amount=24000 AND status IN ('pending','processing','review','paid','demo')",(account['id'],)).fetchone()
@@ -424,7 +425,7 @@ def purchase():
                     c.rollback()
                     if existing['status']=='pending': return jsonify(id=existing['id'],amount=existing['amount'],status='pending',customerKey=existing['customerKey'])
                     return error('The one-time trial has already been purchased or is under review. Choose a regular lesson bundle.',409)
-            c.execute('INSERT INTO pass_orders VALUES(?,?,?,?,?,?,?,?,?,?)',(ident,account['id'],n,q,q if DEMO else 0,amount,status,cust,None,now().timestamp()))
+            c.execute('INSERT INTO pass_orders VALUES(?,?,?,?,?,?,?,?,?,?)',(ident,account['id'],n,q,0,amount,status,cust,None,now().timestamp()))
             c.execute('INSERT INTO purchase_consents VALUES(?,?,?)',(ident,POLICY_VERSION,time.time()));c.commit()
         return jsonify(id=ident,amount=amount,status=status,customerKey=cust)
     except (ValueError,TypeError) as e: return error(str(e))
