@@ -2,6 +2,7 @@
 from io import BytesIO
 from PIL import Image
 import os, sqlite3, secrets, hmac, re, base64, json, hashlib, time, smtplib, ssl
+from html import escape
 from email.message import EmailMessage
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -25,6 +26,10 @@ PUBLIC=os.environ.get('PUBLIC_DEPLOYMENT')=='1' or not DEMO
 # A Render demo must never be publicly accessible without a separate access key.
 STAGING=os.environ.get('STAGING_MODE')=='1' or (os.environ.get('RENDER')=='true' and not PUBLIC)
 STAGING_KEY=os.environ.get('STAGING_KEY','')
+REVIEW_MODE=os.environ.get('REVIEW_MODE')=='1'
+BUSINESS={key:os.environ.get(key,'').strip() for key in ('BUSINESS_NAME','BUSINESS_REG_NO','BUSINESS_OWNER','BUSINESS_ADDRESS','BUSINESS_PHONE','BUSINESS_EMAIL','LESSON_LOCATION')}
+if REVIEW_MODE and (not STAGING or PUBLIC or not DEMO): raise RuntimeError('Review mode requires private staging and no payment keys.')
+if REVIEW_MODE and not all(BUSINESS.values()): raise RuntimeError('Set all seven business information variables before enabling REVIEW_MODE.')
 if STAGING:
     if PUBLIC or not DEMO: raise RuntimeError('Staging cannot use public mode or payment keys.')
     if len(STAGING_KEY)<24 or len(ADMIN)<20 or len(os.environ.get('SESSION_SECRET',''))<32 or STAGING_KEY==ADMIN: raise RuntimeError('Configure separate strong STAGING_KEY, ADMIN_KEY and SESSION_SECRET.')
@@ -139,7 +144,7 @@ def send_token(ident,email,purpose):
     with db() as c:
         c.execute('BEGIN IMMEDIATE');c.execute('DELETE FROM account_tokens WHERE expires<=? OR (student_id=? AND purpose=?)',(time.time(),ident,purpose));c.execute('INSERT INTO account_tokens VALUES(?,?,?,?,?)',(digest,ident,email,purpose,time.time()+(86400 if purpose=='verify' else 1800)));c.commit()
     msg=EmailMessage();msg['From']=MAIL_FROM;msg['To']=email;msg['Subject']='Blissful English Studio — '+('Verify your email' if purpose=='verify' else 'Reset your password')
-    msg.set_content('Open this one-time link: '+BASE_URL+'/#'+purpose+'='+token+'\n\n'+('Expires in 24 hours.' if purpose=='verify' else 'Expires in 30 minutes.')+' If you did not request this, ignore this email.')
+    msg.set_content('Open this one-time link: '+BASE_URL+('/studio/#' if REVIEW_MODE else '/#')+purpose+'='+token+'\n\n'+('Expires in 24 hours.' if purpose=='verify' else 'Expires in 30 minutes.')+' If you did not request this, ignore this email.')
     return deliver_email(msg)
 
 def deliver_email(msg):
@@ -213,7 +218,7 @@ def signup_email():
         c.execute('DELETE FROM signup_tokens WHERE email=? AND verified=0',(email,))
         c.execute('INSERT INTO signup_tokens VALUES(?,?,?,?,0)',(digest,email,t+1800,t));c.commit()
     msg=EmailMessage();msg['From']=MAIL_FROM;msg['To']=email;msg['Subject']='Blissful English Studio — Verify your email to create an account'
-    msg.set_content('Verify your email before creating your account: '+BASE_URL+'/#signup='+token+'\n\nThis one-time link expires in 30 minutes. If you did not request this, ignore this email.')
+    msg.set_content('Verify your email before creating your account: '+BASE_URL+('/studio/#signup=' if REVIEW_MODE else '/#signup=')+token+'\n\nThis one-time link expires in 30 minutes. If you did not request this, ignore this email.')
     if not deliver_email(msg):
         with db() as c: c.execute('DELETE FROM signup_tokens WHERE digest=?',(digest,))
         return error('Unable to send the verification email. Please try again or contact the studio.',503)
@@ -292,6 +297,8 @@ def staging_health():
 @app.before_request
 def staging_access():
     if not STAGING or (request.path=='/healthz' and request.method in ('GET','HEAD')):
+        return None
+    if REVIEW_MODE and request.method in ('GET','HEAD') and request.path in ('/','/static/top-banner.webp','/review-policy/privacy','/review-policy/terms','/review-policy/refund'):
         return None
     credentials=request.authorization
     if credentials and credentials.type=='basic' and credentials.username=='studio' and hmac.compare_digest((credentials.password or '').encode(),STAGING_KEY.encode()):
@@ -530,8 +537,33 @@ def headers(resp):
     if PUBLIC or STAGING: resp.headers['Strict-Transport-Security']='max-age=31536000'
     resp.headers['X-Content-Type-Options']='nosniff';resp.headers['Referrer-Policy']='no-referrer';resp.headers['Cache-Control']='no-store';resp.headers['X-Frame-Options']='DENY'
     return resp
+def review_page():
+    labels={'BUSINESS_NAME':'상호','BUSINESS_REG_NO':'사업자등록번호','BUSINESS_OWNER':'대표자','BUSINESS_ADDRESS':'사업장 주소','BUSINESS_PHONE':'고객센터 전화','BUSINESS_EMAIL':'이메일','LESSON_LOCATION':'수업 장소 및 방식'}
+    details=''.join('<dt>'+labels[k]+'</dt><dd>'+escape(v)+'</dd>' for k,v in BUSINESS.items())
+    rows=''.join(f'<tr><th>{n}분</th><td>{BUNDLE_PRICES[n,4]:,}원</td><td>{BUNDLE_PRICES[n,8]:,}원</td><td>{EXPIRY_WEEKS[n]}주</td></tr>' for n in (25,50,100))
+    return REVIEW_HTML.replace('%%DETAILS%%',details).replace('%%ROWS%%',rows).replace('%%LOCATION%%',escape(BUSINESS['LESSON_LOCATION']))
+
 @app.route('/')
-def index(): return send_from_directory(app.static_folder,'index.html')
+def index():
+    if REVIEW_MODE: return review_page()
+    return send_from_directory(app.static_folder,'index.html')
+
+@app.get('/studio')
+def private_studio():
+    if not REVIEW_MODE: return redirect('/')
+    return send_from_directory(app.static_folder,'index.html')
+
+@app.get('/review-policy/<name>')
+def review_policy(name):
+    if not REVIEW_MODE or name not in ('privacy','terms','refund'): return error('Not found.',404)
+    p=POLICY_DIR/(name+'.txt')
+    if not p.is_file(): return '정책 준비 중입니다.',503
+    content=p.read_text(encoding='utf-8')
+    return '<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Blissful English Studio | 정책</title><body style="max-width:760px;margin:40px auto;padding:20px;font-family:system-ui;color:#352b48"><a href="/">홈페이지</a><h1>정책 안내</h1>'+('' if POLICY_APPROVED and not content.lstrip().startswith('DRAFT') else '<p>검토 중인 초안이며 최종 운영 정책이 아닙니다.</p>')+'<pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">'+escape(content)+'</pre></body></html>'
+
+REVIEW_HTML = r'''<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Blissful English Studio</title><style>
+*{box-sizing:border-box}body{margin:0;background:#f8f4fb;color:#352b48;font:16px/1.65 system-ui,sans-serif}header img{display:block;width:100%;height:auto}main,footer{max-width:1080px;margin:auto;padding:24px}h1,h2{font-family:Georgia,serif;font-weight:400;line-height:1.2}h1{font-size:clamp(30px,4vw,44px);margin:12px 0}h2{font-size:26px;margin:0 0 16px}.intro{margin:12px 0 26px}.card{background:white;border:1px solid #e6dceb;border-radius:16px;padding:24px;margin-bottom:20px}table{width:100%;border-collapse:collapse;text-align:center}th,td{padding:12px 6px;border-bottom:1px solid #eee7f2}th{font-weight:600}tbody tr:nth-child(1) th{background:#fff5df}tbody tr:nth-child(2) th{background:#dcefe8}tbody tr:nth-child(3) th{background:#dceafa}.trial{background:#fff0df;border-radius:12px;padding:14px;margin-top:20px}a{color:#795ca7}small{color:#716780}dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 16px;font-size:14px}dd{margin:0;overflow-wrap:anywhere}dt{font-weight:600}.notice{background:#eee6f5;padding:12px 16px;border-radius:10px;color:#5d4776}footer{border-top:1px solid #e6dceb}nav{display:flex;gap:18px;flex-wrap:wrap;margin:12px 0}@media(max-width:500px){main,footer{padding:16px}.card{padding:16px}th,td{font-size:13px}dl{grid-template-columns:1fr;gap:2px}dd{margin-bottom:8px}}</style></head><body><header><img src="/static/top-banner.webp" alt="Blissful English Studio"></header><main><div class="intro"><small>BLISSFUL ENGLISH STUDIO</small><h1>Express yourself in English.</h1><p>성인을 위한 맞춤형 1:1 영어회화. 일상 영어부터 비즈니스 영어, 오픽·토익스피킹까지 자신의 목표에 맞춰 공부해 보세요.</p><p class="notice">정식 오픈 준비 중입니다. 현재 수업 안내와 가격을 확인할 수 있으며, 회원가입·예약·온라인 결제는 아직 공개되지 않았습니다.</p></div><section class="card"><h2>Lesson information · 수업 안내</h2><p>수업 장소 및 방식: %%LOCATION%%</p><p>수업 시간 (KST) · 월–금 18:00–22:00 · 토 10:00–18:00 · 일 14:00–20:00</p></section><section class="card"><h2>Lesson passes · 수강권 안내</h2><table><thead><tr><th>수업 시간</th><th>4회권</th><th>8회권</th><th>유효기간</th></tr></thead><tbody>%%ROWS%%</tbody></table><div class="trial"><b>50분 체험 수업 · 24,000원</b> — 계정당 1회, 유효기간 3주</div><p><small>모든 금액은 VAT 포함이며 유효기간은 결제 완료일부터 계산합니다.</small></p></section><section class="card"><h2>Booking policy · 예약 안내</h2><p>수업 시작 5시간 전까지 예약, 48시간 전까지 예약 변경이 가능합니다. 48시간 이상 남은 시점에 취소하면 수강권 1회, 48시간 미만 남은 시점에 수업 시작 전 취소하면 0.5회가 반환됩니다. 사전 연락 없는 불참 시 반환되지 않습니다. 관련 법령에 따른 환불 권리는 별도로 적용됩니다.</p><nav><a href="/review-policy/terms">이용약관</a><a href="/review-policy/privacy">개인정보처리방침</a><a href="/review-policy/refund">환불규정</a></nav></section></main><footer><h2>Business information · 사업자 정보</h2><dl>%%DETAILS%%</dl><small>Blissful English Studio</small></footer></body></html>'''
+
 @app.get('/api/config')
 def config(): return jsonify(demo=DEMO,test=CLIENT.startswith('test_'),clientKey=CLIENT,checkoutEnabled=not DEMO,emailEnabled=MAIL_READY,public=PUBLIC,policyVersion=POLICY_VERSION,contact=CONTACT)
 # The frontend treats demo=true as a simulated booking, so test API keys must use checkout mode.
