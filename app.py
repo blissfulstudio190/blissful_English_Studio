@@ -627,11 +627,7 @@ def studio_workspace():
     with db() as c:
         a=student(c); teacher=auth()
         if not a and not teacher: return error('Sign in first.',401)
-        items=[r for r in studio_read(c,owner=None if teacher else a['id']) if r['kind']!='message']; expire(c)
-        for r in items:
-            if r['kind']=='wait' and r.get('state')=='waiting':
-                try: r['available']=r['start'] in slots(c,parse_date(r['date']),r['duration'])
-                except ValueError: r['available']=False
+        items=[r for r in studio_read(c,owner=None if teacher else a['id']) if r['kind'] not in ('message','wait')]; expire(c)
         return jsonify(items=items,students=[dict(r) for r in c.execute('SELECT id,name,email,phone FROM students ORDER BY name')] if teacher else [],adjustments=[dict(r) for r in c.execute('SELECT * FROM pass_adjustments ORDER BY created DESC')] if teacher else [],code=a['id'] if a else None)
 
 @app.post('/api/studio/action')
@@ -645,26 +641,21 @@ def studio_action():
             c.execute('BEGIN IMMEDIATE');expire(c)
             target=c.execute('SELECT id,name,email,phone FROM students WHERE id=?',(owner,)).fetchone()
             if not target and not (teacher and act=='moderate' and isinstance(owner,str) and owner.startswith('guest_')): raise ValueError('Choose a student.')
+            if act in ('wait','withdraw'): return error('Waiting list is no longer available.',403)
             if act=='message': return error('Messaging is disabled.',403)
             elif act=='note' and teacher:
                 ident=studio_text(x,'booking',100); b=c.execute("SELECT * FROM bookings WHERE id=? AND student_id=? AND status IN ('paid','demo')",(ident,owner)).fetchone()
                 if not b: raise ValueError('Choose a valid lesson.')
                 old=next((r for r in studio_read(c,'note',owner) if r['booking']==ident),None)
                 studio_save(c,'note',owner,{'booking':ident,'text':studio_text(x,'text',8000),'attachment':studio_attachment(x) or (old or {}).get('attachment')},old['id'] if old else None)
-            elif act in ('manual','wait'):
-                if act=='manual' and not teacher or act=='wait' and teacher: return error('Not permitted.',403)
+            elif act=='manual' and teacher:
                 d=parse_date(x.get('date','')); n=int(x.get('duration',0)); s=x.get('start',''); t=mins(s)
                 if n not in PRICES or t not in range(hours(d)[0],hours(d)[1]-n+1,30) or datetime.fromisoformat(str(d)+'T'+s).replace(tzinfo=KST)<=now(): raise ValueError('Choose a valid future slot.')
-                if act=='wait':
-                    if s in slots(c,d,n): raise ValueError('This slot is available. Book it directly.')
-                    if any(r['date']==str(d) and r['start']==s and r['duration']==n and r['state']=='waiting' for r in studio_read(c,'wait',owner)): raise ValueError('Already on this waiting list.')
-                    studio_save(c,'wait',owner,{'date':str(d),'start':s,'duration':n,'state':'waiting'})
-                else:
-                    if s not in slots(c,d,n): raise ValueError('Time unavailable.')
-                    o=c.execute('SELECT * FROM pass_orders WHERE student_id=? AND duration=? AND remaining>0 AND status=? ORDER BY created,id LIMIT 1',(owner,n,'demo' if DEMO else 'paid')).fetchone()
-                    if not o: raise ValueError('Student needs a matching pass.')
-                    c.execute('UPDATE pass_orders SET remaining=remaining-1 WHERE id=?',(o['id'],))
-                    c.execute('INSERT INTO bookings(id,date,start,end,duration,amount,name,email,phone,focus,status,created,student_id,pass_order) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',('lesson_'+secrets.token_hex(16),str(d),s,hm(t+n),n,0,target['name'],target['email'],target['phone'],'Teacher booking',o['status'],time.time(),owner,o['id']))
+                if s not in slots(c,d,n): raise ValueError('Time unavailable.')
+                o=c.execute('SELECT * FROM pass_orders WHERE student_id=? AND duration=? AND remaining>0 AND status=? ORDER BY created,id LIMIT 1',(owner,n,'demo' if DEMO else 'paid')).fetchone()
+                if not o: raise ValueError('Student needs a matching pass.')
+                c.execute('UPDATE pass_orders SET remaining=remaining-1 WHERE id=?',(o['id'],))
+                c.execute('INSERT INTO bookings(id,date,start,end,duration,amount,name,email,phone,focus,status,created,student_id,pass_order) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',('lesson_'+secrets.token_hex(16),str(d),s,hm(t+n),n,0,target['name'],target['email'],target['phone'],'Teacher booking',o['status'],time.time(),owner,o['id']))
             elif act=='adjust' and teacher:
                 n=int(x.get('duration',0)); q=int(x.get('delta',0)); reason=studio_text(x,'reason',200)
                 if n not in PRICES or q==0 or abs(q)>100: raise ValueError('Invalid adjustment.')
@@ -693,10 +684,6 @@ def studio_action():
                 r=next((r for r in studio_read(c,'review',owner) if r['id']==x.get('id')),None)
                 if not r or x.get('state') not in ('approved','rejected'): raise ValueError('Invalid review.')
                 studio_save(c,'review',owner,{'rating':r['rating'],'text':r['text'],'state':x['state'],'anonymous':bool(r.get('anonymous'))},r['id'])
-            elif act=='withdraw' and not teacher:
-                r=next((r for r in studio_read(c,'wait',owner) if r['id']==x.get('id')),None)
-                if not r: raise ValueError('Waiting list entry not found.')
-                c.execute('DELETE FROM studio_items WHERE id=?',(r['id'],))
             else: return error('Not permitted.',403)
             c.commit()
         return jsonify(ok=True)
