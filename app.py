@@ -553,8 +553,8 @@ def changeable(r):
 def cancellable(r):
     return bool(r and r['pass_order'] and r['status'] in ('paid','demo') and datetime.fromisoformat(r['date']+'T'+r['start']).replace(tzinfo=KST)>now())
 
-def expiry_at(n,issued=None):
-    return (time.time() if issued is None else issued)+EXPIRY_WEEKS[n]*7*86400 if n in EXPIRY_WEEKS else None
+def expiry_at(n,issued=None,trial=False):
+    return (time.time() if issued is None else issued)+(3 if trial else EXPIRY_WEEKS[n])*7*86400 if n in EXPIRY_WEEKS else None
 
 def lesson_end(d,s,n):
     return (datetime.fromisoformat(str(d)+'T'+s).replace(tzinfo=KST)+timedelta(minutes=n)).timestamp()
@@ -727,7 +727,7 @@ def payment_success():
         status='paid' if paid else 'review'
     except Exception: status='review'
     with db() as c:
-        c.execute("UPDATE pass_orders SET status=?,remaining=CASE WHEN ?='paid' THEN quantity ELSE 0 END,expires_at=CASE WHEN ?='paid' THEN ? ELSE expires_at END WHERE id=? AND status='processing'",(status,status,status,expiry_at(r['duration']),ident))
+        c.execute("UPDATE pass_orders SET status=?,remaining=CASE WHEN ?='paid' THEN quantity ELSE 0 END,expires_at=CASE WHEN ?='paid' THEN ? ELSE expires_at END WHERE id=? AND status='processing'",(status,status,status,expiry_at(r['duration'], trial=(r['quantity']==1 and r['duration']==50 and r['amount']==24000)),ident))
     return redirect('/?result='+status+'&ref='+ident)
 @app.get('/payment/fail')
 def payment_fail():
