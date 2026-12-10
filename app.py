@@ -299,7 +299,7 @@ def consume_link():
 
 @app.get('/api/policies')
 def policies():
-    return jsonify(version=POLICY_VERSION,approved=POLICY_APPROVED,contact=CONTACT,**{n:(POLICY_DIR/(n+'.txt')).read_text(encoding='utf-8') for n in ('privacy','terms','refund')})
+    return jsonify(version=POLICY_VERSION,approved=POLICY_APPROVED,contact=CONTACT,**{n:((POLICY_DIR/(n+'.txt')).read_text(encoding='utf-8') if (POLICY_DIR/(n+'.txt')).is_file() else ('정책 문서 준비 중입니다.')) if n!='refund' or PUBLIC else REFUND_REVIEW_TEXT for n in ('privacy','terms','refund')})
 
 @app.post('/api/student/accept-policies')
 def accept_policies():
@@ -558,12 +558,17 @@ def headers(resp):
     if PUBLIC or STAGING: resp.headers['Strict-Transport-Security']='max-age=31536000'
     resp.headers['X-Content-Type-Options']='nosniff';resp.headers['Referrer-Policy']='no-referrer';resp.headers['Cache-Control']='no-store';resp.headers['X-Frame-Options']='DENY'
     return resp
+def public_business_details():
+    labels=(('BUSINESS_NAME','상호명'),('BUSINESS_REG_NO','사업자등록번호'),('BUSINESS_PHONE','전화번호'),('BUSINESS_ADDRESS','사업장 주소'),('BUSINESS_OWNER','대표자명'),('BUSINESS_EMAIL','이메일'))
+    return [{'label':label,'value':BUSINESS[key]} for key,label in labels if BUSINESS[key]]
+
+REFUND_REVIEW_TEXT = '서비스 이용기간 및 환불·교환 규정\n1. 서비스 이용기간: 결제 완료일부터 25분·50분 정규 수강권은 6주, 100분 정규 수강권은 10주, 50분 체험 수강권은 3주입니다. 유효기간 내 수업을 완료해 주세요. 결제 승인 후 회원 계정에 지급되는 교육 서비스로 실물 배송은 없습니다.\n2. 환불 기준: 수업 이용 전 미사용 수강권은 전액 환불합니다. 이용 후에는 실제 결제금액에서 사용한 수강권에 해당하는 금액(실제 결제금액 ÷ 구매 횟수 × 사용 횟수)을 차감하여 남은 금액을 환불합니다. 별도 위약금은 부과하지 않습니다. 유효기간이 지났더라도 법령에 따른 환불 권리는 제한되지 않습니다. 관련 법령상 더 유리한 기준이 적용되는 경우 해당 기준을 우선합니다.\n3. 교환: 실물 상품 교환은 해당하지 않습니다. 수업 시간 또는 수강권 종류 변경을 원하면 스튜디오에 문의해 주세요. 미사용 수강권은 환불 후 원하는 상품으로 다시 구매할 수 있습니다.\n4. 예약 취소·변경: 시작 48시간 전까지 취소하면 1회, 48시간 미만부터 수업 시작 전까지 취소하면 0.5회가 반환됩니다. 시작 이후 취소 또는 무단결석 시 반환되지 않습니다. 예약 변경은 시작 48시간 전까지 가능합니다. 반환된 수강권의 유효기간은 기존과 같습니다. 예약 취소 규정과 계약 해지에 따른 금액 환불은 별개이며, 관련 법령을 우선합니다.\n5. 강사 사정으로 수업을 취소하는 경우 수강권 전액 반환 또는 협의 후 일정 변경을 진행하며 필요한 경우 환불합니다.\n6. 신청 및 처리: 홈페이지 하단 고객센터 전화번호 또는 이메일로 신청해 주세요. 원칙적으로 기존 결제수단으로 환불하며 법정 처리 기한을 준수합니다. 카드사 등에 따라 실제 입금 시점이 다를 수 있습니다.'
+
 def review_page():
-    labels={'BUSINESS_NAME':'상호','BUSINESS_REG_NO':'사업자등록번호','BUSINESS_OWNER':'대표자','BUSINESS_ADDRESS':'사업장 주소','BUSINESS_PHONE':'고객센터 전화','BUSINESS_EMAIL':'이메일','LESSON_LOCATION':'수업 장소 및 방식'}
-    details=''.join('<dt>'+labels[k]+'</dt><dd>'+escape(v)+'</dd>' for k,v in BUSINESS.items())
+    details=''.join('<div data-field="'+escape(item['label'])+'"><dt>'+escape(item['label'])+'</dt><dd>'+escape(item['value'])+'</dd></div>' for item in public_business_details())
     rows=''.join(f'<tr><th>{n}분</th><td>{BUNDLE_PRICES[n,4]:,}원</td><td>{BUNDLE_PRICES[n,8]:,}원</td><td>{EXPIRY_WEEKS[n]}주</td></tr>' for n in (25,50,100))
     page=REVIEW_HTML.replace('%%DETAILS%%',details).replace('%%ROWS%%',rows).replace('%%LOCATION%%',escape(BUSINESS['LESSON_LOCATION']))
-    if REVIEW_ENABLED: page=page.replace('</div><section class="card"><h2>Lesson information', '<p><a href="/review">심사 전용 학생 로그인 · Review login</a> (테스트 결제, 실제 청구 없음)</p></div><section class="card"><h2>Lesson information',1)
+    if REVIEW_ENABLED: page=page.replace('</div><section class="card"><h2>Lesson information', '<p><a href="/review?page=login">심사 전용 학생 로그인 · Review login</a> (테스트 결제, 실제 청구 없음)</p></div><section class="card"><h2>Lesson information',1)
     return page
 
 @app.route('/')
@@ -580,17 +585,31 @@ def private_studio():
 def review_policy(name):
     if not REVIEW_MODE or name not in ('privacy','terms','refund'): return error('Not found.',404)
     p=POLICY_DIR/(name+'.txt')
-    if not p.is_file(): return '정책 준비 중입니다.',503
-    content=p.read_text(encoding='utf-8')
+    if name=='refund': content=REFUND_REVIEW_TEXT
+    elif p.is_file(): content=p.read_text(encoding='utf-8')
+    else: return '정책 준비 중입니다.',503
     return '<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Blissful English Studio | 정책</title><body style="max-width:760px;margin:40px auto;padding:20px;font-family:system-ui;color:#352b48"><a href="/">홈페이지</a><h1>정책 안내</h1>'+('' if POLICY_APPROVED and not content.lstrip().startswith('DRAFT') else '<p>검토 중인 초안이며 최종 운영 정책이 아닙니다.</p>')+'<pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">'+escape(content)+'</pre></body></html>'
 
-REVIEW_HTML = r'''<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Blissful English Studio</title><style>
-*{box-sizing:border-box}body{margin:0;background:#f8f4fb;color:#352b48;font:16px/1.65 system-ui,sans-serif}header img{display:block;width:100%;height:auto}main,footer{max-width:1080px;margin:auto;padding:24px}h1,h2{font-family:Georgia,serif;font-weight:400;line-height:1.2}h1{font-size:clamp(30px,4vw,44px);margin:12px 0}h2{font-size:26px;margin:0 0 16px}.intro{margin:12px 0 26px}.card{background:white;border:1px solid #e6dceb;border-radius:16px;padding:24px;margin-bottom:20px}table{width:100%;border-collapse:collapse;text-align:center}th,td{padding:12px 6px;border-bottom:1px solid #eee7f2}th{font-weight:600}tbody tr:nth-child(1) th{background:#fff5df}tbody tr:nth-child(2) th{background:#dcefe8}tbody tr:nth-child(3) th{background:#dceafa}.trial{background:#fff0df;border-radius:12px;padding:14px;margin-top:20px}a{color:#795ca7}small{color:#716780}dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 16px;font-size:14px}dd{margin:0;overflow-wrap:anywhere}dt{font-weight:600}.notice{background:#eee6f5;padding:12px 16px;border-radius:10px;color:#5d4776}footer{border-top:1px solid #e6dceb}nav{display:flex;gap:18px;flex-wrap:wrap;margin:12px 0}@media(max-width:500px){main,footer{padding:16px}.card{padding:16px}th,td{font-size:13px}dl{grid-template-columns:1fr;gap:2px}dd{margin-bottom:8px}}</style></head><body><header><img src="/static/top-banner.webp" alt="Blissful English Studio"></header><main><div class="intro"><small>BLISSFUL ENGLISH STUDIO</small><h1>Express yourself in English.</h1><p>영어에 자신감을<br>억지로 배우는 영어가 아닌 재미있게 자신을 표현하는 영어.<br>일상 회화부터 비지니스 영어, 오픽, 토익스피킹 까지 자신의 목표에 맞춰 공부해 보세요.</p><p class="notice">정식 오픈 준비 중입니다. 현재 수업 안내와 가격을 확인할 수 있으며, 회원가입·예약·온라인 결제는 아직 공개되지 않았습니다.</p></div><section class="card"><h2>Lesson information · 수업 안내</h2><p>수업 장소 및 방식: %%LOCATION%%</p><p>수업 시간 (KST) · 월–금 18:00–22:00 · 토 10:00–18:00 · 일 14:00–20:00</p></section><section class="card"><h2>Lesson passes · 수강권 안내</h2><table><thead><tr><th>수업 시간</th><th>4회권</th><th>8회권</th><th>유효기간</th></tr></thead><tbody>%%ROWS%%</tbody></table><div class="trial"><b>50분 체험 수업 · 24,000원</b> — 계정당 1회, 유효기간 3주</div><p><small>모든 금액은 VAT 포함이며 유효기간은 결제 완료일부터 계산합니다.</small></p></section><section class="card"><h2>Booking policy · 예약 안내</h2><p>수업 시작 5시간 전까지 예약, 48시간 전까지 예약 변경이 가능합니다. 48시간 이상 남은 시점에 취소하면 수강권 1회, 48시간 미만 남은 시점에 수업 시작 전 취소하면 0.5회가 반환됩니다. 사전 연락 없는 불참 시 반환되지 않습니다. 관련 법령에 따른 환불 권리는 별도로 적용됩니다.</p><nav><a href="/review-policy/terms">이용약관</a><a href="/review-policy/privacy">개인정보처리방침</a><a href="/review-policy/refund">환불규정</a></nav></section></main><footer><h2>Business information · 사업자 정보</h2><dl>%%DETAILS%%</dl><small>Blissful English Studio</small></footer></body></html>'''
+REVIEW_HTML = r'''<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Blissful English Studio</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&amp;family=Noto+Sans+KR:wght@400;500;600;700&amp;display=swap"><style>
+*{box-sizing:border-box}body{margin:0;background:#f8f4fb;color:#352b48;font:16px/1.65 "Noto Sans KR",system-ui,"Malgun Gothic",sans-serif}header img{display:block;width:100%;height:auto}main,footer{max-width:1080px;margin:auto;padding:24px}h1,h2{font-family:Georgia,"Gowun Batang","Batang",serif;font-weight:400;line-height:1.2}h1{font-size:clamp(30px,4vw,44px);margin:12px 0}h2{font-size:26px;margin:0 0 16px}.intro{margin:12px 0 26px}.card{background:white;border:1px solid #e6dceb;border-radius:16px;padding:24px;margin-bottom:20px}table{width:100%;border-collapse:collapse;text-align:center}th,td{padding:12px 6px;border-bottom:1px solid #eee7f2}th{font-weight:600}tbody tr:nth-child(1) th{background:#fff5df}tbody tr:nth-child(2) th{background:#dcefe8}tbody tr:nth-child(3) th{background:#dceafa}.trial{background:#fff0df;border-radius:12px;padding:14px;margin-top:20px}a{color:#795ca7}small{color:#716780}dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 16px;font-size:14px}dd{margin:0;overflow-wrap:anywhere}dt{font-weight:600}.notice{background:#eee6f5;padding:12px 16px;border-radius:10px;color:#5d4776}footer{border-top:1px solid #e6dceb}nav{display:flex;gap:18px;flex-wrap:wrap;margin:12px 0}@media(max-width:500px){main,footer{padding:16px}.card{padding:16px}th,td{font-size:13px}dl{grid-template-columns:1fr;gap:2px}dd{margin-bottom:8px}}
+.intro>p:not(.notice){font-family:Georgia,"Gowun Batang","Batang",serif;font-size:18px;line-height:1.9;word-break:keep-all}
+footer{padding-top:12px;padding-bottom:22px;color:#716780}footer h2{font-size:12px;color:#5d4776;margin:0 0 6px}footer small{font-family:Georgia,"Gowun Batang",serif;font-size:11px;display:block;margin-top:10px}
+footer dl{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr) minmax(0,1fr);gap:4px 18px;margin:0;font-size:11px;line-height:1.55;align-items:start}
+footer dl>div{display:flex;flex-wrap:wrap;gap:0 5px;min-width:0;max-width:100%;align-items:baseline}
+footer dt{font-weight:500;flex:none}footer dt::after{content:":"}footer dd{margin:0;min-width:0;max-width:100%;overflow-wrap:anywhere;flex:1 1 auto}
+footer dl>[data-field="상호명"]{grid-column:1;grid-row:1}
+footer dl>[data-field="사업자등록번호"]{grid-column:2;grid-row:1}
+footer dl>[data-field="전화번호"]{grid-column:3;grid-row:1}
+footer dl>[data-field="사업장 주소"]{grid-column:1;grid-row:2}
+footer dl>[data-field="대표자명"]{grid-column:2;grid-row:2}
+footer dl>[data-field="이메일"]{grid-column:3;grid-row:2}
+@media(max-width:600px){footer dl{grid-template-columns:minmax(0,1fr);gap:3px}footer dl>[data-field]{grid-column:1;grid-row:auto}}
+.refund-summary{border-top:1px solid #e6dceb;padding-top:18px;margin-top:18px;font-size:14px}.refund-summary h2{font-size:22px}.refund-summary p{margin:8px 0}</style></head><body><header><img src="/static/top-banner.webp" alt="Blissful English Studio"></header><main><div class="intro"><small>BLISSFUL ENGLISH STUDIO</small><h1>Express yourself in English.</h1><p>영어에 자신감을<br>억지로 배우는 영어가 아닌 재미있게 자신을 표현하는 영어.<br>일상 회화부터 비지니스 영어, 오픽, 토익스피킹 까지 자신의 목표에 맞춰 공부해 보세요.</p><p class="notice">정식 오픈 준비 중입니다. 현재 수업 안내와 가격을 확인할 수 있으며, 회원가입·예약·온라인 결제는 아직 공개되지 않았습니다.</p></div><section class="card"><h2>Lesson information · 수업 안내</h2><p>수업 장소 및 방식: %%LOCATION%%</p><p>수업 시간 (KST) · 월–금 18:00–22:00 · 토 10:00–18:00 · 일 14:00–20:00</p></section><section class="card"><h2>Lesson passes · 수강권 안내</h2><table><thead><tr><th>수업 시간</th><th>4회권</th><th>8회권</th><th>유효기간</th></tr></thead><tbody>%%ROWS%%</tbody></table><div class="trial"><b>50분 체험 수업 · 24,000원</b> — 계정당 1회, 유효기간 3주</div><p><small>모든 금액은 VAT 포함이며 유효기간은 결제 완료일부터 계산합니다.</small></p></section><section class="card"><h2>Booking policy · 예약 안내</h2><p>수업 시작 5시간 전까지 예약, 48시간 전까지 예약 변경이 가능합니다. 48시간 이상 남은 시점에 취소하면 수강권 1회, 48시간 미만 남은 시점에 수업 시작 전 취소하면 0.5회가 반환됩니다. 사전 연락 없는 불참 시 반환되지 않습니다. 관련 법령에 따른 환불 권리는 별도로 적용됩니다.</p><div class="refund-summary"><h2>서비스 이용기간 및 환불·교환 규정</h2><p><b>서비스 이용기간:</b> 결제 완료일부터 25분·50분 정규 수강권 6주, 100분 정규 수강권 10주, 50분 체험 수강권 3주. 유효기간 내 수업 완료. 실물 배송 없음.</p><p><b>환불 기준:</b> 미사용 수강권 전액 환불. 사용 후 실제 결제금액에서 사용분(실제 결제금액 ÷ 구매 횟수 × 사용 횟수)을 차감한 잔액 환불. 별도 위약금 없음. 관련 법령상 더 유리한 환불 기준 우선 적용.</p><p><b>교환:</b> 실물 교환 해당 없음. 미사용 수강권 환불 후 재구매 가능. 변경·환불은 하단 전화번호 또는 이메일로 문의해 주세요.</p><p><b>예약 취소:</b> 시작 48시간 전까지 1회 반환, 시작 전 48시간 미만 0.5회 반환, 시작 이후·무단결석 반환 없음. 계약 해지 환불과 별개입니다.</p></div><nav><a href="/review-policy/terms">이용약관</a><a href="/review-policy/privacy">개인정보처리방침</a><a href="/review-policy/refund">환불규정</a></nav></section></main><footer><h2>Business information · 사업자 정보</h2><dl>%%DETAILS%%</dl><small>Blissful English Studio</small></footer></body></html>'''
 
 @app.get('/api/config')
 def config():
-    if review_request(): return jsonify(demo=False,test=True,clientKey=REVIEW_CLIENT if REVIEW_CHECKOUT else '',checkoutEnabled=REVIEW_CHECKOUT,emailEnabled=False,public=False,policyVersion=POLICY_VERSION,contact=BUSINESS['BUSINESS_EMAIL'],review=True)
-    return jsonify(demo=DEMO,test=CLIENT.startswith('test_'),clientKey=CLIENT,checkoutEnabled=not DEMO,emailEnabled=MAIL_READY,public=PUBLIC,policyVersion=POLICY_VERSION,contact=CONTACT)
+    if review_request(): return jsonify(demo=False,test=True,clientKey=REVIEW_CLIENT if REVIEW_CHECKOUT else '',checkoutEnabled=REVIEW_CHECKOUT,emailEnabled=False,public=False,policyVersion=POLICY_VERSION,contact=BUSINESS['BUSINESS_EMAIL'],review=True,business=public_business_details())
+    return jsonify(demo=DEMO,test=CLIENT.startswith('test_'),clientKey=CLIENT,checkoutEnabled=not DEMO,emailEnabled=MAIL_READY,public=PUBLIC,policyVersion=POLICY_VERSION,contact=CONTACT,business=public_business_details())
 # The frontend treats demo=true as a simulated booking, so test API keys must use checkout mode.
 @app.get('/api/slots')
 def get_slots():
@@ -983,7 +1002,7 @@ def reviewer_studio():
     if old not in page: return error('Review frontend is incompatible. Contact the studio.',503)
     page=page.replace(old,"fetch('/review/api/'+path")
     page=page.replace("location.origin+'/payment/success'","location.origin+'/review/payment/success'").replace("location.origin+'/payment/fail'","location.origin+'/review/payment/fail'")
-    page=page.replace('</head>','<style>#viewToggle,#registerTab,#forgotPassword,#aboutStart,#profileNav,#editProfile,#boardNav,#reviewNav{display:none!important}</style></head>',1)
+    page=page.replace('</head>','<style>#viewToggle,#registerTab,#heroRegister,#forgotPassword,#aboutStart,#profileNav,#editProfile,#boardNav,#reviewNav{display:none!important}</style></head>',1)
     page=page.replace('<body>','<body><div style="text-align:center;padding:8px;background:#fff0df;color:#624526;font:14px system-ui">심사 전용 테스트 사이트 · 실제 결제 및 실제 수업 예약이 아닙니다.</div>',1)
     return page
 
@@ -991,7 +1010,7 @@ def reviewer_policies():
     result={}
     for name in ('privacy','terms','refund'):
         p=POLICY_DIR/(name+'.txt')
-        result[name]=p.read_text(encoding='utf-8') if p.is_file() else '정책 문서 준비 중입니다. 이 화면은 실제 결제나 수강 계약을 체결하지 않는 심사용 테스트입니다.'
+        result[name]=REFUND_REVIEW_TEXT if name=='refund' else p.read_text(encoding='utf-8') if p.is_file() else '정책 문서 준비 중입니다. 이 화면은 실제 결제나 수강 계약을 체결하지 않는 심사용 테스트입니다.'
     return jsonify(version=POLICY_VERSION,approved=False,contact=BUSINESS['BUSINESS_EMAIL'],**result)
 
 @app.route('/review/api/<path:operation>',methods=['GET','POST'])
