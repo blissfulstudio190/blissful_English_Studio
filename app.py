@@ -81,6 +81,8 @@ with db() as c:
         if name not in cols: c.execute(f'ALTER TABLE students ADD COLUMN {name} {typ}')
     c.execute('CREATE TABLE IF NOT EXISTS account_tokens(digest TEXT PRIMARY KEY, student_id TEXT NOT NULL, email TEXT NOT NULL, purpose TEXT NOT NULL, expires REAL NOT NULL)')
     c.execute('CREATE INDEX IF NOT EXISTS token_owner ON account_tokens(student_id,purpose)')
+    c.execute('CREATE TABLE IF NOT EXISTS signup_tokens(digest TEXT PRIMARY KEY, email TEXT NOT NULL, expires REAL NOT NULL, issued REAL NOT NULL, verified INTEGER NOT NULL DEFAULT 0)')
+    c.execute('CREATE INDEX IF NOT EXISTS signup_email ON signup_tokens(email,verified,issued)')
     c.execute('CREATE TABLE IF NOT EXISTS purchase_consents(order_id TEXT PRIMARY KEY, policy_version TEXT NOT NULL, accepted_at REAL NOT NULL)')
     if 'pass_order' not in [r['name'] for r in c.execute('PRAGMA table_info(bookings)')]: c.execute('ALTER TABLE bookings ADD COLUMN pass_order TEXT')
     c.execute("""CREATE TABLE IF NOT EXISTS pass_orders(id TEXT PRIMARY KEY,student_id TEXT NOT NULL,duration INTEGER NOT NULL,quantity INTEGER NOT NULL,remaining INTEGER NOT NULL DEFAULT 0,amount INTEGER NOT NULL,status TEXT NOT NULL,customerKey TEXT,paymentKey TEXT,created REAL NOT NULL)""")
@@ -133,6 +135,9 @@ def send_token(ident,email,purpose):
         c.execute('BEGIN IMMEDIATE');c.execute('DELETE FROM account_tokens WHERE expires<=? OR (student_id=? AND purpose=?)',(time.time(),ident,purpose));c.execute('INSERT INTO account_tokens VALUES(?,?,?,?,?)',(digest,ident,email,purpose,time.time()+(86400 if purpose=='verify' else 1800)));c.commit()
     msg=EmailMessage();msg['From']=MAIL_FROM;msg['To']=email;msg['Subject']='Blissful English Studio — '+('Verify your email' if purpose=='verify' else 'Reset your password')
     msg.set_content('Open this one-time link: '+BASE_URL+'/#'+purpose+'='+token+'\n\n'+('Expires in 24 hours.' if purpose=='verify' else 'Expires in 30 minutes.')+' If you did not request this, ignore this email.')
+    return deliver_email(msg)
+
+def deliver_email(msg):
     try:
         ctx=ssl.create_default_context()
         with (smtplib.SMTP_SSL(SMTP_HOST,SMTP_PORT,timeout=10,context=ctx) if SMTP_PORT==465 else smtplib.SMTP(SMTP_HOST,SMTP_PORT,timeout=10)) as mail:
@@ -140,8 +145,73 @@ def send_token(ident,email,purpose):
             if SMTP_USER: mail.login(SMTP_USER,SMTP_PASSWORD)
             mail.send_message(msg)
         return True
-    except (OSError,smtplib.SMTPException):
-        app.logger.error('Account email delivery failed (no token logged)');return False
+    except smtplib.SMTPResponseException as exc:
+        app.logger.error('Account email delivery failed: %s (SMTP status %s; details withheld)', type(exc).__name__, exc.smtp_code)
+        return False
+    except (OSError,smtplib.SMTPException) as exc:
+        app.logger.error('Account email delivery failed: %s (details withheld)', type(exc).__name__)
+        return False
+
+def signup_digest(token):
+    return hashlib.sha256(token.encode()).hexdigest()
+
+def signup_grant(c):
+    proof=session.get('signup_proof')
+    if not isinstance(proof,str): return None
+    return c.execute('SELECT * FROM signup_tokens WHERE digest=? AND verified=1 AND expires>?',(signup_digest(proof),time.time())).fetchone()
+
+@app.post('/api/student/signup-email')
+def signup_email():
+    if throttled('signup-mail'): return error('Too many attempts. Try again in five minutes.',429)
+    if not MAIL_READY or not SMTP_USER or not SMTP_PASSWORD: return error('Email verification is not available yet. Contact the studio.',503)
+    email=str(body().get('email','')).strip().lower()
+    if len(email)>200 or not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',email): return error('Enter a valid email address.')
+    token=secrets.token_urlsafe(32); digest=signup_digest(token); t=time.time()
+    with db() as c:
+        c.execute('BEGIN IMMEDIATE')
+        c.execute('DELETE FROM signup_tokens WHERE expires<=?',(t,))
+        if c.execute('SELECT 1 FROM students WHERE email=?',(email,)).fetchone():
+            c.rollback();return jsonify(ok=True)
+        if c.execute('SELECT 1 FROM signup_tokens WHERE email=? AND verified=0 AND issued>?',(email,t-60)).fetchone():
+            c.rollback();return jsonify(ok=True)
+        c.execute('DELETE FROM signup_tokens WHERE email=? AND verified=0',(email,))
+        c.execute('INSERT INTO signup_tokens VALUES(?,?,?,?,0)',(digest,email,t+1800,t));c.commit()
+    msg=EmailMessage();msg['From']=MAIL_FROM;msg['To']=email;msg['Subject']='Blissful English Studio — Verify your email to create an account'
+    msg.set_content('Verify your email before creating your account: '+BASE_URL+'/#signup='+token+'\n\nThis one-time link expires in 30 minutes. If you did not request this, ignore this email.')
+    if not deliver_email(msg):
+        with db() as c: c.execute('DELETE FROM signup_tokens WHERE digest=?',(digest,))
+        return error('Unable to send the verification email. Please try again or contact the studio.',503)
+    return jsonify(ok=True)
+
+@app.post('/api/student/signup-verify')
+def signup_verify():
+    if throttled('signup-verify'): return error('Too many attempts. Try again in five minutes.',429)
+    token=body().get('token')
+    if not isinstance(token,str) or not 30<=len(token)<=100: return error('Invalid verification link.')
+    proof=secrets.token_urlsafe(32);t=time.time()
+    with db() as c:
+        c.execute('BEGIN IMMEDIATE')
+        r=c.execute('SELECT * FROM signup_tokens WHERE digest=? AND verified=0 AND expires>?',(signup_digest(token),t)).fetchone()
+        if not r: c.rollback();return error('This link has expired or was already used. Request a new link.')
+        if c.execute('SELECT 1 FROM students WHERE email=?',(r['email'],)).fetchone():
+            c.rollback();return error('This account already exists. Please sign in or use Forgot password.')
+        c.execute('DELETE FROM signup_tokens WHERE digest=?',(r['digest'],))
+        c.execute('INSERT INTO signup_tokens VALUES(?,?,?,?,1)',(signup_digest(proof),r['email'],t+1800,t));c.commit()
+    session['signup_proof']=proof
+    return jsonify(email=r['email'],verified=True)
+
+@app.get('/api/student/signup-status')
+def signup_status():
+    with db() as c:
+        r=signup_grant(c)
+        return jsonify(verified=bool(r),email=r['email'] if r else '')
+
+@app.post('/api/student/signup-clear')
+def signup_clear():
+    proof=session.pop('signup_proof',None)
+    if isinstance(proof,str):
+        with db() as c: c.execute('DELETE FROM signup_tokens WHERE digest=?',(signup_digest(proof),))
+    return jsonify(ok=True)
 
 @app.post('/api/student/request-link')
 def request_link():
@@ -218,11 +288,15 @@ def register():
     x=body(); name=str(x.get('name','')).strip(); email=str(x.get('email','')).strip().lower(); phone=str(x.get('phone','')).strip(); password=x.get('password')
     if x.get('consent')!='on' or x.get('policy_version')!=POLICY_VERSION or not name or len(name)>100 or len(email)>200 or not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',email) or len(phone)>40 or not valid_password(password): return error('Check your details. Passwords must have 8–128 characters.')
     ident=secrets.token_hex(16)
+    hashed=password_hash(password)
     try:
-        with db() as c: c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version,consented_at) VALUES(?,?,?,?,?,?,?,?,?)',(ident,name,email,phone,password_hash(password),now().timestamp(),0 if MAIL_READY else 1,POLICY_VERSION,time.time()))
+        with db() as c:
+            c.execute('BEGIN IMMEDIATE');grant=signup_grant(c)
+            if not grant or grant['email']!=email:
+                c.rollback();return error('Verify your email before creating an account.',403)
+            c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version,consented_at) VALUES(?,?,?,?,?,?,?,?,?)',(ident,name,email,phone,hashed,now().timestamp(),1,POLICY_VERSION,time.time()))
+            c.execute('DELETE FROM signup_tokens WHERE email=?',(email,));c.commit()
     except sqlite3.IntegrityError: return error('Unable to create account. Try signing in or contact your teacher.',409)
-    if MAIL_READY:
-        sent=send_token(ident,email,'verify');return jsonify(verificationRequired=True,delivery=sent)
     set_student(ident)
     with db() as c: return jsonify(student=dict(student(c)))
 
@@ -255,6 +329,7 @@ def update_profile():
             account=student(c)
             if not account: return error('Please sign in.',401)
             c.execute('BEGIN IMMEDIATE')
+            if not student(c): return error('Please sign in.',401)
             r=c.execute('SELECT * FROM students WHERE id=?',(account['id'],)).fetchone()
             if email!=r['email']:
                 if throttled('profile-email'): c.rollback();return error('Too many attempts. Try again in five minutes.',429)
@@ -267,6 +342,42 @@ def update_profile():
                 session.clear();sent=send_token(r['id'],email,'verify');return jsonify(verificationRequired=True,delivery=sent)
             return jsonify(student=dict(student(c)))
     except sqlite3.IntegrityError: return error('That email is unavailable.',409)
+
+@app.post('/api/student/withdraw')
+def student_withdraw():
+    if throttled('account-withdraw'): return error('Too many attempts. Try again in five minutes.',429)
+    x=body()
+    if x.get('confirm') is not True: return error('Confirm that you wish to permanently close your account.')
+    with db() as c:
+        c.execute('BEGIN IMMEDIATE')
+        account=student(c)
+        if not account: return error('Please sign in.',401)
+        ident=account['id']
+        r=c.execute('SELECT password_hash FROM students WHERE id=?',(ident,)).fetchone()
+        if not password_matches(x.get('password'),r['password_hash']): return error('Incorrect current password.',403)
+        expire(c)
+        if c.execute("SELECT 1 FROM pass_orders WHERE student_id=? AND status IN ('pending','processing','review')",(ident,)).fetchone():
+            return error('A payment is pending or under review. Contact the studio before closing your account.',409)
+        if c.execute("SELECT 1 FROM bookings WHERE student_id=? AND status IN ('pending','processing','review')",(ident,)).fetchone():
+            return error('A reservation is awaiting payment review. Contact the studio first.',409)
+        if c.execute("SELECT 1 FROM bookings WHERE student_id=? AND status IN ('paid','demo') AND (date || 'T' || end)>?",(ident,now().strftime('%Y-%m-%dT%H:%M'))).fetchone():
+            return error('You have upcoming or ongoing lessons. Please contact the studio to settle your reservations first.',409)
+        if c.execute("SELECT 1 FROM pass_orders WHERE student_id=? AND remaining>0 AND status IN ('paid','demo')",(ident,)).fetchone():
+            return error('You have unused passes. Please contact the studio to settle them before closing your account.',409)
+        # Keep minimal pseudonymous transaction records for accounting/reconciliation.
+        # Delete account credentials, contact details and personal workspace content.
+        c.execute("UPDATE bookings SET name='Former student',email='',phone='',focus='',reason='' WHERE student_id=?",(ident,))
+        c.execute('DELETE FROM account_tokens WHERE student_id=?',(ident,))
+        c.execute('DELETE FROM signup_tokens WHERE email=?',(account['email'],))
+        c.execute('DELETE FROM board_comments WHERE student_id=?',(ident,))
+        c.execute('DELETE FROM studio_items WHERE owner=?',(ident,))
+        for item in studio_read(c,'referral'):
+            if item.get('referrer')==ident: c.execute('DELETE FROM studio_items WHERE id=?',(item['id'],))
+        c.execute("UPDATE pass_adjustments SET reason='Account closed' WHERE student_id=?",(ident,))
+        c.execute('DELETE FROM students WHERE id=?',(ident,))
+        c.commit()
+    session.clear()
+    return jsonify(ok=True)
 
 @app.post('/api/student/avatar')
 def update_avatar():
@@ -316,6 +427,7 @@ def comment_add():
         if not account and not auth(): return error('Please sign in.',401)
         if throttled('board-comment'): return error('Too many comments. Try again in five minutes.',429)
         c.execute('BEGIN IMMEDIATE')
+        if not student(c) and not auth(): return error('Please sign in.',401)
         if not c.execute('SELECT 1 FROM board_posts WHERE id=?',(post,)).fetchone(): return error('Post not found.',404)
         c.execute('INSERT INTO board_comments VALUES(?,?,?,?,?,?)',(secrets.token_hex(16),post,account['id'] if account else None,account['name'] if account else 'Karen · Teacher',content.strip(),now().timestamp()))
         c.commit()
@@ -419,6 +531,7 @@ def purchase():
             if x.get('policy_version')!=POLICY_VERSION or x.get('accept') is not True or account['policy_version']!=POLICY_VERSION: return error('Accept the current terms and refund policy first.',403)
             ident='bundle_'+secrets.token_hex(16); cust='customer_'+secrets.token_hex(16); amount=PRICES[n]*q if q!=1 else PRICES[n]//2; status='pending'
             c.execute('BEGIN IMMEDIATE')
+            if not student(c): return error('Please sign in.',401)
             if q==1:
                 existing=c.execute("SELECT * FROM pass_orders WHERE student_id=? AND quantity=1 AND amount=24000 AND status IN ('pending','processing','review','paid','demo')",(account['id'],)).fetchone()
                 if existing:
@@ -438,7 +551,9 @@ def book():
         with db() as c:
             account=student(c)
             if not account: return error('Please sign in.',401)
-            c.execute('BEGIN IMMEDIATE');expire(c)
+            c.execute('BEGIN IMMEDIATE')
+            if not student(c): return error('Please sign in.',401)
+            expire(c)
             if s not in slots(c,d,n): c.rollback();return error('That time is no longer available.',409)
             order=c.execute("SELECT * FROM pass_orders WHERE student_id=? AND duration=? AND remaining>0 AND status=? ORDER BY created,id LIMIT 1",(account['id'],n,'demo' if DEMO else 'paid')).fetchone()
             if not order: c.rollback();return error('Buy a matching lesson bundle first.',409)
