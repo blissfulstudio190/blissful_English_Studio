@@ -16,7 +16,7 @@ from flask import Flask, request, jsonify, redirect, send_from_directory, sessio
 os.umask(0o077)
 app=Flask(__name__,static_folder='static')
 app.config['MAX_CONTENT_LENGTH']=3*1024*1024
-KST=ZoneInfo('Asia/Seoul'); PRICES={50:48000,100:90000}; VALID_DURATIONS={30,50,60,90,100,120}
+KST=ZoneInfo('Asia/Seoul'); PRICES={25:25000,50:47500,100:90000}; BUNDLE_PRICES={(25,4):100000,(25,8):192000,(50,4):190000,(50,8):370000,(100,4):360000,(100,8):700000,(50,1):24000}; EXPIRY_WEEKS={25:6,50:6,100:10}; VALID_DURATIONS={25,30,50,60,90,100,120}
 DB=os.environ.get('BOOKING_DB',os.path.join(os.path.dirname(__file__),'bookings.sqlite3'))
 CLIENT=os.environ.get('TOSS_CLIENT_KEY',''); SECRET=os.environ.get('TOSS_SECRET_KEY','')
 DEMO=not(CLIENT and SECRET); ADMIN=os.environ.get('ADMIN_KEY','')
@@ -89,6 +89,7 @@ with db() as c:
     if 'pass_order' not in [r['name'] for r in c.execute('PRAGMA table_info(bookings)')]: c.execute('ALTER TABLE bookings ADD COLUMN pass_order TEXT')
     c.execute("""CREATE TABLE IF NOT EXISTS pass_orders(id TEXT PRIMARY KEY,student_id TEXT NOT NULL,duration INTEGER NOT NULL,quantity INTEGER NOT NULL,remaining INTEGER NOT NULL DEFAULT 0,amount INTEGER NOT NULL,status TEXT NOT NULL,customerKey TEXT,paymentKey TEXT,created REAL NOT NULL)""")
     if 'pass_allocations' not in [r['name'] for r in c.execute('PRAGMA table_info(bookings)')]: c.execute('ALTER TABLE bookings ADD COLUMN pass_allocations TEXT')
+    if 'expires_at' not in [r['name'] for r in c.execute('PRAGMA table_info(pass_orders)')]: c.execute('ALTER TABLE pass_orders ADD COLUMN expires_at REAL')
     c.execute('CREATE INDEX IF NOT EXISTS pass_owner ON pass_orders(student_id,duration,status)')
     c.execute("CREATE TABLE IF NOT EXISTS board_posts(id TEXT PRIMARY KEY,title TEXT NOT NULL,content TEXT NOT NULL,category TEXT NOT NULL,pinned INTEGER NOT NULL DEFAULT 0,created REAL NOT NULL,updated REAL NOT NULL)")
 
@@ -401,7 +402,7 @@ def student_withdraw():
             return error('A reservation is awaiting payment review. Contact the studio first.',409)
         if c.execute("SELECT 1 FROM bookings WHERE student_id=? AND status IN ('paid','demo') AND (date || 'T' || end)>?",(ident,now().strftime('%Y-%m-%dT%H:%M'))).fetchone():
             return error('You have upcoming or ongoing lessons. Please contact the studio to settle your reservations first.',409)
-        if c.execute("SELECT 1 FROM pass_orders WHERE student_id=? AND remaining>0 AND status IN ('paid','demo')",(ident,)).fetchone():
+        if c.execute("SELECT 1 FROM pass_orders WHERE student_id=? AND remaining>0 AND status IN ('paid','demo') AND (expires_at IS NULL OR expires_at>=?)",(ident,time.time())).fetchone():
             return error('You have unused passes. Please contact the studio to settle them before closing your account.',409)
         # Keep minimal pseudonymous transaction records for accounting/reconciliation.
         # Delete account credentials, contact details and personal workspace content.
@@ -542,7 +543,9 @@ def get_slots():
             if exclude:
                 account=student(c); r=c.execute('SELECT * FROM bookings WHERE id=?',(exclude,)).fetchone()
                 if not account or not r or r['student_id']!=account['id'] or r['duration']!=n or not changeable(r): return error('This booking cannot be changed.',403)
-            return jsonify(slots=slots(c,d,n,exclude))
+            times=slots(c,d,n,exclude)
+            if exclude: times=[s for s in times if allocations_valid(c,r,d,s)]
+            return jsonify(slots=times)
     except (ValueError,TypeError) as e: return error(str(e))
 def changeable(r):
     return bool(r['pass_order'] and r['status'] in ('paid','demo') and datetime.fromisoformat(r['date']+'T'+r['start']).replace(tzinfo=KST)-now()>=timedelta(hours=48))
@@ -550,9 +553,28 @@ def changeable(r):
 def cancellable(r):
     return bool(r and r['pass_order'] and r['status'] in ('paid','demo') and datetime.fromisoformat(r['date']+'T'+r['start']).replace(tzinfo=KST)>now())
 
-def debit_pass(c,owner,n,status):
-    orders=c.execute('SELECT * FROM pass_orders WHERE student_id=? AND duration=? AND remaining>0 AND status=? ORDER BY created,id',(owner,n,status)).fetchall()
-    if sum(o['remaining'] for o in orders)<1: raise ValueError('You need one full matching pass to book.')
+def expiry_at(n,issued=None):
+    return (time.time() if issued is None else issued)+EXPIRY_WEEKS[n]*7*86400 if n in EXPIRY_WEEKS else None
+
+def lesson_end(d,s,n):
+    return (datetime.fromisoformat(str(d)+'T'+s).replace(tzinfo=KST)+timedelta(minutes=n)).timestamp()
+
+def usable_orders(c,owner,n,status,until=None):
+    cutoff=max(time.time(),until or 0)
+    return c.execute('SELECT * FROM pass_orders WHERE student_id=? AND duration=? AND remaining>0 AND status=? AND (expires_at IS NULL OR expires_at>=?) ORDER BY expires_at IS NULL,expires_at,created,id',(owner,n,status,cutoff)).fetchall()
+
+def allocations_valid(c,r,d,s):
+    if not r['pass_order']: return True
+    alloc=json.loads(r['pass_allocations']) if r['pass_allocations'] else [[r['pass_order'],1]]
+    end=lesson_end(d,s,r['duration'])
+    for oid,_ in alloc:
+        o=c.execute('SELECT expires_at FROM pass_orders WHERE id=? AND student_id=?',(oid,r['student_id'])).fetchone()
+        if not o or (o['expires_at'] is not None and o['expires_at']<end): return False
+    return True
+
+def debit_pass(c,owner,n,status,until=None):
+    orders=usable_orders(c,owner,n,status,until)
+    if sum(o['remaining'] for o in orders)<1: raise ValueError('You need one full matching pass valid through the lesson end.')
     left=1; alloc=[]
     for o in orders:
         take=min(left,o['remaining']); c.execute('UPDATE pass_orders SET remaining=remaining-? WHERE id=?',(take,o['id'])); alloc.append([o['id'],take]);left-=take
@@ -572,7 +594,7 @@ def refund_pass(c,r,fraction):
     if left: raise ValueError('Pass balance needs reconciliation. Contact the studio.')
 
 def order_rows(c,ident):
-    return [dict(r) for r in c.execute('SELECT id,duration,quantity,remaining,amount,status,created FROM pass_orders WHERE student_id=? ORDER BY created DESC',(ident,))]
+    return [dict(r) for r in c.execute('SELECT id,duration,quantity,remaining,amount,status,created,expires_at FROM pass_orders WHERE student_id=? ORDER BY created DESC',(ident,))]
 
 @app.get('/api/student/passes')
 def student_passes():
@@ -587,12 +609,12 @@ def purchase():
     if DEMO: return error('Online payments are not available yet.',503)
     try:
         x=body(); n=int(x.get('duration',0)); q=int(x.get('quantity',0))
-        if n not in PRICES or (q not in (4,8) and not (q==1 and n==50)): return error('Choose a valid bundle.')
+        if (n,q) not in BUNDLE_PRICES: return error('Choose a valid bundle.')
         with db() as c:
             account=student(c)
             if not account: return error('Please sign in.',401)
             if x.get('policy_version')!=POLICY_VERSION or x.get('accept') is not True or account['policy_version']!=POLICY_VERSION: return error('Accept the current terms and refund policy first.',403)
-            ident='bundle_'+secrets.token_hex(16); cust='customer_'+secrets.token_hex(16); amount=PRICES[n]*q if q!=1 else PRICES[n]//2; status='pending'
+            ident='bundle_'+secrets.token_hex(16); cust='customer_'+secrets.token_hex(16); amount=BUNDLE_PRICES[n,q]; status='pending'
             c.execute('BEGIN IMMEDIATE')
             if not student(c): return error('Please sign in.',401)
             if q==1:
@@ -601,7 +623,7 @@ def purchase():
                     c.rollback()
                     if existing['status']=='pending': return jsonify(id=existing['id'],amount=existing['amount'],status='pending',customerKey=existing['customerKey'])
                     return error('The one-time trial has already been purchased or is under review. Choose a regular lesson bundle.',409)
-            c.execute('INSERT INTO pass_orders VALUES(?,?,?,?,?,?,?,?,?,?)',(ident,account['id'],n,q,0,amount,status,cust,None,now().timestamp()))
+            c.execute('INSERT INTO pass_orders(id,student_id,duration,quantity,remaining,amount,status,customerKey,paymentKey,created) VALUES(?,?,?,?,?,?,?,?,?,?)',(ident,account['id'],n,q,0,amount,status,cust,None,now().timestamp()))
             c.execute('INSERT INTO purchase_consents VALUES(?,?,?)',(ident,POLICY_VERSION,time.time()));c.commit()
         return jsonify(id=ident,amount=amount,status=status,customerKey=cust)
     except (ValueError,TypeError) as e: return error(str(e))
@@ -618,7 +640,7 @@ def book():
             if not student(c): return error('Please sign in.',401)
             expire(c)
             if s not in slots(c,d,n): c.rollback();return error('That time is no longer available.',409)
-            status='demo' if DEMO else 'paid'; alloc=debit_pass(c,account['id'],n,status)
+            status='demo' if DEMO else 'paid'; alloc=debit_pass(c,account['id'],n,status,lesson_end(d,s,n))
             ident='lesson_'+secrets.token_hex(16); ts=now().timestamp()
             c.execute('INSERT INTO bookings(id,date,start,end,duration,amount,name,email,phone,focus,status,created,student_id,pass_order,pass_allocations) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',(ident,str(d),s,hm(t+n),n,0,account['name'],account['email'],account['phone'],focus,status,ts,account['id'],alloc[0][0],json.dumps(alloc)));c.commit()
         return jsonify(id=ident,status=status)
@@ -643,6 +665,7 @@ def change_booking():
             else:
                 d=parse_date(x.get('date',''));s=x.get('start','');n=r['duration'];t=mins(s)
                 if s not in slots(c,d,n,ident): c.rollback();return error('That time is no longer available.',409)
+                if not allocations_valid(c,r,d,s): return error('New lesson must end before the original pass expiry.',409)
                 c.execute('UPDATE bookings SET date=?,start=?,end=? WHERE id=?',(str(d),s,hm(t+n),ident))
             c.commit()
         return jsonify(ok=True,pass_returned=returned)
@@ -660,7 +683,7 @@ def admin_booking_slots():
             expire(c)
             r=c.execute('SELECT * FROM bookings WHERE id=?',(request.args.get('id',''),)).fetchone()
             if not admin_changeable(r): return error('Only confirmed, future lessons can be changed.',409)
-            return jsonify(slots=slots(c,d,r['duration'],r['id'],lead=0))
+            return jsonify(slots=[s for s in slots(c,d,r['duration'],r['id'],lead=0) if allocations_valid(c,r,d,s)])
     except (ValueError,TypeError) as e: return error(str(e))
 
 @app.post('/api/admin/booking-change')
@@ -680,6 +703,7 @@ def admin_booking_change():
             else:
                 d=parse_date(x.get('date','')); start=x.get('start',''); n=r['duration']; t=mins(start)
                 if start not in slots(c,d,n,ident,lead=0): return error('That time is no longer available.',409)
+                if not allocations_valid(c,r,d,start): return error('New lesson must end before the original pass expiry.',409)
                 c.execute('UPDATE bookings SET date=?,start=?,end=? WHERE id=?',(str(d),start,hm(t+n),ident))
             c.commit()
         return jsonify(ok=True,pass_returned=action=='cancel' and bool(r['pass_order']))
@@ -703,7 +727,7 @@ def payment_success():
         status='paid' if paid else 'review'
     except Exception: status='review'
     with db() as c:
-        c.execute("UPDATE pass_orders SET status=?,remaining=CASE WHEN ?='paid' THEN quantity ELSE 0 END WHERE id=? AND status='processing'",(status,status,ident))
+        c.execute("UPDATE pass_orders SET status=?,remaining=CASE WHEN ?='paid' THEN quantity ELSE 0 END,expires_at=CASE WHEN ?='paid' THEN ? ELSE expires_at END WHERE id=? AND status='processing'",(status,status,status,expiry_at(r['duration']),ident))
     return redirect('/?result='+status+'&ref='+ident)
 @app.get('/payment/fail')
 def payment_fail():
@@ -717,7 +741,7 @@ def records():
 @app.get('/api/admin/passes')
 def admin_passes():
     if not auth(): return error('Teacher login required.',401)
-    with db() as c: return jsonify(orders=[dict(r) for r in c.execute('SELECT p.id,p.student_id,p.duration,p.quantity,p.remaining,p.amount,p.status,p.created,s.name,s.email FROM pass_orders p JOIN students s ON p.student_id=s.id ORDER BY p.created DESC')])
+    with db() as c: return jsonify(orders=[dict(r) for r in c.execute('SELECT p.id,p.student_id,p.duration,p.quantity,p.remaining,p.amount,p.status,p.created,p.expires_at,s.name,s.email FROM pass_orders p JOIN students s ON p.student_id=s.id ORDER BY p.created DESC')])
 @app.post('/api/admin/block')
 def block():
     if not auth(): return error('Incorrect admin key.',401)
@@ -773,7 +797,8 @@ def studio_attachment(x):
 
 def studio_grant(c,owner,n,q,reason):
     ident='grant_'+secrets.token_hex(16)
-    c.execute('INSERT INTO pass_orders VALUES(?,?,?,?,?,?,?,?,?,?)',(ident,owner,n,q,q,0,'demo' if DEMO else 'paid',None,None,time.time()))
+    c.execute('INSERT INTO pass_orders(id,student_id,duration,quantity,remaining,amount,status,customerKey,paymentKey,created) VALUES(?,?,?,?,?,?,?,?,?,?)',(ident,owner,n,q,q,0,'demo' if DEMO else 'paid',None,None,time.time()))
+    c.execute('UPDATE pass_orders SET expires_at=? WHERE id=?',(expiry_at(n),ident))
     c.execute('INSERT INTO pass_adjustments VALUES(?,?,?,?,?,?)',(secrets.token_hex(16),owner,n,q,reason,time.time()))
 
 def studio_completed(c,owner,booking=None,regular=False):
@@ -829,14 +854,14 @@ def studio_action():
                 d=parse_date(x.get('date','')); n=int(x.get('duration',0)); s=x.get('start',''); t=mins(s)
                 if n not in PRICES or t not in range(hours(d)[0],hours(d)[1]-n+1,30) or datetime.fromisoformat(str(d)+'T'+s).replace(tzinfo=KST)<=now(): raise ValueError('Choose a valid future slot.')
                 if s not in slots(c,d,n,lead=0): raise ValueError('Time unavailable.')
-                status='demo' if DEMO else 'paid'; alloc=debit_pass(c,owner,n,status)
+                status='demo' if DEMO else 'paid'; alloc=debit_pass(c,owner,n,status,lesson_end(d,s,n))
                 c.execute('INSERT INTO bookings(id,date,start,end,duration,amount,name,email,phone,focus,status,created,student_id,pass_order,pass_allocations) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',('lesson_'+secrets.token_hex(16),str(d),s,hm(t+n),n,0,target['name'],target['email'],target['phone'],'Teacher booking',status,time.time(),owner,alloc[0][0],json.dumps(alloc)))
             elif act=='adjust' and teacher:
                 n=int(x.get('duration',0)); q=int(x.get('delta',0)); reason=studio_text(x,'reason',200)
                 if n not in PRICES or q==0 or abs(q)>100: raise ValueError('Invalid adjustment.')
                 if q>0: studio_grant(c,owner,n,q,reason)
                 else:
-                    orders=c.execute('SELECT * FROM pass_orders WHERE student_id=? AND duration=? AND remaining>0 AND status=? ORDER BY created,id',(owner,n,'demo' if DEMO else 'paid')).fetchall()
+                    orders=usable_orders(c,owner,n,'demo' if DEMO else 'paid')
                     if sum(r['remaining'] for r in orders)<-q: raise ValueError('Not enough unused passes.')
                     left=-q
                     for r in orders:
