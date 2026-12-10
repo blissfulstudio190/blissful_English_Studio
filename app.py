@@ -83,6 +83,7 @@ with db() as c:
         if name not in cols: c.execute(f'ALTER TABLE students ADD COLUMN {name} {typ}')
     c.execute('CREATE TABLE IF NOT EXISTS account_tokens(digest TEXT PRIMARY KEY, student_id TEXT NOT NULL, email TEXT NOT NULL, purpose TEXT NOT NULL, expires REAL NOT NULL)')
     c.execute('CREATE INDEX IF NOT EXISTS token_owner ON account_tokens(student_id,purpose)')
+    c.execute('CREATE TABLE IF NOT EXISTS referral_codes(student_id TEXT PRIMARY KEY, code TEXT NOT NULL UNIQUE)')
     c.execute('CREATE TABLE IF NOT EXISTS signup_tokens(digest TEXT PRIMARY KEY, email TEXT NOT NULL, expires REAL NOT NULL, issued REAL NOT NULL, verified INTEGER NOT NULL DEFAULT 0)')
     c.execute('CREATE INDEX IF NOT EXISTS signup_email ON signup_tokens(email,verified,issued)')
     c.execute('CREATE TABLE IF NOT EXISTS purchase_consents(order_id TEXT PRIMARY KEY, policy_version TEXT NOT NULL, accepted_at REAL NOT NULL)')
@@ -414,6 +415,7 @@ def student_withdraw():
         for item in studio_read(c,'referral'):
             if item.get('referrer')==ident: c.execute('DELETE FROM studio_items WHERE id=?',(item['id'],))
         c.execute("UPDATE pass_adjustments SET reason='Account closed' WHERE student_id=?",(ident,))
+        c.execute('DELETE FROM referral_codes WHERE student_id=?',(ident,))
         c.execute('DELETE FROM students WHERE id=?',(ident,))
         c.commit()
     session.clear()
@@ -824,13 +826,21 @@ def anonymous_review():
         return jsonify(ok=True),201
     except (ValueError,TypeError,KeyError) as e: return error(str(e))
 
+def referral_code(c, owner):
+    # Stable per-account alias, with a uniqueness constraint for concurrent requests.
+    while True:
+        row=c.execute('SELECT code FROM referral_codes WHERE student_id=?',(owner,)).fetchone()
+        if row: return row['code']
+        code=''.join(secrets.choice('23456789ABCDEFGHJKLMNPQRSTUVWXYZ') for _ in range(8))
+        c.execute('INSERT OR IGNORE INTO referral_codes(student_id,code) VALUES(?,?)',(owner,code))
+
 @app.get('/api/studio/workspace')
 def studio_workspace():
     with db() as c:
         a=student(c); teacher=auth()
         if not a and not teacher: return error('Sign in first.',401)
         items=[r for r in studio_read(c,owner=None if teacher else a['id']) if r['kind'] not in ('message','wait')]; expire(c)
-        return jsonify(items=items,students=[dict(r) for r in c.execute('SELECT id,name,email,phone FROM students ORDER BY name')] if teacher else [],adjustments=[dict(r) for r in c.execute('SELECT * FROM pass_adjustments ORDER BY created DESC')] if teacher else [],code=a['id'] if a else None)
+        return jsonify(items=items,students=[dict(r) for r in c.execute('SELECT id,name,email,phone FROM students ORDER BY name')] if teacher else [],adjustments=[dict(r) for r in c.execute('SELECT * FROM pass_adjustments ORDER BY created DESC')] if teacher else [],code=referral_code(c,a['id']) if a else None)
 
 @app.post('/api/studio/action')
 def studio_action():
@@ -869,9 +879,13 @@ def studio_action():
                         if not left: break
                     c.execute('INSERT INTO pass_adjustments VALUES(?,?,?,?,?,?)',(secrets.token_hex(16),owner,n,q,reason,time.time()))
             elif act=='referral' and not teacher:
+                if throttled('referral'): return error('Too many attempts. Try again later.',429)
                 code=studio_text(x,'code',100)
-                if code==owner or not c.execute('SELECT 1 FROM students WHERE id=?',(code,)).fetchone() or studio_read(c,'referral',owner): raise ValueError('Invalid code or referral already submitted.')
-                studio_save(c,'referral',owner,{'referrer':code,'state':'pending'})
+                ref=c.execute('SELECT id FROM students WHERE id=?',(code,)).fetchone()
+                if not ref:
+                    ref=c.execute('SELECT s.id FROM referral_codes r JOIN students s ON s.id=r.student_id WHERE r.code=?',(code.upper(),)).fetchone()
+                if not ref or ref['id']==owner or studio_read(c,'referral',owner): raise ValueError('Invalid code or referral already submitted.')
+                studio_save(c,'referral',owner,{'referrer':ref['id'],'state':'pending'})
             elif act=='reward' and teacher:
                 r=next((r for r in studio_read(c,'referral',owner) if r['id']==x.get('id') and r['state']=='pending'),None)
                 if not r or not studio_completed(c,owner,regular=True): raise ValueError('The referred student must finish a lesson from a regular purchased bundle.')
