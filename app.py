@@ -34,7 +34,9 @@ if PUBLIC and (len(ADMIN)<20 or hashlib.sha256(ADMIN.encode()).hexdigest()==PREV
 BASE_URL=os.environ.get('PUBLIC_BASE_URL','').rstrip('/')
 SMTP_HOST=os.environ.get('SMTP_HOST',''); SMTP_PORT=int(os.environ.get('SMTP_PORT','587'))
 SMTP_USER=os.environ.get('SMTP_USER',''); SMTP_PASSWORD=os.environ.get('SMTP_PASSWORD',''); MAIL_FROM=os.environ.get('MAIL_FROM','')
-MAIL_READY=bool(SMTP_HOST and MAIL_FROM and BASE_URL)
+BREVO_API_KEY=os.environ.get('BREVO_API_KEY','').strip()
+SMTP_READY=bool(SMTP_HOST and SMTP_USER and SMTP_PASSWORD)
+MAIL_READY=bool(MAIL_FROM and BASE_URL and (BREVO_API_KEY or SMTP_READY))
 POLICY_VERSION=os.environ.get('POLICY_VERSION','draft-1')
 POLICY_DIR=Path(os.environ.get('POLICY_DIR',str(Path(__file__).parent/'policies')))
 POLICY_APPROVED=os.environ.get('POLICIES_APPROVED')=='1'
@@ -42,7 +44,7 @@ CONTACT=os.environ.get('STUDIO_CONTACT','')
 if bool(CLIENT)!=bool(SECRET): raise RuntimeError('Configure both Toss keys or neither.')
 if PUBLIC:
     u=urlsplit(BASE_URL)
-    if not (u.scheme=='https' and u.netloc and not u.path and not u.query and not u.fragment and MAIL_READY and SMTP_USER and SMTP_PASSWORD): raise RuntimeError('Configure HTTPS PUBLIC_BASE_URL and authenticated SMTP.')
+    if not (u.scheme=='https' and u.netloc and not u.path and not u.query and not u.fragment and MAIL_READY): raise RuntimeError('Configure HTTPS PUBLIC_BASE_URL and authenticated email delivery.')
     if not POLICY_APPROVED or POLICY_VERSION.startswith('draft') or not CONTACT or not all((POLICY_DIR/n).is_file() and not (POLICY_DIR/n).read_text(encoding='utf-8').lstrip().startswith('DRAFT') for n in ('privacy.txt','terms.txt','refund.txt')): raise RuntimeError('Publish reviewed policy files, set POLICY_VERSION, POLICIES_APPROVED=1 and STUDIO_CONTACT.')
     if not DEMO and (CLIENT.startswith('test_') != SECRET.startswith('test_')): raise RuntimeError('Use matching test or live payment keys.')
 SESSION_KEY=os.environ.get('SESSION_SECRET','')
@@ -86,6 +88,7 @@ with db() as c:
     c.execute('CREATE TABLE IF NOT EXISTS purchase_consents(order_id TEXT PRIMARY KEY, policy_version TEXT NOT NULL, accepted_at REAL NOT NULL)')
     if 'pass_order' not in [r['name'] for r in c.execute('PRAGMA table_info(bookings)')]: c.execute('ALTER TABLE bookings ADD COLUMN pass_order TEXT')
     c.execute("""CREATE TABLE IF NOT EXISTS pass_orders(id TEXT PRIMARY KEY,student_id TEXT NOT NULL,duration INTEGER NOT NULL,quantity INTEGER NOT NULL,remaining INTEGER NOT NULL DEFAULT 0,amount INTEGER NOT NULL,status TEXT NOT NULL,customerKey TEXT,paymentKey TEXT,created REAL NOT NULL)""")
+    if 'pass_allocations' not in [r['name'] for r in c.execute('PRAGMA table_info(bookings)')]: c.execute('ALTER TABLE bookings ADD COLUMN pass_allocations TEXT')
     c.execute('CREATE INDEX IF NOT EXISTS pass_owner ON pass_orders(student_id,duration,status)')
     c.execute("CREATE TABLE IF NOT EXISTS board_posts(id TEXT PRIMARY KEY,title TEXT NOT NULL,content TEXT NOT NULL,category TEXT NOT NULL,pinned INTEGER NOT NULL DEFAULT 0,created REAL NOT NULL,updated REAL NOT NULL)")
 
@@ -106,10 +109,10 @@ def hm(n): return f'{n//60:02}:{n%60:02}'
 def hours(d): return (600,1080) if d.weekday()==5 else (840,1200) if d.weekday()==6 else (1080,1320)
 def overlaps(c,d,a,b,exclude=""):
     return c.execute("SELECT 1 FROM bookings WHERE date=? AND start<? AND end>? AND id<>? AND status IN ('pending','processing','paid','demo','blocked','review') LIMIT 1",(d,b,a,exclude)).fetchone() is not None
-def slots(c,d,n,exclude=""):
+def slots(c,d,n,exclude="",lead=5):
     a,b=hours(d); out=[]
     for t in range(a,b-n+1,30):
-        if datetime.fromisoformat(f'{d}T{hm(t)}:00').replace(tzinfo=KST)<=now(): continue
+        if datetime.fromisoformat(f'{d}T{hm(t)}:00').replace(tzinfo=KST)<now()+timedelta(hours=lead): continue
         if not overlaps(c,str(d),hm(t),hm(t+n),exclude): out.append(hm(t))
     return out
 
@@ -138,12 +141,35 @@ def send_token(ident,email,purpose):
     return deliver_email(msg)
 
 def deliver_email(msg):
+    if not MAIL_READY:
+        app.logger.warning('Account email not sent: missing mail configuration')
+        return False
+    if BREVO_API_KEY:
+        # Explicit API configuration takes precedence; never retry via SMTP after
+        # an uncertain API outcome, since that could deliver duplicate links.
+        payload={'sender':{'name':'Blissful English Studio','email':str(msg['From'].addresses[0].addr_spec)},'to':[{'email':str(msg['To'].addresses[0].addr_spec)}],'subject':str(msg['Subject']),'textContent':msg.get_content()}
+        try:
+            req=Request('https://api.brevo.com/v3/smtp/email',data=json.dumps(payload).encode('utf-8'),headers={'api-key':BREVO_API_KEY,'Content-Type':'application/json','Accept':'application/json'},method='POST')
+            with urlopen(req,timeout=15) as response:
+                result=json.loads(response.read(65536))
+                if response.status not in (200,201,202) or not result.get('messageId'):
+                    app.logger.error('Account email API returned unexpected response (HTTP %s)',response.status)
+                    return False
+            app.logger.info('Account email accepted by Brevo API')
+            return True
+        except HTTPError as exc:
+            app.logger.error('Account email API failed: HTTP %s (details withheld)',exc.code)
+            return False
+        except (OSError,ValueError,TypeError) as exc:
+            app.logger.error('Account email API failed: %s (details withheld)',type(exc).__name__)
+            return False
     try:
         ctx=ssl.create_default_context()
         with (smtplib.SMTP_SSL(SMTP_HOST,SMTP_PORT,timeout=10,context=ctx) if SMTP_PORT==465 else smtplib.SMTP(SMTP_HOST,SMTP_PORT,timeout=10)) as mail:
             if SMTP_PORT!=465: mail.starttls(context=ctx)
             if SMTP_USER: mail.login(SMTP_USER,SMTP_PASSWORD)
             mail.send_message(msg)
+        app.logger.info('Account email accepted by SMTP relay')
         return True
     except smtplib.SMTPResponseException as exc:
         app.logger.error('Account email delivery failed: %s (SMTP status %s; details withheld)', type(exc).__name__, exc.smtp_code)
@@ -163,17 +189,25 @@ def signup_grant(c):
 @app.post('/api/student/signup-email')
 def signup_email():
     if throttled('signup-mail'): return error('Too many attempts. Try again in five minutes.',429)
-    if not MAIL_READY or not SMTP_USER or not SMTP_PASSWORD: return error('Email verification is not available yet. Contact the studio.',503)
+    if not MAIL_READY:
+        app.logger.warning('Signup email not sent: missing authenticated mail configuration')
+        return error('Email verification is not available yet. Contact the studio.',503)
     email=str(body().get('email','')).strip().lower()
     if len(email)>200 or not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',email): return error('Enter a valid email address.')
     token=secrets.token_urlsafe(32); digest=signup_digest(token); t=time.time()
     with db() as c:
         c.execute('BEGIN IMMEDIATE')
         c.execute('DELETE FROM signup_tokens WHERE expires<=?',(t,))
-        if c.execute('SELECT 1 FROM students WHERE email=?',(email,)).fetchone():
-            c.rollback();return jsonify(ok=True)
+        existing=c.execute('SELECT id,email,verified FROM students WHERE email=?',(email,)).fetchone()
+        if existing:
+            c.rollback()
+            if not existing['verified']:
+                if not send_token(existing['id'],existing['email'],'verify'): return error('Unable to send verification email. Please try again or contact the studio.',503)
+            else:
+                app.logger.info('Signup email skipped: account already verified')
+            return jsonify(ok=True)
         if c.execute('SELECT 1 FROM signup_tokens WHERE email=? AND verified=0 AND issued>?',(email,t-60)).fetchone():
-            c.rollback();return jsonify(ok=True)
+            c.rollback();app.logger.info('Signup email skipped: resend cooldown');return jsonify(ok=True)
         c.execute('DELETE FROM signup_tokens WHERE email=? AND verified=0',(email,))
         c.execute('INSERT INTO signup_tokens VALUES(?,?,?,?,0)',(digest,email,t+1800,t));c.commit()
     msg=EmailMessage();msg['From']=MAIL_FROM;msg['To']=email;msg['Subject']='Blissful English Studio — Verify your email to create an account'
@@ -306,8 +340,8 @@ def student_login():
     x=body();email=str(x.get('email','')).strip().lower();password=x.get('password')
     with db() as c:
         r=c.execute('SELECT * FROM students WHERE email=?',(email,)).fetchone()
-        if not r or not password_matches(password,r['password_hash']): return error('Incorrect email or password.',401)
-        if MAIL_READY and not r['verified']: return error('Verify your email first. Use Resend verification below.',403)
+        if not r or not password_matches(password,r['password_hash']): return error('Incorrect email or password. If you have not registered, select Create account first.',401)
+        if not r['verified']: return error('Please select Create account first and verify your email before signing in.',403)
         set_student(r['id'],r['session_version'])
         return jsonify(student=dict(student(c)))
 
@@ -356,6 +390,11 @@ def student_withdraw():
         r=c.execute('SELECT password_hash FROM students WHERE id=?',(ident,)).fetchone()
         if not password_matches(x.get('password'),r['password_hash']): return error('Incorrect current password.',403)
         expire(c)
+        # Only discard unpaid demo credits in the isolated staging database.
+        # These updates roll back if any real payment/booking guard below fails.
+        if STAGING and DEMO:
+            c.execute("UPDATE bookings SET status='cancelled' WHERE student_id=? AND status='demo' AND COALESCE(paymentKey,'')='' AND (date || 'T' || end)>? AND (pass_order IS NULL OR pass_order IN (SELECT id FROM pass_orders WHERE student_id=? AND status='demo' AND COALESCE(paymentKey,'')=''))",(ident,now().strftime('%Y-%m-%dT%H:%M'),ident))
+            c.execute("UPDATE pass_orders SET remaining=0 WHERE student_id=? AND status='demo' AND COALESCE(paymentKey,'')=''",(ident,))
         if c.execute("SELECT 1 FROM pass_orders WHERE student_id=? AND status IN ('pending','processing','review')",(ident,)).fetchone():
             return error('A payment is pending or under review. Contact the studio before closing your account.',409)
         if c.execute("SELECT 1 FROM bookings WHERE student_id=? AND status IN ('pending','processing','review')",(ident,)).fetchone():
@@ -377,7 +416,7 @@ def student_withdraw():
         c.execute('DELETE FROM students WHERE id=?',(ident,))
         c.commit()
     session.clear()
-    return jsonify(ok=True)
+    return jsonify(ok=True,loggedOut=True)
 
 @app.post('/api/student/avatar')
 def update_avatar():
@@ -508,6 +547,30 @@ def get_slots():
 def changeable(r):
     return bool(r['pass_order'] and r['status'] in ('paid','demo') and datetime.fromisoformat(r['date']+'T'+r['start']).replace(tzinfo=KST)-now()>=timedelta(hours=48))
 
+def cancellable(r):
+    return bool(r and r['pass_order'] and r['status'] in ('paid','demo') and datetime.fromisoformat(r['date']+'T'+r['start']).replace(tzinfo=KST)>now())
+
+def debit_pass(c,owner,n,status):
+    orders=c.execute('SELECT * FROM pass_orders WHERE student_id=? AND duration=? AND remaining>0 AND status=? ORDER BY created,id',(owner,n,status)).fetchall()
+    if sum(o['remaining'] for o in orders)<1: raise ValueError('You need one full matching pass to book.')
+    left=1; alloc=[]
+    for o in orders:
+        take=min(left,o['remaining']); c.execute('UPDATE pass_orders SET remaining=remaining-? WHERE id=?',(take,o['id'])); alloc.append([o['id'],take]);left-=take
+        if not left: break
+    return alloc
+
+def refund_pass(c,r,fraction):
+    alloc=json.loads(r['pass_allocations']) if r['pass_allocations'] else [[r['pass_order'],1]]
+    # Credit the first allocation(s) up to the refund amount; credits stay in half-pass units.
+    left=fraction
+    for oid,used in alloc:
+        amount=min(left,used)
+        if not amount: break
+        changed=c.execute("UPDATE pass_orders SET remaining=remaining+? WHERE id=? AND student_id=? AND duration=? AND remaining+?<=quantity AND status IN ('paid','demo')",(amount,oid,r['student_id'],r['duration'],amount))
+        if changed.rowcount!=1: raise ValueError('Pass balance needs reconciliation. Contact the studio.')
+        left-=amount
+    if left: raise ValueError('Pass balance needs reconciliation. Contact the studio.')
+
 def order_rows(c,ident):
     return [dict(r) for r in c.execute('SELECT id,duration,quantity,remaining,amount,status,created FROM pass_orders WHERE student_id=? ORDER BY created DESC',(ident,))]
 
@@ -555,11 +618,9 @@ def book():
             if not student(c): return error('Please sign in.',401)
             expire(c)
             if s not in slots(c,d,n): c.rollback();return error('That time is no longer available.',409)
-            order=c.execute("SELECT * FROM pass_orders WHERE student_id=? AND duration=? AND remaining>0 AND status=? ORDER BY created,id LIMIT 1",(account['id'],n,'demo' if DEMO else 'paid')).fetchone()
-            if not order: c.rollback();return error('Buy a matching lesson bundle first.',409)
-            ident='lesson_'+secrets.token_hex(16); status=order['status']; ts=now().timestamp()
-            c.execute('UPDATE pass_orders SET remaining=remaining-1 WHERE id=?',(order['id'],))
-            c.execute('INSERT INTO bookings(id,date,start,end,duration,amount,name,email,phone,focus,status,created,student_id,pass_order) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',(ident,str(d),s,hm(t+n),n,0,account['name'],account['email'],account['phone'],focus,status,ts,account['id'],order['id']));c.commit()
+            status='demo' if DEMO else 'paid'; alloc=debit_pass(c,account['id'],n,status)
+            ident='lesson_'+secrets.token_hex(16); ts=now().timestamp()
+            c.execute('INSERT INTO bookings(id,date,start,end,duration,amount,name,email,phone,focus,status,created,student_id,pass_order,pass_allocations) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',(ident,str(d),s,hm(t+n),n,0,account['name'],account['email'],account['phone'],focus,status,ts,account['id'],alloc[0][0],json.dumps(alloc)));c.commit()
         return jsonify(id=ident,status=status)
     except (ValueError,TypeError) as e: return error(str(e))
 
@@ -573,16 +634,18 @@ def change_booking():
             if not account: return error('Please sign in.',401)
             c.execute('BEGIN IMMEDIATE');expire(c)
             r=c.execute('SELECT * FROM bookings WHERE id=? AND student_id=?',(ident,account['id'])).fetchone()
-            if not r or not changeable(r): c.rollback();return error('Changes are only allowed at least 48 hours before your lesson.',409)
+            if not r or not (cancellable(r) if action=='cancel' else changeable(r)): c.rollback();return error('Cancellation is allowed before the lesson starts; rescheduling requires at least 48 hours notice.',409)
+            returned=0
             if action=='cancel':
+                returned=1 if changeable(r) else 0.5
+                refund_pass(c,r,returned)
                 c.execute("UPDATE bookings SET status='cancelled' WHERE id=?",(ident,))
-                c.execute('UPDATE pass_orders SET remaining=remaining+1 WHERE id=? AND remaining<quantity',(r['pass_order'],))
             else:
                 d=parse_date(x.get('date',''));s=x.get('start','');n=r['duration'];t=mins(s)
                 if s not in slots(c,d,n,ident): c.rollback();return error('That time is no longer available.',409)
                 c.execute('UPDATE bookings SET date=?,start=?,end=? WHERE id=?',(str(d),s,hm(t+n),ident))
             c.commit()
-        return jsonify(ok=True)
+        return jsonify(ok=True,pass_returned=returned)
     except (ValueError,TypeError) as e: return error(str(e))
 
 def admin_changeable(r):
@@ -597,7 +660,7 @@ def admin_booking_slots():
             expire(c)
             r=c.execute('SELECT * FROM bookings WHERE id=?',(request.args.get('id',''),)).fetchone()
             if not admin_changeable(r): return error('Only confirmed, future lessons can be changed.',409)
-            return jsonify(slots=slots(c,d,r['duration'],r['id']))
+            return jsonify(slots=slots(c,d,r['duration'],r['id'],lead=0))
     except (ValueError,TypeError) as e: return error(str(e))
 
 @app.post('/api/admin/booking-change')
@@ -612,12 +675,11 @@ def admin_booking_change():
             if not admin_changeable(r): return error('Only confirmed, future lessons can be changed.',409)
             if action=='cancel':
                 if r['pass_order']:
-                    changed=c.execute("UPDATE pass_orders SET remaining=remaining+1 WHERE id=? AND student_id=? AND duration=? AND remaining<quantity AND status IN ('paid','demo')",(r['pass_order'],r['student_id'],r['duration']))
-                    if changed.rowcount!=1: return error('Pass balance needs reconciliation before cancelling.',409)
+                    refund_pass(c,r,1)
                 c.execute("UPDATE bookings SET status='cancelled' WHERE id=?",(ident,))
             else:
                 d=parse_date(x.get('date','')); start=x.get('start',''); n=r['duration']; t=mins(start)
-                if start not in slots(c,d,n,ident): return error('That time is no longer available.',409)
+                if start not in slots(c,d,n,ident,lead=0): return error('That time is no longer available.',409)
                 c.execute('UPDATE bookings SET date=?,start=?,end=? WHERE id=?',(str(d),start,hm(t+n),ident))
             c.commit()
         return jsonify(ok=True,pass_returned=action=='cancel' and bool(r['pass_order']))
@@ -676,7 +738,7 @@ def remove():
             c.execute('BEGIN IMMEDIATE'); ident=str(body().get('id','')); existing=c.execute('SELECT * FROM bookings WHERE id=?',(ident,)).fetchone()
             if existing and existing['pass_order'] and existing['status'] in ('paid','demo'):
                 c.execute("UPDATE bookings SET status='cancelled' WHERE id=?",(ident,))
-                c.execute('UPDATE pass_orders SET remaining=remaining+1 WHERE id=? AND remaining<quantity',(existing['pass_order'],));c.commit();return jsonify(ok=True)
+                refund_pass(c,existing,1);c.commit();return jsonify(ok=True)
             r=c.execute("DELETE FROM bookings WHERE id=? AND status IN ('blocked','demo','pending','failed')",(ident,));c.commit()
             if not r.rowcount: return error('Paid or uncertain transactions must be reconciled in the payment provider console.',409)
         return jsonify(ok=True)
@@ -766,11 +828,9 @@ def studio_action():
             elif act=='manual' and teacher:
                 d=parse_date(x.get('date','')); n=int(x.get('duration',0)); s=x.get('start',''); t=mins(s)
                 if n not in PRICES or t not in range(hours(d)[0],hours(d)[1]-n+1,30) or datetime.fromisoformat(str(d)+'T'+s).replace(tzinfo=KST)<=now(): raise ValueError('Choose a valid future slot.')
-                if s not in slots(c,d,n): raise ValueError('Time unavailable.')
-                o=c.execute('SELECT * FROM pass_orders WHERE student_id=? AND duration=? AND remaining>0 AND status=? ORDER BY created,id LIMIT 1',(owner,n,'demo' if DEMO else 'paid')).fetchone()
-                if not o: raise ValueError('Student needs a matching pass.')
-                c.execute('UPDATE pass_orders SET remaining=remaining-1 WHERE id=?',(o['id'],))
-                c.execute('INSERT INTO bookings(id,date,start,end,duration,amount,name,email,phone,focus,status,created,student_id,pass_order) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',('lesson_'+secrets.token_hex(16),str(d),s,hm(t+n),n,0,target['name'],target['email'],target['phone'],'Teacher booking',o['status'],time.time(),owner,o['id']))
+                if s not in slots(c,d,n,lead=0): raise ValueError('Time unavailable.')
+                status='demo' if DEMO else 'paid'; alloc=debit_pass(c,owner,n,status)
+                c.execute('INSERT INTO bookings(id,date,start,end,duration,amount,name,email,phone,focus,status,created,student_id,pass_order,pass_allocations) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',('lesson_'+secrets.token_hex(16),str(d),s,hm(t+n),n,0,target['name'],target['email'],target['phone'],'Teacher booking',status,time.time(),owner,alloc[0][0],json.dumps(alloc)))
             elif act=='adjust' and teacher:
                 n=int(x.get('duration',0)); q=int(x.get('delta',0)); reason=studio_text(x,'reason',200)
                 if n not in PRICES or q==0 or abs(q)>100: raise ValueError('Invalid adjustment.')
