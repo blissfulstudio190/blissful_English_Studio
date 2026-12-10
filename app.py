@@ -12,7 +12,7 @@ from zoneinfo import ZoneInfo
 from contextlib import contextmanager
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError
-from flask import Flask, request, jsonify, redirect, send_from_directory, session
+from flask import Flask, request, jsonify, redirect, send_from_directory, session, has_request_context
 
 os.umask(0o077)
 app=Flask(__name__,static_folder='static')
@@ -27,6 +27,21 @@ PUBLIC=os.environ.get('PUBLIC_DEPLOYMENT')=='1' or not DEMO
 STAGING=os.environ.get('STAGING_MODE')=='1' or (os.environ.get('RENDER')=='true' and not PUBLIC)
 STAGING_KEY=os.environ.get('STAGING_KEY','')
 REVIEW_MODE=os.environ.get('REVIEW_MODE')=='1'
+# Reviewer credentials and Toss sandbox keys are independent of normal staging.
+REVIEW_PASSWORD=os.environ.get('REVIEW_LOGIN_PASSWORD','')
+REVIEW_EMAIL='reviewer@blissful.example'
+REVIEW_ID='toss_review_student_v1'
+REVIEW_CLIENT=os.environ.get('TOSS_TEST_CLIENT_KEY','').strip()
+REVIEW_SECRET=os.environ.get('TOSS_TEST_SECRET_KEY','').strip()
+REVIEW_DB=str(Path(DB).with_name('toss-review.sqlite3'))
+REVIEW_ENABLED=REVIEW_MODE and bool(REVIEW_PASSWORD)
+REVIEW_CHECKOUT=REVIEW_ENABLED and bool(REVIEW_CLIENT and REVIEW_SECRET)
+if REVIEW_ENABLED and (len(REVIEW_PASSWORD)<16 or len(REVIEW_PASSWORD)>128 or REVIEW_PASSWORD in (ADMIN,STAGING_KEY)): raise RuntimeError('Set a separate REVIEW_LOGIN_PASSWORD of 16–128 characters.')
+if REVIEW_MODE and (REVIEW_CLIENT or REVIEW_SECRET) and not (REVIEW_CLIENT.startswith('test_gck_') and REVIEW_SECRET.startswith('test_gsk_')): raise RuntimeError('Use both Toss widget TEST keys: test_gck_ and test_gsk_. Never use live keys in review.')
+def review_request():
+    return REVIEW_ENABLED and has_request_context() and (request.path=='/review' or request.path.startswith('/review/'))
+def checkout_enabled(): return REVIEW_CHECKOUT if review_request() else not DEMO
+
 BUSINESS={key:os.environ.get(key,'').strip() for key in ('BUSINESS_NAME','BUSINESS_REG_NO','BUSINESS_OWNER','BUSINESS_ADDRESS','BUSINESS_PHONE','BUSINESS_EMAIL','LESSON_LOCATION')}
 if REVIEW_MODE and (not STAGING or PUBLIC or not DEMO): raise RuntimeError('Review mode requires private staging and no payment keys.')
 if REVIEW_MODE and not all(BUSINESS.values()): raise RuntimeError('Set all seven business information variables before enabling REVIEW_MODE.')
@@ -73,11 +88,12 @@ def valid_password(password): return isinstance(password,str) and 8<=len(passwor
 def password_matches(password,stored):
     return valid_password(password) and hmac.compare_digest(password_hash(password,stored.split(':')[0]),stored)
 @contextmanager
-def db():
-    c=sqlite3.connect(DB,timeout=15,isolation_level=None); c.row_factory=sqlite3.Row; c.execute('PRAGMA busy_timeout=15000')
+def db(database=None):
+    c=sqlite3.connect(database or (REVIEW_DB if review_request() else DB),timeout=15,isolation_level=None); c.row_factory=sqlite3.Row; c.execute('PRAGMA busy_timeout=15000')
     try: yield c
     finally: c.close()
-with db() as c:
+def init_schema(database):
+  with db(database) as c:
     c.execute('''CREATE TABLE IF NOT EXISTS bookings(id TEXT PRIMARY KEY,date TEXT NOT NULL,start TEXT NOT NULL,end TEXT NOT NULL,duration INTEGER,amount INTEGER,name TEXT,email TEXT,phone TEXT,focus TEXT,reason TEXT,status TEXT NOT NULL,expires REAL,customerKey TEXT,paymentKey TEXT,created REAL)''')
     c.execute('CREATE INDEX IF NOT EXISTS by_date ON bookings(date,status)')
     c.execute('CREATE TABLE IF NOT EXISTS students(id TEXT PRIMARY KEY,name TEXT NOT NULL,email TEXT UNIQUE NOT NULL,phone TEXT,password_hash TEXT NOT NULL,created REAL NOT NULL)')
@@ -101,6 +117,9 @@ with db() as c:
 
     c.execute("CREATE TABLE IF NOT EXISTS board_comments(id TEXT PRIMARY KEY,post_id TEXT NOT NULL,student_id TEXT,name TEXT NOT NULL,content TEXT NOT NULL,created REAL NOT NULL)")
     c.execute("CREATE INDEX IF NOT EXISTS board_comments_post ON board_comments(post_id,created)")
+
+init_schema(DB)
+if REVIEW_ENABLED: init_schema(REVIEW_DB)
 
 def error(message,status=400): return jsonify(error=message),status
 def now(): return datetime.now(KST)
@@ -128,15 +147,16 @@ def body():
     if not isinstance(x,dict): raise ValueError('Invalid request.')
     return x
 
-def auth(): return session.get('teacher') is True
+def auth(): return not review_request() and not session.get('review_scope') and session.get('teacher') is True
 
 def student(c):
+    if bool(session.get('review_scope')) != bool(review_request()): return None
     r=c.execute('SELECT id,name,email,phone,verified,session_version,policy_version,avatar FROM students WHERE id=?',(session.get('student_id'),)).fetchone()
     if not r or r['session_version']!=session.get('student_version',0) or (PUBLIC and not r['verified']): return None
     return r
 
 def set_student(ident,version=0):
-    session.clear();session['student_id']=ident;session['student_version']=version;session.permanent=True
+    session.clear();session['student_id']=ident;session['student_version']=version;session['review_scope']=bool(review_request());session.permanent=True
 
 def send_token(ident,email,purpose):
     if not MAIL_READY: return False
@@ -300,6 +320,7 @@ def staging_access():
         return None
     if REVIEW_MODE and request.method in ('GET','HEAD') and request.path in ('/','/static/top-banner.webp','/review-policy/privacy','/review-policy/terms','/review-policy/refund'):
         return None
+    if review_request(): return None
     credentials=request.authorization
     if credentials and credentials.type=='basic' and credentials.username=='studio' and hmac.compare_digest((credentials.password or '').encode(),STAGING_KEY.encode()):
         return None
@@ -541,7 +562,9 @@ def review_page():
     labels={'BUSINESS_NAME':'상호','BUSINESS_REG_NO':'사업자등록번호','BUSINESS_OWNER':'대표자','BUSINESS_ADDRESS':'사업장 주소','BUSINESS_PHONE':'고객센터 전화','BUSINESS_EMAIL':'이메일','LESSON_LOCATION':'수업 장소 및 방식'}
     details=''.join('<dt>'+labels[k]+'</dt><dd>'+escape(v)+'</dd>' for k,v in BUSINESS.items())
     rows=''.join(f'<tr><th>{n}분</th><td>{BUNDLE_PRICES[n,4]:,}원</td><td>{BUNDLE_PRICES[n,8]:,}원</td><td>{EXPIRY_WEEKS[n]}주</td></tr>' for n in (25,50,100))
-    return REVIEW_HTML.replace('%%DETAILS%%',details).replace('%%ROWS%%',rows).replace('%%LOCATION%%',escape(BUSINESS['LESSON_LOCATION']))
+    page=REVIEW_HTML.replace('%%DETAILS%%',details).replace('%%ROWS%%',rows).replace('%%LOCATION%%',escape(BUSINESS['LESSON_LOCATION']))
+    if REVIEW_ENABLED: page=page.replace('</div><section class="card"><h2>Lesson information', '<p><a href="/review">심사 전용 학생 로그인 · Review login</a> (테스트 결제, 실제 청구 없음)</p></div><section class="card"><h2>Lesson information',1)
+    return page
 
 @app.route('/')
 def index():
@@ -565,7 +588,9 @@ REVIEW_HTML = r'''<!doctype html><html lang="ko"><head><meta charset="utf-8"><me
 *{box-sizing:border-box}body{margin:0;background:#f8f4fb;color:#352b48;font:16px/1.65 system-ui,sans-serif}header img{display:block;width:100%;height:auto}main,footer{max-width:1080px;margin:auto;padding:24px}h1,h2{font-family:Georgia,serif;font-weight:400;line-height:1.2}h1{font-size:clamp(30px,4vw,44px);margin:12px 0}h2{font-size:26px;margin:0 0 16px}.intro{margin:12px 0 26px}.card{background:white;border:1px solid #e6dceb;border-radius:16px;padding:24px;margin-bottom:20px}table{width:100%;border-collapse:collapse;text-align:center}th,td{padding:12px 6px;border-bottom:1px solid #eee7f2}th{font-weight:600}tbody tr:nth-child(1) th{background:#fff5df}tbody tr:nth-child(2) th{background:#dcefe8}tbody tr:nth-child(3) th{background:#dceafa}.trial{background:#fff0df;border-radius:12px;padding:14px;margin-top:20px}a{color:#795ca7}small{color:#716780}dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 16px;font-size:14px}dd{margin:0;overflow-wrap:anywhere}dt{font-weight:600}.notice{background:#eee6f5;padding:12px 16px;border-radius:10px;color:#5d4776}footer{border-top:1px solid #e6dceb}nav{display:flex;gap:18px;flex-wrap:wrap;margin:12px 0}@media(max-width:500px){main,footer{padding:16px}.card{padding:16px}th,td{font-size:13px}dl{grid-template-columns:1fr;gap:2px}dd{margin-bottom:8px}}</style></head><body><header><img src="/static/top-banner.webp" alt="Blissful English Studio"></header><main><div class="intro"><small>BLISSFUL ENGLISH STUDIO</small><h1>Express yourself in English.</h1><p>영어에 자신감을<br>억지로 배우는 영어가 아닌 재미있게 자신을 표현하는 영어.<br>일상 회화부터 비지니스 영어, 오픽, 토익스피킹 까지 자신의 목표에 맞춰 공부해 보세요.</p><p class="notice">정식 오픈 준비 중입니다. 현재 수업 안내와 가격을 확인할 수 있으며, 회원가입·예약·온라인 결제는 아직 공개되지 않았습니다.</p></div><section class="card"><h2>Lesson information · 수업 안내</h2><p>수업 장소 및 방식: %%LOCATION%%</p><p>수업 시간 (KST) · 월–금 18:00–22:00 · 토 10:00–18:00 · 일 14:00–20:00</p></section><section class="card"><h2>Lesson passes · 수강권 안내</h2><table><thead><tr><th>수업 시간</th><th>4회권</th><th>8회권</th><th>유효기간</th></tr></thead><tbody>%%ROWS%%</tbody></table><div class="trial"><b>50분 체험 수업 · 24,000원</b> — 계정당 1회, 유효기간 3주</div><p><small>모든 금액은 VAT 포함이며 유효기간은 결제 완료일부터 계산합니다.</small></p></section><section class="card"><h2>Booking policy · 예약 안내</h2><p>수업 시작 5시간 전까지 예약, 48시간 전까지 예약 변경이 가능합니다. 48시간 이상 남은 시점에 취소하면 수강권 1회, 48시간 미만 남은 시점에 수업 시작 전 취소하면 0.5회가 반환됩니다. 사전 연락 없는 불참 시 반환되지 않습니다. 관련 법령에 따른 환불 권리는 별도로 적용됩니다.</p><nav><a href="/review-policy/terms">이용약관</a><a href="/review-policy/privacy">개인정보처리방침</a><a href="/review-policy/refund">환불규정</a></nav></section></main><footer><h2>Business information · 사업자 정보</h2><dl>%%DETAILS%%</dl><small>Blissful English Studio</small></footer></body></html>'''
 
 @app.get('/api/config')
-def config(): return jsonify(demo=DEMO,test=CLIENT.startswith('test_'),clientKey=CLIENT,checkoutEnabled=not DEMO,emailEnabled=MAIL_READY,public=PUBLIC,policyVersion=POLICY_VERSION,contact=CONTACT)
+def config():
+    if review_request(): return jsonify(demo=False,test=True,clientKey=REVIEW_CLIENT if REVIEW_CHECKOUT else '',checkoutEnabled=REVIEW_CHECKOUT,emailEnabled=False,public=False,policyVersion=POLICY_VERSION,contact=BUSINESS['BUSINESS_EMAIL'],review=True)
+    return jsonify(demo=DEMO,test=CLIENT.startswith('test_'),clientKey=CLIENT,checkoutEnabled=not DEMO,emailEnabled=MAIL_READY,public=PUBLIC,policyVersion=POLICY_VERSION,contact=CONTACT)
 # The frontend treats demo=true as a simulated booking, so test API keys must use checkout mode.
 @app.get('/api/slots')
 def get_slots():
@@ -640,7 +665,7 @@ def student_passes():
 @app.post('/api/passes/purchase')
 def purchase():
     # No simulated purchases, including staging and local server development.
-    if DEMO: return error('Online payments are not available yet.',503)
+    if not checkout_enabled(): return error('Online payments are not available yet.',503)
     try:
         x=body(); n=int(x.get('duration',0)); q=int(x.get('quantity',0))
         if (n,q) not in BUNDLE_PRICES: return error('Choose a valid bundle.')
@@ -674,7 +699,7 @@ def book():
             if not student(c): return error('Please sign in.',401)
             expire(c)
             if s not in slots(c,d,n): c.rollback();return error('That time is no longer available.',409)
-            status='demo' if DEMO else 'paid'; alloc=debit_pass(c,account['id'],n,status,lesson_end(d,s,n))
+            status='paid' if review_request() or not DEMO else 'demo'; alloc=debit_pass(c,account['id'],n,status,lesson_end(d,s,n))
             ident='lesson_'+secrets.token_hex(16); ts=now().timestamp()
             c.execute('INSERT INTO bookings(id,date,start,end,duration,amount,name,email,phone,focus,status,created,student_id,pass_order,pass_allocations) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',(ident,str(d),s,hm(t+n),n,0,account['name'],account['email'],account['phone'],focus,status,ts,account['id'],alloc[0][0],json.dumps(alloc)));c.commit()
         return jsonify(id=ident,status=status)
@@ -746,15 +771,15 @@ def admin_booking_change():
 @app.get('/payment/success')
 def payment_success():
     ident=request.args.get('orderId','');key=request.args.get('paymentKey','');amount=request.args.get('amount','')
-    if DEMO or not re.fullmatch(r'bundle_[0-9a-f]{32}',ident) or not key or len(key)>300 or not amount.isdigit(): return redirect('/?result=failed')
+    if not checkout_enabled() or not re.fullmatch(r'bundle_[0-9a-f]{32}',ident) or not key or len(key)>300 or not amount.isdigit(): return redirect(('/review' if review_request() else ('/studio' if REVIEW_MODE else '/'))+'?result=failed')
     with db() as c:
         c.execute('BEGIN IMMEDIATE'); r=c.execute('SELECT * FROM pass_orders WHERE id=?',(ident,)).fetchone(); account=student(c)
-        if not r or not account or r['student_id']!=account['id'] or r['amount']!=int(amount): c.rollback();return redirect('/?result=failed')
-        if r['status']=='paid': c.rollback();return redirect('/?result=paid&ref='+ident)
-        if r['status']!='pending': c.rollback();return redirect('/?result=review&ref='+ident)
+        if not r or not account or r['student_id']!=account['id'] or r['amount']!=int(amount): c.rollback();return redirect(('/review' if review_request() else ('/studio' if REVIEW_MODE else '/'))+'?result=failed')
+        if r['status']=='paid': c.rollback();return redirect(('/review' if review_request() else ('/studio' if REVIEW_MODE else '/'))+'?result=paid&ref='+ident)
+        if r['status']!='pending': c.rollback();return redirect(('/review' if review_request() else ('/studio' if REVIEW_MODE else '/'))+'?result=review&ref='+ident)
         c.execute("UPDATE pass_orders SET status='processing',paymentKey=? WHERE id=?",(key,ident));c.commit()
     try:
-        payload=json.dumps({'paymentKey':key,'orderId':ident,'amount':int(amount)}).encode();token=base64.b64encode((SECRET+':').encode()).decode()
+        payload=json.dumps({'paymentKey':key,'orderId':ident,'amount':int(amount)}).encode();token=base64.b64encode(((REVIEW_SECRET if review_request() else SECRET)+':').encode()).decode()
         req=Request('https://api.tosspayments.com/v1/payments/confirm',data=payload,headers={'Authorization':'Basic '+token,'Content-Type':'application/json','Idempotency-Key':ident},method='POST')
         with urlopen(req,timeout=15) as response: result=json.load(response)
         paid=result.get('status')=='DONE' and result.get('orderId')==ident and result.get('totalAmount')==int(amount) and result.get('paymentKey')==key
@@ -762,11 +787,11 @@ def payment_success():
     except Exception: status='review'
     with db() as c:
         c.execute("UPDATE pass_orders SET status=?,remaining=CASE WHEN ?='paid' THEN quantity ELSE 0 END,expires_at=CASE WHEN ?='paid' THEN ? ELSE expires_at END WHERE id=? AND status='processing'",(status,status,status,expiry_at(r['duration'], trial=(r['quantity']==1 and r['duration']==50 and r['amount']==24000)),ident))
-    return redirect('/?result='+status+'&ref='+ident)
+    return redirect(('/review' if review_request() else ('/studio' if REVIEW_MODE else '/'))+'?result='+status+'&ref='+ident)
 @app.get('/payment/fail')
 def payment_fail():
     # A failed redirect does not grant passes.
-    return redirect('/?result=failed')
+    return redirect(('/review' if review_request() else ('/studio' if REVIEW_MODE else '/'))+'?result=failed')
 @app.get('/api/admin/records')
 def records():
     if not auth(): return error('Incorrect admin key.',401)
@@ -802,10 +827,23 @@ def remove():
         return jsonify(ok=True)
     except ValueError as e: return error(str(e))
 # Extended studio workspace. All writes are checked against the authenticated account.
-with db() as c:
+def init_workspace(database):
+  with db(database) as c:
     c.execute('CREATE TABLE IF NOT EXISTS studio_items(id TEXT PRIMARY KEY, kind TEXT NOT NULL, owner TEXT NOT NULL, payload TEXT NOT NULL, created REAL NOT NULL)')
     c.execute('CREATE INDEX IF NOT EXISTS studio_items_owner ON studio_items(kind,owner)')
     c.execute('CREATE TABLE IF NOT EXISTS pass_adjustments(id TEXT PRIMARY KEY, student_id TEXT NOT NULL, duration INTEGER NOT NULL, delta INTEGER NOT NULL, reason TEXT NOT NULL, created REAL NOT NULL)')
+
+init_workspace(DB)
+if REVIEW_ENABLED:
+    init_workspace(REVIEW_DB)
+    with db(REVIEW_DB) as c:
+        c.execute('BEGIN IMMEDIATE')
+        existing=c.execute('SELECT password_hash FROM students WHERE id=?',(REVIEW_ID,)).fetchone()
+        if existing is None:
+            c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version,consented_at) VALUES(?,?,?,?,?,?,?,?,?)',(REVIEW_ID,'심사용 학생',REVIEW_EMAIL,'',password_hash(REVIEW_PASSWORD),time.time(),1,POLICY_VERSION,time.time()))
+        elif not password_matches(REVIEW_PASSWORD,existing['password_hash']):
+            c.execute('UPDATE students SET password_hash=?,session_version=session_version+1 WHERE id=?',(password_hash(REVIEW_PASSWORD),REVIEW_ID))
+        c.commit()
 
 def studio_read(c,kind=None,owner=None):
     return [dict(json.loads(r['payload']),id=r['id'],kind=r['kind'],owner=r['owner'],created=r['created']) for r in c.execute('SELECT * FROM studio_items WHERE (? IS NULL OR kind=?) AND (? IS NULL OR owner=?) ORDER BY created DESC',(kind,kind,owner,owner))]
@@ -934,5 +972,57 @@ def studio_action():
             c.commit()
         return jsonify(ok=True)
     except (ValueError,TypeError,KeyError) as e: return error(str(e))
+
+
+# Isolated public reviewer entry. Reuse the real student HTML and a narrow API allowlist.
+@app.get('/review')
+def reviewer_studio():
+    if not REVIEW_ENABLED: return error('Not found.',404)
+    page=(Path(app.root_path)/app.static_folder/'index.html').read_text(encoding='utf-8')
+    old="fetch('/api/'+path"
+    if old not in page: return error('Review frontend is incompatible. Contact the studio.',503)
+    page=page.replace(old,"fetch('/review/api/'+path")
+    page=page.replace("location.origin+'/payment/success'","location.origin+'/review/payment/success'").replace("location.origin+'/payment/fail'","location.origin+'/review/payment/fail'")
+    page=page.replace('</head>','<style>#viewToggle,#registerTab,#forgotPassword,#aboutStart,#profileNav,#editProfile,#boardNav,#reviewNav{display:none!important}</style></head>',1)
+    page=page.replace('<body>','<body><div style="text-align:center;padding:8px;background:#fff0df;color:#624526;font:14px system-ui">심사 전용 테스트 사이트 · 실제 결제 및 실제 수업 예약이 아닙니다.</div>',1)
+    return page
+
+def reviewer_policies():
+    result={}
+    for name in ('privacy','terms','refund'):
+        p=POLICY_DIR/(name+'.txt')
+        result[name]=p.read_text(encoding='utf-8') if p.is_file() else '정책 문서 준비 중입니다. 이 화면은 실제 결제나 수강 계약을 체결하지 않는 심사용 테스트입니다.'
+    return jsonify(version=POLICY_VERSION,approved=False,contact=BUSINESS['BUSINESS_EMAIL'],**result)
+
+@app.route('/review/api/<path:operation>',methods=['GET','POST'])
+def reviewer_api(operation):
+    if not REVIEW_ENABLED: return error('Not found.',404)
+    # Guest reads are restricted to the isolated catalog/calendar. Login is only to the seeded account.
+    if request.method=='GET':
+        guest={'config':config,'student/me':student_me,'slots':get_slots,'policies':reviewer_policies,'studio/reviews':public_reviews}
+        if operation in guest: return guest[operation]()
+        allowed={'student/passes':student_passes,'student/history':student_history,'studio/workspace':studio_workspace,'board':board_list}
+    else:
+        if operation=='student/login':
+            if str(body().get('email','')).strip().lower()!=REVIEW_EMAIL:
+                if throttled('review_login'): return error('Too many attempts. Try again later.',429)
+                return error('Use the review account supplied by the studio.',401)
+            return student_login()
+        allowed={'student/logout':student_logout,'student/accept-policies':accept_policies,'passes/purchase':purchase,'book':book,'student/change':change_booking}
+    if operation not in allowed: return error('This feature is unavailable in the review environment.',403)
+    with db() as c:
+        a=student(c)
+        if not a or a['id']!=REVIEW_ID: return error('Please sign in with the review account.',401)
+    return allowed[operation]()
+
+@app.get('/review/payment/success')
+def reviewer_payment_success():
+    if not REVIEW_ENABLED: return error('Not found.',404)
+    return payment_success()
+
+@app.get('/review/payment/fail')
+def reviewer_payment_fail():
+    if not REVIEW_ENABLED: return error('Not found.',404)
+    return payment_fail()
 
 if __name__=='__main__': app.run(host='127.0.0.1',port=int(os.environ.get('PORT','5000')),debug=False)
