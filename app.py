@@ -134,6 +134,7 @@ def init_schema(database):
 
     c.execute("CREATE TABLE IF NOT EXISTS board_comments(id TEXT PRIMARY KEY,post_id TEXT NOT NULL,student_id TEXT,name TEXT NOT NULL,content TEXT NOT NULL,created REAL NOT NULL)")
     c.execute("CREATE INDEX IF NOT EXISTS board_comments_post ON board_comments(post_id,created)")
+    c.execute("CREATE TABLE IF NOT EXISTS board_scrap_events(student_id TEXT NOT NULL,post_id TEXT NOT NULL,PRIMARY KEY(student_id,post_id))")
 
 init_schema(DB)
 if REVIEW_ENABLED: init_schema(REVIEW_DB)
@@ -620,6 +621,7 @@ def student_withdraw():
         c.execute('DELETE FROM account_tokens WHERE student_id=?',(ident,))
         c.execute('DELETE FROM signup_tokens WHERE email=?',(account['email'],))
         c.execute('DELETE FROM board_comments WHERE student_id=?',(ident,))
+        c.execute('DELETE FROM board_scrap_events WHERE student_id=?',(ident,))
         c.execute('DELETE FROM studio_items WHERE owner=?',(ident,))
         for item in studio_read(c,'referral'):
             if item.get('referrer')==ident: c.execute('DELETE FROM studio_items WHERE id=?',(item['id'],))
@@ -657,14 +659,19 @@ def student_history():
         expire(c)
         return jsonify(records=[dict(x) for x in c.execute('SELECT id,date,start,end,duration,amount,focus,status,pass_order FROM bookings WHERE student_id=? ORDER BY date DESC,start DESC',(r['id'],))])
 
+def board_public_id(ident):
+    return 'member-'+hashlib.sha256(('blissful-board-public:'+ident).encode()).hexdigest()[:12] if ident else 'teacher'
+
 @app.get('/api/board')
 def board_list():
     with db() as c:
-        if not auth() and not student(c): return error('Please sign in.',401)
         account=student(c)
+        if not auth() and (not account or account['guest_trial']): return error('Member sign-in required.',403)
+        saved={r['post_id'] for r in studio_read(c,'scrap',account['id'])} if account else set()
         posts=[dict(r) for r in c.execute('SELECT * FROM board_posts ORDER BY pinned DESC,created DESC,id DESC')]
         for p in posts:
-            p['comments']=[dict(id=r['id'],name=r['name'],content=r['content'],created=r['created'],avatar=r['avatar'],mine=bool(account and r['student_id']==account['id'])) for r in c.execute('SELECT bc.*,s.avatar AS avatar FROM board_comments bc LEFT JOIN students s ON bc.student_id=s.id WHERE bc.post_id=? ORDER BY bc.created,bc.id',(p['id'],))]
+            p['scrapped']=p['id'] in saved
+            p['comments']=[dict(id=r['id'],name=r['name'],public_id=board_public_id(r['student_id']),content=r['content'],created=r['created'],avatar=r['avatar'],mine=bool(account and r['student_id']==account['id'])) for r in c.execute('SELECT bc.*,s.avatar AS avatar FROM board_comments bc LEFT JOIN students s ON bc.student_id=s.id WHERE bc.post_id=? ORDER BY bc.created,bc.id',(p['id'],))]
         return jsonify(posts=posts)
 
 @app.post('/api/board/comment/add')
@@ -675,7 +682,7 @@ def comment_add():
     if not isinstance(post,str) or not isinstance(content,str) or not content.strip() or len(content.strip())>1000: return error('Enter a comment of up to 1,000 characters.')
     with db() as c:
         account=student(c)
-        if not account and not auth(): return error('Please sign in.',401)
+        if not auth() and (not account or account['guest_trial']): return error('Member sign-in required.',403)
         if throttled('board-comment'): return error('Too many comments. Try again in five minutes.',429)
         c.execute('BEGIN IMMEDIATE')
         if not student(c) and not auth(): return error('Please sign in.',401)
@@ -692,7 +699,7 @@ def comment_delete():
     if not isinstance(ident,str): return error('Invalid comment.')
     with db() as c:
         account=student(c)
-        if not account and not auth(): return error('Please sign in.',401)
+        if not auth() and (not account or account['guest_trial']): return error('Member sign-in required.',403)
         c.execute('BEGIN IMMEDIATE')
         r=c.execute('SELECT student_id FROM board_comments WHERE id=?',(ident,)).fetchone()
         if not r: return error('Comment not found.',404)
@@ -1156,7 +1163,7 @@ def studio_workspace():
     with db() as c:
         a=student(c); teacher=auth()
         if not a and not teacher: return error('Sign in first.',401)
-        items=[r for r in studio_read(c,owner=None if teacher else a['id']) if r['kind'] not in ('message','wait') and not (teacher and r['kind']=='vocab')]; expire(c)
+        items=[r for r in studio_read(c,owner=None if teacher else a['id']) if r['kind'] not in ('message','wait') and not (teacher and r['kind'] in ('vocab','scrap'))]; expire(c)
         return jsonify(items=items,students=[dict(r) for r in c.execute('SELECT id,name,email,phone FROM students ORDER BY name')] if teacher else [],adjustments=[dict(r) for r in c.execute('SELECT * FROM pass_adjustments ORDER BY created DESC')] if teacher else [],code=referral_code(c,a['id']) if a else None)
 
 @app.post('/api/studio/action')
@@ -1172,6 +1179,23 @@ def studio_action():
             if not target and not (teacher and act=='moderate' and isinstance(owner,str) and owner.startswith('guest_')): raise ValueError('Choose a student.')
             if act in ('wait','withdraw'): return error('Waiting list is no longer available.',403)
             if act=='message': return error('Messaging is disabled.',403)
+            elif act=='scrap_add' and not teacher:
+                if a['guest_trial'] or review_request(): return error('Member sign-in required.',403)
+                if x.get('consent') is not True: return error('Please confirm that an automatic public comment will be posted.',403)
+                post=studio_text(x,'post_id',100)
+                source=c.execute('SELECT * FROM board_posts WHERE id=?',(post,)).fetchone()
+                if not source: return error('Post not found.',404)
+                if any(r['post_id']==post for r in studio_read(c,'scrap',owner)):
+                    c.commit(); return jsonify(ok=True,already_saved=True)
+                if c.execute("SELECT COUNT(*) FROM studio_items WHERE kind='scrap' AND owner=?",(owner,)).fetchone()[0]>=300: return error('최대 300개까지 스크랩할 수 있습니다.')
+                studio_save(c,'scrap',owner,{'post_id':post,'title':source['title'],'text':source['content'],'category':source['category'],'post_created':source['created']})
+                event=c.execute('INSERT OR IGNORE INTO board_scrap_events VALUES(?,?)',(owner,post))
+                if event.rowcount:
+                    c.execute('INSERT INTO board_comments VALUES(?,?,?,?,?,?)',(secrets.token_hex(16),post,owner,a['name'],'My Notes에 스크랩했어요! (자동 댓글)',time.time()))
+            elif act=='scrap_delete' and not teacher:
+                if a['guest_trial'] or review_request(): return error('Member sign-in required.',403)
+                ident=studio_text(x,'id',100)
+                c.execute("DELETE FROM studio_items WHERE id=? AND owner=? AND kind='scrap'",(ident,owner))
             elif act=='vocab_add' and not teacher:
                 if c.execute("SELECT COUNT(*) FROM studio_items WHERE kind='vocab' AND owner=?",(owner,)).fetchone()[0]>=300: raise ValueError('최대 300개까지 저장할 수 있습니다.')
                 studio_save(c,'vocab',owner,{'expression':studio_text(x,'expression',200),'meaning':studio_text(x,'meaning',1000)})
