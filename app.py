@@ -1260,7 +1260,7 @@ def reviewer_studio():
     if old not in page: return error('Review frontend is incompatible. Contact the studio.',503)
     page=page.replace(old,"fetch('/review/api/'+path")
     page=page.replace("location.origin+'/payment/success'","location.origin+'/review/payment/success'").replace("location.origin+'/payment/fail'","location.origin+'/review/payment/fail'")
-    page=page.replace('</head>','<style>#viewToggle,#forgotPassword,#aboutStart,#profileNav,#editProfile,#reviewWrite,.comment-form,.comment-delete{display:none!important}</style></head>',1)
+    page=page.replace('</head>','<style>#viewToggle,#forgotPassword,#aboutStart,#profileNav,#editProfile,.comment-form,.comment-delete{display:none!important}</style></head>',1)
     page=page.replace('<body>','<body><div style="text-align:center;padding:8px;background:#fff0df;color:#624526;font:14px system-ui">심사 전용 테스트 사이트 · 실제 결제 및 실제 수업 예약이 아닙니다.</div>',1)
     return page
 
