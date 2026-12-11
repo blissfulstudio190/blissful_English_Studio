@@ -113,7 +113,7 @@ def init_schema(database):
     if 'student_id' not in [r['name'] for r in c.execute('PRAGMA table_info(bookings)')]: c.execute('ALTER TABLE bookings ADD COLUMN student_id TEXT')
     c.execute('CREATE INDEX IF NOT EXISTS by_student ON bookings(student_id)')
     cols={r['name'] for r in c.execute('PRAGMA table_info(students)')}
-    for name,typ in [('verified','INTEGER NOT NULL DEFAULT 0'),('session_version','INTEGER NOT NULL DEFAULT 0'),('policy_version','TEXT'),('consented_at','REAL'),('avatar','TEXT')]:
+    for name,typ in [('verified','INTEGER NOT NULL DEFAULT 0'),('session_version','INTEGER NOT NULL DEFAULT 0'),('policy_version','TEXT'),('consented_at','REAL'),('avatar','TEXT'),('phone_verified','INTEGER NOT NULL DEFAULT 0')]:
         if name not in cols: c.execute(f'ALTER TABLE students ADD COLUMN {name} {typ}')
     c.execute('CREATE TABLE IF NOT EXISTS account_tokens(digest TEXT PRIMARY KEY, student_id TEXT NOT NULL, email TEXT NOT NULL, purpose TEXT NOT NULL, expires REAL NOT NULL)')
     c.execute('CREATE INDEX IF NOT EXISTS token_owner ON account_tokens(student_id,purpose)')
@@ -168,7 +168,7 @@ def auth(): return not review_request() and not session.get('review_scope') and 
 
 def student(c):
     if bool(session.get('review_scope')) != bool(review_request()): return None
-    r=c.execute('SELECT id,name,email,phone,verified,session_version,policy_version,avatar,(substr(id,1,11)="trialguest_") AS guest_trial FROM students WHERE id=?',(session.get('student_id'),)).fetchone()
+    r=c.execute('SELECT id,name,email,phone,verified,session_version,policy_version,avatar,phone_verified,(substr(id,1,11)="trialguest_") AS guest_trial FROM students WHERE id=?',(session.get('student_id'),)).fetchone()
     if not r or r['session_version']!=session.get('student_version',0) or (PUBLIC and not r['verified']): return None
     return r
 
@@ -201,10 +201,18 @@ def send_brevo_sms(phone, code):
 @app.post('/api/guest-trial/send')
 def guest_trial_send():
     if not GUEST_TRIAL_ENABLED or review_request(): return error('휴대폰 인증 서비스 준비 중입니다.',503)
-    if session.get('student_id') or auth(): return error('먼저 로그아웃해 주세요.',403)
+    if auth(): return error('먼저 로그아웃해 주세요.',403)
     if throttled('guest_sms'): return error('잠시 후 다시 시도해 주세요.',429)
     try:
-        x=body(); phone=trial_phone(x.get('phone',''))
+        x=body(); phone=trial_phone(x.get('phone','')); purpose=x.get('purpose','guest')
+        with db() as c:
+            account=student(c)
+            grant=signup_grant(c) if purpose=='signup' else None
+            if purpose=='guest' and session.get('student_id'): return error('먼저 로그아웃해 주세요.',403)
+            if purpose=='signup' and (session.get('student_id') or not grant): return error('먼저 이메일 인증을 완료해 주세요.',403)
+            if purpose=='member' and (not account or account['guest_trial']): return error('회원 로그인 후 이용해 주세요.',403)
+            if purpose not in ('guest','signup','member'): return error('Invalid request.')
+            binding=account['id'] if purpose=='member' else (grant['digest'] if purpose=='signup' else '')
         if x.get('consent') is not True or x.get('policy_version')!=POLICY_VERSION: return error('개인정보 처리방침과 이용약관에 동의해 주세요.',403)
         t=time.time(); challenge=secrets.token_hex(24); code=f'{secrets.randbelow(1000000):06d}'
         with db() as c:
@@ -223,7 +231,7 @@ def guest_trial_send():
             return error('인증번호를 발송하지 못했습니다. 잠시 후 다시 시도해 주세요.',502)
         with db() as c:
             c.execute('UPDATE trial_sms_challenges SET ready=1 WHERE id=?',(challenge,))
-        session['trial_challenge']={'id':challenge,'version':POLICY_VERSION}
+        session['trial_challenge']={'id':challenge,'version':POLICY_VERSION,'purpose':purpose,'binding':binding}
         return jsonify(ok=True)
     except ValueError as e: return error(str(e))
     except Exception: return error('인증번호를 발송하지 못했습니다. 잠시 후 다시 시도해 주세요.',502)
@@ -235,7 +243,7 @@ def guest_trial_verify():
     if throttled('guest_verify'): return error('잠시 후 다시 시도해 주세요.',429)
     try:
         x=body(); ch=session.get('trial_challenge') or {}; phone=trial_phone(x.get('phone','')); code=str(x.get('code','')).strip(); name=str(x.get('name','')).strip()
-        if not ch.get('id') or ch.get('version')!=POLICY_VERSION: return error('인증번호를 다시 요청해 주세요.',403)
+        if not ch.get('id') or ch.get('version')!=POLICY_VERSION or ch.get('purpose','guest')!='guest': return error('인증번호를 다시 요청해 주세요.',403)
         if not re.fullmatch(r'[0-9]{6}',code) or not 1<=len(name)<=100 or x.get('consent') is not True or x.get('policy_version')!=POLICY_VERSION: return error('이름, 6자리 인증번호, 동의 여부를 확인해 주세요.')
         with db() as c:
             c.execute('BEGIN IMMEDIATE')
@@ -248,12 +256,16 @@ def guest_trial_verify():
             c.execute('DELETE FROM trial_sms_challenges WHERE id=?',(ch['id'],))
             existing=c.execute('SELECT student_id FROM trial_guest_phones WHERE phone=?',(phone,)).fetchone()
             if existing:
-                ident=existing['student_id']; c.execute('UPDATE students SET policy_version=?,consented_at=? WHERE id=?',(POLICY_VERSION,time.time(),ident))
+                ident=existing['student_id']
+                if not ident.startswith('trialguest_') or not c.execute('SELECT 1 FROM students WHERE id=?',(ident,)).fetchone():
+                    c.commit();return error('이미 회원 계정에 연결된 번호입니다. 회원 로그인 후 이용해 주세요.',409)
+                c.execute('UPDATE students SET policy_version=?,consented_at=?,phone_verified=1 WHERE id=?',(POLICY_VERSION,time.time(),ident))
             else:
                 ident='trialguest_'+secrets.token_hex(16)
                 # Internal owner record, not a registered member. No usable email or password.
                 c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version,consented_at) VALUES(?,?,?,?,?,?,?,?,?)',(ident,name,ident+'@guest.blissful.invalid',phone,password_hash(secrets.token_urlsafe(32)),time.time(),1,POLICY_VERSION,time.time()))
                 c.execute('INSERT INTO trial_guest_phones VALUES(?,?)',(phone,ident))
+                c.execute('UPDATE students SET phone_verified=1 WHERE id=?',(ident,))
             version=c.execute('SELECT session_version FROM students WHERE id=?',(ident,)).fetchone()['session_version'];c.commit()
         set_student(ident,version)
         with db() as c: return jsonify(student=dict(student(c)))
@@ -455,11 +467,63 @@ def admin_login():
 def admin_logout():
     session.pop('teacher',None); return jsonify(ok=True)
 
+
+def verify_link_code(c, x, phone, purpose, binding):
+    ch=session.get('trial_challenge') or {}; code=str(x.get('code','')).strip()
+    if not GUEST_TRIAL_ENABLED or review_request(): return '휴대폰 인증 서비스 준비 중입니다.'
+    if ch.get('purpose')!=purpose or ch.get('binding')!=binding or ch.get('version')!=POLICY_VERSION or not re.fullmatch(r'[0-9]{6}',code): return '휴대폰 인증번호를 요청해 주세요.'
+    row=c.execute('SELECT * FROM trial_sms_challenges WHERE id=? AND phone=?',(ch.get('id'),phone)).fetchone()
+    if not row or not row['ready'] or row['expires']<=time.time() or row['tries']>=5: return '인증번호가 만료되었거나 입력 횟수를 초과했습니다.'
+    if not hmac.compare_digest(row['digest'],sms_digest(ch['id'],phone,code)):
+        c.execute('UPDATE trial_sms_challenges SET tries=tries+1 WHERE id=?',(ch['id'],));c.commit()
+        return '인증번호가 올바르지 않습니다.'
+    return None
+
+def claim_verified_phone(c, ident, phone, name, email):
+    # Never merge two member accounts automatically; only a verified guest owner may be transferred.
+    current=c.execute('SELECT phone,phone_verified FROM students WHERE id=?',(ident,)).fetchone()
+    if current and current['phone_verified'] and current['phone']!=phone: raise ValueError('인증된 번호 변경은 관리자에게 문의해 주세요.')
+    link=c.execute('SELECT student_id FROM trial_guest_phones WHERE phone=?',(phone,)).fetchone()
+    if link and link['student_id']!=ident:
+        old=link['student_id']
+        if not old.startswith('trialguest_') or not c.execute('SELECT 1 FROM students WHERE id=?',(old,)).fetchone(): raise ValueError('이미 다른 회원 계정에 연결된 번호입니다. 관리자에게 문의해 주세요.')
+        if c.execute("SELECT 1 FROM pass_orders WHERE student_id=? AND status IN ('processing','review')",(old,)).fetchone(): raise ValueError('체험 결제가 처리 중입니다. 관리자에게 문의해 주세요.')
+        c.execute('UPDATE pass_orders SET student_id=? WHERE student_id=?',(ident,old))
+        c.execute('UPDATE bookings SET student_id=?,name=?,email=?,phone=? WHERE student_id=?',(ident,name,email,phone,old))
+        c.execute('UPDATE studio_items SET owner=? WHERE owner=?',(ident,old))
+        c.execute('UPDATE pass_adjustments SET student_id=? WHERE student_id=?',(ident,old))
+        c.execute('DELETE FROM account_tokens WHERE student_id=?',(old,))
+        c.execute('DELETE FROM referral_codes WHERE student_id=?',(old,))
+        c.execute('DELETE FROM students WHERE id=?',(old,))
+        c.execute('UPDATE trial_guest_phones SET student_id=? WHERE phone=?',(ident,phone))
+    elif not link:
+        c.execute('INSERT INTO trial_guest_phones VALUES(?,?)',(phone,ident))
+    c.execute('UPDATE students SET phone=?,phone_verified=1 WHERE id=?',(phone,ident))
+    c.execute('DELETE FROM trial_sms_challenges WHERE id=?',((session.get('trial_challenge') or {}).get('id'),))
+
+@app.post('/api/student/phone-verify')
+def member_phone_verify():
+    if throttled('member_phone_verify'): return error('잠시 후 다시 시도해 주세요.',429)
+    try:
+        x=body();phone=trial_phone(x.get('phone',''))
+        if x.get('consent') is not True or x.get('policy_version')!=POLICY_VERSION: return error('약관에 동의해 주세요.',403)
+        with db() as c:
+            c.execute('BEGIN IMMEDIATE'); account=student(c)
+            if not account or account['guest_trial']: return error('회원 로그인 후 이용해 주세요.',403)
+            problem=verify_link_code(c,x,phone,'member',account['id'])
+            if problem: return error(problem,403)
+            claim_verified_phone(c,account['id'],phone,account['name'],account['email']); c.commit()
+        session.pop('trial_challenge',None)
+        with db() as c: return jsonify(student=dict(student(c)))
+    except (ValueError,sqlite3.IntegrityError) as e: return error(str(e) if isinstance(e,ValueError) else '번호 연결을 완료하지 못했습니다. 관리자에게 문의해 주세요.',409)
+
 @app.post('/api/student/register')
 def register():
     if throttled('registration'): return error('Too many attempts. Try again in five minutes.',429)
     x=body(); name=str(x.get('name','')).strip(); email=str(x.get('email','')).strip().lower(); phone=str(x.get('phone','')).strip(); password=x.get('password')
     if email.endswith('@guest.blissful.invalid') or x.get('consent')!='on' or x.get('policy_version')!=POLICY_VERSION or not name or len(name)>100 or len(email)>200 or not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',email) or len(phone)>40 or not valid_password(password): return error('Check your details. Passwords must have 8–128 characters.')
+    try: phone=trial_phone(phone)
+    except ValueError as e: return error(str(e))
     ident=secrets.token_hex(16)
     hashed=password_hash(password)
     try:
@@ -467,8 +531,12 @@ def register():
             c.execute('BEGIN IMMEDIATE');grant=signup_grant(c)
             if not grant or grant['email']!=email:
                 c.rollback();return error('Verify your email before creating an account.',403)
+            problem=verify_link_code(c,x,phone,'signup',grant['digest'])
+            if problem: return error(problem,403)
             c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version,consented_at) VALUES(?,?,?,?,?,?,?,?,?)',(ident,name,email,phone,hashed,now().timestamp(),1,POLICY_VERSION,time.time()))
+            claim_verified_phone(c,ident,phone,name,email)
             c.execute('DELETE FROM signup_tokens WHERE email=?',(email,));c.commit()
+    except ValueError as e: return error(str(e),409)
     except sqlite3.IntegrityError: return error('Unable to create account. Try signing in or contact your teacher.',409)
     set_student(ident)
     with db() as c: return jsonify(student=dict(student(c)))
@@ -504,6 +572,10 @@ def update_profile():
             c.execute('BEGIN IMMEDIATE')
             if not student(c): return error('Please sign in.',401)
             r=c.execute('SELECT * FROM students WHERE id=?',(account['id'],)).fetchone()
+            if r['phone_verified']:
+                try: phone=trial_phone(phone)
+                except ValueError as e: return error(str(e))
+                if phone!=r['phone']: return error('인증된 번호 변경은 관리자에게 문의해 주세요.',403)
             if email!=r['email']:
                 if throttled('profile-email'): c.rollback();return error('Too many attempts. Try again in five minutes.',429)
                 if not password_matches(x.get('password'),r['password_hash']): c.rollback();return error('Enter your current password to change your email.',403)
@@ -672,7 +744,7 @@ def public_business_details():
     return [{'label':label,'value':BUSINESS[key]} for key,label in labels if BUSINESS[key]]
 
 POLICY_TITLES = {'privacy': '개인정보 처리방침', 'terms': '이용약관', 'refund': '환불규정'}
-KOREAN_POLICY_DRAFTS = {'privacy': '1. 개인정보 처리 목적 및 항목\n스튜디오는 회원관리, 이메일 인증, 수강권 구매, 수업 예약, 학습관리 및 문의 처리에 필요한 개인정보를 처리합니다.\n• 회원가입: 이름, 이메일, 비밀번호(일방향 암호화 저장), 선택 입력 전화번호\n• 비회원 체험 수업: 이름, 휴대폰 번호, 문자 인증 기록 및 결제·예약 정보\n• 수업 및 결제: 예약 일시, 수업 시간, 학습 목표, 수강권 구매·사용 내역, 결제 식별정보 및 결제 상태\n• 선택 제공 정보: 프로필 사진, 게시판 댓글, 후기, 추천 정보, 개인 표현 노트, 수업 일지 및 첨부자료\n• 서비스 운영: 세션 쿠키, 인증 기록, 접속 및 보안 관련 정보\n선택 정보는 제공하지 않아도 해당 정보가 필요한 기능 외의 기본 서비스를 이용할 수 있습니다.\n\n2. 보유 및 이용기간\n회원정보는 서비스 제공 목적이 달성되거나 회원탈퇴 시 지체 없이 삭제하는 것을 원칙으로 합니다. 법령상 보존이 필요한 거래정보는 해당 법정 기간 동안 필요한 범위에서 별도로 보존합니다. 전자상거래법령이 적용되는 기록의 보존기간은 표시·광고 6개월, 계약·청약철회 및 대금결제·서비스 공급 5년, 소비자 불만·분쟁처리 3년입니다.\n\n3. 개인정보의 제공 및 처리위탁\n스튜디오는 법률상 근거 또는 별도 동의가 있는 경우를 제외하고 개인정보를 임의로 제3자에게 제공하지 않습니다. 서비스 운영에는 다음 외부 서비스가 사용됩니다.\n• Render: 웹사이트 및 데이터베이스 호스팅\n• Brevo: 회원가입 인증 및 비밀번호 재설정 이메일 발송, 수업 예약·수강권·수업 일지·추천 보상 관련 안내 이메일 발송, 비회원 체험 수강권 휴대폰 인증 문자 발송 (전화번호 및 인증 문자 내용)\n• 토스페이먼츠: 결제창 제공, 결제 승인 및 결제 관련 업무\n• Google Fonts: 홈페이지 글꼴 제공(브라우저의 외부 서버 접속)\n카드번호 등 결제수단의 민감한 인증정보는 결제 서비스의 결제창에서 처리되며 스튜디오의 자체 결제 데이터베이스에는 카드번호 전체를 저장하지 않습니다. 해외 사업자의 서비스 이용에 따른 국외 이전의 구체적 국가, 이전 항목, 기간 및 법적 근거는 정식 운영 전 확인하여 안내할 예정입니다.\n\n4. 공개되는 정보\n게시판 댓글 작성 시 다른 로그인 회원에게 표시 이름, 댓글 및 선택 등록한 프로필 사진이 보일 수 있습니다. 승인된 후기는 홈페이지에 공개될 수 있습니다. 개인별 수업 일지와 첨부자료는 공개 게시판에 게시하지 않습니다. 민감정보나 다른 사람의 개인정보를 게시하지 마세요.\n\n5. 파기 및 안전조치\n보존 목적이 종료된 전자적 정보는 복구가 어렵도록 삭제하는 것을 원칙으로 합니다. 비밀번호는 일방향 암호화 방식으로 저장하고, HTTPS 연결 및 접근권한 제한 등 안전조치를 적용합니다. 법정 보존 대상 기록은 별도 관리합니다.\n\n6. 이용자의 권리 및 행사 방법\n이용자는 개인정보 열람, 정정, 삭제, 처리정지 및 동의 철회를 요청할 수 있습니다. 회원정보 수정 또는 회원탈퇴 기능을 이용하거나 홈페이지의 전화번호·이메일로 신청할 수 있습니다. 법령에 따른 제한이 있는 경우 그 사유를 안내합니다.\n\n7. 쿠키 및 개인정보 관련 문의\n로그인 상태와 보안을 유지하기 위해 세션 쿠키를 사용합니다. 브라우저에서 쿠키를 제한하면 로그인 등 일부 기능이 작동하지 않을 수 있습니다. 개인정보 관련 문의는 홈페이지에 표시된 사업자 연락처로 접수해 주세요. 개인정보 보호책임자 및 처리방침 시행일 등은 정식 운영 전 확정하여 공개합니다.', 'terms': '1. 서비스 안내\n블리스풀 스튜디오 (Blissful Studio)(이하 스튜디오)는 성인을 대상으로 맞춤형 1:1 영어회화 수업을 제공합니다. 수업 장소와 운영시간은 홈페이지에 안내하며, 모든 예약 시간은 한국 표준시(KST)를 기준으로 합니다.\n\n2. 회원가입 및 계정 관리\n회원은 본인의 정보를 정확하게 입력하고 이메일 인증을 완료해야 합니다. 계정과 비밀번호는 타인과 공유하지 않습니다. 회원은 개인정보를 수정하거나 회원탈퇴를 신청할 수 있습니다. 진행 중인 결제, 예약 또는 잔여 수강권은 탈퇴 전 스튜디오와 정산해 주세요.\n\n3. 수강권 구매 및 이용기간\n모든 표시 가격은 부가가치세를 포함합니다. 결제 승인 후 수강권이 회원 계정에 지급되며, 실물 배송은 없습니다.\n• 25분: 4회 100,000원 (6주) / 8회 192,000원 (10주)\n• 50분: 4회 190,000원 (6주) / 8회 370,000원 (10주)\n• 100분: 4회 360,000원 (6주) / 8회 700,000원 (10주)\n• 50분 체험 수업: 24,000원 (3주, 계정당 1회)\n유효기간은 결제 완료일부터 계산하며, 수업 종료 시각이 유효기간 이내여야 합니다. 기존 구매 수강권은 최초 부여된 유효기간을 유지합니다. 유효기간 만료가 법령상 환불 권리의 소멸을 의미하지는 않습니다.\n\n4. 수업 예약 및 변경\n수업 시작 최소 5시간 전까지 예약할 수 있으며, 해당 시간의 유효한 수강권 1회분이 차감됩니다. 예약 변경은 기존 수업 시작 48시간 전까지 가능하고 새 수업에도 5시간 전 예약 기준이 적용됩니다. 취소 시 수강권 반환은 환불규정에 따릅니다. 반환된 수강권은 기존 유효기간을 유지하며 같은 수업 시간의 반회권은 합산할 수 있습니다.\n\n5. 계약 해지·환불 및 교환\n회원은 홈페이지에 안내된 전화번호 또는 이메일로 환불 및 계약 해지를 신청할 수 있습니다. 세부 기준은 환불규정 페이지에 따르며, 관련 법령에 따른 소비자의 권리를 제한하지 않습니다.\n\n6. 추천 혜택 및 후기\n추천받은 학생이 정규 수강권으로 수업을 1회 완료하고 강사가 승인하면 추천인에게 50분 수강권 1회가 지급됩니다. 무상 수강권은 원칙적으로 현금으로 교환되지 않습니다. 게시판 및 후기에는 타인의 개인정보, 허위 사실 또는 불법·모욕적 내용을 게시하지 않습니다. 후기는 검토 후 공개되며, 비회원 후기는 수강 여부가 확인되지 않은 후기로 표시됩니다.\n\n7. 수업 운영 및 문의\n강사 사정으로 수업을 진행할 수 없는 경우 수강권 반환, 일정 변경 또는 필요한 환불을 제공합니다. 서비스 관련 문의 및 분쟁은 홈페이지의 사업자 연락처를 통해 접수할 수 있습니다. 약관 변경 시 적용일과 내용을 안내하며 관련 법령에 따른 절차를 준수합니다.', 'refund': '1. 서비스 이용기간: 결제 완료일부터 정규 4회권은 6주, 정규 8회권은 10주, 50분 체험 수강권은 3주입니다. 유효기간 내 수업을 완료해 주세요. 결제 승인 후 회원 계정에 지급되는 교육 서비스로 실물 배송은 없습니다.\n\n2. 환불 기준: 수업 이용 전 미사용 수강권은 전액 환불합니다. 이용 후에는 실제 결제금액에서 사용한 수강권에 해당하는 금액(실제 결제금액 ÷ 구매 횟수 × 사용 횟수)을 차감하여 남은 금액을 환불합니다. 별도 위약금은 부과하지 않습니다. 유효기간이 지났더라도 법령에 따른 환불 권리는 제한되지 않습니다. 관련 법령상 더 유리한 기준이 적용되는 경우 해당 기준을 우선합니다.\n\n3. 교환: 실물 상품 교환은 해당하지 않습니다. 수업 시간 또는 수강권 종류 변경을 원하면 스튜디오에 문의해 주세요. 미사용 수강권은 환불 후 원하는 상품으로 다시 구매할 수 있습니다.\n\n4. 예약 취소·변경: 시작 48시간 전까지 취소하면 1회, 48시간 미만부터 수업 시작 전까지 취소하면 0.5회가 반환됩니다. 시작 이후 취소 또는 무단결석 시 반환되지 않습니다. 예약 변경은 시작 48시간 전까지 가능합니다. 반환된 수강권의 유효기간은 기존과 같습니다. 예약 취소 규정과 계약 해지에 따른 금액 환불은 별개이며, 관련 법령을 우선합니다.\n\n5. 강사 사정으로 수업을 취소하는 경우 수강권 전액 반환 또는 협의 후 일정 변경을 진행하며 필요한 경우 환불합니다.\n\n6. 신청 및 처리: 홈페이지 하단 고객센터 전화번호 또는 이메일로 신청해 주세요. 원칙적으로 기존 결제수단으로 환불하며 법정 처리 기한을 준수합니다. 카드사 등에 따라 실제 입금 시점이 다를 수 있습니다.\n\n7. 법정 청약철회\n전자상거래법 등 관련 법령에 따른 청약철회권과 환급 의무가 적용되는 경우 그 기준 및 법정 처리 기한을 준수합니다.'}
+KOREAN_POLICY_DRAFTS = {'privacy': '1. 개인정보 처리 목적 및 항목\n스튜디오는 회원관리, 이메일 인증, 수강권 구매, 수업 예약, 학습관리 및 문의 처리에 필요한 개인정보를 처리합니다.\n• 회원가입: 이름, 이메일, 비밀번호(일방향 암호화 저장), 휴대폰 번호(문자 인증 및 체험 기록 연결)\n• 비회원 체험 수업: 이름, 휴대폰 번호, 문자 인증 기록 및 결제·예약 정보\n• 수업 및 결제: 예약 일시, 수업 시간, 학습 목표, 수강권 구매·사용 내역, 결제 식별정보 및 결제 상태\n• 선택 제공 정보: 프로필 사진, 게시판 댓글, 후기, 추천 정보, 개인 표현 노트, 수업 일지 및 첨부자료\n• 서비스 운영: 세션 쿠키, 인증 기록, 접속 및 보안 관련 정보\n선택 정보는 제공하지 않아도 해당 정보가 필요한 기능 외의 기본 서비스를 이용할 수 있습니다.\n\n2. 보유 및 이용기간\n회원정보는 서비스 제공 목적이 달성되거나 회원탈퇴 시 지체 없이 삭제하는 것을 원칙으로 합니다. 법령상 보존이 필요한 거래정보는 해당 법정 기간 동안 필요한 범위에서 별도로 보존합니다. 전자상거래법령이 적용되는 기록의 보존기간은 표시·광고 6개월, 계약·청약철회 및 대금결제·서비스 공급 5년, 소비자 불만·분쟁처리 3년입니다.\n\n3. 개인정보의 제공 및 처리위탁\n스튜디오는 법률상 근거 또는 별도 동의가 있는 경우를 제외하고 개인정보를 임의로 제3자에게 제공하지 않습니다. 서비스 운영에는 다음 외부 서비스가 사용됩니다.\n• Render: 웹사이트 및 데이터베이스 호스팅\n• Brevo: 회원가입 인증 및 비밀번호 재설정 이메일 발송, 수업 예약·수강권·수업 일지·추천 보상 관련 안내 이메일 발송, 비회원 체험 수강권 휴대폰 인증 문자 발송 (전화번호 및 인증 문자 내용)\n• 토스페이먼츠: 결제창 제공, 결제 승인 및 결제 관련 업무\n• Google Fonts: 홈페이지 글꼴 제공(브라우저의 외부 서버 접속)\n카드번호 등 결제수단의 민감한 인증정보는 결제 서비스의 결제창에서 처리되며 스튜디오의 자체 결제 데이터베이스에는 카드번호 전체를 저장하지 않습니다. 해외 사업자의 서비스 이용에 따른 국외 이전의 구체적 국가, 이전 항목, 기간 및 법적 근거는 정식 운영 전 확인하여 안내할 예정입니다.\n\n4. 공개되는 정보\n게시판 댓글 작성 시 다른 로그인 회원에게 표시 이름, 댓글 및 선택 등록한 프로필 사진이 보일 수 있습니다. 승인된 후기는 홈페이지에 공개될 수 있습니다. 개인별 수업 일지와 첨부자료는 공개 게시판에 게시하지 않습니다. 민감정보나 다른 사람의 개인정보를 게시하지 마세요.\n\n5. 파기 및 안전조치\n보존 목적이 종료된 전자적 정보는 복구가 어렵도록 삭제하는 것을 원칙으로 합니다. 비밀번호는 일방향 암호화 방식으로 저장하고, HTTPS 연결 및 접근권한 제한 등 안전조치를 적용합니다. 법정 보존 대상 기록은 별도 관리합니다.\n\n6. 이용자의 권리 및 행사 방법\n이용자는 개인정보 열람, 정정, 삭제, 처리정지 및 동의 철회를 요청할 수 있습니다. 회원정보 수정 또는 회원탈퇴 기능을 이용하거나 홈페이지의 전화번호·이메일로 신청할 수 있습니다. 법령에 따른 제한이 있는 경우 그 사유를 안내합니다.\n\n7. 쿠키 및 개인정보 관련 문의\n로그인 상태와 보안을 유지하기 위해 세션 쿠키를 사용합니다. 브라우저에서 쿠키를 제한하면 로그인 등 일부 기능이 작동하지 않을 수 있습니다. 개인정보 관련 문의는 홈페이지에 표시된 사업자 연락처로 접수해 주세요. 개인정보 보호책임자 및 처리방침 시행일 등은 정식 운영 전 확정하여 공개합니다.', 'terms': '1. 서비스 안내\n블리스풀 스튜디오 (Blissful Studio)(이하 스튜디오)는 성인을 대상으로 맞춤형 1:1 영어회화 수업을 제공합니다. 수업 장소와 운영시간은 홈페이지에 안내하며, 모든 예약 시간은 한국 표준시(KST)를 기준으로 합니다.\n\n2. 회원가입 및 계정 관리\n회원은 본인의 정보를 정확하게 입력하고 이메일 인증을 완료해야 합니다. 계정과 비밀번호는 타인과 공유하지 않습니다. 회원은 개인정보를 수정하거나 회원탈퇴를 신청할 수 있습니다. 진행 중인 결제, 예약 또는 잔여 수강권은 탈퇴 전 스튜디오와 정산해 주세요.\n\n3. 수강권 구매 및 이용기간\n모든 표시 가격은 부가가치세를 포함합니다. 결제 승인 후 수강권이 회원 계정에 지급되며, 실물 배송은 없습니다.\n• 25분: 4회 100,000원 (6주) / 8회 192,000원 (10주)\n• 50분: 4회 190,000원 (6주) / 8회 370,000원 (10주)\n• 100분: 4회 360,000원 (6주) / 8회 700,000원 (10주)\n• 50분 체험 수업: 24,000원 (3주, 계정당 1회)\n유효기간은 결제 완료일부터 계산하며, 수업 종료 시각이 유효기간 이내여야 합니다. 기존 구매 수강권은 최초 부여된 유효기간을 유지합니다. 유효기간 만료가 법령상 환불 권리의 소멸을 의미하지는 않습니다.\n\n4. 수업 예약 및 변경\n수업 시작 최소 5시간 전까지 예약할 수 있으며, 해당 시간의 유효한 수강권 1회분이 차감됩니다. 예약 변경은 기존 수업 시작 48시간 전까지 가능하고 새 수업에도 5시간 전 예약 기준이 적용됩니다. 취소 시 수강권 반환은 환불규정에 따릅니다. 반환된 수강권은 기존 유효기간을 유지하며 같은 수업 시간의 반회권은 합산할 수 있습니다.\n\n5. 계약 해지·환불 및 교환\n회원은 홈페이지에 안내된 전화번호 또는 이메일로 환불 및 계약 해지를 신청할 수 있습니다. 세부 기준은 환불규정 페이지에 따르며, 관련 법령에 따른 소비자의 권리를 제한하지 않습니다.\n\n6. 추천 혜택 및 후기\n추천받은 학생이 정규 수강권으로 수업을 1회 완료하고 강사가 승인하면 추천인에게 50분 수강권 1회가 지급됩니다. 무상 수강권은 원칙적으로 현금으로 교환되지 않습니다. 게시판 및 후기에는 타인의 개인정보, 허위 사실 또는 불법·모욕적 내용을 게시하지 않습니다. 후기는 검토 후 공개되며, 비회원 후기는 수강 여부가 확인되지 않은 후기로 표시됩니다.\n\n7. 수업 운영 및 문의\n강사 사정으로 수업을 진행할 수 없는 경우 수강권 반환, 일정 변경 또는 필요한 환불을 제공합니다. 서비스 관련 문의 및 분쟁은 홈페이지의 사업자 연락처를 통해 접수할 수 있습니다. 약관 변경 시 적용일과 내용을 안내하며 관련 법령에 따른 절차를 준수합니다.', 'refund': '1. 서비스 이용기간: 결제 완료일부터 정규 4회권은 6주, 정규 8회권은 10주, 50분 체험 수강권은 3주입니다. 유효기간 내 수업을 완료해 주세요. 결제 승인 후 회원 계정에 지급되는 교육 서비스로 실물 배송은 없습니다.\n\n2. 환불 기준: 수업 이용 전 미사용 수강권은 전액 환불합니다. 이용 후에는 실제 결제금액에서 사용한 수강권에 해당하는 금액(실제 결제금액 ÷ 구매 횟수 × 사용 횟수)을 차감하여 남은 금액을 환불합니다. 별도 위약금은 부과하지 않습니다. 유효기간이 지났더라도 법령에 따른 환불 권리는 제한되지 않습니다. 관련 법령상 더 유리한 기준이 적용되는 경우 해당 기준을 우선합니다.\n\n3. 교환: 실물 상품 교환은 해당하지 않습니다. 수업 시간 또는 수강권 종류 변경을 원하면 스튜디오에 문의해 주세요. 미사용 수강권은 환불 후 원하는 상품으로 다시 구매할 수 있습니다.\n\n4. 예약 취소·변경: 시작 48시간 전까지 취소하면 1회, 48시간 미만부터 수업 시작 전까지 취소하면 0.5회가 반환됩니다. 시작 이후 취소 또는 무단결석 시 반환되지 않습니다. 예약 변경은 시작 48시간 전까지 가능합니다. 반환된 수강권의 유효기간은 기존과 같습니다. 예약 취소 규정과 계약 해지에 따른 금액 환불은 별개이며, 관련 법령을 우선합니다.\n\n5. 강사 사정으로 수업을 취소하는 경우 수강권 전액 반환 또는 협의 후 일정 변경을 진행하며 필요한 경우 환불합니다.\n\n6. 신청 및 처리: 홈페이지 하단 고객센터 전화번호 또는 이메일로 신청해 주세요. 원칙적으로 기존 결제수단으로 환불하며 법정 처리 기한을 준수합니다. 카드사 등에 따라 실제 입금 시점이 다를 수 있습니다.\n\n7. 법정 청약철회\n전자상거래법 등 관련 법령에 따른 청약철회권과 환급 의무가 적용되는 경우 그 기준 및 법정 처리 기한을 준수합니다.'}
 REFUND_REVIEW_TEXT = KOREAN_POLICY_DRAFTS['refund']
 
 def policy_text(name):
@@ -821,8 +893,22 @@ def purchase():
             if x.get('policy_version')!=POLICY_VERSION or x.get('accept') is not True or account['policy_version']!=POLICY_VERSION: return error('Accept the current terms and refund policy first.',403)
             ident='bundle_'+secrets.token_hex(16); cust='customer_'+secrets.token_hex(16); amount=BUNDLE_PRICES[n,q]; status='pending'
             c.execute('BEGIN IMMEDIATE')
-            if not student(c): return error('Please sign in.',401)
+            current=student(c)
+            if not current or current['id']!=account['id']: return error('Please sign in.',401)
             if q==1:
+                if not review_request():
+                    if not current['guest_trial'] and not current['phone_verified']: return error('체험 수강권 구매 전 휴대폰 인증을 완료해 주세요.',403)
+                    try: phone=trial_phone(current['phone'])
+                    except ValueError: return error('휴대폰 인증을 완료해 주세요.',403)
+                    owner=c.execute('SELECT student_id FROM trial_guest_phones WHERE phone=?',(phone,)).fetchone()
+                    if not owner or owner['student_id']!=current['id']: return error('휴대폰 번호 연결을 확인해 주세요.',403)
+                    # Older members may have purchased before phone verification was introduced. Block duplicate purchases, not automatic record disclosure.
+                    for legacy in c.execute("SELECT DISTINCT s.phone FROM students s JOIN pass_orders p ON p.student_id=s.id WHERE s.id<>? AND p.status IN ('paid','demo','processing','review') AND p.amount>0",(current['id'],)):
+                        try: same=trial_phone(legacy['phone'])==phone
+                        except ValueError: same=False
+                        if same: return error('이 번호의 기존 수강 기록을 관리자에게 확인해 주세요.',409)
+                if c.execute("SELECT 1 FROM pass_orders WHERE student_id=? AND quantity IN (4,8) AND amount>0 AND status IN ('paid','demo','processing','review')",(current['id'],)).fetchone(): return error('체험 수강권은 정규 수강권 구매 전 신규 수강생에게만 제공됩니다.',409)
+                if c.execute("SELECT 1 FROM bookings WHERE student_id=? AND status IN ('paid','demo') AND (pass_order IS NULL OR pass_order NOT IN (SELECT id FROM pass_orders WHERE student_id=? AND quantity=1 AND amount=24000))",(current['id'],current['id'])).fetchone(): return error('체험 수강권은 신규 수강생에게만 제공됩니다.',409)
                 existing=c.execute("SELECT * FROM pass_orders WHERE student_id=? AND quantity=1 AND amount=24000 AND status IN ('pending','processing','review','paid','demo')",(account['id'],)).fetchone()
                 if existing:
                     c.rollback()
