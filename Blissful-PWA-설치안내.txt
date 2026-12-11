@@ -34,3 +34,7 @@ Render 환경 설정 (실제 발송 전에 필요)
 v4: My Learning Progress 가로 배치 및 수업 일지 최신 6개 표시.
 
 검증 범위: 데모 Chromium PC/모바일에서 About 레이아웃, 알림 설정, 예약 기록 표시 확인. Python/JavaScript 문법 및 SQLite 예약 이력·사용자 구분·알림 대상 조건 테스트 통과. Flask 및 pywebpush가 로컬 실행 환경에 없어 실제 서버 API와 이메일/푸시 전달은 검증하지 못했습니다.
+
+
+[v6] Daily Beatitudes 공개 콘텐츠 게시판
+app.py와 static/index.html을 함께 교체하세요. 기존 DB를 유지하면 자동으로 studio_items 테이블에 게시글이 저장됩니다. Board moderator → Daily Beatitudes에서 공개/초안 게시글을 등록합니다. SNS 전체 URL을 입력하고 게시물의 임베드 허용 여부를 실제 배포 사이트에서 확인하세요. 데모 예시는 서버에 등록되지 않습니다.

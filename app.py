@@ -488,7 +488,7 @@ def protect_posts():
 @app.before_request
 def restrict_trial_guest():
     if not str(session.get('student_id','')).startswith('trialguest_') or not request.path.startswith('/api/'): return None
-    allowed={'/api/config','/api/policies','/api/slots','/api/student/me','/api/student/logout','/api/student/accept-policies','/api/student/passes','/api/student/history','/api/passes/purchase','/api/book','/api/student/change','/api/studio/reviews'}
+    allowed={'/api/config','/api/policies','/api/slots','/api/student/me','/api/student/logout','/api/student/accept-policies','/api/student/passes','/api/student/history','/api/passes/purchase','/api/book','/api/student/change','/api/studio/reviews','/api/daily-beatitudes'}
     if request.path not in allowed or (request.path=='/api/studio/reviews' and request.method!='GET'): return error('비회원 체험 이용에는 제공되지 않는 기능입니다.',403)
 
 @app.post('/api/admin/login')
@@ -1281,6 +1281,66 @@ def studio_completed(c,owner,booking=None,regular=False):
         if datetime.fromisoformat(r['date']+'T'+r['end']).replace(tzinfo=KST)<=now(): return True
     return False
 
+# Public marketing content is isolated from member-only board posts and private notes.
+DAILY_SOURCES = ('Instagram','YouTube','TikTok','직접 작성')
+DAILY_CATEGORIES = ('Daily English','Movie English','Business English','Studio news')
+def daily_url(source, value):
+    if source=='직접 작성': return ''
+    from urllib.parse import parse_qs
+    try:
+        u=urlsplit(value); host=(u.hostname or '').lower(); parts=[p for p in u.path.split('/') if p]
+        if u.scheme!='https' or u.username or u.password or u.port: raise ValueError()
+        if source=='YouTube':
+            kind=parts[0] if parts else ''; ident=''
+            if host=='youtu.be': ident=kind
+            elif host in ('youtube.com','www.youtube.com','m.youtube.com'):
+                if kind=='watch': ident=parse_qs(u.query).get('v',[''])[0]
+                elif kind in ('shorts','embed','live') and len(parts)>1: ident=parts[1]
+            if re.fullmatch(r'[A-Za-z0-9_-]{11}',ident): return 'https://www.youtube.com/'+('shorts/'+ident if kind=='shorts' else 'watch?v='+ident)
+        elif source=='Instagram' and host in ('instagram.com','www.instagram.com') and len(parts)>=2 and parts[0] in ('p','reel','reels','tv') and re.fullmatch(r'[A-Za-z0-9_-]{3,80}',parts[1]):
+            return 'https://www.instagram.com/'+('reel' if parts[0]=='reels' else parts[0])+'/'+parts[1]+'/'
+        elif source=='TikTok' and host in ('tiktok.com','www.tiktok.com','m.tiktok.com') and len(parts)>=3 and re.fullmatch(r'@[A-Za-z0-9._]+',parts[0]) and parts[1]=='video' and re.fullmatch(r'[0-9]{5,30}',parts[2]):
+            return 'https://www.tiktok.com/'+'/'.join(parts[:3])
+    except (ValueError,TypeError): pass
+    raise ValueError('지원하는 SNS의 전체 HTTPS 게시물 URL을 입력해 주세요.')
+
+def daily_public_fields(r):
+    return {k:r.get(k) for k in ('id','source','category','url','title','expression','content','published','cta','created')}
+
+@app.get('/api/daily-beatitudes')
+def daily_public():
+    with db() as c:
+        return jsonify(posts=[daily_public_fields(r) for r in studio_read(c,'daily_marketing','public_marketing') if r.get('published') is True])
+
+@app.get('/api/admin/daily-beatitudes')
+def daily_admin():
+    if not auth(): return error('Teacher access required.',403)
+    with db() as c: return jsonify(posts=[daily_public_fields(r) for r in studio_read(c,'daily_marketing','public_marketing')])
+
+@app.post('/api/admin/daily-beatitudes/save')
+def daily_save():
+    if not auth(): return error('Teacher access required.',403)
+    try:
+        x=body(); source=x.get('source'); category=x.get('category'); ident=studio_text(x,'id',100,False)
+        if source not in DAILY_SOURCES or category not in DAILY_CATEGORIES or type(x.get('published')) is not bool or type(x.get('cta')) is not bool: raise ValueError('Invalid post.')
+        payload=dict(source=source,category=category,url=daily_url(source,studio_text(x,'url',1000,False)),title=studio_text(x,'title',120),expression=studio_text(x,'expression',250,False),content=studio_text(x,'content',6000),published=x['published'],cta=x['cta'])
+        with db() as c:
+            c.execute('BEGIN IMMEDIATE')
+            if ident and not c.execute("SELECT 1 FROM studio_items WHERE id=? AND kind='daily_marketing' AND owner='public_marketing'",(ident,)).fetchone(): return error('Post not found.',404)
+            ident=studio_save(c,'daily_marketing','public_marketing',payload,ident or None);c.commit()
+        return jsonify(ok=True,id=ident)
+    except (ValueError,TypeError,KeyError) as e: return error(str(e))
+
+@app.post('/api/admin/daily-beatitudes/delete')
+def daily_delete():
+    if not auth(): return error('Teacher access required.',403)
+    try: ident=studio_text(body(),'id',100)
+    except (ValueError,TypeError) as e: return error(str(e))
+    with db() as c:
+        r=c.execute("DELETE FROM studio_items WHERE id=? AND kind='daily_marketing' AND owner='public_marketing'",(ident,));c.commit()
+        if not r.rowcount: return error('Post not found.',404)
+    return jsonify(ok=True)
+
 @app.get('/api/studio/reviews')
 def public_reviews():
     with db() as c: return jsonify(items=[{'rating':r['rating'],'text':r['text'],'name':'Anonymous visitor · unverified' if r.get('anonymous') or r['owner'].startswith('guest_') else 'Verified student','anonymous':bool(r.get('anonymous') or r['owner'].startswith('guest_'))} for r in studio_read(c,'review') if r.get('state')=='approved'])
@@ -1310,7 +1370,7 @@ def studio_workspace():
     with db() as c:
         a=student(c); teacher=auth()
         if not a and not teacher: return error('Sign in first.',401)
-        items=[r for r in studio_read(c,owner=None if teacher else a['id']) if r['kind'] not in ('message','wait') and not (teacher and r['kind'] in ('vocab','scrap'))]; expire(c)
+        items=[r for r in studio_read(c,owner=None if teacher else a['id']) if r['kind'] not in ('message','wait','daily_marketing') and not (teacher and r['kind'] in ('vocab','scrap'))]; expire(c)
         return jsonify(items=items,students=[dict(r) for r in c.execute('SELECT id,name,email,phone FROM students ORDER BY name')] if teacher else [],adjustments=[dict(r) for r in c.execute('SELECT * FROM pass_adjustments ORDER BY created DESC')] if teacher else [],code=referral_code(c,a['id']) if a else None)
 
 @app.post('/api/studio/action')
