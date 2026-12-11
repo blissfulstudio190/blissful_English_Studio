@@ -113,8 +113,9 @@ def init_schema(database):
     if 'student_id' not in [r['name'] for r in c.execute('PRAGMA table_info(bookings)')]: c.execute('ALTER TABLE bookings ADD COLUMN student_id TEXT')
     c.execute('CREATE INDEX IF NOT EXISTS by_student ON bookings(student_id)')
     cols={r['name'] for r in c.execute('PRAGMA table_info(students)')}
-    for name,typ in [('verified','INTEGER NOT NULL DEFAULT 0'),('session_version','INTEGER NOT NULL DEFAULT 0'),('policy_version','TEXT'),('consented_at','REAL'),('avatar','TEXT'),('phone_verified','INTEGER NOT NULL DEFAULT 0')]:
+    for name,typ in [('verified','INTEGER NOT NULL DEFAULT 0'),('session_version','INTEGER NOT NULL DEFAULT 0'),('policy_version','TEXT'),('consented_at','REAL'),('avatar','TEXT'),('phone_verified','INTEGER NOT NULL DEFAULT 0'),('username','TEXT'),('booking_reminder','INTEGER NOT NULL DEFAULT 0'),('renewal_reminder','INTEGER NOT NULL DEFAULT 0')]:
         if name not in cols: c.execute(f'ALTER TABLE students ADD COLUMN {name} {typ}')
+    c.execute('CREATE UNIQUE INDEX IF NOT EXISTS students_username_unique ON students(username COLLATE NOCASE) WHERE username IS NOT NULL')
     c.execute('CREATE TABLE IF NOT EXISTS account_tokens(digest TEXT PRIMARY KEY, student_id TEXT NOT NULL, email TEXT NOT NULL, purpose TEXT NOT NULL, expires REAL NOT NULL)')
     c.execute('CREATE INDEX IF NOT EXISTS token_owner ON account_tokens(student_id,purpose)')
     c.execute('CREATE TABLE IF NOT EXISTS referral_codes(student_id TEXT PRIMARY KEY, code TEXT NOT NULL UNIQUE)')
@@ -169,7 +170,7 @@ def auth(): return not review_request() and not session.get('review_scope') and 
 
 def student(c):
     if bool(session.get('review_scope')) != bool(review_request()): return None
-    r=c.execute('SELECT id,name,email,phone,verified,session_version,policy_version,avatar,phone_verified,(substr(id,1,11)="trialguest_") AS guest_trial FROM students WHERE id=?',(session.get('student_id'),)).fetchone()
+    r=c.execute('SELECT id,name,email,phone,verified,session_version,policy_version,avatar,phone_verified,username,booking_reminder,renewal_reminder,(substr(id,1,11)="trialguest_") AS guest_trial FROM students WHERE id=?',(session.get('student_id'),)).fetchone()
     if not r or r['session_version']!=session.get('student_version',0) or (PUBLIC and not r['verified']): return None
     return r
 
@@ -518,12 +519,33 @@ def member_phone_verify():
         with db() as c: return jsonify(student=dict(student(c)))
     except (ValueError,sqlite3.IntegrityError) as e: return error(str(e) if isinstance(e,ValueError) else '번호 연결을 완료하지 못했습니다. 관리자에게 문의해 주세요.',409)
 
+def validate_username(value):
+    username=str(value or '').strip().lower()
+    if not re.fullmatch(r'[a-z0-9_]{4,24}',username) or username in ('admin','teacher','administrator','moderator'):
+        raise ValueError('아이디는 영문·숫자·밑줄 4–24자로 입력해 주세요. 관리자용 아이디는 사용할 수 없습니다.')
+    return username
+
+@app.post('/api/student/public-id')
+def set_public_id():
+    if review_request(): return error('Not available in review mode.',403)
+    if throttled('public-id'): return error('잠시 후 다시 시도해 주세요.',429)
+    try:
+        username=validate_username(body().get('username'))
+        with db() as c:
+            c.execute('BEGIN IMMEDIATE'); account=student(c)
+            if not account or account['guest_trial']: return error('회원 로그인 후 이용해 주세요.',403)
+            if account['username']: return error('이미 공개 아이디가 설정되어 있습니다.',409)
+            c.execute('UPDATE students SET username=? WHERE id=?',(username,account['id'])); c.commit()
+            return jsonify(student=dict(student(c)))
+    except ValueError as e: return error(str(e))
+    except sqlite3.IntegrityError: return error('이미 사용 중인 아이디입니다.',409)
+
 @app.post('/api/student/register')
 def register():
     if throttled('registration'): return error('Too many attempts. Try again in five minutes.',429)
     x=body(); name=str(x.get('name','')).strip(); email=str(x.get('email','')).strip().lower(); phone=str(x.get('phone','')).strip(); password=x.get('password')
     if email.endswith('@guest.blissful.invalid') or x.get('consent')!='on' or x.get('policy_version')!=POLICY_VERSION or not name or len(name)>100 or len(email)>200 or not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',email) or len(phone)>40 or not valid_password(password): return error('Check your details. Passwords must have 8–128 characters.')
-    try: phone=trial_phone(phone)
+    try: phone=trial_phone(phone); username=validate_username(x.get('username'))
     except ValueError as e: return error(str(e))
     ident=secrets.token_hex(16)
     hashed=password_hash(password)
@@ -532,9 +554,10 @@ def register():
             c.execute('BEGIN IMMEDIATE');grant=signup_grant(c)
             if not grant or grant['email']!=email:
                 c.rollback();return error('Verify your email before creating an account.',403)
+            if c.execute('SELECT 1 FROM students WHERE username=? COLLATE NOCASE',(username,)).fetchone(): return error('이미 사용 중인 아이디입니다.',409)
             problem=verify_link_code(c,x,phone,'signup',grant['digest'])
             if problem: return error(problem,403)
-            c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version,consented_at) VALUES(?,?,?,?,?,?,?,?,?)',(ident,name,email,phone,hashed,now().timestamp(),1,POLICY_VERSION,time.time()))
+            c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version,consented_at,username) VALUES(?,?,?,?,?,?,?,?,?,?)',(ident,name,email,phone,hashed,now().timestamp(),1,POLICY_VERSION,time.time(),username))
             claim_verified_phone(c,ident,phone,name,email)
             c.execute('DELETE FROM signup_tokens WHERE email=?',(email,));c.commit()
     except ValueError as e: return error(str(e),409)
@@ -555,12 +578,23 @@ def student_login():
 
 @app.post('/api/student/logout')
 def student_logout():
-    session.pop('student_id',None);return jsonify(ok=True)
+    session.clear();return jsonify(ok=True)
 
 @app.get('/api/student/me')
 def student_me():
     with db() as c:
         r=student(c); return jsonify(student=dict(r) if r else None,teacher=auth() and not r)
+
+@app.post('/api/student/notification-preferences')
+def notification_preferences():
+    x=body()
+    keys=('booking_reminder','renewal_reminder')
+    if any(type(x.get(key)) is not bool for key in keys): return error('알림 설정을 확인해 주세요.')
+    with db() as c:
+        a=student(c)
+        if not a or a['guest_trial'] or review_request(): return error('회원 로그인 후 이용해 주세요.',403)
+        c.execute('UPDATE students SET booking_reminder=?,renewal_reminder=? WHERE id=?',(int(x[keys[0]]),int(x[keys[1]]),a['id']))
+        return jsonify(preferences={key:x[key] for key in keys})
 
 @app.post('/api/student/profile')
 def update_profile():
@@ -671,7 +705,7 @@ def board_list():
         posts=[dict(r) for r in c.execute('SELECT * FROM board_posts ORDER BY pinned DESC,created DESC,id DESC')]
         for p in posts:
             p['scrapped']=p['id'] in saved
-            p['comments']=[dict(id=r['id'],name=r['name'],public_id=board_public_id(r['student_id']),content=r['content'],created=r['created'],avatar=r['avatar'],mine=bool(account and r['student_id']==account['id'])) for r in c.execute('SELECT bc.*,s.avatar AS avatar FROM board_comments bc LEFT JOIN students s ON bc.student_id=s.id WHERE bc.post_id=? ORDER BY bc.created,bc.id',(p['id'],))]
+            p['comments']=[dict(id=r['id'],name=r['username'] or board_public_id(r['student_id']),public_id=r['username'] or board_public_id(r['student_id']),content=r['content'],created=r['created'],avatar=r['avatar'],mine=bool(account and r['student_id']==account['id'])) for r in c.execute('SELECT bc.*,s.avatar AS avatar,s.username AS username FROM board_comments bc LEFT JOIN students s ON bc.student_id=s.id WHERE bc.post_id=? ORDER BY bc.created,bc.id',(p['id'],))]
         return jsonify(posts=posts)
 
 @app.post('/api/board/comment/add')
@@ -687,7 +721,7 @@ def comment_add():
         c.execute('BEGIN IMMEDIATE')
         if not student(c) and not auth(): return error('Please sign in.',401)
         if not c.execute('SELECT 1 FROM board_posts WHERE id=?',(post,)).fetchone(): return error('Post not found.',404)
-        c.execute('INSERT INTO board_comments VALUES(?,?,?,?,?,?)',(secrets.token_hex(16),post,account['id'] if account else None,account['name'] if account else 'Karen · Teacher',content.strip(),now().timestamp()))
+        c.execute('INSERT INTO board_comments VALUES(?,?,?,?,?,?)',(secrets.token_hex(16),post,account['id'] if account else None,(account['username'] or board_public_id(account['id'])) if account else 'teacher',content.strip(),now().timestamp()))
         c.commit()
     return jsonify(ok=True)
 
@@ -772,6 +806,18 @@ def index():
     if REVIEW_MODE: return review_page()
     return send_from_directory(app.static_folder,'index.html')
 
+@app.get('/manifest.webmanifest')
+def pwa_manifest():
+    if REVIEW_MODE: return error('Not found.',404)
+    return send_from_directory(app.static_folder,'manifest.webmanifest',mimetype='application/manifest+json')
+
+@app.get('/service-worker.js')
+def pwa_worker():
+    if REVIEW_MODE: return error('Not found.',404)
+    response=send_from_directory(app.static_folder,'service-worker.js',mimetype='application/javascript')
+    response.headers['Service-Worker-Allowed']='/'
+    return response
+
 @app.get('/studio')
 def private_studio():
     if not REVIEW_MODE: return redirect('/')
@@ -812,7 +858,7 @@ footer dl>[data-field="이메일"]{grid-column:3;grid-row:2}
 @app.get('/api/config')
 def config():
     if review_request(): return jsonify(demo=False,test=True,clientKey=REVIEW_CLIENT if REVIEW_CHECKOUT else '',checkoutEnabled=REVIEW_CHECKOUT,emailEnabled=False,public=False,policyVersion=POLICY_VERSION,contact=BUSINESS['BUSINESS_EMAIL'],review=True,business=public_business_details())
-    return jsonify(guestTrialEnabled=GUEST_TRIAL_ENABLED,demo=DEMO,test=CLIENT.startswith('test_'),clientKey=CLIENT,checkoutEnabled=not DEMO,emailEnabled=MAIL_READY,public=PUBLIC,policyVersion=POLICY_VERSION,contact=CONTACT,business=public_business_details())
+    return jsonify(guestTrialEnabled=GUEST_TRIAL_ENABLED,demo=DEMO,test=CLIENT.startswith('test_'),clientKey=CLIENT,checkoutEnabled=not DEMO,emailEnabled=MAIL_READY,notificationsEnabled=notification_ready(),public=PUBLIC,policyVersion=POLICY_VERSION,contact=CONTACT,business=public_business_details())
 # The frontend treats demo=true as a simulated booking, so test API keys must use checkout mode.
 @app.get('/api/slots')
 def get_slots():
@@ -1191,7 +1237,7 @@ def studio_action():
                 studio_save(c,'scrap',owner,{'post_id':post,'title':source['title'],'text':source['content'],'category':source['category'],'post_created':source['created']})
                 event=c.execute('INSERT OR IGNORE INTO board_scrap_events VALUES(?,?)',(owner,post))
                 if event.rowcount:
-                    c.execute('INSERT INTO board_comments VALUES(?,?,?,?,?,?)',(secrets.token_hex(16),post,owner,a['name'],'My Notes에 스크랩했어요! (자동 댓글)',time.time()))
+                    c.execute('INSERT INTO board_comments VALUES(?,?,?,?,?,?)',(secrets.token_hex(16),post,owner,a['username'] or board_public_id(owner),'Thank you for sharing!',time.time()))
             elif act=='scrap_delete' and not teacher:
                 if a['guest_trial'] or review_request(): return error('Member sign-in required.',403)
                 ident=studio_text(x,'id',100)
@@ -1305,30 +1351,45 @@ def reviewer_payment_fail():
 NOTIFICATION_KEY=os.environ.get('NOTIFICATION_KEY','')
 NOTIFICATIONS_ENABLED=os.environ.get('STUDIO_NOTIFICATIONS_ENABLED')=='1'
 
+def notification_ready():
+    return bool(NOTIFICATIONS_ENABLED and PUBLIC and not STAGING and not DEMO and not REVIEW_MODE and MAIL_READY and len(NOTIFICATION_KEY)>=32 and CLIENT.startswith('live_') and SECRET.startswith('live_'))
+
 def notification_events(c, current):
     stamp=current.timestamp(); candidates=[]
     # Only confirmed, real bookings owned by a verified member with a real email.
-    users={r['id']:dict(r) for r in c.execute("SELECT id,email FROM students WHERE verified=1 AND email IS NOT NULL AND email<>''") if not r['id'].startswith('trialguest_') and r['id']!=REVIEW_ID and not r['email'].endswith('.invalid')}
-    def add(key,owner,subject,content):
-        if owner in users: candidates.append((key,users[owner]['email'],subject,content))
+    users={r['id']:dict(r) for r in c.execute("SELECT id,email,booking_reminder,renewal_reminder FROM students WHERE verified=1 AND email IS NOT NULL AND email<>''") if not r['id'].startswith('trialguest_') and r['id']!=REVIEW_ID and not r['email'].endswith('.invalid')}
+    def add(key,owner,subject,content,preference=None):
+        if owner in users and (not preference or users[owner][preference]): candidates.append((key,users[owner]['email'],subject,content))
     for r in c.execute("SELECT id,student_id,date,start,end,duration,created FROM bookings WHERE status='paid' AND date>=? AND date<=?",(str(current.date()),str(current.date()+timedelta(days=90)))):
         starts=datetime.fromisoformat(r['date']+'T'+r['start']).replace(tzinfo=KST); left=(starts-current).total_seconds()
         if left<=0: continue
         detail=f"{r['date']} {r['start']}–{r['end']} (한국 시간), {r['duration']}분"
         if stamp-86400<=r['created']<=stamp: add('booking:'+r['id'],r['student_id'],'예약이 완료됐어요!',detail+'\n예약 내역은 홈페이지에서 확인해 주세요.')
-        if 0<left<=86400: add('reminder:'+r['id']+':'+r['date']+':'+r['start'],r['student_id'],'수업이 곧 시작돼요!',detail+'\n예약하신 수업이 24시간 이내에 진행됩니다.')
+        if 0<left<=86400: add('reminder:'+r['id']+':'+r['date']+':'+r['start'],r['student_id'],'수업이 곧 시작돼요!',detail+'\n예약하신 수업이 24시간 이내에 진행됩니다.','booking_reminder')
     active=defaultdict(list)
     for r in c.execute("SELECT id,student_id,duration,remaining,expires_at,created FROM pass_orders WHERE status='paid' AND remaining>0 AND (expires_at IS NULL OR expires_at>?)",(stamp,)):
         active[r['student_id']].append(r)
         if r['expires_at'] is not None and 0<r['expires_at']-stamp<=7*86400:
             expiry=datetime.fromtimestamp(r['expires_at'],KST).strftime('%Y-%m-%d %H:%M')
-            add('expiry:'+r['id']+':'+str(r['expires_at']),r['student_id'],'수강권 만료일을 확인해 주세요',f"{r['duration']}분 수강권 {r['remaining']:g}회 · 유효기간 {expiry} (한국 시간)")
+            add('expiry:'+r['id']+':'+str(r['expires_at']),r['student_id'],'수강권 만료일을 확인해 주세요',f"{r['duration']}분 수강권 {r['remaining']:g}회 · 유효기간 {expiry} (한국 시간)",'renewal_reminder')
     for owner,orders in active.items():
         total=sum(float(r['remaining']) for r in orders)
         if 0<total<=1:
             # Send once for the currently active set of orders, not every run.
             key=hashlib.sha256('|'.join(sorted(r['id'] for r in orders)).encode()).hexdigest()
-            add('low:'+owner+':'+key,owner,'영어로 더 많은 이야기를 나눠요!',f'잔여 수강권이 {total:g}회입니다. My profile 또는 Purchase Pass에서 확인해 주세요.')
+            add('low:'+owner+':'+key,owner,'영어로 더 많은 이야기를 나눠요!',f'잔여 수강권이 {total:g}회입니다. My profile 또는 Purchase Pass에서 확인해 주세요.','renewal_reminder')
+    # One optional renewal reminder for the most recent completed lesson when
+    # there are no usable paid credits and no future confirmed bookings.
+    future=set(); latest={}
+    for r in c.execute("SELECT id,student_id,date,start,end FROM bookings WHERE status='paid' AND date>=? ORDER BY date DESC,end DESC,id DESC",(str(current.date()-timedelta(days=7)),)):
+        owner=r['student_id']
+        if owner not in users or not users[owner]['renewal_reminder']: continue
+        ends=datetime.fromisoformat(r['date']+'T'+r['end']).replace(tzinfo=KST)
+        if ends>current: future.add(owner)
+        elif (current-ends).total_seconds()<=7*86400 and owner not in latest: latest[owner]=r['id']
+    for owner,last in latest.items():
+        if owner not in future and not active.get(owner):
+            add('renewal:'+owner+':'+last,owner,'다시 영어로 이야기해요!','마지막 예약 수업이 끝났고 남은 수강권과 다음 예약이 없습니다. 원하시면 홈페이지에서 새 수강권을 확인해 주세요.','renewal_reminder')
     for r in c.execute("SELECT id,owner,payload FROM studio_items WHERE kind='note' AND created>=?",(stamp-86400,)):
         add('note:'+r['id'],r['owner'],'새 수업 일지가 등록됐어요','My Lesson에서 새로 등록된 수업 일지를 확인해 주세요.')
     # Positive adjustments from studio_grant are recorded with the reward reason.
@@ -1339,7 +1400,7 @@ def notification_events(c, current):
 @app.post('/api/notifications/dispatch')
 def dispatch_notifications():
     # Explicit live-only opt-in; no demo, staging, review or test-key email traffic.
-    if not (NOTIFICATIONS_ENABLED and PUBLIC and not STAGING and not DEMO and not REVIEW_MODE and MAIL_READY and len(NOTIFICATION_KEY)>=32 and CLIENT.startswith('live_') and SECRET.startswith('live_')): return error('Not found.',404)
+    if not notification_ready(): return error('Not found.',404)
     supplied=request.headers.get('Authorization','')
     if not hmac.compare_digest(supplied.encode(),('Bearer '+NOTIFICATION_KEY).encode()): return error('Not permitted.',403)
     if throttled('notification_dispatch'): return error('Too many requests.',429)
@@ -1349,6 +1410,11 @@ def dispatch_notifications():
         candidates=notification_events(c,current)
         for key,email,subject,content in candidates:
             if claimed>=10: break
+            preference=('booking_reminder' if key.startswith('reminder:') else 'renewal_reminder' if key.startswith(('low:','expiry:','renewal:')) else None)
+            if preference:
+                # preference is chosen from a fixed internal set, not a request parameter.
+                opted=c.execute(f'SELECT {preference} FROM students WHERE email=? AND verified=1',(email,)).fetchone()
+                if not opted or not opted[0]: continue
             # Atomic claim prevents duplicates, including concurrent scheduler calls.
             # Uncertain delivery is not auto-retried (avoid duplicate emails).
             if c.execute("INSERT OR IGNORE INTO notification_log VALUES(?,?,'claimed')",(key,current.timestamp())).rowcount!=1: continue
