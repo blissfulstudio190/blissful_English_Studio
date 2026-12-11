@@ -15,6 +15,11 @@ from urllib.request import Request, urlopen
 from urllib.error import HTTPError
 from flask import Flask, request, jsonify, redirect, send_from_directory, session, has_request_context
 
+def default_lesson_note_title(name, lesson_date):
+    months = ('January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December')
+    d = date.fromisoformat(str(lesson_date)[:10])
+    return f'{name or "Student"} · {months[d.month-1]} {d.day}, {d.year}'[:160]
+
 os.umask(0o077)
 app=Flask(__name__,static_folder='static')
 app.config['MAX_CONTENT_LENGTH']=5*1024*1024
@@ -1545,7 +1550,7 @@ def studio_action():
                 ident=studio_text(x,'booking',100); b=c.execute("SELECT * FROM bookings WHERE id=? AND student_id=? AND status IN ('paid','demo')",(ident,owner)).fetchone()
                 if not b: raise ValueError('Choose a valid lesson.')
                 old=next((r for r in studio_read(c,'note',owner) if r['booking']==ident),None)
-                studio_save(c,'note',owner,{'booking':ident,'text':studio_text(x,'text',8000),'rich':clean_rich(x.get('rich')),'attachment':studio_attachment(x) or (old or {}).get('attachment')},old['id'] if old else None)
+                studio_save(c,'note',owner,{'booking':ident,'title':studio_text(x,'title',160,required=False) or (old or {}).get('title') or default_lesson_note_title(target['name'], b['date']),'text':studio_text(x,'text',8000),'rich':clean_rich(x.get('rich')),'attachment':studio_attachment(x) or (old or {}).get('attachment')},old['id'] if old else None)
             elif act=='manual' and teacher:
                 d=parse_date(x.get('date','')); n=int(x.get('duration',0)); s=x.get('start',''); t=mins(s)
                 if n not in PRICES or t not in range(hours(d)[0],hours(d)[1]-n+1,30) or datetime.fromisoformat(str(d)+'T'+s).replace(tzinfo=KST)<=now(): raise ValueError('Choose a valid future slot.')
