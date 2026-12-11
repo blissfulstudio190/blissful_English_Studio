@@ -3,6 +3,7 @@ from io import BytesIO
 from PIL import Image
 import os, sqlite3, secrets, hmac, re, base64, json, hashlib, time, smtplib, ssl
 from html import escape
+from html.parser import HTMLParser
 from email.message import EmailMessage
 from pathlib import Path
 from urllib.parse import urlsplit, urlencode
@@ -16,7 +17,7 @@ from flask import Flask, request, jsonify, redirect, send_from_directory, sessio
 
 os.umask(0o077)
 app=Flask(__name__,static_folder='static')
-app.config['MAX_CONTENT_LENGTH']=3*1024*1024
+app.config['MAX_CONTENT_LENGTH']=5*1024*1024
 KST=ZoneInfo('Asia/Seoul'); PRICES={25:25000,50:47500,100:90000}; BUNDLE_PRICES={(25,4):100000,(25,8):192000,(50,4):190000,(50,8):370000,(100,4):360000,(100,8):700000,(50,1):24000}; GRANT_EXPIRY_WEEKS={25:6,50:6,100:10}; BUNDLE_EXPIRY_WEEKS={4:6,8:10}; VALID_DURATIONS={25,30,50,60,90,100,120}
 DB=os.environ.get('BOOKING_DB',os.path.join(os.path.dirname(__file__),'bookings.sqlite3'))
 CLIENT=os.environ.get('TOSS_CLIENT_KEY',''); SECRET=os.environ.get('TOSS_SECRET_KEY','')
@@ -154,6 +155,10 @@ def init_schema(database):
     c.execute('CREATE TABLE IF NOT EXISTS trial_sms_challenges(id TEXT PRIMARY KEY, phone TEXT NOT NULL, digest TEXT NOT NULL, expires REAL NOT NULL, tries INTEGER NOT NULL DEFAULT 0, ready INTEGER NOT NULL DEFAULT 0)')
     c.execute("CREATE TABLE IF NOT EXISTS board_posts(id TEXT PRIMARY KEY,title TEXT NOT NULL,content TEXT NOT NULL,category TEXT NOT NULL,pinned INTEGER NOT NULL DEFAULT 0,created REAL NOT NULL,updated REAL NOT NULL)")
 
+    # Existing posts retain their original member-only visibility; new posts default to public.
+    board_cols={r[1] for r in c.execute('PRAGMA table_info(board_posts)')}
+    for key,decl in [('visibility',"TEXT NOT NULL DEFAULT 'members'"),('shareable','INTEGER NOT NULL DEFAULT 1'),('rich','TEXT'),('attachment','TEXT')]:
+        if key not in board_cols: c.execute('ALTER TABLE board_posts ADD COLUMN '+key+' '+decl)
     c.execute("CREATE TABLE IF NOT EXISTS board_comments(id TEXT PRIMARY KEY,post_id TEXT NOT NULL,student_id TEXT,name TEXT NOT NULL,content TEXT NOT NULL,created REAL NOT NULL)")
     c.execute("CREATE INDEX IF NOT EXISTS board_comments_post ON board_comments(post_id,created)")
     c.execute("CREATE TABLE IF NOT EXISTS booking_events(id INTEGER PRIMARY KEY AUTOINCREMENT,booking_id TEXT NOT NULL,student_id TEXT NOT NULL,action TEXT NOT NULL,actor TEXT NOT NULL,created REAL NOT NULL,old_date TEXT,old_start TEXT,old_end TEXT,new_date TEXT,new_start TEXT,new_end TEXT,duration INTEGER)")
@@ -490,7 +495,7 @@ def protect_posts():
 @app.before_request
 def restrict_trial_guest():
     if not str(session.get('student_id','')).startswith('trialguest_') or not request.path.startswith('/api/'): return None
-    allowed={'/api/config','/api/policies','/api/slots','/api/student/me','/api/student/logout','/api/student/accept-policies','/api/student/passes','/api/student/history','/api/passes/purchase','/api/book','/api/student/change','/api/studio/reviews','/api/daily-beatitudes'}
+    allowed={'/api/config','/api/policies','/api/slots','/api/student/me','/api/student/logout','/api/student/accept-policies','/api/student/passes','/api/student/history','/api/passes/purchase','/api/book','/api/student/change','/api/studio/reviews','/api/daily-beatitudes','/api/board'}
     if request.path not in allowed or (request.path=='/api/studio/reviews' and request.method!='GET'): return error('비회원 체험 이용에는 제공되지 않는 기능입니다.',403)
 
 @app.post('/api/admin/login')
@@ -800,12 +805,15 @@ def board_public_id(ident):
 def board_list():
     with db() as c:
         account=student(c)
-        if not auth() and (not account or account['guest_trial']): return error('Member sign-in required.',403)
+        member=bool(auth() or (account and not account['guest_trial']))
         saved={r['post_id'] for r in studio_read(c,'scrap',account['id'])} if account else set()
         posts=[dict(r) for r in c.execute('SELECT * FROM board_posts ORDER BY pinned DESC,created DESC,id DESC')]
+        posts=[p for p in posts if member or p['visibility']=='public']
         for p in posts:
+            p['attachment']=json.loads(p['attachment']) if p['attachment'] else None
             p['scrapped']=p['id'] in saved
             p['comments']=[dict(id=r['id'],name=r['username'] or board_public_id(r['student_id']),public_id=r['username'] or board_public_id(r['student_id']),content=r['content'],created=r['created'],avatar=r['avatar'],mine=bool(account and r['student_id']==account['id'])) for r in c.execute('SELECT bc.*,s.avatar AS avatar,s.username AS username FROM board_comments bc LEFT JOIN students s ON bc.student_id=s.id WHERE bc.post_id=? ORDER BY bc.created,bc.id',(p['id'],))]
+            if not member: p['comments']=[]
         return jsonify(posts=posts)
 
 @app.post('/api/board/comment/add')
@@ -851,14 +859,18 @@ def board_save():
         return error('Invalid post.')
     title=title.strip(); content=content.strip()
     if not title or len(title)>120 or not content or len(content)>3000: return error('Enter a title (up to 120 characters) and post (up to 3,000 characters).')
+    visibility=x.get('visibility','public'); shareable=x.get('shareable',True)
+    if visibility not in ('public','members') or type(shareable) is not bool: return error('Invalid visibility or sharing setting.')
+    try: rich=clean_rich(x.get('rich')); attachment=studio_attachment(x)
+    except (ValueError,TypeError) as e: return error(str(e))
     t=now().timestamp()
     with db() as c:
         if ident:
-            r=c.execute('UPDATE board_posts SET title=?,content=?,category=?,pinned=?,updated=? WHERE id=?',(title,content,category,int(pinned),t,ident))
+            r=c.execute('UPDATE board_posts SET title=?,content=?,category=?,pinned=?,updated=?,visibility=?,shareable=?,rich=?,attachment=COALESCE(?,attachment) WHERE id=?',(title,content,category,int(pinned),t,visibility,int(shareable),rich,json.dumps(attachment) if attachment else None,ident))
             if not r.rowcount: return error('Post not found.',404)
         else:
             ident=secrets.token_hex(16)
-            c.execute('INSERT INTO board_posts VALUES(?,?,?,?,?,?,?)',(ident,title,content,category,int(pinned),t,t))
+            c.execute('INSERT INTO board_posts(id,title,content,category,pinned,created,updated,visibility,shareable,rich,attachment) VALUES(?,?,?,?,?,?,?,?,?,?,?)',(ident,title,content,category,int(pinned),t,t,visibility,int(shareable),rich,json.dumps(attachment) if attachment else None))
     return jsonify(ok=True,id=ident)
 
 @app.post('/api/admin/board/delete')
@@ -1315,6 +1327,75 @@ def studio_attachment(x):
     if len(raw)>2*1024*1024: raise ValueError('File exceeds 2 MB.')
     return {'name':name,'data':data}
 
+
+class RichCleaner(HTMLParser):
+    tags={'b','strong','i','em','u','s','strike','div','p','br','span','font','ul','ol','li','img','h1','h2','h3','h4','blockquote','sub','sup'}
+    fonts={'Gowun Dodum','Georgia','Arial','Times New Roman','Verdana','Tahoma','Courier New','sans-serif','serif'}
+    def __init__(self):
+        super().__init__(convert_charrefs=True); self.out=[]; self.stack=[]; self.images=0
+    def handle_starttag(self,tag,attrs):
+        if tag not in self.tags: return
+        a=dict(attrs); safe=[]
+        if tag=='img':
+            src=a.get('src') or ''
+            if not re.fullmatch(r'data:image/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+',src) or len(src)>900000: return
+            try:
+                raw=base64.b64decode(src.split(',',1)[1],validate=True)
+                with Image.open(BytesIO(raw)) as im:
+                    if im.width*im.height>12000000 or im.format.lower()!=src.split('/')[1].split(';')[0]: return
+                    im.verify()
+            except Exception: return
+            self.images+=1
+            if self.images>6: return
+            safe.append(('src',src)); safe.append(('alt','첨부 이미지'))
+        if tag=='font':
+            if a.get('face','').strip("\"'") in self.fonts: safe.append(('face',a['face'].strip("\"'")))
+            if re.fullmatch('[1-7]',a.get('size') or ''): safe.append(('size',a['size']))
+            if re.fullmatch(r'#[0-9a-fA-F]{3,6}',a.get('color') or ''): safe.append(('color',a['color']))
+        styles=[]
+        for item in (a.get('style') or '').split(';'):
+            key,sep,val=item.partition(':'); key=key.strip().lower(); val=val.strip()
+            if not sep: continue
+            if key=='font-family' and val.strip("\"'") in self.fonts: styles.append(key+':'+val.strip("\"'"))
+            elif key=='font-size' and re.fullmatch(r'(?:[8-9]|[1-4][0-9]|50)px|small|medium|large|x-large|xx-large',val): styles.append(key+':'+val)
+            elif key=='color' and re.fullmatch(r'#[0-9a-fA-F]{3,6}|rgb\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*\)',val): styles.append(key+':'+val)
+            elif key=='font-weight' and val in ('bold','normal','400','700'): styles.append(key+':'+val)
+            elif key=='font-style' and val in ('italic','normal'): styles.append(key+':'+val)
+        if styles: safe.append(('style',';'.join(styles)))
+        self.out.append('<'+tag+''.join(' '+k+'="'+escape(v,quote=True)+'"' for k,v in safe)+'>')
+        if tag not in ('br','img'): self.stack.append(tag)
+    def handle_startendtag(self,tag,attrs):
+        self.handle_starttag(tag,attrs)
+        if tag not in ('br','img'): self.handle_endtag(tag)
+    def handle_endtag(self,tag):
+        if tag in self.stack:
+            while self.stack:
+                last=self.stack.pop();self.out.append('</'+last+'>')
+                if last==tag: break
+    def handle_data(self,data): self.out.append(escape(data))
+    def result(self):
+        self.close()
+        while self.stack: self.out.append('</'+self.stack.pop()+'>')
+        return ''.join(self.out)
+
+def clean_rich(value):
+    if value is None or value=='': return None
+    if not isinstance(value,str) or len(value)>1500000: raise ValueError('본문 이미지 용량을 줄여 주세요 (서식 포함 최대 1.5 MB).')
+    c=RichCleaner(); c.feed(value); return c.result()
+
+@app.get('/api/admin/manual-slots')
+def admin_manual_slots():
+    if not auth(): return error('Teacher access required.',403)
+    try:
+        d=parse_date(request.args.get('date','')); n=int(request.args.get('duration','0')); owner=request.args.get('owner','')
+        if n not in PRICES: raise ValueError('Invalid duration.')
+        with db() as c:
+            expire(c)
+            if not c.execute('SELECT 1 FROM students WHERE id=?',(owner,)).fetchone(): return error('Choose a student.',404)
+            status='demo' if DEMO else 'paid'
+            return jsonify(slots=[s for s in slots(c,d,n,lead=0) if sum(r['remaining'] for r in usable_orders(c,owner,n,status,lesson_end(d,s,n)))>=1])
+    except (ValueError,TypeError) as e: return error(str(e))
+
 def studio_grant(c,owner,n,q,reason):
     ident='grant_'+secrets.token_hex(16)
     c.execute('INSERT INTO pass_orders(id,student_id,duration,quantity,remaining,amount,status,customerKey,paymentKey,created) VALUES(?,?,?,?,?,?,?,?,?,?)',(ident,owner,n,q,q,0,'demo' if DEMO else 'paid',None,None,time.time()))
@@ -1352,7 +1433,7 @@ def daily_url(source, value):
     raise ValueError('지원하는 SNS의 전체 HTTPS 게시물 URL을 입력해 주세요.')
 
 def daily_public_fields(r):
-    return {k:r.get(k) for k in ('id','source','category','url','title','expression','content','published','cta','created')}
+    return {**{k:r.get(k) for k in ('id','source','category','url','title','expression','content','published','cta','created','rich','attachment')},'shareable':r.get('shareable',True)}
 
 @app.get('/api/daily-beatitudes')
 def daily_public():
@@ -1370,10 +1451,14 @@ def daily_save():
     try:
         x=body(); source=x.get('source'); category=x.get('category'); ident=studio_text(x,'id',100,False)
         if source not in DAILY_SOURCES or category not in DAILY_CATEGORIES or type(x.get('published')) is not bool or type(x.get('cta')) is not bool: raise ValueError('Invalid post.')
-        payload=dict(source=source,category=category,url=daily_url(source,studio_text(x,'url',1000,False)),title=studio_text(x,'title',120),expression=studio_text(x,'expression',250,False),content=studio_text(x,'content',6000),published=x['published'],cta=x['cta'])
+        payload=dict(source=source,category=category,url=daily_url(source,studio_text(x,'url',1000,False)),title=studio_text(x,'title',120),expression=studio_text(x,'expression',250,False),content=studio_text(x,'content',6000),published=x['published'],cta=x['cta'],rich=clean_rich(x.get('rich')),attachment=studio_attachment(x),shareable=x.get('shareable',True))
+        if type(payload['shareable']) is not bool: raise ValueError('Invalid sharing setting.')
         with db() as c:
             c.execute('BEGIN IMMEDIATE')
             if ident and not c.execute("SELECT 1 FROM studio_items WHERE id=? AND kind='daily_marketing' AND owner='public_marketing'",(ident,)).fetchone(): return error('Post not found.',404)
+            if ident and not payload['attachment']:
+                old=next((r for r in studio_read(c,'daily_marketing','public_marketing') if r['id']==ident),None)
+                if old: payload['attachment']=old.get('attachment')
             ident=studio_save(c,'daily_marketing','public_marketing',payload,ident or None);c.commit()
         return jsonify(ok=True,id=ident)
     except (ValueError,TypeError,KeyError) as e: return error(str(e))
@@ -1442,7 +1527,7 @@ def studio_action():
                 if any(r['post_id']==post for r in studio_read(c,'scrap',owner)):
                     c.commit(); return jsonify(ok=True,already_saved=True)
                 if c.execute("SELECT COUNT(*) FROM studio_items WHERE kind='scrap' AND owner=?",(owner,)).fetchone()[0]>=300: return error('최대 300개까지 스크랩할 수 있습니다.')
-                studio_save(c,'scrap',owner,{'post_id':post,'title':source['title'],'text':source['content'],'category':source['category'],'post_created':source['created']})
+                studio_save(c,'scrap',owner,{'post_id':post,'title':source['title'],'text':source['content'],'category':source['category'],'post_created':source['created'],'rich':source['rich'],'attachment':json.loads(source['attachment']) if source['attachment'] else None})
                 event=c.execute('INSERT OR IGNORE INTO board_scrap_events VALUES(?,?)',(owner,post))
                 if event.rowcount:
                     c.execute('INSERT INTO board_comments VALUES(?,?,?,?,?,?)',(secrets.token_hex(16),post,owner,a['username'] or board_public_id(owner),'Thank you for sharing!',time.time()))
@@ -1460,7 +1545,7 @@ def studio_action():
                 ident=studio_text(x,'booking',100); b=c.execute("SELECT * FROM bookings WHERE id=? AND student_id=? AND status IN ('paid','demo')",(ident,owner)).fetchone()
                 if not b: raise ValueError('Choose a valid lesson.')
                 old=next((r for r in studio_read(c,'note',owner) if r['booking']==ident),None)
-                studio_save(c,'note',owner,{'booking':ident,'text':studio_text(x,'text',8000),'attachment':studio_attachment(x) or (old or {}).get('attachment')},old['id'] if old else None)
+                studio_save(c,'note',owner,{'booking':ident,'text':studio_text(x,'text',8000),'rich':clean_rich(x.get('rich')),'attachment':studio_attachment(x) or (old or {}).get('attachment')},old['id'] if old else None)
             elif act=='manual' and teacher:
                 d=parse_date(x.get('date','')); n=int(x.get('duration',0)); s=x.get('start',''); t=mins(s)
                 if n not in PRICES or t not in range(hours(d)[0],hours(d)[1]-n+1,30) or datetime.fromisoformat(str(d)+'T'+s).replace(tzinfo=KST)<=now(): raise ValueError('Choose a valid future slot.')
