@@ -5,7 +5,7 @@ import os, sqlite3, secrets, hmac, re, base64, json, hashlib, time, smtplib, ssl
 from html import escape
 from email.message import EmailMessage
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urlencode
 from collections import defaultdict, deque
 from datetime import datetime, date, timedelta
 from zoneinfo import ZoneInfo
@@ -17,7 +17,7 @@ from flask import Flask, request, jsonify, redirect, send_from_directory, sessio
 os.umask(0o077)
 app=Flask(__name__,static_folder='static')
 app.config['MAX_CONTENT_LENGTH']=3*1024*1024
-KST=ZoneInfo('Asia/Seoul'); PRICES={25:25000,50:47500,100:90000}; BUNDLE_PRICES={(25,4):100000,(25,8):192000,(50,4):190000,(50,8):370000,(100,4):360000,(100,8):700000,(50,1):24000}; EXPIRY_WEEKS={25:6,50:6,100:10}; VALID_DURATIONS={25,30,50,60,90,100,120}
+KST=ZoneInfo('Asia/Seoul'); PRICES={25:25000,50:47500,100:90000}; BUNDLE_PRICES={(25,4):100000,(25,8):192000,(50,4):190000,(50,8):370000,(100,4):360000,(100,8):700000,(50,1):24000}; GRANT_EXPIRY_WEEKS={25:6,50:6,100:10}; BUNDLE_EXPIRY_WEEKS={4:6,8:10}; VALID_DURATIONS={25,30,50,60,90,100,120}
 DB=os.environ.get('BOOKING_DB',os.path.join(os.path.dirname(__file__),'bookings.sqlite3'))
 CLIENT=os.environ.get('TOSS_CLIENT_KEY',''); SECRET=os.environ.get('TOSS_SECRET_KEY','')
 DEMO=not(CLIENT and SECRET); ADMIN=os.environ.get('ADMIN_KEY','')
@@ -71,6 +71,11 @@ SESSION_KEY=os.environ.get('SESSION_SECRET','')
 if PUBLIC and len(SESSION_KEY)<32: raise RuntimeError('Set a persistent random SESSION_SECRET (32+ characters).')
 app.secret_key=SESSION_KEY or secrets.token_hex(32)
 app.config.update(SESSION_COOKIE_HTTPONLY=True,SESSION_COOKIE_SAMESITE='Lax',SESSION_COOKIE_SECURE=(PUBLIC or STAGING),PERMANENT_SESSION_LIFETIME=timedelta(hours=12))
+# Optional SMS possession verification; not a carrier-backed legal identity check.
+VERIFY_SID=os.environ.get('TWILIO_VERIFY_SERVICE_SID','').strip()
+VERIFY_KEY=os.environ.get('TWILIO_API_KEY','').strip()
+VERIFY_SECRET=os.environ.get('TWILIO_API_SECRET','').strip()
+GUEST_TRIAL_ENABLED=os.environ.get('GUEST_TRIAL_ENABLED')=='1' and bool(re.fullmatch(r'VA[0-9a-fA-F]{32}',VERIFY_SID) and VERIFY_KEY and VERIFY_SECRET)
 ATTEMPTS=defaultdict(deque)
 def throttled(kind):
     q=ATTEMPTS[(kind,request.remote_addr)]; t=time.monotonic()
@@ -113,6 +118,9 @@ def init_schema(database):
     if 'pass_allocations' not in [r['name'] for r in c.execute('PRAGMA table_info(bookings)')]: c.execute('ALTER TABLE bookings ADD COLUMN pass_allocations TEXT')
     if 'expires_at' not in [r['name'] for r in c.execute('PRAGMA table_info(pass_orders)')]: c.execute('ALTER TABLE pass_orders ADD COLUMN expires_at REAL')
     c.execute('CREATE INDEX IF NOT EXISTS pass_owner ON pass_orders(student_id,duration,status)')
+    c.execute('CREATE TABLE IF NOT EXISTS trial_guest_phones(phone TEXT PRIMARY KEY, student_id TEXT UNIQUE NOT NULL)')
+    c.execute('CREATE TABLE IF NOT EXISTS trial_sms_attempts(phone TEXT NOT NULL, issued REAL NOT NULL)')
+    c.execute('CREATE INDEX IF NOT EXISTS trial_sms_time ON trial_sms_attempts(phone,issued)')
     c.execute("CREATE TABLE IF NOT EXISTS board_posts(id TEXT PRIMARY KEY,title TEXT NOT NULL,content TEXT NOT NULL,category TEXT NOT NULL,pinned INTEGER NOT NULL DEFAULT 0,created REAL NOT NULL,updated REAL NOT NULL)")
 
     c.execute("CREATE TABLE IF NOT EXISTS board_comments(id TEXT PRIMARY KEY,post_id TEXT NOT NULL,student_id TEXT,name TEXT NOT NULL,content TEXT NOT NULL,created REAL NOT NULL)")
@@ -151,14 +159,74 @@ def auth(): return not review_request() and not session.get('review_scope') and 
 
 def student(c):
     if bool(session.get('review_scope')) != bool(review_request()): return None
-    r=c.execute('SELECT id,name,email,phone,verified,session_version,policy_version,avatar FROM students WHERE id=?',(session.get('student_id'),)).fetchone()
+    r=c.execute('SELECT id,name,email,phone,verified,session_version,policy_version,avatar,(substr(id,1,11)="trialguest_") AS guest_trial FROM students WHERE id=?',(session.get('student_id'),)).fetchone()
     if not r or r['session_version']!=session.get('student_version',0) or (PUBLIC and not r['verified']): return None
     return r
 
 def set_student(ident,version=0):
     session.clear();session['student_id']=ident;session['student_version']=version;session['review_scope']=bool(review_request());session.permanent=True
 
+def trial_phone(value):
+    raw=re.sub(r'[\s-]','',str(value))
+    if re.fullmatch(r'010[0-9]{8}',raw): return '+82'+raw[1:]
+    if re.fullmatch(r'\+8210[0-9]{8}',raw): return raw
+    raise ValueError('한국 휴대폰 번호(010)를 확인해 주세요.')
+
+def verify_provider(operation, fields):
+    token=base64.b64encode((VERIFY_KEY+':'+VERIFY_SECRET).encode()).decode()
+    req=Request('https://verify.twilio.com/v2/Services/'+VERIFY_SID+'/'+operation,data=urlencode(fields).encode(),headers={'Authorization':'Basic '+token,'Content-Type':'application/x-www-form-urlencoded'},method='POST')
+    with urlopen(req,timeout=12) as response: return json.load(response)
+
+@app.post('/api/guest-trial/send')
+def guest_trial_send():
+    if not GUEST_TRIAL_ENABLED or review_request(): return error('휴대폰 인증 서비스 준비 중입니다.',503)
+    if session.get('student_id') or auth(): return error('먼저 로그아웃해 주세요.',403)
+    if throttled('guest_sms'): return error('잠시 후 다시 시도해 주세요.',429)
+    try:
+        x=body(); phone=trial_phone(x.get('phone',''))
+        if x.get('consent') is not True or x.get('policy_version')!=POLICY_VERSION: return error('개인정보 처리방침과 이용약관에 동의해 주세요.',403)
+        t=time.time()
+        with db() as c:
+            c.execute('BEGIN IMMEDIATE'); c.execute('DELETE FROM trial_sms_attempts WHERE issued<?',(t-3600,))
+            attempts=c.execute('SELECT issued FROM trial_sms_attempts WHERE phone=? ORDER BY issued DESC',(phone,)).fetchall()
+            if len(attempts)>=3 or (attempts and t-attempts[0]['issued']<60): return error('인증번호 재발송은 1분 후 가능합니다. 시간당 최대 3회입니다.',429)
+            c.execute('INSERT INTO trial_sms_attempts VALUES(?,?)',(phone,t));c.commit()
+        result=verify_provider('Verifications',{'To':phone,'Channel':'sms'})
+        if result.get('status')!='pending': return error('인증번호를 발송하지 못했습니다.',502)
+        session['trial_challenge']={'phone':phone,'expires':t+600,'version':POLICY_VERSION,'sid':result['sid']}
+        return jsonify(ok=True)
+    except ValueError as e: return error(str(e))
+    except Exception: return error('인증번호를 발송하지 못했습니다. 잠시 후 다시 시도해 주세요.',502)
+
+@app.post('/api/guest-trial/verify')
+def guest_trial_verify():
+    if not GUEST_TRIAL_ENABLED or review_request(): return error('휴대폰 인증 서비스 준비 중입니다.',503)
+    if session.get('student_id') or auth(): return error('먼저 로그아웃해 주세요.',403)
+    if throttled('guest_verify'): return error('잠시 후 다시 시도해 주세요.',429)
+    try:
+        x=body(); ch=session.get('trial_challenge') or {}; phone=trial_phone(x.get('phone','')); code=str(x.get('code','')).strip(); name=str(x.get('name','')).strip()
+        if ch.get('phone')!=phone or ch.get('expires',0)<time.time() or ch.get('version')!=POLICY_VERSION: return error('인증번호를 다시 요청해 주세요.',403)
+        if not re.fullmatch(r'[0-9]{4,10}',code) or not 1<=len(name)<=100 or x.get('consent') is not True: return error('이름, 인증번호, 동의 여부를 확인해 주세요.')
+        try: result=verify_provider('VerificationCheck',{'VerificationSid':ch['sid'],'Code':code})
+        except HTTPError: return error('인증번호가 올바르지 않거나 만료되었습니다.',403)
+        if result.get('status')!='approved' or result.get('to')!=phone: return error('인증번호가 올바르지 않습니다.',403)
+        with db() as c:
+            c.execute('BEGIN IMMEDIATE'); existing=c.execute('SELECT student_id FROM trial_guest_phones WHERE phone=?',(phone,)).fetchone()
+            if existing:
+                ident=existing['student_id']; c.execute('UPDATE students SET policy_version=?,consented_at=? WHERE id=?',(POLICY_VERSION,time.time(),ident))
+            else:
+                ident='trialguest_'+secrets.token_hex(16)
+                # Internal owner record, not a registered member. No usable email or password.
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version,consented_at) VALUES(?,?,?,?,?,?,?,?,?)',(ident,name,ident+'@guest.blissful.invalid',phone,password_hash(secrets.token_urlsafe(32)),time.time(),1,POLICY_VERSION,time.time()))
+                c.execute('INSERT INTO trial_guest_phones VALUES(?,?)',(phone,ident))
+            version=c.execute('SELECT session_version FROM students WHERE id=?',(ident,)).fetchone()['session_version'];c.commit()
+        set_student(ident,version)
+        with db() as c: return jsonify(student=dict(student(c)))
+    except ValueError as e: return error(str(e))
+    except Exception: return error('인증을 완료하지 못했습니다. 다시 시도해 주세요.',502)
+
 def send_token(ident,email,purpose):
+    if str(ident).startswith('trialguest_'): return False
     if not MAIL_READY: return False
     token=secrets.token_urlsafe(32); digest=hashlib.sha256(token.encode()).hexdigest()
     with db() as c:
@@ -331,6 +399,12 @@ def protect_posts():
     if request.method=='POST' and (not request.is_json or request.headers.get('X-Booking-Request')!='1'):
         return error('Invalid request.',403)
 
+@app.before_request
+def restrict_trial_guest():
+    if not str(session.get('student_id','')).startswith('trialguest_') or not request.path.startswith('/api/'): return None
+    allowed={'/api/config','/api/policies','/api/slots','/api/student/me','/api/student/logout','/api/student/accept-policies','/api/student/passes','/api/student/history','/api/passes/purchase','/api/book','/api/student/change','/api/studio/reviews'}
+    if request.path not in allowed or (request.path=='/api/studio/reviews' and request.method!='GET'): return error('비회원 체험 이용에는 제공되지 않는 기능입니다.',403)
+
 @app.post('/api/admin/login')
 def admin_login():
     if session.get('student_id'): return error('Sign out of your student account first.',403)
@@ -350,7 +424,7 @@ def admin_logout():
 def register():
     if throttled('registration'): return error('Too many attempts. Try again in five minutes.',429)
     x=body(); name=str(x.get('name','')).strip(); email=str(x.get('email','')).strip().lower(); phone=str(x.get('phone','')).strip(); password=x.get('password')
-    if x.get('consent')!='on' or x.get('policy_version')!=POLICY_VERSION or not name or len(name)>100 or len(email)>200 or not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',email) or len(phone)>40 or not valid_password(password): return error('Check your details. Passwords must have 8–128 characters.')
+    if email.endswith('@guest.blissful.invalid') or x.get('consent')!='on' or x.get('policy_version')!=POLICY_VERSION or not name or len(name)>100 or len(email)>200 or not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',email) or len(phone)>40 or not valid_password(password): return error('Check your details. Passwords must have 8–128 characters.')
     ident=secrets.token_hex(16)
     hashed=password_hash(password)
     try:
@@ -370,7 +444,7 @@ def student_login():
     x=body();email=str(x.get('email','')).strip().lower();password=x.get('password')
     with db() as c:
         r=c.execute('SELECT * FROM students WHERE email=?',(email,)).fetchone()
-        if not r or not password_matches(password,r['password_hash']): return error('Incorrect email or password. If you have not registered, select Create account first.',401)
+        if not r or r['id'].startswith('trialguest_') or not password_matches(password,r['password_hash']): return error('Incorrect email or password. If you have not registered, select Create account first.',401)
         if not r['verified']: return error('Please select Create account first and verify your email before signing in.',403)
         set_student(r['id'],r['session_version'])
         return jsonify(student=dict(student(c)))
@@ -563,7 +637,7 @@ def public_business_details():
     return [{'label':label,'value':BUSINESS[key]} for key,label in labels if BUSINESS[key]]
 
 POLICY_TITLES = {'privacy': '개인정보 처리방침', 'terms': '이용약관', 'refund': '환불규정'}
-KOREAN_POLICY_DRAFTS = {'privacy': '1. 개인정보 처리 목적 및 항목\n스튜디오는 회원관리, 이메일 인증, 수강권 구매, 수업 예약, 학습관리 및 문의 처리에 필요한 개인정보를 처리합니다.\n• 회원가입: 이름, 이메일, 비밀번호(일방향 암호화 저장), 선택 입력 전화번호\n• 수업 및 결제: 예약 일시, 수업 시간, 학습 목표, 수강권 구매·사용 내역, 결제 식별정보 및 결제 상태\n• 선택 제공 정보: 프로필 사진, 게시판 댓글, 후기, 추천 정보, 수업 일지 및 첨부자료\n• 서비스 운영: 세션 쿠키, 인증 기록, 접속 및 보안 관련 정보\n선택 정보는 제공하지 않아도 해당 정보가 필요한 기능 외의 기본 서비스를 이용할 수 있습니다.\n\n2. 보유 및 이용기간\n회원정보는 서비스 제공 목적이 달성되거나 회원탈퇴 시 지체 없이 삭제하는 것을 원칙으로 합니다. 법령상 보존이 필요한 거래정보는 해당 법정 기간 동안 필요한 범위에서 별도로 보존합니다. 전자상거래법령이 적용되는 기록의 보존기간은 표시·광고 6개월, 계약·청약철회 및 대금결제·서비스 공급 5년, 소비자 불만·분쟁처리 3년입니다.\n\n3. 개인정보의 제공 및 처리위탁\n스튜디오는 법률상 근거 또는 별도 동의가 있는 경우를 제외하고 개인정보를 임의로 제3자에게 제공하지 않습니다. 서비스 운영에는 다음 외부 서비스가 사용됩니다.\n• Render: 웹사이트 및 데이터베이스 호스팅\n• Brevo: 회원가입 인증 및 비밀번호 재설정 이메일 발송\n• 토스페이먼츠: 결제창 제공, 결제 승인 및 결제 관련 업무\n• Google Fonts: 홈페이지 글꼴 제공(브라우저의 외부 서버 접속)\n카드번호 등 결제수단의 민감한 인증정보는 결제 서비스의 결제창에서 처리되며 스튜디오의 자체 결제 데이터베이스에는 카드번호 전체를 저장하지 않습니다. 해외 사업자의 서비스 이용에 따른 국외 이전의 구체적 국가, 이전 항목, 기간 및 법적 근거는 정식 운영 전 확인하여 안내할 예정입니다.\n\n4. 공개되는 정보\n게시판 댓글 작성 시 다른 로그인 회원에게 표시 이름, 댓글 및 선택 등록한 프로필 사진이 보일 수 있습니다. 승인된 후기는 홈페이지에 공개될 수 있습니다. 개인별 수업 일지와 첨부자료는 공개 게시판에 게시하지 않습니다. 민감정보나 다른 사람의 개인정보를 게시하지 마세요.\n\n5. 파기 및 안전조치\n보존 목적이 종료된 전자적 정보는 복구가 어렵도록 삭제하는 것을 원칙으로 합니다. 비밀번호는 일방향 암호화 방식으로 저장하고, HTTPS 연결 및 접근권한 제한 등 안전조치를 적용합니다. 법정 보존 대상 기록은 별도 관리합니다.\n\n6. 이용자의 권리 및 행사 방법\n이용자는 개인정보 열람, 정정, 삭제, 처리정지 및 동의 철회를 요청할 수 있습니다. 회원정보 수정 또는 회원탈퇴 기능을 이용하거나 홈페이지의 전화번호·이메일로 신청할 수 있습니다. 법령에 따른 제한이 있는 경우 그 사유를 안내합니다.\n\n7. 쿠키 및 개인정보 관련 문의\n로그인 상태와 보안을 유지하기 위해 세션 쿠키를 사용합니다. 브라우저에서 쿠키를 제한하면 로그인 등 일부 기능이 작동하지 않을 수 있습니다. 개인정보 관련 문의는 홈페이지에 표시된 사업자 연락처로 접수해 주세요. 개인정보 보호책임자 및 처리방침 시행일 등은 정식 운영 전 확정하여 공개합니다.', 'terms': '1. 서비스 안내\nBlissful English Studio(이하 스튜디오)는 성인을 대상으로 맞춤형 1:1 영어회화 수업을 제공합니다. 수업 장소와 운영시간은 홈페이지에 안내하며, 모든 예약 시간은 한국 표준시(KST)를 기준으로 합니다.\n\n2. 회원가입 및 계정 관리\n회원은 본인의 정보를 정확하게 입력하고 이메일 인증을 완료해야 합니다. 계정과 비밀번호는 타인과 공유하지 않습니다. 회원은 개인정보를 수정하거나 회원탈퇴를 신청할 수 있습니다. 진행 중인 결제, 예약 또는 잔여 수강권은 탈퇴 전 스튜디오와 정산해 주세요.\n\n3. 수강권 구매 및 이용기간\n모든 표시 가격은 부가가치세를 포함합니다. 결제 승인 후 수강권이 회원 계정에 지급되며, 실물 배송은 없습니다.\n• 25분: 4회 100,000원 / 8회 192,000원 (6주)\n• 50분: 4회 190,000원 / 8회 370,000원 (6주)\n• 100분: 4회 360,000원 / 8회 700,000원 (10주)\n• 50분 체험 수업: 24,000원 (3주, 계정당 1회)\n유효기간은 결제 완료일부터 계산하며, 수업 종료 시각이 유효기간 이내여야 합니다. 기존 구매 수강권은 최초 부여된 유효기간을 유지합니다. 유효기간 만료가 법령상 환불 권리의 소멸을 의미하지는 않습니다.\n\n4. 수업 예약 및 변경\n수업 시작 최소 5시간 전까지 예약할 수 있으며, 해당 시간의 유효한 수강권 1회분이 차감됩니다. 예약 변경은 기존 수업 시작 48시간 전까지 가능하고 새 수업에도 5시간 전 예약 기준이 적용됩니다. 취소 시 수강권 반환은 환불규정에 따릅니다. 반환된 수강권은 기존 유효기간을 유지하며 같은 수업 시간의 반회권은 합산할 수 있습니다.\n\n5. 계약 해지·환불 및 교환\n회원은 홈페이지에 안내된 전화번호 또는 이메일로 환불 및 계약 해지를 신청할 수 있습니다. 세부 기준은 환불규정 페이지에 따르며, 관련 법령에 따른 소비자의 권리를 제한하지 않습니다.\n\n6. 추천 혜택 및 후기\n추천받은 학생이 정규 수강권으로 수업을 1회 완료하고 강사가 승인하면 추천인에게 50분 수강권 1회가 지급됩니다. 무상 수강권은 원칙적으로 현금으로 교환되지 않습니다. 게시판 및 후기에는 타인의 개인정보, 허위 사실 또는 불법·모욕적 내용을 게시하지 않습니다. 후기는 검토 후 공개되며, 비회원 후기는 수강 여부가 확인되지 않은 후기로 표시됩니다.\n\n7. 수업 운영 및 문의\n강사 사정으로 수업을 진행할 수 없는 경우 수강권 반환, 일정 변경 또는 필요한 환불을 제공합니다. 서비스 관련 문의 및 분쟁은 홈페이지의 사업자 연락처를 통해 접수할 수 있습니다. 약관 변경 시 적용일과 내용을 안내하며 관련 법령에 따른 절차를 준수합니다.', 'refund': '1. 서비스 이용기간: 결제 완료일부터 25분·50분 정규 수강권은 6주, 100분 정규 수강권은 10주, 50분 체험 수강권은 3주입니다. 유효기간 내 수업을 완료해 주세요. 결제 승인 후 회원 계정에 지급되는 교육 서비스로 실물 배송은 없습니다.\n\n2. 환불 기준: 수업 이용 전 미사용 수강권은 전액 환불합니다. 이용 후에는 실제 결제금액에서 사용한 수강권에 해당하는 금액(실제 결제금액 ÷ 구매 횟수 × 사용 횟수)을 차감하여 남은 금액을 환불합니다. 별도 위약금은 부과하지 않습니다. 유효기간이 지났더라도 법령에 따른 환불 권리는 제한되지 않습니다. 관련 법령상 더 유리한 기준이 적용되는 경우 해당 기준을 우선합니다.\n\n3. 교환: 실물 상품 교환은 해당하지 않습니다. 수업 시간 또는 수강권 종류 변경을 원하면 스튜디오에 문의해 주세요. 미사용 수강권은 환불 후 원하는 상품으로 다시 구매할 수 있습니다.\n\n4. 예약 취소·변경: 시작 48시간 전까지 취소하면 1회, 48시간 미만부터 수업 시작 전까지 취소하면 0.5회가 반환됩니다. 시작 이후 취소 또는 무단결석 시 반환되지 않습니다. 예약 변경은 시작 48시간 전까지 가능합니다. 반환된 수강권의 유효기간은 기존과 같습니다. 예약 취소 규정과 계약 해지에 따른 금액 환불은 별개이며, 관련 법령을 우선합니다.\n\n5. 강사 사정으로 수업을 취소하는 경우 수강권 전액 반환 또는 협의 후 일정 변경을 진행하며 필요한 경우 환불합니다.\n\n6. 신청 및 처리: 홈페이지 하단 고객센터 전화번호 또는 이메일로 신청해 주세요. 원칙적으로 기존 결제수단으로 환불하며 법정 처리 기한을 준수합니다. 카드사 등에 따라 실제 입금 시점이 다를 수 있습니다.\n\n7. 법정 청약철회\n전자상거래법 등 관련 법령에 따른 청약철회권과 환급 의무가 적용되는 경우 그 기준 및 법정 처리 기한을 준수합니다.'}
+KOREAN_POLICY_DRAFTS = {'privacy': '1. 개인정보 처리 목적 및 항목\n스튜디오는 회원관리, 이메일 인증, 수강권 구매, 수업 예약, 학습관리 및 문의 처리에 필요한 개인정보를 처리합니다.\n• 회원가입: 이름, 이메일, 비밀번호(일방향 암호화 저장), 선택 입력 전화번호\n• 수업 및 결제: 예약 일시, 수업 시간, 학습 목표, 수강권 구매·사용 내역, 결제 식별정보 및 결제 상태\n• 선택 제공 정보: 프로필 사진, 게시판 댓글, 후기, 추천 정보, 수업 일지 및 첨부자료\n• 서비스 운영: 세션 쿠키, 인증 기록, 접속 및 보안 관련 정보\n선택 정보는 제공하지 않아도 해당 정보가 필요한 기능 외의 기본 서비스를 이용할 수 있습니다.\n\n2. 보유 및 이용기간\n회원정보는 서비스 제공 목적이 달성되거나 회원탈퇴 시 지체 없이 삭제하는 것을 원칙으로 합니다. 법령상 보존이 필요한 거래정보는 해당 법정 기간 동안 필요한 범위에서 별도로 보존합니다. 전자상거래법령이 적용되는 기록의 보존기간은 표시·광고 6개월, 계약·청약철회 및 대금결제·서비스 공급 5년, 소비자 불만·분쟁처리 3년입니다.\n\n3. 개인정보의 제공 및 처리위탁\n스튜디오는 법률상 근거 또는 별도 동의가 있는 경우를 제외하고 개인정보를 임의로 제3자에게 제공하지 않습니다. 서비스 운영에는 다음 외부 서비스가 사용됩니다.\n• Render: 웹사이트 및 데이터베이스 호스팅\n• Brevo: 회원가입 인증 및 비밀번호 재설정 이메일 발송\n• 토스페이먼츠: 결제창 제공, 결제 승인 및 결제 관련 업무\n• Google Fonts: 홈페이지 글꼴 제공(브라우저의 외부 서버 접속)\n카드번호 등 결제수단의 민감한 인증정보는 결제 서비스의 결제창에서 처리되며 스튜디오의 자체 결제 데이터베이스에는 카드번호 전체를 저장하지 않습니다. 해외 사업자의 서비스 이용에 따른 국외 이전의 구체적 국가, 이전 항목, 기간 및 법적 근거는 정식 운영 전 확인하여 안내할 예정입니다.\n\n4. 공개되는 정보\n게시판 댓글 작성 시 다른 로그인 회원에게 표시 이름, 댓글 및 선택 등록한 프로필 사진이 보일 수 있습니다. 승인된 후기는 홈페이지에 공개될 수 있습니다. 개인별 수업 일지와 첨부자료는 공개 게시판에 게시하지 않습니다. 민감정보나 다른 사람의 개인정보를 게시하지 마세요.\n\n5. 파기 및 안전조치\n보존 목적이 종료된 전자적 정보는 복구가 어렵도록 삭제하는 것을 원칙으로 합니다. 비밀번호는 일방향 암호화 방식으로 저장하고, HTTPS 연결 및 접근권한 제한 등 안전조치를 적용합니다. 법정 보존 대상 기록은 별도 관리합니다.\n\n6. 이용자의 권리 및 행사 방법\n이용자는 개인정보 열람, 정정, 삭제, 처리정지 및 동의 철회를 요청할 수 있습니다. 회원정보 수정 또는 회원탈퇴 기능을 이용하거나 홈페이지의 전화번호·이메일로 신청할 수 있습니다. 법령에 따른 제한이 있는 경우 그 사유를 안내합니다.\n\n7. 쿠키 및 개인정보 관련 문의\n로그인 상태와 보안을 유지하기 위해 세션 쿠키를 사용합니다. 브라우저에서 쿠키를 제한하면 로그인 등 일부 기능이 작동하지 않을 수 있습니다. 개인정보 관련 문의는 홈페이지에 표시된 사업자 연락처로 접수해 주세요. 개인정보 보호책임자 및 처리방침 시행일 등은 정식 운영 전 확정하여 공개합니다.', 'terms': '1. 서비스 안내\nBlissful English Studio(이하 스튜디오)는 성인을 대상으로 맞춤형 1:1 영어회화 수업을 제공합니다. 수업 장소와 운영시간은 홈페이지에 안내하며, 모든 예약 시간은 한국 표준시(KST)를 기준으로 합니다.\n\n2. 회원가입 및 계정 관리\n회원은 본인의 정보를 정확하게 입력하고 이메일 인증을 완료해야 합니다. 계정과 비밀번호는 타인과 공유하지 않습니다. 회원은 개인정보를 수정하거나 회원탈퇴를 신청할 수 있습니다. 진행 중인 결제, 예약 또는 잔여 수강권은 탈퇴 전 스튜디오와 정산해 주세요.\n\n3. 수강권 구매 및 이용기간\n모든 표시 가격은 부가가치세를 포함합니다. 결제 승인 후 수강권이 회원 계정에 지급되며, 실물 배송은 없습니다.\n• 25분: 4회 100,000원 (6주) / 8회 192,000원 (10주)\n• 50분: 4회 190,000원 (6주) / 8회 370,000원 (10주)\n• 100분: 4회 360,000원 (6주) / 8회 700,000원 (10주)\n• 50분 체험 수업: 24,000원 (3주, 계정당 1회)\n유효기간은 결제 완료일부터 계산하며, 수업 종료 시각이 유효기간 이내여야 합니다. 기존 구매 수강권은 최초 부여된 유효기간을 유지합니다. 유효기간 만료가 법령상 환불 권리의 소멸을 의미하지는 않습니다.\n\n4. 수업 예약 및 변경\n수업 시작 최소 5시간 전까지 예약할 수 있으며, 해당 시간의 유효한 수강권 1회분이 차감됩니다. 예약 변경은 기존 수업 시작 48시간 전까지 가능하고 새 수업에도 5시간 전 예약 기준이 적용됩니다. 취소 시 수강권 반환은 환불규정에 따릅니다. 반환된 수강권은 기존 유효기간을 유지하며 같은 수업 시간의 반회권은 합산할 수 있습니다.\n\n5. 계약 해지·환불 및 교환\n회원은 홈페이지에 안내된 전화번호 또는 이메일로 환불 및 계약 해지를 신청할 수 있습니다. 세부 기준은 환불규정 페이지에 따르며, 관련 법령에 따른 소비자의 권리를 제한하지 않습니다.\n\n6. 추천 혜택 및 후기\n추천받은 학생이 정규 수강권으로 수업을 1회 완료하고 강사가 승인하면 추천인에게 50분 수강권 1회가 지급됩니다. 무상 수강권은 원칙적으로 현금으로 교환되지 않습니다. 게시판 및 후기에는 타인의 개인정보, 허위 사실 또는 불법·모욕적 내용을 게시하지 않습니다. 후기는 검토 후 공개되며, 비회원 후기는 수강 여부가 확인되지 않은 후기로 표시됩니다.\n\n7. 수업 운영 및 문의\n강사 사정으로 수업을 진행할 수 없는 경우 수강권 반환, 일정 변경 또는 필요한 환불을 제공합니다. 서비스 관련 문의 및 분쟁은 홈페이지의 사업자 연락처를 통해 접수할 수 있습니다. 약관 변경 시 적용일과 내용을 안내하며 관련 법령에 따른 절차를 준수합니다.', 'refund': '1. 서비스 이용기간: 결제 완료일부터 정규 4회권은 6주, 정규 8회권은 10주, 50분 체험 수강권은 3주입니다. 유효기간 내 수업을 완료해 주세요. 결제 승인 후 회원 계정에 지급되는 교육 서비스로 실물 배송은 없습니다.\n\n2. 환불 기준: 수업 이용 전 미사용 수강권은 전액 환불합니다. 이용 후에는 실제 결제금액에서 사용한 수강권에 해당하는 금액(실제 결제금액 ÷ 구매 횟수 × 사용 횟수)을 차감하여 남은 금액을 환불합니다. 별도 위약금은 부과하지 않습니다. 유효기간이 지났더라도 법령에 따른 환불 권리는 제한되지 않습니다. 관련 법령상 더 유리한 기준이 적용되는 경우 해당 기준을 우선합니다.\n\n3. 교환: 실물 상품 교환은 해당하지 않습니다. 수업 시간 또는 수강권 종류 변경을 원하면 스튜디오에 문의해 주세요. 미사용 수강권은 환불 후 원하는 상품으로 다시 구매할 수 있습니다.\n\n4. 예약 취소·변경: 시작 48시간 전까지 취소하면 1회, 48시간 미만부터 수업 시작 전까지 취소하면 0.5회가 반환됩니다. 시작 이후 취소 또는 무단결석 시 반환되지 않습니다. 예약 변경은 시작 48시간 전까지 가능합니다. 반환된 수강권의 유효기간은 기존과 같습니다. 예약 취소 규정과 계약 해지에 따른 금액 환불은 별개이며, 관련 법령을 우선합니다.\n\n5. 강사 사정으로 수업을 취소하는 경우 수강권 전액 반환 또는 협의 후 일정 변경을 진행하며 필요한 경우 환불합니다.\n\n6. 신청 및 처리: 홈페이지 하단 고객센터 전화번호 또는 이메일로 신청해 주세요. 원칙적으로 기존 결제수단으로 환불하며 법정 처리 기한을 준수합니다. 카드사 등에 따라 실제 입금 시점이 다를 수 있습니다.\n\n7. 법정 청약철회\n전자상거래법 등 관련 법령에 따른 청약철회권과 환급 의무가 적용되는 경우 그 기준 및 법정 처리 기한을 준수합니다.'}
 REFUND_REVIEW_TEXT = KOREAN_POLICY_DRAFTS['refund']
 
 def policy_text(name):
@@ -574,7 +648,7 @@ def policy_text(name):
 
 def review_page():
     details=''.join('<div data-field="'+escape(item['label'])+'"><dt>'+escape(item['label'])+'</dt><dd>'+escape(item['value'])+'</dd></div>' for item in public_business_details())
-    rows=''.join(f'<tr><th>{n}분</th><td>{BUNDLE_PRICES[n,4]:,}원</td><td>{BUNDLE_PRICES[n,8]:,}원</td><td>{EXPIRY_WEEKS[n]}주</td></tr>' for n in (25,50,100))
+    rows=''.join(f'<tr><th>{n}분</th><td>{BUNDLE_PRICES[n,4]:,}원</td><td>{BUNDLE_PRICES[n,8]:,}원</td><td>4회권 {BUNDLE_EXPIRY_WEEKS[4]}주 / 8회권 {BUNDLE_EXPIRY_WEEKS[8]}주</td></tr>' for n in (25,50,100))
     page=REVIEW_HTML.replace('%%DETAILS%%',details).replace('%%ROWS%%',rows).replace('%%LOCATION%%',escape(BUSINESS['LESSON_LOCATION']))
     if REVIEW_ENABLED: page=page.replace('</div><section class="card"><h2>Lesson information', '<p><a href="/review?page=login">심사 전용 학생 로그인 · Review login</a> (테스트 결제, 실제 청구 없음)</p></div><section class="card"><h2>Lesson information',1)
     return page
@@ -619,12 +693,12 @@ footer dl>[data-field="사업장 주소"]{grid-column:1;grid-row:2}
 footer dl>[data-field="대표자명"]{grid-column:2;grid-row:2}
 footer dl>[data-field="이메일"]{grid-column:3;grid-row:2}
 @media(max-width:600px){footer dl{grid-template-columns:minmax(0,1fr);gap:3px}footer dl>[data-field]{grid-column:1;grid-row:auto}}
-.refund-summary{border-top:1px solid #e6dceb;padding-top:18px;margin-top:18px;font-size:14px}.refund-summary h2{font-size:22px}.refund-summary p{margin:8px 0}</style></head><body><header><img src="/static/top-banner.webp" alt="Blissful English Studio"></header><main><div class="intro"><small>BLISSFUL ENGLISH STUDIO</small><h1>Express yourself in English.</h1><p>영어에 자신감을<br>억지로 배우는 영어가 아닌 재미있게 자신을 표현하는 영어.<br>일상 회화부터 비지니스 영어, 오픽, 토익스피킹 까지 자신의 목표에 맞춰 공부해 보세요.</p><p class="notice">정식 오픈 준비 중입니다. 현재 수업 안내와 가격을 확인할 수 있으며, 회원가입·예약·온라인 결제는 아직 공개되지 않았습니다.</p></div><section class="card"><h2>Lesson information · 수업 안내</h2><p>수업 장소 및 방식: %%LOCATION%%</p><p>수업 시간 (KST) · 월–금 18:00–22:00 · 토 10:00–18:00 · 일 14:00–20:00</p></section><section class="card"><h2>Lesson passes · 수강권 안내</h2><table><thead><tr><th>수업 시간</th><th>4회권</th><th>8회권</th><th>유효기간</th></tr></thead><tbody>%%ROWS%%</tbody></table><div class="trial"><b>50분 체험 수업 · 24,000원</b> — 계정당 1회, 유효기간 3주</div><p><small>모든 금액은 VAT 포함이며 유효기간은 결제 완료일부터 계산합니다.</small></p></section><section class="card"><h2>Booking policy · 예약 안내</h2><p>수업 시작 5시간 전까지 예약, 48시간 전까지 예약 변경이 가능합니다. 48시간 이상 남은 시점에 취소하면 수강권 1회, 48시간 미만 남은 시점에 수업 시작 전 취소하면 0.5회가 반환됩니다. 사전 연락 없는 불참 시 반환되지 않습니다. 관련 법령에 따른 환불 권리는 별도로 적용됩니다.</p><div class="refund-summary"><h2>서비스 이용기간 및 환불·교환 규정</h2><p><b>서비스 이용기간:</b> 결제 완료일부터 25분·50분 정규 수강권 6주, 100분 정규 수강권 10주, 50분 체험 수강권 3주. 유효기간 내 수업 완료. 실물 배송 없음.</p><p><b>환불 기준:</b> 미사용 수강권 전액 환불. 사용 후 실제 결제금액에서 사용분(실제 결제금액 ÷ 구매 횟수 × 사용 횟수)을 차감한 잔액 환불. 별도 위약금 없음. 관련 법령상 더 유리한 환불 기준 우선 적용.</p><p><b>교환:</b> 실물 교환 해당 없음. 미사용 수강권 환불 후 재구매 가능. 변경·환불은 하단 전화번호 또는 이메일로 문의해 주세요.</p><p><b>예약 취소:</b> 시작 48시간 전까지 1회 반환, 시작 전 48시간 미만 0.5회 반환, 시작 이후·무단결석 반환 없음. 계약 해지 환불과 별개입니다.</p></div><nav><a href="/review-policy/terms">이용약관</a><a href="/review-policy/privacy">개인정보 처리방침</a><a href="/review-policy/refund">환불규정</a></nav></section></main><footer><h2>Business information · 사업자 정보</h2><dl>%%DETAILS%%</dl><small>Blissful English Studio</small></footer></body></html>'''
+.refund-summary{border-top:1px solid #e6dceb;padding-top:18px;margin-top:18px;font-size:14px}.refund-summary h2{font-size:22px}.refund-summary p{margin:8px 0}</style></head><body><header><img src="/static/top-banner.webp" alt="Blissful English Studio"></header><main><div class="intro"><small>BLISSFUL ENGLISH STUDIO</small><h1>Express yourself in English.</h1><p>영어에 자신감을<br>억지로 배우는 영어가 아닌 재미있게 자신을 표현하는 영어.<br>일상 회화부터 비지니스 영어, 오픽, 토익스피킹 까지 자신의 목표에 맞춰 공부해 보세요.</p><p class="notice">정식 오픈 준비 중입니다. 현재 수업 안내와 가격을 확인할 수 있으며, 회원가입·예약·온라인 결제는 아직 공개되지 않았습니다.</p></div><section class="card"><h2>Lesson information · 수업 안내</h2><p>수업 장소 및 방식: %%LOCATION%%</p><p>수업 시간 (KST) · 월–금 18:00–22:00 · 토 10:00–18:00 · 일 14:00–20:00</p></section><section class="card"><h2>Lesson passes · 수강권 안내</h2><table><thead><tr><th>수업 시간</th><th>4회권</th><th>8회권</th><th>유효기간</th></tr></thead><tbody>%%ROWS%%</tbody></table><div class="trial"><b>50분 체험 수업 · 24,000원</b> — 계정당 1회, 유효기간 3주</div><p><small>모든 금액은 VAT 포함이며 유효기간은 결제 완료일부터 계산합니다.</small></p></section><section class="card"><h2>Booking policy · 예약 안내</h2><p>수업 시작 5시간 전까지 예약, 48시간 전까지 예약 변경이 가능합니다. 48시간 이상 남은 시점에 취소하면 수강권 1회, 48시간 미만 남은 시점에 수업 시작 전 취소하면 0.5회가 반환됩니다. 사전 연락 없는 불참 시 반환되지 않습니다. 관련 법령에 따른 환불 권리는 별도로 적용됩니다.</p><div class="refund-summary"><h2>서비스 이용기간 및 환불·교환 규정</h2><p><b>서비스 이용기간:</b> 결제 완료일부터 정규 4회권 6주, 정규 8회권 10주, 50분 체험 수강권 3주. 유효기간 내 수업 완료. 실물 배송 없음.</p><p><b>환불 기준:</b> 미사용 수강권 전액 환불. 사용 후 실제 결제금액에서 사용분(실제 결제금액 ÷ 구매 횟수 × 사용 횟수)을 차감한 잔액 환불. 별도 위약금 없음. 관련 법령상 더 유리한 환불 기준 우선 적용.</p><p><b>교환:</b> 실물 교환 해당 없음. 미사용 수강권 환불 후 재구매 가능. 변경·환불은 하단 전화번호 또는 이메일로 문의해 주세요.</p><p><b>예약 취소:</b> 시작 48시간 전까지 1회 반환, 시작 전 48시간 미만 0.5회 반환, 시작 이후·무단결석 반환 없음. 계약 해지 환불과 별개입니다.</p></div><nav><a href="/review-policy/terms">이용약관</a><a href="/review-policy/privacy">개인정보 처리방침</a><a href="/review-policy/refund">환불규정</a></nav></section></main><footer><h2>Business information · 사업자 정보</h2><dl>%%DETAILS%%</dl><small>Blissful English Studio</small></footer></body></html>'''
 
 @app.get('/api/config')
 def config():
     if review_request(): return jsonify(demo=False,test=True,clientKey=REVIEW_CLIENT if REVIEW_CHECKOUT else '',checkoutEnabled=REVIEW_CHECKOUT,emailEnabled=False,public=False,policyVersion=POLICY_VERSION,contact=BUSINESS['BUSINESS_EMAIL'],review=True,business=public_business_details())
-    return jsonify(demo=DEMO,test=CLIENT.startswith('test_'),clientKey=CLIENT,checkoutEnabled=not DEMO,emailEnabled=MAIL_READY,public=PUBLIC,policyVersion=POLICY_VERSION,contact=CONTACT,business=public_business_details())
+    return jsonify(guestTrialEnabled=GUEST_TRIAL_ENABLED,demo=DEMO,test=CLIENT.startswith('test_'),clientKey=CLIENT,checkoutEnabled=not DEMO,emailEnabled=MAIL_READY,public=PUBLIC,policyVersion=POLICY_VERSION,contact=CONTACT,business=public_business_details())
 # The frontend treats demo=true as a simulated booking, so test API keys must use checkout mode.
 @app.get('/api/slots')
 def get_slots():
@@ -646,8 +720,10 @@ def changeable(r):
 def cancellable(r):
     return bool(r and r['pass_order'] and r['status'] in ('paid','demo') and datetime.fromisoformat(r['date']+'T'+r['start']).replace(tzinfo=KST)>now())
 
-def expiry_at(n,issued=None,trial=False):
-    return (time.time() if issued is None else issued)+(3 if trial else EXPIRY_WEEKS[n])*7*86400 if n in EXPIRY_WEEKS else None
+def expiry_at(n,issued=None,trial=False,quantity=None):
+    if n not in GRANT_EXPIRY_WEEKS: return None
+    weeks=3 if trial else BUNDLE_EXPIRY_WEEKS[quantity] if quantity is not None else GRANT_EXPIRY_WEEKS[n]
+    return (time.time() if issued is None else issued)+weeks*7*86400
 
 def lesson_end(d,s,n):
     return (datetime.fromisoformat(str(d)+'T'+s).replace(tzinfo=KST)+timedelta(minutes=n)).timestamp()
@@ -706,6 +782,7 @@ def purchase():
         with db() as c:
             account=student(c)
             if not account: return error('Please sign in.',401)
+            if account['guest_trial'] and (n,q)!=(50,1): return error('비회원은 50분 체험 수강권만 구매할 수 있습니다.',403)
             if x.get('policy_version')!=POLICY_VERSION or x.get('accept') is not True or account['policy_version']!=POLICY_VERSION: return error('Accept the current terms and refund policy first.',403)
             ident='bundle_'+secrets.token_hex(16); cust='customer_'+secrets.token_hex(16); amount=BUNDLE_PRICES[n,q]; status='pending'
             c.execute('BEGIN IMMEDIATE')
@@ -736,6 +813,7 @@ def book():
             c.execute('BEGIN IMMEDIATE')
             account=student(c)
             if not account: c.rollback();return error('Please sign in.',401)
+            if account['guest_trial'] and (n!=50 or count!=1): c.rollback();return error('비회원은 50분 체험 수업 1회만 예약할 수 있습니다.',403)
             expire(c)
             for day in dates:
                 if s not in slots(c,day,n):
@@ -834,7 +912,7 @@ def payment_success():
         status='paid' if paid else 'review'
     except Exception: status='review'
     with db() as c:
-        c.execute("UPDATE pass_orders SET status=?,remaining=CASE WHEN ?='paid' THEN quantity ELSE 0 END,expires_at=CASE WHEN ?='paid' THEN ? ELSE expires_at END WHERE id=? AND status='processing'",(status,status,status,expiry_at(r['duration'], trial=(r['quantity']==1 and r['duration']==50 and r['amount']==24000)),ident))
+        c.execute("UPDATE pass_orders SET status=?,remaining=CASE WHEN ?='paid' THEN quantity ELSE 0 END,expires_at=CASE WHEN ?='paid' THEN ? ELSE expires_at END WHERE id=? AND status='processing'",(status,status,status,expiry_at(r['duration'], trial=(r['quantity']==1 and r['duration']==50 and r['amount']==24000), quantity=r['quantity']),ident))
     return redirect(('/review' if review_request() else ('/studio' if REVIEW_MODE else '/'))+'?result='+status+'&ref='+ident)
 @app.get('/payment/fail')
 def payment_fail():
