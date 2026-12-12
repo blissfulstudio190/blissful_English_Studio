@@ -117,7 +117,7 @@ def db(database=None):
     c=sqlite3.connect(database or (REVIEW_DB if review_request() else DB),timeout=15,isolation_level=None); c.row_factory=sqlite3.Row; c.execute('PRAGMA busy_timeout=15000'); c.create_function('audit_actor',0,lambda: ('admin' if session.get('teacher') is True else 'student' if session.get('student_id') else 'system') if has_request_context() else 'system')
     try: yield c
     finally: c.close()
-NEW_NOTIFICATION_KINDS=('student_board_notice', 'beatitudes_notice', 'lesson_note_notice', 'lesson_reply_notice', 'comment_reply_notice', 'promotion_notice', 'payment_notice', 'refund_notice', 'review_available_notice', 'review_gift_notice')
+NEW_NOTIFICATION_KINDS=('student_board_notice', 'beatitudes_notice', 'lesson_note_notice', 'lesson_reply_notice', 'comment_reply_notice', 'promotion_notice', 'payment_notice', 'refund_notice', 'review_available_notice', 'review_gift_notice', 'review_gift_select_notice')
 NOTIFICATION_KINDS=('booking_reminder', 'renewal_reminder', 'admin_change_reminder','slot_notice')+NEW_NOTIFICATION_KINDS
 NOTIFICATION_CHANNEL_KEYS=tuple(k+'_'+ch for k in NOTIFICATION_KINDS for ch in ('email','push'))
 
@@ -242,7 +242,7 @@ def auth(): return not review_request() and not session.get('review_scope') and 
 
 def student(c):
     if bool(session.get('review_scope')) != bool(review_request()): return None
-    r=c.execute('SELECT id,name,email,phone,verified,session_version,policy_version,avatar,phone_verified,username,booking_reminder,renewal_reminder,email_notifications,push_notifications,admin_change_reminder,booking_reminder_email,booking_reminder_push,renewal_reminder_email,renewal_reminder_push,admin_change_reminder_email,admin_change_reminder_push,student_board_notice,student_board_notice_email,student_board_notice_push,beatitudes_notice,beatitudes_notice_email,beatitudes_notice_push,lesson_note_notice,lesson_note_notice_email,lesson_note_notice_push,lesson_reply_notice,lesson_reply_notice_email,lesson_reply_notice_push,slot_notice,slot_notice_email,slot_notice_push,comment_reply_notice,comment_reply_notice_email,comment_reply_notice_push,promotion_notice,promotion_notice_email,promotion_notice_push,payment_notice,payment_notice_email,payment_notice_push,refund_notice,refund_notice_email,refund_notice_push,review_available_notice,review_available_notice_email,review_available_notice_push,review_gift_notice,review_gift_notice_email,review_gift_notice_push,watch_date,watch_start,watch_duration,watch_token, (substr(id,1,11)="trialguest_") AS guest_trial FROM students WHERE id=?',(session.get('student_id'),)).fetchone()
+    r=c.execute('SELECT id,name,email,phone,verified,session_version,policy_version,avatar,phone_verified,username,booking_reminder,renewal_reminder,email_notifications,push_notifications,admin_change_reminder,booking_reminder_email,booking_reminder_push,renewal_reminder_email,renewal_reminder_push,admin_change_reminder_email,admin_change_reminder_push,student_board_notice,student_board_notice_email,student_board_notice_push,beatitudes_notice,beatitudes_notice_email,beatitudes_notice_push,lesson_note_notice,lesson_note_notice_email,lesson_note_notice_push,lesson_reply_notice,lesson_reply_notice_email,lesson_reply_notice_push,slot_notice,slot_notice_email,slot_notice_push,comment_reply_notice,comment_reply_notice_email,comment_reply_notice_push,promotion_notice,promotion_notice_email,promotion_notice_push,payment_notice,payment_notice_email,payment_notice_push,refund_notice,refund_notice_email,refund_notice_push,review_available_notice,review_available_notice_email,review_available_notice_push,review_gift_notice,review_gift_notice_email,review_gift_notice_push,review_gift_select_notice,review_gift_select_notice_email,review_gift_select_notice_push,watch_date,watch_start,watch_duration,watch_token, (substr(id,1,11)="trialguest_") AS guest_trial FROM students WHERE id=?',(session.get('student_id'),)).fetchone()
     if not r or r['session_version']!=session.get('student_version',0) or (PUBLIC and not r['verified']): return None
     return r
 
@@ -1692,6 +1692,26 @@ def review_reward_units(c,b):
     except (ValueError,TypeError,KeyError,IndexError): return 0
     return 1 if b['duration']==25 else 2
 
+GIFT_DRINKS={'hotcoffee':'따뜻한 아메리카노','icedcoffee':'아이스 아메리카노','hottea':'따뜻한 티','icedtea':'아이스티'}
+GIFT_SELECTION_SECONDS=7*24*3600
+
+def gift_status(g):
+    state=g.get('status','sent') # previous records represented already-sent gifts
+    if state=='approved' and time.time()>=g.get('selection_expires',0): return 'expired'
+    return state
+
+def gift_public(g):
+    state=gift_status(g)
+    return dict(id=g['id'],status=state,review_ids=g.get('review_ids',[]),created=g['created'],approved_at=g.get('approved_at'),selection_expires=g.get('selection_expires'),drink=GIFT_DRINKS.get(g.get('drink'),'기존 지급 내역 · 음료 미기록' if state in ('sent','received') else ''),selected_at=g.get('selected_at'),sent_at=g.get('sent_at',g['created'] if state in ('sent','received') else None),received_at=g.get('received_at'),reference=g.get('reference',''),use_expires=g.get('use_expires'))
+
+def gift_update(c,g,**changes):
+    payload={k:v for k,v in g.items() if k not in ('id','owner','kind','created')}
+    payload.update(changes)
+    studio_save(c,'review_gift',g['owner'],payload,g['id'])
+
+def gift_event(c,kind,owner,ident):
+    c.execute('INSERT OR IGNORE INTO content_notification_events VALUES(?,?,?,?,?)',('content:'+kind+':'+ident+':'+owner,kind,owner,ident,time.time()))
+
 def review_gift_state(c,owner):
     reviews=studio_read(c,'review',owner); gifts=studio_read(c,'review_gift',owner)
     used={ident for gift in gifts for ident in gift.get('review_ids',[])}
@@ -1699,7 +1719,7 @@ def review_gift_state(c,owner):
     for r in reviews:
         b=review_completed_booking(c,owner,r.get('booking')) if r.get('booking') else None
         units=review_reward_units(c,b) if r.get('reward_units') else 0
-        if r['id'] not in used and units==r.get('reward_units') and units in (1,2): eligible.append(r)
+        if r.get('state')=='approved' and r['id'] not in used and units==r.get('reward_units') and units in (1,2): eligible.append(r)
     eligible.sort(key=lambda r:(r['created'],r['id']))
     halves=[r['id'] for r in eligible if r['reward_units']==1]
     groups=[[r['id']] for r in eligible if r['reward_units']==2]+[halves[i:i+2] for i in range(0,len(halves)-1,2)]
@@ -1708,7 +1728,7 @@ def review_gift_state(c,owner):
 @app.get('/api/studio/reviews')
 def public_reviews():
     with db() as c:
-        paid={ident for g in studio_read(c,'review_gift') for ident in g.get('review_ids',[])}
+        paid={ident for g in studio_read(c,'review_gift') if gift_status(g) in ('sent','received') for ident in g.get('review_ids',[])}
         items=[]
         for r in studio_read(c,'review'):
             if r.get('state')!='approved': continue
@@ -1743,8 +1763,9 @@ def lesson_reviews():
             for b in c.execute("SELECT * FROM bookings WHERE student_id=? AND status IN ('paid','demo') ORDER BY date DESC,start DESC",(owner,)):
                 if b['id'] not in done and review_completed_booking(c,owner,b['id']): options.append(dict(id=b['id'],date=b['date'],start=b['start'],duration=b['duration'],reward_units=review_reward_units(c,b)))
             groups,half,gifts,used=review_gift_state(c,owner)
-            history=[dict(id=r['id'],booking=r.get('booking'),rating=r['rating'],text=r['text'],state=r['state'],created=r['created'],gifted=r['id'] in used,reward_units=r.get('reward_units',0),valid=bool(review_completed_booking(c,owner,r['booking'])) if r.get('booking') else True) for r in mine]
-            return jsonify(options=options,reviews=history,pending=len(groups),half=half,paid=len(gifts))
+            gift_by_review={rid:g for g in gifts for rid in g.get('review_ids',[])}
+            history=[dict(id=r['id'],booking=r.get('booking'),rating=r['rating'],text=r['text'],state=r['state'],created=r['created'],gifted=r['id'] in gift_by_review and gift_status(gift_by_review[r['id']]) in ('sent','received'),gift_status=gift_status(gift_by_review[r['id']]) if r['id'] in gift_by_review else None,reward_units=r.get('reward_units',0),valid=bool(review_completed_booking(c,owner,r['booking'])) if r.get('booking') else True) for r in mine]
+            return jsonify(options=options,reviews=history,pending=len(groups)+sum(gift_status(g) in ('approved','selected') for g in gifts),half=half,paid=sum(gift_status(g) in ('sent','received') for g in gifts))
     except (ValueError,TypeError,KeyError) as e: return error(str(e))
 
 @app.route('/api/admin/review-gifts',methods=['GET','POST'])
@@ -1753,22 +1774,60 @@ def review_gifts():
     try:
         with db() as c:
             if request.method=='POST':
-                x=body(); owner=studio_text(x,'owner',100); ids=x.get('review_ids'); reference=studio_text(x,'reference',200,False)
-                if not isinstance(ids,list) or len(ids) not in (1,2) or any(not isinstance(i,str) for i in ids) or len(set(ids))!=len(ids): return error('Invalid reward.')
+                x=body(); owner=studio_text(x,'owner',100); action=x.get('action')
                 c.execute('BEGIN IMMEDIATE')
                 if not c.execute('SELECT 1 FROM students WHERE id=?',(owner,)).fetchone(): return error('Student not found.',404)
-                groups,_,_,_=review_gift_state(c,owner)
-                if not any(set(g)==set(ids) for g in groups): return error('이미 지급되었거나 지급 조건이 변경되었습니다. 새로고침해 주세요.',409)
-                gift_id=studio_save(c,'review_gift',owner,{'review_ids':ids,'reference':reference,'product':'컴포즈커피 기프티콘'})
-                # In-site notice is independent of external preferences; store atomically with the gift record.
-                event_key='content:review_gift_notice:'+gift_id+':'+owner
-                c.execute('INSERT OR IGNORE INTO content_notification_events VALUES(?,?,?,?,?)',(event_key,'review_gift_notice',owner,gift_id,time.time()))
+                groups,_,gifts,_=review_gift_state(c,owner)
+                if action=='approve':
+                    ids=x.get('review_ids')
+                    if not isinstance(ids,list) or len(ids) not in (1,2) or any(not isinstance(i,str) for i in ids) or len(set(ids))!=len(ids): return error('Invalid reward.')
+                    if not any(set(g)==set(ids) for g in groups): return error('이미 승인되었거나 지급 조건이 변경되었습니다.',409)
+                    stamp=time.time()
+                    ident=studio_save(c,'review_gift',owner,{'review_ids':ids,'status':'approved','approved_at':stamp,'selection_expires':stamp+GIFT_SELECTION_SECONDS})
+                    gift_event(c,'review_gift_select_notice',owner,ident)
+                elif action in ('send','receive'):
+                    g=next((g for g in gifts if g['id']==x.get('gift_id')),None)
+                    if not g: return error('Gift not found.',404)
+                    if action=='send':
+                        if gift_status(g)!='selected': return error('음료 선택 완료 건만 발송 처리할 수 있습니다.',409)
+                        if x.get('confirmed') is not True: return error('실제 발송을 확인해 주세요.')
+                        reference=studio_text(x,'reference',200,False)
+                        expiry=studio_text(x,'use_expires',10,False)
+                        if expiry and (date.fromisoformat(expiry).isoformat()!=expiry or expiry<now().date().isoformat()): return error('사용 만료일을 확인해 주세요.')
+                        gift_update(c,g,status='sent',sent_at=time.time(),reference=reference,use_expires=expiry)
+                        gift_event(c,'review_gift_notice',owner,g['id'])
+                    else:
+                        if gift_status(g)!='sent' or x.get('confirmed') is not True: return error('실제 수신 확인 후 처리해 주세요.',409)
+                        gift_update(c,g,status='received',received_at=time.time())
+                else: return error('Invalid action.')
                 c.commit(); return jsonify(ok=True)
             rows=[]
-            for s in c.execute('SELECT id,name,phone FROM students ORDER BY name'):
+            requested=request.args.get('student_id')
+            for s in c.execute('SELECT id,name,phone FROM students WHERE (? IS NULL OR id=?) ORDER BY name',(requested,requested)):
                 groups,half,gifts,_=review_gift_state(c,s['id'])
-                if groups or half or gifts: rows.append(dict(owner=s['id'],name=s['name'],phone=s['phone'],groups=groups,half=half,gifts=[dict(id=g['id'],created=g['created'],reference=g.get('reference',''),review_ids=g.get('review_ids',[])) for g in gifts]))
+                reviews=studio_read(c,'review',s['id'])
+                mapped={rid:g for g in gifts for rid in g.get('review_ids',[])}
+                if requested or groups or half or gifts:
+                    rows.append(dict(owner=s['id'],name=s['name'],phone=s['phone'],groups=groups,half=half,gifts=[gift_public(g) for g in gifts],reviews=[dict(id=r['id'],created=r['created'],rating=r['rating'],text=r['text'],state=r['state'],gift_id=mapped[r['id']]['id'] if r['id'] in mapped else None) for r in reviews]))
             return jsonify(students=rows)
+    except (ValueError,TypeError,KeyError) as e: return error(str(e))
+
+@app.post('/api/studio/gift-selection')
+def gift_selection():
+    if review_request() or auth(): return error('Member sign-in required.',403)
+    try:
+        x=body(); ident=studio_text(x,'gift_id',100); event=studio_text(x,'notification_id',300); drink=x.get('drink')
+        if not isinstance(drink,str) or drink not in GIFT_DRINKS: return error('음료를 선택해 주세요.')
+        with db() as c:
+            c.execute('BEGIN IMMEDIATE'); a=student(c)
+            if not a or a['guest_trial']: return error('회원 로그인 후 이용해 주세요.',403)
+            owner=a['id']; expected='content:review_gift_select_notice:'+ident+':'+owner
+            if event!=expected or not c.execute('SELECT 1 FROM content_notification_events WHERE event_key=? AND student_id=? AND kind=? AND object_id=?',(event,owner,'review_gift_select_notice',ident)).fetchone(): return error('해당 알림을 확인해 주세요.',404)
+            g=next((g for g in studio_read(c,'review_gift',owner) if g['id']==ident),None)
+            if not g or gift_status(g)!='approved': return error('선택 기간이 만료되었거나 이미 선택했습니다.',409)
+            gift_update(c,g,status='selected',drink=drink,selected_at=time.time())
+            c.execute('INSERT OR IGNORE INTO site_notification_reads VALUES(?,?)',(owner,event))
+            c.commit(); return jsonify(ok=True)
     except (ValueError,TypeError,KeyError) as e: return error(str(e))
 
 def referral_code(c, owner):
@@ -1891,19 +1950,26 @@ def site_notice_rows(c, teacher, owner):
         for b,ended in available_review_bookings(c,owner,now()):
             key=review_notice_key(owner,b['id'])
             rows.append(dict(id=key,title='수업 후기를 작성할 수 있어요',detail=f"{b['date']} {b['start']} · {b['duration']}분 수업의 솔직한 후기를 남겨주세요.",created=ended,read=key in reads,target='reviews',note_id=''))
-        for r in c.execute('SELECT * FROM content_notification_events WHERE student_id=? ORDER BY created DESC LIMIT 250',(owner,)):
+        for r in c.execute("SELECT * FROM content_notification_events WHERE student_id=? ORDER BY (kind='review_gift_select_notice' AND created>?) DESC,created DESC LIMIT 250",(owner,time.time()-GIFT_SELECTION_SECONDS)):
             kind=r['kind']; obj=r['object_id']
             if kind in ('lesson_reply_notice','review_available_notice') or kind not in CONTENT_NOTIFICATION_TEXT or not content_notification_allowed(c,r): continue
             title,detail=CONTENT_NOTIFICATION_TEXT[kind]
-            target={'lesson_note_notice':'note','student_board_notice':'board','beatitudes_notice':'daily','promotion_notice':'daily','payment_notice':'profile','refund_notice':'profile','review_gift_notice':'reviews'}.get(kind,'board')
+            target={'lesson_note_notice':'note','student_board_notice':'board','beatitudes_notice':'daily','promotion_notice':'daily','payment_notice':'profile','refund_notice':'profile','review_gift_notice':'reviews','review_gift_select_notice':'gift_selection'}.get(kind,'board')
             if kind=='comment_reply_notice':
                 comment=c.execute('SELECT post_id FROM board_comments WHERE id=?',(obj,)).fetchone()
                 if comment and comment['post_id'].startswith('daily:'): target='daily'
-            rows.append(dict(id=r['event_key'],title=title,detail=detail,created=r['created'],read=r['event_key'] in reads,target=target,note_id=obj if target=='note' else ''))
+            row=dict(id=r['event_key'],title=title,detail=detail,created=r['created'],read=r['event_key'] in reads,target=target,note_id=obj if target=='note' else '')
+            if kind=='review_gift_select_notice':
+                g=next(g for g in studio_read(c,'review_gift',owner) if g['id']==obj)
+                row.update(gift_id=obj,selection_expires=g['selection_expires'])
+            elif kind=='review_gift_notice':
+                g=next(g for g in studio_read(c,'review_gift',owner) if g['id']==obj)
+                row['detail']=GIFT_DRINKS.get(g.get('drink'),'컴포즈커피 기프티콘')+' 발송 완료'+(' · 사용기한 '+g['use_expires'] if g.get('use_expires') else '')
+            rows.append(row)
         for r in c.execute('SELECT * FROM site_reminders WHERE owner=? ORDER BY created DESC LIMIT 100',(owner,)):
             key=r['event_key']; target='profile' if key.startswith(('reward:','expiry:','low:','renewal:')) else 'booking'
             rows.append(dict(id=key,title=r['title'],detail=r['detail'].replace(' (한국 시간)','').replace(' (한국시간)','').replace(' (KST)',''),created=r['created'],read=key in reads,target=target,note_id=''))
-    return sorted(rows,key=lambda r:(r['created'],r['id']),reverse=True)[:100]
+    return sorted(rows,key=lambda r:(r['target']=='gift_selection',r['created'],r['id']),reverse=True)[:100]
 
 @app.route('/api/studio/notification-center',methods=['GET','POST'])
 def site_notification_center():
@@ -2196,7 +2262,8 @@ CONTENT_NOTIFICATION_TEXT={
     'payment_notice':('수강권 결제가 완료됐어요','My Profile의 구매내역에서 확인해 주세요.'),
     'refund_notice':('수강권 환불 처리가 완료됐어요','My Profile의 구매내역에서 확인해 주세요.'),
     'review_available_notice':('수업 후기를 작성할 수 있어요','Student Reviews에서 완료한 수업의 후기를 남겨주세요.'),
-    'review_gift_notice':('컴포즈커피 기프티콘 지급이 완료됐어요','Student Reviews에서 기프티콘 지급 내역을 확인해 주세요.')}
+    'review_gift_select_notice':('Coffee on us. · 음료 선택 가능','홈페이지 오른쪽 상단 알림함에서 승인일로부터 7일 이내에 음료를 선택해 주세요.'),
+    'review_gift_notice':('컴포즈커피 기프티콘 발송이 완료됐어요','Student Reviews에서 지급 내역을 확인해 주세요.')}
 
 def queue_content_notification(c,kind,object_id,owner=None,exclude=None):
     if kind not in NEW_NOTIFICATION_KINDS: raise ValueError('Invalid notification kind.')
@@ -2210,7 +2277,9 @@ def queue_content_notification(c,kind,object_id,owner=None,exclude=None):
 def content_notification_allowed(c,r):
     kind,obj,owner=r['kind'],r['object_id'],r['student_id']
     if kind=='review_available_notice': return any(b['id']==obj for b,_ in available_review_bookings(c,owner,now(),True))
-    if kind=='review_gift_notice': return bool(c.execute("SELECT 1 FROM studio_items WHERE id=? AND kind='review_gift' AND owner=?",(obj,owner)).fetchone())
+    if kind in ('review_gift_notice','review_gift_select_notice'):
+        g=next((g for g in studio_read(c,'review_gift',owner) if g['id']==obj),None)
+        return bool(g and gift_status(g) in (('approved',) if kind=='review_gift_select_notice' else ('sent','received')))
     if kind=='student_board_notice': return bool(c.execute('SELECT 1 FROM board_posts WHERE id=?',(obj,)).fetchone())
     if kind=='beatitudes_notice': return daily_comment_access(c,obj,False)
     if kind=='lesson_note_notice': return bool(c.execute("SELECT 1 FROM studio_items WHERE id=? AND kind='note' AND owner=?",(obj,owner)).fetchone())
@@ -2231,7 +2300,7 @@ def content_notification_allowed(c,r):
 def notification_events(c, current):
     stamp=current.timestamp(); candidates=[]
     # Only confirmed, real bookings owned by a verified member with a real email.
-    users={r['id']:dict(r) for r in c.execute("SELECT id,email,watch_date,watch_start,watch_duration,watch_token,booking_reminder,renewal_reminder,admin_change_reminder,student_board_notice,beatitudes_notice,lesson_note_notice,lesson_reply_notice,slot_notice,comment_reply_notice,promotion_notice,payment_notice,refund_notice,review_available_notice,review_gift_notice FROM students WHERE verified=1 AND email IS NOT NULL AND email<>''") if not r['id'].startswith('trialguest_') and r['id']!=REVIEW_ID and not r['email'].endswith('.invalid')}
+    users={r['id']:dict(r) for r in c.execute("SELECT id,email,watch_date,watch_start,watch_duration,watch_token,booking_reminder,renewal_reminder,admin_change_reminder,student_board_notice,beatitudes_notice,lesson_note_notice,lesson_reply_notice,slot_notice,comment_reply_notice,promotion_notice,payment_notice,refund_notice,review_available_notice,review_gift_notice,review_gift_select_notice FROM students WHERE verified=1 AND email IS NOT NULL AND email<>''") if not r['id'].startswith('trialguest_') and r['id']!=REVIEW_ID and not r['email'].endswith('.invalid')}
     def add(key,owner,subject,content,preference=None):
         if owner in users and (not preference or users[owner][preference]): candidates.append((key,users[owner]['email'],subject,content))
     for r in c.execute("SELECT id,student_id,date,start,end,duration,created FROM bookings WHERE status='paid' AND date>=? AND date<=?",(str(current.date()),str(current.date()+timedelta(days=90)))):
@@ -2338,7 +2407,7 @@ def dispatch_notifications():
             preference=('booking_hour_reminder' if key.startswith('hourreminder:') else 'slot_notice' if key.startswith('slotwatch:') else 'booking_reminder' if key.startswith('reminder:') else 'renewal_reminder' if key.startswith(('low:','expiry:','renewal:')) else 'admin_change_reminder' if key.startswith('adminchange:') else None)
             if key.startswith('content:'): preference=key.split(':',3)[1]
             if preference and preference not in NOTIFICATION_KINDS: continue
-            if preference in ('review_available_notice','review_gift_notice'):
+            if preference in ('review_available_notice','review_gift_notice','review_gift_select_notice'):
                 _,_,object_id,owner_id=key.split(':',3)
                 if not content_notification_allowed(c,{'kind':preference,'object_id':object_id,'student_id':owner_id}): continue
             account=c.execute('SELECT * FROM students WHERE email=? AND verified=1',(email,)).fetchone()
