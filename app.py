@@ -565,7 +565,7 @@ def protect_posts():
 @app.before_request
 def restrict_trial_guest():
     if not str(session.get('student_id','')).startswith('trialguest_') or not request.path.startswith('/api/'): return None
-    allowed={'/api/config','/api/policies','/api/slots','/api/student/me','/api/student/logout','/api/student/accept-policies','/api/student/passes','/api/student/history','/api/passes/purchase','/api/book','/api/student/change','/api/studio/reviews','/api/daily-beatitudes','/api/board'}
+    allowed={'/api/config','/api/policies','/api/slots','/api/student/me','/api/student/logout','/api/student/accept-policies','/api/student/passes','/api/student/history','/api/passes/purchase','/api/book','/api/student/change','/api/studio/reviews','/api/studio/lesson-reviews','/api/daily-beatitudes','/api/board'}
     if request.path not in allowed or (request.path=='/api/studio/reviews' and request.method!='GET'): return error('비회원 체험 이용에는 제공되지 않는 기능입니다.',403)
 
 @app.post('/api/admin/login')
@@ -1644,20 +1644,97 @@ def daily_delete():
         c.execute('DELETE FROM board_comments WHERE post_id=?',('daily:'+ident,));c.commit()
     return jsonify(ok=True)
 
+# One review per ended confirmed booking. Reward units are based only on purchased regular passes.
+# All submissions and payout records are serialized by BEGIN IMMEDIATE.
+def review_completed_booking(c, owner, ident):
+    r=c.execute("SELECT * FROM bookings WHERE id=? AND student_id=? AND status IN ('paid','demo')",(ident,owner)).fetchone()
+    return r if r and r['date']+'T'+r['end']<=now().strftime('%Y-%m-%dT%H:%M') else None
+
+def review_reward_units(c,b):
+    if DEMO or STAGING or REVIEW_MODE or CLIENT.startswith('test_') or not b or b['status']!='paid' or b['duration'] not in (25,50,100) or not b['pass_order']: return 0
+    try:
+        alloc=json.loads(b['pass_allocations']) if b['pass_allocations'] else [[b['pass_order'],1]]
+        if not alloc or abs(sum(float(q) for _,q in alloc)-1)>1e-8 or any(float(q)<=0 for _,q in alloc): return 0
+        for oid,_ in alloc:
+            o=c.execute('SELECT * FROM pass_orders WHERE id=? AND student_id=?',(oid,b['student_id'])).fetchone()
+            if not o or o['duration']!=b['duration'] or o['quantity'] not in (4,8) or o['amount']<=0 or not o['paymentKey'] or o['status'] not in ('paid','refund_pending','refunded'): return 0
+    except (ValueError,TypeError,KeyError,IndexError): return 0
+    return 1 if b['duration']==25 else 2
+
+def review_gift_state(c,owner):
+    reviews=studio_read(c,'review',owner); gifts=studio_read(c,'review_gift',owner)
+    used={ident for gift in gifts for ident in gift.get('review_ids',[])}
+    eligible=[]
+    for r in reviews:
+        b=review_completed_booking(c,owner,r.get('booking')) if r.get('booking') else None
+        units=review_reward_units(c,b) if r.get('reward_units') else 0
+        if r['id'] not in used and units==r.get('reward_units') and units in (1,2): eligible.append(r)
+    eligible.sort(key=lambda r:(r['created'],r['id']))
+    halves=[r['id'] for r in eligible if r['reward_units']==1]
+    groups=[[r['id']] for r in eligible if r['reward_units']==2]+[halves[i:i+2] for i in range(0,len(halves)-1,2)]
+    return groups, len(halves)%2, gifts, used
+
 @app.get('/api/studio/reviews')
 def public_reviews():
-    with db() as c: return jsonify(items=[{'rating':r['rating'],'text':r['text'],'name':'Anonymous visitor · unverified' if r.get('anonymous') or r['owner'].startswith('guest_') else 'Verified student','anonymous':bool(r.get('anonymous') or r['owner'].startswith('guest_'))} for r in studio_read(c,'review') if r.get('state')=='approved'])
+    with db() as c:
+        paid={ident for g in studio_read(c,'review_gift') for ident in g.get('review_ids',[])}
+        items=[]
+        for r in studio_read(c,'review'):
+            if r.get('state')!='approved': continue
+            if r.get('booking') and not review_completed_booking(c,r['owner'],r['booking']): continue
+            anonymous=bool(r['owner'].startswith('guest_'))
+            items.append({'rating':r['rating'],'text':r['text'],'name':'Anonymous visitor · unverified' if anonymous else 'Verified student','anonymous':anonymous,'gift_notice': '컴포즈커피 기프티콘을 제공받은 후기입니다.' if r['id'] in paid else '컴포즈커피 기프티콘 제공 이벤트에 참여한 후기입니다.' if r.get('reward_units') else ''})
+        return jsonify(items=items)
 
 @app.post('/api/studio/reviews')
 def anonymous_review():
-    if throttled('anonymous_review'): return error('Too many review attempts. Please try again later.',429)
+    return error('수업을 완료한 학생 계정으로 로그인한 후 후기를 작성해 주세요.',403)
+
+@app.route('/api/studio/lesson-reviews',methods=['GET','POST'])
+def lesson_reviews():
+    if review_request(): return error('Unavailable in review mode.',403)
     try:
-        x=body(); rating=x.get('rating'); text=studio_text(x,'text',1500)
-        if type(rating) is not int or not 1<=rating<=5: raise ValueError('Choose a rating from 1 to 5.')
         with db() as c:
-            if auth() or student(c): return error('Use your account review form.',403)
-            studio_save(c,'review','guest_'+secrets.token_hex(16),{'rating':rating,'text':text,'state':'pending','anonymous':True})
-        return jsonify(ok=True),201
+            a=student(c)
+            if not a or auth(): return error('수강생 로그인 후 이용해 주세요.',401)
+            owner=a['id']
+            if request.method=='POST':
+                if throttled('lesson_review'): return error('잠시 후 다시 시도해 주세요.',429)
+                x=body(); ident=studio_text(x,'booking',100); rating=x.get('rating'); text=studio_text(x,'text',1500)
+                if type(rating) is not int or not 1<=rating<=5: return error('별점을 선택해 주세요.')
+                c.execute('BEGIN IMMEDIATE')
+                b=review_completed_booking(c,owner,ident)
+                if not b: return error('완료된 본인 수업만 후기 작성이 가능합니다.',409)
+                if any(r.get('booking')==ident for r in studio_read(c,'review',owner)): return error('이미 후기를 작성한 수업입니다.',409)
+                studio_save(c,'review',owner,{'booking':ident,'rating':rating,'text':text,'state':'pending','anonymous':False,'reward_units':review_reward_units(c,b)})
+                c.commit(); return jsonify(ok=True),201
+            mine=studio_read(c,'review',owner); done={r.get('booking') for r in mine}; options=[]
+            for b in c.execute("SELECT * FROM bookings WHERE student_id=? AND status IN ('paid','demo') ORDER BY date DESC,start DESC",(owner,)):
+                if b['id'] not in done and review_completed_booking(c,owner,b['id']): options.append(dict(id=b['id'],date=b['date'],start=b['start'],duration=b['duration'],reward_units=review_reward_units(c,b)))
+            groups,half,gifts,used=review_gift_state(c,owner)
+            history=[dict(id=r['id'],booking=r.get('booking'),rating=r['rating'],text=r['text'],state=r['state'],created=r['created'],gifted=r['id'] in used,reward_units=r.get('reward_units',0),valid=bool(review_completed_booking(c,owner,r['booking'])) if r.get('booking') else True) for r in mine]
+            return jsonify(options=options,reviews=history,pending=len(groups),half=half,paid=len(gifts))
+    except (ValueError,TypeError,KeyError) as e: return error(str(e))
+
+@app.route('/api/admin/review-gifts',methods=['GET','POST'])
+def review_gifts():
+    if not auth(): return error('Teacher access required.',403)
+    try:
+        with db() as c:
+            if request.method=='POST':
+                x=body(); owner=studio_text(x,'owner',100); ids=x.get('review_ids'); reference=studio_text(x,'reference',200,False)
+                if not isinstance(ids,list) or len(ids) not in (1,2) or any(not isinstance(i,str) for i in ids) or len(set(ids))!=len(ids): return error('Invalid reward.')
+                c.execute('BEGIN IMMEDIATE')
+                if not c.execute('SELECT 1 FROM students WHERE id=?',(owner,)).fetchone(): return error('Student not found.',404)
+                groups,_,_,_=review_gift_state(c,owner)
+                if not any(set(g)==set(ids) for g in groups): return error('이미 지급되었거나 지급 조건이 변경되었습니다. 새로고침해 주세요.',409)
+                studio_save(c,'review_gift',owner,{'review_ids':ids,'reference':reference,'product':'컴포즈커피 기프티콘'})
+                c.commit(); return jsonify(ok=True)
+            rows=[]
+            for s in c.execute('SELECT id,name,phone FROM students ORDER BY name'):
+                groups,half,gifts,_=review_gift_state(c,s['id'])
+                if groups or half or gifts: rows.append(dict(owner=s['id'],name=s['name'],phone=s['phone'],groups=groups,half=half,gifts=[dict(id=g['id'],created=g['created'],reference=g.get('reference',''),review_ids=g.get('review_ids',[])) for g in gifts]))
+            return jsonify(students=rows)
     except (ValueError,TypeError,KeyError) as e: return error(str(e))
 
 def referral_code(c, owner):
@@ -1850,7 +1927,7 @@ def studio_workspace():
     with db() as c:
         a=student(c); teacher=auth()
         if not a and not teacher: return error('Sign in first.',401)
-        items=[r for r in studio_read(c,owner=None if teacher else a['id']) if r['kind'] not in ('message','wait','daily_marketing','note_question') and not (teacher and r['kind'] in ('vocab','scrap')) and not (not teacher and r['kind'] in ('teacher_lesson_note','learning_goal','teacher_profile_note'))]; expire(c)
+        items=[r for r in studio_read(c,owner=None if teacher else a['id']) if r['kind'] not in ('message','wait','daily_marketing','note_question','review_gift') and not (teacher and r['kind'] in ('vocab','scrap')) and not (not teacher and r['kind'] in ('teacher_lesson_note','learning_goal','teacher_profile_note'))]; expire(c)
         items=[note_display_metadata(c,r) if r['kind']=='note' else r for r in items]
         return jsonify(items=items,students=[dict(r) for r in c.execute('SELECT id,name,email,phone FROM students ORDER BY name')] if teacher else [],adjustments=[dict(r) for r in c.execute('SELECT * FROM pass_adjustments ORDER BY created DESC')] if teacher else [],code=referral_code(c,a['id']) if a else None)
 
@@ -1950,13 +2027,13 @@ def studio_action():
                 if not r or not studio_completed(c,owner,regular=True): raise ValueError('The referred student must finish a lesson from a regular purchased bundle.')
                 studio_grant(c,r['referrer'],50,1,'Referral reward');studio_save(c,'referral',owner,{'referrer':r['referrer'],'state':'approved'},r['id'])
             elif act=='review' and not teacher:
-                rating=int(x.get('rating',0)); text=studio_text(x,'text',1500)
-                if not 1<=rating<=5 or not studio_completed(c,owner): raise ValueError('Complete a lesson before submitting a review.')
-                old=next(iter(studio_read(c,'review',owner)),None);studio_save(c,'review',owner,{'rating':rating,'text':text,'state':'pending'},old['id'] if old else None)
+                return error('수업별 후기 작성 화면에서 등록해 주세요.',403)
             elif act=='moderate' and teacher:
                 r=next((r for r in studio_read(c,'review',owner) if r['id']==x.get('id')),None)
                 if not r or x.get('state') not in ('approved','rejected'): raise ValueError('Invalid review.')
-                studio_save(c,'review',owner,{'rating':r['rating'],'text':r['text'],'state':x['state'],'anonymous':bool(r.get('anonymous'))},r['id'])
+                if x['state']=='approved' and r.get('booking') and not review_completed_booking(c,owner,r['booking']): raise ValueError('취소 또는 결석 수업 후기는 공개할 수 없습니다.')
+                payload={k:v for k,v in r.items() if k not in ('id','owner','kind','created')}; payload['state']=x['state']
+                studio_save(c,'review',owner,payload,r['id'])
             else: return error('Not permitted.',403)
             c.commit()
         return jsonify(ok=True)
