@@ -1,7 +1,7 @@
 """English lesson booking starter. Run behind HTTPS in production."""
 from io import BytesIO
 from PIL import Image
-import os, sqlite3, secrets, hmac, re, base64, json, hashlib, time, smtplib, ssl
+import os, sqlite3, secrets, hmac, re, base64, json, hashlib, time, smtplib, ssl, math
 from html import escape
 from html.parser import HTMLParser
 from email.message import EmailMessage
@@ -91,6 +91,7 @@ SOLAPI_SENDER_NUMBER=re.sub(r'[\s-]','',os.environ.get('SOLAPI_SENDER_NUMBER',''
 if re.fullmatch(r'\+8210[0-9]{8}',SOLAPI_SENDER_NUMBER):
     SOLAPI_SENDER_NUMBER='0'+SOLAPI_SENDER_NUMBER[3:]
 SOLAPI_READY=bool(SOLAPI_API_KEY and SOLAPI_API_SECRET and re.fullmatch(r'0[0-9]{8,10}',SOLAPI_SENDER_NUMBER))
+SMS_HOURLY_LIMIT=10
 SMS_DAILY_LIMIT=50  # Rolling 24-hour cap across all recipients, including failed sends.
 GUEST_TRIAL_ENABLED=os.environ.get('GUEST_TRIAL_ENABLED')=='1' and bool(SOLAPI_READY and SESSION_KEY and len(SESSION_KEY)>=32)
 ATTEMPTS=defaultdict(deque)
@@ -332,7 +333,10 @@ def guest_trial_send():
             c.execute('DELETE FROM trial_sms_attempts WHERE issued<?',(t-86400,))
             c.execute('DELETE FROM trial_sms_challenges WHERE expires<=?',(t,))
             attempts=c.execute('SELECT issued FROM trial_sms_attempts WHERE phone=? AND issued>? ORDER BY issued DESC',(phone,t-3600)).fetchall()
-            if len(attempts)>=3 or (attempts and t-attempts[0]['issued']<60): return error('인증번호 재발송은 1분 후 가능합니다. 시간당 최대 3회입니다.',429)
+            retry_at=max(attempts[0]['issued']+60 if attempts else t, attempts[SMS_HOURLY_LIMIT-1]['issued']+3600 if len(attempts)>=SMS_HOURLY_LIMIT else t)
+            if retry_at>t:
+                return jsonify(error='시간당 최대 10회 발송 가능합니다.' if len(attempts)>=SMS_HOURLY_LIMIT else '인증번호 재발송 대기 중입니다.',retry_after=math.ceil(retry_at-t)),429
+            next_retry_at=max(t+60, attempts[SMS_HOURLY_LIMIT-2]['issued']+3600 if len(attempts)>=SMS_HOURLY_LIMIT-1 else t)
             if c.execute('SELECT COUNT(*) FROM trial_sms_attempts').fetchone()[0]>=SMS_DAILY_LIMIT: return error('오늘의 인증 문자 발송 한도에 도달했습니다. 스튜디오에 문의해 주세요.',429)
             c.execute('INSERT INTO trial_sms_attempts VALUES(?,?)',(phone,t))
             c.execute('DELETE FROM trial_sms_challenges WHERE phone=?',(phone,))
@@ -340,11 +344,11 @@ def guest_trial_send():
         session.pop('trial_challenge',None)
         if not send_solapi_sms(phone,code):
             with db() as c: c.execute('DELETE FROM trial_sms_challenges WHERE id=?',(challenge,))
-            return error('인증번호를 발송하지 못했습니다. 잠시 후 다시 시도해 주세요.',502)
+            return jsonify(error='인증번호를 발송하지 못했습니다. 잠시 후 다시 시도해 주세요.',retry_after=max(0,math.ceil(next_retry_at-time.time())),challenge_invalidated=True),502
         with db() as c:
             c.execute('UPDATE trial_sms_challenges SET ready=1 WHERE id=?',(challenge,))
         session['trial_challenge']={'id':challenge,'version':POLICY_VERSION,'purpose':purpose,'binding':binding}
-        return jsonify(ok=True)
+        return jsonify(ok=True,expires_in=max(0,math.floor(t+300-time.time())),retry_after=max(0,math.ceil(next_retry_at-time.time())))
     except ValueError as e: return error(str(e))
     except Exception: return error('인증번호를 발송하지 못했습니다. 잠시 후 다시 시도해 주세요.',502)
 
