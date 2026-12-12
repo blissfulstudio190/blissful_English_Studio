@@ -1463,6 +1463,14 @@ if REVIEW_ENABLED:
 def studio_read(c,kind=None,owner=None):
     return [dict(json.loads(r['payload']),id=r['id'],kind=r['kind'],owner=r['owner'],created=r['created']) for r in c.execute('SELECT * FROM studio_items WHERE (? IS NULL OR kind=?) AND (? IS NULL OR owner=?) ORDER BY created DESC',(kind,kind,owner,owner))]
 
+def note_display_metadata(c,n):
+    b=c.execute('SELECT b.date,s.name FROM bookings b JOIN students s ON s.id=b.student_id WHERE b.id=? AND b.student_id=?',(n.get('booking'),n.get('owner'))).fetchone()
+    if b: n.update(student_name=b['name'],lesson_date=b['date'])
+    elif n.get('historical') is True:
+        owner=c.execute('SELECT name FROM students WHERE id=?',(n.get('owner'),)).fetchone()
+        if owner: n.update(student_name=owner['name'])
+    return n
+
 def studio_save(c,kind,owner,payload,ident=None):
     ident=ident or secrets.token_hex(16)
     c.execute('INSERT INTO studio_items VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload',(ident,kind,owner,json.dumps(payload,ensure_ascii=False),time.time()));return ident
@@ -1727,7 +1735,7 @@ def note_conversation():
             if not row or (not teacher and row['owner']!=a['id']): return error('Lesson note not found.',404)
             owner=row['owner']; target=c.execute('SELECT name FROM students WHERE id=?',(owner,)).fetchone()
             if not target: return error('Lesson note not found.',404)
-            n=dict(json.loads(row['payload']),id=ident,owner=owner)
+            n=note_display_metadata(c,dict(json.loads(row['payload']),id=ident,owner=owner))
             messages=[m for m in studio_read(c,'note_question',owner) if m.get('note_id')==ident]
             if request.method=='POST':
                 action=x.get('action')
@@ -1806,12 +1814,44 @@ def site_notification_center():
             rows=site_notice_rows(c,teacher,owner)
         return jsonify(items=rows,unread=sum(not r['read'] for r in rows))
 
+def save_historical_note(c,owner,name,x):
+    # No bookings, payment records, pass transactions or attendance counts are created.
+    if not isinstance(x.get('lesson_date'),str): raise ValueError('Choose a lesson date.')
+    d=date.fromisoformat(x['lesson_date'])
+    if d.isoformat()!=x['lesson_date'] or d>now().date() or d.year<1900: raise ValueError('Choose a past or current lesson date.')
+    start=studio_text(x,'lesson_start',5,required=False)
+    if start:
+        mins(start)
+        if datetime.fromisoformat(d.isoformat()+'T'+start).replace(tzinfo=KST)>now(): raise ValueError('Choose a past lesson time.')
+    ident=studio_text(x,'booking',100,required=False)
+    old=None
+    if ident:
+        old=next((r for r in studio_read(c,'note',owner) if r.get('historical') is True and r.get('booking')==ident),None)
+        if not old: raise ValueError('Historical lesson not found.')
+    else:
+        ident='historical_'+secrets.token_hex(16)
+    text=studio_text(x,'text',8000,required=False)
+    prev=studio_text(x,'hw_previous',4000,required=False)
+    assigned=studio_text(x,'hw_today',4000,required=False)
+    if not (text or prev or assigned or x.get('attachment')): raise ValueError('Enter lesson content or homework.')
+    title=studio_text(x,'title',160,required=False) or default_lesson_note_title(name,d.isoformat())
+    payload={'booking':ident,'historical':True,'student_name':name,'lesson_date':d.isoformat(),'lesson_start':start,'title':title,'text':text,'rich':clean_rich(x.get('rich')),'attachment':studio_attachment(x) or (old or {}).get('attachment'),'hw_previous':prev,'hw_today':assigned}
+    ident_note=studio_save(c,'note',owner,payload,old['id'] if old else None)
+    if 'teacher_private' in x:
+        private=studio_text(x,'teacher_private',8000,required=False)
+        prior=next((r for r in studio_read(c,'teacher_lesson_note',owner) if r.get('booking')==ident),None)
+        if private: studio_save(c,'teacher_lesson_note',owner,{'booking':ident,'text':private,'updated':time.time()},prior['id'] if prior else None)
+        elif prior: c.execute("DELETE FROM studio_items WHERE id=? AND kind='teacher_lesson_note' AND owner=?",(prior['id'],owner))
+    # Imported history is visible in My Notes, without sending a new-lesson alert.
+    return ident_note
+
 @app.get('/api/studio/workspace')
 def studio_workspace():
     with db() as c:
         a=student(c); teacher=auth()
         if not a and not teacher: return error('Sign in first.',401)
-        items=[r for r in studio_read(c,owner=None if teacher else a['id']) if r['kind'] not in ('message','wait','daily_marketing','note_question') and not (teacher and r['kind'] in ('vocab','scrap'))]; expire(c)
+        items=[r for r in studio_read(c,owner=None if teacher else a['id']) if r['kind'] not in ('message','wait','daily_marketing','note_question') and not (teacher and r['kind'] in ('vocab','scrap')) and not (not teacher and r['kind'] in ('teacher_lesson_note','learning_goal','teacher_profile_note'))]; expire(c)
+        items=[note_display_metadata(c,r) if r['kind']=='note' else r for r in items]
         return jsonify(items=items,students=[dict(r) for r in c.execute('SELECT id,name,email,phone FROM students ORDER BY name')] if teacher else [],adjustments=[dict(r) for r in c.execute('SELECT * FROM pass_adjustments ORDER BY created DESC')] if teacher else [],code=referral_code(c,a['id']) if a else None)
 
 @app.post('/api/studio/action')
@@ -1851,11 +1891,33 @@ def studio_action():
             elif act=='vocab_delete' and not teacher:
                 ident=studio_text(x,'id',100)
                 c.execute("DELETE FROM studio_items WHERE id=? AND owner=? AND kind='vocab'",(ident,owner))
+            elif act=='historical_note' and teacher:
+                save_historical_note(c,owner,target['name'],x)
+            elif act=='teacher_lesson_note' and teacher:
+                ident=studio_text(x,'booking',100)
+                b=c.execute("SELECT id FROM bookings WHERE id=? AND student_id=? AND status IN ('paid','demo','no_show','cancelled')",(ident,owner)).fetchone()
+                if not b and not any(r.get('historical') is True and r.get('booking')==ident for r in studio_read(c,'note',owner)): raise ValueError('Choose a valid lesson.')
+                old=next((r for r in studio_read(c,'teacher_lesson_note',owner) if r.get('booking')==ident),None)
+                text=studio_text(x,'text',8000,required=False)
+                if text: studio_save(c,'teacher_lesson_note',owner,{'booking':ident,'text':text,'updated':time.time()},old['id'] if old else None)
+                elif old: c.execute("DELETE FROM studio_items WHERE id=? AND kind='teacher_lesson_note' AND owner=?",(old['id'],owner))
+            elif act=='profile_note_add' and teacher:
+                text=studio_text(x,'text',8000)
+                studio_save(c,'teacher_profile_note',owner,{'text':text})
+            elif act=='profile_note_delete' and teacher:
+                ident=studio_text(x,'id',100)
+                c.execute("DELETE FROM studio_items WHERE id=? AND kind='teacher_profile_note' AND owner=?",(ident,owner))
+            elif act=='learning_goal_add' and teacher:
+                text=studio_text(x,'text',4000)
+                studio_save(c,'learning_goal',owner,{'text':text})
+            elif act=='learning_goal_delete' and teacher:
+                ident=studio_text(x,'id',100)
+                c.execute("DELETE FROM studio_items WHERE id=? AND kind='learning_goal' AND owner=?",(ident,owner))
             elif act=='note' and teacher:
                 ident=studio_text(x,'booking',100); b=c.execute("SELECT * FROM bookings WHERE id=? AND student_id=?",(ident,owner)).fetchone()
                 old=next((r for r in studio_read(c,'note',owner) if r['booking']==ident),None)
                 if not b or (b['status'] not in ('paid','demo') and not old): raise ValueError('Choose a valid lesson.')
-                note_id=studio_save(c,'note',owner,{'booking':ident,'title':studio_text(x,'title',160,required=False) or (old or {}).get('title') or default_lesson_note_title(target['name'], b['date']),'text':studio_text(x,'text',8000),'rich':clean_rich(x.get('rich')),'attachment':studio_attachment(x) or (old or {}).get('attachment')},old['id'] if old else None)
+                note_id=studio_save(c,'note',owner,{'booking':ident,'title':studio_text(x,'title',160,required=False) or (old or {}).get('title') or default_lesson_note_title(target['name'], b['date']),'text':studio_text(x,'text',8000,required=False),'rich':clean_rich(x.get('rich')),'attachment':studio_attachment(x) or (old or {}).get('attachment'),'student_name':target['name'],'lesson_date':b['date'],'hw_previous':studio_text(x,'hw_previous',4000,required=False) if 'hw_previous' in x else (old or {}).get('hw_previous',''),'hw_today':studio_text(x,'hw_today',4000,required=False) if 'hw_today' in x else (old or {}).get('hw_today','')},old['id'] if old else None)
                 if not old: queue_content_notification(c,'lesson_note_notice',note_id,owner)
             elif act=='manual' and teacher:
                 d=parse_date(x.get('date','')); n=int(x.get('duration',0)); s=x.get('start',''); t=mins(s)
