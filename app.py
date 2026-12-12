@@ -197,6 +197,9 @@ def init_schema(database):
     """)
     c.execute("CREATE TABLE IF NOT EXISTS content_notification_events(event_key TEXT PRIMARY KEY,kind TEXT NOT NULL,student_id TEXT NOT NULL,object_id TEXT NOT NULL,created REAL NOT NULL)")
     c.execute("CREATE INDEX IF NOT EXISTS content_notification_recent ON content_notification_events(created)")
+    c.execute("CREATE TABLE IF NOT EXISTS site_notification_reads(owner TEXT NOT NULL,event_key TEXT NOT NULL,PRIMARY KEY(owner,event_key))")
+    c.execute("CREATE TABLE IF NOT EXISTS site_reminders(event_key TEXT PRIMARY KEY,owner TEXT NOT NULL,title TEXT NOT NULL,detail TEXT NOT NULL,created REAL NOT NULL)")
+    c.execute("CREATE INDEX IF NOT EXISTS site_reminder_owner ON site_reminders(owner,created DESC)")
     c.execute("CREATE TABLE IF NOT EXISTS board_scrap_events(student_id TEXT NOT NULL,post_id TEXT NOT NULL,PRIMARY KEY(student_id,post_id))")
 
 init_schema(DB)
@@ -1012,10 +1015,44 @@ def review_policy(name):
     details=''.join('<div><b>'+escape(item['label'])+'</b> '+escape(item['value'])+'</div>' for item in public_business_details())
     notice='' if PUBLIC and POLICY_APPROVED else '<p class="notice">심사용 정책 안내 · 정식 운영 전 검토 및 확정 예정</p>'
     return ('''<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'''+title+''' | Blissful English Studio</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&amp;family=Noto+Sans+KR:wght@400;500;600;700&amp;display=swap"><style>
+/* Georgia stays regular even inside bold headings, buttons and mixed Korean/English text. */
+@font-face {
+  font-family: Georgia;
+  src: local("Georgia"), local("Georgia Regular"), local("Times New Roman"), local("Liberation Serif"), local("Noto Serif Regular");
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+0000-024F,U+0300-052F,U+1E00-1FFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2212;
+}
+@font-face {
+  font-family: Georgia;
+  src: local("Georgia Italic"), local("Georgia-Italic"), local("Times New Roman Italic"), local("Liberation Serif Italic"), local("Noto Serif Italic");
+  font-style: italic;
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+0000-024F,U+0300-052F,U+1E00-1FFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2212;
+}
 *{box-sizing:border-box}body{margin:0;background:#f8f4fb;color:#352b48;font:14px/1.85 Georgia,"Times New Roman","Liberation Serif","Noto Serif","Gowun Dodum","Noto Sans KR",serif}header img{display:block;width:100%;height:auto}main,footer{max-width:960px;margin:auto;padding:24px}h1{font-family:Georgia,"Times New Roman","Liberation Serif","Noto Serif","Gowun Dodum","Noto Sans KR",serif;font-size:clamp(28px,4vw,36px);font-weight:400;line-height:1.15;letter-spacing:-1px;margin:14px 0}a{color:#795ca7;text-decoration:none}a:hover{text-decoration:underline}nav{display:flex;gap:20px;flex-wrap:wrap;margin:10px 0 22px}nav a[aria-current]{font-weight:700;text-decoration:underline}.card{background:#fff;border:1px solid #e6dceb;border-radius:16px;padding:28px}.notice{font-size:12px;color:#776b82}.policy{white-space:pre-wrap;overflow-wrap:anywhere;word-break:keep-all;font:inherit;margin:0}footer{border-top:1px solid #e6dceb;font-size:11px;color:#776b82}.details{display:grid;grid-template-columns:1.35fr 1fr 1fr;gap:4px 18px}.details>div{overflow-wrap:anywhere}@media(max-width:620px){main,footer{padding:16px}.card{padding:18px}.details{grid-template-columns:1fr}}
 </style></head><body><header><a href="/"><img src="/static/top-banner.webp" alt="Blissful English Studio"></a></header><main><a href="'''+escape(back,quote=True)+'''">← 이전 화면으로 돌아가기</a><h1>'''+title+'</h1><nav>'+navigation+'</nav>'+notice+'<article class="card"><div class="policy">'+escape(content)+'</div></article></main><footer><div class="details">'+details+'</div><p>Blissful English Studio</p></footer></body></html>')
 
 REVIEW_HTML = r'''<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Blissful English Studio</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&amp;family=Noto+Sans+KR:wght@400;500;600;700&amp;display=swap"><style>
+/* Georgia stays regular even inside bold headings, buttons and mixed Korean/English text. */
+@font-face {
+  font-family: Georgia;
+  src: local("Georgia"), local("Georgia Regular"), local("Times New Roman"), local("Liberation Serif"), local("Noto Serif Regular");
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+0000-024F,U+0300-052F,U+1E00-1FFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2212;
+}
+@font-face {
+  font-family: Georgia;
+  src: local("Georgia Italic"), local("Georgia-Italic"), local("Times New Roman Italic"), local("Liberation Serif Italic"), local("Noto Serif Italic");
+  font-style: italic;
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+0000-024F,U+0300-052F,U+1E00-1FFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2212;
+}
 *{box-sizing:border-box}body{margin:0;background:#f8f4fb;color:#352b48;font:16px/1.65 Georgia,"Times New Roman","Liberation Serif","Noto Serif","Gowun Dodum","Noto Sans KR",serif}header img{display:block;width:100%;height:auto}main,footer{max-width:1080px;margin:auto;padding:24px}h1,h2{font-family:Georgia,"Times New Roman","Liberation Serif","Noto Serif","Gowun Dodum","Noto Sans KR",serif;font-weight:400;line-height:1.2}h1{font-size:clamp(30px,4vw,44px);margin:12px 0}h2{font-size:26px;margin:0 0 16px}.intro{margin:12px 0 26px}.card{background:white;border:1px solid #e6dceb;border-radius:16px;padding:24px;margin-bottom:20px}table{width:100%;border-collapse:collapse;text-align:center}th,td{padding:12px 6px;border-bottom:1px solid #eee7f2}th{font-weight:600}tbody tr:nth-child(1) th{background:#fff5df}tbody tr:nth-child(2) th{background:#dcefe8}tbody tr:nth-child(3) th{background:#dceafa}.trial{background:#fff0df;border-radius:12px;padding:14px;margin-top:20px}a{color:#795ca7}small{color:#716780}dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 16px;font-size:14px}dd{margin:0;overflow-wrap:anywhere}dt{font-weight:600}.notice{background:#eee6f5;padding:12px 16px;border-radius:10px;color:#5d4776}footer{border-top:1px solid #e6dceb}nav{display:flex;gap:18px;flex-wrap:wrap;margin:12px 0}@media(max-width:500px){main,footer{padding:16px}.card{padding:16px}th,td{font-size:13px}dl{grid-template-columns:1fr;gap:2px}dd{margin-bottom:8px}}
 .intro>p:not(.notice){font-family:Georgia,"Times New Roman","Liberation Serif","Noto Serif","Gowun Dodum","Noto Sans KR",serif;font-size:18px;line-height:1.9;word-break:keep-all}
 footer{padding-top:12px;padding-bottom:22px;color:#716780}footer h2{font-size:12px;color:#5d4776;margin:0 0 6px}footer small{font-family:Georgia,"Times New Roman","Liberation Serif","Noto Serif","Gowun Dodum","Noto Sans KR",serif;font-size:11px;display:block;margin-top:10px}
@@ -1646,12 +1683,12 @@ def note_conversation():
             if request.method=='POST':
                 action=x.get('action')
                 if action=='read':
-                    if not teacher: return error('Teacher sign-in required.',403)
                     ids=x.get('ids',[])
                     if not isinstance(ids,list) or len(ids)>1000 or not all(isinstance(i,str) for i in ids): raise ValueError('Invalid message IDs.')
                     for m in messages:
-                        if m['id'] in ids and m.get('sender')=='student' and not m.get('teacher_read'):
-                            payload={k:v for k,v in m.items() if k not in ('id','kind','owner','created')}; payload['teacher_read']=True
+                        field='teacher_read' if teacher else 'student_read'
+                        if m['id'] in ids and m.get('sender')==('student' if teacher else 'teacher') and not m.get(field):
+                            payload={k:v for k,v in m.items() if k not in ('id','kind','owner','created')}; payload[field]=True
                             studio_save(c,'note_question',owner,payload,m['id'])
                 elif action=='send':
                     text=studio_text(x,'text',3000)
@@ -1659,14 +1696,66 @@ def note_conversation():
                     if len(messages)>=500: return error('이 수업 일지의 메시지 한도에 도달했습니다.',409)
                     if throttled('lesson_question'): return error('Please try again in a few minutes.',429)
                     prefs=c.execute('SELECT email,push FROM teacher_question_preferences WHERE id=1').fetchone()
-                    message_id=studio_save(c,'note_question',owner,{'note_id':ident,'text':text,'sender':'teacher' if teacher else 'student','teacher_read':bool(teacher),'notify_email':bool(not teacher and prefs['email']),'notify_push':bool(not teacher and prefs['push'])})
+                    message_id=studio_save(c,'note_question',owner,{'note_id':ident,'text':text,'sender':'teacher' if teacher else 'student','teacher_read':bool(teacher),'student_read':not teacher,'notify_email':bool(not teacher and prefs['email']),'notify_push':bool(not teacher and prefs['push'])})
                     if teacher: queue_content_notification(c,'lesson_reply_notice',message_id,owner=owner)
                 else: raise ValueError('Invalid action.')
                 c.commit()
                 return jsonify(ok=True)
             messages.sort(key=lambda m:(m['created'],m['id']))
-            return jsonify(note=n,student_name=target['name'],messages=[{k:m[k] for k in ('id','text','sender','created','teacher_read')} for m in messages])
+            return jsonify(note=n,student_name=target['name'],messages=[{**{k:m[k] for k in ('id','text','sender','created','teacher_read')},'student_read':bool(m.get('student_read'))} for m in messages])
     except (ValueError,TypeError,KeyError) as e: return error(str(e))
+
+
+# Authenticated, on-site notification center. External delivery choices are unchanged.
+def site_notice_rows(c, teacher, owner):
+    rows=[]
+    notes={r['id']:r for r in studio_read(c,'note',None if teacher else owner)}
+    names={r['id']:r['name'] for r in c.execute('SELECT id,name FROM students')} if teacher else {}
+    for m in studio_read(c,'note_question',None if teacher else owner):
+        n=notes.get(m.get('note_id'))
+        if not n or n['owner']!=m['owner'] or m.get('sender')!=('student' if teacher else 'teacher'): continue
+        if teacher and m['owner'] not in names: continue
+        rows.append(dict(id='qa:'+m['id'],title='새로운 수업 일지 질문' if teacher else 'Karen의 답변이 도착했어요',detail=((names[m['owner']]+' · ') if teacher else '')+(n.get('title') or 'Lesson notes'),created=m['created'],read=bool(m.get('teacher_read' if teacher else 'student_read')),target='note',note_id=n['id']))
+    if not teacher:
+        reads={r[0] for r in c.execute('SELECT event_key FROM site_notification_reads WHERE owner=?',(owner,))}
+        for r in c.execute('SELECT * FROM content_notification_events WHERE student_id=? ORDER BY created DESC LIMIT 250',(owner,)):
+            kind=r['kind']; obj=r['object_id']
+            if kind=='lesson_reply_notice' or kind not in CONTENT_NOTIFICATION_TEXT or not content_notification_allowed(c,r): continue
+            title,detail=CONTENT_NOTIFICATION_TEXT[kind]
+            target={'lesson_note_notice':'note','student_board_notice':'board','beatitudes_notice':'daily','promotion_notice':'daily','payment_notice':'profile','refund_notice':'profile'}.get(kind,'board')
+            if kind=='comment_reply_notice':
+                comment=c.execute('SELECT post_id FROM board_comments WHERE id=?',(obj,)).fetchone()
+                if comment and comment['post_id'].startswith('daily:'): target='daily'
+            rows.append(dict(id=r['event_key'],title=title,detail=detail,created=r['created'],read=r['event_key'] in reads,target=target,note_id=obj if target=='note' else ''))
+        for r in c.execute('SELECT * FROM site_reminders WHERE owner=? ORDER BY created DESC LIMIT 100',(owner,)):
+            key=r['event_key']; target='profile' if key.startswith(('reward:','expiry:','low:','renewal:')) else 'booking'
+            rows.append(dict(id=key,title=r['title'],detail=r['detail'],created=r['created'],read=key in reads,target=target,note_id=''))
+    return sorted(rows,key=lambda r:(r['created'],r['id']),reverse=True)[:100]
+
+@app.route('/api/studio/notification-center',methods=['GET','POST'])
+def site_notification_center():
+    if review_request(): return error('Unavailable in review mode.',403)
+    with db() as c:
+        teacher=auth(); a=student(c)
+        if not teacher and (not a or a['guest_trial']): return error('Member sign-in required.',403)
+        owner='__teacher__' if teacher else a['id']
+        if request.method=='POST': c.execute('BEGIN IMMEDIATE')
+        rows=site_notice_rows(c,teacher,owner)
+        if request.method=='POST':
+            ids=body().get('ids')
+            if not isinstance(ids,list) or len(ids)>100 or not all(isinstance(i,str) for i in ids): return error('Invalid notification IDs.')
+            wanted=set(ids)
+            for r in rows:
+                if r['id'] not in wanted or r['read']: continue
+                if r['id'].startswith('qa:'):
+                    row=c.execute("SELECT * FROM studio_items WHERE id=? AND kind='note_question'",(r['id'][3:],)).fetchone()
+                    if row:
+                        payload=json.loads(row['payload']); payload['teacher_read' if teacher else 'student_read']=True
+                        studio_save(c,'note_question',row['owner'],payload,row['id'])
+                else: c.execute('INSERT OR IGNORE INTO site_notification_reads VALUES(?,?)',(owner,r['id']))
+            c.commit()
+            rows=site_notice_rows(c,teacher,owner)
+        return jsonify(items=rows,unread=sum(not r['read'] for r in rows))
 
 @app.get('/api/studio/workspace')
 def studio_workspace():
@@ -1978,6 +2067,11 @@ def dispatch_notifications():
                 c.execute('UPDATE notification_log SET state=? WHERE event_key=?',('sent' if ok else 'failed_or_uncertain',event_key))
                 sent+=int(ok);failed+=int(not ok)
         candidates=notification_events(c,current)
+        # Preserve scheduled/transactional notices for the signed-in website inbox, once per event.
+        for key,email,subject,content in candidates:
+            if key.startswith('content:'): continue
+            account=c.execute('SELECT id FROM students WHERE email=? AND verified=1',(email,)).fetchone()
+            if account: c.execute('INSERT OR IGNORE INTO site_reminders VALUES(?,?,?,?,?)',(key,account['id'],subject,content,current.timestamp()))
         for key,email,subject,content in candidates:
             if claimed>=10: break
             preference=('booking_hour_reminder' if key.startswith('hourreminder:') else 'slot_notice' if key.startswith('slotwatch:') else 'booking_reminder' if key.startswith('reminder:') else 'renewal_reminder' if key.startswith(('low:','expiry:','renewal:')) else 'admin_change_reminder' if key.startswith('adminchange:') else None)
