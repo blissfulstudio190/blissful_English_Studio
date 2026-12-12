@@ -8,7 +8,7 @@ from email.message import EmailMessage
 from pathlib import Path
 from urllib.parse import urlsplit, urlencode
 from collections import defaultdict, deque
-from datetime import datetime, date, timedelta
+from datetime import datetime, date, timedelta, timezone
 from zoneinfo import ZoneInfo
 from contextlib import contextmanager
 from urllib.request import Request, urlopen
@@ -85,11 +85,14 @@ if PUBLIC and len(SESSION_KEY)<32: raise RuntimeError('Set a persistent random S
 app.secret_key=SESSION_KEY or secrets.token_hex(32)
 app.config.update(SESSION_COOKIE_HTTPONLY=True,SESSION_COOKIE_SAMESITE='Lax',SESSION_COOKIE_SECURE=(PUBLIC or STAGING),PERMANENT_SESSION_LIFETIME=timedelta(hours=12))
 # Optional SMS possession verification; not a carrier-backed legal identity check.
-BREVO_SMS_SENDER=os.environ.get('BREVO_SMS_SENDER','').strip()
-# Reuse the existing server-only Brevo key unless a dedicated SMS key is set.
-BREVO_SMS_API_KEY=os.environ.get('BREVO_SMS_API_KEY','').strip() or BREVO_API_KEY
+SOLAPI_API_KEY=os.environ.get('SOLAPI_API_KEY','').strip()
+SOLAPI_API_SECRET=os.environ.get('SOLAPI_API_SECRET','').strip()
+SOLAPI_SENDER_NUMBER=re.sub(r'[\s-]','',os.environ.get('SOLAPI_SENDER_NUMBER','').strip())
+if re.fullmatch(r'\+8210[0-9]{8}',SOLAPI_SENDER_NUMBER):
+    SOLAPI_SENDER_NUMBER='0'+SOLAPI_SENDER_NUMBER[3:]
+SOLAPI_READY=bool(SOLAPI_API_KEY and SOLAPI_API_SECRET and re.fullmatch(r'0[0-9]{8,10}',SOLAPI_SENDER_NUMBER))
 SMS_DAILY_LIMIT=50  # Rolling 24-hour cap across all recipients, including failed sends.
-GUEST_TRIAL_ENABLED=os.environ.get('GUEST_TRIAL_ENABLED')=='1' and bool(BREVO_SMS_API_KEY and SESSION_KEY and len(SESSION_KEY)>=32 and re.fullmatch(r'(?:[A-Za-z0-9]{3,11}|[0-9]{12,15})',BREVO_SMS_SENDER))
+GUEST_TRIAL_ENABLED=os.environ.get('GUEST_TRIAL_ENABLED')=='1' and bool(SOLAPI_READY and SESSION_KEY and len(SESSION_KEY)>=32)
 ATTEMPTS=defaultdict(deque)
 def throttled(kind):
     q=ATTEMPTS[(kind,request.remote_addr)]; t=time.monotonic()
@@ -252,17 +255,36 @@ def sms_digest(challenge, phone, code):
     # Keyed hash prevents offline guessing of six-digit codes from the database.
     return hmac.new(SESSION_KEY.encode(), f'guest-sms:{challenge}:{phone}:{code}'.encode(), hashlib.sha256).hexdigest()
 
-def send_brevo_sms(phone, code):
-    payload={'sender':BREVO_SMS_SENDER,'recipient':phone,'content':f'[Blissful Studio] 인증번호는 {code}입니다. 5분 이내에 입력해 주세요.','type':'transactional','unicodeEnabled':True}
-    req=Request('https://api.brevo.com/v3/transactionalSMS/send',data=json.dumps(payload,ensure_ascii=False).encode('utf-8'),headers={'api-key':BREVO_SMS_API_KEY,'Content-Type':'application/json','Accept':'application/json'},method='POST')
+def send_solapi_sms(phone, code):
+    # Only the existing verification workflow may call this sender. Never send from /review.
+    if not GUEST_TRIAL_ENABLED or review_request(): return False
     try:
+        recipient='0'+trial_phone(phone)[3:]
+        if not re.fullmatch(r'[0-9]{6}',str(code)): return False
+        timestamp=datetime.now(timezone.utc).isoformat(timespec='milliseconds').replace('+00:00','Z')
+        salt=secrets.token_hex(16)
+        signature=hmac.new(SOLAPI_API_SECRET.encode(),(timestamp+salt).encode(),hashlib.sha256).hexdigest()
+        authorization=f'HMAC-SHA256 apiKey={SOLAPI_API_KEY}, date={timestamp}, salt={salt}, signature={signature}'
+        # Keep the verification message within the 90-byte SMS limit, even as UTF-8.
+        text=f'[Blissful Studio] 인증번호: {code} (5분 이내 입력)'
+        payload={'messages':[{'from':SOLAPI_SENDER_NUMBER,'to':recipient,'country':'82','type':'SMS','text':text}]}
+        req=Request('https://api.solapi.com/messages/v4/send-many/detail',data=json.dumps(payload,ensure_ascii=False).encode('utf-8'),headers={'Authorization':authorization,'Content-Type':'application/json','Accept':'application/json'},method='POST')
         with urlopen(req,timeout=15) as response:
             result=json.loads(response.read(65536))
-            return response.status==201 and bool(result.get('messageId'))
+            if not isinstance(result,dict): return False
+            accepted=result.get('messageList'); failed=result.get('failedMessageList')
+            if (200<=response.status<300 and isinstance(accepted,list) and len(accepted)==1
+                and isinstance(accepted[0],dict) and isinstance(failed,list) and not failed
+                and str(accepted[0].get('statusCode'))=='2000' and accepted[0].get('messageId')):
+                return True  # Accepted by SOLAPI, not proof of delivery to the device.
+            # Never log recipient, message body, OTP or credentials.
+            status=(failed[0].get('statusCode') if isinstance(failed,list) and failed and isinstance(failed[0],dict) else None)
+            status=str(status)
+            app.logger.warning('SOLAPI SMS not accepted: status %s',status if re.fullmatch(r'[0-9]{4}',status) else 'unknown')
     except HTTPError as exc:
-        app.logger.warning('Brevo SMS API failed: HTTP %s (details withheld)',exc.code)
+        app.logger.warning('SOLAPI SMS API failed: HTTP %s (details withheld)',exc.code)
     except (OSError,ValueError,TypeError) as exc:
-        app.logger.warning('Brevo SMS API failed: %s (details withheld)',type(exc).__name__)
+        app.logger.warning('SOLAPI SMS API failed: %s (details withheld)',type(exc).__name__)
     return False
 
 @app.post('/api/guest-trial/send')
@@ -293,7 +315,7 @@ def guest_trial_send():
             c.execute('DELETE FROM trial_sms_challenges WHERE phone=?',(phone,))
             c.execute('INSERT INTO trial_sms_challenges(id,phone,digest,expires) VALUES(?,?,?,?)',(challenge,phone,sms_digest(challenge,phone,code),t+300));c.commit()
         session.pop('trial_challenge',None)
-        if not send_brevo_sms(phone,code):
+        if not send_solapi_sms(phone,code):
             with db() as c: c.execute('DELETE FROM trial_sms_challenges WHERE id=?',(challenge,))
             return error('인증번호를 발송하지 못했습니다. 잠시 후 다시 시도해 주세요.',502)
         with db() as c:
