@@ -554,7 +554,7 @@ def staging_access():
         return None
     if REVIEW_MODE and request.method in ('GET','HEAD') and request.endpoint in SEO_ENDPOINTS:
         return None
-    if REVIEW_MODE and request.method in ('GET','HEAD') and request.path in ('/','/static/top-banner.webp','/static/teacher-karen.webp','/review-policy/privacy','/review-policy/terms','/review-policy/refund','/policy/privacy','/policy/terms','/policy/refund'):
+    if REVIEW_MODE and request.method in ('GET','HEAD') and request.path in ('/','/static/top-banner.webp','/static/teacher-karen.webp','/static/blissful-icon-192.png','/review-policy/privacy','/review-policy/terms','/review-policy/refund','/policy/privacy','/policy/terms','/policy/refund'):
         return None
     if review_request(): return None
     credentials=request.authorization
@@ -2412,75 +2412,81 @@ def seo_path(p): return '/public/'+p['section']+'/'+quote(p['id'],safe='')
 def seo_summary(p): return ' '.join((p.get('expression','')+' '+p['content']).split())[:155]
 def seo_date(value): return datetime.fromtimestamp(value,KST).date().isoformat()
 
-def seo_html(title,description,path,body):
+def seo_shared_rows(section, ident=None):
+    rows=[]
+    with db(DB) as c:
+        if section=='student-board':
+            sql="SELECT id,title,content,category,pinned,created,updated,visibility,shareable,rich FROM board_posts WHERE visibility='public'"
+            if ident is not None: sql+=' AND id=?'
+            for r in c.execute(sql, (ident,) if ident is not None else ()):
+                rows.append(dict(r,comments=[],scrapped=False,attachment=None))
+        elif section=='beatitudes':
+            sql="SELECT id,payload,created FROM studio_items WHERE kind='daily_marketing' AND owner='public_marketing'"
+            if ident is not None: sql+=' AND id=?'
+            for r in c.execute(sql,(ident,) if ident is not None else ()):
+                try: p=json.loads(r['payload'])
+                except (ValueError,TypeError): continue
+                if not isinstance(p,dict) or p.get('published') is not True: continue
+                rows.append(dict(id=r['id'],created=r['created'],published=True,comments=[],attachment=None,
+                    shareable=p.get('shareable',True),promotion=p.get('promotion',False),cta=p.get('cta',False),
+                    **{k:str(p.get(k) or '') for k in ('title','content','category','expression','url','source','rich')}))
+    return sorted(rows,key=lambda r:(bool(r.get('pinned')),r['created']),reverse=True)
+
+def seo_shared_html(title,description,path,section,ident=None):
+    # Reuse the exact regular site template, including styles, navigation and About tabs.
+    # No private API is made public, even while the payment-review site is active.
+    template=Path(app.root_path)/app.static_folder/'index.html'
+    if not template.is_file(): template=Path(app.root_path)/'index.html'
+    page=template.read_text(encoding='utf-8')
+    rows=seo_shared_rows(section,ident)
+    if ident is not None and not rows: abort(404)
+    view={'beatitudes':'dailyBeatitudes','student-board':'board','about':'about'}[section]
     e=escape
-    head='<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+e(title)+'</title><meta name="description" content="'+e(description,quote=True)+'"><link rel="canonical" href="'+e(seo_origin()+path,quote=True)+'"><link rel="alternate" type="application/rss+xml" title="Blissful English Studio" href="/rss.xml"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&display=swap">'
-    style='''<style>
-:root{--ink:#352b48;--muted:#716780;--purple:#795ca7;--line:#e8dff2;--paper:#f6f0fc}*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.65 Georgia,"Gowun Dodum",serif}a{color:var(--purple)}header{background:#fff}header .banner{display:block;width:100%;background:#fbf0e9}header .banner img{display:block;width:100%;height:auto;aspect-ratio:10/1;object-fit:contain}nav{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 10px;background:#f8f4fb;border-bottom:1px solid var(--line)}nav a{display:inline-flex;align-items:center;justify-content:center;min-height:32px;padding:5px 12px;background:white;border:1px solid var(--line);border-radius:8px;text-decoration:none;font-size:13px}nav a:hover,nav a[aria-current=page]{background:var(--purple);color:white}nav .right{margin-left:auto}main{max-width:1140px;margin:18px auto;padding:0 18px 26px;min-height:48vh}h1,h2,h3{font-weight:400;line-height:1.4;margin:0 0 12px}h1{font-size:28px}h2{font-size:21px}p{margin:8px 0}article,.card{background:white;border:1px solid var(--line);border-radius:16px;padding:20px;margin:12px 0;overflow-wrap:anywhere}small,.muted{color:var(--muted)}.category{display:inline-block;background:#f1e7fa;color:var(--purple);border-radius:16px;padding:3px 10px;margin-right:8px}.content{white-space:pre-wrap;overflow-wrap:anywhere}.post-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:20px;align-items:start;margin-top:12px}.post-layout.has-media{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)}.post-copy,.post-preview{min-width:0}.post-preview{background:#faf7fd;border:1px solid var(--line);border-radius:12px;padding:10px}.post-preview iframe{width:100%;aspect-ratio:16/9;border:0;border-radius:9px;background:#fff;display:block}.post-preview iframe.vertical{height:clamp(360px,55vw,540px);aspect-ratio:auto}.post-preview a{display:block;text-align:center;font-size:13px;margin-top:8px}.expression{font-size:19px;color:var(--purple)}.read-more{display:inline-block;margin-top:12px}.about-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}.portrait{display:block;width:100%;max-width:230px;margin:12px auto;border-radius:12px}.credentials{display:flex;gap:6px;flex-wrap:wrap}.credentials span{background:#f4eef9;padding:4px 9px;border-radius:9px;font-size:12px}table{border-collapse:collapse;width:100%;font-size:13px}th,td{border-bottom:1px solid var(--line);padding:8px 4px;text-align:left}footer{text-align:center;padding:18px;background:white;color:var(--muted);font-size:12px;border-top:1px solid var(--line)}.policy-links{display:flex;justify-content:center;flex-wrap:wrap;gap:14px;margin:9px 0}.business-footer{max-width:1100px;margin:12px auto 0;text-align:left;border-top:1px solid var(--line);padding-top:12px}.business-footer h2{font-size:13px}.business-footer dl{display:grid;grid-template-columns:1.35fr 1fr 1fr;gap:6px 18px;margin:0;font-size:11px}.business-footer dl>div{display:flex;gap:8px;align-items:baseline;overflow-wrap:anywhere}.business-footer dt{color:var(--muted);flex:none}.business-footer dd{margin:0;color:var(--ink)}.business-footer [data-field="상호명"]{grid-column:1;grid-row:1}.business-footer [data-field="사업장 주소"]{grid-column:1;grid-row:2}.business-footer [data-field="사업자등록번호"]{grid-column:2;grid-row:1}.business-footer [data-field="대표자명"]{grid-column:2;grid-row:2}.business-footer [data-field="전화번호"]{grid-column:3;grid-row:1}.business-footer [data-field="이메일"]{grid-column:3;grid-row:2}@media(max-width:700px){main{padding:0 12px 20px}article,.card{padding:15px}.post-layout.has-media,.about-grid{grid-template-columns:minmax(0,1fr)}nav{gap:4px;padding:5px}nav a{font-size:12px;padding:5px 8px}nav .right{margin-left:0}.business-footer dl{grid-template-columns:1fr}.business-footer dl>div[data-field]{grid-column:auto;grid-row:auto}header .banner img{aspect-ratio:auto}.post-preview iframe.vertical{max-width:420px;margin:auto}}
-</style>'''
-    nav_items=[('/public/about','About Blissful Studio'),('/public/beatitudes','The Beatitudes'),('/public/student-board','Student Board')]
-    if not REVIEW_MODE: nav_items.append(('/?page=reviews','수강 후기'))
-    nav_items.append(('/','Availability · 예약가능시간' if not REVIEW_MODE else '홈페이지 · 수업 안내'))
-    if not REVIEW_MODE: nav_items.append(('/?page=login','Student login'))
-    nav=''.join('<a href="'+e(url,quote=True)+'"'+(' aria-current="page"' if path==url or (url in ('/public/beatitudes','/public/student-board') and path.startswith(url+'/')) else '')+'>'+e(label)+'</a>' for url,label in nav_items)
-    details=''.join('<div data-field="'+e(item['label'],quote=True)+'"><dt>'+e(item['label'])+'</dt><dd>'+e(item['value'])+'</dd></div>' for item in public_business_details())
-    policies=''.join('<a href="/policy/'+key+'">'+e(label)+'</a>' for key,label in POLICY_TITLES.items())
-    return Response('<!doctype html><html lang="ko"><head>'+head+style+'</head><body><header><a class="banner" href="/" aria-label="Blissful English Studio 홈"><img src="/static/top-banner.webp" alt="Blissful English Studio — 영어에 자신감을" width="2048" height="240"></a><nav aria-label="Main navigation">'+nav+'</nav></header><main>'+body+'</main><footer>Blissful English Studio · Personal English lessons<div class="policy-links">'+policies+'</div><section class="business-footer" aria-label="사업자 정보"><h2>Business information · 사업자 정보</h2><dl>'+details+'</dl></section></footer></body></html>',mimetype='text/html')
+    page=re.sub(r'<title>.*?</title>',lambda _: '<title>'+e(title)+'</title>',page,count=1,flags=re.S)
+    page=re.sub(r'<meta\s+name="description"[^>]*>', '',page,count=1)
+    page=re.sub(r'<link\s+rel="canonical"[^>]*>', '',page,count=1)
+    head='<meta name="description" content="'+e(description,quote=True)+'"><link rel="canonical" href="'+e(seo_origin()+path,quote=True)+'">'
+    page=page.replace('</head>',head+'</head>',1)
+    # Server-rendered visible content and crawlable links remain available without JavaScript.
+    page=page.replace('<section class="hidden" id="'+view+'">','<section id="'+view+'">',1)
+    if section!='about':
+        cards=[]
+        for r in rows:
+            link=e('/public/'+section+'/'+quote(r['id'],safe=''),quote=True)
+            cls='daily-post' if section=='beatitudes' else 'board-post'+(' pinned' if r.get('pinned') else '')
+            bodycls='daily-text' if section=='beatitudes' else 'board-content'
+            text=r['content'] if ident is not None else r['content'][:160]
+            cards.append('<article class="'+cls+'"><span class="pill">'+e(r['category'])+'</span><h3><a href="'+link+'">'+e(r['title'])+'</a></h3>'+('<p>'+e(r.get('expression',''))+'</p>' if r.get('expression') else '')+'<div class="'+bodycls+'">'+e(text)+'</div></article>')
+        marker='<div class="daily-grid" id="dailyPosts"></div>' if section=='beatitudes' else '<div aria-live="polite" id="boardPosts"></div>'
+        page=page.replace(marker,marker[:-6]+(''.join(cards) or '<p>아직 공개 게시글이 없습니다.</p>')+'</div>',1)
+    details=''.join('<div data-field="'+e(r['label'],quote=True)+'"><dt>'+e(r['label'])+'</dt><dd>'+e(r['value'])+'</dd></div>' for r in public_business_details())
+    page=page.replace('<section class="business-footer hidden" id="businessFooter"','<section class="business-footer" id="businessFooter"',1).replace('<dl id="businessDetails"></dl>','<dl id="businessDetails">'+details+'</dl>',1)
+    # Data is serialized as inert JSON, escaped against script termination.
+    payload=dict(view=view,section=section,post=ident,rows=rows,business=public_business_details(),review=REVIEW_MODE,
+        loginBase='/studio' if REVIEW_MODE else '/',trialEnabled=bool(GUEST_TRIAL_ENABLED and not REVIEW_MODE))
+    data=json.dumps(payload,ensure_ascii=True).replace('<','\\u003c').replace('>','\\u003e').replace('&','\\u0026')
+    page=page.replace('</head>','<script type="application/json" id="publicPageData">'+data+'</script></head>',1)
+    return Response(page,mimetype='text/html')
 
-
-def seo_media(p):
-    # Same supported providers and URL validation as the member board. No arbitrary iframe URLs.
-    from urllib.parse import parse_qs
-    candidates=[]
-    if p.get('url') and p.get('source'): candidates.append((p['source'],p['url']))
-    for url in re.findall(r'https://[^\s<>"\']+',p.get('content','')):
-        for provider in ('YouTube','Instagram','TikTok'): candidates.append((provider,url.rstrip('.,)')))
-    for source,url in candidates:
-        if source not in ('YouTube','Instagram','TikTok'): continue
-        try: url=daily_url(source,url)
-        except (ValueError,TypeError): continue
-        u=urlsplit(url); parts=u.path.strip('/').split('/'); vertical=True
-        if source=='YouTube':
-            ident=parts[1] if parts[0]=='shorts' else parse_qs(u.query).get('v',[''])[0]
-            if not re.fullmatch(r'[A-Za-z0-9_-]{11}',ident): continue
-            embed='https://www.youtube-nocookie.com/embed/'+ident+'?autoplay=0'; vertical=parts[0]=='shorts'
-        elif source=='Instagram': embed=url.rstrip('/')+'/embed/'
-        else: embed='https://www.tiktok.com/player/v1/'+parts[-1]+'?autoplay=0'
-        e=escape
-        return '<aside class="post-preview"><iframe'+(' class="vertical"' if vertical else '')+' src="'+e(embed,quote=True)+'" title="'+e(source+' 미리보기',quote=True)+'" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="encrypted-media; fullscreen; picture-in-picture; clipboard-write" allowfullscreen></iframe><a href="'+e(url,quote=True)+'" target="_blank" rel="noopener noreferrer">'+e(source)+'에서 원본 보기 ↗</a></aside>'
-    return ''
-
-
-def seo_post_card(p,full=False):
-    e=escape; media=seo_media(p); path=e(seo_path(p),quote=True)
-    heading='<h1>'+e(p['title'])+'</h1>' if full else '<h2><a href="'+path+'">'+e(p['title'])+'</a></h2>'
-    expression='<p class="expression">'+e(p['expression'])+'</p>' if p.get('expression') else ''
-    text=p['content'] if full else p['content'][:900]+('…' if len(p['content'])>900 else '')
-    more='' if full else '<a class="read-more" href="'+path+'">자세히 보기 →</a>'
-    return '<article><div><span class="category">'+e(p['category'])+'</span><small>'+seo_date(p['created'])+'</small></div><div class="post-layout'+(' has-media' if media else '')+'"><div class="post-copy">'+heading+expression+'<div class="content">'+e(text)+'</div>'+more+'</div>'+media+'</div></article>'
 
 @app.get('/public/about')
 def seo_about():
     if not seo_enabled(): abort(404)
-    rows=''.join(f'<tr><td>{n}분</td><td>{BUNDLE_PRICES[n,4]:,}원</td><td>{BUNDLE_PRICES[n,8]:,}원</td><td>4회권 {BUNDLE_EXPIRY_WEEKS[4]}주 / 8회권 {BUNDLE_EXPIRY_WEEKS[8]}주</td></tr>' for n in (25,50,100))
-    text='''<h1>About Blissful Studio</h1><div class="about-grid"><section class="card"><img class="portrait" src="/static/teacher-karen.webp" alt="Karen 소개 일러스트" width="230" height="230" loading="lazy"><h2>안녕하세요, Karen입니다.</h2><p>언어는 사람과 사람을 이어주는 소통의 다리입니다.</p><p>영어를 통해 서로의 마음을 잇고,<br>자신의 생각과 감정을 자유롭게 표현하며,<br>다른 사람을 이해하는 즐거움을 전해 드리는 것이<br>Blissful Studio가 함께 나누고 싶은 기쁨입니다.</p><p>편안한 분위기 속에서 함께 영어로 자신의 이야기를 해보세요.</p><div class="credentials"><span>University of Toronto · B.Sc.</span><span>University of London · LLB</span><span>TESOL Certificate</span></div></section><section class="card"><h2>수강권 안내 · VAT 포함</h2><table><thead><tr><th>수업 시간</th><th>4회권</th><th>8회권</th><th>유효기간</th></tr></thead><tbody>'''+rows+'''</tbody></table><p class="muted">유효기간은 결제 완료일부터 계산됩니다.</p><h2>수업 안내</h2><p>일상 영어회화, 비즈니스 영어, 오픽·토익스피킹, 영어 원서 읽기 등 원하는 주제로 수업을 진행합니다.</p><h3>체험 수업 · Trial lesson</h3><p>50분 체험 수업 24,000원 · 첫 이용 1회 · 유효기간 3주</p><p><a href="/">홈페이지 및 수업 안내 →</a></p><h3>FAQ</h3><details><summary>영어 초보자도 수업을 받을 수 있나요?</summary><p>네. 각 학생의 배워가는 과정의 단계와 목표에 맞춰 수업을 진행합니다.</p></details><details><summary>언제까지 예약하거나 변경할 수 있나요?</summary><p>수업 시작 5시간 전까지 예약하고, 시작 48시간 전까지 변경할 수 있습니다. 자세한 사항은 <a href="/policy/refund">환불규정</a>을 확인해 주세요.</p></details></section></div>'''
-    return seo_html('About Blissful Studio | Blissful English Studio',SEO_DESCRIPTION,'/public/about',text)
+    return seo_shared_html('About Blissful Studio | Blissful English Studio',SEO_DESCRIPTION,'/public/about','about')
 
 @app.get('/public/<section>')
 def seo_archive(section):
     if not seo_enabled() or section not in SEO_SECTIONS: abort(404)
-    posts=seo_posts(section); name=SEO_SECTIONS[section]
-    cards=''.join(seo_post_card(p) for p in posts)
-    return seo_html(name+' | Blissful English Studio',name+' 공개 게시글 · '+SEO_DESCRIPTION,'/public/'+section,'<h1>'+name+'</h1>'+(cards or '<p>아직 공개 게시글이 없습니다.</p>'))
+    name=SEO_SECTIONS[section]
+    return seo_shared_html(name+' | Blissful English Studio',name+' 공개 게시글 · '+SEO_DESCRIPTION,'/public/'+section,section)
 
 @app.get('/public/<section>/<ident>')
 def seo_article(section,ident):
     if not seo_enabled() or section not in SEO_SECTIONS: abort(404)
     posts=seo_posts(section,ident)
     if not posts: abort(404)
-    p=posts[0]; name=SEO_SECTIONS[section]
-    text=seo_post_card(p,full=True)+'<p><a href="/public/'+section+'">← 공개 게시글 목록</a></p>'
-    return seo_html(p['title']+' | '+name+' | Blissful English Studio',seo_summary(p),seo_path(p),text)
+    p=posts[0]
+    return seo_shared_html(p['title']+' | '+SEO_SECTIONS[section]+' | Blissful English Studio',seo_summary(p),seo_path(p),section,ident)
 
 @app.get('/sitemap.xml')
 def seo_sitemap():
