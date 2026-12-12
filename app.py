@@ -115,7 +115,7 @@ def db(database=None):
     c=sqlite3.connect(database or (REVIEW_DB if review_request() else DB),timeout=15,isolation_level=None); c.row_factory=sqlite3.Row; c.execute('PRAGMA busy_timeout=15000'); c.create_function('audit_actor',0,lambda: ('admin' if session.get('teacher') is True else 'student' if session.get('student_id') else 'system') if has_request_context() else 'system')
     try: yield c
     finally: c.close()
-NEW_NOTIFICATION_KINDS=('student_board_notice', 'beatitudes_notice', 'lesson_note_notice', 'lesson_reply_notice', 'comment_reply_notice', 'promotion_notice', 'payment_notice', 'refund_notice')
+NEW_NOTIFICATION_KINDS=('student_board_notice', 'beatitudes_notice', 'lesson_note_notice', 'lesson_reply_notice', 'comment_reply_notice', 'promotion_notice', 'payment_notice', 'refund_notice', 'review_available_notice')
 NOTIFICATION_KINDS=('booking_reminder', 'renewal_reminder', 'admin_change_reminder','slot_notice')+NEW_NOTIFICATION_KINDS
 NOTIFICATION_CHANNEL_KEYS=tuple(k+'_'+ch for k in NOTIFICATION_KINDS for ch in ('email','push'))
 
@@ -239,7 +239,7 @@ def auth(): return not review_request() and not session.get('review_scope') and 
 
 def student(c):
     if bool(session.get('review_scope')) != bool(review_request()): return None
-    r=c.execute('SELECT id,name,email,phone,verified,session_version,policy_version,avatar,phone_verified,username,booking_reminder,renewal_reminder,email_notifications,push_notifications,admin_change_reminder,booking_reminder_email,booking_reminder_push,renewal_reminder_email,renewal_reminder_push,admin_change_reminder_email,admin_change_reminder_push,student_board_notice,student_board_notice_email,student_board_notice_push,beatitudes_notice,beatitudes_notice_email,beatitudes_notice_push,lesson_note_notice,lesson_note_notice_email,lesson_note_notice_push,lesson_reply_notice,lesson_reply_notice_email,lesson_reply_notice_push,slot_notice,slot_notice_email,slot_notice_push,comment_reply_notice,comment_reply_notice_email,comment_reply_notice_push,promotion_notice,promotion_notice_email,promotion_notice_push,payment_notice,payment_notice_email,payment_notice_push,refund_notice,refund_notice_email,refund_notice_push,watch_date,watch_start,watch_duration,watch_token, (substr(id,1,11)="trialguest_") AS guest_trial FROM students WHERE id=?',(session.get('student_id'),)).fetchone()
+    r=c.execute('SELECT id,name,email,phone,verified,session_version,policy_version,avatar,phone_verified,username,booking_reminder,renewal_reminder,email_notifications,push_notifications,admin_change_reminder,booking_reminder_email,booking_reminder_push,renewal_reminder_email,renewal_reminder_push,admin_change_reminder_email,admin_change_reminder_push,student_board_notice,student_board_notice_email,student_board_notice_push,beatitudes_notice,beatitudes_notice_email,beatitudes_notice_push,lesson_note_notice,lesson_note_notice_email,lesson_note_notice_push,lesson_reply_notice,lesson_reply_notice_email,lesson_reply_notice_push,slot_notice,slot_notice_email,slot_notice_push,comment_reply_notice,comment_reply_notice_email,comment_reply_notice_push,promotion_notice,promotion_notice_email,promotion_notice_push,payment_notice,payment_notice_email,payment_notice_push,refund_notice,refund_notice_email,refund_notice_push,review_available_notice,review_available_notice_email,review_available_notice_push,watch_date,watch_start,watch_duration,watch_token, (substr(id,1,11)="trialguest_") AS guest_trial FROM students WHERE id=?',(session.get('student_id'),)).fetchone()
     if not r or r['session_version']!=session.get('student_version',0) or (PUBLIC and not r['verified']): return None
     return r
 
@@ -1650,6 +1650,26 @@ def review_completed_booking(c, owner, ident):
     r=c.execute("SELECT * FROM bookings WHERE id=? AND student_id=? AND status IN ('paid','demo')",(ident,owner)).fetchone()
     return r if r and r['date']+'T'+r['end']<=now().strftime('%Y-%m-%dT%H:%M') else None
 
+def available_review_bookings(c, owner, current, recent_only=False):
+    # A real member sees their own ended, not-yet-reviewed confirmed bookings.
+    # External reminders are limited to the 24 hours following completion.
+    reviewed={r.get('booking') for r in studio_read(c,'review',owner)}
+    cutoff=(current-timedelta(days=1)).strftime('%Y-%m-%dT%H:%M')
+    until=current.strftime('%Y-%m-%dT%H:%M')
+    query="SELECT id,date,start,end,duration,status FROM bookings WHERE student_id=? AND status IN ('paid','demo') AND date||'T'||end<=?"
+    params=[owner,until]
+    if recent_only:
+        query+=" AND status='paid' AND date||'T'||end>=?"
+        params.append(cutoff)
+    for b in c.execute(query+' ORDER BY date DESC,end DESC,id DESC',params):
+        if b['id'] in reviewed: continue
+        try: ended=datetime.fromisoformat(b['date']+'T'+b['end']).replace(tzinfo=KST)
+        except (TypeError,ValueError): continue
+        yield b,ended.timestamp()
+
+def review_notice_key(owner,booking):
+    return 'content:review_available_notice:'+booking+':'+owner
+
 def review_reward_units(c,b):
     if DEMO or STAGING or REVIEW_MODE or CLIENT.startswith('test_') or not b or b['status']!='paid' or b['duration'] not in (25,50,100) or not b['pass_order']: return 0
     try:
@@ -1852,9 +1872,14 @@ def site_notice_rows(c, teacher, owner):
         rows.append(dict(id='qa:'+m['id'],title='새로운 수업 일지 질문' if teacher else 'Karen의 답변이 도착했어요',detail=((names[m['owner']]+' · ') if teacher else '')+(n.get('title') or 'Lesson notes'),created=m['created'],read=bool(m.get('teacher_read' if teacher else 'student_read')),target='note',note_id=n['id']))
     if not teacher:
         reads={r[0] for r in c.execute('SELECT event_key FROM site_notification_reads WHERE owner=?',(owner,))}
+        # In-site reminders are available even if external email/push is disabled.
+        # Reviewed, cancelled and no-show lessons disappear from the actionable inbox.
+        for b,ended in available_review_bookings(c,owner,now()):
+            key=review_notice_key(owner,b['id'])
+            rows.append(dict(id=key,title='수업 후기를 작성할 수 있어요',detail=f"{b['date']} {b['start']} · {b['duration']}분 수업의 솔직한 후기를 남겨주세요.",created=ended,read=key in reads,target='reviews',note_id=''))
         for r in c.execute('SELECT * FROM content_notification_events WHERE student_id=? ORDER BY created DESC LIMIT 250',(owner,)):
             kind=r['kind']; obj=r['object_id']
-            if kind=='lesson_reply_notice' or kind not in CONTENT_NOTIFICATION_TEXT or not content_notification_allowed(c,r): continue
+            if kind in ('lesson_reply_notice','review_available_notice') or kind not in CONTENT_NOTIFICATION_TEXT or not content_notification_allowed(c,r): continue
             title,detail=CONTENT_NOTIFICATION_TEXT[kind]
             target={'lesson_note_notice':'note','student_board_notice':'board','beatitudes_notice':'daily','promotion_notice':'daily','payment_notice':'profile','refund_notice':'profile'}.get(kind,'board')
             if kind=='comment_reply_notice':
@@ -1927,9 +1952,9 @@ def studio_workspace():
     with db() as c:
         a=student(c); teacher=auth()
         if not a and not teacher: return error('Sign in first.',401)
-        items=[r for r in studio_read(c,owner=None if teacher else a['id']) if r['kind'] not in ('message','wait','daily_marketing','note_question','review_gift') and not (teacher and r['kind'] in ('vocab','scrap')) and not (not teacher and r['kind'] in ('teacher_lesson_note','learning_goal','teacher_profile_note'))]; expire(c)
+        items=[r for r in studio_read(c,owner=None if teacher else a['id']) if r['kind'] not in ('message','wait','daily_marketing','note_question','review_gift') and not (teacher and r['kind'] in ('vocab','scrap')) and not (not teacher and r['kind'] in ('teacher_lesson_note','learning_goal','teacher_profile_note','teacher_level_history'))]; expire(c)
         items=[note_display_metadata(c,r) if r['kind']=='note' else r for r in items]
-        return jsonify(items=items,students=[dict(r) for r in c.execute('SELECT id,name,email,phone FROM students ORDER BY name')] if teacher else [],adjustments=[dict(r) for r in c.execute('SELECT * FROM pass_adjustments ORDER BY created DESC')] if teacher else [],code=referral_code(c,a['id']) if a else None)
+        return jsonify(items=items,students=[dict(r) for r in c.execute('SELECT id,name,email,phone,created FROM students ORDER BY name')] if teacher else [],adjustments=[dict(r) for r in c.execute('SELECT * FROM pass_adjustments ORDER BY created DESC')] if teacher else [],code=referral_code(c,a['id']) if a else None)
 
 @app.post('/api/studio/action')
 def studio_action():
@@ -1978,6 +2003,14 @@ def studio_action():
                 text=studio_text(x,'text',8000,required=False)
                 if text: studio_save(c,'teacher_lesson_note',owner,{'booking':ident,'text':text,'updated':time.time()},old['id'] if old else None)
                 elif old: c.execute("DELETE FROM studio_items WHERE id=? AND kind='teacher_lesson_note' AND owner=?",(old['id'],owner))
+            elif act=='student_level_set' and teacher:
+                level=studio_text(x,'level',20)
+                if level not in ('unassessed','A0','A1','A2','B1','B2','C1','C2'): raise ValueError('Invalid level.')
+                note=studio_text(x,'text',4000,required=False)
+                previous=next(iter(studio_read(c,'teacher_level_history',owner)),None)
+                old=(previous or {}).get('level','unassessed')
+                if old==level and not note: raise ValueError('Choose a different level or enter an assessment note.')
+                studio_save(c,'teacher_level_history',owner,{'level':level,'previous_level':old,'text':note})
             elif act=='profile_note_add' and teacher:
                 text=studio_text(x,'text',8000)
                 studio_save(c,'teacher_profile_note',owner,{'text':text})
@@ -2132,7 +2165,8 @@ CONTENT_NOTIFICATION_TEXT={
     'comment_reply_notice':('내 댓글에 답글이 달렸어요','게시판에서 답글을 확인해 주세요.'),
     'promotion_notice':('Blissful Studio 할인 및 이벤트 소식','The Beatitudes에서 새로운 소식을 확인해 주세요.'),
     'payment_notice':('수강권 결제가 완료됐어요','My Profile의 구매내역에서 확인해 주세요.'),
-    'refund_notice':('수강권 환불 처리가 완료됐어요','My Profile의 구매내역에서 확인해 주세요.')}
+    'refund_notice':('수강권 환불 처리가 완료됐어요','My Profile의 구매내역에서 확인해 주세요.'),
+    'review_available_notice':('수업 후기를 작성할 수 있어요','Student Reviews에서 완료한 수업의 후기를 남겨주세요.')}
 
 def queue_content_notification(c,kind,object_id,owner=None,exclude=None):
     if kind not in NEW_NOTIFICATION_KINDS: raise ValueError('Invalid notification kind.')
@@ -2145,6 +2179,7 @@ def queue_content_notification(c,kind,object_id,owner=None,exclude=None):
 
 def content_notification_allowed(c,r):
     kind,obj,owner=r['kind'],r['object_id'],r['student_id']
+    if kind=='review_available_notice': return any(b['id']==obj for b,_ in available_review_bookings(c,owner,now(),True))
     if kind=='student_board_notice': return bool(c.execute('SELECT 1 FROM board_posts WHERE id=?',(obj,)).fetchone())
     if kind=='beatitudes_notice': return daily_comment_access(c,obj,False)
     if kind=='lesson_note_notice': return bool(c.execute("SELECT 1 FROM studio_items WHERE id=? AND kind='note' AND owner=?",(obj,owner)).fetchone())
@@ -2165,7 +2200,7 @@ def content_notification_allowed(c,r):
 def notification_events(c, current):
     stamp=current.timestamp(); candidates=[]
     # Only confirmed, real bookings owned by a verified member with a real email.
-    users={r['id']:dict(r) for r in c.execute("SELECT id,email,watch_date,watch_start,watch_duration,watch_token,booking_reminder,renewal_reminder,admin_change_reminder,student_board_notice,beatitudes_notice,lesson_note_notice,lesson_reply_notice,slot_notice,comment_reply_notice,promotion_notice,payment_notice,refund_notice FROM students WHERE verified=1 AND email IS NOT NULL AND email<>''") if not r['id'].startswith('trialguest_') and r['id']!=REVIEW_ID and not r['email'].endswith('.invalid')}
+    users={r['id']:dict(r) for r in c.execute("SELECT id,email,watch_date,watch_start,watch_duration,watch_token,booking_reminder,renewal_reminder,admin_change_reminder,student_board_notice,beatitudes_notice,lesson_note_notice,lesson_reply_notice,slot_notice,comment_reply_notice,promotion_notice,payment_notice,refund_notice,review_available_notice FROM students WHERE verified=1 AND email IS NOT NULL AND email<>''") if not r['id'].startswith('trialguest_') and r['id']!=REVIEW_ID and not r['email'].endswith('.invalid')}
     def add(key,owner,subject,content,preference=None):
         if owner in users and (not preference or users[owner][preference]): candidates.append((key,users[owner]['email'],subject,content))
     for r in c.execute("SELECT id,student_id,date,start,end,duration,created FROM bookings WHERE status='paid' AND date>=? AND date<=?",(str(current.date()),str(current.date()+timedelta(days=90)))):
@@ -2214,6 +2249,13 @@ def notification_events(c, current):
     # Positive adjustments from studio_grant are recorded with the reward reason.
     for r in c.execute("SELECT id,student_id FROM pass_adjustments WHERE reason='Referral reward' AND delta>0 AND created>=?",(stamp-86400,)):
         add('reward:'+r['id'],r['student_id'],'친구 추천 보상이 지급됐어요','추천해 주셔서 감사합니다. 수강권 내역에서 보상을 확인해 주세요.')
+    # A stable per-booking event key shares the existing per-channel delivery log.
+    # Do not notify for old lessons, already-reviewed lessons or cancelled/no-show bookings.
+    for owner,u in users.items():
+        if not u['review_available_notice']: continue
+        for b,_ in available_review_bookings(c,owner,current,True):
+            subject,content=CONTENT_NOTIFICATION_TEXT['review_available_notice']
+            add(review_notice_key(owner,b['id']),owner,subject,content,'review_available_notice')
     for r in c.execute('SELECT * FROM content_notification_events WHERE created>=? AND created<=? ORDER BY created,event_key',(stamp-86400,stamp)):
         if r['kind'] in CONTENT_NOTIFICATION_TEXT and r['student_id'] in users and users[r['student_id']][r['kind']] and content_notification_allowed(c,r):
             subject,content=CONTENT_NOTIFICATION_TEXT[r['kind']]
@@ -2265,6 +2307,9 @@ def dispatch_notifications():
             preference=('booking_hour_reminder' if key.startswith('hourreminder:') else 'slot_notice' if key.startswith('slotwatch:') else 'booking_reminder' if key.startswith('reminder:') else 'renewal_reminder' if key.startswith(('low:','expiry:','renewal:')) else 'admin_change_reminder' if key.startswith('adminchange:') else None)
             if key.startswith('content:'): preference=key.split(':',3)[1]
             if preference and preference not in NOTIFICATION_KINDS: continue
+            if preference=='review_available_notice':
+                _,_,booking_id,owner_id=key.split(':',3)
+                if not content_notification_allowed(c,{'kind':preference,'object_id':booking_id,'student_id':owner_id}): continue
             account=c.execute('SELECT * FROM students WHERE email=? AND verified=1',(email,)).fetchone()
             if not account or (preference and not account[preference]): continue
             channels=[]
