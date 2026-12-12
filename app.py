@@ -6,14 +6,16 @@ from html import escape
 from html.parser import HTMLParser
 from email.message import EmailMessage
 from pathlib import Path
-from urllib.parse import urlsplit, urlencode
+from urllib.parse import urlsplit, urlencode, quote
+from xml.etree import ElementTree as ET
+from email.utils import formatdate
 from collections import defaultdict, deque
 from datetime import datetime, date, timedelta, timezone
 from zoneinfo import ZoneInfo
 from contextlib import contextmanager
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError
-from flask import Flask, request, jsonify, redirect, send_from_directory, session, has_request_context
+from flask import Flask, request, jsonify, redirect, send_from_directory, session, has_request_context, Response, abort
 
 def default_lesson_note_title(name, lesson_date):
     months = ('January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December')
@@ -550,6 +552,8 @@ def staging_health():
 def staging_access():
     if not STAGING or (request.path=='/healthz' and request.method in ('GET','HEAD')):
         return None
+    if REVIEW_MODE and request.method in ('GET','HEAD') and request.endpoint in SEO_ENDPOINTS:
+        return None
     if REVIEW_MODE and request.method in ('GET','HEAD') and request.path in ('/','/static/top-banner.webp','/review-policy/privacy','/review-policy/terms','/review-policy/refund','/policy/privacy','/policy/terms','/policy/refund'):
         return None
     if review_request(): return None
@@ -1008,6 +1012,10 @@ def board_delete():
 def headers(resp):
     if PUBLIC or STAGING: resp.headers['Strict-Transport-Security']='max-age=31536000'
     resp.headers['X-Content-Type-Options']='nosniff';resp.headers['Referrer-Policy']='no-referrer';resp.headers['Cache-Control']='no-store';resp.headers['X-Frame-Options']='DENY'
+    if request.endpoint not in SEO_ENDPOINTS and (request.path != '/' or resp.status_code != 200):
+        resp.headers['X-Robots-Tag']='noindex, nofollow'
+    if request.endpoint in SEO_ENDPOINTS and resp.status_code != 200:
+        resp.headers['X-Robots-Tag']='noindex'
     return resp
 def public_business_details():
     labels=(('BUSINESS_NAME','상호명'),('BUSINESS_REG_NO','사업자등록번호'),('BUSINESS_PHONE','전화번호'),('BUSINESS_ADDRESS','사업장 주소'),('BUSINESS_OWNER','대표자명'),('BUSINESS_EMAIL','이메일'))
@@ -1028,6 +1036,8 @@ def review_page():
     rows=''.join(f'<tr><th>{n}분</th><td>{BUNDLE_PRICES[n,4]:,}원</td><td>{BUNDLE_PRICES[n,8]:,}원</td><td>4회권 {BUNDLE_EXPIRY_WEEKS[4]}주 / 8회권 {BUNDLE_EXPIRY_WEEKS[8]}주</td></tr>' for n in (25,50,100))
     page=REVIEW_HTML.replace('%%DETAILS%%',details).replace('%%ROWS%%',rows).replace('%%LOCATION%%',escape(BUSINESS['LESSON_LOCATION']))
     if REVIEW_ENABLED: page=page.replace('</div><section class="card"><h2>Lesson information', '<p><a href="/review?page=login">심사 전용 학생 로그인 · Review login</a> (테스트 결제, 실제 청구 없음)</p></div><section class="card"><h2>Lesson information',1)
+    page=page.replace('</body>',SEO_FOOTER+'</body>',1)
+    page=page.replace('<title>Blissful English Studio</title>', '<title>'+SEO_TITLE+'</title><meta name="description" content="'+escape(SEO_DESCRIPTION,quote=True)+'"><link rel="canonical" href="'+escape(seo_origin()+'/',quote=True)+'">',1)
     return page
 
 @app.route('/')
@@ -2354,5 +2364,108 @@ def dispatch_notifications():
                 c.execute('UPDATE notification_log SET state=? WHERE event_key=?',('sent' if ok else 'failed_or_uncertain',event_key))
                 sent+=int(ok);failed+=int(not ok)
     return jsonify(sent=sent,failed_or_uncertain=failed,claimed=claimed)
+
+
+# Public, server-rendered search pages. Do not expose staging APIs or reviewer data.
+SEO_ENDPOINTS = frozenset(('seo_sitemap','seo_robots','seo_rss','seo_archive','seo_article'))
+SEO_TITLE = 'Blissful English Studio | 영등포구청역 성인 1:1 영어회화'
+SEO_DESCRIPTION = '영등포구청역 블리스풀 영어 스튜디오. 성인 1:1 영어회화, 비즈니스 영어, 오픽, 토익스피킹, 영어 원서 읽기 및 체험수업 안내.'
+SEO_SECTIONS = {'beatitudes':'The Beatitudes','student-board':'Student Board'}
+SEO_FOOTER = '<nav aria-label="공개 게시글" style="text-align:center;padding:16px;font-size:13px"><a href="/public/beatitudes">The Beatitudes · 공개 게시글</a>　|　<a href="/public/student-board">Student Board · 공개 게시글</a></nav>'
+
+def seo_origin():
+    # Never build canonical URLs from a caller-controlled Host header.
+    for value in (BASE_URL,os.environ.get('RENDER_EXTERNAL_URL',''), 'https://blissful-english.onrender.com'):
+        try:
+            u=urlsplit(value.rstrip('/'))
+            if u.scheme=='https' and u.hostname and not (u.username or u.password or u.path or u.query or u.fragment):
+                return value.rstrip('/')
+        except ValueError: pass
+    return 'https://blissful-english.onrender.com'
+
+def seo_enabled():
+    # Ordinary private staging stays private. The existing review landing is already public.
+    return PUBLIC or REVIEW_MODE or not STAGING
+
+def seo_posts(section=None, ident=None):
+    # Explicit main DB, never the isolated Toss reviewer DB. Public flags are authoritative.
+    result=[]
+    with db(DB) as c:
+        if section in (None,'student-board'):
+            sql="SELECT id,title,content,category,created,updated FROM board_posts WHERE visibility='public'"
+            args=()
+            if ident is not None: sql+=' AND id=?'; args=(ident,)
+            for r in c.execute(sql,args):
+                result.append(dict(r,section='student-board'))
+        if section in (None,'beatitudes'):
+            sql="SELECT id,payload,created FROM studio_items WHERE kind='daily_marketing' AND owner='public_marketing'"
+            args=()
+            if ident is not None: sql+=' AND id=?'; args=(ident,)
+            for r in c.execute(sql,args):
+                try: p=json.loads(r['payload'])
+                except (ValueError,TypeError): continue
+                if not isinstance(p,dict) or p.get('published') is not True: continue
+                result.append(dict(id=r['id'],section='beatitudes',created=r['created'],title=str(p.get('title') or ''),content=str(p.get('content') or ''),category=str(p.get('category') or ''),expression=str(p.get('expression') or ''),url=str(p.get('url') or ''),source=str(p.get('source') or '')))
+    return sorted(result,key=lambda p:p['created'],reverse=True)
+
+def seo_path(p): return '/public/'+p['section']+'/'+quote(p['id'],safe='')
+def seo_summary(p): return ' '.join((p.get('expression','')+' '+p['content']).split())[:155]
+def seo_date(value): return datetime.fromtimestamp(value,KST).date().isoformat()
+
+def seo_html(title,description,path,body):
+    e=escape
+    head='<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+e(title)+'</title><meta name="description" content="'+e(description,quote=True)+'"><link rel="canonical" href="'+e(seo_origin()+path,quote=True)+'"><link rel="alternate" type="application/rss+xml" title="Blissful English Studio" href="/rss.xml"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&display=swap">'
+    style='<style>body{margin:0;background:#f6f0fc;color:#352b48;font:17px/1.75 Georgia,"Gowun Dodum",serif}main{max-width:850px;margin:24px auto;padding:0 18px}header,footer{text-align:center;padding:20px;background:white}article,.post{background:white;border:1px solid #e8dff2;border-radius:16px;padding:24px;margin:16px 0;overflow-wrap:anywhere}a{color:#795ca7}h1,h2{font-weight:400;line-height:1.35}small{color:#716780}.content{white-space:pre-wrap}.nav{display:flex;justify-content:center;gap:18px;flex-wrap:wrap}</style>'
+    return Response('<!doctype html><html lang="ko"><head>'+head+style+'</head><body><header><a href="/">Blissful English Studio</a><nav class="nav"><a href="/public/beatitudes">The Beatitudes</a><a href="/public/student-board">Student Board</a></nav></header><main>'+body+'</main><footer><a href="/">홈페이지 · 수업 안내</a></footer></body></html>',mimetype='text/html')
+
+@app.get('/public/<section>')
+def seo_archive(section):
+    if not seo_enabled() or section not in SEO_SECTIONS: abort(404)
+    posts=seo_posts(section); name=SEO_SECTIONS[section]
+    cards=''.join('<article class="post"><small>'+escape(p['category'])+' · '+seo_date(p['created'])+'</small><h2><a href="'+escape(seo_path(p),quote=True)+'">'+escape(p['title'])+'</a></h2><p>'+escape(seo_summary(p))+'</p></article>' for p in posts)
+    return seo_html(name+' | Blissful English Studio',name+' 공개 게시글 · '+SEO_DESCRIPTION,'/public/'+section,'<h1>'+name+'</h1>'+(cards or '<p>아직 공개 게시글이 없습니다.</p>'))
+
+@app.get('/public/<section>/<ident>')
+def seo_article(section,ident):
+    if not seo_enabled() or section not in SEO_SECTIONS: abort(404)
+    posts=seo_posts(section,ident)
+    if not posts: abort(404)
+    p=posts[0]; name=SEO_SECTIONS[section]
+    text='<article><small>'+escape(name)+' · '+escape(p['category'])+' · '+seo_date(p['created'])+'</small><h1>'+escape(p['title'])+'</h1>'
+    if p.get('expression'): text+='<p>'+escape(p['expression'])+'</p>'
+    text+='<div class="content">'+escape(p['content'])+'</div>'
+    if p.get('url'):
+        try: url=daily_url(p['source'],p['url'])
+        except ValueError: url=''
+        if url: text+='<p><a rel="noopener noreferrer" href="'+escape(url,quote=True)+'">원본 콘텐츠 보기</a></p>'
+    text+='</article><p><a href="/public/'+section+'">← 공개 게시글 목록</a></p>'
+    return seo_html(p['title']+' | '+name+' | Blissful English Studio',seo_summary(p),seo_path(p),text)
+
+@app.get('/sitemap.xml')
+def seo_sitemap():
+    if not seo_enabled(): abort(404)
+    root=ET.Element('urlset',xmlns='http://www.sitemaps.org/schemas/sitemap/0.9')
+    def add(path,updated=None):
+        item=ET.SubElement(root,'url'); ET.SubElement(item,'loc').text=seo_origin()+path
+        if updated is not None: ET.SubElement(item,'lastmod').text=seo_date(updated)
+    add('/')
+    for section in SEO_SECTIONS: add('/public/'+section)
+    for p in seo_posts(): add(seo_path(p),p.get('updated'))
+    return Response(ET.tostring(root,encoding='utf-8',xml_declaration=True),mimetype='application/xml')
+
+@app.get('/robots.txt')
+def seo_robots():
+    if not seo_enabled(): return Response('User-agent: *\nDisallow: /\n',mimetype='text/plain')
+    return Response('User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /review\nDisallow: /studio\nDisallow: /payment/\nDisallow: /static/index.html\nSitemap: '+seo_origin()+'/sitemap.xml\n',mimetype='text/plain')
+
+@app.get('/rss.xml')
+def seo_rss():
+    if not seo_enabled(): abort(404)
+    root=ET.Element('rss',version='2.0'); channel=ET.SubElement(root,'channel')
+    for k,v in [('title','Blissful English Studio · 공개 게시글'),('link',seo_origin()+'/'),('description',SEO_DESCRIPTION),('language','ko')]: ET.SubElement(channel,k).text=v
+    for p in seo_posts()[:50]:
+        item=ET.SubElement(channel,'item'); url=seo_origin()+seo_path(p)
+        for k,v in [('title',p['title']),('link',url),('guid',url),('description',seo_summary(p)),('pubDate',formatdate(p['created'],usegmt=True))]: ET.SubElement(item,k).text=v
+    return Response(ET.tostring(root,encoding='utf-8',xml_declaration=True),mimetype='application/rss+xml')
 
 if __name__=='__main__': app.run(host='127.0.0.1',port=int(os.environ.get('PORT','5000')),debug=False)
