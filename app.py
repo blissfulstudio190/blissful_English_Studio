@@ -3332,6 +3332,104 @@ SPEECH_KEY=os.environ.get('AZURE_SPEECH_KEY','').strip()
 SPEECH_REGION=os.environ.get('AZURE_SPEECH_REGION','').strip().lower()
 SPEECH_READY=bool(SPEECH_KEY and re.fullmatch(r'[a-z0-9-]{2,40}',SPEECH_REGION))
 
+# Private PDF study viewer. PDFium is serialized within each worker; no external file upload.
+import threading
+PDF_RENDER_LOCK=threading.Lock()
+
+@app.route('/api/studio/materials/<material_id>/pdf-study',methods=['GET','POST'])
+def material_pdf_study(material_id):
+    if review_request() or session.get('review_scope'): return error('Unavailable in review mode.',403)
+    with db() as c:
+        member=student(c)
+        if not member or member['guest_trial'] or auth(): return error('Member sign-in required.',403)
+        owner=member['id']
+        row=c.execute("SELECT payload FROM studio_items WHERE id=? AND kind='lesson_material' AND owner=?",(material_id,owner)).fetchone()
+        if not row: return error('Material not found.',404)
+        attachment=json.loads(row['payload']).get('attachment') or {}
+        if not str(attachment.get('name','')).lower().endswith('.pdf'): return error('PDF not found.',404)
+        try:
+            raw=base64.b64decode(attachment['data'],validate=True)
+            if len(raw)>2*1024*1024: raise ValueError()
+            revision=hashlib.sha256(raw).hexdigest()
+            page=int(request.args.get('page','1'))
+            if not 1<=page<=500: raise ValueError()
+        except (ValueError,TypeError,KeyError): return error('Invalid PDF or page.',400)
+        saved_id=hashlib.sha256(('pdf-study:'+owner+':'+material_id+':'+revision+':'+str(page)).encode()).hexdigest()
+        prior=c.execute("SELECT payload FROM studio_items WHERE id=? AND kind='pdf_study' AND owner=?",(saved_id,owner)).fetchone()
+        saved=json.loads(prior['payload']) if prior else {'marks':[],'notes':[]}
+        if request.method=='POST':
+            try:
+                x=body()
+                if x.get('revision')!=revision: return error('PDF changed. Reload the material.',409)
+                marks=x.get('marks'); notes=x.get('notes')
+                if not isinstance(marks,list) or len(marks)>5000 or any(type(i) is not int or not 0<=i<12000 for i in marks): raise ValueError()
+                if not isinstance(notes,list) or len(notes)>50: raise ValueError()
+                clean=[]
+                for n in notes:
+                    if not isinstance(n,dict): raise ValueError()
+                    px,py=n.get('x'),n.get('y')
+                    if type(px) not in (int,float) or type(py) not in (int,float) or not 0<=px<=1 or not 0<=py<=1: raise ValueError()
+                    t=studio_text(n,'text',1000)
+                    clean.append({'x':px,'y':py,'text':t})
+                studio_save(c,'pdf_study',owner,{'material_id':material_id,'page':page,'revision':revision,'marks':sorted(set(marks)),'notes':clean},saved_id)
+                return jsonify(ok=True)
+            except (ValueError,TypeError,KeyError): return error('Invalid PDF annotations.',400)
+    if not PDF_RENDER_LOCK.acquire(timeout=2): return error('PDF viewer busy. Retry shortly.',503)
+    try:
+        import pypdfium2 as pdfium
+        with closing(pdfium.PdfDocument(raw)) as doc:
+            count=min(len(doc),500)
+            if page>count: return error('Page not found.',404)
+            with closing(doc[page-1]) as p:
+                w,h=p.get_size()
+                if not 0<w<=20000 or not 0<h<=20000: raise ValueError()
+                scale=min(2.6,1800/max(w,h))
+                with closing(p.render(scale=scale)) as bm:
+                    image=bm.to_pil().convert('RGB')
+                    width,height=image.size
+                    conv=bm.get_posconv(p)
+                    words=[]; letters=[]; boxes=[]
+                    def flush():
+                        if letters and boxes:
+                            l=min(b[0] for b in boxes); t=min(b[1] for b in boxes); r=max(b[2] for b in boxes); bot=max(b[3] for b in boxes)
+                            if r>l and bot>t: words.append({'text':''.join(letters),'x':l/width,'y':t/height,'w':(r-l)/width,'h':(bot-t)/height})
+                        letters.clear(); boxes.clear()
+                    with closing(p.get_textpage()) as tp:
+                        for i in range(min(tp.count_chars(),50000)):
+                            ch=tp.get_text_range(i,1)
+                            if not ch or ch.isspace(): flush(); continue
+                            try:
+                                l,b,r,t=tp.get_charbox(i)
+                                corners=[conv.to_bitmap(x,y) for x in (l,r) for y in (b,t)]
+                                box=(max(0,min(x for x,y in corners)),max(0,min(y for x,y in corners)),min(width,max(x for x,y in corners)),min(height,max(y for x,y in corners)))
+                            except Exception: flush(); continue
+                            if boxes and (abs(box[1]-boxes[-1][1])>max(8,(box[3]-box[1])*0.9) or box[0]-boxes[-1][2]>max(5,(box[3]-box[1])*0.8)): flush()
+                            letters.append(ch); boxes.append(box)
+                        flush()
+                    # Optional local OCR for scanned pages; never send documents to external OCR services.
+                    source='embedded'
+                    if not words:
+                        source='none'
+                        import shutil
+                        if shutil.which('tesseract'):
+                            try:
+                                import csv, io
+                                buf=BytesIO(); image.save(buf,format='PNG')
+                                result=subprocess.run(['tesseract','stdin','stdout','-l','eng','tsv'],input=buf.getvalue(),stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=12,check=True)
+                                for line in csv.DictReader(io.StringIO(result.stdout.decode('utf-8',errors='replace')),delimiter='\t'):
+                                    txt=(line.get('text') or '').strip()
+                                    if line.get('level')!='5' or not txt: continue
+                                    l,t,ww,hh=(int(line[k]) for k in ('left','top','width','height'))
+                                    if ww>0 and hh>0: words.append({'text':txt,'x':l/width,'y':t/height,'w':ww/width,'h':hh/height})
+                                if words: source='ocr'
+                            except (OSError,ValueError,subprocess.SubprocessError): pass
+                    buf=BytesIO();image.save(buf,format='JPEG',quality=88)
+                    return jsonify(page=page,count=count,revision=revision,width=width,height=height,image=base64.b64encode(buf.getvalue()).decode('ascii'),words=words[:12000],source=source,marks=saved.get('marks',[]),notes=saved.get('notes',[]))
+    except Exception:
+        app.logger.warning('Private PDF rendering failed')
+        return error('PDF study preview unavailable. Open or download the original.',422)
+    finally: PDF_RENDER_LOCK.release()
+
 @app.get('/api/studio/materials/<material_id>/docx-preview')
 def material_docx_preview(material_id):
     if review_request() or session.get('review_scope'): return error('Unavailable in review mode.',403)
