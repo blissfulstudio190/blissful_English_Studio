@@ -122,10 +122,10 @@ def db(database=None):
     c=sqlite3.connect(database or (REVIEW_DB if review_request() else DB),timeout=15,isolation_level=None); c.row_factory=sqlite3.Row; c.execute('PRAGMA busy_timeout=15000'); c.create_function('board_public_id',1,lambda ident: 'member-'+hashlib.sha256(('blissful-board-public:'+ident).encode()).hexdigest()[:12] if ident else 'teacher'); c.create_function('audit_actor',0,lambda: ('admin' if session.get('teacher') is True else 'student' if session.get('student_id') else 'system') if has_request_context() else 'system')
     try: yield c
     finally: c.close()
-NEW_NOTIFICATION_KINDS=('student_board_notice', 'beatitudes_notice', 'lesson_note_notice', 'lesson_reply_notice', 'comment_reply_notice', 'promotion_notice', 'payment_notice', 'refund_notice', 'review_available_notice', 'review_gift_notice', 'review_gift_select_notice','garden_growth_notice','material_notice','contact_reply_notice')
+NEW_NOTIFICATION_KINDS=('student_board_notice', 'beatitudes_notice', 'lesson_note_notice', 'lesson_reply_notice', 'comment_reply_notice', 'promotion_notice', 'payment_notice', 'refund_notice', 'review_available_notice', 'review_gift_notice', 'review_gift_select_notice','garden_growth_notice','material_notice','contact_reply_notice','direct_message_notice')
 NOTIFICATION_KINDS=('booking_reminder', 'renewal_reminder', 'admin_change_reminder','slot_notice')+NEW_NOTIFICATION_KINDS
 NOTIFICATION_CHANNEL_KEYS=tuple(k+'_'+ch for k in NOTIFICATION_KINDS for ch in ('email','push','web'))
-TEACHER_NOTICE_LABELS={'signup':'New student registration','booking':'New lesson booking','purchase':'New lesson pass purchase','refund':'Refund completed','cancellation':'Booking cancellation','question':'Student question','contact':'Customer contact message','review':'New review to check'}
+TEACHER_NOTICE_LABELS={'signup':'New student registration','booking':'New lesson booking','purchase':'New lesson pass purchase','refund':'Refund completed','cancellation':'Booking cancellation','question':'Student question','contact':'Customer contact message','review':'New review to check','direct_message':'New private message'}
 TEACHER_CHANNELS=('email','push','web')
 TEACHER_PREF_KEYS=tuple(k+'_'+ch for k in TEACHER_NOTICE_LABELS for ch in TEACHER_CHANNELS)
 
@@ -301,7 +301,7 @@ def auth(): return not review_request() and not session.get('review_scope') and 
 
 def student(c):
     if bool(session.get('review_scope')) != bool(review_request()): return None
-    r=c.execute('SELECT id,name,email,phone,verified,session_version,policy_version,avatar,phone_verified,username,speech_voice,booking_reminder,renewal_reminder,email_notifications,push_notifications,admin_change_reminder,booking_reminder_email,booking_reminder_push,renewal_reminder_email,renewal_reminder_push,admin_change_reminder_email,admin_change_reminder_push,student_board_notice,student_board_notice_email,student_board_notice_push,beatitudes_notice,beatitudes_notice_email,beatitudes_notice_push,lesson_note_notice,lesson_note_notice_email,lesson_note_notice_push,lesson_reply_notice,lesson_reply_notice_email,lesson_reply_notice_push,slot_notice,slot_notice_email,slot_notice_push,comment_reply_notice,comment_reply_notice_email,comment_reply_notice_push,promotion_notice,promotion_notice_email,promotion_notice_push,payment_notice,payment_notice_email,payment_notice_push,refund_notice,refund_notice_email,refund_notice_push,review_available_notice,review_available_notice_email,review_available_notice_push,review_gift_notice,review_gift_notice_email,review_gift_notice_push,review_gift_select_notice,review_gift_select_notice_email,review_gift_select_notice_push,garden_growth_notice,garden_growth_notice_email,garden_growth_notice_push,watch_date,watch_start,watch_duration,watch_token, '+','.join([k+'_web' for k in NOTIFICATION_KINDS]+[k for kind in ('material_notice','contact_reply_notice') for k in (kind,kind+'_email',kind+'_push')])+', COALESCE(username,board_public_id(id)) AS public_id, (substr(id,1,11)="trialguest_") AS guest_trial FROM students WHERE id=?',(session.get('student_id'),)).fetchone()
+    r=c.execute('SELECT id,name,email,phone,verified,session_version,policy_version,avatar,phone_verified,username,speech_voice,booking_reminder,renewal_reminder,email_notifications,push_notifications,admin_change_reminder,booking_reminder_email,booking_reminder_push,renewal_reminder_email,renewal_reminder_push,admin_change_reminder_email,admin_change_reminder_push,student_board_notice,student_board_notice_email,student_board_notice_push,beatitudes_notice,beatitudes_notice_email,beatitudes_notice_push,lesson_note_notice,lesson_note_notice_email,lesson_note_notice_push,lesson_reply_notice,lesson_reply_notice_email,lesson_reply_notice_push,slot_notice,slot_notice_email,slot_notice_push,comment_reply_notice,comment_reply_notice_email,comment_reply_notice_push,promotion_notice,promotion_notice_email,promotion_notice_push,payment_notice,payment_notice_email,payment_notice_push,refund_notice,refund_notice_email,refund_notice_push,review_available_notice,review_available_notice_email,review_available_notice_push,review_gift_notice,review_gift_notice_email,review_gift_notice_push,review_gift_select_notice,review_gift_select_notice_email,review_gift_select_notice_push,garden_growth_notice,garden_growth_notice_email,garden_growth_notice_push,watch_date,watch_start,watch_duration,watch_token, '+','.join([k+'_web' for k in NOTIFICATION_KINDS]+[k for kind in ('material_notice','contact_reply_notice','direct_message_notice') for k in (kind,kind+'_email',kind+'_push')])+', COALESCE(username,board_public_id(id)) AS public_id, (substr(id,1,11)="trialguest_") AS guest_trial FROM students WHERE id=?',(session.get('student_id'),)).fetchone()
     if not r or r['session_version']!=session.get('student_version',0) or (PUBLIC and not r['verified']): return None
     return r
 
@@ -2378,7 +2378,11 @@ def direct_messages():
                     if not teacher and not messages: return error('No conversation yet.',409)
                     if len(messages)>=2000: return error('Conversation limit reached.',409)
                     if throttled('direct_message'): return error('Please try again later.',429)
-                    studio_save(c,'direct_message',owner,dict(text=text,sender='teacher' if teacher else 'student',teacher_read=teacher,student_read=not teacher))
+                    message_id=studio_save(c,'direct_message',owner,dict(text=text,sender='teacher' if teacher else 'student',teacher_read=teacher,student_read=not teacher))
+                    if teacher:
+                        queue_content_notification(c,'direct_message_notice',message_id,owner=owner)
+                    else:
+                        c.execute('INSERT OR IGNORE INTO teacher_notice_events VALUES(?,?,?,?,?)',('direct_message:'+message_id,'direct_message',owner,'',time.time()))
                 elif x.get('action')=='read':
                     field='teacher_read' if teacher else 'student_read'
                     ids=x.get('ids',[])
@@ -2463,7 +2467,7 @@ def site_notice_rows(c, teacher, owner):
             rows.append(dict(id=key,title='수업 후기를 작성할 수 있어요',detail=f"{b['date']} {b['start']} · {b['duration']}분 수업의 솔직한 후기를 남겨주세요.",created=ended,read=key in reads,target='reviews',note_id=''))
         for r in c.execute("SELECT * FROM content_notification_events WHERE student_id=? ORDER BY (kind='review_gift_select_notice' AND created>?) DESC,created DESC LIMIT 250",(owner,time.time()-GIFT_SELECTION_SECONDS)):
             kind=r['kind']; obj=r['object_id']
-            if kind in ('lesson_reply_notice','review_available_notice','material_notice','contact_reply_notice') or kind not in CONTENT_NOTIFICATION_TEXT or not content_notification_allowed(c,r): continue
+            if kind in ('lesson_reply_notice','review_available_notice','material_notice','contact_reply_notice','direct_message_notice') or kind not in CONTENT_NOTIFICATION_TEXT or not content_notification_allowed(c,r): continue
             title,detail=garden_notice_text(obj) if kind=='garden_growth_notice' else CONTENT_NOTIFICATION_TEXT[kind]
             target={'lesson_note_notice':'note','student_board_notice':'board','beatitudes_notice':'daily','promotion_notice':'daily','payment_notice':'profile','refund_notice':'profile','review_gift_notice':'reviews','review_gift_select_notice':'gift_selection','garden_growth_notice':'garden'}.get(kind,'board')
             if kind=='comment_reply_notice':
@@ -2498,6 +2502,10 @@ def site_notice_rows(c, teacher, owner):
         for r in studio_read(c,'customer_enquiry',owner)[:100]:
             for reply in r.get('replies',[]):
                 key='contact_reply:'+reply['id']; rows.append(dict(id=key,title='고객센터 답변',detail=r['title'],created=reply['created'],read=key in reads,target='contact',note_id=''))
+    for m in studio_read(c,'direct_message',None if teacher else owner)[:300]:
+        if m.get('sender')!=('student' if teacher else 'teacher') or (teacher and m['owner'] not in names): continue
+        key='dm:'+m['id']
+        rows.append(dict(id=key,title='New private message' if teacher else '새 개인 메시지',detail=names.get(m['owner'],'Student') if teacher else 'Messages에서 확인해 주세요.',created=m['created'],read=key in reads or bool(m.get('teacher_read' if teacher else 'student_read')),target='direct_message',note_id=m['owner'] if teacher else ''))
     if teacher:
         prefs=teacher_notice_prefs(c)
         for event in c.execute("SELECT * FROM teacher_notice_events WHERE kind IN ('signup','booking','purchase','refund','cancellation') ORDER BY created DESC LIMIT 300"):
@@ -2505,7 +2513,7 @@ def site_notice_rows(c, teacher, owner):
             key='teacher:'+event['id']; detail=' · '.join(v for v in (names.get(event['owner'],'Former student'),event['detail']) if v)
             rows.append(dict(id=key,title=TEACHER_NOTICE_LABELS[event['kind']],detail=detail,created=event['created'],read=key in reads,target='teacher_calendar' if event['kind'] in ('booking','cancellation') else 'teacher_students',note_id=''))
         def visible(r):
-            key=r['id']; kind='question' if key.startswith('qa:') else 'review' if key.startswith('review_pending:') else 'contact' if key.startswith('contact:') else key.split(':',2)[1] if key.startswith('teacher:') else ''
+            key=r['id']; kind='direct_message' if key.startswith('dm:') else 'question' if key.startswith('qa:') else 'review' if key.startswith('review_pending:') else 'contact' if key.startswith('contact:') else key.split(':',2)[1] if key.startswith('teacher:') else ''
             return prefs.get(kind+'_web',True)
     else:
         prefs=c.execute('SELECT * FROM students WHERE id=?',(owner,)).fetchone()
@@ -2513,6 +2521,7 @@ def site_notice_rows(c, teacher, owner):
             key=r['id']; kind=None
             if key.startswith('content:'): kind=key.split(':',2)[1]
             elif key.startswith('qa:'): kind='lesson_reply_notice'
+            elif key.startswith('dm:'): kind='direct_message_notice'
             elif key.startswith('material:'): kind='material_notice'
             elif key.startswith('contact_reply:'): kind='contact_reply_notice'
             elif key.startswith(('reviewavailable:','review_available:','review-available:')) or r['target']=='reviews' and r['title']=='수업 후기를 작성할 수 있어요': kind='review_available_notice'
@@ -2892,7 +2901,7 @@ CONTENT_NOTIFICATION_TEXT={
     'review_available_notice':('수업 후기를 작성할 수 있어요','Student Reviews에서 완료한 수업의 후기를 남겨주세요.'),
     'review_gift_select_notice':('Coffee on us. · 음료 선택 가능','홈페이지 오른쪽 상단 알림함에서 승인일로부터 7일 이내에 음료를 선택해 주세요.'),
     'review_gift_notice':('컴포즈커피 기프티콘 발송이 완료됐어요','Student Reviews에서 지급 내역을 확인해 주세요.'),
-    'garden_growth_notice':('식물이 자랐어요!','My Learning Garden에서 확인해 보세요.'), 'material_notice':('새 수업 자료','Inbox에서 확인해 주세요.'), 'contact_reply_notice':('고객센터 답변','고객센터에서 확인해 주세요.')}
+    'garden_growth_notice':('식물이 자랐어요!','My Learning Garden에서 확인해 보세요.'), 'material_notice':('새 수업 자료','Inbox에서 확인해 주세요.'), 'contact_reply_notice':('고객센터 답변','고객센터에서 확인해 주세요.'),'direct_message_notice':('선생님에게 새 개인 메시지가 도착했어요','로그인 후 Messages에서 확인해 주세요.')}
 
 def queue_content_notification(c,kind,object_id,owner=None,exclude=None):
     if kind not in NEW_NOTIFICATION_KINDS: raise ValueError('Invalid notification kind.')
@@ -2905,6 +2914,9 @@ def queue_content_notification(c,kind,object_id,owner=None,exclude=None):
 
 def content_notification_allowed(c,r):
     kind,obj,owner=r['kind'],r['object_id'],r['student_id']
+    if kind=='direct_message_notice':
+        row=c.execute("SELECT payload FROM studio_items WHERE id=? AND kind='direct_message' AND owner=?",(obj,owner)).fetchone()
+        return bool(row and json.loads(row['payload']).get('sender')=='teacher')
     if kind=='material_notice': return bool(c.execute("SELECT 1 FROM studio_items WHERE id=? AND kind='lesson_material' AND owner=?",(obj,owner)).fetchone())
     if kind=='contact_reply_notice': return any(reply.get('id')==obj for item in studio_read(c,'customer_enquiry',owner) for reply in item.get('replies',[]))
     if kind=='garden_growth_notice': return bool(re.fullmatch(r'(?:0|[1-9][0-9]*)-(?:5|15|35|43|51|60|70|80|90|100)',obj) and c.execute('SELECT 1 FROM students WHERE id=?',(owner,)).fetchone())
@@ -2932,7 +2944,7 @@ def content_notification_allowed(c,r):
 def notification_events(c, current, only_owner=None):
     stamp=current.timestamp(); candidates=[]
     # Only confirmed, real bookings owned by a verified member with a real email.
-    users={r['id']:dict(r) for r in c.execute("SELECT id,email,watch_date,watch_start,watch_duration,watch_token,booking_reminder,renewal_reminder,admin_change_reminder,student_board_notice,beatitudes_notice,lesson_note_notice,lesson_reply_notice,slot_notice,comment_reply_notice,promotion_notice,payment_notice,refund_notice,review_available_notice,review_gift_notice,review_gift_select_notice,garden_growth_notice,material_notice,contact_reply_notice FROM students WHERE verified=1 AND email IS NOT NULL AND email<>'' AND (? IS NULL OR id=?)",(only_owner,only_owner)) if not r['id'].startswith('trialguest_') and r['id']!=REVIEW_ID and not r['email'].endswith('.invalid')}
+    users={r['id']:dict(r) for r in c.execute("SELECT id,email,watch_date,watch_start,watch_duration,watch_token,booking_reminder,renewal_reminder,admin_change_reminder,student_board_notice,beatitudes_notice,lesson_note_notice,lesson_reply_notice,slot_notice,comment_reply_notice,promotion_notice,payment_notice,refund_notice,review_available_notice,review_gift_notice,review_gift_select_notice,garden_growth_notice,material_notice,contact_reply_notice,direct_message_notice FROM students WHERE verified=1 AND email IS NOT NULL AND email<>'' AND (? IS NULL OR id=?)",(only_owner,only_owner)) if not r['id'].startswith('trialguest_') and r['id']!=REVIEW_ID and not r['email'].endswith('.invalid')}
     def add(key,owner,subject,content,preference=None):
         if owner in users and (not preference or users[owner][preference]): candidates.append((key,users[owner]['email'],subject,content))
     for r in c.execute("SELECT id,student_id,date,start,end,duration,created FROM bookings WHERE status='paid' AND date>=? AND date<=?",(str(current.date()),str(current.date()+timedelta(days=90)))):
