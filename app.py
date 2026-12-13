@@ -3318,6 +3318,55 @@ SPEECH_KEY=os.environ.get('AZURE_SPEECH_KEY','').strip()
 SPEECH_REGION=os.environ.get('AZURE_SPEECH_REGION','').strip().lower()
 SPEECH_READY=bool(SPEECH_KEY and re.fullmatch(r'[a-z0-9-]{2,40}',SPEECH_REGION))
 
+@app.get('/api/studio/materials/<material_id>/docx-preview')
+def material_docx_preview(material_id):
+    if review_request() or session.get('review_scope'): return error('Unavailable in review mode.',403)
+    with db() as c:
+        teacher=auth(); a=student(c)
+        if not teacher and (not a or a['guest_trial']): return error('Sign in first.',403)
+        row=c.execute("SELECT owner,payload FROM studio_items WHERE id=? AND kind='lesson_material'",(material_id,)).fetchone()
+        if not row or (not teacher and row['owner']!=a['id']): return error('Material not found.',404)
+        attachment=json.loads(row['payload']).get('attachment') or {}
+        if not str(attachment.get('name','')).lower().endswith('.docx'): return error('Word document not found.',404)
+        try:
+            from zipfile import ZipFile
+            raw=base64.b64decode(attachment['data'],validate=True)
+            if len(raw)>2*1024*1024: raise ValueError('Too large')
+            with ZipFile(BytesIO(raw)) as z:
+                info=z.getinfo('word/document.xml')
+                if info.file_size>5*1024*1024: raise ValueError('Too large')
+                with z.open(info) as f: xml=f.read(5*1024*1024+1)
+            if len(xml)>5*1024*1024 or b'<!DOCTYPE' in xml.upper() or b'<!ENTITY' in xml.upper(): raise ValueError('Unsupported XML')
+            root=ET.fromstring(xml); ns={'w':'http://schemas.openxmlformats.org/wordprocessingml/2006/main'}
+            w='{'+ns['w']+'}'
+            blocks=[]; length=0
+            def paragraph(p):
+                nonlocal length
+                parts=[]
+                for n in p.iter():
+                    if n.tag==w+'t': parts.append(n.text or '')
+                    elif n.tag==w+'tab': parts.append('\t')
+                    elif n.tag in (w+'br',w+'cr'): parts.append('\n')
+                text=''.join(parts); length+=len(text)
+                if length>95000: raise ValueError('Document too long')
+                style=p.find('w:pPr/w:pStyle',ns)
+                return {'text':text,'style':style.get(w+'val','') if style is not None else ''}
+            body_node=root.find('w:body',ns)
+            if body_node is None: raise ValueError('Missing body')
+            for node in body_node:
+                if node.tag==w+'p': blocks.append(dict(paragraph(node),kind='paragraph'))
+                elif node.tag==w+'tbl':
+                    rows=[]
+                    for tr in node.findall('w:tr',ns):
+                        rows.append(['\n'.join(paragraph(p)['text'] for p in tc.findall('.//w:p',ns)) for tc in tr.findall('w:tc',ns)])
+                    blocks.append(dict(kind='table',rows=rows))
+                if len(blocks)>3000: raise ValueError('Too many blocks')
+            response=jsonify(blocks=blocks);response.headers['Cache-Control']='private, no-store';return response
+        except (ValueError,KeyError,ET.ParseError,RuntimeError,OSError):
+            return error('Word 문서를 미리 볼 수 없습니다. 원본을 다운로드해 주세요.',422)
+        except Exception:
+            return error('Word 문서를 미리 볼 수 없습니다. 원본을 다운로드해 주세요.',422)
+
 @app.route('/api/studio/materials',methods=['GET','POST'])
 def learning_materials():
     if review_request() or session.get('review_scope'): return error('Unavailable in review mode.',403)
