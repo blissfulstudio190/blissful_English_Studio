@@ -627,16 +627,25 @@ def protect_posts():
 def restrict_trial_guest():
     if not str(session.get('student_id','')).startswith('trialguest_') or not request.path.startswith('/api/'): return None
     allowed={'/api/config','/api/policies','/api/slots','/api/student/me','/api/student/logout','/api/student/accept-policies','/api/student/passes','/api/student/history','/api/passes/purchase','/api/book','/api/student/change','/api/studio/reviews','/api/studio/lesson-reviews','/api/daily-beatitudes','/api/board','/api/studio/contact','/api/social-share/config'}
+    if request.path=='/api/admin/login' and request.method=='POST': return None
     if request.path not in allowed or (request.path=='/api/studio/reviews' and request.method!='GET'): return error('비회원 체험 이용에는 제공되지 않는 기능입니다.',403)
 
 @app.post('/api/admin/login')
 def admin_login():
-    if session.get('student_id'): return error('Sign out of your student account first.',403)
+    if review_request() or session.get('review_scope'): return error('Admin login unavailable in review mode.',403)
+    x=body(); switching=bool(session.get('student_id'))
+    if switching and x.get('switch_student') is not True: return error('Sign out of your student account first.',403)
     if throttled('teacher'): return error('Too many attempts. Try again in five minutes.',429)
-    password=body().get('password','')
+    password=x.get('password','')
     if not isinstance(password,str) or len(password)>256: return error('Incorrect password.',401)
     expected=hashlib.sha256(ADMIN.encode()).hexdigest() if ADMIN else PREVIEW_ADMIN_HASH
     if not hmac.compare_digest(hashlib.sha256(password.encode()).hexdigest(),expected): return error('Incorrect password.',401)
+    if switching:
+        endpoint=x.get('push_endpoint')
+        if isinstance(endpoint,str):
+            with db() as c:
+                c.execute('DELETE FROM push_subscriptions WHERE student_id=? AND endpoint=?',(session.get('student_id'),endpoint))
+        session.clear()
     session['teacher']=True; session.permanent=True
     return jsonify(ok=True)
 
@@ -1804,6 +1813,8 @@ def init_workspace(database):
   with db(database) as c:
     c.execute('CREATE TABLE IF NOT EXISTS studio_items(id TEXT PRIMARY KEY, kind TEXT NOT NULL, owner TEXT NOT NULL, payload TEXT NOT NULL, created REAL NOT NULL)')
     c.execute('CREATE INDEX IF NOT EXISTS studio_items_owner ON studio_items(kind,owner)')
+    c.execute('CREATE TABLE IF NOT EXISTS student_shared_recordings(item_id TEXT PRIMARY KEY, reference TEXT NOT NULL, audio BLOB NOT NULL, duration REAL NOT NULL, created REAL NOT NULL)')
+    c.execute('''CREATE TRIGGER IF NOT EXISTS shared_recording_item_deleted AFTER DELETE ON studio_items BEGIN DELETE FROM student_shared_recordings WHERE item_id=OLD.id; END''')
     c.execute('CREATE TABLE IF NOT EXISTS pass_adjustments(id TEXT PRIMARY KEY, student_id TEXT NOT NULL, duration INTEGER NOT NULL, delta INTEGER NOT NULL, reason TEXT NOT NULL, created REAL NOT NULL)')
 
 def install_teacher_notice_triggers(database):
@@ -3189,6 +3200,49 @@ def learning_materials():
             return jsonify(items=items,student_notes=notes)
         except (ValueError,TypeError,KeyError): return error('제목, 수업 지문 또는 첨부 파일을 확인해 주세요.')
 
+@app.route('/api/studio/shared-recording/<item_id>',methods=['GET','POST'])
+def shared_recording(item_id):
+    if review_request() or session.get('review_scope'): return error('Unavailable in review mode.',403)
+    with db() as c:
+        teacher=auth(); member=student(c)
+        if not teacher and (not member or member['guest_trial']): return error('Sign in first.',403)
+        if request.method=='POST' and teacher: return error('Only the student can share or remove a recording.',403)
+        if request.method=='POST': c.execute('BEGIN IMMEDIATE')
+        item=c.execute("SELECT i.id,i.owner FROM studio_items i JOIN students s ON s.id=i.owner WHERE i.id=? AND i.kind IN ('vocab','scrap')",(item_id,)).fetchone()
+        if not item or (not teacher and item['owner']!=member['id']): return error('Learning item not found.',404)
+        if request.method=='GET':
+            if request.args.get('audio')=='1':
+                r=c.execute('SELECT audio FROM student_shared_recordings WHERE item_id=?',(item_id,)).fetchone()
+                if not r: return error('Recording not found.',404)
+                from flask import send_file
+                response=send_file(BytesIO(r['audio']),mimetype='audio/wav',conditional=True,download_name='student-recording.wav',max_age=0)
+                response.headers['Cache-Control']='private, no-store';response.headers['X-Content-Type-Options']='nosniff'
+                return response
+            r=c.execute('SELECT reference,duration,created FROM student_shared_recordings WHERE item_id=?',(item_id,)).fetchone()
+            response=jsonify(recording=dict(r) if r else None);response.headers['Cache-Control']='private, no-store';return response
+        try: x=body()
+        except ValueError: return error('Invalid request.')
+        if x.get('action')=='delete':
+            c.execute('DELETE FROM student_shared_recordings WHERE item_id=?',(item_id,));c.commit();return jsonify(recording=None)
+        if x.get('action')!='share' or x.get('consent') is not True: return error('Choose to share the recording with your teacher.',403)
+        if throttled('shared_recording'): return error('잠시 후 다시 시도해 주세요.',429)
+        try:
+            reference=studio_text(x,'reference',500)
+            encoded=x.get('audio','')
+            if not isinstance(encoded,str) or len(encoded)>1300000: raise ValueError('30초 이하 녹음만 공유할 수 있습니다.')
+            audio=base64.b64decode(encoded,validate=True)
+            if len(audio)>960044: raise ValueError('녹음 용량이 너무 큽니다.')
+            with wave.open(BytesIO(audio),'rb') as w:
+                frames=w.getnframes()
+                if (w.getnchannels(),w.getsampwidth(),w.getframerate())!=(1,2,16000) or not 1600<=frames<=480000 or len(w.readframes(frames))!=frames*2: raise ValueError('녹음 형식을 확인해 주세요.')
+            duration=round(frames/16000,1)
+        except (ValueError,TypeError,wave.Error,EOFError): return error('녹음을 다시 시도해 주세요. (30초 이하)')
+        previous=c.execute('SELECT 1 FROM student_shared_recordings WHERE item_id=?',(item_id,)).fetchone()
+        if not previous and c.execute('SELECT COUNT(*) FROM student_shared_recordings r JOIN studio_items i ON i.id=r.item_id WHERE i.owner=?',(item['owner'],)).fetchone()[0]>=50: return error('공유 녹음은 최대 50개까지 저장할 수 있습니다. 기존 녹음을 삭제해 주세요.',409)
+        created=time.time()
+        c.execute('INSERT INTO student_shared_recordings(item_id,reference,audio,duration,created) VALUES(?,?,?,?,?) ON CONFLICT(item_id) DO UPDATE SET reference=excluded.reference,audio=excluded.audio,duration=excluded.duration,created=excluded.created',(item_id,reference,audio,duration,created));c.commit()
+        return jsonify(recording=dict(reference=reference,duration=duration,created=created))
+
 @app.get('/api/admin/student-learning')
 def admin_student_learning():
     # Read only. Never expose the entire student population's personal notes through workspace().
@@ -3201,7 +3255,8 @@ def admin_student_learning():
         total=sum(counts.values()); last=next(iter(studio_read(c,'teacher_level_history',owner)),None)
         old=c.execute('SELECT completed FROM learning_garden_cycles WHERE owner=?',(owner,)).fetchone()
         g=garden_growth_state((last or {}).get('level','unassessed'),total,old['completed'] if old else 0)
-        return jsonify(items=items,garden=dict(g,points=total,counts=counts))
+        recordings={} if request.args.get('view')=='garden' else {r['item_id']:dict(reference=r['reference'],duration=r['duration'],created=r['created']) for r in c.execute('SELECT r.item_id,r.reference,r.duration,r.created FROM student_shared_recordings r JOIN studio_items i ON i.id=r.item_id WHERE i.owner=?',(owner,))}
+        response=jsonify(items=items,recordings=recordings,garden=dict(g,points=total,counts=counts));response.headers['Cache-Control']='private, no-store';return response
 
 @app.route('/api/studio/contact',methods=['GET','POST'])
 def customer_contact():
@@ -3512,14 +3567,24 @@ def assess_pronunciation():
             phones.sort(key=lambda v:v['score'])
             if word and (tag in ('Omission','Insertion','Mispronunciation') or (n is not None and n<75) or phones):
                 words.append({'word':word,'score':n,'issue':tag,'phonemes':phones[:3]})
-        for w in sorted(words,key=lambda z:(0 if z['issue'] in ('Omission','Insertion') else 1,z['score'] if z['score'] is not None else 100))[:5]:
-            word=w['word']; label=word+(f" ({w['score']}/100)" if w['score'] is not None else '')
-            if w['issue']=='Omission': tips.append(label+' — 빠진 단어입니다. 원문에서 이 단어를 표시하고 앞뒤 단어와 함께 3번 읽은 뒤 문장을 다시 녹음하세요.'); continue
-            if w['issue']=='Insertion': tips.append(label+' — 원문에 없는 단어로 감지됐습니다. 원문과 녹음을 비교하고 추가 단어 없이 다시 읽으세요.'); continue
+        groups={}
+        def add_tip(word, advice):
+            names=groups.setdefault(advice,[])
+            if word not in names: names.append(word)
+        # Include every detected missing/extra word; limit other detailed corrections to five.
+        for w in words:
+            if w['issue']=='Omission':
+                add_tip(w['word'],'빠진 단어로 감지됐습니다. 원문에서 해당 단어를 확인하고 앞뒤 단어와 함께 3번 읽은 뒤 문장을 다시 녹음하세요.')
+            elif w['issue']=='Insertion':
+                add_tip(w['word'],'원문에 없는 단어로 감지됐습니다. 원문과 녹음을 비교하고 추가 단어 없이 다시 읽으세요.')
+        pronunciation_words=[w for w in words if w['issue'] not in ('Omission','Insertion')]
+        for w in sorted(pronunciation_words,key=lambda z:z['score'] if z['score'] is not None else 100)[:5]:
             if w['phonemes']:
-                ph=w['phonemes'][0]; symbol=ph['sound']; guide=phoneme_guides.get(symbol,'해당 목표 소리를 원어민 예시에서 찾아 천천히 모방하세요.')
-                tips.append(f"{label} — 목표 소리 /{symbol}/ ({ph['score']}/100): {guide} 소리만 3번 → 단어 3번 → 문장 1번 연습하세요.")
-            else: tips.append(label+' — 이 단어의 세부 오류는 확정할 수 없습니다. 0.75배속으로 듣고 음절 단위로 3번 따라 읽은 뒤 정상 속도로 문장을 다시 녹음하세요.')
+                symbol=w['phonemes'][0]['sound']; guide=phoneme_guides.get(symbol,'해당 목표 소리를 원어민 예시에서 찾아 천천히 모방하세요.')
+                add_tip(w['word'],f"목표 소리 /{symbol}/: {guide} 소리만 3번 → 단어 3번 → 문장 1번 연습하세요.")
+            else:
+                add_tip(w['word'],'이 단어의 세부 오류는 확정할 수 없습니다. 0.75배속으로 듣고 음절 단위로 3번 따라 읽은 뒤 정상 속도로 문장을 다시 녹음하세요.')
+        tips.extend(', '.join(names)+' — '+advice for advice,names in groups.items())
         if metrics['fluency'] is not None and metrics['fluency']<85: tips.append('유창성: 문장을 3–5단어씩 의미 단위로 나누고 구 안에서는 멈추지 마세요. 0.75배속으로 따라 읽은 후 1배속으로 한 번 더 녹음하세요.')
         if metrics['completeness'] is not None and metrics['completeness']<90: tips.append('완성도: 원문을 손가락으로 따라가며 빠뜨린 단어를 확인하세요. 천천히 한 번 완독한 후 다시 평가해 보세요.')
         if not tips: tips.append('뚜렷한 개선 대상이 발견되지 않았어요. 원어민 음성을 듣고 자연스러운 연결과 속도로 한 번 더 읽어 보세요.')
