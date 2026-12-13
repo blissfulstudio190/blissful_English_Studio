@@ -147,7 +147,8 @@ def init_schema(database):
     cols={r['name'] for r in c.execute('PRAGMA table_info(students)')}
     for name,typ in [('verified','INTEGER NOT NULL DEFAULT 0'),('session_version','INTEGER NOT NULL DEFAULT 0'),('policy_version','TEXT'),('consented_at','REAL'),('avatar','TEXT'),('phone_verified','INTEGER NOT NULL DEFAULT 0'),('username','TEXT'),('booking_reminder','INTEGER NOT NULL DEFAULT 0'),('renewal_reminder','INTEGER NOT NULL DEFAULT 0'),('email_notifications','INTEGER NOT NULL DEFAULT 1'),('push_notifications','INTEGER NOT NULL DEFAULT 0'),('admin_change_reminder','INTEGER NOT NULL DEFAULT 0')]:
         if name not in cols: c.execute(f'ALTER TABLE students ADD COLUMN {name} {typ}')
-    if 'speech_voice' not in cols: c.execute("ALTER TABLE students ADD COLUMN speech_voice TEXT NOT NULL DEFAULT 'device'")
+    if 'speech_voice' not in cols: c.execute("ALTER TABLE students ADD COLUMN speech_voice TEXT NOT NULL DEFAULT 'female'")
+    c.execute("UPDATE students SET speech_voice='female' WHERE speech_voice IN ('device','ana') OR speech_voice IS NULL OR speech_voice=''")
     if 'birth_date' not in cols: c.execute('ALTER TABLE students ADD COLUMN birth_date TEXT')
     # Migrate each old event/channel combination without overriding later choices.
     c.execute('BEGIN IMMEDIATE')
@@ -2469,6 +2470,16 @@ def studio_workspace():
         if not a and not teacher: return error('Sign in first.',401)
         items=[r for r in studio_read(c,owner=None if teacher else a['id']) if r['kind'] not in ('message','wait','daily_marketing','note_question','review_gift','lesson_material','customer_enquiry') and not (teacher and r['kind'] in ('vocab','scrap','lesson_annotation')) and not (not teacher and r['kind'] in ('teacher_lesson_note','learning_goal','teacher_profile_note','teacher_level_history'))]; expire(c)
         items=[note_display_metadata(c,r) if r['kind']=='note' else r for r in items]
+        for r in items:
+            if r['kind']=='scrap' and str(r.get('post_id','')).startswith('daily:'):
+                row=c.execute("SELECT payload FROM studio_items WHERE id=? AND kind='daily_marketing' AND owner='public_marketing'",(r['post_id'][6:],)).fetchone()
+                if row:
+                    source=json.loads(row['payload'])
+                    if source.get('published') is True:
+                        for key in ('source','url','studio_video'):
+                            if key not in r: r[key]=source.get(key)
+                    else: r['studio_video']=False
+                else: r['studio_video']=False
         return jsonify(items=items,students=[dict(r) for r in c.execute('SELECT id,name,email,phone,created,birth_date FROM students ORDER BY name')] if teacher else [],adjustments=[dict(r) for r in c.execute('SELECT * FROM pass_adjustments ORDER BY created DESC')] if teacher else [],code=referral_code(c,a['id']) if a else None)
 
 @app.post('/api/admin/student-birth-date')
@@ -2508,7 +2519,7 @@ def studio_action():
                 if any(r['post_id']==post for r in studio_read(c,'scrap',owner)):
                     c.commit(); return jsonify(ok=True,already_saved=True)
                 if c.execute("SELECT COUNT(*) FROM studio_items WHERE kind='scrap' AND owner=?",(owner,)).fetchone()[0]>=300: return error('최대 300개까지 스크랩할 수 있습니다.')
-                studio_save(c,'scrap',owner,{'post_id':post,'title':source['title'],'text':source['content'],'category':source['category'],'post_created':source['created'],'rich':source['rich'],'attachment':json.loads(source['attachment']) if source['attachment'] else None})
+                studio_save(c,'scrap',owner,{'post_id':post,'title':source['title'],'text':source['content'],'category':source['category'],'post_created':source['created'],'rich':source['rich'],'attachment':json.loads(source['attachment']) if source['attachment'] else None,'studio_authored':not bool(source['author_id'])})
                 event=c.execute('INSERT OR IGNORE INTO board_scrap_events VALUES(?,?)',(owner,post))
                 if event.rowcount:
                     comment_id=secrets.token_hex(16)
@@ -2524,7 +2535,7 @@ def studio_action():
                 if any(r.get('post_id')==key for r in studio_read(c,'scrap',owner)):
                     c.commit(); return jsonify(ok=True,already_saved=True)
                 if c.execute("SELECT COUNT(*) FROM studio_items WHERE kind='scrap' AND owner=?",(owner,)).fetchone()[0]>=300: return error('최대 300개까지 스크랩할 수 있습니다.')
-                studio_save(c,'scrap',owner,{'post_id':key,'source_type':'daily','title':source['title'],'text':source['content'],'expression':source.get('expression',''),'category':source['category'],'post_created':row['created'],'rich':source.get('rich'),'attachment':source.get('attachment'),'cards':source.get('cards',[])})
+                studio_save(c,'scrap',owner,{'post_id':key,'source_type':'daily','title':source['title'],'text':source['content'],'expression':source.get('expression',''),'category':source['category'],'post_created':row['created'],'rich':source.get('rich'),'attachment':source.get('attachment'),'cards':source.get('cards',[]),'source':source.get('source'),'url':source.get('url'),'studio_video':bool(source.get('studio_video'))})
             elif act=='scrap_delete' and not teacher:
                 if a['guest_trial'] or review_request(): return error('Member sign-in required.',403)
                 ident=studio_text(x,'id',100)
@@ -3318,8 +3329,7 @@ def tts_reserve(owner, chars):
         if total+chars>12000 or own+chars>(6000 if owner=='teacher' else 3000): raise ValueError('오늘의 음성 생성 한도에 도달했습니다. 기기 음성을 이용하거나 내일 다시 시도해 주세요.')
         c.execute('INSERT INTO tts_usage VALUES(?,?,?) ON CONFLICT(owner,day) DO UPDATE SET chars=chars+excluded.chars',(owner,day,chars)); c.commit()
 
-def tts_audio(text,options):
-    if not SPEECH_READY: raise ValueError('Azure Speech is not configured.')
+def tts_ssml(text,options):
     voice,age,tone=options; p,r=TTS_AGES[age]; p2,r2=TTS_TONES[tone]
     # Strip invalid XML controls; escape user text rather than accepting arbitrary SSML.
     text=re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f]', '',text)
@@ -3335,6 +3345,11 @@ def tts_audio(text,options):
     else:
         content=segment(selected,text)
     ssml=f'<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="{selected[:5]}">{content}</speak>' 
+    return ssml
+
+def tts_audio(text,options):
+    if not SPEECH_READY: raise ValueError('Azure Speech is not configured.')
+    ssml=tts_ssml(text,options)
     req=Request('https://'+SPEECH_REGION+'.tts.speech.microsoft.com/cognitiveservices/v1',data=ssml.encode(),headers={'Ocp-Apim-Subscription-Key':SPEECH_KEY,'Content-Type':'application/ssml+xml','X-Microsoft-OutputFormat':'riff-24khz-16bit-mono-pcm','User-Agent':'BlissfulStudio'},method='POST')
     with urlopen(req,timeout=18) as resp: raw=resp.read(12000000)
     with wave.open(BytesIO(raw),'rb') as w:
@@ -3342,12 +3357,66 @@ def tts_audio(text,options):
         if not 0<w.getnframes()<=24000*180: raise ValueError('Audio too long.')
     return raw
 
+def tts_word_positions(text, events, plain=True):
+    """Map Azure WordBoundary event text to original UTF-16 positions for the browser.
+    Use verified source offsets where possible; never estimate timestamps.
+    """
+    result=[]; cursor=0
+    for seconds, offset, word in sorted(events,key=lambda e:e[0]):
+        if not word or not any(ch.isalnum() for ch in word) or not math.isfinite(seconds) or seconds<0: continue
+        # Azure offsets may be UTF-16 or SSML-relative. Verify the word against the
+        # plain source; fall back to the next exact occurrence in spoken order.
+        pos=-1
+        for candidate in (offset, len(text.encode('utf-16-le')[:max(0,offset)*2].decode('utf-16-le',errors='ignore'))):
+            if cursor<=candidate<len(text) and text[candidate:candidate+len(word)]==word:
+                pos=candidate; break
+        next_pos=text.find(word,cursor)
+        if next_pos>=0 and (pos<0 or not plain): pos=next_pos
+        if pos<0: continue
+        cursor=pos+len(word)
+        result.append({'time':round(seconds,6),'offset':len(text[:pos].encode('utf-16-le'))//2})
+    return result
+
+def tts_audio_timed(text,options):
+    if not SPEECH_READY: raise ValueError('Azure Speech is not configured.')
+    try:
+        import azure.cognitiveservices.speech as speechsdk
+    except (ImportError,OSError) as exc:
+        raise RuntimeError('Azure 단어 동기화 SDK가 설치되지 않았습니다. 서버 설정을 확인해 주세요.') from exc
+    config=speechsdk.SpeechConfig(subscription=SPEECH_KEY,region=SPEECH_REGION)
+    config.set_speech_synthesis_output_format(speechsdk.SpeechSynthesisOutputFormat.Riff24Khz16BitMonoPcm)
+    config.speech_synthesis_voice_name=TTS_VOICES[options[0]]
+    config.set_property(speechsdk.PropertyId.SpeechServiceResponse_RequestWordBoundary,'true')
+    config.set_property(speechsdk.PropertyId.SpeechServiceResponse_SynthesisEventsSyncToAudio,'false')
+    synth=speechsdk.SpeechSynthesizer(speech_config=config,audio_config=None)
+    events=[]
+    def boundary(evt):
+        if evt.boundary_type==speechsdk.SpeechSynthesisBoundaryType.Word:
+            events.append((evt.audio_offset/10000000.0,int(evt.text_offset),str(evt.text)))
+    synth.synthesis_word_boundary.connect(boundary)
+    try:
+        # Plain text ensures unambiguous offsets for typical English material.
+        plain=options[1:]==('adult','natural') and ('MultilingualNeural' in TTS_VOICES[options[0]] or not re.search(r'[가-힣ㄱ-ㅎㅏ-ㅣ]',text))
+        if plain:
+            result=synth.speak_text_async(text).get()
+        else:
+            result=synth.speak_ssml_async(tts_ssml(text,options)).get()
+        if result.reason!=speechsdk.ResultReason.SynthesizingAudioCompleted:
+            raise RuntimeError('Azure 음성 생성에 실패했습니다. 잠시 후 다시 시도해 주세요.')
+        raw=bytes(result.audio_data)
+    finally:
+        synth.synthesis_word_boundary.disconnect_all()
+    with wave.open(BytesIO(raw),'rb') as w:
+        if (w.getnchannels(),w.getsampwidth(),w.getframerate())!=(1,2,24000) or not 0<w.getnframes()<=24000*180: raise ValueError('Unexpected audio format.')
+        duration=w.getnframes()/24000
+    return raw,[w for w in tts_word_positions(text,events,plain) if w['time']<=duration]
+
 @app.post('/api/student/speech-voice')
 def student_speech_voice():
     if review_request() or session.get('review_scope'): return error('Unavailable in review mode.',403)
     try:
         x=body(); choice=x.get('voice')
-        if not isinstance(choice,str) or choice not in {'device',*TTS_VOICES}: raise ValueError('Invalid voice.')
+        if not isinstance(choice,str) or choice not in (set(TTS_VOICES)-{'ana'}): raise ValueError('Invalid voice.')
         with db() as c:
             member=student(c)
             if not member or member['guest_trial'] or auth(): return error('Member sign-in required.',403)
@@ -3369,10 +3438,18 @@ def studio_tts():
         x=body()
         if x.get('consent') is not True: return error('음성 생성용 문장 전송에 동의해 주세요.',403)
         text=studio_text(x,'text',1200); options=tts_options(x)
-        tts_reserve(owner,len(text)); raw=tts_audio(text,options)
+        if not teacher and options[0]=='ana': return error('성인 음성을 선택해 주세요.',400)
+        tts_reserve(owner,len(text))
+        if x.get('word_timing') is True:
+            raw,words=tts_audio_timed(text,options)
+            response=jsonify(audio=base64.b64encode(raw).decode('ascii'),words=words)
+            response.headers['Cache-Control']='no-store'
+            return response
+        raw=tts_audio(text,options)
         return Response(raw,mimetype='audio/wav',headers={'Cache-Control':'no-store'})
     except (ValueError,TypeError) as e: return error(str(e),400)
-    except (OSError,wave.Error,EOFError): return error('Azure 음성 생성에 실패했습니다. 기기 음성을 사용하거나 다시 시도해 주세요.',502)
+    except RuntimeError as e: return error(str(e) if str(e).startswith('Azure ') else 'Azure 음성 생성에 실패했습니다.',502)
+    except (OSError,wave.Error,EOFError): return error('Azure 음성 생성에 실패했습니다. 다시 시도해 주세요.',502)
 
 @app.route('/api/studio/pronunciation',methods=['GET','POST'])
 def assess_pronunciation():
