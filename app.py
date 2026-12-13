@@ -453,8 +453,12 @@ def send_token(ident,email,purpose):
     token=secrets.token_urlsafe(32); digest=hashlib.sha256(token.encode()).hexdigest()
     with db() as c:
         c.execute('BEGIN IMMEDIATE');c.execute('DELETE FROM account_tokens WHERE expires<=? OR (student_id=? AND purpose=?)',(time.time(),ident,purpose));c.execute('INSERT INTO account_tokens VALUES(?,?,?,?,?)',(digest,ident,email,purpose,time.time()+(86400 if purpose=='verify' else 1800)));c.commit()
-    msg=EmailMessage();msg['From']=MAIL_FROM;msg['To']=email;msg['Subject']='Blissful English Studio — '+('Verify your email' if purpose=='verify' else 'Reset your password')
-    msg.set_content('Open this one-time link: '+BASE_URL+('/studio/#' if REVIEW_MODE else '/#')+purpose+'='+token+'\n\n'+('Expires in 24 hours.' if purpose=='verify' else 'Expires in 30 minutes.')+' If you did not request this, ignore this email.')
+    msg=EmailMessage();msg['From']=MAIL_FROM;msg['To']=email;msg['Subject']='[Blissful English Studio] 이메일 인증 안내' if purpose=='verify' else 'Blissful English Studio — Reset your password'
+    link=BASE_URL+('/studio/#' if REVIEW_MODE else '/#')+purpose+'='+token
+    if purpose=='verify':
+        msg.set_content('안녕하세요, 블리스풀 영어 스튜디오입니다.\n\n아래 링크를 클릭하여 이메일 인증을 완료해 주세요. 인증이 완료되면 로그인하실 수 있습니다.\n\n'+link+'\n\n인증 링크는 발송 후 24시간 동안 유효하며 한 번만 사용할 수 있습니다.\n본인이 요청하지 않은 경우 이 메일을 무시해 주세요.\n\n감사합니다.\nBlissful English Studio')
+    else:
+        msg.set_content('Open this one-time link: '+link+'\n\nExpires in 30 minutes. If you did not request this, ignore this email.')
     return deliver_email(msg)
 
 def deliver_email(msg):
@@ -528,8 +532,8 @@ def signup_email():
             c.rollback();app.logger.info('Signup email skipped: resend cooldown');return jsonify(ok=True)
         c.execute('DELETE FROM signup_tokens WHERE email=? AND verified=0',(email,))
         c.execute('INSERT INTO signup_tokens VALUES(?,?,?,?,0)',(digest,email,t+1800,t));c.commit()
-    msg=EmailMessage();msg['From']=MAIL_FROM;msg['To']=email;msg['Subject']='Blissful English Studio — Verify your email to create an account'
-    msg.set_content('Verify your email before creating your account: '+BASE_URL+('/studio/#signup=' if REVIEW_MODE else '/#signup=')+token+'\n\nThis one-time link expires in 30 minutes. If you did not request this, ignore this email.')
+    msg=EmailMessage();msg['From']=MAIL_FROM;msg['To']=email;msg['Subject']='[Blissful English Studio] 회원가입 이메일 인증 안내'
+    msg.set_content('안녕하세요, 블리스풀 영어 스튜디오입니다.\n\n회원가입을 신청해 주셔서 감사합니다. 아래 링크를 클릭하여 이메일 인증을 완료한 후 회원가입을 진행해 주세요.\n\n'+BASE_URL+('/studio/#signup=' if REVIEW_MODE else '/#signup=')+token+'\n\n인증 링크는 발송 후 30분 동안 유효하며 한 번만 사용할 수 있습니다.\n본인이 요청하지 않은 경우 이 메일을 무시해 주세요.\n\n감사합니다.\nBlissful English Studio')
     if not deliver_email(msg):
         with db() as c: c.execute('DELETE FROM signup_tokens WHERE digest=?',(digest,))
         return error('Unable to send the verification email. Please try again or contact the studio.',503)
