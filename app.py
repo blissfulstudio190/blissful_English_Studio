@@ -890,13 +890,16 @@ def register():
     if throttled('registration'): return error('Too many attempts. Try again in five minutes.',429)
     x=body(); name=str(x.get('name','')).strip(); email=str(x.get('email','')).strip().lower(); phone=str(x.get('phone','')).strip(); password=x.get('password')
     if email.endswith('@guest.blissful.invalid') or x.get('consent')!='on' or x.get('policy_version')!=POLICY_VERSION or not name or len(name)>100 or len(email)>200 or not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',email) or len(phone)>40 or not valid_password(password): return error('Check your details. Passwords must have 8–128 characters.')
+    birthday=x.get('birth_date')
+    if birthday is None or birthday=='': return error('생년월일은 필수 입력 항목입니다.')
+    try:
+        if not isinstance(birthday,str): raise ValueError('Invalid birth date.')
+        born=date.fromisoformat(birthday)
+        if born.isoformat()!=birthday or born.year<1900 or born>now().date(): raise ValueError('Invalid birth date.')
+    except (ValueError,TypeError): return error('올바른 생년월일을 입력해 주세요.')
     try:
         phone=trial_phone(phone); username=validate_username(x.get('username'))
-        birthday=x.get('birth_date')
-        if not isinstance(birthday,str): raise ValueError('생년월일을 입력해 주세요.')
-        born=date.fromisoformat(birthday)
-        if born.isoformat()!=birthday or born.year<1900 or born>now().date(): raise ValueError('올바른 생년월일을 입력해 주세요.')
-    except (ValueError,TypeError): return error('휴대폰 번호, 공개 아이디 및 생년월일을 확인해 주세요.')
+    except (ValueError,TypeError): return error('휴대폰 번호 및 공개 아이디를 확인해 주세요.')
     ident=secrets.token_hex(16)
     hashed=password_hash(password)
     try:
@@ -1210,6 +1213,7 @@ def board_list():
             p['studio_authored']=not bool(p.get('author_id'));p.pop('author_id',None)
             p['attachment']=json.loads(p['attachment']) if p['attachment'] else None
             p['scrapped']=p['id'] in saved
+            p.update(post_thanks_fields(c,p['id'],account))
             p['comments']=comment_rows(c,p['id'],account) if member else []
             if not member: p['comments']=[]
         return jsonify(posts=posts)
@@ -1221,6 +1225,34 @@ def board_post_access(c, ident, administrator=False):
 def daily_comment_access(c, post, administrator=False):
     r=c.execute("SELECT payload FROM studio_items WHERE id=? AND kind='daily_marketing' AND owner='public_marketing'",(post,)).fetchone()
     return bool(r and (administrator or json.loads(r['payload']).get('published') is True))
+
+def post_thanks_fields(c,post_key,account=None):
+    count=c.execute('SELECT COUNT(*) FROM post_thanks WHERE post_key=?',(post_key,)).fetchone()[0]
+    thanked=bool(account and c.execute('SELECT 1 FROM post_thanks WHERE post_key=? AND student_id=?',(post_key,account['id'])).fetchone())
+    return dict(thanks_count=count,thanked=thanked)
+
+@app.post('/api/daily-beatitudes/thanks',defaults={'daily':True})
+@app.post('/api/board/thanks')
+def post_thanks(daily=False):
+    try: x=body(); post=studio_text(x,'post_id',100)
+    except ValueError as e: return error(str(e))
+    selected=x.get('thanked')
+    if type(selected) is not bool: return error('Invalid reaction.')
+    if throttled('post-thanks'): return error('잠시 후 다시 시도해 주세요.',429)
+    with db() as c:
+        c.execute('BEGIN IMMEDIATE')
+        account=student(c)
+        if auth() or not account or account['guest_trial'] or review_request() or session.get('review_scope'): return error('회원 로그인이 필요합니다.',403)
+        if not (daily_comment_access(c,post) if daily else board_post_access(c,post)): return error('Post not found.',404)
+        key='daily:'+post if daily else post
+        if selected:
+            if not any(r.get('post_id')==key for r in studio_read(c,'scrap',account['id'])): return error('먼저 게시글을 스크랩해 주세요.',403)
+            c.execute('INSERT OR IGNORE INTO post_thanks(post_key,student_id) VALUES(?,?)',(key,account['id']))
+        else:
+            c.execute('DELETE FROM post_thanks WHERE post_key=? AND student_id=?',(key,account['id']))
+        result=post_thanks_fields(c,key,account)
+        c.commit()
+        return jsonify(**result)
 
 def comment_rows(c,post_key,account):
     owner=account['id'] if account else ''
@@ -1846,6 +1878,13 @@ def init_workspace(database):
   with db(database) as c:
     c.execute('CREATE TABLE IF NOT EXISTS studio_items(id TEXT PRIMARY KEY, kind TEXT NOT NULL, owner TEXT NOT NULL, payload TEXT NOT NULL, created REAL NOT NULL)')
     c.execute('CREATE INDEX IF NOT EXISTS studio_items_owner ON studio_items(kind,owner)')
+    c.execute('CREATE TABLE IF NOT EXISTS account_invite_attempts(recipient_hash TEXT NOT NULL,created REAL NOT NULL)')
+    c.execute('CREATE INDEX IF NOT EXISTS account_invite_attempts_created ON account_invite_attempts(created)')
+    c.execute('CREATE TABLE IF NOT EXISTS post_thanks(post_key TEXT NOT NULL,student_id TEXT NOT NULL,PRIMARY KEY(post_key,student_id))')
+    c.execute('CREATE INDEX IF NOT EXISTS post_thanks_student ON post_thanks(student_id)')
+    c.execute("""CREATE TRIGGER IF NOT EXISTS post_thanks_student_deleted AFTER DELETE ON students BEGIN DELETE FROM post_thanks WHERE student_id=OLD.id; END""")
+    c.execute("""CREATE TRIGGER IF NOT EXISTS post_thanks_board_deleted AFTER DELETE ON board_posts BEGIN DELETE FROM post_thanks WHERE post_key=OLD.id; END""")
+    c.execute("""CREATE TRIGGER IF NOT EXISTS post_thanks_daily_deleted AFTER DELETE ON studio_items WHEN OLD.kind='daily_marketing' AND OLD.owner='public_marketing' BEGIN DELETE FROM post_thanks WHERE post_key='daily:'||OLD.id; END""")
     c.execute('CREATE TABLE IF NOT EXISTS student_shared_recordings(item_id TEXT PRIMARY KEY, reference TEXT NOT NULL, audio BLOB NOT NULL, duration REAL NOT NULL, created REAL NOT NULL)')
     c.execute('''CREATE TRIGGER IF NOT EXISTS shared_recording_item_deleted AFTER DELETE ON studio_items BEGIN DELETE FROM student_shared_recordings WHERE item_id=OLD.id; END''')
     c.execute('CREATE TABLE IF NOT EXISTS pass_adjustments(id TEXT PRIMARY KEY, student_id TEXT NOT NULL, duration INTEGER NOT NULL, delta INTEGER NOT NULL, reason TEXT NOT NULL, created REAL NOT NULL)')
@@ -2035,12 +2074,12 @@ def daily_public():
     with db() as c:
         account=student(c)
         saved={r.get('post_id') for r in studio_read(c,'scrap',account['id'])} if account and not account['guest_trial'] else set()
-        return jsonify(posts=[dict(daily_public_fields(r),comments=daily_comments(c,r['id'],account),scrapped=('daily:'+r['id']) in saved) for r in studio_read(c,'daily_marketing','public_marketing') if r.get('published') is True])
+        return jsonify(posts=[dict(daily_public_fields(r),comments=daily_comments(c,r['id'],account),scrapped=('daily:'+r['id']) in saved,**post_thanks_fields(c,'daily:'+r['id'],account)) for r in studio_read(c,'daily_marketing','public_marketing') if r.get('published') is True])
 
 @app.get('/api/admin/daily-beatitudes')
 def daily_admin():
     if not auth(): return error('Teacher access required.',403)
-    with db() as c: return jsonify(posts=[dict(daily_public_fields(r),comments=daily_comments(c,r['id'],None)) for r in studio_read(c,'daily_marketing','public_marketing')])
+    with db() as c: return jsonify(posts=[dict(daily_public_fields(r),comments=daily_comments(c,r['id'],None),**post_thanks_fields(c,'daily:'+r['id'])) for r in studio_read(c,'daily_marketing','public_marketing')])
 
 @app.post('/api/admin/daily-beatitudes/save')
 def daily_save():
@@ -2525,7 +2564,37 @@ def studio_workspace():
                             if key not in r: r[key]=source.get(key)
                     else: r['studio_video']=False
                 else: r['studio_video']=False
-        return jsonify(items=items,students=[dict(r) for r in c.execute('SELECT id,name,email,phone,created,birth_date FROM students ORDER BY name')] if teacher else [],adjustments=[dict(r) for r in c.execute('SELECT * FROM pass_adjustments ORDER BY created DESC')] if teacher else [],code=referral_code(c,a['id']) if a else None)
+        return jsonify(items=items,students=[dict(r) for r in c.execute('SELECT id,name,email,phone,created,birth_date,username,COALESCE(username,board_public_id(id)) AS public_id,avatar FROM students ORDER BY name')] if teacher else [],adjustments=[dict(r) for r in c.execute('SELECT * FROM pass_adjustments ORDER BY created DESC')] if teacher else [],code=referral_code(c,a['id']) if a else None)
+
+@app.post('/api/admin/account-invitation')
+def admin_account_invitation():
+    if not auth() or session.get('student_id'): return error('Teacher access required.',403)
+    if review_request() or STAGING or REVIEW_MODE or not MAIL_READY: return error('Invitation email requires a public website and configured email delivery.',503)
+    if throttled('account-invite'): return error('Too many invitations. Please try again later.',429)
+    try:
+        x=body(); email=studio_text(x,'email',200).lower()
+        if x.get('confirmed') is not True or not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',email) or email.endswith('@guest.blissful.invalid'):
+            return error('Confirm a valid recipient email.')
+        name=studio_text(x,'name',100,False)
+        if any(ch in name for ch in ('\r','\n')): return error('Enter a valid name.')
+        origin=urlsplit(BASE_URL)
+        if origin.scheme!='https' or not origin.netloc or origin.username or origin.password or origin.path or origin.query or origin.fragment: return error('Configure the public website URL.',503)
+        link=origin.scheme+'://'+origin.netloc+'/?page=signup'
+        recipient_hash=hmac.new(SESSION_KEY.encode(),email.encode(),hashlib.sha256).hexdigest()
+        t=time.time()
+        with db() as c:
+            c.execute('BEGIN IMMEDIATE')
+            if c.execute('SELECT 1 FROM students WHERE email=?',(email,)).fetchone(): return error('This email already has an account.',409)
+            c.execute('DELETE FROM account_invite_attempts WHERE created<?',(t-86400,))
+            if c.execute('SELECT 1 FROM account_invite_attempts WHERE recipient_hash=? AND created>?',(recipient_hash,t-3600)).fetchone(): return error('An invitation was recently attempted. Try again in one hour.',429)
+            if c.execute('SELECT COUNT(*) FROM account_invite_attempts').fetchone()[0]>=30: return error('Daily invitation limit reached.',429)
+            c.execute('INSERT INTO account_invite_attempts VALUES(?,?)',(recipient_hash,t));c.commit()
+        msg=EmailMessage();msg['From']=MAIL_FROM;msg['To']=email;msg['Subject']='[Blissful English Studio] 회원가입 초대'
+        greeting=(name+'님, 안녕하세요!') if name else '안녕하세요!'
+        msg.set_content(greeting+'\n\n블리스풀 영어 스튜디오에 초대합니다.\n아래 링크에서 직접 이메일 인증을 완료하고 회원가입해 주세요.\n\n'+link+'\n\n가입을 원하지 않으시면 이 메일을 무시하셔도 됩니다.\n감사합니다.\nBlissful English Studio')
+        if not deliver_email(msg): return error('Email delivery could not be confirmed. Check the mail service before retrying.',502)
+        return jsonify(ok=True)
+    except (ValueError,TypeError): return error('Check the recipient name and email.')
 
 @app.post('/api/admin/student-birth-date')
 def admin_student_birth_date():
@@ -2557,18 +2626,13 @@ def studio_action():
             if act=='message': return error('Messaging is disabled.',403)
             elif act=='scrap_add' and not teacher:
                 if a['guest_trial'] or review_request(): return error('Member sign-in required.',403)
-                if x.get('consent') is not True: return error('Please confirm that an automatic public comment will be posted.',403)
                 post=studio_text(x,'post_id',100)
                 source=c.execute('SELECT * FROM board_posts WHERE id=?',(post,)).fetchone()
-                if not source or source['visibility']=='private': return error('Post not found.',404)
+                if not source or source['visibility'] not in ('public','members') or session.get('review_scope'): return error('Post not found.',404)
                 if any(r['post_id']==post for r in studio_read(c,'scrap',owner)):
                     c.commit(); return jsonify(ok=True,already_saved=True)
                 if c.execute("SELECT COUNT(*) FROM studio_items WHERE kind='scrap' AND owner=?",(owner,)).fetchone()[0]>=300: return error('최대 300개까지 스크랩할 수 있습니다.')
                 studio_save(c,'scrap',owner,{'post_id':post,'title':source['title'],'text':source['content'],'category':source['category'],'post_created':source['created'],'rich':source['rich'],'attachment':json.loads(source['attachment']) if source['attachment'] else None,'studio_authored':not bool(source['author_id'])})
-                event=c.execute('INSERT OR IGNORE INTO board_scrap_events VALUES(?,?)',(owner,post))
-                if event.rowcount:
-                    comment_id=secrets.token_hex(16)
-                    c.execute('INSERT INTO board_comments(id,post_id,student_id,name,content,created) VALUES(?,?,?,?,?,?)',(comment_id,post,owner,a['username'] or board_public_id(owner),'Thank you for sharing!',time.time()))
             elif act=='daily_scrap_add' and not teacher:
                 if a['guest_trial'] or review_request() or session.get('review_scope'): return error('Member sign-in required.',403)
                 post=studio_text(x,'post_id',100)
@@ -2983,7 +3047,7 @@ def dispatch_notifications():
 
 # Public, server-rendered search pages. Do not expose staging APIs or reviewer data.
 SEO_ENDPOINTS = frozenset(('seo_sitemap','seo_robots','seo_rss','seo_archive','seo_article','seo_about'))
-SEO_TITLE = '재밌는 영어로의 대화 블리스풀 영어 스튜디오'
+SEO_TITLE = '영어로 소통하는 즐거움 블리스풀 영어 스튜디오'
 SEO_DESCRIPTION = '영등포구청역·방배동 대면 영어회화 및 온라인 화상 영어회화. 토론토대학·런던대학 졸업, TESOL 자격을 갖춘 Karen의 성인 1:1 개인 수업. 일상 영어회화, 비즈니스 영어, OPIc(오픽), TOEIC Speaking(토익스피킹) 대비.'
 SEO_SECTIONS = {'beatitudes':'The Beatitudes','student-board':'Student Board'}
 SEO_FOOTER = ''
@@ -3224,13 +3288,27 @@ def learning_materials():
                 if ident and not old: return error('Material not found.',404)
                 if attachment is None and not x.get('remove_attachment'): attachment=(old or {}).get('attachment')
                 if not (text or attachment or (rich and '<img ' in rich)): raise ValueError('Enter lesson content or an attachment.')
-                payload={'title':title,'text':text,'rich':rich,'attachment':attachment,'updated':time.time()}
+                lesson_id=studio_text(x,'lesson_id',100,required=False) if 'lesson_id' in x else (old or {}).get('lesson_id','')
+                lesson_date=''; lesson_start=''
+                if lesson_id:
+                    b=c.execute("SELECT date,start FROM bookings WHERE id=? AND student_id=? AND status IN ('paid','demo','no_show','cancelled')",(lesson_id,owner)).fetchone()
+                    historical=next((r for r in studio_read(c,'note',owner) if r.get('historical') is True and r.get('booking')==lesson_id),None) if not b else None
+                    if b: lesson_date,lesson_start=b['date'],b['start']
+                    elif historical: lesson_date,lesson_start=historical.get('lesson_date',''),historical.get('lesson_start','')
+                    elif old and old.get('lesson_id')==lesson_id: lesson_date,lesson_start=old.get('lesson_date',''),old.get('lesson_start','')
+                    else: return error('Choose a lesson belonging to this student.',400)
+                payload={'title':title,'text':text,'rich':rich,'attachment':attachment,'updated':time.time(),'lesson_id':lesson_id,'lesson_date':lesson_date,'lesson_start':lesson_start}
                 ident=studio_save(c,'lesson_material',owner,payload,ident or None)
                 if not old: queue_content_notification(c,'material_notice',ident,owner=owner)
                 c.commit(); return jsonify(ok=True,id=ident)
             items=studio_read(c,'lesson_material',owner)
             notes=[r for r in studio_read(c,'vocab',owner) if r.get('material_id')]
-            return jsonify(items=items,student_notes=notes)
+            lessons=[]
+            if teacher:
+                lessons=[dict(r) for r in c.execute("SELECT id,date,start,end,duration,status FROM bookings WHERE student_id=? AND status IN ('paid','demo','no_show','cancelled') ORDER BY date DESC,start DESC",(owner,))]
+                lessons.extend(dict(id=r['booking'],date=r.get('lesson_date',''),start=r.get('lesson_start',''),status='historical') for r in studio_read(c,'note',owner) if r.get('historical') is True and r.get('booking'))
+                lessons.sort(key=lambda r:(r.get('date') or '',r.get('start') or ''),reverse=True)
+            return jsonify(items=items,student_notes=notes,lessons=lessons)
         except (ValueError,TypeError,KeyError): return error('제목, 수업 지문 또는 첨부 파일을 확인해 주세요.')
 
 @app.route('/api/studio/shared-recording/<item_id>',methods=['GET','POST'])
