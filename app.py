@@ -4337,6 +4337,35 @@ def studio_slide_seconds(x,count):
     if sum(raw)>180: raise ValueError('Total video duration must not exceed 180 seconds.')
     return [float(v) for v in raw]
 
+def studio_subtitle_cues(text,words,duration):
+    """Group Azure word-boundary timestamps into readable short captions."""
+    raw=text.encode('utf-16-le')
+    points=[]
+    for word in words:
+        t,off=word['time'],word['offset']
+        if 0<=t<duration and 0<=off<len(raw)//2 and (not points or (t>points[-1][0] and off>points[-1][1])):
+            points.append((t,off))
+    if not points: return []
+    starts=[0]
+    for i in range(1,len(points)):
+        k=starts[-1]
+        excerpt=raw[points[k][1]*2:points[i][1]*2].decode('utf-16-le',errors='ignore').strip()
+        if len(excerpt)>=34 or i-k>=7 or points[i][0]-points[k][0]>=2.8 or re.search(r'[.!?。！？]$',excerpt):
+            starts.append(i)
+    cues=[]
+    for k,idx in enumerate(starts):
+        nxt=starts[k+1] if k+1<len(starts) else len(points)
+        begin=points[idx][0]; end=points[nxt][0] if nxt<len(points) else duration
+        first=0 if idx==0 else points[idx][1]*2
+        last=points[nxt][1]*2 if nxt<len(points) else len(raw)
+        caption=' '.join(raw[first:last].decode('utf-16-le',errors='ignore').split())
+        if caption and end>begin: cues.append((begin,end,caption))
+    return cues
+
+def studio_srt_stamp(seconds):
+    ms=max(0,round(seconds*1000))
+    return f'{ms//3600000:02d}:{ms//60000%60:02d}:{ms//1000%60:02d},{ms%1000:03d}'
+
 @app.post('/api/admin/content-studio/video')
 def content_studio_video():
     if not social_enabled(): return error('Administrator only.',403)
@@ -4350,6 +4379,10 @@ def content_studio_video():
             folder=Path(d); durations=[]; audio_args=[]; seconds=studio_slide_seconds(x,len(frames)); total_duration=sum(seconds)
             music_path,music_volume,music_credit=social_music(x,folder,ff)
             voice=x.get('voice','silent'); narration=x.get('narration',[])
+            subtitles=x.get('subtitles',False)
+            if type(subtitles) is not bool: raise ValueError('Invalid subtitle option.')
+            if subtitles and voice=='silent': raise ValueError('Choose an Azure voice to create synchronized subtitles.')
+            subtitle_tracks=[]
             extend=x.get('auto_extend',True)
             if type(extend) is not bool: raise ValueError('Invalid narration timing option.')
             if voice!='silent':
@@ -4359,11 +4392,16 @@ def content_studio_video():
                 tts_reserve('teacher',sum(len(t) for t in narration))
                 tracks=[]
                 for i,t in enumerate(narration):
-                    raw=tts_audio(t,options) if t.strip() else None
+                    words=[]
+                    if t.strip() and subtitles:
+                        raw,words=tts_audio_timed(t,options)
+                        if not words: raise ValueError(f'Slide {i+1}: Azure returned no word timings. Try again or turn subtitles off.')
+                    else: raw=tts_audio(t,options) if t.strip() else None
                     if raw:
                         with wave.open(BytesIO(raw),'rb') as w: data=w.readframes(w.getnframes())
                     else: data=b''
                     tracks.append(data)
+                    subtitle_tracks.append(studio_subtitle_cues(t,words,len(data)/48000) if words else [])
                     minimum=len(data)/48000+0.7 if data else 0
                     if minimum>seconds[i]:
                         if not extend: raise ValueError(f'Slide {i+1}: narration needs at least {math.ceil(minimum)} seconds. Increase the duration or enable auto-extend.')
@@ -4378,6 +4416,15 @@ def content_studio_video():
                 (folder/f'{i}.png').write_bytes(social_png(f,frame=True)); durations.extend([f"file '{i}.png'",f'duration {seconds[i]:.6f}'])
             durations.append(f"file '{len(frames)-1}.png'"); (folder/'slides.txt').write_text('\n'.join(durations))
             out=folder/'clip.mp4'
+            video_filter='fps=15,format=yuv420p'
+            if subtitles:
+                cues=[]; offset=0.0
+                for sec,track in zip(seconds,subtitle_tracks):
+                    for begin,end,caption in track: cues.append((offset+begin,offset+end,caption))
+                    offset+=sec
+                if cues:
+                    (folder/'captions.srt').write_text('\n\n'.join(f'{i+1}\n{studio_srt_stamp(a)} --> {studio_srt_stamp(b)}\n'+caption.replace('<','＜').replace('>','＞').replace('{','｛').replace('}','｝').replace('\\','＼') for i,(a,b,caption) in enumerate(cues))+'\n',encoding='utf-8')
+                    video_filter="fps=15,subtitles=captions.srt:force_style='FontName=DejaVu Sans,FontSize=15,Alignment=2,MarginV=14,MarginL=12,MarginR=12,BorderStyle=3,Outline=1,Shadow=0,PrimaryColour=&H00FFFFFF,OutlineColour=&H002B2637',format=yuv420p"
             # Mix licensed background music under narration (or play music alone). Loop and fade.
             inputs=audio_args[:2]; audio_codec=audio_args[2:]; audio_map=[]
             if music_path:
@@ -4390,16 +4437,16 @@ def content_studio_video():
                 audio_codec=['-filter_complex',chain,'-c:a','aac','-b:a','48k']; audio_map=['-map','0:v:0','-map','[aout]']
             elif audio_args: audio_map=['-map','0:v:0','-map','1:a:0']
             # Maintain the existing 3.2 MB direct publishing limit with adaptive bitrate when needed.
-            cmd=[ff,'-hide_banner','-loglevel','error','-f','concat','-safe','1','-i',str(folder/'slides.txt'),*inputs,'-t',str(total_duration),'-vf','fps=15,format=yuv420p','-c:v','libx264','-threads','2','-preset','ultrafast','-crf','26',*audio_codec,*audio_map,'-metadata','copyright=Blissful English Studio. Original studio material only.','-metadata','comment='+('Original studio content; original-link sharing permitted. Music: '+music_credit['title']+' | '+music_credit['artist']+' | CC0 1.0 | '+music_credit['source']+' | '+music_credit['license_url']+' | '+music_credit['editing'] if music_credit else 'Original studio content; original-link sharing permitted.'),'-movflags','+faststart','-y',str(out)]
-            subprocess.run(cmd,check=True,timeout=60,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+            cmd=[ff,'-hide_banner','-loglevel','error','-f','concat','-safe','1','-i',str(folder/'slides.txt'),*inputs,'-t',str(total_duration),'-vf',video_filter,'-c:v','libx264','-threads','2','-preset','ultrafast','-crf','26',*audio_codec,*audio_map,'-metadata','copyright=Blissful English Studio. Original studio material only.','-metadata','comment='+('Original studio content; original-link sharing permitted. Music: '+music_credit['title']+' | '+music_credit['artist']+' | CC0 1.0 | '+music_credit['source']+' | '+music_credit['license_url']+' | '+music_credit['editing'] if music_credit else 'Original studio content; original-link sharing permitted.'),'-movflags','+faststart','-y',str(out)]
+            subprocess.run(cmd,cwd=folder,check=True,timeout=60,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
             if out.stat().st_size>3200000:
                 budget=max(45,int(2900000*8/total_duration/1000)-(48 if audio_args or music_path else 0))
                 # Two-pass encoding is unnecessary for static slides; a constrained bitrate provides a compact retry.
                 i=cmd.index('-crf'); cmd[i:i+2]=['-b:v',str(budget)+'k','-maxrate',str(budget)+'k','-bufsize',str(budget*2)+'k']
-                subprocess.run(cmd,check=True,timeout=60,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+                subprocess.run(cmd,cwd=folder,check=True,timeout=60,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
             if out.stat().st_size>3200000: return error('Video exceeds the current upload limit.',413)
             return Response(out.read_bytes(),mimetype='video/mp4',headers={'X-Studio-Slide-Seconds':json.dumps([round(v,2) for v in seconds]),'X-Studio-Music-Credit':quote(json.dumps(music_credit,ensure_ascii=False),safe='') if music_credit else ''})
-    except ValueError as e: return error(str(e),400)
+    except (ValueError,RuntimeError) as e: return error(str(e),400)
     except (TypeError,OSError,wave.Error,EOFError,subprocess.SubprocessError): return error('Video generation failed. Check Azure, slides and FFmpeg installation.',400)
 
 def social_buffer(channel,caption,media,kind,mode,due,title="",ai_generated=False):
