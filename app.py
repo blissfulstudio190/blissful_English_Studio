@@ -890,13 +890,16 @@ def register():
     if throttled('registration'): return error('Too many attempts. Try again in five minutes.',429)
     x=body(); name=str(x.get('name','')).strip(); email=str(x.get('email','')).strip().lower(); phone=str(x.get('phone','')).strip(); password=x.get('password')
     if email.endswith('@guest.blissful.invalid') or x.get('consent')!='on' or x.get('policy_version')!=POLICY_VERSION or not name or len(name)>100 or len(email)>200 or not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',email) or len(phone)>40 or not valid_password(password): return error('Check your details. Passwords must have 8–128 characters.')
+    birthday=x.get('birth_date')
+    if birthday is None or birthday=='': return error('생년월일은 필수 입력 항목입니다.')
+    try:
+        if not isinstance(birthday,str): raise ValueError('Invalid birth date.')
+        born=date.fromisoformat(birthday)
+        if born.isoformat()!=birthday or born.year<1900 or born>now().date(): raise ValueError('Invalid birth date.')
+    except (ValueError,TypeError): return error('올바른 생년월일을 입력해 주세요.')
     try:
         phone=trial_phone(phone); username=validate_username(x.get('username'))
-        birthday=x.get('birth_date')
-        if not isinstance(birthday,str): raise ValueError('생년월일을 입력해 주세요.')
-        born=date.fromisoformat(birthday)
-        if born.isoformat()!=birthday or born.year<1900 or born>now().date(): raise ValueError('올바른 생년월일을 입력해 주세요.')
-    except (ValueError,TypeError): return error('휴대폰 번호, 공개 아이디 및 생년월일을 확인해 주세요.')
+    except (ValueError,TypeError): return error('휴대폰 번호 및 공개 아이디를 확인해 주세요.')
     ident=secrets.token_hex(16)
     hashed=password_hash(password)
     try:
