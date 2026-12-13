@@ -1724,7 +1724,7 @@ class RichCleaner(HTMLParser):
             if not sep: continue
             if key=='font-family' and val.strip("\"'") in self.fonts: styles.append(key+':'+val.strip("\"'"))
             elif key=='font-size' and re.fullmatch(r'(?:[8-9]|[1-4][0-9]|50)px|small|medium|large|x-large|xx-large',val): styles.append(key+':'+val)
-            elif key=='color' and re.fullmatch(r'#[0-9a-fA-F]{3,6}|rgb\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*\)',val): styles.append(key+':'+val)
+            elif key in ('color','background-color') and re.fullmatch(r'#[0-9a-fA-F]{3,6}|rgb\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*\)',val): styles.append(key+':'+val)
             elif key=='font-weight' and val in ('bold','normal','400','700'): styles.append(key+':'+val)
             elif key=='font-style' and val in ('italic','normal'): styles.append(key+':'+val)
         if styles: safe.append(('style',';'.join(styles)))
@@ -2304,7 +2304,13 @@ def studio_action():
                 elif old: c.execute("DELETE FROM studio_items WHERE id=? AND owner=? AND kind='lesson_annotation'",(old['id'],owner))
             elif act=='vocab_add' and not teacher:
                 if c.execute("SELECT COUNT(*) FROM studio_items WHERE kind='vocab' AND owner=?",(owner,)).fetchone()[0]>=300: raise ValueError('최대 300개까지 저장할 수 있습니다.')
-                studio_save(c,'vocab',owner,{'expression':studio_text(x,'expression',200),'meaning':studio_text(x,'meaning',1000)})
+                payload={'expression':studio_text(x,'expression',200),'meaning':studio_text(x,'meaning',1000)}
+                if x.get('material_id'):
+                    if a['guest_trial'] or review_request(): return error('Member sign-in required.',403)
+                    mid=studio_text(x,'material_id',100)
+                    if not c.execute("SELECT 1 FROM studio_items WHERE id=? AND kind='lesson_material' AND owner=?",(mid,owner)).fetchone(): return error('Material not found.',404)
+                    payload['material_id']=mid
+                studio_save(c,'vocab',owner,payload)
             elif act=='vocab_delete' and not teacher:
                 ident=studio_text(x,'id',100)
                 c.execute("DELETE FROM studio_items WHERE id=? AND owner=? AND kind='vocab'",(ident,owner))
@@ -2883,22 +2889,46 @@ SPEECH_READY=bool(SPEECH_KEY and re.fullmatch(r'[a-z0-9-]{2,40}',SPEECH_REGION))
 
 @app.route('/api/studio/materials',methods=['GET','POST'])
 def learning_materials():
-    if review_request(): return error('Unavailable in review mode.',403)
+    if review_request() or session.get('review_scope'): return error('Unavailable in review mode.',403)
     with db() as c:
         teacher=auth(); a=student(c)
         if not teacher and (not a or a['guest_trial']): return error('Sign in first.',403)
         try:
             x=body() if request.method=='POST' else request.args
             owner=x.get('owner') if teacher else a['id']
-            if not owner or not c.execute("SELECT 1 FROM students WHERE id=? AND substr(id,1,11)<>'trialguest_'",(owner,)).fetchone(): return error('Student not found.',404)
+            if not isinstance(owner,str) or not c.execute("SELECT 1 FROM students WHERE id=? AND substr(id,1,11)<>'trialguest_'",(owner,)).fetchone(): return error('Student not found.',404)
             if request.method=='POST':
                 if not teacher: return error('Teacher access required.',403)
-                title=studio_text(x,'title',160); text=studio_text(x,'text',12000)
+                title=studio_text(x,'title',160); text=studio_text(x,'text',12000,required=False)
+                rich=clean_rich(x.get('rich'))
+                attachment=studio_attachment(x)
                 c.execute('BEGIN IMMEDIATE')
-                ident=studio_save(c,'lesson_material',owner,{'title':title,'text':text})
+                ident=studio_text(x,'id',100,required=False)
+                old=next((r for r in studio_read(c,'lesson_material',owner) if r['id']==ident),None) if ident else None
+                if ident and not old: return error('Material not found.',404)
+                if attachment is None and not x.get('remove_attachment'): attachment=(old or {}).get('attachment')
+                if not (text or attachment or (rich and '<img ' in rich)): raise ValueError('Enter lesson content or an attachment.')
+                payload={'title':title,'text':text,'rich':rich,'attachment':attachment,'updated':time.time()}
+                ident=studio_save(c,'lesson_material',owner,payload,ident or None)
                 c.commit(); return jsonify(ok=True,id=ident)
-            return jsonify(items=studio_read(c,'lesson_material',owner))
-        except (ValueError,TypeError): return error('제목과 수업 지문을 확인해 주세요.')
+            items=studio_read(c,'lesson_material',owner)
+            notes=[r for r in studio_read(c,'vocab',owner) if r.get('material_id')]
+            return jsonify(items=items,student_notes=notes)
+        except (ValueError,TypeError,KeyError): return error('제목, 수업 지문 또는 첨부 파일을 확인해 주세요.')
+
+@app.get('/api/admin/student-learning')
+def admin_student_learning():
+    # Read only. Never expose the entire student population's personal notes through workspace().
+    if not auth(): return error('Teacher access required.',403)
+    owner=request.args.get('owner','')
+    with db() as c:
+        if not c.execute('SELECT 1 FROM students WHERE id=?',(owner,)).fetchone(): return error('Student not found.',404)
+        items=[] if request.args.get('view')=='garden' else studio_read(c,'vocab',owner)+studio_read(c,'scrap',owner)
+        counts={r['activity']:r['n'] for r in c.execute('SELECT activity,COUNT(*) n FROM learning_garden WHERE owner=? GROUP BY activity',(owner,))}
+        total=sum(counts.values()); last=next(iter(studio_read(c,'teacher_level_history',owner)),None)
+        old=c.execute('SELECT completed FROM learning_garden_cycles WHERE owner=?',(owner,)).fetchone()
+        g=garden_growth_state((last or {}).get('level','unassessed'),total,old['completed'] if old else 0)
+        return jsonify(items=items,garden=dict(g,points=total,counts=counts))
 
 @app.route('/api/studio/contact',methods=['GET','POST'])
 def customer_contact():
