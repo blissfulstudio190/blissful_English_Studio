@@ -109,7 +109,7 @@ class LaunchReadiness(unittest.TestCase):
             saved={'revision':d.json['revision'],'marks':[0],'notes':[{'x':0.1,'y':0.2,'text':'Test note'}]}
             self.assertEqual(self.post(self.member('student_b'),route,saved).status_code,404)
             self.assertEqual(self.post(a,route,saved).status_code,200)
-            self.assertEqual(a.get(route).json['notes'],saved['notes'])
+            self.assertEqual(a.get(route).json['notes'],[dict(saved['notes'][0],kind='note')])
             self.assertEqual(a.get(route).json['marks'],[0])
         finally:
             with self.studio.db() as c:
