@@ -3387,7 +3387,13 @@ def material_pdf_study(material_id):
                 with closing(p.render(scale=scale)) as bm:
                     image=bm.to_pil().convert('RGB')
                     width,height=image.size
-                    conv=bm.get_posconv(p)
+                    conv=bm.get_posconv(p) if hasattr(bm,'get_posconv') else None
+                    def bitmap_point(x,y):
+                        if conv is not None: return conv.to_bitmap(x,y)
+                        import ctypes
+                        bx,by=ctypes.c_int(),ctypes.c_int()
+                        if not pdfium.raw.FPDF_PageToDevice(p.raw,0,0,width,height,0,x,y,ctypes.byref(bx),ctypes.byref(by)): raise ValueError('Coordinate conversion failed')
+                        return bx.value,by.value
                     words=[]; letters=[]; boxes=[]
                     def flush():
                         if letters and boxes:
@@ -3396,11 +3402,12 @@ def material_pdf_study(material_id):
                         letters.clear(); boxes.clear()
                     with closing(p.get_textpage()) as tp:
                         for i in range(min(tp.count_chars(),50000)):
-                            ch=tp.get_text_range(i,1)
+                            try: ch=tp.get_text_range(i,1)
+                            except Exception: flush(); continue
                             if not ch or ch.isspace(): flush(); continue
                             try:
                                 l,b,r,t=tp.get_charbox(i)
-                                corners=[conv.to_bitmap(x,y) for x in (l,r) for y in (b,t)]
+                                corners=[bitmap_point(x,y) for x in (l,r) for y in (b,t)]
                                 box=(max(0,min(x for x,y in corners)),max(0,min(y for x,y in corners)),min(width,max(x for x,y in corners)),min(height,max(y for x,y in corners)))
                             except Exception: flush(); continue
                             if boxes and (abs(box[1]-boxes[-1][1])>max(8,(box[3]-box[1])*0.9) or box[0]-boxes[-1][2]>max(5,(box[3]-box[1])*0.8)): flush()
@@ -3426,7 +3433,7 @@ def material_pdf_study(material_id):
                     buf=BytesIO();image.save(buf,format='JPEG',quality=88)
                     return jsonify(page=page,count=count,revision=revision,width=width,height=height,image=base64.b64encode(buf.getvalue()).decode('ascii'),words=words[:12000],source=source,marks=saved.get('marks',[]),notes=saved.get('notes',[]))
     except Exception:
-        app.logger.warning('Private PDF rendering failed')
+        app.logger.warning('Private PDF rendering failed (%s)',type(__import__('sys').exc_info()[1]).__name__)
         return error('PDF study preview unavailable. Open or download the original.',422)
     finally: PDF_RENDER_LOCK.release()
 
