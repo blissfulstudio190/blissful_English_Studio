@@ -4400,8 +4400,27 @@ def studio_slide_seconds(x,count):
     if sum(raw)>180: raise ValueError('Total video duration must not exceed 180 seconds.')
     return [float(v) for v in raw]
 
-def studio_subtitle_cues(text,words,duration):
-    """Group Azure word-boundary timestamps into readable short captions."""
+def studio_caption_options(x,count):
+    data=x.get('caption_options',{})
+    if not isinstance(data,dict): raise ValueError('Invalid caption options.')
+    allowed={'mode':('phrase','sentence','highlight','word'),'font':('sans','serif'),'size':('small','medium','large'),'position':('top','middle','bottom'),'color':('white','ivory','lavender'),'highlight':('lavender','gold','sage')}
+    defaults={'mode':'highlight','font':'sans','size':'medium','position':'bottom','color':'white','highlight':'gold'}
+    result={}
+    for k,choices in allowed.items():
+        value=data.get(k,defaults[k])
+        if value not in choices: raise ValueError('Invalid caption '+k+'.')
+        result[k]=value
+    opacity=data.get('opacity',75)
+    if type(opacity) is not int or not 0<=opacity<=100: raise ValueError('Invalid caption background opacity.')
+    result['opacity']=opacity
+    translations=data.get('translations',['']*count)
+    if not isinstance(translations,list) or len(translations)!=count or any(not isinstance(t,str) or len(t)>160 for t in translations):
+        raise ValueError('Korean captions must match slides (maximum 160 characters each).')
+    result['translations']=[' '.join(t.split()) for t in translations]
+    return result
+
+def studio_caption_groups(text,words,duration,mode='phrase'):
+    """Use only measured Azure word boundaries, in UTF-16 source coordinates."""
     raw=text.encode('utf-16-le')
     points=[]
     for word in words:
@@ -4409,25 +4428,87 @@ def studio_subtitle_cues(text,words,duration):
         if 0<=t<duration and 0<=off<len(raw)//2 and (not points or (t>points[-1][0] and off>points[-1][1])):
             points.append((t,off))
     if not points: return []
+    def extract(a,b):
+        return raw[a*2:b*2].decode('utf-16-le',errors='ignore')
     starts=[0]
     for i in range(1,len(points)):
         k=starts[-1]
-        excerpt=raw[points[k][1]*2:points[i][1]*2].decode('utf-16-le',errors='ignore').strip()
-        if len(excerpt)>=34 or i-k>=7 or points[i][0]-points[k][0]>=2.8 or re.search(r'[.!?。！？]$',excerpt):
+        excerpt=extract(points[k][1],points[i][1]).strip()
+        sentence=bool(re.search(r'[.!?。！？]["”’)]*$',excerpt))
+        if mode=='word' or sentence or (mode=='sentence' and (len(excerpt)>=100 or points[i][0]-points[k][0]>=7)) or (mode not in ('word','sentence') and (len(excerpt)>=34 or i-k>=7 or points[i][0]-points[k][0]>=2.8)):
             starts.append(i)
-    cues=[]
+    groups=[]
     for k,idx in enumerate(starts):
         nxt=starts[k+1] if k+1<len(starts) else len(points)
+        first=0 if idx==0 else points[idx][1]
+        last=points[nxt][1] if nxt<len(points) else len(raw)//2
         begin=points[idx][0]; end=points[nxt][0] if nxt<len(points) else duration
-        first=0 if idx==0 else points[idx][1]*2
-        last=points[nxt][1]*2 if nxt<len(points) else len(raw)
-        caption=' '.join(raw[first:last].decode('utf-16-le',errors='ignore').split())
-        if caption and end>begin: cues.append((begin,end,caption))
-    return cues
+        tokens=[]
+        for i in range(idx,nxt):
+            a=first if i==idx else points[i][1]
+            b=points[i+1][1] if i+1<nxt else last
+            tokens.append((points[i][0],extract(a,b)))
+        caption=' '.join(extract(first,last).split())
+        if caption and end>begin: groups.append((begin,end,caption,tokens))
+    return groups
+
+def studio_subtitle_cues(text,words,duration):
+    return [(a,b,t) for a,b,t,_ in studio_caption_groups(text,words,duration)]
 
 def studio_srt_stamp(seconds):
     ms=max(0,round(seconds*1000))
     return f'{ms//3600000:02d}:{ms//60000%60:02d}:{ms//1000%60:02d},{ms%1000:03d}'
+
+def studio_ass_stamp(seconds):
+    cs=max(0,round(seconds*100))
+    return f'{cs//360000}:{cs//6000%60:02d}:{cs//100%60:02d}.{cs%100:02d}'
+
+def studio_caption_safe(text):
+    # Prevent user text from injecting ASS commands or subtitle markup.
+    return text.replace('\\','＼').replace('{','｛').replace('}','｝').replace('<','＜').replace('>','＞')
+
+def studio_caption_files(tracks,seconds,options):
+    mode=options['mode']
+    color={'white':'FFFFFF','ivory':'E9F4FF','lavender':'F5DFF0'}[options['color']]
+    highlight={'lavender':'F6C6E4','gold':'8ADFFF','sage':'BCE6BC'}[options['highlight']]
+    size={'small':30,'medium':36,'large':44}[options['size']]
+    align={'top':8,'middle':5,'bottom':2}[options['position']]
+    opacity=round(255*(100-options['opacity'])/100)
+    font='Noto Sans CJK KR' if any(options['translations']) else ('DejaVu Serif' if options['font']=='serif' else 'DejaVu Sans')
+    border=3 if options['opacity'] else 1
+    header=(
+        '[Script Info]\nScriptType: v4.00+\nPlayResX: 720\nPlayResY: 1280\nWrapStyle: 0\nScaledBorderAndShadow: yes\n\n'
+        '[V4+ Styles]\nFormat: Name,Fontname,Fontsize,PrimaryColour,SecondaryColour,OutlineColour,BackColour,Bold,Italic,Underline,StrikeOut,ScaleX,ScaleY,Spacing,Angle,BorderStyle,Outline,Shadow,Alignment,MarginL,MarginR,MarginV,Encoding\n'
+        f'Style: Default,{font},{size},&H00{color},&H00{highlight},&H{opacity:02X}302538,&H{opacity:02X}302538,0,0,0,0,100,100,0,0,{border},3,0,{align},36,36,120,1\n\n'
+        '[Events]\nFormat: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text\n'
+    )
+    srt=[]; ass=[]; offset=0.0
+    def dialogue(a,b,text):
+        if studio_ass_stamp(a)!=studio_ass_stamp(b):
+            ass.append(f'Dialogue: 0,{studio_ass_stamp(a)},{studio_ass_stamp(b)},Default,,0,0,0,,{text}')
+    for slide,(sec,groups) in enumerate(zip(seconds,tracks)):
+        ko=studio_caption_safe(options['translations'][slide])
+        for a,b,caption,tokens in groups:
+            a=max(0,a); b=min(sec,b)
+            if b<=a: continue
+            plain=studio_caption_safe(caption)
+            if ko: plain+='\n'+ko
+            srt.append(f'{len(srt)+1}\n{studio_srt_stamp(offset+a)} --> {studio_srt_stamp(offset+b)}\n{plain}')
+            suffix=(r'\N'+ko) if ko else ''
+            if mode=='highlight':
+                for i,(start,_) in enumerate(tokens):
+                    stop=min(b,tokens[i+1][0]) if i+1<len(tokens) else b
+                    if stop<=start: continue
+                    parts=[]
+                    for j,(_,token) in enumerate(tokens):
+                        # Keep punctuation and original word spacing; normalize literal line breaks.
+                        safe=studio_caption_safe(re.sub(r'\s+',' ',token))
+                        if j==i: safe=r'{\1c&H'+highlight+r'&}'+safe+r'{\1c&H'+color+r'&}'
+                        parts.append(safe)
+                    dialogue(offset+max(a,start),offset+stop,''.join(parts)+suffix)
+            else: dialogue(offset+a,offset+b,studio_caption_safe(caption)+suffix)
+        offset+=sec
+    return ('\n\n'.join(srt)+'\n' if srt else ''),header+'\n'.join(ass)+'\n'
 
 @app.post('/api/admin/content-studio/video')
 def content_studio_video():
@@ -4446,6 +4527,8 @@ def content_studio_video():
             if type(subtitles) is not bool: raise ValueError('Invalid subtitle option.')
             if subtitles and voice=='silent': raise ValueError('Choose an Azure voice to create synchronized subtitles.')
             subtitle_tracks=[]
+            caption_options=studio_caption_options(x,len(frames)) if subtitles else None
+            caption_srt=caption_ass=''
             aspect=x.get('aspect','vertical'); fade=x.get('fade',False)
             if aspect not in ('vertical','square','wide') or type(fade) is not bool: raise ValueError('Invalid video format.')
             extend=x.get('auto_extend',True)
@@ -4466,7 +4549,7 @@ def content_studio_video():
                         with wave.open(BytesIO(raw),'rb') as w: data=w.readframes(w.getnframes())
                     else: data=b''
                     tracks.append(data)
-                    subtitle_tracks.append(studio_subtitle_cues(t,words,len(data)/48000) if words else [])
+                    subtitle_tracks.append(studio_caption_groups(t,words,len(data)/48000,caption_options['mode']) if words else [])
                     minimum=len(data)/48000+0.7 if data else 0
                     if minimum>seconds[i]:
                         if not extend: raise ValueError(f'Slide {i+1}: narration needs at least {math.ceil(minimum)} seconds. Increase the duration or enable auto-extend.')
@@ -4483,13 +4566,10 @@ def content_studio_video():
             out=folder/'clip.mp4'
             video_filter='fps=15,format=yuv420p'
             if subtitles:
-                cues=[]; offset=0.0
-                for sec,track in zip(seconds,subtitle_tracks):
-                    for begin,end,caption in track: cues.append((offset+begin,offset+end,caption))
-                    offset+=sec
-                if cues:
-                    (folder/'captions.srt').write_text('\n\n'.join(f'{i+1}\n{studio_srt_stamp(a)} --> {studio_srt_stamp(b)}\n'+caption.replace('<','＜').replace('>','＞').replace('{','｛').replace('}','｝').replace('\\','＼') for i,(a,b,caption) in enumerate(cues))+'\n',encoding='utf-8')
-                    video_filter="fps=15,subtitles=captions.srt:force_style='FontName=DejaVu Sans,FontSize=15,Alignment=2,MarginV=14,MarginL=12,MarginR=12,BorderStyle=3,Outline=1,Shadow=0,PrimaryColour=&H00FFFFFF,OutlineColour=&H002B2637',format=yuv420p"
+                caption_srt,caption_ass=studio_caption_files(subtitle_tracks,seconds,caption_options)
+                if caption_srt:
+                    (folder/'captions.ass').write_text(caption_ass,encoding='utf-8')
+                    video_filter="fps=15,subtitles=captions.ass,format=yuv420p"
             if aspect!='vertical':
                 width,height=(720,720) if aspect=='square' else (960,540)
                 video_filter+=f',scale={width}:{height}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color=0xfaf7f4,setsar=1'
@@ -4515,6 +4595,8 @@ def content_studio_video():
                 i=cmd.index('-crf'); cmd[i:i+2]=['-b:v',str(budget)+'k','-maxrate',str(budget)+'k','-bufsize',str(budget*2)+'k']
                 subprocess.run(cmd,cwd=folder,check=True,timeout=60,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
             if out.stat().st_size>3200000: return error('Video exceeds the current upload limit.',413)
+            if x.get('return_caption_files') is True:
+                return jsonify(video=base64.b64encode(out.read_bytes()).decode('ascii'),srt=caption_srt,ass=caption_ass if caption_srt else '',slide_seconds=[round(v,2) for v in seconds],music_credit=music_credit)
             return Response(out.read_bytes(),mimetype='video/mp4',headers={'X-Studio-Slide-Seconds':json.dumps([round(v,2) for v in seconds]),'X-Studio-Music-Credit':quote(json.dumps(music_credit,ensure_ascii=False),safe='') if music_credit else ''})
     except (ValueError,RuntimeError) as e: return error(str(e),400)
     except (TypeError,OSError,wave.Error,EOFError,subprocess.SubprocessError): return error('Video generation failed. Check Azure, slides and FFmpeg installation.',400)
