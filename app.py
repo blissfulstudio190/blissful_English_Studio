@@ -1210,6 +1210,7 @@ def board_list():
             p['studio_authored']=not bool(p.get('author_id'));p.pop('author_id',None)
             p['attachment']=json.loads(p['attachment']) if p['attachment'] else None
             p['scrapped']=p['id'] in saved
+            p.update(post_thanks_fields(c,p['id'],account))
             p['comments']=comment_rows(c,p['id'],account) if member else []
             if not member: p['comments']=[]
         return jsonify(posts=posts)
@@ -1221,6 +1222,34 @@ def board_post_access(c, ident, administrator=False):
 def daily_comment_access(c, post, administrator=False):
     r=c.execute("SELECT payload FROM studio_items WHERE id=? AND kind='daily_marketing' AND owner='public_marketing'",(post,)).fetchone()
     return bool(r and (administrator or json.loads(r['payload']).get('published') is True))
+
+def post_thanks_fields(c,post_key,account=None):
+    count=c.execute('SELECT COUNT(*) FROM post_thanks WHERE post_key=?',(post_key,)).fetchone()[0]
+    thanked=bool(account and c.execute('SELECT 1 FROM post_thanks WHERE post_key=? AND student_id=?',(post_key,account['id'])).fetchone())
+    return dict(thanks_count=count,thanked=thanked)
+
+@app.post('/api/daily-beatitudes/thanks',defaults={'daily':True})
+@app.post('/api/board/thanks')
+def post_thanks(daily=False):
+    try: x=body(); post=studio_text(x,'post_id',100)
+    except ValueError as e: return error(str(e))
+    selected=x.get('thanked')
+    if type(selected) is not bool: return error('Invalid reaction.')
+    if throttled('post-thanks'): return error('잠시 후 다시 시도해 주세요.',429)
+    with db() as c:
+        c.execute('BEGIN IMMEDIATE')
+        account=student(c)
+        if auth() or not account or account['guest_trial'] or review_request() or session.get('review_scope'): return error('회원 로그인이 필요합니다.',403)
+        if not (daily_comment_access(c,post) if daily else board_post_access(c,post)): return error('Post not found.',404)
+        key='daily:'+post if daily else post
+        if selected:
+            if not any(r.get('post_id')==key for r in studio_read(c,'scrap',account['id'])): return error('먼저 게시글을 스크랩해 주세요.',403)
+            c.execute('INSERT OR IGNORE INTO post_thanks(post_key,student_id) VALUES(?,?)',(key,account['id']))
+        else:
+            c.execute('DELETE FROM post_thanks WHERE post_key=? AND student_id=?',(key,account['id']))
+        result=post_thanks_fields(c,key,account)
+        c.commit()
+        return jsonify(**result)
 
 def comment_rows(c,post_key,account):
     owner=account['id'] if account else ''
@@ -1846,6 +1875,11 @@ def init_workspace(database):
   with db(database) as c:
     c.execute('CREATE TABLE IF NOT EXISTS studio_items(id TEXT PRIMARY KEY, kind TEXT NOT NULL, owner TEXT NOT NULL, payload TEXT NOT NULL, created REAL NOT NULL)')
     c.execute('CREATE INDEX IF NOT EXISTS studio_items_owner ON studio_items(kind,owner)')
+    c.execute('CREATE TABLE IF NOT EXISTS post_thanks(post_key TEXT NOT NULL,student_id TEXT NOT NULL,PRIMARY KEY(post_key,student_id))')
+    c.execute('CREATE INDEX IF NOT EXISTS post_thanks_student ON post_thanks(student_id)')
+    c.execute("""CREATE TRIGGER IF NOT EXISTS post_thanks_student_deleted AFTER DELETE ON students BEGIN DELETE FROM post_thanks WHERE student_id=OLD.id; END""")
+    c.execute("""CREATE TRIGGER IF NOT EXISTS post_thanks_board_deleted AFTER DELETE ON board_posts BEGIN DELETE FROM post_thanks WHERE post_key=OLD.id; END""")
+    c.execute("""CREATE TRIGGER IF NOT EXISTS post_thanks_daily_deleted AFTER DELETE ON studio_items WHEN OLD.kind='daily_marketing' AND OLD.owner='public_marketing' BEGIN DELETE FROM post_thanks WHERE post_key='daily:'||OLD.id; END""")
     c.execute('CREATE TABLE IF NOT EXISTS student_shared_recordings(item_id TEXT PRIMARY KEY, reference TEXT NOT NULL, audio BLOB NOT NULL, duration REAL NOT NULL, created REAL NOT NULL)')
     c.execute('''CREATE TRIGGER IF NOT EXISTS shared_recording_item_deleted AFTER DELETE ON studio_items BEGIN DELETE FROM student_shared_recordings WHERE item_id=OLD.id; END''')
     c.execute('CREATE TABLE IF NOT EXISTS pass_adjustments(id TEXT PRIMARY KEY, student_id TEXT NOT NULL, duration INTEGER NOT NULL, delta INTEGER NOT NULL, reason TEXT NOT NULL, created REAL NOT NULL)')
@@ -2035,12 +2069,12 @@ def daily_public():
     with db() as c:
         account=student(c)
         saved={r.get('post_id') for r in studio_read(c,'scrap',account['id'])} if account and not account['guest_trial'] else set()
-        return jsonify(posts=[dict(daily_public_fields(r),comments=daily_comments(c,r['id'],account),scrapped=('daily:'+r['id']) in saved) for r in studio_read(c,'daily_marketing','public_marketing') if r.get('published') is True])
+        return jsonify(posts=[dict(daily_public_fields(r),comments=daily_comments(c,r['id'],account),scrapped=('daily:'+r['id']) in saved,**post_thanks_fields(c,'daily:'+r['id'],account)) for r in studio_read(c,'daily_marketing','public_marketing') if r.get('published') is True])
 
 @app.get('/api/admin/daily-beatitudes')
 def daily_admin():
     if not auth(): return error('Teacher access required.',403)
-    with db() as c: return jsonify(posts=[dict(daily_public_fields(r),comments=daily_comments(c,r['id'],None)) for r in studio_read(c,'daily_marketing','public_marketing')])
+    with db() as c: return jsonify(posts=[dict(daily_public_fields(r),comments=daily_comments(c,r['id'],None),**post_thanks_fields(c,'daily:'+r['id'])) for r in studio_read(c,'daily_marketing','public_marketing')])
 
 @app.post('/api/admin/daily-beatitudes/save')
 def daily_save():
@@ -2557,18 +2591,13 @@ def studio_action():
             if act=='message': return error('Messaging is disabled.',403)
             elif act=='scrap_add' and not teacher:
                 if a['guest_trial'] or review_request(): return error('Member sign-in required.',403)
-                if x.get('consent') is not True: return error('Please confirm that an automatic public comment will be posted.',403)
                 post=studio_text(x,'post_id',100)
                 source=c.execute('SELECT * FROM board_posts WHERE id=?',(post,)).fetchone()
-                if not source or source['visibility']=='private': return error('Post not found.',404)
+                if not source or source['visibility'] not in ('public','members') or session.get('review_scope'): return error('Post not found.',404)
                 if any(r['post_id']==post for r in studio_read(c,'scrap',owner)):
                     c.commit(); return jsonify(ok=True,already_saved=True)
                 if c.execute("SELECT COUNT(*) FROM studio_items WHERE kind='scrap' AND owner=?",(owner,)).fetchone()[0]>=300: return error('최대 300개까지 스크랩할 수 있습니다.')
                 studio_save(c,'scrap',owner,{'post_id':post,'title':source['title'],'text':source['content'],'category':source['category'],'post_created':source['created'],'rich':source['rich'],'attachment':json.loads(source['attachment']) if source['attachment'] else None,'studio_authored':not bool(source['author_id'])})
-                event=c.execute('INSERT OR IGNORE INTO board_scrap_events VALUES(?,?)',(owner,post))
-                if event.rowcount:
-                    comment_id=secrets.token_hex(16)
-                    c.execute('INSERT INTO board_comments(id,post_id,student_id,name,content,created) VALUES(?,?,?,?,?,?)',(comment_id,post,owner,a['username'] or board_public_id(owner),'Thank you for sharing!',time.time()))
             elif act=='daily_scrap_add' and not teacher:
                 if a['guest_trial'] or review_request() or session.get('review_scope'): return error('Member sign-in required.',403)
                 post=studio_text(x,'post_id',100)
