@@ -447,14 +447,26 @@ def guest_trial_verify():
     except ValueError as e: return error(str(e))
     except Exception: return error('인증을 완료하지 못했습니다. 다시 시도해 주세요.',502)
 
+def account_email_link(purpose, token):
+    # Keep the one-time token in the fragment so it is not sent in GET requests.
+    # The actual studio route is /studio, not /studio/.
+    base=urlsplit(BASE_URL)
+    origin=base.scheme+'://'+base.netloc
+    page='/studio' if REVIEW_MODE else '/'
+    return origin+page+'#'+purpose+'='+quote(token,safe='')
+
 def send_token(ident,email,purpose):
     if str(ident).startswith('trialguest_'): return False
     if not MAIL_READY: return False
     token=secrets.token_urlsafe(32); digest=hashlib.sha256(token.encode()).hexdigest()
     with db() as c:
         c.execute('BEGIN IMMEDIATE');c.execute('DELETE FROM account_tokens WHERE expires<=? OR (student_id=? AND purpose=?)',(time.time(),ident,purpose));c.execute('INSERT INTO account_tokens VALUES(?,?,?,?,?)',(digest,ident,email,purpose,time.time()+(86400 if purpose=='verify' else 1800)));c.commit()
-    msg=EmailMessage();msg['From']=MAIL_FROM;msg['To']=email;msg['Subject']='Blissful English Studio — '+('Verify your email' if purpose=='verify' else 'Reset your password')
-    msg.set_content('Open this one-time link: '+BASE_URL+('/studio/#' if REVIEW_MODE else '/#')+purpose+'='+token+'\n\n'+('Expires in 24 hours.' if purpose=='verify' else 'Expires in 30 minutes.')+' If you did not request this, ignore this email.')
+    msg=EmailMessage();msg['From']=MAIL_FROM;msg['To']=email;msg['Subject']='[Blissful English Studio] 이메일 인증 안내' if purpose=='verify' else 'Blissful English Studio — Reset your password'
+    link=account_email_link(purpose,token)
+    if purpose=='verify':
+        msg.set_content('안녕하세요, 블리스풀 영어 스튜디오입니다.\n\n아래 링크를 클릭하여 이메일 인증을 완료해 주세요. 인증이 완료되면 로그인하실 수 있습니다.\n\n'+link+'\n\n인증 링크는 발송 후 24시간 동안 유효하며 한 번만 사용할 수 있습니다.\n본인이 요청하지 않은 경우 이 메일을 무시해 주세요.\n\n감사합니다.\nBlissful English Studio')
+    else:
+        msg.set_content('Open this one-time link: '+link+'\n\nExpires in 30 minutes. If you did not request this, ignore this email.')
     return deliver_email(msg)
 
 def deliver_email(msg):
@@ -522,13 +534,14 @@ def signup_email():
                 if not send_token(existing['id'],existing['email'],'verify'): return error('Unable to send verification email. Please try again or contact the studio.',503)
             else:
                 app.logger.info('Signup email skipped: account already verified')
-            return jsonify(ok=True)
+                return error('이미 가입하셨습니다. 로그인해 주세요.',409)
+            return jsonify(ok=True,message='이미 등록된 이메일입니다. 재발송된 인증메일로 이메일 인증을 완료한 후 로그인해 주세요.')
         if c.execute('SELECT 1 FROM signup_tokens WHERE email=? AND verified=0 AND issued>?',(email,t-60)).fetchone():
             c.rollback();app.logger.info('Signup email skipped: resend cooldown');return jsonify(ok=True)
         c.execute('DELETE FROM signup_tokens WHERE email=? AND verified=0',(email,))
         c.execute('INSERT INTO signup_tokens VALUES(?,?,?,?,0)',(digest,email,t+1800,t));c.commit()
-    msg=EmailMessage();msg['From']=MAIL_FROM;msg['To']=email;msg['Subject']='Blissful English Studio — Verify your email to create an account'
-    msg.set_content('Verify your email before creating your account: '+BASE_URL+('/studio/#signup=' if REVIEW_MODE else '/#signup=')+token+'\n\nThis one-time link expires in 30 minutes. If you did not request this, ignore this email.')
+    msg=EmailMessage();msg['From']=MAIL_FROM;msg['To']=email;msg['Subject']='[Blissful English Studio] 회원가입 이메일 인증 안내'
+    msg.set_content('안녕하세요, 블리스풀 영어 스튜디오입니다.\n\n회원가입을 신청해 주셔서 감사합니다. 아래 링크를 클릭하여 이메일 인증을 완료한 후 회원가입을 진행해 주세요.\n\n'+account_email_link('signup',token)+'\n\n인증 링크는 발송 후 30분 동안 유효하며 한 번만 사용할 수 있습니다.\n링크가 열리지 않으면 위 주소 전체를 복사하여 브라우저 주소창에 붙여 넣어 주세요.\n본인이 요청하지 않은 경우 이 메일을 무시해 주세요.\n\n감사합니다.\nBlissful English Studio')
     if not deliver_email(msg):
         with db() as c: c.execute('DELETE FROM signup_tokens WHERE digest=?',(digest,))
         return error('Unable to send the verification email. Please try again or contact the studio.',503)
@@ -545,7 +558,7 @@ def signup_verify():
         r=c.execute('SELECT * FROM signup_tokens WHERE digest=? AND verified=0 AND expires>?',(signup_digest(token),t)).fetchone()
         if not r: c.rollback();return error('This link has expired or was already used. Request a new link.')
         if c.execute('SELECT 1 FROM students WHERE email=?',(r['email'],)).fetchone():
-            c.rollback();return error('This account already exists. Please sign in or use Forgot password.')
+            c.rollback();return error('이미 가입하셨습니다. 로그인해 주세요.',409)
         c.execute('DELETE FROM signup_tokens WHERE digest=?',(r['digest'],))
         c.execute('INSERT INTO signup_tokens VALUES(?,?,?,?,1)',(signup_digest(proof),r['email'],t+1800,t));c.commit()
     session['signup_proof']=proof
@@ -877,6 +890,8 @@ def register():
             c.execute('BEGIN IMMEDIATE');grant=signup_grant(c)
             if not grant or grant['email']!=email:
                 c.rollback();return error('Verify your email before creating an account.',403)
+            if c.execute('SELECT 1 FROM students WHERE email=?',(email,)).fetchone():
+                c.rollback();return error('이미 가입하셨습니다. 로그인해 주세요.',409)
             if c.execute('SELECT 1 FROM students WHERE username=? COLLATE NOCASE',(username,)).fetchone() or c.execute('SELECT 1 FROM teacher_identity WHERE username=? COLLATE NOCASE',(username,)).fetchone(): return error('이미 사용 중인 아이디입니다.',409)
             problem=verify_link_code(c,x,phone,'signup',grant['digest'])
             if problem: return error(problem,403)
@@ -1387,7 +1402,7 @@ def pwa_worker():
     response.headers['Service-Worker-Allowed']='/'
     return response
 
-@app.get('/studio')
+@app.get('/studio', strict_slashes=False)
 def private_studio():
     if not REVIEW_MODE: return redirect('/')
     return send_from_directory(app.static_folder,'index.html')
