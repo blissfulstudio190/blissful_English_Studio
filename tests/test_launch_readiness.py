@@ -88,6 +88,33 @@ class LaunchReadiness(unittest.TestCase):
                 self.studio.studio_save(c, 'lesson_material', 'student_a', {'text':'bad'}, 'student_b-material')
             self.assertEqual(self.studio.studio_read(c,'lesson_material','student_b')[0]['text'],'student_b secret')
 
+    def test_pdf_study_access_and_persistence(self):
+        import base64
+        content=b'BT /F1 16 Tf 36 160 Td (Hello world) Tj ET'
+        objects=[b'<< /Type /Catalog /Pages 2 0 R >>',b'<< /Type /Pages /Kids [3 0 R] /Count 1 >>',b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',b'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',b'<< /Length '+str(len(content)).encode()+b' >>\nstream\n'+content+b'\nendstream']
+        raw=b'%PDF-1.4\n'; offsets=[0]
+        for i,obj in enumerate(objects,1):
+            offsets.append(len(raw));raw+=str(i).encode()+b' 0 obj\n'+obj+b'\nendobj\n'
+        xref=len(raw);raw+=b'xref\n0 6\n0000000000 65535 f \n'+b''.join(('%010d 00000 n \n'%n).encode() for n in offsets[1:])+b'trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n'+str(xref).encode()+b'\n%%EOF\n'
+        ident='pdf-regression'
+        with self.studio.db() as c:
+            self.studio.studio_save(c,'lesson_material','student_a',{'title':'Test PDF','attachment':{'name':'test.pdf','data':base64.b64encode(raw).decode()}},ident)
+        try:
+            route='/api/studio/materials/'+ident+'/pdf-study?page=1'
+            a=self.member()
+            self.assertEqual(self.member('student_b').get(route).status_code,404)
+            d=a.get(route)
+            self.assertEqual(d.status_code,200,d.get_data(as_text=True))
+            self.assertIn('Hello',' '.join(w['text'] for w in d.json['words']))
+            saved={'revision':d.json['revision'],'marks':[0],'notes':[{'x':0.1,'y':0.2,'text':'Test note'}]}
+            self.assertEqual(self.post(self.member('student_b'),route,saved).status_code,404)
+            self.assertEqual(self.post(a,route,saved).status_code,200)
+            self.assertEqual(a.get(route).json['notes'],saved['notes'])
+            self.assertEqual(a.get(route).json['marks'],[0])
+        finally:
+            with self.studio.db() as c:
+                c.execute("DELETE FROM studio_items WHERE id=? OR (kind='pdf_study' AND owner='student_a')",(ident,))
+
     def test_restore_does_not_modify_live_database(self):
         name='blissful-daily-2026-12-14.sqlite3'
         path=self.studio.backup_directory()/name
