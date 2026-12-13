@@ -1407,12 +1407,12 @@ def analytics_frame():
 @app.after_request
 def headers(resp):
     if PUBLIC or STAGING: resp.headers['Strict-Transport-Security']='max-age=31536000'
-    resp.headers['X-Content-Type-Options']='nosniff';resp.headers['Referrer-Policy']='no-referrer';resp.headers['Cache-Control']='no-store';resp.headers['X-Frame-Options']='SAMEORIGIN' if request.endpoint=='analytics_frame' else 'DENY'
+    resp.headers['X-Content-Type-Options']='nosniff';resp.headers['Referrer-Policy']='no-referrer';resp.headers['Cache-Control']='no-store';resp.headers['X-Frame-Options']='SAMEORIGIN' if request.endpoint in ('analytics_frame','studio_shotstack_frame') else 'DENY'
     resp.headers['Permissions-Policy']='camera=(), geolocation=(), microphone=(self)'
     # Only known public branding assets are cacheable; API, HTML and private files remain no-store.
     if not STAGING and request.method in ('GET','HEAD') and resp.status_code in (200,304) and request.endpoint=='static' and request.view_args and request.view_args.get('filename') in ('top-banner.webp','teacher-karen.webp','blissful-icon-192.png','blissful-icon-512.png'):
         resp.headers['Cache-Control']='public, max-age=86400'
-    if request.endpoint=='analytics_frame': resp.headers['Content-Security-Policy']="frame-ancestors 'self'"
+    if request.endpoint in ('analytics_frame','studio_shotstack_frame'): resp.headers['Content-Security-Policy']="frame-ancestors 'self'"
     if request.endpoint not in SEO_ENDPOINTS and (request.path != '/' or resp.status_code != 200 or request.args.get('page') or request.args.get('post') or (STAGING and not REVIEW_MODE)):
         resp.headers['X-Robots-Tag']='noindex, nofollow'
     if request.endpoint in SEO_ENDPOINTS and (resp.status_code != 200 or not seo_enabled()):
@@ -4147,7 +4147,7 @@ def content_studio_proofread():
 @app.get('/api/admin/content-studio/config')
 def content_studio_config():
     if not social_enabled(): return error('Admin login required. Sign in again on the same website.',403)
-    return jsonify(channels=social_config(),video=bool(social_ffmpeg()),tts=SPEECH_READY,proofread_ready=bool(os.environ.get('OPENAI_API_KEY','').strip()),proofread_model=proofread_model(),missing=buffer_missing(),publishing_allowed=social_publish_enabled(),publishing_blockers=social_publish_blockers())
+    return jsonify(channels=social_config(),advanced_editor=(Path(app.static_folder)/'shotstack-editor'/'index.html').is_file(),video=bool(social_ffmpeg()),tts=SPEECH_READY,proofread_ready=bool(os.environ.get('OPENAI_API_KEY','').strip()),proofread_model=proofread_model(),missing=buffer_missing(),publishing_allowed=social_publish_enabled(),publishing_blockers=social_publish_blockers())
 
 @app.get('/api/admin/content-studio/buffer-check')
 def content_studio_buffer_check():
@@ -4687,6 +4687,62 @@ def studio_apply_caption_editor():
             return jsonify(video=base64.b64encode(out.read_bytes()).decode('ascii'),srt=srt,ass=ass)
     except (ValueError,TypeError) as e: return error(str(e),400)
     except (OSError,subprocess.SubprocessError): return error('Caption rendering failed. Check FFmpeg and subtitle fonts.',502)
+
+@app.get('/studio-advanced-editor')
+def studio_shotstack_frame():
+    if not social_enabled(): abort(403)
+    root=Path(app.static_folder)/'shotstack-editor'
+    if not (root/'index.html').is_file():
+        return Response('Advanced editor is not built. Add the Shotstack build step to Render.',status=503,mimetype='text/plain')
+    return send_from_directory(root,'index.html')
+
+@app.post('/api/admin/content-studio/advanced-assets')
+def studio_advanced_assets():
+    if not social_enabled(): return error('Administrator only.',403)
+    if throttled('studio-advanced-assets'): return error('Too many editor requests.',429)
+    try:
+        x=body(); count=x.get('count')
+        if type(count) is not int or not 1<=count<=6: raise ValueError('Choose 1–6 slides.')
+        seconds=studio_slide_seconds(x,count)
+        opts=studio_caption_options(x,count)
+        voice=x.get('voice','silent'); subtitles=x.get('subtitles',False); extend=x.get('auto_extend',True)
+        if type(subtitles) is not bool or type(extend) is not bool: raise ValueError('Invalid subtitle or timing option.')
+        audio=[]; tracks=[]; offset=0
+        if voice!='silent':
+            if x.get('consent') is not True: return error('Confirm sending narration to Azure.',403)
+            narration=x.get('narration'); options=tts_options(x)
+            if not isinstance(narration,list) or len(narration)!=count or any(not isinstance(t,str) or len(t)>350 for t in narration): raise ValueError('Narration must match slides (max 350 characters each).')
+            tts_reserve('teacher',sum(map(len,narration)))
+        else: narration=['']*count
+        for i,t in enumerate(narration):
+            groups=[]; words=[]
+            if t.strip():
+                if subtitles:
+                    raw,words=tts_audio_timed(t,options)
+                    if not words: raise ValueError(f'Slide {i+1}: no Azure word timing returned.')
+                else: raw=tts_audio(t,options)
+                with wave.open(BytesIO(raw),'rb') as w: duration=w.getnframes()/w.getframerate()
+                minimum=duration+0.7
+                if minimum>seconds[i]:
+                    if not extend: raise ValueError(f'Slide {i+1}: increase duration or enable auto-extend.')
+                    seconds[i]=minimum
+                if sum(seconds)>180: raise ValueError('Narration exceeds 3 minutes.')
+                audio.append({'slide':i,'start':offset,'length':duration,'wav':base64.b64encode(raw).decode('ascii')})
+                if words: groups=studio_caption_groups(t,words,duration,'phrase' if opts['mode']=='highlight' else opts['mode'])
+            tracks.append(groups); offset+=seconds[i]
+        captions=studio_caption_files(tracks,seconds,opts)[0]
+        music=None; credit=None
+        if x.get('music_track','none')!='none':
+            ff=social_ffmpeg()
+            if not ff: raise ValueError('FFmpeg is unavailable.')
+            with tempfile.TemporaryDirectory() as tmp:
+                source,volume,credit=social_music(x,Path(tmp),ff)
+                if source:
+                    with wave.open(str(source),'rb') as w: length=w.getnframes()/w.getframerate()
+                    music={'wav':base64.b64encode(source.read_bytes()).decode('ascii'),'length':length,'volume':volume}
+        return jsonify(slide_seconds=[round(v,6) for v in seconds],audio=audio,music=music,music_credit=credit,srt=captions)
+    except (ValueError,RuntimeError) as e: return error(str(e),400)
+    except (TypeError,OSError,wave.Error,EOFError,subprocess.SubprocessError): return error('Editor assets could not be prepared. Check Azure and music settings.',400)
 
 @app.post('/api/admin/content-studio/video')
 def content_studio_video():
