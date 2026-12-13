@@ -92,6 +92,13 @@ class LaunchReadiness(unittest.TestCase):
         self.assertEqual(choose('facebook',None,None),('',None))
         self.assertEqual(choose('youtube',b'image',None),(None,None))
 
+    def test_accounting_admin_only(self):
+        for c in (self.member(),self.studio.app.test_client()):
+            self.assertEqual(c.get('/api/admin/accounting').status_code,403)
+            self.assertEqual(self.post(c,'/api/admin/accounting/entry',{'action':'add'}).status_code,403)
+            self.assertEqual(c.get('/api/admin/accounting/receipt/not-found').status_code,403)
+        self.assertEqual(self.teacher().get('/api/admin/accounting').status_code,200)
+
     def test_material_isolation(self):
         c = self.member()
         response = c.get('/api/studio/materials?owner=student_b')

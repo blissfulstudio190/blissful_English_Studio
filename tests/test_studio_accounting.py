@@ -1,0 +1,48 @@
+import sqlite3
+import unittest
+from datetime import datetime
+from zoneinfo import ZoneInfo
+import studio_accounting as a
+
+class AccountingTest(unittest.TestCase):
+    def setUp(self):
+        self.c=sqlite3.connect(':memory:')
+        self.c.row_factory=sqlite3.Row
+        a.init(self.c)
+        self.now=datetime(2026,12,14,12,tzinfo=ZoneInfo('Asia/Seoul'))
+        self.c.executescript("""
+        CREATE TABLE students(id TEXT, name TEXT);
+        CREATE TABLE pass_orders(id TEXT, student_id TEXT,duration INTEGER,quantity INTEGER,remaining REAL,amount INTEGER,status TEXT,created REAL,expires_at REAL,paymentKey TEXT);
+        CREATE TABLE pass_refund_events(order_id TEXT,action TEXT,amount INTEGER,created REAL,prior_status TEXT,id INTEGER);
+        CREATE TABLE bookings(id TEXT,student_id TEXT,date TEXT,end TEXT,duration INTEGER,status TEXT,pass_order TEXT,pass_allocations TEXT);
+        INSERT INTO students VALUES ('s','Student');
+        """)
+    def tearDown(self):
+        self.c.close()
+    def test_periods(self):
+        self.assertEqual(a.period('2026-12','quarter',self.now.date()),('2026-10-01','2026-12-31'))
+        self.assertEqual(a.period('2024-02','month',self.now.date()),('2024-02-01','2024-02-29'))
+    def test_money_and_passes(self):
+        stamp=self.now.timestamp()
+        for key,live in [('live',1),('test',0)]:
+            self.c.execute("INSERT INTO pass_orders VALUES (?,?,?,?,?,?,?,?,?,?)",(key,'s',50,4,2,190000,'paid',stamp-86400,stamp+86400*30,'payment'))
+            self.c.execute("INSERT INTO accounting_payments VALUES (?,?,?,?)",(key,stamp,'Card',live))
+        self.c.execute("INSERT INTO bookings VALUES ('b1','s','2026-12-13','10:00',50,'paid','live',NULL)")
+        self.c.execute("INSERT INTO bookings VALUES ('b2','s','2026-12-15','10:00',50,'paid','live',NULL)")
+        data=a.entry(dict(kind='expense',day='2026-12-14',category='Rent',description='Rent',amount=30000,vat=0,method='Bank transfer'),self.now.date())
+        a.insert(self.c,'expense',data,stamp)
+        data=a.entry(dict(kind='settlement',day='2026-12-14',description='Deposit',amount=185000,fees=5000,reference='batch',method='Bank transfer'),self.now.date())
+        a.insert(self.c,'settle',data,stamp)
+        t=a.snapshot(self.c,'2026-12-01','2026-12-31',self.now)['totals']
+        self.assertEqual(t['gross'],190000)
+        self.assertEqual(t['cash_surplus'],155000)
+        self.assertEqual(t['unused'],95000)
+        self.assertEqual(t['reserved'],47500)
+        self.assertEqual(t['ended'],47500)
+        self.assertEqual(t['teaching_minutes'],50)
+        self.assertEqual(t['settlements'],185000)
+    def test_validation(self):
+        base=dict(kind='expense',day='2026-12-14',category='Rent',description='Rent',amount=1000,method='Cash')
+        for patch in (dict(amount=True),dict(vat=1001),dict(day='2026-12-15'),dict(receipt='PHNjcmlwdD4=',receipt_name='x.html')):
+            with self.assertRaises(ValueError):
+                a.entry(dict(base,**patch),self.now.date())
