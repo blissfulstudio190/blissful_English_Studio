@@ -4086,12 +4086,25 @@ def content_studio_proofread():
         if result.get('status')!='completed' or not corrected.strip() or len(corrected)>18000: return error('Proofreading returned no complete result. Try a shorter passage.',502)
         return jsonify(corrected=corrected)
     except (ValueError,TypeError,KeyError): return error('Enter valid text to proofread.',400)
+    except HTTPError as e:
+        # Show actionable errors without returning upstream bodies or credentials.
+        if e.code==401: return error('OpenAI API key is invalid. Check OPENAI_API_KEY in Render.',502)
+        if e.code==403: return error('OpenAI project does not have permission to use this model or the Responses API.',502)
+        if e.code==429:
+            try: code=json.loads(e.read(8192)).get('error',{}).get('code')
+            except Exception: code=None
+            if code=='insufficient_quota': return error('OpenAI API credit or billing is unavailable. Check platform.openai.com billing; ChatGPT Plus does not include API credits.',502)
+            return error('OpenAI API rate limit reached. Try again shortly.',429)
+        if e.code==404: return error('OpenAI model not available. Check OPENAI_PROOFREAD_MODEL in Render.',502)
+        if e.code==400: return error('OpenAI rejected the proofreading request. Check model configuration.',502)
+        return error('OpenAI service error (HTTP '+str(e.code)+'). Try again later.',502)
+    except (OSError,TimeoutError): return error('Could not reach OpenAI. Try again shortly.',502)
     except Exception: return error('Proofreading service is unavailable. Check the API key, billing and model configuration.',502)
 
 @app.get('/api/admin/content-studio/config')
 def content_studio_config():
     if not social_enabled(): return error('Admin login required. Sign in again on the same website.',403)
-    return jsonify(channels=social_config(),video=bool(social_ffmpeg()),tts=SPEECH_READY,missing=buffer_missing(),publishing_allowed=social_publish_enabled(),publishing_blockers=social_publish_blockers())
+    return jsonify(channels=social_config(),video=bool(social_ffmpeg()),tts=SPEECH_READY,proofread_ready=bool(os.environ.get('OPENAI_API_KEY','').strip()),missing=buffer_missing(),publishing_allowed=social_publish_enabled(),publishing_blockers=social_publish_blockers())
 
 @app.get('/api/admin/content-studio/buffer-check')
 def content_studio_buffer_check():
