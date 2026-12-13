@@ -3087,7 +3087,7 @@ def seo_shared_html(title,description,path,section,ident=None):
     page=page.replace('<section class="business-footer hidden" id="businessFooter"','<section class="business-footer" id="businessFooter"',1).replace('<dl id="businessDetails"></dl>','<dl id="businessDetails">'+details+'</dl>',1)
     # Data is serialized as inert JSON, escaped against script termination.
     payload=dict(view=view,section=section,post=ident,rows=rows,business=public_business_details(),review=REVIEW_MODE,
-        loginBase='/studio' if REVIEW_MODE else '/',trialEnabled=bool(GUEST_TRIAL_ENABLED and not REVIEW_MODE))
+        loginBase='/studio' if REVIEW_MODE else '/',trialEnabled=bool(GUEST_TRIAL_ENABLED and not REVIEW_MODE),contact=CONTACT)
     data=json.dumps(payload,ensure_ascii=True).replace('<','\\u003c').replace('>','\\u003e').replace('&','\\u0026')
     page=page.replace('</head>','<script type="application/json" id="publicPageData">'+data+'</script></head>',1)
     return Response(page,mimetype='text/html')
