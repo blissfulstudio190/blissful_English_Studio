@@ -3415,8 +3415,11 @@ def material_pdf_study(material_id):
                         flush()
                     # Optional local OCR for scanned pages; never send documents to external OCR services.
                     source='embedded'
-                    if not words:
-                        source='none'
+                    if not words or request.args.get('ocr')=='1':
+                        source='embedded' if words else 'none'
+                        if request.args.get('ocr')=='1' and words:
+                            # Keep existing word indexes stable for saved highlights.
+                            return error('이 페이지는 이미 텍스트가 인식되어 있습니다. 다시 불러오기를 눌러 주세요.',409)
                         import shutil
                         if shutil.which('tesseract'):
                             try:
@@ -3430,6 +3433,8 @@ def material_pdf_study(material_id):
                                     if ww>0 and hh>0: words.append({'text':txt,'x':l/width,'y':t/height,'w':ww/width,'h':hh/height})
                                 if words: source='ocr'
                             except (OSError,ValueError,subprocess.SubprocessError): pass
+                    if request.args.get('ocr')=='1' and not words:
+                        return error('OCR에서 텍스트를 찾지 못했습니다. 서버에 Tesseract 영어 언어팩이 설치되어 있는지 확인해 주세요.',422)
                     buf=BytesIO();image.save(buf,format='JPEG',quality=88)
                     return jsonify(page=page,count=count,revision=revision,width=width,height=height,image=base64.b64encode(buf.getvalue()).decode('ascii'),words=words[:12000],source=source,marks=saved.get('marks',[]),notes=saved.get('notes',[]))
     except Exception:
