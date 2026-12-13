@@ -3,3 +3,4 @@ waitress>=3.0,<4
 Pillow>=10,<13
 
 azure-cognitiveservices-speech
+pypdfium2>=4.30,<6
