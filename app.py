@@ -2110,7 +2110,7 @@ def studio_workspace():
     with db() as c:
         a=student(c); teacher=auth()
         if not a and not teacher: return error('Sign in first.',401)
-        items=[r for r in studio_read(c,owner=None if teacher else a['id']) if r['kind'] not in ('message','wait','daily_marketing','note_question','review_gift','lesson_material','customer_enquiry') and not (teacher and r['kind'] in ('vocab','scrap')) and not (not teacher and r['kind'] in ('teacher_lesson_note','learning_goal','teacher_profile_note','teacher_level_history'))]; expire(c)
+        items=[r for r in studio_read(c,owner=None if teacher else a['id']) if r['kind'] not in ('message','wait','daily_marketing','note_question','review_gift','lesson_material','customer_enquiry') and not (teacher and r['kind'] in ('vocab','scrap','lesson_annotation')) and not (not teacher and r['kind'] in ('teacher_lesson_note','learning_goal','teacher_profile_note','teacher_level_history'))]; expire(c)
         items=[note_display_metadata(c,r) if r['kind']=='note' else r for r in items]
         return jsonify(items=items,students=[dict(r) for r in c.execute('SELECT id,name,email,phone,created,birth_date FROM students ORDER BY name')] if teacher else [],adjustments=[dict(r) for r in c.execute('SELECT * FROM pass_adjustments ORDER BY created DESC')] if teacher else [],code=referral_code(c,a['id']) if a else None)
 
@@ -2160,6 +2160,20 @@ def studio_action():
                 if a['guest_trial'] or review_request(): return error('Member sign-in required.',403)
                 ident=studio_text(x,'id',100)
                 c.execute("DELETE FROM studio_items WHERE id=? AND owner=? AND kind='scrap'",(ident,owner))
+            elif act=='lesson_annotation' and not teacher:
+                if a['guest_trial'] or review_request(): return error('Member sign-in required.',403)
+                note_id=studio_text(x,'note_id',100)
+                if not c.execute("SELECT 1 FROM studio_items WHERE id=? AND kind='note' AND owner=?",(note_id,owner)).fetchone(): return error('Lesson note not found.',404)
+                revision=studio_text(x,'revision',64)
+                marks=x.get('marks')
+                if not isinstance(marks,list) or len(marks)>200: raise ValueError('Invalid annotations.')
+                clean=[]
+                for m in marks:
+                    if not isinstance(m,dict) or type(m.get('start')) is not int or type(m.get('end')) is not int or not 0<=m['start']<m['end']<=100000 or m.get('type') not in ('highlight','underline'): raise ValueError('Invalid annotation.')
+                    clean.append({'start':m['start'],'end':m['end'],'type':m['type']})
+                old=next((r for r in studio_read(c,'lesson_annotation',owner) if r.get('note_id')==note_id),None)
+                if clean: studio_save(c,'lesson_annotation',owner,{'note_id':note_id,'revision':revision,'marks':clean},old['id'] if old else None)
+                elif old: c.execute("DELETE FROM studio_items WHERE id=? AND owner=? AND kind='lesson_annotation'",(old['id'],owner))
             elif act=='vocab_add' and not teacher:
                 if c.execute("SELECT COUNT(*) FROM studio_items WHERE kind='vocab' AND owner=?",(owner,)).fetchone()[0]>=300: raise ValueError('최대 300개까지 저장할 수 있습니다.')
                 studio_save(c,'vocab',owner,{'expression':studio_text(x,'expression',200),'meaning':studio_text(x,'meaning',1000)})
