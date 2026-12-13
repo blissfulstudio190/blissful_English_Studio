@@ -1,5 +1,6 @@
 """English lesson booking starter. Run behind HTTPS in production."""
 from io import BytesIO
+import studio_accounting as accounting
 from PIL import Image
 import unicodedata
 import os, sqlite3, secrets, hmac, re, base64, json, hashlib, time, smtplib, ssl, math
@@ -132,6 +133,7 @@ TEACHER_PREF_KEYS=tuple(k+'_'+ch for k in TEACHER_NOTICE_LABELS for ch in TEACHE
 
 def init_schema(database):
   with db(database) as c:
+    accounting.init(c)
     c.execute('''CREATE TABLE IF NOT EXISTS bookings(id TEXT PRIMARY KEY,date TEXT NOT NULL,start TEXT NOT NULL,end TEXT NOT NULL,duration INTEGER,amount INTEGER,name TEXT,email TEXT,phone TEXT,focus TEXT,reason TEXT,status TEXT NOT NULL,expires REAL,customerKey TEXT,paymentKey TEXT,created REAL)''')
     c.execute('CREATE INDEX IF NOT EXISTS by_date ON bookings(date,status)')
     c.execute('CREATE TABLE IF NOT EXISTS students(id TEXT PRIMARY KEY,name TEXT NOT NULL,email TEXT UNIQUE NOT NULL,phone TEXT,password_hash TEXT NOT NULL,created REAL NOT NULL)')
@@ -1776,7 +1778,11 @@ def payment_success():
     with db() as c:
         c.execute('BEGIN IMMEDIATE')
         changed=c.execute("UPDATE pass_orders SET status=?,remaining=CASE WHEN ?='paid' THEN quantity ELSE 0 END,expires_at=CASE WHEN ?='paid' THEN ? ELSE expires_at END WHERE id=? AND status='processing'",(status,status,status,expiry_at(r['duration'], trial=(r['quantity']==1 and r['duration']==50 and r['amount']==24000), quantity=r['quantity']),ident))
-        if changed.rowcount and status=='paid' and not review_request(): queue_content_notification(c,'payment_notice',ident,owner=r['student_id'])
+        if changed.rowcount and status=='paid':
+            live=not review_request() and not STAGING and not REVIEW_MODE and CLIENT.startswith('live_') and SECRET.startswith('live_')
+            method=str(result.get('method') or 'Unknown')[:60]
+            c.execute("INSERT OR IGNORE INTO accounting_payments(order_id,paid_at,method,live) VALUES(?,?,?,?)",(ident,time.time(),method,int(live)))
+            if not review_request(): queue_content_notification(c,'payment_notice',ident,owner=r['student_id'])
         c.commit()
     return redirect(('/review' if review_request() else ('/studio' if REVIEW_MODE else '/'))+'?result='+status+'&ref='+ident)
 @app.get('/payment/fail')
@@ -1799,6 +1805,52 @@ def records():
     if not auth(): return error('Incorrect admin key.',401)
     with db() as c:
         expire(c);names=admin_student_display_names(c);return jsonify(records=[dict(r,student_display_name=names.get(r['student_id'],r['name'])) for r in c.execute('SELECT id,date,start,end,duration,amount,name,email,phone,focus,reason,status,pass_order,student_id,lesson_mode,lesson_location,meeting_url FROM bookings ORDER BY date,start')])
+@app.get('/api/admin/accounting')
+def admin_accounting():
+    if not auth(): return error('Admin login required.',403)
+    try:
+        current=now(); start,end=accounting.period(request.args.get('month',current.strftime('%Y-%m')),request.args.get('basis','month'),current.date())
+        with db(DB) as c:
+            c.execute('BEGIN')
+            report=accounting.snapshot(c,start,end,current)
+        return jsonify(report)
+    except (ValueError,TypeError): return error('Invalid accounting period.',400)
+
+@app.post('/api/admin/accounting/entry')
+def admin_accounting_entry():
+    if not auth(): return error('Admin login required.',403)
+    try:
+        x=body(); current=now(); action=x.get('action','add')
+        with db(DB) as c:
+            c.execute('BEGIN IMMEDIATE')
+            if action=='void':
+                ident=accounting.field(x,'id',100,True)
+                if c.execute('UPDATE accounting_entries SET voided=? WHERE id=? AND voided IS NULL',(current.timestamp(),ident)).rowcount!=1: return error('Entry not found.',404)
+            elif action=='repeat':
+                ident=accounting.field(x,'id',100,True)
+                r=c.execute("SELECT * FROM accounting_entries WHERE id=? AND kind='expense' AND recurring=1 AND voided IS NULL",(ident,)).fetchone()
+                if not r: return error('Recurring expense not found.',404)
+                if r['day'][:7]>=current.strftime('%Y-%m'): return error('Repeat an earlier month only.',409)
+                data=accounting.entry(dict(kind='expense',day=x.get('day'),category=r['category'],description=r['description'],amount=r['amount'],vat=r['vat'],method=r['method']),current.date())
+                if data['day'][:7]!=current.strftime('%Y-%m'): return error('Choose a date this month.',400)
+                accounting.insert(c,'acct_'+secrets.token_hex(16),data,current.timestamp(),ident)
+            elif action=='add':
+                data=accounting.entry(x,current.date())
+                accounting.insert(c,'acct_'+secrets.token_hex(16),data,current.timestamp())
+            else: return error('Invalid action.',400)
+            c.commit()
+        return jsonify(ok=True)
+    except sqlite3.IntegrityError: return error('This settlement reference or monthly repeat already exists.',409)
+    except (ValueError,TypeError) as exc: return error(str(exc),400)
+
+@app.get('/api/admin/accounting/receipt/<ident>')
+def admin_accounting_receipt(ident):
+    if not auth(): return error('Admin login required.',403)
+    with db(DB) as c:
+        r=c.execute('SELECT receipt,receipt_name,receipt_type FROM accounting_entries WHERE id=?',(ident,)).fetchone()
+    if not r or not r['receipt']: return error('Receipt not found.',404)
+    return Response(r['receipt'],mimetype=r['receipt_type'],headers={'Content-Disposition':"attachment; filename*=UTF-8''"+quote(r['receipt_name'],safe=''),'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'})
+
 @app.get('/api/admin/passes')
 def admin_passes():
     if not auth(): return error('Teacher login required.',401)
