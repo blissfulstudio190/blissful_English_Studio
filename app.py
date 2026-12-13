@@ -134,6 +134,7 @@ def init_schema(database):
     c.execute('CREATE TABLE IF NOT EXISTS learning_garden_cycles(owner TEXT PRIMARY KEY, completed INTEGER NOT NULL DEFAULT 0)')
     booking_cols={r['name'] for r in c.execute('PRAGMA table_info(bookings)')}
     if 'lesson_mode' not in booking_cols: c.execute("ALTER TABLE bookings ADD COLUMN lesson_mode TEXT NOT NULL DEFAULT 'in_person'")
+    if 'lesson_location' not in booking_cols: c.execute("ALTER TABLE bookings ADD COLUMN lesson_location TEXT NOT NULL DEFAULT 'yeongdeungpo'")
     if 'meeting_url' not in booking_cols: c.execute("ALTER TABLE bookings ADD COLUMN meeting_url TEXT NOT NULL DEFAULT ''")
     if 'meeting_updated' not in booking_cols: c.execute("ALTER TABLE bookings ADD COLUMN meeting_updated REAL NOT NULL DEFAULT 0")
     cols={r['name'] for r in c.execute('PRAGMA table_info(students)')}
@@ -224,6 +225,24 @@ def init_schema(database):
 init_schema(DB)
 if REVIEW_ENABLED: init_schema(REVIEW_DB)
 
+def init_calendar_outbox():
+    with db(DB) as c:
+        c.execute("CREATE TABLE IF NOT EXISTS calendar_outbox(booking_id TEXT PRIMARY KEY, revision INTEGER NOT NULL DEFAULT 1, synced INTEGER NOT NULL DEFAULT 0, touched REAL NOT NULL, error TEXT NOT NULL DEFAULT '')")
+        c.executescript("""
+        CREATE TRIGGER IF NOT EXISTS calendar_queue_insert AFTER INSERT ON bookings WHEN NEW.student_id IS NOT NULL AND NEW.status IN ('paid','demo') BEGIN
+          INSERT INTO calendar_outbox(booking_id,touched) VALUES(NEW.id,(julianday('now')-2440587.5)*86400) ON CONFLICT(booking_id) DO UPDATE SET revision=revision+1,touched=excluded.touched,error='';
+        END;
+        CREATE TRIGGER IF NOT EXISTS calendar_queue_update AFTER UPDATE OF date,start,end,status,lesson_mode,lesson_location,meeting_url,name,student_id ON bookings WHEN (OLD.student_id IS NOT NULL OR NEW.student_id IS NOT NULL) AND (OLD.status IN ('paid','demo','no_show') OR NEW.status IN ('paid','demo','no_show')) BEGIN
+          INSERT INTO calendar_outbox(booking_id,touched) VALUES(NEW.id,(julianday('now')-2440587.5)*86400) ON CONFLICT(booking_id) DO UPDATE SET revision=revision+1,touched=excluded.touched,error='';
+        END;
+        CREATE TRIGGER IF NOT EXISTS calendar_queue_delete AFTER DELETE ON bookings WHEN OLD.student_id IS NOT NULL AND OLD.status IN ('paid','demo','no_show') BEGIN
+          INSERT INTO calendar_outbox(booking_id,touched) VALUES(OLD.id,(julianday('now')-2440587.5)*86400) ON CONFLICT(booking_id) DO UPDATE SET revision=revision+1,touched=excluded.touched,error='';
+        END;
+        """)
+        c.execute("INSERT OR IGNORE INTO calendar_outbox(booking_id,touched) SELECT id,? FROM bookings WHERE student_id IS NOT NULL AND status IN ('paid','demo') AND date>=?",(time.time(),datetime.now(KST).date().isoformat()))
+init_calendar_outbox()
+
+
 def error(message,status=400): return jsonify(error=message),status
 def now(): return datetime.now(KST)
 def expire(c): c.execute("UPDATE bookings SET status='failed' WHERE status='pending' AND expires<=?",(now().timestamp(),))
@@ -235,7 +254,13 @@ def mins(s):
     if not isinstance(s,str) or not re.fullmatch(r'(?:[01]\d|2[0-3]):[0-5]\d',s): raise ValueError('Invalid time.')
     h,m=map(int,s.split(':')); return 60*h+m
 def hm(n): return f'{n//60:02}:{n%60:02}'
-def hours(d): return (600,1080) if d.weekday()==5 else (840,1200) if d.weekday()==6 else (1080,1320)
+WEEKLY_HOURS=((720,1320),(720,1140),(900,1320),(720,1140),(900,1320),(600,1200),(840,1080))
+def hours(d): return WEEKLY_HOURS[d.weekday()]
+def lesson_location(d,mode):
+    return 'online' if mode=='online' else 'bangbae' if date.fromisoformat(str(d)).weekday() in (1,3) else 'yeongdeungpo'
+def lesson_location_text(r):
+    if r['lesson_mode']=='online': return '온라인 · Google Meet'
+    return '방배동 대면 수업' if r['lesson_location']=='bangbae' else '영등포 대면 수업' 
 def overlaps(c,d,a,b,exclude=""):
     return c.execute("SELECT 1 FROM bookings WHERE date=? AND start<? AND end>? AND id<>? AND status IN ('pending','processing','paid','demo','blocked','review') LIMIT 1",(d,b,a,exclude)).fetchone() is not None
 def slots(c,d,n,exclude="",lead=5):
@@ -672,6 +697,7 @@ def automatic_database_backup():
     if throttled('automatic-backup'): return error('Too many requests.',429)
     try:
         result=run_daily_backup(now())
+        if result['state']!='busy': safe_calendar_sync(seconds=10)
         return jsonify(result),503 if result['state']=='busy' else 200
     except (OSError,sqlite3.Error,ValueError):
         app.logger.exception('Automatic database backup failed')
@@ -991,7 +1017,7 @@ def student_history():
         r=student(c)
         if not r: return error('Please sign in.',401)
         expire(c)
-        return jsonify(records=[dict(x) for x in c.execute("SELECT id,date,start,end,duration,amount,focus,status,pass_order,lesson_mode,CASE WHEN status IN ('paid','demo') THEN meeting_url ELSE '' END AS meeting_url FROM bookings WHERE student_id=? ORDER BY date DESC,start DESC",(r['id'],))],events=booking_events(c,r['id']))
+        return jsonify(records=[dict(x) for x in c.execute("SELECT id,date,start,end,duration,amount,focus,status,pass_order,lesson_mode,lesson_location,CASE WHEN status IN ('paid','demo') THEN meeting_url ELSE '' END AS meeting_url FROM bookings WHERE student_id=? ORDER BY date DESC,start DESC",(r['id'],))],events=booking_events(c,r['id']))
 
 def booking_events(c,owner):
     return [dict(r) for r in c.execute('SELECT * FROM booking_events WHERE student_id=? ORDER BY created DESC,id DESC',(owner,))]
@@ -1292,7 +1318,7 @@ body *::placeholder, body input::file-selector-button {
   font-weight: 400 !important;
   font-synthesis: none !important;
 }
-</style></head><body><header><img src="/static/top-banner.webp" alt="Blissful English Studio"></header><main><div class="intro"><small>BLISSFUL ENGLISH STUDIO</small><h1>Express yourself in English.</h1><p>영어에 자신감을<br>억지로 배우는 영어가 아닌 재미있게 자신을 표현하는 영어.<br>일상 회화부터 비지니스 영어, 오픽, 토익스피킹 까지 자신의 목표에 맞춰 공부해 보세요.</p><p class="notice">정식 오픈 준비 중입니다. 현재 수업 안내와 가격을 확인할 수 있으며, 회원가입·예약·온라인 결제는 아직 공개되지 않았습니다.</p></div><section class="card"><h2>Lesson information · 수업 안내</h2><p>영등포구청역 인근 성인 1:1 개인 영어회화. 대면 수업과 온라인 화상 영어회화(Google Meet)를 안내합니다.</p><p>일상 영어회화(English Conversation), 비즈니스 영어 및 비즈니스 회화(Business English), OPIc(오픽), TOEIC Speaking(토익스피킹·토스·토쓰), 영어 원서 읽기 등 개인의 목표에 맞춘 수업입니다.</p><p>Karen 강사: University of Toronto(토론토대학) B.Sc., University of London(런던대학) LLB, TESOL Certificate. <a href="/public/about">강사 소개 및 수업 안내</a></p><p>소그룹 영어회화는 운영 여부를 문의해 주세요.</p><p>수업 장소 및 방식: %%LOCATION%%</p><p>방배역 인근에서 영어회화를 찾는 분도 Google Meet을 통해 온라인 1:1 수업에 참여할 수 있습니다.</p><p>수업 시간 · 월–금 18:00–22:00 · 토 10:00–18:00 · 일 14:00–20:00</p></section><section class="card"><h2>Lesson passes · 수강권 안내</h2><table><thead><tr><th>수업 시간</th><th>4회권</th><th>8회권</th><th>유효기간</th></tr></thead><tbody>%%ROWS%%</tbody></table><div class="trial"><b>50분 체험 수업 · 24,000원</b> — 계정당 1회, 유효기간 3주</div><p><small>모든 금액은 VAT 포함이며 유효기간은 결제 완료일부터 계산합니다.</small></p></section><section class="card"><h2>Booking policy · 예약 안내</h2><p>수업 시작 5시간 전까지 예약, 48시간 전까지 예약 변경이 가능합니다. 48시간 이상 남은 시점에 취소하면 수강권 1회, 48시간 미만 남은 시점에 수업 시작 전 취소하면 25분 수강권은 반환되지 않고, 그 외 수강권은 0.5회가 반환됩니다. No show 또는 수업 시작 이후 취소 시 모든 수강권은 반환되지 않습니다. 관련 법령에 따른 환불 권리는 별도로 적용됩니다.</p><div class="refund-summary"><h2>서비스 이용기간 및 환불·교환 규정</h2><p><b>서비스 이용기간:</b> 결제 완료일부터 정규 4회권 6주, 정규 8회권 10주, 50분 체험 수강권 3주. 유효기간 내 수업 완료. 실물 배송 없음.</p><p><b>환불 기준:</b> 미사용 수강권 전액 환불. 사용 후 실제 결제금액에서 사용분(실제 결제금액 ÷ 구매 횟수 × 사용 횟수)을 차감한 잔액 환불. 별도 위약금 없음. 관련 법령상 더 유리한 환불 기준 우선 적용.</p><p><b>교환:</b> 실물 교환 해당 없음. 미사용 수강권 환불 후 재구매 가능. 변경·환불은 하단 전화번호 또는 이메일로 문의해 주세요.</p><p><b>예약 취소:</b> 시작 48시간 전까지 1회 반환, 시작 전 48시간 미만은 25분 수강권 반환 없음, 그 외 0.5회 반환, 시작 이후·No show 반환 없음. 계약 해지 환불과 별개입니다.</p></div><nav><a href="/review-policy/terms">이용약관</a><a href="/review-policy/privacy">개인정보 처리방침</a><a href="/review-policy/refund">환불규정</a></nav></section></main><footer><h2>Business information · 사업자 정보</h2><dl>%%DETAILS%%</dl><small>Blissful English Studio</small></footer></body></html>'''
+</style></head><body><header><img src="/static/top-banner.webp" alt="Blissful English Studio"></header><main><div class="intro"><small>BLISSFUL ENGLISH STUDIO</small><h1>Express yourself in English.</h1><p>영어에 자신감을<br>억지로 배우는 영어가 아닌 재미있게 자신을 표현하는 영어.<br>일상 회화부터 비지니스 영어, 오픽, 토익스피킹 까지 자신의 목표에 맞춰 공부해 보세요.</p><p class="notice">정식 오픈 준비 중입니다. 현재 수업 안내와 가격을 확인할 수 있으며, 회원가입·예약·온라인 결제는 아직 공개되지 않았습니다.</p></div><section class="card"><h2>Lesson information · 수업 안내</h2><p>영등포구청역 인근 성인 1:1 개인 영어회화. 대면 수업과 온라인 화상 영어회화(Google Meet)를 안내합니다.</p><p>일상 영어회화(English Conversation), 비즈니스 영어 및 비즈니스 회화(Business English), OPIc(오픽), TOEIC Speaking(토익스피킹·토스·토쓰), 영어 원서 읽기 등 개인의 목표에 맞춘 수업입니다.</p><p>Karen 강사: University of Toronto(토론토대학) B.Sc., University of London(런던대학) LLB, TESOL Certificate. <a href="/public/about">강사 소개 및 수업 안내</a></p><p>소그룹 영어회화는 운영 여부를 문의해 주세요.</p><p>수업 장소 및 방식: %%LOCATION%%</p><p>방배동에서는 화요일과 목요일에 대면 수업을 진행합니다. Google Meet 온라인 1:1 수업은 모든 운영시간에 선택할 수 있습니다.</p><p>수업 시간 · 월 12:00–22:00 · 화·목 12:00–19:00 · 수·금 15:00–22:00 · 토 10:00–20:00 · 일 14:00–18:00</p><p>월·수·금·토·일 영등포 대면 / 화·목 방배동 대면 / 모든 운영일 온라인 가능</p></section><section class="card"><h2>Lesson passes · 수강권 안내</h2><table><thead><tr><th>수업 시간</th><th>4회권</th><th>8회권</th><th>유효기간</th></tr></thead><tbody>%%ROWS%%</tbody></table><div class="trial"><b>50분 체험 수업 · 24,000원</b> — 계정당 1회, 유효기간 3주</div><p><small>모든 금액은 VAT 포함이며 유효기간은 결제 완료일부터 계산합니다.</small></p></section><section class="card"><h2>Booking policy · 예약 안내</h2><p>수업 시작 5시간 전까지 예약, 48시간 전까지 예약 변경이 가능합니다. 48시간 이상 남은 시점에 취소하면 수강권 1회, 48시간 미만 남은 시점에 수업 시작 전 취소하면 25분 수강권은 반환되지 않고, 그 외 수강권은 0.5회가 반환됩니다. No show 또는 수업 시작 이후 취소 시 모든 수강권은 반환되지 않습니다. 관련 법령에 따른 환불 권리는 별도로 적용됩니다.</p><div class="refund-summary"><h2>서비스 이용기간 및 환불·교환 규정</h2><p><b>서비스 이용기간:</b> 결제 완료일부터 정규 4회권 6주, 정규 8회권 10주, 50분 체험 수강권 3주. 유효기간 내 수업 완료. 실물 배송 없음.</p><p><b>환불 기준:</b> 미사용 수강권 전액 환불. 사용 후 실제 결제금액에서 사용분(실제 결제금액 ÷ 구매 횟수 × 사용 횟수)을 차감한 잔액 환불. 별도 위약금 없음. 관련 법령상 더 유리한 환불 기준 우선 적용.</p><p><b>교환:</b> 실물 교환 해당 없음. 미사용 수강권 환불 후 재구매 가능. 변경·환불은 하단 전화번호 또는 이메일로 문의해 주세요.</p><p><b>예약 취소:</b> 시작 48시간 전까지 1회 반환, 시작 전 48시간 미만은 25분 수강권 반환 없음, 그 외 0.5회 반환, 시작 이후·No show 반환 없음. 계약 해지 환불과 별개입니다.</p></div><nav><a href="/review-policy/terms">이용약관</a><a href="/review-policy/privacy">개인정보 처리방침</a><a href="/review-policy/refund">환불규정</a></nav></section></main><footer><h2>Business information · 사업자 정보</h2><dl>%%DETAILS%%</dl><small>Blissful English Studio</small></footer></body></html>'''
 
 @app.get('/api/config')
 def config():
@@ -1461,7 +1487,7 @@ def book():
                 for day in dates:
                     alloc=debit_pass(c,account['id'],n,status,lesson_end(day,s,n))
                     ident='lesson_'+secrets.token_hex(16)
-                    c.execute('INSERT INTO bookings(id,date,start,end,duration,amount,name,email,phone,focus,status,created,student_id,pass_order,pass_allocations,lesson_mode) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',(ident,str(day),s,hm(t+n),n,0,account['name'],account['email'],account['phone'],focus,status,ts,account['id'],alloc[0][0],json.dumps(alloc),mode))
+                    c.execute('INSERT INTO bookings(id,date,start,end,duration,amount,name,email,phone,focus,status,created,student_id,pass_order,pass_allocations,lesson_mode,lesson_location) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',(ident,str(day),s,hm(t+n),n,0,account['name'],account['email'],account['phone'],focus,status,ts,account['id'],alloc[0][0],json.dumps(alloc),mode,lesson_location(day,mode)))
                     ids.append(ident)
             except ValueError:
                 c.rollback();return error('수강권이 부족하거나 수업일에 유효하지 않습니다. 예약은 진행되지 않았습니다.',409)
@@ -1490,7 +1516,7 @@ def change_booking():
                 if s not in slots(c,d,n,ident): c.rollback();return error('That time is no longer available.',409)
                 if not allocations_valid(c,r,d,s): return error('New lesson must end before the original pass expiry.',409)
                 mode=checked_lesson_mode(x.get('lesson_mode',r['lesson_mode']))
-                c.execute("UPDATE bookings SET date=?,start=?,end=?,lesson_mode=?,meeting_url=CASE WHEN lesson_mode=? AND date=? AND start=? THEN meeting_url ELSE '' END WHERE id=?",(str(d),s,hm(t+n),mode,mode,str(d),s,ident))
+                c.execute("UPDATE bookings SET date=?,start=?,end=?,lesson_mode=?,lesson_location=?,meeting_url=CASE WHEN lesson_mode=? AND date=? AND start=? THEN meeting_url ELSE '' END WHERE id=?",(str(d),s,hm(t+n),mode,lesson_location(d,mode),mode,str(d),s,ident))
             c.commit()
         return jsonify(ok=True,pass_returned=returned)
     except (ValueError,TypeError) as e: return error(str(e))
@@ -1528,7 +1554,7 @@ def admin_booking_change():
                 d=parse_date(x.get('date','')); start=x.get('start',''); n=r['duration']; t=mins(start)
                 if start not in slots(c,d,n,ident,lead=0): return error('That time is no longer available.',409)
                 if not allocations_valid(c,r,d,start): return error('New lesson must end before the original pass expiry.',409)
-                c.execute("UPDATE bookings SET date=?,start=?,end=?,meeting_url=CASE WHEN date=? AND start=? THEN meeting_url ELSE '' END WHERE id=?",(str(d),start,hm(t+n),str(d),start,ident))
+                c.execute("UPDATE bookings SET date=?,start=?,end=?,lesson_location=?,meeting_url=CASE WHEN date=? AND start=? THEN meeting_url ELSE '' END WHERE id=?",(str(d),start,hm(t+n),lesson_location(d,r['lesson_mode']),str(d),start,ident))
             c.commit()
         return jsonify(ok=True,pass_returned=action=='cancel' and bool(r['pass_order']))
     except (ValueError,TypeError) as e: return error(str(e))
@@ -1564,7 +1590,7 @@ def payment_fail():
 def records():
     if not auth(): return error('Incorrect admin key.',401)
     with db() as c:
-        expire(c);return jsonify(records=[dict(r) for r in c.execute('SELECT id,date,start,end,duration,amount,name,email,phone,focus,reason,status,pass_order,student_id,lesson_mode,meeting_url FROM bookings ORDER BY date,start')])
+        expire(c);return jsonify(records=[dict(r) for r in c.execute('SELECT id,date,start,end,duration,amount,name,email,phone,focus,reason,status,pass_order,student_id,lesson_mode,lesson_location,meeting_url FROM bookings ORDER BY date,start')])
 @app.get('/api/admin/passes')
 def admin_passes():
     if not auth(): return error('Teacher login required.',401)
@@ -2357,7 +2383,7 @@ def studio_action():
                 if n not in PRICES or t not in range(hours(d)[0],hours(d)[1]-n+1,30) or datetime.fromisoformat(str(d)+'T'+s).replace(tzinfo=KST)<=now(): raise ValueError('Choose a valid future slot.')
                 if s not in slots(c,d,n,lead=0): raise ValueError('Time unavailable.')
                 status='demo' if DEMO else 'paid'; alloc=debit_pass(c,owner,n,status,lesson_end(d,s,n))
-                c.execute('INSERT INTO bookings(id,date,start,end,duration,amount,name,email,phone,focus,status,created,student_id,pass_order,pass_allocations,lesson_mode) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',('lesson_'+secrets.token_hex(16),str(d),s,hm(t+n),n,0,target['name'],target['email'],target['phone'],'Teacher booking',status,time.time(),owner,alloc[0][0],json.dumps(alloc),checked_lesson_mode(x.get('lesson_mode','in_person'))))
+                c.execute('INSERT INTO bookings(id,date,start,end,duration,amount,name,email,phone,focus,status,created,student_id,pass_order,pass_allocations,lesson_mode,lesson_location) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',('lesson_'+secrets.token_hex(16),str(d),s,hm(t+n),n,0,target['name'],target['email'],target['phone'],'Teacher booking',status,time.time(),owner,alloc[0][0],json.dumps(alloc),checked_lesson_mode(x.get('lesson_mode','in_person')),lesson_location(d,x.get('lesson_mode','in_person'))))
             elif act=='adjust' and teacher:
                 n=int(x.get('duration',0)); q=int(x.get('delta',0)); reason=studio_text(x,'reason',200)
                 if n not in PRICES or q==0 or abs(q)>100: raise ValueError('Invalid adjustment.')
@@ -2667,8 +2693,8 @@ def dispatch_notifications():
 
 # Public, server-rendered search pages. Do not expose staging APIs or reviewer data.
 SEO_ENDPOINTS = frozenset(('seo_sitemap','seo_robots','seo_rss','seo_archive','seo_article','seo_about'))
-SEO_TITLE = '영등포구청역 영어회화 블리스풀 스튜디오 | 방배역 온라인 영어회화'
-SEO_DESCRIPTION = '영등포구청역 대면 영어회화 및 방배역에서도 참여 가능한 온라인 화상 영어회화. 토론토대학·런던대학 졸업, TESOL 자격을 갖춘 Karen의 성인 1:1 개인 수업. 일상 영어회화, 비즈니스 영어, OPIc(오픽), TOEIC Speaking(토익스피킹) 대비.'
+SEO_TITLE = '영등포구청역 영어회화 블리스풀 스튜디오 | 방배역 영어회화'
+SEO_DESCRIPTION = '영등포구청역·방배동 대면 영어회화 및 온라인 화상 영어회화. 토론토대학·런던대학 졸업, TESOL 자격을 갖춘 Karen의 성인 1:1 개인 수업. 일상 영어회화, 비즈니스 영어, OPIc(오픽), TOEIC Speaking(토익스피킹) 대비.'
 SEO_SECTIONS = {'beatitudes':'The Beatitudes','student-board':'Student Board'}
 SEO_FOOTER = '<nav aria-label="공개 게시글" style="text-align:center;padding:16px;font-size:13px"><a href="/public/about">About Blissful Studio</a>　|　<a href="/public/beatitudes">The Beatitudes · 공개 게시글</a>　|　<a href="/public/student-board">Student Board · 공개 게시글</a></nav>'
 
@@ -2702,7 +2728,7 @@ def seo_business_schema():
     if BUSINESS.get('BUSINESS_ADDRESS'):
         org['address']={'@type':'PostalAddress','streetAddress':BUSINESS['BUSINESS_ADDRESS'],'addressCountry':'KR'}
         org['openingHoursSpecification']=[{'@type':'OpeningHoursSpecification','dayOfWeek':days,'opens':opens,'closes':closes} for days,opens,closes in [
-            (['Monday','Tuesday','Wednesday','Thursday','Friday'],'18:00','22:00'),(['Saturday'],'10:00','18:00'),(['Sunday'],'14:00','20:00')]]
+            (['Monday'],'12:00','22:00'),(['Tuesday','Thursday'],'12:00','19:00'),(['Wednesday','Friday'],'15:00','22:00'),(['Saturday'],'10:00','20:00'),(['Sunday'],'14:00','18:00')]]
     return org
 
 
@@ -2836,7 +2862,7 @@ def seo_shared_html(title,description,path,section,ident=None):
 @app.get('/public/about')
 def seo_about():
     if not seo_enabled(): abort(404)
-    return seo_shared_html('Karen 강사 소개·개인 영어회화 수업 | 블리스풀 스튜디오', '토론토대학(University of Toronto)·런던대학(University of London) 졸업, TESOL 자격의 Karen. 영등포구청역 대면 영어회화, 방배역 온라인 화상 영어회화, 일상 회화·비즈니스 영어·오픽·토익스피킹 수업 안내.', '/public/about','about')
+    return seo_shared_html('Karen 강사 소개·개인 영어회화 수업 | 블리스풀 스튜디오', '토론토대학(University of Toronto)·런던대학(University of London) 졸업, TESOL 자격의 Karen. 영등포구청역 대면 영어회화, 방배동 대면 영어회화 및 온라인 화상 영어회화, 일상 회화·비즈니스 영어·오픽·토익스피킹 수업 안내.', '/public/about','about')
 
 @app.get('/public/<section>')
 def seo_archive(section):
@@ -3083,5 +3109,102 @@ def assess_pronunciation():
         return jsonify(metrics=metrics,words=words[:20],tips=tips)
     except (OSError,ValueError,KeyError,TypeError):
         return error('발음 평가 서비스에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.',502)
+
+
+# Google Calendar: a durable outbox, deterministic event IDs, and best-effort retries.
+GOOGLE_CALENDAR_ID=os.environ.get('GOOGLE_CALENDAR_ID','blissfulstudio190@gmail.com').strip()
+GOOGLE_CLIENT_ID=os.environ.get('GOOGLE_CALENDAR_CLIENT_ID','').strip()
+GOOGLE_CLIENT_SECRET=os.environ.get('GOOGLE_CALENDAR_CLIENT_SECRET','').strip()
+GOOGLE_REFRESH_TOKEN=os.environ.get('GOOGLE_CALENDAR_REFRESH_TOKEN','').strip()
+def google_calendar_enabled():
+    return bool(GOOGLE_CALENDAR_ID and GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET and GOOGLE_REFRESH_TOKEN and not STAGING and not REVIEW_MODE and not DEMO)
+
+def google_access_token():
+    data=urlencode({'client_id':GOOGLE_CLIENT_ID,'client_secret':GOOGLE_CLIENT_SECRET,'refresh_token':GOOGLE_REFRESH_TOKEN,'grant_type':'refresh_token'}).encode()
+    req=Request('https://oauth2.googleapis.com/token',data=data,headers={'Content-Type':'application/x-www-form-urlencoded'},method='POST')
+    with urlopen(req,timeout=4) as response: return json.loads(response.read(65536))['access_token']
+
+def google_event_id(ident): return 'blissful'+hashlib.sha256(ident.encode()).hexdigest()
+def google_event_payload(r):
+    online=r['lesson_mode']=='online'
+    loc=lesson_location_text(r)
+    event={'id':google_event_id(r['id']),'summary':'Blissful · '+(r['name'] or 'Student')+' · '+loc,
+      'start':{'dateTime':r['date']+'T'+r['start']+':00+09:00','timeZone':'Asia/Seoul'},
+      'end':{'dateTime':r['date']+'T'+r['end']+':00+09:00','timeZone':'Asia/Seoul'},'location':r['meeting_url'] if online and r['meeting_url'] else loc,
+      'visibility':'private','description':'Blissful English Studio · '+str(r['duration'])+' min'+(' · No show' if r['status']=='no_show' else ''),
+      'extendedProperties':{'private':{'blissfulBookingId':r['id']}}}
+    return event
+
+def google_event_request(token,method,ident=None,payload=None):
+    url='https://www.googleapis.com/calendar/v3/calendars/'+quote(GOOGLE_CALENDAR_ID,safe='')+'/events'+('/'+google_event_id(ident) if ident else '')+'?sendUpdates=none'
+    req=Request(url,data=json.dumps(payload,ensure_ascii=False).encode() if payload is not None else None,headers={'Authorization':'Bearer '+token,'Content-Type':'application/json'},method=method)
+    with urlopen(req,timeout=4) as response: return response.status
+
+def google_sync_one(token,ident,r):
+    if not r or not r['student_id'] or r['status'] not in ('paid','demo','no_show'):
+        try: google_event_request(token,'DELETE',ident)
+        except HTTPError as e:
+            if e.code not in (404,410): raise
+        return
+    payload=google_event_payload(r)
+    # Insert with stable ID; update on conflict. Retrying cannot create a second event.
+    try: google_event_request(token,'POST',payload=payload)
+    except HTTPError as e:
+        if e.code!=409: raise
+        google_event_request(token,'PATCH',ident,payload={k:v for k,v in payload.items() if k!='id'})
+
+def sync_google_calendar(limit=13,seconds=10):
+    if not google_calendar_enabled(): return {'enabled':False,'synced':0}
+    # Coordinate workers without holding a database write lock during network calls.
+    count=0
+    deadline=time.monotonic()+seconds
+    with open(Path(DB).resolve().parent/'.calendar-sync.lock','a+b') as lock:
+        try: fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        except BlockingIOError: return {'enabled':True,'synced':0,'busy':True}
+        with db(DB) as c:
+            queue=c.execute('SELECT * FROM calendar_outbox WHERE synced<revision ORDER BY touched,booking_id LIMIT ?',(limit,)).fetchall()
+        if not queue: return {'enabled':True,'synced':0}
+        try: token=google_access_token()
+        except Exception as e:
+            with db(DB) as c: c.execute("UPDATE calendar_outbox SET error='Google authorization failed' WHERE synced<revision")
+            return {'enabled':True,'synced':0,'failed':True}
+        for item in queue:
+            if time.monotonic()>deadline: break
+            ident=item['booking_id']
+            with db(DB) as c: r=c.execute('SELECT * FROM bookings WHERE id=?',(ident,)).fetchone()
+            try: google_sync_one(token,ident,r)
+            except Exception as e:
+                with db(DB) as c: c.execute('UPDATE calendar_outbox SET error=? WHERE booking_id=? AND revision=?',('Google API error '+str(getattr(e,'code','network')),ident,item['revision']))
+                continue
+            with db(DB) as c: c.execute("UPDATE calendar_outbox SET synced=?,error='' WHERE booking_id=? AND revision=?",(item['revision'],ident,item['revision']))
+            count+=1
+    return {'enabled':True,'synced':count}
+
+def safe_calendar_sync(**kwargs):
+    try: return sync_google_calendar(**kwargs)
+    except Exception:
+        app.logger.warning('Calendar sync failed; pending changes remain queued')
+        return {'enabled':google_calendar_enabled(),'synced':0,'failed':True}
+
+@app.get('/api/admin/calendar/status')
+def admin_calendar_status():
+    if not auth(): return error('Admin login required.',403)
+    with db(DB) as c:
+        pending=c.execute('SELECT count(*) FROM calendar_outbox WHERE synced<revision').fetchone()[0]
+        failed=c.execute("SELECT count(*) FROM calendar_outbox WHERE synced<revision AND error<>''").fetchone()[0]
+    return jsonify(enabled=google_calendar_enabled(),pending=pending,failed=failed)
+
+@app.post('/api/admin/calendar/sync')
+def admin_calendar_sync():
+    if not auth(): return error('Admin login required.',403)
+    if throttled('calendar-sync'): return error('Too many requests.',429)
+    return jsonify(safe_calendar_sync())
+
+@app.after_request
+def calendar_sync_after_booking(resp):
+    if request.method=='POST' and 200<=resp.status_code<300 and request.path in ('/api/book','/api/student/change','/api/admin/booking-change','/api/admin/meeting-link','/api/admin/remove','/api/admin/no-show','/api/studio/action','/api/student/withdraw') and google_calendar_enabled():
+        if request.path!='/api/studio/action' or (request.get_json(silent=True) or {}).get('action')=='manual':
+            safe_calendar_sync(seconds=8)
+    return resp
 
 if __name__=='__main__': app.run(host='127.0.0.1',port=int(os.environ.get('PORT','5000')),debug=False)
