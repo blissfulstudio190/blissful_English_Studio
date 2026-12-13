@@ -871,6 +871,17 @@ def set_public_id():
     except ValueError as e: return error(str(e))
     except sqlite3.IntegrityError: return error('이미 사용 중인 아이디입니다.',409)
 
+@app.post('/api/student/signup-username-check')
+def signup_username_check():
+    if review_request(): return error('심사용 화면에서는 이용할 수 없습니다.',403)
+    if throttled('signup-username'): return error('잠시 후 다시 확인해 주세요.',429)
+    with db() as c:
+        if not signup_grant(c): return error('먼저 이메일 인증을 완료해 주세요.',403)
+        try: username=validate_username(body().get('username'))
+        except ValueError as e: return error(str(e))
+        taken=bool(c.execute('SELECT 1 FROM students WHERE username=? COLLATE NOCASE',(username,)).fetchone() or c.execute('SELECT 1 FROM teacher_identity WHERE username=? COLLATE NOCASE',(username,)).fetchone())
+        return jsonify(available=not taken)
+
 @app.post('/api/student/register')
 def register():
     if throttled('registration'): return error('Too many attempts. Try again in five minutes.',429)
