@@ -125,7 +125,7 @@ def db(database=None):
 NEW_NOTIFICATION_KINDS=('student_board_notice', 'beatitudes_notice', 'lesson_note_notice', 'lesson_reply_notice', 'comment_reply_notice', 'promotion_notice', 'payment_notice', 'refund_notice', 'review_available_notice', 'review_gift_notice', 'review_gift_select_notice','garden_growth_notice','material_notice','contact_reply_notice')
 NOTIFICATION_KINDS=('booking_reminder', 'renewal_reminder', 'admin_change_reminder','slot_notice')+NEW_NOTIFICATION_KINDS
 NOTIFICATION_CHANNEL_KEYS=tuple(k+'_'+ch for k in NOTIFICATION_KINDS for ch in ('email','push','web'))
-TEACHER_NOTICE_LABELS={'signup':'New student registration','booking':'New lesson booking','purchase':'New lesson pass purchase','refund':'Refund completed','cancellation':'Booking cancellation','question':'Student question','contact':'Customer contact message','review':'New review to check'}
+TEACHER_NOTICE_LABELS={'signup':'New student registration','booking':'New lesson booking','purchase':'New lesson pass purchase','refund':'Refund completed','cancellation':'Booking cancellation','question':'Student question','contact':'Customer contact message','review':'New review to check','system_error':'System error'}
 TEACHER_CHANNELS=('email','push','web')
 TEACHER_PREF_KEYS=tuple(k+'_'+ch for k in TEACHER_NOTICE_LABELS for ch in TEACHER_CHANNELS)
 
@@ -2514,10 +2514,10 @@ def site_notice_rows(c, teacher, owner):
                 key='contact_reply:'+reply['id']; rows.append(dict(id=key,title='고객센터 답변',detail=r['title'],created=reply['created'],read=key in reads,target='contact',note_id=''))
     if teacher:
         prefs=teacher_notice_prefs(c)
-        for event in c.execute("SELECT * FROM teacher_notice_events WHERE kind IN ('signup','booking','purchase','refund','cancellation') ORDER BY created DESC LIMIT 300"):
+        for event in c.execute("SELECT * FROM teacher_notice_events WHERE kind IN ('signup','booking','purchase','refund','cancellation','system_error') ORDER BY created DESC LIMIT 300"):
             if event['kind']!='cancellation' and event['owner'] not in names: continue
             key='teacher:'+event['id']; detail=' · '.join(v for v in (names.get(event['owner'],'Former student'),event['detail']) if v)
-            rows.append(dict(id=key,title=TEACHER_NOTICE_LABELS[event['kind']],detail=detail,created=event['created'],read=key in reads,target='teacher_calendar' if event['kind'] in ('booking','cancellation') else 'teacher_students',note_id=''))
+            rows.append(dict(id=key,title=TEACHER_NOTICE_LABELS[event['kind']],detail=detail,created=event['created'],read=key in reads,target='teacher_calendar' if event['kind'] in ('booking','cancellation','system_error') else 'teacher_students',note_id=''))
         def visible(r):
             key=r['id']; kind='question' if key.startswith('qa:') else 'review' if key.startswith('review_pending:') else 'contact' if key.startswith('contact:') else key.split(':',2)[1] if key.startswith('teacher:') else ''
             return prefs.get(kind+'_web',True)
@@ -4268,6 +4268,8 @@ def record_system_incident(response):
         with db(DB) as c:
             c.execute('INSERT INTO system_incidents(bucket,endpoint,status,count,last_seen) VALUES(?,?,?,1,?) ON CONFLICT(bucket,endpoint,status) DO UPDATE SET count=count+1,last_seen=excluded.last_seen',(int(stamp//3600),endpoint,response.status_code,stamp))
             c.execute('DELETE FROM system_incidents WHERE last_seen<?',(stamp-30*86400,))
+            c.execute('INSERT OR IGNORE INTO teacher_notice_events VALUES(?,?,?,?,?)',('system-error:'+str(int(stamp//3600))+':'+endpoint+':'+str(response.status_code),'system_error','__system__','HTTP '+str(response.status_code)+' · '+endpoint,stamp))
+            c.execute("DELETE FROM teacher_notice_events WHERE kind='system_error' AND created<?",(stamp-30*86400,))
     except (sqlite3.Error,OSError):
         app.logger.warning('Unable to persist system incident')
     return response
@@ -4279,7 +4281,7 @@ def admin_system_status():
         with db(DB) as c:
             incidents=[dict(r) for r in c.execute('SELECT endpoint,status,count,last_seen FROM system_incidents WHERE last_seen>=? ORDER BY last_seen DESC LIMIT 100',(time.time()-7*86400,))]
             unresolved=c.execute("SELECT COUNT(*) FROM pass_orders WHERE status IN ('processing','review')").fetchone()[0]
-            failed=c.execute("SELECT COUNT(*) FROM notification_log WHERE state='failed_or_uncertain' AND created>=?",(time.time()-86400,)).fetchone()[0] if 'created' in {r['name'] for r in c.execute('PRAGMA table_info(notification_log)')} else None
+            failed=c.execute("SELECT COUNT(*) FROM notification_log WHERE state='failed_or_uncertain' AND claimed>=?",(time.time()-86400,)).fetchone()[0]
         files=[p for p in backup_files(backup_directory()) if p.name.startswith('blissful-daily-')]
         latest=max((p.stat().st_mtime for p in files),default=None)
         return jsonify(incidents=incidents,unresolved_payments=unresolved,failed_notifications=failed,latest_backup=latest,backup_configured=backup_enabled(),backup_stale=not latest or time.time()-latest>36*3600)
