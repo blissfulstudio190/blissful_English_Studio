@@ -6,6 +6,9 @@ on:
       - 'static/index.html'
       - 'tests/test_launch_readiness.py'
       - '.github/workflows/launch-readiness.yml'
+  push:
+    branches: [main]
+    paths: ['app.py', 'static/index.html', 'requirements.txt', 'tests/test_launch_readiness.py', '.github/workflows/launch-readiness.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -18,6 +21,6 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install Flask Pillow
+      - run: pip install Flask Pillow 'pypdfium2>=4.30,<6'
       - run: python -m py_compile app.py
       - run: python -m unittest discover -s tests -p test_launch_readiness.py -v
