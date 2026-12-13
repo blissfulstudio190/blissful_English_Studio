@@ -1219,7 +1219,10 @@ def board_list():
         saved={r['post_id'] for r in studio_read(c,'scrap',account['id'])} if account else set()
         posts=[dict(r) for r in c.execute('SELECT * FROM board_posts ORDER BY pinned DESC,created DESC,id DESC')]
         posts=[p for p in posts if auth() or p['visibility']=='public' or (member and p['visibility']=='members')]
+        studio_video_table(c)
+        video_ids={r['post_id'][6:] for r in c.execute("SELECT post_id FROM studio_post_videos WHERE post_id LIKE 'board:%'")}
         for p in posts:
+            p['studio_video']=p['id'] in video_ids
             p['mine']=bool(account and not account['guest_trial'] and p.get('author_id')==account['id'])
             p['studio_authored']=not bool(p.get('author_id'));p.pop('author_id',None)
             p['attachment']=json.loads(p['attachment']) if p['attachment'] else None
@@ -1357,7 +1360,8 @@ def comment_delete(daily=False):
 @app.post('/api/admin/board/save')
 def board_save():
     if not auth(): return error('Teacher access required.',403)
-    try: x=body()
+    request.max_content_length=34*1024*1024
+    try: x=body(); video=regular_video_input(x)
     except ValueError as e: return error(str(e))
     title=x.get('title'); content=x.get('content'); category=x.get('category'); ident=x.get('id',''); pinned=x.get('pinned',False)
     if not isinstance(title,str) or not isinstance(content,str) or not isinstance(ident,str) or not isinstance(pinned,bool) or category not in ('Notice','Lesson materials','English tips','General'):
@@ -1381,6 +1385,7 @@ def board_save():
             ident=secrets.token_hex(16)
             c.execute('INSERT INTO board_posts(id,title,content,category,pinned,created,updated,visibility,shareable,rich,attachment) VALUES(?,?,?,?,?,?,?,?,?,?,?)',(ident,title,content,category,int(pinned),t,t,visibility,int(shareable),rich,json.dumps(attachment) if attachment else None))
             if visibility!='private': queue_content_notification(c,'student_board_notice',ident)
+        if video is not None: regular_store_video(c,'board',ident,video)
         c.commit()
     return jsonify(ok=True,id=ident)
 
@@ -1395,7 +1400,7 @@ def board_delete():
         c.execute('BEGIN IMMEDIATE')
         r=c.execute('DELETE FROM board_posts WHERE id=?',(ident,))
         if not r.rowcount: return error('Post not found.',404)
-        c.execute('DELETE FROM board_comments WHERE post_id=?',(ident,));c.commit()
+        c.execute('DELETE FROM board_comments WHERE post_id=?',(ident,));studio_video_table(c);c.execute('DELETE FROM studio_post_videos WHERE post_id=?',('board:'+ident,));c.commit()
     return jsonify(ok=True)
 
 # Optional, consent-gated analytics. The Google tag runs only inside a blank,
@@ -2106,8 +2111,9 @@ def daily_admin():
 @app.post('/api/admin/daily-beatitudes/save')
 def daily_save():
     if not auth(): return error('Teacher access required.',403)
+    request.max_content_length=34*1024*1024
     try:
-        x=body(); source=x.get('source'); category=x.get('category'); ident=studio_text(x,'id',100,False)
+        x=body(); video=regular_video_input(x); source=x.get('source'); category=x.get('category'); ident=studio_text(x,'id',100,False)
         if source not in DAILY_SOURCES or category not in DAILY_CATEGORIES or type(x.get('published')) is not bool or type(x.get('cta')) is not bool: raise ValueError('Invalid post.')
         payload=dict(source=source,category=category,url=daily_url(source,studio_text(x,'url',1000,False)),title=studio_text(x,'title',120),expression=studio_text(x,'expression',250,False),content=studio_text(x,'content',6000),published=x['published'],cta=x['cta'],rich=clean_rich(x.get('rich')),attachment=studio_attachment(x),shareable=x.get('shareable',True))
         if type(payload['shareable']) is not bool or type(x.get('promotion',False)) is not bool: raise ValueError('Invalid sharing setting.')
@@ -2118,10 +2124,12 @@ def daily_save():
             old=next((r for r in studio_read(c,'daily_marketing','public_marketing') if r['id']==ident),None) if ident else None
             if old and not payload['attachment']: payload['attachment']=old.get('attachment')
             if old and old.get('cards'): payload['cards']=old['cards']
-            if old and old.get('studio_video'): payload['studio_video']=True
+            if video is not None: payload['studio_video']=bool(video)
+            elif old and old.get('studio_video'): payload['studio_video']=True
             was_published=bool(old and (old.get('notification_published') or old.get('published')))
             payload['notification_published']=was_published or payload['published']
             ident=studio_save(c,'daily_marketing','public_marketing',payload,ident or None)
+            if video is not None: regular_store_video(c,'daily',ident,video)
             if payload['published'] and not was_published:
                 queue_content_notification(c,'beatitudes_notice',ident)
                 if payload['promotion']: queue_content_notification(c,'promotion_notice',ident)
@@ -3238,8 +3246,10 @@ def seo_shared_rows(section, ident=None):
         if section=='student-board':
             sql="SELECT id,title,content,category,pinned,created,updated,visibility,shareable,rich,CASE WHEN author_id IS NULL OR author_id='' THEN 1 ELSE 0 END AS studio_authored FROM board_posts WHERE visibility='public'"
             if ident is not None: sql+=' AND id=?'
+            studio_video_table(c)
+            video_ids={r['post_id'][6:] for r in c.execute("SELECT post_id FROM studio_post_videos WHERE post_id LIKE 'board:%'")}
             for r in c.execute(sql, (ident,) if ident is not None else ()):
-                rows.append(dict(r,comments=[],scrapped=False,attachment=None))
+                rows.append(dict(r,comments=[],scrapped=False,attachment=None,studio_video=r['id'] in video_ids))
         elif section=='beatitudes':
             sql="SELECT id,payload,created FROM studio_items WHERE kind='daily_marketing' AND owner='public_marketing'"
             if ident is not None: sql+=' AND id=?'
@@ -4210,6 +4220,36 @@ def social_share_config():
 def studio_video_table(c):
     c.execute('CREATE TABLE IF NOT EXISTS studio_post_videos(post_id TEXT PRIMARY KEY, media BLOB NOT NULL)')
 
+REGULAR_VIDEO_LIMIT=20*1024*1024
+
+def regular_video_input(x):
+    if 'post_video' not in x: return None
+    value=x['post_video']
+    if not isinstance(value,str) or len(value)>4*((REGULAR_VIDEO_LIMIT+2)//3): raise ValueError('MP4 영상은 최대 20 MB입니다.')
+    raw=base64.b64decode(value,validate=True) if value else b''
+    if raw and (not 16<len(raw)<=REGULAR_VIDEO_LIMIT or raw[4:8]!=b'ftyp'): raise ValueError('20 MB 이하 MP4 영상을 선택하세요.')
+    return raw
+
+def regular_store_video(c,page,ident,raw):
+    studio_video_table(c)
+    key='board:'+ident if page=='board' else ident
+    if raw: c.execute('INSERT OR REPLACE INTO studio_post_videos VALUES(?,?)',(key,raw))
+    else: c.execute('DELETE FROM studio_post_videos WHERE post_id=?',(key,))
+
+@app.get('/api/studio/board-video/<ident>')
+def studio_board_video(ident):
+    if review_request() or session.get('review_scope') or len(ident)>100: return error('Not found.',404)
+    with db(DB) as c:
+        row=c.execute('SELECT visibility FROM board_posts WHERE id=?',(ident,)).fetchone()
+        if not row: return error('Not found.',404)
+        account=student(c)
+        if not (auth() or row['visibility']=='public' or (row['visibility']=='members' and account and not account['guest_trial'])): return error('Not found.',404)
+        studio_video_table(c); video=c.execute('SELECT media FROM studio_post_videos WHERE post_id=?',('board:'+ident,)).fetchone()
+        if not video: return error('Not found.',404)
+        from flask import send_file
+        resp=send_file(BytesIO(video['media']),mimetype='video/mp4',conditional=True,max_age=0)
+        resp.headers['Cache-Control']='private, no-store'; return resp
+
 @app.post('/api/admin/content-studio/attach-video')
 def content_studio_attach_video():
     if not social_enabled(): return error('Administrator only.',403)
@@ -4847,6 +4887,8 @@ def social_buffer(channel,caption,media,kind,mode,due,title="",ai_generated=Fals
         assets=[{kind:{'id':asset['id']}}]
     inp=dict(channelId=social_env('BUFFER_'+channel.upper()+'_CHANNEL_ID'),text=caption,assets=assets,schedulingType='automatic',mode=mode,needsApproval=False,tagIds=[])
     if due: inp['dueAt']=due
+    if channel=='facebook': inp['metadata']={'facebook':{'type':'reel' if kind=='video' else 'post'}}
+    if channel=='googlebusiness': inp['metadata']={'google':{'type':'whats_new'}}
     if channel=='instagram': inp['metadata']={'instagram':{'type':'reel' if kind=='video' else 'post','shouldShareToFeed':True}}
     if channel=='youtube': inp['metadata']={'youtube':{'title':str(title)[:100],'categoryId':'27','privacy':'public','madeForKids':False,'isAiGenerated':bool(ai_generated)}}
     if channel=='tiktok': inp['metadata']={'tiktok':{'isBrandOrganic':True,'isAiGenerated':bool(ai_generated)}}
@@ -4866,6 +4908,95 @@ def social_youtube(title,caption,video,due):
     r=social_http('https://www.googleapis.com/upload/youtube/v3/videos?uploadType=multipart&part=snippet,status',payload,{'Authorization':'Bearer '+token,'Content-Type':'multipart/related; boundary='+b},90)
     if not r.get('id'): raise ValueError('YouTube did not return a video ID.')
     return {'id':r['id'],'status':r.get('status',{}).get('privacyStatus','accepted')}
+
+REGULAR_SOCIAL_CHANNELS=('instagram','facebook','tiktok','youtube','googlebusiness')
+REGULAR_CAPTION_LIMITS={'instagram':2200,'facebook':5000,'tiktok':2200,'youtube':5000,'googlebusiness':1500}
+
+def regular_social_post(page,ident):
+    if page not in ('daily','board') or not isinstance(ident,str) or not ident or len(ident)>100: raise ValueError('Invalid post.')
+    with db(DB) as c:
+        if page=='daily':
+            row=c.execute("SELECT payload FROM studio_items WHERE id=? AND kind='daily_marketing' AND owner='public_marketing'",(ident,)).fetchone()
+            post=json.loads(row['payload']) if row else None
+            if not post or post.get('published') is not True or post.get('shareable') is not True: raise ValueError('공개 및 공유 허용된 게시글만 SNS에 발행할 수 있습니다.')
+        else:
+            row=c.execute("SELECT title,content,rich,attachment FROM board_posts WHERE id=? AND visibility='public' AND shareable=1 AND (author_id IS NULL OR author_id='')",(ident,)).fetchone()
+            if not row: raise ValueError('관리자가 작성한 전체 공개 및 공유 허용 게시글만 발행할 수 있습니다.')
+            post=dict(row); post['attachment']=json.loads(post['attachment']) if post.get('attachment') else None
+        studio_video_table(c)
+        key='board:'+ident if page=='board' else ident
+        row=c.execute('SELECT media FROM studio_post_videos WHERE post_id=?',(key,)).fetchone()
+        video=row['media'] if row else None
+    return post,key,video
+
+def regular_social_image(post):
+    candidates=[]
+    cards=post.get('cards') or []
+    if cards and isinstance(cards[0],dict): candidates.append(cards[0].get('image'))
+    rich=post.get('rich') or ''
+    for match in re.finditer(r'data:image/(?:png|jpeg|webp|gif);base64,([A-Za-z0-9+/=]+)',rich):
+        candidates.append(match.group(1)); break
+    att=post.get('attachment') or {}
+    if isinstance(att,dict) and str(att.get('name','')).lower().endswith(('.png','.jpg','.jpeg')): candidates.append(att.get('data'))
+    for value in candidates:
+        if not isinstance(value,str) or len(value)>4300000: continue
+        try:
+            if value.startswith('data:image/'): value=value.split(',',1)[1]
+            raw=base64.b64decode(value,validate=True)
+            with Image.open(BytesIO(raw)) as im:
+                if im.width*im.height>16000000 or min(im.size)<250: continue
+                im=im.convert('RGB'); im.thumbnail((1920,1920))
+                out=BytesIO(); im.save(out,format='PNG')
+                data=out.getvalue()
+                if 10000<=len(data)<=10000000: return data
+        except (ValueError,OSError,Image.DecompressionBombError): continue
+    return None
+
+def regular_social_media(channel,image,video):
+    if channel=='googlebusiness': return ('image',image) if image else ('',None)
+    if channel=='youtube': return ('video',video) if video else (None,None)
+    if video: return 'video',video
+    if image: return 'image',image
+    return ('',None) if channel=='facebook' else (None,None)
+
+def regular_social_channels():
+    connected=bool(social_env('BUFFER_API_KEY') and social_env('BUFFER_ORGANIZATION_ID'))
+    return {ch:connected and bool(social_env('BUFFER_'+ch.upper()+'_CHANNEL_ID')) for ch in REGULAR_SOCIAL_CHANNELS}
+
+def regular_publication_table(c):
+    c.execute('CREATE TABLE IF NOT EXISTS social_publications(post_id TEXT NOT NULL,channel TEXT NOT NULL,status TEXT NOT NULL,remote_id TEXT,created REAL NOT NULL,PRIMARY KEY(post_id,channel))')
+
+@app.post('/api/admin/post-social/options')
+def regular_social_options():
+    if not social_enabled(): return error('Administrator only.',403)
+    try:
+        x=body(); post,key,video=regular_social_post(x.get('page'),x.get('id')); image=regular_social_image(post)
+        with db(DB) as c:
+            regular_publication_table(c); submitted={r['channel']:r['status'] for r in c.execute('SELECT channel,status FROM social_publications WHERE post_id=?',(key,))}
+        configured=regular_social_channels()
+        return jsonify(channels={ch:dict(configured=configured[ch],kind=regular_social_media(ch,image,video)[0],submitted=submitted.get(ch)) for ch in REGULAR_SOCIAL_CHANNELS},publishing_allowed=social_publish_enabled(),publishing_blockers=social_publish_blockers())
+    except (ValueError,TypeError,KeyError) as e: return error(str(e))
+
+@app.post('/api/admin/post-social/publish')
+def regular_social_publish():
+    if not social_publish_enabled(): return error('SNS 발행은 공개 운영 서버에서만 가능합니다.',403)
+    try:
+        x=body(); channel=x.get('channel'); caption=x.get('caption')
+        if channel not in REGULAR_SOCIAL_CHANNELS or not regular_social_channels()[channel]: raise ValueError('먼저 Buffer 채널을 연결하세요.')
+        if not isinstance(caption,str) or not caption.strip() or len(caption)>REGULAR_CAPTION_LIMITS[channel]: raise ValueError('게시글 설명 길이를 확인하세요.')
+        post,key,video=regular_social_post(x.get('page'),x.get('id')); image=regular_social_image(post); kind,media=regular_social_media(channel,image,video)
+        if kind is None: raise ValueError('이 채널에 필요한 이미지 또는 MP4 영상이 없습니다.')
+        with db(DB) as c:
+            regular_publication_table(c)
+            if not c.execute('INSERT OR IGNORE INTO social_publications VALUES(?,?,?,?,?)',(key,channel,'sending',None,time.time())).rowcount: return error('이미 접수되었거나 확인 중입니다. Buffer에서 확인하세요.',409)
+        try:
+            result=social_buffer(channel,caption,media,kind,'shareNow',None,post['title'],x.get('ai_generated') is True)
+        except Exception:
+            with db(DB) as c: c.execute("UPDATE social_publications SET status='check_external' WHERE post_id=? AND channel=?",(key,channel))
+            return error('Buffer 접수 여부를 확인할 수 없습니다. 중복 발행 방지를 위해 Buffer에서 먼저 확인하세요.',502)
+        with db(DB) as c: c.execute('UPDATE social_publications SET status=?,remote_id=? WHERE post_id=? AND channel=?',('accepted',result['id'],key,channel))
+        return jsonify(result)
+    except (ValueError,TypeError,KeyError) as e: return error(str(e))
 
 @app.post('/api/admin/content-studio/publish')
 def content_studio_publish():
