@@ -13,7 +13,7 @@ from collections import defaultdict, deque
 from datetime import datetime, date, timedelta, timezone
 from zoneinfo import ZoneInfo
 from contextlib import contextmanager, closing
-import tempfile, fcntl, shutil
+import tempfile, shutil, fcntl
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError
 from flask import Flask, request, jsonify, redirect, send_from_directory, session, has_request_context, Response, abort
@@ -596,40 +596,50 @@ def admin_login():
     session['teacher']=True; session.permanent=True
     return jsonify(ok=True)
 
-# Private daily SQLite snapshots. The scheduler calls the web service, which owns the disk.
-BACKUP_KEY=os.environ.get('BACKUP_KEY','')
-BACKUP_NAME=re.compile(r'blissful-(?:daily-[0-9]{4}-[0-9]{2}-[0-9]{2}|weekly-[0-9]{4}-W[0-9]{2})\.sqlite3')
-def backup_directory():
-    path=Path(DB).resolve().parent/'private-db-backups'
-    if path.is_symlink() or path.resolve().is_relative_to(Path(app.root_path,app.static_folder).resolve()):
-        raise ValueError('Unsafe backup directory')
-    path.mkdir(mode=0o700,exist_ok=True)
-    return path
+# Daily SQLite snapshots triggered by GitHub Actions. No database data is sent to GitHub.
+BACKUP_KEY=os.environ.get('BACKUP_KEY','').strip()
+BACKUP_NAME=re.compile(r'blissful-(?:daily-\d{4}-\d{2}-\d{2}|weekly-\d{4}-W\d{2})\.sqlite3')
 
 def backup_enabled():
     return len(BACKUP_KEY)>=32 and not STAGING and not REVIEW_MODE
 
-def saved_backups(folder):
+def backup_directory():
+    path=Path(DB).resolve().parent/'private-db-backups'
+    static=Path(app.static_folder).resolve()
+    if path.is_symlink() or path.resolve().is_relative_to(static):
+        raise ValueError('Unsafe backup directory')
+    path.mkdir(mode=0o700,exist_ok=True)
+    return path
+
+def backup_files(folder):
     return sorted((p for p in folder.iterdir() if BACKUP_NAME.fullmatch(p.name) and p.is_file() and not p.is_symlink()),key=lambda p:p.name,reverse=True)
+
+def backup_integrity(c):
+    if c.execute('PRAGMA integrity_check').fetchall()!=[('ok',)]:
+        raise sqlite3.DatabaseError('Backup integrity check failed')
 
 def database_snapshot(path):
     if not Path(DB).is_file(): raise FileNotFoundError('Database missing')
-    with db(DB) as source, closing(sqlite3.connect(path,timeout=15)) as dest:
-        deadline=time.monotonic()+45
-        def progress(status,remaining,total):
-            if time.monotonic()>deadline: raise sqlite3.OperationalError('Backup timed out')
+    deadline=time.monotonic()+20
+    def progress(status,remaining,total):
+        if time.monotonic()>deadline: raise sqlite3.OperationalError('Backup timed out')
+    with db(DB) as source, closing(sqlite3.connect(path,timeout=5)) as dest:
+        size=source.execute('PRAGMA page_count').fetchone()[0]*source.execute('PRAGMA page_size').fetchone()[0]
+        if shutil.disk_usage(Path(path).parent).free<max(32*1024*1024,2*size):
+            raise OSError('Insufficient free disk space for backup')
         source.backup(dest,pages=256,sleep=.05,progress=progress)
         dest.execute('PRAGMA journal_mode=DELETE')
-        if dest.execute('PRAGMA integrity_check').fetchall()!=[('ok',)]:
-            raise sqlite3.DatabaseError('Backup integrity check failed')
+        dest.set_progress_handler(lambda: int(time.monotonic()>deadline),10000)
+        backup_integrity(dest)
     with open(path,'rb') as f: os.fsync(f.fileno())
 
-def publish_snapshot(folder,target,source=None):
+def publish_backup(folder,target,source=None):
     fd,name=tempfile.mkstemp(prefix='.backup-',suffix='.tmp',dir=folder); os.close(fd)
     path=Path(name)
     try:
         if source is None: database_snapshot(path)
         else:
+            if shutil.disk_usage(folder).free<max(32*1024*1024,2*source.stat().st_size): raise OSError('Insufficient disk space')
             shutil.copyfile(source,path)
             with open(path,'rb') as f: os.fsync(f.fileno())
         os.replace(path,target)
@@ -640,7 +650,6 @@ def publish_snapshot(folder,target,source=None):
 
 def run_daily_backup(current):
     folder=backup_directory()
-    # Serialize across gunicorn workers and overlapping scheduler calls.
     with open(folder/'.backup.lock','a+b') as lock:
         try: fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         except BlockingIOError: return {'state':'busy'}
@@ -648,12 +657,12 @@ def run_daily_backup(current):
         daily=folder/f'blissful-daily-{day.isoformat()}.sqlite3'
         weekly=folder/f'blissful-weekly-{year}-W{week:02}.sqlite3'
         created=not daily.exists()
-        if created: publish_snapshot(folder,daily)
-        if not weekly.exists(): publish_snapshot(folder,weekly,daily)
-        # Only prune after the daily/weekly snapshots have been committed.
+        if daily.is_symlink() or weekly.is_symlink(): raise ValueError('Invalid backup path')
+        if created: publish_backup(folder,daily)
+        if not weekly.exists(): publish_backup(folder,weekly,daily)
         for kind,keep in [('daily',7),('weekly',4)]:
-            entries=[p for p in saved_backups(folder) if p.name.startswith('blissful-'+kind+'-')]
-            for old in entries[keep:]: old.unlink()
+            files=[p for p in backup_files(folder) if p.name.startswith('blissful-'+kind+'-')]
+            for p in files[keep:]: p.unlink()
         return {'state':'created' if created else 'already_saved','date':day.isoformat()}
 
 @app.post('/api/admin/database/automatic')
@@ -661,10 +670,8 @@ def automatic_database_backup():
     if not backup_enabled(): return error('Not found.',404)
     if not hmac.compare_digest(request.headers.get('Authorization','').encode(),('Bearer '+BACKUP_KEY).encode()): return error('Not permitted.',403)
     if throttled('automatic-backup'): return error('Too many requests.',429)
-    current=now()
-    if current.hour<3: return jsonify(state='not_due')
     try:
-        result=run_daily_backup(current)
+        result=run_daily_backup(now())
         return jsonify(result),503 if result['state']=='busy' else 200
     except (OSError,sqlite3.Error,ValueError):
         app.logger.exception('Automatic database backup failed')
@@ -674,21 +681,19 @@ def automatic_database_backup():
 def admin_database_backups():
     if not auth() or not ADMIN or session.get('student_id'): return error('관리자 로그인이 필요합니다.',403)
     try:
-        files=[{'name':p.name,'size':p.stat().st_size,'created':p.stat().st_mtime} for p in saved_backups(backup_directory())]
+        files=[{'name':p.name,'size':p.stat().st_size,'created':p.stat().st_mtime} for p in backup_files(backup_directory())]
         files.sort(key=lambda x:x['created'],reverse=True)
         return jsonify(enabled=backup_enabled(),files=files)
     except (OSError,ValueError): return error('백업 목록을 불러오지 못했습니다.',503)
 
 @app.post('/api/admin/database/backup')
 def admin_database_backup():
-    if not auth() or not ADMIN or session.get('student_id'):
-        return error('관리자 로그인이 필요합니다.',403)
+    if not auth() or not ADMIN or session.get('student_id'): return error('관리자 로그인이 필요합니다.',403)
     if throttled('database-backup'): return error('잠시 후 다시 시도해 주세요.',429)
     data=request.get_json(silent=True)
     if not isinstance(data,dict): return error('Invalid request.',400)
     password=data.get('password')
-    if not isinstance(password,str) or len(password)>256 or not hmac.compare_digest(password.encode(),ADMIN.encode()):
-        return error('관리자 비밀번호를 확인해 주세요.',401)
+    if not isinstance(password,str) or len(password)>256 or not hmac.compare_digest(password.encode(),ADMIN.encode()): return error('관리자 비밀번호를 확인해 주세요.',401)
     name=data.get('name','')
     if not isinstance(name,str) or (name and not BACKUP_NAME.fullmatch(name)): return error('Invalid backup name.',400)
     path=None
@@ -701,6 +706,7 @@ def admin_database_backup():
             if not saved.is_file() or saved.is_symlink():
                 cleanup(); return error('백업 파일을 찾을 수 없습니다.',404)
             shutil.copyfile(saved,path)
+            with closing(sqlite3.connect(Path(path).as_uri()+'?mode=ro',uri=True)) as check: backup_integrity(check)
         else:
             database_snapshot(path)
             name='blissful-backup-'+now().strftime('%Y%m%d-%H%M%S')+'.sqlite3'
@@ -713,9 +719,7 @@ def admin_database_backup():
             with open(path,'rb') as f:
                 while chunk:=f.read(256*1024): yield chunk
         finally: cleanup()
-    response=Response(stream(),mimetype='application/octet-stream',headers={
-        'Content-Disposition':f'attachment; filename="{name}"','Content-Length':str(size),
-        'Cache-Control':'no-store, private, max-age=0','Pragma':'no-cache','X-Content-Type-Options':'nosniff'})
+    response=Response(stream(),mimetype='application/octet-stream',headers={'Content-Disposition':f'attachment; filename="{name}"','Content-Length':str(size),'Cache-Control':'no-store, private, max-age=0','Pragma':'no-cache','X-Content-Type-Options':'nosniff'})
     response.call_on_close(cleanup)
     return response
 
@@ -1288,7 +1292,7 @@ body *::placeholder, body input::file-selector-button {
   font-weight: 400 !important;
   font-synthesis: none !important;
 }
-</style></head><body><header><img src="/static/top-banner.webp" alt="Blissful English Studio"></header><main><div class="intro"><small>BLISSFUL ENGLISH STUDIO</small><h1>Express yourself in English.</h1><p>영어에 자신감을<br>억지로 배우는 영어가 아닌 재미있게 자신을 표현하는 영어.<br>일상 회화부터 비지니스 영어, 오픽, 토익스피킹 까지 자신의 목표에 맞춰 공부해 보세요.</p><p class="notice">정식 오픈 준비 중입니다. 현재 수업 안내와 가격을 확인할 수 있으며, 회원가입·예약·온라인 결제는 아직 공개되지 않았습니다.</p></div><section class="card"><h2>Lesson information · 수업 안내</h2><p>영등포구청역 인근 성인 1:1 영어회화. 일상 회화, 비즈니스 영어, 오픽·토익스피킹, 영어 원서 읽기 등 개인의 목표에 맞춘 수업을 안내합니다.</p><p>수업 장소 및 방식: %%LOCATION%%</p><p>방배역 인근에서 영어회화를 찾는 분도 Google Meet을 통해 온라인 1:1 수업에 참여할 수 있습니다.</p><p>수업 시간 · 월–금 18:00–22:00 · 토 10:00–18:00 · 일 14:00–20:00</p></section><section class="card"><h2>Lesson passes · 수강권 안내</h2><table><thead><tr><th>수업 시간</th><th>4회권</th><th>8회권</th><th>유효기간</th></tr></thead><tbody>%%ROWS%%</tbody></table><div class="trial"><b>50분 체험 수업 · 24,000원</b> — 계정당 1회, 유효기간 3주</div><p><small>모든 금액은 VAT 포함이며 유효기간은 결제 완료일부터 계산합니다.</small></p></section><section class="card"><h2>Booking policy · 예약 안내</h2><p>수업 시작 5시간 전까지 예약, 48시간 전까지 예약 변경이 가능합니다. 48시간 이상 남은 시점에 취소하면 수강권 1회, 48시간 미만 남은 시점에 수업 시작 전 취소하면 25분 수강권은 반환되지 않고, 그 외 수강권은 0.5회가 반환됩니다. No show 또는 수업 시작 이후 취소 시 모든 수강권은 반환되지 않습니다. 관련 법령에 따른 환불 권리는 별도로 적용됩니다.</p><div class="refund-summary"><h2>서비스 이용기간 및 환불·교환 규정</h2><p><b>서비스 이용기간:</b> 결제 완료일부터 정규 4회권 6주, 정규 8회권 10주, 50분 체험 수강권 3주. 유효기간 내 수업 완료. 실물 배송 없음.</p><p><b>환불 기준:</b> 미사용 수강권 전액 환불. 사용 후 실제 결제금액에서 사용분(실제 결제금액 ÷ 구매 횟수 × 사용 횟수)을 차감한 잔액 환불. 별도 위약금 없음. 관련 법령상 더 유리한 환불 기준 우선 적용.</p><p><b>교환:</b> 실물 교환 해당 없음. 미사용 수강권 환불 후 재구매 가능. 변경·환불은 하단 전화번호 또는 이메일로 문의해 주세요.</p><p><b>예약 취소:</b> 시작 48시간 전까지 1회 반환, 시작 전 48시간 미만은 25분 수강권 반환 없음, 그 외 0.5회 반환, 시작 이후·No show 반환 없음. 계약 해지 환불과 별개입니다.</p></div><nav><a href="/review-policy/terms">이용약관</a><a href="/review-policy/privacy">개인정보 처리방침</a><a href="/review-policy/refund">환불규정</a></nav></section></main><footer><h2>Business information · 사업자 정보</h2><dl>%%DETAILS%%</dl><small>Blissful English Studio</small></footer></body></html>'''
+</style></head><body><header><img src="/static/top-banner.webp" alt="Blissful English Studio"></header><main><div class="intro"><small>BLISSFUL ENGLISH STUDIO</small><h1>Express yourself in English.</h1><p>영어에 자신감을<br>억지로 배우는 영어가 아닌 재미있게 자신을 표현하는 영어.<br>일상 회화부터 비지니스 영어, 오픽, 토익스피킹 까지 자신의 목표에 맞춰 공부해 보세요.</p><p class="notice">정식 오픈 준비 중입니다. 현재 수업 안내와 가격을 확인할 수 있으며, 회원가입·예약·온라인 결제는 아직 공개되지 않았습니다.</p></div><section class="card"><h2>Lesson information · 수업 안내</h2><p>영등포구청역 인근 성인 1:1 개인 영어회화. 대면 수업과 온라인 화상 영어회화(Google Meet)를 안내합니다.</p><p>일상 영어회화(English Conversation), 비즈니스 영어 및 비즈니스 회화(Business English), OPIc(오픽), TOEIC Speaking(토익스피킹·토스·토쓰), 영어 원서 읽기 등 개인의 목표에 맞춘 수업입니다.</p><p>Karen 강사: University of Toronto(토론토대학) B.Sc., University of London(런던대학) LLB, TESOL Certificate. <a href="/public/about">강사 소개 및 수업 안내</a></p><p>소그룹 영어회화는 운영 여부를 문의해 주세요.</p><p>수업 장소 및 방식: %%LOCATION%%</p><p>방배역 인근에서 영어회화를 찾는 분도 Google Meet을 통해 온라인 1:1 수업에 참여할 수 있습니다.</p><p>수업 시간 · 월–금 18:00–22:00 · 토 10:00–18:00 · 일 14:00–20:00</p></section><section class="card"><h2>Lesson passes · 수강권 안내</h2><table><thead><tr><th>수업 시간</th><th>4회권</th><th>8회권</th><th>유효기간</th></tr></thead><tbody>%%ROWS%%</tbody></table><div class="trial"><b>50분 체험 수업 · 24,000원</b> — 계정당 1회, 유효기간 3주</div><p><small>모든 금액은 VAT 포함이며 유효기간은 결제 완료일부터 계산합니다.</small></p></section><section class="card"><h2>Booking policy · 예약 안내</h2><p>수업 시작 5시간 전까지 예약, 48시간 전까지 예약 변경이 가능합니다. 48시간 이상 남은 시점에 취소하면 수강권 1회, 48시간 미만 남은 시점에 수업 시작 전 취소하면 25분 수강권은 반환되지 않고, 그 외 수강권은 0.5회가 반환됩니다. No show 또는 수업 시작 이후 취소 시 모든 수강권은 반환되지 않습니다. 관련 법령에 따른 환불 권리는 별도로 적용됩니다.</p><div class="refund-summary"><h2>서비스 이용기간 및 환불·교환 규정</h2><p><b>서비스 이용기간:</b> 결제 완료일부터 정규 4회권 6주, 정규 8회권 10주, 50분 체험 수강권 3주. 유효기간 내 수업 완료. 실물 배송 없음.</p><p><b>환불 기준:</b> 미사용 수강권 전액 환불. 사용 후 실제 결제금액에서 사용분(실제 결제금액 ÷ 구매 횟수 × 사용 횟수)을 차감한 잔액 환불. 별도 위약금 없음. 관련 법령상 더 유리한 환불 기준 우선 적용.</p><p><b>교환:</b> 실물 교환 해당 없음. 미사용 수강권 환불 후 재구매 가능. 변경·환불은 하단 전화번호 또는 이메일로 문의해 주세요.</p><p><b>예약 취소:</b> 시작 48시간 전까지 1회 반환, 시작 전 48시간 미만은 25분 수강권 반환 없음, 그 외 0.5회 반환, 시작 이후·No show 반환 없음. 계약 해지 환불과 별개입니다.</p></div><nav><a href="/review-policy/terms">이용약관</a><a href="/review-policy/privacy">개인정보 처리방침</a><a href="/review-policy/refund">환불규정</a></nav></section></main><footer><h2>Business information · 사업자 정보</h2><dl>%%DETAILS%%</dl><small>Blissful English Studio</small></footer></body></html>'''
 
 @app.get('/api/config')
 def config():
@@ -2657,8 +2661,8 @@ def dispatch_notifications():
 
 # Public, server-rendered search pages. Do not expose staging APIs or reviewer data.
 SEO_ENDPOINTS = frozenset(('seo_sitemap','seo_robots','seo_rss','seo_archive','seo_article','seo_about'))
-SEO_TITLE = '영등포구청역 영어회화 블리스풀 스튜디오'
-SEO_DESCRIPTION = '블리스풀 스튜디오의 영등포구청역 대면 영어회화와 방배역 인근에서도 참여할 수 있는 온라인 영어회화(Google Meet). 성인 1:1 일상 회화, 비즈니스 영어, 오픽·토익스피킹 및 체험수업 안내.'
+SEO_TITLE = '영등포구청역 영어회화 블리스풀 스튜디오 | 방배역 온라인 영어회화'
+SEO_DESCRIPTION = '영등포구청역 대면 영어회화 및 방배역에서도 참여 가능한 온라인 화상 영어회화. 토론토대학·런던대학 졸업, TESOL 자격을 갖춘 Karen의 성인 1:1 개인 수업. 일상 영어회화, 비즈니스 영어, OPIc(오픽), TOEIC Speaking(토익스피킹) 대비.'
 SEO_SECTIONS = {'beatitudes':'The Beatitudes','student-board':'Student Board'}
 SEO_FOOTER = '<nav aria-label="공개 게시글" style="text-align:center;padding:16px;font-size:13px"><a href="/public/about">About Blissful Studio</a>　|　<a href="/public/beatitudes">The Beatitudes · 공개 게시글</a>　|　<a href="/public/student-board">Student Board · 공개 게시글</a></nav>'
 
@@ -2726,6 +2730,9 @@ def seo_apply_head(page,title,description,path,kind='page',post=None):
             graph.append({'@type':'WebSite','@id':origin+'/#website','name':'Blissful English Studio','alternateName':'블리스풀 스튜디오','url':origin+'/','inLanguage':'ko','publisher':{'@id':origin+'/#studio'}})
         entity={'@type':'AboutPage' if kind=='about' else 'CollectionPage' if kind=='archive' else 'WebPage','@id':url+'#page','url':url,'name':title,'description':description,'inLanguage':'ko'}
         graph.append(entity)
+        if kind=='about':
+            entity['about']=[{'@id':origin+'/#studio'},{'@id':origin+'/public/about#karen'}]
+            graph.append({'@type':'Person','@id':origin+'/public/about#karen','name':'Karen','url':origin+'/public/about','jobTitle':'영어회화 강사','alumniOf':[{'@type':'CollegeOrUniversity','name':'University of Toronto','alternateName':'토론토대학'},{'@type':'CollegeOrUniversity','name':'University of London','alternateName':'런던대학'}],'hasCredential':{'@type':'EducationalOccupationalCredential','name':'TESOL Certificate'},'knowsAbout':['English Conversation','Business English','OPIc','TOEIC Speaking']})
         if post:
             article={'@type':'Article','@id':url+'#article','mainEntityOfPage':{'@id':url+'#page'},'headline':post['title'],'description':description,'inLanguage':'ko','datePublished':datetime.fromtimestamp(post['created'],KST).isoformat(),'publisher':{'@type':'Organization','name':'Blissful English Studio','url':origin+'/'}}
             if post.get('updated'): article['dateModified']=datetime.fromtimestamp(post['updated'],KST).isoformat()
@@ -2823,7 +2830,7 @@ def seo_shared_html(title,description,path,section,ident=None):
 @app.get('/public/about')
 def seo_about():
     if not seo_enabled(): abort(404)
-    return seo_shared_html('수업·수강료 안내 | About Blissful Studio', '영등포구청역 대면 영어회화와 방배역 인근에서도 이용할 수 있는 온라인 영어회화. 블리스풀 스튜디오 Karen 강사 소개, 수강료, 체험수업 및 예약 안내.', '/public/about','about')
+    return seo_shared_html('Karen 강사 소개·개인 영어회화 수업 | 블리스풀 스튜디오', '토론토대학(University of Toronto)·런던대학(University of London) 졸업, TESOL 자격의 Karen. 영등포구청역 대면 영어회화, 방배역 온라인 화상 영어회화, 일상 회화·비즈니스 영어·오픽·토익스피킹 수업 안내.', '/public/about','about')
 
 @app.get('/public/<section>')
 def seo_archive(section):

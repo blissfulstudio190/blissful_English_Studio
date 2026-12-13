@@ -1,0 +1,49 @@
+name: Daily database backup
+on:
+  schedule:
+    # 03:07 Korea time, daily. Off the top of the hour to reduce queue delays.
+    - cron: '7 18 * * *'
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: blissful-database-backup
+  cancel-in-progress: false
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Request private SQLite snapshot on Render
+        env:
+          PUBLIC_BASE_URL: ${{ secrets.PUBLIC_BASE_URL }}
+          BACKUP_KEY: ${{ secrets.BACKUP_KEY }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os, json, time
+          from urllib.parse import urlsplit
+          from urllib.request import Request, build_opener, HTTPRedirectHandler
+          class NoRedirect(HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs):
+                  return None
+          base=os.environ['PUBLIC_BASE_URL'].rstrip('/')
+          key=os.environ['BACKUP_KEY']
+          u=urlsplit(base)
+          if u.scheme!='https' or not u.hostname or u.path or u.query or u.fragment or u.username or u.password or len(key)<32:
+              raise SystemExit('Check PUBLIC_BASE_URL and BACKUP_KEY secrets.')
+          opener=build_opener(NoRedirect())
+          for attempt in range(3):
+              try:
+                  req=Request(base+'/api/admin/database/automatic', data=b'{}',method='POST',headers={'Authorization':'Bearer '+key,'Content-Type':'application/json','X-Booking-Request':'1'})
+                  with opener.open(req,timeout=65) as resp:
+                      data=json.loads(resp.read(8192))
+                  if data.get('state') not in ('created','already_saved'):
+                      raise ValueError('Unexpected backup status')
+                  print('Database snapshot:',data['state'],data.get('date',''))
+                  break
+              except Exception as exc:
+                  print('Backup attempt failed:',type(exc).__name__,getattr(exc,'code',''))
+                  if getattr(exc,'code',None) in (400,401,403,404) or attempt==2:
+                      raise SystemExit('Backup failed. Check Render logs and configuration.')
+                  time.sleep(15)
+          PY
