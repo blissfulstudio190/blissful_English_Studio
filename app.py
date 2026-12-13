@@ -447,6 +447,14 @@ def guest_trial_verify():
     except ValueError as e: return error(str(e))
     except Exception: return error('인증을 완료하지 못했습니다. 다시 시도해 주세요.',502)
 
+def account_email_link(purpose, token):
+    # Keep the one-time token in the fragment so it is not sent in GET requests.
+    # The actual studio route is /studio, not /studio/.
+    base=urlsplit(BASE_URL)
+    origin=base.scheme+'://'+base.netloc
+    page='/studio' if REVIEW_MODE else '/'
+    return origin+page+'#'+purpose+'='+quote(token,safe='')
+
 def send_token(ident,email,purpose):
     if str(ident).startswith('trialguest_'): return False
     if not MAIL_READY: return False
@@ -454,7 +462,7 @@ def send_token(ident,email,purpose):
     with db() as c:
         c.execute('BEGIN IMMEDIATE');c.execute('DELETE FROM account_tokens WHERE expires<=? OR (student_id=? AND purpose=?)',(time.time(),ident,purpose));c.execute('INSERT INTO account_tokens VALUES(?,?,?,?,?)',(digest,ident,email,purpose,time.time()+(86400 if purpose=='verify' else 1800)));c.commit()
     msg=EmailMessage();msg['From']=MAIL_FROM;msg['To']=email;msg['Subject']='[Blissful English Studio] 이메일 인증 안내' if purpose=='verify' else 'Blissful English Studio — Reset your password'
-    link=BASE_URL+('/studio/#' if REVIEW_MODE else '/#')+purpose+'='+token
+    link=account_email_link(purpose,token)
     if purpose=='verify':
         msg.set_content('안녕하세요, 블리스풀 영어 스튜디오입니다.\n\n아래 링크를 클릭하여 이메일 인증을 완료해 주세요. 인증이 완료되면 로그인하실 수 있습니다.\n\n'+link+'\n\n인증 링크는 발송 후 24시간 동안 유효하며 한 번만 사용할 수 있습니다.\n본인이 요청하지 않은 경우 이 메일을 무시해 주세요.\n\n감사합니다.\nBlissful English Studio')
     else:
@@ -533,7 +541,7 @@ def signup_email():
         c.execute('DELETE FROM signup_tokens WHERE email=? AND verified=0',(email,))
         c.execute('INSERT INTO signup_tokens VALUES(?,?,?,?,0)',(digest,email,t+1800,t));c.commit()
     msg=EmailMessage();msg['From']=MAIL_FROM;msg['To']=email;msg['Subject']='[Blissful English Studio] 회원가입 이메일 인증 안내'
-    msg.set_content('안녕하세요, 블리스풀 영어 스튜디오입니다.\n\n회원가입을 신청해 주셔서 감사합니다. 아래 링크를 클릭하여 이메일 인증을 완료한 후 회원가입을 진행해 주세요.\n\n'+BASE_URL+('/studio/#signup=' if REVIEW_MODE else '/#signup=')+token+'\n\n인증 링크는 발송 후 30분 동안 유효하며 한 번만 사용할 수 있습니다.\n본인이 요청하지 않은 경우 이 메일을 무시해 주세요.\n\n감사합니다.\nBlissful English Studio')
+    msg.set_content('안녕하세요, 블리스풀 영어 스튜디오입니다.\n\n회원가입을 신청해 주셔서 감사합니다. 아래 링크를 클릭하여 이메일 인증을 완료한 후 회원가입을 진행해 주세요.\n\n'+account_email_link('signup',token)+'\n\n인증 링크는 발송 후 30분 동안 유효하며 한 번만 사용할 수 있습니다.\n링크가 열리지 않으면 위 주소 전체를 복사하여 브라우저 주소창에 붙여 넣어 주세요.\n본인이 요청하지 않은 경우 이 메일을 무시해 주세요.\n\n감사합니다.\nBlissful English Studio')
     if not deliver_email(msg):
         with db() as c: c.execute('DELETE FROM signup_tokens WHERE digest=?',(digest,))
         return error('Unable to send the verification email. Please try again or contact the studio.',503)
@@ -1394,7 +1402,7 @@ def pwa_worker():
     response.headers['Service-Worker-Allowed']='/'
     return response
 
-@app.get('/studio')
+@app.get('/studio', strict_slashes=False)
 def private_studio():
     if not REVIEW_MODE: return redirect('/')
     return send_from_directory(app.static_folder,'index.html')
