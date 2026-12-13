@@ -4030,6 +4030,13 @@ def social_env(name): return os.environ.get(name,'').strip()
 def social_enabled(): return auth() and not review_request()
 def social_publish_enabled(): return social_enabled() and not REVIEW_MODE and not STAGING and PUBLIC
 
+def social_publish_blockers():
+    reasons=[]
+    if REVIEW_MODE: reasons.append('REVIEW_MODE=1')
+    if STAGING: reasons.append('Staging mode is active')
+    if not PUBLIC: reasons.append('PUBLIC_DEPLOYMENT is not enabled')
+    return reasons
+
 def buffer_missing():
     required=('BUFFER_API_KEY','BUFFER_ORGANIZATION_ID')+tuple('BUFFER_'+k.upper()+'_CHANNEL_ID' for k in SOCIAL_CHANNELS)
     return [key for key in required if not social_env(key)]
@@ -4084,7 +4091,7 @@ def content_studio_proofread():
 @app.get('/api/admin/content-studio/config')
 def content_studio_config():
     if not social_enabled(): return error('Admin login required. Sign in again on the same website.',403)
-    return jsonify(channels=social_config(),video=bool(social_ffmpeg()),tts=SPEECH_READY,missing=buffer_missing(),publishing_allowed=social_publish_enabled())
+    return jsonify(channels=social_config(),video=bool(social_ffmpeg()),tts=SPEECH_READY,missing=buffer_missing(),publishing_allowed=social_publish_enabled(),publishing_blockers=social_publish_blockers())
 
 @app.get('/api/admin/content-studio/buffer-check')
 def content_studio_buffer_check():
@@ -4383,6 +4390,8 @@ def content_studio_video():
             if type(subtitles) is not bool: raise ValueError('Invalid subtitle option.')
             if subtitles and voice=='silent': raise ValueError('Choose an Azure voice to create synchronized subtitles.')
             subtitle_tracks=[]
+            aspect=x.get('aspect','vertical'); fade=x.get('fade',False)
+            if aspect not in ('vertical','square','wide') or type(fade) is not bool: raise ValueError('Invalid video format.')
             extend=x.get('auto_extend',True)
             if type(extend) is not bool: raise ValueError('Invalid narration timing option.')
             if voice!='silent':
@@ -4425,6 +4434,11 @@ def content_studio_video():
                 if cues:
                     (folder/'captions.srt').write_text('\n\n'.join(f'{i+1}\n{studio_srt_stamp(a)} --> {studio_srt_stamp(b)}\n'+caption.replace('<','＜').replace('>','＞').replace('{','｛').replace('}','｝').replace('\\','＼') for i,(a,b,caption) in enumerate(cues))+'\n',encoding='utf-8')
                     video_filter="fps=15,subtitles=captions.srt:force_style='FontName=DejaVu Sans,FontSize=15,Alignment=2,MarginV=14,MarginL=12,MarginR=12,BorderStyle=3,Outline=1,Shadow=0,PrimaryColour=&H00FFFFFF,OutlineColour=&H002B2637',format=yuv420p"
+            if aspect!='vertical':
+                width,height=(720,720) if aspect=='square' else (960,540)
+                video_filter+=f',scale={width}:{height}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color=0xfaf7f4,setsar=1'
+            if fade:
+                video_filter+=f',fade=t=in:st=0:d=0.4,fade=t=out:st={max(0,total_duration-0.4):.3f}:d=0.4'
             # Mix licensed background music under narration (or play music alone). Loop and fade.
             inputs=audio_args[:2]; audio_codec=audio_args[2:]; audio_map=[]
             if music_path:
