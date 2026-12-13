@@ -191,6 +191,9 @@ def init_schema(database):
     c.execute('CREATE INDEX IF NOT EXISTS pass_owner ON pass_orders(student_id,duration,status)')
     c.execute('''CREATE TABLE IF NOT EXISTS pass_refund_events(id INTEGER PRIMARY KEY AUTOINCREMENT,order_id TEXT NOT NULL,action TEXT NOT NULL,amount INTEGER NOT NULL DEFAULT 0,remaining REAL NOT NULL,reason TEXT NOT NULL,reference TEXT NOT NULL DEFAULT '',created REAL NOT NULL,prior_status TEXT NOT NULL)''')
     c.execute('CREATE INDEX IF NOT EXISTS pass_refund_order ON pass_refund_events(order_id,id DESC)')
+    c.execute('CREATE INDEX IF NOT EXISTS pass_refund_created ON pass_refund_events(created,action)')
+    c.execute('CREATE INDEX IF NOT EXISTS pass_order_created ON pass_orders(created,status)')
+    c.execute('CREATE TABLE IF NOT EXISTS system_incidents(bucket INTEGER NOT NULL,endpoint TEXT NOT NULL,status INTEGER NOT NULL,count INTEGER NOT NULL DEFAULT 1,last_seen REAL NOT NULL,PRIMARY KEY(bucket,endpoint,status))')
     c.execute('CREATE TABLE IF NOT EXISTS trial_guest_phones(phone TEXT PRIMARY KEY, student_id TEXT UNIQUE NOT NULL)')
     c.execute('CREATE TABLE IF NOT EXISTS trial_sms_attempts(phone TEXT NOT NULL, issued REAL NOT NULL)')
     c.execute('CREATE INDEX IF NOT EXISTS trial_sms_time ON trial_sms_attempts(phone,issued)')
@@ -297,7 +300,7 @@ def body():
     if not isinstance(x,dict): raise ValueError('Invalid request.')
     return x
 
-def auth(): return not review_request() and not session.get('review_scope') and session.get('teacher') is True
+def auth(): return not review_request() and not session.get('review_scope') and not session.get('student_id') and session.get('teacher') is True
 
 def student(c):
     if bool(session.get('review_scope')) != bool(review_request()): return None
@@ -1405,6 +1408,10 @@ def analytics_frame():
 def headers(resp):
     if PUBLIC or STAGING: resp.headers['Strict-Transport-Security']='max-age=31536000'
     resp.headers['X-Content-Type-Options']='nosniff';resp.headers['Referrer-Policy']='no-referrer';resp.headers['Cache-Control']='no-store';resp.headers['X-Frame-Options']='SAMEORIGIN' if request.endpoint=='analytics_frame' else 'DENY'
+    resp.headers['Permissions-Policy']='camera=(), geolocation=(), microphone=(self)'
+    # Only known public branding assets are cacheable; API, HTML and private files remain no-store.
+    if not STAGING and request.method in ('GET','HEAD') and resp.status_code in (200,304) and request.endpoint=='static' and request.view_args and request.view_args.get('filename') in ('top-banner.webp','teacher-karen.webp','blissful-icon-192.png','blissful-icon-512.png'):
+        resp.headers['Cache-Control']='public, max-age=86400'
     if request.endpoint=='analytics_frame': resp.headers['Content-Security-Policy']="frame-ancestors 'self'"
     if request.endpoint not in SEO_ENDPOINTS and (request.path != '/' or resp.status_code != 200 or request.args.get('page') or request.args.get('post') or (STAGING and not REVIEW_MODE)):
         resp.headers['X-Robots-Tag']='noindex, nofollow'
@@ -1797,7 +1804,7 @@ def admin_passes():
     if not auth(): return error('Teacher login required.',401)
     with db() as c: 
         names=admin_student_display_names(c)
-        return jsonify(orders=[dict(r,student_display_name=names.get(r['student_id'],r['name'])) for r in c.execute("SELECT p.id,p.student_id,p.duration,p.quantity,p.remaining,p.amount,p.status,p.created,p.expires_at,s.name,s.email,(SELECT amount FROM pass_refund_events f WHERE f.order_id=p.id AND f.action='complete' ORDER BY f.id DESC LIMIT 1) AS refunded_amount FROM pass_orders p JOIN students s ON p.student_id=s.id ORDER BY p.created DESC")])
+        return jsonify(orders=[dict(r,student_display_name=names.get(r['student_id'],r['name'])) for r in c.execute("SELECT p.id,p.student_id,p.duration,p.quantity,p.remaining,p.amount,p.status,p.created,p.expires_at,s.name,s.email,(SELECT amount FROM pass_refund_events f WHERE f.order_id=p.id AND f.action='complete' ORDER BY f.id DESC LIMIT 1) AS refunded_amount,(SELECT created FROM pass_refund_events f WHERE f.order_id=p.id AND f.action='complete' ORDER BY f.id DESC LIMIT 1) AS refunded_at,(SELECT prior_status FROM pass_refund_events f WHERE f.order_id=p.id AND f.action='hold' ORDER BY f.id DESC LIMIT 1) AS refund_origin FROM pass_orders p JOIN students s ON p.student_id=s.id ORDER BY p.created DESC")])
 
 def pass_has_active_booking(c,order):
     # Check split allocations as well as the first order; include in-progress lessons.
@@ -1878,6 +1885,7 @@ def init_workspace(database):
   with db(database) as c:
     c.execute('CREATE TABLE IF NOT EXISTS studio_items(id TEXT PRIMARY KEY, kind TEXT NOT NULL, owner TEXT NOT NULL, payload TEXT NOT NULL, created REAL NOT NULL)')
     c.execute('CREATE INDEX IF NOT EXISTS studio_items_owner ON studio_items(kind,owner)')
+    c.execute('CREATE INDEX IF NOT EXISTS studio_items_owner_created ON studio_items(owner,created DESC)')
     c.execute('CREATE TABLE IF NOT EXISTS account_invite_attempts(recipient_hash TEXT NOT NULL,created REAL NOT NULL)')
     c.execute('CREATE INDEX IF NOT EXISTS account_invite_attempts_created ON account_invite_attempts(created)')
     c.execute('CREATE TABLE IF NOT EXISTS post_thanks(post_key TEXT NOT NULL,student_id TEXT NOT NULL,PRIMARY KEY(post_key,student_id))')
@@ -1932,7 +1940,11 @@ if REVIEW_ENABLED:
         c.commit()
 
 def studio_read(c,kind=None,owner=None):
-    return [dict(json.loads(r['payload']),id=r['id'],kind=r['kind'],owner=r['owner'],created=r['created']) for r in c.execute('SELECT * FROM studio_items WHERE (? IS NULL OR kind=?) AND (? IS NULL OR owner=?) ORDER BY created DESC',(kind,kind,owner,owner))]
+    clauses=[]; params=[]
+    if kind is not None: clauses.append('kind=?'); params.append(kind)
+    if owner is not None: clauses.append('owner=?'); params.append(owner)
+    query='SELECT * FROM studio_items'+(' WHERE '+' AND '.join(clauses) if clauses else '')+' ORDER BY created DESC'
+    return [dict(json.loads(r['payload']),id=r['id'],kind=r['kind'],owner=r['owner'],created=r['created']) for r in c.execute(query,params)]
 
 def note_display_metadata(c,n):
     b=c.execute('SELECT b.date,s.name FROM bookings b JOIN students s ON s.id=b.student_id WHERE b.id=? AND b.student_id=?',(n.get('booking'),n.get('owner'))).fetchone()
@@ -1944,7 +1956,9 @@ def note_display_metadata(c,n):
 
 def studio_save(c,kind,owner,payload,ident=None):
     ident=ident or secrets.token_hex(16)
-    c.execute('INSERT INTO studio_items VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload',(ident,kind,owner,json.dumps(payload,ensure_ascii=False),time.time()));return ident
+    result=c.execute('INSERT INTO studio_items VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload WHERE studio_items.owner=excluded.owner AND studio_items.kind=excluded.kind',(ident,kind,owner,json.dumps(payload,ensure_ascii=False),time.time()))
+    if result.rowcount!=1: raise ValueError('Item not found.')
+    return ident
 
 def studio_text(x,k,n=4000,required=True):
     v=x.get(k,'')
@@ -4241,6 +4255,69 @@ def content_studio_publish():
         with db(DB) as c: c.execute('UPDATE social_publications SET status=?,remote_id=? WHERE post_id=? AND channel=?',('accepted',result['id'],post['id'],ch))
         return jsonify(result)
     except (ValueError,TypeError,KeyError,OverflowError) as e: return error(str(e))
+
+
+
+# Operations dashboard: no request bodies, query strings, student identifiers or secrets.
+@app.after_request
+def record_system_incident(response):
+    if response.status_code<500 or review_request() or STAGING: return response
+    try:
+        stamp=time.time()
+        endpoint=(request.endpoint or 'unknown')[:100]
+        with db(DB) as c:
+            c.execute('INSERT INTO system_incidents(bucket,endpoint,status,count,last_seen) VALUES(?,?,?,1,?) ON CONFLICT(bucket,endpoint,status) DO UPDATE SET count=count+1,last_seen=excluded.last_seen',(int(stamp//3600),endpoint,response.status_code,stamp))
+            c.execute('DELETE FROM system_incidents WHERE last_seen<?',(stamp-30*86400,))
+    except (sqlite3.Error,OSError):
+        app.logger.warning('Unable to persist system incident')
+    return response
+
+@app.get('/api/admin/system-status')
+def admin_system_status():
+    if not auth(): return error('Teacher login required.',403)
+    try:
+        with db(DB) as c:
+            incidents=[dict(r) for r in c.execute('SELECT endpoint,status,count,last_seen FROM system_incidents WHERE last_seen>=? ORDER BY last_seen DESC LIMIT 100',(time.time()-7*86400,))]
+            unresolved=c.execute("SELECT COUNT(*) FROM pass_orders WHERE status IN ('processing','review')").fetchone()[0]
+            failed=c.execute("SELECT COUNT(*) FROM notification_log WHERE state='failed_or_uncertain' AND created>=?",(time.time()-86400,)).fetchone()[0] if 'created' in {r['name'] for r in c.execute('PRAGMA table_info(notification_log)')} else None
+        files=[p for p in backup_files(backup_directory()) if p.name.startswith('blissful-daily-')]
+        latest=max((p.stat().st_mtime for p in files),default=None)
+        return jsonify(incidents=incidents,unresolved_payments=unresolved,failed_notifications=failed,latest_backup=latest,backup_configured=backup_enabled(),backup_stale=not latest or time.time()-latest>36*3600)
+    except (sqlite3.Error,OSError,ValueError):
+        return error('System status unavailable.',503)
+
+@app.post('/api/admin/database/restore-check')
+def admin_database_restore_check():
+    # Restore into an isolated temporary database. Never overwrite the live database.
+    if not auth() or not ADMIN: return error('Teacher login required.',403)
+    if throttled('restore-check'): return error('Try again later.',429)
+    try:
+        x=body(); password=x.get('password'); name=x.get('name')
+        if not isinstance(password,str) or len(password)>256 or not hmac.compare_digest(password.encode(),ADMIN.encode()): return error('Check admin password.',401)
+        if not isinstance(name,str) or not BACKUP_NAME.fullmatch(name): return error('Select a saved backup.',400)
+        source=backup_directory()/name
+        if not source.is_file() or source.is_symlink(): return error('Backup not found.',404)
+        started=time.monotonic()
+        with tempfile.TemporaryDirectory(prefix='restore-check-',dir=backup_directory()) as temp:
+            dest=Path(temp)/'restored.sqlite3'
+            if shutil.disk_usage(temp).free<max(32*1024*1024,2*source.stat().st_size): return error('Insufficient disk space.',503)
+            shutil.copyfile(source,dest)
+            with closing(sqlite3.connect(dest,timeout=5)) as check:
+                check.set_progress_handler(lambda: int(time.monotonic()-started>20),10000)
+                backup_integrity(check)
+                required=('students','bookings','pass_orders','studio_items')
+                tables={r[0] for r in check.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+                if not set(required)<=tables: return error('Backup schema incomplete.',409)
+                counts={table:check.execute('SELECT COUNT(*) FROM '+table).fetchone()[0] for table in required}
+                check.execute('BEGIN')
+                check.execute('CREATE TABLE restore_drill_probe(value TEXT)')
+                check.execute("INSERT INTO restore_drill_probe VALUES('ok')")
+                if check.execute('SELECT value FROM restore_drill_probe').fetchone()!=('ok',): raise sqlite3.DatabaseError('Restore write check failed')
+                check.rollback()
+        return jsonify(ok=True,name=name,counts=counts,elapsed_seconds=round(time.monotonic()-started,2))
+    except (sqlite3.Error,OSError,ValueError,TypeError):
+        app.logger.warning('Isolated restore verification failed')
+        return error('Restore verification failed.',503)
 
 
 if __name__=='__main__': app.run(host='127.0.0.1',port=int(os.environ.get('PORT','5000')),debug=False)
