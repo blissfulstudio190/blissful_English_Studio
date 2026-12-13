@@ -88,10 +88,11 @@ def _worker():
         iterator = api.GetIterator()
         if iterator is not None:
             for word in iterate_level(iterator, RIL.WORD):
-                if word.Empty(RIL.WORD):
+                try:
+                    txt = word.GetUTF8Text(RIL.WORD)
+                    box = word.BoundingBox(RIL.WORD)
+                except RuntimeError:
                     continue
-                txt = word.GetUTF8Text(RIL.WORD)
-                box = word.BoundingBox(RIL.WORD)
                 if txt and box:
                     rows.append([txt, *box])
                     if len(rows) >= MAX_WORDS:
