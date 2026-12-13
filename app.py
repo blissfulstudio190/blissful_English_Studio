@@ -2700,7 +2700,7 @@ def studio_action():
             elif act=='lesson_annotation' and not teacher:
                 if a['guest_trial'] or review_request(): return error('Member sign-in required.',403)
                 note_id=studio_text(x,'note_id',100)
-                if not c.execute("SELECT 1 FROM studio_items WHERE id=? AND kind='note' AND owner=?",(note_id,owner)).fetchone(): return error('Lesson note not found.',404)
+                if not c.execute("SELECT 1 FROM studio_items WHERE id=? AND kind IN ('note','lesson_material') AND owner=?",(note_id,owner)).fetchone(): return error('Lesson note or material not found.',404)
                 revision=studio_text(x,'revision',64)
                 marks=x.get('marks')
                 if not isinstance(marks,list) or len(marks)>200: raise ValueError('Invalid annotations.')
@@ -3359,7 +3359,7 @@ def learning_materials():
                 lessons=[dict(r) for r in c.execute("SELECT id,date,start,end,duration,status FROM bookings WHERE student_id=? AND status IN ('paid','demo','no_show','cancelled') ORDER BY date DESC,start DESC",(owner,))]
                 lessons.extend(dict(id=r['booking'],date=r.get('lesson_date',''),start=r.get('lesson_start',''),status='historical') for r in studio_read(c,'note',owner) if r.get('historical') is True and r.get('booking'))
                 lessons.sort(key=lambda r:(r.get('date') or '',r.get('start') or ''),reverse=True)
-            return jsonify(items=items,student_notes=notes,lessons=lessons)
+            return jsonify(items=items,student_notes=notes,lessons=lessons,annotations=[] if teacher else [r for r in studio_read(c,'lesson_annotation',owner) if r.get('note_id') in {m['id'] for m in items}])
         except (ValueError,TypeError,KeyError): return error('제목, 수업 지문 또는 첨부 파일을 확인해 주세요.')
 
 @app.route('/api/studio/shared-recording/<item_id>',methods=['GET','POST'])
