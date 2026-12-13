@@ -200,6 +200,8 @@ def init_schema(database):
     c.execute('CREATE TABLE IF NOT EXISTS push_subscriptions(endpoint TEXT PRIMARY KEY,student_id TEXT NOT NULL,p256dh TEXT NOT NULL,auth_key TEXT NOT NULL,created REAL NOT NULL)')
     c.execute('CREATE TABLE IF NOT EXISTS teacher_question_preferences(id INTEGER PRIMARY KEY CHECK(id=1),email INTEGER NOT NULL DEFAULT 0,push INTEGER NOT NULL DEFAULT 0)')
     c.execute('INSERT OR IGNORE INTO teacher_question_preferences(id,email,push) VALUES(1,0,0)')
+    c.execute("CREATE TABLE IF NOT EXISTS teacher_identity(id INTEGER PRIMARY KEY CHECK(id=1),username TEXT NOT NULL DEFAULT 'teacher',avatar TEXT)")
+    c.execute('INSERT OR IGNORE INTO teacher_identity(id) VALUES(1)')
     c.execute('CREATE INDEX IF NOT EXISTS push_owner ON push_subscriptions(student_id)')
     # Only current state of legacy bookings is known. Never invent past reschedules.
     c.execute("""INSERT INTO booking_events(booking_id,student_id,action,actor,created,new_date,new_start,new_end,duration)
@@ -260,7 +262,7 @@ def lesson_location(d,mode):
     return 'online' if mode=='online' else 'bangbae' if date.fromisoformat(str(d)).weekday() in (1,3) else 'yeongdeungpo'
 def lesson_location_text(r):
     if r['lesson_mode']=='online': return '온라인 · Google Meet'
-    return '방배동 대면 수업' if r['lesson_location']=='bangbae' else '영등포 대면 수업' 
+    return '서초 대면 수업' if r['lesson_location']=='bangbae' else '영등포 대면 수업' 
 def overlaps(c,d,a,b,exclude=""):
     return c.execute("SELECT 1 FROM bookings WHERE date=? AND start<? AND end>? AND id<>? AND status IN ('pending','processing','paid','demo','blocked','review') LIMIT 1",(d,b,a,exclude)).fetchone() is not None
 def slots(c,d,n,exclude="",lead=5):
@@ -823,6 +825,7 @@ def set_public_id():
             c.execute('BEGIN IMMEDIATE'); account=student(c)
             if not account or account['guest_trial']: return error('회원 로그인 후 이용해 주세요.',403)
             if account['username']: return error('이미 공개 아이디가 설정되어 있습니다.',409)
+            if c.execute('SELECT 1 FROM teacher_identity WHERE username=? COLLATE NOCASE',(username,)).fetchone(): return error('이미 사용 중인 아이디입니다.',409)
             c.execute('UPDATE students SET username=? WHERE id=?',(username,account['id'])); c.commit()
             return jsonify(student=dict(student(c)))
     except ValueError as e: return error(str(e))
@@ -847,7 +850,7 @@ def register():
             c.execute('BEGIN IMMEDIATE');grant=signup_grant(c)
             if not grant or grant['email']!=email:
                 c.rollback();return error('Verify your email before creating an account.',403)
-            if c.execute('SELECT 1 FROM students WHERE username=? COLLATE NOCASE',(username,)).fetchone(): return error('이미 사용 중인 아이디입니다.',409)
+            if c.execute('SELECT 1 FROM students WHERE username=? COLLATE NOCASE',(username,)).fetchone() or c.execute('SELECT 1 FROM teacher_identity WHERE username=? COLLATE NOCASE',(username,)).fetchone(): return error('이미 사용 중인 아이디입니다.',409)
             problem=verify_link_code(c,x,phone,'signup',grant['digest'])
             if problem: return error(problem,403)
             c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version,consented_at,username,birth_date) VALUES(?,?,?,?,?,?,?,?,?,?,?)',(ident,name,email,phone,hashed,now().timestamp(),1,POLICY_VERSION,time.time(),username,birthday))
@@ -1069,6 +1072,40 @@ def push_subscription():
 def board_public_id(ident):
     return 'member-'+hashlib.sha256(('blissful-board-public:'+ident).encode()).hexdigest()[:12] if ident else 'teacher'
 
+def teacher_identity(c):
+    r=c.execute('SELECT username,avatar FROM teacher_identity WHERE id=1').fetchone()
+    return dict(r) if r else {'username':'teacher','avatar':None}
+
+@app.route('/api/admin/teacher-profile',methods=['GET','POST'])
+def teacher_profile_identity():
+    if not auth() or session.get('student_id'): return error('Teacher access required.',403)
+    with db() as c:
+        if request.method=='GET': return jsonify(teacher_identity(c))
+        if throttled('teacher-identity'): return error('잠시 후 다시 시도해 주세요.',429)
+        x=request.get_json(silent=True)
+        if not isinstance(x,dict): return error('Invalid request.')
+        c.execute('BEGIN IMMEDIATE')
+        old=teacher_identity(c); username=old['username']; photo=old['avatar']
+        if 'username' in x:
+            try:
+                username='teacher' if x['username']=='teacher' else validate_username(x['username'])
+            except ValueError as e: return error(str(e))
+            if c.execute('SELECT 1 FROM students WHERE username=? COLLATE NOCASE',(username,)).fetchone(): return error('이미 사용 중인 아이디입니다.',409)
+        if 'avatar' in x:
+            photo=x['avatar']
+            if photo is not None:
+                try:
+                    prefix='data:image/jpeg;base64,'
+                    if not isinstance(photo,str) or not photo.startswith(prefix) or len(photo)>150000: raise ValueError()
+                    raw=base64.b64decode(photo[len(prefix):],validate=True)
+                    with Image.open(BytesIO(raw)) as im:
+                        if im.format!='JPEG' or im.size!=(256,256): raise ValueError()
+                        dest=BytesIO(); im.convert('RGB').save(dest,format='JPEG',quality=85)
+                    photo=prefix+base64.b64encode(dest.getvalue()).decode('ascii')
+                except Exception: return error('Invalid profile photo.')
+        c.execute('UPDATE teacher_identity SET username=?,avatar=? WHERE id=1',(username,photo)); c.commit()
+        return jsonify(teacher_identity(c))
+
 @app.get('/api/board')
 def board_list():
     with db() as c:
@@ -1078,6 +1115,7 @@ def board_list():
         posts=[dict(r) for r in c.execute('SELECT * FROM board_posts ORDER BY pinned DESC,created DESC,id DESC')]
         posts=[p for p in posts if member or p['visibility']=='public']
         for p in posts:
+            p['mine']=bool(account and not account['guest_trial'] and p.get('author_id')==account['id'])
             p.pop('author_id',None)
             p['attachment']=json.loads(p['attachment']) if p['attachment'] else None
             p['scrapped']=p['id'] in saved
@@ -1091,7 +1129,13 @@ def daily_comment_access(c, post, administrator=False):
 
 def comment_rows(c,post_key,account):
     owner=account['id'] if account else ''
-    return [dict(id=r['id'],name=r['username'] or board_public_id(r['student_id']),public_id=r['username'] or board_public_id(r['student_id']),content=r['content'],parent_id=r['parent_id'],created=r['created'],avatar=r['avatar'],mine=bool(owner and r['student_id']==owner),like_count=r['like_count'],liked=bool(r['liked'])) for r in c.execute("""SELECT bc.*,s.avatar,s.username,(SELECT count(*) FROM board_comment_likes l WHERE l.comment_id=bc.id) AS like_count,EXISTS(SELECT 1 FROM board_comment_likes l WHERE l.comment_id=bc.id AND l.student_id=?) AS liked FROM board_comments bc LEFT JOIN students s ON bc.student_id=s.id WHERE bc.post_id=? ORDER BY bc.created,bc.id""",(owner,post_key))]
+    teacher=teacher_identity(c)
+    rows=[]
+    for r in c.execute("""SELECT bc.*,s.avatar,s.username,(SELECT count(*) FROM board_comment_likes l WHERE l.comment_id=bc.id) AS like_count,EXISTS(SELECT 1 FROM board_comment_likes l WHERE l.comment_id=bc.id AND l.student_id=?) AS liked FROM board_comments bc LEFT JOIN students s ON bc.student_id=s.id WHERE bc.post_id=? ORDER BY bc.created,bc.id""",(owner,post_key)):
+        is_teacher=r['student_id'] is None and r['name']=='teacher'
+        ident=teacher['username'] if is_teacher else r['username'] or board_public_id(r['student_id'])
+        rows.append(dict(id=r['id'],name=ident,public_id=ident,content=r['content'],parent_id=r['parent_id'],created=r['created'],avatar=teacher['avatar'] if is_teacher else r['avatar'],teacher=is_teacher,mine=bool(owner and r['student_id']==owner),like_count=r['like_count'],liked=bool(r['liked'])))
+    return rows
 
 def daily_comments(c, post, account):
     if not auth() and (not account or account['guest_trial']): return []
@@ -2193,6 +2237,10 @@ def site_notice_rows(c, teacher, owner):
             rows.append(dict(id=key,title=r['title'],detail=r['detail'].replace(' (한국 시간)','').replace(' (한국시간)','').replace(' (KST)',''),created=r['created'],read=key in reads,target=target,note_id=''))
     reads={r[0] for r in c.execute('SELECT event_key FROM site_notification_reads WHERE owner=?',(owner,))}
     if teacher:
+        for r in studio_read(c,'review'):
+            if r.get('state')!='pending': continue
+            key='review_pending:'+r['id']
+            rows.append(dict(id=key,title='새 수강 후기 · 확인 필요',detail=names.get(r['owner'],'수강생')+' · '+'★'*int(r.get('rating',0)),created=r['created'],read=key in reads,target='reviews',note_id=''))
         for r in studio_read(c,'customer_enquiry')[:100]:
             key='contact:'+r['id']; rows.append(dict(id=key,title='고객센터 문의',detail=r['title'],created=r['created'],read=key in reads,target='contact',note_id=''))
     else:
@@ -2696,7 +2744,7 @@ SEO_ENDPOINTS = frozenset(('seo_sitemap','seo_robots','seo_rss','seo_archive','s
 SEO_TITLE = '영등포구청역 영어회화 블리스풀 스튜디오 | 방배역 영어회화'
 SEO_DESCRIPTION = '영등포구청역·방배동 대면 영어회화 및 온라인 화상 영어회화. 토론토대학·런던대학 졸업, TESOL 자격을 갖춘 Karen의 성인 1:1 개인 수업. 일상 영어회화, 비즈니스 영어, OPIc(오픽), TOEIC Speaking(토익스피킹) 대비.'
 SEO_SECTIONS = {'beatitudes':'The Beatitudes','student-board':'Student Board'}
-SEO_FOOTER = '<nav aria-label="공개 게시글" style="text-align:center;padding:16px;font-size:13px"><a href="/public/about">About Blissful Studio</a>　|　<a href="/public/beatitudes">The Beatitudes · 공개 게시글</a>　|　<a href="/public/student-board">Student Board · 공개 게시글</a></nav>'
+SEO_FOOTER = ''
 
 def seo_origin():
     # Never build canonical URLs from a caller-controlled Host header.
