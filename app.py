@@ -3423,25 +3423,11 @@ def material_pdf_study(material_id):
                             if boxes and (abs(box[1]-boxes[-1][1])>max(8,(box[3]-box[1])*0.9) or box[0]-boxes[-1][2]>max(5,(box[3]-box[1])*0.8)): flush()
                             letters.append(ch); boxes.append(box)
                         flush()
-                    # Optional local OCR for scanned pages; never send documents to external OCR services.
+                    # OCR is local; missing dependencies must not disable notes or page navigation.
                     source='embedded'
                     if not words:
-                        source='none'
-                        import shutil
-                        if shutil.which('tesseract'):
-                            try:
-                                import csv, io
-                                buf=BytesIO(); image.save(buf,format='PNG')
-                                result=subprocess.run(['tesseract','stdin','stdout','-l','eng','tsv'],input=buf.getvalue(),stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=12,check=True)
-                                for line in csv.DictReader(io.StringIO(result.stdout.decode('utf-8',errors='replace')),delimiter='\t'):
-                                    txt=(line.get('text') or '').strip()
-                                    if line.get('level')!='5' or not txt: continue
-                                    l,t,ww,hh=(int(line[k]) for k in ('left','top','width','height'))
-                                    if ww>0 and hh>0: words.append({'text':txt,'x':l/width,'y':t/height,'w':ww/width,'h':hh/height})
-                                if words: source='ocr'
-                            except (OSError,ValueError,subprocess.SubprocessError): pass
-                    if request.args.get('ocr')=='1' and not words:
-                        return error('OCR에서 텍스트를 찾지 못했습니다. 서버에 Tesseract 영어 언어팩이 설치되어 있는지 확인해 주세요.',422)
+                        from pdf_local_ocr import recognize_words
+                        words,source=recognize_words(image)
                     buf=BytesIO();image.save(buf,format='JPEG',quality=88)
                     return jsonify(page=page,count=count,revision=revision,width=width,height=height,image=base64.b64encode(buf.getvalue()).decode('ascii'),words=words[:12000],source=source,marks=saved.get('marks',[]),notes=saved.get('notes',[]))
     except Exception:
