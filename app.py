@@ -4534,10 +4534,19 @@ def studio_editor_caption_files(rows,options):
     return studio_caption_files(tracks,durations,opts)
 
 def studio_overlay_mp4(ff,folder,source,ass,out):
+    # If fontconfig is available, report absent Korean fonts instead of rendering tofu boxes.
+    if re.search(r'[가-힣]',ass) and shutil.which('fc-list'):
+        check=subprocess.run(['fc-list',':lang=ko','family'],capture_output=True,timeout=5)
+        if check.returncode==0 and not check.stdout.strip(): raise ValueError('Korean subtitle font missing on server. Install a Korean-compatible font such as Noto Sans CJK KR.')
     (folder/'editor-captions.ass').write_text(ass,encoding='utf-8')
     # Fixed file name/filter; original metadata and audio stay with the MP4.
-    cmd=[ff,'-hide_banner','-loglevel','error','-protocol_whitelist','file,pipe','-i',str(source),'-map','0:v:0','-map','0:a:0?','-map_metadata','0','-vf','subtitles=editor-captions.ass,format=yuv420p','-c:v','libx264','-threads','2','-preset','ultrafast','-crf','28','-c:a','copy','-t','180','-movflags','+faststart','-y',str(out)]
+    cmd=[ff,'-hide_banner','-loglevel','error','-protocol_whitelist','file,pipe','-f','mov','-enable_drefs','0','-i',str(source),'-map','0:v:0','-map','0:a:0?','-map_metadata','0','-vf','subtitles=editor-captions.ass,format=yuv420p','-c:v','libx264','-threads','2','-preset','ultrafast','-crf','28','-c:a','copy','-t','180','-movflags','+faststart','-y',str(out)]
     subprocess.run(cmd,cwd=folder,check=True,timeout=90,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+    if out.stat().st_size>3200000:
+        duration=studio_mp4_duration(source.read_bytes())
+        budget=max(45,int(2700000*8/duration/1000)-64)
+        i=cmd.index('-crf'); cmd[i:i+2]=['-b:v',str(budget)+'k','-maxrate',str(budget)+'k','-bufsize',str(budget*2)+'k']
+        subprocess.run(cmd,cwd=folder,check=True,timeout=90,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
     if out.stat().st_size>3200000: raise ValueError('Captioned video exceeds 3.2 MB. Shorten or compress the source video.')
 
 def studio_decode_media(value):
@@ -4545,6 +4554,16 @@ def studio_decode_media(value):
     raw=base64.b64decode(value,validate=True)
     if not raw or len(raw)>3200000: raise ValueError('Media must be under 3.2 MB.')
     return raw
+
+def studio_media_format(raw):
+    # Explicit demuxers prevent uploaded playlists or arbitrary FFmpeg inputs.
+    if len(raw)>=12 and raw[4:8]==b'ftyp': return 'mov'
+    if raw[:4]==b'RIFF' and raw[8:12]==b'WAVE': return 'wav'
+    if raw[:4]==b'\x1a\x45\xdf\xa3': return 'matroska'
+    if raw[:4]==b'OggS': return 'ogg'
+    if raw[:4]==b'fLaC': return 'flac'
+    if raw[:3]==b'ID3' or (len(raw)>2 and raw[0]==255 and raw[1]&224==224): return 'mp3'
+    raise ValueError('Select MP4, M4A, WAV, WebM, OGG, FLAC or MP3.')
 
 def studio_mp4_duration(raw):
     # Read the container duration without decoding an unbounded media stream.
@@ -4582,13 +4601,13 @@ def studio_recognize_captions():
     try:
         x=body()
         if x.get('consent') is not True: return error('Confirm sending audio to Azure.',403)
-        raw=studio_decode_media(x.get('media'))
+        raw=studio_decode_media(x.get('media')); demuxer=studio_media_format(raw)
         language=x.get('language','en-US')
         if language not in ('en-US','en-GB','ko-KR'): raise ValueError('Invalid speech language.')
         # Only local media, no network input. Extract a bounded PCM clip.
         with tempfile.TemporaryDirectory() as tmp:
             folder=Path(tmp); source=folder/'input.media'; wav=folder/'speech.wav'; source.write_bytes(raw)
-            subprocess.run([ff,'-hide_banner','-loglevel','error','-protocol_whitelist','file,pipe','-i',str(source),'-map','0:a:0','-vn','-ac','1','-ar','16000','-c:a','pcm_s16le','-t','181','-y',str(wav)],check=True,timeout=25,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+            subprocess.run([ff,'-hide_banner','-loglevel','error','-protocol_whitelist','file,pipe','-f',demuxer,'-i',str(source),'-map','0:a:0','-vn','-ac','1','-ar','16000','-c:a','pcm_s16le','-t','181','-y',str(wav)],check=True,timeout=25,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
             with wave.open(str(wav),'rb') as w: duration=w.getnframes()/16000
             if not 0<duration<=180: raise ValueError('Audio must be 180 seconds or shorter.')
             import azure.cognitiveservices.speech as sdk
@@ -4620,7 +4639,8 @@ def studio_recognize_captions():
                 if r['end']-r['start']>=0.05:
                     clean.append(r); previous=r['end']
             return jsonify(cues=studio_validate_editor_cues(clean,duration),duration=round(duration,3))
-    except (ValueError,TypeError): return error('Invalid media or recognition result. Use a clear audio/video recording under 3 minutes and 3.2 MB.',400)
+    except ValueError as e: return error(str(e),400)
+    except TypeError: return error('Invalid media or recognition result.',400)
     except (ImportError,OSError,RuntimeError,subprocess.SubprocessError,wave.Error): return error('Audio recognition failed. Check Azure and FFmpeg.',502)
 
 @app.post('/api/admin/content-studio/captions/translate')
