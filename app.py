@@ -4223,7 +4223,7 @@ def commons_read(url,limit,timeout=14):
             return data
     except (OSError,ValueError) as exc:
         if isinstance(exc,ValueError): raise
-        raise ValueError('Wikimedia music service is unavailable. Try again later or choose No music.') from None
+        raise ValueError('Wikimedia music service is unavailable. Try again later.') from None
 
 def commons_query(**kwargs):
     try:
@@ -4268,13 +4268,33 @@ def content_studio_music_search():
         # Restrict search operators; keyword terms only. No URL or private content is sent.
         term=' '.join(re.findall(r'[\w-]+',term,flags=re.UNICODE))
         if not term: raise ValueError('Enter a music keyword.')
-        query=term+' filetype:audio hastemplate:CC-zero -pronunciation'
-        pages=commons_query(generator='search',gsrsearch=query,gsrnamespace=6,gsrlimit=40,prop='imageinfo',iiprop=COMMONS_INFO,iiextmetadatafilter=COMMONS_FIELDS,iiextmetadatalanguage='en')
-        tracks=[track for p in sorted(pages,key=lambda x:x.get('index',99999)) if (track:=commons_track(p))]
-        if not tracks:
-            # Fall back to a broad audio search; the same strict license checks still apply.
-            pages=commons_query(generator='search',gsrsearch=term+' filetype:audio -pronunciation',gsrnamespace=6,gsrlimit=40,prop='imageinfo',iiprop=COMMONS_INFO,iiextmetadatafilter=COMMONS_FIELDS,iiextmetadatalanguage='en')
-            tracks=[track for p in sorted(pages,key=lambda x:x.get('index',99999)) if (track:=commons_track(p))]
+        # Commons has both structured license statements and legacy license categories.
+        # Search both indexes, then verify each actual file's CC0 metadata.
+        aliases={'피아노':'piano','재즈':'jazz','클래식':'classical','잔잔한':'calm','어쿠스틱':'acoustic','배경음악':'instrumental','힐링':'relaxing'}
+        term=' '.join(aliases.get(w,w) for w in term.split())
+        args=dict(generator='search',gsrnamespace=6,gsrlimit=50,prop='imageinfo',iiprop=COMMONS_INFO,iiextmetadatafilter=COMMONS_FIELDS,iiextmetadatalanguage='en')
+        tracks=[]; seen=set(); successful=0; last_error=None
+        queries=[term+' filetype:audio haswbstatement:P275=Q6938433 -pronunciation',
+                 term+' filetype:audio incategory:CC-Zero -pronunciation',
+                 term+' filetype:audio -pronunciation']
+        for query in queries:
+            if len(tracks)>=12: break
+            try:
+                pages=commons_query(gsrsearch=query,**args); successful+=1
+            except ValueError as exc:
+                last_error=exc; continue
+            for p in sorted(pages,key=lambda x:x.get('index',99999)):
+                track=commons_track(p)
+                if track and track['id'] not in seen:
+                    seen.add(track['id']); tracks.append(track)
+        # A known CC0 piano recording is also indexed by its exact title.
+        # This is a relevant fallback only for piano searches; never fabricate a result.
+        if not tracks and 'piano' in term.lower().split():
+            try:
+                pages=commons_query(titles='File:Emotional piano.wav',prop='imageinfo',iiprop=COMMONS_INFO,iiextmetadatafilter=COMMONS_FIELDS,iiextmetadatalanguage='en'); successful+=1
+                tracks=[track for p in pages if (track:=commons_track(p))]
+            except ValueError as exc: last_error=exc
+        if not successful and last_error: raise last_error
         return jsonify(tracks=tracks[:16],provider='Wikimedia Commons',license='CC0 1.0')
     except ValueError as e: return error(str(e),400)
 
