@@ -522,7 +522,8 @@ def signup_email():
                 if not send_token(existing['id'],existing['email'],'verify'): return error('Unable to send verification email. Please try again or contact the studio.',503)
             else:
                 app.logger.info('Signup email skipped: account already verified')
-            return jsonify(ok=True)
+                return error('이미 가입하셨습니다. 로그인해 주세요.',409)
+            return jsonify(ok=True,message='이미 등록된 이메일입니다. 재발송된 인증메일로 이메일 인증을 완료한 후 로그인해 주세요.')
         if c.execute('SELECT 1 FROM signup_tokens WHERE email=? AND verified=0 AND issued>?',(email,t-60)).fetchone():
             c.rollback();app.logger.info('Signup email skipped: resend cooldown');return jsonify(ok=True)
         c.execute('DELETE FROM signup_tokens WHERE email=? AND verified=0',(email,))
@@ -545,7 +546,7 @@ def signup_verify():
         r=c.execute('SELECT * FROM signup_tokens WHERE digest=? AND verified=0 AND expires>?',(signup_digest(token),t)).fetchone()
         if not r: c.rollback();return error('This link has expired or was already used. Request a new link.')
         if c.execute('SELECT 1 FROM students WHERE email=?',(r['email'],)).fetchone():
-            c.rollback();return error('This account already exists. Please sign in or use Forgot password.')
+            c.rollback();return error('이미 가입하셨습니다. 로그인해 주세요.',409)
         c.execute('DELETE FROM signup_tokens WHERE digest=?',(r['digest'],))
         c.execute('INSERT INTO signup_tokens VALUES(?,?,?,?,1)',(signup_digest(proof),r['email'],t+1800,t));c.commit()
     session['signup_proof']=proof
@@ -877,6 +878,8 @@ def register():
             c.execute('BEGIN IMMEDIATE');grant=signup_grant(c)
             if not grant or grant['email']!=email:
                 c.rollback();return error('Verify your email before creating an account.',403)
+            if c.execute('SELECT 1 FROM students WHERE email=?',(email,)).fetchone():
+                c.rollback();return error('이미 가입하셨습니다. 로그인해 주세요.',409)
             if c.execute('SELECT 1 FROM students WHERE username=? COLLATE NOCASE',(username,)).fetchone() or c.execute('SELECT 1 FROM teacher_identity WHERE username=? COLLATE NOCASE',(username,)).fetchone(): return error('이미 사용 중인 아이디입니다.',409)
             problem=verify_link_code(c,x,phone,'signup',grant['digest'])
             if problem: return error(problem,403)
