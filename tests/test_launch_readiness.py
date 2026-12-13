@@ -50,6 +50,48 @@ class LaunchReadiness(unittest.TestCase):
     def post(self, client, path, data):
         return client.post(path, json=data, headers={'X-Booking-Request':'1'})
 
+    def test_regular_post_video_and_buffer_visibility(self):
+        import base64
+        teacher=self.teacher()
+        guest=self.studio.app.test_client()
+        # Synthetic MP4 container header: verifies upload/permission handling, not playback.
+        raw=b'\x00\x00\x00\x18ftypisom'+b'\x00'*20
+        data=base64.b64encode(raw).decode()
+        payload={'title':'Video regression','content':'Public learning example','category':'General','pinned':False,'visibility':'members','shareable':True,'post_video':data}
+        # Use escaped source text so the test module contains no literal NUL bytes.
+        response=self.post(teacher,'/api/admin/board/save',payload)
+        self.assertEqual(response.status_code,200,response.get_data(as_text=True))
+        ident=response.json['id']
+        try:
+            route='/api/studio/board-video/'+ident
+            self.assertEqual(guest.get(route).status_code,404)
+            self.assertEqual(self.member().get(route).data,raw)
+            self.assertEqual(teacher.get(route).data,raw)
+            self.assertEqual(self.post(teacher,'/api/admin/post-social/options',{'page':'board','id':ident}).status_code,400)
+            payload.update(id=ident,visibility='public')
+            del payload['post_video']
+            self.assertEqual(self.post(teacher,'/api/admin/board/save',payload).status_code,200)
+            self.assertEqual(guest.get(route).data,raw)
+            self.assertEqual(self.post(self.member(),'/api/admin/post-social/options',{'page':'board','id':ident}).status_code,403)
+            options=self.post(teacher,'/api/admin/post-social/options',{'page':'board','id':ident})
+            self.assertEqual(options.status_code,200,options.get_data(as_text=True))
+            self.assertEqual(options.json['channels']['youtube']['kind'],'video')
+            self.assertEqual(options.json['channels']['googlebusiness']['kind'],'')
+            self.assertFalse(options.json['publishing_allowed'])
+            self.assertEqual(self.post(teacher,'/api/admin/post-social/publish',{'page':'board','id':ident,'channel':'youtube','caption':'Test'}).status_code,403)
+            payload['post_video']=''
+            self.assertEqual(self.post(teacher,'/api/admin/board/save',payload).status_code,200)
+            self.assertEqual(guest.get(route).status_code,404)
+        finally:
+            self.post(teacher,'/api/admin/board/delete',{'id':ident})
+
+    def test_regular_social_media_selection(self):
+        choose=self.studio.regular_social_media
+        self.assertEqual(choose('instagram',b'image',b'video'),('video',b'video'))
+        self.assertEqual(choose('googlebusiness',b'image',b'video'),('image',b'image'))
+        self.assertEqual(choose('facebook',None,None),('',None))
+        self.assertEqual(choose('youtube',b'image',None),(None,None))
+
     def test_accounting_admin_only(self):
         for c in (self.member(),self.studio.app.test_client()):
             self.assertEqual(c.get('/api/admin/accounting').status_code,403)
