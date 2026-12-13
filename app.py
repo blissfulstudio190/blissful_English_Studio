@@ -799,11 +799,19 @@ def admin_database_backup():
 
 @app.post('/api/admin/logout')
 def admin_logout():
-    if auth():
-        endpoint=body().get('push_endpoint')
-        if isinstance(endpoint,str):
-            with db() as c: c.execute('DELETE FROM push_subscriptions WHERE student_id=? AND endpoint=?',('__teacher_questions__',endpoint))
-    session.pop('teacher',None); return jsonify(ok=True)
+    # Session revocation must not depend on optional notification cleanup.
+    was_teacher=auth()
+    session.pop('teacher',None)
+    x=request.get_json(silent=True)
+    endpoint=x.get('push_endpoint') if isinstance(x,dict) else None
+    if was_teacher and isinstance(endpoint,str) and 0<len(endpoint)<=4096:
+        try:
+            with db() as c:
+                c.execute('PRAGMA busy_timeout=1000')
+                c.execute('DELETE FROM push_subscriptions WHERE student_id=? AND endpoint=?',('__teacher_questions__',endpoint))
+        except sqlite3.Error:
+            app.logger.warning('Admin logout: optional push subscription cleanup failed.')
+    return jsonify(ok=True)
 
 
 def verify_link_code(c, x, phone, purpose, binding):
