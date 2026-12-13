@@ -1,0 +1,102 @@
+"""Run against a disposable SQLite database only: python -m unittest discover -s tests -p test_launch_readiness.py."""
+import os
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+class LaunchReadiness(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.temp = tempfile.TemporaryDirectory()
+        cls.env = patch.dict(os.environ, {
+            'BOOKING_DB': str(Path(cls.temp.name) / 'test.sqlite3'),
+            'PUBLIC_DEPLOYMENT': '0', 'STAGING_MODE': '0', 'RENDER': 'false',
+            'REVIEW_MODE': '0', 'TOSS_CLIENT_KEY': '', 'TOSS_SECRET_KEY': '',
+            'ADMIN_KEY': 'local-regression-only-password',
+            'SESSION_SECRET': 'local-regression-only-session-secret-1234',
+        }, clear=True)
+        cls.env.start()
+        import app as studio
+        cls.studio = studio
+        studio.app.config.update(TESTING=True)
+        with studio.db() as c:
+            for owner in ('student_a', 'student_b'):
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                          (owner, owner, owner+'@example.invalid', '', 'unused', time.time(), 1, studio.POLICY_VERSION))
+                studio.studio_save(c, 'lesson_material', owner, {'title':owner+' material','text':owner+' secret'}, owner+'-material')
+                studio.studio_save(c, 'note', owner, {'title':owner+' note','text':owner+' secret'}, owner+'-note')
+                studio.studio_save(c, 'teacher_lesson_note', owner, {'text':'private teacher note'}, owner+'-private')
+                studio.studio_save(c, 'direct_message', owner, {'text':owner+' message','sender':'teacher','teacher_read':True,'student_read':False}, owner+'-message')
+                studio.studio_save(c, 'vocab', owner, {'expression':owner}, owner+'-vocab')
+    @classmethod
+    def tearDownClass(cls):
+        cls.env.stop()
+        cls.temp.cleanup()
+
+    def member(self, owner='student_a'):
+        client = self.studio.app.test_client()
+        with client.session_transaction() as sess:
+            sess.update(student_id=owner, student_version=0, review_scope=False)
+        return client
+
+    def teacher(self):
+        client = self.studio.app.test_client()
+        with client.session_transaction() as sess:
+            sess['teacher'] = True
+        return client
+
+    def post(self, client, path, data):
+        return client.post(path, json=data, headers={'X-Booking-Request':'1'})
+
+    def test_material_isolation(self):
+        c = self.member()
+        response = c.get('/api/studio/materials?owner=student_b')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([x['owner'] for x in response.json['items']], ['student_a'])
+        self.assertEqual(self.post(c, '/api/studio/materials', {'owner':'student_b','title':'bad','text':'bad'}).status_code, 403)
+
+    def test_workspace_and_teacher_notes_isolation(self):
+        result = self.member().get('/api/studio/workspace?owner=student_b')
+        self.assertEqual(result.status_code, 200)
+        self.assertTrue(all(i['owner']=='student_a' for i in result.json['items']))
+        self.assertNotIn('private teacher note', result.get_data(as_text=True))
+        self.assertEqual(result.json['students'], [])
+
+    def test_note_and_recording_isolation(self):
+        c = self.member()
+        self.assertEqual(c.get('/api/studio/note-conversation?note_id=student_b-note').status_code, 404)
+        self.assertEqual(c.get('/api/studio/shared-recording/student_b-vocab?audio=1').status_code, 404)
+
+    def test_direct_message_isolation(self):
+        c = self.member()
+        result = c.get('/api/studio/direct-messages?owner=student_b')
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual([m['owner'] for m in result.json['messages']], ['student_a'])
+
+    def test_admin_only(self):
+        for client in (self.member(), self.studio.app.test_client()):
+            for path in ('/api/admin/passes','/api/admin/system-status','/api/admin/database/backups'):
+                self.assertIn(client.get(path).status_code, (401,403))
+            self.assertEqual(self.post(client,'/api/admin/database/restore-check',{}).status_code,403)
+        self.assertEqual(self.teacher().get('/api/admin/system-status').status_code,200)
+
+    def test_conflicting_owner_cannot_overwrite(self):
+        with self.studio.db() as c:
+            with self.assertRaises(ValueError):
+                self.studio.studio_save(c, 'lesson_material', 'student_a', {'text':'bad'}, 'student_b-material')
+            self.assertEqual(self.studio.studio_read(c,'lesson_material','student_b')[0]['text'],'student_b secret')
+
+    def test_restore_does_not_modify_live_database(self):
+        name='blissful-daily-2026-12-14.sqlite3'
+        path=self.studio.backup_directory()/name
+        self.studio.database_snapshot(path)
+        result=self.post(self.teacher(), '/api/admin/database/restore-check', {'name':name,'password':self.studio.ADMIN})
+        self.assertEqual(result.status_code,200,result.get_data(as_text=True))
+        self.assertEqual(result.json['counts']['students'],2)
+        with self.studio.db() as c:
+            self.assertIsNone(c.execute("SELECT name FROM sqlite_master WHERE name='restore_drill_probe'").fetchone())
+
+if __name__ == '__main__':
+    unittest.main()
