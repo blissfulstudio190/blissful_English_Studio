@@ -147,8 +147,8 @@ def init_schema(database):
     cols={r['name'] for r in c.execute('PRAGMA table_info(students)')}
     for name,typ in [('verified','INTEGER NOT NULL DEFAULT 0'),('session_version','INTEGER NOT NULL DEFAULT 0'),('policy_version','TEXT'),('consented_at','REAL'),('avatar','TEXT'),('phone_verified','INTEGER NOT NULL DEFAULT 0'),('username','TEXT'),('booking_reminder','INTEGER NOT NULL DEFAULT 0'),('renewal_reminder','INTEGER NOT NULL DEFAULT 0'),('email_notifications','INTEGER NOT NULL DEFAULT 1'),('push_notifications','INTEGER NOT NULL DEFAULT 0'),('admin_change_reminder','INTEGER NOT NULL DEFAULT 0')]:
         if name not in cols: c.execute(f'ALTER TABLE students ADD COLUMN {name} {typ}')
-    if 'speech_voice' not in cols: c.execute("ALTER TABLE students ADD COLUMN speech_voice TEXT NOT NULL DEFAULT 'female'")
-    c.execute("UPDATE students SET speech_voice='female' WHERE speech_voice IN ('device','ana') OR speech_voice IS NULL OR speech_voice=''")
+    if 'speech_voice' not in cols: c.execute("ALTER TABLE students ADD COLUMN speech_voice TEXT NOT NULL DEFAULT 'female2'")
+    c.execute("UPDATE students SET speech_voice='female2' WHERE speech_voice IN ('device','ana') OR speech_voice IS NULL OR speech_voice=''")
     if 'birth_date' not in cols: c.execute('ALTER TABLE students ADD COLUMN birth_date TEXT')
     # Migrate each old event/channel combination without overriding later choices.
     c.execute('BEGIN IMMEDIATE')
@@ -872,6 +872,7 @@ def register():
             problem=verify_link_code(c,x,phone,'signup',grant['digest'])
             if problem: return error(problem,403)
             c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version,consented_at,username,birth_date) VALUES(?,?,?,?,?,?,?,?,?,?,?)',(ident,name,email,phone,hashed,now().timestamp(),1,POLICY_VERSION,time.time(),username,birthday))
+            c.execute("UPDATE students SET speech_voice='female2' WHERE id=?",(ident,))
             c.execute('UPDATE students SET '+','.join(k+'=CASE WHEN '+k+'_email=1 OR '+k+'_push=1 OR '+k+'_web=1 THEN 1 ELSE 0 END' for k in NOTIFICATION_KINDS)+' WHERE id=?',(ident,))
             claim_verified_phone(c,ident,phone,name,email)
             c.execute('DELETE FROM signup_tokens WHERE email=?',(email,));c.commit()
@@ -3315,7 +3316,7 @@ TTS_MALE=('male', 'male2', 'guy', 'davis', 'tony', 'ryan', 'liam')
 TTS_AGES={'young':(8,4),'adult':(0,0),'mature':(-8,-5)}
 TTS_TONES={'natural':(0,0),'warm':(-3,-6),'bright':(5,8),'calm':(-4,-12),'professional':(-2,-3),'storytelling':(3,-8)}
 def tts_options(x):
-    voice=x.get('voice','female'); age=x.get('age','adult'); tone=x.get('tone','natural')
+    voice=x.get('voice','female2'); age=x.get('age','adult'); tone=x.get('tone','natural')
     if voice not in TTS_VOICES or age not in TTS_AGES or tone not in TTS_TONES: raise ValueError('Invalid voice settings.')
     return voice,age,tone
 
@@ -3627,7 +3628,12 @@ def calendar_sync_after_booking(resp):
 import subprocess
 SOCIAL_CHANNELS=('instagram','tiktok','youtube')
 def social_env(name): return os.environ.get(name,'').strip()
-def social_enabled(): return auth() and not REVIEW_MODE and not STAGING and PUBLIC
+def social_enabled(): return auth() and not review_request()
+def social_publish_enabled(): return social_enabled() and not REVIEW_MODE and not STAGING and PUBLIC
+
+def buffer_missing():
+    required=('BUFFER_API_KEY','BUFFER_ORGANIZATION_ID')+tuple('BUFFER_'+k.upper()+'_CHANNEL_ID' for k in SOCIAL_CHANNELS)
+    return [key for key in required if not social_env(key)]
 
 def social_post(ident, draft=False):
     if not isinstance(ident,str) or len(ident)>100: raise ValueError('Invalid post.')
@@ -3659,8 +3665,29 @@ def social_config():
 
 @app.get('/api/admin/content-studio/config')
 def content_studio_config():
-    if not social_enabled(): return error('Available to the production administrator only.',403)
-    return jsonify(channels=social_config(),video=bool(social_ffmpeg()),tts=SPEECH_READY)
+    if not social_enabled(): return error('Admin login required. Sign in again on the same website.',403)
+    return jsonify(channels=social_config(),video=bool(social_ffmpeg()),tts=SPEECH_READY,missing=buffer_missing(),publishing_allowed=social_publish_enabled())
+
+@app.get('/api/admin/content-studio/buffer-check')
+def content_studio_buffer_check():
+    if not social_enabled(): return error('Admin login required.',403)
+    if throttled('buffer-check'): return error('Too many connection checks.',429)
+    missing=buffer_missing()
+    if 'BUFFER_API_KEY' in missing or 'BUFFER_ORGANIZATION_ID' in missing:
+        return jsonify(ok=False,missing=missing,channels={},message='Missing API key or organization ID in Render.',publishing_allowed=social_publish_enabled())
+    try:
+        query='query($org: OrganizationId!){channels(input:{organizationId:$org}){id name service}}'
+        # Use JSON-escaped literal rather than relying on a variable type name across schema versions.
+        query='query { channels(input: { organizationId: '+json.dumps(social_env('BUFFER_ORGANIZATION_ID'))+' }) { id name service } }'
+        r=social_http('https://api.buffer.com',json.dumps({'query':query}).encode(),{'Authorization':'Bearer '+social_env('BUFFER_API_KEY'),'Content-Type':'application/json'},timeout=15)
+        if r.get('errors') or not isinstance((r.get('data') or {}).get('channels'),list):
+            return jsonify(ok=False,missing=missing,channels={},message='Buffer rejected the query. Check API key, accountRead permission and organization ID.',publishing_allowed=social_publish_enabled())
+        rows=r['data']['channels']; result={k:any(str(row.get('id'))==social_env('BUFFER_'+k.upper()+'_CHANNEL_ID') and str(row.get('service','')).lower()==k for row in rows if isinstance(row,dict)) for k in SOCIAL_CHANNELS}
+        return jsonify(ok=all(result.values()),missing=missing,channels=result,message='Channel IDs checked against Buffer.',publishing_allowed=social_publish_enabled())
+    except HTTPError as e:
+        return jsonify(ok=False,missing=missing,channels={},message='Buffer returned HTTP '+str(e.code)+'. Check the API key and permissions.',publishing_allowed=social_publish_enabled())
+    except (OSError,ValueError,TypeError):
+        return jsonify(ok=False,missing=missing,channels={},message='Could not reach or read Buffer API.',publishing_allowed=social_publish_enabled())
 
 def studio_card_payload(cards):
     if not isinstance(cards,list) or not 0<=len(cards)<=6: raise ValueError('Choose up to six cards.')
@@ -3853,11 +3880,15 @@ def social_music(x,folder,ff):
     match=(digest==expected) if len(expected)==40 else (int(digest,16)==int(expected,36))
     if not match or len(raw)!=selected['size']: raise ValueError('Audio file changed during download. Search again.')
     audio=folder/'online_music_source'; audio.write_bytes(raw); path=folder/'music.wav'
+    start=x.get('music_start',0); end=x.get('music_end',None)
+    if type(start) not in (int,float) or not math.isfinite(start) or not 0<=start<=86400: raise ValueError('Invalid music start time.')
+    if end is not None and (type(end) not in (int,float) or not math.isfinite(end) or not 1<=end-start<=180): raise ValueError('Choose a music segment of 1–180 seconds.')
+    length=180 if end is None else end-start
     # Bound decode time, decoded length and protocols; no playlists or network lookups in FFmpeg.
-    subprocess.run([ff,'-hide_banner','-loglevel','error','-protocol_whitelist','file,pipe','-f',COMMONS_AUDIO_FORMATS[selected['mime']],'-i',str(audio),'-map','0:a:0','-vn','-t','180','-ac','1','-ar','24000','-c:a','pcm_s16le','-y',str(path)],check=True,timeout=30,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+    subprocess.run([ff,'-hide_banner','-loglevel','error','-protocol_whitelist','file,pipe','-f',COMMONS_AUDIO_FORMATS[selected['mime']],'-ss',str(start),'-i',str(audio),'-map','0:a:0','-vn','-t',str(length),'-ac','1','-ar','24000','-c:a','pcm_s16le','-y',str(path)],check=True,timeout=30,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
     with wave.open(str(path),'rb') as w:
-        if w.getnframes()<24000: raise ValueError('Choose a music recording of at least one second.')
-    credit={k:selected[k] for k in ('title','artist','license','license_url','source','sha1')}; credit['checked_at']=datetime.now(timezone.utc).isoformat(); credit['editing']='Background audio trimmed/looped and mixed into video.'
+        if w.getnframes()<24000 or (end is not None and w.getnframes()/24000<length-0.15): raise ValueError('Selected music segment exceeds the available recording or is shorter than one second.')
+    credit={k:selected[k] for k in ('title','artist','license','license_url','source','sha1')}; credit['checked_at']=datetime.now(timezone.utc).isoformat(); credit['editing']='Selected segment trimmed/looped and mixed into video.'; credit['start_seconds']=start; credit['end_seconds']=end
     return path,float(volume),credit
 
 def studio_slide_seconds(x,count):
@@ -3967,7 +3998,7 @@ def social_youtube(title,caption,video,due):
 
 @app.post('/api/admin/content-studio/publish')
 def content_studio_publish():
-    if not social_enabled(): return error('Administrator only.',403)
+    if not social_publish_enabled(): return error('Publishing requires authenticated production admin (PUBLIC_DEPLOYMENT=1 or live payment configuration; staging disabled).',403)
     try:
         x=body(); post=social_post(x.get('id')); ch=x.get('channel'); mode=x.get('mode'); caption=x.get('caption'); kind=x.get('kind',''); due=None
         if ch not in SOCIAL_CHANNELS or not social_config()[ch]: raise ValueError('Connect the selected channel first.')
