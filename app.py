@@ -3370,7 +3370,9 @@ def material_pdf_study(material_id):
                     px,py=n.get('x'),n.get('y')
                     if type(px) not in (int,float) or type(py) not in (int,float) or not 0<=px<=1 or not 0<=py<=1: raise ValueError()
                     t=studio_text(n,'text',1000)
-                    clean.append({'x':px,'y':py,'text':t})
+                    kind=n.get('kind','note')
+                    if kind not in ('note','type'): raise ValueError()
+                    clean.append({'x':px,'y':py,'text':t,'kind':kind})
                 studio_save(c,'pdf_study',owner,{'material_id':material_id,'page':page,'revision':revision,'marks':sorted(set(marks)),'notes':clean},saved_id)
                 return jsonify(ok=True)
             except (ValueError,TypeError,KeyError): return error('Invalid PDF annotations.',400)
@@ -3415,11 +3417,8 @@ def material_pdf_study(material_id):
                         flush()
                     # Optional local OCR for scanned pages; never send documents to external OCR services.
                     source='embedded'
-                    if not words or request.args.get('ocr')=='1':
-                        source='embedded' if words else 'none'
-                        if request.args.get('ocr')=='1' and words:
-                            # Keep existing word indexes stable for saved highlights.
-                            return error('이 페이지는 이미 텍스트가 인식되어 있습니다. 다시 불러오기를 눌러 주세요.',409)
+                    if not words:
+                        source='none'
                         import shutil
                         if shutil.which('tesseract'):
                             try:
