@@ -2614,7 +2614,7 @@ def studio_workspace():
     with db() as c:
         a=student(c); teacher=auth()
         if not a and not teacher: return error('Sign in first.',401)
-        items=[r for r in studio_read(c,owner=None if teacher else a['id']) if r['kind'] not in ('message','wait','daily_marketing','note_question','review_gift','lesson_material','customer_enquiry','direct_message') and not (teacher and r['kind'] in ('vocab','scrap','lesson_annotation')) and not (not teacher and r['kind'] in ('teacher_lesson_note','learning_goal','teacher_profile_note','teacher_level_history'))]; expire(c)
+        items=[r for r in studio_read(c,owner=None if teacher else a['id']) if r['kind'] not in ('message','wait','daily_marketing','note_question','review_gift','lesson_material','customer_enquiry','direct_message','pdf_study') and not (teacher and r['kind'] in ('vocab','scrap','lesson_annotation')) and not (not teacher and r['kind'] in ('teacher_lesson_note','learning_goal','teacher_profile_note','teacher_level_history'))]; expire(c)
         items=[note_display_metadata(c,r) if r['kind']=='note' else r for r in items]
         for r in items:
             if r['kind']=='scrap' and str(r.get('post_id','')).startswith('daily:'):
