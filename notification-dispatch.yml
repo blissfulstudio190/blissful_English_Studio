@@ -1,0 +1,42 @@
+name: Studio notification dispatch
+on:
+  schedule:
+    # Hourly, at minute 23 (UTC). Scheduled runs can be delayed by GitHub.
+    - cron: '23 * * * *'
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: blissful-notifications
+  cancel-in-progress: false
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Request existing authenticated notification dispatcher
+        env:
+          PUBLIC_BASE_URL: ${{ secrets.PUBLIC_BASE_URL }}
+          NOTIFICATION_KEY: ${{ secrets.NOTIFICATION_KEY }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, os
+          from urllib.parse import urlsplit
+          from urllib.request import Request, build_opener, HTTPRedirectHandler
+          class NoRedirect(HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs):
+                  return None
+          base = os.environ['PUBLIC_BASE_URL'].rstrip('/')
+          key = os.environ['NOTIFICATION_KEY']
+          u = urlsplit(base)
+          if u.scheme != 'https' or not u.hostname or u.path or u.query or u.fragment or u.username or u.password or len(key) < 32:
+              raise SystemExit('Check PUBLIC_BASE_URL and NOTIFICATION_KEY secrets.')
+          req = Request(base + '/api/notifications/dispatch', data=b'{}', method='POST', headers={'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json', 'X-Booking-Request': '1'})
+          try:
+              with build_opener(NoRedirect()).open(req, timeout=75) as response:
+                  result = json.loads(response.read(8192))
+              print('Dispatch counts:', {k: int(result.get(k, 0)) for k in ('sent','failed_or_uncertain','claimed')})
+          except Exception as exc:
+              print('Dispatch request failed:', type(exc).__name__, getattr(exc, 'code', ''))
+              raise SystemExit(1)
+          PY
