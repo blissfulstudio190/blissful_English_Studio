@@ -117,7 +117,7 @@ def db(database=None):
     c=sqlite3.connect(database or (REVIEW_DB if review_request() else DB),timeout=15,isolation_level=None); c.row_factory=sqlite3.Row; c.execute('PRAGMA busy_timeout=15000'); c.create_function('board_public_id',1,lambda ident: 'member-'+hashlib.sha256(('blissful-board-public:'+ident).encode()).hexdigest()[:12] if ident else 'teacher'); c.create_function('audit_actor',0,lambda: ('admin' if session.get('teacher') is True else 'student' if session.get('student_id') else 'system') if has_request_context() else 'system')
     try: yield c
     finally: c.close()
-NEW_NOTIFICATION_KINDS=('student_board_notice', 'beatitudes_notice', 'lesson_note_notice', 'lesson_reply_notice', 'comment_reply_notice', 'promotion_notice', 'payment_notice', 'refund_notice', 'review_available_notice', 'review_gift_notice', 'review_gift_select_notice')
+NEW_NOTIFICATION_KINDS=('student_board_notice', 'beatitudes_notice', 'lesson_note_notice', 'lesson_reply_notice', 'comment_reply_notice', 'promotion_notice', 'payment_notice', 'refund_notice', 'review_available_notice', 'review_gift_notice', 'review_gift_select_notice','garden_growth_notice')
 NOTIFICATION_KINDS=('booking_reminder', 'renewal_reminder', 'admin_change_reminder','slot_notice')+NEW_NOTIFICATION_KINDS
 NOTIFICATION_CHANNEL_KEYS=tuple(k+'_'+ch for k in NOTIFICATION_KINDS for ch in ('email','push'))
 
@@ -253,7 +253,7 @@ def auth(): return not review_request() and not session.get('review_scope') and 
 
 def student(c):
     if bool(session.get('review_scope')) != bool(review_request()): return None
-    r=c.execute('SELECT id,name,email,phone,verified,session_version,policy_version,avatar,phone_verified,username,booking_reminder,renewal_reminder,email_notifications,push_notifications,admin_change_reminder,booking_reminder_email,booking_reminder_push,renewal_reminder_email,renewal_reminder_push,admin_change_reminder_email,admin_change_reminder_push,student_board_notice,student_board_notice_email,student_board_notice_push,beatitudes_notice,beatitudes_notice_email,beatitudes_notice_push,lesson_note_notice,lesson_note_notice_email,lesson_note_notice_push,lesson_reply_notice,lesson_reply_notice_email,lesson_reply_notice_push,slot_notice,slot_notice_email,slot_notice_push,comment_reply_notice,comment_reply_notice_email,comment_reply_notice_push,promotion_notice,promotion_notice_email,promotion_notice_push,payment_notice,payment_notice_email,payment_notice_push,refund_notice,refund_notice_email,refund_notice_push,review_available_notice,review_available_notice_email,review_available_notice_push,review_gift_notice,review_gift_notice_email,review_gift_notice_push,review_gift_select_notice,review_gift_select_notice_email,review_gift_select_notice_push,watch_date,watch_start,watch_duration,watch_token, COALESCE(username,board_public_id(id)) AS public_id, (substr(id,1,11)="trialguest_") AS guest_trial FROM students WHERE id=?',(session.get('student_id'),)).fetchone()
+    r=c.execute('SELECT id,name,email,phone,verified,session_version,policy_version,avatar,phone_verified,username,booking_reminder,renewal_reminder,email_notifications,push_notifications,admin_change_reminder,booking_reminder_email,booking_reminder_push,renewal_reminder_email,renewal_reminder_push,admin_change_reminder_email,admin_change_reminder_push,student_board_notice,student_board_notice_email,student_board_notice_push,beatitudes_notice,beatitudes_notice_email,beatitudes_notice_push,lesson_note_notice,lesson_note_notice_email,lesson_note_notice_push,lesson_reply_notice,lesson_reply_notice_email,lesson_reply_notice_push,slot_notice,slot_notice_email,slot_notice_push,comment_reply_notice,comment_reply_notice_email,comment_reply_notice_push,promotion_notice,promotion_notice_email,promotion_notice_push,payment_notice,payment_notice_email,payment_notice_push,refund_notice,refund_notice_email,refund_notice_push,review_available_notice,review_available_notice_email,review_available_notice_push,review_gift_notice,review_gift_notice_email,review_gift_notice_push,review_gift_select_notice,review_gift_select_notice_email,review_gift_select_notice_push,garden_growth_notice,garden_growth_notice_email,garden_growth_notice_push,watch_date,watch_start,watch_duration,watch_token, COALESCE(username,board_public_id(id)) AS public_id, (substr(id,1,11)="trialguest_") AS guest_trial FROM students WHERE id=?',(session.get('student_id'),)).fetchone()
     if not r or r['session_version']!=session.get('student_version',0) or (PUBLIC and not r['verified']): return None
     return r
 
@@ -1093,7 +1093,9 @@ def review_page():
 @app.route('/')
 def index():
     if REVIEW_MODE: return review_page()
-    return send_from_directory(app.static_folder,'index.html')
+    response=send_from_directory(app.static_folder,'index.html',max_age=0)
+    response.headers['Cache-Control']='no-cache, must-revalidate'
+    return response
 
 @app.get('/manifest.webmanifest')
 def pwa_manifest():
@@ -2015,8 +2017,8 @@ def site_notice_rows(c, teacher, owner):
         for r in c.execute("SELECT * FROM content_notification_events WHERE student_id=? ORDER BY (kind='review_gift_select_notice' AND created>?) DESC,created DESC LIMIT 250",(owner,time.time()-GIFT_SELECTION_SECONDS)):
             kind=r['kind']; obj=r['object_id']
             if kind in ('lesson_reply_notice','review_available_notice') or kind not in CONTENT_NOTIFICATION_TEXT or not content_notification_allowed(c,r): continue
-            title,detail=CONTENT_NOTIFICATION_TEXT[kind]
-            target={'lesson_note_notice':'note','student_board_notice':'board','beatitudes_notice':'daily','promotion_notice':'daily','payment_notice':'profile','refund_notice':'profile','review_gift_notice':'reviews','review_gift_select_notice':'gift_selection'}.get(kind,'board')
+            title,detail=garden_notice_text(obj) if kind=='garden_growth_notice' else CONTENT_NOTIFICATION_TEXT[kind]
+            target={'lesson_note_notice':'note','student_board_notice':'board','beatitudes_notice':'daily','promotion_notice':'daily','payment_notice':'profile','refund_notice':'profile','review_gift_notice':'reviews','review_gift_select_notice':'gift_selection','garden_growth_notice':'garden'}.get(kind,'board')
             if kind=='comment_reply_notice':
                 comment=c.execute('SELECT post_id FROM board_comments WHERE id=?',(obj,)).fetchone()
                 if comment and comment['post_id'].startswith('daily:'): target='daily'
@@ -2181,8 +2183,9 @@ def studio_action():
                 previous=next(iter(studio_read(c,'teacher_level_history',owner)),None)
                 old=(previous or {}).get('level','unassessed')
                 if old==level and not note: raise ValueError('Choose a different level or enter an assessment note.')
+                before=garden_level_progress(c,owner) if not review_request() else None
                 studio_save(c,'teacher_level_history',owner,{'level':level,'previous_level':old,'text':note})
-                if not review_request(): garden_level_progress(c,owner)
+                if before is not None: queue_garden_growth(c,owner,before,garden_level_progress(c,owner))
             elif act=='profile_note_add' and teacher:
                 text=studio_text(x,'text',8000)
                 studio_save(c,'teacher_profile_note',owner,{'text':text})
@@ -2340,7 +2343,8 @@ CONTENT_NOTIFICATION_TEXT={
     'refund_notice':('수강권 환불 처리가 완료됐어요','My Profile의 구매내역에서 확인해 주세요.'),
     'review_available_notice':('수업 후기를 작성할 수 있어요','Student Reviews에서 완료한 수업의 후기를 남겨주세요.'),
     'review_gift_select_notice':('Coffee on us. · 음료 선택 가능','홈페이지 오른쪽 상단 알림함에서 승인일로부터 7일 이내에 음료를 선택해 주세요.'),
-    'review_gift_notice':('컴포즈커피 기프티콘 발송이 완료됐어요','Student Reviews에서 지급 내역을 확인해 주세요.')}
+    'review_gift_notice':('컴포즈커피 기프티콘 발송이 완료됐어요','Student Reviews에서 지급 내역을 확인해 주세요.'),
+    'garden_growth_notice':('식물이 자랐어요!','My Learning Garden에서 확인해 보세요.')}
 
 def queue_content_notification(c,kind,object_id,owner=None,exclude=None):
     if kind not in NEW_NOTIFICATION_KINDS: raise ValueError('Invalid notification kind.')
@@ -2353,6 +2357,7 @@ def queue_content_notification(c,kind,object_id,owner=None,exclude=None):
 
 def content_notification_allowed(c,r):
     kind,obj,owner=r['kind'],r['object_id'],r['student_id']
+    if kind=='garden_growth_notice': return bool(re.fullmatch(r'(?:0|[1-9][0-9]*)-(?:5|15|35|43|51|60|70|80|90|100)',obj) and c.execute('SELECT 1 FROM students WHERE id=?',(owner,)).fetchone())
     if kind=='review_available_notice': return any(b['id']==obj for b,_ in available_review_bookings(c,owner,now(),True))
     if kind in ('review_gift_notice','review_gift_select_notice'):
         g=next((g for g in studio_read(c,'review_gift',owner) if g['id']==obj),None)
@@ -2377,7 +2382,7 @@ def content_notification_allowed(c,r):
 def notification_events(c, current):
     stamp=current.timestamp(); candidates=[]
     # Only confirmed, real bookings owned by a verified member with a real email.
-    users={r['id']:dict(r) for r in c.execute("SELECT id,email,watch_date,watch_start,watch_duration,watch_token,booking_reminder,renewal_reminder,admin_change_reminder,student_board_notice,beatitudes_notice,lesson_note_notice,lesson_reply_notice,slot_notice,comment_reply_notice,promotion_notice,payment_notice,refund_notice,review_available_notice,review_gift_notice,review_gift_select_notice FROM students WHERE verified=1 AND email IS NOT NULL AND email<>''") if not r['id'].startswith('trialguest_') and r['id']!=REVIEW_ID and not r['email'].endswith('.invalid')}
+    users={r['id']:dict(r) for r in c.execute("SELECT id,email,watch_date,watch_start,watch_duration,watch_token,booking_reminder,renewal_reminder,admin_change_reminder,student_board_notice,beatitudes_notice,lesson_note_notice,lesson_reply_notice,slot_notice,comment_reply_notice,promotion_notice,payment_notice,refund_notice,review_available_notice,review_gift_notice,review_gift_select_notice,garden_growth_notice FROM students WHERE verified=1 AND email IS NOT NULL AND email<>''") if not r['id'].startswith('trialguest_') and r['id']!=REVIEW_ID and not r['email'].endswith('.invalid')}
     def add(key,owner,subject,content,preference=None):
         if owner in users and (not preference or users[owner][preference]): candidates.append((key,users[owner]['email'],subject,content))
     for r in c.execute("SELECT id,student_id,date,start,end,duration,created FROM bookings WHERE status='paid' AND date>=? AND date<=?",(str(current.date()),str(current.date()+timedelta(days=90)))):
@@ -2435,7 +2440,7 @@ def notification_events(c, current):
             add(review_notice_key(owner,b['id']),owner,subject,content,'review_available_notice')
     for r in c.execute('SELECT * FROM content_notification_events WHERE created>=? AND created<=? ORDER BY created,event_key',(stamp-86400,stamp)):
         if r['kind'] in CONTENT_NOTIFICATION_TEXT and r['student_id'] in users and users[r['student_id']][r['kind']] and content_notification_allowed(c,r):
-            subject,content=CONTENT_NOTIFICATION_TEXT[r['kind']]
+            subject,content=garden_notice_text(r['object_id']) if r['kind']=='garden_growth_notice' else CONTENT_NOTIFICATION_TEXT[r['kind']]
             add(r['event_key'],r['student_id'],subject,content,r['kind'])
     return candidates
 
@@ -2748,6 +2753,28 @@ def garden_level_progress(c,owner):
     if result['master_count'] and (not old or result['master_count']>old['completed']):
         c.execute('INSERT INTO learning_garden_cycles(owner,completed) VALUES(?,?) ON CONFLICT(owner) DO UPDATE SET completed=MAX(completed,excluded.completed)',(owner,result['master_count']))
     return result
+GARDEN_MILESTONE_TEXT={5:'작은 새싹이 돋았어요!',15:'새로운 잎이 자랐어요!',35:'꽃봉오리가 생겼어요!',43:'꽃이 피기 시작했어요!',51:'꽃이 활짝 피었어요!',60:'첫 열매가 맺혔어요!',70:'열매가 점점 커지고 있어요!',80:'열매가 익어가고 있어요!',90:'열매가 탐스럽게 익었어요!',100:'Master · 새로운 씨앗이 생겼어요!'}
+def garden_notice_text(obj):
+    cycle,threshold=map(int,obj.split('-'))
+    return GARDEN_MILESTONE_TEXT[threshold],('Master '+str(cycle+1)+'회 · ' if threshold==100 else '')+'My Learning Garden에서 확인해 보세요.'
+def queue_garden_growth(c,owner,before,after):
+    # One notice per growth transition; if a level unlock skips stages, show the latest milestone.
+    # An existing milestone (or later one in the same cycle) is never sent again.
+    if owner==REVIEW_ID or owner.startswith('trialguest_'): return False
+    cycle=after['master_count']
+    if cycle>before['master_count']:
+        cycle-=1; threshold=100
+    else:
+        reached=[n for n in GARDEN_MILESTONE_TEXT if before['growth_points']<n<=after['growth_points']]
+        if not reached: return False
+        threshold=max(reached)
+    for r in c.execute("SELECT object_id FROM content_notification_events WHERE kind='garden_growth_notice' AND student_id=?",(owner,)):
+        prior_cycle,prior_threshold=map(int,r['object_id'].split('-'))
+        if (prior_cycle,prior_threshold)>=(cycle,threshold): return False
+    obj=f'{cycle}-{threshold}'
+    key=f'content:garden_growth_notice:{obj}:{owner}'
+    return c.execute('INSERT OR IGNORE INTO content_notification_events VALUES(?,?,?,?,?)',(key,'garden_growth_notice',owner,obj,time.time())).rowcount==1
+
 @app.route('/api/studio/garden',methods=['GET','POST'])
 def learning_garden():
     if review_request(): return error('Unavailable in review mode.',403)
@@ -2756,6 +2783,7 @@ def learning_garden():
         if not a or a['guest_trial'] or auth(): return error('Member sign-in required.',403)
         owner=a['id']; day=now().date().isoformat(); awarded=False
         c.execute('BEGIN IMMEDIATE')
+        before=garden_level_progress(c,owner)
         if request.method=='POST':
             x=body(); activity=x.get('activity'); item=x.get('item_hash')
             if activity not in ('read','listen','shadow') or not isinstance(item,str) or not re.fullmatch(r'[a-f0-9]{64}',item): return error('Invalid learning activity.')
@@ -2765,6 +2793,7 @@ def learning_garden():
         counts={r['activity']:r['n'] for r in c.execute('SELECT activity,COUNT(*) n FROM learning_garden WHERE owner=? GROUP BY activity',(owner,))}
         used=c.execute('SELECT COUNT(*) FROM learning_garden WHERE owner=? AND day=?',(owner,day)).fetchone()[0]
         growth=garden_level_progress(c,owner)
+        if awarded: queue_garden_growth(c,owner,before,growth)
         c.commit()
         return jsonify(points=sum(counts.values()),counts=counts,today=used,limit=GARDEN_LIMIT,awarded=awarded,**growth)
 
