@@ -147,6 +147,7 @@ def init_schema(database):
     cols={r['name'] for r in c.execute('PRAGMA table_info(students)')}
     for name,typ in [('verified','INTEGER NOT NULL DEFAULT 0'),('session_version','INTEGER NOT NULL DEFAULT 0'),('policy_version','TEXT'),('consented_at','REAL'),('avatar','TEXT'),('phone_verified','INTEGER NOT NULL DEFAULT 0'),('username','TEXT'),('booking_reminder','INTEGER NOT NULL DEFAULT 0'),('renewal_reminder','INTEGER NOT NULL DEFAULT 0'),('email_notifications','INTEGER NOT NULL DEFAULT 1'),('push_notifications','INTEGER NOT NULL DEFAULT 0'),('admin_change_reminder','INTEGER NOT NULL DEFAULT 0')]:
         if name not in cols: c.execute(f'ALTER TABLE students ADD COLUMN {name} {typ}')
+    if 'speech_voice' not in cols: c.execute("ALTER TABLE students ADD COLUMN speech_voice TEXT NOT NULL DEFAULT 'device'")
     if 'birth_date' not in cols: c.execute('ALTER TABLE students ADD COLUMN birth_date TEXT')
     # Migrate each old event/channel combination without overriding later choices.
     c.execute('BEGIN IMMEDIATE')
@@ -296,7 +297,7 @@ def auth(): return not review_request() and not session.get('review_scope') and 
 
 def student(c):
     if bool(session.get('review_scope')) != bool(review_request()): return None
-    r=c.execute('SELECT id,name,email,phone,verified,session_version,policy_version,avatar,phone_verified,username,booking_reminder,renewal_reminder,email_notifications,push_notifications,admin_change_reminder,booking_reminder_email,booking_reminder_push,renewal_reminder_email,renewal_reminder_push,admin_change_reminder_email,admin_change_reminder_push,student_board_notice,student_board_notice_email,student_board_notice_push,beatitudes_notice,beatitudes_notice_email,beatitudes_notice_push,lesson_note_notice,lesson_note_notice_email,lesson_note_notice_push,lesson_reply_notice,lesson_reply_notice_email,lesson_reply_notice_push,slot_notice,slot_notice_email,slot_notice_push,comment_reply_notice,comment_reply_notice_email,comment_reply_notice_push,promotion_notice,promotion_notice_email,promotion_notice_push,payment_notice,payment_notice_email,payment_notice_push,refund_notice,refund_notice_email,refund_notice_push,review_available_notice,review_available_notice_email,review_available_notice_push,review_gift_notice,review_gift_notice_email,review_gift_notice_push,review_gift_select_notice,review_gift_select_notice_email,review_gift_select_notice_push,garden_growth_notice,garden_growth_notice_email,garden_growth_notice_push,watch_date,watch_start,watch_duration,watch_token, '+','.join([k+'_web' for k in NOTIFICATION_KINDS]+[k for kind in ('material_notice','contact_reply_notice') for k in (kind,kind+'_email',kind+'_push')])+', COALESCE(username,board_public_id(id)) AS public_id, (substr(id,1,11)="trialguest_") AS guest_trial FROM students WHERE id=?',(session.get('student_id'),)).fetchone()
+    r=c.execute('SELECT id,name,email,phone,verified,session_version,policy_version,avatar,phone_verified,username,speech_voice,booking_reminder,renewal_reminder,email_notifications,push_notifications,admin_change_reminder,booking_reminder_email,booking_reminder_push,renewal_reminder_email,renewal_reminder_push,admin_change_reminder_email,admin_change_reminder_push,student_board_notice,student_board_notice_email,student_board_notice_push,beatitudes_notice,beatitudes_notice_email,beatitudes_notice_push,lesson_note_notice,lesson_note_notice_email,lesson_note_notice_push,lesson_reply_notice,lesson_reply_notice_email,lesson_reply_notice_push,slot_notice,slot_notice_email,slot_notice_push,comment_reply_notice,comment_reply_notice_email,comment_reply_notice_push,promotion_notice,promotion_notice_email,promotion_notice_push,payment_notice,payment_notice_email,payment_notice_push,refund_notice,refund_notice_email,refund_notice_push,review_available_notice,review_available_notice_email,review_available_notice_push,review_gift_notice,review_gift_notice_email,review_gift_notice_push,review_gift_select_notice,review_gift_select_notice_email,review_gift_select_notice_push,garden_growth_notice,garden_growth_notice_email,garden_growth_notice_push,watch_date,watch_start,watch_duration,watch_token, '+','.join([k+'_web' for k in NOTIFICATION_KINDS]+[k for kind in ('material_notice','contact_reply_notice') for k in (kind,kind+'_email',kind+'_push')])+', COALESCE(username,board_public_id(id)) AS public_id, (substr(id,1,11)="trialguest_") AS guest_trial FROM students WHERE id=?',(session.get('student_id'),)).fetchone()
     if not r or r['session_version']!=session.get('student_version',0) or (PUBLIC and not r['verified']): return None
     return r
 
@@ -624,7 +625,7 @@ def protect_posts():
 @app.before_request
 def restrict_trial_guest():
     if not str(session.get('student_id','')).startswith('trialguest_') or not request.path.startswith('/api/'): return None
-    allowed={'/api/config','/api/policies','/api/slots','/api/student/me','/api/student/logout','/api/student/accept-policies','/api/student/passes','/api/student/history','/api/passes/purchase','/api/book','/api/student/change','/api/studio/reviews','/api/studio/lesson-reviews','/api/daily-beatitudes','/api/board','/api/studio/contact'}
+    allowed={'/api/config','/api/policies','/api/slots','/api/student/me','/api/student/logout','/api/student/accept-policies','/api/student/passes','/api/student/history','/api/passes/purchase','/api/book','/api/student/change','/api/studio/reviews','/api/studio/lesson-reviews','/api/daily-beatitudes','/api/board','/api/studio/contact','/api/social-share/config'}
     if request.path not in allowed or (request.path=='/api/studio/reviews' and request.method!='GET'): return error('비회원 체험 이용에는 제공되지 않는 기능입니다.',403)
 
 @app.post('/api/admin/login')
@@ -1159,15 +1160,19 @@ def board_list():
         member=bool(auth() or (account and not account['guest_trial']))
         saved={r['post_id'] for r in studio_read(c,'scrap',account['id'])} if account else set()
         posts=[dict(r) for r in c.execute('SELECT * FROM board_posts ORDER BY pinned DESC,created DESC,id DESC')]
-        posts=[p for p in posts if member or p['visibility']=='public']
+        posts=[p for p in posts if auth() or p['visibility']=='public' or (member and p['visibility']=='members')]
         for p in posts:
             p['mine']=bool(account and not account['guest_trial'] and p.get('author_id')==account['id'])
-            p.pop('author_id',None)
+            p['studio_authored']=not bool(p.get('author_id'));p.pop('author_id',None)
             p['attachment']=json.loads(p['attachment']) if p['attachment'] else None
             p['scrapped']=p['id'] in saved
             p['comments']=comment_rows(c,p['id'],account) if member else []
             if not member: p['comments']=[]
         return jsonify(posts=posts)
+
+def board_post_access(c, ident, administrator=False):
+    row=c.execute('SELECT visibility FROM board_posts WHERE id=?',(ident,)).fetchone()
+    return bool(row and (administrator or row['visibility'] in ('public','members')))
 
 def daily_comment_access(c, post, administrator=False):
     r=c.execute("SELECT payload FROM studio_items WHERE id=? AND kind='daily_marketing' AND owner='public_marketing'",(post,)).fetchone()
@@ -1202,7 +1207,7 @@ def comment_like(daily=False):
         if not r or r['post_id'].startswith('daily:')!=daily: return error('Comment not found.',404)
         if daily:
             if not daily_comment_access(c,r['post_id'][6:]): return error('Comment not found.',404)
-        elif not c.execute('SELECT 1 FROM board_posts WHERE id=?',(r['post_id'],)).fetchone(): return error('Comment not found.',404)
+        elif not board_post_access(c,r['post_id']): return error('Comment not found.',404)
         if liked: c.execute('INSERT OR IGNORE INTO board_comment_likes VALUES(?,?)',(ident,a['id']))
         else: c.execute('DELETE FROM board_comment_likes WHERE comment_id=? AND student_id=?',(ident,a['id']))
         count=c.execute('SELECT count(*) FROM board_comment_likes WHERE comment_id=?',(ident,)).fetchone()[0]
@@ -1224,7 +1229,7 @@ def comment_add(daily=False):
         if not student(c) and not auth(): return error('Please sign in.',401)
         if daily:
             if not daily_comment_access(c,post,auth()): return error('Post not found.',404)
-        elif not c.execute('SELECT 1 FROM board_posts WHERE id=?',(post,)).fetchone(): return error('Post not found.',404)
+        elif not board_post_access(c,post,auth()): return error('Post not found.',404)
         post_key='daily:'+post if daily else post
         parent_id=x.get('parent_id') or None
         parent=None
@@ -1257,6 +1262,7 @@ def comment_delete(daily=False):
         r=c.execute('SELECT student_id,post_id FROM board_comments WHERE id=?',(ident,)).fetchone()
         if not r or r['post_id'].startswith('daily:')!=daily: return error('Comment not found.',404)
         if daily and not daily_comment_access(c,r['post_id'][6:],auth()): return error('Comment not found.',404)
+        if not daily and not board_post_access(c,r['post_id'],auth()): return error('Comment not found.',404)
         if not auth() and (not account or r['student_id']!=account['id']): return error('You can only delete your own comments.',403)
         c.execute('DELETE FROM board_comments WHERE id=?',(ident,));c.commit()
     return jsonify(ok=True)
@@ -1272,19 +1278,22 @@ def board_save():
     title=title.strip(); content=content.strip()
     if not title or len(title)>120 or not content or len(content)>3000: return error('Enter a title (up to 120 characters) and post (up to 3,000 characters).')
     visibility=x.get('visibility','public'); shareable=x.get('shareable',True)
-    if visibility not in ('public','members') or type(shareable) is not bool: return error('Invalid visibility or sharing setting.')
+    if visibility not in ('public','members','private') or type(shareable) is not bool: return error('Invalid visibility or sharing setting.')
+    if visibility=='private': shareable=False
     try: rich=clean_rich(x.get('rich')); attachment=studio_attachment(x)
     except (ValueError,TypeError) as e: return error(str(e))
     t=now().timestamp()
     with db() as c:
         c.execute('BEGIN IMMEDIATE')
         if ident:
+            old=c.execute('SELECT visibility FROM board_posts WHERE id=?',(ident,)).fetchone()
             r=c.execute('UPDATE board_posts SET title=?,content=?,category=?,pinned=?,updated=?,visibility=?,shareable=?,rich=?,attachment=COALESCE(?,attachment) WHERE id=?',(title,content,category,int(pinned),t,visibility,int(shareable),rich,json.dumps(attachment) if attachment else None,ident))
             if not r.rowcount: return error('Post not found.',404)
+            if old and old['visibility']=='private' and visibility!='private': queue_content_notification(c,'student_board_notice',ident)
         else:
             ident=secrets.token_hex(16)
             c.execute('INSERT INTO board_posts(id,title,content,category,pinned,created,updated,visibility,shareable,rich,attachment) VALUES(?,?,?,?,?,?,?,?,?,?,?)',(ident,title,content,category,int(pinned),t,t,visibility,int(shareable),rich,json.dumps(attachment) if attachment else None))
-            queue_content_notification(c,'student_board_notice',ident)
+            if visibility!='private': queue_content_notification(c,'student_board_notice',ident)
         c.commit()
     return jsonify(ok=True,id=ident)
 
@@ -1304,8 +1313,8 @@ def board_delete():
 
 # Optional, consent-gated analytics. The Google tag runs only inside a blank,
 # same-site statistics frame, not on the account/learning/payment DOM.
-GA_CLIENT_JS = '(function(){\'use strict\';\nif(location.protocol!==\'https:\'||location.pathname.startsWith(\'/review\')||window.parent!==window)return;\n// Analytics only receives allowlisted fields, never form values or raw URLs.\nconst GA_ID=\'G-YWMWYKKNP3\';\nconst GA_VIEWS={account:[\'/\',\'Home\'],about:[\'/public/about\',\'About Blissful Studio\'],board:[\'/public/student-board\',\'Student Board\'],dailyBeatitudes:[\'/public/beatitudes\',\'The Beatitudes\'],reviews:[\'/public/reviews\',\'Reviews\'],loginPage:[\'/?page=login\',\'Sign in\'],signupPage:[\'/?page=signup\',\'Create account\'],guestTrialPage:[\'/?page=trial\',\'Trial lesson\'],student:[\'/?page=booking\',\'Book a lesson\'],myLessons:[\'/?page=learning\',\'Learning\'],profile:[\'/?page=profile\',\'Account\'],passes:[\'/?page=passes\',\'Lesson passes\'],cart:[\'/?page=cart\',\'Cart\'],checkout:[\'/?page=order\',\'Checkout\']};\nconst GA_TOPICS={business_english:[\'business english\',\'business\',\'비즈니스 영어\',\'비지니스 영어\',\'비즈니스\',\'비지니스\',\'직장인 영어\',\'비즈니스 회화\'],opic:[\'opic\',\'o pic\',\'오픽\'],toeic_speaking:[\'toeic speaking\',\'toeic\',\'토익스피킹\',\'토익 스피킹\',\'토스\',\'토쓰\',\'toss\'],conversation:[\'english conversation\',\'conversation\',\'일상 회화\',\'영어회화\',\'일상 영어\',\'일상 영어회화\'],movie_english:[\'movie english\',\'movie\',\'film\',\'영화 영어\',\'영화\'],reading:[\'reading\',\'book recommendations\',\'책\',\'영어 원서\',\'원서 읽기\'],vocabulary:[\'vocabulary\',\'vocab\',\'단어\',\'어휘\'],pronunciation:[\'pronunciation\',\'shadowing\',\'쉐도잉\',\'발음\'],grammar:[\'grammar\',\'문법\'],listening:[\'listening\',\'듣기\'],speaking:[\'speaking\',\'말하기\']};\nconst GA_EXTENSIONS=[\'pdf\',\'png\',\'jpg\',\'jpeg\',\'txt\',\'docx\',\'xlsx\',\'pptx\',\'mp3\',\'wav\',\'m4a\',\'webm\',\'ogg\'];\nconst GA_AREAS=[\'beatitudes\',\'student_board\',\'lesson_material\',\'lesson_note\',\'other\'];\nconst GA_CHANNELS=[\'google\',\'naver\',\'daangn\',\'instagram\',\'facebook\',\'youtube\',\'kakao\',\'tiktok\',\'bing\'];\nconst GA_MEDIA=[\'organic\',\'social\',\'referral\',\'cpc\',\'qr\',\'email\'];\nconst GA_REF_HOSTS={google:\'www.google.com\',naver:\'www.naver.com\',daangn:\'www.daangn.com\',instagram:\'www.instagram.com\',facebook:\'www.facebook.com\',youtube:\'www.youtube.com\',kakao:\'www.kakao.com\',tiktok:\'www.tiktok.com\',bing:\'www.bing.com\'};\nconst GA_PRICES={\'25:4\':100000,\'25:8\':192000,\'50:4\':190000,\'50:8\':370000,\'100:4\':360000,\'100:8\':700000,\'50:1\':24000};\nfunction gaTopic(value,exact=false){const text=String(value||\'\').normalize(\'NFKC\').toLowerCase().replace(/[_-]+/g,\' \').replace(/\\s+/g,\' \').trim();for(const [key,aliases] of Object.entries(GA_TOPICS))if(aliases.some(a=>exact?text===a:text.includes(a)))return key;return \'other\';}\nfunction gaNumber(v,min,max){return Number.isInteger(v)&&v>=min&&v<=max;}\nfunction gaClean(name,p={}){if(!p||typeof p!==\'object\')return null;switch(name){\n case \'page_view\':case \'trial_interest\':case \'generate_lead\':case \'sign_up\':case \'scroll\':return {};\n case \'view_search_results\':return [\'beatitudes\',\'student_board\'].includes(p.search_area)&&([...Object.keys(GA_TOPICS),\'other\'].includes(p.search_term))?{search_area:p.search_area,search_term:p.search_term}:null;\n case \'file_download\':return GA_EXTENSIONS.includes(p.file_extension)&&[...Object.keys(GA_TOPICS),\'other\'].includes(p.material_topic)&&GA_AREAS.includes(p.material_area)?{file_extension:p.file_extension,file_name:p.material_topic+\'.\'+p.file_extension,material_topic:p.material_topic,material_area:p.material_area}:null;\n case \'lesson_booked\':case \'trial_booked\':return [25,30,50,60,90,100,120].includes(p.duration)&&gaNumber(p.lesson_count,1,13)&&[\'online\',\'in_person\'].includes(p.lesson_mode)&&[\'online\',\'yeongdeungpo\',\'bangbae\',\'mixed\'].includes(p.lesson_location)?{duration:p.duration,lesson_count:p.lesson_count,lesson_mode:p.lesson_mode,lesson_location:p.lesson_location}:null;\n case \'purchase\':{const sku=p.duration+\':\'+p.quantity;return GA_PRICES[sku]===p.value&&/^[a-f0-9]{64}$/.test(p.transaction_id||\'\')?{transaction_id:p.transaction_id,currency:\'KRW\',value:p.value,items:[{item_id:\'pass_\'+sku.replace(\':\',\'_\'),item_name:p.quantity===1?\'50 min trial lesson\':p.duration+\' min lesson pass / \'+p.quantity+\' sessions\',price:p.value,quantity:1}]}:null;}\n case \'outbound_click\':return GA_CHANNELS.includes(p.provider)?{provider:p.provider}:null;\n case \'studio_engagement\':return gaNumber(p.engagement_time_msec,1000,1800000)?{engagement_time_msec:p.engagement_time_msec}:null;\n default:return null;\n}}\nfunction gaChannel(host){host=String(host||\'\').toLowerCase();const names={google:[\'google.com\',\'google.co.kr\'],naver:[\'naver.com\'],daangn:[\'daangn.com\',\'karrotmarket.com\',\'karrot.com\'],instagram:[\'instagram.com\'],facebook:[\'facebook.com\',\'fb.com\'],youtube:[\'youtube.com\',\'youtu.be\'],kakao:[\'kakao.com\',\'daum.net\'],tiktok:[\'tiktok.com\'],bing:[\'bing.com\']};for(const [k,domains] of Object.entries(names))if(domains.some(d=>host===d||host.endsWith(\'.\'+d)))return k;return \'\';}\n\nconst storageKey=\'blissful.analytics.consent.v1\';let consent=\'\';try{consent=localStorage.getItem(storageKey)||\'\';}catch(_){}\nlet current=\'\',excluded=true,signed=false,frame=null,ready=false,queue=[],panel=null,settings=null,lastView=\'\',searchTimers={},lastSearch={},viewStarted=0,scrolled=false;\nlet source=\'\',medium=\'\',ref=\'\';try{const r=new URL(document.referrer);if(r.origin!==location.origin){const c=gaChannel(r.hostname);if(c)ref=\'https://\'+GA_REF_HOSTS[c]+\'/\';}}catch(_){}try{const q=new URLSearchParams(location.search);const s=(q.get(\'utm_source\')||\'\').toLowerCase(),m=(q.get(\'utm_medium\')||\'\').toLowerCase();if(GA_CHANNELS.includes(s))source=s;if(GA_MEDIA.includes(m))medium=m;}catch(_){}\nfunction stop(){if(frame)frame.remove();frame=null;ready=false;queue=[];lastView=\'\';viewStarted=0;for(const id of Object.values(searchTimers))clearTimeout(id);searchTimers={};}\nfunction allowed(){return consent===\'yes\'&&!excluded&&!!GA_VIEWS[current];}\nfunction ensureFrame(){if(frame||!allowed()||!document.body)return;frame=document.createElement(\'iframe\');frame.src=\'/analytics-frame\';frame.title=\'Optional website statistics\';frame.setAttribute(\'aria-hidden\',\'true\');frame.tabIndex=-1;frame.referrerPolicy=\'no-referrer\';frame.style.cssText=\'position:absolute;width:1px;height:1px;left:-10000px;top:0;border:0;pointer-events:none;\';document.body.append(frame);}\nwindow.addEventListener(\'message\',e=>{if(e.origin!==location.origin||!frame||e.source!==frame.contentWindow||e.data?.type!==\'blissful-ga-ready\'||!allowed())return;ready=true;const pending=queue;queue=[];for(const message of pending)frame.contentWindow.postMessage(message,location.origin);});\nfunction send(name,params={},view=current){if(!allowed()||!GA_VIEWS[view])return false;const safe=gaClean(name,params);if(!safe)return false;if(name===\'purchase\'){safe.duration=params.duration;safe.quantity=params.quantity;}const m={type:\'blissful-ga-event\',name,params:safe,view,source,medium,ref};ensureFrame();if(!frame)return false;if(ready)frame.contentWindow.postMessage(m,location.origin);else if(queue.length<50)queue.push(m);return true;}\nfunction page(){if(allowed()&&lastView!==current){lastView=current;viewStarted=Date.now();scrolled=false;send(\'page_view\');}}\nfunction engagement(){if(allowed()&&viewStarted){const ms=Math.min(1800000,Date.now()-viewStarted);if(ms>=1000)send(\'studio_engagement\',{engagement_time_msec:ms});viewStarted=0;}}\nfunction setConsent(v){consent=v;try{localStorage.setItem(storageKey,v)}catch(_){}if(v!==\'yes\'){stop();for(const c of document.cookie.split(\';\')){const n=c.split(\'=\')[0].trim();if(/^_ga(?:_[A-Za-z0-9]+)?$/.test(n))document.cookie=n+\'=; Max-Age=0; Path=/; Secure; SameSite=Lax\';}}else page();if(panel)panel.hidden=true;if(settings)settings.textContent=\'방문 통계 설정 · \'+(v===\'yes\'?\'허용\':\'사용 안 함\');}\nfunction mount(){if(!document.body||settings)return;const host=document.querySelector(\'footer\')||document.body;settings=document.createElement(\'button\');settings.type=\'button\';settings.textContent=\'방문 통계 설정\'+(consent?\' · \'+(consent===\'yes\'?\'허용\':\'사용 안 함\'):\'\');settings.style.cssText=\'background:transparent;border:0;color:inherit;font:inherit;text-decoration:underline;cursor:pointer;padding:6px;\';host.append(settings);panel=document.createElement(\'div\');panel.hidden=true;panel.setAttribute(\'role\',\'region\');panel.setAttribute(\'aria-label\',\'선택 방문 통계\');panel.style.cssText=\'position:fixed;bottom:72px;left:50%;transform:translateX(-50%);z-index:9000;width:min(520px,calc(100% - 24px));padding:14px;background:#fff;color:#352b48;border:1px solid #e8dff2;border-radius:12px;box-shadow:0 4px 24px #352b4820;font:14px/1.55 Georgia,"Gowun Dodum",sans-serif;text-align:left;\';const text=document.createElement(\'p\');text.textContent=\'선택 방문 통계: Google Analytics로 방문 경로, 페이지 이용, 학습자료 유형 및 예약·구매 통계를 측정합니다. 허용하지 않아도 수업과 예약을 이용할 수 있어요.\';const link=document.createElement(\'a\');link.href=\'/policy/privacy\';link.textContent=\'개인정보 처리방침\';link.style.cssText=\'display:block;color:#795ca7;margin:5px 0;\';panel.append(text,link);for(const [v,label] of [[\'yes\',\'통계 허용\'],[\'no\',\'사용 안 함\']]){const b=document.createElement(\'button\');b.type=\'button\';b.textContent=label;b.style.cssText=\'padding:8px 12px;margin:4px 6px 0 0;border:1px solid #e8dff2;border-radius:8px;background:\'+(v===\'yes\'?\'#795ca7\':\'#fff\')+\';color:\'+(v===\'yes\'?\'#fff\':\'#352b48\')+\';font:inherit;cursor:pointer;\';b.onclick=()=>setConsent(v);panel.append(b);}settings.onclick=()=>{if(!excluded)panel.hidden=!panel.hidden;};document.body.append(panel);}\nfunction view(id,options={}){const nextExcluded=!!options.excluded||!Object.prototype.hasOwnProperty.call(GA_VIEWS,id);if(current!==id)engagement();current=id;excluded=nextExcluded;signed=!!options.signed;if(excluded){stop();if(settings)settings.hidden=true;if(panel)panel.hidden=true;return;}mount();if(settings)settings.hidden=false;if(panel&&!consent&&!signed&&[\'account\',\'about\',\'board\',\'dailyBeatitudes\',\'reviews\',\'guestTrialPage\'].includes(id))panel.hidden=false;page();}\nfunction download(name,area){const ext=String(name||\'\').split(\'.\').pop().toLowerCase();send(\'file_download\',{file_extension:ext,material_topic:gaTopic(name),material_area:GA_AREAS.includes(area)?area:\'other\'});}\nasync function purchase(record){if(!allowed()||!record||record.status!==\'paid\'||!/^bundle_[0-9a-f]{32}$/.test(record.id||\'\'))return;const value=Number(record.amount),duration=Number(record.duration),quantity=Number(record.quantity);if(GA_PRICES[duration+\':\'+quantity]!==value)return;try{const digest=await crypto.subtle.digest(\'SHA-256\',new TextEncoder().encode(\'blissful-ga4-purchase-v1:\'+record.id));const id=Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,\'0\')).join(\'\');const key=\'blissful.ga4.purchase.\'+id;try{if(sessionStorage.getItem(key))return;}catch(_){}if(send(\'purchase\',{transaction_id:id,value,duration,quantity}))try{sessionStorage.setItem(key,\'1\')}catch(_){} }catch(_){} }\ndocument.addEventListener(\'input\',e=>{const id=e.target?.id;if(![\'dailySearch\',\'boardSearch\'].includes(id)||signed||!allowed())return;clearTimeout(searchTimers[id]);const value=e.target.value.trim();if(!value){lastSearch[id]=\'\';return;}const area=id===\'dailySearch\'?\'beatitudes\':\'student_board\';const expected=id===\'dailySearch\'?\'dailyBeatitudes\':\'board\';const topic=gaTopic(value,true);searchTimers[id]=setTimeout(()=>{if(current!==expected||signed||!allowed()||lastSearch[id]===value)return;lastSearch[id]=value;send(\'view_search_results\',{search_area:area,search_term:topic});},900);});\ndocument.addEventListener(\'click\',e=>{if(!allowed()||signed)return;const a=e.target.closest?.(\'a[href]\');if(!a)return;try{const u=new URL(a.href);if(u.origin!==location.origin){const provider=gaChannel(u.hostname);if(provider)send(\'outbound_click\',{provider});}}catch(_){}},true);\nwindow.addEventListener(\'scroll\',()=>{if(!allowed()||signed||scrolled)return;const h=document.documentElement.scrollHeight;if(h>innerHeight+100&&scrollY+innerHeight>=h*.9){scrolled=true;send(\'scroll\');}},{passive:true});\ndocument.addEventListener(\'visibilitychange\',()=>{if(document.hidden)engagement();else if(allowed())viewStarted=Date.now();});\nwindow.blissfulAnalytics={view,send,download,purchase};\nconst script=document.currentScript;if(script?.dataset.landing===\'1\')document.addEventListener(\'DOMContentLoaded\',()=>view(\'account\'),{once:true});\n})();\n'
-GA_FRAME_JS = "(function(){'use strict';\n// Analytics only receives allowlisted fields, never form values or raw URLs.\nconst GA_ID='G-YWMWYKKNP3';\nconst GA_VIEWS={account:['/','Home'],about:['/public/about','About Blissful Studio'],board:['/public/student-board','Student Board'],dailyBeatitudes:['/public/beatitudes','The Beatitudes'],reviews:['/public/reviews','Reviews'],loginPage:['/?page=login','Sign in'],signupPage:['/?page=signup','Create account'],guestTrialPage:['/?page=trial','Trial lesson'],student:['/?page=booking','Book a lesson'],myLessons:['/?page=learning','Learning'],profile:['/?page=profile','Account'],passes:['/?page=passes','Lesson passes'],cart:['/?page=cart','Cart'],checkout:['/?page=order','Checkout']};\nconst GA_TOPICS={business_english:['business english','business','비즈니스 영어','비지니스 영어','비즈니스','비지니스','직장인 영어','비즈니스 회화'],opic:['opic','o pic','오픽'],toeic_speaking:['toeic speaking','toeic','토익스피킹','토익 스피킹','토스','토쓰','toss'],conversation:['english conversation','conversation','일상 회화','영어회화','일상 영어','일상 영어회화'],movie_english:['movie english','movie','film','영화 영어','영화'],reading:['reading','book recommendations','책','영어 원서','원서 읽기'],vocabulary:['vocabulary','vocab','단어','어휘'],pronunciation:['pronunciation','shadowing','쉐도잉','발음'],grammar:['grammar','문법'],listening:['listening','듣기'],speaking:['speaking','말하기']};\nconst GA_EXTENSIONS=['pdf','png','jpg','jpeg','txt','docx','xlsx','pptx','mp3','wav','m4a','webm','ogg'];\nconst GA_AREAS=['beatitudes','student_board','lesson_material','lesson_note','other'];\nconst GA_CHANNELS=['google','naver','daangn','instagram','facebook','youtube','kakao','tiktok','bing'];\nconst GA_MEDIA=['organic','social','referral','cpc','qr','email'];\nconst GA_REF_HOSTS={google:'www.google.com',naver:'www.naver.com',daangn:'www.daangn.com',instagram:'www.instagram.com',facebook:'www.facebook.com',youtube:'www.youtube.com',kakao:'www.kakao.com',tiktok:'www.tiktok.com',bing:'www.bing.com'};\nconst GA_PRICES={'25:4':100000,'25:8':192000,'50:4':190000,'50:8':370000,'100:4':360000,'100:8':700000,'50:1':24000};\nfunction gaTopic(value,exact=false){const text=String(value||'').normalize('NFKC').toLowerCase().replace(/[_-]+/g,' ').replace(/\\s+/g,' ').trim();for(const [key,aliases] of Object.entries(GA_TOPICS))if(aliases.some(a=>exact?text===a:text.includes(a)))return key;return 'other';}\nfunction gaNumber(v,min,max){return Number.isInteger(v)&&v>=min&&v<=max;}\nfunction gaClean(name,p={}){if(!p||typeof p!=='object')return null;switch(name){\n case 'page_view':case 'trial_interest':case 'generate_lead':case 'sign_up':case 'scroll':return {};\n case 'view_search_results':return ['beatitudes','student_board'].includes(p.search_area)&&([...Object.keys(GA_TOPICS),'other'].includes(p.search_term))?{search_area:p.search_area,search_term:p.search_term}:null;\n case 'file_download':return GA_EXTENSIONS.includes(p.file_extension)&&[...Object.keys(GA_TOPICS),'other'].includes(p.material_topic)&&GA_AREAS.includes(p.material_area)?{file_extension:p.file_extension,file_name:p.material_topic+'.'+p.file_extension,material_topic:p.material_topic,material_area:p.material_area}:null;\n case 'lesson_booked':case 'trial_booked':return [25,30,50,60,90,100,120].includes(p.duration)&&gaNumber(p.lesson_count,1,13)&&['online','in_person'].includes(p.lesson_mode)&&['online','yeongdeungpo','bangbae','mixed'].includes(p.lesson_location)?{duration:p.duration,lesson_count:p.lesson_count,lesson_mode:p.lesson_mode,lesson_location:p.lesson_location}:null;\n case 'purchase':{const sku=p.duration+':'+p.quantity;return GA_PRICES[sku]===p.value&&/^[a-f0-9]{64}$/.test(p.transaction_id||'')?{transaction_id:p.transaction_id,currency:'KRW',value:p.value,items:[{item_id:'pass_'+sku.replace(':','_'),item_name:p.quantity===1?'50 min trial lesson':p.duration+' min lesson pass / '+p.quantity+' sessions',price:p.value,quantity:1}]}:null;}\n case 'outbound_click':return GA_CHANNELS.includes(p.provider)?{provider:p.provider}:null;\n case 'studio_engagement':return gaNumber(p.engagement_time_msec,1000,1800000)?{engagement_time_msec:p.engagement_time_msec}:null;\n default:return null;\n}}\nfunction gaChannel(host){host=String(host||'').toLowerCase();const names={google:['google.com','google.co.kr'],naver:['naver.com'],daangn:['daangn.com','karrotmarket.com','karrot.com'],instagram:['instagram.com'],facebook:['facebook.com','fb.com'],youtube:['youtube.com','youtu.be'],kakao:['kakao.com','daum.net'],tiktok:['tiktok.com'],bing:['bing.com']};for(const [k,domains] of Object.entries(names))if(domains.some(d=>host===d||host.endsWith('.'+d)))return k;return '';}\n\nif(window.parent===window)return;\nlet started=false, first=true;\nfunction init(locationValue,title,referrer){if(started)return;started=true;window.dataLayer=window.dataLayer||[];window.gtag=function(){window.dataLayer.push(arguments);};gtag('consent','default',{analytics_storage:'granted',ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied'});gtag('js',new Date());gtag('config',GA_ID,{send_page_view:false,allow_google_signals:false,allow_ad_personalization_signals:false,page_location:locationValue,page_title:title,page_referrer:referrer,cookie_domain:location.hostname});const script=document.createElement('script');script.async=true;script.src='https://www.googletagmanager.com/gtag/js?id='+GA_ID;script.referrerPolicy='no-referrer';document.head.append(script);}\nwindow.addEventListener('message',e=>{if(e.origin!==location.origin||e.source!==window.parent||e.data?.type!=='blissful-ga-event')return;const m=e.data;if(!Object.prototype.hasOwnProperty.call(GA_VIEWS,m.view))return;let params=gaClean(m.name,m.params);if(!params)return;const [path,title]=GA_VIEWS[m.view];const u=new URL(path,location.origin);if(first){if(GA_CHANNELS.includes(m.source))u.searchParams.set('utm_source',m.source);if(GA_MEDIA.includes(m.medium))u.searchParams.set('utm_medium',m.medium);}const referrer=first&&Object.values(GA_REF_HOSTS).some(h=>m.ref==='https://'+h+'/')?m.ref:'';init(u.href,title,referrer);first=false;gtag('event',m.name,{...params,page_location:u.href,page_title:title,page_referrer:referrer,send_to:GA_ID});});\nwindow.parent.postMessage({type:'blissful-ga-ready'},location.origin);\n})();\n"
+GA_CLIENT_JS = '(function(){\'use strict\';\nif(location.protocol!==\'https:\'||location.pathname.startsWith(\'/review\')||window.parent!==window)return;\n// Analytics only receives allowlisted fields, never form values or raw URLs.\nconst GA_ID=\'G-YWMWYKKNP3\';\nconst GA_VIEWS={account:[\'/\',\'Home\'],about:[\'/public/about\',\'About Blissful Studio\'],board:[\'/public/student-board\',\'Student Board\'],dailyBeatitudes:[\'/public/beatitudes\',\'The Beatitudes\'],reviews:[\'/public/reviews\',\'Reviews\'],loginPage:[\'/?page=login\',\'Sign in\'],signupPage:[\'/?page=signup\',\'Create account\'],guestTrialPage:[\'/?page=trial\',\'Trial lesson\'],student:[\'/?page=booking\',\'Book a lesson\'],myLessons:[\'/?page=learning\',\'Learning\'],profile:[\'/?page=profile\',\'Account\'],passes:[\'/?page=passes\',\'Lesson passes\'],cart:[\'/?page=cart\',\'Cart\'],checkout:[\'/?page=order\',\'Checkout\']};\nconst GA_TOPICS={business_english:[\'business english\',\'business\',\'비즈니스 영어\',\'비지니스 영어\',\'비즈니스\',\'비지니스\',\'직장인 영어\',\'비즈니스 회화\'],opic:[\'opic\',\'o pic\',\'오픽\'],toeic_speaking:[\'toeic speaking\',\'toeic\',\'토익스피킹\',\'토익 스피킹\',\'토스\',\'토쓰\',\'toss\'],conversation:[\'english conversation\',\'conversation\',\'일상 회화\',\'영어회화\',\'일상 영어\',\'일상 영어회화\'],movie_english:[\'movie english\',\'movie\',\'film\',\'영화 영어\',\'영화\'],reading:[\'reading\',\'book recommendations\',\'책\',\'영어 원서\',\'원서 읽기\'],vocabulary:[\'vocabulary\',\'vocab\',\'단어\',\'어휘\'],pronunciation:[\'pronunciation\',\'shadowing\',\'쉐도잉\',\'발음\'],grammar:[\'grammar\',\'문법\'],listening:[\'listening\',\'듣기\'],speaking:[\'speaking\',\'말하기\']};\nconst GA_EXTENSIONS=[\'pdf\',\'png\',\'jpg\',\'jpeg\',\'txt\',\'docx\',\'xlsx\',\'pptx\',\'mp3\',\'wav\',\'m4a\',\'webm\',\'ogg\'];\nconst GA_AREAS=[\'beatitudes\',\'student_board\',\'lesson_material\',\'lesson_note\',\'other\'];\nconst GA_CHANNELS=[\'google\',\'naver\',\'daangn\',\'instagram\',\'facebook\',\'youtube\',\'kakao\',\'tiktok\',\'bing\',\'threads\',\'x\'];\nconst GA_MEDIA=[\'organic\',\'social\',\'referral\',\'cpc\',\'qr\',\'email\'];\nconst GA_REF_HOSTS={google:\'www.google.com\',naver:\'www.naver.com\',daangn:\'www.daangn.com\',instagram:\'www.instagram.com\',facebook:\'www.facebook.com\',youtube:\'www.youtube.com\',kakao:\'www.kakao.com\',tiktok:\'www.tiktok.com\',bing:\'www.bing.com\',threads:\'www.threads.com\',x:\'x.com\'};\nconst GA_PRICES={\'25:4\':100000,\'25:8\':192000,\'50:4\':190000,\'50:8\':370000,\'100:4\':360000,\'100:8\':700000,\'50:1\':24000};\nfunction gaTopic(value,exact=false){const text=String(value||\'\').normalize(\'NFKC\').toLowerCase().replace(/[_-]+/g,\' \').replace(/\\s+/g,\' \').trim();for(const [key,aliases] of Object.entries(GA_TOPICS))if(aliases.some(a=>exact?text===a:text.includes(a)))return key;return \'other\';}\nfunction gaNumber(v,min,max){return Number.isInteger(v)&&v>=min&&v<=max;}\nfunction gaClean(name,p={}){if(!p||typeof p!==\'object\')return null;switch(name){\n case \'page_view\':case \'trial_interest\':case \'generate_lead\':case \'sign_up\':case \'scroll\':return {};\n case \'view_search_results\':return [\'beatitudes\',\'student_board\'].includes(p.search_area)&&([...Object.keys(GA_TOPICS),\'other\'].includes(p.search_term))?{search_area:p.search_area,search_term:p.search_term}:null;\n case \'file_download\':return GA_EXTENSIONS.includes(p.file_extension)&&[...Object.keys(GA_TOPICS),\'other\'].includes(p.material_topic)&&GA_AREAS.includes(p.material_area)?{file_extension:p.file_extension,file_name:p.material_topic+\'.\'+p.file_extension,material_topic:p.material_topic,material_area:p.material_area}:null;\n case \'lesson_booked\':case \'trial_booked\':return [25,30,50,60,90,100,120].includes(p.duration)&&gaNumber(p.lesson_count,1,13)&&[\'online\',\'in_person\'].includes(p.lesson_mode)&&[\'online\',\'yeongdeungpo\',\'bangbae\',\'mixed\'].includes(p.lesson_location)?{duration:p.duration,lesson_count:p.lesson_count,lesson_mode:p.lesson_mode,lesson_location:p.lesson_location}:null;\n case \'purchase\':{const sku=p.duration+\':\'+p.quantity;return GA_PRICES[sku]===p.value&&/^[a-f0-9]{64}$/.test(p.transaction_id||\'\')?{transaction_id:p.transaction_id,currency:\'KRW\',value:p.value,items:[{item_id:\'pass_\'+sku.replace(\':\',\'_\'),item_name:p.quantity===1?\'50 min trial lesson\':p.duration+\' min lesson pass / \'+p.quantity+\' sessions\',price:p.value,quantity:1}]}:null;}\n case \'outbound_click\':return GA_CHANNELS.includes(p.provider)?{provider:p.provider}:null;\n case \'studio_engagement\':return gaNumber(p.engagement_time_msec,1000,1800000)?{engagement_time_msec:p.engagement_time_msec}:null;\n default:return null;\n}}\nfunction gaChannel(host){host=String(host||\'\').toLowerCase();const names={google:[\'google.com\',\'google.co.kr\'],naver:[\'naver.com\'],daangn:[\'daangn.com\',\'karrotmarket.com\',\'karrot.com\'],instagram:[\'instagram.com\'],facebook:[\'facebook.com\',\'fb.com\'],youtube:[\'youtube.com\',\'youtu.be\'],kakao:[\'kakao.com\',\'daum.net\'],tiktok:[\'tiktok.com\'],bing:[\'bing.com\'],threads:[\'threads.com\',\'threads.net\'],x:[\'x.com\',\'twitter.com\']};for(const [k,domains] of Object.entries(names))if(domains.some(d=>host===d||host.endsWith(\'.\'+d)))return k;return \'\';}\n\nconst storageKey=\'blissful.analytics.consent.v1\';let consent=\'\';try{consent=localStorage.getItem(storageKey)||\'\';}catch(_){}\nlet current=\'\',excluded=true,signed=false,frame=null,ready=false,queue=[],panel=null,settings=null,lastView=\'\',searchTimers={},lastSearch={},viewStarted=0,scrolled=false;\nlet source=\'\',medium=\'\',ref=\'\';try{const r=new URL(document.referrer);if(r.origin!==location.origin){const c=gaChannel(r.hostname);if(c)ref=\'https://\'+GA_REF_HOSTS[c]+\'/\';}}catch(_){}try{const q=new URLSearchParams(location.search);const s=(q.get(\'utm_source\')||\'\').toLowerCase(),m=(q.get(\'utm_medium\')||\'\').toLowerCase();if(GA_CHANNELS.includes(s))source=s;if(GA_MEDIA.includes(m))medium=m;}catch(_){}\nfunction stop(){if(frame)frame.remove();frame=null;ready=false;queue=[];lastView=\'\';viewStarted=0;for(const id of Object.values(searchTimers))clearTimeout(id);searchTimers={};}\nfunction allowed(){return consent===\'yes\'&&!excluded&&!!GA_VIEWS[current];}\nfunction ensureFrame(){if(frame||!allowed()||!document.body)return;frame=document.createElement(\'iframe\');frame.src=\'/analytics-frame\';frame.title=\'Optional website statistics\';frame.setAttribute(\'aria-hidden\',\'true\');frame.tabIndex=-1;frame.referrerPolicy=\'no-referrer\';frame.style.cssText=\'position:absolute;width:1px;height:1px;left:-10000px;top:0;border:0;pointer-events:none;\';document.body.append(frame);}\nwindow.addEventListener(\'message\',e=>{if(e.origin!==location.origin||!frame||e.source!==frame.contentWindow||e.data?.type!==\'blissful-ga-ready\'||!allowed())return;ready=true;const pending=queue;queue=[];for(const message of pending)frame.contentWindow.postMessage(message,location.origin);});\nfunction send(name,params={},view=current){if(!allowed()||!GA_VIEWS[view])return false;const safe=gaClean(name,params);if(!safe)return false;if(name===\'purchase\'){safe.duration=params.duration;safe.quantity=params.quantity;}const m={type:\'blissful-ga-event\',name,params:safe,view,source,medium,ref};ensureFrame();if(!frame)return false;if(ready)frame.contentWindow.postMessage(m,location.origin);else if(queue.length<50)queue.push(m);return true;}\nfunction page(){if(allowed()&&lastView!==current){lastView=current;viewStarted=Date.now();scrolled=false;send(\'page_view\');}}\nfunction engagement(){if(allowed()&&viewStarted){const ms=Math.min(1800000,Date.now()-viewStarted);if(ms>=1000)send(\'studio_engagement\',{engagement_time_msec:ms});viewStarted=0;}}\nfunction setConsent(v){consent=v;try{localStorage.setItem(storageKey,v)}catch(_){}if(v!==\'yes\'){stop();for(const c of document.cookie.split(\';\')){const n=c.split(\'=\')[0].trim();if(/^_ga(?:_[A-Za-z0-9]+)?$/.test(n))document.cookie=n+\'=; Max-Age=0; Path=/; Secure; SameSite=Lax\';}}else page();if(panel)panel.hidden=true;if(settings)settings.textContent=\'방문 통계 설정 · \'+(v===\'yes\'?\'허용\':\'사용 안 함\');}\nfunction mount(){if(!document.body||settings)return;const host=document.querySelector(\'footer\')||document.body;settings=document.createElement(\'button\');settings.type=\'button\';settings.textContent=\'방문 통계 설정\'+(consent?\' · \'+(consent===\'yes\'?\'허용\':\'사용 안 함\'):\'\');settings.style.cssText=\'background:transparent;border:0;color:inherit;font:inherit;text-decoration:underline;cursor:pointer;padding:6px;\';host.append(settings);panel=document.createElement(\'div\');panel.hidden=true;panel.setAttribute(\'role\',\'region\');panel.setAttribute(\'aria-label\',\'선택 방문 통계\');panel.style.cssText=\'position:fixed;bottom:72px;left:50%;transform:translateX(-50%);z-index:9000;width:min(520px,calc(100% - 24px));padding:14px;background:#fff;color:#352b48;border:1px solid #e8dff2;border-radius:12px;box-shadow:0 4px 24px #352b4820;font:14px/1.55 Georgia,"Gowun Dodum",sans-serif;text-align:left;\';const text=document.createElement(\'p\');text.textContent=\'선택 방문 통계: Google Analytics로 방문 경로, 페이지 이용, 학습자료 유형 및 예약·구매 통계를 측정합니다. 허용하지 않아도 수업과 예약을 이용할 수 있어요.\';const link=document.createElement(\'a\');link.href=\'/policy/privacy\';link.textContent=\'개인정보 처리방침\';link.style.cssText=\'display:block;color:#795ca7;margin:5px 0;\';panel.append(text,link);for(const [v,label] of [[\'yes\',\'통계 허용\'],[\'no\',\'사용 안 함\']]){const b=document.createElement(\'button\');b.type=\'button\';b.textContent=label;b.style.cssText=\'padding:8px 12px;margin:4px 6px 0 0;border:1px solid #e8dff2;border-radius:8px;background:\'+(v===\'yes\'?\'#795ca7\':\'#fff\')+\';color:\'+(v===\'yes\'?\'#fff\':\'#352b48\')+\';font:inherit;cursor:pointer;\';b.onclick=()=>setConsent(v);panel.append(b);}settings.onclick=()=>{if(!excluded)panel.hidden=!panel.hidden;};document.body.append(panel);}\nfunction view(id,options={}){const nextExcluded=!!options.excluded||!Object.prototype.hasOwnProperty.call(GA_VIEWS,id);if(current!==id)engagement();current=id;excluded=nextExcluded;signed=!!options.signed;if(excluded){stop();if(settings)settings.hidden=true;if(panel)panel.hidden=true;return;}mount();if(settings)settings.hidden=false;if(panel&&!consent&&!signed&&[\'account\',\'about\',\'board\',\'dailyBeatitudes\',\'reviews\',\'guestTrialPage\'].includes(id))panel.hidden=false;page();}\nfunction download(name,area){const ext=String(name||\'\').split(\'.\').pop().toLowerCase();send(\'file_download\',{file_extension:ext,material_topic:gaTopic(name),material_area:GA_AREAS.includes(area)?area:\'other\'});}\nasync function purchase(record){if(!allowed()||!record||record.status!==\'paid\'||!/^bundle_[0-9a-f]{32}$/.test(record.id||\'\'))return;const value=Number(record.amount),duration=Number(record.duration),quantity=Number(record.quantity);if(GA_PRICES[duration+\':\'+quantity]!==value)return;try{const digest=await crypto.subtle.digest(\'SHA-256\',new TextEncoder().encode(\'blissful-ga4-purchase-v1:\'+record.id));const id=Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,\'0\')).join(\'\');const key=\'blissful.ga4.purchase.\'+id;try{if(sessionStorage.getItem(key))return;}catch(_){}if(send(\'purchase\',{transaction_id:id,value,duration,quantity}))try{sessionStorage.setItem(key,\'1\')}catch(_){} }catch(_){} }\ndocument.addEventListener(\'input\',e=>{const id=e.target?.id;if(![\'dailySearch\',\'boardSearch\'].includes(id)||signed||!allowed())return;clearTimeout(searchTimers[id]);const value=e.target.value.trim();if(!value){lastSearch[id]=\'\';return;}const area=id===\'dailySearch\'?\'beatitudes\':\'student_board\';const expected=id===\'dailySearch\'?\'dailyBeatitudes\':\'board\';const topic=gaTopic(value,true);searchTimers[id]=setTimeout(()=>{if(current!==expected||signed||!allowed()||lastSearch[id]===value)return;lastSearch[id]=value;send(\'view_search_results\',{search_area:area,search_term:topic});},900);});\ndocument.addEventListener(\'click\',e=>{if(!allowed()||signed)return;const a=e.target.closest?.(\'a[href]\');if(!a)return;try{const u=new URL(a.href);if(u.origin!==location.origin){const provider=gaChannel(u.hostname);if(provider)send(\'outbound_click\',{provider});}}catch(_){}},true);\nwindow.addEventListener(\'scroll\',()=>{if(!allowed()||signed||scrolled)return;const h=document.documentElement.scrollHeight;if(h>innerHeight+100&&scrollY+innerHeight>=h*.9){scrolled=true;send(\'scroll\');}},{passive:true});\ndocument.addEventListener(\'visibilitychange\',()=>{if(document.hidden)engagement();else if(allowed())viewStarted=Date.now();});\nwindow.blissfulAnalytics={view,send,download,purchase};\nconst script=document.currentScript;if(script?.dataset.landing===\'1\')document.addEventListener(\'DOMContentLoaded\',()=>view(\'account\'),{once:true});\n})();\n'
+GA_FRAME_JS = "(function(){'use strict';\n// Analytics only receives allowlisted fields, never form values or raw URLs.\nconst GA_ID='G-YWMWYKKNP3';\nconst GA_VIEWS={account:['/','Home'],about:['/public/about','About Blissful Studio'],board:['/public/student-board','Student Board'],dailyBeatitudes:['/public/beatitudes','The Beatitudes'],reviews:['/public/reviews','Reviews'],loginPage:['/?page=login','Sign in'],signupPage:['/?page=signup','Create account'],guestTrialPage:['/?page=trial','Trial lesson'],student:['/?page=booking','Book a lesson'],myLessons:['/?page=learning','Learning'],profile:['/?page=profile','Account'],passes:['/?page=passes','Lesson passes'],cart:['/?page=cart','Cart'],checkout:['/?page=order','Checkout']};\nconst GA_TOPICS={business_english:['business english','business','비즈니스 영어','비지니스 영어','비즈니스','비지니스','직장인 영어','비즈니스 회화'],opic:['opic','o pic','오픽'],toeic_speaking:['toeic speaking','toeic','토익스피킹','토익 스피킹','토스','토쓰','toss'],conversation:['english conversation','conversation','일상 회화','영어회화','일상 영어','일상 영어회화'],movie_english:['movie english','movie','film','영화 영어','영화'],reading:['reading','book recommendations','책','영어 원서','원서 읽기'],vocabulary:['vocabulary','vocab','단어','어휘'],pronunciation:['pronunciation','shadowing','쉐도잉','발음'],grammar:['grammar','문법'],listening:['listening','듣기'],speaking:['speaking','말하기']};\nconst GA_EXTENSIONS=['pdf','png','jpg','jpeg','txt','docx','xlsx','pptx','mp3','wav','m4a','webm','ogg'];\nconst GA_AREAS=['beatitudes','student_board','lesson_material','lesson_note','other'];\nconst GA_CHANNELS=['google','naver','daangn','instagram','facebook','youtube','kakao','tiktok','bing','threads','x'];\nconst GA_MEDIA=['organic','social','referral','cpc','qr','email'];\nconst GA_REF_HOSTS={google:'www.google.com',naver:'www.naver.com',daangn:'www.daangn.com',instagram:'www.instagram.com',facebook:'www.facebook.com',youtube:'www.youtube.com',kakao:'www.kakao.com',tiktok:'www.tiktok.com',bing:'www.bing.com',threads:'www.threads.com',x:'x.com'};\nconst GA_PRICES={'25:4':100000,'25:8':192000,'50:4':190000,'50:8':370000,'100:4':360000,'100:8':700000,'50:1':24000};\nfunction gaTopic(value,exact=false){const text=String(value||'').normalize('NFKC').toLowerCase().replace(/[_-]+/g,' ').replace(/\\s+/g,' ').trim();for(const [key,aliases] of Object.entries(GA_TOPICS))if(aliases.some(a=>exact?text===a:text.includes(a)))return key;return 'other';}\nfunction gaNumber(v,min,max){return Number.isInteger(v)&&v>=min&&v<=max;}\nfunction gaClean(name,p={}){if(!p||typeof p!=='object')return null;switch(name){\n case 'page_view':case 'trial_interest':case 'generate_lead':case 'sign_up':case 'scroll':return {};\n case 'view_search_results':return ['beatitudes','student_board'].includes(p.search_area)&&([...Object.keys(GA_TOPICS),'other'].includes(p.search_term))?{search_area:p.search_area,search_term:p.search_term}:null;\n case 'file_download':return GA_EXTENSIONS.includes(p.file_extension)&&[...Object.keys(GA_TOPICS),'other'].includes(p.material_topic)&&GA_AREAS.includes(p.material_area)?{file_extension:p.file_extension,file_name:p.material_topic+'.'+p.file_extension,material_topic:p.material_topic,material_area:p.material_area}:null;\n case 'lesson_booked':case 'trial_booked':return [25,30,50,60,90,100,120].includes(p.duration)&&gaNumber(p.lesson_count,1,13)&&['online','in_person'].includes(p.lesson_mode)&&['online','yeongdeungpo','bangbae','mixed'].includes(p.lesson_location)?{duration:p.duration,lesson_count:p.lesson_count,lesson_mode:p.lesson_mode,lesson_location:p.lesson_location}:null;\n case 'purchase':{const sku=p.duration+':'+p.quantity;return GA_PRICES[sku]===p.value&&/^[a-f0-9]{64}$/.test(p.transaction_id||'')?{transaction_id:p.transaction_id,currency:'KRW',value:p.value,items:[{item_id:'pass_'+sku.replace(':','_'),item_name:p.quantity===1?'50 min trial lesson':p.duration+' min lesson pass / '+p.quantity+' sessions',price:p.value,quantity:1}]}:null;}\n case 'outbound_click':return GA_CHANNELS.includes(p.provider)?{provider:p.provider}:null;\n case 'studio_engagement':return gaNumber(p.engagement_time_msec,1000,1800000)?{engagement_time_msec:p.engagement_time_msec}:null;\n default:return null;\n}}\nfunction gaChannel(host){host=String(host||'').toLowerCase();const names={google:['google.com','google.co.kr'],naver:['naver.com'],daangn:['daangn.com','karrotmarket.com','karrot.com'],instagram:['instagram.com'],facebook:['facebook.com','fb.com'],youtube:['youtube.com','youtu.be'],kakao:['kakao.com','daum.net'],tiktok:['tiktok.com'],bing:['bing.com'],threads:['threads.com','threads.net'],x:['x.com','twitter.com']};for(const [k,domains] of Object.entries(names))if(domains.some(d=>host===d||host.endsWith('.'+d)))return k;return '';}\n\nif(window.parent===window)return;\nlet started=false, first=true;\nfunction init(locationValue,title,referrer){if(started)return;started=true;window.dataLayer=window.dataLayer||[];window.gtag=function(){window.dataLayer.push(arguments);};gtag('consent','default',{analytics_storage:'granted',ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied'});gtag('js',new Date());gtag('config',GA_ID,{send_page_view:false,allow_google_signals:false,allow_ad_personalization_signals:false,page_location:locationValue,page_title:title,page_referrer:referrer,cookie_domain:location.hostname});const script=document.createElement('script');script.async=true;script.src='https://www.googletagmanager.com/gtag/js?id='+GA_ID;script.referrerPolicy='no-referrer';document.head.append(script);}\nwindow.addEventListener('message',e=>{if(e.origin!==location.origin||e.source!==window.parent||e.data?.type!=='blissful-ga-event')return;const m=e.data;if(!Object.prototype.hasOwnProperty.call(GA_VIEWS,m.view))return;let params=gaClean(m.name,m.params);if(!params)return;const [path,title]=GA_VIEWS[m.view];const u=new URL(path,location.origin);if(first){if(GA_CHANNELS.includes(m.source))u.searchParams.set('utm_source',m.source);if(GA_MEDIA.includes(m.medium))u.searchParams.set('utm_medium',m.medium);}const referrer=first&&Object.values(GA_REF_HOSTS).some(h=>m.ref==='https://'+h+'/')?m.ref:'';init(u.href,title,referrer);first=false;gtag('event',m.name,{...params,page_location:u.href,page_title:title,page_referrer:referrer,send_to:GA_ID});});\nwindow.parent.postMessage({type:'blissful-ga-ready'},location.origin);\n})();\n"
 
 @app.get('/analytics-client.js')
 def analytics_client():
@@ -1973,13 +1982,14 @@ def daily_url(source, value):
     raise ValueError('지원하는 SNS의 전체 HTTPS 게시물 URL을 입력해 주세요.')
 
 def daily_public_fields(r):
-    return {**{k:r.get(k) for k in ('id','source','category','url','title','expression','content','published','cta','created','rich','attachment')},'shareable':r.get('shareable',True),'promotion':r.get('promotion',False)}
+    return {**{k:r.get(k) for k in ('id','source','category','url','title','expression','content','published','cta','created','rich','attachment')},'shareable':r.get('shareable',True),'promotion':r.get('promotion',False),'cards':r.get('cards',[]),'studio_video':bool(r.get('studio_video'))}
 
 @app.get('/api/daily-beatitudes')
 def daily_public():
     with db() as c:
         account=student(c)
-        return jsonify(posts=[dict(daily_public_fields(r),comments=daily_comments(c,r['id'],account)) for r in studio_read(c,'daily_marketing','public_marketing') if r.get('published') is True])
+        saved={r.get('post_id') for r in studio_read(c,'scrap',account['id'])} if account and not account['guest_trial'] else set()
+        return jsonify(posts=[dict(daily_public_fields(r),comments=daily_comments(c,r['id'],account),scrapped=('daily:'+r['id']) in saved) for r in studio_read(c,'daily_marketing','public_marketing') if r.get('published') is True])
 
 @app.get('/api/admin/daily-beatitudes')
 def daily_admin():
@@ -2000,6 +2010,8 @@ def daily_save():
             if ident and not c.execute("SELECT 1 FROM studio_items WHERE id=? AND kind='daily_marketing' AND owner='public_marketing'",(ident,)).fetchone(): return error('Post not found.',404)
             old=next((r for r in studio_read(c,'daily_marketing','public_marketing') if r['id']==ident),None) if ident else None
             if old and not payload['attachment']: payload['attachment']=old.get('attachment')
+            if old and old.get('cards'): payload['cards']=old['cards']
+            if old and old.get('studio_video'): payload['studio_video']=True
             was_published=bool(old and (old.get('notification_published') or old.get('published')))
             payload['notification_published']=was_published or payload['published']
             ident=studio_save(c,'daily_marketing','public_marketing',payload,ident or None)
@@ -2018,7 +2030,7 @@ def daily_delete():
     with db() as c:
         r=c.execute("DELETE FROM studio_items WHERE id=? AND kind='daily_marketing' AND owner='public_marketing'",(ident,))
         if not r.rowcount: return error('Post not found.',404)
-        c.execute('DELETE FROM board_comments WHERE post_id=?',('daily:'+ident,));c.commit()
+        c.execute('DELETE FROM board_comments WHERE post_id=?',('daily:'+ident,));studio_video_table(c);c.execute('DELETE FROM studio_post_videos WHERE post_id=?',(ident,));c.commit()
     return jsonify(ok=True)
 
 # One review per ended confirmed booking. Reward units are based only on purchased regular passes.
@@ -2492,7 +2504,7 @@ def studio_action():
                 if x.get('consent') is not True: return error('Please confirm that an automatic public comment will be posted.',403)
                 post=studio_text(x,'post_id',100)
                 source=c.execute('SELECT * FROM board_posts WHERE id=?',(post,)).fetchone()
-                if not source: return error('Post not found.',404)
+                if not source or source['visibility']=='private': return error('Post not found.',404)
                 if any(r['post_id']==post for r in studio_read(c,'scrap',owner)):
                     c.commit(); return jsonify(ok=True,already_saved=True)
                 if c.execute("SELECT COUNT(*) FROM studio_items WHERE kind='scrap' AND owner=?",(owner,)).fetchone()[0]>=300: return error('최대 300개까지 스크랩할 수 있습니다.')
@@ -2501,6 +2513,18 @@ def studio_action():
                 if event.rowcount:
                     comment_id=secrets.token_hex(16)
                     c.execute('INSERT INTO board_comments(id,post_id,student_id,name,content,created) VALUES(?,?,?,?,?,?)',(comment_id,post,owner,a['username'] or board_public_id(owner),'Thank you for sharing!',time.time()))
+            elif act=='daily_scrap_add' and not teacher:
+                if a['guest_trial'] or review_request() or session.get('review_scope'): return error('Member sign-in required.',403)
+                post=studio_text(x,'post_id',100)
+                row=c.execute("SELECT payload,created FROM studio_items WHERE id=? AND kind='daily_marketing' AND owner='public_marketing'",(post,)).fetchone()
+                if not row: return error('Post not found.',404)
+                source=json.loads(row['payload'])
+                if source.get('published') is not True: return error('Post not found.',404)
+                key='daily:'+post
+                if any(r.get('post_id')==key for r in studio_read(c,'scrap',owner)):
+                    c.commit(); return jsonify(ok=True,already_saved=True)
+                if c.execute("SELECT COUNT(*) FROM studio_items WHERE kind='scrap' AND owner=?",(owner,)).fetchone()[0]>=300: return error('최대 300개까지 스크랩할 수 있습니다.')
+                studio_save(c,'scrap',owner,{'post_id':key,'source_type':'daily','title':source['title'],'text':source['content'],'expression':source.get('expression',''),'category':source['category'],'post_created':row['created'],'rich':source.get('rich'),'attachment':source.get('attachment'),'cards':source.get('cards',[])})
             elif act=='scrap_delete' and not teacher:
                 if a['guest_trial'] or review_request(): return error('Member sign-in required.',403)
                 ident=studio_text(x,'id',100)
@@ -2729,12 +2753,12 @@ def content_notification_allowed(c,r):
     if kind in ('review_gift_notice','review_gift_select_notice'):
         g=next((g for g in studio_read(c,'review_gift',owner) if g['id']==obj),None)
         return bool(g and gift_status(g) in (('approved',) if kind=='review_gift_select_notice' else ('sent','received')))
-    if kind=='student_board_notice': return bool(c.execute('SELECT 1 FROM board_posts WHERE id=?',(obj,)).fetchone())
+    if kind=='student_board_notice': return board_post_access(c,obj)
     if kind=='beatitudes_notice': return daily_comment_access(c,obj,False)
     if kind=='lesson_note_notice': return bool(c.execute("SELECT 1 FROM studio_items WHERE id=? AND kind='note' AND owner=?",(obj,owner)).fetchone())
     if kind=='comment_reply_notice':
         row=c.execute('SELECT reply.post_id,parent.student_id FROM board_comments reply JOIN board_comments parent ON reply.parent_id=parent.id AND reply.post_id=parent.post_id WHERE reply.id=?',(obj,)).fetchone()
-        return bool(row and row['student_id']==owner and (daily_comment_access(c,row['post_id'][6:]) if row['post_id'].startswith('daily:') else c.execute('SELECT 1 FROM board_posts WHERE id=?',(row['post_id'],)).fetchone()))
+        return bool(row and row['student_id']==owner and (daily_comment_access(c,row['post_id'][6:]) if row['post_id'].startswith('daily:') else board_post_access(c,row['post_id'])))
     if kind=='promotion_notice': return daily_comment_access(c,obj,False)
     if kind in ('payment_notice','refund_notice'):
         order=c.execute('SELECT status,amount FROM pass_orders WHERE id=? AND student_id=?',(obj,owner)).fetchone()
@@ -2960,7 +2984,7 @@ def seo_apply_head(page,title,description,path,kind='page',post=None):
           meta('og:locale','ko_KR',True),meta('og:title',title,True),meta('og:description',description,True),meta('og:url',url,True),
           meta('twitter:card','summary'),meta('twitter:title',title),meta('twitter:description',description)]
     # The banner is representative of the studio, not each independent article.
-    if kind in ('home','about'):
+    if kind in ('home','about','article'):
         tags.extend([meta('og:image',origin+'/static/top-banner.webp',True),meta('og:image:alt','Blissful English Studio 영어회화 스튜디오 배너',True),meta('twitter:image',origin+'/static/top-banner.webp')])
     if kind=='home':
         token=os.environ.get('GOOGLE_SITE_VERIFICATION','').strip()
@@ -3019,7 +3043,7 @@ def seo_shared_rows(section, ident=None):
     rows=[]
     with db(DB) as c:
         if section=='student-board':
-            sql="SELECT id,title,content,category,pinned,created,updated,visibility,shareable,rich FROM board_posts WHERE visibility='public'"
+            sql="SELECT id,title,content,category,pinned,created,updated,visibility,shareable,rich,CASE WHEN author_id IS NULL OR author_id='' THEN 1 ELSE 0 END AS studio_authored FROM board_posts WHERE visibility='public'"
             if ident is not None: sql+=' AND id=?'
             for r in c.execute(sql, (ident,) if ident is not None else ()):
                 rows.append(dict(r,comments=[],scrapped=False,attachment=None))
@@ -3031,7 +3055,7 @@ def seo_shared_rows(section, ident=None):
                 except (ValueError,TypeError): continue
                 if not isinstance(p,dict) or p.get('published') is not True: continue
                 rows.append(dict(id=r['id'],created=r['created'],published=True,comments=[],attachment=None,
-                    shareable=p.get('shareable',True),promotion=p.get('promotion',False),cta=p.get('cta',False),
+                    shareable=p.get('shareable',True),promotion=p.get('promotion',False),cta=p.get('cta',False),cards=p.get('cards',[]),studio_video=bool(p.get('studio_video')),
                     **{k:str(p.get(k) or '') for k in ('title','content','category','expression','url','source','rich')}))
     return sorted(rows,key=lambda r:(bool(r.get('pinned')),r['created']),reverse=True)
 
@@ -3273,6 +3297,83 @@ def learning_garden():
         c.commit()
         return jsonify(points=sum(counts.values()),counts=counts,today=used,limit=GARDEN_LIMIT,awarded=awarded,**growth)
 
+
+# Standard and multilingual voices (no premium HD). Age labels are approximate prosody presets.
+TTS_VOICES={'female': 'en-US-AvaMultilingualNeural', 'female2': 'en-US-EmmaMultilingualNeural', 'aria': 'en-US-AriaNeural', 'jenny': 'en-US-JennyNeural', 'sara': 'en-US-SaraNeural', 'ana': 'en-US-AnaNeural', 'male': 'en-US-AndrewMultilingualNeural', 'male2': 'en-US-BrianMultilingualNeural', 'guy': 'en-US-GuyNeural', 'davis': 'en-US-DavisNeural', 'tony': 'en-US-TonyNeural', 'sonia': 'en-GB-SoniaNeural', 'ryan': 'en-GB-RyanNeural', 'clara': 'en-CA-ClaraNeural', 'liam': 'en-CA-LiamNeural'}
+TTS_MALE=('male', 'male2', 'guy', 'davis', 'tony', 'ryan', 'liam')
+TTS_AGES={'young':(8,4),'adult':(0,0),'mature':(-8,-5)}
+TTS_TONES={'natural':(0,0),'warm':(-3,-6),'bright':(5,8),'calm':(-4,-12),'professional':(-2,-3),'storytelling':(3,-8)}
+def tts_options(x):
+    voice=x.get('voice','female'); age=x.get('age','adult'); tone=x.get('tone','natural')
+    if voice not in TTS_VOICES or age not in TTS_AGES or tone not in TTS_TONES: raise ValueError('Invalid voice settings.')
+    return voice,age,tone
+
+def tts_reserve(owner, chars):
+    # Combined app-wide daily character ceiling; counts attempted requests too.
+    with db() as c:
+        c.execute('CREATE TABLE IF NOT EXISTS tts_usage(owner TEXT,day TEXT,chars INTEGER NOT NULL,PRIMARY KEY(owner,day))')
+        c.execute('BEGIN IMMEDIATE'); day=now().date().isoformat()
+        total=c.execute('SELECT COALESCE(SUM(chars),0) FROM tts_usage WHERE day=?',(day,)).fetchone()[0]
+        own=c.execute('SELECT COALESCE(SUM(chars),0) FROM tts_usage WHERE day=? AND owner=?',(day,owner)).fetchone()[0]
+        if total+chars>12000 or own+chars>(6000 if owner=='teacher' else 3000): raise ValueError('오늘의 음성 생성 한도에 도달했습니다. 기기 음성을 이용하거나 내일 다시 시도해 주세요.')
+        c.execute('INSERT INTO tts_usage VALUES(?,?,?) ON CONFLICT(owner,day) DO UPDATE SET chars=chars+excluded.chars',(owner,day,chars)); c.commit()
+
+def tts_audio(text,options):
+    if not SPEECH_READY: raise ValueError('Azure Speech is not configured.')
+    voice,age,tone=options; p,r=TTS_AGES[age]; p2,r2=TTS_TONES[tone]
+    # Strip invalid XML controls; escape user text rather than accepting arbitrary SSML.
+    text=re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f]', '',text)
+    selected=TTS_VOICES[voice]
+    # English-only neural voices cannot reliably speak Korean. Use a standard
+    # Korean voice of the corresponding gender for Hangul spans, preserving English.
+    def segment(name, value):
+        return f'<voice name="{name}"><prosody pitch="{p+p2:+d}%" rate="{r+r2:+d}%">{escape(value)}</prosody></voice>'
+    if 'MultilingualNeural' not in selected and re.search(r'[가-힣ㄱ-ㅎㅏ-ㅣ]',text):
+        korean='ko-KR-InJoonNeural' if voice in TTS_MALE else 'ko-KR-SunHiNeural'
+        chunks=re.split(r'([가-힣ㄱ-ㅎㅏ-ㅣ]+(?:[\s.,!?·…:;]+[가-힣ㄱ-ㅎㅏ-ㅣ]+)*[.,!?…]*)',text)
+        content=''.join(segment(korean if re.search(r'[가-힣ㄱ-ㅎㅏ-ㅣ]',s) else selected,s) for s in chunks if s.strip())
+    else:
+        content=segment(selected,text)
+    ssml=f'<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="{selected[:5]}">{content}</speak>' 
+    req=Request('https://'+SPEECH_REGION+'.tts.speech.microsoft.com/cognitiveservices/v1',data=ssml.encode(),headers={'Ocp-Apim-Subscription-Key':SPEECH_KEY,'Content-Type':'application/ssml+xml','X-Microsoft-OutputFormat':'riff-24khz-16bit-mono-pcm','User-Agent':'BlissfulStudio'},method='POST')
+    with urlopen(req,timeout=18) as resp: raw=resp.read(12000000)
+    with wave.open(BytesIO(raw),'rb') as w:
+        if (w.getnchannels(),w.getsampwidth(),w.getframerate())!=(1,2,24000): raise ValueError('Unexpected audio format.')
+        if not 0<w.getnframes()<=24000*180: raise ValueError('Audio too long.')
+    return raw
+
+@app.post('/api/student/speech-voice')
+def student_speech_voice():
+    if review_request() or session.get('review_scope'): return error('Unavailable in review mode.',403)
+    try:
+        x=body(); choice=x.get('voice')
+        if not isinstance(choice,str) or choice not in {'device',*TTS_VOICES}: raise ValueError('Invalid voice.')
+        with db() as c:
+            member=student(c)
+            if not member or member['guest_trial'] or auth(): return error('Member sign-in required.',403)
+            c.execute('UPDATE students SET speech_voice=? WHERE id=?',(choice,member['id']))
+        return jsonify(voice=choice)
+    except (ValueError,TypeError) as e: return error(str(e),400)
+
+@app.route('/api/studio/tts',methods=['GET','POST'])
+def studio_tts():
+    if review_request() or session.get('review_scope'): return error('Unavailable in review mode.',403)
+    with db() as c:
+        member=student(c); teacher=auth()
+        if not teacher and (not member or member['guest_trial']): return error('Sign in first.',403)
+        owner='teacher' if teacher else member['id']
+    if request.method=='GET': return jsonify(enabled=SPEECH_READY)
+    if not SPEECH_READY: return error('Azure 음성 서비스 준비 중입니다.',503)
+    if throttled('tts'): return error('잠시 후 다시 시도해 주세요.',429)
+    try:
+        x=body()
+        if x.get('consent') is not True: return error('음성 생성용 문장 전송에 동의해 주세요.',403)
+        text=studio_text(x,'text',1200); options=tts_options(x)
+        tts_reserve(owner,len(text)); raw=tts_audio(text,options)
+        return Response(raw,mimetype='audio/wav',headers={'Cache-Control':'no-store'})
+    except (ValueError,TypeError) as e: return error(str(e),400)
+    except (OSError,wave.Error,EOFError): return error('Azure 음성 생성에 실패했습니다. 기기 음성을 사용하거나 다시 시도해 주세요.',502)
+
 @app.route('/api/studio/pronunciation',methods=['GET','POST'])
 def assess_pronunciation():
     if review_request(): return error('Unavailable in review mode.',403)
@@ -3298,7 +3399,7 @@ def assess_pronunciation():
         r=c.execute('SELECT uses FROM speech_daily WHERE owner=? AND day=?',(a['id'],stamp)).fetchone()
         if r and r['uses']>=5: return error('오늘의 발음 평가 5회를 모두 사용했습니다.',429)
         c.execute('INSERT INTO speech_daily VALUES(?,?,1) ON CONFLICT(owner,day) DO UPDATE SET uses=uses+1',(a['id'],stamp));c.commit()
-    params={'ReferenceText':reference,'GradingSystem':'HundredMark','Granularity':'Phoneme','Dimension':'Comprehensive','EnableMiscue':True,'EnableProsodyAssessment':False}
+    params={'ReferenceText':reference,'GradingSystem':'HundredMark','Granularity':'Phoneme','PhonemeAlphabet':'IPA','Dimension':'Comprehensive','EnableMiscue':True,'EnableProsodyAssessment':False}
     req=Request('https://'+SPEECH_REGION+'.stt.speech.microsoft.com/speech/recognition/conversation/cognitiveservices/v1?language=en-US&format=detailed',data=audio,headers={'Ocp-Apim-Subscription-Key':SPEECH_KEY,'Content-Type':'audio/wav; codecs=audio/pcm; samplerate=16000','Pronunciation-Assessment':base64.b64encode(json.dumps(params).encode()).decode(),'Accept':'application/json'},method='POST')
     try:
         with urlopen(req,timeout=25) as response: result=json.loads(response.read(2000000))
@@ -3309,14 +3410,41 @@ def assess_pronunciation():
         metrics={label:score(scores.get(key)) for label,key in [('accuracy','AccuracyScore'),('fluency','FluencyScore'),('completeness','CompletenessScore')]}
         if metrics['accuracy'] is None: return error('발음 점수를 받지 못했습니다.',502)
         words=[];tips=[]
+        # Only describe target sounds actually returned by Azure, not inferred substitutions.
+        phoneme_guides={
+            'θ':'혀끝을 윗니와 아랫니 사이에 살짝 내밀고 성대 울림 없이 공기를 내보내세요 (think).',
+            'ð':'혀끝을 치아 사이에 살짝 두고 성대를 울려 보세요 (this).',
+            'ɹ':'혀끝이 입천장에 닿지 않게 뒤로 살짝 당기세요 (red).',
+            'r':'혀끝이 입천장에 닿지 않게 뒤로 살짝 당기세요 (red).',
+            'l':'혀끝을 윗니 바로 뒤 잇몸에 대고 소리를 내세요 (light).',
+            'v':'윗니를 아랫입술에 가볍게 대고 성대를 울리세요 (very).',
+            'f':'윗니를 아랫입술에 가볍게 대고 바람을 내보내세요 (fine).',
+            'æ':'입을 넓게 벌리고 혀를 앞쪽에 낮게 두세요 (cat).',
+            'ɪ':'혀를 앞쪽에 두되 힘을 빼고 짧게 발음하세요 (sit).',
+            'i':'혀를 앞쪽 위로 올리고 입꼬리를 살짝 당기세요 (see).',
+            'ʃ':'입술을 살짝 둥글게 하고 혀 앞부분을 입천장 쪽에 가까이 두세요 (she).',
+            'z':'혀를 윗잇몸 가까이 두고 공기를 내보내며 성대를 울리세요 (zoo).',
+            's':'혀를 윗잇몸 가까이 두고 성대 울림 없이 공기를 내보내세요 (see).'}
         for w in b.get('Words',[]):
             p=w.get('PronunciationAssessment',w); word=str(w.get('Word',''))[:100]; n=score(p.get('AccuracyScore')); tag=p.get('ErrorType','None')
-            if word and (tag in ('Omission','Insertion','Mispronunciation') or (n is not None and n<75)):
-                words.append({'word':word,'score':n,'issue':tag})
-        for w in sorted(words,key=lambda z:z['score'] if z['score'] is not None else 100)[:3]:
-            tips.append(w['word']+(' — 빠뜨린 단어를 포함해 다시 읽어 보세요.' if w['issue']=='Omission' else ' — 원문에 없는 단어가 추가되었는지 확인해 보세요.' if w['issue']=='Insertion' else ' — 원어민 음성을 천천히 듣고 이 단어를 따로 연습한 뒤 문장 전체를 다시 읽어 보세요.'))
-        if metrics['fluency'] is not None and metrics['fluency']<75: tips.append('문장을 의미 단위로 나누어 읽고, 불필요한 멈춤을 줄여 보세요.')
-        if not tips: tips.append('이번 평가에서 뚜렷한 개선 대상이 발견되지 않았어요. 자연스러운 속도로 다시 읽어 보세요.')
+            phones=[]
+            for ph in w.get('Phonemes',[]):
+                symbol=str(ph.get('Phoneme',''))[:20]; ps=score(ph.get('PronunciationAssessment',ph).get('AccuracyScore'))
+                if symbol and ps is not None and ps<75: phones.append({'sound':symbol,'score':ps})
+            phones.sort(key=lambda v:v['score'])
+            if word and (tag in ('Omission','Insertion','Mispronunciation') or (n is not None and n<75) or phones):
+                words.append({'word':word,'score':n,'issue':tag,'phonemes':phones[:3]})
+        for w in sorted(words,key=lambda z:(0 if z['issue'] in ('Omission','Insertion') else 1,z['score'] if z['score'] is not None else 100))[:5]:
+            word=w['word']; label=word+(f" ({w['score']}/100)" if w['score'] is not None else '')
+            if w['issue']=='Omission': tips.append(label+' — 빠진 단어입니다. 원문에서 이 단어를 표시하고 앞뒤 단어와 함께 3번 읽은 뒤 문장을 다시 녹음하세요.'); continue
+            if w['issue']=='Insertion': tips.append(label+' — 원문에 없는 단어로 감지됐습니다. 원문과 녹음을 비교하고 추가 단어 없이 다시 읽으세요.'); continue
+            if w['phonemes']:
+                ph=w['phonemes'][0]; symbol=ph['sound']; guide=phoneme_guides.get(symbol,'해당 목표 소리를 원어민 예시에서 찾아 천천히 모방하세요.')
+                tips.append(f"{label} — 목표 소리 /{symbol}/ ({ph['score']}/100): {guide} 소리만 3번 → 단어 3번 → 문장 1번 연습하세요.")
+            else: tips.append(label+' — 이 단어의 세부 오류는 확정할 수 없습니다. 0.75배속으로 듣고 음절 단위로 3번 따라 읽은 뒤 정상 속도로 문장을 다시 녹음하세요.')
+        if metrics['fluency'] is not None and metrics['fluency']<85: tips.append('유창성: 문장을 3–5단어씩 의미 단위로 나누고 구 안에서는 멈추지 마세요. 0.75배속으로 따라 읽은 후 1배속으로 한 번 더 녹음하세요.')
+        if metrics['completeness'] is not None and metrics['completeness']<90: tips.append('완성도: 원문을 손가락으로 따라가며 빠뜨린 단어를 확인하세요. 천천히 한 번 완독한 후 다시 평가해 보세요.')
+        if not tips: tips.append('뚜렷한 개선 대상이 발견되지 않았어요. 원어민 음성을 듣고 자연스러운 연결과 속도로 한 번 더 읽어 보세요.')
         return jsonify(metrics=metrics,words=words[:20],tips=tips)
     except (OSError,ValueError,KeyError,TypeError):
         return error('발음 평가 서비스에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.',502)
@@ -3417,5 +3545,379 @@ def calendar_sync_after_booking(resp):
         if request.path!='/api/studio/action' or (request.get_json(silent=True) or {}).get('action')=='manual':
             safe_calendar_sync(seconds=8)
     return resp
+
+# Content Studio: explicitly authorized public-content publishing only.
+import subprocess
+SOCIAL_CHANNELS=('instagram','tiktok','youtube')
+def social_env(name): return os.environ.get(name,'').strip()
+def social_enabled(): return auth() and not REVIEW_MODE and not STAGING and PUBLIC
+
+def social_post(ident, draft=False):
+    if not isinstance(ident,str) or len(ident)>100: raise ValueError('Invalid post.')
+    if draft:
+        if not social_enabled(): raise ValueError('Administrator only.')
+        with db(DB) as c:
+            row=c.execute("SELECT payload FROM studio_items WHERE id=? AND kind='daily_marketing' AND owner='public_marketing'",(ident,)).fetchone()
+        if not row: raise ValueError('Post not found.')
+        return dict(json.loads(row['payload']),id=ident)
+    rows=seo_shared_rows('beatitudes',ident)
+    if not rows or rows[0].get('shareable') is not True: raise ValueError('Only published, shareable Beatitudes posts are eligible.')
+    return rows[0]
+
+def social_http(url,data,headers,timeout=50):
+    with urlopen(Request(url,data=data,headers=headers,method='POST'),timeout=timeout) as r:
+        return json.loads(r.read(1024*1024))
+
+def social_ffmpeg():
+    executable=shutil.which('ffmpeg')
+    if executable: return executable
+    try:
+        import imageio_ffmpeg
+        return imageio_ffmpeg.get_ffmpeg_exe()
+    except (ImportError,RuntimeError,OSError): return None
+
+def social_config():
+    buffer=bool(social_env('BUFFER_API_KEY') and social_env('BUFFER_ORGANIZATION_ID'))
+    return {k:buffer and bool(social_env('BUFFER_'+k.upper()+'_CHANNEL_ID')) for k in SOCIAL_CHANNELS}
+
+@app.get('/api/admin/content-studio/config')
+def content_studio_config():
+    if not social_enabled(): return error('Available to the production administrator only.',403)
+    return jsonify(channels=social_config(),video=bool(social_ffmpeg()),tts=SPEECH_READY)
+
+def studio_card_payload(cards):
+    if not isinstance(cards,list) or not 0<=len(cards)<=6: raise ValueError('Choose up to six cards.')
+    result=[]; total=0
+    for card in cards:
+        if not isinstance(card,dict): raise ValueError('Invalid card.')
+        text=studio_text(card,'text',1000)
+        encoded=card.get('image')
+        if not isinstance(encoded,str) or len(encoded)>1000000: raise ValueError('Card image is too large.')
+        try:
+            raw=base64.b64decode(encoded,validate=True)
+            with Image.open(BytesIO(raw)) as im:
+                if im.format not in ('PNG','JPEG') or im.size not in ((540,960),(1080,1920)): raise ValueError('Invalid card image size.')
+                im=im.convert('RGB'); im.thumbnail((720,1280))
+                out=BytesIO(); im.save(out,format='JPEG',quality=85,optimize=True)
+                data=base64.b64encode(out.getvalue()).decode('ascii')
+        except (OSError,ValueError,TypeError) as e: raise ValueError('Invalid card image.') from e
+        total+=len(data)
+        if total>1500000: raise ValueError('Embedded cards exceed 1.5 MB. Use simpler images or fewer slides.')
+        result.append({'text':text,'image':data})
+    return result
+
+@app.post('/api/admin/content-studio/cards')
+def content_studio_cards():
+    if not social_enabled(): return error('Administrator only.',403)
+    try:
+        x=body(); ident=studio_text(x,'id',100); cards=studio_card_payload(x.get('cards'))
+        with db(DB) as c:
+            c.execute('BEGIN IMMEDIATE')
+            row=c.execute("SELECT payload FROM studio_items WHERE id=? AND kind='daily_marketing' AND owner='public_marketing'",(ident,)).fetchone()
+            if not row: return error('Post not found.',404)
+            payload=json.loads(row['payload'])
+            payload['cards']=cards
+            c.execute('UPDATE studio_items SET payload=? WHERE id=? AND kind=? AND owner=?',(json.dumps(payload,ensure_ascii=False),ident,'daily_marketing','public_marketing'))
+            c.commit()
+        return jsonify(ok=True,count=len(cards),cards=cards)
+    except (ValueError,TypeError) as e: return error(str(e),400)
+
+@app.get('/api/social-share/config')
+def social_share_config():
+    # JavaScript app key is intentionally public; never expose REST API or admin keys.
+    key=social_env('KAKAO_JAVASCRIPT_KEY')
+    return jsonify(kakao_key=key if re.fullmatch(r'[a-fA-F0-9]{32}',key) else '')
+
+def studio_video_table(c):
+    c.execute('CREATE TABLE IF NOT EXISTS studio_post_videos(post_id TEXT PRIMARY KEY, media BLOB NOT NULL)')
+
+@app.post('/api/admin/content-studio/attach-video')
+def content_studio_attach_video():
+    if not social_enabled(): return error('Administrator only.',403)
+    try:
+        x=body(); ident=studio_text(x,'id',100); value=x.get('video','')
+        if not isinstance(value,str) or len(value)>4266672: raise ValueError('Video exceeds 3.2 MB.')
+        raw=base64.b64decode(value,validate=True) if value else b''
+        if raw and (not 16<len(raw)<=3200000 or raw[4:8]!=b'ftyp'): raise ValueError('Choose an MP4 under 3.2 MB.')
+        with db(DB) as c:
+            studio_video_table(c); c.execute('BEGIN IMMEDIATE')
+            row=c.execute("SELECT payload FROM studio_items WHERE id=? AND kind='daily_marketing' AND owner='public_marketing'",(ident,)).fetchone()
+            if not row: return error('Post not found.',404)
+            payload=json.loads(row['payload'])
+            if raw: c.execute('INSERT OR REPLACE INTO studio_post_videos VALUES(?,?)',(ident,raw))
+            else: c.execute('DELETE FROM studio_post_videos WHERE post_id=?',(ident,))
+            payload['studio_video']=bool(raw)
+            c.execute("UPDATE studio_items SET payload=? WHERE id=? AND kind='daily_marketing' AND owner='public_marketing'",(json.dumps(payload,ensure_ascii=False),ident)); c.commit()
+        return jsonify(ok=True,studio_video=bool(raw))
+    except (ValueError,TypeError) as e: return error(str(e),400)
+
+@app.get('/api/studio/content-video/<ident>')
+def studio_content_video(ident):
+    if review_request() or session.get('review_scope') or len(ident)>100: return error('Not found.',404)
+    with db(DB) as c:
+        row=c.execute("SELECT payload FROM studio_items WHERE id=? AND kind='daily_marketing' AND owner='public_marketing'",(ident,)).fetchone()
+        if not row: return error('Not found.',404)
+        payload=json.loads(row['payload'])
+        if not payload.get('studio_video') or not (auth() or payload.get('published') is True): return error('Not found.',404)
+        studio_video_table(c); video=c.execute('SELECT media FROM studio_post_videos WHERE post_id=?',(ident,)).fetchone()
+        if not video: return error('Not found.',404)
+        from flask import send_file
+        resp=send_file(BytesIO(video['media']),mimetype='video/mp4',conditional=True,max_age=0)
+        resp.headers['Cache-Control']='private, no-store'; return resp
+
+def social_png(value,frame=False):
+    if not isinstance(value,str) or len(value)>4300000: raise ValueError('Image too large.')
+    raw=base64.b64decode(value,validate=True)
+    with Image.open(BytesIO(raw)) as im:
+        if frame:
+            if im.format not in ('PNG','JPEG') or im.size!=(540,960): raise ValueError('Expected a 540 × 960 PNG or JPEG slide.')
+        elif im.format!='PNG' or im.size not in ((540,960),(1080,1920)): raise ValueError('Expected a 540 × 960 or 1080 × 1920 PNG card.')
+        out=BytesIO(); im.convert('RGB').save(out,format='PNG'); return out.getvalue()
+
+# Online CC0 audio search. Query only Wikimedia's official API, never arbitrary URLs.
+# CC0 is a rights waiver, not a warranty of provenance or absence of third-party rights.
+from urllib.request import build_opener, HTTPRedirectHandler
+from html import unescape
+COMMONS_API='https://commons.wikimedia.org/w/api.php'
+COMMONS_CC0='https://creativecommons.org/publicdomain/zero/1.0/'
+COMMONS_AUDIO_FORMATS={'audio/ogg':'ogg','application/ogg':'ogg','audio/opus':'ogg','audio/mpeg':'mp3','audio/mp3':'mp3','audio/wav':'wav','audio/x-wav':'wav','audio/vnd.wave':'wav','audio/flac':'flac','audio/x-flac':'flac'}
+COMMONS_AUDIO_LIMIT=16*1024*1024
+class StudioNoRedirect(HTTPRedirectHandler):
+    def redirect_request(self,*args,**kwargs): return None
+
+def commons_read(url,limit,timeout=14):
+    u=urlsplit(url)
+    if u.scheme!='https' or u.hostname not in ('commons.wikimedia.org','upload.wikimedia.org') or u.netloc!=u.hostname or u.fragment: raise ValueError('Invalid music source.')
+    if u.hostname=='commons.wikimedia.org' and u.path!='/w/api.php': raise ValueError('Invalid music API path.')
+    if u.hostname=='upload.wikimedia.org' and (not u.path.startswith('/wikipedia/commons/') or u.query): raise ValueError('Invalid audio download path.')
+    agent='BlissfulEnglishStudio/1.0 (online CC0 music search; '+(BASE_URL or 'https://blissful-english.onrender.com')+')'
+    req=Request(url,headers={'User-Agent':agent,'Accept':'application/json' if u.hostname=='commons.wikimedia.org' else 'audio/*, application/ogg'})
+    try:
+        with build_opener(StudioNoRedirect()).open(req,timeout=timeout) as res:
+            declared=res.headers.get('Content-Length')
+            if declared and int(declared)>limit: raise ValueError('Online music file exceeds the size limit.')
+            data=res.read(limit+1)
+            if len(data)>limit: raise ValueError('Online music file exceeds the size limit.')
+            return data
+    except (OSError,ValueError) as exc:
+        if isinstance(exc,ValueError): raise
+        raise ValueError('Wikimedia music service is unavailable. Try again later or choose No music.') from None
+
+def commons_query(**kwargs):
+    try:
+        data=json.loads(commons_read(COMMONS_API+'?'+urlencode(dict(action='query',format='json',formatversion='2',**kwargs)),3000000))
+        if 'error' in data: raise ValueError('Wikimedia music search failed.')
+        pages=data.get('query',{}).get('pages',[])
+        return pages if isinstance(pages,list) else []
+    except (TypeError,AttributeError,json.JSONDecodeError): raise ValueError('Unexpected Wikimedia response.') from None
+
+class StudioMetadataText(HTMLParser):
+    def __init__(self): super().__init__(convert_charrefs=True); self.parts=[]
+    def handle_data(self,text): self.parts.append(text)
+
+def commons_plain(value,maxlen=250):
+    parser=StudioMetadataText(); parser.feed(str(value or '')); return ' '.join(' '.join(parser.parts).split())[:maxlen]
+
+def commons_track(page):
+    if page.get('ns')!=6 or type(page.get('pageid')) is not int or page.get('missing'): return None
+    info=(page.get('imageinfo') or [{}])[0]; md=info.get('extmetadata') or {}
+    def get(k): return commons_plain((md.get(k) or {}).get('value',''),500)
+    lic=urlsplit(get('LicenseUrl'))
+    # Strict CC0-only: exclude CC BY/SA, NC, ND, unknown licenses and region-specific PD marks.
+    if lic.scheme not in ('http','https') or lic.netloc!='creativecommons.org' or lic.path.rstrip('/')!='/publicdomain/zero/1.0' or get('LicenseShortName').casefold() not in ('cc0','cc0 1.0','cc0 1.0 universal'): return None
+    if get('Restrictions') or get('AttributionRequired').casefold() not in ('','false','0','no'): return None
+    mime=info.get('mime',''); url=info.get('url',''); u=urlsplit(url); size=info.get('size'); sha=info.get('sha1','')
+    if mime not in COMMONS_AUDIO_FORMATS or u.scheme!='https' or u.netloc!='upload.wikimedia.org' or not u.path.startswith('/wikipedia/commons/') or u.query or u.fragment: return None
+    if type(size) is not int or not 0<size<=COMMONS_AUDIO_LIMIT or not isinstance(sha,str) or not re.fullmatch(r'[0-9a-z]{31,40}',sha): return None
+    title=str(page.get('title',''))
+    if not title.startswith('File:'): return None
+    # Use the stable page-ID URL rather than trusting a returned description URL.
+    return {'id':page['pageid'],'title':commons_plain(title[5:],200),'artist':get('Artist')[:200] or 'See original file page','license':'CC0 1.0','license_url':COMMONS_CC0,'source':'https://commons.wikimedia.org/?curid='+str(page['pageid']),'url':url,'mime':mime,'size':size,'sha1':sha}
+
+COMMONS_INFO='url|mime|size|sha1|extmetadata'
+COMMONS_FIELDS='LicenseShortName|LicenseUrl|Restrictions|AttributionRequired|Artist'
+@app.get('/api/admin/content-studio/music-search')
+def content_studio_music_search():
+    if not social_enabled(): return error('Administrator only.',403)
+    if throttled('studio-music-search'): return error('Too many searches. Try again in a few minutes.',429)
+    try:
+        term=str(request.args.get('q','')).strip()[:80]
+        if not term: raise ValueError('Enter a music keyword.')
+        # Restrict search operators; keyword terms only. No URL or private content is sent.
+        term=' '.join(re.findall(r'[\w-]+',term,flags=re.UNICODE))
+        if not term: raise ValueError('Enter a music keyword.')
+        query=term+' filetype:audio hastemplate:CC-zero -pronunciation'
+        pages=commons_query(generator='search',gsrsearch=query,gsrnamespace=6,gsrlimit=40,prop='imageinfo',iiprop=COMMONS_INFO,iiextmetadatafilter=COMMONS_FIELDS,iiextmetadatalanguage='en')
+        tracks=[track for p in sorted(pages,key=lambda x:x.get('index',99999)) if (track:=commons_track(p))]
+        if not tracks:
+            # Fall back to a broad audio search; the same strict license checks still apply.
+            pages=commons_query(generator='search',gsrsearch=term+' filetype:audio -pronunciation',gsrnamespace=6,gsrlimit=40,prop='imageinfo',iiprop=COMMONS_INFO,iiextmetadatafilter=COMMONS_FIELDS,iiextmetadatalanguage='en')
+            tracks=[track for p in sorted(pages,key=lambda x:x.get('index',99999)) if (track:=commons_track(p))]
+        return jsonify(tracks=tracks[:16],provider='Wikimedia Commons',license='CC0 1.0')
+    except ValueError as e: return error(str(e),400)
+
+def commons_verified_track(ident,sha):
+    if type(ident) is not int or ident<=0 or not isinstance(sha,str) or not re.fullmatch(r'[0-9a-z]{31,40}',sha): raise ValueError('Select a track from the online music search.')
+    pages=commons_query(pageids=ident,prop='imageinfo',iiprop=COMMONS_INFO,iiextmetadatafilter=COMMONS_FIELDS,iiextmetadatalanguage='en')
+    track=commons_track(pages[0]) if pages else None
+    if not track or track['id']!=ident or track['sha1']!=sha: raise ValueError('The music license or file changed. Search again and review the source before selecting.')
+    return track
+
+def social_music(x,folder,ff):
+    track=x.get('music_track','none'); volume=x.get('music_volume',0.12)
+    if x.get('music'): raise ValueError('Choose an online CC0 track from the search results.')
+    if track=='none': return None,0.0,None
+    if track!='commons' or type(volume) not in (int,float) or not math.isfinite(volume) or not 0<=volume<=0.35: raise ValueError('Invalid background music settings.')
+    if x.get('music_rights_confirmed') is not True: raise ValueError('Review the original track page and confirm the rights before adding music.')
+    selected=commons_verified_track(x.get('music_id'),x.get('music_sha1'))
+    raw=commons_read(selected['url'],COMMONS_AUDIO_LIMIT,timeout=20)
+    # Recheck file integrity against Commons imageinfo. MediaWiki SHA-1 is normally base36.
+    digest=hashlib.sha1(raw).hexdigest(); expected=selected['sha1']
+    match=(digest==expected) if len(expected)==40 else (int(digest,16)==int(expected,36))
+    if not match or len(raw)!=selected['size']: raise ValueError('Audio file changed during download. Search again.')
+    audio=folder/'online_music_source'; audio.write_bytes(raw); path=folder/'music.wav'
+    # Bound decode time, decoded length and protocols; no playlists or network lookups in FFmpeg.
+    subprocess.run([ff,'-hide_banner','-loglevel','error','-protocol_whitelist','file,pipe','-f',COMMONS_AUDIO_FORMATS[selected['mime']],'-i',str(audio),'-map','0:a:0','-vn','-t','180','-ac','1','-ar','24000','-c:a','pcm_s16le','-y',str(path)],check=True,timeout=30,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+    with wave.open(str(path),'rb') as w:
+        if w.getnframes()<24000: raise ValueError('Choose a music recording of at least one second.')
+    credit={k:selected[k] for k in ('title','artist','license','license_url','source','sha1')}; credit['checked_at']=datetime.now(timezone.utc).isoformat(); credit['editing']='Background audio trimmed/looped and mixed into video.'
+    return path,float(volume),credit
+
+def studio_slide_seconds(x,count):
+    raw=x.get('slide_seconds')
+    if raw is None: return [66/count]*count
+    if not isinstance(raw,list) or len(raw)!=count: raise ValueError('Set a duration for every slide.')
+    if any(type(v) not in (int,float) or not math.isfinite(v) or not 1<=v<=60 for v in raw): raise ValueError('Each slide must be 1–60 seconds.')
+    if sum(raw)>180: raise ValueError('Total video duration must not exceed 180 seconds.')
+    return [float(v) for v in raw]
+
+@app.post('/api/admin/content-studio/video')
+def content_studio_video():
+    if not social_enabled(): return error('Administrator only.',403)
+    if throttled('social-video'): return error('Too many video requests.',429)
+    try:
+        x=body(); social_post(x.get('id'),draft=True); frames=x.get('frames')
+        if not isinstance(frames,list) or not 3<=len(frames)<=6: raise ValueError('Choose 3–6 slides.')
+        ff=social_ffmpeg()
+        if not ff: return error('FFmpeg is not installed on this server. Use the image export or upload your own MP4.',503)
+        with tempfile.TemporaryDirectory() as d:
+            folder=Path(d); durations=[]; audio_args=[]; seconds=studio_slide_seconds(x,len(frames)); total_duration=sum(seconds)
+            music_path,music_volume,music_credit=social_music(x,folder,ff)
+            voice=x.get('voice','silent'); narration=x.get('narration',[])
+            extend=x.get('auto_extend',True)
+            if type(extend) is not bool: raise ValueError('Invalid narration timing option.')
+            if voice!='silent':
+                if x.get('consent') is not True: return error('Confirm sending narration to Azure.',403)
+                options=tts_options(x)
+                if not isinstance(narration,list) or len(narration)!=len(frames) or any(not isinstance(t,str) or len(t)>350 for t in narration): raise ValueError('Narration must match slides (max 350 characters each).')
+                tts_reserve('teacher',sum(len(t) for t in narration))
+                tracks=[]
+                for i,t in enumerate(narration):
+                    raw=tts_audio(t,options) if t.strip() else None
+                    if raw:
+                        with wave.open(BytesIO(raw),'rb') as w: data=w.readframes(w.getnframes())
+                    else: data=b''
+                    tracks.append(data)
+                    minimum=len(data)/48000+0.7 if data else 0
+                    if minimum>seconds[i]:
+                        if not extend: raise ValueError(f'Slide {i+1}: narration needs at least {math.ceil(minimum)} seconds. Increase the duration or enable auto-extend.')
+                        seconds[i]=minimum
+                total_duration=sum(seconds)
+                if total_duration>180: raise ValueError('Narration exceeds 3 minutes. Shorten the script.')
+                with wave.open(str(folder/'narration.wav'),'wb') as w:
+                    w.setparams((1,2,24000,0,'NONE','not compressed'))
+                    for data,sec in zip(tracks,seconds): w.writeframes(data+b'\0'*(max(0,round(sec*24000)-len(data)//2)*2))
+                audio_args=['-i',str(folder/'narration.wav'),'-c:a','aac','-b:a','48k']
+            for i,f in enumerate(frames):
+                (folder/f'{i}.png').write_bytes(social_png(f,frame=True)); durations.extend([f"file '{i}.png'",f'duration {seconds[i]:.6f}'])
+            durations.append(f"file '{len(frames)-1}.png'"); (folder/'slides.txt').write_text('\n'.join(durations))
+            out=folder/'clip.mp4'
+            # Mix licensed background music under narration (or play music alone). Loop and fade.
+            inputs=audio_args[:2]; audio_codec=audio_args[2:]; audio_map=[]
+            if music_path:
+                music_index=2 if audio_args else 1
+                inputs+=['-stream_loop','-1','-i',str(music_path)]
+                fade_start=max(0,total_duration-1.5)
+                chain=f'[{music_index}:a]volume={music_volume:.3f},afade=t=in:st=0:d=0.6,afade=t=out:st={fade_start:.3f}:d=1.5[bgm]'
+                if audio_args: chain+=';[1:a][bgm]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95[aout]'
+                else: chain+=';[bgm]anull[aout]'
+                audio_codec=['-filter_complex',chain,'-c:a','aac','-b:a','48k']; audio_map=['-map','0:v:0','-map','[aout]']
+            elif audio_args: audio_map=['-map','0:v:0','-map','1:a:0']
+            # Maintain the existing 3.2 MB direct publishing limit with adaptive bitrate when needed.
+            cmd=[ff,'-hide_banner','-loglevel','error','-f','concat','-safe','1','-i',str(folder/'slides.txt'),*inputs,'-t',str(total_duration),'-vf','fps=15,format=yuv420p','-c:v','libx264','-threads','2','-preset','ultrafast','-crf','26',*audio_codec,*audio_map,'-metadata','copyright=Blissful English Studio. Original studio material only.','-metadata','comment='+('Original studio content; original-link sharing permitted. Music: '+music_credit['title']+' | '+music_credit['artist']+' | CC0 1.0 | '+music_credit['source']+' | '+music_credit['license_url']+' | '+music_credit['editing'] if music_credit else 'Original studio content; original-link sharing permitted.'),'-movflags','+faststart','-y',str(out)]
+            subprocess.run(cmd,check=True,timeout=60,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+            if out.stat().st_size>3200000:
+                budget=max(45,int(2900000*8/total_duration/1000)-(48 if audio_args or music_path else 0))
+                # Two-pass encoding is unnecessary for static slides; a constrained bitrate provides a compact retry.
+                i=cmd.index('-crf'); cmd[i:i+2]=['-b:v',str(budget)+'k','-maxrate',str(budget)+'k','-bufsize',str(budget*2)+'k']
+                subprocess.run(cmd,check=True,timeout=60,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+            if out.stat().st_size>3200000: return error('Video exceeds the current upload limit.',413)
+            return Response(out.read_bytes(),mimetype='video/mp4',headers={'X-Studio-Slide-Seconds':json.dumps([round(v,2) for v in seconds]),'X-Studio-Music-Credit':quote(json.dumps(music_credit,ensure_ascii=False),safe='') if music_credit else ''})
+    except ValueError as e: return error(str(e),400)
+    except (TypeError,OSError,wave.Error,EOFError,subprocess.SubprocessError): return error('Video generation failed. Check Azure, slides and FFmpeg installation.',400)
+
+def social_buffer(channel,caption,media,kind,mode,due,title="",ai_generated=False):
+    key=social_env('BUFFER_API_KEY'); org=social_env('BUFFER_ORGANIZATION_ID')
+    headers={'Authorization':'Bearer '+key}
+    assets=[]
+    if media:
+        b64=lambda x:base64.b64encode(x.encode()).decode()
+        filename='blissful.'+('mp4' if kind=='video' else 'png')
+        asset=social_http('https://uploads.buffer.com/uploads',media,{**headers,'Tus-Resumable':'1.0.0','Content-Type':'application/offset+octet-stream','Upload-Length':str(len(media)),'Upload-Metadata':'filename '+b64(filename)+',organizationId '+b64(org)})
+        if asset.get('status')!='ready' or not asset.get('id'): raise ValueError('Buffer media was not ready.')
+        assets=[{kind:{'id':asset['id']}}]
+    inp=dict(channelId=social_env('BUFFER_'+channel.upper()+'_CHANNEL_ID'),text=caption,assets=assets,schedulingType='automatic',mode=mode,needsApproval=False,tagIds=[])
+    if due: inp['dueAt']=due
+    if channel=='instagram': inp['metadata']={'instagram':{'type':'reel' if kind=='video' else 'post','shouldShareToFeed':True}}
+    if channel=='youtube': inp['metadata']={'youtube':{'title':str(title)[:100],'categoryId':'27','privacy':'public','madeForKids':False,'isAiGenerated':bool(ai_generated)}}
+    if channel=='tiktok': inp['metadata']={'tiktok':{'isBrandOrganic':True,'isAiGenerated':bool(ai_generated)}}
+    q='mutation($input: CreatePostInput!){createPost(input:$input){... on PostActionSuccess{post{id dueAt status}} ... on MutationError{message}}}'
+    res=social_http('https://api.buffer.com',json.dumps({'query':q,'variables':{'input':inp}}).encode(),{**headers,'Content-Type':'application/json'})
+    p=(res.get('data') or {}).get('createPost') or {}
+    if not p.get('post'): raise ValueError('Buffer did not accept the post. Check your Buffer account and channel settings.')
+    return {'id':p['post']['id'],'status':p['post'].get('status','accepted'),'due_at':p['post'].get('dueAt')}
+
+def social_youtube(title,caption,video,due):
+    token=social_http('https://oauth2.googleapis.com/token',urlencode({'client_id':social_env('YOUTUBE_CLIENT_ID'),'client_secret':social_env('YOUTUBE_CLIENT_SECRET'),'refresh_token':social_env('YOUTUBE_REFRESH_TOKEN'),'grant_type':'refresh_token'}).encode(),{'Content-Type':'application/x-www-form-urlencoded'})['access_token']
+    status={'privacyStatus':'private' if due else 'public','selfDeclaredMadeForKids':False}
+    if due: status['publishAt']=due
+    meta=json.dumps({'snippet':{'title':title[:100],'description':caption,'categoryId':'27'},'status':status},ensure_ascii=False).encode()
+    b=secrets.token_hex(24); boundary=b.encode()
+    payload=b'--'+boundary+b'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n'+meta+b'\r\n--'+boundary+b'\r\nContent-Type: video/mp4\r\n\r\n'+video+b'\r\n--'+boundary+b'--\r\n'
+    r=social_http('https://www.googleapis.com/upload/youtube/v3/videos?uploadType=multipart&part=snippet,status',payload,{'Authorization':'Bearer '+token,'Content-Type':'multipart/related; boundary='+b},90)
+    if not r.get('id'): raise ValueError('YouTube did not return a video ID.')
+    return {'id':r['id'],'status':r.get('status',{}).get('privacyStatus','accepted')}
+
+@app.post('/api/admin/content-studio/publish')
+def content_studio_publish():
+    if not social_enabled(): return error('Administrator only.',403)
+    try:
+        x=body(); post=social_post(x.get('id')); ch=x.get('channel'); mode=x.get('mode'); caption=x.get('caption'); kind=x.get('kind',''); due=None
+        if ch not in SOCIAL_CHANNELS or not social_config()[ch]: raise ValueError('Connect the selected channel first.')
+        if mode not in ('shareNow','customScheduled','addToQueue'): raise ValueError('Invalid publication mode.')
+        if mode=='customScheduled':
+            dt=datetime.fromisoformat(str(x.get('due','')).replace('Z','+00:00'))
+            if not dt.tzinfo or dt<=datetime.now(timezone.utc)+timedelta(minutes=5): raise ValueError('Choose a time at least five minutes ahead.')
+            due=dt.astimezone(timezone.utc).isoformat().replace('+00:00','Z')
+        if not isinstance(caption,str) or not caption.strip() or len(caption)>{'threads':500,'instagram':2200,'tiktok':2200,'youtube':5000}[ch]: raise ValueError('Caption is empty or too long.')
+        if ch in ('tiktok','youtube') and kind!='video' or ch=='instagram' and kind not in ('image','video') or ch=='threads' and kind not in ('','image','video'): raise ValueError('Choose the required media.')
+        media=None
+        if kind=='image': media=social_png(x.get('media'))
+        if kind=='video':
+            media=base64.b64decode(x.get('media',''),validate=True)
+            if not 16<len(media)<=3200000 or media[4:8]!=b'ftyp': raise ValueError('Choose an MP4 under 3.2 MB.')
+        # Persistent per-post/channel reservation; ambiguous network failures require manual checking, not automatic re-posting.
+        with db(DB) as c:
+            c.execute('CREATE TABLE IF NOT EXISTS social_publications(post_id TEXT NOT NULL,channel TEXT NOT NULL,status TEXT NOT NULL,remote_id TEXT,created REAL NOT NULL,PRIMARY KEY(post_id,channel))')
+            if not c.execute('INSERT OR IGNORE INTO social_publications VALUES(?,?,?,?,?)',(post['id'],ch,'sending',None,time.time())).rowcount: return error('Already submitted or pending verification. Check the external channel before reposting.',409)
+        try:
+            result=social_buffer(ch,caption,media,kind,mode,due,post['title'],x.get('ai_generated') is True)
+        except Exception:
+            with db(DB) as c: c.execute("UPDATE social_publications SET status='check_external' WHERE post_id=? AND channel=?",(post['id'],ch))
+            return error('External submission not confirmed. Check the SNS/Buffer dashboard before retrying; no automatic retry was made.',502)
+        with db(DB) as c: c.execute('UPDATE social_publications SET status=?,remote_id=? WHERE post_id=? AND channel=?',('accepted',result['id'],post['id'],ch))
+        return jsonify(result)
+    except (ValueError,TypeError,KeyError,OverflowError) as e: return error(str(e))
+
 
 if __name__=='__main__': app.run(host='127.0.0.1',port=int(os.environ.get('PORT','5000')),debug=False)
