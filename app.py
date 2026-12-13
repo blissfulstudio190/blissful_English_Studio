@@ -2356,6 +2356,45 @@ def teacher_question_push():
         c.execute('INSERT OR REPLACE INTO push_subscriptions VALUES(?,?,?,?,?)',(endpoint,TEACHER_PUSH_OWNER,keys['p256dh'],keys['auth'],time.time()));c.commit()
         return jsonify(ok=True)
 
+@app.route('/api/studio/direct-messages', methods=['GET','POST'])
+def direct_messages():
+    if review_request(): return error('Unavailable in review mode.',403)
+    try:
+        with db() as c:
+            teacher=auth(); a=student(c)
+            if not teacher and (not a or a['guest_trial']): return error('Member sign-in required.',403)
+            if request.method=='POST': c.execute('BEGIN IMMEDIATE')
+            x=body() if request.method=='POST' else request.args
+            owner=studio_text(x,'owner',100,False) if teacher else a['id']
+            if teacher and not owner and request.method=='GET':
+                names=admin_student_display_names(c)
+                return jsonify(students=[dict(id=r['id'],name=names.get(r['id'],r['name']),username=r['username'] or '',unread=sum(1 for m in studio_read(c,'direct_message',r['id']) if m.get('sender')=='student' and not m.get('teacher_read'))) for r in c.execute("SELECT id,name,username FROM students WHERE verified=1 AND id NOT LIKE 'trial%' ORDER BY name")])
+            target=c.execute("SELECT id FROM students WHERE id=? AND verified=1 AND id NOT LIKE 'trial%'",(owner,)).fetchone()
+            if not target: return error('Student not found.',404)
+            messages=studio_read(c,'direct_message',owner)
+            if request.method=='POST':
+                if x.get('action')=='send':
+                    text=studio_text(x,'text',3000)
+                    if not teacher and not messages: return error('No conversation yet.',409)
+                    if len(messages)>=2000: return error('Conversation limit reached.',409)
+                    if throttled('direct_message'): return error('Please try again later.',429)
+                    studio_save(c,'direct_message',owner,dict(text=text,sender='teacher' if teacher else 'student',teacher_read=teacher,student_read=not teacher))
+                elif x.get('action')=='read':
+                    field='teacher_read' if teacher else 'student_read'
+                    ids=x.get('ids',[])
+                    if not isinstance(ids,list) or len(ids)>2000 or not all(isinstance(i,str) for i in ids): return error('Invalid message IDs.')
+                    for m in messages:
+                        if m['id'] in ids and m.get('sender')==('student' if teacher else 'teacher') and not m.get(field):
+                            payload={k:v for k,v in m.items() if k not in ('id','kind','owner','created')}
+                            payload[field]=True
+                            studio_save(c,'direct_message',owner,payload,m['id'])
+                else: return error('Invalid action.')
+                c.commit()
+                return jsonify(ok=True)
+            return jsonify(messages=sorted(messages,key=lambda m:(m['created'],m['id'])))
+    except (ValueError,TypeError,KeyError) as e: return error(str(e))
+
+
 @app.get('/api/studio/note-inbox')
 def note_inbox():
     if not auth(): return error('Teacher sign-in required.',403)
@@ -2552,7 +2591,7 @@ def studio_workspace():
     with db() as c:
         a=student(c); teacher=auth()
         if not a and not teacher: return error('Sign in first.',401)
-        items=[r for r in studio_read(c,owner=None if teacher else a['id']) if r['kind'] not in ('message','wait','daily_marketing','note_question','review_gift','lesson_material','customer_enquiry') and not (teacher and r['kind'] in ('vocab','scrap','lesson_annotation')) and not (not teacher and r['kind'] in ('teacher_lesson_note','learning_goal','teacher_profile_note','teacher_level_history'))]; expire(c)
+        items=[r for r in studio_read(c,owner=None if teacher else a['id']) if r['kind'] not in ('message','wait','daily_marketing','note_question','review_gift','lesson_material','customer_enquiry','direct_message') and not (teacher and r['kind'] in ('vocab','scrap','lesson_annotation')) and not (not teacher and r['kind'] in ('teacher_lesson_note','learning_goal','teacher_profile_note','teacher_level_history'))]; expire(c)
         items=[note_display_metadata(c,r) if r['kind']=='note' else r for r in items]
         for r in items:
             if r['kind']=='scrap' and str(r.get('post_id','')).startswith('daily:'):
