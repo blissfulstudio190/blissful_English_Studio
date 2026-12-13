@@ -98,6 +98,9 @@ SOLAPI_READY=bool(SOLAPI_API_KEY and SOLAPI_API_SECRET and re.fullmatch(r'0[0-9]
 SMS_HOURLY_LIMIT=10
 SMS_DAILY_LIMIT=50  # Rolling 24-hour cap across all recipients, including failed sends.
 GUEST_TRIAL_ENABLED=os.environ.get('GUEST_TRIAL_ENABLED')=='1' and bool(SOLAPI_READY and SESSION_KEY and len(SESSION_KEY)>=32)
+# Temporary signup-only SMS pause. Set to 1 in Render when SMS is ready.
+# Never treat an unverified phone as verified or claim a guest's records.
+SIGNUP_PHONE_VERIFICATION_REQUIRED=os.environ.get('SIGNUP_PHONE_VERIFICATION_REQUIRED','0')=='1'
 ATTEMPTS=defaultdict(deque)
 def throttled(kind):
     q=ATTEMPTS[(kind,request.remote_addr)]; t=time.monotonic()
@@ -871,6 +874,17 @@ def set_public_id():
     except ValueError as e: return error(str(e))
     except sqlite3.IntegrityError: return error('이미 사용 중인 아이디입니다.',409)
 
+@app.post('/api/student/signup-username-check')
+def signup_username_check():
+    if review_request(): return error('심사용 화면에서는 이용할 수 없습니다.',403)
+    if throttled('signup-username'): return error('잠시 후 다시 확인해 주세요.',429)
+    with db() as c:
+        if not signup_grant(c): return error('먼저 이메일 인증을 완료해 주세요.',403)
+        try: username=validate_username(body().get('username'))
+        except ValueError as e: return error(str(e))
+        taken=bool(c.execute('SELECT 1 FROM students WHERE username=? COLLATE NOCASE',(username,)).fetchone() or c.execute('SELECT 1 FROM teacher_identity WHERE username=? COLLATE NOCASE',(username,)).fetchone())
+        return jsonify(available=not taken)
+
 @app.post('/api/student/register')
 def register():
     if throttled('registration'): return error('Too many attempts. Try again in five minutes.',429)
@@ -893,12 +907,16 @@ def register():
             if c.execute('SELECT 1 FROM students WHERE email=?',(email,)).fetchone():
                 c.rollback();return error('이미 가입하셨습니다. 로그인해 주세요.',409)
             if c.execute('SELECT 1 FROM students WHERE username=? COLLATE NOCASE',(username,)).fetchone() or c.execute('SELECT 1 FROM teacher_identity WHERE username=? COLLATE NOCASE',(username,)).fetchone(): return error('이미 사용 중인 아이디입니다.',409)
-            problem=verify_link_code(c,x,phone,'signup',grant['digest'])
-            if problem: return error(problem,403)
+            if SIGNUP_PHONE_VERIFICATION_REQUIRED:
+                problem=verify_link_code(c,x,phone,'signup',grant['digest'])
+                if problem: return error(problem,403)
             c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version,consented_at,username,birth_date) VALUES(?,?,?,?,?,?,?,?,?,?,?)',(ident,name,email,phone,hashed,now().timestamp(),1,POLICY_VERSION,time.time(),username,birthday))
             c.execute("UPDATE students SET speech_voice='female2' WHERE id=?",(ident,))
             c.execute('UPDATE students SET '+','.join(k+'=CASE WHEN '+k+'_email=1 OR '+k+'_push=1 OR '+k+'_web=1 THEN 1 ELSE 0 END' for k in NOTIFICATION_KINDS)+' WHERE id=?',(ident,))
-            claim_verified_phone(c,ident,phone,name,email)
+            if SIGNUP_PHONE_VERIFICATION_REQUIRED:
+                claim_verified_phone(c,ident,phone,name,email)
+            else:
+                c.execute('UPDATE students SET phone_verified=0 WHERE id=?',(ident,))
             c.execute('DELETE FROM signup_tokens WHERE email=?',(email,));c.commit()
     except ValueError as e: return error(str(e),409)
     except sqlite3.IntegrityError: return error('Unable to create account. Try signing in or contact your teacher.',409)
@@ -911,7 +929,7 @@ def student_login():
     x=body();email=str(x.get('email','')).strip().lower();password=x.get('password')
     with db() as c:
         r=c.execute('SELECT * FROM students WHERE email=?',(email,)).fetchone()
-        if not r or r['id'].startswith('trialguest_') or not password_matches(password,r['password_hash']): return error('Incorrect email or password. If you have not registered, select Create account first.',401)
+        if not r or r['id'].startswith('trialguest_') or not password_matches(password,r['password_hash']): return error('이메일 또는 비밀번호가 올바르지 않습니다. 아직 가입하지 않으셨다면 먼저 회원가입을 해 주세요.',401)
         if not r['verified']: return error('Please select Create account first and verify your email before signing in.',403)
         set_student(r['id'],r['session_version'])
         return jsonify(student=dict(student(c)))
@@ -1462,7 +1480,7 @@ body *::placeholder, body input::file-selector-button {
 @app.get('/api/config')
 def config():
     if review_request(): return jsonify(demo=False,test=True,clientKey=REVIEW_CLIENT if REVIEW_CHECKOUT else '',checkoutEnabled=REVIEW_CHECKOUT,emailEnabled=False,public=False,policyVersion=POLICY_VERSION,contact=BUSINESS['BUSINESS_EMAIL'],review=True,business=public_business_details())
-    return jsonify(guestTrialEnabled=GUEST_TRIAL_ENABLED,demo=DEMO,test=CLIENT.startswith('test_'),clientKey=CLIENT,checkoutEnabled=not DEMO,emailEnabled=MAIL_READY,notificationsEnabled=notification_ready(),pushEnabled=push_ready(),pushPublicKey=VAPID_PUBLIC if push_ready() else '',public=PUBLIC,policyVersion=POLICY_VERSION,contact=CONTACT,business=public_business_details())
+    return jsonify(signupPhoneVerificationRequired=SIGNUP_PHONE_VERIFICATION_REQUIRED,guestTrialEnabled=GUEST_TRIAL_ENABLED,demo=DEMO,test=CLIENT.startswith('test_'),clientKey=CLIENT,checkoutEnabled=not DEMO,emailEnabled=MAIL_READY,notificationsEnabled=notification_ready(),pushEnabled=push_ready(),pushPublicKey=VAPID_PUBLIC if push_ready() else '',public=PUBLIC,policyVersion=POLICY_VERSION,contact=CONTACT,business=public_business_details())
 # The frontend treats demo=true as a simulated booking, so test API keys must use checkout mode.
 @app.get('/api/slots')
 def get_slots():
@@ -2965,7 +2983,7 @@ def dispatch_notifications():
 
 # Public, server-rendered search pages. Do not expose staging APIs or reviewer data.
 SEO_ENDPOINTS = frozenset(('seo_sitemap','seo_robots','seo_rss','seo_archive','seo_article','seo_about'))
-SEO_TITLE = '영등포구청역 영어회화 블리스풀 스튜디오 | 방배역 영어회화'
+SEO_TITLE = '재밌는 영어로의 대화 블리스풀 영어 스튜디오'
 SEO_DESCRIPTION = '영등포구청역·방배동 대면 영어회화 및 온라인 화상 영어회화. 토론토대학·런던대학 졸업, TESOL 자격을 갖춘 Karen의 성인 1:1 개인 수업. 일상 영어회화, 비즈니스 영어, OPIc(오픽), TOEIC Speaking(토익스피킹) 대비.'
 SEO_SECTIONS = {'beatitudes':'The Beatitudes','student-board':'Student Board'}
 SEO_FOOTER = ''
