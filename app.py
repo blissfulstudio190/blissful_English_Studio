@@ -175,6 +175,8 @@ def init_schema(database):
     if 'student_id' not in [r['name'] for r in c.execute('PRAGMA table_info(bookings)')]: c.execute('ALTER TABLE bookings ADD COLUMN student_id TEXT')
     c.execute('CREATE INDEX IF NOT EXISTS by_student ON bookings(student_id)')
     c.execute('CREATE TABLE IF NOT EXISTS student_calendar_subscriptions(owner TEXT PRIMARY KEY, nonce TEXT UNIQUE NOT NULL)')
+    c.execute('CREATE TABLE IF NOT EXISTS lesson_note_drafts(id INTEGER PRIMARY KEY AUTOINCREMENT, owner TEXT NOT NULL, booking TEXT NOT NULL, payload TEXT NOT NULL, updated REAL NOT NULL)')
+    c.execute('CREATE INDEX IF NOT EXISTS lesson_note_draft_owner ON lesson_note_drafts(owner,booking,id DESC)')
     c.execute('CREATE TABLE IF NOT EXISTS withdrawn_students(id TEXT PRIMARY KEY, name TEXT NOT NULL, withdrawn_at REAL NOT NULL, reason TEXT NOT NULL, detail TEXT NOT NULL)')
     c.execute('CREATE INDEX IF NOT EXISTS withdrawn_students_date ON withdrawn_students(withdrawn_at DESC)')
     c.execute('CREATE TABLE IF NOT EXISTS learning_garden(owner TEXT NOT NULL, day TEXT NOT NULL, activity TEXT NOT NULL, item_hash TEXT NOT NULL, PRIMARY KEY(owner,day,activity,item_hash))')
@@ -1003,6 +1005,7 @@ def claim_verified_phone(c, ident, phone, name, email):
         c.execute('UPDATE pass_adjustments SET student_id=? WHERE student_id=?',(ident,old))
         c.execute('DELETE FROM account_tokens WHERE student_id=?',(old,))
         c.execute('DELETE FROM referral_codes WHERE student_id=?',(old,))
+        c.execute('DELETE FROM lesson_note_drafts WHERE owner=?',(old,))
         c.execute('DELETE FROM student_calendar_subscriptions WHERE owner=?',(old,))
         c.execute('DELETE FROM students WHERE id=?',(old,))
         c.execute('UPDATE trial_guest_phones SET student_id=? WHERE phone=?',(ident,phone))
@@ -1407,6 +1410,7 @@ def student_withdraw():
         c.execute("UPDATE pass_adjustments SET reason='Account closed' WHERE student_id=?",(ident,))
         c.execute('DELETE FROM referral_codes WHERE student_id=?',(ident,))
         c.execute('DELETE FROM push_subscriptions WHERE student_id=?',(ident,))
+        c.execute('DELETE FROM lesson_note_drafts WHERE owner=?',(ident,))
         c.execute('DELETE FROM student_calendar_subscriptions WHERE owner=?',(ident,))
         c.execute('DELETE FROM students WHERE id=?',(ident,))
         c.commit()
@@ -2271,6 +2275,48 @@ def student_certificates():
         minutes=sum(row['duration'] for row in lessons if row['attended'])
         return result(**common,scheduled=len(lessons),attended=attended,absent=len(lessons)-attended,minutes=minutes,rate=round(attended*100/len(lessons),1) if lessons else None,split=any(row['share']<1 for row in lessons))
 
+
+@app.post('/api/admin/lesson-note-draft')
+def admin_lesson_note_draft():
+    if not auth(): return error('관리자 로그인 후 이용해 주세요.',403)
+    try:
+        x=body(); action=x.get('action','get')
+        if action not in ('get','save','version'): return error('Invalid draft action.',400)
+        owner=studio_text(x,'owner',100); booking=studio_text(x,'booking',100)
+        with db(DB) as c:
+            c.execute('BEGIN IMMEDIATE')
+            if not c.execute('SELECT 1 FROM students WHERE id=?',(owner,)).fetchone(): return error('Student not found.',404)
+            valid=c.execute("SELECT 1 FROM bookings WHERE id=? AND student_id=? AND status IN ('paid','demo','no_show','cancelled')",(booking,owner)).fetchone()
+            if not valid and not any(n.get('historical') is True and n.get('booking')==booking for n in studio_read(c,'note',owner)): return error('Lesson not found.',404)
+            c.execute('DELETE FROM lesson_note_drafts WHERE updated<?',(time.time()-30*86400,))
+            latest=c.execute('SELECT id,payload,updated FROM lesson_note_drafts WHERE owner=? AND booking=? ORDER BY id DESC LIMIT 1',(owner,booking)).fetchone()
+            current=latest['id'] if latest else 0
+            if action=='save':
+                if type(x.get('expected')) is not int or x['expected']!=current: return error('다른 창의 초안이 변경되었습니다. 수정 기록을 확인해 주세요.',409)
+                draft=x.get('draft')
+                if not isinstance(draft,dict): return error('Invalid draft.',400)
+                data={k:studio_text(draft,k,n,required=False) for k,n in [('title',160),('text',8000),('hw_previous',4000),('hw_today',4000)]}
+                data['rich']=clean_rich(draft.get('rich'))
+                payload=json.dumps(data,ensure_ascii=False)
+                if not latest or payload!=latest['payload']:
+                    current=c.execute('INSERT INTO lesson_note_drafts(owner,booking,payload,updated) VALUES(?,?,?,?)',(owner,booking,payload,time.time())).lastrowid
+                    c.execute('DELETE FROM lesson_note_drafts WHERE owner=? AND booking=? AND id NOT IN (SELECT id FROM lesson_note_drafts WHERE owner=? AND booking=? ORDER BY id DESC LIMIT 5)',(owner,booking,owner,booking))
+                latest=c.execute('SELECT id,payload,updated FROM lesson_note_drafts WHERE id=?',(current,)).fetchone()
+            elif action=='version':
+                revision=x.get('version')
+                if type(revision) is not int: return error('Invalid version.',400)
+                row=c.execute('SELECT id,payload,updated FROM lesson_note_drafts WHERE id=? AND owner=? AND booking=?',(revision,owner,booking)).fetchone()
+                if not row: return error('초안 기록이 없습니다.',404)
+                c.commit()
+                response=jsonify(version=row['id'],draft=json.loads(row['payload']),updated=row['updated'])
+                response.headers['Cache-Control']='private, no-store'
+                return response
+            history=[dict(z) for z in c.execute('SELECT id,updated FROM lesson_note_drafts WHERE owner=? AND booking=? ORDER BY id DESC',(owner,booking))]
+            c.commit()
+            response=jsonify(version=current,draft=json.loads(latest['payload']) if latest else None,history=history)
+            response.headers['Cache-Control']='private, no-store'
+            return response
+    except (ValueError,TypeError): return error('초안 내용을 확인해 주세요.',400)
 
 def calendar_subscription_signature(nonce):
     return hmac.new(SESSION_KEY.encode(),('student-calendar-v1:'+nonce).encode(),hashlib.sha256).hexdigest()
@@ -3608,6 +3654,7 @@ def studio_action():
                 c.execute("DELETE FROM studio_items WHERE id=? AND owner=? AND kind='vocab'",(ident,owner))
             elif act=='historical_note' and teacher:
                 save_historical_note(c,owner,target['name'],x)
+                if x.get('booking'): c.execute('DELETE FROM lesson_note_drafts WHERE owner=? AND booking=?',(owner,x['booking']))
             elif act=='teacher_lesson_note' and teacher:
                 ident=studio_text(x,'booking',100)
                 b=c.execute("SELECT id FROM bookings WHERE id=? AND student_id=? AND status IN ('paid','demo','no_show','cancelled')",(ident,owner)).fetchone()
@@ -3643,6 +3690,7 @@ def studio_action():
                 old=next((r for r in studio_read(c,'note',owner) if r['booking']==ident),None)
                 if not b or (b['status'] not in ('paid','demo') and not old): raise ValueError('Choose a valid lesson.')
                 note_id=studio_save(c,'note',owner,{'booking':ident,'title':studio_text(x,'title',160,required=False) or (old or {}).get('title') or default_lesson_note_title(target['name'], b['date']),'text':studio_text(x,'text',8000,required=False),'rich':clean_rich(x.get('rich')),'attachment':studio_attachment(x) or (old or {}).get('attachment'),'student_name':target['name'],'lesson_date':b['date'],'hw_previous':studio_text(x,'hw_previous',4000,required=False) if 'hw_previous' in x else (old or {}).get('hw_previous',''),'hw_today':studio_text(x,'hw_today',4000,required=False) if 'hw_today' in x else (old or {}).get('hw_today','')},old['id'] if old else None)
+                c.execute('DELETE FROM lesson_note_drafts WHERE owner=? AND booking=?',(owner,ident))
                 if not old: queue_content_notification(c,'lesson_note_notice',note_id,owner)
             elif act=='manual' and teacher:
                 d=parse_date(x.get('date','')); n=int(x.get('duration',0)); s=x.get('start',''); t=mins(s)
