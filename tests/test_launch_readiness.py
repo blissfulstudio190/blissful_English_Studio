@@ -201,6 +201,36 @@ class LaunchReadiness(unittest.TestCase):
         self.assertNotIn("beforeinstallprompt',e=>e.preventDefault()",page)
 
 
+    def test_review_mode_home_screen_public_branding_only(self):
+        import io
+        from PIL import Image
+        client=self.studio.app.test_client()
+        with patch.multiple(self.studio,REVIEW_MODE=True,STAGING=True,REVIEW_ENABLED=False):
+            root=client.get('/')
+            self.assertEqual(root.status_code,200)
+            self.assertIn('<title>'+self.studio.SEO_TITLE+'</title>',root.get_data(as_text=True))
+            for path in ('/home-screen','/?shortcut=1'):
+                response=client.get(path)
+                self.assertEqual(response.status_code,200)
+                page=response.get_data(as_text=True)
+                self.assertIn('<title>Blissful Studio</title>',page[:2048])
+                self.assertIn('href="/blissful-studio-icon-192.png"',page[:2048])
+                self.assertIn('noindex',response.headers.get('X-Robots-Tag',''))
+                self.assertIn('정식 오픈 준비 중입니다',page)
+                self.assertNotIn('id="adminLogin"',page)
+            for variant,size in [('180',180),('192',192),('512',512),('512-maskable',512)]:
+                response=client.get('/blissful-studio-icon-'+variant+'.png')
+                self.assertEqual(response.status_code,200)
+                self.assertEqual(response.mimetype,'image/png')
+                with Image.open(io.BytesIO(response.data)) as image:
+                    self.assertEqual(image.size,(size,size))
+            self.assertEqual(client.get('/favicon.ico').status_code,200)
+            for path in ('/studio','/api/config','/service-worker.js','/blissful-studio.webmanifest','/static/index.html','/blissful-studio-icon-invalid.png'):
+                self.assertEqual(client.get(path).status_code,401,path)
+        with patch.multiple(self.studio,REVIEW_MODE=False,STAGING=True):
+            self.assertEqual(client.get('/home-screen').status_code,401)
+            self.assertEqual(client.get('/blissful-studio-icon-192.png').status_code,401)
+
     def test_material_isolation(self):
         c = self.member()
         response = c.get('/api/studio/materials?owner=student_b')
