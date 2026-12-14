@@ -2124,7 +2124,15 @@ def student_certificates():
         choice=request.args.get('attendance','0')
         if choice not in ('0','1'): return error('Invalid certificate option.',400)
         include_attendance=choice=='1'
-        common=dict(name=account['name'],issued=today.isoformat(),issuer=[item for item in public_business_details() if item['label']!='대표자명'],instructor='Karen',course='1:1 영어회화 (Individual English Lessons)',start=start,end=end,duration=order['duration'],quantity=order['quantity'],order=ident,include_attendance=include_attendance)
+        subject_options={'english':'','conversation':'일상 영어회화 (English Conversation)','business':'비즈니스 영어 (Business English)','opic':'OPIc 시험 대비','toeic_speaking':'TOEIC Speaking 시험 대비','other':''}
+        subject=request.args.get('subject','english')
+        if subject not in subject_options: return error('수강과목을 선택해 주세요.',400)
+        detail=subject_options[subject]
+        if subject=='other':
+            detail=request.args.get('subject_detail','').strip()
+            if not 1<=len(detail)<=60 or any(unicodedata.category(ch).startswith('C') for ch in detail):
+                return error('영어 수업의 세부 과목을 60자 이내로 입력해 주세요.',400)
+        common=dict(name=account['name'],issued=today.isoformat(),issuer=[item for item in public_business_details() if item['label']!='대표자명'],instructor='Karen',course='영어 (English)',subject_detail=detail,start=start,end=end,duration=order['duration'],quantity=order['quantity'],order=ident,include_attendance=include_attendance)
         if not include_attendance:
             return result(**common)
         lessons=[]
