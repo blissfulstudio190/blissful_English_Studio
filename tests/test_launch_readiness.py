@@ -50,6 +50,17 @@ class LaunchReadiness(unittest.TestCase):
     def post(self, client, path, data):
         return client.post(path, json=data, headers={'X-Booking-Request':'1'})
 
+    def bank_relay(self, deposits=()):
+        return self.studio.app.test_client().post('/api/internal/bankapi/preview',json={'operation':'reconcile','deposits':list(deposits)},headers={'X-Booking-Request':'1','Authorization':'Bearer '+'a'*64})
+
+    def bank_deposit(self, ident, name, amount):
+        import hmac, hashlib
+        with self.studio.db() as c:
+            created=c.execute('SELECT created FROM pass_orders WHERE id=?',(ident,)).fetchone()[0]
+        # Synthetic timestamp strictly after order creation (server accepts up to 5 seconds clock skew).
+        stamp=int(created)+1
+        return {'reference':hashlib.sha256(ident.encode()).hexdigest(),'name_digest':hmac.new(b'a'*64,name.encode(),hashlib.sha256).hexdigest(),'amount':amount,'timestamp':stamp}
+
     def test_contact_email_reply_and_member_access(self):
         s=self.studio
         path='/api/studio/contact'
@@ -597,13 +608,15 @@ class LaunchReadiness(unittest.TestCase):
                 self.assertNotIn('TESOL Certificate',page)
                 self.assertIn('href="/public/about"',page)
 
-    def test_bank_transfer_pending_and_admin_confirmation(self):
+    def test_bank_transfer_pending_and_automatic_confirmation(self):
         s=self.studio
         student=self.member()
         teacher=self.teacher()
-        payload={'duration':25,'quantity':4,'method':'bank','depositor':'Test depositor','policy_version':s.POLICY_VERSION,'accept':True}
+        payload={'duration':25,'quantity':4,'method':'bank','order_before_transfer':True,'depositor':'Test depositor','policy_version':s.POLICY_VERSION,'accept':True}
         self.assertEqual(self.post(student,'/api/passes/purchase',payload).status_code,503)
-        with patch.multiple(s,PUBLIC=True,STAGING=False,REVIEW_MODE=False,BANK_ENABLED=True,BANK_ACCOUNT={'bank':'Test Bank','account':'000-000','holder':'Test'}):
+        with patch.multiple(s,PUBLIC=True,STAGING=False,REVIEW_MODE=False,BANK_ENABLED=True,BANK_ACCOUNT={'bank':'Test Bank','account':'000-000','holder':'Test'}), patch.dict(os.environ,{'BANKAPI_AUTO_ENABLED':'1','BANKAPI_RELAY_TOKEN':'a'*64}):
+            self.assertEqual(self.post(student,'/api/passes/purchase',payload).status_code,503)
+            self.assertEqual(self.bank_relay().status_code,200)
             order=self.post(student,'/api/passes/purchase',payload)
             self.assertEqual(order.status_code,200,order.get_data(as_text=True))
             ident=order.json['id']
@@ -615,9 +628,11 @@ class LaunchReadiness(unittest.TestCase):
                 confirm={'id':ident,'action':'confirm','amount':100000,'reference':'test-bank-transaction','verified':True}
                 self.assertEqual(self.post(student,'/api/admin/bank-transfer',confirm).status_code,403)
                 self.assertEqual(self.post(teacher,'/api/admin/bank-transfer',dict(confirm,amount=1)).status_code,400)
-                result=self.post(teacher,'/api/admin/bank-transfer',confirm)
-                self.assertEqual(result.status_code,200,result.get_data(as_text=True))
-                self.assertEqual(self.post(teacher,'/api/admin/bank-transfer',confirm).status_code,409)
+                self.assertEqual(self.post(teacher,'/api/admin/bank-transfer',confirm).status_code,400)
+                deposit=self.bank_deposit(ident,'Test depositor',100000)
+                result=self.bank_relay([deposit])
+                self.assertEqual(result.json['issued'],1,result.get_data(as_text=True))
+                self.assertEqual(self.bank_relay([deposit]).json['issued'],0)
                 with s.db() as c:
                     row=c.execute('SELECT * FROM pass_orders WHERE id=?',(ident,)).fetchone()
                     self.assertEqual((row['status'],row['remaining']),('paid',4))
@@ -790,7 +805,8 @@ class LaunchReadiness(unittest.TestCase):
         s=self.studio
         isolated=str(Path(self.temp.name)/'guest-no-sms.sqlite3')
         s.init_schema(isolated)
-        with patch.multiple(s,DB=isolated,PUBLIC=True,STAGING=False,REVIEW_MODE=False,GUEST_TRIAL_NO_SMS_ENABLED=True,GUEST_TRIAL_ENABLED=False,BANK_ENABLED=True,BANK_ACCOUNT={'bank':'Test','account':'000','holder':'Test'}), patch.object(s,'throttled',return_value=False):
+        with patch.multiple(s,DB=isolated,PUBLIC=True,STAGING=False,REVIEW_MODE=False,GUEST_TRIAL_NO_SMS_ENABLED=True,GUEST_TRIAL_ENABLED=False,BANK_ENABLED=True,BANK_ACCOUNT={'bank':'Test','account':'000','holder':'Test'}), patch.object(s,'throttled',return_value=False), patch.dict(os.environ,{'BANKAPI_AUTO_ENABLED':'1','BANKAPI_RELAY_TOKEN':'a'*64}):
+            self.assertEqual(self.bank_relay().status_code,200)
             guest=s.app.test_client()
             data={'name':'Guest Test','email':'guest@example.com','phone':'01000000003','focus':'발음 연습','consent':True,'policy_version':s.POLICY_VERSION}
             r=self.post(guest,'/api/guest-trial/start',data)
@@ -802,7 +818,7 @@ class LaunchReadiness(unittest.TestCase):
             self.assertTrue(r.json['student']['email'].endswith('@guest.blissful.invalid'))
             with s.db() as c:
                 self.assertIsNone(c.execute('SELECT 1 FROM trial_guest_phones WHERE student_id=?',(owner,)).fetchone())
-            order={'duration':50,'quantity':1,'method':'bank','depositor':'Guest Test','policy_version':s.POLICY_VERSION,'accept':True}
+            order={'duration':50,'quantity':1,'method':'bank','order_before_transfer':True,'depositor':'Guest Test','policy_version':s.POLICY_VERSION,'accept':True}
             purchase=self.post(guest,'/api/passes/purchase',order)
             self.assertEqual(purchase.status_code,200,purchase.json)
             other=s.app.test_client()
@@ -813,7 +829,8 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(self.post(other,'/api/passes/purchase',order).status_code,409)
             teacher=self.teacher()
             confirm={'id':purchase.json['id'],'action':'confirm','amount':24000,'reference':'guest-test','verified':True}
-            self.assertEqual(self.post(teacher,'/api/admin/bank-transfer',confirm).status_code,200)
+            self.assertEqual(self.post(teacher,'/api/admin/bank-transfer',confirm).status_code,400)
+            self.assertEqual(self.bank_relay([self.bank_deposit(purchase.json['id'],'Guest Test',24000)]).json['issued'],1)
             day=(s.now().date()+timedelta(days=2)).isoformat()
             slots=guest.get('/api/slots?date='+day+'&duration=50').json['slots']
             self.assertTrue(slots)
@@ -832,7 +849,8 @@ class LaunchReadiness(unittest.TestCase):
         s.init_schema(isolated)
         with patch.multiple(s,DB=isolated,MAIL_READY=True,CORE_LAUNCH=True,
                             SIGNUP_PHONE_VERIFICATION_REQUIRED=False,PUBLIC=True,STAGING=False,REVIEW_MODE=False,
-                            BANK_ENABLED=True,BANK_ACCOUNT={'bank':'Test Bank','account':'000-000','holder':'Test'}), patch.object(s,'deliver_email',return_value=True) as mail, patch.object(s,'ATTEMPTS',s.defaultdict(s.deque)):
+                            BANK_ENABLED=True,BANK_ACCOUNT={'bank':'Test Bank','account':'000-000','holder':'Test'}), patch.object(s,'deliver_email',return_value=True) as mail, patch.object(s,'ATTEMPTS',s.defaultdict(s.deque)), patch.dict(os.environ,{'BANKAPI_AUTO_ENABLED':'1','BANKAPI_RELAY_TOKEN':'a'*64}):
+            self.assertEqual(self.bank_relay().status_code,200)
             client=s.app.test_client()
             teacher=self.teacher()
             email='flow@example.invalid'
@@ -858,13 +876,15 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(created.status_code,200,created.get_data(as_text=True))
             self.assertEqual(self.post(client,'/api/student/signup-email',{'email':email}).status_code,409)
             self.assertEqual(mail.call_count,1)
-            order=self.post(client,'/api/passes/purchase',{'duration':25,'quantity':4,'method':'bank','depositor':'Flow test','policy_version':s.POLICY_VERSION,'accept':True})
+            order=self.post(client,'/api/passes/purchase',{'duration':25,'quantity':4,'method':'bank','order_before_transfer':True,'depositor':'Flow test','policy_version':s.POLICY_VERSION,'accept':True})
             self.assertEqual(order.status_code,200,order.get_data(as_text=True))
             self.assertEqual(order.json['status'],'bank_pending')
             ident=order.json['id']
             confirm={'id':ident,'action':'confirm','amount':100000,'reference':'flow-test-reference','verified':True}
-            self.assertEqual(self.post(teacher,'/api/admin/bank-transfer',confirm).status_code,200)
-            self.assertEqual(self.post(teacher,'/api/admin/bank-transfer',confirm).status_code,409)
+            self.assertEqual(self.post(teacher,'/api/admin/bank-transfer',confirm).status_code,400)
+            deposit=self.bank_deposit(ident,'Flow test',100000)
+            self.assertEqual(self.bank_relay([deposit]).json['issued'],1)
+            self.assertEqual(self.bank_relay([deposit]).json['issued'],0)
             day=(s.now().date()+timedelta(days=2)).isoformat()
             slots=client.get('/api/slots?date='+day+'&duration=25').json['slots']
             self.assertTrue(slots)
