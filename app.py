@@ -2176,6 +2176,7 @@ def purchase():
         x=body(); method=x.get('method','toss'); bank=method=='bank'
         if method not in ('toss','bank'): return error('Choose a valid payment method.')
         if bank and not bank_enabled(): return error('계좌이체 결제를 이용할 수 없습니다.',503)
+        if bank and bank_auto_enabled() and x.get('order_before_transfer') is not True: return error('페이지를 새로고침하고 주문을 먼저 접수해 주세요.',409)
         if not bank and not checkout_enabled(): return error('Online payments are not available yet.',503)
         depositor=str(x.get('depositor','')).strip() if bank else ''
         if bank and not 1<=len(depositor)<=60: return error('입금자명을 입력해 주세요.')
