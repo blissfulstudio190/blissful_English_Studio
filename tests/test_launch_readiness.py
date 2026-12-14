@@ -475,5 +475,49 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(other.get('/api/student/signup-status').json['email'],email2)
             self.assertEqual(self.post(other,'/api/student/signup-verify',{'token':token}).status_code,400)
 
+    def test_material_pagination_and_detail_isolation(self):
+        import base64
+        s=self.studio
+        isolated=str(Path(self.temp.name)/'material-paging.sqlite3')
+        s.init_schema(isolated)
+        s.init_workspace(isolated)
+        with patch.object(s,'DB',isolated):
+            with s.db() as c:
+                for owner in ('student_a','student_b'):
+                    c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',(owner,owner,owner+'@example.invalid','','unused',time.time(),1,s.POLICY_VERSION))
+                for i in range(12):
+                    s.studio_save(c,'lesson_material','student_a',{'title':'Paged lesson '+str(i),'text':'Search content','rich':'<b>Full text</b>','attachment':{'name':'example.txt','data':base64.b64encode(b'test attachment').decode()}},'paged-'+str(i))
+                s.studio_save(c,'lesson_material','student_b',{'title':'Private'},'other-material')
+            member=self.member()
+            r=member.get('/api/studio/materials')
+            self.assertEqual(r.status_code,200)
+            self.assertEqual((r.json['total'],r.json['pages'],len(r.json['items'])),(12,2,10))
+            self.assertTrue(all('data' not in x['attachment'] and 'rich' not in x for x in r.json['items']))
+            self.assertEqual(len(member.get('/api/studio/materials?page=2').json['items']),2)
+            self.assertEqual(member.get('/api/studio/materials?q=Search+content').json['total'],12)
+            self.assertEqual(member.get('/api/studio/materials?target=paged-0').json['page'],2)
+            detail=member.get('/api/studio/materials?id=paged-0')
+            self.assertEqual(detail.json['item']['attachment']['data'],base64.b64encode(b'test attachment').decode())
+            self.assertEqual(member.get('/api/studio/materials?id=other-material').status_code,404)
+            self.assertEqual(self.teacher().get('/api/studio/materials?owner=student_b&id=paged-0').status_code,404)
+            self.assertEqual(self.teacher().get('/api/studio/materials?owner=student_a&id=paged-0').status_code,200)
+
+    def test_disk_warning_admin_only(self):
+        from collections import namedtuple
+        usage=namedtuple('Usage','total used free')
+        with patch.object(self.studio.shutil,'disk_usage',return_value=usage(100,86,14)):
+            self.assertEqual(self.member().get('/api/admin/system-status').status_code,403)
+            result=self.teacher().get('/api/admin/system-status')
+            self.assertEqual(result.status_code,200)
+            self.assertEqual(result.json['disk']['warning'],'high')
+
+    def test_retired_routes_not_registered(self):
+        routes={r.rule for r in self.studio.app.url_map.iter_rules()}
+        self.assertFalse(any(r.startswith('/api/admin/content-studio/') for r in routes))
+        self.assertNotIn('/studio-advanced-editor',routes)
+        self.assertIn('/api/studio/board-video/<ident>',routes)
+        self.assertIn('/api/studio/content-video/<ident>',routes)
+        self.assertIn('/api/admin/post-social/publish',routes)
+
 if __name__ == '__main__':
     unittest.main()
