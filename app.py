@@ -302,10 +302,7 @@ def mins(s):
     if not isinstance(s,str) or not re.fullmatch(r'(?:[01]\d|2[0-3]):[0-5]\d',s): raise ValueError('Invalid time.')
     h,m=map(int,s.split(':')); return 60*h+m
 def hm(n): return f'{n//60:02}:{n%60:02}'
-WEEKLY_HOURS=((720,1320),(720,1140),(900,1320),(720,1140),(900,1320),(600,1200),(840,1080))
-def hours(d): return WEEKLY_HOURS[d.weekday()]
-def lesson_location(d,mode):
-    return 'online' if mode=='online' else 'bangbae' if date.fromisoformat(str(d)).weekday() in (1,3) else 'yeongdeungpo'
+from studio_schedule import WEEKLY_HOURS, hours, lesson_location
 def lesson_location_text(r):
     if r['lesson_mode']=='online': return '온라인 · Google Meet'
     return '서초 대면 수업' if r['lesson_location']=='bangbae' else '영등포 대면 수업' 
