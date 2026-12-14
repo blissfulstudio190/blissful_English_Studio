@@ -1,7 +1,7 @@
 """English lesson booking starter. Run behind HTTPS in production."""
 from io import BytesIO
 import studio_accounting as accounting
-from studio_security import password_hash, valid_password, password_matches, validate_username
+from studio_security import password_hash, valid_password, password_matches, validate_username, new_password_error
 from studio_markup import RichCleaner, clean_rich
 from studio_learning_rules import default_lesson_note_title, GARDEN_LEVELS, GARDEN_GATES, garden_growth_state, tts_word_positions
 from studio_documents import PDF_RENDER_LOCK, teacher_reader_document
@@ -645,10 +645,16 @@ def request_link():
 def consume_link():
     if throttled('account-token'): return error('Too many attempts. Try again in five minutes.',429)
     x=body();token=x.get('token');purpose=x.get('purpose');password=x.get('password')
-    if not isinstance(token,str) or not 30<=len(token)<=100 or purpose not in ('verify','reset') or (purpose=='reset' and not valid_password(password)): return error('Invalid link or password.')
+    if not isinstance(token,str) or not 30<=len(token)<=100 or purpose not in ('verify','reset'): return error('유효하지 않은 링크입니다.')
+    if purpose=='reset':
+        problem=new_password_error(password)
+        if problem: return error(problem)
     with db() as c:
-        c.execute('BEGIN IMMEDIATE');r=c.execute('SELECT t.*,s.verified FROM account_tokens t JOIN students s ON s.id=t.student_id AND s.email=t.email WHERE digest=? AND purpose=? AND expires>?',(hashlib.sha256(token.encode()).hexdigest(),purpose,time.time())).fetchone()
+        c.execute('BEGIN IMMEDIATE');r=c.execute('SELECT t.*,s.verified,s.username FROM account_tokens t JOIN students s ON s.id=t.student_id AND s.email=t.email WHERE digest=? AND purpose=? AND expires>?',(hashlib.sha256(token.encode()).hexdigest(),purpose,time.time())).fetchone()
         if not r or (purpose=='reset' and not r['verified']): c.rollback();return error('This link has expired or is invalid. Request a new link.')
+        if purpose=='reset':
+            problem=new_password_error(password,email=r['email'],username=r['username'] or '')
+            if problem: c.rollback();return error(problem)
         if purpose=='verify' and r['verified']:
             c.rollback();return error('이미 회원가입 하셨습니다. 로그인해주세요.',409)
         if purpose=='verify': c.execute('UPDATE students SET verified=1 WHERE id=?',(r['student_id'],))
@@ -970,7 +976,9 @@ def signup_username_check():
 def register():
     if throttled('registration'): return error('Too many attempts. Try again in five minutes.',429)
     x=body(); name=str(x.get('name','')).strip(); email=str(x.get('email','')).strip().lower(); phone=str(x.get('phone','')).strip(); password=x.get('password')
-    if email.endswith('@guest.blissful.invalid') or x.get('consent')!='on' or x.get('policy_version')!=POLICY_VERSION or not name or len(name)>100 or len(email)>200 or not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',email) or len(phone)>40 or not valid_password(password): return error('입력하신 정보를 다시 확인해 주세요. 비밀번호는 8자 이상 128자 이하로 입력해 주세요.')
+    if email.endswith('@guest.blissful.invalid') or x.get('consent')!='on' or x.get('policy_version')!=POLICY_VERSION or not name or len(name)>100 or len(email)>200 or not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',email) or len(phone)>40: return error('입력하신 정보를 다시 확인해 주세요.')
+    problem=new_password_error(password,email=email,username=x.get('username',''))
+    if problem: return error(problem)
     birthday=x.get('birth_date')
     if birthday is None or birthday=='': return error('생년월일은 필수 입력 항목입니다.')
     try:

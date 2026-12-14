@@ -470,7 +470,7 @@ class LaunchReadiness(unittest.TestCase):
             client=s.app.test_client()
             teacher=self.teacher()
             email='flow@example.invalid'
-            reg={'name':'Flow test','email':email,'phone':'01000000001','password':'local-regression-password','birth_date':'1990-01-01','username':'flow_test','consent':'on','policy_version':s.POLICY_VERSION}
+            reg={'name':'Flow test','email':email,'phone':'01000000001','password':'Local-regression7!','birth_date':'1990-01-01','username':'flow_test','consent':'on','policy_version':s.POLICY_VERSION}
             self.assertEqual(self.post(client,'/api/student/register',reg).status_code,403)
             sent=self.post(client,'/api/student/signup-email',{'email':email})
             self.assertEqual(sent.status_code,200,sent.get_data(as_text=True))
@@ -485,6 +485,9 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(linked.status_code,200,linked.get_data(as_text=True))
             self.assertEqual(client.get('/api/student/signup-status').json['email'],email)
             self.assertEqual(self.post(client,'/api/student/signup-verify',{'token':token}).status_code,400)
+            weak=self.post(client,'/api/student/register',dict(reg,password='Password123!'))
+            self.assertEqual(weak.status_code,400)
+            self.assertIn('비밀번호',weak.get_data(as_text=True) if '비밀번호' in weak.get_data(as_text=True) else str(weak.json))
             created=self.post(client,'/api/student/register',reg)
             self.assertEqual(created.status_code,200,created.get_data(as_text=True))
             self.assertEqual(self.post(client,'/api/student/signup-email',{'email':email}).status_code,409)
@@ -577,7 +580,7 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(client.get('/api/student/signup-status').json['email'],first)
             self.assertEqual(self.post(client,'/api/student/signup-email',{'email':second}).status_code,200)
             self.assertFalse(client.get('/api/student/signup-status').json['verified'])
-            reg={'name':'Email test','email':first,'phone':'01000000002','password':'local-regression-password','birth_date':'1990-01-01','username':'email_test','consent':'on','policy_version':s.POLICY_VERSION}
+            reg={'name':'Email test','email':first,'phone':'01000000002','password':'Local-regression7!','birth_date':'1990-01-01','username':'email_test','consent':'on','policy_version':s.POLICY_VERSION}
             self.assertEqual(self.post(client,'/api/student/register',reg).status_code,403)
             code=re.search(r'이메일 인증번호: ([0-9]{6})',mail.call_args.args[0].get_content()).group(1)
             self.assertEqual(mail.call_args.args[0]['To'],second)

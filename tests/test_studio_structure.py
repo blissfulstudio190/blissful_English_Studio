@@ -166,3 +166,17 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('.policyLinks a+a{border-left:1px solid var(--line)}',mobile)
         self.assertIn('overflow-wrap:anywhere;word-break:normal',mobile)
         self.assertIn('.business-footer.hidden) .policyLinks{grid-row:1}',mobile)
+
+    def test_new_password_policy_preserves_legacy_login(self):
+        from studio_security import new_password_error, password_hash, password_matches
+        self.assertTrue(password_matches('oldpass8',password_hash('oldpass8')))
+        for weak in ('Ab1!', 'Password123!', '123456789012345', 'aaaaaaaaaaaaaaa', 'abcabcabcabcabc', ' '*15, 'Blissfulstudio123!', 'Garden123', 'garden123!', 'GARDEN123!', 'Garden!!'):
+            self.assertTrue(new_password_error(weak),weak)
+        for good in ('Garden7!', 'Orange bicycle9!', 'River2#가나다', 'x'*125+'Y7!'):
+            self.assertEqual(new_password_error(good),'')
+        self.assertTrue(new_password_error('a'*129))
+        self.assertTrue(new_password_error('Myaccountname123!',username='myaccountname'))
+        page=load_studio_page()
+        self.assertNotIn('signupPhonePaused',page)
+        self.assertNotIn('다른 곳에서 사용 중인 비밀번호는 사용하지 마세요.',page)
+        self.assertIn('8자 이상, 영문 대문자·소문자·숫자·특수문자를 각각 1개 이상 포함해 주세요.',page)
