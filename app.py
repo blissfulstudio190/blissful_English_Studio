@@ -2121,6 +2121,12 @@ def student_certificates():
         order=next((r for r in orders if r['id']==ident),None)
         if not order: return error('발급 가능한 결제 완료 수강권을 선택해 주세요.',404)
         start=study_certificate_date(order['paid_at']); end=study_certificate_date(order['expires_at'])
+        choice=request.args.get('attendance','0')
+        if choice not in ('0','1'): return error('Invalid certificate option.',400)
+        include_attendance=choice=='1'
+        common=dict(name=account['name'],issued=today.isoformat(),issuer=[item for item in public_business_details() if item['label']!='대표자명'],instructor='Karen',course='1:1 영어회화 (Individual English Lessons)',start=start,end=end,duration=order['duration'],quantity=order['quantity'],amount=order['amount'],order=ident,include_attendance=include_attendance)
+        if not include_attendance:
+            return result(**common)
         lessons=[]
         for row in c.execute("SELECT date,start,end,duration,status,pass_order,pass_allocations FROM bookings WHERE student_id=? AND date BETWEEN ? AND ? AND status IN ('paid','no_show') ORDER BY date,start,id",(account['id'],start,end)):
             try:
@@ -2133,7 +2139,7 @@ def student_certificates():
             lessons.append(dict(date=row['date'],start=row['start'],end=row['end'],duration=row['duration'],attended=row['status']=='paid',share=share))
         attended=sum(1 for row in lessons if row['attended'])
         minutes=sum(row['duration'] for row in lessons if row['attended'])
-        return result(name=account['name'],issued=today.isoformat(),issuer=[item for item in public_business_details() if item['label']!='대표자명'],instructor='Karen',course='1:1 영어회화 (Individual English Lessons)',start=start,end=end,duration=order['duration'],quantity=order['quantity'],amount=order['amount'],order=ident,scheduled=len(lessons),attended=attended,absent=len(lessons)-attended,minutes=minutes,rate=round(attended*100/len(lessons),1) if lessons else None,lessons=lessons,split=any(row['share']<1 for row in lessons))
+        return result(**common,scheduled=len(lessons),attended=attended,absent=len(lessons)-attended,minutes=minutes,rate=round(attended*100/len(lessons),1) if lessons else None,lessons=lessons,split=any(row['share']<1 for row in lessons))
 
 
 @app.post('/api/passes/purchase')
