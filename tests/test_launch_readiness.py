@@ -190,7 +190,8 @@ class LaunchReadiness(unittest.TestCase):
             self.assertIn('noindex',shortcut.headers.get('X-Robots-Tag',''))
             self.assertIn('name="robots" content="noindex, nofollow"',shortcut_page)
             self.assertIn('/home-screen"',shortcut_page)
-        self.assertIn('휴대폰 브라우저의 메뉴(⋮) 또는 공유 버튼에서 ‘홈 화면에 추가’를 선택해 주세요. 이름이 다르게 표시되면 Blissful Studio로 변경해 주세요.',page)
+        self.assertIn('휴대폰 브라우저의 메뉴(⋮) 또는 공유 버튼에서 ‘홈 화면에 추가’를 선택해 주세요.',page)
+        self.assertNotIn('이름이 다르게 표시되면 Blissful Studio로 변경해 주세요.',page)
         self.assertNotIn('홈 화면 추가용 페이지',page)
         self.assertIn('<meta name="application-name" content="Blissful Studio">',early)
         self.assertIn('<meta name="apple-mobile-web-app-title" content="Blissful Studio">',early)
@@ -386,6 +387,84 @@ class LaunchReadiness(unittest.TestCase):
         self.assertEqual(result.json['counts']['students'],2)
         with self.studio.db() as c:
             self.assertIsNone(c.execute("SELECT name FROM sqlite_master WHERE name='restore_drill_probe'").fetchone())
+
+    def test_health_probe_is_read_only_and_detects_missing_db(self):
+        s=self.studio
+        client=s.app.test_client()
+        self.assertEqual(client.get('/healthz').status_code,200)
+        missing=Path(self.temp.name)/'missing-health.sqlite3'
+        with patch.object(s,'DB',str(missing)):
+            self.assertEqual(client.get('/healthz').status_code,503)
+            self.assertFalse(missing.exists())
+
+    def test_core_launch_calendar_cannot_contact_external_provider(self):
+        s=self.studio
+        with patch.multiple(s,CORE_LAUNCH=True,STAGING=False,REVIEW_MODE=False,DEMO=False,
+                            GOOGLE_CALENDAR_ID='test',GOOGLE_CLIENT_ID='test',
+                            GOOGLE_CLIENT_SECRET='test',GOOGLE_REFRESH_TOKEN='test'), patch.object(s,'google_access_token') as token:
+            self.assertFalse(s.google_calendar_enabled())
+            self.assertEqual(s.sync_google_calendar(),{'enabled':False,'synced':0})
+            token.assert_not_called()
+
+    def test_signup_code_link_purchase_and_booking_flow(self):
+        import re
+        from datetime import timedelta
+        s=self.studio
+        isolated=str(Path(self.temp.name)/'signup-flow.sqlite3')
+        s.init_schema(isolated)
+        with patch.multiple(s,DB=isolated,MAIL_READY=True,CORE_LAUNCH=True,
+                            SIGNUP_PHONE_VERIFICATION_REQUIRED=False,PUBLIC=True,STAGING=False,REVIEW_MODE=False,
+                            BANK_ENABLED=True,BANK_ACCOUNT={'bank':'Test Bank','account':'000-000','holder':'Test'}), patch.object(s,'deliver_email',return_value=True) as mail, patch.object(s,'ATTEMPTS',s.defaultdict(s.deque)):
+            client=s.app.test_client()
+            teacher=self.teacher()
+            email='flow@example.invalid'
+            reg={'name':'Flow test','email':email,'phone':'01000000001','password':'local-regression-password','birth_date':'1990-01-01','username':'flow_test','consent':'on','policy_version':s.POLICY_VERSION}
+            self.assertEqual(self.post(client,'/api/student/register',reg).status_code,403)
+            sent=self.post(client,'/api/student/signup-email',{'email':email})
+            self.assertEqual(sent.status_code,200,sent.get_data(as_text=True))
+            message=mail.call_args.args[0].get_content()
+            code=re.search(r'이메일 인증번호: ([0-9]{6})',message).group(1)
+            token=re.search(r'#signup=([A-Za-z0-9_-]+)',message).group(1)
+            wrong='000000' if code!='000000' else '111111'
+            for _ in range(5):
+                self.assertEqual(self.post(client,'/api/student/signup-verify',{'email':email,'code':wrong}).status_code,400)
+            self.assertEqual(self.post(client,'/api/student/signup-verify',{'email':email,'code':code}).status_code,429)
+            linked=self.post(client,'/api/student/signup-verify',{'token':token})
+            self.assertEqual(linked.status_code,200,linked.get_data(as_text=True))
+            self.assertEqual(client.get('/api/student/signup-status').json['email'],email)
+            self.assertEqual(self.post(client,'/api/student/signup-verify',{'token':token}).status_code,400)
+            created=self.post(client,'/api/student/register',reg)
+            self.assertEqual(created.status_code,200,created.get_data(as_text=True))
+            self.assertEqual(self.post(client,'/api/student/signup-email',{'email':email}).status_code,409)
+            self.assertEqual(mail.call_count,1)
+            order=self.post(client,'/api/passes/purchase',{'duration':25,'quantity':4,'method':'bank','depositor':'Flow test','policy_version':s.POLICY_VERSION,'accept':True})
+            self.assertEqual(order.status_code,200,order.get_data(as_text=True))
+            self.assertEqual(order.json['status'],'bank_pending')
+            ident=order.json['id']
+            confirm={'id':ident,'action':'confirm','amount':100000,'reference':'flow-test-reference','verified':True}
+            self.assertEqual(self.post(teacher,'/api/admin/bank-transfer',confirm).status_code,200)
+            self.assertEqual(self.post(teacher,'/api/admin/bank-transfer',confirm).status_code,409)
+            day=(s.now().date()+timedelta(days=2)).isoformat()
+            slots=client.get('/api/slots?date='+day+'&duration=25').json['slots']
+            self.assertTrue(slots)
+            payload={'date':day,'duration':25,'start':slots[0],'focus':'Conversation','lesson_mode':'in_person'}
+            booked=self.post(client,'/api/book',payload)
+            self.assertEqual(booked.status_code,200,booked.get_data(as_text=True))
+            self.assertEqual(booked.json['status'],'paid')
+            self.assertEqual(self.post(client,'/api/book',payload).status_code,409)
+            with s.db() as c:
+                self.assertEqual(c.execute('SELECT remaining FROM pass_orders WHERE id=?',(ident,)).fetchone()[0],3)
+            # A separate challenge also verifies that the code path succeeds and consumes the link.
+            other=s.app.test_client()
+            email2='code@example.invalid'
+            self.assertEqual(self.post(other,'/api/student/signup-email',{'email':email2}).status_code,200)
+            message=mail.call_args.args[0].get_content()
+            code=re.search(r'이메일 인증번호: ([0-9]{6})',message).group(1)
+            token=re.search(r'#signup=([A-Za-z0-9_-]+)',message).group(1)
+            result=self.post(other,'/api/student/signup-verify',{'email':email2,'code':code})
+            self.assertEqual(result.status_code,200,result.get_data(as_text=True))
+            self.assertEqual(other.get('/api/student/signup-status').json['email'],email2)
+            self.assertEqual(self.post(other,'/api/student/signup-verify',{'token':token}).status_code,400)
 
 if __name__ == '__main__':
     unittest.main()
