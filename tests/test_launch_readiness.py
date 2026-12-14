@@ -154,7 +154,13 @@ class LaunchReadiness(unittest.TestCase):
         page=client.get('/').get_data(as_text=True)
         footer=page.split('<footer>',1)[1].split('</footer>',1)[0]
         self.assertIn('src="/blissful-footer-wordmark.png"',footer)
-        self.assertIn('>고객센터</button>',footer)
+        self.assertIn('aria-label="고객센터"',footer)
+        self.assertIn('class="footer-business-row"',footer)
+        self.assertIn('class="footer-bottom-row"',footer)
+        self.assertLess(footer.index('id="businessFooter"'),footer.index('id="viewToggle"'))
+        self.assertLess(footer.index('id="viewToggle"'),footer.index('id="contactCenterOpen"'))
+        self.assertIn('data-field="상호명"',footer)
+        self.assertIn('<section class="business-footer" id="businessFooter"',footer)
         self.assertNotIn('Customer Contact Center',footer)
         self.assertGreater(footer.index('class="policyLinks"'),footer.index('id="viewToggle"'))
 
