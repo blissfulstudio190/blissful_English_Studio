@@ -43,6 +43,20 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('실제 1원 결제 확인용',page)
         self.assertIn("if(paid&&Number(order.amount)>0)",page)
 
+    def test_pending_cash_receipt_keeps_disabled_status_button(self):
+        page=load_studio_page()
+        self.assertIn("['queued','submitting','PENDING'].includes(cr.status)",page)
+        self.assertIn("button('현금영수증 발급 처리 중','secondary'",page)
+        self.assertIn('pending.disabled=true',page)
+        self.assertIn("button('현금영수증 보기','secondary'",page)
+
+    def test_cash_receipt_timing_guide(self):
+        page=load_studio_page()
+        self.assertIn('발행일 다음 날 오전 10시 이후 국세청 처리 결과',page)
+        self.assertIn("make('p','tiny',cashReceiptTimingGuide)",page)
+        self.assertIn("['waiting_payment','queued','submitting','PENDING'].includes(cr.status)",page)
+        self.assertIn('처리 상황에 따라 지연될 수 있습니다.',page)
+
     def test_existing_paid_test_cash_receipt_dialog_available(self):
         page=load_studio_page()
         self.assertEqual(page.count('function requestTestCashReceipt(order)'),1)
