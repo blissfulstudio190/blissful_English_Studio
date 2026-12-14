@@ -232,11 +232,24 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(manifest.json['name'],'Blissful Studio')
             self.assertEqual(manifest.json['short_name'],'Blissful Studio')
             self.assertEqual(manifest.json['start_url'],'/')
-            for path in ('/studio','/api/config','/service-worker.js','/manifest.webmanifest','/static/index.html','/blissful-studio-icon-invalid.png'):
+            for url in ('/studio','/studio/'):
+                old=client.get(url)
+                self.assertEqual(old.status_code,302)
+                self.assertEqual(old.headers['Location'],'/')
+                self.assertEqual(client.get(url,follow_redirects=True).status_code,200)
+            for path in ('/studio?preview=1','/studio?page=login','/api/config','/service-worker.js','/manifest.webmanifest','/static/index.html','/blissful-studio-icon-invalid.png'):
                 self.assertEqual(client.get(path).status_code,401,path)
         with patch.multiple(self.studio,REVIEW_MODE=False,STAGING=True):
+            self.assertEqual(client.get('/studio').status_code,401)
             self.assertEqual(client.get('/home-screen').status_code,401)
             self.assertEqual(client.get('/blissful-studio-icon-192.png').status_code,401)
+
+    def test_studio_alias_normal_mode(self):
+        client=self.studio.app.test_client()
+        for path in ('/studio','/studio/'):
+            r=client.get(path)
+            self.assertEqual(r.status_code,302)
+            self.assertEqual(r.headers['Location'],'/')
 
     def test_brand_first_home_description_and_about_credentials(self):
         client=self.studio.app.test_client()
@@ -264,6 +277,39 @@ class LaunchReadiness(unittest.TestCase):
                 self.assertIn('<meta name="description" content="'+expected+'">',page)
                 self.assertNotIn('TESOL Certificate',page)
                 self.assertIn('href="/public/about"',page)
+
+    def test_bank_transfer_pending_and_admin_confirmation(self):
+        s=self.studio
+        student=self.member()
+        teacher=self.teacher()
+        payload={'duration':25,'quantity':4,'method':'bank','depositor':'Test depositor','policy_version':s.POLICY_VERSION,'accept':True}
+        self.assertEqual(self.post(student,'/api/passes/purchase',payload).status_code,503)
+        with patch.multiple(s,PUBLIC=True,STAGING=False,REVIEW_MODE=False,BANK_ENABLED=True,BANK_ACCOUNT={'bank':'Test Bank','account':'000-000','holder':'Test'}):
+            order=self.post(student,'/api/passes/purchase',payload)
+            self.assertEqual(order.status_code,200,order.get_data(as_text=True))
+            ident=order.json['id']
+            try:
+                self.assertEqual(order.json['status'],'bank_pending')
+                self.assertEqual(self.post(student,'/api/passes/purchase',payload).json['id'],ident)
+                with s.db() as c:
+                    self.assertEqual(c.execute('SELECT remaining FROM pass_orders WHERE id=?',(ident,)).fetchone()[0],0)
+                confirm={'id':ident,'action':'confirm','amount':100000,'reference':'test-bank-transaction','verified':True}
+                self.assertEqual(self.post(student,'/api/admin/bank-transfer',confirm).status_code,403)
+                self.assertEqual(self.post(teacher,'/api/admin/bank-transfer',dict(confirm,amount=1)).status_code,400)
+                result=self.post(teacher,'/api/admin/bank-transfer',confirm)
+                self.assertEqual(result.status_code,200,result.get_data(as_text=True))
+                self.assertEqual(self.post(teacher,'/api/admin/bank-transfer',confirm).status_code,409)
+                with s.db() as c:
+                    row=c.execute('SELECT * FROM pass_orders WHERE id=?',(ident,)).fetchone()
+                    self.assertEqual((row['status'],row['remaining']),('paid',4))
+                    self.assertGreater(row['expires_at'],time.time())
+                    self.assertEqual(c.execute('SELECT method,live FROM accounting_payments WHERE order_id=?',(ident,)).fetchone()['live'],1)
+                    self.assertEqual(len(s.usable_orders(c,'student_a',25,'paid')),1)
+            finally:
+                with s.db() as c:
+                    c.execute('DELETE FROM accounting_payments WHERE order_id=?',(ident,))
+                    c.execute('DELETE FROM purchase_consents WHERE order_id=?',(ident,))
+                    c.execute('DELETE FROM pass_orders WHERE id=?',(ident,))
 
     def test_material_isolation(self):
         c = self.member()
