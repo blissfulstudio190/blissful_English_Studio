@@ -180,6 +180,21 @@ class LaunchReadiness(unittest.TestCase):
         self.assertLess(page.index('rel="manifest"'),page.index('<style>'))
         self.assertLess(page.index('rel="manifest"'),page.index('<script'))
         self.assertNotIn("beforeinstallprompt',e=>e.preventDefault()",page)
+        shortcut=client.get('/home-screen')
+        self.assertEqual(shortcut.status_code,200)
+        self.assertIn('noindex',shortcut.headers.get('X-Robots-Tag',''))
+        alias=shortcut.get_data(as_text=True)
+        self.assertEqual(alias, page.replace('content="index, follow, max-image-preview:large"','content="noindex, follow"',1))
+        self.assertIn('<title>Blissful English</title>',alias[:256])
+        self.assertIn('href="/home-screen-icon.png"',alias[:2048])
+        for url,size in [('/home-screen-icon.png',192),('/static/blissful-home-v3-48.png',48)]:
+            response=client.get(url)
+            self.assertEqual(response.status_code,200)
+            self.assertEqual(response.mimetype,'image/png')
+            with Image.open(io.BytesIO(response.data)) as icon:
+                self.assertEqual(icon.size,(size,size))
+            response.close()
+
 
 
     def test_material_isolation(self):
