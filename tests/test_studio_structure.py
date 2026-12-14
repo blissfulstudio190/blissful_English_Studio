@@ -139,3 +139,14 @@ class StudioStructure(unittest.TestCase):
         self.assertNotIn('Availability · 예약가능시간',page)
         self.assertIn("student?'Purchase Pass':'예약하기'",page)
         self.assertIn('<span class="header-menu-label">예약하기</span>',page)
+
+    def test_editable_signup_email(self):
+        page=load_studio_page()
+        self.assertIn('id="studentEmail"',page)
+        self.assertIn("signupBusy?'발송 중…':waiting?'재발송':'인증하기'",page)
+        self.assertIn("f.elements.email.readOnly=signupBusy||signupLinkBusy||studentSubmitting;",page)
+        self.assertNotIn('f.elements.email.readOnly=ready',page)
+        self.assertNotIn('if(ready)f.elements.email.value=signupVerifiedEmail',page)
+        self.assertIn("signupVerifiedEmail='';signupEmailEdited=true;clearSignupUsernameCheck()",page)
+        self.assertIn('!registerMode||signupEmailEdited||signupLinkBusy',page)
+        self.assertIn('registerMode&&(!signupVerifiedEmail||signupVerifiedEmail!==x.email)',page)
