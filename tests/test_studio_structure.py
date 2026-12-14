@@ -29,7 +29,10 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('사업자등록번호',receipt)
         self.assertIn('결제수단',receipt)
         self.assertIn('VAT 포함 가격',receipt)
-        self.assertIn('receiptDisplayNumber(r.id)',receipt)
+        self.assertIn('receiptDisplayNumber(r)',receipt)
+        self.assertIn('Tuition Receipt',receipt)
+        self.assertIn('총 수업 시간',receipt)
+        self.assertIn('회사 제출용 증빙 문의',page)
         self.assertIn("r.payment_live===0",receipt)
         self.assertIn("현금영수증 발급 (홈택스)",page)
 
