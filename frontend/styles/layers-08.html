@@ -14,7 +14,7 @@ footer #footerHomeNav{display:inline-flex;justify-content:center;align-items:cen
 footer #footerHomeNav img{display:block;width:180px;max-width:65vw;height:auto;object-fit:contain}
 footer .footer-utility{margin:0 auto 3px!important;gap:3px!important}
 footer .footer-admin{margin:4px auto 2px!important;gap:4px!important}
-footer button:is(#installApp,#contactCenterOpen,#viewToggle):not([hidden]):not(.hidden){font-size:10px!important;min-height:26px!important;padding:3px 7px!important;line-height:1.2!important;border-radius:6px!important;margin:0!important}
+footer button:is(#installApp,#contactCenterOpen):not([hidden]):not(.hidden){font-size:10px!important;min-height:26px!important;padding:3px 7px!important;line-height:1.2!important;border-radius:6px!important;margin:0!important}
 footer .policyLinks{margin:5px auto 0!important;gap:3px 8px!important}
 footer .policyLinks a{font-size:10px}
 </style>
@@ -30,7 +30,6 @@ footer .footer-business-row{display:grid;grid-template-columns:minmax(0,1050px) 
 footer .footer-business-row .business-footer{width:100%;max-width:none;min-width:0;margin:0;padding:0;border:0;text-align:left}
 footer .business-footer h2{font-size:11px;margin:0 0 4px}
 footer .business-footer dl{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr);gap:3px 14px;font-size:11px;text-align:left}
-footer #viewToggle{display:none!important}
 footer .business-footer .business-name-admin{appearance:none;display:inline;padding:0!important;margin:0!important;border:0!important;background:transparent!important;color:inherit!important;font:inherit!important;min-height:0!important;box-shadow:none!important;text-align:left;white-space:normal;cursor:pointer;text-decoration:none}
 footer .business-footer .business-name-admin:hover{text-decoration:underline;text-underline-offset:2px}
 footer .business-footer .business-name-admin:disabled{cursor:default;text-decoration:none;opacity:1}
@@ -46,7 +45,7 @@ footer .footer-bottom-row>button#contactCenterOpen:hover{background:#d8c6ed!impo
 @media(min-width:781px){footer .footer-bottom-row>button#contactCenterOpen:not([hidden]):not(.hidden){bottom:8px}}
 body:has(footer #contactCenterOpen:not([hidden])) footer{padding-bottom:64px}
 body.mobile-menu-active:has(footer #contactCenterOpen:not([hidden])) footer{padding-bottom:64px}
-footer button:is(#contactCenterOpen,#installApp,.business-name-admin):focus-visible{outline:2px solid #795ca7;outline-offset:2px}
+footer :is(#contactCenterOpen,#installApp,.business-name-admin):focus-visible{outline:2px solid #795ca7;outline-offset:2px}
 @media(max-width:760px){
  footer .footer-business-row{grid-template-columns:minmax(0,1fr);gap:2px;align-items:start}
  footer .business-footer dl{grid-template-columns:minmax(0,1fr);gap:4px;font-size:11px;line-height:1.5}

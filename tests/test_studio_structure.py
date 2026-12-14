@@ -107,13 +107,15 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('class="footer-bottom-row"',footer)
         self.assertIn('aria-label="고객센터"',footer)
         self.assertIn('grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr)',page)
-        self.assertLess(footer.index('id="businessFooter"'),footer.index('id="viewToggle"'))
-        self.assertLess(footer.index('id="viewToggle"'),footer.index('id="contactCenterOpen"'))
+        self.assertNotIn('id="viewToggle"',footer)
+        self.assertLess(footer.index('id="businessFooter"'),footer.index('class="policyLinks"'))
         self.assertLess(footer.index('class="policyLinks"'),footer.index('id="contactCenterOpen"'))
         self.assertIn('<span>고객센터</span>',footer)
         self.assertIn('position:fixed!important;z-index:45',page)
         self.assertIn("trigger.className='business-name-admin'",page)
-        self.assertIn("document.getElementById('viewToggle').click()",page)
+        self.assertIn("trigger.textContent='Blissful Studio'",page)
+        self.assertIn("trigger.onclick=openBusinessAdminLogin",page)
+        self.assertIn("function openBusinessAdminLogin(){if(admin||config.review||publicPage?.review)return;",page)
         self.assertIn('grid-template-columns:1fr;gap:4px!important;justify-items:start',page)
 
     def test_mobile_business_details_and_text_only_install(self):
