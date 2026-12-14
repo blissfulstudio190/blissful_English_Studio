@@ -62,7 +62,7 @@ function renderHomeCalendar(){
   isGuest:()=>!student&&!admin,
   onSelect:d=>{homeDate=d},
   onGuestNotice:guestCalendarNotice,
-  getSlots:async d=>local?available(d,homeDuration,load()):(await api('slots?date='+d+'&duration='+homeDuration)).slots,
+  getSlots:async(d,findFirst)=>local?{date:d,slots:available(d,homeDuration,load())}:await api('slots?date='+d+'&duration='+homeDuration+(findFirst?'&first_available=1':'')),
   dateLabel:dateAvailability
  });
  $('#homeBook').textContent=admin?'강사 화면으로 이동':'예약하러 가기';
