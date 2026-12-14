@@ -1462,7 +1462,11 @@ def index():
     template=Path(app.root_path)/app.static_folder/'index.html'
     if not template.is_file(): template=Path(app.root_path)/'index.html'
     page=template.read_text(encoding='utf-8')
-    return Response(seo_apply_head(page,SEO_TITLE,SEO_DESCRIPTION,'/',kind='home'),mimetype='text/html')
+    page=seo_apply_head(page,SEO_TITLE,SEO_DESCRIPTION,'/',kind='home')
+    # Chrome plain home-screen shortcuts use the document title rather than manifest short_name.
+    # Retain the full SEO title in Open Graph, Twitter and structured data.
+    page=re.sub(r'<title\b[^>]*>.*?</title>','<title>Blissful English</title>',page,count=1,flags=re.S|re.I)
+    return Response(page,mimetype='text/html')
 
 # Reuse the exact studio wordmark from the local banner, without remote assets.
 from functools import lru_cache
