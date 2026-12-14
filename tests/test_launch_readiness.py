@@ -176,7 +176,12 @@ class LaunchReadiness(unittest.TestCase):
             self.assertIn((192,192),icon.ico.sizes())
         page=client.get('/').get_data(as_text=True)
         early=page[:2048]
-        self.assertIn('<title>Blissful Studio</title>',early)
+        self.assertIn('<title>'+self.studio.SEO_TITLE+'</title>',early)
+        shortcut=client.get('/?shortcut=1')
+        self.assertEqual(shortcut.status_code,200)
+        self.assertIn('<title>Blissful Studio</title>',shortcut.get_data(as_text=True)[:2048])
+        self.assertIn('noindex',shortcut.headers.get('X-Robots-Tag',''))
+        self.assertIn("link.href='/?shortcut=1'",page)
         self.assertIn('<meta name="application-name" content="Blissful Studio">',early)
         self.assertIn('<meta name="apple-mobile-web-app-title" content="Blissful Studio">',early)
         self.assertIn('href="/blissful-studio.webmanifest"',early)

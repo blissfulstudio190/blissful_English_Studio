@@ -1430,7 +1430,7 @@ def headers(resp):
     if not STAGING and request.endpoint in ('studio_shortcut_icon','studio_apple_touch_icon','studio_favicon') and request.method in ('GET','HEAD') and resp.status_code in (200,304):
         resp.headers['Cache-Control']='public, max-age=86400'
     if request.endpoint in ('analytics_frame','studio_shotstack_frame'): resp.headers['Content-Security-Policy']="frame-ancestors 'self'"
-    if request.endpoint not in SEO_ENDPOINTS and (request.path != '/' or resp.status_code != 200 or request.args.get('page') or request.args.get('post') or (STAGING and not REVIEW_MODE)):
+    if request.endpoint not in SEO_ENDPOINTS and (request.path != '/' or resp.status_code != 200 or request.args.get('page') or request.args.get('post') or request.args.get('shortcut')=='1' or (STAGING and not REVIEW_MODE)):
         resp.headers['X-Robots-Tag']='noindex, nofollow'
     if request.endpoint in SEO_ENDPOINTS and (resp.status_code != 200 or not seo_enabled()):
         resp.headers['X-Robots-Tag']='noindex'
@@ -1463,9 +1463,10 @@ def index():
     if not template.is_file(): template=Path(app.root_path)/'index.html'
     page=template.read_text(encoding='utf-8')
     page=seo_apply_head(page,SEO_TITLE,SEO_DESCRIPTION,'/',kind='home')
-    # Chrome plain home-screen shortcuts use the document title rather than manifest short_name.
-    # Retain the full SEO title in Open Graph, Twitter and structured data.
-    page=re.sub(r'<title\b[^>]*>.*?</title>','<title>Blissful Studio</title>',page,count=1,flags=re.S|re.I)
+    # The regular homepage keeps its original SEO title. Plain browser shortcuts may
+    # use document.title, so provide a dedicated opt-in URL with the short title.
+    if request.args.get('shortcut')=='1':
+        page=re.sub(r'<title\b[^>]*>.*?</title>','<title>Blissful Studio</title>',page,count=1,flags=re.S|re.I)
     return Response(page,mimetype='text/html')
 
 # Reuse the exact studio wordmark from the local banner, without remote assets.
