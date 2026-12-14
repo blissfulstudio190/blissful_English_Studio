@@ -2058,7 +2058,7 @@ body *::placeholder, body input::file-selector-button {
 @app.get('/api/config')
 def config():
     if review_request(): return jsonify(demo=False,test=True,clientKey=REVIEW_CLIENT if REVIEW_CHECKOUT else '',checkoutEnabled=REVIEW_CHECKOUT,emailEnabled=False,public=False,policyVersion=POLICY_VERSION,contact=BUSINESS['BUSINESS_EMAIL'],review=True,business=public_business_details())
-    return jsonify(signupPhoneVerificationRequired=SIGNUP_PHONE_VERIFICATION_REQUIRED,guestTrialEnabled=bool(GUEST_TRIAL_NO_SMS_ENABLED and PUBLIC and not STAGING and not REVIEW_MODE),guestTrialSmsRecovery=GUEST_TRIAL_ENABLED,demo=not real_pass_mode(),test=CLIENT.startswith('test_') and checkout_enabled(),clientKey=CLIENT if checkout_enabled() else '',checkoutEnabled=checkout_enabled(),bankTransferEnabled=bank_enabled(),bankAutoEnabled=bank_enabled() and bank_auto_enabled(),cashReceiptEnabled=bank_enabled() and cash_receipts_enabled(),bankAccount=BANK_ACCOUNT if bank_enabled() else None,emailEnabled=MAIL_READY,notificationsEnabled=notification_ready(),pushEnabled=push_ready(),pushPublicKey=VAPID_PUBLIC if push_ready() else '',public=PUBLIC,policyVersion=POLICY_VERSION,contact=CONTACT,business=public_business_details())
+    return jsonify(signupPhoneVerificationRequired=SIGNUP_PHONE_VERIFICATION_REQUIRED,guestTrialEnabled=bool(GUEST_TRIAL_NO_SMS_ENABLED and PUBLIC and not STAGING and not REVIEW_MODE),guestTrialSmsRecovery=GUEST_TRIAL_ENABLED,demo=not real_pass_mode(),test=CLIENT.startswith('test_') and checkout_enabled(),clientKey=CLIENT if checkout_enabled() else '',checkoutEnabled=checkout_enabled(),bankTransferEnabled=bank_enabled(),bankAutoEnabled=bank_enabled() and bank_auto_enabled(),cashReceiptEnabled=cash_receipts_enabled(),bankAccount=BANK_ACCOUNT if bank_enabled() else None,emailEnabled=MAIL_READY,notificationsEnabled=notification_ready(),pushEnabled=push_ready(),pushPublicKey=VAPID_PUBLIC if push_ready() else '',public=PUBLIC,policyVersion=POLICY_VERSION,contact=CONTACT,business=public_business_details())
 # The frontend treats demo=true as a simulated booking, so test API keys must use checkout mode.
 @app.get('/api/slots')
 def get_slots():
@@ -2177,6 +2177,32 @@ def student_bank_order_depositor():
         c.commit()
     return jsonify(ok=True,depositor=name)
 
+@app.post('/api/student/test-cash-receipt')
+def student_test_cash_receipt():
+    # Explicitly requested receipt for an already settled, authorized 1-won test.
+    # Never bulk backfill or retry a provider mutation that might have succeeded.
+    if not cash_receipts_enabled(): return error('현금영수증 발급을 이용할 수 없습니다.',503)
+    x=body(); ident=x.get('id')
+    if not isinstance(ident,str) or x.get('confirm_not_issued') is not True: return error('기존 발급 여부를 확인해 주세요.')
+    try: selected=cash_receipts.choice(x,1)
+    except ValueError as e: return error(str(e))
+    if selected is None: return error('현금영수증 발급 유형과 번호를 입력해 주세요.')
+    with db(DB) as c:
+        c.execute('BEGIN IMMEDIATE')
+        account=student(c)
+        if not account: return error('로그인해 주세요.',401)
+        if not bank_test_allowed(c,account['id']): return error('테스트 계정에서만 이용할 수 있습니다.',403)
+        order=c.execute("""SELECT p.id FROM pass_orders p JOIN accounting_payments a ON a.order_id=p.id AND a.live=1
+            WHERE p.id=? AND p.student_id=? AND p.amount=1 AND p.status='paid' AND p.payment_method='bank'
+            AND p.bank_reference LIKE 'bankapi:%'""",(ident,account['id'])).fetchone()
+        if not order: return error('결제 완료된 테스트 주문을 찾을 수 없습니다.',404)
+        if cash_receipts.summary(c,ident): return error('이미 발급 요청한 주문입니다. 발급 상태를 확인해 주세요.',409)
+        cash_receipts.remember(c,ident,selected)
+        cash_receipts.queue(c,ident)
+        c.commit()
+    process_cash_receipt_queue()
+    with db(DB) as c: return jsonify(ok=True,cash_receipt=cash_receipts.summary(c,ident))
+
 @app.get('/api/student/cash-receipt/<ident>')
 def student_cash_receipt(ident):
     if not cash_receipts_enabled(): return error('현금영수증을 확인할 수 없습니다.',403)
@@ -2266,12 +2292,12 @@ def purchase():
             current=student(c)
             if not current or current['id']!=account['id']: return error('다시 로그인해 주세요.',401)
             if test_pass and (current['guest_trial'] or not bank_test_allowed(c,current['id'])): return error('관리자가 허용한 테스트 계정만 구매할 수 있습니다.',403)
-            receipt_choice=cash_receipts.choice(x,amount) if bank and cash_receipts_enabled() and not test_pass else None
+            receipt_choice=cash_receipts.choice(x,amount) if bank and cash_receipts_enabled() else None
             if bank:
                 existing_bank=c.execute("SELECT * FROM pass_orders WHERE student_id=? AND status='bank_pending'",(current['id'],)).fetchone()
                 if existing_bank:
                     if existing_bank['bank_auto']==1 and existing_bank['amount']==amount and existing_bank['duration']==n and existing_bank['quantity']==q and existing_bank['bank_depositor']==depositor:
-                        if not test_pass and cash_receipts_enabled() and 'cash_receipt_type' in x:
+                        if cash_receipts_enabled() and 'cash_receipt_type' in x:
                             c.execute("DELETE FROM bank_cash_receipts WHERE order_id=? AND status='waiting_payment'",(existing_bank['id'],))
                             cash_receipts.remember(c,existing_bank['id'],receipt_choice)
                             c.commit()
@@ -2309,7 +2335,7 @@ def purchase():
             c.execute('INSERT INTO pass_orders(id,student_id,duration,quantity,remaining,amount,status,customerKey,paymentKey,created,display_number) VALUES(?,?,?,?,?,?,?,?,?,?,?)',(ident,account['id'],n,q,0,amount,status,cust,None,created,display_number))
             if bank:
                 c.execute("UPDATE pass_orders SET payment_method='bank',bank_depositor=?,bank_auto=? WHERE id=?",(depositor,1,ident))
-                if not test_pass: cash_receipts.remember(c,ident,receipt_choice)
+                cash_receipts.remember(c,ident,receipt_choice)
             c.execute('INSERT INTO purchase_consents VALUES(?,?,?)',(ident,POLICY_VERSION,time.time()));c.commit()
         return jsonify(id=ident,amount=amount,status=status,customerKey=cust,**({'bankAccount':BANK_ACCOUNT,'bank_auto':1,'bank_depositor':depositor,'created':created} if bank else {}))
     except (ValueError,TypeError) as e: return error(str(e))
