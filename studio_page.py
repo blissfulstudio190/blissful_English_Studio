@@ -12,7 +12,7 @@ def load_studio_page():
     source_root = (ROOT / 'frontend').resolve()
     def fragment(match):
         path = (ROOT / match.group(1)).resolve()
-        if not path.is_relative_to(source_root) or path.suffix not in ('.html', '.js'):
+        if not path.is_relative_to(source_root) or path.suffix not in ('.html', '.js', '.json'):
             raise ValueError('Invalid studio fragment')
         return path.read_text(encoding='utf-8')
     page = INCLUDE.sub(fragment, template)
