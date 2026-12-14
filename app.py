@@ -57,7 +57,12 @@ def review_request():
     return REVIEW_ENABLED and has_request_context() and (request.path=='/review' or request.path.startswith('/review/'))
 def checkout_enabled(): return REVIEW_CHECKOUT if review_request() else not DEMO and (not PUBLIC or (CLIENT.startswith('live_') and SECRET.startswith('live_')))
 def real_pass_mode(): return not DEMO or (PUBLIC and not STAGING and not REVIEW_MODE)
-def bank_enabled(): return BANK_ENABLED and not review_request() and not session.get('review_scope')
+def bank_enabled():
+    if not bank_auto_enabled() or review_request() or session.get('review_scope'): return False
+    # Do not invite a transfer until an automatic reconciliation relay is healthy.
+    with db(DB) as c:
+        r=c.execute('SELECT checked,mode FROM bankapi_sync_state WHERE id=1').fetchone()
+        return bool(r and r['mode']=='automatic' and 0<=time.time()-r['checked']<=20*60)
 def bank_auto_enabled():
     return BANK_ENABLED and os.environ.get('BANKAPI_AUTO_ENABLED')=='1' and len(os.environ.get('BANKAPI_RELAY_TOKEN','').strip())>=32
 def bank_match_name(value):
@@ -2179,7 +2184,7 @@ def purchase():
         x=body(); method=x.get('method','toss'); bank=method=='bank'
         if method not in ('toss','bank'): return error('결제 방법을 선택해 주세요.')
         if bank and not bank_enabled(): return error('계좌이체 결제를 이용할 수 없습니다.',503)
-        if bank and bank_auto_enabled() and x.get('order_before_transfer') is not True: return error('페이지를 새로고침하고 주문을 먼저 접수해 주세요.',409)
+        if bank and x.get('order_before_transfer') is not True: return error('페이지를 새로고침하고 주문을 먼저 접수해 주세요.',409)
         if not bank and not checkout_enabled(): return error('온라인 결제를 아직 이용할 수 없습니다.',503)
         depositor=str(x.get('depositor','')).strip() if bank else ''
         if bank and not 1<=len(depositor)<=60: return error('입금자명을 입력해 주세요.')
@@ -2197,8 +2202,8 @@ def purchase():
             if bank:
                 existing_bank=c.execute("SELECT * FROM pass_orders WHERE student_id=? AND status='bank_pending'",(current['id'],)).fetchone()
                 if existing_bank:
-                    if existing_bank['duration']==n and existing_bank['quantity']==q and existing_bank['bank_depositor']==depositor:
-                        return jsonify(id=existing_bank['id'],amount=existing_bank['amount'],status='bank_pending',bankAccount=BANK_ACCOUNT,bank_auto=existing_bank['bank_auto'],bank_depositor=existing_bank['bank_depositor'])
+                    if existing_bank['bank_auto']==1 and existing_bank['duration']==n and existing_bank['quantity']==q and existing_bank['bank_depositor']==depositor:
+                        return jsonify(id=existing_bank['id'],amount=existing_bank['amount'],status='bank_pending',bankAccount=BANK_ACCOUNT,bank_auto=existing_bank['bank_auto'],bank_depositor=existing_bank['bank_depositor'],created=existing_bank['created'])
                     return error('입금 확인 대기 중인 주문이 있습니다. 기존 주문을 먼저 확인해 주세요.',409)
             if bank and bank_auto_enabled():
                 # Reject overlapping remitter/amount combinations, including legacy manual pending orders.
@@ -2230,10 +2235,9 @@ def purchase():
             display_number=new_order_display_number(c,current['english_first_name'],current['english_last_name'],created)
             c.execute('INSERT INTO pass_orders(id,student_id,duration,quantity,remaining,amount,status,customerKey,paymentKey,created,display_number) VALUES(?,?,?,?,?,?,?,?,?,?,?)',(ident,account['id'],n,q,0,amount,status,cust,None,created,display_number))
             if bank:
-                c.execute("UPDATE pass_orders SET payment_method='bank',bank_depositor=?,bank_auto=? WHERE id=?",(depositor,int(bank_auto_enabled()),ident))
-                c.execute("INSERT OR IGNORE INTO teacher_notice_events VALUES(?,?,?,?,?)",("purchase:bank-request:"+ident,"purchase",account["id"],"입금 확인 요청 · "+str(n)+"분 × "+str(q)+"회 · ₩"+format(amount,",")+" · 입금자 "+depositor,time.time()))
+                c.execute("UPDATE pass_orders SET payment_method='bank',bank_depositor=?,bank_auto=? WHERE id=?",(depositor,1,ident))
             c.execute('INSERT INTO purchase_consents VALUES(?,?,?)',(ident,POLICY_VERSION,time.time()));c.commit()
-        return jsonify(id=ident,amount=amount,status=status,customerKey=cust,**({'bankAccount':BANK_ACCOUNT,'bank_auto':int(bank_auto_enabled()),'bank_depositor':depositor} if bank else {}))
+        return jsonify(id=ident,amount=amount,status=status,customerKey=cust,**({'bankAccount':BANK_ACCOUNT,'bank_auto':1,'bank_depositor':depositor,'created':created} if bank else {}))
     except (ValueError,TypeError) as e: return error(str(e))
 
 def checked_lesson_mode(value):
@@ -2533,26 +2537,18 @@ def bankapi_preview():
 
 @app.post('/api/admin/bank-transfer')
 def admin_bank_transfer():
-    if not auth() or not PUBLIC or STAGING or REVIEW_MODE: return error('Teacher login required.',403)
-    x=body(); ident=x.get('id'); action=x.get('action')
-    if action not in ('confirm','reject') or x.get('verified') is not True: return error('실제 입금 내역을 확인해 주세요.')
+    if not auth() or not PUBLIC or STAGING or REVIEW_MODE: return error('관리자 로그인 후 이용해 주세요.',403)
+    x=body(); ident=x.get('id')
+    # Only verified cancellation remains. No administrator can mark a bank order paid.
+    if x.get('action')!='reject' or x.get('verified') is not True:
+        return error('입금 확인 및 수강권 지급은 자동으로 처리됩니다.',400)
     with db() as c:
         c.execute('BEGIN IMMEDIATE')
-        r=c.execute("SELECT * FROM pass_orders WHERE id=? AND payment_method='bank'",(ident,)).fetchone()
+        r=c.execute("SELECT status FROM pass_orders WHERE id=? AND payment_method='bank'",(ident,)).fetchone()
         if not r or r['status']!='bank_pending': return error('이미 처리되었거나 없는 주문입니다.',409)
-        if r['bank_auto']==1 and action=='confirm' and bank_auto_enabled(): return error('자동 입금 확인 중인 주문입니다. 중복 지급을 방지하기 위해 수동 승인을 제한합니다.',409)
-        if action=='confirm':
-            reference=str(x.get('reference','')).strip()
-            if type(x.get('amount')) is not int or x['amount']!=r['amount'] or not 1<=len(reference)<=150: return error('실제 입금액과 고유 거래 확인번호를 입력해 주세요.')
-            if c.execute('SELECT 1 FROM pass_orders WHERE bank_reference=?',(reference,)).fetchone(): return error('이미 사용된 입금 확인번호입니다.',409)
-            paid_at=time.time()
-            c.execute("UPDATE pass_orders SET status='paid',remaining=quantity,expires_at=?,bank_reference=? WHERE id=?",(expiry_at(r['duration'],issued=paid_at,trial=r['quantity']==1,quantity=r['quantity']),reference,ident))
-            c.execute("INSERT INTO accounting_payments(order_id,paid_at,method,live) VALUES(?,?,?,1)",(ident,paid_at,'Bank transfer'))
-            queue_content_notification(c,'payment_notice',ident,owner=r['student_id'])
-        else:
-            c.execute("UPDATE pass_orders SET status='bank_rejected',remaining=0 WHERE id=?",(ident,))
+        c.execute("UPDATE pass_orders SET status='bank_rejected',remaining=0 WHERE id=?",(ident,))
         c.commit()
-    return jsonify(ok=True,status='paid' if action=='confirm' else 'bank_rejected')
+    return jsonify(ok=True,status='bank_rejected')
 
 @app.post('/api/admin/pass-refund')
 def admin_pass_refund():
@@ -3214,8 +3210,8 @@ def site_notice_rows(c, teacher, owner):
         for event in c.execute("SELECT * FROM teacher_notice_events WHERE kind IN ('signup','booking','purchase','refund','cancellation','system_error') ORDER BY created DESC LIMIT 300"):
             if event['kind'] not in ('cancellation','system_error') and event['owner'] not in names: continue
             key='teacher:'+event['id']; detail=' · '.join(v for v in (('System' if event['kind']=='system_error' else names.get(event['owner'],'Former student')),event['detail']) if v)
-            bank_order_id=event['id'].removeprefix('purchase:bank-request:') if event['id'].startswith('purchase:bank-request:') else ''
-            rows.append(dict(id=key,title='입금 확인 요청' if bank_order_id else TEACHER_NOTICE_LABELS[event['kind']],detail=detail,created=event['created'],read=key in reads,target='teacher_bank_order' if bank_order_id else 'teacher_calendar' if event['kind'] in ('booking','cancellation','system_error') else 'teacher_students',note_id='',order_id=bank_order_id))
+            if event['id'].startswith('purchase:bank-request:'): continue
+            rows.append(dict(id=key,title=TEACHER_NOTICE_LABELS[event['kind']],detail=detail,created=event['created'],read=key in reads,target='teacher_calendar' if event['kind'] in ('booking','cancellation','system_error') else 'teacher_students',note_id=''))
         def visible(r):
             key=r['id']; kind='direct_message' if key.startswith('dm:') else 'question' if key.startswith('qa:') else 'review' if key.startswith('review_pending:') else 'contact' if key.startswith('contact:') else key.split(':',2)[1] if key.startswith('teacher:') else ''
             return prefs.get(kind+'_web',True)
@@ -3749,6 +3745,7 @@ def dispatch_notifications():
         teacher_prefs=teacher_notice_prefs(c)
         for event in c.execute('SELECT * FROM teacher_notice_events WHERE created>=? ORDER BY created,id',(current.timestamp()-86400,)).fetchall():
             if claimed>=6: break
+            if event['id'].startswith('purchase:bank-request:'): continue
             kind=event['kind']; channels=[]; key='teacher-event:'+event['id']
             if teacher_prefs.get(kind+'_email') and teacher_email: channels.append((key+':email',None))
             if teacher_prefs.get(kind+'_push') and push_ready():
@@ -3756,7 +3753,7 @@ def dispatch_notifications():
             for event_key,sub in channels:
                 if claimed>=6: break
                 if c.execute("INSERT OR IGNORE INTO notification_log VALUES(?,?,'claimed')",(event_key,current.timestamp())).rowcount!=1: continue
-                claimed+=1; title='입금 확인 요청' if event['id'].startswith('purchase:bank-request:') else TEACHER_NOTICE_LABELS[kind]; content='Sign in to Blissful English Studio to review the update.'
+                claimed+=1; title=TEACHER_NOTICE_LABELS[kind]; content='Sign in to Blissful English Studio to review the update.'
                 try:
                     if sub: ok=send_push(c,sub,title,content,'/?page=admin')
                     else:
