@@ -29,3 +29,26 @@ class StudioStructure(unittest.TestCase):
         self.assertEqual(garden_growth_state('A1', 40)['growth_points'], 34)
         self.assertNotIn('onclick=', clean_rich('<b onclick="bad()">Hello</b>'))
         self.assertEqual(teacher_reader_document(b'Hello', '.txt')[0]['text'], 'Hello')
+
+    def test_december_availability_and_holidays(self):
+        import json
+        import re
+        from datetime import date, timedelta
+        from studio_schedule import hours, lesson_location, SCHEDULE
+        start = date(2026,12,15)
+        for offset in range(17):
+            d = start + timedelta(days=offset)
+            expected = (1200,1320) if d.day in (18,21,25,28) else (720,960) if d.weekday() in (1,2,3) else (1140,1320) if d.weekday()==5 else (990,1320)
+            self.assertEqual(hours(d), expected)
+            self.assertEqual(lesson_location(d,'in_person'),'yeongdeungpo')
+            self.assertEqual(lesson_location(d,'online'),'online')
+        self.assertEqual(hours(date(2026,12,14)),(720,1320))
+        self.assertEqual(hours(date(2027,1,1)),(900,1320))
+        self.assertEqual(lesson_location(date(2027,1,5),'in_person'),'bangbae')
+        self.assertEqual(SCHEDULE['holidays']['2026-12-25'],'성탄절')
+        self.assertIn('2027-02-09', SCHEDULE['holidays'])
+        page = load_studio_page()
+        embedded = re.search(r'<script type="application/json" id="studioSchedule">(.*?)</script>',page,re.S)
+        self.assertEqual(json.loads(embedded.group(1)), SCHEDULE)
+        self.assertIn('markHoliday(b,d)',page)
+        self.assertIn('markHoliday(label,date)',page)
