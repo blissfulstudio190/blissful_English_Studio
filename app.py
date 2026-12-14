@@ -2133,7 +2133,7 @@ def student_certificates():
             lessons.append(dict(date=row['date'],start=row['start'],end=row['end'],duration=row['duration'],attended=row['status']=='paid',share=share))
         attended=sum(1 for row in lessons if row['attended'])
         minutes=sum(row['duration'] for row in lessons if row['attended'])
-        return result(name=account['name'],issued=today.isoformat(),issuer=public_business_details(),course='1:1 영어회화 (Individual English Lessons)',start=start,end=end,duration=order['duration'],quantity=order['quantity'],amount=order['amount'],order=ident,scheduled=len(lessons),attended=attended,absent=len(lessons)-attended,minutes=minutes,rate=round(attended*100/len(lessons),1) if lessons else None,lessons=lessons,split=any(row['share']<1 for row in lessons))
+        return result(name=account['name'],issued=today.isoformat(),issuer=[item for item in public_business_details() if item['label']!='대표자명'],instructor='Karen',course='1:1 영어회화 (Individual English Lessons)',start=start,end=end,duration=order['duration'],quantity=order['quantity'],amount=order['amount'],order=ident,scheduled=len(lessons),attended=attended,absent=len(lessons)-attended,minutes=minutes,rate=round(attended*100/len(lessons),1) if lessons else None,lessons=lessons,split=any(row['share']<1 for row in lessons))
 
 
 @app.post('/api/passes/purchase')
