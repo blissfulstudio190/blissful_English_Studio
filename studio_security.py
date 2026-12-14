@@ -9,14 +9,16 @@ def password_hash(password,salt=None):
 def valid_password(password): return isinstance(password,str) and 8<=len(password)<=128
 
 # Creation policy is deliberately separate from legacy login verification.
-NEW_PASSWORD_MIN = 15
-PASSWORD_LENGTH_ERROR = '비밀번호는 15자 이상 128자 이하로 입력해 주세요.'
+NEW_PASSWORD_MIN = 8
+PASSWORD_LENGTH_ERROR = '비밀번호는 8자 이상 128자 이하로 입력해 주세요.'
 PASSWORD_WEAK_ERROR = '너무 쉽게 추측할 수 있는 비밀번호입니다. 다른 비밀번호를 입력해 주세요.'
 COMMON_PASSWORD_BASES = frozenset(('password','passwordpassword','qwerty','qwertyuiop','qwerty123','letmein','iloveyou','welcome','admin','administrator','blissfulstudio','blissfulenglishstudio','changeme','abc123','123456789','1234567890','0000000000','비밀번호','사랑해','asdfghjkl'))
 
 def new_password_error(password, *, email='', username=''):
     if not isinstance(password,str) or not NEW_PASSWORD_MIN<=len(password)<=128:
         return PASSWORD_LENGTH_ERROR
+    if not (re.search(r'[A-Z]',password) and re.search(r'[a-z]',password) and re.search(r'[0-9]',password) and re.search(r'[!-/:-@\[-`{-~]',password)):
+        return '영문 대문자, 소문자, 숫자, 특수문자를 각각 1개 이상 포함해 주세요.'
     folded=password.strip().casefold()
     compact=re.sub(r'[\s_\-!@#$%^&*.,]+','',folded)
     stem=re.sub(r'[0-9]+$','',compact)
