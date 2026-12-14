@@ -156,19 +156,21 @@ function receiptPaymentMethod(r){if(r.payment_method==='bank')return '계좌이�
 function buildOrderReceipt(id,el){
  if(!student)return;let r=passOrders.find(o=>o.id===id);if(!r||!r.amount||!['demo','paid'].includes(r.status))return;
  let sample=r.status==='demo'||r.payment_live===0||(r.payment_live!==1&&(config.demo||config.test));
- el.replaceChildren();el.append(make('div','eyebrow','Blissful English Studio'),make('h1','',sample?'테스트 영수증 — 실제 결제 없음':'구매 영수증 · Tuition Receipt'));
+ el.replaceChildren();el.classList.remove('study-certificate');el.classList.add('compact-purchase-receipt');
+ const logo=make('img','receipt-wordmark');logo.src='/blissful-footer-wordmark.png';logo.alt='Blissful English Studio';logo.width=180;logo.loading='eager';
+ el.append(logo,make('h1','',sample?'테스트 영수증 — 실제 결제 없음':'구매 영수증 · Tuition Receipt'));
  const business=Array.isArray(config.business)?config.business:[];
- const fields=business.filter(item=>['상호명','사업자등록번호','대표자명','사업장 주소','전화번호','이메일'].includes(item.label)&&item.value).map(item=>[item.label,item.value]);
- fields.push(['주문번호',receiptDisplayNumber(r)],['주문일시',receiptOrderDate(r)]);
- if(r.paid_at)fields.push(['결제 확인일시',receiptOrderDate({created:r.paid_at})]);
- fields.push(['구매자 이름',student.name],[student.guest_trial?'휴대폰 번호':'구매자 이메일',student.guest_trial?student.phone:student.email],['교육 서비스','성인 영어회화 · English language lessons'],['구매 수강권',r.duration+'분 × '+r.quantity+'회'],['총 수업 시간',String(r.duration*r.quantity)+'분'],['회당 수강료',fmt(r.amount/r.quantity)],['결제수단',receiptPaymentMethod(r)],['결제 상태',sample?'테스트 결제 — 실제 결제 없음':'결제 완료'],['수강권 총액',fmt(r.amount)],['부가가치세','VAT 포함 가격'],['실제 결제 금액',sample?'₩0 (테스트)':fmt(r.amount)]);
- for(let [label,value] of fields){let line=make('div','receipt-line'+(label==='실제 결제 금액'?' receipt-total':''));line.append(make('span','',label),make('b','',value));el.append(line)}
- el.append(make('p','receipt-notice',sample?'테스트용 영수증입니다. 실제 결제는 이루어지지 않았으며 결제 증빙으로 사용할 수 없습니다.':'위 수강료의 결제 완료 사실을 확인합니다. This receipt acknowledges payment for the English lessons listed above. 회사 제출용 지출증빙 현금영수증 등 세무 증빙이 필요한 경우 고객센터로 문의해 주세요. 본 영수증은 국세청 현금영수증·세금계산서·카드매출전표를 대체하지 않습니다.'));
+ const fields=[['주문번호',receiptDisplayNumber(r)], [r.paid_at?'결제 확인일시':'주문일시',receiptOrderDate({created:r.paid_at||r.created})],['구매자',student.name],['구매 항목','영어 수업 '+r.duration+'분 × '+r.quantity+'회'],['결제수단',receiptPaymentMethod(r)],['결제 상태',sample?'테스트 결제':'결제 완료']];
+ for(const [label,value] of fields){const line=make('div','receipt-line');line.append(make('span','',label),make('b','',value));el.append(line)}
+ const total=make('div','receipt-line receipt-total');total.append(make('span','','총 결제금액'),make('b','',sample?'₩0 (테스트)':fmt(r.amount)));el.append(total);
+ const identity=business.filter(item=>['상호명','사업자등록번호'].includes(item.label)&&item.value).map(item=>item.label+' '+item.value);
+ if(identity.length)el.append(make('p','receipt-issuer',identity.join(' · ')));
+ el.append(make('p','receipt-notice',sample?'테스트용이며 결제 증빙으로 사용할 수 없습니다.':'VAT 포함 가격 · 국세청 현금영수증을 대체하지 않습니다.'));
  return true
 }
 let previewOrderId=null;
 function viewOrderReceipt(id){if(!buildOrderReceipt(id,$('#receiptPreviewBody')))return;previewOrderId=id;$('#receiptPreviewDialog').showModal()}
-function printOrder(id){const el=$('#printReceipt');if(!buildOrderReceipt(id,el))return;const dialog=$('#receiptPreviewDialog'),wasOpen=dialog.open;if(wasOpen)dialog.close();document.body.classList.add('printing-receipt');try{window.print()}finally{document.body.classList.remove('printing-receipt');el.replaceChildren();if(wasOpen&&student)dialog.showModal()}}
+async function printOrder(id){const el=$('#printReceipt');if(!buildOrderReceipt(id,el))return;try{await el.querySelector('.receipt-wordmark').decode()}catch{}const dialog=$('#receiptPreviewDialog'),wasOpen=dialog.open;if(wasOpen)dialog.close();document.body.classList.add('printing-receipt');try{window.print()}finally{document.body.classList.remove('printing-receipt');el.replaceChildren();el.classList.remove('compact-purchase-receipt');if(wasOpen&&student)dialog.showModal()}}
 $('#closeReceiptPreview').onclick=()=>$('#receiptPreviewDialog').close();$('#printReceiptPreview').onclick=()=>{if(previewOrderId)printOrder(previewOrderId)};
 $('#receiptEvidenceHelp').onclick=()=>{$('#receiptPreviewDialog').close();$('#contactCenterOpen').click();};
 
