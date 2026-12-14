@@ -626,7 +626,12 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(r.json['amount'],1)
             ident=r.json['id']
             try:
-                deposit=self.bank_deposit(ident,'Test one won',1)
+                edit={'id':ident,'depositor':'Corrected one won'}
+                other=self.member('student_b')
+                self.assertEqual(self.post(other,'/api/student/bank-order/depositor',edit).status_code,404)
+                self.assertEqual(self.post(student,'/api/student/bank-order/depositor',edit).status_code,200)
+                self.assertEqual(self.bank_relay([self.bank_deposit(ident,'Test one won',1)]).json['issued'],0)
+                deposit=self.bank_deposit(ident,'Corrected one won',1)
                 self.assertEqual(self.bank_relay([deposit]).json['issued'],1)
                 self.assertEqual(self.bank_relay([deposit]).json['issued'],0)
                 with s.db() as c:
@@ -636,9 +641,11 @@ class LaunchReadiness(unittest.TestCase):
                     self.assertFalse(any(o['id']==ident for o in s.usable_orders(c,'student_a',25,'paid')))
                     self.assertIsNone(c.execute('SELECT 1 FROM bank_cash_receipts WHERE order_id=?',(ident,)).fetchone())
                 self.assertFalse(any(o['id']==ident for o in student.get('/api/student/certificates').json['orders']))
+                self.assertEqual(self.post(student,'/api/student/bank-order/depositor',{'id':ident,'depositor':'After paid'}).status_code,409)
             finally:
                 self.post(teacher,'/api/admin/bank-test-members',{'owner':'student_a','enabled':False})
                 with s.db() as c:
+                    c.execute('DELETE FROM bankapi_prior_names WHERE order_id=?',(ident,))
                     c.execute('DELETE FROM accounting_payments WHERE order_id=?',(ident,))
                     c.execute('DELETE FROM purchase_consents WHERE order_id=?',(ident,))
                     c.execute('DELETE FROM pass_orders WHERE id=?',(ident,))
