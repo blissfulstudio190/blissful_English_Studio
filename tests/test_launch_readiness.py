@@ -509,28 +509,39 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(s.sync_google_calendar(),{'enabled':False,'synced':0})
             token.assert_not_called()
 
-    def test_english_name_display_allows_duplicates_and_keeps_surname_private(self):
+    def test_english_name_duplicate_requires_middle_initial_and_keeps_surname_private(self):
         s=self.studio
         owners=('student_a','student_b')
+        data={'english_first_name':'Karen','english_last_name':'Park'}
         try:
             with patch.object(s,'throttled',return_value=False):
-                for owner in owners:
-                    response=self.post(self.member(owner),'/api/student/english-name',{'english_first_name':'Karen','english_last_name':'Park'})
-                    self.assertEqual(response.status_code,200,response.json)
-                    self.assertEqual(response.json['student']['public_id'],'Karen P')
+                first=self.post(self.member(owners[0]),'/api/student/english-name',data)
+                self.assertEqual(first.status_code,200,first.json)
+                self.assertEqual(first.json['student']['public_id'],'Karen P')
+                second=self.member(owners[1])
+                duplicate=self.post(second,'/api/student/english-name',dict(data,english_last_name='Parker'))
+                self.assertEqual(duplicate.status_code,409)
+                self.assertEqual(duplicate.json['field'],'english_middle_initial')
+                self.assertEqual(self.post(second,'/api/student/english-name',dict(data,english_middle_initial='한글')).status_code,409)
+                response=self.post(second,'/api/student/english-name',dict(data,english_middle_initial='hj'))
+                self.assertEqual(response.status_code,200,response.json)
+                self.assertEqual(response.json['student']['public_id'],'Karen HJ P')
                 with s.db() as c:
                     for owner in owners:
                         c.execute('INSERT INTO board_comments(id,post_id,student_id,name,content,created) VALUES(?,?,?,?,?,?)',('name-test-'+owner,'name-test',owner,'legacy-name','test',time.time()))
                     rows=s.comment_rows(c,'name-test',None)
-                    self.assertEqual([r['public_id'] for r in rows],['Karen P','Karen P'])
+                    self.assertEqual([r['public_id'] for r in rows],['Karen P','Karen HJ P'])
                     self.assertNotIn('Park',str(rows))
                     self.assertNotIn('english_last_name',str(rows))
-                self.assertEqual(self.post(s.app.test_client(),'/api/student/english-name',{'english_first_name':'Karen','english_last_name':'Park'}).status_code,403)
+                    with self.assertRaises(ValueError):
+                        s.choose_student_middle_initial(c,'Karen','Park','HJ')
+                self.assertEqual(self.post(second,'/api/student/english-name',data).json['student']['public_id'],'Karen HJ P')
+                self.assertEqual(self.post(s.app.test_client(),'/api/student/english-name',data).status_code,403)
         finally:
             with s.db() as c:
                 c.execute("DELETE FROM board_comments WHERE post_id='name-test'")
                 for owner in owners:
-                    c.execute('UPDATE students SET english_first_name=NULL,english_last_name=NULL WHERE id=?',(owner,))
+                    c.execute('UPDATE students SET english_first_name=NULL,english_last_name=NULL,english_middle_initial=NULL WHERE id=?',(owner,))
 
     def test_registration_field_errors_do_not_expose_values(self):
         s=self.studio
