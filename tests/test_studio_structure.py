@@ -42,7 +42,7 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('결제수단',receipt)
         self.assertIn('VAT 포함 가격',receipt)
         self.assertIn('receiptDisplayNumber(r)',receipt)
-        self.assertIn('Tuition Receipt',receipt)
+        self.assertIn('Payment Receipt',receipt)
         self.assertIn('/blissful-footer-wordmark.png',receipt)
         self.assertIn('총 결제금액',receipt)
         self.assertIn("r.duration+'분 × '+r.quantity+'회'",receipt)
@@ -51,7 +51,7 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('id="compact-purchase-receipt-style"',page)
         self.assertIn('compact-purchase-receipt .receipt-wordmark',page)
         self.assertIn("await el.querySelector('.receipt-wordmark').decode()",page)
-        self.assertIn('회사 제출용 증빙 문의',page)
+        self.assertNotIn('id="receiptEvidenceHelp"',page)
         self.assertIn("r.payment_live===0",receipt)
         self.assertIn("현금영수증 발급 (홈택스)",page)
 
@@ -86,7 +86,7 @@ class StudioStructure(unittest.TestCase):
         self.assertIn("['config','policies','student/me'].includes(path)", page)
         self.assertIn("myLessons:'my-lessons',profile:'profile',passes:'passes'", page)
         menu=page.split('<nav class="profile-menu"',1)[1].split('</nav>',1)[0]
-        self.assertEqual(re.findall(r'data-profile-pane="([^"]+)"',menu),['history','certificates','messages','personal','notifications','voice'])
+        self.assertEqual(re.findall(r'data-profile-pane="([^"]+)"',menu),['history','reservations','bookingHistory','certificates','messages','personal','notifications','voice'])
         self.assertIn('id="profilePhotoEdit"',page)
         self.assertIn("String(person?.english_first_name||'').trim()",page)
         self.assertIn("fallbackAvatar(el,studentAvatarName(student))",page)
