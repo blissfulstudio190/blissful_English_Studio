@@ -204,6 +204,8 @@ class StudioStructure(unittest.TestCase):
         page=load_studio_page()
         self.assertNotIn('Availability · 예약가능시간',page)
         self.assertIn("student?'수강권 구매':'예약하기'",page)
+        self.assertIn('<span class="header-menu-label">수업 예약</span>',page)
+        self.assertNotIn('<span class="header-menu-label">Book a Lesson</span>',page)
         self.assertIn('<span class="header-menu-label">예약하기</span>',page)
 
     def test_editable_signup_email(self):
