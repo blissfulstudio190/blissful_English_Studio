@@ -42,6 +42,14 @@ class BrowserSignup(unittest.TestCase):
                         page.wait_for_timeout(300)
                         self.assertEqual(len(requests),1)
                         self.assertEqual(requests[0]['email'],'browser-check@example.invalid')
+                        page.route('**/api/student/signup-verify',lambda route:route.fulfill(status=400,json={'error':'인증번호가 올바르지 않습니다. 다시 확인해 주세요.'}))
+                        page.locator('#signupEmailCode').fill('123456')
+                        page.locator('#signupContinue').click(timeout=8000)
+                        page.locator('#signupCodeError').wait_for(state='visible',timeout=8000)
+                        self.assertEqual(page.locator('#signupCodeError').inner_text(),'인증번호가 올바르지 않습니다. 다시 확인해 주세요.')
+                        self.assertEqual(page.locator('#signupEmailCode').get_attribute('aria-invalid'),'true')
+                        page.locator('#signupEmailCode').fill('654321')
+                        self.assertFalse(page.locator('#signupCodeError').is_visible())
                     except Exception as e:
                         self.fail(f'Signup control failed: {e}; browser errors: {errors}')
                     finally:
