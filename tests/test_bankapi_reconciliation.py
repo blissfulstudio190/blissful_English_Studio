@@ -29,6 +29,7 @@ class BankRelayTests(unittest.TestCase):
         CREATE TABLE accounting_payments(order_id TEXT PRIMARY KEY,paid_at REAL,method TEXT,live INTEGER);
         CREATE TABLE notices(kind TEXT,object_id TEXT,owner TEXT,UNIQUE(kind,object_id,owner));
         CREATE TABLE bankapi_sync_state(id INTEGER PRIMARY KEY,checked REAL,mode TEXT,received INTEGER,candidates INTEGER,issued INTEGER);
+        CREATE TABLE bankapi_prior_names(order_id TEXT NOT NULL,digest TEXT NOT NULL,PRIMARY KEY(order_id,digest));
         """)
         cash_receipts.init(self.c)
         self.c.commit()
@@ -95,6 +96,16 @@ class BankRelayTests(unittest.TestCase):
         self.assertEqual(self.run_relay(self.tx())["issued"],0)
         self.c.execute("DELETE FROM pass_orders WHERE id='c'");self.c.commit()
         self.assertEqual(self.run_relay(self.tx(),self.tx("d"))["issued"],0)
+    def test_prior_name_never_issues_or_reassigns_deposit(self):
+        self.order(name="New name")
+        digest=self.tx(name="Old name")["name_digest"]
+        self.c.execute("INSERT INTO bankapi_prior_names VALUES(?,?)",("a",digest))
+        self.c.commit()
+        self.assertEqual(self.run_relay(self.tx(name="Old name"))["issued"],0)
+        self.order("c",name="Old name")
+        self.assertEqual(self.run_relay(self.tx(name="Old name"))["issued"],0)
+        self.assertEqual(self.run_relay(self.tx(name="New name"))["issued"],1)
+
     def test_duplicate_batch_rejected(self):
         self.order()
         self.assertEqual(self.run_relay(self.tx(),self.tx())["status"],400)
