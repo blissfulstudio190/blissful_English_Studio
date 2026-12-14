@@ -191,3 +191,12 @@ class StudioStructure(unittest.TestCase):
         self.assertIn("$('#studentNav .header-menu-label').textContent='My Lesson'",page)
         self.assertIn("$('#headerStudentSignIn').onclick=()=>view('loginPage')",page)
         self.assertIn("$('#studentNav').onclick=()=>{if(student&&!admin)view('myLessons')}",page)
+
+    def test_signup_payload_explicit_consent_and_policy(self):
+        page=load_studio_page()
+        self.assertIn('function signupRegistrationPayload(form)',page)
+        self.assertIn("consent:f.consent.checked?'on':''",page)
+        self.assertIn('policy_version:config.policyVersion',page)
+        self.assertIn("if(field==='policy_version')",page)
+        self.assertIn('form.elements.consent.checked=false',page)
+        self.assertIn("if(field==='email_verification')",page)
