@@ -141,6 +141,23 @@ class LaunchReadiness(unittest.TestCase):
         self.assertEqual([p['source'] for p in pages],['scan','scan'])
         self.assertEqual([p['text'] for p in pages],['',''])
 
+    def test_footer_wordmark_and_policy_order(self):
+        import io
+        from PIL import Image
+        client=self.studio.app.test_client()
+        response=client.get('/blissful-footer-wordmark.png')
+        self.assertEqual(response.status_code,200)
+        self.assertEqual(response.mimetype,'image/png')
+        with Image.open(io.BytesIO(response.data)) as logo:
+            self.assertGreater(logo.width,logo.height)
+            self.assertEqual(logo.mode,'RGBA')
+        page=client.get('/').get_data(as_text=True)
+        footer=page.split('<footer>',1)[1].split('</footer>',1)[0]
+        self.assertIn('src="/blissful-footer-wordmark.png"',footer)
+        self.assertIn('>고객센터</button>',footer)
+        self.assertNotIn('Customer Contact Center',footer)
+        self.assertGreater(footer.index('class="policyLinks"'),footer.index('id="viewToggle"'))
+
     def test_home_shortcut_brand_assets(self):
         import io
         from PIL import Image
