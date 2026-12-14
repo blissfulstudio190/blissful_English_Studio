@@ -83,8 +83,8 @@ footer :is(#contactCenterOpen,#installApp,.business-name-admin):focus-visible{ou
 
 <style id="home-compact-footer-visibility">
 /* Keep the homepage in normal document flow, with no viewport clipping. */
-body:has(#account:not(.hidden)) main.wrap{padding-bottom:8px!important}
-#account>.hero.home-availability-hero{margin-bottom:5px}
+body:has(#account:not(.hidden)) main.wrap{padding-top:clamp(12px,1.4vh,18px)!important;padding-bottom:2px!important}
+#account>.hero.home-availability-hero{margin-bottom:7px}
 #account .welcome-layout{margin-bottom:0!important}
 #account .home-calendar-grid>div:first-child>p.tiny:last-child{margin-top:4px!important;margin-bottom:0}
 #account #guestIntro .trial-links{margin-top:3px;gap:3px 10px}
@@ -96,25 +96,27 @@ body:has(#account:not(.hidden)) footer #footerContact:empty{display:none}
  #account .home-calendar .day{height:clamp(28px,3.8vh,34px)!important}
  #account .home-calendar .calendar{gap:2px}
  #account .home-calendar .month{margin-bottom:3px}
- #account #homeCalendarTitle{font-size:clamp(23px,2.25vw,32px)!important;margin:1px 0 3px!important}
+ #account>.hero.home-availability-hero #homeCalendarTitle{font-size:clamp(23px,2.25vw,32px)!important;margin:1px 0 3px!important}
  #account #homeBook{margin-bottom:4px;padding:5px 4px!important}
  #account .home-times h3{margin:3px 0 4px}
  #account .home-times .slots button{padding:4px 3px!important;min-height:28px!important}
  #account #guestAccessCard{padding:9px 12px!important}
- #account #guestIntro h1{margin:2px 0!important;font-size:21px}
- #account #guestIntro>p.tiny{margin:4px 0!important}
- #account #guestIntro .trial-offer{padding:6px 8px;margin:5px 0}
- #account #guestIntro .trial-offer p{margin:1px 0}
- #account #guestIntro #guestTrialOpen{margin-top:3px;padding:6px 5px!important}
- #account .trial-account-actions{margin-top:4px}
- #account #guestIntro .trial-account-actions button{min-height:36px;padding:5px 3px!important}
+ #account #guestIntro h1{margin:1px 0!important;font-size:21px!important;line-height:1.2}
+ #account #guestIntro>p.tiny{margin:3px 0!important;line-height:1.3}
+ #account #guestIntro .trial-offer{padding:5px 8px;margin:4px 0}
+ #account #guestIntro .trial-offer p{margin:0;line-height:1.2}
+ #account #guestIntro #guestTrialOpen:not(.hidden){margin:3px 0 0!important;min-height:36px;padding:5px 5px!important;line-height:1.25}
+ #account .trial-account-actions{margin-top:3px;gap:5px}
+ #account #guestIntro .trial-account-actions button{min-height:36px;padding:4px 3px!important;line-height:1.15;font-size:13px!important;margin:0!important;width:100%!important}
+ #account #guestIntro .trial-links button{min-height:24px;padding:2px 0;line-height:1.2}
  body:has(#account:not(.hidden)) footer{padding-top:0!important;padding-bottom:12px!important}
- body:has(#account:not(.hidden)) footer #footerHomeNav img{width:150px}
+ body:has(#account:not(.hidden)) footer #footerHomeNav img{width:150px;max-width:65vw;height:auto}
+ body:has(#account:not(.hidden)) footer .footer-home-brand{margin:0 auto!important;min-height:0}
  /* Keep the floating support button from covering the policy links. */
  body:has(#account:not(.hidden)) footer .footer-business-row{padding-left:124px;grid-template-columns:minmax(0,1fr)}
 }
 @media(max-width:1000px){
- body:has(#account:not(.hidden)) main.wrap{padding-bottom:6px!important}
+ body:has(#account:not(.hidden)) main.wrap{padding-bottom:3px!important}
  #account .welcome-layout>.home-calendar{padding:10px!important}
  #account #guestAccessCard{padding:10px!important}
  #account #guestIntro .trial-offer{margin:5px 0}
