@@ -307,12 +307,15 @@ function clearCertificatePreview(){
  if($('#certificateDialog').open)$('#certificateDialog').close();
 }
 function syncCertificateKind(){
- $('#certificatePreview').disabled=local||!!config.review||!student||admin||!$('#certificateOrder').value;
+ const custom=$('#certificateSubject').value==='other';
+ $('#certificateSubjectDetailLabel').classList.toggle('hidden',!custom);
+ $('#certificateSubjectDetail').disabled=!custom;
+ $('#certificatePreview').disabled=local||!!config.review||!student||admin||!$('#certificateOrder').value||(custom&&!$('#certificateSubjectDetail').value.trim());
  $('#certificateHint').textContent=$('#certificateAttendance').checked?'출석·결석 횟수, 총 수강시간 및 출석률을 포함합니다.':'수강 등록 사실만 확인하며 출석 여부는 증명하지 않습니다.';
 }
 async function loadCertificates(){
  const generation=++certificateGeneration,owner=student?.id;
- clearCertificatePreview();$('#certificateOrder').replaceChildren();$('#certificateAttendance').checked=false;
+ clearCertificatePreview();$('#certificateOrder').replaceChildren();$('#certificateAttendance').checked=false;$('#certificateSubject').value='english';$('#certificateSubjectDetail').value='';
  $('#certificateStatus').textContent='';syncCertificateKind();
  if(!owner||admin||student.guest_trial||local||config.review){$('#certificateStatus').textContent='정식 회원 계정에서 발급할 수 있습니다.';return;}
  try{
@@ -328,7 +331,9 @@ function renderCertificate(d,el){
  el.replaceChildren();el.classList.add('study-certificate');
  const include=d.include_attendance===true;
  el.append(make('div','eyebrow','Blissful English Studio'),make('h1','',include?'수강 및 출석확인증':'수강확인증'),make('p','certificate-english',include?'Certificate of Enrollment and Attendance':'Certificate of Enrollment'));
- const rows=[['수강생 성명',d.name],['강좌명',d.course],['수강기간 (수강권 유효기간)',d.start+' ~ '+d.end],['등록 수강 횟수',d.duration+'분 × '+d.quantity+'회']];
+ const rows=[['수강생 성명',d.name],['수강과목',d.course]];
+ if(d.subject_detail)rows.push(['세부 과목 (수강생 지정)',d.subject_detail]);
+ rows.push(['수강기간 (수강권 유효기간)',d.start+' ~ '+d.end],['등록 수강 횟수',d.duration+'분 × '+d.quantity+'회']);
  if(include)rows.push(['출석 횟수',d.attended+'회'],['결석 횟수',d.absent+'회'],['총 수강시간',d.minutes+'분'+(d.minutes>=60?' ('+Math.floor(d.minutes/60)+'시간'+(d.minutes%60?' '+d.minutes%60+'분':'')+')':'')],['출석률',d.rate==null?'산정 전':d.rate+'%']);
  for(const [label,value] of rows){const row=make('div','receipt-line');row.append(make('span','',label),make('b','',String(value)));el.append(row);}
  if(include&&d.scheduled>0){
@@ -347,11 +352,13 @@ function renderCertificate(d,el){
  el.append(signature);
  el.append(make('p','receipt-notice','Blissful English Studio 시스템에서 발급한 서류입니다. 수료증 또는 별도 세무 증빙이 아닙니다.'));
 }
-$('#certificateOrder').onchange=$('#certificateAttendance').onchange=()=>{certificateGeneration++;clearCertificatePreview();syncCertificateKind();};
+$('#certificateOrder').onchange=$('#certificateAttendance').onchange=$('#certificateSubject').onchange=$('#certificateSubjectDetail').oninput=()=>{certificateGeneration++;clearCertificatePreview();syncCertificateKind();};
 $('#certificatePreview').onclick=async()=>{
  if(!student||admin||local||config.review)return;
  const owner=student.id,generation=++certificateGeneration,btn=$('#certificatePreview');
- const params=new URLSearchParams({order:$('#certificateOrder').value,attendance:$('#certificateAttendance').checked?'1':'0'});
+ const subject=$('#certificateSubject').value;
+ const params=new URLSearchParams({order:$('#certificateOrder').value,attendance:$('#certificateAttendance').checked?'1':'0',subject});
+ if(subject==='other')params.set('subject_detail',$('#certificateSubjectDetail').value.trim());
  clearCertificatePreview();btn.disabled=true;$('#certificateStatus').textContent='';
  try{
   const d=await api('student/certificates?'+params.toString());
