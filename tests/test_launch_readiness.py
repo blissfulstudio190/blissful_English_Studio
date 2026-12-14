@@ -67,8 +67,8 @@ class LaunchReadiness(unittest.TestCase):
                 self.assertEqual(self.post(saved,'/api/student/login',{'email':email,'password':password,'remember_login':True}).status_code,200)
                 cookie=saved.get_cookie('session')
                 self.assertTrue(cookie.http_only)
-                self.assertGreater((cookie.expires-datetime.now(timezone.utc)).total_seconds(),29*86400)
-                self.assertLessEqual((cookie.expires-datetime.now(timezone.utc)).total_seconds(),30*86400)
+                self.assertGreater((cookie.expires-datetime.now(timezone.utc)).total_seconds(),13*86400)
+                self.assertLessEqual((cookie.expires-datetime.now(timezone.utc)).total_seconds(),14*86400)
                 self.assertEqual(saved.get('/api/student/me').json['student']['id'],owner)
                 with saved.session_transaction() as sess:
                     self.assertIn('remember_token',sess)
@@ -83,6 +83,35 @@ class LaunchReadiness(unittest.TestCase):
             with s.db() as c:
                 c.execute('DELETE FROM student_remember_sessions WHERE student_id=?',(owner,))
                 c.execute('DELETE FROM students WHERE id=?',(owner,))
+
+    def test_bootstrap_session_is_server_verified_and_not_cached(self):
+        import json, re
+        member=self.member()
+        response=member.get('/?page=passes')
+        self.assertEqual(response.status_code,200)
+        self.assertIn('no-store',response.headers['Cache-Control'])
+        self.assertIn('Cookie',response.headers.get('Vary',''))
+        def extract(response):
+            raw=re.search(r'<script type="application/json" id="studioBootstrap">(.*?)</script>',response.get_data(as_text=True),re.S)
+            self.assertIsNotNone(raw)
+            return json.loads(raw.group(1))
+        boot=extract(response)
+        self.assertEqual(boot['me']['student']['id'],'student_a')
+        self.assertEqual(boot['config']['policyVersion'],self.studio.POLICY_VERSION)
+        self.assertNotIn('password_hash',boot['me']['student'])
+        self.assertNotIn('remember_token',boot['me']['student'])
+        self.assertIsNone(extract(self.studio.app.test_client().get('/'))['me']['student'])
+        self.assertEqual(extract(self.member('student_b').get('/'))['me']['student']['id'],'student_b')
+
+    def test_legacy_remember_deadline_is_shortened_from_original_issue(self):
+        from studio_sessions import StudentRememberSessionInterface, REMEMBER_SECONDS, LEGACY_REMEMBER_SECONDS
+        issued=int(time.time())-3600
+        data={'student_id':'student_a','_permanent':True,'remember_token':'synthetic','remember_until':issued+LEGACY_REMEMBER_SECONDS}
+        StudentRememberSessionInterface.normalize_remember_deadline(data)
+        self.assertEqual(data['remember_until'],issued+REMEMBER_SECONDS)
+        self.assertTrue(StudentRememberSessionInterface.remembered(data))
+        StudentRememberSessionInterface.normalize_remember_deadline(data)
+        self.assertEqual(data['remember_until'],issued+REMEMBER_SECONDS)
 
     def test_review_cookie_isolated_from_regular_session(self):
         from flask import Flask, session, jsonify
