@@ -122,3 +122,14 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('overflow-wrap:anywhere;word-break:normal;line-height:inherit',page)
         self.assertIn('color:#fff!important;border:0!important;border-radius:0!important',page)
         self.assertIn('footer .footer-utility>button#installApp .footer-install-icon{display:none}',page)
+
+    def test_signup_details_visible_before_email_verification(self):
+        page=load_studio_page()
+        sync=page.split('function syncSignupForm(){',1)[1].split('function setStudentError',1)[0]
+        self.assertIn('details=registerMode',sync)
+        self.assertIn("$('#'+id).classList.toggle('hidden',!details)",sync)
+        self.assertIn('f.elements.birth_date.required=details',sync)
+        self.assertIn('f.elements.username.disabled=!details',sync)
+        self.assertIn('f.elements.password.required=true',sync)
+        self.assertIn('registerMode&&(!signupVerifiedEmail||signupVerifiedEmail!==x.email)',page)
+        self.assertIn('id="signupCompletionHint"',page)
