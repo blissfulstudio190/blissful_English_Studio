@@ -38,6 +38,7 @@ PUBLIC=os.environ.get('PUBLIC_DEPLOYMENT')=='1' or not DEMO
 STAGING=os.environ.get('STAGING_MODE')=='1' or (os.environ.get('RENDER')=='true' and not PUBLIC)
 STAGING_KEY=os.environ.get('STAGING_KEY','')
 REVIEW_MODE=os.environ.get('REVIEW_MODE')=='1'
+INQUIRY_LAUNCH=REVIEW_MODE and os.environ.get('PUBLIC_INQUIRY_LAUNCH')=='1'
 # Reviewer credentials and Toss sandbox keys are independent of normal staging.
 REVIEW_PASSWORD=os.environ.get('REVIEW_LOGIN_PASSWORD','')
 REVIEW_EMAIL='reviewer@blissful.example'
@@ -262,6 +263,16 @@ def init_schema(database):
 
 init_schema(DB)
 if REVIEW_ENABLED: init_schema(REVIEW_DB)
+# Prepare the isolated production database without copying any staging or reviewer records.
+if STAGING and REVIEW_MODE and os.environ.get('PREPARE_PRODUCTION_DB')=='1':
+    production_path=Path(DB).with_name('bookings.sqlite3')
+    if production_path.is_symlink() or production_path.resolve() in (Path(DB).resolve(),Path(REVIEW_DB).resolve()):
+        raise RuntimeError('Unsafe production database path')
+    init_schema(str(production_path))
+    with db(str(production_path)) as production:
+        if [row[0] for row in production.execute('PRAGMA integrity_check')]!=['ok']:
+            raise RuntimeError('Production database integrity check failed')
+    app.logger.warning('Isolated production database schema prepared; integrity check passed.')
 
 def init_calendar_outbox():
     with db(DB) as c:
@@ -1490,8 +1501,18 @@ def review_page(shortcut=False):
     details=''.join('<div data-field="'+escape(item['label'])+'"><dt>'+escape(item['label'])+'</dt><dd>'+escape(item['value'])+'</dd></div>' for item in public_business_details())
     rows=''.join(f'<tr><th>{n}분</th><td>{BUNDLE_PRICES[n,4]:,}원</td><td>{BUNDLE_PRICES[n,8]:,}원</td><td>4회권 {BUNDLE_EXPIRY_WEEKS[4]}주 / 8회권 {BUNDLE_EXPIRY_WEEKS[8]}주</td></tr>' for n in (25,50,100))
     page=REVIEW_HTML.replace('%%DETAILS%%',details).replace('%%ROWS%%',rows).replace('%%LOCATION%%',escape(BUSINESS['LESSON_LOCATION']))
-    if REVIEW_ENABLED: page=page.replace('</div><section class="card"><h2>Lesson information', '<p><a href="/review?page=login">심사 전용 학생 로그인 · Review login</a> (테스트 결제, 실제 청구 없음)</p></div><section class="card"><h2>Lesson information',1)
-    page=page.replace('</body>',SEO_FOOTER+'<script src="/analytics-client.js" data-landing="1"></script></body>',1)
+    if INQUIRY_LAUNCH:
+        contacts=[]
+        if BUSINESS['BUSINESS_PHONE']:
+            phone=re.sub(r'[^0-9+]','',BUSINESS['BUSINESS_PHONE'])
+            if phone: contacts.append('<a href="tel:'+escape(phone,quote=True)+'">전화 문의</a>')
+        if BUSINESS['BUSINESS_EMAIL']:
+            contacts.append('<a href="mailto:'+escape(BUSINESS['BUSINESS_EMAIL'],quote=True)+'">이메일 문의</a>')
+        notice='<p class="notice">블리스풀 스튜디오 수업 문의를 받고 있습니다. 수업 상담과 일정 문의는 고객센터로 연락해 주세요. 회원가입, 웹 예약 및 결제는 준비 중입니다. 입금은 수업 및 환불 조건을 개별 안내받은 뒤 진행해 주세요.</p><nav>'+(' · '.join(contacts))+'</nav><p><small>문의 시 연락처와 필요한 상담 내용만 제공해 주세요. 민감정보는 보내지 마세요. 회원용 개인정보처리방침과 약관은 정식 서비스 개시 전에 확정됩니다.</small></p>'
+        page=page.replace('<p class="notice">정식 오픈 준비 중입니다. 현재 수업 안내와 가격을 확인할 수 있으며, 회원가입·예약·온라인 결제는 아직 공개되지 않았습니다.</p>',notice,1)
+        page=re.sub(r'<link rel="stylesheet" href="https://fonts.googleapis.com/[^\"]+">','',page,count=1)
+    if REVIEW_ENABLED and not INQUIRY_LAUNCH: page=page.replace('</div><section class="card"><h2>Lesson information', '<p><a href="/review?page=login">심사 전용 학생 로그인 · Review login</a> (테스트 결제, 실제 청구 없음)</p></div><section class="card"><h2>Lesson information',1)
+    page=page.replace('</body>',SEO_FOOTER+('' if INQUIRY_LAUNCH else '<script src="/analytics-client.js" data-landing="1"></script>')+'</body>',1)
     page=page.replace('<meta charset="utf-8">','<meta charset="utf-8">'+REVIEW_SHORTCUT_HEAD,1)
     page=seo_apply_head(page,'Blissful Studio' if shortcut else SEO_TITLE,SEO_DESCRIPTION,'/home-screen' if shortcut else '/',kind='home')
     if shortcut:
