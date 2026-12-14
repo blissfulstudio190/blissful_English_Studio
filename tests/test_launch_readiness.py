@@ -583,7 +583,7 @@ class LaunchReadiness(unittest.TestCase):
 
     def test_brand_first_home_description_and_about_credentials(self):
         client=self.studio.app.test_client()
-        expected='억지로 공부하는 영어가 아닌, 즐거운 일상의 대화로 만나는 영어. 편안한 분위기 속에서 자신의 생각과 마음을 자유롭게 표현해 보세요. 맞춤형 1:1 영어회화, 비즈니스 영어, 오픽, 토익스피킹, 영어 원서 읽기. 영등포구청역·방배동 대면 수업 및 온라인 영어회화.'
+        expected='영등포구청역·방배역 대면 및 화상 영어회화 수업. 억지로 공부하는 영어가 아닌, 즐거운 일상의 대화로 만나는 영어. 편안한 분위기 속에서 자신의 생각과 마음을 자유롭게 표현해 보세요. 맞춤형 1:1 영어회화, 비즈니스 영어, 오픽, 토익스피킹, 영어 원서 읽기.'
         self.assertEqual(self.studio.SEO_DESCRIPTION,expected)
         self.assertLessEqual(len(expected),170)
         for path in ('/','/home-screen'):
@@ -594,7 +594,7 @@ class LaunchReadiness(unittest.TestCase):
             response=client.get('/public/about')
             self.assertEqual(response.status_code,200)
             about=response.get_data(as_text=True)
-            self.assertIn('<meta name="description" content="토론토대학(University of Toronto)',about)
+            self.assertIn('<meta name="description" content="영등포구청역·방배역 대면 및 화상 영어회화 수업. 토론토대학(University of Toronto)',about)
             self.assertIn('class="teacher-credentials teacher-credentials-subtle"',about)
             self.assertIn('TESOL Certificate</span>',about)
             self.assertIn('"@type":"Person"',about)
