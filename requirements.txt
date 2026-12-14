@@ -9,3 +9,6 @@ imageio-ffmpeg>=0.5,<1
 # Native Linux wheels bundle the OCR engine; no apt/root installation needed.
 tesserocr==2.13.0
 tessdata.fast-eng==1.0.0
+
+# Read-only bank transaction API (explicitly configured at runtime).
+popbill>=1,<2
