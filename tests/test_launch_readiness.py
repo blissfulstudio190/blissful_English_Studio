@@ -50,6 +50,32 @@ class LaunchReadiness(unittest.TestCase):
     def post(self, client, path, data):
         return client.post(path, json=data, headers={'X-Booking-Request':'1'})
 
+    def test_contact_email_reply_and_member_access(self):
+        s=self.studio
+        path='/api/studio/contact'
+        with patch.object(s,'throttled',return_value=False), patch.object(s,'send_contact_reply_email',return_value='sent') as send:
+            guest=s.app.test_client()
+            self.assertEqual(self.post(guest,path,{'action':'new','name':'Guest','title':'Missing email','text':'Question'}).status_code,400)
+            result=self.post(guest,path,{'action':'new','name':'Guest','email':'guest@example.com','title':'Email enquiry test','text':'Question'})
+            self.assertEqual(result.status_code,200)
+            self.assertNotIn('code',result.json)
+            self.assertEqual(guest.get(path).json['items'],[])
+            teacher=self.teacher()
+            enquiry=next(r for r in teacher.get(path).json['items'] if r['title']=='Email enquiry test')
+            reply=self.post(teacher,path,{'action':'reply','id':enquiry['id'],'text':'Answer'})
+            self.assertEqual(reply.json['email_state'],'sent')
+            send.assert_called_once_with('guest@example.com','Answer',False)
+            member=self.member()
+            result=self.post(member,path,{'action':'new','title':'Member enquiry test','text':'Question','email':'untrusted@example.com'})
+            self.assertEqual(result.status_code,200)
+            enquiry=next(r for r in member.get(path).json['items'] if r['title']=='Member enquiry test')
+            self.assertEqual(self.post(teacher,path,{'action':'reply','id':enquiry['id'],'text':'Member answer'}).status_code,200)
+            send.assert_called_with('student_a@example.invalid','Member answer',True)
+            answer=next(r for r in member.get(path).json['items'] if r['id']==enquiry['id'])
+            self.assertEqual(answer['replies'][0]['text'],'Member answer')
+            self.assertNotIn('email_state',answer['replies'][0])
+            self.assertFalse(any(r['id']==enquiry['id'] for r in self.member('student_b').get(path).json['items']))
+
     def test_student_remember_login_is_opt_in_and_revocable(self):
         from datetime import datetime, timezone
         s=self.studio
