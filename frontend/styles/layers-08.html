@@ -221,3 +221,13 @@ body.compact-admin-nav>header>nav.header-nav button.link[aria-current="page"]{ba
 #teacherProfile details[open]>summary{margin-bottom:12px}
 @media(max-width:760px){body.compact-admin-nav>header>nav.header-nav button.link:not(.hidden):not([hidden]){font-size:12px!important;min-height:34px!important;padding:5px 8px!important;max-width:100%}.admin-community-tabs{gap:4px}}
 </style>
+
+<style id="session-actions-visibility">
+body>header>nav.header-nav :is(#headerStudentSignIn,#studentLogout,#teacherLogout)[hidden],
+body>header>nav.header-nav :is(#headerStudentSignIn,#studentLogout,#teacherLogout).hidden{display:none!important}
+body[data-studio-session-role="student"]>header>nav.header-nav #studentLogout.link:not(.hidden):not([hidden]),
+body[data-studio-session-role="teacher"]>header>nav.header-nav #teacherLogout.link:not(.hidden):not([hidden]),
+body[data-studio-session-role="guest"]>header>nav.header-nav #headerStudentSignIn.link:not(.hidden):not([hidden]){display:inline-flex!important;visibility:visible!important;opacity:1!important;flex-shrink:0!important;white-space:nowrap!important}
+body[data-studio-session-role="student"]>header>nav.header-nav #studentLogout .header-menu-label,
+body[data-studio-session-role="teacher"]>header>nav.header-nav #teacherLogout .header-menu-label{display:inline!important;visibility:visible!important}
+</style>
