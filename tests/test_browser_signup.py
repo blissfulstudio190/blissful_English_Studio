@@ -9,6 +9,48 @@ from werkzeug.serving import make_server
 from playwright.sync_api import sync_playwright
 
 class BrowserSignup(unittest.TestCase):
+    def test_mobile_shortcut_visibility(self):
+        from studio_page import ROOT
+        source=(ROOT/'frontend/js/preferences-and-pwa.js').read_text(encoding='utf-8')
+        sync='function syncMobileNav()'+source.split('function syncMobileNav()',1)[1].split("$('#mobileNav').addEventListener",1)[0]
+        styles=(ROOT/'frontend/styles/layers-06.html').read_text(encoding='utf-8')+(ROOT/'frontend/styles/layers-08.html').read_text(encoding='utf-8')
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                page=browser.new_page(viewport={'width':390,'height':844})
+                page.set_content(styles+'<nav id="mobileNav" hidden>'+''.join(
+                    '<button data-mobile="'+key+'" hidden>'+key+'</button>'
+                    for key in ('home','book','lesson','notes','profile','login','about')
+                )+'</nav><button id="installApp"></button><div id="installHint"></div>')
+                page.evaluate("""() => {
+                    window.$=s=>document.querySelector(s);
+                    window.student=null; window.admin=false; window.config={review:false};
+                    window.publicPage=null; window.currentStudioView='account';
+                }""")
+                page.add_script_tag(content=sync)
+                for student,admin,review,view,expected in [
+                    (None,False,False,'about',['home']),
+                    (None,False,False,'loginPage',['home']),
+                    (None,False,False,'account',[]),
+                    ({'id':1},False,False,'account',['book']),
+                    ({'id':1},False,False,'profile',['book']),
+                    ({'id':1},False,False,'student',[]),
+                    ({'id':1,'guest_trial':True},False,False,'profile',[]),
+                    (None,True,False,'teacher',[]),
+                    (None,False,True,'about',[]),
+                    (None,False,False,'about',['home']),
+                ]:
+                    with self.subTest(student=student,admin=admin,review=review,view=view):
+                        page.evaluate("""([s,a,r,v])=>{
+                            window.student=s; window.admin=a; window.config.review=r;
+                            window.currentStudioView=v; syncMobileNav();
+                        }""",[student,admin,review,view])
+                        self.assertEqual(page.locator('#mobileNav button:not([hidden])').all_text_contents(),expected)
+                        self.assertEqual(page.locator('#mobileNav').get_attribute('hidden') is None,bool(expected))
+                        self.assertEqual(page.locator('body').evaluate("b=>b.classList.contains('mobile-menu-active')"),bool(expected))
+            finally:
+                browser.close()
+
     def test_signup_email_button_initializes(self):
         with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ,{
             'BOOKING_DB': str(Path(tmp)/'browser.sqlite3'),
