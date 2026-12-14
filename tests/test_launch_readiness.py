@@ -84,6 +84,38 @@ class LaunchReadiness(unittest.TestCase):
                 c.execute('DELETE FROM student_remember_sessions WHERE student_id=?',(owner,))
                 c.execute('DELETE FROM students WHERE id=?',(owner,))
 
+    def test_review_cookie_isolated_from_regular_session(self):
+        from flask import Flask, session, jsonify
+        from studio_sessions import StudentRememberSessionInterface
+        app = Flask(__name__)
+        app.secret_key = 'isolated-cookie-regression-secret'
+        app.session_interface = StudentRememberSessionInterface()
+        @app.get('/set/<ident>')
+        @app.get('/review/set/<ident>')
+        def set_identity(ident):
+            session.clear()
+            session['student_id'] = ident
+            return jsonify(ok=True)
+        @app.get('/me')
+        @app.get('/review/me')
+        def identity():
+            return jsonify(student=session.get('student_id'))
+        @app.get('/review/logout')
+        def review_logout():
+            session.clear()
+            return jsonify(ok=True)
+        client = app.test_client()
+        client.get('/set/ordinary')
+        self.assertIsNone(client.get('/review/me').json['student'])
+        client.get('/review/set/reviewer')
+        self.assertIsNotNone(client.get_cookie('session'))
+        self.assertIsNotNone(client.get_cookie('session_review', path='/review'))
+        self.assertEqual(client.get('/me').json['student'], 'ordinary')
+        self.assertEqual(client.get('/review/me').json['student'], 'reviewer')
+        client.get('/review/logout')
+        self.assertIsNone(client.get('/review/me').json['student'])
+        self.assertEqual(client.get('/me').json['student'], 'ordinary')
+
     def test_content_studio_retired(self):
         teacher=self.teacher()
         page=teacher.get('/').get_data(as_text=True)
@@ -743,7 +775,8 @@ class LaunchReadiness(unittest.TestCase):
         self.assertIn('<h1 id="authHeading">Create an account</h1>',html)
         self.assertIn('id="authStartupStatus" role="status"',html)
         self.assertIn("if(signupIntent){if(new URLSearchParams(location.hash.slice(1)).has('signup'))await handleAccountLink()",html)
-        self.assertIn("if(signupIntent)return;let restoreCart",html)
+        self.assertIn("if(signupIntent)return;const initialQuery=",html)
+        self.assertLess(html.index("if(signupIntent)return;const initialQuery="),html.index("if(!restorePolicyCart())restoreStoredCart()"))
         self.assertIn("document.addEventListener('DOMContentLoaded',()=>startStudio()",html)
         home=client.get('/').get_data(as_text=True)
         self.assertIn('<section id="account">',home)
