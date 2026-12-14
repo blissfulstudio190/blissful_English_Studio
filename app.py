@@ -502,8 +502,11 @@ def send_token(ident,email,purpose):
     if purpose=='verify':
         msg.set_content('안녕하세요, 블리스풀 영어 스튜디오입니다.\n\n아래 링크를 클릭하여 이메일 인증을 완료해 주세요. 인증이 완료되면 로그인하실 수 있습니다.\n\n'+link+'\n\n인증 링크는 발송 후 24시간 동안 유효하며 한 번만 사용할 수 있습니다.\n본인이 요청하지 않은 경우 이 메일을 무시해 주세요.\n\n감사합니다.\nBlissful English Studio')
     else:
-        msg.set_content('Open this one-time link: '+link+'\n\nExpires in 30 minutes. If you did not request this, ignore this email.')
-    return deliver_email(msg)
+        msg.set_content('안녕하세요, 블리스풀 영어 스튜디오입니다.\n\n아래 링크에서 새 비밀번호를 설정해 주세요.\n\n'+link+'\n\n링크는 30분 동안 유효하며 한 번만 사용할 수 있습니다. 본인이 요청하지 않은 경우 이 메일을 무시해 주세요.\n\nBlissful English Studio')
+    delivered=deliver_email(msg)
+    if not delivered:
+        with db() as c: c.execute('DELETE FROM account_tokens WHERE digest=?',(digest,))
+    return delivered
 
 def deliver_email(msg):
     if not MAIL_READY:
@@ -618,7 +621,7 @@ def request_link():
     if throttled('account-mail'): return error('Too many attempts. Try again in five minutes.',429)
     x=body(); email=str(x.get('email','')).strip().lower(); purpose=x.get('purpose')
     if purpose not in ('verify','reset'): return error('Invalid request.')
-    if not MAIL_READY: return error('Email delivery is not configured. Contact the studio.',503)
+    if not MAIL_READY: return error('현재 이메일 발송을 이용할 수 없습니다. 고객센터로 문의해 주세요.',503)
     with db() as c: r=c.execute('SELECT id,email,verified FROM students WHERE email=?',(email,)).fetchone()
     if r and ((purpose=='verify' and not r['verified']) or (purpose=='reset' and r['verified'])): send_token(r['id'],r['email'],purpose)
     return jsonify(ok=True)
