@@ -495,6 +495,45 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(response.status_code,403)
             self.assertEqual(response.json['field'],'email_verification')
 
+    def test_unverified_guest_trial_isolated_purchase_and_booking(self):
+        from datetime import timedelta
+        s=self.studio
+        isolated=str(Path(self.temp.name)/'guest-no-sms.sqlite3')
+        s.init_schema(isolated)
+        with patch.multiple(s,DB=isolated,PUBLIC=True,STAGING=False,REVIEW_MODE=False,GUEST_TRIAL_NO_SMS_ENABLED=True,GUEST_TRIAL_ENABLED=False,BANK_ENABLED=True,BANK_ACCOUNT={'bank':'Test','account':'000','holder':'Test'}), patch.object(s,'throttled',return_value=False):
+            guest=s.app.test_client()
+            data={'name':'Guest Test','email':'guest@example.com','phone':'01000000003','focus':'발음 연습','consent':True,'policy_version':s.POLICY_VERSION}
+            r=self.post(guest,'/api/guest-trial/start',data)
+            self.assertEqual(r.status_code,200,r.json)
+            owner=r.json['student']['id']
+            self.assertEqual(r.json['student']['phone_verified'],0)
+            self.assertEqual(r.json['student']['guest_contact_email'],data['email'])
+            self.assertEqual(r.json['student']['guest_focus'],data['focus'])
+            self.assertTrue(r.json['student']['email'].endswith('@guest.blissful.invalid'))
+            with s.db() as c:
+                self.assertIsNone(c.execute('SELECT 1 FROM trial_guest_phones WHERE student_id=?',(owner,)).fetchone())
+            order={'duration':50,'quantity':1,'method':'bank','depositor':'Guest Test','policy_version':s.POLICY_VERSION,'accept':True}
+            purchase=self.post(guest,'/api/passes/purchase',order)
+            self.assertEqual(purchase.status_code,200,purchase.json)
+            other=s.app.test_client()
+            fresh=self.post(other,'/api/guest-trial/start',data)
+            self.assertEqual(fresh.status_code,200)
+            self.assertNotEqual(fresh.json['student']['id'],owner)
+            self.assertEqual(other.get('/api/student/history').json['records'],[])
+            self.assertEqual(self.post(other,'/api/passes/purchase',order).status_code,409)
+            teacher=self.teacher()
+            confirm={'id':purchase.json['id'],'action':'confirm','amount':24000,'reference':'guest-test','verified':True}
+            self.assertEqual(self.post(teacher,'/api/admin/bank-transfer',confirm).status_code,200)
+            day=(s.now().date()+timedelta(days=2)).isoformat()
+            slots=guest.get('/api/slots?date='+day+'&duration=50').json['slots']
+            self.assertTrue(slots)
+            booked=self.post(guest,'/api/book',{'date':day,'duration':50,'start':slots[0],'focus':'','lesson_mode':'in_person'})
+            self.assertEqual(booked.status_code,200,booked.json)
+            with s.db() as c:
+                row=c.execute('SELECT email,focus FROM bookings WHERE student_id=?',(owner,)).fetchone()
+                self.assertEqual((row['email'],row['focus']),(data['email'],data['focus']))
+            self.assertEqual(other.get('/api/student/history').json['records'],[])
+
     def test_signup_code_link_purchase_and_booking_flow(self):
         import re
         from datetime import timedelta

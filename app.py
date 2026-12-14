@@ -107,6 +107,8 @@ SOLAPI_READY=bool(SOLAPI_API_KEY and SOLAPI_API_SECRET and re.fullmatch(r'0[0-9]
 SMS_HOURLY_LIMIT=10
 SMS_DAILY_LIMIT=50  # Rolling 24-hour cap across all recipients, including failed sends.
 GUEST_TRIAL_ENABLED=os.environ.get('GUEST_TRIAL_ENABLED')=='1' and bool(SOLAPI_READY and SESSION_KEY and len(SESSION_KEY)>=32)
+# New guest applications do not require SMS. Existing verified-phone recovery remains separate.
+GUEST_TRIAL_NO_SMS_ENABLED=os.environ.get('GUEST_TRIAL_NO_SMS_ENABLED','1')=='1'
 # Temporary signup-only SMS pause. Set to 1 in Render when SMS is ready.
 # Never treat an unverified phone as verified or claim a guest's records.
 SIGNUP_PHONE_VERIFICATION_REQUIRED=os.environ.get('SIGNUP_PHONE_VERIFICATION_REQUIRED','0')=='1'
@@ -154,6 +156,8 @@ def init_schema(database):
     if 'speech_voice' not in cols: c.execute("ALTER TABLE students ADD COLUMN speech_voice TEXT NOT NULL DEFAULT 'female2'")
     c.execute("UPDATE students SET speech_voice='female2' WHERE speech_voice IN ('device','ana') OR speech_voice IS NULL OR speech_voice=''")
     if 'birth_date' not in cols: c.execute('ALTER TABLE students ADD COLUMN birth_date TEXT')
+    for key in ('guest_contact_email','guest_focus'):
+        if key not in cols: c.execute('ALTER TABLE students ADD COLUMN '+key+' TEXT')
     # Migrate each old event/channel combination without overriding later choices.
     c.execute('BEGIN IMMEDIATE')
     try:
@@ -325,7 +329,7 @@ def auth(): return not review_request() and not session.get('review_scope') and 
 
 def student(c):
     if bool(session.get('review_scope')) != bool(review_request()): return None
-    r=c.execute('SELECT id,name,email,phone,verified,session_version,policy_version,avatar,phone_verified,username,speech_voice,booking_reminder,renewal_reminder,email_notifications,push_notifications,admin_change_reminder,booking_reminder_email,booking_reminder_push,renewal_reminder_email,renewal_reminder_push,admin_change_reminder_email,admin_change_reminder_push,student_board_notice,student_board_notice_email,student_board_notice_push,beatitudes_notice,beatitudes_notice_email,beatitudes_notice_push,lesson_note_notice,lesson_note_notice_email,lesson_note_notice_push,lesson_reply_notice,lesson_reply_notice_email,lesson_reply_notice_push,slot_notice,slot_notice_email,slot_notice_push,comment_reply_notice,comment_reply_notice_email,comment_reply_notice_push,promotion_notice,promotion_notice_email,promotion_notice_push,payment_notice,payment_notice_email,payment_notice_push,refund_notice,refund_notice_email,refund_notice_push,review_available_notice,review_available_notice_email,review_available_notice_push,review_gift_notice,review_gift_notice_email,review_gift_notice_push,review_gift_select_notice,review_gift_select_notice_email,review_gift_select_notice_push,garden_growth_notice,garden_growth_notice_email,garden_growth_notice_push,watch_date,watch_start,watch_duration,watch_token, '+','.join([k+'_web' for k in NOTIFICATION_KINDS]+[k for kind in ('material_notice','contact_reply_notice','direct_message_notice') for k in (kind,kind+'_email',kind+'_push')])+', COALESCE(username,board_public_id(id)) AS public_id, (substr(id,1,11)="trialguest_") AS guest_trial FROM students WHERE id=?',(session.get('student_id'),)).fetchone()
+    r=c.execute('SELECT id,name,email,phone,guest_contact_email,guest_focus,verified,session_version,policy_version,avatar,phone_verified,username,speech_voice,booking_reminder,renewal_reminder,email_notifications,push_notifications,admin_change_reminder,booking_reminder_email,booking_reminder_push,renewal_reminder_email,renewal_reminder_push,admin_change_reminder_email,admin_change_reminder_push,student_board_notice,student_board_notice_email,student_board_notice_push,beatitudes_notice,beatitudes_notice_email,beatitudes_notice_push,lesson_note_notice,lesson_note_notice_email,lesson_note_notice_push,lesson_reply_notice,lesson_reply_notice_email,lesson_reply_notice_push,slot_notice,slot_notice_email,slot_notice_push,comment_reply_notice,comment_reply_notice_email,comment_reply_notice_push,promotion_notice,promotion_notice_email,promotion_notice_push,payment_notice,payment_notice_email,payment_notice_push,refund_notice,refund_notice_email,refund_notice_push,review_available_notice,review_available_notice_email,review_available_notice_push,review_gift_notice,review_gift_notice_email,review_gift_notice_push,review_gift_select_notice,review_gift_select_notice_email,review_gift_select_notice_push,garden_growth_notice,garden_growth_notice_email,garden_growth_notice_push,watch_date,watch_start,watch_duration,watch_token, '+','.join([k+'_web' for k in NOTIFICATION_KINDS]+[k for kind in ('material_notice','contact_reply_notice','direct_message_notice') for k in (kind,kind+'_email',kind+'_push')])+', COALESCE(username,board_public_id(id)) AS public_id, (substr(id,1,11)="trialguest_") AS guest_trial FROM students WHERE id=?',(session.get('student_id'),)).fetchone()
     if not r or r['session_version']!=session.get('student_version',0) or (PUBLIC and not r['verified']): return None
     return r
 
@@ -437,6 +441,30 @@ def guest_trial_send():
         return jsonify(ok=True,expires_in=max(0,math.floor(t+300-time.time())),retry_after=max(0,math.ceil(next_retry_at-time.time())))
     except ValueError as e: return error(str(e))
     except Exception: return error('인증번호를 발송하지 못했습니다. 잠시 후 다시 시도해 주세요.',502)
+
+@app.post('/api/guest-trial/start')
+def guest_trial_start():
+    if not GUEST_TRIAL_NO_SMS_ENABLED or not PUBLIC or STAGING or REVIEW_MODE or review_request() or session.get('review_scope'):
+        return error('현재 비회원 체험 신청을 이용할 수 없습니다.',503)
+    if session.get('student_id') or auth(): return error('먼저 로그아웃해 주세요.',403)
+    if throttled('guest_trial_start'): return error('잠시 후 다시 시도해 주세요.',429)
+    x=body(); name=str(x.get('name','')).strip(); email=str(x.get('email','')).strip().lower(); focus=str(x.get('focus','')).strip()
+    if not 1<=len(name)<=100: return error('이름을 입력해 주세요.')
+    if len(email)>200 or email.endswith('.invalid') or not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',email): return error('올바른 이메일 주소를 입력해 주세요.')
+    if not 1<=len(focus)<=80: return error('원하는 수업 내용을 80자 이내로 입력해 주세요.')
+    if x.get('consent') is not True or x.get('policy_version')!=POLICY_VERSION: return error('최신 개인정보 처리방침과 이용약관에 동의해 주세요.',403)
+    try: phone=trial_phone(x.get('phone',''))
+    except ValueError as e: return error(str(e))
+    ident='trialguest_'+secrets.token_hex(16)
+    # A new isolated session, not proof of ownership of the submitted phone or email.
+    # Never look up, link or authenticate an existing account from unverified input.
+    with db() as c:
+        c.execute('BEGIN IMMEDIATE')
+        c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version,consented_at,phone_verified,guest_contact_email,guest_focus) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
+                  (ident,name,ident+'@guest.blissful.invalid',phone,password_hash(secrets.token_urlsafe(32)),time.time(),1,POLICY_VERSION,time.time(),0,email,focus))
+        c.commit()
+    set_student(ident)
+    with db() as c: return jsonify(student=dict(student(c)))
 
 @app.post('/api/guest-trial/verify')
 def guest_trial_verify():
@@ -1819,7 +1847,7 @@ body *::placeholder, body input::file-selector-button {
 @app.get('/api/config')
 def config():
     if review_request(): return jsonify(demo=False,test=True,clientKey=REVIEW_CLIENT if REVIEW_CHECKOUT else '',checkoutEnabled=REVIEW_CHECKOUT,emailEnabled=False,public=False,policyVersion=POLICY_VERSION,contact=BUSINESS['BUSINESS_EMAIL'],review=True,business=public_business_details())
-    return jsonify(signupPhoneVerificationRequired=SIGNUP_PHONE_VERIFICATION_REQUIRED,guestTrialEnabled=GUEST_TRIAL_ENABLED,demo=not real_pass_mode(),test=CLIENT.startswith('test_') and checkout_enabled(),clientKey=CLIENT if checkout_enabled() else '',checkoutEnabled=checkout_enabled(),bankTransferEnabled=bank_enabled(),bankAccount=BANK_ACCOUNT if bank_enabled() else None,emailEnabled=MAIL_READY,notificationsEnabled=notification_ready(),pushEnabled=push_ready(),pushPublicKey=VAPID_PUBLIC if push_ready() else '',public=PUBLIC,policyVersion=POLICY_VERSION,contact=CONTACT,business=public_business_details())
+    return jsonify(signupPhoneVerificationRequired=SIGNUP_PHONE_VERIFICATION_REQUIRED,guestTrialEnabled=bool(GUEST_TRIAL_NO_SMS_ENABLED and PUBLIC and not STAGING and not REVIEW_MODE),guestTrialSmsRecovery=GUEST_TRIAL_ENABLED,demo=not real_pass_mode(),test=CLIENT.startswith('test_') and checkout_enabled(),clientKey=CLIENT if checkout_enabled() else '',checkoutEnabled=checkout_enabled(),bankTransferEnabled=bank_enabled(),bankAccount=BANK_ACCOUNT if bank_enabled() else None,emailEnabled=MAIL_READY,notificationsEnabled=notification_ready(),pushEnabled=push_ready(),pushPublicKey=VAPID_PUBLIC if push_ready() else '',public=PUBLIC,policyVersion=POLICY_VERSION,contact=CONTACT,business=public_business_details())
 # The frontend treats demo=true as a simulated booking, so test API keys must use checkout mode.
 @app.get('/api/slots')
 def get_slots():
@@ -1926,12 +1954,14 @@ def purchase():
                     try: phone=trial_phone(current['phone'])
                     except ValueError: return error('휴대폰 인증을 완료해 주세요.',403)
                     owner=c.execute('SELECT student_id FROM trial_guest_phones WHERE phone=?',(phone,)).fetchone()
-                    if not owner or owner['student_id']!=current['id']: return error('휴대폰 번호 연결을 확인해 주세요.',403)
+                    fresh_guest=bool(current['guest_trial'] and not current['phone_verified'] and current['guest_contact_email'])
+                    if not fresh_guest and (not owner or owner['student_id']!=current['id']): return error('휴대폰 번호 연결을 확인해 주세요.',403)
+                    if fresh_guest and owner and owner['student_id']!=current['id']: return error('체험 신청 가능 여부는 고객센터에 문의해 주세요.',409)
                     # Older members may have purchased before phone verification was introduced. Block duplicate purchases, not automatic record disclosure.
-                    for legacy in c.execute("SELECT DISTINCT s.phone FROM students s JOIN pass_orders p ON p.student_id=s.id WHERE s.id<>? AND p.status IN ('paid','demo','processing','review','refund_pending','refunded') AND p.amount>0",(current['id'],)):
+                    for legacy in c.execute("SELECT DISTINCT s.phone FROM students s JOIN pass_orders p ON p.student_id=s.id WHERE s.id<>? AND p.status IN ('pending','bank_pending','paid','demo','processing','review','refund_pending','refunded') AND p.amount>0",(current['id'],)):
                         try: same=trial_phone(legacy['phone'])==phone
                         except ValueError: same=False
-                        if same: return error('이 번호의 기존 수강 기록을 관리자에게 확인해 주세요.',409)
+                        if same: return error('체험 신청 가능 여부는 고객센터에 문의해 주세요.',409)
                 if c.execute("SELECT 1 FROM pass_orders WHERE student_id=? AND quantity IN (4,8) AND amount>0 AND status IN ('paid','demo','processing','review','refund_pending','refunded')",(current['id'],)).fetchone(): return error('체험 수강권은 정규 수강권 구매 전 신규 수강생에게만 제공됩니다.',409)
                 if c.execute("SELECT 1 FROM bookings WHERE student_id=? AND status IN ('paid','demo') AND (pass_order IS NULL OR pass_order NOT IN (SELECT id FROM pass_orders WHERE student_id=? AND quantity=1 AND amount=24000))",(current['id'],current['id'])).fetchone(): return error('체험 수강권은 신규 수강생에게만 제공됩니다.',409)
                 existing=c.execute("SELECT * FROM pass_orders WHERE student_id=? AND quantity=1 AND amount=24000 AND status IN ('pending','bank_pending','processing','review','paid','demo','refund_pending','refunded')",(account['id'],)).fetchone()
@@ -1998,7 +2028,7 @@ def book():
                     alloc=debit_pass(c,account['id'],n,status,lesson_end(day,s,n))
                     if n==50 and all(c.execute('SELECT 1 FROM pass_orders WHERE id=? AND quantity=1 AND duration=50 AND amount=24000',(oid,)).fetchone() for oid,_ in alloc): trial_count+=1
                     ident='lesson_'+secrets.token_hex(16)
-                    c.execute('INSERT INTO bookings(id,date,start,end,duration,amount,name,email,phone,focus,status,created,student_id,pass_order,pass_allocations,lesson_mode,lesson_location) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',(ident,str(day),s,hm(t+n),n,0,account['name'],account['email'],account['phone'],focus,status,ts,account['id'],alloc[0][0],json.dumps(alloc),mode,locations[day]))
+                    c.execute('INSERT INTO bookings(id,date,start,end,duration,amount,name,email,phone,focus,status,created,student_id,pass_order,pass_allocations,lesson_mode,lesson_location) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',(ident,str(day),s,hm(t+n),n,0,account['name'],account['guest_contact_email'] or account['email'],account['phone'],focus or (account['guest_focus'] or ''),status,ts,account['id'],alloc[0][0],json.dumps(alloc),mode,locations[day]))
                     ids.append(ident)
             except ValueError:
                 c.rollback();return error('수강권이 부족하거나 수업일에 유효하지 않습니다. 예약은 진행되지 않았습니다.',409)
@@ -2168,7 +2198,7 @@ def admin_passes():
     if not auth(): return error('Teacher login required.',401)
     with db() as c: 
         names=admin_student_display_names(c)
-        return jsonify(orders=[dict(r,student_display_name=names.get(r['student_id'],r['name'])) for r in c.execute("SELECT p.id,p.student_id,p.duration,p.quantity,p.remaining,p.amount,p.status,p.created,p.expires_at,p.payment_method,p.bank_depositor,p.bank_reference,s.name,s.email,(SELECT amount FROM pass_refund_events f WHERE f.order_id=p.id AND f.action='complete' ORDER BY f.id DESC LIMIT 1) AS refunded_amount,(SELECT created FROM pass_refund_events f WHERE f.order_id=p.id AND f.action='complete' ORDER BY f.id DESC LIMIT 1) AS refunded_at,(SELECT prior_status FROM pass_refund_events f WHERE f.order_id=p.id AND f.action='hold' ORDER BY f.id DESC LIMIT 1) AS refund_origin FROM pass_orders p JOIN students s ON p.student_id=s.id ORDER BY p.created DESC")])
+        return jsonify(orders=[dict(r,student_display_name=names.get(r['student_id'],r['name'])) for r in c.execute("SELECT p.id,p.student_id,p.duration,p.quantity,p.remaining,p.amount,p.status,p.created,p.expires_at,p.payment_method,p.bank_depositor,p.bank_reference,s.name,COALESCE(s.guest_contact_email,s.email) AS email,(SELECT amount FROM pass_refund_events f WHERE f.order_id=p.id AND f.action='complete' ORDER BY f.id DESC LIMIT 1) AS refunded_amount,(SELECT created FROM pass_refund_events f WHERE f.order_id=p.id AND f.action='complete' ORDER BY f.id DESC LIMIT 1) AS refunded_at,(SELECT prior_status FROM pass_refund_events f WHERE f.order_id=p.id AND f.action='hold' ORDER BY f.id DESC LIMIT 1) AS refund_origin FROM pass_orders p JOIN students s ON p.student_id=s.id ORDER BY p.created DESC")])
 
 def pass_has_active_booking(c,order):
     # Check split allocations as well as the first order; include in-progress lessons.
@@ -2960,7 +2990,7 @@ def studio_workspace():
                             if key not in r: r[key]=source.get(key)
                     else: r['studio_video']=False
                 else: r['studio_video']=False
-        return jsonify(items=items,students=[dict(r) for r in c.execute('SELECT id,name,email,phone,created,birth_date,username,COALESCE(username,board_public_id(id)) AS public_id,avatar FROM students ORDER BY name')] if teacher else [],adjustments=[dict(r) for r in c.execute('SELECT * FROM pass_adjustments ORDER BY created DESC')] if teacher else [],code=referral_code(c,a['id']) if a else None)
+        return jsonify(items=items,students=[dict(r) for r in c.execute('SELECT id,name,COALESCE(guest_contact_email,email) AS email,phone,created,birth_date,username,guest_focus,COALESCE(username,board_public_id(id)) AS public_id,avatar FROM students ORDER BY name')] if teacher else [],adjustments=[dict(r) for r in c.execute('SELECT * FROM pass_adjustments ORDER BY created DESC')] if teacher else [],code=referral_code(c,a['id']) if a else None)
 
 @app.post('/api/admin/account-invitation')
 def admin_account_invitation():
@@ -3604,7 +3634,7 @@ def seo_shared_html(title,description,path,section,ident=None):
         page=page.replace(marker,marker[:-6]+(''.join(cards) or '<p>아직 공개 게시글이 없습니다.</p>')+'</div>',1)
     # Data is serialized as inert JSON, escaped against script termination.
     payload=dict(view=view,section=section,post=ident,rows=rows,business=public_business_details(),review=REVIEW_MODE,
-        loginBase='/studio' if REVIEW_MODE else '/',trialEnabled=bool(GUEST_TRIAL_ENABLED and not REVIEW_MODE),contact=CONTACT)
+        loginBase='/studio' if REVIEW_MODE else '/',trialEnabled=bool(GUEST_TRIAL_NO_SMS_ENABLED and PUBLIC and not STAGING and not REVIEW_MODE),contact=CONTACT)
     data=json.dumps(payload,ensure_ascii=True).replace('<','\\u003c').replace('>','\\u003e').replace('&','\\u0026')
     page=page.replace('</head>','<script type="application/json" id="publicPageData">'+data+'</script></head>',1)
     return Response(page,mimetype='text/html')
