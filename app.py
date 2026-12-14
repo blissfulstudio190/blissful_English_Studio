@@ -1523,7 +1523,12 @@ def select_initial_studio_view(page,view):
 def studio_page_with_business():
     # Public registered business fields are visible even before JavaScript or /api/config loads.
     page=load_studio_page()
-    details=''.join('<div data-field="'+escape(r['label'],quote=True)+'"><dt>'+escape(r['label'])+'</dt><dd>'+escape(r['value'])+'</dd></div>' for r in public_business_details())
+    def footer_value(r):
+        value=escape(r['value'])
+        if r['label']=='상호명' and not REVIEW_MODE and not review_request():
+            value=value.replace('Blissful Studio','<a href="/?page=admin" class="business-name-admin" aria-label="Blissful Studio · 관리자 로그인">Blissful Studio</a>',1)
+        return value
+    details=''.join('<div data-field="'+escape(r['label'],quote=True)+'"><dt>'+escape(r['label'])+'</dt><dd>'+footer_value(r)+'</dd></div>' for r in public_business_details())
     if not details: return page
     return page.replace('<section class="business-footer hidden" id="businessFooter"','<section class="business-footer" id="businessFooter"',1).replace('<dl id="businessDetails"></dl>','<dl id="businessDetails">'+details+'</dl>',1)
 
@@ -3119,7 +3124,7 @@ def reviewer_studio():
     if old not in page: return error('Review frontend is incompatible. Contact the studio.',503)
     page=page.replace(old,"fetch('/review/api/'+path")
     page=page.replace("location.origin+'/payment/success'","location.origin+'/review/payment/success'").replace("location.origin+'/payment/fail'","location.origin+'/review/payment/fail'")
-    page=page.replace('</head>','<style>#viewToggle,#forgotPassword,#aboutStart,#profileNav,#editProfile,.comment-form,.comment-delete{display:none!important}</style></head>',1)
+    page=page.replace('</head>','<style>#forgotPassword,#aboutStart,#profileNav,#editProfile,.comment-form,.comment-delete{display:none!important}</style></head>',1)
     page=page.replace('<body>','<body><div style="text-align:center;padding:8px;background:#fff0df;color:#624526;font:14px Georgia,&quot;Times New Roman&quot;,&quot;Liberation Serif&quot;,&quot;Noto Serif&quot;,&quot;Gowun Dodum&quot;,&quot;Noto Sans KR&quot;,serif">심사 전용 테스트 사이트 · 실제 결제 및 실제 수업 예약이 아닙니다.</div>',1)
     return page
 
