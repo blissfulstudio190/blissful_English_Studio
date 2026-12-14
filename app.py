@@ -2124,7 +2124,7 @@ def student_certificates():
         choice=request.args.get('attendance','0')
         if choice not in ('0','1'): return error('Invalid certificate option.',400)
         include_attendance=choice=='1'
-        subject_options={'english':'','conversation':'일상 영어회화 (English Conversation)','business':'비즈니스 영어 (Business English)','opic':'OPIc 시험 대비','toeic_speaking':'TOEIC Speaking 시험 대비','other':''}
+        subject_options={'english':'','conversation':'일상 영어회화 (English Conversation)','business':'비즈니스 영어 (Business English)','exam':'공인 영어시험 대비 (English Proficiency Test Preparation)','other':''}
         subject=request.args.get('subject','english')
         if subject not in subject_options: return error('수강과목을 선택해 주세요.',400)
         detail=subject_options[subject]
