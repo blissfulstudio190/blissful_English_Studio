@@ -191,3 +191,12 @@ class StudioStructure(unittest.TestCase):
         self.assertIn("$('#studentNav .header-menu-label').textContent='My Lesson'",page)
         self.assertIn("$('#headerStudentSignIn').onclick=()=>view('loginPage')",page)
         self.assertIn("$('#studentNav').onclick=()=>{if(student&&!admin)view('myLessons')}",page)
+
+    def test_lavender_bottom_navigation_and_install_hover(self):
+        page=load_studio_page()
+        style=page.split('<style id="mobile-nav-soft-pastel-final">',1)[1].split('</style>',1)[0]
+        self.assertIn('background:#fff!important;border-top-color:#e3d8ee!important',style)
+        self.assertIn('background:#eee5f8!important;border-color:#e0d3ed!important;color:#66517e!important',style)
+        self.assertIn('background:#e1d0f1!important',style)
+        self.assertIn('outline:2px solid #795ca7!important',style)
+        self.assertIn('footer .footer-utility>button#installApp:not([hidden]):is(:hover,:focus-visible){background:transparent!important;color:#51346f!important',page)
