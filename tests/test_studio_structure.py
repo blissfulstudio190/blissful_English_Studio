@@ -1,3 +1,4 @@
+import re
 """Verify page composition and extracted helpers without production data."""
 import unittest
 from studio_page import ROOT, load_studio_page, INCLUDE
@@ -50,6 +51,10 @@ class StudioStructure(unittest.TestCase):
         self.assertIn("credentials:'same-origin'", page)
         self.assertIn("['config','policies','student/me'].includes(path)", page)
         self.assertIn("myLessons:'my-lessons',profile:'profile',passes:'passes'", page)
+        menu=page.split('<nav class="profile-menu"',1)[1].split('</nav>',1)[0]
+        self.assertEqual(re.findall(r'data-profile-pane="([^"]+)"',menu),['history','messages','personal','notifications','voice'])
+        self.assertIn('id="profilePhotoEdit"',page)
+        self.assertIn('data-active-pane="history"',page)
         self.assertIn("view(viewForRoute(new URLSearchParams(location.search).get('page'))||'account',true)", page)
         self.assertIn("x.owner!==student.id", page)
         self.assertIn("$('#purchaseAccept').checked=false;$('#bankDepositor').value=student.name||''", page)
