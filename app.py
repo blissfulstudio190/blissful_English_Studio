@@ -1588,7 +1588,9 @@ def headers(resp):
     if not STAGING and request.endpoint in ('studio_shortcut_icon','studio_apple_touch_icon','studio_favicon','studio_footer_wordmark') and request.method in ('GET','HEAD') and resp.status_code in (200,304):
         resp.headers['Cache-Control']='public, max-age=86400'
     if request.endpoint in ('analytics_frame',): resp.headers['Content-Security-Policy']="frame-ancestors 'self'"
-    if request.endpoint not in SEO_ENDPOINTS and (request.path != '/' or resp.status_code != 200 or request.args.get('page') or request.args.get('post') or request.args.get('shortcut')=='1' or (STAGING and not REVIEW_MODE)):
+    # Googlebot-Image may crawl only these fixed public favicon assets; never private staging.
+    public_favicon = (not STAGING or REVIEW_MODE) and request.method in ('GET','HEAD') and resp.status_code in (200,304) and request.path in ('/favicon.ico','/blissful-studio-icon-192.png','/blissful-studio-icon-512.png','/blissful-studio-icon-180.png','/apple-touch-icon.png','/apple-touch-icon-precomposed.png')
+    if not public_favicon and request.endpoint not in SEO_ENDPOINTS and (request.path != '/' or resp.status_code != 200 or request.args.get('page') or request.args.get('post') or request.args.get('shortcut')=='1' or (STAGING and not REVIEW_MODE)):
         resp.headers['X-Robots-Tag']='noindex, nofollow'
     if request.endpoint in SEO_ENDPOINTS and (resp.status_code != 200 or not seo_enabled()):
         resp.headers['X-Robots-Tag']='noindex'
@@ -1663,9 +1665,9 @@ REVIEW_SHORTCUT_HEAD=(
     '<meta name="application-name" content="Blissful Studio">'
     '<meta name="apple-mobile-web-app-title" content="Blissful Studio">'
     '<meta name="theme-color" content="#f6f0fc">'
-    '<link rel="icon" type="image/x-icon" href="/favicon.ico?v=5">'
-    '<link rel="icon" type="image/png" sizes="512x512" href="/blissful-studio-icon-512.png">'
     '<link rel="icon" type="image/png" sizes="192x192" href="/blissful-studio-icon-192.png">'
+    '<link rel="icon" type="image/png" sizes="512x512" href="/blissful-studio-icon-512.png">'
+    '<link rel="icon" type="image/x-icon" href="/favicon.ico">'
     '<link rel="apple-touch-icon" sizes="180x180" href="/blissful-studio-icon-180.png">'
     '<link rel="apple-touch-icon" sizes="192x192" href="/blissful-studio-icon-192.png">'
 )
