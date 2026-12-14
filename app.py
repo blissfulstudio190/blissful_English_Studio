@@ -1465,7 +1465,7 @@ def index():
     page=seo_apply_head(page,SEO_TITLE,SEO_DESCRIPTION,'/',kind='home')
     # Chrome plain home-screen shortcuts use the document title rather than manifest short_name.
     # Retain the full SEO title in Open Graph, Twitter and structured data.
-    page=re.sub(r'<title\b[^>]*>.*?</title>','<title>Blissful English</title>',page,count=1,flags=re.S|re.I)
+    page=re.sub(r'<title\b[^>]*>.*?</title>','<title>Blissful Studio</title>',page,count=1,flags=re.S|re.I)
     return Response(page,mimetype='text/html')
 
 # Reuse the exact studio wordmark from the local banner, without remote assets.
@@ -1517,6 +1517,7 @@ def prepare_studio_shortcut_icons():
 
 prepare_studio_shortcut_icons()
 
+@app.get('/blissful-studio-icon-<variant>.png')
 @app.get('/studio-shortcut-icon/<variant>.png')
 @app.get('/static/blissful-home-v3-<variant>.png')
 def studio_shortcut_icon(variant):
@@ -1540,11 +1541,12 @@ def studio_favicon():
     try:
         with Image.open(BytesIO(studio_shortcut_png(192))) as image:
             out=BytesIO()
-            image.save(out,format='ICO',sizes=[(16,16),(32,32),(48,48)])
+            image.save(out,format='ICO',sizes=[(16,16),(32,32),(48,48),(64,64),(128,128),(192,192)])
         return Response(out.getvalue(),mimetype='image/x-icon')
     except Exception:
         return studio_shortcut_icon('192')
 
+@app.get('/blissful-studio.webmanifest')
 @app.get('/manifest.webmanifest')
 def pwa_manifest():
     if REVIEW_MODE: return error('Not found.',404)

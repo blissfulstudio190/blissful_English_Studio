@@ -136,10 +136,11 @@ class LaunchReadiness(unittest.TestCase):
         import io
         from PIL import Image
         client=self.studio.app.test_client()
-        manifest=client.get('/manifest.webmanifest')
+        manifest=client.get('/blissful-studio.webmanifest')
+        self.assertEqual(client.get('/manifest.webmanifest').json,manifest.json)
         self.assertEqual(manifest.status_code,200)
-        self.assertEqual(manifest.json['short_name'],'Blissful English')
-        self.assertEqual(manifest.json['name'],'Blissful English')
+        self.assertEqual(manifest.json['short_name'],'Blissful Studio')
+        self.assertEqual(manifest.json['name'],'Blissful Studio')
         self.assertEqual(manifest.json['start_url'],'/')
         for variant,size in [('180',180),('192',192),('512',512),('512-maskable',512)]:
             response=client.get('/studio-shortcut-icon/'+variant+'.png')
@@ -151,7 +152,11 @@ class LaunchReadiness(unittest.TestCase):
                 self.assertEqual(icon.getpixel((0,0)),(250,247,237))
                 self.assertGreater(len(icon.getcolors(size*size)),20)
         for icon in manifest.json['icons']:
-            self.assertEqual(client.get(icon['src']).status_code,200)
+            response=client.get(icon['src'])
+            self.assertEqual(response.status_code,200)
+            self.assertEqual(response.mimetype,'image/png')
+            with Image.open(io.BytesIO(response.data)) as image:
+                self.assertEqual(image.size,tuple(map(int,icon['sizes'].split('x'))))
         self.assertEqual(client.get('/studio-shortcut-icon/invalid.png').status_code,404)
         for variant,size in [('180',180),('192',192),('512',512),('512-maskable',512)]:
             response=client.get('/static/blissful-home-v3-'+variant+'.png')
@@ -164,19 +169,20 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(response.status_code,200)
             with Image.open(io.BytesIO(response.data)) as icon:
                 self.assertEqual(icon.size,(180,180))
-        favicon=client.get('/favicon.ico?v=4')
+        favicon=client.get('/favicon.ico?v=5')
         self.assertEqual(favicon.status_code,200)
         with Image.open(io.BytesIO(favicon.data)) as icon:
             self.assertEqual(icon.format,'ICO')
+            self.assertIn((192,192),icon.ico.sizes())
         page=client.get('/').get_data(as_text=True)
         early=page[:2048]
-        self.assertIn('<title>Blissful English</title>',early)
-        self.assertIn('<meta name="application-name" content="Blissful English">',early)
-        self.assertIn('<meta name="apple-mobile-web-app-title" content="Blissful English">',early)
-        self.assertIn('href="/manifest.webmanifest?v=4"',early)
-        self.assertIn('href="/static/blissful-home-v3-180.png?v=4"',early)
-        self.assertIn('href="/static/blissful-home-v3-192.png?v=4"',early)
-        self.assertIn('href="/static/blissful-home-v3-512.png?v=4"',early)
+        self.assertIn('<title>Blissful Studio</title>',early)
+        self.assertIn('<meta name="application-name" content="Blissful Studio">',early)
+        self.assertIn('<meta name="apple-mobile-web-app-title" content="Blissful Studio">',early)
+        self.assertIn('href="/blissful-studio.webmanifest"',early)
+        self.assertIn('href="/blissful-studio-icon-180.png"',early)
+        self.assertIn('href="/blissful-studio-icon-192.png"',early)
+        self.assertIn('href="/blissful-studio-icon-512.png"',early)
         self.assertLess(page.index('rel="manifest"'),page.index('<style>'))
         self.assertLess(page.index('rel="manifest"'),page.index('<script'))
         self.assertNotIn("beforeinstallprompt',e=>e.preventDefault()",page)

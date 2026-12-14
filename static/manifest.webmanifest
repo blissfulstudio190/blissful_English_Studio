@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "Blissful English",
-  "short_name": "Blissful English",
+  "name": "Blissful Studio",
+  "short_name": "Blissful Studio",
   "lang": "ko",
   "start_url": "/",
   "scope": "/",
@@ -10,19 +10,19 @@
   "theme_color": "#f6f0fc",
   "icons": [
     {
-      "src": "/static/blissful-home-v3-192.png?v=4",
+      "src": "/blissful-studio-icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/static/blissful-home-v3-512.png?v=4",
+      "src": "/blissful-studio-icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/static/blissful-home-v3-512-maskable.png?v=4",
+      "src": "/blissful-studio-icon-512-maskable.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
