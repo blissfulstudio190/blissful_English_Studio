@@ -1206,7 +1206,7 @@ def studio_session_snapshot():
         r=student(c)
         return {'student':dict(r) if r else None,'teacher':auth() and not r}
 
-def add_studio_bootstrap(page):
+def add_studio_bootstrap(page, *, initial_member_route=False):
     # The HTML is no-store. Serialize with the existing script-safe JSON
     # helper; never include credentials, raw cookies or remember tokens.
     try:
@@ -1214,6 +1214,15 @@ def add_studio_bootstrap(page):
     except (sqlite3.Error, OSError):
         app.logger.warning('Studio session bootstrap unavailable; client will retry.')
         return page
+    if initial_member_route and payload['me']['student']:
+        # Render the verified member's requested section before optional scripts run.
+        # The normal API ownership checks still protect all private data.
+        route=request.args.get('page')
+        member_views={'booking':'student','my-lessons':'myLessons','passes':'passes'}
+        if not payload['me']['student'].get('guest_trial'):
+            member_views['profile']='profile'
+        if route in member_views:
+            page=select_initial_studio_view(page,member_views[route])
     return page.replace('</head>','<script type="application/json" id="studioBootstrap">'+seo_json(payload)+'</script></head>',1)
 
 @app.post('/api/student/notification-preferences')
@@ -1699,7 +1708,7 @@ def select_initial_studio_view(page,view):
     # The homepage is the default visible section in the source template.
     # Direct links must not display its availability calendar above another page,
     # even before JavaScript runs or when an account API is temporarily unavailable.
-    if view not in ('board','dailyBeatitudes','about','teacher','signupPage','loginPage'):
+    if view not in ('board','dailyBeatitudes','about','teacher','signupPage','loginPage','student','myLessons','profile','passes'):
         return page
     display='authPage' if view in ('signupPage','loginPage') else view
     page=page.replace('<section id="account">','<section class="hidden" id="account">',1).replace(
@@ -1814,7 +1823,7 @@ def index():
         page=seo_apply_head(page,SEO_TITLE,SEO_DESCRIPTION,'/',kind='home')
         initial_view='teacher' if admin_entry else {'board':'board','daily-beatitudes':'dailyBeatitudes','content-studio':'dailyBeatitudes','about':'about','signup':'signupPage','login':'loginPage'}.get(request.args.get('page'))
         page=select_initial_studio_view(page,initial_view)
-    response=Response(add_studio_bootstrap(page),mimetype='text/html')
+    response=Response(add_studio_bootstrap(page,initial_member_route=True),mimetype='text/html')
     response.vary.add('Cookie')
     if admin_entry or request.args.get('page') in ('signup','login'):
         response.headers['Cache-Control']='no-store'
