@@ -80,3 +80,18 @@ footer :is(#contactCenterOpen,#installApp,.business-name-admin):focus-visible{ou
 #studentForm .password-eye[aria-pressed="false"] .password-eye-slash{display:none}
 #studentForm #signupPasswordLabel>label,#studentForm #signupPasswordConfirmLabel>label{margin-bottom:4px}
 </style>
+
+<style id="compact-auth-footer-mobile-install">
+@media(min-width:761px){
+ footer .footer-utility>button#installApp:not([hidden]){display:none!important}
+ footer .footer-utility:has(>button#installApp:only-child){display:none!important}
+}
+body:has(#authPage:not(.hidden)) main.wrap{padding-bottom:8px!important}
+#authPage .auth-page{margin-bottom:4px!important}
+body:has(#authPage:not(.hidden)) footer .footer-home-brand{margin-top:0;margin-bottom:2px}
+@media(min-width:761px) and (max-height:850px){
+ body:has(#authPage:not(.hidden)) main.wrap{padding-top:6px!important;padding-bottom:2px!important}
+ #authPage:has(#signupPasswordConfirmLabel.hidden) #studentAuthCard{padding-top:12px;padding-bottom:12px}
+ #authPage:has(#signupPasswordConfirmLabel.hidden) .auth-page{margin-top:0!important;margin-bottom:0!important}
+}
+</style>
