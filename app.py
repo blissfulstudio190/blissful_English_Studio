@@ -701,7 +701,10 @@ def staging_access():
 
 @app.before_request
 def protect_posts():
-    if CORE_LAUNCH and not review_request() and (request.path in ('/api/studio/tts','/api/studio/pronunciation','/api/admin/reader/document') or request.path.startswith('/api/admin/content-studio/') or request.path.startswith('/api/admin/calendar/')):
+    # Content Studio is retired. Keep existing published media and normal post editing intact.
+    if request.path.startswith('/api/admin/content-studio/') or request.path in ('/api/admin/content-studio','/studio-advanced-editor') or request.path.startswith('/static/shotstack-editor/'):
+        return error('Not found.',404)
+    if CORE_LAUNCH and not review_request() and (request.path in ('/api/studio/tts','/api/studio/pronunciation','/api/admin/reader/document') or request.path.startswith('/api/admin/calendar/')):
         return error('정식 운영 초기에는 이 외부 연동 기능을 잠시 사용할 수 없습니다.',503)
     if request.method=='POST' and (not request.is_json or request.headers.get('X-Booking-Request')!='1'):
         return error('Invalid request.',403)
