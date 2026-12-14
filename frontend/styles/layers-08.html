@@ -492,3 +492,15 @@ button.compact-action,.bank-depositor-edit button{min-height:32px!important;heig
  #printReceipt.compact-purchase-receipt .receipt-total{padding:4mm!important;font-size:16pt!important;print-color-adjust:exact;-webkit-print-color-adjust:exact}
 }
 </style>
+
+<style id="draft-and-navigation-fixes">
+.note-draft-panel{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin:2px 0 8px;color:#64765f}
+.note-draft-panel .note-draft-history{position:relative;margin:0;padding:0}
+.note-draft-history summary{cursor:pointer;color:#75618e}
+.note-draft-history[open]{display:flex;gap:5px;align-items:center;flex-wrap:wrap}
+.note-draft-history select{width:auto;max-width:100%;font-size:12px;padding:4px}
+[data-calendar-subscribe][hidden]{display:none!important}
+#mobileNav{grid-template-columns:repeat(4,minmax(0,1fr))!important}
+#adminStudentDetails .student-identity-info{grid-template-columns:minmax(0,1fr)!important}
+@media(max-width:600px){.note-draft-panel{justify-content:space-between}}
+</style>
