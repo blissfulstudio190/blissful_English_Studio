@@ -641,10 +641,10 @@ class LaunchReadiness(unittest.TestCase):
                     self.assertFalse(any(o['id']==ident for o in s.usable_orders(c,'student_a',25,'paid')))
                     self.assertIsNone(c.execute('SELECT 1 FROM bank_cash_receipts WHERE order_id=?',(ident,)).fetchone())
                 # Existing real test payment can explicitly request a receipt, never twice.
-                receipt={'id':ident,'cash_receipt_type':'personal','cash_receipt_identifier':'01012345678','confirm_not_issued':True}
+                receipt={'id':ident,'cash_receipt_type':'personal','cash_receipt_identifier':'01012345678'}
                 with patch.object(s,'cash_receipts_enabled',return_value=True), patch.object(s,'process_cash_receipt_queue'):
                     self.assertEqual(self.post(other,'/api/student/test-cash-receipt',receipt).status_code,403)
-                    self.assertEqual(self.post(student,'/api/student/test-cash-receipt',{**receipt,'confirm_not_issued':False}).status_code,400)
+                    self.assertEqual(self.post(student,'/api/student/test-cash-receipt',{**receipt,'id':''}).status_code,400)
                     result=self.post(student,'/api/student/test-cash-receipt',receipt)
                     self.assertEqual(result.status_code,200,result.json)
                     self.assertEqual(result.json['cash_receipt']['status'],'queued')
