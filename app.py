@@ -552,29 +552,26 @@ def signup_digest(token):
 def signup_grant(c):
     proof=session.get('signup_proof')
     if not isinstance(proof,str): return None
-    return c.execute('SELECT * FROM signup_tokens WHERE digest=? AND verified=1 AND expires>?',(signup_digest(proof),time.time())).fetchone()
+    return c.execute('SELECT t.* FROM signup_tokens t WHERE t.digest=? AND t.verified=1 AND t.expires>? AND NOT EXISTS (SELECT 1 FROM students s WHERE s.email=t.email COLLATE NOCASE)',(signup_digest(proof),time.time())).fetchone()
 
 @app.post('/api/student/signup-email')
 def signup_email():
     if throttled('signup-mail'): return error('Too many attempts. Try again in five minutes.',429)
-    if not MAIL_READY:
-        app.logger.warning('Signup email not sent: missing authenticated mail configuration')
-        return error('Email verification is not available yet. Contact the studio.',503)
     email=str(body().get('email','')).strip().lower()
     if len(email)>200 or not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',email): return error('Enter a valid email address.')
     token=secrets.token_urlsafe(32); digest=signup_digest(token); t=time.time()
     with db() as c:
         c.execute('BEGIN IMMEDIATE')
         c.execute('DELETE FROM signup_tokens WHERE expires<=?',(t,))
-        existing=c.execute('SELECT id,email,verified FROM students WHERE email=?',(email,)).fetchone()
+        existing=c.execute('SELECT 1 FROM students WHERE email=? COLLATE NOCASE',(email,)).fetchone()
         if existing:
             c.rollback()
-            if not existing['verified']:
-                if not send_token(existing['id'],existing['email'],'verify'): return error('Unable to send verification email. Please try again or contact the studio.',503)
-            else:
-                app.logger.info('Signup email skipped: account already verified')
-                return error('이미 가입하셨습니다. 로그인해 주세요.',409)
-            return jsonify(ok=True,message='이미 등록된 이메일입니다. 재발송된 인증메일로 이메일 인증을 완료한 후 로그인해 주세요.')
+            app.logger.info('Signup email skipped: existing account')
+            return error('이미 회원가입 하셨습니다. 로그인해주세요.',409)
+        if not MAIL_READY:
+            c.rollback()
+            app.logger.warning('Signup email not sent: missing authenticated mail configuration')
+            return error('Email verification is not available yet. Contact the studio.',503)
         if c.execute('SELECT 1 FROM signup_tokens WHERE email=? AND verified=0 AND issued>?',(email,t-60)).fetchone():
             c.rollback();app.logger.info('Signup email skipped: resend cooldown');return jsonify(ok=True)
         c.execute('DELETE FROM signup_tokens WHERE email=? AND verified=0',(email,))
@@ -596,8 +593,8 @@ def signup_verify():
         c.execute('BEGIN IMMEDIATE')
         r=c.execute('SELECT * FROM signup_tokens WHERE digest=? AND verified=0 AND expires>?',(signup_digest(token),t)).fetchone()
         if not r: c.rollback();return error('This link has expired or was already used. Request a new link.')
-        if c.execute('SELECT 1 FROM students WHERE email=?',(r['email'],)).fetchone():
-            c.rollback();return error('이미 가입하셨습니다. 로그인해 주세요.',409)
+        if c.execute('SELECT 1 FROM students WHERE email=? COLLATE NOCASE',(r['email'],)).fetchone():
+            c.rollback();return error('이미 회원가입 하셨습니다. 로그인해주세요.',409)
         c.execute('DELETE FROM signup_tokens WHERE digest=?',(r['digest'],))
         c.execute('INSERT INTO signup_tokens VALUES(?,?,?,?,1)',(signup_digest(proof),r['email'],t+1800,t));c.commit()
     session['signup_proof']=proof
@@ -634,6 +631,8 @@ def consume_link():
     with db() as c:
         c.execute('BEGIN IMMEDIATE');r=c.execute('SELECT t.*,s.verified FROM account_tokens t JOIN students s ON s.id=t.student_id AND s.email=t.email WHERE digest=? AND purpose=? AND expires>?',(hashlib.sha256(token.encode()).hexdigest(),purpose,time.time())).fetchone()
         if not r or (purpose=='reset' and not r['verified']): c.rollback();return error('This link has expired or is invalid. Request a new link.')
+        if purpose=='verify' and r['verified']:
+            c.rollback();return error('이미 회원가입 하셨습니다. 로그인해주세요.',409)
         if purpose=='verify': c.execute('UPDATE students SET verified=1 WHERE id=?',(r['student_id'],))
         else: c.execute('UPDATE students SET password_hash=?,session_version=session_version+1 WHERE id=?',(password_hash(password),r['student_id']))
         c.execute('DELETE FROM account_tokens WHERE student_id=? AND purpose=?',(r['student_id'],purpose));c.commit()
@@ -959,11 +958,12 @@ def register():
     hashed=password_hash(password)
     try:
         with db() as c:
-            c.execute('BEGIN IMMEDIATE');grant=signup_grant(c)
+            c.execute('BEGIN IMMEDIATE')
+            if c.execute('SELECT 1 FROM students WHERE email=? COLLATE NOCASE',(email,)).fetchone():
+                c.rollback();return error('이미 회원가입 하셨습니다. 로그인해주세요.',409)
+            grant=signup_grant(c)
             if not grant or grant['email']!=email:
                 c.rollback();return error('Verify your email before creating an account.',403)
-            if c.execute('SELECT 1 FROM students WHERE email=?',(email,)).fetchone():
-                c.rollback();return error('이미 가입하셨습니다. 로그인해 주세요.',409)
             if c.execute('SELECT 1 FROM students WHERE username=? COLLATE NOCASE',(username,)).fetchone() or c.execute('SELECT 1 FROM teacher_identity WHERE username=? COLLATE NOCASE',(username,)).fetchone(): return error('이미 사용 중인 아이디입니다.',409)
             if SIGNUP_PHONE_VERIFICATION_REQUIRED:
                 problem=verify_link_code(c,x,phone,'signup',grant['digest'])
@@ -987,7 +987,8 @@ def student_login():
     x=body();email=str(x.get('email','')).strip().lower();password=x.get('password')
     with db() as c:
         r=c.execute('SELECT * FROM students WHERE email=?',(email,)).fetchone()
-        if not r or r['id'].startswith('trialguest_') or not password_matches(password,r['password_hash']): return error('이메일 또는 비밀번호가 올바르지 않습니다. 아직 가입하지 않으셨다면 먼저 회원가입을 해 주세요.',401)
+        if not r or r['id'].startswith('trialguest_'): return error('없는 아이디입니다. 회원가입 해주세요.',401)
+        if not password_matches(password,r['password_hash']): return error('비밀번호가 올바르지 않습니다.',401)
         if not r['verified']: return error('Please select Create account first and verify your email before signing in.',403)
         set_student(r['id'],r['session_version'])
         return jsonify(student=dict(student(c)))
