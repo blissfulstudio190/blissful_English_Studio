@@ -2124,7 +2124,7 @@ def student_certificates():
         choice=request.args.get('attendance','0')
         if choice not in ('0','1'): return error('Invalid certificate option.',400)
         include_attendance=choice=='1'
-        common=dict(name=account['name'],issued=today.isoformat(),issuer=[item for item in public_business_details() if item['label']!='대표자명'],instructor='Karen',course='1:1 영어회화 (Individual English Lessons)',start=start,end=end,duration=order['duration'],quantity=order['quantity'],amount=order['amount'],order=ident,include_attendance=include_attendance)
+        common=dict(name=account['name'],issued=today.isoformat(),issuer=[item for item in public_business_details() if item['label']!='대표자명'],instructor='Karen',course='1:1 영어회화 (Individual English Lessons)',start=start,end=end,duration=order['duration'],quantity=order['quantity'],order=ident,include_attendance=include_attendance)
         if not include_attendance:
             return result(**common)
         lessons=[]
@@ -2139,7 +2139,7 @@ def student_certificates():
             lessons.append(dict(date=row['date'],start=row['start'],end=row['end'],duration=row['duration'],attended=row['status']=='paid',share=share))
         attended=sum(1 for row in lessons if row['attended'])
         minutes=sum(row['duration'] for row in lessons if row['attended'])
-        return result(**common,scheduled=len(lessons),attended=attended,absent=len(lessons)-attended,minutes=minutes,rate=round(attended*100/len(lessons),1) if lessons else None,lessons=lessons,split=any(row['share']<1 for row in lessons))
+        return result(**common,scheduled=len(lessons),attended=attended,absent=len(lessons)-attended,minutes=minutes,rate=round(attended*100/len(lessons),1) if lessons else None,split=any(row['share']<1 for row in lessons))
 
 
 @app.post('/api/passes/purchase')
