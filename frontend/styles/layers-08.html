@@ -275,8 +275,11 @@ body[data-studio-session-role="teacher"]>header>nav.header-nav #teacherLogout .h
 #profileCertificates #certificateHint{margin:8px 0 0;line-height:1.5}
 #profileCertificates #certificateStatus:empty{display:none}
 .study-certificate{box-sizing:border-box;padding:24px 28px;background:white;color:#29252d;font-size:13px;line-height:1.45}
-.study-certificate h1,.study-certificate .eyebrow,.study-certificate .certificate-english{text-align:center}
-.study-certificate .eyebrow{margin:0 0 8px;letter-spacing:1.1px;font-size:10px;line-height:1.3}
+.study-certificate h1,.study-certificate .certificate-english{text-align:center}
+.study-certificate .certificate-brand{display:flex;flex-direction:column;align-items:center;gap:3px;margin:0 0 14px;text-align:center;break-inside:avoid}
+.study-certificate .certificate-brand-logo{display:block;width:148px;max-width:65%;height:auto;max-height:65px;object-fit:contain}
+.study-certificate .certificate-brand-logo[hidden]{display:none}
+.study-certificate .certificate-brand-name{color:#514264;font-size:12px;font-weight:600;letter-spacing:.4px;line-height:1.3}
 #certificatePreviewBody.study-certificate h1,#printReceipt.study-certificate h1{margin:0 0 4px;font-size:25px;line-height:1.25;letter-spacing:0}
 .study-certificate .certificate-english{margin:0 0 17px;font-size:12px;line-height:1.3}
 #certificatePreviewBody.study-certificate .receipt-line,#printReceipt.study-certificate .receipt-line{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);align-items:baseline;gap:12px;padding:5px 0;margin:0;border-bottom:1px solid #e5e1e7;font-size:12px;line-height:1.4;overflow-wrap:anywhere}
@@ -292,6 +295,9 @@ body[data-studio-session-role="teacher"]>header>nav.header-nav #teacherLogout .h
 @media(max-width:600px){.study-certificate{padding:16px 12px}#certificatePreviewBody.study-certificate h1{font-size:21px}#certificatePreviewBody.study-certificate .receipt-line{gap:8px;font-size:11px}}
 @media print{
  body.printing-receipt #printReceipt.study-certificate{box-sizing:border-box;width:100%;max-width:178mm;padding:0!important;font-size:10pt;line-height:1.4}
+ #printReceipt.study-certificate .certificate-brand{margin-bottom:9px}
+ #printReceipt.study-certificate .certificate-brand-logo{width:36mm;max-height:16mm}
+ #printReceipt.study-certificate .certificate-brand-name{font-size:9pt}
  #printReceipt.study-certificate h1{font-size:20pt}
  #printReceipt.study-certificate .certificate-english{margin-bottom:12px;font-size:10pt}
  #printReceipt.study-certificate .receipt-line{font-size:9.5pt;padding:3px 0;break-inside:avoid}
