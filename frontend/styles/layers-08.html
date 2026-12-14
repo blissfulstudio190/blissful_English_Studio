@@ -251,8 +251,8 @@ body[data-studio-session-role="teacher"]>header>nav.header-nav #teacherLogout .h
 #profile:not([data-active-pane=personal]) .withdrawal-card,
 #profile:not([data-active-pane=voice]) #profileSpeechSettings,
 #profile:not([data-active-pane=messages]) #profileDirectPanel,
-#profile:not([data-active-pane=history]):not([data-active-pane=notifications]) .profile-history-notifications,
-#profile:not([data-active-pane=history]) #profileHistorySlot,
+#profile[data-active-pane]:not([data-active-pane=history]):not([data-active-pane=notifications]) .profile-history-notifications,
+#profile[data-active-pane]:not([data-active-pane=history]) #profileHistorySlot,
 #profile:not([data-active-pane=notifications]) #notificationCard{display:none!important}
 #profile .profile-history-notifications{margin:10px 0}
 @media(max-width:600px){
