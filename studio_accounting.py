@@ -97,7 +97,7 @@ def snapshot(c,start,end,current):
     def in_period(s): return start<=s<=end
     def rounded(value): return won(value)
     orders=[dict(r) for r in c.execute("""SELECT p.id,p.duration,p.quantity,p.remaining,p.amount,p.status,p.created,p.expires_at,
-      CASE WHEN COALESCE(p.paymentKey,'')<>'' THEN 1 ELSE 0 END has_payment,
+      CASE WHEN COALESCE(p.paymentKey,'')<>'' OR (p.payment_method='bank' AND COALESCE(p.bank_reference,'')<>'') THEN 1 ELSE 0 END has_payment,
       a.paid_at,a.method,a.live,
       (SELECT prior_status FROM pass_refund_events f WHERE f.order_id=p.id AND f.action='hold' ORDER BY f.id DESC LIMIT 1) refund_origin,
       (SELECT COALESCE(SUM(amount),0) FROM pass_refund_events f WHERE f.order_id=p.id AND f.action='complete') refunded,
