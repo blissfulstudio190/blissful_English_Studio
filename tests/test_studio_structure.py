@@ -74,6 +74,23 @@ class StudioStructure(unittest.TestCase):
         self.assertIn("remember_login:rememberLogin",page)
         self.assertIn("if(!sessionReady){sessionStatus('로그인 상태를 확인하고 있습니다.');return;}",page)
 
+    def test_hosted_auth_has_single_event_owner(self):
+        from pathlib import Path
+        root=Path(__file__).resolve().parents[1]
+        standalone=(root/'frontend/js/auth-recovery.js').read_text(encoding='utf-8')
+        fallback=(root/'frontend/js/sms-verification.js').read_text(encoding='utf-8')
+        page=load_studio_page()
+        self.assertIn('window.studioIndependentAuth = true;',standalone)
+        self.assertIn("if(window.studioIndependentAuth&&!registerMode)return;",fallback)
+        for control in ('studentLogout','teacherLogout'):
+            assignment=f"$('#{control}').onclick="
+            self.assertEqual(fallback.count(assignment),1)
+            self.assertIn('if(!window.studioIndependentAuth)'+assignment,fallback)
+        self.assertLess(page.index('window.studioIndependentAuth = true;'),page.index("if(window.studioIndependentAuth&&!registerMode)return;"))
+        self.assertIn("location.pathname.startsWith('/review')",standalone)
+        self.assertIn("location.pathname === '/studio'",standalone)
+        self.assertIn("event.stopImmediatePropagation()",standalone)
+
     def test_full_page_navigation_does_not_scroll_to_auth_card(self):
         page = load_studio_page()
         self.assertIn("history.scrollRestoration='manual'", page)
