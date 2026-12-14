@@ -974,35 +974,51 @@ def signup_username_check():
 
 @app.post('/api/student/register')
 def register():
-    if throttled('registration'): return error('Too many attempts. Try again in five minutes.',429)
+    if throttled('registration'): return error('가입 요청이 너무 많습니다. 5분 후 다시 시도해 주세요.',429)
+    def invalid(field,message,status=400):
+        # Record only the rejected field, never signup values or credentials.
+        app.logger.info('Signup validation rejected field=%s',field)
+        return jsonify(error=message,field=field),status
     x=body(); name=str(x.get('name','')).strip(); email=str(x.get('email','')).strip().lower(); phone=str(x.get('phone','')).strip(); password=x.get('password')
-    if email.endswith('@guest.blissful.invalid') or x.get('consent')!='on' or x.get('policy_version')!=POLICY_VERSION or not name or len(name)>100 or len(email)>200 or not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',email) or len(phone)>40: return error('입력하신 정보를 다시 확인해 주세요.')
+    if email.endswith('@guest.blissful.invalid') or len(email)>200 or not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',email):
+        return invalid('email','올바른 이메일 주소를 입력해 주세요.')
+    if x.get('consent')!='on':
+        return invalid('consent','개인정보 처리방침과 이용약관을 확인하고 동의해 주세요.')
+    if x.get('policy_version')!=POLICY_VERSION:
+        return invalid('policy_version','약관 정보가 최신 버전과 일치하지 않습니다. 최신 약관을 확인하고 다시 동의해 주세요.',409)
+    if not name or len(name)>100:
+        return invalid('name','이름을 1자 이상 100자 이하로 입력해 주세요.')
+    if len(phone)>40:
+        return invalid('phone','휴대폰 번호를 확인해 주세요.')
     problem=new_password_error(password,email=email,username=x.get('username',''))
-    if problem: return error(problem)
+    if problem: return invalid('password',problem)
     birthday=x.get('birth_date')
-    if birthday is None or birthday=='': return error('생년월일은 필수 입력 항목입니다.')
+    if birthday is None or birthday=='': return invalid('birth_date','생년월일은 필수 입력 항목입니다.')
     try:
         if not isinstance(birthday,str): raise ValueError('Invalid birth date.')
         born=date.fromisoformat(birthday)
         if born.isoformat()!=birthday or born.year<1900 or born>now().date(): raise ValueError('Invalid birth date.')
-    except (ValueError,TypeError): return error('올바른 생년월일을 입력해 주세요.')
+    except (ValueError,TypeError): return invalid('birth_date','올바른 생년월일을 입력해 주세요.')
     try:
-        phone=trial_phone(phone); username=validate_username(x.get('username'))
-    except (ValueError,TypeError): return error('휴대폰 번호 및 공개 아이디를 확인해 주세요.')
+        phone=trial_phone(phone)
+    except (ValueError,TypeError): return invalid('phone','한국 휴대폰 번호(010)를 확인해 주세요.')
+    try:
+        username=validate_username(x.get('username'))
+    except (ValueError,TypeError) as e: return invalid('username',str(e))
     ident=secrets.token_hex(16)
     hashed=password_hash(password)
     try:
         with db() as c:
             c.execute('BEGIN IMMEDIATE')
             if c.execute('SELECT 1 FROM students WHERE email=? COLLATE NOCASE',(email,)).fetchone():
-                c.rollback();return error('이미 회원가입 하셨습니다. 로그인해주세요.',409)
+                c.rollback();return invalid('email','이미 회원가입 하셨습니다. 로그인해주세요.',409)
             grant=signup_grant(c)
             if not grant or grant['email']!=email:
-                c.rollback();return error('Verify your email before creating an account.',403)
-            if c.execute('SELECT 1 FROM students WHERE username=? COLLATE NOCASE',(username,)).fetchone() or c.execute('SELECT 1 FROM teacher_identity WHERE username=? COLLATE NOCASE',(username,)).fetchone(): return error('이미 사용 중인 아이디입니다.',409)
+                c.rollback();return invalid('email_verification','이메일 인증이 만료되었거나 일치하지 않습니다. 다시 인증해 주세요.',403)
+            if c.execute('SELECT 1 FROM students WHERE username=? COLLATE NOCASE',(username,)).fetchone() or c.execute('SELECT 1 FROM teacher_identity WHERE username=? COLLATE NOCASE',(username,)).fetchone(): return invalid('username','이미 사용 중인 아이디입니다.',409)
             if SIGNUP_PHONE_VERIFICATION_REQUIRED:
                 problem=verify_link_code(c,x,phone,'signup',grant['digest'])
-                if problem: return error(problem,403)
+                if problem: return invalid('code',problem,403)
             c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version,consented_at,username,birth_date) VALUES(?,?,?,?,?,?,?,?,?,?,?)',(ident,name,email,phone,hashed,now().timestamp(),1,POLICY_VERSION,time.time(),username,birthday))
             c.execute("UPDATE students SET speech_voice='female2' WHERE id=?",(ident,))
             c.execute('UPDATE students SET '+','.join(k+'=CASE WHEN '+k+'_email=1 OR '+k+'_push=1 OR '+k+'_web=1 THEN 1 ELSE 0 END' for k in NOTIFICATION_KINDS)+' WHERE id=?',(ident,))
@@ -1012,7 +1028,7 @@ def register():
                 c.execute('UPDATE students SET phone_verified=0 WHERE id=?',(ident,))
             c.execute('DELETE FROM signup_tokens WHERE email=?',(email,));c.commit()
     except ValueError as e: return error(str(e),409)
-    except sqlite3.IntegrityError: return error('Unable to create account. Try signing in or contact your teacher.',409)
+    except sqlite3.IntegrityError: return error('회원가입을 완료하지 못했습니다. 이미 가입한 계정인지 확인하거나 고객센터로 문의해 주세요.',409)
     set_student(ident)
     with db() as c: return jsonify(student=dict(student(c)))
 
