@@ -388,6 +388,28 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(r.status_code,302)
             self.assertEqual(r.headers['Location'],'/')
 
+    def test_public_search_favicon(self):
+        import io
+        from PIL import Image
+        s=self.studio
+        client=s.app.test_client()
+        for staging,review in ((False,False),(True,True)):
+            with patch.multiple(s,STAGING=staging,REVIEW_MODE=review,REVIEW_ENABLED=False):
+                root=client.get('/')
+                self.assertEqual(root.status_code,200)
+                self.assertIn('<link rel="icon" type="image/png" sizes="192x192" href="/blissful-studio-icon-192.png">',root.get_data(as_text=True)[:2048])
+                for path in ('/blissful-studio-icon-192.png','/blissful-studio-icon-512.png','/favicon.ico'):
+                    response=client.get(path)
+                    self.assertEqual(response.status_code,200)
+                    self.assertNotIn('noindex',response.headers.get('X-Robots-Tag',''))
+                    with Image.open(io.BytesIO(response.data)) as icon:
+                        self.assertEqual(icon.width,icon.height)
+                        self.assertGreaterEqual(icon.width,48)
+        with patch.multiple(s,STAGING=True,REVIEW_MODE=False):
+            response=client.get('/blissful-studio-icon-192.png')
+            self.assertEqual(response.status_code,401)
+            self.assertIn('noindex',response.headers.get('X-Robots-Tag',''))
+
     def test_bilingual_search_site_name(self):
         s=self.studio
         name='블리스풀 영어 스튜디오 Blissful English Studio'
