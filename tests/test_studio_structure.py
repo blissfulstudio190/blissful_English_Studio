@@ -20,6 +20,21 @@ class StudioStructure(unittest.TestCase):
         self.assertGreater(len(page), len(source))
         self.assertEqual(page, INCLUDE.sub(lambda m: (ROOT / m.group(1)).read_text(encoding='utf-8'), source))
 
+    def test_compact_admin_workspace(self):
+        page = load_studio_page()
+        self.assertIn('id="compact-admin-workspace"', page)
+        self.assertEqual(page.count('aria-label="Community sections"'), 3)
+        for target in ('board', 'dailyBeatitudes', 'reviews'):
+            self.assertEqual(page.count('data-admin-community="' + target + '"'), 3)
+        self.assertIn("if(admin&&!student&&!config.review)view(b.dataset.adminCommunity)", page)
+        self.assertIn('id="teacherIdentityCard"><summary>Profile</summary>', page)
+        self.assertIn('id="teacherCalendarSyncCard"><summary>Google Calendar</summary>', page)
+        self.assertIn('id="orderTotal"', page)
+        self.assertNotIn('id="orderPrice"', page)
+        self.assertNotIn('id="learningInboxNav"', page)
+        self.assertIn('id="learningInboxOpen"', page)
+        self.assertIn('id="databaseBackupForm"', page)
+
     def test_pure_helpers(self):
         hashed = password_hash('structure-test-password')
         self.assertTrue(password_matches('structure-test-password', hashed))
