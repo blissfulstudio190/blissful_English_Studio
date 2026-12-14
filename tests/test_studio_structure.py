@@ -133,7 +133,8 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('details=registerMode',sync)
         self.assertIn("$('#'+id).classList.toggle('hidden',!details)",sync)
         self.assertIn('f.elements.birth_date.required=details',sync)
-        self.assertIn('f.elements.username.disabled=!details',sync)
+        self.assertIn("for(const key of ['english_first_name','english_last_name'])",sync)
+        self.assertIn('f.elements[key].disabled=!details',sync)
         self.assertIn('f.elements.password.required=true',sync)
         self.assertIn('registerMode&&(!signupVerifiedEmail||signupVerifiedEmail!==x.email)',page)
         self.assertIn('id="signupCompletionHint"',page)
@@ -253,3 +254,16 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('영어로 더 많은 이야기를 나눠요! 수강권을 충전해 주세요.',page)
         self.assertIn("b.onclick=()=>{chosen=d;render()};",page)
         self.assertIn('await openPassManager();if(student&&!admin&&!editing)purchasePassNotice()',page)
+
+    def test_english_names_replace_signup_username_and_have_no_period(self):
+        from studio_security import validate_english_name, english_display_name
+        page=load_studio_page()
+        self.assertNotIn('id="signupPublicUsername"',page)
+        self.assertNotIn('id="signupUsernameCheck"',page)
+        self.assertIn('name="english_last_name"',page)
+        self.assertIn('name="english_first_name"',page)
+        self.assertEqual(english_display_name('Karen','Park'),'Karen P')
+        self.assertEqual(validate_english_name("Anne-Marie"),'Anne-Marie')
+        with self.assertRaises(ValueError):
+            validate_english_name('name@example.com')
+        self.assertIn("api('student/english-name'",page)
