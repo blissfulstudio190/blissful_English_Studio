@@ -176,7 +176,7 @@ class LaunchReadiness(unittest.TestCase):
             self.assertIn((192,192),icon.ico.sizes())
         page=client.get('/').get_data(as_text=True)
         early=page[:2048]
-        self.assertEqual(self.studio.SEO_TITLE,'영어로 소통하는 즐거움 블리스풀 스튜디오')
+        self.assertEqual(self.studio.SEO_TITLE,'Blissful English Studio')
         self.assertIn('<title>'+self.studio.SEO_TITLE+'</title>',early)
         for url in ('/home-screen','/?shortcut=1'):
             shortcut=client.get(url)
