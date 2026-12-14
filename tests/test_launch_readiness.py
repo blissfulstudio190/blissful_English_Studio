@@ -110,6 +110,53 @@ class LaunchReadiness(unittest.TestCase):
                 c.execute('DELETE FROM student_remember_sessions WHERE student_id=?',(owner,))
                 c.execute('DELETE FROM students WHERE id=?',(owner,))
 
+    def test_same_account_can_use_independent_browser_sessions(self):
+        import json, re
+        s=self.studio
+        owner='multi_browser_test'
+        email='multi-browser@example.invalid'
+        password='SyntheticMultiBrowser7!'
+        with s.db() as c:
+            c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                      (owner,'Multi browser test',email,'',s.password_hash(password),time.time(),1,s.POLICY_VERSION))
+        def verify_member(client):
+            response=client.get('/api/student/me')
+            self.assertEqual(response.status_code,200)
+            self.assertEqual(response.json['student']['id'],owner)
+            for route,section in (('booking','student'),('my-lessons','myLessons'),('profile','profile'),('passes','passes')):
+                page=client.get('/?page='+route)
+                self.assertEqual(page.status_code,200)
+                self.assertIn('no-store',page.headers['Cache-Control'])
+                self.assertIn('Cookie',page.headers.get('Vary',''))
+                html=page.get_data(as_text=True)
+                match=re.search(r'<script type="application/json" id="studioBootstrap">(.*?)</script>',html,re.S)
+                self.assertIsNotNone(match)
+                self.assertEqual(json.loads(match.group(1))['me']['student']['id'],owner)
+                self.assertIn('<section id="'+section+'">',html)
+        try:
+            a,b,cookie_only=(s.app.test_client() for _ in range(3))
+            with patch.object(s,'throttled',return_value=False):
+                credentials={'email':email,'password':password,'remember_login':True}
+                self.assertEqual(self.post(a,'/api/student/login',credentials).status_code,200)
+                verify_member(a)
+                self.assertEqual(self.post(b,'/api/student/login',credentials).status_code,200)
+                self.assertEqual(self.post(cookie_only,'/api/student/login',dict(credentials,remember_login=False)).status_code,200)
+                with a.session_transaction() as sess: token_a=sess['remember_token']
+                with b.session_transaction() as sess: token_b=sess['remember_token']
+                self.assertNotEqual(token_a,token_b)
+                for client in (a,b,cookie_only): verify_member(client)
+                self.assertEqual(self.post(a,'/api/student/logout',{}).status_code,200)
+                self.assertIsNone(a.get('/api/student/me').json['student'])
+                verify_member(b)
+                verify_member(cookie_only)
+                self.assertEqual(self.post(b,'/api/student/logout',{}).status_code,200)
+                self.assertIsNone(b.get('/api/student/me').json['student'])
+                verify_member(cookie_only)
+        finally:
+            with s.db() as c:
+                c.execute('DELETE FROM student_remember_sessions WHERE student_id=?',(owner,))
+                c.execute('DELETE FROM students WHERE id=?',(owner,))
+
     def test_login_snapshot_failure_rolls_back_remember_token(self):
         s=self.studio
         owner='snapshot_failure_test'
@@ -930,7 +977,8 @@ class LaunchReadiness(unittest.TestCase):
         self.assertIn('<h1 id="authHeading">Create an account</h1>',html)
         self.assertIn('id="authStartupStatus" role="status"',html)
         self.assertIn("if(signupIntent){if(new URLSearchParams(location.hash.slice(1)).has('signup'))await handleAccountLink()",html)
-        self.assertIn("if(signupIntent)return;const initialQuery=",html)
+        # Signup exits startup after optional UI initialization, before normal routing.
+        self.assertIn("if(signupIntent){initializeOptionalStudioUi();return;}const initialQuery=",html)
         self.assertLess(html.index("if(signupIntent)return;const initialQuery="),html.index("if(!restorePolicyCart())restoreStoredCart()"))
         self.assertIn("document.addEventListener('DOMContentLoaded',()=>startStudio()",html)
         home=client.get('/').get_data(as_text=True)
