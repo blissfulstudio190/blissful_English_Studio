@@ -1583,6 +1583,22 @@ def select_initial_studio_view(page,view):
 def studio_page_with_business():
     # Public registered business fields are visible even before JavaScript or /api/config loads.
     page=load_studio_page()
+    # Render the current Korean month before any JavaScript or API request.
+    # These placeholder dates become interactive in the independent calendar script.
+    from calendar import Calendar
+    from studio_schedule import SCHEDULE
+    current=now().date()
+    month_label=current.strftime('%B %Y')
+    dates=['<span class="dow">'+day+'</span>' for day in ('Sun','Mon','Tue','Wed','Thu','Fri','Sat')]
+    for day in Calendar(firstweekday=6).itermonthdays(current.year,current.month):
+        if day==0:
+            dates.append('<span></span>')
+            continue
+        value=current.replace(day=day).isoformat()
+        classes='day'+(' today active' if day==current.day else '')+(' studio-public-holiday' if value in SCHEDULE['holidays'] else '')
+        dates.append('<button type="button" class="'+classes+'" disabled aria-label="'+value+'">'+str(day)+'</button>')
+    page=page.replace('<b id="homeMonth"></b>','<b id="homeMonth">'+month_label+'</b>',1)
+    page=page.replace('<div class="calendar" id="homeCalendar"></div>','<div class="calendar" id="homeCalendar">'+''.join(dates)+'</div>',1)
     def footer_value(r):
         value=escape(r['value'])
         if r['label']=='상호명' and not REVIEW_MODE and not review_request():
