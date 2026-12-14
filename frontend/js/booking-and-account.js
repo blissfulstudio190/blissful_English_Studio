@@ -308,7 +308,7 @@ function clearCertificatePreview(){
 }
 function syncCertificateKind(){
  $('#certificatePreview').disabled=local||!!config.review||!student||admin||!$('#certificateOrder').value;
- $('#certificateHint').textContent=$('#certificateAttendance').checked?'종료된 예약의 출석·결석 내역과 출석률을 포함합니다. 취소·예정 수업은 제외합니다.':'수강 등록 및 결제 사실만 확인하며 출석 여부는 증명하지 않습니다.';
+ $('#certificateHint').textContent=$('#certificateAttendance').checked?'출석·결석 횟수, 총 수강시간 및 출석률을 포함합니다.':'수강 등록 사실만 확인하며 출석 여부는 증명하지 않습니다.';
 }
 async function loadCertificates(){
  const generation=++certificateGeneration,owner=student?.id;
@@ -328,18 +328,13 @@ function renderCertificate(d,el){
  el.replaceChildren();el.classList.add('study-certificate');
  const include=d.include_attendance===true;
  el.append(make('div','eyebrow','Blissful English Studio'),make('h1','',include?'수강 및 출석확인증':'수강확인증'),make('p','certificate-english',include?'Certificate of Enrollment and Attendance':'Certificate of Enrollment'));
- const rows=[['수강생 성명',d.name],['강좌명',d.course],['수강권 유효기간',d.start+' ~ '+d.end],['수강권',d.duration+'분 × '+d.quantity+'회'],['결제 금액',fmt(d.amount)+' (VAT 포함)'],['결제 상태','결제 완료']];
- if(include&&d.scheduled>0)rows.push(['종료된 예약',d.scheduled+'회'],['출석',d.attended+'회'],['결석',d.absent+'회'],['총 출석 시간',Math.floor(d.minutes/60)+'시간 '+d.minutes%60+'분'],['출석률',d.rate+'%']);
+ const rows=[['수강생 성명',d.name],['강좌명',d.course],['수강기간 (수강권 유효기간)',d.start+' ~ '+d.end],['등록 수강 횟수',d.duration+'분 × '+d.quantity+'회']];
+ if(include)rows.push(['출석 횟수',d.attended+'회'],['결석 횟수',d.absent+'회'],['총 수강시간',d.minutes+'분'+(d.minutes>=60?' ('+Math.floor(d.minutes/60)+'시간'+(d.minutes%60?' '+d.minutes%60+'분':'')+')':'')],['출석률',d.rate==null?'산정 전':d.rate+'%']);
  for(const [label,value] of rows){const row=make('div','receipt-line');row.append(make('span','',label),make('b','',String(value)));el.append(row);}
  if(include&&d.scheduled>0){
-  el.append(make('p','certificate-statement','위 수강생의 수강 등록 및 아래 수업 기록을 확인합니다.'));
-  const table=make('table','certificate-lessons'),head=make('thead'),hr=make('tr');
-  const labels=['수업일','수업 시간','수업 분량','출석 여부'];if(d.split)labels.push('수강권 사용');
-  for(const t of labels)hr.append(make('th','',t));
-  head.append(hr);const body=make('tbody');
-  for(const r of d.lessons){const row=make('tr'),cells=[r.date,r.start+'–'+r.end,r.duration+'분',r.attended?'출석':'결석'];if(d.split)cells.push(r.share+'회');for(const t of cells)row.append(make('td','',t));body.append(row);}
-  table.append(head,body);el.append(table,make('p','receipt-notice','출석률 = 출석 횟수 ÷ (출석 횟수 + 결석 횟수) × 100. 종료된 예약 및 결석 기록 기준이며 취소·예정 수업은 제외됩니다.'));
-  if(d.split)el.append(make('p','receipt-notice','여러 수강권을 나누어 사용한 수업은 각 해당 확인증에 표시될 수 있습니다. 수업 횟수·시간을 합산할 때 중복에 유의해 주세요.'));
+  el.append(make('p','certificate-statement','위 수강생의 수강 등록 및 출석 기록을 확인합니다.'));
+  el.append(make('p','receipt-notice','출석률 = 출석 횟수 ÷ (출석 횟수 + 결석 횟수) × 100. 종료된 예약 기준이며 취소·예정 수업은 제외됩니다.'));
+  if(d.split)el.append(make('p','receipt-notice','여러 수강권을 나누어 사용한 수업은 각 해당 확인증에 집계될 수 있습니다. 확인증 간 횟수·시간을 합산할 때 중복에 유의해 주세요.'));
  }else if(include) el.append(make('p','certificate-statement','위 수강생이 상기 강좌에 등록하였음을 확인합니다. 발급일 현재 해당 수강권으로 종료된 수업 기록이 없어 출석률은 산정하지 않습니다.'));
  else el.append(make('p','certificate-statement','위 수강생이 상기 강좌에 등록하였음을 확인합니다. 본 서류는 출석 여부를 증명하지 않습니다.'));
  el.append(make('p','certificate-issued','발급일: '+d.issued));
