@@ -1997,7 +1997,9 @@ def purchase():
                     if not bank and existing['status']=='pending': return jsonify(id=existing['id'],amount=existing['amount'],status='pending',customerKey=existing['customerKey'])
                     return error('The one-time trial has already been purchased or is under review. Choose a regular lesson bundle.',409)
             c.execute('INSERT INTO pass_orders(id,student_id,duration,quantity,remaining,amount,status,customerKey,paymentKey,created) VALUES(?,?,?,?,?,?,?,?,?,?)',(ident,account['id'],n,q,0,amount,status,cust,None,now().timestamp()))
-            if bank: c.execute("UPDATE pass_orders SET payment_method='bank',bank_depositor=? WHERE id=?",(depositor,ident))
+            if bank:
+                c.execute("UPDATE pass_orders SET payment_method='bank',bank_depositor=? WHERE id=?",(depositor,ident))
+                c.execute("INSERT OR IGNORE INTO teacher_notice_events VALUES(?,?,?,?,?)",("purchase:bank-request:"+ident,"purchase",account["id"],"입금 확인 요청 · "+str(n)+"분 × "+str(q)+"회 · ₩"+format(amount,",")+" · 입금자 "+depositor,time.time()))
             c.execute('INSERT INTO purchase_consents VALUES(?,?,?)',(ident,POLICY_VERSION,time.time()));c.commit()
         return jsonify(id=ident,amount=amount,status=status,customerKey=cust,**({'bankAccount':BANK_ACCOUNT} if bank else {}))
     except (ValueError,TypeError) as e: return error(str(e))
@@ -2225,7 +2227,7 @@ def admin_passes():
     if not auth(): return error('Teacher login required.',401)
     with db() as c: 
         names=admin_student_display_names(c)
-        return jsonify(orders=[dict(r,student_display_name=names.get(r['student_id'],r['name'])) for r in c.execute("SELECT p.id,p.student_id,p.duration,p.quantity,p.remaining,p.amount,p.status,p.created,p.expires_at,p.payment_method,p.bank_depositor,p.bank_reference,s.name,COALESCE(s.guest_contact_email,s.email) AS email,(SELECT amount FROM pass_refund_events f WHERE f.order_id=p.id AND f.action='complete' ORDER BY f.id DESC LIMIT 1) AS refunded_amount,(SELECT created FROM pass_refund_events f WHERE f.order_id=p.id AND f.action='complete' ORDER BY f.id DESC LIMIT 1) AS refunded_at,(SELECT prior_status FROM pass_refund_events f WHERE f.order_id=p.id AND f.action='hold' ORDER BY f.id DESC LIMIT 1) AS refund_origin FROM pass_orders p JOIN students s ON p.student_id=s.id ORDER BY p.created DESC")])
+        return jsonify(orders=[dict(r,student_display_name=names.get(r['student_id'],r['name'])) for r in c.execute("SELECT p.id,p.student_id,p.duration,p.quantity,p.remaining,p.amount,p.status,p.created,p.expires_at,p.payment_method,p.bank_depositor,p.bank_reference,s.name,COALESCE(s.guest_contact_email,s.email) AS email,s.username,(SELECT amount FROM pass_refund_events f WHERE f.order_id=p.id AND f.action='complete' ORDER BY f.id DESC LIMIT 1) AS refunded_amount,(SELECT created FROM pass_refund_events f WHERE f.order_id=p.id AND f.action='complete' ORDER BY f.id DESC LIMIT 1) AS refunded_at,(SELECT prior_status FROM pass_refund_events f WHERE f.order_id=p.id AND f.action='hold' ORDER BY f.id DESC LIMIT 1) AS refund_origin FROM pass_orders p JOIN students s ON p.student_id=s.id ORDER BY p.created DESC")])
 
 def pass_has_active_booking(c,order):
     # Check split allocations as well as the first order; include in-progress lessons.
@@ -2916,7 +2918,7 @@ def site_notice_rows(c, teacher, owner):
         for event in c.execute("SELECT * FROM teacher_notice_events WHERE kind IN ('signup','booking','purchase','refund','cancellation','system_error') ORDER BY created DESC LIMIT 300"):
             if event['kind'] not in ('cancellation','system_error') and event['owner'] not in names: continue
             key='teacher:'+event['id']; detail=' · '.join(v for v in (('System' if event['kind']=='system_error' else names.get(event['owner'],'Former student')),event['detail']) if v)
-            rows.append(dict(id=key,title=TEACHER_NOTICE_LABELS[event['kind']],detail=detail,created=event['created'],read=key in reads,target='teacher_calendar' if event['kind'] in ('booking','cancellation','system_error') else 'teacher_students',note_id=''))
+            rows.append(dict(id=key,title='입금 확인 요청' if event['id'].startswith('purchase:bank-request:') else TEACHER_NOTICE_LABELS[event['kind']],detail=detail,created=event['created'],read=key in reads,target='teacher_calendar' if event['kind'] in ('booking','cancellation','system_error') else 'teacher_students',note_id=''))
         def visible(r):
             key=r['id']; kind='direct_message' if key.startswith('dm:') else 'question' if key.startswith('qa:') else 'review' if key.startswith('review_pending:') else 'contact' if key.startswith('contact:') else key.split(':',2)[1] if key.startswith('teacher:') else ''
             return prefs.get(kind+'_web',True)
@@ -3455,7 +3457,7 @@ def dispatch_notifications():
             for event_key,sub in channels:
                 if claimed>=6: break
                 if c.execute("INSERT OR IGNORE INTO notification_log VALUES(?,?,'claimed')",(event_key,current.timestamp())).rowcount!=1: continue
-                claimed+=1; title=TEACHER_NOTICE_LABELS[kind]; content='Sign in to Blissful English Studio to review the update.'
+                claimed+=1; title='입금 확인 요청' if event['id'].startswith('purchase:bank-request:') else TEACHER_NOTICE_LABELS[kind]; content='Sign in to Blissful English Studio to review the update.'
                 try:
                     if sub: ok=send_push(c,sub,title,content,'/?page=admin')
                     else:
