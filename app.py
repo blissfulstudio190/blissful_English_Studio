@@ -4040,7 +4040,7 @@ SEO_ENDPOINTS = frozenset(('seo_sitemap','seo_robots','seo_rss','seo_archive','s
 SEO_SITE_NAME = '블리스풀 영어 스튜디오 Blissful English Studio'
 SEO_SITE_ALTERNATE_NAMES = ['Blissful English Studio', '블리스풀 영어 스튜디오', '블리스풀 스튜디오']
 SEO_TITLE = '영어로 소통하는 즐거움 블리스풀 스튜디오'
-SEO_DESCRIPTION = '억지로 공부하는 영어가 아닌, 즐거운 일상의 대화로 만나는 영어. 편안한 분위기 속에서 자신의 생각과 마음을 자유롭게 표현해 보세요. 맞춤형 1:1 영어회화, 비즈니스 영어, 오픽, 토익스피킹, 영어 원서 읽기. 영등포구청역·방배동 대면 수업 및 온라인 영어회화.'
+SEO_DESCRIPTION = '영등포구청역·방배역 대면 및 화상 영어회화 수업. 억지로 공부하는 영어가 아닌, 즐거운 일상의 대화로 만나는 영어. 편안한 분위기 속에서 자신의 생각과 마음을 자유롭게 표현해 보세요. 맞춤형 1:1 영어회화, 비즈니스 영어, 오픽, 토익스피킹, 영어 원서 읽기.'
 SEO_SECTIONS = {'beatitudes':'The Beatitudes','student-board':'Student Board'}
 SEO_FOOTER = ''
 
@@ -4208,7 +4208,7 @@ def seo_shared_html(title,description,path,section,ident=None):
 @app.get('/public/about')
 def seo_about():
     if not seo_enabled(): abort(404)
-    return seo_shared_html('Karen 강사 소개·개인 영어회화 수업 | 블리스풀 스튜디오', '토론토대학(University of Toronto)·런던대학(University of London) 졸업, TESOL 자격의 Karen. 영등포구청역 대면 영어회화, 방배동 대면 영어회화 및 온라인 화상 영어회화, 일상 회화·비즈니스 영어·오픽·토익스피킹 수업 안내.', '/public/about','about')
+    return seo_shared_html('Karen 강사 소개·개인 영어회화 수업 | 블리스풀 스튜디오', '영등포구청역·방배역 대면 및 화상 영어회화 수업. 토론토대학(University of Toronto)·런던대학(University of London) 졸업, TESOL 자격의 Karen. 일상 회화·비즈니스 영어·오픽·토익스피킹 수업 안내.', '/public/about','about')
 
 @app.get('/public/<section>')
 def seo_archive(section):
