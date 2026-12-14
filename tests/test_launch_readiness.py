@@ -867,6 +867,26 @@ class LaunchReadiness(unittest.TestCase):
         self.assertIn('/api/studio/content-video/<ident>',routes)
         self.assertIn('/api/admin/post-social/publish',routes)
 
+    def test_registration_snapshot_failure_preserves_verified_email_and_allows_retry(self):
+        import re
+        s=self.studio
+        isolated=str(Path(self.temp.name)/'signup-rollback.sqlite3')
+        s.init_schema(isolated)
+        email='signup-rollback@example.invalid'
+        reg={'name':'Rollback test','email':email,'phone':'01000000003','password':'Local-regression7!','birth_date':'1990-01-01','english_first_name':'Karen','english_last_name':'Park','consent':'on','policy_version':s.POLICY_VERSION}
+        with patch.multiple(s,DB=isolated,MAIL_READY=True,PUBLIC=True,STAGING=False,REVIEW_MODE=False,SIGNUP_PHONE_VERIFICATION_REQUIRED=False), patch.object(s,'deliver_email',return_value=True) as mail, patch.object(s,'throttled',return_value=False):
+            client=s.app.test_client()
+            self.assertEqual(self.post(client,'/api/student/signup-email',{'email':email}).status_code,200)
+            code=re.search(r'이메일 인증번호: ([0-9]{6})',mail.call_args.args[0].get_content()).group(1)
+            self.assertEqual(self.post(client,'/api/student/signup-verify',{'email':email,'code':code}).status_code,200)
+            with patch.object(s,'student',return_value=None):
+                self.assertEqual(self.post(client,'/api/student/register',reg).status_code,503)
+            with s.db() as c:
+                self.assertIsNone(c.execute('SELECT id FROM students WHERE email=?',(email,)).fetchone())
+            self.assertEqual(client.get('/api/student/signup-status').json['email'],email)
+            self.assertEqual(self.post(client,'/api/student/register',reg).status_code,200)
+            self.assertFalse(client.get('/api/student/signup-status').json['verified'])
+
     def test_new_signup_email_replaces_verified_address(self):
         import re
         s=self.studio
