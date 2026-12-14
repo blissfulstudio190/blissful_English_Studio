@@ -57,7 +57,10 @@ class StudioStructure(unittest.TestCase):
         self.assertIn("if(!sessionReady){sessionStatus(", page)
         self.assertIn("로그인 세션이 만료되었습니다.", page)
         self.assertIn("stay.checked=localStorage.getItem('blissful.stay-signed-in.v1')!=='off'", page)
-        self.assertLess(page.index("let me=await api('student/me')"), page.index("const initialQuery="))
+        self.assertLess(page.index('let me=boot.me;'), page.index('const initialQuery='))
+        self.assertIn("document.getElementById('studioBootstrap')",page)
+        self.assertIn("Promise.all([api('config'),api('student/me')])",page)
+        self.assertIn('startup?5000:isRead?60000:120000',page)
 
     def test_login_navigation_does_not_wait_for_session(self):
         page=load_studio_page()
