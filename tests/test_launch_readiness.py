@@ -166,6 +166,22 @@ class LaunchReadiness(unittest.TestCase):
         self.assertNotIn('Customer Contact Center',footer)
         self.assertGreater(footer.index('class="policyLinks"'),footer.index('id="viewToggle"'))
 
+    def test_board_routes_hide_home_calendar_before_javascript(self):
+        client=self.studio.app.test_client()
+        with patch.object(self.studio,'seo_enabled',return_value=True), patch.object(self.studio,'seo_shared_rows',return_value=[]):
+            for url,view in (('/public/beatitudes','dailyBeatitudes'),('/public/student-board','board'),
+                             ('/public/about','about'),('/?page=board','board'),('/?page=daily-beatitudes','dailyBeatitudes')):
+                with self.subTest(url=url):
+                    response=client.get(url)
+                    self.assertEqual(response.status_code,200)
+                    page=response.get_data(as_text=True)
+                    self.assertIn('<section class="hidden" id="account">',page)
+                    self.assertNotIn('<section id="account">',page)
+                    self.assertIn('<section id="'+view+'">',page)
+            home=client.get('/').get_data(as_text=True)
+            self.assertIn('<section id="account">',home)
+            self.assertIn('<section class="hidden" id="board">',home)
+
     def test_home_shortcut_brand_assets(self):
         import io
         from PIL import Image
