@@ -174,3 +174,18 @@ body:has(#account:not(.hidden)) footer #footerContact:empty{display:none}
  #passPurchaseCard .bundle-option .tiny{font-size:11px;line-height:1.4}
 }
 </style>
+
+
+<style id="all-views-compact-footer-gap">
+/* Only remove trailing space below the content. Never change header, title,
+   main top padding, or the size of the existing footer wordmark. */
+body:not(:has(#accountingPage:not(.hidden)))>main.wrap{padding-bottom:2px!important}
+#authPage .auth-page{margin-bottom:0!important}
+body>footer{padding-top:0!important;margin-top:0!important}
+body>footer .footer-home-brand{margin-top:0!important}
+/* Preserve normal scrolling and clearance below the footer for fixed controls.
+   Do not squeeze long content into a fixed viewport or hide any legal links. */
+@media screen and (max-width:780px){
+ body.mobile-menu-active:has(#mobileNav:not([hidden])){padding-bottom:calc(80px + env(safe-area-inset-bottom,0px))!important}
+}
+</style>
