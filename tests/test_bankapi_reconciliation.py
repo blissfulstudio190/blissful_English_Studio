@@ -16,6 +16,8 @@ from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
 
+import studio_cash_receipts as cash_receipts
+
 TOKEN = "a" * 64
 
 class BankRelayTests(unittest.TestCase):
@@ -28,6 +30,11 @@ class BankRelayTests(unittest.TestCase):
         CREATE TABLE notices(kind TEXT,object_id TEXT,owner TEXT,UNIQUE(kind,object_id,owner));
         CREATE TABLE bankapi_sync_state(id INTEGER PRIMARY KEY,checked REAL,mode TEXT,received INTEGER,candidates INTEGER,issued INTEGER);
         """)
+        cash_receipts.init(self.c)
+        self.c.commit()
+        self.processed = 0
+        def process_cash_receipt_queue():
+            self.processed += 1
         self.now = int(time.time())
         self.payload = {}
         self.enabled = True
@@ -42,7 +49,7 @@ class BankRelayTests(unittest.TestCase):
         def notify(c,kind,object_id,owner):
             c.execute("INSERT INTO notices VALUES(?,?,?)",(kind,object_id,owner))
         self.ns = dict(os=SimpleNamespace(environ={"BANKAPI_RELAY_TOKEN":TOKEN}),hmac=hmac,hashlib=hashlib,re=re,time=time,unicodedata=unicodedata,defaultdict=defaultdict,
-            BANK_ENABLED=True,PUBLIC=True,STAGING=False,REVIEW_MODE=False,request=self.request,body=lambda:self.payload,db=db,DB="isolated",bank_auto_enabled=lambda:self.enabled,
+            cash_receipts=cash_receipts,process_cash_receipt_queue=process_cash_receipt_queue,BANK_ENABLED=True,PUBLIC=True,STAGING=False,REVIEW_MODE=False,request=self.request,body=lambda:self.payload,db=db,DB="isolated",bank_auto_enabled=lambda:self.enabled,
             expiry_at=lambda duration,issued,trial,quantity:issued+86400,queue_content_notification=notify,jsonify=lambda **kw:kw,error=lambda msg,status=400:{"status":status,"error":msg})
         tree=ast.parse((Path(__file__).resolve().parents[1]/"app.py").read_text(encoding="utf-8"))
         functions=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in {"bankapi_preview","bank_match_name"}]
@@ -62,12 +69,18 @@ class BankRelayTests(unittest.TestCase):
     def count(self,table): return self.c.execute("SELECT COUNT(*) FROM "+table).fetchone()[0]
     def test_preview_does_not_issue_then_reconcile_once(self):
         self.order()
+        cash_receipts.remember(self.c,'a',('PERSONAL','',1))
+        self.c.commit()
         self.assertEqual(self.run_relay(self.tx(),operation="preview")["issued"],0)
+        self.assertEqual(cash_receipts.summary(self.c,'a')['status'],'waiting_payment')
+        self.assertEqual(self.processed,0)
         self.assertEqual(self.count("accounting_payments"),0)
         self.assertEqual(self.run_relay(self.tx())["issued"],1)
         self.assertEqual(self.run_relay(self.tx())["issued"],0)
         self.assertEqual(self.count("accounting_payments"),1)
         self.assertEqual(self.count("notices"),1)
+        self.assertEqual(cash_receipts.summary(self.c,'a')['status'],'queued')
+        self.assertEqual(self.processed,2)
         row=self.c.execute("SELECT status,remaining,bank_reference FROM pass_orders").fetchone()
         self.assertEqual(tuple(row),("paid",4,"bankapi:"+"b"*64))
     def test_old_wrong_amount_wrong_name_and_manual_not_issued(self):
