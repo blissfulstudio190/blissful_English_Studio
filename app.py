@@ -6,6 +6,7 @@ from studio_markup import RichCleaner, clean_rich
 from studio_learning_rules import default_lesson_note_title, GARDEN_LEVELS, GARDEN_GATES, garden_growth_state, tts_word_positions
 from studio_documents import PDF_RENDER_LOCK, teacher_reader_document
 from studio_page import load_studio_page
+from studio_sessions import StudentRememberSessionInterface, REMEMBER_SECONDS
 from PIL import Image
 import unicodedata
 import os, sqlite3, secrets, hmac, re, base64, json, hashlib, time, smtplib, ssl, math
@@ -97,6 +98,7 @@ SESSION_KEY=os.environ.get('SESSION_SECRET','')
 if PUBLIC and len(SESSION_KEY)<32: raise RuntimeError('Set a persistent random SESSION_SECRET (32+ characters).')
 app.secret_key=SESSION_KEY or secrets.token_hex(32)
 app.config.update(SESSION_COOKIE_HTTPONLY=True,SESSION_COOKIE_SAMESITE='Lax',SESSION_COOKIE_SECURE=(PUBLIC or STAGING),PERMANENT_SESSION_LIFETIME=timedelta(hours=12))
+app.session_interface=StudentRememberSessionInterface()
 # Optional SMS possession verification; not a carrier-backed legal identity check.
 SOLAPI_API_KEY=os.environ.get('SOLAPI_API_KEY','').strip()
 SOLAPI_API_SECRET=os.environ.get('SOLAPI_API_SECRET','').strip()
@@ -184,6 +186,8 @@ def init_schema(database):
         c.rollback(); raise
     c.execute('CREATE UNIQUE INDEX IF NOT EXISTS students_username_unique ON students(username COLLATE NOCASE) WHERE username IS NOT NULL')
     c.execute('CREATE TABLE IF NOT EXISTS account_tokens(digest TEXT PRIMARY KEY, student_id TEXT NOT NULL, email TEXT NOT NULL, purpose TEXT NOT NULL, expires REAL NOT NULL)')
+    c.execute('CREATE TABLE IF NOT EXISTS student_remember_sessions(digest TEXT PRIMARY KEY, student_id TEXT NOT NULL, version INTEGER NOT NULL, expires REAL NOT NULL)')
+    c.execute('CREATE INDEX IF NOT EXISTS remember_session_owner ON student_remember_sessions(student_id)')
     c.execute('CREATE INDEX IF NOT EXISTS token_owner ON account_tokens(student_id,purpose)')
     c.execute('CREATE TABLE IF NOT EXISTS referral_codes(student_id TEXT PRIMARY KEY, code TEXT NOT NULL UNIQUE)')
     c.execute('CREATE TABLE IF NOT EXISTS signup_tokens(digest TEXT PRIMARY KEY, email TEXT NOT NULL, expires REAL NOT NULL, issued REAL NOT NULL, verified INTEGER NOT NULL DEFAULT 0)')
@@ -331,6 +335,9 @@ def student(c):
     if bool(session.get('review_scope')) != bool(review_request()): return None
     r=c.execute('SELECT id,name,email,phone,guest_contact_email,guest_focus,verified,session_version,policy_version,avatar,phone_verified,username,speech_voice,booking_reminder,renewal_reminder,email_notifications,push_notifications,admin_change_reminder,booking_reminder_email,booking_reminder_push,renewal_reminder_email,renewal_reminder_push,admin_change_reminder_email,admin_change_reminder_push,student_board_notice,student_board_notice_email,student_board_notice_push,beatitudes_notice,beatitudes_notice_email,beatitudes_notice_push,lesson_note_notice,lesson_note_notice_email,lesson_note_notice_push,lesson_reply_notice,lesson_reply_notice_email,lesson_reply_notice_push,slot_notice,slot_notice_email,slot_notice_push,comment_reply_notice,comment_reply_notice_email,comment_reply_notice_push,promotion_notice,promotion_notice_email,promotion_notice_push,payment_notice,payment_notice_email,payment_notice_push,refund_notice,refund_notice_email,refund_notice_push,review_available_notice,review_available_notice_email,review_available_notice_push,review_gift_notice,review_gift_notice_email,review_gift_notice_push,review_gift_select_notice,review_gift_select_notice_email,review_gift_select_notice_push,garden_growth_notice,garden_growth_notice_email,garden_growth_notice_push,watch_date,watch_start,watch_duration,watch_token, '+','.join([k+'_web' for k in NOTIFICATION_KINDS]+[k for kind in ('material_notice','contact_reply_notice','direct_message_notice') for k in (kind,kind+'_email',kind+'_push')])+', COALESCE(username,board_public_id(id)) AS public_id, (substr(id,1,11)="trialguest_") AS guest_trial FROM students WHERE id=?',(session.get('student_id'),)).fetchone()
     if not r or r['session_version']!=session.get('student_version',0) or (PUBLIC and not r['verified']): return None
+    if session.get('remember_token'):
+        digest=hashlib.sha256(session['remember_token'].encode()).hexdigest()
+        if not c.execute('SELECT 1 FROM student_remember_sessions WHERE digest=? AND student_id=? AND version=? AND expires>?',(digest,r['id'],r['session_version'],time.time())).fetchone(): return None
     return r
 
 def set_student(ident,version=0):
@@ -1069,16 +1076,25 @@ def student_login():
         if not r or r['id'].startswith('trialguest_'): return error('없는 아이디입니다. 회원가입 해주세요.',401)
         if not password_matches(password,r['password_hash']): return error('비밀번호가 올바르지 않습니다.',401)
         if not r['verified']: return error('Please select Create account first and verify your email before signing in.',403)
+        remember=x.get('remember_login') is True and not review_request() and not session.get('review_scope') and not STAGING and not REVIEW_MODE and r['id']!=REVIEW_ID
+        token=None
+        if remember:
+            token=secrets.token_urlsafe(32); deadline=int(time.time())+REMEMBER_SECONDS
+            c.execute('DELETE FROM student_remember_sessions WHERE expires<=? OR (student_id=? AND version<>?)',(time.time(),r['id'],r['session_version']))
+            c.execute('INSERT INTO student_remember_sessions VALUES(?,?,?,?)',(hashlib.sha256(token.encode()).hexdigest(),r['id'],r['session_version'],deadline))
         set_student(r['id'],r['session_version'])
+        session.permanent=bool(remember)
+        if token: session.update(remember_token=token,remember_until=deadline)
         return jsonify(student=dict(student(c)))
 
 @app.post('/api/student/logout')
 def student_logout():
     endpoint=body().get('push_endpoint')
-    if isinstance(endpoint,str):
-        with db() as c:
-            a=student(c)
-            if a: c.execute('DELETE FROM push_subscriptions WHERE student_id=? AND endpoint=?',(a['id'],endpoint))
+    with db() as c:
+        a=student(c)
+        if a and isinstance(endpoint,str): c.execute('DELETE FROM push_subscriptions WHERE student_id=? AND endpoint=?',(a['id'],endpoint))
+        if session.get('remember_token'):
+            c.execute('DELETE FROM student_remember_sessions WHERE digest=?',(hashlib.sha256(session['remember_token'].encode()).hexdigest(),))
     session.clear();return jsonify(ok=True)
 
 @app.get('/api/student/me')
@@ -1207,6 +1223,7 @@ def student_withdraw():
         # Delete account credentials, contact details and personal workspace content.
         c.execute("UPDATE bookings SET name='Former student',email='',phone='',focus='',reason='' WHERE student_id=?",(ident,))
         c.execute('DELETE FROM account_tokens WHERE student_id=?',(ident,))
+        c.execute('DELETE FROM student_remember_sessions WHERE student_id=?',(ident,))
         c.execute('DELETE FROM signup_tokens WHERE email=?',(account['email'],))
         c.execute('DELETE FROM board_comments WHERE student_id=?',(ident,))
         c.execute('DELETE FROM board_scrap_events WHERE student_id=?',(ident,))

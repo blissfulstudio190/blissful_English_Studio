@@ -1,0 +1,43 @@
+"""Opt-in student persistence without extending administrator or guest sessions."""
+from datetime import datetime, timezone
+import time
+from flask.sessions import SecureCookieSessionInterface
+from itsdangerous import BadSignature
+
+REMEMBER_SECONDS=30*24*60*60
+
+class StudentRememberSessionInterface(SecureCookieSessionInterface):
+    @staticmethod
+    def remembered(data):
+        ident=data.get('student_id')
+        deadline=data.get('remember_until')
+        return (isinstance(ident,str) and not ident.startswith('trialguest_')
+                and not data.get('teacher') and not data.get('review_scope')
+                and data.get('_permanent') is True
+                and isinstance(data.get('remember_token'),str)
+                and type(deadline) is int and time.time()<deadline<=time.time()+REMEMBER_SECONDS)
+
+    def open_session(self,app,request):
+        normal=super().open_session(app,request)
+        if normal is None:
+            return None
+        if normal:
+            if 'remember_token' in normal or 'remember_until' in normal:
+                if not self.remembered(normal):
+                    return self.session_class()
+            return normal
+        serializer=self.get_signing_serializer(app)
+        value=request.cookies.get(self.get_cookie_name(app))
+        if serializer and value:
+            try:
+                data=serializer.loads(value,max_age=REMEMBER_SECONDS)
+                if self.remembered(data):
+                    return self.session_class(data)
+            except BadSignature:
+                pass
+        return normal
+
+    def get_expiration_time(self,app,session):
+        if self.remembered(session):
+            return datetime.fromtimestamp(session['remember_until'],timezone.utc)
+        return super().get_expiration_time(app,session)
