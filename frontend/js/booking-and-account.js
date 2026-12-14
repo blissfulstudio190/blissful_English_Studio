@@ -157,7 +157,7 @@ function receiptPaymentMethod(r){if(r.payment_method==='bank')return '계좌이�
 function buildOrderReceipt(id,el){
  if(!student)return;let r=passOrders.find(o=>o.id===id);if(!r||!r.amount||!['demo','paid'].includes(r.status))return;
  let sample=r.status==='demo'||r.payment_live===0||(r.payment_live!==1&&(config.demo||config.test));
- el.replaceChildren();el.classList.remove('study-certificate');el.classList.add('compact-purchase-receipt');
+ el.replaceChildren();el.classList.remove('study-certificate','receipt-rendered');el.classList.add('compact-purchase-receipt');
  const logo=make('img','receipt-wordmark');logo.src='/blissful-footer-wordmark.png';logo.alt='Blissful English Studio';logo.width=180;logo.loading='eager';
  el.append(logo,make('h1','',sample?'테스트 영수증 — 실제 결제 없음':'영수증 · Payment Receipt'));
  const business=Array.isArray(config.business)?config.business:[];
@@ -169,9 +169,20 @@ function buildOrderReceipt(id,el){
  el.append(make('p','receipt-notice',sample?'테스트용이며 결제 증빙으로 사용할 수 없습니다.':Number(r.amount)===1?'실제 1원 결제 확인용 · 실제 수업 예약 불가 · 국세청 현금영수증을 대체하지 않습니다.':'VAT 포함 가격 · 국세청 현금영수증을 대체하지 않습니다.'));
  return true
 }
-let previewOrderId=null;
-function viewOrderReceipt(id){if(!buildOrderReceipt(id,$('#receiptPreviewBody')))return;previewOrderId=id;$('#receiptPreviewDialog').showModal()}
+let previewOrderId=null,receiptPreviewEpoch=0;
+async function viewOrderReceipt(id){
+ const el=$('#receiptPreviewBody'),dialog=$('#receiptPreviewDialog'),owner=student?.id;
+ if(!buildOrderReceipt(id,el))return;
+ previewOrderId=id;const epoch=++receiptPreviewEpoch;
+ if(!dialog.open)dialog.showModal();
+ try{
+  const canvas=await renderReceiptCanvas(el);
+  if(epoch!==receiptPreviewEpoch||student?.id!==owner||previewOrderId!==id||!dialog.open||admin)return;
+  el.append(canvas);el.classList.add('receipt-rendered');
+ }catch(e){console.warn('Receipt preview rendering failed',e);}
+}
 function receiptFilename(order){const name=[student?.english_first_name,student?.english_last_name].filter(Boolean).join('').replace(/[^\p{L}\p{N}'-]/gu,'')||'Student';const stamp=Number(order?.paid_at||order?.created);let day=today();if(Number.isFinite(stamp)&&stamp>0){const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(stamp<1e12?stamp*1000:stamp)).map(x=>[x.type,x.value]));day=p.year+'-'+p.month+'-'+p.day;}return name+'-'+day+'-receipt.pdf';}
+const RECEIPT_A4_WIDTH=210*72/25.4,RECEIPT_A4_HEIGHT=297*72/25.4;
 function receiptPdfBlob(image,width,height){
  const enc=new TextEncoder(),parts=[],offsets=[0];let size=0;
  function add(value){const bytes=typeof value==='string'?enc.encode(value):value;parts.push(bytes);size+=bytes.length;}
@@ -179,28 +190,70 @@ function receiptPdfBlob(image,width,height){
  add('%PDF-1.4\n');
  obj(1,'<< /Type /Catalog /Pages 2 0 R >>');
  obj(2,'<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
- obj(3,'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /XObject << /Receipt 4 0 R >> >> /Contents 5 0 R >>');
+ obj(3,'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+RECEIPT_A4_WIDTH.toFixed(5)+' '+RECEIPT_A4_HEIGHT.toFixed(5)+'] /Resources << /XObject << /Receipt 4 0 R >> >> /Contents 5 0 R >>');
  offsets[4]=size;add('4 0 obj\n<< /Type /XObject /Subtype /Image /Width '+width+' /Height '+height+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+image.length+' >>\nstream\n');add(image);add('\nendstream\nendobj\n');
- const paint='q\n595 0 0 842 0 0 cm\n/Receipt Do\nQ\n';obj(5,'<< /Length '+enc.encode(paint).length+' >>\nstream\n'+paint+'endstream');
+ const paint='q\n'+RECEIPT_A4_WIDTH.toFixed(5)+' 0 0 '+RECEIPT_A4_HEIGHT.toFixed(5)+' 0 0 cm\n/Receipt Do\nQ\n';obj(5,'<< /Length '+enc.encode(paint).length+' >>\nstream\n'+paint+'endstream');
  const xref=size;add('xref\n0 6\n0000000000 65535 f \n');for(let i=1;i<=5;i++)add(String(offsets[i]).padStart(10,'0')+' 00000 n \n');add('trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n');
  return new Blob(parts,{type:'application/pdf'});
 }
-async function exportReceiptPDF(el,filename){
- const cv=document.createElement('canvas'),scale=3;cv.width=595*scale;cv.height=842*scale;const g=cv.getContext('2d');if(!g)throw Error('PDF canvas unavailable');
- g.scale(scale,scale);g.fillStyle='#fff';g.fillRect(0,0,595,842);const left=64,right=531,w=right-left;
+async function renderReceiptCanvas(el){
+ try{await el.querySelector('.receipt-wordmark').decode()}catch{}
+ if(document.fonts?.ready)await document.fonts.ready;
+ const W=RECEIPT_A4_WIDTH,H=RECEIPT_A4_HEIGHT,cv=document.createElement('canvas'),scale=3;
+ cv.width=Math.round(W*scale);cv.height=Math.round(H*scale);cv.className='receipt-a4-canvas';cv.setAttribute('aria-hidden','true');
+ const g=cv.getContext('2d');if(!g)throw Error('PDF canvas unavailable');
+ g.scale(cv.width/W,cv.height/H);g.fillStyle='#fff';g.fillRect(0,0,W,H);
+ const left=58,right=W-58,w=right-left,center=W/2;
  const font=(n,bold=false)=>{g.font=(bold?'600 ':'400 ')+n+'px "Noto Sans KR","Malgun Gothic","Apple SD Gothic Neo",Arial,sans-serif';};
- const text=(s,x,y,n=11,color='#39323d',align='left',bold=false)=>{font(n,bold);g.fillStyle=color;g.textAlign=align;g.textBaseline='top';g.fillText(s,x,y);};
- const wrap=(s,max)=>{let lines=[],line='';for(const ch of Array.from(String(s||''))){if(g.measureText(line+ch).width>max&&line){lines.push(line);line=ch;}else line+=ch;}if(line)lines.push(line);return lines.length?lines:[''];};
- let y=52;const logo=el.querySelector('.receipt-wordmark');if(logo?.naturalWidth){const lw=150,lh=lw*logo.naturalHeight/logo.naturalWidth;g.drawImage(logo,(595-lw)/2,y,lw,lh);y+=lh+16;}else{text('Blissful English Studio',297.5,y,17,'#503264','center',true);y+=36;}
- text(el.querySelector('h1').textContent,297.5,y,17,'#503264','center',true);y+=42;
- const total=el.querySelector('.receipt-total');g.fillStyle='#eee7f5';g.fillRect(left,y,w,54);text(total.firstElementChild.textContent,left+13,y+19,12,'#665575');text(total.lastElementChild.textContent,right-13,y+14,19,'#503264','right',true);y+=70;
- for(const row of el.querySelectorAll('.receipt-line:not(.receipt-total)')){const label=row.firstElementChild.textContent,value=row.lastElementChild.textContent;font(11,true);const lines=wrap(value,w-150);text(label,left+3,y+5,11,'#6c6473');lines.forEach((line,i)=>text(line,right-3,y+5+i*16,11,'#302b36','right',true));y+=Math.max(30,lines.length*16+12);g.strokeStyle='#ded8e3';g.lineWidth=.65;g.beginPath();g.moveTo(left,y);g.lineTo(right,y);g.stroke();}
- y+=18;for(const row of el.querySelectorAll('.receipt-issuer,.receipt-notice')){font(9);for(const line of wrap(row.textContent,w)){text(line,left,y,9,'#665e70');y+=14;}}
- if(y>806)throw Error('Receipt too long for one page');
- const jpeg=await new Promise((resolve,reject)=>cv.toBlob(b=>b?resolve(b):reject(Error('PDF image export failed')),'image/jpeg',.94));
- const blob=receiptPdfBlob(new Uint8Array(await jpeg.arrayBuffer()),cv.width,cv.height),url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download=filename;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+ const text=(s,x,y,n=11,color='#39323d',align='left',bold=false)=>{font(n,bold);g.fillStyle=color;g.textAlign=align;g.textBaseline='top';g.fillText(String(s??''),x,y);};
+ const wrap=(s,max)=>{const lines=[];let line='';for(const ch of Array.from(String(s??''))){if(line&&g.measureText(line+ch).width>max){lines.push(line);line=ch;}else line+=ch;}if(line)lines.push(line);return lines.length?lines:[''];};
+ const rule=(y,color='#e3dce8')=>{g.strokeStyle=color;g.lineWidth=.65;g.beginPath();g.moveTo(left,y);g.lineTo(right,y);g.stroke();};
+ const logo=el.querySelector('.receipt-wordmark');
+ let y=62;
+ if(logo?.naturalWidth){const k=Math.min(164/logo.naturalWidth,55/logo.naturalHeight),lw=logo.naturalWidth*k,lh=logo.naturalHeight*k;g.drawImage(logo,center-lw/2,y,lw,lh);y+=lh+19;}else{text('Blissful English Studio',center,y,16,'#503264','center',true);y+=34;}
+ text(el.querySelector('h1').textContent,center,y,18,'#503264','center',true);y+=50;
+ const total=el.querySelector('.receipt-total');g.fillStyle='#eee7f5';g.fillRect(left,y,w,64);text(total.firstElementChild.textContent,left+17,y+24,12,'#665575');text(total.lastElementChild.textContent,right-17,y+19,22,'#503264','right',true);y+=88;
+ const rows=[...el.querySelectorAll('.receipt-line:not(.receipt-total)')];
+ const footerRows=[...el.querySelectorAll('.receipt-issuer,.receipt-notice')];
+ font(9);const footerLines=footerRows.map(row=>wrap(row.textContent,w));
+ const footerHeight=footerLines.reduce((n,lines)=>n+lines.length*14+5,0);
+ const footerY=H-48-footerHeight;
+ let rowFont=12,rowHeight=49,lineHeight=18,prepared;
+ for(;;){
+  font(rowFont,true);prepared=rows.map(row=>({label:row.firstElementChild.textContent,lines:wrap(row.lastElementChild.textContent,w-145)}));
+  const height=prepared.reduce((sum,row)=>sum+Math.max(rowHeight,row.lines.length*lineHeight+22),0);
+  if(y+height<=footerY-25)break;
+  if(rowFont<=9)throw Error('Receipt too long for one page');
+  rowFont--;rowHeight-=5;lineHeight-=1;
+ }
+ for(const row of prepared){
+  const h=Math.max(rowHeight,row.lines.length*lineHeight+22),top=y+(h-row.lines.length*lineHeight)/2;
+  text(row.label,left+2,top,rowFont,'#6c6473');
+  row.lines.forEach((line,i)=>text(line,right-2,top+i*lineHeight,rowFont,'#302b36','right',true));
+  y+=h;rule(y);
+ }
+ rule(footerY-10);
+ let fy=footerY;
+ for(const lines of footerLines){for(const line of lines){text(line,center,fy,9,'#665e70','center');fy+=14;}fy+=5;}
+ return cv;
 }
-async function printOrder(id){const el=$('#printReceipt');if(!buildOrderReceipt(id,el))return;const order=passOrders.find(o=>o.id===id),owner=student?.id,filename=receiptFilename(order),button=$('#printReceiptPreview');button.disabled=true;try{try{await el.querySelector('.receipt-wordmark').decode()}catch{}if(student?.id!==owner||admin)return;try{await exportReceiptPDF(el,filename);return;}catch{}const dialog=$('#receiptPreviewDialog'),wasOpen=dialog.open,originalTitle=document.title;if(wasOpen)dialog.close();document.title=filename.slice(0,-4);document.body.classList.add('printing-receipt');try{window.print()}finally{document.title=originalTitle;document.body.classList.remove('printing-receipt');if(wasOpen&&student?.id===owner)dialog.showModal()}}finally{button.disabled=false;el.replaceChildren();el.classList.remove('compact-purchase-receipt')}}
+async function exportReceiptPDF(el,filename,owner){
+ const cv=await renderReceiptCanvas(el);
+ const jpeg=await new Promise((resolve,reject)=>cv.toBlob(b=>b?resolve(b):reject(Error('PDF image export failed')),'image/jpeg',.97));
+ const blob=receiptPdfBlob(new Uint8Array(await jpeg.arrayBuffer()),cv.width,cv.height);
+ if(student?.id!==owner||admin)return;
+ const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download=filename;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+}
+async function printOrder(id){
+ const button=$('#printReceiptPreview');if(button.disabled||admin)return;
+ const el=$('#printReceipt');if(!buildOrderReceipt(id,el))return;
+ const order=passOrders.find(o=>o.id===id),owner=student?.id,filename=receiptFilename(order);
+ button.disabled=true;
+ try{await exportReceiptPDF(el,filename,owner);}
+ catch(e){if(student?.id===owner&&!admin)alert('영수증 PDF를 생성하지 못했습니다. 다시 시도해 주세요.');}
+ finally{button.disabled=false;el.replaceChildren();el.classList.remove('compact-purchase-receipt');}
+}
+$('#receiptPreviewDialog').addEventListener('close',()=>{receiptPreviewEpoch++;previewOrderId=null;$('#receiptPreviewBody').replaceChildren();$('#receiptPreviewBody').classList.remove('receipt-rendered');});
 $('#closeReceiptPreview').onclick=()=>$('#receiptPreviewDialog').close();$('#printReceiptPreview').onclick=()=>{if(previewOrderId)printOrder(previewOrderId)};
 
 

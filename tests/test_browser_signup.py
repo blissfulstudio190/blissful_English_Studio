@@ -9,6 +9,100 @@ from werkzeug.serving import make_server
 from playwright.sync_api import sync_playwright
 
 class BrowserSignup(unittest.TestCase):
+    def test_mobile_shortcut_visibility(self):
+        from studio_page import ROOT
+        source=(ROOT/'frontend/js/preferences-and-pwa.js').read_text(encoding='utf-8')
+        sync='function syncMobileNav()'+source.split('function syncMobileNav()',1)[1].split("$('#mobileNav').addEventListener",1)[0]
+        styles=(ROOT/'frontend/styles/layers-06.html').read_text(encoding='utf-8')+(ROOT/'frontend/styles/layers-08.html').read_text(encoding='utf-8')
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                page=browser.new_page(viewport={'width':390,'height':844})
+                page.set_content(styles+'<nav id="mobileNav" hidden>'+''.join(
+                    '<button data-mobile="'+key+'" hidden>'+key+'</button>'
+                    for key in ('home','book','lesson','notes','profile','login','about')
+                )+'</nav><button id="installApp"></button><div id="installHint"></div>')
+                page.evaluate("""() => {
+                    window.$=s=>document.querySelector(s);
+                    window.student=null; window.admin=false; window.config={review:false};
+                    window.publicPage=null; window.currentStudioView='account';
+                }""")
+                page.add_script_tag(content=sync)
+                for student,admin,review,view,expected in [
+                    (None,False,False,'about',['home']),
+                    (None,False,False,'loginPage',['home']),
+                    (None,False,False,'account',[]),
+                    ({'id':1},False,False,'account',['book']),
+                    ({'id':1},False,False,'profile',['book']),
+                    ({'id':1},False,False,'student',[]),
+                    ({'id':1,'guest_trial':True},False,False,'profile',[]),
+                    (None,True,False,'teacher',[]),
+                    (None,False,True,'about',[]),
+                    (None,False,False,'about',['home']),
+                ]:
+                    with self.subTest(student=student,admin=admin,review=review,view=view):
+                        page.evaluate("""([s,a,r,v])=>{
+                            window.student=s; window.admin=a; window.config.review=r;
+                            window.currentStudioView=v; syncMobileNav();
+                        }""",[student,admin,review,view])
+                        self.assertEqual(page.locator('#mobileNav button:not([hidden])').all_text_contents(),expected)
+                        self.assertEqual(page.locator('#mobileNav').get_attribute('hidden') is None,bool(expected))
+                        self.assertEqual(page.locator('body').evaluate("b=>b.classList.contains('mobile-menu-active')"),bool(expected))
+            finally:
+                browser.close()
+
+    def test_receipt_preview_matches_one_page_a4_pdf(self):
+        import base64
+        import pypdfium2 as pdfium
+        from studio_page import ROOT
+        source=(ROOT/'frontend/js/booking-and-account.js').read_text(encoding='utf-8')
+        receipt='function receiptOrderDate('+source.split('function receiptOrderDate(',1)[1].split('function requestTestCashReceipt(',1)[0]
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                page=browser.new_page(viewport={'width':390,'height':844},accept_downloads=True)
+                page.set_content('<article id="printReceipt" hidden></article><dialog id="receiptPreviewDialog"><article id="receiptPreviewBody"></article><button id="closeReceiptPreview">Close</button><button id="printReceiptPreview">PDF</button></dialog>')
+                page.evaluate("""() => {
+                    window.$=s=>document.querySelector(s);
+                    window.make=(tag,cls='',txt='')=>{const e=document.createElement(tag);e.className=cls;e.textContent=txt;return e;};
+                    window.student={id:1,name:'테스트 학생',english_first_name:'Test',english_last_name:'Student'};
+                    window.admin=false;window.config={business:[{label:'상호명',value:'Example Studio'},{label:'사업자등록번호',value:'000-00-00000'}]};
+                    window.passOrders=[{id:'example-order',status:'paid',payment_live:1,amount:190000,duration:50,quantity:4,payment_method:'bank',created:1797292800}];
+                    window.fmt=n=>'₩'+n.toLocaleString('en-US');window.today=()=> '2026-12-15';
+                }""")
+                page.add_script_tag(content=receipt)
+                page.evaluate("viewOrderReceipt('example-order')")
+                preview=page.locator('#receiptPreviewBody canvas')
+                preview.wait_for(state='attached')
+                dimensions=preview.evaluate('c=>[c.width,c.height]')
+                self.assertAlmostEqual(dimensions[0]/dimensions[1],210/297,places=3)
+                jpg=base64.b64decode(preview.evaluate("c=>c.toDataURL('image/jpeg',.97).split(',')[1]"))
+                with page.expect_download() as download:
+                    page.locator('#printReceiptPreview').click()
+                downloaded=download.value
+                self.assertTrue(downloaded.suggested_filename.endswith('-receipt.pdf'))
+                pdf_bytes=Path(downloaded.path()).read_bytes()
+                self.assertIn(jpg,pdf_bytes)
+                pdf=pdfium.PdfDocument(pdf_bytes)
+                try:
+                    self.assertEqual(len(pdf),1)
+                    sheet=pdf[0]
+                    try:
+                        width,height=sheet.get_size()
+                        self.assertAlmostEqual(width*25.4/72,210,places=2)
+                        self.assertAlmostEqual(height*25.4/72,297,places=2)
+                        bitmap=sheet.render(scale=1)
+                        try:
+                            self.assertGreater(bitmap.width,500)
+                        finally:
+                            bitmap.close()
+                    finally:
+                        sheet.close()
+                finally:
+                    pdf.close()
+            finally:
+                browser.close()
+
     def test_signup_email_button_initializes(self):
         with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ,{
             'BOOKING_DB': str(Path(tmp)/'browser.sqlite3'),
