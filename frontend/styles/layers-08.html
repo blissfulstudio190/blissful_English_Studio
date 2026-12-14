@@ -431,3 +431,97 @@ html:has(#profile:not(.hidden)),html:has(#myLessons:not(.hidden)){scrollbar-gutt
  #extras[data-student-management] .student-management-tabs svg{width:19px;height:19px}
 }
 </style>
+<style id="consolidated-compact-ux">
+/* Shared compact navigation, without changing core payment controls. */
+.header-community{position:relative;flex:0 1 auto;min-width:0;margin:0!important}
+.header-community>summary{display:flex;align-items:center;justify-content:center;gap:6px;list-style:none;cursor:pointer;white-space:nowrap;min-height:34px;padding:7px 12px;border:1px solid var(--line,#ded4e8);border-radius:9px;color:#6b5487;background:#fff;font-size:12px}
+.header-community>summary::-webkit-details-marker{display:none}
+.header-community>summary svg,.header-nav #studentNav svg{width:18px;height:18px;flex:none}
+.header-community-menu{position:absolute;top:calc(100% + 4px);left:0;z-index:50;display:flex;flex-direction:column;gap:3px;min-width:165px;padding:5px;background:#fff;border:1px solid #ded4e8;border-radius:10px;box-shadow:0 6px 20px #37234c18}
+.header-community:not([open])>.header-community-menu{display:none!important}
+.header-community-menu>button{justify-content:flex-start!important;width:100%;white-space:nowrap}
+#profile>.profile-grid.card{background:transparent!important;border:0!important;box-shadow:none!important;padding:0!important}
+#profile .profile-top-menu{align-items:center!important}
+#profile .profile-photo-compact{align-self:center}
+#profile .profile-menu{grid-template-columns:repeat(8,minmax(0,1fr));gap:4px}
+#profile .profile-menu .profile-menu-button{height:60px!important;min-height:60px!important;max-height:60px!important}
+#profile .profile-details,#profile #profileDirectPanel,#profile #profilePhotoEditor{background:#fff;border-radius:12px;padding:12px}
+#profile[data-active-pane]:not([data-active-pane=reservations]) #profileReservationSlot,#profile[data-active-pane]:not([data-active-pane=bookingHistory]) #profileBookingHistorySlot,#profileReservationSlot:empty{display:none!important}
+#profile #profileBookingHistorySlot>.card,#profile #profileReservationSlot>.card{margin:0}
+#profile .profile-history-notifications{margin:0}
+#student .booking-tab-menu,.student-management-menu-row .student-management-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin:5px 0 10px}
+#student .booking-tab-menu .profile-menu-button,#extras .student-management-tabs button,#about .about-tabbar button{display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:0!important;width:100%;height:52px!important;min-height:52px!important;max-height:52px!important;border:0!important;box-shadow:none!important;background:transparent;color:#75618e;border-radius:8px;padding:4px!important;font-size:12px!important;line-height:1.2;white-space:normal;transform:none!important}
+#student .booking-tab-menu button[aria-pressed=true],#extras .student-management-tabs button[aria-pressed=true],#about .about-tabbar button[aria-selected=true]{background:#e8dff2!important;color:#503a70}
+#student .booking-tab-menu svg,#extras .student-management-tabs svg,#about .about-tabbar svg{width:19px;height:19px;flex:none}
+#student:not([data-booking-pane=upcoming]) #bookingUpcomingSlot,#student[data-booking-pane=upcoming]>.layout{display:none!important}
+#student #bookingUpcomingSlot{display:block;min-width:0}
+#student .booking-hero{margin-bottom:6px}
+#upcomingCard .month{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+#upcomingCard .month h2{margin:0 auto 0 0}
+#upcomingRecords>.admin-row{padding:8px 0;gap:6px;align-items:center}
+#upcomingRecords .reservation-actions{display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-start}
+#bookingHistorySection .extra-item{padding:8px 12px;margin:5px 0}
+#bookingHistorySection .extra-item h3,#bookingHistorySection .extra-item p{margin:2px 0}
+#about .about-tabbar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;padding:3px;background:transparent}
+#about .about-price-wrap{overflow:visible}
+#about .about-price{width:100%;table-layout:fixed;font-size:12px}
+#about .about-price th,#about .about-price td{padding:6px 3px;white-space:normal;overflow-wrap:anywhere}
+#about .about-trial-offer{padding:10px;margin:7px 0}
+#extras .student-management-menu-row{display:grid;grid-template-columns:68px minmax(0,1fr);align-items:center;gap:10px}
+#extras .student-management-menu-row .student-management-tabs{grid-template-columns:repeat(6,minmax(0,1fr));margin:0;background:transparent}
+#extras .student-management-menu-row>.student-admin-avatar{width:62px;height:62px}
+#extras .student-management-header{background:transparent!important;border:0!important;box-shadow:none!important;padding:0!important;margin-bottom:8px}
+#adminStudentDetails>.student-identity-grid .student-admin-avatar{display:none}
+#reviews .reviews-hero{display:flex!important;align-items:center;justify-content:space-between;gap:8px;margin:6px 0!important;min-height:0!important}
+#reviews .reviews-heading,#reviews #reviewPerks{padding:8px 12px!important;min-height:0!important;flex:initial}
+#reviews .reviews-heading h1{margin:0;font-size:clamp(20px,3vw,28px)}
+#reviewPerks #reviewPerksOpen{display:flex;align-items:center;gap:6px;background:transparent;border:0;padding:4px 6px;color:#62785d;font-size:12px;box-shadow:none}
+#reviewPerks .review-coffee-art{position:static!important;width:32px!important;height:32px!important;float:none;margin:0}
+#reviewPerksDialog{width:min(92vw,480px);padding:18px;background:#f5f8ef;color:#3d5140;border:1px solid #cdd9c6;border-radius:12px}
+#reviewPerksDialog p,#reviewPerksDialog li{line-height:1.55;font-size:13px}
+#reviews .card{padding:12px;margin:8px 0}
+#reviews .card h2{font-size:18px;margin:0 0 6px}
+button.compact-action,.bank-depositor-edit button{min-height:32px!important;height:auto!important;padding:5px 10px!important;font-size:12px!important;line-height:1.25!important;max-width:100%;white-space:normal;box-shadow:none!important}
+.bank-depositor-edit{display:flex!important;justify-content:center;align-items:center;gap:7px;margin:8px 0!important}
+#calendarSubscriptionDialog{width:min(92vw,480px);padding:16px}
+#calendarSubscriptionDialog .board-actions{display:flex;flex-wrap:wrap;gap:6px}
+#receiptPreviewBody.compact-purchase-receipt,#printReceipt.compact-purchase-receipt{padding:18px 20px;font-size:13px;line-height:1.5}
+#receiptPreviewBody.compact-purchase-receipt h1,#printReceipt.compact-purchase-receipt h1{font-size:18px;margin:5px 0 15px}
+#receiptPreviewBody.compact-purchase-receipt .receipt-total,#printReceipt.compact-purchase-receipt .receipt-total{display:flex;justify-content:space-between;align-items:center;background:#eee7f5;border-radius:6px;padding:12px!important;margin:0 0 12px!important;font-size:17px}
+#receiptPreviewBody.compact-purchase-receipt .receipt-line,#printReceipt.compact-purchase-receipt .receipt-line{padding:8px 0;font-size:13px}
+#receiptPreviewBody.compact-purchase-receipt .receipt-issuer,#printReceipt.compact-purchase-receipt .receipt-issuer{margin-top:12px;font-size:10px}
+@media(max-width:680px){
+ #profile .profile-menu{grid-template-columns:repeat(4,minmax(0,1fr))}
+ #profile .profile-menu .profile-menu-button{height:46px!important;min-height:46px!important;max-height:46px!important;font-size:10px!important}
+ #profile .profile-menu .profile-menu-button svg{width:17px;height:17px}
+ #extras .student-management-menu-row{grid-template-columns:52px minmax(0,1fr);gap:6px}
+ #extras .student-management-menu-row>.student-admin-avatar{width:48px;height:48px}
+ #extras .student-management-menu-row .student-management-tabs{grid-template-columns:repeat(4,minmax(0,1fr));gap:3px}
+ #extras .student-management-tabs button{font-size:10px!important;height:44px!important;min-height:44px!important;max-height:44px!important}
+ #about .about-price{font-size:11px}
+ #about .about-price th,#about .about-price td{padding:5px 2px}
+ #about .about-tabbar button{font-size:11px!important}
+ #reviews .reviews-heading,#reviews #reviewPerks{padding:5px 7px!important}
+ #reviewPerks #reviewPerksOpen{font-size:10px}
+}
+@media print{
+ body.printing-receipt #printReceipt.compact-purchase-receipt{width:160mm!important;max-width:100%!important;margin:12mm auto 0!important;padding:6mm!important;font-size:12pt!important}
+ #printReceipt.compact-purchase-receipt .receipt-wordmark{width:45mm}
+ #printReceipt.compact-purchase-receipt h1{font-size:17pt!important}
+ #printReceipt.compact-purchase-receipt .receipt-line{padding:3mm 0!important;font-size:11pt!important}
+ #printReceipt.compact-purchase-receipt .receipt-total{padding:4mm!important;font-size:16pt!important;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+}
+</style>
+
+<style id="draft-and-navigation-fixes">
+.note-draft-panel{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin:2px 0 8px;color:#64765f}
+.note-draft-panel .note-draft-history{position:relative;margin:0;padding:0}
+.note-draft-history summary{cursor:pointer;color:#75618e}
+.note-draft-history[open]{display:flex;gap:5px;align-items:center;flex-wrap:wrap}
+.note-draft-history select{width:auto;max-width:100%;font-size:12px;padding:4px}
+[data-calendar-subscribe][hidden]{display:none!important}
+#mobileNav{grid-template-columns:repeat(4,minmax(0,1fr))!important}
+#adminStudentDetails .student-identity-info{grid-template-columns:minmax(0,1fr)!important}
+@media(max-width:600px){.note-draft-panel{justify-content:space-between}}
+</style>
+</style>
