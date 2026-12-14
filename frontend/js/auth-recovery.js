@@ -136,6 +136,16 @@
     visible('headerStudentSignIn',role === 'guest');
     visible('studentLogout',role === 'student');
     visible('teacherLogout',role === 'teacher');
+    if(role !== 'guest'){
+      visible('guestAccessCard',false);
+      visible('guestIntro',false);
+      get('guestLoginNotice')?.classList.add('hidden');
+      const regular = role === 'student' && !boot.me.student?.guest_trial;
+      visible('studentNav',role === 'student');
+      visible('bookNav',regular);
+      visible('profileNav',regular);
+      if(regular && get('bookingGreeting')) get('bookingGreeting').textContent='Hello '+(boot.me.student.name||'')+', Welcome Back!';
+    }
   }
   if (query().get('page') === 'login' && isSignIn()) recoverLoginForm();
   document.addEventListener('DOMContentLoaded', () => {
