@@ -33,7 +33,7 @@
    if(request!==seq)return;const times=result?.slots;if(!Array.isArray(times))throw Error('Invalid slot response');
    if(findFirst&&times.length&&result.date&&result.date!==d&&monthStart(result.date)===month&&result.date>=today()&&result.date<=limit()){chosen=result.date;render();return}
    hint.textContent=times.length?'':'예약 가능한 시간이 없습니다. 다른 날짜를 선택해 주세요.';
-   for(const t of times){const item=element(guest()?'button':'span','preview-time',timeLabel(t));if(guest()){item.type='button';item.onclick=notice}slots.append(item)}
+   for(const t of times){const canClick=guest()||!!callbacks.onMemberSlot;const item=element(canClick?'button':'span','preview-time',timeLabel(t));if(canClick){item.type='button';item.onclick=()=>{if(guest())notice();else callbacks.onMemberSlot?.(d,t)}}slots.append(item)}
   }catch(e){if(request===seq){hint.textContent='예약 가능 시간을 불러오지 못했습니다. ';const retry=element('button','link','다시 시도');retry.type='button';retry.onclick=()=>loadSlots(findFirst);hint.append(retry)}}
  }
  function render(findFirst=false){
