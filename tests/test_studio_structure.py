@@ -182,3 +182,12 @@ class StudioStructure(unittest.TestCase):
         self.assertNotIn('signupPhonePaused',page)
         self.assertNotIn('다른 곳에서 사용 중인 비밀번호는 사용하지 마세요.',page)
         self.assertIn('8자 이상, 영문 대문자·소문자·숫자·특수문자를 각각 1개 이상 포함해 주세요.',page)
+
+    def test_single_guest_header_sign_in(self):
+        page=load_studio_page()
+        self.assertIn('<button class="link hidden" id="studentNav" hidden>',page)
+        self.assertNotIn('<span class="header-menu-label">Student login</span>',page)
+        self.assertIn("$('#studentNav').hidden=!student||!!admin",page)
+        self.assertIn("$('#studentNav .header-menu-label').textContent='My Lesson'",page)
+        self.assertIn("$('#headerStudentSignIn').onclick=()=>view('loginPage')",page)
+        self.assertIn("$('#studentNav').onclick=()=>{if(student&&!admin)view('myLessons')}",page)
