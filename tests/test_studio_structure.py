@@ -110,3 +110,14 @@ class StudioStructure(unittest.TestCase):
         self.assertLess(footer.index('id="businessFooter"'),footer.index('id="viewToggle"'))
         self.assertLess(footer.index('id="viewToggle"'),footer.index('id="contactCenterOpen"'))
         self.assertLess(footer.index('id="contactCenterOpen"'),footer.index('class="policyLinks"'))
+
+    def test_signup_details_visible_before_email_verification(self):
+        page=load_studio_page()
+        sync=page.split('function syncSignupForm(){',1)[1].split('function setStudentError',1)[0]
+        self.assertIn('details=registerMode',sync)
+        self.assertIn("$('#'+id).classList.toggle('hidden',!details)",sync)
+        self.assertIn('f.elements.birth_date.required=details',sync)
+        self.assertIn('f.elements.username.disabled=!details',sync)
+        self.assertIn('f.elements.password.required=true',sync)
+        self.assertIn('registerMode&&(!signupVerifiedEmail||signupVerifiedEmail!==x.email)',page)
+        self.assertIn('id="signupCompletionHint"',page)
