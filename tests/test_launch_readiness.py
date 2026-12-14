@@ -480,6 +480,7 @@ class LaunchReadiness(unittest.TestCase):
         s=self.studio
         isolated=str(Path(self.temp.name)/'material-paging.sqlite3')
         s.init_schema(isolated)
+        s.init_workspace(isolated)
         with patch.object(s,'DB',isolated):
             with s.db() as c:
                 for owner in ('student_a','student_b'):
