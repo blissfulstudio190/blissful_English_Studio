@@ -734,6 +734,43 @@ class LaunchReadiness(unittest.TestCase):
         self.assertEqual(c.get('/api/studio/note-conversation?note_id=student_b-note').status_code, 404)
         self.assertEqual(c.get('/api/studio/shared-recording/student_b-vocab?audio=1').status_code, 404)
 
+    def test_student_can_start_private_conversation(self):
+        s=self.studio
+        owner='student_first_message_test'
+        path='/api/studio/direct-messages'
+        with s.db() as c:
+            c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                      (owner,'First message test',owner+'@example.invalid','','unused',time.time(),1,s.POLICY_VERSION))
+        try:
+            member=self.member(owner)
+            teacher=self.teacher()
+            self.assertEqual(member.get(path).json['messages'],[])
+            with patch.object(s,'throttled',return_value=False):
+                self.assertEqual(self.post(s.app.test_client(),path,{'action':'send','text':'Not signed in'}).status_code,403)
+                sent=self.post(member,path,{'action':'send','text':'Hello teacher','owner':'student_b'})
+                self.assertEqual(sent.status_code,200)
+                rows=teacher.get(path+'?owner='+owner).json['messages']
+                self.assertEqual(len(rows),1)
+                self.assertEqual(rows[0]['owner'],owner)
+                self.assertEqual(rows[0]['sender'],'student')
+                self.assertEqual(rows[0]['text'],'Hello teacher')
+                self.assertFalse(rows[0]['teacher_read'])
+                self.assertTrue(rows[0]['student_read'])
+                self.assertFalse(any(m['id']==rows[0]['id'] for m in self.member('student_b').get(path+'?owner='+owner).json['messages']))
+                directory=teacher.get(path).json['students']
+                self.assertEqual(next(p['unread'] for p in directory if p['id']==owner),1)
+                with s.db() as c:
+                    self.assertIsNotNone(c.execute("SELECT 1 FROM teacher_notice_events WHERE id=?",('direct_message:'+rows[0]['id'],)).fetchone())
+                self.assertEqual(self.post(teacher,path,{'action':'read','owner':owner,'ids':[rows[0]['id']]}).status_code,200)
+                self.assertTrue(member.get(path).json['messages'][0]['teacher_read'])
+                self.assertEqual(self.post(teacher,path,{'action':'send','owner':owner,'text':'Hello student'}).status_code,200)
+                self.assertEqual([m['sender'] for m in member.get(path).json['messages']],['student','teacher'])
+        finally:
+            with s.db() as c:
+                c.execute("DELETE FROM teacher_notice_events WHERE id IN (SELECT 'direct_message:'||id FROM studio_items WHERE owner=? AND kind='direct_message')",(owner,))
+                c.execute("DELETE FROM studio_items WHERE owner=?",(owner,))
+                c.execute("DELETE FROM students WHERE id=?",(owner,))
+
     def test_direct_message_isolation(self):
         c = self.member()
         result = c.get('/api/studio/direct-messages?owner=student_b')
