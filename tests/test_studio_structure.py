@@ -225,6 +225,16 @@ class StudioStructure(unittest.TestCase):
         self.assertNotIn('다른 곳에서 사용 중인 비밀번호는 사용하지 마세요.',page)
         self.assertIn('8자 이상, 영문 대문자·소문자·숫자·특수문자를 각각 1개 이상 포함해 주세요.',page)
 
+    def test_session_signout_controls(self):
+        page=load_studio_page()
+        self.assertIn('id="studentLogout" type="button" hidden',page)
+        self.assertIn('id="teacherLogout" type="button" hidden',page)
+        self.assertIn("['headerStudentSignIn',role==='guest'],['studentLogout',role==='student'],['teacherLogout',role==='teacher']",page)
+        self.assertIn("control.hidden=!visible;control.classList.toggle('hidden',!visible)",page)
+        self.assertIn("sessionReady=true;syncSessionActions();sessionStatus('')",page)
+        self.assertIn("admin=false;syncSessionActions();resetEdit()",page)
+        self.assertIn('id="session-actions-visibility"',page)
+
     def test_single_guest_header_sign_in(self):
         page=load_studio_page()
         self.assertIn('<button class="link hidden" id="studentNav" hidden>',page)
