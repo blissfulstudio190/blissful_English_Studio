@@ -2174,19 +2174,19 @@ def purchase():
     # No simulated purchases, including staging and local server development.
     try:
         x=body(); method=x.get('method','toss'); bank=method=='bank'
-        if method not in ('toss','bank'): return error('Choose a valid payment method.')
+        if method not in ('toss','bank'): return error('결제 방법을 선택해 주세요.')
         if bank and not bank_enabled(): return error('계좌이체 결제를 이용할 수 없습니다.',503)
         if bank and bank_auto_enabled() and x.get('order_before_transfer') is not True: return error('페이지를 새로고침하고 주문을 먼저 접수해 주세요.',409)
-        if not bank and not checkout_enabled(): return error('Online payments are not available yet.',503)
+        if not bank and not checkout_enabled(): return error('온라인 결제를 아직 이용할 수 없습니다.',503)
         depositor=str(x.get('depositor','')).strip() if bank else ''
         if bank and not 1<=len(depositor)<=60: return error('입금자명을 입력해 주세요.')
         n=int(x.get('duration',0)); q=int(x.get('quantity',0))
-        if (n,q) not in BUNDLE_PRICES: return error('Choose a valid bundle.')
+        if (n,q) not in BUNDLE_PRICES: return error('수강권을 선택해 주세요.')
         with db() as c:
             account=student(c)
             if not account: return error('Please sign in.',401)
             if account['guest_trial'] and (n,q)!=(50,1): return error('비회원은 50분 체험 수강권만 구매할 수 있습니다.',403)
-            if x.get('policy_version')!=POLICY_VERSION or x.get('accept') is not True or account['policy_version']!=POLICY_VERSION: return error('Accept the current terms and refund policy first.',403)
+            if x.get('policy_version')!=POLICY_VERSION or x.get('accept') is not True or account['policy_version']!=POLICY_VERSION: return error('이용약관과 환불규정에 동의해 주세요.',403)
             ident=('bank_' if bank else 'bundle_')+secrets.token_hex(16); cust=None if bank else 'customer_'+secrets.token_hex(16); amount=BUNDLE_PRICES[n,q]; status='bank_pending' if bank else 'pending'
             c.execute('BEGIN IMMEDIATE')
             current=student(c)
@@ -2222,7 +2222,7 @@ def purchase():
                 if existing:
                     c.rollback()
                     if not bank and existing['status']=='pending': return jsonify(id=existing['id'],amount=existing['amount'],status='pending',customerKey=existing['customerKey'])
-                    return error('The one-time trial has already been purchased or is under review. Choose a regular lesson bundle.',409)
+                    return error('이미 체험 수강권을 구매했거나 확인 중입니다. 정규 수강권을 선택해 주세요.',409)
             created=now().timestamp()
             display_number=new_order_display_number(c,current['english_first_name'],current['english_last_name'],created)
             c.execute('INSERT INTO pass_orders(id,student_id,duration,quantity,remaining,amount,status,customerKey,paymentKey,created,display_number) VALUES(?,?,?,?,?,?,?,?,?,?,?)',(ident,account['id'],n,q,0,amount,status,cust,None,created,display_number))
@@ -2465,7 +2465,7 @@ def pass_has_active_booking(c,order):
         if any(oid==order['id'] for oid,_ in allocations): return True
     return False
 
-# Read-only BankAPI relay verification. No order mutation or payment issuance.
+# Authenticated bank relay. Preview never issues passes; reconciliation requires explicit opt-in.
 @app.post('/api/internal/bankapi/preview')
 def bankapi_preview():
     token=os.environ.get('BANKAPI_RELAY_TOKEN','').strip()
@@ -2477,7 +2477,7 @@ def bankapi_preview():
         x=body()
         op=x.get('operation')
         if op=='ping':
-            return jsonify(ok=True,mode='read_only',issued=0)
+            return jsonify(ok=True,mode='read_only',issued=0,automatic_enabled=bank_auto_enabled())
         if op not in ('preview','reconcile'): raise ValueError()
         if op=='reconcile' and not bank_auto_enabled(): return error('Automatic issuance disabled.',409)
         entries=x.get('deposits')
