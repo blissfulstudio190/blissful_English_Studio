@@ -489,7 +489,7 @@ def account_email_link(purpose, token):
     base=urlsplit(BASE_URL)
     origin=base.scheme+'://'+base.netloc
     page='/studio' if REVIEW_MODE else '/'
-    return origin+page+'#'+purpose+'='+quote(token,safe='')
+    return origin+page+('?page=signup' if purpose=='signup' else '')+'#'+purpose+'='+quote(token,safe='')
 
 def send_token(ident,email,purpose):
     if str(ident).startswith('trialguest_'): return False
