@@ -43,7 +43,7 @@ class StudioStructure(unittest.TestCase):
             self.assertEqual(lesson_location(d,'in_person'),'yeongdeungpo')
             self.assertEqual(lesson_location(d,'online'),'online')
         self.assertEqual(hours(date(2026,12,14)),(720,1320))
-        self.assertEqual(hours(date(2027,1,1)),(900,1320))
+        self.assertEqual(hours(date(2027,1,1)),(840,1320))
         self.assertEqual(lesson_location(date(2027,1,5),'in_person'),'yeongdeungpo')
         self.assertEqual(lesson_location(date(2027,2,2),'in_person','bangbae'),'bangbae')
         self.assertEqual(lesson_location(date(2027,2,3),'in_person','bangbae'),'bangbae')
@@ -71,7 +71,7 @@ class StudioStructure(unittest.TestCase):
                 lesson_location(day,'in_person','bangbae')
         self.assertIsNone(restricted_location(date(2027,2,1)))
         day=date(2027,1,5)
-        self.assertEqual(hours(day),(720,1140))
+        self.assertEqual(hours(day),(720,1320))
         self.assertTrue(is_blocked(day,1140,1190))
         self.assertTrue(is_blocked(day,1120,1170))
         self.assertTrue(is_blocked(day,1260,1320))
@@ -79,3 +79,12 @@ class StudioStructure(unittest.TestCase):
         self.assertFalse(is_blocked(day,1320,1380))
         self.assertFalse(is_blocked(date(2027,1,6),1140,1190))
         self.assertIn('restricted=!!restrictedLocation(d)',load_studio_page())
+
+    def test_regular_hours_from_january(self):
+        from datetime import date, timedelta
+        from studio_schedule import hours, SCHEDULE
+        expected=((720,1320),(720,1320),(840,1320),(720,1320),(840,1320),(660,1320),(660,1320))
+        for offset in range(62):
+            day=date(2027,1,1)+timedelta(days=offset)
+            self.assertEqual(hours(day),expected[day.weekday()])
+        self.assertEqual(SCHEDULE['blockedTimes'],{'2027-01-05':[[1140,1320]]})
