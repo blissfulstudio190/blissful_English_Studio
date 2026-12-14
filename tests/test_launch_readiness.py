@@ -159,7 +159,7 @@ class LaunchReadiness(unittest.TestCase):
         self.assertIn('class="footer-bottom-row"',footer)
         self.assertNotIn('id="viewToggle"',footer)
         self.assertLess(footer.index('id="businessFooter"'),footer.index('class="policyLinks"'))
-        self.assertIn('href="/?page=admin" class="business-name-admin"',footer)
+        self.assertIn('href="/admin-login" class="business-name-admin"',footer)
         self.assertIn('>Blissful Studio</a>)',footer)
         self.assertLess(footer.index('class="policyLinks"'),footer.index('id="contactCenterOpen"'))
         self.assertIn('<span>고객센터</span>',footer)
@@ -167,6 +167,23 @@ class LaunchReadiness(unittest.TestCase):
         self.assertIn('<section class="business-footer" id="businessFooter"',footer)
         self.assertNotIn('Customer Contact Center',footer)
         self.assertNotIn('>Admin login</button>',footer)
+
+    def test_admin_entry_renders_login_without_home_calendar(self):
+        client=self.studio.app.test_client()
+        for url in ('/admin-login','/?page=admin'):
+            with self.subTest(url=url):
+                response=client.get(url)
+                self.assertEqual(response.status_code,200)
+                page=response.get_data(as_text=True)
+                self.assertIn('<section class="hidden" id="account">',page)
+                self.assertIn('<section id="teacher">',page)
+                self.assertIn('<form id="loginForm"',page)
+                self.assertIn('<div class="hidden" id="dashboard">',page)
+                self.assertIn('no-store',response.headers.get('Cache-Control',''))
+                self.assertIn('noindex',response.headers.get('X-Robots-Tag',''))
+        home=client.get('/').get_data(as_text=True)
+        self.assertIn('<section id="account">',home)
+        self.assertIn('<section class="hidden" id="teacher">',home)
 
     def test_board_routes_hide_home_calendar_before_javascript(self):
         client=self.studio.app.test_client()
@@ -590,3 +607,4 @@ class LaunchReadiness(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
