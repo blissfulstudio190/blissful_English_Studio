@@ -232,6 +232,33 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(client.get('/home-screen').status_code,401)
             self.assertEqual(client.get('/blissful-studio-icon-192.png').status_code,401)
 
+    def test_brand_first_home_description_and_about_credentials(self):
+        client=self.studio.app.test_client()
+        expected='억지로 공부하는 영어가 아닌, 즐거운 일상의 대화로 만나는 영어. 편안한 분위기 속에서 자신의 생각과 마음을 자유롭게 표현해 보세요. 맞춤형 1:1 영어회화, 비즈니스 영어, 오픽, 토익스피킹, 영어 원서 읽기. 영등포구청역·방배동 대면 수업 및 온라인 영어회화.'
+        self.assertEqual(self.studio.SEO_DESCRIPTION,expected)
+        self.assertLessEqual(len(expected),170)
+        for path in ('/','/home-screen'):
+            page=client.get(path).get_data(as_text=True)
+            self.assertIn('<meta name="description" content="'+expected+'">',page)
+            self.assertIn('<meta property="og:description" content="'+expected+'">',page)
+        with patch.object(self.studio,'seo_enabled',return_value=True):
+            response=client.get('/public/about')
+            self.assertEqual(response.status_code,200)
+            about=response.get_data(as_text=True)
+            self.assertIn('<meta name="description" content="토론토대학(University of Toronto)',about)
+            self.assertIn('class="teacher-credentials teacher-credentials-subtle"',about)
+            self.assertIn('TESOL Certificate</span>',about)
+            self.assertIn('"@type":"Person"',about)
+            self.assertIn('"hasCredential"',about)
+        with patch.multiple(self.studio,REVIEW_MODE=True,STAGING=True,REVIEW_ENABLED=False):
+            for path in ('/','/home-screen'):
+                response=client.get(path)
+                self.assertEqual(response.status_code,200)
+                page=response.get_data(as_text=True)
+                self.assertIn('<meta name="description" content="'+expected+'">',page)
+                self.assertNotIn('TESOL Certificate',page)
+                self.assertIn('href="/public/about"',page)
+
     def test_material_isolation(self):
         c = self.member()
         response = c.get('/api/studio/materials?owner=student_b')
