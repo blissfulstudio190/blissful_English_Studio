@@ -624,6 +624,34 @@ class LaunchReadiness(unittest.TestCase):
         self.assertIn('<section id="authPage">',login)
         self.assertIn('<h1 id="authHeading">Sign in</h1>',login)
 
+    def test_verified_signup_link_entry_and_server_prefill(self):
+        import re
+        s=self.studio
+        email='link-prefill@example.invalid'
+        with patch.multiple(s,MAIL_READY=True,REVIEW_MODE=False), patch.object(s,'deliver_email',return_value=True) as mail, patch.object(s,'ATTEMPTS',s.defaultdict(s.deque)):
+            sender=s.app.test_client()
+            browser=s.app.test_client()
+            other=s.app.test_client()
+            self.assertEqual(self.post(sender,'/api/student/signup-email',{'email':email}).status_code,200)
+            message=mail.call_args.args[0].get_content()
+            token=re.search(r'/signup/verify#signup=([A-Za-z0-9_-]+)',message).group(1)
+            entry=browser.get('/signup/verify')
+            self.assertEqual(entry.status_code,200)
+            self.assertEqual(entry.headers['Cache-Control'],'no-store')
+            self.assertIn("fetch('/api/student/signup-verify'",entry.get_data(as_text=True))
+            self.assertFalse(browser.get('/api/student/signup-status').json['verified'])
+            self.assertEqual(self.post(browser,'/api/student/signup-verify',{'token':token}).status_code,200)
+            self.assertTrue(browser.get('/api/student/signup-status').json['verified'])
+            html=browser.get('/?page=signup').get_data(as_text=True)
+            self.assertIn('data-verified-email="'+email+'"',html)
+            self.assertIn('value="'+email+'"',html)
+            self.assertIn('✓ Email verified · 이메일 인증 완료</p>',html)
+            self.assertNotIn('data-verified-email="'+email+'"',other.get('/?page=signup').get_data(as_text=True))
+            self.assertNotIn('data-verified-email="'+email+'"',browser.get('/').get_data(as_text=True))
+            self.assertEqual(self.post(other,'/api/student/signup-verify',{'token':token}).status_code,400)
+            self.assertEqual(self.post(browser,'/api/student/signup-clear',{}).status_code,200)
+            self.assertNotIn('data-verified-email="'+email+'"',browser.get('/?page=signup').get_data(as_text=True))
+
 if __name__ == '__main__':
     unittest.main()
 
