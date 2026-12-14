@@ -475,6 +475,26 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(s.sync_google_calendar(),{'enabled':False,'synced':0})
             token.assert_not_called()
 
+    def test_registration_field_errors_do_not_expose_values(self):
+        s=self.studio
+        client=s.app.test_client()
+        reg={'name':'Synthetic Student','email':'validation@example.invalid','phone':'01000000001','password':'Synthetic7!','birth_date':'1990-01-01','username':'validation_test','consent':'on','policy_version':s.POLICY_VERSION}
+        cases=[('email','invalid','email',400),('consent','','consent',400),
+               ('policy_version','old-version','policy_version',409),('name','','name',400),
+               ('phone','invalid','phone',400),('birth_date','2099-01-01','birth_date',400),
+               ('username','admin','username',400),('password','weak','password',400)]
+        with patch.object(s,'throttled',return_value=False):
+            for key,value,field,status in cases:
+                with self.subTest(field=field):
+                    response=self.post(client,'/api/student/register',dict(reg,**{key:value}))
+                    self.assertEqual(response.status_code,status)
+                    self.assertEqual(response.json['field'],field)
+                    self.assertNotIn(reg['password'],str(response.json))
+                    self.assertNotIn(reg['email'],str(response.json))
+            response=self.post(client,'/api/student/register',reg)
+            self.assertEqual(response.status_code,403)
+            self.assertEqual(response.json['field'],'email_verification')
+
     def test_signup_code_link_purchase_and_booking_flow(self):
         import re
         from datetime import timedelta
