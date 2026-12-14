@@ -2400,6 +2400,48 @@ def pass_has_active_booking(c,order):
         if any(oid==order['id'] for oid,_ in allocations): return True
     return False
 
+# Read-only BankAPI relay verification. No order mutation or payment issuance.
+@app.post('/api/internal/bankapi/preview')
+def bankapi_preview():
+    token=os.environ.get('BANKAPI_RELAY_TOKEN','').strip()
+    if not BANK_ENABLED or not PUBLIC or STAGING or REVIEW_MODE or len(token)<32 or not hmac.compare_digest(request.headers.get('Authorization','').encode(),('Bearer '+token).encode()):
+        return error('Not available.',403)
+    if request.content_length is None or request.content_length>200000:
+        return error('Invalid batch.',400)
+    try:
+        x=body()
+        op=x.get('operation')
+        if op=='ping':
+            return jsonify(ok=True,mode='read_only',issued=0)
+        if op!='preview': raise ValueError()
+        entries=x.get('deposits')
+        if not isinstance(entries,list) or len(entries)>1000: raise ValueError()
+        current=time.time()
+        txs=[]
+        for item in entries:
+            if not isinstance(item,dict): raise ValueError()
+            ref=item.get('reference'); name=item.get('name_digest'); amount=item.get('amount'); stamp=item.get('timestamp')
+            if not isinstance(ref,str) or not re.fullmatch(r'[0-9a-f]{64}',ref): raise ValueError()
+            if not isinstance(name,str) or not re.fullmatch(r'[0-9a-f]{64}',name): raise ValueError()
+            if type(amount) is not int or amount<=0 or type(stamp) is not int or stamp>current+5 or stamp<current-8*86400: raise ValueError()
+            txs.append((ref,name,amount,stamp))
+        if len({t[0] for t in txs})!=len(txs): raise ValueError()
+    except (ValueError,TypeError):
+        return error('Invalid batch.',400)
+    with db(DB) as c:
+        orders=c.execute("SELECT id,amount,created,bank_depositor FROM pass_orders WHERE status='bank_pending' AND payment_method='bank' AND created>=?",(current-8*86400,)).fetchall()
+        used={r[0].removeprefix('bankapi:') for r in c.execute("SELECT bank_reference FROM pass_orders WHERE bank_reference IS NOT NULL")}
+    by_order=defaultdict(list); by_tx=defaultdict(list)
+    for row in orders:
+        name=unicodedata.normalize('NFKC',row['bank_depositor'] or '').strip()
+        if not name: continue
+        digest=hmac.new(token.encode(),name.encode(),hashlib.sha256).hexdigest()
+        for ref,nd,amount,stamp in txs:
+            if ref not in used and amount==row['amount'] and hmac.compare_digest(nd,digest) and row['created']<=stamp<=row['created']+86400:
+                by_order[row['id']].append(ref); by_tx[ref].append(row['id'])
+    candidates=sum(len(refs)==1 and len(by_tx[refs[0]])==1 for refs in by_order.values())
+    return jsonify(ok=True,mode='read_only',received=len(txs),candidate_orders=candidates,issued=0)
+
 @app.post('/api/admin/bank-transfer')
 def admin_bank_transfer():
     if not auth() or not PUBLIC or STAGING or REVIEW_MODE: return error('Teacher login required.',403)
