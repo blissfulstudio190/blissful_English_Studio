@@ -138,7 +138,8 @@ class LaunchReadiness(unittest.TestCase):
         client=self.studio.app.test_client()
         manifest=client.get('/manifest.webmanifest')
         self.assertEqual(manifest.status_code,200)
-        self.assertEqual(manifest.json['short_name'],'Blissful Studio')
+        self.assertEqual(manifest.json['short_name'],'Blissful English')
+        self.assertEqual(manifest.json['name'],'Blissful English')
         self.assertEqual(manifest.json['start_url'],'/')
         for variant,size in [('180',180),('192',192),('512',512),('512-maskable',512)]:
             response=client.get('/studio-shortcut-icon/'+variant+'.png')
@@ -163,13 +164,21 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(response.status_code,200)
             with Image.open(io.BytesIO(response.data)) as icon:
                 self.assertEqual(icon.size,(180,180))
-        favicon=client.get('/favicon.ico?v=3')
+        favicon=client.get('/favicon.ico?v=4')
         self.assertEqual(favicon.status_code,200)
         with Image.open(io.BytesIO(favicon.data)) as icon:
             self.assertEqual(icon.format,'ICO')
         page=client.get('/').get_data(as_text=True)
-        self.assertIn('href="/manifest.webmanifest?v=3"',page)
-        self.assertIn('href="/static/blissful-home-v3-180.png"',page)
+        early=page[:2048]
+        self.assertIn('<title>Blissful English</title>',early)
+        self.assertIn('<meta name="application-name" content="Blissful English">',early)
+        self.assertIn('<meta name="apple-mobile-web-app-title" content="Blissful English">',early)
+        self.assertIn('href="/manifest.webmanifest?v=4"',early)
+        self.assertIn('href="/static/blissful-home-v3-180.png?v=4"',early)
+        self.assertIn('href="/static/blissful-home-v3-192.png?v=4"',early)
+        self.assertIn('href="/static/blissful-home-v3-512.png?v=4"',early)
+        self.assertLess(page.index('rel="manifest"'),page.index('<style>'))
+        self.assertLess(page.index('rel="manifest"'),page.index('<script'))
         self.assertNotIn("beforeinstallprompt',e=>e.preventDefault()",page)
 
 
@@ -232,7 +241,7 @@ class LaunchReadiness(unittest.TestCase):
             saved={'revision':d.json['revision'],'marks':[0],'notes':[{'x':0.1,'y':0.2,'text':'Test note'}]}
             self.assertEqual(self.post(self.member('student_b'),route,saved).status_code,404)
             self.assertEqual(self.post(a,route,saved).status_code,200)
-            self.assertEqual(a.get(route).json['notes'],saved['notes'])
+            self.assertEqual(a.get(route).json['notes'],[dict(n,kind='note') for n in saved['notes']])
             self.assertEqual(a.get(route).json['marks'],[0])
         finally:
             with self.studio.db() as c:
