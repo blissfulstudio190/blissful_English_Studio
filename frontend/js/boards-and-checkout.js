@@ -57,18 +57,28 @@ let homeDate=today(),homeDuration=50;
 function homeLimit(){let d=new Date(today()+'T12:00:00');d.setDate(d.getDate()+90);return d}
 let guestPassTimer;function centerNotice(message){const el=$('#guestLoginNotice');el.textContent=message;el.classList.remove('hidden');clearTimeout(guestPassTimer);guestPassTimer=setTimeout(()=>el.classList.add('hidden'),3000)}function guestPassNotice(){if(student||admin)return;centerNotice('반가워요! 로그인해주세요.')}function shortagePassNotice(){if(!student||editing)return;centerNotice('영어로 더 많은 이야기를 나눠요! 수강권을 충전해 주세요.')}function purchasePassNotice(){if(!student||editing)return;if(passOrders.some(r=>['paid','demo'].includes(r.status))){shortagePassNotice();return;}centerNotice('즐거운 영어의 시작, 수강권을 준비해 주세요.')}
 function guestCalendarNotice(){guestPassNotice()}
+async function notifyMissingBookingPass(d,t,n){
+ if(!student||admin||editing)return false;
+ const owner=student.id,viewAtRequest=currentStudioView;
+ if(passOrdersOwner!==owner){try{await loadPasses()}catch(e){if(passOrdersOwner!==owner){if(student?.id===owner&&currentStudioView===viewAtRequest)centerNotice('수강권 정보를 확인하지 못했습니다. 다시 시도해 주세요.');return false}}}
+ if(student?.id!==owner||admin||editing||currentStudioView!==viewAtRequest)return false;
+ const missing=t&&d?!slotCredit(d,t,n):balance(n)<1;
+ if(missing)purchasePassNotice();
+ return missing;
+}
 function renderHomeCalendar(){
  window.studioHomeCalendar.connect({
   isGuest:()=>!student&&!admin,
   onSelect:d=>{homeDate=d},
   onGuestNotice:guestCalendarNotice,
+  onMemberSlot:async(d,t)=>{if(!student||admin)return;await notifyMissingBookingPass(d,t,homeDuration)},
   getSlots:async(d,findFirst)=>local?{date:d,slots:available(d,homeDuration,load())}:await api('slots?date='+d+'&duration='+homeDuration+(findFirst?'&first_available=1':'')),
   dateLabel:dateAvailability
  });
  $('#homeBook').textContent=admin?'강사 화면으로 이동':'예약하러 가기';
  window.studioHomeCalendar.reset();
 }
-$('#homeBook').onclick=()=>{if(admin){view('teacher');return}if(!student){guestPassNotice();return}resetEdit();duration=homeDuration;selected=homeDate;start='';let t=selected.split('-').map(Number);year=t[0];month=t[1]-1;renderDur();renderCal();view('student')};
+$('#homeBook').onclick=()=>{if(admin){view('teacher');return}if(!student){guestPassNotice();return}resetEdit();duration=homeDuration;selected=homeDate;start='';let t=selected.split('-').map(Number);year=t[0];month=t[1]-1;renderDur();renderCal();view('student');void notifyMissingBookingPass(selected,'',duration)};
 let recoveryPurpose='reset',recoveryToken='';
 function openRecovery(purpose,token=''){recoveryPurpose=purpose;recoveryToken=token;let f=$('#recoveryForm');f.reset();$('#recoveryError').textContent='';$('#recoveryTitle').textContent=token?(purpose==='reset'?'Set a new password':'Verify your email'):(purpose==='reset'?'Forgot password?':'Resend verification email');if(!token){let ko=document.createElement('span');ko.className='recovery-ko';ko.lang='ko';ko.textContent=purpose==='reset'?'비밀번호 찾기':'인증메일 재발송';$('#recoveryTitle').append(ko)}$('#recoveryHint').textContent=token?(purpose==='reset'?'새 비밀번호를 8자 이상 입력해 주세요.':'Confirm your email address using this one-time link.'):'가입하신 이메일 주소를 입력해 주세요. 발송 가능한 계정이면 안전한 인증 링크를 보내드립니다.';$('#recoveryEmailLabel').classList.toggle('hidden',!!token);f.elements.email.required=!token;$('#recoveryPasswordLabel').classList.toggle('hidden',!(token&&purpose==='reset'));f.elements.password.required=!!token&&purpose==='reset';f.elements.email.value=$('#studentForm').elements.email.value;$('#resendVerification').classList.toggle('hidden',!!token||purpose!=='reset');if(!$('#recoveryDialog').open)$('#recoveryDialog').showModal()}
 $('#forgotPassword').onclick=()=>openRecovery('reset');$('#resendVerification').onclick=()=>{let email=$('#recoveryForm').elements.email.value;openRecovery('verify');$('#recoveryForm').elements.email.value=email};$('#recoveryClose').onclick=()=>$('#recoveryDialog').close();
