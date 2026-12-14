@@ -140,12 +140,14 @@ class StudioStructure(unittest.TestCase):
         self.assertIn("student?'Purchase Pass':'예약하기'",page)
         self.assertIn('<span class="header-menu-label">예약하기</span>',page)
 
-    def test_mobile_footer_policies_beside_business_details(self):
+    def test_mobile_footer_policies_in_single_row_below_business_details(self):
         page=load_studio_page()
         css=page.split('<style id="minimal-footer-actions">',1)[1].split('</style>',1)[0]
         mobile=css.split('@media(max-width:760px)',1)[1]
-        self.assertIn('grid-template-columns:minmax(0,1fr) max-content;column-gap:12px',mobile)
-        self.assertIn('.policyLinks{grid-column:2;grid-row:1;align-self:start;justify-self:end',mobile)
+        self.assertIn('grid-template-columns:minmax(0,1fr);gap:8px',mobile)
         self.assertIn('.business-footer{grid-column:1;grid-row:1}',mobile)
+        self.assertIn('.policyLinks{grid-column:1;grid-row:2;display:flex!important;flex-flow:row nowrap',mobile)
+        self.assertIn('justify-content:center',mobile)
+        self.assertIn('.policyLinks a+a{border-left:1px solid var(--line)}',mobile)
         self.assertIn('overflow-wrap:anywhere;word-break:normal',mobile)
-        self.assertIn('.business-footer.hidden) .policyLinks{grid-column:1/-1',mobile)
+        self.assertIn('.business-footer.hidden) .policyLinks{grid-row:1}',mobile)
