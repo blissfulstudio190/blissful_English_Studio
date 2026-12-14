@@ -58,6 +58,10 @@ def review_request():
 def checkout_enabled(): return REVIEW_CHECKOUT if review_request() else not DEMO and (not PUBLIC or (CLIENT.startswith('live_') and SECRET.startswith('live_')))
 def real_pass_mode(): return not DEMO or (PUBLIC and not STAGING and not REVIEW_MODE)
 def bank_enabled(): return BANK_ENABLED and not review_request() and not session.get('review_scope')
+def bank_auto_enabled():
+    return BANK_ENABLED and os.environ.get('BANKAPI_AUTO_ENABLED')=='1' and len(os.environ.get('BANKAPI_RELAY_TOKEN','').strip())>=32
+def bank_match_name(value):
+    return unicodedata.normalize('NFKC',value or '').strip()
 
 BUSINESS={key:os.environ.get(key,'').strip() for key in ('BUSINESS_NAME','BUSINESS_REG_NO','BUSINESS_OWNER','BUSINESS_ADDRESS','BUSINESS_PHONE','BUSINESS_EMAIL','LESSON_LOCATION')}
 # Registered business details are shared by the public landing, student UI and policy pages.
@@ -212,6 +216,9 @@ def init_schema(database):
     for name in ('bank_depositor','bank_reference','payment_method','display_number'):
         if name not in [r['name'] for r in c.execute('PRAGMA table_info(pass_orders)')]:
             c.execute('ALTER TABLE pass_orders ADD COLUMN '+name+' TEXT')
+    if 'bank_auto' not in [r['name'] for r in c.execute('PRAGMA table_info(pass_orders)')]:
+        c.execute('ALTER TABLE pass_orders ADD COLUMN bank_auto INTEGER NOT NULL DEFAULT 0')
+    c.execute('CREATE TABLE IF NOT EXISTS bankapi_sync_state(id INTEGER PRIMARY KEY CHECK(id=1),checked REAL NOT NULL,mode TEXT NOT NULL,received INTEGER NOT NULL,candidates INTEGER NOT NULL,issued INTEGER NOT NULL)')
     c.execute("CREATE UNIQUE INDEX IF NOT EXISTS bank_reference_unique ON pass_orders(bank_reference) WHERE bank_reference IS NOT NULL")
     c.execute("CREATE UNIQUE INDEX IF NOT EXISTS pass_display_number_unique ON pass_orders(display_number) WHERE display_number IS NOT NULL")
     for r in c.execute("SELECT p.id,p.created,s.english_first_name,s.english_last_name FROM pass_orders p LEFT JOIN students s ON s.id=p.student_id WHERE p.amount>0 AND p.display_number IS NULL ORDER BY p.created,p.id").fetchall():
@@ -2025,7 +2032,7 @@ body *::placeholder, body input::file-selector-button {
 @app.get('/api/config')
 def config():
     if review_request(): return jsonify(demo=False,test=True,clientKey=REVIEW_CLIENT if REVIEW_CHECKOUT else '',checkoutEnabled=REVIEW_CHECKOUT,emailEnabled=False,public=False,policyVersion=POLICY_VERSION,contact=BUSINESS['BUSINESS_EMAIL'],review=True,business=public_business_details())
-    return jsonify(signupPhoneVerificationRequired=SIGNUP_PHONE_VERIFICATION_REQUIRED,guestTrialEnabled=bool(GUEST_TRIAL_NO_SMS_ENABLED and PUBLIC and not STAGING and not REVIEW_MODE),guestTrialSmsRecovery=GUEST_TRIAL_ENABLED,demo=not real_pass_mode(),test=CLIENT.startswith('test_') and checkout_enabled(),clientKey=CLIENT if checkout_enabled() else '',checkoutEnabled=checkout_enabled(),bankTransferEnabled=bank_enabled(),bankAccount=BANK_ACCOUNT if bank_enabled() else None,emailEnabled=MAIL_READY,notificationsEnabled=notification_ready(),pushEnabled=push_ready(),pushPublicKey=VAPID_PUBLIC if push_ready() else '',public=PUBLIC,policyVersion=POLICY_VERSION,contact=CONTACT,business=public_business_details())
+    return jsonify(signupPhoneVerificationRequired=SIGNUP_PHONE_VERIFICATION_REQUIRED,guestTrialEnabled=bool(GUEST_TRIAL_NO_SMS_ENABLED and PUBLIC and not STAGING and not REVIEW_MODE),guestTrialSmsRecovery=GUEST_TRIAL_ENABLED,demo=not real_pass_mode(),test=CLIENT.startswith('test_') and checkout_enabled(),clientKey=CLIENT if checkout_enabled() else '',checkoutEnabled=checkout_enabled(),bankTransferEnabled=bank_enabled(),bankAutoEnabled=bank_enabled() and bank_auto_enabled(),bankAccount=BANK_ACCOUNT if bank_enabled() else None,emailEnabled=MAIL_READY,notificationsEnabled=notification_ready(),pushEnabled=push_ready(),pushPublicKey=VAPID_PUBLIC if push_ready() else '',public=PUBLIC,policyVersion=POLICY_VERSION,contact=CONTACT,business=public_business_details())
 # The frontend treats demo=true as a simulated booking, so test API keys must use checkout mode.
 @app.get('/api/slots')
 def get_slots():
@@ -2101,7 +2108,7 @@ def refund_pass(c,r,fraction):
     if left: raise ValueError('Pass balance needs reconciliation. Contact the studio.')
 
 def order_rows(c,ident):
-    return [dict(r) for r in c.execute("SELECT p.id,p.display_number,p.duration,p.quantity,p.remaining,p.amount,p.status,p.created,p.expires_at,p.payment_method,p.bank_depositor,(SELECT paid_at FROM accounting_payments a WHERE a.order_id=p.id) AS paid_at,(SELECT method FROM accounting_payments a WHERE a.order_id=p.id) AS payment_detail,(SELECT live FROM accounting_payments a WHERE a.order_id=p.id) AS payment_live,(SELECT amount FROM pass_refund_events f WHERE f.order_id=p.id AND f.action='complete' ORDER BY f.id DESC LIMIT 1) AS refunded_amount FROM pass_orders p WHERE p.student_id=? ORDER BY p.created DESC",(ident,))]
+    return [dict(r) for r in c.execute("SELECT p.id,p.display_number,p.duration,p.quantity,p.remaining,p.amount,p.status,p.created,p.expires_at,p.payment_method,p.bank_depositor,p.bank_auto,(SELECT paid_at FROM accounting_payments a WHERE a.order_id=p.id) AS paid_at,(SELECT method FROM accounting_payments a WHERE a.order_id=p.id) AS payment_detail,(SELECT live FROM accounting_payments a WHERE a.order_id=p.id) AS payment_live,(SELECT amount FROM pass_refund_events f WHERE f.order_id=p.id AND f.action='complete' ORDER BY f.id DESC LIMIT 1) AS refunded_amount FROM pass_orders p WHERE p.student_id=? ORDER BY p.created DESC",(ident,))]
 
 @app.get('/api/student/passes')
 def student_passes():
@@ -2187,8 +2194,13 @@ def purchase():
                 existing_bank=c.execute("SELECT * FROM pass_orders WHERE student_id=? AND status='bank_pending'",(current['id'],)).fetchone()
                 if existing_bank:
                     if existing_bank['duration']==n and existing_bank['quantity']==q and existing_bank['bank_depositor']==depositor:
-                        return jsonify(id=existing_bank['id'],amount=existing_bank['amount'],status='bank_pending',bankAccount=BANK_ACCOUNT)
+                        return jsonify(id=existing_bank['id'],amount=existing_bank['amount'],status='bank_pending',bankAccount=BANK_ACCOUNT,bank_auto=existing_bank['bank_auto'],bank_depositor=existing_bank['bank_depositor'])
                     return error('입금 확인 대기 중인 주문이 있습니다. 기존 주문을 먼저 확인해 주세요.',409)
+            if bank and bank_auto_enabled():
+                # Reject overlapping remitter/amount combinations, including legacy manual pending orders.
+                for prior in c.execute("SELECT bank_depositor,status,created FROM pass_orders WHERE payment_method='bank' AND amount=? AND (status='bank_pending' OR created>=?)",(amount,time.time()-86400)):
+                    if bank_match_name(prior['bank_depositor'])==bank_match_name(depositor):
+                        return error('동일한 입금자명과 금액의 최근 주문이 있습니다. 고객센터에 문의해 주세요.',409)
             if q==1:
                 if not review_request():
                     if not current['guest_trial'] and not current['phone_verified']: return error('체험 수강권 구매 전 휴대폰 인증을 완료해 주세요.',403)
@@ -2214,10 +2226,10 @@ def purchase():
             display_number=new_order_display_number(c,current['english_first_name'],current['english_last_name'],created)
             c.execute('INSERT INTO pass_orders(id,student_id,duration,quantity,remaining,amount,status,customerKey,paymentKey,created,display_number) VALUES(?,?,?,?,?,?,?,?,?,?,?)',(ident,account['id'],n,q,0,amount,status,cust,None,created,display_number))
             if bank:
-                c.execute("UPDATE pass_orders SET payment_method='bank',bank_depositor=? WHERE id=?",(depositor,ident))
+                c.execute("UPDATE pass_orders SET payment_method='bank',bank_depositor=?,bank_auto=? WHERE id=?",(depositor,int(bank_auto_enabled()),ident))
                 c.execute("INSERT OR IGNORE INTO teacher_notice_events VALUES(?,?,?,?,?)",("purchase:bank-request:"+ident,"purchase",account["id"],"입금 확인 요청 · "+str(n)+"분 × "+str(q)+"회 · ₩"+format(amount,",")+" · 입금자 "+depositor,time.time()))
             c.execute('INSERT INTO purchase_consents VALUES(?,?,?)',(ident,POLICY_VERSION,time.time()));c.commit()
-        return jsonify(id=ident,amount=amount,status=status,customerKey=cust,**({'bankAccount':BANK_ACCOUNT} if bank else {}))
+        return jsonify(id=ident,amount=amount,status=status,customerKey=cust,**({'bankAccount':BANK_ACCOUNT,'bank_auto':int(bank_auto_enabled()),'bank_depositor':depositor} if bank else {}))
     except (ValueError,TypeError) as e: return error(str(e))
 
 def checked_lesson_mode(value):
@@ -2443,7 +2455,7 @@ def admin_passes():
     if not auth(): return error('Teacher login required.',401)
     with db() as c: 
         names=admin_student_display_names(c)
-        return jsonify(orders=[dict(r,student_display_name=names.get(r['student_id'],r['name'])) for r in c.execute("SELECT p.id,p.display_number,p.student_id,p.duration,p.quantity,p.remaining,p.amount,p.status,p.created,p.expires_at,p.payment_method,p.bank_depositor,p.bank_reference,s.name,COALESCE(s.guest_contact_email,s.email) AS email,s.username,(SELECT amount FROM pass_refund_events f WHERE f.order_id=p.id AND f.action='complete' ORDER BY f.id DESC LIMIT 1) AS refunded_amount,(SELECT created FROM pass_refund_events f WHERE f.order_id=p.id AND f.action='complete' ORDER BY f.id DESC LIMIT 1) AS refunded_at,(SELECT prior_status FROM pass_refund_events f WHERE f.order_id=p.id AND f.action='hold' ORDER BY f.id DESC LIMIT 1) AS refund_origin FROM pass_orders p JOIN students s ON p.student_id=s.id ORDER BY p.created DESC")])
+        return jsonify(orders=[dict(r,student_display_name=names.get(r['student_id'],r['name'])) for r in c.execute("SELECT p.id,p.display_number,p.student_id,p.duration,p.quantity,p.remaining,p.amount,p.status,p.created,p.expires_at,p.payment_method,p.bank_depositor,p.bank_reference,p.bank_auto,s.name,COALESCE(s.guest_contact_email,s.email) AS email,s.username,(SELECT amount FROM pass_refund_events f WHERE f.order_id=p.id AND f.action='complete' ORDER BY f.id DESC LIMIT 1) AS refunded_amount,(SELECT created FROM pass_refund_events f WHERE f.order_id=p.id AND f.action='complete' ORDER BY f.id DESC LIMIT 1) AS refunded_at,(SELECT prior_status FROM pass_refund_events f WHERE f.order_id=p.id AND f.action='hold' ORDER BY f.id DESC LIMIT 1) AS refund_origin FROM pass_orders p JOIN students s ON p.student_id=s.id ORDER BY p.created DESC")])
 
 def pass_has_active_booking(c,order):
     # Check split allocations as well as the first order; include in-progress lessons.
@@ -2465,7 +2477,8 @@ def bankapi_preview():
         op=x.get('operation')
         if op=='ping':
             return jsonify(ok=True,mode='read_only',issued=0)
-        if op!='preview': raise ValueError()
+        if op not in ('preview','reconcile'): raise ValueError()
+        if op=='reconcile' and not bank_auto_enabled(): return error('Automatic issuance disabled.',409)
         entries=x.get('deposits')
         if not isinstance(entries,list) or len(entries)>1000: raise ValueError()
         current=time.time()
@@ -2480,19 +2493,39 @@ def bankapi_preview():
         if len({t[0] for t in txs})!=len(txs): raise ValueError()
     except (ValueError,TypeError):
         return error('Invalid batch.',400)
+    issued=0
     with db(DB) as c:
-        orders=c.execute("SELECT id,amount,created,bank_depositor FROM pass_orders WHERE status='bank_pending' AND payment_method='bank' AND created>=?",(current-8*86400,)).fetchall()
+        c.execute('BEGIN IMMEDIATE')
+        # Include all bank orders in the time window, including manual/paid/rejected,
+        # so a deposit plausibly belonging to another order is never reassigned.
+        orders=c.execute("SELECT id,student_id,duration,quantity,amount,created,bank_depositor,bank_auto,status FROM pass_orders WHERE payment_method='bank' AND created>=?",(current-9*86400,)).fetchall()
         used={r[0].removeprefix('bankapi:') for r in c.execute("SELECT bank_reference FROM pass_orders WHERE bank_reference IS NOT NULL")}
-    by_order=defaultdict(list); by_tx=defaultdict(list)
-    for row in orders:
-        name=unicodedata.normalize('NFKC',row['bank_depositor'] or '').strip()
-        if not name: continue
-        digest=hmac.new(token.encode(),name.encode(),hashlib.sha256).hexdigest()
-        for ref,nd,amount,stamp in txs:
-            if ref not in used and amount==row['amount'] and hmac.compare_digest(nd,digest) and row['created']<=stamp<=row['created']+86400:
-                by_order[row['id']].append(ref); by_tx[ref].append(row['id'])
-    candidates=sum(len(refs)==1 and len(by_tx[refs[0]])==1 for refs in by_order.values())
-    return jsonify(ok=True,mode='read_only',received=len(txs),candidate_orders=candidates,issued=0)
+        by_order=defaultdict(list); by_tx=defaultdict(list)
+        for row in orders:
+            name=bank_match_name(row['bank_depositor'])
+            if not name: continue
+            digest=hmac.new(token.encode(),name.encode(),hashlib.sha256).hexdigest()
+            for ref,nd,amount,stamp in txs:
+                if ref not in used and amount==row['amount'] and hmac.compare_digest(nd,digest) and row['created']<stamp<=row['created']+86400:
+                    by_order[row['id']].append((ref,stamp)); by_tx[ref].append(row['id'])
+        candidates=0
+        for row in orders:
+            refs=by_order[row['id']]
+            if row['status']!='bank_pending' or len(refs)!=1 or len(by_tx[refs[0][0]])!=1: continue
+            candidates+=1
+            if op!='reconcile' or row['bank_auto']!=1: continue
+            ref,stamp=refs[0]
+            if ref in used: continue
+            changed=c.execute("UPDATE pass_orders SET status='paid',remaining=quantity,expires_at=?,bank_reference=? WHERE id=? AND status='bank_pending' AND bank_auto=1",(expiry_at(row['duration'],issued=current,trial=row['quantity']==1,quantity=row['quantity']),'bankapi:'+ref,row['id']))
+            if changed.rowcount!=1: continue
+            c.execute("INSERT INTO accounting_payments(order_id,paid_at,method,live) VALUES(?,?,?,1)",(row['id'],stamp,'Bank transfer'))
+            queue_content_notification(c,'payment_notice',row['id'],owner=row['student_id'])
+            used.add(ref); issued+=1
+        mode='automatic' if op=='reconcile' else 'read_only'
+        c.execute("INSERT INTO bankapi_sync_state(id,checked,mode,received,candidates,issued) VALUES(1,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET checked=excluded.checked,mode=excluded.mode,received=excluded.received,candidates=excluded.candidates,issued=excluded.issued",(current,mode,len(txs),candidates,issued))
+        c.commit()
+    return jsonify(ok=True,mode=mode,received=len(txs),candidate_orders=candidates,issued=issued)
+
 
 @app.post('/api/admin/bank-transfer')
 def admin_bank_transfer():
@@ -2503,6 +2536,7 @@ def admin_bank_transfer():
         c.execute('BEGIN IMMEDIATE')
         r=c.execute("SELECT * FROM pass_orders WHERE id=? AND payment_method='bank'",(ident,)).fetchone()
         if not r or r['status']!='bank_pending': return error('이미 처리되었거나 없는 주문입니다.',409)
+        if r['bank_auto']==1: return error('자동 입금 확인 주문은 수동 승인할 수 없습니다. 고객센터에서 확인해 주세요.',409)
         if action=='confirm':
             reference=str(x.get('reference','')).strip()
             if type(x.get('amount')) is not int or x['amount']!=r['amount'] or not 1<=len(reference)<=150: return error('실제 입금액과 고유 거래 확인번호를 입력해 주세요.')
@@ -3558,18 +3592,18 @@ def notification_ready():
 
 # Capture recipients at creation; check opt-in and object access again at dispatch.
 CONTENT_NOTIFICATION_TEXT={
-    'student_board_notice':('학생 게시판에 새 글이 등록되었어요','Student Board에서 확인해 주세요.'),
+    'student_board_notice':('학생 게시판에 새 글이 등록되었어요','학생 게시판에서 확인해 주세요.'),
     'beatitudes_notice':('The Beatitudes에 새 글이 등록되었어요','The Beatitudes에서 확인해 주세요.'),
-    'lesson_note_notice':('새로운 수업 일지가 등록되었어요','My Notes에서 확인해 주세요.'),
-    'lesson_reply_notice':('선생님이 수업 일지 질문에 답변했어요','My Notes에서 해당 수업 일지의 질문과 답변을 확인해 주세요.'),
+    'lesson_note_notice':('새로운 수업 일지가 등록되었어요','수업 일지에서 확인해 주세요.'),
+    'lesson_reply_notice':('선생님이 수업 일지 질문에 답변했어요','수업 일지에서 질문과 답변을 확인해 주세요.'),
     'comment_reply_notice':('내 댓글에 답글이 달렸어요','게시판에서 답글을 확인해 주세요.'),
     'promotion_notice':('Blissful Studio 할인 및 이벤트 소식','The Beatitudes에서 새로운 소식을 확인해 주세요.'),
-    'payment_notice':('수강권 결제가 완료됐어요','My Profile의 구매내역에서 확인해 주세요.'),
-    'refund_notice':('수강권 환불 처리가 완료됐어요','My Profile의 구매내역에서 확인해 주세요.'),
-    'review_available_notice':('수업 후기를 작성할 수 있어요','Student Reviews에서 완료한 수업의 후기를 남겨주세요.'),
+    'payment_notice':('입금 확인 및 수강권 지급이 완료되었어요','구매내역에서 확인하고 수업을 예약해 주세요.'),
+    'refund_notice':('수강권 환불 처리가 완료됐어요','내 정보의 구매내역에서 확인해 주세요.'),
+    'review_available_notice':('수업 후기를 작성할 수 있어요','수강후기에서 완료한 수업의 후기를 남겨주세요.'),
     'review_gift_select_notice':('Coffee on us. · 음료 선택 가능','홈페이지 오른쪽 상단 알림함에서 승인일로부터 7일 이내에 음료를 선택해 주세요.'),
-    'review_gift_notice':('컴포즈커피 기프티콘 발송이 완료됐어요','Student Reviews에서 지급 내역을 확인해 주세요.'),
-    'garden_growth_notice':('식물이 자랐어요!','My Learning Garden에서 확인해 보세요.'), 'material_notice':('새 수업 자료','Inbox에서 확인해 주세요.'), 'contact_reply_notice':('고객센터 답변','고객센터에서 확인해 주세요.'),'direct_message_notice':('선생님에게 새 개인 메시지가 도착했어요','로그인 후 Messages에서 확인해 주세요.')}
+    'review_gift_notice':('컴포즈커피 기프티콘 발송이 완료됐어요','수강후기에서 지급 내역을 확인해 주세요.'),
+    'garden_growth_notice':('식물이 자랐어요!','나의 학습 정원에서 확인해 보세요.'), 'material_notice':('새 수업 자료','받은 수업 자료에서 확인해 주세요.'), 'contact_reply_notice':('고객센터 답변','고객센터에서 확인해 주세요.'),'direct_message_notice':('선생님에게 새 개인 메시지가 도착했어요','로그인 후 개인 메시지에서 확인해 주세요.')}
 
 def queue_content_notification(c,kind,object_id,owner=None,exclude=None):
     if kind not in NEW_NOTIFICATION_KINDS: raise ValueError('Invalid notification kind.')
@@ -3702,9 +3736,9 @@ def dispatch_notifications():
                 claimed+=1
                 try:
                     title='새로운 수업 일지 질문'
-                    if sub: ok=send_push(c,sub,title,'관리자 로그인 후 Messages에서 확인해 주세요.','/?page=admin&messages=1')
+                    if sub: ok=send_push(c,sub,title,'관리자 로그인 후 개인 메시지에서 확인해 주세요.','/?page=admin&messages=1')
                     else:
-                        msg=EmailMessage();msg['From']=MAIL_FROM;msg['To']=teacher_email;msg['Subject']='Blissful English Studio · '+title;msg.set_content('학생이 수업 일지에 질문을 남겼습니다. 관리자 로그인 후 Messages에서 확인해 주세요.\n\n'+BASE_URL+'/?page=admin&messages=1');ok=deliver_email(msg)
+                        msg=EmailMessage();msg['From']=MAIL_FROM;msg['To']=teacher_email;msg['Subject']='Blissful English Studio · '+title;msg.set_content('학생이 수업 일지에 질문을 남겼습니다. 관리자 로그인 후 개인 메시지에서 확인해 주세요.\n\n'+BASE_URL+'/?page=admin&messages=1');ok=deliver_email(msg)
                 except Exception: ok=False
                 c.execute('UPDATE notification_log SET state=? WHERE event_key=?',('sent' if ok else 'failed_or_uncertain',event_key))
                 sent+=int(ok);failed+=int(not ok)
@@ -4367,7 +4401,7 @@ def garden_level_progress(c,owner):
 GARDEN_MILESTONE_TEXT={5:'작은 새싹이 돋았어요!',15:'새로운 잎이 자랐어요!',35:'꽃봉오리가 생겼어요!',43:'꽃이 피기 시작했어요!',51:'꽃이 활짝 피었어요!',60:'첫 열매가 맺혔어요!',70:'열매가 점점 커지고 있어요!',80:'열매가 익어가고 있어요!',90:'열매가 탐스럽게 익었어요!',100:'Master · 새로운 씨앗이 생겼어요!'}
 def garden_notice_text(obj):
     cycle,threshold=map(int,obj.split('-'))
-    return GARDEN_MILESTONE_TEXT[threshold],('Master '+str(cycle+1)+'회 · ' if threshold==100 else '')+'My Learning Garden에서 확인해 보세요.'
+    return GARDEN_MILESTONE_TEXT[threshold],('Master '+str(cycle+1)+'회 · ' if threshold==100 else '')+'나의 학습 정원에서 확인해 보세요.'
 def queue_garden_growth(c,owner,before,after):
     # One notice per growth transition; if a level unlock skips stages, show the latest milestone.
     # An existing milestone (or later one in the same cycle) is never sent again.
@@ -4938,6 +4972,7 @@ def admin_system_status():
     try:
         with db(DB) as c:
             incidents=[dict(r) for r in c.execute('SELECT endpoint,status,count,last_seen FROM system_incidents WHERE last_seen>=? ORDER BY last_seen DESC LIMIT 100',(time.time()-7*86400,))]
+            bank_sync=c.execute('SELECT checked,mode,received,candidates,issued FROM bankapi_sync_state WHERE id=1').fetchone()
             unresolved=c.execute("SELECT COUNT(*) FROM pass_orders WHERE status IN ('processing','review')").fetchone()[0]
             failed=c.execute("SELECT COUNT(*) FROM notification_log WHERE state='failed_or_uncertain' AND claimed>=?",(time.time()-86400,)).fetchone()[0] if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='notification_log'").fetchone() else None
         files=[p for p in backup_files(backup_directory()) if p.name.startswith('blissful-daily-')]
@@ -4947,7 +4982,7 @@ def admin_system_status():
         warning='critical' if used_percent is not None and used_percent>=95 else 'high' if used_percent is not None and used_percent>=85 else 'watch' if used_percent is not None and used_percent>=70 else 'normal'
         db_bytes=Path(DB).stat().st_size
         backup_bytes=sum(p.stat().st_size for p in backup_files(backup_directory()))
-        return jsonify(disk={'total_bytes':usage.total,'used_bytes':usage.used,'free_bytes':usage.free,'used_percent':used_percent,'warning':warning,'database_bytes':db_bytes,'backup_bytes':backup_bytes},incidents=incidents,unresolved_payments=unresolved,failed_notifications=failed,latest_backup=latest,backup_configured=backup_enabled(),backup_stale=not latest or time.time()-latest>36*3600)
+        return jsonify(bankapi_sync=dict(bank_sync) if bank_sync else None,bankapi_auto_enabled=bank_auto_enabled(),disk={'total_bytes':usage.total,'used_bytes':usage.used,'free_bytes':usage.free,'used_percent':used_percent,'warning':warning,'database_bytes':db_bytes,'backup_bytes':backup_bytes},incidents=incidents,unresolved_payments=unresolved,failed_notifications=failed,latest_backup=latest,backup_configured=backup_enabled(),backup_stale=not latest or time.time()-latest>36*3600)
     except (sqlite3.Error,OSError,ValueError):
         return error('System status unavailable.',503)
 
