@@ -220,9 +220,9 @@ class StudioStructure(unittest.TestCase):
         self.assertIn("const home=byId('account');if(home&&!home.classList.contains('hidden'))reset()",page)
         self.assertIn("heading.textContent=monthLabel(month);grid.replaceChildren(fragment)",page)
 
-    def test_home_calendar_guest_slot_preview_without_login_prompt(self):
+    def test_home_calendar_guest_date_notice_preserves_slot_preview(self):
         page=load_studio_page()
-        self.assertIn("b.onclick=()=>{chosen=d;render()};",page)
+        self.assertIn("b.onclick=()=>{if(b.disabled)return;chosen=d;render();if(guest())notice()};",page)
         self.assertIn("function reset(){chosen=today();month=monthStart(chosen);render(true)}",page)
         self.assertIn("&first_available=1",page)
         self.assertIn("const times=result?.slots",page)
@@ -252,7 +252,7 @@ class StudioStructure(unittest.TestCase):
         self.assertIn("if(missing)purchasePassNotice()",page)
         self.assertIn('즐거운 영어의 시작, 수강권을 준비해 주세요.',page)
         self.assertIn('영어로 더 많은 이야기를 나눠요! 수강권을 충전해 주세요.',page)
-        self.assertIn("b.onclick=()=>{chosen=d;render()};",page)
+        self.assertIn("b.onclick=()=>{if(b.disabled)return;chosen=d;render();if(guest())notice()};",page)
         self.assertIn('await openPassManager();if(student&&!admin&&!editing)purchasePassNotice()',page)
 
     def test_english_names_replace_signup_username_and_have_no_period(self):
