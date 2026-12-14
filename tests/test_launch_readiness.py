@@ -624,6 +624,12 @@ class LaunchReadiness(unittest.TestCase):
                     self.assertGreater(row['expires_at'],time.time())
                     self.assertEqual(c.execute('SELECT method,live FROM accounting_payments WHERE order_id=?',(ident,)).fetchone()['live'],1)
                     self.assertEqual(len(s.usable_orders(c,'student_a',25,'paid')),1)
+                receipt=next(r for r in student.get('/api/student/passes').json['orders'] if r['id']==ident)
+                self.assertEqual(receipt['payment_detail'],'Bank transfer')
+                self.assertEqual(receipt['payment_live'],1)
+                self.assertGreater(receipt['paid_at'],0)
+                self.assertNotIn('bank_reference',receipt)
+                self.assertFalse(any(r['id']==ident for r in self.member('student_b').get('/api/student/passes').json['orders']))
             finally:
                 with s.db() as c:
                     c.execute('DELETE FROM accounting_payments WHERE order_id=?',(ident,))
