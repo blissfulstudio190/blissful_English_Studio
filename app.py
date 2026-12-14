@@ -3303,7 +3303,7 @@ def dispatch_notifications():
 
 # Public, server-rendered search pages. Do not expose staging APIs or reviewer data.
 SEO_ENDPOINTS = frozenset(('seo_sitemap','seo_robots','seo_rss','seo_archive','seo_article','seo_about'))
-SEO_TITLE = '영어로 소통하는 즐거움 블리스풀 영어 스튜디오'
+SEO_TITLE = '영어로 소통하는 즐거움 블리스풀 스튜디오'
 SEO_DESCRIPTION = '영등포구청역·방배동 대면 영어회화 및 온라인 화상 영어회화. 토론토대학·런던대학 졸업, TESOL 자격을 갖춘 Karen의 성인 1:1 개인 수업. 일상 영어회화, 비즈니스 영어, OPIc(오픽), TOEIC Speaking(토익스피킹) 대비.'
 SEO_SECTIONS = {'beatitudes':'The Beatitudes','student-board':'Student Board'}
 SEO_FOOTER = ''
