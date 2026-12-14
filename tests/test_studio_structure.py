@@ -43,6 +43,14 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('실제 1원 결제 확인용',page)
         self.assertIn("if(paid&&Number(order.amount)>0)",page)
 
+    def test_existing_paid_test_cash_receipt_dialog_available(self):
+        page=load_studio_page()
+        self.assertEqual(page.count('function requestTestCashReceipt(order)'),1)
+        self.assertIn("()=>requestTestCashReceipt(r)",page)
+        self.assertIn("api('student/test-cash-receipt'",page)
+        self.assertIn("d.id='testCashReceiptDialog'",page)
+        self.assertIn('confirm_not_issued:check.checked',page)
+
     def test_receipt_business_and_payment_details(self):
         page = load_studio_page()
         receipt = page.split('function buildOrderReceipt(',1)[1].split('let previewOrderId',1)[0]
