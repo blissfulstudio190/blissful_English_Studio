@@ -979,7 +979,7 @@ class LaunchReadiness(unittest.TestCase):
         self.assertIn("if(signupIntent){if(new URLSearchParams(location.hash.slice(1)).has('signup'))await handleAccountLink()",html)
         # Signup exits startup after optional UI initialization, before normal routing.
         self.assertIn("if(signupIntent){initializeOptionalStudioUi();return;}const initialQuery=",html)
-        self.assertLess(html.index("if(signupIntent)return;const initialQuery="),html.index("if(!restorePolicyCart())restoreStoredCart()"))
+        self.assertLess(html.index("if(signupIntent){initializeOptionalStudioUi();return;}const initialQuery="),html.index("if(!restorePolicyCart())restoreStoredCart()"))
         self.assertIn("document.addEventListener('DOMContentLoaded',()=>startStudio()",html)
         home=client.get('/').get_data(as_text=True)
         self.assertIn('<section id="account">',home)
