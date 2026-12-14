@@ -965,7 +965,7 @@ def signup_username_check():
 def register():
     if throttled('registration'): return error('Too many attempts. Try again in five minutes.',429)
     x=body(); name=str(x.get('name','')).strip(); email=str(x.get('email','')).strip().lower(); phone=str(x.get('phone','')).strip(); password=x.get('password')
-    if email.endswith('@guest.blissful.invalid') or x.get('consent')!='on' or x.get('policy_version')!=POLICY_VERSION or not name or len(name)>100 or len(email)>200 or not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',email) or len(phone)>40 or not valid_password(password): return error('Check your details. Passwords must have 8–128 characters.')
+    if email.endswith('@guest.blissful.invalid') or x.get('consent')!='on' or x.get('policy_version')!=POLICY_VERSION or not name or len(name)>100 or len(email)>200 or not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',email) or len(phone)>40 or not valid_password(password): return error('입력하신 정보를 다시 확인해 주세요. 비밀번호는 8자 이상 128자 이하로 입력해 주세요.')
     birthday=x.get('birth_date')
     if birthday is None or birthday=='': return error('생년월일은 필수 입력 항목입니다.')
     try:
