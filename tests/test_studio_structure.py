@@ -23,8 +23,11 @@ class StudioStructure(unittest.TestCase):
 
     def test_compact_student_management_navigation(self):
         page=load_studio_page()
-        self.assertEqual(re.findall(r'data-student-tab="([^"]+)"',page),['overview','booking','manual','lessons','payments','learning','other'])
+        self.assertEqual(re.findall(r'data-student-tab="([^"]+)"',page),['overview','booking','lessons','payments','learning','other'])
         self.assertIn('id="studentManagementName"',page)
+        self.assertIn('id="minimal-student-profile-menu-style"',page)
+        self.assertIn("selectStudentManagementTab('manual')",page)
+        self.assertIn('class="profile-menu-button" data-student-tab="booking"',page)
         self.assertIn('id="compact-student-management-style"',page)
         self.assertIn('rows.slice(page*5,page*5+5)',page)
         self.assertIn('renderOrders(detail,[r],true)',page)
