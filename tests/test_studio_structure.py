@@ -38,3 +38,14 @@ class StudioStructure(unittest.TestCase):
         self.assertIn("resetPageScroll()}\n// Localize native", page)
         self.assertNotIn("$('#studentAuthCard').scrollIntoView", page)
         self.assertIn("$('#boardSignIn').onclick=()=>openStudentAuth(false)", page)
+
+    def test_minimal_footer_controls(self):
+        page = load_studio_page()
+        self.assertIn('id="minimal-footer-actions"', page)
+        self.assertIn('class="footer-install-icon"', page)
+        self.assertIn('id="footerHomeNav"', page)
+        self.assertIn('id="contactCenterOpen"', page)
+        self.assertIn('id="viewToggle"', page)
+        self.assertLess(page.index('id="footerHomeNav"'), page.index('id="installApp"'))
+        self.assertLess(page.index('id="installApp"'), page.index('id="contactCenterOpen"'))
+        self.assertLess(page.index('id="viewToggle"'), page.index('class="policyLinks"'))
