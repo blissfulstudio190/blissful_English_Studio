@@ -340,8 +340,12 @@ def student(c):
         if not c.execute('SELECT 1 FROM student_remember_sessions WHERE digest=? AND student_id=? AND version=? AND expires>?',(digest,r['id'],r['session_version'],time.time())).fetchone(): return None
     return r
 
-def set_student(ident,version=0):
-    session.clear();session['student_id']=ident;session['student_version']=version;session['review_scope']=bool(review_request());session.permanent=True
+def set_student(ident,version=0,*,permanent=True,remember_token=None,remember_until=None):
+    session.clear()
+    session.update(student_id=ident,student_version=version,review_scope=bool(review_request()))
+    session.permanent=bool(permanent)
+    if remember_token is not None:
+        session.update(remember_token=remember_token,remember_until=remember_until,remember_duration=REMEMBER_SECONDS)
 
 def trial_phone(value):
     raw=re.sub(r'[\s-]','',str(value))
@@ -1120,19 +1124,38 @@ def student_login():
         if not password_matches(password,r['password_hash']): return error('비밀번호가 올바르지 않습니다.',401)
         if not r['verified']: return error('Please select Create account first and verify your email before signing in.',403)
         remember=x.get('remember_login') is True and not review_request() and not session.get('review_scope') and not STAGING and not REVIEW_MODE and r['id']!=REVIEW_ID
-        token=None
-        if remember:
-            token=secrets.token_urlsafe(32); deadline=int(time.time())+REMEMBER_SECONDS
-            c.execute('DELETE FROM student_remember_sessions WHERE expires<=? OR (student_id=? AND version<>?)',(time.time(),r['id'],r['session_version']))
-            c.execute('INSERT INTO student_remember_sessions VALUES(?,?,?,?)',(hashlib.sha256(token.encode()).hexdigest(),r['id'],r['session_version'],deadline))
-        set_student(r['id'],r['session_version'])
-        session.permanent=bool(remember)
-        if token: session.update(remember_token=token,remember_until=deadline,remember_duration=REMEMBER_SECONDS)
-        return jsonify(student=dict(student(c)))
+        token=deadline=None
+        previous_session=dict(session)
+        try:
+            # Only remembered logins need a write transaction. Do not hold a
+            # database write lock during password verification.
+            c.execute('BEGIN IMMEDIATE' if remember else 'BEGIN')
+            current=c.execute('SELECT password_hash,verified,session_version FROM students WHERE id=? AND email=?',(r['id'],email)).fetchone()
+            if not current or not current['verified'] or current['password_hash']!=r['password_hash'] or current['session_version']!=r['session_version']:
+                c.rollback()
+                return error('계정 정보가 변경되었습니다. 다시 로그인해 주세요.',409)
+            if remember:
+                token=secrets.token_urlsafe(32); deadline=int(time.time())+REMEMBER_SECONDS
+                c.execute('DELETE FROM student_remember_sessions WHERE expires<=? OR (student_id=? AND version<>?)',(time.time(),r['id'],r['session_version']))
+                c.execute('INSERT INTO student_remember_sessions VALUES(?,?,?,?)',(hashlib.sha256(token.encode()).hexdigest(),r['id'],r['session_version'],deadline))
+            set_student(r['id'],r['session_version'],permanent=remember,remember_token=token,remember_until=deadline)
+            account=student(c)
+            if not account:
+                c.rollback()
+                session.clear();session.update(previous_session)
+                return error('로그인 상태를 확인하지 못했습니다. 다시 로그인해 주세요.',503)
+            c.commit()
+        except sqlite3.Error:
+            c.rollback()
+            session.clear();session.update(previous_session)
+            app.logger.warning('Student login session transaction failed.')
+            return error('로그인을 확인하지 못했습니다. 다시 시도해 주세요.',503)
+        return jsonify(student=dict(account))
 
 @app.post('/api/student/logout')
 def student_logout():
-    endpoint=body().get('push_endpoint')
+    payload=request.get_json(silent=True)
+    endpoint=payload.get('push_endpoint') if isinstance(payload,dict) else None
     owner=session.get('student_id') if bool(session.get('review_scope')) == bool(review_request()) else None
     token=session.get('remember_token')
     # Remember-token revocation is mandatory; optional push cleanup is not.
@@ -1144,7 +1167,7 @@ def student_logout():
             app.logger.warning('Student logout: remember-token revocation unavailable.')
             return error('로그아웃을 확인하지 못했습니다. 다시 시도해 주세요.',503)
     session.clear()
-    if owner and isinstance(endpoint,str) and 0<len(endpoint)<=4096:
+    if owner and push_endpoint_valid(endpoint):
         try:
             with db(timeout=0.5) as c:
                 c.execute('DELETE FROM push_subscriptions WHERE student_id=? AND endpoint=?',(owner,endpoint))
