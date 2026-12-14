@@ -86,7 +86,8 @@ MAIL_READY=bool(MAIL_FROM and BASE_URL and (BREVO_API_KEY or SMTP_READY))
 POLICY_VERSION=os.environ.get('POLICY_VERSION','draft-1')
 POLICY_DIR=Path(os.environ.get('POLICY_DIR',str(Path(__file__).parent/'policies')))
 POLICY_APPROVED=os.environ.get('POLICIES_APPROVED')=='1'
-CONTACT=os.environ.get('STUDIO_CONTACT','')
+CONTACT=os.environ.get('STUDIO_CONTACT','').strip() or BUSINESS['BUSINESS_EMAIL']
+CORE_LAUNCH=os.environ.get('CORE_LAUNCH')=='1'
 if bool(CLIENT)!=bool(SECRET): raise RuntimeError('Configure both Toss keys or neither.')
 if PUBLIC:
     u=urlsplit(BASE_URL)
@@ -262,6 +263,11 @@ def init_schema(database):
     c.execute("CREATE TABLE IF NOT EXISTS board_scrap_events(student_id TEXT NOT NULL,post_id TEXT NOT NULL,PRIMARY KEY(student_id,post_id))")
 
 init_schema(DB)
+if PUBLIC:
+    with db(DB) as production:
+        if [row[0] for row in production.execute('PRAGMA quick_check')]!=['ok']:
+            raise RuntimeError('Production database integrity check failed')
+    app.logger.warning('Production database quick check passed.')
 if REVIEW_ENABLED: init_schema(REVIEW_DB)
 # Prepare the isolated production database without copying any staging or reviewer records.
 if STAGING and REVIEW_MODE and os.environ.get('PREPARE_PRODUCTION_DB')=='1':
@@ -670,6 +676,8 @@ def staging_access():
 
 @app.before_request
 def protect_posts():
+    if CORE_LAUNCH and not review_request() and (request.path in ('/api/studio/tts','/api/studio/pronunciation','/api/admin/reader/document') or request.path.startswith('/api/admin/content-studio/') or request.path.startswith('/api/admin/calendar/')):
+        return error('정식 운영 초기에는 이 외부 연동 기능을 잠시 사용할 수 없습니다.',503)
     if request.method=='POST' and (not request.is_json or request.headers.get('X-Booking-Request')!='1'):
         return error('Invalid request.',403)
 
@@ -1444,11 +1452,11 @@ GA_FRAME_JS = "(function(){'use strict';\n// Analytics only receives allowlisted
 
 @app.get('/analytics-client.js')
 def analytics_client():
-    return Response(GA_CLIENT_JS,mimetype='application/javascript')
+    return Response('' if CORE_LAUNCH else GA_CLIENT_JS,mimetype='application/javascript')
 
 @app.get('/analytics-frame')
 def analytics_frame():
-    if not seo_enabled(): abort(404)
+    if CORE_LAUNCH or not seo_enabled(): abort(404)
     return Response('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><title>Blissful Studio statistics</title><script>'+GA_FRAME_JS+'</script></head><body></body></html>',mimetype='text/html')
 
 @app.after_request
@@ -1478,6 +1486,7 @@ REFUND_REVIEW_TEXT = KOREAN_POLICY_DRAFTS['refund']
 def policy_text(name):
     p=POLICY_DIR/(name+'.txt')
     text=p.read_text(encoding='utf-8') if PUBLIC and POLICY_APPROVED and p.is_file() else KOREAN_POLICY_DRAFTS[name]
+    if CORE_LAUNCH: return text
     return text+'\n\n[선택 방문 통계 — Google Analytics 4]\n이용자가 방문 통계를 허용하는 경우에만 Google Analytics를 사용합니다. 방문·유입 경로, 기기 및 브라우저 정보, 쿠키 식별자, 페이지 유형, 공개 게시판 검색 주제, 자료 유형별 다운로드 및 예약·구매 통계를 분석합니다. 이름, 연락처, 개인 학습 내용, 원본 검색어·파일명, 결제 인증정보는 통계 이벤트에 포함하지 않습니다. Google 서비스 이용 시 통계 데이터가 국외에서 처리될 수 있습니다. 통계를 거부해도 회원가입·예약·수업 이용에 제한이 없으며, 홈페이지 하단 방문 통계 설정에서 허용을 철회할 수 있습니다. Google의 데이터 처리 안내: https://policies.google.com/privacy' if name=='privacy' else text
 
 REVIEW_SHORTCUT_BRANDING_PATHS=frozenset((
