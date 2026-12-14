@@ -368,6 +368,7 @@ $('#certificateDialog').addEventListener('close',()=>{certificateData=null;certi
 $('#certificatePrint').onclick=()=>{
  if(!certificateData||!student||student.id!==certificateOwner||admin)return;
  const el=$('#printReceipt');renderCertificate(certificateData,el);
+ $('#certificateDialog').close();
  document.body.classList.add('printing-receipt');
  try{window.print()}finally{document.body.classList.remove('printing-receipt');el.replaceChildren();el.classList.remove('study-certificate');}
 };
