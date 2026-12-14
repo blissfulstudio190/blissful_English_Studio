@@ -209,3 +209,12 @@ class StudioStructure(unittest.TestCase):
         self.assertIn("if(field==='policy_version')",page)
         self.assertIn('form.elements.consent.checked=false',page)
         self.assertIn("if(field==='email_verification')",page)
+
+    def test_public_home_calendar_independent_of_account_initialization(self):
+        page=load_studio_page()
+        self.assertLess(page.index('// Public calendar has its own script scope'),page.index('const studioSchedule='))
+        self.assertIn("timeZone:'Asia/Seoul'",page)
+        self.assertIn('window.studioHomeCalendar={connect(options)',page)
+        self.assertIn('window.studioHomeCalendar.reset()',page)
+        self.assertIn("const home=byId('account');if(home&&!home.classList.contains('hidden'))reset()",page)
+        self.assertIn("heading.textContent=monthLabel(month);grid.replaceChildren(fragment)",page)
