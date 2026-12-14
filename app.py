@@ -2110,37 +2110,31 @@ def student_certificates():
         account=student(c)
         if not account or account['guest_trial']: return error('회원 로그인 후 이용해 주세요.',401)
         current=now(); today=current.date()
-        kind=request.args.get('kind','')
         orders=[r for r in order_rows(c,account['id']) if r['status']=='paid' and r['amount']>0 and r['payment_live']==1 and r['paid_at'] and r['expires_at'] and r['paid_at']<=current.timestamp() and r['expires_at']>=r['paid_at']]
-        issuer=public_business_details()
         def result(**data):
             response=jsonify(**data)
             response.headers['Cache-Control']='private, no-store'
             return response
-        if not kind:
+        ident=request.args.get('order','')
+        if not ident:
             return result(today=today.isoformat(),orders=[dict(id=r['id'],duration=r['duration'],quantity=r['quantity'],start=study_certificate_date(r['paid_at']),end=study_certificate_date(r['expires_at'])) for r in orders])
-        common=dict(name=account['name'],issued=today.isoformat(),issuer=issuer,course='1:1 영어회화 (Individual English Lessons)')
-        if kind=='enrollment':
-            order=next((r for r in orders if r['id']==request.args.get('order')),None)
-            if not order: return error('발급 가능한 결제 완료 수강권을 선택해 주세요.',404)
-            return result(**common,kind=kind,start=study_certificate_date(order['paid_at']),end=study_certificate_date(order['expires_at']),duration=order['duration'],quantity=order['quantity'],order=order['id'])
-        if kind!='attendance': return error('지원하지 않는 서류입니다.',400)
-        try:
-            raw_start=request.args.get('start',''); raw_end=request.args.get('end','')
-            if not re.fullmatch(r'\d{4}-\d{2}-\d{2}',raw_start) or not re.fullmatch(r'\d{4}-\d{2}-\d{2}',raw_end): raise ValueError()
-            start=date.fromisoformat(raw_start); end=date.fromisoformat(raw_end)
-            if start>end or end>today or (end-start).days>365: raise ValueError()
-        except ValueError: return error('오늘까지의 기간을 최대 366일 이내로 선택해 주세요.',400)
+        order=next((r for r in orders if r['id']==ident),None)
+        if not order: return error('발급 가능한 결제 완료 수강권을 선택해 주세요.',404)
+        start=study_certificate_date(order['paid_at']); end=study_certificate_date(order['expires_at'])
         lessons=[]
-        for row in c.execute("SELECT date,start,end,duration,status FROM bookings WHERE student_id=? AND date BETWEEN ? AND ? AND status IN ('paid','no_show') ORDER BY date,start,id",(account['id'],start.isoformat(),end.isoformat())):
+        for row in c.execute("SELECT date,start,end,duration,status,pass_order,pass_allocations FROM bookings WHERE student_id=? AND date BETWEEN ? AND ? AND status IN ('paid','no_show') ORDER BY date,start,id",(account['id'],start,end)):
             try:
                 if datetime.fromisoformat(row['date']+'T'+row['end']).replace(tzinfo=KST)>current: continue
-            except ValueError: continue
-            lessons.append(dict(date=row['date'],start=row['start'],end=row['end'],duration=row['duration'],attended=row['status']=='paid'))
-        if not lessons: return error('선택 기간에 종료된 수업 기록이 없습니다.',400)
+                allocations=json.loads(row['pass_allocations']) if row['pass_allocations'] else [[row['pass_order'],1]]
+                if not isinstance(allocations,list): raise ValueError()
+                share=sum(float(part[1]) for part in allocations if isinstance(part,list) and len(part)==2 and part[0]==ident)
+                if share not in (0.5,1): continue
+            except (ValueError,TypeError,OverflowError): continue
+            lessons.append(dict(date=row['date'],start=row['start'],end=row['end'],duration=row['duration'],attended=row['status']=='paid',share=share))
         attended=sum(1 for row in lessons if row['attended'])
         minutes=sum(row['duration'] for row in lessons if row['attended'])
-        return result(**common,kind=kind,start=start.isoformat(),end=end.isoformat(),scheduled=len(lessons),attended=attended,absent=len(lessons)-attended,minutes=minutes,rate=round(attended*100/len(lessons),1),lessons=lessons)
+        return result(name=account['name'],issued=today.isoformat(),issuer=public_business_details(),course='1:1 영어회화 (Individual English Lessons)',start=start,end=end,duration=order['duration'],quantity=order['quantity'],amount=order['amount'],order=ident,scheduled=len(lessons),attended=attended,absent=len(lessons)-attended,minutes=minutes,rate=round(attended*100/len(lessons),1) if lessons else None,lessons=lessons,split=any(row['share']<1 for row in lessons))
+
 
 @app.post('/api/passes/purchase')
 def purchase():
