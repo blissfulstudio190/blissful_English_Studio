@@ -266,18 +266,43 @@ body[data-studio-session-role="teacher"]>header>nav.header-nav #teacherLogout .h
 </style>
 <style id="study-certificates-style">
 #certificateDialog{width:min(92vw,740px);max-height:90vh;overflow:auto}
-.study-certificate{padding:20px;background:white;color:#29252d}
+#certificateDialog .month{margin:0 0 12px}
+#certificatePrint{margin-top:12px}
+#profileCertificates h2{margin-bottom:6px}
+#profileCertificates .fields{gap:10px;margin-top:12px}
+#profileCertificates #certificateHint{margin:8px 0 0;line-height:1.5}
+#profileCertificates #certificateStatus:empty{display:none}
+.study-certificate{box-sizing:border-box;padding:24px 28px;background:white;color:#29252d;font-size:13px;line-height:1.45}
 .study-certificate h1,.study-certificate .eyebrow,.study-certificate .certificate-english{text-align:center}
-.study-certificate h1{margin:12px 0 2px;font-size:26px}
-.study-certificate .certificate-english{margin:0 0 26px;font-size:13px}
-.study-certificate .certificate-statement,.study-certificate .certificate-issued{margin:20px 0 12px;line-height:1.7}
-.study-certificate .certificate-issued{text-align:center;font-weight:600}
-.study-certificate .certificate-signature{display:flex;flex-direction:column;align-items:center;gap:4px;margin:22px auto 15px;break-inside:avoid;page-break-inside:avoid;text-align:center}
-.study-certificate .certificate-signature-label,.study-certificate .certificate-signature-caption{font-size:10px;color:#665e70}
-.study-certificate .certificate-instructor{font-size:13px;font-weight:600}
-.study-certificate .certificate-signature-script{font-family:'Segoe Script','Apple Chancery','Brush Script MT','Lucida Handwriting','URW Chancery L',cursive;font-style:italic;font-weight:400;font-size:38px;line-height:1.3;color:#28232b;display:inline-block;padding:0 20px;border-bottom:1px solid #bfb7c5}
-.study-certificate .certificate-lessons{width:100%;border-collapse:collapse;font-size:12px;table-layout:fixed}
-.study-certificate .certificate-lessons th,.study-certificate .certificate-lessons td{border:1px solid #ddd;padding:7px 3px;text-align:center;overflow-wrap:anywhere}
+.study-certificate .eyebrow{margin:0 0 8px;letter-spacing:1.1px;font-size:10px;line-height:1.3}
+#certificatePreviewBody.study-certificate h1,#printReceipt.study-certificate h1{margin:0 0 4px;font-size:25px;line-height:1.25;letter-spacing:0}
+.study-certificate .certificate-english{margin:0 0 17px;font-size:12px;line-height:1.3}
+#certificatePreviewBody.study-certificate .receipt-line,#printReceipt.study-certificate .receipt-line{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);align-items:baseline;gap:12px;padding:5px 0;margin:0;border-bottom:1px solid #e5e1e7;font-size:12px;line-height:1.4;overflow-wrap:anywhere}
+#certificatePreviewBody.study-certificate .receipt-line b,#printReceipt.study-certificate .receipt-line b{max-width:none;text-align:right}
+.study-certificate .certificate-statement{margin:14px 0 8px;line-height:1.5}
+.study-certificate .certificate-issued{margin:15px 0 8px;text-align:center;font-weight:600;line-height:1.4}
+.study-certificate .certificate-signature{display:grid;grid-template-columns:auto auto;align-items:center;justify-content:center;column-gap:18px;row-gap:1px;margin:14px auto 10px;break-inside:avoid;page-break-inside:avoid;text-align:left}
+.study-certificate .certificate-signature-label{grid-column:1;grid-row:1;font-size:10px;color:#665e70;line-height:1.3}
+.study-certificate .certificate-instructor{grid-column:1;grid-row:2;font-size:13px;font-weight:600;line-height:1.3}
+.study-certificate .certificate-signature-script{grid-column:2;grid-row:1 / span 2;font-family:'Segoe Script','Apple Chancery','Brush Script MT','Lucida Handwriting','URW Chancery L',cursive;font-style:italic;font-weight:400;font-size:34px;line-height:1.15;color:#28232b;display:inline-block;padding:0 14px 2px;border-bottom:1px solid #bfb7c5}
+.study-certificate .certificate-signature-caption{grid-column:1 / -1;font-size:9px;color:#665e70;text-align:center;margin-top:4px;line-height:1.2}
+.study-certificate .certificate-lessons{width:100%;border-collapse:collapse;font-size:11px;table-layout:fixed;margin:0}
+.study-certificate .certificate-lessons th,.study-certificate .certificate-lessons td{border:1px solid #ddd;padding:4px 3px;text-align:center;overflow-wrap:anywhere;line-height:1.35}
 .study-certificate .certificate-lessons thead{background:#f3eff5}
-@media print{.study-certificate .certificate-lessons thead{display:table-header-group}.study-certificate .certificate-lessons tr,.study-certificate .receipt-line{break-inside:avoid}body.printing-receipt #printReceipt.study-certificate{padding:0!important}}
+#certificatePreviewBody.study-certificate .receipt-notice,#printReceipt.study-certificate .receipt-notice{margin:7px 0 0;padding:0;border:0;background:none;color:#665e70;font-size:10px;line-height:1.45}
+@media(max-width:600px){.study-certificate{padding:16px 12px}#certificatePreviewBody.study-certificate h1{font-size:21px}#certificatePreviewBody.study-certificate .receipt-line{gap:8px;font-size:11px}}
+@media print{
+ body.printing-receipt #printReceipt.study-certificate{box-sizing:border-box;width:100%;max-width:178mm;padding:0!important;font-size:10pt;line-height:1.4}
+ #printReceipt.study-certificate h1{font-size:20pt}
+ #printReceipt.study-certificate .certificate-english{margin-bottom:12px;font-size:10pt}
+ #printReceipt.study-certificate .receipt-line{font-size:9.5pt;padding:3px 0;break-inside:avoid}
+ #printReceipt.study-certificate .certificate-statement{margin:10px 0 6px}
+ #printReceipt.study-certificate .certificate-issued{margin:10px 0 6px}
+ #printReceipt.study-certificate .certificate-signature{margin:10px auto 6px}
+ #printReceipt.study-certificate .certificate-lessons{font-size:9pt}
+ #printReceipt.study-certificate .certificate-lessons th,#printReceipt.study-certificate .certificate-lessons td{padding:3px 2px}
+ #printReceipt.study-certificate .certificate-lessons thead{display:table-header-group}
+ #printReceipt.study-certificate .certificate-lessons tr{break-inside:avoid}
+ #printReceipt.study-certificate .receipt-notice{font-size:8pt;margin-top:5px}
+}
 </style>
