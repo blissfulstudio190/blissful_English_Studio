@@ -14,8 +14,8 @@
  const timeLabel=t=>{const [h,m]=t.split(':').map(Number);return (h%12||12)+':'+String(m).padStart(2,'0')+' '+(h<12?'AM':'PM')};
  let schedule={};try{schedule=JSON.parse(byId('studioSchedule').textContent)}catch(e){console.error('Calendar schedule metadata unavailable',e)}
  let chosen=today(),month=monthStart(chosen),seq=0,callbacks={},noticeTimer;
- const guest=()=>callbacks.isGuest?callbacks.isGuest():true;
- function notice(){if(callbacks.onGuestNotice){callbacks.onGuestNotice();return}const el=byId('guestLoginNotice');if(el){el.textContent='반가워요! 로그인해주세요.';el.classList.remove('hidden');clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>el.classList.add('hidden'),3000)}}
+ const guest=()=>{const role=document.body.dataset.studioSessionRole;if(role==='student'||role==='teacher')return false;return callbacks.isGuest?callbacks.isGuest():role==='guest'||location.protocol==='file:';};
+ function notice(){if(!guest())return;if(callbacks.onGuestNotice){callbacks.onGuestNotice();return}const el=byId('guestLoginNotice');if(el){el.textContent='반가워요! 로그인해주세요.';el.classList.remove('hidden');clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>el.classList.add('hidden'),3000)}}
  function element(tag,cls,text){const el=document.createElement(tag);if(cls)el.className=cls;if(text!==undefined)el.textContent=text;return el}
  function label(d){try{return callbacks.dateLabel?callbacks.dateLabel(d):''}catch{return ''}}
  async function loadSlots(findFirst=false){
