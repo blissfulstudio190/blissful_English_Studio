@@ -115,3 +115,10 @@ class StudioStructure(unittest.TestCase):
         self.assertIn("trigger.className='business-name-admin'",page)
         self.assertIn("document.getElementById('viewToggle').click()",page)
         self.assertIn('grid-template-columns:1fr;gap:4px!important;justify-items:start',page)
+
+    def test_mobile_business_details_and_text_only_install(self):
+        page=load_studio_page()
+        self.assertIn('grid-template-columns:7em minmax(0,1fr);column-gap:8px',page)
+        self.assertIn('overflow-wrap:anywhere;word-break:normal;line-height:inherit',page)
+        self.assertIn('color:#fff!important;border:0!important;border-radius:0!important',page)
+        self.assertIn('footer .footer-utility>button#installApp .footer-install-icon{display:none}',page)
