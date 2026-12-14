@@ -34,7 +34,7 @@ const attempts=startup?2:1;
 for(let attempt=0;attempt<attempts;attempt++){
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),startup?12000:isRead?60000:120000);
  try{
-  let res=await fetch('/api/'+path,{method:verb,headers:{'Content-Type':'application/json','X-Booking-Request':'1'},signal:controller.signal,...(data?{body:JSON.stringify(data)}:{})});
+  let res=await fetch('/api/'+path,{method:verb,headers:{'Content-Type':'application/json','X-Booking-Request':'1'},signal:controller.signal,...(isRead&&['config','policies'].includes(path)?{cache:'no-store'}:{}),...(data?{body:JSON.stringify(data)}:{})});
   if(startup&&attempt+1<attempts&&[502,503,504].includes(res.status)){await new Promise(resolve=>setTimeout(resolve,700));continue}
   let obj;try{obj=await res.json()}catch(e){if(controller.signal.aborted)throw e;let err=Error('서버 응답을 읽을 수 없습니다 (HTTP '+res.status+'). '+(isRead?'잠시 후 다시 시도해 주세요.':'다시 요청하기 전에 처리 내역을 확인해 주세요.'));err.httpStatus=res.status;throw err}
   if(!res.ok){let err=Error(obj?.error||'요청을 처리하지 못했습니다.');err.response=obj;err.httpStatus=res.status;throw err}return obj
