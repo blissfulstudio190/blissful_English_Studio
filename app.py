@@ -1,11 +1,15 @@
 """English lesson booking starter. Run behind HTTPS in production."""
 from io import BytesIO
 import studio_accounting as accounting
+from studio_security import password_hash, valid_password, password_matches, validate_username
+from studio_markup import RichCleaner, clean_rich
+from studio_learning_rules import default_lesson_note_title, GARDEN_LEVELS, GARDEN_GATES, garden_growth_state, tts_word_positions
+from studio_documents import PDF_RENDER_LOCK, teacher_reader_document
+from studio_page import load_studio_page
 from PIL import Image
 import unicodedata
 import os, sqlite3, secrets, hmac, re, base64, json, hashlib, time, smtplib, ssl, math
 from html import escape
-from html.parser import HTMLParser
 from email.message import EmailMessage
 from pathlib import Path
 from urllib.parse import urlsplit, urlencode, quote
@@ -19,11 +23,6 @@ import tempfile, shutil, fcntl
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError
 from flask import Flask, request, jsonify, redirect, send_from_directory, session, has_request_context, Response, abort
-
-def default_lesson_note_title(name, lesson_date):
-    months = ('January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December')
-    d = date.fromisoformat(str(lesson_date)[:10])
-    return f'{name or "Student"} · {months[d.month-1]} {d.day}, {d.year}'[:160]
 
 os.umask(0o077)
 app=Flask(__name__,static_folder='static')
@@ -118,15 +117,6 @@ def throttled(kind):
     if len(q)>=12: return True
     q.append(t); return False
 
-def password_hash(password,salt=None):
-    salt=salt or secrets.token_hex(16)
-    digest=hashlib.scrypt(password.encode(),salt=bytes.fromhex(salt),n=16384,r=8,p=1).hex()
-    return salt+':'+digest
-
-def valid_password(password): return isinstance(password,str) and 8<=len(password)<=128
-
-def password_matches(password,stored):
-    return valid_password(password) and hmac.compare_digest(password_hash(password,stored.split(':')[0]),stored)
 @contextmanager
 def db(database=None,timeout=15):
     c=sqlite3.connect(database or (REVIEW_DB if review_request() else DB),timeout=timeout,isolation_level=None); c.row_factory=sqlite3.Row; c.execute('PRAGMA busy_timeout='+str(max(0,int(timeout*1000)))); c.create_function('board_public_id',1,lambda ident: 'member-'+hashlib.sha256(('blissful-board-public:'+ident).encode()).hexdigest()[:12] if ident else 'teacher'); c.create_function('audit_actor',0,lambda: ('admin' if session.get('teacher') is True else 'student' if session.get('student_id') else 'system') if has_request_context() else 'system')
@@ -944,12 +934,6 @@ def member_phone_verify():
         with db() as c: return jsonify(student=dict(student(c)))
     except (ValueError,sqlite3.IntegrityError) as e: return error(str(e) if isinstance(e,ValueError) else '번호 연결을 완료하지 못했습니다. 관리자에게 문의해 주세요.',409)
 
-def validate_username(value):
-    username=str(value or '').strip().lower()
-    if not re.fullmatch(r'[a-z0-9_]{4,24}',username) or username in ('admin','teacher','administrator','moderator'):
-        raise ValueError('아이디는 영문·숫자·밑줄 4–24자로 입력해 주세요. 관리자용 아이디는 사용할 수 없습니다.')
-    return username
-
 @app.post('/api/student/public-id')
 def set_public_id():
     if review_request(): return error('Not available in review mode.',403)
@@ -1575,9 +1559,7 @@ def review_page(shortcut=False):
 def index():
     if REVIEW_MODE:
         return review_page(shortcut=request.path=='/home-screen' or request.args.get('shortcut')=='1')
-    template=Path(app.root_path)/app.static_folder/'index.html'
-    if not template.is_file(): template=Path(app.root_path)/'index.html'
-    page=template.read_text(encoding='utf-8')
+    page=load_studio_page()
     shortcut=request.path=='/home-screen' or request.args.get('shortcut')=='1'
     # Keep the regular homepage and all public content SEO unchanged. The dedicated
     # launcher URL serves the real homepage without a redirect and uses a consistent
@@ -1686,12 +1668,16 @@ def pwa_worker():
     response.headers['Service-Worker-Allowed']='/'
     return response
 
+@app.get('/static/index.html')
+def assembled_static_index():
+    return Response(load_studio_page(),mimetype='text/html')
+
 @app.get('/studio', strict_slashes=False)
 def private_studio():
     # Old bare shortcut URLs always open the canonical homepage. Private review
     # preview routes with query parameters still require staging authentication.
     if not REVIEW_MODE or not request.args: return redirect('/',code=302)
-    return send_from_directory(app.static_folder,'index.html')
+    return Response(load_studio_page(),mimetype='text/html')
 
 @app.get('/policy/<name>')
 @app.get('/review-policy/<name>')
@@ -2288,61 +2274,6 @@ def studio_attachment(x):
     if len(raw)>2*1024*1024: raise ValueError('File exceeds 2 MB.')
     return {'name':name,'data':data}
 
-
-class RichCleaner(HTMLParser):
-    tags={'b','strong','i','em','u','s','strike','div','p','br','span','font','ul','ol','li','img','h1','h2','h3','h4','blockquote','sub','sup'}
-    fonts={'Gowun Dodum','Georgia','Arial','Times New Roman','Verdana','Tahoma','Courier New','sans-serif','serif'}
-    def __init__(self):
-        super().__init__(convert_charrefs=True); self.out=[]; self.stack=[]; self.images=0
-    def handle_starttag(self,tag,attrs):
-        if tag not in self.tags: return
-        a=dict(attrs); safe=[]
-        if tag=='img':
-            src=a.get('src') or ''
-            if not re.fullmatch(r'data:image/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+',src) or len(src)>900000: return
-            try:
-                raw=base64.b64decode(src.split(',',1)[1],validate=True)
-                with Image.open(BytesIO(raw)) as im:
-                    if im.width*im.height>12000000 or im.format.lower()!=src.split('/')[1].split(';')[0]: return
-                    im.verify()
-            except Exception: return
-            self.images+=1
-            if self.images>6: return
-            safe.append(('src',src)); safe.append(('alt','첨부 이미지'))
-        if tag=='font':
-            if a.get('face','').strip("\"'") in self.fonts: safe.append(('face',a['face'].strip("\"'")))
-            if re.fullmatch('[1-7]',a.get('size') or ''): safe.append(('size',a['size']))
-            if re.fullmatch(r'#[0-9a-fA-F]{3,6}',a.get('color') or ''): safe.append(('color',a['color']))
-        styles=[]
-        for item in (a.get('style') or '').split(';'):
-            key,sep,val=item.partition(':'); key=key.strip().lower(); val=val.strip()
-            if not sep: continue
-            if key=='font-family' and val.strip("\"'") in self.fonts: styles.append(key+':'+val.strip("\"'"))
-            elif key=='font-size' and re.fullmatch(r'(?:[8-9]|[1-4][0-9]|50)px|small|medium|large|x-large|xx-large',val): styles.append(key+':'+val)
-            elif key in ('color','background-color') and re.fullmatch(r'#[0-9a-fA-F]{3,6}|rgb\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*\)',val): styles.append(key+':'+val)
-            elif key=='font-weight' and val in ('bold','normal','400','700'): styles.append(key+':'+val)
-            elif key=='font-style' and val in ('italic','normal'): styles.append(key+':'+val)
-        if styles: safe.append(('style',';'.join(styles)))
-        self.out.append('<'+tag+''.join(' '+k+'="'+escape(v,quote=True)+'"' for k,v in safe)+'>')
-        if tag not in ('br','img'): self.stack.append(tag)
-    def handle_startendtag(self,tag,attrs):
-        self.handle_starttag(tag,attrs)
-        if tag not in ('br','img'): self.handle_endtag(tag)
-    def handle_endtag(self,tag):
-        if tag in self.stack:
-            while self.stack:
-                last=self.stack.pop();self.out.append('</'+last+'>')
-                if last==tag: break
-    def handle_data(self,data): self.out.append(escape(data))
-    def result(self):
-        self.close()
-        while self.stack: self.out.append('</'+self.stack.pop()+'>')
-        return ''.join(self.out)
-
-def clean_rich(value):
-    if value is None or value=='': return None
-    if not isinstance(value,str) or len(value)>1500000: raise ValueError('본문 이미지 용량을 줄여 주세요 (서식 포함 최대 1.5 MB).')
-    c=RichCleaner(); c.feed(value); return c.result()
 
 @app.get('/api/admin/manual-slots')
 def admin_manual_slots():
@@ -3139,7 +3070,7 @@ def studio_action():
 @app.get('/review')
 def reviewer_studio():
     if not REVIEW_ENABLED: return error('Not found.',404)
-    page=(Path(app.root_path)/app.static_folder/'index.html').read_text(encoding='utf-8')
+    page=load_studio_page()
     old="fetch('/api/'+path"
     if old not in page: return error('Review frontend is incompatible. Contact the studio.',503)
     page=page.replace(old,"fetch('/review/api/'+path")
@@ -3565,9 +3496,7 @@ def seo_shared_rows(section, ident=None):
 def seo_shared_html(title,description,path,section,ident=None):
     # Reuse the exact regular site template, including styles, navigation and About tabs.
     # No private API is made public, even while the payment-review site is active.
-    template=Path(app.root_path)/app.static_folder/'index.html'
-    if not template.is_file(): template=Path(app.root_path)/'index.html'
-    page=template.read_text(encoding='utf-8')
+    page=load_studio_page()
     rows=seo_shared_rows(section,ident)
     if ident is not None and not rows: abort(404)
     view={'beatitudes':'dailyBeatitudes','student-board':'board','about':'about'}[section]
@@ -3651,8 +3580,6 @@ SPEECH_REGION=os.environ.get('AZURE_SPEECH_REGION','').strip().lower()
 SPEECH_READY=bool(SPEECH_KEY and re.fullmatch(r'[a-z0-9-]{2,40}',SPEECH_REGION))
 
 # Private PDF study viewer. PDFium is serialized within each worker; no external file upload.
-import threading
-PDF_RENDER_LOCK=threading.Lock()
 
 @app.route('/api/studio/materials/<material_id>/pdf-study',methods=['GET','POST'])
 def material_pdf_study(material_id):
@@ -3963,20 +3890,6 @@ def customer_contact():
         except (ValueError,TypeError,KeyError): return error('문의 내용을 확인해 주세요.')
 
 GARDEN_LIMIT=12
-GARDEN_LEVELS=('unassessed','A0','A1','A2','B1','B2','C1','C2')
-# Growth points are independent of teacher assessments. Only the flowering and later gates require a level.
-GARDEN_GATES=((35,'B1'),(60,'C1'),(100,'C2'))
-def garden_growth_state(level,total,completed=0):
-    level=level if level in GARDEN_LEVELS else 'unassessed'
-    rank=GARDEN_LEVELS.index(level)
-    total=max(0,int(total)); completed=max(0,min(int(completed),total//100))
-    if level=='C2': completed=max(completed,total//100)
-    cycle_points=total-completed*100
-    growth=min(cycle_points,99); locked_level=None
-    for threshold,required in GARDEN_GATES:
-        if rank<GARDEN_LEVELS.index(required) and cycle_points>=threshold:
-            growth=min(growth,threshold-1); locked_level=required; break
-    return dict(level=level,cycle_points=cycle_points,growth_points=growth,locked_level=locked_level,master_count=completed)
 def garden_level_progress(c,owner):
     latest=next(iter(studio_read(c,'teacher_level_history',owner)),None)
     level=(latest or {}).get('level','unassessed')
@@ -4079,26 +3992,6 @@ def tts_audio(text,options):
         if not 0<w.getnframes()<=24000*180: raise ValueError('Audio too long.')
     return raw
 
-def tts_word_positions(text, events, plain=True):
-    """Map Azure WordBoundary event text to original UTF-16 positions for the browser.
-    Use verified source offsets where possible; never estimate timestamps.
-    """
-    result=[]; cursor=0
-    for seconds, offset, word in sorted(events,key=lambda e:e[0]):
-        if not word or not any(ch.isalnum() for ch in word) or not math.isfinite(seconds) or seconds<0: continue
-        # Azure offsets may be UTF-16 or SSML-relative. Verify the word against the
-        # plain source; fall back to the next exact occurrence in spoken order.
-        pos=-1
-        for candidate in (offset, len(text.encode('utf-16-le')[:max(0,offset)*2].decode('utf-16-le',errors='ignore'))):
-            if cursor<=candidate<len(text) and text[candidate:candidate+len(word)]==word:
-                pos=candidate; break
-        next_pos=text.find(word,cursor)
-        if next_pos>=0 and (pos<0 or not plain): pos=next_pos
-        if pos<0: continue
-        cursor=pos+len(word)
-        result.append({'time':round(seconds,6),'offset':len(text[:pos].encode('utf-16-le'))//2})
-    return result
-
 def tts_audio_timed(text,options):
     if not SPEECH_READY: raise ValueError('Azure Speech is not configured.')
     try:
@@ -4145,65 +4038,6 @@ def student_speech_voice():
             c.execute('UPDATE students SET speech_voice=? WHERE id=?',(choice,member['id']))
         return jsonify(voice=choice)
     except (ValueError,TypeError) as e: return error(str(e),400)
-
-def teacher_reader_document(raw, extension, scan_page=None):
-    """Extract bounded private document text; no document is persisted."""
-    if not raw or len(raw)>2*1024*1024: raise ValueError('Choose a file of at most 2 MB.')
-    if extension=='.txt':
-        text=raw.decode('utf-8-sig')
-        if '\x00' in text: raise ValueError('Choose a UTF-8 text file.')
-        pages=[{'page':1,'text':text,'source':'text'}]
-    elif extension=='.docx':
-        from zipfile import ZipFile
-        with ZipFile(BytesIO(raw)) as z:
-            info=z.getinfo('word/document.xml')
-            if info.file_size>5*1024*1024: raise ValueError('Word document is too large.')
-            with z.open(info) as reader: xml=reader.read(5*1024*1024+1)
-        if len(xml)>5*1024*1024 or b'<!DOCTYPE' in xml.upper() or b'<!ENTITY' in xml.upper(): raise ValueError('Unsupported Word document.')
-        root=ET.fromstring(xml)
-        w='{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
-        paragraphs=[]
-        for p in root.iter(w+'p'):
-            parts=[]
-            for n in p.iter():
-                if n.tag==w+'t': parts.append(n.text or '')
-                elif n.tag==w+'tab': parts.append('\t')
-                elif n.tag in (w+'br',w+'cr'): parts.append('\n')
-            paragraphs.append(''.join(parts))
-        pages=[{'page':1,'text':'\n\n'.join(paragraphs),'source':'text'}]
-    elif extension=='.pdf':
-        if not raw.startswith(b'%PDF-'): raise ValueError('Invalid PDF.')
-        if not PDF_RENDER_LOCK.acquire(timeout=2): raise RuntimeError('PDF reader is busy. Try again.')
-        try:
-            import pypdfium2 as pdfium
-            pages=[]; used=0
-            with closing(pdfium.PdfDocument(raw)) as doc:
-                count=len(doc)
-                if not 1<=count<=100: raise ValueError('Choose a PDF with 1–100 pages.')
-                if scan_page is not None and not 1<=scan_page<=count: raise ValueError('Page not found.')
-                for index in ([scan_page-1] if scan_page is not None else range(count)):
-                    with closing(doc[index]) as page:
-                        with closing(page.get_textpage()) as tp:
-                            text=tp.get_text_range(0,min(tp.count_chars(),100001)).replace('\r\n','\n').strip() if tp.count_chars() else ''
-                        source='embedded' if text else 'scan'
-                        if scan_page is not None and not text:
-                            from pdf_local_ocr import recognize_words
-                            width,height=page.get_size()
-                            if not 0<width<=20000 or not 0<height<=20000: raise ValueError('Unsupported PDF page dimensions.')
-                            with closing(page.render(scale=min(2.5,1600/max(width,height)))) as bitmap:
-                                image=bitmap.to_pil().convert('RGB')
-                                words,source=recognize_words(image)
-                            text=' '.join(str(word.get('text','')) for word in words[:12000]).strip()
-                            if not text: source='scan'
-                        used+=len(text)
-                        if used>100000: raise ValueError('Document exceeds 100,000 characters. Split it into smaller files.')
-                        pages.append({'page':index+1,'text':text,'source':source})
-        finally: PDF_RENDER_LOCK.release()
-    else: raise ValueError('Supported files: PDF, DOCX and TXT.')
-    if sum(len(p['text']) for p in pages)>100000: raise ValueError('Document exceeds 100,000 characters.')
-    for p in pages:
-        p['text']=re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f]','',p['text'])
-    return pages
 
 @app.post('/api/admin/reader/document')
 def teacher_reader_upload():
