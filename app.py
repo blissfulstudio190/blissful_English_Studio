@@ -4066,7 +4066,7 @@ def admin_student_learning():
 def contact_email_address(value):
     if not isinstance(value,str): raise ValueError('Invalid email.')
     value=value.strip().lower()
-    if len(value)>200 or value.endswith('.invalid') or not re.fullmatch(r"[^\s@<>(),;:\\"\[\]]+@[^\s@<>(),;:\\"\[\]]+\.[^\s@<>(),;:\\"\[\]]+",value):
+    if len(value)>200 or value.endswith('.invalid') or not re.fullmatch(r'[A-Za-z0-9.!#$%&*+/=?^_{}|~-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,63}',value):
         raise ValueError('Invalid email.')
     return value
 
