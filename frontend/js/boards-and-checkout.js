@@ -88,7 +88,7 @@ function openSignupLinkPage(){
  // A signup link must never depend on rendering booking or optional workspace widgets.
  try{view('signupPage')}catch(e){
   console.error('Signup navigation failed',e);
-  const sections=['student','teacher','account','myLessons','profile','board','dailyBeatitudes','extras','reviews','moderator','dailyModerator','passes','about','authPage','cart','checkout','guestTrialPage','adminAllNotesPage','adminMaterialsPage','teacherProfile','teacherMessagesPage','accountingPage','studentMaterialsPage','teacherReaderPage'];
+  const sections=['student','teacher','account','myLessons','profile','board','dailyBeatitudes','extras','reviews','moderator','dailyModerator','passes','about','authPage','cart','checkout','orderReceived','guestTrialPage','adminAllNotesPage','adminMaterialsPage','teacherProfile','teacherMessagesPage','accountingPage','studentMaterialsPage','teacherReaderPage'];
   for(const id of sections)document.getElementById(id)?.classList.toggle('hidden',id!=='authPage');
   currentStudioView='signupPage';mode(true);resetPageScroll();
  }
