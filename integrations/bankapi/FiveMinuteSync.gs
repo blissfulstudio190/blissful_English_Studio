@@ -19,18 +19,18 @@ function previewBankDeposits() {
       !((type === "personal" && /^\d{6}$/.test(identity)) ||
         (type === "business" && /^\d{10}$/.test(identity))) || token.length < 32)
       throw new Error("Invalid private properties.");
+    const now = Date.now();
+    if (now < Number(p.getProperty("BANKAPI_NEXT_ALLOWED_MS") || 0)) {
+      Logger.log("Skipped: cooldown");
+      return;
+    }
     const endpoint = "https://blissful-english.onrender.com/api/internal/bankapi/preview";
     const relayHeaders = {Authorization:"Bearer "+token,"X-Booking-Request":"1"};
     const ping = UrlFetchApp.fetch(endpoint,{method:"post",contentType:"application/json",muteHttpExceptions:true,followRedirects:false,headers:relayHeaders,payload:JSON.stringify({operation:"ping"})});
     let capability = {}; try {capability=JSON.parse(ping.getContentText());}catch(_){}
     if(ping.getResponseCode()!==200||capability.ok!==true)throw new Error("Studio relay unavailable: HTTP "+ping.getResponseCode());
     const operation = capability.automatic_enabled===true?"reconcile":"preview";
-    const now = Date.now();
-    if (now < Number(p.getProperty("BANKAPI_NEXT_ALLOWED_MS") || 0)) {
-      Logger.log("Skipped: cooldown");
-      return;
-    }
-    p.setProperty("BANKAPI_NEXT_ALLOWED_MS", String(now + 300000));
+    p.setProperty("BANKAPI_NEXT_ALLOWED_MS", String(Date.now() + 360000));
     const date = t => Utilities.formatDate(new Date(t), "Asia/Seoul", "yyyyMMdd");
     const res = UrlFetchApp.fetch("https://api.bankapi.co.kr/v1/transactions", {
       method: "post", contentType: "application/json", muteHttpExceptions: true,
@@ -46,7 +46,7 @@ function previewBankDeposits() {
     const code = typeof rawCode === "string" && /^[A-Z_]{1,80}$/.test(rawCode) ? rawCode : "UNKNOWN";
     if (status === 429) {
       const header = Object.entries(res.getHeaders()).find(([k]) => k.toLowerCase() === "retry-after");
-      const delay = Math.max(300, Number(data.retryAfterSec) || 0, Number(header?.[1]) || 0);
+      const delay = Math.max(360, Number(data.retryAfterSec) || 0, Number(header?.[1]) || 0);
       p.setProperty("BANKAPI_NEXT_ALLOWED_MS", String(Date.now() + delay * 1000));
       Logger.log("Skipped: BankAPI cooldown");
       return;
@@ -97,8 +97,8 @@ function installFiveMinuteSchedule() {
     if (["previewBankDeposits","testBankAPI","runBankSync","testDepositRead"].includes(trigger.getHandlerFunction()))
       ScriptApp.deleteTrigger(trigger);
   }
-  ScriptApp.newTrigger("previewBankDeposits").timeBased().everyMinutes(5).create();
-  Logger.log("SUCCESS: 5-minute preview schedule installed");
+  ScriptApp.newTrigger("previewBankDeposits").timeBased().everyMinutes(1).create();
+  Logger.log("SUCCESS: 6-minute bank lookup schedule installed");
 }
 function stopFiveMinuteSchedule() {
   for (const trigger of ScriptApp.getProjectTriggers()) {
