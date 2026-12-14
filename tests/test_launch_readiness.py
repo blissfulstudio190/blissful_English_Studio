@@ -405,7 +405,15 @@ class LaunchReadiness(unittest.TestCase):
                     with Image.open(io.BytesIO(response.data)) as icon:
                         self.assertEqual(icon.width,icon.height)
                         self.assertGreaterEqual(icon.width,48)
+        with patch.multiple(s,STAGING=False,REVIEW_MODE=False):
+            browser=client.get('/blissful-bookmark-icon.png')
+            shortcut=client.get('/blissful-studio-icon-192.png')
+            self.assertNotEqual(browser.data,shortcut.data)
+            with Image.open(io.BytesIO(browser.data)) as icon:
+                self.assertEqual(icon.size,(192,192))
+            self.assertEqual(client.get('/apple-touch-icon.png').data,client.get('/blissful-studio-icon-180.png').data)
         with patch.multiple(s,STAGING=True,REVIEW_MODE=False):
+            self.assertEqual(client.get('/blissful-bookmark-icon.png').status_code,401)
             response=client.get('/blissful-studio-icon-192.png')
             self.assertEqual(response.status_code,401)
             self.assertIn('noindex',response.headers.get('X-Robots-Tag',''))
