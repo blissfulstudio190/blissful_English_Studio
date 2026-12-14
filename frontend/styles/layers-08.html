@@ -520,7 +520,7 @@ button.compact-action,.bank-depositor-edit button{min-height:32px!important;heig
 .note-draft-history[open]{display:flex;gap:5px;align-items:center;flex-wrap:wrap}
 .note-draft-history select{width:auto;max-width:100%;font-size:12px;padding:4px}
 [data-calendar-subscribe][hidden]{display:none!important}
-#mobileNav{grid-template-columns:repeat(4,minmax(0,1fr))!important}
+@media(max-width:780px){body.mobile-menu-active:is(.mobile-member,.mobile-visitor) #mobileNav:not([hidden]){grid-template-columns:minmax(0,1fr)!important}}
 #adminStudentDetails .student-identity-info{grid-template-columns:minmax(0,1fr)!important}
 @media(max-width:600px){.note-draft-panel{justify-content:space-between}}
 </style>
