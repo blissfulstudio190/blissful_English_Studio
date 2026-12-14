@@ -342,6 +342,12 @@ function renderCertificate(d,el){
  }else el.append(make('p','certificate-statement','위 수강생이 상기 강좌에 등록하였음을 확인합니다. 발급일 현재 해당 수강권으로 종료된 수업 기록이 없어 출석률은 산정하지 않습니다.'));
  el.append(make('p','certificate-issued','발급일: '+d.issued));
  for(const item of d.issuer||[]){const row=make('div','receipt-line');row.append(make('span','',item.label),make('b','',item.value));el.append(row);}
+ const signature=make('div','certificate-signature');
+ signature.append(make('span','certificate-signature-label','담당 강사 · Instructor'),make('b','certificate-instructor',d.instructor||'Karen'));
+ const sign=make('span','certificate-signature-script',d.instructor||'Karen');
+ sign.setAttribute('aria-label','강사명 자동 서명 표시: '+(d.instructor||'Karen'));
+ signature.append(sign,make('span','certificate-signature-caption','강사명 자동 서명 · Electronic name signature'));
+ el.append(signature);
  el.append(make('p','receipt-notice','Blissful English Studio 시스템에서 발급한 서류입니다. 수료증 또는 별도 세무 증빙이 아닙니다.'));
 }
 $('#certificateOrder').onchange=syncCertificateKind;
