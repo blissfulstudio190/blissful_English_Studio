@@ -134,6 +134,15 @@ TEACHER_CHANNELS=('email','push','web')
 TEACHER_PREF_KEYS=tuple(k+'_'+ch for k in TEACHER_NOTICE_LABELS for ch in TEACHER_CHANNELS)
 
 
+def new_order_display_number(c,first,last,created):
+    # Human-friendly reference, separate from the payment provider's immutable order ID.
+    initials=''.join(name[0].upper() for name in (str(first or '').strip(),str(last or '').strip()) if name and re.match(r'^[A-Za-z]',name))
+    day=datetime.fromtimestamp(created,KST).strftime('%y%m%d') if created and created>0 else '000000'
+    prefix=(initials or 'BS')+'-'+day+'-'
+    while True:
+        number=prefix+secrets.token_hex(2).upper()
+        if not c.execute('SELECT 1 FROM pass_orders WHERE display_number=?',(number,)).fetchone(): return number
+
 def init_schema(database):
   with db(database) as c:
     accounting.init(c)
@@ -200,10 +209,13 @@ def init_schema(database):
     c.execute("""CREATE TABLE IF NOT EXISTS pass_orders(id TEXT PRIMARY KEY,student_id TEXT NOT NULL,duration INTEGER NOT NULL,quantity INTEGER NOT NULL,remaining INTEGER NOT NULL DEFAULT 0,amount INTEGER NOT NULL,status TEXT NOT NULL,customerKey TEXT,paymentKey TEXT,created REAL NOT NULL)""")
     if 'pass_allocations' not in [r['name'] for r in c.execute('PRAGMA table_info(bookings)')]: c.execute('ALTER TABLE bookings ADD COLUMN pass_allocations TEXT')
     if 'expires_at' not in [r['name'] for r in c.execute('PRAGMA table_info(pass_orders)')]: c.execute('ALTER TABLE pass_orders ADD COLUMN expires_at REAL')
-    for name in ('bank_depositor','bank_reference','payment_method'):
+    for name in ('bank_depositor','bank_reference','payment_method','display_number'):
         if name not in [r['name'] for r in c.execute('PRAGMA table_info(pass_orders)')]:
             c.execute('ALTER TABLE pass_orders ADD COLUMN '+name+' TEXT')
     c.execute("CREATE UNIQUE INDEX IF NOT EXISTS bank_reference_unique ON pass_orders(bank_reference) WHERE bank_reference IS NOT NULL")
+    c.execute("CREATE UNIQUE INDEX IF NOT EXISTS pass_display_number_unique ON pass_orders(display_number) WHERE display_number IS NOT NULL")
+    for r in c.execute("SELECT p.id,p.created,s.english_first_name,s.english_last_name FROM pass_orders p LEFT JOIN students s ON s.id=p.student_id WHERE p.amount>0 AND p.display_number IS NULL ORDER BY p.created,p.id").fetchall():
+        c.execute('UPDATE pass_orders SET display_number=? WHERE id=?',(new_order_display_number(c,r['english_first_name'],r['english_last_name'],r['created']),r['id']))
     c.execute('CREATE INDEX IF NOT EXISTS pass_owner ON pass_orders(student_id,duration,status)')
     c.execute('''CREATE TABLE IF NOT EXISTS pass_refund_events(id INTEGER PRIMARY KEY AUTOINCREMENT,order_id TEXT NOT NULL,action TEXT NOT NULL,amount INTEGER NOT NULL DEFAULT 0,remaining REAL NOT NULL,reason TEXT NOT NULL,reference TEXT NOT NULL DEFAULT '',created REAL NOT NULL,prior_status TEXT NOT NULL)''')
     c.execute('CREATE INDEX IF NOT EXISTS pass_refund_order ON pass_refund_events(order_id,id DESC)')
@@ -2089,7 +2101,7 @@ def refund_pass(c,r,fraction):
     if left: raise ValueError('Pass balance needs reconciliation. Contact the studio.')
 
 def order_rows(c,ident):
-    return [dict(r) for r in c.execute("SELECT p.id,p.duration,p.quantity,p.remaining,p.amount,p.status,p.created,p.expires_at,p.payment_method,p.bank_depositor,(SELECT paid_at FROM accounting_payments a WHERE a.order_id=p.id) AS paid_at,(SELECT method FROM accounting_payments a WHERE a.order_id=p.id) AS payment_detail,(SELECT live FROM accounting_payments a WHERE a.order_id=p.id) AS payment_live,(SELECT amount FROM pass_refund_events f WHERE f.order_id=p.id AND f.action='complete' ORDER BY f.id DESC LIMIT 1) AS refunded_amount FROM pass_orders p WHERE p.student_id=? ORDER BY p.created DESC",(ident,))]
+    return [dict(r) for r in c.execute("SELECT p.id,p.display_number,p.duration,p.quantity,p.remaining,p.amount,p.status,p.created,p.expires_at,p.payment_method,p.bank_depositor,(SELECT paid_at FROM accounting_payments a WHERE a.order_id=p.id) AS paid_at,(SELECT method FROM accounting_payments a WHERE a.order_id=p.id) AS payment_detail,(SELECT live FROM accounting_payments a WHERE a.order_id=p.id) AS payment_live,(SELECT amount FROM pass_refund_events f WHERE f.order_id=p.id AND f.action='complete' ORDER BY f.id DESC LIMIT 1) AS refunded_amount FROM pass_orders p WHERE p.student_id=? ORDER BY p.created DESC",(ident,))]
 
 @app.get('/api/student/passes')
 def student_passes():
@@ -2146,7 +2158,9 @@ def purchase():
                     c.rollback()
                     if not bank and existing['status']=='pending': return jsonify(id=existing['id'],amount=existing['amount'],status='pending',customerKey=existing['customerKey'])
                     return error('The one-time trial has already been purchased or is under review. Choose a regular lesson bundle.',409)
-            c.execute('INSERT INTO pass_orders(id,student_id,duration,quantity,remaining,amount,status,customerKey,paymentKey,created) VALUES(?,?,?,?,?,?,?,?,?,?)',(ident,account['id'],n,q,0,amount,status,cust,None,now().timestamp()))
+            created=now().timestamp()
+            display_number=new_order_display_number(c,current['english_first_name'],current['english_last_name'],created)
+            c.execute('INSERT INTO pass_orders(id,student_id,duration,quantity,remaining,amount,status,customerKey,paymentKey,created,display_number) VALUES(?,?,?,?,?,?,?,?,?,?,?)',(ident,account['id'],n,q,0,amount,status,cust,None,created,display_number))
             if bank:
                 c.execute("UPDATE pass_orders SET payment_method='bank',bank_depositor=? WHERE id=?",(depositor,ident))
                 c.execute("INSERT OR IGNORE INTO teacher_notice_events VALUES(?,?,?,?,?)",("purchase:bank-request:"+ident,"purchase",account["id"],"입금 확인 요청 · "+str(n)+"분 × "+str(q)+"회 · ₩"+format(amount,",")+" · 입금자 "+depositor,time.time()))
@@ -2377,7 +2391,7 @@ def admin_passes():
     if not auth(): return error('Teacher login required.',401)
     with db() as c: 
         names=admin_student_display_names(c)
-        return jsonify(orders=[dict(r,student_display_name=names.get(r['student_id'],r['name'])) for r in c.execute("SELECT p.id,p.student_id,p.duration,p.quantity,p.remaining,p.amount,p.status,p.created,p.expires_at,p.payment_method,p.bank_depositor,p.bank_reference,s.name,COALESCE(s.guest_contact_email,s.email) AS email,s.username,(SELECT amount FROM pass_refund_events f WHERE f.order_id=p.id AND f.action='complete' ORDER BY f.id DESC LIMIT 1) AS refunded_amount,(SELECT created FROM pass_refund_events f WHERE f.order_id=p.id AND f.action='complete' ORDER BY f.id DESC LIMIT 1) AS refunded_at,(SELECT prior_status FROM pass_refund_events f WHERE f.order_id=p.id AND f.action='hold' ORDER BY f.id DESC LIMIT 1) AS refund_origin FROM pass_orders p JOIN students s ON p.student_id=s.id ORDER BY p.created DESC")])
+        return jsonify(orders=[dict(r,student_display_name=names.get(r['student_id'],r['name'])) for r in c.execute("SELECT p.id,p.display_number,p.student_id,p.duration,p.quantity,p.remaining,p.amount,p.status,p.created,p.expires_at,p.payment_method,p.bank_depositor,p.bank_reference,s.name,COALESCE(s.guest_contact_email,s.email) AS email,s.username,(SELECT amount FROM pass_refund_events f WHERE f.order_id=p.id AND f.action='complete' ORDER BY f.id DESC LIMIT 1) AS refunded_amount,(SELECT created FROM pass_refund_events f WHERE f.order_id=p.id AND f.action='complete' ORDER BY f.id DESC LIMIT 1) AS refunded_at,(SELECT prior_status FROM pass_refund_events f WHERE f.order_id=p.id AND f.action='hold' ORDER BY f.id DESC LIMIT 1) AS refund_origin FROM pass_orders p JOIN students s ON p.student_id=s.id ORDER BY p.created DESC")])
 
 def pass_has_active_booking(c,order):
     # Check split allocations as well as the first order; include in-progress lessons.
