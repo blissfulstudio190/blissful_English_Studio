@@ -1425,9 +1425,9 @@ def headers(resp):
     resp.headers['X-Content-Type-Options']='nosniff';resp.headers['Referrer-Policy']='no-referrer';resp.headers['Cache-Control']='no-store';resp.headers['X-Frame-Options']='SAMEORIGIN' if request.endpoint in ('analytics_frame','studio_shotstack_frame') else 'DENY'
     resp.headers['Permissions-Policy']='camera=(), geolocation=(), microphone=(self)'
     # Only known public branding assets are cacheable; API, HTML and private files remain no-store.
-    if not STAGING and request.method in ('GET','HEAD') and resp.status_code in (200,304) and request.endpoint=='static' and request.view_args and request.view_args.get('filename') in ('top-banner.webp','teacher-karen.webp','blissful-icon-192.png','blissful-icon-512.png','blissful-home-v3-180.png','blissful-home-v3-192.png','blissful-home-v3-512.png','blissful-home-v3-512-maskable.png'):
+    if not STAGING and request.method in ('GET','HEAD') and resp.status_code in (200,304) and request.endpoint=='static' and request.view_args and request.view_args.get('filename') in ('top-banner.webp','teacher-karen.webp','blissful-icon-192.png','blissful-icon-512.png','blissful-home-v3-48.png','blissful-home-v3-180.png','blissful-home-v3-192.png','blissful-home-v3-512.png','blissful-home-v3-512-maskable.png'):
         resp.headers['Cache-Control']='public, max-age=86400'
-    if not STAGING and request.endpoint in ('studio_shortcut_icon','studio_apple_touch_icon','studio_favicon') and request.method in ('GET','HEAD') and resp.status_code in (200,304):
+    if not STAGING and request.endpoint in ('studio_shortcut_icon','studio_home_screen_icon','studio_apple_touch_icon','studio_favicon') and request.method in ('GET','HEAD') and resp.status_code in (200,304):
         resp.headers['Cache-Control']='public, max-age=86400'
     if request.endpoint in ('analytics_frame','studio_shotstack_frame'): resp.headers['Content-Security-Policy']="frame-ancestors 'self'"
     if request.endpoint not in SEO_ENDPOINTS and (request.path != '/' or resp.status_code != 200 or request.args.get('page') or request.args.get('post') or (STAGING and not REVIEW_MODE)):
@@ -1457,8 +1457,11 @@ def review_page():
     return seo_apply_head(page,SEO_TITLE,SEO_DESCRIPTION,'/',kind='home')
 
 @app.route('/')
+@app.route('/home-screen')
 def index():
-    if REVIEW_MODE: return review_page()
+    if REVIEW_MODE:
+        if request.path=='/home-screen': abort(404)
+        return review_page()
     template=Path(app.root_path)/app.static_folder/'index.html'
     if not template.is_file(): template=Path(app.root_path)/'index.html'
     page=template.read_text(encoding='utf-8')
@@ -1466,6 +1469,8 @@ def index():
     # Chrome plain home-screen shortcuts use the document title rather than manifest short_name.
     # Retain the full SEO title in Open Graph, Twitter and structured data.
     page=re.sub(r'<title\b[^>]*>.*?</title>','<title>Blissful English</title>',page,count=1,flags=re.S|re.I)
+    if request.path=='/home-screen':
+        page=page.replace('content="index, follow, max-image-preview:large"','content="noindex, follow"',1)
     return Response(page,mimetype='text/html')
 
 # Reuse the exact studio wordmark from the local banner, without remote assets.
@@ -1496,7 +1501,7 @@ def studio_shortcut_png(size,maskable=False):
     return out.getvalue()
 
 # Versioned, ordinary PNG files for browsers that discover icons without JS.
-SHORTCUT_ICON_VARIANTS={'180':(180,False),'192':(192,False),'512':(512,False),'512-maskable':(512,True)}
+SHORTCUT_ICON_VARIANTS={'48':(48,False),'180':(180,False),'192':(192,False),'512':(512,False),'512-maskable':(512,True)}
 def prepare_studio_shortcut_icons():
     folder=Path(app.static_folder)
     for variant,dimensions in SHORTCUT_ICON_VARIANTS.items():
@@ -1529,6 +1534,10 @@ def studio_shortcut_icon(variant):
     except Exception:
         # Retain a recognizable icon even on a damaged or incomplete deployment.
         return send_from_directory(app.static_folder,'blissful-icon-512.png' if variant.startswith('512') else 'blissful-icon-192.png',mimetype='image/png')
+
+@app.get('/home-screen-icon.png')
+def studio_home_screen_icon():
+    return studio_shortcut_icon('192')
 
 @app.get('/apple-touch-icon.png')
 @app.get('/apple-touch-icon-precomposed.png')
