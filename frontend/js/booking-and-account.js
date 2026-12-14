@@ -171,7 +171,36 @@ function buildOrderReceipt(id,el){
 }
 let previewOrderId=null;
 function viewOrderReceipt(id){if(!buildOrderReceipt(id,$('#receiptPreviewBody')))return;previewOrderId=id;$('#receiptPreviewDialog').showModal()}
-async function printOrder(id){const el=$('#printReceipt');if(!buildOrderReceipt(id,el))return;try{await el.querySelector('.receipt-wordmark').decode()}catch{}const dialog=$('#receiptPreviewDialog'),wasOpen=dialog.open;if(wasOpen)dialog.close();document.body.classList.add('printing-receipt');const originalTitle=document.title;const order=passOrders.find(o=>o.id===id);const name=[student?.english_first_name,student?.english_last_name].filter(Boolean).join('').replace(/[^\p{L}\p{N}'-]/gu,'')||'Student';const stamp=Number(order?.paid_at||order?.created);const day=Number.isFinite(stamp)&&stamp>0?new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(stamp<1e12?stamp*1000:stamp)):today();document.title=name+'-'+day+'-receipt';try{window.print()}finally{document.title=originalTitle;document.body.classList.remove('printing-receipt');el.replaceChildren();el.classList.remove('compact-purchase-receipt');if(wasOpen&&student)dialog.showModal()}}
+function receiptFilename(order){const name=[student?.english_first_name,student?.english_last_name].filter(Boolean).join('').replace(/[^\p{L}\p{N}'-]/gu,'')||'Student';const stamp=Number(order?.paid_at||order?.created);let day=today();if(Number.isFinite(stamp)&&stamp>0){const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(stamp<1e12?stamp*1000:stamp)).map(x=>[x.type,x.value]));day=p.year+'-'+p.month+'-'+p.day;}return name+'-'+day+'-receipt.pdf';}
+function receiptPdfBlob(image,width,height){
+ const enc=new TextEncoder(),parts=[],offsets=[0];let size=0;
+ function add(value){const bytes=typeof value==='string'?enc.encode(value):value;parts.push(bytes);size+=bytes.length;}
+ function obj(n,body){offsets[n]=size;add(n+' 0 obj\n');add(body);add('\nendobj\n');}
+ add('%PDF-1.4\n');
+ obj(1,'<< /Type /Catalog /Pages 2 0 R >>');
+ obj(2,'<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
+ obj(3,'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /XObject << /Receipt 4 0 R >> >> /Contents 5 0 R >>');
+ offsets[4]=size;add('4 0 obj\n<< /Type /XObject /Subtype /Image /Width '+width+' /Height '+height+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+image.length+' >>\nstream\n');add(image);add('\nendstream\nendobj\n');
+ const paint='q\n595 0 0 842 0 0 cm\n/Receipt Do\nQ\n';obj(5,'<< /Length '+enc.encode(paint).length+' >>\nstream\n'+paint+'endstream');
+ const xref=size;add('xref\n0 6\n0000000000 65535 f \n');for(let i=1;i<=5;i++)add(String(offsets[i]).padStart(10,'0')+' 00000 n \n');add('trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n');
+ return new Blob(parts,{type:'application/pdf'});
+}
+async function exportReceiptPDF(el,filename){
+ const cv=document.createElement('canvas'),scale=3;cv.width=595*scale;cv.height=842*scale;const g=cv.getContext('2d');if(!g)throw Error('PDF canvas unavailable');
+ g.scale(scale,scale);g.fillStyle='#fff';g.fillRect(0,0,595,842);const left=64,right=531,w=right-left;
+ const font=(n,bold=false)=>{g.font=(bold?'600 ':'400 ')+n+'px "Noto Sans KR","Malgun Gothic","Apple SD Gothic Neo",Arial,sans-serif';};
+ const text=(s,x,y,n=11,color='#39323d',align='left',bold=false)=>{font(n,bold);g.fillStyle=color;g.textAlign=align;g.textBaseline='top';g.fillText(s,x,y);};
+ const wrap=(s,max)=>{let lines=[],line='';for(const ch of Array.from(String(s||''))){if(g.measureText(line+ch).width>max&&line){lines.push(line);line=ch;}else line+=ch;}if(line)lines.push(line);return lines.length?lines:[''];};
+ let y=52;const logo=el.querySelector('.receipt-wordmark');if(logo?.naturalWidth){const lw=150,lh=lw*logo.naturalHeight/logo.naturalWidth;g.drawImage(logo,(595-lw)/2,y,lw,lh);y+=lh+16;}else{text('Blissful English Studio',297.5,y,17,'#503264','center',true);y+=36;}
+ text(el.querySelector('h1').textContent,297.5,y,17,'#503264','center',true);y+=42;
+ const total=el.querySelector('.receipt-total');g.fillStyle='#eee7f5';g.fillRect(left,y,w,54);text(total.firstElementChild.textContent,left+13,y+19,12,'#665575');text(total.lastElementChild.textContent,right-13,y+14,19,'#503264','right',true);y+=70;
+ for(const row of el.querySelectorAll('.receipt-line:not(.receipt-total)')){const label=row.firstElementChild.textContent,value=row.lastElementChild.textContent;font(11,true);const lines=wrap(value,w-150);text(label,left+3,y+5,11,'#6c6473');lines.forEach((line,i)=>text(line,right-3,y+5+i*16,11,'#302b36','right',true));y+=Math.max(30,lines.length*16+12);g.strokeStyle='#ded8e3';g.lineWidth=.65;g.beginPath();g.moveTo(left,y);g.lineTo(right,y);g.stroke();}
+ y+=18;for(const row of el.querySelectorAll('.receipt-issuer,.receipt-notice')){font(9);for(const line of wrap(row.textContent,w)){text(line,left,y,9,'#665e70');y+=14;}}
+ if(y>806)throw Error('Receipt too long for one page');
+ const jpeg=await new Promise((resolve,reject)=>cv.toBlob(b=>b?resolve(b):reject(Error('PDF image export failed')),'image/jpeg',.94));
+ const blob=receiptPdfBlob(new Uint8Array(await jpeg.arrayBuffer()),cv.width,cv.height),url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download=filename;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+}
+async function printOrder(id){const el=$('#printReceipt');if(!buildOrderReceipt(id,el))return;const order=passOrders.find(o=>o.id===id),owner=student?.id,filename=receiptFilename(order),button=$('#printReceiptPreview');button.disabled=true;try{try{await el.querySelector('.receipt-wordmark').decode()}catch{}if(student?.id!==owner||admin)return;try{await exportReceiptPDF(el,filename);return;}catch{}const dialog=$('#receiptPreviewDialog'),wasOpen=dialog.open,originalTitle=document.title;if(wasOpen)dialog.close();document.title=filename.slice(0,-4);document.body.classList.add('printing-receipt');try{window.print()}finally{document.title=originalTitle;document.body.classList.remove('printing-receipt');if(wasOpen&&student?.id===owner)dialog.showModal()}}finally{button.disabled=false;el.replaceChildren();el.classList.remove('compact-purchase-receipt')}}
 $('#closeReceiptPreview').onclick=()=>$('#receiptPreviewDialog').close();$('#printReceiptPreview').onclick=()=>{if(previewOrderId)printOrder(previewOrderId)};
 
 
