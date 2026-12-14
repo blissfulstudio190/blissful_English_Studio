@@ -10,7 +10,7 @@
   const known = boot?.me && Object.prototype.hasOwnProperty.call(boot.me, 'student');
   const role = known ? (boot.me.student ? 'student' : boot.me.teacher ? 'teacher' : 'guest') : null;
   let pending = false;
-  const isSignIn = () => get('authHeading')?.textContent.trim() === 'Sign in';
+  const isSignIn = () => get('authHeading')?.textContent.trim() === '로그인';
   const setPending = value => { pending = value; window.studioAuthActionPending = value; };
   const status = (id, message) => { const el = get(id); if (el) { el.textContent = message; if (message) el.hidden = false; } };
   const safeRoutes = new Set(['booking','my-lessons','profile','passes','cart','order','order-received','materials']);
@@ -58,7 +58,7 @@
     if (!email || !password) { status('studentError','이메일과 비밀번호를 입력해 주세요.'); return; }
     const rememberEmail = !!get('rememberStudentEmail')?.checked;
     const rememberLogin = !!get('rememberStudentLogin')?.checked;
-    setPending(true); submit.disabled = true; submit.textContent = 'Signing in…';
+    setPending(true); submit.disabled = true; submit.textContent = '로그인 중…';
     status('studentError','');
     try {
       const result = await post('student/login',{email,password,remember_login:rememberLogin});
@@ -75,7 +75,7 @@
       location.replace('/?page=' + (safeRoutes.has(target) ? target : 'booking'));
     } catch (error) {
       status('studentError',error.message);
-      setPending(false); submit.textContent = 'Sign in'; submit.disabled = false;
+      setPending(false); submit.textContent = '로그인'; submit.disabled = false;
     }
   }
   async function findPushSubscription() {
@@ -91,7 +91,7 @@
     if (pending) return;
     setPending(true); button.disabled = true;
     const label = button.querySelector('.header-menu-label');
-    if (label) label.textContent = 'Signing out…';
+    if (label) label.textContent = '로그아웃 중…';
     try {
       const sub = await findPushSubscription();
       const result = await post(kind + '/logout',{push_endpoint:sub?.endpoint || null});
@@ -103,7 +103,7 @@
     } catch (error) {
       alert('로그아웃을 확인하지 못했습니다. ' + error.message);
       setPending(false); button.disabled = false;
-      if (label) label.textContent = 'Sign out';
+      if (label) label.textContent = '로그아웃';
     }
   }
   window.studioIndependentAuth = true;
@@ -144,7 +144,7 @@
       visible('studentNav',role === 'student');
       visible('bookNav',regular);
       visible('profileNav',regular);
-      if(regular && get('bookingGreeting')) get('bookingGreeting').textContent='Hello '+(boot.me.student.name||'')+', Welcome Back!';
+      if(regular && get('bookingGreeting')) get('bookingGreeting').textContent=(boot.me.student.name||'')+'님, 반가워요!';
     }
   }
   if (query().get('page') === 'login' && isSignIn()) recoverLoginForm();

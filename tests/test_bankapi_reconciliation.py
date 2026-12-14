@@ -1,0 +1,102 @@
+"""Exercise the actual relay handler against an isolated SQLite database.
+No network, live database, credentials or payment provider are used.
+Run with python -m unittest discover -s tests -p test_bankapi_reconciliation.py.
+"""
+import ast
+import hashlib
+import hmac
+import os
+import re
+import sqlite3
+import time
+import unicodedata
+import unittest
+from collections import defaultdict
+from contextlib import contextmanager
+from pathlib import Path
+from types import SimpleNamespace
+
+TOKEN = "a" * 64
+
+class BankRelayTests(unittest.TestCase):
+    def setUp(self):
+        self.c = sqlite3.connect(":memory:")
+        self.c.row_factory = sqlite3.Row
+        self.c.executescript("""
+        CREATE TABLE pass_orders(id TEXT PRIMARY KEY,student_id TEXT,duration INTEGER,quantity INTEGER,amount INTEGER,created REAL,bank_depositor TEXT,bank_auto INTEGER,status TEXT,remaining INTEGER DEFAULT 0,expires_at REAL,bank_reference TEXT UNIQUE,payment_method TEXT DEFAULT 'bank');
+        CREATE TABLE accounting_payments(order_id TEXT PRIMARY KEY,paid_at REAL,method TEXT,live INTEGER);
+        CREATE TABLE notices(kind TEXT,object_id TEXT,owner TEXT,UNIQUE(kind,object_id,owner));
+        CREATE TABLE bankapi_sync_state(id INTEGER PRIMARY KEY,checked REAL,mode TEXT,received INTEGER,candidates INTEGER,issued INTEGER);
+        """)
+        self.now = int(time.time())
+        self.payload = {}
+        self.enabled = True
+        self.request = SimpleNamespace(headers={"Authorization":"Bearer "+TOKEN},content_length=1000)
+        @contextmanager
+        def db(_):
+            try:
+                yield self.c
+            finally:
+                if self.c.in_transaction:
+                    self.c.rollback()
+        def notify(c,kind,object_id,owner):
+            c.execute("INSERT INTO notices VALUES(?,?,?)",(kind,object_id,owner))
+        self.ns = dict(os=SimpleNamespace(environ={"BANKAPI_RELAY_TOKEN":TOKEN}),hmac=hmac,hashlib=hashlib,re=re,time=time,unicodedata=unicodedata,defaultdict=defaultdict,
+            BANK_ENABLED=True,PUBLIC=True,STAGING=False,REVIEW_MODE=False,request=self.request,body=lambda:self.payload,db=db,DB="isolated",bank_auto_enabled=lambda:self.enabled,
+            expiry_at=lambda duration,issued,trial,quantity:issued+86400,queue_content_notification=notify,jsonify=lambda **kw:kw,error=lambda msg,status=400:{"status":status,"error":msg})
+        tree=ast.parse((Path(__file__).resolve().parents[1]/"app.py").read_text(encoding="utf-8"))
+        functions=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in {"bankapi_preview","bank_match_name"}]
+        self.assertEqual(len(functions),2)
+        for n in functions: n.decorator_list=[]
+        exec(compile(ast.Module(body=functions,type_ignores=[]),"isolated-app.py","exec"),self.ns)
+    def tearDown(self): self.c.close()
+    def order(self,ident="a",name="김학생",amount=190000,created=None,auto=1,status="bank_pending"):
+        self.c.execute("INSERT INTO pass_orders(id,student_id,duration,quantity,amount,created,bank_depositor,bank_auto,status) VALUES(?,?,?,?,?,?,?,?,?)",(ident,"student-"+ident,50,4,amount,self.now-100 if created is None else created,name,auto,status))
+        self.c.commit()
+    def tx(self,ref="b",name="김학생",amount=190000,stamp=None):
+        name=unicodedata.normalize("NFKC",name).strip()
+        return {"reference":ref*64,"name_digest":hmac.new(TOKEN.encode(),name.encode(),hashlib.sha256).hexdigest(),"amount":amount,"timestamp":self.now-50 if stamp is None else stamp}
+    def run_relay(self,*txs,operation="reconcile"):
+        self.payload={"operation":operation,"deposits":list(txs)}
+        return self.ns["bankapi_preview"]()
+    def count(self,table): return self.c.execute("SELECT COUNT(*) FROM "+table).fetchone()[0]
+    def test_preview_does_not_issue_then_reconcile_once(self):
+        self.order()
+        self.assertEqual(self.run_relay(self.tx(),operation="preview")["issued"],0)
+        self.assertEqual(self.count("accounting_payments"),0)
+        self.assertEqual(self.run_relay(self.tx())["issued"],1)
+        self.assertEqual(self.run_relay(self.tx())["issued"],0)
+        self.assertEqual(self.count("accounting_payments"),1)
+        self.assertEqual(self.count("notices"),1)
+        row=self.c.execute("SELECT status,remaining,bank_reference FROM pass_orders").fetchone()
+        self.assertEqual(tuple(row),("paid",4,"bankapi:"+"b"*64))
+    def test_old_wrong_amount_wrong_name_and_manual_not_issued(self):
+        self.order()
+        for tx in (self.tx(stamp=self.now-200),self.tx(amount=190001),self.tx(name="다른 사람")):
+            self.assertEqual(self.run_relay(tx)["issued"],0)
+        self.c.execute("UPDATE pass_orders SET bank_auto=0");self.c.commit()
+        self.assertEqual(self.run_relay(self.tx())["issued"],0)
+        self.assertEqual(self.count("accounting_payments"),0)
+    def test_ambiguous_orders_and_multiple_deposits(self):
+        self.order();self.order("c",status="paid")
+        self.assertEqual(self.run_relay(self.tx())["issued"],0)
+        self.c.execute("DELETE FROM pass_orders WHERE id='c'");self.c.commit()
+        self.assertEqual(self.run_relay(self.tx(),self.tx("d"))["issued"],0)
+    def test_duplicate_batch_rejected(self):
+        self.order()
+        self.assertEqual(self.run_relay(self.tx(),self.tx())["status"],400)
+        self.assertEqual(self.count("accounting_payments"),0)
+    def test_disabled_and_unauthenticated(self):
+        self.order();self.enabled=False
+        self.assertEqual(self.run_relay(self.tx())["status"],409)
+        self.request.headers={}
+        self.assertEqual(self.run_relay(self.tx(),operation="preview")["status"],403)
+    def test_accounting_failure_rolls_back_issuance(self):
+        self.order()
+        self.c.execute("INSERT INTO accounting_payments VALUES('a',0,'existing',1)");self.c.commit()
+        with self.assertRaises(sqlite3.IntegrityError): self.run_relay(self.tx())
+        self.assertEqual(self.c.execute("SELECT status FROM pass_orders").fetchone()[0],"bank_pending")
+        self.assertEqual(self.count("notices"),0)
+
+if __name__ == "__main__":
+    unittest.main()
