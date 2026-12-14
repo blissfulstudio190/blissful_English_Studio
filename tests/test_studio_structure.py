@@ -118,7 +118,7 @@ class StudioStructure(unittest.TestCase):
 
     def test_mobile_business_details_and_text_only_install(self):
         page=load_studio_page()
-        self.assertIn('grid-template-columns:7em minmax(0,1fr);column-gap:8px',page)
+        self.assertIn('grid-template-columns:6.3em minmax(0,1fr);column-gap:4px',page)
         self.assertIn('overflow-wrap:anywhere;word-break:normal;line-height:inherit',page)
         self.assertIn('color:#fff!important;border:0!important;border-radius:0!important',page)
         self.assertIn('footer .footer-utility>button#installApp .footer-install-icon{display:none}',page)
@@ -133,3 +133,12 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('f.elements.password.required=true',sync)
         self.assertIn('registerMode&&(!signupVerifiedEmail||signupVerifiedEmail!==x.email)',page)
         self.assertIn('id="signupCompletionHint"',page)
+
+    def test_compact_mobile_footer_and_guest_admin_entry(self):
+        page=load_studio_page()
+        self.assertIn('grid-template-columns:minmax(0,1fr) max-content;gap:7px;align-items:start',page)
+        self.assertIn('gap:2px;font-size:9px;line-height:1.4',page)
+        self.assertIn('function canOpenFooterAdmin(){return !student&&!admin&&!config.review&&!publicPage?.review}',page)
+        self.assertIn('nameAdmin.disabled=!canOpenFooterAdmin()',page)
+        self.assertIn('if(!trigger.disabled&&canOpenFooterAdmin())',page)
+        self.assertIn("if(!canOpenFooterAdmin()||$('#viewToggle').disabled)return",page)
