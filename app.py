@@ -1613,7 +1613,9 @@ def headers(resp):
     if not STAGING and request.endpoint in ('studio_shortcut_icon','studio_apple_touch_icon','studio_favicon','studio_footer_wordmark') and request.method in ('GET','HEAD') and resp.status_code in (200,304):
         resp.headers['Cache-Control']='public, max-age=86400'
     if request.endpoint in ('analytics_frame',): resp.headers['Content-Security-Policy']="frame-ancestors 'self'"
-    if request.endpoint not in SEO_ENDPOINTS and (request.path != '/' or resp.status_code != 200 or request.args.get('page') or request.args.get('post') or request.args.get('shortcut')=='1' or (STAGING and not REVIEW_MODE)):
+    # Googlebot-Image may crawl only these fixed public favicon assets; never private staging.
+    public_favicon = (not STAGING or REVIEW_MODE) and request.method in ('GET','HEAD') and resp.status_code in (200,304) and request.path in ('/favicon.ico','/blissful-studio-icon-192.png','/blissful-studio-icon-512.png','/blissful-studio-icon-180.png','/apple-touch-icon.png','/apple-touch-icon-precomposed.png')
+    if not public_favicon and request.endpoint not in SEO_ENDPOINTS and (request.path != '/' or resp.status_code != 200 or request.args.get('page') or request.args.get('post') or request.args.get('shortcut')=='1' or (STAGING and not REVIEW_MODE)):
         resp.headers['X-Robots-Tag']='noindex, nofollow'
     if request.endpoint in SEO_ENDPOINTS and (resp.status_code != 200 or not seo_enabled()):
         resp.headers['X-Robots-Tag']='noindex'
@@ -1688,9 +1690,9 @@ REVIEW_SHORTCUT_HEAD=(
     '<meta name="application-name" content="Blissful Studio">'
     '<meta name="apple-mobile-web-app-title" content="Blissful Studio">'
     '<meta name="theme-color" content="#f6f0fc">'
-    '<link rel="icon" type="image/x-icon" href="/favicon.ico?v=5">'
-    '<link rel="icon" type="image/png" sizes="512x512" href="/blissful-studio-icon-512.png">'
     '<link rel="icon" type="image/png" sizes="192x192" href="/blissful-studio-icon-192.png">'
+    '<link rel="icon" type="image/png" sizes="512x512" href="/blissful-studio-icon-512.png">'
+    '<link rel="icon" type="image/x-icon" href="/favicon.ico">'
     '<link rel="apple-touch-icon" sizes="180x180" href="/blissful-studio-icon-180.png">'
     '<link rel="apple-touch-icon" sizes="192x192" href="/blissful-studio-icon-192.png">'
 )
@@ -3565,6 +3567,8 @@ def dispatch_notifications():
 
 # Public, server-rendered search pages. Do not expose staging APIs or reviewer data.
 SEO_ENDPOINTS = frozenset(('seo_sitemap','seo_robots','seo_rss','seo_archive','seo_article','seo_about'))
+SEO_SITE_NAME = '블리스풀 영어 스튜디오 Blissful English Studio'
+SEO_SITE_ALTERNATE_NAMES = ['Blissful English Studio', '블리스풀 영어 스튜디오', '블리스풀 스튜디오']
 SEO_TITLE = '영어로 소통하는 즐거움 블리스풀 스튜디오'
 SEO_DESCRIPTION = '억지로 공부하는 영어가 아닌, 즐거운 일상의 대화로 만나는 영어. 편안한 분위기 속에서 자신의 생각과 마음을 자유롭게 표현해 보세요. 맞춤형 1:1 영어회화, 비즈니스 영어, 오픽, 토익스피킹, 영어 원서 읽기. 영등포구청역·방배동 대면 수업 및 온라인 영어회화.'
 SEO_SECTIONS = {'beatitudes':'The Beatitudes','student-board':'Student Board'}
@@ -3618,7 +3622,7 @@ def seo_apply_head(page,title,description,path,kind='page',post=None):
     def meta(key,value,property=False): return '<meta '+('property' if property else 'name')+'="'+e(key,quote=True)+'" content="'+e(str(value),quote=True)+'">'
     tags=[meta('description',description),'<link rel="canonical" href="'+e(url,quote=True)+'">',
           meta('robots','index, follow, max-image-preview:large' if seo_enabled() else 'noindex, nofollow'),
-          meta('og:type','article' if post else 'website',True),meta('og:site_name','Blissful English Studio',True),
+          meta('og:type','article' if post else 'website',True),meta('og:site_name',SEO_SITE_NAME,True),
           meta('og:locale','ko_KR',True),meta('og:title',title,True),meta('og:description',description,True),meta('og:url',url,True),
           meta('twitter:card','summary'),meta('twitter:title',title),meta('twitter:description',description)]
     # The banner is representative of the studio, not each independent article.
@@ -3631,7 +3635,7 @@ def seo_apply_head(page,title,description,path,kind='page',post=None):
     if seo_enabled():
         if kind in ('home','about'):
             graph.append(seo_business_schema())
-            graph.append({'@type':'WebSite','@id':origin+'/#website','name':'Blissful English Studio','alternateName':'블리스풀 스튜디오','url':origin+'/','inLanguage':'ko','publisher':{'@id':origin+'/#studio'}})
+            graph.append({'@type':'WebSite','@id':origin+'/#website','name':SEO_SITE_NAME,'alternateName':SEO_SITE_ALTERNATE_NAMES,'url':origin+'/','inLanguage':'ko','publisher':{'@id':origin+'/#studio'}})
         entity={'@type':'AboutPage' if kind=='about' else 'CollectionPage' if kind=='archive' else 'WebPage','@id':url+'#page','url':url,'name':title,'description':description,'inLanguage':'ko'}
         graph.append(entity)
         if kind=='about':

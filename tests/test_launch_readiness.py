@@ -388,6 +388,38 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(r.status_code,302)
             self.assertEqual(r.headers['Location'],'/')
 
+    def test_public_search_favicon(self):
+        import io
+        from PIL import Image
+        s=self.studio
+        client=s.app.test_client()
+        for staging,review in ((False,False),(True,True)):
+            with patch.multiple(s,STAGING=staging,REVIEW_MODE=review,REVIEW_ENABLED=False):
+                root=client.get('/')
+                self.assertEqual(root.status_code,200)
+                self.assertIn('<link rel="icon" type="image/png" sizes="192x192" href="/blissful-studio-icon-192.png">',root.get_data(as_text=True)[:2048])
+                for path in ('/blissful-studio-icon-192.png','/blissful-studio-icon-512.png','/favicon.ico'):
+                    response=client.get(path)
+                    self.assertEqual(response.status_code,200)
+                    self.assertNotIn('noindex',response.headers.get('X-Robots-Tag',''))
+                    with Image.open(io.BytesIO(response.data)) as icon:
+                        self.assertEqual(icon.width,icon.height)
+                        self.assertGreaterEqual(icon.width,48)
+        with patch.multiple(s,STAGING=True,REVIEW_MODE=False):
+            response=client.get('/blissful-studio-icon-192.png')
+            self.assertEqual(response.status_code,401)
+            self.assertIn('noindex',response.headers.get('X-Robots-Tag',''))
+
+    def test_bilingual_search_site_name(self):
+        s=self.studio
+        name='블리스풀 영어 스튜디오 Blissful English Studio'
+        with patch.object(s,'seo_enabled',return_value=True):
+            page=s.seo_apply_head('<html><head><title>Old</title></head><body></body></html>',s.SEO_TITLE,s.SEO_DESCRIPTION,'/',kind='home')
+        self.assertIn('<meta property="og:site_name" content="'+name+'">',page)
+        self.assertIn('"@type":"WebSite","@id":"'+s.seo_origin()+'/#website","name":"'+name+'"',page)
+        self.assertIn('"alternateName":["Blissful English Studio","블리스풀 영어 스튜디오","블리스풀 스튜디오"]',page)
+        self.assertIn('<title>'+s.SEO_TITLE+'</title>',page)
+
     def test_brand_first_home_description_and_about_credentials(self):
         client=self.studio.app.test_client()
         expected='억지로 공부하는 영어가 아닌, 즐거운 일상의 대화로 만나는 영어. 편안한 분위기 속에서 자신의 생각과 마음을 자유롭게 표현해 보세요. 맞춤형 1:1 영어회화, 비즈니스 영어, 오픽, 토익스피킹, 영어 원서 읽기. 영등포구청역·방배동 대면 수업 및 온라인 영어회화.'
