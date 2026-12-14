@@ -324,7 +324,8 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('즐거운 영어의 시작, 수강권을 준비해 주세요.',page)
         self.assertIn('영어로 더 많은 이야기를 나눠요! 수강권을 충전해 주세요.',page)
         self.assertIn("b.onclick=()=>{if(b.disabled)return;chosen=d;render();if(guest())notice()};",page)
-        self.assertIn('await openPassManager();if(student&&!admin&&!editing)purchasePassNotice()',page)
+        self.assertIn('pay.onclick=need?()=>openPassManager():null;',page)
+        self.assertNotIn('await openPassManager();if(student&&!admin&&!editing)purchasePassNotice()',page)
 
     def test_english_names_replace_signup_username_and_have_no_period(self):
         from studio_security import validate_english_name, english_display_name
