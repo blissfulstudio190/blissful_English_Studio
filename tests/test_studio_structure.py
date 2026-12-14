@@ -68,7 +68,10 @@ class StudioStructure(unittest.TestCase):
         self.assertIn("if(local||publicPage){e.preventDefault();openStudentAuth(false);}",page)
         self.assertIn("if(!local&&['loginPage','signupPage'].includes(id))",page)
         self.assertIn("if(location.pathname!==u.pathname||location.search!==u.search)location.assign(u.href)",page)
-        self.assertIn("$('#studentSubmit').disabled=!sessionReady||studentSubmitting",page)
+        self.assertIn("$('#studentSubmit').disabled=!!window.studioAuthActionPending",page)
+        self.assertIn("(!window.studioIndependentAuth||registerMode)&&!sessionReady",page)
+        self.assertIn("event.stopImmediatePropagation()",page)
+        self.assertIn("remember_login:rememberLogin",page)
         self.assertIn("if(!sessionReady){sessionStatus('로그인 상태를 확인하고 있습니다.');return;}",page)
 
     def test_full_page_navigation_does_not_scroll_to_auth_card(self):
