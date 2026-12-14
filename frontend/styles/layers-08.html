@@ -41,7 +41,9 @@ footer .policyLinks a:focus-visible{outline:2px solid #795ca7;outline-offset:2px
 footer .footer-bottom-row{height:0;margin:0;text-align:left}
 footer .footer-bottom-row>button#contactCenterOpen:not([hidden]):not(.hidden){position:fixed!important;z-index:45;left:max(12px,env(safe-area-inset-left,0px));bottom:calc(12px + env(safe-area-inset-bottom,0px));display:inline-flex!important;align-items:center;justify-content:center;gap:5px;width:auto!important;height:44px!important;min-height:44px!important;padding:0 12px!important;margin:0!important;border:1px solid #cbb9e1!important;border-radius:22px!important;background:#e4d8f2!important;color:#604580!important;font-size:12px!important;box-shadow:0 3px 12px #48325f18!important;white-space:nowrap}
 footer .footer-bottom-row>button#contactCenterOpen:hover{background:#d8c6ed!important}
-body.mobile-menu-active footer .footer-bottom-row>button#contactCenterOpen:not([hidden]):not(.hidden){bottom:calc(78px + env(safe-area-inset-bottom,0px))}
+/* The navigation state class is also present on desktop; reserve the extra space only when the mobile bar can be visible. */
+@media(max-width:780px){body.mobile-menu-active footer .footer-bottom-row>button#contactCenterOpen:not([hidden]):not(.hidden){bottom:calc(78px + env(safe-area-inset-bottom,0px))}}
+@media(min-width:781px){footer .footer-bottom-row>button#contactCenterOpen:not([hidden]):not(.hidden){bottom:8px}}
 body:has(footer #contactCenterOpen:not([hidden])) footer{padding-bottom:64px}
 body.mobile-menu-active:has(footer #contactCenterOpen:not([hidden])) footer{padding-bottom:64px}
 footer button:is(#contactCenterOpen,#installApp,.business-name-admin):focus-visible{outline:2px solid #795ca7;outline-offset:2px}
