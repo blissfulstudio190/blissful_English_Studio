@@ -333,7 +333,7 @@ class LaunchReadiness(unittest.TestCase):
         self.assertIn('href="/blissful-studio.webmanifest"',early)
         self.assertIn('href="/blissful-studio-icon-180.png"',early)
         self.assertIn('href="/blissful-studio-icon-192.png"',early)
-        self.assertIn('href="/blissful-studio-icon-512.png"',early)
+        self.assertIn('href="/blissful-bookmark-icon.png"',early)
         self.assertLess(page.index('rel="manifest"'),page.index('<style>'))
         self.assertLess(page.index('rel="manifest"'),page.index('<script'))
         self.assertNotIn("beforeinstallprompt',e=>e.preventDefault()",page)
@@ -397,8 +397,8 @@ class LaunchReadiness(unittest.TestCase):
             with patch.multiple(s,STAGING=staging,REVIEW_MODE=review,REVIEW_ENABLED=False):
                 root=client.get('/')
                 self.assertEqual(root.status_code,200)
-                self.assertIn('<link rel="icon" type="image/png" sizes="192x192" href="/blissful-studio-icon-192.png">',root.get_data(as_text=True)[:2048])
-                for path in ('/blissful-studio-icon-192.png','/blissful-studio-icon-512.png','/favicon.ico'):
+                self.assertIn('<link rel="icon" type="image/png" sizes="192x192" href="/blissful-bookmark-icon.png">',root.get_data(as_text=True)[:2048])
+                for path in ('/blissful-studio-icon-192.png','/blissful-studio-icon-512.png','/favicon.ico','/blissful-bookmark-icon.png'):
                     response=client.get(path)
                     self.assertEqual(response.status_code,200)
                     self.assertNotIn('noindex',response.headers.get('X-Robots-Tag',''))
