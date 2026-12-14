@@ -301,3 +301,24 @@ body[data-studio-session-role="teacher"]>header>nav.header-nav #teacherLogout .h
  #printReceipt.study-certificate .receipt-notice{font-size:8pt;margin-top:5px}
 }
 </style>
+
+<style id="compact-purchase-receipt-style">
+#receiptPreviewDialog{width:min(94vw,480px);padding:12px 14px}
+#receiptPreviewDialog>.month{margin:0 0 4px}
+#receiptPreviewDialog>.month h2{margin:0;font-size:15px}
+#receiptPreviewBody.compact-purchase-receipt,#printReceipt.compact-purchase-receipt{box-sizing:border-box;background:#fff;color:#29252d;padding:10px 14px;font-size:12px;line-height:1.35}
+#receiptPreviewBody.compact-purchase-receipt{margin:5px 0 8px}
+.compact-purchase-receipt .receipt-wordmark{display:block;width:150px;max-width:100%;height:auto;margin:0 auto 3px}
+#receiptPreviewBody.compact-purchase-receipt h1,#printReceipt.compact-purchase-receipt h1{font-size:18px;line-height:1.25;margin:0 0 6px;text-align:center;letter-spacing:0}
+#receiptPreviewBody.compact-purchase-receipt .receipt-line,#printReceipt.compact-purchase-receipt .receipt-line{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:8px;align-items:baseline;padding:4px 0;margin:0;border-bottom:1px solid #e5e1e7;font-size:12px;line-height:1.35;overflow-wrap:anywhere}
+#receiptPreviewBody.compact-purchase-receipt .receipt-line b,#printReceipt.compact-purchase-receipt .receipt-line b{max-width:none;text-align:right}
+#receiptPreviewBody.compact-purchase-receipt .receipt-total,#printReceipt.compact-purchase-receipt .receipt-total{font-size:15px;font-weight:600;border-bottom:0;padding:6px 0 3px}
+.compact-purchase-receipt .receipt-issuer{margin:5px 0 0;font-size:10px;line-height:1.35;overflow-wrap:anywhere}
+#receiptPreviewBody.compact-purchase-receipt .receipt-notice,#printReceipt.compact-purchase-receipt .receipt-notice{margin:3px 0 0;padding:0;border:0;background:none;font-size:10px;line-height:1.35;color:#665e70}
+#receiptPreviewDialog>button{margin:3px 0 0;min-height:32px;padding:5px 10px;font-size:12px}
+@media print{
+ body.printing-receipt #printReceipt.compact-purchase-receipt{width:100%;max-width:115mm;margin:0 auto;padding:0!important}
+ #printReceipt.compact-purchase-receipt .receipt-wordmark{width:40mm}
+ #printReceipt.compact-purchase-receipt .receipt-line{padding:3px 0;break-inside:avoid}
+}
+</style>
