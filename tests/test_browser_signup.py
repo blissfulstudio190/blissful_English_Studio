@@ -51,6 +51,58 @@ class BrowserSignup(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_receipt_preview_matches_one_page_a4_pdf(self):
+        import base64
+        import pypdfium2 as pdfium
+        from studio_page import ROOT
+        source=(ROOT/'frontend/js/booking-and-account.js').read_text(encoding='utf-8')
+        receipt='function receiptOrderDate('+source.split('function receiptOrderDate(',1)[1].split('function requestTestCashReceipt(',1)[0]
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                page=browser.new_page(viewport={'width':390,'height':844},accept_downloads=True)
+                page.set_content('<article id="printReceipt" hidden></article><dialog id="receiptPreviewDialog"><article id="receiptPreviewBody"></article><button id="closeReceiptPreview">Close</button><button id="printReceiptPreview">PDF</button></dialog>')
+                page.evaluate("""() => {
+                    window.$=s=>document.querySelector(s);
+                    window.make=(tag,cls='',txt='')=>{const e=document.createElement(tag);e.className=cls;e.textContent=txt;return e;};
+                    window.student={id:1,name:'테스트 학생',english_first_name:'Test',english_last_name:'Student'};
+                    window.admin=false;window.config={business:[{label:'상호명',value:'Example Studio'},{label:'사업자등록번호',value:'000-00-00000'}]};
+                    window.passOrders=[{id:'example-order',status:'paid',payment_live:1,amount:190000,duration:50,quantity:4,payment_method:'bank',created:1797292800}];
+                    window.fmt=n=>'₩'+n.toLocaleString('en-US');window.today=()=> '2026-12-15';
+                }""")
+                page.add_script_tag(content=receipt)
+                page.evaluate("viewOrderReceipt('example-order')")
+                preview=page.locator('#receiptPreviewBody canvas')
+                preview.wait_for(state='attached')
+                dimensions=preview.evaluate('c=>[c.width,c.height]')
+                self.assertAlmostEqual(dimensions[0]/dimensions[1],210/297,places=3)
+                jpg=base64.b64decode(preview.evaluate("c=>c.toDataURL('image/jpeg',.97).split(',')[1]"))
+                with page.expect_download() as download:
+                    page.locator('#printReceiptPreview').click()
+                downloaded=download.value
+                self.assertTrue(downloaded.suggested_filename.endswith('-receipt.pdf'))
+                pdf_bytes=Path(downloaded.path()).read_bytes()
+                self.assertIn(jpg,pdf_bytes)
+                pdf=pdfium.PdfDocument(pdf_bytes)
+                try:
+                    self.assertEqual(len(pdf),1)
+                    sheet=pdf[0]
+                    try:
+                        width,height=sheet.get_size()
+                        self.assertAlmostEqual(width*25.4/72,210,places=2)
+                        self.assertAlmostEqual(height*25.4/72,297,places=2)
+                        bitmap=sheet.render(scale=1)
+                        try:
+                            self.assertGreater(bitmap.width,500)
+                        finally:
+                            bitmap.close()
+                    finally:
+                        sheet.close()
+                finally:
+                    pdf.close()
+            finally:
+                browser.close()
+
     def test_signup_email_button_initializes(self):
         with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ,{
             'BOOKING_DB': str(Path(tmp)/'browser.sqlite3'),
