@@ -1123,6 +1123,9 @@ def register():
                 if problem: return invalid('code',problem,403)
             c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version,consented_at,english_last_name,english_first_name,english_middle_initial,birth_date) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',(ident,name,email,phone,hashed,now().timestamp(),1,POLICY_VERSION,time.time(),english_last,english_first,middle,birthday))
             c.execute("UPDATE students SET speech_voice='female2' WHERE id=?",(ident,))
+            # Transactional payment/issuance and upcoming lesson reminders are on by default for new members.
+            # Do not overwrite existing members' saved notification choices.
+            c.execute("UPDATE students SET booking_reminder_email=1,payment_notice_email=1,email_notifications=1 WHERE id=?",(ident,))
             c.execute('UPDATE students SET '+','.join(k+'=CASE WHEN '+k+'_email=1 OR '+k+'_push=1 OR '+k+'_web=1 THEN 1 ELSE 0 END' for k in NOTIFICATION_KINDS)+' WHERE id=?',(ident,))
             if SIGNUP_PHONE_VERIFICATION_REQUIRED:
                 claim_verified_phone(c,ident,phone,name,email)
