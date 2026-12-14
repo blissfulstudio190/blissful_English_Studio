@@ -50,6 +50,15 @@ class LaunchReadiness(unittest.TestCase):
     def post(self, client, path, data):
         return client.post(path, json=data, headers={'X-Booking-Request':'1'})
 
+    def test_content_studio_retired(self):
+        teacher=self.teacher()
+        page=teacher.get('/').get_data(as_text=True)
+        self.assertNotIn('id="contentStudioPage"',page)
+        self.assertNotIn("function socialStudio(",page)
+        self.assertEqual(teacher.get('/studio-advanced-editor').status_code,404)
+        self.assertEqual(teacher.get('/api/admin/content-studio/config').status_code,404)
+        self.assertEqual(self.post(teacher,'/api/admin/content-studio/video',{}).status_code,404)
+
     def test_regular_post_video_and_buffer_visibility(self):
         import base64
         teacher=self.teacher()
@@ -190,7 +199,8 @@ class LaunchReadiness(unittest.TestCase):
             self.assertIn('noindex',shortcut.headers.get('X-Robots-Tag',''))
             self.assertIn('name="robots" content="noindex, nofollow"',shortcut_page)
             self.assertIn('/home-screen"',shortcut_page)
-        self.assertIn('휴대폰 브라우저의 메뉴(⋮) 또는 공유 버튼에서 ‘홈 화면에 추가’를 선택해 주세요. 이름이 다르게 표시되면 Blissful Studio로 변경해 주세요.',page)
+        self.assertIn('휴대폰 브라우저의 메뉴(⋮) 또는 공유 버튼에서 ‘홈 화면에 추가’를 선택해 주세요.',page)
+        self.assertNotIn('이름이 다르게 표시되면 Blissful Studio로 변경해 주세요.',page)
         self.assertNotIn('홈 화면 추가용 페이지',page)
         self.assertIn('<meta name="application-name" content="Blissful Studio">',early)
         self.assertIn('<meta name="apple-mobile-web-app-title" content="Blissful Studio">',early)
