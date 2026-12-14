@@ -74,7 +74,7 @@ class StudioStructure(unittest.TestCase):
         self.assertIn("['config','policies','student/me'].includes(path)", page)
         self.assertIn("myLessons:'my-lessons',profile:'profile',passes:'passes'", page)
         menu=page.split('<nav class="profile-menu"',1)[1].split('</nav>',1)[0]
-        self.assertEqual(re.findall(r'data-profile-pane="([^"]+)"',menu),['history','messages','personal','notifications','voice'])
+        self.assertEqual(re.findall(r'data-profile-pane="([^"]+)"',menu),['history','certificates','messages','personal','notifications','voice'])
         self.assertIn('id="profilePhotoEdit"',page)
         self.assertIn("String(person?.english_first_name||'').trim()",page)
         self.assertIn("fallbackAvatar(el,studentAvatarName(student))",page)
