@@ -38,3 +38,62 @@ class StudioStructure(unittest.TestCase):
         self.assertIn("resetPageScroll()}\n// Localize native", page)
         self.assertNotIn("$('#studentAuthCard').scrollIntoView", page)
         self.assertIn("$('#boardSignIn').onclick=()=>openStudentAuth(false)", page)
+
+    def test_december_availability_and_holidays(self):
+        import json
+        import re
+        from datetime import date, timedelta
+        from studio_schedule import hours, lesson_location, SCHEDULE
+        start = date(2026,12,15)
+        for offset in range(17):
+            d = start + timedelta(days=offset)
+            expected = (1200,1320) if d.day in (18,21,25,28) else (720,960) if d.weekday() in (1,2,3) else (1140,1320) if d.weekday()==5 else (990,1320)
+            self.assertEqual(hours(d), expected)
+            self.assertEqual(lesson_location(d,'in_person'),'yeongdeungpo')
+            self.assertEqual(lesson_location(d,'online'),'online')
+        self.assertEqual(hours(date(2026,12,14)),(720,1320))
+        self.assertEqual(hours(date(2027,1,1)),(840,1320))
+        self.assertEqual(lesson_location(date(2027,1,5),'in_person'),'yeongdeungpo')
+        self.assertEqual(lesson_location(date(2027,2,2),'in_person','bangbae'),'bangbae')
+        self.assertEqual(lesson_location(date(2027,2,3),'in_person','bangbae'),'bangbae')
+        with self.assertRaises(ValueError):
+            lesson_location(date(2026,12,15),'in_person','bangbae')
+        self.assertEqual(SCHEDULE['holidays']['2026-12-25'],'성탄절')
+        self.assertIn('2027-02-09', SCHEDULE['holidays'])
+        page = load_studio_page()
+        embedded = re.search(r'<script type="application/json" id="studioSchedule">(.*?)</script>',page,re.S)
+        self.assertEqual(json.loads(embedded.group(1)), SCHEDULE)
+        self.assertIn('markHoliday(b,d)',page)
+        self.assertNotIn('label.append(calendarAreaTag(date))',page)
+        self.assertNotIn("b.classList.add('lesson-area-day')",page)
+        self.assertIn('markHoliday(label,date)',page)
+
+    def test_january_location_and_block(self):
+        from datetime import date, timedelta
+        from studio_schedule import lesson_location, restricted_location, is_blocked, hours
+        for offset in range(31):
+            day=date(2027,1,1)+timedelta(days=offset)
+            self.assertEqual(restricted_location(day),'yeongdeungpo')
+            self.assertEqual(lesson_location(day,'in_person'),'yeongdeungpo')
+            self.assertEqual(lesson_location(day,'online'),'online')
+            with self.assertRaises(ValueError):
+                lesson_location(day,'in_person','bangbae')
+        self.assertIsNone(restricted_location(date(2027,2,1)))
+        day=date(2027,1,5)
+        self.assertEqual(hours(day),(720,1320))
+        self.assertTrue(is_blocked(day,1140,1190))
+        self.assertTrue(is_blocked(day,1120,1170))
+        self.assertTrue(is_blocked(day,1260,1320))
+        self.assertFalse(is_blocked(day,1090,1140))
+        self.assertFalse(is_blocked(day,1320,1380))
+        self.assertFalse(is_blocked(date(2027,1,6),1140,1190))
+        self.assertIn('restricted=!!restrictedLocation(d)',load_studio_page())
+
+    def test_regular_hours_from_january(self):
+        from datetime import date, timedelta
+        from studio_schedule import hours, SCHEDULE
+        expected=((720,1320),(720,1320),(840,1320),(720,1320),(840,1320),(660,1320),(660,1320))
+        for offset in range(62):
+            day=date(2027,1,1)+timedelta(days=offset)
+            self.assertEqual(hours(day),expected[day.weekday()])
+        self.assertEqual(SCHEDULE['blockedTimes'],{'2027-01-05':[[1140,1320]]})
