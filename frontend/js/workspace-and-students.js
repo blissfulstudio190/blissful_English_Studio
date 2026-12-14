@@ -184,3 +184,6 @@ function activateMyLessonTab(tab,focus=false){if(!canViewMyNotes())return;if(tab
 $('#journeyTab').onclick=()=>activateMyLessonTab('journey');
 $('#vocabTab').onclick=()=>activateMyLessonTab('vocab');
 $('#myLessonTabs').addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes(e.key)||!canViewMyNotes())return;const tabs=myLessonTabsConfig.filter(([,id])=>!$('#'+id).classList.contains('hidden'));const current=tabs.findIndex(([,id])=>id===e.target.id);if(current<0)return;e.preventDefault();const next=e.key==='Home'?0:e.key==='End'?tabs.length-1:(current+(['ArrowLeft','ArrowUp'].includes(e.key)?-1:1)+tabs.length)%tabs.length;activateMyLessonTab(tabs[next][0],true);});
+
+$('#reviewPerksOpen').onclick=()=>$('#reviewPerksDialog').showModal();
+$('#reviewPerksClose').onclick=()=>$('#reviewPerksDialog').close();
