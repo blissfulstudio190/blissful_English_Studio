@@ -423,7 +423,8 @@ def guest_trial_send():
             if purpose=='member' and (not account or account['guest_trial']): return error('회원 로그인 후 이용해 주세요.',403)
             if purpose not in ('guest','signup','member'): return error('Invalid request.')
             binding=account['id'] if purpose=='member' else (grant['digest'] if purpose=='signup' else '')
-        if x.get('consent') is not True or x.get('policy_version')!=POLICY_VERSION: return error('개인정보 처리방침과 이용약관에 동의해 주세요.',403)
+        if x.get('consent') is not True: return jsonify(error='개인정보 처리방침과 이용약관에 동의해 주세요.',field='consent'),403
+        if x.get('policy_version')!=POLICY_VERSION: return jsonify(error='약관 버전이 변경되었습니다. 최신 약관에 다시 동의해 주세요.',field='policy_version'),409
         t=time.time(); challenge=secrets.token_hex(24); code=f'{secrets.randbelow(1000000):06d}'
         with db() as c:
             c.execute('BEGIN IMMEDIATE')
@@ -969,7 +970,8 @@ def member_phone_verify():
     if throttled('member_phone_verify'): return error('잠시 후 다시 시도해 주세요.',429)
     try:
         x=body();phone=trial_phone(x.get('phone',''))
-        if x.get('consent') is not True or x.get('policy_version')!=POLICY_VERSION: return error('약관에 동의해 주세요.',403)
+        if x.get('consent') is not True: return jsonify(error='약관에 동의해 주세요.',field='consent'),403
+        if x.get('policy_version')!=POLICY_VERSION: return jsonify(error='약관 버전이 변경되었습니다. 최신 약관에 다시 동의해 주세요.',field='policy_version'),409
         with db() as c:
             c.execute('BEGIN IMMEDIATE'); account=student(c)
             if not account or account['guest_trial']: return error('회원 로그인 후 이용해 주세요.',403)
