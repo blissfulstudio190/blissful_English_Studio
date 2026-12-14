@@ -30,6 +30,20 @@ class StudioStructure(unittest.TestCase):
         self.assertNotIn('onclick=', clean_rich('<b onclick="bad()">Hello</b>'))
         self.assertEqual(teacher_reader_document(b'Hello', '.txt')[0]['text'], 'Hello')
 
+    def test_session_continuity_source(self):
+        page = load_studio_page()
+        self.assertIn("credentials:'same-origin'", page)
+        self.assertIn("['config','policies','student/me'].includes(path)", page)
+        self.assertIn("myLessons:'my-lessons',profile:'profile',passes:'passes'", page)
+        self.assertIn("view(viewForRoute(new URLSearchParams(location.search).get('page'))||'account',true)", page)
+        self.assertIn("x.owner!==student.id", page)
+        self.assertIn("$('#purchaseAccept').checked=false;$('#bankDepositor').value=student.name||''", page)
+        self.assertIn("if(!restorePolicyCart())restoreStoredCart()", page)
+        self.assertIn("if(!sessionReady){sessionStatus(", page)
+        self.assertIn("로그인 세션이 만료되었습니다.", page)
+        self.assertIn("stay.checked=localStorage.getItem('blissful.stay-signed-in.v1')!=='off'", page)
+        self.assertLess(page.index("let me=await api('student/me')"), page.index("const initialQuery="))
+
     def test_full_page_navigation_does_not_scroll_to_auth_card(self):
         page = load_studio_page()
         self.assertIn("history.scrollRestoration='manual'", page)

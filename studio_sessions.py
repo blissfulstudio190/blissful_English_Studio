@@ -1,12 +1,24 @@
 """Opt-in student persistence without extending administrator or guest sessions."""
 from datetime import datetime, timezone
 import time
+from flask import has_request_context, request
 from flask.sessions import SecureCookieSessionInterface
 from itsdangerous import BadSignature
 
 REMEMBER_SECONDS=30*24*60*60
 
 class StudentRememberSessionInterface(SecureCookieSessionInterface):
+    @staticmethod
+    def review_path():
+        return has_request_context() and (request.path == '/review' or request.path.startswith('/review/'))
+
+    def get_cookie_name(self, app):
+        name = super().get_cookie_name(app)
+        return name + '_review' if self.review_path() else name
+
+    def get_cookie_path(self, app):
+        return '/review' if self.review_path() else super().get_cookie_path(app)
+
     @staticmethod
     def remembered(data):
         ident=data.get('student_id')

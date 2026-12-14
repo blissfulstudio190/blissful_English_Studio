@@ -1850,7 +1850,7 @@ def review_policy(name):
     title=POLICY_TITLES[name]; content=policy_text(name)
     # Only accept known same-site return destinations. Never redirect to supplied external URLs.
     back=request.args.get('return','/')
-    if back not in {p+q for p in ('/','/studio','/review') for q in ('','?page=login','?page=signup','?page=order','?page=cart')}: back='/'
+    if back not in {p+q for p in ('/','/studio','/review') for q in ('','?page=login','?page=signup','?page=order','?page=cart','?page=passes','?page=booking','?page=my-lessons','?page=profile','?page=materials','?page=home')}: back='/'
     if back.startswith('/review') and not REVIEW_ENABLED: back='/'
     navigation=''.join('<a href="/review-policy/'+key+'?return='+escape(back,quote=True)+'"'+(' aria-current="page"' if key==name else '')+'>'+label+'</a>' for key,label in POLICY_TITLES.items())
     details=''.join('<div><b>'+escape(item['label'])+'</b> '+escape(item['value'])+'</div>' for item in public_business_details())
