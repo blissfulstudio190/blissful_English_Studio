@@ -2110,6 +2110,58 @@ def student_passes():
         if not account: return error('Please sign in.',401)
         return jsonify(orders=order_rows(c,account['id']))
 
+def study_certificate_date(stamp):
+    return datetime.fromtimestamp(stamp,KST).date().isoformat()
+
+@app.get('/api/student/certificates')
+def student_certificates():
+    # Only the authenticated member's real production records can be certified.
+    if not PUBLIC or STAGING or REVIEW_MODE or review_request() or session.get('review_scope'):
+        return error('정식 운영에서만 증빙서류를 발급할 수 있습니다.',403)
+    with db(DB) as c:
+        account=student(c)
+        if not account or account['guest_trial']: return error('회원 로그인 후 이용해 주세요.',401)
+        current=now(); today=current.date()
+        orders=[r for r in order_rows(c,account['id']) if r['status']=='paid' and r['amount']>0 and r['payment_live']==1 and r['paid_at'] and r['expires_at'] and r['paid_at']<=current.timestamp() and r['expires_at']>=r['paid_at']]
+        def result(**data):
+            response=jsonify(**data)
+            response.headers['Cache-Control']='private, no-store'
+            return response
+        ident=request.args.get('order','')
+        if not ident:
+            return result(today=today.isoformat(),orders=[dict(id=r['id'],duration=r['duration'],quantity=r['quantity'],start=study_certificate_date(r['paid_at']),end=study_certificate_date(r['expires_at'])) for r in orders])
+        order=next((r for r in orders if r['id']==ident),None)
+        if not order: return error('발급 가능한 결제 완료 수강권을 선택해 주세요.',404)
+        start=study_certificate_date(order['paid_at']); end=study_certificate_date(order['expires_at'])
+        choice=request.args.get('attendance','0')
+        if choice not in ('0','1'): return error('Invalid certificate option.',400)
+        include_attendance=choice=='1'
+        subject_options={'english':'','conversation':'일상 영어회화 (English Conversation)','business':'비즈니스 영어 (Business English)','exam':'공인 영어시험 대비 (English Proficiency Test Preparation)','other':''}
+        subject=request.args.get('subject','english')
+        if subject not in subject_options: return error('수강과목을 선택해 주세요.',400)
+        detail=subject_options[subject]
+        if subject=='other':
+            detail=request.args.get('subject_detail','').strip()
+            if not 1<=len(detail)<=60 or any(unicodedata.category(ch).startswith('C') for ch in detail):
+                return error('영어 수업의 세부 과목을 60자 이내로 입력해 주세요.',400)
+        common=dict(name=account['name'],issued=today.isoformat(),issuer=[item for item in public_business_details() if item['label']!='대표자명'],instructor='Karen',course='영어 (English)',subject_detail=detail,start=start,end=end,duration=order['duration'],quantity=order['quantity'],order=ident,include_attendance=include_attendance)
+        if not include_attendance:
+            return result(**common)
+        lessons=[]
+        for row in c.execute("SELECT date,start,end,duration,status,pass_order,pass_allocations FROM bookings WHERE student_id=? AND date BETWEEN ? AND ? AND status IN ('paid','no_show') ORDER BY date,start,id",(account['id'],start,end)):
+            try:
+                if datetime.fromisoformat(row['date']+'T'+row['end']).replace(tzinfo=KST)>current: continue
+                allocations=json.loads(row['pass_allocations']) if row['pass_allocations'] else [[row['pass_order'],1]]
+                if not isinstance(allocations,list): raise ValueError()
+                share=sum(float(part[1]) for part in allocations if isinstance(part,list) and len(part)==2 and part[0]==ident)
+                if share not in (0.5,1): continue
+            except (ValueError,TypeError,OverflowError): continue
+            lessons.append(dict(date=row['date'],start=row['start'],end=row['end'],duration=row['duration'],attended=row['status']=='paid',share=share))
+        attended=sum(1 for row in lessons if row['attended'])
+        minutes=sum(row['duration'] for row in lessons if row['attended'])
+        return result(**common,scheduled=len(lessons),attended=attended,absent=len(lessons)-attended,minutes=minutes,rate=round(attended*100/len(lessons),1) if lessons else None,split=any(row['share']<1 for row in lessons))
+
+
 @app.post('/api/passes/purchase')
 def purchase():
     # No simulated purchases, including staging and local server development.
