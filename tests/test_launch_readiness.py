@@ -560,5 +560,19 @@ class LaunchReadiness(unittest.TestCase):
         self.assertIn('/api/studio/content-video/<ident>',routes)
         self.assertIn('/api/admin/post-social/publish',routes)
 
+    def test_policy_footer_admin_entry_guest_only(self):
+        guest=self.studio.app.test_client()
+        for policy in ('privacy','terms','refund'):
+            url='/policy/'+policy
+            for client,allowed in ((guest,True),(self.member(),False),(self.teacher(),False)):
+                response=client.get(url)
+                self.assertEqual(response.status_code,200)
+                footer=response.get_data(as_text=True).split('<footer>',1)[1].split('</footer>',1)[0]
+                self.assertEqual('href="/?page=admin"' in footer,allowed)
+                self.assertIn('class="policy-footer-links"',footer)
+            review=guest.get(url+'?return=/review')
+            if self.studio.REVIEW_ENABLED:
+                self.assertNotIn('href="/?page=admin"',review.get_data(as_text=True))
+
 if __name__ == '__main__':
     unittest.main()
