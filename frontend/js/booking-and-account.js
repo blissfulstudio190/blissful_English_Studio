@@ -169,15 +169,15 @@ function buildOrderReceipt(id,el){
  el.append(make('p','receipt-notice',sample?'테스트용이며 결제 증빙으로 사용할 수 없습니다.':Number(r.amount)===1?'실제 1원 결제 확인용 · 실제 수업 예약 불가 · 국세청 현금영수증을 대체하지 않습니다.':'VAT 포함 가격 · 국세청 현금영수증을 대체하지 않습니다.'));
  return true
 }
-let previewOrderId=null;
+let previewOrderId=null,receiptPreviewEpoch=0;
 async function viewOrderReceipt(id){
  const el=$('#receiptPreviewBody'),dialog=$('#receiptPreviewDialog'),owner=student?.id;
  if(!buildOrderReceipt(id,el))return;
- previewOrderId=id;
+ previewOrderId=id;const epoch=++receiptPreviewEpoch;
  if(!dialog.open)dialog.showModal();
  try{
   const canvas=await renderReceiptCanvas(el);
-  if(student?.id!==owner||previewOrderId!==id||!dialog.open||admin)return;
+  if(epoch!==receiptPreviewEpoch||student?.id!==owner||previewOrderId!==id||!dialog.open||admin)return;
   el.append(canvas);el.classList.add('receipt-rendered');
  }catch(e){console.warn('Receipt preview rendering failed',e);}
 }
@@ -245,13 +245,15 @@ async function exportReceiptPDF(el,filename,owner){
  const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download=filename;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
 }
 async function printOrder(id){
+ const button=$('#printReceiptPreview');if(button.disabled||admin)return;
  const el=$('#printReceipt');if(!buildOrderReceipt(id,el))return;
- const order=passOrders.find(o=>o.id===id),owner=student?.id,filename=receiptFilename(order),button=$('#printReceiptPreview');
- if(button.disabled)return;button.disabled=true;
+ const order=passOrders.find(o=>o.id===id),owner=student?.id,filename=receiptFilename(order);
+ button.disabled=true;
  try{await exportReceiptPDF(el,filename,owner);}
  catch(e){if(student?.id===owner&&!admin)alert('영수증 PDF를 생성하지 못했습니다. 다시 시도해 주세요.');}
  finally{button.disabled=false;el.replaceChildren();el.classList.remove('compact-purchase-receipt');}
 }
+$('#receiptPreviewDialog').addEventListener('close',()=>{receiptPreviewEpoch++;previewOrderId=null;$('#receiptPreviewBody').replaceChildren();$('#receiptPreviewBody').classList.remove('receipt-rendered');});
 $('#closeReceiptPreview').onclick=()=>$('#receiptPreviewDialog').close();$('#printReceiptPreview').onclick=()=>{if(previewOrderId)printOrder(previewOrderId)};
 
 
