@@ -568,10 +568,17 @@ def signup_email():
             c.rollback()
             app.logger.warning('Signup email not sent: missing authenticated mail configuration')
             return error('Email verification is not available yet. Contact the studio.',503)
+        # A new verification request replaces any prior proof in this browser.
+        # Registration must always match the newly verified email exactly.
+        old_proof=session.get('signup_proof')
+        if isinstance(old_proof,str):
+            c.execute('DELETE FROM signup_tokens WHERE digest=? AND verified=1',(signup_digest(old_proof),))
         if c.execute('SELECT 1 FROM signup_tokens WHERE email=? AND verified=0 AND issued>?',(email,t-60)).fetchone():
-            c.rollback();app.logger.info('Signup email skipped: resend cooldown');return jsonify(ok=True)
+            c.commit();session.pop('signup_proof',None)
+            app.logger.info('Signup email skipped: resend cooldown');return jsonify(ok=True)
         c.execute('DELETE FROM signup_tokens WHERE email=? AND verified=0',(email,))
         c.execute('INSERT INTO signup_tokens(digest,email,expires,issued,verified,code_digest,code_attempts) VALUES(?,?,?,?,0,?,0)',(digest,email,t+1800,t,signup_code_digest(digest,code)));c.commit()
+    session.pop('signup_proof',None)
     msg=EmailMessage();msg['From']=MAIL_FROM;msg['To']=email;msg['Subject']='[Blissful English Studio] 회원가입 이메일 인증 안내'
     msg.set_content('안녕하세요, 블리스풀 영어 스튜디오입니다.\n\n회원가입을 신청해 주셔서 감사합니다.\n\n이메일 인증번호: '+code+'\n\n회원가입 화면에 위 6자리 인증번호를 입력하거나 아래 링크를 클릭해 주세요.\n\n'+account_email_link('signup',token)+'\n\n인증번호와 링크는 발송 후 30분 동안 유효하며 둘 중 하나만 사용하면 됩니다. 인증번호를 5회 잘못 입력한 경우 새 인증메일을 요청하거나 인증 링크를 이용해 주세요.\n본인이 요청하지 않은 경우 이 메일을 무시해 주세요. 인증번호와 링크를 다른 사람에게 공유하지 마세요.\n\n감사합니다.\nBlissful English Studio')
     if not deliver_email(msg):
