@@ -141,3 +141,34 @@ body:has(#account:not(.hidden)) footer #footerContact:empty{display:none}
 #studentForm .student-login-preferences .tiny{flex-basis:100%;font-size:10px;margin:0;color:var(--muted)}
 #studentForm .student-login-preferences:not(.hidden)+#studentSubmit{margin-top:9px!important}
 </style>
+
+
+<style id="compact-pass-purchase">
+#passPurchaseCard{padding:clamp(14px,2.4vw,24px)}
+#passPurchaseCard .pass-purchase-heading{margin-bottom:6px}
+#passPurchaseCard .pass-purchase-heading h1{font-size:clamp(23px,3.5vw,34px);line-height:1.2}
+#passPurchaseCard>.sub{margin:6px 0 12px!important;font-size:13px;line-height:1.5}
+#passPurchaseCard .pass-purchase-controls{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:12px}
+#passPurchaseCard .pass-purchase-controls>.fields{grid-template-columns:minmax(0,1fr);margin:0}
+#passPurchaseCard .pass-purchase-action{min-width:0}
+#passPurchaseCard .pass-purchase-action .summary{margin:0;padding:0;border:0;gap:6px;align-items:center}
+#passPurchaseCard .pass-purchase-action .total{font-size:clamp(17px,2vw,22px)}
+#passPurchaseCard #bundleValidity{margin:2px 0 6px;font-size:11px;line-height:1.35}
+#passPurchaseCard #buyBundle{width:100%;min-height:42px;margin:0;padding:8px 10px;line-height:1.35}
+#passPurchaseCard #passError:empty{display:none}
+#passPurchaseCard #paymentUnavailable:not(.hidden),#passPurchaseCard #passError:not(:empty){margin:6px 0 0}
+#passPurchaseCard .bundle-visuals{gap:10px;margin:12px 0}
+#passPurchaseCard .bundle-option{padding:12px;min-height:0}
+#passPurchaseCard .bundle-option .pass-blocks{gap:4px;margin:6px 0}
+#passPurchaseCard .bundle-option .pass-block{height:28px;min-height:28px}
+#passPurchaseCard .bundle-option .bundle-price{margin-top:4px}
+#passPurchaseCard .pass-cancellation-notice{margin-top:12px}
+@media(max-width:550px){
+ #passPurchaseCard .pass-purchase-controls{grid-template-columns:minmax(0,1fr);gap:8px}
+ #passPurchaseCard .bundle-visuals{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+ #passPurchaseCard .bundle-option{padding:8px}
+ #passPurchaseCard .bundle-option .pass-blocks{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #passPurchaseCard .bundle-option .pass-block{width:100%;font-size:10px}
+ #passPurchaseCard .bundle-option .tiny{font-size:11px;line-height:1.4}
+}
+</style>
