@@ -331,7 +331,12 @@ async function loadCertificates(){
 function renderCertificate(d,el){
  el.replaceChildren();el.classList.add('study-certificate');
  const include=d.include_attendance===true;
- el.append(make('div','eyebrow','Blissful English Studio'),make('h1','',include?'수강 및 출석확인증':'수강확인증'),make('p','certificate-english',include?'Certificate of Enrollment and Attendance':'Certificate of Enrollment'));
+ const brand=make('div','certificate-brand');
+ const logo=make('img','certificate-brand-logo');
+ logo.alt='';logo.src='/blissful-footer-wordmark.png';logo.decoding='async';
+ logo.addEventListener('error',()=>{logo.hidden=true;},{once:true});
+ brand.append(logo,make('div','certificate-brand-name','Blissful English Studio'));
+ el.append(brand,make('h1','',include?'수강 및 출석확인증':'수강확인증'),make('p','certificate-english',include?'Certificate of Enrollment and Attendance':'Certificate of Enrollment'));
  const rows=[['수강생 성명',d.name],['수강과목',d.course]];
  if(d.subject_detail)rows.push(['세부 과목 (수강생 지정)',d.subject_detail]);
  rows.push(['수강기간 (수강권 유효기간)',d.start+' ~ '+d.end],['등록 수강 횟수',d.duration+'분 × '+d.quantity+'회']);
@@ -370,12 +375,20 @@ $('#certificatePreview').onclick=async()=>{
 };
 $('#certificateClose').onclick=clearCertificatePreview;
 $('#certificateDialog').addEventListener('close',()=>{certificateData=null;certificateOwner=null;$('#certificatePreviewBody').replaceChildren();});
-$('#certificatePrint').onclick=()=>{
+$('#certificatePrint').onclick=async()=>{
  if(!certificateData||!student||student.id!==certificateOwner||admin)return;
- const el=$('#printReceipt');renderCertificate(certificateData,el);
- $('#certificateDialog').close();
- document.body.classList.add('printing-receipt');
- try{window.print()}finally{document.body.classList.remove('printing-receipt');el.replaceChildren();el.classList.remove('study-certificate');}
+ const data=certificateData,owner=certificateOwner,btn=$('#certificatePrint'),el=$('#printReceipt');
+ if(btn.disabled)return;
+ btn.disabled=true;
+ try{
+  renderCertificate(data,el);
+  const logo=el.querySelector('.certificate-brand-logo');
+  if(logo){try{await logo.decode();}catch(e){logo.hidden=true;}}
+  if(certificateData!==data||!student||student.id!==owner||admin||!$('#certificateDialog').open)return;
+  $('#certificateDialog').close();
+  document.body.classList.add('printing-receipt');
+  window.print();
+ }finally{btn.disabled=false;document.body.classList.remove('printing-receipt');el.replaceChildren();el.classList.remove('study-certificate');}
 };
 
 function selectProfilePane(pane){
