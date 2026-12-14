@@ -232,7 +232,7 @@ for(const eventName of ['input','change','reset']) $('#studentForm').addEventLis
  if(eventName==='reset'){for(const field of event.currentTarget.elements) if(field.setCustomValidity) field.setCustomValidity('');}
  else if(event.target.setCustomValidity) event.target.setCustomValidity('');
 });
-let signupVerifiedEmail='',signupWaitingEmail='',signupBusy=false,studentSubmitting=false,signupUsernameBusy=false,signupUsernameEpoch=0,signupLinkBusy=false,signupStatusEpoch=0,signupEmailEdited=false;
+let signupVerifiedEmail=document.getElementById('studentEmail').dataset.verifiedEmail||'',signupWaitingEmail='',signupBusy=false,studentSubmitting=false,signupUsernameBusy=false,signupUsernameEpoch=0,signupLinkBusy=false,signupStatusEpoch=0,signupEmailEdited=false;
 function clearSignupUsernameCheck(){signupUsernameEpoch++;$('#signupUsernameStatus').textContent='';$('#signupUsernameStatus').style.color='';}
 function preventEmailInPublicUsername(){const input=$('#signupPublicUsername');if(input.value.includes('@')){input.value='';clearSignupUsernameCheck();}}
 $('#signupPublicUsername').addEventListener('input',clearSignupUsernameCheck);
