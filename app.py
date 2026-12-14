@@ -1,6 +1,7 @@
 """English lesson booking starter. Run behind HTTPS in production."""
 from io import BytesIO
 import studio_accounting as accounting
+import studio_bank_matching as bank_matching
 from studio_security import password_hash, valid_password, password_matches, validate_username, new_password_error, validate_english_name, english_display_name, validate_middle_initial
 from studio_markup import RichCleaner, clean_rich
 from studio_learning_rules import default_lesson_note_title, GARDEN_LEVELS, GARDEN_GATES, garden_growth_state, tts_word_positions
@@ -203,6 +204,8 @@ def init_schema(database):
     for name in ('bank_depositor','bank_reference','payment_method'):
         if name not in [r['name'] for r in c.execute('PRAGMA table_info(pass_orders)')]:
             c.execute('ALTER TABLE pass_orders ADD COLUMN '+name+' TEXT')
+    if 'bank_auto_eligible' not in [r['name'] for r in c.execute('PRAGMA table_info(pass_orders)')]:
+        c.execute('ALTER TABLE pass_orders ADD COLUMN bank_auto_eligible INTEGER NOT NULL DEFAULT 0')
     c.execute("CREATE UNIQUE INDEX IF NOT EXISTS bank_reference_unique ON pass_orders(bank_reference) WHERE bank_reference IS NOT NULL")
     c.execute('CREATE INDEX IF NOT EXISTS pass_owner ON pass_orders(student_id,duration,status)')
     c.execute('''CREATE TABLE IF NOT EXISTS pass_refund_events(id INTEGER PRIMARY KEY AUTOINCREMENT,order_id TEXT NOT NULL,action TEXT NOT NULL,amount INTEGER NOT NULL DEFAULT 0,remaining REAL NOT NULL,reason TEXT NOT NULL,reference TEXT NOT NULL DEFAULT '',created REAL NOT NULL,prior_status TEXT NOT NULL)''')
@@ -2013,7 +2016,7 @@ body *::placeholder, body input::file-selector-button {
 @app.get('/api/config')
 def config():
     if review_request(): return jsonify(demo=False,test=True,clientKey=REVIEW_CLIENT if REVIEW_CHECKOUT else '',checkoutEnabled=REVIEW_CHECKOUT,emailEnabled=False,public=False,policyVersion=POLICY_VERSION,contact=BUSINESS['BUSINESS_EMAIL'],review=True,business=public_business_details())
-    return jsonify(signupPhoneVerificationRequired=SIGNUP_PHONE_VERIFICATION_REQUIRED,guestTrialEnabled=bool(GUEST_TRIAL_NO_SMS_ENABLED and PUBLIC and not STAGING and not REVIEW_MODE),guestTrialSmsRecovery=GUEST_TRIAL_ENABLED,demo=not real_pass_mode(),test=CLIENT.startswith('test_') and checkout_enabled(),clientKey=CLIENT if checkout_enabled() else '',checkoutEnabled=checkout_enabled(),bankTransferEnabled=bank_enabled(),bankAccount=BANK_ACCOUNT if bank_enabled() else None,emailEnabled=MAIL_READY,notificationsEnabled=notification_ready(),pushEnabled=push_ready(),pushPublicKey=VAPID_PUBLIC if push_ready() else '',public=PUBLIC,policyVersion=POLICY_VERSION,contact=CONTACT,business=public_business_details())
+    return jsonify(signupPhoneVerificationRequired=SIGNUP_PHONE_VERIFICATION_REQUIRED,guestTrialEnabled=bool(GUEST_TRIAL_NO_SMS_ENABLED and PUBLIC and not STAGING and not REVIEW_MODE),guestTrialSmsRecovery=GUEST_TRIAL_ENABLED,demo=not real_pass_mode(),test=CLIENT.startswith('test_') and checkout_enabled(),clientKey=CLIENT if checkout_enabled() else '',checkoutEnabled=checkout_enabled(),bankTransferEnabled=bank_enabled(),bankAutoOrderFirst=bank_enabled() and bank_matching.live_enabled(),bankAccount=BANK_ACCOUNT if bank_enabled() else None,emailEnabled=MAIL_READY,notificationsEnabled=notification_ready(),pushEnabled=push_ready(),pushPublicKey=VAPID_PUBLIC if push_ready() else '',public=PUBLIC,policyVersion=POLICY_VERSION,contact=CONTACT,business=public_business_details())
 # The frontend treats demo=true as a simulated booking, so test API keys must use checkout mode.
 @app.get('/api/slots')
 def get_slots():
@@ -2148,7 +2151,7 @@ def purchase():
                     return error('The one-time trial has already been purchased or is under review. Choose a regular lesson bundle.',409)
             c.execute('INSERT INTO pass_orders(id,student_id,duration,quantity,remaining,amount,status,customerKey,paymentKey,created) VALUES(?,?,?,?,?,?,?,?,?,?)',(ident,account['id'],n,q,0,amount,status,cust,None,now().timestamp()))
             if bank:
-                c.execute("UPDATE pass_orders SET payment_method='bank',bank_depositor=? WHERE id=?",(depositor,ident))
+                c.execute("UPDATE pass_orders SET payment_method='bank',bank_depositor=?,bank_auto_eligible=? WHERE id=?",(depositor,int(bank_matching.live_enabled()),ident))
                 c.execute("INSERT OR IGNORE INTO teacher_notice_events VALUES(?,?,?,?,?)",("purchase:bank-request:"+ident,"purchase",account["id"],"입금 확인 요청 · "+str(n)+"분 × "+str(q)+"회 · ₩"+format(amount,",")+" · 입금자 "+depositor,time.time()))
             c.execute('INSERT INTO purchase_consents VALUES(?,?,?)',(ident,POLICY_VERSION,time.time()));c.commit()
         return jsonify(id=ident,amount=amount,status=status,customerKey=cust,**({'bankAccount':BANK_ACCOUNT} if bank else {}))
@@ -2385,6 +2388,46 @@ def pass_has_active_booking(c,order):
         allocations=json.loads(r['pass_allocations']) if r['pass_allocations'] else [[r['pass_order'],1]]
         if any(oid==order['id'] for oid,_ in allocations): return True
     return False
+
+@app.post('/api/admin/bank-auto-check')
+def bank_auto_check():
+    # A server-side scheduler uses a dedicated secret. No transactions are accepted from browsers.
+    key=os.environ.get('BANK_AUTO_JOB_KEY','')
+    supplied=request.headers.get('Authorization','')
+    if not PUBLIC or STAGING or REVIEW_MODE or review_request() or not BANK_ENABLED or not bank_matching.configured():
+        return error('Not found.',404)
+    if len(key)<32 or not hmac.compare_digest(supplied, 'Bearer '+key):
+        return error('Not permitted.',403)
+    if throttled('bank_auto_check'): return error('Too many requests.',429)
+    current=time.time()
+    # Never fetch the personal account if there are no relevant pending orders.
+    with db(DB) as c:
+        pending=c.execute("SELECT 1 FROM pass_orders WHERE payment_method='bank' AND status='bank_pending' AND created>=? LIMIT 1",(current-bank_matching.WINDOW,)).fetchone()
+    if not pending: return jsonify(ok=True,matched=0,approved=0)
+    try:
+        start=datetime.fromtimestamp(current-bank_matching.WINDOW,KST).strftime('%Y%m%d')
+        end=datetime.fromtimestamp(current,KST).strftime('%Y%m%d')
+        deposits=bank_matching.collect(re.sub(r'[^0-9]','',BANK_ACCOUNT['account']),start,end)
+    except Exception:
+        # Provider errors can contain account details; never send or log raw payloads.
+        return error('Bank collection unavailable. Manual confirmation remains available.',503)
+    with db(DB) as c:
+        c.execute('BEGIN IMMEDIATE')
+        orders=[dict(r) for r in c.execute("SELECT id,student_id,duration,quantity,amount,status,created,bank_depositor,bank_auto_eligible,bank_reference FROM pass_orders WHERE payment_method='bank' AND created>=?",(current-2*bank_matching.WINDOW,))]
+        # Reject future-dated and stale records; retain no unmatched personal transaction data.
+        deposits=[d for d in deposits if current-bank_matching.WINDOW<=d['time']<=current]
+        used={r['bank_reference'] for r in c.execute("SELECT bank_reference FROM pass_orders WHERE bank_reference IS NOT NULL")}
+        pairs=bank_matching.select_matches(orders,deposits,used)
+        approved=0
+        if bank_matching.live_enabled():
+            for r,d in pairs:
+                paid_at=time.time()
+                c.execute("UPDATE pass_orders SET status='paid',remaining=quantity,expires_at=?,bank_reference=? WHERE id=? AND status='bank_pending'",(expiry_at(r['duration'],issued=paid_at,trial=r['quantity']==1,quantity=r['quantity']),d['reference'],r['id']))
+                c.execute("INSERT INTO accounting_payments(order_id,paid_at,method,live) VALUES(?,?,?,1)",(r['id'],d['time'],'Bank transfer'))
+                queue_content_notification(c,'payment_notice',r['id'],owner=r['student_id'])
+                approved+=1
+        c.commit()
+    return jsonify(ok=True,matched=len(pairs),approved=approved)
 
 @app.post('/api/admin/bank-transfer')
 def admin_bank_transfer():
