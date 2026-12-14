@@ -200,3 +200,12 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('background:#e1d0f1!important',style)
         self.assertIn('outline:2px solid #795ca7!important',style)
         self.assertIn('footer .footer-utility>button#installApp:not([hidden]):is(:hover,:focus-visible){background:transparent!important;color:#51346f!important',page)
+
+    def test_signup_payload_explicit_consent_and_policy(self):
+        page=load_studio_page()
+        self.assertIn('function signupRegistrationPayload(form)',page)
+        self.assertIn("consent:f.consent.checked?'on':''",page)
+        self.assertIn('policy_version:config.policyVersion',page)
+        self.assertIn("if(field==='policy_version')",page)
+        self.assertIn('form.elements.consent.checked=false',page)
+        self.assertIn("if(field==='email_verification')",page)
