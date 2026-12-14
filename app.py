@@ -1457,16 +1457,29 @@ def review_page():
     return seo_apply_head(page,SEO_TITLE,SEO_DESCRIPTION,'/',kind='home')
 
 @app.route('/')
+@app.route('/home-screen')
 def index():
-    if REVIEW_MODE: return review_page()
+    if REVIEW_MODE:
+        if request.path=='/home-screen': abort(404)
+        return review_page()
     template=Path(app.root_path)/app.static_folder/'index.html'
     if not template.is_file(): template=Path(app.root_path)/'index.html'
     page=template.read_text(encoding='utf-8')
-    page=seo_apply_head(page,SEO_TITLE,SEO_DESCRIPTION,'/',kind='home')
-    # The regular homepage keeps its original SEO title. Plain browser shortcuts may
-    # use document.title, so provide a dedicated opt-in URL with the short title.
-    if request.args.get('shortcut')=='1':
-        page=re.sub(r'<title\b[^>]*>.*?</title>','<title>Blissful Studio</title>',page,count=1,flags=re.S|re.I)
+    shortcut=request.path=='/home-screen' or request.args.get('shortcut')=='1'
+    # Keep the regular homepage and all public content SEO unchanged. The dedicated
+    # launcher URL serves the real homepage without a redirect and uses a consistent
+    # title in HTML and social metadata; avoid canonicalizing the launcher to the
+    # differently named homepage. It is excluded from indexing and the sitemap.
+    if shortcut:
+        page=seo_apply_head(page,'Blissful Studio',SEO_DESCRIPTION,'/home-screen',kind='home')
+        page=page.replace('name="robots" content="index, follow, max-image-preview:large"','name="robots" content="noindex, nofollow"',1)
+        # Shortcut discovery may scan only the early head; move title/site metadata
+        # ahead of styles and scripts alongside the existing manifest and PNG links.
+        for tag in ('<meta property="og:title" content="Blissful Studio">','<meta name="twitter:title" content="Blissful Studio">'):
+            page=page.replace(tag,'',1)
+            page=page.replace('<script src="/analytics-client.js">',tag+'<script src="/analytics-client.js">',1)
+    else:
+        page=seo_apply_head(page,SEO_TITLE,SEO_DESCRIPTION,'/',kind='home')
     return Response(page,mimetype='text/html')
 
 # Reuse the exact studio wordmark from the local banner, without remote assets.
