@@ -683,6 +683,20 @@ class LaunchReadiness(unittest.TestCase):
         self.assertIn('<section id="authPage">',login)
         self.assertIn('<h1 id="authHeading">Sign in</h1>',login)
 
+    def test_home_calendar_server_current_month(self):
+        from datetime import datetime
+        s=self.studio
+        with patch.object(s,'now',return_value=datetime(2026,12,14,23,55,tzinfo=s.KST)):
+            html=s.app.test_client().get('/').get_data(as_text=True)
+        self.assertIn('<b id="homeMonth">December 2026</b>',html)
+        grid=html.split('id="homeCalendar">',1)[1].split('</div>',1)[0]
+        self.assertEqual(grid.count('<button type="button"'),31)
+        self.assertIn('class="day today active" disabled aria-label="2026-12-14"',grid)
+        self.assertIn('class="day studio-public-holiday" disabled aria-label="2026-12-25"',grid)
+        with patch.object(s,'now',return_value=datetime(2027,1,1,0,1,tzinfo=s.KST)):
+            html=s.app.test_client().get('/').get_data(as_text=True)
+        self.assertIn('<b id="homeMonth">January 2027</b>',html)
+
 if __name__ == '__main__':
     unittest.main()
 
