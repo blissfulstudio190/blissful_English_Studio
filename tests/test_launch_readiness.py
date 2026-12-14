@@ -625,6 +625,8 @@ class LaunchReadiness(unittest.TestCase):
                     self.assertEqual(c.execute('SELECT method,live FROM accounting_payments WHERE order_id=?',(ident,)).fetchone()['live'],1)
                     self.assertEqual(len(s.usable_orders(c,'student_a',25,'paid')),1)
                 receipt=next(r for r in student.get('/api/student/passes').json['orders'] if r['id']==ident)
+                self.assertRegex(receipt['display_number'],r'^[A-Z]{1,2}-[0-9]{6}-[A-F0-9]{4}\Z')
+                self.assertEqual(next(r for r in teacher.get('/api/admin/passes').json['orders'] if r['id']==ident)['display_number'],receipt['display_number'])
                 self.assertEqual(receipt['payment_detail'],'Bank transfer')
                 self.assertEqual(receipt['payment_live'],1)
                 self.assertGreater(receipt['paid_at'],0)
