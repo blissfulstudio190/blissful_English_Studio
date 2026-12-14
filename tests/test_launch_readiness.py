@@ -50,6 +50,40 @@ class LaunchReadiness(unittest.TestCase):
     def post(self, client, path, data):
         return client.post(path, json=data, headers={'X-Booking-Request':'1'})
 
+    def test_student_remember_login_is_opt_in_and_revocable(self):
+        from datetime import datetime, timezone
+        s=self.studio
+        owner='remember_test'
+        email='remember-test@example.invalid'
+        password='SyntheticRemember7!'
+        with s.db() as c:
+            c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',(owner,'Remember test',email,'',s.password_hash(password),time.time(),1,s.POLICY_VERSION))
+        try:
+            with patch.object(s,'throttled',return_value=False):
+                ordinary=s.app.test_client()
+                self.assertEqual(self.post(ordinary,'/api/student/login',{'email':email,'password':password}).status_code,200)
+                self.assertIsNone(ordinary.get_cookie('session').expires)
+                saved=s.app.test_client()
+                self.assertEqual(self.post(saved,'/api/student/login',{'email':email,'password':password,'remember_login':True}).status_code,200)
+                cookie=saved.get_cookie('session')
+                self.assertTrue(cookie.http_only)
+                self.assertGreater((cookie.expires-datetime.now(timezone.utc)).total_seconds(),29*86400)
+                self.assertLessEqual((cookie.expires-datetime.now(timezone.utc)).total_seconds(),30*86400)
+                self.assertEqual(saved.get('/api/student/me').json['student']['id'],owner)
+                with saved.session_transaction() as sess:
+                    self.assertIn('remember_token',sess)
+                    self.assertNotIn(password,str(dict(sess)))
+                # A copied cookie cannot restore access after explicit logout.
+                copied=s.app.test_client()
+                copied.set_cookie('session',cookie.value)
+                self.assertEqual(self.post(saved,'/api/student/logout',{}).status_code,200)
+                self.assertIsNone(copied.get('/api/student/me').json['student'])
+                self.assertEqual(s.app.permanent_session_lifetime.total_seconds(),12*3600)
+        finally:
+            with s.db() as c:
+                c.execute('DELETE FROM student_remember_sessions WHERE student_id=?',(owner,))
+                c.execute('DELETE FROM students WHERE id=?',(owner,))
+
     def test_content_studio_retired(self):
         teacher=self.teacher()
         page=teacher.get('/').get_data(as_text=True)
