@@ -160,6 +160,15 @@ class LaunchReadiness(unittest.TestCase):
         self.assertIsNone(extract(self.studio.app.test_client().get('/'))['me']['student'])
         self.assertEqual(extract(self.member('student_b').get('/'))['me']['student']['id'],'student_b')
 
+    def test_verified_member_direct_route_renders_member_shell(self):
+        member=self.member()
+        for route,section in (('booking','student'),('my-lessons','myLessons'),('profile','profile'),('passes','passes')):
+            page=member.get('/?page='+route).get_data(as_text=True)
+            self.assertIn('<section id="'+section+'">',page)
+            self.assertIn('<section class="hidden" id="account">',page)
+        guest=self.studio.app.test_client().get('/?page=booking').get_data(as_text=True)
+        self.assertIn('<section class="hidden" id="student">',guest)
+
     def test_legacy_remember_deadline_is_shortened_from_original_issue(self):
         from studio_sessions import StudentRememberSessionInterface, REMEMBER_SECONDS, LEGACY_REMEMBER_SECONDS
         issued=int(time.time())-3600
