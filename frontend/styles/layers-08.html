@@ -44,7 +44,7 @@ body:has(footer #contactCenterOpen:not([hidden])) footer{padding-bottom:64px}
 body.mobile-menu-active:has(footer #contactCenterOpen:not([hidden])) footer{padding-bottom:64px}
 footer button:is(#contactCenterOpen,#installApp,.business-name-admin):focus-visible{outline:2px solid #795ca7;outline-offset:2px}
 @media(max-width:760px){
- footer .footer-business-row{grid-template-columns:minmax(0,1fr);gap:8px;align-items:start}
+ footer .footer-business-row{grid-template-columns:minmax(0,1fr);gap:2px;align-items:start}
  footer .business-footer dl{grid-template-columns:minmax(0,1fr);gap:4px;font-size:11px;line-height:1.5}
  footer .business-footer dl>[data-field]{grid-column:1;grid-row:auto;display:grid;grid-template-columns:7em minmax(0,1fr);column-gap:8px;align-items:baseline;min-width:0}
  footer .business-footer dl dt{white-space:nowrap;line-height:inherit}
@@ -57,10 +57,11 @@ footer button:is(#contactCenterOpen,#installApp,.business-name-admin):focus-visi
  footer .business-footer dl>[data-field="전화번호"]{order:4}
  footer .business-footer dl>[data-field="이메일"]{order:5}
  footer .footer-business-row .business-footer{grid-column:1;grid-row:1}
- footer .footer-business-row .policyLinks{grid-column:1;grid-row:2;display:flex!important;flex-flow:row nowrap;align-items:center;justify-content:center;justify-self:stretch;gap:0!important;text-align:center}
- footer .footer-business-row .policyLinks a{display:block;line-height:1.5;padding:4px 8px;margin:0!important;min-height:24px;white-space:nowrap}
+ footer .footer-business-row .policyLinks{grid-column:1;grid-row:2;display:flex!important;flex-flow:row nowrap;flex-wrap:nowrap!important;align-items:center;justify-content:flex-start!important;justify-self:stretch;gap:0!important;text-align:left}
+ footer .footer-business-row .policyLinks a{display:block;line-height:1.5;padding:2px 6px!important;margin:0!important;min-height:20px;white-space:nowrap}
+ footer .footer-business-row .policyLinks a:first-child{padding-left:0!important}
  footer .footer-business-row .policyLinks a+a{border-left:1px solid var(--line)}
  footer .footer-business-row:has(.business-footer.hidden) .policyLinks{grid-row:1}
 }
-@media(max-width:360px){footer .business-footer dl>[data-field]{grid-template-columns:6.6em minmax(0,1fr);column-gap:5px}footer .footer-business-row .policyLinks a{font-size:10px!important;padding:4px 5px}}
+@media(max-width:360px){footer .business-footer dl>[data-field]{grid-template-columns:6.6em minmax(0,1fr);column-gap:5px}footer .footer-business-row .policyLinks a{font-size:10px!important;padding:2px 5px!important}}
 </style>
