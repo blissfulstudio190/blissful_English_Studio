@@ -1,6 +1,6 @@
 
 const withdrawalLabels={schedule:'시간·일정이 맞지 않아요',price:'수강료 부담',goals:'학습 목표 달성 / 수업 종료',lesson:'수업 방식·서비스가 맞지 않아요',personal:'개인 사정',other:'기타',prefer_not:'답변하지 않음'};
-const teacherWithdrawalLabels={schedule:'Scheduling conflict',price:'Cost',goals:'Learning goals met / lessons ended',lesson:'Lesson format or service',personal:'Personal reasons',other:'Other',prefer_not:'Prefer not to answer'};
+const teacherWithdrawalLabels={schedule:'시간 조율 어려움',price:'Cost',goals:'학습 목표 달성 / 수업 종료',lesson:'수업 방식 또는 서비스',personal:'개인적인 사정',other:'Other',prefer_not:'응답하지 않음'};
 const withdrawalDemoKey='blissful-demo-withdrawal-log';
 function localWithdrawals(){try{const rows=JSON.parse(localStorage.getItem(withdrawalDemoKey)||'[]');return rows.filter(r=>Number(r.withdrawn_at)>Date.now()/1000-365*86400)}catch{return []}}
 function saveLocalWithdrawals(rows){localStorage.setItem(withdrawalDemoKey,JSON.stringify(rows))}
