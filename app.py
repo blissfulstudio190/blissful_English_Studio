@@ -3318,7 +3318,7 @@ def seo_apply_head(page,title,description,path,kind='page',post=None):
     def meta(key,value,property=False): return '<meta '+('property' if property else 'name')+'="'+e(key,quote=True)+'" content="'+e(str(value),quote=True)+'">'
     tags=[meta('description',description),'<link rel="canonical" href="'+e(url,quote=True)+'">',
           meta('robots','index, follow, max-image-preview:large' if seo_enabled() else 'noindex, nofollow'),
-          meta('og:type','article' if post else 'website',True),meta('og:site_name','Blissful English Studio',True),
+          meta('og:type','article' if post else 'website',True),meta('og:site_name','Blissful Studio',True),
           meta('og:locale','ko_KR',True),meta('og:title',title,True),meta('og:description',description,True),meta('og:url',url,True),
           meta('twitter:card','summary'),meta('twitter:title',title),meta('twitter:description',description)]
     # The banner is representative of the studio, not each independent article.
@@ -3331,7 +3331,7 @@ def seo_apply_head(page,title,description,path,kind='page',post=None):
     if seo_enabled():
         if kind in ('home','about'):
             graph.append(seo_business_schema())
-            graph.append({'@type':'WebSite','@id':origin+'/#website','name':'Blissful English Studio','alternateName':'블리스풀 스튜디오','url':origin+'/','inLanguage':'ko','publisher':{'@id':origin+'/#studio'}})
+            graph.append({'@type':'WebSite','@id':origin+'/#website','name':'Blissful Studio','alternateName':'블리스풀 스튜디오','url':origin+'/','inLanguage':'ko','publisher':{'@id':origin+'/#studio'}})
         entity={'@type':'AboutPage' if kind=='about' else 'CollectionPage' if kind=='archive' else 'WebPage','@id':url+'#page','url':url,'name':title,'description':description,'inLanguage':'ko'}
         graph.append(entity)
         if kind=='about':
@@ -3411,6 +3411,9 @@ def seo_shared_html(title,description,path,section,ident=None):
     e=escape
     post=dict(rows[0],section=section) if ident is not None else None
     page=seo_apply_head(page,title,description,path,kind='about' if section=='about' else 'article' if post else 'archive',post=post)
+    # Android Chrome shortcuts can use document.title instead of manifest short_name.
+    # Preserve the content-specific SEO metadata and sharing title generated above.
+    page=re.sub(r'<title\b[^>]*>.*?</title>','<title>Blissful Studio</title>',page,count=1,flags=re.S|re.I)
     # Server-rendered visible content and crawlable links remain available without JavaScript.
     page=page.replace('<section class="hidden" id="'+view+'">','<section id="'+view+'">',1)
     if section!='about':

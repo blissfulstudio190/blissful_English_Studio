@@ -188,6 +188,18 @@ class LaunchReadiness(unittest.TestCase):
         self.assertNotIn("beforeinstallprompt',e=>e.preventDefault()",page)
 
 
+    def test_public_pages_shortcut_site_name(self):
+        with patch.object(self.studio,'seo_enabled',return_value=True):
+            client=self.studio.app.test_client()
+            for path in ('/','/public/about','/public/beatitudes','/public/student-board'):
+                response=client.get(path)
+                self.assertEqual(response.status_code,200)
+                page=response.get_data(as_text=True)
+                self.assertIn('<title>Blissful Studio</title>',page[:2048])
+                self.assertIn('name="application-name" content="Blissful Studio"',page[:2048])
+                self.assertIn('property="og:site_name" content="Blissful Studio"',page)
+                self.assertIn('property="og:title"',page)
+
     def test_material_isolation(self):
         c = self.member()
         response = c.get('/api/studio/materials?owner=student_b')
