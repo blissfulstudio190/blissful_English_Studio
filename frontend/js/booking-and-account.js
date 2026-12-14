@@ -331,12 +331,30 @@ async function loadCertificates(){
 function renderCertificate(d,el){
  el.replaceChildren();el.classList.add('study-certificate');
  const include=d.include_attendance===true;
- el.append(make('div','eyebrow','Blissful English Studio'),make('h1','',include?'수강 및 출석확인증':'수강확인증'),make('p','certificate-english',include?'Certificate of Enrollment and Attendance':'Certificate of Enrollment'));
+ const brand=make('div','certificate-brand');
+ const logo=make('img','certificate-brand-logo');
+ logo.alt='';logo.src='/blissful-footer-wordmark.png';logo.decoding='async';
+ logo.addEventListener('error',()=>{logo.hidden=true;},{once:true});
+ brand.append(logo,make('div','certificate-brand-name','Blissful English Studio'));
+ el.append(brand,make('h1','',include?'수강 및 출석확인증':'수강확인증'),make('p','certificate-english',include?'Certificate of Enrollment and Attendance':'Certificate of Enrollment'));
  const rows=[['수강생 성명',d.name],['수강과목',d.course]];
  if(d.subject_detail)rows.push(['세부 과목 (수강생 지정)',d.subject_detail]);
  rows.push(['수강기간 (수강권 유효기간)',d.start+' ~ '+d.end],['등록 수강 횟수',d.duration+'분 × '+d.quantity+'회']);
- if(include)rows.push(['출석 횟수',d.attended+'회'],['결석 횟수',d.absent+'회'],['총 수강시간',d.minutes+'분'+(d.minutes>=60?' ('+Math.floor(d.minutes/60)+'시간'+(d.minutes%60?' '+d.minutes%60+'분':'')+')':'')],['출석률',d.rate==null?'산정 전':d.rate+'%']);
- for(const [label,value] of rows){const row=make('div','receipt-line');row.append(make('span','',label),make('b','',String(value)));el.append(row);}
+ const enrollment=make('section','certificate-enrollment');
+ enrollment.append(make('h2','certificate-section-title','수강 정보'));
+ for(const [label,value] of rows){const row=make('div','receipt-line');row.append(make('span','',label),make('b','',String(value)));enrollment.append(row);}
+ el.append(enrollment);
+ if(include){
+  const attendance=make('section','certificate-attendance');
+  attendance.append(make('h2','certificate-section-title','출석 정보'));
+  const stats=make('div','certificate-stats');
+  for(const [label,value] of [['출석 횟수',d.attended+'회'],['결석 횟수',d.absent+'회'],['출석률',d.rate==null?'산정 전':d.rate+'%']]){
+   const stat=make('div','certificate-stat');stat.append(make('span','',label),make('b','',value));stats.append(stat);
+  }
+  const total=make('div','certificate-total');
+  total.append(make('span','','총 수강시간'),make('b','',d.minutes+'분'+(d.minutes>=60?' ('+Math.floor(d.minutes/60)+'시간'+(d.minutes%60?' '+d.minutes%60+'분':'')+')':'')));
+  attendance.append(stats,total);el.append(attendance);
+ }
  if(include&&d.scheduled>0){
   el.append(make('p','certificate-statement','위 수강생의 수강 등록 및 출석 기록을 확인합니다.'));
   el.append(make('p','receipt-notice','출석률 = 출석 횟수 ÷ (출석 횟수 + 결석 횟수) × 100. 종료된 예약 기준이며 취소·예정 수업은 제외됩니다.'));
@@ -344,14 +362,16 @@ function renderCertificate(d,el){
  }else if(include) el.append(make('p','certificate-statement','위 수강생이 상기 강좌에 등록하였음을 확인합니다. 발급일 현재 해당 수강권으로 종료된 수업 기록이 없어 출석률은 산정하지 않습니다.'));
  else el.append(make('p','certificate-statement','위 수강생이 상기 강좌에 등록하였음을 확인합니다. 본 서류는 출석 여부를 증명하지 않습니다.'));
  el.append(make('p','certificate-issued','발급일: '+d.issued));
- for(const item of d.issuer||[]){const row=make('div','receipt-line');row.append(make('span','',item.label),make('b','',item.value));el.append(row);}
  const signature=make('div','certificate-signature');
  signature.append(make('span','certificate-signature-label','담당 강사 · Instructor'),make('b','certificate-instructor',d.instructor||'Karen'));
  const sign=make('span','certificate-signature-script',d.instructor||'Karen');
  sign.setAttribute('aria-label','강사명 자동 서명 표시: '+(d.instructor||'Karen'));
  signature.append(sign,make('span','certificate-signature-caption','강사명 자동 서명 · Electronic name signature'));
  el.append(signature);
- el.append(make('p','receipt-notice','Blissful English Studio 시스템에서 발급한 서류입니다. 수료증 또는 별도 세무 증빙이 아닙니다.'));
+ const issuer=(d.issuer||[]).filter(item=>['상호명','사업자등록번호','사업장 주소'].includes(item.label));
+ const footer=issuer.map(item=>item.label==='상호명'?item.value:item.label+' '+item.value);
+ footer.push('Blissful English Studio 시스템에서 발급한 서류입니다.');
+ el.append(make('p','certificate-footer-line',footer.join(' · ')));
 }
 $('#certificateOrder').onchange=$('#certificateAttendance').onchange=$('#certificateSubject').onchange=$('#certificateSubjectDetail').oninput=()=>{certificateGeneration++;clearCertificatePreview();syncCertificateKind();};
 $('#certificatePreview').onclick=async()=>{
@@ -370,12 +390,20 @@ $('#certificatePreview').onclick=async()=>{
 };
 $('#certificateClose').onclick=clearCertificatePreview;
 $('#certificateDialog').addEventListener('close',()=>{certificateData=null;certificateOwner=null;$('#certificatePreviewBody').replaceChildren();});
-$('#certificatePrint').onclick=()=>{
+$('#certificatePrint').onclick=async()=>{
  if(!certificateData||!student||student.id!==certificateOwner||admin)return;
- const el=$('#printReceipt');renderCertificate(certificateData,el);
- $('#certificateDialog').close();
- document.body.classList.add('printing-receipt');
- try{window.print()}finally{document.body.classList.remove('printing-receipt');el.replaceChildren();el.classList.remove('study-certificate');}
+ const data=certificateData,owner=certificateOwner,btn=$('#certificatePrint'),el=$('#printReceipt');
+ if(btn.disabled)return;
+ btn.disabled=true;
+ try{
+  renderCertificate(data,el);
+  const logo=el.querySelector('.certificate-brand-logo');
+  if(logo){try{await logo.decode();}catch(e){logo.hidden=true;}}
+  if(certificateData!==data||!student||student.id!==owner||admin||!$('#certificateDialog').open)return;
+  $('#certificateDialog').close();
+  document.body.classList.add('printing-receipt');
+  window.print();
+ }finally{btn.disabled=false;document.body.classList.remove('printing-receipt');el.replaceChildren();el.classList.remove('study-certificate');}
 };
 
 function selectProfilePane(pane){
