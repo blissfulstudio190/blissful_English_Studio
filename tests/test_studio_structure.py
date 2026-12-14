@@ -21,6 +21,18 @@ class StudioStructure(unittest.TestCase):
         self.assertGreater(len(page), len(source))
         self.assertEqual(page, INCLUDE.sub(lambda m: (ROOT / m.group(1)).read_text(encoding='utf-8'), source))
 
+    def test_compact_student_management_navigation(self):
+        page=load_studio_page()
+        self.assertEqual(re.findall(r'data-student-tab="([^"]+)"',page),['overview','booking','manual','lessons','payments','learning','other'])
+        self.assertIn('id="studentManagementName"',page)
+        self.assertIn('id="compact-student-management-style"',page)
+        self.assertIn('rows.slice(page*5,page*5+5)',page)
+        self.assertIn('renderOrders(detail,[r],true)',page)
+        self.assertIn('pageStudentCards(history);pageStudentCards(reservations)',page)
+        self.assertIn('aria-expanded',page)
+        self.assertIn('adminStudentToolsCard',page)
+        self.assertIn('studentManagementOwner!==extraOwner',page)
+
     def test_receipt_business_and_payment_details(self):
         page = load_studio_page()
         receipt = page.split('function buildOrderReceipt(',1)[1].split('let previewOrderId',1)[0]

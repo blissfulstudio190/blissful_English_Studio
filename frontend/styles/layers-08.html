@@ -348,3 +348,53 @@ body[data-studio-session-role="teacher"]>header>nav.header-nav #teacherLogout .h
  #printReceipt.compact-purchase-receipt .receipt-line{padding:3px 0;break-inside:avoid}
 }
 </style>
+
+<style id="compact-student-management-style">
+/* Scoped to administrator-selected student, never the student account UI. */
+#extras[data-student-management] #adminSelectedStudent{display:block;min-width:0}
+#extras[data-student-management] .student-directory-back{margin:0 0 6px}
+#extras[data-student-management] .student-management-header{padding:10px 14px;margin-bottom:8px;background:#fff;border:1px solid #e7dfec;border-radius:12px}
+#studentManagementName{font-size:18px;margin:0 0 8px}
+.student-management-tabs{display:flex;flex-wrap:wrap;gap:5px}
+.student-management-tabs>button{font-size:13px;min-height:32px;line-height:1.3;padding:6px 11px;white-space:nowrap;margin:0;border:1px solid #e0d5e8;background:white;color:#685778;border-radius:8px}
+.student-management-tabs>button[aria-pressed="true"]{background:#e8dff0;color:#503b67;border-color:#cbbbdc;font-weight:600}
+#extras[data-student-management] #adminStudentDetails{padding:12px 14px;margin:0 0 8px;min-width:0}
+#extras[data-student-management] #adminStudentDetails .admin-details-grid{grid-template-columns:minmax(0,1fr);gap:8px;margin:0}
+#extras[data-student-management] #adminStudentDetails .admin-details-grid>.card{grid-column:auto;padding:10px 12px;margin:0;min-width:0}
+#extras[data-student-management] #adminStudentDetails h3{font-size:15px;margin:0 0 6px}
+#extras[data-student-management] #adminStudentDetails .student-identity-grid{gap:8px;margin:0}
+#extras[data-student-management] .student-detail-actions{gap:5px;margin:6px 0}
+#extras[data-student-management] .student-detail-actions button{font-size:12px;padding:5px 9px;min-height:32px}
+.student-quick-summary{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 0}
+.student-quick-summary>span{border:1px solid #dce5d9;background:#eef3eb;color:#526b4d;padding:6px 10px;border-radius:8px;font-size:13px}
+#extras[data-student-management]:not([data-student-management="overview"]) [data-student-pane="overview"],
+#extras[data-student-management]:not([data-student-management="booking"]) [data-student-pane="booking"],
+#extras[data-student-management]:not([data-student-management="lessons"]) [data-student-pane="lessons"],
+#extras[data-student-management]:not([data-student-management="payments"]) [data-student-pane="payments"],
+#extras[data-student-management]:not([data-student-management="learning"]) [data-student-pane="learning"],
+#extras[data-student-management]:not([data-student-management="manual"]) #adminStudentToolsCard,
+#extras[data-student-management]:not([data-student-management="other"]) #adminScheduleBelow,
+#extras[data-student-management]:not([data-student-management="other"]) #extraContent,
+#extras[data-student-management="manual"] #adminStudentDetails,
+#extras[data-student-management="other"] #adminStudentDetails{display:none!important}
+#extras[data-student-management] .student-compact-order-detail[hidden],
+#extras[data-student-management] .student-compact-pager[hidden],
+#extras[data-student-management] .admin-details-grid [hidden]{display:none!important}
+#extras[data-student-management] .student-compact-order-line{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px;padding:7px 0}
+#extras[data-student-management] .student-compact-order{border-bottom:1px solid #e9e4ec}
+#extras[data-student-management] .student-compact-order:last-child{border-bottom:0}
+.student-compact-order-main{display:grid;grid-template-columns:minmax(90px,.65fr) minmax(125px,1fr) minmax(140px,1.2fr);align-items:center;gap:8px;font-size:13px;min-width:0}
+.student-compact-order-main>b{font-size:14px;font-variant-numeric:tabular-nums}
+.student-compact-order-line>button,.student-compact-pager>button{min-height:30px;padding:5px 9px;font-size:12px;margin:0}
+.student-compact-order-detail{background:#faf8fc;border:1px solid #e5dcec;border-radius:8px;padding:8px;margin:0 0 7px}
+#extras[data-student-management] .student-compact-order-detail .admin-row{padding:3px 0;border:0}
+.student-compact-pager{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:7px}
+#extras[data-student-management] .admin-details-grid>.card>.extra-card{padding:7px 9px;margin:5px 0}
+@media(max-width:640px){
+ .student-management-tabs>button{flex:1 0 auto;font-size:12px;padding:5px 7px}
+ #extras[data-student-management] #adminStudentDetails{padding:8px}
+ #extras[data-student-management] #adminStudentDetails .admin-details-grid>.card{padding:8px}
+ .student-compact-order-main{grid-template-columns:1fr;gap:1px;font-size:12px}
+ #extras[data-student-management] .student-compact-order-line{gap:5px}
+}
+</style>
