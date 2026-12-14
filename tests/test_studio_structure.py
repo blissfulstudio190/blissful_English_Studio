@@ -30,6 +30,15 @@ class StudioStructure(unittest.TestCase):
         self.assertNotIn('onclick=', clean_rich('<b onclick="bad()">Hello</b>'))
         self.assertEqual(teacher_reader_document(b'Hello', '.txt')[0]['text'], 'Hello')
 
+    def test_purchase_refresh_restores_route_after_session_check(self):
+        page = load_studio_page()
+        self.assertIn("passes:'passes',cart:'cart',checkout:'order'", page)
+        self.assertIn("passes:'passes',cart:'cart',order:'checkout'", page)
+        self.assertIn("credentials:'same-origin'", page)
+        self.assertIn("['config','policies','student/me'].includes(path)", page)
+        self.assertIn("['passes','cart','order'].includes(requestedPage)?'passes':'student'", page)
+        self.assertLess(page.index("let me=await api('student/me')"), page.index("const requestedPage="))
+
     def test_full_page_navigation_does_not_scroll_to_auth_card(self):
         page = load_studio_page()
         self.assertIn("history.scrollRestoration='manual'", page)
