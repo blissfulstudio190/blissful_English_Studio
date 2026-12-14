@@ -509,14 +509,37 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(s.sync_google_calendar(),{'enabled':False,'synced':0})
             token.assert_not_called()
 
+    def test_english_name_display_allows_duplicates_and_keeps_surname_private(self):
+        s=self.studio
+        owners=('student_a','student_b')
+        try:
+            with patch.object(s,'throttled',return_value=False):
+                for owner in owners:
+                    response=self.post(self.member(owner),'/api/student/english-name',{'english_first_name':'Karen','english_last_name':'Park'})
+                    self.assertEqual(response.status_code,200,response.json)
+                    self.assertEqual(response.json['student']['public_id'],'Karen P')
+                with s.db() as c:
+                    for owner in owners:
+                        c.execute('INSERT INTO board_comments(id,post_id,student_id,name,content,created) VALUES(?,?,?,?,?,?)',('name-test-'+owner,'name-test',owner,'legacy-name','test',time.time()))
+                    rows=s.comment_rows(c,'name-test',None)
+                    self.assertEqual([r['public_id'] for r in rows],['Karen P','Karen P'])
+                    self.assertNotIn('Park',str(rows))
+                    self.assertNotIn('english_last_name',str(rows))
+                self.assertEqual(self.post(s.app.test_client(),'/api/student/english-name',{'english_first_name':'Karen','english_last_name':'Park'}).status_code,403)
+        finally:
+            with s.db() as c:
+                c.execute("DELETE FROM board_comments WHERE post_id='name-test'")
+                for owner in owners:
+                    c.execute('UPDATE students SET english_first_name=NULL,english_last_name=NULL WHERE id=?',(owner,))
+
     def test_registration_field_errors_do_not_expose_values(self):
         s=self.studio
         client=s.app.test_client()
-        reg={'name':'Synthetic Student','email':'validation@example.invalid','phone':'01000000001','password':'Synthetic7!','birth_date':'1990-01-01','username':'validation_test','consent':'on','policy_version':s.POLICY_VERSION}
+        reg={'name':'Synthetic Student','email':'validation@example.invalid','phone':'01000000001','password':'Synthetic7!','birth_date':'1990-01-01','english_first_name':'Karen','english_last_name':'Park','consent':'on','policy_version':s.POLICY_VERSION}
         cases=[('email','invalid','email',400),('consent','','consent',400),
                ('policy_version','old-version','policy_version',409),('name','','name',400),
                ('phone','invalid','phone',400),('birth_date','2099-01-01','birth_date',400),
-               ('username','admin','username',400),('password','weak','password',400)]
+               ('english_first_name','123','english_first_name',400),('english_last_name','','english_last_name',400),('password','weak','password',400)]
         with patch.object(s,'throttled',return_value=False):
             for key,value,field,status in cases:
                 with self.subTest(field=field):
@@ -580,7 +603,7 @@ class LaunchReadiness(unittest.TestCase):
             client=s.app.test_client()
             teacher=self.teacher()
             email='flow@example.invalid'
-            reg={'name':'Flow test','email':email,'phone':'01000000001','password':'Local-regression7!','birth_date':'1990-01-01','username':'flow_test','consent':'on','policy_version':s.POLICY_VERSION}
+            reg={'name':'Flow test','email':email,'phone':'01000000001','password':'Local-regression7!','birth_date':'1990-01-01','english_first_name':'Karen','english_last_name':'Park','consent':'on','policy_version':s.POLICY_VERSION}
             self.assertEqual(self.post(client,'/api/student/register',reg).status_code,403)
             sent=self.post(client,'/api/student/signup-email',{'email':email})
             self.assertEqual(sent.status_code,200,sent.get_data(as_text=True))
@@ -690,7 +713,7 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(client.get('/api/student/signup-status').json['email'],first)
             self.assertEqual(self.post(client,'/api/student/signup-email',{'email':second}).status_code,200)
             self.assertFalse(client.get('/api/student/signup-status').json['verified'])
-            reg={'name':'Email test','email':first,'phone':'01000000002','password':'Local-regression7!','birth_date':'1990-01-01','username':'email_test','consent':'on','policy_version':s.POLICY_VERSION}
+            reg={'name':'Email test','email':first,'phone':'01000000002','password':'Local-regression7!','birth_date':'1990-01-01','english_first_name':'Karen','english_last_name':'Park','consent':'on','policy_version':s.POLICY_VERSION}
             self.assertEqual(self.post(client,'/api/student/register',reg).status_code,403)
             code=re.search(r'이메일 인증번호: ([0-9]{6})',mail.call_args.args[0].get_content()).group(1)
             self.assertEqual(mail.call_args.args[0]['To'],second)
