@@ -16,8 +16,14 @@ def hours(d):
     override = SCHEDULE['overrides'].get(d.isoformat())
     return tuple(override['hours']) if override else WEEKLY_HOURS[d.weekday()]
 
-def lesson_location(d,mode):
+def lesson_location(d,mode,requested=None):
     if mode=='online': return 'online'
     day=date.fromisoformat(str(d))
     override=SCHEDULE['overrides'].get(day.isoformat())
-    return override['location'] if override else SCHEDULE['locations'][day.weekday()]
+    if requested not in (None,'','yeongdeungpo','bangbae'):
+        raise ValueError('수업 장소를 확인해 주세요.')
+    if override:
+        if requested and requested!=override['location']:
+            raise ValueError('해당 날짜에는 영등포 대면 수업만 가능합니다.')
+        return override['location']
+    return requested or 'yeongdeungpo'
