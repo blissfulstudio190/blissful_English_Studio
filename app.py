@@ -1877,6 +1877,17 @@ def get_slots():
                 if not account or not r or r['student_id']!=account['id'] or r['duration']!=n or not changeable(r): return error('This booking cannot be changed.',403)
             times=slots(c,d,n,exclude)
             if exclude: times=[s for s in times if allocations_valid(c,r,d,s)]
+            if not exclude and request.args.get('first_available')=='1':
+                # Look only within the displayed month and the existing 90-day horizon.
+                # Every candidate uses the same real booking/block/lead-time checks.
+                first=d
+                while not times:
+                    candidate=first+timedelta(days=1)
+                    if candidate.month!=d.month or candidate>now().date()+timedelta(days=90):
+                        return jsonify(date=d.isoformat(),slots=[])
+                    first=candidate
+                    times=slots(c,first,n)
+                return jsonify(date=first.isoformat(),slots=times)
             return jsonify(slots=times)
     except (ValueError,TypeError) as e: return error(str(e))
 def changeable(r):
