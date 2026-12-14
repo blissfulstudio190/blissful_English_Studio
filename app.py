@@ -1088,6 +1088,7 @@ def register():
     except ValueError: return invalid('english_first_name','영문 이름(First name)을 올바르게 입력해 주세요.')
     ident=secrets.token_hex(16)
     hashed=password_hash(password)
+    previous_session=dict(session)
     try:
         with db() as c:
             c.execute('BEGIN IMMEDIATE')
@@ -1108,11 +1109,25 @@ def register():
                 claim_verified_phone(c,ident,phone,name,email)
             else:
                 c.execute('UPDATE students SET phone_verified=0 WHERE id=?',(ident,))
-            c.execute('DELETE FROM signup_tokens WHERE email=?',(email,));c.commit()
-    except ValueError as e: return error(str(e),409)
-    except sqlite3.IntegrityError: return error('회원가입을 완료하지 못했습니다. 이미 가입한 계정인지 확인하거나 고객센터로 문의해 주세요.',409)
-    set_student(ident)
-    with db() as c: return jsonify(student=dict(student(c)))
+            c.execute('DELETE FROM signup_tokens WHERE email=?',(email,))
+            set_student(ident)
+            account=student(c)
+            if not account:
+                c.rollback()
+                session.clear();session.update(previous_session)
+                return error('회원가입을 확인하지 못했습니다. 입력 내용을 유지한 채 다시 시도해 주세요.',503)
+            c.commit()
+    except ValueError as e:
+        session.clear();session.update(previous_session)
+        return error(str(e),409)
+    except sqlite3.IntegrityError:
+        session.clear();session.update(previous_session)
+        return error('회원가입을 완료하지 못했습니다. 이미 가입한 계정인지 확인하거나 고객센터로 문의해 주세요.',409)
+    except sqlite3.Error:
+        session.clear();session.update(previous_session)
+        app.logger.warning('Registration transaction failed.')
+        return error('회원가입을 확인하지 못했습니다. 다시 시도해 주세요.',503)
+    return jsonify(student=dict(account))
 
 @app.post('/api/student/login')
 def student_login():
