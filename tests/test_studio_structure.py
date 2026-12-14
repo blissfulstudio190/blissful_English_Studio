@@ -267,3 +267,16 @@ class StudioStructure(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_english_name('name@example.com')
         self.assertIn("api('student/english-name'",page)
+
+    def test_all_views_compact_footer_gap_preserves_header_spacing(self):
+        page=load_studio_page()
+        css=page.split('<style id="all-views-compact-footer-gap">',1)[1].split('</style>',1)[0]
+        self.assertIn('>main.wrap{padding-bottom:2px!important}',css)
+        self.assertIn('#authPage .auth-page{margin-bottom:0!important}',css)
+        self.assertIn('body>footer{padding-top:0!important;margin-top:0!important}',css)
+        self.assertIn('body>footer .footer-home-brand{margin-top:0!important}',css)
+        self.assertIn('padding-bottom:calc(80px + env(safe-area-inset-bottom,0px))!important',css)
+        self.assertNotIn('>main.wrap{padding-top:',css)
+        self.assertNotIn('>header{',css)
+        self.assertNotIn('overflow:hidden',css)
+        self.assertNotIn('#footerHomeNav img{',css)
