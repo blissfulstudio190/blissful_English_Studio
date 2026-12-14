@@ -987,7 +987,8 @@ def student_login():
     x=body();email=str(x.get('email','')).strip().lower();password=x.get('password')
     with db() as c:
         r=c.execute('SELECT * FROM students WHERE email=?',(email,)).fetchone()
-        if not r or r['id'].startswith('trialguest_') or not password_matches(password,r['password_hash']): return error('이메일 또는 비밀번호가 올바르지 않습니다. 아직 가입하지 않으셨다면 먼저 회원가입을 해 주세요.',401)
+        if not r or r['id'].startswith('trialguest_'): return error('없는 아이디입니다. 회원가입 해주세요.',401)
+        if not password_matches(password,r['password_hash']): return error('비밀번호가 올바르지 않습니다.',401)
         if not r['verified']: return error('Please select Create account first and verify your email before signing in.',403)
         set_student(r['id'],r['session_version'])
         return jsonify(student=dict(student(c)))
