@@ -33,6 +33,13 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('adminStudentToolsCard',page)
         self.assertIn('studentManagementOwner!==extraOwner',page)
 
+    def test_paid_one_won_purchase_receipt(self):
+        page=load_studio_page()
+        self.assertIn("if(!teacher&&Number(r.amount)>0&&['demo','paid'].includes(r.status))",page)
+        self.assertIn('1원 결제 테스트 수강권 (실제 수업 예약 불가)',page)
+        self.assertIn('실제 1원 결제 확인용',page)
+        self.assertIn("if(paid&&Number(order.amount)>0)",page)
+
     def test_receipt_business_and_payment_details(self):
         page = load_studio_page()
         receipt = page.split('function buildOrderReceipt(',1)[1].split('let previewOrderId',1)[0]
