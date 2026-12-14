@@ -193,6 +193,9 @@ def init_schema(database):
     c.execute('CREATE INDEX IF NOT EXISTS token_owner ON account_tokens(student_id,purpose)')
     c.execute('CREATE TABLE IF NOT EXISTS referral_codes(student_id TEXT PRIMARY KEY, code TEXT NOT NULL UNIQUE)')
     c.execute('CREATE TABLE IF NOT EXISTS signup_tokens(digest TEXT PRIMARY KEY, email TEXT NOT NULL, expires REAL NOT NULL, issued REAL NOT NULL, verified INTEGER NOT NULL DEFAULT 0)')
+    signup_cols={r['name'] for r in c.execute('PRAGMA table_info(signup_tokens)')}
+    if 'code_digest' not in signup_cols: c.execute('ALTER TABLE signup_tokens ADD COLUMN code_digest TEXT')
+    if 'code_attempts' not in signup_cols: c.execute('ALTER TABLE signup_tokens ADD COLUMN code_attempts INTEGER NOT NULL DEFAULT 0')
     c.execute('CREATE INDEX IF NOT EXISTS signup_email ON signup_tokens(email,verified,issued)')
     c.execute('CREATE TABLE IF NOT EXISTS purchase_consents(order_id TEXT PRIMARY KEY, policy_version TEXT NOT NULL, accepted_at REAL NOT NULL)')
     if 'pass_order' not in [r['name'] for r in c.execute('PRAGMA table_info(bookings)')]: c.execute('ALTER TABLE bookings ADD COLUMN pass_order TEXT')
@@ -549,6 +552,10 @@ def deliver_email(msg):
 def signup_digest(token):
     return hashlib.sha256(token.encode()).hexdigest()
 
+def signup_code_digest(digest, code):
+    return hmac.new(app.secret_key.encode() if isinstance(app.secret_key,str) else app.secret_key,
+                    ('signup-email-code:'+digest+':'+code).encode(),hashlib.sha256).hexdigest()
+
 def signup_grant(c):
     proof=session.get('signup_proof')
     if not isinstance(proof,str): return None
@@ -560,6 +567,7 @@ def signup_email():
     email=str(body().get('email','')).strip().lower()
     if len(email)>200 or not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',email): return error('Enter a valid email address.')
     token=secrets.token_urlsafe(32); digest=signup_digest(token); t=time.time()
+    code=f'{secrets.randbelow(1000000):06d}'
     with db() as c:
         c.execute('BEGIN IMMEDIATE')
         c.execute('DELETE FROM signup_tokens WHERE expires<=?',(t,))
@@ -575,9 +583,9 @@ def signup_email():
         if c.execute('SELECT 1 FROM signup_tokens WHERE email=? AND verified=0 AND issued>?',(email,t-60)).fetchone():
             c.rollback();app.logger.info('Signup email skipped: resend cooldown');return jsonify(ok=True)
         c.execute('DELETE FROM signup_tokens WHERE email=? AND verified=0',(email,))
-        c.execute('INSERT INTO signup_tokens VALUES(?,?,?,?,0)',(digest,email,t+1800,t));c.commit()
+        c.execute('INSERT INTO signup_tokens(digest,email,expires,issued,verified,code_digest,code_attempts) VALUES(?,?,?,?,0,?,0)',(digest,email,t+1800,t,signup_code_digest(digest,code)));c.commit()
     msg=EmailMessage();msg['From']=MAIL_FROM;msg['To']=email;msg['Subject']='[Blissful English Studio] 회원가입 이메일 인증 안내'
-    msg.set_content('안녕하세요, 블리스풀 영어 스튜디오입니다.\n\n회원가입을 신청해 주셔서 감사합니다. 아래 링크를 클릭하여 이메일 인증을 완료한 후 회원가입을 진행해 주세요.\n\n'+account_email_link('signup',token)+'\n\n인증 링크는 발송 후 30분 동안 유효하며 한 번만 사용할 수 있습니다.\n링크가 열리지 않으면 위 주소 전체를 복사하여 브라우저 주소창에 붙여 넣어 주세요.\n본인이 요청하지 않은 경우 이 메일을 무시해 주세요.\n\n감사합니다.\nBlissful English Studio')
+    msg.set_content('안녕하세요, 블리스풀 영어 스튜디오입니다.\n\n회원가입을 신청해 주셔서 감사합니다.\n\n이메일 인증번호: '+code+'\n\n회원가입 화면에 위 6자리 인증번호를 입력하거나 아래 링크를 클릭해 주세요.\n\n'+account_email_link('signup',token)+'\n\n인증번호와 링크는 발송 후 30분 동안 유효하며 둘 중 하나만 사용하면 됩니다. 인증번호를 5회 잘못 입력한 경우 새 인증메일을 요청하거나 인증 링크를 이용해 주세요.\n본인이 요청하지 않은 경우 이 메일을 무시해 주세요. 인증번호와 링크를 다른 사람에게 공유하지 마세요.\n\n감사합니다.\nBlissful English Studio')
     if not deliver_email(msg):
         with db() as c: c.execute('DELETE FROM signup_tokens WHERE digest=?',(digest,))
         return error('Unable to send the verification email. Please try again or contact the studio.',503)
@@ -585,18 +593,33 @@ def signup_email():
 
 @app.post('/api/student/signup-verify')
 def signup_verify():
-    if throttled('signup-verify'): return error('Too many attempts. Try again in five minutes.',429)
-    token=body().get('token')
-    if not isinstance(token,str) or not 30<=len(token)<=100: return error('Invalid verification link.')
+    if throttled('signup-verify'): return error('인증 시도가 너무 많습니다. 5분 후 다시 시도해 주세요.',429)
+    x=body(); token=x.get('token'); code=x.get('code'); email=str(x.get('email','')).strip().lower()
+    by_code=token is None
+    if by_code:
+        if not isinstance(code,str) or not re.fullmatch(r'[0-9]{6}',code) or len(email)>200 or not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',email):
+            return error('이메일과 6자리 인증번호를 확인해 주세요.')
+    elif not isinstance(token,str) or not 30<=len(token)<=100 or code is not None:
+        return error('유효하지 않은 인증 링크입니다.')
     proof=secrets.token_urlsafe(32);t=time.time()
     with db() as c:
         c.execute('BEGIN IMMEDIATE')
-        r=c.execute('SELECT * FROM signup_tokens WHERE digest=? AND verified=0 AND expires>?',(signup_digest(token),t)).fetchone()
-        if not r: c.rollback();return error('This link has expired or was already used. Request a new link.')
+        if by_code:
+            r=c.execute('SELECT * FROM signup_tokens WHERE email=? AND verified=0 AND expires>? ORDER BY issued DESC LIMIT 1',(email,t)).fetchone()
+            if not r or not r['code_digest']:
+                c.rollback();return error('인증번호가 만료되었거나 이미 사용되었습니다. 인증메일을 다시 요청해 주세요.')
+            if r['code_attempts']>=5:
+                c.rollback();return error('인증번호 입력 횟수를 초과했습니다. 새 인증메일을 요청하거나 인증 링크를 이용해 주세요.',429)
+            if not hmac.compare_digest(r['code_digest'],signup_code_digest(r['digest'],code)):
+                c.execute('UPDATE signup_tokens SET code_attempts=code_attempts+1 WHERE digest=?',(r['digest'],));c.commit()
+                return error('인증번호가 올바르지 않습니다. 다시 확인해 주세요.')
+        else:
+            r=c.execute('SELECT * FROM signup_tokens WHERE digest=? AND verified=0 AND expires>?',(signup_digest(token),t)).fetchone()
+            if not r: c.rollback();return error('인증 링크가 만료되었거나 이미 사용되었습니다. 인증메일을 다시 요청해 주세요.')
         if c.execute('SELECT 1 FROM students WHERE email=? COLLATE NOCASE',(r['email'],)).fetchone():
             c.rollback();return error('이미 회원가입 하셨습니다. 로그인해주세요.',409)
         c.execute('DELETE FROM signup_tokens WHERE digest=?',(r['digest'],))
-        c.execute('INSERT INTO signup_tokens VALUES(?,?,?,?,1)',(signup_digest(proof),r['email'],t+1800,t));c.commit()
+        c.execute('INSERT INTO signup_tokens(digest,email,expires,issued,verified) VALUES(?,?,?,?,1)',(signup_digest(proof),r['email'],t+1800,t));c.commit()
     session['signup_proof']=proof
     return jsonify(email=r['email'],verified=True)
 
