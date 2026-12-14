@@ -1522,10 +1522,18 @@ def select_initial_studio_view(page,view):
     # The homepage is the default visible section in the source template.
     # Direct links must not display its availability calendar above another page,
     # even before JavaScript runs or when an account API is temporarily unavailable.
-    if view not in ('board','dailyBeatitudes','about','teacher'):
+    if view not in ('board','dailyBeatitudes','about','teacher','signupPage','loginPage'):
         return page
-    return page.replace('<section id="account">','<section class="hidden" id="account">',1).replace(
-        '<section class="hidden" id="'+view+'">','<section id="'+view+'">',1)
+    display='authPage' if view in ('signupPage','loginPage') else view
+    page=page.replace('<section id="account">','<section class="hidden" id="account">',1).replace(
+        '<section class="hidden" id="'+display+'">','<section id="'+display+'">',1)
+    if display=='authPage':
+        page=page.replace('id="authStartupStatus" role="status" hidden','id="authStartupStatus" role="status"',1)
+        page=page.replace('id="studentSubmit"','id="studentSubmit" disabled',1)
+        if view=='signupPage':
+            page=page.replace('<h1 id="authHeading">Sign in</h1>','<h1 id="authHeading">Create an account</h1>',1)
+            page=page.replace('id="authSubtitle">학생 로그인','id="authSubtitle">회원가입 · 이메일 인증',1)
+    return page
 
 
 def studio_page_with_business():
@@ -1612,10 +1620,10 @@ def index():
             page=page.replace('<script src="/analytics-client.js">',tag+'<script src="/analytics-client.js">',1)
     else:
         page=seo_apply_head(page,SEO_TITLE,SEO_DESCRIPTION,'/',kind='home')
-        initial_view='teacher' if admin_entry else {'board':'board','daily-beatitudes':'dailyBeatitudes','content-studio':'dailyBeatitudes','about':'about'}.get(request.args.get('page'))
+        initial_view='teacher' if admin_entry else {'board':'board','daily-beatitudes':'dailyBeatitudes','content-studio':'dailyBeatitudes','about':'about','signup':'signupPage','login':'loginPage'}.get(request.args.get('page'))
         page=select_initial_studio_view(page,initial_view)
     response=Response(page,mimetype='text/html')
-    if admin_entry:
+    if admin_entry or request.args.get('page') in ('signup','login'):
         response.headers['Cache-Control']='no-store'
         response.headers['X-Robots-Tag']='noindex, nofollow'
     return response
