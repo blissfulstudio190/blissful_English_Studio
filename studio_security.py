@@ -54,6 +54,11 @@ def validate_english_name(value):
         raise ValueError('Invalid English name.')
     return value
 
-def english_display_name(first,last):
+def english_display_name(first,last,middle=None):
     if not first or not last: return None
-    return first+' '+last[0].upper()
+    return ' '.join(part for part in (first,middle,last[0].upper()) if part)
+
+def validate_middle_initial(value):
+    if not isinstance(value,str) or not re.fullmatch(r'[A-Za-z]{1,5}',value.strip()):
+        raise ValueError('한글 이름을 영문 이니셜 1~5자로 입력해 주세요. 예: HJ')
+    return value.strip().upper()
