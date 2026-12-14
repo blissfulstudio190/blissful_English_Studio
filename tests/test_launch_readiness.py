@@ -625,6 +625,411 @@ class LaunchReadiness(unittest.TestCase):
                     self.assertEqual(c.execute('SELECT method,live FROM accounting_payments WHERE order_id=?',(ident,)).fetchone()['live'],1)
                     self.assertEqual(len(s.usable_orders(c,'student_a',25,'paid')),1)
                 receipt=next(r for r in student.get('/api/student/passes').json['orders'] if r['id']==ident)
+                self.assertRegex(receipt['display_number'],r'^[A-Z]{1,2}-[0-9]{6}-[A-F0-9]{4}
+                self.assertEqual(receipt['payment_live'],1)
+                self.assertGreater(receipt['paid_at'],0)
+                self.assertNotIn('bank_reference',receipt)
+                self.assertFalse(any(r['id']==ident for r in self.member('student_b').get('/api/student/passes').json['orders']))
+            finally:
+                with s.db() as c:
+                    c.execute('DELETE FROM accounting_payments WHERE order_id=?',(ident,))
+                    c.execute('DELETE FROM purchase_consents WHERE order_id=?',(ident,))
+                    c.execute('DELETE FROM pass_orders WHERE id=?',(ident,))
+
+    def test_material_isolation(self):
+        c = self.member()
+        response = c.get('/api/studio/materials?owner=student_b')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([x['owner'] for x in response.json['items']], ['student_a'])
+        self.assertEqual(self.post(c, '/api/studio/materials', {'owner':'student_b','title':'bad','text':'bad'}).status_code, 403)
+
+    def test_workspace_and_teacher_notes_isolation(self):
+        result = self.member().get('/api/studio/workspace?owner=student_b')
+        self.assertEqual(result.status_code, 200)
+        self.assertTrue(all(i['owner']=='student_a' for i in result.json['items']))
+        self.assertNotIn('private teacher note', result.get_data(as_text=True))
+        self.assertEqual(result.json['students'], [])
+
+    def test_note_and_recording_isolation(self):
+        c = self.member()
+        self.assertEqual(c.get('/api/studio/note-conversation?note_id=student_b-note').status_code, 404)
+        self.assertEqual(c.get('/api/studio/shared-recording/student_b-vocab?audio=1').status_code, 404)
+
+    def test_direct_message_isolation(self):
+        c = self.member()
+        result = c.get('/api/studio/direct-messages?owner=student_b')
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual([m['owner'] for m in result.json['messages']], ['student_a'])
+
+    def test_admin_only(self):
+        for client in (self.member(), self.studio.app.test_client()):
+            for path in ('/api/admin/passes','/api/admin/system-status','/api/admin/database/backups'):
+                self.assertIn(client.get(path).status_code, (401,403))
+            self.assertEqual(self.post(client,'/api/admin/database/restore-check',{}).status_code,403)
+        self.assertEqual(self.teacher().get('/api/admin/system-status').status_code,200)
+
+    def test_conflicting_owner_cannot_overwrite(self):
+        with self.studio.db() as c:
+            with self.assertRaises(ValueError):
+                self.studio.studio_save(c, 'lesson_material', 'student_a', {'text':'bad'}, 'student_b-material')
+            self.assertEqual(self.studio.studio_read(c,'lesson_material','student_b')[0]['text'],'student_b secret')
+
+    def test_pdf_study_access_and_persistence(self):
+        import base64
+        content=b'BT /F1 16 Tf 36 160 Td (Hello world) Tj ET'
+        objects=[b'<< /Type /Catalog /Pages 2 0 R >>',b'<< /Type /Pages /Kids [3 0 R] /Count 1 >>',b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',b'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',b'<< /Length '+str(len(content)).encode()+b' >>\nstream\n'+content+b'\nendstream']
+        raw=b'%PDF-1.4\n'; offsets=[0]
+        for i,obj in enumerate(objects,1):
+            offsets.append(len(raw));raw+=str(i).encode()+b' 0 obj\n'+obj+b'\nendobj\n'
+        xref=len(raw);raw+=b'xref\n0 6\n0000000000 65535 f \n'+b''.join(('%010d 00000 n \n'%n).encode() for n in offsets[1:])+b'trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n'+str(xref).encode()+b'\n%%EOF\n'
+        ident='pdf-regression'
+        with self.studio.db() as c:
+            self.studio.studio_save(c,'lesson_material','student_a',{'title':'Test PDF','attachment':{'name':'test.pdf','data':base64.b64encode(raw).decode()}},ident)
+        try:
+            route='/api/studio/materials/'+ident+'/pdf-study?page=1'
+            a=self.member()
+            self.assertEqual(self.member('student_b').get(route).status_code,404)
+            d=a.get(route)
+            self.assertEqual(d.status_code,200,d.get_data(as_text=True))
+            self.assertIn('Hello',' '.join(w['text'] for w in d.json['words']))
+            saved={'revision':d.json['revision'],'marks':[0],'notes':[{'x':0.1,'y':0.2,'text':'Test note'}]}
+            self.assertEqual(self.post(self.member('student_b'),route,saved).status_code,404)
+            self.assertEqual(self.post(a,route,saved).status_code,200)
+            self.assertEqual(a.get(route).json['notes'],[dict(n,kind='note') for n in saved['notes']])
+            self.assertEqual(a.get(route).json['marks'],[0])
+        finally:
+            with self.studio.db() as c:
+                c.execute("DELETE FROM studio_items WHERE id=? OR (kind='pdf_study' AND owner='student_a')",(ident,))
+
+    def test_restore_does_not_modify_live_database(self):
+        name='blissful-daily-2026-12-14.sqlite3'
+        path=self.studio.backup_directory()/name
+        self.studio.database_snapshot(path)
+        result=self.post(self.teacher(), '/api/admin/database/restore-check', {'name':name,'password':self.studio.ADMIN})
+        self.assertEqual(result.status_code,200,result.get_data(as_text=True))
+        self.assertEqual(result.json['counts']['students'],2)
+        with self.studio.db() as c:
+            self.assertIsNone(c.execute("SELECT name FROM sqlite_master WHERE name='restore_drill_probe'").fetchone())
+
+    def test_health_probe_is_read_only_and_detects_missing_db(self):
+        s=self.studio
+        client=s.app.test_client()
+        self.assertEqual(client.get('/healthz').status_code,200)
+        missing=Path(self.temp.name)/'missing-health.sqlite3'
+        with patch.object(s,'DB',str(missing)):
+            self.assertEqual(client.get('/healthz').status_code,503)
+            self.assertFalse(missing.exists())
+
+    def test_core_launch_calendar_cannot_contact_external_provider(self):
+        s=self.studio
+        with patch.multiple(s,CORE_LAUNCH=True,STAGING=False,REVIEW_MODE=False,DEMO=False,
+                            GOOGLE_CALENDAR_ID='test',GOOGLE_CLIENT_ID='test',
+                            GOOGLE_CLIENT_SECRET='test',GOOGLE_REFRESH_TOKEN='test'), patch.object(s,'google_access_token') as token:
+            self.assertFalse(s.google_calendar_enabled())
+            self.assertEqual(s.sync_google_calendar(),{'enabled':False,'synced':0})
+            token.assert_not_called()
+
+    def test_english_name_duplicate_requires_middle_initial_and_keeps_surname_private(self):
+        s=self.studio
+        owners=('student_a','student_b')
+        data={'english_first_name':'Karen','english_last_name':'Park'}
+        try:
+            with patch.object(s,'throttled',return_value=False):
+                first=self.post(self.member(owners[0]),'/api/student/english-name',data)
+                self.assertEqual(first.status_code,200,first.json)
+                self.assertEqual(first.json['student']['public_id'],'Karen P')
+                second=self.member(owners[1])
+                duplicate=self.post(second,'/api/student/english-name',dict(data,english_last_name='Parker'))
+                self.assertEqual(duplicate.status_code,409)
+                self.assertEqual(duplicate.json['field'],'english_middle_initial')
+                self.assertEqual(self.post(second,'/api/student/english-name',dict(data,english_middle_initial='한글')).status_code,409)
+                response=self.post(second,'/api/student/english-name',dict(data,english_middle_initial='hj'))
+                self.assertEqual(response.status_code,200,response.json)
+                self.assertEqual(response.json['student']['public_id'],'Karen HJ P')
+                with s.db() as c:
+                    for owner in owners:
+                        c.execute('INSERT INTO board_comments(id,post_id,student_id,name,content,created) VALUES(?,?,?,?,?,?)',('name-test-'+owner,'name-test',owner,'legacy-name','test',time.time()))
+                    rows=s.comment_rows(c,'name-test',None)
+                    self.assertEqual([r['public_id'] for r in rows],['Karen P','Karen HJ P'])
+                    self.assertNotIn('Park',str(rows))
+                    self.assertNotIn('english_last_name',str(rows))
+                    with self.assertRaises(ValueError):
+                        s.choose_student_middle_initial(c,'Karen','Park','HJ')
+                self.assertEqual(self.post(second,'/api/student/english-name',data).json['student']['public_id'],'Karen HJ P')
+                self.assertEqual(self.post(s.app.test_client(),'/api/student/english-name',data).status_code,403)
+        finally:
+            with s.db() as c:
+                c.execute("DELETE FROM board_comments WHERE post_id='name-test'")
+                for owner in owners:
+                    c.execute('UPDATE students SET english_first_name=NULL,english_last_name=NULL,english_middle_initial=NULL WHERE id=?',(owner,))
+
+    def test_registration_field_errors_do_not_expose_values(self):
+        s=self.studio
+        client=s.app.test_client()
+        reg={'name':'Synthetic Student','email':'validation@example.invalid','phone':'01000000001','password':'Synthetic7!','birth_date':'1990-01-01','english_first_name':'Karen','english_last_name':'Park','consent':'on','policy_version':s.POLICY_VERSION}
+        cases=[('email','invalid','email',400),('consent','','consent',400),
+               ('policy_version','old-version','policy_version',409),('name','','name',400),
+               ('phone','invalid','phone',400),('birth_date','2099-01-01','birth_date',400),
+               ('english_first_name','123','english_first_name',400),('english_last_name','','english_last_name',400),('password','weak','password',400)]
+        with patch.object(s,'throttled',return_value=False):
+            for key,value,field,status in cases:
+                with self.subTest(field=field):
+                    response=self.post(client,'/api/student/register',dict(reg,**{key:value}))
+                    self.assertEqual(response.status_code,status)
+                    self.assertEqual(response.json['field'],field)
+                    self.assertNotIn(reg['password'],str(response.json))
+                    self.assertNotIn(reg['email'],str(response.json))
+            response=self.post(client,'/api/student/register',reg)
+            self.assertEqual(response.status_code,403)
+            self.assertEqual(response.json['field'],'email_verification')
+
+    def test_unverified_guest_trial_isolated_purchase_and_booking(self):
+        from datetime import timedelta
+        s=self.studio
+        isolated=str(Path(self.temp.name)/'guest-no-sms.sqlite3')
+        s.init_schema(isolated)
+        with patch.multiple(s,DB=isolated,PUBLIC=True,STAGING=False,REVIEW_MODE=False,GUEST_TRIAL_NO_SMS_ENABLED=True,GUEST_TRIAL_ENABLED=False,BANK_ENABLED=True,BANK_ACCOUNT={'bank':'Test','account':'000','holder':'Test'}), patch.object(s,'throttled',return_value=False):
+            guest=s.app.test_client()
+            data={'name':'Guest Test','email':'guest@example.com','phone':'01000000003','focus':'발음 연습','consent':True,'policy_version':s.POLICY_VERSION}
+            r=self.post(guest,'/api/guest-trial/start',data)
+            self.assertEqual(r.status_code,200,r.json)
+            owner=r.json['student']['id']
+            self.assertEqual(r.json['student']['phone_verified'],0)
+            self.assertEqual(r.json['student']['guest_contact_email'],data['email'])
+            self.assertEqual(r.json['student']['guest_focus'],data['focus'])
+            self.assertTrue(r.json['student']['email'].endswith('@guest.blissful.invalid'))
+            with s.db() as c:
+                self.assertIsNone(c.execute('SELECT 1 FROM trial_guest_phones WHERE student_id=?',(owner,)).fetchone())
+            order={'duration':50,'quantity':1,'method':'bank','depositor':'Guest Test','policy_version':s.POLICY_VERSION,'accept':True}
+            purchase=self.post(guest,'/api/passes/purchase',order)
+            self.assertEqual(purchase.status_code,200,purchase.json)
+            other=s.app.test_client()
+            fresh=self.post(other,'/api/guest-trial/start',data)
+            self.assertEqual(fresh.status_code,200)
+            self.assertNotEqual(fresh.json['student']['id'],owner)
+            self.assertEqual(other.get('/api/student/history').json['records'],[])
+            self.assertEqual(self.post(other,'/api/passes/purchase',order).status_code,409)
+            teacher=self.teacher()
+            confirm={'id':purchase.json['id'],'action':'confirm','amount':24000,'reference':'guest-test','verified':True}
+            self.assertEqual(self.post(teacher,'/api/admin/bank-transfer',confirm).status_code,200)
+            day=(s.now().date()+timedelta(days=2)).isoformat()
+            slots=guest.get('/api/slots?date='+day+'&duration=50').json['slots']
+            self.assertTrue(slots)
+            booked=self.post(guest,'/api/book',{'date':day,'duration':50,'start':slots[0],'focus':'','lesson_mode':'in_person'})
+            self.assertEqual(booked.status_code,200,booked.json)
+            with s.db() as c:
+                row=c.execute('SELECT email,focus FROM bookings WHERE student_id=?',(owner,)).fetchone()
+                self.assertEqual((row['email'],row['focus']),(data['email'],data['focus']))
+            self.assertEqual(other.get('/api/student/history').json['records'],[])
+
+    def test_signup_code_link_purchase_and_booking_flow(self):
+        import re
+        from datetime import timedelta
+        s=self.studio
+        isolated=str(Path(self.temp.name)/'signup-flow.sqlite3')
+        s.init_schema(isolated)
+        with patch.multiple(s,DB=isolated,MAIL_READY=True,CORE_LAUNCH=True,
+                            SIGNUP_PHONE_VERIFICATION_REQUIRED=False,PUBLIC=True,STAGING=False,REVIEW_MODE=False,
+                            BANK_ENABLED=True,BANK_ACCOUNT={'bank':'Test Bank','account':'000-000','holder':'Test'}), patch.object(s,'deliver_email',return_value=True) as mail, patch.object(s,'ATTEMPTS',s.defaultdict(s.deque)):
+            client=s.app.test_client()
+            teacher=self.teacher()
+            email='flow@example.invalid'
+            reg={'name':'Flow test','email':email,'phone':'01000000001','password':'Local-regression7!','birth_date':'1990-01-01','english_first_name':'Karen','english_last_name':'Park','consent':'on','policy_version':s.POLICY_VERSION}
+            self.assertEqual(self.post(client,'/api/student/register',reg).status_code,403)
+            sent=self.post(client,'/api/student/signup-email',{'email':email})
+            self.assertEqual(sent.status_code,200,sent.get_data(as_text=True))
+            message=mail.call_args.args[0].get_content()
+            code=re.search(r'이메일 인증번호: ([0-9]{6})',message).group(1)
+            token=re.search(r'#signup=([A-Za-z0-9_-]+)',message).group(1)
+            wrong='000000' if code!='000000' else '111111'
+            for _ in range(5):
+                self.assertEqual(self.post(client,'/api/student/signup-verify',{'email':email,'code':wrong}).status_code,400)
+            self.assertEqual(self.post(client,'/api/student/signup-verify',{'email':email,'code':code}).status_code,429)
+            linked=self.post(client,'/api/student/signup-verify',{'token':token})
+            self.assertEqual(linked.status_code,200,linked.get_data(as_text=True))
+            self.assertEqual(client.get('/api/student/signup-status').json['email'],email)
+            self.assertEqual(self.post(client,'/api/student/signup-verify',{'token':token}).status_code,400)
+            weak=self.post(client,'/api/student/register',dict(reg,password='Password123!'))
+            self.assertEqual(weak.status_code,400)
+            self.assertIn('비밀번호',weak.get_data(as_text=True) if '비밀번호' in weak.get_data(as_text=True) else str(weak.json))
+            created=self.post(client,'/api/student/register',reg)
+            self.assertEqual(created.status_code,200,created.get_data(as_text=True))
+            self.assertEqual(self.post(client,'/api/student/signup-email',{'email':email}).status_code,409)
+            self.assertEqual(mail.call_count,1)
+            order=self.post(client,'/api/passes/purchase',{'duration':25,'quantity':4,'method':'bank','depositor':'Flow test','policy_version':s.POLICY_VERSION,'accept':True})
+            self.assertEqual(order.status_code,200,order.get_data(as_text=True))
+            self.assertEqual(order.json['status'],'bank_pending')
+            ident=order.json['id']
+            confirm={'id':ident,'action':'confirm','amount':100000,'reference':'flow-test-reference','verified':True}
+            self.assertEqual(self.post(teacher,'/api/admin/bank-transfer',confirm).status_code,200)
+            self.assertEqual(self.post(teacher,'/api/admin/bank-transfer',confirm).status_code,409)
+            day=(s.now().date()+timedelta(days=2)).isoformat()
+            slots=client.get('/api/slots?date='+day+'&duration=25').json['slots']
+            self.assertTrue(slots)
+            payload={'date':day,'duration':25,'start':slots[0],'focus':'Conversation','lesson_mode':'in_person'}
+            booked=self.post(client,'/api/book',payload)
+            self.assertEqual(booked.status_code,200,booked.get_data(as_text=True))
+            self.assertEqual(booked.json['status'],'paid')
+            self.assertEqual(self.post(client,'/api/book',payload).status_code,409)
+            with s.db() as c:
+                self.assertEqual(c.execute('SELECT remaining FROM pass_orders WHERE id=?',(ident,)).fetchone()[0],3)
+            # A separate challenge also verifies that the code path succeeds and consumes the link.
+            other=s.app.test_client()
+            email2='code@example.invalid'
+            self.assertEqual(self.post(other,'/api/student/signup-email',{'email':email2}).status_code,200)
+            message=mail.call_args.args[0].get_content()
+            code=re.search(r'이메일 인증번호: ([0-9]{6})',message).group(1)
+            token=re.search(r'#signup=([A-Za-z0-9_-]+)',message).group(1)
+            result=self.post(other,'/api/student/signup-verify',{'email':email2,'code':code})
+            self.assertEqual(result.status_code,200,result.get_data(as_text=True))
+            self.assertEqual(other.get('/api/student/signup-status').json['email'],email2)
+            self.assertEqual(self.post(other,'/api/student/signup-verify',{'token':token}).status_code,400)
+
+    def test_material_pagination_and_detail_isolation(self):
+        import base64
+        s=self.studio
+        isolated=str(Path(self.temp.name)/'material-paging.sqlite3')
+        s.init_schema(isolated)
+        s.init_workspace(isolated)
+        with patch.object(s,'DB',isolated):
+            with s.db() as c:
+                for owner in ('student_a','student_b'):
+                    c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',(owner,owner,owner+'@example.invalid','','unused',time.time(),1,s.POLICY_VERSION))
+                for i in range(12):
+                    s.studio_save(c,'lesson_material','student_a',{'title':'Paged lesson '+str(i),'text':'Search content','rich':'<b>Full text</b>','attachment':{'name':'example.txt','data':base64.b64encode(b'test attachment').decode()}},'paged-'+str(i))
+                s.studio_save(c,'lesson_material','student_b',{'title':'Private'},'other-material')
+            member=self.member()
+            r=member.get('/api/studio/materials')
+            self.assertEqual(r.status_code,200)
+            self.assertEqual((r.json['total'],r.json['pages'],len(r.json['items'])),(12,2,10))
+            self.assertTrue(all('data' not in x['attachment'] and 'rich' not in x for x in r.json['items']))
+            self.assertEqual(len(member.get('/api/studio/materials?page=2').json['items']),2)
+            self.assertEqual(member.get('/api/studio/materials?q=Search+content').json['total'],12)
+            self.assertEqual(member.get('/api/studio/materials?target=paged-0').json['page'],2)
+            detail=member.get('/api/studio/materials?id=paged-0')
+            self.assertEqual(detail.json['item']['attachment']['data'],base64.b64encode(b'test attachment').decode())
+            self.assertEqual(member.get('/api/studio/materials?id=other-material').status_code,404)
+            self.assertEqual(self.teacher().get('/api/studio/materials?owner=student_b&id=paged-0').status_code,404)
+            self.assertEqual(self.teacher().get('/api/studio/materials?owner=student_a&id=paged-0').status_code,200)
+
+    def test_disk_warning_admin_only(self):
+        from collections import namedtuple
+        usage=namedtuple('Usage','total used free')
+        with patch.object(self.studio.shutil,'disk_usage',return_value=usage(100,86,14)):
+            self.assertEqual(self.member().get('/api/admin/system-status').status_code,403)
+            result=self.teacher().get('/api/admin/system-status')
+            self.assertEqual(result.status_code,200)
+            self.assertEqual(result.json['disk']['warning'],'high')
+
+    def test_retired_routes_not_registered(self):
+        routes={r.rule for r in self.studio.app.url_map.iter_rules()}
+        self.assertFalse(any(r.startswith('/api/admin/content-studio/') for r in routes))
+        self.assertNotIn('/studio-advanced-editor',routes)
+        self.assertIn('/api/studio/board-video/<ident>',routes)
+        self.assertIn('/api/studio/content-video/<ident>',routes)
+        self.assertIn('/api/admin/post-social/publish',routes)
+
+    def test_registration_snapshot_failure_preserves_verified_email_and_allows_retry(self):
+        import re
+        s=self.studio
+        isolated=str(Path(self.temp.name)/'signup-rollback.sqlite3')
+        s.init_schema(isolated)
+        email='signup-rollback@example.invalid'
+        reg={'name':'Rollback test','email':email,'phone':'01000000003','password':'Local-regression7!','birth_date':'1990-01-01','english_first_name':'Karen','english_last_name':'Park','consent':'on','policy_version':s.POLICY_VERSION}
+        with patch.multiple(s,DB=isolated,MAIL_READY=True,PUBLIC=True,STAGING=False,REVIEW_MODE=False,SIGNUP_PHONE_VERIFICATION_REQUIRED=False), patch.object(s,'deliver_email',return_value=True) as mail, patch.object(s,'throttled',return_value=False):
+            client=s.app.test_client()
+            self.assertEqual(self.post(client,'/api/student/signup-email',{'email':email}).status_code,200)
+            code=re.search(r'이메일 인증번호: ([0-9]{6})',mail.call_args.args[0].get_content()).group(1)
+            self.assertEqual(self.post(client,'/api/student/signup-verify',{'email':email,'code':code}).status_code,200)
+            with patch.object(s,'student',return_value=None):
+                self.assertEqual(self.post(client,'/api/student/register',reg).status_code,503)
+            with s.db() as c:
+                self.assertIsNone(c.execute('SELECT id FROM students WHERE email=?',(email,)).fetchone())
+            self.assertEqual(client.get('/api/student/signup-status').json['email'],email)
+            self.assertEqual(self.post(client,'/api/student/register',reg).status_code,200)
+            self.assertFalse(client.get('/api/student/signup-status').json['verified'])
+
+    def test_new_signup_email_replaces_verified_address(self):
+        import re
+        s=self.studio
+        isolated=str(Path(self.temp.name)/'signup-email-change.sqlite3')
+        s.init_schema(isolated)
+        with patch.multiple(s,DB=isolated,MAIL_READY=True,PUBLIC=True,STAGING=False,REVIEW_MODE=False,SIGNUP_PHONE_VERIFICATION_REQUIRED=False), patch.object(s,'deliver_email',return_value=True) as mail, patch.object(s,'ATTEMPTS',s.defaultdict(s.deque)):
+            client=s.app.test_client()
+            first='old-address@example.invalid'
+            second='new-address@example.invalid'
+            self.assertEqual(self.post(client,'/api/student/signup-email',{'email':first}).status_code,200)
+            code=re.search(r'이메일 인증번호: ([0-9]{6})',mail.call_args.args[0].get_content()).group(1)
+            self.assertEqual(self.post(client,'/api/student/signup-verify',{'email':first,'code':code}).status_code,200)
+            self.assertEqual(client.get('/api/student/signup-status').json['email'],first)
+            self.assertEqual(self.post(client,'/api/student/signup-email',{'email':second}).status_code,200)
+            self.assertFalse(client.get('/api/student/signup-status').json['verified'])
+            reg={'name':'Email test','email':first,'phone':'01000000002','password':'Local-regression7!','birth_date':'1990-01-01','english_first_name':'Karen','english_last_name':'Park','consent':'on','policy_version':s.POLICY_VERSION}
+            self.assertEqual(self.post(client,'/api/student/register',reg).status_code,403)
+            code=re.search(r'이메일 인증번호: ([0-9]{6})',mail.call_args.args[0].get_content()).group(1)
+            self.assertEqual(mail.call_args.args[0]['To'],second)
+            self.assertEqual(self.post(client,'/api/student/signup-verify',{'email':second,'code':code}).status_code,200)
+            self.assertEqual(client.get('/api/student/signup-status').json['email'],second)
+            self.assertEqual(self.post(client,'/api/student/register',reg).status_code,403)
+
+    def test_direct_signup_initial_page(self):
+        client=self.studio.app.test_client()
+        page=client.get('/?page=signup')
+        self.assertEqual(page.status_code,200)
+        self.assertEqual(page.headers.get('Cache-Control'),'no-store')
+        html=page.get_data(as_text=True)
+        self.assertIn('<section id="authPage">',html)
+        self.assertIn('<section class="hidden" id="account">',html)
+        self.assertIn('<h1 id="authHeading">Create an account</h1>',html)
+        self.assertIn('id="authStartupStatus" role="status"',html)
+        self.assertIn("if(signupIntent){if(new URLSearchParams(location.hash.slice(1)).has('signup'))await handleAccountLink()",html)
+        # Signup exits startup after optional UI initialization, before normal routing.
+        self.assertIn("if(signupIntent){initializeOptionalStudioUi();return;}const initialQuery=",html)
+        self.assertLess(html.index("if(signupIntent){initializeOptionalStudioUi();return;}const initialQuery="),html.index("if(!restorePolicyCart())restoreStoredCart()"))
+        self.assertIn("document.addEventListener('DOMContentLoaded',()=>startStudio()",html)
+        home=client.get('/').get_data(as_text=True)
+        self.assertIn('<section id="account">',home)
+        login=client.get('/?page=login').get_data(as_text=True)
+        self.assertIn('<section id="authPage">',login)
+        self.assertIn('<h1 id="authHeading">Sign in</h1>',login)
+
+    def test_home_calendar_server_current_month(self):
+        from datetime import datetime
+        s=self.studio
+        with patch.object(s,'now',return_value=datetime(2026,12,14,23,55,tzinfo=s.KST)):
+            html=s.app.test_client().get('/').get_data(as_text=True)
+        self.assertIn('<b id="homeMonth">December 2026</b>',html)
+        grid=html.split('id="homeCalendar">',1)[1].split('</div>',1)[0]
+        self.assertEqual(grid.count('<button type="button"'),31)
+        self.assertIn('class="day today active" disabled aria-label="2026-12-14"',grid)
+        self.assertIn('class="day studio-public-holiday" disabled aria-label="2026-12-25"',grid)
+        with patch.object(s,'now',return_value=datetime(2027,1,1,0,1,tzinfo=s.KST)):
+            html=s.app.test_client().get('/').get_data(as_text=True)
+        self.assertIn('<b id="homeMonth">January 2027</b>',html)
+
+    def test_guest_home_calendar_real_available_slots(self):
+        from datetime import datetime
+        s=self.studio
+        isolated=str(Path(self.temp.name)/'home-calendar-slots.sqlite3')
+        s.init_schema(isolated)
+        with patch.object(s,'DB',isolated), patch.object(s,'now',return_value=datetime(2026,12,14,23,55,tzinfo=s.KST)):
+            with s.db() as c:
+                c.execute("INSERT INTO bookings(id,date,start,end,status) VALUES(?,?,?,?,?)",('blocked-test','2026-12-15','12:00','13:00','blocked'))
+                c.execute("INSERT INTO bookings(id,date,start,end,status) VALUES(?,?,?,?,?)",('booked-test','2026-12-15','14:00','14:50','paid'))
+            visitor=s.app.test_client()
+            response=visitor.get('/api/slots?date=2026-12-14&duration=50&first_available=1')
+            self.assertEqual(response.status_code,200)
+            self.assertEqual(response.json['date'],'2026-12-15')
+            self.assertEqual(response.json['slots'],['13:00','15:00'])
+            self.assertEqual(visitor.get('/api/slots?date=2026-12-15&duration=50').json['slots'],response.json['slots'])
+            self.assertEqual(visitor.get('/api/slots?date=2026-12-14&duration=50').json['slots'],[])
+            self.assertEqual(set(response.json),{'date','slots'})
+
+if __name__ == '__main__':
+    unittest.main()
+
+)
+                self.assertEqual(next(r for r in teacher.get('/api/admin/passes').json['orders'] if r['id']==ident)['display_number'],receipt['display_number'])
                 self.assertEqual(receipt['payment_detail'],'Bank transfer')
                 self.assertEqual(receipt['payment_live'],1)
                 self.assertGreater(receipt['paid_at'],0)
