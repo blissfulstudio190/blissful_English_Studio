@@ -21,6 +21,18 @@ class StudioStructure(unittest.TestCase):
         self.assertGreater(len(page), len(source))
         self.assertEqual(page, INCLUDE.sub(lambda m: (ROOT / m.group(1)).read_text(encoding='utf-8'), source))
 
+    def test_receipt_business_and_payment_details(self):
+        page = load_studio_page()
+        receipt = page.split('function buildOrderReceipt(',1)[1].split('let previewOrderId',1)[0]
+        self.assertNotIn('현재 프로필',receipt)
+        self.assertIn('config.business',receipt)
+        self.assertIn('사업자등록번호',receipt)
+        self.assertIn('결제수단',receipt)
+        self.assertIn('VAT 포함 가격',receipt)
+        self.assertIn('receiptDisplayNumber(r.id)',receipt)
+        self.assertIn("r.payment_live===0",receipt)
+        self.assertIn("현금영수증 발급 (홈택스)",page)
+
     def test_compact_admin_workspace(self):
         page = load_studio_page()
         self.assertIn('id="compact-admin-workspace"', page)
