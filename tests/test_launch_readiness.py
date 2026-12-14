@@ -560,5 +560,28 @@ class LaunchReadiness(unittest.TestCase):
         self.assertIn('/api/studio/content-video/<ident>',routes)
         self.assertIn('/api/admin/post-social/publish',routes)
 
+    def test_new_signup_email_replaces_verified_address(self):
+        import re
+        s=self.studio
+        isolated=str(Path(self.temp.name)/'signup-email-change.sqlite3')
+        s.init_schema(isolated)
+        with patch.multiple(s,DB=isolated,MAIL_READY=True,PUBLIC=True,STAGING=False,REVIEW_MODE=False,SIGNUP_PHONE_VERIFICATION_REQUIRED=False), patch.object(s,'deliver_email',return_value=True) as mail, patch.object(s,'ATTEMPTS',s.defaultdict(s.deque)):
+            client=s.app.test_client()
+            first='old-address@example.invalid'
+            second='new-address@example.invalid'
+            self.assertEqual(self.post(client,'/api/student/signup-email',{'email':first}).status_code,200)
+            code=re.search(r'이메일 인증번호: ([0-9]{6})',mail.call_args.args[0].get_content()).group(1)
+            self.assertEqual(self.post(client,'/api/student/signup-verify',{'email':first,'code':code}).status_code,200)
+            self.assertEqual(client.get('/api/student/signup-status').json['email'],first)
+            self.assertEqual(self.post(client,'/api/student/signup-email',{'email':second}).status_code,200)
+            self.assertFalse(client.get('/api/student/signup-status').json['verified'])
+            reg={'name':'Email test','email':first,'phone':'01000000002','password':'local-regression-password','birth_date':'1990-01-01','username':'email_test','consent':'on','policy_version':s.POLICY_VERSION}
+            self.assertEqual(self.post(client,'/api/student/register',reg).status_code,403)
+            code=re.search(r'이메일 인증번호: ([0-9]{6})',mail.call_args.args[0].get_content()).group(1)
+            self.assertEqual(mail.call_args.args[0]['To'],second)
+            self.assertEqual(self.post(client,'/api/student/signup-verify',{'email':second,'code':code}).status_code,200)
+            self.assertEqual(client.get('/api/student/signup-status').json['email'],second)
+            self.assertEqual(self.post(client,'/api/student/register',reg).status_code,403)
+
 if __name__ == '__main__':
     unittest.main()
