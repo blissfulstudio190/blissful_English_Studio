@@ -1,5 +1,6 @@
 """English lesson booking starter. Run behind HTTPS in production."""
 from io import BytesIO
+from functools import lru_cache
 import studio_accounting as accounting
 from PIL import Image
 import unicodedata
@@ -631,7 +632,7 @@ def staging_access():
         return None
     if REVIEW_MODE and request.method in ('GET','HEAD') and request.endpoint in SEO_ENDPOINTS:
         return None
-    if REVIEW_MODE and request.method in ('GET','HEAD') and request.path in ('/','/analytics-client.js','/analytics-frame','/static/top-banner.webp','/static/teacher-karen.webp','/static/blissful-icon-192.png','/review-policy/privacy','/review-policy/terms','/review-policy/refund','/policy/privacy','/policy/terms','/policy/refund'):
+    if REVIEW_MODE and request.method in ('GET','HEAD') and request.path in ('/','/analytics-client.js','/analytics-frame','/static/top-banner.webp','/static/teacher-karen.webp','/static/blissful-icon-192.png','/studio-icon/180.png','/studio-icon/192.png','/studio-icon/512.png','/studio-icon/512-maskable.png','/review-policy/privacy','/review-policy/terms','/review-policy/refund','/policy/privacy','/policy/terms','/policy/refund'):
         return None
     if review_request(): return None
     credentials=request.authorization
@@ -1461,6 +1462,28 @@ def index():
     if not template.is_file(): template=Path(app.root_path)/'index.html'
     page=template.read_text(encoding='utf-8')
     return Response(seo_apply_head(page,SEO_TITLE,SEO_DESCRIPTION,'/',kind='home'),mimetype='text/html')
+
+# Use the existing studio wordmark rather than the old letter placeholder.
+@lru_cache(maxsize=4)
+def studio_home_icon(variant):
+    size={'180':180,'192':192,'512':512,'512-maskable':512}[variant]
+    with Image.open(Path(app.static_folder)/'studio-wordmark-source.webp') as original:
+        # Crop the original 2048 x 205 artwork, excluding contact details.
+        w,h=original.size
+        crop=original.convert('RGB').crop((round(w*790/2048),0,round(w*1265/2048),round(h*185/205)))
+    # Maskable version fits the logo inside Android's central safe circle.
+    width=round(size*(.70 if variant=='512-maskable' else .88))
+    height=round(crop.height*width/crop.width)
+    artwork=crop.resize((width,height),Image.Resampling.LANCZOS)
+    canvas=Image.new('RGB',(size,size),crop.getpixel((0,0)))
+    canvas.paste(artwork,((size-width)//2,(size-height)//2))
+    output=BytesIO();canvas.save(output,format='PNG',optimize=True)
+    return output.getvalue()
+
+@app.get('/studio-icon/<variant>.png')
+def studio_icon(variant):
+    if variant not in ('180','192','512','512-maskable'): return error('Not found.',404)
+    return Response(studio_home_icon(variant),mimetype='image/png')
 
 @app.get('/manifest.webmanifest')
 def pwa_manifest():

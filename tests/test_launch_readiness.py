@@ -99,6 +99,19 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(c.get('/api/admin/accounting/receipt/not-found').status_code,403)
         self.assertEqual(self.teacher().get('/api/admin/accounting').status_code,200)
 
+    def test_home_screen_brand_icons(self):
+        import io
+        from PIL import Image
+        c=self.studio.app.test_client()
+        for variant,size in [('180',180),('192',192),('512',512),('512-maskable',512)]:
+            response=c.get('/studio-icon/'+variant+'.png')
+            self.assertEqual(response.status_code,200)
+            self.assertEqual(response.mimetype,'image/png')
+            with Image.open(io.BytesIO(response.data)) as icon:
+                self.assertEqual(icon.size,(size,size))
+                self.assertGreater(len(icon.getcolors(size*size)),100)
+        self.assertEqual(c.get('/studio-icon/999.png').status_code,404)
+
     def test_material_isolation(self):
         c = self.member()
         response = c.get('/api/studio/materials?owner=student_b')
