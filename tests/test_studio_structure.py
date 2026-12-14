@@ -115,6 +115,8 @@ class StudioStructure(unittest.TestCase):
         self.assertIn("trigger.className='business-name-admin'",page)
         self.assertIn("trigger.textContent='Blissful Studio'",page)
         self.assertIn("trigger.onclick=openBusinessAdminLogin",page)
+        self.assertIn("location.assign('/admin-login')",page)
+        self.assertIn("adminLoginIntent=location.pathname==='/admin-login'",page)
         self.assertIn("function openBusinessAdminLogin(){if(admin||config.review||publicPage?.review)return;",page)
         self.assertIn('grid-template-columns:1fr;gap:4px!important;justify-items:start',page)
 

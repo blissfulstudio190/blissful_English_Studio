@@ -1522,7 +1522,7 @@ def select_initial_studio_view(page,view):
     # The homepage is the default visible section in the source template.
     # Direct links must not display its availability calendar above another page,
     # even before JavaScript runs or when an account API is temporarily unavailable.
-    if view not in ('board','dailyBeatitudes','about'):
+    if view not in ('board','dailyBeatitudes','about','teacher'):
         return page
     return page.replace('<section id="account">','<section class="hidden" id="account">',1).replace(
         '<section class="hidden" id="'+view+'">','<section id="'+view+'">',1)
@@ -1534,7 +1534,7 @@ def studio_page_with_business():
     def footer_value(r):
         value=escape(r['value'])
         if r['label']=='상호명' and not REVIEW_MODE and not review_request():
-            value=value.replace('Blissful Studio','<a href="/?page=admin" class="business-name-admin" aria-label="Blissful Studio · 관리자 로그인">Blissful Studio</a>',1)
+            value=value.replace('Blissful Studio','<a href="/admin-login" class="business-name-admin" aria-label="Blissful Studio · 관리자 로그인">Blissful Studio</a>',1)
         return value
     details=''.join('<div data-field="'+escape(r['label'],quote=True)+'"><dt>'+escape(r['label'])+'</dt><dd>'+footer_value(r)+'</dd></div>' for r in public_business_details())
     if not details: return page
@@ -1591,11 +1591,13 @@ def review_page(shortcut=False):
 
 @app.route('/')
 @app.route('/home-screen')
+@app.get('/admin-login')
 def index():
     if REVIEW_MODE:
         return review_page(shortcut=request.path=='/home-screen' or request.args.get('shortcut')=='1')
     page=studio_page_with_business()
-    shortcut=request.path=='/home-screen' or request.args.get('shortcut')=='1'
+    admin_entry=request.path=='/admin-login' or request.args.get('page')=='admin'
+    shortcut=not admin_entry and (request.path=='/home-screen' or request.args.get('shortcut')=='1')
     # Keep the regular homepage and all public content SEO unchanged. The dedicated
     # launcher URL serves the real homepage without a redirect and uses a consistent
     # title in HTML and social metadata; avoid canonicalizing the launcher to the
@@ -1610,9 +1612,13 @@ def index():
             page=page.replace('<script src="/analytics-client.js">',tag+'<script src="/analytics-client.js">',1)
     else:
         page=seo_apply_head(page,SEO_TITLE,SEO_DESCRIPTION,'/',kind='home')
-        initial_view={'board':'board','daily-beatitudes':'dailyBeatitudes','content-studio':'dailyBeatitudes','about':'about'}.get(request.args.get('page'))
+        initial_view='teacher' if admin_entry else {'board':'board','daily-beatitudes':'dailyBeatitudes','content-studio':'dailyBeatitudes','about':'about'}.get(request.args.get('page'))
         page=select_initial_studio_view(page,initial_view)
-    return Response(page,mimetype='text/html')
+    response=Response(page,mimetype='text/html')
+    if admin_entry:
+        response.headers['Cache-Control']='no-store'
+        response.headers['X-Robots-Tag']='noindex, nofollow'
+    return response
 
 # Reuse the exact studio wordmark from the local banner, without remote assets.
 from functools import lru_cache
