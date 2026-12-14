@@ -3060,10 +3060,58 @@ def studio_action():
     except (ValueError,TypeError,KeyError) as e: return error(str(e))
 
 
-# Isolated public reviewer entry. Reuse the real student HTML and a narrow API allowlist.
+# Isolated public reviewer entry. Show a standalone login before loading the student UI.
+# The login uses only the existing reviewer API; no production credentials or data are used.
+REVIEW_LOGIN_HTML = """<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>심사 전용 로그인 · Blissful English Studio</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3eff8;color:#332b3e;font:16px Georgia,"Noto Sans KR",sans-serif}
+.notice{background:#fff0df;color:#624526;text-align:center;padding:10px 16px;font-size:14px}
+.banner{display:block;width:100%;height:auto}main{max-width:440px;margin:clamp(24px,5vw,56px) auto;padding:0 16px}
+.card{background:white;border:1px solid #ded5e7;border-radius:18px;padding:clamp(20px,5vw,32px);box-shadow:0 5px 20px #45345a0b}
+h1{font-size:27px;margin:0 0 8px}p{line-height:1.6;margin:0 0 20px}.sub{color:#6c6277;font-size:14px}
+label{display:block;margin:14px 0 6px}input,button{font:inherit;width:100%;border-radius:9px;padding:12px}
+input{border:1px solid #cfc5dc;background:#fff;color:inherit}input:focus{outline:2px solid #a58ac5;outline-offset:1px}
+button{margin-top:20px;border:0;background:#765c99;color:white;cursor:pointer}button:disabled{opacity:.6;cursor:wait}
+#error{color:#a33c4e;font-size:14px;margin:12px 0 0;min-height:1em}footer{text-align:center;padding:0 16px 24px;font-size:13px}footer a{color:#765c99;margin:0 7px}
+</style></head><body>
+<div class="notice">심사 전용 테스트 사이트 · 실제 결제 및 실제 수업 예약이 아닙니다.</div>
+<img class="banner" src="/static/top-banner.webp" alt="Blissful English Studio">
+<main><section class="card" aria-labelledby="review-heading">
+<h1 id="review-heading">심사 전용 로그인</h1><p class="sub">Review login · 제공받은 심사 전용 계정으로 로그인해 주세요.</p>
+<form id="reviewLogin" method="post">
+<label for="reviewEmail">이메일 · Email</label><input id="reviewEmail" name="email" type="email" autocomplete="username" maxlength="200" required>
+<label for="reviewPassword">비밀번호 · Password</label><input id="reviewPassword" name="password" type="password" autocomplete="current-password" maxlength="128" required>
+<button id="reviewSubmit" type="submit">Sign in · 로그인</button><p id="error" role="alert" aria-live="polite"></p>
+</form><noscript>로그인하려면 브라우저에서 JavaScript를 활성화해 주세요.</noscript>
+</section></main>
+<footer><a href="/review-policy/privacy">개인정보 처리방침</a><a href="/review-policy/terms">이용약관</a><a href="/review-policy/refund">환불규정</a></footer>
+<script>
+const form=document.getElementById('reviewLogin'),submit=document.getElementById('reviewSubmit'),message=document.getElementById('error');
+form.addEventListener('submit',async event=>{
+ event.preventDefault();submit.disabled=true;message.textContent='';
+ try{
+  const response=await fetch('/review/api/student/login',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-Booking-Request':'1'},body:JSON.stringify({email:form.elements.email.value.trim().toLowerCase(),password:form.elements.password.value})});
+  const result=await response.json();
+  if(!response.ok||!result.student)throw new Error(result.error||'로그인하지 못했습니다. 다시 시도해 주세요.');
+  form.reset();location.replace('/review');
+ }catch(error){message.textContent=error.message||'로그인하지 못했습니다. 다시 시도해 주세요.';submit.disabled=false;}
+});
+</script></body></html>"""
+
 @app.get('/review')
 def reviewer_studio():
     if not REVIEW_ENABLED: return error('Not found.',404)
+    # An unauthenticated reviewer always sees the login, including /review?page=login.
+    # Check the isolated session before serving the full student application.
+    signed_in=False
+    if session.get('review_scope') and session.get('student_id')==REVIEW_ID:
+        with db() as c:
+            account=student(c)
+            signed_in=bool(account and account['id']==REVIEW_ID)
+    if not signed_in:
+        return Response(REVIEW_LOGIN_HTML,mimetype='text/html',headers={'Cache-Control':'no-store','X-Robots-Tag':'noindex, nofollow'})
     page=(Path(app.root_path)/app.static_folder/'index.html').read_text(encoding='utf-8')
     old="fetch('/api/'+path"
     if old not in page: return error('Review frontend is incompatible. Contact the studio.',503)
