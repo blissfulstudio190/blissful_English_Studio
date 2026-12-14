@@ -3353,8 +3353,9 @@ def dispatch_notifications():
 
 # Public, server-rendered search pages. Do not expose staging APIs or reviewer data.
 SEO_ENDPOINTS = frozenset(('seo_sitemap','seo_robots','seo_rss','seo_archive','seo_article','seo_about'))
-SEO_TITLE = '영어로 소통하는 즐거움 블리스풀 스튜디오'
-SEO_DESCRIPTION = '억지로 공부하는 영어가 아닌, 즐거운 일상의 대화로 만나는 영어. 편안한 분위기 속에서 자신의 생각과 마음을 자유롭게 표현해 보세요. 맞춤형 1:1 영어회화, 비즈니스 영어, 오픽, 토익스피킹, 영어 원서 읽기. 영등포구청역·방배동 대면 수업 및 온라인 영어회화.'
+SEO_TITLE = '영어로 소통하는 즐거움 블리스풀 영어 스튜디오'
+SEO_SITE_NAME = '블리스풀 영어 스튜디오'
+SEO_DESCRIPTION = '방배역, 영등포구청역 인근 1:1 개인, 소그룹 영어회화. 대면 수업, 화상 수업 가능.'
 SEO_SECTIONS = {'beatitudes':'The Beatitudes','student-board':'Student Board'}
 SEO_FOOTER = ''
 
@@ -3406,7 +3407,7 @@ def seo_apply_head(page,title,description,path,kind='page',post=None):
     def meta(key,value,property=False): return '<meta '+('property' if property else 'name')+'="'+e(key,quote=True)+'" content="'+e(str(value),quote=True)+'">'
     tags=[meta('description',description),'<link rel="canonical" href="'+e(url,quote=True)+'">',
           meta('robots','index, follow, max-image-preview:large' if seo_enabled() else 'noindex, nofollow'),
-          meta('og:type','article' if post else 'website',True),meta('og:site_name','Blissful English Studio',True),
+          meta('og:type','article' if post else 'website',True),meta('og:site_name',SEO_SITE_NAME,True),
           meta('og:locale','ko_KR',True),meta('og:title',title,True),meta('og:description',description,True),meta('og:url',url,True),
           meta('twitter:card','summary'),meta('twitter:title',title),meta('twitter:description',description)]
     # The banner is representative of the studio, not each independent article.
@@ -3419,7 +3420,7 @@ def seo_apply_head(page,title,description,path,kind='page',post=None):
     if seo_enabled():
         if kind in ('home','about'):
             graph.append(seo_business_schema())
-            graph.append({'@type':'WebSite','@id':origin+'/#website','name':'Blissful English Studio','alternateName':'블리스풀 스튜디오','url':origin+'/','inLanguage':'ko','publisher':{'@id':origin+'/#studio'}})
+            graph.append({'@type':'WebSite','@id':origin+'/#website','name':SEO_SITE_NAME,'alternateName':['Blissful English Studio','블리스풀 스튜디오'],'url':origin+'/','inLanguage':'ko','publisher':{'@id':origin+'/#studio'}})
         entity={'@type':'AboutPage' if kind=='about' else 'CollectionPage' if kind=='archive' else 'WebPage','@id':url+'#page','url':url,'name':title,'description':description,'inLanguage':'ko'}
         graph.append(entity)
         if kind=='about':

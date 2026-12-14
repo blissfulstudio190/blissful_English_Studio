@@ -176,7 +176,7 @@ class LaunchReadiness(unittest.TestCase):
             self.assertIn((192,192),icon.ico.sizes())
         page=client.get('/').get_data(as_text=True)
         early=page[:2048]
-        self.assertEqual(self.studio.SEO_TITLE,'영어로 소통하는 즐거움 블리스풀 스튜디오')
+        self.assertEqual(self.studio.SEO_TITLE,'영어로 소통하는 즐거움 블리스풀 영어 스튜디오')
         self.assertIn('<title>'+self.studio.SEO_TITLE+'</title>',early)
         for url in ('/home-screen','/?shortcut=1'):
             shortcut=client.get(url)
@@ -254,8 +254,13 @@ class LaunchReadiness(unittest.TestCase):
 
     def test_brand_first_home_description_and_about_credentials(self):
         client=self.studio.app.test_client()
-        expected='억지로 공부하는 영어가 아닌, 즐거운 일상의 대화로 만나는 영어. 편안한 분위기 속에서 자신의 생각과 마음을 자유롭게 표현해 보세요. 맞춤형 1:1 영어회화, 비즈니스 영어, 오픽, 토익스피킹, 영어 원서 읽기. 영등포구청역·방배동 대면 수업 및 온라인 영어회화.'
+        expected='방배역, 영등포구청역 인근 1:1 개인, 소그룹 영어회화. 대면 수업, 화상 수업 가능.'
         self.assertEqual(self.studio.SEO_DESCRIPTION,expected)
+        self.assertEqual(self.studio.SEO_SITE_NAME,'블리스풀 영어 스튜디오')
+        root=client.get('/').get_data(as_text=True)
+        self.assertIn('<meta property="og:site_name" content="블리스풀 영어 스튜디오">',root)
+        self.assertIn('"@type":"WebSite","@id":',root)
+        self.assertIn('"name":"블리스풀 영어 스튜디오","alternateName":["Blissful English Studio","블리스풀 스튜디오"]',root)
         self.assertLessEqual(len(expected),170)
         for path in ('/','/home-screen'):
             page=client.get(path).get_data(as_text=True)
