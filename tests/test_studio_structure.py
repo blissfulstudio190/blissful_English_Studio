@@ -44,6 +44,15 @@ class StudioStructure(unittest.TestCase):
         self.assertIn("stay.checked=localStorage.getItem('blissful.stay-signed-in.v1')!=='off'", page)
         self.assertLess(page.index("let me=await api('student/me')"), page.index("const initialQuery="))
 
+    def test_login_navigation_does_not_wait_for_session(self):
+        page=load_studio_page()
+        self.assertIn('<a class="secondary" id="heroSignIn" href="/?page=login"',page)
+        self.assertIn("if(local||publicPage){e.preventDefault();openStudentAuth(false);}",page)
+        self.assertIn("if(!local&&['loginPage','signupPage'].includes(id))",page)
+        self.assertIn("if(location.pathname!==u.pathname||location.search!==u.search)location.assign(u.href)",page)
+        self.assertIn("$('#studentSubmit').disabled=!sessionReady||studentSubmitting",page)
+        self.assertIn("if(!sessionReady){sessionStatus('로그인 상태를 확인하고 있습니다.');return;}",page)
+
     def test_full_page_navigation_does_not_scroll_to_auth_card(self):
         page = load_studio_page()
         self.assertIn("history.scrollRestoration='manual'", page)
