@@ -640,11 +640,31 @@ class LaunchReadiness(unittest.TestCase):
                     self.assertEqual(c.execute('SELECT COUNT(*) FROM accounting_payments WHERE order_id=?',(ident,)).fetchone()[0],1)
                     self.assertFalse(any(o['id']==ident for o in s.usable_orders(c,'student_a',25,'paid')))
                     self.assertIsNone(c.execute('SELECT 1 FROM bank_cash_receipts WHERE order_id=?',(ident,)).fetchone())
+                # Existing real test payment can explicitly request a receipt, never twice.
+                receipt={'id':ident,'cash_receipt_type':'personal','cash_receipt_identifier':'01012345678','confirm_not_issued':True}
+                with patch.object(s,'cash_receipts_enabled',return_value=True), patch.object(s,'process_cash_receipt_queue'):
+                    self.assertEqual(self.post(other,'/api/student/test-cash-receipt',receipt).status_code,403)
+                    self.assertEqual(self.post(student,'/api/student/test-cash-receipt',{**receipt,'confirm_not_issued':False}).status_code,400)
+                    result=self.post(student,'/api/student/test-cash-receipt',receipt)
+                    self.assertEqual(result.status_code,200,result.json)
+                    self.assertEqual(result.json['cash_receipt']['status'],'queued')
+                    self.assertEqual(self.post(student,'/api/student/test-cash-receipt',receipt).status_code,409)
+                # Exercise the real worker using a simulated PaySync response, never issue a live receipt in CI.
+                calls=[]
+                def provider(path,payload=None):
+                    calls.append((path,payload))
+                    return {'id':'crt_onewon','status':'ISSUED','kind':'ORIGINAL','amount':1,'ntsConfirmNum':'TEST-APPROVAL'}
+                with patch.object(s.cash_receipts,'configured',return_value=True), s.db() as c:
+                    self.assertTrue(s.cash_receipts.process_one(c,call=provider))
+                    self.assertEqual(calls[0][1],{'type':'PERSONAL','selfIssued':False,'amount':1,'identifier':'01012345678'})
+                    self.assertEqual(s.cash_receipts.summary(c,ident)['status'],'ISSUED')
+                    self.assertEqual(c.execute('SELECT identifier FROM bank_cash_receipts WHERE order_id=?',(ident,)).fetchone()[0],'')
                 self.assertFalse(any(o['id']==ident for o in student.get('/api/student/certificates').json['orders']))
                 self.assertEqual(self.post(student,'/api/student/bank-order/depositor',{'id':ident,'depositor':'After paid'}).status_code,409)
             finally:
                 self.post(teacher,'/api/admin/bank-test-members',{'owner':'student_a','enabled':False})
                 with s.db() as c:
+                    c.execute('DELETE FROM bank_cash_receipts WHERE order_id=?',(ident,))
                     c.execute('DELETE FROM bankapi_prior_names WHERE order_id=?',(ident,))
                     c.execute('DELETE FROM accounting_payments WHERE order_id=?',(ident,))
                     c.execute('DELETE FROM purchase_consents WHERE order_id=?',(ident,))

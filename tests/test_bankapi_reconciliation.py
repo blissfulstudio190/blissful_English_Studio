@@ -106,6 +106,15 @@ class BankRelayTests(unittest.TestCase):
         self.assertEqual(self.run_relay(self.tx(name="Old name"))["issued"],0)
         self.assertEqual(self.run_relay(self.tx(name="New name"))["issued"],1)
 
+    def test_one_won_checkout_queues_requested_cash_receipt(self):
+        self.order(amount=1)
+        cash_receipts.remember(self.c,'a',cash_receipts.choice({'cash_receipt_type':'personal','cash_receipt_identifier':'01012345678'},1))
+        self.c.commit()
+        self.assertEqual(self.run_relay(self.tx(amount=1))["issued"],1)
+        self.assertEqual(cash_receipts.summary(self.c,'a')['status'],'queued')
+        self.assertEqual(self.run_relay(self.tx(amount=1))["issued"],0)
+        self.assertEqual(self.c.execute("SELECT COUNT(*) FROM bank_cash_receipts WHERE order_id='a'").fetchone()[0],1)
+
     def test_duplicate_batch_rejected(self):
         self.order()
         self.assertEqual(self.run_relay(self.tx(),self.tx())["status"],400)
