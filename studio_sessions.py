@@ -5,7 +5,8 @@ from flask import has_request_context, request
 from flask.sessions import SecureCookieSessionInterface
 from itsdangerous import BadSignature
 
-REMEMBER_SECONDS=30*24*60*60
+REMEMBER_SECONDS=14*24*60*60
+LEGACY_REMEMBER_SECONDS=30*24*60*60
 
 class StudentRememberSessionInterface(SecureCookieSessionInterface):
     @staticmethod
@@ -20,6 +21,15 @@ class StudentRememberSessionInterface(SecureCookieSessionInterface):
         return '/review' if self.review_path() else super().get_cookie_path(app)
 
     @staticmethod
+    def normalize_remember_deadline(data):
+        # Older signed cookies carry a 30-day deadline. Derive the original
+        # issue time rather than invalidating all existing sessions on deploy.
+        deadline=data.get('remember_until')
+        if type(deadline) is int and 'remember_token' in data and 'remember_duration' not in data:
+            data['remember_until']=deadline-LEGACY_REMEMBER_SECONDS+REMEMBER_SECONDS
+            data['remember_duration']=REMEMBER_SECONDS
+
+    @staticmethod
     def remembered(data):
         ident=data.get('student_id')
         deadline=data.get('remember_until')
@@ -27,6 +37,7 @@ class StudentRememberSessionInterface(SecureCookieSessionInterface):
                 and not data.get('teacher') and not data.get('review_scope')
                 and data.get('_permanent') is True
                 and isinstance(data.get('remember_token'),str)
+                and data.get('remember_duration') == REMEMBER_SECONDS
                 and type(deadline) is int and time.time()<deadline<=time.time()+REMEMBER_SECONDS)
 
     def open_session(self,app,request):
@@ -35,6 +46,7 @@ class StudentRememberSessionInterface(SecureCookieSessionInterface):
             return None
         if normal:
             if 'remember_token' in normal or 'remember_until' in normal:
+                self.normalize_remember_deadline(normal)
                 if not self.remembered(normal):
                     return self.session_class()
             return normal
@@ -43,8 +55,12 @@ class StudentRememberSessionInterface(SecureCookieSessionInterface):
         if serializer and value:
             try:
                 data=serializer.loads(value,max_age=REMEMBER_SECONDS)
+                legacy='remember_duration' not in data
+                self.normalize_remember_deadline(data)
                 if self.remembered(data):
-                    return self.session_class(data)
+                    restored=self.session_class(data)
+                    if legacy: restored.modified=True
+                    return restored
             except BadSignature:
                 pass
         return normal
