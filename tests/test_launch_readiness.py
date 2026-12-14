@@ -697,6 +697,24 @@ class LaunchReadiness(unittest.TestCase):
             html=s.app.test_client().get('/').get_data(as_text=True)
         self.assertIn('<b id="homeMonth">January 2027</b>',html)
 
+    def test_guest_home_calendar_real_available_slots(self):
+        from datetime import datetime
+        s=self.studio
+        isolated=str(Path(self.temp.name)/'home-calendar-slots.sqlite3')
+        s.init_schema(isolated)
+        with patch.object(s,'DB',isolated), patch.object(s,'now',return_value=datetime(2026,12,14,23,55,tzinfo=s.KST)):
+            with s.db() as c:
+                c.execute("INSERT INTO bookings(id,date,start,end,status) VALUES(?,?,?,?,?)",('blocked-test','2026-12-15','12:00','13:00','blocked'))
+                c.execute("INSERT INTO bookings(id,date,start,end,status) VALUES(?,?,?,?,?)",('booked-test','2026-12-15','14:00','14:50','paid'))
+            visitor=s.app.test_client()
+            response=visitor.get('/api/slots?date=2026-12-14&duration=50&first_available=1')
+            self.assertEqual(response.status_code,200)
+            self.assertEqual(response.json['date'],'2026-12-15')
+            self.assertEqual(response.json['slots'],['13:00','15:00'])
+            self.assertEqual(visitor.get('/api/slots?date=2026-12-15&duration=50').json['slots'],response.json['slots'])
+            self.assertEqual(visitor.get('/api/slots?date=2026-12-14&duration=50').json['slots'],[])
+            self.assertEqual(set(response.json),{'date','slots'})
+
 if __name__ == '__main__':
     unittest.main()
 
