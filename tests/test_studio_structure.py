@@ -227,7 +227,7 @@ class StudioStructure(unittest.TestCase):
     def test_guest_booking_menu_korean_label(self):
         page=load_studio_page()
         self.assertNotIn('Availability · 예약가능시간',page)
-        self.assertIn("student?'Purchase Pass':'예약하기'",page)
+        self.assertIn("student?'수강권 구매':'예약하기'",page)
         self.assertIn('<span class="header-menu-label">예약하기</span>',page)
 
     def test_editable_signup_email(self):
@@ -284,7 +284,7 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('<button class="link hidden" id="studentNav" hidden>',page)
         self.assertNotIn('<span class="header-menu-label">Student login</span>',page)
         self.assertIn("$('#studentNav').hidden=!student||!!admin",page)
-        self.assertIn("$('#studentNav .header-menu-label').textContent='My Lesson'",page)
+        self.assertIn("$('#studentNav .header-menu-label').textContent='내 수업'",page)
         self.assertIn("$('#headerStudentSignIn').onclick=()=>view('loginPage')",page)
         self.assertIn("$('#studentNav').onclick=()=>{if(student&&!admin)view('myLessons')}",page)
 
