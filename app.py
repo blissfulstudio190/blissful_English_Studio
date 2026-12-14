@@ -2114,7 +2114,7 @@ def order_rows(c,ident):
 def student_passes():
     with db() as c:
         account=student(c)
-        if not account: return error('Please sign in.',401)
+        if not account: return error('로그인해 주세요.',401)
         return jsonify(orders=order_rows(c,account['id']))
 
 def study_certificate_date(stamp):
@@ -2184,13 +2184,13 @@ def purchase():
         if (n,q) not in BUNDLE_PRICES: return error('수강권을 선택해 주세요.')
         with db() as c:
             account=student(c)
-            if not account: return error('Please sign in.',401)
+            if not account: return error('로그인해 주세요.',401)
             if account['guest_trial'] and (n,q)!=(50,1): return error('비회원은 50분 체험 수강권만 구매할 수 있습니다.',403)
             if x.get('policy_version')!=POLICY_VERSION or x.get('accept') is not True or account['policy_version']!=POLICY_VERSION: return error('이용약관과 환불규정에 동의해 주세요.',403)
             ident=('bank_' if bank else 'bundle_')+secrets.token_hex(16); cust=None if bank else 'customer_'+secrets.token_hex(16); amount=BUNDLE_PRICES[n,q]; status='bank_pending' if bank else 'pending'
             c.execute('BEGIN IMMEDIATE')
             current=student(c)
-            if not current or current['id']!=account['id']: return error('Please sign in.',401)
+            if not current or current['id']!=account['id']: return error('다시 로그인해 주세요.',401)
             if bank:
                 existing_bank=c.execute("SELECT * FROM pass_orders WHERE student_id=? AND status='bank_pending'",(current['id'],)).fetchone()
                 if existing_bank:
@@ -2537,7 +2537,7 @@ def admin_bank_transfer():
         c.execute('BEGIN IMMEDIATE')
         r=c.execute("SELECT * FROM pass_orders WHERE id=? AND payment_method='bank'",(ident,)).fetchone()
         if not r or r['status']!='bank_pending': return error('이미 처리되었거나 없는 주문입니다.',409)
-        if r['bank_auto']==1: return error('자동 입금 확인 주문은 수동 승인할 수 없습니다. 고객센터에서 확인해 주세요.',409)
+        if r['bank_auto']==1 and action=='confirm' and bank_auto_enabled(): return error('자동 입금 확인 중인 주문입니다. 중복 지급을 방지하기 위해 수동 승인을 제한합니다.',409)
         if action=='confirm':
             reference=str(x.get('reference','')).strip()
             if type(x.get('amount')) is not int or x['amount']!=r['amount'] or not 1<=len(reference)<=150: return error('실제 입금액과 고유 거래 확인번호를 입력해 주세요.')
