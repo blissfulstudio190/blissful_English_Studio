@@ -15,8 +15,11 @@ def setting(name):
 def configured():
     return bool(all(setting(k) for k in ("POPBILL_LINK_ID", "POPBILL_SECRET_KEY", "POPBILL_CORP_NUM", "POPBILL_USER_ID")) and setting("POPBILL_IBK_DEPOSITOR_FIELD") == "remark1")
 
+def order_first_enabled():
+    return configured() and setting("POPBILL_IS_TEST") == "false" and setting("BANK_AUTO_ORDER_FIRST") == "1" and len(setting("BANK_AUTO_JOB_KEY")) >= 32
+
 def live_enabled():
-    return configured() and setting("POPBILL_IS_TEST") == "false" and setting("BANK_AUTO_APPROVE") == "1"
+    return order_first_enabled() and setting("BANK_AUTO_APPROVE") == "1"
 
 def normalized_name(value):
     return unicodedata.normalize("NFC", str(value or "")).strip()
