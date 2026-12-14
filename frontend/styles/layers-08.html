@@ -23,18 +23,21 @@ footer .policyLinks a{font-size:10px}
 
 <style id="minimal-footer-actions">
 footer .footer-utility{margin:0 auto 2px!important}
-footer .footer-utility>button#installApp:not([hidden]){display:inline-flex!important;align-items:center;justify-content:center;gap:0;background:transparent!important;color:#fff!important;border:0!important;border-radius:0!important;box-shadow:none!important;font-size:10px!important;min-height:20px!important;padding:1px 3px!important;line-height:1.2!important;width:auto!important;text-shadow:0 1px 2px #68547b}
+footer .footer-utility>button#installApp:not([hidden]){display:inline-flex!important;align-items:center;justify-content:center;gap:0;background:transparent!important;color:#8fa68e!important;border:0!important;border-radius:0!important;box-shadow:none!important;font-size:10px!important;min-height:20px!important;padding:1px 3px!important;line-height:1.2!important;width:auto!important;text-shadow:none}
 footer .footer-utility>button#installApp .footer-install-icon{display:none}
 footer .footer-utility>button#installApp:not([hidden]):hover{background:transparent!important;text-decoration:underline}
-footer .footer-business-row{display:grid;grid-template-columns:minmax(0,1050px) max-content;align-items:start;justify-content:start;gap:18px;width:100%;margin:10px 0 0;padding:8px 0 0;border-top:1px solid var(--line);text-align:left;box-sizing:border-box}
+footer .footer-business-row{display:grid;grid-template-columns:minmax(0,1050px);align-items:start;justify-content:start;gap:4px;width:100%;margin:10px 0 0;padding:8px 0 0;border-top:1px solid var(--line);text-align:left;box-sizing:border-box}
 footer .footer-business-row .business-footer{width:100%;max-width:none;min-width:0;margin:0;padding:0;border:0;text-align:left}
 footer .business-footer h2{font-size:11px;margin:0 0 4px}
 footer .business-footer dl{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr);gap:3px 14px;font-size:11px;text-align:left}
 footer .business-footer .business-name-admin{appearance:none;display:inline;padding:0!important;margin:0!important;border:0!important;background:transparent!important;color:inherit!important;font:inherit!important;min-height:0!important;box-shadow:none!important;text-align:left;white-space:normal;cursor:pointer;text-decoration:none}
 footer .business-footer .business-name-admin:hover{text-decoration:underline;text-underline-offset:2px}
 footer .business-footer .business-name-admin:disabled{cursor:default;text-decoration:none;opacity:1}
-footer .footer-business-row .policyLinks{display:grid!important;grid-template-columns:1fr;gap:4px!important;justify-items:start;align-self:center;margin:0!important;text-align:left}
+footer .footer-business-row .policyLinks{grid-column:1;display:flex!important;flex-flow:row wrap;align-items:center;justify-content:flex-start!important;gap:0!important;margin:0!important;text-align:left}
 footer .policyLinks a{font-size:10px!important;color:#71677e!important;white-space:nowrap}
+footer .footer-business-row .policyLinks a{padding:2px 6px!important;margin:0!important;line-height:1.5}
+footer .footer-business-row .policyLinks a:first-child{padding-left:0!important}
+footer .footer-business-row .policyLinks a+a{border-left:1px solid var(--line)}
 footer .policyLinks a,footer .policyLinks a:is(:visited,:hover,:active,:focus-visible){text-decoration:none!important}
 footer .policyLinks a:focus-visible{outline:2px solid #795ca7;outline-offset:2px}
 footer .footer-bottom-row{height:0;margin:0;text-align:left}
