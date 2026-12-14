@@ -110,6 +110,37 @@ class LaunchReadiness(unittest.TestCase):
                 c.execute('DELETE FROM student_remember_sessions WHERE student_id=?',(owner,))
                 c.execute('DELETE FROM students WHERE id=?',(owner,))
 
+    def test_login_snapshot_failure_rolls_back_remember_token(self):
+        s=self.studio
+        owner='snapshot_failure_test'
+        email='snapshot-failure@example.invalid'
+        password='SyntheticSnapshot7!'
+        with s.db() as c:
+            c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',(owner,'Snapshot test',email,'',s.password_hash(password),time.time(),1,s.POLICY_VERSION))
+        try:
+            client=s.app.test_client()
+            with patch.object(s,'throttled',return_value=False), patch.object(s,'student',return_value=None):
+                response=self.post(client,'/api/student/login',{'email':email,'password':password,'remember_login':True})
+                self.assertEqual(response.status_code,503)
+            with client.session_transaction() as sess:
+                self.assertNotIn('student_id',sess)
+                self.assertNotIn('remember_token',sess)
+            with s.db() as c:
+                self.assertEqual(c.execute('SELECT COUNT(*) FROM student_remember_sessions WHERE student_id=?',(owner,)).fetchone()[0],0)
+        finally:
+            with s.db() as c:
+                c.execute('DELETE FROM student_remember_sessions WHERE student_id=?',(owner,))
+                c.execute('DELETE FROM students WHERE id=?',(owner,))
+
+    def test_logout_ignores_malformed_optional_json_but_keeps_csrf_guard(self):
+        s=self.studio
+        client=self.member()
+        self.assertEqual(client.post('/api/student/logout',json={}).status_code,403)
+        self.assertEqual(client.get('/api/student/me').json['student']['id'],'student_a')
+        response=client.post('/api/student/logout',data='[]',content_type='application/json',headers={'X-Booking-Request':'1'})
+        self.assertEqual(response.status_code,200)
+        self.assertIsNone(client.get('/api/student/me').json['student'])
+
     def test_bootstrap_session_is_server_verified_and_not_cached(self):
         import json, re
         member=self.member()
