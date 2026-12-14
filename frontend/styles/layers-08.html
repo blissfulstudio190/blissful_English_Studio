@@ -81,9 +81,143 @@ footer :is(#contactCenterOpen,#installApp,.business-name-admin):focus-visible{ou
 #studentForm #signupPasswordLabel>label,#studentForm #signupPasswordConfirmLabel>label{margin-bottom:4px}
 </style>
 
+<style id="home-compact-footer-visibility">
+/* Keep the homepage in normal document flow, with no viewport clipping. */
+body:has(#account:not(.hidden)) main.wrap{padding-top:clamp(12px,1.4vh,18px)!important;padding-bottom:2px!important}
+#account>.hero.home-availability-hero{margin-bottom:7px}
+#account .welcome-layout{margin-bottom:0!important}
+#account .home-calendar-grid>div:first-child>p.tiny:last-child{margin-top:4px!important;margin-bottom:0}
+#account #guestIntro .trial-links{margin-top:3px;gap:3px 10px}
+body:has(#account:not(.hidden)) footer .footer-home-brand{margin-bottom:0}
+body:has(#account:not(.hidden)) footer .footer-business-row{margin-top:3px;padding-top:4px}
+body:has(#account:not(.hidden)) footer #footerContact:empty{display:none}
+@media(min-width:1001px){
+ #account .welcome-layout>.home-calendar{padding:9px 12px!important}
+ #account .home-calendar .day{height:clamp(28px,3.8vh,34px)!important}
+ #account .home-calendar .calendar{gap:2px}
+ #account .home-calendar .month{margin-bottom:3px}
+ #account>.hero.home-availability-hero #homeCalendarTitle{font-size:clamp(23px,2.25vw,32px)!important;margin:1px 0 3px!important}
+ #account #homeBook{margin-bottom:4px;padding:5px 4px!important}
+ #account .home-times h3{margin:3px 0 4px}
+ #account .home-times .slots button{padding:4px 3px!important;min-height:28px!important}
+ #account #guestAccessCard{padding:9px 12px!important}
+ #account #guestIntro h1{margin:1px 0!important;font-size:21px!important;line-height:1.2}
+ #account #guestIntro>p.tiny{margin:3px 0!important;line-height:1.3}
+ #account #guestIntro .trial-offer{padding:5px 8px;margin:4px 0}
+ #account #guestIntro .trial-offer p{margin:0;line-height:1.2}
+ #account #guestIntro #guestTrialOpen:not(.hidden){margin:3px 0 0!important;min-height:36px;padding:5px 5px!important;line-height:1.25}
+ #account .trial-account-actions{margin-top:3px;gap:5px}
+ #account #guestIntro .trial-account-actions button{min-height:36px;padding:4px 3px!important;line-height:1.15;font-size:13px!important;margin:0!important;width:100%!important}
+ #account #guestIntro .trial-links button{min-height:24px;padding:2px 0;line-height:1.2}
+ body:has(#account:not(.hidden)) footer{padding-top:0!important;padding-bottom:12px!important}
+ body:has(#account:not(.hidden)) footer #footerHomeNav img{width:150px;max-width:65vw;height:auto}
+ body:has(#account:not(.hidden)) footer .footer-home-brand{margin:0 auto!important;min-height:0}
+ /* Keep the floating support button from covering the policy links. */
+ body:has(#account:not(.hidden)) footer .footer-business-row{padding-left:124px;grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:1000px){
+ body:has(#account:not(.hidden)) main.wrap{padding-bottom:3px!important}
+ #account .welcome-layout>.home-calendar{padding:10px!important}
+ #account #guestAccessCard{padding:10px!important}
+ #account #guestIntro .trial-offer{margin:5px 0}
+}
+@media(max-width:780px){
+ /* The fixed mobile bar and support bubble still need clearance at the end. */
+ body:has(#account:not(.hidden)) footer{padding-bottom:calc(136px + env(safe-area-inset-bottom,0px))!important}
+}
+</style>
+
+
 <style id="compact-order-payment">
 #checkout>.hero{margin:0 0 10px!important;padding:0!important}#checkout>.hero h1{margin:3px 0 0;font-size:clamp(24px,2.3vw,36px)}#checkout .checkout-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.9fr);gap:12px;align-items:start;max-width:1200px;margin:0 auto}#checkout .checkout-card{width:100%;max-width:none;margin:0;padding:14px 18px}#checkout h2{font-size:16px;margin:0 0 6px}#checkout .rule{margin:10px 0}#checkout .visual-pass-item{padding:10px;gap:6px}#checkout .visual-pass-blocks{gap:5px;margin:6px 0}#checkout .visual-pass-blocks .pass-block{min-height:36px;padding:5px;font-size:12px}#checkout .visual-pass-blocks .pass-block small{font-size:8px}#checkout .refund-summary{margin:10px 0 0;padding:8px 0 0;font-size:11px;line-height:1.45}#checkout .refund-summary p{margin:4px 0}#checkout .summary{padding:7px 0}#checkout .check{margin:9px 0;font-size:12px}#checkout #bankCheckout label{font-size:12px}#checkout .bank-account-display{font-size:14px;font-weight:600;background:#edf3ec;color:#384e3d;padding:10px;border-radius:8px;overflow-wrap:anywhere;margin:6px 0}#checkout #bankPendingNotice{line-height:1.5;margin:6px 0}#checkout .checkout-actions{display:flex;flex-wrap:nowrap;margin:10px 0 0;gap:8px}#checkout .checkout-actions .primary{flex:1;margin:0;width:auto}#checkout .checkout-actions button{min-height:42px;padding:8px 12px}#checkout #orderCustomer{margin:4px 0;font-size:13px}
 @media(max-width:760px){#checkout .checkout-grid{display:flex;flex-direction:column;gap:8px}#checkout .checkout-product{display:contents}#checkout .checkout-product>h2{display:none}#checkout #orderItem{order:0;width:100%}#checkout .checkout-product>.rule,#checkout .checkout-product>h2+ p{display:none}#checkout #orderCustomer{order:1}#checkout .checkout-payment{order:2;padding:12px}#checkout .refund-summary{order:3;padding:10px;width:100%}#checkout .checkout-actions{position:sticky;bottom:0;background:var(--card,#fff);padding:6px 0;z-index:2}}
 </style>
 
 <style id="bank-completion-layout">#checkout .bank-account-display,#checkout .bank-amount-row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}#checkout .bank-account-display p{margin:0;flex:1;min-width:0}#checkout .bank-copy{min-height:30px;padding:4px 8px;font-size:11px;white-space:nowrap}#checkout .bank-amount-row{margin:6px 0;font-size:13px}#checkout #bankCopyStatus:empty{display:none}#bankPendingPanel{margin:0 0 12px}#bankPendingPanel h3{margin:0 0 6px}#bankPendingPanel .acct-row p{margin:3px 0}</style>
+
+<style id="student-login-preferences">
+#studentForm .student-login-preferences{display:flex;flex-wrap:wrap;align-items:center;gap:4px 18px;margin:9px 0 0}
+#studentForm .student-login-preferences.hidden{display:none!important}
+#studentForm .student-login-preferences .check{display:inline-flex;align-items:center;gap:6px;font-size:12px;line-height:1.4;margin:0;cursor:pointer}
+#studentForm .student-login-preferences input[type=checkbox]{width:auto;accent-color:#7962a3;margin:0}
+#studentForm .student-login-preferences .tiny{flex-basis:100%;font-size:10px;margin:0;color:var(--muted)}
+#studentForm .student-login-preferences:not(.hidden)+#studentSubmit{margin-top:9px!important}
+</style>
+
+
+<style id="compact-pass-purchase">
+#passPurchaseCard{padding:clamp(14px,2.4vw,24px)}
+#passPurchaseCard .pass-purchase-heading{margin-bottom:6px}
+#passPurchaseCard .pass-purchase-heading h1{font-size:clamp(23px,3.5vw,34px);line-height:1.2}
+#passPurchaseCard>.sub{margin:6px 0 12px!important;font-size:13px;line-height:1.5}
+#passPurchaseCard .pass-purchase-controls{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:12px}
+#passPurchaseCard .pass-purchase-controls>.fields{grid-template-columns:minmax(0,1fr);margin:0}
+#passPurchaseCard .pass-purchase-action{min-width:0}
+#passPurchaseCard .pass-purchase-action .summary{margin:0;padding:0;border:0;gap:6px;align-items:center}
+#passPurchaseCard .pass-purchase-action .total{font-size:clamp(17px,2vw,22px)}
+#passPurchaseCard #bundleValidity{margin:2px 0 6px;font-size:11px;line-height:1.35}
+#passPurchaseCard #buyBundle{width:100%;min-height:42px;margin:0;padding:8px 10px;line-height:1.35}
+#passPurchaseCard #passError:empty{display:none}
+#passPurchaseCard #paymentUnavailable:not(.hidden),#passPurchaseCard #passError:not(:empty){margin:6px 0 0}
+#passPurchaseCard .bundle-visuals{gap:10px;margin:12px 0}
+#passPurchaseCard .bundle-option{padding:12px;min-height:0}
+#passPurchaseCard .bundle-option .pass-blocks{gap:4px;margin:6px 0}
+#passPurchaseCard .bundle-option .pass-block{height:28px;min-height:28px}
+#passPurchaseCard .bundle-option .bundle-price{margin-top:4px}
+#passPurchaseCard .pass-cancellation-notice{margin-top:12px}
+@media(max-width:550px){
+ #passPurchaseCard .pass-purchase-controls{grid-template-columns:minmax(0,1fr);gap:8px}
+ #passPurchaseCard .bundle-visuals{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+ #passPurchaseCard .bundle-option{padding:8px}
+ #passPurchaseCard .bundle-option .pass-blocks{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #passPurchaseCard .bundle-option .pass-block{width:100%;font-size:10px}
+ #passPurchaseCard .bundle-option .tiny{font-size:11px;line-height:1.4}
+}
+</style>
+
+
+<style id="peer-lesson-tabs">
+#myLessonTabs:not(.hidden){display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:8px!important;padding:0!important;margin:0 0 12px!important;background:transparent!important;border:0!important;box-shadow:none!important}
+#myLessonTabs button,#myLessonTabs button[aria-selected="true"]{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-height:60px;margin:0!important;padding:8px 6px!important;background:#fcfaf5!important;border:1px solid #d6cddd!important;color:#59416f!important;border-radius:9px!important;font-weight:500!important;box-shadow:none!important;line-height:1.25;text-align:center}
+#myLessonTabs button.hidden{display:none!important}#myLessonTabs button svg{flex:none;color:inherit}#myLessonTabs button[aria-selected="true"]{background:#d9cbe8!important;border-color:#aa91c3!important;box-shadow:inset 0 0 0 1px #aa91c3!important}#myLessonTabs button:hover,#myLessonTabs button[aria-selected="true"]:hover{background:#cbb8e0!important;border-color:#aa91c3!important}#myLessonTabs button:focus-visible{outline:2px solid #79639e!important;outline-offset:2px!important}
+#myLessons #studentMaterialsPage.hidden,#lessonNotesTabPanel.hidden{display:none!important}#myLessons #studentMaterialsPage>.teacher-page-heading{margin-top:0}#myLessons #studentMaterialsBack.hidden{display:none!important}
+@media(max-width:760px){#myLessonTabs:not(.hidden){grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:6px!important}#myLessonTabs button{min-height:52px;font-size:12px!important;padding:6px 4px!important;gap:3px}#myLessonTabs button svg{width:17px;height:17px}}
+</style>
+
+<style id="all-views-compact-footer-gap">
+/* Only remove trailing space below the content. Never change header, title,
+   main top padding, or the size of the existing footer wordmark. */
+body:not(:has(#accountingPage:not(.hidden)))>main.wrap{padding-bottom:2px!important}
+#authPage .auth-page{margin-bottom:0!important}
+body>footer{padding-top:0!important;margin-top:0!important}
+body>footer .footer-home-brand{margin-top:0!important}
+/* Preserve normal scrolling and clearance below the footer for fixed controls.
+   Do not squeeze long content into a fixed viewport or hide any legal links. */
+@media screen and (max-width:780px){
+ body.mobile-menu-active:has(#mobileNav:not([hidden])){padding-bottom:calc(80px + env(safe-area-inset-bottom,0px))!important}
+}
+</style>
+
+<style id="compact-admin-workspace">
+.admin-community-tabs[hidden]{display:none!important}
+body.compact-admin-nav>header>nav.header-nav{display:flex!important;flex-wrap:wrap!important;justify-content:center!important;align-items:center!important;gap:5px!important}
+body.compact-admin-nav>header>nav.header-nav :is(.nav-left,.nav-right){display:contents!important}
+body.compact-admin-nav>header>nav.header-nav :is(#aboutNav,#dailyNav,#reviewNav){display:none!important}
+body.compact-admin-nav>header>nav.header-nav #adminCalendarNav.link:not(.hidden){order:1!important}
+body.compact-admin-nav>header>nav.header-nav #extraNav.link:not(.hidden){order:2!important;margin-left:0!important}
+body.compact-admin-nav>header>nav.header-nav #accountingNav.link:not(.hidden){order:3!important}
+body.compact-admin-nav>header>nav.header-nav #teacherMessagesNav.link:not(.hidden){order:4!important}
+body.compact-admin-nav>header>nav.header-nav #boardNav.link:not(.hidden){order:5!important}
+body.compact-admin-nav>header>nav.header-nav #teacherReaderNav.link:not(.hidden){order:6!important}
+body.compact-admin-nav>header>nav.header-nav #teacherProfileNav.link:not(.hidden){order:7!important}
+body.compact-admin-nav>header>nav.header-nav #teacherLogout.link:not(.hidden){order:8!important}
+body.compact-admin-nav>header>nav.header-nav button.link[aria-current="page"]{background:#d9cbe8!important;border-color:#aa91c3!important;color:#59416f!important}
+.admin-community-tabs:not([hidden]){display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+.admin-community-tabs button{flex:1 1 110px;margin:0;min-height:36px;color:#66517e;background:#fff;border:1px solid #ded1ec;border-radius:8px}
+.admin-community-tabs button[aria-current="page"]{background:#d9cbe8;border-color:#aa91c3;color:#59416f}
+#teacherProfile .teacher-profile-settings-grid,#teacherProfile .teacher-profile-system-tools{display:contents}
+#teacherProfile :is(#teacherIdentityCard,#teacherCalendarSyncCard,#teacherQaPrefs,#databaseBackupPanel,#systemStatusPanel){margin:0 0 8px!important;padding:12px!important;max-width:none}
+#teacherProfile details>summary{cursor:pointer;font-weight:600;color:#66517e}
+#teacherProfile details[open]>summary{margin-bottom:12px}
+@media(max-width:760px){body.compact-admin-nav>header>nav.header-nav button.link:not(.hidden):not([hidden]){font-size:12px!important;min-height:34px!important;padding:5px 8px!important;max-width:100%}.admin-community-tabs{gap:4px}}
+</style>

@@ -477,15 +477,16 @@ main.wrap .welcome-layout>#memberIntro:not(.hidden) h1 {font-size:28px !importan
 </style>
 <style>
 /* My Lesson balance and Korean checkout validation typography */
-#myLessons>.hero {flex-wrap:wrap;align-items:center;gap:12px 24px}
-#myLessons>.hero>div:first-child {min-width:0;flex:1 1 380px}
+/* The greeting is the only hero child. Do not use a fixed flex basis: on a column layout it becomes a 380px height. */
+#myLessons>.hero {display:block;min-height:0;height:auto;margin-bottom:10px;padding:0}
+#myLessons>.hero>div:first-child {min-width:0;flex:none;width:100%;height:auto}
 #myLessons #historyPassCard {display:flex;align-items:center;flex-wrap:wrap;gap:10px;max-width:100%;margin:0;padding:0}
 #myLessons #historyPassCard .booking-pass-heading {font-family:Georgia,"Times New Roman","Liberation Serif","Noto Serif","Gowun Dodum","Nanum Gothic","Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif;font-size:23px;font-weight:400}
 #myLessons #historyPassCard .booking-pass-counts {gap:7px}
 #myLessons #historyPassCard .booking-pass-chip {font-size:17px;padding:9px 12px;gap:8px;line-height:1.25}
 #myLessons #historyPassCard .booking-pass-quantity {font-family:Georgia,"Times New Roman","Liberation Serif","Noto Serif","Gowun Dodum","Nanum Gothic","Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif;font-size:17px;font-weight:400}
 #checkout #checkoutError {font-family:Georgia,"Times New Roman","Liberation Serif","Noto Serif","Gowun Dodum","Nanum Gothic","Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif !important;font-size:18px;font-weight:400;line-height:1.5;color:#9d3f36}
-@media(max-width:760px){#myLessons>.hero>div:first-child {flex-basis:100%}#myLessons #historyPassCard .booking-pass-heading{font-size:21px}#myLessons #historyPassCard .booking-pass-chip{font-size:15px;padding:8px 10px}#myLessons #historyPassCard .booking-pass-quantity{font-size:15px}}
+@media(max-width:760px){#myLessons #historyPassCard .booking-pass-heading{font-size:21px}#myLessons #historyPassCard .booking-pass-chip{font-size:15px;padding:8px 10px}#myLessons #historyPassCard .booking-pass-quantity{font-size:15px}}
 </style>
 <style>#student .booking-summary h2,#student .booking-summary .eyebrow,#student .booking-summary .summary,#student .booking-summary .sub{font-family:Georgia,"Times New Roman","Liberation Serif","Noto Serif","Gowun Dodum","Nanum Gothic","Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif}#student #bookingForm{margin-top:8px}</style>
 <style id="compact-lesson-final">

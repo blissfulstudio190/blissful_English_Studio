@@ -50,6 +50,127 @@ class LaunchReadiness(unittest.TestCase):
     def post(self, client, path, data):
         return client.post(path, json=data, headers={'X-Booking-Request':'1'})
 
+    def test_contact_email_reply_and_member_access(self):
+        s=self.studio
+        path='/api/studio/contact'
+        with patch.object(s,'throttled',return_value=False), patch.object(s,'send_contact_reply_email',return_value='sent') as send:
+            guest=s.app.test_client()
+            self.assertEqual(self.post(guest,path,{'action':'new','name':'Guest','title':'Missing email','text':'Question'}).status_code,400)
+            result=self.post(guest,path,{'action':'new','name':'Guest','email':'guest@example.com','title':'Email enquiry test','text':'Question'})
+            self.assertEqual(result.status_code,200)
+            self.assertNotIn('code',result.json)
+            self.assertEqual(guest.get(path).json['items'],[])
+            teacher=self.teacher()
+            enquiry=next(r for r in teacher.get(path).json['items'] if r['title']=='Email enquiry test')
+            reply=self.post(teacher,path,{'action':'reply','id':enquiry['id'],'text':'Answer'})
+            self.assertEqual(reply.json['email_state'],'sent')
+            send.assert_called_once_with('guest@example.com','Answer',False)
+            member=self.member()
+            result=self.post(member,path,{'action':'new','title':'Member enquiry test','text':'Question','email':'untrusted@example.com'})
+            self.assertEqual(result.status_code,200)
+            enquiry=next(r for r in member.get(path).json['items'] if r['title']=='Member enquiry test')
+            self.assertEqual(self.post(teacher,path,{'action':'reply','id':enquiry['id'],'text':'Member answer'}).status_code,200)
+            send.assert_called_with('student_a@example.invalid','Member answer',True)
+            answer=next(r for r in member.get(path).json['items'] if r['id']==enquiry['id'])
+            self.assertEqual(answer['replies'][0]['text'],'Member answer')
+            self.assertNotIn('email_state',answer['replies'][0])
+            self.assertFalse(any(r['id']==enquiry['id'] for r in self.member('student_b').get(path).json['items']))
+
+    def test_student_remember_login_is_opt_in_and_revocable(self):
+        from datetime import datetime, timezone
+        s=self.studio
+        owner='remember_test'
+        email='remember-test@example.invalid'
+        password='SyntheticRemember7!'
+        with s.db() as c:
+            c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',(owner,'Remember test',email,'',s.password_hash(password),time.time(),1,s.POLICY_VERSION))
+        try:
+            with patch.object(s,'throttled',return_value=False):
+                ordinary=s.app.test_client()
+                self.assertEqual(self.post(ordinary,'/api/student/login',{'email':email,'password':password}).status_code,200)
+                self.assertIsNone(ordinary.get_cookie('session').expires)
+                saved=s.app.test_client()
+                self.assertEqual(self.post(saved,'/api/student/login',{'email':email,'password':password,'remember_login':True}).status_code,200)
+                cookie=saved.get_cookie('session')
+                self.assertTrue(cookie.http_only)
+                self.assertGreater((cookie.expires-datetime.now(timezone.utc)).total_seconds(),13*86400)
+                self.assertLessEqual((cookie.expires-datetime.now(timezone.utc)).total_seconds(),14*86400)
+                self.assertEqual(saved.get('/api/student/me').json['student']['id'],owner)
+                with saved.session_transaction() as sess:
+                    self.assertIn('remember_token',sess)
+                    self.assertNotIn(password,str(dict(sess)))
+                # A copied cookie cannot restore access after explicit logout.
+                copied=s.app.test_client()
+                copied.set_cookie('session',cookie.value)
+                self.assertEqual(self.post(saved,'/api/student/logout',{}).status_code,200)
+                self.assertIsNone(copied.get('/api/student/me').json['student'])
+                self.assertEqual(s.app.permanent_session_lifetime.total_seconds(),12*3600)
+        finally:
+            with s.db() as c:
+                c.execute('DELETE FROM student_remember_sessions WHERE student_id=?',(owner,))
+                c.execute('DELETE FROM students WHERE id=?',(owner,))
+
+    def test_bootstrap_session_is_server_verified_and_not_cached(self):
+        import json, re
+        member=self.member()
+        response=member.get('/?page=passes')
+        self.assertEqual(response.status_code,200)
+        self.assertIn('no-store',response.headers['Cache-Control'])
+        self.assertIn('Cookie',response.headers.get('Vary',''))
+        def extract(response):
+            raw=re.search(r'<script type="application/json" id="studioBootstrap">(.*?)</script>',response.get_data(as_text=True),re.S)
+            self.assertIsNotNone(raw)
+            return json.loads(raw.group(1))
+        boot=extract(response)
+        self.assertEqual(boot['me']['student']['id'],'student_a')
+        self.assertEqual(boot['config']['policyVersion'],self.studio.POLICY_VERSION)
+        self.assertNotIn('password_hash',boot['me']['student'])
+        self.assertNotIn('remember_token',boot['me']['student'])
+        self.assertIsNone(extract(self.studio.app.test_client().get('/'))['me']['student'])
+        self.assertEqual(extract(self.member('student_b').get('/'))['me']['student']['id'],'student_b')
+
+    def test_legacy_remember_deadline_is_shortened_from_original_issue(self):
+        from studio_sessions import StudentRememberSessionInterface, REMEMBER_SECONDS, LEGACY_REMEMBER_SECONDS
+        issued=int(time.time())-3600
+        data={'student_id':'student_a','_permanent':True,'remember_token':'synthetic','remember_until':issued+LEGACY_REMEMBER_SECONDS}
+        StudentRememberSessionInterface.normalize_remember_deadline(data)
+        self.assertEqual(data['remember_until'],issued+REMEMBER_SECONDS)
+        self.assertTrue(StudentRememberSessionInterface.remembered(data))
+        StudentRememberSessionInterface.normalize_remember_deadline(data)
+        self.assertEqual(data['remember_until'],issued+REMEMBER_SECONDS)
+
+    def test_review_cookie_isolated_from_regular_session(self):
+        from flask import Flask, session, jsonify
+        from studio_sessions import StudentRememberSessionInterface
+        app = Flask(__name__)
+        app.secret_key = 'isolated-cookie-regression-secret'
+        app.session_interface = StudentRememberSessionInterface()
+        @app.get('/set/<ident>')
+        @app.get('/review/set/<ident>')
+        def set_identity(ident):
+            session.clear()
+            session['student_id'] = ident
+            return jsonify(ok=True)
+        @app.get('/me')
+        @app.get('/review/me')
+        def identity():
+            return jsonify(student=session.get('student_id'))
+        @app.get('/review/logout')
+        def review_logout():
+            session.clear()
+            return jsonify(ok=True)
+        client = app.test_client()
+        client.get('/set/ordinary')
+        self.assertIsNone(client.get('/review/me').json['student'])
+        client.get('/review/set/reviewer')
+        self.assertIsNotNone(client.get_cookie('session'))
+        self.assertIsNotNone(client.get_cookie('session_review', path='/review'))
+        self.assertEqual(client.get('/me').json['student'], 'ordinary')
+        self.assertEqual(client.get('/review/me').json['student'], 'reviewer')
+        client.get('/review/logout')
+        self.assertIsNone(client.get('/review/me').json['student'])
+        self.assertEqual(client.get('/me').json['student'], 'ordinary')
+
     def test_content_studio_retired(self):
         teacher=self.teacher()
         page=teacher.get('/').get_data(as_text=True)
@@ -267,7 +388,7 @@ class LaunchReadiness(unittest.TestCase):
         self.assertIn('href="/blissful-studio.webmanifest"',early)
         self.assertIn('href="/blissful-studio-icon-180.png"',early)
         self.assertIn('href="/blissful-studio-icon-192.png"',early)
-        self.assertIn('href="/blissful-studio-icon-512.png"',early)
+        self.assertIn('href="/blissful-bookmark-icon.png"',early)
         self.assertLess(page.index('rel="manifest"'),page.index('<style>'))
         self.assertLess(page.index('rel="manifest"'),page.index('<script'))
         self.assertNotIn("beforeinstallprompt',e=>e.preventDefault()",page)
@@ -321,6 +442,46 @@ class LaunchReadiness(unittest.TestCase):
             r=client.get(path)
             self.assertEqual(r.status_code,302)
             self.assertEqual(r.headers['Location'],'/')
+
+    def test_public_search_favicon(self):
+        import io
+        from PIL import Image
+        s=self.studio
+        client=s.app.test_client()
+        for staging,review in ((False,False),(True,True)):
+            with patch.multiple(s,STAGING=staging,REVIEW_MODE=review,REVIEW_ENABLED=False):
+                root=client.get('/')
+                self.assertEqual(root.status_code,200)
+                self.assertIn('<link rel="icon" type="image/png" sizes="192x192" href="/blissful-bookmark-icon.png">',root.get_data(as_text=True)[:2048])
+                for path in ('/blissful-studio-icon-192.png','/blissful-studio-icon-512.png','/favicon.ico','/blissful-bookmark-icon.png'):
+                    response=client.get(path)
+                    self.assertEqual(response.status_code,200)
+                    self.assertNotIn('noindex',response.headers.get('X-Robots-Tag',''))
+                    with Image.open(io.BytesIO(response.data)) as icon:
+                        self.assertEqual(icon.width,icon.height)
+                        self.assertGreaterEqual(icon.width,48)
+        with patch.multiple(s,STAGING=False,REVIEW_MODE=False):
+            browser=client.get('/blissful-bookmark-icon.png')
+            shortcut=client.get('/blissful-studio-icon-192.png')
+            self.assertNotEqual(browser.data,shortcut.data)
+            with Image.open(io.BytesIO(browser.data)) as icon:
+                self.assertEqual(icon.size,(192,192))
+            self.assertEqual(client.get('/apple-touch-icon.png').data,client.get('/blissful-studio-icon-180.png').data)
+        with patch.multiple(s,STAGING=True,REVIEW_MODE=False):
+            self.assertEqual(client.get('/blissful-bookmark-icon.png').status_code,401)
+            response=client.get('/blissful-studio-icon-192.png')
+            self.assertEqual(response.status_code,401)
+            self.assertIn('noindex',response.headers.get('X-Robots-Tag',''))
+
+    def test_bilingual_search_site_name(self):
+        s=self.studio
+        name='블리스풀 영어 스튜디오 Blissful English Studio'
+        with patch.object(s,'seo_enabled',return_value=True):
+            page=s.seo_apply_head('<html><head><title>Old</title></head><body></body></html>',s.SEO_TITLE,s.SEO_DESCRIPTION,'/',kind='home')
+        self.assertIn('<meta property="og:site_name" content="'+name+'">',page)
+        self.assertIn('"@type":"WebSite","@id":"'+s.seo_origin()+'/#website","name":"'+name+'"',page)
+        self.assertIn('"alternateName":["Blissful English Studio","블리스풀 영어 스튜디오","블리스풀 스튜디오"]',page)
+        self.assertIn('<title>'+s.SEO_TITLE+'</title>',page)
 
     def test_brand_first_home_description_and_about_credentials(self):
         client=self.studio.app.test_client()
@@ -475,14 +636,48 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(s.sync_google_calendar(),{'enabled':False,'synced':0})
             token.assert_not_called()
 
+    def test_english_name_duplicate_requires_middle_initial_and_keeps_surname_private(self):
+        s=self.studio
+        owners=('student_a','student_b')
+        data={'english_first_name':'Karen','english_last_name':'Park'}
+        try:
+            with patch.object(s,'throttled',return_value=False):
+                first=self.post(self.member(owners[0]),'/api/student/english-name',data)
+                self.assertEqual(first.status_code,200,first.json)
+                self.assertEqual(first.json['student']['public_id'],'Karen P')
+                second=self.member(owners[1])
+                duplicate=self.post(second,'/api/student/english-name',dict(data,english_last_name='Parker'))
+                self.assertEqual(duplicate.status_code,409)
+                self.assertEqual(duplicate.json['field'],'english_middle_initial')
+                self.assertEqual(self.post(second,'/api/student/english-name',dict(data,english_middle_initial='한글')).status_code,409)
+                response=self.post(second,'/api/student/english-name',dict(data,english_middle_initial='hj'))
+                self.assertEqual(response.status_code,200,response.json)
+                self.assertEqual(response.json['student']['public_id'],'Karen HJ P')
+                with s.db() as c:
+                    for owner in owners:
+                        c.execute('INSERT INTO board_comments(id,post_id,student_id,name,content,created) VALUES(?,?,?,?,?,?)',('name-test-'+owner,'name-test',owner,'legacy-name','test',time.time()))
+                    rows=s.comment_rows(c,'name-test',None)
+                    self.assertEqual([r['public_id'] for r in rows],['Karen P','Karen HJ P'])
+                    self.assertNotIn('Park',str(rows))
+                    self.assertNotIn('english_last_name',str(rows))
+                    with self.assertRaises(ValueError):
+                        s.choose_student_middle_initial(c,'Karen','Park','HJ')
+                self.assertEqual(self.post(second,'/api/student/english-name',data).json['student']['public_id'],'Karen HJ P')
+                self.assertEqual(self.post(s.app.test_client(),'/api/student/english-name',data).status_code,403)
+        finally:
+            with s.db() as c:
+                c.execute("DELETE FROM board_comments WHERE post_id='name-test'")
+                for owner in owners:
+                    c.execute('UPDATE students SET english_first_name=NULL,english_last_name=NULL,english_middle_initial=NULL WHERE id=?',(owner,))
+
     def test_registration_field_errors_do_not_expose_values(self):
         s=self.studio
         client=s.app.test_client()
-        reg={'name':'Synthetic Student','email':'validation@example.invalid','phone':'01000000001','password':'Synthetic7!','birth_date':'1990-01-01','username':'validation_test','consent':'on','policy_version':s.POLICY_VERSION}
+        reg={'name':'Synthetic Student','email':'validation@example.invalid','phone':'01000000001','password':'Synthetic7!','birth_date':'1990-01-01','english_first_name':'Karen','english_last_name':'Park','consent':'on','policy_version':s.POLICY_VERSION}
         cases=[('email','invalid','email',400),('consent','','consent',400),
                ('policy_version','old-version','policy_version',409),('name','','name',400),
                ('phone','invalid','phone',400),('birth_date','2099-01-01','birth_date',400),
-               ('username','admin','username',400),('password','weak','password',400)]
+               ('english_first_name','123','english_first_name',400),('english_last_name','','english_last_name',400),('password','weak','password',400)]
         with patch.object(s,'throttled',return_value=False):
             for key,value,field,status in cases:
                 with self.subTest(field=field):
@@ -494,6 +689,45 @@ class LaunchReadiness(unittest.TestCase):
             response=self.post(client,'/api/student/register',reg)
             self.assertEqual(response.status_code,403)
             self.assertEqual(response.json['field'],'email_verification')
+
+    def test_unverified_guest_trial_isolated_purchase_and_booking(self):
+        from datetime import timedelta
+        s=self.studio
+        isolated=str(Path(self.temp.name)/'guest-no-sms.sqlite3')
+        s.init_schema(isolated)
+        with patch.multiple(s,DB=isolated,PUBLIC=True,STAGING=False,REVIEW_MODE=False,GUEST_TRIAL_NO_SMS_ENABLED=True,GUEST_TRIAL_ENABLED=False,BANK_ENABLED=True,BANK_ACCOUNT={'bank':'Test','account':'000','holder':'Test'}), patch.object(s,'throttled',return_value=False):
+            guest=s.app.test_client()
+            data={'name':'Guest Test','email':'guest@example.com','phone':'01000000003','focus':'발음 연습','consent':True,'policy_version':s.POLICY_VERSION}
+            r=self.post(guest,'/api/guest-trial/start',data)
+            self.assertEqual(r.status_code,200,r.json)
+            owner=r.json['student']['id']
+            self.assertEqual(r.json['student']['phone_verified'],0)
+            self.assertEqual(r.json['student']['guest_contact_email'],data['email'])
+            self.assertEqual(r.json['student']['guest_focus'],data['focus'])
+            self.assertTrue(r.json['student']['email'].endswith('@guest.blissful.invalid'))
+            with s.db() as c:
+                self.assertIsNone(c.execute('SELECT 1 FROM trial_guest_phones WHERE student_id=?',(owner,)).fetchone())
+            order={'duration':50,'quantity':1,'method':'bank','depositor':'Guest Test','policy_version':s.POLICY_VERSION,'accept':True}
+            purchase=self.post(guest,'/api/passes/purchase',order)
+            self.assertEqual(purchase.status_code,200,purchase.json)
+            other=s.app.test_client()
+            fresh=self.post(other,'/api/guest-trial/start',data)
+            self.assertEqual(fresh.status_code,200)
+            self.assertNotEqual(fresh.json['student']['id'],owner)
+            self.assertEqual(other.get('/api/student/history').json['records'],[])
+            self.assertEqual(self.post(other,'/api/passes/purchase',order).status_code,409)
+            teacher=self.teacher()
+            confirm={'id':purchase.json['id'],'action':'confirm','amount':24000,'reference':'guest-test','verified':True}
+            self.assertEqual(self.post(teacher,'/api/admin/bank-transfer',confirm).status_code,200)
+            day=(s.now().date()+timedelta(days=2)).isoformat()
+            slots=guest.get('/api/slots?date='+day+'&duration=50').json['slots']
+            self.assertTrue(slots)
+            booked=self.post(guest,'/api/book',{'date':day,'duration':50,'start':slots[0],'focus':'','lesson_mode':'in_person'})
+            self.assertEqual(booked.status_code,200,booked.json)
+            with s.db() as c:
+                row=c.execute('SELECT email,focus FROM bookings WHERE student_id=?',(owner,)).fetchone()
+                self.assertEqual((row['email'],row['focus']),(data['email'],data['focus']))
+            self.assertEqual(other.get('/api/student/history').json['records'],[])
 
     def test_signup_code_link_purchase_and_booking_flow(self):
         import re
@@ -507,7 +741,7 @@ class LaunchReadiness(unittest.TestCase):
             client=s.app.test_client()
             teacher=self.teacher()
             email='flow@example.invalid'
-            reg={'name':'Flow test','email':email,'phone':'01000000001','password':'Local-regression7!','birth_date':'1990-01-01','username':'flow_test','consent':'on','policy_version':s.POLICY_VERSION}
+            reg={'name':'Flow test','email':email,'phone':'01000000001','password':'Local-regression7!','birth_date':'1990-01-01','english_first_name':'Karen','english_last_name':'Park','consent':'on','policy_version':s.POLICY_VERSION}
             self.assertEqual(self.post(client,'/api/student/register',reg).status_code,403)
             sent=self.post(client,'/api/student/signup-email',{'email':email})
             self.assertEqual(sent.status_code,200,sent.get_data(as_text=True))
@@ -617,7 +851,7 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(client.get('/api/student/signup-status').json['email'],first)
             self.assertEqual(self.post(client,'/api/student/signup-email',{'email':second}).status_code,200)
             self.assertFalse(client.get('/api/student/signup-status').json['verified'])
-            reg={'name':'Email test','email':first,'phone':'01000000002','password':'Local-regression7!','birth_date':'1990-01-01','username':'email_test','consent':'on','policy_version':s.POLICY_VERSION}
+            reg={'name':'Email test','email':first,'phone':'01000000002','password':'Local-regression7!','birth_date':'1990-01-01','english_first_name':'Karen','english_last_name':'Park','consent':'on','policy_version':s.POLICY_VERSION}
             self.assertEqual(self.post(client,'/api/student/register',reg).status_code,403)
             code=re.search(r'이메일 인증번호: ([0-9]{6})',mail.call_args.args[0].get_content()).group(1)
             self.assertEqual(mail.call_args.args[0]['To'],second)
@@ -636,13 +870,46 @@ class LaunchReadiness(unittest.TestCase):
         self.assertIn('<h1 id="authHeading">Create an account</h1>',html)
         self.assertIn('id="authStartupStatus" role="status"',html)
         self.assertIn("if(signupIntent){if(new URLSearchParams(location.hash.slice(1)).has('signup'))await handleAccountLink()",html)
-        self.assertIn("if(signupIntent)return;let restoreCart",html)
+        self.assertIn("if(signupIntent)return;const initialQuery=",html)
+        self.assertLess(html.index("if(signupIntent)return;const initialQuery="),html.index("if(!restorePolicyCart())restoreStoredCart()"))
         self.assertIn("document.addEventListener('DOMContentLoaded',()=>startStudio()",html)
         home=client.get('/').get_data(as_text=True)
         self.assertIn('<section id="account">',home)
         login=client.get('/?page=login').get_data(as_text=True)
         self.assertIn('<section id="authPage">',login)
         self.assertIn('<h1 id="authHeading">Sign in</h1>',login)
+
+    def test_home_calendar_server_current_month(self):
+        from datetime import datetime
+        s=self.studio
+        with patch.object(s,'now',return_value=datetime(2026,12,14,23,55,tzinfo=s.KST)):
+            html=s.app.test_client().get('/').get_data(as_text=True)
+        self.assertIn('<b id="homeMonth">December 2026</b>',html)
+        grid=html.split('id="homeCalendar">',1)[1].split('</div>',1)[0]
+        self.assertEqual(grid.count('<button type="button"'),31)
+        self.assertIn('class="day today active" disabled aria-label="2026-12-14"',grid)
+        self.assertIn('class="day studio-public-holiday" disabled aria-label="2026-12-25"',grid)
+        with patch.object(s,'now',return_value=datetime(2027,1,1,0,1,tzinfo=s.KST)):
+            html=s.app.test_client().get('/').get_data(as_text=True)
+        self.assertIn('<b id="homeMonth">January 2027</b>',html)
+
+    def test_guest_home_calendar_real_available_slots(self):
+        from datetime import datetime
+        s=self.studio
+        isolated=str(Path(self.temp.name)/'home-calendar-slots.sqlite3')
+        s.init_schema(isolated)
+        with patch.object(s,'DB',isolated), patch.object(s,'now',return_value=datetime(2026,12,14,23,55,tzinfo=s.KST)):
+            with s.db() as c:
+                c.execute("INSERT INTO bookings(id,date,start,end,status) VALUES(?,?,?,?,?)",('blocked-test','2026-12-15','12:00','13:00','blocked'))
+                c.execute("INSERT INTO bookings(id,date,start,end,status) VALUES(?,?,?,?,?)",('booked-test','2026-12-15','14:00','14:50','paid'))
+            visitor=s.app.test_client()
+            response=visitor.get('/api/slots?date=2026-12-14&duration=50&first_available=1')
+            self.assertEqual(response.status_code,200)
+            self.assertEqual(response.json['date'],'2026-12-15')
+            self.assertEqual(response.json['slots'],['13:00','15:00'])
+            self.assertEqual(visitor.get('/api/slots?date=2026-12-15&duration=50').json['slots'],response.json['slots'])
+            self.assertEqual(visitor.get('/api/slots?date=2026-12-14&duration=50').json['slots'],[])
+            self.assertEqual(set(response.json),{'date','slots'})
 
 if __name__ == '__main__':
     unittest.main()
