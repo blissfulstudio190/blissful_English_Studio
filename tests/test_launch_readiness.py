@@ -176,7 +176,7 @@ class LaunchReadiness(unittest.TestCase):
             self.assertIn((192,192),icon.ico.sizes())
         page=client.get('/').get_data(as_text=True)
         early=page[:2048]
-        self.assertEqual(self.studio.SEO_TITLE,'Blissful English Studio')
+        self.assertEqual(self.studio.SEO_TITLE,'영어로 소통하는 즐거움 블리스풀 스튜디오')
         self.assertIn('<title>'+self.studio.SEO_TITLE+'</title>',early)
         for url in ('/home-screen','/?shortcut=1'):
             shortcut=client.get(url)
@@ -226,11 +226,30 @@ class LaunchReadiness(unittest.TestCase):
                 with Image.open(io.BytesIO(response.data)) as image:
                     self.assertEqual(image.size,(size,size))
             self.assertEqual(client.get('/favicon.ico').status_code,200)
-            for path in ('/studio','/api/config','/service-worker.js','/blissful-studio.webmanifest','/static/index.html','/blissful-studio-icon-invalid.png'):
+            self.assertIn('href="/blissful-studio.webmanifest"',root.get_data(as_text=True))
+            manifest=client.get('/blissful-studio.webmanifest')
+            self.assertEqual(manifest.status_code,200)
+            self.assertEqual(manifest.json['name'],'Blissful Studio')
+            self.assertEqual(manifest.json['short_name'],'Blissful Studio')
+            self.assertEqual(manifest.json['start_url'],'/')
+            for url in ('/studio','/studio/'):
+                old=client.get(url)
+                self.assertEqual(old.status_code,302)
+                self.assertEqual(old.headers['Location'],'/')
+                self.assertEqual(client.get(url,follow_redirects=True).status_code,200)
+            for path in ('/studio?preview=1','/studio?page=login','/api/config','/service-worker.js','/manifest.webmanifest','/static/index.html','/blissful-studio-icon-invalid.png'):
                 self.assertEqual(client.get(path).status_code,401,path)
         with patch.multiple(self.studio,REVIEW_MODE=False,STAGING=True):
+            self.assertEqual(client.get('/studio').status_code,401)
             self.assertEqual(client.get('/home-screen').status_code,401)
             self.assertEqual(client.get('/blissful-studio-icon-192.png').status_code,401)
+
+    def test_studio_alias_normal_mode(self):
+        client=self.studio.app.test_client()
+        for path in ('/studio','/studio/'):
+            r=client.get(path)
+            self.assertEqual(r.status_code,302)
+            self.assertEqual(r.headers['Location'],'/')
 
     def test_brand_first_home_description_and_about_credentials(self):
         client=self.studio.app.test_client()
