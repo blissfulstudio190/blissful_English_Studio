@@ -302,10 +302,11 @@ body[data-studio-session-role="teacher"]>header>nav.header-nav #teacherLogout .h
 .study-certificate .certificate-instructor{grid-column:1;grid-row:2;font-size:13px;font-weight:600;line-height:1.3}
 .study-certificate .certificate-signature-script{grid-column:2;grid-row:1 / span 2;font-family:'Segoe Script','Apple Chancery','Brush Script MT','Lucida Handwriting','URW Chancery L',cursive;font-style:italic;font-weight:400;font-size:34px;line-height:1.15;color:#4d3c62;display:inline-block;padding:0 12px 2px;border-bottom:1px solid #c7bcd4}
 .study-certificate .certificate-signature-caption{grid-column:1 / -1;font-size:9px;color:#665e70;text-align:center;margin-top:4px;line-height:1.2}
-.study-certificate .certificate-issuer{border-top:1px solid #b9accb;padding-top:6px;break-inside:avoid}
-#certificatePreviewBody.study-certificate .certificate-issuer .receipt-line,#printReceipt.study-certificate .certificate-issuer .receipt-line{font-size:10px;padding:2px 0;border:0;color:#665e70}
+.study-certificate .certificate-issuer{border-top:1px solid #e3dce8;padding-top:4px;margin-top:2px;break-inside:avoid;text-align:center;line-height:1.35}
+#certificatePreviewBody.study-certificate .certificate-issuer .receipt-line,#printReceipt.study-certificate .certificate-issuer .receipt-line{display:flex;justify-content:center;flex-wrap:wrap;align-items:baseline;gap:4px;font-size:8px;padding:1px 0;border:0;color:#756d7e;line-height:1.35}
+#certificatePreviewBody.study-certificate .certificate-issuer .receipt-line b,#printReceipt.study-certificate .certificate-issuer .receipt-line b{font-weight:400;text-align:center}
 #certificatePreviewBody.study-certificate .receipt-notice,#printReceipt.study-certificate .receipt-notice{margin:4px 0 0;padding:0;border:0;background:none;color:#665e70;font-size:10px;line-height:1.4}
-.study-certificate .certificate-system-note{text-align:center}
+#certificatePreviewBody.study-certificate .certificate-system-note,#printReceipt.study-certificate .certificate-system-note{text-align:center;font-size:7px;line-height:1.35;margin:3px 0 0;color:#756d7e;break-inside:avoid}
 @media(max-width:600px){.study-certificate{padding:17px 12px}#certificatePreviewBody.study-certificate h1{font-size:21px}#certificatePreviewBody.study-certificate .receipt-line{gap:8px;font-size:11px}.study-certificate .certificate-stat b{font-size:17px}}
 @media print{
  body.printing-receipt #printReceipt.study-certificate{box-sizing:border-box;width:100%;max-width:178mm;padding:5mm 6mm!important;font-size:10pt;line-height:1.4;border:0;border-top:1mm solid #83709d}
@@ -322,5 +323,7 @@ body[data-studio-session-role="teacher"]>header>nav.header-nav #teacherLogout .h
  #printReceipt.study-certificate .certificate-issued{margin:8px 0 4px}
  #printReceipt.study-certificate .certificate-signature{margin:7px auto 9px}
  #printReceipt.study-certificate .receipt-notice{font-size:8pt;margin-top:4px}
+ #printReceipt.study-certificate .certificate-issuer .receipt-line{font-size:6.5pt;padding:0.5pt 0;gap:3pt}
+ #printReceipt.study-certificate .certificate-system-note{font-size:6pt;margin-top:2pt}
 }
 </style>
