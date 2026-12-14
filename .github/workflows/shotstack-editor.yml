@@ -20,4 +20,11 @@ jobs:
       - run: npm --prefix studio-editor install --ignore-scripts --no-audit --no-fund
       - run: npm --prefix studio-editor test
       - run: npm --prefix studio-editor run build
-      - run: test -f static/shotstack-editor/index.html
+      - name: Verify active editor output or intentional retirement
+        run: |
+          if node -e "const p=require('./studio-editor/package.json'); process.exit(p.dependencies?.['@shotstack/shotstack-studio'] ? 0 : 1)"; then
+            test -f static/shotstack-editor/index.html
+          else
+            node -e "const p=require('./studio-editor/package.json'); if (!p.scripts.build.includes('Content Studio retired; no editor bundle to build')) process.exit(1)"
+            echo "Content Studio intentionally retired; no editor bundle required."
+          fi

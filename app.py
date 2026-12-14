@@ -676,7 +676,19 @@ def accept_policies():
 
 @app.get('/healthz')
 def staging_health():
-    return 'OK', 200
+    # Bounded, read-only readiness probe. Never create a new DB on a typo,
+    # run migrations, write records or contact external providers here.
+    connection=None
+    try:
+        connection=sqlite3.connect(Path(DB).resolve().as_uri()+'?mode=ro',uri=True,timeout=1)
+        connection.execute('PRAGMA busy_timeout=1000')
+        for table in ('students','pass_orders','bookings'):
+            connection.execute('SELECT 1 FROM '+table+' LIMIT 1').fetchone()
+        return 'OK', 200, {'Cache-Control':'no-store'}
+    except (sqlite3.Error,OSError,ValueError):
+        return 'Service temporarily unavailable', 503, {'Cache-Control':'no-store'}
+    finally:
+        if connection is not None: connection.close()
 
 @app.before_request
 def staging_access():
@@ -4302,7 +4314,7 @@ GOOGLE_CLIENT_ID=os.environ.get('GOOGLE_CALENDAR_CLIENT_ID','').strip()
 GOOGLE_CLIENT_SECRET=os.environ.get('GOOGLE_CALENDAR_CLIENT_SECRET','').strip()
 GOOGLE_REFRESH_TOKEN=os.environ.get('GOOGLE_CALENDAR_REFRESH_TOKEN','').strip()
 def google_calendar_enabled():
-    return bool(GOOGLE_CALENDAR_ID and GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET and GOOGLE_REFRESH_TOKEN and not STAGING and not REVIEW_MODE and not DEMO)
+    return bool(GOOGLE_CALENDAR_ID and GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET and GOOGLE_REFRESH_TOKEN and not CORE_LAUNCH and not STAGING and not REVIEW_MODE and not DEMO)
 
 def google_access_token():
     data=urlencode({'client_id':GOOGLE_CLIENT_ID,'client_secret':GOOGLE_CLIENT_SECRET,'refresh_token':GOOGLE_REFRESH_TOKEN,'grant_type':'refresh_token'}).encode()
@@ -5399,7 +5411,8 @@ def content_studio_publish():
 # Operations dashboard: no request bodies, query strings, student identifiers or secrets.
 @app.after_request
 def record_system_incident(response):
-    if response.status_code<500 or review_request() or STAGING: return response
+    # Health probes must never open a writable connection, especially if the DB is missing or locked.
+    if request.endpoint=='staging_health' or response.status_code<500 or review_request() or STAGING: return response
     try:
         stamp=time.time()
         endpoint=(request.endpoint or 'unknown')[:100]
