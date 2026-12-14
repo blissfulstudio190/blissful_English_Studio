@@ -50,7 +50,7 @@ dialog{width:min(640px,calc(100% - 28px));max-height:85vh;overflow:auto;border:1
 @media(max-width:700px){.welcome-layout{grid-template-columns:1fr;gap:10px}.welcome-banner{min-height:85px;max-height:none;gap:9px}.welcome-banner img{width:78px;height:90px}.banner-copy h2{font-size:22px}.banner-copy p{font-size:11px}.banner-contact{display:none}.welcome-layout .home-calendar-grid{grid-template-columns:1fr 1fr}.welcome-layout .home-times{border-top:0;border-left:1px solid var(--line);padding:0 0 0 8px}.profile-avatar{width:66px;height:66px}.profile-photo-row{gap:10px;padding:10px}.welcome-layout>#studentAuthCard.hidden+.home-calendar{grid-column:1/-1}}
 @media(max-width:390px){.welcome-layout .home-calendar-grid{grid-template-columns:1fr}.welcome-layout .home-times{border-left:0;padding:8px 0 0;border-top:1px solid var(--line)}}
 
-.home-trial{width:100%;margin-top:7px;border:1px solid #bca1df;background:#f1e7fc;color:#69458f;font-weight:400;padding:8px;font-size:12px}.home-trial span{font-size:11px;font-weight:400}.welcome-banner{min-height:84px;max-height:96px}.welcome-banner img{height:96px}.welcome-layout>#memberIntro:not(.hidden){grid-column:1/-1}.welcome-layout>#memberIntro:not(.hidden) h1{font-size:25px}.welcome-layout>#memberIntro:not(.hidden){padding:0;margin:0}.welcome-layout>#memberIntro:not(.hidden) .board-actions{margin-top:6px}
+.home-trial{width:100%;margin-top:7px;border:1px solid #bca1df;background:#f1e7fc;color:#69458f;font-weight:400;padding:8px;font-size:12px}.home-trial span{font-size:11px;font-weight:400}.welcome-banner{min-height:84px;max-height:96px}.welcome-banner img{height:96px}
 
 /* Compact full-width original artwork, with a tighter crop on mobile. */
 .welcome-layout>.welcome-banner{display:block;min-height:0;max-height:none;gap:0;background:#fff;grid-column:1/-1;width:100%;border-radius:13px;overflow:hidden;margin:0;border:1px solid var(--line)}.welcome-layout>.welcome-banner img{display:block;width:100%;height:auto;max-height:none;aspect-ratio:2048/335;object-fit:contain;object-position:center;flex:none;background:#fbf0e9}@media(max-width:700px){.welcome-layout>.welcome-banner img{max-height:none;aspect-ratio:2048/335;object-fit:contain;object-position:center}}
@@ -122,13 +122,12 @@ header>.brand:hover,header>.brand:focus-visible,header>.header-nav button.link:n
 @media(max-width:600px){#adminCalendarNote{width:96vw;max-height:94dvh}#calendarNoteForm textarea{min-height:220px;height:45dvh}}
 #adminChangeDialog{width:min(620px,94vw);max-height:90vh;overflow:auto;border:1px solid var(--line);border-radius:16px;padding:22px;color:var(--ink)}#adminChangeDialog::backdrop{background:#352b4866}.admin-booking-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.admin-booking-actions button{margin:0!important;font-size:12px}
 /* Student welcome heading */
-#student>.hero h1.student-welcome,#myLessons>.hero h1.student-welcome,.welcome-layout>#memberIntro:not(.hidden) h1{font:700 clamp(28px,4vw,46px)/1.15 Georgia,"Times New Roman","Liberation Serif","Noto Serif","Gowun Dodum","Nanum Gothic","Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif;letter-spacing:-1px;color:var(--ink);margin:6px 0 10px;overflow-wrap:anywhere}#myLessons>.hero .eyebrow{color:var(--purple);font-size:12px} @media(max-width:700px){#student>.hero h1.student-welcome,#myLessons>.hero h1.student-welcome,.welcome-layout>#memberIntro:not(.hidden) h1{font-size:30px}}
+#student>.hero h1.student-welcome,#myLessons>.hero h1.student-welcome{font:700 clamp(28px,4vw,46px)/1.15 Georgia,"Times New Roman","Liberation Serif","Noto Serif","Gowun Dodum","Nanum Gothic","Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif;letter-spacing:-1px;color:var(--ink);margin:6px 0 10px;overflow-wrap:anywhere}#myLessons>.hero .eyebrow{color:var(--purple);font-size:12px} @media(max-width:700px){#student>.hero h1.student-welcome,#myLessons>.hero h1.student-welcome{font-size:30px}}
 
 /* Consistent page introductions — original Admin heading typography. */
 main.wrap > section .hero h1,
 #student>.hero h1.student-welcome, #myLessons>.hero h1.student-welcome, #profile .hero h1,
-main.wrap > section .hero h1.student-welcome,
-main.wrap .welcome-layout>#memberIntro:not(.hidden) h1 {
+main.wrap > section .hero h1.student-welcome {
   font: normal 400 36px/1.15 Georgia,"Times New Roman","Liberation Serif","Noto Serif","Gowun Dodum","Nanum Gothic","Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif;
   letter-spacing: -1px;
   color: var(--ink);
@@ -138,8 +137,7 @@ main.wrap .welcome-layout>#memberIntro:not(.hidden) h1 {
 @media (max-width:780px) {
   main.wrap > section .hero h1,
 #student>.hero h1.student-welcome, #myLessons>.hero h1.student-welcome, #profile .hero h1,
-  main.wrap > section .hero h1.student-welcome,
-  main.wrap .welcome-layout>#memberIntro:not(.hidden) h1 {font-size:28px;}
+  main.wrap > section .hero h1.student-welcome{font-size:28px;}
 }
 
 /* The banner itself is the home control, behind independent navigation. */
@@ -446,8 +444,7 @@ main.wrap > section .hero h1.student-welcome,
 #student>.hero #bookingGreeting,
 #myLessons>.hero #historyGreeting,
 #profile .hero h1,
-#passes .hero h1,
-main.wrap .welcome-layout>#memberIntro:not(.hidden) h1 {
+#passes .hero h1 {
   font-family: Georgia,"Times New Roman","Liberation Serif","Noto Serif","Gowun Dodum","Nanum Gothic","Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif !important;
   font-size:36px !important;
   font-weight:400 !important;
@@ -464,8 +461,7 @@ main.wrap > section .hero h1,
 main.wrap > section .hero h1.student-welcome,
 #student>.hero #bookingGreeting,
 #myLessons>.hero #historyGreeting,
-#profile .hero h1,#passes .hero h1,
-main.wrap .welcome-layout>#memberIntro:not(.hidden) h1 {font-size:28px !important;}
+#profile .hero h1,#passes .hero h1{font-size:28px !important;}
 }
 </style>
 <style>
