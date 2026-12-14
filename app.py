@@ -1127,7 +1127,7 @@ def student_login():
             c.execute('INSERT INTO student_remember_sessions VALUES(?,?,?,?)',(hashlib.sha256(token.encode()).hexdigest(),r['id'],r['session_version'],deadline))
         set_student(r['id'],r['session_version'])
         session.permanent=bool(remember)
-        if token: session.update(remember_token=token,remember_until=deadline)
+        if token: session.update(remember_token=token,remember_until=deadline,remember_duration=REMEMBER_SECONDS)
         return jsonify(student=dict(student(c)))
 
 @app.post('/api/student/logout')
@@ -1142,8 +1142,25 @@ def student_logout():
 
 @app.get('/api/student/me')
 def student_me():
-    with db() as c:
-        r=student(c); return jsonify(student=dict(r) if r else None,teacher=auth() and not r)
+    return jsonify(studio_session_snapshot())
+
+def studio_session_snapshot():
+    # Guests and teachers do not require a student database lookup.
+    if not session.get('student_id'):
+        return {'student':None,'teacher':auth()}
+    with db(timeout=3) as c:
+        r=student(c)
+        return {'student':dict(r) if r else None,'teacher':auth() and not r}
+
+def add_studio_bootstrap(page):
+    # The HTML is no-store. Serialize with the existing script-safe JSON
+    # helper; never include credentials, raw cookies or remember tokens.
+    try:
+        payload={'config':config().get_json(),'me':studio_session_snapshot()}
+    except (sqlite3.Error, OSError):
+        app.logger.warning('Studio session bootstrap unavailable; client will retry.')
+        return page
+    return page.replace('</head>','<script type="application/json" id="studioBootstrap">'+seo_json(payload)+'</script></head>',1)
 
 @app.post('/api/student/notification-preferences')
 def notification_preferences():
@@ -1744,7 +1761,8 @@ def index():
         page=seo_apply_head(page,SEO_TITLE,SEO_DESCRIPTION,'/',kind='home')
         initial_view='teacher' if admin_entry else {'board':'board','daily-beatitudes':'dailyBeatitudes','content-studio':'dailyBeatitudes','about':'about','signup':'signupPage','login':'loginPage'}.get(request.args.get('page'))
         page=select_initial_studio_view(page,initial_view)
-    response=Response(page,mimetype='text/html')
+    response=Response(add_studio_bootstrap(page),mimetype='text/html')
+    response.vary.add('Cookie')
     if admin_entry or request.args.get('page') in ('signup','login'):
         response.headers['Cache-Control']='no-store'
         response.headers['X-Robots-Tag']='noindex, nofollow'
@@ -3285,7 +3303,9 @@ def reviewer_studio():
     page=page.replace("location.origin+'/payment/success'","location.origin+'/review/payment/success'").replace("location.origin+'/payment/fail'","location.origin+'/review/payment/fail'")
     page=page.replace('</head>','<style>#forgotPassword,#aboutStart,#profileNav,#editProfile,.comment-form,.comment-delete{display:none!important}</style></head>',1)
     page=page.replace('<body>','<body><div style="text-align:center;padding:8px;background:#fff0df;color:#624526;font:14px Georgia,&quot;Times New Roman&quot;,&quot;Liberation Serif&quot;,&quot;Noto Serif&quot;,&quot;Gowun Dodum&quot;,&quot;Noto Sans KR&quot;,serif">심사 전용 테스트 사이트 · 실제 결제 및 실제 수업 예약이 아닙니다.</div>',1)
-    return page
+    response=Response(add_studio_bootstrap(page),mimetype='text/html')
+    response.vary.add('Cookie')
+    return response
 
 def reviewer_policies():
     return jsonify(version=POLICY_VERSION,approved=False,contact=BUSINESS['BUSINESS_EMAIL'],**{n:policy_text(n) for n in POLICY_TITLES})
