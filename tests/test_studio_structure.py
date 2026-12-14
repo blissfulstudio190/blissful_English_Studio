@@ -133,3 +133,9 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('f.elements.password.required=true',sync)
         self.assertIn('registerMode&&(!signupVerifiedEmail||signupVerifiedEmail!==x.email)',page)
         self.assertIn('id="signupCompletionHint"',page)
+
+    def test_guest_booking_menu_korean_label(self):
+        page=load_studio_page()
+        self.assertNotIn('Availability · 예약가능시간',page)
+        self.assertIn("student?'Purchase Pass':'예약하기'",page)
+        self.assertIn('<span class="header-menu-label">예약하기</span>',page)
