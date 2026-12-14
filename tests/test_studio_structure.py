@@ -45,8 +45,8 @@ class StudioStructure(unittest.TestCase):
         self.assertEqual(hours(date(2026,12,14)),(720,1320))
         self.assertEqual(hours(date(2027,1,1)),(900,1320))
         self.assertEqual(lesson_location(date(2027,1,5),'in_person'),'yeongdeungpo')
-        self.assertEqual(lesson_location(date(2027,1,5),'in_person','bangbae'),'bangbae')
-        self.assertEqual(lesson_location(date(2027,1,6),'in_person','bangbae'),'bangbae')
+        self.assertEqual(lesson_location(date(2027,2,2),'in_person','bangbae'),'bangbae')
+        self.assertEqual(lesson_location(date(2027,2,3),'in_person','bangbae'),'bangbae')
         with self.assertRaises(ValueError):
             lesson_location(date(2026,12,15),'in_person','bangbae')
         self.assertEqual(SCHEDULE['holidays']['2026-12-25'],'성탄절')
@@ -58,3 +58,24 @@ class StudioStructure(unittest.TestCase):
         self.assertNotIn('label.append(calendarAreaTag(date))',page)
         self.assertNotIn("b.classList.add('lesson-area-day')",page)
         self.assertIn('markHoliday(label,date)',page)
+
+    def test_january_location_and_block(self):
+        from datetime import date, timedelta
+        from studio_schedule import lesson_location, restricted_location, is_blocked, hours
+        for offset in range(31):
+            day=date(2027,1,1)+timedelta(days=offset)
+            self.assertEqual(restricted_location(day),'yeongdeungpo')
+            self.assertEqual(lesson_location(day,'in_person'),'yeongdeungpo')
+            self.assertEqual(lesson_location(day,'online'),'online')
+            with self.assertRaises(ValueError):
+                lesson_location(day,'in_person','bangbae')
+        self.assertIsNone(restricted_location(date(2027,2,1)))
+        day=date(2027,1,5)
+        self.assertEqual(hours(day),(720,1140))
+        self.assertTrue(is_blocked(day,1140,1190))
+        self.assertTrue(is_blocked(day,1120,1170))
+        self.assertTrue(is_blocked(day,1260,1320))
+        self.assertFalse(is_blocked(day,1090,1140))
+        self.assertFalse(is_blocked(day,1320,1380))
+        self.assertFalse(is_blocked(date(2027,1,6),1140,1190))
+        self.assertIn('restricted=!!restrictedLocation(d)',load_studio_page())
