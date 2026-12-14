@@ -99,6 +99,39 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(c.get('/api/admin/accounting/receipt/not-found').status_code,403)
         self.assertEqual(self.teacher().get('/api/admin/accounting').status_code,200)
 
+    def test_teacher_reader_document_access_and_text(self):
+        import base64
+        payload={'name':'lesson.txt','data':base64.b64encode('Hello.\n\n안녕하세요.'.encode('utf-8')).decode('ascii')}
+        for c in (self.member(),self.studio.app.test_client()):
+            self.assertEqual(self.post(c,'/api/admin/reader/document',payload).status_code,403)
+        response=self.post(self.teacher(),'/api/admin/reader/document',payload)
+        self.assertEqual(response.status_code,200,response.get_data(as_text=True))
+        self.assertEqual(response.json['pages'],[{'page':1,'text':'Hello.\n\n안녕하세요.','source':'text'}])
+        self.assertIn('no-store',response.headers['Cache-Control'])
+        self.assertEqual(self.post(self.teacher(),'/api/admin/reader/document',dict(payload,name='lesson.exe')).status_code,400)
+
+    def test_teacher_reader_docx_paragraph_order(self):
+        import io
+        from zipfile import ZipFile
+        output=io.BytesIO()
+        with ZipFile(output,'w') as z:
+            z.writestr('word/document.xml','<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>First</w:t></w:r></w:p><w:p><w:r><w:t>Second</w:t><w:tab/><w:t>word</w:t></w:r></w:p></w:body></w:document>')
+        pages=self.studio.teacher_reader_document(output.getvalue(),'.docx')
+        self.assertEqual(pages[0]['text'],'First\n\nSecond\tword')
+        with self.assertRaises(ValueError):
+            self.studio.teacher_reader_document(b'x'*(2*1024*1024+1),'.txt')
+
+    def test_teacher_reader_scanned_pdf_keeps_page_positions(self):
+        import io
+        from PIL import Image
+        output=io.BytesIO()
+        image=Image.new('RGB',(100,100),'white')
+        image.save(output,format='PDF',save_all=True,append_images=[image])
+        pages=self.studio.teacher_reader_document(output.getvalue(),'.pdf')
+        self.assertEqual([p['page'] for p in pages],[1,2])
+        self.assertEqual([p['source'] for p in pages],['scan','scan'])
+        self.assertEqual([p['text'] for p in pages],['',''])
+
     def test_material_isolation(self):
         c = self.member()
         response = c.get('/api/studio/materials?owner=student_b')
