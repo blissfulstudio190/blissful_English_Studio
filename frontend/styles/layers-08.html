@@ -183,3 +183,17 @@ body:has(#account:not(.hidden)) footer #footerContact:empty{display:none}
 #myLessons #studentMaterialsPage.hidden,#lessonNotesTabPanel.hidden{display:none!important}#myLessons #studentMaterialsPage>.teacher-page-heading{margin-top:0}#myLessons #studentMaterialsBack.hidden{display:none!important}
 @media(max-width:760px){#myLessonTabs:not(.hidden){grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:6px!important}#myLessonTabs button{min-height:52px;font-size:12px!important;padding:6px 4px!important;gap:3px}#myLessonTabs button svg{width:17px;height:17px}}
 </style>
+
+<style id="all-views-compact-footer-gap">
+/* Only remove trailing space below the content. Never change header, title,
+   main top padding, or the size of the existing footer wordmark. */
+body:not(:has(#accountingPage:not(.hidden)))>main.wrap{padding-bottom:2px!important}
+#authPage .auth-page{margin-bottom:0!important}
+body>footer{padding-top:0!important;margin-top:0!important}
+body>footer .footer-home-brand{margin-top:0!important}
+/* Preserve normal scrolling and clearance below the footer for fixed controls.
+   Do not squeeze long content into a fixed viewport or hide any legal links. */
+@media screen and (max-width:780px){
+ body.mobile-menu-active:has(#mobileNav:not([hidden])){padding-bottom:calc(80px + env(safe-area-inset-bottom,0px))!important}
+}
+</style>
