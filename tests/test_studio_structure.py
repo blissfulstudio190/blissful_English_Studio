@@ -209,3 +209,20 @@ class StudioStructure(unittest.TestCase):
         self.assertIn("if(field==='policy_version')",page)
         self.assertIn('form.elements.consent.checked=false',page)
         self.assertIn("if(field==='email_verification')",page)
+
+    def test_public_home_calendar_independent_of_account_initialization(self):
+        page=load_studio_page()
+        self.assertLess(page.index('// Public calendar has its own script scope'),page.index('const studioSchedule='))
+        self.assertIn("timeZone:'Asia/Seoul'",page)
+        self.assertIn('window.studioHomeCalendar={connect(options)',page)
+        self.assertIn('window.studioHomeCalendar.reset()',page)
+        self.assertIn("const home=byId('account');if(home&&!home.classList.contains('hidden'))reset()",page)
+        self.assertIn("heading.textContent=monthLabel(month);grid.replaceChildren(fragment)",page)
+
+    def test_home_calendar_guest_slot_preview_without_login_prompt(self):
+        page=load_studio_page()
+        self.assertIn("b.onclick=()=>{chosen=d;render()};",page)
+        self.assertIn("function reset(){chosen=today();month=monthStart(chosen);render(true)}",page)
+        self.assertIn("&first_available=1",page)
+        self.assertIn("const times=result?.slots",page)
+        self.assertIn("if(!Array.isArray(times))throw Error('Invalid slot response')",page)
