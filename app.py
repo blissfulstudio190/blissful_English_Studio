@@ -174,6 +174,7 @@ def init_schema(database):
     c.execute('CREATE TABLE IF NOT EXISTS students(id TEXT PRIMARY KEY,name TEXT NOT NULL,email TEXT UNIQUE NOT NULL,phone TEXT,password_hash TEXT NOT NULL,created REAL NOT NULL)')
     if 'student_id' not in [r['name'] for r in c.execute('PRAGMA table_info(bookings)')]: c.execute('ALTER TABLE bookings ADD COLUMN student_id TEXT')
     c.execute('CREATE INDEX IF NOT EXISTS by_student ON bookings(student_id)')
+    c.execute('CREATE TABLE IF NOT EXISTS student_calendar_subscriptions(owner TEXT PRIMARY KEY, nonce TEXT UNIQUE NOT NULL)')
     c.execute('CREATE TABLE IF NOT EXISTS withdrawn_students(id TEXT PRIMARY KEY, name TEXT NOT NULL, withdrawn_at REAL NOT NULL, reason TEXT NOT NULL, detail TEXT NOT NULL)')
     c.execute('CREATE INDEX IF NOT EXISTS withdrawn_students_date ON withdrawn_students(withdrawn_at DESC)')
     c.execute('CREATE TABLE IF NOT EXISTS learning_garden(owner TEXT NOT NULL, day TEXT NOT NULL, activity TEXT NOT NULL, item_hash TEXT NOT NULL, PRIMARY KEY(owner,day,activity,item_hash))')
@@ -1002,6 +1003,7 @@ def claim_verified_phone(c, ident, phone, name, email):
         c.execute('UPDATE pass_adjustments SET student_id=? WHERE student_id=?',(ident,old))
         c.execute('DELETE FROM account_tokens WHERE student_id=?',(old,))
         c.execute('DELETE FROM referral_codes WHERE student_id=?',(old,))
+        c.execute('DELETE FROM student_calendar_subscriptions WHERE owner=?',(old,))
         c.execute('DELETE FROM students WHERE id=?',(old,))
         c.execute('UPDATE trial_guest_phones SET student_id=? WHERE phone=?',(ident,phone))
     elif not link:
@@ -1405,6 +1407,7 @@ def student_withdraw():
         c.execute("UPDATE pass_adjustments SET reason='Account closed' WHERE student_id=?",(ident,))
         c.execute('DELETE FROM referral_codes WHERE student_id=?',(ident,))
         c.execute('DELETE FROM push_subscriptions WHERE student_id=?',(ident,))
+        c.execute('DELETE FROM student_calendar_subscriptions WHERE owner=?',(ident,))
         c.execute('DELETE FROM students WHERE id=?',(ident,))
         c.commit()
     session.clear()
@@ -2207,11 +2210,33 @@ def student_certificates():
             response.headers['Cache-Control']='private, no-store'
             return response
         ident=request.args.get('order','')
-        if not ident:
+        requested_start=request.args.get('start',''); requested_end=request.args.get('end','')
+        period=bool(requested_start or requested_end)
+        if not ident and not period:
             return result(today=today.isoformat(),orders=[dict(id=r['id'],duration=r['duration'],quantity=r['quantity'],start=study_certificate_date(r['paid_at']),end=study_certificate_date(r['expires_at'])) for r in orders])
-        order=next((r for r in orders if r['id']==ident),None)
-        if not order: return error('발급 가능한 결제 완료 수강권을 선택해 주세요.',404)
-        start=study_certificate_date(order['paid_at']); end=study_certificate_date(order['expires_at'])
+        if period:
+            try:
+                start_date=date.fromisoformat(requested_start); end_date=date.fromisoformat(requested_end)
+                if start_date>end_date: raise ValueError()
+            except (ValueError,TypeError): return error('유효한 수강기간을 선택해 주세요.',400)
+            start=start_date.isoformat(); end=end_date.isoformat()
+            if not orders or start<min(study_certificate_date(r['paid_at']) for r in orders) or end>max(study_certificate_date(r['expires_at']) for r in orders):
+                return error('등록된 수강기간 안에서 선택해 주세요.',400)
+            selected_orders=[r for r in orders if study_certificate_date(r['paid_at'])<=end and study_certificate_date(r['expires_at'])>=start]
+            if not selected_orders: return error('선택 기간에 등록된 수강권이 없습니다.',404)
+            intervals=sorted((max(start,study_certificate_date(r['paid_at'])),min(end,study_certificate_date(r['expires_at']))) for r in selected_orders)
+            covered=date.fromisoformat(start)-timedelta(days=1)
+            for left,right in intervals:
+                if date.fromisoformat(left)>covered+timedelta(days=1): return error('등록되지 않은 기간이 포함되어 있습니다.',400)
+                covered=max(covered,date.fromisoformat(right))
+            if covered<end_date: return error('등록되지 않은 기간이 포함되어 있습니다.',400)
+            order=selected_orders[0]
+            eligible_ids={r['id'] for r in selected_orders}
+        else:
+            order=next((r for r in orders if r['id']==ident),None)
+            if not order: return error('발급 가능한 결제 완료 수강권을 선택해 주세요.',404)
+            start=study_certificate_date(order['paid_at']); end=study_certificate_date(order['expires_at'])
+            eligible_ids={ident}
         choice=request.args.get('attendance','0')
         if choice not in ('0','1'): return error('Invalid certificate option.',400)
         include_attendance=choice=='1'
@@ -2224,7 +2249,9 @@ def student_certificates():
             if not 1<=len(detail)<=60 or any(unicodedata.category(ch).startswith('C') for ch in detail):
                 return error('영어 수업의 세부 과목을 60자 이내로 입력해 주세요.',400)
         common=dict(name=account['name'],issued=today.isoformat(),issuer=[item for item in public_business_details() if item['label']!='대표자명'],instructor='Karen',course='영어 (English)',subject_detail=detail,start=start,end=end,duration=order['duration'],quantity=order['quantity'],order=ident,include_attendance=include_attendance)
-        if not include_attendance:
+        if period:
+            common.update(duration=None,quantity=None,order=None,registered_count=None,period=True)
+        if not include_attendance and not period:
             return result(**common)
         lessons=[]
         for row in c.execute("SELECT date,start,end,duration,status,pass_order,pass_allocations FROM bookings WHERE student_id=? AND date BETWEEN ? AND ? AND status IN ('paid','no_show') ORDER BY date,start,id",(account['id'],start,end)):
@@ -2232,14 +2259,66 @@ def student_certificates():
                 if datetime.fromisoformat(row['date']+'T'+row['end']).replace(tzinfo=KST)>current: continue
                 allocations=json.loads(row['pass_allocations']) if row['pass_allocations'] else [[row['pass_order'],1]]
                 if not isinstance(allocations,list): raise ValueError()
-                share=sum(float(part[1]) for part in allocations if isinstance(part,list) and len(part)==2 and part[0]==ident)
+                share=sum(float(part[1]) for part in allocations if isinstance(part,list) and len(part)==2 and part[0] in eligible_ids)
                 if share not in (0.5,1): continue
             except (ValueError,TypeError,OverflowError): continue
             lessons.append(dict(date=row['date'],start=row['start'],end=row['end'],duration=row['duration'],attended=row['status']=='paid',share=share))
+        if period:
+            common['registered_count']=len(lessons)
+        if not include_attendance:
+            return result(**common)
         attended=sum(1 for row in lessons if row['attended'])
         minutes=sum(row['duration'] for row in lessons if row['attended'])
         return result(**common,scheduled=len(lessons),attended=attended,absent=len(lessons)-attended,minutes=minutes,rate=round(attended*100/len(lessons),1) if lessons else None,split=any(row['share']<1 for row in lessons))
 
+
+def calendar_subscription_signature(nonce):
+    return hmac.new(SESSION_KEY.encode(),('student-calendar-v1:'+nonce).encode(),hashlib.sha256).hexdigest()
+
+@app.post('/api/student/calendar-subscription')
+def student_calendar_subscription():
+    if not PUBLIC or STAGING or REVIEW_MODE or review_request() or session.get('review_scope') or not SESSION_KEY:
+        return error('정식 회원 계정에서 이용할 수 있습니다.',403)
+    action=body().get('action','get')
+    if action not in ('get','revoke'): return error('Invalid request.',400)
+    with db(DB) as c:
+        account=student(c)
+        if not account or account['guest_trial']: return error('회원 로그인 후 이용해 주세요.',401)
+        if action=='revoke':
+            c.execute('DELETE FROM student_calendar_subscriptions WHERE owner=?',(account['id'],))
+            response=jsonify(path=None)
+        else:
+            c.execute('INSERT OR IGNORE INTO student_calendar_subscriptions(owner,nonce) VALUES(?,?)',(account['id'],secrets.token_urlsafe(32)))
+            nonce=c.execute('SELECT nonce FROM student_calendar_subscriptions WHERE owner=?',(account['id'],)).fetchone()['nonce']
+            response=jsonify(path='/calendar/subscription/'+nonce+'.'+calendar_subscription_signature(nonce)+'.ics')
+        response.headers['Cache-Control']='private, no-store'
+        return response
+
+@app.get('/calendar/subscription/<token>.ics')
+def student_calendar_feed(token):
+    if not PUBLIC or STAGING or REVIEW_MODE or not SESSION_KEY: abort(404)
+    if not re.fullmatch(r'[A-Za-z0-9_-]{43}\.[a-f0-9]{64}',token): abort(404)
+    nonce,signature=token.split('.')
+    if not hmac.compare_digest(signature,calendar_subscription_signature(nonce)): abort(404)
+    with db(DB) as c:
+        owner=c.execute("SELECT sc.owner FROM student_calendar_subscriptions sc JOIN students s ON s.id=sc.owner WHERE sc.nonce=? AND s.verified=1 AND substr(s.id,1,11)!='trialguest_'",(nonce,)).fetchone()
+        if not owner: abort(404)
+        rows=c.execute("SELECT id,date,start,end,status,created FROM bookings WHERE student_id=? AND status IN ('paid','cancelled','no_show') AND date>=? ORDER BY date,start,id",(owner['owner'],(now().date()-timedelta(days=30)).isoformat())).fetchall()
+        def stamp(day,clock):
+            return datetime.fromisoformat(day+'T'+clock).replace(tzinfo=KST).astimezone(timezone.utc).strftime('%Y%m%dT%H%M%SZ')
+        lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Blissful English Studio//Student calendar//EN','CALSCALE:GREGORIAN','METHOD:PUBLISH','X-WR-CALNAME:Blissful English Studio']
+        for row in rows:
+            try:
+                start=stamp(row['date'],row['start']); end=stamp(row['date'],row['end'])
+                created=datetime.fromtimestamp(row['created'] or 0,timezone.utc).strftime('%Y%m%dT%H%M%SZ')
+            except (ValueError,TypeError,OverflowError): continue
+            uid=hashlib.sha256(('calendar:'+row['id']).encode()).hexdigest()+'@blissful-studio'
+            status='CANCELLED' if row['status'] in ('cancelled','no_show') else 'CONFIRMED'
+            lines.extend(['BEGIN:VEVENT','UID:'+uid,'DTSTAMP:'+created,'DTSTART:'+start,'DTEND:'+end,'SUMMARY:Blissful English Studio - English lesson','STATUS:'+status,'END:VEVENT'])
+        lines.append('END:VCALENDAR')
+        response=Response('\r\n'.join(lines)+'\r\n',mimetype='text/calendar')
+        response.headers.update({'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex, nofollow','Content-Disposition':'inline; filename="blissful-lessons.ics"'})
+        return response
 
 @app.post('/api/passes/purchase')
 def purchase():
