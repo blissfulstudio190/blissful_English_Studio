@@ -5408,7 +5408,8 @@ def content_studio_publish():
 # Operations dashboard: no request bodies, query strings, student identifiers or secrets.
 @app.after_request
 def record_system_incident(response):
-    if response.status_code<500 or review_request() or STAGING: return response
+    # Health probes must never open a writable connection, especially if the DB is missing or locked.
+    if request.endpoint=='staging_health' or response.status_code<500 or review_request() or STAGING: return response
     try:
         stamp=time.time()
         endpoint=(request.endpoint or 'unknown')[:100]
