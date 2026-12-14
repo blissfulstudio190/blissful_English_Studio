@@ -2260,11 +2260,11 @@ def purchase():
                     if not fresh_guest and (not owner or owner['student_id']!=current['id']): return error('휴대폰 번호 연결을 확인해 주세요.',403)
                     if fresh_guest and owner and owner['student_id']!=current['id']: return error('체험 신청 가능 여부는 고객센터에 문의해 주세요.',409)
                     # Older members may have purchased before phone verification was introduced. Block duplicate purchases, not automatic record disclosure.
-                    for legacy in c.execute("SELECT DISTINCT s.phone FROM students s JOIN pass_orders p ON p.student_id=s.id WHERE s.id<>? AND p.status IN ('pending','bank_pending','paid','demo','processing','review','refund_pending','refunded') AND p.amount>0",(current['id'],)):
+                    for legacy in c.execute("SELECT DISTINCT s.phone FROM students s JOIN pass_orders p ON p.student_id=s.id WHERE s.id<>? AND p.status IN ('pending','bank_pending','paid','demo','processing','review','refund_pending','refunded') AND p.amount>1",(current['id'],)):
                         try: same=trial_phone(legacy['phone'])==phone
                         except ValueError: same=False
                         if same: return error('체험 신청 가능 여부는 고객센터에 문의해 주세요.',409)
-                if c.execute("SELECT 1 FROM pass_orders WHERE student_id=? AND quantity IN (4,8) AND amount>0 AND status IN ('paid','demo','processing','review','refund_pending','refunded')",(current['id'],)).fetchone(): return error('체험 수강권은 정규 수강권 구매 전 신규 수강생에게만 제공됩니다.',409)
+                if c.execute("SELECT 1 FROM pass_orders WHERE student_id=? AND quantity IN (4,8) AND amount>1 AND status IN ('paid','demo','processing','review','refund_pending','refunded')",(current['id'],)).fetchone(): return error('체험 수강권은 정규 수강권 구매 전 신규 수강생에게만 제공됩니다.',409)
                 if c.execute("SELECT 1 FROM bookings WHERE student_id=? AND status IN ('paid','demo') AND (pass_order IS NULL OR pass_order NOT IN (SELECT id FROM pass_orders WHERE student_id=? AND quantity=1 AND amount=24000))",(current['id'],current['id'])).fetchone(): return error('체험 수강권은 신규 수강생에게만 제공됩니다.',409)
                 existing=c.execute("SELECT * FROM pass_orders WHERE student_id=? AND quantity=1 AND amount=24000 AND status IN ('pending','bank_pending','processing','review','paid','demo','refund_pending','refunded')",(account['id'],)).fetchone()
                 if existing:
