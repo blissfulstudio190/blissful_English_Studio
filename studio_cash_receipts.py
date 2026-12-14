@@ -214,6 +214,6 @@ def document(c, order_id, call=_api):
     if not isinstance(value,str):
         return None
     u=urlsplit(value)
-    if u.scheme!='https' or not u.hostname or not (u.hostname=='popbill.com' or u.hostname.endswith('.popbill.com')):
+    if u.scheme!='https' or not u.hostname or u.username or u.password or u.hostname not in ('popbill.linkhub.co.kr','www.popbill.com','popbill.com'):
         return None
     return value
