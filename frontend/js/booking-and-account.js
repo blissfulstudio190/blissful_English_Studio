@@ -30,9 +30,9 @@ function openBusinessAdminLogin(){if(admin||config.review||publicPage?.review)re
 function renderBusinessFooter(items){const section=document.getElementById('businessFooter'),list=document.getElementById('businessDetails');list.replaceChildren();if(Array.isArray(items))for(const item of items){if(!item||typeof item.label!=='string'||typeof item.value!=='string'||!item.value.trim())continue;const group=document.createElement('div'),label=document.createElement('dt'),value=document.createElement('dd');group.dataset.field=item.label;label.textContent=item.label;if(item.label==='상호명'&&item.value.includes('Blissful Studio')){const pos=item.value.indexOf('Blissful Studio'),trigger=document.createElement('button');trigger.type='button';trigger.className='business-name-admin';trigger.textContent='Blissful Studio';trigger.setAttribute('aria-label','Blissful Studio · 관리자 로그인');trigger.onclick=openBusinessAdminLogin;value.append(document.createTextNode(item.value.slice(0,pos)),trigger,document.createTextNode(item.value.slice(pos+'Blissful Studio'.length)))}else value.textContent=item.value;group.append(label,value);list.append(group)}section.classList.toggle('hidden',!list.childElementCount)}
 async function api(path,data,method){if(publicPage){if(data||(method&&method!=='GET'))throw Error('로그인 후 이용해 주세요.');if(path==='board'||path==='daily-beatitudes')return {posts:publicPage.rows};throw Error('로그인 후 이용해 주세요.');}
 const verb=method||(data?'POST':'GET'),isRead=verb.toUpperCase()==='GET',startup=isRead&&['config','student/me'].includes(path);
-const attempts=startup?3:1;
+const attempts=startup?2:1;
 for(let attempt=0;attempt<attempts;attempt++){
- const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),startup?12000:isRead?60000:120000);
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),startup?5000:isRead?60000:120000);
  try{
   let res=await fetch('/api/'+path,{method:verb,headers:{'Content-Type':'application/json','X-Booking-Request':'1'},signal:controller.signal,credentials:'same-origin',...(isRead&&['config','policies','student/me'].includes(path)?{cache:'no-store'}:{}),...(data?{body:JSON.stringify(data)}:{})});
   if(startup&&attempt+1<attempts&&[408,500,502,503,504].includes(res.status)){await new Promise(resolve=>setTimeout(resolve,700));continue}
