@@ -1503,6 +1503,16 @@ def public_business_details():
     labels=(('BUSINESS_NAME','상호명'),('BUSINESS_REG_NO','사업자등록번호'),('BUSINESS_PHONE','전화번호'),('BUSINESS_ADDRESS','사업장 주소'),('BUSINESS_OWNER','대표자명'),('BUSINESS_EMAIL','이메일'))
     return [{'label':label,'value':BUSINESS[key]} for key,label in labels if BUSINESS[key]]
 
+def select_initial_studio_view(page,view):
+    # The homepage is the default visible section in the source template.
+    # Direct links must not display its availability calendar above another page,
+    # even before JavaScript runs or when an account API is temporarily unavailable.
+    if view not in ('board','dailyBeatitudes','about'):
+        return page
+    return page.replace('<section id="account">','<section class="hidden" id="account">',1).replace(
+        '<section class="hidden" id="'+view+'">','<section id="'+view+'">',1)
+
+
 def studio_page_with_business():
     # Public registered business fields are visible even before JavaScript or /api/config loads.
     page=load_studio_page()
@@ -1580,6 +1590,8 @@ def index():
             page=page.replace('<script src="/analytics-client.js">',tag+'<script src="/analytics-client.js">',1)
     else:
         page=seo_apply_head(page,SEO_TITLE,SEO_DESCRIPTION,'/',kind='home')
+        initial_view={'board':'board','daily-beatitudes':'dailyBeatitudes','content-studio':'dailyBeatitudes','about':'about'}.get(request.args.get('page'))
+        page=select_initial_studio_view(page,initial_view)
     return Response(page,mimetype='text/html')
 
 # Reuse the exact studio wordmark from the local banner, without remote assets.
@@ -3529,7 +3541,7 @@ def seo_shared_html(title,description,path,section,ident=None):
     post=dict(rows[0],section=section) if ident is not None else None
     page=seo_apply_head(page,title,description,path,kind='about' if section=='about' else 'article' if post else 'archive',post=post)
     # Server-rendered visible content and crawlable links remain available without JavaScript.
-    page=page.replace('<section class="hidden" id="'+view+'">','<section id="'+view+'">',1)
+    page=select_initial_studio_view(page,view)
     if section!='about':
         cards=[]
         for r in rows:
