@@ -233,6 +233,15 @@ body[data-studio-session-role="teacher"]>header>nav.header-nav #teacherLogout .h
 </style>
 
 <style id="profile-horizontal-menu">
+/* Supersede the legacy multi-column profile layout for every selected pane. */
+#profile>.profile-grid.card,#profile>.profile-grid.card:has(>#profileDirectPanel:not([hidden])){grid-template-columns:minmax(0,1fr)!important;grid-template-rows:none!important;grid-auto-rows:auto!important;grid-auto-flow:row!important;gap:12px!important;align-items:start!important}
+#profile>.profile-grid.card>:is(.hero,.profile-top-menu,.profile-photo-editor,.profile-details,#profileDirectPanel){grid-column:1/-1!important;grid-row:auto!important;width:100%;min-width:0;box-sizing:border-box}
+#profile>.profile-grid.card>.profile-top-menu{grid-template-columns:90px minmax(0,1fr);align-items:center}
+#profile>.profile-grid.card>.profile-top-menu>.profile-menu{width:100%;min-width:0}
+#profile .profile-menu .profile-menu-button span{word-break:keep-all;overflow-wrap:normal}
+#profile:not([data-active-pane=voice]) .profile-details #profileSpeechSettings:not([hidden]){display:none!important}
+@media(max-width:600px){#profile>.profile-grid.card>.profile-top-menu{grid-template-columns:66px minmax(0,1fr)}}
+
 #profile .profile-grid.card{display:grid!important;grid-template-columns:minmax(0,1fr)!important;grid-template-rows:auto!important;gap:12px!important;align-items:start!important}
 #profile .profile-grid.card>*{grid-column:1/-1!important;grid-row:auto!important;min-width:0}
 #profile .profile-top-menu{display:grid;grid-template-columns:90px minmax(0,1fr);gap:16px;align-items:center}
