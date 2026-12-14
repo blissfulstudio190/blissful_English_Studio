@@ -114,6 +114,17 @@
     void signIn(event.target);
   }, true);
   document.addEventListener('click', event => {
+    const login = event.target.closest?.('#headerStudentSignIn, #mobileNav [data-mobile="login"], #heroSignIn');
+    if (login) {
+      let ready = false;
+      try { ready = typeof sessionReady !== 'undefined' && sessionReady; } catch {}
+      if (!ready && !login.hidden && !login.classList.contains('hidden')) {
+        event.preventDefault(); event.stopImmediatePropagation();
+        if (query().get('page') !== 'login') location.assign('/?page=login');
+        else recoverLoginForm();
+        return;
+      }
+    }
     const button = event.target.closest?.('#studentLogout,#teacherLogout');
     if (!button || button.hidden || button.classList.contains('hidden')) return;
     event.preventDefault(); event.stopImmediatePropagation();
