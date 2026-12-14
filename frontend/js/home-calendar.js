@@ -18,24 +18,25 @@
  function notice(){if(callbacks.onGuestNotice){callbacks.onGuestNotice();return}const el=byId('guestLoginNotice');if(el){el.textContent='반가워요! 로그인해주세요.';el.classList.remove('hidden');clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>el.classList.add('hidden'),3000)}}
  function element(tag,cls,text){const el=document.createElement(tag);if(cls)el.className=cls;if(text!==undefined)el.textContent=text;return el}
  function label(d){try{return callbacks.dateLabel?callbacks.dateLabel(d):''}catch{return ''}}
- async function loadSlots(){
+ async function loadSlots(findFirst=false){
   const request=++seq,d=chosen,slots=byId('homeSlots'),hint=byId('homeSlotHint'),title=byId('homeSlotTitle');
   if(!slots||!hint||!title)return;
   const extra=label(d);title.textContent=dayLabel(d)+(extra?' · '+extra:'');slots.replaceChildren();hint.classList.remove('login-required');hint.textContent='예약 가능 시간 확인 중…';
   try{
-   let times;
-   if(callbacks.getSlots)times=await callbacks.getSlots(d);
+   let result;
+   if(callbacks.getSlots)result=await callbacks.getSlots(d,findFirst);
    else{
     const base=location.pathname.startsWith('/review')||location.pathname==='/studio'?'/review/api/':'/api/';
-    const response=await fetch(base+'slots?date='+encodeURIComponent(d)+'&duration=50',{credentials:'same-origin',cache:'no-store'});
-    if(!response.ok)throw Error('Slot lookup failed');times=(await response.json()).slots;
+    const response=await fetch(base+'slots?date='+encodeURIComponent(d)+'&duration=50'+(findFirst?'&first_available=1':''),{credentials:'same-origin',cache:'no-store'});
+    if(!response.ok)throw Error('Slot lookup failed');result=await response.json();
    }
-   if(request!==seq)return;if(!Array.isArray(times))throw Error('Invalid slot response');
+   if(request!==seq)return;const times=result?.slots;if(!Array.isArray(times))throw Error('Invalid slot response');
+   if(findFirst&&times.length&&result.date&&result.date!==d&&monthStart(result.date)===month&&result.date>=today()&&result.date<=limit()){chosen=result.date;render();return}
    hint.textContent=times.length?'':'예약 가능한 시간이 없습니다. 다른 날짜를 선택해 주세요.';
    for(const t of times){const item=element(guest()?'button':'span','preview-time',timeLabel(t));if(guest()){item.type='button';item.onclick=notice}slots.append(item)}
-  }catch(e){if(request===seq){hint.textContent='예약 가능 시간을 불러오지 못했습니다. ';const retry=element('button','link','다시 시도');retry.type='button';retry.onclick=loadSlots;hint.append(retry)}}
+  }catch(e){if(request===seq){hint.textContent='예약 가능 시간을 불러오지 못했습니다. ';const retry=element('button','link','다시 시도');retry.type='button';retry.onclick=()=>loadSlots(findFirst);hint.append(retry)}}
  }
- function render(){
+ function render(findFirst=false){
   const min=today(),max=limit();if(month<monthStart(min)||month>monthStart(max)||chosen<min||chosen>max){chosen=min;month=monthStart(min)}
   const first=date(month),y=first.getUTCFullYear(),m=first.getUTCMonth(),last=new Date(Date.UTC(y,m+1,0)).getUTCDate();
   const fragment=document.createDocumentFragment();
@@ -45,13 +46,13 @@
    const d=key(new Date(Date.UTC(y,m,i))),holiday=schedule.holidays?.[d],extra=label(d);
    const b=element('button','day'+(d===chosen?' active':'')+(d===min?' today':'')+(guest()?' login-needed':'')+(holiday?' studio-public-holiday':''),String(i));
    b.type='button';b.disabled=d<min||d>max;b.setAttribute('aria-label',[d,extra,holiday].filter(Boolean).join(' · '));b.title=[extra,holiday].filter(Boolean).join(' · ');b.setAttribute('aria-pressed',String(d===chosen));
-   b.onclick=()=>{chosen=d;render();if(guest())notice()};fragment.append(b)
+   b.onclick=()=>{chosen=d;render()};fragment.append(b)
   }
   heading.textContent=monthLabel(month);grid.replaceChildren(fragment);prev.disabled=month<=monthStart(min);next.disabled=month>=monthStart(max);
-  callbacks.onSelect?.(chosen);loadSlots()
+  callbacks.onSelect?.(chosen);loadSlots(findFirst)
  }
- function reset(){chosen=today();month=monthStart(chosen);render()}
- function move(delta){const d=date(month);d.setUTCMonth(d.getUTCMonth()+delta);const target=key(d);if(target<monthStart(today())||target>monthStart(limit()))return;month=target;chosen=target<today()?today():target;render()}
+ function reset(){chosen=today();month=monthStart(chosen);render(true)}
+ function move(delta){const d=date(month);d.setUTCMonth(d.getUTCMonth()+delta);const target=key(d);if(target<monthStart(today())||target>monthStart(limit()))return;month=target;chosen=target<today()?today():target;render(true)}
  prev.onclick=()=>move(-1);next.onclick=()=>move(1);
  window.studioHomeCalendar={connect(options){callbacks=options||{}},reset,render};
  // The initial HTML may be hidden for a direct sign-in or board route.
