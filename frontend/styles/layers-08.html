@@ -132,3 +132,12 @@ body:has(#account:not(.hidden)) footer #footerContact:empty{display:none}
 </style>
 
 <style id="bank-completion-layout">#checkout .bank-account-display,#checkout .bank-amount-row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}#checkout .bank-account-display p{margin:0;flex:1;min-width:0}#checkout .bank-copy{min-height:30px;padding:4px 8px;font-size:11px;white-space:nowrap}#checkout .bank-amount-row{margin:6px 0;font-size:13px}#checkout #bankCopyStatus:empty{display:none}#bankPendingPanel{margin:0 0 12px}#bankPendingPanel h3{margin:0 0 6px}#bankPendingPanel .acct-row p{margin:3px 0}</style>
+
+<style id="student-login-preferences">
+#studentForm .student-login-preferences{display:flex;flex-wrap:wrap;align-items:center;gap:4px 18px;margin:9px 0 0}
+#studentForm .student-login-preferences.hidden{display:none!important}
+#studentForm .student-login-preferences .check{display:inline-flex;align-items:center;gap:6px;font-size:12px;line-height:1.4;margin:0;cursor:pointer}
+#studentForm .student-login-preferences input[type=checkbox]{width:auto;accent-color:#7962a3;margin:0}
+#studentForm .student-login-preferences .tiny{flex-basis:100%;font-size:10px;margin:0;color:var(--muted)}
+#studentForm .student-login-preferences:not(.hidden)+#studentSubmit{margin-top:9px!important}
+</style>
