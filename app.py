@@ -1133,16 +1133,32 @@ def student_login():
 @app.post('/api/student/logout')
 def student_logout():
     endpoint=body().get('push_endpoint')
-    with db() as c:
-        a=student(c)
-        if a and isinstance(endpoint,str): c.execute('DELETE FROM push_subscriptions WHERE student_id=? AND endpoint=?',(a['id'],endpoint))
-        if session.get('remember_token'):
-            c.execute('DELETE FROM student_remember_sessions WHERE digest=?',(hashlib.sha256(session['remember_token'].encode()).hexdigest(),))
-    session.clear();return jsonify(ok=True)
+    owner=session.get('student_id') if bool(session.get('review_scope')) == bool(review_request()) else None
+    token=session.get('remember_token')
+    # Remember-token revocation is mandatory; optional push cleanup is not.
+    if token:
+        try:
+            with db(timeout=3) as c:
+                c.execute('DELETE FROM student_remember_sessions WHERE digest=?',(hashlib.sha256(token.encode()).hexdigest(),))
+        except sqlite3.Error:
+            app.logger.warning('Student logout: remember-token revocation unavailable.')
+            return error('로그아웃을 확인하지 못했습니다. 다시 시도해 주세요.',503)
+    session.clear()
+    if owner and isinstance(endpoint,str) and 0<len(endpoint)<=4096:
+        try:
+            with db(timeout=0.5) as c:
+                c.execute('DELETE FROM push_subscriptions WHERE student_id=? AND endpoint=?',(owner,endpoint))
+        except sqlite3.Error:
+            app.logger.warning('Student logout: optional push subscription cleanup failed.')
+    return jsonify(ok=True)
 
 @app.get('/api/student/me')
 def student_me():
-    return jsonify(studio_session_snapshot())
+    try:
+        return jsonify(studio_session_snapshot())
+    except (sqlite3.Error, OSError):
+        app.logger.warning('Student session lookup temporarily unavailable.')
+        return error('로그인 상태를 일시적으로 확인할 수 없습니다. 다시 시도해 주세요.',503)
 
 def studio_session_snapshot():
     # Guests and teachers do not require a student database lookup.
