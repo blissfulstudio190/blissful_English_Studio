@@ -97,3 +97,16 @@ class StudioStructure(unittest.TestCase):
             day=date(2027,1,1)+timedelta(days=offset)
             self.assertEqual(hours(day),expected[day.weekday()])
         self.assertEqual(SCHEDULE['blockedTimes'],{'2027-01-05':[[1140,1320]]})
+
+    def test_minimal_business_footer_layout(self):
+        page=load_studio_page()
+        footer=page.split('<footer>',1)[1].split('</footer>',1)[0]
+        self.assertIn('id="minimal-footer-actions"',page)
+        self.assertIn('class="footer-install-icon"',footer)
+        self.assertIn('class="footer-business-row"',footer)
+        self.assertIn('class="footer-bottom-row"',footer)
+        self.assertIn('aria-label="고객센터"',footer)
+        self.assertIn('grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr)',page)
+        self.assertLess(footer.index('id="businessFooter"'),footer.index('id="viewToggle"'))
+        self.assertLess(footer.index('id="viewToggle"'),footer.index('id="contactCenterOpen"'))
+        self.assertLess(footer.index('id="contactCenterOpen"'),footer.index('class="policyLinks"'))
