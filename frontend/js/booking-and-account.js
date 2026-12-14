@@ -368,10 +368,10 @@ function renderCertificate(d,el){
  sign.setAttribute('aria-label','강사명 자동 서명 표시: '+(d.instructor||'Karen'));
  signature.append(sign,make('span','certificate-signature-caption','강사명 자동 서명 · Electronic name signature'));
  el.append(signature);
- const issuer=make('section','certificate-issuer');
- for(const item of d.issuer||[]){const row=make('div','receipt-line');row.append(make('span','',item.label),make('b','',item.value));issuer.append(row);}
- if(issuer.childElementCount)el.append(issuer);
- el.append(make('p','receipt-notice certificate-system-note','Blissful English Studio 시스템에서 발급한 서류입니다. 수료증 또는 별도 세무 증빙이 아닙니다.'));
+ const issuer=(d.issuer||[]).filter(item=>['상호명','사업자등록번호','사업장 주소'].includes(item.label));
+ const footer=issuer.map(item=>item.label==='상호명'?item.value:item.label+' '+item.value);
+ footer.push('Blissful English Studio 시스템에서 발급한 서류입니다.');
+ el.append(make('p','certificate-footer-line',footer.join(' · ')));
 }
 $('#certificateOrder').onchange=$('#certificateAttendance').onchange=$('#certificateSubject').onchange=$('#certificateSubjectDetail').oninput=()=>{certificateGeneration++;clearCertificatePreview();syncCertificateKind();};
 $('#certificatePreview').onclick=async()=>{
