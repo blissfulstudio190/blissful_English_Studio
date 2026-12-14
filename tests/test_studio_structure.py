@@ -267,3 +267,14 @@ class StudioStructure(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_english_name('name@example.com')
         self.assertIn("api('student/english-name'",page)
+
+    def test_conditional_middle_initial_has_no_punctuation(self):
+        from studio_security import english_display_name, validate_middle_initial
+        page=load_studio_page()
+        self.assertEqual(english_display_name('Karen','Park','HJ'),'Karen HJ P')
+        self.assertEqual(validate_middle_initial('hj'),'HJ')
+        with self.assertRaises(ValueError):
+            validate_middle_initial('H.J.')
+        self.assertIn('id="signupMiddleField"',page)
+        self.assertIn("if(field==='english_middle_initial'){setSignupMiddleVisible(true)",page)
+        self.assertIn("input.required=visible",page)
