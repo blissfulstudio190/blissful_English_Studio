@@ -1614,7 +1614,7 @@ def headers(resp):
         resp.headers['Cache-Control']='public, max-age=86400'
     if request.endpoint in ('analytics_frame',): resp.headers['Content-Security-Policy']="frame-ancestors 'self'"
     # Googlebot-Image may crawl only these fixed public favicon assets; never private staging.
-    public_favicon = (not STAGING or REVIEW_MODE) and request.method in ('GET','HEAD') and resp.status_code in (200,304) and request.path in ('/favicon.ico','/blissful-studio-icon-192.png','/blissful-studio-icon-512.png','/blissful-studio-icon-180.png','/apple-touch-icon.png','/apple-touch-icon-precomposed.png')
+    public_favicon = (not STAGING or REVIEW_MODE) and request.method in ('GET','HEAD') and resp.status_code in (200,304) and request.path in ('/favicon.ico','/blissful-bookmark-icon.png','/blissful-studio-icon-192.png','/blissful-studio-icon-512.png','/blissful-studio-icon-180.png','/apple-touch-icon.png','/apple-touch-icon-precomposed.png')
     if not public_favicon and request.endpoint not in SEO_ENDPOINTS and (request.path != '/' or resp.status_code != 200 or request.args.get('page') or request.args.get('post') or request.args.get('shortcut')=='1' or (STAGING and not REVIEW_MODE)):
         resp.headers['X-Robots-Tag']='noindex, nofollow'
     if request.endpoint in SEO_ENDPOINTS and (resp.status_code != 200 or not seo_enabled()):
@@ -1681,7 +1681,7 @@ def policy_text(name):
     return text+'\n\n[선택 방문 통계 — Google Analytics 4]\n이용자가 방문 통계를 허용하는 경우에만 Google Analytics를 사용합니다. 방문·유입 경로, 기기 및 브라우저 정보, 쿠키 식별자, 페이지 유형, 공개 게시판 검색 주제, 자료 유형별 다운로드 및 예약·구매 통계를 분석합니다. 이름, 연락처, 개인 학습 내용, 원본 검색어·파일명, 결제 인증정보는 통계 이벤트에 포함하지 않습니다. Google 서비스 이용 시 통계 데이터가 국외에서 처리될 수 있습니다. 통계를 거부해도 회원가입·예약·수업 이용에 제한이 없으며, 홈페이지 하단 방문 통계 설정에서 허용을 철회할 수 있습니다. Google의 데이터 처리 안내: https://policies.google.com/privacy' if name=='privacy' else text
 
 REVIEW_SHORTCUT_BRANDING_PATHS=frozenset((
-    '/favicon.ico','/apple-touch-icon.png','/apple-touch-icon-precomposed.png',
+    '/favicon.ico','/blissful-bookmark-icon.png','/apple-touch-icon.png','/apple-touch-icon-precomposed.png',
     '/blissful-studio-icon-180.png','/blissful-studio-icon-192.png',
     '/blissful-studio-icon-512.png','/blissful-studio-icon-512-maskable.png','/blissful-footer-wordmark.png',
 ))
@@ -1690,8 +1690,7 @@ REVIEW_SHORTCUT_HEAD=(
     '<meta name="application-name" content="Blissful Studio">'
     '<meta name="apple-mobile-web-app-title" content="Blissful Studio">'
     '<meta name="theme-color" content="#f6f0fc">'
-    '<link rel="icon" type="image/png" sizes="192x192" href="/blissful-studio-icon-192.png">'
-    '<link rel="icon" type="image/png" sizes="512x512" href="/blissful-studio-icon-512.png">'
+    '<link rel="icon" type="image/png" sizes="192x192" href="/blissful-bookmark-icon.png">'
     '<link rel="icon" type="image/x-icon" href="/favicon.ico">'
     '<link rel="apple-touch-icon" sizes="180x180" href="/blissful-studio-icon-180.png">'
     '<link rel="apple-touch-icon" sizes="192x192" href="/blissful-studio-icon-192.png">'
@@ -1837,14 +1836,18 @@ def studio_apple_touch_icon():
     return studio_shortcut_icon('180')
 
 @app.get('/favicon.ico')
+@app.get('/blissful-bookmark-icon.png')
 def studio_favicon():
-    try:
-        with Image.open(BytesIO(studio_shortcut_png(192))) as image:
-            out=BytesIO()
+    from base64 import b64decode
+    from studio_bookmark_art import BOOKMARK_WEBP_BASE64
+    png=request.path.endswith('.png')
+    with Image.open(BytesIO(b64decode(BOOKMARK_WEBP_BASE64))) as image:
+        out=BytesIO()
+        if png:
+            image.save(out,format='PNG',optimize=True)
+        else:
             image.save(out,format='ICO',sizes=[(16,16),(32,32),(48,48),(64,64),(128,128),(192,192)])
-        return Response(out.getvalue(),mimetype='image/x-icon')
-    except Exception:
-        return studio_shortcut_icon('192')
+    return Response(out.getvalue(),mimetype='image/png' if png else 'image/x-icon')
 
 @app.get('/blissful-studio.webmanifest')
 @app.get('/manifest.webmanifest')
