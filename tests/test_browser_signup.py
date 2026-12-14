@@ -25,7 +25,7 @@ class BrowserSignup(unittest.TestCase):
                     browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
                     page=browser.new_page()
                     errors=[]
-                    page.on('pageerror',lambda e: errors.append(str(e)))
+                    page.on('pageerror',lambda e: errors.append(e.stack or str(e)))
                     page.on('console',lambda m: errors.append(m.text) if m.type=='error' else None)
                     origin=f'http://127.0.0.1:{server.server_port}'
                     page.route('**/*',lambda route:route.continue_() if route.request.url.startswith(origin+'/') else route.abort())
