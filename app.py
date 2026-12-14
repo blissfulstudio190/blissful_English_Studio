@@ -2089,7 +2089,7 @@ def refund_pass(c,r,fraction):
     if left: raise ValueError('Pass balance needs reconciliation. Contact the studio.')
 
 def order_rows(c,ident):
-    return [dict(r) for r in c.execute("SELECT p.id,p.duration,p.quantity,p.remaining,p.amount,p.status,p.created,p.expires_at,p.payment_method,p.bank_depositor,(SELECT amount FROM pass_refund_events f WHERE f.order_id=p.id AND f.action='complete' ORDER BY f.id DESC LIMIT 1) AS refunded_amount FROM pass_orders p WHERE p.student_id=? ORDER BY p.created DESC",(ident,))]
+    return [dict(r) for r in c.execute("SELECT p.id,p.duration,p.quantity,p.remaining,p.amount,p.status,p.created,p.expires_at,p.payment_method,p.bank_depositor,(SELECT paid_at FROM accounting_payments a WHERE a.order_id=p.id) AS paid_at,(SELECT method FROM accounting_payments a WHERE a.order_id=p.id) AS payment_detail,(SELECT live FROM accounting_payments a WHERE a.order_id=p.id) AS payment_live,(SELECT amount FROM pass_refund_events f WHERE f.order_id=p.id AND f.action='complete' ORDER BY f.id DESC LIMIT 1) AS refunded_amount FROM pass_orders p WHERE p.student_id=? ORDER BY p.created DESC",(ident,))]
 
 @app.get('/api/student/passes')
 def student_passes():
