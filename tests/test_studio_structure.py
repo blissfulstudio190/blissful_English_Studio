@@ -54,7 +54,8 @@ class StudioStructure(unittest.TestCase):
         menu=page.split('<nav class="profile-menu"',1)[1].split('</nav>',1)[0]
         self.assertEqual(re.findall(r'data-profile-pane="([^"]+)"',menu),['history','messages','personal','notifications','voice'])
         self.assertIn('id="profilePhotoEdit"',page)
-        self.assertIn('data-active-pane="history"',page)
+        self.assertIn("if(id==='profile'){selectProfilePane('history')",page)
+        self.assertIn('<section class="hidden" id="profile">',page)
         self.assertIn("view(viewForRoute(new URLSearchParams(location.search).get('page'))||'account',true)", page)
         self.assertIn("x.owner!==student.id", page)
         self.assertIn("$('#purchaseAccept').checked=false;$('#bankDepositor').value=student.name||''", page)
