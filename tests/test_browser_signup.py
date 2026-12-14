@@ -50,6 +50,23 @@ class BrowserSignup(unittest.TestCase):
                         self.assertEqual(page.locator('#signupEmailCode').get_attribute('aria-invalid'),'true')
                         page.locator('#signupEmailCode').fill('654321')
                         self.assertFalse(page.locator('#signupCodeError').is_visible())
+                        # Check the real checkout DOM without creating a payment.
+                        for width,height in ((360,640),(390,844)):
+                            page.set_viewport_size({'width':width,'height':height})
+                            page.evaluate("""() => {
+                                document.getElementById('authPage').classList.add('hidden');
+                                document.getElementById('checkout').classList.remove('hidden');
+                                window.scrollTo(0,0);
+                            }""")
+                            for selector in ('#checkoutPay','#purchaseAccept'):
+                                bounds=page.locator(selector).bounding_box()
+                                self.assertIsNotNone(bounds)
+                                self.assertGreaterEqual(bounds['y'],0)
+                                self.assertLessEqual(bounds['y']+bounds['height'],height+1)
+                                self.assertGreaterEqual(bounds['x'],0)
+                                self.assertLessEqual(bounds['x']+bounds['width'],width+1)
+                            self.assertEqual(page.evaluate('window.scrollY'),0)
+                            self.assertEqual(page.locator('#checkout .checkout-action-dock').evaluate("el => getComputedStyle(el).position"),'fixed')
                     except Exception as e:
                         self.fail(f'Signup control failed: {e}; browser errors: {errors}')
                     finally:
