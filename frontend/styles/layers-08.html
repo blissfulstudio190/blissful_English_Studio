@@ -174,3 +174,12 @@ body:has(#account:not(.hidden)) footer #footerContact:empty{display:none}
  #passPurchaseCard .bundle-option .tiny{font-size:11px;line-height:1.4}
 }
 </style>
+
+
+<style id="peer-lesson-tabs">
+#myLessonTabs:not(.hidden){display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:8px!important;padding:0!important;margin:0 0 12px!important;background:transparent!important;border:0!important;box-shadow:none!important}
+#myLessonTabs button,#myLessonTabs button[aria-selected="true"]{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-height:60px;margin:0!important;padding:8px 6px!important;background:#fcfaf5!important;border:1px solid #d6cddd!important;color:#59416f!important;border-radius:9px!important;font-weight:500!important;box-shadow:none!important;line-height:1.25;text-align:center}
+#myLessonTabs button.hidden{display:none!important}#myLessonTabs button svg{flex:none;color:inherit}#myLessonTabs button[aria-selected="true"]{background:#d9cbe8!important;border-color:#aa91c3!important;box-shadow:inset 0 0 0 1px #aa91c3!important}#myLessonTabs button:hover,#myLessonTabs button[aria-selected="true"]:hover{background:#cbb8e0!important;border-color:#aa91c3!important}#myLessonTabs button:focus-visible{outline:2px solid #79639e!important;outline-offset:2px!important}
+#myLessons #studentMaterialsPage.hidden,#lessonNotesTabPanel.hidden{display:none!important}#myLessons #studentMaterialsPage>.teacher-page-heading{margin-top:0}#myLessons #studentMaterialsBack.hidden{display:none!important}
+@media(max-width:760px){#myLessonTabs:not(.hidden){grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:6px!important}#myLessonTabs button{min-height:52px;font-size:12px!important;padding:6px 4px!important;gap:3px}#myLessonTabs button svg{width:17px;height:17px}}
+</style>
