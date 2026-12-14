@@ -152,6 +152,26 @@ class LaunchReadiness(unittest.TestCase):
         for icon in manifest.json['icons']:
             self.assertEqual(client.get(icon['src']).status_code,200)
         self.assertEqual(client.get('/studio-shortcut-icon/invalid.png').status_code,404)
+        for variant,size in [('180',180),('192',192),('512',512),('512-maskable',512)]:
+            response=client.get('/static/blissful-home-v3-'+variant+'.png')
+            self.assertEqual(response.status_code,200)
+            self.assertEqual(response.mimetype,'image/png')
+            with Image.open(io.BytesIO(response.data)) as icon:
+                self.assertEqual(icon.size,(size,size))
+        for url in ['/apple-touch-icon.png','/apple-touch-icon-precomposed.png']:
+            response=client.get(url)
+            self.assertEqual(response.status_code,200)
+            with Image.open(io.BytesIO(response.data)) as icon:
+                self.assertEqual(icon.size,(180,180))
+        favicon=client.get('/favicon.ico?v=3')
+        self.assertEqual(favicon.status_code,200)
+        with Image.open(io.BytesIO(favicon.data)) as icon:
+            self.assertEqual(icon.format,'ICO')
+        page=client.get('/').get_data(as_text=True)
+        self.assertIn('href="/manifest.webmanifest?v=3"',page)
+        self.assertIn('href="/static/blissful-home-v3-180.png"',page)
+        self.assertNotIn("beforeinstallprompt',e=>e.preventDefault()",page)
+
 
     def test_material_isolation(self):
         c = self.member()

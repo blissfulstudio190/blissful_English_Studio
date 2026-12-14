@@ -1425,9 +1425,9 @@ def headers(resp):
     resp.headers['X-Content-Type-Options']='nosniff';resp.headers['Referrer-Policy']='no-referrer';resp.headers['Cache-Control']='no-store';resp.headers['X-Frame-Options']='SAMEORIGIN' if request.endpoint in ('analytics_frame','studio_shotstack_frame') else 'DENY'
     resp.headers['Permissions-Policy']='camera=(), geolocation=(), microphone=(self)'
     # Only known public branding assets are cacheable; API, HTML and private files remain no-store.
-    if not STAGING and request.method in ('GET','HEAD') and resp.status_code in (200,304) and request.endpoint=='static' and request.view_args and request.view_args.get('filename') in ('top-banner.webp','teacher-karen.webp','blissful-icon-192.png','blissful-icon-512.png'):
+    if not STAGING and request.method in ('GET','HEAD') and resp.status_code in (200,304) and request.endpoint=='static' and request.view_args and request.view_args.get('filename') in ('top-banner.webp','teacher-karen.webp','blissful-icon-192.png','blissful-icon-512.png','blissful-home-v3-180.png','blissful-home-v3-192.png','blissful-home-v3-512.png','blissful-home-v3-512-maskable.png'):
         resp.headers['Cache-Control']='public, max-age=86400'
-    if not STAGING and request.endpoint=='studio_shortcut_icon' and request.method in ('GET','HEAD') and resp.status_code in (200,304):
+    if not STAGING and request.endpoint in ('studio_shortcut_icon','studio_apple_touch_icon','studio_favicon') and request.method in ('GET','HEAD') and resp.status_code in (200,304):
         resp.headers['Cache-Control']='public, max-age=86400'
     if request.endpoint in ('analytics_frame','studio_shotstack_frame'): resp.headers['Content-Security-Policy']="frame-ancestors 'self'"
     if request.endpoint not in SEO_ENDPOINTS and (request.path != '/' or resp.status_code != 200 or request.args.get('page') or request.args.get('post') or (STAGING and not REVIEW_MODE)):
@@ -1491,11 +1491,55 @@ def studio_shortcut_png(size,maskable=False):
     canvas.convert('RGB').save(out,format='PNG',optimize=True)
     return out.getvalue()
 
+# Versioned, ordinary PNG files for browsers that discover icons without JS.
+SHORTCUT_ICON_VARIANTS={'180':(180,False),'192':(192,False),'512':(512,False),'512-maskable':(512,True)}
+def prepare_studio_shortcut_icons():
+    folder=Path(app.static_folder)
+    for variant,dimensions in SHORTCUT_ICON_VARIANTS.items():
+        target=folder/f'blissful-home-v3-{variant}.png'
+        temp=None
+        try:
+            data=studio_shortcut_png(*dimensions)
+            if target.is_file() and target.read_bytes()==data: continue
+            with tempfile.NamedTemporaryFile(dir=folder,prefix='.shortcut-',suffix='.tmp',delete=False) as handle:
+                temp=Path(handle.name)
+                handle.write(data)
+            os.chmod(temp,0o644)
+            os.replace(temp,target)
+        except Exception:
+            app.logger.warning('Could not prepare shortcut icon %s; serving directly instead.',variant)
+        finally:
+            if temp is not None: temp.unlink(missing_ok=True)
+
+prepare_studio_shortcut_icons()
+
 @app.get('/studio-shortcut-icon/<variant>.png')
+@app.get('/static/blissful-home-v3-<variant>.png')
 def studio_shortcut_icon(variant):
-    variants={'180':(180,False),'192':(192,False),'512':(512,False),'512-maskable':(512,True)}
-    if variant not in variants: abort(404)
-    return Response(studio_shortcut_png(*variants[variant]),mimetype='image/png')
+    if variant not in SHORTCUT_ICON_VARIANTS: abort(404)
+    filename=f'blissful-home-v3-{variant}.png'
+    if (Path(app.static_folder)/filename).is_file():
+        return send_from_directory(app.static_folder,filename,mimetype='image/png')
+    try:
+        return Response(studio_shortcut_png(*SHORTCUT_ICON_VARIANTS[variant]),mimetype='image/png')
+    except Exception:
+        # Retain a recognizable icon even on a damaged or incomplete deployment.
+        return send_from_directory(app.static_folder,'blissful-icon-512.png' if variant.startswith('512') else 'blissful-icon-192.png',mimetype='image/png')
+
+@app.get('/apple-touch-icon.png')
+@app.get('/apple-touch-icon-precomposed.png')
+def studio_apple_touch_icon():
+    return studio_shortcut_icon('180')
+
+@app.get('/favicon.ico')
+def studio_favicon():
+    try:
+        with Image.open(BytesIO(studio_shortcut_png(192))) as image:
+            out=BytesIO()
+            image.save(out,format='ICO',sizes=[(16,16),(32,32),(48,48)])
+        return Response(out.getvalue(),mimetype='image/x-icon')
+    except Exception:
+        return studio_shortcut_icon('192')
 
 @app.get('/manifest.webmanifest')
 def pwa_manifest():
