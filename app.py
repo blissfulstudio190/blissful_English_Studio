@@ -239,6 +239,7 @@ def init_schema(database):
         c.execute('ALTER TABLE pass_orders ADD COLUMN bank_auto INTEGER NOT NULL DEFAULT 0')
     c.execute('CREATE TABLE IF NOT EXISTS bankapi_sync_state(id INTEGER PRIMARY KEY CHECK(id=1),checked REAL NOT NULL,mode TEXT NOT NULL,received INTEGER NOT NULL,candidates INTEGER NOT NULL,issued INTEGER NOT NULL)')
     c.execute('CREATE TABLE IF NOT EXISTS bankapi_test_members(owner TEXT PRIMARY KEY, enabled INTEGER NOT NULL CHECK(enabled IN (0,1)))')
+    c.execute('CREATE TABLE IF NOT EXISTS bankapi_prior_names(order_id TEXT NOT NULL,digest TEXT NOT NULL,PRIMARY KEY(order_id,digest))')
     c.execute("CREATE UNIQUE INDEX IF NOT EXISTS bank_reference_unique ON pass_orders(bank_reference) WHERE bank_reference IS NOT NULL")
     c.execute("CREATE UNIQUE INDEX IF NOT EXISTS pass_display_number_unique ON pass_orders(display_number) WHERE display_number IS NOT NULL")
     for r in c.execute("SELECT p.id,p.created,s.english_first_name,s.english_last_name FROM pass_orders p LEFT JOIN students s ON s.id=p.student_id WHERE p.amount>0 AND p.display_number IS NULL ORDER BY p.created,p.id").fetchall():
@@ -2145,6 +2146,37 @@ def student_passes():
             order['cash_receipt']=cash_receipts.summary(c,order['id'])
         return jsonify(orders=orders,bank_test_allowed=not account['guest_trial'] and bank_test_allowed(c,account['id']))
 
+@app.post('/api/student/bank-order/depositor')
+def student_bank_order_depositor():
+    if not PUBLIC or STAGING or REVIEW_MODE or review_request() or session.get('review_scope'):
+        return error('정식 운영 주문에서만 수정할 수 있습니다.',403)
+    x=body(); ident=x.get('id'); raw=x.get('depositor')
+    if not isinstance(ident,str) or not isinstance(raw,str): return error('입금자명을 입력해 주세요.')
+    name=bank_match_name(raw)
+    if not 1<=len(name)<=60 or any(unicodedata.category(ch).startswith('C') for ch in name):
+        return error('입금자명을 확인해 주세요.')
+    token=os.environ.get('BANKAPI_RELAY_TOKEN','').strip()
+    if len(token)<32: return error('현재 입금 확인 설정을 점검 중입니다.',503)
+    with db(DB) as c:
+        c.execute('BEGIN IMMEDIATE')
+        account=student(c)
+        if not account: return error('로그인해 주세요.',401)
+        order=c.execute("SELECT * FROM pass_orders WHERE id=? AND student_id=? AND payment_method='bank'",(ident,account['id'])).fetchone()
+        if not order: return error('주문을 찾을 수 없습니다.',404)
+        if order['status']!='bank_pending' or order['bank_auto']!=1 or time.time()>order['created']+86400:
+            return error('입금 확인 대기 중인 24시간 이내 주문만 수정할 수 있습니다.',409)
+        old=bank_match_name(order['bank_depositor'])
+        if old==name: return jsonify(ok=True,depositor=name)
+        digest=hmac.new(token.encode(),name.encode(),hashlib.sha256).hexdigest()
+        for prior in c.execute("SELECT id,bank_depositor FROM pass_orders WHERE id<>? AND payment_method='bank' AND amount=? AND (status='bank_pending' OR created>=?)",(ident,order['amount'],time.time()-86400)):
+            if bank_match_name(prior['bank_depositor'])==name or c.execute('SELECT 1 FROM bankapi_prior_names WHERE order_id=? AND digest=?',(prior['id'],digest)).fetchone():
+                return error('동일한 입금자명과 금액의 다른 주문이 있습니다. 고객센터에 문의해 주세요.',409)
+        if old:
+            c.execute('INSERT OR IGNORE INTO bankapi_prior_names VALUES(?,?)',(ident,hmac.new(token.encode(),old.encode(),hashlib.sha256).hexdigest()))
+        c.execute('UPDATE pass_orders SET bank_depositor=? WHERE id=? AND status=?',(name,ident,'bank_pending'))
+        c.commit()
+    return jsonify(ok=True,depositor=name)
+
 @app.get('/api/student/cash-receipt/<ident>')
 def student_cash_receipt(ident):
     if not cash_receipts_enabled(): return error('현금영수증을 확인할 수 없습니다.',403)
@@ -2247,8 +2279,9 @@ def purchase():
                     return error('입금 확인 대기 중인 주문이 있습니다. 기존 주문을 먼저 확인해 주세요.',409)
             if bank and bank_auto_enabled():
                 # Reject overlapping remitter/amount combinations, including legacy manual pending orders.
-                for prior in c.execute("SELECT bank_depositor,status,created FROM pass_orders WHERE payment_method='bank' AND amount=? AND (status='bank_pending' OR created>=?)",(amount,time.time()-86400)):
-                    if bank_match_name(prior['bank_depositor'])==bank_match_name(depositor):
+                digest=hmac.new(os.environ.get('BANKAPI_RELAY_TOKEN','').strip().encode(),bank_match_name(depositor).encode(),hashlib.sha256).hexdigest()
+                for prior in c.execute("SELECT id,bank_depositor,status,created FROM pass_orders WHERE payment_method='bank' AND amount=? AND (status='bank_pending' OR created>=?)",(amount,time.time()-86400)):
+                    if bank_match_name(prior['bank_depositor'])==bank_match_name(depositor) or c.execute('SELECT 1 FROM bankapi_prior_names WHERE order_id=? AND digest=?',(prior['id'],digest)).fetchone():
                         return error('동일한 입금자명과 금액의 최근 주문이 있습니다. 고객센터에 문의해 주세요.',409)
             if q==1:
                 if not review_request():
@@ -2549,14 +2582,21 @@ def bankapi_preview():
         # so a deposit plausibly belonging to another order is never reassigned.
         orders=c.execute("SELECT id,student_id,duration,quantity,amount,created,bank_depositor,bank_auto,status FROM pass_orders WHERE payment_method='bank' AND created>=?",(current-9*86400,)).fetchall()
         used={r[0].removeprefix('bankapi:') for r in c.execute("SELECT bank_reference FROM pass_orders WHERE bank_reference IS NOT NULL")}
+        prior_names=defaultdict(set)
+        for prior in c.execute('SELECT n.order_id,n.digest FROM bankapi_prior_names n JOIN pass_orders p ON p.id=n.order_id WHERE p.created>=?',(current-9*86400,)):
+            prior_names[prior['order_id']].add(prior['digest'])
         by_order=defaultdict(list); by_tx=defaultdict(list)
         for row in orders:
             name=bank_match_name(row['bank_depositor'])
             if not name: continue
             digest=hmac.new(token.encode(),name.encode(),hashlib.sha256).hexdigest()
             for ref,nd,amount,stamp in txs:
-                if ref not in used and amount==row['amount'] and hmac.compare_digest(nd,digest) and row['created']<stamp<=row['created']+86400:
-                    by_order[row['id']].append((ref,stamp)); by_tx[ref].append(row['id'])
+                if ref not in used and amount==row['amount'] and row['created']<stamp<=row['created']+86400:
+                    if hmac.compare_digest(nd,digest):
+                        by_order[row['id']].append((ref,stamp)); by_tx[ref].append(row['id'])
+                    elif nd in prior_names[row['id']]:
+                        # An earlier remitter name reserves ambiguity, but never authorizes payment.
+                        by_tx[ref].append(row['id'])
         candidates=0
         for row in orders:
             refs=by_order[row['id']]
