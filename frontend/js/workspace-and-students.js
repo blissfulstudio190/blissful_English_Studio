@@ -154,17 +154,25 @@ $('#adminChangeForm').onsubmit=async e=>{e.preventDefault();const r=adminChangeT
 let vocabPage=1,vocabOwner=null,vocabItems=[];
 function canViewMyNotes(){return !!student?.id&&!admin&&!student?.guest_trial}
 function canUseVocabulary(){return canViewMyNotes()&&!config.review}
+const myLessonTabsConfig=[['journey','journeyTab','journeyPanel'],['materials','learningInboxOpen','studentMaterialsPage'],['lessons','lessonNotesOpen','lessonNotesTabPanel'],['vocab','vocabTab','notesPanel']];
 function selectMyLessonTab(tab,focus=false){if(tab!=='vocab')suspendInlineStudy();
- const allowed=canViewMyNotes(),active=allowed&&tab==='vocab'?'vocab':'journey';
+ const allowed=canViewMyNotes(),materialsAllowed=allowed&&!config.review&&!publicPage,active=allowed&&myLessonTabsConfig.some(([key])=>key===tab)&&(tab!=='materials'||materialsAllowed)?tab:'journey';
  $('#myLessonTabs').classList.toggle('hidden',!allowed);
+ $('#learningInboxOpen').classList.toggle('hidden',!materialsAllowed);
  $('#vocabForm').querySelectorAll('input,textarea,button').forEach(el=>el.disabled=!!config.review);
  $('#notesReviewHint').classList.toggle('hidden',!config.review);
- const panel=$('#lessonNotesPanel'),journey=$('#journeyPanel'),listDialog=$('#lessonNotesListDialog'),target=student?.guest_trial?journey:listDialog;if(panel.parentElement!==target)target.append(panel);const quick=$('#quickPracticeForm'),notesCard=$('#vocabCard');if(quick.parentElement!==notesCard)notesCard.insertBefore(quick,$('#notesReviewHint'));
+ const panel=$('#lessonNotesPanel'),journey=$('#journeyPanel'),target=student?.guest_trial?journey:$('#lessonNotesTabPanel');if(panel.parentElement!==target)target.append(panel);
+ const quick=$('#quickPracticeForm'),notesCard=$('#vocabCard');if(quick.parentElement!==notesCard)notesCard.insertBefore(quick,$('#notesReviewHint'));
  panel.classList.remove('hidden');
- for(const [key,tabId,panelId] of [['journey','journeyTab','journeyPanel'],['vocab','vocabTab','notesPanel']]){
-  const selected=active===key,el=$('#'+tabId);$('#'+panelId).classList.toggle('hidden',!selected);el.setAttribute('aria-selected',String(selected));el.tabIndex=selected?0:-1;if(selected&&focus)el.focus();
- }syncMobileNav();
+ for(const [key,tabId,panelId] of myLessonTabsConfig){const selected=active===key,el=$('#'+tabId);$('#'+panelId).classList.toggle('hidden',!selected);el.setAttribute('aria-selected',String(selected));el.tabIndex=selected?0:-1;if(selected&&focus)el.focus();}
+ syncMobileNav();
 }
-$('#journeyTab').onclick=()=>selectMyLessonTab('journey');
-$('#vocabTab').onclick=()=>{if(!canViewMyNotes())return;selectMyLessonTab('vocab');loadVocabulary().catch(e=>$('#vocabStatus').textContent=e.message)};
-$('#myLessonTabs').addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key)||!canViewMyNotes())return;e.preventDefault();const next=e.key==='Home'?0:e.key==='End'?1:e.target.id==='journeyTab'?1:0;selectMyLessonTab(next?'vocab':'journey',true);if(next)loadVocabulary().catch(err=>$('#vocabStatus').textContent=err.message)});
+function activateMyLessonTab(tab,focus=false){if(!canViewMyNotes())return;if(tab==='materials'){if(config.review||publicPage)return;openMaterials().catch(e=>$('#studentMaterialsList').textContent=e.message);if(focus)$('#learningInboxOpen').focus();return;}
+ if(currentStudioView!=='myLessons')view('myLessons');
+ selectMyLessonTab(tab,focus);
+ if(tab==='vocab')loadVocabulary().catch(e=>$('#vocabStatus').textContent=e.message);
+ if(tab==='lessons')loadHistory().catch(e=>$('#studentRecords').textContent=e.message);
+}
+$('#journeyTab').onclick=()=>activateMyLessonTab('journey');
+$('#vocabTab').onclick=()=>activateMyLessonTab('vocab');
+$('#myLessonTabs').addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes(e.key)||!canViewMyNotes())return;const tabs=myLessonTabsConfig.filter(([,id])=>!$('#'+id).classList.contains('hidden'));const current=tabs.findIndex(([,id])=>id===e.target.id);if(current<0)return;e.preventDefault();const next=e.key==='Home'?0:e.key==='End'?tabs.length-1:(current+(['ArrowLeft','ArrowUp'].includes(e.key)?-1:1)+tabs.length)%tabs.length;activateMyLessonTab(tabs[next][0],true);});
