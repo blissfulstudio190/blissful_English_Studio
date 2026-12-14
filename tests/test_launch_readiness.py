@@ -597,6 +597,20 @@ class LaunchReadiness(unittest.TestCase):
                 self.assertNotIn('TESOL Certificate',page)
                 self.assertIn('href="/public/about"',page)
 
+    def test_conservative_bank_matching(self):
+        from studio_bank_matching import select_matches
+        order=dict(id='order-a',status='bank_pending',bank_auto_eligible=1,bank_depositor='Student A',amount=100000,created=100)
+        deposit=dict(reference='popbill:tid1',name='Student A',amount=100000,time=200)
+        self.assertEqual(select_matches([order],[deposit],set()),[(order,deposit)])
+        for bad in (dict(deposit,name='Personal transfer'),dict(deposit,amount=100001),dict(deposit,time=99),dict(deposit,time=86501)):
+            self.assertEqual(select_matches([order],[bad],set()),[])
+        self.assertEqual(select_matches([order],[deposit],{deposit['reference']}),[])
+        self.assertEqual(select_matches([order,dict(order,id='order-b')],[deposit],set()),[])
+        self.assertEqual(select_matches([order,dict(order,id='manual',status='paid')],[deposit],set()),[])
+        self.assertEqual(select_matches([order],[deposit,dict(deposit,reference='popbill:tid2')],set()),[])
+        self.assertEqual(select_matches([dict(order,bank_auto_eligible=0)],[deposit],set()),[])
+        self.assertIn(self.post(self.member(),'/api/admin/bank-auto-check',{}).status_code,(403,404))
+
     def test_bank_transfer_pending_and_admin_confirmation(self):
         s=self.studio
         student=self.member()
