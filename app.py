@@ -3544,7 +3544,11 @@ def dispatch_notifications():
             if not account or (preference and not account[preference]): continue
             channels=[]
             # Existing transactional confirmations/rewards remain email only, independent of optional reminders.
-            if not preference or account[preference+'_email']: channels.append((key,None))
+            direct_contact_email=False
+            if preference=='contact_reply_notice':
+                _,_,reply_id,owner_id=key.split(':',3)
+                direct_contact_email=any(reply.get('id')==reply_id and 'email_state' in reply for item in studio_read(c,'customer_enquiry',owner_id) for reply in item.get('replies',[]))
+            if not direct_contact_email and (not preference or account[preference+'_email']): channels.append((key,None))
             if preference and account[preference+'_push'] and push_ready():
                 for sub in c.execute('SELECT * FROM push_subscriptions WHERE student_id=?',(account['id'],)):
                     channels.append((key+':push:'+hashlib.sha256(sub['endpoint'].encode()).hexdigest(),dict(sub)))
@@ -4059,6 +4063,39 @@ def admin_student_learning():
         recordings={} if request.args.get('view')=='garden' else {r['item_id']:dict(reference=r['reference'],duration=r['duration'],created=r['created']) for r in c.execute('SELECT r.item_id,r.reference,r.duration,r.created FROM student_shared_recordings r JOIN studio_items i ON i.id=r.item_id WHERE i.owner=?',(owner,))}
         response=jsonify(items=items,recordings=recordings,garden=dict(g,points=total,counts=counts));response.headers['Cache-Control']='private, no-store';return response
 
+def contact_email_address(value):
+    if not isinstance(value,str): raise ValueError('Invalid email.')
+    value=value.strip().lower()
+    if len(value)>200 or value.endswith('.invalid') or not re.fullmatch(r"[^\s@<>(),;:\\"\[\]]+@[^\s@<>(),;:\\"\[\]]+\.[^\s@<>(),;:\\"\[\]]+",value):
+        raise ValueError('Invalid email.')
+    return value
+
+def contact_reply_email(c,row):
+    if row['owner'].startswith('guest:'):
+        return row.get('contact_email','')
+    account=c.execute('SELECT email FROM students WHERE id=? AND verified=1',(row['owner'],)).fetchone()
+    return account['email'] if account else ''
+
+def send_contact_reply_email(address,reply_text,member):
+    if not (PUBLIC and not STAGING and not REVIEW_MODE and MAIL_READY and (BANK_ENABLED or (CLIENT.startswith('live_') and SECRET.startswith('live_')))):
+        return 'unavailable'
+    try:
+        address=contact_email_address(address)
+        msg=EmailMessage();msg['From']=MAIL_FROM;msg['To']=address;msg['Subject']='[Blissful English Studio] 고객센터 답변'
+        body_text='안녕하세요, 블리스풀 영어 스튜디오입니다.\n\n문의하신 내용에 대한 답변입니다.\n\n'+reply_text
+        if member: body_text+='\n\n로그인 후 고객센터에서도 답변을 확인하실 수 있습니다.\n'+BASE_URL
+        msg.set_content(body_text+'\n\n감사합니다.\nBlissful English Studio')
+        return 'sent' if deliver_email(msg) else 'failed_or_uncertain'
+    except Exception:
+        app.logger.warning('Contact reply delivery failed (details withheld)')
+        return 'failed_or_uncertain'
+
+def contact_public_item(row,teacher=False):
+    result={k:v for k,v in row.items() if k not in ('guest_digest','contact_email')}
+    result['replies']=[dict(r) if teacher else {k:v for k,v in r.items() if k!='email_state'} for r in row.get('replies',[])]
+    if teacher and row.get('contact_email'): result['contact_email']=row['contact_email']
+    return result
+
 @app.route('/api/studio/contact',methods=['GET','POST'])
 def customer_contact():
     if review_request(): return error('Unavailable in review mode.',403)
@@ -4071,20 +4108,24 @@ def customer_contact():
                 if not teacher and not owner: return jsonify(items=[])
                 rows=studio_read(c,'customer_enquiry',None if teacher else owner)
                 names=admin_student_display_names(c) if teacher else {}
-                return jsonify(items=[dict({k:v for k,v in r.items() if k!='guest_digest'},**({'student_display_name':names.get(r['owner'],r.get('name',''))} if teacher else {})) for r in rows][:200])
+                return jsonify(items=[dict(contact_public_item(r,teacher),**({'student_display_name':names.get(r['owner'],r.get('name',''))} if teacher else {})) for r in rows][:200])
             action=x.get('action')
             if action=='new' and not teacher:
                 title=studio_text(x,'title',160); text=studio_text(x,'text',6000)
                 name=a['name'] if a else studio_text(x,'name',100)
-                token=secrets.token_urlsafe(24) if not owner else None
+                payload={'title':title,'text':text,'name':name,'replies':[]}
+                if not owner:
+                    try: payload['contact_email']=contact_email_address(x.get('email'))
+                    except ValueError: return error('답변받으실 이메일 주소를 확인해 주세요.')
                 c.execute('BEGIN IMMEDIATE')
-                ident=studio_save(c,'customer_enquiry',owner or 'guest:'+secrets.token_hex(16),{'title':title,'text':text,'name':name,'guest_digest':hashlib.sha256(token.encode()).hexdigest() if token else '', 'replies':[]})
-                c.commit(); return jsonify(ok=True,code=ident+'.'+token if token else None)
+                studio_save(c,'customer_enquiry',owner or 'guest:'+secrets.token_hex(16),payload)
+                c.commit(); return jsonify(ok=True)
+            # Compatibility for already issued legacy tokens only. No new tokens are created.
             if action=='lookup' and not teacher:
                 code=studio_text(x,'code',150); ident,sep,token=code.partition('.')
                 row=next((r for r in studio_read(c,'customer_enquiry') if r['id']==ident and r['owner'].startswith('guest:')),None)
                 if not sep or not row or not hmac.compare_digest(row.get('guest_digest',''),hashlib.sha256(token.encode()).hexdigest()): return error('접수번호를 확인해 주세요.',404)
-                return jsonify(items=[{k:v for k,v in row.items() if k!='guest_digest'}])
+                return jsonify(items=[contact_public_item(row)])
             if action=='reply' and teacher:
                 ident=studio_text(x,'id',100); text=studio_text(x,'text',6000)
                 c.execute('BEGIN IMMEDIATE')
@@ -4092,8 +4133,23 @@ def customer_contact():
                 if not row: return error('Inquiry not found.',404)
                 payload={k:v for k,v in row.items() if k not in ('id','kind','owner','created')}
                 if len(payload['replies'])>=100: return error('Reply limit reached.',409)
-                payload['replies'].append({'id':secrets.token_hex(12),'text':text,'created':time.time()})
-                studio_save(c,'customer_enquiry',row['owner'],payload,ident); queue_content_notification(c,'contact_reply_notice',payload['replies'][-1]['id'],owner=row['owner']); c.commit();return jsonify(ok=True)
+                address=contact_reply_email(c,row)
+                reply={'id':secrets.token_hex(12),'text':text,'created':time.time(),'email_state':'sending' if address else 'no_email'}
+                payload['replies'].append(reply)
+                studio_save(c,'customer_enquiry',row['owner'],payload,ident)
+                queue_content_notification(c,'contact_reply_notice',reply['id'],owner=row['owner'])
+                c.commit()
+                # Commit the website reply before external I/O; never hold a write lock during email delivery.
+                state=send_contact_reply_email(address,text,not row['owner'].startswith('guest:')) if address else 'no_email'
+                c.execute('BEGIN IMMEDIATE')
+                fresh=next((r for r in studio_read(c,'customer_enquiry') if r['id']==ident),None)
+                if fresh:
+                    saved={k:v for k,v in fresh.items() if k not in ('id','kind','owner','created')}
+                    for item in saved['replies']:
+                        if item['id']==reply['id']: item['email_state']=state
+                    studio_save(c,'customer_enquiry',fresh['owner'],saved,ident)
+                c.commit()
+                return jsonify(ok=True,email_state=state)
             return error('Invalid request.',403)
         except (ValueError,TypeError,KeyError): return error('문의 내용을 확인해 주세요.')
 
