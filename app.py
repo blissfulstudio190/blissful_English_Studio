@@ -633,6 +633,11 @@ def staging_access():
         return None
     if REVIEW_MODE and request.method in ('GET','HEAD') and request.path in ('/','/analytics-client.js','/analytics-frame','/static/top-banner.webp','/static/teacher-karen.webp','/static/blissful-icon-192.png','/review-policy/privacy','/review-policy/terms','/review-policy/refund','/policy/privacy','/policy/terms','/policy/refund'):
         return None
+    # Only the existing public landing alias and fixed branding assets are public.
+    # Keep the real studio, private APIs, test checkout and service worker protected.
+    if REVIEW_MODE and request.method in ('GET','HEAD'):
+        if request.path=='/home-screen' or request.path in REVIEW_SHORTCUT_BRANDING_PATHS:
+            return None
     if review_request(): return None
     credentials=request.authorization
     if credentials and credentials.type=='basic' and credentials.username=='studio' and hmac.compare_digest((credentials.password or '').encode(),STAGING_KEY.encode()):
@@ -1448,20 +1453,39 @@ def policy_text(name):
     text=p.read_text(encoding='utf-8') if PUBLIC and POLICY_APPROVED and p.is_file() else KOREAN_POLICY_DRAFTS[name]
     return text+'\n\n[선택 방문 통계 — Google Analytics 4]\n이용자가 방문 통계를 허용하는 경우에만 Google Analytics를 사용합니다. 방문·유입 경로, 기기 및 브라우저 정보, 쿠키 식별자, 페이지 유형, 공개 게시판 검색 주제, 자료 유형별 다운로드 및 예약·구매 통계를 분석합니다. 이름, 연락처, 개인 학습 내용, 원본 검색어·파일명, 결제 인증정보는 통계 이벤트에 포함하지 않습니다. Google 서비스 이용 시 통계 데이터가 국외에서 처리될 수 있습니다. 통계를 거부해도 회원가입·예약·수업 이용에 제한이 없으며, 홈페이지 하단 방문 통계 설정에서 허용을 철회할 수 있습니다. Google의 데이터 처리 안내: https://policies.google.com/privacy' if name=='privacy' else text
 
-def review_page():
+REVIEW_SHORTCUT_BRANDING_PATHS=frozenset((
+    '/favicon.ico','/apple-touch-icon.png','/apple-touch-icon-precomposed.png',
+    '/blissful-studio-icon-180.png','/blissful-studio-icon-192.png',
+    '/blissful-studio-icon-512.png','/blissful-studio-icon-512-maskable.png',
+))
+REVIEW_SHORTCUT_HEAD=(
+    '<meta name="application-name" content="Blissful Studio">'
+    '<meta name="apple-mobile-web-app-title" content="Blissful Studio">'
+    '<meta name="theme-color" content="#f6f0fc">'
+    '<link rel="icon" type="image/x-icon" href="/favicon.ico?v=5">'
+    '<link rel="icon" type="image/png" sizes="512x512" href="/blissful-studio-icon-512.png">'
+    '<link rel="icon" type="image/png" sizes="192x192" href="/blissful-studio-icon-192.png">'
+    '<link rel="apple-touch-icon" sizes="180x180" href="/blissful-studio-icon-180.png">'
+    '<link rel="apple-touch-icon" sizes="192x192" href="/blissful-studio-icon-192.png">'
+)
+
+def review_page(shortcut=False):
     details=''.join('<div data-field="'+escape(item['label'])+'"><dt>'+escape(item['label'])+'</dt><dd>'+escape(item['value'])+'</dd></div>' for item in public_business_details())
     rows=''.join(f'<tr><th>{n}분</th><td>{BUNDLE_PRICES[n,4]:,}원</td><td>{BUNDLE_PRICES[n,8]:,}원</td><td>4회권 {BUNDLE_EXPIRY_WEEKS[4]}주 / 8회권 {BUNDLE_EXPIRY_WEEKS[8]}주</td></tr>' for n in (25,50,100))
     page=REVIEW_HTML.replace('%%DETAILS%%',details).replace('%%ROWS%%',rows).replace('%%LOCATION%%',escape(BUSINESS['LESSON_LOCATION']))
     if REVIEW_ENABLED: page=page.replace('</div><section class="card"><h2>Lesson information', '<p><a href="/review?page=login">심사 전용 학생 로그인 · Review login</a> (테스트 결제, 실제 청구 없음)</p></div><section class="card"><h2>Lesson information',1)
     page=page.replace('</body>',SEO_FOOTER+'<script src="/analytics-client.js" data-landing="1"></script></body>',1)
-    return seo_apply_head(page,SEO_TITLE,SEO_DESCRIPTION,'/',kind='home')
+    page=page.replace('<meta charset="utf-8">','<meta charset="utf-8">'+REVIEW_SHORTCUT_HEAD,1)
+    page=seo_apply_head(page,'Blissful Studio' if shortcut else SEO_TITLE,SEO_DESCRIPTION,'/home-screen' if shortcut else '/',kind='home')
+    if shortcut:
+        page=page.replace('name="robots" content="index, follow, max-image-preview:large"','name="robots" content="noindex, nofollow"',1)
+    return page
 
 @app.route('/')
 @app.route('/home-screen')
 def index():
     if REVIEW_MODE:
-        if request.path=='/home-screen': abort(404)
-        return review_page()
+        return review_page(shortcut=request.path=='/home-screen' or request.args.get('shortcut')=='1')
     template=Path(app.root_path)/app.static_folder/'index.html'
     if not template.is_file(): template=Path(app.root_path)/'index.html'
     page=template.read_text(encoding='utf-8')
