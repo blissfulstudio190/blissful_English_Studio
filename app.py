@@ -1879,14 +1879,18 @@ def pwa_worker():
 
 @app.get('/static/index.html')
 def assembled_static_index():
-    return Response(studio_page_with_business(),mimetype='text/html')
+    response=Response(add_studio_bootstrap(studio_page_with_business()),mimetype='text/html')
+    response.vary.add('Cookie')
+    return response
 
 @app.get('/studio', strict_slashes=False)
 def private_studio():
     # Old bare shortcut URLs always open the canonical homepage. Private review
     # preview routes with query parameters still require staging authentication.
     if not REVIEW_MODE or not request.args: return redirect('/',code=302)
-    return Response(studio_page_with_business(),mimetype='text/html')
+    response=Response(add_studio_bootstrap(studio_page_with_business()),mimetype='text/html')
+    response.vary.add('Cookie')
+    return response
 
 @app.get('/policy/<name>')
 @app.get('/review-policy/<name>')
@@ -3750,7 +3754,9 @@ def seo_shared_html(title,description,path,section,ident=None):
         loginBase='/studio' if REVIEW_MODE else '/',trialEnabled=bool(GUEST_TRIAL_NO_SMS_ENABLED and PUBLIC and not STAGING and not REVIEW_MODE),contact=CONTACT)
     data=json.dumps(payload,ensure_ascii=True).replace('<','\\u003c').replace('>','\\u003e').replace('&','\\u0026')
     page=page.replace('</head>','<script type="application/json" id="publicPageData">'+data+'</script></head>',1)
-    return Response(page,mimetype='text/html')
+    response=Response(page if REVIEW_MODE else add_studio_bootstrap(page),mimetype='text/html')
+    response.vary.add('Cookie')
+    return response
 
 
 @app.get('/public/about')
