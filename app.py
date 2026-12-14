@@ -745,6 +745,8 @@ def run_daily_backup(current):
     with open(folder/'.backup.lock','a+b') as lock:
         try: fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         except BlockingIOError: return {'state':'busy'}
+        with db(DB) as c:
+            prune_withdrawn(c)
         day=current.date(); year,week,_=day.isocalendar()
         daily=folder/f'blissful-daily-{day.isoformat()}.sqlite3'
         weekly=folder/f'blissful-weekly-{year}-W{week:02}.sqlite3'
@@ -1049,6 +1051,7 @@ WITHDRAW_RETENTION_SECONDS=365*86400
 
 def prune_withdrawn(c):
     c.execute('DELETE FROM withdrawn_students WHERE withdrawn_at<?',(time.time()-WITHDRAW_RETENTION_SECONDS,))
+    c.execute("UPDATE withdrawn_students SET name='Former student', detail='' WHERE name!='Former student' OR detail!=''")
 
 @app.get('/api/admin/withdrawn-students')
 def admin_withdrawn_students():
@@ -1097,7 +1100,7 @@ def student_withdraw():
         # Log only the disclosed minimal exit feedback, after all withdrawal guards succeed.
         # The entry and account deletion are committed atomically.
         prune_withdrawn(c)
-        c.execute('INSERT INTO withdrawn_students(id,name,withdrawn_at,reason,detail) VALUES(?,?,?,?,?)',(secrets.token_hex(16),account['name'],time.time(),reason,detail))
+        c.execute('INSERT INTO withdrawn_students(id,name,withdrawn_at,reason,detail) VALUES(?,?,?,?,?)',(secrets.token_hex(16),'Former student',time.time(),reason,''))
         # Keep minimal pseudonymous transaction records for accounting/reconciliation.
         # Delete account credentials, contact details and personal workspace content.
         c.execute("UPDATE bookings SET name='Former student',email='',phone='',focus='',reason='' WHERE student_id=?",(ident,))
