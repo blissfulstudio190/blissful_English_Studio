@@ -49,7 +49,8 @@ class StudioStructure(unittest.TestCase):
         self.assertIn("()=>requestTestCashReceipt(r)",page)
         self.assertIn("api('student/test-cash-receipt'",page)
         self.assertIn("d.id='testCashReceiptDialog'",page)
-        self.assertIn('confirm_not_issued:check.checked',page)
+        self.assertNotIn('confirm_not_issued:check.checked',page)
+        self.assertNotIn('이 결제 건의 현금영수증이 홈택스 또는 페이싱크에서 이미 발급되지 않았음을 확인했습니다.',page)
 
     def test_receipt_business_and_payment_details(self):
         page = load_studio_page()

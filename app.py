@@ -2190,7 +2190,7 @@ def student_test_cash_receipt():
     # Never bulk backfill or retry a provider mutation that might have succeeded.
     if not cash_receipts_enabled(): return error('현금영수증 발급을 이용할 수 없습니다.',503)
     x=body(); ident=x.get('id')
-    if not isinstance(ident,str) or x.get('confirm_not_issued') is not True: return error('기존 발급 여부를 확인해 주세요.')
+    if not isinstance(ident,str) or not ident: return error('주문을 확인해 주세요.')
     try: selected=cash_receipts.choice(x,1)
     except ValueError as e: return error(str(e))
     if selected is None: return error('현금영수증 발급 유형과 번호를 입력해 주세요.')
