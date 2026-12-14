@@ -42,3 +42,23 @@ def validate_username(value):
         raise ValueError('아이디는 영문·숫자·밑줄 4–24자로 입력해 주세요. 관리자용 아이디는 사용할 수 없습니다.')
     return username
 
+
+
+def validate_english_name(value):
+    """Latin-script name, allowing spaces, hyphens and apostrophes."""
+    import unicodedata
+    if not isinstance(value,str): raise ValueError('Invalid English name.')
+    value=' '.join(unicodedata.normalize('NFC',value).strip().split())
+    parts=re.split(r"[ '\u2019-]",value)
+    if not 1<=len(value)<=50 or not all(parts) or any(not all(ch.isalpha() and 'LATIN' in unicodedata.name(ch,'') for ch in part) for part in parts):
+        raise ValueError('Invalid English name.')
+    return value
+
+def english_display_name(first,last,middle=None):
+    if not first or not last: return None
+    return ' '.join(part for part in (first,middle,last[0].upper()) if part)
+
+def validate_middle_initial(value):
+    if not isinstance(value,str) or not re.fullmatch(r'[A-Za-z]{1,5}',value.strip()):
+        raise ValueError('한글 이름을 영문 이니셜 1~5자로 입력해 주세요. 예: HJ')
+    return value.strip().upper()

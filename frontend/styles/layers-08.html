@@ -175,10 +175,49 @@ body:has(#account:not(.hidden)) footer #footerContact:empty{display:none}
 }
 </style>
 
+
 <style id="peer-lesson-tabs">
 #myLessonTabs:not(.hidden){display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:8px!important;padding:0!important;margin:0 0 12px!important;background:transparent!important;border:0!important;box-shadow:none!important}
 #myLessonTabs button,#myLessonTabs button[aria-selected="true"]{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-height:60px;margin:0!important;padding:8px 6px!important;background:#fcfaf5!important;border:1px solid #d6cddd!important;color:#59416f!important;border-radius:9px!important;font-weight:500!important;box-shadow:none!important;line-height:1.25;text-align:center}
 #myLessonTabs button.hidden{display:none!important}#myLessonTabs button svg{flex:none;color:inherit}#myLessonTabs button[aria-selected="true"]{background:#d9cbe8!important;border-color:#aa91c3!important;box-shadow:inset 0 0 0 1px #aa91c3!important}#myLessonTabs button:hover,#myLessonTabs button[aria-selected="true"]:hover{background:#cbb8e0!important;border-color:#aa91c3!important}#myLessonTabs button:focus-visible{outline:2px solid #79639e!important;outline-offset:2px!important}
 #myLessons #studentMaterialsPage.hidden,#lessonNotesTabPanel.hidden{display:none!important}#myLessons #studentMaterialsPage>.teacher-page-heading{margin-top:0}#myLessons #studentMaterialsBack.hidden{display:none!important}
 @media(max-width:760px){#myLessonTabs:not(.hidden){grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:6px!important}#myLessonTabs button{min-height:52px;font-size:12px!important;padding:6px 4px!important;gap:3px}#myLessonTabs button svg{width:17px;height:17px}}
+</style>
+
+<style id="all-views-compact-footer-gap">
+/* Only remove trailing space below the content. Never change header, title,
+   main top padding, or the size of the existing footer wordmark. */
+body:not(:has(#accountingPage:not(.hidden)))>main.wrap{padding-bottom:2px!important}
+#authPage .auth-page{margin-bottom:0!important}
+body>footer{padding-top:0!important;margin-top:0!important}
+body>footer .footer-home-brand{margin-top:0!important}
+/* Preserve normal scrolling and clearance below the footer for fixed controls.
+   Do not squeeze long content into a fixed viewport or hide any legal links. */
+@media screen and (max-width:780px){
+ body.mobile-menu-active:has(#mobileNav:not([hidden])){padding-bottom:calc(80px + env(safe-area-inset-bottom,0px))!important}
+}
+</style>
+
+<style id="compact-admin-workspace">
+.admin-community-tabs[hidden]{display:none!important}
+body.compact-admin-nav>header>nav.header-nav{display:flex!important;flex-wrap:wrap!important;justify-content:center!important;align-items:center!important;gap:5px!important}
+body.compact-admin-nav>header>nav.header-nav :is(.nav-left,.nav-right){display:contents!important}
+body.compact-admin-nav>header>nav.header-nav :is(#aboutNav,#dailyNav,#reviewNav){display:none!important}
+body.compact-admin-nav>header>nav.header-nav #adminCalendarNav.link:not(.hidden){order:1!important}
+body.compact-admin-nav>header>nav.header-nav #extraNav.link:not(.hidden){order:2!important;margin-left:0!important}
+body.compact-admin-nav>header>nav.header-nav #accountingNav.link:not(.hidden){order:3!important}
+body.compact-admin-nav>header>nav.header-nav #teacherMessagesNav.link:not(.hidden){order:4!important}
+body.compact-admin-nav>header>nav.header-nav #boardNav.link:not(.hidden){order:5!important}
+body.compact-admin-nav>header>nav.header-nav #teacherReaderNav.link:not(.hidden){order:6!important}
+body.compact-admin-nav>header>nav.header-nav #teacherProfileNav.link:not(.hidden){order:7!important}
+body.compact-admin-nav>header>nav.header-nav #teacherLogout.link:not(.hidden){order:8!important}
+body.compact-admin-nav>header>nav.header-nav button.link[aria-current="page"]{background:#d9cbe8!important;border-color:#aa91c3!important;color:#59416f!important}
+.admin-community-tabs:not([hidden]){display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+.admin-community-tabs button{flex:1 1 110px;margin:0;min-height:36px;color:#66517e;background:#fff;border:1px solid #ded1ec;border-radius:8px}
+.admin-community-tabs button[aria-current="page"]{background:#d9cbe8;border-color:#aa91c3;color:#59416f}
+#teacherProfile .teacher-profile-settings-grid,#teacherProfile .teacher-profile-system-tools{display:contents}
+#teacherProfile :is(#teacherIdentityCard,#teacherCalendarSyncCard,#teacherQaPrefs,#databaseBackupPanel,#systemStatusPanel){margin:0 0 8px!important;padding:12px!important;max-width:none}
+#teacherProfile details>summary{cursor:pointer;font-weight:600;color:#66517e}
+#teacherProfile details[open]>summary{margin-bottom:12px}
+@media(max-width:760px){body.compact-admin-nav>header>nav.header-nav button.link:not(.hidden):not([hidden]){font-size:12px!important;min-height:34px!important;padding:5px 8px!important;max-width:100%}.admin-community-tabs{gap:4px}}
 </style>

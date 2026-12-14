@@ -20,6 +20,21 @@ class StudioStructure(unittest.TestCase):
         self.assertGreater(len(page), len(source))
         self.assertEqual(page, INCLUDE.sub(lambda m: (ROOT / m.group(1)).read_text(encoding='utf-8'), source))
 
+    def test_compact_admin_workspace(self):
+        page = load_studio_page()
+        self.assertIn('id="compact-admin-workspace"', page)
+        self.assertEqual(page.count('aria-label="Community sections"'), 3)
+        for target in ('board', 'dailyBeatitudes', 'reviews'):
+            self.assertEqual(page.count('data-admin-community="' + target + '"'), 3)
+        self.assertIn("if(admin&&!student&&!config.review)view(b.dataset.adminCommunity)", page)
+        self.assertIn('id="teacherIdentityCard"><summary>Profile</summary>', page)
+        self.assertIn('id="teacherCalendarSyncCard"><summary>Google Calendar</summary>', page)
+        self.assertIn('id="orderTotal"', page)
+        self.assertNotIn('id="orderPrice"', page)
+        self.assertNotIn('id="learningInboxNav"', page)
+        self.assertIn('id="learningInboxOpen"', page)
+        self.assertIn('id="databaseBackupForm"', page)
+
     def test_pure_helpers(self):
         hashed = password_hash('structure-test-password')
         self.assertTrue(password_matches('structure-test-password', hashed))
@@ -29,6 +44,32 @@ class StudioStructure(unittest.TestCase):
         self.assertEqual(garden_growth_state('A1', 40)['growth_points'], 34)
         self.assertNotIn('onclick=', clean_rich('<b onclick="bad()">Hello</b>'))
         self.assertEqual(teacher_reader_document(b'Hello', '.txt')[0]['text'], 'Hello')
+
+    def test_session_continuity_source(self):
+        page = load_studio_page()
+        self.assertIn("credentials:'same-origin'", page)
+        self.assertIn("['config','policies','student/me'].includes(path)", page)
+        self.assertIn("myLessons:'my-lessons',profile:'profile',passes:'passes'", page)
+        self.assertIn("view(viewForRoute(new URLSearchParams(location.search).get('page'))||'account',true)", page)
+        self.assertIn("x.owner!==student.id", page)
+        self.assertIn("$('#purchaseAccept').checked=false;$('#bankDepositor').value=student.name||''", page)
+        self.assertIn("if(!restorePolicyCart())restoreStoredCart()", page)
+        self.assertIn("if(!sessionReady){sessionStatus(", page)
+        self.assertIn("로그인 세션이 만료되었습니다.", page)
+        self.assertIn("stay.checked=localStorage.getItem('blissful.stay-signed-in.v1')!=='off'", page)
+        self.assertLess(page.index('let me=boot.me;'), page.index('const initialQuery='))
+        self.assertIn("document.getElementById('studioBootstrap')",page)
+        self.assertIn("Promise.all([api('config'),api('student/me')])",page)
+        self.assertIn('startup?5000:isRead?60000:120000',page)
+
+    def test_login_navigation_does_not_wait_for_session(self):
+        page=load_studio_page()
+        self.assertIn('<a class="secondary" id="heroSignIn" href="/?page=login"',page)
+        self.assertIn("if(local||publicPage){e.preventDefault();openStudentAuth(false);}",page)
+        self.assertIn("if(!local&&['loginPage','signupPage'].includes(id))",page)
+        self.assertIn("if(location.pathname!==u.pathname||location.search!==u.search)location.assign(u.href)",page)
+        self.assertIn("$('#studentSubmit').disabled=!sessionReady||studentSubmitting",page)
+        self.assertIn("if(!sessionReady){sessionStatus('로그인 상태를 확인하고 있습니다.');return;}",page)
 
     def test_full_page_navigation_does_not_scroll_to_auth_card(self):
         page = load_studio_page()
@@ -133,7 +174,8 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('details=registerMode',sync)
         self.assertIn("$('#'+id).classList.toggle('hidden',!details)",sync)
         self.assertIn('f.elements.birth_date.required=details',sync)
-        self.assertIn('f.elements.username.disabled=!details',sync)
+        self.assertIn("for(const key of ['english_first_name','english_last_name'])",sync)
+        self.assertIn('f.elements[key].disabled=!details',sync)
         self.assertIn('f.elements.password.required=true',sync)
         self.assertIn('registerMode&&(!signupVerifiedEmail||signupVerifiedEmail!==x.email)',page)
         self.assertIn('id="signupCompletionHint"',page)
@@ -219,9 +261,9 @@ class StudioStructure(unittest.TestCase):
         self.assertIn("const home=byId('account');if(home&&!home.classList.contains('hidden'))reset()",page)
         self.assertIn("heading.textContent=monthLabel(month);grid.replaceChildren(fragment)",page)
 
-    def test_home_calendar_guest_slot_preview_without_login_prompt(self):
+    def test_home_calendar_guest_date_notice_preserves_slot_preview(self):
         page=load_studio_page()
-        self.assertIn("b.onclick=()=>{chosen=d;render()};",page)
+        self.assertIn("b.onclick=()=>{if(b.disabled)return;chosen=d;render();if(guest())notice()};",page)
         self.assertIn("function reset(){chosen=today();month=monthStart(chosen);render(true)}",page)
         self.assertIn("&first_available=1",page)
         self.assertIn("const times=result?.slots",page)
@@ -251,5 +293,42 @@ class StudioStructure(unittest.TestCase):
         self.assertIn("if(missing)purchasePassNotice()",page)
         self.assertIn('즐거운 영어의 시작, 수강권을 준비해 주세요.',page)
         self.assertIn('영어로 더 많은 이야기를 나눠요! 수강권을 충전해 주세요.',page)
-        self.assertIn("b.onclick=()=>{chosen=d;render()};",page)
+        self.assertIn("b.onclick=()=>{if(b.disabled)return;chosen=d;render();if(guest())notice()};",page)
         self.assertIn('await openPassManager();if(student&&!admin&&!editing)purchasePassNotice()',page)
+
+    def test_english_names_replace_signup_username_and_have_no_period(self):
+        from studio_security import validate_english_name, english_display_name
+        page=load_studio_page()
+        self.assertNotIn('id="signupPublicUsername"',page)
+        self.assertNotIn('id="signupUsernameCheck"',page)
+        self.assertIn('name="english_last_name"',page)
+        self.assertIn('name="english_first_name"',page)
+        self.assertEqual(english_display_name('Karen','Park'),'Karen P')
+        self.assertEqual(validate_english_name("Anne-Marie"),'Anne-Marie')
+        with self.assertRaises(ValueError):
+            validate_english_name('name@example.com')
+        self.assertIn("api('student/english-name'",page)
+
+    def test_all_views_compact_footer_gap_preserves_header_spacing(self):
+        page=load_studio_page()
+        css=page.split('<style id="all-views-compact-footer-gap">',1)[1].split('</style>',1)[0]
+        self.assertIn('>main.wrap{padding-bottom:2px!important}',css)
+        self.assertIn('#authPage .auth-page{margin-bottom:0!important}',css)
+        self.assertIn('body>footer{padding-top:0!important;margin-top:0!important}',css)
+        self.assertIn('body>footer .footer-home-brand{margin-top:0!important}',css)
+        self.assertIn('padding-bottom:calc(80px + env(safe-area-inset-bottom,0px))!important',css)
+        self.assertNotIn('>main.wrap{padding-top:',css)
+        self.assertNotIn('>header{',css)
+        self.assertNotIn('overflow:hidden',css)
+        self.assertNotIn('#footerHomeNav img{',css)
+
+    def test_conditional_middle_initial_has_no_punctuation(self):
+        from studio_security import english_display_name, validate_middle_initial
+        page=load_studio_page()
+        self.assertEqual(english_display_name('Karen','Park','HJ'),'Karen HJ P')
+        self.assertEqual(validate_middle_initial('hj'),'HJ')
+        with self.assertRaises(ValueError):
+            validate_middle_initial('H.J.')
+        self.assertIn('id="signupMiddleField"',page)
+        self.assertIn("if(field==='english_middle_initial'){setSignupMiddleVisible(true)",page)
+        self.assertIn("input.required=visible",page)
