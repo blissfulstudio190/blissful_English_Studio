@@ -3068,7 +3068,8 @@ def site_notice_rows(c, teacher, owner):
         for event in c.execute("SELECT * FROM teacher_notice_events WHERE kind IN ('signup','booking','purchase','refund','cancellation','system_error') ORDER BY created DESC LIMIT 300"):
             if event['kind'] not in ('cancellation','system_error') and event['owner'] not in names: continue
             key='teacher:'+event['id']; detail=' · '.join(v for v in (('System' if event['kind']=='system_error' else names.get(event['owner'],'Former student')),event['detail']) if v)
-            rows.append(dict(id=key,title='입금 확인 요청' if event['id'].startswith('purchase:bank-request:') else TEACHER_NOTICE_LABELS[event['kind']],detail=detail,created=event['created'],read=key in reads,target='teacher_calendar' if event['kind'] in ('booking','cancellation','system_error') else 'teacher_students',note_id=''))
+            bank_order_id=event['id'].removeprefix('purchase:bank-request:') if event['id'].startswith('purchase:bank-request:') else ''
+            rows.append(dict(id=key,title='입금 확인 요청' if bank_order_id else TEACHER_NOTICE_LABELS[event['kind']],detail=detail,created=event['created'],read=key in reads,target='teacher_bank_order' if bank_order_id else 'teacher_calendar' if event['kind'] in ('booking','cancellation','system_error') else 'teacher_students',note_id='',order_id=bank_order_id))
         def visible(r):
             key=r['id']; kind='direct_message' if key.startswith('dm:') else 'question' if key.startswith('qa:') else 'review' if key.startswith('review_pending:') else 'contact' if key.startswith('contact:') else key.split(':',2)[1] if key.startswith('teacher:') else ''
             return prefs.get(kind+'_web',True)
