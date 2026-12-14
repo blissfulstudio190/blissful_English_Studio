@@ -605,6 +605,25 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(client.get('/api/student/signup-status').json['email'],second)
             self.assertEqual(self.post(client,'/api/student/register',reg).status_code,403)
 
+    def test_direct_signup_initial_page(self):
+        client=self.studio.app.test_client()
+        page=client.get('/?page=signup')
+        self.assertEqual(page.status_code,200)
+        self.assertEqual(page.headers.get('Cache-Control'),'no-store')
+        html=page.get_data(as_text=True)
+        self.assertIn('<section id="authPage">',html)
+        self.assertIn('<section class="hidden" id="account">',html)
+        self.assertIn('<h1 id="authHeading">Create an account</h1>',html)
+        self.assertIn('id="authStartupStatus" role="status"',html)
+        self.assertIn("if(signupIntent){if(new URLSearchParams(location.hash.slice(1)).has('signup'))await handleAccountLink()",html)
+        self.assertIn("if(signupIntent)return;let restoreCart",html)
+        self.assertIn("document.addEventListener('DOMContentLoaded',()=>startStudio()",html)
+        home=client.get('/').get_data(as_text=True)
+        self.assertIn('<section id="account">',home)
+        login=client.get('/?page=login').get_data(as_text=True)
+        self.assertIn('<section id="authPage">',login)
+        self.assertIn('<h1 id="authHeading">Sign in</h1>',login)
+
 if __name__ == '__main__':
     unittest.main()
 
