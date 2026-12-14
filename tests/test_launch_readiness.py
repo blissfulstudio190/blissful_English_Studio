@@ -132,6 +132,27 @@ class LaunchReadiness(unittest.TestCase):
         self.assertEqual([p['source'] for p in pages],['scan','scan'])
         self.assertEqual([p['text'] for p in pages],['',''])
 
+    def test_home_shortcut_brand_assets(self):
+        import io
+        from PIL import Image
+        client=self.studio.app.test_client()
+        manifest=client.get('/manifest.webmanifest')
+        self.assertEqual(manifest.status_code,200)
+        self.assertEqual(manifest.json['short_name'],'Blissful Studio')
+        self.assertEqual(manifest.json['start_url'],'/')
+        for variant,size in [('180',180),('192',192),('512',512),('512-maskable',512)]:
+            response=client.get('/studio-shortcut-icon/'+variant+'.png')
+            self.assertEqual(response.status_code,200)
+            self.assertEqual(response.mimetype,'image/png')
+            self.assertIn('public',response.headers['Cache-Control'])
+            with Image.open(io.BytesIO(response.data)) as icon:
+                self.assertEqual(icon.size,(size,size))
+                self.assertEqual(icon.getpixel((0,0)),(250,247,237))
+                self.assertGreater(len(icon.getcolors(size*size)),20)
+        for icon in manifest.json['icons']:
+            self.assertEqual(client.get(icon['src']).status_code,200)
+        self.assertEqual(client.get('/studio-shortcut-icon/invalid.png').status_code,404)
+
     def test_material_isolation(self):
         c = self.member()
         response = c.get('/api/studio/materials?owner=student_b')

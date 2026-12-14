@@ -1427,6 +1427,8 @@ def headers(resp):
     # Only known public branding assets are cacheable; API, HTML and private files remain no-store.
     if not STAGING and request.method in ('GET','HEAD') and resp.status_code in (200,304) and request.endpoint=='static' and request.view_args and request.view_args.get('filename') in ('top-banner.webp','teacher-karen.webp','blissful-icon-192.png','blissful-icon-512.png'):
         resp.headers['Cache-Control']='public, max-age=86400'
+    if not STAGING and request.endpoint=='studio_shortcut_icon' and request.method in ('GET','HEAD') and resp.status_code in (200,304):
+        resp.headers['Cache-Control']='public, max-age=86400'
     if request.endpoint in ('analytics_frame','studio_shotstack_frame'): resp.headers['Content-Security-Policy']="frame-ancestors 'self'"
     if request.endpoint not in SEO_ENDPOINTS and (request.path != '/' or resp.status_code != 200 or request.args.get('page') or request.args.get('post') or (STAGING and not REVIEW_MODE)):
         resp.headers['X-Robots-Tag']='noindex, nofollow'
@@ -1461,6 +1463,39 @@ def index():
     if not template.is_file(): template=Path(app.root_path)/'index.html'
     page=template.read_text(encoding='utf-8')
     return Response(seo_apply_head(page,SEO_TITLE,SEO_DESCRIPTION,'/',kind='home'),mimetype='text/html')
+
+# Reuse the exact studio wordmark from the local banner, without remote assets.
+from functools import lru_cache
+
+@lru_cache(maxsize=4)
+def studio_shortcut_png(size,maskable=False):
+    with Image.open(Path(app.static_folder)/'top-banner.webp') as banner:
+        w,h=banner.size
+        logo=banner.crop((round(w*.386),round(h*.012),round(w*.617),round(h*.89))).convert('RGBA')
+    # Remove the pale banner background while retaining the original purple,
+    # lavender and golden artwork. The square itself uses studio ivory.
+    pixels=[]
+    for r,g,b,a in logo.getdata():
+        chroma=max(r,g,b)-min(r,g,b)
+        opacity=max(0,min(255,max((chroma-23)*6,(220-max(r,g,b))*6)))
+        pixels.append((r,g,b,opacity))
+    logo.putdata(pixels)
+    bounds=logo.getbbox()
+    if bounds: logo=logo.crop(bounds)
+    canvas=Image.new('RGBA',(size,size),'#faf7ed')
+    width=round(size*(.75 if maskable else .90))
+    height=max(1,round(logo.height*width/logo.width))
+    logo=logo.resize((width,height),Image.Resampling.LANCZOS)
+    canvas.alpha_composite(logo,((size-width)//2,(size-height)//2))
+    out=BytesIO()
+    canvas.convert('RGB').save(out,format='PNG',optimize=True)
+    return out.getvalue()
+
+@app.get('/studio-shortcut-icon/<variant>.png')
+def studio_shortcut_icon(variant):
+    variants={'180':(180,False),'192':(192,False),'512':(512,False),'512-maskable':(512,True)}
+    if variant not in variants: abort(404)
+    return Response(studio_shortcut_png(*variants[variant]),mimetype='image/png')
 
 @app.get('/manifest.webmanifest')
 def pwa_manifest():
