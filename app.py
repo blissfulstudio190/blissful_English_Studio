@@ -480,6 +480,8 @@ def account_email_link(purpose, token):
     base=urlsplit(BASE_URL)
     origin=base.scheme+'://'+base.netloc
     page='/studio' if REVIEW_MODE else '/'
+    if purpose=='signup' and not REVIEW_MODE:
+        return origin+'/signup/verify#signup='+quote(token,safe='')
     return origin+page+('?page=signup' if purpose=='signup' else '')+'#'+purpose+'='+quote(token,safe='')
 
 def send_token(ident,email,purpose):
@@ -585,6 +587,33 @@ def signup_email():
         with db() as c: c.execute('DELETE FROM signup_tokens WHERE digest=?',(digest,))
         return error('Unable to send the verification email. Please try again or contact the studio.',503)
     return jsonify(ok=True)
+
+@app.get('/signup/verify')
+def signup_link_entry():
+    # The token remains in the browser fragment; only an explicit same-origin
+    # JSON POST consumes it. A mail scanner's GET cannot consume the challenge.
+    if REVIEW_MODE or session.get('review_scope'):
+        return error('일반 학생용 홈페이지에서 인증 링크를 열어 주세요.',403)
+    if auth() or session.get('student_id'):
+        return Response('<!doctype html><html lang="ko"><meta charset="utf-8"><p>로그아웃 후 인증 링크를 다시 열어 주세요.</p><a href="/">홈으로</a></html>',mimetype='text/html')
+    return Response("""<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>이메일 인증 · Blissful English Studio</title><style>body{margin:0;background:#f3eff8;color:#493b5e;font:16px/1.65 system-ui,sans-serif;padding:24px}main{max-width:460px;margin:10vh auto;background:white;border:1px solid #ded6e7;border-radius:18px;padding:24px}h1{font-size:23px}a{color:#72558f}button{padding:8px 14px;color:#604580;background:#eee6f5;border:1px solid #dacbe7;border-radius:8px}</style></head><body><main><h1>이메일 인증</h1><p id="verificationStatus" role="status">이메일 인증을 확인하고 있습니다.</p><p id="verificationActions" hidden><button id="verificationRetry" type="button">다시 시도</button> · <a href="/?page=signup">회원가입 페이지</a></p><noscript>이메일 인증을 완료하려면 JavaScript를 활성화하거나 회원가입 화면에서 인증번호를 입력해 주세요.</noscript></main><script>
+(async function(){
+ const status=document.getElementById('verificationStatus'),actions=document.getElementById('verificationActions');
+ document.getElementById('verificationRetry').onclick=()=>location.reload();
+ const token=new URLSearchParams(location.hash.slice(1)).get('signup');
+ try{
+  if(!token)throw Error('인증 링크가 올바르지 않습니다. 회원가입 화면에서 새 인증메일을 요청해 주세요.');
+  const response=await fetch('/api/student/signup-verify',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-Booking-Request':'1'},body:JSON.stringify({token})});
+  const result=await response.json();
+  if(!response.ok||!result.verified||!result.email)throw Error(result.error||'이메일 인증을 완료하지 못했습니다.');
+  // Confirm the browser has retained the verified session before leaving.
+  const check=await fetch('/api/student/signup-status',{credentials:'same-origin',cache:'no-store'});
+  const proof=await check.json();
+  if(!check.ok||!proof.verified||proof.email!==result.email)throw Error('인증 상태를 저장하지 못했습니다. 쿠키 설정을 확인한 후 새 인증메일을 요청해 주세요.');
+  location.replace('/?page=signup');
+ }catch(error){status.textContent=error.message||'이메일 인증을 완료하지 못했습니다.';actions.hidden=false}
+})();
+</script></body></html>""",mimetype='text/html')
 
 @app.post('/api/student/signup-verify')
 def signup_verify():
@@ -1622,6 +1651,14 @@ def index():
         page=seo_apply_head(page,SEO_TITLE,SEO_DESCRIPTION,'/',kind='home')
         initial_view='teacher' if admin_entry else {'board':'board','daily-beatitudes':'dailyBeatitudes','content-studio':'dailyBeatitudes','about':'about','signup':'signupPage','login':'loginPage'}.get(request.args.get('page'))
         page=select_initial_studio_view(page,initial_view)
+        if initial_view=='signupPage' and session.get('signup_proof') and not session.get('student_id') and not session.get('review_scope') and not auth():
+            with db() as c:
+                proof=signup_grant(c)
+            if proof:
+                email=escape(proof['email'],quote=True)
+                page=page.replace('id="studentEmail"','id="studentEmail" value="'+email+'" data-verified-email="'+email+'"',1)
+                page=page.replace('class="full hidden" id="signupEmailTools"','class="full" id="signupEmailTools"',1)
+                page=page.replace('id="signupHint" role="status" style="margin-top:8px"></p>','id="signupHint" role="status" style="margin-top:8px">✓ Email verified · 이메일 인증 완료</p>',1)
     response=Response(page,mimetype='text/html')
     if admin_entry or request.args.get('page') in ('signup','login'):
         response.headers['Cache-Control']='no-store'
