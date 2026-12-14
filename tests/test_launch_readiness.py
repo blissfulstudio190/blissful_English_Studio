@@ -982,7 +982,7 @@ class LaunchReadiness(unittest.TestCase):
         html=page.get_data(as_text=True)
         self.assertIn('<section id="authPage">',html)
         self.assertIn('<section class="hidden" id="account">',html)
-        self.assertIn('<h1 id="authHeading">Create an account</h1>',html)
+        self.assertIn('<h1 id="authHeading">회원가입</h1>',html)
         self.assertIn('id="authStartupStatus" role="status"',html)
         self.assertIn("if(signupIntent){if(new URLSearchParams(location.hash.slice(1)).has('signup'))await handleAccountLink()",html)
         # Signup exits startup after optional UI initialization, before normal routing.
@@ -993,7 +993,7 @@ class LaunchReadiness(unittest.TestCase):
         self.assertIn('<section id="account">',home)
         login=client.get('/?page=login').get_data(as_text=True)
         self.assertIn('<section id="authPage">',login)
-        self.assertIn('<h1 id="authHeading">Sign in</h1>',login)
+        self.assertIn('<h1 id="authHeading">로그인</h1>',login)
 
     def test_home_calendar_server_current_month(self):
         from datetime import datetime
