@@ -1372,6 +1372,8 @@ def student_withdraw():
             return error('You have upcoming or ongoing lessons. Please contact the studio to settle your reservations first.',409)
         if c.execute("SELECT 1 FROM pass_orders WHERE student_id=? AND remaining>0 AND status IN ('paid','demo') AND (expires_at IS NULL OR expires_at>=?)",(ident,time.time())).fetchone():
             return error('You have unused passes. Please contact the studio to settle them before closing your account.',409)
+        if c.execute("SELECT 1 FROM bank_cash_receipts b JOIN pass_orders p ON p.id=b.order_id WHERE p.student_id=? AND b.status IN ('queued','submitting','uncertain')",(ident,)).fetchone():
+            return error('현금영수증 발급을 확인한 후 탈퇴할 수 있습니다. 고객센터로 문의해 주세요.',409)
         # Log only the disclosed minimal exit feedback, after all withdrawal guards succeed.
         # The entry and account deletion are committed atomically.
         prune_withdrawn(c)
@@ -2221,10 +2223,15 @@ def purchase():
             c.execute('BEGIN IMMEDIATE')
             current=student(c)
             if not current or current['id']!=account['id']: return error('다시 로그인해 주세요.',401)
+            receipt_choice=cash_receipts.choice(x,amount) if bank and cash_receipts_enabled() else None
             if bank:
                 existing_bank=c.execute("SELECT * FROM pass_orders WHERE student_id=? AND status='bank_pending'",(current['id'],)).fetchone()
                 if existing_bank:
                     if existing_bank['duration']==n and existing_bank['quantity']==q and existing_bank['bank_depositor']==depositor:
+                        if cash_receipts_enabled() and 'cash_receipt_type' in x:
+                            c.execute("DELETE FROM bank_cash_receipts WHERE order_id=? AND status='waiting_payment'",(existing_bank['id'],))
+                            cash_receipts.remember(c,existing_bank['id'],receipt_choice)
+                            c.commit()
                         return jsonify(id=existing_bank['id'],amount=existing_bank['amount'],status='bank_pending',bankAccount=BANK_ACCOUNT,bank_auto=existing_bank['bank_auto'],bank_depositor=existing_bank['bank_depositor'])
                     return error('입금 확인 대기 중인 주문이 있습니다. 기존 주문을 먼저 확인해 주세요.',409)
             if bank and bank_auto_enabled():
@@ -2253,7 +2260,6 @@ def purchase():
                     c.rollback()
                     if not bank and existing['status']=='pending': return jsonify(id=existing['id'],amount=existing['amount'],status='pending',customerKey=existing['customerKey'])
                     return error('이미 체험 수강권을 구매했거나 확인 중입니다. 정규 수강권을 선택해 주세요.',409)
-            receipt_choice=cash_receipts.choice(x,amount) if bank and cash_receipts_enabled() else None
             created=now().timestamp()
             display_number=new_order_display_number(c,current['english_first_name'],current['english_last_name'],created)
             c.execute('INSERT INTO pass_orders(id,student_id,duration,quantity,remaining,amount,status,customerKey,paymentKey,created,display_number) VALUES(?,?,?,?,?,?,?,?,?,?,?)',(ident,account['id'],n,q,0,amount,status,cust,None,created,display_number))
