@@ -1493,7 +1493,7 @@ def headers(resp):
     # Only known public branding assets are cacheable; API, HTML and private files remain no-store.
     if not STAGING and request.method in ('GET','HEAD') and resp.status_code in (200,304) and request.endpoint=='static' and request.view_args and request.view_args.get('filename') in ('top-banner.webp','teacher-karen.webp','blissful-icon-192.png','blissful-icon-512.png','blissful-home-v3-180.png','blissful-home-v3-192.png','blissful-home-v3-512.png','blissful-home-v3-512-maskable.png'):
         resp.headers['Cache-Control']='public, max-age=86400'
-    if not STAGING and request.endpoint in ('studio_shortcut_icon','studio_apple_touch_icon','studio_favicon') and request.method in ('GET','HEAD') and resp.status_code in (200,304):
+    if not STAGING and request.endpoint in ('studio_shortcut_icon','studio_apple_touch_icon','studio_favicon','studio_footer_wordmark') and request.method in ('GET','HEAD') and resp.status_code in (200,304):
         resp.headers['Cache-Control']='public, max-age=86400'
     if request.endpoint in ('analytics_frame',): resp.headers['Content-Security-Policy']="frame-ancestors 'self'"
     if request.endpoint not in SEO_ENDPOINTS and (request.path != '/' or resp.status_code != 200 or request.args.get('page') or request.args.get('post') or request.args.get('shortcut')=='1' or (STAGING and not REVIEW_MODE)):
@@ -1518,7 +1518,7 @@ def policy_text(name):
 REVIEW_SHORTCUT_BRANDING_PATHS=frozenset((
     '/favicon.ico','/apple-touch-icon.png','/apple-touch-icon-precomposed.png',
     '/blissful-studio-icon-180.png','/blissful-studio-icon-192.png',
-    '/blissful-studio-icon-512.png','/blissful-studio-icon-512-maskable.png',
+    '/blissful-studio-icon-512.png','/blissful-studio-icon-512-maskable.png','/blissful-footer-wordmark.png',
 ))
 REVIEW_SHORTCUT_HEAD=(
     '<link rel="manifest" href="/blissful-studio.webmanifest">'
@@ -1580,8 +1580,8 @@ def index():
 # Reuse the exact studio wordmark from the local banner, without remote assets.
 from functools import lru_cache
 
-@lru_cache(maxsize=4)
-def studio_shortcut_png(size,maskable=False):
+@lru_cache(maxsize=1)
+def studio_wordmark_image():
     with Image.open(Path(app.static_folder)/'top-banner.webp') as banner:
         w,h=banner.size
         logo=banner.crop((round(w*.386),round(h*.012),round(w*.617),round(h*.89))).convert('RGBA')
@@ -1595,6 +1595,24 @@ def studio_shortcut_png(size,maskable=False):
     logo.putdata(pixels)
     bounds=logo.getbbox()
     if bounds: logo=logo.crop(bounds)
+    return logo
+
+@lru_cache(maxsize=1)
+def studio_footer_wordmark_png():
+    logo=studio_wordmark_image()
+    width=480
+    height=max(1,round(logo.height*width/logo.width))
+    out=BytesIO()
+    logo.resize((width,height),Image.Resampling.LANCZOS).save(out,format='PNG',optimize=True)
+    return out.getvalue()
+
+@app.get('/blissful-footer-wordmark.png')
+def studio_footer_wordmark():
+    return Response(studio_footer_wordmark_png(),mimetype='image/png')
+
+@lru_cache(maxsize=4)
+def studio_shortcut_png(size,maskable=False):
+    logo=studio_wordmark_image()
     canvas=Image.new('RGBA',(size,size),'#faf7ed')
     width=round(size*(.75 if maskable else .90))
     height=max(1,round(logo.height*width/logo.width))
