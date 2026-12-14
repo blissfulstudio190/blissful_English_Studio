@@ -46,7 +46,7 @@
    const d=key(new Date(Date.UTC(y,m,i))),holiday=schedule.holidays?.[d],extra=label(d);
    const b=element('button','day'+(d===chosen?' active':'')+(d===min?' today':'')+(guest()?' login-needed':'')+(holiday?' studio-public-holiday':''),String(i));
    b.type='button';b.disabled=d<min||d>max;b.setAttribute('aria-label',[d,extra,holiday].filter(Boolean).join(' · '));b.title=[extra,holiday].filter(Boolean).join(' · ');b.setAttribute('aria-pressed',String(d===chosen));
-   b.onclick=()=>{chosen=d;render()};fragment.append(b)
+   b.onclick=()=>{if(b.disabled)return;chosen=d;render();if(guest())notice()};fragment.append(b)
   }
   heading.textContent=monthLabel(month);grid.replaceChildren(fragment);prev.disabled=month<=monthStart(min);next.disabled=month>=monthStart(max);
   callbacks.onSelect?.(chosen);loadSlots(findFirst)
