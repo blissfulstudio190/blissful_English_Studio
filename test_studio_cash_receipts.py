@@ -20,6 +20,9 @@ class CashReceiptTests(unittest.TestCase):
         cr.init(self.c)
         self.env=patch.dict(os.environ,{'PAYSYNC_API_KEY':'mock-not-real','PAYSYNC_AUTO_ISSUE':'1'})
         self.env.start()
+        network=patch.object(cr,'urlopen',side_effect=AssertionError('Live network forbidden in tests'))
+        network.start()
+        self.addCleanup(network.stop)
         self.addCleanup(self.env.stop)
         self.addCleanup(self.c.close)
     def paid(self):
@@ -79,6 +82,58 @@ class CashReceiptTests(unittest.TestCase):
         self.c.execute("UPDATE accounting_payments SET live=1")
         with patch.dict(os.environ,{'PAYSYNC_AUTO_ISSUE':'0'}):
             self.assertFalse(cr.process_one(self.c,lambda *args:self.fail('network')))
+
+    def ready(self):
+        cr.remember(self.c,'p',('PERSONAL','01012345678',0))
+        self.paid()
+        cr.process_one(self.c,lambda *args:{'id':'crt_original','status':'ISSUED','kind':'ORIGINAL','amount':100000,'ntsConfirmNum':'123456789'})
+        self.c.execute("UPDATE bank_cash_receipts SET next_check=0")
+    def test_pdf_document_uses_documented_host(self):
+        self.ready()
+        for host in ('popbill.linkhub.co.kr','www.popbill.com','popbill.com'):
+            url='https://'+host+'/example'
+            self.assertEqual(cr.document(self.c,'p',lambda path:{'pdf':url}),url)
+        for url in ('http://popbill.linkhub.co.kr/example','https://popbill.linkhub.co.kr.example.invalid/','https://user@popbill.linkhub.co.kr/','https://example.invalid/'):
+            self.assertIsNone(cr.document(self.c,'p',lambda path:{'pdf':url}))
+    def test_email_sent_once(self):
+        self.ready()
+        calls=[]
+        def mail(path,payload=None):
+            calls.append((path,payload))
+        self.assertTrue(cr.process_one(self.c,mail))
+        self.assertFalse(cr.process_one(self.c,mail))
+        self.assertEqual(calls,[('/crt_original/send-email',{'email':'student@example.invalid'})])
+        self.assertEqual(cr.summary(self.c,'p')['email_status'],'sent')
+    def test_poll_pending_until_issued(self):
+        cr.remember(self.c,'p',('PERSONAL','',1))
+        self.paid()
+        cr.process_one(self.c,lambda *args:{'id':'crt_original','status':'PENDING','kind':'ORIGINAL','amount':100000})
+        self.c.execute("UPDATE bank_cash_receipts SET next_check=0")
+        calls=[]
+        def poll(path,payload=None):
+            calls.append((path,payload))
+            return {'id':'crt_original','status':'ISSUED','kind':'ORIGINAL','amount':100000,'ntsConfirmNum':'123456789'}
+        self.assertTrue(cr.process_one(self.c,poll))
+        self.assertEqual(calls,[('/crt_original',None)])
+        self.assertEqual(cr.summary(self.c,'p')['approval'],'123456789')
+        self.assertEqual(cr.summary(self.c,'p')['status'],'ISSUED')
+    def test_rejected_order_erases_identifier(self):
+        cr.remember(self.c,'p',('PERSONAL','01012345678',0))
+        cr.reject(self.c,'p')
+        self.assertEqual(cr.summary(self.c,'p')['status'],'skipped')
+        self.assertEqual(self.c.execute("SELECT identifier FROM bank_cash_receipts").fetchone()[0],'')
+        self.assertFalse(cr.process_one(self.c,lambda *args:self.fail('network')))
+    def test_full_refund_and_confirmation(self):
+        self.ready()
+        cr.refund(self.c,'p',100000)
+        def cancel(path,payload=None):
+            self.assertEqual(path,'/crt_original/cancel')
+            self.assertEqual(payload,{'amount':100000,'reason':'거래 취소'})
+            return {'id':'crt_cancel','status':'PENDING','kind':'CANCELLATION','amount':100000}
+        self.assertTrue(cr.process_one(self.c,cancel))
+        self.c.execute("UPDATE bank_cash_receipts SET next_check=0")
+        self.assertTrue(cr.process_one(self.c,lambda path:{'id':'crt_cancel','status':'ISSUED','kind':'CANCELLATION','amount':100000}))
+        self.assertEqual(cr.summary(self.c,'p')['cancel_status'],'ISSUED')
 
 
 if __name__=='__main__':
