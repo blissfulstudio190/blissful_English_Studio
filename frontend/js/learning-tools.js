@@ -30,20 +30,20 @@ function clampStudyDock(){if(floatingReader?.isConnected&&studyDockPosition)move
 window.addEventListener('resize',clampStudyDock);window.visualViewport?.addEventListener('resize',clampStudyDock);
 function visibleStudyDocks(){
  const dialogs=[...document.querySelectorAll('dialog:modal')],modal=dialogs.at(-1),identity=qaIdentity();
- return [...document.querySelectorAll('.reader-control-dock')].filter(d=>identity&&d.dataset.studyOwner===identity&&d.isConnected&&d.getClientRects().length&&!d.closest('.hidden,[hidden],dialog:not([open])')&&(!modal||modal.contains(d)));
+ return [...document.querySelectorAll('.reader-control-dock')].filter(d=>identity&&d.dataset.studyOwner===identity&&d.isConnected&&d.getClientRects().length&&!d.closest('.hidden,[hidden],dialog:not([open]),details:not([open])')&&(!modal||modal.contains(d)));
 }
 function refreshStudyDockChooser(){
  const dock=floatingReader;if(!dock||!dock.isConnected)return;
  const select=dock.querySelector('.reader-switch-mode');if(!select)return;
  const candidates=visibleStudyDocks(),names=candidates.map((d,i)=>({value:String(i),label:d.dataset.studyTitle||d.querySelector('.reader-dock-title')?.textContent||'Reader'}));
  const key=JSON.stringify(names);if(select.dataset.options!==key){select.replaceChildren(...names.map(({value,label})=>new Option(label,value)));select.dataset.options=key}
- select.hidden=candidates.length<2;select.value=String(candidates.indexOf(dock));
+ const hide=candidates.length<2;if(select.hidden!==hide)select.hidden=hide;const value=String(candidates.indexOf(dock));if(select.value!==value)select.value=value;
 }
 let studyDockRefreshQueued=false;
 function refreshStudyDock(){
  studyDockRefreshQueued=false;const candidates=visibleStudyDocks();
  if(floatingReader&&!candidates.includes(floatingReader)){
-  const control=inlineStudyPanels.get(activeInlineStudy);if(activeInlineStudy?.contains(floatingReader)){control?.suspend();activeInlineStudy=null;}undockReader();
+  const previous=floatingReader,control=inlineStudyPanels.get(activeInlineStudy);if(activeInlineStudy?.contains(previous)){control?.suspend();activeInlineStudy=null;}undockReader(previous);
  }
  if(!floatingReader&&candidates.length)dockReader(candidates[0]);
  refreshStudyDockChooser();
