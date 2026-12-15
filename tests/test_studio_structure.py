@@ -8,6 +8,15 @@ from studio_markup import clean_rich
 from studio_documents import teacher_reader_document
 
 class StudioStructure(unittest.TestCase):
+    def test_community_brand_refresh(self):
+        page=load_studio_page()
+        for label in ('Toofish','Favbread','일상에 스며드는 영어의 즐거움','배움을 나누고 성장을 기록하는 공간','함께한 시간, 마음에 남은 이야기'):
+            self.assertIn(label,page)
+        self.assertIn('id="community-brand-refresh"',page)
+        daily=page.split('function dailyPostCard(',1)[1].split('function openDailyPostPopup(',1)[0]
+        self.assertNotIn('readAloudButton(',daily)
+        self.assertIn('controls.append(readAloudButton(p.title,p.content))',page)
+
     def test_composed_page(self):
         source = (ROOT / 'static/index.html').read_text(encoding='utf-8')
         paths = INCLUDE.findall(source)
