@@ -36,6 +36,10 @@ class DiaryTests(unittest.TestCase):
         self.env = patch.dict(os.environ, {'DIARY_AI_APPROVED':'0'})
         self.env.start()
         self.addCleanup(self.env.stop)
+        # Existing quota tests exercise normal operation outside the introductory window.
+        normal=patch('studio_diary.learning_intro_active',return_value=False)
+        normal.start()
+        self.addCleanup(normal.stop)
 
     def get(self, owner='alice'):
         return self.client.get('/api/student/diary',headers={'X-Test-Member':owner})
@@ -92,6 +96,35 @@ class DiaryTests(unittest.TestCase):
         self.assertEqual(row['corrected'],'I have a book.')
         self.post(action='save',original='New original.')
         self.assertEqual(self.get().json['items'][0]['corrected'],'')
+
+    def test_introductory_month_waives_both_diary_daily_caps(self):
+        result={'status':'completed','output':[{'type':'message','content':[
+            {'type':'output_text','text':json.dumps({'corrected':'Hello.','feedback':'OK'})}]}]}
+        self.post(action='save',original='A fresh entry.')
+        with self.db() as c:
+            c.execute("INSERT INTO diary_ai_usage VALUES('alice','2026-12-15',200)")
+        with patch('studio_diary.learning_intro_active',return_value=True), patch.dict(os.environ,{'DIARY_AI_APPROVED':'1','OPENAI_API_KEY':'test-key'}), patch('studio_diary.urlopen',return_value=BytesIO(json.dumps(result).encode())):
+            self.assertEqual(self.post(action='correct',consent=True).status_code,200)
+        with self.db() as c:
+            self.assertEqual(c.execute("SELECT uses FROM diary_ai_usage WHERE owner='alice'").fetchone()[0],201)
+
+    def test_introductory_dates_and_budget_thresholds(self):
+        from datetime import date
+        from studio_ai_budget import learning_intro_active, record_openai_usage, warn_tts_budget
+        self.assertFalse(learning_intro_active(date(2026,12,14)))
+        self.assertTrue(learning_intro_active(date(2026,12,15)))
+        self.assertTrue(learning_intro_active(date(2027,1,14)))
+        self.assertFalse(learning_intro_active(date(2027,1,15)))
+        with self.db() as c:
+            c.execute('CREATE TABLE teacher_notice_events(id TEXT PRIMARY KEY,kind TEXT,owner TEXT,detail TEXT,created REAL)')
+            with patch.dict(os.environ,{'OPENAI_BUDGET_WARNING_USD':'1'}):
+                record_openai_usage(c,'2026-12-15','gpt-4.1-mini',{'usage':{'input_tokens':2000000,'output_tokens':0}})
+                self.assertEqual(c.execute('SELECT COUNT(*) FROM teacher_notice_events').fetchone()[0],1)
+                record_openai_usage(c,'2026-12-15','gpt-4.1-mini',{'usage':{'input_tokens':500000,'output_tokens':0}})
+                warn_tts_budget(c,'2026-12-15',90,100)
+                warn_tts_budget(c,'2026-12-15',90,100)
+                self.assertEqual(c.execute('SELECT COUNT(*) FROM teacher_notice_events').fetchone()[0],5)
+                self.assertEqual(c.execute('SELECT nanodollars FROM studio_openai_cost').fetchone()[0],1000000000)
 
     def test_daily_limit_and_provider_failure(self):
         result = {'status':'completed','output':[{'type':'message','content':[
