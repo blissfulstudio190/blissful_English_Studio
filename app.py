@@ -61,6 +61,9 @@ def review_request():
     return REVIEW_ENABLED and has_request_context() and (request.path=='/review' or request.path.startswith('/review/'))
 def checkout_enabled(): return REVIEW_CHECKOUT if review_request() else not DEMO and (not PUBLIC or (CLIENT.startswith('live_') and SECRET.startswith('live_')))
 def real_pass_mode(): return not DEMO or (PUBLIC and not STAGING and not REVIEW_MODE)
+def card_request_enabled():
+    return bool(PUBLIC and not STAGING and not REVIEW_MODE and not review_request() and not session.get('review_scope'))
+
 def bank_enabled():
     if not bank_auto_enabled() or review_request() or session.get('review_scope'): return False
     with db(DB) as c:
@@ -1601,7 +1604,7 @@ def student_withdraw():
         if STAGING and DEMO:
             c.execute("UPDATE bookings SET status='cancelled' WHERE student_id=? AND status='demo' AND COALESCE(paymentKey,'')='' AND (date || 'T' || end)>? AND (pass_order IS NULL OR pass_order IN (SELECT id FROM pass_orders WHERE student_id=? AND status='demo' AND COALESCE(paymentKey,'')=''))",(ident,now().strftime('%Y-%m-%dT%H:%M'),ident))
             c.execute("UPDATE pass_orders SET remaining=0 WHERE student_id=? AND status='demo' AND COALESCE(paymentKey,'')=''",(ident,))
-        if c.execute("SELECT 1 FROM pass_orders WHERE student_id=? AND status IN ('pending','bank_pending','processing','review','refund_pending')",(ident,)).fetchone():
+        if c.execute("SELECT 1 FROM pass_orders WHERE student_id=? AND status IN ('pending','bank_pending','card_pending','processing','review','refund_pending')",(ident,)).fetchone():
             return error('A payment is pending or under review. Contact the studio before closing your account.',409)
         if c.execute("SELECT 1 FROM bookings WHERE student_id=? AND status IN ('pending','processing','review')",(ident,)).fetchone():
             return error('A reservation is awaiting payment review. Contact the studio first.',409)
@@ -2335,7 +2338,7 @@ body *::placeholder, body input::file-selector-button {
 @app.get('/api/config')
 def config():
     if review_request(): return jsonify(demo=False,test=True,clientKey=REVIEW_CLIENT if REVIEW_CHECKOUT else '',checkoutEnabled=REVIEW_CHECKOUT,emailEnabled=False,public=False,policyVersion=POLICY_VERSION,contact=BUSINESS['BUSINESS_EMAIL'],review=True,business=public_business_details())
-    return jsonify(speechProcessingLocation=speech_processing_location(),signupPhoneVerificationRequired=SIGNUP_PHONE_VERIFICATION_REQUIRED,guestTrialEnabled=bool((GUEST_TRIAL_NO_SMS_ENABLED or GUEST_TRIAL_ENABLED) and PUBLIC and not STAGING and not REVIEW_MODE),guestTrialPhoneVerificationRequired=not GUEST_TRIAL_NO_SMS_ENABLED,guestTrialSmsRecovery=GUEST_TRIAL_ENABLED,demo=not real_pass_mode(),test=CLIENT.startswith('test_') and checkout_enabled(),clientKey=CLIENT if checkout_enabled() else '',checkoutEnabled=checkout_enabled(),bankTransferEnabled=bank_enabled(),bankAutoEnabled=bank_enabled() and bank_auto_enabled(),cashReceiptEnabled=cash_receipts_enabled(),bankAccount=BANK_ACCOUNT if bank_enabled() else None,emailEnabled=MAIL_READY,notificationsEnabled=notification_ready(),pushEnabled=push_ready(),pushPublicKey=VAPID_PUBLIC if push_ready() else '',public=PUBLIC,policyVersion=POLICY_VERSION,contact=CONTACT,business=public_business_details())
+    return jsonify(speechProcessingLocation=speech_processing_location(),signupPhoneVerificationRequired=SIGNUP_PHONE_VERIFICATION_REQUIRED,guestTrialEnabled=bool((GUEST_TRIAL_NO_SMS_ENABLED or GUEST_TRIAL_ENABLED) and PUBLIC and not STAGING and not REVIEW_MODE),guestTrialPhoneVerificationRequired=not GUEST_TRIAL_NO_SMS_ENABLED,guestTrialSmsRecovery=GUEST_TRIAL_ENABLED,demo=not real_pass_mode(),test=CLIENT.startswith('test_') and checkout_enabled(),clientKey=CLIENT if checkout_enabled() else '',checkoutEnabled=checkout_enabled(),cardRequestEnabled=card_request_enabled(),bankTransferEnabled=bank_enabled(),bankAutoEnabled=bank_enabled() and bank_auto_enabled(),cashReceiptEnabled=cash_receipts_enabled(),bankAccount=BANK_ACCOUNT if bank_enabled() else None,emailEnabled=MAIL_READY,notificationsEnabled=notification_ready(),pushEnabled=push_ready(),pushPublicKey=VAPID_PUBLIC if push_ready() else '',public=PUBLIC,policyVersion=POLICY_VERSION,contact=CONTACT,business=public_business_details())
 # The frontend treats demo=true as a simulated booking, so test API keys must use checkout mode.
 @app.get('/api/slots')
 def get_slots():
@@ -2478,6 +2481,24 @@ def student_bank_order_delete():
         c.commit()
     return jsonify(ok=True,status='bank_rejected')
 
+@app.post('/api/student/card-order/delete')
+def student_card_order_delete():
+    if not card_request_enabled(): return error('정식 운영 주문에서만 삭제할 수 있습니다.',403)
+    ident=body().get('id')
+    if not isinstance(ident,str) or not ident: return error('주문을 확인해 주세요.')
+    with db() as c:
+        c.execute('BEGIN IMMEDIATE')
+        account=student(c)
+        if not account: return error('로그인해 주세요.',401)
+        row=c.execute("SELECT status FROM pass_orders WHERE id=? AND student_id=? AND payment_method='card'",(ident,account['id'])).fetchone()
+        if not row: return error('주문을 찾을 수 없습니다.',404)
+        if row['status']=='card_cancelled': return jsonify(ok=True,status='card_cancelled')
+        if row['status']!='card_pending' or c.execute("SELECT 1 FROM accounting_payments WHERE order_id=?",(ident,)).fetchone():
+            return error('이미 결제되었거나 처리된 주문입니다.',409)
+        c.execute("UPDATE pass_orders SET status='card_cancelled',remaining=0 WHERE id=?",(ident,))
+        c.commit()
+    return jsonify(ok=True,status='card_cancelled')
+
 @app.post('/api/student/bank-order/depositor')
 def student_bank_order_depositor():
     if not PUBLIC or STAGING or REVIEW_MODE or review_request() or session.get('review_scope'):
@@ -2508,6 +2529,7 @@ def student_bank_order_depositor():
             current_match=bank_match_name(prior['bank_depositor'])==bank_match_name(name)
             history={r[0] for r in c.execute('SELECT digest FROM bankapi_prior_names WHERE order_id=?',(prior['id'],))}
             historical_match=bank_history_matches(history,keys)
+            if prior['student_id']==account['id'] and prior['status']=='bank_rejected' and not prior['bank_reference'] and prior['paid_at'] is None: continue
             if current_match and bank_confirmed_predecessor(prior,account['id'],order['created']): continue
             if current_match or historical_match:
                 return error('입금 확인이 겹칠 수 있는 다른 주문이 있습니다. 고객센터에 문의해 주세요.',409)
@@ -2737,11 +2759,12 @@ def student_calendar_feed(token):
 def purchase():
     # No simulated purchases, including staging and local server development.
     try:
-        x=body(); method=x.get('method','toss'); bank=method=='bank'
-        if method not in ('toss','bank'): return error('결제 방법을 선택해 주세요.')
+        x=body(); method=x.get('method','toss'); bank=method=='bank'; card=method=='card'
+        if method not in ('toss','bank','card'): return error('결제 방법을 선택해 주세요.')
         if bank and not bank_enabled(): return error('계좌이체 결제를 이용할 수 없습니다.',503)
         if bank and x.get('order_before_transfer') is not True: return error('페이지를 새로고침하고 주문을 먼저 접수해 주세요.',409)
-        if not bank and not checkout_enabled(): return error('온라인 결제를 아직 이용할 수 없습니다.',503)
+        if card and not card_request_enabled(): return error('카드결제 주문 접수를 이용할 수 없습니다.',503)
+        if not bank and not card and not checkout_enabled(): return error('온라인 결제를 아직 이용할 수 없습니다.',503)
         depositor=str(x.get('depositor','')).strip() if bank else ''
         if bank and not 1<=len(depositor)<=60: return error('입금자명을 입력해 주세요.')
         n=int(x.get('duration',0)); q=int(x.get('quantity',0))
@@ -2753,12 +2776,15 @@ def purchase():
             if not account: return error('로그인해 주세요.',401)
             if account['guest_trial'] and (n,q)!=(50,1): return error('비회원은 50분 체험 수강권만 구매할 수 있습니다.',403)
             if x.get('policy_version')!=POLICY_VERSION or x.get('accept') is not True or account['policy_version']!=POLICY_VERSION: return error('이용약관과 환불규정에 동의해 주세요.',403)
-            ident=('bank_' if bank else 'bundle_')+secrets.token_hex(16); cust=None if bank else 'customer_'+secrets.token_hex(16); amount=1 if test_pass else BUNDLE_PRICES[n,q]; status='bank_pending' if bank else 'pending'
+            ident=('bank_' if bank else 'card_' if card else 'bundle_')+secrets.token_hex(16); cust=None if bank or card else 'customer_'+secrets.token_hex(16); amount=1 if test_pass else BUNDLE_PRICES[n,q]; status='bank_pending' if bank else 'card_pending' if card else 'pending'
             c.execute('BEGIN IMMEDIATE')
             current=student(c)
             if not current or current['id']!=account['id']: return error('다시 로그인해 주세요.',401)
             if test_pass and (current['guest_trial'] or not bank_test_allowed(c,current['id'])): return error('관리자가 허용한 테스트 계정만 구매할 수 있습니다.',403)
             receipt_choice=cash_receipts.choice(x,amount) if bank and cash_receipts_enabled() else None
+            if card:
+                existing_card=c.execute("SELECT * FROM pass_orders WHERE student_id=? AND status='card_pending' AND payment_method='card' AND duration=? AND quantity=? AND amount=?",(current['id'],n,q,amount)).fetchone()
+                if existing_card: return jsonify(id=existing_card['id'],amount=amount,status='card_pending',payment_method='card',created=existing_card['created'])
             if bank:
                 existing_bank=c.execute("SELECT * FROM pass_orders WHERE student_id=? AND status='bank_pending'",(current['id'],)).fetchone()
                 if existing_bank:
@@ -2777,6 +2803,7 @@ def purchase():
                     current_match=bank_match_name(prior['bank_depositor'])==bank_match_name(depositor)
                     history={r[0] for r in c.execute('SELECT digest FROM bankapi_prior_names WHERE order_id=?',(prior['id'],))}
                     historical_match=bank_history_matches(history,keys)
+                    if prior['student_id']==current['id'] and prior['status']=='bank_rejected' and not prior['bank_reference'] and prior['paid_at'] is None: continue
                     if current_match and bank_confirmed_predecessor(prior,current['id'],time.time()): continue
                     if current_match or historical_match:
                         return error('입금 확인이 겹칠 수 있는 다른 주문이 있습니다. 고객센터에 문의해 주세요.',409)
@@ -2790,16 +2817,16 @@ def purchase():
                     if not fresh_guest and (not owner or owner['student_id']!=current['id']): return error('휴대폰 번호 연결을 확인해 주세요.',403)
                     if fresh_guest and owner and owner['student_id']!=current['id']: return error('체험 신청 가능 여부는 고객센터에 문의해 주세요.',409)
                     # Older members may have purchased before phone verification was introduced. Block duplicate purchases, not automatic record disclosure.
-                    for legacy in c.execute("SELECT DISTINCT s.phone FROM students s JOIN pass_orders p ON p.student_id=s.id WHERE s.id<>? AND p.status IN ('pending','bank_pending','paid','demo','processing','review','refund_pending','refunded') AND p.amount>1",(current['id'],)):
+                    for legacy in c.execute("SELECT DISTINCT s.phone FROM students s JOIN pass_orders p ON p.student_id=s.id WHERE s.id<>? AND p.status IN ('pending','bank_pending','card_pending','paid','demo','processing','review','refund_pending','refunded') AND p.amount>1",(current['id'],)):
                         try: same=trial_phone(legacy['phone'])==phone
                         except ValueError: same=False
                         if same: return error('체험 신청 가능 여부는 고객센터에 문의해 주세요.',409)
                 if c.execute("SELECT 1 FROM pass_orders WHERE student_id=? AND quantity IN (4,8) AND amount>1 AND status IN ('paid','demo','processing','review','refund_pending','refunded')",(current['id'],)).fetchone(): return error('체험 수강권은 정규 수강권 구매 전 신규 수강생에게만 제공됩니다.',409)
                 if c.execute("SELECT 1 FROM bookings WHERE student_id=? AND status IN ('paid','demo') AND (pass_order IS NULL OR pass_order NOT IN (SELECT id FROM pass_orders WHERE student_id=? AND quantity=1 AND amount=24000))",(current['id'],current['id'])).fetchone(): return error('체험 수강권은 신규 수강생에게만 제공됩니다.',409)
-                existing=c.execute("SELECT * FROM pass_orders WHERE student_id=? AND quantity=1 AND amount=24000 AND status IN ('pending','bank_pending','processing','review','paid','demo','refund_pending','refunded')",(account['id'],)).fetchone()
+                existing=c.execute("SELECT * FROM pass_orders WHERE student_id=? AND quantity=1 AND amount=24000 AND status IN ('pending','bank_pending','card_pending','processing','review','paid','demo','refund_pending','refunded')",(account['id'],)).fetchone()
                 if existing:
                     c.rollback()
-                    if not bank and existing['status']=='pending': return jsonify(id=existing['id'],amount=existing['amount'],status='pending',customerKey=existing['customerKey'])
+                    if not bank and not card and existing['status']=='pending': return jsonify(id=existing['id'],amount=existing['amount'],status='pending',customerKey=existing['customerKey'])
                     return error('이미 체험 수강권을 구매했거나 확인 중입니다. 정규 수강권을 선택해 주세요.',409)
             created=now().timestamp()
             display_number=new_order_display_number(c,current['english_first_name'],current['english_last_name'],created)
@@ -2807,8 +2834,9 @@ def purchase():
             if bank:
                 c.execute("UPDATE pass_orders SET payment_method='bank',bank_depositor=?,bank_auto=? WHERE id=?",(depositor,1,ident))
                 cash_receipts.remember(c,ident,receipt_choice)
+            if card: c.execute("UPDATE pass_orders SET payment_method='card' WHERE id=?",(ident,))
             c.execute('INSERT INTO purchase_consents VALUES(?,?,?)',(ident,POLICY_VERSION,time.time()));c.commit()
-        return jsonify(id=ident,amount=amount,status=status,customerKey=cust,**({'bankAccount':BANK_ACCOUNT,'bank_auto':1,'bank_depositor':depositor,'created':created} if bank else {}))
+        return jsonify(id=ident,amount=amount,status=status,customerKey=cust,payment_method=method,created=created,**({'bankAccount':BANK_ACCOUNT,'bank_auto':1,'bank_depositor':depositor} if bank else {}))
     except (ValueError,TypeError) as e: return error(str(e))
 
 def checked_lesson_mode(value):
@@ -3967,7 +3995,7 @@ def merge_private_student_records(c, source, target):
     old, new = source['id'], target['id']
     if old == new:
         raise ValueError('같은 프로필은 병합할 수 없습니다.')
-    if c.execute("SELECT 1 FROM pass_orders WHERE student_id=? AND status IN ('pending','bank_pending','processing','review','refund_pending')",(old,)).fetchone() or c.execute("SELECT 1 FROM bookings WHERE student_id=? AND status IN ('pending','processing','review')",(old,)).fetchone():
+    if c.execute("SELECT 1 FROM pass_orders WHERE student_id=? AND status IN ('pending','bank_pending','card_pending','processing','review','refund_pending')",(old,)).fetchone() or c.execute("SELECT 1 FROM bookings WHERE student_id=? AND status IN ('pending','processing','review')",(old,)).fetchone():
         raise ValueError('처리 중인 결제 또는 예약을 먼저 정리해 주세요.')
     if c.execute("SELECT 1 FROM lesson_note_drafts a JOIN lesson_note_drafts b ON a.booking=b.booking WHERE a.owner=? AND b.owner=?",(old,new)).fetchone():
         raise ValueError('양쪽에 같은 수업일지 초안이 있습니다. 먼저 초안을 저장해 주세요.')

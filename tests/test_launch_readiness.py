@@ -893,6 +893,42 @@ class LaunchReadiness(unittest.TestCase):
                         c.execute('DELETE FROM purchase_consents WHERE order_id=?',(ident,))
                         c.execute('DELETE FROM pass_orders WHERE id=?',(ident,))
 
+    def test_separate_card_request_and_cancelled_bank_reorder(self):
+        s=self.studio
+        member=self.member()
+        payload={'duration':25,'quantity':4,'method':'bank','order_before_transfer':True,'depositor':'Separated card reorder test','policy_version':s.POLICY_VERSION,'accept':True}
+        ids=[]
+        with patch.multiple(s,PUBLIC=True,STAGING=False,REVIEW_MODE=False,BANK_ENABLED=True,BANK_ACCOUNT={'bank':'Test','account':'000','holder':'Test'}), patch.dict(os.environ,{'BANKAPI_AUTO_ENABLED':'1','BANKAPI_RELAY_TOKEN':'a'*64}):
+            self.assertEqual(self.bank_relay().status_code,200)
+            try:
+                first=self.post(member,'/api/passes/purchase',payload)
+                self.assertEqual(first.status_code,200,first.json)
+                ids.append(first.json['id'])
+                with s.db() as c:
+                    c.execute("UPDATE pass_orders SET created=? WHERE id=?",(time.time()-120,ids[0]))
+                self.assertEqual(self.post(member,'/api/student/bank-order/delete',{'id':ids[0]}).status_code,200)
+                second=self.post(member,'/api/passes/purchase',payload)
+                self.assertEqual(second.status_code,200,second.json)
+                ids.append(second.json['id'])
+                card=self.post(member,'/api/passes/purchase',{**payload,'method':'card','depositor':''})
+                self.assertEqual(card.status_code,200,card.json)
+                ids.append(card.json['id'])
+                self.assertEqual(card.json['status'],'card_pending')
+                self.assertNotIn('bankAccount',card.json)
+                self.assertEqual(self.bank_relay([self.bank_deposit(ids[1],payload['depositor'],100000)]).json['issued'],0)
+                with s.db() as c:
+                    row=c.execute("SELECT status,payment_method,bank_auto,remaining FROM pass_orders WHERE id=?",(ids[2],)).fetchone()
+                    self.assertEqual(tuple(row),('card_pending','card',0,0))
+                self.assertEqual(self.post(member,'/api/student/card-order/delete',{'id':ids[2]}).status_code,200)
+            finally:
+                with s.db() as c:
+                    for ident in ids:
+                        c.execute('DELETE FROM bank_cash_receipts WHERE order_id=?',(ident,))
+                        c.execute('DELETE FROM bankapi_prior_names WHERE order_id=?',(ident,))
+                        c.execute('DELETE FROM accounting_payments WHERE order_id=?',(ident,))
+                        c.execute('DELETE FROM purchase_consents WHERE order_id=?',(ident,))
+                        c.execute('DELETE FROM pass_orders WHERE id=?',(ident,))
+
     def test_one_won_bank_pass_additional_durations(self):
         s=self.studio
         member=self.member()
