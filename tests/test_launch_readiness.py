@@ -1066,6 +1066,18 @@ class LaunchReadiness(unittest.TestCase):
         self.assertEqual(result.status_code, 200)
         self.assertEqual([m['owner'] for m in result.json['messages']], ['student_a'])
 
+    def test_accounting_control_access(self):
+        for client in (self.member(),self.studio.app.test_client()):
+            self.assertIn(client.get('/api/admin/accounting').status_code,(401,403))
+            self.assertIn(self.post(client,'/api/admin/accounting/close-month',{}).status_code,(401,403))
+        response=self.teacher().get('/api/admin/accounting')
+        self.assertEqual(response.status_code,200)
+        self.assertIn('no-store',response.headers.get('Cache-Control',''))
+        for key in ('performance','exceptions','comparison','monthly_closes','flow'):
+            self.assertIn(key,response.json)
+        self.assertEqual(self.post(self.teacher(),'/api/admin/accounting/close-month',
+            {'month':self.studio.now().strftime('%Y-%m'),'checks':{}}).status_code,400)
+
     def test_admin_only(self):
         for client in (self.member(), self.studio.app.test_client()):
             for path in ('/api/admin/passes','/api/admin/system-status','/api/admin/database/backups'):

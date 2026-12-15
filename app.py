@@ -2969,8 +2969,25 @@ def admin_accounting():
         with db(DB) as c:
             c.execute('BEGIN')
             report=accounting.snapshot(c,start,end,current)
-        return jsonify(report)
+            report['exceptions']=accounting.control_exceptions(c,current)
+            report['monthly_closes']=accounting.monthly_closes(c,start[:7]) if request.args.get('basis','month')=='month' else []
+            report['comparison']=accounting.monthly_comparison(c,request.args.get('month',current.strftime('%Y-%m')),current,report) if request.args.get('basis','month')=='month' else None
+        response=jsonify(report)
+        response.headers['Cache-Control']='private, no-store'
+        return response
     except (ValueError,TypeError): return error('Invalid accounting period.',400)
+
+@app.post('/api/admin/accounting/close-month')
+def admin_accounting_close_month():
+    if not auth(): return error('Admin login required.',403)
+    try:
+        x=body(); month=accounting.field(x,'month',7,True)
+        with db(DB) as c:
+            c.execute('BEGIN IMMEDIATE')
+            version=accounting.save_month_close(c,month,now(),x.get('checks'))
+            c.commit()
+        return jsonify(ok=True,version=version)
+    except (ValueError,TypeError) as exc: return error(str(exc),400)
 
 @app.post('/api/admin/accounting/entry')
 def admin_accounting_entry():
@@ -3012,7 +3029,7 @@ def admin_passes():
     if not auth(): return error('Teacher login required.',401)
     with db() as c: 
         names=admin_student_display_names(c)
-        return jsonify(orders=[dict(r,student_display_name=names.get(r['student_id'],r['name']),cash_receipt=cash_receipts.summary(c,r['id'])) for r in c.execute("SELECT p.id,p.display_number,p.student_id,p.duration,p.quantity,p.remaining,p.amount,p.status,p.created,p.expires_at,p.payment_method,p.bank_depositor,p.bank_reference,p.bank_auto,p.bank_cancel_requested_at,s.name,COALESCE(s.guest_contact_email,s.email) AS email,s.username,(SELECT amount FROM pass_refund_events f WHERE f.order_id=p.id AND f.action='complete' ORDER BY f.id DESC LIMIT 1) AS refunded_amount,(SELECT created FROM pass_refund_events f WHERE f.order_id=p.id AND f.action='complete' ORDER BY f.id DESC LIMIT 1) AS refunded_at,(SELECT prior_status FROM pass_refund_events f WHERE f.order_id=p.id AND f.action='hold' ORDER BY f.id DESC LIMIT 1) AS refund_origin FROM pass_orders p JOIN students s ON p.student_id=s.id ORDER BY p.created DESC")])
+        return jsonify(orders=[dict(r,student_display_name=names.get(r['student_id'],r['name']),cash_receipt=cash_receipts.summary(c,r['id'])) for r in c.execute("SELECT p.id,p.display_number,p.student_id,p.duration,p.quantity,p.remaining,p.amount,p.status,p.created,p.expires_at,p.payment_method,p.bank_depositor,p.bank_reference,p.bank_auto,p.bank_cancel_requested_at,(SELECT live FROM accounting_payments a WHERE a.order_id=p.id) AS payment_live,(SELECT paid_at FROM accounting_payments a WHERE a.order_id=p.id) AS paid_at,(SELECT method FROM accounting_payments a WHERE a.order_id=p.id) AS payment_detail,s.name,COALESCE(s.guest_contact_email,s.email) AS email,s.username,(SELECT amount FROM pass_refund_events f WHERE f.order_id=p.id AND f.action='complete' ORDER BY f.id DESC LIMIT 1) AS refunded_amount,(SELECT created FROM pass_refund_events f WHERE f.order_id=p.id AND f.action='complete' ORDER BY f.id DESC LIMIT 1) AS refunded_at,(SELECT prior_status FROM pass_refund_events f WHERE f.order_id=p.id AND f.action='hold' ORDER BY f.id DESC LIMIT 1) AS refund_origin FROM pass_orders p JOIN students s ON p.student_id=s.id ORDER BY p.created DESC")])
 
 def pass_has_active_booking(c,order):
     # Check split allocations as well as the first order; include in-progress lessons.
