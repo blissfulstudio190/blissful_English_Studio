@@ -232,3 +232,17 @@
  #teacherReaderPage .reader-controls-minimized{width:min(490px,calc(100vw - 16px))}
 }
 </style>
+
+<style id="studio-health-diagnostic-list">
+@media screen{
+ #systemStatusPanel .studio-health-checks{display:grid;gap:0;margin:8px 0 12px;border:1px solid #d1d5db;border-radius:8px;background:#fff;padding:4px 10px}
+ #systemStatusPanel .studio-health-checks>p{margin:6px 0 8px}
+ #systemStatusPanel .studio-health-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:8px;padding:8px 0;border-top:1px solid #e5e7eb}
+ #systemStatusPanel .studio-health-copy{display:grid;gap:2px;min-width:0;overflow-wrap:anywhere}
+ #systemStatusPanel .studio-health-label{font-size:14px;color:#1f2937}
+ #systemStatusPanel .studio-health-state{font-size:12px;white-space:nowrap;color:#4b5563}
+ #systemStatusPanel .studio-health-state[data-health-state=critical]{color:#9b3035}
+ #systemStatusPanel .studio-health-state[data-health-state=warning]{color:#805510}
+ #systemStatusPanel .studio-health-state[data-health-state=ok]{color:#40583b}
+}
+</style>
