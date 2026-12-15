@@ -13,12 +13,14 @@
  const controls=make('div','reader-floating-controls');toolbar.before(controls);controls.append(toolbar,root.querySelector('.reader-progress'),status);
  status.setAttribute('aria-live','polite');status.classList.add('reader-visible-status');
  const handle=button('↕ Move','secondary',()=>{});handle.setAttribute('aria-label','Drag playback controller');handle.classList.add('reader-drag-handle');toolbar.prepend(handle);
- const resetDock=button('Reset position','secondary',()=>{controls.style.removeProperty('left');controls.style.removeProperty('top');controls.style.removeProperty('bottom');controls.style.removeProperty('transform');delete controls.dataset.moved;});resetDock.classList.add('reader-reset-position');toolbar.append(resetDock);
+ const resetDock=button('Reset position','secondary',()=>{resetDockPosition();savePreferences()});resetDock.classList.add('reader-reset-position');toolbar.append(resetDock);
+ function resetDockPosition(){for(const name of ['left','top','bottom','transform'])controls.style.removeProperty(name);delete controls.dataset.moved;}
+ const minimize=button('Minimize','secondary',()=>{const minimized=controls.classList.toggle('reader-controls-minimized');minimize.textContent=minimized?'Expand':'Minimize';minimize.setAttribute('aria-expanded',String(!minimized));savePreferences()});minimize.classList.add('reader-minimize');minimize.setAttribute('aria-expanded','true');toolbar.append(minimize);
  let drag=null;
  const clampDock=(x,y)=>{const b=controls.getBoundingClientRect();controls.style.left=Math.max(8,Math.min(x,innerWidth-b.width-8))+'px';controls.style.top=Math.max(8,Math.min(y,innerHeight-b.height-8))+'px';controls.style.bottom='auto';controls.style.transform='none';controls.dataset.moved='1'};
  handle.addEventListener('pointerdown',e=>{if(e.button!==0)return;const b=controls.getBoundingClientRect();drag={x:e.clientX-b.left,y:e.clientY-b.top};handle.setPointerCapture(e.pointerId);e.preventDefault()});
  handle.addEventListener('pointermove',e=>{if(drag)clampDock(e.clientX-drag.x,e.clientY-drag.y)});
- for(const evt of ['pointerup','pointercancel','lostpointercapture'])handle.addEventListener(evt,()=>{drag=null});
+ for(const evt of ['pointerup','pointercancel','lostpointercapture'])handle.addEventListener(evt,()=>{if(drag){drag=null;savePreferences()}});
  window.addEventListener('resize',()=>{if(controls.dataset.moved&&visible()){const b=controls.getBoundingClientRect();clampDock(b.left,b.top)}});
  const layoutTools=make('div','reader-layout-tools');root.querySelector('.reader-paper-tools').after(layoutTools);
  const toggleSidebar=button('Hide pages','secondary',()=>{const hidden=body.classList.toggle('reader-pages-hidden');toggleSidebar.textContent=hidden?'Show pages':'Hide pages';toggleSidebar.setAttribute('aria-expanded',String(!hidden));});sidebar.id='readerPageSidebar';toggleSidebar.setAttribute('aria-controls',sidebar.id);toggleSidebar.setAttribute('aria-expanded','true');
@@ -29,9 +31,9 @@
  const setting=(title,values,initial,change)=>{const label=make('label','',title),select=make('select');for(const [value,name] of values){const o=make('option','',name);o.value=value;select.append(o)}select.value=initial;select.addEventListener('change',()=>change(select.value));label.append(select);layoutTools.append(label);return select};
  layoutTools.append(toggleSidebar,focus);
  const prefKey=()=> 'blissful-reader-layout-v1:'+qaIdentity();
- function savePreferences(){try{localStorage.setItem(prefKey(),JSON.stringify({flow:flow.value,width:width.value,font:font.value,spacing:spacing.value,theme:theme.value,size:$r('readerFont').value}))}catch{}}
+ function savePreferences(){try{localStorage.setItem(prefKey(),JSON.stringify({flow:flow.value,width:width.value,font:font.value,spacing:spacing.value,theme:theme.value,size:$r('readerFont').value,dock:controls.dataset.moved?{x:parseFloat(controls.style.left),y:parseFloat(controls.style.top)}:null,minimized:controls.classList.contains('reader-controls-minimized')}))}catch{}}
  function applyPreferences(){paper.dataset.readWidth=width.value;paper.dataset.readFont=font.value;paper.dataset.readSpacing=spacing.value;paper.dataset.readTheme=theme.value;paper.style.fontSize=Number($r('readerFont').value)+'px';savePreferences()}
- function loadPreferences(){let p={};try{p=JSON.parse(localStorage.getItem(prefKey())||'{}')}catch{}for(const [el,key,def] of [[flow,'flow','flow'],[width,'width','wide'],[font,'font','serif'],[spacing,'spacing','1.6'],[theme,'theme','ivory'],[$r('readerFont'),'size','22']])el.value=Array.from(el.options).some(o=>o.value===p[key])?p[key]:def;applyPreferences()}
+ function loadPreferences(){let p={};try{p=JSON.parse(localStorage.getItem(prefKey())||'{}')}catch{}for(const [el,key,def] of [[flow,'flow','flow'],[width,'width','wide'],[font,'font','serif'],[spacing,'spacing','1.6'],[theme,'theme','ivory'],[$r('readerFont'),'size','22']])el.value=Array.from(el.options).some(o=>o.value===p[key])?p[key]:def;resetDockPosition();controls.classList.toggle('reader-controls-minimized',!!p.minimized);minimize.textContent=p.minimized?'Expand':'Minimize';minimize.setAttribute('aria-expanded',String(!p.minimized));if(Number.isFinite(p.dock?.x)&&Number.isFinite(p.dock?.y))clampDock(p.dock.x,p.dock.y);applyPreferences()}
  const flow=setting('Text layout',[['flow','Flowing text'],['original','Extracted layout']],'flow',()=>{savePreferences();if(page()){const at=position;stop();renderPage();setPosition(at,true)}});
  const width=setting('Reading width',[['narrow','Narrow'],['standard','Standard'],['wide','Wide']],'wide',applyPreferences);
  const font=setting('Font',[['serif','Georgia'],['sans','Sans-serif']],'serif',applyPreferences);
