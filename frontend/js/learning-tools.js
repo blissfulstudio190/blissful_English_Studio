@@ -9,8 +9,8 @@ function inlineAssessment(){const owner=qaIdentity();if(inlineAssessmentOwner!==
 function activateInlineStudy(panel){if(!panel.isConnected||(!canUseVocabulary()&&qaIdentity()!=='teacher'))return false;if(activePractice){activePractice.dispose();activePractice=null}if(activeInlineStudy!==panel){inlineStudyPanels.get(activeInlineStudy)?.suspend();activeInlineStudy=panel;}if(floatingReader&&!panel.contains(floatingReader))undockReader();return true}
 function suspendInlineStudy(){inlineStudyPanels?.get(activeInlineStudy)?.suspend();activeInlineStudy=null;undockReader()}
 function disposeInlineStudy(root){for(const [panel,control] of inlineStudyPanels){if(!panel.isConnected||(root&&root.contains(panel))){control.dispose();inlineStudyPanels.delete(panel);if(activeInlineStudy===panel)activeInlineStudy=null}}}
-function registerInlineStudy(panel,control){inlineStudyPanels.set(panel,control)}
-const inlineStudyObserver=new MutationObserver(()=>{for(const [panel,control] of inlineStudyPanels){if(!panel.isConnected){control.dispose();inlineStudyPanels.delete(panel);if(activeInlineStudy===panel)activeInlineStudy=null}}});inlineStudyObserver.observe(document.body,{childList:true,subtree:true});
+function registerInlineStudy(panel,control){const previous=inlineStudyPanels.get(panel);if(previous&&previous!==control){previous.dispose();if(activeInlineStudy===panel)activeInlineStudy=null}inlineStudyPanels.set(panel,control)}
+const inlineStudyObserver=new MutationObserver(()=>disposeInlineStudy());inlineStudyObserver.observe(document.body,{childList:true,subtree:true});
 
 let gardenOwner='',gardenRequest=0,gardenSeenMaster=null;
 function gardenGrowth(level,points,masterCount=0,lockedLevel=null){
