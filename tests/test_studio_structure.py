@@ -199,7 +199,7 @@ class StudioStructure(unittest.TestCase):
     def test_session_continuity_source(self):
         page = load_studio_page()
         self.assertIn("credentials:'same-origin'", page)
-        self.assertIn("['config','policies','student/me'].includes(path)", page)
+        self.assertIn("['config','policies','student/me','student/passes'].includes(path)", page)
         self.assertIn("myLessons:'my-lessons',profile:'profile',passes:'passes'", page)
         menu=page.split('<nav class="profile-menu"',1)[1].split('</nav>',1)[0]
         self.assertEqual(re.findall(r'data-profile-pane="([^"]+)"',menu),['history','reservations','bookingHistory','certificates','messages','personal','notifications','voice'])
