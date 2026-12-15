@@ -9,6 +9,75 @@ from werkzeug.serving import make_server
 from playwright.sync_api import sync_playwright
 
 class BrowserSignup(unittest.TestCase):
+    def test_mobile_contact_button_does_not_cover_forms(self):
+        import re
+        from studio_page import load_studio_page
+        styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',load_studio_page()))
+        markup='''
+        <main class="wrap">
+          <section id="authPage"><input id="signupName" type="text"></section>
+          <section id="guestTrialPage" class="hidden"><input type="tel"></section>
+          <section id="account" class="hidden"><input id="otherField" type="text"></section>
+        </main>
+        <footer><div class="footer-bottom-row"><button id="contactCenterOpen" type="button">고객센터</button></div></footer>
+        '''
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                for width in (320,390,768,900):
+                    page=browser.new_page(viewport={'width':width,'height':640},has_touch=True)
+                    page.set_content(styles+markup)
+                    contact=page.locator('#contactCenterOpen')
+                    position=lambda:contact.evaluate('(el)=>getComputedStyle(el).position')
+                    self.assertEqual(position(),'static')
+                    page.locator('#signupName').focus()
+                    self.assertEqual(position(),'static')
+                    page.evaluate("""()=>{document.activeElement.blur();document.querySelector('#authPage').classList.add('hidden');document.querySelector('#guestTrialPage').classList.remove('hidden')}""")
+                    self.assertEqual(position(),'static')
+                    page.evaluate("""()=>{document.querySelector('#guestTrialPage').classList.add('hidden');document.querySelector('#account').classList.remove('hidden')}""")
+                    self.assertEqual(position(),'fixed')
+                    page.locator('#otherField').focus()
+                    self.assertEqual(position(),'static')
+                    page.locator('#otherField').blur()
+                    self.assertEqual(position(),'fixed')
+                    page.close()
+            finally:
+                browser.close()
+
+    def test_contextual_studio_typography(self):
+        import re
+        from studio_page import ROOT,load_studio_page
+        source=load_studio_page()
+        styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',source))
+        script=(ROOT/'static/studio-typography.js').read_text(encoding='utf-8')
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                page=browser.new_page()
+                page.set_content(styles+'''
+                    <p id="ko">50분 수업</p><b id="en">50 min</b>
+                    <p id="mixed">50분 · 50 min</p><p id="stamp">Dec 15, 2026, 11:51 AM</p>
+                    <p id="digits">2026-12-18</p><p id="dynamic">25분</p>
+                    <div class="rich-editor" contenteditable="true"><b id="authored">50 min</b></div>
+                ''')
+                page.add_script_tag(content=script)
+                self.assertIsNone(page.locator('#ko').get_attribute('data-studio-number-font'))
+                self.assertEqual(page.locator('#en').get_attribute('data-studio-number-font'),'english')
+                self.assertEqual(page.locator('#stamp').get_attribute('data-studio-number-font'),'english')
+                self.assertIsNone(page.locator('#digits').get_attribute('data-studio-number-font'))
+                self.assertEqual(page.locator('#mixed').inner_text(),'50분 · 50 min')
+                self.assertEqual(page.locator('#mixed [data-studio-number-run]').inner_text(),'50')
+                self.assertIn('Studio Georgia Digits',page.locator('#en').evaluate('(el)=>getComputedStyle(el).fontFamily'))
+                self.assertIn('Gowun Dodum',page.locator('#ko').evaluate('(el)=>getComputedStyle(el).fontFamily'))
+                self.assertEqual(page.locator('#en').evaluate('(el)=>getComputedStyle(el).fontWeight'),'400')
+                self.assertIsNone(page.locator('#authored').get_attribute('data-studio-number-font'))
+                page.locator('#dynamic').evaluate("(el)=>el.textContent='25 min'")
+                page.wait_for_function("document.querySelector('#dynamic').dataset.studioNumberFont==='english'")
+                page.locator('#dynamic').evaluate("(el)=>el.textContent='25분'")
+                page.wait_for_function("!document.querySelector('#dynamic').hasAttribute('data-studio-number-font')")
+            finally:
+                browser.close()
+
     def test_booking_success_and_featured_next_lesson(self):
         import re
         from studio_page import ROOT,load_studio_page
@@ -80,10 +149,42 @@ class BrowserSignup(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_about_intro_image_and_text_align(self):
+        from studio_page import ROOT
+        styles = ''.join((ROOT / f'frontend/styles/layers-{i:02}.html').read_text(encoding='utf-8') for i in range(1, 9))
+        markup = (
+            '<main class="wrap"><section id="about"><div class="about-overview">'
+            '<div class="card teacher-intro"><div class="hero"><h1>스튜디오 소개</h1></div>'
+            '<div class="teacher-layout"><figure class="studio-illustration teacher-portrait" style="aspect-ratio:1;background:#eee"></figure>'
+            '<div class="teacher-copy"><h2>안녕하세요, Karen입니다.</h2>'
+            '<div class="studio-about-copy"><p>언어는 사람과 사람을 이어주는 소통의 다리입니다.</p></div></div></div></div>'
+            '<div class="card" id="aboutInformation">수강권 안내</div></div></section></main>'
+        )
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True, args=['--no-sandbox'])
+            try:
+                page = browser.new_page()
+                for width in (768, 960, 1100, 1440, 390):
+                    with self.subTest(width=width):
+                        page.set_viewport_size({'width': width, 'height': 900})
+                        page.set_content(styles + markup)
+                        image = page.locator('.teacher-portrait').bounding_box()
+                        copy = page.locator('.teacher-copy').bounding_box()
+                        self.assertIsNotNone(image)
+                        self.assertIsNotNone(copy)
+                        if width > 600:
+                            self.assertAlmostEqual(image['y'], copy['y'], delta=2)
+                            self.assertGreaterEqual(copy['x'], image['x'] + image['width'])
+                        else:
+                            self.assertGreaterEqual(copy['y'], image['y'] + image['height'])
+                        self.assertLessEqual(copy['x'] + copy['width'], width + 1)
+            finally:
+                browser.close()
+
     def test_payment_history_auto_refresh(self):
         from studio_page import ROOT
         source=(ROOT/'frontend/js/booking-and-account.js').read_text(encoding='utf-8')
-        loader='let passOrdersOwner=null'+source.split('let passOrdersOwner=null',1)[1].split('function weeklyDate',1)[0]
+        loader='var passOrdersOwner=null'+source.split('let passOrdersOwner=null',1)[1].split('function weeklyDate',1)[0]
         watcher='function pendingStudentPayment('+source.split('function pendingStudentPayment(',1)[1].split('setInterval(pollBankOrderPayment',1)[0]
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
@@ -97,24 +198,24 @@ class BrowserSignup(unittest.TestCase):
                     window.currentStudioView='profile'; window.bankOrderPollBusy=false;
                     window.passOrders=[];window.draws=0;window.reads=0;
                     window.renderProgressPasses=()=>{};window.renderDur=()=>{};
-                    window.summary=()=>{};window.renderPasses=()=>draws++;
+                    window.summary=()=>{};window.renderPasses=()=>{window.draws+=1;};
                     window.renderBankOrderReceived=()=>{};window.renderSlots=()=>{};
                     window.nextOrders=[{id:'order-a',status:'bank_pending',cash_receipt:{status:'waiting_payment'}}];
-                    window.api=async path=>{if(path!=='student/passes')throw Error(path);reads++;return {orders:structuredClone(nextOrders),bank_test_allowed:false}};
+                    window.api=async path=>{if(path!=='student/passes')throw Error(path);window.reads+=1;return {orders:structuredClone(window.nextOrders),bank_test_allowed:false}};
                 }""")
-                page.add_script_tag(content=loader+watcher)
+                page.add_script_tag(content=(loader+watcher).replace('let passOrders', 'var passOrders'))
                 page.evaluate("()=>loadPasses()")
-                self.assertEqual(page.evaluate("()=>passOrders[0].status"),'bank_pending')
-                page.evaluate("()=>{nextOrders[0].status='paid';nextOrders[0].cash_receipt.status='queued';return pollStudentPaymentHistory()}")
-                self.assertEqual(page.evaluate("()=>passOrders[0].status"),'paid')
-                self.assertEqual(page.evaluate("()=>draws"),2)
+                self.assertEqual(page.evaluate("()=>window.passOrders[0].status"),'bank_pending')
+                page.evaluate("()=>{window.nextOrders[0].status='paid';window.nextOrders[0].cash_receipt.status='queued';return pollStudentPaymentHistory()}")
+                self.assertEqual(page.evaluate("()=>window.passOrders[0].status"),'paid')
+                self.assertEqual(page.evaluate("()=>window.draws"),2)
                 page.evaluate("()=>pollStudentPaymentHistory()")
-                self.assertEqual(page.evaluate("()=>draws"),2)
-                page.evaluate("()=>{currentStudioView='passes';nextOrders[0].cash_receipt.status='ISSUED';return pollStudentPaymentHistory()}")
-                self.assertEqual(page.evaluate("()=>passOrders[0].cash_receipt.status"),'ISSUED')
-                self.assertEqual(page.evaluate("()=>draws"),3)
+                self.assertEqual(page.evaluate("()=>window.draws"),2)
+                page.evaluate("()=>{window.currentStudioView='passes';window.nextOrders[0].cash_receipt.status='ISSUED';return pollStudentPaymentHistory()}")
+                self.assertEqual(page.evaluate("()=>window.passOrders[0].cash_receipt.status"),'ISSUED')
+                self.assertEqual(page.evaluate("()=>window.draws"),3)
                 page.evaluate("()=>pollStudentPaymentHistory()")
-                self.assertEqual(page.evaluate("()=>reads"),4)
+                self.assertEqual(page.evaluate("()=>window.reads"),4)
             finally:
                 browser.close()
 

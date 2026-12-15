@@ -6,6 +6,7 @@ from studio_security import password_hash, valid_password, password_matches, val
 from studio_markup import RichCleaner, clean_rich
 from studio_learning_rules import default_lesson_note_title, GARDEN_LEVELS, GARDEN_GATES, garden_growth_state, tts_word_positions
 from studio_documents import PDF_RENDER_LOCK, teacher_reader_document
+from studio_speech_cache import SpeechCache, SpeechCacheBusy, compress_speech
 from studio_page import load_studio_page
 from studio_sessions import StudentRememberSessionInterface, REMEMBER_SECONDS
 from PIL import Image
@@ -21,7 +22,7 @@ from collections import defaultdict, deque
 from datetime import datetime, date, timedelta, timezone
 from zoneinfo import ZoneInfo
 from contextlib import contextmanager, closing
-import tempfile, shutil, fcntl
+import tempfile, shutil, fcntl, threading
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError
 from flask import Flask, request, jsonify, redirect, send_from_directory, session, has_request_context, Response, abort
@@ -210,7 +211,9 @@ def init_schema(database):
     c.execute("CREATE TRIGGER IF NOT EXISTS student_invitation_deleted AFTER DELETE ON students BEGIN DELETE FROM student_invitations WHERE student_id=OLD.id; END")
     if 'student_id' not in [r['name'] for r in c.execute('PRAGMA table_info(bookings)')]: c.execute('ALTER TABLE bookings ADD COLUMN student_id TEXT')
     c.execute('CREATE INDEX IF NOT EXISTS by_student ON bookings(student_id)')
-    c.execute('CREATE TABLE IF NOT EXISTS student_calendar_subscriptions(owner TEXT PRIMARY KEY, nonce TEXT UNIQUE NOT NULL)')
+    c.execute('CREATE TABLE IF NOT EXISTS student_calendar_subscriptions(owner TEXT PRIMARY KEY, nonce TEXT UNIQUE NOT NULL, last_fetched REAL)')
+    if 'last_fetched' not in {r['name'] for r in c.execute('PRAGMA table_info(student_calendar_subscriptions)')}:
+        c.execute('ALTER TABLE student_calendar_subscriptions ADD COLUMN last_fetched REAL')
     c.execute('CREATE TABLE IF NOT EXISTS lesson_note_drafts(id INTEGER PRIMARY KEY AUTOINCREMENT, owner TEXT NOT NULL, booking TEXT NOT NULL, payload TEXT NOT NULL, updated REAL NOT NULL)')
     c.execute('CREATE INDEX IF NOT EXISTS lesson_note_draft_owner ON lesson_note_drafts(owner,booking,id DESC)')
     c.execute('CREATE TABLE IF NOT EXISTS withdrawn_students(id TEXT PRIMARY KEY, name TEXT NOT NULL, withdrawn_at REAL NOT NULL, reason TEXT NOT NULL, detail TEXT NOT NULL)')
@@ -365,6 +368,8 @@ if STAGING and REVIEW_MODE and os.environ.get('PREPARE_PRODUCTION_DB')=='1':
 def init_calendar_outbox():
     with db(DB) as c:
         c.execute("CREATE TABLE IF NOT EXISTS calendar_outbox(booking_id TEXT PRIMARY KEY, revision INTEGER NOT NULL DEFAULT 1, synced INTEGER NOT NULL DEFAULT 0, touched REAL NOT NULL, error TEXT NOT NULL DEFAULT '')")
+        if 'last_synced' not in {r['name'] for r in c.execute('PRAGMA table_info(calendar_outbox)')}:
+            c.execute('ALTER TABLE calendar_outbox ADD COLUMN last_synced REAL')
         c.executescript("""
         CREATE TRIGGER IF NOT EXISTS calendar_queue_insert AFTER INSERT ON bookings WHEN NEW.student_id IS NOT NULL AND NEW.status IN ('paid','demo') BEGIN
           INSERT INTO calendar_outbox(booking_id,touched) VALUES(NEW.id,(julianday('now')-2440587.5)*86400) ON CONFLICT(booking_id) DO UPDATE SET revision=revision+1,touched=excluded.touched,error='';
@@ -848,7 +853,7 @@ def protect_posts():
     # Content Studio is retired. Keep existing published media and normal post editing intact.
     if request.path.startswith('/api/admin/content-studio/') or request.path in ('/api/admin/content-studio','/studio-advanced-editor') or request.path.startswith('/static/shotstack-editor/'):
         return error('Not found.',404)
-    if CORE_LAUNCH and not review_request() and (request.path in ('/api/studio/tts','/api/studio/pronunciation','/api/admin/reader/document') or request.path.startswith('/api/admin/calendar/')):
+    if CORE_LAUNCH and not review_request() and request.path=='/api/studio/pronunciation':
         return error('정식 운영 초기에는 이 외부 연동 기능을 잠시 사용할 수 없습니다.',503)
     if request.method=='POST' and (not request.is_json or request.headers.get('X-Booking-Request')!='1'):
         return error('Invalid request.',403)
@@ -969,6 +974,10 @@ def automatic_database_backup():
     if throttled('automatic-backup'): return error('Too many requests.',429)
     try:
         with db(DB) as c: prune_withdrawn(c)
+        try:
+            cache=SpeechCache(DB,SESSION_KEY or app.secret_key)
+            with cache.lock(): cache.prune()
+        except (OSError,SpeechCacheBusy): pass
         result=run_daily_backup(now())
         if result['state']!='busy': safe_calendar_sync(seconds=10)
         return jsonify(result),503 if result['state']=='busy' else 200
@@ -1508,6 +1517,8 @@ def student_withdraw():
         c.execute('DELETE FROM student_calendar_subscriptions WHERE owner=?',(ident,))
         c.execute('DELETE FROM students WHERE id=?',(ident,))
         c.commit()
+    try: SpeechCache(DB,SESSION_KEY or app.secret_key).delete_owner(ident)
+    except OSError: app.logger.warning('Speech cache deletion unavailable.')
     session.clear()
     return jsonify(ok=True,loggedOut=True)
 
@@ -2148,24 +2159,30 @@ def review_policy(name):
     details=''.join('<div><b>'+escape(item['label'])+'</b> '+escape(item['value'])+'</div>' for item in public_business_details())
     notice='' if PUBLIC and POLICY_APPROVED else '<p class="notice">심사용 정책 안내 · 정식 운영 전 검토 및 확정 예정</p>'
     return ('''<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'''+title+''' | Blissful English Studio</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&amp;family=Nanum+Gothic:wght@400;700&amp;family=Noto+Sans+KR:wght@400;500;600;700&amp;display=swap"><style>
-/* Georgia stays regular even inside bold headings, buttons and mixed Korean/English text. */
-*{box-sizing:border-box}body{margin:0;background:#f8f4fb;color:#352b48;font:14px/1.85 Georgia,"Times New Roman","Liberation Serif","Noto Serif","Gowun Dodum","Nanum Gothic","Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif}header img{display:block;width:100%;height:auto}main,footer{max-width:960px;margin:auto;padding:24px}h1{font-family:Georgia,"Times New Roman","Liberation Serif","Noto Serif","Gowun Dodum","Nanum Gothic","Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif;font-size:clamp(28px,4vw,36px);font-weight:400;line-height:1.15;letter-spacing:-1px;margin:14px 0}a{color:#795ca7;text-decoration:none}a:hover{text-decoration:underline}nav{display:flex;gap:20px;flex-wrap:wrap;margin:10px 0 22px}nav a[aria-current]{font-weight:400;text-decoration:underline}.card{background:#fff;border:1px solid #e6dceb;border-radius:16px;padding:28px}.notice{font-size:12px;color:#776b82}.policy{white-space:pre-wrap;overflow-wrap:anywhere;word-break:keep-all;font:inherit;margin:0}footer{border-top:1px solid #e6dceb;font-size:11px;color:#776b82}.details{display:grid;grid-template-columns:1.35fr 1fr 1fr;gap:4px 18px}.details>div{overflow-wrap:anywhere}@media(max-width:620px){main,footer{padding:16px}.card{padding:18px}.details{grid-template-columns:1fr}}
+/* English letters remain regular Georgia; Korean uses Gowun Dodum. */
+*{box-sizing:border-box}body{margin:0;background:#f8f4fb;color:#352b48;font:14px/1.85 "Studio Georgia Latin","Gowun Dodum","Nanum Gothic","Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif}header img{display:block;width:100%;height:auto}main,footer{max-width:960px;margin:auto;padding:24px}h1{font-family:"Studio Georgia Latin","Gowun Dodum","Nanum Gothic","Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif;font-size:clamp(28px,4vw,36px);font-weight:400;line-height:1.15;letter-spacing:-1px;margin:14px 0}a{color:#795ca7;text-decoration:none}a:hover{text-decoration:underline}nav{display:flex;gap:20px;flex-wrap:wrap;margin:10px 0 22px}nav a[aria-current]{font-weight:400;text-decoration:underline}.card{background:#fff;border:1px solid #e6dceb;border-radius:16px;padding:28px}.notice{font-size:12px;color:#776b82}.policy{white-space:pre-wrap;overflow-wrap:anywhere;word-break:keep-all;font:inherit;margin:0}footer{border-top:1px solid #e6dceb;font-size:11px;color:#776b82}.details{display:grid;grid-template-columns:1.35fr 1fr 1fr;gap:4px 18px}.details>div{overflow-wrap:anywhere}@media(max-width:620px){main,footer{padding:16px}.card{padding:18px}.details{grid-template-columns:1fr}}
 </style><style id="blissful-unified-typography">
 /* Site-wide typography. Preserve sizes, spacing, italic and underline, but never bold. */
-:root { --studio-font: Georgia,"Times New Roman","Liberation Serif","Noto Serif","Gowun Dodum","Nanum Gothic","Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif; }
+/* Restrict serif fonts to English letters; Hangul, digits and symbols use Gowun Dodum. */
+@font-face{font-family:"Studio Georgia Latin";src:local("Georgia"),local("Georgia Regular"),local("Libre Baskerville Regular"),local("Libre Baskerville"),local("Noto Serif Regular"),local("Noto Serif"),local("NotoSerif-Regular"),local("Droid Serif"),local("Droid Serif Regular"),local("DroidSerif-Regular"),local("Times New Roman"),local("Liberation Serif");font-style:normal;font-weight:400;unicode-range:U+0041-005A,U+0061-007A,U+00C0-00D6,U+00D8-00F6,U+00F8-024F,U+1E00-1EFF}
+@font-face{font-family:"Studio Georgia Latin";src:local("Georgia Italic"),local("Libre Baskerville Italic"),local("Noto Serif Italic"),local("NotoSerif-Italic"),local("Droid Serif Italic"),local("DroidSerif-Italic"),local("Times New Roman Italic"),local("Liberation Serif Italic");font-style:italic;font-weight:400;unicode-range:U+0041-005A,U+0061-007A,U+00C0-00D6,U+00D8-00F6,U+00F8-024F,U+1E00-1EFF}
+@font-face{font-family:"Studio Georgia Digits";src:local("Georgia"),local("Georgia Regular"),local("Libre Baskerville Regular"),local("Libre Baskerville"),local("Noto Serif Regular"),local("Noto Serif"),local("NotoSerif-Regular"),local("Droid Serif"),local("Droid Serif Regular"),local("DroidSerif-Regular"),local("Times New Roman"),local("Liberation Serif");font-style:normal;font-weight:400;unicode-range:U+0030-0039}
+@font-face{font-family:"Studio Georgia Digits";src:local("Georgia Italic"),local("Libre Baskerville Italic"),local("Noto Serif Italic"),local("NotoSerif-Italic"),local("Droid Serif Italic"),local("DroidSerif-Italic"),local("Times New Roman Italic"),local("Liberation Serif Italic");font-style:italic;font-weight:400;unicode-range:U+0030-0039}
+[data-studio-number-font="english"]{--studio-font:"Studio Georgia Digits","Studio Georgia Latin","Gowun Dodum","Nanum Gothic","Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif}
+:root { --studio-font: "Studio Georgia Latin","Gowun Dodum","Nanum Gothic","Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif; }
 html, body, body *, body *::before, body *::after,
 body *::placeholder, body input::file-selector-button {
   font-family: var(--studio-font) !important;
   font-weight: 400 !important;
   font-synthesis: none !important;
 }
-</style></head><body><header><a href="/"><img src="/static/top-banner.webp" alt="Blissful English Studio"></a></header><main><a href="'''+escape(back,quote=True)+'''">← 이전 화면으로 돌아가기</a><h1>'''+title+'</h1><nav>'+navigation+'</nav>'+notice+'<article class="card"><div class="policy">'+escape(content)+'</div></article></main><footer><div class="details">'+details+'</div><p>Blissful English Studio</p></footer></body></html>')
+</style><script defer src="/static/studio-typography.js"></script></head><body><header><a href="/"><img src="/static/top-banner.webp" alt="Blissful English Studio"></a></header><main><a href="'''+escape(back,quote=True)+'''">← 이전 화면으로 돌아가기</a><h1>'''+title+'</h1><nav>'+navigation+'</nav>'+notice+'<article class="card"><div class="policy">'+escape(content)+'</div></article></main><footer><div class="details">'+details+'</div><p>Blissful English Studio</p></footer></body></html>')
 
 REVIEW_HTML = r'''<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="naver-site-verification" content="93f2ee8e3f5c473a3f549068199b8c0d641fd4d4" /><meta name="viewport" content="width=device-width,initial-scale=1"><title>Blissful English Studio</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&amp;family=Nanum+Gothic:wght@400;700&amp;family=Noto+Sans+KR:wght@400;500;600;700&amp;display=swap"><style>
-/* Georgia stays regular even inside bold headings, buttons and mixed Korean/English text. */
-*{box-sizing:border-box}body{margin:0;background:#f8f4fb;color:#352b48;font:16px/1.65 Georgia,"Times New Roman","Liberation Serif","Noto Serif","Gowun Dodum","Nanum Gothic","Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif}header img{display:block;width:100%;height:auto}main,footer{max-width:1080px;margin:auto;padding:24px}h1,h2{font-family:Georgia,"Times New Roman","Liberation Serif","Noto Serif","Gowun Dodum","Nanum Gothic","Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif;font-weight:400;line-height:1.2}h1{font-size:clamp(30px,4vw,44px);margin:12px 0}h2{font-size:26px;margin:0 0 16px}.intro{margin:12px 0 26px}.card{background:white;border:1px solid #e6dceb;border-radius:16px;padding:24px;margin-bottom:20px}table{width:100%;border-collapse:collapse;text-align:center}th,td{padding:12px 6px;border-bottom:1px solid #eee7f2}th{font-weight:400}tbody tr:nth-child(1) th{background:#fff5df}tbody tr:nth-child(2) th{background:#dcefe8}tbody tr:nth-child(3) th{background:#dceafa}.trial{background:#fff0df;border-radius:12px;padding:14px;margin-top:20px}a{color:#795ca7}small{color:#716780}dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 16px;font-size:14px}dd{margin:0;overflow-wrap:anywhere}dt{font-weight:400}.notice{background:#eee6f5;padding:12px 16px;border-radius:10px;color:#5d4776}footer{border-top:1px solid #e6dceb}nav{display:flex;gap:18px;flex-wrap:wrap;margin:12px 0}@media(max-width:500px){main,footer{padding:16px}.card{padding:16px}th,td{font-size:13px}dl{grid-template-columns:1fr;gap:2px}dd{margin-bottom:8px}}
-.intro>p:not(.notice){font-family:Georgia,"Times New Roman","Liberation Serif","Noto Serif","Gowun Dodum","Nanum Gothic","Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif;font-size:18px;line-height:1.9;word-break:keep-all}
-footer{padding-top:12px;padding-bottom:22px;color:#716780}footer h2{font-size:12px;color:#5d4776;margin:0 0 6px}footer small{font-family:Georgia,"Times New Roman","Liberation Serif","Noto Serif","Gowun Dodum","Nanum Gothic","Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif;font-size:11px;display:block;margin-top:10px}
+/* English letters remain regular Georgia; Korean uses Gowun Dodum. */
+*{box-sizing:border-box}body{margin:0;background:#f8f4fb;color:#352b48;font:16px/1.65 "Studio Georgia Latin","Gowun Dodum","Nanum Gothic","Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif}header img{display:block;width:100%;height:auto}main,footer{max-width:1080px;margin:auto;padding:24px}h1,h2{font-family:"Studio Georgia Latin","Gowun Dodum","Nanum Gothic","Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif;font-weight:400;line-height:1.2}h1{font-size:clamp(30px,4vw,44px);margin:12px 0}h2{font-size:26px;margin:0 0 16px}.intro{margin:12px 0 26px}.card{background:white;border:1px solid #e6dceb;border-radius:16px;padding:24px;margin-bottom:20px}table{width:100%;border-collapse:collapse;text-align:center}th,td{padding:12px 6px;border-bottom:1px solid #eee7f2}th{font-weight:400}tbody tr:nth-child(1) th{background:#fff5df}tbody tr:nth-child(2) th{background:#dcefe8}tbody tr:nth-child(3) th{background:#dceafa}.trial{background:#fff0df;border-radius:12px;padding:14px;margin-top:20px}a{color:#795ca7}small{color:#716780}dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 16px;font-size:14px}dd{margin:0;overflow-wrap:anywhere}dt{font-weight:400}.notice{background:#eee6f5;padding:12px 16px;border-radius:10px;color:#5d4776}footer{border-top:1px solid #e6dceb}nav{display:flex;gap:18px;flex-wrap:wrap;margin:12px 0}@media(max-width:500px){main,footer{padding:16px}.card{padding:16px}th,td{font-size:13px}dl{grid-template-columns:1fr;gap:2px}dd{margin-bottom:8px}}
+.intro>p:not(.notice){font-family:"Studio Georgia Latin","Gowun Dodum","Nanum Gothic","Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif;font-size:18px;line-height:1.9;word-break:keep-all}
+footer{padding-top:12px;padding-bottom:22px;color:#716780}footer h2{font-size:12px;color:#5d4776;margin:0 0 6px}footer small{font-family:"Studio Georgia Latin","Gowun Dodum","Nanum Gothic","Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif;font-size:11px;display:block;margin-top:10px}
 footer dl{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr) minmax(0,1fr);gap:4px 18px;margin:0;font-size:11px;line-height:1.55;align-items:start}
 footer dl>div{display:flex;flex-wrap:wrap;gap:0 5px;min-width:0;max-width:100%;align-items:baseline}
 footer dt{font-weight:400;flex:none}footer dt::after{content:":"}footer dd{margin:0;min-width:0;max-width:100%;overflow-wrap:anywhere;flex:1 1 auto}
@@ -2178,14 +2195,20 @@ footer dl>[data-field="이메일"]{grid-column:3;grid-row:2}
 @media(max-width:600px){footer dl{grid-template-columns:minmax(0,1fr);gap:3px}footer dl>[data-field]{grid-column:1;grid-row:auto}}
 .refund-summary{border-top:1px solid #e6dceb;padding-top:18px;margin-top:18px;font-size:14px}.refund-summary h2{font-size:22px}.refund-summary p{margin:8px 0}</style><style id="blissful-unified-typography">
 /* Site-wide typography. Preserve sizes, spacing, italic and underline, but never bold. */
-:root { --studio-font: Georgia,"Times New Roman","Liberation Serif","Noto Serif","Gowun Dodum","Nanum Gothic","Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif; }
+/* Restrict serif fonts to English letters; Hangul, digits and symbols use Gowun Dodum. */
+@font-face{font-family:"Studio Georgia Latin";src:local("Georgia"),local("Georgia Regular"),local("Libre Baskerville Regular"),local("Libre Baskerville"),local("Noto Serif Regular"),local("Noto Serif"),local("NotoSerif-Regular"),local("Droid Serif"),local("Droid Serif Regular"),local("DroidSerif-Regular"),local("Times New Roman"),local("Liberation Serif");font-style:normal;font-weight:400;unicode-range:U+0041-005A,U+0061-007A,U+00C0-00D6,U+00D8-00F6,U+00F8-024F,U+1E00-1EFF}
+@font-face{font-family:"Studio Georgia Latin";src:local("Georgia Italic"),local("Libre Baskerville Italic"),local("Noto Serif Italic"),local("NotoSerif-Italic"),local("Droid Serif Italic"),local("DroidSerif-Italic"),local("Times New Roman Italic"),local("Liberation Serif Italic");font-style:italic;font-weight:400;unicode-range:U+0041-005A,U+0061-007A,U+00C0-00D6,U+00D8-00F6,U+00F8-024F,U+1E00-1EFF}
+@font-face{font-family:"Studio Georgia Digits";src:local("Georgia"),local("Georgia Regular"),local("Libre Baskerville Regular"),local("Libre Baskerville"),local("Noto Serif Regular"),local("Noto Serif"),local("NotoSerif-Regular"),local("Droid Serif"),local("Droid Serif Regular"),local("DroidSerif-Regular"),local("Times New Roman"),local("Liberation Serif");font-style:normal;font-weight:400;unicode-range:U+0030-0039}
+@font-face{font-family:"Studio Georgia Digits";src:local("Georgia Italic"),local("Libre Baskerville Italic"),local("Noto Serif Italic"),local("NotoSerif-Italic"),local("Droid Serif Italic"),local("DroidSerif-Italic"),local("Times New Roman Italic"),local("Liberation Serif Italic");font-style:italic;font-weight:400;unicode-range:U+0030-0039}
+[data-studio-number-font="english"]{--studio-font:"Studio Georgia Digits","Studio Georgia Latin","Gowun Dodum","Nanum Gothic","Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif}
+:root { --studio-font: "Studio Georgia Latin","Gowun Dodum","Nanum Gothic","Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif; }
 html, body, body *, body *::before, body *::after,
 body *::placeholder, body input::file-selector-button {
   font-family: var(--studio-font) !important;
   font-weight: 400 !important;
   font-synthesis: none !important;
 }
-</style></head><body><header><img src="/static/top-banner.webp" alt="Blissful English Studio"></header><main><div class="intro"><small>BLISSFUL ENGLISH STUDIO</small><h1>Express yourself in English.</h1><p>영어에 자신감을<br>억지로 배우는 영어가 아닌 재미있게 자신을 표현하는 영어.<br>일상 회화부터 비지니스 영어, 오픽, 토익스피킹 까지 자신의 목표에 맞춰 공부해 보세요.</p><p class="notice">정식 오픈 준비 중입니다. 현재 수업 안내와 가격을 확인할 수 있으며, 회원가입·예약·온라인 결제는 아직 공개되지 않았습니다.</p></div><section class="card"><h2>Lesson information · 수업 안내</h2><p>영등포구청역, 방배역 인근 성인 1:1 개인 영어회화. 대면 수업과 온라인 화상 영어회화(Google Meet)를 안내합니다.</p><p>일상 영어회화(English Conversation), 비즈니스 영어 및 비즈니스 회화(Business English), OPIc(오픽), TOEIC Speaking(토익스피킹·토스·토쓰), 영어 원서 읽기 등 개인의 목표에 맞춘 수업입니다.</p><p><a href="/public/about">Karen 강사 소개 및 수업 안내</a></p><p>소그룹 영어회화는 운영 여부를 문의해 주세요.</p><p>수업 장소 및 방식: %%LOCATION%%</p><p>대면 수업 장소는 예약 시 선택할 수 있습니다. 2026년 12월 15일부터 2027년 1월 31일까지는 영등포에서만 대면 수업을 진행합니다. Google Meet 온라인 1:1 수업은 모든 운영시간에 선택할 수 있습니다.</p><p>수업 시간 · 월·화·목 12:00–22:00 · 수·금 14:00–22:00 · 토·일 11:00–22:00</p><p>영등포·방배 대면 수업은 요일별 제한 없이 예약 가능 (2026년 12월 15일~2027년 1월 31일 특별 일정 제외) / 모든 운영일 온라인 가능</p></section><section class="card"><h2>Lesson passes · 수강권 안내</h2><table><thead><tr><th>수업 시간</th><th>4회권</th><th>8회권</th><th>유효기간</th></tr></thead><tbody>%%ROWS%%</tbody></table><div class="trial"><b>50분 체험 수업 · 24,000원</b> — 계정당 1회, 유효기간 3주</div><p><small>모든 금액은 VAT 포함이며 유효기간은 결제 완료일부터 계산합니다.</small></p></section><section class="card"><h2>Booking policy · 예약 안내</h2><p>수업 시작 5시간 전까지 예약, 48시간 전까지 예약 변경이 가능합니다. 48시간 이상 남은 시점에 취소하면 수강권 1회, 48시간 미만 남은 시점에 수업 시작 전 취소하면 25분 수강권은 반환되지 않고, 그 외 수강권은 0.5회가 반환됩니다. No show 또는 수업 시작 이후 취소 시 모든 수강권은 반환되지 않습니다. 관련 법령에 따른 환불 권리는 별도로 적용됩니다.</p><div class="refund-summary"><h2>서비스 이용기간 및 환불·교환 규정</h2><p><b>서비스 이용기간:</b> 결제 완료일부터 정규 4회권 6주, 정규 8회권 10주, 50분 체험 수강권 3주. 유효기간 내 수업 완료. 실물 배송 없음.</p><p><b>환불 기준:</b> 미사용 수강권 전액 환불. 사용 후 실제 결제금액에서 사용분(실제 결제금액 ÷ 구매 횟수 × 사용 횟수)을 차감한 잔액 환불. 별도 위약금 없음. 관련 법령상 더 유리한 환불 기준 우선 적용.</p><p><b>교환:</b> 실물 교환 해당 없음. 미사용 수강권 환불 후 재구매 가능. 변경·환불은 하단 전화번호 또는 이메일로 문의해 주세요.</p><p><b>예약 취소:</b> 시작 48시간 전까지 1회 반환, 시작 전 48시간 미만은 25분 수강권 반환 없음, 그 외 0.5회 반환, 시작 이후·No show 반환 없음. 계약 해지 환불과 별개입니다.</p></div><nav><a href="/review-policy/terms">이용약관</a><a href="/review-policy/privacy">개인정보 처리방침</a><a href="/review-policy/refund">환불규정</a></nav></section></main><footer><h2>Business information · 사업자 정보</h2><dl>%%DETAILS%%</dl><small>Blissful English Studio</small></footer></body></html>'''
+</style><script defer src="/static/studio-typography.js"></script></head><body><header><img src="/static/top-banner.webp" alt="Blissful English Studio"></header><main><div class="intro"><small>BLISSFUL ENGLISH STUDIO</small><h1>Express yourself in English.</h1><p>영어에 자신감을<br>억지로 배우는 영어가 아닌 재미있게 자신을 표현하는 영어.<br>일상 회화부터 비지니스 영어, 오픽, 토익스피킹 까지 자신의 목표에 맞춰 공부해 보세요.</p><p class="notice">정식 오픈 준비 중입니다. 현재 수업 안내와 가격을 확인할 수 있으며, 회원가입·예약·온라인 결제는 아직 공개되지 않았습니다.</p></div><section class="card"><h2>Lesson information · 수업 안내</h2><p>영등포구청역, 방배역 인근 성인 1:1 개인 영어회화. 대면 수업과 온라인 화상 영어회화(Google Meet)를 안내합니다.</p><p>일상 영어회화(English Conversation), 비즈니스 영어 및 비즈니스 회화(Business English), OPIc(오픽), TOEIC Speaking(토익스피킹·토스·토쓰), 영어 원서 읽기 등 개인의 목표에 맞춘 수업입니다.</p><p><a href="/public/about">Karen 강사 소개 및 수업 안내</a></p><p>소그룹 영어회화는 운영 여부를 문의해 주세요.</p><p>수업 장소 및 방식: %%LOCATION%%</p><p>대면 수업 장소는 예약 시 선택할 수 있습니다. 2026년 12월 15일부터 2027년 1월 31일까지는 영등포에서만 대면 수업을 진행합니다. Google Meet 온라인 1:1 수업은 모든 운영시간에 선택할 수 있습니다.</p><p>수업 시간 · 월·화·목 12:00–22:00 · 수·금 14:00–22:00 · 토·일 11:00–22:00</p><p>영등포·방배 대면 수업은 요일별 제한 없이 예약 가능 (2026년 12월 15일~2027년 1월 31일 특별 일정 제외) / 모든 운영일 온라인 가능</p></section><section class="card"><h2>Lesson passes · 수강권 안내</h2><table><thead><tr><th>수업 시간</th><th>4회권</th><th>8회권</th><th>유효기간</th></tr></thead><tbody>%%ROWS%%</tbody></table><div class="trial"><b>50분 체험 수업 · 24,000원</b> — 계정당 1회, 유효기간 3주</div><p><small>모든 금액은 VAT 포함이며 유효기간은 결제 완료일부터 계산합니다.</small></p></section><section class="card"><h2>Booking policy · 예약 안내</h2><p>수업 시작 5시간 전까지 예약, 48시간 전까지 예약 변경이 가능합니다. 48시간 이상 남은 시점에 취소하면 수강권 1회, 48시간 미만 남은 시점에 수업 시작 전 취소하면 25분 수강권은 반환되지 않고, 그 외 수강권은 0.5회가 반환됩니다. No show 또는 수업 시작 이후 취소 시 모든 수강권은 반환되지 않습니다. 관련 법령에 따른 환불 권리는 별도로 적용됩니다.</p><div class="refund-summary"><h2>서비스 이용기간 및 환불·교환 규정</h2><p><b>서비스 이용기간:</b> 결제 완료일부터 정규 4회권 6주, 정규 8회권 10주, 50분 체험 수강권 3주. 유효기간 내 수업 완료. 실물 배송 없음.</p><p><b>환불 기준:</b> 미사용 수강권 전액 환불. 사용 후 실제 결제금액에서 사용분(실제 결제금액 ÷ 구매 횟수 × 사용 횟수)을 차감한 잔액 환불. 별도 위약금 없음. 관련 법령상 더 유리한 환불 기준 우선 적용.</p><p><b>교환:</b> 실물 교환 해당 없음. 미사용 수강권 환불 후 재구매 가능. 변경·환불은 하단 전화번호 또는 이메일로 문의해 주세요.</p><p><b>예약 취소:</b> 시작 48시간 전까지 1회 반환, 시작 전 48시간 미만은 25분 수강권 반환 없음, 그 외 0.5회 반환, 시작 이후·No show 반환 없음. 계약 해지 환불과 별개입니다.</p></div><nav><a href="/review-policy/terms">이용약관</a><a href="/review-policy/privacy">개인정보 처리방침</a><a href="/review-policy/refund">환불규정</a></nav></section></main><footer><h2>Business information · 사업자 정보</h2><dl>%%DETAILS%%</dl><small>Blissful English Studio</small></footer></body></html>'''
 
 @app.get('/api/config')
 def config():
@@ -2527,8 +2550,10 @@ def student_calendar_subscription():
             response=jsonify(path=None)
         else:
             c.execute('INSERT OR IGNORE INTO student_calendar_subscriptions(owner,nonce) VALUES(?,?)',(account['id'],secrets.token_urlsafe(32)))
-            nonce=c.execute('SELECT nonce FROM student_calendar_subscriptions WHERE owner=?',(account['id'],)).fetchone()['nonce']
-            response=jsonify(path='/calendar/subscription/'+nonce+'.'+calendar_subscription_signature(nonce)+'.ics')
+            subscription=c.execute('SELECT nonce,last_fetched FROM student_calendar_subscriptions WHERE owner=?',(account['id'],)).fetchone()
+            nonce=subscription['nonce']
+            path='/calendar/subscription/'+nonce+'.'+calendar_subscription_signature(nonce)+'.ics'
+            response=jsonify(path=path,url=BASE_URL+path,last_fetched=subscription['last_fetched'])
         response.headers['Cache-Control']='private, no-store'
         return response
 
@@ -2541,20 +2566,26 @@ def student_calendar_feed(token):
     with db(DB) as c:
         owner=c.execute("SELECT sc.owner FROM student_calendar_subscriptions sc JOIN students s ON s.id=sc.owner WHERE sc.nonce=? AND s.verified=1 AND substr(s.id,1,11)!='trialguest_'",(nonce,)).fetchone()
         if not owner: abort(404)
-        rows=c.execute("SELECT id,date,start,end,status,created FROM bookings WHERE student_id=? AND status IN ('paid','cancelled','no_show') AND date>=? ORDER BY date,start,id",(owner['owner'],(now().date()-timedelta(days=30)).isoformat())).fetchall()
+        rows=c.execute("""SELECT b.id,b.date,b.start,b.end,b.status,b.created, COALESCE(e.revision,0) AS revision, COALESCE(e.modified,b.created,0) AS modified
+          FROM bookings b LEFT JOIN (SELECT booking_id,COUNT(*) AS revision,MAX(created) AS modified FROM booking_events WHERE student_id=? GROUP BY booking_id) e ON e.booking_id=b.id
+          WHERE b.student_id=? AND b.status IN ('paid','demo','cancelled','no_show') AND b.date>=? ORDER BY b.date,b.start,b.id""",(owner['owner'],owner['owner'],(now().date()-timedelta(days=30)).isoformat())).fetchall()
+        # HEAD checks are not evidence of a calendar actually fetching the feed.
+        if request.method=='GET': c.execute('UPDATE student_calendar_subscriptions SET last_fetched=? WHERE nonce=?',(time.time(),nonce))
         def stamp(day,clock):
-            return datetime.fromisoformat(day+'T'+clock).replace(tzinfo=KST).astimezone(timezone.utc).strftime('%Y%m%dT%H%M%SZ')
-        lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Blissful English Studio//Student calendar//EN','CALSCALE:GREGORIAN','METHOD:PUBLISH','X-WR-CALNAME:Blissful English Studio']
+            return datetime.fromisoformat(day+'T'+clock).strftime('%Y%m%dT%H%M%S')
+        lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Blissful English Studio//Student calendar//EN','CALSCALE:GREGORIAN','METHOD:PUBLISH','X-WR-CALNAME:Blissful English Studio','X-WR-TIMEZONE:Asia/Seoul','REFRESH-INTERVAL;VALUE=DURATION:PT1H','X-PUBLISHED-TTL:PT1H',
+            'BEGIN:VTIMEZONE','TZID:Asia/Seoul','BEGIN:STANDARD','DTSTART:19700101T000000','TZOFFSETFROM:+0900','TZOFFSETTO:+0900','TZNAME:KST','END:STANDARD','END:VTIMEZONE']
         for row in rows:
             try:
                 start=stamp(row['date'],row['start']); end=stamp(row['date'],row['end'])
                 created=datetime.fromtimestamp(row['created'] or 0,timezone.utc).strftime('%Y%m%dT%H%M%SZ')
+                modified=datetime.fromtimestamp(max(row['modified'],row['created'] or 0),timezone.utc).strftime('%Y%m%dT%H%M%SZ')
             except (ValueError,TypeError,OverflowError): continue
             uid=hashlib.sha256(('calendar:'+row['id']).encode()).hexdigest()+'@blissful-studio'
             status='CANCELLED' if row['status'] in ('cancelled','no_show') else 'CONFIRMED'
-            lines.extend(['BEGIN:VEVENT','UID:'+uid,'DTSTAMP:'+created,'DTSTART:'+start,'DTEND:'+end,'SUMMARY:Blissful English Studio - English lesson','STATUS:'+status,'END:VEVENT'])
+            lines.extend(['BEGIN:VEVENT','UID:'+uid,'DTSTAMP:'+modified,'CREATED:'+created,'LAST-MODIFIED:'+modified,'SEQUENCE:'+str(row['revision']),'DTSTART;TZID=Asia/Seoul:'+start,'DTEND;TZID=Asia/Seoul:'+end,'SUMMARY:Blissful English Studio - English lesson','STATUS:'+status,'END:VEVENT'])
         lines.append('END:VCALENDAR')
-        response=Response('\r\n'.join(lines)+'\r\n',mimetype='text/calendar')
+        response=Response('\r\n'.join(lines)+'\r\n',content_type='text/calendar; charset=utf-8')
         response.headers.update({'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex, nofollow','Content-Disposition':'inline; filename="blissful-lessons.ics"'})
         return response
 
@@ -4922,6 +4953,16 @@ def tts_options(x):
     if voice not in TTS_VOICES or age not in TTS_AGES or tone not in TTS_TONES: raise ValueError('Invalid voice settings.')
     return voice,age,tone
 
+TTS_DAILY_TOTAL=306000
+TTS_DAILY_STUDENT=10000
+TTS_MONTHLY_TOTAL=2400000
+# Confirm paid-tier commercial output rights and processing region before public use.
+TTS_PUBLIC_APPROVED=os.environ.get('AZURE_TTS_COMMERCIAL_APPROVED')=='1'
+def tts_public_allowed(): return not PUBLIC or TTS_PUBLIC_APPROVED
+TTS_DAILY_TEACHER=6000
+READER_DAILY_DOCUMENTS=5
+READER_DAILY_ALL_DOCUMENTS=150
+
 def tts_reserve(owner, chars):
     # Combined app-wide daily character ceiling; counts attempted requests too.
     with db() as c:
@@ -4929,7 +4970,9 @@ def tts_reserve(owner, chars):
         c.execute('BEGIN IMMEDIATE'); day=now().date().isoformat()
         total=c.execute('SELECT COALESCE(SUM(chars),0) FROM tts_usage WHERE day=?',(day,)).fetchone()[0]
         own=c.execute('SELECT COALESCE(SUM(chars),0) FROM tts_usage WHERE day=? AND owner=?',(day,owner)).fetchone()[0]
-        if total+chars>12000 or own+chars>(6000 if owner=='teacher' else 3000): raise ValueError('오늘의 음성 생성 한도에 도달했습니다. 기기 음성을 이용하거나 내일 다시 시도해 주세요.')
+        monthly=c.execute('SELECT COALESCE(SUM(chars),0) FROM tts_usage WHERE day LIKE ?',(day[:7]+'-%',)).fetchone()[0]
+        if monthly+chars>TTS_MONTHLY_TOTAL: raise ValueError('이번 달 새 음성 생성 한도에 도달했습니다. 저장된 음성이나 기기 음성을 이용해 주세요.')
+        if total+chars>TTS_DAILY_TOTAL or own+chars>(TTS_DAILY_TEACHER if owner=='teacher' else TTS_DAILY_STUDENT): raise ValueError('오늘의 음성 생성 한도에 도달했습니다. 기기 음성을 이용하거나 내일 다시 시도해 주세요.')
         c.execute('INSERT INTO tts_usage VALUES(?,?,?) ON CONFLICT(owner,day) DO UPDATE SET chars=chars+excluded.chars',(owner,day,chars)); c.commit()
 
 def tts_ssml(text,options):
@@ -5007,16 +5050,64 @@ def student_speech_voice():
         return jsonify(voice=choice)
     except (ValueError,TypeError) as e: return error(str(e),400)
 
+def reader_student_id():
+    if auth() or review_request() or session.get('review_scope'): return None
+    with db() as c:
+        member=student(c)
+        return member['id'] if member and not member['guest_trial'] else None
+
+def reader_usage(c, owner, day):
+    c.execute('CREATE TABLE IF NOT EXISTS tts_usage(owner TEXT,day TEXT,chars INTEGER NOT NULL,PRIMARY KEY(owner,day))')
+    own=c.execute('SELECT COALESCE(SUM(chars),0) FROM tts_usage WHERE day=? AND owner=?',(day,owner)).fetchone()[0]
+    total=c.execute('SELECT COALESCE(SUM(chars),0) FROM tts_usage WHERE day=?',(day,)).fetchone()[0]
+    return own,total
+
+def reader_document_count(c, owner, day):
+    c.execute('CREATE TABLE IF NOT EXISTS reader_document_usage(owner TEXT,day TEXT,requests INTEGER NOT NULL,PRIMARY KEY(owner,day))')
+    own=c.execute('SELECT COALESCE(SUM(requests),0) FROM reader_document_usage WHERE day=? AND owner=?',(day,owner)).fetchone()[0]
+    total=c.execute('SELECT COALESCE(SUM(requests),0) FROM reader_document_usage WHERE day=?',(day,)).fetchone()[0]
+    return own,total
+
+@app.get('/api/student/reader/usage')
+def student_reader_usage():
+    owner=reader_student_id()
+    if not owner: return error('Member sign-in required.',403)
+    day=now().date().isoformat()
+    with db() as c:
+        own,total=reader_usage(c,owner,day)
+        docs,all_docs=reader_document_count(c,owner,day)
+        monthly=c.execute('SELECT COALESCE(SUM(chars),0) FROM tts_usage WHERE day LIKE ?',(day[:7]+'-%',)).fetchone()[0]
+    response=jsonify(day=day,voice_limit=TTS_DAILY_STUDENT,voice_remaining=max(0,min(TTS_DAILY_STUDENT-own,TTS_DAILY_TOTAL-total,TTS_MONTHLY_TOTAL-monthly)),document_limit=READER_DAILY_DOCUMENTS,document_remaining=max(0,min(READER_DAILY_DOCUMENTS-docs,READER_DAILY_ALL_DOCUMENTS-all_docs)),voice_enabled=bool(SPEECH_READY and tts_public_allowed()),document_enabled=True)
+    response.headers['Cache-Control']='private, no-store'
+    return response
+
+def reserve_reader_document(owner):
+    day=now().date().isoformat()
+    with db() as c:
+        c.execute('BEGIN IMMEDIATE')
+        own,total=reader_document_count(c,owner,day)
+        c.execute('DELETE FROM reader_document_usage WHERE day<>?',(day,))
+        if own>=READER_DAILY_DOCUMENTS or total>=READER_DAILY_ALL_DOCUMENTS: return False
+        c.execute('INSERT INTO reader_document_usage VALUES(?,?,1) ON CONFLICT(owner,day) DO UPDATE SET requests=requests+1',(owner,day))
+        c.commit()
+    return True
+
 @app.post('/api/admin/reader/document')
+@app.post('/api/student/reader/document')
 def teacher_reader_upload():
-    if not auth() or review_request() or session.get('review_scope'): return error('Teacher sign-in required.',403)
-    if throttled('teacher-reader-document'): return error('Too many document requests. Try again shortly.',429)
+    student_route=request.path=='/api/student/reader/document'
+    owner=reader_student_id() if student_route else None
+    if (student_route and not owner) or (not student_route and (not auth() or review_request() or session.get('review_scope'))): return error('Sign in first.',403)
+    if throttled('student-reader-document' if student_route else 'teacher-reader-document'): return error('Too many document requests. Try again shortly.',429)
     try:
         x=body(); name=x.get('name'); data=x.get('data'); scan_page=x.get('scan_page')
         if not isinstance(name,str) or len(name)>255 or not isinstance(data,str) or len(data)>2800000: raise ValueError('Invalid document.')
         extension=Path(name).suffix.lower()
         if scan_page is not None and (type(scan_page) is not int or extension!='.pdf'): raise ValueError('Invalid scan page.')
-        pages=teacher_reader_document(base64.b64decode(data,validate=True),extension,scan_page)
+        raw=base64.b64decode(data,validate=True)
+        if not raw or len(raw)>2*1024*1024 or extension not in ('.pdf','.docx','.txt'): raise ValueError('Choose a PDF, DOCX or TXT file of at most 2 MB.')
+        if student_route and not reserve_reader_document(owner): return error('오늘의 문서 읽기 한도에 도달했습니다. 내일 다시 이용해 주세요.',429)
+        pages=teacher_reader_document(raw,extension,scan_page)
         response=jsonify(pages=pages);response.headers['Cache-Control']='private, no-store';return response
     except (ValueError,TypeError,KeyError,UnicodeError,ET.ParseError) as exc:
         return error(str(exc) if isinstance(exc,ValueError) and not isinstance(exc,UnicodeError) else 'Unable to read this document.',400)
@@ -5032,22 +5123,40 @@ def studio_tts():
         member=student(c); teacher=auth()
         if not teacher and (not member or member['guest_trial']): return error('Sign in first.',403)
         owner='teacher' if teacher else member['id']
-    if request.method=='GET': return jsonify(enabled=SPEECH_READY)
-    if not SPEECH_READY: return error('Azure 음성 서비스 준비 중입니다.',503)
-    if throttled('tts'): return error('잠시 후 다시 시도해 주세요.',429)
+    if request.method=='GET': return jsonify(enabled=bool(SPEECH_READY and tts_public_allowed()))
+    if not tts_public_allowed(): return error('Azure 음성 서비스 준비 중입니다. 기기 음성을 이용해 주세요.',503)
     try:
         x=body()
         if x.get('consent') is not True: return error('음성 생성용 문장 전송에 동의해 주세요.',403)
         text=studio_text(x,'text',1200); options=tts_options(x)
         if not teacher and options[0]=='ana': return error('성인 음성을 선택해 주세요.',400)
-        tts_reserve(owner,len(text))
+        cache=SpeechCache(DB,SESSION_KEY or app.secret_key)
+        with cache.lock():
+            cache.prune()
+            key=cache.path(owner,text,options)
+            hit=cache.read(key)
+            if hit is None:
+                if not SPEECH_READY: return error('Azure 음성 서비스 준비 중입니다.',503)
+                if throttled('tts'): return error('잠시 후 다시 시도해 주세요.',429)
+                tts_reserve(owner,sum(2 if '\u3400'<=ch<='\u9fff' or '\U00020000'<=ch<='\U000323af' else 1 for ch in text))
+                raw,words=tts_audio_timed(text,options)
+                raw,mime=compress_speech(raw)
+                # A concurrent withdrawal must not leave a new private audio file.
+                with db() as c:
+                    c.execute('BEGIN IMMEDIATE')
+                    if teacher or c.execute('SELECT 1 FROM students WHERE id=?',(owner,)).fetchone():
+                        try: cache.store(key,raw,words,mime)
+                        except OSError: app.logger.warning('Speech cache write unavailable.')
+                    c.commit()
+            else:
+                raw,words,mime=hit
+        headers={'Cache-Control':'private, no-store','X-Speech-Cache':'hit' if hit is not None else 'miss'}
         if x.get('word_timing') is True:
-            raw,words=tts_audio_timed(text,options)
-            response=jsonify(audio=base64.b64encode(raw).decode('ascii'),words=words)
-            response.headers['Cache-Control']='no-store'
+            response=jsonify(audio=base64.b64encode(raw).decode('ascii'),words=words,mime=mime,cached=hit is not None)
+            response.headers.update(headers)
             return response
-        raw=tts_audio(text,options)
-        return Response(raw,mimetype='audio/wav',headers={'Cache-Control':'no-store'})
+        return Response(raw,mimetype=mime,headers=headers)
+    except SpeechCacheBusy as e: return error(str(e),429)
     except (ValueError,TypeError) as e: return error(str(e),400)
     except RuntimeError as e: return error(str(e) if str(e).startswith('Azure ') else 'Azure 음성 생성에 실패했습니다.',502)
     except (OSError,wave.Error,EOFError): return error('Azure 음성 생성에 실패했습니다. 다시 시도해 주세요.',502)
@@ -5090,19 +5199,52 @@ def assess_pronunciation():
         words=[];tips=[]
         # Only describe target sounds actually returned by Azure, not inferred substitutions.
         phoneme_guides={
-            'θ':'혀끝을 윗니와 아랫니 사이에 살짝 내밀고 성대 울림 없이 공기를 내보내세요 (think).',
-            'ð':'혀끝을 치아 사이에 살짝 두고 성대를 울려 보세요 (this).',
-            'ɹ':'혀끝이 입천장에 닿지 않게 뒤로 살짝 당기세요 (red).',
-            'r':'혀끝이 입천장에 닿지 않게 뒤로 살짝 당기세요 (red).',
-            'l':'혀끝을 윗니 바로 뒤 잇몸에 대고 소리를 내세요 (light).',
-            'v':'윗니를 아랫입술에 가볍게 대고 성대를 울리세요 (very).',
-            'f':'윗니를 아랫입술에 가볍게 대고 바람을 내보내세요 (fine).',
-            'æ':'입을 넓게 벌리고 혀를 앞쪽에 낮게 두세요 (cat).',
-            'ɪ':'혀를 앞쪽에 두되 힘을 빼고 짧게 발음하세요 (sit).',
-            'i':'혀를 앞쪽 위로 올리고 입꼬리를 살짝 당기세요 (see).',
-            'ʃ':'입술을 살짝 둥글게 하고 혀 앞부분을 입천장 쪽에 가까이 두세요 (she).',
-            'z':'혀를 윗잇몸 가까이 두고 공기를 내보내며 성대를 울리세요 (zoo).',
-            's':'혀를 윗잇몸 가까이 두고 성대 울림 없이 공기를 내보내세요 (see).'}
+            'θ':'혀끝을 치아 사이에 살짝 내밀고 목을 울리지 않은 채 바람을 내보내세요. think로 연습하세요.',
+            'ð':'혀끝을 치아 사이에 살짝 두고 목에 손을 대어 울림이 느껴지게 발음하세요. this로 연습하세요.',
+            'ɹ':'혀끝이 입천장에 닿지 않도록 혀를 뒤로 살짝 당기고 입술을 조금 둥글게 하세요. red로 연습하세요.',
+            'r':'혀끝이 입천장에 닿지 않도록 혀를 뒤로 살짝 당기세요. red로 연습하세요.',
+            'l':'혀끝을 윗니 바로 뒤 잇몸에 대고 혀 양옆으로 공기를 보내세요. light로 연습하세요.',
+            'v':'윗니를 아랫입술에 가볍게 대고 목을 울리며 공기를 내보내세요. very로 연습하세요.',
+            'f':'윗니를 아랫입술에 가볍게 대고 목을 울리지 않은 채 바람을 내보내세요. fine으로 연습하세요.',
+            'æ':'턱을 충분히 내리고 혀를 앞쪽에 낮게 두세요. cat과 cut을 번갈아 읽어 보세요.',
+            'ɪ':'혀를 앞쪽 위에 두되 힘을 조금 빼세요. sit과 seat을 번갈아 읽어 차이를 느껴 보세요.',
+            'i':'혀를 앞쪽 위로 올리고 입꼬리를 살짝 당기세요. seat과 sit을 번갈아 읽어 보세요.',
+            'iː':'혀를 앞쪽 위로 올리고 입꼬리를 살짝 당기세요. seat으로 연습하세요.',
+            'ʃ':'입술을 살짝 둥글게 하고 혀 앞부분을 윗잇몸 뒤쪽에 가까이 두세요. she로 연습하세요.',
+            'ʒ':'she의 첫소리와 비슷한 혀 위치에서 목을 울리세요. measure 가운데 소리로 연습하세요.',
+            'z':'혀를 윗잇몸 가까이 두고 공기를 내보내며 목을 울리세요. zoo로 연습하세요.',
+            's':'혀를 윗잇몸 가까이 두고 목을 울리지 않은 채 바람을 내보내세요. see로 연습하세요.',
+            'ə':'턱과 혀에 힘을 빼고 입을 살짝 벌려 짧고 약하게 소리 내세요. about의 첫 음절로 연습하세요.',
+            'ʌ':'턱을 조금 내리고 혀를 입 가운데에 편하게 두세요. cup으로 연습하세요.',
+            'ʊ':'입술을 가볍게 둥글게 하고 혀를 뒤쪽 위로 올리되 힘을 빼세요. book과 boot을 번갈아 읽어 보세요.',
+            'u':'입술을 둥글게 모으고 혀를 위로 올리세요. boot으로 연습하세요.',
+            'uː':'입술을 둥글게 모으고 혀를 위로 올리세요. boot으로 연습하세요.',
+            'ɛ':'입을 적당히 벌리고 혀를 앞쪽 중간 높이에 두세요. bed로 연습하세요.',
+            'ɑ':'턱을 충분히 내리고 혀를 낮게 두세요. father의 첫 모음으로 연습하세요.',
+            'ɔ':'입술을 둥글게 하고 혀를 뒤쪽 중간 높이에 두세요. 이 소리를 구분하는 미국 영어 음성의 caught로 연습하세요.',
+            'ɝ':'혀를 뒤로 당기거나 가운데를 모으되 입천장에 닿지 않게 하세요. bird로 연습하세요.',
+            'ɚ':'혀를 뒤로 살짝 당겨 힘을 뺀 약한 소리를 내세요. teacher의 마지막 음절로 연습하세요.',
+            'eɪ':'혀를 앞쪽 중간 높이에서 위로 움직여 두 모음을 한 음절로 이어 주세요. day로 연습하세요.',
+            'aɪ':'입을 넓게 벌린 뒤 혀를 앞쪽 위로 움직이세요. time으로 연습하세요.',
+            'aʊ':'입을 벌린 상태에서 입술을 둥글게 모으세요. now로 연습하세요.',
+            'oʊ':'입술을 둥글게 하고 모음이 끝날 때 조금 더 모으세요. go로 연습하세요.',
+            'ɔɪ':'입술을 둥글게 했다가 혀를 앞쪽 위로 움직이세요. boy로 연습하세요.',
+            'tʃ':'혀 앞부분으로 공기를 잠깐 막았다가 마찰음과 함께 내보내세요. chair로 연습하세요.',
+            'dʒ':'혀 앞부분으로 공기를 잠깐 막았다가 목을 울리며 내보내세요. job으로 연습하세요.',
+            'ŋ':'혀 뒤쪽을 부드러운 입천장에 붙이고 코로 소리를 내세요. sing 끝에 별도의 g 소리를 덧붙이지 마세요.',
+            'n':'혀끝을 윗니 뒤 잇몸에 대고 코로 소리를 내세요. nice로 연습하세요.',
+            'm':'두 입술을 닫고 코로 소리를 내세요. meet로 연습하세요.',
+            'p':'두 입술을 닫았다가 열어 공기를 내보내세요. pen으로 연습하세요.',
+            'b':'두 입술을 닫았다가 목을 울리며 여세요. Ben으로 연습하세요.',
+            't':'혀끝을 윗니 뒤 잇몸에 대었다가 떼세요. ten으로 연습하세요.',
+            'd':'혀끝을 윗니 뒤 잇몸에 대었다가 목을 울리며 떼세요. den으로 연습하세요.',
+            'k':'혀 뒤쪽을 입천장 뒤에 대었다가 떼며 공기를 내보내세요. key로 연습하세요.',
+            'g':'혀 뒤쪽을 입천장 뒤에 대었다가 목을 울리며 떼세요. go로 연습하세요.',
+            'ɡ':'혀 뒤쪽을 입천장 뒤에 대었다가 목을 울리며 떼세요. go로 연습하세요.',
+            'w':'입술을 둥글게 모았다가 다음 모음으로 빠르게 여세요. wet으로 연습하세요.',
+            'j':'혀를 앞쪽 위로 올린 상태에서 다음 모음으로 빠르게 이동하세요. yes로 연습하세요.',
+            'h':'목에 힘을 주지 말고 다음 모음으로 부드럽게 숨을 내보내세요. hat으로 연습하세요.'}
+
         for w in b.get('Words',[]):
             p=w.get('PronunciationAssessment',w); word=str(w.get('Word',''))[:100]; n=score(p.get('AccuracyScore')); tag=p.get('ErrorType','None')
             phones=[]
@@ -5125,8 +5267,13 @@ def assess_pronunciation():
         pronunciation_words=[w for w in words if w['issue'] not in ('Omission','Insertion')]
         for w in sorted(pronunciation_words,key=lambda z:z['score'] if z['score'] is not None else 100)[:5]:
             if w['phonemes']:
-                symbol=w['phonemes'][0]['sound']; guide=phoneme_guides.get(symbol,'해당 목표 소리를 원어민 예시에서 찾아 천천히 모방하세요.')
-                add_tip(w['word'],f"목표 소리 /{symbol}/: {guide} 소리만 3번 → 단어 3번 → 문장 1번 연습하세요.")
+                for phone in w['phonemes'][:2]:
+                    symbol=phone['sound']
+                    guide=phoneme_guides.get(symbol)
+                    if guide:
+                        add_tip(w['word'],f"연습할 소리 /{symbol}/: {guide} 해당 소리 → 이 단어 → 원래 문장 순서로 따라 읽어 보세요.")
+                    else:
+                        add_tip(w['word'],f"연습할 소리 /{symbol}/: 세부 발음 방법은 확정하기 어렵습니다. 이 단어를 0.75배속으로 듣고 다시 따라 읽어 보세요.")
             else:
                 add_tip(w['word'],'이 단어의 세부 오류는 확정할 수 없습니다. 0.75배속으로 듣고 음절 단위로 3번 따라 읽은 뒤 정상 속도로 문장을 다시 녹음하세요.')
         tips.extend(', '.join(names)+' — '+advice for advice,names in groups.items())
@@ -5139,12 +5286,13 @@ def assess_pronunciation():
 
 
 # Google Calendar: a durable outbox, deterministic event IDs, and best-effort retries.
-GOOGLE_CALENDAR_ID=os.environ.get('GOOGLE_CALENDAR_ID','blissfulstudio190@gmail.com').strip()
+GOOGLE_CALENDAR_ID=os.environ.get('GOOGLE_CALENDAR_ID','').strip()
 GOOGLE_CLIENT_ID=os.environ.get('GOOGLE_CALENDAR_CLIENT_ID','').strip()
 GOOGLE_CLIENT_SECRET=os.environ.get('GOOGLE_CALENDAR_CLIENT_SECRET','').strip()
 GOOGLE_REFRESH_TOKEN=os.environ.get('GOOGLE_CALENDAR_REFRESH_TOKEN','').strip()
 def google_calendar_enabled():
-    return bool(GOOGLE_CALENDAR_ID and GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET and GOOGLE_REFRESH_TOKEN and not CORE_LAUNCH and not STAGING and not REVIEW_MODE and not DEMO)
+    # The teacher's calendar is independent of payment and optional learning integrations.
+    return bool(PUBLIC and GOOGLE_CALENDAR_ID and GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET and GOOGLE_REFRESH_TOKEN and not STAGING and not REVIEW_MODE and not review_request())
 
 def google_access_token():
     data=urlencode({'client_id':GOOGLE_CLIENT_ID,'client_secret':GOOGLE_CLIENT_SECRET,'refresh_token':GOOGLE_REFRESH_TOKEN,'grant_type':'refresh_token'}).encode()
@@ -5193,7 +5341,9 @@ def sync_google_calendar(limit=13,seconds=10):
         if not queue: return {'enabled':True,'synced':0}
         try: token=google_access_token()
         except Exception as e:
-            with db(DB) as c: c.execute("UPDATE calendar_outbox SET error='Google authorization failed' WHERE synced<revision")
+            reason='Google authorization failed (HTTP '+str(e.code)+')' if isinstance(e,HTTPError) else 'Google authorization failed (network/configuration)'
+            with db(DB) as c: c.execute('UPDATE calendar_outbox SET error=? WHERE synced<revision',(reason,))
+            app.logger.warning('Calendar sync: %s',reason)
             return {'enabled':True,'synced':0,'failed':True}
         for item in queue:
             if time.monotonic()>deadline: break
@@ -5201,9 +5351,9 @@ def sync_google_calendar(limit=13,seconds=10):
             with db(DB) as c: r=c.execute('SELECT * FROM bookings WHERE id=?',(ident,)).fetchone()
             try: google_sync_one(token,ident,r)
             except Exception as e:
-                with db(DB) as c: c.execute('UPDATE calendar_outbox SET error=? WHERE booking_id=? AND revision=?',('Google API error '+str(getattr(e,'code','network')),ident,item['revision']))
+                with db(DB) as c: c.execute('UPDATE calendar_outbox SET error=?,touched=? WHERE booking_id=? AND revision=?',('Google API error '+str(getattr(e,'code','network')),time.time(),ident,item['revision']))
                 continue
-            with db(DB) as c: c.execute("UPDATE calendar_outbox SET synced=?,error='' WHERE booking_id=? AND revision=?",(item['revision'],ident,item['revision']))
+            with db(DB) as c: c.execute("UPDATE calendar_outbox SET synced=?,error='',last_synced=? WHERE booking_id=? AND revision=?",(item['revision'],time.time(),ident,item['revision']))
             count+=1
     return {'enabled':True,'synced':count}
 
@@ -5219,7 +5369,11 @@ def admin_calendar_status():
     with db(DB) as c:
         pending=c.execute('SELECT count(*) FROM calendar_outbox WHERE synced<revision').fetchone()[0]
         failed=c.execute("SELECT count(*) FROM calendar_outbox WHERE synced<revision AND error<>''").fetchone()[0]
-    return jsonify(enabled=google_calendar_enabled(),pending=pending,failed=failed)
+        last=c.execute('SELECT MAX(last_synced) FROM calendar_outbox').fetchone()[0]
+        latest_error=c.execute("SELECT error FROM calendar_outbox WHERE synced<revision AND error<>'' ORDER BY touched DESC LIMIT 1").fetchone()
+    configured=bool(GOOGLE_CALENDAR_ID and GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET and GOOGLE_REFRESH_TOKEN)
+    reason='' if google_calendar_enabled() else 'Google 연동 정보가 누락되었습니다.' if not configured else '현재 운영 모드에서는 실제 Google Calendar에 반영하지 않습니다.'
+    return jsonify(enabled=google_calendar_enabled(),configured=configured,pending=pending,failed=failed,last_synced=last,error=latest_error['error'] if latest_error else '',reason=reason)
 
 @app.post('/api/admin/calendar/sync')
 def admin_calendar_sync():
@@ -5227,11 +5381,26 @@ def admin_calendar_sync():
     if throttled('calendar-sync'): return error('Too many requests.',429)
     return jsonify(safe_calendar_sync())
 
+calendar_wakeup=threading.Event()
+
+def calendar_retry_worker():
+    # One lightweight daemon per Render process; file lock serializes actual sync.
+    while True:
+        calendar_wakeup.clear()
+        result=safe_calendar_sync(limit=30,seconds=20)
+        if result.get('failed'):
+            # Avoid hammering Google when credentials or network access fail.
+            time.sleep(60)
+        else:
+            calendar_wakeup.wait(60)
+            time.sleep(1)
+
 @app.after_request
 def calendar_sync_after_booking(resp):
-    if request.method=='POST' and 200<=resp.status_code<300 and request.path in ('/api/book','/api/student/change','/api/admin/booking-change','/api/admin/meeting-link','/api/admin/remove','/api/admin/no-show','/api/studio/action','/api/student/withdraw') and google_calendar_enabled():
-        if request.path!='/api/studio/action' or (request.get_json(silent=True) or {}).get('action')=='manual':
-            safe_calendar_sync(seconds=8)
+    # The DB triggers are authoritative for all booking paths. Wake the worker
+    # on successful writes without delaying the student's response.
+    if request.method=='POST' and 200<=resp.status_code<300 and not session.get('review_scope') and google_calendar_enabled() and request.path in ('/api/book','/api/student/change','/api/admin/booking-change','/api/admin/meeting-link','/api/admin/remove','/api/admin/no-show','/api/studio/action','/api/student/withdraw'):
+        calendar_wakeup.set()
     return resp
 
 # Content Studio: explicitly authorized public-content publishing only.
@@ -5488,5 +5657,11 @@ def admin_database_restore_check():
         app.logger.warning('Isolated restore verification failed')
         return error('Restore verification failed.',503)
 
+
+if os.environ.get('RENDER')=='true' and google_calendar_enabled():
+    threading.Thread(target=calendar_retry_worker,name='calendar-retry',daemon=True).start()
+
+from studio_diary import register_diary
+register_diary(app, db, reader_student_id, now, teacher_allowed=auth)
 
 if __name__=='__main__': app.run(host='127.0.0.1',port=int(os.environ.get('PORT','5000')),debug=False)
