@@ -1,4 +1,6 @@
 import os
+import json
+from io import BytesIO
 import sqlite3
 import tempfile
 import unittest
@@ -60,6 +62,29 @@ class DiaryTests(unittest.TestCase):
         self.assertEqual(self.post(action='save',original='Hello').status_code,200)
         self.assertFalse(self.get().json['ai_enabled'])
         self.assertEqual(self.post(action='correct',consent=True).status_code,503)
+
+    def test_reuses_proofread_settings_and_preserves_original(self):
+        self.post(action='save', original='I has a book.')
+        result = {'status':'completed','output':[{'type':'message','content':[
+            {'type':'output_text','text':json.dumps({'corrected':'I have a book.','feedback':'I와 have를 사용해요.'})}]}]}
+        with patch.dict(os.environ, {'DIARY_AI_APPROVED':'1','OPENAI_API_KEY':'test-key',
+                                     'OPENAI_PROOFREAD_MODEL':'configured-proofread-model'}):
+            with patch('studio_diary.urlopen', return_value=BytesIO(json.dumps(result).encode())) as send:
+                self.assertEqual(self.post(action='correct').status_code,403)
+                self.assertEqual(self.post(action='correct',consent=True).status_code,200)
+                self.assertEqual(self.post(action='correct',consent=True).status_code,200)
+                self.assertEqual(send.call_count,1)
+                req=send.call_args.args[0]
+                self.assertEqual(req.full_url,'https://api.openai.com/v1/responses')
+                payload=json.loads(req.data)
+                self.assertEqual(payload['model'],'configured-proofread-model')
+                self.assertEqual(payload['input'],'I has a book.')
+                self.assertFalse(payload['store'])
+        row=self.get().json['items'][0]
+        self.assertEqual(row['original'],'I has a book.')
+        self.assertEqual(row['corrected'],'I have a book.')
+        self.post(action='save',original='New original.')
+        self.assertEqual(self.get().json['items'][0]['corrected'],'')
 
     def test_save_and_delete(self):
         self.post(action='save',original='Hello')
