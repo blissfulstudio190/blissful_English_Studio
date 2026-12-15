@@ -146,7 +146,7 @@ let bookingSuccessOwner=null;
 function showBookingSuccess(payload,count,wasEdit){
  const dialog=$('#bookingSuccessDialog');
  bookingSuccessOwner=student?.id;
- $('#bookingSuccessTitle').textContent=wasEdit?'예약이 변경되었습니다!':'예약이 완료되었습니다!';
+ $('#bookingSuccessTitle').textContent=wasEdit?'예약이 변경되었습니다!':'영어로 만나요! 예약이 완료되었어요.';
  $('#bookingSuccessDate').textContent=studentDateLabel(payload.date)+' · '+studentTimeRange(payload.start,hm(mins(payload.start)+payload.duration));
  const region=payload.lesson_mode==='online'?'온라인 · Google Meet':locationForDate(payload.date,payload.lesson_location)==='bangbae'?'방배역 대면 수업':'영등포구청역 대면 수업';
  $('#bookingSuccessLesson').textContent=payload.duration+'분 수업 · '+region;
