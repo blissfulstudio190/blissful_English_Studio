@@ -39,7 +39,7 @@ def financial_integrity(c):
     out = {}
     order_cols = columns('pass_orders')
     booking_cols = columns('bookings')
-    if {'paymentKey','status','amount'} <= order_cols:
+    if {'paymentKey','status','amount','quantity','remaining'} <= order_cols:
         out['duplicate_payment_reference'] = count("""SELECT COUNT(*) FROM (
             SELECT paymentKey FROM pass_orders
             WHERE COALESCE(paymentKey,'')<>'' AND amount>0
@@ -156,7 +156,7 @@ def health_diagnostics(c, current, *, latest_backup, backup_configured,
         drill=c.execute('SELECT state,checked_at FROM backup_restore_evidence ORDER BY checked_at DESC LIMIT 1').fetchone()
         age_days=(stamp-drill[1])/86400 if drill else None
         add('restore_drill','Isolated database restore',
-            'not_configured' if not backup_configured and not drill else 'warning' if not drill or age_days>8 else 'critical' if drill[0]=='failed' else 'ok',
+            'not_configured' if not backup_configured and not drill else 'warning' if not drill else 'critical' if drill[0]=='failed' else 'warning' if age_days>8 else 'ok',
             'No recorded restore drill' if not drill else ('Last drill failed' if drill[0]=='failed' else 'Last drill passed')+f' · {max(0,age_days):.1f} days ago; external backup not tested')
     issue_count('payment_review','Unresolved payments older than 30 minutes',unresolved)
     issue_count('receipt_failure','Failed or uncertain cash receipts',failed_receipts)
