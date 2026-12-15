@@ -1561,6 +1561,12 @@ def student_withdraw():
         c.execute('DELETE FROM push_subscriptions WHERE student_id=?',(ident,))
         c.execute('DELETE FROM lesson_note_drafts WHERE owner=?',(ident,))
         c.execute('DELETE FROM student_calendar_subscriptions WHERE owner=?',(ident,))
+        # Remove account-scoped notification content and test entitlements in
+        # the same transaction. Keep accounting records and aggregate usage.
+        c.execute('DELETE FROM content_notification_events WHERE student_id=?',(ident,))
+        c.execute('DELETE FROM site_notification_reads WHERE owner=?',(ident,))
+        c.execute('DELETE FROM site_reminders WHERE owner=?',(ident,))
+        c.execute('DELETE FROM bankapi_test_members WHERE owner=?',(ident,))
         c.execute('DELETE FROM students WHERE id=?',(ident,))
         c.commit()
     try: SpeechCache(DB,SESSION_KEY or app.secret_key).delete_owner(ident)
