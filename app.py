@@ -777,7 +777,8 @@ def signup_verify():
         c.execute('DELETE FROM signup_tokens WHERE digest=?',(r['digest'],))
         c.execute('INSERT INTO signup_tokens(digest,email,expires,issued,verified) VALUES(?,?,?,?,1)',(signup_digest(proof),r['email'],t+1800,t));c.commit()
     session['signup_proof']=proof
-    session['signup_link_digest']=r['digest']
+    if by_code: session.pop('signup_link_digest',None)
+    else: session['signup_link_digest']=r['digest']
     with db() as c: phone_status=signup_phone_status(c)
     return jsonify(email=r['email'],verified=True,phone_verification=phone_status)
 
