@@ -1125,6 +1125,33 @@ class LaunchReadiness(unittest.TestCase):
         with self.studio.db() as c:
             self.assertIsNone(c.execute("SELECT name FROM sqlite_master WHERE name='restore_drill_probe'").fetchone())
 
+    def test_weekly_restore_evidence_and_teacher_access(self):
+        s=self.studio
+        name='blissful-weekly-2026-W50.sqlite3'
+        path=s.backup_directory()/name
+        s.database_snapshot(path)
+        original=path.read_bytes()
+        try:
+            s.verify_weekly_restore(path)
+            with s.db() as c:
+                evidence=c.execute('SELECT state,checked_at FROM backup_restore_evidence WHERE name=?',(name,)).fetchone()
+                self.assertEqual(evidence['state'],'passed')
+                stamp=evidence['checked_at']
+                self.assertIsNone(c.execute("SELECT name FROM sqlite_master WHERE name='restore_drill_probe'").fetchone())
+            with patch.object(s,'isolated_restore_drill',side_effect=AssertionError('Do not repeat successful weekly drill')):
+                s.verify_weekly_restore(path)
+            with s.db() as c:
+                self.assertEqual(c.execute('SELECT checked_at FROM backup_restore_evidence WHERE name=?',(name,)).fetchone()[0],stamp)
+            self.assertEqual(path.read_bytes(),original)
+            self.assertEqual(self.member().get('/api/admin/system-status').status_code,403)
+            response=self.teacher().get('/api/admin/system-status')
+            self.assertEqual(response.status_code,200)
+            self.assertIn('restore_drill',{item['key'] for item in response.json['checks']})
+        finally:
+            with s.db() as c:
+                c.execute('DELETE FROM backup_restore_evidence WHERE name=?',(name,))
+            path.unlink(missing_ok=True)
+
     def test_retained_backup_verification_is_read_only(self):
         s=self.studio
         folder=Path(self.temp.name)
