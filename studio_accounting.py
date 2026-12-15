@@ -96,7 +96,7 @@ def snapshot(c,start,end,current):
     def day(ts): return datetime.fromtimestamp(ts,current.tzinfo).date().isoformat()
     def in_period(s): return start<=s<=end
     def rounded(value): return won(value)
-    orders=[dict(r) for r in c.execute("""SELECT p.id,p.duration,p.quantity,p.remaining,p.amount,p.status,p.created,p.expires_at,
+    orders=[dict(r) for r in c.execute("""SELECT p.id,p.student_id,p.duration,p.quantity,p.remaining,p.amount,p.status,p.created,p.expires_at,
       CASE WHEN COALESCE(p.paymentKey,'')<>'' OR (p.payment_method='bank' AND COALESCE(p.bank_reference,'')<>'') THEN 1 ELSE 0 END has_payment,
       a.paid_at,a.method,a.live,
       (SELECT prior_status FROM pass_refund_events f WHERE f.order_id=p.id AND f.action='hold' ORDER BY f.id DESC LIMIT 1) refund_origin,
@@ -106,13 +106,14 @@ def snapshot(c,start,end,current):
     by_id={r['id']:r for r in orders}
     payments=[]; gross=refund=legacy_gross=legacy_refund=0
     pass_rows=[]; unused=reserved=expired=earned=noshow=minutes=0
-    students=set(); bundles={}; lesson_totals={}; pending=0
+    students=set(); buyers=set(); bundles={}; lesson_totals={}; pending=0
     for r in orders:
         r['source']=order_source(r)
         if r['source'] not in ('live','legacy'): continue
         paid_day=day(r['paid_at'] or r['created'])
         if in_period(paid_day):
             gross+=r['amount']; legacy_gross+=r['amount'] if r['source']=='legacy' else 0
+            buyers.add(r['student_id'])
             payments.append(dict(day=paid_day,kind='purchase',amount=r['amount'],order=r['id'],method=r['method'] or 'Unknown',source=r['source']))
             key=f"{r['duration']} min × {r['quantity']}"
             bundles[key]=bundles.get(key,0)+1
@@ -146,16 +147,24 @@ def snapshot(c,start,end,current):
             else:
                 minutes+=b['duration']
                 if b['student_id']: students.add(b['student_id'])
+    outstanding_minutes=Decimal(0); expiring_minutes=Decimal(0); expiring_value=Decimal(0)
     for r in orders:
         if 'unit' not in r: continue
         active=r['status'] in ('paid','refund_pending')
         remaining=r['unit']*Decimal(str(max(0,r['remaining']))) if active else Decimal(0)
         is_expired=bool(r['expires_at'] and r['expires_at']<current.timestamp())
         if is_expired: expired+=remaining
-        else: unused+=remaining
+        else:
+            unused+=remaining
+            if active and r['quantity']>0:
+                outstanding_minutes+=Decimal(str(max(0,r['remaining'])))*r['duration']
+                if r['expires_at'] and r['expires_at']<=current.timestamp()+7*86400:
+                    expiring_minutes+=Decimal(str(max(0,r['remaining'])))*r['duration']
+                    expiring_value+=remaining
+        if r['unit']>0: outstanding_minutes+=r['reserved']/r['unit']*r['duration']
         reserved+=r['reserved']
         gap=Decimal(r['amount']-r['refunded'])-remaining-r['reserved']-r['earned']
-        pass_rows.append(dict(id=r['id'],name=r['student_name'] or 'Former student',duration=r['duration'],quantity=r['quantity'],remaining=r['remaining'],status=r['status'],source=r['source'],unbooked=rounded(remaining),reserved=rounded(r['reserved']),ended=rounded(r['earned']),expired=is_expired,gap=rounded(gap)))
+        pass_rows.append(dict(id=r['id'],name=r['student_name'] or 'Former student',duration=r['duration'],quantity=r['quantity'],remaining=r['remaining'],status=r['status'],source=r['source'],unbooked=rounded(remaining),reserved=rounded(r['reserved']),ended=rounded(r['earned']),expired=is_expired,expires_at=r['expires_at'],gap=rounded(gap)))
     entries=[dict(r) for r in c.execute("""SELECT id,kind,day,category,description,amount,vat,method,reference,fees,recurring,template_id,receipt_name,voided
       FROM accounting_entries WHERE day BETWEEN ? AND ? ORDER BY day DESC,created DESC""",(start,end))]
     active=[r for r in entries if r['voided'] is None]
@@ -167,8 +176,60 @@ def snapshot(c,start,end,current):
     for row in payments+[dict(day=r['day'],amount=r['amount'] if r['kind']=='sale' else -r['amount'] if r['kind']=='expense' else -r['fees']) for r in active]:
         month=row['day'][:7]; monthly[month]=monthly.get(month,0)+row['amount']
     templates=[dict(r) for r in c.execute("SELECT id,day,category,description,amount,vat,method FROM accounting_entries WHERE kind='expense' AND recurring=1 AND voided IS NULL ORDER BY day DESC")]
-    return dict(start=start,end=end,as_of=current.date().isoformat(),payments=sorted(payments,key=lambda p:p['day'],reverse=True),entries=entries,passes=pass_rows,templates=templates,categories=CATEGORIES,methods=METHODS,
+    # A management view only: cash surplus and delivered lesson value have different bases.
+    teaching_value=earned-noshow
+    outflows=cost+fees
+    performance=dict(paying_students=len(buyers),
+        average_pass_receipts_per_buyer=rounded(Decimal(gross)/len(buyers)) if buyers else None,
+        delivered_value_per_hour=rounded(Decimal(teaching_value)*60/minutes) if minutes else None,
+        delivered_less_recorded_cost_per_hour=rounded(Decimal(teaching_value-outflows)*60/minutes) if minutes else None,
+        cash_surplus_ratio=round((gross-refund+manual-outflows)/(gross-refund+manual)*100,1) if gross-refund+manual>0 else None,
+        outstanding_minutes=round(float(outstanding_minutes),2),
+        expiring_minutes=round(float(expiring_minutes),2),expiring_value=rounded(expiring_value))
+    attention=dict(pass_adjustments=sum(1 for p in pass_rows if abs(p['gap'])>1 and not p['expired']),
+        missing_expense_evidence=sum(1 for e in expenses if not e['receipt_name']),
+        legacy_payments=sum(1 for p in payments if p['source']=='legacy'),
+        pending_refunds=pending)
+    flow={}
+    for p in payments:
+        m=p['day'][:7]; bucket=flow.setdefault(m,dict(receipts=0,refunds=0,expenses=0,fees=0))
+        bucket['receipts' if p['kind']=='purchase' else 'refunds']+=abs(p['amount'])
+    for e in active:
+        bucket=flow.setdefault(e['day'][:7],dict(receipts=0,refunds=0,expenses=0,fees=0))
+        if e['kind']=='sale': bucket['receipts']+=e['amount']
+        elif e['kind']=='expense': bucket['expenses']+=e['amount']
+        elif e['kind']=='settlement': bucket['fees']+=e['fees']
+    return dict(performance=performance,attention=attention,flow=flow,start=start,end=end,as_of=current.date().isoformat(),payments=sorted(payments,key=lambda p:p['day'],reverse=True),entries=entries,passes=pass_rows,templates=templates,categories=CATEGORIES,methods=METHODS,
       totals=dict(gross=gross,refund=refund,legacy_gross=legacy_gross,legacy_refund=legacy_refund,manual_sales=manual,expenses=cost,fees=fees,net_receipts=gross-refund+manual,cash_surplus=gross-refund+manual-cost-fees,
         settlements=sum(r['amount'] for r in settlements),pending_refunds=pending,unused=rounded(unused),reserved=rounded(reserved),expired=rounded(expired),ended=rounded(earned),noshow=rounded(noshow),teaching_minutes=minutes,students=len(students),
         output_vat_recorded=sum(r['vat'] or 0 for r in sales),input_vat_recorded=sum(r['vat'] or 0 for r in expenses),unknown_vat=sum(r['vat'] is None for r in expenses+sales)),
       bundles=bundles,expense_categories=expense_categories,monthly=monthly)
+
+
+def control_exceptions(c, current):
+    """All outstanding local exceptions, independent of selected accounting dates."""
+    count=lambda sql,args=():c.execute(sql,args).fetchone()[0]
+    return dict(
+        pending_bank=count("SELECT COUNT(*) FROM pass_orders WHERE status='bank_pending'"),
+        payment_review=count("SELECT COUNT(*) FROM pass_orders WHERE status IN ('processing','review')"),
+        orphan_payments=count("SELECT COUNT(*) FROM accounting_payments a LEFT JOIN pass_orders p ON p.id=a.order_id WHERE p.id IS NULL"),
+        missing_payment_ledger=count("""SELECT COUNT(*) FROM pass_orders p LEFT JOIN accounting_payments a ON a.order_id=p.id
+            WHERE p.status IN ('paid','refund_pending','refunded') AND p.amount>0 AND a.order_id IS NULL
+            AND (COALESCE(p.paymentKey,'')<>'' OR (p.payment_method='bank' AND COALESCE(p.bank_reference,'')<>''))"""),
+        invalid_pass_balances=count("SELECT COUNT(*) FROM pass_orders WHERE remaining<0 OR remaining>quantity"),
+        pending_receipts=count("SELECT COUNT(*) FROM bank_cash_receipts WHERE status IN ('queued','submitting','PENDING') OR cancel_status IN ('queued','submitting','PENDING')"),
+        failed_receipts=count("SELECT COUNT(*) FROM bank_cash_receipts WHERE status IN ('FAILED','uncertain') OR cancel_status IN ('FAILED','uncertain')"))
+
+
+def monthly_comparison(c, month, current, report):
+    """Compare same elapsed days for current month; complete periods for prior months."""
+    selected=date.fromisoformat(month+'-01')
+    if selected>current.date().replace(day=1) or selected==date.min:
+        return None
+    prior=selected-timedelta(days=1)
+    prior_start=prior.replace(day=1)
+    partial=selected==current.date().replace(day=1)
+    end=prior.replace(day=min(current.day,prior.day)) if partial else prior
+    previous=snapshot(c,prior_start.isoformat(),end.isoformat(),current)
+    keys=('net_receipts','cash_surplus','expenses','fees','ended','refund')
+    return dict(start=previous['start'],end=previous['end'],partial=partial,totals={k:previous['totals'][k] for k in keys})
