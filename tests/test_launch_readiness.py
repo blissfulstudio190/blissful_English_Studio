@@ -564,7 +564,18 @@ class LaunchReadiness(unittest.TestCase):
             self.assertNotEqual(browser.data,shortcut.data)
             with Image.open(io.BytesIO(browser.data)) as icon:
                 self.assertEqual(icon.size,(192,192))
+                rgb=icon.convert('RGB')
+                self.assertEqual(rgb.getpixel((0,0)),(238,230,245))
+                self.assertIn((104,70,135),set(rgb.getdata()))
+                favicon=client.get('/favicon.ico')
+                with Image.open(io.BytesIO(favicon.data)) as ico:
+                    self.assertEqual(ico.ico.getimage((192,192)).convert('RGB').tobytes(),rgb.tobytes())
             self.assertEqual(client.get('/apple-touch-icon.png').data,client.get('/blissful-studio-icon-180.png').data)
+            launcher=client.get('/home-screen').get_data(as_text=True)
+            self.assertIn('<link rel="icon" type="image/png" sizes="192x192" href="/blissful-studio-icon-192.png">',launcher)
+            self.assertNotIn('href="/blissful-bookmark-icon.png"',launcher[:2048])
+            manifest=client.get('/blissful-studio.webmanifest').json
+            self.assertTrue(all(i['src'].startswith('/blissful-studio-icon-') for i in manifest['icons']))
         with patch.multiple(s,STAGING=True,REVIEW_MODE=False):
             self.assertEqual(client.get('/blissful-bookmark-icon.png').status_code,401)
             response=client.get('/blissful-studio-icon-192.png')
