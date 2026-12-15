@@ -47,6 +47,11 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('입금 후에는 입금 완료 버튼을 눌러 주세요.',page)
         self.assertIn('bank-received-feedback',page)
         self.assertIn("async function checkBankOrderPayment(order)",page)
+        self.assertIn('setInterval(pollBankOrderPayment,2000)',page)
+        self.assertIn("api('student/bank-order/status?id='+encodeURIComponent(ref.id))",page)
+        self.assertIn('bank-received-dots',page)
+        self.assertIn('@keyframes bank-received-pulse',page)
+        self.assertIn('prefers-reduced-motion:reduce',page)
         self.assertIn("await loadPasses();",page)
 
     def test_compact_student_management_navigation(self):
