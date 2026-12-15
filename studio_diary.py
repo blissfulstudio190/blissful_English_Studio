@@ -5,6 +5,7 @@ import re
 import hashlib
 import uuid
 import base64
+import wave
 from io import BytesIO
 from PIL import Image, ImageOps
 from urllib.request import Request, urlopen
@@ -53,6 +54,15 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
             AFTER DELETE ON private_diary BEGIN
             DELETE FROM diary_images WHERE scope='student' AND owner=OLD.owner AND day=OLD.day;
             END""")
+        c.execute("""CREATE TABLE IF NOT EXISTS diary_recordings (
+            id TEXT PRIMARY KEY, owner TEXT NOT NULL, day TEXT NOT NULL,
+            reference TEXT NOT NULL, audio BLOB NOT NULL, created TEXT NOT NULL)""")
+        c.execute("CREATE INDEX IF NOT EXISTS diary_recordings_owner ON diary_recordings(owner,day,created)")
+        c.execute("""CREATE TRIGGER IF NOT EXISTS diary_recordings_student_deleted
+            AFTER DELETE ON students BEGIN DELETE FROM diary_recordings WHERE owner=OLD.id; END""")
+        c.execute("""CREATE TRIGGER IF NOT EXISTS diary_recordings_entry_deleted
+            AFTER DELETE ON private_diary BEGIN
+            DELETE FROM diary_recordings WHERE owner=OLD.owner AND day=OLD.day; END""")
         c.execute("""CREATE TABLE IF NOT EXISTS diary_comments (
             id TEXT PRIMARY KEY, post_owner TEXT NOT NULL, day TEXT NOT NULL,
             author TEXT NOT NULL, text TEXT NOT NULL, created TEXT NOT NULL)""")
@@ -478,6 +488,68 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
             c.commit()
             return reply(ok=True,**teacher_topic(c,day))
 
+    @app.route('/api/student/diary/recordings',methods=['GET','POST'])
+    def diary_recordings():
+        owner=member_id()
+        if not owner:
+            return reply(403,error='회원 로그인 후 이용해 주세요.')
+        data=request.get_json(silent=True) if request.method=='POST' else request.args
+        if not hasattr(data,'get'):
+            return reply(400,error='잘못된 요청입니다.')
+        day=data.get('day','')
+        if not valid_day(day) or day>now().date().isoformat():
+            return reply(400,error='날짜를 확인해 주세요.')
+        with db() as c:
+            schema(c)
+            if request.method=='POST':
+                c.execute('BEGIN IMMEDIATE')
+                if not c.execute('SELECT 1 FROM private_diary WHERE owner=? AND day=?',(owner,day)).fetchone():
+                    return reply(404,error='일기를 먼저 저장해 주세요.')
+                action=data.get('action')
+                if action=='delete':
+                    ident=data.get('id')
+                    if not isinstance(ident,str):
+                        return reply(400,error='녹음을 확인해 주세요.')
+                    if not c.execute('DELETE FROM diary_recordings WHERE id=? AND owner=? AND day=?',(ident,owner,day)).rowcount:
+                        return reply(404,error='녹음을 찾을 수 없습니다.')
+                elif action=='save':
+                    if data.get('consent') is not True:
+                        return reply(403,error='개인 녹음 저장에 동의해 주세요.')
+                    reference=data.get('reference')
+                    encoded=data.get('audio')
+                    if not isinstance(reference,str) or not 1<=len(reference)<=500 or not isinstance(encoded,str) or len(encoded)>1300000:
+                        return reply(400,error='녹음 또는 연습 문장을 확인해 주세요.')
+                    try:
+                        raw=base64.b64decode(encoded,validate=True)
+                        with wave.open(BytesIO(raw),'rb') as wav:
+                            frames=wav.getnframes()
+                            if wav.getparams()[:3]!=(1,2,16000) or not 0<frames<=480000 or len(wav.readframes(frames))!=frames*2 or len(raw)>960044:
+                                raise ValueError()
+                    except (ValueError,EOFError,wave.Error):
+                        return reply(400,error='30초 이하의 녹음을 저장해 주세요.')
+                    if c.execute('SELECT COUNT(*) FROM diary_recordings WHERE owner=? AND day=?',(owner,day)).fetchone()[0]>=5:
+                        return reply(409,error='일기당 녹음 5개까지 저장할 수 있어요. 이전 녹음을 삭제해 주세요.')
+                    if c.execute('SELECT COALESCE(SUM(length(audio)),0) FROM diary_recordings WHERE owner=?',(owner,)).fetchone()[0]+len(raw)>50*1024*1024:
+                        return reply(409,error='녹음 저장 용량을 초과했어요. 이전 녹음을 삭제해 주세요.')
+                    c.execute('INSERT INTO diary_recordings VALUES(?,?,?,?,?,?)',(uuid.uuid4().hex,owner,day,reference,raw,now().isoformat()))
+                else:
+                    return reply(400,error='잘못된 요청입니다.')
+                c.commit()
+            rows=c.execute('SELECT id,reference,created FROM diary_recordings WHERE owner=? AND day=? ORDER BY created DESC,id DESC',(owner,day)).fetchall()
+            return reply(items=[dict(r) for r in rows])
+
+    @app.get('/api/student/diary/recordings/audio')
+    def diary_recording_audio():
+        owner=member_id()
+        if not owner:
+            return reply(403,error='회원 로그인 후 이용해 주세요.')
+        with db() as c:
+            schema(c)
+            row=c.execute('SELECT audio FROM diary_recordings WHERE owner=? AND id=?',(owner,request.args.get('id',''))).fetchone()
+            if not row:
+                return reply(404,error='녹음을 찾을 수 없습니다.')
+            return Response(row['audio'],mimetype='audio/wav',headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'})
+
     @app.route('/api/student/diary', methods=['GET', 'POST'])
     def private_diary():
         owner = member_id()
@@ -505,6 +577,9 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
                 items=[]
                 for row in rows:
                     item=dict(row)
+                    topic=topic_for(c,item['day'])
+                    item['topic_title']=topic['topic'] if topic else ''
+                    item['recording_count']=c.execute('SELECT COUNT(*) FROM diary_recordings WHERE owner=? AND day=?',(owner,item['day'])).fetchone()[0]
                     if image_exists(c,'student',owner,item['day']):
                         item['image_url']='/api/student/diary/image?day='+item['day']
                         item['image_position']=stored_image_position(c,'student',owner,item['day'])
