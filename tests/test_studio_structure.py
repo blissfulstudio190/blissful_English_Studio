@@ -8,6 +8,16 @@ from studio_markup import clean_rich
 from studio_documents import teacher_reader_document
 
 class StudioStructure(unittest.TestCase):
+    def test_toofish_matches_favbread_feed_structure(self):
+        page=load_studio_page()
+        daily=page.split('id="dailyBeatitudes">',1)[1].split('id="board">',1)[0]
+        self.assertIn('<div class="hero"><div class="community-page-heading">',daily)
+        self.assertLess(daily.index('Toofish</span>'),daily.index('id="dailyFeed"'))
+        self.assertIn('<div class="month"><h2>게시글</h2>',daily)
+        self.assertIn('id="dailyRefresh"',daily)
+        self.assertIn('id="dailyCount" aria-live="polite" hidden',daily)
+        self.assertIn("$('#dailyRefresh').onclick=()=>loadDaily()",page)
+
     def test_community_brand_refresh(self):
         page=load_studio_page()
         for label in ('Toofish','Favbread','일상에 스며드는 영어의 즐거움','배움을 나누고 성장을 기록하는 공간','함께한 시간, 마음에 남은 이야기'):
