@@ -5213,7 +5213,7 @@ def assess_pronunciation():
 
 
 # Google Calendar: a durable outbox, deterministic event IDs, and best-effort retries.
-GOOGLE_CALENDAR_ID=os.environ.get('GOOGLE_CALENDAR_ID','blissfulstudio190@gmail.com').strip()
+GOOGLE_CALENDAR_ID=os.environ.get('GOOGLE_CALENDAR_ID','').strip()
 GOOGLE_CLIENT_ID=os.environ.get('GOOGLE_CALENDAR_CLIENT_ID','').strip()
 GOOGLE_CLIENT_SECRET=os.environ.get('GOOGLE_CALENDAR_CLIENT_SECRET','').strip()
 GOOGLE_REFRESH_TOKEN=os.environ.get('GOOGLE_CALENDAR_REFRESH_TOKEN','').strip()
@@ -5299,7 +5299,8 @@ def admin_calendar_status():
         last=c.execute('SELECT MAX(last_synced) FROM calendar_outbox').fetchone()[0]
         latest_error=c.execute("SELECT error FROM calendar_outbox WHERE synced<revision AND error<>'' ORDER BY touched DESC LIMIT 1").fetchone()
     configured=bool(GOOGLE_CALENDAR_ID and GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET and GOOGLE_REFRESH_TOKEN)
-    return jsonify(enabled=google_calendar_enabled(),configured=configured,pending=pending,failed=failed,last_synced=last,error=latest_error['error'] if latest_error else '',reason='' if google_calendar_enabled() else '운영 모드 또는 Google 인증 설정을 확인해 주세요.')
+    reason='' if google_calendar_enabled() else 'Google 연동 정보가 누락되었습니다.' if not configured else '현재 운영 모드에서는 실제 Google Calendar에 반영하지 않습니다.'
+    return jsonify(enabled=google_calendar_enabled(),configured=configured,pending=pending,failed=failed,last_synced=last,error=latest_error['error'] if latest_error else '',reason=reason)
 
 @app.post('/api/admin/calendar/sync')
 def admin_calendar_sync():
@@ -5313,14 +5314,19 @@ def calendar_retry_worker():
     # One lightweight daemon per Render process; file lock serializes actual sync.
     while True:
         calendar_wakeup.clear()
-        safe_calendar_sync(limit=30,seconds=20)
-        calendar_wakeup.wait(60)
+        result=safe_calendar_sync(limit=30,seconds=20)
+        if result.get('failed'):
+            # Avoid hammering Google when credentials or network access fail.
+            time.sleep(60)
+        else:
+            calendar_wakeup.wait(60)
+            time.sleep(1)
 
 @app.after_request
 def calendar_sync_after_booking(resp):
     # The DB triggers are authoritative for all booking paths. Wake the worker
     # on successful writes without delaying the student's response.
-    if request.method=='POST' and 200<=resp.status_code<300 and not session.get('review_scope') and google_calendar_enabled():
+    if request.method=='POST' and 200<=resp.status_code<300 and not session.get('review_scope') and google_calendar_enabled() and request.path in ('/api/book','/api/student/change','/api/admin/booking-change','/api/admin/meeting-link','/api/admin/remove','/api/admin/no-show','/api/studio/action','/api/student/withdraw'):
         calendar_wakeup.set()
     return resp
 
