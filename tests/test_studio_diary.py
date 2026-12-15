@@ -138,24 +138,35 @@ class DiaryTests(unittest.TestCase):
         self.assertEqual(self.client.post(path,json=dict(payload,action='delete'),headers=teacher_headers).status_code,200)
         self.assertIsNone(self.client.get(student_path,headers=student_headers).json['topic'])
 
-    def test_sharing_scope_and_no_private_feedback_in_feed(self):
+    def test_only_after_edit_is_shared_and_visibility_is_revocable(self):
         feed='/api/diary/community'
-        self.assertEqual(self.post(action='save',original='Private diary').status_code,200)
+        self.assertEqual(self.post(action='save',original='Before edit private').status_code,200)
         self.assertEqual(self.get().json['items'][0]['visibility'],'private')
         self.assertEqual(self.client.get(feed).json['items'],[])
-        self.assertEqual(self.post(action='save',original='Public diary',visibility='public').status_code,403)
-        self.assertEqual(self.post(action='save',original='Public diary',visibility='public',share_consent=True).status_code,200)
-        self.assertEqual(self.post('bob',action='save',original='Members diary',visibility='member_only',share_consent=True).status_code,200)
+        self.assertEqual(self.post(action='save',original='Before edit public',visibility='public').status_code,403)
+        self.assertEqual(self.post(action='save',original='Before edit public',visibility='public',share_consent=True).status_code,200)
+        self.assertEqual(self.post('bob',action='save',original='Before edit members',visibility='member_only',share_consent=True).status_code,200)
+        self.assertEqual(self.client.get(feed).json['items'],[])
+        self.assertEqual(self.client.get(feed,headers={'X-Test-Member':'alice'}).json['items'],[])
         with self.db() as c:
-            c.execute("UPDATE private_diary SET corrected='PRIVATE CORRECTION',feedback='PRIVATE FEEDBACK'")
+            c.execute("UPDATE private_diary SET corrected='After edit public',feedback='PRIVATE FEEDBACK' WHERE owner='alice'")
+            c.execute("UPDATE private_diary SET corrected='After edit members',feedback='PRIVATE FEEDBACK' WHERE owner='bob'")
+        own=self.get().json['items'][0]
+        self.assertEqual(own['original'],'Before edit public')
+        self.assertEqual(own['corrected'],'After edit public')
         guest=self.client.get(feed)
         self.assertEqual(guest.headers['Cache-Control'],'private, no-store')
-        self.assertEqual([x['original'] for x in guest.json['items']],['Public diary'])
+        self.assertEqual([x['corrected'] for x in guest.json['items']],['After edit public'])
         member=self.client.get(feed,headers={'X-Test-Member':'alice'}).json['items']
-        self.assertEqual({x['original'] for x in member},{'Public diary','Members diary'})
+        self.assertEqual({x['corrected'] for x in member},{'After edit public','After edit members'})
         for item in member:
-            self.assertEqual(set(item),{'day','original','visibility','shared_at'})
-        self.assertEqual(self.post(action='save',original='Public diary',visibility='private').status_code,200)
+            self.assertEqual(set(item),{'day','corrected','visibility','shared_at'})
+        self.assertEqual(self.post(action='save',original='Before edit public revised',visibility='public',share_consent=True).status_code,200)
+        self.assertEqual(self.client.get(feed).json['items'],[])
+        with self.db() as c:
+            c.execute("UPDATE private_diary SET corrected='After edit revised' WHERE owner='alice'")
+        self.assertEqual(self.post(action='save',original='Before edit public revised',visibility='private').status_code,200)
+        self.assertEqual(self.get().json['items'][0]['corrected'],'After edit revised')
         self.assertEqual(self.client.get(feed).json['items'],[])
         self.assertEqual(self.post('bob',action='delete').status_code,200)
         self.assertEqual(self.client.get(feed,headers={'X-Test-Member':'alice'}).json['items'],[])
