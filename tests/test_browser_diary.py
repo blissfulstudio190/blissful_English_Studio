@@ -30,6 +30,9 @@ class BrowserDiary(unittest.TestCase):
                     };
                     window.confirm=()=>true;
                 """)
+                learning=(ROOT/'frontend/js/learning-tools.js').read_text()
+                bands=learning[learning.index('function pronunciationBand('):learning.index('function groupedPronunciationTips(')]
+                page.add_script_tag(content=bands)
                 page.add_script_tag(content=(ROOT/'frontend/js/student-diary.js').read_text())
                 page.get_by_role('button',name='My Diary',exact=True).click()
                 editor=page.get_by_role('textbox',name='영어 일기')
@@ -44,15 +47,18 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.get_by_text('I have a book.',exact=True)).to_have_count(0)
                 page.get_by_role('textbox',name='받아쓰기 답안').fill('I HAVE a book!')
                 page.get_by_role('button',name='피드백 보기').click()
+                expect(page.get_by_role('heading',name='Excellent!',exact=True)).to_be_visible()
                 expect(page.get_by_text('잘 들으셨어요! 들은 단어를 모두 옮겨 적었어요.',exact=True)).to_be_visible()
                 page.get_by_role('button',name='다시 연습').click()
                 page.get_by_role('textbox',name='받아쓰기 답안').fill('I have book')
                 page.get_by_role('button',name='피드백 보기').click()
+                expect(page.get_by_role('heading',name='Good effort!',exact=True)).to_be_visible()
                 expect(page.get_by_text('놓친 단어: a',exact=True)).to_be_visible()
                 expect(page.get_by_text('단어 기준 정확도',exact=False)).to_have_count(0)
                 page.get_by_role('button',name='다시 연습').click()
                 page.get_by_role('textbox',name='받아쓰기 답안').fill('I has a book today')
                 page.get_by_role('button',name='피드백 보기').click()
+                expect(page.get_by_role('heading',name='Needs more practice',exact=True)).to_be_visible()
                 expect(page.get_by_text('다시 들어볼 표현: has → have',exact=True)).to_be_visible()
                 expect(page.get_by_text('원문에 없는 단어: today',exact=True)).to_be_visible()
                 page.get_by_role('button',name='돌아가기').click()
