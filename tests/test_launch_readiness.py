@@ -50,6 +50,36 @@ class LaunchReadiness(unittest.TestCase):
     def post(self, client, path, data):
         return client.post(path, json=data, headers={'X-Booking-Request':'1'})
 
+    def test_signup_phone_independent_of_email(self):
+        studio=self.studio
+        client=studio.app.test_client()
+        other=studio.app.test_client()
+        phone='01000009371'
+        email='phone-first-regression@example.invalid'
+        fields=dict(phone=phone,consent=True,policy_version=studio.POLICY_VERSION,purpose='signup')
+        signup=dict(phone=phone,email=email,name='Regression',english_first_name='Phonefirst',english_last_name='Tester',
+                    birth_date='1990-01-01',password='Z7!qT9fL2s',consent='on',policy_version=studio.POLICY_VERSION)
+        with patch.object(studio,'GUEST_TRIAL_ENABLED',True), patch.object(studio,'SIGNUP_PHONE_VERIFICATION_REQUIRED',True), patch.object(studio,'MAIL_READY',True), patch.object(studio,'deliver_email',return_value=True) as mail, patch.object(studio,'send_solapi_sms',return_value=True) as sms:
+            self.assertEqual(self.post(client,'/api/guest-trial/send',fields).status_code,200)
+            code=sms.call_args.args[1]
+            self.assertEqual(self.post(other,'/api/student/signup-phone-verify',dict(fields,code=code)).status_code,403)
+            self.assertEqual(self.post(client,'/api/student/signup-phone-verify',dict(fields,code=code)).status_code,200)
+            status=client.get('/api/student/signup-status').get_json()
+            self.assertFalse(status['verified'])
+            self.assertEqual(status['phone_verification']['phone'],studio.trial_phone(phone))
+            self.assertEqual(self.post(client,'/api/student/register',signup).get_json()['field'],'email_verification')
+            self.assertEqual(self.post(client,'/api/student/signup-email',dict(email=email)).status_code,200)
+            import re
+            email_code=re.search(r'이메일 인증번호: ([0-9]{6})',mail.call_args.args[0].get_content()).group(1)
+            verified=self.post(client,'/api/student/signup-verify',dict(email=email,code=email_code))
+            self.assertEqual(verified.status_code,200)
+            self.assertEqual(verified.get_json()['phone_verification']['phone'],studio.trial_phone(phone))
+            self.assertEqual(self.post(client,'/api/student/register',dict(signup,phone='01000009372')).get_json()['field'],'code')
+            completed=self.post(client,'/api/student/register',signup)
+            self.assertEqual(completed.status_code,200,completed.get_json())
+            self.assertTrue(completed.get_json()['student']['phone_verified'])
+            self.assertIsNone(client.get('/api/student/signup-status').get_json()['phone_verification'])
+
     def bank_relay(self, deposits=()):
         return self.studio.app.test_client().post('/api/internal/bankapi/preview',json={'operation':'reconcile','deposits':list(deposits)},headers={'X-Booking-Request':'1','Authorization':'Bearer '+'a'*64})
 
