@@ -744,3 +744,27 @@ button.compact-action,.bank-depositor-edit button{min-height:32px!important;heig
 #about #aboutInformation .about-price-actions>button:is([hidden],.hidden){display:none!important}
 @media(max-width:560px){#about #aboutInformation .about-price-actions>button{flex:1 1 0;min-width:0}#about #aboutInformation .about-trial-offer{padding:10px 12px}}
 </style>
+
+<style id="launch-polish-dec15">
+#account #guestIntro .trial-account-actions #heroRegister,#account #guestIntro .trial-account-actions #heroSignIn{min-height:40px!important;flex-direction:row;gap:0}
+#about .teacher-intro{padding:clamp(12px,2vw,24px)!important}
+#about .teacher-intro>.hero{margin:0 0 12px!important;padding:0!important}
+#about .teacher-layout{display:grid!important;grid-template-columns:minmax(0,0.85fr) minmax(0,1.15fr)!important;gap:clamp(14px,3vw,32px)!important;align-items:center!important}
+#about .teacher-welcome,#about .teacher-copy{min-width:0!important;width:100%!important;margin:0!important;padding:0!important}
+#about .teacher-welcome .teacher-portrait{margin:0 auto!important;width:100%!important;max-width:400px!important}
+#about .teacher-welcome .teacher-portrait img{display:block;width:100%!important;height:auto!important;max-width:100%!important;object-fit:contain}
+#about .teacher-copy h2{margin:0 0 10px;font-size:clamp(19px,2.5vw,27px);line-height:1.35}
+#about .studio-about-copy p{margin:0 0 10px;line-height:1.65;overflow-wrap:break-word}
+#about .studio-about-copy br{display:none}
+#guestTrialForm #guestTrialFocusField{display:flex!important;flex-direction:column;align-items:stretch;gap:6px;min-width:0;width:100%}
+#guestTrialForm #guestTrialFocusField textarea{display:block;box-sizing:border-box;width:100%;min-width:0;max-width:100%;min-height:44px;padding:10px 12px;border:1px solid var(--line,#ded6e5);border-radius:8px;background:#fff;color:inherit;font:inherit;line-height:1.5;resize:vertical}
+#guestTrialForm #guestTrialFocusField textarea:focus{outline:2px solid #a598b8;outline-offset:1px}
+#studentProgress .journey-top-grid{align-items:stretch}
+#studentProgress .journey-top-grid #learningGarden{height:100%;box-sizing:border-box;align-self:stretch;align-items:center}
+#studentProgress .journey-top-grid .progress-next{height:100%;box-sizing:border-box;display:flex;flex-direction:column;justify-content:center}
+#studentProgress .journey-next-row:last-child{border-bottom:0!important;box-shadow:none!important}
+#studentProgress #progressNext{border-bottom:0!important}
+#studentProgress #progressCalendar:empty{display:none!important}
+@media(max-width:600px){#about .teacher-layout{grid-template-columns:minmax(0,1fr)!important;gap:12px!important}#about .teacher-welcome .teacher-portrait{max-width:300px!important}#about .teacher-copy{padding:0 2px!important}}
+@media(max-width:760px){#studentProgress .journey-top-grid #learningGarden,#studentProgress .journey-top-grid .progress-next{height:auto}}
+</style>
