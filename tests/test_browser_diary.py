@@ -188,6 +188,15 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.get_by_text('I met a friend today.',exact=True)).to_be_visible()
                 expect(page.locator('.diary-reading-section')).to_be_visible()
                 expect(page.locator('.diary-shadowing-section')).to_be_visible()
+                reader_card=page.locator('.diary-reading-section')
+                shadow_card=page.locator('.diary-shadowing-section')
+                for card in (reader_card,shadow_card):
+                    self.assertEqual(card.evaluate("e=>getComputedStyle(e).borderTopStyle"),'solid')
+                    self.assertEqual(card.evaluate("e=>getComputedStyle(e).borderRadius"),'10px')
+                self.assertNotEqual(reader_card.evaluate("e=>getComputedStyle(e).backgroundColor"),
+                                    shadow_card.evaluate("e=>getComputedStyle(e).backgroundColor"))
+                self.assertGreaterEqual(shadow_card.bounding_box()['y'],
+                                        reader_card.bounding_box()['y']+reader_card.bounding_box()['height']+7)
                 page.get_by_role('textbox',name='Title (Topic)').fill('A happy moment')
                 editor.fill('I has a book.')
                 self.assertEqual(page.evaluate('practiceCalls.at(-1)[1]'),'I has a book.')
