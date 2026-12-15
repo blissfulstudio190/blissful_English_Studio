@@ -7,6 +7,53 @@ ROOT=Path(__file__).resolve().parents[1]
 
 
 class BrowserDiary(unittest.TestCase):
+    def test_teacher_material_sidebar_and_attachment_study(self):
+        import re
+        source = (ROOT / 'static/index.html').read_text(encoding='utf-8')
+        layers = re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', source)
+        styles = ''.join((ROOT / path).read_text(encoding='utf-8') for path in layers)
+        markup = """<main class="wrap"><section id="adminMaterialsPage">
+        <div class="teacher-split"><aside class="card teacher-list-pane">
+        <input id="adminMaterialsSearch"><div id="adminMaterialsList">
+        <button class="teacher-list-row">Transcript</button></div></aside>
+        <article class="card teacher-detail-pane"><div id="adminMaterialPreview"></div>
+        <form id="materialNoteForm" class="hidden"></form></article></div></section></main>"""
+        js = (ROOT / 'frontend/js/teacher-workspace.js').read_text(encoding='utf-8')
+        helpers = js[js.index('function mountTeacherMaterialStudy('):js.index('function editTeacherMaterial(')]
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True, args=['--no-sandbox'])
+            try:
+                for width in (1280, 390):
+                    page = browser.new_page(viewport={'width': width, 'height': 800})
+                    page.set_content(styles + markup)
+                    page.add_script_tag(content="""const $=s=>document.querySelector(s);
+                    const make=(tag,cls='',txt='')=>{const e=document.createElement(tag);e.className=cls;e.textContent=txt;return e};
+                    const button=(t,c,fn)=>{const e=make('button',c,t);e.onclick=fn;return e};
+                    const qaIdentity=()=> 'teacher'; const qaTimestamp=()=> 'Now';
+                    let materialPageOwner='student-a',materialPageSelected='material-a',materialEditing=false,materialPageNotes=[];
+                    const disposeInlineStudy=()=>{}; const renderRich=(e,t)=>{e.textContent=t||''};
+                    const attachButton=()=>make('button','secondary','Download');
+                    const paintMaterialStudentNotes=()=>{};
+                    const openReadAloud=(title,text,parent)=>parent.append(make('div','read-inline','Reader: '+text));
+                    const openPractice=(title,text,ex,paragraph,shadow,parent)=>{if(shadow)parent.append(make('div','shadow-inline','Shadowing: '+text))};
+                    const api=async(path,payload)=>({pages:[{page:1,text:'Practice this transcript.',source:'text'}]});""")
+                    page.add_script_tag(content=helpers)
+                    page.evaluate("""showTeacherMaterial({id:'material-a',title:'Transcript',text:'',attachment:{name:'sample.txt',data:'dGVzdA=='}})""")
+                    expect(page.get_by_text('Reader: Practice this transcript.')).to_be_visible()
+                    expect(page.get_by_text('Shadowing: Practice this transcript.')).to_be_visible()
+                    expect(page.locator('#materialNoteForm')).to_be_hidden()
+                    sidebar = page.locator('.teacher-list-pane').bounding_box()
+                    detail = page.locator('.teacher-detail-pane').bounding_box()
+                    if width == 1280:
+                        self.assertLessEqual(sidebar['width'], 301)
+                        self.assertGreater(detail['width'], sidebar['width'] * 2)
+                    else:
+                        self.assertAlmostEqual(sidebar['width'], detail['width'], delta=2)
+                        self.assertGreater(detail['y'], sidebar['y'])
+                    page.close()
+            finally:
+                browser.close()
+
     def test_shared_surface_system_desktop_and_mobile(self):
         # Load the same style layers as the real page, without needing any production data.
         import re

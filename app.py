@@ -5386,8 +5386,9 @@ def studio_tts():
 def assess_pronunciation():
     if review_request(): return error('Unavailable in review mode.',403)
     with db() as c:
-        a=student(c)
-        if not a or a['guest_trial'] or auth(): return error('Member sign-in required.',403)
+        teacher=auth(); a=student(c)
+        if not teacher and (not a or a['guest_trial']): return error('Member sign-in required.',403)
+        owner='teacher' if teacher else a['id']
         if request.method=='GET': return jsonify(enabled=bool(SPEECH_READY and pronunciation_allowed()),processing_location=speech_processing_location())
         if not SPEECH_READY or not pronunciation_allowed(): return error('발음 평가 서비스 준비 중입니다.',503)
         try:
@@ -5404,9 +5405,9 @@ def assess_pronunciation():
         c.execute('BEGIN IMMEDIATE')
         stamp=now().date().isoformat()
         c.execute('CREATE TABLE IF NOT EXISTS speech_daily(owner TEXT, day TEXT, uses INTEGER NOT NULL, PRIMARY KEY(owner,day))')
-        r=c.execute('SELECT uses FROM speech_daily WHERE owner=? AND day=?',(a['id'],stamp)).fetchone()
+        r=c.execute('SELECT uses FROM speech_daily WHERE owner=? AND day=?',(owner,stamp)).fetchone()
         if r and r['uses']>=5: return error('오늘의 발음 평가 5회를 모두 사용했습니다.',429)
-        c.execute('INSERT INTO speech_daily VALUES(?,?,1) ON CONFLICT(owner,day) DO UPDATE SET uses=uses+1',(a['id'],stamp));c.commit()
+        c.execute('INSERT INTO speech_daily VALUES(?,?,1) ON CONFLICT(owner,day) DO UPDATE SET uses=uses+1',(owner,stamp));c.commit()
     params={'ReferenceText':reference,'GradingSystem':'HundredMark','Granularity':'Phoneme','PhonemeAlphabet':'IPA','Dimension':'Comprehensive','EnableMiscue':True,'EnableProsodyAssessment':False}
     req=Request('https://'+SPEECH_REGION+'.stt.speech.microsoft.com/speech/recognition/conversation/cognitiveservices/v1?language=en-US&format=detailed',data=audio,headers={'Ocp-Apim-Subscription-Key':SPEECH_KEY,'Content-Type':'audio/wav; codecs=audio/pcm; samplerate=16000','Pronunciation-Assessment':base64.b64encode(json.dumps(params).encode()).decode(),'Accept':'application/json'},method='POST')
     try:
