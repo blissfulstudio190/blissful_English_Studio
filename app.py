@@ -2436,7 +2436,7 @@ def purchase():
         if bank and not 1<=len(depositor)<=60: return error('입금자명을 입력해 주세요.')
         n=int(x.get('duration',0)); q=int(x.get('quantity',0))
         test_pass=x.get('bank_test_pass') is True
-        if test_pass and (not bank or (n,q)!=(25,4)): return error('테스트 수강권을 확인해 주세요.')
+        if test_pass and (not bank or n not in (25,50,100) or q!=4): return error('테스트 수강권을 확인해 주세요.')
         if (n,q) not in BUNDLE_PRICES: return error('수강권을 선택해 주세요.')
         with db() as c:
             account=student(c)
