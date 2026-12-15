@@ -5,7 +5,7 @@ import os
 import time
 
 INTRO_START = date(2026, 12, 15)
-INTRO_END = date(2027, 1, 15)  # Exclusive, Korean calendar dates.
+INTRO_END = date(2027, 2, 1)  # Exclusive, Korean calendar dates.
 
 def learning_intro_active(day):
     return INTRO_START <= day < INTRO_END
