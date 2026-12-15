@@ -57,6 +57,7 @@ class BrowserDiary(unittest.TestCase):
                 page.get_by_role('button',name='굵게',exact=True).click()
                 expect(editor.locator('b,strong,[style*="font-weight"]')).to_have_count(1)
                 expect(page.get_by_text('자동 저장됨',exact=True)).to_be_visible()
+                page.wait_for_function("items[0]?.rich?.[0]?.includes('<b>') || items[0]?.rich?.[0]?.includes('<strong>') || items[0]?.rich?.[0]?.includes('font-weight')")
                 self.assertIn('I has a book.',page.evaluate('items[0].rich[0]'))
                 for label in ['글꼴','글자 크기','기울임','글자색','형광펜']:
                     expect(page.get_by_label(label,exact=True)).to_be_visible()
