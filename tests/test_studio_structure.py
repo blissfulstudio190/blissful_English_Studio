@@ -92,6 +92,12 @@ class StudioStructure(unittest.TestCase):
     def test_bank_payment_confirmation_layout(self):
         page=load_studio_page()
         self.assertIn('id="cartBankGuide"',page)
+        self.assertIn('id="checkoutExistingBankOrder" hidden',page)
+        self.assertIn('function checkoutPendingBankOrder()',page)
+        self.assertIn("passOrdersOwner===student.id?passOrders.find(o=>o.payment_method==='bank'&&o.status==='bank_pending')",page)
+        self.assertIn("button('주문 변경 요청','secondary'",page)
+        self.assertIn('await requestBankOrderCancellation(order)',page)
+        self.assertIn('현재 장바구니는 유지됩니다.',page)
         self.assertIn('id="bank-received-readable-layout"',page)
         self.assertIn("$('#cartNext').textContent='구매하기';",page)
         self.assertIn('id="cartNext" type="button">구매하기</button>',page)
