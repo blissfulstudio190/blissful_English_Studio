@@ -207,6 +207,8 @@ def init_schema(database):
     c.execute('''CREATE TABLE IF NOT EXISTS bookings(id TEXT PRIMARY KEY,date TEXT NOT NULL,start TEXT NOT NULL,end TEXT NOT NULL,duration INTEGER,amount INTEGER,name TEXT,email TEXT,phone TEXT,focus TEXT,reason TEXT,status TEXT NOT NULL,expires REAL,customerKey TEXT,paymentKey TEXT,created REAL)''')
     c.execute('CREATE INDEX IF NOT EXISTS by_date ON bookings(date,status)')
     c.execute('CREATE TABLE IF NOT EXISTS students(id TEXT PRIMARY KEY,name TEXT NOT NULL,email TEXT UNIQUE NOT NULL,phone TEXT,password_hash TEXT NOT NULL,created REAL NOT NULL)')
+    if 'enrollment_status' not in {r['name'] for r in c.execute('PRAGMA table_info(students)')}:
+        c.execute("ALTER TABLE students ADD COLUMN enrollment_status TEXT NOT NULL DEFAULT 'active' CHECK(enrollment_status IN ('active','inactive','withdrawn'))")
     c.execute("CREATE TABLE IF NOT EXISTS student_invitations(student_id TEXT PRIMARY KEY,email TEXT NOT NULL COLLATE NOCASE UNIQUE,created REAL NOT NULL,sent_at REAL,activated_at REAL,delivery_state TEXT NOT NULL DEFAULT 'sending')")
     c.execute("CREATE TRIGGER IF NOT EXISTS student_invitation_deleted AFTER DELETE ON students BEGIN DELETE FROM student_invitations WHERE student_id=OLD.id; END")
     if 'student_id' not in [r['name'] for r in c.execute('PRAGMA table_info(bookings)')]: c.execute('ALTER TABLE bookings ADD COLUMN student_id TEXT')
@@ -3841,7 +3843,7 @@ def studio_workspace():
                             if key not in r: r[key]=source.get(key)
                     else: r['studio_video']=False
                 else: r['studio_video']=False
-        return jsonify(items=items,students=[dict(r) for r in c.execute('SELECT id,name,CASE WHEN email LIKE \'%@invite.blissful.invalid\' THEN COALESCE((SELECT NULLIF(i.email,students.email) FROM student_invitations i WHERE i.student_id=students.id AND i.activated_at IS NULL),\'\') ELSE COALESCE(guest_contact_email,email) END AS email,phone,created,birth_date,username,english_first_name,english_last_name,english_middle_initial,guest_focus,COALESCE(english_display_name(english_first_name,english_last_name,english_middle_initial),username,board_public_id(id)) AS public_id,avatar,(SELECT created FROM student_invitations i WHERE i.student_id=students.id) AS invited_at,(SELECT sent_at FROM student_invitations i WHERE i.student_id=students.id) AS invitation_sent_at,(SELECT delivery_state FROM student_invitations i WHERE i.student_id=students.id) AS invitation_delivery,(SELECT activated_at FROM student_invitations i WHERE i.student_id=students.id) AS invitation_activated_at,EXISTS(SELECT 1 FROM student_invitations i WHERE i.student_id=students.id AND i.activated_at IS NULL) AS invited_pending FROM students ORDER BY name')] if teacher else [],adjustments=[dict(r) for r in c.execute('SELECT * FROM pass_adjustments ORDER BY created DESC')] if teacher else [],code=referral_code(c,a['id']) if a else None)
+        return jsonify(items=items,students=[dict(r) for r in c.execute('SELECT id,name,CASE WHEN email LIKE \'%@invite.blissful.invalid\' THEN COALESCE((SELECT NULLIF(i.email,students.email) FROM student_invitations i WHERE i.student_id=students.id AND i.activated_at IS NULL),\'\') ELSE COALESCE(guest_contact_email,email) END AS email,phone,created,birth_date,username,english_first_name,english_last_name,english_middle_initial,guest_focus,COALESCE(english_display_name(english_first_name,english_last_name,english_middle_initial),username,board_public_id(id)) AS public_id,avatar,(SELECT created FROM student_invitations i WHERE i.student_id=students.id) AS invited_at,(SELECT sent_at FROM student_invitations i WHERE i.student_id=students.id) AS invitation_sent_at,(SELECT delivery_state FROM student_invitations i WHERE i.student_id=students.id) AS invitation_delivery,(SELECT activated_at FROM student_invitations i WHERE i.student_id=students.id) AS invitation_activated_at,EXISTS(SELECT 1 FROM student_invitations i WHERE i.student_id=students.id AND i.activated_at IS NULL) AS invited_pending,enrollment_status FROM students ORDER BY name')] if teacher else [],adjustments=[dict(r) for r in c.execute('SELECT * FROM pass_adjustments ORDER BY created DESC')] if teacher else [],code=referral_code(c,a['id']) if a else None)
 
 @app.post('/api/admin/private-student')
 def admin_private_student():
@@ -3927,6 +3929,19 @@ def admin_account_invitation():
         if not delivered: return error('Email delivery could not be confirmed. Check the mail service before retrying.',502)
         return jsonify(ok=True,student_id=ident)
     except (ValueError,TypeError): return error('Check the recipient name and email.')
+
+@app.post('/api/admin/student-enrollment-status')
+def admin_student_enrollment_status():
+    """Reversible teacher-side enrollment classification, not account deletion."""
+    if not auth(): return error('Teacher access required.',403)
+    x=body()
+    ident=x.get('student_id'); status=x.get('enrollment_status')
+    if not isinstance(ident,str) or not ident or not isinstance(status,str) or status not in ('active','inactive','withdrawn'):
+        return error('Invalid student or enrollment status.')
+    with db() as c:
+        result=c.execute('UPDATE students SET enrollment_status=? WHERE id=?',(status,ident))
+        if not result.rowcount: return error('Student not found.',404)
+    return jsonify(ok=True,enrollment_status=status)
 
 @app.post('/api/admin/student-birth-date')
 def admin_student_birth_date():
