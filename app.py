@@ -511,11 +511,12 @@ def send_solapi_sms(phone, code):
 
 @app.post('/api/guest-trial/send')
 def guest_trial_send():
-    if not GUEST_TRIAL_ENABLED or review_request(): return error('휴대폰 인증 서비스 준비 중입니다.',503)
-    if auth(): return error('먼저 로그아웃해 주세요.',403)
+    if not GUEST_TRIAL_ENABLED or review_request() or session.get('review_scope'): return error('휴대폰 인증 서비스 준비 중입니다.',503)
     if throttled('guest_sms'): return error('잠시 후 다시 시도해 주세요.',429)
     try:
         x=body(); phone=trial_phone(x.get('phone','')); purpose=x.get('purpose','guest'); challenge=secrets.token_hex(24)
+        # Signup proofs are browser-bound and do not authenticate or change the current account.
+        if auth() and purpose!='signup': return error('먼저 로그아웃해 주세요.',403)
         with db() as c:
             account=student(c)
             if purpose=='signup':
@@ -524,7 +525,6 @@ def guest_trial_send():
                 if registered_member_phone(c,phone):
                     return jsonify(error=SIGNUP_PHONE_TAKEN,field='phone'),409
             if purpose=='guest' and session.get('student_id'): return error('먼저 로그아웃해 주세요.',403)
-            if purpose=='signup' and session.get('student_id'): return error('먼저 로그아웃해 주세요.',403)
             if purpose=='member' and (not account or account['guest_trial']): return error('회원 로그인 후 이용해 주세요.',403)
             if purpose not in ('guest','signup','member'): return error('Invalid request.')
             binding=account['id'] if purpose=='member' else (challenge if purpose=='signup' else '')
@@ -1102,7 +1102,7 @@ def claim_verified_phone(c, ident, phone, name, email):
 def signup_phone_status(c):
     # The signed anonymous browser session binds the challenge independently of email.
     ch=session.get('trial_challenge') or {}
-    if not GUEST_TRIAL_ENABLED or review_request() or session.get('student_id') or auth():
+    if not GUEST_TRIAL_ENABLED or review_request() or session.get('review_scope'):
         return None
     if ch.get('purpose')!='signup' or not ch.get('id') or ch.get('binding')!=ch.get('id') or ch.get('version')!=POLICY_VERSION or ch.get('verified') is not True:
         return None
@@ -1115,7 +1115,7 @@ def signup_phone_status(c):
 def signup_phone_verify():
     # Verify without consuming the challenge. Registration rechecks and consumes it
     # in the same transaction that creates the account and claims the verified phone.
-    if auth() or review_request() or session.get('student_id'):
+    if review_request() or session.get('review_scope'):
         return error('회원가입 화면에서 이용해 주세요.',403)
     if throttled('signup_phone_verify'):
         return error('잠시 후 다시 시도해 주세요.',429)
