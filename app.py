@@ -3843,11 +3843,64 @@ def studio_workspace():
                 else: r['studio_video']=False
         return jsonify(items=items,students=[dict(r) for r in c.execute('SELECT id,name,CASE WHEN email LIKE \'%@invite.blissful.invalid\' THEN COALESCE((SELECT NULLIF(i.email,students.email) FROM student_invitations i WHERE i.student_id=students.id AND i.activated_at IS NULL),\'\') ELSE COALESCE(guest_contact_email,email) END AS email,phone,created,birth_date,username,english_first_name,english_last_name,english_middle_initial,guest_focus,COALESCE(english_display_name(english_first_name,english_last_name,english_middle_initial),username,board_public_id(id)) AS public_id,avatar,(SELECT created FROM student_invitations i WHERE i.student_id=students.id) AS invited_at,(SELECT sent_at FROM student_invitations i WHERE i.student_id=students.id) AS invitation_sent_at,(SELECT delivery_state FROM student_invitations i WHERE i.student_id=students.id) AS invitation_delivery,(SELECT activated_at FROM student_invitations i WHERE i.student_id=students.id) AS invitation_activated_at,EXISTS(SELECT 1 FROM student_invitations i WHERE i.student_id=students.id AND i.activated_at IS NULL) AS invited_pending FROM students ORDER BY name')] if teacher else [],adjustments=[dict(r) for r in c.execute('SELECT * FROM pass_adjustments ORDER BY created DESC')] if teacher else [],code=referral_code(c,a['id']) if a else None)
 
+def merge_private_student_records(c, source, target):
+    """Move teacher-created records into a verified member, in the caller's transaction."""
+    old, new = source['id'], target['id']
+    if old == new:
+        raise ValueError('같은 프로필은 병합할 수 없습니다.')
+    if c.execute("SELECT 1 FROM pass_orders WHERE student_id=? AND status IN ('pending','bank_pending','processing','review','refund_pending')",(old,)).fetchone() or c.execute("SELECT 1 FROM bookings WHERE student_id=? AND status IN ('pending','processing','review')",(old,)).fetchone():
+        raise ValueError('처리 중인 결제 또는 예약을 먼저 정리해 주세요.')
+    if c.execute("SELECT 1 FROM lesson_note_drafts a JOIN lesson_note_drafts b ON a.booking=b.booking WHERE a.owner=? AND b.owner=?",(old,new)).fetchone():
+        raise ValueError('양쪽에 같은 수업일지 초안이 있습니다. 먼저 초안을 저장해 주세요.')
+    # Keep both accounts' records, original IDs, dates, pass balances and visibility kinds.
+    # Never replace the member's credentials or silently discard a conflicting record.
+    tables = {
+        'pass_orders':'student_id', 'pass_adjustments':'student_id',
+        'booking_events':'student_id', 'studio_items':'owner',
+        'lesson_note_drafts':'owner', 'teacher_notice_events':'owner',
+        'content_notification_events':'student_id', 'site_reminders':'owner',
+        'site_notification_reads':'owner', 'learning_garden':'owner',
+        'learning_garden_cycles':'owner', 'referral_codes':'student_id',
+        'board_posts':'author_id', 'board_comments':'student_id',
+        'board_comment_likes':'student_id', 'board_scrap_events':'student_id',
+        'post_thanks':'student_id',
+    }
+    existing={r['name'] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    for table,column in tables.items():
+        if table in existing:
+            c.execute(f'UPDATE "{table}" SET "{column}"=? WHERE "{column}"=?',(new,old))
+    c.execute('UPDATE bookings SET student_id=?,name=?,email=?,phone=? WHERE student_id=?',(new,target['name'],target['email'],target['phone'],old))
+    for item in studio_read(c,'referral'):
+        if item.get('referrer')==old:
+            if item['owner']==new:
+                raise ValueError('추천 기록이 충돌합니다. 병합할 수 없습니다.')
+            payload={k:v for k,v in item.items() if k not in ('id','kind','owner','created')}
+            payload['referrer']=new
+            studio_save(c,'referral',item['owner'],payload,item['id'])
+    if len(studio_read(c,'referral',new))>1:
+        raise ValueError('양쪽에 추천 기록이 있습니다. 병합할 수 없습니다.')
+    if not target['birth_date'] and source['birth_date']:
+        c.execute('UPDATE students SET birth_date=? WHERE id=?',(source['birth_date'],new))
+    # A private placeholder never has an authenticated session. Revoke any obsolete tokens.
+    for table,column in (('account_tokens','student_id'),('student_remember_sessions','student_id'),('student_invitations','student_id')):
+        c.execute(f'DELETE FROM "{table}" WHERE "{column}"=?',(old,))
+    # If future features add another owner table, fail closed rather than deleting its records.
+    owner_columns={'owner','student_id','author_id','post_owner','author','referrer'}
+    for table in existing-{'students'}:
+        quoted='"'+table.replace('"','""')+'"'
+        for column in {r['name'] for r in c.execute('PRAGMA table_info('+quoted+')')} & owner_columns:
+            if c.execute('SELECT 1 FROM '+quoted+' WHERE "'+column+'"=? LIMIT 1',(old,)).fetchone():
+                raise ValueError('별도 연결이 필요한 기록이 있어 병합하지 않았습니다.')
+    c.execute('DELETE FROM students WHERE id=?',(old,))
+    app.logger.info('Teacher merged private student profile %s into %s',old,new)
+
+
 @app.post('/api/admin/private-student')
 def admin_private_student():
     """Teacher-only placeholder; verified signup claims the same student ID."""
     if not auth(): return error('Teacher access required.',403)
     if review_request() or STAGING or REVIEW_MODE: return error('Private profiles require the live teacher workspace.',403)
+    action='create'
     try:
         x=body(); action=x.get('action','create')
         email=studio_text(x,'email',200,required=False).lower()
@@ -3855,7 +3908,8 @@ def admin_private_student():
             return error('올바른 이메일 주소를 입력해 주세요.')
         if email and x.get('confirmed') is not True:
             return error('학생 본인의 이메일인지 확인해 주세요.')
-        if action not in ('create','link'): return error('Invalid action.')
+        if action not in ('create','link','merge'): return error('Invalid action.')
+        if action=='merge' and (not email or x.get('confirmed') is not True): return error('병합할 회원 이메일을 확인해 주세요.')
         with db() as c:
             c.execute('BEGIN IMMEDIATE')
             if action=='create':
@@ -3869,8 +3923,19 @@ def admin_private_student():
                 if not row: return error('가입 전 선생님 전용 프로필만 연결할 수 있습니다.',409)
             placeholder=ident+'@invite.blissful.invalid'
             if email:
-                if c.execute('SELECT 1 FROM students WHERE email=? COLLATE NOCASE',(email,)).fetchone():
-                    return error('이미 가입된 이메일입니다. 기존 회원 기록과의 병합은 별도 확인이 필요합니다.',409)
+                member=c.execute('SELECT * FROM students WHERE email=? COLLATE NOCASE',(email,)).fetchone()
+                if member:
+                    if action=='create' or not member['verified'] or member['id'].startswith('trialguest_') or member['id']=='toss_review_student_v1':
+                        return error('인증된 기존 회원 계정만 연결할 수 있습니다.',409)
+                    if action=='link':
+                        return jsonify(ok=True,merge_required=True,target={'id':member['id'],'name':member['name'],'email':member['email'],'phone':member['phone'] or ''})
+                    if x.get('target_id')!=member['id'] or x.get('merge_confirmed') is not True:
+                        return error('병합할 회원을 다시 확인해 주세요.',409)
+                    source=c.execute('SELECT * FROM students WHERE id=?',(ident,)).fetchone()
+                    merge_private_student_records(c,source,member)
+                    c.commit()
+                    return jsonify(ok=True,merged=True,student_id=member['id'])
+                if action=='merge': return error('기존 회원 정보가 변경되었습니다. 다시 확인해 주세요.',409)
                 if c.execute('SELECT 1 FROM student_invitations WHERE email=? COLLATE NOCASE AND student_id<>?',(email,ident)).fetchone():
                     return error('다른 학생 프로필에 연결된 이메일입니다.',409)
             if action=='create':
@@ -3881,8 +3946,10 @@ def admin_private_student():
                 c.execute('UPDATE student_invitations SET email=? WHERE student_id=?',(email or placeholder,ident))
             c.commit()
         return jsonify(ok=True,student_id=ident)
-    except (ValueError,TypeError): return error('학생 이름, 이메일 또는 휴대폰 번호를 확인해 주세요.')
-    except sqlite3.IntegrityError: return error('이미 연결된 학생 정보입니다.',409)
+    except ValueError as exc:
+        return error(str(exc) if action=='merge' else '학생 이름, 이메일 또는 휴대폰 번호를 확인해 주세요.',409 if action=='merge' else 400)
+    except TypeError: return error('학생 이름, 이메일 또는 휴대폰 번호를 확인해 주세요.')
+    except sqlite3.IntegrityError: return error('중복되거나 충돌하는 기록이 있어 연결하지 않았습니다. 기존 기록은 유지됩니다.',409)
 
 @app.post('/api/admin/account-invitation')
 def admin_account_invitation():
