@@ -708,12 +708,14 @@ button.compact-action,.bank-depositor-edit button{min-height:32px!important;heig
 <style id="cart-bank-transfer-guide">#cart .cart-bank-guide{margin:7px 0 10px;padding:9px 11px;background:#f3edf9;border-radius:8px;color:#594765;font-size:13px;line-height:1.55;text-align:left}#cart .cart-bank-guide.hidden{display:none!important}</style>
 
 <style id="bank-received-live-status">
-#orderReceived .bank-received-live{display:flex;align-items:center;justify-content:center;gap:9px;margin:10px 0 4px;color:#69518b;font-size:13px;line-height:1.5}
-#orderReceived .bank-received-dots{display:inline-flex;align-items:center;gap:4px;height:18px;flex:none}
-#orderReceived .bank-received-dots>span{width:6px;height:6px;border-radius:50%;background:#a78cc7;animation:bank-received-pulse 1.35s ease-in-out infinite}
-#orderReceived .bank-received-dots>span:nth-child(2){animation-delay:.18s}
-#orderReceived .bank-received-dots>span:nth-child(3){animation-delay:.36s}
-@keyframes bank-received-pulse{0%,65%,100%{transform:translateY(0);opacity:.4}32%{transform:translateY(-4px);opacity:1}}
+#orderReceived .bank-received-live{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;margin:9px 0 4px;color:#69518b;font-size:13px;line-height:1.5}
+#orderReceived .bank-received-growth{width:42px;height:42px;flex:none;fill:none;stroke:#a18abc;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#orderReceived .bank-growth-stage{opacity:0;transform-origin:24px 24px;animation:bank-growth-cycle 8s linear infinite}
+#orderReceived .bank-growth-stage-0{animation-delay:0s}
+#orderReceived .bank-growth-stage-1{animation-delay:2s}
+#orderReceived .bank-growth-stage-2{animation-delay:4s}
+#orderReceived .bank-growth-stage-3{animation-delay:6s}
+@keyframes bank-growth-cycle{0%{opacity:0;transform:scale(.9)}4%{opacity:1;transform:scale(1)}21%{opacity:1;transform:scale(1)}25%,100%{opacity:0;transform:scale(.96)}}
 #orderReceived .bank-received-auto-note{margin:3px 0 9px;color:#746b80;font-size:11px;line-height:1.55;text-align:center}
-@media(prefers-reduced-motion:reduce){#orderReceived .bank-received-dots>span{animation:none;opacity:.8}}
+@media(prefers-reduced-motion:reduce){#orderReceived .bank-growth-stage{animation:none;opacity:0}#orderReceived .bank-growth-stage-0{opacity:1}}
 </style>
