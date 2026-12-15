@@ -226,7 +226,8 @@ class BrowserDiary(unittest.TestCase):
                     const speechHighlighter=()=>({clear(){},show(){}});
                     const speechWordMode=panel=>{const i=make('input');i.type='checkbox';panel.append(i);return i};
                     const fillStudyVoices=()=>{},defaultReadingVoice=()=>null;
-                    const createSelectableSpeech=()=>({state:'idle',start(){},stop(){},pause(){},resume(){}});
+                    let speechStarts=0;
+                    const createSelectableSpeech=()=>({state:'idle',start(){speechStarts++},stop(){},pause(){},resume(){}});
                     const activateInlineStudy=()=>true,registerInlineStudy=()=>{},gardenCredit=()=>{};
                     const paintRecordButton=(b,recording)=>{b.textContent=recording?'녹음 종료':'녹음'};
                     const startRecordingClock=()=>setInterval(()=>{},1000);
@@ -242,8 +243,12 @@ class BrowserDiary(unittest.TestCase):
                 page.add_script_tag(content=practice)
                 page.evaluate("openPractice('My Journal','Hello world.',[],false,true,document.querySelector('#study'),null,true,'2026-12-15')")
                 feedback=page.get_by_role('button',name='발음 피드백',exact=True)
+                shadow=page.get_by_role('checkbox',name='음성을 들으며 동시에 따라 말하기 (이어폰 권장)')
+                expect(shadow).not_to_be_checked()
                 expect(feedback).to_be_disabled()
                 page.get_by_role('button',name='녹음',exact=True).click()
+                expect(page.get_by_role('button',name='녹음 종료',exact=True)).to_be_visible()
+                self.assertEqual(page.evaluate('speechStarts'),0)
                 page.get_by_role('button',name='녹음 종료',exact=True).click()
                 expect(feedback).to_be_enabled()
                 feedback.click()
@@ -252,5 +257,12 @@ class BrowserDiary(unittest.TestCase):
                 feedback.click()
                 expect(page.get_by_text('Practice your pronunciation',exact=True)).to_be_visible()
                 self.assertEqual(page.evaluate('attempts'),2)
+                page.get_by_role('button',name='듣기',exact=True).click()
+                self.assertEqual(page.evaluate('speechStarts'),1)
+                shadow.check()
+                page.get_by_role('button',name='녹음',exact=True).click()
+                expect(page.get_by_role('button',name='녹음 종료',exact=True)).to_be_visible()
+                self.assertEqual(page.evaluate('speechStarts'),2)
+                page.get_by_role('button',name='녹음 종료',exact=True).click()
             finally:
                 browser.close()
