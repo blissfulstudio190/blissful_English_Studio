@@ -784,16 +784,19 @@ button.compact-action,.bank-depositor-edit button{min-height:32px!important;heig
 <style id="launch-guest-spacing">
 #account #guestIntro .trial-account-actions #heroRegister,#account #guestIntro .trial-account-actions #heroSignIn{display:flex!important;align-items:center;justify-content:center;min-height:40px!important;line-height:1.35;padding:8px!important;text-align:center}
 #about .teacher-intro>.hero{margin:0 0 10px!important;padding:0!important}
-#about .teacher-intro .teacher-layout{display:grid!important;grid-template-columns:minmax(0, min(40%,320px)) minmax(0,1fr)!important;align-items:start!important;gap:clamp(12px,2vw,24px)!important;min-width:0}
+#about .teacher-intro .teacher-layout{display:grid!important;grid-template-columns:minmax(0, min(40%,320px)) minmax(0,1fr)!important;grid-template-rows:auto!important;align-items:start!important;gap:clamp(12px,2vw,24px)!important;min-width:0}
 #about .teacher-intro .teacher-layout>.teacher-portrait{width:100%!important;max-width:320px!important;margin:0!important;justify-self:start!important}
 #about .teacher-intro .teacher-layout>.teacher-portrait img{display:block;width:100%;height:auto;object-fit:contain}
+#about .teacher-intro .teacher-layout>.teacher-portrait,#about .teacher-intro .teacher-layout>.teacher-copy{grid-row:1!important;min-width:0;margin-top:0!important;align-self:start}
+#about .teacher-intro .teacher-layout>.teacher-portrait{grid-column:1!important}
+#about .teacher-intro .teacher-layout>.teacher-copy{grid-column:2!important}
 #about .teacher-intro .teacher-copy{display:flex!important;flex-direction:column;gap:8px!important;min-width:0;justify-content:flex-start!important}
 #about .teacher-intro .teacher-copy h2{margin:0 0 3px!important;line-height:1.35}
 #about .studio-about-copy p{margin:0 0 9px!important;line-height:1.65;overflow-wrap:anywhere}
 #guestTrialForm #guestTrialFocusField{display:flex!important;flex-direction:column!important;gap:6px;width:100%;min-width:0}
 #guestTrialForm #guestTrialFocusField textarea{display:block!important;width:100%!important;min-width:0;box-sizing:border-box;font:inherit;color:inherit;border:1px solid var(--line,#ded8e5);border-radius:10px;background:#fff;padding:10px 12px;min-height:76px;resize:vertical;margin:0}
 #guestTrialForm #guestTrialFocusField textarea:focus{outline:2px solid #b7a4cf;outline-offset:1px}
-@media(max-width:600px){#about .teacher-intro .teacher-layout{grid-template-columns:minmax(0,1fr)!important;gap:10px!important}#about .teacher-intro .teacher-layout>.teacher-portrait{max-width:260px!important;justify-self:center!important}#about .teacher-intro .teacher-copy{gap:5px!important}}
+@media(max-width:600px){#about .teacher-intro .teacher-layout>.teacher-portrait,#about .teacher-intro .teacher-layout>.teacher-copy{grid-column:1!important;grid-row:auto!important}#about .teacher-intro .teacher-layout{grid-template-columns:minmax(0,1fr)!important;gap:10px!important}#about .teacher-intro .teacher-layout>.teacher-portrait{max-width:260px!important;justify-self:center!important}#about .teacher-intro .teacher-copy{gap:5px!important}}
 </style>
 
 <style id="learning-card-alignment">
@@ -875,6 +878,14 @@ button.compact-action,.bank-depositor-edit button{min-height:32px!important;heig
 #studentProgress #progressCalendar:not(:empty){border-top:1px solid #ded3e9;margin:10px 0 0;padding:6px 0 0;justify-content:flex-end}
 #studentProgress #progressCalendar button{color:#72568c;margin:0;padding:4px 0;min-height:28px}
 @media(max-width:360px){#studentProgress .journey-next-feature{grid-template-columns:53px minmax(0,1fr) auto;gap:7px}#studentProgress .journey-next-date{min-height:72px}#studentProgress .journey-top-grid .progress-next{padding:9px!important}}
+</style>
+
+<style id="invited-student-directory">
+#adminStudentDirectory .student-directory-heading{flex-wrap:wrap;gap:7px 10px;align-items:center}
+#adminStudentDirectory #invitedStudentsView{min-height:36px;padding:6px 10px;font-size:13px;white-space:normal}
+#adminStudentDirectory #invitedStudentsView[aria-pressed="true"]{background:#eee8f6;color:#66517d;border-color:#b5a3cb}
+#adminStudentDirectory #adminStudentCount{margin-left:auto}
+@media(max-width:480px){#adminStudentDirectory .student-directory-heading h2{flex-basis:100%;margin-bottom:2px}}
 </style>
 
 <style id="mobile-contact-form-clearance">
