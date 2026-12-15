@@ -144,6 +144,78 @@ class DiaryTests(unittest.TestCase):
                 self.assertEqual(blocked.json['code'],'diary_studio_limit')
                 send.assert_not_called()
 
+    def test_provider_429_diagnostics_are_allowlisted_and_no_retry(self):
+        self.post(action='save',original='Private diary text')
+        from email.message import Message
+        cases=[
+            ({'error':{'code':None,'type':'insufficient_quota','message':'private upstream text'}},'quota_or_billing','insufficient_quota'),
+            ({'error':{'code':'rate_limit_exceeded','type':'requests'}},'rate_limit','requests'),
+            ({'error':{'code':'private code','type':'private type'}},'unknown','unknown'),
+            (['malformed envelope'],'unknown','unknown'),
+        ]
+        with patch.dict(os.environ, {'DIARY_AI_APPROVED':'1','OPENAI_API_KEY':'test-secret'}):
+            for body,reason,category in cases:
+                headers=Message()
+                headers['Retry-After']='60'
+                headers['x-ratelimit-remaining-requests']='0'
+                headers['x-ratelimit-remaining-tokens']='private header'
+                headers['Authorization']='Bearer secret header'
+                exc=HTTPError('https://api.openai.com/v1/responses',429,'private error',headers,
+                    BytesIO(json.dumps(body).encode()))
+                with patch('studio_diary.urlopen',side_effect=exc) as send, self.assertLogs(level='WARNING') as logs:
+                    response=self.post(action='correct',consent=True)
+                    self.assertEqual(response.status_code,502)
+                    send.assert_called_once()
+                log=' '.join(logs.output)
+                self.assertIn('type='+category,log)
+                self.assertIn('reason='+reason,log)
+                self.assertIn("'retry-after': 60",log)
+                self.assertIn("'x-ratelimit-remaining-requests': 0",log)
+                for private in ('test-secret','Private diary text','private upstream text',
+                                'private code','private type','private header','secret header'):
+                    self.assertNotIn(private,log)
+                self.assertNotIn(reason,response.json['error'])
+            with self.db() as c:
+                self.assertEqual(c.execute('SELECT uses FROM diary_ai_usage').fetchone()[0],0)
+                self.assertEqual(c.execute('SELECT uses FROM diary_ai_failed_calls').fetchone()[0],len(cases))
+
+    def test_provider_retry_once_with_quota_accounting(self):
+        from email.message import Message
+        result={'status':'completed','output':[{'type':'message','content':[
+            {'type':'output_text','text':json.dumps({'corrected':'Hello.','feedback':'OK'})}]}]}
+        def failure(status=429,code=None,retry_after='3'):
+            headers=Message()
+            headers['Retry-After']=retry_after
+            return HTTPError('https://api.openai.com/v1/responses',status,'private error',headers,
+                BytesIO(json.dumps({'error':{'code':code}}).encode()))
+        with patch.dict(os.environ, {'DIARY_AI_APPROVED':'1','OPENAI_API_KEY':'test-key'}):
+            self.post(action='save',original='hello')
+            with patch('studio_diary.urlopen',side_effect=[failure(code='rate_limit_exceeded'),BytesIO(json.dumps(result).encode())]) as send, patch('studio_diary.time.sleep') as sleep:
+                self.assertEqual(self.post(action='correct',consent=True).status_code,200)
+                self.assertEqual(send.call_count,2)
+                sleep.assert_called_once_with(3)
+            with self.db() as c:
+                self.assertEqual(c.execute('SELECT uses FROM diary_ai_usage').fetchone()[0],1)
+                self.assertEqual(c.execute('SELECT uses FROM diary_ai_failed_calls').fetchone()[0],1)
+            self.post(action='save',original='another sentence')
+            with patch('studio_diary.urlopen',side_effect=[failure(),failure(503)]) as send, patch('studio_diary.time.sleep') as sleep:
+                response=self.post(action='correct',consent=True)
+                self.assertEqual(response.status_code,502)
+                self.assertEqual(response.json['code'],'diary_provider_busy')
+                self.assertEqual(send.call_count,2)
+                sleep.assert_called_once()
+            with self.db() as c:
+                self.assertEqual(c.execute('SELECT uses FROM diary_ai_usage').fetchone()[0],1)
+                self.assertEqual(c.execute('SELECT uses FROM diary_ai_failed_calls').fetchone()[0],3)
+                c.execute('UPDATE diary_ai_failed_calls SET uses=198')
+            self.post(action='save',original='third sentence')
+            with patch('studio_diary.urlopen',side_effect=failure(503)) as send, patch('studio_diary.time.sleep'):
+                self.assertEqual(self.post(action='correct',consent=True).status_code,502)
+                send.assert_called_once()
+            with self.db() as c:
+                self.assertEqual(c.execute('SELECT uses FROM diary_ai_usage').fetchone()[0],1)
+                self.assertEqual(c.execute('SELECT uses FROM diary_ai_failed_calls').fetchone()[0],199)
+
     def test_saved_correction_reuse_is_private_and_survives_edits(self):
         original='I has a book.'
         result={'status':'completed','output':[{'type':'message','content':[

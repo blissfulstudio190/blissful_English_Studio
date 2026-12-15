@@ -3,6 +3,7 @@ import json
 import os
 import re
 import hashlib
+import time
 import uuid
 import base64
 import wave
@@ -20,6 +21,43 @@ from datetime import date, timedelta
 DIARY_MAX_CHARS = 2000
 DIARY_PERSONAL_DAILY_LIMIT = 10
 DIARY_STUDIO_DAILY_LIMIT = 200
+
+def diary_provider_diagnostics(app, exc):
+    # Record only allowlisted categories and bounded numeric headers, not raw bodies,
+    # error messages, credentials, diary content or arbitrary header values.
+    provider_code = 'unknown'
+    provider_type = 'unknown'
+    provider_reason = 'unknown'
+    safe_categories = ('invalid_api_key','insufficient_quota','rate_limit_exceeded',
+        'model_not_found','invalid_request_error','billing_hard_limit_reached',
+        'billing_not_active','requests','tokens','rate_limit_error','quota_exceeded')
+    quota_categories = ('insufficient_quota','billing_hard_limit_reached',
+        'billing_not_active','quota_exceeded')
+    rate_categories = ('rate_limit_exceeded','requests','tokens','rate_limit_error')
+    try:
+        error = json.loads(exc.read(8192)).get('error', {})
+        if error.get('code') in safe_categories:
+            provider_code = error['code']
+        if error.get('type') in safe_categories:
+            provider_type = error['type']
+        if provider_code in quota_categories or provider_type in quota_categories:
+            provider_reason = 'quota_or_billing'
+        elif provider_code in rate_categories or provider_type in rate_categories:
+            provider_reason = 'rate_limit'
+    except (OSError,ValueError,AttributeError,TypeError):
+        pass
+    finally:
+        exc.close()
+    numeric_headers = {}
+    for name in ('retry-after','x-ratelimit-limit-requests','x-ratelimit-remaining-requests',
+                 'x-ratelimit-limit-tokens','x-ratelimit-remaining-tokens'):
+        value = (exc.headers or {}).get(name)
+        if isinstance(value,str) and re.fullmatch(r'[0-9]{1,12}',value):
+            numeric_headers[name] = int(value)
+    app.logger.warning('Diary correction provider failure: HTTP %s; code=%s; type=%s; reason=%s; limits=%s',
+        exc.code, provider_code, provider_type, provider_reason, numeric_headers)
+    return provider_code, provider_type, provider_reason, numeric_headers
+
 
 def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
     def reply(status=200, **data):
@@ -863,8 +901,39 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
                 max_output_tokens=3600,store=False)
             req = Request('https://api.openai.com/v1/responses',data=json.dumps(payload).encode(),
                 headers={'Authorization':'Bearer '+os.environ['OPENAI_API_KEY'],'Content-Type':'application/json'},method='POST')
-            with urlopen(req,timeout=20) as res:
-                result=json.loads(res.read(100000))
+            # One retry only for a potentially transient upstream rejection.
+            # Keep the request budget below the usual 30-second worker timeout.
+            deadline = time.monotonic() + 28
+            provider_reason = 'unknown'
+            for attempt in range(2):
+                try:
+                    with urlopen(req,timeout=min(20,max(1,deadline-time.monotonic()))) as res:
+                        result=json.loads(res.read(100000))
+                    break
+                except HTTPError as exc:
+                    provider_code, provider_type, provider_reason, limits = diary_provider_diagnostics(app, exc)
+                    permanent = ('invalid_api_key','model_not_found','invalid_request_error')
+                    retryable = (exc.code in (429,503) and provider_reason != 'quota_or_billing'
+                        and provider_code not in permanent and provider_type not in permanent)
+                    delay = max(2, limits.get('retry-after',0))
+                    if attempt or not retryable or delay+2 > deadline-time.monotonic():
+                        raise
+                    time.sleep(delay)
+                    if deadline-time.monotonic()<2:
+                        raise
+                    # The existing reservation covers the eventual success or final failure.
+                    # Record the first failed attempt before issuing any additional API call.
+                    with db() as c:
+                        schema(c)
+                        c.execute('BEGIN IMMEDIATE')
+                        total = c.execute('SELECT COALESCE(SUM(uses),0) FROM diary_ai_usage WHERE day=?',(today,)).fetchone()[0]
+                        failed = c.execute('SELECT COALESCE(SUM(uses),0) FROM diary_ai_failed_calls WHERE day=?',(today,)).fetchone()[0]
+                        if total+failed>=DIARY_STUDIO_DAILY_LIMIT:
+                            c.commit()
+                            raise
+                        c.execute('INSERT INTO diary_ai_failed_calls VALUES(?,1) ON CONFLICT(day) DO UPDATE SET uses=uses+1',(today,))
+                        c.commit()
+                    app.logger.info('Diary correction retry: HTTP %s; delay=%s',exc.code,delay)
             if result.get('status') != 'completed':
                 raise ValueError('Incomplete proofreading response')
             output=''.join(part['text'] for item in result.get('output',[])
@@ -876,20 +945,8 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
             if not isinstance(corrected,str) or not corrected.strip() or len(corrected)>4000 or not isinstance(feedback,str) or len(feedback)>3000:
                 raise ValueError('Invalid correction')
         except (OSError,ValueError,KeyError,IndexError,TypeError) as exc:
-            # Log only safe diagnostics, never credentials, diary content or provider error text.
-            if isinstance(exc, HTTPError):
-                provider_code = 'unknown'
-                try:
-                    candidate = json.loads(exc.read(8192)).get('error', {}).get('code')
-                    if candidate in ('invalid_api_key','insufficient_quota','rate_limit_exceeded',
-                                     'model_not_found','invalid_request_error','billing_hard_limit_reached'):
-                        provider_code = candidate
-                except (OSError,ValueError,AttributeError,TypeError):
-                    pass
-                finally:
-                    exc.close()
-                app.logger.warning('Diary correction provider failure: HTTP %s; code=%s', exc.code, provider_code)
-            else:
+            if not isinstance(exc, HTTPError):
+                provider_reason = 'unknown'
                 app.logger.warning('Diary correction provider failure: %s', type(exc).__name__)
             with db() as c:
                 schema(c)
@@ -898,6 +955,10 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
                 if restored.rowcount:
                     c.execute('INSERT INTO diary_ai_failed_calls VALUES(?,1) ON CONFLICT(day) DO UPDATE SET uses=uses+1',(today,))
                 c.commit()
+            if isinstance(exc, HTTPError) and provider_reason == 'quota_or_billing':
+                return reply(502,error='현재 AI 교정 서비스 이용 한도 또는 결제 설정에 문제가 있어요. 사용 횟수는 차감되지 않았습니다.',code='diary_provider_quota')
+            if isinstance(exc, HTTPError) and exc.code in (429,503):
+                return reply(502,error='현재 AI 교정 서비스가 일시적으로 응답하지 못하고 있어요. 사용 횟수는 차감되지 않았습니다. 잠시 후 다시 시도해 주세요.',code='diary_provider_busy')
             return reply(502,error='문장 교정에 실패했어요. 사용 횟수는 차감되지 않았습니다. 다시 시도해 주세요.')
         with db() as c:
             schema(c)
