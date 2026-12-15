@@ -18,7 +18,7 @@
  let epoch=0,identity='',items=[],today='',enabled=false,dirty=false;
  const node=(tag,text='',cls='')=>{const el=document.createElement(tag);el.textContent=text;if(cls)el.className=cls;return el};
  const b=(text,fn,cls='secondary')=>{const el=node('button',text,cls);el.type='button';el.onclick=fn;return el};
- function stop(){window.speechSynthesis?.cancel();for(const audio of dialog.querySelectorAll('audio')){audio.pause();audio.removeAttribute('src');audio.load()}}
+ function stop(){if(typeof disposeInlineStudy==='function')disposeInlineStudy(dialog);window.speechSynthesis?.cancel();for(const audio of dialog.querySelectorAll('audio')){audio.pause();audio.removeAttribute('src');audio.load()}}
  function clear(){epoch++;stop();dialog.replaceChildren();items=[];dirty=false}
  function current(e){return e===epoch&&dialog.open&&eligible()&&identity===qaIdentity()}
  async function call(data){const r=await fetch('/api/student/diary',{cache:'no-store',...(data?{method:'POST',headers:{'Content-Type':'application/json','X-Booking-Request':'1'},body:JSON.stringify(data)}:{})});const j=await r.json();if(!r.ok)throw Error(j.error||'일기를 불러오지 못했습니다.');return j}
@@ -104,7 +104,7 @@
   const status=node('p','','message');status.setAttribute('role','status');
   const corrected=node('div','','learning-passage');corrected.append(node('h3','After Edit'));const correctedText=node('div');renderIllustrated(correctedText,row?.corrected||'',row?.image_url,row?.image_position,'일기 사진');corrected.append(correctedText);
   const feedback=node('div','','learning-feedback');feedback.append(node('h3','Learning Points'));const explanation=node('p',row?.feedback||'');explanation.style.whiteSpace='pre-wrap';feedback.append(explanation);
-  const actions=node('div','','board-actions'),studyActions=node('div','','board-actions diary-study-actions');
+  const actions=node('div','','board-actions'),studyActions=node('div','','diary-study-flow');
   let busy=false;
   const run=async fn=>{if(busy||!current(e))return;busy=true;for(const x of [...actions.querySelectorAll('button'),...studyActions.querySelectorAll('button'),...visLabel.querySelectorAll('button'),publish])x.disabled=true;input.disabled=date.disabled=archive.disabled=visibility.disabled=true;picture.disable(true);try{await fn()}catch(err){if(current(e))status.textContent=err.message}finally{if(current(e)){busy=false;for(const x of [...actions.querySelectorAll('button'),...studyActions.querySelectorAll('button'),...visLabel.querySelectorAll('button'),publish])x.disabled=false;input.disabled=date.disabled=archive.disabled=visibility.disabled=false;picture.disable(false);paint()}}};
   const reload=async()=>{const data=await call();if(!current(e))return;items=data.items;enabled=data.ai_enabled;editor(day)};
@@ -128,12 +128,21 @@
    catch(err){if(current(e)){await reload();const message=dialog.querySelector('[role="status"]');if(message)message.textContent=err.message;}return;}
    if(current(e))await reload();
   }),'primary');
-  const readDiary=b('Reader',()=>{const text=row?.corrected||row?.original;if(!text||dirty)return;clear();dialog.close();openReadAloud('My Diary · Reader · '+day,text)});
-  const practice=b('Shadowing',()=>{const text=row?.corrected||row?.original;if(!text||dirty)return;clear();dialog.close();openPractice('My Diary · Shadowing · '+day,text,[],false,true,null,null,true,day)});
+  let mountedText='';
+  function mountStudy(){
+   const text=row?.corrected||(!enabled?row?.original:'')||'';
+   if(dirty||!text){if(mountedText){disposeInlineStudy(studyActions);studyActions.replaceChildren();mountedText=''}studyActions.hidden=true;return}
+   studyActions.hidden=false;
+   if(mountedText===text)return;
+   disposeInlineStudy(studyActions);studyActions.replaceChildren();mountedText=text;
+   const reading=node('section','','diary-reading-section'),shadow=node('section','','diary-shadowing-section');studyActions.append(reading,shadow);
+   openReadAloud('My Diary · Reader · '+day,text,reading,row?.corrected?correctedText:null);
+   openPractice('My Diary · Shadowing · '+day,text,[],false,true,shadow,null,true,day);
+  }
   const del=b('삭제',()=>{if(!confirm('이 날짜의 일기를 삭제할까요?'))return;run(async()=>{await call({action:'delete',day});if(!current(e))return;dirty=false;await reload()})});
-  function paint(){if(busy)return;publish.disabled=!picture.text.trim()||picture.text.length>1200;correct.disabled=!enabled||!picture.text.trim()||picture.text.length>1200||(!dirty&&!!row?.corrected);readDiary.disabled=practice.disabled=!row||dirty;del.disabled=!row;corrected.hidden=feedback.hidden=dirty||!row?.corrected;updateVisibility()}
+  function paint(){if(busy)return;publish.disabled=!picture.text.trim()||picture.text.length>1200;correct.disabled=!enabled||!picture.text.trim()||picture.text.length>1200||(!dirty&&!!row?.corrected);mountStudy();del.disabled=!row;corrected.hidden=feedback.hidden=dirty||!row?.corrected;updateVisibility()}
   function changed(){dirty=picture.value!==undefined||picture.text!==(row?.original||'')||(picture.hasImage&&row?.image_position>=0&&picture.position!==row.image_position);paint()}input.oninput=changed;visibility.onchange=updateVisibility;updateVisibility();
-  actions.append(correct,del);studyActions.append(readDiary,practice);const publishRow=node('div','','diary-publish-row');if(row)publishRow.append(node('span',({public:'Public',member_only:'Member only',private:'Private'})[row.visibility]||'Private','tiny'));publishRow.append(publish);dialog.append(node('h3','Before Edit'),picture.root,actions,status,feedback,corrected,publishRow,visLabel,studyActions);if(row)savedRecordings(day,e,dialog);if(!enabled)dialog.append(node('p','AI 교정은 준비 중입니다. 저장한 원문으로 Shadowing 연습을 할 수 있어요.','tiny'));paint();
+  actions.append(correct,del);const publishRow=node('div','','diary-publish-row');if(row)publishRow.append(node('span',({public:'Public',member_only:'Member only',private:'Private'})[row.visibility]||'Private','tiny'));publishRow.append(publish);dialog.append(node('h3','Before Edit'),picture.root,actions,status,feedback,corrected,publishRow,visLabel,studyActions);if(row)savedRecordings(day,e,dialog);if(!enabled)dialog.append(node('p','AI 교정은 준비 중입니다. 저장한 원문으로 Shadowing 연습을 할 수 있어요.','tiny'));paint();
  }
  const dashboard=document.getElementById('dashboard'),teacherPage=document.getElementById('teacher');
  if(dashboard&&teacherPage){
@@ -200,7 +209,14 @@
  .diary-speech-compact p,.diary-speech-compact h3{margin:0!important}
  .diary-speech-compact .read-aloud-passage,.diary-speech-compact .learning-passage{padding:10px!important;margin:0!important;line-height:1.55}
  .diary-speech-compact .learning-actions{display:flex!important;align-items:center;justify-content:center;flex-wrap:wrap;gap:5px!important;margin:0!important;padding:0!important}
- .diary-speech-compact .learning-actions button{min-height:34px!important;height:auto!important;width:auto!important;padding:5px 9px!important;margin:0!important;font-size:12px!important;line-height:1.3!important}
+ .diary-speech-compact .learning-actions button{min-height:40px!important;height:auto!important;width:auto!important;padding:4px 7px!important;margin:0!important;font-size:12px!important;line-height:1.3!important}
+ .diary-study-flow:not([hidden]){display:grid;gap:7px;margin:5px 0}
+ .diary-study-flow[hidden]{display:none!important}
+ .diary-study-flow section{border-top:1px solid #dce3d7;padding:6px 0 0;margin:0}
+ .diary-speech-compact .learning-actions .speech-control-icon{min-width:40px!important;min-height:40px!important;background:transparent!important;border:0!important;box-shadow:none!important;padding:3px!important}
+ .diary-speech-compact .speech-control-icon svg{width:24px!important;height:24px!important}
+ .diary-speech-compact .speech-control-label{display:none!important}
+ .diary-speech-compact .learning-selected-passage{margin:0!important;padding:6px!important}
  .diary-speech-compact .learning-controls,.diary-speech-compact .read-aloud-settings{display:flex!important;justify-content:center;align-items:center;flex-wrap:nowrap;gap:10px!important;margin:0!important;padding:0!important}
  .diary-speech-compact .learning-controls label,.diary-speech-compact .read-aloud-settings label{display:flex!important;align-items:center;gap:5px!important;margin:0!important;font-size:12px!important;white-space:nowrap;min-width:0;width:auto!important}
  .diary-speech-compact .learning-controls select,.diary-speech-compact .read-aloud-settings select{width:auto!important;min-width:0!important;padding:4px 6px!important;font-size:12px!important;min-height:28px!important}
