@@ -63,7 +63,7 @@
  :is(#accountingPage,#extras,#teacherProfile,#teacherMessagesPage,#adminAllNotesPage,#adminMaterialsPage)>.teacher-page-heading :is(h1,h2),
  body.teacher-workspace :is(#extras,#teacherProfile,#teacherReaderPage)>.hero h1,
  body.studio-member-nav #passes .pass-purchase-heading h1{
-  font-family:var(--studio-ui-font,Arial,sans-serif)!important;font-size:22px!important;font-weight:600!important;line-height:1.35;letter-spacing:0;margin:0!important;color:var(--studio-ui-ink)
+  font-family:var(--studio-display-font,"Gowun Dodum","Noto Sans KR",sans-serif)!important;font-size:22px!important;font-weight:400!important;font-synthesis:none!important;line-height:1.35;letter-spacing:0;margin:0!important;color:var(--studio-ui-ink)
  }
  body.teacher-workspace :is(#extras,#teacherProfile,#teacherReaderPage)>.hero .eyebrow{display:none!important}
  :is(#accountingPage,#extras,#teacherMessagesPage,#adminAllNotesPage,#adminMaterialsPage)>.teacher-page-heading button,
@@ -132,5 +132,19 @@
   font-family:"Gowun Dodum","Noto Sans KR","Malgun Gothic",sans-serif!important;
   font-size:14px!important;font-weight:400!important;font-synthesis:none!important;letter-spacing:.015em
  }
+}
+</style>
+
+<style id="studio-page-title-typography">
+/* Page titles only: Korean Gowun Dodum, Latin Georgia; retain sans-serif UI controls. */
+@media screen{
+ #passes #passPurchaseCard .pass-purchase-heading h1,
+ :is(#cart,#checkout) .payment-page-heading h1,
+ #authPage #authHeading,
+ #guestTrialPage #guestTrialTitle{
+  font-family:var(--studio-display-font,"Gowun Dodum","Noto Sans KR",sans-serif)!important;
+  font-weight:400!important;font-synthesis:none!important
+ }
+ #passes #passPurchaseCard .pass-purchase-heading h1{font-size:22px!important}
 }
 </style>
