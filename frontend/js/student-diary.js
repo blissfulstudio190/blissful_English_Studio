@@ -32,7 +32,7 @@
   const nav=node('div','','board-actions');nav.append(date,archive);dialog.append(nav);
   const topicBox=node('div','','card');topicBox.setAttribute('aria-label','오늘의 글쓰기 주제');topicBox.append(node('p','주제를 불러오는 중…','tiny'));dialog.append(topicBox);
   fetch('/api/student/diary/topic?day='+encodeURIComponent(day),{cache:'no-store'}).then(async r=>{if(!r.ok)throw Error();return r.json()}).then(({topic:t})=>{
-   if(!current(e))return;if(!t){topicBox.replaceChildren(node('p','아직 등록된 주제가 없어요. 자유롭게 일기를 써 보세요.','tiny'));return}topicBox.replaceChildren(node('h3',t.topic));if(t.hint)topicBox.append(node('p',t.hint,'tiny'));topicBox.append(node('p',t.example));
+   if(!current(e))return;if(!t){topicBox.replaceChildren(node('p','아직 등록된 주제가 없어요. 자유롭게 일기를 써 보세요.','tiny'));return}topicBox.replaceChildren(node('p',"Today's Blessing",'tiny'),node('h3',t.topic));if(t.hint)topicBox.append(node('p',t.hint,'tiny'));topicBox.append(node('p',t.example));
   }).catch(()=>{if(current(e))topicBox.replaceChildren(node('p','주제를 불러오지 못했어요. 자유롭게 일기를 작성해 주세요.','tiny'))});
   const input=node('textarea');input.rows=6;input.maxLength=1200;input.value=row?.original||'';input.placeholder='';input.setAttribute('aria-label','영어 일기');
   const visibility=node('select');visibility.setAttribute('aria-label','일기 공개 범위');for(const [value,label] of [['private','Private'],['member_only','Member only'],['public','Public']]){const o=node('option',label);o.value=value;visibility.append(o)}visibility.value=row?(row.visibility||'private'):'public';
@@ -95,7 +95,7 @@
    try{
     const r=await fetch('/api/diary/community?page='+pageNumber,{cache:'no-store'});if(!r.ok)throw Error('게시판을 불러오지 못했습니다.');const data=await r.json();
     if(token!==communityEpoch||identity!==qaIdentity()||currentStudioView!=='sevenBeatitudes')return;
-    if(data.topic){topic.replaceChildren(node('h3',data.topic.topic));if(data.topic.hint)topic.append(node('p',data.topic.hint,'tiny'));topic.append(node('p',data.topic.example));topic.hidden=false}
+    if(data.topic){topic.replaceChildren(node('p',"Today's Blessing",'tiny'),node('h3',data.topic.topic));if(data.topic.hint)topic.append(node('p',data.topic.hint,'tiny'));topic.append(node('p',data.topic.example));topic.hidden=false}
     for(const item of data.items){const card=node('article','','card');card.append(node('p',item.day,'tiny'),node('p',item.corrected,'learning-passage'));card.lastChild.style.whiteSpace='pre-wrap';feed.append(card)}
     if(!feed.children.length)feed.append(node('p','아직 공유된 일기가 없어요.','tiny'));
     more.hidden=!data.has_more;pageNumber++;status.textContent='';
