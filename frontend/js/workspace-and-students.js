@@ -166,6 +166,7 @@ function canUseVocabulary(){return canViewMyNotes()&&!config.review}
 const myLessonTabsConfig=[['journey','journeyTab','journeyPanel'],['lessons','lessonNotesOpen','lessonNotesTabPanel'],['materials','learningInboxOpen','studentMaterialsPage'],['vocab','vocabTab','notesPanel']];
 function selectMyLessonTab(tab,focus=false){if(tab!=='vocab')suspendInlineStudy();
  const allowed=canViewMyNotes(),materialsAllowed=allowed&&!config.review&&!publicPage,active=allowed&&myLessonTabsConfig.some(([key])=>key===tab)&&(tab!=='materials'||materialsAllowed)?tab:'journey';
+ if(allowed&&active!=='materials')rememberNavigationChoice('learning',active);
  $('#myLessonTabs').classList.toggle('hidden',!allowed);
  $('#learningInboxOpen').classList.toggle('hidden',!materialsAllowed);
  $('#vocabForm').querySelectorAll('input,textarea,button').forEach(el=>el.disabled=!!config.review);
@@ -177,7 +178,8 @@ function selectMyLessonTab(tab,focus=false){if(tab!=='vocab')suspendInlineStudy(
  syncMobileNav();
 }
 function activateMyLessonTab(tab,focus=false){if(!canViewMyNotes())return;if(tab==='materials'){if(config.review||publicPage)return;openMaterials().catch(e=>$('#studentMaterialsList').textContent=e.message);if(focus)$('#learningInboxOpen').focus();return;}
- if(currentStudioView!=='myLessons')view('myLessons');
+ if(currentStudioView!=='myLessons'){view('myLessons',false,{learningTab:tab,focusTab:focus});return;}
+ if($('#'+(myLessonTabsConfig.find(([key])=>key===tab)?.[1]||'journeyTab')).getAttribute('aria-selected')==='true'){if(focus)selectMyLessonTab(tab,true);return;}
  selectMyLessonTab(tab,focus);
  if(!local&&!publicPage&&currentStudioView==='myLessons'){const u=new URL(location.href);u.searchParams.set('tab',tab);if(u.href!==location.href)history.pushState({},'',u.href)}
  if(tab==='vocab')loadVocabulary().catch(e=>$('#vocabStatus').textContent=e.message);
@@ -200,18 +202,18 @@ function noteDraftHistory(s,history){if(activeNoteDrafts.get(s.form)!==s)return;
 function stopDraftWatch(s){clearTimeout(s.timer);s.observer?.disconnect();s.form.removeEventListener('input',s.onInput);s.paused=true;}
 function watchNoteDraft(s){s.paused=false;s.form.addEventListener('input',s.onInput);const editor=s.form.querySelector('.rich-editor');if(editor){s.observer=new MutationObserver(s.onInput);s.observer.observe(editor,{childList:true,subtree:true,characterData:true,attributes:true});}}
 function queueNoteDraft(s){if(s.paused||!admin||student||activeNoteDrafts.get(s.form)!==s)return;try{const draft=noteDraftSnapshot(s.form),key=noteDraftKey(draft);if(key===s.last&&!s.pending)return;s.pending=draft;pendingNoteDrafts.add(s);noteDraftStatus(s,'저장 중…');clearTimeout(s.timer);s.timer=setTimeout(()=>flushNoteDraft(s).catch(()=>{}),1800);}catch(e){noteDraftStatus(s,e.message);}}
-async function flushNoteDraft(s){clearTimeout(s.timer);if(s.busy){await s.busy;if(s.pending)return flushNoteDraft(s);return;}if(!s.loaded){await s.ready;if(s.pending)return flushNoteDraft(s);return;}if(!s.pending||!admin||student)return;const draft=s.pending,key=noteDraftKey(draft);if(key===s.last){s.pending=null;pendingNoteDrafts.delete(s);return;}s.pending=null;
+async function flushNoteDraft(s){clearTimeout(s.timer);if(s.busy){await s.busy;if(s.pending)return flushNoteDraft(s);return;}if(!s.loaded){await s.ready;if(s.pending)return flushNoteDraft(s);return;}if(!s.pending||!admin||student)return;if(s.loadFailed)throw Error('초안 버전을 확인하지 못했습니다. 편집 내용을 보관하고 다시 열어 주세요.');const draft=s.pending,key=noteDraftKey(draft);if(key===s.last){s.pending=null;pendingNoteDrafts.delete(s);return;}s.pending=null;
  s.busy=(async()=>{try{const d=await api('admin/lesson-note-draft',{action:'save',owner:s.owner,booking:s.booking,expected:s.version,draft});s.version=d.version;s.last=key;noteDraftHistory(s,d.history);noteDraftStatus(s,s.pending?'저장 중…':'✓ 초안 저장됨');}catch(e){if(!s.pending)s.pending=draft;pendingNoteDrafts.add(s);noteDraftStatus(s,'저장 실패 · '+e.message);throw e;}})();
  try{await s.busy;}finally{s.busy=null;if(!s.pending)pendingNoteDrafts.delete(s);}if(s.pending)await flushNoteDraft(s);
 }
-function detachNoteDraft(f){const s=activeNoteDrafts.get(f);if(!s)return;stopDraftWatch(s);activeNoteDrafts.delete(f);if(s.pending||s.busy)flushNoteDraft(s).catch(()=>{});}
+function detachNoteDraft(f){const s=activeNoteDrafts.get(f);if(!s)return;queueNoteDraft(s);stopDraftWatch(s);activeNoteDrafts.delete(f);if(s.pending||s.busy)flushNoteDraft(s).catch(()=>{});}
 function forgetNoteDraft(f){const s=activeNoteDrafts.get(f);if(!s)return;stopDraftWatch(s);s.pending=null;pendingNoteDrafts.delete(s);activeNoteDrafts.delete(f);s.panel.remove();}
 async function pauseNoteDraft(f){const s=activeNoteDrafts.get(f);if(!s)return;queueNoteDraft(s);stopDraftWatch(s);await flushNoteDraft(s);}
 function resumeNoteDraft(f){const s=activeNoteDrafts.get(f);if(!s||!s.paused)return;watchNoteDraft(s);}
 function beginNoteDraft(f,owner,booking){const prior=activeNoteDrafts.get(f);if(prior)detachNoteDraft(f);f.querySelector('.note-draft-panel')?.remove();if(!admin||student||local||config.review||!owner||!booking)return;
  const panel=make('div','note-draft-panel'),status=make('span','tiny','초안 불러오는 중…'),history=make('details','note-draft-history'),summary=make('summary','tiny','수정 기록'),versions=make('select');versions.setAttribute('aria-label','저장된 초안 수정 기록');const restore=button('복원','secondary compact-action',async()=>{if(activeNoteDrafts.get(f)!==s||!versions.value||!confirm('선택한 초안을 복원할까요?'))return;try{stopDraftWatch(s);await flushNoteDraft(s);const latest=await api('admin/lesson-note-draft',{action:'get',owner,booking});const d=await api('admin/lesson-note-draft',{action:'version',owner,booking,version:Number(versions.value)});if(activeNoteDrafts.get(f)!==s)return;s.version=latest.version;applyNoteDraft(s,d.draft);s.last='';watchNoteDraft(s);queueNoteDraft(s);history.open=false;}catch(e){noteDraftStatus(s,e.message);resumeNoteDraft(f);}});restore.type='button';history.append(summary,versions,restore);history.hidden=true;panel.append(status,history);f.prepend(panel);
  const s={form:f,owner,booking,panel,status,history,versions,version:0,last:noteDraftKey(noteDraftSnapshot(f)),pending:null,loaded:false,paused:false,busy:null};s.onInput=()=>queueNoteDraft(s);activeNoteDrafts.set(f,s);watchNoteDraft(s);
- s.ready=(async()=>{try{if(prior?.busy)await prior.busy.catch(()=>{});const d=await api('admin/lesson-note-draft',{action:'get',owner,booking});s.version=d.version;s.loaded=true;if(activeNoteDrafts.get(f)!==s)return;if(d.draft&&!s.pending){applyNoteDraft(s,d.draft);noteDraftStatus(s,'✓ 저장된 초안 복원됨');}else noteDraftStatus(s,s.pending?'저장 중…':'자동저장 준비됨');noteDraftHistory(s,d.history);if(s.pending)queueNoteDraft(s);}catch(e){s.loaded=true;noteDraftStatus(s,'자동저장 사용 불가 · '+e.message);}})();
+ s.ready=(async()=>{try{if(prior&&(prior.busy||prior.pending)){try{await flushNoteDraft(prior)}catch(e){if(prior.owner===owner&&prior.booking===booking)throw e;}}const d=await api('admin/lesson-note-draft',{action:'get',owner,booking});s.version=d.version;s.loaded=true;if(activeNoteDrafts.get(f)!==s)return;const edited=noteDraftKey(noteDraftSnapshot(f))!==s.last;if(edited&&!s.pending)queueNoteDraft(s);if(d.draft&&!s.pending&&!edited){applyNoteDraft(s,d.draft);noteDraftStatus(s,'✓ 저장된 초안 복원됨');}else noteDraftStatus(s,s.pending?'저장 중…':'자동저장 준비됨');noteDraftHistory(s,d.history);if(s.pending)queueNoteDraft(s);}catch(e){s.loaded=true;s.loadFailed=true;noteDraftStatus(s,'자동저장 사용 불가 · '+e.message);}})();
 }
 window.addEventListener('online',()=>{for(const s of pendingNoteDrafts)if(s.pending)flushNoteDraft(s).catch(()=>{});});
 window.addEventListener('beforeunload',e=>{if([...pendingNoteDrafts].some(s=>s.pending||s.busy)){e.preventDefault();e.returnValue='';}});
