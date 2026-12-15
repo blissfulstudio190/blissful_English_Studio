@@ -68,13 +68,34 @@
    finally{if(current(e))listen.disabled=false}
   });
   const device=b('기기 음성',()=>{stop();if(!window.speechSynthesis){status.textContent='기기 음성을 지원하지 않습니다.';return}const u=new SpeechSynthesisUtterance(text);u.lang='en-US';speechSynthesis.speak(u)});
-  const grade=b('채점',()=>{
-   if(revealed)return;const words=s=>s.toLowerCase().replace(/[’‘]/g,"'").match(/[\p{L}\p{N}]+(?:'[\p{L}\p{N}]+)*/gu)||[];
-   const a=words(text),v=words(answer.value);if(!a.length||!v.length){status.textContent='답안을 작성해 주세요.';return}
-   let prev=Array.from({length:v.length+1},(_,i)=>i);
-   for(let i=1;i<=a.length;i++){const cur=[i];for(let j=1;j<=v.length;j++)cur[j]=Math.min(prev[j]+1,cur[j-1]+1,prev[j-1]+(a[i-1]===v[j-1]?0:1));prev=cur}
-   const score=Math.max(0,Math.round(100*(1-prev[v.length]/a.length)));
-   result.textContent='단어 기준 정확도 '+score+'%\n\n정답\n'+text+'\n\n내 답안\n'+answer.value;revealed=true;grade.disabled=true;answer.readOnly=true;status.textContent='대소문자와 문장부호는 채점에 포함하지 않습니다.';
+  const grade=b('피드백 보기',()=>{
+   if(revealed)return;
+   const words=s=>s.normalize('NFC').replace(/[’‘]/g,"'").match(/[\p{L}\p{N}]+(?:'[\p{L}\p{N}]+)*/gu)||[];
+   const a=words(text),v=words(answer.value),same=(x,y)=>x.toLowerCase()===y.toLowerCase();
+   if(!a.length||!v.length){status.textContent='들었던 문장을 적어 주세요.';return}
+   const dp=Array.from({length:a.length+1},()=>new Uint16Array(v.length+1));
+   for(let i=0;i<=a.length;i++)dp[i][0]=i;
+   for(let j=0;j<=v.length;j++)dp[0][j]=j;
+   for(let i=1;i<=a.length;i++)for(let j=1;j<=v.length;j++)dp[i][j]=Math.min(dp[i-1][j]+1,dp[i][j-1]+1,dp[i-1][j-1]+(same(a[i-1],v[j-1])?0:1));
+   const changes=[];let i=a.length,j=v.length;
+   while(i||j){
+    if(i&&j&&same(a[i-1],v[j-1])){i--;j--;continue}
+    if(i&&j&&dp[i][j]===dp[i-1][j-1]+1){changes.push(['replace',v[j-1],a[i-1]]);i--;j--;continue}
+    if(i&&dp[i][j]===dp[i-1][j]+1){changes.push(['missing','',a[i-1]]);i--;continue}
+    changes.push(['extra',v[j-1],'']);j--;
+   }
+   result.replaceChildren(node('h3','Take a closer look'));
+   if(!changes.length)result.append(node('p','잘 들으셨어요! 들은 단어를 모두 옮겨 적었어요.'));
+   else{
+    const list=node('ul');
+    for(const [kind,actual,expected] of changes.reverse()){
+     const label=kind==='replace'?'다시 들어볼 표현: '+actual+' → '+expected:kind==='missing'?'놓친 단어: '+expected:'원문에 없는 단어: '+actual;
+     list.append(node('li',label));
+    }
+    result.append(node('p','아래 표현을 다시 들어보고 한 번 더 연습해 보세요.'),list);
+   }
+   result.append(node('h3','원문'),node('p',text),node('h3','내가 쓴 문장'),node('p',answer.value));
+   revealed=true;grade.disabled=true;answer.readOnly=true;status.textContent='대소문자와 문장부호는 비교하지 않아요.';
   },'primary');
   dialog.append(node('p','일기를 듣고 기억나는 문장을 적어 보세요.','tiny'),listen,device,b('정지',stop),answer,grade,b('다시 연습',()=>dictation(day,text)),status,result);
  }
