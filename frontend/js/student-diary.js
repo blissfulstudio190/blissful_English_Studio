@@ -142,7 +142,7 @@
   const del=b('삭제',()=>{if(!confirm('이 날짜의 일기를 삭제할까요?'))return;run(async()=>{await call({action:'delete',day});if(!current(e))return;dirty=false;await reload()})});
   function paint(){if(busy)return;publish.disabled=!picture.text.trim()||picture.text.length>1200;correct.disabled=!enabled||!picture.text.trim()||picture.text.length>1200||(!dirty&&!!row?.corrected);mountStudy();del.disabled=!row;corrected.hidden=feedback.hidden=dirty||!row?.corrected;updateVisibility()}
   function changed(){dirty=picture.value!==undefined||picture.text!==(row?.original||'')||(picture.hasImage&&row?.image_position>=0&&picture.position!==row.image_position);paint()}input.oninput=changed;visibility.onchange=updateVisibility;updateVisibility();
-  actions.append(correct,del);const publishRow=node('div','','diary-publish-row');if(row)publishRow.append(node('span',({public:'Public',member_only:'Member only',private:'Private'})[row.visibility]||'Private','tiny'));publishRow.append(publish);dialog.append(node('h3','Before Edit'),picture.root,actions,status,feedback,corrected,publishRow,visLabel,studyActions);if(row)savedRecordings(day,e,dialog);if(!enabled)dialog.append(node('p','AI 교정은 준비 중입니다. 저장한 원문으로 Shadowing 연습을 할 수 있어요.','tiny'));paint();
+  actions.append(correct,del);const publishRow=node('div','','diary-publish-row');if(row)publishRow.append(node('span',({public:'Public',member_only:'Member only',private:'Private'})[row.visibility]||'Private','tiny'));publishRow.append(publish);dialog.append(node('h3','Before Edit'),picture.root,actions,status,feedback,corrected,studyActions,publishRow,visLabel);if(row)savedRecordings(day,e,dialog);if(!enabled)dialog.append(node('p','AI 교정은 준비 중입니다. 저장한 원문으로 Shadowing 연습을 할 수 있어요.','tiny'));paint();
  }
  const dashboard=document.getElementById('dashboard'),teacherPage=document.getElementById('teacher');
  if(dashboard&&teacherPage){
@@ -192,7 +192,8 @@
  .diary-compact-dialog input,.diary-compact-dialog select{padding:6px 8px}
  .diary-compact-dialog img{max-height:200px!important}
  .diary-compact-dialog p:empty{display:none}
- .diary-publish-row{display:flex;justify-content:flex-end;align-items:center;gap:8px;margin:5px 0}
+ .diary-publish-row{display:flex;justify-content:flex-end;align-items:center;gap:5px;margin:2px 0;padding:0}
+ .diary-compact-dialog .diary-publish-row button{width:auto!important;min-width:0!important;min-height:30px!important;height:auto!important;padding:4px 10px!important;margin:0!important;font-size:12px!important;line-height:1.25!important}
  .diary-publish-panel:not([hidden]){display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px;padding:8px;border:1px solid #dce3d7;border-radius:8px}
  .diary-publish-panel select{width:auto;max-width:100%;min-width:0}
  .diary-publish-panel p{flex-basis:100%;text-align:right}
@@ -204,15 +205,15 @@
  .journal-preview{font-size:.85rem;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
  .journal-visibility{font-size:.75rem;white-space:nowrap;color:#71866a;margin-top:2px}
  .diary-compact-dialog audio{max-width:100%}
- .diary-speech-compact{display:grid!important;gap:6px!important;margin:0!important;padding:0!important;min-width:0}
+ .diary-speech-compact{display:grid!important;gap:3px!important;margin:0!important;padding:0!important;min-width:0}
  dialog:has(.diary-speech-compact){padding:12px!important;max-height:90dvh}
  .diary-speech-compact p,.diary-speech-compact h3{margin:0!important}
  .diary-speech-compact .read-aloud-passage,.diary-speech-compact .learning-passage{padding:10px!important;margin:0!important;line-height:1.55}
- .diary-speech-compact .learning-actions{display:flex!important;align-items:center;justify-content:center;flex-wrap:wrap;gap:5px!important;margin:0!important;padding:0!important}
- .diary-speech-compact .learning-actions button{min-height:40px!important;height:auto!important;width:auto!important;padding:4px 7px!important;margin:0!important;font-size:12px!important;line-height:1.3!important}
- .diary-study-flow:not([hidden]){display:grid;gap:7px;margin:5px 0}
+ .diary-speech-compact .learning-actions{display:flex!important;align-items:center;justify-content:center;flex-wrap:wrap;gap:2px!important;margin:0!important;padding:0!important}
+ .diary-speech-compact .learning-actions button{min-height:32px!important;height:auto!important;width:auto!important;padding:3px 7px!important;margin:0!important;font-size:12px!important;line-height:1.3!important}
+ .diary-study-flow:not([hidden]){display:grid;gap:4px;margin:2px 0}
  .diary-study-flow[hidden]{display:none!important}
- .diary-study-flow section{border-top:1px solid #dce3d7;padding:6px 0 0;margin:0}
+ .diary-study-flow section{border-top:1px solid #dce3d7;padding:4px 0 0;margin:0}
  .diary-speech-compact .learning-actions .speech-control-icon{min-width:40px!important;min-height:40px!important;background:transparent!important;border:0!important;box-shadow:none!important;padding:3px!important}
  .diary-speech-compact .speech-control-icon svg{width:24px!important;height:24px!important}
  .diary-speech-compact .speech-control-label{display:none!important}
