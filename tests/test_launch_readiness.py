@@ -999,6 +999,38 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(response.status_code,403)
             self.assertEqual(response.json['field'],'email_verification')
 
+    def test_restored_guest_phone_verification(self):
+        s=self.studio
+        isolated=str(Path(self.temp.name)/'guest-restored-sms.sqlite3')
+        s.init_schema(isolated)
+        data={'name':'Verified Guest','email':'guest@example.com','phone':'01000000004',
+              'focus':'발음 연습','consent':True,'policy_version':s.POLICY_VERSION,'application':True}
+        codes=[]
+        def fake_send(phone,code):
+            codes.append(code)
+            return True
+        with patch.multiple(s,DB=isolated,PUBLIC=True,STAGING=False,REVIEW_MODE=False,
+                            GUEST_TRIAL_NO_SMS_ENABLED=False,GUEST_TRIAL_ENABLED=True,
+                            SIGNUP_PHONE_VERIFICATION_REQUIRED=True), patch.object(s,'throttled',return_value=False), patch.object(s,'send_solapi_sms',side_effect=fake_send):
+            guest=s.app.test_client()
+            config=guest.get('/api/config').json
+            self.assertTrue(config['signupPhoneVerificationRequired'])
+            self.assertTrue(config['guestTrialPhoneVerificationRequired'])
+            self.assertTrue(config['guestTrialEnabled'])
+            self.assertEqual(self.post(guest,'/api/guest-trial/start',data).status_code,503)
+            self.assertEqual(self.post(guest,'/api/guest-trial/verify',{**data,'code':'123456'}).status_code,403)
+            self.assertEqual(self.post(guest,'/api/guest-trial/send',data).status_code,200)
+            wrong='000000' if codes[-1]!='000000' else '111111'
+            self.assertEqual(self.post(guest,'/api/guest-trial/verify',{**data,'code':wrong}).status_code,403)
+            result=self.post(guest,'/api/guest-trial/verify',{**data,'code':codes[-1]})
+            self.assertEqual(result.status_code,200,result.json)
+            account=result.json['student']
+            self.assertEqual(account['phone_verified'],1)
+            self.assertEqual(account['guest_contact_email'],data['email'])
+            self.assertEqual(account['guest_focus'],data['focus'])
+            other=s.app.test_client()
+            self.assertEqual(self.post(other,'/api/guest-trial/verify',{**data,'code':codes[-1]}).status_code,403)
+
     def test_unverified_guest_trial_isolated_purchase_and_booking(self):
         from datetime import timedelta
         s=self.studio
