@@ -6,7 +6,7 @@
  const allowed=()=>!!qaIdentity(),visible=()=>allowed()&&currentStudioView==='teacherReaderPage',member=()=>qaIdentity().startsWith('student:');
  let owner='',usageEpoch=0,quota=null;
  function syncIdentity(){const identity=qaIdentity();if(owner!==identity){owner=identity;usageEpoch++;quota=null;clear();voice.replaceChildren();$r('studentReaderQuota').textContent='';}const studentMode=member();$r('studentReaderOpen').hidden=!studentMode;$r('studentReaderOpen').classList.toggle('hidden',!studentMode);$r('studentReaderBack').hidden=!studentMode;$r('studentReaderQuota').hidden=!studentMode;$r('readerEyebrow').textContent=studentMode?'My Learning':'Teacher workspace';}
- async function refreshUsage(){if(!member()||!visible())return;const identity=qaIdentity(),token=++usageEpoch,el=$r('studentReaderQuota');if(local){el.textContent='Preview · Daily limit is enforced on the server.';return;}try{const d=await api('student/reader/usage');if(token!==usageEpoch||identity!==qaIdentity()||!visible())return;quota=d;el.textContent='오늘 새 음성 '+d.voice_remaining.toLocaleString()+' / '+d.voice_limit.toLocaleString()+'자 · 문서 및 OCR '+d.document_remaining+' / '+d.document_limit+'회 남음 · 저장 음성은 제한 없음';paintButtons();}catch(e){if(token===usageEpoch&&identity===qaIdentity())el.textContent='사용량을 불러오지 못했습니다. 서버에서 한도를 확인합니다.';}}
+ async function refreshUsage(){if(!member()||!visible())return;const identity=qaIdentity(),token=++usageEpoch,el=$r('studentReaderQuota');if(local){el.textContent='Preview · Daily limit is enforced on the server.';return;}try{const d=await api('student/reader/usage');if(token!==usageEpoch||identity!==qaIdentity()||!visible())return;quota=d;if(!d.voice_enabled&&voice.value.startsWith('azure:')&&playingState==='idle'){const fallback=Array.from(voice.options).find(o=>!o.value.startsWith('azure:')&&o.value);if(fallback)voice.value=fallback.value;}el.textContent=(d.voice_enabled?'':'Azure 준비 중 · 기기 음성 이용 가능 · ')+'오늘 새 음성 '+d.voice_remaining.toLocaleString()+' / '+d.voice_limit.toLocaleString()+'자 · 문서 및 OCR '+d.document_remaining+' / '+d.document_limit+'회 남음 · 저장 음성은 제한 없음';paintButtons();}catch(e){if(token===usageEpoch&&identity===qaIdentity())el.textContent='사용량을 불러오지 못했습니다. 서버에서 한도를 확인합니다.';}}
  $r('studentReaderOpen').onclick=()=>{if(member())view('teacherReaderPage')};$r('studentReaderBack').onclick=()=>{if(member())view('myLessons')};
  const report=t=>{status.textContent=t};
  const page=()=>pages[pageIndex];
@@ -37,5 +37,6 @@
  speed.addEventListener('input',()=>{$r('readerSpeedLabel').textContent=Number(speed.value).toFixed(2).replace(/0+$/,'').replace(/\.$/,'')+'×';speed.dispatchEvent(new Event('change'))});
  volume.addEventListener('input',()=>{$r('readerVolumeLabel').textContent=volume.value+'%'});
  $r('readerFont').onchange=e=>{paper.style.fontSize=Number(e.target.value)+'px'};
+ window.addEventListener('focus',refreshUsage);setInterval(()=>{if(visible())refreshUsage()},60000);
  window.teacherReader={open,stop,clear,syncIdentity};
 })();
