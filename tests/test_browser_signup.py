@@ -9,6 +9,67 @@ from werkzeug.serving import make_server
 from playwright.sync_api import sync_playwright
 
 class BrowserSignup(unittest.TestCase):
+    def test_responsive_workspace_usability(self):
+        import re
+        from studio_page import load_studio_page
+        styles = ''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>', load_studio_page()))
+        self.assertIn('id="studio-workspace-usability-refinement"', styles, 'Workspace CSS must be loaded before measuring layout')
+        markup = '''
+          <main class="wrap">
+            <section id="profile"><div class="profile-menu">
+              <button class="profile-menu-button"><span>구매내역 확인</span></button>
+              <button class="profile-menu-button"><span>개인정보</span></button>
+              <button class="profile-menu-button"><span>알림 설정</span></button>
+            </div></section>
+            <section id="myLessons"><div id="myLessonTabs" role="tablist">
+              <button role="tab" aria-selected="true"><span>학습 현황</span></button>
+              <button role="tab" aria-selected="false"><span>수업 일지</span></button>
+              <button id="studentReaderOpen" role="tab"><span>Reader</span></button>
+            </div></section>
+            <section id="extras"><div id="adminStudentDirectory" class="card">
+              <div class="student-directory-heading"><h2>Students</h2>
+                <button class="secondary">+ Add student</button><button class="secondary">+ Invite student</button></div>
+              <input type="search" id="adminStudentSearch" aria-label="Search students">
+              <div class="student-sort-bar"><label for="status">Status</label>
+                <select id="status"><option>All statuses</option></select>
+                <label for="sort">Sort by</label><select id="sort"><option>Joined (Newest)</option></select>
+              </div></div></section>
+            <section id="accountingPage"><nav class="acct-tabs"><button>Overview</button>
+              <button>Transactions</button><button>Expenses</button></nav></section>
+            <section id="studentJournalPage"><div class="journal-list"><button class="journal-row">
+              <span class="journal-copy"><span class="journal-topic">2026-12-16 - A very long journal topic for a small screen</span>
+              <span class="journal-preview">A long journal entry with anUnusuallyLongUnbrokenWordThatShouldNotOverflowTheAvailableWidth.</span></span>
+              <span class="journal-visibility">선생님만</span></button></div></section>
+          </main>
+        '''
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True, args=['--no-sandbox'])
+            try:
+                for width in (320, 390, 768, 1366):
+                    page = browser.new_page(viewport={'width': width, 'height': 800})
+                    page.set_content(styles + markup)
+                    for selector in ('.profile-menu', '#myLessonTabs', '.student-sort-bar', '.journal-row'):
+                        self.assertTrue(page.locator(selector).evaluate(
+                            'e=>e.scrollWidth<=e.clientWidth+1'), (width, selector))
+                    for selector in ('.profile-menu-button', '#myLessonTabs button'):
+                        for button in page.locator(selector).all():
+                            self.assertGreaterEqual(button.bounding_box()['height'], 52, (width, selector, button.inner_text()))
+                    if width <= 760:
+                        for selector in ('#adminStudentSearch', '#status', '#sort'):
+                            self.assertGreaterEqual(page.locator(selector).bounding_box()['height'], 44)
+                    if width <= 360:
+                        columns = page.locator('#myLessonTabs').evaluate(
+                            'e=>getComputedStyle(e).gridTemplateColumns.split(" ").length')
+                        self.assertEqual(columns, 2)
+                        page.locator('#myLessonTabs').evaluate("e=>e.classList.add('has-blessing-shortcut')")
+                        columns = page.locator('#myLessonTabs').evaluate(
+                            'e=>getComputedStyle(e).gridTemplateColumns.split(" ").length')
+                        self.assertEqual(columns, 2, 'Reader and journal shortcut must not override narrow layout')
+                    self.assertEqual(page.locator('.journal-row').evaluate('e=>getComputedStyle(e).display'), 'grid')
+                    page.close()
+            finally:
+                browser.close()
+
     def test_sitewide_page_title_typography(self):
         import re
         from studio_page import load_studio_page
