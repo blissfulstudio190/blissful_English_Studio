@@ -1071,7 +1071,16 @@ class LaunchReadiness(unittest.TestCase):
             for path in ('/api/admin/passes','/api/admin/system-status','/api/admin/database/backups'):
                 self.assertIn(client.get(path).status_code, (401,403))
             self.assertEqual(self.post(client,'/api/admin/database/restore-check',{}).status_code,403)
-        self.assertEqual(self.teacher().get('/api/admin/system-status').status_code,200)
+        response=self.teacher().get('/api/admin/system-status')
+        self.assertEqual(response.status_code,200)
+        self.assertIn('no-store',response.headers.get('Cache-Control',''))
+        checks=response.json['checks']
+        self.assertIn('missing_ledger',{item['key'] for item in checks})
+        self.assertIn('pass_balance',{item['key'] for item in checks})
+        self.assertIn('backup',{item['key'] for item in checks})
+        self.assertTrue(all(set(item)=={'key','label','state','detail'} for item in checks))
+        self.assertNotIn('student_a',response.get_data(as_text=True))
+        self.assertNotIn('student_b',response.get_data(as_text=True))
 
     def test_conflicting_owner_cannot_overwrite(self):
         with self.studio.db() as c:
