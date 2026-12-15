@@ -1271,3 +1271,14 @@ dialog.payment-approved-center::backdrop{background:#32263e40}
 .reader-control-dock.reader-dock-active .reader-drag-handle:focus-visible,.reader-control-dock.reader-dock-active .reader-reset-position:focus-visible{outline:2px solid #68547f;outline-offset:2px}
 @media(max-width:480px){.reader-control-dock.reader-dock-active{width:min(365px,calc(100vw - 26px))}.reader-control-dock .reader-switch-mode{max-width:145px}}
 </style>
+
+<style id="checkout-existing-order-guide">
+@media screen{
+ #checkout #checkoutExistingBankOrder[hidden]{display:none!important}
+ #checkout #checkoutExistingBankOrder{padding:10px 12px;margin:8px 0;border:1px solid #ded5e6;border-radius:8px;background:#f8f6fb;overflow-wrap:anywhere}
+ #checkout #checkoutExistingBankOrder h3{font-size:15px;margin:0 0 5px}
+ #checkout #checkoutExistingBankOrder p{margin:4px 0;line-height:1.5}
+ #checkout .checkout-existing-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px}
+ #checkout .checkout-existing-actions button{margin:0;min-height:40px;white-space:normal}
+}
+</style>
