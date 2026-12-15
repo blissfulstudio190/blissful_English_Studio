@@ -413,7 +413,7 @@ def auth(): return not review_request() and not session.get('review_scope') and 
 def student(c):
     if bool(session.get('review_scope')) != bool(review_request()): return None
     r=c.execute('SELECT id,name,email,phone,guest_contact_email,guest_focus,verified,session_version,policy_version,avatar,phone_verified,username,english_last_name,english_first_name,english_middle_initial,speech_voice,booking_reminder,renewal_reminder,email_notifications,push_notifications,admin_change_reminder,booking_reminder_email,booking_reminder_push,renewal_reminder_email,renewal_reminder_push,admin_change_reminder_email,admin_change_reminder_push,student_board_notice,student_board_notice_email,student_board_notice_push,beatitudes_notice,beatitudes_notice_email,beatitudes_notice_push,lesson_note_notice,lesson_note_notice_email,lesson_note_notice_push,lesson_reply_notice,lesson_reply_notice_email,lesson_reply_notice_push,slot_notice,slot_notice_email,slot_notice_push,comment_reply_notice,comment_reply_notice_email,comment_reply_notice_push,promotion_notice,promotion_notice_email,promotion_notice_push,payment_notice,payment_notice_email,payment_notice_push,refund_notice,refund_notice_email,refund_notice_push,review_available_notice,review_available_notice_email,review_available_notice_push,review_gift_notice,review_gift_notice_email,review_gift_notice_push,review_gift_select_notice,review_gift_select_notice_email,review_gift_select_notice_push,garden_growth_notice,garden_growth_notice_email,garden_growth_notice_push,watch_date,watch_start,watch_duration,watch_token, '+','.join([k+'_web' for k in NOTIFICATION_KINDS]+[k for kind in ('material_notice','contact_reply_notice','direct_message_notice') for k in (kind,kind+'_email',kind+'_push')])+', COALESCE(english_display_name(english_first_name,english_last_name,english_middle_initial),username,board_public_id(id)) AS public_id, (substr(id,1,11)="trialguest_") AS guest_trial FROM students WHERE id=?',(session.get('student_id'),)).fetchone()
-    if not r or r['session_version']!=session.get('student_version',0) or (PUBLIC and not r['verified']): return None
+    if not r or r['email'].endswith('@invite.blissful.invalid') or r['session_version']!=session.get('student_version',0) or (PUBLIC and not r['verified']): return None
     if session.get('remember_token'):
         digest=hashlib.sha256(session['remember_token'].encode()).hexdigest()
         if not c.execute('SELECT 1 FROM student_remember_sessions WHERE digest=? AND student_id=? AND version=? AND expires>?',(digest,r['id'],r['session_version'],time.time())).fetchone(): return None
@@ -1189,7 +1189,7 @@ def register():
         app.logger.info('Signup validation rejected field=%s',field)
         return jsonify(error=message,field=field),status
     x=body(); name=str(x.get('name','')).strip(); email=str(x.get('email','')).strip().lower(); phone=str(x.get('phone','')).strip(); password=x.get('password')
-    if email.endswith('@guest.blissful.invalid') or len(email)>200 or not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',email):
+    if email.endswith(('@guest.blissful.invalid','@invite.blissful.invalid')) or len(email)>200 or not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',email):
         return invalid('email','올바른 이메일 주소를 입력해 주세요.')
     if x.get('consent')!='on':
         return invalid('consent','개인정보 처리방침과 이용약관을 확인하고 동의해 주세요.')
@@ -1231,7 +1231,15 @@ def register():
             if SIGNUP_PHONE_VERIFICATION_REQUIRED:
                 problem=verify_link_code(c,x,phone,'signup',grant['digest'])
                 if problem: return invalid('code',problem,403)
-            c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version,consented_at,english_last_name,english_first_name,english_middle_initial,birth_date) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',(ident,name,email,phone,hashed,now().timestamp(),1,POLICY_VERSION,time.time(),english_last,english_first,middle,birthday))
+            invite=c.execute("SELECT i.student_id FROM student_invitations i JOIN students s ON s.id=i.student_id WHERE i.email=? AND i.activated_at IS NULL AND s.verified=0 AND s.email LIKE '%@invite.blissful.invalid'",(email,)).fetchone() if not review_request() else None
+            if invite:
+                ident=invite['student_id']
+                c.execute("UPDATE students SET name=?,email=?,phone=?,password_hash=?,created=?,verified=1,policy_version=?,consented_at=?,english_last_name=?,english_first_name=?,english_middle_initial=?,birth_date=? WHERE id=?",(name,email,phone,hashed,now().timestamp(),POLICY_VERSION,time.time(),english_last,english_first,middle,birthday,ident))
+                c.execute('UPDATE student_invitations SET activated_at=? WHERE student_id=?',(time.time(),ident))
+                c.execute('UPDATE bookings SET name=?,email=?,phone=? WHERE student_id=?',(name,email,phone,ident))
+                c.execute("INSERT OR IGNORE INTO teacher_notice_events VALUES(?,?,?,?,?)",('signup:'+ident,'signup',ident,'',time.time()))
+            else:
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version,consented_at,english_last_name,english_first_name,english_middle_initial,birth_date) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',(ident,name,email,phone,hashed,now().timestamp(),1,POLICY_VERSION,time.time(),english_last,english_first,middle,birthday))
             c.execute("UPDATE students SET speech_voice='female2' WHERE id=?",(ident,))
             # Transactional payment/issuance and upcoming lesson reminders are on by default for new members.
             # Do not overwrite existing members' saved notification choices.
@@ -1267,7 +1275,7 @@ def student_login():
     x=body();email=str(x.get('email','')).strip().lower();password=x.get('password')
     with db() as c:
         r=c.execute('SELECT * FROM students WHERE email=?',(email,)).fetchone()
-        if not r or r['id'].startswith('trialguest_'): return error('없는 아이디입니다. 회원가입 해주세요.',401)
+        if not r or r['id'].startswith('trialguest_') or r['email'].endswith('@invite.blissful.invalid'): return error('없는 아이디입니다. 회원가입 해주세요.',401)
         if not password_matches(password,r['password_hash']): return error('비밀번호가 올바르지 않습니다.',401)
         if not r['verified']: return error('Please select Create account first and verify your email before signing in.',403)
         remember=x.get('remember_login') is True and not review_request() and not session.get('review_scope') and not STAGING and not REVIEW_MODE and r['id']!=REVIEW_ID
@@ -3066,6 +3074,8 @@ def init_workspace(database):
     c.execute('CREATE INDEX IF NOT EXISTS studio_items_owner_created ON studio_items(owner,created DESC)')
     c.execute('CREATE TABLE IF NOT EXISTS account_invite_attempts(recipient_hash TEXT NOT NULL,created REAL NOT NULL)')
     c.execute('CREATE INDEX IF NOT EXISTS account_invite_attempts_created ON account_invite_attempts(created)')
+    c.execute("CREATE TABLE IF NOT EXISTS student_invitations(student_id TEXT PRIMARY KEY,email TEXT NOT NULL COLLATE NOCASE UNIQUE,created REAL NOT NULL,sent_at REAL,activated_at REAL,delivery_state TEXT NOT NULL DEFAULT 'sending')")
+    c.execute("CREATE TRIGGER IF NOT EXISTS student_invitation_deleted AFTER DELETE ON students BEGIN DELETE FROM student_invitations WHERE student_id=OLD.id; END")
     c.execute('CREATE TABLE IF NOT EXISTS post_thanks(post_key TEXT NOT NULL,student_id TEXT NOT NULL,PRIMARY KEY(post_key,student_id))')
     c.execute('CREATE INDEX IF NOT EXISTS post_thanks_student ON post_thanks(student_id)')
     c.execute("""CREATE TRIGGER IF NOT EXISTS post_thanks_student_deleted AFTER DELETE ON students BEGIN DELETE FROM post_thanks WHERE student_id=OLD.id; END""")
@@ -3164,7 +3174,8 @@ def admin_manual_slots():
             expire(c)
             if not c.execute('SELECT 1 FROM students WHERE id=?',(owner,)).fetchone(): return error('Choose a student.',404)
             status='paid' if real_pass_mode() else 'demo'
-            return jsonify(slots=[s for s in slots(c,d,n,lead=0) if sum(r['remaining'] for r in usable_orders(c,owner,n,status,lesson_end(d,s,n)))>=1])
+            invited=bool(c.execute('SELECT 1 FROM student_invitations WHERE student_id=? AND activated_at IS NULL',(owner,)).fetchone())
+            return jsonify(slots=[s for s in slots(c,d,n,lead=0) if invited or sum(r['remaining'] for r in usable_orders(c,owner,n,status,lesson_end(d,s,n)))>=1])
     except (ValueError,TypeError) as e: return error(str(e))
 
 def studio_grant(c,owner,n,q,reason):
@@ -3752,7 +3763,7 @@ def studio_workspace():
                             if key not in r: r[key]=source.get(key)
                     else: r['studio_video']=False
                 else: r['studio_video']=False
-        return jsonify(items=items,students=[dict(r) for r in c.execute('SELECT id,name,COALESCE(guest_contact_email,email) AS email,phone,created,birth_date,username,english_first_name,english_last_name,english_middle_initial,guest_focus,COALESCE(english_display_name(english_first_name,english_last_name,english_middle_initial),username,board_public_id(id)) AS public_id,avatar FROM students ORDER BY name')] if teacher else [],adjustments=[dict(r) for r in c.execute('SELECT * FROM pass_adjustments ORDER BY created DESC')] if teacher else [],code=referral_code(c,a['id']) if a else None)
+        return jsonify(items=items,students=[dict(r) for r in c.execute('SELECT id,name,COALESCE((SELECT email FROM student_invitations i WHERE i.student_id=students.id AND i.activated_at IS NULL),guest_contact_email,email) AS email,phone,created,birth_date,username,english_first_name,english_last_name,english_middle_initial,guest_focus,COALESCE(english_display_name(english_first_name,english_last_name,english_middle_initial),username,board_public_id(id)) AS public_id,avatar,(SELECT created FROM student_invitations i WHERE i.student_id=students.id) AS invited_at,(SELECT sent_at FROM student_invitations i WHERE i.student_id=students.id) AS invitation_sent_at,(SELECT delivery_state FROM student_invitations i WHERE i.student_id=students.id) AS invitation_delivery,(SELECT activated_at FROM student_invitations i WHERE i.student_id=students.id) AS invitation_activated_at,EXISTS(SELECT 1 FROM student_invitations i WHERE i.student_id=students.id AND i.activated_at IS NULL) AS invited_pending FROM students ORDER BY name')] if teacher else [],adjustments=[dict(r) for r in c.execute('SELECT * FROM pass_adjustments ORDER BY created DESC')] if teacher else [],code=referral_code(c,a['id']) if a else None)
 
 @app.post('/api/admin/account-invitation')
 def admin_account_invitation():
@@ -3761,7 +3772,7 @@ def admin_account_invitation():
     if throttled('account-invite'): return error('Too many invitations. Please try again later.',429)
     try:
         x=body(); email=studio_text(x,'email',200).lower()
-        if x.get('confirmed') is not True or not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',email) or email.endswith('@guest.blissful.invalid'):
+        if x.get('confirmed') is not True or not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',email) or email.endswith('.invalid'):
             return error('Confirm a valid recipient email.')
         name=studio_text(x,'name',100,False)
         if any(ch in name for ch in ('\r','\n')): return error('Enter a valid name.')
@@ -3776,12 +3787,26 @@ def admin_account_invitation():
             c.execute('DELETE FROM account_invite_attempts WHERE created<?',(t-86400,))
             if c.execute('SELECT 1 FROM account_invite_attempts WHERE recipient_hash=? AND created>?',(recipient_hash,t-3600)).fetchone(): return error('An invitation was recently attempted. Try again in one hour.',429)
             if c.execute('SELECT COUNT(*) FROM account_invite_attempts').fetchone()[0]>=30: return error('Daily invitation limit reached.',429)
+            invite=c.execute("SELECT student_id,activated_at FROM student_invitations WHERE email=?",(email,)).fetchone()
+            if invite and invite['activated_at'] is not None: return error('This email already has an account.',409)
+            if invite:
+                ident=invite['student_id']
+                c.execute("UPDATE student_invitations SET delivery_state='sending' WHERE student_id=?",(ident,))
+            else:
+                ident=secrets.token_hex(16)
+                # The real invitation email is stored only in the teacher-only invitation table.
+                # No password is issued; the placeholder cannot authenticate.
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified) VALUES(?,?,?,?,?,?,0)',(ident,name or 'Invited student',ident+'@invite.blissful.invalid','',password_hash(secrets.token_urlsafe(48)),t))
+                c.execute("INSERT INTO student_invitations(student_id,email,created,delivery_state) VALUES(?,?,?,'sending')",(ident,email,t))
             c.execute('INSERT INTO account_invite_attempts VALUES(?,?)',(recipient_hash,t));c.commit()
         msg=EmailMessage();msg['From']=MAIL_FROM;msg['To']=email;msg['Subject']='[Blissful English Studio] 회원가입 초대'
         greeting=(name+'님, 안녕하세요!') if name else '안녕하세요!'
         msg.set_content(greeting+'\n\n블리스풀 영어 스튜디오에 초대합니다.\n아래 링크에서 직접 이메일 인증을 완료하고 회원가입해 주세요.\n\n'+link+'\n\n가입을 원하지 않으시면 이 메일을 무시하셔도 됩니다.\n감사합니다.\nBlissful English Studio')
-        if not deliver_email(msg): return error('Email delivery could not be confirmed. Check the mail service before retrying.',502)
-        return jsonify(ok=True)
+        delivered=deliver_email(msg)
+        with db() as c:
+            c.execute("UPDATE student_invitations SET delivery_state=?,sent_at=CASE WHEN ? THEN ? ELSE sent_at END WHERE student_id=?",('sent' if delivered else 'unconfirmed',int(bool(delivered)),time.time(),ident))
+        if not delivered: return error('Email delivery could not be confirmed. Check the mail service before retrying.',502)
+        return jsonify(ok=True,student_id=ident)
     except (ValueError,TypeError): return error('Check the recipient name and email.')
 
 @app.post('/api/admin/student-birth-date')
@@ -3907,8 +3932,8 @@ def studio_action():
                 d=parse_date(x.get('date','')); n=int(x.get('duration',0)); s=x.get('start',''); t=mins(s)
                 if n not in PRICES or t not in range(hours(d)[0],hours(d)[1]-n+1,30) or datetime.fromisoformat(str(d)+'T'+s).replace(tzinfo=KST)<=now(): raise ValueError('Choose a valid future slot.')
                 if s not in slots(c,d,n,lead=0): raise ValueError('Time unavailable.')
-                status='paid' if real_pass_mode() else 'demo'; alloc=debit_pass(c,owner,n,status,lesson_end(d,s,n))
-                c.execute('INSERT INTO bookings(id,date,start,end,duration,amount,name,email,phone,focus,status,created,student_id,pass_order,pass_allocations,lesson_mode,lesson_location) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',('lesson_'+secrets.token_hex(16),str(d),s,hm(t+n),n,0,target['name'],target['email'],target['phone'],'Teacher booking',status,time.time(),owner,alloc[0][0],json.dumps(alloc),checked_lesson_mode(x.get('lesson_mode','in_person')),lesson_location(d,x.get('lesson_mode','in_person'),x.get('lesson_location'))))
+                status='paid' if real_pass_mode() else 'demo'; invited=bool(c.execute('SELECT 1 FROM student_invitations WHERE student_id=? AND activated_at IS NULL',(owner,)).fetchone()); alloc=[] if invited else debit_pass(c,owner,n,status,lesson_end(d,s,n))
+                c.execute('INSERT INTO bookings(id,date,start,end,duration,amount,name,email,phone,focus,status,created,student_id,pass_order,pass_allocations,lesson_mode,lesson_location) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',('lesson_'+secrets.token_hex(16),str(d),s,hm(t+n),n,0,target['name'],target['email'],target['phone'],'Teacher booking',status,time.time(),owner,alloc[0][0] if alloc else None,json.dumps(alloc),checked_lesson_mode(x.get('lesson_mode','in_person')),lesson_location(d,x.get('lesson_mode','in_person'),x.get('lesson_location'))))
             elif act=='adjust' and teacher:
                 n=int(x.get('duration',0)); q=int(x.get('delta',0)); reason=studio_text(x,'reason',200)
                 if n not in PRICES or q==0 or abs(q)>100: raise ValueError('Invalid adjustment.')
