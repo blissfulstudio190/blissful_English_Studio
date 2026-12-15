@@ -54,6 +54,85 @@ class BrowserDiary(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_shared_surface_system_desktop_and_mobile(self):
+        # Load the same style layers as the real page, without needing any production data.
+        import re
+        source=(ROOT/'static/index.html').read_text(encoding='utf-8')
+        layers=re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',source)
+        self.assertEqual(layers[-1],'frontend/styles/readability.html')
+        self.assertIn('frontend/styles/layers-09.html',layers)
+        styles=''.join((ROOT/path).read_text(encoding='utf-8') for path in layers)
+        markup="""<main class="wrap">
+          <section id="studentJournalPage">
+            <div class="diary-study-flow">
+              <section class="diary-reading-section">Reader</section>
+              <section class="diary-shadowing-section">Shadowing</section>
+            </div>
+          </section>
+          <section id="myLessons">
+            <div class="notes-layout">
+              <div class="card" id="vocabCard">Vocabulary</div>
+              <div class="card" id="scrapCard">Scrap</div>
+            </div>
+            <div class="learning-practice read-inline">Read Aloud</div>
+            <div class="learning-practice shadow-inline">Shadowing</div>
+            <div class="learning-feedback">Feedback</div>
+            <div class="list-filters">Filters</div>
+          </section>
+          <section id="student" class="hidden">Hidden page</section>
+        </main>"""
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                for width,gap in ((1280,'12px'),(390,'10px')):
+                    page=browser.new_page(viewport={'width':width,'height':800})
+                    page.set_content(styles+markup)
+                    def prop(selector,name):
+                        return page.locator(selector).evaluate('(e,n)=>getComputedStyle(e)[n]',name)
+                    expect(page.locator('#student')).to_be_hidden()
+                    self.assertEqual(prop('.diary-study-flow','gap'),gap)
+                    self.assertEqual(prop('.diary-reading-section','backgroundColor'),'rgb(243, 246, 240)')
+                    self.assertEqual(prop('.diary-shadowing-section','backgroundColor'),'rgb(246, 243, 250)')
+                    for selector in ('.diary-reading-section','.diary-shadowing-section','.read-inline','.shadow-inline','.list-filters'):
+                        self.assertEqual(prop(selector,'borderTopStyle'),'solid')
+                    self.assertEqual(prop('.learning-feedback','backgroundColor'),'rgb(243, 244, 246)')
+                    self.assertEqual(prop('.list-filters','backgroundColor'),'rgb(246, 243, 250)')
+                    page.close()
+            finally:
+                browser.close()
+
+    def test_shared_error_notification_visible_deduplicated_and_dismissible(self):
+        import re
+        source=(ROOT/'static/index.html').read_text(encoding='utf-8')
+        layers=re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',source)
+        styles=''.join((ROOT/path).read_text(encoding='utf-8') for path in layers)
+        script=(ROOT/'frontend/js/shared-notifications.js').read_text(encoding='utf-8')
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                page=browser.new_page(viewport={'width':390,'height':740})
+                page.set_content(styles+"""<main class="wrap">
+                  <section style="height:1800px"></section>
+                  <p id="testError" role="alert"></p>
+                  <p id="secondError" class="message"></p>
+                  <p id="hiddenError" role="alert" hidden>Hidden private error</p>
+                </main>""")
+                page.add_script_tag(content=script)
+                page.evaluate("""()=>{document.querySelector('#testError').textContent='저장 실패';document.querySelector('#secondError').textContent='저장 실패'}""")
+                toast=page.locator('.studio-visible-error')
+                expect(toast).to_be_visible()
+                expect(toast.locator('.studio-error-text')).to_have_count(1)
+                expect(toast).not_to_contain_text('Hidden private error')
+                self.assertLess(toast.bounding_box()['y'],100)
+                toast.get_by_role('button',name='오류 알림 닫기').click()
+                expect(toast).to_be_hidden()
+                page.evaluate("document.querySelector('#testError').textContent='연결 실패'")
+                expect(toast).to_contain_text('연결 실패')
+                page.evaluate("document.querySelector('#testError').textContent=''")
+                expect(toast).to_be_hidden()
+            finally:
+                browser.close()
+
     def test_beatitudes_filter_controls_align(self):
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
@@ -71,6 +150,8 @@ class BrowserDiary(unittest.TestCase):
                     page.add_script_tag(content="""let local=false,student={id:'alice'},config={review:false},currentStudioView='sevenBeatitudes';
                     const qaIdentity=()=> 'student:alice'; const view=()=>{};
                     window.fetch=async()=>({ok:true,json:async()=>({items:[],has_more:false})});""")
+                    transport=(ROOT/'frontend/js/booking-and-account.js').read_text()
+                    page.add_script_tag(content=transport[transport.index('async function studioJsonRequest('):transport.index('function button(')])
                     page.add_script_tag(content=(ROOT/'frontend/js/student-diary.js').read_text())
                     toolbar=page.locator('.beatitudes-filter-toolbar')
                     expect(toolbar).to_have_count(1)
@@ -142,6 +223,51 @@ class BrowserDiary(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_natural_browser_voice_filter_and_google_preference(self):
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                page=browser.new_page()
+                page.set_content('<select id="voice"></select>')
+                learning=(ROOT/'frontend/js/learning-tools.js').read_text()
+                code=learning[learning.index('const AZURE_ENGLISH_VOICES='):learning.index('function renderProfileVoice(')]
+                page.add_script_tag(content="""
+                    let student={speech_voice:'device:google'},admin=false,config={};
+                    function make(tag,cls='',text=''){const e=document.createElement(tag);e.textContent=text;return e}
+                    Object.defineProperty(window.speechSynthesis,'getVoices',{value:()=>[
+                        {name:'Microsoft David Desktop',lang:'en-US',voiceURI:'david'},
+                        {name:'Microsoft Zira Desktop',lang:'en-US',voiceURI:'zira'},
+                        {name:'Microsoft Jenny Online (Natural)',lang:'en-US',voiceURI:'jenny'},
+                        {name:'Google UK English Female',lang:'en-GB',voiceURI:'google-uk'}
+                    ]});
+                """+code)
+                result=page.evaluate("""()=>{const el=document.querySelector('#voice');fillStudyVoices(el);return {choice:el.value,actual:preferredDeviceVoice(el.value).voiceURI,values:[...el.options].map(o=>o.value),microsoft:preferredDeviceVoice('device:microsoft').voiceURI}}""")
+                self.assertEqual(result['choice'],'device:google')
+                self.assertEqual(result['actual'],'google-uk')
+                self.assertEqual(result['microsoft'],'jenny')
+                self.assertIn('jenny',result['values'])
+                self.assertNotIn('david',result['values'])
+                self.assertNotIn('zira',result['values'])
+            finally:
+                browser.close()
+
+    def test_browser_voice_without_boundaries_highlights_and_stops(self):
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                page=browser.new_page()
+                learning=(ROOT/'frontend/js/learning-tools.js').read_text()
+                code=learning[learning.index('function speechSlices('):learning.index('function speechHighlighter(')]+learning[learning.index('function createPracticeSpeech('):learning.index('const AZURE_ENGLISH_VOICES=')]
+                page.add_script_tag(content=code)
+                page.evaluate("""()=>{window.positions=[];window.utterance=null;window.player=createPracticeSpeech({synth:{cancel(){},speak(u){window.utterance=u;u.onstart()}},createUtterance:text=>({text,rate:2}),configure(){},onState(){},onError(){},onWord:p=>positions.push(p)});player.start('One two three')}""")
+                page.wait_for_function("positions.includes(4)")
+                page.evaluate("player.stop()")
+                self.assertIsNone(page.evaluate('positions.at(-1)'))
+                page.wait_for_timeout(500)
+                self.assertIsNone(page.evaluate('positions.at(-1)'))
+            finally:
+                browser.close()
+
     def test_diary_seek_control(self):
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
@@ -200,6 +326,9 @@ class BrowserDiary(unittest.TestCase):
                 page.add_script_tag(content=bands)
                 rich=(ROOT/'frontend/js/rich-text.js').read_text()
                 page.add_script_tag(content=rich[rich.index('const richFonts='):rich.index('function renderRich(')])
+                page.add_script_tag(content=rich[rich.index('const richSizes='):rich.index('function richValue(')])
+                transport=(ROOT/'frontend/js/booking-and-account.js').read_text()
+                page.add_script_tag(content=transport[transport.index('async function studioJsonRequest('):transport.index('function button(')])
                 page.add_script_tag(content=(ROOT/'frontend/js/student-diary.js').read_text())
                 page.get_by_role('button',name='My Journal',exact=True).click()
                 expect(page.locator('section#studentJournalPage')).to_be_visible()
@@ -322,7 +451,7 @@ class BrowserDiary(unittest.TestCase):
                     const fillStudyVoices=()=>{},defaultReadingVoice=()=>null;
                     let speechStarts=0;
                     const createSelectableSpeech=()=>({state:'idle',start(){speechStarts++},stop(){},pause(){},resume(){}});
-                    const activateInlineStudy=()=>true,registerInlineStudy=()=>{},gardenCredit=()=>{};
+                    let activeInlineStudy=null;const activateInlineStudy=panel=>{activeInlineStudy=panel;return true},registerInlineStudy=()=>{},gardenCredit=()=>{};
                     const paintRecordButton=(b,recording)=>{b.textContent=recording?'녹음 종료':'녹음'};
                     const startRecordingClock=()=>setInterval(()=>{},1000);
                     const recordingWav=async()=> 'sample',renderPronunciationFeedback=(el,data)=>{el.textContent=data.tips[0]};
@@ -334,6 +463,7 @@ class BrowserDiary(unittest.TestCase):
                     window.MediaRecorder=class{constructor(){this.state='inactive';this.mimeType='audio/webm'}start(){this.state='recording'}stop(){this.state='inactive';this.ondataavailable({data:new Blob(['sample audio'])});this.onstop()}};
                 """)
                 page.add_script_tag(content=learning[learning.index('function diarySeekControl('):learning.index('function createSelectableSpeech(')])
+                page.add_script_tag(content=learning[learning.index('let floatingReader=null;'):learning.index('function inlineAssessment(')])
                 page.add_script_tag(content=practice)
                 page.evaluate("openPractice('My Journal','Hello world.',[],false,true,document.querySelector('#study'),null,true,'2026-12-15')")
                 feedback=page.get_by_role('button',name='발음 피드백',exact=True)

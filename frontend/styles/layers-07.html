@@ -159,3 +159,17 @@
 #teacherReaderPage .reader-paste textarea{width:100%;box-sizing:border-box;resize:vertical}
 @media(max-width:700px){#teacherReaderPage .reader-body{grid-template-columns:minmax(0,1fr)}#teacherReaderPage .reader-sidebar{gap:5px;padding:7px}#teacherReaderPage .reader-page-list{display:flex;overflow-x:auto;max-height:none}#teacherReaderPage .reader-page-list button{flex:0 0 auto;white-space:nowrap}#teacherReaderPage .reader-paper{height:55dvh;padding:15px}#teacherReaderPage .reader-toolbar{gap:8px}#teacherReaderPage .reader-toolbar select{max-width:190px}}
 </style>
+<style id="shared-learning-content-states">
+@media screen{
+ .studio-content-state{box-sizing:border-box;width:100%;min-width:0;padding:16px 14px;border:1px solid #d1d5db;border-radius:8px;background:#fafafa;color:#374151;overflow-wrap:anywhere;line-height:1.55;text-align:left}
+ .studio-content-state .studio-state-title{font-size:15px;color:#1f2937;font-weight:500;margin:0 0 4px}
+ .studio-content-state .studio-state-detail{font-size:13px;color:#4b5563;margin:0}
+ .studio-content-state[data-state=error]{background:#fff6f5;border-color:#d7a4a0}
+ .studio-content-state[data-state=error] .studio-state-title{color:#792f2b}
+ .studio-content-state button{display:inline-flex;width:auto;min-height:36px;margin:8px 0 0;padding:6px 12px}
+ .studio-state-loading{display:grid;gap:7px;margin-top:10px}
+ .studio-state-loading span{height:8px;border-radius:6px;background:#dedfe2;width:85%}
+ .studio-state-loading span+span{width:60%}
+ @media(max-width:640px){.studio-content-state{padding:12px}.studio-content-state button{min-height:44px}}
+}
+</style>

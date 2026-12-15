@@ -1150,6 +1150,11 @@ body :is(.rich-editor,.rich-render,.diary-rich-editor) :is(i,em){font-style:ital
 .reader-control-dock .diary-seek input{flex:1 1 auto;width:100%;min-width:0;margin:0!important;padding:0!important;accent-color:#78629e}
 .reader-control-dock .diary-seek span{flex:0 0 auto;font-size:11px;font-variant-numeric:tabular-nums}
 .reader-control-dock .message{margin:0;overflow-wrap:anywhere;font-size:12px}
+.reader-control-dock .reader-drag-handle{touch-action:none;cursor:grab}
+.reader-control-dock:not(.reader-dock-active) :is(.reader-drag-handle,.reader-reset-position,.reader-unpin){display:none}
+.reader-control-dock.reader-dock-active :is(.reader-drag-handle,.reader-reset-position,.reader-unpin){font-size:12px;min-height:32px;margin:0;padding:4px 7px}
+.reader-control-dock.shadow-control-dock .learning-actions{flex-wrap:wrap}
+.reader-control-dock.shadow-control-dock{overflow-wrap:anywhere}
 .reader-control-dock.reader-dock-active{position:fixed;z-index:1100;left:50%;right:auto;bottom:max(10px,env(safe-area-inset-bottom));transform:translateX(-50%);box-sizing:border-box;width:min(580px,calc(100vw - 24px));max-height:45vh;overflow:auto;box-shadow:0 4px 20px #40315426;background:#f8f4fc}
 .reader-panel:has(.reader-dock-active)>h3{display:none}
 .teacher-direct-read .reader-panel:has(.reader-dock-active){padding:0;border:0;background:transparent;margin:0;gap:0}
