@@ -463,11 +463,13 @@ body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav{
  box-sizing:border-box!important;width:100%!important;max-width:100%!important;min-width:0!important;overflow:visible!important
 }
 body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav>:is(.nav-left,.nav-right),body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav .header-student-session{display:contents!important}
-body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav :is(#aboutNav,#studentNav,#bookNav,#passNav,#profileNav,#guestTrialNav,#headerStudentSignIn,#studentLogout).link:not(.hidden):not([hidden]),body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav #headerCommunity:not(.hidden):not([hidden]){
+body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav :is(#aboutNav,#studentNav,#bookNav,#passNav,#profileNav,#guestTrialNav,#headerStudentSignIn,#studentLogout).link:not(.hidden):not([hidden]),
+body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav .header-student-session :is(#guestTrialNav,#headerStudentSignIn,#studentLogout).link:not(.hidden):not([hidden]),body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav #headerCommunity:not(.hidden):not([hidden]){
  flex:1 1 var(--studio-nav-item-basis)!important;width:auto!important;min-width:0!important;max-width:100%!important;
  margin:0!important;align-self:stretch!important;box-sizing:border-box!important
 }
-body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav :is(#aboutNav,#studentNav,#bookNav,#passNav,#profileNav,#guestTrialNav,#headerStudentSignIn,#studentLogout).link:not(.hidden):not([hidden]),body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav #headerCommunity>summary{
+body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav :is(#aboutNav,#studentNav,#bookNav,#passNav,#profileNav,#guestTrialNav,#headerStudentSignIn,#studentLogout).link:not(.hidden):not([hidden]),
+body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav .header-student-session :is(#guestTrialNav,#headerStudentSignIn,#studentLogout).link:not(.hidden):not([hidden]),body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav #headerCommunity>summary{
  display:flex!important;align-items:center!important;justify-content:center!important;gap:6px!important;
  height:auto!important;min-height:42px!important;padding:6px 9px!important;box-sizing:border-box!important;
  font-size:clamp(12px,1.15vw,15px)!important;line-height:1.2!important;text-align:center!important;
@@ -485,7 +487,7 @@ body.studio-visitor-nav>header>nav.header-nav .header-student-session #headerStu
 body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav #headerCommunity>.header-community-menu{top:calc(100% + 4px);left:0;z-index:60;min-width:165px;max-width:calc(100vw - 24px)}
 @media(max-width:1199px){body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav{--studio-nav-item-basis:calc((100% - 18px) / 4)}}
 @media(max-width:767px){body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav{--studio-nav-item-basis:calc((100% - 12px) / 3);padding:4px 6px!important}}
-@media(max-width:479px){body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav{--studio-nav-item-basis:calc((100% - 6px) / 2)}}
+@media(max-width:479px){body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav{--studio-nav-item-basis:calc((100% - 6px) / 2)}body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav #headerCommunity>.header-community-menu{left:auto;right:0}}
 
 #profile>.profile-grid.card{background:transparent!important;border:0!important;box-shadow:none!important;padding:0!important}
 #profile .profile-top-menu{align-items:center!important}
