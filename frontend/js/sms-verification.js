@@ -27,21 +27,20 @@ $('#memberPhoneVerify').onclick=async()=>{let b=$('#memberPhoneVerify'),st=$('#m
 let signupPhoneVerifying=false;
 const signupPhoneForm=$('#studentForm');
 signupPhoneForm.elements.phone.addEventListener('input',()=>{resetSignupPhone();smsFinish('signupPhone');renderSignupPhone()});
-signupPhoneForm.elements.consent.addEventListener('change',()=>{if(!signupPhoneForm.elements.consent.checked){resetSignupPhone();smsFinish('signupPhone');renderSignupPhone()}else if(!signupPhoneSent){$('#signupPhoneStatus').textContent='인증하기를 눌러 인증번호를 받아 주세요.';}});
+signupPhoneForm.elements.consent.addEventListener('change',()=>{if(!signupPhoneForm.elements.consent.checked){resetSignupPhone();smsFinish('signupPhone');renderSignupPhone()}else{renderSignupPhone();if(!signupPhoneSent)$('#signupPhoneStatus').textContent='인증하기를 눌러 인증번호를 받아 주세요.';}});
 signupPhoneForm.addEventListener('reset',()=>{resetSignupPhone();smsFinish('signupPhone')});
 $('#signupPhoneCode').addEventListener('input',e=>{e.target.value=e.target.value.replace(/[^0-9]/g,'').slice(0,6)});
 $('#signupPhoneCode').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('#signupPhoneVerify').click()}});
 $('#signupPhoneSend').onclick=async()=>{
  const f=signupPhoneForm,st=$('#signupPhoneStatus'),identity=signupPhoneIdentity();
  if(!registerMode||config.review||!signupPhoneRequired()||studentSubmitting||signupPhoneVerifying)return;
- if(!signupVerifiedEmail||identity.email!==signupVerifiedEmail){st.textContent='이메일 인증을 먼저 완료해 주세요.';return}
  if(!/^010[0-9]{8}$/.test(identity.phone)){st.textContent='휴대폰 번호(010)를 확인해 주세요.';f.elements.phone.focus();return}
  if(!f.elements.consent.checked){$('#signupConsentAnchor').after($('#registerConsent'));st.textContent='약관에 동의한 후 인증하기를 눌러 주세요.';f.elements.consent.focus();return}
  const version=config.policyVersion;
  signupPhoneConfirmed=null;signupPhoneSent=null;f.elements.code.value='';renderSignupPhone();
  await sendSmsWithCountdown('signupPhone',{phone:f.elements.phone.value,consent:true,policy_version:version,purpose:'signup'},{preview:local,focus:f.elements.code,onSent:result=>{
   const current=signupPhoneIdentity();
-  if(current.email!==identity.email||current.phone!==identity.phone||!f.elements.consent.checked||!registerMode)return;
+  if(current.phone!==identity.phone||!f.elements.consent.checked||!registerMode)return;
   signupPhoneSent={...identity,version,expires:Date.now()+1000*(result.expires_in??300)};renderSignupPhone();
  }});
 };
@@ -61,7 +60,7 @@ $('#signupPhoneVerify').onclick=async()=>{
 setInterval(()=>{if(registerMode&&signupPhoneSent&&!signupPhoneMatches(signupPhoneSent)){resetSignupPhone();smsFinish('signupPhone');renderSignupPhone();$('#signupPhoneStatus').textContent='인증 유효시간이 지났습니다. 다시 인증해 주세요.';}},1000);
 
 $('#signupSend').onclick=async()=>{if(!registerMode||config.review||signupBusy||signupLinkBusy||studentSubmitting)return;signupStatusEpoch++;let f=$('#studentForm');if(!f.elements.email.reportValidity())return;let email=f.elements.email.value.trim().toLowerCase();setStudentError('');signupBusy=true;syncSignupForm();try{if(local){if(localStudents().some(z=>String(z.email||'').trim().toLowerCase()===email))throw Error('이미 회원가입 하셨습니다. 로그인해주세요.');signupVerifiedEmail=email;signupEmailEdited=false;f.elements.email.value=email;signupWaitingEmail='';showAccountMessage('Preview only: email verification simulated. No email was sent.');}else{signupVerifiedEmail='';signupEmailEdited=true;clearSignupUsernameCheck();const response=await api('student/signup-email',{email});signupWaitingEmail=email;$('#signupEmailCode').value='';if(response.message)setStudentError(response.message);} }catch(e){if(e.message==='이미 회원가입 하셨습니다. 로그인해주세요.'){signupWaitingEmail='';signupVerifiedEmail='';$('#accountMessage').classList.add('hidden');}setStudentError(e.message)}finally{signupBusy=false;syncSignupForm()}};
-$('#studentForm').elements.email.addEventListener('input',()=>{if(!registerMode)return;const email=$('#studentForm').elements.email.value.trim().toLowerCase();signupStatusEpoch++;if(email!==signupVerifiedEmail){signupVerifiedEmail='';signupEmailEdited=true;clearSignupUsernameCheck();resetSignupPhone();smsFinish('signupPhone');$('#accountMessage').classList.add('hidden');}if(email!==signupWaitingEmail){signupExistingCodeOpen=false;signupWaitingEmail='';$('#signupEmailCode').value='';}setStudentError('');syncSignupForm()});
+$('#studentForm').elements.email.addEventListener('input',()=>{if(!registerMode)return;const email=$('#studentForm').elements.email.value.trim().toLowerCase();signupStatusEpoch++;if(email!==signupVerifiedEmail){signupVerifiedEmail='';signupEmailEdited=true;clearSignupUsernameCheck();$('#accountMessage').classList.add('hidden');}if(email!==signupWaitingEmail){signupExistingCodeOpen=false;signupWaitingEmail='';$('#signupEmailCode').value='';}setStudentError('');syncSignupForm()});
 window.addEventListener('focus',refreshSignupStatus);
 $('#signInTab').onclick=()=>openStudentAuth(false);$('#registerTab').onclick=()=>openStudentAuth(true);$('#authBack').onclick=()=>view('account');mode(new URLSearchParams(location.search).get('page')==='signup'||new URLSearchParams(location.hash.slice(1)).has('signup'));
 async function openStudentAuth(create){view(create?'signupPage':'loginPage');if(create&&registerMode)await refreshSignupStatus();}$('#heroRegister').onclick=()=>openStudentAuth(true);if($('#heroSignIn'))$('#heroSignIn').onclick=e=>{if(local||publicPage){e.preventDefault();openStudentAuth(false);}};$('#guestTrialRegister').onclick=()=>openStudentAuth(true);$('#guestTrialSignIn').onclick=()=>openStudentAuth(false);
@@ -78,7 +77,7 @@ async function showSignupRegistrationError(err,form){
   try{const latest=await api('policies');if(typeof latest.version!=='string'||!latest.version)throw Error('missing policy version');config={...config,policyVersion:latest.version};}
   catch{setStudentError('최신 약관 정보를 불러오지 못했습니다. 새로고침 후 다시 시도해 주세요.');return}
  }
- if(field==='code'||field==='policy_version'||field==='email_verification'){resetSignupPhone();smsFinish('signupPhone');renderSignupPhone();if(field==='code')$('#signupPhoneStatus').textContent=err.message;}
+ if(field==='code'||field==='policy_version'){resetSignupPhone();smsFinish('signupPhone');renderSignupPhone();if(field==='code')$('#signupPhoneStatus').textContent=err.message;}
  if(field==='email_verification'){
   signupStatusEpoch++;signupVerifiedEmail='';signupWaitingEmail='';signupEmailEdited=true;clearSignupUsernameCheck();syncSignupForm();
  }
