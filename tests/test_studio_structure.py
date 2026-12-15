@@ -8,6 +8,18 @@ from studio_markup import clean_rich
 from studio_documents import teacher_reader_document
 
 class StudioStructure(unittest.TestCase):
+    def test_responsive_header_navigation(self):
+        page=load_studio_page()
+        css=page.split('id="consolidated-compact-ux">',1)[1].split('</style>',1)[0]
+        for basis in ('calc((100% - 36px) / 7)', 'calc((100% - 18px) / 4)', 'calc((100% - 12px) / 3)', 'calc((100% - 6px) / 2)'):
+            self.assertIn('--studio-nav-item-basis:'+basis,css)
+        self.assertIn('flex:1 1 var(--studio-nav-item-basis)!important',css)
+        self.assertIn('#headerCommunity:not(.hidden):not([hidden])',css)
+        self.assertIn('gap:6px!important;padding:5px 8px!important',css)
+        self.assertIn('#headerCommunity>.header-community-menu{left:auto;right:0}',css)
+        self.assertIn('body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav',css)
+        self.assertIn('id="headerCommunity"',page)
+
     def test_learning_card_alignment(self):
         page=load_studio_page()
         self.assertIn('id="learning-card-alignment"',page)
