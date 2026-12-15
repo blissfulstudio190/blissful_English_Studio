@@ -681,7 +681,6 @@ class LaunchReadiness(unittest.TestCase):
                     c.execute('DELETE FROM purchase_consents WHERE order_id=?',(ident,))
                     c.execute('DELETE FROM pass_orders WHERE id=?',(ident,))
 
- fix/student-first-message-preview-label
     def test_repeat_confirmed_bank_purchase_same_remitter(self):
         s=self.studio
         member=self.member()
