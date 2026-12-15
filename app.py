@@ -5561,4 +5561,7 @@ def admin_database_restore_check():
         return error('Restore verification failed.',503)
 
 
+from studio_diary import register_diary
+register_diary(app, db, reader_student_id, now)
+
 if __name__=='__main__': app.run(host='127.0.0.1',port=int(os.environ.get('PORT','5000')),debug=False)
