@@ -185,11 +185,23 @@ class BrowserDiary(unittest.TestCase):
                     <div id="sevenBeatitudesTopic" hidden></div><div class="board-actions"><button id="sevenBeatitudesRefresh">새로고침</button></div>
                     <p id="sevenBeatitudesStatus"></p><div id="sevenBeatitudesFeed"></div><button id="sevenBeatitudesMore" hidden>더 보기</button></section><section id="profile"><div class="booking-history-filters"><label>검색<input type="search"></label><label>날짜<input type="date"></label></div></section></main>""")
                     page.add_script_tag(content="""let local=false,student={id:'alice'},config={review:false},currentStudioView='sevenBeatitudes';
-                    const qaIdentity=()=> 'student:alice'; const view=()=>{};
+                    const qaIdentity=()=> 'student:alice'; window.blessingRoutes=[]; const view=(id,replace,options)=>window.blessingRoutes.push({id,options});
                     window.fetch=async()=>({ok:true,json:async()=>({items:[],has_more:false})});""")
                     transport=(ROOT/'frontend/js/booking-and-account.js').read_text()
                     page.add_script_tag(content=transport[transport.index('async function studioJsonRequest('):transport.index('function button(')])
                     page.add_script_tag(content=(ROOT/'frontend/js/student-diary.js').read_text())
+                    nav=page.locator('#sevenBeatitudes .blessing-community-navigation')
+                    expect(nav).to_be_hidden()
+                    page.evaluate("window.sevenBeatitudes.setLearningContext(true)")
+                    expect(nav).to_be_visible()
+                    expect(nav.locator('.blessing-subnav > button')).to_have_count(3)
+                    expect(nav.get_by_role('button',name='7 Days of Beatitudes 공개 게시판')).to_have_attribute('aria-current','page')
+                    nav.get_by_role('button',name='Counting My Blessings... 일기 기록').click()
+                    self.assertEqual(page.evaluate("window.blessingRoutes.at(-1)"),{'id':'studentJournalPage','options':{'journalPane':'archive'}})
+                    nav.get_by_role('button',name='My Journal',exact=True).click()
+                    self.assertEqual(page.evaluate("window.blessingRoutes.at(-1)"),{'id':'studentJournalPage','options':{'journalPane':'diary'}})
+                    page.evaluate("window.sevenBeatitudes.setLearningContext(false)")
+                    expect(nav).to_be_hidden()
                     toolbar=page.locator('.beatitudes-filter-toolbar')
                     expect(toolbar).to_have_count(1)
                     date=toolbar.get_by_label('일기 날짜 검색')
