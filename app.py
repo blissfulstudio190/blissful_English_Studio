@@ -504,18 +504,17 @@ def guest_trial_send():
     if auth(): return error('먼저 로그아웃해 주세요.',403)
     if throttled('guest_sms'): return error('잠시 후 다시 시도해 주세요.',429)
     try:
-        x=body(); phone=trial_phone(x.get('phone','')); purpose=x.get('purpose','guest')
+        x=body(); phone=trial_phone(x.get('phone','')); purpose=x.get('purpose','guest'); challenge=secrets.token_hex(24)
         with db() as c:
             account=student(c)
-            grant=signup_grant(c) if purpose=='signup' else None
             if purpose=='guest' and session.get('student_id'): return error('먼저 로그아웃해 주세요.',403)
-            if purpose=='signup' and (session.get('student_id') or not grant): return error('먼저 이메일 인증을 완료해 주세요.',403)
+            if purpose=='signup' and session.get('student_id'): return error('먼저 로그아웃해 주세요.',403)
             if purpose=='member' and (not account or account['guest_trial']): return error('회원 로그인 후 이용해 주세요.',403)
             if purpose not in ('guest','signup','member'): return error('Invalid request.')
-            binding=account['id'] if purpose=='member' else (grant['digest'] if purpose=='signup' else '')
+            binding=account['id'] if purpose=='member' else (challenge if purpose=='signup' else '')
         if x.get('consent') is not True: return jsonify(error='개인정보 처리방침과 이용약관에 동의해 주세요.',field='consent'),403
         if x.get('policy_version')!=POLICY_VERSION: return jsonify(error='약관 버전이 변경되었습니다. 최신 약관에 다시 동의해 주세요.',field='policy_version'),409
-        t=time.time(); challenge=secrets.token_hex(24); code=f'{secrets.randbelow(1000000):06d}'
+        t=time.time(); code=f'{secrets.randbelow(1000000):06d}'
         with db() as c:
             c.execute('BEGIN IMMEDIATE')
             c.execute('DELETE FROM trial_sms_attempts WHERE issued<?',(t-86400,))
@@ -752,13 +751,14 @@ def signup_verify():
         c.execute('DELETE FROM signup_tokens WHERE digest=?',(r['digest'],))
         c.execute('INSERT INTO signup_tokens(digest,email,expires,issued,verified) VALUES(?,?,?,?,1)',(signup_digest(proof),r['email'],t+1800,t));c.commit()
     session['signup_proof']=proof
-    return jsonify(email=r['email'],verified=True)
+    with db() as c: phone_status=signup_phone_status(c)
+    return jsonify(email=r['email'],verified=True,phone_verification=phone_status)
 
 @app.get('/api/student/signup-status')
 def signup_status():
     with db() as c:
         r=signup_grant(c)
-        return jsonify(verified=bool(r),email=r['email'] if r else '')
+        return jsonify(verified=bool(r),email=r['email'] if r else '',phone_verification=signup_phone_status(c))
 
 @app.post('/api/student/signup-clear')
 def signup_clear():
@@ -1083,6 +1083,18 @@ def claim_verified_phone(c, ident, phone, name, email):
     c.execute('UPDATE students SET phone=?,phone_verified=1 WHERE id=?',(phone,ident))
     c.execute('DELETE FROM trial_sms_challenges WHERE id=?',((session.get('trial_challenge') or {}).get('id'),))
 
+def signup_phone_status(c):
+    # The signed anonymous browser session binds the challenge independently of email.
+    ch=session.get('trial_challenge') or {}
+    if not GUEST_TRIAL_ENABLED or review_request() or session.get('student_id') or auth():
+        return None
+    if ch.get('purpose')!='signup' or not ch.get('id') or ch.get('binding')!=ch.get('id') or ch.get('version')!=POLICY_VERSION or ch.get('verified') is not True:
+        return None
+    row=c.execute('SELECT phone,expires,ready,tries FROM trial_sms_challenges WHERE id=?',(ch['id'],)).fetchone()
+    if not row or not row['ready'] or row['expires']<=time.time() or row['tries']>=5:
+        return None
+    return dict(phone=row['phone'],expires_in=max(0,math.floor(row['expires']-time.time())),version=POLICY_VERSION)
+
 @app.post('/api/student/signup-phone-verify')
 def signup_phone_verify():
     # Verify without consuming the challenge. Registration rechecks and consumes it
@@ -1097,14 +1109,13 @@ def signup_phone_verify():
             return error('최신 개인정보 처리방침과 이용약관에 동의해 주세요.',403)
         with db() as c:
             c.execute('BEGIN IMMEDIATE')
-            grant=signup_grant(c)
-            if not grant:
-                return error('먼저 이메일 인증을 완료해 주세요.',403)
-            problem=verify_link_code(c,x,phone,'signup',grant['digest'])
+            ch=session.get('trial_challenge') or {}
+            problem=verify_link_code(c,x,phone,'signup',ch.get('id'))
             if problem:
                 return error(problem,403)
             row=c.execute('SELECT expires FROM trial_sms_challenges WHERE id=?',
                           ((session.get('trial_challenge') or {}).get('id'),)).fetchone()
+            session['trial_challenge']={**ch,'verified':True}
             return jsonify(verified=True,expires_in=max(0,math.floor(row['expires']-time.time())))
     except (ValueError,TypeError):
         return error('한국 휴대폰 번호(010)를 확인해 주세요.')
@@ -1240,8 +1251,9 @@ def register():
             try: middle=choose_student_middle_initial(c,english_first,english_last,x.get('english_middle_initial'))
             except ValueError as e: return invalid('english_middle_initial',str(e),409)
             if SIGNUP_PHONE_VERIFICATION_REQUIRED:
-                problem=verify_link_code(c,x,phone,'signup',grant['digest'])
-                if problem: return invalid('code',problem,403)
+                verified_phone=signup_phone_status(c)
+                if not verified_phone or verified_phone['phone']!=phone:
+                    return invalid('code','휴대폰 인증을 완료해 주세요.',403)
             invite=c.execute("SELECT i.student_id FROM student_invitations i JOIN students s ON s.id=i.student_id WHERE i.email=? AND i.activated_at IS NULL AND s.verified=0 AND s.email LIKE '%@invite.blissful.invalid'",(email,)).fetchone() if not review_request() else None
             if invite:
                 ident=invite['student_id']
