@@ -9,6 +9,41 @@ from werkzeug.serving import make_server
 from playwright.sync_api import sync_playwright
 
 class BrowserSignup(unittest.TestCase):
+    def test_payment_approval_context_and_deduplication(self):
+        from playwright.sync_api import expect
+        from studio_page import load_studio_page
+        import re
+        styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',load_studio_page()))
+        root=Path(__file__).resolve().parents[1]
+        source=(root/'frontend/js/booking-and-account.js').read_text(encoding='utf-8')
+        code=source[source.index('let passOrdersOwner=null,'):source.index('async function loadPasses(')]
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                page=browser.new_page(viewport={'width':390,'height':800})
+                page.route('https://studio.test/',lambda route:route.fulfill(body=styles+'<textarea id="editor"></textarea>',content_type='text/html'))
+                page.goto('https://studio.test/')
+                page.add_script_tag(content="""let local=false,admin=false,student={id:'alice'},config={},currentStudioView='orderReceived',passOrders=[],receivedBankOrder=null;
+                function make(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text)e.textContent=text;return e}
+                function button(text,cls,fn){const e=make('button',cls,text);e.onclick=fn;return e}
+                function makeBankGrowthIndicator(){return document.createElementNS('http://www.w3.org/2000/svg','svg')}
+                """+code)
+                page.evaluate("""()=>{passOrdersOwner='alice';passOrders=[{id:'one',status:'bank_pending'}];detectPaymentApprovals([{id:'one',status:'paid',amount:190000,duration:50,quantity:4}],'alice')}""")
+                expect(page.locator('dialog.payment-approved-center')).to_be_visible()
+                page.get_by_role('button',name='확인',exact=True).click()
+                page.evaluate("""()=>detectPaymentApprovals([{id:'one',status:'paid',amount:190000,duration:50,quantity:4}],'alice')""")
+                expect(page.locator('.payment-approved-center')).to_have_count(0)
+                page.locator('#editor').fill('My draft')
+                page.locator('#editor').focus()
+                page.evaluate("""()=>{currentStudioView='studentJournalPage';passOrders=[{id:'two',status:'bank_pending'}];detectPaymentApprovals([{id:'two',status:'paid',amount:190000,duration:50,quantity:4}],'alice')}""")
+                expect(page.locator('.payment-approved-toast')).to_be_visible()
+                expect(page.locator('#editor')).to_be_focused()
+                expect(page.locator('#editor')).to_have_value('My draft')
+                page.evaluate("""()=>{student=null;syncPaymentNoticeOwner()}""")
+                expect(page.locator('.payment-approved-toast')).to_have_count(0)
+            finally:
+                browser.close()
+
     def test_mobile_contact_button_does_not_cover_forms(self):
         import re
         from studio_page import load_studio_page
