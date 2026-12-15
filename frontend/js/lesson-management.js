@@ -145,3 +145,17 @@ const spellingHelp=make('div','tiny spelling-help');spellingHelp.textContent='Sp
 const spellingStyle=document.createElement('style');spellingStyle.textContent='.spelling-help{margin:4px 0;color:var(--muted)}#historicalNoteDialog textarea{display:block;width:100%;font:inherit;border:1px solid var(--line);border-radius:9px;padding:9px;resize:vertical;color:var(--ink);background:white}#historicalNoteDialog form{display:grid;gap:12px}';document.head.append(spellingStyle);
 for(const form of document.querySelectorAll('form'))if(form.querySelector('.rich-editor'))form.querySelector('.rich-editor').before(spellingHelp.cloneNode(true));
 
+
+
+ // A compact list toggle shared by the student and teacher document workspaces.
+ for(const [pageId,listClass,showLabel,hideLabel] of [
+  ['studentMaterialsPage','student-material-list','자료 목록 보기','자료 목록 접기'],
+  ['adminMaterialsPage','teacher-list-pane','Show materials','Hide materials'],
+  ['adminAllNotesPage','teacher-list-pane','Show notes','Hide notes']
+ ]){
+  const page=document.getElementById(pageId),pane=page?.querySelector('.'+listClass),heading=page?.querySelector('.teacher-page-heading');
+  if(!pane||!heading||heading.querySelector('[data-learning-list-toggle]'))continue;
+  pane.id=pane.id||pageId+'ListPane';
+  const toggle=button(hideLabel,'secondary compact-action',()=>{const collapsed=page.classList.toggle('learning-list-collapsed');toggle.textContent=collapsed?showLabel:hideLabel;toggle.setAttribute('aria-expanded',String(!collapsed));});
+  toggle.type='button';toggle.dataset.learningListToggle='1';toggle.setAttribute('aria-controls',pane.id);toggle.setAttribute('aria-expanded','true');heading.append(toggle);
+ }
