@@ -9,6 +9,38 @@ from werkzeug.serving import make_server
 from playwright.sync_api import sync_playwright
 
 class BrowserSignup(unittest.TestCase):
+    def test_sitewide_page_title_typography(self):
+        import re
+        from studio_page import load_studio_page
+        styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',load_studio_page()))
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                page=browser.new_page()
+                page.set_content(styles+'''
+                    <main class="wrap">
+                      <section id="account"><div class="hero"><h1 id="homeTitle">예약 가능 시간</h1></div></section>
+                      <section id="passes"><div id="passPurchaseCard"><div class="pass-purchase-heading"><h1 id="passTitle">수강권 충전</h1></div><label id="formLabel">수업 시간</label><button id="action" class="primary">충전하기</button></div></section>
+                      <section id="studentMaterialsPage"><div class="teacher-page-heading"><h2 id="materialsTitle">수업 자료</h2></div><div class="card"><h2 id="cardHeading">자료 목록</h2></div></section>
+                      <section id="teacherMessagesPage"><div class="teacher-page-heading"><h2 id="messagesTitle">개인 메시지</h2></div></section>
+                      <section id="reviews"><div class="community-page-heading"><h1><span id="reviewTitle">수강 후기</span></h1></div></section>
+                      <section id="profile"><div class="hero"><h1 id="englishTitle">My Profile</h1></div></section>
+                      <section id="studentJournalPage"><div class="journal-heading"><h2 id="journalTitle">일기 기록</h2></div></section>
+                    </main>
+                ''')
+                css=lambda selector,prop:page.locator(selector).evaluate('(el,prop)=>getComputedStyle(el)[prop]',prop)
+                for width in (390,1366):
+                    page.set_viewport_size({'width':width,'height':800})
+                    for selector in ('#homeTitle','#passTitle','#materialsTitle','#messagesTitle','#reviewTitle','#englishTitle','#journalTitle'):
+                        self.assertIn('Gowun Dodum',css(selector,'fontFamily'),selector)
+                        self.assertIn('Studio Georgia Latin',css(selector,'fontFamily'),selector)
+                        self.assertEqual(css(selector,'fontWeight'),'400',selector)
+                    for selector in ('#formLabel','#action','#cardHeading'):
+                        self.assertTrue(css(selector,'fontFamily').startswith('Arial'),selector)
+                        self.assertEqual(css(selector,'fontWeight'),'600',selector)
+            finally:
+                browser.close()
+
     def test_payment_approval_context_and_deduplication(self):
         from playwright.sync_api import expect
         from studio_page import load_studio_page
