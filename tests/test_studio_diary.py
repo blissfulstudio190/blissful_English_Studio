@@ -42,6 +42,11 @@ class DiaryTests(unittest.TestCase):
     def post(self, owner='alice', **data):
         return self.client.post('/api/student/diary',json=data,headers={'X-Test-Member':owner})
 
+    def publish(self, owner='alice', day='2026-12-15', visibility='public', consent=True):
+        item=next(x for x in self.get(owner).json['items'] if x['day']==day)
+        return self.post(owner, action='publish', day=day, visibility=visibility,
+                         share_consent=consent, updated=item['updated'])
+
     def test_private_and_delete(self):
         self.assertEqual(self.client.get('/api/student/diary').status_code,403)
         self.assertEqual(self.post(action='save',original='My private text').status_code,200)
@@ -144,13 +149,18 @@ class DiaryTests(unittest.TestCase):
         self.assertEqual(self.get().json['items'][0]['visibility'],'private')
         self.assertEqual(self.client.get(feed).json['items'],[])
         self.assertEqual(self.post(action='save',original='Before edit public',visibility='public').status_code,403)
-        self.assertEqual(self.post(action='save',original='Before edit public',visibility='public',share_consent=True).status_code,200)
-        self.assertEqual(self.post('bob',action='save',original='Before edit members',visibility='member_only',share_consent=True).status_code,200)
+        self.assertEqual(self.post(action='save',original='Before edit public').status_code,200)
+        self.assertEqual(self.publish().status_code,409)
+        self.assertEqual(self.post('bob',action='save',original='Before edit members').status_code,200)
         self.assertEqual(self.client.get(feed).json['items'],[])
         self.assertEqual(self.client.get(feed,headers={'X-Test-Member':'alice'}).json['items'],[])
         with self.db() as c:
             c.execute("UPDATE private_diary SET corrected='After edit public',feedback='PRIVATE FEEDBACK' WHERE owner='alice'")
             c.execute("UPDATE private_diary SET corrected='After edit members',feedback='PRIVATE FEEDBACK' WHERE owner='bob'")
+        self.assertEqual(self.client.get(feed).json['items'],[])
+        self.assertEqual(self.publish(consent=False).status_code,403)
+        self.assertEqual(self.publish().status_code,200)
+        self.assertEqual(self.publish('bob',visibility='member_only').status_code,200)
         own=self.get().json['items'][0]
         self.assertEqual(own['original'],'Before edit public')
         self.assertEqual(own['corrected'],'After edit public')
@@ -161,7 +171,7 @@ class DiaryTests(unittest.TestCase):
         self.assertEqual({x['corrected'] for x in member},{'After edit public','After edit members'})
         for item in member:
             self.assertEqual(set(item),{'day','corrected','visibility','shared_at','display_name','topic_title','post_key'})
-        self.assertEqual(self.post(action='save',original='Before edit public revised',visibility='public',share_consent=True).status_code,200)
+        self.assertEqual(self.post(action='save',original='Before edit public revised').status_code,200)
         self.assertEqual(self.client.get(feed).json['items'],[])
         with self.db() as c:
             c.execute("UPDATE private_diary SET corrected='After edit revised' WHERE owner='alice'")
@@ -175,9 +185,10 @@ class DiaryTests(unittest.TestCase):
         with self.db() as c:
             c.execute("UPDATE students SET english_first_name='Emma',english_last_name='Kim' WHERE id='alice'")
             c.execute("UPDATE students SET english_first_name='Grace',english_last_name='Lee' WHERE id='bob'")
-        self.post(action='save',original='Private draft',visibility='public',share_consent=True)
+        self.post(action='save',original='Private draft')
         with self.db() as c:
             c.execute("UPDATE private_diary SET corrected='Edited text' WHERE owner='alice'")
+        self.assertEqual(self.publish().status_code,200)
         feed='/api/diary/community'
         def label():
             return self.client.get(feed).json['items'][0]['display_name']
@@ -192,9 +203,10 @@ class DiaryTests(unittest.TestCase):
         self.assertNotIn('owner',self.client.get(feed).json['items'][0])
 
     def test_member_comments_respect_post_visibility(self):
-        self.post(action='save',original='Draft',visibility='member_only',share_consent=True)
+        self.post(action='save',original='Draft')
         with self.db() as c:
             c.execute("UPDATE private_diary SET corrected='Edited diary' WHERE owner='alice'")
+        self.assertEqual(self.publish(visibility='member_only').status_code,200)
         headers={'X-Test-Member':'bob'}
         key=self.client.get('/api/diary/community',headers=headers).json['items'][0]['post_key']
         path='/api/diary/community/comments'
@@ -206,15 +218,19 @@ class DiaryTests(unittest.TestCase):
         self.assertTrue(comment['can_delete'])
         self.assertEqual(self.client.post(path,json={'post':key,'action':'delete','id':comment['id']},headers={'X-Test-Member':'alice'}).status_code,403)
         self.assertEqual(self.client.get(path+'?post='+key,headers=headers).json['comments'][0]['text'],'Nice!')
-        self.post(action='save',original='Draft',visibility='private')
+        self.assertEqual(self.publish(visibility='private').status_code,200)
         self.assertEqual(self.client.get(path+'?post='+key,headers=headers).status_code,404)
 
     def test_community_date_search_preserves_order_and_visibility(self):
-        self.post(action='save',day='2026-12-14',original='Earlier draft',visibility='public',share_consent=True)
-        self.post(action='save',day='2026-12-15',original='New draft',visibility='public',share_consent=True)
-        self.post('bob',action='save',day='2026-12-14',original='Member draft',visibility='member_only',share_consent=True)
+        self.post(action='save',day='2026-12-14',original='Earlier draft')
+        self.post(action='save',day='2026-12-15',original='New draft')
+        self.post('bob',action='save',day='2026-12-14',original='Member draft')
         with self.db() as c:
             c.execute("UPDATE private_diary SET corrected=original||' edited'")
+        self.assertEqual(self.publish(day='2026-12-14').status_code,200)
+        self.assertEqual(self.publish(day='2026-12-15').status_code,200)
+        self.assertEqual(self.publish('bob',day='2026-12-14',visibility='member_only').status_code,200)
+        with self.db() as c:
             c.execute("UPDATE diary_sharing SET shared_at='2026-12-14T09:00:00' WHERE day='2026-12-14'")
             c.execute("UPDATE diary_sharing SET shared_at='2026-12-15T09:00:00' WHERE day='2026-12-15'")
         feed='/api/diary/community'
