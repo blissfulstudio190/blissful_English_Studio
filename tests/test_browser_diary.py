@@ -23,6 +23,7 @@ class BrowserDiary(unittest.TestCase):
                     window.fetch=async(url,opts={})=>{
                       const d=opts.body?JSON.parse(opts.body):null;
                       requests.push(d);
+                      if(url.includes('/api/student/diary/topic'))return {ok:true,json:async()=>({topic:{day:'2026-12-15',source:'teacher',topic:'What made you smile today?',hint:'오늘 미소 지은 일',example:'I met a friend today.'}})};
                       if(d?.action==='save')items=[{day:d.day,original:d.original,corrected:'',feedback:''}];
                       if(d?.action==='correct'){items[0].corrected='I have a book.';items[0].feedback='have를 사용해요.';}
                       if(d?.action==='delete')items=[];
@@ -37,6 +38,8 @@ class BrowserDiary(unittest.TestCase):
                 page.get_by_role('button',name='My Diary',exact=True).click()
                 editor=page.get_by_role('textbox',name='영어 일기')
                 expect(editor).to_be_visible()
+                expect(page.get_by_text('What made you smile today?',exact=True)).to_be_visible()
+                expect(page.get_by_text('I met a friend today.',exact=True)).to_be_visible()
                 editor.fill('I has a book.')
                 page.get_by_role('button',name='저장',exact=True).click()
                 expect(page.get_by_role('button',name='AI 교정')).to_be_enabled()
