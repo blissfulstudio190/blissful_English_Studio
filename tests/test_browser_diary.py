@@ -7,6 +7,50 @@ ROOT=Path(__file__).resolve().parents[1]
 
 
 class BrowserDiary(unittest.TestCase):
+    def test_unavailable_azure_uses_device_without_sending_diary(self):
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                page=browser.new_page()
+                page.set_content('<select id="voice"><option value="azure:female2">Azure</option></select><input id="speed" value="1"><input id="volume" value="80"><p id="status"></p>')
+                learning=(ROOT/'frontend/js/learning-tools.js').read_text()
+                code=learning[learning.index('function createSelectableSpeech('):learning.index('function speechControlIcon(')]
+                page.add_script_tag(content="""
+                  let student={id:'alice'},config={},heard=[],requests=[];
+                  function qaIdentity(){return 'student:alice'}
+                  function defaultReadingVoice(){return 'azure:female2'}
+                  function createPracticeSpeech(){return {start(t){heard.push(t)},stop(){},state:'idle'}}
+                  async function learningApi(path){requests.push(path);return {enabled:false}}
+                  function azureReadingConsent(){throw Error('Should not ask for Azure consent')}
+                  function requestTimedAzureAudio(){throw Error('Should not send text')}
+                """+code)
+                result=page.evaluate("""async()=>{const player=createSelectableSpeech({allowDeviceFallback:true,onState(){},onWord(){}},document.querySelector('#voice'),document.querySelector('#speed'),document.querySelector('#volume'),document.querySelector('#status'));await player.start('Private diary');return {heard,requests,voice:document.querySelector('#voice').value}}""")
+                self.assertEqual(result,{'heard':['Private diary'],'requests':['tts'],'voice':'azure:female2'})
+            finally:
+                browser.close()
+
+    def test_diary_seek_control(self):
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                page=browser.new_page()
+                page.set_content('<div id="toolbar"></div>')
+                learning=(ROOT/'frontend/js/learning-tools.js').read_text()
+                page.add_script_tag(content="""const make=(tag,cls='',txt='')=>{const el=document.createElement(tag);el.className=cls;el.textContent=txt;return el};let sought=null;""")
+                page.add_script_tag(content=learning[learning.index('function diarySeekControl('):learning.index('function createSelectableSpeech(')])
+                page.evaluate("window.seekControl=diarySeekControl(document.querySelector('#toolbar'));seekControl.bind({seek(n){sought=n}})")
+                slider=page.get_by_role('slider',name='재생 위치')
+                expect(slider).to_be_disabled()
+                page.evaluate("seekControl.update(3,20)")
+                expect(slider).to_be_enabled()
+                expect(page.get_by_text('0:03 / 0:20')).to_be_visible()
+                slider.evaluate("(el)=>{el.value=12;el.dispatchEvent(new Event('input'))}")
+                self.assertEqual(page.evaluate('sought'),12)
+                page.evaluate("seekControl.update(0,0)")
+                expect(slider).to_be_disabled()
+            finally:
+                browser.close()
+
     def test_diary_flow_and_shadowing(self):
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
@@ -25,8 +69,9 @@ class BrowserDiary(unittest.TestCase):
                     window.fetch=async(url,opts={})=>{
                       const d=opts.body?JSON.parse(opts.body):null;
                       requests.push(d);
+                      if(url.includes('/api/student/diary/recordings'))return {ok:true,json:async()=>({items:[]})};
                       if(url.includes('/api/student/diary/topic'))return {ok:true,json:async()=>({topic:{day:'2026-12-15',source:'teacher',topic:'What made you smile today?',hint:'오늘 미소 지은 일',example:'I met a friend today.'}})};
-                      if(d?.action==='save')items=[{day:d.day,original:d.original,custom_title:d.title||'',topic_title:d.title||'What made you smile today?',corrected:'',feedback:'',visibility:'private',updated:'v1'}];
+                      if(d?.action==='save')items=[{day:d.day,original:d.original,rich:d.rich,custom_title:d.title||'',topic_title:d.title||'What made you smile today?',corrected:'',feedback:'',visibility:'private',updated:'v1'}];
                       if(d?.action==='publish'){items[0].visibility=d.visibility;return {ok:true,json:async()=>({ok:true})};}
                       if(d?.action==='correct'){items[0].corrected='I have a book.';items[0].feedback='have를 사용해요.';}
                       if(d?.action==='delete')items=[];
@@ -37,10 +82,24 @@ class BrowserDiary(unittest.TestCase):
                 learning=(ROOT/'frontend/js/learning-tools.js').read_text()
                 bands=learning[learning.index('function pronunciationBand('):learning.index('function groupedPronunciationTips(')]
                 page.add_script_tag(content=bands)
+                rich=(ROOT/'frontend/js/rich-text.js').read_text()
+                page.add_script_tag(content=rich[rich.index('const richFonts='):rich.index('function renderRich(')])
                 page.add_script_tag(content=(ROOT/'frontend/js/student-diary.js').read_text())
                 page.get_by_role('button',name='My Journal',exact=True).click()
                 editor=page.get_by_role('textbox',name='영어 일기')
                 expect(editor).to_be_visible()
+                expect(page.locator('.diary-shadowing-section .diary-saved-recordings')).to_be_visible()
+                expect(page.get_by_text('지난 녹음 (0)',exact=True)).to_be_visible()
+                expect(page.get_by_role('button',name='저장된 녹음 목록')).to_be_disabled()
+                expect(page.get_by_role('heading',name='Learning Points')).not_to_be_visible()
+                self.assertGreater(editor.bounding_box()['width'],280)
+                page.evaluate("""()=>document.querySelector('.diary-saved-recordings').dispatchEvent(new CustomEvent('diary-recordings-changed',{detail:{day:'2026-12-15',items:[{id:'sample',reference:'Hello',created:'2026-12-15T12:00:00'}]}}))""")
+                expect(page.get_by_text('지난 녹음 (1)',exact=True)).to_be_visible()
+                expect(page.get_by_role('button',name='저장된 녹음 목록')).to_be_enabled()
+                page.get_by_role('button',name='저장된 녹음 목록').click()
+                expect(page.locator('.diary-recording-item audio')).to_be_visible()
+                page.locator('.diary-recording-item').get_by_role('button',name='삭제').click()
+                expect(page.get_by_text('지난 녹음 (0)',exact=True)).to_be_visible()
                 expect(page.get_by_text('What made you smile today?',exact=True)).to_be_visible()
                 expect(page.get_by_text('I met a friend today.',exact=True)).to_be_visible()
                 expect(page.locator('.diary-reading-section')).to_be_visible()
@@ -50,12 +109,22 @@ class BrowserDiary(unittest.TestCase):
                 self.assertEqual(page.evaluate('practiceCalls.at(-1)[1]'),'I has a book.')
                 expect(page.get_by_text('자동 저장됨',exact=True)).to_be_visible()
                 self.assertEqual(page.evaluate('items[0].original'),'I has a book.')
+                editor.click()
+                page.evaluate("""() => {const e=document.querySelector('.diary-rich-editor');const r=document.createRange();r.selectNodeContents(e);const s=getSelection();s.removeAllRanges();s.addRange(r)}""")
+                page.get_by_role('button',name='굵게',exact=True).click()
+                expect(editor.locator('b,strong,[style*="font-weight"]')).to_have_count(1)
+                expect(page.get_by_text('자동 저장됨',exact=True)).to_be_visible()
+                page.wait_for_function("items[0]?.rich?.[0]?.includes('<b>') || items[0]?.rich?.[0]?.includes('<strong>') || items[0]?.rich?.[0]?.includes('font-weight')")
+                self.assertIn('I has a book.',page.evaluate('items[0].rich[0]'))
+                for label in ['글꼴','글자 크기','기울임','글자색','형광펜']:
+                    expect(page.get_by_label(label,exact=True)).to_be_visible()
+
                 self.assertEqual(page.evaluate('items[0].custom_title'),'A happy moment')
                 self.assertEqual(page.evaluate('items[0].visibility'),'private')
                 expect(page.get_by_role('button',name='AI 교정')).to_be_enabled()
                 page.get_by_role('button',name='AI 교정').click()
                 expect(page.get_by_text('I have a book.',exact=True)).to_be_visible()
-                expect(editor).to_have_value('I has a book.')
+                expect(editor).to_have_text('I has a book.')
                 expect(page.get_by_role('heading',name='Before Edit')).to_be_visible()
                 expect(page.get_by_role('heading',name='After Edit')).to_be_visible()
                 expect(page.get_by_role('button',name='Dictation',exact=True)).to_have_count(0)
@@ -63,17 +132,17 @@ class BrowserDiary(unittest.TestCase):
                 self.assertEqual(page.evaluate('practiceCalls.at(-1)[1]'),'I have a book.')
                 self.assertEqual(page.evaluate('practiceCalls.at(-1)[4]'),True)
                 self.assertEqual(page.evaluate('practiceCalls.at(-1)[7]'),True)
-                page.get_by_role('button',name='Publish',exact=True).click()
-                page.get_by_role('button',name='Members only',exact=True).click()
+                page.get_by_role('button',name='저장',exact=True).click()
+                page.get_by_role('button',name='선생님만',exact=True).click()
                 page.get_by_role('button',name='확인',exact=True).click()
-                expect(page.locator('.diary-publish-row')).to_contain_text('Members only')
-                page.get_by_role('button',name='Counting My Blessings...',exact=False).click()
+                expect(page.locator('.journal-list')).to_contain_text('선생님만')
+                expect(editor).to_have_count(0)
                 expect(page.get_by_text('일기 기록',exact=True)).to_be_visible()
                 expect(page.get_by_text('2026-12-15 - A happy moment',exact=True)).to_be_visible()
-                page.get_by_role('button',name='Search journal',exact=True).first.click()
+                page.get_by_role('button',name='일기 검색',exact=True).first.click()
                 page.get_by_role('searchbox',name='일기 검색 (상단)').fill('not found')
                 expect(page.get_by_text('검색 결과가 없어요.',exact=True)).to_be_visible()
-                page.get_by_role('button',name='Search journal',exact=True).last.click()
+                page.get_by_role('button',name='일기 검색',exact=True).last.click()
                 expect(page.get_by_role('searchbox',name='일기 검색 (하단)')).to_have_value('not found')
                 page.get_by_role('searchbox',name='일기 검색 (하단)').fill('happy')
                 expect(page.get_by_text('2026-12-15 - A happy moment',exact=True)).to_be_visible()
@@ -81,5 +150,52 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.get_by_role('button',name='My Journal',exact=True)).to_be_hidden()
                 expect(editor).to_have_count(0)
                 self.assertEqual(errors,[])
+            finally:
+                browser.close()
+
+    def test_feedback_available_when_readiness_check_fails(self):
+        learning=(ROOT/'frontend/js/learning-tools.js').read_text()
+        practice=learning[learning.index('function openPractice('):learning.index('\nlet studentMaterialEpoch')]
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                page=browser.new_page()
+                page.set_content('<main id="study"></main>')
+                page.add_script_tag(content="""
+                    const student={id:'alice'}, config={review:false}, learningEpoch=1;
+                    const qaIdentity=()=> 'student:alice', canUseVocabulary=()=>true;
+                    const make=(tag,cls='',txt='')=>{const el=document.createElement(tag);el.className=cls;el.textContent=txt;return el};
+                    const button=(txt,cls,fn)=>{const b=make('button',cls,txt);b.onclick=fn;return b};
+                    const speechControlIcon=(icon,label,fn)=>{const b=button(label,'speech-control-icon',fn);b.setAttribute('aria-label',label);return b};
+                    const practiceUnits=t=>[{text:t,label:t}],speechSegments=t=>[t];
+                    const speechHighlighter=()=>({clear(){},show(){}});
+                    const speechWordMode=panel=>{const i=make('input');i.type='checkbox';panel.append(i);return i};
+                    const fillStudyVoices=()=>{},defaultReadingVoice=()=>null;
+                    const createSelectableSpeech=()=>({state:'idle',start(){},stop(){},pause(){},resume(){}});
+                    const activateInlineStudy=()=>true,registerInlineStudy=()=>{},gardenCredit=()=>{};
+                    const paintRecordButton=(b,recording)=>{b.textContent=recording?'녹음 종료':'녹음'};
+                    const startRecordingClock=()=>setInterval(()=>{},1000);
+                    const recordingWav=async()=> 'sample',renderPronunciationFeedback=(el,data)=>{el.textContent=data.tips[0]};
+                    let attempts=0;
+                    const inlineAssessment=()=>Promise.reject(Error('Network unavailable'));
+                    const learningApi=async(path,data)=>{if(!data)throw Error('Network unavailable');attempts++;if(attempts===1)throw Error('Temporary assessment error');return {tips:['Practice your pronunciation'],metrics:{accuracy:90}}};
+                    window.confirm=()=>true;
+                    Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{getUserMedia:async()=>({getTracks:()=>[{stop(){}}]})}});
+                    window.MediaRecorder=class{constructor(){this.state='inactive';this.mimeType='audio/webm'}start(){this.state='recording'}stop(){this.state='inactive';this.ondataavailable({data:new Blob(['sample audio'])});this.onstop()}};
+                """)
+                page.add_script_tag(content=learning[learning.index('function diarySeekControl('):learning.index('function createSelectableSpeech(')])
+                page.add_script_tag(content=practice)
+                page.evaluate("openPractice('My Journal','Hello world.',[],false,true,document.querySelector('#study'),null,true,'2026-12-15')")
+                feedback=page.get_by_role('button',name='발음 피드백',exact=True)
+                expect(feedback).to_be_disabled()
+                page.get_by_role('button',name='녹음',exact=True).click()
+                page.get_by_role('button',name='녹음 종료',exact=True).click()
+                expect(feedback).to_be_enabled()
+                feedback.click()
+                expect(page.get_by_text('Temporary assessment error',exact=True)).to_be_visible()
+                expect(feedback).to_be_enabled()
+                feedback.click()
+                expect(page.get_by_text('Practice your pronunciation',exact=True)).to_be_visible()
+                self.assertEqual(page.evaluate('attempts'),2)
             finally:
                 browser.close()

@@ -732,7 +732,25 @@ $('#studentEmail').addEventListener('input',()=>{delete $('#studentEmail').datas
 $('#rememberStudentEmail').addEventListener('change',e=>{if(!e.target.checked)saveRememberedStudentEmail('',false)});
 $('#rememberStudentLogin').addEventListener('change',e=>{try{localStorage.setItem('blissful.stay-signed-in.v1',e.target.checked?'on':'off')}catch{}});
 function mode(create){if(registerMode!==create){signupStatusEpoch++;if(!create){signupExistingCodeOpen=false;resetSignupPhone();$('#signupEnglishFirst').value='';$('#signupEnglishLast').value='';setSignupMiddleVisible(false);}clearSignupUsernameCheck();}registerMode=create;setStudentError('');$('#authHeading').textContent=create?'회원가입':'로그인';$('#authSubtitle').textContent=create?(signupPhoneRequired()?'회원가입 · 이메일 및 휴대폰 인증':'회원가입 · 이메일 인증'):'학생 로그인';$('#signupToLogin').classList.toggle('hidden',!create);$('#loginToSignup').classList.toggle('hidden',create);$('#emailHelp').classList.toggle('hidden',create||!!config.review);$('#forgotPassword').classList.toggle('hidden',create);syncStudentLoginPreferences(create);syncSignupForm()}
-async function refreshSignupStatus(){if(local||config.review||!registerMode||signupEmailEdited||signupLinkBusy||signupBusy||studentSubmitting)return !!signupVerifiedEmail;const epoch=++signupStatusEpoch,input=$('#studentForm').elements.email,email=input.value.trim().toLowerCase();try{let r=await api('student/signup-status');if(epoch!==signupStatusEpoch||!registerMode||signupLinkBusy||signupBusy||studentSubmitting||input.value.trim().toLowerCase()!==email)return false;restoreSignupPhone(r.phone_verification);if(r.verified&&(!email||email===r.email)){signupVerifiedEmail=r.email;input.value=r.email;signupWaitingEmail='';syncSignupForm();return true}if(signupVerifiedEmail){signupVerifiedEmail='';syncSignupForm()}return false}catch(e){return false}}
+async function refreshSignupStatus(duringSubmit=false){
+ const input=$('#studentForm').elements.email,email=input.value.trim().toLowerCase();
+ if(local||config.review)return !!signupVerifiedEmail&&signupVerifiedEmail===email;
+ if(!registerMode||signupLinkBusy||signupBusy||(studentSubmitting&&!duringSubmit)||(signupEmailEdited&&!email))return false;
+ const epoch=++signupStatusEpoch;
+ try{
+  const r=await api('student/signup-status');
+  if(epoch!==signupStatusEpoch||!registerMode||signupLinkBusy||signupBusy||(studentSubmitting&&!duringSubmit)||input.value.trim().toLowerCase()!==email)return false;
+  restoreSignupPhone(r.phone_verification);
+  if(r.verified&&typeof r.email==='string'&&r.email&&((email&&email===r.email)||(!email&&!signupEmailEdited))){
+   const changed=signupVerifiedEmail!==r.email;
+   signupVerifiedEmail=r.email;signupEmailEdited=false;input.value=r.email;signupWaitingEmail='';
+   if(changed){$('#signupEmailCode').value='';setSignupCodeError('');if(!duringSubmit){setStudentError('');showAccountMessage('이메일 인증이 완료되었습니다. 아래 정보를 입력하고 가입하기를 눌러 주세요.');}}
+   syncSignupForm();return true;
+  }
+  if(signupVerifiedEmail){signupVerifiedEmail='';syncSignupForm();}
+  return false;
+ }catch(e){if(duringSubmit)throw e;return false;}
+}
 function applySignupVerification(result){
  if(!result?.verified||typeof result.email!=='string'||!result.email)throw Error('이메일 인증을 완료하지 못했습니다.');
  signupVerifiedEmail=result.email;signupEmailEdited=false;signupWaitingEmail='';

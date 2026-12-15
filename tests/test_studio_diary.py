@@ -1,6 +1,7 @@
 import os
 import json
 from io import BytesIO
+from urllib.error import HTTPError
 import sqlite3
 import tempfile
 import unittest
@@ -109,6 +110,33 @@ class DiaryTests(unittest.TestCase):
             self.assertEqual(self.get('bob').json['items'][0]['corrected'],'')
             self.assertEqual(self.get('bob').json['items'][0]['original'],'Hi')
 
+    def test_failed_correction_restores_quota_and_logs_safe_provider_code(self):
+        self.post(action='save',original='nice to meet tu.')
+        result = {'status':'completed','output':[{'type':'message','content':[
+            {'type':'output_text','text':json.dumps({'corrected':'Nice to meet you.','feedback':'철자를 고쳤어요.'})}]}]}
+        with patch.dict(os.environ, {'DIARY_AI_APPROVED':'1','OPENAI_API_KEY':'test-secret'}):
+            for _ in range(3):
+                exc = HTTPError('https://api.openai.com/v1/responses',429,'private error',{},
+                    BytesIO(b'{"error":{"code":"insufficient_quota","message":"private detail"}}'))
+                with patch('studio_diary.urlopen',side_effect=exc), self.assertLogs(level='WARNING') as logs:
+                    self.assertEqual(self.post(action='correct',consent=True).status_code,502)
+                log=' '.join(logs.output)
+                self.assertIn('HTTP 429; code=insufficient_quota',log)
+                for private in ('test-secret','nice to meet tu.','private detail'):
+                    self.assertNotIn(private,log)
+            with self.db() as c:
+                self.assertEqual(c.execute('SELECT uses FROM diary_ai_usage').fetchone()[0],0)
+                self.assertEqual(c.execute('SELECT uses FROM diary_ai_failed_calls').fetchone()[0],3)
+            with patch('studio_diary.urlopen',return_value=BytesIO(json.dumps(result).encode())):
+                self.assertEqual(self.post(action='correct',consent=True).status_code,200)
+            self.assertEqual(self.get().json['items'][0]['corrected'],'Nice to meet you.')
+            self.post('bob',action='save',original='Hello')
+            with self.db() as c:
+                c.execute('UPDATE diary_ai_failed_calls SET uses=89')
+            with patch('studio_diary.urlopen') as send:
+                self.assertEqual(self.post('bob',action='correct',consent=True).status_code,429)
+                send.assert_not_called()
+
     def test_daily_topics_teacher_only_scheduling_and_approval(self):
         student_headers={'X-Test-Member':'alice'}
         teacher_headers={'X-Test-Teacher':'1'}
@@ -160,7 +188,7 @@ class DiaryTests(unittest.TestCase):
         self.assertEqual(self.client.get(feed).json['items'],[])
         self.assertEqual(self.publish(consent=False).status_code,403)
         self.assertEqual(self.publish().status_code,200)
-        self.assertEqual(self.publish('bob',visibility='member_only').status_code,200)
+        self.assertEqual(self.publish('bob',visibility='teacher_only').status_code,200)
         own=self.get().json['items'][0]
         self.assertEqual(own['original'],'Before edit public')
         self.assertEqual(own['corrected'],'After edit public')
@@ -168,7 +196,7 @@ class DiaryTests(unittest.TestCase):
         self.assertEqual(guest.headers['Cache-Control'],'private, no-store')
         self.assertEqual([x['corrected'] for x in guest.json['items']],['After edit public'])
         member=self.client.get(feed,headers={'X-Test-Member':'alice'}).json['items']
-        self.assertEqual({x['corrected'] for x in member},{'After edit public','After edit members'})
+        self.assertEqual({x['corrected'] for x in member},{'After edit public'})
         for item in member:
             self.assertEqual(set(item),{'day','corrected','visibility','shared_at','display_name','topic_title','post_key'})
         self.assertEqual(self.post(action='save',original='Before edit public revised').status_code,200)
@@ -202,24 +230,36 @@ class DiaryTests(unittest.TestCase):
         self.assertEqual(label(),'Emma HJ K')
         self.assertNotIn('owner',self.client.get(feed).json['items'][0])
 
-    def test_member_comments_respect_post_visibility(self):
-        self.post(action='save',original='Draft')
+    def test_teacher_only_sharing_is_not_visible_to_members(self):
+        import hashlib
+        self.post(action='save',original='Private draft')
+        self.assertEqual(self.publish(visibility='teacher_only',consent=False).status_code,403)
+        self.assertEqual(self.publish(visibility='teacher_only').status_code,200)
+        self.assertEqual(self.get().json['items'][0]['visibility'],'teacher_only')
+        feed='/api/diary/community'
+        teacher='/api/admin/diary/shared'
+        headers={'X-Test-Member':'bob'}
+        teacher_headers={'X-Test-Teacher':'1'}
+        self.assertEqual(self.client.get(feed,headers=headers).json['items'],[])
+        self.assertEqual(self.client.get(feed).json['items'],[])
+        self.assertEqual(self.client.get(teacher,headers=headers).status_code,403)
+        self.assertEqual(self.client.get(teacher).status_code,403)
+        entries=self.client.get(teacher,headers=teacher_headers).json['items']
+        self.assertEqual(entries[0]['original'],'Private draft')
+        self.assertNotIn('feedback',entries[0])
+        key=hashlib.sha256(b'diary-post:alice:2026-12-15').hexdigest()
+        self.assertEqual(self.client.get('/api/diary/community/comments?post='+key,headers=headers).status_code,404)
+        self.assertEqual(self.client.get('/api/diary/community/image?post='+key,headers=headers).status_code,404)
+        self.assertEqual(self.publish(visibility='public').status_code,409)
+        self.assertEqual(self.get().json['items'][0]['visibility'],'teacher_only')
+        self.assertEqual(self.publish(visibility='private').status_code,200)
+        self.assertEqual(self.client.get(teacher,headers=teacher_headers).json['items'],[])
         with self.db() as c:
             c.execute("UPDATE private_diary SET corrected='Edited diary' WHERE owner='alice'")
-        self.assertEqual(self.publish(visibility='member_only').status_code,200)
-        headers={'X-Test-Member':'bob'}
-        key=self.client.get('/api/diary/community',headers=headers).json['items'][0]['post_key']
-        path='/api/diary/community/comments'
-        self.assertEqual(self.client.get(path+'?post='+key).status_code,404)
-        self.assertEqual(self.client.post(path,json={'post':key,'text':'Nice!'}).status_code,403)
-        response=self.client.post(path,json={'post':key,'text':'Nice!'},headers=headers)
-        self.assertEqual(response.status_code,200)
-        comment=response.json['comments'][0]
-        self.assertTrue(comment['can_delete'])
-        self.assertEqual(self.client.post(path,json={'post':key,'action':'delete','id':comment['id']},headers={'X-Test-Member':'alice'}).status_code,403)
-        self.assertEqual(self.client.get(path+'?post='+key,headers=headers).json['comments'][0]['text'],'Nice!')
-        self.assertEqual(self.publish(visibility='private').status_code,200)
-        self.assertEqual(self.client.get(path+'?post='+key,headers=headers).status_code,404)
+            c.execute("INSERT INTO diary_sharing VALUES('alice','2026-12-15','member_only','2026-12-15T12:00:00')")
+        self.assertEqual(self.get().json['items'][0]['visibility'],'private')
+        self.assertEqual(self.client.get(feed,headers=headers).json['items'],[])
+        self.assertEqual(self.client.get(teacher,headers=teacher_headers).json['items'],[])
 
     def test_community_date_search_preserves_order_and_visibility(self):
         self.post(action='save',day='2026-12-14',original='Earlier draft')
@@ -229,7 +269,7 @@ class DiaryTests(unittest.TestCase):
             c.execute("UPDATE private_diary SET corrected=original||' edited'")
         self.assertEqual(self.publish(day='2026-12-14').status_code,200)
         self.assertEqual(self.publish(day='2026-12-15').status_code,200)
-        self.assertEqual(self.publish('bob',day='2026-12-14',visibility='member_only').status_code,200)
+        self.assertEqual(self.publish('bob',day='2026-12-14',visibility='teacher_only').status_code,200)
         with self.db() as c:
             c.execute("UPDATE diary_sharing SET shared_at='2026-12-14T09:00:00' WHERE day='2026-12-14'")
             c.execute("UPDATE diary_sharing SET shared_at='2026-12-15T09:00:00' WHERE day='2026-12-15'")
@@ -237,7 +277,7 @@ class DiaryTests(unittest.TestCase):
         self.assertEqual([r['day'] for r in self.client.get(feed).json['items']],['2026-12-15','2026-12-14'])
         self.assertEqual([r['corrected'] for r in self.client.get(feed+'?day=2026-12-14').json['items']],['Earlier draft edited'])
         member=self.client.get(feed+'?day=2026-12-14',headers={'X-Test-Member':'alice'}).json['items']
-        self.assertEqual({r['corrected'] for r in member},{'Earlier draft edited','Member draft edited'})
+        self.assertEqual({r['corrected'] for r in member},{'Earlier draft edited'})
         self.assertEqual(self.client.get(feed+'?day=2026-12-16').status_code,400)
 
     def test_save_and_delete(self):
@@ -246,6 +286,21 @@ class DiaryTests(unittest.TestCase):
         self.assertEqual([r['original'] for r in self.get().json['items']],['Changed'])
         self.assertEqual(self.post(action='delete').status_code,200)
         self.assertEqual(self.get().json['items'],[])
+
+    def test_diary_rich_formatting_is_private_and_sanitized(self):
+        rich=['<b>Hello</b> <i style="color:#aabbcc;background-color:#fff1a8" onclick="bad()">world</i><img src="https://example.invalid/x">','']
+        saved=self.post(action='save',original='Hello world',rich=rich)
+        self.assertEqual(saved.status_code,200)
+        html=saved.json['item']['rich'][0]
+        self.assertIn('<b>Hello</b>',html)
+        self.assertIn('background-color:#fff1a8',html)
+        self.assertNotIn('onclick',html)
+        self.assertNotIn('<img',html)
+        self.assertEqual(self.get().json['items'][0]['rich'][0],html)
+        self.assertEqual(self.get('bob').json['items'],[])
+        self.assertEqual(self.post(action='save',original='Hello world',rich=['x']).status_code,400)
+        self.assertEqual(self.post(action='save',original='New text').status_code,200)
+        self.assertIsNone(self.get().json['items'][0]['rich'])
 
 
 if __name__=='__main__':

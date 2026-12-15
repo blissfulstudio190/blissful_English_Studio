@@ -50,6 +50,37 @@ class LaunchReadiness(unittest.TestCase):
     def post(self, client, path, data):
         return client.post(path, json=data, headers={'X-Booking-Request':'1'})
 
+    def test_future_dated_lesson_note_does_not_create_booking_or_pass(self):
+        from datetime import timedelta
+        s=self.studio
+        owner='student_a'
+        day=(s.now().date()+timedelta(days=14)).isoformat()
+        title='Future dated note regression'
+        with s.db() as c:
+            before=tuple(c.execute('SELECT COUNT(*) FROM '+table+' WHERE student_id=?',(owner,)).fetchone()[0] for table in ('bookings','pass_orders'))
+        data={'action':'historical_note','owner':owner,'lesson_date':day,'lesson_start':'10:00','title':title,'text':'Lesson preparation','teacher_private':'Private preparation'}
+        self.assertNotEqual(self.post(self.member('student_b'),'/api/studio/action',data).status_code,200)
+        try:
+            result=self.post(self.teacher(),'/api/studio/action',data)
+            self.assertEqual(result.status_code,200,result.get_data(as_text=True))
+            with s.db() as c:
+                note=next(n for n in s.studio_read(c,'note',owner) if n.get('title')==title)
+                self.assertEqual(note['lesson_date'],day)
+                self.assertTrue(any(n.get('booking')==note['booking'] and n.get('text')=='Private preparation' for n in s.studio_read(c,'teacher_lesson_note',owner)))
+                after=tuple(c.execute('SELECT COUNT(*) FROM '+table+' WHERE student_id=?',(owner,)).fetchone()[0] for table in ('bookings','pass_orders'))
+                self.assertEqual(before,after)
+            items=self.member(owner).get('/api/studio/workspace').json['items']
+            self.assertTrue(any(n.get('title')==title for n in items))
+            self.assertFalse(any(n.get('text')=='Private preparation' for n in items))
+        finally:
+            with s.db() as c:
+                for n in s.studio_read(c,'note',owner):
+                    if n.get('title')==title:
+                        for private in s.studio_read(c,'teacher_lesson_note',owner):
+                            if private.get('booking')==n.get('booking'):
+                                c.execute('DELETE FROM studio_items WHERE id=?',(private['id'],))
+                        c.execute('DELETE FROM studio_items WHERE id=?',(n['id'],))
+
     def test_signup_phone_independent_of_email(self):
         studio=self.studio
         client=studio.app.test_client()
@@ -1030,6 +1061,31 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(client.get('/healthz').status_code,503)
             self.assertFalse(missing.exists())
 
+    def test_core_launch_pronunciation_requires_separate_approval(self):
+        s=self.studio
+        client=self.member('student_a')
+        route='/api/studio/pronunciation'
+        with patch.multiple(s,CORE_LAUNCH=True,SPEECH_READY=True,SPEECH_REGION='koreacentral',PRONUNCIATION_PUBLIC_APPROVED=False), patch.object(s,'urlopen') as external:
+            self.assertFalse(client.get(route).json['enabled'])
+            self.assertEqual(self.post(client,route,{'consent':True}).status_code,503)
+            with patch.object(s,'PRONUNCIATION_PUBLIC_APPROVED',True):
+                self.assertTrue(client.get(route).json['enabled'])
+                self.assertEqual(client.get(route).json['processing_location'],'대한민국 (koreacentral)')
+                self.assertEqual(self.post(client,route,{'consent':False}).status_code,403)
+                self.assertEqual(s.app.test_client().get(route).status_code,403)
+                with patch.object(s,'SPEECH_REGION','unknown-region'):
+                    self.assertFalse(client.get(route).json['enabled'])
+            external.assert_not_called()
+
+    def test_public_tts_requires_commercial_approval_and_known_region(self):
+        s=self.studio
+        with patch.multiple(s,PUBLIC=True,SPEECH_REGION='koreacentral',TTS_PUBLIC_APPROVED=False):
+            self.assertFalse(s.tts_public_allowed())
+            with patch.object(s,'TTS_PUBLIC_APPROVED',True):
+                self.assertTrue(s.tts_public_allowed())
+                with patch.object(s,'SPEECH_REGION','unknown-region'):
+                    self.assertFalse(s.tts_public_allowed())
+
     def test_core_launch_calendar_cannot_contact_external_provider(self):
         s=self.studio
         with patch.multiple(s,CORE_LAUNCH=True,STAGING=False,REVIEW_MODE=False,DEMO=False,
@@ -1247,7 +1303,20 @@ class LaunchReadiness(unittest.TestCase):
             linked=self.post(client,'/api/student/signup-verify',{'token':token})
             self.assertEqual(linked.status_code,200,linked.get_data(as_text=True))
             self.assertEqual(client.get('/api/student/signup-status').json['email'],email)
-            self.assertEqual(self.post(client,'/api/student/signup-verify',{'token':token}).status_code,400)
+            with client.session_transaction() as sess:
+                proof=sess['signup_proof']
+            with s.db() as c:
+                expires=c.execute('SELECT expires FROM signup_tokens WHERE digest=?',(s.signup_digest(proof),)).fetchone()[0]
+            replay=self.post(client,'/api/student/signup-verify',{'token':token})
+            self.assertEqual(replay.status_code,200)
+            self.assertEqual(replay.json['email'],email)
+            with client.session_transaction() as sess:
+                self.assertEqual(sess['signup_proof'],proof)
+            with s.db() as c:
+                self.assertEqual(c.execute('SELECT expires FROM signup_tokens WHERE digest=?',(s.signup_digest(proof),)).fetchone()[0],expires)
+            stranger=s.app.test_client()
+            self.assertEqual(self.post(stranger,'/api/student/signup-verify',{'token':token}).status_code,400)
+            self.assertFalse(stranger.get('/api/student/signup-status').json['verified'])
             weak=self.post(client,'/api/student/register',dict(reg,password='Password123!'))
             self.assertEqual(weak.status_code,400)
             self.assertIn('비밀번호',weak.get_data(as_text=True) if '비밀번호' in weak.get_data(as_text=True) else str(weak.json))

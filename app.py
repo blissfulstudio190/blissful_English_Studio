@@ -725,11 +725,12 @@ def signup_email():
         if isinstance(old_proof,str):
             c.execute('DELETE FROM signup_tokens WHERE digest=? AND verified=1',(signup_digest(old_proof),))
         if c.execute('SELECT 1 FROM signup_tokens WHERE email=? AND verified=0 AND issued>?',(email,t-60)).fetchone():
-            c.commit();session.pop('signup_proof',None)
+            c.commit();session.pop('signup_proof',None);session.pop('signup_link_digest',None)
             app.logger.info('Signup email skipped: resend cooldown');return jsonify(ok=True)
         c.execute('DELETE FROM signup_tokens WHERE email=? AND verified=0',(email,))
         c.execute('INSERT INTO signup_tokens(digest,email,expires,issued,verified,code_digest,code_attempts) VALUES(?,?,?,?,0,?,0)',(digest,email,t+1800,t,signup_code_digest(digest,code)));c.commit()
     session.pop('signup_proof',None)
+    session.pop('signup_link_digest',None)
     msg=EmailMessage();msg['From']=MAIL_FROM;msg['To']=email;msg['Subject']='[Blissful English Studio] 회원가입 이메일 인증 안내'
     msg.set_content('안녕하세요, 블리스풀 영어 스튜디오입니다.\n\n회원가입을 신청해 주셔서 감사합니다.\n\n이메일 인증번호: '+code+'\n\n회원가입 화면에 위 6자리 인증번호를 입력하거나 아래 링크를 클릭해 주세요.\n\n'+account_email_link('signup',token)+'\n\n인증번호와 링크는 발송 후 30분 동안 유효하며 둘 중 하나만 사용하면 됩니다. 인증번호를 5회 잘못 입력한 경우 새 인증메일을 요청하거나 인증 링크를 이용해 주세요.\n본인이 요청하지 않은 경우 이 메일을 무시해 주세요. 인증번호와 링크를 다른 사람에게 공유하지 마세요.\n\n감사합니다.\nBlissful English Studio')
     if not deliver_email(msg):
@@ -761,12 +762,23 @@ def signup_verify():
                 return error('인증번호가 올바르지 않습니다. 다시 확인해 주세요.')
         else:
             r=c.execute('SELECT * FROM signup_tokens WHERE digest=? AND verified=0 AND expires>?',(signup_digest(token),t)).fetchone()
-            if not r: c.rollback();return error('인증 링크가 만료되었거나 이미 사용되었습니다. 인증메일을 다시 요청해 주세요.')
+            if not r:
+                # A consumed link may only resume its own existing browser proof.
+                # Never issue a new proof or extend its lifetime for a replay.
+                grant=signup_grant(c)
+                source=session.get('signup_link_digest')
+                if grant and isinstance(source,str) and hmac.compare_digest(source,signup_digest(token)):
+                    phone_status=signup_phone_status(c)
+                    c.rollback()
+                    return jsonify(email=grant['email'],verified=True,phone_verification=phone_status)
+                c.rollback();return error('인증 링크가 만료되었거나 이미 사용되었습니다. 인증메일을 다시 요청해 주세요.')
         if c.execute('SELECT 1 FROM students WHERE email=? COLLATE NOCASE',(r['email'],)).fetchone():
             c.rollback();return error('이미 회원가입 하셨습니다. 로그인해주세요.',409)
         c.execute('DELETE FROM signup_tokens WHERE digest=?',(r['digest'],))
         c.execute('INSERT INTO signup_tokens(digest,email,expires,issued,verified) VALUES(?,?,?,?,1)',(signup_digest(proof),r['email'],t+1800,t));c.commit()
     session['signup_proof']=proof
+    if by_code: session.pop('signup_link_digest',None)
+    else: session['signup_link_digest']=r['digest']
     with db() as c: phone_status=signup_phone_status(c)
     return jsonify(email=r['email'],verified=True,phone_verification=phone_status)
 
@@ -779,6 +791,7 @@ def signup_status():
 @app.post('/api/student/signup-clear')
 def signup_clear():
     proof=session.pop('signup_proof',None)
+    session.pop('signup_link_digest',None)
     if isinstance(proof,str):
         with db() as c: c.execute('DELETE FROM signup_tokens WHERE digest=?',(signup_digest(proof),))
     return jsonify(ok=True)
@@ -869,8 +882,6 @@ def protect_posts():
     # Content Studio is retired. Keep existing published media and normal post editing intact.
     if request.path.startswith('/api/admin/content-studio/') or request.path in ('/api/admin/content-studio','/studio-advanced-editor') or request.path.startswith('/static/shotstack-editor/'):
         return error('Not found.',404)
-    if CORE_LAUNCH and not review_request() and request.path=='/api/studio/pronunciation':
-        return error('정식 운영 초기에는 이 외부 연동 기능을 잠시 사용할 수 없습니다.',503)
     if request.method=='POST' and (not request.is_json or request.headers.get('X-Booking-Request')!='1'):
         return error('Invalid request.',403)
 
@@ -1949,6 +1960,8 @@ REFUND_REVIEW_TEXT = KOREAN_POLICY_DRAFTS['refund']
 def policy_text(name):
     p=POLICY_DIR/(name+'.txt')
     text=p.read_text(encoding='utf-8') if PUBLIC and POLICY_APPROVED and p.is_file() else KOREAN_POLICY_DRAFTS[name]
+    if name=='privacy' and PUBLIC and POLICY_APPROVED:
+        text=text.replace('[AZURE_SPEECH_LOCATION]',speech_processing_location())
     if CORE_LAUNCH: return text
     return text+'\n\n[선택 방문 통계 — Google Analytics 4]\n이용자가 방문 통계를 허용하는 경우에만 Google Analytics를 사용합니다. 방문·유입 경로, 기기 및 브라우저 정보, 쿠키 식별자, 페이지 유형, 공개 게시판 검색 주제, 자료 유형별 다운로드 및 예약·구매 통계를 분석합니다. 이름, 연락처, 개인 학습 내용, 원본 검색어·파일명, 결제 인증정보는 통계 이벤트에 포함하지 않습니다. Google 서비스 이용 시 통계 데이터가 국외에서 처리될 수 있습니다. 통계를 거부해도 회원가입·예약·수업 이용에 제한이 없으며, 홈페이지 하단 방문 통계 설정에서 허용을 철회할 수 있습니다. Google의 데이터 처리 안내: https://policies.google.com/privacy' if name=='privacy' else text
 
@@ -2248,7 +2261,7 @@ body *::placeholder, body input::file-selector-button {
 @app.get('/api/config')
 def config():
     if review_request(): return jsonify(demo=False,test=True,clientKey=REVIEW_CLIENT if REVIEW_CHECKOUT else '',checkoutEnabled=REVIEW_CHECKOUT,emailEnabled=False,public=False,policyVersion=POLICY_VERSION,contact=BUSINESS['BUSINESS_EMAIL'],review=True,business=public_business_details())
-    return jsonify(signupPhoneVerificationRequired=SIGNUP_PHONE_VERIFICATION_REQUIRED,guestTrialEnabled=bool((GUEST_TRIAL_NO_SMS_ENABLED or GUEST_TRIAL_ENABLED) and PUBLIC and not STAGING and not REVIEW_MODE),guestTrialPhoneVerificationRequired=not GUEST_TRIAL_NO_SMS_ENABLED,guestTrialSmsRecovery=GUEST_TRIAL_ENABLED,demo=not real_pass_mode(),test=CLIENT.startswith('test_') and checkout_enabled(),clientKey=CLIENT if checkout_enabled() else '',checkoutEnabled=checkout_enabled(),bankTransferEnabled=bank_enabled(),bankAutoEnabled=bank_enabled() and bank_auto_enabled(),cashReceiptEnabled=cash_receipts_enabled(),bankAccount=BANK_ACCOUNT if bank_enabled() else None,emailEnabled=MAIL_READY,notificationsEnabled=notification_ready(),pushEnabled=push_ready(),pushPublicKey=VAPID_PUBLIC if push_ready() else '',public=PUBLIC,policyVersion=POLICY_VERSION,contact=CONTACT,business=public_business_details())
+    return jsonify(speechProcessingLocation=speech_processing_location(),signupPhoneVerificationRequired=SIGNUP_PHONE_VERIFICATION_REQUIRED,guestTrialEnabled=bool((GUEST_TRIAL_NO_SMS_ENABLED or GUEST_TRIAL_ENABLED) and PUBLIC and not STAGING and not REVIEW_MODE),guestTrialPhoneVerificationRequired=not GUEST_TRIAL_NO_SMS_ENABLED,guestTrialSmsRecovery=GUEST_TRIAL_ENABLED,demo=not real_pass_mode(),test=CLIENT.startswith('test_') and checkout_enabled(),clientKey=CLIENT if checkout_enabled() else '',checkoutEnabled=checkout_enabled(),bankTransferEnabled=bank_enabled(),bankAutoEnabled=bank_enabled() and bank_auto_enabled(),cashReceiptEnabled=cash_receipts_enabled(),bankAccount=BANK_ACCOUNT if bank_enabled() else None,emailEnabled=MAIL_READY,notificationsEnabled=notification_ready(),pushEnabled=push_ready(),pushPublicKey=VAPID_PUBLIC if push_ready() else '',public=PUBLIC,policyVersion=POLICY_VERSION,contact=CONTACT,business=public_business_details())
 # The frontend treats demo=true as a simulated booking, so test API keys must use checkout mode.
 @app.get('/api/slots')
 def get_slots():
@@ -3785,11 +3798,10 @@ def save_historical_note(c,owner,name,x):
     # No bookings, payment records, pass transactions or attendance counts are created.
     if not isinstance(x.get('lesson_date'),str): raise ValueError('Choose a lesson date.')
     d=date.fromisoformat(x['lesson_date'])
-    if d.isoformat()!=x['lesson_date'] or d>now().date() or d.year<1900: raise ValueError('Choose a past or current lesson date.')
+    if d.isoformat()!=x['lesson_date'] or d.year<1900: raise ValueError('Choose a valid lesson date.')
     start=studio_text(x,'lesson_start',5,required=False)
     if start:
         mins(start)
-        if datetime.fromisoformat(d.isoformat()+'T'+start).replace(tzinfo=KST)>now(): raise ValueError('Choose a past lesson time.')
     ident=studio_text(x,'booking',100,required=False)
     old=None
     if ident:
@@ -3829,7 +3841,48 @@ def studio_workspace():
                             if key not in r: r[key]=source.get(key)
                     else: r['studio_video']=False
                 else: r['studio_video']=False
-        return jsonify(items=items,students=[dict(r) for r in c.execute('SELECT id,name,COALESCE((SELECT email FROM student_invitations i WHERE i.student_id=students.id AND i.activated_at IS NULL),guest_contact_email,email) AS email,phone,created,birth_date,username,english_first_name,english_last_name,english_middle_initial,guest_focus,COALESCE(english_display_name(english_first_name,english_last_name,english_middle_initial),username,board_public_id(id)) AS public_id,avatar,(SELECT created FROM student_invitations i WHERE i.student_id=students.id) AS invited_at,(SELECT sent_at FROM student_invitations i WHERE i.student_id=students.id) AS invitation_sent_at,(SELECT delivery_state FROM student_invitations i WHERE i.student_id=students.id) AS invitation_delivery,(SELECT activated_at FROM student_invitations i WHERE i.student_id=students.id) AS invitation_activated_at,EXISTS(SELECT 1 FROM student_invitations i WHERE i.student_id=students.id AND i.activated_at IS NULL) AS invited_pending FROM students ORDER BY name')] if teacher else [],adjustments=[dict(r) for r in c.execute('SELECT * FROM pass_adjustments ORDER BY created DESC')] if teacher else [],code=referral_code(c,a['id']) if a else None)
+        return jsonify(items=items,students=[dict(r) for r in c.execute('SELECT id,name,CASE WHEN email LIKE \'%@invite.blissful.invalid\' THEN COALESCE((SELECT NULLIF(i.email,students.email) FROM student_invitations i WHERE i.student_id=students.id AND i.activated_at IS NULL),\'\') ELSE COALESCE(guest_contact_email,email) END AS email,phone,created,birth_date,username,english_first_name,english_last_name,english_middle_initial,guest_focus,COALESCE(english_display_name(english_first_name,english_last_name,english_middle_initial),username,board_public_id(id)) AS public_id,avatar,(SELECT created FROM student_invitations i WHERE i.student_id=students.id) AS invited_at,(SELECT sent_at FROM student_invitations i WHERE i.student_id=students.id) AS invitation_sent_at,(SELECT delivery_state FROM student_invitations i WHERE i.student_id=students.id) AS invitation_delivery,(SELECT activated_at FROM student_invitations i WHERE i.student_id=students.id) AS invitation_activated_at,EXISTS(SELECT 1 FROM student_invitations i WHERE i.student_id=students.id AND i.activated_at IS NULL) AS invited_pending FROM students ORDER BY name')] if teacher else [],adjustments=[dict(r) for r in c.execute('SELECT * FROM pass_adjustments ORDER BY created DESC')] if teacher else [],code=referral_code(c,a['id']) if a else None)
+
+@app.post('/api/admin/private-student')
+def admin_private_student():
+    """Teacher-only placeholder; verified signup claims the same student ID."""
+    if not auth(): return error('Teacher access required.',403)
+    if review_request() or STAGING or REVIEW_MODE: return error('Private profiles require the live teacher workspace.',403)
+    try:
+        x=body(); action=x.get('action','create')
+        email=studio_text(x,'email',200,required=False).lower()
+        if email and (not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',email) or email.endswith('.invalid')):
+            return error('올바른 이메일 주소를 입력해 주세요.')
+        if email and x.get('confirmed') is not True:
+            return error('학생 본인의 이메일인지 확인해 주세요.')
+        if action not in ('create','link'): return error('Invalid action.')
+        with db() as c:
+            c.execute('BEGIN IMMEDIATE')
+            if action=='create':
+                name=studio_text(x,'name',100)
+                phone=studio_text(x,'phone',40,required=False)
+                if phone: phone=trial_phone(phone)
+                ident=secrets.token_hex(16)
+            else:
+                ident=studio_text(x,'student_id',100)
+                row=c.execute("SELECT i.student_id FROM student_invitations i JOIN students s ON s.id=i.student_id WHERE i.student_id=? AND i.activated_at IS NULL AND i.delivery_state='private' AND s.verified=0 AND s.email LIKE '%@invite.blissful.invalid'",(ident,)).fetchone()
+                if not row: return error('가입 전 선생님 전용 프로필만 연결할 수 있습니다.',409)
+            placeholder=ident+'@invite.blissful.invalid'
+            if email:
+                if c.execute('SELECT 1 FROM students WHERE email=? COLLATE NOCASE',(email,)).fetchone():
+                    return error('이미 가입된 이메일입니다. 기존 회원 기록과의 병합은 별도 확인이 필요합니다.',409)
+                if c.execute('SELECT 1 FROM student_invitations WHERE email=? COLLATE NOCASE AND student_id<>?',(email,ident)).fetchone():
+                    return error('다른 학생 프로필에 연결된 이메일입니다.',409)
+            if action=='create':
+                t=time.time()
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified) VALUES(?,?,?,?,?,?,0)',(ident,name,placeholder,phone,password_hash(secrets.token_urlsafe(48)),t))
+                c.execute("INSERT INTO student_invitations(student_id,email,created,delivery_state) VALUES(?,?,?,'private')",(ident,email or placeholder,t))
+            else:
+                c.execute('UPDATE student_invitations SET email=? WHERE student_id=?',(email or placeholder,ident))
+            c.commit()
+        return jsonify(ok=True,student_id=ident)
+    except (ValueError,TypeError): return error('학생 이름, 이메일 또는 휴대폰 번호를 확인해 주세요.')
+    except sqlite3.IntegrityError: return error('이미 연결된 학생 정보입니다.',409)
 
 @app.post('/api/admin/account-invitation')
 def admin_account_invitation():
@@ -4993,7 +5046,25 @@ TTS_DAILY_STUDENT=10000
 TTS_MONTHLY_TOTAL=2400000
 # Confirm paid-tier commercial output rights and processing region before public use.
 TTS_PUBLIC_APPROVED=os.environ.get('AZURE_TTS_COMMERCIAL_APPROVED')=='1'
-def tts_public_allowed(): return not PUBLIC or TTS_PUBLIC_APPROVED
+PRONUNCIATION_PUBLIC_APPROVED=os.environ.get('AZURE_PRONUNCIATION_APPROVED')=='1'
+# Use the actual configured Speech region in the opt-in notice; unknown regions fail closed in public.
+SPEECH_COUNTRIES={
+    'koreacentral':'대한민국','koreasouth':'대한민국','japaneast':'일본','japanwest':'일본',
+    'eastus':'미국','eastus2':'미국','westus':'미국','westus2':'미국','westus3':'미국',
+    'centralus':'미국','northcentralus':'미국','southcentralus':'미국','westcentralus':'미국',
+    'canadacentral':'캐나다','canadaeast':'캐나다','southeastasia':'싱가포르','eastasia':'홍콩',
+    'australiaeast':'호주','australiasoutheast':'호주','australiacentral':'호주',
+    'uksouth':'영국','ukwest':'영국','westeurope':'네덜란드','northeurope':'아일랜드',
+    'francecentral':'프랑스','germanywestcentral':'독일','swedencentral':'스웨덴',
+    'switzerlandnorth':'스위스','centralindia':'인도','southindia':'인도','westindia':'인도',
+    'brazilsouth':'브라질','uaenorth':'아랍에미리트','southafricanorth':'남아프리카공화국',
+    'italynorth':'이탈리아','spaincentral':'스페인','polandcentral':'폴란드','norwayeast':'노르웨이'}
+def speech_processing_location():
+    return (SPEECH_COUNTRIES[SPEECH_REGION]+' ('+SPEECH_REGION+')') if SPEECH_REGION in SPEECH_COUNTRIES else '처리 리전 확인 필요'
+def tts_public_allowed(): return not PUBLIC or (TTS_PUBLIC_APPROVED and SPEECH_REGION in SPEECH_COUNTRIES)
+def pronunciation_allowed():
+    return (not (PUBLIC or CORE_LAUNCH)) or (PRONUNCIATION_PUBLIC_APPROVED and SPEECH_REGION in SPEECH_COUNTRIES)
+
 TTS_DAILY_TEACHER=6000
 READER_DAILY_DOCUMENTS=5
 READER_DAILY_ALL_DOCUMENTS=150
@@ -5158,7 +5229,7 @@ def studio_tts():
         member=student(c); teacher=auth()
         if not teacher and (not member or member['guest_trial']): return error('Sign in first.',403)
         owner='teacher' if teacher else member['id']
-    if request.method=='GET': return jsonify(enabled=bool(SPEECH_READY and tts_public_allowed()))
+    if request.method=='GET': return jsonify(enabled=bool(SPEECH_READY and tts_public_allowed()),processing_location=speech_processing_location())
     if not tts_public_allowed(): return error('Azure 음성 서비스 준비 중입니다. 기기 음성을 이용해 주세요.',503)
     try:
         x=body()
@@ -5202,8 +5273,8 @@ def assess_pronunciation():
     with db() as c:
         a=student(c)
         if not a or a['guest_trial'] or auth(): return error('Member sign-in required.',403)
-        if request.method=='GET': return jsonify(enabled=SPEECH_READY)
-        if not SPEECH_READY: return error('발음 평가 서비스 준비 중입니다.',503)
+        if request.method=='GET': return jsonify(enabled=bool(SPEECH_READY and pronunciation_allowed()),processing_location=speech_processing_location())
+        if not SPEECH_READY or not pronunciation_allowed(): return error('발음 평가 서비스 준비 중입니다.',503)
         try:
             x=body()
             if x.get('consent') is not True: return error('음성 전송에 동의해 주세요.',403)
