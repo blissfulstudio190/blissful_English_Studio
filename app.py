@@ -4919,6 +4919,9 @@ def tts_options(x):
 TTS_DAILY_TOTAL=306000
 TTS_DAILY_STUDENT=10000
 TTS_MONTHLY_TOTAL=2400000
+# Confirm paid-tier commercial output rights and processing region before public use.
+TTS_PUBLIC_APPROVED=os.environ.get('AZURE_TTS_COMMERCIAL_APPROVED')=='1'
+def tts_public_allowed(): return not PUBLIC or TTS_PUBLIC_APPROVED
 TTS_DAILY_TEACHER=6000
 READER_DAILY_DOCUMENTS=5
 READER_DAILY_ALL_DOCUMENTS=150
@@ -5037,7 +5040,7 @@ def student_reader_usage():
         own,total=reader_usage(c,owner,day)
         docs,all_docs=reader_document_count(c,owner,day)
         monthly=c.execute('SELECT COALESCE(SUM(chars),0) FROM tts_usage WHERE day LIKE ?',(day[:7]+'-%',)).fetchone()[0]
-    response=jsonify(day=day,voice_limit=TTS_DAILY_STUDENT,voice_remaining=max(0,min(TTS_DAILY_STUDENT-own,TTS_DAILY_TOTAL-total,TTS_MONTHLY_TOTAL-monthly)),document_limit=READER_DAILY_DOCUMENTS,document_remaining=max(0,min(READER_DAILY_DOCUMENTS-docs,READER_DAILY_ALL_DOCUMENTS-all_docs)),voice_enabled=bool(SPEECH_READY),document_enabled=True)
+    response=jsonify(day=day,voice_limit=TTS_DAILY_STUDENT,voice_remaining=max(0,min(TTS_DAILY_STUDENT-own,TTS_DAILY_TOTAL-total,TTS_MONTHLY_TOTAL-monthly)),document_limit=READER_DAILY_DOCUMENTS,document_remaining=max(0,min(READER_DAILY_DOCUMENTS-docs,READER_DAILY_ALL_DOCUMENTS-all_docs)),voice_enabled=bool(SPEECH_READY and tts_public_allowed()),document_enabled=True)
     response.headers['Cache-Control']='private, no-store'
     return response
 
@@ -5083,7 +5086,8 @@ def studio_tts():
         member=student(c); teacher=auth()
         if not teacher and (not member or member['guest_trial']): return error('Sign in first.',403)
         owner='teacher' if teacher else member['id']
-    if request.method=='GET': return jsonify(enabled=SPEECH_READY)
+    if request.method=='GET': return jsonify(enabled=bool(SPEECH_READY and tts_public_allowed()))
+    if not tts_public_allowed(): return error('Azure 음성 서비스 준비 중입니다. 기기 음성을 이용해 주세요.',503)
     try:
         x=body()
         if x.get('consent') is not True: return error('음성 생성용 문장 전송에 동의해 주세요.',403)
@@ -5097,7 +5101,7 @@ def studio_tts():
             if hit is None:
                 if not SPEECH_READY: return error('Azure 음성 서비스 준비 중입니다.',503)
                 if throttled('tts'): return error('잠시 후 다시 시도해 주세요.',429)
-                tts_reserve(owner,len(text))
+                tts_reserve(owner,sum(2 if '\u3400'<=ch<='\u9fff' or '\U00020000'<=ch<='\U000323af' else 1 for ch in text))
                 raw,words=tts_audio_timed(text,options)
                 raw,mime=compress_speech(raw)
                 # A concurrent withdrawal must not leave a new private audio file.
