@@ -61,11 +61,12 @@ class DiaryTests(unittest.TestCase):
             self.assertEqual(c.execute('SELECT COUNT(*) FROM private_diary').fetchone()[0],0)
 
     def test_validation_and_disabled_ai(self):
-        for text in ('', 'x'*1201, None):
+        for text in ('', 'x'*2001, None):
             self.assertEqual(self.post(action='save',original=text).status_code,400)
         for day in ('2026-02-30','2026-12-16'):
             self.assertEqual(self.post(action='save',day=day,original='Test').status_code,400)
         self.assertEqual(self.post(action='save',original='Hello').status_code,200)
+        self.assertEqual(self.post(action='save',original='x'*2000).status_code,200)
         self.assertFalse(self.get().json['ai_enabled'])
         self.assertEqual(self.post(action='correct',consent=True).status_code,503)
 
