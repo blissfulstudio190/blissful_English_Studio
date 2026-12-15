@@ -494,14 +494,25 @@
  #studentJournalPage :is(.diary-rich-editor,.diary-title-field input,.diary-date-row input):focus{outline:2px solid #79649f;outline-offset:1px;border-color:#79649f}
  #studentJournalPage.diary-compact-dialog .diary-study-actions{gap:8px!important;margin:6px 0!important}
  #studentJournalPage.diary-compact-dialog .diary-study-actions button{min-height:36px!important;padding:6px 12px!important;font-size:13px!important}
- #studentJournalPage .diary-reading-section{background:var(--studio-reader-bg,#f3f6f0);border:1px solid #c5d6ba;border-radius:10px;padding:9px 12px}
+ #studentJournalPage .diary-study-flow:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr)!important;gap:10px!important;width:100%;max-width:none;margin:5px 0!important}
+ #studentJournalPage .diary-study-flow > :is(.diary-reading-section,.diary-shadowing-section){box-sizing:border-box;width:100%;min-width:0;margin:0!important;padding:9px 12px!important;border:1px solid;border-radius:10px}
+ #studentJournalPage .diary-study-flow > .diary-reading-section{background:var(--studio-reader-bg,#f3f6f0);border-color:#bacbb0}
+ #studentJournalPage .diary-study-flow > .diary-shadowing-section{background:#f6f3fa;border-color:#cbbfdf}
+ #studentJournalPage .diary-study-flow > .diary-shadowing-section::before{display:none!important}
+ #studentJournalPage .diary-study-flow > section .diary-speech-compact{padding:0!important;gap:5px!important}
+ #studentJournalPage .diary-study-flow > section .diary-speech-compact > h3{text-align:left;font-size:16px;line-height:1.4;margin:0 0 2px!important}
+ #studentJournalPage .diary-study-flow > .diary-reading-section .diary-speech-compact > h3{color:#40583b}
+ #studentJournalPage .diary-study-flow > .diary-shadowing-section .diary-speech-compact > h3{color:#594578}
+ #studentJournalPage .diary-shadowing-section :is(.learning-selected-passage,.learning-feedback,.diary-saved-recordings){background:#fff;border-color:#dcd3e8}
+ #studentJournalPage .diary-shadowing-section .diary-saved-recordings{border-top:1px solid #dcd3e8;padding-top:5px}
  #studentJournalPage .diary-reading-section .diary-speech-compact :is(.read-aloud-passage,.learning-selected-passage){background:transparent;color:#1f2937;font-size:17px;line-height:1.75}
  #studentJournalPage.diary-compact-dialog .diary-corrected-card{background:#fff;border:1px solid #d1d5db;border-radius:9px;padding:10px 12px!important;font-size:17px;line-height:1.75;color:#1f2937}
  #studentJournalPage.diary-compact-dialog .learning-feedback{background:var(--studio-notice-bg,#f3f4f6);border-color:#d1d5db;font-size:15px;line-height:1.65;color:#1f2937}
  @media(max-width:480px){
   #studentJournalPage .diary-rich-editor{min-height:150px;padding:12px;font-size:18px}
   #studentJournalPage .diary-rich-tail{min-height:72px}
-  #studentJournalPage .diary-reading-section{padding:7px 8px}
+  #studentJournalPage .diary-study-flow:not([hidden]){gap:8px!important}
+  #studentJournalPage .diary-study-flow > :is(.diary-reading-section,.diary-shadowing-section){padding:7px 8px!important}
   #studentJournalPage .diary-playback-toolbar :is(.learning-controls,.read-aloud-settings){flex-wrap:wrap!important}
  }
  `);document.head.append(compactStyle);
@@ -527,6 +538,17 @@
    #sevenBeatitudes .board-actions label{margin:0}
    #sevenBeatitudes .board-actions input{padding:5px 8px}
    #sevenBeatitudes button{padding:6px 10px}
+   /* One compact toolbar; don't stretch buttons to the height of a label plus input. */
+   #sevenBeatitudes .beatitudes-filter-toolbar{display:flex!important;align-items:center!important;justify-content:flex-start!important;flex-wrap:wrap;gap:8px!important;margin:4px 0 8px!important;padding:8px!important;background:#f6f3fa;border:1px solid #cbbfdf;border-radius:10px}
+   #sevenBeatitudes .beatitudes-filter-toolbar>label{display:flex!important;align-items:center!important;flex:0 1 auto;gap:7px!important;margin:0!important;min-width:0;white-space:nowrap;font-size:13px}
+   #sevenBeatitudes .beatitudes-filter-toolbar>label>input[type=date]{box-sizing:border-box;width:150px!important;min-width:0!important;max-width:100%;height:38px!important;min-height:38px!important;margin:0!important;padding:5px 8px!important;border-radius:8px;font-size:14px}
+   #sevenBeatitudes .beatitudes-filter-toolbar>button{display:inline-flex!important;align-items:center;justify-content:center;flex:0 0 auto!important;width:auto!important;min-width:0!important;height:38px!important;min-height:38px!important;max-height:38px!important;margin:0!important;padding:5px 10px!important;border-radius:8px;font-size:13px!important;line-height:1.2!important;white-space:nowrap}
+   #sevenBeatitudesStatus:empty{display:none}
+   @media(max-width:480px){
+    #sevenBeatitudes .beatitudes-filter-toolbar{gap:6px!important;padding:7px!important}
+    #sevenBeatitudes .beatitudes-filter-toolbar>label{flex:1 1 100%;gap:6px!important}
+    #sevenBeatitudes .beatitudes-filter-toolbar>label>input[type=date]{flex:1 1 0;width:auto!important}
+   }
    #sevenBeatitudes .diary-comments p{margin:2px 0;line-height:1.5}
    #sevenBeatitudes .diary-comments .learning-feedback{padding:5px 0;margin:0;background:transparent;border:0;box-shadow:none}
    #sevenBeatitudes .diary-comments .board-actions{margin:0}
@@ -540,12 +562,13 @@
    #sevenBeatitudesMore[hidden] {display:none}
    @media(max-width:480px){#sevenBeatitudesFeed{gap:8px}#sevenBeatitudesFeed .diary-feed-post{padding:10px}}
   `);document.head.append(style);
-  const filters=node('div','','board-actions'),dateFilter=node('input');
+  const refresh=document.getElementById('sevenBeatitudesRefresh'),filters=refresh.parentElement,dateFilter=node('input');
+  filters.classList.add('beatitudes-filter-toolbar');filters.setAttribute('role','group');filters.setAttribute('aria-label','게시판 날짜 검색 및 새로고침');
   dateFilter.type='date';dateFilter.setAttribute('aria-label','일기 날짜 검색');
   const kstParts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(p=>[p.type,p.value]));dateFilter.max=kstParts.year+'-'+kstParts.month+'-'+kstParts.day;
   const dateLabel=node('label','날짜 검색');dateLabel.append(dateFilter);
   const resetDate=b('전체 보기',()=>{dateFilter.value='';loadCommunity()});
-  filters.append(dateLabel,resetDate);feed.before(filters);
+  filters.replaceChildren(dateLabel,resetDate,refresh);
   dateFilter.addEventListener('change',()=>loadCommunity());
   const clearFeed=()=>{communityEpoch++;loading=false;pageNumber=1;seenPosts.clear();feed.replaceChildren();topic.replaceChildren();topic.hidden=true;more.hidden=true;status.textContent=''};
   function syncCommunity(){const id=qaIdentity();if(id!==communityIdentity){clearFeed();communityIdentity=id}}

@@ -53,6 +53,44 @@ class BrowserDiary(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_beatitudes_filter_controls_align(self):
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                for width in (1000,390):
+                    page=browser.new_page(viewport={'width':width,'height':800})
+                    import re
+                    source=(ROOT/'static/index.html').read_text(encoding='utf-8')
+                    layers=re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',source)
+                    styles=''.join((ROOT/path).read_text(encoding='utf-8') for path in layers)
+                    page.set_content(styles+"""<main class="wrap"><section id="myLessons"><button id="studentReaderOpen">Reader</button></section>
+                    <button id="sevenBeatitudesNav">Community</button><section id="sevenBeatitudes">
+                    <div id="sevenBeatitudesTopic" hidden></div><div class="board-actions"><button id="sevenBeatitudesRefresh">새로고침</button></div>
+                    <p id="sevenBeatitudesStatus"></p><div id="sevenBeatitudesFeed"></div><button id="sevenBeatitudesMore" hidden>더 보기</button></section><section id="profile"><div class="booking-history-filters"><label>검색<input type="search"></label><label>날짜<input type="date"></label></div></section></main>""")
+                    page.add_script_tag(content="""let local=false,student={id:'alice'},config={review:false},currentStudioView='sevenBeatitudes';
+                    const qaIdentity=()=> 'student:alice'; const view=()=>{};
+                    window.fetch=async()=>({ok:true,json:async()=>({items:[],has_more:false})});""")
+                    page.add_script_tag(content=(ROOT/'frontend/js/student-diary.js').read_text())
+                    toolbar=page.locator('.beatitudes-filter-toolbar')
+                    expect(toolbar).to_have_count(1)
+                    date=toolbar.get_by_label('일기 날짜 검색')
+                    reset=toolbar.get_by_role('button',name='전체 보기')
+                    refresh=toolbar.get_by_role('button',name='새로고침')
+                    for control in (date,reset,refresh):
+                        self.assertAlmostEqual(control.bounding_box()['height'],38,delta=1)
+                    self.assertAlmostEqual(reset.bounding_box()['y'],refresh.bounding_box()['y'],delta=1)
+                    for control in page.locator('.booking-history-filters input').all():
+                        self.assertAlmostEqual(control.bounding_box()['height'],38,delta=1)
+                    if width==1000:
+                        self.assertAlmostEqual(date.bounding_box()['y'],reset.bounding_box()['y'],delta=1)
+                    date.fill('2026-12-01')
+                    reset.click()
+                    expect(date).to_have_value('')
+                    expect(page.get_by_text('아직 공유된 일기가 없어요.')).to_be_visible()
+                    page.close()
+            finally:
+                browser.close()
+
     def test_unavailable_azure_uses_device_without_sending_diary(self):
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
@@ -196,6 +234,15 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.get_by_text('I met a friend today.',exact=True)).to_be_visible()
                 expect(page.locator('.diary-reading-section')).to_be_visible()
                 expect(page.locator('.diary-shadowing-section')).to_be_visible()
+                reader_card=page.locator('.diary-reading-section')
+                shadow_card=page.locator('.diary-shadowing-section')
+                for card in (reader_card,shadow_card):
+                    self.assertEqual(card.evaluate("e=>getComputedStyle(e).borderTopStyle"),'solid')
+                    self.assertEqual(card.evaluate("e=>getComputedStyle(e).borderRadius"),'10px')
+                self.assertNotEqual(reader_card.evaluate("e=>getComputedStyle(e).backgroundColor"),
+                                    shadow_card.evaluate("e=>getComputedStyle(e).backgroundColor"))
+                self.assertGreaterEqual(shadow_card.bounding_box()['y'],
+                                        reader_card.bounding_box()['y']+reader_card.bounding_box()['height']+7)
                 page.get_by_role('textbox',name='Title (Topic)').fill('A happy moment')
                 editor.fill('I has a book.')
                 self.assertEqual(page.evaluate('practiceCalls.at(-1)[1]'),'I has a book.')
@@ -272,7 +319,8 @@ class BrowserDiary(unittest.TestCase):
                     const speechHighlighter=()=>({clear(){},show(){}});
                     const speechWordMode=panel=>{const i=make('input');i.type='checkbox';panel.append(i);return i};
                     const fillStudyVoices=()=>{},defaultReadingVoice=()=>null;
-                    const createSelectableSpeech=()=>({state:'idle',start(){},stop(){},pause(){},resume(){}});
+                    let speechStarts=0;
+                    const createSelectableSpeech=()=>({state:'idle',start(){speechStarts++},stop(){},pause(){},resume(){}});
                     const activateInlineStudy=()=>true,registerInlineStudy=()=>{},gardenCredit=()=>{};
                     const paintRecordButton=(b,recording)=>{b.textContent=recording?'녹음 종료':'녹음'};
                     const startRecordingClock=()=>setInterval(()=>{},1000);
@@ -288,8 +336,12 @@ class BrowserDiary(unittest.TestCase):
                 page.add_script_tag(content=practice)
                 page.evaluate("openPractice('My Journal','Hello world.',[],false,true,document.querySelector('#study'),null,true,'2026-12-15')")
                 feedback=page.get_by_role('button',name='발음 피드백',exact=True)
+                shadow=page.get_by_role('checkbox',name='음성을 들으며 동시에 따라 말하기 (이어폰 권장)')
+                expect(shadow).not_to_be_checked()
                 expect(feedback).to_be_disabled()
                 page.get_by_role('button',name='녹음',exact=True).click()
+                expect(page.get_by_role('button',name='녹음 종료',exact=True)).to_be_visible()
+                self.assertEqual(page.evaluate('speechStarts'),0)
                 page.get_by_role('button',name='녹음 종료',exact=True).click()
                 expect(feedback).to_be_enabled()
                 feedback.click()
@@ -298,5 +350,12 @@ class BrowserDiary(unittest.TestCase):
                 feedback.click()
                 expect(page.get_by_text('Practice your pronunciation',exact=True)).to_be_visible()
                 self.assertEqual(page.evaluate('attempts'),2)
+                page.get_by_role('button',name='듣기',exact=True).click()
+                self.assertEqual(page.evaluate('speechStarts'),1)
+                shadow.check()
+                page.get_by_role('button',name='녹음',exact=True).click()
+                expect(page.get_by_role('button',name='녹음 종료',exact=True)).to_be_visible()
+                self.assertEqual(page.evaluate('speechStarts'),2)
+                page.get_by_role('button',name='녹음 종료',exact=True).click()
             finally:
                 browser.close()
