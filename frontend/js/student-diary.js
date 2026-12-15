@@ -57,10 +57,10 @@
   const heading=node('div','','journal-heading');heading.append(node('h2','Counting My Blessings...'));const headingActions=node('div','','journal-heading-actions');headingActions.append(b('My Diary',()=>editor(today)),b('닫기',()=>dialog.close()));heading.append(headingActions);dialog.append(heading);
   const month=node('select');month.setAttribute('aria-label','일기 작성 연월');const all=node('option','All months');all.value='';month.append(all);
   for(const m of [...new Set(items.map(x=>x.day.slice(0,7)))].sort().reverse()){const o=node('option',new Intl.DateTimeFormat('en-US',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(m+'-01T00:00:00Z')));o.value=m;month.append(o)}
-  const list=node('div','','journal-list'),pager=node('div','','board-actions');month.classList.add('journal-month-filter');headingActions.prepend(month);dialog.append(list,pager);let page=0;
+  const list=node('div','','journal-list'),pager=node('div','','board-actions');month.classList.add('journal-month-filter');headingActions.prepend(month);const search=node('input');search.type='search';search.className='journal-search';search.placeholder='Search journal...';search.setAttribute('aria-label','일기 검색');search.autocomplete='off';search.maxLength=200;dialog.append(search,list,pager);let page=0;
   function paint(){
-   list.replaceChildren();pager.replaceChildren();const filtered=items.filter(x=>!month.value||x.day.startsWith(month.value)).sort((a,b)=>b.day.localeCompare(a.day));
-   if(!filtered.length){list.append(node('p','아직 저장된 일기가 없어요.','tiny'));return}
+   list.replaceChildren();pager.replaceChildren();const terms=search.value.normalize('NFKC').toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);const filtered=items.filter(x=>{if(month.value&&!x.day.startsWith(month.value))return false;const content=[x.day,x.topic_title,x.custom_title,x.original,x.corrected].filter(Boolean).join(' ').normalize('NFKC').toLocaleLowerCase();return terms.every(term=>content.includes(term))}).sort((a,b)=>b.day.localeCompare(a.day));
+   if(!filtered.length){list.append(node('p',terms.length?'검색 결과가 없어요.':month.value?'선택한 월에 저장된 일기가 없어요.':'아직 저장된 일기가 없어요.','tiny'));return}
    for(const item of filtered.slice(page*6,page*6+6)){
     const row=b('',()=>{if(current(e))editor(item.day)},'journal-row'),left=node('span','','journal-copy');
     const topic=node('span',item.day+' - '+(item.topic_title||'My Diary'),'journal-topic');topic.title=topic.textContent;left.append(topic,node('span',item.corrected||item.original,'journal-preview'));
@@ -69,7 +69,7 @@
    }
    if(filtered.length>6){const prev=b('이전',()=>{page--;paint()}),next=b('다음',()=>{page++;paint()});prev.disabled=page===0;next.disabled=(page+1)*6>=filtered.length;pager.append(prev,node('span',(page+1)+' / '+Math.ceil(filtered.length/6),'tiny'),next)}
   }
-  month.onchange=()=>{page=0;paint()};paint();
+  month.onchange=search.oninput=()=>{page=0;paint()};paint();
  }
  function savedRecordings(day,e,parent){
   const details=node('details');details.append(node('summary','My Recordings · Private'));parent.append(details);
@@ -235,6 +235,7 @@
  .diary-compact-dialog .journal-heading-actions button,.diary-compact-dialog .journal-month-filter{width:auto!important;min-width:0!important;min-height:30px!important;height:auto!important;margin:0!important;padding:4px 7px!important;font-size:12px!important;line-height:1.3!important}
  .diary-compact-dialog .diary-title-field{display:flex;align-items:center;gap:6px;font-size:13px;margin:4px 0!important}
  .diary-compact-dialog .diary-title-field input{flex:1;min-width:0;width:auto!important;margin:0!important;padding:5px 8px!important}
+ .diary-compact-dialog .journal-search{width:100%;box-sizing:border-box;min-height:30px;margin:2px 0!important;padding:5px 8px!important;font-size:13px;line-height:1.3}
  .journal-list{display:grid;gap:0;margin:3px 0}
  .diary-compact-dialog .journal-row{display:flex;align-items:flex-start;justify-content:space-between;gap:6px;text-align:left;width:100%;background:transparent;border:0;border-bottom:1px solid #ddd;padding:6px 2px;border-radius:0;box-shadow:none;min-width:0;color:inherit}
  .journal-copy{display:grid;gap:2px;flex:1;min-width:0}
