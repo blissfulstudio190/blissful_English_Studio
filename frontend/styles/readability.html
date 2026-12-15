@@ -6,6 +6,39 @@
  --studio-card-gap:12px;--studio-card-pad:14px 16px;
 }
 @media screen{
+ /* Shared components use existing semantic classes so legacy feature code stays intact. */
+ :is(main.wrap,dialog) :where(.primary,.secondary,.danger,.choice,.slot,.compact-action){
+  font-family:var(--studio-ui-font,Arial,sans-serif);font-size:14px;line-height:1.35;border-radius:8px;min-height:var(--studio-ui-control);padding:7px 12px;white-space:normal;overflow-wrap:anywhere
+ }
+ :is(main.wrap,dialog) :where(.primary){background:var(--studio-ui-accent);color:#fff;border:1px solid var(--studio-ui-accent)}
+ :is(main.wrap,dialog) :where(.secondary,.compact-action){background:#fff;color:var(--studio-ui-accent);border:1px solid #cbbfdf}
+ :is(main.wrap,dialog) :where(.danger){background:#fff;color:#8d302e;border:1px solid #d7a4a0}
+ :is(main.wrap,dialog) :where(.primary,.secondary,.danger):disabled{cursor:not-allowed}
+ :is(main.wrap,dialog) :where(.fields){gap:10px 14px;min-width:0}
+ :is(main.wrap,dialog) :where(.fields)>*{min-width:0}
+ :is(main.wrap,dialog) :where(input:not([type]),input[type=text],input[type=email],input[type=password],input[type=tel],input[type=search],input[type=number],input[type=date],input[type=month],input[type=time],select,textarea){border:1px solid #aeb5bf;border-radius:8px;background:#fff;color:var(--studio-ui-ink);padding:8px 10px}
+ :is(main.wrap,dialog) :where(textarea){resize:vertical}
+ :is(main.wrap,dialog) :where(.check){gap:8px;align-items:start}
+ :is(main.wrap,dialog) :where(.check input){accent-color:var(--studio-ui-accent)}
+ :is(main.wrap,dialog) :where(.check span){font-size:13px;line-height:1.5}
+ :is(main.wrap,dialog) :where(.card,.board-post,.daily-post,.diary-feed-post,.extra-item){background:#fff;border:1px solid #d1d5db;border-radius:var(--studio-card-radius,10px);padding:var(--studio-card-pad);min-width:0}
+ :is(main.wrap,dialog) :where(.list-filters,.booking-history-filters,.daily-filters,.board-compact-filters,.acct-toolbar,.teacher-msg-toolbar,.beatitudes-filter-toolbar){display:flex;align-items:end;flex-wrap:wrap;gap:8px;padding:8px 10px;border:1px solid #cbbfdf;border-radius:8px;background:#f6f3fa;min-width:0}
+ :is(main.wrap,dialog) :where(.list-filters,.booking-history-filters,.daily-filters,.board-compact-filters,.acct-toolbar,.teacher-msg-toolbar)>*{min-width:0}
+ :is(main.wrap,dialog) :where(.teacher-page-heading,.payment-page-heading){display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+ :is(main.wrap,dialog) :where(.profile-menu,.admin-community-tabs,.student-management-tabs,.blessing-subnav,[role=tablist]){gap:6px}
+ :is(main.wrap,dialog) :where([role=tab][aria-selected=true],[role=tab][aria-current=page]){color:#49365f;background:#fff;border-color:#927bad}
+ dialog:where(:not(.note-fullscreen):not(.diary-compact-dialog)){border-color:#cbbfdf;border-radius:12px;max-inline-size:calc(100vw - 24px);max-block-size:calc(100dvh - 24px);overscroll-behavior:contain}
+ dialog:where(:not(.note-fullscreen))::backdrop{background:#28243588}
+ :is(main.wrap,dialog) :where(.message,.notice,.success,[role=alert]){line-height:1.5;overflow-wrap:anywhere}
+ :is(main.wrap,dialog) :where(.notice){background:#f6f3fa;color:#49365f;border:1px solid #cbbfdf;border-radius:8px}
+ :is(main.wrap,dialog) :where(.success){background:#f3f6f0;color:#40583b;border-radius:8px}
+ :is(main.wrap,dialog) :where(.learning-passage,.material-reading-text,.lesson-note-main,.read-aloud-passage,.learning-selected-passage,.diary-corrected-card,.lesson-hw-text){font-size:17px;line-height:1.65;color:var(--studio-ui-ink);overflow-wrap:anywhere;text-align:left}
+ :is(main.wrap,dialog) :where(.learning-passage,.material-reading-text,.lesson-note-main,.diary-corrected-card)>p{max-inline-size:80ch}
+ :is(main.wrap,dialog) :where(.learning-passage,.material-reading-text,.lesson-note-main,.diary-corrected-card) img{max-width:100%;height:auto}
+ :is(main.wrap,dialog) :where(.material-reading-text,.lesson-note-inline,.diary-corrected-card){background:#fff;border-color:#d1d5db}
+ :is(main.wrap,dialog) :where(.read-aloud-passage){background:#f3f6f0;border-color:#bacbb0}
+ :is(main.wrap,dialog) :where(.shadow-inline,.diary-shadowing-section){background:#f6f3fa;border-color:#cbbfdf}
+ :is(main.wrap,dialog) :where(.learning-feedback){background:#f3f4f6;border-color:#d1d5db}
  main.wrap,dialog{font-size:var(--studio-ui-body);line-height:1.55}
  :is(main.wrap,dialog) :is(.tiny,.sub,label):not(:is(.rich-editor *,.rich-render *,.diary-rich-editor *,.study-certificate *,.receipt-preview-body *,.pass-block *,.calendar *)){
   color:var(--studio-ui-muted);font-size:13px;line-height:1.5
@@ -64,6 +97,9 @@
  .studio-visible-error .studio-error-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;font-weight:600}
  .studio-visible-error .studio-error-heading button{margin:0;padding:4px 8px;min-height:32px;color:#792f2b;background:#fff;border:1px solid #c08a86;border-radius:6px;flex:none}
  .studio-visible-error .studio-error-text{white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
+ .studio-visible-error .studio-error-text + .studio-error-text{border-top:1px solid #e7c2be;padding-top:6px;margin-top:6px}
+ dialog .studio-visible-error{position:sticky;top:0;right:auto;margin:0 0 8px auto;width:min(420px,100%);z-index:10}
+ .studio-visible-error .studio-error-heading button:focus-visible{outline:2px solid #792f2b;outline-offset:2px}
 }
 @media screen and (max-width:760px){
  :root{--studio-card-gap:10px;--studio-card-pad:12px}
