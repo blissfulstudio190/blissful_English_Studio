@@ -41,7 +41,42 @@ function mountLessonAnnotation(card,root,n,saved){if(!root||!n.id)return;const o
  for(const [label,action] of [['형광펜',()=>change('highlight')],['밑줄',()=>change('underline')],['표시 지우기',()=>change('remove')],['+ 나의 노트',createNote]]){const b=button(label,'secondary',action);b.addEventListener('pointerdown',e=>{const r=lessonSelection(root);if(r)lessonSelections.set(root,r);if(e.pointerType==='mouse')e.preventDefault()});toolbar.append(b)}root.before(toolbar);root.after(status);paintLessonAnnotations(root,original,marks)
 }
 
-function noteWithQuestions(n,fallback,annotation){const card=make('div','card extra-item');card.append(make('div','lesson-auto-heading',n.student_name&&n.lesson_date?defaultNoteTitle(n.student_name,n.lesson_date):fallback));if(n.title&&n.title!==card.firstChild.textContent)card.append(make('div','lesson-topic',n.title));const body=make('div','extra-text');renderLessonBody(body,n);card.append(body);if(canUseVocabulary())mountLessonAnnotation(card,body.querySelector('.lesson-note-main'),n,annotation);if(n.attachment)card.append(attachButton(n.attachment,'lesson_note'));if(qaAllowed())card.append(questionButton(n));return card}
+function mountLessonNoteSpeech(parent,n,label){
+    const text=[n.hw_previous,n.text,n.hw_today].filter(Boolean).join('\n\n').trim();
+    if(!text)return;
+    const section=make('details','lesson-note-speech');section.append(make('summary','','Reading & Shadowing · 읽기 및 따라 말하기'));
+    const tools=make('div');section.append(tools);parent.append(section);
+    section.addEventListener('toggle',()=>{
+        if(!section.open){disposeInlineStudy(tools);tools.replaceChildren();return}
+        if(!section.isConnected||!canUseVocabulary()||tools.childElementCount)return;
+        openReadAloud(label,text,tools,null,{seek:true});
+        const english=scrapEnglish(text);
+        if(english)openPractice(label,english,[],false,true,tools,null,false,null,{seek:true});
+    });
+}
+function renderStudentLessonEdit(parent,n,saved,editable=false){
+    const section=make('section','card student-lesson-edit'),content=make('div'),status=make('p','message');
+    section.append(make('h3','','Student edit · 학생 편집본'),content,status);parent.append(section);
+    let current=saved;
+    const paint=()=>{
+        disposeInlineStudy(content);content.replaceChildren();status.textContent='';
+        if(current){if(current.updated)content.append(make('p','tiny','학생 수정 · '+qaTimestamp(current.updated)));const body=make('div','extra-text');renderLessonBody(body,current);content.append(body);if(editable)mountLessonNoteSpeech(content,current,'Student edit');}
+        else content.append(make('p','tiny','아직 학생이 편집한 내용이 없습니다.'));
+        if(editable)content.append(button(current?'편집본 수정':'수업일지 편집','secondary',edit));
+    };
+    function edit(){
+        if(!canUseVocabulary())return;const owner=student.id;disposeInlineStudy(content);content.replaceChildren();
+        const f=make('form','learning-form'),source=current||n;const fields={};
+        for(const [key,label,max,rows] of [['hw_previous','HW from previous class:',4000,3],['text','Notes & feedback',8000,8],['hw_today',"HW from today's class:",4000,3]]){
+            const l=make('label','',label),t=make('textarea');t.name=key;t.maxLength=max;t.rows=rows;t.value=source[key]||'';l.append(t);f.append(l);fields[key]=t;
+        }
+        f.append(make('p','tiny','선생님 원본은 그대로 유지됩니다. 편집본은 담당 선생님도 확인할 수 있습니다.'));
+        const save=make('button','primary','저장');save.type='submit';f.append(save,button('취소','secondary',paint));content.append(f);fields.text.focus();
+        f.onsubmit=async e=>{e.preventDefault();if(!canUseVocabulary()||student.id!==owner)return;const values=Object.fromEntries(Object.entries(fields).map(([k,t])=>[k,t.value.trim()]));save.disabled=true;try{await api('studio/action',{action:'student_lesson_note_edit',note_id:n.id,...values});if(!section.isConnected||student?.id!==owner||!canUseVocabulary())return;current={...values,updated:Date.now()/1000};paint();status.textContent='편집본을 저장했어요.'}catch(err){if(section.isConnected)status.textContent=err.message}finally{save.disabled=false}};
+    }
+    paint();
+}
+function noteWithQuestions(n,fallback,annotation,studentEdit){const card=make('div','card extra-item');card.append(make('div','lesson-auto-heading',n.student_name&&n.lesson_date?defaultNoteTitle(n.student_name,n.lesson_date):fallback));if(n.title&&n.title!==card.firstChild.textContent)card.append(make('div','lesson-topic',n.title));card.append(make('h3','','Teacher’s original · 선생님 원본'));const body=make('div','extra-text');renderLessonBody(body,n);card.append(body);if(canUseVocabulary()){mountLessonAnnotation(card,body.querySelector('.lesson-note-main'),n,annotation);mountLessonNoteSpeech(card,n,'Lesson Note');}if(n.attachment)card.append(attachButton(n.attachment,'lesson_note'));if(canUseVocabulary())renderStudentLessonEdit(card,n,studentEdit,true);if(qaAllowed())card.append(questionButton(n));return card}
 $('#teacherMessagesNav').onclick=openQuestionInbox;$('#qaBack').onclick=openQuestionInbox;$('#qaClose').onclick=()=>$('#noteQuestionDialog').close();$('#qaRefresh').onclick=()=>qaMode==='inbox'?openQuestionInbox():qaNoteId&&openQuestionConversation(qaNoteId,true);$('#noteQuestionDialog').addEventListener('close',()=>{qaEpoch++;qaMode='';qaNoteId=null;$('#qaForm').reset();$('#qaMessages').replaceChildren();$('#qaNoteContent').replaceChildren();$('#qaAttachment').replaceChildren();$('#qaInboxList').replaceChildren();refreshQuestionBadge()});
 $('#qaForm').onsubmit=async e=>{e.preventDefault();const id=qaNoteId,identity=qaIdentity(),epoch=qaEpoch,text=e.target.elements.text.value.trim();if(!id||!identity||!text)return;$('#qaSend').disabled=true;try{await qaRequest('note-conversation',{action:'send',note_id:id,text});if(epoch!==qaEpoch||identity!==qaIdentity())return;e.target.reset();await openQuestionConversation(id);$('#qaStatus').classList.add('qa-success');$('#qaStatus').textContent=identity==='teacher'?'답변을 보냈습니다.':'선생님께 질문을 보냈습니다.'}catch(err){if(epoch===qaEpoch){$('#qaStatus').textContent=err.message;$('#qaSend').disabled=false}}};
 
