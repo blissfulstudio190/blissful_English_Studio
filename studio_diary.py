@@ -26,6 +26,13 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
             owner TEXT NOT NULL, day TEXT NOT NULL, original TEXT NOT NULL,
             corrected TEXT NOT NULL DEFAULT '', feedback TEXT NOT NULL DEFAULT '',
             updated TEXT NOT NULL, PRIMARY KEY(owner,day))""")
+        c.execute("""CREATE TABLE IF NOT EXISTS diary_titles (
+            owner TEXT NOT NULL, day TEXT NOT NULL, title TEXT NOT NULL,
+            PRIMARY KEY(owner,day))""")
+        c.execute("""CREATE TRIGGER IF NOT EXISTS diary_titles_entry_deleted
+            AFTER DELETE ON private_diary BEGIN
+            DELETE FROM diary_titles WHERE owner=OLD.owner AND day=OLD.day;
+            END""")
         c.execute("""CREATE TABLE IF NOT EXISTS diary_ai_usage (
             owner TEXT NOT NULL, day TEXT NOT NULL, uses INTEGER NOT NULL,
             PRIMARY KEY(owner,day))""")
@@ -365,10 +372,11 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
         member=bool(member_id())
         with db() as c:
             schema(c)
-            rows=c.execute("""SELECT d.owner,d.day,d.corrected,s.visibility,s.shared_at,t.topic AS topic_title
+            rows=c.execute("""SELECT d.owner,d.day,d.corrected,s.visibility,s.shared_at,COALESCE(NULLIF(dt.title,''),t.topic) AS topic_title
                 FROM diary_sharing s JOIN private_diary d ON d.owner=s.owner AND d.day=s.day
                 JOIN students u ON u.id=s.owner
                 LEFT JOIN diary_topics t ON t.day=d.day
+                LEFT JOIN diary_titles dt ON dt.owner=d.owner AND dt.day=d.day
                 WHERE d.day<=? AND (?='' OR d.day=?) AND length(trim(d.corrected))>0
                 AND (s.visibility='public' OR (? AND s.visibility='member_only'))
                 ORDER BY s.shared_at DESC,d.day DESC,s.owner LIMIT 21 OFFSET ?""",
@@ -578,7 +586,9 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
                 for row in rows:
                     item=dict(row)
                     topic=topic_for(c,item['day'])
-                    item['topic_title']=topic['topic'] if topic else ''
+                    custom=c.execute('SELECT title FROM diary_titles WHERE owner=? AND day=?',(owner,item['day'])).fetchone()
+                    item['custom_title']=custom['title'] if custom else ''
+                    item['topic_title']=item['custom_title'] or (topic['topic'] if topic else '')
                     item['recording_count']=c.execute('SELECT COUNT(*) FROM diary_recordings WHERE owner=? AND day=?',(owner,item['day'])).fetchone()[0]
                     if image_exists(c,'student',owner,item['day']):
                         item['image_url']='/api/student/diary/image?day='+item['day']
@@ -622,6 +632,12 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
                     picture=image_from_payload(data)
                     position=image_position(data) if 'image_position' in data else None
                 except ValueError as exc: return reply(400,error=str(exc))
+                old_title_row=c.execute('SELECT title FROM diary_titles WHERE owner=? AND day=?',(owner,day)).fetchone()
+                old_title=old_title_row['title'] if old_title_row else ''
+                title=data.get('title',old_title)
+                if not isinstance(title,str) or len(title)>200 or '\n' in title or '\r' in title:
+                    return reply(400,error='제목은 한 줄, 200자 이내로 작성해 주세요.')
+                title=title.strip()
                 original = data.get('original')
                 if not isinstance(original, str) or not original.strip() or len(original)>1200:
                     return reply(400, error='일기를 1–1200자로 작성해 주세요.')
@@ -635,12 +651,17 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
                     original=excluded.original,updated=excluded.updated""", (owner,day,original,now().isoformat()))
                 position_changed=position is not None and position!=stored_image_position(c,'student',owner,day)
                 set_image(c,'student',owner,day,picture,position)
+                if title:
+                    c.execute('INSERT INTO diary_titles(owner,day,title) VALUES(?,?,?) ON CONFLICT(owner,day) DO UPDATE SET title=excluded.title',(owner,day,title))
+                else:
+                    c.execute('DELETE FROM diary_titles WHERE owner=? AND day=?',(owner,day))
                 # A changed draft must be explicitly published again.
-                if not old or old['original']!=original or picture is not None or position_changed:
+                if not old or old['original']!=original or picture is not None or position_changed or title!=old_title:
                     c.execute('DELETE FROM diary_sharing WHERE owner=? AND day=?',(owner,day))
                 saved=dict(c.execute("SELECT d.day,d.original,d.corrected,d.feedback,d.updated,COALESCE(s.visibility,'private') AS visibility FROM private_diary d LEFT JOIN diary_sharing s ON s.owner=d.owner AND s.day=d.day WHERE d.owner=? AND d.day=?",(owner,day)).fetchone())
                 topic=topic_for(c,day)
-                saved['topic_title']=topic['topic'] if topic else ''
+                saved['custom_title']=title
+                saved['topic_title']=title or (topic['topic'] if topic else '')
                 if image_exists(c,'student',owner,day):
                     saved['image_url']='/api/student/diary/image?day='+day
                     saved['image_position']=stored_image_position(c,'student',owner,day)
