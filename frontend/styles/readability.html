@@ -213,3 +213,15 @@
  }
 }
 </style>
+
+<style id="student-reader-peer-menu">
+@media screen{
+ #myLessons #myLessonTabs:not(.hidden):has(#studentReaderOpen:not(.hidden):not([hidden])){grid-template-columns:repeat(5,minmax(0,1fr))!important}
+ #myLessons #myLessonTabs.has-blessing-shortcut:not(.hidden):has(#studentReaderOpen:not(.hidden):not([hidden])){grid-template-columns:repeat(6,minmax(0,1fr))!important}
+ #myLessons #myLessonTabs #studentReaderOpen[hidden]{display:none!important}
+}
+@media screen and (max-width:600px){
+ #myLessons #myLessonTabs:not(.hidden):has(#studentReaderOpen:not(.hidden):not([hidden])){grid-template-columns:repeat(3,minmax(0,1fr))!important}
+ #myLessons #myLessonTabs.has-blessing-shortcut:not(.hidden):has(#studentReaderOpen:not(.hidden):not([hidden])){grid-template-columns:repeat(3,minmax(0,1fr))!important}
+}
+</style>
