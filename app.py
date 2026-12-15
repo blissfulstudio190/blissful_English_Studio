@@ -22,7 +22,7 @@ from collections import defaultdict, deque
 from datetime import datetime, date, timedelta, timezone
 from zoneinfo import ZoneInfo
 from contextlib import contextmanager, closing
-import tempfile, shutil, fcntl
+import tempfile, shutil, fcntl, threading
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError
 from flask import Flask, request, jsonify, redirect, send_from_directory, session, has_request_context, Response, abort
@@ -209,7 +209,9 @@ def init_schema(database):
     c.execute('CREATE TABLE IF NOT EXISTS students(id TEXT PRIMARY KEY,name TEXT NOT NULL,email TEXT UNIQUE NOT NULL,phone TEXT,password_hash TEXT NOT NULL,created REAL NOT NULL)')
     if 'student_id' not in [r['name'] for r in c.execute('PRAGMA table_info(bookings)')]: c.execute('ALTER TABLE bookings ADD COLUMN student_id TEXT')
     c.execute('CREATE INDEX IF NOT EXISTS by_student ON bookings(student_id)')
-    c.execute('CREATE TABLE IF NOT EXISTS student_calendar_subscriptions(owner TEXT PRIMARY KEY, nonce TEXT UNIQUE NOT NULL)')
+    c.execute('CREATE TABLE IF NOT EXISTS student_calendar_subscriptions(owner TEXT PRIMARY KEY, nonce TEXT UNIQUE NOT NULL, last_fetched REAL)')
+    if 'last_fetched' not in {r['name'] for r in c.execute('PRAGMA table_info(student_calendar_subscriptions)')}:
+        c.execute('ALTER TABLE student_calendar_subscriptions ADD COLUMN last_fetched REAL')
     c.execute('CREATE TABLE IF NOT EXISTS lesson_note_drafts(id INTEGER PRIMARY KEY AUTOINCREMENT, owner TEXT NOT NULL, booking TEXT NOT NULL, payload TEXT NOT NULL, updated REAL NOT NULL)')
     c.execute('CREATE INDEX IF NOT EXISTS lesson_note_draft_owner ON lesson_note_drafts(owner,booking,id DESC)')
     c.execute('CREATE TABLE IF NOT EXISTS withdrawn_students(id TEXT PRIMARY KEY, name TEXT NOT NULL, withdrawn_at REAL NOT NULL, reason TEXT NOT NULL, detail TEXT NOT NULL)')
@@ -364,6 +366,8 @@ if STAGING and REVIEW_MODE and os.environ.get('PREPARE_PRODUCTION_DB')=='1':
 def init_calendar_outbox():
     with db(DB) as c:
         c.execute("CREATE TABLE IF NOT EXISTS calendar_outbox(booking_id TEXT PRIMARY KEY, revision INTEGER NOT NULL DEFAULT 1, synced INTEGER NOT NULL DEFAULT 0, touched REAL NOT NULL, error TEXT NOT NULL DEFAULT '')")
+        if 'last_synced' not in {r['name'] for r in c.execute('PRAGMA table_info(calendar_outbox)')}:
+            c.execute('ALTER TABLE calendar_outbox ADD COLUMN last_synced REAL')
         c.executescript("""
         CREATE TRIGGER IF NOT EXISTS calendar_queue_insert AFTER INSERT ON bookings WHEN NEW.student_id IS NOT NULL AND NEW.status IN ('paid','demo') BEGIN
           INSERT INTO calendar_outbox(booking_id,touched) VALUES(NEW.id,(julianday('now')-2440587.5)*86400) ON CONFLICT(booking_id) DO UPDATE SET revision=revision+1,touched=excluded.touched,error='';
@@ -847,7 +851,7 @@ def protect_posts():
     # Content Studio is retired. Keep existing published media and normal post editing intact.
     if request.path.startswith('/api/admin/content-studio/') or request.path in ('/api/admin/content-studio','/studio-advanced-editor') or request.path.startswith('/static/shotstack-editor/'):
         return error('Not found.',404)
-    if CORE_LAUNCH and not review_request() and (request.path in ('/api/studio/pronunciation',) or request.path.startswith('/api/admin/calendar/')):
+    if CORE_LAUNCH and not review_request() and request.path=='/api/studio/pronunciation':
         return error('정식 운영 초기에는 이 외부 연동 기능을 잠시 사용할 수 없습니다.',503)
     if request.method=='POST' and (not request.is_json or request.headers.get('X-Booking-Request')!='1'):
         return error('Invalid request.',403)
@@ -2536,8 +2540,10 @@ def student_calendar_subscription():
             response=jsonify(path=None)
         else:
             c.execute('INSERT OR IGNORE INTO student_calendar_subscriptions(owner,nonce) VALUES(?,?)',(account['id'],secrets.token_urlsafe(32)))
-            nonce=c.execute('SELECT nonce FROM student_calendar_subscriptions WHERE owner=?',(account['id'],)).fetchone()['nonce']
-            response=jsonify(path='/calendar/subscription/'+nonce+'.'+calendar_subscription_signature(nonce)+'.ics')
+            subscription=c.execute('SELECT nonce,last_fetched FROM student_calendar_subscriptions WHERE owner=?',(account['id'],)).fetchone()
+            nonce=subscription['nonce']
+            path='/calendar/subscription/'+nonce+'.'+calendar_subscription_signature(nonce)+'.ics'
+            response=jsonify(path=path,url=BASE_URL+path,last_fetched=subscription['last_fetched'])
         response.headers['Cache-Control']='private, no-store'
         return response
 
@@ -2550,20 +2556,26 @@ def student_calendar_feed(token):
     with db(DB) as c:
         owner=c.execute("SELECT sc.owner FROM student_calendar_subscriptions sc JOIN students s ON s.id=sc.owner WHERE sc.nonce=? AND s.verified=1 AND substr(s.id,1,11)!='trialguest_'",(nonce,)).fetchone()
         if not owner: abort(404)
-        rows=c.execute("SELECT id,date,start,end,status,created FROM bookings WHERE student_id=? AND status IN ('paid','cancelled','no_show') AND date>=? ORDER BY date,start,id",(owner['owner'],(now().date()-timedelta(days=30)).isoformat())).fetchall()
+        rows=c.execute("""SELECT b.id,b.date,b.start,b.end,b.status,b.created, COALESCE(e.revision,0) AS revision, COALESCE(e.modified,b.created,0) AS modified
+          FROM bookings b LEFT JOIN (SELECT booking_id,COUNT(*) AS revision,MAX(created) AS modified FROM booking_events WHERE student_id=? GROUP BY booking_id) e ON e.booking_id=b.id
+          WHERE b.student_id=? AND b.status IN ('paid','demo','cancelled','no_show') AND b.date>=? ORDER BY b.date,b.start,b.id""",(owner['owner'],owner['owner'],(now().date()-timedelta(days=30)).isoformat())).fetchall()
+        # HEAD checks are not evidence of a calendar actually fetching the feed.
+        if request.method=='GET': c.execute('UPDATE student_calendar_subscriptions SET last_fetched=? WHERE nonce=?',(time.time(),nonce))
         def stamp(day,clock):
-            return datetime.fromisoformat(day+'T'+clock).replace(tzinfo=KST).astimezone(timezone.utc).strftime('%Y%m%dT%H%M%SZ')
-        lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Blissful English Studio//Student calendar//EN','CALSCALE:GREGORIAN','METHOD:PUBLISH','X-WR-CALNAME:Blissful English Studio']
+            return datetime.fromisoformat(day+'T'+clock).strftime('%Y%m%dT%H%M%S')
+        lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Blissful English Studio//Student calendar//EN','CALSCALE:GREGORIAN','METHOD:PUBLISH','X-WR-CALNAME:Blissful English Studio','X-WR-TIMEZONE:Asia/Seoul','REFRESH-INTERVAL;VALUE=DURATION:PT1H','X-PUBLISHED-TTL:PT1H',
+            'BEGIN:VTIMEZONE','TZID:Asia/Seoul','BEGIN:STANDARD','DTSTART:19700101T000000','TZOFFSETFROM:+0900','TZOFFSETTO:+0900','TZNAME:KST','END:STANDARD','END:VTIMEZONE']
         for row in rows:
             try:
                 start=stamp(row['date'],row['start']); end=stamp(row['date'],row['end'])
                 created=datetime.fromtimestamp(row['created'] or 0,timezone.utc).strftime('%Y%m%dT%H%M%SZ')
+                modified=datetime.fromtimestamp(max(row['modified'],row['created'] or 0),timezone.utc).strftime('%Y%m%dT%H%M%SZ')
             except (ValueError,TypeError,OverflowError): continue
             uid=hashlib.sha256(('calendar:'+row['id']).encode()).hexdigest()+'@blissful-studio'
             status='CANCELLED' if row['status'] in ('cancelled','no_show') else 'CONFIRMED'
-            lines.extend(['BEGIN:VEVENT','UID:'+uid,'DTSTAMP:'+created,'DTSTART:'+start,'DTEND:'+end,'SUMMARY:Blissful English Studio - English lesson','STATUS:'+status,'END:VEVENT'])
+            lines.extend(['BEGIN:VEVENT','UID:'+uid,'DTSTAMP:'+modified,'CREATED:'+created,'LAST-MODIFIED:'+modified,'SEQUENCE:'+str(row['revision']),'DTSTART;TZID=Asia/Seoul:'+start,'DTEND;TZID=Asia/Seoul:'+end,'SUMMARY:Blissful English Studio - English lesson','STATUS:'+status,'END:VEVENT'])
         lines.append('END:VCALENDAR')
-        response=Response('\r\n'.join(lines)+'\r\n',mimetype='text/calendar')
+        response=Response('\r\n'.join(lines)+'\r\n',content_type='text/calendar; charset=utf-8')
         response.headers.update({'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex, nofollow','Content-Disposition':'inline; filename="blissful-lessons.ics"'})
         return response
 
@@ -5162,19 +5174,52 @@ def assess_pronunciation():
         words=[];tips=[]
         # Only describe target sounds actually returned by Azure, not inferred substitutions.
         phoneme_guides={
-            'θ':'혀끝을 윗니와 아랫니 사이에 살짝 내밀고 성대 울림 없이 공기를 내보내세요 (think).',
-            'ð':'혀끝을 치아 사이에 살짝 두고 성대를 울려 보세요 (this).',
-            'ɹ':'혀끝이 입천장에 닿지 않게 뒤로 살짝 당기세요 (red).',
-            'r':'혀끝이 입천장에 닿지 않게 뒤로 살짝 당기세요 (red).',
-            'l':'혀끝을 윗니 바로 뒤 잇몸에 대고 소리를 내세요 (light).',
-            'v':'윗니를 아랫입술에 가볍게 대고 성대를 울리세요 (very).',
-            'f':'윗니를 아랫입술에 가볍게 대고 바람을 내보내세요 (fine).',
-            'æ':'입을 넓게 벌리고 혀를 앞쪽에 낮게 두세요 (cat).',
-            'ɪ':'혀를 앞쪽에 두되 힘을 빼고 짧게 발음하세요 (sit).',
-            'i':'혀를 앞쪽 위로 올리고 입꼬리를 살짝 당기세요 (see).',
-            'ʃ':'입술을 살짝 둥글게 하고 혀 앞부분을 입천장 쪽에 가까이 두세요 (she).',
-            'z':'혀를 윗잇몸 가까이 두고 공기를 내보내며 성대를 울리세요 (zoo).',
-            's':'혀를 윗잇몸 가까이 두고 성대 울림 없이 공기를 내보내세요 (see).'}
+            'θ':'혀끝을 치아 사이에 살짝 내밀고 목을 울리지 않은 채 바람을 내보내세요. think로 연습하세요.',
+            'ð':'혀끝을 치아 사이에 살짝 두고 목에 손을 대어 울림이 느껴지게 발음하세요. this로 연습하세요.',
+            'ɹ':'혀끝이 입천장에 닿지 않도록 혀를 뒤로 살짝 당기고 입술을 조금 둥글게 하세요. red로 연습하세요.',
+            'r':'혀끝이 입천장에 닿지 않도록 혀를 뒤로 살짝 당기세요. red로 연습하세요.',
+            'l':'혀끝을 윗니 바로 뒤 잇몸에 대고 혀 양옆으로 공기를 보내세요. light로 연습하세요.',
+            'v':'윗니를 아랫입술에 가볍게 대고 목을 울리며 공기를 내보내세요. very로 연습하세요.',
+            'f':'윗니를 아랫입술에 가볍게 대고 목을 울리지 않은 채 바람을 내보내세요. fine으로 연습하세요.',
+            'æ':'턱을 충분히 내리고 혀를 앞쪽에 낮게 두세요. cat과 cut을 번갈아 읽어 보세요.',
+            'ɪ':'혀를 앞쪽 위에 두되 힘을 조금 빼세요. sit과 seat을 번갈아 읽어 차이를 느껴 보세요.',
+            'i':'혀를 앞쪽 위로 올리고 입꼬리를 살짝 당기세요. seat과 sit을 번갈아 읽어 보세요.',
+            'iː':'혀를 앞쪽 위로 올리고 입꼬리를 살짝 당기세요. seat으로 연습하세요.',
+            'ʃ':'입술을 살짝 둥글게 하고 혀 앞부분을 윗잇몸 뒤쪽에 가까이 두세요. she로 연습하세요.',
+            'ʒ':'she의 첫소리와 비슷한 혀 위치에서 목을 울리세요. measure 가운데 소리로 연습하세요.',
+            'z':'혀를 윗잇몸 가까이 두고 공기를 내보내며 목을 울리세요. zoo로 연습하세요.',
+            's':'혀를 윗잇몸 가까이 두고 목을 울리지 않은 채 바람을 내보내세요. see로 연습하세요.',
+            'ə':'턱과 혀에 힘을 빼고 입을 살짝 벌려 짧고 약하게 소리 내세요. about의 첫 음절로 연습하세요.',
+            'ʌ':'턱을 조금 내리고 혀를 입 가운데에 편하게 두세요. cup으로 연습하세요.',
+            'ʊ':'입술을 가볍게 둥글게 하고 혀를 뒤쪽 위로 올리되 힘을 빼세요. book과 boot을 번갈아 읽어 보세요.',
+            'u':'입술을 둥글게 모으고 혀를 위로 올리세요. boot으로 연습하세요.',
+            'uː':'입술을 둥글게 모으고 혀를 위로 올리세요. boot으로 연습하세요.',
+            'ɛ':'입을 적당히 벌리고 혀를 앞쪽 중간 높이에 두세요. bed로 연습하세요.',
+            'ɑ':'턱을 충분히 내리고 혀를 낮게 두세요. father의 첫 모음으로 연습하세요.',
+            'ɔ':'입술을 둥글게 하고 혀를 뒤쪽 중간 높이에 두세요. 이 소리를 구분하는 미국 영어 음성의 caught로 연습하세요.',
+            'ɝ':'혀를 뒤로 당기거나 가운데를 모으되 입천장에 닿지 않게 하세요. bird로 연습하세요.',
+            'ɚ':'혀를 뒤로 살짝 당겨 힘을 뺀 약한 소리를 내세요. teacher의 마지막 음절로 연습하세요.',
+            'eɪ':'혀를 앞쪽 중간 높이에서 위로 움직여 두 모음을 한 음절로 이어 주세요. day로 연습하세요.',
+            'aɪ':'입을 넓게 벌린 뒤 혀를 앞쪽 위로 움직이세요. time으로 연습하세요.',
+            'aʊ':'입을 벌린 상태에서 입술을 둥글게 모으세요. now로 연습하세요.',
+            'oʊ':'입술을 둥글게 하고 모음이 끝날 때 조금 더 모으세요. go로 연습하세요.',
+            'ɔɪ':'입술을 둥글게 했다가 혀를 앞쪽 위로 움직이세요. boy로 연습하세요.',
+            'tʃ':'혀 앞부분으로 공기를 잠깐 막았다가 마찰음과 함께 내보내세요. chair로 연습하세요.',
+            'dʒ':'혀 앞부분으로 공기를 잠깐 막았다가 목을 울리며 내보내세요. job으로 연습하세요.',
+            'ŋ':'혀 뒤쪽을 부드러운 입천장에 붙이고 코로 소리를 내세요. sing 끝에 별도의 g 소리를 덧붙이지 마세요.',
+            'n':'혀끝을 윗니 뒤 잇몸에 대고 코로 소리를 내세요. nice로 연습하세요.',
+            'm':'두 입술을 닫고 코로 소리를 내세요. meet로 연습하세요.',
+            'p':'두 입술을 닫았다가 열어 공기를 내보내세요. pen으로 연습하세요.',
+            'b':'두 입술을 닫았다가 목을 울리며 여세요. Ben으로 연습하세요.',
+            't':'혀끝을 윗니 뒤 잇몸에 대었다가 떼세요. ten으로 연습하세요.',
+            'd':'혀끝을 윗니 뒤 잇몸에 대었다가 목을 울리며 떼세요. den으로 연습하세요.',
+            'k':'혀 뒤쪽을 입천장 뒤에 대었다가 떼며 공기를 내보내세요. key로 연습하세요.',
+            'g':'혀 뒤쪽을 입천장 뒤에 대었다가 목을 울리며 떼세요. go로 연습하세요.',
+            'ɡ':'혀 뒤쪽을 입천장 뒤에 대었다가 목을 울리며 떼세요. go로 연습하세요.',
+            'w':'입술을 둥글게 모았다가 다음 모음으로 빠르게 여세요. wet으로 연습하세요.',
+            'j':'혀를 앞쪽 위로 올린 상태에서 다음 모음으로 빠르게 이동하세요. yes로 연습하세요.',
+            'h':'목에 힘을 주지 말고 다음 모음으로 부드럽게 숨을 내보내세요. hat으로 연습하세요.'}
+
         for w in b.get('Words',[]):
             p=w.get('PronunciationAssessment',w); word=str(w.get('Word',''))[:100]; n=score(p.get('AccuracyScore')); tag=p.get('ErrorType','None')
             phones=[]
@@ -5197,8 +5242,13 @@ def assess_pronunciation():
         pronunciation_words=[w for w in words if w['issue'] not in ('Omission','Insertion')]
         for w in sorted(pronunciation_words,key=lambda z:z['score'] if z['score'] is not None else 100)[:5]:
             if w['phonemes']:
-                symbol=w['phonemes'][0]['sound']; guide=phoneme_guides.get(symbol,'해당 목표 소리를 원어민 예시에서 찾아 천천히 모방하세요.')
-                add_tip(w['word'],f"목표 소리 /{symbol}/: {guide} 소리만 3번 → 단어 3번 → 문장 1번 연습하세요.")
+                for phone in w['phonemes'][:2]:
+                    symbol=phone['sound']
+                    guide=phoneme_guides.get(symbol)
+                    if guide:
+                        add_tip(w['word'],f"연습할 소리 /{symbol}/: {guide} 해당 소리 → 이 단어 → 원래 문장 순서로 따라 읽어 보세요.")
+                    else:
+                        add_tip(w['word'],f"연습할 소리 /{symbol}/: 세부 발음 방법은 확정하기 어렵습니다. 이 단어를 0.75배속으로 듣고 다시 따라 읽어 보세요.")
             else:
                 add_tip(w['word'],'이 단어의 세부 오류는 확정할 수 없습니다. 0.75배속으로 듣고 음절 단위로 3번 따라 읽은 뒤 정상 속도로 문장을 다시 녹음하세요.')
         tips.extend(', '.join(names)+' — '+advice for advice,names in groups.items())
@@ -5211,12 +5261,13 @@ def assess_pronunciation():
 
 
 # Google Calendar: a durable outbox, deterministic event IDs, and best-effort retries.
-GOOGLE_CALENDAR_ID=os.environ.get('GOOGLE_CALENDAR_ID','blissfulstudio190@gmail.com').strip()
+GOOGLE_CALENDAR_ID=os.environ.get('GOOGLE_CALENDAR_ID','').strip()
 GOOGLE_CLIENT_ID=os.environ.get('GOOGLE_CALENDAR_CLIENT_ID','').strip()
 GOOGLE_CLIENT_SECRET=os.environ.get('GOOGLE_CALENDAR_CLIENT_SECRET','').strip()
 GOOGLE_REFRESH_TOKEN=os.environ.get('GOOGLE_CALENDAR_REFRESH_TOKEN','').strip()
 def google_calendar_enabled():
-    return bool(GOOGLE_CALENDAR_ID and GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET and GOOGLE_REFRESH_TOKEN and not CORE_LAUNCH and not STAGING and not REVIEW_MODE and not DEMO)
+    # The teacher's calendar is independent of payment and optional learning integrations.
+    return bool(PUBLIC and GOOGLE_CALENDAR_ID and GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET and GOOGLE_REFRESH_TOKEN and not STAGING and not REVIEW_MODE and not review_request())
 
 def google_access_token():
     data=urlencode({'client_id':GOOGLE_CLIENT_ID,'client_secret':GOOGLE_CLIENT_SECRET,'refresh_token':GOOGLE_REFRESH_TOKEN,'grant_type':'refresh_token'}).encode()
@@ -5265,7 +5316,9 @@ def sync_google_calendar(limit=13,seconds=10):
         if not queue: return {'enabled':True,'synced':0}
         try: token=google_access_token()
         except Exception as e:
-            with db(DB) as c: c.execute("UPDATE calendar_outbox SET error='Google authorization failed' WHERE synced<revision")
+            reason='Google authorization failed (HTTP '+str(e.code)+')' if isinstance(e,HTTPError) else 'Google authorization failed (network/configuration)'
+            with db(DB) as c: c.execute('UPDATE calendar_outbox SET error=? WHERE synced<revision',(reason,))
+            app.logger.warning('Calendar sync: %s',reason)
             return {'enabled':True,'synced':0,'failed':True}
         for item in queue:
             if time.monotonic()>deadline: break
@@ -5273,9 +5326,9 @@ def sync_google_calendar(limit=13,seconds=10):
             with db(DB) as c: r=c.execute('SELECT * FROM bookings WHERE id=?',(ident,)).fetchone()
             try: google_sync_one(token,ident,r)
             except Exception as e:
-                with db(DB) as c: c.execute('UPDATE calendar_outbox SET error=? WHERE booking_id=? AND revision=?',('Google API error '+str(getattr(e,'code','network')),ident,item['revision']))
+                with db(DB) as c: c.execute('UPDATE calendar_outbox SET error=?,touched=? WHERE booking_id=? AND revision=?',('Google API error '+str(getattr(e,'code','network')),time.time(),ident,item['revision']))
                 continue
-            with db(DB) as c: c.execute("UPDATE calendar_outbox SET synced=?,error='' WHERE booking_id=? AND revision=?",(item['revision'],ident,item['revision']))
+            with db(DB) as c: c.execute("UPDATE calendar_outbox SET synced=?,error='',last_synced=? WHERE booking_id=? AND revision=?",(item['revision'],time.time(),ident,item['revision']))
             count+=1
     return {'enabled':True,'synced':count}
 
@@ -5291,7 +5344,11 @@ def admin_calendar_status():
     with db(DB) as c:
         pending=c.execute('SELECT count(*) FROM calendar_outbox WHERE synced<revision').fetchone()[0]
         failed=c.execute("SELECT count(*) FROM calendar_outbox WHERE synced<revision AND error<>''").fetchone()[0]
-    return jsonify(enabled=google_calendar_enabled(),pending=pending,failed=failed)
+        last=c.execute('SELECT MAX(last_synced) FROM calendar_outbox').fetchone()[0]
+        latest_error=c.execute("SELECT error FROM calendar_outbox WHERE synced<revision AND error<>'' ORDER BY touched DESC LIMIT 1").fetchone()
+    configured=bool(GOOGLE_CALENDAR_ID and GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET and GOOGLE_REFRESH_TOKEN)
+    reason='' if google_calendar_enabled() else 'Google 연동 정보가 누락되었습니다.' if not configured else '현재 운영 모드에서는 실제 Google Calendar에 반영하지 않습니다.'
+    return jsonify(enabled=google_calendar_enabled(),configured=configured,pending=pending,failed=failed,last_synced=last,error=latest_error['error'] if latest_error else '',reason=reason)
 
 @app.post('/api/admin/calendar/sync')
 def admin_calendar_sync():
@@ -5299,11 +5356,26 @@ def admin_calendar_sync():
     if throttled('calendar-sync'): return error('Too many requests.',429)
     return jsonify(safe_calendar_sync())
 
+calendar_wakeup=threading.Event()
+
+def calendar_retry_worker():
+    # One lightweight daemon per Render process; file lock serializes actual sync.
+    while True:
+        calendar_wakeup.clear()
+        result=safe_calendar_sync(limit=30,seconds=20)
+        if result.get('failed'):
+            # Avoid hammering Google when credentials or network access fail.
+            time.sleep(60)
+        else:
+            calendar_wakeup.wait(60)
+            time.sleep(1)
+
 @app.after_request
 def calendar_sync_after_booking(resp):
-    if request.method=='POST' and 200<=resp.status_code<300 and request.path in ('/api/book','/api/student/change','/api/admin/booking-change','/api/admin/meeting-link','/api/admin/remove','/api/admin/no-show','/api/studio/action','/api/student/withdraw') and google_calendar_enabled():
-        if request.path!='/api/studio/action' or (request.get_json(silent=True) or {}).get('action')=='manual':
-            safe_calendar_sync(seconds=8)
+    # The DB triggers are authoritative for all booking paths. Wake the worker
+    # on successful writes without delaying the student's response.
+    if request.method=='POST' and 200<=resp.status_code<300 and not session.get('review_scope') and google_calendar_enabled() and request.path in ('/api/book','/api/student/change','/api/admin/booking-change','/api/admin/meeting-link','/api/admin/remove','/api/admin/no-show','/api/studio/action','/api/student/withdraw'):
+        calendar_wakeup.set()
     return resp
 
 # Content Studio: explicitly authorized public-content publishing only.
@@ -5561,7 +5633,10 @@ def admin_database_restore_check():
         return error('Restore verification failed.',503)
 
 
+if os.environ.get('RENDER')=='true' and google_calendar_enabled():
+    threading.Thread(target=calendar_retry_worker,name='calendar-retry',daemon=True).start()
+
 from studio_diary import register_diary
-register_diary(app, db, reader_student_id, now)
+register_diary(app, db, reader_student_id, now, teacher_allowed=auth)
 
 if __name__=='__main__': app.run(host='127.0.0.1',port=int(os.environ.get('PORT','5000')),debug=False)

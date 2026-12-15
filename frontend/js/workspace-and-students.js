@@ -161,7 +161,7 @@ $('#adminChangeForm').onsubmit=async e=>{e.preventDefault();const r=adminChangeT
 let vocabPage=1,vocabOwner=null,vocabItems=[];
 function canViewMyNotes(){return !!student?.id&&!admin&&!student?.guest_trial}
 function canUseVocabulary(){return canViewMyNotes()&&!config.review}
-const myLessonTabsConfig=[['journey','journeyTab','journeyPanel'],['materials','learningInboxOpen','studentMaterialsPage'],['lessons','lessonNotesOpen','lessonNotesTabPanel'],['vocab','vocabTab','notesPanel']];
+const myLessonTabsConfig=[['journey','journeyTab','journeyPanel'],['lessons','lessonNotesOpen','lessonNotesTabPanel'],['materials','learningInboxOpen','studentMaterialsPage'],['vocab','vocabTab','notesPanel']];
 function selectMyLessonTab(tab,focus=false){if(tab!=='vocab')suspendInlineStudy();
  const allowed=canViewMyNotes(),materialsAllowed=allowed&&!config.review&&!publicPage,active=allowed&&myLessonTabsConfig.some(([key])=>key===tab)&&(tab!=='materials'||materialsAllowed)?tab:'journey';
  $('#myLessonTabs').classList.toggle('hidden',!allowed);
