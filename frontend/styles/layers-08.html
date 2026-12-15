@@ -1166,3 +1166,21 @@ dialog[open]:has(.reader-dock-active){scroll-padding-bottom:120px;padding-bottom
 }
 @media print{.reader-control-dock{display:none!important}}
 </style>
+
+<style id="payment-approved-notice-style">
+dialog.payment-approved-center{box-sizing:border-box;width:min(360px,calc(100% - 28px));max-height:calc(100dvh - 28px);padding:18px 16px 14px;border:1px solid #cbd9c4;border-radius:12px;background:#fff;color:#40583b;text-align:center;overflow:auto}
+dialog.payment-approved-center::backdrop{background:#32263e40}
+.payment-approved-center .payment-approved-leaf,.payment-approved-toast .payment-approved-leaf{display:block;width:44px;height:44px;flex:0 0 44px;fill:none;stroke:#78916f;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;margin:0 auto 5px}
+:is(.payment-approved-center,.payment-approved-toast) .bank-growth-stage:not(.bank-growth-stage-0){display:none}
+:is(.payment-approved-center,.payment-approved-toast) .payment-approved-words{min-width:0;overflow-wrap:anywhere}
+:is(.payment-approved-center,.payment-approved-toast) .payment-approved-words h2{font-size:18px!important;line-height:1.35;margin:0 0 4px!important;color:#40583b}
+:is(.payment-approved-center,.payment-approved-toast) .payment-approved-words p{margin:2px 0!important;line-height:1.4}
+.payment-approved-center>button{margin:12px 0 0!important;width:100%;min-height:40px;background:#79649f;color:#fff;border-radius:8px}
+.payment-approved-toast{position:fixed!important;z-index:9999;top:max(10px,env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);width:min(450px,calc(100vw - 20px));box-sizing:border-box;display:flex!important;align-items:center;gap:9px;padding:9px 11px;background:#f3f6f0;border:1px solid #bacbb0;border-radius:10px;box-shadow:0 4px 18px #344b3320;color:#40583b}
+.payment-approved-toast .payment-approved-leaf{width:30px;height:30px;flex:0 0 30px;margin:0}
+.payment-approved-toast .payment-approved-words{flex:1}
+.payment-approved-toast .payment-approved-words h2{font-size:15px!important}
+.payment-approved-toast .payment-approved-words p{font-size:12px}
+.payment-approved-toast>button{flex:0 0 auto;width:auto!important;min-height:36px!important;padding:5px 8px!important;margin:0!important;white-space:nowrap}
+@media print{.payment-approved-toast,dialog.payment-approved-center{display:none!important}}
+</style>
