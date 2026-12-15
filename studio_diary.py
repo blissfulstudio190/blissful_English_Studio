@@ -7,7 +7,168 @@ from urllib.request import Request, urlopen
 from flask import jsonify, request
 
 
-def register_diary(app, db, member_id, now):
+from datetime import date
+
+# Built-in writing ideas are clearly distinguished from teacher-authored topics.
+DAILY_IDEAS = [
+  [
+    "What made you smile today?",
+    "오늘 나를 미소 짓게 한 일은 무엇인가요?",
+    "A friend sent me a funny message. It made my day."
+  ],
+  [
+    "What is one thing you are grateful for?",
+    "오늘 감사한 일 한 가지는 무엇인가요?",
+    "I am grateful for a quiet morning. I had time to enjoy my coffee."
+  ],
+  [
+    "What did you eat today?",
+    "오늘 무엇을 먹었나요?",
+    "I had noodles for lunch. They were delicious."
+  ],
+  [
+    "How did you feel this morning?",
+    "오늘 아침 기분은 어땠나요?",
+    "I felt a little tired. A short walk helped me feel better."
+  ],
+  [
+    "What are you looking forward to?",
+    "요즘 무엇을 기대하고 있나요?",
+    "I am looking forward to the weekend. I want to see my friends."
+  ],
+  [
+    "Tell me about a small success today.",
+    "오늘의 작은 성취를 이야기해 보세요.",
+    "I finished a difficult task today. I felt proud of myself."
+  ],
+  [
+    "What is your favorite way to relax?",
+    "어떻게 쉴 때 가장 편안한가요?",
+    "I like to listen to music after work. It helps me relax."
+  ],
+  [
+    "What did you learn today?",
+    "오늘 무엇을 배웠나요?",
+    "I learned a new English phrase. I want to use it tomorrow."
+  ],
+  [
+    "Describe the weather today.",
+    "오늘 날씨를 묘사해 보세요.",
+    "It was cold and sunny today. I wore a warm coat."
+  ],
+  [
+    "Who did you talk to today?",
+    "오늘 누구와 이야기를 나눴나요?",
+    "I talked to my sister. We shared stories about our day."
+  ],
+  [
+    "What is one thing you want to try?",
+    "새롭게 해 보고 싶은 일은 무엇인가요?",
+    "I want to try a new hobby. I think painting would be fun."
+  ],
+  [
+    "Tell me about a place you like.",
+    "좋아하는 장소에 대해 이야기해 보세요.",
+    "I like the park near my home. It is peaceful and green."
+  ],
+  [
+    "What would make tomorrow a good day?",
+    "내일 어떤 일이 있으면 좋을까요?",
+    "I hope to get enough sleep tonight. I want to start tomorrow feeling refreshed."
+  ],
+  [
+    "What helped you through a busy day?",
+    "바쁜 하루를 보내는 데 무엇이 도움이 되었나요?",
+    "I took a short break this afternoon. It helped me focus again."
+  ],
+  [
+    "What is a habit you enjoy?",
+    "즐겁게 하는 습관이 있나요?",
+    "I enjoy reading before bed. It helps me unwind."
+  ],
+  [
+    "Tell me about a kind thing someone did.",
+    "누군가 베푼 작은 친절을 이야기해 보세요.",
+    "A colleague helped me with a task. I really appreciated it."
+  ],
+  [
+    "What would your ideal weekend look like?",
+    "이상적인 주말은 어떤 모습인가요?",
+    "I would sleep in and go for a walk. I would spend time with my family."
+  ],
+  [
+    "What is something you noticed today?",
+    "오늘 새롭게 눈에 들어온 것은 무엇인가요?",
+    "I noticed the sunset on my way home. The sky was beautiful."
+  ],
+  [
+    "What is a song you like?",
+    "좋아하는 노래에 대해 이야기해 보세요.",
+    "I like a song that reminds me of summer. It always lifts my mood."
+  ],
+  [
+    "What is one thing you would do differently?",
+    "오늘 다시 한다면 다르게 하고 싶은 일은 무엇인가요?",
+    "I would start my work earlier. I rushed a little at the end."
+  ],
+  [
+    "Describe a memorable meal.",
+    "기억에 남는 식사를 묘사해 보세요.",
+    "I had dinner with my friends last week. We laughed a lot."
+  ],
+  [
+    "What is a skill you want to improve?",
+    "더 잘하고 싶은 것은 무엇인가요?",
+    "I want to speak English more confidently. I try to practice every day."
+  ],
+  [
+    "What is your favorite part of the day?",
+    "하루 중 가장 좋아하는 시간은 언제인가요?",
+    "I love the evening. I can finally slow down and relax."
+  ],
+  [
+    "What surprised you recently?",
+    "최근에 놀랐던 일은 무엇인가요?",
+    "I found an old photo yesterday. It brought back happy memories."
+  ],
+  [
+    "What is a small thing that makes life easier?",
+    "생활을 편하게 해 주는 작은 것은 무엇인가요?",
+    "Making a short to-do list helps me stay organized."
+  ],
+  [
+    "Where would you like to go for a day trip?",
+    "하루 여행을 간다면 어디에 가고 싶나요?",
+    "I would love to visit the coast. I want to walk along the beach."
+  ],
+  [
+    "What did you do for yourself today?",
+    "오늘 자신을 위해 무엇을 했나요?",
+    "I made time for a warm bath. It felt good to slow down."
+  ],
+  [
+    "What is a goal for this week?",
+    "이번 주 목표는 무엇인가요?",
+    "I want to go to bed earlier. I hope to feel more energetic."
+  ],
+  [
+    "Describe something you are proud of.",
+    "자랑스럽게 느끼는 일을 이야기해 보세요.",
+    "I kept a promise to myself today. It was a small but meaningful step."
+  ],
+  [
+    "What is a memory that makes you happy?",
+    "행복하게 만드는 추억은 무엇인가요?",
+    "I remember a trip with my family. We had a wonderful time."
+  ],
+  [
+    "What is one thought you want to remember?",
+    "기억해 두고 싶은 생각은 무엇인가요?",
+    "I realized that small steps matter. I do not have to do everything at once."
+  ]
+]
+
+def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
     def reply(status=200, **data):
         r = jsonify(**data)
         r.headers['Cache-Control'] = 'private, no-store'
@@ -21,6 +182,9 @@ def register_diary(app, db, member_id, now):
         c.execute("""CREATE TABLE IF NOT EXISTS diary_ai_usage (
             owner TEXT NOT NULL, day TEXT NOT NULL, uses INTEGER NOT NULL,
             PRIMARY KEY(owner,day))""")
+        c.execute("""CREATE TABLE IF NOT EXISTS diary_topics (
+            day TEXT PRIMARY KEY, topic TEXT NOT NULL, hint TEXT NOT NULL DEFAULT '',
+            example TEXT NOT NULL, updated TEXT NOT NULL)""")
         c.execute("""CREATE TRIGGER IF NOT EXISTS private_diary_student_deleted
             AFTER DELETE ON students BEGIN
             DELETE FROM private_diary WHERE owner=OLD.id;
@@ -30,6 +194,66 @@ def register_diary(app, db, member_id, now):
     def ai_enabled():
         return bool(os.environ.get('DIARY_AI_APPROVED') == '1'
                     and os.environ.get('OPENAI_API_KEY'))
+
+    def valid_day(value):
+        if not isinstance(value, str) or not re.fullmatch(r'\d{4}-\d{2}-\d{2}', value):
+            return None
+        try:
+            return date.fromisoformat(value)
+        except ValueError:
+            return None
+
+    def topic_for(c, day):
+        row = c.execute('SELECT day,topic,hint,example FROM diary_topics WHERE day=?',(day,)).fetchone()
+        if row:
+            return dict(row, source='teacher')
+        topic,hint,example = DAILY_IDEAS[date.fromisoformat(day).toordinal() % len(DAILY_IDEAS)]
+        return dict(day=day,topic=topic,hint=hint,example=example,source='studio')
+
+    @app.get('/api/student/diary/topic')
+    def student_diary_topic():
+        if not member_id():
+            return reply(403,error='회원 로그인 후 이용해 주세요.')
+        today=now().date().isoformat()
+        day=request.args.get('day',today)
+        if not valid_day(day) or day>today:
+            return reply(400,error='날짜를 확인해 주세요.')
+        with db() as c:
+            schema(c)
+            return reply(topic=topic_for(c,day))
+
+    @app.route('/api/admin/diary/topic', methods=['GET','POST'])
+    def teacher_diary_topic():
+        if not teacher_allowed():
+            return reply(403,error='관리자 로그인 후 이용해 주세요.')
+        today=now().date().isoformat()
+        data=request.get_json(silent=True) if request.method=='POST' else {}
+        if not isinstance(data,dict):
+            return reply(400,error='잘못된 요청입니다.')
+        day=data.get('day',request.args.get('day',today))
+        if not valid_day(day):
+            return reply(400,error='날짜를 확인해 주세요.')
+        with db() as c:
+            schema(c)
+            if request.method=='GET':
+                return reply(topic=topic_for(c,day),today=today)
+            action=data.get('action','save')
+            if action=='delete':
+                c.execute('DELETE FROM diary_topics WHERE day=?',(day,))
+            elif action=='save':
+                topic,hint,example=(data.get(k,'') for k in ('topic','hint','example'))
+                if not all(isinstance(x,str) for x in (topic,hint,example)):
+                    return reply(400,error='주제와 예문을 확인해 주세요.')
+                topic,hint,example=(x.strip() for x in (topic,hint,example))
+                if not 1<=len(topic)<=200 or len(hint)>300 or not 1<=len(example)<=500:
+                    return reply(400,error='주제 200자, 한국어 설명 300자, 예문 500자 이내로 작성해 주세요.')
+                c.execute("""INSERT INTO diary_topics(day,topic,hint,example,updated) VALUES(?,?,?,?,?)
+                    ON CONFLICT(day) DO UPDATE SET topic=excluded.topic,hint=excluded.hint,
+                    example=excluded.example,updated=excluded.updated""",(day,topic,hint,example,now().isoformat()))
+            else:
+                return reply(400,error='잘못된 요청입니다.')
+            c.commit()
+            return reply(ok=True,topic=topic_for(c,day),today=today)
 
     @app.route('/api/student/diary', methods=['GET', 'POST'])
     def private_diary():
