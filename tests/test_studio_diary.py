@@ -36,6 +36,10 @@ class DiaryTests(unittest.TestCase):
         self.env = patch.dict(os.environ, {'DIARY_AI_APPROVED':'0'})
         self.env.start()
         self.addCleanup(self.env.stop)
+        # Existing quota tests exercise normal operation outside the introductory window.
+        normal=patch('studio_diary.learning_intro_active',return_value=False)
+        normal.start()
+        self.addCleanup(normal.stop)
 
     def get(self, owner='alice'):
         return self.client.get('/api/student/diary',headers={'X-Test-Member':owner})
@@ -92,6 +96,35 @@ class DiaryTests(unittest.TestCase):
         self.assertEqual(row['corrected'],'I have a book.')
         self.post(action='save',original='New original.')
         self.assertEqual(self.get().json['items'][0]['corrected'],'')
+
+    def test_introductory_month_waives_both_diary_daily_caps(self):
+        result={'status':'completed','output':[{'type':'message','content':[
+            {'type':'output_text','text':json.dumps({'corrected':'Hello.','feedback':'OK'})}]}]}
+        self.post(action='save',original='A fresh entry.')
+        with self.db() as c:
+            c.execute("INSERT INTO diary_ai_usage VALUES('alice','2026-12-15',200)")
+        with patch('studio_diary.learning_intro_active',return_value=True), patch.dict(os.environ,{'DIARY_AI_APPROVED':'1','OPENAI_API_KEY':'test-key'}), patch('studio_diary.urlopen',return_value=BytesIO(json.dumps(result).encode())):
+            self.assertEqual(self.post(action='correct',consent=True).status_code,200)
+        with self.db() as c:
+            self.assertEqual(c.execute("SELECT uses FROM diary_ai_usage WHERE owner='alice'").fetchone()[0],201)
+
+    def test_introductory_dates_and_budget_thresholds(self):
+        from datetime import date
+        from studio_ai_budget import learning_intro_active, record_openai_usage, warn_tts_budget
+        self.assertFalse(learning_intro_active(date(2026,12,14)))
+        self.assertTrue(learning_intro_active(date(2026,12,15)))
+        self.assertTrue(learning_intro_active(date(2027,1,31)))
+        self.assertFalse(learning_intro_active(date(2027,2,1)))
+        with self.db() as c:
+            c.execute('CREATE TABLE teacher_notice_events(id TEXT PRIMARY KEY,kind TEXT,owner TEXT,detail TEXT,created REAL)')
+            with patch.dict(os.environ,{'OPENAI_BUDGET_WARNING_USD':'1'}):
+                record_openai_usage(c,'2026-12-15','gpt-4.1-mini',{'usage':{'input_tokens':2000000,'output_tokens':0}})
+                self.assertEqual(c.execute('SELECT COUNT(*) FROM teacher_notice_events').fetchone()[0],1)
+                record_openai_usage(c,'2026-12-15','gpt-4.1-mini',{'usage':{'input_tokens':500000,'output_tokens':0}})
+                warn_tts_budget(c,'2026-12-15',90,100)
+                warn_tts_budget(c,'2026-12-15',90,100)
+                self.assertEqual(c.execute('SELECT COUNT(*) FROM teacher_notice_events').fetchone()[0],5)
+                self.assertEqual(c.execute('SELECT nanodollars FROM studio_openai_cost').fetchone()[0],1000000000)
 
     def test_daily_limit_and_provider_failure(self):
         result = {'status':'completed','output':[{'type':'message','content':[
@@ -275,14 +308,19 @@ class DiaryTests(unittest.TestCase):
         self.assertEqual(self.client.post(path,json=dict(payload,action='delete'),headers=teacher_headers).status_code,200)
         self.assertIsNone(self.client.get(student_path,headers=student_headers).json['topic'])
 
-    def test_only_after_edit_is_shared_and_visibility_is_revocable(self):
+    def test_original_or_corrected_text_is_shared_and_visibility_is_revocable(self):
         feed='/api/diary/community'
         self.assertEqual(self.post(action='save',original='Before edit private').status_code,200)
         self.assertEqual(self.get().json['items'][0]['visibility'],'private')
         self.assertEqual(self.client.get(feed).json['items'],[])
         self.assertEqual(self.post(action='save',original='Before edit public',visibility='public').status_code,403)
         self.assertEqual(self.post(action='save',original='Before edit public').status_code,200)
-        self.assertEqual(self.publish().status_code,409)
+        self.assertEqual(self.publish(consent=False).status_code,403)
+        self.assertEqual(self.publish().status_code,200)
+        original=self.client.get(feed).json['items'][0]
+        self.assertEqual(original['corrected'],'Before edit public')
+        self.assertEqual(self.client.get('/api/diary/community/comments?post='+original['post_key']).status_code,200)
+        self.assertEqual(self.publish(visibility='private').status_code,200)
         self.assertEqual(self.post('bob',action='save',original='Before edit members').status_code,200)
         self.assertEqual(self.client.get(feed).json['items'],[])
         self.assertEqual(self.client.get(feed,headers={'X-Test-Member':'alice'}).json['items'],[])
@@ -354,8 +392,10 @@ class DiaryTests(unittest.TestCase):
         key=hashlib.sha256(b'diary-post:alice:2026-12-15').hexdigest()
         self.assertEqual(self.client.get('/api/diary/community/comments?post='+key,headers=headers).status_code,404)
         self.assertEqual(self.client.get('/api/diary/community/image?post='+key,headers=headers).status_code,404)
-        self.assertEqual(self.publish(visibility='public').status_code,409)
-        self.assertEqual(self.get().json['items'][0]['visibility'],'teacher_only')
+        self.assertEqual(self.publish(visibility='public').status_code,200)
+        self.assertEqual(self.get().json['items'][0]['visibility'],'public')
+        self.assertEqual(self.client.get(feed).json['items'][0]['corrected'],'Private draft')
+        self.assertEqual(self.client.get(teacher,headers=teacher_headers).json['items'],[])
         self.assertEqual(self.publish(visibility='private').status_code,200)
         self.assertEqual(self.client.get(teacher,headers=teacher_headers).json['items'],[])
         with self.db() as c:

@@ -14,6 +14,7 @@ from urllib.error import HTTPError
 
 from flask import jsonify, request, Response
 from studio_markup import RichCleaner
+from studio_ai_budget import learning_intro_active, record_openai_usage, warn_provider_quota
 
 
 from datetime import date, timedelta
@@ -405,7 +406,7 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
         rows=c.execute("""SELECT d.owner,d.day,s.visibility FROM private_diary d
             JOIN diary_sharing s ON d.owner=s.owner AND d.day=s.day
             JOIN students u ON u.id=d.owner
-            WHERE d.day<=? AND length(trim(d.corrected))>0
+            WHERE d.day<=? AND length(trim(d.original))>0
             AND s.visibility='public'""",
             (now().date().isoformat(),))
         return next((r for r in rows if post_key(r['owner'],r['day'])==key),None)
@@ -477,7 +478,7 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
 
     @app.get('/api/diary/community')
     def diary_community():
-        # Only publish completed corrected text; never expose originals or private feedback.
+        # Publish the explicitly shared text, preferring the corrected version when available. Never expose private feedback or a separate original.
         today=now().date().isoformat()
         page=request.args.get('page','1')
         if not page.isdecimal() or len(page)>4 or not 1<=int(page)<=1000:
@@ -488,12 +489,12 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
         member=bool(member_id())
         with db() as c:
             schema(c)
-            rows=c.execute("""SELECT d.owner,d.day,d.corrected,s.visibility,s.shared_at,COALESCE(NULLIF(dt.title,''),t.topic) AS topic_title
+            rows=c.execute("""SELECT d.owner,d.day,CASE WHEN length(trim(d.corrected))>0 THEN d.corrected ELSE d.original END AS corrected,s.visibility,s.shared_at,COALESCE(NULLIF(dt.title,''),t.topic) AS topic_title
                 FROM diary_sharing s JOIN private_diary d ON d.owner=s.owner AND d.day=s.day
                 JOIN students u ON u.id=s.owner
                 LEFT JOIN diary_topics t ON t.day=d.day
                 LEFT JOIN diary_titles dt ON dt.owner=d.owner AND dt.day=d.day
-                WHERE d.day<=? AND (?='' OR d.day=?) AND length(trim(d.corrected))>0
+                WHERE d.day<=? AND (?='' OR d.day=?) AND length(trim(d.original))>0
                 AND s.visibility='public'
                 ORDER BY s.shared_at DESC,d.day DESC,s.owner LIMIT 21 OFFSET ?""",
                 (today,day,day,(int(page)-1)*20)).fetchall()
@@ -594,6 +595,8 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
                     headers={'Authorization':'Bearer '+os.environ['OPENAI_API_KEY'],'Content-Type':'application/json'},method='POST')
                 with urlopen(req,timeout=30) as res:
                     result=json.loads(res.read(100000))
+                with db() as c:
+                    record_openai_usage(c,today,payload['model'],result)
                 if result.get('status')!='completed': raise ValueError('Incomplete recommendations')
                 output=''.join(part['text'] for item in result.get('output',[]) if item.get('type')=='message'
                     for part in item.get('content',[]) if part.get('type')=='output_text')
@@ -771,8 +774,6 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
                         return reply(403,error='공유에 동의해 주세요.')
                     if data.get('updated')!=entry['updated']:
                         return reply(409,error='일기가 변경되었습니다. 다시 열어 확인해 주세요.')
-                    if visibility=='public' and not entry['corrected'].strip():
-                        return reply(409,error='AI 교정을 완료한 후 게시해 주세요.')
                 c.execute('DELETE FROM diary_teacher_sharing WHERE owner=? AND day=?',(owner,day))
                 if visibility in ('private','teacher_only'):
                     c.execute('DELETE FROM diary_sharing WHERE owner=? AND day=?',(owner,day))
@@ -860,9 +861,9 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
             own = c.execute('SELECT COALESCE(SUM(uses),0) FROM diary_ai_usage WHERE owner=? AND day=?',(owner,today)).fetchone()[0]
             total = c.execute('SELECT COALESCE(SUM(uses),0) FROM diary_ai_usage WHERE day=?',(today,)).fetchone()[0]
             failed = c.execute('SELECT COALESCE(SUM(uses),0) FROM diary_ai_failed_calls WHERE day=?',(today,)).fetchone()[0]
-            if own>=DIARY_PERSONAL_DAILY_LIMIT:
+            if not learning_intro_active(date.fromisoformat(today)) and own>=DIARY_PERSONAL_DAILY_LIMIT:
                 return reply(429, error=f'오늘의 개인 교정 한도({DIARY_PERSONAL_DAILY_LIMIT}회)를 모두 사용했어요. 내일 다시 이용할 수 있어요.', code='diary_personal_limit')
-            if total+failed>=DIARY_STUDIO_DAILY_LIMIT:
+            if not learning_intro_active(date.fromisoformat(today)) and total+failed>=DIARY_STUDIO_DAILY_LIMIT:
                 app.logger.warning('Diary correction shared daily ceiling reached: successful_or_pending=%s failed=%s', total, failed)
                 return reply(429, error='오늘 스튜디오 전체 교정 서비스 이용 한도에 도달했어요. 개인 사용 횟수와는 별개이며, 내일 다시 이용할 수 있어요.', code='diary_studio_limit')
             c.execute('DELETE FROM diary_ai_usage WHERE day<?',(today,))
@@ -928,12 +929,14 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
                         c.execute('BEGIN IMMEDIATE')
                         total = c.execute('SELECT COALESCE(SUM(uses),0) FROM diary_ai_usage WHERE day=?',(today,)).fetchone()[0]
                         failed = c.execute('SELECT COALESCE(SUM(uses),0) FROM diary_ai_failed_calls WHERE day=?',(today,)).fetchone()[0]
-                        if total+failed>=DIARY_STUDIO_DAILY_LIMIT:
+                        if not learning_intro_active(date.fromisoformat(today)) and total+failed>=DIARY_STUDIO_DAILY_LIMIT:
                             c.commit()
                             raise
                         c.execute('INSERT INTO diary_ai_failed_calls VALUES(?,1) ON CONFLICT(day) DO UPDATE SET uses=uses+1',(today,))
                         c.commit()
                     app.logger.info('Diary correction retry: HTTP %s; delay=%s',exc.code,delay)
+            with db() as c:
+                record_openai_usage(c,today,payload['model'],result)
             if result.get('status') != 'completed':
                 raise ValueError('Incomplete proofreading response')
             output=''.join(part['text'] for item in result.get('output',[])
@@ -954,6 +957,8 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
                 restored = c.execute('UPDATE diary_ai_usage SET uses=uses-1 WHERE owner=? AND day=? AND uses>0',(owner,today))
                 if restored.rowcount:
                     c.execute('INSERT INTO diary_ai_failed_calls VALUES(?,1) ON CONFLICT(day) DO UPDATE SET uses=uses+1',(today,))
+                if provider_reason == 'quota_or_billing':
+                    warn_provider_quota(c,today)
                 c.commit()
             if isinstance(exc, HTTPError) and provider_reason == 'quota_or_billing':
                 return reply(502,error='현재 AI 교정 서비스 이용 한도 또는 결제 설정에 문제가 있어요. 사용 횟수는 차감되지 않았습니다.',code='diary_provider_quota')

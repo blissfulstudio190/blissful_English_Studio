@@ -1,0 +1,22 @@
+# Studio shared design system
+
+The shared screen-only component layer is `frontend/styles/readability.html`, loaded after the legacy style fragments. Use the existing semantic classes rather than introducing new page-specific visual variants.
+
+| Component | Shared contract |
+| --- | --- |
+| Typography | UI sans-serif, dark charcoal, 15px body, 13px secondary, 17px learning passages. Decorative/public headings retain their existing identity. |
+| Buttons | primary, secondary, danger, compact-action; visible keyboard focus, distinct disabled states. |
+| Forms | fields, full, check, native labels and input controls; responsive grids and readable contrast. |
+| Headers | teacher-page-heading, payment-page-heading; compact title and grouped actions. Teacher calendar, community, introduction and student headings retain their approved exceptions; student pass purchase uses management styling. |
+| Navigation | header-nav, profile-menu, tablists and existing ARIA selected/current states. |
+| Cards | card, board-post, daily-post, diary-feed-post, extra-item; semantic pass/status/pinned variants remain distinct. |
+| Filters | list-filters, acct-toolbar, board-compact-filters, daily-filters and teacher-msg-toolbar. |
+| Dialogs | native dialog, viewport bounds, keyboard focus; dedicated fullscreen and print behaviors preserved. |
+| Notifications | shared-notifications.js presents recognized visible inline errors in a persistent dismissible viewport panel; inline validation remains authoritative. No automatic retries or server changes. |
+| Reading surfaces | white content, sage Reader, lavender Shadowing, neutral feedback; user-authored formatting remains editable. |
+
+Use shared CSS custom properties for spacing, text color, accent and control sizing. When migrating a legacy page, remove its redundant declarations only after comparing the computed styles at desktop, tablet and mobile sizes. Avoid new !important rules except where required to bridge existing legacy overrides. Keep print styles and booking/payment/permission behavior unchanged.
+
+This is an incremental consolidation, not a deletion of every existing override. The existing nine layers still contain feature-specific layout and compatibility rules. PRs #249 and #250 separately address responsive page width and Reader controls; coordinate their browser regression checks with this layer.
+
+Validation: test focus, 200% zoom, mobile touch sizes, wrapping, dialog/error visibility, tab states, saved rich text, and receipt/certificate print previews before deployment.

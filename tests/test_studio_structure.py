@@ -8,6 +8,15 @@ from studio_markup import clean_rich
 from studio_documents import teacher_reader_document
 
 class StudioStructure(unittest.TestCase):
+    def test_navigation_single_entry_points(self):
+        page=load_studio_page()
+        self.assertIn("view('myLessons',false,{learningTab:tab,focusTab:focus});return;",page)
+        self.assertIn("view('extras',false,{studentOwner:owner})",page)
+        self.assertIn("resetStudentDirectory(!options.studentOwner)",page)
+        self.assertIn("selectProfilePane(navigationPreferences().profile,false)",page)
+        self.assertIn("if(owner!==navigationStudent)",page)
+        self.assertIn("navigationChoices={learning:'journey',profile:'history'}",page)
+
     def test_responsive_header_navigation(self):
         page=load_studio_page()
         css=page.split('id="consolidated-compact-ux">',1)[1].split('</style>',1)[0]
@@ -190,6 +199,9 @@ class StudioStructure(unittest.TestCase):
         hashed = password_hash('structure-test-password')
         self.assertTrue(password_matches('structure-test-password', hashed))
         self.assertFalse(password_matches('incorrect-password', hashed))
+        for invalid in (None, '', 'unused', 'disabled', 'not-hex:abc', '00:abc', 42):
+            self.assertFalse(password_matches('structure-test-password', invalid))
+        self.assertFalse(password_matches('\ud800invalid-password', hashed))
         self.assertEqual(validate_username('  Sample_ID '), 'sample_id')
         self.assertEqual(default_lesson_note_title('Student','2026-12-14'), 'Student · December 14, 2026')
         self.assertEqual(garden_growth_state('A1', 40)['growth_points'], 34)
@@ -213,7 +225,9 @@ class StudioStructure(unittest.TestCase):
         self.assertIn("String(person?.english_first_name||'').trim()",page)
         self.assertIn("fallbackAvatar(el,studentAvatarName(student))",page)
         self.assertIn("paintAvatar(avatar,s.avatar,studentAvatarName(s))",page)
-        self.assertIn("if(id==='profile'){selectProfilePane('history')",page)
+        self.assertIn("if(id==='profile'){selectProfilePane(navigationPreferences().profile,false)",page)
+        self.assertIn("navigationChoices={learning:'journey',profile:'history'}",page)
+        self.assertIn("rememberNavigationChoice('profile',pane)",page)
         self.assertIn('<section class="hidden" id="profile">',page)
         self.assertIn("view(viewForRoute(new URLSearchParams(location.search).get('page'))||'account',true)", page)
         self.assertIn("x.owner!==student.id", page)

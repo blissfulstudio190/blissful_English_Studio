@@ -50,6 +50,54 @@ class LaunchReadiness(unittest.TestCase):
     def post(self, client, path, data):
         return client.post(path, json=data, headers={'X-Booking-Request':'1'})
 
+    def test_concurrent_booking_and_repeat_rollback(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+        from datetime import timedelta
+        s=self.studio
+        isolated=str(Path(self.temp.name)/'booking-concurrency.sqlite3')
+        s.init_schema(isolated)
+        s.init_workspace(isolated)
+        s.install_teacher_notice_triggers(isolated)
+        with patch.multiple(s,DB=isolated,PUBLIC=False,STAGING=False,REVIEW_MODE=False), patch.object(s,'real_pass_mode',return_value=True), patch.object(s,'google_calendar_enabled',return_value=False):
+            with s.db() as c:
+                for owner in ('race_a','race_b'):
+                    c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                              (owner,owner,owner+'@example.invalid','','unused',time.time(),1,s.POLICY_VERSION))
+                    c.execute('INSERT INTO pass_orders(id,student_id,duration,quantity,remaining,amount,status,created) VALUES(?,?,?,?,?,?,?,?)',
+                              ('pass-'+owner,owner,25,4,1,100000,'paid',time.time()))
+                choice=None
+                for offset in range(7,22):
+                    day=s.now().date()+timedelta(days=offset)
+                    choices=set(s.slots(c,day,25)) & set(s.slots(c,day+timedelta(weeks=1),25))
+                    if choices:
+                        choice=(day.isoformat(),sorted(choices)[0])
+                        break
+            self.assertIsNotNone(choice,'No two consecutive available weekly slots in test fixture')
+            day,start=choice
+            payload={'date':day,'start':start,'duration':25,'lesson_mode':'online'}
+            # A second weekly lesson cannot be paid for. The first debit and booking must roll back.
+            failed=self.post(self.member('race_a'),'/api/book',dict(payload,repeat_count=2))
+            self.assertEqual(failed.status_code,409,failed.get_data(as_text=True))
+            with s.db() as c:
+                self.assertEqual(c.execute("SELECT COUNT(*) FROM bookings").fetchone()[0],0)
+                self.assertEqual(c.execute("SELECT remaining FROM pass_orders WHERE id='pass-race_a'").fetchone()[0],1)
+            gate=Barrier(2)
+            def reserve(owner):
+                client=self.member(owner)
+                gate.wait(timeout=10)
+                result=self.post(client,'/api/book',payload)
+                return result.status_code
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                statuses=list(pool.map(reserve,('race_a','race_b')))
+            self.assertEqual(sorted(statuses),[200,409])
+            with s.db() as c:
+                rows=c.execute("SELECT student_id,pass_order FROM bookings WHERE status='paid'").fetchall()
+                self.assertEqual(len(rows),1)
+                self.assertEqual(rows[0]['pass_order'],'pass-'+rows[0]['student_id'])
+                self.assertEqual(c.execute('SELECT SUM(remaining) FROM pass_orders').fetchone()[0],1)
+                self.assertEqual(c.execute('SELECT remaining FROM pass_orders WHERE id=?',(rows[0]['pass_order'],)).fetchone()[0],0)
+
     def test_future_dated_lesson_note_does_not_create_booking_or_pass(self):
         from datetime import timedelta
         s=self.studio
@@ -954,6 +1002,22 @@ class LaunchReadiness(unittest.TestCase):
         self.assertNotIn('private teacher note', result.get_data(as_text=True))
         self.assertEqual(result.json['students'], [])
 
+    def test_workspace_excludes_unneeded_payloads_before_decoding(self):
+        s=self.studio
+        ident='workspace-filter-regression-invalid'
+        with s.db() as c:
+            c.execute("INSERT INTO studio_items(id,kind,owner,payload,created) VALUES(?,?,?,?,?)",
+                      (ident,'lesson_material','student_a','not-json',time.time()))
+        try:
+            for client in (self.member(),self.teacher()):
+                result=client.get('/api/studio/workspace')
+                self.assertEqual(result.status_code,200)
+                self.assertFalse(any(i['kind']=='lesson_material' for i in result.json['items']))
+                self.assertIn('no-store',result.headers.get('Cache-Control',''))
+        finally:
+            with s.db() as c:
+                c.execute('DELETE FROM studio_items WHERE id=?',(ident,))
+
     def test_note_and_recording_isolation(self):
         c = self.member()
         self.assertEqual(c.get('/api/studio/note-conversation?note_id=student_b-note').status_code, 404)
@@ -1052,6 +1116,24 @@ class LaunchReadiness(unittest.TestCase):
         with self.studio.db() as c:
             self.assertIsNone(c.execute("SELECT name FROM sqlite_master WHERE name='restore_drill_probe'").fetchone())
 
+    def test_retained_backup_verification_is_read_only(self):
+        s=self.studio
+        folder=Path(self.temp.name)
+        good=folder/'valid-retained-backup.sqlite3'
+        s.database_snapshot(good)
+        original=good.read_bytes()
+        s.verify_retained_backup(good)
+        self.assertEqual(good.read_bytes(),original)
+        damaged=folder/'damaged-retained-backup.sqlite3'
+        damaged.write_bytes(b'invalid backup')
+        with self.assertRaises(s.sqlite3.Error):
+            s.verify_retained_backup(damaged)
+        self.assertEqual(damaged.read_bytes(),b'invalid backup')
+        missing=folder/'missing-retained-backup.sqlite3'
+        with self.assertRaises(ValueError):
+            s.verify_retained_backup(missing)
+        self.assertFalse(missing.exists())
+
     def test_health_probe_is_read_only_and_detects_missing_db(self):
         s=self.studio
         client=s.app.test_client()
@@ -1060,6 +1142,38 @@ class LaunchReadiness(unittest.TestCase):
         with patch.object(s,'DB',str(missing)):
             self.assertEqual(client.get('/healthz').status_code,503)
             self.assertFalse(missing.exists())
+
+    def test_intro_reader_keeps_monthly_ceiling_and_restores_daily_limits(self):
+        from datetime import datetime
+        s=self.studio
+        owner='student_a'
+        with s.db() as c:
+            s.reader_usage(c,owner,'2026-12-15')
+            s.reader_document_count(c,owner,'2026-12-15')
+            c.execute("DELETE FROM tts_usage WHERE day LIKE '2026-12-%'")
+            c.execute("DELETE FROM reader_document_usage")
+        try:
+            with patch.object(s,'now',return_value=datetime(2026,12,15,12,tzinfo=s.KST)):
+                s.tts_reserve(owner,s.TTS_DAILY_STUDENT+1)
+                for _ in range(s.READER_DAILY_DOCUMENTS+1):
+                    self.assertTrue(s.reserve_reader_document(owner))
+                usage=self.member(owner).get('/api/student/reader/usage').json
+                self.assertTrue(usage['introductory_unlimited'])
+                self.assertIsNone(usage['document_remaining'])
+                self.assertEqual(usage['voice_remaining'],s.TTS_MONTHLY_TOTAL-s.TTS_DAILY_STUDENT-1)
+                with self.assertRaises(ValueError):
+                    s.tts_reserve(owner,s.TTS_MONTHLY_TOTAL)
+            with patch.object(s,'now',return_value=datetime(2027,2,1,12,tzinfo=s.KST)):
+                with self.assertRaises(ValueError):
+                    s.tts_reserve(owner,s.TTS_DAILY_STUDENT+1)
+                for _ in range(s.READER_DAILY_DOCUMENTS):
+                    self.assertTrue(s.reserve_reader_document(owner))
+                self.assertFalse(s.reserve_reader_document(owner))
+                self.assertFalse(self.member(owner).get('/api/student/reader/usage').json['introductory_unlimited'])
+        finally:
+            with s.db() as c:
+                c.execute("DELETE FROM tts_usage WHERE owner=? AND day IN ('2026-12-15','2027-02-01')",(owner,))
+                c.execute("DELETE FROM reader_document_usage WHERE owner=?",(owner,))
 
     def test_core_launch_pronunciation_requires_separate_approval(self):
         s=self.studio
