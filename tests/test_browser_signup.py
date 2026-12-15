@@ -168,6 +168,45 @@ class BrowserSignup(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_cart_checkout_actions_visible_without_scroll(self):
+        import re
+        from studio_page import load_studio_page
+        source=load_studio_page()
+        styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',source))
+        header=re.search(r'<header>[\s\S]*?</header>',source).group(0)
+        sections={}
+        for name in ('cart','checkout'):
+            section=re.search(r'<section class="hidden" id="'+name+r'">[\s\S]*?</section>',source).group(0)
+            sections[name]=section.replace('<section class="hidden"','<section',1)
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                page=browser.new_page()
+                for width,height in ((320,568),(390,640),(768,600),(1366,650),(1493,820),(1920,600)):
+                    for name,selector in (('cart','#cartNext'),('checkout','#checkoutPay')):
+                        with self.subTest(width=width,height=height,page=name):
+                            page.set_viewport_size({'width':width,'height':height})
+                            page.set_content(styles+header+'<main class="wrap">'+sections[name]+'</main>')
+                            page.evaluate("""name=>{
+                                const id=name==='cart'?'cartItem':'orderItem';
+                                document.getElementById(id).innerHTML='<div class="checkout-line visual-pass-item visual-pass-item--50"><div class="visual-pass-heading"><h3>50분 영어회화 8회권</h3><b>₩370,000</b></div><div class="visual-pass-blocks">'+ '<div class="pass-block">50분</div>'.repeat(8)+'</div><div class="visual-pass-meta">수강권 8회 · 유효기간 10주</div></div>';
+                                document.querySelector(name==='cart'?'#cartTotal':'#orderTotal').textContent='₩370,000';
+                                if(name==='checkout'){document.querySelector('#bankCheckout').classList.remove('hidden');document.querySelector('#cashReceiptFields').classList.remove('hidden');document.querySelector('#checkoutPay').textContent='주문 접수하기';document.querySelector('#checkoutPay').disabled=false;}
+                                else{document.querySelector('#cartNext').textContent='입금하기';document.querySelector('#cartBankGuide').classList.remove('hidden');}
+                                window.scrollTo(0,0);
+                            }""",name)
+                            action=page.locator(selector)
+                            rect=action.bounding_box()
+                            self.assertIsNotNone(rect)
+                            self.assertGreaterEqual(rect['x'],0)
+                            self.assertGreaterEqual(rect['y'],0)
+                            self.assertLessEqual(rect['x']+rect['width'],width+1)
+                            self.assertLessEqual(rect['y']+rect['height'],height)
+                            self.assertTrue(action.evaluate("e=>e.contains(document.elementFromPoint(e.getBoundingClientRect().x+e.offsetWidth/2,e.getBoundingClientRect().y+e.offsetHeight/2))"))
+                            self.assertEqual(page.evaluate('window.scrollY'),0)
+            finally:
+                browser.close()
+
     def test_purchase_controls_fit_narrow_viewports(self):
         import re
         from studio_page import load_studio_page
