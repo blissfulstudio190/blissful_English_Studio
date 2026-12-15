@@ -783,16 +783,17 @@ button.compact-action,.bank-depositor-edit button{min-height:32px!important;heig
 <style id="launch-guest-spacing">
 #account #guestIntro .trial-account-actions #heroRegister,#account #guestIntro .trial-account-actions #heroSignIn{display:flex!important;align-items:center;justify-content:center;min-height:40px!important;line-height:1.35;padding:8px!important;text-align:center}
 #about .teacher-intro>.hero{margin:0 0 10px!important;padding:0!important}
-#about .teacher-intro .teacher-layout{display:grid!important;grid-template-columns:minmax(0, min(40%,320px)) minmax(0,1fr)!important;align-items:start!important;gap:clamp(12px,2vw,24px)!important;min-width:0}
-#about .teacher-intro .teacher-layout>.teacher-portrait{width:100%!important;max-width:320px!important;margin:0!important;justify-self:start!important}
+#about .teacher-intro .teacher-layout{display:grid!important;grid-template-columns:minmax(0,min(40%,300px)) minmax(0,1fr)!important;grid-template-rows:auto!important;align-items:start!important;gap:clamp(12px,2vw,20px)!important;min-width:0}
+#about .teacher-intro .teacher-layout>.teacher-portrait{grid-column:1!important;grid-row:1!important;width:100%!important;max-width:300px!important;margin:0!important;justify-self:start!important}
 #about .teacher-intro .teacher-layout>.teacher-portrait img{display:block;width:100%;height:auto;object-fit:contain}
-#about .teacher-intro .teacher-copy{display:flex!important;flex-direction:column;gap:8px!important;min-width:0;justify-content:flex-start!important}
+#about .teacher-intro .teacher-layout>.teacher-copy{grid-column:2!important;grid-row:1!important;display:flex!important;flex-direction:column;gap:6px!important;min-width:0;justify-content:flex-start!important}
 #about .teacher-intro .teacher-copy h2{margin:0 0 3px!important;line-height:1.35}
 #about .studio-about-copy p{margin:0 0 9px!important;line-height:1.65;overflow-wrap:anywhere}
 #guestTrialForm #guestTrialFocusField{display:flex!important;flex-direction:column!important;gap:6px;width:100%;min-width:0}
 #guestTrialForm #guestTrialFocusField textarea{display:block!important;width:100%!important;min-width:0;box-sizing:border-box;font:inherit;color:inherit;border:1px solid var(--line,#ded8e5);border-radius:10px;background:#fff;padding:10px 12px;min-height:76px;resize:vertical;margin:0}
 #guestTrialForm #guestTrialFocusField textarea:focus{outline:2px solid #b7a4cf;outline-offset:1px}
-@media(max-width:600px){#about .teacher-intro .teacher-layout{grid-template-columns:minmax(0,1fr)!important;gap:10px!important}#about .teacher-intro .teacher-layout>.teacher-portrait{max-width:260px!important;justify-self:center!important}#about .teacher-intro .teacher-copy{gap:5px!important}}
+@media(min-width:601px) and (max-width:1200px){#about .about-overview{grid-template-columns:minmax(0,1fr)!important;gap:14px}}
+@media(max-width:600px){#about .teacher-intro .teacher-layout{grid-template-columns:minmax(0,1fr)!important;grid-template-rows:auto auto!important;gap:12px!important}#about .teacher-intro .teacher-layout>.teacher-portrait{max-width:230px!important;justify-self:center!important}#about .teacher-intro .teacher-layout>.teacher-copy{grid-column:1!important;grid-row:2!important;gap:5px!important}}
 </style>
 
 <style id="learning-card-alignment">
