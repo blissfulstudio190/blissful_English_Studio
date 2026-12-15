@@ -9,6 +9,33 @@ from werkzeug.serving import make_server
 from playwright.sync_api import sync_playwright
 
 class BrowserSignup(unittest.TestCase):
+    def test_learning_title_preserves_navigation_icon_after_history_refresh(self):
+        import re
+        from studio_page import load_studio_page
+        root=Path(__file__).resolve().parents[1]
+        nav=(root/'frontend/js/booking-and-account.js').read_text(encoding='utf-8')
+        history=(root/'frontend/js/sms-verification.js').read_text(encoding='utf-8')
+        helper=nav[nav.index('function syncLearningPageTitle(){'):nav.index('let referralViewOwner=null;')]
+        refresh=history[history.index('async function loadHistory(){'):history.index("let past=$('#studentRecords')",history.index('async function loadHistory(){'))]
+        self.assertIn('syncLearningPageTitle();',refresh)
+        self.assertNotIn("$('#historyGreeting').textContent",history)
+        source=load_studio_page()
+        heading=re.search(r'<h1[^>]*id="historyGreeting"[\\s\\S]*?</h1>',source).group(0)
+        menu=re.search(r'<button[^>]*id="studentNav"[\\s\\S]*?</button>',source).group(0)
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                page=browser.new_page()
+                page.set_content(menu+heading)
+                page.add_script_tag(content="let student=null;const $=s=>document.querySelector(s);"+helper)
+                for name,expected in (('Karen',"Karen's Learning"),('Alex',"Alex's Learning"),('','My Learning')):
+                    page.evaluate("name=>{student={english_first_name:name};syncLearningPageTitle();syncLearningPageTitle();}",name)
+                    self.assertEqual(page.locator('#historyGreetingText').inner_text(),expected)
+                    self.assertEqual(page.locator('#historyGreeting svg').count(),1)
+                    self.assertEqual(page.locator('#historyGreeting svg').inner_html(),page.locator('#studentNav svg').inner_html())
+            finally:
+                browser.close()
+
     def test_responsive_workspace_usability(self):
         import re
         from studio_page import load_studio_page
