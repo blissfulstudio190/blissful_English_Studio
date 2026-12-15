@@ -3329,7 +3329,6 @@ def direct_messages():
             if request.method=='POST':
                 if x.get('action')=='send':
                     text=studio_text(x,'text',3000)
-                    if not teacher and not messages: return error('No conversation yet.',409)
                     if len(messages)>=2000: return error('Conversation limit reached.',409)
                     if throttled('direct_message'): return error('Please try again later.',429)
                     message_id=studio_save(c,'direct_message',owner,dict(text=text,sender='teacher' if teacher else 'student',teacher_read=teacher,student_read=not teacher))

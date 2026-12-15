@@ -35,6 +35,10 @@ class BrowserSignup(unittest.TestCase):
                     ({'id':1},False,False,'account',['book']),
                     ({'id':1},False,False,'profile',['book']),
                     ({'id':1},False,False,'student',[]),
+                    ({'id':1},False,False,'passes',[]),
+                    ({'id':1},False,False,'cart',[]),
+                    ({'id':1},False,False,'checkout',[]),
+                    ({'id':1},False,False,'orderReceived',[]),
                     ({'id':1,'guest_trial':True},False,False,'profile',[]),
                     (None,True,False,'teacher',[]),
                     (None,False,True,'about',[]),
@@ -100,6 +104,40 @@ class BrowserSignup(unittest.TestCase):
                         sheet.close()
                 finally:
                     pdf.close()
+            finally:
+                browser.close()
+
+    def test_purchase_controls_fit_narrow_viewports(self):
+        import re
+        from studio_page import load_studio_page
+        source=load_studio_page()
+        styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',source))
+        section=re.search(r'<section class="hidden" id="passes">[\s\S]*?(?=<section class="hidden" id="adminAllNotesPage">)',source).group(0)
+        section=section.replace('<section class="hidden" id="passes">','<section id="passes">',1)
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                page=browser.new_page(viewport={'width':390,'height':640})
+                page.set_content(styles+'<main class="wrap">'+section+'</main>')
+                page.evaluate("""() => {
+                    document.querySelector('#bundleTotal').textContent='₩190,000';
+                    document.querySelector('#bundleValidity').textContent='부가세 포함 · 결제 완료일로부터 6주간 유효';
+                    document.querySelector('#bundleVisuals').innerHTML=[4,8].map(n=>
+                        '<button class="bundle-option"><strong>50분 · '+n+'회권</strong><div class="pass-blocks">'+
+                        '<span class="pass-block">50 min</span>'.repeat(n)+'</div><span class="bundle-price">₩190,000</span><span class="tiny">유효기간 6주 · 회당 ₩47,500</span></button>').join('');
+                }""")
+                for width in (320,360,390,580,780):
+                    with self.subTest(width=width):
+                        page.set_viewport_size({'width':width,'height':640})
+                        card=page.locator('#passPurchaseCard').bounding_box()
+                        options=page.locator('#bundleVisuals').bounding_box()
+                        buy=page.locator('#buyBundle').bounding_box()
+                        self.assertGreaterEqual(card['x'],0)
+                        self.assertLessEqual(card['x']+card['width'],width+1)
+                        self.assertLessEqual(buy['x']+buy['width'],width+1)
+                        self.assertGreaterEqual(buy['y']+buy['height'],options['y']+options['height'])
+                        self.assertLessEqual(buy['y']+buy['height']-card['y'],350)
+                        self.assertEqual(page.evaluate('document.documentElement.scrollWidth'),width)
             finally:
                 browser.close()
 

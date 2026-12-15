@@ -21,6 +21,14 @@ class StudioStructure(unittest.TestCase):
         self.assertGreater(len(page), len(source))
         self.assertEqual(page, INCLUDE.sub(lambda m: (ROOT / m.group(1)).read_text(encoding='utf-8'), source))
 
+    def test_student_message_composer_and_preview_label(self):
+        page=load_studio_page()
+        self.assertIn('placeholder="선생님에게 메시지를 보내세요"',page)
+        self.assertIn('아직 메시지가 없습니다.',page)
+        self.assertNotIn('form.hidden=!rows.length',page)
+        self.assertIn('id="certificatePreview" disabled>미리보기</button>',page)
+        self.assertNotIn('>서류 미리보기</button>',page)
+
     def test_compact_student_management_navigation(self):
         page=load_studio_page()
         self.assertEqual(re.findall(r'data-student-tab="([^"]+)"',page),['overview','booking','lessons','payments','learning','other'])

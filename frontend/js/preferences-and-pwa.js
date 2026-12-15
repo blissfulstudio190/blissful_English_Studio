@@ -12,7 +12,7 @@ function syncMobileNav(){
  const member=!!student&&!student.guest_trial&&!admin,visitor=!student&&!admin,eligible=!config.review&&(member||visitor),nav=$('#mobileNav');
  const target=member?'book':visitor?'home':null;
  const active={account:'home',student:'book'}[currentStudioView];
- const visible=eligible&&!!target&&target!==active;
+ const visible=eligible&&!!target&&target!==active&&!['passes','cart','checkout','orderReceived'].includes(currentStudioView);
  nav.hidden=!visible;
  document.body.classList.toggle('mobile-menu-active',visible);
  document.body.classList.toggle('mobile-member',eligible&&member);
