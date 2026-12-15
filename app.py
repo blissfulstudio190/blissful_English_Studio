@@ -1,6 +1,7 @@
 """English lesson booking starter. Run behind HTTPS in production."""
 from io import BytesIO
 import studio_accounting as accounting
+from studio_operations import operational_integrity
 import studio_cash_receipts as cash_receipts
 from studio_security import password_hash, valid_password, password_matches, validate_username, new_password_error, validate_english_name, english_display_name, validate_middle_initial
 from studio_markup import RichCleaner, clean_rich
@@ -231,8 +232,15 @@ def init_schema(database):
     cols={r['name'] for r in c.execute('PRAGMA table_info(students)')}
     for name,typ in [('verified','INTEGER NOT NULL DEFAULT 0'),('session_version','INTEGER NOT NULL DEFAULT 0'),('policy_version','TEXT'),('consented_at','REAL'),('avatar','TEXT'),('phone_verified','INTEGER NOT NULL DEFAULT 0'),('username','TEXT'),('booking_reminder','INTEGER NOT NULL DEFAULT 0'),('renewal_reminder','INTEGER NOT NULL DEFAULT 0'),('email_notifications','INTEGER NOT NULL DEFAULT 1'),('push_notifications','INTEGER NOT NULL DEFAULT 0'),('admin_change_reminder','INTEGER NOT NULL DEFAULT 0')]:
         if name not in cols: c.execute(f'ALTER TABLE students ADD COLUMN {name} {typ}')
-    if 'speech_voice' not in cols: c.execute("ALTER TABLE students ADD COLUMN speech_voice TEXT NOT NULL DEFAULT 'female2'")
-    c.execute("UPDATE students SET speech_voice='female2' WHERE speech_voice IN ('device','ana') OR speech_voice IS NULL OR speech_voice=''")
+    if 'speech_voice' not in cols: c.execute("ALTER TABLE students ADD COLUMN speech_voice TEXT NOT NULL DEFAULT 'device:google'")
+    # Migrate the old implicit Emma default once; subsequent explicit choices remain intact.
+    if 'speech_voice_default_v2' not in cols:
+        c.execute("ALTER TABLE students ADD COLUMN speech_voice_default_v2 INTEGER NOT NULL DEFAULT 1")
+        c.execute("UPDATE students SET speech_voice='device:google' WHERE speech_voice='female2'")
+    c.execute("UPDATE students SET speech_voice='device:google' WHERE speech_voice IN ('device','ana') OR speech_voice IS NULL OR speech_voice=''")
+    # Older databases retain the original column default; normalize new rows only.
+    c.execute("""CREATE TRIGGER IF NOT EXISTS students_google_voice_default AFTER INSERT ON students
+        WHEN NEW.speech_voice='female2' BEGIN UPDATE students SET speech_voice='device:google' WHERE id=NEW.id; END""")
     if 'birth_date' not in cols: c.execute('ALTER TABLE students ADD COLUMN birth_date TEXT')
     for key in ('guest_contact_email','guest_focus','english_last_name','english_first_name','english_middle_initial'):
         if key not in cols: c.execute('ALTER TABLE students ADD COLUMN '+key+' TEXT')
@@ -977,6 +985,17 @@ def publish_backup(folder,target,source=None):
         finally: os.close(fd)
     finally: path.unlink(missing_ok=True)
 
+def verify_retained_backup(path):
+    """Check retained files read-only, with a bounded verification budget."""
+    if path.is_symlink() or not path.is_file(): raise ValueError('Invalid backup file')
+    deadline=time.monotonic()+20
+    with closing(sqlite3.connect(path.resolve().as_uri()+'?mode=ro',uri=True,timeout=5)) as c:
+        c.set_progress_handler(lambda: int(time.monotonic()>deadline),10000)
+        if c.execute('PRAGMA quick_check').fetchall()!=[('ok',)]:
+            raise sqlite3.DatabaseError('Retained backup integrity check failed')
+        if not c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='students'").fetchone():
+            raise sqlite3.DatabaseError('Retained backup missing required schema')
+
 def run_daily_backup(current):
     folder=backup_directory()
     with open(folder/'.backup.lock','a+b') as lock:
@@ -990,7 +1009,9 @@ def run_daily_backup(current):
         created=not daily.exists()
         if daily.is_symlink() or weekly.is_symlink(): raise ValueError('Invalid backup path')
         if created: publish_backup(folder,daily)
+        else: verify_retained_backup(daily)
         if not weekly.exists(): publish_backup(folder,weekly,daily)
+        else: verify_retained_backup(weekly)
         for kind,keep in [('daily',7),('weekly',4)]:
             files=[p for p in backup_files(folder) if p.name.startswith('blissful-'+kind+'-')]
             for p in files[keep:]: p.unlink()
@@ -1299,7 +1320,7 @@ def register():
                 c.execute("INSERT OR IGNORE INTO teacher_notice_events VALUES(?,?,?,?,?)",('signup:'+ident,'signup',ident,'',time.time()))
             else:
                 c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version,consented_at,english_last_name,english_first_name,english_middle_initial,birth_date) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',(ident,name,email,phone,hashed,now().timestamp(),1,POLICY_VERSION,time.time(),english_last,english_first,middle,birthday))
-            c.execute("UPDATE students SET speech_voice='female2' WHERE id=?",(ident,))
+            c.execute("UPDATE students SET speech_voice='device:google' WHERE id=?",(ident,))
             # Transactional payment/issuance and upcoming lesson reminders are on by default for new members.
             # Do not overwrite existing members' saved notification choices.
             c.execute("UPDATE students SET booking_reminder_email=1,payment_notice_email=1,email_notifications=1 WHERE id=?",(ident,))
@@ -3208,10 +3229,13 @@ if REVIEW_ENABLED:
             c.execute('UPDATE students SET password_hash=?,session_version=session_version+1 WHERE id=?',(password_hash(REVIEW_PASSWORD),REVIEW_ID))
         c.commit()
 
-def studio_read(c,kind=None,owner=None):
+def studio_read(c,kind=None,owner=None,*,exclude_kinds=()):
     clauses=[]; params=[]
     if kind is not None: clauses.append('kind=?'); params.append(kind)
     if owner is not None: clauses.append('owner=?'); params.append(owner)
+    if exclude_kinds:
+        clauses.append('kind NOT IN ('+','.join('?' for _ in exclude_kinds)+')')
+        params.extend(exclude_kinds)
     query='SELECT * FROM studio_items'+(' WHERE '+' AND '.join(clauses) if clauses else '')+' ORDER BY created DESC'
     return [dict(json.loads(r['payload']),id=r['id'],kind=r['kind'],owner=r['owner'],created=r['created']) for r in c.execute(query,params)]
 
@@ -3831,7 +3855,10 @@ def studio_workspace():
     with db() as c:
         a=student(c); teacher=auth()
         if not a and not teacher: return error('Sign in first.',401)
-        items=[r for r in studio_read(c,owner=None if teacher else a['id']) if r['kind'] not in ('message','wait','daily_marketing','note_question','review_gift','lesson_material','customer_enquiry','direct_message','pdf_study') and not (teacher and r['kind'] in ('vocab','scrap','lesson_annotation')) and not (not teacher and r['kind'] in ('teacher_lesson_note','learning_goal','teacher_profile_note','teacher_level_history'))]; expire(c)
+        excluded=('message','wait','daily_marketing','note_question','review_gift','lesson_material','customer_enquiry','direct_message','pdf_study')
+        excluded+=('vocab','scrap','lesson_annotation') if teacher else ('teacher_lesson_note','learning_goal','teacher_profile_note','teacher_level_history')
+        items=studio_read(c,owner=None if teacher else a['id'],exclude_kinds=excluded)
+        expire(c)
         items=[note_display_metadata(c,r) if r['kind']=='note' else r for r in items]
         for r in items:
             if r['kind']=='scrap' and str(r.get('post_id','')).startswith('daily:'):
@@ -3845,11 +3872,64 @@ def studio_workspace():
                 else: r['studio_video']=False
         return jsonify(items=items,students=[dict(r) for r in c.execute('SELECT id,name,CASE WHEN email LIKE \'%@invite.blissful.invalid\' THEN COALESCE((SELECT NULLIF(i.email,students.email) FROM student_invitations i WHERE i.student_id=students.id AND i.activated_at IS NULL),\'\') ELSE COALESCE(guest_contact_email,email) END AS email,phone,created,birth_date,username,english_first_name,english_last_name,english_middle_initial,guest_focus,COALESCE(english_display_name(english_first_name,english_last_name,english_middle_initial),username,board_public_id(id)) AS public_id,avatar,(SELECT created FROM student_invitations i WHERE i.student_id=students.id) AS invited_at,(SELECT sent_at FROM student_invitations i WHERE i.student_id=students.id) AS invitation_sent_at,(SELECT delivery_state FROM student_invitations i WHERE i.student_id=students.id) AS invitation_delivery,(SELECT activated_at FROM student_invitations i WHERE i.student_id=students.id) AS invitation_activated_at,EXISTS(SELECT 1 FROM student_invitations i WHERE i.student_id=students.id AND i.activated_at IS NULL) AS invited_pending,enrollment_status FROM students ORDER BY name')] if teacher else [],adjustments=[dict(r) for r in c.execute('SELECT * FROM pass_adjustments ORDER BY created DESC')] if teacher else [],code=referral_code(c,a['id']) if a else None)
 
+def merge_private_student_records(c, source, target):
+    """Move teacher-created records into a verified member, in the caller's transaction."""
+    old, new = source['id'], target['id']
+    if old == new:
+        raise ValueError('같은 프로필은 병합할 수 없습니다.')
+    if c.execute("SELECT 1 FROM pass_orders WHERE student_id=? AND status IN ('pending','bank_pending','processing','review','refund_pending')",(old,)).fetchone() or c.execute("SELECT 1 FROM bookings WHERE student_id=? AND status IN ('pending','processing','review')",(old,)).fetchone():
+        raise ValueError('처리 중인 결제 또는 예약을 먼저 정리해 주세요.')
+    if c.execute("SELECT 1 FROM lesson_note_drafts a JOIN lesson_note_drafts b ON a.booking=b.booking WHERE a.owner=? AND b.owner=?",(old,new)).fetchone():
+        raise ValueError('양쪽에 같은 수업일지 초안이 있습니다. 먼저 초안을 저장해 주세요.')
+    # Keep both accounts' records, original IDs, dates, pass balances and visibility kinds.
+    # Never replace the member's credentials or silently discard a conflicting record.
+    tables = {
+        'pass_orders':'student_id', 'pass_adjustments':'student_id',
+        'booking_events':'student_id', 'studio_items':'owner',
+        'lesson_note_drafts':'owner', 'teacher_notice_events':'owner',
+        'content_notification_events':'student_id', 'site_reminders':'owner',
+        'site_notification_reads':'owner', 'learning_garden':'owner',
+        'learning_garden_cycles':'owner', 'referral_codes':'student_id',
+        'board_posts':'author_id', 'board_comments':'student_id',
+        'board_comment_likes':'student_id', 'board_scrap_events':'student_id',
+        'post_thanks':'student_id',
+    }
+    existing={r['name'] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    for table,column in tables.items():
+        if table in existing:
+            c.execute(f'UPDATE "{table}" SET "{column}"=? WHERE "{column}"=?',(new,old))
+    c.execute('UPDATE bookings SET student_id=?,name=?,email=?,phone=? WHERE student_id=?',(new,target['name'],target['email'],target['phone'],old))
+    for item in studio_read(c,'referral'):
+        if item.get('referrer')==old:
+            if item['owner']==new:
+                raise ValueError('추천 기록이 충돌합니다. 병합할 수 없습니다.')
+            payload={k:v for k,v in item.items() if k not in ('id','kind','owner','created')}
+            payload['referrer']=new
+            studio_save(c,'referral',item['owner'],payload,item['id'])
+    if len(studio_read(c,'referral',new))>1:
+        raise ValueError('양쪽에 추천 기록이 있습니다. 병합할 수 없습니다.')
+    if not target['birth_date'] and source['birth_date']:
+        c.execute('UPDATE students SET birth_date=? WHERE id=?',(source['birth_date'],new))
+    # A private placeholder never has an authenticated session. Revoke any obsolete tokens.
+    for table,column in (('account_tokens','student_id'),('student_remember_sessions','student_id'),('student_invitations','student_id')):
+        c.execute(f'DELETE FROM "{table}" WHERE "{column}"=?',(old,))
+    # If future features add another owner table, fail closed rather than deleting its records.
+    owner_columns={'owner','student_id','author_id','post_owner','author','referrer'}
+    for table in existing-{'students'}:
+        quoted='"'+table.replace('"','""')+'"'
+        for column in {r['name'] for r in c.execute('PRAGMA table_info('+quoted+')')} & owner_columns:
+            if c.execute('SELECT 1 FROM '+quoted+' WHERE "'+column+'"=? LIMIT 1',(old,)).fetchone():
+                raise ValueError('별도 연결이 필요한 기록이 있어 병합하지 않았습니다.')
+    c.execute('DELETE FROM students WHERE id=?',(old,))
+    app.logger.info('Teacher merged private student profile %s into %s',old,new)
+
+
 @app.post('/api/admin/private-student')
 def admin_private_student():
     """Teacher-only placeholder; verified signup claims the same student ID."""
     if not auth(): return error('Teacher access required.',403)
     if review_request() or STAGING or REVIEW_MODE: return error('Private profiles require the live teacher workspace.',403)
+    action='create'
     try:
         x=body(); action=x.get('action','create')
         email=studio_text(x,'email',200,required=False).lower()
@@ -3857,7 +3937,8 @@ def admin_private_student():
             return error('올바른 이메일 주소를 입력해 주세요.')
         if email and x.get('confirmed') is not True:
             return error('학생 본인의 이메일인지 확인해 주세요.')
-        if action not in ('create','link'): return error('Invalid action.')
+        if action not in ('create','link','merge'): return error('Invalid action.')
+        if action=='merge' and (not email or x.get('confirmed') is not True): return error('병합할 회원 이메일을 확인해 주세요.')
         with db() as c:
             c.execute('BEGIN IMMEDIATE')
             if action=='create':
@@ -3871,8 +3952,19 @@ def admin_private_student():
                 if not row: return error('가입 전 선생님 전용 프로필만 연결할 수 있습니다.',409)
             placeholder=ident+'@invite.blissful.invalid'
             if email:
-                if c.execute('SELECT 1 FROM students WHERE email=? COLLATE NOCASE',(email,)).fetchone():
-                    return error('이미 가입된 이메일입니다. 기존 회원 기록과의 병합은 별도 확인이 필요합니다.',409)
+                member=c.execute('SELECT * FROM students WHERE email=? COLLATE NOCASE',(email,)).fetchone()
+                if member:
+                    if action=='create' or not member['verified'] or member['id'].startswith('trialguest_') or member['id']=='toss_review_student_v1':
+                        return error('인증된 기존 회원 계정만 연결할 수 있습니다.',409)
+                    if action=='link':
+                        return jsonify(ok=True,merge_required=True,target={'id':member['id'],'name':member['name'],'email':member['email'],'phone':member['phone'] or ''})
+                    if x.get('target_id')!=member['id'] or x.get('merge_confirmed') is not True:
+                        return error('병합할 회원을 다시 확인해 주세요.',409)
+                    source=c.execute('SELECT * FROM students WHERE id=?',(ident,)).fetchone()
+                    merge_private_student_records(c,source,member)
+                    c.commit()
+                    return jsonify(ok=True,merged=True,student_id=member['id'])
+                if action=='merge': return error('기존 회원 정보가 변경되었습니다. 다시 확인해 주세요.',409)
                 if c.execute('SELECT 1 FROM student_invitations WHERE email=? COLLATE NOCASE AND student_id<>?',(email,ident)).fetchone():
                     return error('다른 학생 프로필에 연결된 이메일입니다.',409)
             if action=='create':
@@ -3883,8 +3975,10 @@ def admin_private_student():
                 c.execute('UPDATE student_invitations SET email=? WHERE student_id=?',(email or placeholder,ident))
             c.commit()
         return jsonify(ok=True,student_id=ident)
-    except (ValueError,TypeError): return error('학생 이름, 이메일 또는 휴대폰 번호를 확인해 주세요.')
-    except sqlite3.IntegrityError: return error('이미 연결된 학생 정보입니다.',409)
+    except ValueError as exc:
+        return error(str(exc) if action=='merge' else '학생 이름, 이메일 또는 휴대폰 번호를 확인해 주세요.',409 if action=='merge' else 400)
+    except TypeError: return error('학생 이름, 이메일 또는 휴대폰 번호를 확인해 주세요.')
+    except sqlite3.IntegrityError: return error('중복되거나 충돌하는 기록이 있어 연결하지 않았습니다. 기존 기록은 유지됩니다.',409)
 
 @app.post('/api/admin/account-invitation')
 def admin_account_invitation():
@@ -3996,6 +4090,16 @@ def studio_action():
                 if a['guest_trial'] or review_request(): return error('Member sign-in required.',403)
                 ident=studio_text(x,'id',100)
                 c.execute("DELETE FROM studio_items WHERE id=? AND owner=? AND kind='scrap'",(ident,owner))
+            elif act=='student_lesson_note_edit' and not teacher:
+                if a['guest_trial'] or review_request() or session.get('review_scope'): return error('Member sign-in required.',403)
+                note_id=studio_text(x,'note_id',100)
+                if not c.execute("SELECT 1 FROM studio_items WHERE id=? AND kind='note' AND owner=?",(note_id,owner)).fetchone(): return error('Lesson note not found.',404)
+                text=studio_text(x,'text',8000,required=False)
+                previous=studio_text(x,'hw_previous',4000,required=False)
+                assigned=studio_text(x,'hw_today',4000,required=False)
+                if not (text or previous or assigned): return error('편집할 수업 내용 또는 숙제를 입력해 주세요.')
+                old=next((r for r in studio_read(c,'student_lesson_note_edit',owner) if r.get('note_id')==note_id),None)
+                studio_save(c,'student_lesson_note_edit',owner,{'note_id':note_id,'text':text,'hw_previous':previous,'hw_today':assigned,'updated':time.time()},old['id'] if old else None)
             elif act=='lesson_annotation' and not teacher:
                 if a['guest_trial'] or review_request(): return error('Member sign-in required.',403)
                 note_id=studio_text(x,'note_id',100)
@@ -5168,7 +5272,7 @@ def student_speech_voice():
     if review_request() or session.get('review_scope'): return error('Unavailable in review mode.',403)
     try:
         x=body(); choice=x.get('voice')
-        if not isinstance(choice,str) or choice not in (set(TTS_VOICES)-{'ana'}): raise ValueError('Invalid voice.')
+        if not isinstance(choice,str) or choice not in ((set(TTS_VOICES)-{'ana'})|{'device:google','device:microsoft'}): raise ValueError('Invalid voice.')
         with db() as c:
             member=student(c)
             if not member or member['guest_trial'] or auth(): return error('Member sign-in required.',403)
@@ -5297,8 +5401,9 @@ def studio_tts():
 def assess_pronunciation():
     if review_request(): return error('Unavailable in review mode.',403)
     with db() as c:
-        a=student(c)
-        if not a or a['guest_trial'] or auth(): return error('Member sign-in required.',403)
+        teacher=auth(); a=student(c)
+        if not teacher and (not a or a['guest_trial']): return error('Member sign-in required.',403)
+        owner='teacher' if teacher else a['id']
         if request.method=='GET': return jsonify(enabled=bool(SPEECH_READY and pronunciation_allowed()),processing_location=speech_processing_location())
         if not SPEECH_READY or not pronunciation_allowed(): return error('발음 평가 서비스 준비 중입니다.',503)
         try:
@@ -5315,9 +5420,9 @@ def assess_pronunciation():
         c.execute('BEGIN IMMEDIATE')
         stamp=now().date().isoformat()
         c.execute('CREATE TABLE IF NOT EXISTS speech_daily(owner TEXT, day TEXT, uses INTEGER NOT NULL, PRIMARY KEY(owner,day))')
-        r=c.execute('SELECT uses FROM speech_daily WHERE owner=? AND day=?',(a['id'],stamp)).fetchone()
+        r=c.execute('SELECT uses FROM speech_daily WHERE owner=? AND day=?',(owner,stamp)).fetchone()
         if r and r['uses']>=5: return error('오늘의 발음 평가 5회를 모두 사용했습니다.',429)
-        c.execute('INSERT INTO speech_daily VALUES(?,?,1) ON CONFLICT(owner,day) DO UPDATE SET uses=uses+1',(a['id'],stamp));c.commit()
+        c.execute('INSERT INTO speech_daily VALUES(?,?,1) ON CONFLICT(owner,day) DO UPDATE SET uses=uses+1',(owner,stamp));c.commit()
     params={'ReferenceText':reference,'GradingSystem':'HundredMark','Granularity':'Phoneme','PhonemeAlphabet':'IPA','Dimension':'Comprehensive','EnableMiscue':True,'EnableProsodyAssessment':False}
     req=Request('https://'+SPEECH_REGION+'.stt.speech.microsoft.com/speech/recognition/conversation/cognitiveservices/v1?language=en-US&format=detailed',data=audio,headers={'Ocp-Apim-Subscription-Key':SPEECH_KEY,'Content-Type':'audio/wav; codecs=audio/pcm; samplerate=16000','Pronunciation-Assessment':base64.b64encode(json.dumps(params).encode()).decode(),'Accept':'application/json'},method='POST')
     try:
@@ -5742,6 +5847,8 @@ def admin_system_status():
     try:
         with db(DB) as c:
             incidents=[dict(r) for r in c.execute('SELECT endpoint,status,count,last_seen FROM system_incidents WHERE last_seen>=? ORDER BY last_seen DESC LIMIT 100',(time.time()-7*86400,))]
+            integrity=operational_integrity(c,now())
+            incident_count=c.execute('SELECT COALESCE(SUM(count),0) FROM system_incidents WHERE last_seen>=?',(time.time()-7*86400,)).fetchone()[0]
             bank_sync=c.execute('SELECT checked,mode,received,candidates,issued FROM bankapi_sync_state WHERE id=1').fetchone()
             unresolved=c.execute("SELECT COUNT(*) FROM pass_orders WHERE status IN ('processing','review')").fetchone()[0]
             failed=c.execute("SELECT COUNT(*) FROM notification_log WHERE state='failed_or_uncertain' AND claimed>=?",(time.time()-86400,)).fetchone()[0] if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='notification_log'").fetchone() else None
@@ -5752,7 +5859,7 @@ def admin_system_status():
         warning='critical' if used_percent is not None and used_percent>=95 else 'high' if used_percent is not None and used_percent>=85 else 'watch' if used_percent is not None and used_percent>=70 else 'normal'
         db_bytes=Path(DB).stat().st_size
         backup_bytes=sum(p.stat().st_size for p in backup_files(backup_directory()))
-        return jsonify(bankapi_sync=dict(bank_sync) if bank_sync else None,bankapi_auto_enabled=bank_auto_enabled(),disk={'total_bytes':usage.total,'used_bytes':usage.used,'free_bytes':usage.free,'used_percent':used_percent,'warning':warning,'database_bytes':db_bytes,'backup_bytes':backup_bytes},incidents=incidents,unresolved_payments=unresolved,failed_notifications=failed,latest_backup=latest,backup_configured=backup_enabled(),backup_stale=not latest or time.time()-latest>36*3600)
+        return jsonify(bankapi_sync=dict(bank_sync) if bank_sync else None,bankapi_auto_enabled=bank_auto_enabled(),disk={'total_bytes':usage.total,'used_bytes':usage.used,'free_bytes':usage.free,'used_percent':used_percent,'warning':warning,'database_bytes':db_bytes,'backup_bytes':backup_bytes},incidents=incidents,incident_count=incident_count,integrity=integrity,unresolved_payments=unresolved,failed_notifications=failed,latest_backup=latest,backup_configured=backup_enabled(),backup_stale=not latest or time.time()-latest>36*3600)
     except (sqlite3.Error,OSError,ValueError):
         return error('System status unavailable.',503)
 
