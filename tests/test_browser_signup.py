@@ -32,6 +32,44 @@ class BrowserSignup(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_payment_history_auto_refresh(self):
+        from studio_page import ROOT
+        source=(ROOT/'frontend/js/booking-and-account.js').read_text(encoding='utf-8')
+        loader='let passOrdersOwner=null'+source.split('let passOrdersOwner=null',1)[1].split('function weeklyDate',1)[0]
+        watcher='function pendingStudentPayment('+source.split('function pendingStudentPayment(',1)[1].split('setInterval(pollBankOrderPayment',1)[0]
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                page=browser.new_page()
+                page.set_content('<section id="student" class="hidden"></section>')
+                page.evaluate("""() => {
+                    window.$=s=>document.querySelector(s);
+                    window.student={id:'student-a',bank_test_allowed:false};
+                    window.admin=false; window.local=false;
+                    window.currentStudioView='profile'; window.bankOrderPollBusy=false;
+                    window.passOrders=[];window.draws=0;window.reads=0;
+                    window.renderProgressPasses=()=>{};window.renderDur=()=>{};
+                    window.summary=()=>{};window.renderPasses=()=>draws++;
+                    window.renderBankOrderReceived=()=>{};window.renderSlots=()=>{};
+                    window.nextOrders=[{id:'order-a',status:'bank_pending',cash_receipt:{status:'waiting_payment'}}];
+                    window.api=async path=>{if(path!=='student/passes')throw Error(path);reads++;return {orders:structuredClone(nextOrders),bank_test_allowed:false}};
+                }""")
+                page.add_script_tag(content=loader+watcher)
+                page.evaluate("()=>loadPasses()")
+                self.assertEqual(page.evaluate("()=>passOrders[0].status"),'bank_pending')
+                page.evaluate("()=>{nextOrders[0].status='paid';nextOrders[0].cash_receipt.status='queued';return pollStudentPaymentHistory()}")
+                self.assertEqual(page.evaluate("()=>passOrders[0].status"),'paid')
+                self.assertEqual(page.evaluate("()=>draws"),2)
+                page.evaluate("()=>pollStudentPaymentHistory()")
+                self.assertEqual(page.evaluate("()=>draws"),2)
+                page.evaluate("()=>{currentStudioView='passes';nextOrders[0].cash_receipt.status='ISSUED';return pollStudentPaymentHistory()}")
+                self.assertEqual(page.evaluate("()=>passOrders[0].cash_receipt.status"),'ISSUED')
+                self.assertEqual(page.evaluate("()=>draws"),3)
+                page.evaluate("()=>pollStudentPaymentHistory()")
+                self.assertEqual(page.evaluate("()=>reads"),4)
+            finally:
+                browser.close()
+
     def test_mobile_shortcut_visibility(self):
         from studio_page import ROOT
         source=(ROOT/'frontend/js/preferences-and-pwa.js').read_text(encoding='utf-8')
