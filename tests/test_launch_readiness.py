@@ -954,6 +954,22 @@ class LaunchReadiness(unittest.TestCase):
         self.assertNotIn('private teacher note', result.get_data(as_text=True))
         self.assertEqual(result.json['students'], [])
 
+    def test_workspace_excludes_unneeded_payloads_before_decoding(self):
+        s=self.studio
+        ident='workspace-filter-regression-invalid'
+        with s.db() as c:
+            c.execute("INSERT INTO studio_items(id,kind,owner,payload,created) VALUES(?,?,?,?,?)",
+                      (ident,'lesson_material','student_a','not-json',time.time()))
+        try:
+            for client in (self.member(),self.teacher()):
+                result=client.get('/api/studio/workspace')
+                self.assertEqual(result.status_code,200)
+                self.assertFalse(any(i['kind']=='lesson_material' for i in result.json['items']))
+                self.assertIn('no-store',result.headers.get('Cache-Control',''))
+        finally:
+            with s.db() as c:
+                c.execute('DELETE FROM studio_items WHERE id=?',(ident,))
+
     def test_note_and_recording_isolation(self):
         c = self.member()
         self.assertEqual(c.get('/api/studio/note-conversation?note_id=student_b-note').status_code, 404)
