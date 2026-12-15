@@ -11,6 +11,7 @@ from PIL import Image, ImageOps
 from urllib.request import Request, urlopen
 
 from flask import jsonify, request, Response
+from studio_markup import RichCleaner
 
 
 from datetime import date, timedelta
@@ -26,6 +27,13 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
             owner TEXT NOT NULL, day TEXT NOT NULL, original TEXT NOT NULL,
             corrected TEXT NOT NULL DEFAULT '', feedback TEXT NOT NULL DEFAULT '',
             updated TEXT NOT NULL, PRIMARY KEY(owner,day))""")
+        c.execute("""CREATE TABLE IF NOT EXISTS diary_rich_text (
+            owner TEXT NOT NULL, day TEXT NOT NULL, before_image TEXT NOT NULL,
+            after_image TEXT NOT NULL, PRIMARY KEY(owner,day))""")
+        c.execute("""CREATE TRIGGER IF NOT EXISTS diary_rich_entry_deleted
+            AFTER DELETE ON private_diary BEGIN
+            DELETE FROM diary_rich_text WHERE owner=OLD.owner AND day=OLD.day;
+            END""")
         c.execute("""CREATE TABLE IF NOT EXISTS diary_titles (
             owner TEXT NOT NULL, day TEXT NOT NULL, title TEXT NOT NULL,
             PRIMARY KEY(owner,day))""")
@@ -108,6 +116,23 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
             DELETE FROM private_diary WHERE owner=OLD.id;
             DELETE FROM diary_ai_usage WHERE owner=OLD.id;
             END""")
+
+    class DiaryRichCleaner(RichCleaner):
+        tags=RichCleaner.tags-{'img'}
+
+    def clean_diary_rich(value):
+        if not isinstance(value,list) or len(value)!=2 or any(not isinstance(v,str) or len(v)>32000 for v in value):
+            raise ValueError('일기 서식이 너무 길거나 올바르지 않아요.')
+        cleaned=[]
+        for v in value:
+            parser=DiaryRichCleaner()
+            parser.feed(v)
+            cleaned.append(parser.result())
+        return cleaned
+
+    def diary_rich(c,owner,day):
+        row=c.execute('SELECT before_image,after_image FROM diary_rich_text WHERE owner=? AND day=?',(owner,day)).fetchone()
+        return list(row) if row else None
 
     def ai_enabled():
         return bool(os.environ.get('DIARY_AI_APPROVED') == '1'
@@ -633,6 +658,7 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
                     item=dict(row)
                     topic=topic_for(c,item['day'])
                     custom=c.execute('SELECT title FROM diary_titles WHERE owner=? AND day=?',(owner,item['day'])).fetchone()
+                    item['rich']=diary_rich(c,owner,item['day'])
                     item['custom_title']=custom['title'] if custom else ''
                     item['topic_title']=item['custom_title'] or (topic['topic'] if topic else '')
                     item['recording_count']=c.execute('SELECT COUNT(*) FROM diary_recordings WHERE owner=? AND day=?',(owner,item['day'])).fetchone()[0]
@@ -691,6 +717,11 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
                 original = data.get('original')
                 if not isinstance(original, str) or not original.strip() or len(original)>1200:
                     return reply(400, error='일기를 1–1200자로 작성해 주세요.')
+                try:
+                    rich=clean_diary_rich(data['rich']) if 'rich' in data else None
+                except ValueError as exc:
+                    return reply(400,error=str(exc))
+                old_rich=diary_rich(c,owner,day)
                 old = c.execute('SELECT original FROM private_diary WHERE owner=? AND day=?', (owner, day)).fetchone()
                 if not old and c.execute('SELECT COUNT(*) FROM private_diary WHERE owner=?', (owner,)).fetchone()[0]>=366:
                     return reply(409, error='일기는 최대 366개까지 저장할 수 있습니다.')
@@ -705,12 +736,18 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
                     c.execute('INSERT INTO diary_titles(owner,day,title) VALUES(?,?,?) ON CONFLICT(owner,day) DO UPDATE SET title=excluded.title',(owner,day,title))
                 else:
                     c.execute('DELETE FROM diary_titles WHERE owner=? AND day=?',(owner,day))
+                if rich is not None:
+                    c.execute("""INSERT INTO diary_rich_text VALUES(?,?,?,?)
+                        ON CONFLICT(owner,day) DO UPDATE SET before_image=excluded.before_image,after_image=excluded.after_image""",(owner,day,*rich))
+                elif old and old['original']!=original:
+                    c.execute('DELETE FROM diary_rich_text WHERE owner=? AND day=?',(owner,day))
                 # A changed draft must be explicitly published again.
-                if not old or old['original']!=original or picture is not None or position_changed or title!=old_title:
+                if not old or old['original']!=original or picture is not None or position_changed or title!=old_title or (rich is not None and rich!=old_rich):
                     c.execute('DELETE FROM diary_sharing WHERE owner=? AND day=?',(owner,day))
                     c.execute('DELETE FROM diary_teacher_sharing WHERE owner=? AND day=?',(owner,day))
                 saved=dict(c.execute("SELECT d.day,d.original,d.corrected,d.feedback,d.updated,CASE WHEN EXISTS(SELECT 1 FROM diary_teacher_sharing ts WHERE ts.owner=d.owner AND ts.day=d.day) THEN 'teacher_only' WHEN s.visibility='public' THEN 'public' ELSE 'private' END AS visibility FROM private_diary d LEFT JOIN diary_sharing s ON s.owner=d.owner AND s.day=d.day WHERE d.owner=? AND d.day=?",(owner,day)).fetchone())
                 topic=topic_for(c,day)
+                saved['rich']=diary_rich(c,owner,day)
                 saved['custom_title']=title
                 saved['topic_title']=title or (topic['topic'] if topic else '')
                 if image_exists(c,'student',owner,day):
