@@ -9,6 +9,41 @@ from werkzeug.serving import make_server
 from playwright.sync_api import sync_playwright
 
 class BrowserSignup(unittest.TestCase):
+    def test_mobile_contact_button_does_not_cover_forms(self):
+        import re
+        from studio_page import load_studio_page
+        styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',load_studio_page()))
+        markup='''
+        <main class="wrap">
+          <section id="authPage"><input id="signupName" type="text"></section>
+          <section id="guestTrialPage" class="hidden"><input type="tel"></section>
+          <section id="account" class="hidden"><input id="otherField" type="text"></section>
+        </main>
+        <footer><div class="footer-bottom-row"><button id="contactCenterOpen" type="button">고객센터</button></div></footer>
+        '''
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                for width in (320,390,768,900):
+                    page=browser.new_page(viewport={'width':width,'height':640},has_touch=True)
+                    page.set_content(styles+markup)
+                    contact=page.locator('#contactCenterOpen')
+                    position=lambda:contact.evaluate('(el)=>getComputedStyle(el).position')
+                    self.assertEqual(position(),'static')
+                    page.locator('#signupName').focus()
+                    self.assertEqual(position(),'static')
+                    page.evaluate("""()=>{document.activeElement.blur();document.querySelector('#authPage').classList.add('hidden');document.querySelector('#guestTrialPage').classList.remove('hidden')}""")
+                    self.assertEqual(position(),'static')
+                    page.evaluate("""()=>{document.querySelector('#guestTrialPage').classList.add('hidden');document.querySelector('#account').classList.remove('hidden')}""")
+                    self.assertEqual(position(),'fixed')
+                    page.locator('#otherField').focus()
+                    self.assertEqual(position(),'static')
+                    page.locator('#otherField').blur()
+                    self.assertEqual(position(),'fixed')
+                    page.close()
+            finally:
+                browser.close()
+
     def test_contextual_studio_typography(self):
         import re
         from studio_page import ROOT,load_studio_page
