@@ -21,7 +21,7 @@
  async function loadSlots(findFirst=false){
   const request=++seq,d=chosen,slots=byId('homeSlots'),hint=byId('homeSlotHint'),title=byId('homeSlotTitle');
   if(!slots||!hint||!title)return;
-  const extra=label(d);title.textContent=dayLabel(d)+(extra?' · '+extra:'');slots.replaceChildren();hint.classList.remove('login-required');hint.textContent='예약 가능 시간 확인 중…';
+  title.textContent=dayLabel(d);slots.replaceChildren();hint.classList.remove('login-required');hint.textContent='예약 가능 시간 확인 중…';
   try{
    let result;
    if(callbacks.getSlots)result=await callbacks.getSlots(d,findFirst);
