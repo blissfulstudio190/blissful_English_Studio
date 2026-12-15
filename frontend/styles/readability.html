@@ -136,14 +136,21 @@
 </style>
 
 <style id="studio-page-title-typography">
-/* Page titles only: Korean Gowun Dodum, Latin Georgia; retain sans-serif UI controls. */
+/* Page-level titles only. The Latin-only Georgia face leaves Korean glyphs to Gowun Dodum.
+   Do not restyle cards, form labels, navigation buttons, authored text or printed documents. */
 @media screen{
- #passes #passPurchaseCard .pass-purchase-heading h1,
- :is(#cart,#checkout) .payment-page-heading h1,
- #authPage #authHeading,
- #guestTrialPage #guestTrialTitle{
+ main.wrap h1:not(:is(.rich-editor *,.rich-render *,.diary-rich-editor *,.study-certificate *,.receipt-preview-body *)),
+ main.wrap :is(.teacher-page-heading,.payment-page-heading,.pass-purchase-heading,.journal-heading,.community-page-heading,.student-directory-heading,.student-management-header,.calendar-main>.month) :is(h1,h2):not(:is(.rich-editor *,.rich-render *,.diary-rich-editor *)),
+ #about :is(#studioPrices,#studioLessons,#studioFaq)>h2,
+ #extras #withdrawnStudentsPane>h2,
+ #studentJournalPage .journal-heading h2,
+ #passes #passPurchaseCard .pass-purchase-heading h1{
+  --studio-font:var(--studio-display-font);
   font-family:var(--studio-display-font,"Gowun Dodum","Noto Sans KR",sans-serif)!important;
   font-weight:400!important;font-synthesis:none!important
+ }
+ main.wrap :is(.hero,.teacher-page-heading,.payment-page-heading,.pass-purchase-heading,.journal-heading,.community-page-heading,.student-directory-heading,.student-management-header) :is(h1,h2) > :is(span,b,strong):not(:is(.rich-editor *,.rich-render *,.diary-rich-editor *)){
+  font-family:inherit!important;font-weight:inherit!important;font-synthesis:none!important
  }
  #passes #passPurchaseCard .pass-purchase-heading h1{font-size:22px!important}
 }
