@@ -1056,3 +1056,25 @@ body :is(.rich-editor,.rich-render,.diary-rich-editor) :is(i,em){font-style:ital
  #adminStudentDirectory #adminStudentList .directory-contact{font-size:12px}
 }
 </style>
+
+<style id="studio-neutral-reading-surfaces">
+/* Neutral content canvas; keep navigation, pass colors, alerts and selection states distinct. */
+:root{--studio-page-bg:#fafafa;--studio-reading-surface:#fff;--studio-notice-bg:#f3f4f6;--studio-toolbar-bg:#f8f9fa;--studio-reader-bg:#f3f6f0;--studio-reading-ink:#1f2937;--studio-reading-border:#d1d5db;--studio-reading-accent:#79649f}
+@media screen{
+ body{background-color:var(--studio-page-bg);--paper:var(--studio-page-bg)}
+}
+:is(main,dialog) :is(input:not([type]),input[type=text],input[type=search],input[type=email],input[type=password],input[type=tel],input[type=number],input[type=date],input[type=time],textarea,select){background-color:var(--studio-reading-surface);color:var(--studio-reading-ink);border-color:var(--studio-reading-border)}
+:is(main,dialog) :is(.rich-editor,.diary-rich-editor){background-color:var(--studio-reading-surface);color:var(--studio-reading-ink);border-color:#9ca3af}
+:is(main,dialog) :is(input:not([type]),input[type=text],input[type=search],input[type=email],input[type=password],input[type=tel],input[type=number],input[type=date],input[type=time],textarea,select,.rich-editor,.diary-rich-editor):focus-visible{outline:2px solid var(--studio-reading-accent);outline-offset:1px}
+:is(main,dialog) :is(.rich-toolbar,.lesson-annotation-toolbar){background-color:var(--studio-toolbar-bg);border-color:var(--studio-reading-border)}
+#myLessons .lesson-note-inline{background-color:var(--studio-reading-surface);border-color:var(--studio-reading-border);color:var(--studio-reading-ink)}
+:is(#studentMaterialsPage,#adminAllNotesPage,#adminMaterialsPage) :is(.student-material-preview,.teacher-detail-pane,.teacher-list-pane,.student-material-list){background-color:var(--studio-reading-surface);border-color:var(--studio-reading-border)}
+:is(#lessonNoteDialog,#lessonNotesListDialog,#learningToolsDialog,#noteQuestionDialog,dialog.expandable-note-dialog){background-color:var(--studio-reading-surface);color:var(--studio-reading-ink)}
+#teacherReaderPage .reader-workspace{background-color:var(--studio-reading-surface);border-color:var(--studio-reading-border)}
+#teacherReaderPage :is(.reader-toolbar,.reader-paper-tools){background-color:var(--studio-toolbar-bg);border-color:var(--studio-reading-border)}
+#teacherReaderPage .reader-paper{background-color:var(--studio-reader-bg);color:var(--studio-reading-ink)}
+:is(main,dialog) .learning-selected-passage{background-color:var(--studio-reader-bg);color:var(--studio-reading-ink);border-color:#c5d6ba}
+:is(main,dialog) .read-aloud-passage{background-color:var(--studio-reader-bg);border-color:#c5d6ba;color:var(--studio-reading-ink)}
+:is(main,dialog) .learning-feedback:not(:empty){background-color:var(--studio-notice-bg);border-color:var(--studio-reading-border);color:var(--studio-reading-ink)}
+:is(#boardPosts,#adminBoardPosts,#dailyPosts,#sevenBeatitudesFeed) :is(.board-post,.daily-post,.diary-feed-post){background-color:var(--studio-reading-surface);border-color:var(--studio-reading-border)}
+</style>

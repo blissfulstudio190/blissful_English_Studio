@@ -482,22 +482,22 @@
  #studentJournalPage.diary-compact-dialog[aria-label='My Journal']{max-width:920px}
  #studentJournalPage .diary-date-row{justify-content:flex-start;gap:6px!important}
  #studentJournalPage .diary-date-row input{width:auto;max-width:100%;min-height:36px;color:#111827;border-color:#9ca3af;background:#fff;font-size:14px}
- #studentJournalPage.diary-compact-dialog .diary-topic-box{background:#f6f2fa;border:1px solid #d3c7e2;box-shadow:none;border-radius:10px;padding:10px 12px!important;margin:6px 0 10px!important;color:#1f2937;line-height:1.6}
+ #studentJournalPage.diary-compact-dialog .diary-topic-box{background:var(--studio-notice-bg,#f3f4f6);border:1px solid #d1d5db;box-shadow:none;border-radius:10px;padding:10px 12px!important;margin:6px 0 10px!important;color:#1f2937;line-height:1.6}
  #studentJournalPage.diary-compact-dialog .diary-topic-box .tiny{color:#374151;font-size:14px;line-height:1.6}
  #studentJournalPage.diary-compact-dialog .diary-title-field{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;margin:8px 0!important;font-size:15px;color:#111827}
  #studentJournalPage.diary-compact-dialog .diary-title-field input{width:100%!important;min-height:42px;padding:8px 11px!important;border:1px solid #9ca3af;border-radius:8px;color:#111827;background:#fff;font-size:16px;line-height:1.5}
  #studentJournalPage .diary-rich-wrap{gap:5px}
- #studentJournalPage .diary-rich-toolbar{background:#f7f5fa;border-color:#d1c8df;gap:4px;padding:5px 6px}
+ #studentJournalPage .diary-rich-toolbar{background:var(--studio-toolbar-bg,#f8f9fa);border-color:#d1d5db;gap:4px;padding:5px 6px}
  #studentJournalPage .diary-rich-toolbar :is(button,select){min-height:32px!important;height:32px!important;font-size:13px!important}
- #studentJournalPage .diary-rich-editor{min-height:clamp(140px,24dvh,220px);padding:14px 16px;border:1.5px solid #9ca3af;border-radius:10px;background:#fff;color:#111827;font-size:18px;line-height:1.75;letter-spacing:0}
+ #studentJournalPage .diary-rich-editor{min-height:clamp(140px,24dvh,220px);padding:14px 16px;border:1.5px solid #9ca3af;border-radius:10px;background:#fff;color:#1f2937;font-size:18px;line-height:1.75;letter-spacing:0}
  #studentJournalPage .diary-rich-tail{min-height:72px}
- #studentJournalPage :is(.diary-rich-editor,.diary-title-field input,.diary-date-row input):focus{outline:2px solid #927ab6;outline-offset:1px;border-color:#795ca7}
+ #studentJournalPage :is(.diary-rich-editor,.diary-title-field input,.diary-date-row input):focus{outline:2px solid #79649f;outline-offset:1px;border-color:#79649f}
  #studentJournalPage.diary-compact-dialog .diary-study-actions{gap:8px!important;margin:6px 0!important}
  #studentJournalPage.diary-compact-dialog .diary-study-actions button{min-height:36px!important;padding:6px 12px!important;font-size:13px!important}
- #studentJournalPage .diary-reading-section{background:#f8faf7;border:1px solid #d4dfce;border-radius:10px;padding:9px 12px}
- #studentJournalPage .diary-reading-section .diary-speech-compact :is(.read-aloud-passage,.learning-selected-passage){background:transparent;color:#111827;font-size:17px;line-height:1.75}
- #studentJournalPage.diary-compact-dialog .diary-corrected-card{background:#fff;border:1px solid #d8d2e1;border-radius:9px;padding:10px 12px!important;font-size:17px;line-height:1.75;color:#111827}
- #studentJournalPage.diary-compact-dialog .learning-feedback{font-size:15px;line-height:1.65;color:#1f2937}
+ #studentJournalPage .diary-reading-section{background:var(--studio-reader-bg,#f3f6f0);border:1px solid #c5d6ba;border-radius:10px;padding:9px 12px}
+ #studentJournalPage .diary-reading-section .diary-speech-compact :is(.read-aloud-passage,.learning-selected-passage){background:transparent;color:#1f2937;font-size:17px;line-height:1.75}
+ #studentJournalPage.diary-compact-dialog .diary-corrected-card{background:#fff;border:1px solid #d1d5db;border-radius:9px;padding:10px 12px!important;font-size:17px;line-height:1.75;color:#1f2937}
+ #studentJournalPage.diary-compact-dialog .learning-feedback{background:var(--studio-notice-bg,#f3f4f6);border-color:#d1d5db;font-size:15px;line-height:1.65;color:#1f2937}
  @media(max-width:480px){
   #studentJournalPage .diary-rich-editor{min-height:150px;padding:12px;font-size:18px}
   #studentJournalPage .diary-rich-tail{min-height:72px}
