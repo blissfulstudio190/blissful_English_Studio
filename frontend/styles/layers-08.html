@@ -946,3 +946,15 @@ dialog.expandable-note-dialog.note-fullscreen{width:100vw!important;max-width:10
 dialog.expandable-note-dialog.note-fullscreen textarea{min-height:calc(100dvh - 220px)!important}
 @media(max-width:600px){:is(#noteForm,#calendarNoteForm,#inlineNoteForm,#historicalNoteForm) .rich-editor{min-height:340px!important}dialog.expandable-note-dialog>.month h2{flex-basis:100%}}
 </style>
+
+<style id="learning-legible-typography">
+/* Keep brand headings, navigation, button geometry and booking layout unchanged. */
+:root{--studio-learning-font:Arial,"Noto Sans KR","Malgun Gothic",sans-serif}
+main input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=button]):not([type=submit]):not([type=reset]):not([type=file]),main textarea,dialog input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=button]):not([type=submit]):not([type=reset]):not([type=file]),dialog textarea{font-family:var(--studio-learning-font)}
+.learning-passage,.learning-feedback,.lesson-note-inline,.material-reading-text{font-family:var(--studio-learning-font);font-size:15px;line-height:1.65;overflow-wrap:anywhere}
+.material-reading-text{font-size:16px;line-height:1.7}
+.learning-practice .read-aloud-passage,.diary-reading-section .learning-selected-passage{font-family:Georgia,"Noto Sans KR","Malgun Gothic",serif;font-size:17px;line-height:1.7}
+.diary-compact-dialog .diary-rich-editor{font-family:var(--studio-learning-font);font-size:16px;line-height:1.6}
+.diary-compact-dialog .learning-feedback,.diary-compact-dialog .learning-passage{font-family:var(--studio-learning-font);font-size:15px;line-height:1.65}
+.diary-compact-dialog .diary-reading-section .read-aloud-passage,.diary-compact-dialog .diary-reading-section .learning-selected-passage{font-family:Georgia,"Noto Sans KR","Malgun Gothic",serif;font-size:17px;line-height:1.7}
+</style>
