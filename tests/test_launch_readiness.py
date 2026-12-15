@@ -70,7 +70,8 @@ class LaunchReadiness(unittest.TestCase):
         with s.db() as c:
             c.execute('INSERT INTO student_remember_sessions(digest,student_id,version,expires) VALUES(?,?,?,?)',(digest,'student_a',0,time.time()+3600))
         with member.session_transaction() as sess:
-            sess['remember_token']=token
+            sess.update(remember_token=token,remember_until=time.time()+3600,remember_duration=s.REMEMBER_SECONDS)
+            sess.permanent=True
         with patch.object(s,'throttled',return_value=False):
             bad=self.post(member,'/api/admin/login',{'password':'wrong','switch_student':True})
             self.assertEqual(bad.status_code,401)
