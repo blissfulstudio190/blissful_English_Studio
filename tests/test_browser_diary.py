@@ -26,7 +26,7 @@ class BrowserDiary(unittest.TestCase):
                       const d=opts.body?JSON.parse(opts.body):null;
                       requests.push(d);
                       if(url.includes('/api/student/diary/topic'))return {ok:true,json:async()=>({topic:{day:'2026-12-15',source:'teacher',topic:'What made you smile today?',hint:'오늘 미소 지은 일',example:'I met a friend today.'}})};
-                      if(d?.action==='save')items=[{day:d.day,original:d.original,corrected:'',feedback:'',visibility:'private',updated:'v1'}];
+                      if(d?.action==='save')items=[{day:d.day,original:d.original,custom_title:d.title||'',topic_title:d.title||'What made you smile today?',corrected:'',feedback:'',visibility:'private',updated:'v1'}];
                       if(d?.action==='publish'){items[0].visibility=d.visibility;return {ok:true,json:async()=>({ok:true})};}
                       if(d?.action==='correct'){items[0].corrected='I have a book.';items[0].feedback='have를 사용해요.';}
                       if(d?.action==='delete')items=[];
@@ -38,14 +38,19 @@ class BrowserDiary(unittest.TestCase):
                 bands=learning[learning.index('function pronunciationBand('):learning.index('function groupedPronunciationTips(')]
                 page.add_script_tag(content=bands)
                 page.add_script_tag(content=(ROOT/'frontend/js/student-diary.js').read_text())
-                page.get_by_role('button',name='My Diary',exact=True).click()
+                page.get_by_role('button',name='My Journal',exact=True).click()
                 editor=page.get_by_role('textbox',name='영어 일기')
                 expect(editor).to_be_visible()
                 expect(page.get_by_text('What made you smile today?',exact=True)).to_be_visible()
                 expect(page.get_by_text('I met a friend today.',exact=True)).to_be_visible()
+                expect(page.locator('.diary-reading-section')).to_be_visible()
+                expect(page.locator('.diary-shadowing-section')).to_be_visible()
+                page.get_by_role('textbox',name='Title (Topic)').fill('A happy moment')
                 editor.fill('I has a book.')
+                self.assertEqual(page.evaluate('practiceCalls.at(-1)[1]'),'I has a book.')
                 expect(page.get_by_text('자동 저장됨',exact=True)).to_be_visible()
                 self.assertEqual(page.evaluate('items[0].original'),'I has a book.')
+                self.assertEqual(page.evaluate('items[0].custom_title'),'A happy moment')
                 self.assertEqual(page.evaluate('items[0].visibility'),'private')
                 expect(page.get_by_role('button',name='AI 교정')).to_be_enabled()
                 page.get_by_role('button',name='AI 교정').click()
@@ -55,15 +60,25 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.get_by_role('heading',name='After Edit')).to_be_visible()
                 expect(page.get_by_role('button',name='Dictation',exact=True)).to_have_count(0)
                 expect(page.locator('.diary-shadowing-section')).to_be_visible()
-                self.assertEqual(page.evaluate('practiceCalls[0][1]'),'I have a book.')
-                self.assertEqual(page.evaluate('practiceCalls[0][4]'),True)
-                self.assertEqual(page.evaluate('practiceCalls[0][7]'),True)
+                self.assertEqual(page.evaluate('practiceCalls.at(-1)[1]'),'I have a book.')
+                self.assertEqual(page.evaluate('practiceCalls.at(-1)[4]'),True)
+                self.assertEqual(page.evaluate('practiceCalls.at(-1)[7]'),True)
                 page.get_by_role('button',name='Publish',exact=True).click()
                 page.get_by_role('button',name='Members only',exact=True).click()
                 page.get_by_role('button',name='확인',exact=True).click()
                 expect(page.locator('.diary-publish-row')).to_contain_text('Members only')
+                page.get_by_role('button',name='Counting My Blessings...',exact=False).click()
+                expect(page.get_by_text('일기 기록',exact=True)).to_be_visible()
+                expect(page.get_by_text('2026-12-15 - A happy moment',exact=True)).to_be_visible()
+                page.get_by_role('button',name='Search journal',exact=True).first.click()
+                page.get_by_role('searchbox',name='일기 검색 (상단)').fill('not found')
+                expect(page.get_by_text('검색 결과가 없어요.',exact=True)).to_be_visible()
+                page.get_by_role('button',name='Search journal',exact=True).last.click()
+                expect(page.get_by_role('searchbox',name='일기 검색 (하단)')).to_have_value('not found')
+                page.get_by_role('searchbox',name='일기 검색 (하단)').fill('happy')
+                expect(page.get_by_text('2026-12-15 - A happy moment',exact=True)).to_be_visible()
                 page.evaluate("owner='';student=null;document.getElementById('studentReaderOpen').hidden=true")
-                expect(page.get_by_role('button',name='My Diary',exact=True)).to_be_hidden()
+                expect(page.get_by_role('button',name='My Journal',exact=True)).to_be_hidden()
                 expect(editor).to_have_count(0)
                 self.assertEqual(errors,[])
             finally:
