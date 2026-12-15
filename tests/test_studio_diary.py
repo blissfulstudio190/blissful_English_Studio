@@ -160,7 +160,7 @@ class DiaryTests(unittest.TestCase):
         member=self.client.get(feed,headers={'X-Test-Member':'alice'}).json['items']
         self.assertEqual({x['corrected'] for x in member},{'After edit public','After edit members'})
         for item in member:
-            self.assertEqual(set(item),{'day','corrected','visibility','shared_at','display_name','topic_title'})
+            self.assertEqual(set(item),{'day','corrected','visibility','shared_at','display_name','topic_title','post_key'})
         self.assertEqual(self.post(action='save',original='Before edit public revised',visibility='public',share_consent=True).status_code,200)
         self.assertEqual(self.client.get(feed).json['items'],[])
         with self.db() as c:
@@ -190,6 +190,24 @@ class DiaryTests(unittest.TestCase):
             c.execute("UPDATE students SET english_middle_initial='HJ' WHERE id='alice'")
         self.assertEqual(label(),'Emma HJ K')
         self.assertNotIn('owner',self.client.get(feed).json['items'][0])
+
+    def test_member_comments_respect_post_visibility(self):
+        self.post(action='save',original='Draft',visibility='member_only',share_consent=True)
+        with self.db() as c:
+            c.execute("UPDATE private_diary SET corrected='Edited diary' WHERE owner='alice'")
+        headers={'X-Test-Member':'bob'}
+        key=self.client.get('/api/diary/community',headers=headers).json['items'][0]['post_key']
+        path='/api/diary/community/comments'
+        self.assertEqual(self.client.get(path+'?post='+key).status_code,404)
+        self.assertEqual(self.client.post(path,json={'post':key,'text':'Nice!'}).status_code,403)
+        response=self.client.post(path,json={'post':key,'text':'Nice!'},headers=headers)
+        self.assertEqual(response.status_code,200)
+        comment=response.json['comments'][0]
+        self.assertTrue(comment['can_delete'])
+        self.assertEqual(self.client.post(path,json={'post':key,'action':'delete','id':comment['id']},headers={'X-Test-Member':'alice'}).status_code,403)
+        self.assertEqual(self.client.get(path+'?post='+key,headers=headers).json['comments'][0]['text'],'Nice!')
+        self.post(action='save',original='Draft',visibility='private')
+        self.assertEqual(self.client.get(path+'?post='+key,headers=headers).status_code,404)
 
     def test_save_and_delete(self):
         self.post(action='save',original='Hello')
