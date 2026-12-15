@@ -24,7 +24,7 @@
  function editor(day){
   stop();const e=++epoch;dirty=false;dialog.replaceChildren();
   const row=items.find(x=>x.day===day);
-  const header=node('div','','month');header.append(node('h2','My Diary'),b('닫기',()=>{if(!dirty||confirm('저장하지 않은 변경사항을 버릴까요?'))dialog.close()}));dialog.append(header,node('p','나의 일기는 기본 비공개입니다.','tiny'));
+  const header=node('div','','month');header.append(node('h2','My Diary'),b('닫기',()=>{if(!dirty||confirm('저장하지 않은 변경사항을 버릴까요?'))dialog.close()}));dialog.append(header,node('p','저장하기 전에 공개 범위를 선택할 수 있어요.','tiny'));
   const date=node('input');date.type='date';date.max=today;date.value=day;date.setAttribute('aria-label','일기 날짜');
   const archive=node('select');archive.setAttribute('aria-label','저장된 일기');const placeholder=node('option','저장된 일기 선택');placeholder.value='';archive.append(placeholder);for(const item of items){const o=node('option',item.day);o.value=item.day;archive.append(o)}archive.value=row?day:'';
   function select(d){if(!d)return;if(dirty&&!confirm('저장하지 않은 변경사항을 버릴까요?')){date.value=day;archive.value=row?day:'';return}editor(d)}
@@ -35,7 +35,7 @@
    if(!current(e))return;if(!t){topicBox.replaceChildren(node('p','아직 등록된 주제가 없어요. 자유롭게 일기를 써 보세요.','tiny'));return}topicBox.replaceChildren(node('h3',t.topic));if(t.hint)topicBox.append(node('p',t.hint,'tiny'));topicBox.append(node('p',t.example));
   }).catch(()=>{if(current(e))topicBox.replaceChildren(node('p','주제를 불러오지 못했어요. 자유롭게 일기를 작성해 주세요.','tiny'))});
   const input=node('textarea');input.rows=6;input.maxLength=1200;input.value=row?.original||'';input.placeholder='';input.setAttribute('aria-label','영어 일기');
-  const visibility=node('select');visibility.setAttribute('aria-label','일기 공개 범위');for(const [value,label] of [['private','Private'],['member_only','Member only'],['public','Public']]){const o=node('option',label);o.value=value;visibility.append(o)}visibility.value=row?.visibility||'private';
+  const visibility=node('select');visibility.setAttribute('aria-label','일기 공개 범위');for(const [value,label] of [['private','Private'],['member_only','Member only'],['public','Public']]){const o=node('option',label);o.value=value;visibility.append(o)}visibility.value=row?(row.visibility||'private'):'public';
   const visibilityNote=node('p','','tiny');const visLabel=node('label','Visibility');visLabel.append(visibility);
   function updateVisibility(){visibilityNote.textContent=visibility.value==='public'?'저장하면 7 Days Beatitudes에서 누구나 원문을 볼 수 있어요.':visibility.value==='member_only'?'저장하면 7 Days Beatitudes에서 회원만 원문을 볼 수 있어요.':'나만 볼 수 있어요.'}
   const status=node('p','','message');status.setAttribute('role','status');
@@ -50,7 +50,7 @@
   const practice=b('Shadowing',()=>{const text=row?.corrected||row?.original;if(!text||dirty)return;clear();dialog.close();openPractice('My Diary · Shadowing · '+day,text,[],false,true,null,null,true)});
   const del=b('삭제',()=>{if(!confirm('이 날짜의 일기를 삭제할까요?'))return;run(async()=>{await call({action:'delete',day});if(!current(e))return;dirty=false;await reload()})});
   function paint(){if(busy)return;save.disabled=!input.value.trim()||!dirty;correct.disabled=!enabled||!row||dirty||!!row.corrected;practice.disabled=!row||dirty;del.disabled=!row;corrected.hidden=feedback.hidden=dirty||!row?.corrected}
-  function changed(){dirty=input.value!==(row?.original||'')||visibility.value!==(row?.visibility||'private');updateVisibility();paint()}input.oninput=changed;visibility.onchange=changed;updateVisibility();
+  function changed(){dirty=input.value!==(row?.original||'')||visibility.value!==(row?(row.visibility||'private'):'public');updateVisibility();paint()}input.oninput=changed;visibility.onchange=changed;updateVisibility();
   actions.append(save,correct,practice,del);dialog.append(input,visLabel,visibilityNote,actions,status,corrected,feedback);if(!enabled)dialog.append(node('p','AI 교정은 준비 중입니다. 저장한 원문으로 Shadowing 연습을 할 수 있어요.','tiny'));paint();
  }
  const dashboard=document.getElementById('dashboard'),teacherPage=document.getElementById('teacher');
