@@ -54,6 +54,7 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
             owner TEXT NOT NULL, day TEXT NOT NULL, text_hash TEXT NOT NULL,
             corrected TEXT NOT NULL, feedback TEXT NOT NULL, saved_at TEXT NOT NULL,
             PRIMARY KEY(owner,day,text_hash))""")
+        c.execute("CREATE INDEX IF NOT EXISTS diary_correction_cache_lookup ON diary_correction_cache(owner,text_hash)")
         c.execute("""CREATE TRIGGER IF NOT EXISTS diary_correction_cache_entry_deleted
             AFTER DELETE ON private_diary BEGIN
             DELETE FROM diary_correction_cache WHERE owner=OLD.owner AND day=OLD.day;
@@ -159,7 +160,8 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
             return row
         key = hashlib.sha256(original.encode('utf-8')).hexdigest()
         return c.execute("""SELECT corrected,feedback FROM diary_correction_cache
-            WHERE owner=? AND day=? AND text_hash=?""",(owner,day,key)).fetchone()
+            WHERE owner=? AND text_hash=? ORDER BY (day=?) DESC,saved_at DESC LIMIT 1""",
+            (owner,key,day)).fetchone()
 
     class DiaryRichCleaner(RichCleaner):
         tags=RichCleaner.tags-{'img'}
