@@ -49,8 +49,11 @@ class StudentCalendarTests(unittest.TestCase):
         self.assertEqual(r.status_code,200)
         self.assertIn('text/calendar',r.content_type)
         self.assertIn('SEQUENCE:2',r.get_data(as_text=True))
-        self.assertIn('DTSTART:20261216T000000Z',r.get_data(as_text=True))
-        self.assertNotIn('DTSTART:20261216T040000Z',r.get_data(as_text=True))
+        self.assertIn('DTSTART;TZID=Asia/Seoul:20261216T090000',r.get_data(as_text=True))
+        self.assertIn('DTEND;TZID=Asia/Seoul:20261216T100000',r.get_data(as_text=True))
+        self.assertIn('TZID:Asia/Seoul',r.get_data(as_text=True))
+        self.assertIn('TZOFFSETTO:+0900',r.get_data(as_text=True))
+        self.assertNotIn('DTSTART;TZID=Asia/Seoul:20261216T130000',r.get_data(as_text=True))
         self.assertIsNotNone(self.conn.execute('SELECT last_fetched FROM student_calendar_subscriptions').fetchone()[0])
 
     def test_cancellation_and_revoke(self):
