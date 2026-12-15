@@ -34,7 +34,7 @@ const attempts=startup?2:1;
 for(let attempt=0;attempt<attempts;attempt++){
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),startup?5000:isRead?60000:120000);
  try{
-  let res=await fetch('/api/'+path,{method:verb,headers:{'Content-Type':'application/json','X-Booking-Request':'1'},signal:controller.signal,credentials:'same-origin',...(isRead&&['config','policies','student/me'].includes(path)?{cache:'no-store'}:{}),...(data?{body:JSON.stringify(data)}:{})});
+  let res=await fetch('/api/'+path,{method:verb,headers:{'Content-Type':'application/json','X-Booking-Request':'1'},signal:controller.signal,credentials:'same-origin',...(isRead&&['config','policies','student/me','student/passes'].includes(path)?{cache:'no-store'}:{}),...(data?{body:JSON.stringify(data)}:{})});
   if(startup&&attempt+1<attempts&&[408,500,502,503,504].includes(res.status)){await new Promise(resolve=>setTimeout(resolve,700));continue}
   let obj;try{obj=await res.json()}catch(e){if(controller.signal.aborted)throw e;let err=Error('서버 응답을 읽을 수 없습니다 (HTTP '+res.status+'). '+(isRead?'잠시 후 다시 시도해 주세요.':'다시 요청하기 전에 처리 내역을 확인해 주세요.'));err.httpStatus=res.status;throw err}
   if(!res.ok){let err=Error(obj?.error||'요청을 처리하지 못했습니다.');err.response=obj;err.httpStatus=res.status;if(student&&![ 'student/me','student/login','student/register','student/logout'].includes(path)&&[401,403].includes(res.status))checkStudentSession();throw err}return obj
@@ -110,13 +110,14 @@ const expiryMillis=r=>r.expires_at==null?Infinity:Number(r.expires_at)*(Number(r
 function allOrders(){try{return JSON.parse(previewStore.getItem('blissful-pass-orders-v1')||'[]')}catch{return []}}
 function saveOrders(r){previewStore.setItem('blissful-pass-orders-v1',JSON.stringify(r))}
 function balance(n){return passOrders.filter(r=>Number(r.duration)===Number(n)&&activePass(r)).reduce((a,r)=>a+Number(r.remaining),0)}
-let passOrdersOwner=null;
+let passOrdersOwner=null,passLoadSequence=0,passAppliedSequence=0;
 async function loadPasses(onlyBankOrder=false){
  if(!student)return;
- const id=student.id,quiet=onlyBankOrder===true,watched=quiet?receivedBankReference()?.id:null;
+ const id=student.id,quiet=onlyBankOrder===true,watch=onlyBankOrder==='watch',watched=quiet?receivedBankReference()?.id:null,sequence=++passLoadSequence;
  if(quiet&&!watched)return;
  const result=local?{orders:allOrders().filter(r=>r.student_id===id)}:await api('student/passes');
- if(student?.id!==id)return;
+ if(student?.id!==id||sequence<passAppliedSequence||(watch&&admin))return;
+ if(watch&&passOrdersOwner===id&&student.bank_test_allowed===(result.bank_test_allowed===true)&&JSON.stringify(passOrders)===JSON.stringify(result.orders)){passAppliedSequence=sequence;return;}
  if(quiet){
   if(admin||currentStudioView!=='orderReceived'||receivedBankReference()?.id!==watched)return;
   const previous=(passOrdersOwner===id?passOrders.find(o=>o.id===watched):null)||(receivedBankOrder?.owner===id&&receivedBankOrder.id===watched?receivedBankOrder:null);
@@ -126,7 +127,7 @@ async function loadPasses(onlyBankOrder=false){
   const keys=['status','bank_depositor','bank_auto','created','amount','duration','quantity','paid_at'];
   if(previous&&keys.every(k=>previous[k]===next[k])&&$('#orderReceived')?.dataset.bankOrderLate===String(late))return;
  }
- student.bank_test_allowed=result.bank_test_allowed===true;passOrders=result.orders;passOrdersOwner=id;
+ passAppliedSequence=sequence;student.bank_test_allowed=result.bank_test_allowed===true;passOrders=result.orders;passOrdersOwner=id;
  renderProgressPasses();renderDur();summary();renderPasses();
  if(currentStudioView==='orderReceived')renderBankOrderReceived();
  if(!$('#student').classList.contains('hidden'))renderSlots();
@@ -439,7 +440,7 @@ function renderBankOrderReceived(){
 let bankOrderPollBusy=false;
 let bankOrderPollFailures=0,bankOrderPollRetryAt=0;
 async function pollBankOrderPayment(){
- if(bankOrderPollBusy||local||!student||admin||document.hidden||currentStudioView!=='orderReceived'||Date.now()<bankOrderPollRetryAt)return;
+ if(bankOrderPollBusy||studentPaymentWatchBusy||local||!student||admin||document.hidden||currentStudioView!=='orderReceived'||Date.now()<bankOrderPollRetryAt)return;
  const owner=student.id,ref=receivedBankReference(),order=ref&&((passOrdersOwner===owner?passOrders.find(o=>o.id===ref.id):null)||(receivedBankOrder?.owner===owner&&receivedBankOrder.id===ref.id?receivedBankOrder:null));
  if(!ref?.id||(order&&order.status!=='bank_pending'))return;
  const valid=()=>student?.id===owner&&!admin&&currentStudioView==='orderReceived'&&receivedBankReference()?.id===ref.id;
@@ -454,9 +455,25 @@ async function pollBankOrderPayment(){
  }catch(_){bankOrderPollFailures++;bankOrderPollRetryAt=Date.now()+Math.min(30000,2000*Math.pow(2,Math.min(4,bankOrderPollFailures)));}
  finally{bankOrderPollBusy=false}
 }
+function pendingStudentPayment(order){
+ return ['bank_pending','refund_pending'].includes(order.status)||['waiting_payment','queued','submitting','PENDING'].includes(order.cash_receipt?.status);
+}
+let studentPaymentWatchBusy=false,studentPaymentWatchRetryAt=0,studentPaymentWatchOwner=null,studentPaymentWatchFailures=0;
+async function pollStudentPaymentHistory(){
+ if(local||!student||admin||document.hidden||studentPaymentWatchBusy||bankOrderPollBusy||passOrdersOwner!==student.id)return;
+ const owner=student.id;
+ if(studentPaymentWatchOwner!==owner){studentPaymentWatchOwner=owner;studentPaymentWatchRetryAt=0;studentPaymentWatchFailures=0;}
+ if(Date.now()<studentPaymentWatchRetryAt||!passOrders.some(pendingStudentPayment))return;
+ studentPaymentWatchBusy=true;
+ try{await loadPasses('watch');if(student?.id===owner){studentPaymentWatchFailures=0;studentPaymentWatchRetryAt=0;}}
+ catch(_){if(student?.id===owner){studentPaymentWatchFailures++;studentPaymentWatchRetryAt=Date.now()+Math.min(30000,5000*Math.pow(2,Math.min(3,studentPaymentWatchFailures)));}}
+ finally{studentPaymentWatchBusy=false;}
+}
 setInterval(pollBankOrderPayment,2000);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)void pollBankOrderPayment()});
-window.addEventListener('focus',()=>void pollBankOrderPayment());
+setInterval(pollStudentPaymentHistory,5000);
+function refreshVisiblePaymentStatus(){if(document.hidden)return;void pollBankOrderPayment();void pollStudentPaymentHistory();}
+document.addEventListener('visibilitychange',refreshVisiblePaymentStatus);
+window.addEventListener('focus',refreshVisiblePaymentStatus);
 function itemPrice(item){return item.bankTest?1:item.q===1?24000:bundlePrices[item.n][item.q]}
 function itemName(item){return item.bankTest?'1원 테스트 수강권 ('+item.n+'분 × '+item.q+'회)':item.q===1?'50분 체험 수업':item.n+'분 영어회화 '+item.q+'회권'}
 function itemLine(target,item){
