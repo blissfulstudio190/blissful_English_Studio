@@ -104,7 +104,7 @@
   const status=node('p','','message');status.setAttribute('role','status');
   const corrected=node('div','','learning-passage');corrected.append(node('h3','After Edit'));const correctedText=node('div');renderIllustrated(correctedText,row?.corrected||'',row?.image_url,row?.image_position,'일기 사진');corrected.append(correctedText);
   const feedback=node('div','','learning-feedback');feedback.append(node('h3','Learning Points'));const explanation=node('p',row?.feedback||'');explanation.style.whiteSpace='pre-wrap';feedback.append(explanation);
-  const actions=node('div','','board-actions'),studyActions=node('div','','board-actions');
+  const actions=node('div','','board-actions'),studyActions=node('div','','board-actions diary-study-actions');
   let busy=false;
   const run=async fn=>{if(busy||!current(e))return;busy=true;for(const x of [...actions.querySelectorAll('button'),...studyActions.querySelectorAll('button'),...visLabel.querySelectorAll('button'),publish])x.disabled=true;input.disabled=date.disabled=archive.disabled=visibility.disabled=true;picture.disable(true);try{await fn()}catch(err){if(current(e))status.textContent=err.message}finally{if(current(e)){busy=false;for(const x of [...actions.querySelectorAll('button'),...studyActions.querySelectorAll('button'),...visLabel.querySelectorAll('button'),publish])x.disabled=false;input.disabled=date.disabled=archive.disabled=visibility.disabled=false;picture.disable(false);paint()}}};
   const reload=async()=>{const data=await call();if(!current(e))return;items=data.items;enabled=data.ai_enabled;editor(day)};
@@ -176,6 +176,8 @@
  .diary-compact-dialog .card,.diary-compact-dialog .learning-passage,.diary-compact-dialog .learning-feedback{padding:10px;margin:6px 0}
  .diary-compact-dialog textarea{min-height:0;line-height:1.55;padding:8px}
  .diary-compact-dialog .board-actions{gap:6px;margin:6px 0}
+ .diary-compact-dialog .diary-study-actions{display:flex!important;justify-content:flex-end;align-items:center;flex-wrap:wrap;gap:4px!important;margin:3px 0!important;padding:0!important}
+ .diary-compact-dialog .diary-study-actions button{flex:0 0 auto!important;width:auto!important;min-width:0!important;min-height:32px!important;height:auto!important;padding:5px 10px!important;margin:0!important;font-size:12px!important;line-height:1.3!important}
  .diary-compact-dialog button{padding:6px 11px}
  .diary-compact-dialog label{margin:5px 0}
  .diary-compact-dialog input,.diary-compact-dialog select{padding:6px 8px}
