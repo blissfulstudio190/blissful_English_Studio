@@ -26,8 +26,8 @@ class DiaryTests(unittest.TestCase):
                 c.close()
         self.db = db
         with db() as c:
-            c.execute('CREATE TABLE students(id TEXT PRIMARY KEY)')
-            c.executemany('INSERT INTO students VALUES(?)',[('alice',),('bob',)])
+            c.execute('CREATE TABLE students(id TEXT PRIMARY KEY,english_first_name TEXT,english_last_name TEXT,english_middle_initial TEXT)')
+            c.executemany('INSERT INTO students(id) VALUES(?)',[('alice',),('bob',)])
         app = Flask(__name__)
         app.testing = True
         register_diary(app,db,lambda: request.headers.get('X-Test-Member'),lambda: datetime(2026,12,15,12), teacher_allowed=lambda: request.headers.get('X-Test-Teacher')=='1')
@@ -160,7 +160,7 @@ class DiaryTests(unittest.TestCase):
         member=self.client.get(feed,headers={'X-Test-Member':'alice'}).json['items']
         self.assertEqual({x['corrected'] for x in member},{'After edit public','After edit members'})
         for item in member:
-            self.assertEqual(set(item),{'day','corrected','visibility','shared_at'})
+            self.assertEqual(set(item),{'day','corrected','visibility','shared_at','display_name','topic_title'})
         self.assertEqual(self.post(action='save',original='Before edit public revised',visibility='public',share_consent=True).status_code,200)
         self.assertEqual(self.client.get(feed).json['items'],[])
         with self.db() as c:
@@ -170,6 +170,26 @@ class DiaryTests(unittest.TestCase):
         self.assertEqual(self.client.get(feed).json['items'],[])
         self.assertEqual(self.post('bob',action='delete').status_code,200)
         self.assertEqual(self.client.get(feed,headers={'X-Test-Member':'alice'}).json['items'],[])
+
+    def test_shared_diary_name_collision_rules(self):
+        with self.db() as c:
+            c.execute("UPDATE students SET english_first_name='Emma',english_last_name='Kim' WHERE id='alice'")
+            c.execute("UPDATE students SET english_first_name='Grace',english_last_name='Lee' WHERE id='bob'")
+        self.post(action='save',original='Private draft',visibility='public',share_consent=True)
+        with self.db() as c:
+            c.execute("UPDATE private_diary SET corrected='Edited text' WHERE owner='alice'")
+        feed='/api/diary/community'
+        def label():
+            return self.client.get(feed).json['items'][0]['display_name']
+        self.assertEqual(label(),'Emma')
+        with self.db() as c:
+            c.execute("UPDATE students SET english_first_name='emma',english_last_name='Lee' WHERE id='bob'")
+        self.assertEqual(label(),'Emma K')
+        with self.db() as c:
+            c.execute("UPDATE students SET english_last_name='Kang' WHERE id='bob'")
+            c.execute("UPDATE students SET english_middle_initial='HJ' WHERE id='alice'")
+        self.assertEqual(label(),'Emma HJ K')
+        self.assertNotIn('owner',self.client.get(feed).json['items'][0])
 
     def test_save_and_delete(self):
         self.post(action='save',original='Hello')
