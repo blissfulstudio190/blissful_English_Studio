@@ -19,8 +19,8 @@ class BrowserDiary(unittest.TestCase):
                     let local=false, student={id:'alice'},config={review:false},currentStudioView='myLessons';
                     let owner='student:alice',items=[],practiceCalls=[],requests=[];
                     const qaIdentity=()=>owner;
-                    const openPractice=(...args)=>practiceCalls.push(args);
-                    const openReadAloud=()=>{};
+                    const openPractice=(...args)=>{practiceCalls.push(args);args[5].append(document.createTextNode('Shadowing controls'))};
+                    const openReadAloud=(title,text,parent)=>{parent.append(document.createTextNode('Reader controls'))};
                     const disposeInlineStudy=()=>{};
                     window.fetch=async(url,opts={})=>{
                       const d=opts.body?JSON.parse(opts.body):null;
@@ -44,6 +44,9 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.get_by_text('What made you smile today?',exact=True)).to_be_visible()
                 expect(page.get_by_text('I met a friend today.',exact=True)).to_be_visible()
                 editor.fill('I has a book.')
+                expect(page.get_by_text('자동 저장됨',exact=True)).to_be_visible()
+                self.assertEqual(page.evaluate('items[0].original'),'I has a book.')
+                self.assertEqual(page.evaluate('items[0].visibility'),'private')
                 expect(page.get_by_role('button',name='AI 교정')).to_be_enabled()
                 page.get_by_role('button',name='AI 교정').click()
                 expect(page.get_by_text('I have a book.',exact=True)).to_be_visible()
