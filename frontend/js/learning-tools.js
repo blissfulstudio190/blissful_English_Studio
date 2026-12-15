@@ -201,7 +201,7 @@ function speechControlIcon(kind,label,action,showLabel=false){
 function openReadAloud(title,text,inlineParent=null,richSource=null){
  text=String(text||'');if(!text.trim())return;
  const inline=!!inlineParent,epoch=inline?learningEpoch:learningOpen(title,'readaloud'),identity=qaIdentity();let dead=false,player=null;
- const diaryReader=title.startsWith('My Diary · Reader · ');const panel=make('div','learning-practice'+(inline?' inline-study read-inline':'')+(diaryReader?' diary-speech-compact':'')),controls=make('div','read-aloud-settings'),actions=make('div','learning-actions'),status=make('p','message');
+ const diaryReader=title.startsWith('My Journal · Reader · ');const panel=make('div','learning-practice'+(inline?' inline-study read-inline':'')+(diaryReader?' diary-speech-compact':'')),controls=make('div','read-aloud-settings'),actions=make('div','learning-actions'),status=make('p','message');
  const source=richSource||make('p','read-aloud-passage',text),speed=make('select'),voice=make('select'),volume=make('input');
  for(const rate of [.5,.75,.85,1,1.25,1.5]){const o=make('option','',rate+'×');o.value=String(rate);speed.append(o)}speed.value='1';volume.type='range';volume.min=0;volume.max=100;volume.value=80;
  for(const [label,el] of [['속도',speed],['음성',voice],['음량',volume]]){const l=make('label','',label);l.append(el);if(el!==voice||!student||student.guest_trial||config.review)controls.append(l)}
