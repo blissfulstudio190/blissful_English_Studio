@@ -84,7 +84,8 @@
     if(i&&dp[i][j]===dp[i-1][j]+1){changes.push(['missing','',a[i-1]]);i--;continue}
     changes.push(['extra',v[j-1],'']);j--;
    }
-   result.replaceChildren(node('h3','Take a closer look'));
+   const band=pronunciationBand(Math.max(0,Math.round(100*(1-dp[a.length][v.length]/a.length))));
+   result.replaceChildren(node('h3',pronunciationComments[band][0]));
    if(!changes.length)result.append(node('p','잘 들으셨어요! 들은 단어를 모두 옮겨 적었어요.'));
    else{
     const list=node('ul');
