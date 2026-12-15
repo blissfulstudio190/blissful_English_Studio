@@ -22,7 +22,7 @@ from collections import defaultdict, deque
 from datetime import datetime, date, timedelta, timezone
 from zoneinfo import ZoneInfo
 from contextlib import contextmanager, closing
-import tempfile, shutil, fcntl
+import tempfile, shutil, fcntl, threading
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError
 from flask import Flask, request, jsonify, redirect, send_from_directory, session, has_request_context, Response, abort
@@ -364,6 +364,8 @@ if STAGING and REVIEW_MODE and os.environ.get('PREPARE_PRODUCTION_DB')=='1':
 def init_calendar_outbox():
     with db(DB) as c:
         c.execute("CREATE TABLE IF NOT EXISTS calendar_outbox(booking_id TEXT PRIMARY KEY, revision INTEGER NOT NULL DEFAULT 1, synced INTEGER NOT NULL DEFAULT 0, touched REAL NOT NULL, error TEXT NOT NULL DEFAULT '')")
+        if 'last_synced' not in {r['name'] for r in c.execute('PRAGMA table_info(calendar_outbox)')}:
+            c.execute('ALTER TABLE calendar_outbox ADD COLUMN last_synced REAL')
         c.executescript("""
         CREATE TRIGGER IF NOT EXISTS calendar_queue_insert AFTER INSERT ON bookings WHEN NEW.student_id IS NOT NULL AND NEW.status IN ('paid','demo') BEGIN
           INSERT INTO calendar_outbox(booking_id,touched) VALUES(NEW.id,(julianday('now')-2440587.5)*86400) ON CONFLICT(booking_id) DO UPDATE SET revision=revision+1,touched=excluded.touched,error='';
@@ -847,7 +849,7 @@ def protect_posts():
     # Content Studio is retired. Keep existing published media and normal post editing intact.
     if request.path.startswith('/api/admin/content-studio/') or request.path in ('/api/admin/content-studio','/studio-advanced-editor') or request.path.startswith('/static/shotstack-editor/'):
         return error('Not found.',404)
-    if CORE_LAUNCH and not review_request() and (request.path in ('/api/studio/pronunciation',) or request.path.startswith('/api/admin/calendar/')):
+    if CORE_LAUNCH and not review_request() and request.path=='/api/studio/pronunciation':
         return error('정식 운영 초기에는 이 외부 연동 기능을 잠시 사용할 수 없습니다.',503)
     if request.method=='POST' and (not request.is_json or request.headers.get('X-Booking-Request')!='1'):
         return error('Invalid request.',403)
@@ -5216,7 +5218,8 @@ GOOGLE_CLIENT_ID=os.environ.get('GOOGLE_CALENDAR_CLIENT_ID','').strip()
 GOOGLE_CLIENT_SECRET=os.environ.get('GOOGLE_CALENDAR_CLIENT_SECRET','').strip()
 GOOGLE_REFRESH_TOKEN=os.environ.get('GOOGLE_CALENDAR_REFRESH_TOKEN','').strip()
 def google_calendar_enabled():
-    return bool(GOOGLE_CALENDAR_ID and GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET and GOOGLE_REFRESH_TOKEN and not CORE_LAUNCH and not STAGING and not REVIEW_MODE and not DEMO)
+    # The teacher's calendar is independent of payment and optional learning integrations.
+    return bool(PUBLIC and GOOGLE_CALENDAR_ID and GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET and GOOGLE_REFRESH_TOKEN and not STAGING and not REVIEW_MODE and not review_request())
 
 def google_access_token():
     data=urlencode({'client_id':GOOGLE_CLIENT_ID,'client_secret':GOOGLE_CLIENT_SECRET,'refresh_token':GOOGLE_REFRESH_TOKEN,'grant_type':'refresh_token'}).encode()
@@ -5265,7 +5268,9 @@ def sync_google_calendar(limit=13,seconds=10):
         if not queue: return {'enabled':True,'synced':0}
         try: token=google_access_token()
         except Exception as e:
-            with db(DB) as c: c.execute("UPDATE calendar_outbox SET error='Google authorization failed' WHERE synced<revision")
+            reason='Google authorization failed (HTTP '+str(e.code)+')' if isinstance(e,HTTPError) else 'Google authorization failed (network/configuration)'
+            with db(DB) as c: c.execute('UPDATE calendar_outbox SET error=? WHERE synced<revision',(reason,))
+            app.logger.warning('Calendar sync: %s',reason)
             return {'enabled':True,'synced':0,'failed':True}
         for item in queue:
             if time.monotonic()>deadline: break
@@ -5273,9 +5278,9 @@ def sync_google_calendar(limit=13,seconds=10):
             with db(DB) as c: r=c.execute('SELECT * FROM bookings WHERE id=?',(ident,)).fetchone()
             try: google_sync_one(token,ident,r)
             except Exception as e:
-                with db(DB) as c: c.execute('UPDATE calendar_outbox SET error=? WHERE booking_id=? AND revision=?',('Google API error '+str(getattr(e,'code','network')),ident,item['revision']))
+                with db(DB) as c: c.execute('UPDATE calendar_outbox SET error=?,touched=? WHERE booking_id=? AND revision=?',('Google API error '+str(getattr(e,'code','network')),time.time(),ident,item['revision']))
                 continue
-            with db(DB) as c: c.execute("UPDATE calendar_outbox SET synced=?,error='' WHERE booking_id=? AND revision=?",(item['revision'],ident,item['revision']))
+            with db(DB) as c: c.execute("UPDATE calendar_outbox SET synced=?,error='',last_synced=? WHERE booking_id=? AND revision=?",(item['revision'],time.time(),ident,item['revision']))
             count+=1
     return {'enabled':True,'synced':count}
 
@@ -5291,7 +5296,10 @@ def admin_calendar_status():
     with db(DB) as c:
         pending=c.execute('SELECT count(*) FROM calendar_outbox WHERE synced<revision').fetchone()[0]
         failed=c.execute("SELECT count(*) FROM calendar_outbox WHERE synced<revision AND error<>''").fetchone()[0]
-    return jsonify(enabled=google_calendar_enabled(),pending=pending,failed=failed)
+        last=c.execute('SELECT MAX(last_synced) FROM calendar_outbox').fetchone()[0]
+        latest_error=c.execute("SELECT error FROM calendar_outbox WHERE synced<revision AND error<>'' ORDER BY touched DESC LIMIT 1").fetchone()
+    configured=bool(GOOGLE_CALENDAR_ID and GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET and GOOGLE_REFRESH_TOKEN)
+    return jsonify(enabled=google_calendar_enabled(),configured=configured,pending=pending,failed=failed,last_synced=last,error=latest_error['error'] if latest_error else '',reason='' if google_calendar_enabled() else '운영 모드 또는 Google 인증 설정을 확인해 주세요.')
 
 @app.post('/api/admin/calendar/sync')
 def admin_calendar_sync():
@@ -5299,11 +5307,21 @@ def admin_calendar_sync():
     if throttled('calendar-sync'): return error('Too many requests.',429)
     return jsonify(safe_calendar_sync())
 
+calendar_wakeup=threading.Event()
+
+def calendar_retry_worker():
+    # One lightweight daemon per Render process; file lock serializes actual sync.
+    while True:
+        calendar_wakeup.clear()
+        safe_calendar_sync(limit=30,seconds=20)
+        calendar_wakeup.wait(60)
+
 @app.after_request
 def calendar_sync_after_booking(resp):
-    if request.method=='POST' and 200<=resp.status_code<300 and request.path in ('/api/book','/api/student/change','/api/admin/booking-change','/api/admin/meeting-link','/api/admin/remove','/api/admin/no-show','/api/studio/action','/api/student/withdraw') and google_calendar_enabled():
-        if request.path!='/api/studio/action' or (request.get_json(silent=True) or {}).get('action')=='manual':
-            safe_calendar_sync(seconds=8)
+    # The DB triggers are authoritative for all booking paths. Wake the worker
+    # on successful writes without delaying the student's response.
+    if request.method=='POST' and 200<=resp.status_code<300 and not session.get('review_scope') and google_calendar_enabled():
+        calendar_wakeup.set()
     return resp
 
 # Content Studio: explicitly authorized public-content publishing only.
@@ -5560,5 +5578,8 @@ def admin_database_restore_check():
         app.logger.warning('Isolated restore verification failed')
         return error('Restore verification failed.',503)
 
+
+if os.environ.get('RENDER')=='true' and google_calendar_enabled():
+    threading.Thread(target=calendar_retry_worker,name='calendar-retry',daemon=True).start()
 
 if __name__=='__main__': app.run(host='127.0.0.1',port=int(os.environ.get('PORT','5000')),debug=False)
