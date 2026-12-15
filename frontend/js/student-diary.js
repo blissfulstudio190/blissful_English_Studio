@@ -52,9 +52,17 @@
   tail.oninput=()=>onChange();toolbar.append(choose,remove,file);root.append(input,preview,tail,toolbar,message);reset(initial,initialPosition);
   return {root,get value(){return value},get position(){return position()},get text(){return text()},get hasImage(){return !!source},acknowledge(sent){if(value===sent)value=undefined},reset,disable(flag){disabled=flag;file.disabled=choose.disabled=remove.disabled=tail.disabled=flag;if(flag)generation++}};
  }
+ function blessingTabs(active,leave){
+  const tabs=node('nav','','blessing-subnav');tabs.setAttribute('aria-label',"Today's Blessing 메뉴");
+  const diary=b('My Diary',()=>leave(()=>editor(today)));
+  const archive=b('Counting My Blessings...',()=>leave(journal));archive.append(node('span','Archive','blessing-archive-label'));
+  const community=b('7 Days of Beatitudes',()=>leave(()=>{dialog.close();view('sevenBeatitudes')}));
+  for(const [key,button] of [['diary',diary],['archive',archive],['community',community]]){button.setAttribute('aria-current',key===active?'page':'false');tabs.append(button)}
+  return tabs;
+ }
  function journal(){
   stop();const e=++epoch;dirty=false;dialog.replaceChildren();
-  const heading=node('div','','journal-heading');heading.append(node('h2','Counting My Blessings...'));const headingActions=node('div','','journal-heading-actions');headingActions.append(b('My Diary',()=>editor(today)),b('닫기',()=>dialog.close()));heading.append(headingActions);dialog.append(heading);
+  const heading=node('div','','journal-heading');heading.append(node('h2','Counting My Blessings...'));const headingActions=node('div','','journal-heading-actions');headingActions.append(b('닫기',()=>dialog.close()));heading.append(headingActions);dialog.append(blessingTabs('archive',next=>next()),heading);
   const month=node('select');month.setAttribute('aria-label','일기 작성 연월');const all=node('option','All months');all.value='';month.append(all);
   for(const m of [...new Set(items.map(x=>x.day.slice(0,7)))].sort().reverse()){const o=node('option',new Intl.DateTimeFormat('en-US',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(m+'-01T00:00:00Z')));o.value=m;month.append(o)}
   const list=node('div','','journal-list'),pager=node('div','','board-actions');month.classList.add('journal-month-filter');headingActions.prepend(month);const search=node('input'),bottomSearch=node('input'),bottomBar=node('div','','journal-bottom-bar');
@@ -91,12 +99,12 @@
  function editor(day){
   stop();const e=++epoch;dirty=false;dialog.replaceChildren();
   let row=items.find(x=>x.day===day);
-  const header=node('div','','month');header.append(node('h2','My Diary'),b('닫기',()=>leave(()=>dialog.close())));dialog.append(header);
+  const header=node('div','','month');header.append(node('h2','My Diary'),b('닫기',()=>leave(()=>dialog.close())));dialog.append(blessingTabs('diary',next=>leave(next)),header);
   const date=node('input');date.type='date';date.max=today;date.value=day;date.setAttribute('aria-label','일기 날짜');
   const archive=node('select');archive.setAttribute('aria-label','저장된 일기');const placeholder=node('option','저장된 일기 선택');placeholder.value='';archive.append(placeholder);for(const item of items){const o=node('option',item.day);o.value=item.day;archive.append(o)}archive.value=row?day:'';
   function select(d){if(!d)return;leave(()=>editor(d)).then(ok=>{if(!ok&&current(e)){date.value=day;archive.value=row?day:''}})}
   date.onchange=()=>select(date.value);archive.onchange=()=>select(archive.value);
-  const nav=node('div','','board-actions');nav.append(date,b('Counting My Blessings...',()=>leave(journal)));dialog.append(nav);
+  const nav=node('div','','board-actions');nav.append(date);dialog.append(nav);
   const topicBox=node('div','','card');topicBox.setAttribute('aria-label','오늘의 글쓰기 주제');topicBox.append(node('p','주제를 불러오는 중…','tiny'));dialog.append(topicBox);
   fetch('/api/student/diary/topic?day='+encodeURIComponent(day),{cache:'no-store'}).then(async r=>{if(!r.ok)throw Error();return r.json()}).then(({topic:t})=>{
    if(!current(e))return;if(t?.topic)titleField.placeholder=t.topic;if(!t){topicBox.replaceChildren(node('p','아직 등록된 주제가 없어요. 자유롭게 일기를 써 보세요.','tiny'));return}topicBox.replaceChildren(node('h3',t.topic));if(t.hint)topicBox.append(node('p',t.hint,'tiny'));const example=node('div');renderIllustrated(example,t.example,t.image_url,t.image_position,'오늘의 주제 사진');topicBox.append(example);
@@ -245,6 +253,10 @@
  .diary-publish-panel select{width:auto;max-width:100%;min-width:0}
  .diary-publish-panel p{flex-basis:100%;text-align:right}
  .diary-publish-panel[hidden]{display:none!important}
+ .blessing-subnav{display:grid;grid-template-columns:1fr 1.45fr 1.25fr;gap:4px;margin:0 0 6px}
+ .diary-compact-dialog .blessing-subnav button{min-width:0;width:100%;padding:5px 3px!important;min-height:36px;font-size:12px!important;font-weight:400;line-height:1.25;white-space:normal;margin:0!important}
+ .blessing-subnav button[aria-current='page']{background:#e3ebdd!important;color:#65765d!important}
+ .blessing-archive-label{display:block;font-size:10px;line-height:1.2;color:#71866a}
  .journal-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px;margin:0 0 3px}
  .journal-heading h2{font-size:1.15rem;font-weight:400;margin:0!important}
  .journal-heading-actions{display:flex;align-items:center;justify-content:flex-end;gap:4px;margin-left:auto;flex-wrap:wrap}
