@@ -211,9 +211,17 @@
  .diary-speech-compact .read-aloud-passage,.diary-speech-compact .learning-passage{padding:10px!important;margin:0!important;line-height:1.55}
  .diary-speech-compact .learning-actions{display:flex!important;align-items:center;justify-content:center;flex-wrap:wrap;gap:2px!important;margin:0!important;padding:0!important}
  .diary-speech-compact .learning-actions button{min-height:32px!important;height:auto!important;width:auto!important;padding:3px 7px!important;margin:0!important;font-size:12px!important;line-height:1.3!important}
- .diary-study-flow:not([hidden]){display:grid;gap:4px;margin:2px 0}
+ .diary-study-flow:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;gap:8px;margin:2px 0;border-top:1px solid #dce3d7;padding-top:4px}
  .diary-study-flow[hidden]{display:none!important}
- .diary-study-flow section{border-top:1px solid #dce3d7;padding:4px 0 0;margin:0}
+ .diary-study-flow section{min-width:0;padding:0;margin:0;overflow-wrap:anywhere}
+ .diary-study-flow .diary-shadowing-section{border-left:1px solid #dce3d7;padding-left:8px}
+ .diary-study-flow .diary-speech-compact{min-width:0;width:100%;box-sizing:border-box}
+ .diary-study-flow .diary-speech-compact .learning-controls,.diary-study-flow .diary-speech-compact .read-aloud-settings{flex-wrap:wrap;gap:3px!important}
+ .diary-study-flow .diary-speech-compact input[type=range]{width:52px!important;max-width:100%}
+ .diary-study-flow .diary-speech-compact select{max-width:100%;min-width:0}
+ .diary-study-flow .diary-speech-compact .learning-actions{justify-content:flex-start}
+ .diary-study-flow .diary-speech-compact .learning-feedback{min-width:0;overflow-wrap:anywhere}
+ @media(max-width:420px){.diary-study-flow:not([hidden]){gap:5px}.diary-study-flow .diary-shadowing-section{padding-left:5px}.diary-study-flow .diary-speech-compact .learning-controls label,.diary-study-flow .diary-speech-compact .read-aloud-settings label{gap:3px!important}}
  .diary-speech-compact .learning-actions .speech-control-icon{min-width:40px!important;min-height:40px!important;background:transparent!important;border:0!important;box-shadow:none!important;padding:3px!important}
  .diary-speech-compact .speech-control-icon svg{width:24px!important;height:24px!important}
  .diary-speech-compact .speech-control-label{display:none!important}
