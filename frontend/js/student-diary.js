@@ -55,8 +55,8 @@
  function blessingTabs(active,leave){
   const tabs=node('nav','','blessing-subnav');tabs.setAttribute('aria-label',"Today's Blessing 메뉴");
   const diary=b('My Diary',()=>leave(()=>editor(today)));
-  const archive=b('Counting My Blessings...',()=>leave(journal));archive.append(node('span','Archive','blessing-archive-label'));
-  const community=b('7 Days of Beatitudes',()=>leave(()=>{dialog.close();view('sevenBeatitudes')}));community.append(node('span','Community','blessing-archive-label'));
+  const archive=b('Counting My Blessings...',()=>leave(journal));archive.append(node('span','보관함','blessing-archive-label'));
+  const community=b('7 Days of Beatitudes',()=>leave(()=>{dialog.close();view('sevenBeatitudes')}));community.append(node('span','공개 게시판','blessing-archive-label'));
   for(const [key,button] of [['diary',diary],['archive',archive],['community',community]]){button.setAttribute('aria-current',key===active?'page':'false');tabs.append(button)}
   return tabs;
  }
