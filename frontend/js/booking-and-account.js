@@ -29,19 +29,23 @@ function available(d,len,rows,lead=5){let [a,b]=hours(d),out=[];for(let t=a;t+le
 function openBusinessAdminLogin(){if(admin||config.review||publicPage?.review)return;if(!local){location.assign('/admin-login');return;}adminLoginIntent=true;$('#login').classList.remove('hidden');$('#dashboard').classList.add('hidden');$('#loginError').textContent='';view('teacher')}
 function renderBusinessFooter(items){const section=document.getElementById('businessFooter'),list=document.getElementById('businessDetails');list.replaceChildren();if(Array.isArray(items))for(const item of items){if(!item||typeof item.label!=='string'||typeof item.value!=='string'||!item.value.trim())continue;const group=document.createElement('div'),label=document.createElement('dt'),value=document.createElement('dd');group.dataset.field=item.label;label.textContent=item.label;if(item.label==='상호명'&&item.value.includes('Blissful Studio')){const pos=item.value.indexOf('Blissful Studio'),trigger=document.createElement('button');trigger.type='button';trigger.className='business-name-admin';trigger.textContent='Blissful Studio';trigger.setAttribute('aria-label','Blissful Studio · 관리자 로그인');trigger.onclick=openBusinessAdminLogin;value.append(document.createTextNode(item.value.slice(0,pos)),trigger,document.createTextNode(item.value.slice(pos+'Blissful Studio'.length)))}else value.textContent=item.value;group.append(label,value);list.append(group)}section.classList.toggle('hidden',!list.childElementCount)}
 async function api(path,data,method){if(publicPage){if(data||(method&&method!=='GET'))throw Error('로그인 후 이용해 주세요.');if(path==='board'||path==='daily-beatitudes')return {posts:publicPage.rows};throw Error('로그인 후 이용해 주세요.');}
+return studioJsonRequest(path,data,method,{sessionCheck:true,bookingMessage:true});
+}
+// A single JSON transport; access policy and binary responses remain in their callers.
+async function studioJsonRequest(path,data,method,options={}){
 const verb=method||(data?'POST':'GET'),isRead=verb.toUpperCase()==='GET',startup=isRead&&['config','student/me'].includes(path);
 const attempts=startup?2:1;
 for(let attempt=0;attempt<attempts;attempt++){
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),startup?5000:isRead?60000:120000);
  try{
-  let res=await fetch('/api/'+path,{method:verb,headers:{'Content-Type':'application/json','X-Booking-Request':'1'},signal:controller.signal,credentials:'same-origin',...(isRead&&['config','policies','student/me','student/passes'].includes(path)?{cache:'no-store'}:{}),...(data?{body:JSON.stringify(data)}:{})});
+  let res=await fetch('/api/'+path,{method:verb,headers:{'Content-Type':'application/json','X-Booking-Request':'1'},signal:controller.signal,credentials:'same-origin',...(options.noStore||isRead&&['config','policies','student/me','student/passes'].includes(path)?{cache:'no-store'}:{}),...(data?{body:JSON.stringify(data)}:{})});
   if(startup&&attempt+1<attempts&&[408,500,502,503,504].includes(res.status)){await new Promise(resolve=>setTimeout(resolve,700));continue}
   let obj;try{obj=await res.json()}catch(e){if(controller.signal.aborted)throw e;let err=Error('서버 응답을 읽을 수 없습니다 (HTTP '+res.status+'). '+(isRead?'잠시 후 다시 시도해 주세요.':'다시 요청하기 전에 처리 내역을 확인해 주세요.'));err.httpStatus=res.status;throw err}
-  if(!res.ok){let err=Error(obj?.error||'요청을 처리하지 못했습니다.');err.response=obj;err.httpStatus=res.status;if(student&&![ 'student/me','student/login','student/register','student/logout'].includes(path)&&[401,403].includes(res.status))checkStudentSession();throw err}return obj
+  if(!res.ok){let err=Error(obj?.error||options.failureMessage||'요청을 처리하지 못했습니다.');err.response=obj;err.httpStatus=res.status;if(options.sessionCheck&&student&&![ 'student/me','student/login','student/register','student/logout'].includes(path)&&[401,403].includes(res.status))checkStudentSession();throw err}return obj
  }catch(e){
   const network=controller.signal.aborted||e instanceof TypeError;
   if(network&&attempt+1<attempts){await new Promise(resolve=>setTimeout(resolve,700));continue}
-  if(network)throw Error(isRead?'서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.':'응답을 확인하지 못했습니다. 중복 결제나 예약을 방지하려면 처리 내역을 확인한 후 다시 시도해 주세요.');
+  if(network)throw Error(isRead?'서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.':options.bookingMessage?'응답을 확인하지 못했습니다. 중복 결제나 예약을 방지하려면 처리 내역을 확인한 후 다시 시도해 주세요.':'응답을 확인하지 못했습니다. 저장 또는 처리 내역을 확인한 후 다시 시도해 주세요.');
   throw e
  }finally{clearTimeout(timer)}
 }
