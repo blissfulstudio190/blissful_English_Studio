@@ -182,8 +182,9 @@ class BrowserDiary(unittest.TestCase):
                     styles=''.join((ROOT/path).read_text(encoding='utf-8') for path in layers)
                     page.set_content(styles+"""<main class="wrap"><section id="myLessons"><button id="studentReaderOpen">Reader</button></section>
                     <button id="sevenBeatitudesNav">Community</button><section id="sevenBeatitudes">
-                    <div id="sevenBeatitudesTopic" hidden></div><div class="board-actions"><button id="sevenBeatitudesRefresh">새로고침</button></div>
-                    <p id="sevenBeatitudesStatus"></p><div id="sevenBeatitudesFeed"></div><button id="sevenBeatitudesMore" hidden>더 보기</button></section><section id="profile"><div class="booking-history-filters"><label>검색<input type="search"></label><label>날짜<input type="date"></label></div></section></main>""")
+                    <div class="hero"><div class="community-page-heading"><h1>7 Days of Beatitudes</h1><p class="community-intro">일상 속 감사와 축복을 영어로 나누는 공간</p></div></div>
+                    <div class="card" id="sevenBeatitudesBoard"><div class="month"><h2>게시글</h2><button id="sevenBeatitudesRefresh" class="secondary">새로고침</button></div><div id="sevenBeatitudesFilters" class="board-actions"></div><div id="sevenBeatitudesTopic" hidden></div>
+                    <p id="sevenBeatitudesStatus"></p><div id="sevenBeatitudesFeed"></div><button id="sevenBeatitudesMore" hidden>더 보기</button></div></section><section id="profile"><div class="booking-history-filters"><label>검색<input type="search"></label><label>날짜<input type="date"></label></div></section></main>""")
                     page.add_script_tag(content="""let local=false,student={id:'alice'},config={review:false},currentStudioView='sevenBeatitudes';
                     const qaIdentity=()=> 'student:alice'; window.blessingRoutes=[]; const view=(id,replace,options)=>window.blessingRoutes.push({id,options});
                     window.fetch=async()=>({ok:true,json:async()=>({items:[],has_more:false})});""")
@@ -206,10 +207,11 @@ class BrowserDiary(unittest.TestCase):
                     expect(toolbar).to_have_count(1)
                     date=toolbar.get_by_label('일기 날짜 검색')
                     reset=toolbar.get_by_role('button',name='전체 보기')
-                    refresh=toolbar.get_by_role('button',name='새로고침')
-                    for control in (date,reset,refresh):
+                    refresh=page.locator('#sevenBeatitudesBoard > .month').get_by_role('button',name='새로고침')
+                    expect(refresh).to_be_visible()
+                    expect(toolbar.get_by_role('button',name='새로고침')).to_have_count(0)
+                    for control in (date,reset):
                         self.assertAlmostEqual(control.bounding_box()['height'],38,delta=1)
-                    self.assertAlmostEqual(reset.bounding_box()['y'],refresh.bounding_box()['y'],delta=1)
                     for control in page.locator('.booking-history-filters input').all():
                         self.assertAlmostEqual(control.bounding_box()['height'],38,delta=1)
                     if width==1000:
