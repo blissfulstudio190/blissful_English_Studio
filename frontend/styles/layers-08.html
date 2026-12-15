@@ -988,3 +988,60 @@ body :is(.rich-editor,.diary-rich-editor){font-size:16px;line-height:1.6}
 body :is(.rich-editor,.rich-render,.diary-rich-editor) :is(b,strong){font-weight:bold;font-synthesis:weight style}
 body :is(.rich-editor,.rich-render,.diary-rich-editor) :is(i,em){font-style:italic;font-synthesis:weight style}
 </style>
+
+<style id="student-directory-readability">
+/* Scoped to the teacher's student list; never alter student records or details. */
+#adminStudentDirectory{container-type:inline-size;container-name:student-directory;min-width:0}
+#adminStudentDirectory .withdraw-tabs{gap:8px;margin-bottom:14px}
+#adminStudentDirectory .withdraw-tabs button,#adminStudentDirectory .student-directory-heading>button{min-height:38px;height:auto;padding:8px 12px;font-size:14px;line-height:1.3;white-space:normal}
+#adminStudentDirectory .withdraw-tabs button[aria-pressed=true]{color:#503773;background:#eee7f7;border-color:#b9a8d0}
+#adminStudentDirectory .student-directory-heading{justify-content:flex-start;gap:8px;margin-bottom:10px}
+#adminStudentDirectory .student-directory-heading h2{font-size:21px;margin:0 8px 0 0}
+#adminStudentDirectory #adminStudentCount{font-size:13px;color:#4b5563;margin-left:auto}
+#adminStudentDirectory #adminStudentSearch{font-size:15px;min-height:42px;margin:0 0 8px;padding:9px 12px}
+#adminStudentDirectory .student-sort-bar{gap:8px;margin:0 0 10px}
+#adminStudentDirectory .student-sort-bar label{font-size:13px}
+#adminStudentDirectory .student-sort-bar select{min-height:34px;font-size:13px;padding:6px 26px 6px 10px}
+#adminStudentDirectory #adminStudentList{max-height:none;overflow:visible;gap:0}
+#extraTeacher #adminStudentDirectory .student-directory-labels,#extraTeacher #adminStudentDirectory #adminStudentList .student-directory-row{grid-template-columns:minmax(118px,1.05fr) minmax(154px,1fr) minmax(105px,.9fr) minmax(165px,1.45fr) minmax(112px,.95fr) minmax(88px,.8fr) 14px;gap:12px;align-items:center;padding:10px 12px}
+#extraTeacher #adminStudentDirectory .student-directory-labels{font-size:13px;color:#374151;background:#f1edf7;font-weight:600!important}
+#adminStudentDirectory .student-directory-labels>span{font-weight:600!important;font-synthesis:weight!important;line-height:1.35}
+#extraTeacher #adminStudentDirectory #adminStudentList .student-directory-row{min-height:64px;padding:11px 12px!important;border-bottom:1px solid #dedbe5;color:#1f2937;cursor:pointer}
+#extraTeacher #adminStudentDirectory #adminStudentList .student-directory-row:hover{background:#f8f5fc}
+#adminStudentDirectory .directory-identity{gap:9px;min-width:0}
+#adminStudentDirectory .directory-avatar{width:34px;height:34px;font-size:14px}
+#extraTeacher #adminStudentDirectory #adminStudentList .directory-name-link{display:block;width:100%;min-height:0;height:auto;padding:0!important;margin:0;text-align:left;font-size:15px;font-weight:600!important;color:#1f2937;line-height:1.35}
+#adminStudentDirectory .directory-name-text{gap:3px}
+#adminStudentDirectory .directory-public-id{font-size:13px;color:#4b5563;line-height:1.35}
+#adminStudentDirectory #adminStudentList :is(.directory-contact,.student-directory-birth,.student-joined){font-size:13px;line-height:1.45;color:#374151;min-width:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+#adminStudentDirectory #adminStudentList .inline-level-control{width:100%;min-width:0}
+#adminStudentDirectory #adminStudentList .inline-level-select{width:100%;max-width:100%;min-height:34px;font-size:13px;padding:6px 22px 6px 8px;line-height:1.35}
+#adminStudentDirectory #adminStudentList .inline-level-status:empty{display:none}
+#adminStudentDirectory #adminStudentList .student-directory-arrow{justify-self:end}
+@container student-directory (max-width: 880px){
+ #extraTeacher #adminStudentDirectory .student-directory-labels{display:none!important}
+ #extraTeacher #adminStudentDirectory #adminStudentList .student-directory-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 14px;gap:8px 12px;padding:12px!important}
+ #adminStudentDirectory #adminStudentList .directory-identity{grid-column:1;grid-row:1}
+ #adminStudentDirectory #adminStudentList .inline-level-control{grid-column:2;grid-row:1}
+ #adminStudentDirectory #adminStudentList .directory-contact.directory-phone{grid-column:1;grid-row:2}
+ #adminStudentDirectory #adminStudentList .directory-contact.directory-email{grid-column:2;grid-row:2}
+ #adminStudentDirectory #adminStudentList .student-directory-birth{grid-column:1;grid-row:3}
+ #adminStudentDirectory #adminStudentList .student-joined{grid-column:2;grid-row:3}
+ #adminStudentDirectory #adminStudentList .student-directory-arrow{grid-column:3;grid-row:1/4}
+ #adminStudentDirectory #adminStudentList :is(.directory-contact,.student-directory-birth,.student-joined)::before{display:block;color:#4b5563;font-size:11px;line-height:1.3;font-weight:600!important;font-synthesis:weight!important}
+ #adminStudentDirectory #adminStudentList .directory-contact.directory-phone::before{content:'Phone'}
+ #adminStudentDirectory #adminStudentList .directory-contact.directory-email::before{content:'Email'}
+ #adminStudentDirectory #adminStudentList .student-directory-birth::before{content:'Date of Birth (Age)'}
+ #adminStudentDirectory #adminStudentList .student-joined::before{content:'Date'}
+}
+@container student-directory (max-width: 420px){
+ #adminStudentDirectory .withdraw-tabs button{flex:1;min-width:0;font-size:12px;padding-inline:6px}
+ #adminStudentDirectory .student-directory-heading h2{flex-basis:100%}
+ #adminStudentDirectory .student-directory-heading>button{font-size:12px;padding:6px 8px}
+ #adminStudentDirectory #adminStudentCount{flex-basis:100%;margin:0}
+ #extraTeacher #adminStudentDirectory #adminStudentList .student-directory-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 10px;gap:7px 8px;padding:10px 4px!important}
+ #adminStudentDirectory #adminStudentList .inline-level-select{font-size:12px;padding-inline:4px 18px}
+ #adminStudentDirectory .directory-avatar{width:28px;height:28px}
+ #adminStudentDirectory #adminStudentList .directory-contact{font-size:12px}
+}
+</style>
