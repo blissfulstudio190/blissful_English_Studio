@@ -73,8 +73,8 @@
   const front=node('div','','diary-rich-editor'),tail=node('div','','diary-rich-editor diary-rich-tail');
   for(const [ed,label] of [[front,'영어 일기'],[tail,'사진 아래 글']]){ed.contentEditable='true';ed.spellcheck=true;ed.lang='en';ed.setAttribute('role','textbox');ed.setAttribute('aria-multiline','true');ed.setAttribute('aria-label',label);}
   input.hidden=true;input.removeAttribute('aria-label');file.type='file';file.accept='image/jpeg,image/png,image/webp';file.hidden=true;
-  let source=row?.image_url||'',value,generation=0,disabled=false,editor=front,selection=null;
-  function safe(html){const tmp=node('div');tmp.append(richFragment(html));tmp.querySelectorAll('img').forEach(img=>img.remove());return tmp.innerHTML}
+  let source=row?.image_url||'',value,generation=0,disabled=false;const selection=richSelection([front,tail],()=>!disabled&&active());
+  const safe=html=>sanitizedRichHtml(html,false);
   function load(ed,html,plain){if(typeof html==='string'){ed.innerHTML=safe(html)}else ed.textContent=plain||'';}
   const lines=String(row?.original||'').split('\n'),i=source?(row?.image_position>=0?Math.min(row.image_position,lines.length):lines.length):lines.length;
   load(front,row?.rich?.[0],lines.slice(0,i).join('\n'));load(tail,row?.rich?.[1],source?lines.slice(i).join('\n'):'');
@@ -82,19 +82,18 @@
   function text(){return source?[plain(front),plain(tail)].filter(t=>t.length).join('\n'):plain(front)}
   function format(){return [safe(front.innerHTML),source?safe(tail.innerHTML):'']}
   let acknowledged=JSON.stringify(format());
-  function saveSelection(){const sel=getSelection();if(!sel?.rangeCount)return;const range=sel.getRangeAt(0);for(const ed of [front,tail])if(ed.contains(range.startContainer)&&ed.contains(range.endContainer)){editor=ed;selection=range.cloneRange();break}}
-  function restore(){if(disabled)return false;if(!editor.isConnected||editor.hidden)editor=front;editor.focus();const sel=getSelection();if(selection&&editor.contains(selection.startContainer)&&editor.contains(selection.endContainer)){sel.removeAllRanges();sel.addRange(selection)}else{const range=document.createRange();range.selectNodeContents(editor);range.collapse(false);sel.removeAllRanges();sel.addRange(range)}return true}
+  const saveSelection=selection.save;
   function sync(){input.value=text();onChange()}
-  function command(cmd,val){if(!restore())return;document.execCommand(cmd,false,val);saveSelection();sync()}
+  function command(cmd,val){if(!selection.restore())return;document.execCommand(cmd,false,val);saveSelection();sync()}
   for(const ed of [front,tail]){
-   for(const event of ['focus','keyup','mouseup','touchend','blur'])ed.addEventListener(event,()=>{editor=ed;saveSelection()});
-   ed.addEventListener('input',()=>{editor=ed;saveSelection();sync()});
+   for(const event of ['focus','keyup','mouseup','touchend','blur'])ed.addEventListener(event,()=>{selection.select(ed);saveSelection()});
+   ed.addEventListener('input',()=>{selection.select(ed);saveSelection();sync()});
    ed.addEventListener('paste',e=>{e.preventDefault();document.execCommand('insertText',false,e.clipboardData.getData('text/plain'));sync()});
    ed.addEventListener('drop',e=>e.preventDefault());
   }
   function tool(label,aria,fn){const btn=b(label,fn);btn.title=aria;btn.setAttribute('aria-label',aria);btn.onmousedown=e=>{saveSelection();e.preventDefault()};bar.append(btn);return btn}
-  const font=node('select');font.setAttribute('aria-label','글꼴');font.title='글꼴';for(const name of ['Arial','Georgia','Gowun Dodum','Times New Roman','Verdana','Tahoma','Courier New'])font.add(new Option(name,name));font.onmousedown=saveSelection;font.onchange=()=>command('fontName',font.value);bar.append(font);
-  const size=node('select');size.setAttribute('aria-label','글자 크기');size.title='글자 크기';[10,13,16,18,24,32,48].forEach((n,i)=>size.add(new Option(n+'px',String(i+1))));size.value='4';size.onmousedown=saveSelection;size.onchange=()=>command('fontSize',size.value);bar.append(size);
+  const font=node('select');font.setAttribute('aria-label','글꼴');font.title='글꼴';for(const name of richFonts.slice(0,7))font.add(new Option(name,name));font.onmousedown=saveSelection;font.onchange=()=>command('fontName',font.value);bar.append(font);
+  const size=node('select');size.setAttribute('aria-label','글자 크기');size.title='글자 크기';richSizes.forEach((n,i)=>size.add(new Option(n+'px',String(i+1))));size.value='4';size.onmousedown=saveSelection;size.onchange=()=>command('fontSize',size.value);bar.append(size);
   tool('B','굵게',()=>command('bold')).style.fontWeight='bold';tool('I','기울임',()=>command('italic')).style.fontStyle='italic';tool('U','밑줄',()=>command('underline')).style.textDecoration='underline';
   for(const [label,cmd,initial] of [['글자색','foreColor','#332b3e'],['형광펜','hiliteColor','#fff1a8']]){
    const wrap=node('label','','diary-color-tool'),color=node('input');wrap.title=label;color.type='color';color.value=initial;color.setAttribute('aria-label',label);color.onmousedown=saveSelection;color.onchange=()=>command(cmd,color.value);
@@ -104,7 +103,7 @@
   const choose=tool('사진','사진 삽입',()=>{saveSelection();file.click()});
   const remove=tool('사진 삭제','사진 삭제',()=>{generation++;if(plain(tail)){if(plain(front))front.append(document.createElement('br'));front.append(...tail.childNodes)}tail.replaceChildren();source='';value='';paint();sync()});
   function paint(){preview.replaceChildren();appendPicture(preview,source);preview.hidden=tail.hidden=remove.hidden=!source;choose.title=source?'사진 교체':'사진 삽입';choose.textContent=source?'사진 교체':'사진';}
-  file.onchange=()=>{const f=file.files?.[0];file.value='';if(!f)return;const token=++generation;if(f.size>2*1024*1024||!['image/jpeg','image/png','image/webp'].includes(f.type)){message.textContent='JPG, PNG, WebP 사진을 2MB 이하로 첨부해 주세요.';return}const reader=new FileReader();reader.onload=()=>{if(token!==generation||!active()||disabled)return;if(!source&&selection&&front.contains(selection.endContainer)){const range=selection.cloneRange();range.collapse(false);range.setEnd(front,front.childNodes.length);tail.replaceChildren(range.extractContents())}source=String(reader.result);value=source.split(',')[1];message.textContent='';paint();sync();tail.focus()};reader.onerror=()=>{if(active())message.textContent='사진을 읽지 못했어요.'};reader.readAsDataURL(f)};
+  file.onchange=()=>{const f=file.files?.[0];file.value='';if(!f)return;const token=++generation;if(f.size>2*1024*1024||!['image/jpeg','image/png','image/webp'].includes(f.type)){message.textContent='JPG, PNG, WebP 사진을 2MB 이하로 첨부해 주세요.';return}const reader=new FileReader();reader.onload=()=>{if(token!==generation||!active()||disabled)return;if(!source&&selection.range&&front.contains(selection.range.endContainer)){const range=selection.range.cloneRange();range.collapse(false);range.setEnd(front,front.childNodes.length);tail.replaceChildren(range.extractContents())}source=String(reader.result);value=source.split(',')[1];message.textContent='';paint();sync();tail.focus()};reader.onerror=()=>{if(active())message.textContent='사진을 읽지 못했어요.'};reader.readAsDataURL(f)};
   root.append(bar,front,preview,tail,file,message,input);paint();
   return {root,get value(){return value},get position(){return source?(plain(front)?plain(front).split('\n').length:0):-1},get text(){return text()},get rich(){return format()},get formatDirty(){return JSON.stringify(format())!==acknowledged},get hasImage(){return !!source},acknowledge(sent,rich){if(value===sent)value=undefined;if(rich)acknowledged=JSON.stringify(rich)},disable(flag){disabled=flag;for(const ed of [front,tail])ed.contentEditable=String(!flag);for(const el of bar.querySelectorAll('button,input,select'))el.disabled=flag;file.disabled=flag;if(flag)generation++}};
  }
