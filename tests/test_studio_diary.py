@@ -209,6 +209,21 @@ class DiaryTests(unittest.TestCase):
         self.post(action='save',original='Draft',visibility='private')
         self.assertEqual(self.client.get(path+'?post='+key,headers=headers).status_code,404)
 
+    def test_community_date_search_preserves_order_and_visibility(self):
+        self.post(action='save',day='2026-12-14',original='Earlier draft',visibility='public',share_consent=True)
+        self.post(action='save',day='2026-12-15',original='New draft',visibility='public',share_consent=True)
+        self.post('bob',action='save',day='2026-12-14',original='Member draft',visibility='member_only',share_consent=True)
+        with self.db() as c:
+            c.execute("UPDATE private_diary SET corrected=original||' edited'")
+            c.execute("UPDATE diary_sharing SET shared_at='2026-12-14T09:00:00' WHERE day='2026-12-14'")
+            c.execute("UPDATE diary_sharing SET shared_at='2026-12-15T09:00:00' WHERE day='2026-12-15'")
+        feed='/api/diary/community'
+        self.assertEqual([r['day'] for r in self.client.get(feed).json['items']],['2026-12-15','2026-12-14'])
+        self.assertEqual([r['corrected'] for r in self.client.get(feed+'?day=2026-12-14').json['items']],['Earlier draft edited'])
+        member=self.client.get(feed+'?day=2026-12-14',headers={'X-Test-Member':'alice'}).json['items']
+        self.assertEqual({r['corrected'] for r in member},{'Earlier draft edited','Member draft edited'})
+        self.assertEqual(self.client.get(feed+'?day=2026-12-16').status_code,400)
+
     def test_save_and_delete(self):
         self.post(action='save',original='Hello')
         self.post(action='save',original='Changed')
