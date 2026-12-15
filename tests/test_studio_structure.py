@@ -8,6 +8,12 @@ from studio_markup import clean_rich
 from studio_documents import teacher_reader_document
 
 class StudioStructure(unittest.TestCase):
+    def test_learning_card_alignment(self):
+        page=load_studio_page()
+        self.assertIn('id="learning-card-alignment"',page)
+        self.assertIn('>My Learning<',page)
+        self.assertIn('journey-next-row:last-child{border-bottom:0!important',page)
+
     def test_launch_guest_spacing(self):
         page=load_studio_page()
         self.assertIn('id="launch-guest-spacing"',page)
