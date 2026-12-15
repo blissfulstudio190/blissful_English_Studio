@@ -17,6 +17,7 @@ from studio_markup import RichCleaner
 
 from datetime import date, timedelta
 
+DIARY_MAX_CHARS = 2000
 DIARY_PERSONAL_DAILY_LIMIT = 10
 DIARY_STUDIO_DAILY_LIMIT = 200
 
@@ -219,7 +220,7 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
 
     def image_position(data):
         position=data.get('image_position',-1)
-        if type(position) is not int or not -1<=position<=1200:
+        if type(position) is not int or not -1<=position<=DIARY_MAX_CHARS:
             raise ValueError('사진 위치를 확인해 주세요.')
         return position
 
@@ -758,8 +759,8 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
                     return reply(400,error='제목은 한 줄, 200자 이내로 작성해 주세요.')
                 title=title.strip()
                 original = data.get('original')
-                if not isinstance(original, str) or not original.strip() or len(original)>1200:
-                    return reply(400, error='일기를 1–1200자로 작성해 주세요.')
+                if not isinstance(original, str) or not original.strip() or len(original)>DIARY_MAX_CHARS:
+                    return reply(400, error=f'일기를 1–{DIARY_MAX_CHARS:,}자로 작성해 주세요.')
                 try:
                     rich=clean_diary_rich(data['rich']) if 'rich' in data else None
                 except ValueError as exc:
@@ -857,7 +858,7 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
                     'strict':True,'schema':{'type':'object','properties':{
                         'corrected':{'type':'string'},'feedback':{'type':'string'}},
                         'required':['corrected','feedback'],'additionalProperties':False}}},
-                max_output_tokens=2400,store=False)
+                max_output_tokens=3600,store=False)
             req = Request('https://api.openai.com/v1/responses',data=json.dumps(payload).encode(),
                 headers={'Authorization':'Bearer '+os.environ['OPENAI_API_KEY'],'Content-Type':'application/json'},method='POST')
             with urlopen(req,timeout=20) as res:
@@ -870,7 +871,7 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
             parsed=json.loads(output)
             corrected=parsed['corrected']
             feedback=parsed['feedback']
-            if not isinstance(corrected,str) or not corrected.strip() or len(corrected)>2400 or not isinstance(feedback,str) or len(feedback)>3000:
+            if not isinstance(corrected,str) or not corrected.strip() or len(corrected)>4000 or not isinstance(feedback,str) or len(feedback)>3000:
                 raise ValueError('Invalid correction')
         except (OSError,ValueError,KeyError,IndexError,TypeError) as exc:
             # Log only safe diagnostics, never credentials, diary content or provider error text.
