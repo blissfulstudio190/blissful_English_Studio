@@ -2193,6 +2193,19 @@ def student_passes():
             order['cash_receipt']=cash_receipts.summary(c,order['id'])
         return jsonify(orders=orders,bank_test_allowed=not account['guest_trial'] and bank_test_allowed(c,account['id']))
 
+@app.get('/api/student/bank-order/status')
+def student_bank_order_status():
+    ident=request.args.get('id','')
+    if not ident or len(ident)>100: return error('주문을 확인해 주세요.')
+    with db() as c:
+        account=student(c)
+        if not account: return error('로그인해 주세요.',401)
+        order=c.execute("SELECT id,status,bank_auto,bank_depositor,created,amount,duration,quantity FROM pass_orders WHERE id=? AND student_id=? AND payment_method='bank'",(ident,account['id'])).fetchone()
+        if not order: return error('주문을 찾을 수 없습니다.',404)
+        response=jsonify(order=dict(order))
+        response.headers['Cache-Control']='no-store'
+        return response
+
 @app.post('/api/student/bank-order/depositor')
 def student_bank_order_depositor():
     if not PUBLIC or STAGING or REVIEW_MODE or review_request() or session.get('review_scope'):
