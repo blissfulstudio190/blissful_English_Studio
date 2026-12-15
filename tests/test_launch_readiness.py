@@ -1081,7 +1081,7 @@ class LaunchReadiness(unittest.TestCase):
                 self.assertEqual(usage['voice_remaining'],s.TTS_MONTHLY_TOTAL-s.TTS_DAILY_STUDENT-1)
                 with self.assertRaises(ValueError):
                     s.tts_reserve(owner,s.TTS_MONTHLY_TOTAL)
-            with patch.object(s,'now',return_value=datetime(2027,1,15,12,tzinfo=s.KST)):
+            with patch.object(s,'now',return_value=datetime(2027,2,1,12,tzinfo=s.KST)):
                 with self.assertRaises(ValueError):
                     s.tts_reserve(owner,s.TTS_DAILY_STUDENT+1)
                 for _ in range(s.READER_DAILY_DOCUMENTS):
@@ -1090,7 +1090,7 @@ class LaunchReadiness(unittest.TestCase):
                 self.assertFalse(self.member(owner).get('/api/student/reader/usage').json['introductory_unlimited'])
         finally:
             with s.db() as c:
-                c.execute("DELETE FROM tts_usage WHERE owner=? AND day IN ('2026-12-15','2027-01-15')",(owner,))
+                c.execute("DELETE FROM tts_usage WHERE owner=? AND day IN ('2026-12-15','2027-02-01')",(owner,))
                 c.execute("DELETE FROM reader_document_usage WHERE owner=?",(owner,))
 
     def test_core_launch_pronunciation_requires_separate_approval(self):
