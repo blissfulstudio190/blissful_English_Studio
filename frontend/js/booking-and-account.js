@@ -111,7 +111,26 @@ function allOrders(){try{return JSON.parse(previewStore.getItem('blissful-pass-o
 function saveOrders(r){previewStore.setItem('blissful-pass-orders-v1',JSON.stringify(r))}
 function balance(n){return passOrders.filter(r=>Number(r.duration)===Number(n)&&activePass(r)).reduce((a,r)=>a+Number(r.remaining),0)}
 let passOrdersOwner=null;
-async function loadPasses(){if(!student)return;let id=student.id;let result=local?{orders:allOrders().filter(r=>r.student_id===id)}:await api('student/passes');if(student?.id!==id)return;student.bank_test_allowed=result.bank_test_allowed===true;passOrders=result.orders;passOrdersOwner=id;renderProgressPasses();renderDur();summary();renderPasses();if(currentStudioView==='orderReceived')renderBankOrderReceived();if(!$('#student').classList.contains('hidden'))renderSlots()}
+async function loadPasses(onlyBankOrder=false){
+ if(!student)return;
+ const id=student.id,quiet=onlyBankOrder===true,watched=quiet?receivedBankReference()?.id:null;
+ if(quiet&&!watched)return;
+ const result=local?{orders:allOrders().filter(r=>r.student_id===id)}:await api('student/passes');
+ if(student?.id!==id)return;
+ if(quiet){
+  if(admin||currentStudioView!=='orderReceived'||receivedBankReference()?.id!==watched)return;
+  const previous=(passOrdersOwner===id?passOrders.find(o=>o.id===watched):null)||(receivedBankOrder?.owner===id&&receivedBankOrder.id===watched?receivedBankOrder:null);
+  const next=result.orders.find(o=>o.id===watched);
+  if(!next)return;
+  const late=next.status==='bank_pending'&&Number(next.bank_auto)===1&&Number(next.created)>0&&Date.now()/1000>Number(next.created)+86400;
+  const keys=['status','bank_depositor','bank_auto','created','amount','duration','quantity','paid_at'];
+  if(previous&&keys.every(k=>previous[k]===next[k])&&$('#orderReceived')?.dataset.bankOrderLate===String(late))return;
+ }
+ student.bank_test_allowed=result.bank_test_allowed===true;passOrders=result.orders;passOrdersOwner=id;
+ renderProgressPasses();renderDur();summary();renderPasses();
+ if(currentStudioView==='orderReceived')renderBankOrderReceived();
+ if(!$('#student').classList.contains('hidden'))renderSlots();
+}
 function weeklyDate(d,i){let x=new Date(d+'T12:00:00Z');x.setUTCDate(x.getUTCDate()+7*i);return x.toISOString().slice(0,10)}
 function weeklyCount(){return !editing&&$('#weeklyRepeat').checked?Number($('#weeklyCount').value)||1:1}
 let weeklyAvailability={key:'',state:'idle',days:{}};
@@ -352,23 +371,90 @@ function editBankDepositor(order){
  f.onsubmit=async e=>{e.preventDefault();if(student?.id!==owner||admin)return;save.disabled=true;status.textContent='';try{const result=await api('student/bank-order/depositor',{id:order.id,depositor:input.value.trim()});if(student?.id!==owner||admin){d.close();return;}if(receivedBankOrder?.id===order.id)receivedBankOrder.bank_depositor=result.depositor;const cached=passOrders.find(o=>o.id===order.id);if(cached)cached.bank_depositor=result.depositor;d.close();if(currentStudioView==='orderReceived')renderBankOrderReceived();try{await loadPasses()}catch(_){}}catch(e){status.textContent=e.message||'수정하지 못했습니다.'}finally{save.disabled=false}};
  d.showModal();
 }
+let bankOrderCheckNotice=null,bankOrderManualBusy=false;
+async function checkBankOrderPayment(order){
+ const owner=student?.id;if(!owner||admin||local||bankOrderManualBusy)return;
+ const id=order.id,valid=()=>student?.id===owner&&!admin&&currentStudioView==='orderReceived'&&receivedBankReference()?.id===id;
+ if(!valid())return;
+ if(bankOrderPollBusy){bankOrderCheckNotice={owner,id,text:'입금 상태를 확인하고 있습니다. 잠시 후 다시 확인해 주세요.'};renderBankOrderReceived();return;}
+ bankOrderManualBusy=true;bankOrderPollBusy=true;bankOrderCheckNotice={owner,id,text:'입금 상태를 확인하고 있습니다…'};renderBankOrderReceived();
+ try{
+  await loadPasses();
+  if(!valid())return;
+  const latest=passOrdersOwner===owner?passOrders.find(o=>o.id===id):null;
+  bankOrderCheckNotice={owner,id,text:latest?.status==='bank_pending'?'아직 입금 확인 중입니다. 일반적으로 5~10분 이내에 확인되며, 확인 후 수강권이 자동 지급됩니다. 다시 입금하지 마세요.':latest?'':'주문 상태를 확인할 수 없습니다. 잠시 후 다시 확인해 주세요.'};
+ }catch(_){if(valid())bankOrderCheckNotice={owner,id,text:'입금 상태를 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.'};}
+ finally{bankOrderManualBusy=false;bankOrderPollBusy=false;if(valid())renderBankOrderReceived();}
+}
+function makeBankGrowthIndicator(){
+ const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');
+ svg.setAttribute('viewBox','0 0 48 48');svg.setAttribute('class','bank-received-growth');svg.setAttribute('aria-hidden','true');svg.setAttribute('focusable','false');
+ const stages=[
+  ['M24 39V19 M24 30C14 30 8 23 8 16c9 0 16 5 16 14Z M24 22C24 12 31 7 40 7c0 9-7 15-16 15Z'],
+  ['M24 40V25 M24 34C16 34 12 29 11 24c7 0 13 4 13 10Z M24 30c0-6 5-10 12-10-1 6-6 10-12 10Z M24 9c-4-7-11-2-9 4-7-1-10 7-4 10 4 2 7 0 9-2 2 7 10 7 12 0 3 2 8 2 10-3 2-5-3-9-8-7 1-7-7-10-10-2Z M24 15h.01'],
+  ['M21 40V12 M21 29C11 29 7 23 7 17c8 0 14 5 14 12Z M21 15c5-6 12-6 18-3 M21 22c0-7 6-10 12-10-1 6-6 10-12 10Z','M34 12v5 M34 18c-3-3-7-1-7 3 0 4 3 6 7 6s7-2 7-6c0-4-4-6-7-3Z'],
+  ['M20 35c0-4 4-7 8-7 0 5-3 8-6 8-1 0-2 0-2-1Z M10 40h28']
+ ];
+ for(let i=0;i<stages.length;i++){
+  const g=document.createElementNS(ns,'g');g.setAttribute('class','bank-growth-stage bank-growth-stage-'+i);
+  for(const [j,d] of stages[i].entries()){const p=document.createElementNS(ns,'path');p.setAttribute('d',d);if(i===2&&j===1)p.setAttribute('class','bank-growth-falling-fruit');g.append(p)}
+  svg.append(g);
+ }
+ return svg;
+}
 function renderBankOrderReceived(){
  const section=ensureBankOrderReceived();section.replaceChildren();
  const ref=receivedBankReference(),order=student&&ref?(passOrdersOwner===student.id?passOrders.find(o=>o.id===ref.id):null)|| (receivedBankOrder?.owner===student.id?receivedBankOrder:null):null;
- const card=make('div','card');card.style.maxWidth='560px';card.style.margin='0 auto';card.style.textAlign='center';
+ const card=make('div','card bank-received-card');
  const pending=order?.status==='bank_pending',paid=order?.status==='paid',late=pending&&Number(order.bank_auto)===1&&Number(order.created)>0&&Date.now()/1000>Number(order.created)+86400;
- if(pending||paid){const check=make('div','', '✓');check.setAttribute('aria-hidden','true');check.style.cssText='width:48px;height:48px;margin:0 auto 16px;border-radius:50%;background:#e9efe5;color:#71876a;display:grid;place-items:center;font-size:28px';card.append(check);}
+ section.dataset.bankOrderLate=String(late);
+ if(pending||paid){const check=make('div','bank-received-check','✓');check.setAttribute('aria-hidden','true');card.append(check);}
  if(order&&Number(order.amount)===1)card.append(make('p','tiny','실제 1원 입금 테스트 · 실제 수업 예약에는 사용할 수 없습니다.'));card.append(make('h1','',pending?(Number(order.bank_auto)===1?'주문이 접수되었습니다.':'입금 확인 요청이 접수되었습니다.'):paid?'수강권 지급이 완료되었습니다.':order?'주문 상태를 확인해 주세요.':'충전 내역에서 주문 상태를 확인해 주세요.'));
- if(late){card.append(make('p','sub','입금 가능 시간이 지났습니다. 추가 입금하지 마시고 고객센터로 문의해 주세요. 이미 입금하셨다면 확인 후 안내해 드립니다.'));}else if(pending&&Number(order.bank_auto)===1&&!bankAutoEnabled()){card.append(make('p','sub','현재 자동 입금 확인이 지연되고 있습니다. 추가 입금하지 마시고 잠시 후 확인해 주세요.'));}else if(pending&&Number(order.bank_auto)===1){card.append(make('p','sub','아래 계좌로 주문 금액을 입금해 주세요. 입금 확인은 일반적으로 5~10분 이내에 완료됩니다. 확인 후 수강권이 자동 지급됩니다. 입금이 지연되거나 확인되지 않으면 고객센터에 문의해 주세요.'));const details=make('div','');details.style.cssText='text-align:left;margin:16px 0';if(config.bankAccount){for(const [label,value] of [['은행',config.bankAccount.bank],['계좌번호',config.bankAccount.account],['예금주',config.bankAccount.holder],['입금 금액',fmt(order.amount)]]){const line=make('div','receipt-line');line.append(make('span','',label),make('b','',value));details.append(line)}details.append(button('계좌번호 복사','secondary compact-action',async()=>{try{await navigator.clipboard.writeText(config.bankAccount.account);alert('계좌번호를 복사했습니다.')}catch(_){alert('계좌번호를 직접 복사해 주세요.')}}));details.append(button('금액 복사','secondary compact-action',async()=>{try{await navigator.clipboard.writeText(String(order.amount));alert('금액을 복사했습니다.')}catch(_){alert('금액을 직접 복사해 주세요.')}}));}card.append(details,make('p','tiny','주문 접수 후 24시간 이내에 입금해 주세요. 반드시 위 입금자명과 금액을 사용하고 중복 입금하지 마세요.'));}
+ if(late){card.append(make('p','sub','입금 가능 시간이 지났습니다. 추가 입금하지 마시고 고객센터로 문의해 주세요. 이미 입금하셨다면 확인 후 안내해 드립니다.'));}else if(pending&&Number(order.bank_auto)===1&&!bankAutoEnabled()){card.append(make('p','sub','현재 자동 입금 확인이 지연되고 있습니다. 추가 입금하지 마시고 잠시 후 확인해 주세요.'));}else if(pending&&Number(order.bank_auto)===1){card.append(make('p','sub','아래 계좌로 주문 금액을 입금해 주세요. 입금 확인은 일반적으로 5~10분 이내에 완료됩니다. 입금 후 아래 입금 완료 버튼을 눌러 주세요. 확인 후 수강권이 자동 지급됩니다. 입금이 지연되거나 확인되지 않으면 고객센터에 문의해 주세요.'));const details=make('div','bank-received-details');if(config.bankAccount){for(const [label,value] of [['은행',config.bankAccount.bank],['계좌번호',config.bankAccount.account],['예금주',config.bankAccount.holder],['입금 금액',fmt(order.amount)]]){const line=make('div','receipt-line bank-received-row'+(label==='입금 금액'?' bank-received-amount':''));line.append(make('span','',label),make('b','',value));details.append(line)}const copies=make('div','bank-received-copy');copies.append(button('계좌번호 복사','secondary compact-action',async()=>{try{await navigator.clipboard.writeText(config.bankAccount.account);alert('계좌번호를 복사했습니다.')}catch(_){alert('계좌번호를 직접 복사해 주세요.')}}));copies.append(button('금액 복사','secondary compact-action',async()=>{try{await navigator.clipboard.writeText(String(order.amount));alert('금액을 복사했습니다.')}catch(_){alert('금액을 직접 복사해 주세요.')}}));details.append(copies);}card.append(details);}
  else if(pending){card.append(make('p','sub','기존 주문입니다. 추가 입금하지 마시고 고객센터에 문의해 주세요.'),make('p','sub',student.guest_trial?'수강권 지급 여부는 충전 내역에서 확인해 주세요.':'이메일 알림을 설정하신 경우 수강권 지급 완료 시 이메일로 안내해 드립니다.'),make('p','tiny','중복 입금하지 마세요.'));}
- if(pending){card.append(button('입금 상태 새로고침','secondary compact-action',async()=>{try{await loadPasses()}catch(_){alert('입금 상태를 확인할 수 없습니다. 다시 시도해 주세요.')}}));}
- if(pending&&Number(order.bank_auto)===1&&!late&&!local){const editRow=make('div','receipt-line bank-depositor-edit');editRow.append(make('span','','입금자명'),make('b','',order.bank_depositor||'—'),button('수정','secondary compact-action',()=>editBankDepositor(order)));card.append(editRow);}
- if(order){const summary=make('div','');summary.style.cssText='text-align:left;margin:20px 0';for(const [label,value] of [['주문 수강권',Number(order.amount)===1?'1원 테스트 수강권 ('+order.duration+'분 × '+order.quantity+'회)':order.duration+'분 × '+order.quantity+'회'],['결제 금액',fmt(order.amount)],['주문 상태',pending?'입금 확인 중':paid?'결제 완료':order.status==='bank_rejected'?'입금 신청 취소':'충전 내역 확인']]){const line=make('div','receipt-line');line.append(make('span','',label),make('b','',value));summary.append(line);}card.append(summary);}
+ if(pending&&Number(order.bank_auto)===1&&!late&&!local){const editRow=make('div','receipt-line bank-depositor-edit');editRow.append(make('span','','입금자명'),make('b','',order.bank_depositor||'—'),button('수정','secondary compact-action',()=>editBankDepositor(order)));(card.querySelector('.bank-received-details')||card).append(editRow);}
+ if(pending&&Number(order.bank_auto)===1&&!late&&bankAutoEnabled()){card.append(make('p','tiny bank-received-note','주문 접수 후 24시간 이내에 지정된 입금자명과 금액으로 입금해 주세요. 중복 입금하지 마세요.'));}
+ if(pending){
+  const canConfirm=Number(order.bank_auto)===1&&!late&&bankAutoEnabled();
+  const checking=bankOrderManualBusy&&bankOrderCheckNotice?.owner===student?.id&&bankOrderCheckNotice?.id===order.id;
+  const checkButton=button(checking?'입금 확인 중…':canConfirm?'입금 완료':'입금 상태 확인', (canConfirm?'primary':'secondary')+' compact-action bank-received-refresh',()=>checkBankOrderPayment(order));
+  checkButton.disabled=bankOrderManualBusy;card.append(checkButton);
+  if(Number(order.bank_auto)===1){
+   const live=make('div','bank-received-live');
+   const active=!late&&bankAutoEnabled();
+   if(active)live.append(makeBankGrowthIndicator());
+   live.append(make('span','',late?'입금 확인 상태를 자동으로 조회합니다.':active?'입금 상태 자동 확인 중':'자동 입금 확인 지연 · 상태 확인 중'));
+   const autoNotice=make('p','tiny bank-received-auto-note','입금이 확인되면 이 화면이 자동으로 갱신됩니다. 새로고침하지 않으셔도 됩니다.');
+   card.append(live,autoNotice);
+  }
+  if(bankOrderCheckNotice?.owner===student?.id&&bankOrderCheckNotice?.id===order.id&&bankOrderCheckNotice.text){const feedback=make('p','tiny bank-received-feedback',bankOrderCheckNotice.text);feedback.setAttribute('role','status');card.append(feedback);}
+ }
+ if(!pending&&bankOrderCheckNotice?.owner===student?.id&&bankOrderCheckNotice?.id===order?.id)bankOrderCheckNotice=null;
+ if(order){const summary=make('div','bank-received-summary');for(const [label,value] of [['주문 수강권',Number(order.amount)===1?'1원 테스트 수강권 ('+order.duration+'분 × '+order.quantity+'회)':order.duration+'분 × '+order.quantity+'회'],['결제 금액',fmt(order.amount)],['주문 상태',pending?'입금 확인 중':paid?'결제 완료':order.status==='bank_rejected'?'입금 신청 취소':'충전 내역 확인']]){const line=make('div','receipt-line bank-received-row');line.append(make('span','',label),make('b','',value));summary.append(line);}card.append(summary);}
  if(paid&&Number(order.amount)!==1){const book=button('수업 예약하기','primary',()=>view('student'));book.style.cssText='width:100%;margin-bottom:10px';card.append(book);}if(paid&&Number(order.amount)>0){const receipt=button('영수증 보기','secondary',()=>viewOrderReceipt(order.id));receipt.style.cssText='width:100%;margin-bottom:8px';card.append(receipt);}const history=button('충전 내역 확인',paid?'secondary':'primary',()=>view('purchaseHistory'));history.style.width='100%';card.append(history);
  const home=button('홈으로 돌아가기','secondary',()=>view('account'));home.style.cssText='margin-top:10px;width:100%';card.append(home);section.append(card);
 }
 let bankOrderPollBusy=false;
-setInterval(async()=>{if(bankOrderPollBusy||local||!student||admin||document.hidden||currentStudioView!=='orderReceived')return;const ref=receivedBankReference();const order=ref&&(passOrders.find(o=>o.id===ref.id)||receivedBankOrder);if(order?.status!=='bank_pending')return;bankOrderPollBusy=true;try{await loadPasses()}catch(_){}finally{bankOrderPollBusy=false}},30000);
+let bankOrderPollFailures=0,bankOrderPollRetryAt=0;
+async function pollBankOrderPayment(){
+ if(bankOrderPollBusy||local||!student||admin||document.hidden||currentStudioView!=='orderReceived'||Date.now()<bankOrderPollRetryAt)return;
+ const owner=student.id,ref=receivedBankReference(),order=ref&&((passOrdersOwner===owner?passOrders.find(o=>o.id===ref.id):null)||(receivedBankOrder?.owner===owner&&receivedBankOrder.id===ref.id?receivedBankOrder:null));
+ if(!ref?.id||(order&&order.status!=='bank_pending'))return;
+ const valid=()=>student?.id===owner&&!admin&&currentStudioView==='orderReceived'&&receivedBankReference()?.id===ref.id;
+ bankOrderPollBusy=true;
+ try{
+  const result=await api('student/bank-order/status?id='+encodeURIComponent(ref.id));
+  if(!valid()||result.order?.id!==ref.id)return;
+  bankOrderPollFailures=0;bankOrderPollRetryAt=0;
+  const latest=result.order,late=latest.status==='bank_pending'&&Number(latest.bank_auto)===1&&Number(latest.created)>0&&Date.now()/1000>Number(latest.created)+86400;
+  const keys=['status','bank_auto','bank_depositor','created','amount','duration','quantity'];
+  if(!order||keys.some(k=>order[k]!==latest[k])||$('#orderReceived')?.dataset.bankOrderLate!==String(late))await loadPasses(true);
+ }catch(_){bankOrderPollFailures++;bankOrderPollRetryAt=Date.now()+Math.min(30000,2000*Math.pow(2,Math.min(4,bankOrderPollFailures)));}
+ finally{bankOrderPollBusy=false}
+}
+setInterval(pollBankOrderPayment,2000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)void pollBankOrderPayment()});
+window.addEventListener('focus',()=>void pollBankOrderPayment());
 function itemPrice(item){return item.bankTest?1:item.q===1?24000:bundlePrices[item.n][item.q]}
 function itemName(item){return item.bankTest?'1원 테스트 수강권 ('+item.n+'분 × '+item.q+'회)':item.q===1?'50분 체험 수업':item.n+'분 영어회화 '+item.q+'회권'}
 function itemLine(target,item){
@@ -383,7 +469,7 @@ function itemLine(target,item){
  const details=make('div','visual-pass-meta');details.append(make('span','','수강권 '+q+'회'),make('span','',item.bankTest?'실제 수업 예약 불가':'유효기간 '+bundleExpiryWeeks[q]+'주'),make('span','','수량 1세트'));
  row.append(top,blocks,details);target.append(row);
 }
-function renderCart(){if(student&&!student.guest_trial&&cartItem?.q===1&&!student.phone_verified&&!config.review){cartItem=null;clearStoredCart()}itemLine($('#cartItem'),cartItem);itemLine($('#orderItem'),cartItem);let price=cartItem?itemPrice(cartItem):0;for(const id of ['cartTotal','orderTotal'])$('#'+id).textContent=fmt(price);$('#cartNext').disabled=!cartItem;$('#cartRemove').disabled=!cartItem;$('#orderCustomer').textContent=student?student.name+' · '+(student.guest_trial?student.phone:student.email):'';$('#checkoutTest').classList.toggle('hidden',!config.test);$('#checkoutPay').textContent=(config.test?'테스트 결제하기 ':'결제하기 ')+fmt(price);syncPaymentAvailability()}
+function renderCart(){if(student&&!student.guest_trial&&cartItem?.q===1&&!student.phone_verified&&!config.review){cartItem=null;clearStoredCart()}itemLine($('#cartItem'),cartItem);itemLine($('#orderItem'),cartItem);let price=cartItem?itemPrice(cartItem):0;for(const id of ['cartTotal','orderTotal'])$('#'+id).textContent=fmt(price);$('#cartBankGuide').classList.toggle('hidden',!cartItem||!bankEnabled());$('#cartNext').textContent=bankEnabled()&&(!tossEnabled()||!!cartItem?.bankTest)?'입금하기':'결제하기';$('#cartNext').disabled=!cartItem;$('#cartRemove').disabled=!cartItem;$('#orderCustomer').textContent=student?student.name+' · '+(student.guest_trial?student.phone:student.email):'';$('#checkoutTest').classList.toggle('hidden',!config.test);$('#checkoutPay').textContent=(config.test?'테스트 결제하기 ':'결제하기 ')+fmt(price);syncPaymentAvailability()}
 $('#buyBankTestPass').onclick=()=>{if(!student?.bank_test_allowed||!bankEnabled()||bundleBusy)return;const n=Number($('#bankTestDuration').value);if(![25,50,100].includes(n))return;cartItem={n,q:4,bankTest:true};saveStoredCart();$('#bankDepositor').value=student.name||'';resetCashReceiptChoice();$('#purchaseAccept').checked=false;view('cart')};
 $('#buyBundle').onclick=()=>{if(!student||bundleBusy)return;let n=bundleDurationMinutes(),q=+$('#bundleQuantity').value;if(student.guest_trial&&(n!==50||q!==1))return;if(q===1&&!student.guest_trial&&!student.phone_verified&&!config.review){$('#memberPhoneTools').classList.remove('hidden');$('#memberPhone').focus();return}if(q===1&&regularPurchased()){$('#passError').textContent='체험 수강권은 신규 수강생에게만 제공됩니다.';return}if(q===1&&trialAlreadyPurchased()){$('#passError').textContent='체험 수업은 휴대폰 번호당 1회만 구매할 수 있습니다.';return}cartItem={n,q};saveStoredCart();$('#bankDepositor').value=student.name||'';$('#bankCopyStatus').textContent='';resetCashReceiptChoice();$('#purchaseAccept').checked=false;$('#checkoutError').textContent='';view('cart')};
 $('#passCartLink').onclick=()=>view('cart');$('#cartBack').onclick=()=>view('passes');$('#cartRemove').onclick=()=>{cartItem=null;clearStoredCart();renderCart()};$('#cartNext').onclick=()=>{if(cartItem){if(!$('#bankDepositor').value.trim())$('#bankDepositor').value=student?.name||'';$('#bankCopyStatus').textContent='';$('#purchaseAccept').checked=false;$('#checkoutError').textContent='';view('checkout')}};$('#checkoutBack').onclick=()=>{if(!bundleBusy)view('cart')};
