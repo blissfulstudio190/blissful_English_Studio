@@ -89,7 +89,7 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
 
     @app.get('/api/diary/community')
     def diary_community():
-        # Never return owner IDs, names, private entries, AI feedback or recordings.
+        # Only publish completed corrected text; never expose originals or private feedback.
         today=now().date().isoformat()
         page=request.args.get('page','1')
         if not page.isdecimal() or len(page)>4 or not 1<=int(page)<=1000:
@@ -97,10 +97,11 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
         member=bool(member_id())
         with db() as c:
             schema(c)
-            rows=c.execute("""SELECT d.day,d.original,s.visibility,s.shared_at
+            rows=c.execute("""SELECT d.day,d.corrected,s.visibility,s.shared_at
                 FROM diary_sharing s JOIN private_diary d ON d.owner=s.owner AND d.day=s.day
                 JOIN students u ON u.id=s.owner
-                WHERE d.day<=? AND (s.visibility='public' OR (? AND s.visibility='member_only'))
+                WHERE d.day<=? AND length(trim(d.corrected))>0
+                AND (s.visibility='public' OR (? AND s.visibility='member_only'))
                 ORDER BY s.shared_at DESC,d.day DESC,s.owner LIMIT 21 OFFSET ?""",
                 (today,member,(int(page)-1)*20)).fetchall()
             return reply(items=[dict(r) for r in rows[:20]],has_more=len(rows)>20,
