@@ -141,6 +141,51 @@ class BrowserDiary(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_natural_browser_voice_filter_and_google_preference(self):
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                page=browser.new_page()
+                page.set_content('<select id="voice"></select>')
+                learning=(ROOT/'frontend/js/learning-tools.js').read_text()
+                code=learning[learning.index('const AZURE_ENGLISH_VOICES='):learning.index('function renderProfileVoice(')]
+                page.add_script_tag(content="""
+                    let student={speech_voice:'device:google'},admin=false,config={};
+                    function make(tag,cls='',text=''){const e=document.createElement(tag);e.textContent=text;return e}
+                    Object.defineProperty(window.speechSynthesis,'getVoices',{value:()=>[
+                        {name:'Microsoft David Desktop',lang:'en-US',voiceURI:'david'},
+                        {name:'Microsoft Zira Desktop',lang:'en-US',voiceURI:'zira'},
+                        {name:'Microsoft Jenny Online (Natural)',lang:'en-US',voiceURI:'jenny'},
+                        {name:'Google UK English Female',lang:'en-GB',voiceURI:'google-uk'}
+                    ]});
+                """+code)
+                result=page.evaluate("""()=>{const el=document.querySelector('#voice');fillStudyVoices(el);return {choice:el.value,actual:preferredDeviceVoice(el.value).voiceURI,values:[...el.options].map(o=>o.value),microsoft:preferredDeviceVoice('device:microsoft').voiceURI}}""")
+                self.assertEqual(result['choice'],'device:google')
+                self.assertEqual(result['actual'],'google-uk')
+                self.assertEqual(result['microsoft'],'jenny')
+                self.assertIn('jenny',result['values'])
+                self.assertNotIn('david',result['values'])
+                self.assertNotIn('zira',result['values'])
+            finally:
+                browser.close()
+
+    def test_browser_voice_without_boundaries_highlights_and_stops(self):
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                page=browser.new_page()
+                learning=(ROOT/'frontend/js/learning-tools.js').read_text()
+                code=learning[learning.index('function speechSlices('):learning.index('function speechHighlighter(')]+learning[learning.index('function createPracticeSpeech('):learning.index('const AZURE_ENGLISH_VOICES=')]
+                page.add_script_tag(content=code)
+                page.evaluate("""()=>{window.positions=[];window.utterance=null;window.player=createPracticeSpeech({synth:{cancel(){},speak(u){window.utterance=u;u.onstart()}},createUtterance:text=>({text,rate:2}),configure(){},onState(){},onError(){},onWord:p=>positions.push(p)});player.start('One two three')}""")
+                page.wait_for_function("positions.includes(4)")
+                page.evaluate("player.stop()")
+                self.assertIsNone(page.evaluate('positions.at(-1)'))
+                page.wait_for_timeout(500)
+                self.assertIsNone(page.evaluate('positions.at(-1)'))
+            finally:
+                browser.close()
+
     def test_diary_seek_control(self):
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
