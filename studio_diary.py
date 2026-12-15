@@ -1,4 +1,4 @@
-"""Private diary storage and opt-in correction; no public or teacher listing."""
+"""Private diaries with explicit teacher or public sharing."""
 import json
 import os
 import re
@@ -48,6 +48,13 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
             owner TEXT NOT NULL, day TEXT NOT NULL,
             visibility TEXT NOT NULL CHECK(visibility IN ('member_only','public')),
             shared_at TEXT NOT NULL, PRIMARY KEY(owner,day))""")
+        c.execute("""CREATE TABLE IF NOT EXISTS diary_teacher_sharing (
+            owner TEXT NOT NULL, day TEXT NOT NULL, shared_at TEXT NOT NULL,
+            PRIMARY KEY(owner,day))""")
+        c.execute("""CREATE TRIGGER IF NOT EXISTS diary_teacher_sharing_entry_deleted
+            AFTER DELETE ON private_diary BEGIN
+            DELETE FROM diary_teacher_sharing WHERE owner=OLD.owner AND day=OLD.day;
+            END""")
         c.execute("""CREATE TABLE IF NOT EXISTS diary_images (
             scope TEXT NOT NULL, owner TEXT NOT NULL, day TEXT NOT NULL,
             image BLOB NOT NULL, position INTEGER NOT NULL DEFAULT -1, PRIMARY KEY(scope,owner,day))""")
@@ -290,8 +297,8 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
             JOIN diary_sharing s ON d.owner=s.owner AND d.day=s.day
             JOIN students u ON u.id=d.owner
             WHERE d.day<=? AND length(trim(d.corrected))>0
-            AND (s.visibility='public' OR (? AND s.visibility='member_only'))""",
-            (now().date().isoformat(),bool(member)))
+            AND s.visibility='public'""",
+            (now().date().isoformat(),))
         return next((r for r in rows if post_key(r['owner'],r['day'])==key),None)
 
     @app.route('/api/diary/community/comments',methods=['GET','POST'])
@@ -378,9 +385,9 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
                 LEFT JOIN diary_topics t ON t.day=d.day
                 LEFT JOIN diary_titles dt ON dt.owner=d.owner AND dt.day=d.day
                 WHERE d.day<=? AND (?='' OR d.day=?) AND length(trim(d.corrected))>0
-                AND (s.visibility='public' OR (? AND s.visibility='member_only'))
+                AND s.visibility='public'
                 ORDER BY s.shared_at DESC,d.day DESC,s.owner LIMIT 21 OFFSET ?""",
-                (today,day,day,member,(int(page)-1)*20)).fetchall()
+                (today,day,day,(int(page)-1)*20)).fetchall()
             labels=diary_display_names(c)
             items=[]
             for row in rows[:20]:
@@ -394,6 +401,45 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
                 items.append(item)
             return reply(items=items,has_more=len(rows)>20,
                          member=member,today=today,topic=topic_for(c,day or today))
+
+    @app.get('/api/admin/diary/shared')
+    def teacher_shared_diaries():
+        if not teacher_allowed():
+            return reply(403,error='관리자 로그인 후 이용해 주세요.')
+        with db() as c:
+            schema(c)
+            rows=c.execute("""SELECT d.owner,d.day,d.original,d.corrected,t.shared_at,
+                COALESCE(dt.title,topic.topic,'') AS topic_title
+                FROM diary_teacher_sharing t JOIN private_diary d ON d.owner=t.owner AND d.day=t.day
+                JOIN students u ON u.id=d.owner
+                LEFT JOIN diary_titles dt ON dt.owner=d.owner AND dt.day=d.day
+                LEFT JOIN diary_topics topic ON topic.day=d.day
+                ORDER BY t.shared_at DESC LIMIT 366""").fetchall()
+            labels=diary_display_names(c)
+            items=[]
+            for row in rows:
+                item=dict(row)
+                owner=item.pop('owner')
+                item['display_name']=labels.get(owner,'Student')
+                if image_exists(c,'student',owner,item['day']):
+                    item['image_url']='/api/admin/diary/shared/image?post='+post_key(owner,item['day'])
+                    item['image_position']=stored_image_position(c,'student',owner,item['day'])
+                items.append(item)
+            return reply(items=items)
+
+    @app.get('/api/admin/diary/shared/image')
+    def teacher_shared_image():
+        key=request.args.get('post','')
+        if not teacher_allowed() or not re.fullmatch(r'[0-9a-f]{64}',key):
+            return reply(404,error='이미지가 없습니다.')
+        with db() as c:
+            schema(c)
+            rows=c.execute("""SELECT t.owner,t.day FROM diary_teacher_sharing t
+                JOIN private_diary d ON d.owner=t.owner AND d.day=t.day
+                JOIN students u ON u.id=t.owner""")
+            row=next((r for r in rows if post_key(r['owner'],r['day'])==key),None)
+            if not row: return reply(404,error='이미지가 없습니다.')
+            return image_response(c,'student',row['owner'],row['day'])
 
     @app.route('/api/admin/diary/topic', methods=['GET','POST'])
     def teacher_diary_topic():
@@ -581,7 +627,7 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
         with db() as c:
             schema(c)
             if request.method == 'GET':
-                rows = c.execute("SELECT d.day,d.original,d.corrected,d.feedback,d.updated,COALESCE(s.visibility,'private') AS visibility FROM private_diary d LEFT JOIN diary_sharing s ON s.owner=d.owner AND s.day=d.day WHERE d.owner=? ORDER BY d.day DESC LIMIT 366", (owner,))
+                rows = c.execute("SELECT d.day,d.original,d.corrected,d.feedback,d.updated,CASE WHEN EXISTS(SELECT 1 FROM diary_teacher_sharing ts WHERE ts.owner=d.owner AND ts.day=d.day) THEN 'teacher_only' WHEN s.visibility='public' THEN 'public' ELSE 'private' END AS visibility FROM private_diary d LEFT JOIN diary_sharing s ON s.owner=d.owner AND s.day=d.day WHERE d.owner=? ORDER BY d.day DESC LIMIT 366", (owner,))
                 items=[]
                 for row in rows:
                     item=dict(row)
@@ -605,13 +651,22 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
                 return reply(ok=True)
             if action == 'publish':
                 visibility=data.get('visibility')
-                if visibility not in ('private','member_only','public'):
+                if visibility not in ('private','teacher_only','public'):
                     return reply(400,error='공개 범위를 확인해 주세요.')
-                entry=c.execute('SELECT corrected,updated FROM private_diary WHERE owner=? AND day=?',(owner,day)).fetchone()
+                entry=c.execute('SELECT original,corrected,updated FROM private_diary WHERE owner=? AND day=?',(owner,day)).fetchone()
                 if not entry:
                     return reply(404,error='일기를 먼저 저장해 주세요.')
-                if visibility=='private':
+                c.execute('DELETE FROM diary_teacher_sharing WHERE owner=? AND day=?',(owner,day))
+                if visibility in ('private','teacher_only'):
                     c.execute('DELETE FROM diary_sharing WHERE owner=? AND day=?',(owner,day))
+                    if visibility=='teacher_only':
+                        if data.get('share_consent') is not True:
+                            c.rollback()
+                            return reply(403,error='선생님 공유에 동의해 주세요.')
+                        if data.get('updated')!=entry['updated']:
+                            c.rollback()
+                            return reply(409,error='일기가 변경되었습니다. 다시 열어 확인해 주세요.')
+                        c.execute('INSERT INTO diary_teacher_sharing VALUES(?,?,?)',(owner,day,now().isoformat()))
                 else:
                     if data.get('share_consent') is not True:
                         return reply(403,error='게시판 공유에 동의해 주세요.')
@@ -658,7 +713,8 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
                 # A changed draft must be explicitly published again.
                 if not old or old['original']!=original or picture is not None or position_changed or title!=old_title:
                     c.execute('DELETE FROM diary_sharing WHERE owner=? AND day=?',(owner,day))
-                saved=dict(c.execute("SELECT d.day,d.original,d.corrected,d.feedback,d.updated,COALESCE(s.visibility,'private') AS visibility FROM private_diary d LEFT JOIN diary_sharing s ON s.owner=d.owner AND s.day=d.day WHERE d.owner=? AND d.day=?",(owner,day)).fetchone())
+                    c.execute('DELETE FROM diary_teacher_sharing WHERE owner=? AND day=?',(owner,day))
+                saved=dict(c.execute("SELECT d.day,d.original,d.corrected,d.feedback,d.updated,CASE WHEN EXISTS(SELECT 1 FROM diary_teacher_sharing ts WHERE ts.owner=d.owner AND ts.day=d.day) THEN 'teacher_only' WHEN s.visibility='public' THEN 'public' ELSE 'private' END AS visibility FROM private_diary d LEFT JOIN diary_sharing s ON s.owner=d.owner AND s.day=d.day WHERE d.owner=? AND d.day=?",(owner,day)).fetchone())
                 topic=topic_for(c,day)
                 saved['custom_title']=title
                 saved['topic_title']=title or (topic['topic'] if topic else '')
