@@ -25,7 +25,7 @@ class BankRelayTests(unittest.TestCase):
         self.c = sqlite3.connect(":memory:")
         self.c.row_factory = sqlite3.Row
         self.c.executescript("""
-        CREATE TABLE pass_orders(id TEXT PRIMARY KEY,student_id TEXT,duration INTEGER,quantity INTEGER,amount INTEGER,created REAL,bank_depositor TEXT,bank_auto INTEGER,status TEXT,remaining INTEGER DEFAULT 0,expires_at REAL,bank_reference TEXT UNIQUE,payment_method TEXT DEFAULT 'bank');
+        CREATE TABLE pass_orders(id TEXT PRIMARY KEY,student_id TEXT,duration INTEGER,quantity INTEGER,amount INTEGER,created REAL,bank_depositor TEXT,bank_auto INTEGER,status TEXT,remaining INTEGER DEFAULT 0,expires_at REAL,bank_reference TEXT UNIQUE,payment_method TEXT DEFAULT 'bank',bank_cancel_requested_at REAL);
         CREATE TABLE accounting_payments(order_id TEXT PRIMARY KEY,paid_at REAL,method TEXT,live INTEGER);
         CREATE TABLE notices(kind TEXT,object_id TEXT,owner TEXT,UNIQUE(kind,object_id,owner));
         CREATE TABLE bankapi_sync_state(id INTEGER PRIMARY KEY,checked REAL,mode TEXT,received INTEGER,candidates INTEGER,issued INTEGER);
@@ -52,9 +52,10 @@ class BankRelayTests(unittest.TestCase):
         self.ns = dict(os=SimpleNamespace(environ={"BANKAPI_RELAY_TOKEN":TOKEN}),hmac=hmac,hashlib=hashlib,re=re,time=time,unicodedata=unicodedata,defaultdict=defaultdict,
             cash_receipts=cash_receipts,process_cash_receipt_queue=process_cash_receipt_queue,BANK_ENABLED=True,PUBLIC=True,STAGING=False,REVIEW_MODE=False,request=self.request,body=lambda:self.payload,db=db,DB="isolated",bank_auto_enabled=lambda:self.enabled,
             expiry_at=lambda duration,issued,trial,quantity:issued+86400,queue_content_notification=notify,jsonify=lambda **kw:kw,error=lambda msg,status=400:{"status":status,"error":msg})
+        self.ns.update(review_request=lambda:False,session={},student=lambda c:{'id':'student-a'})
         tree=ast.parse((Path(__file__).resolve().parents[1]/"app.py").read_text(encoding="utf-8"))
-        functions=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in {"bankapi_preview","bank_display_name","bank_match_name","bank_name_keys","bank_history_matches","bank_confirmed_predecessor"}]
-        self.assertEqual(len(functions),6)
+        functions=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in {"bankapi_preview","bank_display_name","bank_match_name","bank_name_keys","bank_history_matches","bank_confirmed_predecessor","student_bank_order_cancel_request"}]
+        self.assertEqual(len(functions),7)
         for n in functions: n.decorator_list=[]
         exec(compile(ast.Module(body=functions,type_ignores=[]),"isolated-app.py","exec"),self.ns)
     def tearDown(self): self.c.close()
@@ -89,6 +90,24 @@ class BankRelayTests(unittest.TestCase):
         self.assertEqual(self.processed,2)
         row=self.c.execute("SELECT status,remaining,bank_reference FROM pass_orders").fetchone()
         self.assertEqual(tuple(row),("paid",4,"bankapi:"+"b"*64))
+    def test_cancellation_request_preserves_payment_reconciliation(self):
+        self.order()
+        self.order("c",name="다른 사람")
+        self.payload={"id":"c","not_transferred":True}
+        self.assertEqual(self.ns["student_bank_order_cancel_request"]()["status"],404)
+        self.payload={"id":"a","not_transferred":False}
+        self.assertEqual(self.ns["student_bank_order_cancel_request"]()["status"],400)
+        self.payload={"id":"a","not_transferred":True}
+        self.assertTrue(self.ns["student_bank_order_cancel_request"]()["ok"])
+        first=self.c.execute("SELECT status,bank_cancel_requested_at FROM pass_orders WHERE id='a'").fetchone()
+        self.assertEqual(first["status"],"bank_pending")
+        self.assertIsNotNone(first["bank_cancel_requested_at"])
+        self.assertTrue(self.ns["student_bank_order_cancel_request"]()["ok"])
+        self.assertEqual(self.c.execute("SELECT bank_cancel_requested_at FROM pass_orders WHERE id='a'").fetchone()[0],first["bank_cancel_requested_at"])
+        self.assertEqual(self.run_relay(self.tx())["issued"],1)
+        self.payload={"id":"a","not_transferred":True}
+        self.assertEqual(self.ns["student_bank_order_cancel_request"]()["status"],409)
+
     def test_old_wrong_amount_wrong_name_and_manual_not_issued(self):
         self.order()
         for tx in (self.tx(stamp=self.now-200),self.tx(amount=190001),self.tx(name="다른 사람")):

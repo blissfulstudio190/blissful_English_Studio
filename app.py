@@ -274,6 +274,8 @@ def init_schema(database):
             c.execute('ALTER TABLE pass_orders ADD COLUMN '+name+' TEXT')
     if 'bank_auto' not in [r['name'] for r in c.execute('PRAGMA table_info(pass_orders)')]:
         c.execute('ALTER TABLE pass_orders ADD COLUMN bank_auto INTEGER NOT NULL DEFAULT 0')
+    if 'bank_cancel_requested_at' not in [r['name'] for r in c.execute('PRAGMA table_info(pass_orders)')]:
+        c.execute('ALTER TABLE pass_orders ADD COLUMN bank_cancel_requested_at REAL')
     c.execute('CREATE TABLE IF NOT EXISTS bankapi_sync_state(id INTEGER PRIMARY KEY CHECK(id=1),checked REAL NOT NULL,mode TEXT NOT NULL,received INTEGER NOT NULL,candidates INTEGER NOT NULL,issued INTEGER NOT NULL)')
     c.execute('CREATE TABLE IF NOT EXISTS bankapi_test_members(owner TEXT PRIMARY KEY, enabled INTEGER NOT NULL CHECK(enabled IN (0,1)))')
     c.execute('CREATE TABLE IF NOT EXISTS bankapi_prior_names(order_id TEXT NOT NULL,digest TEXT NOT NULL,PRIMARY KEY(order_id,digest))')
@@ -2216,7 +2218,7 @@ def refund_pass(c,r,fraction):
     if left: raise ValueError('Pass balance needs reconciliation. Contact the studio.')
 
 def order_rows(c,ident):
-    return [dict(r) for r in c.execute("SELECT p.id,p.display_number,p.duration,p.quantity,p.remaining,p.amount,p.status,p.created,p.expires_at,p.payment_method,p.bank_depositor,p.bank_auto,(SELECT paid_at FROM accounting_payments a WHERE a.order_id=p.id) AS paid_at,(SELECT method FROM accounting_payments a WHERE a.order_id=p.id) AS payment_detail,(SELECT live FROM accounting_payments a WHERE a.order_id=p.id) AS payment_live,(SELECT amount FROM pass_refund_events f WHERE f.order_id=p.id AND f.action='complete' ORDER BY f.id DESC LIMIT 1) AS refunded_amount FROM pass_orders p WHERE p.student_id=? ORDER BY p.created DESC",(ident,))]
+    return [dict(r) for r in c.execute("SELECT p.id,p.display_number,p.duration,p.quantity,p.remaining,p.amount,p.status,p.created,p.expires_at,p.payment_method,p.bank_depositor,p.bank_auto,p.bank_cancel_requested_at,(SELECT paid_at FROM accounting_payments a WHERE a.order_id=p.id) AS paid_at,(SELECT method FROM accounting_payments a WHERE a.order_id=p.id) AS payment_detail,(SELECT live FROM accounting_payments a WHERE a.order_id=p.id) AS payment_live,(SELECT amount FROM pass_refund_events f WHERE f.order_id=p.id AND f.action='complete' ORDER BY f.id DESC LIMIT 1) AS refunded_amount FROM pass_orders p WHERE p.student_id=? ORDER BY p.created DESC",(ident,))]
 
 @app.get('/api/student/passes')
 def student_passes():
@@ -2235,11 +2237,31 @@ def student_bank_order_status():
     with db() as c:
         account=student(c)
         if not account: return error('로그인해 주세요.',401)
-        order=c.execute("SELECT id,status,bank_auto,bank_depositor,created,amount,duration,quantity FROM pass_orders WHERE id=? AND student_id=? AND payment_method='bank'",(ident,account['id'])).fetchone()
+        order=c.execute("SELECT id,status,bank_auto,bank_depositor,created,amount,duration,quantity,bank_cancel_requested_at FROM pass_orders WHERE id=? AND student_id=? AND payment_method='bank'",(ident,account['id'])).fetchone()
         if not order: return error('주문을 찾을 수 없습니다.',404)
         response=jsonify(order=dict(order))
         response.headers['Cache-Control']='no-store'
         return response
+
+@app.post('/api/student/bank-order/cancel-request')
+def student_bank_order_cancel_request():
+    if not PUBLIC or STAGING or REVIEW_MODE or review_request() or session.get('review_scope'):
+        return error('정식 운영 주문에서만 취소를 요청할 수 있습니다.',403)
+    x=body(); ident=x.get('id')
+    if not isinstance(ident,str) or not ident or len(ident)>100 or x.get('not_transferred') is not True:
+        return error('입금하지 않은 주문인지 확인해 주세요.')
+    with db(DB) as c:
+        c.execute('BEGIN IMMEDIATE')
+        account=student(c)
+        if not account: return error('로그인해 주세요.',401)
+        order=c.execute("SELECT status,bank_cancel_requested_at FROM pass_orders WHERE id=? AND student_id=? AND payment_method='bank'",(ident,account['id'])).fetchone()
+        if not order: return error('주문을 찾을 수 없습니다.',404)
+        if order['status']!='bank_pending': return error('이미 처리된 주문입니다. 충전 내역을 확인해 주세요.',409)
+        # A transfer can be in flight even if the student reports no deposit.
+        # Keep the order matchable until staff verify the bank ledger.
+        c.execute("UPDATE pass_orders SET bank_cancel_requested_at=COALESCE(bank_cancel_requested_at,?) WHERE id=? AND status='bank_pending'",(time.time(),ident))
+        c.commit()
+    return jsonify(ok=True)
 
 @app.post('/api/student/bank-order/depositor')
 def student_bank_order_depositor():
@@ -2789,7 +2811,7 @@ def admin_passes():
     if not auth(): return error('Teacher login required.',401)
     with db() as c: 
         names=admin_student_display_names(c)
-        return jsonify(orders=[dict(r,student_display_name=names.get(r['student_id'],r['name']),cash_receipt=cash_receipts.summary(c,r['id'])) for r in c.execute("SELECT p.id,p.display_number,p.student_id,p.duration,p.quantity,p.remaining,p.amount,p.status,p.created,p.expires_at,p.payment_method,p.bank_depositor,p.bank_reference,p.bank_auto,s.name,COALESCE(s.guest_contact_email,s.email) AS email,s.username,(SELECT amount FROM pass_refund_events f WHERE f.order_id=p.id AND f.action='complete' ORDER BY f.id DESC LIMIT 1) AS refunded_amount,(SELECT created FROM pass_refund_events f WHERE f.order_id=p.id AND f.action='complete' ORDER BY f.id DESC LIMIT 1) AS refunded_at,(SELECT prior_status FROM pass_refund_events f WHERE f.order_id=p.id AND f.action='hold' ORDER BY f.id DESC LIMIT 1) AS refund_origin FROM pass_orders p JOIN students s ON p.student_id=s.id ORDER BY p.created DESC")])
+        return jsonify(orders=[dict(r,student_display_name=names.get(r['student_id'],r['name']),cash_receipt=cash_receipts.summary(c,r['id'])) for r in c.execute("SELECT p.id,p.display_number,p.student_id,p.duration,p.quantity,p.remaining,p.amount,p.status,p.created,p.expires_at,p.payment_method,p.bank_depositor,p.bank_reference,p.bank_auto,p.bank_cancel_requested_at,s.name,COALESCE(s.guest_contact_email,s.email) AS email,s.username,(SELECT amount FROM pass_refund_events f WHERE f.order_id=p.id AND f.action='complete' ORDER BY f.id DESC LIMIT 1) AS refunded_amount,(SELECT created FROM pass_refund_events f WHERE f.order_id=p.id AND f.action='complete' ORDER BY f.id DESC LIMIT 1) AS refunded_at,(SELECT prior_status FROM pass_refund_events f WHERE f.order_id=p.id AND f.action='hold' ORDER BY f.id DESC LIMIT 1) AS refund_origin FROM pass_orders p JOIN students s ON p.student_id=s.id ORDER BY p.created DESC")])
 
 def pass_has_active_booking(c,order):
     # Check split allocations as well as the first order; include in-progress lessons.

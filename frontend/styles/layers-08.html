@@ -746,6 +746,7 @@ button.compact-action,.bank-depositor-edit button{min-height:32px!important;heig
 <style id="cart-bank-transfer-guide">#cart .cart-bank-guide{margin:7px 0 10px;padding:9px 11px;background:#f3edf9;border-radius:8px;color:#594765;font-size:13px;line-height:1.55;text-align:left}#cart .cart-bank-guide.hidden{display:none!important}</style>
 
 <style id="bank-received-live-status">
+#orderReceived .bank-received-top-growth{margin:0 auto 5px!important}
 #orderReceived .bank-received-live{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;margin:9px 0 4px;color:#69518b;font-size:13px;line-height:1.5}
 #orderReceived .bank-received-growth{width:42px;height:42px;flex:none;fill:none;stroke:#a18abc;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 #orderReceived .bank-growth-stage{opacity:0;transform-origin:24px 24px;animation:bank-growth-cycle 8s linear infinite}
@@ -831,4 +832,18 @@ button.compact-action,.bank-depositor-edit button{min-height:32px!important;heig
  #checkout .checkout-payment{order:-1}
  #checkout .checkout-action-dock button,#cart .cart-action-dock button{min-height:40px;padding:6px 9px}
 }
+</style>
+
+<style id="bank-pending-history-link">
+#passHistoryCard .history-actions .bank-pending-link{background:#eee8f6;border:1px solid #dcd1eb;color:#66517d;border-radius:9px;min-height:34px;padding:6px 10px;cursor:pointer}
+#passHistoryCard .history-actions .bank-pending-link::after{content:' ›';margin-left:3px}
+#passHistoryCard .history-actions .bank-pending-link:hover,#passHistoryCard .history-actions .bank-pending-link:focus-visible{background:#ded2ec;border-color:#a18abb;color:#513968}
+</style>
+
+<style id="bank-depositor-and-cancel-actions">
+#orderReceived .bank-received-details .bank-depositor-edit{display:grid!important;grid-template-columns:auto minmax(0,1fr) auto;justify-content:stretch;gap:9px;margin:9px 0 0!important;padding:10px 0 2px}
+#orderReceived .bank-depositor-edit .bank-depositor-action{background:#7962a3!important;color:#fff!important;border:1px solid #7962a3!important;min-height:36px!important;padding:7px 10px!important;border-radius:8px;font-size:13px!important}
+#orderReceived .bank-depositor-edit .bank-depositor-action:hover{background:#64458f!important}
+#orderReceived .bank-received-card>.bank-cancel-request{display:block;margin:8px auto 0;color:#76658a;text-decoration:underline;background:transparent;border:0;width:auto;font-size:12px}
+@media(max-width:360px){#orderReceived .bank-received-details .bank-depositor-edit{grid-template-columns:auto minmax(0,1fr)}#orderReceived .bank-depositor-edit .bank-depositor-action{grid-column:1/-1;width:100%}}
 </style>
