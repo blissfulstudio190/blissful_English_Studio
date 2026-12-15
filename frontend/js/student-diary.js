@@ -321,7 +321,7 @@
  #myLessonTabs.has-blessing-shortcut:not(.hidden){grid-template-columns:repeat(5,minmax(0,1fr))!important}
  @media(max-width:600px){#myLessonTabs.has-blessing-shortcut:not(.hidden){grid-template-columns:repeat(3,minmax(0,1fr))!important}}
  .diary-compact-dialog{padding:14px;max-height:90dvh}
- #studentJournalPage.diary-compact-dialog[aria-label='My Journal']{width:100%;max-width:900px;margin:0 auto;max-height:none;overflow:visible;box-sizing:border-box;background:transparent;border:0;box-shadow:none}
+ #studentJournalPage.diary-compact-dialog[aria-label='My Journal']{width:100%;max-width:none;margin:0;max-height:none;overflow:visible;box-sizing:border-box;background:transparent;border:0;box-shadow:none}
  #studentJournalPage.hidden{display:none!important}
  #studentJournalPage .journal-list{max-height:none;overflow:visible}
  .diary-compact-dialog h2,.diary-compact-dialog h3,.diary-compact-dialog p{margin:4px 0 6px}
@@ -479,7 +479,7 @@
  .diary-compact-dialog .diary-seek span{font-size:11px;white-space:nowrap;font-variant-numeric:tabular-nums}
 
  /* Journal page only: stronger contrast and comfortable writing, without enlarging archive or teacher dialogs. */
- #studentJournalPage.diary-compact-dialog[aria-label='My Journal']{max-width:920px}
+ #studentJournalPage.diary-compact-dialog[aria-label='My Journal']{max-width:none;margin-inline:0}
  #studentJournalPage .diary-date-row{justify-content:flex-start;gap:6px!important}
  #studentJournalPage .diary-date-row input{width:auto;max-width:100%;min-height:36px;color:#111827;border-color:#9ca3af;background:#fff;font-size:14px}
  #studentJournalPage.diary-compact-dialog .diary-topic-box{background:var(--studio-notice-bg,#f3f4f6);border:1px solid #d1d5db;box-shadow:none;border-radius:10px;padding:10px 12px!important;margin:6px 0 10px!important;color:#1f2937;line-height:1.6}
@@ -522,7 +522,7 @@
   let communityEpoch=0,pageNumber=1,communityIdentity='',loading=false;
   const seenPosts=new Set();
   const style=node('style',`
-   #sevenBeatitudes {max-width:760px;margin-inline:auto}
+   #sevenBeatitudes {width:100%;max-width:none;margin-inline:0;box-sizing:border-box}
    #sevenBeatitudesFeed {display:flex;flex-direction:column;gap:10px}
    #sevenBeatitudesFeed .diary-feed-post {margin:0;padding:12px 15px;min-width:0;overflow-wrap:anywhere}
    #sevenBeatitudesFeed .diary-feed-heading {display:flex;flex-direction:column;gap:3px;margin-bottom:8px}
