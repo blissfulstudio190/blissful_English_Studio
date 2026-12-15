@@ -30,7 +30,7 @@ class DiaryTests(unittest.TestCase):
             c.executemany('INSERT INTO students VALUES(?)',[('alice',),('bob',)])
         app = Flask(__name__)
         app.testing = True
-        register_diary(app,db,lambda: request.headers.get('X-Test-Member'),lambda: datetime(2026,12,15,12))
+        register_diary(app,db,lambda: request.headers.get('X-Test-Member'),lambda: datetime(2026,12,15,12), teacher_allowed=lambda: request.headers.get('X-Test-Teacher')=='1')
         self.client = app.test_client()
         self.env = patch.dict(os.environ, {'DIARY_AI_APPROVED':'0'})
         self.env.start()
@@ -103,6 +103,32 @@ class DiaryTests(unittest.TestCase):
                 self.assertEqual(self.post('bob',action='correct',consent=True).status_code,502)
             self.assertEqual(self.get('bob').json['items'][0]['corrected'],'')
             self.assertEqual(self.get('bob').json['items'][0]['original'],'Hi')
+
+    def test_daily_topics_teacher_only_scheduling_and_fallback(self):
+        student_headers={'X-Test-Member':'alice'}
+        teacher_headers={'X-Test-Teacher':'1'}
+        path='/api/admin/diary/topic'
+        student_path='/api/student/diary/topic'
+        today=self.client.get(student_path,headers=student_headers).json['topic']
+        yesterday=self.client.get(student_path+'?day=2026-12-14',headers=student_headers).json['topic']
+        self.assertEqual(today['source'],'studio')
+        self.assertNotEqual(today['topic'],yesterday['topic'])
+        payload={'day':'2026-12-15','topic':'What made you happy?','hint':'오늘 기뻤던 일','example':'I enjoyed my lunch.'}
+        self.assertEqual(self.client.post(path,json=payload,headers=student_headers).status_code,403)
+        self.assertEqual(self.client.get(path,headers=student_headers).status_code,403)
+        self.assertEqual(self.client.get(student_path).status_code,403)
+        self.assertEqual(self.client.post(path,json=payload,headers=teacher_headers).status_code,200)
+        for member in ('alice','bob'):
+            topic=self.client.get(student_path,headers={'X-Test-Member':member}).json['topic']
+            self.assertEqual(topic['source'],'teacher')
+            self.assertEqual(topic['example'],payload['example'])
+        future=dict(payload,day='2026-12-16')
+        self.assertEqual(self.client.post(path,json=future,headers=teacher_headers).status_code,200)
+        self.assertEqual(self.client.get(student_path+'?day=2026-12-16',headers=student_headers).status_code,400)
+        self.assertEqual(self.client.get(path+'?day=2026-12-16',headers=teacher_headers).json['topic']['source'],'teacher')
+        self.assertEqual(self.client.post(path,json=dict(payload,example=''),headers=teacher_headers).status_code,400)
+        self.assertEqual(self.client.post(path,json=dict(payload,action='delete'),headers=teacher_headers).status_code,200)
+        self.assertEqual(self.client.get(student_path,headers=student_headers).json['topic'],today)
 
     def test_save_and_delete(self):
         self.post(action='save',original='Hello')
