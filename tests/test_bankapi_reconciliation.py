@@ -53,8 +53,8 @@ class BankRelayTests(unittest.TestCase):
             cash_receipts=cash_receipts,process_cash_receipt_queue=process_cash_receipt_queue,BANK_ENABLED=True,PUBLIC=True,STAGING=False,REVIEW_MODE=False,request=self.request,body=lambda:self.payload,db=db,DB="isolated",bank_auto_enabled=lambda:self.enabled,
             expiry_at=lambda duration,issued,trial,quantity:issued+86400,queue_content_notification=notify,jsonify=lambda **kw:kw,error=lambda msg,status=400:{"status":status,"error":msg})
         tree=ast.parse((Path(__file__).resolve().parents[1]/"app.py").read_text(encoding="utf-8"))
-        functions=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in {"bankapi_preview","bank_match_name"}]
-        self.assertEqual(len(functions),2)
+        functions=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in {"bankapi_preview","bank_match_name","bank_confirmed_predecessor"}]
+        self.assertEqual(len(functions),3)
         for n in functions: n.decorator_list=[]
         exec(compile(ast.Module(body=functions,type_ignores=[]),"isolated-app.py","exec"),self.ns)
     def tearDown(self): self.c.close()
@@ -96,6 +96,34 @@ class BankRelayTests(unittest.TestCase):
         self.assertEqual(self.run_relay(self.tx())["issued"],0)
         self.c.execute("DELETE FROM pass_orders WHERE id='c'");self.c.commit()
         self.assertEqual(self.run_relay(self.tx(),self.tx("d"))["issued"],0)
+    def test_confirmed_same_member_repeat_uses_only_new_deposit(self):
+        self.order("a",created=self.now-300)
+        first=self.tx("b",stamp=self.now-200)
+        self.assertEqual(self.run_relay(first)["issued"],1)
+        self.order("c",created=self.now-100)
+        self.c.execute("UPDATE pass_orders SET student_id='student-a' WHERE id='c'")
+        self.c.commit()
+        self.assertEqual(self.run_relay(first)["issued"],0)
+        second=self.tx("d",stamp=self.now-50)
+        self.assertEqual(self.run_relay(first,second)["issued"],1)
+        self.assertEqual(self.run_relay(first,second)["issued"],0)
+        self.assertEqual(self.count("accounting_payments"),2)
+        self.assertEqual(self.count("notices"),2)
+        rows=self.c.execute("SELECT id,status,bank_reference FROM pass_orders ORDER BY id").fetchall()
+        self.assertEqual([tuple(r) for r in rows],[("a","paid","bankapi:"+"b"*64),("c","paid","bankapi:"+"d"*64)])
+
+    def test_paid_other_member_and_unconfirmed_predecessor_remain_ambiguous(self):
+        self.order("a",created=self.now-300)
+        self.assertEqual(self.run_relay(self.tx("b",stamp=self.now-200))["issued"],1)
+        self.order("c",created=self.now-100)
+        new=self.tx("d",stamp=self.now-50)
+        self.assertEqual(self.run_relay(new)["issued"],0)
+        self.c.execute("UPDATE pass_orders SET student_id='student-a' WHERE id='c'")
+        self.c.execute("UPDATE accounting_payments SET paid_at=? WHERE order_id='a'",(self.now-90,))
+        self.c.commit()
+        self.assertEqual(self.run_relay(new)["issued"],0)
+        self.assertEqual(self.count("accounting_payments"),1)
+
     def test_prior_name_never_issues_or_reassigns_deposit(self):
         self.order(name="New name")
         digest=self.tx(name="Old name")["name_digest"]
