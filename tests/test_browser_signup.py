@@ -32,6 +32,29 @@ class BrowserSignup(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_about_intro_image_and_text_align(self):
+        from studio_page import ROOT
+        styles=''.join((ROOT/f'frontend/styles/layers-{i:02}.html').read_text(encoding='utf-8') for i in range(1,9))
+        markup='<main><section id="about"><div class="about-overview"><div class="card teacher-intro"><div class="hero"><h1>스튜디오 소개</h1></div><div class="teacher-layout"><figure class="studio-illustration teacher-portrait" style="aspect-ratio:1;background:#eee"></figure><div class="teacher-copy"><h2>안녕하세요, Karen입니다.</h2><div class="studio-about-copy"><p>언어는 사람과 사람을 이어주는 소통의 다리입니다.</p></div></div></div></div><div class="card" id="aboutInformation">수강권 안내</div></div></section></main>'
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                page=browser.new_page()
+                for width in (768,960,1100,1440,390):
+                    with self.subTest(width=width):
+                        page.set_viewport_size({'width':width,'height':900})
+                        page.set_content(styles+markup)
+                        image=page.locator('.teacher-portrait').bounding_box()
+                        copy=page.locator('.teacher-copy').bounding_box()
+                        if width>600:
+                            self.assertAlmostEqual(image['y'],copy['y'],delta=2)
+                            self.assertGreaterEqual(copy['x'],image['x']+image['width'])
+                        else:
+                            self.assertGreaterEqual(copy['y'],image['y']+image['height'])
+                        self.assertLessEqual(copy['x']+copy['width'],width+1)
+            finally:
+                browser.close()
+
     def test_mobile_shortcut_visibility(self):
         from studio_page import ROOT
         source=(ROOT/'frontend/js/preferences-and-pwa.js').read_text(encoding='utf-8')
