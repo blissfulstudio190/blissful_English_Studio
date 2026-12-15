@@ -3798,11 +3798,10 @@ def save_historical_note(c,owner,name,x):
     # No bookings, payment records, pass transactions or attendance counts are created.
     if not isinstance(x.get('lesson_date'),str): raise ValueError('Choose a lesson date.')
     d=date.fromisoformat(x['lesson_date'])
-    if d.isoformat()!=x['lesson_date'] or d>now().date() or d.year<1900: raise ValueError('Choose a past or current lesson date.')
+    if d.isoformat()!=x['lesson_date'] or d.year<1900: raise ValueError('Choose a valid lesson date.')
     start=studio_text(x,'lesson_start',5,required=False)
     if start:
         mins(start)
-        if datetime.fromisoformat(d.isoformat()+'T'+start).replace(tzinfo=KST)>now(): raise ValueError('Choose a past lesson time.')
     ident=studio_text(x,'booking',100,required=False)
     old=None
     if ident:

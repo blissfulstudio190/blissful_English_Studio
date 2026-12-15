@@ -931,3 +931,18 @@ button.compact-action,.bank-depositor-edit button{min-height:32px!important;heig
  #authPage #newPhone>div:first-of-type,#authPage #signupPhoneCodeTools>div{gap:6px!important}
 }
 </style>
+
+
+<style id="teacher-note-editor-expansion">
+:is(#noteForm,#calendarNoteForm,#inlineNoteForm,#historicalNoteForm) .rich-editor{box-sizing:border-box;width:100%;min-height:clamp(330px,48dvh,580px)!important;max-height:none!important;resize:vertical;overflow:auto}
+:is(#noteForm,#calendarNoteForm,#historicalNoteForm) .private-note-source[hidden]{display:none!important}
+.teacher-private-editor:has([data-open-private-note]){padding:9px 12px;margin-top:12px}
+.teacher-private-editor [data-open-private-note]{min-height:38px}
+dialog.expandable-note-dialog{box-sizing:border-box;width:min(900px,calc(100% - 24px));max-width:calc(100% - 24px);max-height:calc(100dvh - 24px);overflow:auto}
+dialog.expandable-note-dialog>.month{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+dialog.expandable-note-dialog>.month h2{flex:1;min-width:0}
+dialog.expandable-note-dialog textarea{width:100%;box-sizing:border-box;min-height:clamp(240px,45dvh,520px)!important;resize:vertical}
+dialog.expandable-note-dialog.note-fullscreen{width:100vw!important;max-width:100vw!important;height:100dvh!important;max-height:100dvh!important;inset:0!important;margin:0!important;border-radius:0!important;padding:clamp(12px,2vw,28px)!important}
+dialog.expandable-note-dialog.note-fullscreen textarea{min-height:calc(100dvh - 220px)!important}
+@media(max-width:600px){:is(#noteForm,#calendarNoteForm,#inlineNoteForm,#historicalNoteForm) .rich-editor{min-height:340px!important}dialog.expandable-note-dialog>.month h2{flex-basis:100%}}
+</style>
