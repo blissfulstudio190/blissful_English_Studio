@@ -396,7 +396,7 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('<button class="link hidden" id="studentNav" hidden>',page)
         self.assertNotIn('<span class="header-menu-label">Student login</span>',page)
         self.assertIn("$('#studentNav').hidden=!student||!!admin",page)
-        self.assertIn("$('#studentNav .header-menu-label').textContent='내 수업'",page)
+        self.assertIn("$('#studentNav .header-menu-label').textContent='My Learning'",page)
         self.assertIn("$('#headerStudentSignIn').onclick=()=>view('loginPage')",page)
         self.assertIn("$('#studentNav').onclick=()=>{if(student&&!admin)view('myLessons')}",page)
 
