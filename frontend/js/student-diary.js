@@ -107,18 +107,25 @@
   }
   month.onchange=()=>{page=0;paint()};search.oninput=()=>{bottomSearch.value=search.value;page=0;paint()};bottomSearch.oninput=()=>{search.value=bottomSearch.value;page=0;paint()};paint();
  }
- function savedRecordings(day,e,parent){
-  const details=node('details');details.append(node('summary','My Recordings · Private'));parent.append(details);
-  const list=node('div'),status=node('p','','tiny');details.append(list,status);
-  async function load(data){
-   if(!current(e))return;
-   try{const r=await fetch('/api/student/diary/recordings?day='+encodeURIComponent(day),{cache:'no-store',...(data?{method:'POST',headers:{'Content-Type':'application/json','X-Booking-Request':'1'},body:JSON.stringify({day,...data})}:{})});const d=await r.json();if(!r.ok)throw Error(d.error);if(!current(e))return;
+ function savedRecordings(day,e,parent,initialCount=0){
+  const section=node('section','','diary-saved-recordings'),header=node('div','','diary-recordings-header'),label=node('span','저장된 녹음 ('+initialCount+')'),list=node('div','','diary-recordings-list'),status=node('p','','tiny');
+  list.hidden=true;const play=b('▶',()=>{if(play.disabled)return;list.hidden=!list.hidden;play.setAttribute('aria-expanded',String(!list.hidden));if(list.hidden)for(const a of list.querySelectorAll('audio'))a.pause()},'secondary diary-recordings-play');
+  play.disabled=!initialCount;play.title='저장된 녹음 목록';play.setAttribute('aria-label','저장된 녹음 목록');play.setAttribute('aria-expanded','false');header.append(label,play);section.append(header,list,status);parent.append(section);let requestId=0;
+  function render(rows){
+   if(!current(e)||!Array.isArray(rows))return;
    for(const a of list.querySelectorAll('audio')){a.pause();a.removeAttribute('src');a.load()}list.replaceChildren();status.textContent='';
-   if(!d.items.length)list.append(node('p','저장한 녹음이 없어요.','tiny'));
-   for(const item of d.items){const line=node('div','','learning-feedback');line.append(node('p',item.reference,'tiny'),node('p',item.created.replace('T',' ').slice(0,16),'tiny'));const audio=node('audio');audio.controls=true;audio.preload='none';audio.src='/api/student/diary/recordings/audio?id='+encodeURIComponent(item.id);line.append(audio,b('삭제',()=>{if(confirm('녹음을 삭제할까요?'))load({action:'delete',id:item.id})}));list.append(line)}
-   }catch(err){if(current(e))status.textContent=err.message||'녹음을 불러오지 못했어요.'}
+   label.textContent='저장된 녹음 ('+rows.length+')';play.disabled=!rows.length;
+   if(!rows.length){list.hidden=true;play.setAttribute('aria-expanded','false')}
+   const item=items.find(x=>x.day===day);if(item)item.recording_count=rows.length;
+   for(const item of rows){const line=node('div','','diary-recording-item');line.append(node('p',item.reference,'tiny'),node('p',item.created.replace('T',' ').slice(0,16),'tiny'));const audio=node('audio');audio.controls=true;audio.preload='none';audio.src='/api/student/diary/recordings/audio?id='+encodeURIComponent(item.id);audio.addEventListener('play',()=>{for(const other of list.querySelectorAll('audio'))if(other!==audio)other.pause()});line.append(audio,b('삭제',()=>{if(confirm('녹음을 삭제할까요?'))load({action:'delete',id:item.id})}));list.append(line)}
   }
-  details.addEventListener('toggle',()=>{if(details.open)load();else for(const a of list.querySelectorAll('audio'))a.pause()});
+  async function load(data){
+   if(!current(e))return;const token=++requestId;
+   try{const r=await fetch('/api/student/diary/recordings?day='+encodeURIComponent(day),{cache:'no-store',...(data?{method:'POST',headers:{'Content-Type':'application/json','X-Booking-Request':'1'},body:JSON.stringify({day,...data})}:{})});const d=await r.json();if(!r.ok)throw Error(d.error);if(current(e)&&token===requestId)render(d.items)}
+   catch(err){if(current(e)&&token===requestId)status.textContent=err.message||'녹음을 불러오지 못했어요.'}
+  }
+  section.addEventListener('diary-recordings-changed',event=>{if(event.detail?.day===day&&current(e)){requestId++;render(event.detail.items)}});
+  load();
  }
  function editor(day){
   stop();const e=++epoch;dirty=false;dialog.replaceChildren();
@@ -217,7 +224,7 @@
   const del=b('삭제',()=>{if(!confirm('이 날짜의 일기를 삭제할까요?'))return;run(async()=>{await call({action:'delete',day});if(!current(e))return;dirty=false;await reload()})});
   function paint(){if(busy)return;publish.disabled=!picture.text.trim()||picture.text.length>1200;correct.disabled=!enabled||!picture.text.trim()||picture.text.length>1200||(!dirty&&!!row?.corrected);corrected.hidden=feedback.hidden=dirty||!row?.corrected;mountStudy();del.disabled=!row;updateVisibility()}
   function changed(){dirty=isDirty();paint();if(picture.text.length>1200)status.textContent='일기는 최대 1,200자까지 저장할 수 있어요.';scheduleSave()}input.oninput=changed;titleField.oninput=changed;visibility.onchange=updateVisibility;updateVisibility();
-  actions.append(correct,del);const publishRow=node('div','','diary-publish-row');const publishState=node('span',({public:'Public',member_only:'Members only',private:'Private'})[row?.visibility]||'Private','tiny');publishRow.append(publishState,publish);dialog.append(titleLabel,node('h3','Before Edit'),picture.root,actions,status,feedback,corrected,studyActions,publishRow,visLabel);if(row)savedRecordings(day,e,dialog);if(!enabled){correct.title='AI 교정 서비스 준비 중';actions.prepend(node('span','AI 교정 준비 중','tiny diary-ai-status'))}paint();
+  actions.append(correct,del);const publishRow=node('div','','diary-publish-row');const publishState=node('span',({public:'Public',member_only:'Members only',private:'Private'})[row?.visibility]||'Private','tiny');publishRow.append(publishState,publish);dialog.append(titleLabel,node('h3','Before Edit'),picture.root,actions,status,feedback,corrected,studyActions,publishRow,visLabel);savedRecordings(day,e,dialog,row?.recording_count||0);if(!enabled){correct.title='AI 교정 서비스 준비 중';actions.prepend(node('span','AI 교정 준비 중','tiny diary-ai-status'))}paint();
  }
  const dashboard=document.getElementById('dashboard'),teacherPage=document.getElementById('teacher');
  if(dashboard&&teacherPage){
@@ -318,6 +325,15 @@
  .journal-preview{font-size:.85rem;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
  .journal-visibility{font-size:.75rem;white-space:nowrap;color:#71866a;margin-top:2px}
  .diary-compact-dialog audio{max-width:100%}
+ .diary-saved-recordings{margin:4px 0 0;padding:3px 0;border-top:1px solid #e1e5dd;min-width:0}
+ .diary-recordings-header{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:13px;line-height:1.3}
+ .diary-compact-dialog .diary-recordings-play{width:30px!important;min-width:30px!important;min-height:30px!important;height:30px!important;padding:0!important;margin:0!important;border:0!important;background:transparent!important;box-shadow:none!important;color:#71866a!important;font-size:16px!important}
+ .diary-compact-dialog .diary-recordings-play:disabled{opacity:.35;cursor:default}
+ .diary-recordings-list{display:grid;gap:3px;margin-top:3px}
+ .diary-recording-item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px;align-items:center;padding:4px 0;border-top:1px solid #e1e5dd}
+ .diary-recording-item p{grid-column:1/-1;margin:0!important;overflow-wrap:anywhere}
+ .diary-recording-item audio{width:100%;min-width:0;height:32px}
+ .diary-compact-dialog .diary-recording-item button{width:auto!important;min-width:0!important;min-height:30px!important;margin:0!important;padding:3px 7px!important;font-size:12px!important}
  .diary-speech-compact{display:grid!important;gap:3px!important;margin:0!important;padding:0!important;min-width:0}
  dialog:has(.diary-speech-compact){padding:12px!important;max-height:90dvh}
  .diary-speech-compact p,.diary-speech-compact h3{margin:0!important}
