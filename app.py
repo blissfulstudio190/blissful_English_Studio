@@ -5588,4 +5588,7 @@ def admin_database_restore_check():
 if os.environ.get('RENDER')=='true' and google_calendar_enabled():
     threading.Thread(target=calendar_retry_worker,name='calendar-retry',daemon=True).start()
 
+from studio_diary import register_diary
+register_diary(app, db, reader_student_id, now)
+
 if __name__=='__main__': app.run(host='127.0.0.1',port=int(os.environ.get('PORT','5000')),debug=False)
