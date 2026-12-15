@@ -539,7 +539,7 @@ function syncAdminNavigation(){
  const teacher=!!admin&&!student&&!config.review;
  document.body.classList.toggle('compact-admin-nav',teacher);
  $('#extraNav .header-menu-label').textContent=teacher?'Students':'Student management';
- $('#boardNav .header-menu-label').textContent=teacher?'Community':'학생 게시판';
+ $('#boardNav .header-menu-label').textContent=teacher?'Community':'Favbread';
  for(const nav of document.querySelectorAll('.admin-community-tabs'))nav.hidden=!teacher;
  const active={teacher:'adminCalendarNav',extras:'extraNav',adminAllNotesPage:'extraNav',adminMaterialsPage:'extraNav',accountingPage:'accountingNav',teacherMessagesPage:'teacherMessagesNav',board:'boardNav',dailyBeatitudes:'boardNav',reviews:'boardNav',teacherReaderPage:'teacherReaderNav',teacherProfile:'teacherProfileNav'}[currentStudioView];
  for(const id of ['adminCalendarNav','extraNav','accountingNav','teacherMessagesNav','boardNav','teacherReaderNav','teacherProfileNav']){
