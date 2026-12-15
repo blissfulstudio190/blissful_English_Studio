@@ -2,6 +2,8 @@
 import json
 import os
 import re
+import hashlib
+import uuid
 from urllib.request import Request, urlopen
 
 from flask import jsonify, request
@@ -35,6 +37,18 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
             owner TEXT NOT NULL, day TEXT NOT NULL,
             visibility TEXT NOT NULL CHECK(visibility IN ('member_only','public')),
             shared_at TEXT NOT NULL, PRIMARY KEY(owner,day))""")
+        c.execute("""CREATE TABLE IF NOT EXISTS diary_comments (
+            id TEXT PRIMARY KEY, post_owner TEXT NOT NULL, day TEXT NOT NULL,
+            author TEXT NOT NULL, text TEXT NOT NULL, created TEXT NOT NULL)""")
+        c.execute("CREATE INDEX IF NOT EXISTS diary_comments_post ON diary_comments(post_owner,day,created)")
+        c.execute("""CREATE TRIGGER IF NOT EXISTS diary_comments_student_deleted
+            AFTER DELETE ON students BEGIN
+            DELETE FROM diary_comments WHERE author=OLD.id OR post_owner=OLD.id;
+            END""")
+        c.execute("""CREATE TRIGGER IF NOT EXISTS diary_comments_unshared
+            AFTER DELETE ON diary_sharing BEGIN
+            DELETE FROM diary_comments WHERE post_owner=OLD.owner AND day=OLD.day;
+            END""")
         c.execute("""CREATE TRIGGER IF NOT EXISTS diary_sharing_student_deleted
             AFTER DELETE ON students BEGIN
             DELETE FROM diary_sharing WHERE owner=OLD.id;
@@ -110,6 +124,66 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
                 labels[owner]=' '.join(x for x in (first,middle,last) if x)
         return labels
 
+    def post_key(owner, day):
+        return hashlib.sha256(('diary-post:'+owner+':'+day).encode()).hexdigest()
+
+    def visible_post(c, key, member):
+        rows=c.execute("""SELECT d.owner,d.day,s.visibility FROM private_diary d
+            JOIN diary_sharing s ON d.owner=s.owner AND d.day=s.day
+            JOIN students u ON u.id=d.owner
+            WHERE d.day<=? AND length(trim(d.corrected))>0
+            AND (s.visibility='public' OR (? AND s.visibility='member_only'))""",
+            (now().date().isoformat(),bool(member)))
+        return next((r for r in rows if post_key(r['owner'],r['day'])==key),None)
+
+    @app.route('/api/diary/community/comments',methods=['GET','POST'])
+    def diary_comments():
+        author=member_id()
+        teacher=teacher_allowed()
+        data=request.get_json(silent=True) if request.method=='POST' else request.args
+        if data is None or not hasattr(data,'get'):
+            return reply(400,error='잘못된 요청입니다.')
+        key=data.get('post')
+        if not isinstance(key,str) or not re.fullmatch(r'[0-9a-f]{64}',key):
+            return reply(400,error='게시글을 확인해 주세요.')
+        if request.method=='POST' and not author and not teacher:
+            return reply(403,error='회원 로그인 후 이용해 주세요.')
+        with db() as c:
+            schema(c)
+            if request.method=='POST':
+                c.execute('BEGIN IMMEDIATE')
+            post=visible_post(c,key,author or teacher)
+            if not post:
+                return reply(404,error='게시글을 볼 수 없습니다.')
+            owner,day=post['owner'],post['day']
+            if request.method=='POST':
+                action=data.get('action','add')
+                if action=='delete':
+                    ident=data.get('id')
+                    if not isinstance(ident,str): return reply(400,error='댓글을 확인해 주세요.')
+                    result=c.execute("""DELETE FROM diary_comments WHERE id=? AND post_owner=? AND day=?
+                        AND (author=? OR ?)""",(ident,owner,day,author or '',bool(teacher)))
+                    if not result.rowcount: return reply(403,error='삭제 권한이 없습니다.')
+                elif action=='add' and author:
+                    value=data.get('text')
+                    if not isinstance(value,str) or not 1<=len(value.strip())<=1000:
+                        return reply(400,error='댓글을 1–1000자로 작성해 주세요.')
+                    if c.execute('SELECT COUNT(*) FROM diary_comments WHERE author=? AND substr(created,1,10)=?',(author,now().date().isoformat())).fetchone()[0]>=50:
+                        return reply(429,error='오늘의 댓글 작성 한도에 도달했습니다.')
+                    if c.execute('SELECT COUNT(*) FROM diary_comments WHERE post_owner=? AND day=?',(owner,day)).fetchone()[0]>=500:
+                        return reply(409,error='이 게시글의 댓글 한도에 도달했습니다.')
+                    c.execute('INSERT INTO diary_comments VALUES(?,?,?,?,?,?)',(uuid.uuid4().hex,owner,day,author,value.strip(),now().isoformat()))
+                else:
+                    return reply(400,error='잘못된 요청입니다.')
+                c.commit()
+            labels=diary_display_names(c)
+            comments=[]
+            for row in c.execute("""SELECT id,author,text,created FROM diary_comments
+                WHERE post_owner=? AND day=? ORDER BY created,id""",(owner,day)):
+                comments.append(dict(id=row['id'],display_name=labels.get(row['author'],'Student'),
+                    text=row['text'],created=row['created'],can_delete=bool(teacher or author==row['author'])))
+            return reply(comments=comments,can_comment=bool(author))
+
     @app.get('/api/diary/community')
     def diary_community():
         # Only publish completed corrected text; never expose originals or private feedback.
@@ -132,7 +206,9 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
             items=[]
             for row in rows[:20]:
                 item=dict(row)
-                item['display_name']=labels.get(item.pop('owner'),'Student')
+                owner=item.pop('owner')
+                item['display_name']=labels.get(owner,'Student')
+                item['post_key']=post_key(owner,item['day'])
                 items.append(item)
             return reply(items=items,has_more=len(rows)>20,
                          member=member,today=today,topic=topic_for(c,today))
