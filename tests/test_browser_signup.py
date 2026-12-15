@@ -9,6 +9,40 @@ from werkzeug.serving import make_server
 from playwright.sync_api import sync_playwright
 
 class BrowserSignup(unittest.TestCase):
+    def test_contextual_studio_typography(self):
+        import re
+        from studio_page import ROOT,load_studio_page
+        source=load_studio_page()
+        styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',source))
+        script=(ROOT/'static/studio-typography.js').read_text(encoding='utf-8')
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                page=browser.new_page()
+                page.set_content(styles+'''
+                    <p id="ko">50분 수업</p><b id="en">50 min</b>
+                    <p id="mixed">50분 · 50 min</p><p id="stamp">Dec 15, 2026, 11:51 AM</p>
+                    <p id="digits">2026-12-18</p><p id="dynamic">25분</p>
+                    <div class="rich-editor" contenteditable="true"><b id="authored">50 min</b></div>
+                ''')
+                page.add_script_tag(content=script)
+                self.assertIsNone(page.locator('#ko').get_attribute('data-studio-number-font'))
+                self.assertEqual(page.locator('#en').get_attribute('data-studio-number-font'),'english')
+                self.assertEqual(page.locator('#stamp').get_attribute('data-studio-number-font'),'english')
+                self.assertIsNone(page.locator('#digits').get_attribute('data-studio-number-font'))
+                self.assertEqual(page.locator('#mixed').inner_text(),'50분 · 50 min')
+                self.assertEqual(page.locator('#mixed [data-studio-number-run]').inner_text(),'50')
+                self.assertIn('Studio Georgia Digits',page.locator('#en').evaluate('(el)=>getComputedStyle(el).fontFamily'))
+                self.assertIn('Gowun Dodum',page.locator('#ko').evaluate('(el)=>getComputedStyle(el).fontFamily'))
+                self.assertEqual(page.locator('#en').evaluate('(el)=>getComputedStyle(el).fontWeight'),'400')
+                self.assertIsNone(page.locator('#authored').get_attribute('data-studio-number-font'))
+                page.locator('#dynamic').evaluate("(el)=>el.textContent='25 min'")
+                page.wait_for_function("document.querySelector('#dynamic').dataset.studioNumberFont==='english'")
+                page.locator('#dynamic').evaluate("(el)=>el.textContent='25분'")
+                page.wait_for_function("!document.querySelector('#dynamic').hasAttribute('data-studio-number-font')")
+            finally:
+                browser.close()
+
     def test_booking_success_and_featured_next_lesson(self):
         import re
         from studio_page import ROOT,load_studio_page
