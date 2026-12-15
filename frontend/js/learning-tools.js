@@ -462,7 +462,7 @@ $('#calendarSubscriptionRevoke').onclick=()=>{if(calendarSubscriptionOwner===stu
 
 let lessonSearchOwner=null,lessonSearchIndex=new Map();
 function matchesSearch(query,...fields){const q=String(query||'').trim().toLocaleLowerCase();const hay=fields.filter(x=>x!=null).join(' ').toLocaleLowerCase();return !q||q.split(/\s+/).every(word=>hay.includes(word))}
-function filterSavedItems(items,id,searchId){const select=$('#'+id),old=select.value||'recent',keys=[...new Set(items.map(r=>boardMonthKey(r.created)).filter(Boolean))].sort().reverse(),query=$('#'+searchId).value.trim();select.replaceChildren(new Option('최신 3개 · Recent 3','recent'));for(const k of keys)select.add(new Option(new Date(k+'-15T12:00:00Z').toLocaleDateString('en-US',{month:'long',year:'numeric',timeZone:'Asia/Seoul'}),k));select.value=keys.includes(old)?old:'recent';const filtered=items.filter(r=>(select.value==='recent'||boardMonthKey(r.created)===select.value)&&matchesSearch(query,r.expression,r.meaning,r.title,r.text,r.category));return select.value==='recent'&&!query?filtered.slice(0,3):filtered}
+function filterSavedItems(items,id,searchId){const select=$('#'+id),query=$('#'+searchId).value.trim();syncMonthOptions(select,items,'recent','최신 3개 · Recent 3');const filtered=items.filter(r=>(select.value==='recent'||boardMonthKey(r.created)===select.value)&&matchesSearch(query,r.expression,r.meaning,r.title,r.text,r.category));return select.value==='recent'&&!query?filtered.slice(0,3):filtered}
 $('#vocabMonth').onchange=$('#vocabSearch').oninput=()=>{vocabPage=1;renderVocabulary()};
 $('#scrapMonth').onchange=$('#scrapSearch').oninput=()=>{scrapPage=1;renderScraps()};
 $('#lessonNoteSearch').oninput=()=>{notesPage=1;paginateLessonNotes()};
