@@ -87,7 +87,7 @@ def won(value):
     return int(Decimal(str(value)).quantize(Decimal('1'),rounding=ROUND_HALF_UP))
 
 def order_source(row):
-    if row['live']==0 or row['refund_origin']=='demo' or row['status']=='demo': return 'test'
+    if row['live']==0 or row['refund_origin']=='demo' or row['status']=='demo' or row['amount']==1: return 'test'
     if row['status'] not in ('paid','refund_pending','refunded') or not row['has_payment'] or row['amount']<=0: return 'excluded'
     return 'live' if row['live']==1 else 'legacy'
 
@@ -105,10 +105,12 @@ def snapshot(c,start,end,current):
       FROM pass_orders p LEFT JOIN accounting_payments a ON a.order_id=p.id ORDER BY p.created DESC""")]
     by_id={r['id']:r for r in orders}
     payments=[]; gross=refund=legacy_gross=legacy_refund=0
+    real_test_receipts=real_test_refunds=0
     pass_rows=[]; unused=reserved=expired=earned=noshow=minutes=0
     students=set(); buyers=set(); bundles={}; lesson_totals={}; pending=0
     for r in orders:
         r['source']=order_source(r)
+        if r['source']=='test' and r['live']==1 and r['amount']==1 and r['status'] in ('paid','refund_pending','refunded') and in_period(day(r['paid_at'] or r['created'])): real_test_receipts+=r['amount']
         if r['source'] not in ('live','legacy'): continue
         paid_day=day(r['paid_at'] or r['created'])
         if in_period(paid_day):
@@ -123,6 +125,7 @@ def snapshot(c,start,end,current):
         r['unit']=unit; r['reserved']=Decimal(0); r['earned']=Decimal(0); r['noshow']=Decimal(0)
     for f in c.execute("SELECT order_id,amount,created FROM pass_refund_events WHERE action='complete' ORDER BY created DESC"):
         r=by_id.get(f['order_id'])
+        if r and r['source']=='test' and r['live']==1 and r['amount']==1 and in_period(day(f['created'])): real_test_refunds+=f['amount']
         if r and r['source'] in ('live','legacy') and in_period(day(f['created'])):
             refund+=f['amount']; legacy_refund+=f['amount'] if r['source']=='legacy' else 0
             payments.append(dict(day=day(f['created']),kind='refund',amount=-f['amount'],order=r['id'],method=r['method'] or 'Unknown',source=r['source']))
@@ -200,7 +203,7 @@ def snapshot(c,start,end,current):
         elif e['kind']=='expense': bucket['expenses']+=e['amount']
         elif e['kind']=='settlement': bucket['fees']+=e['fees']
     return dict(performance=performance,attention=attention,flow=flow,start=start,end=end,as_of=current.date().isoformat(),payments=sorted(payments,key=lambda p:p['day'],reverse=True),entries=entries,passes=pass_rows,templates=templates,categories=CATEGORIES,methods=METHODS,
-      totals=dict(gross=gross,refund=refund,legacy_gross=legacy_gross,legacy_refund=legacy_refund,manual_sales=manual,expenses=cost,fees=fees,net_receipts=gross-refund+manual,cash_surplus=gross-refund+manual-cost-fees,
+      totals=dict(real_test_receipts=real_test_receipts,real_test_refunds=real_test_refunds,gross=gross,refund=refund,legacy_gross=legacy_gross,legacy_refund=legacy_refund,manual_sales=manual,expenses=cost,fees=fees,net_receipts=gross-refund+manual,cash_surplus=gross-refund+manual-cost-fees,
         settlements=sum(r['amount'] for r in settlements),pending_refunds=pending,unused=rounded(unused),reserved=rounded(reserved),expired=rounded(expired),ended=rounded(earned),noshow=rounded(noshow),teaching_minutes=minutes,students=len(students),
         output_vat_recorded=sum(r['vat'] or 0 for r in sales),input_vat_recorded=sum(r['vat'] or 0 for r in expenses),unknown_vat=sum(r['vat'] is None for r in expenses+sales)),
       bundles=bundles,expense_categories=expense_categories,monthly=monthly)
