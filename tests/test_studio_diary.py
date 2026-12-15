@@ -1,6 +1,7 @@
 import os
 import json
 from io import BytesIO
+from urllib.error import HTTPError
 import sqlite3
 import tempfile
 import unittest
@@ -108,6 +109,33 @@ class DiaryTests(unittest.TestCase):
                 self.assertEqual(self.post('bob',action='correct',consent=True).status_code,502)
             self.assertEqual(self.get('bob').json['items'][0]['corrected'],'')
             self.assertEqual(self.get('bob').json['items'][0]['original'],'Hi')
+
+    def test_failed_correction_restores_quota_and_logs_safe_provider_code(self):
+        self.post(action='save',original='nice to meet tu.')
+        result = {'status':'completed','output':[{'type':'message','content':[
+            {'type':'output_text','text':json.dumps({'corrected':'Nice to meet you.','feedback':'철자를 고쳤어요.'})}]}]}
+        with patch.dict(os.environ, {'DIARY_AI_APPROVED':'1','OPENAI_API_KEY':'test-secret'}):
+            for _ in range(3):
+                exc = HTTPError('https://api.openai.com/v1/responses',429,'private error',{},
+                    BytesIO(b'{"error":{"code":"insufficient_quota","message":"private detail"}}'))
+                with patch('studio_diary.urlopen',side_effect=exc), self.assertLogs(level='WARNING') as logs:
+                    self.assertEqual(self.post(action='correct',consent=True).status_code,502)
+                log=' '.join(logs.output)
+                self.assertIn('HTTP 429; code=insufficient_quota',log)
+                for private in ('test-secret','nice to meet tu.','private detail'):
+                    self.assertNotIn(private,log)
+            with self.db() as c:
+                self.assertEqual(c.execute('SELECT uses FROM diary_ai_usage').fetchone()[0],0)
+                self.assertEqual(c.execute('SELECT uses FROM diary_ai_failed_calls').fetchone()[0],3)
+            with patch('studio_diary.urlopen',return_value=BytesIO(json.dumps(result).encode())):
+                self.assertEqual(self.post(action='correct',consent=True).status_code,200)
+            self.assertEqual(self.get().json['items'][0]['corrected'],'Nice to meet you.')
+            self.post('bob',action='save',original='Hello')
+            with self.db() as c:
+                c.execute('UPDATE diary_ai_failed_calls SET uses=89')
+            with patch('studio_diary.urlopen') as send:
+                self.assertEqual(self.post('bob',action='correct',consent=True).status_code,429)
+                send.assert_not_called()
 
     def test_daily_topics_teacher_only_scheduling_and_approval(self):
         student_headers={'X-Test-Member':'alice'}
