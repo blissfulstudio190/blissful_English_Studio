@@ -876,19 +876,40 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
             if not isinstance(corrected,str) or not corrected.strip() or len(corrected)>4000 or not isinstance(feedback,str) or len(feedback)>3000:
                 raise ValueError('Invalid correction')
         except (OSError,ValueError,KeyError,IndexError,TypeError) as exc:
-            # Log only safe diagnostics, never credentials, diary content or provider error text.
+            # Record only allowlisted categories and bounded numeric headers, not raw bodies,
+            # error messages, credentials, diary content or arbitrary header values.
+            provider_code = 'unknown'
+            provider_type = 'unknown'
+            provider_reason = 'unknown'
             if isinstance(exc, HTTPError):
-                provider_code = 'unknown'
+                safe_categories = ('invalid_api_key','insufficient_quota','rate_limit_exceeded',
+                    'model_not_found','invalid_request_error','billing_hard_limit_reached',
+                    'billing_not_active','requests','tokens','rate_limit_error','quota_exceeded')
+                quota_categories = ('insufficient_quota','billing_hard_limit_reached',
+                    'billing_not_active','quota_exceeded')
+                rate_categories = ('rate_limit_exceeded','requests','tokens','rate_limit_error')
                 try:
-                    candidate = json.loads(exc.read(8192)).get('error', {}).get('code')
-                    if candidate in ('invalid_api_key','insufficient_quota','rate_limit_exceeded',
-                                     'model_not_found','invalid_request_error','billing_hard_limit_reached'):
-                        provider_code = candidate
+                    error = json.loads(exc.read(8192)).get('error', {})
+                    if error.get('code') in safe_categories:
+                        provider_code = error['code']
+                    if error.get('type') in safe_categories:
+                        provider_type = error['type']
+                    if provider_code in quota_categories or provider_type in quota_categories:
+                        provider_reason = 'quota_or_billing'
+                    elif provider_code in rate_categories or provider_type in rate_categories:
+                        provider_reason = 'rate_limit'
                 except (OSError,ValueError,AttributeError,TypeError):
                     pass
                 finally:
                     exc.close()
-                app.logger.warning('Diary correction provider failure: HTTP %s; code=%s', exc.code, provider_code)
+                numeric_headers = {}
+                for name in ('retry-after','x-ratelimit-limit-requests','x-ratelimit-remaining-requests',
+                             'x-ratelimit-limit-tokens','x-ratelimit-remaining-tokens'):
+                    value = (exc.headers or {}).get(name)
+                    if isinstance(value,str) and re.fullmatch(r'[0-9]{1,12}',value):
+                        numeric_headers[name] = int(value)
+                app.logger.warning('Diary correction provider failure: HTTP %s; code=%s; type=%s; reason=%s; limits=%s',
+                    exc.code, provider_code, provider_type, provider_reason, numeric_headers)
             else:
                 app.logger.warning('Diary correction provider failure: %s', type(exc).__name__)
             with db() as c:
