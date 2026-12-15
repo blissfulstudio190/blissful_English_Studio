@@ -12,7 +12,8 @@ class BrowserSignup(unittest.TestCase):
     def test_responsive_workspace_usability(self):
         import re
         from studio_page import load_studio_page
-        styles = ''.join(re.findall(r'<style(?:\\s[^>]*)?>[\\s\\S]*?</style>', load_studio_page()))
+        styles = ''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>', load_studio_page()))
+        self.assertIn('id="studio-workspace-usability-refinement"', styles, 'Workspace CSS must be loaded before measuring layout')
         markup = '''
           <main class="wrap">
             <section id="profile"><div class="profile-menu">
@@ -51,7 +52,8 @@ class BrowserSignup(unittest.TestCase):
                         self.assertTrue(page.locator(selector).evaluate(
                             'e=>e.scrollWidth<=e.clientWidth+1'), (width, selector))
                     for selector in ('.profile-menu-button', '#myLessonTabs button'):
-                        self.assertGreaterEqual(page.locator(selector).first.bounding_box()['height'], 52)
+                        for button in page.locator(selector).all():
+                            self.assertGreaterEqual(button.bounding_box()['height'], 52, (width, selector, button.inner_text()))
                     if width <= 760:
                         for selector in ('#adminStudentSearch', '#status', '#sort'):
                             self.assertGreaterEqual(page.locator(selector).bounding_box()['height'], 44)
@@ -59,6 +61,10 @@ class BrowserSignup(unittest.TestCase):
                         columns = page.locator('#myLessonTabs').evaluate(
                             'e=>getComputedStyle(e).gridTemplateColumns.split(" ").length')
                         self.assertEqual(columns, 2)
+                        page.locator('#myLessonTabs').evaluate("e=>e.classList.add('has-blessing-shortcut')")
+                        columns = page.locator('#myLessonTabs').evaluate(
+                            'e=>getComputedStyle(e).gridTemplateColumns.split(" ").length')
+                        self.assertEqual(columns, 2, 'Reader and journal shortcut must not override narrow layout')
                     self.assertEqual(page.locator('.journal-row').evaluate('e=>getComputedStyle(e).display'), 'grid')
                     page.close()
             finally:

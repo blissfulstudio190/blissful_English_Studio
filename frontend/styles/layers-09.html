@@ -295,7 +295,9 @@
  #studentJournalPage .journal-row .journal-visibility{font-size:12px}
 }
 @media screen and (max-width:360px){
- main.wrap #myLessons #myLessonTabs:not(.hidden){grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ main.wrap #myLessons #myLessonTabs:not(.hidden),
+ main.wrap #myLessons #myLessonTabs:not(.hidden):has(#studentReaderOpen:not(.hidden):not([hidden])),
+ main.wrap #myLessons #myLessonTabs.has-blessing-shortcut:not(.hidden):has(#studentReaderOpen:not(.hidden):not([hidden])){grid-template-columns:repeat(2,minmax(0,1fr))!important}
 }
 </style>
 
