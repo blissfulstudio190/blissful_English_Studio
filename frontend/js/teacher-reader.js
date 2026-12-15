@@ -14,14 +14,10 @@
  status.setAttribute('aria-live','polite');status.classList.add('reader-visible-status');
  const handle=button('↕ Move','secondary',()=>{});handle.setAttribute('aria-label','Drag playback controller');handle.classList.add('reader-drag-handle');toolbar.prepend(handle);
  const resetDock=button('Reset position','secondary',()=>{resetDockPosition();savePreferences()});resetDock.classList.add('reader-reset-position');toolbar.append(resetDock);
- function resetDockPosition(){for(const name of ['left','top','bottom','transform'])controls.style.removeProperty(name);delete controls.dataset.moved;}
+ const dockPosition=createPlaybackDockPosition(controls,handle,visible,savePreferences);
+ const resetDockPosition=dockPosition.reset,clampDock=dockPosition.move;
  const minimize=button('Minimize','secondary',()=>{const minimized=controls.classList.toggle('reader-controls-minimized');minimize.textContent=minimized?'Expand':'Minimize';minimize.setAttribute('aria-expanded',String(!minimized));savePreferences()});minimize.classList.add('reader-minimize');minimize.setAttribute('aria-expanded','true');toolbar.append(minimize);
- let drag=null;
- const clampDock=(x,y)=>{const b=controls.getBoundingClientRect();controls.style.left=Math.max(8,Math.min(x,innerWidth-b.width-8))+'px';controls.style.top=Math.max(8,Math.min(y,innerHeight-b.height-8))+'px';controls.style.bottom='auto';controls.style.transform='none';controls.dataset.moved='1'};
- handle.addEventListener('pointerdown',e=>{if(e.button!==0)return;const b=controls.getBoundingClientRect();drag={x:e.clientX-b.left,y:e.clientY-b.top};handle.setPointerCapture(e.pointerId);e.preventDefault()});
- handle.addEventListener('pointermove',e=>{if(drag)clampDock(e.clientX-drag.x,e.clientY-drag.y)});
- for(const evt of ['pointerup','pointercancel','lostpointercapture'])handle.addEventListener(evt,()=>{if(drag){drag=null;savePreferences()}});
- window.addEventListener('resize',()=>{if(controls.dataset.moved&&visible()){const b=controls.getBoundingClientRect();clampDock(b.left,b.top)}});
+ window.addEventListener('resize',dockPosition.reclamp);
  const layoutTools=make('div','reader-layout-tools');root.querySelector('.reader-paper-tools').after(layoutTools);
  const toggleSidebar=button('Hide pages','secondary',()=>{const hidden=body.classList.toggle('reader-pages-hidden');toggleSidebar.textContent=hidden?'Show pages':'Hide pages';toggleSidebar.setAttribute('aria-expanded',String(!hidden));});sidebar.id='readerPageSidebar';toggleSidebar.setAttribute('aria-controls',sidebar.id);toggleSidebar.setAttribute('aria-expanded','true');
  const focus=button('Focus mode','secondary',()=>setFocus(!root.classList.contains('reader-focus-mode')));
