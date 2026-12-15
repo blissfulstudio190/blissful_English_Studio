@@ -83,5 +83,30 @@
   const guardTopics=()=>{if(topicDialog.open&&(dashboard.classList.contains('hidden')||teacherPage.classList.contains('hidden')))topicDialog.close()};
   const topicObserver=new MutationObserver(guardTopics);topicObserver.observe(dashboard,{attributes:true,attributeFilter:['class','hidden']});topicObserver.observe(teacherPage,{attributes:true,attributeFilter:['class','hidden']});
  }
+ const community=document.getElementById('sevenBeatitudes'),communityNav=document.getElementById('sevenBeatitudesNav');
+ if(community&&communityNav){
+  const feed=document.getElementById('sevenBeatitudesFeed'),topic=document.getElementById('sevenBeatitudesTopic'),status=document.getElementById('sevenBeatitudesStatus'),more=document.getElementById('sevenBeatitudesMore');
+  let communityEpoch=0,pageNumber=1,communityIdentity='',loading=false;
+  const clearFeed=()=>{communityEpoch++;loading=false;pageNumber=1;feed.replaceChildren();topic.replaceChildren();topic.hidden=true;more.hidden=true;status.textContent=''};
+  function syncCommunity(){const id=qaIdentity();if(id!==communityIdentity){clearFeed();communityIdentity=id}}
+  async function loadCommunity(append=false){
+   syncCommunity();if(!append)clearFeed();if(loading||currentStudioView!=='sevenBeatitudes')return;
+   const token=++communityEpoch,identity=qaIdentity();loading=true;more.disabled=true;status.textContent='불러오는 중…';
+   try{
+    const r=await fetch('/api/diary/community?page='+pageNumber,{cache:'no-store'});if(!r.ok)throw Error('게시판을 불러오지 못했습니다.');const data=await r.json();
+    if(token!==communityEpoch||identity!==qaIdentity()||currentStudioView!=='sevenBeatitudes')return;
+    if(data.topic){topic.replaceChildren(node('h3',data.topic.topic));if(data.topic.hint)topic.append(node('p',data.topic.hint,'tiny'));topic.append(node('p',data.topic.example));topic.hidden=false}
+    for(const item of data.items){const card=node('article','','card');card.append(node('p',item.day,'tiny'),node('p',item.original,'learning-passage'));card.lastChild.style.whiteSpace='pre-wrap';feed.append(card)}
+    if(!feed.children.length)feed.append(node('p','아직 공유된 일기가 없어요.','tiny'));
+    more.hidden=!data.has_more;pageNumber++;status.textContent='';
+   }catch(err){if(token===communityEpoch&&identity===qaIdentity())status.textContent=err.message}
+   finally{if(token===communityEpoch){loading=false;more.disabled=false}}
+  }
+  communityNav.onclick=()=>view('sevenBeatitudes');
+  document.getElementById('sevenBeatitudesRefresh').onclick=()=>loadCommunity();
+  more.onclick=()=>loadCommunity(true);
+  new MutationObserver(()=>{if(community.classList.contains('hidden'))clearFeed()}).observe(community,{attributes:true,attributeFilter:['class','hidden']});
+  window.sevenBeatitudes={load:loadCommunity,sync:syncCommunity};
+ }
  sync();
 })();
