@@ -53,8 +53,8 @@ class BankRelayTests(unittest.TestCase):
             cash_receipts=cash_receipts,process_cash_receipt_queue=process_cash_receipt_queue,BANK_ENABLED=True,PUBLIC=True,STAGING=False,REVIEW_MODE=False,request=self.request,body=lambda:self.payload,db=db,DB="isolated",bank_auto_enabled=lambda:self.enabled,
             expiry_at=lambda duration,issued,trial,quantity:issued+86400,queue_content_notification=notify,jsonify=lambda **kw:kw,error=lambda msg,status=400:{"status":status,"error":msg})
         tree=ast.parse((Path(__file__).resolve().parents[1]/"app.py").read_text(encoding="utf-8"))
-        functions=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in {"bankapi_preview","bank_match_name","bank_confirmed_predecessor"}]
-        self.assertEqual(len(functions),3)
+        functions=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in {"bankapi_preview","bank_display_name","bank_match_name","bank_name_keys","bank_history_matches","bank_confirmed_predecessor"}]
+        self.assertEqual(len(functions),6)
         for n in functions: n.decorator_list=[]
         exec(compile(ast.Module(body=functions,type_ignores=[]),"isolated-app.py","exec"),self.ns)
     def tearDown(self): self.c.close()
@@ -64,6 +64,11 @@ class BankRelayTests(unittest.TestCase):
     def tx(self,ref="b",name="김학생",amount=190000,stamp=None):
         name=unicodedata.normalize("NFKC",name).strip()
         return {"reference":ref*64,"name_digest":hmac.new(TOKEN.encode(),name.encode(),hashlib.sha256).hexdigest(),"amount":amount,"timestamp":self.now-50 if stamp is None else stamp}
+    def ci_tx(self,ref="b",name="김학생",amount=190000):
+        tx=self.tx(ref,name,amount)
+        normalized=unicodedata.normalize("NFKC",name).strip().translate(str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZ","abcdefghijklmnopqrstuvwxyz"))
+        tx["name_digest_ci"]=hmac.new(TOKEN.encode(),("ci:"+normalized).encode(),hashlib.sha256).hexdigest()
+        return tx
     def run_relay(self,*txs,operation="reconcile"):
         self.payload={"operation":operation,"deposits":list(txs)}
         return self.ns["bankapi_preview"]()
@@ -134,6 +139,40 @@ class BankRelayTests(unittest.TestCase):
         self.assertEqual(self.run_relay(self.tx(name="Old name"))["issued"],0)
         self.assertEqual(self.run_relay(self.tx(name="New name"))["issued"],1)
 
+    def test_english_case_and_outer_space_legacy_relay(self):
+        self.order(name="Parkhe")
+        self.assertEqual(self.run_relay(self.tx(name="  pArKhE  ",amount=190001))["issued"],0)
+        tx=self.tx(name="  pArKhE  ")
+        self.assertEqual(self.run_relay(tx)["issued"],1)
+        self.assertEqual(self.run_relay(tx)["issued"],0)
+        self.assertEqual(self.c.execute("SELECT bank_depositor FROM pass_orders").fetchone()[0],"Parkhe")
+    def test_case_variants_across_students_fail_closed(self):
+        self.order(name="Parkhe")
+        self.order("c",name="PARKHE")
+        self.assertEqual(self.run_relay(self.tx(name="parkhe"))["issued"],0)
+        self.assertEqual(self.count("accounting_payments"),0)
+    def test_case_variant_of_legacy_historical_name_reserves_ambiguity(self):
+        self.order(name="New name")
+        self.c.execute("INSERT INTO bankapi_prior_names VALUES(?,?)",("a",self.tx(name="Parkhe")["name_digest"]))
+        self.c.commit()
+        self.order("c",name="parkhe")
+        self.assertEqual(self.run_relay(self.tx(name="PARKHE"))["issued"],0)
+        self.assertEqual(self.count("accounting_payments"),0)
+    def test_normalized_digest_supports_long_mixed_case_name(self):
+        self.order(name="LongRemitterExample")
+        self.assertEqual(self.run_relay(self.ci_tx(name="lOnGrEmItTeReXaMpLe"))["issued"],1)
+    def test_long_legacy_history_fails_closed(self):
+        self.order(name="New name")
+        self.c.execute("INSERT INTO bankapi_prior_names VALUES(?,?)",("a",self.tx(name="LongRemitterExample")["name_digest"]))
+        self.c.commit()
+        self.order("c",name="longremitterexample")
+        self.assertEqual(self.run_relay(self.ci_tx(name="LONGREMITTEREXAMPLE"))["issued"],0)
+    def test_new_historical_name_canonical_digest_blocks_reassignment(self):
+        self.order(name="New name")
+        self.c.execute("INSERT INTO bankapi_prior_names VALUES(?,?)",("a",self.ns["bank_name_keys"]("LongRemitterExample",TOKEN)[0]))
+        self.c.commit()
+        self.order("c",name="longremitterexample")
+        self.assertEqual(self.run_relay(self.ci_tx(name="lOnGrEmItTeReXaMpLe"))["issued"],0)
     def test_one_won_checkout_queues_requested_cash_receipt(self):
         self.order(amount=1)
         cash_receipts.remember(self.c,'a',cash_receipts.choice({'cash_receipt_type':'personal','cash_receipt_identifier':'01012345678'},1))
