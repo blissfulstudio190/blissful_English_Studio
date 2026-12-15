@@ -431,6 +431,19 @@ class BrowserSignup(unittest.TestCase):
                         self.assertEqual(page.locator('#signupEmailCode').get_attribute('aria-invalid'),'true')
                         page.locator('#signupEmailCode').fill('654321')
                         self.assertFalse(page.locator('#signupCodeError').is_visible())
+                        # Simulate the server proof becoming available after link
+                        # verification in another tab of the same browser.
+                        page.locator('#studentForm input[name=name]').fill('Test Student')
+                        page.route('**/api/student/signup-status',lambda route:route.fulfill(json={'verified':True,'email':'browser-check@example.invalid','phone_verification':None}))
+                        page.evaluate("window.dispatchEvent(new Event('focus'))")
+                        page.locator('#signupEmailDone').wait_for(state='visible',timeout=8000)
+                        self.assertEqual(page.locator('#studentForm input[name=name]').input_value(),'Test Student')
+                        page.locator('#studentForm input[name=email]').fill('different@example.invalid')
+                        page.evaluate("window.dispatchEvent(new Event('focus'))")
+                        page.wait_for_timeout(300)
+                        self.assertFalse(page.locator('#signupEmailDone').is_visible())
+                        self.assertEqual(page.locator('#studentForm input[name=email]').input_value(),'different@example.invalid')
+                        self.assertFalse(page.evaluate('refreshSignupStatus(true)'))
                     except Exception as e:
                         self.fail(f'Signup control failed: {e}; browser errors: {errors}')
                     finally:

@@ -1247,7 +1247,20 @@ class LaunchReadiness(unittest.TestCase):
             linked=self.post(client,'/api/student/signup-verify',{'token':token})
             self.assertEqual(linked.status_code,200,linked.get_data(as_text=True))
             self.assertEqual(client.get('/api/student/signup-status').json['email'],email)
-            self.assertEqual(self.post(client,'/api/student/signup-verify',{'token':token}).status_code,400)
+            with client.session_transaction() as sess:
+                proof=sess['signup_proof']
+            with s.db() as c:
+                expires=c.execute('SELECT expires FROM signup_tokens WHERE digest=?',(s.signup_digest(proof),)).fetchone()[0]
+            replay=self.post(client,'/api/student/signup-verify',{'token':token})
+            self.assertEqual(replay.status_code,200)
+            self.assertEqual(replay.json['email'],email)
+            with client.session_transaction() as sess:
+                self.assertEqual(sess['signup_proof'],proof)
+            with s.db() as c:
+                self.assertEqual(c.execute('SELECT expires FROM signup_tokens WHERE digest=?',(s.signup_digest(proof),)).fetchone()[0],expires)
+            stranger=s.app.test_client()
+            self.assertEqual(self.post(stranger,'/api/student/signup-verify',{'token':token}).status_code,400)
+            self.assertFalse(stranger.get('/api/student/signup-status').json['verified'])
             weak=self.post(client,'/api/student/register',dict(reg,password='Password123!'))
             self.assertEqual(weak.status_code,400)
             self.assertIn('비밀번호',weak.get_data(as_text=True) if '비밀번호' in weak.get_data(as_text=True) else str(weak.json))

@@ -373,7 +373,9 @@ class StudioStructure(unittest.TestCase):
         self.assertNotIn('f.elements.email.readOnly=ready',page)
         self.assertNotIn('if(ready)f.elements.email.value=signupVerifiedEmail',page)
         self.assertIn("signupVerifiedEmail='';signupEmailEdited=true;clearSignupUsernameCheck()",page)
-        self.assertIn('!registerMode||signupEmailEdited||signupLinkBusy',page)
+        self.assertIn('(signupEmailEdited&&!email)',page)
+        self.assertIn('email&&email===r.email',page)
+        self.assertIn('await refreshSignupStatus(true)',page)
         self.assertIn('registerMode&&(!signupVerifiedEmail||signupVerifiedEmail!==x.email)',page)
 
     def test_mobile_footer_policies_in_single_row_below_business_details(self):
