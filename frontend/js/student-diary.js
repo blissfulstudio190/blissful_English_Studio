@@ -32,7 +32,7 @@
   const nav=node('div','','board-actions');nav.append(date,archive);dialog.append(nav);
   const topicBox=node('div','','card');topicBox.setAttribute('aria-label','오늘의 글쓰기 주제');topicBox.append(node('p','주제를 불러오는 중…','tiny'));dialog.append(topicBox);
   fetch('/api/student/diary/topic?day='+encodeURIComponent(day),{cache:'no-store'}).then(async r=>{if(!r.ok)throw Error();return r.json()}).then(({topic:t})=>{
-   if(!current(e))return;if(!t){topicBox.replaceChildren(node('p','아직 등록된 주제가 없어요. 자유롭게 일기를 써 보세요.','tiny'));return}topicBox.replaceChildren(node('p',dateFilter.value?'Blessing · '+dateFilter.value:"Today's Blessing",'tiny'),node('h3',t.topic));if(t.hint)topicBox.append(node('p',t.hint,'tiny'));topicBox.append(node('p',t.example));
+   if(!current(e))return;if(!t){topicBox.replaceChildren(node('p','아직 등록된 주제가 없어요. 자유롭게 일기를 써 보세요.','tiny'));return}topicBox.replaceChildren(node('p',"Today's Blessing",'tiny'),node('h3',t.topic));if(t.hint)topicBox.append(node('p',t.hint,'tiny'));topicBox.append(node('p',t.example));
   }).catch(()=>{if(current(e))topicBox.replaceChildren(node('p','주제를 불러오지 못했어요. 자유롭게 일기를 작성해 주세요.','tiny'))});
   const input=node('textarea');input.rows=6;input.maxLength=1200;input.value=row?.original||'';input.placeholder='';input.setAttribute('aria-label','영어 일기');
   const visibility=node('select');visibility.setAttribute('aria-label','일기 공개 범위');for(const [value,label] of [['private','Private'],['member_only','Member only'],['public','Public']]){const o=node('option',label);o.value=value;visibility.append(o)}visibility.value=row?(row.visibility||'private'):'public';
@@ -103,7 +103,7 @@
   `);document.head.append(style);
   const filters=node('div','','board-actions'),dateFilter=node('input');
   dateFilter.type='date';dateFilter.setAttribute('aria-label','일기 날짜 검색');
-  dateFilter.max=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+  const kstParts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(p=>[p.type,p.value]));dateFilter.max=kstParts.year+'-'+kstParts.month+'-'+kstParts.day;
   const dateLabel=node('label','날짜 검색');dateLabel.append(dateFilter);
   const resetDate=b('전체 보기',()=>{dateFilter.value='';loadCommunity()});
   filters.append(dateLabel,resetDate);feed.before(filters);
@@ -134,7 +134,7 @@
    try{
     const r=await fetch('/api/diary/community?page='+pageNumber+(dateFilter.value?'&day='+encodeURIComponent(dateFilter.value):''),{cache:'no-store'});if(!r.ok)throw Error('게시판을 불러오지 못했습니다.');const data=await r.json();
     if(token!==communityEpoch||identity!==qaIdentity()||currentStudioView!=='sevenBeatitudes')return;
-    if(data.topic){topic.replaceChildren(node('p',"Today's Blessing",'tiny'),node('h3',data.topic.topic));if(data.topic.hint)topic.append(node('p',data.topic.hint,'tiny'));topic.append(node('p',data.topic.example));topic.hidden=false}
+    if(data.topic){topic.replaceChildren(node('p',dateFilter.value?'Blessing · '+dateFilter.value:"Today's Blessing",'tiny'),node('h3',data.topic.topic));if(data.topic.hint)topic.append(node('p',data.topic.hint,'tiny'));topic.append(node('p',data.topic.example));topic.hidden=false}
     for(const item of data.items){
      if(seenPosts.has(item.post_key))continue;seenPosts.add(item.post_key);
      const card=node('article','','card diary-feed-post'),heading=node('div','','diary-feed-heading');
