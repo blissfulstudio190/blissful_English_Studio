@@ -72,3 +72,18 @@ class AccountingTest(unittest.TestCase):
         cmp=a.monthly_comparison(self.c,'2026-12',self.now,r)
         self.assertEqual((cmp['start'],cmp['end']),('2026-11-01','2026-11-14'))
         self.assertTrue(cmp['partial'])
+
+    def test_monthly_close_requires_review_and_preserves_versions(self):
+        checks={key:True for key in a.CLOSE_CHECKS}
+        with self.assertRaises(ValueError):
+            a.save_month_close(self.c,'2026-12',self.now,checks)
+        with self.assertRaises(ValueError):
+            a.save_month_close(self.c,'2026-11',self.now,{})
+        self.assertEqual(a.save_month_close(self.c,'2026-11',self.now,checks),1)
+        data=a.entry(dict(kind='expense',day='2026-11-15',category='Rent',description='Rent',amount=10000,method='Cash'),self.now.date())
+        a.insert(self.c,'later-expense',data,self.now.timestamp())
+        self.assertEqual(a.save_month_close(self.c,'2026-11',self.now,checks),2)
+        history=a.monthly_closes(self.c,'2026-11')
+        self.assertEqual([v['version'] for v in history],[2,1])
+        self.assertEqual(history[0]['snapshot']['totals']['expenses'],10000)
+        self.assertEqual(history[1]['snapshot']['totals']['expenses'],0)
