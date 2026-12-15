@@ -958,3 +958,25 @@ main input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=co
 .diary-compact-dialog .learning-feedback,.diary-compact-dialog .learning-passage{font-family:var(--studio-learning-font);font-size:15px;line-height:1.65}
 .diary-compact-dialog .diary-reading-section .read-aloud-passage,.diary-compact-dialog .diary-reading-section .learning-selected-passage{font-family:Georgia,"Noto Sans KR","Malgun Gothic",serif;font-size:17px;line-height:1.7}
 </style>
+
+<style id="studio-ui-readability">
+/* Readable UI without overriding the brand, authored rich text, or button dimensions. */
+:root{--studio-ui-font:Arial,"Noto Sans KR","Malgun Gothic",sans-serif;--studio-ui-label:#374151;--studio-ui-muted:#4b5563}
+body main :is(input:not([type=button]):not([type=submit]):not([type=reset]),textarea,select),body dialog :is(input:not([type=button]):not([type=submit]):not([type=reset]),textarea,select){font-family:var(--studio-ui-font)!important}
+body main :is(input,textarea)::placeholder,body dialog :is(input,textarea)::placeholder{font-family:var(--studio-ui-font)!important;color:#6b7280;opacity:1}
+body main .card label:not(.check):not(.diary-color-tool),body dialog .card label:not(.check):not(.diary-color-tool){font-family:var(--studio-ui-font)!important;font-weight:600!important;color:var(--studio-ui-label);font-synthesis:weight!important}
+body main .card :is(.tiny,.sub),body dialog .card :is(.tiny,.sub){color:var(--studio-ui-muted)}
+/* The learning lists use a consistent sans-serif stack for both languages and digits. */
+body #notesPanel :is(#vocabCard,#scrapCard){--studio-font:var(--studio-ui-font);color:#1f2937}
+body #notesPanel :is(#vocabCard,#scrapCard) :not(:is(.rich-editor *,.rich-render *,.read-aloud-passage,.read-aloud-passage *)){--studio-font:var(--studio-ui-font)}
+body #notesPanel :is(#vocabCard,#scrapCard)>h2{font-family:"Noto Sans KR","Malgun Gothic",sans-serif!important;font-weight:600!important;color:#111827;font-synthesis:weight!important}
+body #notesPanel :is(#vocabCard,#scrapCard) label{font-size:14px;color:#374151}
+body #notesPanel :is(#vocabCard,#scrapCard) :is(.tiny,.sub){font-size:13.5px;line-height:1.5;color:#4b5563}
+body #notesPanel :is(#vocabCard,#scrapCard) :is(input,textarea,select){color:#1f2937;font-size:14px}
+body #notesPanel :is(#vocabCard,#scrapCard) button{font-family:var(--studio-ui-font)!important;font-weight:600!important;font-synthesis:weight!important}
+/* Keep the Reader serif and explicit editor formatting; override the legacy global !important font only for the default container. */
+body .learning-practice .read-aloud-passage,body .learning-practice .read-aloud-passage :not(:is(.rich-render *,.rich-editor *)){--studio-font:Georgia,"Noto Sans KR","Malgun Gothic",serif;font-family:var(--studio-font)!important}
+body .diary-rich-editor{--studio-font:var(--studio-ui-font);font-family:var(--studio-ui-font)!important}
+body .diary-rich-editor :is(b,strong){font-weight:bold!important;font-synthesis:weight style!important}
+body .diary-rich-editor :is(i,em){font-style:italic;font-synthesis:weight style!important}
+</style>

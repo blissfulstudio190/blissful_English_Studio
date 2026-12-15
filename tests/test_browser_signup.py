@@ -44,6 +44,26 @@ class BrowserSignup(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_learning_list_readability(self):
+        import re
+        from studio_page import load_studio_page
+        styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',load_studio_page()))
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                page=browser.new_page(viewport={'width':390,'height':800})
+                page.set_content(styles+'''<main><div id="notesPanel"><div class="card" id="vocabCard"><h2>나의 단어장</h2><label>영어 표현<input placeholder="영어 표현"></label><select><option>최신 3개 · Recent 3</option></select><p class="tiny">아직 저장된 표현이 없습니다.</p><button class="primary">표현 저장하기</button></div><div class="card" id="scrapCard"><h2>스크랩</h2><p data-studio-number-font="english">Recent 3</p></div></div><h1 id="brand">Blissful English Studio</h1></main>''')
+                css=lambda selector,prop:page.locator(selector).evaluate('(el,prop)=>getComputedStyle(el)[prop]',prop)
+                self.assertTrue(css('#vocabCard select','fontFamily').startswith('Arial'))
+                self.assertTrue(css('#scrapCard p','fontFamily').startswith('Arial'))
+                self.assertEqual(css('#vocabCard h2','fontWeight'),'600')
+                self.assertEqual(css('#vocabCard label','fontWeight'),'600')
+                self.assertEqual(css('#vocabCard .tiny','color'),'rgb(75, 85, 99)')
+                self.assertEqual(page.locator('#vocabCard input').evaluate("el=>getComputedStyle(el,'::placeholder').opacity"),'1')
+                self.assertIn('Studio Georgia Latin',css('#brand','fontFamily'))
+            finally:
+                browser.close()
+
     def test_contextual_studio_typography(self):
         import re
         from studio_page import ROOT,load_studio_page
