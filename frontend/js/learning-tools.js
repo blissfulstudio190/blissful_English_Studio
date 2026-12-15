@@ -221,11 +221,11 @@ function paintRecordButton(b,recording=false,again=false){b.classList.add('pract
 function pronunciationBand(n){if(typeof n!=='number'||!Number.isFinite(n))return null;return n>=95?0:n>=85?1:n>=75?2:n>=60?3:n>=40?4:5;}
 const pronunciationComments=[
  ['Excellent!','매우 자연스러운 발음이에요.','말의 흐름이 매우 자연스러워요.','원문을 매우 충실하게 읽었어요.'],
- ['아주 좋아요!','발음이 명확해요.','말의 흐름이 명확하고 매끄러워요.','원문을 대부분 정확히 읽었어요.'],
- ['잘하고 있어요!','조금만 다듬으면 더 자연스러워요.','조금만 다듬으면 더 매끄럽게 읽을 수 있어요.','원문과 비교하며 빠진 부분을 확인해 보세요.'],
- ['꾸준히 연습해 보세요!','해당 단어의 발음을 다시 연습해 보세요.','문장을 의미 단위로 나누어 다시 읽어 보세요.','빠뜨린 단어를 확인하고 문장을 다시 읽어 보세요.'],
- ['조금 더 연습해 보세요','원어민 음성을 천천히 듣고 따라 해 보세요.','원어민 음성을 천천히 듣고 말의 흐름을 따라 해 보세요.','원문을 한 문장씩 확인하며 읽어 보세요.'],
- ['다시 시도하기','음절을 나누어 천천히 발음해 보세요.','짧은 구절로 나누어 천천히 다시 읽어 보세요.','원문을 한 단어씩 확인하며 다시 읽어 보세요.']
+ ['Very good!','발음이 명확해요.','말의 흐름이 명확하고 매끄러워요.','원문을 대부분 정확히 읽었어요.'],
+ ['Good effort!','조금만 다듬으면 더 자연스러워요.','조금만 다듬으면 더 매끄럽게 읽을 수 있어요.','원문과 비교하며 빠진 부분을 확인해 보세요.'],
+ ['Keep practicing!','해당 단어의 발음을 다시 연습해 보세요.','문장을 의미 단위로 나누어 다시 읽어 보세요.','빠뜨린 단어를 확인하고 문장을 다시 읽어 보세요.'],
+ ['Needs more practice','원어민 음성을 천천히 듣고 따라 해 보세요.','원어민 음성을 천천히 듣고 말의 흐름을 따라 해 보세요.','원문을 한 문장씩 확인하며 읽어 보세요.'],
+ ['Try again','음절을 나누어 천천히 발음해 보세요.','짧은 구절로 나누어 천천히 다시 읽어 보세요.','원문을 한 단어씩 확인하며 다시 읽어 보세요.']
 ];
 function groupedPronunciationTips(tips){const groups=new Map(),other=[];for(const value of tips||[]){const text=String(value).replace(/\s*\(\s*\d+(?:\.\d+)?\s*\/\s*100\s*\)/g,'');const ix=text.indexOf(' — ');if(ix<0){if(!other.includes(text))other.push(text);continue}const names=text.slice(0,ix).trim(),advice=text.slice(ix+3).trim();if(!groups.has(advice))groups.set(advice,new Set());for(const name of names.split(',').map(x=>x.trim()).filter(Boolean))groups.get(advice).add(name)}return [...Array.from(groups,([advice,names])=>Array.from(names).join(', ')+' — '+advice),...other]}
 function renderPronunciationFeedback(feedback,data,previous){feedback.replaceChildren(make('h3','','맞춤 개선 팁'));const metrics=data.metrics||{};for(const [key,label,column] of [['accuracy','발음 정확도',1],['fluency','유창성',2],['completeness','완성도',3]]){const band=pronunciationBand(metrics[key]);if(band===null)continue;const comment=pronunciationComments[band];const row=make('div','pronunciation-comment');row.append(make('span','pronunciation-label',label),make('p','',''+comment[0]+' · '+comment[column]));feedback.append(row)}const before=pronunciationBand(previous?.accuracy),after=pronunciationBand(metrics.accuracy);if(before!==null&&after!==null){const text=after<before?'이전보다 발음이 좋아졌어요.':after===before?'이전과 비슷한 발음 수준을 유지하고 있어요.':'이전 연습보다 발음이 덜 명확하게 인식되었어요. 천천히 다시 읽어 보세요.';feedback.append(make('p','tiny',text))}for(const tip of groupedPronunciationTips(data.tips))feedback.append(make('p','pronunciation-tip',tip));feedback.append(make('p','tiny','자동 평가이며 실제 발음과 차이가 있을 수 있습니다.'))}
