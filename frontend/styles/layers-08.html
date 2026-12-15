@@ -982,3 +982,15 @@ body :is(.rich-editor,.diary-rich-editor){font-size:16px;line-height:1.6}
 body :is(.rich-editor,.rich-render,.diary-rich-editor) :is(b,strong){font-weight:bold;font-synthesis:weight style}
 body :is(.rich-editor,.rich-render,.diary-rich-editor) :is(i,em){font-style:italic;font-synthesis:weight style}
 </style>
+
+<style id="student-goal-compact-layout">
+#adminStudentDetails .student-assessment-inline{grid-template-columns:minmax(110px,.65fr) minmax(0,1.35fr);gap:12px;align-items:start}
+#adminStudentDetails .student-goal-inline{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:start;margin:0;min-width:0}
+#adminStudentDetails .student-goal-inline label{grid-column:1/-1;display:block;width:100%;min-width:0;margin:0}
+#adminStudentDetails .student-goal-inline textarea{display:block;width:100%;box-sizing:border-box;min-height:90px;resize:vertical;margin:4px 0 0!important;font-size:15px;line-height:1.5}
+#adminStudentDetails .student-goal-inline button{width:auto!important;min-width:0;margin:0!important;padding:5px 10px!important}
+#adminStudentDetails .student-goal-inline button[type=submit]{justify-self:start}
+#adminStudentDetails .student-goal-inline p{grid-column:1/-1;white-space:pre-wrap;line-height:1.5}
+#adminStudentDetails .student-goal-inline p:empty{display:none}
+@media(max-width:600px){#adminStudentDetails .student-assessment-inline{grid-template-columns:minmax(0,1fr);gap:8px}}
+</style>
