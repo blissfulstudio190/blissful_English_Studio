@@ -122,8 +122,11 @@ body:has(#account:not(.hidden)) footer #footerContact:empty{display:none}
  #account #guestIntro .trial-offer{margin:5px 0}
 }
 @media(max-width:780px){
- /* The fixed mobile bar and support bubble still need clearance at the end. */
- body:has(#account:not(.hidden)) footer{padding-bottom:calc(136px + env(safe-area-inset-bottom,0px))!important}
+ /* Reserve space only for controls that are actually visible. */
+ body:has(#account:not(.hidden)):not(.mobile-menu-active) footer{padding-bottom:calc(54px + env(safe-area-inset-bottom,0px))!important}
+ body:has(#account:not(.hidden)).mobile-menu-active footer{padding-bottom:calc(136px + env(safe-area-inset-bottom,0px))!important}
+ body.mobile-member:not(.mobile-menu-active):has(#account:not(.hidden)) footer{padding-top:0!important}
+ body.mobile-member:not(.mobile-menu-active):has(#account:not(.hidden)) footer .footer-home-brand{margin-top:0!important;margin-bottom:0!important}
 }
 </style>
 
@@ -625,7 +628,7 @@ button.compact-action,.bank-depositor-edit button{min-height:32px!important;heig
 #checkout .checkout-action-dock button{min-height:36px;padding:6px 10px}
 #checkout .checkout-payment{padding-bottom:12px}
 #checkout .checkout-action-dock{position:sticky;bottom:0;z-index:10;background:#fff;padding:5px 0}
-#student #slots .slot.range-no-credit{background:linear-gradient(to right,#d7d4dc var(--covered-pct,100%),#f4f3f5 var(--covered-pct,100%))!important;border-color:#aaa4b1!important;color:#605969!important;box-shadow:none!important}
+#student #slots .slot.range-covered.range-no-credit,#student #slots .slot.range-covered.range-end.range-no-credit{background:linear-gradient(to right,#d7d4dc var(--covered-pct,100%),#f4f3f5 var(--covered-pct,100%))!important;border-color:#aaa4b1!important;color:#605969!important;box-shadow:none!important}
 #student #slots .slot.range-no-credit:after,#student #slots .slot.range-no-credit:before{background:#d7d4dc!important;border-color:#aaa4b1!important}
 #student #slotHint:empty{display:none}
 #studentProgress .journey-top-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:start;margin:0 0 7px}
@@ -660,4 +663,109 @@ button.compact-action,.bank-depositor-edit button{min-height:32px!important;heig
  #checkout .checkout-action-dock{position:fixed;bottom:12px;right:clamp(12px,4vw,70px);width:min(440px,43vw);z-index:15;background:#fff;border:1px solid #ded5e6;border-radius:10px;padding:6px;box-shadow:0 3px 12px #39274715}
  #checkout .checkout-grid{padding-bottom:50px}
 }
+</style>
+
+<style id="community-brand-refresh">
+.header-community-menu .community-menu-icon{width:20px!important;height:20px!important;flex:0 0 20px!important;stroke-width:1.5!important;fill:none}
+.community-page-heading{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;min-width:0}
+.community-page-heading h1{display:flex;align-items:center;gap:8px;margin:0!important;line-height:1.2;font-size:clamp(23px,2.8vw,32px)!important;white-space:nowrap}
+.community-page-heading .community-title-icon{width:28px;height:28px;flex:0 0 28px;stroke-width:1.5;fill:none;color:#796393}
+.community-page-heading .community-intro{color:#756782;font-size:13px;font-weight:400;line-height:1.45;margin:0!important}
+#dailyBeatitudes .daily-head{margin-bottom:10px}
+#reviews .reviews-heading{flex:1;min-width:0}
+@media(max-width:760px){.community-page-heading{flex-direction:column;align-items:flex-start;gap:5px}.community-page-heading h1{font-size:24px!important}.community-page-heading .community-title-icon{width:26px;height:26px;flex-basis:26px}.community-page-heading .community-intro{font-size:12px}}
+</style>
+
+
+<style id="bank-received-readable-layout">
+#orderReceived{width:100%;min-width:0}
+#orderReceived .bank-received-card{box-sizing:border-box;width:100%;max-width:560px;margin:0 auto;padding:clamp(15px,3vw,25px);text-align:center;overflow-wrap:anywhere}
+#orderReceived .bank-received-check{display:grid;place-items:center;width:38px;height:38px;margin:0 auto 8px;border-radius:50%;background:#e9efe5;color:#71876a;font-size:23px}
+#orderReceived .bank-received-card h1{font-size:clamp(22px,4.3vw,30px);line-height:1.25;margin:6px 0 9px;letter-spacing:-.4px}
+#orderReceived .bank-received-card>.sub{font-size:13px;line-height:1.65;margin:0 0 9px;text-align:left}
+#orderReceived .bank-received-details,#orderReceived .bank-received-summary{box-sizing:border-box;text-align:left;margin:10px 0;padding:7px 12px;border:1px solid #e5ddeb;border-radius:10px;background:#faf8fc;min-width:0}
+#orderReceived .bank-received-row{display:grid;grid-template-columns:minmax(64px,.65fr) minmax(0,1.35fr);align-items:baseline;gap:5px 12px;padding:7px 0;margin:0;border-bottom:1px solid #e8e1ed;font-size:14px;line-height:1.4}
+#orderReceived .bank-received-row>span,#orderReceived .bank-depositor-edit>span{font-size:12px;color:#746b80}
+#orderReceived .bank-received-row>b,#orderReceived .bank-depositor-edit>b{font-weight:600;text-align:right;min-width:0;max-width:none;overflow-wrap:anywhere}
+#orderReceived .bank-received-amount{color:#604684;border-bottom:0}
+#orderReceived .bank-received-amount>b{font-size:19px;font-variant-numeric:tabular-nums}
+#orderReceived .bank-received-copy{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:4px 0 5px}
+#orderReceived .bank-received-copy button,#orderReceived .bank-depositor-edit button{min-width:0;min-height:34px;width:100%;margin:0!important;padding:5px 8px;font-size:12px;white-space:normal}
+#orderReceived .bank-depositor-edit{display:grid;grid-template-columns:minmax(62px,.65fr) minmax(0,1.35fr) auto;align-items:center;gap:5px 10px;padding:7px 0 2px;border-top:1px solid #e8e1ed;margin:6px 0 0;text-align:left}
+#orderReceived .bank-depositor-edit button{width:auto}
+#orderReceived .bank-received-note{font-size:12px;line-height:1.6;text-align:left;margin:8px 0;color:#665575}
+#orderReceived .bank-received-refresh{display:block;width:100%;min-height:44px;margin:10px 0 6px!important;padding:9px 12px;font-size:14px}
+#orderReceived .bank-received-refresh.primary{background:#7962a3;color:#fff;border:1px solid #7962a3}
+#orderReceived .bank-received-refresh.primary:hover:not(:disabled){background:#64458f}
+#orderReceived .bank-received-feedback{background:#f3edf9;color:#594765;border-radius:8px;padding:9px 11px;margin:6px 0 10px;text-align:left;font-size:12px;line-height:1.55}
+#orderReceived .bank-received-summary{background:#fff}
+#orderReceived .bank-received-summary>.bank-received-row:last-child{border-bottom:0}
+#orderReceived .bank-received-card>button:not(.bank-received-refresh){min-height:38px;padding:7px 10px}
+@media(max-width:780px){
+ body:has(#orderReceived:not(.hidden))>main.wrap{box-sizing:border-box;width:100%;min-width:0;max-width:100%;padding-inline:clamp(8px,2.3vw,14px)!important}
+ body:has(#orderReceived:not(.hidden)) footer .footer-bottom-row>button#contactCenterOpen:not([hidden]):not(.hidden){position:static!important;margin:6px 0!important}
+}
+@media(max-width:360px){#orderReceived .bank-received-details,#orderReceived .bank-received-summary{padding:6px 8px}#orderReceived .bank-received-row{gap:5px 8px;font-size:13px}#orderReceived .bank-depositor-edit{gap:5px}}
+</style>
+
+<style id="cart-bank-transfer-guide">#cart .cart-bank-guide{margin:7px 0 10px;padding:9px 11px;background:#f3edf9;border-radius:8px;color:#594765;font-size:13px;line-height:1.55;text-align:left}#cart .cart-bank-guide.hidden{display:none!important}</style>
+
+<style id="bank-received-live-status">
+#orderReceived .bank-received-live{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;margin:9px 0 4px;color:#69518b;font-size:13px;line-height:1.5}
+#orderReceived .bank-received-growth{width:42px;height:42px;flex:none;fill:none;stroke:#a18abc;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#orderReceived .bank-growth-stage{opacity:0;transform-origin:24px 24px;animation:bank-growth-cycle 8s linear infinite}
+#orderReceived .bank-growth-stage-0{animation-delay:0s}
+#orderReceived .bank-growth-stage-1{animation-delay:2s}
+#orderReceived .bank-growth-stage-2{animation-delay:4s}
+#orderReceived .bank-growth-stage-3{animation-delay:6s}
+#orderReceived .bank-growth-falling-fruit{animation:bank-fruit-fall 8s linear infinite}
+@keyframes bank-fruit-fall{0%,62%{transform:translateY(0)}65%{transform:translateY(2px)}71%,100%{transform:translateY(13px)}}
+@keyframes bank-growth-cycle{0%{opacity:0;transform:scale(.9)}4%{opacity:1;transform:scale(1)}21%{opacity:1;transform:scale(1)}25%,100%{opacity:0;transform:scale(.96)}}
+#orderReceived .bank-received-auto-note{margin:3px 0 9px;color:#746b80;font-size:11px;line-height:1.55;text-align:center}
+@media(prefers-reduced-motion:reduce){#orderReceived .bank-growth-stage,#orderReceived .bank-growth-falling-fruit{animation:none;opacity:0}#orderReceived .bank-growth-stage-0{opacity:1}}
+</style>
+
+<style id="community-matched-feed-layout">
+#dailyBeatitudes #dailyFeed{min-width:0}
+#dailyBeatitudes #dailyFeed #dailyCategory{width:150px!important}
+#dailyBeatitudes #dailyFeed #dailyCount[hidden]{display:none!important}
+#dailyBeatitudes #dailyFeed #dailyPager:empty{display:none}
+#dailyBeatitudes #dailyFeed .daily-grid:has(>p.sub:only-child){display:block}
+#dailyBeatitudes #dailyFeed .daily-grid>p.sub:only-child{margin:0}
+@media(max-width:560px){#dailyBeatitudes #dailyFeed #dailyCategory{width:100%!important}}
+</style>
+
+<style id="about-price-action-spacing">
+#about #aboutInformation .about-trial-offer{margin:10px 0 8px;padding:11px 14px;gap:4px}
+#about #aboutInformation .about-trial-offer h3{margin:0 0 5px}
+#about #aboutInformation .about-trial-offer p{margin:0;line-height:1.6}
+#about #aboutInformation .about-price-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px;margin:8px 0 0}
+#about #aboutInformation .about-price-actions>button{box-sizing:border-box;flex:0 1 auto;width:auto;max-width:100%;min-width:112px;min-height:40px;margin:0!important;padding:8px 14px;font-size:14px;line-height:1.4;border-radius:8px;white-space:normal}
+#about #aboutInformation .about-price-actions>button:is([hidden],.hidden){display:none!important}
+@media(max-width:560px){#about #aboutInformation .about-price-actions>button{flex:1 1 0;min-width:0}#about #aboutInformation .about-trial-offer{padding:10px 12px}}
+</style>
+
+<style id="launch-guest-spacing">
+#account #guestIntro .trial-account-actions #heroRegister,#account #guestIntro .trial-account-actions #heroSignIn{display:flex!important;align-items:center;justify-content:center;min-height:40px!important;line-height:1.35;padding:8px!important;text-align:center}
+#about .teacher-intro>.hero{margin:0 0 10px!important;padding:0!important}
+#about .teacher-intro .teacher-layout{display:grid!important;grid-template-columns:minmax(0, min(40%,320px)) minmax(0,1fr)!important;align-items:start!important;gap:clamp(12px,2vw,24px)!important;min-width:0}
+#about .teacher-intro .teacher-layout>.teacher-portrait{width:100%!important;max-width:320px!important;margin:0!important;justify-self:start!important}
+#about .teacher-intro .teacher-layout>.teacher-portrait img{display:block;width:100%;height:auto;object-fit:contain}
+#about .teacher-intro .teacher-copy{display:flex!important;flex-direction:column;gap:8px!important;min-width:0;justify-content:flex-start!important}
+#about .teacher-intro .teacher-copy h2{margin:0 0 3px!important;line-height:1.35}
+#about .studio-about-copy p{margin:0 0 9px!important;line-height:1.65;overflow-wrap:anywhere}
+#guestTrialForm #guestTrialFocusField{display:flex!important;flex-direction:column!important;gap:6px;width:100%;min-width:0}
+#guestTrialForm #guestTrialFocusField textarea{display:block!important;width:100%!important;min-width:0;box-sizing:border-box;font:inherit;color:inherit;border:1px solid var(--line,#ded8e5);border-radius:10px;background:#fff;padding:10px 12px;min-height:76px;resize:vertical;margin:0}
+#guestTrialForm #guestTrialFocusField textarea:focus{outline:2px solid #b7a4cf;outline-offset:1px}
+@media(max-width:600px){#about .teacher-intro .teacher-layout{grid-template-columns:minmax(0,1fr)!important;gap:10px!important}#about .teacher-intro .teacher-layout>.teacher-portrait{max-width:260px!important;justify-self:center!important}#about .teacher-intro .teacher-copy{gap:5px!important}}
+</style>
+
+<style id="learning-card-alignment">
+#studentProgress .journey-top-grid{align-items:stretch}
+#studentProgress .journey-top-grid #learningGarden{height:100%;box-sizing:border-box;align-self:stretch;align-items:center}
+#studentProgress .journey-top-grid .progress-next{height:100%;box-sizing:border-box;display:flex;flex-direction:column;justify-content:center}
+#studentProgress .journey-next-row:last-child{border-bottom:0!important;box-shadow:none!important}
+#studentProgress #progressNext{border-bottom:0!important}
+#studentProgress #progressCalendar:empty{display:none!important}
+@media(max-width:760px){#studentProgress .journey-top-grid #learningGarden,#studentProgress .journey-top-grid .progress-next{height:auto}}
 </style>

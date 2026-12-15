@@ -9,6 +9,29 @@ from werkzeug.serving import make_server
 from playwright.sync_api import sync_playwright
 
 class BrowserSignup(unittest.TestCase):
+    def test_booking_range_without_credit_stays_gray(self):
+        from studio_page import ROOT
+        styles=''.join((ROOT/f'frontend/styles/layers-{i:02}.html').read_text(encoding='utf-8') for i in range(1,9))
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                page=browser.new_page(viewport={'width':390,'height':844})
+                page.set_content(styles+'<section id="student"><div id="slots"><button id="first" class="slot range-covered range-start range-no-credit range-preview" style="--covered-pct:100%">2:00 PM</button><button id="last" class="slot range-covered range-end range-no-credit range-preview" style="--covered-pct:66.6667%">2:30 PM</button></div></section>')
+                for duration in (25,50,100):
+                    with self.subTest(duration=duration):
+                        page.locator('#slots').evaluate("(e,n)=>e.className='slot-duration-'+n",duration)
+                        for selector in ('#first','#last'):
+                            bg=page.locator(selector).evaluate('e=>getComputedStyle(e).backgroundImage')
+                            self.assertIn('rgb(215, 212, 220)',bg)
+                            self.assertIn('rgb(244, 243, 245)',bg)
+                        last=page.locator('#last')
+                        last.evaluate("e=>e.classList.remove('range-no-credit','range-preview')")
+                        bg=last.evaluate('e=>getComputedStyle(e).backgroundImage')
+                        self.assertNotIn('rgb(215, 212, 220)',bg)
+                        last.evaluate("e=>e.classList.add('range-no-credit','range-preview')")
+            finally:
+                browser.close()
+
     def test_mobile_shortcut_visibility(self):
         from studio_page import ROOT
         source=(ROOT/'frontend/js/preferences-and-pwa.js').read_text(encoding='utf-8')
@@ -32,8 +55,8 @@ class BrowserSignup(unittest.TestCase):
                     (None,False,False,'about',['home']),
                     (None,False,False,'loginPage',['home']),
                     (None,False,False,'account',[]),
-                    ({'id':1},False,False,'account',['book']),
-                    ({'id':1},False,False,'profile',['book']),
+                    ({'id':1},False,False,'account',[]),
+                    ({'id':1},False,False,'profile',[]),
                     ({'id':1},False,False,'student',[]),
                     ({'id':1},False,False,'passes',[]),
                     ({'id':1},False,False,'cart',[]),

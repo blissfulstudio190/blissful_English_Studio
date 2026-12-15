@@ -777,6 +777,13 @@ class LaunchReadiness(unittest.TestCase):
             ident=order.json['id']
             try:
                 self.assertEqual(order.json['status'],'bank_pending')
+                status_path='/api/student/bank-order/status?id='+ident
+                pending=student.get(status_path)
+                self.assertEqual(pending.json['order']['status'],'bank_pending')
+                self.assertEqual(pending.headers['Cache-Control'],'no-store')
+                self.assertEqual(self.member('student_b').get(status_path).status_code,404)
+                self.assertEqual(s.app.test_client().get(status_path).status_code,401)
+                self.assertNotIn('bank_reference',pending.json['order'])
                 self.assertEqual(self.post(student,'/api/passes/purchase',payload).json['id'],ident)
                 with s.db() as c:
                     self.assertEqual(c.execute('SELECT remaining FROM pass_orders WHERE id=?',(ident,)).fetchone()[0],0)
@@ -788,6 +795,7 @@ class LaunchReadiness(unittest.TestCase):
                 result=self.bank_relay([deposit])
                 self.assertEqual(result.json['issued'],1,result.get_data(as_text=True))
                 self.assertEqual(self.bank_relay([deposit]).json['issued'],0)
+                self.assertEqual(student.get(status_path).json['order']['status'],'paid')
                 with s.db() as c:
                     row=c.execute('SELECT * FROM pass_orders WHERE id=?',(ident,)).fetchone()
                     self.assertEqual((row['status'],row['remaining']),('paid',4))

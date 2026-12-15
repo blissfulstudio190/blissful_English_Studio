@@ -8,6 +8,45 @@ from studio_markup import clean_rich
 from studio_documents import teacher_reader_document
 
 class StudioStructure(unittest.TestCase):
+    def test_learning_card_alignment(self):
+        page=load_studio_page()
+        self.assertIn('id="learning-card-alignment"',page)
+        self.assertIn('>My Learning<',page)
+        self.assertIn('journey-next-row:last-child{border-bottom:0!important',page)
+
+    def test_launch_guest_spacing(self):
+        page=load_studio_page()
+        self.assertIn('id="launch-guest-spacing"',page)
+        self.assertIn('id="heroRegister" type="button">회원가입</button>',page)
+        self.assertNotIn('hero-login-ko',page.split('id="heroSignIn"',1)[1].split('</a>',1)[0])
+        self.assertIn('title.textContent=dayLabel(d);',page)
+        self.assertIn('placeholder="예: 일상 영어회화, 비즈니스 영어, 오픽 등"',page)
+        self.assertNotIn('data-mobile="book"',page.split('id="mobileNav"',1)[1].split('</nav>',1)[0])
+
+    def test_toofish_matches_favbread_feed_structure(self):
+        page=load_studio_page()
+        daily=page.split('id="dailyBeatitudes">',1)[1].split('id="board">',1)[0]
+        self.assertIn('<div class="hero"><div class="community-page-heading">',daily)
+        self.assertLess(daily.index('Toofish</span>'),daily.index('id="dailyFeed"'))
+        self.assertIn('<div class="month"><h2>게시글</h2>',daily)
+        self.assertIn('id="dailyRefresh"',daily)
+        self.assertIn('id="dailyCount" aria-live="polite" hidden',daily)
+        self.assertIn("$('#dailyRefresh').onclick=()=>loadDaily()",page)
+
+    def test_about_price_actions_grouped(self):
+        page=load_studio_page()
+        self.assertIn('id="about-price-action-spacing"',page)
+        self.assertIn('<div class="about-price-actions"><button class="secondary" id="aboutTrialStart" type="button">체험수업 신청하기</button><button class="primary" id="aboutStart" type="button">회원가입</button></div>',page)
+
+    def test_community_brand_refresh(self):
+        page=load_studio_page()
+        for label in ('Toofish','Favbread','일상에 스며드는 영어의 즐거움','배움을 나누고 성장을 기록하는 공간','함께한 시간, 마음에 남은 이야기'):
+            self.assertIn(label,page)
+        self.assertIn('id="community-brand-refresh"',page)
+        daily=page.split('function dailyPostCard(',1)[1].split('function openDailyPostPopup(',1)[0]
+        self.assertNotIn('readAloudButton(',daily)
+        self.assertIn('controls.append(readAloudButton(p.title,p.content))',page)
+
     def test_composed_page(self):
         source = (ROOT / 'static/index.html').read_text(encoding='utf-8')
         paths = INCLUDE.findall(source)
@@ -28,6 +67,22 @@ class StudioStructure(unittest.TestCase):
         self.assertNotIn('form.hidden=!rows.length',page)
         self.assertIn('id="certificatePreview" disabled>미리보기</button>',page)
         self.assertNotIn('>서류 미리보기</button>',page)
+
+    def test_bank_payment_confirmation_layout(self):
+        page=load_studio_page()
+        self.assertIn('id="cartBankGuide"',page)
+        self.assertIn('id="bank-received-readable-layout"',page)
+        self.assertIn("canConfirm?'입금 완료':'입금 상태 확인'",page)
+        self.assertIn("?'입금하기':'결제하기'",page)
+        self.assertIn('입금 후에는 입금 완료 버튼을 눌러 주세요.',page)
+        self.assertIn('bank-received-feedback',page)
+        self.assertIn("async function checkBankOrderPayment(order)",page)
+        self.assertIn('setInterval(pollBankOrderPayment,2000)',page)
+        self.assertIn("api('student/bank-order/status?id='+encodeURIComponent(ref.id))",page)
+        self.assertIn('makeBankGrowthIndicator()',page)
+        self.assertIn('@keyframes bank-growth-cycle',page)
+        self.assertIn('prefers-reduced-motion:reduce',page)
+        self.assertIn("await loadPasses();",page)
 
     def test_compact_student_management_navigation(self):
         page=load_studio_page()
@@ -347,7 +402,7 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('<button class="link hidden" id="studentNav" hidden>',page)
         self.assertNotIn('<span class="header-menu-label">Student login</span>',page)
         self.assertIn("$('#studentNav').hidden=!student||!!admin",page)
-        self.assertIn("$('#studentNav .header-menu-label').textContent='내 수업'",page)
+        self.assertIn("$('#studentNav .header-menu-label').textContent='My Learning'",page)
         self.assertIn("$('#headerStudentSignIn').onclick=()=>view('loginPage')",page)
         self.assertIn("$('#studentNav').onclick=()=>{if(student&&!admin)view('myLessons')}",page)
 
