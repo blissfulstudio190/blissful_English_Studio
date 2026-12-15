@@ -259,6 +259,21 @@ class DiaryTests(unittest.TestCase):
         self.assertEqual(self.post(action='delete').status_code,200)
         self.assertEqual(self.get().json['items'],[])
 
+    def test_diary_rich_formatting_is_private_and_sanitized(self):
+        rich=['<b>Hello</b> <i style="color:#aabbcc;background-color:#fff1a8" onclick="bad()">world</i><img src="https://example.invalid/x">','']
+        saved=self.post(action='save',original='Hello world',rich=rich)
+        self.assertEqual(saved.status_code,200)
+        html=saved.json['item']['rich'][0]
+        self.assertIn('<b>Hello</b>',html)
+        self.assertIn('background-color:#fff1a8',html)
+        self.assertNotIn('onclick',html)
+        self.assertNotIn('<img',html)
+        self.assertEqual(self.get().json['items'][0]['rich'][0],html)
+        self.assertEqual(self.get('bob').json['items'],[])
+        self.assertEqual(self.post(action='save',original='Hello world',rich=['x']).status_code,400)
+        self.assertEqual(self.post(action='save',original='New text').status_code,200)
+        self.assertIsNone(self.get().json['items'][0]['rich'])
+
 
 if __name__=='__main__':
     unittest.main()
