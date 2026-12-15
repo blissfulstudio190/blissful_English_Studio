@@ -86,6 +86,24 @@ class DiaryTests(unittest.TestCase):
         self.post(action='save',original='New original.')
         self.assertEqual(self.get().json['items'][0]['corrected'],'')
 
+    def test_daily_limit_and_provider_failure(self):
+        result = {'status':'completed','output':[{'type':'message','content':[
+            {'type':'output_text','text':json.dumps({'corrected':'Hello.','feedback':'OK'})}]}]}
+        with patch.dict(os.environ, {'DIARY_AI_APPROVED':'1','OPENAI_API_KEY':'test-key'}):
+            with patch('studio_diary.urlopen', side_effect=lambda *a, **k: BytesIO(json.dumps(result).encode())) as send:
+                for day in ('2026-12-12','2026-12-13','2026-12-14'):
+                    self.assertEqual(self.post(action='save',day=day,original='Hello').status_code,200)
+                    self.assertEqual(self.post(action='correct',day=day,consent=True).status_code,200)
+                self.post(action='save',original='Hello again')
+                self.assertEqual(self.post(action='correct',consent=True).status_code,429)
+                self.assertEqual(send.call_count,3)
+                self.assertEqual(self.post(action='correct',day='2026-12-12',consent=True).status_code,200)
+            self.post('bob',action='save',original='Hi')
+            with patch('studio_diary.urlopen',side_effect=OSError('offline')):
+                self.assertEqual(self.post('bob',action='correct',consent=True).status_code,502)
+            self.assertEqual(self.get('bob').json['items'][0]['corrected'],'')
+            self.assertEqual(self.get('bob').json['items'][0]['original'],'Hi')
+
     def test_save_and_delete(self):
         self.post(action='save',original='Hello')
         self.post(action='save',original='Changed')
