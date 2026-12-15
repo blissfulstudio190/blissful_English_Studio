@@ -8,6 +8,14 @@ from studio_markup import clean_rich
 from studio_documents import teacher_reader_document
 
 class StudioStructure(unittest.TestCase):
+    def test_launch_polish_dec15(self):
+        page=load_studio_page()
+        self.assertIn('id="launch-polish-dec15"',page)
+        self.assertIn('>My Learning<',page)
+        self.assertNotIn('회원가입 <span style="display:block">회원가입</span>',page)
+        self.assertIn('title.textContent=dayLabel(d);',page)
+        self.assertIn('예: 일상 영어회화, 비즈니스 영어, 오픽 등',page)
+
     def test_toofish_matches_favbread_feed_structure(self):
         page=load_studio_page()
         daily=page.split('id="dailyBeatitudes">',1)[1].split('id="board">',1)[0]
