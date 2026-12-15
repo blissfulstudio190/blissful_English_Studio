@@ -29,6 +29,28 @@ class BrowserDiary(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_diary_seek_control(self):
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                page=browser.new_page()
+                page.set_content('<div id="toolbar"></div>')
+                learning=(ROOT/'frontend/js/learning-tools.js').read_text()
+                page.add_script_tag(content="""const make=(tag,cls='',txt='')=>{const el=document.createElement(tag);el.className=cls;el.textContent=txt;return el};let sought=null;""")
+                page.add_script_tag(content=learning[learning.index('function diarySeekControl('):learning.index('function createSelectableSpeech(')])
+                page.evaluate("window.seekControl=diarySeekControl(document.querySelector('#toolbar'));seekControl.bind({seek(n){sought=n}})")
+                slider=page.get_by_role('slider',name='재생 위치')
+                expect(slider).to_be_disabled()
+                page.evaluate("seekControl.update(3,20)")
+                expect(slider).to_be_enabled()
+                expect(page.get_by_text('0:03 / 0:20')).to_be_visible()
+                slider.evaluate("(el)=>{el.value=12;el.dispatchEvent(new Event('input'))}")
+                self.assertEqual(page.evaluate('sought'),12)
+                page.evaluate("seekControl.update(0,0)")
+                expect(slider).to_be_disabled()
+            finally:
+                browser.close()
+
     def test_diary_flow_and_shadowing(self):
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
@@ -66,17 +88,18 @@ class BrowserDiary(unittest.TestCase):
                 page.get_by_role('button',name='My Journal',exact=True).click()
                 editor=page.get_by_role('textbox',name='영어 일기')
                 expect(editor).to_be_visible()
-                expect(page.get_by_text('저장된 녹음 (0)',exact=True)).to_be_visible()
+                expect(page.locator('.diary-shadowing-section .diary-saved-recordings')).to_be_visible()
+                expect(page.get_by_text('지난 녹음 (0)',exact=True)).to_be_visible()
                 expect(page.get_by_role('button',name='저장된 녹음 목록')).to_be_disabled()
                 expect(page.get_by_role('heading',name='Learning Points')).not_to_be_visible()
                 self.assertGreater(editor.bounding_box()['width'],280)
                 page.evaluate("""()=>document.querySelector('.diary-saved-recordings').dispatchEvent(new CustomEvent('diary-recordings-changed',{detail:{day:'2026-12-15',items:[{id:'sample',reference:'Hello',created:'2026-12-15T12:00:00'}]}}))""")
-                expect(page.get_by_text('저장된 녹음 (1)',exact=True)).to_be_visible()
+                expect(page.get_by_text('지난 녹음 (1)',exact=True)).to_be_visible()
                 expect(page.get_by_role('button',name='저장된 녹음 목록')).to_be_enabled()
                 page.get_by_role('button',name='저장된 녹음 목록').click()
                 expect(page.locator('.diary-recording-item audio')).to_be_visible()
                 page.locator('.diary-recording-item').get_by_role('button',name='삭제').click()
-                expect(page.get_by_text('저장된 녹음 (0)',exact=True)).to_be_visible()
+                expect(page.get_by_text('지난 녹음 (0)',exact=True)).to_be_visible()
                 expect(page.get_by_text('What made you smile today?',exact=True)).to_be_visible()
                 expect(page.get_by_text('I met a friend today.',exact=True)).to_be_visible()
                 expect(page.locator('.diary-reading-section')).to_be_visible()
@@ -160,6 +183,7 @@ class BrowserDiary(unittest.TestCase):
                     Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{getUserMedia:async()=>({getTracks:()=>[{stop(){}}]})}});
                     window.MediaRecorder=class{constructor(){this.state='inactive';this.mimeType='audio/webm'}start(){this.state='recording'}stop(){this.state='inactive';this.ondataavailable({data:new Blob(['sample audio'])});this.onstop()}};
                 """)
+                page.add_script_tag(content=learning[learning.index('function diarySeekControl('):learning.index('function createSelectableSpeech(')])
                 page.add_script_tag(content=practice)
                 page.evaluate("openPractice('My Journal','Hello world.',[],false,true,document.querySelector('#study'),null,true,'2026-12-15')")
                 feedback=page.get_by_role('button',name='발음 피드백',exact=True)
