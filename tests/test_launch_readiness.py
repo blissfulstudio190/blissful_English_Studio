@@ -564,7 +564,18 @@ class LaunchReadiness(unittest.TestCase):
             self.assertNotEqual(browser.data,shortcut.data)
             with Image.open(io.BytesIO(browser.data)) as icon:
                 self.assertEqual(icon.size,(192,192))
+                rgb=icon.convert('RGB')
+                self.assertEqual(rgb.getpixel((0,0)),(238,230,245))
+                self.assertIn((104,70,135),set(rgb.getdata()))
+                favicon=client.get('/favicon.ico')
+                with Image.open(io.BytesIO(favicon.data)) as ico:
+                    self.assertEqual(ico.ico.getimage((192,192)).convert('RGB').tobytes(),rgb.tobytes())
             self.assertEqual(client.get('/apple-touch-icon.png').data,client.get('/blissful-studio-icon-180.png').data)
+            launcher=client.get('/home-screen').get_data(as_text=True)
+            self.assertIn('<link rel="icon" type="image/png" sizes="192x192" href="/blissful-studio-icon-192.png">',launcher)
+            self.assertNotIn('href="/blissful-bookmark-icon.png"',launcher[:2048])
+            manifest=client.get('/blissful-studio.webmanifest').json
+            self.assertTrue(all(i['src'].startswith('/blissful-studio-icon-') for i in manifest['icons']))
         with patch.multiple(s,STAGING=True,REVIEW_MODE=False):
             self.assertEqual(client.get('/blissful-bookmark-icon.png').status_code,401)
             response=client.get('/blissful-studio-icon-192.png')
@@ -701,6 +712,48 @@ class LaunchReadiness(unittest.TestCase):
                     self.assertTrue(all(r['status']=='paid' and r['remaining']==4 for r in rows))
                     self.assertEqual(len({r['bank_reference'] for r in rows}),2)
             finally:
+                with s.db() as c:
+                    for ident in ids:
+                        c.execute('DELETE FROM bank_cash_receipts WHERE order_id=?',(ident,))
+                        c.execute('DELETE FROM bankapi_prior_names WHERE order_id=?',(ident,))
+                        c.execute('DELETE FROM accounting_payments WHERE order_id=?',(ident,))
+                        c.execute('DELETE FROM purchase_consents WHERE order_id=?',(ident,))
+                        c.execute('DELETE FROM pass_orders WHERE id=?',(ident,))
+
+    def test_one_won_bank_pass_additional_durations(self):
+        s=self.studio
+        member=self.member()
+        teacher=self.teacher()
+        purchase='/api/passes/purchase'
+        payload={'quantity':4,'method':'bank','order_before_transfer':True,
+                 'bank_test_pass':True,'policy_version':s.POLICY_VERSION,'accept':True}
+        ids=[]
+        with patch.multiple(s,PUBLIC=True,STAGING=False,REVIEW_MODE=False,BANK_ENABLED=True,BANK_ACCOUNT={'bank':'Test','account':'000','holder':'Test'}), patch.dict(os.environ,{'BANKAPI_AUTO_ENABLED':'1','BANKAPI_RELAY_TOKEN':'a'*64}):
+            self.assertEqual(self.bank_relay().status_code,200)
+            for duration in (50,100):
+                self.assertEqual(self.post(member,purchase,{**payload,'duration':duration,'depositor':'Test extra '+str(duration)}).status_code,403)
+            self.assertEqual(self.post(teacher,'/api/admin/bank-test-members',{'owner':'student_a','enabled':True}).status_code,200)
+            try:
+                for invalid in ({'duration':50,'quantity':8},{'duration':100,'quantity':1},{'duration':75,'quantity':4}):
+                    self.assertEqual(self.post(member,purchase,{**payload,**invalid,'depositor':'Invalid test'}).status_code,400)
+                for duration in (50,100):
+                    with self.subTest(duration=duration):
+                        name='Test extra '+str(duration)
+                        order=self.post(member,purchase,{**payload,'duration':duration,'depositor':name})
+                        self.assertEqual(order.status_code,200,order.json)
+                        ident=order.json['id']
+                        ids.append(ident)
+                        self.assertEqual(order.json['amount'],1)
+                        deposit=self.bank_deposit(ident,name,1)
+                        self.assertEqual(self.bank_relay([deposit]).json['issued'],1)
+                        self.assertEqual(self.bank_relay([deposit]).json['issued'],0)
+                        with s.db() as c:
+                            row=c.execute('SELECT duration,quantity,amount,status,remaining FROM pass_orders WHERE id=?',(ident,)).fetchone()
+                            self.assertEqual(tuple(row),(duration,4,1,'paid',4))
+                            self.assertFalse(any(o['id']==ident for o in s.usable_orders(c,'student_a',duration,'paid')))
+                        self.assertFalse(any(o['id']==ident for o in member.get('/api/student/certificates').json['orders']))
+            finally:
+                self.post(teacher,'/api/admin/bank-test-members',{'owner':'student_a','enabled':False})
                 with s.db() as c:
                     for ident in ids:
                         c.execute('DELETE FROM bank_cash_receipts WHERE order_id=?',(ident,))
