@@ -54,8 +54,8 @@ class BankRelayTests(unittest.TestCase):
             expiry_at=lambda duration,issued,trial,quantity:issued+86400,queue_content_notification=notify,jsonify=lambda **kw:kw,error=lambda msg,status=400:{"status":status,"error":msg})
         self.ns.update(review_request=lambda:False,session={},student=lambda c:{'id':'student-a'})
         tree=ast.parse((Path(__file__).resolve().parents[1]/"app.py").read_text(encoding="utf-8"))
-        functions=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in {"bankapi_preview","bank_display_name","bank_match_name","bank_name_keys","bank_history_matches","bank_confirmed_predecessor","student_bank_order_cancel_request"}]
-        self.assertEqual(len(functions),7)
+        functions=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in {"bankapi_preview","bank_display_name","bank_match_name","bank_name_keys","bank_history_matches","bank_confirmed_predecessor","student_bank_order_cancel_request","student_bank_order_delete"}]
+        self.assertEqual(len(functions),8)
         for n in functions: n.decorator_list=[]
         exec(compile(ast.Module(body=functions,type_ignores=[]),"isolated-app.py","exec"),self.ns)
     def tearDown(self): self.c.close()
@@ -107,6 +107,36 @@ class BankRelayTests(unittest.TestCase):
         self.assertEqual(self.run_relay(self.tx())["issued"],1)
         self.payload={"id":"a","not_transferred":True}
         self.assertEqual(self.ns["student_bank_order_cancel_request"]()["status"],409)
+
+    def test_delete_pending_order_without_transfer_confirmation(self):
+        self.order()
+        self.order("c",name="다른 사람")
+        delete=self.ns["student_bank_order_delete"]
+        self.payload={"id":"c"}
+        self.assertEqual(delete()["status"],404)
+        self.payload={"id":""}
+        self.assertEqual(delete()["status"],400)
+        cash_receipts.remember(self.c,'a',('PERSONAL','',1))
+        self.c.commit()
+        self.payload={"id":"a"}
+        self.assertEqual(delete()["status"],"bank_rejected")
+        self.assertEqual(delete()["status"],"bank_rejected")
+        row=self.c.execute("SELECT status,remaining,bank_cancel_requested_at FROM pass_orders WHERE id='a'").fetchone()
+        self.assertEqual(tuple(row)[:2],("bank_rejected",0))
+        self.assertIsNotNone(row["bank_cancel_requested_at"])
+        self.assertEqual(cash_receipts.summary(self.c,'a')['status'],'skipped')
+        self.order("d",created=self.now-75)
+        self.c.execute("UPDATE pass_orders SET student_id='student-a' WHERE id='d'")
+        self.c.commit()
+        self.assertEqual(self.run_relay(self.tx())["issued"],0)
+        self.assertEqual(self.count("accounting_payments"),0)
+
+    def test_delete_paid_order_is_refused(self):
+        self.order()
+        self.assertEqual(self.run_relay(self.tx())["issued"],1)
+        self.payload={"id":"a"}
+        self.assertEqual(self.ns["student_bank_order_delete"]()["status"],409)
+        self.assertEqual(self.c.execute("SELECT status FROM pass_orders WHERE id='a'").fetchone()[0],"paid")
 
     def test_old_wrong_amount_wrong_name_and_manual_not_issued(self):
         self.order()
