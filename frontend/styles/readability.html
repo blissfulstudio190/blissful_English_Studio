@@ -181,3 +181,27 @@
  #profile .profile-page-title .profile-page-title-icon{width:.78em;height:.78em;flex:none;color:inherit}
 }
 </style>
+
+<style id="studio-borderless-page-shells">
+/* Match My Profile: the page itself is not a card.
+   Preserve borders on content cards, selectable passes, forms' fields and dialogs. */
+@media screen{
+ main.wrap #profile>.profile-grid.card,
+ main.wrap #passes>.pass-purchase-layout>#passPurchaseCard,
+ main.wrap #cart>.checkout-card,
+ main.wrap #about>.about-overview>.teacher-intro,
+ main.wrap #guestTrialPage>.guest-trial-form,
+ main.wrap #authPage>.auth-page>#studentAuthCard{
+  background:transparent!important;
+  border:0!important;
+  border-radius:0!important;
+  box-shadow:none!important;
+ }
+ main.wrap #profile>.profile-grid.card,
+ main.wrap #passes>.pass-purchase-layout>#passPurchaseCard,
+ main.wrap #cart>.checkout-card,
+ main.wrap #about>.about-overview>.teacher-intro{
+  padding:0!important;
+ }
+}
+</style>
