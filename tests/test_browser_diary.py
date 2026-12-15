@@ -359,7 +359,7 @@ class BrowserDiary(unittest.TestCase):
                     const fillStudyVoices=()=>{},defaultReadingVoice=()=>null;
                     let speechStarts=0;
                     const createSelectableSpeech=()=>({state:'idle',start(){speechStarts++},stop(){},pause(){},resume(){}});
-                    const activateInlineStudy=()=>true,registerInlineStudy=()=>{},gardenCredit=()=>{};
+                    let activeInlineStudy=null;const activateInlineStudy=panel=>{activeInlineStudy=panel;return true},registerInlineStudy=()=>{},gardenCredit=()=>{};
                     const paintRecordButton=(b,recording)=>{b.textContent=recording?'녹음 종료':'녹음'};
                     const startRecordingClock=()=>setInterval(()=>{},1000);
                     const recordingWav=async()=> 'sample',renderPronunciationFeedback=(el,data)=>{el.textContent=data.tips[0]};
@@ -371,6 +371,7 @@ class BrowserDiary(unittest.TestCase):
                     window.MediaRecorder=class{constructor(){this.state='inactive';this.mimeType='audio/webm'}start(){this.state='recording'}stop(){this.state='inactive';this.ondataavailable({data:new Blob(['sample audio'])});this.onstop()}};
                 """)
                 page.add_script_tag(content=learning[learning.index('function diarySeekControl('):learning.index('function createSelectableSpeech(')])
+                page.add_script_tag(content=learning[learning.index('let floatingReader=null;'):learning.index('function inlineAssessment(')])
                 page.add_script_tag(content=practice)
                 page.evaluate("openPractice('My Journal','Hello world.',[],false,true,document.querySelector('#study'),null,true,'2026-12-15')")
                 feedback=page.get_by_role('button',name='발음 피드백',exact=True)

@@ -36,7 +36,11 @@
  :is(main.wrap,dialog) :where(.learning-passage,.material-reading-text,.lesson-note-main,.diary-corrected-card) img{max-width:100%;height:auto}
  main.wrap,dialog{font-size:var(--studio-ui-body);line-height:1.55}
  :is(main.wrap,dialog) :is(.tiny,.sub,label):not(:is(.rich-editor *,.rich-render *,.diary-rich-editor *,.study-certificate *,.receipt-preview-body *,.pass-block *,.calendar *)){
-  color:var(--studio-ui-muted);font-size:13px;line-height:1.5
+  font-size:13px;line-height:1.5
+ }
+ /* Muted help text must not override the primary form-label color. */
+ :is(main.wrap,dialog) :is(.tiny,.sub):not(:is(label,.rich-editor *,.rich-render *,.diary-rich-editor *,.study-certificate *,.receipt-preview-body *,.pass-block *,.calendar *)){
+  color:var(--studio-ui-muted)
  }
  :is(main.wrap,dialog) :is(input:not([type]),input[type=text],input[type=email],input[type=password],input[type=tel],input[type=search],input[type=number],textarea,select):not(:is(.rich-toolbar *,.diary-rich-toolbar *,.reader-toolbar *,.calendar *,.study-certificate *,.receipt-preview-body *)){
   font-size:15px;line-height:1.45;min-width:0;box-sizing:border-box
