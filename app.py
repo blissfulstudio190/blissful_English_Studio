@@ -81,6 +81,15 @@ def bank_test_allowed(c,owner):
 def bank_match_name(value):
     return unicodedata.normalize('NFKC',value or '').strip()
 
+def bank_confirmed_predecessor(row,owner,created):
+    # Only a reconciled live payment belonging to this student can be retired
+    # as a candidate for a subsequent order. Legacy/manual and cross-owner
+    # matches remain ambiguous, even if their order status says paid.
+    return (row['student_id']==owner and row['status'] in ('paid','refund_pending','refunded','revoked')
+            and row['bank_auto']==1 and bool(re.fullmatch(r'bankapi:[0-9a-f]{64}',row['bank_reference'] or ''))
+            and row['paid_live']==1 and row['paid_at'] is not None
+            and row['created']<row['paid_at']<created)
+
 BUSINESS={key:os.environ.get(key,'').strip() for key in ('BUSINESS_NAME','BUSINESS_REG_NO','BUSINESS_OWNER','BUSINESS_ADDRESS','BUSINESS_PHONE','BUSINESS_EMAIL','LESSON_LOCATION')}
 # Registered business details are shared by the public landing, student UI and policy pages.
 BUSINESS['BUSINESS_NAME']='블리스풀 스튜디오 (Blissful Studio)'
@@ -2206,9 +2215,12 @@ def student_bank_order_depositor():
         old=bank_match_name(order['bank_depositor'])
         if old==name: return jsonify(ok=True,depositor=name)
         digest=hmac.new(token.encode(),name.encode(),hashlib.sha256).hexdigest()
-        for prior in c.execute("SELECT id,bank_depositor FROM pass_orders WHERE id<>? AND payment_method='bank' AND amount=? AND (status='bank_pending' OR created>=?)",(ident,order['amount'],time.time()-86400)):
-            if bank_match_name(prior['bank_depositor'])==name or c.execute('SELECT 1 FROM bankapi_prior_names WHERE order_id=? AND digest=?',(prior['id'],digest)).fetchone():
-                return error('동일한 입금자명과 금액의 다른 주문이 있습니다. 고객센터에 문의해 주세요.',409)
+        for prior in c.execute("SELECT p.*,a.paid_at,a.live AS paid_live FROM pass_orders p LEFT JOIN accounting_payments a ON a.order_id=p.id WHERE p.id<>? AND p.payment_method='bank' AND p.amount=? AND (p.status='bank_pending' OR p.created>=?)",(ident,order['amount'],time.time()-86400)):
+            current_match=bank_match_name(prior['bank_depositor'])==name
+            historical_match=c.execute('SELECT 1 FROM bankapi_prior_names WHERE order_id=? AND digest=?',(prior['id'],digest)).fetchone()
+            if current_match and bank_confirmed_predecessor(prior,account['id'],order['created']): continue
+            if current_match or historical_match:
+                return error('입금 확인이 겹칠 수 있는 다른 주문이 있습니다. 고객센터에 문의해 주세요.',409)
         if old:
             c.execute('INSERT OR IGNORE INTO bankapi_prior_names VALUES(?,?)',(ident,hmac.new(token.encode(),old.encode(),hashlib.sha256).hexdigest()))
         c.execute('UPDATE pass_orders SET bank_depositor=? WHERE id=? AND status=?',(name,ident,'bank_pending'))
@@ -2460,11 +2472,15 @@ def purchase():
                         return jsonify(id=existing_bank['id'],amount=existing_bank['amount'],status='bank_pending',bankAccount=BANK_ACCOUNT,bank_auto=existing_bank['bank_auto'],bank_depositor=existing_bank['bank_depositor'],created=existing_bank['created'])
                     return error('입금 확인 대기 중인 주문이 있습니다. 기존 주문을 먼저 확인해 주세요.',409)
             if bank and bank_auto_enabled():
-                # Reject overlapping remitter/amount combinations, including legacy manual pending orders.
+                # A completed, verified payment for this member does not block a
+                # new order. Unresolved/cross-member collisions still fail closed.
                 digest=hmac.new(os.environ.get('BANKAPI_RELAY_TOKEN','').strip().encode(),bank_match_name(depositor).encode(),hashlib.sha256).hexdigest()
-                for prior in c.execute("SELECT id,bank_depositor,status,created FROM pass_orders WHERE payment_method='bank' AND amount=? AND (status='bank_pending' OR created>=?)",(amount,time.time()-86400)):
-                    if bank_match_name(prior['bank_depositor'])==bank_match_name(depositor) or c.execute('SELECT 1 FROM bankapi_prior_names WHERE order_id=? AND digest=?',(prior['id'],digest)).fetchone():
-                        return error('동일한 입금자명과 금액의 최근 주문이 있습니다. 고객센터에 문의해 주세요.',409)
+                for prior in c.execute("SELECT p.*,a.paid_at,a.live AS paid_live FROM pass_orders p LEFT JOIN accounting_payments a ON a.order_id=p.id WHERE p.payment_method='bank' AND p.amount=? AND (p.status='bank_pending' OR p.created>=?)",(amount,time.time()-86400)):
+                    current_match=bank_match_name(prior['bank_depositor'])==bank_match_name(depositor)
+                    historical_match=c.execute('SELECT 1 FROM bankapi_prior_names WHERE order_id=? AND digest=?',(prior['id'],digest)).fetchone()
+                    if current_match and bank_confirmed_predecessor(prior,current['id'],time.time()): continue
+                    if current_match or historical_match:
+                        return error('입금 확인이 겹칠 수 있는 다른 주문이 있습니다. 고객센터에 문의해 주세요.',409)
             if q==1:
                 if not review_request():
                     if not current['guest_trial'] and not current['phone_verified']: return error('체험 수강권 구매 전 휴대폰 인증을 완료해 주세요.',403)
@@ -2762,7 +2778,7 @@ def bankapi_preview():
         c.execute('BEGIN IMMEDIATE')
         # Include all bank orders in the time window, including manual/paid/rejected,
         # so a deposit plausibly belonging to another order is never reassigned.
-        orders=c.execute("SELECT id,student_id,duration,quantity,amount,created,bank_depositor,bank_auto,status FROM pass_orders WHERE payment_method='bank' AND created>=?",(current-9*86400,)).fetchall()
+        orders=c.execute("SELECT p.id,p.student_id,p.duration,p.quantity,p.amount,p.created,p.bank_depositor,p.bank_auto,p.status,p.bank_reference,a.paid_at,a.live AS paid_live FROM pass_orders p LEFT JOIN accounting_payments a ON a.order_id=p.id WHERE p.payment_method='bank' AND p.created>=?",(current-9*86400,)).fetchall()
         used={r[0].removeprefix('bankapi:') for r in c.execute("SELECT bank_reference FROM pass_orders WHERE bank_reference IS NOT NULL")}
         prior_names=defaultdict(set)
         for prior in c.execute('SELECT n.order_id,n.digest FROM bankapi_prior_names n JOIN pass_orders p ON p.id=n.order_id WHERE p.created>=?',(current-9*86400,)):
@@ -2780,9 +2796,18 @@ def bankapi_preview():
                         # An earlier remitter name reserves ambiguity, but never authorizes payment.
                         by_tx[ref].append(row['id'])
         candidates=0
+        orders_by_id={row['id']:row for row in orders}
         for row in orders:
             refs=by_order[row['id']]
-            if row['status']!='bank_pending' or len(refs)!=1 or len(by_tx[refs[0][0]])!=1: continue
+            if row['status']!='bank_pending' or len(refs)!=1: continue
+            ref=refs[0][0]
+            # Ignore a confirmed earlier order only for the same student's later
+            # order, and only if it matched the old order's actual remitter.
+            # Historical names and other students' orders still reserve ambiguity.
+            competing=[oid for oid in by_tx[ref] if oid!=row['id'] and not (
+                bank_confirmed_predecessor(orders_by_id[oid],row['student_id'],row['created'])
+                and any(old_ref==ref for old_ref,_ in by_order[oid]))]
+            if competing: continue
             candidates+=1
             if op!='reconcile' or row['bank_auto']!=1: continue
             ref,stamp=refs[0]
