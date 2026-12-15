@@ -1166,3 +1166,31 @@ dialog[open]:has(.reader-dock-active){scroll-padding-bottom:120px;padding-bottom
 }
 @media print{.reader-control-dock{display:none!important}}
 </style>
+
+<style id="movable-study-docks">
+.reader-control-dock :is(.reader-drag-handle,.reader-reset-position,.reader-switch-mode){display:none}
+.reader-control-dock.reader-dock-active :is(.reader-drag-handle,.reader-reset-position,.reader-switch-mode){display:inline-flex;align-items:center;justify-content:center;min-width:30px;height:32px;min-height:32px;margin:0!important;padding:0 6px!important;border:1px solid #d9cce7;border-radius:7px;color:#68547f;background:#fff;font-size:13px;flex:0 0 auto}
+.reader-control-dock .reader-drag-handle{cursor:grab;touch-action:none;user-select:none}
+.reader-control-dock .reader-drag-handle:active{cursor:grabbing}
+.reader-control-dock.reader-dock-active.reader-dock-moved{left:var(--reader-dock-x);top:var(--reader-dock-y);bottom:auto;right:auto;transform:none}
+.reader-control-dock.reader-dock-active{max-height:min(45vh,calc(100dvh - 12px));overscroll-behavior:contain}
+.reader-control-dock .reader-dock-row .learning-actions{flex-wrap:wrap}
+.reader-control-dock.shadow-control-dock{background:#edf3e9;border-color:#cbdac4}
+.reader-control-dock.shadow-control-dock .reader-dock-title{color:#48614a}
+.reader-control-dock.shadow-control-dock>label{margin:0;min-width:0;font-size:11px}
+.reader-control-dock.shadow-control-dock select{max-width:100%;min-width:0}
+.reader-control-dock audio{width:100%;height:34px;margin:0!important}
+.reader-control-dock [hidden]{display:none!important}
+.reader-control-dock .reader-dock-settings .learning-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.document-reader-dock .reader-transport{display:flex;align-items:center;flex-wrap:wrap;gap:4px}
+.document-reader-dock .reader-progress{display:flex;align-items:center;gap:6px;margin:0}
+.document-reader-dock .reader-progress input{flex:1;min-width:0}
+.document-reader-dock .reader-dock-row>label.reader-range{display:flex;flex-wrap:wrap;max-width:110px}
+.document-reader-dock .reader-dock-row>label.reader-range input{width:100%;margin:0}
+.document-reader-dock .reader-dock-settings label{display:block;margin:5px 0}
+@media(max-width:480px){
+.reader-control-dock.reader-dock-active{width:min(420px,calc(100vw - 12px));max-height:min(48dvh,calc(100dvh - 12px))}
+.reader-control-dock .reader-dock-row .learning-actions{gap:3px}
+.reader-control-dock .reader-dock-row .learning-actions button{font-size:12px;padding:4px 6px!important}
+}
+</style>
