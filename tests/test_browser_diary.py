@@ -70,6 +70,8 @@ class BrowserDiary(unittest.TestCase):
                     page.add_script_tag(content="""let local=false,student={id:'alice'},config={review:false},currentStudioView='sevenBeatitudes';
                     const qaIdentity=()=> 'student:alice'; const view=()=>{};
                     window.fetch=async()=>({ok:true,json:async()=>({items:[],has_more:false})});""")
+                    transport=(ROOT/'frontend/js/booking-and-account.js').read_text()
+                    page.add_script_tag(content=transport[transport.index('async function studioJsonRequest('):transport.index('function button(')])
                     page.add_script_tag(content=(ROOT/'frontend/js/student-diary.js').read_text())
                     toolbar=page.locator('.beatitudes-filter-toolbar')
                     expect(toolbar).to_have_count(1)
@@ -199,6 +201,8 @@ class BrowserDiary(unittest.TestCase):
                 page.add_script_tag(content=bands)
                 rich=(ROOT/'frontend/js/rich-text.js').read_text()
                 page.add_script_tag(content=rich[rich.index('const richFonts='):rich.index('function renderRich(')])
+                transport=(ROOT/'frontend/js/booking-and-account.js').read_text()
+                page.add_script_tag(content=transport[transport.index('async function studioJsonRequest('):transport.index('function button(')])
                 page.add_script_tag(content=(ROOT/'frontend/js/student-diary.js').read_text())
                 page.get_by_role('button',name='My Journal',exact=True).click()
                 expect(page.locator('section#studentJournalPage')).to_be_visible()
