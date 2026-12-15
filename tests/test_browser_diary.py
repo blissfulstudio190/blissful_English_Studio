@@ -214,6 +214,12 @@ class BrowserDiary(unittest.TestCase):
 
                 self.assertEqual(page.evaluate('items[0].custom_title'),'A happy moment')
                 self.assertEqual(page.evaluate('items[0].visibility'),'private')
+                page.get_by_role('button',name='저장',exact=True).click()
+                page.get_by_role('button',name='전체 공개',exact=True).click()
+                expect(page.get_by_role('button',name='확인',exact=True)).to_be_enabled()
+                self.assertEqual(page.locator('.diary-publish-panel').evaluate("e=>getComputedStyle(e).borderTopWidth"),'0px')
+                expect(page.locator('.diary-publish-panel')).not_to_contain_text('먼저 AI 교정')
+                page.get_by_role('button',name='취소',exact=True).click()
                 expect(page.get_by_role('button',name='AI 교정')).to_be_enabled()
                 page.get_by_role('button',name='AI 교정').click()
                 expect(page.get_by_text('I have a book.',exact=True)).to_be_visible()
