@@ -593,12 +593,31 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
                 c.execute('DELETE FROM private_diary WHERE owner=? AND day=?', (owner, day))
                 c.commit()
                 return reply(ok=True)
-            if action == 'save':
-                visibility=data.get('visibility','private')
+            if action == 'publish':
+                visibility=data.get('visibility')
                 if visibility not in ('private','member_only','public'):
                     return reply(400,error='공개 범위를 확인해 주세요.')
-                if visibility!='private' and data.get('share_consent') is not True:
-                    return reply(403,error='게시판 공유에 동의해 주세요.')
+                entry=c.execute('SELECT corrected,updated FROM private_diary WHERE owner=? AND day=?',(owner,day)).fetchone()
+                if not entry:
+                    return reply(404,error='일기를 먼저 저장해 주세요.')
+                if visibility=='private':
+                    c.execute('DELETE FROM diary_sharing WHERE owner=? AND day=?',(owner,day))
+                else:
+                    if data.get('share_consent') is not True:
+                        return reply(403,error='게시판 공유에 동의해 주세요.')
+                    if not entry['corrected'].strip():
+                        return reply(409,error='AI 교정을 완료한 후 게시해 주세요.')
+                    if data.get('updated')!=entry['updated']:
+                        return reply(409,error='일기가 변경되었습니다. 다시 열어 확인해 주세요.')
+                    c.execute("""INSERT INTO diary_sharing VALUES(?,?,?,?)
+                        ON CONFLICT(owner,day) DO UPDATE SET visibility=excluded.visibility,
+                        shared_at=CASE WHEN diary_sharing.visibility=excluded.visibility THEN diary_sharing.shared_at ELSE excluded.shared_at END""",
+                        (owner,day,visibility,now().isoformat()))
+                c.commit()
+                return reply(ok=True,visibility=visibility)
+            if action == 'save':
+                if data.get('visibility','private')!='private':
+                    return reply(403,error='교정 후 Publish 버튼으로 게시해 주세요.')
                 try:
                     picture=image_from_payload(data)
                     position=image_position(data) if 'image_position' in data else None
@@ -614,14 +633,11 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
                     corrected=CASE WHEN original=excluded.original THEN corrected ELSE '' END,
                     feedback=CASE WHEN original=excluded.original THEN feedback ELSE '' END,
                     original=excluded.original,updated=excluded.updated""", (owner,day,original,now().isoformat()))
+                position_changed=position is not None and position!=stored_image_position(c,'student',owner,day)
                 set_image(c,'student',owner,day,picture,position)
-                if visibility=='private':
+                # A changed draft must be explicitly published again.
+                if not old or old['original']!=original or picture is not None or position_changed:
                     c.execute('DELETE FROM diary_sharing WHERE owner=? AND day=?',(owner,day))
-                else:
-                    c.execute("""INSERT INTO diary_sharing VALUES(?,?,?,?)
-                        ON CONFLICT(owner,day) DO UPDATE SET visibility=excluded.visibility,
-                        shared_at=CASE WHEN diary_sharing.visibility=excluded.visibility THEN diary_sharing.shared_at ELSE excluded.shared_at END""",
-                        (owner,day,visibility,now().isoformat()))
                 c.commit()
                 return reply(ok=True)
             if action != 'correct':
