@@ -90,7 +90,7 @@ class LaunchReadiness(unittest.TestCase):
                     c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
                               (ident,ident,ident+'@example.invalid',phone,'unused',time.time(),1,s.POLICY_VERSION))
             fields=dict(phone='01000009373',consent=True,policy_version=s.POLICY_VERSION,purpose='signup')
-            for client in (s.app.test_client(),self.member('member_duplicate')):
+            for client in (s.app.test_client(),self.member('member_duplicate'),self.teacher()):
                 response=self.post(client,'/api/guest-trial/send',fields)
                 self.assertEqual(response.status_code,409)
                 self.assertEqual(response.json['error'],s.SIGNUP_PHONE_TAKEN)
@@ -98,6 +98,20 @@ class LaunchReadiness(unittest.TestCase):
             response=self.post(s.app.test_client(),'/api/guest-trial/send',dict(fields,phone='01000009374'))
             self.assertEqual(response.status_code,200,response.get_data(as_text=True))
             sms.assert_called_once()
+            for client,phone,session_key,session_value in (
+                (self.member('member_duplicate'),'01000009375','student_id','member_duplicate'),
+                (self.teacher(),'01000009376','teacher',True),
+                (self.member('missing_stale_account'),'01000009377','student_id','missing_stale_account'),
+            ):
+                fresh=dict(fields,phone=phone)
+                sent=self.post(client,'/api/guest-trial/send',fresh)
+                self.assertEqual(sent.status_code,200,sent.get_data(as_text=True))
+                code=sms.call_args.args[1]
+                confirmed=self.post(client,'/api/student/signup-phone-verify',dict(fresh,code=code))
+                self.assertEqual(confirmed.status_code,200,confirmed.get_data(as_text=True))
+                self.assertEqual(client.get('/api/student/signup-status').json['phone_verification']['phone'],s.trial_phone(phone))
+                with client.session_transaction() as sess:
+                    self.assertEqual(sess.get(session_key),session_value)
 
     def bank_relay(self, deposits=()):
         return self.studio.app.test_client().post('/api/internal/bankapi/preview',json={'operation':'reconcile','deposits':list(deposits)},headers={'X-Booking-Request':'1','Authorization':'Bearer '+'a'*64})
