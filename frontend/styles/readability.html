@@ -148,3 +148,22 @@
  #passes #passPurchaseCard .pass-purchase-heading h1{font-size:22px!important}
 }
 </style>
+
+<style id="student-booking-top-nav-spacing">
+@media screen{
+ #student .booking-tab-menu{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:14px 0 20px}
+ #student .booking-tab-menu .profile-menu-button{
+  height:68px!important;min-height:68px!important;max-height:none!important;
+  padding:10px 12px!important;gap:6px;font-size:15px!important;
+  font-weight:400!important;line-height:1.35;border-radius:10px
+ }
+ #student .booking-tab-menu svg{width:22px;height:22px;flex:none}
+}
+@media screen and (max-width:760px){
+ #student .booking-tab-menu{gap:10px;margin:12px 0 16px}
+ #student .booking-tab-menu .profile-menu-button{
+  height:60px!important;min-height:60px!important;font-size:14px!important;gap:4px
+ }
+ #student .booking-tab-menu svg{width:20px;height:20px}
+}
+</style>
