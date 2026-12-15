@@ -897,3 +897,23 @@ button.compact-action,.bank-depositor-edit button{min-height:32px!important;heig
  body:has(main :is(input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([type="reset"]),textarea,select,[contenteditable="true"]):focus) footer .footer-bottom-row>button#contactCenterOpen:not([hidden]):not(.hidden){position:static!important;margin:6px 0!important;z-index:auto}
 }
 </style>
+
+<style id="signup-phone-consent-spacing">
+/* Keep the phone, consent and verification status in one full-width signup field. */
+#authPage #studentForm #newPhone{grid-column:1/-1;min-width:0}
+#authPage #newPhone>label,#authPage #signupPhoneCodeTools>label{display:block;margin:0 0 4px}
+#authPage #newPhone>div:first-of-type,#authPage #signupPhoneCodeTools>div{align-items:center;gap:8px!important;min-width:0}
+#authPage #newPhone :is(#signupPhoneInput,#signupPhoneCode){margin:0;min-height:44px;min-width:0;box-sizing:border-box}
+#authPage #newPhone :is(#signupPhoneSend,#signupPhoneVerify){margin:0;min-height:44px;box-sizing:border-box;flex:none}
+#authPage #signupPhoneTools:not(.hidden){margin-top:8px!important;gap:5px;min-width:0}
+#authPage #studentForm #registerConsent:not(.hidden){display:grid;grid-template-columns:18px minmax(0,1fr);align-items:start;gap:8px;width:100%;box-sizing:border-box;margin:0;font-size:13px;line-height:1.5}
+#authPage #studentForm #registerConsent>input[type="checkbox"]{width:18px;height:18px;min-height:0;padding:0;margin:1px 0 0;box-sizing:border-box;accent-color:#7962a3}
+#authPage #studentForm #registerConsent>span{min-width:0;font-size:inherit;line-height:inherit;word-break:keep-all;overflow-wrap:break-word}
+#authPage #studentForm #registerConsent a.link{display:inline;margin:0;padding:0;border:0;min-height:0;font:inherit;white-space:nowrap;text-decoration:underline;text-underline-offset:2px}
+#authPage #signupPhoneStatus{margin:0!important;font-size:12px;line-height:1.45;word-break:keep-all;overflow-wrap:break-word}
+#authPage #signupPhoneStatus:empty{display:none}
+@media(max-width:360px){
+ #authPage #studentForm #registerConsent:not(.hidden){gap:6px;font-size:12px}
+ #authPage #newPhone>div:first-of-type,#authPage #signupPhoneCodeTools>div{gap:6px!important}
+}
+</style>
