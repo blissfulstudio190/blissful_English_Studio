@@ -97,23 +97,30 @@
    if(!current(e))return;if(!t){topicBox.replaceChildren(node('p','아직 등록된 주제가 없어요. 자유롭게 일기를 써 보세요.','tiny'));return}topicBox.replaceChildren(node('p',"Today's Blessing",'tiny'),node('h3',t.topic));if(t.hint)topicBox.append(node('p',t.hint,'tiny'));const example=node('div');renderIllustrated(example,t.example,t.image_url,t.image_position,'오늘의 주제 사진');topicBox.append(example);
   }).catch(()=>{if(current(e))topicBox.replaceChildren(node('p','주제를 불러오지 못했어요. 자유롭게 일기를 작성해 주세요.','tiny'))});
   const input=node('textarea');input.rows=4;input.maxLength=1200;input.value=row?.original||'';input.placeholder='';input.setAttribute('aria-label','영어 일기');
-  const visibility=node('select');visibility.setAttribute('aria-label','일기 공개 범위');for(const [value,label] of [['private','Private'],['member_only','Member only'],['public','Public']]){const o=node('option',label);o.value=value;visibility.append(o)}visibility.value=row?(row.visibility||'private'):'public';
-  const visibilityNote=node('p','','tiny');const visLabel=node('label','Visibility');visLabel.append(visibility);
-  function updateVisibility(){visibilityNote.textContent=visibility.value==='public'?'교정이 완료된 After Edit와 첨부 사진이 7 Days Beatitudes에 공개돼요.':visibility.value==='member_only'?'교정이 완료된 After Edit와 첨부 사진이 회원에게 공개돼요.':'나만 볼 수 있어요.'}
+  const visibility=node('select');visibility.setAttribute('aria-label','일기 공개 범위');for(const [value,label] of [['private','Private'],['member_only','Member only'],['public','Public']]){const o=node('option',label);o.value=value;visibility.append(o)}visibility.value=row?.visibility==='member_only'?'member_only':'public';
+  const visibilityNote=node('p','','tiny'),visLabel=node('div','','diary-publish-panel');visLabel.hidden=true;visLabel.append(visibility,visibilityNote);
+  function updateVisibility(){visibilityNote.textContent=visibility.value==='public'?'교정문과 사진, 영어 이름이 모든 방문자에게 공개돼요.':visibility.value==='member_only'?'교정문과 사진, 영어 이름이 회원에게 공개돼요.':'나만 볼 수 있는 일기로 저장돼요.';confirmPublish.disabled=busy||(visibility.value!=='private'&&(dirty||!row?.corrected));}
   const picture=pictureField(input,row?.image_url,row?.image_position,()=>changed(),()=>current(e));
   const status=node('p','','message');status.setAttribute('role','status');
   const corrected=node('div','','learning-passage');corrected.append(node('h3','After Edit'));const correctedText=node('div');renderIllustrated(correctedText,row?.corrected||'',row?.image_url,row?.image_position,'일기 사진');corrected.append(correctedText);
   const feedback=node('div','','learning-feedback');feedback.append(node('h3','Learning Points'));const explanation=node('p',row?.feedback||'');explanation.style.whiteSpace='pre-wrap';feedback.append(explanation);
   const actions=node('div','','board-actions'),studyActions=node('div','','board-actions');
   let busy=false;
-  const run=async fn=>{if(busy||!current(e))return;busy=true;for(const x of [...actions.querySelectorAll('button'),...studyActions.querySelectorAll('button')])x.disabled=true;input.disabled=date.disabled=archive.disabled=visibility.disabled=true;picture.disable(true);try{await fn()}catch(err){if(current(e))status.textContent=err.message}finally{if(current(e)){busy=false;for(const x of [...actions.querySelectorAll('button'),...studyActions.querySelectorAll('button')])x.disabled=false;input.disabled=date.disabled=archive.disabled=visibility.disabled=false;picture.disable(false);paint()}}};
+  const run=async fn=>{if(busy||!current(e))return;busy=true;for(const x of [...actions.querySelectorAll('button'),...studyActions.querySelectorAll('button'),...visLabel.querySelectorAll('button'),publish])x.disabled=true;input.disabled=date.disabled=archive.disabled=visibility.disabled=true;picture.disable(true);try{await fn()}catch(err){if(current(e))status.textContent=err.message}finally{if(current(e)){busy=false;for(const x of [...actions.querySelectorAll('button'),...studyActions.querySelectorAll('button'),...visLabel.querySelectorAll('button'),publish])x.disabled=false;input.disabled=date.disabled=archive.disabled=visibility.disabled=false;picture.disable(false);paint()}}};
   const reload=async()=>{const data=await call();if(!current(e))return;items=data.items;enabled=data.ai_enabled;editor(day)};
   async function persist(){
-   const shared=visibility.value!=='private';
-   if(shared&&!confirm('선택한 공개 범위로 교정된 일기(After Edit)와 첨부 사진을 공유합니다. 교정 전 원문과 녹음은 공개되지 않아요. 게시글에는 영어 이름(동명이인인 경우 구분용 이니셜)이 표시됩니다. 개인정보가 포함되지 않았는지 확인해 주세요. 계속할까요?'))return false;
-   await call({action:'save',day,original:picture.text,visibility:visibility.value,share_consent:shared,...(picture.hasImage?{image_position:picture.position}:{}),...(picture.value===undefined?{}:{image:picture.value})});return current(e);
+   await call({action:'save',day,original:picture.text,...(picture.hasImage?{image_position:picture.position}:{}),...(picture.value===undefined?{}:{image:picture.value})});return current(e);
   }
-  const save=b('저장',()=>run(async()=>{if(await persist()){dirty=false;await reload()}}));
+  const publish=b('Publish',()=>{if(busy)return;visLabel.hidden=!visLabel.hidden;publish.setAttribute('aria-expanded',String(!visLabel.hidden));if(!visLabel.hidden){visibility.value=row?.visibility==='member_only'?'member_only':row?.visibility==='public'?'public':(dirty||!row?.corrected?'private':'public');updateVisibility();visibility.focus()}},'primary');
+  publish.setAttribute('aria-expanded','false');
+  const confirmPublish=b('확인',()=>run(async()=>{
+   const scope=visibility.value;
+   if(scope!=='private'&&(dirty||!row?.corrected))return;
+   if(dirty||!row){if(!await persist())return;dirty=false;}
+   await call({action:'publish',day,visibility:scope,share_consent:scope!=='private',updated:row?.updated});
+   if(current(e)){await reload();const message=dialog.querySelector('[role="status"]');if(message)message.textContent=scope==='private'?'개인 일기로 저장되었어요.':'게시되었어요.'}
+  }),'primary');
+  visLabel.append(confirmPublish,b('취소',()=>{visLabel.hidden=true;publish.setAttribute('aria-expanded','false')}));
   const correct=b('AI 교정',()=>run(async()=>{
    if(!confirm('영어 일기를 OpenAI에 전송하여 교정합니다. 개인정보가 포함된 글은 전송하지 마세요. 동의하시나요?'))return;
    if(dirty||!row){if(!await persist())return;dirty=false;}
@@ -124,9 +131,9 @@
   const readDiary=b('Reader',()=>{const text=row?.corrected||row?.original;if(!text||dirty)return;clear();dialog.close();openReadAloud('My Diary · Reader · '+day,text)});
   const practice=b('Shadowing',()=>{const text=row?.corrected||row?.original;if(!text||dirty)return;clear();dialog.close();openPractice('My Diary · Shadowing · '+day,text,[],false,true,null,null,true,day)});
   const del=b('삭제',()=>{if(!confirm('이 날짜의 일기를 삭제할까요?'))return;run(async()=>{await call({action:'delete',day});if(!current(e))return;dirty=false;await reload()})});
-  function paint(){if(busy)return;save.disabled=!picture.text.trim()||picture.text.length>1200||!dirty;correct.disabled=!enabled||!picture.text.trim()||picture.text.length>1200||(!dirty&&!!row?.corrected);readDiary.disabled=practice.disabled=!row||dirty;del.disabled=!row;corrected.hidden=feedback.hidden=dirty||!row?.corrected}
-  function changed(){dirty=picture.value!==undefined||picture.text!==(row?.original||'')||(picture.hasImage&&row?.image_position>=0&&picture.position!==row.image_position)||visibility.value!==(row?(row.visibility||'private'):'public');updateVisibility();paint()}input.oninput=changed;visibility.onchange=changed;updateVisibility();
-  actions.append(correct,save,del);studyActions.append(readDiary,practice);dialog.append(node('h3','Before Edit'),picture.root,actions,status,feedback,corrected,visLabel,visibilityNote,studyActions);if(row)savedRecordings(day,e,dialog);if(!enabled)dialog.append(node('p','AI 교정은 준비 중입니다. 저장한 원문으로 Shadowing 연습을 할 수 있어요.','tiny'));paint();
+  function paint(){if(busy)return;publish.disabled=!picture.text.trim()||picture.text.length>1200;correct.disabled=!enabled||!picture.text.trim()||picture.text.length>1200||(!dirty&&!!row?.corrected);readDiary.disabled=practice.disabled=!row||dirty;del.disabled=!row;corrected.hidden=feedback.hidden=dirty||!row?.corrected;updateVisibility()}
+  function changed(){dirty=picture.value!==undefined||picture.text!==(row?.original||'')||(picture.hasImage&&row?.image_position>=0&&picture.position!==row.image_position);paint()}input.oninput=changed;visibility.onchange=updateVisibility;updateVisibility();
+  actions.append(correct,del);studyActions.append(readDiary,practice);const publishRow=node('div','','diary-publish-row');if(row)publishRow.append(node('span',({public:'Public',member_only:'Member only',private:'Private'})[row.visibility]||'Private','tiny'));publishRow.append(publish);dialog.append(node('h3','Before Edit'),picture.root,actions,status,feedback,corrected,publishRow,visLabel,studyActions);if(row)savedRecordings(day,e,dialog);if(!enabled)dialog.append(node('p','AI 교정은 준비 중입니다. 저장한 원문으로 Shadowing 연습을 할 수 있어요.','tiny'));paint();
  }
  const dashboard=document.getElementById('dashboard'),teacherPage=document.getElementById('teacher');
  if(dashboard&&teacherPage){
@@ -174,6 +181,11 @@
  .diary-compact-dialog input,.diary-compact-dialog select{padding:6px 8px}
  .diary-compact-dialog img{max-height:200px!important}
  .diary-compact-dialog p:empty{display:none}
+ .diary-publish-row{display:flex;justify-content:flex-end;align-items:center;gap:8px;margin:5px 0}
+ .diary-publish-panel:not([hidden]){display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px;padding:8px;border:1px solid #dce3d7;border-radius:8px}
+ .diary-publish-panel select{width:auto;max-width:100%;min-width:0}
+ .diary-publish-panel p{flex-basis:100%;text-align:right}
+ .diary-publish-panel[hidden]{display:none!important}
  .journal-list{display:grid;gap:0;margin:6px 0}
  .diary-compact-dialog .journal-row{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;text-align:left;width:100%;background:transparent;border:0;border-bottom:1px solid #ddd;padding:8px 2px;border-radius:0;box-shadow:none;min-width:0;color:inherit}
  .journal-copy{display:grid;gap:2px;flex:1;min-width:0}
