@@ -2456,6 +2456,28 @@ def student_bank_order_cancel_request():
         c.commit()
     return jsonify(ok=True)
 
+@app.post('/api/student/bank-order/delete')
+def student_bank_order_delete():
+    # Immediate soft-cancel: retain order history and reconciliation ambiguity.
+    if not PUBLIC or STAGING or REVIEW_MODE or review_request() or session.get('review_scope'):
+        return error('정식 운영 주문에서만 삭제할 수 있습니다.',403)
+    x=body(); ident=x.get('id')
+    if not isinstance(ident,str) or not ident or len(ident)>100:
+        return error('주문을 확인해 주세요.')
+    with db(DB) as c:
+        c.execute('BEGIN IMMEDIATE')
+        account=student(c)
+        if not account: return error('로그인해 주세요.',401)
+        order=c.execute("SELECT status,bank_reference FROM pass_orders WHERE id=? AND student_id=? AND payment_method='bank'",(ident,account['id'])).fetchone()
+        if not order: return error('주문을 찾을 수 없습니다.',404)
+        if order['status']=='bank_rejected': return jsonify(ok=True,status='bank_rejected')
+        if order['status']!='bank_pending' or order['bank_reference'] or c.execute("SELECT 1 FROM accounting_payments WHERE order_id=?",(ident,)).fetchone():
+            return error('이미 결제되었거나 처리된 주문은 삭제할 수 없습니다.',409)
+        c.execute("UPDATE pass_orders SET status='bank_rejected',remaining=0,bank_cancel_requested_at=COALESCE(bank_cancel_requested_at,?) WHERE id=? AND status='bank_pending'",(time.time(),ident))
+        cash_receipts.reject(c,ident)
+        c.commit()
+    return jsonify(ok=True,status='bank_rejected')
+
 @app.post('/api/student/bank-order/depositor')
 def student_bank_order_depositor():
     if not PUBLIC or STAGING or REVIEW_MODE or review_request() or session.get('review_scope'):
