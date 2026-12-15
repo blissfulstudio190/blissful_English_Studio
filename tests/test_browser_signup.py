@@ -9,6 +9,54 @@ from werkzeug.serving import make_server
 from playwright.sync_api import sync_playwright
 
 class BrowserSignup(unittest.TestCase):
+    def test_booking_success_and_featured_next_lesson(self):
+        import re
+        from studio_page import ROOT,load_studio_page
+        source=load_studio_page()
+        styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',source))
+        dialog=re.search(r'<dialog id="bookingSuccessDialog"[\s\S]*?</dialog>',source).group(0)
+        booking=(ROOT/'frontend/js/booking-and-account.js').read_text(encoding='utf-8')
+        success=booking[booking.index('let bookingSuccessOwner=null;'):booking.index('function showReceipt(text)')]
+        learning=(ROOT/'frontend/js/learning-tools.js').read_text(encoding='utf-8')
+        feature=learning[learning.index('function openJourneyReservations()'):learning.index('function renderStudentProgress')]
+        labels=learning[learning.index('function studentDateLabel(d)'):learning.index('function studentBookingLimit(days)')]
+        stub="""
+        const $=s=>document.querySelector(s);
+        function make(tag,cls='',text=''){let el=document.createElement(tag);el.className=cls;el.textContent=text;return el}
+        function button(text,cls,fn){let b=make('button',cls,text);b.onclick=fn;return b}
+        let student={id:'a'},admin=false,journeyFuture=[],calls=[];
+        const today=()=>'2026-12-15';
+        const mins=t=>t.split(':').map(Number).reduce((h,m)=>h*60+m);
+        const hm=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
+        const locationForDate=(d,loc)=>loc;
+        const view=id=>calls.push(id),selectMyLessonTab=id=>calls.push(id),selectBookingPane=id=>calls.push(id);
+        function resetEdit(){}
+        """
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                page=browser.new_page(viewport={'width':320,'height':568})
+                page.set_content(styles+dialog+'<div id="receipt"></div><div id="studentProgress"><div class="journey-top-grid"><div class="progress-next"><div id="progressNext"></div><div id="progressCalendar"></div></div></div></div>')
+                page.add_script_tag(content=stub+success+feature+labels)
+                page.evaluate("""()=>showBookingSuccess({date:'2026-12-18',start:'20:00',duration:50,lesson_mode:'in_person',lesson_location:'yeongdeungpo'},1,false)""")
+                self.assertTrue(page.locator('#bookingSuccessDialog').is_visible())
+                self.assertIn('오후 8:00',page.locator('#bookingSuccessDate').inner_text())
+                self.assertIn('영등포구청역',page.locator('#bookingSuccessLesson').inner_text())
+                page.locator('#bookingSuccessLearning').click()
+                self.assertEqual(page.evaluate('calls'),['myLessons','journey'])
+                page.evaluate("""()=>{calls=[];journeyFuture=[{date:'2026-12-29',start:'20:00',end:'20:50',duration:50,status:'paid',lesson_location:'bangbae'},{date:'2026-12-18',start:'20:00',end:'20:50',duration:50,status:'paid',lesson_location:'yeongdeungpo'}];renderJourneyFuture()}""")
+                self.assertEqual(page.locator('.journey-next-feature').count(),1)
+                self.assertIn('D-3',page.locator('.journey-next-feature').inner_text())
+                self.assertIn('영등포구청역',page.locator('.journey-next-feature').inner_text())
+                for width in (320,390,768,1366):
+                    page.set_viewport_size({'width':width,'height':640})
+                    rect=page.locator('.journey-next-feature').bounding_box()
+                    self.assertLessEqual(rect['x']+rect['width'],width+1)
+                page.locator('.journey-next-feature').click()
+                self.assertEqual(page.evaluate('calls'),['student','upcoming'])
+            finally:
+                browser.close()
+
     def test_booking_range_without_credit_stays_gray(self):
         from studio_page import ROOT
         styles=''.join((ROOT/f'frontend/styles/layers-{i:02}.html').read_text(encoding='utf-8') for i in range(1,9))

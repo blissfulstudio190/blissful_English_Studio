@@ -398,7 +398,23 @@ $('#lessonNotesListClose').onclick=()=>$('#lessonNotesListDialog').close();
 $('#lessonNoteDialog').addEventListener('close',()=>{lessonPopupEpoch++;$('#lessonNoteBody').replaceChildren()});
 $('#lessonNotesYear').onchange=()=>{notesPage=1;paginateLessonNotes()};
 function lessonPager(el,page,total,onChange,numbered=false){el.replaceChildren();if(total<=1)return;const prev=button('‹ 이전','secondary',()=>onChange(page-1)),next=button('다음 ›','secondary',()=>onChange(page+1));prev.disabled=page<=1;next.disabled=page>=total;el.append(prev);if(numbered){const pages=total<=7?Array.from({length:total},(_,i)=>i+1):[...new Set([1,...Array.from({length:5},(_,i)=>Math.max(2,Math.min(page-2,total-5))+i),total])].filter(n=>n<=total).sort((a,b)=>a-b);let last=0;for(const n of pages){if(last&&n>last+1)el.append(make('span','tiny','…'));const b=button(String(n),'secondary'+(n===page?' page-current':''),()=>onChange(n));b.setAttribute('aria-label',(({progressCalendar:'다음 수업',lessonNotesPager:'수업 일지',vocabPager:'표현 노트',reviewPager:'수강 후기'})[el.id]||'목록')+' '+n+' 페이지');if(n===page)b.setAttribute('aria-current','page');el.append(b);last=n}}else el.append(make('span','tiny',page+' / '+total));el.append(next)}
-function renderJourneyFuture(){const list=$('#progressNext'),nav=$('#progressCalendar'),rows=journeyFuture.filter(r=>r.date<=studentBookingLimit(6)),total=Math.max(1,Math.ceil(rows.length/4));journeyNextPage=Math.max(1,Math.min(journeyNextPage,total));list.replaceChildren();if(!rows.length)list.append(make('p','tiny','예정된 수업이 없습니다.'));for(const r of rows.slice((journeyNextPage-1)*4,journeyNextPage*4)){const row=make('div','journey-next-row'),info=make('div');info.append(make('b','',studentDateLabel(r.date)+' · '+studentTimeRange(r.start,r.end)),make('div','tiny',r.duration+'분 · '+(['paid','demo'].includes(r.status)?'예약 확정':({pending:'결제 대기',processing:'처리 중',review:'결제 확인 중'})[r.status]||r.status)));row.append(info);list.append(row)}lessonPager(nav,journeyNextPage,total,p=>{journeyNextPage=p;renderJourneyFuture()},true)}
+function openJourneyReservations(){if(!student||admin)return;view('student');selectBookingPane('upcoming');}
+function renderJourneyFuture(){
+ const list=$('#progressNext'),nav=$('#progressCalendar');
+ list.replaceChildren();nav.replaceChildren();
+ const rows=journeyFuture.slice().sort((a,b)=>(a.date+a.start).localeCompare(b.date+b.start)),r=rows.find(x=>['paid','demo'].includes(x.status))||rows[0];
+ if(!r){list.append(make('p','tiny','예정된 수업이 없습니다.'),button('수업 예약하기','secondary',()=>{resetEdit();view('student')}));return}
+ const date=new Date(r.date+'T12:00:00+09:00'),parts=r.date.split('-').map(Number),days=Math.round((Date.parse(r.date+'T00:00:00Z')-Date.parse(today()+'T00:00:00Z'))/86400000);
+ const row=make('button','journey-next-feature');row.type='button';row.onclick=openJourneyReservations;
+ row.setAttribute('aria-label','예약 상세 보기 · '+studentDateLabel(r.date)+' '+studentTimeRange(r.start,r.end));
+ const calendar=make('span','journey-next-date'),info=make('span','journey-next-info'),tag=make('span','journey-next-tag',days===0?'오늘':days>0?'D-'+days:'진행 중');
+ calendar.append(make('span','',parts[1]+'월'),make('strong','',String(parts[2])),make('span','',new Intl.DateTimeFormat('ko-KR',{weekday:'long',timeZone:'Asia/Seoul'}).format(date)));
+ const status=['paid','demo'].includes(r.status)?'예약 확정':({pending:'결제 대기',processing:'처리 중',review:'결제 확인 중'})[r.status]||r.status;
+ const loc=r.lesson_mode==='online'?'온라인 · Google Meet':r.lesson_location==='bangbae'?'방배역':'영등포구청역';
+ info.append(make('strong','journey-next-time',studentTimeRange(r.start,r.end).split('–')[0]),make('span','',r.duration+'분 수업 · '+loc),make('span','journey-next-status',status));
+ row.append(calendar,info,tag);list.append(row);
+ nav.append(button('예약 상세 보기 ›','link',openJourneyReservations));
+}
 function renderStudentProgress(completed,future){$('#studentProgress').classList.toggle('hidden',!!student?.guest_trial);const minutes=completed.reduce((n,r)=>n+(Number(r.duration)||0),0);const h=Math.floor(minutes/60),m=minutes%60;$('#progressMinutes').textContent=h+'h '+m+'min';const booked=future.filter(r=>['paid','demo'].includes(r.status)).reduce((n,r)=>n+(Number(r.duration)||0),0);$('#progressBookedMinutes').textContent=Math.floor(booked/60)+'h '+(booked%60)+'min';renderProgressPasses();if(journeyOwner!==student?.id){journeyOwner=student?.id;journeyNextPage=1}journeyFuture=future;renderJourneyFuture()}
 function studentDateLabel(d){return new Intl.DateTimeFormat('ko-KR',{month:'long',day:'numeric',weekday:'short',timeZone:'Asia/Seoul'}).format(new Date(d+'T12:00:00+09:00'))}
 function studentTimeRange(start,end){const label=t=>{const [h,m]=t.split(':').map(Number);return (h<12?'오전 ':'오후 ')+(h%12||12)+':'+String(m).padStart(2,'0')};return label(start)+'–'+label(end)}
