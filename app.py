@@ -2921,11 +2921,24 @@ def admin_accounting():
             c.execute('BEGIN')
             report=accounting.snapshot(c,start,end,current)
             report['exceptions']=accounting.control_exceptions(c,current)
+            report['monthly_closes']=accounting.monthly_closes(c,start[:7]) if request.args.get('basis','month')=='month' else []
             report['comparison']=accounting.monthly_comparison(c,request.args.get('month',current.strftime('%Y-%m')),current,report) if request.args.get('basis','month')=='month' else None
         response=jsonify(report)
         response.headers['Cache-Control']='private, no-store'
         return response
     except (ValueError,TypeError): return error('Invalid accounting period.',400)
+
+@app.post('/api/admin/accounting/close-month')
+def admin_accounting_close_month():
+    if not auth(): return error('Admin login required.',403)
+    try:
+        x=body(); month=accounting.field(x,'month',7,True)
+        with db(DB) as c:
+            c.execute('BEGIN IMMEDIATE')
+            version=accounting.save_month_close(c,month,now(),x.get('checks'))
+            c.commit()
+        return jsonify(ok=True,version=version)
+    except (ValueError,TypeError) as exc: return error(str(exc),400)
 
 @app.post('/api/admin/accounting/entry')
 def admin_accounting_entry():
