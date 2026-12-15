@@ -17,6 +17,9 @@ from studio_markup import RichCleaner
 
 from datetime import date, timedelta
 
+DIARY_PERSONAL_DAILY_LIMIT = 10
+DIARY_STUDIO_DAILY_LIMIT = 200
+
 def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
     def reply(status=200, **data):
         r = jsonify(**data)
@@ -45,6 +48,19 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
         c.execute("""CREATE TABLE IF NOT EXISTS diary_ai_usage (
             owner TEXT NOT NULL, day TEXT NOT NULL, uses INTEGER NOT NULL,
             PRIMARY KEY(owner,day))""")
+        # Keep a bounded per-entry history of successful corrections, private to the owner.
+        c.execute("""CREATE TABLE IF NOT EXISTS diary_correction_cache (
+            owner TEXT NOT NULL, day TEXT NOT NULL, text_hash TEXT NOT NULL,
+            corrected TEXT NOT NULL, feedback TEXT NOT NULL, saved_at TEXT NOT NULL,
+            PRIMARY KEY(owner,day,text_hash))""")
+        c.execute("""CREATE TRIGGER IF NOT EXISTS diary_correction_cache_entry_deleted
+            AFTER DELETE ON private_diary BEGIN
+            DELETE FROM diary_correction_cache WHERE owner=OLD.owner AND day=OLD.day;
+            END""")
+        c.execute("""CREATE TRIGGER IF NOT EXISTS diary_correction_cache_student_deleted
+            AFTER DELETE ON students BEGIN
+            DELETE FROM diary_correction_cache WHERE owner=OLD.id;
+            END""")
         # Keep failed provider calls in the shared cost ceiling without charging a student's success quota.
         c.execute("""CREATE TABLE IF NOT EXISTS diary_ai_failed_calls (
             day TEXT PRIMARY KEY, uses INTEGER NOT NULL)""")
@@ -120,6 +136,29 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
             DELETE FROM private_diary WHERE owner=OLD.id;
             DELETE FROM diary_ai_usage WHERE owner=OLD.id;
             END""")
+
+    def remember_correction(c, owner, day, original, corrected, feedback):
+        if not corrected:
+            return
+        key = hashlib.sha256(original.encode('utf-8')).hexdigest()
+        c.execute("""INSERT INTO diary_correction_cache VALUES(?,?,?,?,?,?)
+            ON CONFLICT(owner,day,text_hash) DO UPDATE SET corrected=excluded.corrected,
+            feedback=excluded.feedback,saved_at=excluded.saved_at""",
+            (owner,day,key,corrected,feedback,now().isoformat()))
+        c.execute("""DELETE FROM diary_correction_cache WHERE owner=? AND day=? AND text_hash NOT IN
+            (SELECT text_hash FROM diary_correction_cache WHERE owner=? AND day=?
+            ORDER BY saved_at DESC,rowid DESC LIMIT 20)""",(owner,day,owner,day))
+
+    def find_correction(c, owner, day, original):
+        # Prefer existing saved entries, including corrections created before this feature.
+        row = c.execute("""SELECT corrected,feedback FROM private_diary
+            WHERE owner=? AND original=? AND corrected<>'' ORDER BY updated DESC LIMIT 1""",
+            (owner,original)).fetchone()
+        if row:
+            return row
+        key = hashlib.sha256(original.encode('utf-8')).hexdigest()
+        return c.execute("""SELECT corrected,feedback FROM diary_correction_cache
+            WHERE owner=? AND day=? AND text_hash=?""",(owner,day,key)).fetchone()
 
     class DiaryRichCleaner(RichCleaner):
         tags=RichCleaner.tags-{'img'}
@@ -726,14 +765,20 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
                 except ValueError as exc:
                     return reply(400,error=str(exc))
                 old_rich=diary_rich(c,owner,day)
-                old = c.execute('SELECT original FROM private_diary WHERE owner=? AND day=?', (owner, day)).fetchone()
+                old = c.execute('SELECT original,corrected,feedback FROM private_diary WHERE owner=? AND day=?', (owner, day)).fetchone()
                 if not old and c.execute('SELECT COUNT(*) FROM private_diary WHERE owner=?', (owner,)).fetchone()[0]>=366:
                     return reply(409, error='일기는 최대 366개까지 저장할 수 있습니다.')
+                if old and old['original']!=original:
+                    remember_correction(c,owner,day,old['original'],old['corrected'],old['feedback'])
+                cached = find_correction(c,owner,day,original)
                 c.execute("""INSERT INTO private_diary(owner,day,original,updated) VALUES(?,?,?,?)
                     ON CONFLICT(owner,day) DO UPDATE SET
                     corrected=CASE WHEN original=excluded.original THEN corrected ELSE '' END,
                     feedback=CASE WHEN original=excluded.original THEN feedback ELSE '' END,
                     original=excluded.original,updated=excluded.updated""", (owner,day,original,now().isoformat()))
+                if cached:
+                    c.execute('UPDATE private_diary SET corrected=?,feedback=? WHERE owner=? AND day=?',
+                        (cached['corrected'],cached['feedback'],owner,day))
                 position_changed=position is not None and position!=stored_image_position(c,'student',owner,day)
                 set_image(c,'student',owner,day,picture,position)
                 if title:
@@ -774,8 +819,11 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
             own = c.execute('SELECT COALESCE(SUM(uses),0) FROM diary_ai_usage WHERE owner=? AND day=?',(owner,today)).fetchone()[0]
             total = c.execute('SELECT COALESCE(SUM(uses),0) FROM diary_ai_usage WHERE day=?',(today,)).fetchone()[0]
             failed = c.execute('SELECT COALESCE(SUM(uses),0) FROM diary_ai_failed_calls WHERE day=?',(today,)).fetchone()[0]
-            if own>=3 or total+failed>=90:
-                return reply(429, error='오늘의 AI 교정 한도에 도달했습니다.')
+            if own>=DIARY_PERSONAL_DAILY_LIMIT:
+                return reply(429, error=f'오늘의 개인 교정 한도({DIARY_PERSONAL_DAILY_LIMIT}회)를 모두 사용했어요. 내일 다시 이용할 수 있어요.', code='diary_personal_limit')
+            if total+failed>=DIARY_STUDIO_DAILY_LIMIT:
+                app.logger.warning('Diary correction shared daily ceiling reached: successful_or_pending=%s failed=%s', total, failed)
+                return reply(429, error='오늘 스튜디오 전체 교정 서비스 이용 한도에 도달했어요. 개인 사용 횟수와는 별개이며, 내일 다시 이용할 수 있어요.', code='diary_studio_limit')
             c.execute('DELETE FROM diary_ai_usage WHERE day<?',(today,))
             c.execute('DELETE FROM diary_ai_failed_calls WHERE day<?',(today,))
             c.execute('INSERT INTO diary_ai_usage VALUES(?,?,1) ON CONFLICT(owner,day) DO UPDATE SET uses=uses+1',(owner,today))
@@ -854,6 +902,7 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
             result=c.execute('UPDATE private_diary SET corrected=?,feedback=? WHERE owner=? AND day=? AND original=?',(corrected,feedback,owner,day,original))
             if result.rowcount!=1:
                 return reply(409,error='일기가 변경되었습니다. 다시 시도해 주세요.')
+            remember_correction(c,owner,day,original,corrected,feedback)
             c.execute('UPDATE diary_sharing SET shared_at=? WHERE owner=? AND day=?',
                       (now().isoformat(),owner,day))
             c.commit()
