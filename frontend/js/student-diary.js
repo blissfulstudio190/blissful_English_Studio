@@ -193,6 +193,22 @@
  .journal-preview{font-size:.85rem;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
  .journal-visibility{font-size:.75rem;white-space:nowrap;color:#71866a;margin-top:2px}
  .diary-compact-dialog audio{max-width:100%}
+ .diary-speech-compact{display:grid!important;gap:6px!important;margin:0!important;padding:0!important;min-width:0}
+ dialog:has(.diary-speech-compact){padding:12px!important;max-height:90dvh}
+ .diary-speech-compact p,.diary-speech-compact h3{margin:0!important}
+ .diary-speech-compact .read-aloud-passage,.diary-speech-compact .learning-passage{padding:10px!important;margin:0!important;line-height:1.55}
+ .diary-speech-compact .learning-actions{display:flex!important;align-items:center;justify-content:center;flex-wrap:wrap;gap:5px!important;margin:0!important;padding:0!important}
+ .diary-speech-compact .learning-actions button{min-height:34px!important;height:auto!important;width:auto!important;padding:5px 9px!important;margin:0!important;font-size:12px!important;line-height:1.3!important}
+ .diary-speech-compact .learning-controls,.diary-speech-compact .read-aloud-settings{display:flex!important;justify-content:center;align-items:center;flex-wrap:nowrap;gap:10px!important;margin:0!important;padding:0!important}
+ .diary-speech-compact .learning-controls label,.diary-speech-compact .read-aloud-settings label{display:flex!important;align-items:center;gap:5px!important;margin:0!important;font-size:12px!important;white-space:nowrap;min-width:0;width:auto!important}
+ .diary-speech-compact .learning-controls select,.diary-speech-compact .read-aloud-settings select{width:auto!important;min-width:0!important;padding:4px 6px!important;font-size:12px!important;min-height:28px!important}
+ .diary-speech-compact input[type=range]{width:84px!important;max-width:25vw;margin:0!important}
+ .diary-speech-compact .check{margin:0!important;font-size:12px!important;line-height:1.35}
+ .diary-speech-compact .tiny{font-size:11px!important;line-height:1.35}
+ .diary-speech-compact .learning-feedback{margin:0!important;padding:8px!important;gap:4px!important}
+ .diary-speech-compact audio{width:100%;height:36px;margin:0!important}
+ .diary-speech-compact [hidden],.diary-speech-compact .hidden,.diary-speech-compact .message:empty,.diary-speech-compact .learning-feedback:empty{display:none!important}
+
  `);document.head.append(compactStyle);
  const community=document.getElementById('sevenBeatitudes'),communityNav=document.getElementById('sevenBeatitudesNav');
  if(community&&communityNav){
