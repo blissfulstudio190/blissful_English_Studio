@@ -1,6 +1,7 @@
 """English lesson booking starter. Run behind HTTPS in production."""
 from io import BytesIO
 import studio_accounting as accounting
+from studio_operations import operational_integrity
 import studio_cash_receipts as cash_receipts
 from studio_security import password_hash, valid_password, password_matches, validate_username, new_password_error, validate_english_name, english_display_name, validate_middle_initial
 from studio_markup import RichCleaner, clean_rich
@@ -229,8 +230,15 @@ def init_schema(database):
     cols={r['name'] for r in c.execute('PRAGMA table_info(students)')}
     for name,typ in [('verified','INTEGER NOT NULL DEFAULT 0'),('session_version','INTEGER NOT NULL DEFAULT 0'),('policy_version','TEXT'),('consented_at','REAL'),('avatar','TEXT'),('phone_verified','INTEGER NOT NULL DEFAULT 0'),('username','TEXT'),('booking_reminder','INTEGER NOT NULL DEFAULT 0'),('renewal_reminder','INTEGER NOT NULL DEFAULT 0'),('email_notifications','INTEGER NOT NULL DEFAULT 1'),('push_notifications','INTEGER NOT NULL DEFAULT 0'),('admin_change_reminder','INTEGER NOT NULL DEFAULT 0')]:
         if name not in cols: c.execute(f'ALTER TABLE students ADD COLUMN {name} {typ}')
-    if 'speech_voice' not in cols: c.execute("ALTER TABLE students ADD COLUMN speech_voice TEXT NOT NULL DEFAULT 'female2'")
-    c.execute("UPDATE students SET speech_voice='female2' WHERE speech_voice IN ('device','ana') OR speech_voice IS NULL OR speech_voice=''")
+    if 'speech_voice' not in cols: c.execute("ALTER TABLE students ADD COLUMN speech_voice TEXT NOT NULL DEFAULT 'device:google'")
+    # Migrate the old implicit Emma default once; subsequent explicit choices remain intact.
+    if 'speech_voice_default_v2' not in cols:
+        c.execute("ALTER TABLE students ADD COLUMN speech_voice_default_v2 INTEGER NOT NULL DEFAULT 1")
+        c.execute("UPDATE students SET speech_voice='device:google' WHERE speech_voice='female2'")
+    c.execute("UPDATE students SET speech_voice='device:google' WHERE speech_voice IN ('device','ana') OR speech_voice IS NULL OR speech_voice=''")
+    # Older databases retain the original column default; normalize new rows only.
+    c.execute("""CREATE TRIGGER IF NOT EXISTS students_google_voice_default AFTER INSERT ON students
+        WHEN NEW.speech_voice='female2' BEGIN UPDATE students SET speech_voice='device:google' WHERE id=NEW.id; END""")
     if 'birth_date' not in cols: c.execute('ALTER TABLE students ADD COLUMN birth_date TEXT')
     for key in ('guest_contact_email','guest_focus','english_last_name','english_first_name','english_middle_initial'):
         if key not in cols: c.execute('ALTER TABLE students ADD COLUMN '+key+' TEXT')
@@ -975,6 +983,17 @@ def publish_backup(folder,target,source=None):
         finally: os.close(fd)
     finally: path.unlink(missing_ok=True)
 
+def verify_retained_backup(path):
+    """Check retained files read-only, with a bounded verification budget."""
+    if path.is_symlink() or not path.is_file(): raise ValueError('Invalid backup file')
+    deadline=time.monotonic()+20
+    with closing(sqlite3.connect(path.resolve().as_uri()+'?mode=ro',uri=True,timeout=5)) as c:
+        c.set_progress_handler(lambda: int(time.monotonic()>deadline),10000)
+        if c.execute('PRAGMA quick_check').fetchall()!=[('ok',)]:
+            raise sqlite3.DatabaseError('Retained backup integrity check failed')
+        if not c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='students'").fetchone():
+            raise sqlite3.DatabaseError('Retained backup missing required schema')
+
 def run_daily_backup(current):
     folder=backup_directory()
     with open(folder/'.backup.lock','a+b') as lock:
@@ -988,7 +1007,9 @@ def run_daily_backup(current):
         created=not daily.exists()
         if daily.is_symlink() or weekly.is_symlink(): raise ValueError('Invalid backup path')
         if created: publish_backup(folder,daily)
+        else: verify_retained_backup(daily)
         if not weekly.exists(): publish_backup(folder,weekly,daily)
+        else: verify_retained_backup(weekly)
         for kind,keep in [('daily',7),('weekly',4)]:
             files=[p for p in backup_files(folder) if p.name.startswith('blissful-'+kind+'-')]
             for p in files[keep:]: p.unlink()
@@ -1297,7 +1318,7 @@ def register():
                 c.execute("INSERT OR IGNORE INTO teacher_notice_events VALUES(?,?,?,?,?)",('signup:'+ident,'signup',ident,'',time.time()))
             else:
                 c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version,consented_at,english_last_name,english_first_name,english_middle_initial,birth_date) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',(ident,name,email,phone,hashed,now().timestamp(),1,POLICY_VERSION,time.time(),english_last,english_first,middle,birthday))
-            c.execute("UPDATE students SET speech_voice='female2' WHERE id=?",(ident,))
+            c.execute("UPDATE students SET speech_voice='device:google' WHERE id=?",(ident,))
             # Transactional payment/issuance and upcoming lesson reminders are on by default for new members.
             # Do not overwrite existing members' saved notification choices.
             c.execute("UPDATE students SET booking_reminder_email=1,payment_notice_email=1,email_notifications=1 WHERE id=?",(ident,))
@@ -3206,10 +3227,13 @@ if REVIEW_ENABLED:
             c.execute('UPDATE students SET password_hash=?,session_version=session_version+1 WHERE id=?',(password_hash(REVIEW_PASSWORD),REVIEW_ID))
         c.commit()
 
-def studio_read(c,kind=None,owner=None):
+def studio_read(c,kind=None,owner=None,*,exclude_kinds=()):
     clauses=[]; params=[]
     if kind is not None: clauses.append('kind=?'); params.append(kind)
     if owner is not None: clauses.append('owner=?'); params.append(owner)
+    if exclude_kinds:
+        clauses.append('kind NOT IN ('+','.join('?' for _ in exclude_kinds)+')')
+        params.extend(exclude_kinds)
     query='SELECT * FROM studio_items'+(' WHERE '+' AND '.join(clauses) if clauses else '')+' ORDER BY created DESC'
     return [dict(json.loads(r['payload']),id=r['id'],kind=r['kind'],owner=r['owner'],created=r['created']) for r in c.execute(query,params)]
 
@@ -3829,7 +3853,10 @@ def studio_workspace():
     with db() as c:
         a=student(c); teacher=auth()
         if not a and not teacher: return error('Sign in first.',401)
-        items=[r for r in studio_read(c,owner=None if teacher else a['id']) if r['kind'] not in ('message','wait','daily_marketing','note_question','review_gift','lesson_material','customer_enquiry','direct_message','pdf_study') and not (teacher and r['kind'] in ('vocab','scrap','lesson_annotation')) and not (not teacher and r['kind'] in ('teacher_lesson_note','learning_goal','teacher_profile_note','teacher_level_history'))]; expire(c)
+        excluded=('message','wait','daily_marketing','note_question','review_gift','lesson_material','customer_enquiry','direct_message','pdf_study')
+        excluded+=('vocab','scrap','lesson_annotation') if teacher else ('teacher_lesson_note','learning_goal','teacher_profile_note','teacher_level_history')
+        items=studio_read(c,owner=None if teacher else a['id'],exclude_kinds=excluded)
+        expire(c)
         items=[note_display_metadata(c,r) if r['kind']=='note' else r for r in items]
         for r in items:
             if r['kind']=='scrap' and str(r.get('post_id','')).startswith('daily:'):
@@ -5230,7 +5257,7 @@ def student_speech_voice():
     if review_request() or session.get('review_scope'): return error('Unavailable in review mode.',403)
     try:
         x=body(); choice=x.get('voice')
-        if not isinstance(choice,str) or choice not in (set(TTS_VOICES)-{'ana'}): raise ValueError('Invalid voice.')
+        if not isinstance(choice,str) or choice not in ((set(TTS_VOICES)-{'ana'})|{'device:google','device:microsoft'}): raise ValueError('Invalid voice.')
         with db() as c:
             member=student(c)
             if not member or member['guest_trial'] or auth(): return error('Member sign-in required.',403)
@@ -5804,6 +5831,8 @@ def admin_system_status():
     try:
         with db(DB) as c:
             incidents=[dict(r) for r in c.execute('SELECT endpoint,status,count,last_seen FROM system_incidents WHERE last_seen>=? ORDER BY last_seen DESC LIMIT 100',(time.time()-7*86400,))]
+            integrity=operational_integrity(c,now())
+            incident_count=c.execute('SELECT COALESCE(SUM(count),0) FROM system_incidents WHERE last_seen>=?',(time.time()-7*86400,)).fetchone()[0]
             bank_sync=c.execute('SELECT checked,mode,received,candidates,issued FROM bankapi_sync_state WHERE id=1').fetchone()
             unresolved=c.execute("SELECT COUNT(*) FROM pass_orders WHERE status IN ('processing','review')").fetchone()[0]
             failed=c.execute("SELECT COUNT(*) FROM notification_log WHERE state='failed_or_uncertain' AND claimed>=?",(time.time()-86400,)).fetchone()[0] if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='notification_log'").fetchone() else None
@@ -5814,7 +5843,7 @@ def admin_system_status():
         warning='critical' if used_percent is not None and used_percent>=95 else 'high' if used_percent is not None and used_percent>=85 else 'watch' if used_percent is not None and used_percent>=70 else 'normal'
         db_bytes=Path(DB).stat().st_size
         backup_bytes=sum(p.stat().st_size for p in backup_files(backup_directory()))
-        return jsonify(bankapi_sync=dict(bank_sync) if bank_sync else None,bankapi_auto_enabled=bank_auto_enabled(),disk={'total_bytes':usage.total,'used_bytes':usage.used,'free_bytes':usage.free,'used_percent':used_percent,'warning':warning,'database_bytes':db_bytes,'backup_bytes':backup_bytes},incidents=incidents,unresolved_payments=unresolved,failed_notifications=failed,latest_backup=latest,backup_configured=backup_enabled(),backup_stale=not latest or time.time()-latest>36*3600)
+        return jsonify(bankapi_sync=dict(bank_sync) if bank_sync else None,bankapi_auto_enabled=bank_auto_enabled(),disk={'total_bytes':usage.total,'used_bytes':usage.used,'free_bytes':usage.free,'used_percent':used_percent,'warning':warning,'database_bytes':db_bytes,'backup_bytes':backup_bytes},incidents=incidents,incident_count=incident_count,integrity=integrity,unresolved_payments=unresolved,failed_notifications=failed,latest_backup=latest,backup_configured=backup_enabled(),backup_stale=not latest or time.time()-latest>36*3600)
     except (sqlite3.Error,OSError,ValueError):
         return error('System status unavailable.',503)
 
