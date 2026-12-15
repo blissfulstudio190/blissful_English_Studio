@@ -71,7 +71,7 @@
  #teacherReaderPage .reader-layout-tools label{margin:0;min-width:0;font-size:12px;color:#374151}
  #teacherReaderPage .reader-layout-tools :is(button,select,input){box-sizing:border-box;min-height:32px;height:32px;margin:0;font-size:12px;padding:4px 7px}
  #teacherReaderPage .reader-layout-tools input{width:clamp(125px,17vw,220px);min-width:0}
- #teacherReaderPage .reader-paper{--reader-measure:80ch;box-sizing:border-box;height:clamp(290px,calc(100dvh - 265px),1000px);line-height:1.6!important;text-align:left;padding:16px max(18px,calc((100% - var(--reader-measure))/2)) 160px 20px;background:#fafaf5;color:#1f2937;scroll-padding-bottom:140px}
+ #teacherReaderPage .reader-paper{--reader-measure:80ch;box-sizing:border-box;height:clamp(290px,calc(100dvh - 265px),1000px);line-height:1.6!important;text-align:left;padding:16px max(20px,calc(100% - var(--reader-measure) - 20px)) 160px 20px;background:#fafaf5;color:#1f2937;scroll-padding-bottom:140px}
  #teacherReaderPage .reader-paper[data-read-width=narrow]{--reader-measure:56ch}
  #teacherReaderPage .reader-paper[data-read-width=standard]{--reader-measure:68ch}
  #teacherReaderPage .reader-paper[data-read-width=wide]{--reader-measure:86ch}
@@ -125,5 +125,13 @@
  :is(#studentMaterialsPage,#adminMaterialsPage,#adminAllNotesPage) :is(.student-material-grid,.teacher-split){grid-template-columns:minmax(0,1fr)!important}
  :is(#studentMaterialsPage,#adminMaterialsPage,#adminAllNotesPage) :is(.student-material-preview,.teacher-detail-pane){padding:10px!important}
  #notesPanel .notes-columns{grid-template-columns:minmax(0,1fr)!important}
+}
+</style>
+
+<style id="reader-compact-controller">
+@media screen{
+ #teacherReaderPage .reader-controls-minimized .reader-toolbar>label,#teacherReaderPage .reader-controls-minimized .reader-reset-position{display:none!important}
+ #teacherReaderPage .reader-floating-controls .reader-minimize{font-size:12px;min-height:29px;padding:4px 8px;margin:0}
+ #teacherReaderPage .reader-controls-minimized{width:min(490px,calc(100vw - 16px))}
 }
 </style>
