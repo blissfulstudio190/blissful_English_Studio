@@ -811,3 +811,11 @@ button.compact-action,.bank-depositor-edit button{min-height:32px!important;heig
 #passHistoryCard .history-actions .bank-pending-link::after{content:' ›';margin-left:3px}
 #passHistoryCard .history-actions .bank-pending-link:hover,#passHistoryCard .history-actions .bank-pending-link:focus-visible{background:#ded2ec;border-color:#a18abb;color:#513968}
 </style>
+
+<style id="bank-depositor-and-cancel-actions">
+#orderReceived .bank-received-details .bank-depositor-edit{display:grid!important;grid-template-columns:auto minmax(0,1fr) auto;justify-content:stretch;gap:9px;margin:9px 0 0!important;padding:10px 0 2px}
+#orderReceived .bank-depositor-edit .bank-depositor-action{background:#7962a3!important;color:#fff!important;border:1px solid #7962a3!important;min-height:36px!important;padding:7px 10px!important;border-radius:8px;font-size:13px!important}
+#orderReceived .bank-depositor-edit .bank-depositor-action:hover{background:#64458f!important}
+#orderReceived .bank-received-card>.bank-cancel-request{display:block;margin:8px auto 0;color:#76658a;text-decoration:underline;background:transparent;border:0;width:auto;font-size:12px}
+@media(max-width:360px){#orderReceived .bank-received-details .bank-depositor-edit{grid-template-columns:auto minmax(0,1fr)}#orderReceived .bank-depositor-edit .bank-depositor-action{grid-column:1/-1;width:100%}}
+</style>
