@@ -30,50 +30,53 @@
   function select(d){if(!d)return;if(dirty&&!confirm('저장하지 않은 변경사항을 버릴까요?')){date.value=day;archive.value=row?day:'';return}editor(d)}
   date.onchange=()=>select(date.value);archive.onchange=()=>select(archive.value);
   const nav=node('div','','board-actions');nav.append(date,archive);dialog.append(nav);
-  const topicBox=node('div','','card');topicBox.setAttribute('aria-label','오늘의 글쓰기 주제');topicBox.append(node('h3',"Today's Writing Topic"),node('p','주제를 불러오는 중…','tiny'));dialog.append(topicBox);
+  const topicBox=node('div','','card');topicBox.setAttribute('aria-label','오늘의 글쓰기 주제');topicBox.append(node('p','주제를 불러오는 중…','tiny'));dialog.append(topicBox);
   fetch('/api/student/diary/topic?day='+encodeURIComponent(day),{cache:'no-store'}).then(async r=>{if(!r.ok)throw Error();return r.json()}).then(({topic:t})=>{
-   if(!current(e)||!t)return;topicBox.replaceChildren(node('h3',t.source==='teacher'?"Today's Topic · From your teacher":"Today's Writing Idea"),node('p',t.topic));if(t.hint)topicBox.append(node('p',t.hint,'tiny'));topicBox.append(node('h4','A little example'),node('p',t.example),node('p','다른 주제로 자유롭게 써도 좋아요.','tiny'));
+   if(!current(e))return;if(!t){topicBox.replaceChildren(node('p','아직 등록된 주제가 없어요. 자유롭게 일기를 써 보세요.','tiny'));return}topicBox.replaceChildren(node('h3',t.topic));if(t.hint)topicBox.append(node('p',t.hint,'tiny'));topicBox.append(node('p',t.example));
   }).catch(()=>{if(current(e))topicBox.replaceChildren(node('p','주제를 불러오지 못했어요. 자유롭게 일기를 작성해 주세요.','tiny'))});
-  const input=node('textarea');input.rows=6;input.maxLength=1200;input.value=row?.original||'';input.placeholder='How was your day?';input.setAttribute('aria-label','영어 일기');
+  const input=node('textarea');input.rows=6;input.maxLength=1200;input.value=row?.original||'';input.placeholder='';input.setAttribute('aria-label','영어 일기');
+  const visibility=node('select');visibility.setAttribute('aria-label','일기 공개 범위');for(const [value,label] of [['private','Private'],['member_only','Member only'],['public','Public']]){const o=node('option',label);o.value=value;visibility.append(o)}visibility.value=row?.visibility||'private';
+  const visibilityNote=node('p','','tiny');const visLabel=node('label','Visibility');visLabel.append(visibility);
+  function updateVisibility(){visibilityNote.textContent=visibility.value==='public'?'저장하면 7 Days Beatitudes에서 누구나 원문을 볼 수 있어요.':visibility.value==='member_only'?'저장하면 7 Days Beatitudes에서 회원만 원문을 볼 수 있어요.':'나만 볼 수 있어요.'}
   const status=node('p','','message');status.setAttribute('role','status');
   const corrected=node('p',row?.corrected||'','learning-passage');corrected.style.whiteSpace='pre-wrap';
   const feedback=node('div','','learning-feedback');feedback.append(node('h3','Learning Points'));const explanation=node('p',row?.feedback||'');explanation.style.whiteSpace='pre-wrap';feedback.append(explanation);
   const actions=node('div','','board-actions');
   let busy=false;
-  const run=async fn=>{if(busy||!current(e))return;busy=true;for(const x of actions.querySelectorAll('button'))x.disabled=true;input.disabled=date.disabled=archive.disabled=true;try{await fn()}catch(err){if(current(e))status.textContent=err.message}finally{if(current(e)){busy=false;for(const x of actions.querySelectorAll('button'))x.disabled=false;input.disabled=date.disabled=archive.disabled=false;paint()}}};
+  const run=async fn=>{if(busy||!current(e))return;busy=true;for(const x of actions.querySelectorAll('button'))x.disabled=true;input.disabled=date.disabled=archive.disabled=visibility.disabled=true;try{await fn()}catch(err){if(current(e))status.textContent=err.message}finally{if(current(e)){busy=false;for(const x of actions.querySelectorAll('button'))x.disabled=false;input.disabled=date.disabled=archive.disabled=visibility.disabled=false;paint()}}};
   const reload=async()=>{const data=await call();if(!current(e))return;items=data.items;enabled=data.ai_enabled;editor(day)};
-  const save=b('저장',()=>run(async()=>{await call({action:'save',day,original:input.value});if(!current(e))return;dirty=false;await reload()}),'primary');
+  const save=b('저장',()=>run(async()=>{const shared=visibility.value!=='private';if(shared&&!confirm('선택한 공개 범위로 일기 원문을 게시판에 공유합니다. 이름, 연락처 등 개인정보가 포함되지 않았는지 확인해 주세요. 계속할까요?'))return;await call({action:'save',day,original:input.value,visibility:visibility.value,share_consent:shared});if(!current(e))return;dirty=false;await reload()}),'primary');
   const correct=b('AI 교정',()=>{if(!confirm('영어 일기를 OpenAI에 전송하여 교정합니다. 개인정보가 포함된 글은 전송하지 마세요. 동의하시나요?'))return;run(async()=>{await call({action:'correct',day,consent:true});if(current(e))await reload()})});
   const practice=b('Shadowing',()=>{const text=row?.corrected||row?.original;if(!text||dirty)return;clear();dialog.close();openPractice('My Diary · Shadowing · '+day,text,[],false,true,null,null,true)});
   const del=b('삭제',()=>{if(!confirm('이 날짜의 일기를 삭제할까요?'))return;run(async()=>{await call({action:'delete',day});if(!current(e))return;dirty=false;await reload()})});
   function paint(){if(busy)return;save.disabled=!input.value.trim()||!dirty;correct.disabled=!enabled||!row||dirty||!!row.corrected;practice.disabled=!row||dirty;del.disabled=!row;corrected.hidden=feedback.hidden=dirty||!row?.corrected}
-  input.oninput=()=>{dirty=input.value!==(row?.original||'');paint()};
-  actions.append(save,correct,practice,del);dialog.append(input,actions,status,corrected,feedback);if(!enabled)dialog.append(node('p','AI 교정은 준비 중입니다. 저장한 원문으로 Shadowing 연습을 할 수 있어요.','tiny'));paint();
+  function changed(){dirty=input.value!==(row?.original||'')||visibility.value!==(row?.visibility||'private');updateVisibility();paint()}input.oninput=changed;visibility.onchange=changed;updateVisibility();
+  actions.append(save,correct,practice,del);dialog.append(input,visLabel,visibilityNote,actions,status,corrected,feedback);if(!enabled)dialog.append(node('p','AI 교정은 준비 중입니다. 저장한 원문으로 Shadowing 연습을 할 수 있어요.','tiny'));paint();
  }
  const dashboard=document.getElementById('dashboard'),teacherPage=document.getElementById('teacher');
  if(dashboard&&teacherPage){
-  const openTopics=b('Daily Diary Topics',()=>topicDialog.showModal());dashboard.prepend(openTopics);
-  const topicDialog=document.createElement('dialog');topicDialog.setAttribute('aria-label','Daily Diary Topics');topicDialog.style.width='min(620px, 94vw)';document.body.append(topicDialog);
+  const openTopics=b('7 Days Beatitudes',()=>topicDialog.showModal());dashboard.prepend(openTopics);
+  const topicDialog=document.createElement('dialog');topicDialog.setAttribute('aria-label','7 Days Beatitudes');topicDialog.style.width='min(620px, 94vw)';document.body.append(topicDialog);
   let topicEpoch=0,topicDirty=false;
   const closeTopics=()=>{if(!topicDirty||confirm('저장하지 않은 변경사항을 버릴까요?'))topicDialog.close()};
-  const hd=node('div','','month');hd.append(node('h2','Daily Diary Topics'),b('닫기',closeTopics));
+  const hd=node('div','','month');hd.append(node('h2','7 Days Beatitudes'),b('닫기',closeTopics));
   const dateField=node('input');dateField.type='date';dateField.setAttribute('aria-label','주제 날짜');
   const topicField=node('textarea');topicField.rows=2;topicField.maxLength=200;topicField.setAttribute('aria-label','영어 일기 주제');
   const hintField=node('textarea');hintField.rows=2;hintField.maxLength=300;hintField.setAttribute('aria-label','한국어 주제 설명');
   const exampleField=node('textarea');exampleField.rows=3;exampleField.maxLength=500;exampleField.setAttribute('aria-label','짧은 영어 예문');
   const label=(text,el)=>{const l=node('label',text);l.append(el);return l};
   const source=node('p','','tiny'),msg=node('p','','message');msg.setAttribute('role','status');
-  let loadedDay='',isTeacher=false;
+  let loadedDay='',isTeacher=false,hasDraft=false;
   async function topicRequest(data,day){const r=await fetch('/api/admin/diary/topic'+(day?'?day='+encodeURIComponent(day):''),{cache:'no-store',...(data?{method:'POST',headers:{'Content-Type':'application/json','X-Booking-Request':'1'},body:JSON.stringify(data)}:{})});const j=await r.json();if(!r.ok)throw Error(j.error||'주제를 불러오지 못했습니다.');return j}
-  const saveTopic=b('저장',()=>changeTopic('save'),'primary'),deleteTopic=b('기본 주제로 되돌리기',()=>{if(confirm('선생님이 작성한 주제를 삭제할까요?'))changeTopic('delete')});
+  const saveTopic=b('승인 · 게시',()=>changeTopic('approve'),'primary'),draftTopic=b('초안 저장',()=>changeTopic('save_draft')),generateTopic=b('AI 주제 7개 추천',()=>{if(loadedDay&&confirm('선택한 날짜부터 7일간의 AI 추천 초안을 생성할까요? 기존 승인 주제는 유지되지만 초안은 대체됩니다.'))changeTopic('generate')}),deleteTopic=b('게시 취소',()=>{if(confirm('승인된 주제를 게시 취소할까요?'))changeTopic('delete')});
   const fields=[dateField,topicField,hintField,exampleField];
-  function busyTopics(flag){fields.forEach(el=>el.disabled=flag);saveTopic.disabled=flag||!loadedDay;deleteTopic.disabled=flag||!isTeacher}
-  function displayTopic(t){loadedDay=dateField.value=t.day;topicField.value=t.topic;hintField.value=t.hint;exampleField.value=t.example;isTeacher=t.source==='teacher';topicDirty=false;source.textContent=isTeacher?'선생님이 등록한 주제':'기본 제공 주제 · 수정 후 저장하면 선생님 주제로 표시됩니다.'}
-  async function loadTopic(day){const token=++topicEpoch;loadedDay='';isTeacher=false;busyTopics(true);msg.textContent='불러오는 중…';try{const data=await topicRequest(null,day);if(token!==topicEpoch||!topicDialog.open)return;displayTopic(data.topic);msg.textContent=''}catch(err){if(token===topicEpoch&&topicDialog.open)msg.textContent=err.message}finally{if(token===topicEpoch&&topicDialog.open)busyTopics(false)}}
-  async function changeTopic(action){if(!loadedDay)return;const token=++topicEpoch;busyTopics(true);msg.textContent='저장 중…';try{const data=await topicRequest({action,day:loadedDay,topic:topicField.value,hint:hintField.value,example:exampleField.value});if(token!==topicEpoch||!topicDialog.open)return;displayTopic(data.topic);msg.textContent='저장되었습니다.'}catch(err){if(token===topicEpoch&&topicDialog.open)msg.textContent=err.message}finally{if(token===topicEpoch&&topicDialog.open)busyTopics(false)}}
+  function busyTopics(flag){fields.forEach(el=>el.disabled=flag);saveTopic.disabled=flag||!loadedDay;deleteTopic.disabled=flag||!isTeacher;draftTopic.disabled=flag||!loadedDay;generateTopic.disabled=flag||!loadedDay}
+  function displayTopic(data){loadedDay=dateField.value=data.day;const t=data.draft||data.topic||{};topicField.value=t.topic||'';hintField.value=t.hint||'';exampleField.value=t.example||'';isTeacher=!!data.topic;hasDraft=!!data.draft;topicDirty=false;source.textContent=hasDraft?'승인 대기 · 학생에게 아직 표시되지 않아요.':isTeacher?'게시 중':'등록된 주제 없음'}
+  async function loadTopic(day){const token=++topicEpoch;loadedDay='';isTeacher=false;busyTopics(true);msg.textContent='불러오는 중…';try{const data=await topicRequest(null,day);if(token!==topicEpoch||!topicDialog.open)return;displayTopic(data);msg.textContent=''}catch(err){if(token===topicEpoch&&topicDialog.open)msg.textContent=err.message}finally{if(token===topicEpoch&&topicDialog.open)busyTopics(false)}}
+  async function changeTopic(action){if(!loadedDay)return;const token=++topicEpoch;busyTopics(true);msg.textContent='저장 중…';try{const data=await topicRequest({action,day:loadedDay,topic:topicField.value,hint:hintField.value,example:exampleField.value});if(token!==topicEpoch||!topicDialog.open)return;displayTopic(data);msg.textContent=action==='generate'?'7일치 추천 초안이 준비됐어요. 날짜를 바꿔 각각 검토하고 승인하세요.':action==='approve'?'승인되었습니다. 지정 날짜에 표시됩니다.':'저장되었습니다.'}catch(err){if(token===topicEpoch&&topicDialog.open)msg.textContent=err.message}finally{if(token===topicEpoch&&topicDialog.open)busyTopics(false)}}
   dateField.onchange=()=>{if(!dateField.value){dateField.value=loadedDay;return}if(topicDirty&&!confirm('저장하지 않은 변경사항을 버릴까요?')){dateField.value=loadedDay;return}loadTopic(dateField.value)};
   for(const field of [topicField,hintField,exampleField])field.oninput=()=>{topicDirty=true};
-  topicDialog.append(hd,node('p','날짜별로 모든 학생에게 보여줄 일기 주제와 짧은 예문을 작성하세요. 미래 날짜도 미리 등록할 수 있어요.','tiny'),label('날짜',dateField),source,label('영어 주제',topicField),label('한국어 설명 (선택)',hintField),label('짧은 영어 예문',exampleField),saveTopic,deleteTopic,msg);
+  topicDialog.append(hd,node('p','AI가 추천한 7일치 주제와 예문을 날짜별로 검토하고 승인하세요. 승인된 주제만 해당 날짜에 표시됩니다.','tiny'),label('날짜',dateField),source,label('영어 주제',topicField),label('한국어 설명 (선택)',hintField),label('짧은 영어 예문',exampleField),generateTopic,draftTopic,saveTopic,deleteTopic,msg);
   openTopics.onclick=()=>{if(dashboard.classList.contains('hidden')||teacherPage.classList.contains('hidden'))return;topicDialog.showModal();loadTopic()};
   topicDialog.addEventListener('cancel',event=>{if(topicDirty&&!confirm('저장하지 않은 변경사항을 버릴까요?'))event.preventDefault()});
   topicDialog.addEventListener('close',()=>{if(!topicDialog.open){topicEpoch++;topicDirty=false;loadedDay='';fields.forEach(el=>el.value='')}});
