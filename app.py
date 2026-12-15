@@ -209,7 +209,9 @@ def init_schema(database):
     c.execute('CREATE TABLE IF NOT EXISTS students(id TEXT PRIMARY KEY,name TEXT NOT NULL,email TEXT UNIQUE NOT NULL,phone TEXT,password_hash TEXT NOT NULL,created REAL NOT NULL)')
     if 'student_id' not in [r['name'] for r in c.execute('PRAGMA table_info(bookings)')]: c.execute('ALTER TABLE bookings ADD COLUMN student_id TEXT')
     c.execute('CREATE INDEX IF NOT EXISTS by_student ON bookings(student_id)')
-    c.execute('CREATE TABLE IF NOT EXISTS student_calendar_subscriptions(owner TEXT PRIMARY KEY, nonce TEXT UNIQUE NOT NULL)')
+    c.execute('CREATE TABLE IF NOT EXISTS student_calendar_subscriptions(owner TEXT PRIMARY KEY, nonce TEXT UNIQUE NOT NULL, last_fetched REAL)')
+    if 'last_fetched' not in {r['name'] for r in c.execute('PRAGMA table_info(student_calendar_subscriptions)')}:
+        c.execute('ALTER TABLE student_calendar_subscriptions ADD COLUMN last_fetched REAL')
     c.execute('CREATE TABLE IF NOT EXISTS lesson_note_drafts(id INTEGER PRIMARY KEY AUTOINCREMENT, owner TEXT NOT NULL, booking TEXT NOT NULL, payload TEXT NOT NULL, updated REAL NOT NULL)')
     c.execute('CREATE INDEX IF NOT EXISTS lesson_note_draft_owner ON lesson_note_drafts(owner,booking,id DESC)')
     c.execute('CREATE TABLE IF NOT EXISTS withdrawn_students(id TEXT PRIMARY KEY, name TEXT NOT NULL, withdrawn_at REAL NOT NULL, reason TEXT NOT NULL, detail TEXT NOT NULL)')
@@ -2538,8 +2540,10 @@ def student_calendar_subscription():
             response=jsonify(path=None)
         else:
             c.execute('INSERT OR IGNORE INTO student_calendar_subscriptions(owner,nonce) VALUES(?,?)',(account['id'],secrets.token_urlsafe(32)))
-            nonce=c.execute('SELECT nonce FROM student_calendar_subscriptions WHERE owner=?',(account['id'],)).fetchone()['nonce']
-            response=jsonify(path='/calendar/subscription/'+nonce+'.'+calendar_subscription_signature(nonce)+'.ics')
+            subscription=c.execute('SELECT nonce,last_fetched FROM student_calendar_subscriptions WHERE owner=?',(account['id'],)).fetchone()
+            nonce=subscription['nonce']
+            path='/calendar/subscription/'+nonce+'.'+calendar_subscription_signature(nonce)+'.ics'
+            response=jsonify(path=path,url=BASE_URL+path,last_fetched=subscription['last_fetched'])
         response.headers['Cache-Control']='private, no-store'
         return response
 
@@ -2552,20 +2556,25 @@ def student_calendar_feed(token):
     with db(DB) as c:
         owner=c.execute("SELECT sc.owner FROM student_calendar_subscriptions sc JOIN students s ON s.id=sc.owner WHERE sc.nonce=? AND s.verified=1 AND substr(s.id,1,11)!='trialguest_'",(nonce,)).fetchone()
         if not owner: abort(404)
-        rows=c.execute("SELECT id,date,start,end,status,created FROM bookings WHERE student_id=? AND status IN ('paid','cancelled','no_show') AND date>=? ORDER BY date,start,id",(owner['owner'],(now().date()-timedelta(days=30)).isoformat())).fetchall()
+        rows=c.execute("""SELECT b.id,b.date,b.start,b.end,b.status,b.created, COALESCE(e.revision,0) AS revision, COALESCE(e.modified,b.created,0) AS modified
+          FROM bookings b LEFT JOIN (SELECT booking_id,COUNT(*) AS revision,MAX(created) AS modified FROM booking_events WHERE student_id=? GROUP BY booking_id) e ON e.booking_id=b.id
+          WHERE b.student_id=? AND b.status IN ('paid','demo','cancelled','no_show') AND b.date>=? ORDER BY b.date,b.start,b.id""",(owner['owner'],owner['owner'],(now().date()-timedelta(days=30)).isoformat())).fetchall()
+        # HEAD checks are not evidence of a calendar actually fetching the feed.
+        if request.method=='GET': c.execute('UPDATE student_calendar_subscriptions SET last_fetched=? WHERE nonce=?',(time.time(),nonce))
         def stamp(day,clock):
             return datetime.fromisoformat(day+'T'+clock).replace(tzinfo=KST).astimezone(timezone.utc).strftime('%Y%m%dT%H%M%SZ')
-        lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Blissful English Studio//Student calendar//EN','CALSCALE:GREGORIAN','METHOD:PUBLISH','X-WR-CALNAME:Blissful English Studio']
+        lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Blissful English Studio//Student calendar//EN','CALSCALE:GREGORIAN','METHOD:PUBLISH','X-WR-CALNAME:Blissful English Studio','X-WR-TIMEZONE:Asia/Seoul','REFRESH-INTERVAL;VALUE=DURATION:PT1H','X-PUBLISHED-TTL:PT1H']
         for row in rows:
             try:
                 start=stamp(row['date'],row['start']); end=stamp(row['date'],row['end'])
                 created=datetime.fromtimestamp(row['created'] or 0,timezone.utc).strftime('%Y%m%dT%H%M%SZ')
+                modified=datetime.fromtimestamp(max(row['modified'],row['created'] or 0),timezone.utc).strftime('%Y%m%dT%H%M%SZ')
             except (ValueError,TypeError,OverflowError): continue
             uid=hashlib.sha256(('calendar:'+row['id']).encode()).hexdigest()+'@blissful-studio'
             status='CANCELLED' if row['status'] in ('cancelled','no_show') else 'CONFIRMED'
-            lines.extend(['BEGIN:VEVENT','UID:'+uid,'DTSTAMP:'+created,'DTSTART:'+start,'DTEND:'+end,'SUMMARY:Blissful English Studio - English lesson','STATUS:'+status,'END:VEVENT'])
+            lines.extend(['BEGIN:VEVENT','UID:'+uid,'DTSTAMP:'+modified,'CREATED:'+created,'LAST-MODIFIED:'+modified,'SEQUENCE:'+str(row['revision']),'DTSTART:'+start,'DTEND:'+end,'SUMMARY:Blissful English Studio - English lesson','STATUS:'+status,'END:VEVENT'])
         lines.append('END:VCALENDAR')
-        response=Response('\r\n'.join(lines)+'\r\n',mimetype='text/calendar')
+        response=Response('\r\n'.join(lines)+'\r\n',content_type='text/calendar; charset=utf-8')
         response.headers.update({'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex, nofollow','Content-Disposition':'inline; filename="blissful-lessons.ics"'})
         return response
 
