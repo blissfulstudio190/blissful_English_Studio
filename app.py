@@ -725,11 +725,12 @@ def signup_email():
         if isinstance(old_proof,str):
             c.execute('DELETE FROM signup_tokens WHERE digest=? AND verified=1',(signup_digest(old_proof),))
         if c.execute('SELECT 1 FROM signup_tokens WHERE email=? AND verified=0 AND issued>?',(email,t-60)).fetchone():
-            c.commit();session.pop('signup_proof',None)
+            c.commit();session.pop('signup_proof',None);session.pop('signup_link_digest',None)
             app.logger.info('Signup email skipped: resend cooldown');return jsonify(ok=True)
         c.execute('DELETE FROM signup_tokens WHERE email=? AND verified=0',(email,))
         c.execute('INSERT INTO signup_tokens(digest,email,expires,issued,verified,code_digest,code_attempts) VALUES(?,?,?,?,0,?,0)',(digest,email,t+1800,t,signup_code_digest(digest,code)));c.commit()
     session.pop('signup_proof',None)
+    session.pop('signup_link_digest',None)
     msg=EmailMessage();msg['From']=MAIL_FROM;msg['To']=email;msg['Subject']='[Blissful English Studio] 회원가입 이메일 인증 안내'
     msg.set_content('안녕하세요, 블리스풀 영어 스튜디오입니다.\n\n회원가입을 신청해 주셔서 감사합니다.\n\n이메일 인증번호: '+code+'\n\n회원가입 화면에 위 6자리 인증번호를 입력하거나 아래 링크를 클릭해 주세요.\n\n'+account_email_link('signup',token)+'\n\n인증번호와 링크는 발송 후 30분 동안 유효하며 둘 중 하나만 사용하면 됩니다. 인증번호를 5회 잘못 입력한 경우 새 인증메일을 요청하거나 인증 링크를 이용해 주세요.\n본인이 요청하지 않은 경우 이 메일을 무시해 주세요. 인증번호와 링크를 다른 사람에게 공유하지 마세요.\n\n감사합니다.\nBlissful English Studio')
     if not deliver_email(msg):
@@ -761,12 +762,22 @@ def signup_verify():
                 return error('인증번호가 올바르지 않습니다. 다시 확인해 주세요.')
         else:
             r=c.execute('SELECT * FROM signup_tokens WHERE digest=? AND verified=0 AND expires>?',(signup_digest(token),t)).fetchone()
-            if not r: c.rollback();return error('인증 링크가 만료되었거나 이미 사용되었습니다. 인증메일을 다시 요청해 주세요.')
+            if not r:
+                # A consumed link may only resume its own existing browser proof.
+                # Never issue a new proof or extend its lifetime for a replay.
+                grant=signup_grant(c)
+                source=session.get('signup_link_digest')
+                if grant and isinstance(source,str) and hmac.compare_digest(source,signup_digest(token)):
+                    phone_status=signup_phone_status(c)
+                    c.rollback()
+                    return jsonify(email=grant['email'],verified=True,phone_verification=phone_status)
+                c.rollback();return error('인증 링크가 만료되었거나 이미 사용되었습니다. 인증메일을 다시 요청해 주세요.')
         if c.execute('SELECT 1 FROM students WHERE email=? COLLATE NOCASE',(r['email'],)).fetchone():
             c.rollback();return error('이미 회원가입 하셨습니다. 로그인해주세요.',409)
         c.execute('DELETE FROM signup_tokens WHERE digest=?',(r['digest'],))
         c.execute('INSERT INTO signup_tokens(digest,email,expires,issued,verified) VALUES(?,?,?,?,1)',(signup_digest(proof),r['email'],t+1800,t));c.commit()
     session['signup_proof']=proof
+    session['signup_link_digest']=r['digest']
     with db() as c: phone_status=signup_phone_status(c)
     return jsonify(email=r['email'],verified=True,phone_verification=phone_status)
 
@@ -779,6 +790,7 @@ def signup_status():
 @app.post('/api/student/signup-clear')
 def signup_clear():
     proof=session.pop('signup_proof',None)
+    session.pop('signup_link_digest',None)
     if isinstance(proof,str):
         with db() as c: c.execute('DELETE FROM signup_tokens WHERE digest=?',(signup_digest(proof),))
     return jsonify(ok=True)
