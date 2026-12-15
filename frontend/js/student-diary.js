@@ -527,6 +527,17 @@
    #sevenBeatitudes .board-actions label{margin:0}
    #sevenBeatitudes .board-actions input{padding:5px 8px}
    #sevenBeatitudes button{padding:6px 10px}
+   /* One compact toolbar; don't stretch buttons to the height of a label plus input. */
+   #sevenBeatitudes .beatitudes-filter-toolbar{display:flex!important;align-items:center!important;justify-content:flex-start!important;flex-wrap:wrap;gap:8px!important;margin:4px 0 8px!important;padding:8px!important;background:#f6f3fa;border:1px solid #cbbfdf;border-radius:10px}
+   #sevenBeatitudes .beatitudes-filter-toolbar>label{display:flex!important;align-items:center!important;flex:0 1 auto;gap:7px!important;margin:0!important;min-width:0;white-space:nowrap;font-size:13px}
+   #sevenBeatitudes .beatitudes-filter-toolbar>label>input[type=date]{box-sizing:border-box;width:150px!important;min-width:0!important;max-width:100%;height:38px!important;min-height:38px!important;margin:0!important;padding:5px 8px!important;border-radius:8px;font-size:14px}
+   #sevenBeatitudes .beatitudes-filter-toolbar>button{display:inline-flex!important;align-items:center;justify-content:center;flex:0 0 auto!important;width:auto!important;min-width:0!important;height:38px!important;min-height:38px!important;max-height:38px!important;margin:0!important;padding:5px 10px!important;border-radius:8px;font-size:13px!important;line-height:1.2!important;white-space:nowrap}
+   #sevenBeatitudesStatus:empty{display:none}
+   @media(max-width:480px){
+    #sevenBeatitudes .beatitudes-filter-toolbar{gap:6px!important;padding:7px!important}
+    #sevenBeatitudes .beatitudes-filter-toolbar>label{flex:1 1 100%;gap:6px!important}
+    #sevenBeatitudes .beatitudes-filter-toolbar>label>input[type=date]{flex:1 1 0;width:auto!important}
+   }
    #sevenBeatitudes .diary-comments p{margin:2px 0;line-height:1.5}
    #sevenBeatitudes .diary-comments .learning-feedback{padding:5px 0;margin:0;background:transparent;border:0;box-shadow:none}
    #sevenBeatitudes .diary-comments .board-actions{margin:0}
@@ -540,12 +551,13 @@
    #sevenBeatitudesMore[hidden] {display:none}
    @media(max-width:480px){#sevenBeatitudesFeed{gap:8px}#sevenBeatitudesFeed .diary-feed-post{padding:10px}}
   `);document.head.append(style);
-  const filters=node('div','','board-actions'),dateFilter=node('input');
+  const refresh=document.getElementById('sevenBeatitudesRefresh'),filters=refresh.parentElement,dateFilter=node('input');
+  filters.classList.add('beatitudes-filter-toolbar');filters.setAttribute('role','group');filters.setAttribute('aria-label','게시판 날짜 검색 및 새로고침');
   dateFilter.type='date';dateFilter.setAttribute('aria-label','일기 날짜 검색');
   const kstParts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(p=>[p.type,p.value]));dateFilter.max=kstParts.year+'-'+kstParts.month+'-'+kstParts.day;
   const dateLabel=node('label','날짜 검색');dateLabel.append(dateFilter);
   const resetDate=b('전체 보기',()=>{dateFilter.value='';loadCommunity()});
-  filters.append(dateLabel,resetDate);feed.before(filters);
+  filters.replaceChildren(dateLabel,resetDate,refresh);
   dateFilter.addEventListener('change',()=>loadCommunity());
   const clearFeed=()=>{communityEpoch++;loading=false;pageNumber=1;seenPosts.clear();feed.replaceChildren();topic.replaceChildren();topic.hidden=true;more.hidden=true;status.textContent=''};
   function syncCommunity(){const id=qaIdentity();if(id!==communityIdentity){clearFeed();communityIdentity=id}}
