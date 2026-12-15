@@ -64,6 +64,40 @@ class BrowserSignup(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_student_directory_readability(self):
+        import re
+        from studio_page import load_studio_page
+        styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',load_studio_page()))
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                for width in (1250,900,390,320):
+                    page=browser.new_page(viewport={'width':width,'height':800})
+                    page.set_content(styles+'''<main><div id="extraTeacher"><div class="card" id="adminStudentDirectory" style="width:100%;max-width:1100px;box-sizing:border-box">
+                    <div class="withdraw-tabs"><button aria-pressed="true">Active Students</button><button>Withdrawn Students</button></div>
+                    <div class="student-directory-heading"><h2>Students</h2><button>+ Add student</button><button>+ Invite student</button><button id="invitedStudentsView">Invited Students (0)</button><span id="adminStudentCount">1 student</span></div>
+                    <div class="student-directory-labels"><span>Student name</span><span>Level</span><span>Phone</span><span>Email</span><span>Date of Birth (Age)</span><span>Joined</span><span></span></div>
+                    <div id="adminStudentList" class="admin-student-list"><div class="student-directory-row">
+                    <div class="directory-identity"><span class="directory-avatar">S</span><div class="directory-name-text"><button class="student-directory-name directory-name-link">Sample Student</button><span class="tiny directory-public-id">Teacher only</span></div></div>
+                    <div class="inline-level-control"><select class="inline-level-select"><option>Not assessed</option><option>C2 · Proficiency</option></select></div>
+                    <span class="directory-contact directory-phone">+821012345678</span><span class="directory-contact directory-email">sample.student@example.com</span><span class="student-directory-birth">1990-01-01 (36세)</span><span class="student-joined">2026-12-15</span><span class="student-directory-arrow">›</span>
+                    </div></div></div></div></main>''')
+                    row=page.locator('.student-directory-row')
+                    self.assertTrue(row.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
+                    select=page.locator('.inline-level-select')
+                    self.assertGreaterEqual(select.bounding_box()['height'],34)
+                    self.assertEqual(select.evaluate("e=>getComputedStyle(e).fontSize"),'12px' if width<=390 else '13px')
+                    self.assertEqual(page.locator('.directory-name-link').evaluate("e=>getComputedStyle(e).fontWeight"),'600')
+                    if width==1250:
+                        self.assertTrue(page.locator('.student-directory-labels').is_visible())
+                        self.assertGreaterEqual(select.bounding_box()['width'],150)
+                    if width<=390:
+                        self.assertFalse(page.locator('.student-directory-labels').is_visible())
+                        self.assertEqual(page.locator('.directory-email').evaluate("e=>getComputedStyle(e,'::before').content"),'"Email"')
+                    page.close()
+            finally:
+                browser.close()
+
     def test_sitewide_typography_roles(self):
         import re
         from studio_page import load_studio_page
@@ -78,7 +112,7 @@ class BrowserSignup(unittest.TestCase):
                     page.set_content(styles+'''
                         <header><nav class="header-nav"><button id="nav" class="link">My Learning</button></nav></header>
                         <main class="wrap"><section id="student"><div class="hero"><h1 id="bookingGreeting">예약하기</h1></div>
-                        <div class="card"><h2 id="cardTitle">수업 선택</h2><p id="mixed">50분 · 50 min</p><label id="fieldLabel">검색<input placeholder="영어 표현"></label><p class="tiny" id="help">안내 문구</p><button id="primary" class="primary">예약하기</button></div></section>
+                        <div class="card"><h2 id="cardTitle"><span id="headingText">수업 선택</span></h2><h4 class="section-title" id="subHeading">학습 기록</h4><p id="mixed">50분 · 50 min</p><label id="fieldLabel"><span id="labelText">검색</span><input placeholder="영어 표현"></label><p class="tiny" id="help">안내 문구</p><p class="empty-state" id="empty">No records yet.</p><button id="primary" class="primary"><span id="buttonText">예약하기</span></button></div></section>
                         <div id="teacherReaderPage"><div class="reader-paper" id="reader">Read this text.</div></div>
                         <div class="rich-editor" contenteditable="true"><span id="authored" style="font-family:Verdana;color:rgb(255,0,0);font-weight:700">50 min</span></div>
                         <div class="diary-rich-editor" contenteditable="true"><span id="journalAuthored" style="font-family:Georgia;font-size:24px"><b>Example</b></span></div>
@@ -92,6 +126,12 @@ class BrowserSignup(unittest.TestCase):
                     self.assertEqual(css('#cardTitle','fontWeight'),'600')
                     self.assertEqual(css('#fieldLabel','fontWeight'),'600')
                     self.assertEqual(css('#help','color'),'rgb(75, 85, 99)')
+                    self.assertEqual(css('#empty','color'),'rgb(75, 85, 99)')
+                    self.assertEqual(css('#subHeading','fontWeight'),'600')
+                    self.assertEqual(css('#headingText','fontWeight'),'600')
+                    self.assertEqual(css('#labelText','fontWeight'),'600')
+                    self.assertEqual(css('#buttonText','fontWeight'),'600')
+                    self.assertEqual(css('#fieldLabel','color'),'rgb(31, 41, 55)')
                     self.assertEqual(page.locator('#mixed').inner_text(),'50분 · 50 min')
                     self.assertTrue(css('#authored','fontFamily').startswith('Verdana'))
                     self.assertEqual(css('#authored','color'),'rgb(255, 0, 0)')

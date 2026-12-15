@@ -89,7 +89,9 @@ class BrowserDiary(unittest.TestCase):
                 page.set_content('<section id="myLessons"><button id="studentReaderOpen">Reader</button></section><style>.hidden{display:none}</style>')
                 page.add_script_tag(content="""
                     let local=false, student={id:'alice'},config={review:false},currentStudioView='myLessons';
-                    let owner='student:alice',items=[],practiceCalls=[],requests=[];
+                    let owner='student:alice',items=[],practiceCalls=[],requests=[],aiConsentPrompts=0;
+                    const consentStorage=new Map();
+                    Object.defineProperty(window,'localStorage',{configurable:true,value:{getItem:key=>consentStorage.get(key)??null,setItem:(key,value)=>consentStorage.set(key,value),removeItem:key=>consentStorage.delete(key)}});
                     function view(id){if(currentStudioView==='studentJournalPage'&&id!==currentStudioView&&window.studentJournal?.beforeLeave(()=>view(id)))return;if(currentStudioView==='studentJournalPage'&&id!==currentStudioView)window.studentJournal?.close();currentStudioView=id;document.getElementById('myLessons').classList.toggle('hidden',id!=='myLessons');const journal=document.getElementById('studentJournalPage');journal?.classList.toggle('hidden',id!=='studentJournalPage');if(id==='studentJournalPage')window.studentJournal?.open()}
                     const qaIdentity=()=>owner;
                     const openPractice=(...args)=>{practiceCalls.push(args);args[5].append(document.createTextNode('Shadowing controls'))};
@@ -106,7 +108,7 @@ class BrowserDiary(unittest.TestCase):
                       if(d?.action==='delete')items=[];
                       return {ok:true,json:async()=>({items,item:items[0],today:'2026-12-15',ai_enabled:true})};
                     };
-                    window.confirm=()=>true;
+                    window.confirm=message=>{if(message.includes('OpenAI'))aiConsentPrompts++;return true};
                 """)
                 learning=(ROOT/'frontend/js/learning-tools.js').read_text()
                 bands=learning[learning.index('function pronunciationBand('):learning.index('function groupedPronunciationTips(')]
@@ -167,6 +169,15 @@ class BrowserDiary(unittest.TestCase):
                 self.assertEqual(page.evaluate('practiceCalls.at(-1)[1]'),'I have a book.')
                 self.assertEqual(page.evaluate('practiceCalls.at(-1)[4]'),True)
                 self.assertEqual(page.evaluate('practiceCalls.at(-1)[7]'),True)
+                self.assertEqual(page.evaluate('aiConsentPrompts'),1)
+                self.assertEqual(page.evaluate("consentStorage.get('ai_journal_openai_consent_v1:student%3Aalice')"),'true')
+                editor.fill('I has another book.')
+                expect(page.get_by_text('자동 저장됨',exact=True)).to_be_visible()
+                page.get_by_role('button',name='AI 교정').click()
+                expect(page.get_by_text('I have a book.',exact=True)).to_be_visible()
+                self.assertEqual(page.evaluate('aiConsentPrompts'),1)
+                page.get_by_role('button',name='AI 전송 동의 철회').click()
+                self.assertIsNone(page.evaluate("consentStorage.get('ai_journal_openai_consent_v1:student%3Aalice')??null"))
                 page.get_by_role('button',name='저장',exact=True).click()
                 page.get_by_role('button',name='선생님만',exact=True).click()
                 page.get_by_role('button',name='확인',exact=True).click()
