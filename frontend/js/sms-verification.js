@@ -35,7 +35,7 @@ $('#signupPhoneSend').onclick=async()=>{
  const f=signupPhoneForm,st=$('#signupPhoneStatus'),identity=signupPhoneIdentity();
  if(!registerMode||config.review||!signupPhoneRequired()||studentSubmitting||signupPhoneVerifying)return;
  if(!/^010[0-9]{8}$/.test(identity.phone)){st.textContent='휴대폰 번호(010)를 확인해 주세요.';f.elements.phone.focus();return}
- if(!f.elements.consent.checked){$('#signupConsentAnchor').after($('#registerConsent'));st.textContent='약관에 동의한 후 인증하기를 눌러 주세요.';f.elements.consent.focus();return}
+ if(!f.elements.consent.checked){st.textContent='약관에 동의한 후 인증하기를 눌러 주세요.';f.elements.consent.focus();return}
  const version=config.policyVersion;
  signupPhoneConfirmed=null;signupPhoneSent=null;f.elements.code.value='';renderSignupPhone();
  await sendSmsWithCountdown('signupPhone',{phone:f.elements.phone.value,consent:true,policy_version:version,purpose:'signup'},{preview:local,focus:f.elements.code,onSent:result=>{
