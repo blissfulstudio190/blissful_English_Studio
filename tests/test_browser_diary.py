@@ -7,6 +7,28 @@ ROOT=Path(__file__).resolve().parents[1]
 
 
 class BrowserDiary(unittest.TestCase):
+    def test_unavailable_azure_uses_device_without_sending_diary(self):
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                page=browser.new_page()
+                page.set_content('<select id="voice"><option value="azure:female2">Azure</option></select><input id="speed" value="1"><input id="volume" value="80"><p id="status"></p>')
+                learning=(ROOT/'frontend/js/learning-tools.js').read_text()
+                code=learning[learning.index('function createSelectableSpeech('):learning.index('function speechControlIcon(')]
+                page.add_script_tag(content="""
+                  let student={id:'alice'},config={},heard=[],requests=[];
+                  function qaIdentity(){return 'student:alice'}
+                  function defaultReadingVoice(){return 'azure:female2'}
+                  function createPracticeSpeech(){return {start(t){heard.push(t)},stop(){},state:'idle'}}
+                  async function learningApi(path){requests.push(path);return {enabled:false}}
+                  function azureReadingConsent(){throw Error('Should not ask for Azure consent')}
+                  function requestTimedAzureAudio(){throw Error('Should not send text')}
+                """+code)
+                result=page.evaluate("""async()=>{const player=createSelectableSpeech({allowDeviceFallback:true,onState(){},onWord(){}},document.querySelector('#voice'),document.querySelector('#speed'),document.querySelector('#volume'),document.querySelector('#status'));await player.start('Private diary');return {heard,requests,voice:document.querySelector('#voice').value}}""")
+                self.assertEqual(result,{'heard':['Private diary'],'requests':['tts'],'voice':'azure:female2'})
+            finally:
+                browser.close()
+
     def test_diary_flow_and_shadowing(self):
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
@@ -41,6 +63,8 @@ class BrowserDiary(unittest.TestCase):
                 page.get_by_role('button',name='My Journal',exact=True).click()
                 editor=page.get_by_role('textbox',name='영어 일기')
                 expect(editor).to_be_visible()
+                expect(page.get_by_role('heading',name='Learning Points')).not_to_be_visible()
+                self.assertGreater(editor.bounding_box()['width'],280)
                 expect(page.get_by_text('What made you smile today?',exact=True)).to_be_visible()
                 expect(page.get_by_text('I met a friend today.',exact=True)).to_be_visible()
                 expect(page.locator('.diary-reading-section')).to_be_visible()
