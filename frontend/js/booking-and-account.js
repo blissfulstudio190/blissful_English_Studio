@@ -392,12 +392,12 @@ function makeBankGrowthIndicator(){
  const stages=[
   ['M24 39V19 M24 30C14 30 8 23 8 16c9 0 16 5 16 14Z M24 22C24 12 31 7 40 7c0 9-7 15-16 15Z'],
   ['M24 40V25 M24 34C16 34 12 29 11 24c7 0 13 4 13 10Z M24 30c0-6 5-10 12-10-1 6-6 10-12 10Z M24 9c-4-7-11-2-9 4-7-1-10 7-4 10 4 2 7 0 9-2 2 7 10 7 12 0 3 2 8 2 10-3 2-5-3-9-8-7 1-7-7-10-10-2Z M24 15h.01'],
-  ['M24 39V30 M24 17c-1-7 3-11 9-13 M25 13c5-5 12-5 16-3-3 6-9 8-16 3Z M24 18c-9-7-18-1-17 9 1 10 10 15 17 10 7 5 16 0 17-10 1-10-8-16-17-9Z'],
-  ['M13 28C13 18 23 10 36 9c1 14-6 27-16 29-5 1-8-4-7-10Z M16 35c4-8 10-15 18-23 M8 40h32']
+  ['M21 40V12 M21 29C11 29 7 23 7 17c8 0 14 5 14 12Z M21 15c5-6 12-6 18-3 M21 22c0-7 6-10 12-10-1 6-6 10-12 10Z','M34 12v5 M34 18c-3-3-7-1-7 3 0 4 3 6 7 6s7-2 7-6c0-4-4-6-7-3Z'],
+  ['M20 35c0-4 4-7 8-7 0 5-3 8-6 8-1 0-2 0-2-1Z M10 40h28']
  ];
  for(let i=0;i<stages.length;i++){
   const g=document.createElementNS(ns,'g');g.setAttribute('class','bank-growth-stage bank-growth-stage-'+i);
-  for(const d of stages[i]){const p=document.createElementNS(ns,'path');p.setAttribute('d',d);g.append(p)}
+  for(const [j,d] of stages[i].entries()){const p=document.createElementNS(ns,'path');p.setAttribute('d',d);if(i===2&&j===1)p.setAttribute('class','bank-growth-falling-fruit');g.append(p)}
   svg.append(g);
  }
  return svg;
