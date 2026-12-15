@@ -7,6 +7,52 @@ ROOT=Path(__file__).resolve().parents[1]
 
 
 class BrowserDiary(unittest.TestCase):
+    def test_shared_surface_system_desktop_and_mobile(self):
+        # Load the same style layers as the real page, without needing any production data.
+        import re
+        source=(ROOT/'static/index.html').read_text(encoding='utf-8')
+        layers=re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',source)
+        self.assertEqual(layers[-1],'frontend/styles/layers-09.html')
+        styles=''.join((ROOT/path).read_text(encoding='utf-8') for path in layers)
+        markup="""<main class="wrap">
+          <section id="studentJournalPage">
+            <div class="diary-study-flow">
+              <section class="diary-reading-section">Reader</section>
+              <section class="diary-shadowing-section">Shadowing</section>
+            </div>
+          </section>
+          <section id="myLessons">
+            <div class="notes-layout">
+              <div class="card" id="vocabCard">Vocabulary</div>
+              <div class="card" id="scrapCard">Scrap</div>
+            </div>
+            <div class="learning-practice read-inline">Read Aloud</div>
+            <div class="learning-practice shadow-inline">Shadowing</div>
+            <div class="learning-feedback">Feedback</div>
+            <div class="list-filters">Filters</div>
+          </section>
+          <section id="student" class="hidden">Hidden page</section>
+        </main>"""
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                for width,gap in ((1280,'10px'),(390,'8px')):
+                    page=browser.new_page(viewport={'width':width,'height':800})
+                    page.set_content(styles+markup)
+                    def prop(selector,name):
+                        return page.locator(selector).evaluate('(e,n)=>getComputedStyle(e)[n]',name)
+                    expect(page.locator('#student')).to_be_hidden()
+                    self.assertEqual(prop('.diary-study-flow','gap'),gap)
+                    self.assertEqual(prop('.diary-reading-section','backgroundColor'),'rgb(243, 246, 240)')
+                    self.assertEqual(prop('.diary-shadowing-section','backgroundColor'),'rgb(246, 243, 250)')
+                    for selector in ('.diary-reading-section','.diary-shadowing-section','.read-inline','.shadow-inline','.list-filters'):
+                        self.assertEqual(prop(selector,'borderTopStyle'),'solid')
+                    self.assertEqual(prop('.learning-feedback','backgroundColor'),'rgb(243, 246, 240)')
+                    self.assertEqual(prop('.list-filters','backgroundColor'),'rgb(246, 243, 250)')
+                    page.close()
+            finally:
+                browser.close()
+
     def test_unavailable_azure_uses_device_without_sending_diary(self):
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
