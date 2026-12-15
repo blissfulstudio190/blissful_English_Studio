@@ -403,7 +403,15 @@ function renderBankOrderReceived(){
   const checking=bankOrderManualBusy&&bankOrderCheckNotice?.owner===student?.id&&bankOrderCheckNotice?.id===order.id;
   const checkButton=button(checking?'입금 확인 중…':canConfirm?'입금 완료':'입금 상태 확인', (canConfirm?'primary':'secondary')+' compact-action bank-received-refresh',()=>checkBankOrderPayment(order));
   checkButton.disabled=bankOrderManualBusy;card.append(checkButton);
-  if(Number(order.bank_auto)===1){const autoNotice=make('p','tiny bank-received-auto-note','입금이 확인되면 이 화면이 자동으로 갱신됩니다. 새로고침하지 않으셔도 됩니다.');card.append(autoNotice);}
+  if(Number(order.bank_auto)===1){
+   const live=make('div','bank-received-live'),dots=make('span','bank-received-dots');
+   dots.setAttribute('aria-hidden','true');for(let i=0;i<3;i++)dots.append(make('span',''));
+   const active=!late&&bankAutoEnabled();
+   if(active)live.append(dots);
+   live.append(make('span','',late?'입금 확인 상태를 자동으로 조회합니다.':active?'입금 상태 자동 확인 중':'자동 입금 확인 지연 · 상태 확인 중'));
+   const autoNotice=make('p','tiny bank-received-auto-note','입금이 확인되면 이 화면이 자동으로 갱신됩니다. 새로고침하지 않으셔도 됩니다.');
+   card.append(live,autoNotice);
+  }
   if(bankOrderCheckNotice?.owner===student?.id&&bankOrderCheckNotice?.id===order.id&&bankOrderCheckNotice.text){const feedback=make('p','tiny bank-received-feedback',bankOrderCheckNotice.text);feedback.setAttribute('role','status');card.append(feedback);}
  }
  if(!pending&&bankOrderCheckNotice?.owner===student?.id&&bankOrderCheckNotice?.id===order?.id)bankOrderCheckNotice=null;
