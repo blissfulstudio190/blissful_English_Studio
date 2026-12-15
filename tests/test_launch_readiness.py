@@ -50,6 +50,37 @@ class LaunchReadiness(unittest.TestCase):
     def post(self, client, path, data):
         return client.post(path, json=data, headers={'X-Booking-Request':'1'})
 
+    def test_future_dated_lesson_note_does_not_create_booking_or_pass(self):
+        from datetime import timedelta
+        s=self.studio
+        owner='student_a'
+        day=(s.now().date()+timedelta(days=14)).isoformat()
+        title='Future dated note regression'
+        with s.db() as c:
+            before=tuple(c.execute('SELECT COUNT(*) FROM '+table+' WHERE student_id=?',(owner,)).fetchone()[0] for table in ('bookings','pass_orders'))
+        data={'action':'historical_note','owner':owner,'lesson_date':day,'lesson_start':'10:00','title':title,'text':'Lesson preparation','teacher_private':'Private preparation'}
+        self.assertNotEqual(self.post(self.member('student_b'),'/api/studio/action',data).status_code,200)
+        try:
+            result=self.post(self.teacher(),'/api/studio/action',data)
+            self.assertEqual(result.status_code,200,result.get_data(as_text=True))
+            with s.db() as c:
+                note=next(n for n in s.studio_read(c,'note',owner) if n.get('title')==title)
+                self.assertEqual(note['lesson_date'],day)
+                self.assertTrue(any(n.get('booking')==note['booking'] and n.get('text')=='Private preparation' for n in s.studio_read(c,'teacher_lesson_note',owner)))
+                after=tuple(c.execute('SELECT COUNT(*) FROM '+table+' WHERE student_id=?',(owner,)).fetchone()[0] for table in ('bookings','pass_orders'))
+                self.assertEqual(before,after)
+            items=self.member(owner).get('/api/studio/workspace').json['items']
+            self.assertTrue(any(n.get('title')==title for n in items))
+            self.assertFalse(any(n.get('text')=='Private preparation' for n in items))
+        finally:
+            with s.db() as c:
+                for n in s.studio_read(c,'note',owner):
+                    if n.get('title')==title:
+                        for private in s.studio_read(c,'teacher_lesson_note',owner):
+                            if private.get('booking')==n.get('booking'):
+                                c.execute('DELETE FROM studio_items WHERE id=?',(private['id'],))
+                        c.execute('DELETE FROM studio_items WHERE id=?',(n['id'],))
+
     def test_signup_phone_independent_of_email(self):
         studio=self.studio
         client=studio.app.test_client()
