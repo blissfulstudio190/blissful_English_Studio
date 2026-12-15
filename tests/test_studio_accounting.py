@@ -15,6 +15,9 @@ class AccountingTest(unittest.TestCase):
         CREATE TABLE pass_orders(id TEXT, student_id TEXT,duration INTEGER,quantity INTEGER,remaining REAL,amount INTEGER,status TEXT,created REAL,expires_at REAL,paymentKey TEXT);
         CREATE TABLE pass_refund_events(order_id TEXT,action TEXT,amount INTEGER,created REAL,prior_status TEXT,id INTEGER);
         CREATE TABLE bookings(id TEXT,student_id TEXT,date TEXT,end TEXT,duration INTEGER,status TEXT,pass_order TEXT,pass_allocations TEXT);
+        ALTER TABLE pass_orders ADD COLUMN payment_method TEXT;
+        ALTER TABLE pass_orders ADD COLUMN bank_reference TEXT;
+        CREATE TABLE bank_cash_receipts(status TEXT,cancel_status TEXT);
         INSERT INTO students VALUES ('s','Student');
         """)
     def tearDown(self):
@@ -25,7 +28,7 @@ class AccountingTest(unittest.TestCase):
     def test_money_and_passes(self):
         stamp=self.now.timestamp()
         for key,live in [('live',1),('test',0)]:
-            self.c.execute("INSERT INTO pass_orders VALUES (?,?,?,?,?,?,?,?,?,?)",(key,'s',50,4,2,190000,'paid',stamp-86400,stamp+86400*30,'payment'))
+            self.c.execute("INSERT INTO pass_orders(id,student_id,duration,quantity,remaining,amount,status,created,expires_at,paymentKey) VALUES (?,?,?,?,?,?,?,?,?,?)",(key,'s',50,4,2,190000,'paid',stamp-86400,stamp+86400*30,'payment'))
             self.c.execute("INSERT INTO accounting_payments VALUES (?,?,?,?)",(key,stamp,'Card',live))
         self.c.execute("INSERT INTO bookings VALUES ('b1','s','2026-12-13','10:00',50,'paid','live',NULL)")
         self.c.execute("INSERT INTO bookings VALUES ('b2','s','2026-12-15','10:00',50,'paid','live',NULL)")
@@ -46,3 +49,26 @@ class AccountingTest(unittest.TestCase):
         for patch in (dict(amount=True),dict(vat=1001),dict(day='2026-12-15'),dict(receipt='PHNjcmlwdD4=',receipt_name='x.html')):
             with self.assertRaises(ValueError):
                 a.entry(dict(base,**patch),self.now.date())
+
+    def test_control_metrics_and_payment_exceptions(self):
+        stamp=self.now.timestamp()
+        for oid,amount,live,remaining in [('live',190000,1,2),('demo',190000,0,4),('bank-test',1,1,1)]:
+            self.c.execute("INSERT INTO pass_orders(id,student_id,duration,quantity,remaining,amount,status,created,expires_at,paymentKey) VALUES (?,?,?,?,?,?,?,?,?,?)",(oid,'s',50,4,remaining,amount,'paid',stamp-86400,stamp+86400*3,'ref'))
+            self.c.execute("INSERT INTO accounting_payments VALUES (?,?,?,?)",(oid,stamp,'Card',live))
+        self.c.execute("INSERT INTO bookings VALUES ('b1','s','2026-12-13','10:00',50,'paid','live',NULL)")
+        self.c.execute("INSERT INTO bookings VALUES ('b2','s','2026-12-15','10:00',50,'paid','live',NULL)")
+        self.c.execute("INSERT INTO bank_cash_receipts VALUES ('FAILED','')")
+        self.c.execute("INSERT INTO accounting_payments VALUES ('orphan',?,'Card',1)",(stamp,))
+        r=a.snapshot(self.c,'2026-12-01','2026-12-31',self.now)
+        self.assertEqual(r['totals']['gross'],190000)
+        self.assertEqual(r['totals']['real_test_receipts'],1)
+        self.assertEqual(r['performance']['outstanding_minutes'],150)
+        self.assertEqual(r['performance']['expiring_value'],95000)
+        self.assertEqual(r['performance']['delivered_value_per_hour'],57000)
+        self.assertEqual(r['flow']['2026-12']['receipts'],190000)
+        self.assertEqual(r['attention']['pass_adjustments'],0)
+        self.assertEqual(a.control_exceptions(self.c,self.now)['orphan_payments'],1)
+        self.assertEqual(a.control_exceptions(self.c,self.now)['failed_receipts'],1)
+        cmp=a.monthly_comparison(self.c,'2026-12',self.now,r)
+        self.assertEqual((cmp['start'],cmp['end']),('2026-11-01','2026-11-14'))
+        self.assertTrue(cmp['partial'])
