@@ -31,7 +31,7 @@ function postEditorSnapshot(e){return JSON.stringify([Array.from(e.form.elements
 function markPostEditorClean(id){const e=postEditors[id];if(e)e.baseline=postEditorSnapshot(e)}
 function postEditorDirty(id){const e=postEditors[id];return !!e&&e.baseline!==postEditorSnapshot(e)}
 function canReplacePostEditor(id){const e=postEditors[id];if(!e||!canManagePosts())return true;if(e.saving)return false;return !postEditorDirty(id)||confirm('저장하지 않은 게시글 변경사항을 버릴까요?')}
-function preservePostEditor(id){const e=postEditors[id];if(e?.card){restorePostEditor(id);if(canManagePosts())e.el.open=true}}
+function preservePostEditor(id){const e=postEditors[id];if(!e)return;if(!canManagePosts()){if(e.card||e.el.open||postEditorDirty(id)){if(id==='inlineBoardEditor')resetBoardEditor();else dailyAdminReset()}return}if(e.card){restorePostEditor(id);e.el.open=true}}
 function allowCommunityNavigation(){for(const id of Object.keys(postEditors))if(!canReplacePostEditor(id))return false;for(const id of Object.keys(postEditors)){if(postEditorDirty(id)||postEditors[id].card||postEditors[id].el.open){if(id==='inlineBoardEditor')resetBoardEditor();else dailyAdminReset()}}return true}
 window.addEventListener('beforeunload',event=>{if(canManagePosts()&&Object.keys(postEditors).some(id=>postEditors[id].saving||postEditorDirty(id))){event.preventDefault();event.returnValue=''}});
 
