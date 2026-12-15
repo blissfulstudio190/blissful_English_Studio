@@ -61,11 +61,12 @@ class DiaryTests(unittest.TestCase):
             self.assertEqual(c.execute('SELECT COUNT(*) FROM private_diary').fetchone()[0],0)
 
     def test_validation_and_disabled_ai(self):
-        for text in ('', 'x'*1201, None):
+        for text in ('', 'x'*2001, None):
             self.assertEqual(self.post(action='save',original=text).status_code,400)
         for day in ('2026-02-30','2026-12-16'):
             self.assertEqual(self.post(action='save',day=day,original='Test').status_code,400)
         self.assertEqual(self.post(action='save',original='Hello').status_code,200)
+        self.assertEqual(self.post(action='save',original='x'*2000).status_code,200)
         self.assertFalse(self.get().json['ai_enabled'])
         self.assertEqual(self.post(action='correct',consent=True).status_code,503)
 
@@ -97,13 +98,17 @@ class DiaryTests(unittest.TestCase):
             {'type':'output_text','text':json.dumps({'corrected':'Hello.','feedback':'OK'})}]}]}
         with patch.dict(os.environ, {'DIARY_AI_APPROVED':'1','OPENAI_API_KEY':'test-key'}):
             with patch('studio_diary.urlopen', side_effect=lambda *a, **k: BytesIO(json.dumps(result).encode())) as send:
-                for day in ('2026-12-12','2026-12-13','2026-12-14'):
-                    self.assertEqual(self.post(action='save',day=day,original='Hello').status_code,200)
+                for n in range(1,11):
+                    day=f'2026-12-{n:02d}'
+                    self.assertEqual(self.post(action='save',day=day,original=f'Hello {n}').status_code,200)
                     self.assertEqual(self.post(action='correct',day=day,consent=True).status_code,200)
                 self.post(action='save',original='Hello again')
-                self.assertEqual(self.post(action='correct',consent=True).status_code,429)
-                self.assertEqual(send.call_count,3)
-                self.assertEqual(self.post(action='correct',day='2026-12-12',consent=True).status_code,200)
+                blocked=self.post(action='correct',consent=True)
+                self.assertEqual(blocked.status_code,429)
+                self.assertEqual(blocked.json['code'],'diary_personal_limit')
+                self.assertEqual(send.call_count,10)
+                self.assertEqual(self.post(action='correct',day='2026-12-01',consent=True).status_code,200)
+                self.assertEqual(send.call_count,10)
             self.post('bob',action='save',original='Hi')
             with patch('studio_diary.urlopen',side_effect=OSError('offline')):
                 self.assertEqual(self.post('bob',action='correct',consent=True).status_code,502)
@@ -132,10 +137,37 @@ class DiaryTests(unittest.TestCase):
             self.assertEqual(self.get().json['items'][0]['corrected'],'Nice to meet you.')
             self.post('bob',action='save',original='Hello')
             with self.db() as c:
-                c.execute('UPDATE diary_ai_failed_calls SET uses=89')
+                c.execute('UPDATE diary_ai_failed_calls SET uses=199')
             with patch('studio_diary.urlopen') as send:
-                self.assertEqual(self.post('bob',action='correct',consent=True).status_code,429)
+                blocked=self.post('bob',action='correct',consent=True)
+                self.assertEqual(blocked.status_code,429)
+                self.assertEqual(blocked.json['code'],'diary_studio_limit')
                 send.assert_not_called()
+
+    def test_saved_correction_reuse_is_private_and_survives_edits(self):
+        original='I has a book.'
+        result={'status':'completed','output':[{'type':'message','content':[
+            {'type':'output_text','text':json.dumps({'corrected':'I have a book.','feedback':'Use have.'})}]}]}
+        with patch.dict(os.environ, {'DIARY_AI_APPROVED':'1','OPENAI_API_KEY':'test-key'}):
+            with patch('studio_diary.urlopen', side_effect=lambda *a, **k: BytesIO(json.dumps(result).encode())) as send:
+                self.post(action='save',original=original)
+                self.assertEqual(self.post(action='correct',consent=True).status_code,200)
+                self.assertEqual(self.get().json['items'][0]['feedback'],'Use have.')
+                self.post(action='save',original='A different sentence.')
+                self.assertEqual(self.get().json['items'][0]['corrected'],'')
+                restored=self.post(action='save',original=original).json['item']
+                self.assertEqual(restored['corrected'],'I have a book.')
+                self.assertEqual(restored['feedback'],'Use have.')
+                copied=self.post(action='save',day='2026-12-14',original=original).json['item']
+                self.assertEqual(copied['corrected'],'I have a book.')
+                self.assertEqual(send.call_count,1)
+                self.assertEqual(self.post('bob',action='save',original=original).json['item']['corrected'],'')
+                self.post(action='delete')
+                self.post(action='delete',day='2026-12-14')
+                self.assertEqual(self.post(action='save',original=original).json['item']['corrected'],'')
+                with self.db() as c:
+                    self.assertEqual(c.execute("SELECT COUNT(*) FROM diary_correction_cache WHERE owner='alice'").fetchone()[0],0)
+                    self.assertEqual(c.execute("SELECT uses FROM diary_ai_usage WHERE owner='alice'").fetchone()[0],1)
 
     def test_daily_topics_teacher_only_scheduling_and_approval(self):
         student_headers={'X-Test-Member':'alice'}
