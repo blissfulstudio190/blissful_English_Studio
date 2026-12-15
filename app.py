@@ -1060,6 +1060,32 @@ def claim_verified_phone(c, ident, phone, name, email):
     c.execute('UPDATE students SET phone=?,phone_verified=1 WHERE id=?',(phone,ident))
     c.execute('DELETE FROM trial_sms_challenges WHERE id=?',((session.get('trial_challenge') or {}).get('id'),))
 
+@app.post('/api/student/signup-phone-verify')
+def signup_phone_verify():
+    # Verify without consuming the challenge. Registration rechecks and consumes it
+    # in the same transaction that creates the account and claims the verified phone.
+    if auth() or review_request() or session.get('student_id'):
+        return error('회원가입 화면에서 이용해 주세요.',403)
+    if throttled('signup_phone_verify'):
+        return error('잠시 후 다시 시도해 주세요.',429)
+    try:
+        x=body(); phone=trial_phone(x.get('phone',''))
+        if x.get('consent') is not True or x.get('policy_version')!=POLICY_VERSION:
+            return error('최신 개인정보 처리방침과 이용약관에 동의해 주세요.',403)
+        with db() as c:
+            c.execute('BEGIN IMMEDIATE')
+            grant=signup_grant(c)
+            if not grant:
+                return error('먼저 이메일 인증을 완료해 주세요.',403)
+            problem=verify_link_code(c,x,phone,'signup',grant['digest'])
+            if problem:
+                return error(problem,403)
+            row=c.execute('SELECT expires FROM trial_sms_challenges WHERE id=?',
+                          ((session.get('trial_challenge') or {}).get('id'),)).fetchone()
+            return jsonify(verified=True,expires_in=max(0,math.floor(row['expires']-time.time())))
+    except (ValueError,TypeError):
+        return error('한국 휴대폰 번호(010)를 확인해 주세요.')
+
 @app.post('/api/student/phone-verify')
 def member_phone_verify():
     if throttled('member_phone_verify'): return error('잠시 후 다시 시도해 주세요.',429)
