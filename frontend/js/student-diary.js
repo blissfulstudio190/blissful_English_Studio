@@ -4,7 +4,14 @@
  entry.type='button';entry.className='secondary compact-action hidden';entry.hidden=true;entry.textContent='My Diary';
  const reader=document.getElementById('studentReaderOpen');
  if(!reader)return;
- reader.after(entry);
+ const journeyTab=document.getElementById('journeyTab'),lessonTabs=document.getElementById('myLessonTabs');
+ if(journeyTab&&lessonTabs){
+  entry.id='todayBlessingOpen';entry.className='hidden';entry.setAttribute('aria-haspopup','dialog');
+  const art=document.createElementNS('http://www.w3.org/2000/svg','svg');art.setAttribute('viewBox','0 0 24 24');art.setAttribute('aria-hidden','true');art.setAttribute('fill','none');art.setAttribute('stroke','currentColor');art.setAttribute('stroke-width','1.6');art.setAttribute('stroke-linecap','round');art.setAttribute('stroke-linejoin','round');
+  const sprout=document.createElementNS('http://www.w3.org/2000/svg','path');sprout.setAttribute('d','M12 21V11M12 14C5 14 3 10 3 5c6 0 9 3 9 9Zm0-3c0-5 3-8 9-8 0 5-3 8-9 8Z');art.append(sprout);
+  const label=document.createElement('span');label.textContent="Today's Blessing";entry.replaceChildren(art,label);
+  journeyTab.after(entry);
+ }else reader.after(entry);
  const eligible=()=>!local&&qaIdentity().startsWith('student:')&&!student?.guest_trial&&!config.review;
  const dialog=document.createElement('dialog');dialog.setAttribute('aria-label','My Diary');dialog.style.width='min(620px, 94vw)';
  document.body.append(dialog);
@@ -15,7 +22,7 @@
  function clear(){epoch++;stop();dialog.replaceChildren();items=[];dirty=false}
  function current(e){return e===epoch&&dialog.open&&eligible()&&identity===qaIdentity()}
  async function call(data){const r=await fetch('/api/student/diary',{cache:'no-store',...(data?{method:'POST',headers:{'Content-Type':'application/json','X-Booking-Request':'1'},body:JSON.stringify(data)}:{})});const j=await r.json();if(!r.ok)throw Error(j.error||'일기를 불러오지 못했습니다.');return j}
- function sync(){const valid=eligible();entry.hidden=!valid;entry.classList.toggle('hidden',!valid);if(dialog.open&&(!valid||identity!==qaIdentity()||currentStudioView!=='myLessons'))dialog.close()}
+ function sync(){const valid=eligible();entry.hidden=!valid;entry.classList.toggle('hidden',!valid);if(journeyTab&&lessonTabs)lessonTabs.classList.toggle('has-blessing-shortcut',valid);if(dialog.open&&(!valid||identity!==qaIdentity()||currentStudioView!=='myLessons'))dialog.close()}
  const observer=new MutationObserver(sync);observer.observe(reader,{attributes:true,attributeFilter:['hidden','class']});
  const learning=document.getElementById('myLessons');if(learning)observer.observe(learning,{attributes:true,attributeFilter:['class','hidden']});
  dialog.addEventListener('close',()=>{if(!dialog.open){epoch++;dialog.replaceChildren();items=[];dirty=false}});
@@ -100,6 +107,8 @@
  dialog.classList.add('diary-compact-dialog');
  const topicEditor=document.querySelector('dialog[aria-label="7 Days Beatitudes"]');if(topicEditor)topicEditor.classList.add('diary-compact-dialog');
  const compactStyle=node('style',`
+ #myLessonTabs.has-blessing-shortcut:not(.hidden){grid-template-columns:repeat(5,minmax(0,1fr))!important}
+ @media(max-width:600px){#myLessonTabs.has-blessing-shortcut:not(.hidden){grid-template-columns:repeat(3,minmax(0,1fr))!important}}
  .diary-compact-dialog{padding:14px;max-height:90dvh}
  .diary-compact-dialog h2,.diary-compact-dialog h3,.diary-compact-dialog p{margin:4px 0 6px}
  .diary-compact-dialog .card,.diary-compact-dialog .learning-passage,.diary-compact-dialog .learning-feedback{padding:10px;margin:6px 0}
