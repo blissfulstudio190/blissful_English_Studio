@@ -642,7 +642,7 @@ class LaunchReadiness(unittest.TestCase):
                 self.assertEqual(self.post(other,'/api/student/bank-order/depositor',edit).status_code,404)
                 self.assertEqual(self.post(student,'/api/student/bank-order/depositor',edit).status_code,200)
                 self.assertEqual(self.bank_relay([self.bank_deposit(ident,'Test one won',1)]).json['issued'],0)
-                deposit=self.bank_deposit(ident,'Corrected one won',1)
+                deposit=self.bank_deposit(ident,'CORRECTED ONE WON',1)
                 self.assertEqual(self.bank_relay([deposit]).json['issued'],1)
                 self.assertEqual(self.bank_relay([deposit]).json['issued'],0)
                 with s.db() as c:
@@ -703,7 +703,7 @@ class LaunchReadiness(unittest.TestCase):
                 self.assertEqual(self.post(member,'/api/passes/purchase',payload).json['id'],ids[1])
                 self.assertEqual(self.post(self.member('student_b'),'/api/passes/purchase',payload).status_code,409)
                 self.assertEqual(self.bank_relay([dep1]).json['issued'],0)
-                dep2=self.bank_deposit(ids[1],payload['depositor'],100000)
+                dep2=self.bank_deposit(ids[1],payload['depositor'].upper(),100000)
                 self.assertEqual(self.bank_relay([dep1,dep2]).json['issued'],1)
                 self.assertEqual(self.bank_relay([dep1,dep2]).json['issued'],0)
                 with s.db() as c:

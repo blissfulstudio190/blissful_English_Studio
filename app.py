@@ -78,8 +78,33 @@ def bank_auto_enabled():
 def bank_test_allowed(c,owner):
     return bool(c.execute('SELECT 1 FROM bankapi_test_members WHERE owner=? AND enabled=1',(owner,)).fetchone())
 
-def bank_match_name(value):
+def bank_display_name(value):
     return unicodedata.normalize('NFKC',value or '').strip()
+
+def bank_match_name(value):
+    # ASCII English case only; preserve Korean, punctuation and internal spaces.
+    return bank_display_name(value).translate(str.maketrans('ABCDEFGHIJKLMNOPQRSTUVWXYZ','abcdefghijklmnopqrstuvwxyz'))
+
+def bank_name_keys(value,token):
+    display=bank_display_name(value)
+    normalized=bank_match_name(display)
+    sign=lambda name: hmac.new(token.encode(),name.encode(),hashlib.sha256).hexdigest()
+    canonical='ci:'+sign('ci:'+normalized)
+    # Old private relays send only the exact-case digest. Bounded compatibility
+    # for short bank remitter names; never expand arbitrarily long names.
+    complete=sum('a'<=ch<='z' for ch in normalized)<=12
+    variants=[normalized] if complete else [display,normalized,normalized.translate(str.maketrans('abcdefghijklmnopqrstuvwxyz','ABCDEFGHIJKLMNOPQRSTUVWXYZ'))]
+    if complete:
+        variants=['']
+        for ch in normalized:
+            variants=[v+letter for v in variants for letter in ((ch,ch.upper()) if 'a'<=ch<='z' else (ch,))]
+    return canonical,{sign(v) for v in variants},complete
+
+def bank_history_matches(history,keys):
+    canonical,legacy,complete=keys
+    # Pre-upgrade history contains irreversible exact-case hashes. For longer
+    # names we cannot prove noncollision; reserve ambiguity instead of issuing.
+    return canonical in history or bool(legacy.intersection(history)) or (not complete and any(not d.startswith('ci:') for d in history))
 
 def bank_confirmed_predecessor(row,owner,created):
     # Only a reconciled live payment belonging to this student can be retired
@@ -2212,7 +2237,7 @@ def student_bank_order_depositor():
         return error('정식 운영 주문에서만 수정할 수 있습니다.',403)
     x=body(); ident=x.get('id'); raw=x.get('depositor')
     if not isinstance(ident,str) or not isinstance(raw,str): return error('입금자명을 입력해 주세요.')
-    name=bank_match_name(raw)
+    name=bank_display_name(raw)
     if not 1<=len(name)<=60 or any(unicodedata.category(ch).startswith('C') for ch in name):
         return error('입금자명을 확인해 주세요.')
     token=os.environ.get('BANKAPI_RELAY_TOKEN','').strip()
@@ -2225,17 +2250,22 @@ def student_bank_order_depositor():
         if not order: return error('주문을 찾을 수 없습니다.',404)
         if order['status']!='bank_pending' or order['bank_auto']!=1 or time.time()>order['created']+86400:
             return error('입금 확인 대기 중인 24시간 이내 주문만 수정할 수 있습니다.',409)
-        old=bank_match_name(order['bank_depositor'])
+        old=bank_display_name(order['bank_depositor'])
         if old==name: return jsonify(ok=True,depositor=name)
-        digest=hmac.new(token.encode(),name.encode(),hashlib.sha256).hexdigest()
+        if bank_match_name(old)==bank_match_name(name):
+            c.execute("UPDATE pass_orders SET bank_depositor=? WHERE id=? AND status='bank_pending'",(name,ident))
+            c.commit()
+            return jsonify(ok=True,depositor=name)
+        keys=bank_name_keys(name,token)
         for prior in c.execute("SELECT p.*,a.paid_at,a.live AS paid_live FROM pass_orders p LEFT JOIN accounting_payments a ON a.order_id=p.id WHERE p.id<>? AND p.payment_method='bank' AND p.amount=? AND (p.status='bank_pending' OR p.created>=?)",(ident,order['amount'],time.time()-86400)):
-            current_match=bank_match_name(prior['bank_depositor'])==name
-            historical_match=c.execute('SELECT 1 FROM bankapi_prior_names WHERE order_id=? AND digest=?',(prior['id'],digest)).fetchone()
+            current_match=bank_match_name(prior['bank_depositor'])==bank_match_name(name)
+            history={r[0] for r in c.execute('SELECT digest FROM bankapi_prior_names WHERE order_id=?',(prior['id'],))}
+            historical_match=bank_history_matches(history,keys)
             if current_match and bank_confirmed_predecessor(prior,account['id'],order['created']): continue
             if current_match or historical_match:
                 return error('입금 확인이 겹칠 수 있는 다른 주문이 있습니다. 고객센터에 문의해 주세요.',409)
         if old:
-            c.execute('INSERT OR IGNORE INTO bankapi_prior_names VALUES(?,?)',(ident,hmac.new(token.encode(),old.encode(),hashlib.sha256).hexdigest()))
+            c.execute('INSERT OR IGNORE INTO bankapi_prior_names VALUES(?,?)',(ident,bank_name_keys(old,token)[0]))
         c.execute('UPDATE pass_orders SET bank_depositor=? WHERE id=? AND status=?',(name,ident,'bank_pending'))
         c.commit()
     return jsonify(ok=True,depositor=name)
@@ -2477,7 +2507,7 @@ def purchase():
             if bank:
                 existing_bank=c.execute("SELECT * FROM pass_orders WHERE student_id=? AND status='bank_pending'",(current['id'],)).fetchone()
                 if existing_bank:
-                    if existing_bank['bank_auto']==1 and existing_bank['amount']==amount and existing_bank['duration']==n and existing_bank['quantity']==q and existing_bank['bank_depositor']==depositor:
+                    if existing_bank['bank_auto']==1 and existing_bank['amount']==amount and existing_bank['duration']==n and existing_bank['quantity']==q and bank_match_name(existing_bank['bank_depositor'])==bank_match_name(depositor):
                         if cash_receipts_enabled() and 'cash_receipt_type' in x:
                             c.execute("DELETE FROM bank_cash_receipts WHERE order_id=? AND status='waiting_payment'",(existing_bank['id'],))
                             cash_receipts.remember(c,existing_bank['id'],receipt_choice)
@@ -2487,10 +2517,11 @@ def purchase():
             if bank and bank_auto_enabled():
                 # A completed, verified payment for this member does not block a
                 # new order. Unresolved/cross-member collisions still fail closed.
-                digest=hmac.new(os.environ.get('BANKAPI_RELAY_TOKEN','').strip().encode(),bank_match_name(depositor).encode(),hashlib.sha256).hexdigest()
+                keys=bank_name_keys(depositor,os.environ.get('BANKAPI_RELAY_TOKEN','').strip())
                 for prior in c.execute("SELECT p.*,a.paid_at,a.live AS paid_live FROM pass_orders p LEFT JOIN accounting_payments a ON a.order_id=p.id WHERE p.payment_method='bank' AND p.amount=? AND (p.status='bank_pending' OR p.created>=?)",(amount,time.time()-86400)):
                     current_match=bank_match_name(prior['bank_depositor'])==bank_match_name(depositor)
-                    historical_match=c.execute('SELECT 1 FROM bankapi_prior_names WHERE order_id=? AND digest=?',(prior['id'],digest)).fetchone()
+                    history={r[0] for r in c.execute('SELECT digest FROM bankapi_prior_names WHERE order_id=?',(prior['id'],))}
+                    historical_match=bank_history_matches(history,keys)
                     if current_match and bank_confirmed_predecessor(prior,current['id'],time.time()): continue
                     if current_match or historical_match:
                         return error('입금 확인이 겹칠 수 있는 다른 주문이 있습니다. 고객센터에 문의해 주세요.',409)
@@ -2779,10 +2810,12 @@ def bankapi_preview():
         for item in entries:
             if not isinstance(item,dict): raise ValueError()
             ref=item.get('reference'); name=item.get('name_digest'); amount=item.get('amount'); stamp=item.get('timestamp')
+            ci=item.get('name_digest_ci')
+            if ci is not None and (not isinstance(ci,str) or not re.fullmatch(r'[0-9a-f]{64}',ci)): raise ValueError()
             if not isinstance(ref,str) or not re.fullmatch(r'[0-9a-f]{64}',ref): raise ValueError()
             if not isinstance(name,str) or not re.fullmatch(r'[0-9a-f]{64}',name): raise ValueError()
             if type(amount) is not int or amount<=0 or type(stamp) is not int or stamp>current+5 or stamp<current-8*86400: raise ValueError()
-            txs.append((ref,name,amount,stamp))
+            txs.append((ref,name,amount,stamp,'ci:'+ci if ci is not None else None))
         if len({t[0] for t in txs})!=len(txs): raise ValueError()
     except (ValueError,TypeError):
         return error('Invalid batch.',400)
@@ -2796,18 +2829,32 @@ def bankapi_preview():
         prior_names=defaultdict(set)
         for prior in c.execute('SELECT n.order_id,n.digest FROM bankapi_prior_names n JOIN pass_orders p ON p.id=n.order_id WHERE p.created>=?',(current-9*86400,)):
             prior_names[prior['order_id']].add(prior['digest'])
-        by_order=defaultdict(list); by_tx=defaultdict(list)
+        by_order=defaultdict(list); by_tx=defaultdict(set)
+        eligible=defaultdict(list); matching_keys=defaultdict(list); key_cache={}
         for row in orders:
-            name=bank_match_name(row['bank_depositor'])
-            if not name: continue
-            digest=hmac.new(token.encode(),name.encode(),hashlib.sha256).hexdigest()
-            for ref,nd,amount,stamp in txs:
-                if ref not in used and amount==row['amount'] and row['created']<stamp<=row['created']+86400:
-                    if hmac.compare_digest(nd,digest):
-                        by_order[row['id']].append((ref,stamp)); by_tx[ref].append(row['id'])
-                    elif nd in prior_names[row['id']]:
-                        # An earlier remitter name reserves ambiguity, but never authorizes payment.
-                        by_tx[ref].append(row['id'])
+            display=bank_display_name(row['bank_depositor'])
+            if not display: continue
+            relevant=[t for t in txs if t[0] not in used and t[2]==row['amount'] and row['created']<t[3]<=row['created']+86400]
+            if not relevant: continue
+            if display not in key_cache: key_cache[display]=bank_name_keys(display,token)
+            keys=key_cache[display]
+            canonical,legacy,_=keys
+            for ref,nd,amount,stamp,ci in relevant:
+                eligible[ref].append((row,keys))
+                if nd in legacy or (ci is not None and hmac.compare_digest(ci,canonical)):
+                    by_order[row['id']].append((ref,stamp)); by_tx[ref].add(row['id'])
+                    matching_keys[ref].append((row['id'],keys))
+                elif nd in prior_names[row['id']] or (ci is not None and ci in prior_names[row['id']]):
+                    # Earlier names reserve ambiguity, but never authorize payment.
+                    by_tx[ref].add(row['id'])
+        # In the legacy relay mode a case variant can match a different order's
+        # old digest or a long name not directly matched above. Reserve both.
+        for ref,matches in matching_keys.items():
+            for owner,keys in matches:
+                for other,other_keys in eligible[ref]:
+                    oid=other['id']
+                    if oid!=owner and (keys[0]==other_keys[0] or bank_history_matches(prior_names[oid],keys)):
+                        by_tx[ref].add(oid)
         candidates=0
         orders_by_id={row['id']:row for row in orders}
         for row in orders:

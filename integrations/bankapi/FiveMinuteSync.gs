@@ -73,7 +73,7 @@ function previewBankDeposits() {
       const stamp = Date.parse(d.slice(0,4)+"-"+d.slice(4,6)+"-"+d.slice(6,8)+"T"+t+"+09:00")/1000;
       if (!Number.isSafeInteger(stamp) || stamp > Math.floor(Date.now()/1000)+5) continue;
       deposits.push({reference:digest(JSON.stringify([account,d,t,tx.amount,tx.balance])),
-        name_digest:digest(name), amount:tx.amount, timestamp:stamp});
+        name_digest:digest(name), name_digest_ci:digest("ci:"+name.replace(/[A-Z]/g,c=>c.toLowerCase())), amount:tx.amount, timestamp:stamp});
     }
     if (deposits.length > 1000 || new Set(deposits.map(x=>x.reference)).size !== deposits.length)
       throw new Error("Invalid or ambiguous transaction batch.");
