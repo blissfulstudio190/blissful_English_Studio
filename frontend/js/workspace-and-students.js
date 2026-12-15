@@ -178,7 +178,8 @@ function selectMyLessonTab(tab,focus=false){if(tab!=='vocab')suspendInlineStudy(
  syncMobileNav();
 }
 function activateMyLessonTab(tab,focus=false){if(!canViewMyNotes())return;if(tab==='materials'){if(config.review||publicPage)return;openMaterials().catch(e=>$('#studentMaterialsList').textContent=e.message);if(focus)$('#learningInboxOpen').focus();return;}
- if(currentStudioView!=='myLessons')view('myLessons');
+ if(currentStudioView!=='myLessons'){view('myLessons',false,{learningTab:tab,focusTab:focus});return;}
+ if($('#'+(myLessonTabsConfig.find(([key])=>key===tab)?.[1]||'journeyTab')).getAttribute('aria-selected')==='true'){if(focus)selectMyLessonTab(tab,true);return;}
  selectMyLessonTab(tab,focus);
  if(!local&&!publicPage&&currentStudioView==='myLessons'){const u=new URL(location.href);u.searchParams.set('tab',tab);if(u.href!==location.href)history.pushState({},'',u.href)}
  if(tab==='vocab')loadVocabulary().catch(e=>$('#vocabStatus').textContent=e.message);
