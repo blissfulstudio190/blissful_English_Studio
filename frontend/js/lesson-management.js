@@ -146,7 +146,6 @@ const spellingStyle=document.createElement('style');spellingStyle.textContent='.
 for(const form of document.querySelectorAll('form'))if(form.querySelector('.rich-editor'))form.querySelector('.rich-editor').before(spellingHelp.cloneNode(true));
 
 
-
  // A compact list toggle shared by the student and teacher document workspaces.
  for(const [pageId,listClass,showLabel,hideLabel] of [
   ['studentMaterialsPage','student-material-list','자료 목록 보기','자료 목록 접기'],

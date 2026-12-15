@@ -12,7 +12,8 @@ class BrowserDiary(unittest.TestCase):
         import re
         source=(ROOT/'static/index.html').read_text(encoding='utf-8')
         layers=re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',source)
-        self.assertEqual(layers[-1],'frontend/styles/layers-09.html')
+        self.assertEqual(layers[-1],'frontend/styles/readability.html')
+        self.assertIn('frontend/styles/layers-09.html',layers)
         styles=''.join((ROOT/path).read_text(encoding='utf-8') for path in layers)
         markup="""<main class="wrap">
           <section id="studentJournalPage">
@@ -36,7 +37,7 @@ class BrowserDiary(unittest.TestCase):
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:
-                for width,gap in ((1280,'10px'),(390,'8px')):
+                for width,gap in ((1280,'12px'),(390,'10px')):
                     page=browser.new_page(viewport={'width':width,'height':800})
                     page.set_content(styles+markup)
                     def prop(selector,name):
@@ -47,9 +48,41 @@ class BrowserDiary(unittest.TestCase):
                     self.assertEqual(prop('.diary-shadowing-section','backgroundColor'),'rgb(246, 243, 250)')
                     for selector in ('.diary-reading-section','.diary-shadowing-section','.read-inline','.shadow-inline','.list-filters'):
                         self.assertEqual(prop(selector,'borderTopStyle'),'solid')
-                    self.assertEqual(prop('.learning-feedback','backgroundColor'),'rgb(243, 246, 240)')
+                    self.assertEqual(prop('.learning-feedback','backgroundColor'),'rgb(243, 244, 246)')
                     self.assertEqual(prop('.list-filters','backgroundColor'),'rgb(246, 243, 250)')
                     page.close()
+            finally:
+                browser.close()
+
+    def test_shared_error_notification_visible_deduplicated_and_dismissible(self):
+        import re
+        source=(ROOT/'static/index.html').read_text(encoding='utf-8')
+        layers=re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',source)
+        styles=''.join((ROOT/path).read_text(encoding='utf-8') for path in layers)
+        script=(ROOT/'frontend/js/shared-notifications.js').read_text(encoding='utf-8')
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                page=browser.new_page(viewport={'width':390,'height':740})
+                page.set_content(styles+"""<main class="wrap">
+                  <section style="height:1800px"></section>
+                  <p id="testError" role="alert"></p>
+                  <p id="secondError" class="message"></p>
+                  <p id="hiddenError" role="alert" hidden>Hidden private error</p>
+                </main>""")
+                page.add_script_tag(content=script)
+                page.evaluate("""()=>{document.querySelector('#testError').textContent='저장 실패';document.querySelector('#secondError').textContent='저장 실패'}""")
+                toast=page.locator('.studio-visible-error')
+                expect(toast).to_be_visible()
+                expect(toast.locator('.studio-error-text')).to_have_count(1)
+                expect(toast).not_to_contain_text('Hidden private error')
+                self.assertLess(toast.bounding_box()['y'],100)
+                toast.get_by_role('button',name='오류 알림 닫기').click()
+                expect(toast).to_be_hidden()
+                page.evaluate("document.querySelector('#testError').textContent='연결 실패'")
+                expect(toast).to_contain_text('연결 실패')
+                page.evaluate("document.querySelector('#testError').textContent=''")
+                expect(toast).to_be_hidden()
             finally:
                 browser.close()
 
@@ -70,6 +103,8 @@ class BrowserDiary(unittest.TestCase):
                     page.add_script_tag(content="""let local=false,student={id:'alice'},config={review:false},currentStudioView='sevenBeatitudes';
                     const qaIdentity=()=> 'student:alice'; const view=()=>{};
                     window.fetch=async()=>({ok:true,json:async()=>({items:[],has_more:false})});""")
+                    transport=(ROOT/'frontend/js/booking-and-account.js').read_text()
+                    page.add_script_tag(content=transport[transport.index('async function studioJsonRequest('):transport.index('function button(')])
                     page.add_script_tag(content=(ROOT/'frontend/js/student-diary.js').read_text())
                     toolbar=page.locator('.beatitudes-filter-toolbar')
                     expect(toolbar).to_have_count(1)
@@ -199,6 +234,9 @@ class BrowserDiary(unittest.TestCase):
                 page.add_script_tag(content=bands)
                 rich=(ROOT/'frontend/js/rich-text.js').read_text()
                 page.add_script_tag(content=rich[rich.index('const richFonts='):rich.index('function renderRich(')])
+                page.add_script_tag(content=rich[rich.index('const richSizes='):rich.index('function richValue(')])
+                transport=(ROOT/'frontend/js/booking-and-account.js').read_text()
+                page.add_script_tag(content=transport[transport.index('async function studioJsonRequest('):transport.index('function button(')])
                 page.add_script_tag(content=(ROOT/'frontend/js/student-diary.js').read_text())
                 page.get_by_role('button',name='My Journal',exact=True).click()
                 expect(page.locator('section#studentJournalPage')).to_be_visible()
