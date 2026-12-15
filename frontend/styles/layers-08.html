@@ -962,15 +962,21 @@ main input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=co
 <style id="studio-ui-readability">
 /* Shared readability tokens. Keep existing component geometry and semantic status colors. */
 :root{--ink:#1f2937;--muted:#4b5563;--studio-ui-label:#374151;--studio-ui-muted:#4b5563}
-html{font-size:16px}
-body{font-size:16px;line-height:1.6}
+html{font-size:16px;text-rendering:optimizeLegibility}
+*,*::before,*::after{box-sizing:border-box}
+body{font-size:16px;line-height:1.65;color:var(--ink)}
 body :is(h1,.brand,.teacher-name):not(:is(.rich-editor *,.rich-render *,.diary-rich-editor *)){--studio-font:var(--studio-display-font)}
-body :is(h2,h3,.card-title):not(:is(.rich-editor *,.rich-render *,.diary-rich-editor *)){--studio-font:var(--studio-ui-font);font-family:var(--studio-ui-font)!important;font-weight:600!important;font-synthesis:weight!important;line-height:1.35;letter-spacing:-.01em}
+body :is(h2,h3,h4,.card-title,.section-title):not(:is(.rich-editor *,.rich-render *,.diary-rich-editor *,.study-certificate *)){--studio-font:var(--studio-ui-font);font-family:var(--studio-ui-font)!important;font-weight:600!important;font-synthesis:weight!important;line-height:1.35;letter-spacing:-.015em}
 body :is(input,textarea,select,button,[role=button],[role=tab]):not(:is(.rich-editor *,.rich-render *,.diary-rich-editor *)){--studio-font:var(--studio-ui-font);font-family:var(--studio-ui-font)!important}
 body :is(button,[role=button],[role=tab],input[type=submit]):not(:is(.rich-editor *,.rich-render *,.diary-rich-editor *,.global-banner,.arrow,.day,.slot,.diary-record-icon)){font-weight:600!important;font-synthesis:weight!important}
 body :is(input,textarea)::placeholder{font-family:var(--studio-ui-font)!important;color:#6b7280;opacity:1}
-body :is(main,dialog) label:not(:is(.diary-color-tool,.rich-editor *,.rich-render *,.diary-rich-editor *)){--studio-font:var(--studio-ui-font);font-weight:600!important;font-synthesis:weight!important;color:var(--studio-ui-label);font-size:14px}
-body :is(.tiny,.sub,.help-text):not(:is(.rich-editor *,.rich-render *,.diary-rich-editor *)){color:var(--studio-ui-muted);font-size:13.5px;line-height:1.55}
+body label:not(:is(.diary-color-tool,.rich-editor *,.rich-render *,.diary-rich-editor *,.study-certificate *)){--studio-font:var(--studio-ui-font);font-weight:600!important;font-synthesis:weight!important;color:#1f2937;font-size:14px;line-height:1.45}
+body label:not(:is(.diary-color-tool,.rich-editor *,.rich-render *,.diary-rich-editor *,.study-certificate *))>span:not([class]){font-weight:inherit!important;font-synthesis:weight!important}
+body :is(.tiny,.sub,.help-text,.empty-state):not(:is(.rich-editor *,.rich-render *,.diary-rich-editor *,.study-certificate *)){color:var(--studio-ui-muted);font-size:13.5px;line-height:1.6}
+body :is(.card-title,.section-title,h2,h3,h4):not(:is(.rich-editor *,.rich-render *,.diary-rich-editor *,.study-certificate *))>span:not([class]),body :is(.primary,.secondary,[role=tab],.nav-item)>span:not([class]){font-weight:inherit!important;font-synthesis:weight!important}
+body :is(.card-title,.section-title,h2,h3,h4):not(:is(.rich-editor *,.rich-render *,.diary-rich-editor *,.study-certificate *)){color:#111827}
+body :is(.reading-body,.note-body,.diary-body):not(:is(.rich-editor *,.rich-render *,.diary-rich-editor *,.study-certificate *)){line-height:1.75;overflow-wrap:anywhere}
+body :is(.reading-body,.note-body,.diary-body,.material-reading-text) >p:not(:is(.rich-editor *,.rich-render *,.diary-rich-editor *)){max-width:72ch}
 body :is(.primary,.secondary):disabled{opacity:.65}
 body :is(.card,.learning-practice) :is(.learning-passage,.learning-feedback,.material-reading-text,.lesson-note-inline){--studio-font:var(--studio-ui-font);line-height:1.65}
 body .material-reading-text{font-size:16px;line-height:1.7}

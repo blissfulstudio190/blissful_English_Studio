@@ -78,7 +78,7 @@ class BrowserSignup(unittest.TestCase):
                     page.set_content(styles+'''
                         <header><nav class="header-nav"><button id="nav" class="link">My Learning</button></nav></header>
                         <main class="wrap"><section id="student"><div class="hero"><h1 id="bookingGreeting">예약하기</h1></div>
-                        <div class="card"><h2 id="cardTitle">수업 선택</h2><p id="mixed">50분 · 50 min</p><label id="fieldLabel">검색<input placeholder="영어 표현"></label><p class="tiny" id="help">안내 문구</p><button id="primary" class="primary">예약하기</button></div></section>
+                        <div class="card"><h2 id="cardTitle"><span id="headingText">수업 선택</span></h2><h4 class="section-title" id="subHeading">학습 기록</h4><p id="mixed">50분 · 50 min</p><label id="fieldLabel"><span id="labelText">검색</span><input placeholder="영어 표현"></label><p class="tiny" id="help">안내 문구</p><p class="empty-state" id="empty">No records yet.</p><button id="primary" class="primary"><span id="buttonText">예약하기</span></button></div></section>
                         <div id="teacherReaderPage"><div class="reader-paper" id="reader">Read this text.</div></div>
                         <div class="rich-editor" contenteditable="true"><span id="authored" style="font-family:Verdana;color:rgb(255,0,0);font-weight:700">50 min</span></div>
                         <div class="diary-rich-editor" contenteditable="true"><span id="journalAuthored" style="font-family:Georgia;font-size:24px"><b>Example</b></span></div>
@@ -92,6 +92,12 @@ class BrowserSignup(unittest.TestCase):
                     self.assertEqual(css('#cardTitle','fontWeight'),'600')
                     self.assertEqual(css('#fieldLabel','fontWeight'),'600')
                     self.assertEqual(css('#help','color'),'rgb(75, 85, 99)')
+                    self.assertEqual(css('#empty','color'),'rgb(75, 85, 99)')
+                    self.assertEqual(css('#subHeading','fontWeight'),'600')
+                    self.assertEqual(css('#headingText','fontWeight'),'600')
+                    self.assertEqual(css('#labelText','fontWeight'),'600')
+                    self.assertEqual(css('#buttonText','fontWeight'),'600')
+                    self.assertEqual(css('#fieldLabel','color'),'rgb(31, 41, 55)')
                     self.assertEqual(page.locator('#mixed').inner_text(),'50분 · 50 min')
                     self.assertTrue(css('#authored','fontFamily').startswith('Verdana'))
                     self.assertEqual(css('#authored','color'),'rgb(255, 0, 0)')
