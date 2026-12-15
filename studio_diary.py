@@ -353,7 +353,8 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
                     c.execute('DELETE FROM diary_sharing WHERE owner=? AND day=?',(owner,day))
                 else:
                     c.execute("""INSERT INTO diary_sharing VALUES(?,?,?,?)
-                        ON CONFLICT(owner,day) DO UPDATE SET visibility=excluded.visibility,shared_at=excluded.shared_at""",
+                        ON CONFLICT(owner,day) DO UPDATE SET visibility=excluded.visibility,
+                        shared_at=CASE WHEN diary_sharing.visibility=excluded.visibility THEN diary_sharing.shared_at ELSE excluded.shared_at END""",
                         (owner,day,visibility,now().isoformat()))
                 c.commit()
                 return reply(ok=True)
@@ -426,7 +427,9 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
             schema(c)
             c.execute('BEGIN IMMEDIATE')
             result=c.execute('UPDATE private_diary SET corrected=?,feedback=? WHERE owner=? AND day=? AND original=?',(corrected,feedback,owner,day,original))
-            c.commit()
             if result.rowcount!=1:
                 return reply(409,error='일기가 변경되었습니다. 다시 시도해 주세요.')
+            c.execute('UPDATE diary_sharing SET shared_at=? WHERE owner=? AND day=?',
+                      (now().isoformat(),owner,day))
+            c.commit()
         return reply(corrected=corrected,feedback=feedback)
