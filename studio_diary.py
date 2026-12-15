@@ -87,6 +87,29 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
             schema(c)
             return reply(topic=topic_for(c,day))
 
+    def diary_display_names(c):
+        # Match names case-insensitively; never expose the full surname or Korean name.
+        from collections import Counter
+        rows=c.execute("SELECT id,english_first_name,english_last_name,english_middle_initial FROM students").fetchall()
+        names={}
+        for row in rows:
+            first=(row['english_first_name'] or '').strip()
+            last=(row['english_last_name'] or '').strip()[:1].upper()
+            middle=(row['english_middle_initial'] or '').strip().upper()
+            if first:
+                names[row['id']]=(first,last,middle)
+        first_counts=Counter(first.casefold() for first,last,middle in names.values())
+        base_counts=Counter((first.casefold(),last.casefold()) for first,last,middle in names.values())
+        labels={}
+        for owner,(first,last,middle) in names.items():
+            if first_counts[first.casefold()]==1:
+                labels[owner]=first
+            elif base_counts[(first.casefold(),last.casefold())]==1:
+                labels[owner]=' '.join(x for x in (first,last) if x)
+            else:
+                labels[owner]=' '.join(x for x in (first,middle,last) if x)
+        return labels
+
     @app.get('/api/diary/community')
     def diary_community():
         # Only publish completed corrected text; never expose originals or private feedback.
@@ -97,14 +120,21 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
         member=bool(member_id())
         with db() as c:
             schema(c)
-            rows=c.execute("""SELECT d.day,d.corrected,s.visibility,s.shared_at
+            rows=c.execute("""SELECT d.owner,d.day,d.corrected,s.visibility,s.shared_at,t.topic AS topic_title
                 FROM diary_sharing s JOIN private_diary d ON d.owner=s.owner AND d.day=s.day
                 JOIN students u ON u.id=s.owner
+                LEFT JOIN diary_topics t ON t.day=d.day
                 WHERE d.day<=? AND length(trim(d.corrected))>0
                 AND (s.visibility='public' OR (? AND s.visibility='member_only'))
                 ORDER BY s.shared_at DESC,d.day DESC,s.owner LIMIT 21 OFFSET ?""",
                 (today,member,(int(page)-1)*20)).fetchall()
-            return reply(items=[dict(r) for r in rows[:20]],has_more=len(rows)>20,
+            labels=diary_display_names(c)
+            items=[]
+            for row in rows[:20]:
+                item=dict(row)
+                item['display_name']=labels.get(item.pop('owner'),'Student')
+                items.append(item)
+            return reply(items=items,has_more=len(rows)>20,
                          member=member,today=today,topic=topic_for(c,today))
 
     @app.route('/api/admin/diary/topic', methods=['GET','POST'])
