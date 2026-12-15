@@ -220,7 +220,8 @@
  .diary-study-flow:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;gap:12px;width:100%;max-width:460px;margin:3px auto 2px;border-top:0;padding-top:0;box-sizing:border-box}
  .diary-study-flow[hidden]{display:none!important}
  .diary-study-flow section{min-width:0;padding:0;margin:0;overflow-wrap:anywhere}
- .diary-study-flow .diary-shadowing-section{border-left:1px solid #dce3d7;padding-left:12px}
+ .diary-study-flow .diary-shadowing-section{position:relative;border-left:0;padding-left:12px}
+ .diary-study-flow .diary-shadowing-section::before{content:'';position:absolute;left:0;top:2px;width:1px;height:56px;background:#bcc8b5;pointer-events:none}
  .diary-study-flow .diary-speech-compact{min-width:0;width:100%;box-sizing:border-box}
  .diary-study-flow .diary-speech-compact .learning-controls,.diary-study-flow .diary-speech-compact .read-aloud-settings{flex-wrap:wrap;gap:3px!important}
  .diary-study-flow .diary-speech-compact input[type=range]{width:52px!important;max-width:100%}
