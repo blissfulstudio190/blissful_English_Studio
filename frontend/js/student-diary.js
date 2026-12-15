@@ -539,7 +539,6 @@
    #sevenBeatitudesFeed .diary-feed-body {white-space:pre-wrap;line-height:1.6;margin:0 0 8px}
    #sevenBeatitudesFeed .diary-feed-post .diary-comments {border-top:1px solid rgba(120,137,112,.22);padding-top:6px}
    #sevenBeatitudesFeed .diary-feed-post details summary {cursor:pointer}
-   #sevenBeatitudes .hero{padding-block:10px;margin-block:0 6px}
    #sevenBeatitudes .hero h1{margin:0}
    #sevenBeatitudesTopic{padding:10px 12px;margin:6px 0}
    #sevenBeatitudesTopic p,#sevenBeatitudesTopic h3{margin:3px 0}
@@ -571,13 +570,13 @@
    #sevenBeatitudesMore[hidden] {display:none}
    @media(max-width:480px){#sevenBeatitudesFeed{gap:8px}#sevenBeatitudesFeed .diary-feed-post{padding:10px}}
   `);document.head.append(style);
-  const refresh=document.getElementById('sevenBeatitudesRefresh'),filters=refresh.parentElement,dateFilter=node('input');
+  const refresh=document.getElementById('sevenBeatitudesRefresh'),filters=document.getElementById('sevenBeatitudesFilters')||refresh.parentElement,dateFilter=node('input');
   filters.classList.add('beatitudes-filter-toolbar');filters.setAttribute('role','group');filters.setAttribute('aria-label','게시판 날짜 검색 및 새로고침');
   dateFilter.type='date';dateFilter.setAttribute('aria-label','일기 날짜 검색');
   const kstParts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(p=>[p.type,p.value]));dateFilter.max=kstParts.year+'-'+kstParts.month+'-'+kstParts.day;
   const dateLabel=node('label','날짜 검색');dateLabel.append(dateFilter);
   const resetDate=b('전체 보기',()=>{dateFilter.value='';loadCommunity()});
-  filters.replaceChildren(dateLabel,resetDate,refresh);
+  if(filters===refresh.parentElement)filters.replaceChildren(dateLabel,resetDate,refresh);else filters.replaceChildren(dateLabel,resetDate);
   dateFilter.addEventListener('change',()=>loadCommunity());
   const clearFeed=()=>{communityEpoch++;loading=false;pageNumber=1;seenPosts.clear();feed.replaceChildren();topic.replaceChildren();topic.hidden=true;more.hidden=true;status.textContent=''};
   function syncCommunity(){const id=qaIdentity();if(id!==communityIdentity){clearFeed();communityIdentity=id}if(learningCommunityOwner&&(!eligible()||learningCommunityOwner!==id))setLearningContext(false)}
@@ -628,7 +627,7 @@
      heading.append(node('h3',item.topic_title||possessive+' Daily Beatitude'),node('p',possessive+' Daily Beatitude · '+dateLabel,'tiny'));
      const body=node('div','','diary-feed-body');renderIllustrated(body,item.corrected,item.image_url,item.image_position,'일기 사진');card.append(heading,body);addComments(card,item);feed.append(card);
     }
-    if(!feed.children.length)feed.append(node('p',dateFilter.value?'선택한 날짜에 공유된 일기가 없어요.':'아직 공유된 일기가 없어요.','tiny'));
+    if(!feed.children.length)feed.append(node('p',dateFilter.value?'선택한 날짜에 공유된 일기가 없어요.':'아직 공유된 일기가 없어요.','sub'));
     more.hidden=!data.has_more;pageNumber++;status.textContent='';
    }catch(err){if(token===communityEpoch&&identity===qaIdentity())status.textContent=err.message}
    finally{if(token===communityEpoch){loading=false;more.disabled=false}}
