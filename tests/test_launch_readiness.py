@@ -1052,6 +1052,24 @@ class LaunchReadiness(unittest.TestCase):
         with self.studio.db() as c:
             self.assertIsNone(c.execute("SELECT name FROM sqlite_master WHERE name='restore_drill_probe'").fetchone())
 
+    def test_retained_backup_verification_is_read_only(self):
+        s=self.studio
+        folder=Path(self.temp.name)
+        good=folder/'valid-retained-backup.sqlite3'
+        s.database_snapshot(good)
+        original=good.read_bytes()
+        s.verify_retained_backup(good)
+        self.assertEqual(good.read_bytes(),original)
+        damaged=folder/'damaged-retained-backup.sqlite3'
+        damaged.write_bytes(b'invalid backup')
+        with self.assertRaises(s.sqlite3.Error):
+            s.verify_retained_backup(damaged)
+        self.assertEqual(damaged.read_bytes(),b'invalid backup')
+        missing=folder/'missing-retained-backup.sqlite3'
+        with self.assertRaises(ValueError):
+            s.verify_retained_backup(missing)
+        self.assertFalse(missing.exists())
+
     def test_health_probe_is_read_only_and_detects_missing_db(self):
         s=self.studio
         client=s.app.test_client()
