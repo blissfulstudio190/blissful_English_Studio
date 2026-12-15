@@ -1103,6 +1103,60 @@ class LaunchReadiness(unittest.TestCase):
                 self.assertEqual((row['email'],row['focus']),(data['email'],data['focus']))
             self.assertEqual(other.get('/api/student/history').json['records'],[])
 
+    def test_invited_student_workspace_claims_records_after_verified_signup(self):
+        import re
+        from datetime import timedelta
+        s=self.studio
+        isolated=str(Path(self.temp.name)/'invited-student.sqlite3')
+        s.init_schema(isolated)
+        s.init_workspace(isolated)
+        s.install_teacher_notice_triggers(isolated)
+        with patch.multiple(s,DB=isolated,MAIL_READY=True,BASE_URL='https://studio.example.com',PUBLIC=True,STAGING=False,REVIEW_MODE=False,SIGNUP_PHONE_VERIFICATION_REQUIRED=False), patch.object(s,'deliver_email',return_value=True) as mail, patch.object(s,'throttled',return_value=False):
+            teacher=self.teacher()
+            client=s.app.test_client()
+            email='invited@example.com'
+            invite={'name':'Invited learner','email':email,'confirmed':True}
+            self.assertEqual(self.post(client,'/api/admin/account-invitation',invite).status_code,403)
+            sent=self.post(teacher,'/api/admin/account-invitation',invite)
+            self.assertEqual(sent.status_code,200,sent.get_data(as_text=True))
+            owner=sent.json['student_id']
+            roster=teacher.get('/api/studio/workspace').json['students']
+            row=next(r for r in roster if r['id']==owner)
+            self.assertTrue(row['invited_pending'])
+            self.assertEqual(row['email'],email)
+            self.assertEqual(row['invitation_delivery'],'sent')
+            self.assertEqual(client.get('/api/studio/workspace').status_code,401)
+            self.assertEqual(self.post(client,'/api/student/login',{'email':email,'password':'anything'}).status_code,401)
+            self.assertEqual(self.post(teacher,'/api/studio/action',{'action':'profile_note_add','owner':owner,'text':'Teacher private note'}).status_code,200)
+            day=(s.now().date()+timedelta(days=2)).isoformat()
+            times=teacher.get('/api/admin/manual-slots?date='+day+'&duration=25&owner='+owner).json['slots']
+            self.assertTrue(times)
+            booked=self.post(teacher,'/api/studio/action',{'action':'manual','owner':owner,'date':day,'start':times[0],'duration':25,'lesson_mode':'in_person'})
+            self.assertEqual(booked.status_code,200,booked.get_data(as_text=True))
+            with s.db() as c:
+                booking=c.execute('SELECT id,pass_order,amount FROM bookings WHERE student_id=?',(owner,)).fetchone()
+                self.assertIsNone(booking['pass_order'])
+                self.assertEqual(booking['amount'],0)
+                self.assertEqual(c.execute('SELECT COUNT(*) FROM pass_orders WHERE student_id=?',(owner,)).fetchone()[0],0)
+            self.assertEqual(self.post(teacher,'/api/studio/action',{'action':'note','owner':owner,'booking':booking['id'],'text':'Lesson prepared for learner'}).status_code,200)
+            reg={'name':'Registered learner','email':email,'phone':'01000000008','password':'Local-regression7!','birth_date':'1990-01-01','english_first_name':'Jane','english_last_name':'Doe','consent':'on','policy_version':s.POLICY_VERSION}
+            self.assertEqual(self.post(client,'/api/student/register',reg).status_code,403)
+            self.assertEqual(self.post(client,'/api/student/signup-email',{'email':email}).status_code,200)
+            code=re.search(r'이메일 인증번호: ([0-9]{6})',mail.call_args.args[0].get_content()).group(1)
+            self.assertEqual(self.post(client,'/api/student/signup-verify',{'email':email,'code':code}).status_code,200)
+            created=self.post(client,'/api/student/register',reg)
+            self.assertEqual(created.status_code,200,created.get_data(as_text=True))
+            self.assertEqual(created.json['student']['id'],owner)
+            items=client.get('/api/studio/workspace').json
+            self.assertEqual(items['students'],[])
+            self.assertTrue(any(r['kind']=='note' and r['text']=='Lesson prepared for learner' for r in items['items']))
+            self.assertFalse(any(r['kind']=='teacher_profile_note' for r in items['items']))
+            self.assertTrue(any(r['id']==booking['id'] for r in client.get('/api/student/history').json['records']))
+            row=next(r for r in teacher.get('/api/studio/workspace').json['students'] if r['id']==owner)
+            self.assertFalse(row['invited_pending'])
+            self.assertTrue(row['invitation_activated_at'])
+            self.assertEqual(self.post(teacher,'/api/admin/account-invitation',invite).status_code,409)
+
     def test_signup_code_link_purchase_and_booking_flow(self):
         import re
         from datetime import timedelta
