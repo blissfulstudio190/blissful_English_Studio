@@ -45,7 +45,7 @@
   let busy=false;
   const run=async fn=>{if(busy||!current(e))return;busy=true;for(const x of actions.querySelectorAll('button'))x.disabled=true;input.disabled=date.disabled=archive.disabled=visibility.disabled=true;try{await fn()}catch(err){if(current(e))status.textContent=err.message}finally{if(current(e)){busy=false;for(const x of actions.querySelectorAll('button'))x.disabled=false;input.disabled=date.disabled=archive.disabled=visibility.disabled=false;paint()}}};
   const reload=async()=>{const data=await call();if(!current(e))return;items=data.items;enabled=data.ai_enabled;editor(day)};
-  const save=b('저장',()=>run(async()=>{const shared=visibility.value!=='private';if(shared&&!confirm('선택한 공개 범위로 교정된 일기(After Edit)만 공유합니다. 교정 전 원문과 녹음은 공개되지 않아요. 개인정보가 포함되지 않았는지 확인해 주세요. 계속할까요?'))return;await call({action:'save',day,original:input.value,visibility:visibility.value,share_consent:shared});if(!current(e))return;dirty=false;await reload()}),'primary');
+  const save=b('저장',()=>run(async()=>{const shared=visibility.value!=='private';if(shared&&!confirm('선택한 공개 범위로 교정된 일기(After Edit)만 공유합니다. 교정 전 원문과 녹음은 공개되지 않아요. 게시글에는 영어 이름(동명이인인 경우 구분용 이니셜)이 표시됩니다. 개인정보가 포함되지 않았는지 확인해 주세요. 계속할까요?'))return;await call({action:'save',day,original:input.value,visibility:visibility.value,share_consent:shared});if(!current(e))return;dirty=false;await reload()}),'primary');
   const correct=b('AI 교정',()=>{if(!confirm('영어 일기를 OpenAI에 전송하여 교정합니다. 개인정보가 포함된 글은 전송하지 마세요. 동의하시나요?'))return;run(async()=>{await call({action:'correct',day,consent:true});if(current(e))await reload()})});
   const practice=b('Shadowing',()=>{const text=row?.corrected||row?.original;if(!text||dirty)return;clear();dialog.close();openPractice('My Diary · Shadowing · '+day,text,[],false,true,null,null,true)});
   const del=b('삭제',()=>{if(!confirm('이 날짜의 일기를 삭제할까요?'))return;run(async()=>{await call({action:'delete',day});if(!current(e))return;dirty=false;await reload()})});
@@ -96,7 +96,7 @@
     const r=await fetch('/api/diary/community?page='+pageNumber,{cache:'no-store'});if(!r.ok)throw Error('게시판을 불러오지 못했습니다.');const data=await r.json();
     if(token!==communityEpoch||identity!==qaIdentity()||currentStudioView!=='sevenBeatitudes')return;
     if(data.topic){topic.replaceChildren(node('p',"Today's Blessing",'tiny'),node('h3',data.topic.topic));if(data.topic.hint)topic.append(node('p',data.topic.hint,'tiny'));topic.append(node('p',data.topic.example));topic.hidden=false}
-    for(const item of data.items){const card=node('article','','card');card.append(node('p',item.day,'tiny'),node('p',item.corrected,'learning-passage'));card.lastChild.style.whiteSpace='pre-wrap';feed.append(card)}
+    for(const item of data.items){const card=node('article','','card');const name=item.display_name||'Student',possessive=name.endsWith('s')?name+"'":name+"'s";const dateLabel=new Intl.DateTimeFormat('en-US',{month:'long',day:'numeric',year:'numeric',timeZone:'UTC'}).format(new Date(item.day+'T00:00:00Z'));if(item.topic_title)card.append(node('h3',item.topic_title));card.append(node('p',possessive+' Daily Beatitude · '+dateLabel,'tiny'),node('p',item.corrected,'learning-passage'));card.lastChild.style.whiteSpace='pre-wrap';feed.append(card)}
     if(!feed.children.length)feed.append(node('p','아직 공유된 일기가 없어요.','tiny'));
     more.hidden=!data.has_more;pageNumber++;status.textContent='';
    }catch(err){if(token===communityEpoch&&identity===qaIdentity())status.textContent=err.message}
