@@ -90,6 +90,7 @@ class BrowserDiary(unittest.TestCase):
                 page.add_script_tag(content="""
                     let local=false, student={id:'alice'},config={review:false},currentStudioView='myLessons';
                     let owner='student:alice',items=[],practiceCalls=[],requests=[];
+                    function view(id){if(currentStudioView==='studentJournalPage'&&id!==currentStudioView&&window.studentJournal?.beforeLeave(()=>view(id)))return;if(currentStudioView==='studentJournalPage'&&id!==currentStudioView)window.studentJournal?.close();currentStudioView=id;document.getElementById('myLessons').classList.toggle('hidden',id!=='myLessons');const journal=document.getElementById('studentJournalPage');journal?.classList.toggle('hidden',id!=='studentJournalPage');if(id==='studentJournalPage')window.studentJournal?.open()}
                     const qaIdentity=()=>owner;
                     const openPractice=(...args)=>{practiceCalls.push(args);args[5].append(document.createTextNode('Shadowing controls'))};
                     const openReadAloud=(title,text,parent)=>{parent.append(document.createTextNode('Reader controls'))};
@@ -114,6 +115,9 @@ class BrowserDiary(unittest.TestCase):
                 page.add_script_tag(content=rich[rich.index('const richFonts='):rich.index('function renderRich(')])
                 page.add_script_tag(content=(ROOT/'frontend/js/student-diary.js').read_text())
                 page.get_by_role('button',name='My Journal',exact=True).click()
+                expect(page.locator('section#studentJournalPage')).to_be_visible()
+                expect(page.locator('#myLessons')).to_be_hidden()
+                self.assertEqual(page.locator('dialog[aria-label="My Journal"]').count(),0)
                 editor=page.get_by_role('textbox',name='영어 일기')
                 expect(editor).to_be_visible()
                 expect(page.locator('.diary-shadowing-section .diary-saved-recordings')).to_be_visible()
