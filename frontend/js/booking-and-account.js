@@ -420,14 +420,24 @@ function renderBankOrderReceived(){
  const home=button('홈으로 돌아가기','secondary',()=>view('account'));home.style.cssText='margin-top:10px;width:100%';card.append(home);section.append(card);
 }
 let bankOrderPollBusy=false;
+let bankOrderPollFailures=0,bankOrderPollRetryAt=0;
 async function pollBankOrderPayment(){
- if(bankOrderPollBusy||local||!student||admin||document.hidden||currentStudioView!=='orderReceived')return;
- const ref=receivedBankReference(),order=ref&&((passOrdersOwner===student.id?passOrders.find(o=>o.id===ref.id):null)||(receivedBankOrder?.owner===student.id&&receivedBankOrder.id===ref.id?receivedBankOrder:null));
- if(order?.status!=='bank_pending')return;
+ if(bankOrderPollBusy||local||!student||admin||document.hidden||currentStudioView!=='orderReceived'||Date.now()<bankOrderPollRetryAt)return;
+ const owner=student.id,ref=receivedBankReference(),order=ref&&((passOrdersOwner===owner?passOrders.find(o=>o.id===ref.id):null)||(receivedBankOrder?.owner===owner&&receivedBankOrder.id===ref.id?receivedBankOrder:null));
+ if(!ref?.id||(order&&order.status!=='bank_pending'))return;
+ const valid=()=>student?.id===owner&&!admin&&currentStudioView==='orderReceived'&&receivedBankReference()?.id===ref.id;
  bankOrderPollBusy=true;
- try{await loadPasses(true)}catch(_){}finally{bankOrderPollBusy=false}
+ try{
+  const result=await api('student/bank-order/status?id='+encodeURIComponent(ref.id));
+  if(!valid()||result.order?.id!==ref.id)return;
+  bankOrderPollFailures=0;bankOrderPollRetryAt=0;
+  const latest=result.order,late=latest.status==='bank_pending'&&Number(latest.bank_auto)===1&&Number(latest.created)>0&&Date.now()/1000>Number(latest.created)+86400;
+  const keys=['status','bank_auto','bank_depositor','created','amount','duration','quantity'];
+  if(!order||keys.some(k=>order[k]!==latest[k])||$('#orderReceived')?.dataset.bankOrderLate!==String(late))await loadPasses(true);
+ }catch(_){bankOrderPollFailures++;bankOrderPollRetryAt=Date.now()+Math.min(30000,2000*Math.pow(2,Math.min(4,bankOrderPollFailures)));}
+ finally{bankOrderPollBusy=false}
 }
-setInterval(pollBankOrderPayment,5000);
+setInterval(pollBankOrderPayment,2000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)void pollBankOrderPayment()});
 window.addEventListener('focus',()=>void pollBankOrderPayment());
 function itemPrice(item){return item.bankTest?1:item.q===1?24000:bundlePrices[item.n][item.q]}
