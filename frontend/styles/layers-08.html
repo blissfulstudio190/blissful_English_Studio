@@ -715,7 +715,9 @@ button.compact-action,.bank-depositor-edit button{min-height:32px!important;heig
 #orderReceived .bank-growth-stage-1{animation-delay:2s}
 #orderReceived .bank-growth-stage-2{animation-delay:4s}
 #orderReceived .bank-growth-stage-3{animation-delay:6s}
+#orderReceived .bank-growth-falling-fruit{animation:bank-fruit-fall 8s linear infinite}
+@keyframes bank-fruit-fall{0%,62%{transform:translateY(0)}65%{transform:translateY(2px)}71%,100%{transform:translateY(13px)}}
 @keyframes bank-growth-cycle{0%{opacity:0;transform:scale(.9)}4%{opacity:1;transform:scale(1)}21%{opacity:1;transform:scale(1)}25%,100%{opacity:0;transform:scale(.96)}}
 #orderReceived .bank-received-auto-note{margin:3px 0 9px;color:#746b80;font-size:11px;line-height:1.55;text-align:center}
-@media(prefers-reduced-motion:reduce){#orderReceived .bank-growth-stage{animation:none;opacity:0}#orderReceived .bank-growth-stage-0{opacity:1}}
+@media(prefers-reduced-motion:reduce){#orderReceived .bank-growth-stage,#orderReceived .bank-growth-falling-fruit{animation:none;opacity:0}#orderReceived .bank-growth-stage-0{opacity:1}}
 </style>
