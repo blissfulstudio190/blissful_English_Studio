@@ -34,6 +34,7 @@
  $r('readerOcr').onclick=()=>{if(file&&page())importFile(file,page().page)};
  paper.addEventListener('click',e=>{const target=e.target.closest('span[data-offset]');if(target&&visible()){stop();setPosition(Number(target.dataset.offset));report('Reading position selected. Press Play.')}});
  progress.addEventListener('input',()=>{if(visible()&&page()){stop();setPosition(page().text.length*Number(progress.value)/1000,true)}});
+ voice.addEventListener('change',()=>{if(visible()){stop();report('Voice selected. Press Play to continue.')}});
  speed.addEventListener('input',()=>{$r('readerSpeedLabel').textContent=Number(speed.value).toFixed(2).replace(/0+$/,'').replace(/\.$/,'')+'×';speed.dispatchEvent(new Event('change'))});
  volume.addEventListener('input',()=>{$r('readerVolumeLabel').textContent=volume.value+'%'});
  $r('readerFont').onchange=e=>{paper.style.fontSize=Number(e.target.value)+'px'};
