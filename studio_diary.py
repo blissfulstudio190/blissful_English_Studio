@@ -4,9 +4,12 @@ import os
 import re
 import hashlib
 import uuid
+import base64
+from io import BytesIO
+from PIL import Image, ImageOps
 from urllib.request import Request, urlopen
 
-from flask import jsonify, request
+from flask import jsonify, request, Response
 
 
 from datetime import date, timedelta
@@ -37,6 +40,17 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
             owner TEXT NOT NULL, day TEXT NOT NULL,
             visibility TEXT NOT NULL CHECK(visibility IN ('member_only','public')),
             shared_at TEXT NOT NULL, PRIMARY KEY(owner,day))""")
+        c.execute("""CREATE TABLE IF NOT EXISTS diary_images (
+            scope TEXT NOT NULL, owner TEXT NOT NULL, day TEXT NOT NULL,
+            image BLOB NOT NULL, PRIMARY KEY(scope,owner,day))""")
+        c.execute("""CREATE TRIGGER IF NOT EXISTS diary_image_student_deleted
+            AFTER DELETE ON students BEGIN
+            DELETE FROM diary_images WHERE scope='student' AND owner=OLD.id;
+            END""")
+        c.execute("""CREATE TRIGGER IF NOT EXISTS diary_image_entry_deleted
+            AFTER DELETE ON private_diary BEGIN
+            DELETE FROM diary_images WHERE scope='student' AND owner=OLD.owner AND day=OLD.day;
+            END""")
         c.execute("""CREATE TABLE IF NOT EXISTS diary_comments (
             id TEXT PRIMARY KEY, post_owner TEXT NOT NULL, day TEXT NOT NULL,
             author TEXT NOT NULL, text TEXT NOT NULL, created TEXT NOT NULL)""")
@@ -71,14 +85,115 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
         except ValueError:
             return None
 
+    def image_from_payload(data):
+        if 'image' not in data:
+            return None
+        value=data['image']
+        if value=='':
+            return b''
+        if not isinstance(value,str) or len(value)>2800000:
+            raise ValueError('이미지는 2MB 이하로 첨부해 주세요.')
+        try:
+            raw=base64.b64decode(value,validate=True)
+            if not raw or len(raw)>2*1024*1024:
+                raise ValueError()
+            with Image.open(BytesIO(raw)) as source:
+                if source.format not in ('JPEG','PNG','WEBP') or source.width*source.height>16000000:
+                    raise ValueError()
+                if getattr(source,'is_animated',False):
+                    raise ValueError()
+                image=ImageOps.exif_transpose(source).convert('RGB')
+                image.thumbnail((1280,1280))
+                output=BytesIO()
+                image.save(output,format='JPEG',quality=82,optimize=True)
+                result=output.getvalue()
+                if len(result)>1024*1024:
+                    raise ValueError()
+                return result
+        except (ValueError,OSError,Image.DecompressionBombError,TypeError,OverflowError):
+            raise ValueError('JPG, PNG 또는 WebP 사진을 2MB 이하로 첨부해 주세요.')
+
+    def set_image(c, scope, owner, day, value):
+        if value is None:
+            return
+        if not value:
+            c.execute('DELETE FROM diary_images WHERE scope=? AND owner=? AND day=?',(scope,owner,day))
+        else:
+            c.execute("""INSERT INTO diary_images VALUES(?,?,?,?)
+                ON CONFLICT(scope,owner,day) DO UPDATE SET image=excluded.image""",(scope,owner,day,value))
+
+    def image_exists(c, scope, owner, day):
+        return bool(c.execute('SELECT 1 FROM diary_images WHERE scope=? AND owner=? AND day=?',(scope,owner,day)).fetchone())
+
+    def image_response(c, scope, owner, day):
+        row=c.execute('SELECT image FROM diary_images WHERE scope=? AND owner=? AND day=?',(scope,owner,day)).fetchone()
+        if not row:
+            return reply(404,error='이미지가 없습니다.')
+        return Response(row['image'],mimetype='image/jpeg',headers={
+            'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff',
+            'Cross-Origin-Resource-Policy':'same-origin'})
+
+    @app.get('/api/student/diary/image')
+    def student_image():
+        owner=member_id()
+        day=request.args.get('day','')
+        if not owner or not valid_day(day) or day>now().date().isoformat():
+            return reply(404,error='이미지가 없습니다.')
+        with db() as c:
+            schema(c)
+            return image_response(c,'student',owner,day)
+
+    @app.get('/api/diary/topic/image')
+    def approved_topic_image():
+        day=request.args.get('day','')
+        if not valid_day(day) or day>now().date().isoformat():
+            return reply(404,error='이미지가 없습니다.')
+        with db() as c:
+            schema(c)
+            if not c.execute('SELECT 1 FROM diary_topics WHERE day=?',(day,)).fetchone():
+                return reply(404,error='이미지가 없습니다.')
+            return image_response(c,'topic','',day)
+
+    @app.get('/api/admin/diary/topic/image')
+    def admin_topic_image():
+        day=request.args.get('day','')
+        scope=request.args.get('scope','')
+        if not teacher_allowed() or not valid_day(day) or scope not in ('draft','topic'):
+            return reply(404,error='이미지가 없습니다.')
+        with db() as c:
+            schema(c)
+            return image_response(c,scope,'',day)
+
+    @app.get('/api/diary/community/image')
+    def shared_diary_image():
+        key=request.args.get('post','')
+        if not re.fullmatch(r'[0-9a-f]{64}',key):
+            return reply(404,error='이미지가 없습니다.')
+        with db() as c:
+            schema(c)
+            post=visible_post(c,key,member_id())
+            if not post:
+                return reply(404,error='이미지가 없습니다.')
+            return image_response(c,'student',post['owner'],post['day'])
+
     def topic_for(c, day):
         row = c.execute('SELECT day,topic,hint,example FROM diary_topics WHERE day=?',(day,)).fetchone()
-        return dict(row, source='teacher') if row else None
+        if not row:
+            return None
+        result=dict(row,source='teacher')
+        if image_exists(c,'topic','',day):
+            result['image_url']='/api/diary/topic/image?day='+day
+        return result
 
     def teacher_topic(c, day):
         row=c.execute('SELECT day,topic,hint,example FROM diary_topic_drafts WHERE day=?',(day,)).fetchone()
-        return dict(day=day,topic=topic_for(c,day),draft=dict(row) if row else None,
-                    today=now().date().isoformat())
+        topic=topic_for(c,day)
+        draft=dict(row) if row else None
+        if topic and image_exists(c,'topic','',day):
+            topic['image_url']='/api/admin/diary/topic/image?scope=topic&day='+day
+        if draft and image_exists(c,'draft','',day):
+            draft['image_url']='/api/admin/diary/topic/image?scope=draft&day='+day
+        return dict(day=day,topic=topic,draft=draft,today=now().date().isoformat())
 
     def clean_topic(data):
         fields=[data.get(k,'') for k in ('topic','hint','example')]
@@ -212,6 +327,8 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
                 owner=item.pop('owner')
                 item['display_name']=labels.get(owner,'Student')
                 item['post_key']=post_key(owner,item['day'])
+                if image_exists(c,'student',owner,item['day']):
+                    item['image_url']='/api/diary/community/image?post='+item['post_key']
                 items.append(item)
             return reply(items=items,has_more=len(rows)>20,
                          member=member,today=today,topic=topic_for(c,day or today))
@@ -286,17 +403,30 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
             c.execute('BEGIN IMMEDIATE')
             if action=='delete':
                 c.execute('DELETE FROM diary_topics WHERE day=?',(day,))
+                set_image(c,'topic','',day,b'')
             elif action=='discard':
                 c.execute('DELETE FROM diary_topic_drafts WHERE day=?',(day,))
+                set_image(c,'draft','',day,b'')
             elif action in ('approve','save_draft'):
-                try: topic,hint,example=clean_topic(data)
+                try:
+                    topic,hint,example=clean_topic(data)
+                    picture=image_from_payload(data)
                 except ValueError as exc: return reply(400,error=str(exc))
                 table='diary_topics' if action=='approve' else 'diary_topic_drafts'
                 c.execute(f"""INSERT INTO {table}(day,topic,hint,example,updated) VALUES(?,?,?,?,?)
                     ON CONFLICT(day) DO UPDATE SET topic=excluded.topic,hint=excluded.hint,
                     example=excluded.example,updated=excluded.updated""",(day,topic,hint,example,now().isoformat()))
                 if action=='approve':
+                    if picture is None:
+                        draft_row=c.execute('SELECT 1 FROM diary_topic_drafts WHERE day=?',(day,)).fetchone()
+                        if draft_row:
+                            draft_picture=c.execute("SELECT image FROM diary_images WHERE scope='draft' AND owner='' AND day=?",(day,)).fetchone()
+                            picture=draft_picture['image'] if draft_picture else b''
+                    set_image(c,'topic','',day,picture)
                     c.execute('DELETE FROM diary_topic_drafts WHERE day=?',(day,))
+                    set_image(c,'draft','',day,b'')
+                else:
+                    set_image(c,'draft','',day,picture)
             else:
                 return reply(400,error='잘못된 요청입니다.')
             c.commit()
@@ -326,7 +456,13 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
             schema(c)
             if request.method == 'GET':
                 rows = c.execute("SELECT d.day,d.original,d.corrected,d.feedback,d.updated,COALESCE(s.visibility,'private') AS visibility FROM private_diary d LEFT JOIN diary_sharing s ON s.owner=d.owner AND s.day=d.day WHERE d.owner=? ORDER BY d.day DESC LIMIT 366", (owner,))
-                return reply(items=[dict(r) for r in rows], today=today, ai_enabled=ai_enabled())
+                items=[]
+                for row in rows:
+                    item=dict(row)
+                    if image_exists(c,'student',owner,item['day']):
+                        item['image_url']='/api/student/diary/image?day='+item['day']
+                    items.append(item)
+                return reply(items=items, today=today, ai_enabled=ai_enabled())
             c.execute('BEGIN IMMEDIATE')
             if not c.execute('SELECT 1 FROM students WHERE id=?', (owner,)).fetchone():
                 return reply(403, error='회원 로그인 후 이용해 주세요.')
@@ -341,6 +477,8 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
                     return reply(400,error='공개 범위를 확인해 주세요.')
                 if visibility!='private' and data.get('share_consent') is not True:
                     return reply(403,error='게시판 공유에 동의해 주세요.')
+                try: picture=image_from_payload(data)
+                except ValueError as exc: return reply(400,error=str(exc))
                 original = data.get('original')
                 if not isinstance(original, str) or not original.strip() or len(original)>1200:
                     return reply(400, error='일기를 1–1200자로 작성해 주세요.')
@@ -352,6 +490,7 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
                     corrected=CASE WHEN original=excluded.original THEN corrected ELSE '' END,
                     feedback=CASE WHEN original=excluded.original THEN feedback ELSE '' END,
                     original=excluded.original,updated=excluded.updated""", (owner,day,original,now().isoformat()))
+                set_image(c,'student',owner,day,picture)
                 if visibility=='private':
                     c.execute('DELETE FROM diary_sharing WHERE owner=? AND day=?',(owner,day))
                 else:
