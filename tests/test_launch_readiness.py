@@ -80,6 +80,25 @@ class LaunchReadiness(unittest.TestCase):
             self.assertTrue(completed.get_json()['student']['phone_verified'])
             self.assertIsNone(client.get('/api/student/signup-status').get_json()['phone_verification'])
 
+    def test_signup_duplicate_phone_message_precedes_student_session_guard(self):
+        s=self.studio
+        isolated=str(Path(self.temp.name)/'duplicate-signup-phone.sqlite3')
+        s.init_schema(isolated)
+        with patch.multiple(s,DB=isolated,GUEST_TRIAL_ENABLED=True), patch.object(s,'throttled',return_value=False), patch.object(s,'send_solapi_sms',return_value=True) as sms:
+            with s.db() as c:
+                for ident,phone in [('member_duplicate','010-0000-9373'),('trialguest_duplicate','+821000009374')]:
+                    c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                              (ident,ident,ident+'@example.invalid',phone,'unused',time.time(),1,s.POLICY_VERSION))
+            fields=dict(phone='01000009373',consent=True,policy_version=s.POLICY_VERSION,purpose='signup')
+            for client in (s.app.test_client(),self.member('member_duplicate')):
+                response=self.post(client,'/api/guest-trial/send',fields)
+                self.assertEqual(response.status_code,409)
+                self.assertEqual(response.json['error'],s.SIGNUP_PHONE_TAKEN)
+            sms.assert_not_called()
+            response=self.post(s.app.test_client(),'/api/guest-trial/send',dict(fields,phone='01000009374'))
+            self.assertEqual(response.status_code,200,response.get_data(as_text=True))
+            sms.assert_called_once()
+
     def bank_relay(self, deposits=()):
         return self.studio.app.test_client().post('/api/internal/bankapi/preview',json={'operation':'reconcile','deposits':list(deposits)},headers={'X-Booking-Request':'1','Authorization':'Bearer '+'a'*64})
 
