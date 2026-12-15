@@ -31,6 +31,66 @@ def operational_integrity(c, current):
                 pending_cash_receipts=pending_receipts,uncertain_cash_receipts=uncertain_receipts)
 
 
+def financial_integrity(c):
+    """Aggregate structural checks, not a provider-side reconciliation."""
+    import json
+    count = lambda sql: c.execute(sql).fetchone()[0]
+    columns = lambda table: {r[1] for r in c.execute('PRAGMA table_info(' + table + ')')}
+    out = {}
+    order_cols = columns('pass_orders')
+    booking_cols = columns('bookings')
+    if {'paymentKey','status','amount'} <= order_cols:
+        out['duplicate_payment_reference'] = count("""SELECT COUNT(*) FROM (
+            SELECT paymentKey FROM pass_orders
+            WHERE COALESCE(paymentKey,'')<>'' AND amount>0
+              AND status IN ('paid','refund_pending','refunded')
+            GROUP BY paymentKey HAVING COUNT(*)>1)""")
+        out['invalid_pass_units'] = count("""SELECT COUNT(*) FROM pass_orders
+            WHERE quantity<=0 OR quantity<>CAST(quantity AS INTEGER)
+              OR remaining*2<>CAST(remaining*2 AS INTEGER)""")
+    if 'order_id' in columns('bank_cash_receipts'):
+        out['orphan_receipt'] = count("""SELECT COUNT(*) FROM bank_cash_receipts b
+            LEFT JOIN pass_orders p ON b.order_id=p.id WHERE p.id IS NULL""")
+        out['receipt_not_queued'] = count("""SELECT COUNT(*) FROM bank_cash_receipts b
+            JOIN pass_orders p ON b.order_id=p.id
+            JOIN accounting_payments a ON a.order_id=p.id AND a.live=1
+            WHERE b.status='waiting_payment' AND p.payment_method='bank'
+              AND p.status IN ('paid','refund_pending','refunded')""")
+    if {'order_id','amount','action'} <= columns('pass_refund_events'):
+        out['invalid_refund_total'] = count("""SELECT COUNT(*) FROM (
+            SELECT f.order_id FROM pass_refund_events f LEFT JOIN pass_orders p ON p.id=f.order_id
+            WHERE f.action='complete' GROUP BY f.order_id
+            HAVING p.id IS NULL OR SUM(f.amount)>p.amount OR MIN(f.amount)<=0)""")
+    if {'pass_order','pass_allocations','student_id','duration'} <= booking_cols and {'student_id','duration'} <= order_cols:
+        # Check actual allocations, including bookings split across two half passes.
+        # Ignore cancelled records whose credits may have been intentionally returned.
+        orders = {r[0]:(r[1],r[2]) for r in c.execute('SELECT id,student_id,duration FROM pass_orders')}
+        bad = 0
+        for owner,duration,primary,raw in c.execute("""SELECT student_id,duration,pass_order,pass_allocations
+            FROM bookings WHERE status IN ('paid','demo','no_show')
+            AND (pass_order IS NOT NULL OR COALESCE(pass_allocations,'')<>'')"""):
+            try:
+                alloc = json.loads(raw) if raw else [[primary,1]]
+                valid = isinstance(alloc,list) and 1<=len(alloc)<=2
+                seen = set()
+                total = 0
+                if valid:
+                    for item in alloc:
+                        if not isinstance(item,list) or len(item)!=2:
+                            valid=False; break
+                        oid,units=item
+                        if not isinstance(oid,str) or oid in seen or type(units) not in (int,float) or units not in (0.5,1) or orders.get(oid)!=(owner,duration):
+                            valid=False; break
+                        seen.add(oid)
+                        total+=units
+                if not valid or total!=1 or primary not in seen:
+                    bad+=1
+            except (ValueError,TypeError):
+                bad+=1
+        out['invalid_booking_allocation'] = bad
+    return out
+
+
 def health_diagnostics(c, current, *, latest_backup, backup_configured,
                        bank_sync, bank_auto_enabled, calendar_enabled,
                        configured, tts_ceiling, openai_warning_budget, disk_warning):
@@ -82,6 +142,22 @@ def health_diagnostics(c, current, *, latest_backup, backup_configured,
     issue_count('orphan_payment','Payments without orders',integrity['orphan_payments'],critical=True)
     issue_count('missing_ledger','Referenced paid orders without ledger entry',missing_ledger,critical=True)
     issue_count('pass_balance','Out-of-range lesson pass balances',invalid_balances,critical=True)
+    finance = financial_integrity(c)
+    for key,label in (
+        ('duplicate_payment_reference','Duplicate payment references'),
+        ('invalid_pass_units','Invalid lesson pass units'),
+        ('orphan_receipt','Cash receipts without orders'),
+        ('receipt_not_queued','Paid cash receipts not queued'),
+        ('invalid_refund_total','Invalid completed refund totals'),
+        ('invalid_booking_allocation','Invalid booking pass allocations'),
+    ):
+        issue_count(key,label,finance.get(key),critical=True)
+    if exists('backup_restore_evidence'):
+        drill=c.execute('SELECT state,checked_at FROM backup_restore_evidence ORDER BY checked_at DESC LIMIT 1').fetchone()
+        age_days=(stamp-drill[1])/86400 if drill else None
+        add('restore_drill','Isolated database restore',
+            'not_configured' if not backup_configured and not drill else 'warning' if not drill or age_days>8 else 'critical' if drill[0]=='failed' else 'ok',
+            'No recorded restore drill' if not drill else ('Last drill failed' if drill[0]=='failed' else 'Last drill passed')+f' · {max(0,age_days):.1f} days ago; external backup not tested')
     issue_count('payment_review','Unresolved payments older than 30 minutes',unresolved)
     issue_count('receipt_failure','Failed or uncertain cash receipts',failed_receipts)
     issue_count('receipt_delay','Cash receipt processing older than 24 hours',stale_receipts)
