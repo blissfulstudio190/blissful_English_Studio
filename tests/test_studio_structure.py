@@ -190,6 +190,9 @@ class StudioStructure(unittest.TestCase):
         hashed = password_hash('structure-test-password')
         self.assertTrue(password_matches('structure-test-password', hashed))
         self.assertFalse(password_matches('incorrect-password', hashed))
+        for invalid in (None, '', 'unused', 'disabled', 'not-hex:abc', '00:abc', 42):
+            self.assertFalse(password_matches('structure-test-password', invalid))
+        self.assertFalse(password_matches('\ud800invalid-password', hashed))
         self.assertEqual(validate_username('  Sample_ID '), 'sample_id')
         self.assertEqual(default_lesson_note_title('Student','2026-12-14'), 'Student · December 14, 2026')
         self.assertEqual(garden_growth_state('A1', 40)['growth_points'], 34)
