@@ -6,6 +6,7 @@ from studio_security import password_hash, valid_password, password_matches, val
 from studio_markup import RichCleaner, clean_rich
 from studio_learning_rules import default_lesson_note_title, GARDEN_LEVELS, GARDEN_GATES, garden_growth_state, tts_word_positions
 from studio_documents import PDF_RENDER_LOCK, teacher_reader_document
+from studio_speech_cache import SpeechCache, SpeechCacheBusy, compress_speech
 from studio_page import load_studio_page
 from studio_sessions import StudentRememberSessionInterface, REMEMBER_SECONDS
 from PIL import Image
@@ -846,7 +847,7 @@ def protect_posts():
     # Content Studio is retired. Keep existing published media and normal post editing intact.
     if request.path.startswith('/api/admin/content-studio/') or request.path in ('/api/admin/content-studio','/studio-advanced-editor') or request.path.startswith('/static/shotstack-editor/'):
         return error('Not found.',404)
-    if CORE_LAUNCH and not review_request() and (request.path in ('/api/studio/tts','/api/studio/pronunciation','/api/admin/reader/document') or request.path.startswith('/api/admin/calendar/')):
+    if CORE_LAUNCH and not review_request() and (request.path in ('/api/studio/pronunciation',) or request.path.startswith('/api/admin/calendar/')):
         return error('정식 운영 초기에는 이 외부 연동 기능을 잠시 사용할 수 없습니다.',503)
     if request.method=='POST' and (not request.is_json or request.headers.get('X-Booking-Request')!='1'):
         return error('Invalid request.',403)
@@ -967,6 +968,10 @@ def automatic_database_backup():
     if throttled('automatic-backup'): return error('Too many requests.',429)
     try:
         with db(DB) as c: prune_withdrawn(c)
+        try:
+            cache=SpeechCache(DB,SESSION_KEY or app.secret_key)
+            with cache.lock(): cache.prune()
+        except (OSError,SpeechCacheBusy): pass
         result=run_daily_backup(now())
         if result['state']!='busy': safe_calendar_sync(seconds=10)
         return jsonify(result),503 if result['state']=='busy' else 200
@@ -1498,6 +1503,8 @@ def student_withdraw():
         c.execute('DELETE FROM student_calendar_subscriptions WHERE owner=?',(ident,))
         c.execute('DELETE FROM students WHERE id=?',(ident,))
         c.commit()
+    try: SpeechCache(DB,SESSION_KEY or app.secret_key).delete_owner(ident)
+    except OSError: app.logger.warning('Speech cache deletion unavailable.')
     session.clear()
     return jsonify(ok=True,loggedOut=True)
 
@@ -4909,6 +4916,16 @@ def tts_options(x):
     if voice not in TTS_VOICES or age not in TTS_AGES or tone not in TTS_TONES: raise ValueError('Invalid voice settings.')
     return voice,age,tone
 
+TTS_DAILY_TOTAL=306000
+TTS_DAILY_STUDENT=10000
+TTS_MONTHLY_TOTAL=2400000
+# Confirm paid-tier commercial output rights and processing region before public use.
+TTS_PUBLIC_APPROVED=os.environ.get('AZURE_TTS_COMMERCIAL_APPROVED')=='1'
+def tts_public_allowed(): return not PUBLIC or TTS_PUBLIC_APPROVED
+TTS_DAILY_TEACHER=6000
+READER_DAILY_DOCUMENTS=5
+READER_DAILY_ALL_DOCUMENTS=150
+
 def tts_reserve(owner, chars):
     # Combined app-wide daily character ceiling; counts attempted requests too.
     with db() as c:
@@ -4916,7 +4933,9 @@ def tts_reserve(owner, chars):
         c.execute('BEGIN IMMEDIATE'); day=now().date().isoformat()
         total=c.execute('SELECT COALESCE(SUM(chars),0) FROM tts_usage WHERE day=?',(day,)).fetchone()[0]
         own=c.execute('SELECT COALESCE(SUM(chars),0) FROM tts_usage WHERE day=? AND owner=?',(day,owner)).fetchone()[0]
-        if total+chars>12000 or own+chars>(6000 if owner=='teacher' else 3000): raise ValueError('오늘의 음성 생성 한도에 도달했습니다. 기기 음성을 이용하거나 내일 다시 시도해 주세요.')
+        monthly=c.execute('SELECT COALESCE(SUM(chars),0) FROM tts_usage WHERE day LIKE ?',(day[:7]+'-%',)).fetchone()[0]
+        if monthly+chars>TTS_MONTHLY_TOTAL: raise ValueError('이번 달 새 음성 생성 한도에 도달했습니다. 저장된 음성이나 기기 음성을 이용해 주세요.')
+        if total+chars>TTS_DAILY_TOTAL or own+chars>(TTS_DAILY_TEACHER if owner=='teacher' else TTS_DAILY_STUDENT): raise ValueError('오늘의 음성 생성 한도에 도달했습니다. 기기 음성을 이용하거나 내일 다시 시도해 주세요.')
         c.execute('INSERT INTO tts_usage VALUES(?,?,?) ON CONFLICT(owner,day) DO UPDATE SET chars=chars+excluded.chars',(owner,day,chars)); c.commit()
 
 def tts_ssml(text,options):
@@ -4994,16 +5013,64 @@ def student_speech_voice():
         return jsonify(voice=choice)
     except (ValueError,TypeError) as e: return error(str(e),400)
 
+def reader_student_id():
+    if auth() or review_request() or session.get('review_scope'): return None
+    with db() as c:
+        member=student(c)
+        return member['id'] if member and not member['guest_trial'] else None
+
+def reader_usage(c, owner, day):
+    c.execute('CREATE TABLE IF NOT EXISTS tts_usage(owner TEXT,day TEXT,chars INTEGER NOT NULL,PRIMARY KEY(owner,day))')
+    own=c.execute('SELECT COALESCE(SUM(chars),0) FROM tts_usage WHERE day=? AND owner=?',(day,owner)).fetchone()[0]
+    total=c.execute('SELECT COALESCE(SUM(chars),0) FROM tts_usage WHERE day=?',(day,)).fetchone()[0]
+    return own,total
+
+def reader_document_count(c, owner, day):
+    c.execute('CREATE TABLE IF NOT EXISTS reader_document_usage(owner TEXT,day TEXT,requests INTEGER NOT NULL,PRIMARY KEY(owner,day))')
+    own=c.execute('SELECT COALESCE(SUM(requests),0) FROM reader_document_usage WHERE day=? AND owner=?',(day,owner)).fetchone()[0]
+    total=c.execute('SELECT COALESCE(SUM(requests),0) FROM reader_document_usage WHERE day=?',(day,)).fetchone()[0]
+    return own,total
+
+@app.get('/api/student/reader/usage')
+def student_reader_usage():
+    owner=reader_student_id()
+    if not owner: return error('Member sign-in required.',403)
+    day=now().date().isoformat()
+    with db() as c:
+        own,total=reader_usage(c,owner,day)
+        docs,all_docs=reader_document_count(c,owner,day)
+        monthly=c.execute('SELECT COALESCE(SUM(chars),0) FROM tts_usage WHERE day LIKE ?',(day[:7]+'-%',)).fetchone()[0]
+    response=jsonify(day=day,voice_limit=TTS_DAILY_STUDENT,voice_remaining=max(0,min(TTS_DAILY_STUDENT-own,TTS_DAILY_TOTAL-total,TTS_MONTHLY_TOTAL-monthly)),document_limit=READER_DAILY_DOCUMENTS,document_remaining=max(0,min(READER_DAILY_DOCUMENTS-docs,READER_DAILY_ALL_DOCUMENTS-all_docs)),voice_enabled=bool(SPEECH_READY and tts_public_allowed()),document_enabled=True)
+    response.headers['Cache-Control']='private, no-store'
+    return response
+
+def reserve_reader_document(owner):
+    day=now().date().isoformat()
+    with db() as c:
+        c.execute('BEGIN IMMEDIATE')
+        own,total=reader_document_count(c,owner,day)
+        c.execute('DELETE FROM reader_document_usage WHERE day<>?',(day,))
+        if own>=READER_DAILY_DOCUMENTS or total>=READER_DAILY_ALL_DOCUMENTS: return False
+        c.execute('INSERT INTO reader_document_usage VALUES(?,?,1) ON CONFLICT(owner,day) DO UPDATE SET requests=requests+1',(owner,day))
+        c.commit()
+    return True
+
 @app.post('/api/admin/reader/document')
+@app.post('/api/student/reader/document')
 def teacher_reader_upload():
-    if not auth() or review_request() or session.get('review_scope'): return error('Teacher sign-in required.',403)
-    if throttled('teacher-reader-document'): return error('Too many document requests. Try again shortly.',429)
+    student_route=request.path=='/api/student/reader/document'
+    owner=reader_student_id() if student_route else None
+    if (student_route and not owner) or (not student_route and (not auth() or review_request() or session.get('review_scope'))): return error('Sign in first.',403)
+    if throttled('student-reader-document' if student_route else 'teacher-reader-document'): return error('Too many document requests. Try again shortly.',429)
     try:
         x=body(); name=x.get('name'); data=x.get('data'); scan_page=x.get('scan_page')
         if not isinstance(name,str) or len(name)>255 or not isinstance(data,str) or len(data)>2800000: raise ValueError('Invalid document.')
         extension=Path(name).suffix.lower()
         if scan_page is not None and (type(scan_page) is not int or extension!='.pdf'): raise ValueError('Invalid scan page.')
-        pages=teacher_reader_document(base64.b64decode(data,validate=True),extension,scan_page)
+        raw=base64.b64decode(data,validate=True)
+        if not raw or len(raw)>2*1024*1024 or extension not in ('.pdf','.docx','.txt'): raise ValueError('Choose a PDF, DOCX or TXT file of at most 2 MB.')
+        if student_route and not reserve_reader_document(owner): return error('오늘의 문서 읽기 한도에 도달했습니다. 내일 다시 이용해 주세요.',429)
+        pages=teacher_reader_document(raw,extension,scan_page)
         response=jsonify(pages=pages);response.headers['Cache-Control']='private, no-store';return response
     except (ValueError,TypeError,KeyError,UnicodeError,ET.ParseError) as exc:
         return error(str(exc) if isinstance(exc,ValueError) and not isinstance(exc,UnicodeError) else 'Unable to read this document.',400)
@@ -5019,22 +5086,40 @@ def studio_tts():
         member=student(c); teacher=auth()
         if not teacher and (not member or member['guest_trial']): return error('Sign in first.',403)
         owner='teacher' if teacher else member['id']
-    if request.method=='GET': return jsonify(enabled=SPEECH_READY)
-    if not SPEECH_READY: return error('Azure 음성 서비스 준비 중입니다.',503)
-    if throttled('tts'): return error('잠시 후 다시 시도해 주세요.',429)
+    if request.method=='GET': return jsonify(enabled=bool(SPEECH_READY and tts_public_allowed()))
+    if not tts_public_allowed(): return error('Azure 음성 서비스 준비 중입니다. 기기 음성을 이용해 주세요.',503)
     try:
         x=body()
         if x.get('consent') is not True: return error('음성 생성용 문장 전송에 동의해 주세요.',403)
         text=studio_text(x,'text',1200); options=tts_options(x)
         if not teacher and options[0]=='ana': return error('성인 음성을 선택해 주세요.',400)
-        tts_reserve(owner,len(text))
+        cache=SpeechCache(DB,SESSION_KEY or app.secret_key)
+        with cache.lock():
+            cache.prune()
+            key=cache.path(owner,text,options)
+            hit=cache.read(key)
+            if hit is None:
+                if not SPEECH_READY: return error('Azure 음성 서비스 준비 중입니다.',503)
+                if throttled('tts'): return error('잠시 후 다시 시도해 주세요.',429)
+                tts_reserve(owner,sum(2 if '\u3400'<=ch<='\u9fff' or '\U00020000'<=ch<='\U000323af' else 1 for ch in text))
+                raw,words=tts_audio_timed(text,options)
+                raw,mime=compress_speech(raw)
+                # A concurrent withdrawal must not leave a new private audio file.
+                with db() as c:
+                    c.execute('BEGIN IMMEDIATE')
+                    if teacher or c.execute('SELECT 1 FROM students WHERE id=?',(owner,)).fetchone():
+                        try: cache.store(key,raw,words,mime)
+                        except OSError: app.logger.warning('Speech cache write unavailable.')
+                    c.commit()
+            else:
+                raw,words,mime=hit
+        headers={'Cache-Control':'private, no-store','X-Speech-Cache':'hit' if hit is not None else 'miss'}
         if x.get('word_timing') is True:
-            raw,words=tts_audio_timed(text,options)
-            response=jsonify(audio=base64.b64encode(raw).decode('ascii'),words=words)
-            response.headers['Cache-Control']='no-store'
+            response=jsonify(audio=base64.b64encode(raw).decode('ascii'),words=words,mime=mime,cached=hit is not None)
+            response.headers.update(headers)
             return response
-        raw=tts_audio(text,options)
-        return Response(raw,mimetype='audio/wav',headers={'Cache-Control':'no-store'})
+        return Response(raw,mimetype=mime,headers=headers)
+    except SpeechCacheBusy as e: return error(str(e),429)
     except (ValueError,TypeError) as e: return error(str(e),400)
     except RuntimeError as e: return error(str(e) if str(e).startswith('Azure ') else 'Azure 음성 생성에 실패했습니다.',502)
     except (OSError,wave.Error,EOFError): return error('Azure 음성 생성에 실패했습니다. 다시 시도해 주세요.',502)
