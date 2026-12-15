@@ -1,7 +1,7 @@
 """English lesson booking starter. Run behind HTTPS in production."""
 from io import BytesIO
 import studio_accounting as accounting
-from studio_operations import operational_integrity
+from studio_operations import operational_integrity, health_diagnostics, record_health_alerts
 import studio_cash_receipts as cash_receipts
 from studio_security import password_hash, valid_password, password_matches, validate_username, new_password_error, validate_english_name, english_display_name, validate_middle_initial
 from studio_markup import RichCleaner, clean_rich
@@ -304,6 +304,7 @@ def init_schema(database):
     c.execute('CREATE INDEX IF NOT EXISTS pass_refund_order ON pass_refund_events(order_id,id DESC)')
     c.execute('CREATE INDEX IF NOT EXISTS pass_refund_created ON pass_refund_events(created,action)')
     c.execute('CREATE INDEX IF NOT EXISTS pass_order_created ON pass_orders(created,status)')
+    c.execute("CREATE TABLE IF NOT EXISTS backup_restore_evidence(name TEXT PRIMARY KEY,state TEXT NOT NULL CHECK(state IN ('passed','failed')),checked_at REAL NOT NULL)")
     c.execute('CREATE TABLE IF NOT EXISTS system_incidents(bucket INTEGER NOT NULL,endpoint TEXT NOT NULL,status INTEGER NOT NULL,count INTEGER NOT NULL DEFAULT 1,last_seen REAL NOT NULL,PRIMARY KEY(bucket,endpoint,status))')
     c.execute('CREATE TABLE IF NOT EXISTS trial_guest_phones(phone TEXT PRIMARY KEY, student_id TEXT UNIQUE NOT NULL)')
     c.execute('CREATE TABLE IF NOT EXISTS trial_sms_attempts(phone TEXT NOT NULL, issued REAL NOT NULL)')
@@ -997,6 +998,53 @@ def verify_retained_backup(path):
         if not c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='students'").fetchone():
             raise sqlite3.DatabaseError('Retained backup missing required schema')
 
+def isolated_restore_drill(source):
+    """Copy and exercise a retained backup, never writing into the live DB."""
+    if not source.is_file() or source.is_symlink(): raise ValueError('Invalid backup file')
+    started=time.monotonic()
+    with tempfile.TemporaryDirectory(prefix='restore-check-',dir=backup_directory()) as temp:
+        dest=Path(temp)/'restored.sqlite3'
+        if shutil.disk_usage(temp).free<max(32*1024*1024,2*source.stat().st_size):
+            raise OSError('Insufficient disk space')
+        shutil.copyfile(source,dest)
+        with closing(sqlite3.connect(dest,timeout=5)) as check:
+            check.set_progress_handler(lambda: int(time.monotonic()-started>20),10000)
+            backup_integrity(check)
+            required=('students','bookings','pass_orders','studio_items','accounting_payments','bank_cash_receipts')
+            tables={r[0] for r in check.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            if not set(required)<=tables: raise sqlite3.DatabaseError('Backup schema incomplete')
+            counts={table:check.execute('SELECT COUNT(*) FROM '+table).fetchone()[0] for table in required}
+            check.execute('BEGIN')
+            check.execute('CREATE TABLE restore_drill_probe(value TEXT)')
+            check.execute("INSERT INTO restore_drill_probe VALUES('ok')")
+            if check.execute('SELECT value FROM restore_drill_probe').fetchone()!=('ok',):
+                raise sqlite3.DatabaseError('Restore write check failed')
+            check.rollback()
+    return counts,round(time.monotonic()-started,2)
+
+def record_restore_evidence(name,state):
+    with db(DB,timeout=2) as c:
+        c.execute("INSERT INTO backup_restore_evidence VALUES(?,?,?) ON CONFLICT(name) DO UPDATE SET state=excluded.state,checked_at=excluded.checked_at",
+                  (name,state,time.time()))
+        c.execute('DELETE FROM backup_restore_evidence WHERE checked_at<?',(time.time()-90*86400,))
+
+def verify_weekly_restore(source):
+    # Already under the daily backup lock. Repeat a failed check on the next
+    # scheduled run, but never block a successful backup on the drill result.
+    try:
+        with db(DB,timeout=2) as c:
+            prior=c.execute('SELECT state FROM backup_restore_evidence WHERE name=?',(source.name,)).fetchone()
+        if prior and prior[0]=='passed': return
+        try:
+            isolated_restore_drill(source)
+            state='passed'
+        except (sqlite3.Error,OSError,ValueError):
+            state='failed'
+            app.logger.warning('Weekly isolated restore verification failed')
+        record_restore_evidence(source.name,state)
+    except (sqlite3.Error,OSError,ValueError):
+        app.logger.warning('Unable to record weekly restore evidence')
+
 def run_daily_backup(current):
     folder=backup_directory()
     with open(folder/'.backup.lock','a+b') as lock:
@@ -1013,6 +1061,7 @@ def run_daily_backup(current):
         else: verify_retained_backup(daily)
         if not weekly.exists(): publish_backup(folder,weekly,daily)
         else: verify_retained_backup(weekly)
+        verify_weekly_restore(weekly)
         for kind,keep in [('daily',7),('weekly',4)]:
             files=[p for p in backup_files(folder) if p.name.startswith('blissful-'+kind+'-')]
             for p in files[keep:]: p.unlink()
@@ -1031,6 +1080,7 @@ def automatic_database_backup():
         except (OSError,SpeechCacheBusy): pass
         result=run_daily_backup(now())
         if result['state']!='busy': safe_calendar_sync(seconds=10)
+        refresh_operational_alerts(now())
         return jsonify(result),503 if result['state']=='busy' else 200
     except (OSError,sqlite3.Error,ValueError):
         app.logger.exception('Automatic database backup failed')
@@ -2919,8 +2969,25 @@ def admin_accounting():
         with db(DB) as c:
             c.execute('BEGIN')
             report=accounting.snapshot(c,start,end,current)
-        return jsonify(report)
+            report['exceptions']=accounting.control_exceptions(c,current)
+            report['monthly_closes']=accounting.monthly_closes(c,start[:7]) if request.args.get('basis','month')=='month' else []
+            report['comparison']=accounting.monthly_comparison(c,request.args.get('month',current.strftime('%Y-%m')),current,report) if request.args.get('basis','month')=='month' else None
+        response=jsonify(report)
+        response.headers['Cache-Control']='private, no-store'
+        return response
     except (ValueError,TypeError): return error('Invalid accounting period.',400)
+
+@app.post('/api/admin/accounting/close-month')
+def admin_accounting_close_month():
+    if not auth(): return error('Admin login required.',403)
+    try:
+        x=body(); month=accounting.field(x,'month',7,True)
+        with db(DB) as c:
+            c.execute('BEGIN IMMEDIATE')
+            version=accounting.save_month_close(c,month,now(),x.get('checks'))
+            c.commit()
+        return jsonify(ok=True,version=version)
+    except (ValueError,TypeError) as exc: return error(str(exc),400)
 
 @app.post('/api/admin/accounting/entry')
 def admin_accounting_entry():
@@ -2962,7 +3029,7 @@ def admin_passes():
     if not auth(): return error('Teacher login required.',401)
     with db() as c: 
         names=admin_student_display_names(c)
-        return jsonify(orders=[dict(r,student_display_name=names.get(r['student_id'],r['name']),cash_receipt=cash_receipts.summary(c,r['id'])) for r in c.execute("SELECT p.id,p.display_number,p.student_id,p.duration,p.quantity,p.remaining,p.amount,p.status,p.created,p.expires_at,p.payment_method,p.bank_depositor,p.bank_reference,p.bank_auto,p.bank_cancel_requested_at,s.name,COALESCE(s.guest_contact_email,s.email) AS email,s.username,(SELECT amount FROM pass_refund_events f WHERE f.order_id=p.id AND f.action='complete' ORDER BY f.id DESC LIMIT 1) AS refunded_amount,(SELECT created FROM pass_refund_events f WHERE f.order_id=p.id AND f.action='complete' ORDER BY f.id DESC LIMIT 1) AS refunded_at,(SELECT prior_status FROM pass_refund_events f WHERE f.order_id=p.id AND f.action='hold' ORDER BY f.id DESC LIMIT 1) AS refund_origin FROM pass_orders p JOIN students s ON p.student_id=s.id ORDER BY p.created DESC")])
+        return jsonify(orders=[dict(r,student_display_name=names.get(r['student_id'],r['name']),cash_receipt=cash_receipts.summary(c,r['id'])) for r in c.execute("SELECT p.id,p.display_number,p.student_id,p.duration,p.quantity,p.remaining,p.amount,p.status,p.created,p.expires_at,p.payment_method,p.bank_depositor,p.bank_reference,p.bank_auto,p.bank_cancel_requested_at,(SELECT live FROM accounting_payments a WHERE a.order_id=p.id) AS payment_live,(SELECT paid_at FROM accounting_payments a WHERE a.order_id=p.id) AS paid_at,(SELECT method FROM accounting_payments a WHERE a.order_id=p.id) AS payment_detail,s.name,COALESCE(s.guest_contact_email,s.email) AS email,s.username,(SELECT amount FROM pass_refund_events f WHERE f.order_id=p.id AND f.action='complete' ORDER BY f.id DESC LIMIT 1) AS refunded_amount,(SELECT created FROM pass_refund_events f WHERE f.order_id=p.id AND f.action='complete' ORDER BY f.id DESC LIMIT 1) AS refunded_at,(SELECT prior_status FROM pass_refund_events f WHERE f.order_id=p.id AND f.action='hold' ORDER BY f.id DESC LIMIT 1) AS refund_origin FROM pass_orders p JOIN students s ON p.student_id=s.id ORDER BY p.created DESC")])
 
 def pass_has_active_booking(c,order):
     # Check split allocations as well as the first order; include in-progress lessons.
@@ -3768,7 +3835,7 @@ def site_notice_rows(c, teacher, owner):
             if event['kind'] not in ('cancellation','system_error') and event['owner'] not in names: continue
             key='teacher:'+event['id']; detail=' · '.join(v for v in (('System' if event['kind']=='system_error' else names.get(event['owner'],'Former student')),event['detail']) if v)
             if event['id'].startswith('purchase:bank-request:'): continue
-            rows.append(dict(id=key,title='AI 서비스 비용 알림' if event['id'].startswith('system_error:ai-budget:') else TEACHER_NOTICE_LABELS[event['kind']],detail=detail,created=event['created'],read=key in reads,target='teacher_calendar' if event['kind'] in ('booking','cancellation','system_error') else 'teacher_students',note_id=''))
+            rows.append(dict(id=key,title='AI 서비스 비용 알림' if event['id'].startswith('system_error:ai-budget:') else TEACHER_NOTICE_LABELS[event['kind']],detail=detail,created=event['created'],read=key in reads,target='teacher_health' if event['kind']=='system_error' else 'teacher_calendar' if event['kind'] in ('booking','cancellation') else 'teacher_students',note_id=''))
         def visible(r):
             key=r['id']; kind='direct_message' if key.startswith('dm:') else 'question' if key.startswith('qa:') else 'review' if key.startswith('review_pending:') else 'contact' if key.startswith('contact:') else key.split(':',2)[1] if key.startswith('teacher:') else ''
             return prefs.get(kind+'_web',True)
@@ -4423,6 +4490,7 @@ def dispatch_notifications():
     if throttled('notification_dispatch'): return error('Too many requests.',429)
     process_cash_receipt_queue()
     current=now(); sent=0; failed=0; claimed=0
+    refresh_operational_alerts(current)
     with db(DB) as c:
         c.execute('CREATE TABLE IF NOT EXISTS notification_log(event_key TEXT PRIMARY KEY,claimed REAL NOT NULL,state TEXT NOT NULL)')
         # Teacher notifications: independent opt-in channels, generic private-content-safe text.
@@ -5848,6 +5916,32 @@ def record_system_incident(response):
         app.logger.warning('Unable to persist system incident')
     return response
 
+def collect_health_checks(c, current, latest, bank_sync, disk_warning):
+    return health_diagnostics(c,current,latest_backup=latest,backup_configured=backup_enabled(),
+        bank_sync=bank_sync,bank_auto_enabled=bank_auto_enabled(),calendar_enabled=google_calendar_enabled(),
+        configured={'email':MAIL_READY,'paysync':cash_receipts_enabled(),
+                    'openai':bool(os.environ.get('OPENAI_API_KEY','').strip()),
+                    'azure':bool(SPEECH_READY and tts_public_allowed()),
+                    'toss':bool(CLIENT.startswith('live_') and SECRET.startswith('live_'))},
+        tts_ceiling=TTS_MONTHLY_TOTAL,openai_warning_budget=os.environ.get('OPENAI_BUDGET_WARNING_USD','25'),
+        disk_warning=disk_warning)
+
+def refresh_operational_alerts(current):
+    # Reuse authenticated scheduled jobs, never block payment or booking writes.
+    if not PUBLIC or STAGING or REVIEW_MODE: return
+    try:
+        files=[p for p in backup_files(backup_directory()) if p.name.startswith('blissful-daily-')]
+        latest=max((p.stat().st_mtime for p in files),default=None)
+        usage=shutil.disk_usage(Path(DB).resolve().parent)
+        percent=100*usage.used/usage.total if usage.total else 0
+        warning='critical' if percent>=95 else 'high' if percent>=85 else 'watch' if percent>=70 else 'normal'
+        with db(DB,timeout=1) as c:
+            bank=c.execute('SELECT checked,mode FROM bankapi_sync_state WHERE id=1').fetchone()
+            checks=collect_health_checks(c,current,latest,dict(bank) if bank else None,warning)
+            record_health_alerts(c,checks,current)
+    except (sqlite3.Error,OSError,ValueError):
+        app.logger.warning('Operational alert refresh unavailable')
+
 @app.get('/api/admin/system-status')
 def admin_system_status():
     if not auth(): return error('Teacher login required.',403)
@@ -5866,7 +5960,11 @@ def admin_system_status():
         warning='critical' if used_percent is not None and used_percent>=95 else 'high' if used_percent is not None and used_percent>=85 else 'watch' if used_percent is not None and used_percent>=70 else 'normal'
         db_bytes=Path(DB).stat().st_size
         backup_bytes=sum(p.stat().st_size for p in backup_files(backup_directory()))
-        return jsonify(bankapi_sync=dict(bank_sync) if bank_sync else None,bankapi_auto_enabled=bank_auto_enabled(),disk={'total_bytes':usage.total,'used_bytes':usage.used,'free_bytes':usage.free,'used_percent':used_percent,'warning':warning,'database_bytes':db_bytes,'backup_bytes':backup_bytes},incidents=incidents,incident_count=incident_count,integrity=integrity,unresolved_payments=unresolved,failed_notifications=failed,latest_backup=latest,backup_configured=backup_enabled(),backup_stale=not latest or time.time()-latest>36*3600)
+        with db(DB) as c:
+            checks=collect_health_checks(c,now(),latest,dict(bank_sync) if bank_sync else None,warning)
+        response=jsonify(checks=checks,checked_at=time.time(),bankapi_sync=dict(bank_sync) if bank_sync else None,bankapi_auto_enabled=bank_auto_enabled(),disk={'total_bytes':usage.total,'used_bytes':usage.used,'free_bytes':usage.free,'used_percent':used_percent,'warning':warning,'database_bytes':db_bytes,'backup_bytes':backup_bytes},incidents=incidents,incident_count=incident_count,integrity=integrity,unresolved_payments=unresolved,failed_notifications=failed,latest_backup=latest,backup_configured=backup_enabled(),backup_stale=not latest or time.time()-latest>36*3600)
+        response.headers['Cache-Control']='private, no-store'
+        return response
     except (sqlite3.Error,OSError,ValueError):
         return error('System status unavailable.',503)
 
@@ -5881,24 +5979,13 @@ def admin_database_restore_check():
         if not isinstance(name,str) or not BACKUP_NAME.fullmatch(name): return error('Select a saved backup.',400)
         source=backup_directory()/name
         if not source.is_file() or source.is_symlink(): return error('Backup not found.',404)
-        started=time.monotonic()
-        with tempfile.TemporaryDirectory(prefix='restore-check-',dir=backup_directory()) as temp:
-            dest=Path(temp)/'restored.sqlite3'
-            if shutil.disk_usage(temp).free<max(32*1024*1024,2*source.stat().st_size): return error('Insufficient disk space.',503)
-            shutil.copyfile(source,dest)
-            with closing(sqlite3.connect(dest,timeout=5)) as check:
-                check.set_progress_handler(lambda: int(time.monotonic()-started>20),10000)
-                backup_integrity(check)
-                required=('students','bookings','pass_orders','studio_items')
-                tables={r[0] for r in check.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-                if not set(required)<=tables: return error('Backup schema incomplete.',409)
-                counts={table:check.execute('SELECT COUNT(*) FROM '+table).fetchone()[0] for table in required}
-                check.execute('BEGIN')
-                check.execute('CREATE TABLE restore_drill_probe(value TEXT)')
-                check.execute("INSERT INTO restore_drill_probe VALUES('ok')")
-                if check.execute('SELECT value FROM restore_drill_probe').fetchone()!=('ok',): raise sqlite3.DatabaseError('Restore write check failed')
-                check.rollback()
-        return jsonify(ok=True,name=name,counts=counts,elapsed_seconds=round(time.monotonic()-started,2))
+        try:
+            counts,elapsed=isolated_restore_drill(source)
+        except (sqlite3.Error,OSError,ValueError):
+            record_restore_evidence(name,'failed')
+            raise
+        record_restore_evidence(name,'passed')
+        return jsonify(ok=True,name=name,counts=counts,elapsed_seconds=elapsed)
     except (sqlite3.Error,OSError,ValueError,TypeError):
         app.logger.warning('Isolated restore verification failed')
         return error('Restore verification failed.',503)

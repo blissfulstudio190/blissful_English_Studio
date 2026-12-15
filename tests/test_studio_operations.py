@@ -1,7 +1,7 @@
 import sqlite3
 import unittest
 from datetime import datetime, timezone, timedelta
-from studio_operations import operational_integrity
+from studio_operations import operational_integrity, health_diagnostics, record_health_alerts, financial_integrity
 
 class OperationalIntegrityTests(unittest.TestCase):
     def test_diagnostics_only_count_active_overlaps_and_reconciliation_flags(self):
@@ -28,6 +28,98 @@ class OperationalIntegrityTests(unittest.TestCase):
         current=datetime(2026,12,16,12,tzinfo=timezone(timedelta(hours=9)))
         self.assertEqual(operational_integrity(c,current),dict(overlapping_reservations=1,orphan_payments=1,pending_cash_receipts=2,uncertain_cash_receipts=2))
         self.assertEqual(c.total_changes,before)
+
+
+    def test_financial_integrity_checks_without_mutating_records(self):
+        c=sqlite3.connect(':memory:')
+        self.addCleanup(c.close)
+        c.executescript("""
+        CREATE TABLE pass_orders(id TEXT,student_id TEXT,duration INTEGER,status TEXT,amount INTEGER,paymentKey TEXT,payment_method TEXT,quantity INTEGER,remaining REAL);
+        CREATE TABLE bookings(student_id TEXT,duration INTEGER,status TEXT,pass_order TEXT,pass_allocations TEXT);
+        CREATE TABLE bank_cash_receipts(order_id TEXT,status TEXT);
+        CREATE TABLE accounting_payments(order_id TEXT,live INTEGER);
+        CREATE TABLE pass_refund_events(order_id TEXT,amount INTEGER,action TEXT);
+        INSERT INTO pass_orders VALUES
+            ('a','owner',50,'paid',100000,'duplicate','bank',4,0.5),
+            ('b','owner',50,'paid',100000,'duplicate','card',4,0),
+            ('c','other',50,'paid',0,NULL,NULL,4,0.25);
+        INSERT INTO bookings VALUES
+            ('owner',50,'paid','a','[["a",0.5],["b",0.5]]'),
+            ('owner',50,'paid','a',NULL),
+            ('owner',50,'paid','c',NULL),
+            ('owner',50,'paid','a','bad json'),
+            ('owner',50,'no_show','a','[["a",0.5]]'),
+            ('owner',50,'cancelled','missing',NULL);
+        INSERT INTO bank_cash_receipts VALUES ('a','waiting_payment'),('missing','queued');
+        INSERT INTO accounting_payments VALUES ('a',1);
+        INSERT INTO pass_refund_events VALUES ('a',60000,'complete'),('a',50000,'complete'),('b',0,'hold');
+        """)
+        before=c.total_changes
+        self.assertEqual(financial_integrity(c),dict(
+            duplicate_payment_reference=1,invalid_pass_units=1,orphan_receipt=1,
+            receipt_not_queued=1,invalid_refund_total=1,invalid_booking_allocation=3))
+        self.assertEqual(c.total_changes,before)
+
+    def test_health_diagnostics_and_alerts(self):
+        c=sqlite3.connect(':memory:')
+        self.addCleanup(c.close)
+        current=datetime(2026,12,16,12,tzinfo=timezone(timedelta(hours=9)))
+        stamp=current.timestamp()
+        c.executescript("""
+        CREATE TABLE bookings(id TEXT,date TEXT,start TEXT,end TEXT,status TEXT,expires REAL);
+        CREATE TABLE pass_orders(id TEXT,status TEXT,amount INTEGER,paymentKey TEXT,payment_method TEXT,bank_reference TEXT,remaining INTEGER,quantity INTEGER,created REAL);
+        CREATE TABLE accounting_payments(order_id TEXT);
+        CREATE TABLE bank_cash_receipts(status TEXT,cancel_status TEXT,updated REAL);
+        CREATE TABLE teacher_notice_events(id TEXT PRIMARY KEY,kind TEXT,owner TEXT,detail TEXT,created REAL);
+        CREATE TABLE calendar_outbox(synced INTEGER,revision INTEGER,touched REAL);
+        CREATE TABLE backup_restore_evidence(name TEXT PRIMARY KEY,state TEXT,checked_at REAL);
+        CREATE TABLE notification_log(state TEXT,claimed REAL);
+        CREATE TABLE tts_usage(day TEXT,chars INTEGER);
+        CREATE TABLE studio_openai_cost(month TEXT,nanodollars INTEGER);
+        INSERT INTO pass_orders VALUES ('fully-used','paid',100000,'ref','card',NULL,0,4,0),
+            ('missing','paid',100000,'ref2','card',NULL,4,4,0),
+            ('free','paid',0,NULL,NULL,NULL,4,4,0),
+            ('invalid','paid',0,NULL,NULL,NULL,5,4,0),
+            ('review','review',100000,NULL,NULL,NULL,0,4,0);
+        INSERT INTO accounting_payments VALUES ('fully-used'),('orphan');
+        INSERT INTO bank_cash_receipts VALUES ('FAILED','',0),('PENDING','',0);
+        INSERT INTO calendar_outbox VALUES (0,1,0);
+        INSERT INTO tts_usage VALUES ('2026-12-16',90);
+        INSERT INTO studio_openai_cost VALUES ('2026-12',9000000000);
+        """)
+        c.execute("INSERT INTO notification_log VALUES ('failed_or_uncertain',?)",(stamp-60,))
+        before=c.total_changes
+        def run(bank,latest):
+            return health_diagnostics(c,current,latest_backup=latest,backup_configured=True,
+                bank_sync=bank,bank_auto_enabled=True,calendar_enabled=True,
+                configured={'email':True},tts_ceiling=100,openai_warning_budget='10',disk_warning='normal')
+        checks=run({'checked':stamp-60,'mode':'preview'},stamp-48*3600)
+        result={x['key']:x for x in checks}
+        self.assertEqual(c.total_changes,before)
+        self.assertEqual(result['missing_ledger']['detail'],'1 flagged')
+        self.assertEqual(result['pass_balance']['state'],'critical')
+        self.assertEqual(result['orphan_payment']['state'],'critical')
+        self.assertEqual(result['backup']['state'],'critical')
+        self.assertEqual(result['restore_drill']['state'],'warning')
+        c.execute('INSERT INTO backup_restore_evidence VALUES (?,?,?)',('weekly','failed',stamp-60))
+        self.assertEqual({x['key']:x['state'] for x in run(None,stamp-60)}['restore_drill'],'critical')
+        c.execute("UPDATE backup_restore_evidence SET state='passed'")
+        self.assertEqual({x['key']:x['state'] for x in run(None,stamp-60)}['restore_drill'],'ok')
+        for key in ('bank','receipt_failure','receipt_delay','calendar_delay','notification_failure','tts_budget','openai_budget','payment_review'):
+            self.assertEqual(result[key]['state'],'warning',key)
+        self.assertEqual(result['email']['state'],'configured')
+        self.assertEqual(result['toss']['state'],'not_configured')
+        self.assertEqual(result['overlap']['state'],'ok')
+        self.assertEqual({x['key']:x['state'] for x in run({'checked':stamp-60,'mode':'automatic'},stamp-60)}['bank'],'ok')
+        record_health_alerts(c,checks,current)
+        count=c.execute('SELECT COUNT(*) FROM teacher_notice_events').fetchone()[0]
+        self.assertGreater(count,0)
+        record_health_alerts(c,checks,current)
+        self.assertEqual(c.execute('SELECT COUNT(*) FROM teacher_notice_events').fetchone()[0],count)
+        self.assertFalse(c.execute("SELECT 1 FROM teacher_notice_events WHERE detail LIKE '%ref2%' OR detail LIKE '%fully-used%'").fetchone())
+        self.assertFalse(c.execute("SELECT 1 FROM teacher_notice_events WHERE id LIKE '%budget%'").fetchone())
+        record_health_alerts(c,checks,current+timedelta(days=1))
+        self.assertEqual(c.execute('SELECT COUNT(*) FROM teacher_notice_events').fetchone()[0],2*count)
 
 if __name__=='__main__':
     unittest.main()
