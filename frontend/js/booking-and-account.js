@@ -111,6 +111,63 @@ function allOrders(){try{return JSON.parse(previewStore.getItem('blissful-pass-o
 function saveOrders(r){previewStore.setItem('blissful-pass-orders-v1',JSON.stringify(r))}
 function balance(n){return passOrders.filter(r=>Number(r.duration)===Number(n)&&activePass(r)).reduce((a,r)=>a+Number(r.remaining),0)}
 let passOrdersOwner=null,passLoadSequence=0,passAppliedSequence=0;
+const paymentNoticeSeen=new Set(),paymentNoticeQueue=[];
+let paymentNoticeOwner=null,paymentNoticeActive=null,paymentNoticeTimer=null,paymentNoticeSessionStart=Date.now()/1000;
+const paymentReturnRef=(()=>{const q=new URLSearchParams(location.search);return q.get('result')==='paid'?q.get('ref'):null})();
+function clearPaymentNotice(){
+ clearTimeout(paymentNoticeTimer);paymentNoticeTimer=null;
+ if(paymentNoticeActive){if(paymentNoticeActive.open)paymentNoticeActive.close();paymentNoticeActive.remove();paymentNoticeActive=null;}
+ paymentNoticeQueue.length=0;
+}
+function syncPaymentNoticeOwner(){
+ const owner=!admin&&student?student.id:null;
+ if(owner!==paymentNoticeOwner){clearPaymentNotice();paymentNoticeOwner=owner;paymentNoticeSessionStart=Date.now()/1000;}
+}
+function queuePaymentApproval(order,owner){
+ if(local||admin||config.review||config.demo||config.test||student?.id!==owner||order.status!=='paid'||Number(order.amount)<=0||Number(order.amount)===1||!order.id)return;
+ syncPaymentNoticeOwner();
+ const key='blissful.payment-approved.v1:'+encodeURIComponent(owner)+':'+encodeURIComponent(order.id);
+ if(paymentNoticeSeen.has(key))return;
+ try{if(localStorage.getItem(key)==='1')return}catch{}
+ paymentNoticeSeen.add(key);try{localStorage.setItem(key,'1')}catch{}
+ paymentNoticeQueue.push({owner,order});showNextPaymentApproval();
+}
+function showNextPaymentApproval(){
+ if(paymentNoticeActive||!paymentNoticeQueue.length)return;
+ const {owner,order}=paymentNoticeQueue.shift();
+ if(admin||student?.id!==owner){showNextPaymentApproval();return}
+ const center=currentStudioView==='orderReceived'&&!document.querySelector('dialog[open]');
+ const surface=make(center?'dialog':'div',center?'payment-approved-center':'payment-approved-toast');
+ surface.setAttribute('aria-label','수강권 충전 완료');
+ if(!center){surface.setAttribute('role','status');surface.setAttribute('aria-live','polite')}
+ const icon=makeBankGrowthIndicator();icon.classList.add('payment-approved-leaf');surface.append(icon);
+ const words=make('div','payment-approved-words');
+ words.append(make('h2','',center?'영어로 만나요!':'수강권 충전 완료'),make('p','',center?'수강권 충전이 완료되었어요.':'입금 또는 결제가 확인되었어요.'),make('p','tiny',order.duration+'분 수강권 '+order.quantity+'회'));
+ surface.append(words);
+ const dismiss=()=>{if(paymentNoticeActive!==surface)return;clearTimeout(paymentNoticeTimer);if(surface.open)surface.close();surface.remove();paymentNoticeActive=null;showNextPaymentApproval()};
+ const close=button(center?'확인':'닫기',center?'primary':'secondary',dismiss);close.setAttribute('aria-label',center?'확인':'결제 완료 알림 닫기');surface.append(close);
+ paymentNoticeActive=surface;
+ if(center){document.body.append(surface);surface.addEventListener('cancel',e=>{e.preventDefault();dismiss()});surface.showModal();}
+ else{const topDialog=[...document.querySelectorAll('dialog[open]')].at(-1);(topDialog||document.body).append(surface);paymentNoticeTimer=setTimeout(dismiss,9000);}
+}
+function detectPaymentApprovals(orders,owner){
+ if(admin||student?.id!==owner)return;
+ syncPaymentNoticeOwner();
+ const previous=passOrdersOwner===owner?passOrders:[];
+ const pending=new Set(previous.filter(o=>['bank_pending','pending','processing','review'].includes(o.status)).map(o=>o.id));
+ if(receivedBankOrder?.owner===owner&&receivedBankOrder.status==='bank_pending')pending.add(receivedBankOrder.id);
+ for(const order of orders)if(order.status==='paid'&&(pending.has(order.id)||order.id===paymentReturnRef))queuePaymentApproval(order,owner);
+}
+function noticePaymentApprovals(rows){
+ if(!student||admin||document.hidden)return;
+ syncPaymentNoticeOwner();const owner=student.id;
+ for(const row of rows){
+  if(row.read||!String(row.id).startsWith('content:payment_notice:')||Number(row.created)<paymentNoticeSessionStart-10)continue;
+  const orderId=String(row.id).split(':')[2],order=passOrdersOwner===owner&&passOrders.find(o=>o.id===orderId);
+  if(order)queuePaymentApproval(order,owner);
+  else if(orderId)void loadPasses().then(()=>{if(student?.id!==owner)return;const found=passOrdersOwner===owner&&passOrders.find(o=>o.id===orderId);if(found)queuePaymentApproval(found,owner)}).catch(()=>{});
+ }
+}
 async function loadPasses(onlyBankOrder=false){
  if(!student)return;
  const id=student.id,quiet=onlyBankOrder===true,watch=onlyBankOrder==='watch',watched=quiet?receivedBankReference()?.id:null,sequence=++passLoadSequence;
@@ -127,6 +184,7 @@ async function loadPasses(onlyBankOrder=false){
   const keys=['status','bank_depositor','bank_auto','created','amount','duration','quantity','paid_at','bank_cancel_requested_at'];
   if(previous&&keys.every(k=>previous[k]===next[k])&&$('#orderReceived')?.dataset.bankOrderLate===String(late))return;
  }
+ detectPaymentApprovals(result.orders,id);
  passAppliedSequence=sequence;student.bank_test_allowed=result.bank_test_allowed===true;passOrders=result.orders;passOrdersOwner=id;
  renderProgressPasses();renderDur();summary();renderPasses();
  if(currentStudioView==='orderReceived')renderBankOrderReceived();
@@ -658,6 +716,7 @@ function syncAdminNavigation(){
 }
 document.querySelectorAll('[data-admin-community]').forEach(b=>b.addEventListener('click',()=>{if(admin&&!student&&!config.review)view(b.dataset.adminCommunity)}));
 function syncSessionActions(){
+ syncPaymentNoticeOwner();
  const role=student?'student':admin?'teacher':'guest';
  for(const [id,visible] of [['headerStudentSignIn',role==='guest'],['studentLogout',role==='student'],['teacherLogout',role==='teacher']]){
   const control=$('#'+id);control.hidden=!visible;control.classList.toggle('hidden',!visible);
