@@ -55,6 +55,16 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
             id TEXT PRIMARY KEY, post_owner TEXT NOT NULL, day TEXT NOT NULL,
             author TEXT NOT NULL, text TEXT NOT NULL, created TEXT NOT NULL)""")
         c.execute("CREATE INDEX IF NOT EXISTS diary_comments_post ON diary_comments(post_owner,day,created)")
+        c.execute("""CREATE TABLE IF NOT EXISTS diary_comment_likes (
+            comment_id TEXT NOT NULL, owner TEXT NOT NULL, PRIMARY KEY(comment_id,owner))""")
+        c.execute("""CREATE TRIGGER IF NOT EXISTS diary_comment_likes_deleted
+            AFTER DELETE ON diary_comments BEGIN
+            DELETE FROM diary_comment_likes WHERE comment_id=OLD.id;
+            END""")
+        c.execute("""CREATE TRIGGER IF NOT EXISTS diary_comment_likes_student_deleted
+            AFTER DELETE ON students BEGIN
+            DELETE FROM diary_comment_likes WHERE owner=OLD.id;
+            END""")
         c.execute("""CREATE TRIGGER IF NOT EXISTS diary_comments_student_deleted
             AFTER DELETE ON students BEGIN
             DELETE FROM diary_comments WHERE author=OLD.id OR post_owner=OLD.id;
@@ -279,6 +289,17 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
                     result=c.execute("""DELETE FROM diary_comments WHERE id=? AND post_owner=? AND day=?
                         AND (author=? OR ?)""",(ident,owner,day,author or '',bool(teacher)))
                     if not result.rowcount: return reply(403,error='삭제 권한이 없습니다.')
+                elif action=='like' and author:
+                    ident=data.get('id')
+                    liked=data.get('liked')
+                    if not isinstance(ident,str) or type(liked) is not bool:
+                        return reply(400,error='댓글을 확인해 주세요.')
+                    if not c.execute('SELECT 1 FROM diary_comments WHERE id=? AND post_owner=? AND day=?',(ident,owner,day)).fetchone():
+                        return reply(404,error='댓글을 찾을 수 없습니다.')
+                    if liked:
+                        c.execute('INSERT OR IGNORE INTO diary_comment_likes VALUES(?,?)',(ident,author))
+                    else:
+                        c.execute('DELETE FROM diary_comment_likes WHERE comment_id=? AND owner=?',(ident,author))
                 elif action=='add' and author:
                     value=data.get('text')
                     if not isinstance(value,str) or not 1<=len(value.strip())<=1000:
@@ -293,10 +314,16 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
                 c.commit()
             labels=diary_display_names(c)
             comments=[]
-            for row in c.execute("""SELECT id,author,text,created FROM diary_comments
-                WHERE post_owner=? AND day=? ORDER BY created,id""",(owner,day)):
+            for row in c.execute("""SELECT dc.id,dc.author,dc.text,dc.created,
+                (SELECT COUNT(*) FROM diary_comment_likes l WHERE l.comment_id=dc.id) AS likes,
+                EXISTS(SELECT 1 FROM diary_comment_likes l WHERE l.comment_id=dc.id AND l.owner=?) AS liked
+                FROM diary_comments dc WHERE dc.post_owner=? AND dc.day=? ORDER BY dc.created DESC,dc.id DESC""",
+                (author or '',owner,day)):
                 comments.append(dict(id=row['id'],display_name=labels.get(row['author'],'Student'),
-                    text=row['text'],created=row['created'],can_delete=bool(teacher or author==row['author'])))
+                    text=row['text'],created=row['created'],likes=row['likes'],liked=bool(row['liked']),
+                    can_delete=bool(teacher or author==row['author'])))
+            if len(comments)>3:
+                comments.sort(key=lambda x:x['likes'],reverse=True)
             return reply(comments=comments,can_comment=bool(author))
 
     @app.get('/api/diary/community')
