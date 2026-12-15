@@ -38,6 +38,15 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('id="certificatePreview" disabled>미리보기</button>',page)
         self.assertNotIn('>서류 미리보기</button>',page)
 
+    def test_bank_payment_confirmation_layout(self):
+        page=load_studio_page()
+        self.assertIn('id="cartBankGuide"',page)
+        self.assertIn('id="bank-received-readable-layout"',page)
+        self.assertIn('입금 확인 요청',page)
+        self.assertIn('bank-received-feedback',page)
+        self.assertIn("async function checkBankOrderPayment(order)",page)
+        self.assertIn("await loadPasses();",page)
+
     def test_compact_student_management_navigation(self):
         page=load_studio_page()
         self.assertEqual(re.findall(r'data-student-tab="([^"]+)"',page),['overview','booking','lessons','payments','learning','other'])
