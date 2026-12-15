@@ -281,3 +281,33 @@
  main.wrap #sevenBeatitudes #sevenBeatitudesBoard .beatitudes-filter-toolbar{gap:6px!important;padding:7px!important}
 }
 </style>
+
+<style id="home-calendar-balanced-spacing">
+@media screen{
+ #account .home-calendar .home-times #homeSlotTitle{
+  font-family:"Gowun Dodum","Noto Sans KR","Malgun Gothic",sans-serif!important;
+  font-size:16px!important;font-weight:400!important;font-synthesis:none!important;
+  letter-spacing:-.015em;line-height:1.4!important;margin:8px 0 6px!important;color:#494052
+ }
+ #account .home-calendar .calendar{gap:5px!important}
+ #account .home-calendar .day{height:clamp(36px,4.8vh,44px)!important;min-height:36px!important}
+ #account .home-calendar .dow{padding:5px 0!important}
+ #account .home-calendar .home-times .slots{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:7px!important}
+ #account .home-calendar .home-times .slots .preview-time{min-height:34px!important;font-weight:400!important;display:flex;align-items:center;justify-content:center;box-sizing:border-box}
+ #account .home-calendar #homeBook{min-height:42px;margin:0 0 8px!important}
+}
+@media screen and (min-width:1051px){
+ #account .welcome-layout:has(>#guestAccessCard.hidden)>.home-calendar{max-width:1200px!important;margin-inline:0!important;justify-self:start}
+ #account .welcome-layout:has(>#guestAccessCard.hidden) .home-calendar-grid{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)!important;gap:24px!important}
+ #account .welcome-layout:has(>#guestAccessCard.hidden) .home-times{padding-left:20px!important}
+ #account .home-calendar .month{margin-bottom:8px!important}
+}
+@media screen and (max-width:760px){
+ #account .home-calendar .day{height:36px!important}
+ #account .home-calendar .calendar{gap:3px!important}
+ #account .home-calendar .home-times .slots{gap:5px!important}
+}
+@media screen and (max-width:360px){
+ #account .home-calendar .home-times .slots{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+}
+</style>
