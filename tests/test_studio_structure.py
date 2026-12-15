@@ -397,6 +397,17 @@ class StudioStructure(unittest.TestCase):
         self.assertNotIn('overflow:hidden',css)
         self.assertNotIn('position:fixed',css)
 
+    def test_compact_booking_followup(self):
+        page=load_studio_page()
+        self.assertNotIn('id="progressNextCount"',page)
+        self.assertLess(page.index('id="learningGarden"'),page.index('id="progressNext"'))
+        self.assertNotIn("button('인쇄','secondary',()=>printOrder(r.id))",page)
+        self.assertNotIn('id="receiptEvidenceHelp"',page)
+        self.assertIn("pay.disabled=slotWatchMode||!student||!valid||busy||need||!start",page)
+        self.assertIn("notifyMissingBookingPass(d,'',duration)",page)
+        self.assertIn('id="bookingBuyPass"',page)
+        self.assertIn('id="compact-booking-followup"',page)
+
     def test_purchase_notice_restored_without_hiding_availability(self):
         page=load_studio_page()
         self.assertIn("void notifyMissingBookingPass(d,t,len);return;",page)
