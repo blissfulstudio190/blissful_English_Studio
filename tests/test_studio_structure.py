@@ -47,7 +47,10 @@ class StudioStructure(unittest.TestCase):
     def test_paid_one_won_purchase_receipt(self):
         page=load_studio_page()
         self.assertIn("if(!teacher&&Number(r.amount)>0&&['demo','paid'].includes(r.status))",page)
-        self.assertIn('1원 결제 테스트 수강권 (실제 수업 예약 불가)',page)
+        self.assertIn("'1원 결제 테스트 수강권 ('+r.duration+'분 × '+r.quantity+'회 · 실제 수업 예약 불가)'",page)
+        self.assertIn('id="bankTestDuration"',page)
+        self.assertIn('<option value="50">50분 × 4회</option>',page)
+        self.assertIn('<option value="100">100분 × 4회</option>',page)
         self.assertIn('실제 1원 결제 확인용',page)
         self.assertIn("if(paid&&Number(order.amount)>0)",page)
 
