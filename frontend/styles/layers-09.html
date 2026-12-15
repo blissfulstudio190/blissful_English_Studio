@@ -232,3 +232,69 @@
  #teacherReaderPage .reader-controls-minimized{width:min(490px,calc(100vw - 16px))}
 }
 </style>
+
+<style id="studio-workspace-usability-refinement">
+/* Compact, legible workspaces. No visibility, business-logic or print changes. */
+@media screen{
+ main.wrap :is(#myLessons,#profile,#extras,#accountingPage) :is(#myLessonTabs,.profile-menu,.student-management-tabs,.acct-tabs)>button:not([hidden]):not(.hidden){
+  box-sizing:border-box;min-width:0;white-space:normal;overflow-wrap:anywhere;
+ }
+ #myLessons #myLessonTabs:not(.hidden)>button:not([hidden]):not(.hidden),
+ #profile .profile-menu>.profile-menu-button:not([hidden]):not(.hidden),
+ #extras .student-management-tabs>button:not([hidden]):not(.hidden){
+  height:auto!important;min-height:52px!important;max-height:none!important;
+  padding:7px 5px!important;line-height:1.35!important;
+ }
+ #myLessons #myLessonTabs>button>span,#profile .profile-menu>.profile-menu-button>span,
+ #extras .student-management-tabs>button>span{min-width:0;max-width:100%;overflow-wrap:anywhere}
+ #accountingPage .acct-tabs button{min-height:40px;line-height:1.35}
+ #adminStudentDirectory .student-directory-heading{justify-content:flex-start;align-items:center;gap:6px 8px}
+ #adminStudentDirectory .student-directory-heading>button{min-height:38px;white-space:normal;overflow-wrap:anywhere;max-width:100%;margin:0}
+ #adminStudentDirectory .student-sort-bar{flex-wrap:wrap;justify-content:flex-start;align-items:center;min-width:0}
+ #adminStudentDirectory .student-sort-bar select{min-width:0;max-width:100%;flex:0 1 auto}
+ #adminStudentDirectory #adminStudentSearch{box-sizing:border-box;width:100%;max-width:100%}
+ main.wrap :is(.list-filters,.booking-history-filters,.daily-filters,.board-compact-filters,.acct-toolbar,.teacher-msg-toolbar) .search-filter{flex:1 1 180px;min-width:0;max-width:100%}
+ main.wrap :is(.list-filters,.booking-history-filters,.daily-filters,.board-compact-filters,.acct-toolbar,.teacher-msg-toolbar) .search-filter input{box-sizing:border-box;width:100%;max-width:100%}
+ #studentJournalPage .journal-heading,#studentJournalPage .journal-heading-actions,#studentJournalPage .journal-bottom-bar{min-width:0;flex-wrap:wrap;align-items:center}
+ #studentJournalPage .journal-heading-actions :is(button,select),#studentJournalPage .journal-bottom-bar :is(button,input){max-width:100%;min-width:0;box-sizing:border-box}
+ #studentJournalPage .journal-list .journal-row{
+  display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;text-align:left;width:100%;box-sizing:border-box;min-width:0;
+ }
+ #studentJournalPage .journal-row .journal-copy{display:block;min-width:0;max-width:100%}
+ #studentJournalPage .journal-row .journal-topic{display:block;overflow-wrap:anywhere;white-space:normal}
+ #studentJournalPage .journal-row .journal-preview{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;white-space:normal}
+ #studentJournalPage .journal-row .journal-visibility{align-self:start;justify-self:end;white-space:nowrap}
+ #studentJournalPage .journal-row:hover{border-color:#927bad}
+ #studentJournalPage .journal-row:focus-visible{outline:2px solid #71559a;outline-offset:2px}
+}
+@media screen and (max-width:760px){
+ /* Keep common filter and directory inputs easy to tap without expanding icon toolbars. */
+ #adminStudentDirectory .student-directory-heading>button,
+ #adminStudentDirectory .student-sort-bar select,
+ #adminStudentDirectory #adminStudentSearch{min-height:44px!important}
+ #adminStudentDirectory .student-sort-bar{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 8px}
+ #adminStudentDirectory .student-sort-bar select{width:100%;font-size:16px!important}
+ #adminStudentDirectory #adminStudentSearch{font-size:16px!important}
+ #accountingPage .acct-tabs button{min-height:44px}
+ main.wrap :is(.list-filters,.booking-history-filters,.daily-filters,.board-compact-filters,.acct-toolbar,.teacher-msg-toolbar) .search-filter input{
+  min-height:44px!important;font-size:16px!important;
+ }
+ #studentJournalPage .journal-heading-actions :is(button,select),
+ #studentJournalPage .journal-bottom-bar :is(button,input){min-height:44px!important}
+ #studentJournalPage input.journal-search:not([hidden]){font-size:16px!important;max-width:100%;min-width:0;box-sizing:border-box}
+}
+@media screen and (max-width:480px){
+ main.wrap #profile .profile-menu{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+ main.wrap #profile .profile-menu>.profile-menu-button:not([hidden]):not(.hidden),
+ main.wrap #myLessons #myLessonTabs:not(.hidden)>button:not([hidden]):not(.hidden),
+ main.wrap #extras .student-management-tabs>button:not([hidden]):not(.hidden){
+  font-size:12px!important;min-height:54px!important;
+ }
+ #extras .student-management-menu-row .student-management-tabs{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+ #studentJournalPage .journal-list .journal-row{column-gap:8px}
+ #studentJournalPage .journal-row .journal-visibility{font-size:12px}
+}
+@media screen and (max-width:360px){
+ main.wrap #myLessons #myLessonTabs:not(.hidden){grid-template-columns:repeat(2,minmax(0,1fr))!important}
+}
+</style>
