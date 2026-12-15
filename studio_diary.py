@@ -638,8 +638,14 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
                 # A changed draft must be explicitly published again.
                 if not old or old['original']!=original or picture is not None or position_changed:
                     c.execute('DELETE FROM diary_sharing WHERE owner=? AND day=?',(owner,day))
+                saved=dict(c.execute("SELECT d.day,d.original,d.corrected,d.feedback,d.updated,COALESCE(s.visibility,'private') AS visibility FROM private_diary d LEFT JOIN diary_sharing s ON s.owner=d.owner AND s.day=d.day WHERE d.owner=? AND d.day=?",(owner,day)).fetchone())
+                topic=topic_for(c,day)
+                saved['topic_title']=topic['topic'] if topic else ''
+                if image_exists(c,'student',owner,day):
+                    saved['image_url']='/api/student/diary/image?day='+day
+                    saved['image_position']=stored_image_position(c,'student',owner,day)
                 c.commit()
-                return reply(ok=True)
+                return reply(ok=True,item=saved)
             if action != 'correct':
                 return reply(400, error='잘못된 요청입니다.')
             if not ai_enabled():
