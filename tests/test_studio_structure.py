@@ -49,8 +49,8 @@ class StudioStructure(unittest.TestCase):
         self.assertIn("async function checkBankOrderPayment(order)",page)
         self.assertIn('setInterval(pollBankOrderPayment,2000)',page)
         self.assertIn("api('student/bank-order/status?id='+encodeURIComponent(ref.id))",page)
-        self.assertIn('bank-received-dots',page)
-        self.assertIn('@keyframes bank-received-pulse',page)
+        self.assertIn('makeBankGrowthIndicator()',page)
+        self.assertIn('@keyframes bank-growth-cycle',page)
         self.assertIn('prefers-reduced-motion:reduce',page)
         self.assertIn("await loadPasses();",page)
 
