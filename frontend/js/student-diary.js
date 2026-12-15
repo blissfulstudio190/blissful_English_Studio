@@ -77,7 +77,7 @@
    ed.addEventListener('drop',e=>e.preventDefault());
   }
   function tool(label,aria,fn){const btn=b(label,fn);btn.title=aria;btn.setAttribute('aria-label',aria);btn.onmousedown=e=>{saveSelection();e.preventDefault()};bar.append(btn);return btn}
-  const font=node('select');font.setAttribute('aria-label','글꼴');font.title='글꼴';for(const name of ['Georgia','Gowun Dodum','Arial','Times New Roman','Verdana','Tahoma','Courier New'])font.add(new Option(name,name));font.onmousedown=saveSelection;font.onchange=()=>command('fontName',font.value);bar.append(font);
+  const font=node('select');font.setAttribute('aria-label','글꼴');font.title='글꼴';for(const name of ['Arial','Georgia','Gowun Dodum','Times New Roman','Verdana','Tahoma','Courier New'])font.add(new Option(name,name));font.onmousedown=saveSelection;font.onchange=()=>command('fontName',font.value);bar.append(font);
   const size=node('select');size.setAttribute('aria-label','글자 크기');size.title='글자 크기';[10,13,16,18,24,32,48].forEach((n,i)=>size.add(new Option(n+'px',String(i+1))));size.value='3';size.onmousedown=saveSelection;size.onchange=()=>command('fontSize',size.value);bar.append(size);
   tool('B','굵게',()=>command('bold')).style.fontWeight='bold';tool('I','기울임',()=>command('italic')).style.fontStyle='italic';tool('U','밑줄',()=>command('underline')).style.textDecoration='underline';
   for(const [label,cmd,initial] of [['글자색','foreColor','#332b3e'],['형광펜','hiliteColor','#fff1a8']]){
@@ -439,7 +439,7 @@
  .diary-compact-dialog .diary-rich-toolbar label{display:inline-flex;align-items:center;gap:2px;margin:0!important}
  .diary-compact-dialog .diary-rich-toolbar input[type=color]{width:22px!important;height:28px!important;min-width:0!important;margin:0!important;padding:1px!important}
  .diary-compact-dialog .diary-rich-toolbar select:first-child{max-width:120px}
- .diary-compact-dialog .diary-rich-editor{width:100%;box-sizing:border-box;min-height:76px;padding:6px 8px;white-space:pre-wrap;overflow-wrap:anywhere;border:1px solid #ddd7df;border-radius:7px;line-height:1.4;font-family:Georgia,'Gowun Dodum',serif;outline-offset:1px}
+ .diary-compact-dialog .diary-rich-editor{width:100%;box-sizing:border-box;min-height:76px;padding:6px 8px;white-space:pre-wrap;overflow-wrap:anywhere;border:1px solid #ddd7df;border-radius:7px;line-height:1.6;font-size:16px;font-family:Arial,'Noto Sans KR','Malgun Gothic',sans-serif;outline-offset:1px}
  .diary-compact-dialog .diary-rich-tail{min-height:42px}
  .diary-compact-dialog .diary-rich-wrap [hidden]{display:none!important}
  .diary-compact-dialog .diary-rich-wrap img{margin:3px auto!important;max-height:150px!important}
