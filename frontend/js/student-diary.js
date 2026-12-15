@@ -14,6 +14,7 @@
  }else reader.after(entry);
  const eligible=()=>!local&&qaIdentity().startsWith('student:')&&!student?.guest_trial&&!config.review;
  // Version the notice and isolate consent by the signed-in account.
+ const JOURNAL_MAX_CHARS=2000;
  const aiConsentKey=()=> 'ai_journal_openai_consent_v1:'+encodeURIComponent(qaIdentity());
  function hasAiConsent(){try{return eligible()&&localStorage.getItem(aiConsentKey())==='true'}catch{return false}}
  function rememberAiConsent(){try{if(eligible())localStorage.setItem(aiConsentKey(),'true')}catch{/* Storage unavailable: ask again next time. */}}
@@ -172,7 +173,7 @@
    if(!current(e))return;if(t?.topic)titleField.placeholder=t.topic;if(!t){topicBox.replaceChildren(node('p','아직 등록된 주제가 없어요. 자유롭게 일기를 써 보세요.','tiny'));return}topicBox.replaceChildren(node('h3',t.topic));if(t.hint)topicBox.append(node('p',t.hint,'tiny'));const example=node('div');renderIllustrated(example,t.example,t.image_url,t.image_position,'오늘의 주제 사진');topicBox.append(example);
   }).catch(()=>{if(current(e))topicBox.replaceChildren(node('p','주제를 불러오지 못했어요. 자유롭게 일기를 작성해 주세요.','tiny'))});
   const titleField=node('input');titleField.type='text';titleField.maxLength=200;titleField.value=row?.custom_title||'';titleField.placeholder=row?.topic_title||'제목을 입력해 주세요';titleField.setAttribute('aria-label','Title (Topic)');const titleLabel=node('label','Title (Topic)','diary-title-field');titleLabel.append(titleField);
-  const input=node('textarea');input.rows=4;input.maxLength=1200;input.value=row?.original||'';input.placeholder='';input.setAttribute('aria-label','영어 일기');
+  const input=node('textarea');input.rows=4;input.maxLength=JOURNAL_MAX_CHARS;input.value=row?.original||'';input.placeholder='';input.setAttribute('aria-label','영어 일기');
   const visibility=node('select');visibility.setAttribute('aria-label','일기 공개 범위');for(const [value,label] of [['private','나만 보기'],['teacher_only','선생님만'],['public','전체 공개']]){const o=node('option',label);o.value=value;visibility.append(o)}visibility.value=['teacher_only','public'].includes(row?.visibility)?row.visibility:'private';
   const visibilityNote=node('p','','tiny'),visLabel=node('div','','diary-publish-panel'),scopeOptions=node('div','','diary-scope-options');visLabel.hidden=true;scopeOptions.setAttribute('role','group');scopeOptions.setAttribute('aria-label','공개 범위 선택');
   const scopeButtons=[...visibility.options].map(option=>{const button=b(option.textContent,()=>{if(busy)return;visibility.value=option.value;updateVisibility()});button.dataset.scope=option.value;scopeOptions.append(button);return button});
@@ -203,13 +204,13 @@
   }
   async function autosave(){
    cancelTimer();if(autoInFlight)return autoInFlight;
-   if(!current(e)||!dirty||busy||!picture.text.trim()||picture.text.length>1200)return false;
+   if(!current(e)||!dirty||busy||!picture.text.trim()||picture.text.length>JOURNAL_MAX_CHARS)return false;
    status.textContent='저장 중…';
    let ok=false;
    autoInFlight=(async()=>{try{ok=await persist();if(ok&&current(e))status.textContent=dirty?'':'자동 저장됨';return ok}catch(err){if(current(e))status.textContent='자동 저장 실패 · '+err.message;return false}})();
    try{return await autoInFlight}finally{autoInFlight=null;if(current(e)){paint();if(ok&&dirty&&!busy)scheduleSave()}}
   }
-  function scheduleSave(){cancelTimer();if(current(e)&&dirty&&!busy&&picture.text.trim()&&picture.text.length<=1200)autoTimer=setTimeout(autosave,900)}
+  function scheduleSave(){cancelTimer();if(current(e)&&dirty&&!busy&&picture.text.trim()&&picture.text.length<=JOURNAL_MAX_CHARS)autoTimer=setTimeout(autosave,900)}
   async function leave(next){if(busy||!current(e))return false;cancelTimer();if(autoInFlight)await autoInFlight;if(!current(e))return false;if(dirty)await autosave();if(!current(e))return false;if(dirty&&!confirm('저장되지 않은 변경사항이 있어요. 이 화면을 나갈까요?')){scheduleSave();return false}next();return true}
   leaveEditor=leave;
   const publish=b('저장',()=>{if(busy)return;visLabel.hidden=!visLabel.hidden;publish.setAttribute('aria-expanded',String(!visLabel.hidden));if(!visLabel.hidden){visibility.value=['teacher_only','public'].includes(row?.visibility)?row.visibility:'private';updateVisibility();scopeButtons.find(option=>option.dataset.scope===visibility.value)?.focus()}},'primary');
@@ -259,8 +260,8 @@
   function attachRecordings(shadow){if(recordingsSection)shadow.append(recordingsSection);else recordingsSection=savedRecordings(day,e,shadow,row?.recording_count||0)}
   const del=b('삭제',()=>{if(!confirm('이 날짜의 일기를 삭제할까요?'))return;run(async()=>{await call({action:'delete',day});if(!current(e))return;dirty=false;await reload()})});
   const revokeAiConsent=b('AI 전송 동의 철회',()=>{if(busy||!current(e))return;if(forgetAiConsent()){status.textContent='AI 전송 동의를 철회했어요. 다음 교정 시 다시 동의를 받습니다.';paint()}else status.textContent='동의 기록을 지우지 못했어요.'},'secondary tiny');
-  function paint(){if(busy)return;revokeAiConsent.hidden=!hasAiConsent();publish.disabled=!picture.text.trim()||picture.text.length>1200;correct.disabled=!enabled||!picture.text.trim()||picture.text.length>1200||(!dirty&&!!row?.corrected);corrected.hidden=feedback.hidden=dirty||!row?.corrected;mountStudy();del.disabled=!row;updateVisibility()}
-  function changed(){dirty=isDirty();paint();if(picture.text.length>1200)status.textContent='일기는 최대 1,200자까지 저장할 수 있어요.';scheduleSave()}input.oninput=changed;titleField.oninput=changed;visibility.onchange=updateVisibility;updateVisibility();
+  function paint(){if(busy)return;revokeAiConsent.hidden=!hasAiConsent();publish.disabled=!picture.text.trim()||picture.text.length>JOURNAL_MAX_CHARS;correct.disabled=!enabled||!picture.text.trim()||picture.text.length>JOURNAL_MAX_CHARS||(!dirty&&!!row?.corrected);corrected.hidden=feedback.hidden=dirty||!row?.corrected;mountStudy();del.disabled=!row;updateVisibility()}
+  function changed(){dirty=isDirty();paint();if(picture.text.length>JOURNAL_MAX_CHARS)status.textContent='일기는 최대 2,000자까지 저장할 수 있어요.';scheduleSave()}input.oninput=changed;titleField.oninput=changed;visibility.onchange=updateVisibility;updateVisibility();
   actions.append(correct,del,revokeAiConsent);const publishRow=node('div','','diary-publish-row');publishRow.append(publish);dialog.append(titleLabel,node('h3','Before Edit'),picture.root,actions,status,feedback,corrected,studyActions,publishRow,visLabel);paint();
  }
  const dashboard=document.getElementById('dashboard'),teacherPage=document.getElementById('teacher');
