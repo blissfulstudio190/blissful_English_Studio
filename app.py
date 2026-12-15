@@ -304,6 +304,7 @@ def init_schema(database):
     c.execute('CREATE INDEX IF NOT EXISTS pass_refund_order ON pass_refund_events(order_id,id DESC)')
     c.execute('CREATE INDEX IF NOT EXISTS pass_refund_created ON pass_refund_events(created,action)')
     c.execute('CREATE INDEX IF NOT EXISTS pass_order_created ON pass_orders(created,status)')
+    c.execute("CREATE TABLE IF NOT EXISTS backup_restore_evidence(name TEXT PRIMARY KEY,state TEXT NOT NULL CHECK(state IN ('passed','failed')),checked_at REAL NOT NULL)")
     c.execute('CREATE TABLE IF NOT EXISTS system_incidents(bucket INTEGER NOT NULL,endpoint TEXT NOT NULL,status INTEGER NOT NULL,count INTEGER NOT NULL DEFAULT 1,last_seen REAL NOT NULL,PRIMARY KEY(bucket,endpoint,status))')
     c.execute('CREATE TABLE IF NOT EXISTS trial_guest_phones(phone TEXT PRIMARY KEY, student_id TEXT UNIQUE NOT NULL)')
     c.execute('CREATE TABLE IF NOT EXISTS trial_sms_attempts(phone TEXT NOT NULL, issued REAL NOT NULL)')
@@ -997,6 +998,53 @@ def verify_retained_backup(path):
         if not c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='students'").fetchone():
             raise sqlite3.DatabaseError('Retained backup missing required schema')
 
+def isolated_restore_drill(source):
+    """Copy and exercise a retained backup, never writing into the live DB."""
+    if not source.is_file() or source.is_symlink(): raise ValueError('Invalid backup file')
+    started=time.monotonic()
+    with tempfile.TemporaryDirectory(prefix='restore-check-',dir=backup_directory()) as temp:
+        dest=Path(temp)/'restored.sqlite3'
+        if shutil.disk_usage(temp).free<max(32*1024*1024,2*source.stat().st_size):
+            raise OSError('Insufficient disk space')
+        shutil.copyfile(source,dest)
+        with closing(sqlite3.connect(dest,timeout=5)) as check:
+            check.set_progress_handler(lambda: int(time.monotonic()-started>20),10000)
+            backup_integrity(check)
+            required=('students','bookings','pass_orders','studio_items','accounting_payments','bank_cash_receipts')
+            tables={r[0] for r in check.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            if not set(required)<=tables: raise sqlite3.DatabaseError('Backup schema incomplete')
+            counts={table:check.execute('SELECT COUNT(*) FROM '+table).fetchone()[0] for table in required}
+            check.execute('BEGIN')
+            check.execute('CREATE TABLE restore_drill_probe(value TEXT)')
+            check.execute("INSERT INTO restore_drill_probe VALUES('ok')")
+            if check.execute('SELECT value FROM restore_drill_probe').fetchone()!=('ok',):
+                raise sqlite3.DatabaseError('Restore write check failed')
+            check.rollback()
+    return counts,round(time.monotonic()-started,2)
+
+def record_restore_evidence(name,state):
+    with db(DB,timeout=2) as c:
+        c.execute("INSERT INTO backup_restore_evidence VALUES(?,?,?) ON CONFLICT(name) DO UPDATE SET state=excluded.state,checked_at=excluded.checked_at",
+                  (name,state,time.time()))
+        c.execute('DELETE FROM backup_restore_evidence WHERE checked_at<?',(time.time()-90*86400,))
+
+def verify_weekly_restore(source):
+    # Already under the daily backup lock. Repeat a failed check on the next
+    # scheduled run, but never block a successful backup on the drill result.
+    try:
+        with db(DB,timeout=2) as c:
+            prior=c.execute('SELECT state FROM backup_restore_evidence WHERE name=?',(source.name,)).fetchone()
+        if prior and prior[0]=='passed': return
+        try:
+            isolated_restore_drill(source)
+            state='passed'
+        except (sqlite3.Error,OSError,ValueError):
+            state='failed'
+            app.logger.warning('Weekly isolated restore verification failed')
+        record_restore_evidence(source.name,state)
+    except (sqlite3.Error,OSError,ValueError):
+        app.logger.warning('Unable to record weekly restore evidence')
+
 def run_daily_backup(current):
     folder=backup_directory()
     with open(folder/'.backup.lock','a+b') as lock:
@@ -1013,6 +1061,7 @@ def run_daily_backup(current):
         else: verify_retained_backup(daily)
         if not weekly.exists(): publish_backup(folder,weekly,daily)
         else: verify_retained_backup(weekly)
+        verify_weekly_restore(weekly)
         for kind,keep in [('daily',7),('weekly',4)]:
             files=[p for p in backup_files(folder) if p.name.startswith('blissful-'+kind+'-')]
             for p in files[keep:]: p.unlink()
@@ -5913,24 +5962,13 @@ def admin_database_restore_check():
         if not isinstance(name,str) or not BACKUP_NAME.fullmatch(name): return error('Select a saved backup.',400)
         source=backup_directory()/name
         if not source.is_file() or source.is_symlink(): return error('Backup not found.',404)
-        started=time.monotonic()
-        with tempfile.TemporaryDirectory(prefix='restore-check-',dir=backup_directory()) as temp:
-            dest=Path(temp)/'restored.sqlite3'
-            if shutil.disk_usage(temp).free<max(32*1024*1024,2*source.stat().st_size): return error('Insufficient disk space.',503)
-            shutil.copyfile(source,dest)
-            with closing(sqlite3.connect(dest,timeout=5)) as check:
-                check.set_progress_handler(lambda: int(time.monotonic()-started>20),10000)
-                backup_integrity(check)
-                required=('students','bookings','pass_orders','studio_items')
-                tables={r[0] for r in check.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-                if not set(required)<=tables: return error('Backup schema incomplete.',409)
-                counts={table:check.execute('SELECT COUNT(*) FROM '+table).fetchone()[0] for table in required}
-                check.execute('BEGIN')
-                check.execute('CREATE TABLE restore_drill_probe(value TEXT)')
-                check.execute("INSERT INTO restore_drill_probe VALUES('ok')")
-                if check.execute('SELECT value FROM restore_drill_probe').fetchone()!=('ok',): raise sqlite3.DatabaseError('Restore write check failed')
-                check.rollback()
-        return jsonify(ok=True,name=name,counts=counts,elapsed_seconds=round(time.monotonic()-started,2))
+        try:
+            counts,elapsed=isolated_restore_drill(source)
+        except (sqlite3.Error,OSError,ValueError):
+            record_restore_evidence(name,'failed')
+            raise
+        record_restore_evidence(name,'passed')
+        return jsonify(ok=True,name=name,counts=counts,elapsed_seconds=elapsed)
     except (sqlite3.Error,OSError,ValueError,TypeError):
         app.logger.warning('Isolated restore verification failed')
         return error('Restore verification failed.',503)
