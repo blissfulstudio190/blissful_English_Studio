@@ -53,7 +53,7 @@
  }
  function journal(){
   stop();const e=++epoch;dirty=false;dialog.replaceChildren();
-  const heading=node('div','','month');heading.append(node('h2','My Journal'),b('My Diary',()=>editor(today)),b('닫기',()=>dialog.close()));dialog.append(heading);
+  const heading=node('div','','month');heading.append(node('h2','Counting My Blessings...'),b('My Diary',()=>editor(today)),b('닫기',()=>dialog.close()));dialog.append(heading);
   const month=node('select');month.setAttribute('aria-label','일기 작성 연월');const all=node('option','전체');all.value='';month.append(all);
   for(const m of [...new Set(items.map(x=>x.day.slice(0,7)))].sort().reverse()){const o=node('option',m);o.value=m;month.append(o)}
   const list=node('div','','journal-list'),pager=node('div','','board-actions');dialog.append(month,list,pager);let page=0;
@@ -91,7 +91,7 @@
   const archive=node('select');archive.setAttribute('aria-label','저장된 일기');const placeholder=node('option','저장된 일기 선택');placeholder.value='';archive.append(placeholder);for(const item of items){const o=node('option',item.day);o.value=item.day;archive.append(o)}archive.value=row?day:'';
   function select(d){if(!d)return;if(dirty&&!confirm('저장하지 않은 변경사항을 버릴까요?')){date.value=day;archive.value=row?day:'';return}editor(d)}
   date.onchange=()=>select(date.value);archive.onchange=()=>select(archive.value);
-  const nav=node('div','','board-actions');nav.append(date,b('My Journal',()=>{if(!dirty||confirm('저장하지 않은 변경사항을 버릴까요?'))journal()}));dialog.append(nav);
+  const nav=node('div','','board-actions');nav.append(date,b('Counting My Blessings...',()=>{if(!dirty||confirm('저장하지 않은 변경사항을 버릴까요?'))journal()}));dialog.append(nav);
   const topicBox=node('div','','card');topicBox.setAttribute('aria-label','오늘의 글쓰기 주제');topicBox.append(node('p','주제를 불러오는 중…','tiny'));dialog.append(topicBox);
   fetch('/api/student/diary/topic?day='+encodeURIComponent(day),{cache:'no-store'}).then(async r=>{if(!r.ok)throw Error();return r.json()}).then(({topic:t})=>{
    if(!current(e))return;if(!t){topicBox.replaceChildren(node('p','아직 등록된 주제가 없어요. 자유롭게 일기를 써 보세요.','tiny'));return}topicBox.replaceChildren(node('p',"Today's Blessing",'tiny'),node('h3',t.topic));if(t.hint)topicBox.append(node('p',t.hint,'tiny'));const example=node('div');renderIllustrated(example,t.example,t.image_url,t.image_position,'오늘의 주제 사진');topicBox.append(example);
