@@ -93,6 +93,8 @@ class StudioStructure(unittest.TestCase):
         self.assertIn("api('student/bank-order/status?id='+encodeURIComponent(ref.id))",page)
         self.assertIn('makeBankGrowthIndicator()',page)
         self.assertIn('bank-received-top-growth',page)
+        self.assertIn("button('입금 확인 대기 중','secondary bank-pending-link'",page)
+        self.assertNotIn("button('입금자명 수정','secondary',()=>{rememberBankOrder",page)
         self.assertNotIn('입금 상태 자동 확인 중',page)
         self.assertIn("acknowledged?'입금 확인 중입니다.':'입금 안내'",page)
         self.assertIn('@keyframes bank-growth-cycle',page)
