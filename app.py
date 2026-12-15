@@ -882,8 +882,6 @@ def protect_posts():
     # Content Studio is retired. Keep existing published media and normal post editing intact.
     if request.path.startswith('/api/admin/content-studio/') or request.path in ('/api/admin/content-studio','/studio-advanced-editor') or request.path.startswith('/static/shotstack-editor/'):
         return error('Not found.',404)
-    if CORE_LAUNCH and not review_request() and request.path=='/api/studio/pronunciation':
-        return error('정식 운영 초기에는 이 외부 연동 기능을 잠시 사용할 수 없습니다.',503)
     if request.method=='POST' and (not request.is_json or request.headers.get('X-Booking-Request')!='1'):
         return error('Invalid request.',403)
 
@@ -1962,6 +1960,8 @@ REFUND_REVIEW_TEXT = KOREAN_POLICY_DRAFTS['refund']
 def policy_text(name):
     p=POLICY_DIR/(name+'.txt')
     text=p.read_text(encoding='utf-8') if PUBLIC and POLICY_APPROVED and p.is_file() else KOREAN_POLICY_DRAFTS[name]
+    if name=='privacy' and PUBLIC and POLICY_APPROVED:
+        text=text.replace('[AZURE_SPEECH_LOCATION]',speech_processing_location())
     if CORE_LAUNCH: return text
     return text+'\n\n[선택 방문 통계 — Google Analytics 4]\n이용자가 방문 통계를 허용하는 경우에만 Google Analytics를 사용합니다. 방문·유입 경로, 기기 및 브라우저 정보, 쿠키 식별자, 페이지 유형, 공개 게시판 검색 주제, 자료 유형별 다운로드 및 예약·구매 통계를 분석합니다. 이름, 연락처, 개인 학습 내용, 원본 검색어·파일명, 결제 인증정보는 통계 이벤트에 포함하지 않습니다. Google 서비스 이용 시 통계 데이터가 국외에서 처리될 수 있습니다. 통계를 거부해도 회원가입·예약·수업 이용에 제한이 없으며, 홈페이지 하단 방문 통계 설정에서 허용을 철회할 수 있습니다. Google의 데이터 처리 안내: https://policies.google.com/privacy' if name=='privacy' else text
 
@@ -2261,7 +2261,7 @@ body *::placeholder, body input::file-selector-button {
 @app.get('/api/config')
 def config():
     if review_request(): return jsonify(demo=False,test=True,clientKey=REVIEW_CLIENT if REVIEW_CHECKOUT else '',checkoutEnabled=REVIEW_CHECKOUT,emailEnabled=False,public=False,policyVersion=POLICY_VERSION,contact=BUSINESS['BUSINESS_EMAIL'],review=True,business=public_business_details())
-    return jsonify(signupPhoneVerificationRequired=SIGNUP_PHONE_VERIFICATION_REQUIRED,guestTrialEnabled=bool((GUEST_TRIAL_NO_SMS_ENABLED or GUEST_TRIAL_ENABLED) and PUBLIC and not STAGING and not REVIEW_MODE),guestTrialPhoneVerificationRequired=not GUEST_TRIAL_NO_SMS_ENABLED,guestTrialSmsRecovery=GUEST_TRIAL_ENABLED,demo=not real_pass_mode(),test=CLIENT.startswith('test_') and checkout_enabled(),clientKey=CLIENT if checkout_enabled() else '',checkoutEnabled=checkout_enabled(),bankTransferEnabled=bank_enabled(),bankAutoEnabled=bank_enabled() and bank_auto_enabled(),cashReceiptEnabled=cash_receipts_enabled(),bankAccount=BANK_ACCOUNT if bank_enabled() else None,emailEnabled=MAIL_READY,notificationsEnabled=notification_ready(),pushEnabled=push_ready(),pushPublicKey=VAPID_PUBLIC if push_ready() else '',public=PUBLIC,policyVersion=POLICY_VERSION,contact=CONTACT,business=public_business_details())
+    return jsonify(speechProcessingLocation=speech_processing_location(),signupPhoneVerificationRequired=SIGNUP_PHONE_VERIFICATION_REQUIRED,guestTrialEnabled=bool((GUEST_TRIAL_NO_SMS_ENABLED or GUEST_TRIAL_ENABLED) and PUBLIC and not STAGING and not REVIEW_MODE),guestTrialPhoneVerificationRequired=not GUEST_TRIAL_NO_SMS_ENABLED,guestTrialSmsRecovery=GUEST_TRIAL_ENABLED,demo=not real_pass_mode(),test=CLIENT.startswith('test_') and checkout_enabled(),clientKey=CLIENT if checkout_enabled() else '',checkoutEnabled=checkout_enabled(),bankTransferEnabled=bank_enabled(),bankAutoEnabled=bank_enabled() and bank_auto_enabled(),cashReceiptEnabled=cash_receipts_enabled(),bankAccount=BANK_ACCOUNT if bank_enabled() else None,emailEnabled=MAIL_READY,notificationsEnabled=notification_ready(),pushEnabled=push_ready(),pushPublicKey=VAPID_PUBLIC if push_ready() else '',public=PUBLIC,policyVersion=POLICY_VERSION,contact=CONTACT,business=public_business_details())
 # The frontend treats demo=true as a simulated booking, so test API keys must use checkout mode.
 @app.get('/api/slots')
 def get_slots():
@@ -5006,7 +5006,25 @@ TTS_DAILY_STUDENT=10000
 TTS_MONTHLY_TOTAL=2400000
 # Confirm paid-tier commercial output rights and processing region before public use.
 TTS_PUBLIC_APPROVED=os.environ.get('AZURE_TTS_COMMERCIAL_APPROVED')=='1'
-def tts_public_allowed(): return not PUBLIC or TTS_PUBLIC_APPROVED
+PRONUNCIATION_PUBLIC_APPROVED=os.environ.get('AZURE_PRONUNCIATION_APPROVED')=='1'
+# Use the actual configured Speech region in the opt-in notice; unknown regions fail closed in public.
+SPEECH_COUNTRIES={
+    'koreacentral':'대한민국','koreasouth':'대한민국','japaneast':'일본','japanwest':'일본',
+    'eastus':'미국','eastus2':'미국','westus':'미국','westus2':'미국','westus3':'미국',
+    'centralus':'미국','northcentralus':'미국','southcentralus':'미국','westcentralus':'미국',
+    'canadacentral':'캐나다','canadaeast':'캐나다','southeastasia':'싱가포르','eastasia':'홍콩',
+    'australiaeast':'호주','australiasoutheast':'호주','australiacentral':'호주',
+    'uksouth':'영국','ukwest':'영국','westeurope':'네덜란드','northeurope':'아일랜드',
+    'francecentral':'프랑스','germanywestcentral':'독일','swedencentral':'스웨덴',
+    'switzerlandnorth':'스위스','centralindia':'인도','southindia':'인도','westindia':'인도',
+    'brazilsouth':'브라질','uaenorth':'아랍에미리트','southafricanorth':'남아프리카공화국',
+    'italynorth':'이탈리아','spaincentral':'스페인','polandcentral':'폴란드','norwayeast':'노르웨이'}
+def speech_processing_location():
+    return (SPEECH_COUNTRIES[SPEECH_REGION]+' ('+SPEECH_REGION+')') if SPEECH_REGION in SPEECH_COUNTRIES else '처리 리전 확인 필요'
+def tts_public_allowed(): return not PUBLIC or (TTS_PUBLIC_APPROVED and SPEECH_REGION in SPEECH_COUNTRIES)
+def pronunciation_allowed():
+    return (not (PUBLIC or CORE_LAUNCH)) or (PRONUNCIATION_PUBLIC_APPROVED and SPEECH_REGION in SPEECH_COUNTRIES)
+
 TTS_DAILY_TEACHER=6000
 READER_DAILY_DOCUMENTS=5
 READER_DAILY_ALL_DOCUMENTS=150
@@ -5171,7 +5189,7 @@ def studio_tts():
         member=student(c); teacher=auth()
         if not teacher and (not member or member['guest_trial']): return error('Sign in first.',403)
         owner='teacher' if teacher else member['id']
-    if request.method=='GET': return jsonify(enabled=bool(SPEECH_READY and tts_public_allowed()))
+    if request.method=='GET': return jsonify(enabled=bool(SPEECH_READY and tts_public_allowed()),processing_location=speech_processing_location())
     if not tts_public_allowed(): return error('Azure 음성 서비스 준비 중입니다. 기기 음성을 이용해 주세요.',503)
     try:
         x=body()
@@ -5215,8 +5233,8 @@ def assess_pronunciation():
     with db() as c:
         a=student(c)
         if not a or a['guest_trial'] or auth(): return error('Member sign-in required.',403)
-        if request.method=='GET': return jsonify(enabled=SPEECH_READY)
-        if not SPEECH_READY: return error('발음 평가 서비스 준비 중입니다.',503)
+        if request.method=='GET': return jsonify(enabled=bool(SPEECH_READY and pronunciation_allowed()),processing_location=speech_processing_location())
+        if not SPEECH_READY or not pronunciation_allowed(): return error('발음 평가 서비스 준비 중입니다.',503)
         try:
             x=body()
             if x.get('consent') is not True: return error('음성 전송에 동의해 주세요.',403)

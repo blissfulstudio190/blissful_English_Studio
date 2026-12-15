@@ -1030,6 +1030,31 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(client.get('/healthz').status_code,503)
             self.assertFalse(missing.exists())
 
+    def test_core_launch_pronunciation_requires_separate_approval(self):
+        s=self.studio
+        client=self.member('student_a')
+        route='/api/studio/pronunciation'
+        with patch.multiple(s,CORE_LAUNCH=True,SPEECH_READY=True,SPEECH_REGION='koreacentral',PRONUNCIATION_PUBLIC_APPROVED=False), patch.object(s,'urlopen') as external:
+            self.assertFalse(client.get(route).json['enabled'])
+            self.assertEqual(self.post(client,route,{'consent':True}).status_code,503)
+            with patch.object(s,'PRONUNCIATION_PUBLIC_APPROVED',True):
+                self.assertTrue(client.get(route).json['enabled'])
+                self.assertEqual(client.get(route).json['processing_location'],'대한민국 (koreacentral)')
+                self.assertEqual(self.post(client,route,{'consent':False}).status_code,403)
+                self.assertEqual(s.app.test_client().get(route).status_code,403)
+                with patch.object(s,'SPEECH_REGION','unknown-region'):
+                    self.assertFalse(client.get(route).json['enabled'])
+            external.assert_not_called()
+
+    def test_public_tts_requires_commercial_approval_and_known_region(self):
+        s=self.studio
+        with patch.multiple(s,PUBLIC=True,SPEECH_REGION='koreacentral',TTS_PUBLIC_APPROVED=False):
+            self.assertFalse(s.tts_public_allowed())
+            with patch.object(s,'TTS_PUBLIC_APPROVED',True):
+                self.assertTrue(s.tts_public_allowed())
+                with patch.object(s,'SPEECH_REGION','unknown-region'):
+                    self.assertFalse(s.tts_public_allowed())
+
     def test_core_launch_calendar_cannot_contact_external_provider(self):
         s=self.studio
         with patch.multiple(s,CORE_LAUNCH=True,STAGING=False,REVIEW_MODE=False,DEMO=False,
