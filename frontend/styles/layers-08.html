@@ -730,6 +730,10 @@ button.compact-action,.bank-depositor-edit button{min-height:32px!important;heig
 #orderReceived .bank-received-copy button,#orderReceived .bank-depositor-edit button{min-width:0;min-height:34px;width:100%;margin:0!important;padding:5px 8px;font-size:12px;white-space:normal}
 #orderReceived .bank-depositor-edit{display:grid;grid-template-columns:minmax(62px,.65fr) minmax(0,1.35fr) auto;align-items:center;gap:5px 10px;padding:7px 0 2px;border-top:1px solid #e8e1ed;margin:6px 0 0;text-align:left}
 #orderReceived .bank-depositor-edit button{width:auto}
+#orderReceived .bank-card-payment-guide{margin:8px 0 10px;padding:10px 12px;border:1px solid #ded5e6;border-radius:8px;background:#f8f6fb;text-align:left;line-height:1.55;overflow-wrap:anywhere}
+#orderReceived .bank-card-payment-guide h2{font-size:15px;margin:0 0 4px;color:#514064}
+#orderReceived .bank-card-payment-guide p{font-size:13px;margin:0 0 4px}
+#orderReceived .bank-card-payment-guide p:last-child{font-size:12px;margin:0;color:#665575}
 #orderReceived .bank-received-note{font-size:12px;line-height:1.6;text-align:left;margin:8px 0;color:#665575}
 #orderReceived .bank-received-refresh{display:block;width:100%;min-height:44px;margin:10px 0 6px!important;padding:9px 12px;font-size:14px}
 #orderReceived .bank-received-refresh.primary{background:#7962a3;color:#fff;border:1px solid #7962a3}
@@ -814,9 +818,10 @@ button.compact-action,.bank-depositor-edit button{min-height:32px!important;heig
 <style id="payment-actions-at-top">
 /* Keep the primary action in normal reading order at the top, not a floating footer. */
 #cart .checkout-card{box-sizing:border-box;width:100%;max-width:790px;margin:0 auto;padding:clamp(12px,1.6vw,20px)}
-#cart .checkout-card>.payment-page-heading,#checkout>.payment-page-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 14px;position:sticky;top:0;z-index:12;background:#fff;border-radius:10px;padding:8px 10px!important;margin:0 0 10px!important;min-width:0}
+#cart .checkout-card>.payment-page-heading,#checkout>.payment-page-heading{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;justify-content:stretch;gap:8px 12px;position:sticky;top:0;z-index:12;background:#fff;border-radius:10px;padding:8px 10px!important;margin:0 0 10px!important;min-width:0;min-height:0;height:auto;box-sizing:border-box}
+#cart .payment-page-heading>div:first-child,#checkout .payment-page-heading>div:first-child{min-width:0;min-height:0;height:auto;flex:none}
 #cart .payment-page-heading h1,#checkout .payment-page-heading h1{margin:0!important;font-size:clamp(23px,2.2vw,32px);line-height:1.2}
-#cart .cart-action-dock,#checkout .checkout-action-dock{position:static!important;inset:auto!important;width:auto!important;max-width:100%;min-width:0;display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:6px;margin:0!important;padding:0!important;background:transparent;border:0!important;box-shadow:none!important;flex:1 1 250px}
+#cart .cart-action-dock,#checkout .checkout-action-dock{position:static!important;inset:auto!important;width:auto!important;max-width:100%;min-width:0;display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:6px;margin:0!important;padding:0!important;background:transparent;border:0!important;box-shadow:none!important;flex:none;min-height:0;height:auto}
 #cart .cart-action-dock button,#checkout .checkout-action-dock button{box-sizing:border-box;margin:0!important;width:auto;min-width:0;min-height:40px;padding:7px 12px;font-size:13px;line-height:1.35}
 #cart .cart-action-dock .primary,#checkout .checkout-action-dock .primary{flex:1 1 auto;max-width:220px;white-space:normal}
 #checkout #checkoutError{flex:1 0 100%;margin:0;overflow-wrap:anywhere;text-align:right}
@@ -831,11 +836,11 @@ button.compact-action,.bank-depositor-edit button{min-height:32px!important;heig
 #cart .cart-bank-guide{padding:6px 9px;margin:6px 0 0;font-size:12px;line-height:1.45}
 #checkout .checkout-grid{padding-bottom:0!important}
 @media(max-width:760px){
- #cart .checkout-card>.payment-page-heading,#checkout>.payment-page-heading{padding:6px 4px!important;gap:5px;margin-bottom:6px!important}
- #cart .cart-action-dock,#checkout .checkout-action-dock{flex:1 0 100%;justify-content:stretch}
+ #cart .checkout-card>.payment-page-heading,#checkout>.payment-page-heading{grid-template-columns:minmax(0,1fr);padding:6px 4px!important;gap:6px;margin-bottom:8px!important}
+ #cart .cart-action-dock,#checkout .checkout-action-dock{flex:none;justify-content:flex-start;width:100%!important}
  #cart .cart-action-dock .primary,#checkout .checkout-action-dock .primary{max-width:none}
  #checkout .checkout-payment{order:-1}
- #checkout .checkout-action-dock button,#cart .cart-action-dock button{min-height:40px;padding:6px 9px}
+ #checkout .checkout-action-dock button,#cart .cart-action-dock button{min-height:44px;padding:6px 9px}
 }
 </style>
 
