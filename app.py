@@ -230,8 +230,15 @@ def init_schema(database):
     cols={r['name'] for r in c.execute('PRAGMA table_info(students)')}
     for name,typ in [('verified','INTEGER NOT NULL DEFAULT 0'),('session_version','INTEGER NOT NULL DEFAULT 0'),('policy_version','TEXT'),('consented_at','REAL'),('avatar','TEXT'),('phone_verified','INTEGER NOT NULL DEFAULT 0'),('username','TEXT'),('booking_reminder','INTEGER NOT NULL DEFAULT 0'),('renewal_reminder','INTEGER NOT NULL DEFAULT 0'),('email_notifications','INTEGER NOT NULL DEFAULT 1'),('push_notifications','INTEGER NOT NULL DEFAULT 0'),('admin_change_reminder','INTEGER NOT NULL DEFAULT 0')]:
         if name not in cols: c.execute(f'ALTER TABLE students ADD COLUMN {name} {typ}')
-    if 'speech_voice' not in cols: c.execute("ALTER TABLE students ADD COLUMN speech_voice TEXT NOT NULL DEFAULT 'female2'")
-    c.execute("UPDATE students SET speech_voice='female2' WHERE speech_voice IN ('device','ana') OR speech_voice IS NULL OR speech_voice=''")
+    if 'speech_voice' not in cols: c.execute("ALTER TABLE students ADD COLUMN speech_voice TEXT NOT NULL DEFAULT 'device:google'")
+    # Migrate the old implicit Emma default once; subsequent explicit choices remain intact.
+    if 'speech_voice_default_v2' not in cols:
+        c.execute("ALTER TABLE students ADD COLUMN speech_voice_default_v2 INTEGER NOT NULL DEFAULT 1")
+        c.execute("UPDATE students SET speech_voice='device:google' WHERE speech_voice='female2'")
+    c.execute("UPDATE students SET speech_voice='device:google' WHERE speech_voice IN ('device','ana') OR speech_voice IS NULL OR speech_voice=''")
+    # Older databases retain the original column default; normalize new rows only.
+    c.execute("""CREATE TRIGGER IF NOT EXISTS students_google_voice_default AFTER INSERT ON students
+        WHEN NEW.speech_voice='female2' BEGIN UPDATE students SET speech_voice='device:google' WHERE id=NEW.id; END""")
     if 'birth_date' not in cols: c.execute('ALTER TABLE students ADD COLUMN birth_date TEXT')
     for key in ('guest_contact_email','guest_focus','english_last_name','english_first_name','english_middle_initial'):
         if key not in cols: c.execute('ALTER TABLE students ADD COLUMN '+key+' TEXT')
@@ -1311,7 +1318,7 @@ def register():
                 c.execute("INSERT OR IGNORE INTO teacher_notice_events VALUES(?,?,?,?,?)",('signup:'+ident,'signup',ident,'',time.time()))
             else:
                 c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version,consented_at,english_last_name,english_first_name,english_middle_initial,birth_date) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',(ident,name,email,phone,hashed,now().timestamp(),1,POLICY_VERSION,time.time(),english_last,english_first,middle,birthday))
-            c.execute("UPDATE students SET speech_voice='female2' WHERE id=?",(ident,))
+            c.execute("UPDATE students SET speech_voice='device:google' WHERE id=?",(ident,))
             # Transactional payment/issuance and upcoming lesson reminders are on by default for new members.
             # Do not overwrite existing members' saved notification choices.
             c.execute("UPDATE students SET booking_reminder_email=1,payment_notice_email=1,email_notifications=1 WHERE id=?",(ident,))
@@ -5250,7 +5257,7 @@ def student_speech_voice():
     if review_request() or session.get('review_scope'): return error('Unavailable in review mode.',403)
     try:
         x=body(); choice=x.get('voice')
-        if not isinstance(choice,str) or choice not in (set(TTS_VOICES)-{'ana'}): raise ValueError('Invalid voice.')
+        if not isinstance(choice,str) or choice not in ((set(TTS_VOICES)-{'ana'})|{'device:google','device:microsoft'}): raise ValueError('Invalid voice.')
         with db() as c:
             member=student(c)
             if not member or member['guest_trial'] or auth(): return error('Member sign-in required.',403)
