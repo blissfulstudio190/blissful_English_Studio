@@ -8,6 +8,15 @@ from studio_markup import clean_rich
 from studio_documents import teacher_reader_document
 
 class StudioStructure(unittest.TestCase):
+    def test_navigation_single_entry_points(self):
+        page=load_studio_page()
+        self.assertIn("view('myLessons',false,{learningTab:tab,focusTab:focus});return;",page)
+        self.assertIn("view('extras',false,{studentOwner:owner})",page)
+        self.assertIn("resetStudentDirectory(!options.studentOwner)",page)
+        self.assertIn("selectProfilePane(navigationPreferences().profile,false)",page)
+        self.assertIn("if(owner!==navigationStudent)",page)
+        self.assertIn("navigationChoices={learning:'journey',profile:'history'}",page)
+
     def test_responsive_header_navigation(self):
         page=load_studio_page()
         css=page.split('id="consolidated-compact-ux">',1)[1].split('</style>',1)[0]
