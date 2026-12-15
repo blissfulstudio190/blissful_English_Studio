@@ -7,6 +7,43 @@ ROOT=Path(__file__).resolve().parents[1]
 
 
 class BrowserDiary(unittest.TestCase):
+    def test_floating_study_docks_switch_and_unpin(self):
+        import re
+        source=(ROOT/'static/index.html').read_text(encoding='utf-8')
+        styles=''.join((ROOT/path).read_text(encoding='utf-8') for path in re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',source))
+        learning=(ROOT/'frontend/js/learning-tools.js').read_text(encoding='utf-8')
+        helpers=learning[learning.index('let floatingReader=null;'):learning.index('function inlineAssessment(')]
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                page=browser.new_page(viewport={'width':390,'height':800})
+                page.set_content(styles+'<main class="wrap"><section id="study"></section></main>')
+                page.add_script_tag(content="""const qaIdentity=()=> 'student:a';
+                const make=(tag,cls='',txt='')=>{const e=document.createElement(tag);e.className=cls;e.textContent=txt;return e};
+                const button=(t,c,fn)=>{const e=make('button',c,t);e.onclick=fn;return e};
+                """+helpers+"""
+                for(const title of ['Reader','Shadowing']){
+                    const dock=buildStudyDock(title,make('div','learning-actions'),null,[]);
+                    document.querySelector('#study').append(dock);offerStudyDock(dock);
+                }
+                """)
+                active=page.locator('.reader-dock-active')
+                expect(active).to_have_count(1)
+                expect(active.locator('.reader-dock-title')).to_have_text('Reader')
+                active.get_by_label('Choose Reader or Shadowing controls').select_option('1')
+                expect(active).to_have_count(1)
+                expect(active.locator('.reader-dock-title')).to_have_text('Shadowing')
+                active.get_by_label('재생 컨트롤 이동').press('ArrowUp')
+                expect(active).to_have_attribute('data-moved','1')
+                active.get_by_label('재생 컨트롤 고정 해제').click()
+                page.evaluate("document.querySelector('#study').append(document.createElement('span'))")
+                page.evaluate("new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))")
+                expect(active).to_have_count(0)
+                page.evaluate("dockReader(document.querySelector('.reader-control-dock'))")
+                expect(active).to_have_count(1)
+            finally:
+                browser.close()
+
     def test_teacher_material_sidebar_and_attachment_study(self):
         import re
         source = (ROOT / 'static/index.html').read_text(encoding='utf-8')
