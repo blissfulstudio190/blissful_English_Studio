@@ -191,6 +191,9 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
         page=request.args.get('page','1')
         if not page.isdecimal() or len(page)>4 or not 1<=int(page)<=1000:
             return reply(400,error='페이지를 확인해 주세요.')
+        day=request.args.get('day','')
+        if day and (not valid_day(day) or day>today):
+            return reply(400,error='날짜를 확인해 주세요.')
         member=bool(member_id())
         with db() as c:
             schema(c)
@@ -198,10 +201,10 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
                 FROM diary_sharing s JOIN private_diary d ON d.owner=s.owner AND d.day=s.day
                 JOIN students u ON u.id=s.owner
                 LEFT JOIN diary_topics t ON t.day=d.day
-                WHERE d.day<=? AND length(trim(d.corrected))>0
+                WHERE d.day<=? AND (?='' OR d.day=?) AND length(trim(d.corrected))>0
                 AND (s.visibility='public' OR (? AND s.visibility='member_only'))
                 ORDER BY s.shared_at DESC,d.day DESC,s.owner LIMIT 21 OFFSET ?""",
-                (today,member,(int(page)-1)*20)).fetchall()
+                (today,day,day,member,(int(page)-1)*20)).fetchall()
             labels=diary_display_names(c)
             items=[]
             for row in rows[:20]:
@@ -211,7 +214,7 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
                 item['post_key']=post_key(owner,item['day'])
                 items.append(item)
             return reply(items=items,has_more=len(rows)>20,
-                         member=member,today=today,topic=topic_for(c,today))
+                         member=member,today=today,topic=topic_for(c,day or today))
 
     @app.route('/api/admin/diary/topic', methods=['GET','POST'])
     def teacher_diary_topic():
