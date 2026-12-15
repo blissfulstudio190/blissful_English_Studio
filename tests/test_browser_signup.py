@@ -538,10 +538,19 @@ class BrowserSignup(unittest.TestCase):
                                 document.getElementById(id).innerHTML='<div class="checkout-line visual-pass-item visual-pass-item--50"><div class="visual-pass-heading"><h3>50분 영어회화 8회권</h3><b>₩370,000</b></div><div class="visual-pass-blocks">'+ '<div class="pass-block">50분</div>'.repeat(8)+'</div><div class="visual-pass-meta">수강권 8회 · 유효기간 10주</div></div>';
                                 document.querySelector(name==='cart'?'#cartTotal':'#orderTotal').textContent='₩370,000';
                                 if(name==='checkout'){document.querySelector('#bankCheckout').classList.remove('hidden');document.querySelector('#cashReceiptFields').classList.remove('hidden');document.querySelector('#checkoutPay').textContent='주문 접수하기';document.querySelector('#checkoutPay').disabled=false;}
-                                else{document.querySelector('#cartNext').textContent='입금하기';document.querySelector('#cartBankGuide').classList.remove('hidden');}
+                                else{document.querySelector('#cartBankGuide').classList.remove('hidden');}
                                 window.scrollTo(0,0);
                             }""",name)
+                            heading=page.locator('.payment-page-heading')
+                            heading_rect=heading.bounding_box()
+                            self.assertIsNotNone(heading_rect)
+                            self.assertLessEqual(heading_rect['height'],160 if width<=760 else 100, (name,width,'oversized payment heading'))
+                            content=page.locator('#cartItem' if name=='cart' else '.checkout-grid').bounding_box()
+                            self.assertIsNotNone(content)
+                            self.assertLessEqual(content['y']-(heading_rect['y']+heading_rect['height']),18, (name,width,'excessive content gap'))
                             action=page.locator(selector)
+                            if name=='cart':
+                                self.assertEqual(action.inner_text(),'구매하기')
                             rect=action.bounding_box()
                             self.assertIsNotNone(rect)
                             self.assertGreaterEqual(rect['x'],0)
