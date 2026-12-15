@@ -293,13 +293,17 @@ class BrowserSignup(unittest.TestCase):
                 page.evaluate("""() => {
                     window.$=s=>document.querySelector(s);
                     window.student={id:'student-a',bank_test_allowed:false};
-                    window.admin=false; window.local=false;
+                    window.admin=false; window.local=false; window.config={};
+                    window.receivedBankOrder=null;
+                    window.make=(tag,cls='',txt='')=>{const e=document.createElement(tag);e.className=cls;e.textContent=txt;return e};
+                    window.button=(txt,cls,fn)=>{const e=make('button',cls,txt);e.onclick=fn;return e};
+                    window.makeBankGrowthIndicator=()=>document.createElementNS('http://www.w3.org/2000/svg','svg');
                     window.currentStudioView='profile'; window.bankOrderPollBusy=false;
                     window.passOrders=[];window.draws=0;window.reads=0;
                     window.renderProgressPasses=()=>{};window.renderDur=()=>{};
                     window.summary=()=>{};window.renderPasses=()=>{window.draws+=1;};
                     window.renderBankOrderReceived=()=>{};window.renderSlots=()=>{};
-                    window.nextOrders=[{id:'order-a',status:'bank_pending',cash_receipt:{status:'waiting_payment'}}];
+                    window.nextOrders=[{id:'order-a',status:'bank_pending',amount:190000,duration:50,quantity:4,cash_receipt:{status:'waiting_payment'}}];
                     window.api=async path=>{if(path!=='student/passes')throw Error(path);window.reads+=1;return {orders:structuredClone(window.nextOrders),bank_test_allowed:false}};
                 }""")
                 page.add_script_tag(content=(loader+watcher).replace('let passOrders', 'var passOrders'))
@@ -307,6 +311,7 @@ class BrowserSignup(unittest.TestCase):
                 self.assertEqual(page.evaluate("()=>window.passOrders[0].status"),'bank_pending')
                 page.evaluate("()=>{window.nextOrders[0].status='paid';window.nextOrders[0].cash_receipt.status='queued';return pollStudentPaymentHistory()}")
                 self.assertEqual(page.evaluate("()=>window.passOrders[0].status"),'paid')
+                self.assertEqual(page.locator('.payment-approved-toast').count(),1)
                 self.assertEqual(page.evaluate("()=>window.draws"),2)
                 page.evaluate("()=>pollStudentPaymentHistory()")
                 self.assertEqual(page.evaluate("()=>window.draws"),2)
