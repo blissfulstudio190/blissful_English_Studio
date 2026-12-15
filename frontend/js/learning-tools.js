@@ -279,7 +279,7 @@ function openPractice(title,text,examples=[],paragraphMode=false,allowShadow=fal
   if(!blob||recorder?.state==='recording'||!current())return;
   if(!confirm('이 녹음을 Counting My Blessings...에 비공개로 저장할까요?'))return;
   const captured=blob,reference=recordingText;saveRecording.disabled=true;
-  try{const encoded=await recordingWav(captured);if(!current()||captured!==blob)return;const r=await fetch('/api/student/diary/recordings',{method:'POST',headers:{'Content-Type':'application/json','X-Booking-Request':'1'},body:JSON.stringify({action:'save',day:diaryDay,reference,audio:encoded,consent:true})});const d=await r.json();if(!r.ok)throw Error(d.error||'녹음을 저장하지 못했어요.');if(current()&&captured===blob){status.textContent='Counting My Blessings...에 녹음이 저장되었어요.';saveRecording.dataset.saved='1'}}
+  try{const encoded=await recordingWav(captured);if(!current()||captured!==blob)return;const r=await fetch('/api/student/diary/recordings',{method:'POST',headers:{'Content-Type':'application/json','X-Booking-Request':'1'},body:JSON.stringify({action:'save',day:diaryDay,reference,audio:encoded,consent:true})});const d=await r.json();if(!r.ok)throw Error(d.error||'녹음을 저장하지 못했어요.');if(current())panel.closest('dialog')?.querySelector('.diary-saved-recordings')?.dispatchEvent(new CustomEvent('diary-recordings-changed',{detail:{day:diaryDay,items:d.items}}));if(current()&&captured===blob){status.textContent='Counting My Blessings...에 녹음이 저장되었어요.';saveRecording.dataset.saved='1'}}
   catch(err){if(current())status.textContent=err.message}
   finally{if(current())saveRecording.disabled=!blob||recorder?.state==='recording'||saveRecording.dataset.saved==='1'}
  });
