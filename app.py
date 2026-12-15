@@ -975,6 +975,17 @@ def publish_backup(folder,target,source=None):
         finally: os.close(fd)
     finally: path.unlink(missing_ok=True)
 
+def verify_retained_backup(path):
+    """Check retained files read-only, with a bounded verification budget."""
+    if path.is_symlink() or not path.is_file(): raise ValueError('Invalid backup file')
+    deadline=time.monotonic()+20
+    with closing(sqlite3.connect(path.resolve().as_uri()+'?mode=ro',uri=True,timeout=5)) as c:
+        c.set_progress_handler(lambda: int(time.monotonic()>deadline),10000)
+        if c.execute('PRAGMA quick_check').fetchall()!=[('ok',)]:
+            raise sqlite3.DatabaseError('Retained backup integrity check failed')
+        if not c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='students'").fetchone():
+            raise sqlite3.DatabaseError('Retained backup missing required schema')
+
 def run_daily_backup(current):
     folder=backup_directory()
     with open(folder/'.backup.lock','a+b') as lock:
@@ -988,7 +999,9 @@ def run_daily_backup(current):
         created=not daily.exists()
         if daily.is_symlink() or weekly.is_symlink(): raise ValueError('Invalid backup path')
         if created: publish_backup(folder,daily)
+        else: verify_retained_backup(daily)
         if not weekly.exists(): publish_backup(folder,weekly,daily)
+        else: verify_retained_backup(weekly)
         for kind,keep in [('daily',7),('weekly',4)]:
             files=[p for p in backup_files(folder) if p.name.startswith('blissful-'+kind+'-')]
             for p in files[keep:]: p.unlink()
