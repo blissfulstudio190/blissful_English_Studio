@@ -18,6 +18,11 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('id="dailyCount" aria-live="polite" hidden',daily)
         self.assertIn("$('#dailyRefresh').onclick=()=>loadDaily()",page)
 
+    def test_about_price_actions_grouped(self):
+        page=load_studio_page()
+        self.assertIn('id="about-price-action-spacing"',page)
+        self.assertIn('<div class="about-price-actions"><button class="secondary" id="aboutTrialStart" type="button">체험수업 신청하기</button><button class="primary" id="aboutStart" type="button">회원가입</button></div>',page)
+
     def test_community_brand_refresh(self):
         page=load_studio_page()
         for label in ('Toofish','Favbread','일상에 스며드는 영어의 즐거움','배움을 나누고 성장을 기록하는 공간','함께한 시간, 마음에 남은 이야기'):
