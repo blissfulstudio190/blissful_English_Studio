@@ -5134,6 +5134,11 @@ def tts_audio_timed(text,options):
         else:
             result=synth.speak_ssml_async(tts_ssml(text,options)).get()
         if result.reason!=speechsdk.ResultReason.SynthesizingAudioCompleted:
+            # Log SDK enum codes only; cancellation details can contain sensitive material.
+            details=getattr(result,'cancellation_details',None)
+            code=getattr(getattr(details,'error_code',None),'name','unknown')
+            safe_codes={'NoError','AuthenticationFailure','BadRequest','TooManyRequests','Forbidden','ConnectionFailure','ServiceTimeout','ServiceError','ServiceUnavailable','RuntimeError'}
+            app.logger.warning('Azure TTS synthesis failed: code=%s',code if code in safe_codes else 'unknown')
             raise RuntimeError('Azure 음성 생성에 실패했습니다. 잠시 후 다시 시도해 주세요.')
         raw=bytes(result.audio_data)
     finally:
@@ -5230,7 +5235,9 @@ def studio_tts():
         if not teacher and (not member or member['guest_trial']): return error('Sign in first.',403)
         owner='teacher' if teacher else member['id']
     if request.method=='GET': return jsonify(enabled=bool(SPEECH_READY and tts_public_allowed()),processing_location=speech_processing_location())
-    if not tts_public_allowed(): return error('Azure 음성 서비스 준비 중입니다. 기기 음성을 이용해 주세요.',503)
+    if not tts_public_allowed():
+        app.logger.warning('Azure TTS unavailable: commercial approval or processing region not configured')
+        return error('Azure 음성 서비스 준비 중입니다. 기기 음성을 이용해 주세요.',503)
     try:
         x=body()
         if x.get('consent') is not True: return error('음성 생성용 문장 전송에 동의해 주세요.',403)
@@ -5264,8 +5271,12 @@ def studio_tts():
         return Response(raw,mimetype=mime,headers=headers)
     except SpeechCacheBusy as e: return error(str(e),429)
     except (ValueError,TypeError) as e: return error(str(e),400)
-    except RuntimeError as e: return error(str(e) if str(e).startswith('Azure ') else 'Azure 음성 생성에 실패했습니다.',502)
-    except (OSError,wave.Error,EOFError): return error('Azure 음성 생성에 실패했습니다. 다시 시도해 주세요.',502)
+    except RuntimeError as e:
+        app.logger.warning('Azure TTS runtime failure: %s',type(e).__name__)
+        return error('Azure 음성 생성에 실패했습니다.',502)
+    except (OSError,wave.Error,EOFError) as e:
+        app.logger.warning('Azure TTS audio failure: %s',type(e).__name__)
+        return error('Azure 음성 생성에 실패했습니다. 다시 시도해 주세요.',502)
 
 @app.route('/api/studio/pronunciation',methods=['GET','POST'])
 def assess_pronunciation():
