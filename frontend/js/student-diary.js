@@ -46,7 +46,7 @@
   fetch('/api/student/diary/topic?day='+encodeURIComponent(day),{cache:'no-store'}).then(async r=>{if(!r.ok)throw Error();return r.json()}).then(({topic:t})=>{
    if(!current(e))return;if(!t){topicBox.replaceChildren(node('p','아직 등록된 주제가 없어요. 자유롭게 일기를 써 보세요.','tiny'));return}topicBox.replaceChildren(node('p',"Today's Blessing",'tiny'),node('h3',t.topic));if(t.hint)topicBox.append(node('p',t.hint,'tiny'));topicBox.append(node('p',t.example));appendPicture(topicBox,t.image_url,'오늘의 주제 사진');
   }).catch(()=>{if(current(e))topicBox.replaceChildren(node('p','주제를 불러오지 못했어요. 자유롭게 일기를 작성해 주세요.','tiny'))});
-  const input=node('textarea');input.rows=6;input.maxLength=1200;input.value=row?.original||'';input.placeholder='';input.setAttribute('aria-label','영어 일기');
+  const input=node('textarea');input.rows=4;input.maxLength=1200;input.value=row?.original||'';input.placeholder='';input.setAttribute('aria-label','영어 일기');
   const visibility=node('select');visibility.setAttribute('aria-label','일기 공개 범위');for(const [value,label] of [['private','Private'],['member_only','Member only'],['public','Public']]){const o=node('option',label);o.value=value;visibility.append(o)}visibility.value=row?(row.visibility||'private'):'public';
   const visibilityNote=node('p','','tiny');const visLabel=node('label','Visibility');visLabel.append(visibility);
   function updateVisibility(){visibilityNote.textContent=visibility.value==='public'?'교정이 완료된 After Edit와 첨부 사진이 7 Days Beatitudes에 공개돼요.':visibility.value==='member_only'?'교정이 완료된 After Edit와 첨부 사진이 회원에게 공개돼요.':'나만 볼 수 있어요.'}
@@ -97,6 +97,20 @@
   const guardTopics=()=>{if(topicDialog.open&&(dashboard.classList.contains('hidden')||teacherPage.classList.contains('hidden')))topicDialog.close()};
   const topicObserver=new MutationObserver(guardTopics);topicObserver.observe(dashboard,{attributes:true,attributeFilter:['class','hidden']});topicObserver.observe(teacherPage,{attributes:true,attributeFilter:['class','hidden']});
  }
+ dialog.classList.add('diary-compact-dialog');
+ const topicEditor=document.querySelector('dialog[aria-label="7 Days Beatitudes"]');if(topicEditor)topicEditor.classList.add('diary-compact-dialog');
+ const compactStyle=node('style',`
+ .diary-compact-dialog{padding:14px;max-height:90dvh}
+ .diary-compact-dialog h2,.diary-compact-dialog h3,.diary-compact-dialog p{margin:4px 0 6px}
+ .diary-compact-dialog .card,.diary-compact-dialog .learning-passage,.diary-compact-dialog .learning-feedback{padding:10px;margin:6px 0}
+ .diary-compact-dialog textarea{min-height:0;line-height:1.55;padding:8px}
+ .diary-compact-dialog .board-actions{gap:6px;margin:6px 0}
+ .diary-compact-dialog button{padding:6px 11px}
+ .diary-compact-dialog label{margin:5px 0}
+ .diary-compact-dialog input,.diary-compact-dialog select{padding:6px 8px}
+ .diary-compact-dialog img{max-height:200px!important}
+ .diary-compact-dialog p:empty{display:none}
+ `);document.head.append(compactStyle);
  const community=document.getElementById('sevenBeatitudes'),communityNav=document.getElementById('sevenBeatitudesNav');
  if(community&&communityNav){
   const feed=document.getElementById('sevenBeatitudesFeed'),topic=document.getElementById('sevenBeatitudesTopic'),status=document.getElementById('sevenBeatitudesStatus'),more=document.getElementById('sevenBeatitudesMore');
@@ -104,16 +118,33 @@
   const seenPosts=new Set();
   const style=node('style',`
    #sevenBeatitudes {max-width:760px;margin-inline:auto}
-   #sevenBeatitudesFeed {display:flex;flex-direction:column;gap:18px}
-   #sevenBeatitudesFeed .diary-feed-post {margin:0;padding:20px;min-width:0;overflow-wrap:anywhere}
-   #sevenBeatitudesFeed .diary-feed-heading {display:flex;flex-direction:column;gap:5px;margin-bottom:14px}
+   #sevenBeatitudesFeed {display:flex;flex-direction:column;gap:10px}
+   #sevenBeatitudesFeed .diary-feed-post {margin:0;padding:12px 15px;min-width:0;overflow-wrap:anywhere}
+   #sevenBeatitudesFeed .diary-feed-heading {display:flex;flex-direction:column;gap:3px;margin-bottom:8px}
    #sevenBeatitudesFeed .diary-feed-heading h3,#sevenBeatitudesFeed .diary-feed-heading p {margin:0}
-   #sevenBeatitudesFeed .diary-feed-body {white-space:pre-wrap;line-height:1.8;margin:0 0 16px}
-   #sevenBeatitudesFeed .diary-feed-post .diary-comments {border-top:1px solid rgba(120,137,112,.22);padding-top:10px}
+   #sevenBeatitudesFeed .diary-feed-body {white-space:pre-wrap;line-height:1.6;margin:0 0 8px}
+   #sevenBeatitudesFeed .diary-feed-post .diary-comments {border-top:1px solid rgba(120,137,112,.22);padding-top:6px}
    #sevenBeatitudesFeed .diary-feed-post details summary {cursor:pointer}
-   #sevenBeatitudesMore {display:block;margin:16px auto}
+   #sevenBeatitudes .hero{padding-block:10px;margin-block:0 6px}
+   #sevenBeatitudes .hero h1{margin:0}
+   #sevenBeatitudesTopic{padding:10px 12px;margin:6px 0}
+   #sevenBeatitudesTopic p,#sevenBeatitudesTopic h3{margin:3px 0}
+   #sevenBeatitudes .board-actions{gap:6px;margin:4px 0}
+   #sevenBeatitudes .board-actions label{margin:0}
+   #sevenBeatitudes .board-actions input{padding:5px 8px}
+   #sevenBeatitudes button{padding:6px 10px}
+   #sevenBeatitudes .diary-comments p{margin:2px 0;line-height:1.5}
+   #sevenBeatitudes .diary-comments .learning-feedback{padding:5px 0;margin:0;background:transparent;border:0;box-shadow:none}
+   #sevenBeatitudes .diary-comments .board-actions{margin:0}
+   #sevenBeatitudes .diary-comments .board-actions button{background:none;border:0;padding:3px 6px;font-size:.85rem}
+   #sevenBeatitudes .diary-comments textarea{min-height:0;line-height:1.4;padding:6px 8px}
+   #sevenBeatitudes .diary-comments p:empty{display:none}
+   #sevenBeatitudes img{max-height:320px!important;margin:6px auto!important}
+   #sevenBeatitudesTopic img{max-height:180px!important}
+   #sevenBeatitudesMore {display:block;margin:8px auto}
+
    #sevenBeatitudesMore[hidden] {display:none}
-   @media(max-width:480px){#sevenBeatitudesFeed{gap:12px}#sevenBeatitudesFeed .diary-feed-post{padding:15px}}
+   @media(max-width:480px){#sevenBeatitudesFeed{gap:8px}#sevenBeatitudesFeed .diary-feed-post{padding:10px}}
   `);document.head.append(style);
   const filters=node('div','','board-actions'),dateFilter=node('input');
   dateFilter.type='date';dateFilter.setAttribute('aria-label','일기 날짜 검색');
@@ -130,9 +161,9 @@
    section.append(heading,list,toggle,message);card.append(section);
    let busy=false,expanded=false,comments=[];
    const owner=qaIdentity(),active=()=>card.isConnected&&currentStudioView==='sevenBeatitudes'&&owner===qaIdentity();
-   const input=node('textarea');input.rows=2;input.maxLength=1000;input.placeholder='Leave a kind word…';input.setAttribute('aria-label','댓글 작성');
+   const input=node('textarea');input.rows=1;input.maxLength=1000;input.placeholder='Leave a kind word…';input.setAttribute('aria-label','댓글 작성');
    const send=b('댓글 등록',()=>{if(!input.value.trim()||busy)return;requestComments({action:'add',text:input.value})});
-   if(owner.startsWith('student:'))section.append(input,send);
+   if(owner.startsWith('student:')){const composer=node('div','','diary-comment-composer');composer.style.cssText='display:flex;align-items:center;gap:6px;margin-top:5px';input.style.cssText='flex:1;min-width:0;resize:vertical;margin:0';send.style.whiteSpace='nowrap';composer.append(input,send);section.append(composer)}
    function render(){
     heading.textContent='댓글'+(comments.length?' · '+comments.length:'');list.replaceChildren();
     for(const comment of (expanded?comments:comments.slice(0,3))){
