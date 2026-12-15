@@ -876,3 +876,13 @@ button.compact-action,.bank-depositor-edit button{min-height:32px!important;heig
 #studentProgress #progressCalendar button{color:#72568c;margin:0;padding:4px 0;min-height:28px}
 @media(max-width:360px){#studentProgress .journey-next-feature{grid-template-columns:53px minmax(0,1fr) auto;gap:7px}#studentProgress .journey-next-date{min-height:72px}#studentProgress .journey-top-grid .progress-next{padding:9px!important}}
 </style>
+
+<style id="mobile-contact-form-clearance">
+/* Keep support accessible in the footer, not over signup fields or a mobile keyboard. */
+@media (max-width:780px), (pointer:coarse){
+ body:has(:is(#authPage,#guestTrialPage):not(.hidden)) footer .footer-bottom-row,
+ body:has(main :is(input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([type="reset"]),textarea,select,[contenteditable="true"]):focus) footer .footer-bottom-row{height:auto;text-align:left}
+ body:has(:is(#authPage,#guestTrialPage):not(.hidden)) footer .footer-bottom-row>button#contactCenterOpen:not([hidden]):not(.hidden),
+ body:has(main :is(input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([type="reset"]),textarea,select,[contenteditable="true"]):focus) footer .footer-bottom-row>button#contactCenterOpen:not([hidden]):not(.hidden){position:static!important;margin:6px 0!important;z-index:auto}
+}
+</style>
