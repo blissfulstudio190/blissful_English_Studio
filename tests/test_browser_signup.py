@@ -44,37 +44,61 @@ class BrowserSignup(unittest.TestCase):
             finally:
                 browser.close()
 
-    def test_contextual_studio_typography(self):
+    def test_learning_list_readability(self):
         import re
-        from studio_page import ROOT,load_studio_page
-        source=load_studio_page()
-        styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',source))
-        script=(ROOT/'static/studio-typography.js').read_text(encoding='utf-8')
+        from studio_page import load_studio_page
+        styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',load_studio_page()))
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:
-                page=browser.new_page()
-                page.set_content(styles+'''
-                    <p id="ko">50분 수업</p><b id="en">50 min</b>
-                    <p id="mixed">50분 · 50 min</p><p id="stamp">Dec 15, 2026, 11:51 AM</p>
-                    <p id="digits">2026-12-18</p><p id="dynamic">25분</p>
-                    <div class="rich-editor" contenteditable="true"><b id="authored">50 min</b></div>
-                ''')
-                page.add_script_tag(content=script)
-                self.assertIsNone(page.locator('#ko').get_attribute('data-studio-number-font'))
-                self.assertEqual(page.locator('#en').get_attribute('data-studio-number-font'),'english')
-                self.assertEqual(page.locator('#stamp').get_attribute('data-studio-number-font'),'english')
-                self.assertIsNone(page.locator('#digits').get_attribute('data-studio-number-font'))
-                self.assertEqual(page.locator('#mixed').inner_text(),'50분 · 50 min')
-                self.assertEqual(page.locator('#mixed [data-studio-number-run]').inner_text(),'50')
-                self.assertIn('Studio Georgia Digits',page.locator('#en').evaluate('(el)=>getComputedStyle(el).fontFamily'))
-                self.assertIn('Gowun Dodum',page.locator('#ko').evaluate('(el)=>getComputedStyle(el).fontFamily'))
-                self.assertEqual(page.locator('#en').evaluate('(el)=>getComputedStyle(el).fontWeight'),'400')
-                self.assertIsNone(page.locator('#authored').get_attribute('data-studio-number-font'))
-                page.locator('#dynamic').evaluate("(el)=>el.textContent='25 min'")
-                page.wait_for_function("document.querySelector('#dynamic').dataset.studioNumberFont==='english'")
-                page.locator('#dynamic').evaluate("(el)=>el.textContent='25분'")
-                page.wait_for_function("!document.querySelector('#dynamic').hasAttribute('data-studio-number-font')")
+                page=browser.new_page(viewport={'width':390,'height':800})
+                page.set_content(styles+'''<main><div id="notesPanel"><div class="card" id="vocabCard"><h2>나의 단어장</h2><label>영어 표현<input placeholder="영어 표현"></label><select><option>최신 3개 · Recent 3</option></select><p class="tiny">아직 저장된 표현이 없습니다.</p><button class="primary">표현 저장하기</button></div><div class="card" id="scrapCard"><h2>스크랩</h2><p data-studio-number-font="english">Recent 3</p></div></div><h1 id="brand">Blissful English Studio</h1></main>''')
+                css=lambda selector,prop:page.locator(selector).evaluate('(el,prop)=>getComputedStyle(el)[prop]',prop)
+                self.assertTrue(css('#vocabCard select','fontFamily').startswith('Arial'))
+                self.assertTrue(css('#scrapCard p','fontFamily').startswith('Arial'))
+                self.assertEqual(css('#vocabCard h2','fontWeight'),'600')
+                self.assertEqual(css('#vocabCard label','fontWeight'),'600')
+                self.assertEqual(css('#vocabCard .tiny','color'),'rgb(75, 85, 99)')
+                self.assertEqual(page.locator('#vocabCard input').evaluate("el=>getComputedStyle(el,'::placeholder').opacity"),'1')
+                self.assertIn('Studio Georgia Latin',css('#brand','fontFamily'))
+            finally:
+                browser.close()
+
+    def test_sitewide_typography_roles(self):
+        import re
+        from studio_page import load_studio_page
+        source=load_studio_page()
+        self.assertNotIn('src="/static/studio-typography.js"',source)
+        styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',source))
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                for width in (320,390,900):
+                    page=browser.new_page(viewport={'width':width,'height':800})
+                    page.set_content(styles+'''
+                        <header><nav class="header-nav"><button id="nav" class="link">My Learning</button></nav></header>
+                        <main class="wrap"><section id="student"><div class="hero"><h1 id="bookingGreeting">예약하기</h1></div>
+                        <div class="card"><h2 id="cardTitle">수업 선택</h2><p id="mixed">50분 · 50 min</p><label id="fieldLabel">검색<input placeholder="영어 표현"></label><p class="tiny" id="help">안내 문구</p><button id="primary" class="primary">예약하기</button></div></section>
+                        <div id="teacherReaderPage"><div class="reader-paper" id="reader">Read this text.</div></div>
+                        <div class="rich-editor" contenteditable="true"><span id="authored" style="font-family:Verdana;color:rgb(255,0,0);font-weight:700">50 min</span></div>
+                        <div class="diary-rich-editor" contenteditable="true"><span id="journalAuthored" style="font-family:Georgia;font-size:24px"><b>Example</b></span></div>
+                        </main><dialog open><button id="dialogButton">확인</button></dialog>
+                    ''')
+                    css=lambda selector,prop:page.locator(selector).evaluate('(el,prop)=>getComputedStyle(el)[prop]',prop)
+                    for selector in ('#nav','#mixed','#cardTitle','#fieldLabel','#primary','#dialogButton','#fieldLabel input'):
+                        self.assertTrue(css(selector,'fontFamily').startswith('Arial'),selector)
+                    self.assertIn('Studio Georgia Latin',css('#bookingGreeting','fontFamily'))
+                    self.assertTrue(css('#reader','fontFamily').startswith('Georgia'))
+                    self.assertEqual(css('#cardTitle','fontWeight'),'600')
+                    self.assertEqual(css('#fieldLabel','fontWeight'),'600')
+                    self.assertEqual(css('#help','color'),'rgb(75, 85, 99)')
+                    self.assertEqual(page.locator('#mixed').inner_text(),'50분 · 50 min')
+                    self.assertTrue(css('#authored','fontFamily').startswith('Verdana'))
+                    self.assertEqual(css('#authored','color'),'rgb(255, 0, 0)')
+                    self.assertEqual(css('#authored','fontWeight'),'700')
+                    self.assertTrue(css('#journalAuthored','fontFamily').startswith('Georgia'))
+                    self.assertEqual(css('#journalAuthored','fontSize'),'24px')
+                    page.close()
             finally:
                 browser.close()
 

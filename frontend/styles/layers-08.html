@@ -360,7 +360,7 @@ html:has(#profile:not(.hidden)),html:has(#myLessons:not(.hidden)){scrollbar-gutt
 #receiptPreviewDialog>.month h2{margin:0;font-size:13px;font-weight:500}
 #receiptPreviewBody.compact-purchase-receipt{position:relative;box-sizing:border-box;background:#fff;color:#29252d;width:100%;aspect-ratio:210/297;container-type:inline-size;padding:9% 9.7% 8%;margin:5px 0 8px;border:1px solid #ded4e8;border-radius:0;display:flex;flex-direction:column;overflow-wrap:anywhere}
 .compact-purchase-receipt .receipt-wordmark{display:block;width:35%;max-width:100%;height:auto;max-height:10%;object-fit:contain;margin:0 auto 4%}
-#receiptPreviewBody.compact-purchase-receipt h1{font:600 clamp(12px,3.5cqw,21px)/1.4 "Studio Georgia Latin","Gowun Dodum","Nanum Gothic","Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif;text-align:center;margin:0 0 7%;color:#503264;letter-spacing:0}
+#receiptPreviewBody.compact-purchase-receipt h1{font:600 clamp(12px,3.5cqw,21px)/1.4 var(--studio-font);text-align:center;margin:0 0 7%;color:#503264;letter-spacing:0}
 #receiptPreviewBody.compact-purchase-receipt .receipt-line{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2.3fr);gap:8px;align-items:center;padding:3.6% 0;margin:0;border-bottom:1px solid #e3dce8;font-size:clamp(10px,2.4cqw,15px);line-height:1.4}
 #receiptPreviewBody.compact-purchase-receipt .receipt-line b{text-align:right;font-weight:600;max-width:none}
 #receiptPreviewBody.compact-purchase-receipt .receipt-total{background:#eee7f5;color:#503264;border:0;padding:4.5% 3.5%;margin-bottom:4%}
@@ -957,4 +957,28 @@ main input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=co
 .diary-compact-dialog .diary-rich-editor{font-family:var(--studio-learning-font);font-size:16px;line-height:1.6}
 .diary-compact-dialog .learning-feedback,.diary-compact-dialog .learning-passage{font-family:var(--studio-learning-font);font-size:15px;line-height:1.65}
 .diary-compact-dialog .diary-reading-section .read-aloud-passage,.diary-compact-dialog .diary-reading-section .learning-selected-passage{font-family:Georgia,"Noto Sans KR","Malgun Gothic",serif;font-size:17px;line-height:1.7}
+</style>
+
+<style id="studio-ui-readability">
+/* Shared readability tokens. Keep existing component geometry and semantic status colors. */
+:root{--ink:#1f2937;--muted:#4b5563;--studio-ui-label:#374151;--studio-ui-muted:#4b5563}
+html{font-size:16px}
+body{font-size:16px;line-height:1.6}
+body :is(h1,.brand,.teacher-name):not(:is(.rich-editor *,.rich-render *,.diary-rich-editor *)){--studio-font:var(--studio-display-font)}
+body :is(h2,h3,.card-title):not(:is(.rich-editor *,.rich-render *,.diary-rich-editor *)){--studio-font:var(--studio-ui-font);font-family:var(--studio-ui-font)!important;font-weight:600!important;font-synthesis:weight!important;line-height:1.35;letter-spacing:-.01em}
+body :is(input,textarea,select,button,[role=button],[role=tab]):not(:is(.rich-editor *,.rich-render *,.diary-rich-editor *)){--studio-font:var(--studio-ui-font);font-family:var(--studio-ui-font)!important}
+body :is(button,[role=button],[role=tab],input[type=submit]):not(:is(.rich-editor *,.rich-render *,.diary-rich-editor *,.global-banner,.arrow,.day,.slot,.diary-record-icon)){font-weight:600!important;font-synthesis:weight!important}
+body :is(input,textarea)::placeholder{font-family:var(--studio-ui-font)!important;color:#6b7280;opacity:1}
+body :is(main,dialog) label:not(:is(.diary-color-tool,.rich-editor *,.rich-render *,.diary-rich-editor *)){--studio-font:var(--studio-ui-font);font-weight:600!important;font-synthesis:weight!important;color:var(--studio-ui-label);font-size:14px}
+body :is(.tiny,.sub,.help-text):not(:is(.rich-editor *,.rich-render *,.diary-rich-editor *)){color:var(--studio-ui-muted);font-size:13.5px;line-height:1.55}
+body :is(.primary,.secondary):disabled{opacity:.65}
+body :is(.card,.learning-practice) :is(.learning-passage,.learning-feedback,.material-reading-text,.lesson-note-inline){--studio-font:var(--studio-ui-font);line-height:1.65}
+body .material-reading-text{font-size:16px;line-height:1.7}
+body :is(.material-reading-text,.studio-about-copy,.teacher-bio)>p{max-width:68ch}
+body :is(.read-aloud-passage,.diary-reading-section .learning-selected-passage,#teacherReaderPage .reader-paper){--studio-font:var(--studio-reader-font);font-family:var(--studio-reader-font)!important;line-height:1.7}
+body :is(.read-aloud-passage,.diary-reading-section .learning-selected-passage){font-size:17px}
+body :is(.rich-editor,.rich-render,.diary-rich-editor){--studio-font:var(--studio-ui-font);font-family:var(--editor-font)!important}
+body :is(.rich-editor,.diary-rich-editor){font-size:16px;line-height:1.6}
+body :is(.rich-editor,.rich-render,.diary-rich-editor) :is(b,strong){font-weight:bold;font-synthesis:weight style}
+body :is(.rich-editor,.rich-render,.diary-rich-editor) :is(i,em){font-style:italic;font-synthesis:weight style}
 </style>
