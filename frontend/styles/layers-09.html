@@ -58,3 +58,67 @@
  :is(main,dialog) :is(.learning-practice.read-inline,.learning-practice.shadow-inline,.learning-practice.parallel-reading):not(.diary-speech-compact){padding:8px 10px}
 }
 </style>
+
+
+<style id="trial-signup-responsive-width">
+/* Wider, compact registration forms; leave the sign-in form unchanged. */
+@media screen {
+ #guestTrialPage>.guest-trial-form,
+ #authPage:has(#newName:not(.hidden))>.auth-page{
+  box-sizing:border-box;width:100%;max-width:1040px;min-width:0;margin-inline:auto;
+ }
+ #guestTrialPage>.guest-trial-form,
+ #authPage:has(#newName:not(.hidden)) #studentAuthCard{
+  box-sizing:border-box;min-width:0;padding:clamp(14px,2vw,24px);
+ }
+ #guestTrialForm>.fields,
+ #authPage:has(#newName:not(.hidden)) #studentForm>.fields{
+  display:grid;grid-template-columns:minmax(0,1fr);gap:10px 16px;align-items:start;
+ }
+ #guestTrialForm>.fields>*,
+ #authPage:has(#newName:not(.hidden)) #studentForm>.fields>*{
+  min-width:0;box-sizing:border-box;
+ }
+ #guestTrialForm input:not([type=checkbox]),#guestTrialForm textarea,
+ #authPage:has(#newName:not(.hidden)) #studentForm input:not([type=checkbox]){
+  box-sizing:border-box;max-width:100%;min-width:0;
+ }
+ #guestTrialForm .fields>label:not(.check),
+ #authPage:has(#newName:not(.hidden)) #studentForm>.fields>label{
+  min-width:0;
+ }
+ #guestTrialPage .guest-trial-heading{margin-bottom:12px}
+ #guestTrialPage .guest-trial-history-option{margin-top:10px;padding-top:8px}
+ #guestTrialPage .guest-trial-account-actions{margin-top:8px;padding-top:8px}
+}
+@media screen and (min-width:761px){
+ #guestTrialForm>.fields,
+ #authPage:has(#newName:not(.hidden)) #studentForm>.fields{
+  grid-template-columns:repeat(2,minmax(0,1fr));
+ }
+ #guestTrialForm>.fields>label:has(input[name=name]),
+ #guestTrialForm>.fields>#guestTrialEmailField,
+ #guestTrialForm>.fields>label:has(input[name=phone]),
+ #authPage:has(#newName:not(.hidden)) #studentForm>.fields>:is(#newName,#newBirthDate,#signupPasswordLabel,#signupPasswordConfirmLabel){
+  grid-column:auto;
+ }
+ #authPage:has(#newName:not(.hidden)) #studentForm>.fields>:is(#newPhone,#newEnglishNames,#signupEmailTools){
+  grid-column:1/-1;
+ }
+ #authPage:has(#newName:not(.hidden)) #studentForm>.fields>#newEnglishNames>.fields{
+  grid-template-columns:repeat(2,minmax(0,1fr));
+ }
+ #guestTrialForm #guestTrialFocusField,#guestTrialForm .fields>.check,
+ #guestTrialForm .fields>button,#guestTrialForm #guestTrialCodeField{
+  grid-column:1/-1;
+ }
+}
+@media screen and (max-width:760px){
+ #guestTrialPage>.guest-trial-form,#authPage:has(#newName:not(.hidden))>.auth-page{max-width:100%}
+ #guestTrialForm>.fields>*,
+ #authPage:has(#newName:not(.hidden)) #studentForm>.fields>*{
+  grid-column:1/-1;
+ }
+ #authPage:has(#newName:not(.hidden)) #newEnglishNames>.fields{grid-template-columns:minmax(0,1fr)}
+}
+</style>
