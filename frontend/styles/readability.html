@@ -111,8 +111,9 @@
 </style>
 
 <style id="homepage-refined-trial-typography">
-/* Four homepage text elements only. Preserve the existing card and button geometry. */
+/* Homepage text elements only. Preserve the existing card and button styling. */
 @media screen{
+ #account #guestIntro h1{font-size:clamp(23px,2.2vw,25px)!important}
  #account #homeSlotTitle{
   font-family:"Noto Sans KR","Malgun Gothic",Arial,sans-serif!important;
   font-size:16px!important;font-weight:400!important;font-synthesis:none!important;
@@ -125,7 +126,7 @@
  }
  #account #guestIntro .trial-offer .trial-price{
   font-family:"Studio Georgia Latin",Georgia,"Noto Sans KR",serif!important;
-  font-size:23px!important;font-weight:400!important;font-synthesis:none!important;
+  font-size:21px!important;font-weight:400!important;font-synthesis:none!important;
   font-variant-numeric:lining-nums tabular-nums;letter-spacing:-.025em;color:#655087
  }
  #account #guestIntro #guestTrialOpen:not(.hidden){
@@ -309,5 +310,22 @@
 }
 @media screen and (max-width:360px){
  #account .home-calendar .home-times .slots{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+}
+</style>
+
+<style id="guest-trial-inline-guidance">
+@media screen{
+ #guestTrialPage .guest-trial-offer-summary,
+ #guestTrialForm .guest-trial-consent-row{
+  display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;min-width:0
+ }
+ #guestTrialPage .guest-trial-offer-summary{margin-bottom:12px}
+ #guestTrialPage .guest-trial-offer-summary>h2,
+ #guestTrialPage .guest-trial-offer-summary>.sub,
+ #guestTrialForm .guest-trial-consent-row>label,
+ #guestTrialForm #guestTrialHelp{margin:0!important}
+ #guestTrialForm .guest-trial-consent-row{grid-column:1/-1}
+ #guestTrialForm .guest-trial-consent-row>label{flex:0 1 auto;width:auto;min-width:0}
+ #guestTrialForm #guestTrialHelp{font-size:12px;line-height:1.45}
 }
 </style>

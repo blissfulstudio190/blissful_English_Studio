@@ -298,3 +298,44 @@
  main.wrap #myLessons #myLessonTabs:not(.hidden){grid-template-columns:repeat(2,minmax(0,1fr))!important}
 }
 </style>
+
+<style id="studio-health-diagnostic-list">
+@media screen{
+ #systemStatusPanel .studio-health-checks{display:grid;gap:0;margin:8px 0 12px;border:1px solid #d1d5db;border-radius:8px;background:#fff;padding:4px 10px}
+ #systemStatusPanel .studio-health-checks>p{margin:6px 0 8px}
+ #systemStatusPanel .studio-health-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:8px;padding:8px 0;border-top:1px solid #e5e7eb}
+ #systemStatusPanel .studio-health-copy{display:grid;gap:2px;min-width:0;overflow-wrap:anywhere}
+ #systemStatusPanel .studio-health-label{font-size:14px;color:#1f2937}
+ #systemStatusPanel .studio-health-state{font-size:12px;white-space:nowrap;color:#4b5563}
+ #systemStatusPanel .studio-health-state[data-health-state=critical]{color:#9b3035}
+ #systemStatusPanel .studio-health-state[data-health-state=warning]{color:#805510}
+ #systemStatusPanel .studio-health-state[data-health-state=ok]{color:#40583b}
+}
+</style>
+
+<style id="accounting-financial-control-layout">
+@media screen{
+ #accountingPage .acct-control-grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:12px;margin:12px 0;align-items:start}
+ #accountingPage .acct-control-grid>section{min-width:0;background:#fff;border:1px solid #d1d5db;border-radius:9px;padding:10px 12px}
+ #accountingPage .acct-control-grid h3{margin:0 0 5px}
+ #accountingPage .acct-control-grid .acct-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:8px 0 0}
+ #accountingPage .acct-attention-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px;align-items:center}
+ #accountingPage .acct-attention-row>span{color:#805510;font-variant-numeric:tabular-nums}
+ #accountingPage .acct-attention-row>button{margin:0;min-height:32px;padding:4px 8px}
+ #accountingPage .acct-flow-row{padding:7px 0;border-bottom:1px solid #e5e7eb;display:grid;gap:4px}
+ #accountingPage .acct-flow-line{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:3px 8px}
+ #accountingPage .acct-flow-track{grid-column:1/-1;height:6px;background:#f3f4f6;border-radius:6px;overflow:hidden}
+ #accountingPage .acct-flow-fill{height:100%;border-radius:6px;background:#91ab89}
+ #accountingPage .acct-flow-fill.out{background:#b8a5d0}
+ #accountingPage .acct-inline:has(#acctOrderSearch){flex-wrap:wrap;align-items:end;gap:8px}
+ #accountingPage .acct-inline:has(#acctOrderSearch)>label{min-width:0;flex:1 1 135px}
+ #accountingPage #acctOrderSearch{width:100%;max-width:100%;box-sizing:border-box}
+}
+@media screen and (max-width:760px){
+ #accountingPage .acct-control-grid{grid-template-columns:minmax(0,1fr);gap:8px}
+ #accountingPage .acct-control-grid>section{padding:9px}
+ #accountingPage .acct-inline:has(#acctOrderSearch)>label{flex-basis:calc(50% - 8px)}
+ #accountingPage .acct-inline:has(#acctOrderSearch)>label:has(#acctOrderSearch){flex-basis:100%}
+ #accountingPage #acctOrderSearch,#accountingPage #acctMethodFilter,#accountingPage #acctSourceFilter{min-height:44px;font-size:16px}
+}
+</style>

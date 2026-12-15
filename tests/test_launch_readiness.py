@@ -1066,12 +1066,33 @@ class LaunchReadiness(unittest.TestCase):
         self.assertEqual(result.status_code, 200)
         self.assertEqual([m['owner'] for m in result.json['messages']], ['student_a'])
 
+    def test_accounting_control_access(self):
+        for client in (self.member(),self.studio.app.test_client()):
+            self.assertIn(client.get('/api/admin/accounting').status_code,(401,403))
+            self.assertIn(self.post(client,'/api/admin/accounting/close-month',{}).status_code,(401,403))
+        response=self.teacher().get('/api/admin/accounting')
+        self.assertEqual(response.status_code,200)
+        self.assertIn('no-store',response.headers.get('Cache-Control',''))
+        for key in ('performance','exceptions','comparison','monthly_closes','flow'):
+            self.assertIn(key,response.json)
+        self.assertEqual(self.post(self.teacher(),'/api/admin/accounting/close-month',
+            {'month':self.studio.now().strftime('%Y-%m'),'checks':{}}).status_code,400)
+
     def test_admin_only(self):
         for client in (self.member(), self.studio.app.test_client()):
             for path in ('/api/admin/passes','/api/admin/system-status','/api/admin/database/backups'):
                 self.assertIn(client.get(path).status_code, (401,403))
             self.assertEqual(self.post(client,'/api/admin/database/restore-check',{}).status_code,403)
-        self.assertEqual(self.teacher().get('/api/admin/system-status').status_code,200)
+        response=self.teacher().get('/api/admin/system-status')
+        self.assertEqual(response.status_code,200)
+        self.assertIn('no-store',response.headers.get('Cache-Control',''))
+        checks=response.json['checks']
+        self.assertIn('missing_ledger',{item['key'] for item in checks})
+        self.assertIn('pass_balance',{item['key'] for item in checks})
+        self.assertIn('backup',{item['key'] for item in checks})
+        self.assertTrue(all(set(item)=={'key','label','state','detail'} for item in checks))
+        self.assertNotIn('student_a',response.get_data(as_text=True))
+        self.assertNotIn('student_b',response.get_data(as_text=True))
 
     def test_conflicting_owner_cannot_overwrite(self):
         with self.studio.db() as c:
@@ -1115,6 +1136,33 @@ class LaunchReadiness(unittest.TestCase):
         self.assertEqual(result.json['counts']['students'],2)
         with self.studio.db() as c:
             self.assertIsNone(c.execute("SELECT name FROM sqlite_master WHERE name='restore_drill_probe'").fetchone())
+
+    def test_weekly_restore_evidence_and_teacher_access(self):
+        s=self.studio
+        name='blissful-weekly-2026-W50.sqlite3'
+        path=s.backup_directory()/name
+        s.database_snapshot(path)
+        original=path.read_bytes()
+        try:
+            s.verify_weekly_restore(path)
+            with s.db() as c:
+                evidence=c.execute('SELECT state,checked_at FROM backup_restore_evidence WHERE name=?',(name,)).fetchone()
+                self.assertEqual(evidence['state'],'passed')
+                stamp=evidence['checked_at']
+                self.assertIsNone(c.execute("SELECT name FROM sqlite_master WHERE name='restore_drill_probe'").fetchone())
+            with patch.object(s,'isolated_restore_drill',side_effect=AssertionError('Do not repeat successful weekly drill')):
+                s.verify_weekly_restore(path)
+            with s.db() as c:
+                self.assertEqual(c.execute('SELECT checked_at FROM backup_restore_evidence WHERE name=?',(name,)).fetchone()[0],stamp)
+            self.assertEqual(path.read_bytes(),original)
+            self.assertEqual(self.member().get('/api/admin/system-status').status_code,403)
+            response=self.teacher().get('/api/admin/system-status')
+            self.assertEqual(response.status_code,200)
+            self.assertIn('restore_drill',{item['key'] for item in response.json['checks']})
+        finally:
+            with s.db() as c:
+                c.execute('DELETE FROM backup_restore_evidence WHERE name=?',(name,))
+            path.unlink(missing_ok=True)
 
     def test_retained_backup_verification_is_read_only(self):
         s=self.studio
