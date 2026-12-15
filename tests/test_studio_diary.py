@@ -275,14 +275,19 @@ class DiaryTests(unittest.TestCase):
         self.assertEqual(self.client.post(path,json=dict(payload,action='delete'),headers=teacher_headers).status_code,200)
         self.assertIsNone(self.client.get(student_path,headers=student_headers).json['topic'])
 
-    def test_only_after_edit_is_shared_and_visibility_is_revocable(self):
+    def test_original_or_corrected_text_is_shared_and_visibility_is_revocable(self):
         feed='/api/diary/community'
         self.assertEqual(self.post(action='save',original='Before edit private').status_code,200)
         self.assertEqual(self.get().json['items'][0]['visibility'],'private')
         self.assertEqual(self.client.get(feed).json['items'],[])
         self.assertEqual(self.post(action='save',original='Before edit public',visibility='public').status_code,403)
         self.assertEqual(self.post(action='save',original='Before edit public').status_code,200)
-        self.assertEqual(self.publish().status_code,409)
+        self.assertEqual(self.publish(consent=False).status_code,403)
+        self.assertEqual(self.publish().status_code,200)
+        original=self.client.get(feed).json['items'][0]
+        self.assertEqual(original['corrected'],'Before edit public')
+        self.assertEqual(self.client.get('/api/diary/community/comments?post='+original['post_key']).status_code,200)
+        self.assertEqual(self.publish(visibility='private').status_code,200)
         self.assertEqual(self.post('bob',action='save',original='Before edit members').status_code,200)
         self.assertEqual(self.client.get(feed).json['items'],[])
         self.assertEqual(self.client.get(feed,headers={'X-Test-Member':'alice'}).json['items'],[])
@@ -354,8 +359,10 @@ class DiaryTests(unittest.TestCase):
         key=hashlib.sha256(b'diary-post:alice:2026-12-15').hexdigest()
         self.assertEqual(self.client.get('/api/diary/community/comments?post='+key,headers=headers).status_code,404)
         self.assertEqual(self.client.get('/api/diary/community/image?post='+key,headers=headers).status_code,404)
-        self.assertEqual(self.publish(visibility='public').status_code,409)
-        self.assertEqual(self.get().json['items'][0]['visibility'],'teacher_only')
+        self.assertEqual(self.publish(visibility='public').status_code,200)
+        self.assertEqual(self.get().json['items'][0]['visibility'],'public')
+        self.assertEqual(self.client.get(feed).json['items'][0]['corrected'],'Private draft')
+        self.assertEqual(self.client.get(teacher,headers=teacher_headers).json['items'],[])
         self.assertEqual(self.publish(visibility='private').status_code,200)
         self.assertEqual(self.client.get(teacher,headers=teacher_headers).json['items'],[])
         with self.db() as c:
