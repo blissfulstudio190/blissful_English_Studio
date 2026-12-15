@@ -1097,3 +1097,39 @@ body :is(.rich-editor,.rich-render,.diary-rich-editor) :is(i,em){font-style:ital
  :root{--studio-filter-control-height:38px;--studio-filter-control-gap:8px}
 }
 </style>
+
+
+<style id="compact-teacher-materials">
+/* Keep the teacher's materials list compact and give the writing surface priority. */
+@media screen {
+  #adminMaterialsPage .teacher-page-heading{margin:4px 0 8px;gap:6px}
+  #adminMaterialsPage .teacher-page-heading h2{margin:0;min-width:0}
+  #adminMaterialsPage .teacher-split{grid-template-columns:minmax(190px,28%) minmax(0,1fr)!important;gap:10px}
+  #adminMaterialsPage .teacher-split>.card{padding:10px 12px;margin:0;min-width:0}
+  #adminMaterialsPage #adminMaterialsSearch{box-sizing:border-box;height:38px!important;min-height:38px!important;margin:0 0 6px!important;padding:7px 10px!important;font-size:14px}
+  #adminMaterialsPage #adminMaterialsList>p{margin:0;line-height:1.5}
+  #adminMaterialsPage #adminMaterialPreview>h3{margin:0 0 6px;font-size:16px;line-height:1.35}
+  #adminMaterialsPage #materialNoteForm:not(.hidden){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:7px 10px;align-items:start}
+  #adminMaterialsPage #materialNoteForm>:not(:nth-child(-n+2)){grid-column:1/-1;min-width:0}
+  #adminMaterialsPage #materialNoteForm>label{margin:0;min-width:0;line-height:1.4}
+  #adminMaterialsPage #materialNoteForm>label>:is(select,input:not([type=checkbox])){box-sizing:border-box;margin:3px 0 0!important;padding:6px 9px!important;font-size:14px}
+  #adminMaterialsPage #materialNoteForm>label>:is(select,input[name=title]){height:38px!important;min-height:38px!important}
+  #adminMaterialsPage #materialNoteForm .rich-toolbar{gap:4px;margin:4px 0 5px;padding:3px 4px;align-items:center;flex-wrap:wrap}
+  #adminMaterialsPage #materialNoteForm .rich-toolbar>:is(button,select,input[type=color]){box-sizing:border-box;height:34px!important;min-height:34px!important;padding:4px 7px!important;margin:0!important;font-size:13px!important;line-height:1.25}
+  #adminMaterialsPage #materialNoteForm .rich-toolbar select{max-width:100%}
+  #adminMaterialsPage #materialNoteForm .rich-toolbar input[type=color]{width:34px!important;min-width:34px!important;padding:4px!important;cursor:pointer}
+  #adminMaterialsPage #materialNoteForm .rich-editor{box-sizing:border-box;min-height:clamp(160px,24dvh,300px);max-height:none;padding:9px 11px;resize:vertical}
+  #adminMaterialsPage #materialNoteForm :is(.board-actions,.message,.tiny){margin:0}
+  #adminMaterialsPage #materialNoteForm :is(#materialAttachmentStatus,#materialSaveStatus):empty{display:none}
+  #adminMaterialsPage #materialNoteForm .board-actions{gap:6px}
+  #adminMaterialsPage #materialNoteForm .board-actions button{min-height:36px!important;padding:6px 12px!important;margin:0}
+}
+@media screen and (max-width:780px){
+  #adminMaterialsPage .teacher-split{grid-template-columns:minmax(0,1fr)!important;gap:8px}
+  #adminMaterialsPage .teacher-list-pane{position:static}
+  #adminMaterialsPage .teacher-split>.card{padding:9px 10px}
+  #adminMaterialsPage #materialNoteForm:not(.hidden){grid-template-columns:minmax(0,1fr);gap:6px}
+  #adminMaterialsPage #materialNoteForm .rich-editor{min-height:180px}
+  #adminMaterialsPage .teacher-page-heading{margin:4px 0 8px}
+}
+</style>
