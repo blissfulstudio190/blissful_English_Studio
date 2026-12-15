@@ -94,7 +94,7 @@
   }
   function tool(label,aria,fn){const btn=b(label,fn);btn.title=aria;btn.setAttribute('aria-label',aria);btn.onmousedown=e=>{saveSelection();e.preventDefault()};bar.append(btn);return btn}
   const font=node('select');font.setAttribute('aria-label','글꼴');font.title='글꼴';for(const name of ['Arial','Georgia','Gowun Dodum','Times New Roman','Verdana','Tahoma','Courier New'])font.add(new Option(name,name));font.onmousedown=saveSelection;font.onchange=()=>command('fontName',font.value);bar.append(font);
-  const size=node('select');size.setAttribute('aria-label','글자 크기');size.title='글자 크기';[10,13,16,18,24,32,48].forEach((n,i)=>size.add(new Option(n+'px',String(i+1))));size.value='3';size.onmousedown=saveSelection;size.onchange=()=>command('fontSize',size.value);bar.append(size);
+  const size=node('select');size.setAttribute('aria-label','글자 크기');size.title='글자 크기';[10,13,16,18,24,32,48].forEach((n,i)=>size.add(new Option(n+'px',String(i+1))));size.value='4';size.onmousedown=saveSelection;size.onchange=()=>command('fontSize',size.value);bar.append(size);
   tool('B','굵게',()=>command('bold')).style.fontWeight='bold';tool('I','기울임',()=>command('italic')).style.fontStyle='italic';tool('U','밑줄',()=>command('underline')).style.textDecoration='underline';
   for(const [label,cmd,initial] of [['글자색','foreColor','#332b3e'],['형광펜','hiliteColor','#fff1a8']]){
    const wrap=node('label','','diary-color-tool'),color=node('input');wrap.title=label;color.type='color';color.value=initial;color.setAttribute('aria-label',label);color.onmousedown=saveSelection;color.onchange=()=>command(cmd,color.value);
@@ -167,7 +167,7 @@
   const archive=node('select');archive.setAttribute('aria-label','저장된 일기');const placeholder=node('option','저장된 일기 선택');placeholder.value='';archive.append(placeholder);for(const item of items){const o=node('option',item.day);o.value=item.day;archive.append(o)}archive.value=row?day:'';
   function select(d){if(!d)return;leave(()=>editor(d)).then(ok=>{if(!ok&&current(e)){date.value=day;archive.value=row?day:''}})}
   date.onchange=()=>select(date.value);archive.onchange=()=>select(archive.value);
-  const nav=node('div','','board-actions');nav.append(date);dialog.append(nav);
+  const nav=node('div','','board-actions diary-date-row');nav.append(date);dialog.append(nav);
   const topicBox=node('div','','card diary-topic-box');topicBox.setAttribute('aria-label','오늘의 글쓰기 주제');topicBox.append(node('p','주제를 불러오는 중…','tiny'));dialog.append(topicBox);
   fetch('/api/student/diary/topic?day='+encodeURIComponent(day),{cache:'no-store'}).then(async r=>{if(!r.ok)throw Error();return r.json()}).then(({topic:t})=>{
    if(!current(e))return;if(t?.topic)titleField.placeholder=t.topic;if(!t){topicBox.replaceChildren(node('p','아직 등록된 주제가 없어요. 자유롭게 일기를 써 보세요.','tiny'));return}topicBox.replaceChildren(node('h3',t.topic));if(t.hint)topicBox.append(node('p',t.hint,'tiny'));const example=node('div');renderIllustrated(example,t.example,t.image_url,t.image_position,'오늘의 주제 사진');topicBox.append(example);
@@ -181,7 +181,7 @@
   function updateVisibility(){for(const option of scopeButtons)option.setAttribute('aria-pressed',String(option.dataset.scope===visibility.value));visibilityNote.textContent=visibility.value==='public'?'교정문과 사진, 영어 이름이 모든 방문자에게 공개돼요.':visibility.value==='teacher_only'?'작성한 글과 교정문, 사진이 선생님에게만 공유돼요.':'나만 볼 수 있는 일기로 저장돼요.';if(visibility.value==='public'&&(dirty||!row?.corrected))visibilityNote.textContent+=' 공개하려면 먼저 AI 교정을 완료해 주세요.';confirmPublish.disabled=busy||(visibility.value==='public'&&(dirty||!row?.corrected));}
   const picture=diaryRichPicture(input,row,()=>changed(),()=>current(e));
   const status=node('p','','message diary-save-status');status.setAttribute('role','status');
-  const corrected=node('div','','learning-passage');corrected.append(node('h3','After Edit'));const correctedText=node('div');renderIllustrated(correctedText,row?.corrected||'',row?.image_url,row?.image_position,'일기 사진');corrected.append(correctedText);
+  const corrected=node('div','','learning-passage diary-corrected-card');corrected.append(node('h3','After Edit'));const correctedText=node('div');renderIllustrated(correctedText,row?.corrected||'',row?.image_url,row?.image_position,'일기 사진');corrected.append(correctedText);
   const feedback=node('div','','learning-feedback');feedback.append(node('h3','Learning Points'));const explanation=node('p',row?.feedback||'');explanation.style.whiteSpace='pre-wrap';feedback.append(explanation);
   const actions=node('div','','board-actions diary-study-actions'),studyActions=node('div','','diary-study-flow');
   let busy=false,autoTimer=null,autoInFlight=null;
@@ -477,6 +477,33 @@
  .diary-compact-dialog .diary-seek{display:flex;align-items:center;gap:6px;min-width:0;margin:0!important;padding:0!important;flex:1 1 135px}
  .diary-compact-dialog .diary-seek input[type=range]{width:100%!important;min-width:50px;max-width:none!important;margin:0!important;accent-color:#79649f;flex:1}
  .diary-compact-dialog .diary-seek span{font-size:11px;white-space:nowrap;font-variant-numeric:tabular-nums}
+
+ /* Journal page only: stronger contrast and comfortable writing, without enlarging archive or teacher dialogs. */
+ #studentJournalPage.diary-compact-dialog[aria-label='My Journal']{max-width:920px}
+ #studentJournalPage .diary-date-row{justify-content:flex-start;gap:6px!important}
+ #studentJournalPage .diary-date-row input{width:auto;max-width:100%;min-height:36px;color:#111827;border-color:#9ca3af;background:#fff;font-size:14px}
+ #studentJournalPage.diary-compact-dialog .diary-topic-box{background:#f6f2fa;border:1px solid #d3c7e2;box-shadow:none;border-radius:10px;padding:10px 12px!important;margin:6px 0 10px!important;color:#1f2937;line-height:1.6}
+ #studentJournalPage.diary-compact-dialog .diary-topic-box .tiny{color:#374151;font-size:14px;line-height:1.6}
+ #studentJournalPage.diary-compact-dialog .diary-title-field{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;margin:8px 0!important;font-size:15px;color:#111827}
+ #studentJournalPage.diary-compact-dialog .diary-title-field input{width:100%!important;min-height:42px;padding:8px 11px!important;border:1px solid #9ca3af;border-radius:8px;color:#111827;background:#fff;font-size:16px;line-height:1.5}
+ #studentJournalPage .diary-rich-wrap{gap:5px}
+ #studentJournalPage .diary-rich-toolbar{background:#f7f5fa;border-color:#d1c8df;gap:4px;padding:5px 6px}
+ #studentJournalPage .diary-rich-toolbar :is(button,select){min-height:32px!important;height:32px!important;font-size:13px!important}
+ #studentJournalPage .diary-rich-editor{min-height:clamp(140px,24dvh,220px);padding:14px 16px;border:1.5px solid #9ca3af;border-radius:10px;background:#fff;color:#111827;font-size:18px;line-height:1.75;letter-spacing:0}
+ #studentJournalPage .diary-rich-tail{min-height:72px}
+ #studentJournalPage :is(.diary-rich-editor,.diary-title-field input,.diary-date-row input):focus{outline:2px solid #927ab6;outline-offset:1px;border-color:#795ca7}
+ #studentJournalPage.diary-compact-dialog .diary-study-actions{gap:8px!important;margin:6px 0!important}
+ #studentJournalPage.diary-compact-dialog .diary-study-actions button{min-height:36px!important;padding:6px 12px!important;font-size:13px!important}
+ #studentJournalPage .diary-reading-section{background:#f8faf7;border:1px solid #d4dfce;border-radius:10px;padding:9px 12px}
+ #studentJournalPage .diary-reading-section .diary-speech-compact :is(.read-aloud-passage,.learning-selected-passage){background:transparent;color:#111827;font-size:17px;line-height:1.75}
+ #studentJournalPage.diary-compact-dialog .diary-corrected-card{background:#fff;border:1px solid #d8d2e1;border-radius:9px;padding:10px 12px!important;font-size:17px;line-height:1.75;color:#111827}
+ #studentJournalPage.diary-compact-dialog .learning-feedback{font-size:15px;line-height:1.65;color:#1f2937}
+ @media(max-width:480px){
+  #studentJournalPage .diary-rich-editor{min-height:150px;padding:12px;font-size:18px}
+  #studentJournalPage .diary-rich-tail{min-height:72px}
+  #studentJournalPage .diary-reading-section{padding:7px 8px}
+  #studentJournalPage .diary-playback-toolbar :is(.learning-controls,.read-aloud-settings){flex-wrap:wrap!important}
+ }
  `);document.head.append(compactStyle);
  const community=document.getElementById('sevenBeatitudes'),communityNav=document.getElementById('sevenBeatitudesNav');
  if(community&&communityNav){
