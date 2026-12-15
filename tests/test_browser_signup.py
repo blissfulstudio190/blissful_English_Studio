@@ -20,8 +20,8 @@ class BrowserSignup(unittest.TestCase):
         self.assertIn('syncLearningPageTitle();',refresh)
         self.assertNotIn("$('#historyGreeting').textContent",history)
         source=load_studio_page()
-        heading=re.search(r'<h1[^>]*id="historyGreeting"[\\s\\S]*?</h1>',source).group(0)
-        menu=re.search(r'<button[^>]*id="studentNav"[\\s\\S]*?</button>',source).group(0)
+        heading=re.search(r'<h1[^>]*id="historyGreeting"[\s\S]*?</h1>',source).group(0)
+        menu=re.search(r'<button[^>]*id="studentNav"[\s\S]*?</button>',source).group(0)
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:
