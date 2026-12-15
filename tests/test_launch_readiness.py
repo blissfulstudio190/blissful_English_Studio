@@ -61,6 +61,36 @@ class LaunchReadiness(unittest.TestCase):
         stamp=int(created)+1
         return {'reference':hashlib.sha256(ident.encode()).hexdigest(),'name_digest':hmac.new(b'a'*64,name.encode(),hashlib.sha256).hexdigest(),'amount':amount,'timestamp':stamp}
 
+    def test_admin_login_switches_student_only_after_password_verification(self):
+        import hashlib
+        s=self.studio
+        member=self.member()
+        token='isolated-admin-switch-token'
+        digest=hashlib.sha256(token.encode()).hexdigest()
+        with s.db() as c:
+            c.execute('INSERT INTO student_remember_sessions(digest,student_id,version,expires) VALUES(?,?,?,?)',(digest,'student_a',0,time.time()+3600))
+        with member.session_transaction() as sess:
+            sess['remember_token']=token
+        with patch.object(s,'throttled',return_value=False):
+            bad=self.post(member,'/api/admin/login',{'password':'wrong','switch_student':True})
+            self.assertEqual(bad.status_code,401)
+            with member.session_transaction() as sess:
+                self.assertEqual(sess['student_id'],'student_a')
+                self.assertEqual(sess['remember_token'],token)
+                self.assertFalse(sess.get('teacher',False))
+            with s.db() as c:
+                self.assertIsNotNone(c.execute('SELECT 1 FROM student_remember_sessions WHERE digest=?',(digest,)).fetchone())
+            result=self.post(member,'/api/admin/login',{'password':s.ADMIN,'switch_student':False})
+            self.assertEqual(result.status_code,200)
+            self.assertTrue(result.json['switched_student'])
+            with member.session_transaction() as sess:
+                self.assertTrue(sess['teacher'])
+                self.assertNotIn('student_id',sess)
+                self.assertNotIn('remember_token',sess)
+            with s.db() as c:
+                self.assertIsNone(c.execute('SELECT 1 FROM student_remember_sessions WHERE digest=?',(digest,)).fetchone())
+            self.assertTrue(member.get('/api/student/me').json['teacher'])
+
     def test_contact_email_reply_and_member_access(self):
         s=self.studio
         path='/api/studio/contact'
