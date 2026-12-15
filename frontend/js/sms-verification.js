@@ -55,7 +55,7 @@ $('#signupPhoneVerify').onclick=async()=>{
   if(signupPhoneSent!==sent||!signupPhoneMatches(sent)||f.elements.code.value!==code||!f.elements.consent.checked||!registerMode)return;
   signupPhoneConfirmed={...sent,expires:Math.min(sent.expires,Date.now()+1000*r.expires_in)};
   st.textContent='';renderSignupPhone();
- }catch(e){st.textContent=e.message;}finally{signupPhoneVerifying=false;b.disabled=false;}
+ }catch(e){if(e.response?.field==='phone'){resetSignupPhone();smsFinish('signupPhone');renderSignupPhone();}st.textContent=e.message;}finally{signupPhoneVerifying=false;b.disabled=false;}
 };
 setInterval(()=>{if(registerMode&&signupPhoneSent&&!signupPhoneMatches(signupPhoneSent)){resetSignupPhone();smsFinish('signupPhone');renderSignupPhone();$('#signupPhoneStatus').textContent='인증 유효시간이 지났습니다. 다시 인증해 주세요.';}},1000);
 
@@ -77,7 +77,7 @@ async function showSignupRegistrationError(err,form){
   try{const latest=await api('policies');if(typeof latest.version!=='string'||!latest.version)throw Error('missing policy version');config={...config,policyVersion:latest.version};}
   catch{setStudentError('최신 약관 정보를 불러오지 못했습니다. 새로고침 후 다시 시도해 주세요.');return}
  }
- if(field==='code'||field==='policy_version'){resetSignupPhone();smsFinish('signupPhone');renderSignupPhone();if(field==='code')$('#signupPhoneStatus').textContent=err.message;}
+ if(field==='code'||field==='policy_version'||field==='phone'){resetSignupPhone();smsFinish('signupPhone');renderSignupPhone();if(field==='code'||field==='phone')$('#signupPhoneStatus').textContent=err.message;}
  if(field==='email_verification'){
   signupStatusEpoch++;signupVerifiedEmail='';signupWaitingEmail='';signupEmailEdited=true;clearSignupUsernameCheck();syncSignupForm();
  }
