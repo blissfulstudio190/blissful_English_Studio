@@ -122,8 +122,11 @@ body:has(#account:not(.hidden)) footer #footerContact:empty{display:none}
  #account #guestIntro .trial-offer{margin:5px 0}
 }
 @media(max-width:780px){
- /* The fixed mobile bar and support bubble still need clearance at the end. */
- body:has(#account:not(.hidden)) footer{padding-bottom:calc(136px + env(safe-area-inset-bottom,0px))!important}
+ /* Reserve space only for controls that are actually visible. */
+ body:has(#account:not(.hidden)):not(.mobile-menu-active) footer{padding-bottom:calc(54px + env(safe-area-inset-bottom,0px))!important}
+ body:has(#account:not(.hidden)).mobile-menu-active footer{padding-bottom:calc(136px + env(safe-area-inset-bottom,0px))!important}
+ body.mobile-member:not(.mobile-menu-active):has(#account:not(.hidden)) footer{padding-top:0!important}
+ body.mobile-member:not(.mobile-menu-active):has(#account:not(.hidden)) footer .footer-home-brand{margin-top:0!important;margin-bottom:0!important}
 }
 </style>
 
