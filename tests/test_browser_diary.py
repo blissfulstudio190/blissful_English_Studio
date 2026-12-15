@@ -7,7 +7,7 @@ ROOT=Path(__file__).resolve().parents[1]
 
 
 class BrowserDiary(unittest.TestCase):
-    def test_diary_flow_and_dictation(self):
+    def test_diary_flow_and_shadowing(self):
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:
@@ -43,27 +43,11 @@ class BrowserDiary(unittest.TestCase):
                 page.get_by_role('button',name='AI 교정').click()
                 expect(page.get_by_text('I have a book.',exact=True)).to_be_visible()
                 expect(editor).to_have_value('I has a book.')
-                page.get_by_role('button',name='Dictation',exact=True).click()
-                expect(page.get_by_text('I have a book.',exact=True)).to_have_count(0)
-                page.get_by_role('textbox',name='받아쓰기 답안').fill('I HAVE a book!')
-                page.get_by_role('button',name='피드백 보기').click()
-                expect(page.get_by_role('heading',name='Excellent!',exact=True)).to_be_visible()
-                expect(page.get_by_text('잘 들으셨어요! 들은 단어를 모두 옮겨 적었어요.',exact=True)).to_be_visible()
-                page.get_by_role('button',name='다시 연습').click()
-                page.get_by_role('textbox',name='받아쓰기 답안').fill('I have book')
-                page.get_by_role('button',name='피드백 보기').click()
-                expect(page.get_by_role('heading',name='Good effort!',exact=True)).to_be_visible()
-                expect(page.get_by_text('놓친 단어: a',exact=True)).to_be_visible()
-                expect(page.get_by_text('단어 기준 정확도',exact=False)).to_have_count(0)
-                page.get_by_role('button',name='다시 연습').click()
-                page.get_by_role('textbox',name='받아쓰기 답안').fill('I has a book today')
-                page.get_by_role('button',name='피드백 보기').click()
-                expect(page.get_by_role('heading',name='Needs more practice',exact=True)).to_be_visible()
-                expect(page.get_by_text('다시 들어볼 표현: has → have',exact=True)).to_be_visible()
-                expect(page.get_by_text('원문에 없는 단어: today',exact=True)).to_be_visible()
-                page.get_by_role('button',name='돌아가기').click()
-                page.get_by_role('button',name='듣기 · 녹음 · 피드백').click()
+                expect(page.get_by_role('button',name='Dictation',exact=True)).to_have_count(0)
+                page.get_by_role('button',name='Shadowing',exact=True).click()
                 self.assertEqual(page.evaluate('practiceCalls[0][1]'),'I have a book.')
+                self.assertEqual(page.evaluate('practiceCalls[0][4]'),True)
+                self.assertEqual(page.evaluate('practiceCalls[0][7]'),True)
                 page.get_by_role('button',name='My Diary',exact=True).click()
                 expect(editor).to_be_visible()
                 page.evaluate("owner='';student=null;document.getElementById('studentReaderOpen').hidden=true")
