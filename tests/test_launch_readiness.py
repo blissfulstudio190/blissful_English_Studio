@@ -50,6 +50,54 @@ class LaunchReadiness(unittest.TestCase):
     def post(self, client, path, data):
         return client.post(path, json=data, headers={'X-Booking-Request':'1'})
 
+    def test_concurrent_booking_and_repeat_rollback(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+        from datetime import timedelta
+        s=self.studio
+        isolated=str(Path(self.temp.name)/'booking-concurrency.sqlite3')
+        s.init_schema(isolated)
+        s.init_workspace(isolated)
+        s.install_teacher_notice_triggers(isolated)
+        with patch.multiple(s,DB=isolated,PUBLIC=False,STAGING=False,REVIEW_MODE=False), patch.object(s,'real_pass_mode',return_value=True), patch.object(s,'google_calendar_enabled',return_value=False):
+            with s.db() as c:
+                for owner in ('race_a','race_b'):
+                    c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                              (owner,owner,owner+'@example.invalid','','unused',time.time(),1,s.POLICY_VERSION))
+                    c.execute('INSERT INTO pass_orders(id,student_id,duration,quantity,remaining,amount,status,created) VALUES(?,?,?,?,?,?,?,?)',
+                              ('pass-'+owner,owner,25,4,1,100000,'paid',time.time()))
+                choice=None
+                for offset in range(7,22):
+                    day=s.now().date()+timedelta(days=offset)
+                    choices=set(s.slots(c,day,25)) & set(s.slots(c,day+timedelta(weeks=1),25))
+                    if choices:
+                        choice=(day.isoformat(),sorted(choices)[0])
+                        break
+            self.assertIsNotNone(choice,'No two consecutive available weekly slots in test fixture')
+            day,start=choice
+            payload={'date':day,'start':start,'duration':25,'lesson_mode':'online'}
+            # A second weekly lesson cannot be paid for. The first debit and booking must roll back.
+            failed=self.post(self.member('race_a'),'/api/book',dict(payload,repeat_count=2))
+            self.assertEqual(failed.status_code,409,failed.get_data(as_text=True))
+            with s.db() as c:
+                self.assertEqual(c.execute("SELECT COUNT(*) FROM bookings").fetchone()[0],0)
+                self.assertEqual(c.execute("SELECT remaining FROM pass_orders WHERE id='pass-race_a'").fetchone()[0],1)
+            gate=Barrier(2)
+            def reserve(owner):
+                client=self.member(owner)
+                gate.wait(timeout=10)
+                result=self.post(client,'/api/book',payload)
+                return result.status_code
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                statuses=list(pool.map(reserve,('race_a','race_b')))
+            self.assertEqual(sorted(statuses),[200,409])
+            with s.db() as c:
+                rows=c.execute("SELECT student_id,pass_order FROM bookings WHERE status='paid'").fetchall()
+                self.assertEqual(len(rows),1)
+                self.assertEqual(rows[0]['pass_order'],'pass-'+rows[0]['student_id'])
+                self.assertEqual(c.execute('SELECT SUM(remaining) FROM pass_orders').fetchone()[0],1)
+                self.assertEqual(c.execute('SELECT remaining FROM pass_orders WHERE id=?',(rows[0]['pass_order'],)).fetchone()[0],0)
+
     def test_future_dated_lesson_note_does_not_create_booking_or_pass(self):
         from datetime import timedelta
         s=self.studio
