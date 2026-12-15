@@ -34,7 +34,16 @@ def new_password_error(password, *, email='', username=''):
     return ''
 
 def password_matches(password,stored):
-    return valid_password(password) and hmac.compare_digest(password_hash(password,stored.split(':')[0]),stored)
+    # Disabled placeholder accounts and damaged credentials must fail closed,
+    # rather than raising during authentication or withdrawal.
+    if not valid_password(password) or not isinstance(stored,str):
+        return False
+    if not re.fullmatch(r'[0-9a-f]{32}:[0-9a-f]{128}',stored):
+        return False
+    try:
+        return hmac.compare_digest(password_hash(password,stored.split(':',1)[0]),stored)
+    except (ValueError,TypeError,UnicodeError):
+        return False
 
 def validate_username(value):
     username=str(value or '').strip().lower()

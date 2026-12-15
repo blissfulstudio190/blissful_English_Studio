@@ -1,6 +1,7 @@
 """English lesson booking starter. Run behind HTTPS in production."""
 from io import BytesIO
 import studio_accounting as accounting
+from studio_operations import operational_integrity
 import studio_cash_receipts as cash_receipts
 from studio_security import password_hash, valid_password, password_matches, validate_username, new_password_error, validate_english_name, english_display_name, validate_middle_initial
 from studio_markup import RichCleaner, clean_rich
@@ -975,6 +976,17 @@ def publish_backup(folder,target,source=None):
         finally: os.close(fd)
     finally: path.unlink(missing_ok=True)
 
+def verify_retained_backup(path):
+    """Check retained files read-only, with a bounded verification budget."""
+    if path.is_symlink() or not path.is_file(): raise ValueError('Invalid backup file')
+    deadline=time.monotonic()+20
+    with closing(sqlite3.connect(path.resolve().as_uri()+'?mode=ro',uri=True,timeout=5)) as c:
+        c.set_progress_handler(lambda: int(time.monotonic()>deadline),10000)
+        if c.execute('PRAGMA quick_check').fetchall()!=[('ok',)]:
+            raise sqlite3.DatabaseError('Retained backup integrity check failed')
+        if not c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='students'").fetchone():
+            raise sqlite3.DatabaseError('Retained backup missing required schema')
+
 def run_daily_backup(current):
     folder=backup_directory()
     with open(folder/'.backup.lock','a+b') as lock:
@@ -988,7 +1000,9 @@ def run_daily_backup(current):
         created=not daily.exists()
         if daily.is_symlink() or weekly.is_symlink(): raise ValueError('Invalid backup path')
         if created: publish_backup(folder,daily)
+        else: verify_retained_backup(daily)
         if not weekly.exists(): publish_backup(folder,weekly,daily)
+        else: verify_retained_backup(weekly)
         for kind,keep in [('daily',7),('weekly',4)]:
             files=[p for p in backup_files(folder) if p.name.startswith('blissful-'+kind+'-')]
             for p in files[keep:]: p.unlink()
@@ -3206,10 +3220,13 @@ if REVIEW_ENABLED:
             c.execute('UPDATE students SET password_hash=?,session_version=session_version+1 WHERE id=?',(password_hash(REVIEW_PASSWORD),REVIEW_ID))
         c.commit()
 
-def studio_read(c,kind=None,owner=None):
+def studio_read(c,kind=None,owner=None,*,exclude_kinds=()):
     clauses=[]; params=[]
     if kind is not None: clauses.append('kind=?'); params.append(kind)
     if owner is not None: clauses.append('owner=?'); params.append(owner)
+    if exclude_kinds:
+        clauses.append('kind NOT IN ('+','.join('?' for _ in exclude_kinds)+')')
+        params.extend(exclude_kinds)
     query='SELECT * FROM studio_items'+(' WHERE '+' AND '.join(clauses) if clauses else '')+' ORDER BY created DESC'
     return [dict(json.loads(r['payload']),id=r['id'],kind=r['kind'],owner=r['owner'],created=r['created']) for r in c.execute(query,params)]
 
@@ -3829,7 +3846,10 @@ def studio_workspace():
     with db() as c:
         a=student(c); teacher=auth()
         if not a and not teacher: return error('Sign in first.',401)
-        items=[r for r in studio_read(c,owner=None if teacher else a['id']) if r['kind'] not in ('message','wait','daily_marketing','note_question','review_gift','lesson_material','customer_enquiry','direct_message','pdf_study') and not (teacher and r['kind'] in ('vocab','scrap','lesson_annotation')) and not (not teacher and r['kind'] in ('teacher_lesson_note','learning_goal','teacher_profile_note','teacher_level_history'))]; expire(c)
+        excluded=('message','wait','daily_marketing','note_question','review_gift','lesson_material','customer_enquiry','direct_message','pdf_study')
+        excluded+=('vocab','scrap','lesson_annotation') if teacher else ('teacher_lesson_note','learning_goal','teacher_profile_note','teacher_level_history')
+        items=studio_read(c,owner=None if teacher else a['id'],exclude_kinds=excluded)
+        expire(c)
         items=[note_display_metadata(c,r) if r['kind']=='note' else r for r in items]
         for r in items:
             if r['kind']=='scrap' and str(r.get('post_id','')).startswith('daily:'):
@@ -5804,6 +5824,8 @@ def admin_system_status():
     try:
         with db(DB) as c:
             incidents=[dict(r) for r in c.execute('SELECT endpoint,status,count,last_seen FROM system_incidents WHERE last_seen>=? ORDER BY last_seen DESC LIMIT 100',(time.time()-7*86400,))]
+            integrity=operational_integrity(c,now())
+            incident_count=c.execute('SELECT COALESCE(SUM(count),0) FROM system_incidents WHERE last_seen>=?',(time.time()-7*86400,)).fetchone()[0]
             bank_sync=c.execute('SELECT checked,mode,received,candidates,issued FROM bankapi_sync_state WHERE id=1').fetchone()
             unresolved=c.execute("SELECT COUNT(*) FROM pass_orders WHERE status IN ('processing','review')").fetchone()[0]
             failed=c.execute("SELECT COUNT(*) FROM notification_log WHERE state='failed_or_uncertain' AND claimed>=?",(time.time()-86400,)).fetchone()[0] if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='notification_log'").fetchone() else None
@@ -5814,7 +5836,7 @@ def admin_system_status():
         warning='critical' if used_percent is not None and used_percent>=95 else 'high' if used_percent is not None and used_percent>=85 else 'watch' if used_percent is not None and used_percent>=70 else 'normal'
         db_bytes=Path(DB).stat().st_size
         backup_bytes=sum(p.stat().st_size for p in backup_files(backup_directory()))
-        return jsonify(bankapi_sync=dict(bank_sync) if bank_sync else None,bankapi_auto_enabled=bank_auto_enabled(),disk={'total_bytes':usage.total,'used_bytes':usage.used,'free_bytes':usage.free,'used_percent':used_percent,'warning':warning,'database_bytes':db_bytes,'backup_bytes':backup_bytes},incidents=incidents,unresolved_payments=unresolved,failed_notifications=failed,latest_backup=latest,backup_configured=backup_enabled(),backup_stale=not latest or time.time()-latest>36*3600)
+        return jsonify(bankapi_sync=dict(bank_sync) if bank_sync else None,bankapi_auto_enabled=bank_auto_enabled(),disk={'total_bytes':usage.total,'used_bytes':usage.used,'free_bytes':usage.free,'used_percent':used_percent,'warning':warning,'database_bytes':db_bytes,'backup_bytes':backup_bytes},incidents=incidents,incident_count=incident_count,integrity=integrity,unresolved_payments=unresolved,failed_notifications=failed,latest_backup=latest,backup_configured=backup_enabled(),backup_stale=not latest or time.time()-latest>36*3600)
     except (sqlite3.Error,OSError,ValueError):
         return error('System status unavailable.',503)
 
