@@ -83,3 +83,49 @@ class BrowserDiary(unittest.TestCase):
                 self.assertEqual(errors,[])
             finally:
                 browser.close()
+
+    def test_feedback_available_when_readiness_check_fails(self):
+        learning=(ROOT/'frontend/js/learning-tools.js').read_text()
+        practice=learning[learning.index('function openPractice('):learning.index('\nlet studentMaterialEpoch')]
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                page=browser.new_page()
+                page.set_content('<main id="study"></main>')
+                page.add_script_tag(content="""
+                    const student={id:'alice'}, config={review:false}, learningEpoch=1;
+                    const qaIdentity=()=> 'student:alice', canUseVocabulary=()=>true;
+                    const make=(tag,cls='',txt='')=>{const el=document.createElement(tag);el.className=cls;el.textContent=txt;return el};
+                    const button=(txt,cls,fn)=>{const b=make('button',cls,txt);b.onclick=fn;return b};
+                    const speechControlIcon=(icon,label,fn)=>{const b=button(label,'speech-control-icon',fn);b.setAttribute('aria-label',label);return b};
+                    const practiceUnits=t=>[{text:t,label:t}],speechSegments=t=>[t];
+                    const speechHighlighter=()=>({clear(){},show(){}});
+                    const speechWordMode=panel=>{const i=make('input');i.type='checkbox';panel.append(i);return i};
+                    const fillStudyVoices=()=>{},defaultReadingVoice=()=>null;
+                    const createSelectableSpeech=()=>({state:'idle',start(){},stop(){},pause(){},resume(){}});
+                    const activateInlineStudy=()=>true,registerInlineStudy=()=>{},gardenCredit=()=>{};
+                    const paintRecordButton=(b,recording)=>{b.textContent=recording?'녹음 종료':'녹음'};
+                    const startRecordingClock=()=>setInterval(()=>{},1000);
+                    const recordingWav=async()=> 'sample',renderPronunciationFeedback=(el,data)=>{el.textContent=data.tips[0]};
+                    let attempts=0;
+                    const inlineAssessment=()=>Promise.reject(Error('Network unavailable'));
+                    const learningApi=async(path,data)=>{if(!data)throw Error('Network unavailable');attempts++;if(attempts===1)throw Error('Temporary assessment error');return {tips:['Practice your pronunciation'],metrics:{accuracy:90}}};
+                    window.confirm=()=>true;
+                    Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{getUserMedia:async()=>({getTracks:()=>[{stop(){}}]})}});
+                    window.MediaRecorder=class{constructor(){this.state='inactive';this.mimeType='audio/webm'}start(){this.state='recording'}stop(){this.state='inactive';this.ondataavailable({data:new Blob(['sample audio'])});this.onstop()}};
+                """)
+                page.add_script_tag(content=practice)
+                page.evaluate("openPractice('My Journal','Hello world.',[],false,true,document.querySelector('#study'),null,true,'2026-12-15')")
+                feedback=page.get_by_role('button',name='Feedback',exact=True)
+                expect(feedback).to_be_disabled()
+                page.get_by_role('button',name='녹음',exact=True).click()
+                page.get_by_role('button',name='녹음 종료',exact=True).click()
+                expect(feedback).to_be_enabled()
+                feedback.click()
+                expect(page.get_by_text('Temporary assessment error',exact=True)).to_be_visible()
+                expect(feedback).to_be_enabled()
+                feedback.click()
+                expect(page.get_by_text('Practice your pronunciation',exact=True)).to_be_visible()
+                self.assertEqual(page.evaluate('attempts'),2)
+            finally:
+                browser.close()
