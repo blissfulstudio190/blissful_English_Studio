@@ -95,7 +95,7 @@
    #sevenBeatitudesFeed .diary-feed-heading {display:flex;flex-direction:column;gap:5px;margin-bottom:14px}
    #sevenBeatitudesFeed .diary-feed-heading h3,#sevenBeatitudesFeed .diary-feed-heading p {margin:0}
    #sevenBeatitudesFeed .diary-feed-body {white-space:pre-wrap;line-height:1.8;margin:0 0 16px}
-   #sevenBeatitudesFeed .diary-feed-post details {border-top:1px solid rgba(120,137,112,.22);padding-top:10px}
+   #sevenBeatitudesFeed .diary-feed-post .diary-comments {border-top:1px solid rgba(120,137,112,.22);padding-top:10px}
    #sevenBeatitudesFeed .diary-feed-post details summary {cursor:pointer}
    #sevenBeatitudesMore {display:block;margin:16px auto}
    #sevenBeatitudesMore[hidden] {display:none}
@@ -111,22 +111,36 @@
   const clearFeed=()=>{communityEpoch++;loading=false;pageNumber=1;seenPosts.clear();feed.replaceChildren();topic.replaceChildren();topic.hidden=true;more.hidden=true;status.textContent=''};
   function syncCommunity(){const id=qaIdentity();if(id!==communityIdentity){clearFeed();communityIdentity=id}}
   function addComments(card,item){
-   const details=node('details');details.append(node('summary','댓글'));const list=node('div'),message=node('p','','tiny');message.setAttribute('role','status');details.append(list,message);card.append(details);
-   let busy=false;
+   const section=node('div','','diary-comments'),heading=node('p','댓글','tiny'),list=node('div'),message=node('p','','tiny');message.setAttribute('role','status');
+   const toggle=b('댓글 더 보기',()=>{expanded=!expanded;render()});toggle.hidden=true;toggle.setAttribute('aria-expanded','false');
+   section.append(heading,list,toggle,message);card.append(section);
+   let busy=false,expanded=false,comments=[];
    const owner=qaIdentity(),active=()=>card.isConnected&&currentStudioView==='sevenBeatitudes'&&owner===qaIdentity();
+   const input=node('textarea');input.rows=2;input.maxLength=1000;input.placeholder='Leave a kind word…';input.setAttribute('aria-label','댓글 작성');
+   const send=b('댓글 등록',()=>{if(!input.value.trim()||busy)return;requestComments({action:'add',text:input.value})});
+   if(owner.startsWith('student:'))section.append(input,send);
+   function render(){
+    heading.textContent='댓글'+(comments.length?' · '+comments.length:'');list.replaceChildren();
+    for(const comment of (expanded?comments:comments.slice(0,3))){
+     const entry=node('div','','learning-feedback'),actions=node('div','','board-actions');
+     entry.append(node('p',comment.display_name,'tiny'),node('p',comment.text));
+     if(owner.startsWith('student:')){
+      const like=b((comment.liked?'♥':'♡')+(comment.likes?' '+comment.likes:''),()=>requestComments({action:'like',id:comment.id,liked:!comment.liked}));
+      like.setAttribute('aria-label',comment.liked?'좋아요 취소':'댓글 좋아요');like.setAttribute('aria-pressed',String(comment.liked));actions.append(like);
+     }else if(comment.likes)actions.append(node('span','♡ '+comment.likes,'tiny'));
+     if(comment.can_delete)actions.append(b('삭제',()=>{if(confirm('댓글을 삭제할까요?'))requestComments({action:'delete',id:comment.id})}));
+     if(actions.children.length)entry.append(actions);list.append(entry);
+    }
+    toggle.hidden=comments.length<=3;toggle.textContent=expanded?'댓글 접기':'댓글 '+(comments.length-3)+'개 더 보기';toggle.setAttribute('aria-expanded',String(expanded&&comments.length>3));
+   }
    async function requestComments(data){
-    if(busy||!active())return;busy=true;message.textContent='불러오는 중…';
+    if(busy||!active())return;busy=true;send.disabled=true;
     try{
      const r=await fetch('/api/diary/community/comments?post='+encodeURIComponent(item.post_key),{cache:'no-store',...(data?{method:'POST',headers:{'Content-Type':'application/json','X-Booking-Request':'1'},body:JSON.stringify({post:item.post_key,...data})}:{})});const result=await r.json();if(!r.ok)throw Error(result.error||'댓글을 불러오지 못했습니다.');if(!active())return;
-     list.replaceChildren();if(!result.comments.length)list.append(node('p','아직 댓글이 없어요.','tiny'));
-     for(const comment of result.comments){const entry=node('div','','learning-feedback');entry.append(node('p',comment.display_name,'tiny'),node('p',comment.text));if(comment.can_delete)entry.append(b('삭제',()=>{if(confirm('댓글을 삭제할까요?'))requestComments({action:'delete',id:comment.id})}));list.append(entry)}
-     if(data?.action==='add')input.value='';message.textContent='';
+     comments=result.comments;render();if(data?.action==='add')input.value='';message.textContent='';
     }catch(err){if(active())message.textContent=err.message}finally{busy=false;send.disabled=false}
    }
-   const input=node('textarea');input.rows=2;input.maxLength=1000;input.placeholder='Leave a kind word…';input.setAttribute('aria-label','댓글 작성');
-   const send=b('댓글 등록',()=>{if(!input.value.trim()||busy)return;send.disabled=true;requestComments({action:'add',text:input.value})});
-   if(owner.startsWith('student:'))details.append(input,send);
-   details.addEventListener('toggle',()=>{if(details.open)requestComments()});
+   queueMicrotask(()=>requestComments());
   }
   async function loadCommunity(append=false){
    syncCommunity();if(!append)clearFeed();if(loading||currentStudioView!=='sevenBeatitudes')return;
