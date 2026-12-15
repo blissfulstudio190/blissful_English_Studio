@@ -1,7 +1,7 @@
 import sqlite3
 import unittest
 from datetime import datetime, timezone, timedelta
-from studio_operations import operational_integrity, health_diagnostics, record_health_alerts
+from studio_operations import operational_integrity, health_diagnostics, record_health_alerts, financial_integrity
 
 class OperationalIntegrityTests(unittest.TestCase):
     def test_diagnostics_only_count_active_overlaps_and_reconciliation_flags(self):
@@ -30,6 +30,36 @@ class OperationalIntegrityTests(unittest.TestCase):
         self.assertEqual(c.total_changes,before)
 
 
+    def test_financial_integrity_checks_without_mutating_records(self):
+        c=sqlite3.connect(':memory:')
+        self.addCleanup(c.close)
+        c.executescript("""
+        CREATE TABLE pass_orders(id TEXT,student_id TEXT,duration INTEGER,status TEXT,amount INTEGER,paymentKey TEXT,payment_method TEXT,quantity INTEGER,remaining REAL);
+        CREATE TABLE bookings(student_id TEXT,duration INTEGER,status TEXT,pass_order TEXT,pass_allocations TEXT);
+        CREATE TABLE bank_cash_receipts(order_id TEXT,status TEXT);
+        CREATE TABLE accounting_payments(order_id TEXT,live INTEGER);
+        CREATE TABLE pass_refund_events(order_id TEXT,amount INTEGER,action TEXT);
+        INSERT INTO pass_orders VALUES
+            ('a','owner',50,'paid',100000,'duplicate','bank',4,0.5),
+            ('b','owner',50,'paid',100000,'duplicate','card',4,0),
+            ('c','other',50,'paid',0,NULL,NULL,4,0.25);
+        INSERT INTO bookings VALUES
+            ('owner',50,'paid','a','[["a",0.5],["b",0.5]]'),
+            ('owner',50,'paid','a',NULL),
+            ('owner',50,'paid','c',NULL),
+            ('owner',50,'paid','a','bad json'),
+            ('owner',50,'no_show','a','[["a",0.5]]'),
+            ('owner',50,'cancelled','missing',NULL);
+        INSERT INTO bank_cash_receipts VALUES ('a','waiting_payment'),('missing','queued');
+        INSERT INTO accounting_payments VALUES ('a',1);
+        INSERT INTO pass_refund_events VALUES ('a',60000,'complete'),('a',50000,'complete'),('b',0,'hold');
+        """)
+        before=c.total_changes
+        self.assertEqual(financial_integrity(c),dict(
+            duplicate_payment_reference=1,invalid_pass_units=1,orphan_receipt=1,
+            receipt_not_queued=1,invalid_refund_total=1,invalid_booking_allocation=3))
+        self.assertEqual(c.total_changes,before)
+
     def test_health_diagnostics_and_alerts(self):
         c=sqlite3.connect(':memory:')
         self.addCleanup(c.close)
@@ -42,6 +72,7 @@ class OperationalIntegrityTests(unittest.TestCase):
         CREATE TABLE bank_cash_receipts(status TEXT,cancel_status TEXT,updated REAL);
         CREATE TABLE teacher_notice_events(id TEXT PRIMARY KEY,kind TEXT,owner TEXT,detail TEXT,created REAL);
         CREATE TABLE calendar_outbox(synced INTEGER,revision INTEGER,touched REAL);
+        CREATE TABLE backup_restore_evidence(name TEXT PRIMARY KEY,state TEXT,checked_at REAL);
         CREATE TABLE notification_log(state TEXT,claimed REAL);
         CREATE TABLE tts_usage(day TEXT,chars INTEGER);
         CREATE TABLE studio_openai_cost(month TEXT,nanodollars INTEGER);
@@ -69,6 +100,11 @@ class OperationalIntegrityTests(unittest.TestCase):
         self.assertEqual(result['pass_balance']['state'],'critical')
         self.assertEqual(result['orphan_payment']['state'],'critical')
         self.assertEqual(result['backup']['state'],'critical')
+        self.assertEqual(result['restore_drill']['state'],'warning')
+        c.execute('INSERT INTO backup_restore_evidence VALUES (?,?,?)',('weekly','failed',stamp-60))
+        self.assertEqual({x['key']:x['state'] for x in run(None,stamp-60)}['restore_drill'],'critical')
+        c.execute("UPDATE backup_restore_evidence SET state='passed'")
+        self.assertEqual({x['key']:x['state'] for x in run(None,stamp-60)}['restore_drill'],'ok')
         for key in ('bank','receipt_failure','receipt_delay','calendar_delay','notification_failure','tts_budget','openai_budget','payment_review'):
             self.assertEqual(result[key]['state'],'warning',key)
         self.assertEqual(result['email']['state'],'configured')
