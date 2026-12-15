@@ -122,3 +122,33 @@
  #authPage:has(#newName:not(.hidden)) #newEnglishNames>.fields{grid-template-columns:minmax(0,1fr)}
 }
 </style>
+
+
+<style id="studio-responsive-page-widths">
+/* Full-width workspaces, readable prose, compact authentication and transaction flows. */
+@media screen {
+ main.wrap{box-sizing:border-box;width:100%;max-width:none;min-width:0;padding-inline:clamp(12px,2.2vw,40px)}
+ main.wrap>section{min-width:0;box-sizing:border-box}
+ main.wrap>:is(#account,#about,#myLessons,#studentMaterialsPage,#profile,#student,#sevenBeatitudes,#dailyBeatitudes,#board,#teacher,#accountingPage,#moderator,#dailyModerator,#extras,#reviews,#adminAllNotesPage,#adminMaterialsPage,#teacherMessagesPage,#teacherReaderPage,#teacherProfile,#studentJournalPage,#passes,#checkout){
+  width:100%;max-width:none;margin-inline:0;
+ }
+ #passes:not(.guest-history-mode) .pass-purchase-layout,#passes.guest-history-mode .pass-purchase-layout{
+  width:100%;max-width:none;margin-inline:0;
+ }
+ #guestTrialPage>.guest-trial-form{max-width:900px}
+ #authPage:has(#newName:not(.hidden))>.auth-page{max-width:1040px}
+ #authPage:not(:has(#newName:not(.hidden)))>.auth-page{max-width:490px}
+ #teacher #login{max-width:490px;margin-inline:auto}
+ /* Limit long reading lines without narrowing the surrounding page or its tools. */
+ :is(#board,#dailyBeatitudes,#sevenBeatitudes) :is(.post-text-column,.diary-feed-body,.diary-comments)>p,
+ #sevenBeatitudes .diary-feed-body{max-inline-size:80ch}
+ #studentJournalPage :is(.diary-rich-editor,.diary-corrected-card,.read-aloud-passage){overflow-wrap:anywhere}
+ #studentJournalPage .diary-rich-editor{line-height:1.75}
+ #studentJournalPage .diary-study-flow{min-width:0}
+ #about .teacher-copy{max-inline-size:80ch}
+}
+@media screen and (max-width:760px){
+ main.wrap{padding-inline:12px}
+ #guestTrialPage>.guest-trial-form,#authPage:has(#newName:not(.hidden))>.auth-page{max-width:100%}
+}
+</style>
