@@ -89,6 +89,24 @@
   let communityEpoch=0,pageNumber=1,communityIdentity='',loading=false;
   const clearFeed=()=>{communityEpoch++;loading=false;pageNumber=1;feed.replaceChildren();topic.replaceChildren();topic.hidden=true;more.hidden=true;status.textContent=''};
   function syncCommunity(){const id=qaIdentity();if(id!==communityIdentity){clearFeed();communityIdentity=id}}
+  function addComments(card,item){
+   const details=node('details');details.append(node('summary','댓글'));const list=node('div'),message=node('p','','tiny');message.setAttribute('role','status');details.append(list,message);card.append(details);
+   let busy=false;
+   const owner=qaIdentity(),active=()=>card.isConnected&&currentStudioView==='sevenBeatitudes'&&owner===qaIdentity();
+   async function requestComments(data){
+    if(busy||!active())return;busy=true;message.textContent='불러오는 중…';
+    try{
+     const r=await fetch('/api/diary/community/comments?post='+encodeURIComponent(item.post_key),{cache:'no-store',...(data?{method:'POST',headers:{'Content-Type':'application/json','X-Booking-Request':'1'},body:JSON.stringify({post:item.post_key,...data})}:{})});const result=await r.json();if(!r.ok)throw Error(result.error||'댓글을 불러오지 못했습니다.');if(!active())return;
+     list.replaceChildren();if(!result.comments.length)list.append(node('p','아직 댓글이 없어요.','tiny'));
+     for(const comment of result.comments){const entry=node('div','','learning-feedback');entry.append(node('p',comment.display_name,'tiny'),node('p',comment.text));if(comment.can_delete)entry.append(b('삭제',()=>{if(confirm('댓글을 삭제할까요?'))requestComments({action:'delete',id:comment.id})}));list.append(entry)}
+     if(data?.action==='add')input.value='';message.textContent='';
+    }catch(err){if(active())message.textContent=err.message}finally{busy=false;send.disabled=false}
+   }
+   const input=node('textarea');input.rows=2;input.maxLength=1000;input.placeholder='Leave a kind word…';input.setAttribute('aria-label','댓글 작성');
+   const send=b('댓글 등록',()=>{if(!input.value.trim()||busy)return;send.disabled=true;requestComments({action:'add',text:input.value})});
+   if(owner.startsWith('student:'))details.append(input,send);
+   details.addEventListener('toggle',()=>{if(details.open)requestComments()});
+  }
   async function loadCommunity(append=false){
    syncCommunity();if(!append)clearFeed();if(loading||currentStudioView!=='sevenBeatitudes')return;
    const token=++communityEpoch,identity=qaIdentity();loading=true;more.disabled=true;status.textContent='불러오는 중…';
@@ -96,7 +114,7 @@
     const r=await fetch('/api/diary/community?page='+pageNumber,{cache:'no-store'});if(!r.ok)throw Error('게시판을 불러오지 못했습니다.');const data=await r.json();
     if(token!==communityEpoch||identity!==qaIdentity()||currentStudioView!=='sevenBeatitudes')return;
     if(data.topic){topic.replaceChildren(node('p',"Today's Blessing",'tiny'),node('h3',data.topic.topic));if(data.topic.hint)topic.append(node('p',data.topic.hint,'tiny'));topic.append(node('p',data.topic.example));topic.hidden=false}
-    for(const item of data.items){const card=node('article','','card');const name=item.display_name||'Student',possessive=name.endsWith('s')?name+"'":name+"'s";const dateLabel=new Intl.DateTimeFormat('en-US',{month:'long',day:'numeric',year:'numeric',timeZone:'UTC'}).format(new Date(item.day+'T00:00:00Z'));if(item.topic_title)card.append(node('h3',item.topic_title));card.append(node('p',possessive+' Daily Beatitude · '+dateLabel,'tiny'),node('p',item.corrected,'learning-passage'));card.lastChild.style.whiteSpace='pre-wrap';feed.append(card)}
+    for(const item of data.items){const card=node('article','','card');const name=item.display_name||'Student',possessive=name.endsWith('s')?name+"'":name+"'s";const dateLabel=new Intl.DateTimeFormat('en-US',{month:'long',day:'numeric',year:'numeric',timeZone:'UTC'}).format(new Date(item.day+'T00:00:00Z'));if(item.topic_title)card.append(node('h3',item.topic_title));card.append(node('p',possessive+' Daily Beatitude · '+dateLabel,'tiny'),node('p',item.corrected,'learning-passage'));card.lastChild.style.whiteSpace='pre-wrap';addComments(card,item);feed.append(card)}
     if(!feed.children.length)feed.append(node('p','아직 공유된 일기가 없어요.','tiny'));
     more.hidden=!data.has_more;pageNumber++;status.textContent='';
    }catch(err){if(token===communityEpoch&&identity===qaIdentity())status.textContent=err.message}
