@@ -456,7 +456,7 @@ async function pollBankOrderPayment(){
  finally{bankOrderPollBusy=false}
 }
 function pendingStudentPayment(order){
- return ['bank_pending','refund_pending'].includes(order.status)||['waiting_payment','queued','submitting','PENDING'].includes(order.cash_receipt?.status);
+ return ['bank_pending','refund_pending'].includes(order.status)||['queued','submitting','PENDING'].includes(order.cash_receipt?.status)||['queued','submitting','PENDING'].includes(order.cash_receipt?.cancel_status);
 }
 let studentPaymentWatchBusy=false,studentPaymentWatchRetryAt=0,studentPaymentWatchOwner=null,studentPaymentWatchFailures=0;
 async function pollStudentPaymentHistory(){
