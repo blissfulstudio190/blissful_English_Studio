@@ -10,7 +10,7 @@ $('#notificationForm').onsubmit=async e=>{e.preventDefault();if(!student||admin|
 async function logoutPushDevice(){try{if('serviceWorker' in navigator){const reg=await navigator.serviceWorker.getRegistration('/');const sub=reg?await reg.pushManager.getSubscription():null;if(sub){const endpoint=sub.endpoint;await sub.unsubscribe();return endpoint}}}catch{}return null}
 function syncMobileNav(){
  const member=!!student&&!student.guest_trial&&!admin,visitor=!student&&!admin,eligible=!config.review&&(member||visitor),nav=$('#mobileNav');
- const target=member?'book':visitor?'home':null;
+ const target=visitor?'home':null;
  const active={account:'home',student:'book'}[currentStudioView];
  const visible=eligible&&!!target&&target!==active&&!['passes','cart','checkout','orderReceived'].includes(currentStudioView);
  nav.hidden=!visible;
