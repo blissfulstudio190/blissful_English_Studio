@@ -29,6 +29,34 @@ class BrowserDiary(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_reader_provider_failure_falls_back_without_losing_text(self):
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                page=browser.new_page()
+                page.set_content('<select id="voice"><option value="azure:female2">Azure</option></select><input id="speed" value="1"><input id="volume" value="80"><p id="status"></p>')
+                learning=(ROOT/'frontend/js/learning-tools.js').read_text()
+                code=learning[learning.index('function createSelectableSpeech('):learning.index('function speechControlIcon(')]
+                page.add_script_tag(content="""
+                  let student={id:'alice'},config={},heard=[],requests=[],positions=[];
+                  function qaIdentity(){return 'student:alice'}
+                  function defaultReadingVoice(){return 'azure:female2'}
+                  function createPracticeSpeech(opts){let state='idle';return {start(t){heard.push(t);state='playing';opts.onWord(0)},stop(){state='idle'},pause(){state='paused'},get state(){return state}}}
+                  async function learningApi(){return {enabled:true}}
+                  async function azureReadingConsent(){return true}
+                  function speechSlices(t){return [{text:'First',start:0},{text:'Second',start:8}]}
+                  async function requestTimedAzureAudio(t){requests.push(t);if(t==='Second')throw Error('provider failure');return {blob:new Blob(['audio']),words:[]}}
+                  window.Audio=class{play(){queueMicrotask(()=>this.onended?.());return Promise.resolve()}pause(){}removeAttribute(){}get paused(){return true}}
+                """+code)
+                page.evaluate("""async()=>{window.player=createSelectableSpeech({allowDeviceFallback:true,onState(){},onWord(p){positions.push(p)}},document.querySelector('#voice'),document.querySelector('#speed'),document.querySelector('#volume'),document.querySelector('#status'));await player.start('First   Second')}""")
+                page.wait_for_function("heard.length===1")
+                self.assertEqual(page.evaluate('heard'),['Second'])
+                self.assertEqual(page.evaluate('requests'),['First','Second'])
+                self.assertEqual(page.evaluate('positions.at(-1)'),8)
+                self.assertEqual(page.evaluate('player.state'),'playing')
+            finally:
+                browser.close()
+
     def test_diary_seek_control(self):
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
