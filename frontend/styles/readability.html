@@ -153,7 +153,7 @@
  main.wrap :is(.hero,.teacher-page-heading,.payment-page-heading,.pass-purchase-heading,.journal-heading,.community-page-heading,.student-directory-heading,.student-management-header) :is(h1,h2) > :is(span,b,strong):not(:is(.rich-editor *,.rich-render *,.diary-rich-editor *)){
   font-family:inherit!important;font-weight:inherit!important;font-synthesis:none!important
  }
- #passes #passPurchaseCard .pass-purchase-heading h1{font-size:22px!important}
+
 }
 </style>
 
@@ -161,7 +161,7 @@
 @media screen{
  #student .booking-hero #bookingGreeting{
   display:flex;align-items:center;gap:.32em;font-family:"Gowun Dodum","Noto Sans KR","Malgun Gothic",sans-serif!important;
-  font-size:22px!important;font-weight:400!important;font-synthesis:none!important
+  font-weight:400!important;font-synthesis:none!important
  }
  #student #bookingGreeting .booking-page-title-icon{width:.78em;height:.78em;flex:none;color:inherit}
  #student .booking-hero #bookingGreeting>span{font-family:inherit!important;font-weight:inherit!important}
@@ -327,5 +327,21 @@
  #guestTrialForm .guest-trial-consent-row{grid-column:1/-1}
  #guestTrialForm .guest-trial-consent-row>label{flex:0 1 auto;width:auto;min-width:0}
  #guestTrialForm #guestTrialHelp{font-size:12px;line-height:1.45}
+}
+</style>
+
+<style id="student-primary-tab-title-size">
+/* Use the existing My Learning / My Profile title scale for both transaction tabs. */
+@media screen{
+ main.wrap #student .booking-hero #bookingGreeting,
+ main.wrap #passes #passPurchaseCard .pass-purchase-heading h1,
+ main.wrap #myLessons>.hero #historyGreeting,
+ main.wrap #profile .hero h1{font-size:36px!important}
+}
+@media screen and (max-width:700px){
+ main.wrap #student .booking-hero #bookingGreeting,
+ main.wrap #passes #passPurchaseCard .pass-purchase-heading h1,
+ main.wrap #myLessons>.hero #historyGreeting,
+ main.wrap #profile .hero h1{font-size:28px!important}
 }
 </style>

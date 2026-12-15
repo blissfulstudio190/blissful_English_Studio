@@ -70,6 +70,31 @@ class BrowserSignup(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_student_primary_tab_title_sizes_match(self):
+        import re
+        from studio_page import load_studio_page
+        styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',load_studio_page()))
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                page=browser.new_page()
+                page.set_content(styles+'''
+                    <main class="wrap">
+                      <section id="student"><div class="hero booking-hero"><h1 id="bookingGreeting" class="student-welcome booking-page-title"><span>수업 예약</span></h1></div></section>
+                      <section id="passes"><div id="passPurchaseCard"><div class="hero pass-purchase-heading"><h1 class="pass-page-title"><span>수강권 충전</span></h1></div></div></section>
+                      <section id="myLessons"><div class="hero"><h1 id="historyGreeting" class="student-welcome learning-page-title">My Learning</h1></div></section>
+                      <section id="profile"><div class="hero"><h1 class="profile-page-title">My Profile</h1></div></section>
+                    </main>
+                ''')
+                for signed_in in (False,True):
+                    page.evaluate("(v)=>document.body.classList.toggle('studio-member-nav',v)",signed_in)
+                    for width,expected in ((390,'28px'),(1366,'36px')):
+                        page.set_viewport_size({'width':width,'height':800})
+                        for selector in ('#bookingGreeting','.pass-page-title','#historyGreeting','.profile-page-title'):
+                            self.assertEqual(page.locator(selector).evaluate('e=>getComputedStyle(e).fontSize'),expected,selector)
+            finally:
+                browser.close()
+
     def test_sitewide_page_title_typography(self):
         import re
         from studio_page import load_studio_page
