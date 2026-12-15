@@ -4048,6 +4048,16 @@ def studio_action():
                 if a['guest_trial'] or review_request(): return error('Member sign-in required.',403)
                 ident=studio_text(x,'id',100)
                 c.execute("DELETE FROM studio_items WHERE id=? AND owner=? AND kind='scrap'",(ident,owner))
+            elif act=='student_lesson_note_edit' and not teacher:
+                if a['guest_trial'] or review_request() or session.get('review_scope'): return error('Member sign-in required.',403)
+                note_id=studio_text(x,'note_id',100)
+                if not c.execute("SELECT 1 FROM studio_items WHERE id=? AND kind='note' AND owner=?",(note_id,owner)).fetchone(): return error('Lesson note not found.',404)
+                text=studio_text(x,'text',8000,required=False)
+                previous=studio_text(x,'hw_previous',4000,required=False)
+                assigned=studio_text(x,'hw_today',4000,required=False)
+                if not (text or previous or assigned): return error('편집할 수업 내용 또는 숙제를 입력해 주세요.')
+                old=next((r for r in studio_read(c,'student_lesson_note_edit',owner) if r.get('note_id')==note_id),None)
+                studio_save(c,'student_lesson_note_edit',owner,{'note_id':note_id,'text':text,'hw_previous':previous,'hw_today':assigned,'updated':time.time()},old['id'] if old else None)
             elif act=='lesson_annotation' and not teacher:
                 if a['guest_trial'] or review_request(): return error('Member sign-in required.',403)
                 note_id=studio_text(x,'note_id',100)
