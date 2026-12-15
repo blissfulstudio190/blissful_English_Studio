@@ -449,7 +449,7 @@ async function checkStudentSession(){if(local||publicPage||!student||sessionChec
 let receivedBankOrder=null;
 function rememberBankOrder(r,item){
  receivedBankOrder={owner:student.id,id:r.id,duration:item.n,quantity:item.q,amount:r.amount,status:r.status,created:r.created||Date.now()/1000,payment_method:r.payment_method||'bank',bank_auto:r.bank_auto,bank_depositor:r.bank_depositor,bank_cancel_requested_at:r.bank_cancel_requested_at};
- try{sessionStorage.setItem(sessionStorageKey('bank-order-received'),JSON.stringify({owner:student.id,id:r.id}))}catch{}
+ try{sessionStorage.setItem(sessionStorageKey('bank-order-received'),JSON.stringify({owner:student.id,id:r.id,payment_method:r.payment_method||'bank'}))}catch{}
 }
 function receivedBankReference(){
  if(receivedBankOrder?.owner===student?.id)return receivedBankOrder;
@@ -568,7 +568,7 @@ let bankOrderPollFailures=0,bankOrderPollRetryAt=0;
 async function pollBankOrderPayment(){
  if(bankOrderPollBusy||studentPaymentWatchBusy||local||!student||admin||document.hidden||currentStudioView!=='orderReceived'||Date.now()<bankOrderPollRetryAt)return;
  const owner=student.id,ref=receivedBankReference(),order=ref&&((passOrdersOwner===owner?passOrders.find(o=>o.id===ref.id):null)||(receivedBankOrder?.owner===owner&&receivedBankOrder.id===ref.id?receivedBankOrder:null));
- if(!ref?.id||order?.payment_method==='card'||(order&&order.status!=='bank_pending'))return;
+ if(!ref?.id||ref.payment_method==='card'||ref.id.startsWith('card_')||order?.payment_method==='card'||(order&&order.status!=='bank_pending'))return;
  const valid=()=>student?.id===owner&&!admin&&currentStudioView==='orderReceived'&&receivedBankReference()?.id===ref.id;
  bankOrderPollBusy=true;
  try{
