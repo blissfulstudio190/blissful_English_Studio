@@ -165,11 +165,11 @@ SOLAPI_READY=bool(SOLAPI_API_KEY and SOLAPI_API_SECRET and re.fullmatch(r'0[0-9]
 SMS_HOURLY_LIMIT=10
 SMS_DAILY_LIMIT=50  # Rolling 24-hour cap across all recipients, including failed sends.
 GUEST_TRIAL_ENABLED=os.environ.get('GUEST_TRIAL_ENABLED')=='1' and bool(SOLAPI_READY and SESSION_KEY and len(SESSION_KEY)>=32)
-# New guest applications do not require SMS. Existing verified-phone recovery remains separate.
-GUEST_TRIAL_NO_SMS_ENABLED=os.environ.get('GUEST_TRIAL_NO_SMS_ENABLED','1')=='1'
-# Temporary signup-only SMS pause. Set to 1 in Render when SMS is ready.
+# Production defaults to SMS verification; an explicit emergency pause remains configurable.
+GUEST_TRIAL_NO_SMS_ENABLED=os.environ.get('GUEST_TRIAL_NO_SMS_ENABLED','0' if PUBLIC else '1')=='1'
+# Require SMS possession verification during production signup.
 # Never treat an unverified phone as verified or claim a guest's records.
-SIGNUP_PHONE_VERIFICATION_REQUIRED=os.environ.get('SIGNUP_PHONE_VERIFICATION_REQUIRED','0')=='1'
+SIGNUP_PHONE_VERIFICATION_REQUIRED=os.environ.get('SIGNUP_PHONE_VERIFICATION_REQUIRED','1' if PUBLIC else '0')=='1'
 ATTEMPTS=defaultdict(deque)
 def throttled(kind):
     q=ATTEMPTS[(kind,request.remote_addr)]; t=time.monotonic()
@@ -564,6 +564,12 @@ def guest_trial_verify():
         x=body(); ch=session.get('trial_challenge') or {}; phone=trial_phone(x.get('phone','')); code=str(x.get('code','')).strip(); name=str(x.get('name','')).strip()
         if not ch.get('id') or ch.get('version')!=POLICY_VERSION or ch.get('purpose','guest')!='guest': return error('인증번호를 다시 요청해 주세요.',403)
         if not re.fullmatch(r'[0-9]{6}',code) or not 1<=len(name)<=100 or x.get('consent') is not True or x.get('policy_version')!=POLICY_VERSION: return error('이름, 6자리 인증번호, 동의 여부를 확인해 주세요.')
+        application=x.get('application') is True
+        email=str(x.get('email','')).strip().lower(); focus=str(x.get('focus','')).strip()
+        if application:
+            if not PUBLIC or STAGING or REVIEW_MODE or session.get('review_scope'): return error('현재 비회원 체험 신청을 이용할 수 없습니다.',503)
+            if len(email)>200 or email.endswith('.invalid') or not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',email): return error('올바른 이메일 주소를 입력해 주세요.')
+            if not 1<=len(focus)<=80: return error('원하는 수업 내용을 80자 이내로 입력해 주세요.')
         with db() as c:
             c.execute('BEGIN IMMEDIATE')
             row=c.execute('SELECT * FROM trial_sms_challenges WHERE id=? AND phone=?',(ch['id'],phone)).fetchone()
@@ -580,11 +586,15 @@ def guest_trial_verify():
                     c.commit();return error('이미 회원 계정에 연결된 번호입니다. 회원 로그인 후 이용해 주세요.',409)
                 c.execute('UPDATE students SET policy_version=?,consented_at=?,phone_verified=1 WHERE id=?',(POLICY_VERSION,time.time(),ident))
             else:
+                if not application:
+                    c.commit();return error('문자 인증으로 연결된 기존 체험 기록이 없습니다. 새 체험 신청 또는 고객센터를 이용해 주세요.',404)
                 ident='trialguest_'+secrets.token_hex(16)
                 # Internal owner record, not a registered member. No usable email or password.
                 c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version,consented_at) VALUES(?,?,?,?,?,?,?,?,?)',(ident,name,ident+'@guest.blissful.invalid',phone,password_hash(secrets.token_urlsafe(32)),time.time(),1,POLICY_VERSION,time.time()))
                 c.execute('INSERT INTO trial_guest_phones VALUES(?,?)',(phone,ident))
                 c.execute('UPDATE students SET phone_verified=1 WHERE id=?',(ident,))
+            if application:
+                c.execute('UPDATE students SET guest_contact_email=?,guest_focus=? WHERE id=?',(email,focus,ident))
             version=c.execute('SELECT session_version FROM students WHERE id=?',(ident,)).fetchone()['session_version'];c.commit()
         set_student(ident,version)
         with db() as c: return jsonify(student=dict(student(c)))
@@ -2130,7 +2140,7 @@ body *::placeholder, body input::file-selector-button {
 @app.get('/api/config')
 def config():
     if review_request(): return jsonify(demo=False,test=True,clientKey=REVIEW_CLIENT if REVIEW_CHECKOUT else '',checkoutEnabled=REVIEW_CHECKOUT,emailEnabled=False,public=False,policyVersion=POLICY_VERSION,contact=BUSINESS['BUSINESS_EMAIL'],review=True,business=public_business_details())
-    return jsonify(signupPhoneVerificationRequired=SIGNUP_PHONE_VERIFICATION_REQUIRED,guestTrialEnabled=bool(GUEST_TRIAL_NO_SMS_ENABLED and PUBLIC and not STAGING and not REVIEW_MODE),guestTrialSmsRecovery=GUEST_TRIAL_ENABLED,demo=not real_pass_mode(),test=CLIENT.startswith('test_') and checkout_enabled(),clientKey=CLIENT if checkout_enabled() else '',checkoutEnabled=checkout_enabled(),bankTransferEnabled=bank_enabled(),bankAutoEnabled=bank_enabled() and bank_auto_enabled(),cashReceiptEnabled=cash_receipts_enabled(),bankAccount=BANK_ACCOUNT if bank_enabled() else None,emailEnabled=MAIL_READY,notificationsEnabled=notification_ready(),pushEnabled=push_ready(),pushPublicKey=VAPID_PUBLIC if push_ready() else '',public=PUBLIC,policyVersion=POLICY_VERSION,contact=CONTACT,business=public_business_details())
+    return jsonify(signupPhoneVerificationRequired=SIGNUP_PHONE_VERIFICATION_REQUIRED,guestTrialEnabled=bool((GUEST_TRIAL_NO_SMS_ENABLED or GUEST_TRIAL_ENABLED) and PUBLIC and not STAGING and not REVIEW_MODE),guestTrialPhoneVerificationRequired=not GUEST_TRIAL_NO_SMS_ENABLED,guestTrialSmsRecovery=GUEST_TRIAL_ENABLED,demo=not real_pass_mode(),test=CLIENT.startswith('test_') and checkout_enabled(),clientKey=CLIENT if checkout_enabled() else '',checkoutEnabled=checkout_enabled(),bankTransferEnabled=bank_enabled(),bankAutoEnabled=bank_enabled() and bank_auto_enabled(),cashReceiptEnabled=cash_receipts_enabled(),bankAccount=BANK_ACCOUNT if bank_enabled() else None,emailEnabled=MAIL_READY,notificationsEnabled=notification_ready(),pushEnabled=push_ready(),pushPublicKey=VAPID_PUBLIC if push_ready() else '',public=PUBLIC,policyVersion=POLICY_VERSION,contact=CONTACT,business=public_business_details())
 # The frontend treats demo=true as a simulated booking, so test API keys must use checkout mode.
 @app.get('/api/slots')
 def get_slots():
@@ -2531,7 +2541,7 @@ def purchase():
                     try: phone=trial_phone(current['phone'])
                     except ValueError: return error('휴대폰 인증을 완료해 주세요.',403)
                     owner=c.execute('SELECT student_id FROM trial_guest_phones WHERE phone=?',(phone,)).fetchone()
-                    fresh_guest=bool(current['guest_trial'] and not current['phone_verified'] and current['guest_contact_email'])
+                    fresh_guest=bool(GUEST_TRIAL_NO_SMS_ENABLED and current['guest_trial'] and not current['phone_verified'] and current['guest_contact_email'])
                     if not fresh_guest and (not owner or owner['student_id']!=current['id']): return error('휴대폰 번호 연결을 확인해 주세요.',403)
                     if fresh_guest and owner and owner['student_id']!=current['id']: return error('체험 신청 가능 여부는 고객센터에 문의해 주세요.',409)
                     # Older members may have purchased before phone verification was introduced. Block duplicate purchases, not automatic record disclosure.
@@ -4338,7 +4348,7 @@ def seo_shared_html(title,description,path,section,ident=None):
         page=page.replace(marker,marker[:-6]+(''.join(cards) or '<p>아직 공개 게시글이 없습니다.</p>')+'</div>',1)
     # Data is serialized as inert JSON, escaped against script termination.
     payload=dict(view=view,section=section,post=ident,rows=rows,business=public_business_details(),review=REVIEW_MODE,
-        loginBase='/studio' if REVIEW_MODE else '/',trialEnabled=bool(GUEST_TRIAL_NO_SMS_ENABLED and PUBLIC and not STAGING and not REVIEW_MODE),contact=CONTACT)
+        loginBase='/studio' if REVIEW_MODE else '/',trialEnabled=bool((GUEST_TRIAL_NO_SMS_ENABLED or GUEST_TRIAL_ENABLED) and PUBLIC and not STAGING and not REVIEW_MODE),contact=CONTACT)
     data=json.dumps(payload,ensure_ascii=True).replace('<','\\u003c').replace('>','\\u003e').replace('&','\\u0026')
     page=page.replace('</head>','<script type="application/json" id="publicPageData">'+data+'</script></head>',1)
     response=Response(page if REVIEW_MODE else add_studio_bootstrap(page),mimetype='text/html')
