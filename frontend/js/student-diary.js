@@ -13,6 +13,11 @@
   journeyTab.after(entry);
  }else reader.after(entry);
  const eligible=()=>!local&&qaIdentity().startsWith('student:')&&!student?.guest_trial&&!config.review;
+ // Version the notice and isolate consent by the signed-in account.
+ const aiConsentKey=()=> 'ai_journal_openai_consent_v1:'+encodeURIComponent(qaIdentity());
+ function hasAiConsent(){try{return eligible()&&localStorage.getItem(aiConsentKey())==='true'}catch{return false}}
+ function rememberAiConsent(){try{if(eligible())localStorage.setItem(aiConsentKey(),'true')}catch{/* Storage unavailable: ask again next time. */}}
+ function forgetAiConsent(){try{localStorage.removeItem(aiConsentKey());return true}catch{return false}}
  const dialog=document.createElement('section');dialog.id='studentJournalPage';dialog.className='hidden';dialog.setAttribute('aria-label','My Journal');
  (document.querySelector('main.wrap')||reader.closest('section')?.parentElement||document.body).append(dialog);
  let epoch=0,identity='',items=[],today='',enabled=false,dirty=false,cancelAutosave=()=>{},leaveEditor=null;
@@ -218,8 +223,12 @@
   }),'primary');
   const publishActions=node('div','','diary-publish-actions');publishActions.append(b('취소',()=>{visLabel.hidden=true;publish.setAttribute('aria-expanded','false')}),confirmPublish);visLabel.append(publishActions);
   const correct=b('AI 교정',()=>run(async()=>{
-   if(!confirm('영어 일기 본문만 OpenAI(미국 및 재수탁업체의 처리 국가)에 HTTPS로 전송해 교정문과 학습 설명을 생성합니다. 제목, 사진, 녹음, 계정 정보는 별도로 보내지 않습니다. API 데이터는 기본적으로 학습에 사용되지 않으며 오남용 감시 기록은 기본 최대 30일 보관될 수 있습니다(법적·안전상 예외). 개인정보가 담긴 글은 전송하지 마세요. 취소해도 일기를 작성하고 저장할 수 있어요. 개인정보처리방침의 처리 국가·업체 목록을 확인한 후 전송에 동의하시나요?'))return;
    if(dirty||!row){if(!await persist())return;dirty=false;}
+   if(!current(e))return;
+   if(row?.corrected){await reload();return;}
+   if(!hasAiConsent()&&!confirm('영어 일기 본문만 OpenAI(미국 및 재수탁업체의 처리 국가)에 HTTPS로 전송해 교정문과 학습 설명을 생성합니다. 제목, 사진, 녹음, 계정 정보는 별도로 보내지 않습니다. API 데이터는 기본적으로 학습에 사용되지 않으며 오남용 감시 기록은 기본 최대 30일 보관될 수 있습니다(법적·안전상 예외). 개인정보가 담긴 글은 전송하지 마세요. 취소해도 일기를 작성하고 저장할 수 있어요. 개인정보처리방침의 처리 국가·업체 목록을 확인한 후 전송에 동의하시나요?'))return;
+   if(!current(e))return;
+   rememberAiConsent();
    try{await call({action:'correct',day,consent:true});}
    catch(err){if(current(e)){await reload();const message=dialog.querySelector('[role="status"]');if(message)message.textContent=err.message;}return;}
    if(current(e))await reload();
@@ -249,9 +258,10 @@
   }
   function attachRecordings(shadow){if(recordingsSection)shadow.append(recordingsSection);else recordingsSection=savedRecordings(day,e,shadow,row?.recording_count||0)}
   const del=b('삭제',()=>{if(!confirm('이 날짜의 일기를 삭제할까요?'))return;run(async()=>{await call({action:'delete',day});if(!current(e))return;dirty=false;await reload()})});
-  function paint(){if(busy)return;publish.disabled=!picture.text.trim()||picture.text.length>1200;correct.disabled=!enabled||!picture.text.trim()||picture.text.length>1200||(!dirty&&!!row?.corrected);corrected.hidden=feedback.hidden=dirty||!row?.corrected;mountStudy();del.disabled=!row;updateVisibility()}
+  const revokeAiConsent=b('AI 전송 동의 철회',()=>{if(busy||!current(e))return;if(forgetAiConsent()){status.textContent='AI 전송 동의를 철회했어요. 다음 교정 시 다시 동의를 받습니다.';paint()}else status.textContent='동의 기록을 지우지 못했어요.'},'secondary tiny');
+  function paint(){if(busy)return;revokeAiConsent.hidden=!hasAiConsent();publish.disabled=!picture.text.trim()||picture.text.length>1200;correct.disabled=!enabled||!picture.text.trim()||picture.text.length>1200||(!dirty&&!!row?.corrected);corrected.hidden=feedback.hidden=dirty||!row?.corrected;mountStudy();del.disabled=!row;updateVisibility()}
   function changed(){dirty=isDirty();paint();if(picture.text.length>1200)status.textContent='일기는 최대 1,200자까지 저장할 수 있어요.';scheduleSave()}input.oninput=changed;titleField.oninput=changed;visibility.onchange=updateVisibility;updateVisibility();
-  actions.append(correct,del);const publishRow=node('div','','diary-publish-row');publishRow.append(publish);dialog.append(titleLabel,node('h3','Before Edit'),picture.root,actions,status,feedback,corrected,studyActions,publishRow,visLabel);paint();
+  actions.append(correct,del,revokeAiConsent);const publishRow=node('div','','diary-publish-row');publishRow.append(publish);dialog.append(titleLabel,node('h3','Before Edit'),picture.root,actions,status,feedback,corrected,studyActions,publishRow,visLabel);paint();
  }
  const dashboard=document.getElementById('dashboard'),teacherPage=document.getElementById('teacher');
  if(dashboard&&teacherPage){
