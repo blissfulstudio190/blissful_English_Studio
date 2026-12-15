@@ -1143,6 +1143,38 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(client.get('/healthz').status_code,503)
             self.assertFalse(missing.exists())
 
+    def test_intro_reader_keeps_monthly_ceiling_and_restores_daily_limits(self):
+        from datetime import datetime
+        s=self.studio
+        owner='student_a'
+        with s.db() as c:
+            s.reader_usage(c,owner,'2026-12-15')
+            s.reader_document_count(c,owner,'2026-12-15')
+            c.execute("DELETE FROM tts_usage WHERE day LIKE '2026-12-%'")
+            c.execute("DELETE FROM reader_document_usage")
+        try:
+            with patch.object(s,'now',return_value=datetime(2026,12,15,12,tzinfo=s.KST)):
+                s.tts_reserve(owner,s.TTS_DAILY_STUDENT+1)
+                for _ in range(s.READER_DAILY_DOCUMENTS+1):
+                    self.assertTrue(s.reserve_reader_document(owner))
+                usage=self.member(owner).get('/api/student/reader/usage').json
+                self.assertTrue(usage['introductory_unlimited'])
+                self.assertIsNone(usage['document_remaining'])
+                self.assertEqual(usage['voice_remaining'],s.TTS_MONTHLY_TOTAL-s.TTS_DAILY_STUDENT-1)
+                with self.assertRaises(ValueError):
+                    s.tts_reserve(owner,s.TTS_MONTHLY_TOTAL)
+            with patch.object(s,'now',return_value=datetime(2027,2,1,12,tzinfo=s.KST)):
+                with self.assertRaises(ValueError):
+                    s.tts_reserve(owner,s.TTS_DAILY_STUDENT+1)
+                for _ in range(s.READER_DAILY_DOCUMENTS):
+                    self.assertTrue(s.reserve_reader_document(owner))
+                self.assertFalse(s.reserve_reader_document(owner))
+                self.assertFalse(self.member(owner).get('/api/student/reader/usage').json['introductory_unlimited'])
+        finally:
+            with s.db() as c:
+                c.execute("DELETE FROM tts_usage WHERE owner=? AND day IN ('2026-12-15','2027-02-01')",(owner,))
+                c.execute("DELETE FROM reader_document_usage WHERE owner=?",(owner,))
+
     def test_core_launch_pronunciation_requires_separate_approval(self):
         s=self.studio
         client=self.member('student_a')

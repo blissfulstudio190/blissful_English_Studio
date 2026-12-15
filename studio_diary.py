@@ -14,6 +14,7 @@ from urllib.error import HTTPError
 
 from flask import jsonify, request, Response
 from studio_markup import RichCleaner
+from studio_ai_budget import learning_intro_active, record_openai_usage, warn_provider_quota
 
 
 from datetime import date, timedelta
@@ -594,6 +595,8 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
                     headers={'Authorization':'Bearer '+os.environ['OPENAI_API_KEY'],'Content-Type':'application/json'},method='POST')
                 with urlopen(req,timeout=30) as res:
                     result=json.loads(res.read(100000))
+                with db() as c:
+                    record_openai_usage(c,today,payload['model'],result)
                 if result.get('status')!='completed': raise ValueError('Incomplete recommendations')
                 output=''.join(part['text'] for item in result.get('output',[]) if item.get('type')=='message'
                     for part in item.get('content',[]) if part.get('type')=='output_text')
@@ -858,9 +861,9 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
             own = c.execute('SELECT COALESCE(SUM(uses),0) FROM diary_ai_usage WHERE owner=? AND day=?',(owner,today)).fetchone()[0]
             total = c.execute('SELECT COALESCE(SUM(uses),0) FROM diary_ai_usage WHERE day=?',(today,)).fetchone()[0]
             failed = c.execute('SELECT COALESCE(SUM(uses),0) FROM diary_ai_failed_calls WHERE day=?',(today,)).fetchone()[0]
-            if own>=DIARY_PERSONAL_DAILY_LIMIT:
+            if not learning_intro_active(date.fromisoformat(today)) and own>=DIARY_PERSONAL_DAILY_LIMIT:
                 return reply(429, error=f'오늘의 개인 교정 한도({DIARY_PERSONAL_DAILY_LIMIT}회)를 모두 사용했어요. 내일 다시 이용할 수 있어요.', code='diary_personal_limit')
-            if total+failed>=DIARY_STUDIO_DAILY_LIMIT:
+            if not learning_intro_active(date.fromisoformat(today)) and total+failed>=DIARY_STUDIO_DAILY_LIMIT:
                 app.logger.warning('Diary correction shared daily ceiling reached: successful_or_pending=%s failed=%s', total, failed)
                 return reply(429, error='오늘 스튜디오 전체 교정 서비스 이용 한도에 도달했어요. 개인 사용 횟수와는 별개이며, 내일 다시 이용할 수 있어요.', code='diary_studio_limit')
             c.execute('DELETE FROM diary_ai_usage WHERE day<?',(today,))
@@ -926,12 +929,14 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
                         c.execute('BEGIN IMMEDIATE')
                         total = c.execute('SELECT COALESCE(SUM(uses),0) FROM diary_ai_usage WHERE day=?',(today,)).fetchone()[0]
                         failed = c.execute('SELECT COALESCE(SUM(uses),0) FROM diary_ai_failed_calls WHERE day=?',(today,)).fetchone()[0]
-                        if total+failed>=DIARY_STUDIO_DAILY_LIMIT:
+                        if not learning_intro_active(date.fromisoformat(today)) and total+failed>=DIARY_STUDIO_DAILY_LIMIT:
                             c.commit()
                             raise
                         c.execute('INSERT INTO diary_ai_failed_calls VALUES(?,1) ON CONFLICT(day) DO UPDATE SET uses=uses+1',(today,))
                         c.commit()
                     app.logger.info('Diary correction retry: HTTP %s; delay=%s',exc.code,delay)
+            with db() as c:
+                record_openai_usage(c,today,payload['model'],result)
             if result.get('status') != 'completed':
                 raise ValueError('Incomplete proofreading response')
             output=''.join(part['text'] for item in result.get('output',[])
@@ -952,6 +957,8 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
                 restored = c.execute('UPDATE diary_ai_usage SET uses=uses-1 WHERE owner=? AND day=? AND uses>0',(owner,today))
                 if restored.rowcount:
                     c.execute('INSERT INTO diary_ai_failed_calls VALUES(?,1) ON CONFLICT(day) DO UPDATE SET uses=uses+1',(today,))
+                if provider_reason == 'quota_or_billing':
+                    warn_provider_quota(c,today)
                 c.commit()
             if isinstance(exc, HTTPError) and provider_reason == 'quota_or_billing':
                 return reply(502,error='현재 AI 교정 서비스 이용 한도 또는 결제 설정에 문제가 있어요. 사용 횟수는 차감되지 않았습니다.',code='diary_provider_quota')

@@ -8,6 +8,7 @@ from studio_markup import RichCleaner, clean_rich
 from studio_learning_rules import default_lesson_note_title, GARDEN_LEVELS, GARDEN_GATES, garden_growth_state, tts_word_positions
 from studio_documents import PDF_RENDER_LOCK, teacher_reader_document
 from studio_speech_cache import SpeechCache, SpeechCacheBusy, compress_speech
+from studio_ai_budget import learning_intro_active, INTRO_END, warn_tts_budget
 from studio_page import load_studio_page
 from studio_sessions import StudentRememberSessionInterface, REMEMBER_SECONDS
 from PIL import Image
@@ -3765,7 +3766,7 @@ def site_notice_rows(c, teacher, owner):
             if event['kind'] not in ('cancellation','system_error') and event['owner'] not in names: continue
             key='teacher:'+event['id']; detail=' · '.join(v for v in (('System' if event['kind']=='system_error' else names.get(event['owner'],'Former student')),event['detail']) if v)
             if event['id'].startswith('purchase:bank-request:'): continue
-            rows.append(dict(id=key,title=TEACHER_NOTICE_LABELS[event['kind']],detail=detail,created=event['created'],read=key in reads,target='teacher_calendar' if event['kind'] in ('booking','cancellation','system_error') else 'teacher_students',note_id=''))
+            rows.append(dict(id=key,title='AI 서비스 비용 알림' if event['id'].startswith('system_error:ai-budget:') else TEACHER_NOTICE_LABELS[event['kind']],detail=detail,created=event['created'],read=key in reads,target='teacher_calendar' if event['kind'] in ('booking','cancellation','system_error') else 'teacher_students',note_id=''))
         def visible(r):
             key=r['id']; kind='direct_message' if key.startswith('dm:') else 'question' if key.startswith('qa:') else 'review' if key.startswith('review_pending:') else 'contact' if key.startswith('contact:') else key.split(':',2)[1] if key.startswith('teacher:') else ''
             return prefs.get(kind+'_web',True)
@@ -4444,7 +4445,7 @@ def dispatch_notifications():
             for event_key,sub in channels:
                 if claimed>=6: break
                 if c.execute("INSERT OR IGNORE INTO notification_log VALUES(?,?,'claimed')",(event_key,current.timestamp())).rowcount!=1: continue
-                claimed+=1; title=TEACHER_NOTICE_LABELS[kind]; content='Sign in to Blissful English Studio to review the update.'
+                claimed+=1; title='AI service budget warning' if event['id'].startswith('system_error:ai-budget:') else TEACHER_NOTICE_LABELS[kind]; content='Sign in to Blissful English Studio to review the update.'
                 try:
                     if sub: ok=send_push(c,sub,title,content,'/?page=admin')
                     else:
@@ -5181,9 +5182,14 @@ def tts_reserve(owner, chars):
         total=c.execute('SELECT COALESCE(SUM(chars),0) FROM tts_usage WHERE day=?',(day,)).fetchone()[0]
         own=c.execute('SELECT COALESCE(SUM(chars),0) FROM tts_usage WHERE day=? AND owner=?',(day,owner)).fetchone()[0]
         monthly=c.execute('SELECT COALESCE(SUM(chars),0) FROM tts_usage WHERE day LIKE ?',(day[:7]+'-%',)).fetchone()[0]
-        if monthly+chars>TTS_MONTHLY_TOTAL: raise ValueError('이번 달 새 음성 생성 한도에 도달했습니다. 저장된 음성이나 기기 음성을 이용해 주세요.')
-        if total+chars>TTS_DAILY_TOTAL or own+chars>(TTS_DAILY_TEACHER if owner=='teacher' else TTS_DAILY_STUDENT): raise ValueError('오늘의 음성 생성 한도에 도달했습니다. 기기 음성을 이용하거나 내일 다시 시도해 주세요.')
-        c.execute('INSERT INTO tts_usage VALUES(?,?,?) ON CONFLICT(owner,day) DO UPDATE SET chars=chars+excluded.chars',(owner,day,chars)); c.commit()
+        if monthly+chars>TTS_MONTHLY_TOTAL:
+            warn_tts_budget(c,day,monthly,TTS_MONTHLY_TOTAL)
+            c.commit()
+            raise ValueError('이번 달 새 음성 생성 한도에 도달했습니다. 저장된 음성이나 기기 음성을 이용해 주세요.')
+        if not learning_intro_active(date.fromisoformat(day)) and (total+chars>TTS_DAILY_TOTAL or own+chars>(TTS_DAILY_TEACHER if owner=='teacher' else TTS_DAILY_STUDENT)): raise ValueError('오늘의 음성 생성 한도에 도달했습니다. 기기 음성을 이용하거나 내일 다시 시도해 주세요.')
+        c.execute('INSERT INTO tts_usage VALUES(?,?,?) ON CONFLICT(owner,day) DO UPDATE SET chars=chars+excluded.chars',(owner,day,chars))
+        warn_tts_budget(c,day,monthly+chars,TTS_MONTHLY_TOTAL)
+        c.commit()
 
 def tts_ssml(text,options):
     voice,age,tone=options; p,r=TTS_AGES[age]; p2,r2=TTS_TONES[tone]
@@ -5292,7 +5298,8 @@ def student_reader_usage():
         own,total=reader_usage(c,owner,day)
         docs,all_docs=reader_document_count(c,owner,day)
         monthly=c.execute('SELECT COALESCE(SUM(chars),0) FROM tts_usage WHERE day LIKE ?',(day[:7]+'-%',)).fetchone()[0]
-    response=jsonify(day=day,voice_limit=TTS_DAILY_STUDENT,voice_remaining=max(0,min(TTS_DAILY_STUDENT-own,TTS_DAILY_TOTAL-total,TTS_MONTHLY_TOTAL-monthly)),document_limit=READER_DAILY_DOCUMENTS,document_remaining=max(0,min(READER_DAILY_DOCUMENTS-docs,READER_DAILY_ALL_DOCUMENTS-all_docs)),voice_enabled=bool(SPEECH_READY and tts_public_allowed()),document_enabled=True)
+    introductory=learning_intro_active(date.fromisoformat(day))
+    response=jsonify(day=day,introductory_unlimited=introductory,introductory_until=INTRO_END.isoformat() if introductory else None,voice_limit=TTS_MONTHLY_TOTAL if introductory else TTS_DAILY_STUDENT,voice_remaining=max(0,TTS_MONTHLY_TOTAL-monthly) if introductory else max(0,min(TTS_DAILY_STUDENT-own,TTS_DAILY_TOTAL-total,TTS_MONTHLY_TOTAL-monthly)),document_limit=None if introductory else READER_DAILY_DOCUMENTS,document_remaining=None if introductory else max(0,min(READER_DAILY_DOCUMENTS-docs,READER_DAILY_ALL_DOCUMENTS-all_docs)),voice_enabled=bool(SPEECH_READY and tts_public_allowed()),document_enabled=True)
     response.headers['Cache-Control']='private, no-store'
     return response
 
@@ -5302,7 +5309,7 @@ def reserve_reader_document(owner):
         c.execute('BEGIN IMMEDIATE')
         own,total=reader_document_count(c,owner,day)
         c.execute('DELETE FROM reader_document_usage WHERE day<>?',(day,))
-        if own>=READER_DAILY_DOCUMENTS or total>=READER_DAILY_ALL_DOCUMENTS: return False
+        if not learning_intro_active(date.fromisoformat(day)) and (own>=READER_DAILY_DOCUMENTS or total>=READER_DAILY_ALL_DOCUMENTS): return False
         c.execute('INSERT INTO reader_document_usage VALUES(?,?,1) ON CONFLICT(owner,day) DO UPDATE SET requests=requests+1',(owner,day))
         c.commit()
     return True
@@ -5406,7 +5413,7 @@ def assess_pronunciation():
         stamp=now().date().isoformat()
         c.execute('CREATE TABLE IF NOT EXISTS speech_daily(owner TEXT, day TEXT, uses INTEGER NOT NULL, PRIMARY KEY(owner,day))')
         r=c.execute('SELECT uses FROM speech_daily WHERE owner=? AND day=?',(owner,stamp)).fetchone()
-        if r and r['uses']>=5: return error('오늘의 발음 평가 5회를 모두 사용했습니다.',429)
+        if not learning_intro_active(date.fromisoformat(stamp)) and r and r['uses']>=5: return error('오늘의 발음 평가 5회를 모두 사용했습니다.',429)
         c.execute('INSERT INTO speech_daily VALUES(?,?,1) ON CONFLICT(owner,day) DO UPDATE SET uses=uses+1',(owner,stamp));c.commit()
     params={'ReferenceText':reference,'GradingSystem':'HundredMark','Granularity':'Phoneme','PhonemeAlphabet':'IPA','Dimension':'Comprehensive','EnableMiscue':True,'EnableProsodyAssessment':False}
     req=Request('https://'+SPEECH_REGION+'.stt.speech.microsoft.com/speech/recognition/conversation/cognitiveservices/v1?language=en-US&format=detailed',data=audio,headers={'Ocp-Apim-Subscription-Key':SPEECH_KEY,'Content-Type':'audio/wav; codecs=audio/pcm; samplerate=16000','Pronunciation-Assessment':base64.b64encode(json.dumps(params).encode()).decode(),'Accept':'application/json'},method='POST')
