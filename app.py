@@ -1828,6 +1828,11 @@ REVIEW_SHORTCUT_HEAD=(
     '<link rel="apple-touch-icon" sizes="192x192" href="/blissful-studio-icon-192.png">'
 )
 
+def shortcut_launcher_icon(page):
+    # Browsers that use a favicon rather than the manifest or Apple touch icon
+    # for a home-screen shortcut must still receive the original studio logo.
+    return re.sub(r'<link rel="icon"[^>]*>',lambda match: '<link rel="icon" type="image/png" sizes="192x192" href="/blissful-studio-icon-192.png">' if 'image/png' in match.group(0) else '',page)
+
 def review_page(shortcut=False):
     details=''.join('<div data-field="'+escape(item['label'])+'"><dt>'+escape(item['label'])+'</dt><dd>'+escape(item['value'])+'</dd></div>' for item in public_business_details())
     rows=''.join(f'<tr><th>{n}분</th><td>{BUNDLE_PRICES[n,4]:,}원</td><td>{BUNDLE_PRICES[n,8]:,}원</td><td>4회권 {BUNDLE_EXPIRY_WEEKS[4]}주 / 8회권 {BUNDLE_EXPIRY_WEEKS[8]}주</td></tr>' for n in (25,50,100))
@@ -1848,6 +1853,7 @@ def review_page(shortcut=False):
     page=seo_apply_head(page,'Blissful Studio' if shortcut else SEO_TITLE,SEO_DESCRIPTION,'/home-screen' if shortcut else '/',kind='home')
     if shortcut:
         page=page.replace('name="robots" content="index, follow, max-image-preview:large"','name="robots" content="noindex, nofollow"',1)
+        page=shortcut_launcher_icon(page)
     return page
 
 @app.route('/')
@@ -1866,6 +1872,7 @@ def index():
     if shortcut:
         page=seo_apply_head(page,'Blissful Studio',SEO_DESCRIPTION,'/home-screen',kind='home')
         page=page.replace('name="robots" content="index, follow, max-image-preview:large"','name="robots" content="noindex, nofollow"',1)
+        page=shortcut_launcher_icon(page)
         # Shortcut discovery may scan only the early head; move title/site metadata
         # ahead of styles and scripts alongside the existing manifest and PNG links.
         for tag in ('<meta property="og:title" content="Blissful Studio">','<meta name="twitter:title" content="Blissful Studio">'):
@@ -1968,19 +1975,43 @@ def studio_shortcut_icon(variant):
 def studio_apple_touch_icon():
     return studio_shortcut_icon('180')
 
+@lru_cache(maxsize=2)
+def studio_favicon_bytes(png):
+    """Lavender browser icon matching the three-leaf Studio introduction symbol."""
+    from PIL import ImageDraw
+    side=768
+    background='#eee6f5'
+    ink='#684687'
+    image=Image.new('RGB',(side,side),background)
+    draw=ImageDraw.Draw(image)
+    scale=side/24
+    width=round(1.8*scale)
+    radius=width/2
+    def cubic(p0,p1,p2,p3):
+        return [tuple((1-t)**3*p0[j]+3*(1-t)**2*t*p1[j]+3*(1-t)*t*t*p2[j]+t**3*p3[j] for j in (0,1))
+                for t in (i/48 for i in range(49))]
+    def stroke(points):
+        points=[(round(x*scale),round(y*scale)) for x,y in points]
+        draw.line(points,fill=ink,width=width,joint='curve')
+        for x,y in (points[0],points[-1]):
+            draw.ellipse((x-radius,y-radius,x+radius,y+radius),fill=ink)
+    stroke([(12,21),(12,12)])
+    stroke(cubic((12,16),(6,16),(3,12),(3,7))+cubic((3,7),(8,7),(12,10),(12,16))[1:])
+    stroke(cubic((12,12),(12,7),(15,3),(20,3))+cubic((20,3),(20,8),(17,12),(12,12))[1:])
+    stroke(cubic((12,19),(12,15),(15,12),(20,12))+cubic((20,12),(20,16),(17,19),(12,19))[1:])
+    icon=image.resize((192,192),Image.Resampling.LANCZOS)
+    out=BytesIO()
+    if png:
+        icon.save(out,format='PNG',optimize=True)
+    else:
+        icon.save(out,format='ICO',sizes=[(16,16),(32,32),(48,48),(64,64),(128,128),(192,192)])
+    return out.getvalue()
+
 @app.get('/favicon.ico')
 @app.get('/blissful-bookmark-icon.png')
 def studio_favicon():
-    from base64 import b64decode
-    from studio_bookmark_art import BOOKMARK_WEBP_BASE64
     png=request.path.endswith('.png')
-    with Image.open(BytesIO(b64decode(BOOKMARK_WEBP_BASE64))) as image:
-        out=BytesIO()
-        if png:
-            image.save(out,format='PNG',optimize=True)
-        else:
-            image.save(out,format='ICO',sizes=[(16,16),(32,32),(48,48),(64,64),(128,128),(192,192)])
-    return Response(out.getvalue(),mimetype='image/png' if png else 'image/x-icon')
+    return Response(studio_favicon_bytes(png),mimetype='image/png' if png else 'image/x-icon')
 
 @app.get('/blissful-studio.webmanifest')
 @app.get('/manifest.webmanifest')
