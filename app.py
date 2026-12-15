@@ -3842,7 +3842,48 @@ def studio_workspace():
                             if key not in r: r[key]=source.get(key)
                     else: r['studio_video']=False
                 else: r['studio_video']=False
-        return jsonify(items=items,students=[dict(r) for r in c.execute('SELECT id,name,COALESCE((SELECT email FROM student_invitations i WHERE i.student_id=students.id AND i.activated_at IS NULL),guest_contact_email,email) AS email,phone,created,birth_date,username,english_first_name,english_last_name,english_middle_initial,guest_focus,COALESCE(english_display_name(english_first_name,english_last_name,english_middle_initial),username,board_public_id(id)) AS public_id,avatar,(SELECT created FROM student_invitations i WHERE i.student_id=students.id) AS invited_at,(SELECT sent_at FROM student_invitations i WHERE i.student_id=students.id) AS invitation_sent_at,(SELECT delivery_state FROM student_invitations i WHERE i.student_id=students.id) AS invitation_delivery,(SELECT activated_at FROM student_invitations i WHERE i.student_id=students.id) AS invitation_activated_at,EXISTS(SELECT 1 FROM student_invitations i WHERE i.student_id=students.id AND i.activated_at IS NULL) AS invited_pending FROM students ORDER BY name')] if teacher else [],adjustments=[dict(r) for r in c.execute('SELECT * FROM pass_adjustments ORDER BY created DESC')] if teacher else [],code=referral_code(c,a['id']) if a else None)
+        return jsonify(items=items,students=[dict(r) for r in c.execute('SELECT id,name,CASE WHEN email LIKE \'%@invite.blissful.invalid\' THEN COALESCE((SELECT NULLIF(i.email,students.email) FROM student_invitations i WHERE i.student_id=students.id AND i.activated_at IS NULL),\'\') ELSE COALESCE(guest_contact_email,email) END AS email,phone,created,birth_date,username,english_first_name,english_last_name,english_middle_initial,guest_focus,COALESCE(english_display_name(english_first_name,english_last_name,english_middle_initial),username,board_public_id(id)) AS public_id,avatar,(SELECT created FROM student_invitations i WHERE i.student_id=students.id) AS invited_at,(SELECT sent_at FROM student_invitations i WHERE i.student_id=students.id) AS invitation_sent_at,(SELECT delivery_state FROM student_invitations i WHERE i.student_id=students.id) AS invitation_delivery,(SELECT activated_at FROM student_invitations i WHERE i.student_id=students.id) AS invitation_activated_at,EXISTS(SELECT 1 FROM student_invitations i WHERE i.student_id=students.id AND i.activated_at IS NULL) AS invited_pending FROM students ORDER BY name')] if teacher else [],adjustments=[dict(r) for r in c.execute('SELECT * FROM pass_adjustments ORDER BY created DESC')] if teacher else [],code=referral_code(c,a['id']) if a else None)
+
+@app.post('/api/admin/private-student')
+def admin_private_student():
+    """Teacher-only placeholder; verified signup claims the same student ID."""
+    if not auth(): return error('Teacher access required.',403)
+    if review_request() or STAGING or REVIEW_MODE: return error('Private profiles require the live teacher workspace.',403)
+    try:
+        x=body(); action=x.get('action','create')
+        email=studio_text(x,'email',200,required=False).lower()
+        if email and (not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',email) or email.endswith('.invalid')):
+            return error('올바른 이메일 주소를 입력해 주세요.')
+        if email and x.get('confirmed') is not True:
+            return error('학생 본인의 이메일인지 확인해 주세요.')
+        if action not in ('create','link'): return error('Invalid action.')
+        with db() as c:
+            c.execute('BEGIN IMMEDIATE')
+            if action=='create':
+                name=studio_text(x,'name',100)
+                phone=studio_text(x,'phone',40,required=False)
+                if phone: phone=trial_phone(phone)
+                ident=secrets.token_hex(16)
+            else:
+                ident=studio_text(x,'student_id',100)
+                row=c.execute("SELECT i.student_id FROM student_invitations i JOIN students s ON s.id=i.student_id WHERE i.student_id=? AND i.activated_at IS NULL AND i.delivery_state='private' AND s.verified=0 AND s.email LIKE '%@invite.blissful.invalid'",(ident,)).fetchone()
+                if not row: return error('가입 전 선생님 전용 프로필만 연결할 수 있습니다.',409)
+            placeholder=ident+'@invite.blissful.invalid'
+            if email:
+                if c.execute('SELECT 1 FROM students WHERE email=? COLLATE NOCASE',(email,)).fetchone():
+                    return error('이미 가입된 이메일입니다. 기존 회원 기록과의 병합은 별도 확인이 필요합니다.',409)
+                if c.execute('SELECT 1 FROM student_invitations WHERE email=? COLLATE NOCASE AND student_id<>?',(email,ident)).fetchone():
+                    return error('다른 학생 프로필에 연결된 이메일입니다.',409)
+            if action=='create':
+                t=time.time()
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified) VALUES(?,?,?,?,?,?,0)',(ident,name,placeholder,phone,password_hash(secrets.token_urlsafe(48)),t))
+                c.execute("INSERT INTO student_invitations(student_id,email,created,delivery_state) VALUES(?,?,?,'private')",(ident,email or placeholder,t))
+            else:
+                c.execute('UPDATE student_invitations SET email=? WHERE student_id=?',(email or placeholder,ident))
+            c.commit()
+        return jsonify(ok=True,student_id=ident)
+    except (ValueError,TypeError): return error('학생 이름, 이메일 또는 휴대폰 번호를 확인해 주세요.')
+    except sqlite3.IntegrityError: return error('이미 연결된 학생 정보입니다.',409)
 
 @app.post('/api/admin/account-invitation')
 def admin_account_invitation():
