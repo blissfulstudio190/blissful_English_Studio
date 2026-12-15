@@ -199,6 +199,7 @@ class BrowserDiary(unittest.TestCase):
                 page.add_script_tag(content=bands)
                 rich=(ROOT/'frontend/js/rich-text.js').read_text()
                 page.add_script_tag(content=rich[rich.index('const richFonts='):rich.index('function renderRich(')])
+                page.add_script_tag(content=rich[rich.index('const richSizes='):rich.index('function richValue(')])
                 page.add_script_tag(content=(ROOT/'frontend/js/student-diary.js').read_text())
                 page.get_by_role('button',name='My Journal',exact=True).click()
                 expect(page.locator('section#studentJournalPage')).to_be_visible()
