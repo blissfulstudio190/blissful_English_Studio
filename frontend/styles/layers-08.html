@@ -804,3 +804,31 @@ button.compact-action,.bank-depositor-edit button{min-height:32px!important;heig
 #studentProgress #progressCalendar:empty{display:none!important}
 @media(max-width:760px){#studentProgress .journey-top-grid #learningGarden,#studentProgress .journey-top-grid .progress-next{height:auto}}
 </style>
+
+<style id="payment-actions-at-top">
+/* Keep the primary action in normal reading order at the top, not a floating footer. */
+#cart .checkout-card{box-sizing:border-box;width:100%;max-width:790px;margin:0 auto;padding:clamp(12px,1.6vw,20px)}
+#cart .checkout-card>.payment-page-heading,#checkout>.payment-page-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 14px;position:sticky;top:0;z-index:12;background:#fff;border-radius:10px;padding:8px 10px!important;margin:0 0 10px!important;min-width:0}
+#cart .payment-page-heading h1,#checkout .payment-page-heading h1{margin:0!important;font-size:clamp(23px,2.2vw,32px);line-height:1.2}
+#cart .cart-action-dock,#checkout .checkout-action-dock{position:static!important;inset:auto!important;width:auto!important;max-width:100%;min-width:0;display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:6px;margin:0!important;padding:0!important;background:transparent;border:0!important;box-shadow:none!important;flex:1 1 250px}
+#cart .cart-action-dock button,#checkout .checkout-action-dock button{box-sizing:border-box;margin:0!important;width:auto;min-width:0;min-height:40px;padding:7px 12px;font-size:13px;line-height:1.35}
+#cart .cart-action-dock .primary,#checkout .checkout-action-dock .primary{flex:1 1 auto;max-width:220px;white-space:normal}
+#checkout #checkoutError{flex:1 0 100%;margin:0;overflow-wrap:anywhere;text-align:right}
+#checkout #checkoutError:empty{display:none}
+#cart .checkout-line.visual-pass-item{padding:10px 12px;margin:0 0 8px}
+#cart .visual-pass-heading h3{font-size:18px;margin:2px 0}
+#cart .visual-pass-blocks{margin:7px 0;gap:5px}
+#cart .visual-pass-blocks .pass-block{height:37px;min-height:37px;padding:3px 4px;font-size:13px}
+#cart .visual-pass-blocks small{display:none}
+#cart .visual-pass-meta{gap:4px 10px}
+#cart .summary{padding:5px 0;margin:0}
+#cart .cart-bank-guide{padding:6px 9px;margin:6px 0 0;font-size:12px;line-height:1.45}
+#checkout .checkout-grid{padding-bottom:0!important}
+@media(max-width:760px){
+ #cart .checkout-card>.payment-page-heading,#checkout>.payment-page-heading{padding:6px 4px!important;gap:5px;margin-bottom:6px!important}
+ #cart .cart-action-dock,#checkout .checkout-action-dock{flex:1 0 100%;justify-content:stretch}
+ #cart .cart-action-dock .primary,#checkout .checkout-action-dock .primary{max-width:none}
+ #checkout .checkout-payment{order:-1}
+ #checkout .checkout-action-dock button,#cart .cart-action-dock button{min-height:40px;padding:6px 9px}
+}
+</style>
