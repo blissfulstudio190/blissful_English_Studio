@@ -200,7 +200,13 @@ class StudioStructure(unittest.TestCase):
         page = load_studio_page()
         self.assertIn("credentials:'same-origin'", page)
         self.assertIn("['config','policies','student/me','student/passes'].includes(path)", page)
-        self.assertIn("myLessons:'my-lessons',profile:'profile',passes:'passes'", page)
+        route_source = page.split('const studioRoutes={',1)[1].split('};',1)[0]
+        routes = dict(re.findall(r"(\w+):'([^']+)'", route_source))
+        for view, route in {'myLessons':'my-lessons','profile':'profile','passes':'passes',
+                            'studentJournalPage':'my-journal'}.items():
+            self.assertEqual(routes.get(view), route)
+        private_source = page.split('const studentPrivateViews=new Set([',1)[1].split(']);',1)[0]
+        self.assertIn('studentJournalPage', re.findall(r"'([^']+)'", private_source))
         menu=page.split('<nav class="profile-menu"',1)[1].split('</nav>',1)[0]
         self.assertEqual(re.findall(r'data-profile-pane="([^"]+)"',menu),['history','reservations','bookingHistory','certificates','messages','personal','notifications','voice'])
         self.assertIn('id="profilePhotoEdit"',page)
