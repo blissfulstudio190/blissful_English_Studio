@@ -1078,3 +1078,22 @@ body :is(.rich-editor,.rich-render,.diary-rich-editor) :is(i,em){font-style:ital
 :is(main,dialog) .learning-feedback:not(:empty){background-color:var(--studio-notice-bg);border-color:var(--studio-reading-border);color:var(--studio-reading-ink)}
 :is(#boardPosts,#adminBoardPosts,#dailyPosts,#sevenBeatitudesFeed) :is(.board-post,.daily-post,.diary-feed-post){background-color:var(--studio-reading-surface);border-color:var(--studio-reading-border)}
 </style>
+
+<style id="studio-aligned-filter-controls">
+/* Keep existing grid/flex layouts; align only actual search and action toolbars. */
+:root{--studio-filter-control-height:38px;--studio-filter-control-gap:8px}
+@media screen{
+ main.wrap :is(.list-filters,.booking-history-filters,.daily-filters,.board-compact-filters,.acct-toolbar,.teacher-msg-toolbar){align-items:end!important;gap:var(--studio-filter-control-gap)!important}
+ main.wrap :is(.list-filters,.booking-history-filters,.daily-filters,.board-compact-filters,.acct-toolbar,.teacher-msg-toolbar) label:not(.check):not([hidden]):not(:has(input[type=checkbox],input[type=radio])){min-width:0;margin:0!important;line-height:1.35}
+ main.wrap :is(.list-filters,.booking-history-filters,.daily-filters,.board-compact-filters,.acct-toolbar,.teacher-msg-toolbar) :is(input:not([type]),input[type=text],input[type=search],input[type=date],input[type=month],input[type=number],select):not([multiple]):not([size]){
+  box-sizing:border-box;height:var(--studio-filter-control-height)!important;min-height:var(--studio-filter-control-height)!important;max-width:100%;padding:5px 9px!important;border-radius:8px!important;line-height:1.3!important
+ }
+ main.wrap :is(.list-filters,.booking-history-filters,.daily-filters,.board-compact-filters,.acct-toolbar,.teacher-msg-toolbar) button:not(.link):not(.arrow):not(.speech-control-icon):not([hidden]):not(.hidden){
+  align-self:end;box-sizing:border-box;min-height:var(--studio-filter-control-height)!important;height:var(--studio-filter-control-height)!important;max-height:none!important;margin-block:0!important;padding:5px 10px!important;line-height:1.2!important;border-radius:8px!important
+ }
+ main.wrap :is(.board-actions,.checkout-actions,.about-price-actions){align-items:center;row-gap:8px}
+}
+@media screen and (max-width:640px){
+ :root{--studio-filter-control-height:38px;--studio-filter-control-gap:8px}
+}
+</style>
