@@ -113,8 +113,8 @@ class DiaryTests(unittest.TestCase):
         from studio_ai_budget import learning_intro_active, record_openai_usage, warn_tts_budget
         self.assertFalse(learning_intro_active(date(2026,12,14)))
         self.assertTrue(learning_intro_active(date(2026,12,15)))
-        self.assertTrue(learning_intro_active(date(2027,1,14)))
-        self.assertFalse(learning_intro_active(date(2027,1,15)))
+        self.assertTrue(learning_intro_active(date(2027,1,31)))
+        self.assertFalse(learning_intro_active(date(2027,2,1)))
         with self.db() as c:
             c.execute('CREATE TABLE teacher_notice_events(id TEXT PRIMARY KEY,kind TEXT,owner TEXT,detail TEXT,created REAL)')
             with patch.dict(os.environ,{'OPENAI_BUDGET_WARNING_USD':'1'}):
