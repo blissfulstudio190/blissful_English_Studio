@@ -1194,3 +1194,11 @@ dialog[open]:has(.reader-dock-active){scroll-padding-bottom:120px;padding-bottom
 .reader-control-dock .reader-dock-row .learning-actions button{font-size:12px;padding:4px 6px!important}
 }
 </style>
+
+<style id="study-dock-source-switch">
+.reader-control-dock .reader-switch-mode{max-width:min(200px,100%);width:auto!important;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.reader-control-dock .reader-switch-mode[hidden]{display:none!important}
+.reader-control-dock.reader-dock-active .reader-dock-row{align-items:center}
+.reader-control-dock.reader-dock-active .reader-drag-handle:focus-visible,.reader-control-dock.reader-dock-active .reader-reset-position:focus-visible{outline:2px solid #68547f;outline-offset:2px}
+@media(max-width:480px){.reader-control-dock.reader-dock-active{width:min(365px,calc(100vw - 26px))}.reader-control-dock .reader-switch-mode{max-width:145px}}
+</style>
