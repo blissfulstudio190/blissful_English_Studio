@@ -26,7 +26,7 @@ class BrowserDiary(unittest.TestCase):
                       const d=opts.body?JSON.parse(opts.body):null;
                       requests.push(d);
                       if(url.includes('/api/student/diary/topic'))return {ok:true,json:async()=>({topic:{day:'2026-12-15',source:'teacher',topic:'What made you smile today?',hint:'오늘 미소 지은 일',example:'I met a friend today.'}})};
-                      if(d?.action==='save')items=[{day:d.day,original:d.original,custom_title:d.title||'',topic_title:d.title||'What made you smile today?',corrected:'',feedback:'',visibility:'private',updated:'v1'}];
+                      if(d?.action==='save')items=[{day:d.day,original:d.original,rich:d.rich,custom_title:d.title||'',topic_title:d.title||'What made you smile today?',corrected:'',feedback:'',visibility:'private',updated:'v1'}];
                       if(d?.action==='publish'){items[0].visibility=d.visibility;return {ok:true,json:async()=>({ok:true})};}
                       if(d?.action==='correct'){items[0].corrected='I have a book.';items[0].feedback='have를 사용해요.';}
                       if(d?.action==='delete')items=[];
@@ -37,6 +37,8 @@ class BrowserDiary(unittest.TestCase):
                 learning=(ROOT/'frontend/js/learning-tools.js').read_text()
                 bands=learning[learning.index('function pronunciationBand('):learning.index('function groupedPronunciationTips(')]
                 page.add_script_tag(content=bands)
+                rich=(ROOT/'frontend/js/rich-text.js').read_text()
+                page.add_script_tag(content=rich[rich.index('const richFonts='):rich.index('function renderRich(')])
                 page.add_script_tag(content=(ROOT/'frontend/js/student-diary.js').read_text())
                 page.get_by_role('button',name='My Journal',exact=True).click()
                 editor=page.get_by_role('textbox',name='영어 일기')
@@ -50,12 +52,21 @@ class BrowserDiary(unittest.TestCase):
                 self.assertEqual(page.evaluate('practiceCalls.at(-1)[1]'),'I has a book.')
                 expect(page.get_by_text('자동 저장됨',exact=True)).to_be_visible()
                 self.assertEqual(page.evaluate('items[0].original'),'I has a book.')
+                editor.click()
+                page.evaluate("""() => {const e=document.querySelector('.diary-rich-editor');const r=document.createRange();r.selectNodeContents(e);const s=getSelection();s.removeAllRanges();s.addRange(r)}""")
+                page.get_by_role('button',name='굵게',exact=True).click()
+                expect(editor.locator('b,strong,[style*="font-weight"]')).to_have_count(1)
+                expect(page.get_by_text('자동 저장됨',exact=True)).to_be_visible()
+                self.assertIn('I has a book.',page.evaluate('items[0].rich[0]'))
+                for label in ['글꼴','글자 크기','기울임','글자색','형광펜']:
+                    expect(page.get_by_label(label,exact=True)).to_be_visible()
+
                 self.assertEqual(page.evaluate('items[0].custom_title'),'A happy moment')
                 self.assertEqual(page.evaluate('items[0].visibility'),'private')
                 expect(page.get_by_role('button',name='AI 교정')).to_be_enabled()
                 page.get_by_role('button',name='AI 교정').click()
                 expect(page.get_by_text('I have a book.',exact=True)).to_be_visible()
-                expect(editor).to_have_value('I has a book.')
+                expect(editor).to_have_text('I has a book.')
                 expect(page.get_by_role('heading',name='Before Edit')).to_be_visible()
                 expect(page.get_by_role('heading',name='After Edit')).to_be_visible()
                 expect(page.get_by_role('button',name='Dictation',exact=True)).to_have_count(0)
