@@ -7,6 +7,28 @@ ROOT=Path(__file__).resolve().parents[1]
 
 
 class BrowserDiary(unittest.TestCase):
+    def test_unavailable_azure_uses_device_without_sending_diary(self):
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                page=browser.new_page()
+                page.set_content('<select id="voice"><option value="azure:female2">Azure</option></select><input id="speed" value="1"><input id="volume" value="80"><p id="status"></p>')
+                learning=(ROOT/'frontend/js/learning-tools.js').read_text()
+                code=learning[learning.index('function createSelectableSpeech('):learning.index('function speechControlIcon(')]
+                page.add_script_tag(content="""
+                  let student={id:'alice'},config={},heard=[],requests=[];
+                  function qaIdentity(){return 'student:alice'}
+                  function defaultReadingVoice(){return 'azure:female2'}
+                  function createPracticeSpeech(){return {start(t){heard.push(t)},stop(){},state:'idle'}}
+                  async function learningApi(path){requests.push(path);return {enabled:false}}
+                  function azureReadingConsent(){throw Error('Should not ask for Azure consent')}
+                  function requestTimedAzureAudio(){throw Error('Should not send text')}
+                """+code)
+                result=page.evaluate("""async()=>{const player=createSelectableSpeech({allowDeviceFallback:true,onState(){},onWord(){}},document.querySelector('#voice'),document.querySelector('#speed'),document.querySelector('#volume'),document.querySelector('#status'));await player.start('Private diary');return {heard,requests,voice:document.querySelector('#voice').value}}""")
+                self.assertEqual(result,{'heard':['Private diary'],'requests':['tts'],'voice':'azure:female2'})
+            finally:
+                browser.close()
+
     def test_diary_flow_and_shadowing(self):
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
@@ -25,6 +47,7 @@ class BrowserDiary(unittest.TestCase):
                     window.fetch=async(url,opts={})=>{
                       const d=opts.body?JSON.parse(opts.body):null;
                       requests.push(d);
+                      if(url.includes('/api/student/diary/recordings'))return {ok:true,json:async()=>({items:[]})};
                       if(url.includes('/api/student/diary/topic'))return {ok:true,json:async()=>({topic:{day:'2026-12-15',source:'teacher',topic:'What made you smile today?',hint:'오늘 미소 지은 일',example:'I met a friend today.'}})};
                       if(d?.action==='save')items=[{day:d.day,original:d.original,rich:d.rich,custom_title:d.title||'',topic_title:d.title||'What made you smile today?',corrected:'',feedback:'',visibility:'private',updated:'v1'}];
                       if(d?.action==='publish'){items[0].visibility=d.visibility;return {ok:true,json:async()=>({ok:true})};}
@@ -43,6 +66,17 @@ class BrowserDiary(unittest.TestCase):
                 page.get_by_role('button',name='My Journal',exact=True).click()
                 editor=page.get_by_role('textbox',name='영어 일기')
                 expect(editor).to_be_visible()
+                expect(page.get_by_text('저장된 녹음 (0)',exact=True)).to_be_visible()
+                expect(page.get_by_role('button',name='저장된 녹음 목록')).to_be_disabled()
+                expect(page.get_by_role('heading',name='Learning Points')).not_to_be_visible()
+                self.assertGreater(editor.bounding_box()['width'],280)
+                page.evaluate("""()=>document.querySelector('.diary-saved-recordings').dispatchEvent(new CustomEvent('diary-recordings-changed',{detail:{day:'2026-12-15',items:[{id:'sample',reference:'Hello',created:'2026-12-15T12:00:00'}]}}))""")
+                expect(page.get_by_text('저장된 녹음 (1)',exact=True)).to_be_visible()
+                expect(page.get_by_role('button',name='저장된 녹음 목록')).to_be_enabled()
+                page.get_by_role('button',name='저장된 녹음 목록').click()
+                expect(page.locator('.diary-recording-item audio')).to_be_visible()
+                page.locator('.diary-recording-item').get_by_role('button',name='삭제').click()
+                expect(page.get_by_text('저장된 녹음 (0)',exact=True)).to_be_visible()
                 expect(page.get_by_text('What made you smile today?',exact=True)).to_be_visible()
                 expect(page.get_by_text('I met a friend today.',exact=True)).to_be_visible()
                 expect(page.locator('.diary-reading-section')).to_be_visible()
