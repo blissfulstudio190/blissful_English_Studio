@@ -386,6 +386,22 @@ async function checkBankOrderPayment(order){
  }catch(_){if(valid())bankOrderCheckNotice={owner,id,text:'입금 상태를 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.'};}
  finally{bankOrderManualBusy=false;bankOrderPollBusy=false;if(valid())renderBankOrderReceived();}
 }
+function makeBankGrowthIndicator(){
+ const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');
+ svg.setAttribute('viewBox','0 0 48 48');svg.setAttribute('class','bank-received-growth');svg.setAttribute('aria-hidden','true');svg.setAttribute('focusable','false');
+ const stages=[
+  ['M24 39V19 M24 30C14 30 8 23 8 16c9 0 16 5 16 14Z M24 22C24 12 31 7 40 7c0 9-7 15-16 15Z'],
+  ['M24 40V25 M24 34C16 34 12 29 11 24c7 0 13 4 13 10Z M24 30c0-6 5-10 12-10-1 6-6 10-12 10Z M24 9c-4-7-11-2-9 4-7-1-10 7-4 10 4 2 7 0 9-2 2 7 10 7 12 0 3 2 8 2 10-3 2-5-3-9-8-7 1-7-7-10-10-2Z M24 15h.01'],
+  ['M24 39V30 M24 17c-1-7 3-11 9-13 M25 13c5-5 12-5 16-3-3 6-9 8-16 3Z M24 18c-9-7-18-1-17 9 1 10 10 15 17 10 7 5 16 0 17-10 1-10-8-16-17-9Z'],
+  ['M13 28C13 18 23 10 36 9c1 14-6 27-16 29-5 1-8-4-7-10Z M16 35c4-8 10-15 18-23 M8 40h32']
+ ];
+ for(let i=0;i<stages.length;i++){
+  const g=document.createElementNS(ns,'g');g.setAttribute('class','bank-growth-stage bank-growth-stage-'+i);
+  for(const d of stages[i]){const p=document.createElementNS(ns,'path');p.setAttribute('d',d);g.append(p)}
+  svg.append(g);
+ }
+ return svg;
+}
 function renderBankOrderReceived(){
  const section=ensureBankOrderReceived();section.replaceChildren();
  const ref=receivedBankReference(),order=student&&ref?(passOrdersOwner===student.id?passOrders.find(o=>o.id===ref.id):null)|| (receivedBankOrder?.owner===student.id?receivedBankOrder:null):null;
@@ -404,10 +420,9 @@ function renderBankOrderReceived(){
   const checkButton=button(checking?'입금 확인 중…':canConfirm?'입금 완료':'입금 상태 확인', (canConfirm?'primary':'secondary')+' compact-action bank-received-refresh',()=>checkBankOrderPayment(order));
   checkButton.disabled=bankOrderManualBusy;card.append(checkButton);
   if(Number(order.bank_auto)===1){
-   const live=make('div','bank-received-live'),dots=make('span','bank-received-dots');
-   dots.setAttribute('aria-hidden','true');for(let i=0;i<3;i++)dots.append(make('span',''));
+   const live=make('div','bank-received-live');
    const active=!late&&bankAutoEnabled();
-   if(active)live.append(dots);
+   if(active)live.append(makeBankGrowthIndicator());
    live.append(make('span','',late?'입금 확인 상태를 자동으로 조회합니다.':active?'입금 상태 자동 확인 중':'자동 입금 확인 지연 · 상태 확인 중'));
    const autoNotice=make('p','tiny bank-received-auto-note','입금이 확인되면 이 화면이 자동으로 갱신됩니다. 새로고침하지 않으셔도 됩니다.');
    card.append(live,autoNotice);
