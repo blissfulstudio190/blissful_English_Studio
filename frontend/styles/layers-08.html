@@ -1150,6 +1150,11 @@ body :is(.rich-editor,.rich-render,.diary-rich-editor) :is(i,em){font-style:ital
 .reader-control-dock .diary-seek input{flex:1 1 auto;width:100%;min-width:0;margin:0!important;padding:0!important;accent-color:#78629e}
 .reader-control-dock .diary-seek span{flex:0 0 auto;font-size:11px;font-variant-numeric:tabular-nums}
 .reader-control-dock .message{margin:0;overflow-wrap:anywhere;font-size:12px}
+.reader-control-dock .reader-drag-handle{touch-action:none;cursor:grab}
+.reader-control-dock:not(.reader-dock-active) :is(.reader-drag-handle,.reader-reset-position,.reader-unpin){display:none}
+.reader-control-dock.reader-dock-active :is(.reader-drag-handle,.reader-reset-position,.reader-unpin){font-size:12px;min-height:32px;margin:0;padding:4px 7px}
+.reader-control-dock.shadow-control-dock .learning-actions{flex-wrap:wrap}
+.reader-control-dock.shadow-control-dock{overflow-wrap:anywhere}
 .reader-control-dock.reader-dock-active{position:fixed;z-index:1100;left:50%;right:auto;bottom:max(10px,env(safe-area-inset-bottom));transform:translateX(-50%);box-sizing:border-box;width:min(580px,calc(100vw - 24px));max-height:45vh;overflow:auto;box-shadow:0 4px 20px #40315426;background:#f8f4fc}
 .reader-panel:has(.reader-dock-active)>h3{display:none}
 .teacher-direct-read .reader-panel:has(.reader-dock-active){padding:0;border:0;background:transparent;margin:0;gap:0}
@@ -1165,4 +1170,44 @@ dialog[open]:has(.reader-dock-active){scroll-padding-bottom:120px;padding-bottom
  .reader-control-dock .reader-dock-row>label select{font-size:12px}
 }
 @media print{.reader-control-dock{display:none!important}}
+</style>
+
+
+<style id="teacher-material-study-layout">
+@media screen{
+ #adminMaterialsPage .teacher-split{grid-template-columns:minmax(0,clamp(190px,22%,300px)) minmax(0,1fr)!important;gap:10px!important}
+ #adminMaterialsPage .teacher-split>.card{padding:10px 12px!important;margin:0!important;min-width:0;border-radius:10px;box-shadow:none}
+ #adminMaterialsPage .teacher-list-pane{align-self:start}
+ #adminMaterialsPage #adminMaterialsList{display:grid;gap:5px;max-height:min(54dvh,480px);overflow-y:auto;overscroll-behavior:contain}
+ #adminMaterialsPage #adminMaterialsList .teacher-list-row{display:grid;gap:2px;padding:6px 8px!important;margin:0!important;min-height:0!important;line-height:1.35;font-size:14px!important;overflow-wrap:anywhere}
+ #adminMaterialsPage #adminMaterialsList .teacher-list-row small{font-size:11px!important;line-height:1.35;margin:0!important}
+ #adminMaterialsPage #adminMaterialsList .teacher-list-row>span{overflow-wrap:anywhere}
+ #adminMaterialsPage #adminMaterialPreview{display:grid;gap:8px;min-width:0}
+ #adminMaterialsPage #adminMaterialPreview:empty{display:none}
+ #adminMaterialsPage .teacher-material-preview-heading{display:flex;gap:8px;align-items:flex-start;justify-content:space-between}
+ #adminMaterialsPage .teacher-material-meta{min-width:0;overflow-wrap:anywhere}
+ #adminMaterialsPage #adminMaterialPreview :is(h3,p.tiny){margin:0;line-height:1.4}
+ #adminMaterialsPage #adminMaterialPreview h3{font-size:16px}
+ #adminMaterialsPage #adminMaterialPreview button.secondary{min-height:34px!important;margin:0!important;padding:5px 9px!important;font-size:13px!important;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+ #adminMaterialsPage .teacher-material-preview-heading>button{flex:0 0 auto}
+ #adminMaterialsPage .teacher-material-body{margin:0!important}
+ #adminMaterialsPage .teacher-material-document-text{white-space:pre-wrap;overflow-wrap:anywhere;max-height:clamp(160px,38dvh,420px);overflow:auto;border:1px solid #d1d5db;border-radius:8px;padding:10px 12px;line-height:1.65}
+ #adminMaterialsPage .teacher-attachment-study{display:grid;gap:6px;min-width:0}
+ #adminMaterialsPage .teacher-attachment-study>p:empty,#adminMaterialsPage .teacher-material-document-nav:has(>[hidden]):not(:has(>:not([hidden]))){display:none}
+ #adminMaterialsPage .teacher-material-document-nav{display:flex;align-items:center;gap:6px}
+ #adminMaterialsPage .teacher-material-document-nav select{width:auto;max-width:100%;margin:0;padding:5px 8px;min-height:34px}
+ #adminMaterialsPage .teacher-material-document-nav>[hidden]{display:none!important}
+ #adminMaterialsPage .teacher-material-study{display:grid;gap:8px;margin-top:6px}
+ #adminMaterialsPage .teacher-material-study>.learning-practice{min-width:0;margin:0!important;padding:8px 10px!important;border-radius:8px;box-shadow:none}
+ #adminMaterialsPage .teacher-material-study>.read-inline{background:#f3f6f0;border:1px solid #bacbb0}
+ #adminMaterialsPage .teacher-material-study>.shadow-inline{background:#f6f3fa;border:1px solid #cbbfdf}
+ #adminMaterialsPage .teacher-material-study .learning-actions{gap:5px;margin:4px 0}
+ #adminMaterialsPage .teacher-material-study .message:empty,#adminMaterialsPage .teacher-material-study .learning-feedback:empty{display:none}
+ #adminMaterialsPage .material-student-notes{margin:0;padding-top:7px;border-top:1px solid #e5e7eb}
+}
+@media screen and (max-width:780px){
+ #adminMaterialsPage .teacher-split{grid-template-columns:minmax(0,1fr)!important;gap:8px!important}
+ #adminMaterialsPage #adminMaterialsList{max-height:180px}
+ #adminMaterialsPage .teacher-split>.card{padding:9px 10px!important}
+}
 </style>
