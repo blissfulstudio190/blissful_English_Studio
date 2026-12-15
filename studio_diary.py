@@ -9,6 +9,7 @@ import wave
 from io import BytesIO
 from PIL import Image, ImageOps
 from urllib.request import Request, urlopen
+from urllib.error import HTTPError
 
 from flask import jsonify, request, Response
 from studio_markup import RichCleaner
@@ -44,6 +45,9 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
         c.execute("""CREATE TABLE IF NOT EXISTS diary_ai_usage (
             owner TEXT NOT NULL, day TEXT NOT NULL, uses INTEGER NOT NULL,
             PRIMARY KEY(owner,day))""")
+        # Keep failed provider calls in the shared cost ceiling without charging a student's success quota.
+        c.execute("""CREATE TABLE IF NOT EXISTS diary_ai_failed_calls (
+            day TEXT PRIMARY KEY, uses INTEGER NOT NULL)""")
         c.execute("""CREATE TABLE IF NOT EXISTS diary_topics (
             day TEXT PRIMARY KEY, topic TEXT NOT NULL, hint TEXT NOT NULL DEFAULT '',
             example TEXT NOT NULL, updated TEXT NOT NULL)""")
@@ -769,9 +773,11 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
             original = row['original']
             own = c.execute('SELECT COALESCE(SUM(uses),0) FROM diary_ai_usage WHERE owner=? AND day=?',(owner,today)).fetchone()[0]
             total = c.execute('SELECT COALESCE(SUM(uses),0) FROM diary_ai_usage WHERE day=?',(today,)).fetchone()[0]
-            if own>=3 or total>=90:
+            failed = c.execute('SELECT COALESCE(SUM(uses),0) FROM diary_ai_failed_calls WHERE day=?',(today,)).fetchone()[0]
+            if own>=3 or total+failed>=90:
                 return reply(429, error='오늘의 AI 교정 한도에 도달했습니다.')
             c.execute('DELETE FROM diary_ai_usage WHERE day<?',(today,))
+            c.execute('DELETE FROM diary_ai_failed_calls WHERE day<?',(today,))
             c.execute('INSERT INTO diary_ai_usage VALUES(?,?,1) ON CONFLICT(owner,day) DO UPDATE SET uses=uses+1',(owner,today))
             c.commit()
         try:
@@ -818,8 +824,30 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
             feedback=parsed['feedback']
             if not isinstance(corrected,str) or not corrected.strip() or len(corrected)>2400 or not isinstance(feedback,str) or len(feedback)>3000:
                 raise ValueError('Invalid correction')
-        except (OSError,ValueError,KeyError,IndexError,TypeError):
-            return reply(502,error='AI 교정에 실패했습니다. 나중에 다시 시도해 주세요.')
+        except (OSError,ValueError,KeyError,IndexError,TypeError) as exc:
+            # Log only safe diagnostics, never credentials, diary content or provider error text.
+            if isinstance(exc, HTTPError):
+                provider_code = 'unknown'
+                try:
+                    candidate = json.loads(exc.read(8192)).get('error', {}).get('code')
+                    if candidate in ('invalid_api_key','insufficient_quota','rate_limit_exceeded',
+                                     'model_not_found','invalid_request_error','billing_hard_limit_reached'):
+                        provider_code = candidate
+                except (OSError,ValueError,AttributeError,TypeError):
+                    pass
+                finally:
+                    exc.close()
+                app.logger.warning('Diary correction provider failure: HTTP %s; code=%s', exc.code, provider_code)
+            else:
+                app.logger.warning('Diary correction provider failure: %s', type(exc).__name__)
+            with db() as c:
+                schema(c)
+                c.execute('BEGIN IMMEDIATE')
+                restored = c.execute('UPDATE diary_ai_usage SET uses=uses-1 WHERE owner=? AND day=? AND uses>0',(owner,today))
+                if restored.rowcount:
+                    c.execute('INSERT INTO diary_ai_failed_calls VALUES(?,1) ON CONFLICT(day) DO UPDATE SET uses=uses+1',(today,))
+                c.commit()
+            return reply(502,error='문장 교정에 실패했어요. 사용 횟수는 차감되지 않았습니다. 다시 시도해 주세요.')
         with db() as c:
             schema(c)
             c.execute('BEGIN IMMEDIATE')
