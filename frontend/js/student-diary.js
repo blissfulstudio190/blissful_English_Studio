@@ -159,21 +159,33 @@
    catch(err){if(current(e)){await reload();const message=dialog.querySelector('[role="status"]');if(message)message.textContent=err.message;}return;}
    if(current(e))await reload();
   }),'primary');
-  let mountedText='';
+  let mountedText=null,mountedMode='';
   function mountStudy(){
-   const text=row?.corrected||(!enabled?row?.original:'')||'';
-   if(dirty||!text){if(mountedText){disposeInlineStudy(studyActions);studyActions.replaceChildren();mountedText=''}studyActions.hidden=true;return}
+   const useCorrected=!!row?.corrected&&!dirty;
+   const text=String(useCorrected?row.corrected:picture.text).trim();
+   const mode=useCorrected?'corrected':'original';
    studyActions.hidden=false;
-   if(mountedText===text)return;
-   disposeInlineStudy(studyActions);studyActions.replaceChildren();mountedText=text;
+   if(mountedText===text&&mountedMode===mode)return;
+   disposeInlineStudy(studyActions);studyActions.replaceChildren();mountedText=text;mountedMode=mode;
    const reading=node('section','','diary-reading-section'),shadow=node('section','','diary-shadowing-section');studyActions.append(reading,shadow);
-   openReadAloud('My Diary · Reader · '+day,text,reading,row?.corrected?correctedText:null);
+   if(!text){
+    for(const [section,label,icons] of [[reading,'Reader',['play','pause','stop']],[shadow,'Shadowing',['record','stop','play']]]){
+     const panel=node('div','','learning-practice inline-study diary-speech-compact');panel.append(node('h3',label));
+     const toolbar=node('div','','diary-playback-toolbar'),controls=node('div','','learning-actions');
+     for(const icon of icons){const control=b(({play:'▶',pause:'Ⅱ',stop:'■',record:'●'})[icon],()=>{});control.disabled=true;control.setAttribute('aria-label',icon);controls.append(control)}
+     toolbar.append(controls);panel.append(toolbar);section.append(panel);
+    }
+    const results=node('div','','learning-actions diary-recording-actions');for(const label of ['Save','Feedback']){const control=b(label,()=>{});control.disabled=true;results.append(control)}shadow.firstChild.append(results);
+    const feedback=node('div','','learning-feedback');feedback.append(node('h3','Feedback'),node('p','일기를 작성하면 듣기와 녹음 연습을 할 수 있어요.','tiny'));shadow.firstChild.append(feedback);
+    return;
+   }
+   openReadAloud('My Diary · Reader · '+day,text,reading,useCorrected?correctedText:null);
    openPractice('My Diary · Shadowing · '+day,text,[],false,true,shadow,null,true,day);
   }
   const del=b('삭제',()=>{if(!confirm('이 날짜의 일기를 삭제할까요?'))return;run(async()=>{await call({action:'delete',day});if(!current(e))return;dirty=false;await reload()})});
-  function paint(){if(busy)return;publish.disabled=!picture.text.trim()||picture.text.length>1200;correct.disabled=!enabled||!picture.text.trim()||picture.text.length>1200||(!dirty&&!!row?.corrected);mountStudy();del.disabled=!row;corrected.hidden=feedback.hidden=dirty||!row?.corrected;updateVisibility()}
+  function paint(){if(busy)return;publish.disabled=!picture.text.trim()||picture.text.length>1200;correct.disabled=!enabled||!picture.text.trim()||picture.text.length>1200||(!dirty&&!!row?.corrected);corrected.hidden=feedback.hidden=dirty||!row?.corrected;mountStudy();del.disabled=!row;updateVisibility()}
   function changed(){dirty=isDirty();paint();scheduleSave()}input.oninput=changed;titleField.oninput=changed;visibility.onchange=updateVisibility;updateVisibility();
-  actions.append(correct,del);const publishRow=node('div','','diary-publish-row');const publishState=node('span',({public:'Public',member_only:'Members only',private:'Private'})[row?.visibility]||'Private','tiny');publishRow.append(publishState,publish);dialog.append(titleLabel,node('h3','Before Edit'),picture.root,actions,status,feedback,corrected,studyActions,publishRow,visLabel);if(row)savedRecordings(day,e,dialog);if(!enabled)dialog.append(node('p','AI 교정은 준비 중입니다. 저장한 원문으로 Shadowing 연습을 할 수 있어요.','tiny'));paint();
+  actions.append(correct,del);const publishRow=node('div','','diary-publish-row');const publishState=node('span',({public:'Public',member_only:'Members only',private:'Private'})[row?.visibility]||'Private','tiny');publishRow.append(publishState,publish);dialog.append(titleLabel,node('h3','Before Edit'),picture.root,actions,status,feedback,corrected,studyActions,publishRow,visLabel);if(row)savedRecordings(day,e,dialog);if(!enabled)dialog.append(node('p','AI 교정은 준비 중입니다. 원문으로 Reader와 Shadowing 연습을 할 수 있어요.','tiny'));paint();
  }
  const dashboard=document.getElementById('dashboard'),teacherPage=document.getElementById('teacher');
  if(dashboard&&teacherPage){
