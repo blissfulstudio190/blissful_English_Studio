@@ -527,7 +527,7 @@ function renderCardOrderReceived(section,card,order){
  card.append(make('p','sub',order.duration+'분 × '+order.quantity+'회 · '+fmt(order.amount)));
  if(pending){
   const guide=make('aside','bank-card-payment-guide');
-  guide.append(make('h2','','카드결제 청구서 안내'),make('p','','카카오톡 ID blissful_English 또는 010-7309-9010으로 문자(SMS)를 보내 주문하신 수강권을 알려 주세요. 결제선생 모바일 청구서를 카카오톡 알림톡 또는 문자(SMS)로 보내드립니다.'),make('p','tiny','계좌이체는 필요하지 않습니다. 이미 결제하셨다면 중복 결제하지 마세요.'));
+  guide.append(make('h2','','카드결제 청구서 안내'),make('p','','카카오톡(ID: blissful_English) 또는 문자(010-7309-9010)로 주문하신 수강권을 알려 주세요. 결제선생 모바일 청구서를 카카오톡 알림톡 또는 문자(SMS)로 보내드립니다.'),make('p','tiny','계좌이체는 필요하지 않습니다. 이미 결제하셨다면 중복 결제하지 마세요.'));
   card.append(guide,button('주문 신청 삭제','link bank-cancel-request',()=>deleteCardOrder(order)));
  }
  card.append(button('충전 내역 확인','primary',()=>view('purchaseHistory')),button('홈으로 돌아가기','secondary',()=>view('account')));
