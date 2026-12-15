@@ -290,7 +290,7 @@ class StudioStructure(unittest.TestCase):
     def test_guest_booking_menu_korean_label(self):
         page=load_studio_page()
         self.assertNotIn('Availability · 예약가능시간',page)
-        self.assertIn("student?'수강권 구매':'예약하기'",page)
+        self.assertIn("student?'수강권 충전':'예약하기'",page)
         self.assertIn('<span class="header-menu-label">예약하기</span>',page)
 
     def test_editable_signup_email(self):
@@ -399,6 +399,16 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('padding-bottom:calc(136px + env(safe-area-inset-bottom,0px))',css)
         self.assertNotIn('overflow:hidden',css)
         self.assertNotIn('position:fixed',css)
+
+    def test_topup_checkout_layout(self):
+        page=load_studio_page()
+        self.assertIn('id="compact-topup-checkout"',page)
+        self.assertIn('class="journey-top-grid"',page)
+        self.assertIn('range-no-credit',page)
+        self.assertIn('function cashReceiptHelp()',page)
+        self.assertIn('충전 내역',page)
+        self.assertIn('checkout-action-dock',page)
+        self.assertNotIn('예약 가능 시간 미리보기 ·',page)
 
     def test_compact_booking_followup(self):
         page=load_studio_page()
