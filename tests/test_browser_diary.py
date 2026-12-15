@@ -7,6 +7,38 @@ ROOT=Path(__file__).resolve().parents[1]
 
 
 class BrowserDiary(unittest.TestCase):
+    def test_beatitudes_filter_controls_align(self):
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                for width in (1000,390):
+                    page=browser.new_page(viewport={'width':width,'height':800})
+                    page.set_content("""<main class="wrap"><section id="myLessons"><button id="studentReaderOpen">Reader</button></section>
+                    <button id="sevenBeatitudesNav">Community</button><section id="sevenBeatitudes">
+                    <div id="sevenBeatitudesTopic" hidden></div><div class="board-actions"><button id="sevenBeatitudesRefresh">새로고침</button></div>
+                    <p id="sevenBeatitudesStatus"></p><div id="sevenBeatitudesFeed"></div><button id="sevenBeatitudesMore" hidden>더 보기</button></section></main>""")
+                    page.add_script_tag(content="""let local=false,student={id:'alice'},config={review:false},currentStudioView='sevenBeatitudes';
+                    const qaIdentity=()=> 'student:alice'; const view=()=>{};
+                    window.fetch=async()=>({ok:true,json:async()=>({items:[],has_more:false})});""")
+                    page.add_script_tag(content=(ROOT/'frontend/js/student-diary.js').read_text())
+                    toolbar=page.locator('.beatitudes-filter-toolbar')
+                    expect(toolbar).to_have_count(1)
+                    date=toolbar.get_by_label('일기 날짜 검색')
+                    reset=toolbar.get_by_role('button',name='전체 보기')
+                    refresh=toolbar.get_by_role('button',name='새로고침')
+                    for control in (date,reset,refresh):
+                        self.assertAlmostEqual(control.bounding_box()['height'],38,delta=1)
+                    self.assertAlmostEqual(reset.bounding_box()['y'],refresh.bounding_box()['y'],delta=1)
+                    if width==1000:
+                        self.assertAlmostEqual(date.bounding_box()['y'],reset.bounding_box()['y'],delta=1)
+                    date.fill('2026-12-01')
+                    reset.click()
+                    expect(date).to_have_value('')
+                    expect(page.get_by_text('아직 공유된 일기가 없어요.')).to_be_visible()
+                    page.close()
+            finally:
+                browser.close()
+
     def test_unavailable_azure_uses_device_without_sending_diary(self):
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
