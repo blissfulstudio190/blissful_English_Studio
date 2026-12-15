@@ -144,7 +144,6 @@
       visible('studentNav',role === 'student');
       visible('bookNav',regular);
       visible('profileNav',regular);
-      if(regular && get('bookingGreeting')) get('bookingGreeting').textContent=(boot.me.student.name||'')+'님, 반가워요!';
     }
   }
   if (query().get('page') === 'login' && isSignIn()) recoverLoginForm();
