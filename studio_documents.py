@@ -68,6 +68,8 @@ def teacher_reader_document(raw, extension, scan_page=None):
 
 # Private document library. Original files and extracted text share one owner-scoped row.
 READER_FILE_MAX=2*1024*1024
+READER_RETENTION_SECONDS=180*86400
+READER_WARNING_SECONDS=7*86400
 def reader_library_init(c):
     c.execute("""CREATE TABLE IF NOT EXISTS reader_library(
         id TEXT PRIMARY KEY,owner TEXT NOT NULL,name TEXT NOT NULL,filename TEXT NOT NULL,
@@ -76,6 +78,7 @@ def reader_library_init(c):
         position_offset INTEGER NOT NULL DEFAULT 0,favorite INTEGER NOT NULL DEFAULT 0,
         UNIQUE(owner,digest))""")
     c.execute("CREATE INDEX IF NOT EXISTS reader_library_expiry ON reader_library(expires)")
+    c.execute("CREATE INDEX IF NOT EXISTS reader_library_owner_expiry ON reader_library(owner,expires)")
     c.execute("CREATE TABLE IF NOT EXISTS reader_library_policy(id INTEGER PRIMARY KEY CHECK(id=1),student_limit INTEGER NOT NULL,teacher_limit INTEGER NOT NULL)")
     c.execute("INSERT OR IGNORE INTO reader_library_policy VALUES(1,30,200)")
     c.execute("""CREATE TRIGGER IF NOT EXISTS reader_library_student_deleted
@@ -90,7 +93,7 @@ def reader_library_limit(owner,c=None):
     return reader_library_policy(c)['teacher_limit' if owner=='teacher' else 'student_limit']
 
 def reader_library_expiring(c,owner,stamp):
-    return [dict(r) for r in c.execute("SELECT id,name,expires FROM reader_library WHERE owner=? AND expires>? AND expires<=? ORDER BY expires",(owner,stamp,stamp+7*86400))]
+    return [dict(r) for r in c.execute("SELECT id,name,expires FROM reader_library WHERE owner=? AND expires>? AND expires<=? ORDER BY expires",(owner,stamp,stamp+READER_WARNING_SECONDS))]
 
 def reader_library_prune(c,stamp):
     c.execute("DELETE FROM reader_library WHERE expires IS NOT NULL AND expires<=?",(stamp,))
@@ -102,15 +105,18 @@ def reader_library_list(c,owner):
     return [reader_library_meta(r) for r in c.execute(
         "SELECT id,name,filename,created,accessed,expires,position_page,position_offset,favorite,length(raw) size FROM reader_library WHERE owner=? ORDER BY favorite DESC,accessed DESC",(owner,))]
 
+def reader_library_has_capacity(c,owner,incoming_bytes):
+    count,size=c.execute("SELECT COUNT(*),COALESCE(SUM(length(raw)),0) FROM reader_library WHERE owner=?",(owner,)).fetchone()
+    limit=reader_library_limit(owner,c)
+    return 0<incoming_bytes<=READER_FILE_MAX and count<limit and size+incoming_bytes<=limit*READER_FILE_MAX
+
 def reader_library_store(c,owner,name,raw,pages,stamp):
     digest=hashlib.sha256(raw).hexdigest()
     old=c.execute("SELECT id FROM reader_library WHERE owner=? AND digest=?",(owner,digest)).fetchone()
     if old: return old['id']
-    count,size=c.execute("SELECT COUNT(*),COALESCE(SUM(length(raw)),0) FROM reader_library WHERE owner=?",(owner,)).fetchone()
-    limit=reader_library_limit(owner,c)
-    if count>=limit or size+len(raw)>limit*READER_FILE_MAX:
+    if not reader_library_has_capacity(c,owner,len(raw)):
         raise ValueError('Saved documents limit reached. Delete an old document first.')
     ident=secrets.token_hex(16)
     c.execute("INSERT INTO reader_library(id,owner,name,filename,digest,raw,pages,created,accessed,expires) VALUES(?,?,?,?,?,?,?,?,?,?)",
-        (ident,owner,name,name,digest,raw,json.dumps(pages,ensure_ascii=False),stamp,stamp,None if owner=='teacher' else stamp+180*86400))
+        (ident,owner,name,name,digest,raw,json.dumps(pages,ensure_ascii=False),stamp,stamp,None if owner=='teacher' else stamp+READER_RETENTION_SECONDS))
     return ident

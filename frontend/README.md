@@ -9,3 +9,8 @@
 
 ## Backend
 `studio_security.py`: credential helpers; `studio_markup.py`: rich-text sanitizer; `studio_learning_rules.py`: pure learning rules; `studio_documents.py`: bounded document extraction and shared PDF lock. Routes and database transactions remain in app.py to preserve endpoint names and configuration.
+
+## Maintenance rules
+- Consolidate and refactor existing shared Reader, Shadowing, learning records, accounting, notification and note-editor logic before adding another component, route, or storage model. Preserve established API contracts and data migrations.
+- Ask for only essential input. Prefer optional metadata, existing values, and safe defaults; do not invent financial or identity data. Keep consent, destructive-action and payment safeguards. Make routine reversible actions directly editable or undoable.
+- Validate shared modules in the disposable test database and browser workflows; never use production student data for testing. Document remaining limitations rather than treating a passing test suite as proof of exhaustive refactoring.

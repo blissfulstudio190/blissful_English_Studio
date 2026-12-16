@@ -6,7 +6,7 @@ import studio_cash_receipts as cash_receipts
 from studio_security import password_hash, valid_password, password_matches, validate_username, new_password_error, validate_english_name, english_display_name, validate_middle_initial
 from studio_markup import RichCleaner, clean_rich
 from studio_learning_rules import default_lesson_note_title, GARDEN_LEVELS, GARDEN_GATES, garden_growth_state, tts_word_positions
-from studio_documents import (PDF_RENDER_LOCK, teacher_reader_document, reader_library_init, reader_library_prune, reader_library_limit, reader_library_store, reader_library_list, reader_library_policy, reader_library_expiring)
+from studio_documents import (PDF_RENDER_LOCK, teacher_reader_document, reader_library_init, reader_library_prune, reader_library_limit, reader_library_store, reader_library_list, reader_library_policy, reader_library_expiring, reader_library_has_capacity, READER_FILE_MAX, READER_WARNING_SECONDS)
 from studio_speech_cache import SpeechCache, SpeechCacheBusy, compress_speech
 from studio_ai_budget import learning_intro_active, INTRO_END, warn_tts_budget
 from studio_page import load_studio_page
@@ -4089,7 +4089,7 @@ def site_notice_rows(c, teacher, owner):
         reads={r[0] for r in c.execute('SELECT event_key FROM site_notification_reads WHERE owner=?',(owner,))}
         for doc in reader_library_expiring(c,owner,time.time()):
             key='reader_expiry:'+doc['id']
-            rows.append(dict(id=key,title='Reader 문서 보관 기간 만료 예정',detail=doc['name']+' · '+datetime.fromtimestamp(doc['expires'],KST).date().isoformat()+' 만료 · 필요한 경우 미리 다운로드해 주세요.',created=doc['expires']-7*86400,read=key in reads,target='reader',note_id=''))
+            rows.append(dict(id=key,title='Reader 문서 보관 기간 만료 예정',detail=doc['name']+' · '+datetime.fromtimestamp(doc['expires'],KST).date().isoformat()+' 만료 · 필요한 경우 미리 다운로드해 주세요.',created=doc['expires']-READER_WARNING_SECONDS,read=key in reads,target='reader',note_id=''))
         # In-site reminders are available even if external email/push is disabled.
         # Reviewed, cancelled and no-show lessons disappear from the actionable inbox.
         for b,ended in available_review_bookings(c,owner,now()):
@@ -5773,7 +5773,7 @@ def reader_library():
             if request.method=='GET':
                 rows=reader_library_list(c,owner)
                 limit=reader_library_limit(owner,c)
-                response=jsonify(items=rows,limit=limit,max_bytes=limit*2*1024*1024,expiring=reader_library_expiring(c,owner,stamp))
+                response=jsonify(items=rows,limit=limit,max_bytes=limit*READER_FILE_MAX,expiring=reader_library_expiring(c,owner,stamp))
             else:
                 x=body(); ident=x.get('id'); action=x.get('action')
                 if not isinstance(ident,str) or len(ident)!=32: return error('Document not found.',404)
@@ -5814,7 +5814,7 @@ def teacher_reader_upload():
         extension=Path(name).suffix.lower()
         if scan_page is not None and (type(scan_page) is not int or extension!='.pdf'): raise ValueError('Invalid scan page.')
         raw=base64.b64decode(data,validate=True)
-        if not raw or len(raw)>2*1024*1024 or extension not in ('.pdf','.docx','.txt'): raise ValueError('Choose a PDF, DOCX or TXT file of at most 2 MB.')
+        if not raw or len(raw)>READER_FILE_MAX or extension not in ('.pdf','.docx','.txt'): raise ValueError('Choose a PDF, DOCX or TXT file of at most 2 MB.')
         save=x.get('save') is True
         library_owner=owner if student_route else 'teacher'
         digest=hashlib.sha256(raw).hexdigest()
@@ -5828,7 +5828,7 @@ def teacher_reader_upload():
                     selected=cached if scan_page is None else [p for p in cached if p['page']==scan_page and p['text'].strip()]
                     if selected:
                         response=jsonify(pages=selected,id=saved['id'],name=saved['name'],position_page=saved['position_page'],position_offset=saved['position_offset']);response.headers['Cache-Control']='private, no-store';return response
-                elif scan_page is None and len(reader_library_list(c,library_owner))>=reader_library_limit(library_owner,c):
+                elif scan_page is None and not reader_library_has_capacity(c,library_owner,len(raw)):
                     return error('Saved documents limit reached. Delete an old document first.',409)
         if student_route and not reserve_reader_document(owner): return error('오늘의 문서 읽기 한도에 도달했습니다. 내일 다시 이용해 주세요.',429)
         pages=teacher_reader_document(raw,extension,scan_page)
