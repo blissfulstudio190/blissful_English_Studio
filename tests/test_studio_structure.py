@@ -8,6 +8,61 @@ from studio_markup import clean_rich
 from studio_documents import teacher_reader_document
 
 class StudioStructure(unittest.TestCase):
+    def test_pass_domain_owns_validity_and_allocations(self):
+        import ast
+        import sqlite3
+        from unittest.mock import patch
+        import studio_passes as passes
+        tree=ast.parse((ROOT/'app.py').read_text(encoding='utf-8'))
+        names={'expiry_at','issued_pass_validity','pass_booking_allocations','pass_lesson_start',
+               'pass_linked_lessons','pass_window','refresh_pass_windows','lesson_end','usable_orders',
+               'allocations_valid','debit_pass','refund_pass'}
+        self.assertFalse(names.intersection(n.name for n in tree.body if isinstance(n,ast.FunctionDef)))
+        imports=[n for n in tree.body if isinstance(n,ast.ImportFrom) and n.module=='studio_passes']
+        self.assertEqual(len(imports),1)
+        self.assertTrue(names.issubset(a.name for a in imports[0].names))
+        self.assertEqual(passes.issued_pass_validity(25,100000,4),(None,6))
+        self.assertEqual(passes.issued_pass_validity(100,700000,8),(None,10))
+        self.assertEqual(passes.issued_pass_validity(50,0,2),(None,6))
+        self.assertEqual(passes.issued_pass_validity(50,24000,1,issued=1000),(1000+21*86400,None))
+        conn=sqlite3.connect(':memory:')
+        conn.row_factory=sqlite3.Row
+        try:
+            conn.executescript("""
+                CREATE TABLE pass_orders(id TEXT PRIMARY KEY,student_id TEXT,duration INTEGER,
+                    remaining REAL,quantity INTEGER,amount INTEGER,status TEXT,created REAL,
+                    validity_weeks INTEGER,validity_start_at REAL,expires_at REAL);
+                CREATE TABLE bookings(id TEXT,student_id TEXT,status TEXT,date TEXT,start TEXT,
+                    duration INTEGER,pass_order TEXT,pass_allocations TEXT);
+                INSERT INTO pass_orders VALUES('a','owner',25,0.5,4,100000,'paid',1,6,NULL,NULL);
+                INSERT INTO pass_orders VALUES('b','owner',25,0.5,4,100000,'paid',2,6,NULL,NULL);
+            """)
+            start=passes.pass_lesson_start('2030-01-01','12:00')
+            with patch.object(passes.time,'time',return_value=start-86400):
+                conn.execute('BEGIN')
+                allocation=passes.debit_pass(conn,'owner',25,'paid',start+1500)
+                self.assertEqual(allocation,[['a',0.5],['b',0.5]])
+                orders=list(conn.execute('SELECT * FROM pass_orders ORDER BY id'))
+                self.assertTrue(all(r['remaining']==0 for r in orders))
+                self.assertTrue(all(r['validity_start_at']==start for r in orders))
+                self.assertTrue(all(r['expires_at']==start+42*86400 for r in orders))
+                booking={'student_id':'owner','duration':25,'pass_order':'a','pass_allocations':'[["a",0.5],["b",0.5]]'}
+                passes.refund_pass(conn,booking,0.5)
+                self.assertEqual(conn.execute("SELECT remaining FROM pass_orders WHERE id='a'").fetchone()[0],0.5)
+                conn.rollback()
+                self.assertEqual([r[0] for r in conn.execute('SELECT remaining FROM pass_orders ORDER BY id')],[0.5,0.5])
+                self.assertTrue(all(r[0] is None for r in conn.execute('SELECT validity_start_at FROM pass_orders')))
+        finally:
+            conn.close()
+
+    def test_study_runtime_inclusion_and_obsolete_reader_css(self):
+        page=load_studio_page()
+        self.assertEqual(page.count('function makeStudyMini('),1)
+        self.assertEqual(page.count('function buildStudyDock('),1)
+        self.assertLess(page.index('function makeStudyMini('),page.index('function inlineAssessment('))
+        self.assertNotIn('#teacherReaderPage .reader-floating-controls',page)
+        self.assertNotIn('#teacherReaderPage .reader-controls-minimized',page)
+
     def test_core_consolidation_preserves_identity_and_environment(self):
         import ast
         import hashlib
