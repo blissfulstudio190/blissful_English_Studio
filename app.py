@@ -585,6 +585,11 @@ def guest_trial_send():
     except ValueError as e: return error(str(e))
     except Exception: return error('인증번호를 발송하지 못했습니다. 잠시 후 다시 시도해 주세요.',502)
 
+def guest_trial_application_error(email,focus):
+    if len(email)>200 or email.endswith('.invalid') or not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',email): return '올바른 이메일 주소를 입력해 주세요.'
+    if len(focus)>80: return '원하는 수업 내용을 80자 이내로 입력해 주세요.'
+    return None
+
 @app.post('/api/guest-trial/start')
 def guest_trial_start():
     if not GUEST_TRIAL_NO_SMS_ENABLED or not PUBLIC or STAGING or REVIEW_MODE or review_request() or session.get('review_scope'):
@@ -593,8 +598,8 @@ def guest_trial_start():
     if throttled('guest_trial_start'): return error('잠시 후 다시 시도해 주세요.',429)
     x=body(); name=str(x.get('name','')).strip(); email=str(x.get('email','')).strip().lower(); focus=str(x.get('focus','')).strip()
     if not 1<=len(name)<=100: return error('이름을 입력해 주세요.')
-    if len(email)>200 or email.endswith('.invalid') or not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',email): return error('올바른 이메일 주소를 입력해 주세요.')
-    if len(focus)>80: return error('원하는 수업 내용을 80자 이내로 입력해 주세요.')
+    problem=guest_trial_application_error(email,focus)
+    if problem: return error(problem)
     if x.get('consent') is not True or x.get('policy_version')!=POLICY_VERSION: return error('최신 개인정보 처리방침과 이용약관에 동의해 주세요.',403)
     try: phone=trial_phone(x.get('phone',''))
     except ValueError as e: return error(str(e))
@@ -622,8 +627,8 @@ def guest_trial_verify():
         email=str(x.get('email','')).strip().lower(); focus=str(x.get('focus','')).strip()
         if application:
             if not PUBLIC or STAGING or REVIEW_MODE or session.get('review_scope'): return error('현재 비회원 체험 신청을 이용할 수 없습니다.',503)
-            if len(email)>200 or email.endswith('.invalid') or not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',email): return error('올바른 이메일 주소를 입력해 주세요.')
-            if len(focus)>80: return error('원하는 수업 내용을 80자 이내로 입력해 주세요.')
+            problem=guest_trial_application_error(email,focus)
+            if problem: return error(problem)
         with db() as c:
             c.execute('BEGIN IMMEDIATE')
             row=c.execute('SELECT * FROM trial_sms_challenges WHERE id=? AND phone=?',(ch['id'],phone)).fetchone()
