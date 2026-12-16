@@ -576,7 +576,7 @@ class BrowserSignup(unittest.TestCase):
                     window.student={id:1,name:'테스트 학생',english_first_name:'Test',english_last_name:'Student'};
                     window.admin=false;window.config={business:[{label:'상호명',value:'Example Studio'},{label:'사업자등록번호',value:'000-00-00000'}]};
                     window.passOrders=[{id:'example-order',status:'paid',payment_live:1,amount:190000,duration:50,quantity:4,payment_method:'bank',created:1797292800}];
-                    window.fmt=n=>'₩'+n.toLocaleString('en-US');window.today=()=> '2026-12-15';
+                    window.local=true;window.fmt=n=>'₩'+n.toLocaleString('en-US');window.today=()=> '2026-12-15';
                 }""")
                 page.add_script_tag(content=receipt)
                 page.evaluate("viewOrderReceipt('example-order')")
