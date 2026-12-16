@@ -171,12 +171,13 @@ async function renderTeacherGlobalSearch(){
  const data=teacherSearchData,rows=teacherSearchRows;
  const result=(title,detail,action)=>{const row=make('div','admin-row'),info=make('div');info.append(make('span','',title),make('p','tiny',detail));row.append(info,button('열기','secondary',action));host.append(row)};
  const names=new Map(data.students.map(s=>[s.id,teacherStudentName(s,data.students)]));
- for(const s of data.students.filter(s=>matchesSearch(q,s.name,s.english_first_name,s.english_last_name,s.email,s.phone)).slice(0,5))result(names.get(s.id),'Student',()=>{extraOwner=s.id;view('extras')});
+ for(const s of data.students.filter(s=>matchesSearch(q,s.name,s.english_first_name,s.english_last_name,s.email,s.phone)).slice(0,5))result(names.get(s.id),'Student',()=>view('extras',false,{studentOwner:s.id}));
  for(const r of rows.filter(r=>r.student_id&&matchesSearch(q,names.get(r.student_id)||r.name,r.date,r.start)).slice(0,5))result(names.get(r.student_id)||r.name,r.date+' '+r.start,()=>openCalendarNote(r));
  for(const n of data.items.filter(n=>n.kind==='note'&&matchesSearch(q,n.title,n.lesson_date,names.get(n.owner))).slice(0,5))result(n.title||'Lesson Note',names.get(n.owner)||'',()=>openAllStudentNotes(n.owner));
  if(!local&&!config.review){try{const library=await api('reader/library');if(token!==teacherSearchEpoch||identity!==qaIdentity()||currentStudioView!=='teacher')return;for(const doc of library.items.filter(d=>matchesSearch(q,d.name)).slice(0,5))result(doc.name,'Reader',()=>{view('teacherReaderPage');void window.teacherReader?.openSaved(doc.id)})}catch(e){if(token===teacherSearchEpoch&&identity===qaIdentity())status.textContent=e.message}}
  if(token===teacherSearchEpoch&&!host.children.length)host.append(make('p','tiny','검색 결과가 없습니다.'));
 }
+$('#teacherLogout').addEventListener('click',()=>{clearTeacherSearch();enrollmentUndo=null;$('#teacherActivityItems').replaceChildren();$('#teacherNoteTemplateForm').reset()});
 let teacherSearchTimer;$('#teacherGlobalQuery').oninput=()=>{clearTimeout(teacherSearchTimer);teacherSearchTimer=setTimeout(renderTeacherGlobalSearch,250)};
 $('#teacherGlobalSearch').addEventListener('toggle',()=>{if($('#teacherGlobalSearch').open)void renderTeacherGlobalSearch()});
 

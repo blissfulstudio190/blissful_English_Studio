@@ -50,6 +50,58 @@ class LaunchReadiness(unittest.TestCase):
     def post(self, client, path, data):
         return client.post(path, json=data, headers={'X-Booking-Request':'1'})
 
+    def test_reader_policy_overview_privacy_and_review_schedule(self):
+        from studio_documents import reader_library_store
+        s=self.studio
+        teacher=self.teacher(); alice=self.member(); bob=self.member('student_b')
+        self.assertEqual(s.BUNDLE_PRICES[(50,8)],370000)
+        self.assertEqual(s.BUNDLE_PRICES[(100,4)],360000)
+        self.assertEqual(alice.get('/api/admin/reader/policy').status_code,403)
+        self.assertEqual(self.post(teacher,'/api/admin/reader/policy',dict(student_limit=0,teacher_limit=200)).status_code,400)
+        try:
+            self.assertEqual(self.post(teacher,'/api/admin/reader/policy',dict(student_limit=2,teacher_limit=100)).status_code,200)
+            with s.db() as c:
+                stamp=time.time()-174*86400
+                ident=reader_library_store(c,'student_a','expiry-test.txt',b'expiry-test',[{'page':1,'text':'test','source':'text'}],stamp)
+                s.studio_save(c,'mistake','student_a',dict(key='review-test',before='I am agree',after='I agree',source_day=s.now().date().isoformat(),next_review=s.now().date().isoformat()),'review-test')
+            own=alice.get('/api/reader/library').get_json()
+            self.assertEqual(own['limit'],2)
+            self.assertIn(ident,[r['id'] for r in own['expiring']])
+            self.assertNotIn(ident,[r['id'] for r in bob.get('/api/reader/library').get_json()['items']])
+            self.assertEqual(self.post(bob,'/api/reader/library',dict(action='open',id=ident)).status_code,404)
+            overview=alice.get('/api/learning/overview')
+            self.assertEqual(overview.status_code,200,overview.get_json())
+            self.assertEqual(overview.get_json()['expiring_count'],1)
+            self.assertEqual(bob.get('/api/learning/overview').get_json()['expiring_count'],0)
+            self.assertEqual(self.post(bob,'/api/learning/mistakes',dict(action='review',id='review-test',remembered=True)).status_code,404)
+            self.assertEqual(self.post(alice,'/api/learning/mistakes',dict(action='review',id='review-test',remembered=True)).status_code,200)
+            self.assertEqual(self.post(alice,'/api/learning/mistakes',dict(action='review',id='review-test',remembered=True)).status_code,409)
+        finally:
+            with s.db() as c:
+                c.execute("DELETE FROM reader_library WHERE name='expiry-test.txt'")
+                c.execute("DELETE FROM studio_items WHERE id='review-test'")
+                c.execute("UPDATE reader_library_policy SET student_limit=30,teacher_limit=200 WHERE id=1")
+
+    def test_teacher_template_enrollment_undo_and_activity_privacy(self):
+        s=self.studio
+        teacher=self.teacher(); member=self.member()
+        self.assertEqual(member.get('/api/admin/note-template').status_code,403)
+        self.assertEqual(member.get('/api/admin/activity-log').status_code,403)
+        try:
+            self.assertEqual(self.post(teacher,'/api/admin/note-template',{'text':'Feedback template'}).status_code,200)
+            self.assertEqual(teacher.get('/api/admin/note-template').get_json()['text'],'Feedback template')
+            change=dict(student_id='student_a',enrollment_status='inactive',expected_status='active')
+            self.assertEqual(self.post(teacher,'/api/admin/student-enrollment-status',change).status_code,200)
+            self.assertEqual(self.post(teacher,'/api/admin/student-enrollment-status',change).status_code,409)
+            self.assertEqual(self.post(teacher,'/api/admin/student-enrollment-status',dict(change,enrollment_status='active',expected_status='inactive')).status_code,200)
+            self.assertTrue(any(r['action']=='Enrollment status' for r in teacher.get('/api/admin/activity-log').get_json()['items']))
+            self.assertFalse(any(r['kind']=='teacher_enrollment_history' for r in member.get('/api/studio/workspace').get_json()['items']))
+        finally:
+            with s.db() as c:
+                c.execute("UPDATE teacher_identity SET note_template='' WHERE id=1")
+                c.execute("UPDATE students SET enrollment_status='active' WHERE id='student_a'")
+                c.execute("DELETE FROM studio_items WHERE owner='student_a' AND kind='teacher_enrollment_history'")
+
     def test_admin_external_cash_receipt_record_requires_real_payment_and_teacher(self):
         s=self.studio
         ident='manual-cash-receipt-regression'

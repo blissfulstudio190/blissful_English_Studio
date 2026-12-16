@@ -1031,7 +1031,7 @@ def isolated_restore_drill(source):
             required=('students','bookings','pass_orders','studio_items','accounting_payments','bank_cash_receipts')
             tables={r[0] for r in check.execute("SELECT name FROM sqlite_master WHERE type='table'")}
             if not set(required)<=tables: raise sqlite3.DatabaseError('Backup schema incomplete')
-            counts={table:check.execute('SELECT COUNT(*) FROM '+table).fetchone()[0] for table in required}
+            counts={table:check.execute('SELECT COUNT(*) FROM '+table).fetchone()[0] for table in required+tuple(name for name in ('reader_library','reader_library_policy','manual_payment_receipts','accounting_entries','private_diary','learning_garden') if name in tables)}
             check.execute('BEGIN')
             check.execute('CREATE TABLE restore_drill_probe(value TEXT)')
             check.execute("INSERT INTO restore_drill_probe VALUES('ok')")
