@@ -51,7 +51,7 @@ body>header>.header-nav :is(#aboutNav,#passNav){white-space:normal;overflow-wrap
 body>header>.header-nav #viewToggle{margin-left:0}
 
 /* Keep every student navigation button visible, including on the home and profile pages. */
-body>header>.header-nav .nav-right{min-width:0;flex-wrap:wrap;overflow:visible}
+
 body>header>.header-nav .nav-right button.link:not(.hidden):not([hidden]){display:inline-flex;flex-shrink:0}
 body>header>.header-nav .nav-right button.link.hidden,body>header>.header-nav .nav-right button.link[hidden]{display:none!important}
 body>header>.header-nav #profileNav:not(.hidden):not([hidden]){visibility:visible;opacity:1}
@@ -149,7 +149,7 @@ body>header>.header-nav #profileNav:not(.hidden):not([hidden]){visibility:visibl
 #studentProgress .journey-time-stack .journey-time-value{display:block;background:#fff;border:1px solid #e6d9f2;border-radius:8px;margin-top:6px;padding:9px 4px;font:700 clamp(20px,2.6vw,30px)/1.25 var(--studio-font);color:#563579}
 #studentProgress .journey-pass-totals{margin:9px 0 0}
 #studentProgress .journey-pass-legend{margin:5px 0 0}
-@media(max-width:600px){#studentProgress .journey-grid{grid-template-columns:minmax(0,1fr)}#studentProgress .journey-time-stack{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}#studentProgress .journey-time-stack .journey-time-value{font-size:21px}}
+@media(max-width:600px){#studentProgress .journey-time-stack{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}#studentProgress .journey-time-stack .journey-time-value{font-size:21px}}
 
 
 /* Numbered lesson notes pagination. */

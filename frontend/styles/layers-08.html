@@ -801,7 +801,7 @@ button.compact-action,.bank-depositor-edit button{min-height:32px!important;heig
 
 <style id="payment-actions-at-top">
 /* One transaction shell and title row, outside white content cards. */
-:is(#cart,#checkout,#passes) .payment-page-heading{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px 12px;position:static;background:transparent;border:0;border-radius:0;box-shadow:none;padding:0!important;margin:0 0 12px!important;min-width:0;min-height:0;height:auto;box-sizing:border-box}
+:is(#cart,#checkout,#passes) .payment-page-heading{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px 12px;position:static;background:transparent;border:0;border-radius:0;box-shadow:none;padding:0!important;margin:0 0 var(--payment-heading-gap,12px)!important;min-width:0;min-height:0;height:auto;box-sizing:border-box}
 :is(#cart,#checkout,#passes) .payment-page-heading>div:first-child{min-width:0;min-height:0;height:auto;flex:none}
 :is(#cart,#checkout,#passes) .payment-page-heading h1{margin:0!important;line-height:1.35;letter-spacing:0;color:var(--studio-ui-ink,#1f2937)}
 :is(#cart,#checkout,#passes) .checkout-card{box-sizing:border-box;width:100%;max-width:none;min-width:0;margin:0;padding:clamp(12px,1.6vw,20px)}
@@ -818,11 +818,11 @@ button.compact-action,.bank-depositor-edit button{min-height:32px!important;heig
 #checkout #checkoutError{flex:1 0 100%;margin:0;overflow-wrap:anywhere;text-align:right}
 #checkout #checkoutError:empty{display:none}
 #cart .cart-bank-guide{padding:8px 10px;margin:8px 0 0;font-size:13px;line-height:1.6}
-#cart .payment-page-heading{margin-bottom:4px!important}
+#cart{--payment-heading-gap:4px}
 #cart .checkout-card{padding-top:12px}
 #passes .pass-purchase-layout{gap:0}
 @media(max-width:760px){
- :is(#cart,#checkout,#passes) .payment-page-heading{grid-template-columns:minmax(0,1fr);gap:8px;margin-bottom:8px!important}
+ :is(#cart,#checkout,#passes) .payment-page-heading{grid-template-columns:minmax(0,1fr);gap:8px;margin-bottom:var(--payment-heading-gap,8px)!important}
  :is(#cart,#checkout,#passes) .checkout-actions{justify-content:flex-start;width:100%}
  :is(#cart,#checkout,#passes) .checkout-actions .primary{max-width:none}
  :is(#cart,#checkout,#passes) .checkout-actions button{min-height:44px;padding:8px 10px}
