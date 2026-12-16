@@ -47,7 +47,7 @@
   return true;
  }
  window.addEventListener('beforeunload',e=>{if(dirty&&activePage()){e.preventDefault();e.returnValue=''}});
- async function openPage(pane='diary'){if(!eligible()||!activePage()||identity===qaIdentity())return;clear();identity=qaIdentity();const e=epoch;dialog.append(node('p','불러오는 중…'));try{const data=await call();if(!current(e))return;items=data.items;today=data.today;enabled=data.ai_enabled;if(pane==='archive')journal();else editor(today)}catch(err){if(current(e)){dialog.replaceChildren(node('p',err.message),b('다시 시도',()=>{identity='';openPage(pane)}),b(returnLabel(),closePage))}}}
+ async function openPage(pane='diary'){if(!eligible()||!activePage()||identity===qaIdentity())return;clear();identity=qaIdentity();const e=epoch;dialog.append(node('p','불러오는 중…'));try{const data=await call();if(!current(e))return;items=data.items;today=data.today;enabled=data.ai_enabled;if(pane==='archive')journal();else if(pane==='resume'){const recent=items.slice().sort((a,b)=>String(b.updated||b.day).localeCompare(String(a.updated||a.day)))[0];editor(recent?.day||today)}else editor(today)}catch(err){if(current(e)){dialog.replaceChildren(node('p',err.message),b('다시 시도',()=>{identity='';openPage(pane)}),b(returnLabel(),closePage))}}}
  window.studentJournal={open:openPage,sync,beforeLeave,close(){clear();identity='';dialog.classList.add('hidden')}};
  entry.onclick=()=>{if(eligible())view('studentJournalPage')};
  function appendPicture(parent,src,alt='첨부 사진'){

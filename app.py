@@ -4526,6 +4526,13 @@ def studio_action():
                     if not c.execute("SELECT 1 FROM studio_items WHERE id=? AND kind='lesson_material' AND owner=?",(mid,owner)).fetchone(): return error('Material not found.',404)
                     payload['material_id']=mid
                 studio_save(c,'vocab',owner,payload)
+            elif act=='vocab_update' and not teacher:
+                ident=studio_text(x,'id',100)
+                row=c.execute("SELECT payload FROM studio_items WHERE id=? AND kind='vocab' AND owner=?",(ident,owner)).fetchone()
+                if not row: return error('Expression not found.',404)
+                payload=json.loads(row['payload'])
+                payload['meaning']=studio_text(x,'meaning',1000,required=False)
+                studio_save(c,'vocab',owner,payload,ident)
             elif act=='vocab_delete' and not teacher:
                 ident=studio_text(x,'id',100)
                 c.execute("DELETE FROM studio_items WHERE id=? AND owner=? AND kind='vocab'",(ident,owner))
