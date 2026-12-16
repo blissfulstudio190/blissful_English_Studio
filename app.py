@@ -304,6 +304,8 @@ def init_schema(database):
         c.execute('UPDATE pass_orders SET display_number=? WHERE id=?',(new_order_display_number(c,r['english_first_name'],r['english_last_name'],r['created']),r['id']))
     c.execute('CREATE INDEX IF NOT EXISTS pass_owner ON pass_orders(student_id,duration,status)')
     c.execute('''CREATE TABLE IF NOT EXISTS pass_refund_events(id INTEGER PRIMARY KEY AUTOINCREMENT,order_id TEXT NOT NULL,action TEXT NOT NULL,amount INTEGER NOT NULL DEFAULT 0,remaining REAL NOT NULL,reason TEXT NOT NULL,reference TEXT NOT NULL DEFAULT '',created REAL NOT NULL,prior_status TEXT NOT NULL)''')
+    c.execute('CREATE TABLE IF NOT EXISTS pass_expiry_events(id INTEGER PRIMARY KEY AUTOINCREMENT,order_id TEXT NOT NULL,old_expiry REAL,new_expiry REAL NOT NULL,reason TEXT NOT NULL,created REAL NOT NULL)')
+    c.execute('CREATE INDEX IF NOT EXISTS pass_expiry_order ON pass_expiry_events(order_id,id DESC)')
     c.execute('CREATE INDEX IF NOT EXISTS pass_refund_order ON pass_refund_events(order_id,id DESC)')
     c.execute('CREATE INDEX IF NOT EXISTS pass_refund_created ON pass_refund_events(created,action)')
     c.execute('CREATE INDEX IF NOT EXISTS pass_order_created ON pass_orders(created,status)')
@@ -3217,6 +3219,36 @@ def admin_bank_transfer():
         cash_receipts.reject(c,ident)
         c.commit()
     return jsonify(ok=True,status='bank_rejected')
+
+@app.post('/api/admin/pass-expiry')
+def admin_pass_expiry():
+    if not auth(): return error('Teacher login required.',403)
+    try:
+        x=body(); ident=x.get('id'); value=x.get('expires_on'); reason=x.get('reason')
+        if not isinstance(ident,str) or not ident or len(ident)>200 or not isinstance(value,str) or len(value)!=10 or not isinstance(reason,str) or not 1<=len(reason.strip())<=200:
+            return error('만료일과 변경 사유를 확인해 주세요.')
+        day=date.fromisoformat(value)
+        if day.isoformat()!=value: return error('만료일 형식을 확인해 주세요.')
+        new_expiry=datetime(day.year,day.month,day.day,23,59,59,tzinfo=KST).timestamp()
+        with db() as c:
+            c.execute('BEGIN IMMEDIATE')
+            order=c.execute('SELECT * FROM pass_orders WHERE id=?',(ident,)).fetchone()
+            if not order: return error('수강권을 찾을 수 없습니다.',404)
+            if order['status'] not in ('paid','demo') or order['amount']==1:
+                return error('결제가 완료된 일반 수강권만 변경할 수 있습니다.',409)
+            paid=c.execute('SELECT paid_at FROM accounting_payments WHERE order_id=?',(ident,)).fetchone()
+            if new_expiry<(paid['paid_at'] if paid and paid['paid_at'] is not None else order['created']):
+                return error('결제일 또는 지급일 이전으로 변경할 수 없습니다.',409)
+            for booking in c.execute("SELECT * FROM bookings WHERE student_id=? AND status IN ('paid','demo','pending','processing','review') AND (date || 'T' || end)>?",(order['student_id'],now().strftime('%Y-%m-%dT%H:%M'))):
+                allocations=json.loads(booking['pass_allocations']) if booking['pass_allocations'] else [[booking['pass_order'],1]]
+                if any(oid==ident for oid,_ in allocations) and lesson_end(booking['date'],booking['start'],booking['duration'])>new_expiry:
+                    return error('이 수강권에 연결된 예정·진행 중 수업보다 이전으로 변경할 수 없습니다.',409)
+            if order['expires_at']!=new_expiry:
+                c.execute('UPDATE pass_orders SET expires_at=? WHERE id=?',(new_expiry,ident))
+                c.execute('INSERT INTO pass_expiry_events(order_id,old_expiry,new_expiry,reason,created) VALUES(?,?,?,?,?)',(ident,order['expires_at'],new_expiry,reason.strip(),time.time()))
+            c.commit()
+        return jsonify(ok=True,expires_at=new_expiry)
+    except (ValueError,TypeError,OverflowError,OSError): return error('만료일 또는 수강권 정보를 확인해 주세요.')
 
 @app.post('/api/admin/pass-refund')
 def admin_pass_refund():

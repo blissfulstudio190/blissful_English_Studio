@@ -58,7 +58,29 @@ for(const link of document.querySelectorAll('[data-policy]')){link.addEventListe
 function restorePolicyCart(){try{let raw=sessionStorage.getItem('blissful-policy-return');if(!raw)return false;sessionStorage.removeItem('blissful-policy-return');let saved=JSON.parse(raw),item=saved.item;if(student&&saved.student===student.id&&saved.path===policyReturnPath()&&Date.now()-saved.at<1800000&&item&&[25,50,100].includes(item.n)&&([4,8].includes(item.q)||(item.n===50&&item.q===1))){cartItem={n:item.n,q:item.q};saveStoredCart();$('#purchaseAccept').checked=false;return true}}catch{}return false}
 let homeDate=today(),homeDuration=50;
 function homeLimit(){let d=new Date(today()+'T12:00:00');d.setDate(d.getDate()+90);return d}
-let guestPassTimer;function centerNotice(message){const el=$('#guestLoginNotice');el.textContent=message;el.classList.remove('hidden');clearTimeout(guestPassTimer);guestPassTimer=setTimeout(()=>el.classList.add('hidden'),3000)}function guestPassNotice(){if(student||admin)return;centerNotice('반가워요! 로그인해주세요.')}function shortagePassNotice(){if(!student||editing)return;centerNotice('영어로 더 많은 이야기를 나눠요! 수강권을 충전해 주세요.')}function purchasePassNotice(){if(!student||editing)return;if(passOrders.some(r=>['paid','demo'].includes(r.status))){shortagePassNotice();return;}centerNotice('즐거운 영어의 시작, 수강권을 준비해 주세요.')}
+let guestPassTimer;
+function centerNotice(message){
+ const login=message==='반가워요! 로그인해주세요.';
+ const pass=/수강권을 (충전|준비)해 주세요/.test(message);
+ const text=login?'로그인 후 이용할 수 있어요.':pass?(message.includes('충전')?'수강권이 부족해요. 수강권을 충전해 주세요.':'수업을 예약하려면 수강권이 필요해요.'):message;
+ const dialog=[...document.querySelectorAll('dialog[open]')].at(-1);
+ const home=currentStudioView==='account'&&!dialog;
+ if(home&&(login||pass)){
+  const el=$('#guestPassMessage');el.textContent=text;el.classList.remove('hidden');return;
+ }
+ if(currentStudioView==='student'&&pass&&!dialog){
+  $('#noBookingPassText').textContent=text;$('#noBookingPass').classList.remove('hidden');return;
+ }
+ if(dialog){
+  let el=dialog.querySelector('.studio-inline-notice');
+  if(!el){el=document.createElement('p');el.className='studio-inline-notice';el.setAttribute('role','status');dialog.prepend(el)}
+  el.textContent=text;return;
+ }
+ const el=$('#guestLoginNotice');el.textContent=text;el.classList.remove('hidden');clearTimeout(guestPassTimer);guestPassTimer=setTimeout(()=>el.classList.add('hidden'),6000);
+}
+function guestPassNotice(){if(student||admin)return;centerNotice('반가워요! 로그인해주세요.')}
+function shortagePassNotice(){if(!student||editing)return;centerNotice('영어로 더 많은 이야기를 나눠요! 수강권을 충전해 주세요.')}
+function purchasePassNotice(){if(!student||editing)return;if(passOrders.some(r=>['paid','demo'].includes(r.status))){shortagePassNotice();return;}centerNotice('즐거운 영어의 시작, 수강권을 준비해 주세요.')}
 function guestCalendarNotice(){guestPassNotice()}
 async function notifyMissingBookingPass(d,t,n){
  if(!student||admin||editing)return false;
