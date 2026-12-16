@@ -2,10 +2,22 @@
 
 - `static/index.html`: HTML markup and ordered include markers.
 - `frontend/styles/layers-*.html`: CSS blocks in the original cascade order, including style IDs.
-- `frontend/js/*.js`: feature-grouped sources; the first nine share the original script scope. Do not reorder without browser regression tests.
+- `frontend/js/*.js`: feature-grouped sources; the main ordered fragments share the original script scope. Do not reorder without browser regression tests.
 - `studio_page.py`: deterministic page composition and per-process cache. All ordinary, public SEO and review pages use it.
 - Use the Flask server for local preview; opening the template directly with file:// is no longer supported. Restart the local server after source changes.
 - This is source modularization, not a migration to independent browser modules or smaller network payloads.
 
+- `accounting.js`: existing financial UI and student transaction controls; `teacher-calendar-records.js`: teacher calendar refresh and block controls. These were separated from SMS/authentication source without changing the composed script.
+
 ## Backend
 `studio_security.py`: credential helpers; `studio_markup.py`: rich-text sanitizer; `studio_learning_rules.py`: pure learning rules; `studio_documents.py`: bounded document extraction and shared PDF lock. Routes and database transactions remain in app.py to preserve endpoint names and configuration.
+
+## Maintenance rules
+- Consolidate and refactor existing shared Reader, Shadowing, learning records, accounting, notification and note-editor logic before adding another component, route, or storage model. Preserve established API contracts and data migrations.
+- Ask for only essential input. Prefer optional metadata, existing values, and safe defaults; do not invent financial or identity data. Keep consent, destructive-action and payment safeguards. Make routine reversible actions directly editable or undoable.
+- Validate shared modules in the disposable test database and browser workflows; never use production student data for testing. Document remaining limitations rather than treating a passing test suite as proof of exhaustive refactoring.
+
+### Transaction and study UI
+- Cart, checkout and pass purchase share the transaction heading and card rules in `payment-actions-at-top` and the same page width. Page-level headings sit outside content cards. Preserve the existing section ID/hidden-markup contract used by direct routing.
+- `createStudyAudioSettings`, `bindStudyVoiceOptions`, and `confirmPronunciationTransfer` are the shared learning controls; keep privacy consent and identity-specific cleanup intact. Use the shared caption token for readable secondary UI text; preserve authored text and printable receipt layouts.
+- Remove exact duplicate CSS only when selector, declarations and conditional context match; preserve intentional responsive and state-specific overrides.

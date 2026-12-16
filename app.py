@@ -6,7 +6,7 @@ import studio_cash_receipts as cash_receipts
 from studio_security import password_hash, valid_password, password_matches, validate_username, new_password_error, validate_english_name, english_display_name, validate_middle_initial
 from studio_markup import RichCleaner, clean_rich
 from studio_learning_rules import default_lesson_note_title, GARDEN_LEVELS, GARDEN_GATES, garden_growth_state, tts_word_positions
-from studio_documents import PDF_RENDER_LOCK, teacher_reader_document
+from studio_documents import (PDF_RENDER_LOCK, teacher_reader_document, reader_library_init, reader_library_prune, reader_library_limit, reader_library_store, reader_library_list, reader_library_policy, reader_library_expiring, reader_library_has_capacity, READER_FILE_MAX, READER_WARNING_SECONDS)
 from studio_speech_cache import SpeechCache, SpeechCacheBusy, compress_speech
 from studio_ai_budget import learning_intro_active, INTRO_END, warn_tts_budget
 from studio_page import load_studio_page
@@ -212,6 +212,8 @@ def init_schema(database):
     c.execute('''CREATE TABLE IF NOT EXISTS bookings(id TEXT PRIMARY KEY,date TEXT NOT NULL,start TEXT NOT NULL,end TEXT NOT NULL,duration INTEGER,amount INTEGER,name TEXT,email TEXT,phone TEXT,focus TEXT,reason TEXT,status TEXT NOT NULL,expires REAL,customerKey TEXT,paymentKey TEXT,created REAL)''')
     c.execute('CREATE INDEX IF NOT EXISTS by_date ON bookings(date,status)')
     c.execute('CREATE TABLE IF NOT EXISTS students(id TEXT PRIMARY KEY,name TEXT NOT NULL,email TEXT UNIQUE NOT NULL,phone TEXT,password_hash TEXT NOT NULL,created REAL NOT NULL)')
+    reader_library_init(c)
+    reader_library_prune(c,time.time())
     if 'enrollment_status' not in {r['name'] for r in c.execute('PRAGMA table_info(students)')}:
         c.execute("ALTER TABLE students ADD COLUMN enrollment_status TEXT NOT NULL DEFAULT 'active' CHECK(enrollment_status IN ('active','inactive','withdrawn'))")
     c.execute("CREATE TABLE IF NOT EXISTS student_invitations(student_id TEXT PRIMARY KEY,email TEXT NOT NULL COLLATE NOCASE UNIQUE,created REAL NOT NULL,sent_at REAL,activated_at REAL,delivery_state TEXT NOT NULL DEFAULT 'sending')")
@@ -307,6 +309,11 @@ def init_schema(database):
     c.execute('CREATE TABLE IF NOT EXISTS pass_expiry_events(id INTEGER PRIMARY KEY AUTOINCREMENT,order_id TEXT NOT NULL,old_expiry REAL,new_expiry REAL NOT NULL,reason TEXT NOT NULL,created REAL NOT NULL)')
     c.execute('CREATE INDEX IF NOT EXISTS pass_expiry_order ON pass_expiry_events(order_id,id DESC)')
     c.execute("""CREATE TABLE IF NOT EXISTS manual_payment_receipts(id TEXT PRIMARY KEY,student_id TEXT NOT NULL,buyer TEXT NOT NULL,paid_on TEXT NOT NULL,item TEXT NOT NULL,amount INTEGER NOT NULL,method TEXT NOT NULL,issued_at REAL NOT NULL,issuer TEXT NOT NULL,request_id TEXT NOT NULL UNIQUE,voided_at REAL)""")
+    receipt_columns={r['name'] for r in c.execute('PRAGMA table_info(manual_payment_receipts)')}
+    for column in ('order_id','order_number'):
+        if column not in receipt_columns:
+            c.execute('ALTER TABLE manual_payment_receipts ADD COLUMN '+column+' TEXT')
+    c.execute('CREATE UNIQUE INDEX IF NOT EXISTS archived_receipt_order ON manual_payment_receipts(order_id) WHERE order_id IS NOT NULL')
     c.execute('CREATE INDEX IF NOT EXISTS manual_receipts_owner ON manual_payment_receipts(student_id,issued_at DESC)')
     c.execute('CREATE INDEX IF NOT EXISTS pass_refund_order ON pass_refund_events(order_id,id DESC)')
     c.execute('CREATE INDEX IF NOT EXISTS pass_refund_created ON pass_refund_events(created,action)')
@@ -342,8 +349,12 @@ def init_schema(database):
     c.execute('CREATE INDEX IF NOT EXISTS teacher_notice_recent ON teacher_notice_events(created DESC)')
     c.execute("CREATE TRIGGER IF NOT EXISTS clear_withdrawn_teacher_notices AFTER DELETE ON students BEGIN DELETE FROM teacher_notice_events WHERE owner=OLD.id; END")
 
-    c.execute("CREATE TABLE IF NOT EXISTS teacher_identity(id INTEGER PRIMARY KEY CHECK(id=1),username TEXT NOT NULL DEFAULT 'teacher',avatar TEXT)")
-    c.execute('INSERT OR IGNORE INTO teacher_identity(id) VALUES(1)')
+    c.execute("CREATE TABLE IF NOT EXISTS teacher_identity(id INTEGER PRIMARY KEY CHECK(id=1),username TEXT NOT NULL DEFAULT 'Blissful',avatar TEXT)")
+    if 'note_template' not in {r['name'] for r in c.execute('PRAGMA table_info(teacher_identity)')}:
+        c.execute("ALTER TABLE teacher_identity ADD COLUMN note_template TEXT NOT NULL DEFAULT ''")
+    c.execute("INSERT OR IGNORE INTO teacher_identity(id,username) VALUES(1,'Blissful')")
+    # Migrate the legacy default without overwriting a subsequently customized username.
+    c.execute("UPDATE teacher_identity SET username='Blissful' WHERE id=1 AND username='teacher' AND NOT EXISTS (SELECT 1 FROM students WHERE username='Blissful' COLLATE NOCASE)")
     c.execute('CREATE INDEX IF NOT EXISTS push_owner ON push_subscriptions(student_id)')
     # Only current state of legacy bookings is known. Never invent past reschedules.
     c.execute("""INSERT INTO booking_events(booking_id,student_id,action,actor,created,new_date,new_start,new_end,duration)
@@ -574,6 +585,11 @@ def guest_trial_send():
     except ValueError as e: return error(str(e))
     except Exception: return error('인증번호를 발송하지 못했습니다. 잠시 후 다시 시도해 주세요.',502)
 
+def guest_trial_application_error(email,focus):
+    if len(email)>200 or email.endswith('.invalid') or not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',email): return '올바른 이메일 주소를 입력해 주세요.'
+    if len(focus)>80: return '원하는 수업 내용을 80자 이내로 입력해 주세요.'
+    return None
+
 @app.post('/api/guest-trial/start')
 def guest_trial_start():
     if not GUEST_TRIAL_NO_SMS_ENABLED or not PUBLIC or STAGING or REVIEW_MODE or review_request() or session.get('review_scope'):
@@ -582,8 +598,8 @@ def guest_trial_start():
     if throttled('guest_trial_start'): return error('잠시 후 다시 시도해 주세요.',429)
     x=body(); name=str(x.get('name','')).strip(); email=str(x.get('email','')).strip().lower(); focus=str(x.get('focus','')).strip()
     if not 1<=len(name)<=100: return error('이름을 입력해 주세요.')
-    if len(email)>200 or email.endswith('.invalid') or not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',email): return error('올바른 이메일 주소를 입력해 주세요.')
-    if not 1<=len(focus)<=80: return error('원하는 수업 내용을 80자 이내로 입력해 주세요.')
+    problem=guest_trial_application_error(email,focus)
+    if problem: return error(problem)
     if x.get('consent') is not True or x.get('policy_version')!=POLICY_VERSION: return error('최신 개인정보 처리방침과 이용약관에 동의해 주세요.',403)
     try: phone=trial_phone(x.get('phone',''))
     except ValueError as e: return error(str(e))
@@ -611,8 +627,8 @@ def guest_trial_verify():
         email=str(x.get('email','')).strip().lower(); focus=str(x.get('focus','')).strip()
         if application:
             if not PUBLIC or STAGING or REVIEW_MODE or session.get('review_scope'): return error('현재 비회원 체험 신청을 이용할 수 없습니다.',503)
-            if len(email)>200 or email.endswith('.invalid') or not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',email): return error('올바른 이메일 주소를 입력해 주세요.')
-            if not 1<=len(focus)<=80: return error('원하는 수업 내용을 80자 이내로 입력해 주세요.')
+            problem=guest_trial_application_error(email,focus)
+            if problem: return error(problem)
         with db() as c:
             c.execute('BEGIN IMMEDIATE')
             row=c.execute('SELECT * FROM trial_sms_challenges WHERE id=? AND phone=?',(ch['id'],phone)).fetchone()
@@ -1020,7 +1036,7 @@ def isolated_restore_drill(source):
             required=('students','bookings','pass_orders','studio_items','accounting_payments','bank_cash_receipts')
             tables={r[0] for r in check.execute("SELECT name FROM sqlite_master WHERE type='table'")}
             if not set(required)<=tables: raise sqlite3.DatabaseError('Backup schema incomplete')
-            counts={table:check.execute('SELECT COUNT(*) FROM '+table).fetchone()[0] for table in required}
+            counts={table:check.execute('SELECT COUNT(*) FROM '+table).fetchone()[0] for table in required+tuple(name for name in ('reader_library','reader_library_policy','manual_payment_receipts','accounting_entries','private_diary','learning_garden') if name in tables)}
             check.execute('BEGIN')
             check.execute('CREATE TABLE restore_drill_probe(value TEXT)')
             check.execute("INSERT INTO restore_drill_probe VALUES('ok')")
@@ -1178,6 +1194,7 @@ def claim_verified_phone(c, ident, phone, name, email):
         if c.execute("SELECT 1 FROM pass_orders WHERE student_id=? AND status IN ('processing','review')",(old,)).fetchone(): raise ValueError('체험 결제가 처리 중입니다. 관리자에게 문의해 주세요.')
         c.execute('UPDATE pass_orders SET student_id=? WHERE student_id=?',(ident,old))
         c.execute('UPDATE manual_payment_receipts SET student_id=? WHERE student_id=?',(ident,old))
+        c.execute('UPDATE accounting_entries SET student_id=? WHERE student_id=?',(ident,old))
         c.execute('UPDATE bookings SET student_id=?,name=?,email=?,phone=? WHERE student_id=?',(ident,name,email,phone,old))
         c.execute('UPDATE studio_items SET owner=? WHERE owner=?',(ident,old))
         c.execute('UPDATE pass_adjustments SET student_id=? WHERE student_id=?',(ident,old))
@@ -1592,7 +1609,7 @@ def student_withdraw():
     if throttled('account-withdraw'): return error('Too many attempts. Try again in five minutes.',429)
     x=body()
     if x.get('confirm') is not True: return error('Confirm that you wish to permanently close your account.')
-    reason=x.get('withdraw_reason','prefer_not'); detail=x.get('withdraw_detail','')
+    reason=x.get('withdraw_reason') or 'prefer_not'; detail=x.get('withdraw_detail','')
     if not isinstance(reason,str) or reason not in WITHDRAW_REASONS or not isinstance(detail,str) or len(detail)>500:
         return error('탈퇴 사유를 확인해 주세요. (최대 500자)')
     detail=detail.strip() if reason!='prefer_not' else ''
@@ -1730,7 +1747,18 @@ def board_public_id(ident):
 
 def teacher_identity(c):
     r=c.execute('SELECT username,avatar FROM teacher_identity WHERE id=1').fetchone()
-    return dict(r) if r else {'username':'teacher','avatar':None}
+    return dict(r) if r else {'username':'Blissful','avatar':None}
+
+@app.route('/api/admin/note-template',methods=['GET','POST'])
+def admin_note_template():
+    if not auth() or review_request() or session.get('review_scope'): return error('Teacher access required.',403)
+    with db() as c:
+        if request.method=='POST':
+            value=body().get('text')
+            if not isinstance(value,str) or len(value)>4000: return error('Template is too long.')
+            c.execute("UPDATE teacher_identity SET note_template=? WHERE id=1",(value,))
+        row=c.execute("SELECT note_template FROM teacher_identity WHERE id=1").fetchone()
+        response=jsonify(text=row['note_template'] if row else '');response.headers['Cache-Control']='private, no-store';return response
 
 @app.route('/api/admin/teacher-profile',methods=['GET','POST'])
 def teacher_profile_identity():
@@ -1744,7 +1772,7 @@ def teacher_profile_identity():
         old=teacher_identity(c); username=old['username']; photo=old['avatar']
         if 'username' in x:
             try:
-                username='teacher' if x['username']=='teacher' else validate_username(x['username'])
+                username='Blissful' if isinstance(x['username'],str) and x['username'].strip().casefold()=='blissful' else validate_username(x['username'])
             except ValueError as e: return error(str(e))
             if c.execute('SELECT 1 FROM students WHERE username=? COLLATE NOCASE',(username,)).fetchone(): return error('이미 사용 중인 아이디입니다.',409)
         if 'avatar' in x:
@@ -1971,7 +1999,7 @@ def analytics_frame():
 @app.after_request
 def headers(resp):
     if PUBLIC or STAGING: resp.headers['Strict-Transport-Security']='max-age=31536000'
-    resp.headers['X-Content-Type-Options']='nosniff';resp.headers['Referrer-Policy']='no-referrer';resp.headers['Cache-Control']='no-store';resp.headers['X-Frame-Options']='SAMEORIGIN' if request.endpoint in ('analytics_frame',) else 'DENY'
+    resp.headers['X-Content-Type-Options']='nosniff';resp.headers['Referrer-Policy']='no-referrer';resp.headers['Cache-Control']='no-store';resp.headers['X-Frame-Options']='SAMEORIGIN' if request.endpoint in ('analytics_frame','teacher_student_preview') else 'DENY'
     resp.headers['Permissions-Policy']='camera=(), geolocation=(), microphone=(self)'
     # Only known public branding assets are cacheable; API, HTML and private files remain no-store.
     if not STAGING and request.method in ('GET','HEAD') and resp.status_code in (200,304) and request.endpoint=='static' and request.view_args and request.view_args.get('filename') in ('top-banner.webp','teacher-karen.webp','blissful-icon-192.png','blissful-icon-512.png','blissful-home-v3-180.png','blissful-home-v3-192.png','blissful-home-v3-512.png','blissful-home-v3-512-maskable.png'):
@@ -2341,6 +2369,33 @@ body *::placeholder, body input::file-selector-button {
 }
 </style><script defer src="/static/studio-typography.js"></script></head><body><header><img src="/static/top-banner.webp" alt="Blissful English Studio"></header><main><div class="intro"><small>BLISSFUL ENGLISH STUDIO</small><h1>Express yourself in English.</h1><p>영어에 자신감을<br>억지로 배우는 영어가 아닌 재미있게 자신을 표현하는 영어.<br>일상 회화부터 비지니스 영어, 오픽, 토익스피킹 까지 자신의 목표에 맞춰 공부해 보세요.</p><p class="notice">정식 오픈 준비 중입니다. 현재 수업 안내와 가격을 확인할 수 있으며, 회원가입·예약·온라인 결제는 아직 공개되지 않았습니다.</p></div><section class="card"><h2>Lesson information · 수업 안내</h2><p>영등포구청역, 방배역 인근 성인 1:1 개인 영어회화. 대면 수업과 온라인 화상 영어회화(Google Meet)를 안내합니다.</p><p>일상 영어회화(English Conversation), 비즈니스 영어 및 비즈니스 회화(Business English), OPIc(오픽), TOEIC Speaking(토익스피킹·토스·토쓰), 영어 원서 읽기 등 개인의 목표에 맞춘 수업입니다.</p><p><a href="/public/about">Karen 강사 소개 및 수업 안내</a></p><p>소그룹 영어회화는 운영 여부를 문의해 주세요.</p><p>수업 장소 및 방식: %%LOCATION%%</p><p>대면 수업 장소는 예약 시 선택할 수 있습니다. 2026년 12월 15일부터 2027년 1월 31일까지는 영등포에서만 대면 수업을 진행합니다. Google Meet 온라인 1:1 수업은 모든 운영시간에 선택할 수 있습니다.</p><p>수업 시간 · 월·화·목 12:00–22:00 · 수·금 14:00–22:00 · 토·일 11:00–22:00 (2026년 12월까지)</p><p>2027년 1월부터 수업 시간 (KST) · 월–금 12:00–22:00 · 토–일 11:00–20:00</p><p>영등포·방배 대면 수업은 요일별 제한 없이 예약 가능 (2026년 12월 15일~2027년 1월 31일 특별 일정 제외) / 모든 운영일 온라인 가능</p></section><section class="card"><h2>Lesson passes · 수강권 안내</h2><table><thead><tr><th>수업 시간</th><th>4회권</th><th>8회권</th><th>유효기간</th></tr></thead><tbody>%%ROWS%%</tbody></table><div class="trial"><b>50분 체험 수업 · 24,000원</b> — 계정당 1회, 유효기간 3주</div><p><small>모든 금액은 VAT 포함이며 유효기간은 결제 완료일부터 계산합니다.</small></p></section><section class="card"><h2>Booking policy · 예약 안내</h2><p>수업 시작 5시간 전까지 예약, 48시간 전까지 예약 변경이 가능합니다. 48시간 이상 남은 시점에 취소하면 수강권 1회, 48시간 미만 남은 시점에 수업 시작 전 취소하면 25분 수강권은 반환되지 않고, 그 외 수강권은 0.5회가 반환됩니다. No show 또는 수업 시작 이후 취소 시 모든 수강권은 반환되지 않습니다. 관련 법령에 따른 환불 권리는 별도로 적용됩니다.</p><div class="refund-summary"><h2>서비스 이용기간 및 환불·교환 규정</h2><p><b>서비스 이용기간:</b> 결제 완료일부터 정규 4회권 6주, 정규 8회권 10주, 50분 체험 수강권 3주. 유효기간 내 수업 완료. 실물 배송 없음.</p><p><b>환불 기준:</b> 미사용 수강권 전액 환불. 사용 후 실제 결제금액에서 사용분(실제 결제금액 ÷ 구매 횟수 × 사용 횟수)을 차감한 잔액 환불. 별도 위약금 없음. 관련 법령상 더 유리한 환불 기준 우선 적용.</p><p><b>교환:</b> 실물 교환 해당 없음. 미사용 수강권 환불 후 재구매 가능. 변경·환불은 하단 전화번호 또는 이메일로 문의해 주세요.</p><p><b>예약 취소:</b> 시작 48시간 전까지 1회 반환, 시작 전 48시간 미만은 25분 수강권 반환 없음, 그 외 0.5회 반환, 시작 이후·No show 반환 없음. 계약 해지 환불과 별개입니다.</p></div><nav><a href="/review-policy/terms">이용약관</a><a href="/review-policy/privacy">개인정보 처리방침</a><a href="/review-policy/refund">환불규정</a></nav></section></main><footer><h2>Business information · 사업자 정보</h2><dl>%%DETAILS%%</dl><small>Blissful English Studio</small></footer></body></html>'''
 
+@app.get('/teacher/student-preview')
+def teacher_student_preview():
+    if not auth():
+        return error('Teacher login required.',403)
+    # No real account, payment key or session switching. The iframe cannot access
+    # the parent origin or network APIs; its data lives only in memory.
+    preview_student=dict(id='preview-student',name='Sample Student',english_first_name='Alex',
+        english_last_name='Sample',english_middle_initial='',username='preview_student',
+        email='sample@example.invalid',phone='010-0000-0000',phone_verified=1,verified=1,
+        guest_trial=False,policy_version=POLICY_VERSION,public_id='Alex S',avatar=None,
+        email_notifications=False,push_notifications=False,bank_test_allowed=False)
+    settings=dict(demo=False,test=False,review=False,public=True,policyVersion=POLICY_VERSION,
+        clientKey='',checkoutEnabled=False,cardRequestEnabled=True,bankTransferEnabled=True,
+        bankAutoEnabled=True,bankAccount=dict(bank='샘플은행',account='000-0000',holder='미리보기'),
+        cashReceiptEnabled=False,emailEnabled=False,notificationsEnabled=False,pushEnabled=False,
+        contact=CONTACT,business=public_business_details())
+    payload=dict(config=settings,me=dict(student=preview_student,teacher=False))
+    page=studio_page_with_business().replace('<script src="/analytics-client.js"></script>','',1)
+    # Inject before all page scripts so even early authentication code sees the mock identity.
+    preview_source=(Path(__file__).resolve().parent/'frontend/js/student-preview-runtime.js').read_text(encoding='utf-8')
+    boot='<script type="application/json" id="studioBootstrap">'+seo_json(payload)+'</script><script>'+preview_source+'</script>'
+    page=page.replace('</head>',boot+'</head>',1)
+    response=Response(page,mimetype='text/html')
+    response.headers['X-Robots-Tag']='noindex, nofollow'
+    response.headers['Content-Security-Policy']="sandbox allow-scripts; default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src blob: data:; connect-src 'none'; form-action 'none'; frame-src 'none'; base-uri 'none'; object-src 'none'; frame-ancestors 'self'"
+    return response
+
 @app.get('/api/config')
 def config():
     if review_request(): return jsonify(demo=False,test=True,clientKey=REVIEW_CLIENT if REVIEW_CHECKOUT else '',checkoutEnabled=REVIEW_CHECKOUT,emailEnabled=False,public=False,policyVersion=POLICY_VERSION,contact=BUSINESS['BUSINESS_EMAIL'],review=True,business=public_business_details())
@@ -2430,10 +2485,11 @@ def student_passes():
         orders=order_rows(c,account['id'])
         for order in orders:
             order['cash_receipt']=cash_receipts.summary(c,order['id'])
-        return jsonify(orders=orders,manual_receipts=manual_receipt_rows(c,account['id']),bank_test_allowed=not account['guest_trial'] and bank_test_allowed(c,account['id']))
+        return jsonify(orders=orders,manual_receipts=manual_receipt_rows(c,account['id']),manual_transactions=accounting.student_manual_entries(c,account['id']),bank_test_allowed=not account['guest_trial'] and bank_test_allowed(c,account['id']))
 
 def manual_receipt_rows(c, owner, include_voided=False):
-    sql="SELECT id,buyer,paid_on,item,amount,method,issued_at,issuer,voided_at FROM manual_payment_receipts WHERE student_id=?"
+    sql="SELECT id,buyer,paid_on,item,amount,method,issued_at,issuer,voided_at,order_id,order_number FROM manual_payment_receipts WHERE student_id=?"
+    if not include_voided: sql+=" AND order_id IS NULL"
     if not include_voided: sql+=" AND voided_at IS NULL"
     return [dict(r) for r in c.execute(sql+" ORDER BY issued_at DESC,id DESC",(owner,))]
 
@@ -2442,6 +2498,14 @@ def admin_manual_receipts():
     if not auth(): return error('Teacher login required.',403)
     owner=request.args.get('owner','')
     with db() as c:
+        if 'search' in request.args:
+            if review_request() or session.get('review_scope'): return error('Teacher access required.',403)
+            query=request.args.get('search','').strip()[:100]
+            rows=[] if not query else [dict(r) for r in c.execute("""SELECT r.id,r.student_id,r.buyer,r.paid_on,r.item,r.amount,r.order_number,r.voided_at,s.name AS student_name
+                FROM manual_payment_receipts r JOIN students s ON s.id=r.student_id
+                WHERE instr(lower(COALESCE(r.buyer,'')||' '||COALESCE(r.item,'')||' '||COALESCE(r.order_number,'')||' '||r.id||' '||s.name||' '||r.paid_on||' '||r.amount),lower(?))>0
+                ORDER BY r.issued_at DESC LIMIT 25""",(query,))]
+            response=jsonify(receipts=rows);response.headers['Cache-Control']='private, no-store';return response
         if not c.execute('SELECT 1 FROM students WHERE id=?',(owner,)).fetchone(): return error('학생을 찾을 수 없습니다.',404)
         response=jsonify(receipts=manual_receipt_rows(c,owner,True))
         response.headers['Cache-Control']='private, no-store'
@@ -2459,7 +2523,7 @@ def admin_issue_manual_receipt():
             if not account: return error('학생을 찾을 수 없습니다.',404)
             if action=='void':
                 ident=x.get('id')
-                if not isinstance(ident,str) or c.execute('UPDATE manual_payment_receipts SET voided_at=? WHERE id=? AND student_id=? AND voided_at IS NULL',(time.time(),ident,owner)).rowcount!=1:
+                if not isinstance(ident,str) or c.execute('UPDATE manual_payment_receipts SET voided_at=? WHERE id=? AND student_id=? AND order_id IS NULL AND voided_at IS NULL',(time.time(),ident,owner)).rowcount!=1:
                     return error('발행된 영수증을 찾을 수 없습니다.',404)
                 c.commit()
                 return jsonify(ok=True,receipts=manual_receipt_rows(c,owner,True))
@@ -2481,6 +2545,42 @@ def admin_issue_manual_receipt():
             c.commit()
             return jsonify(ok=True,id=ident,receipts=manual_receipt_rows(c,owner,True))
     except (ValueError,TypeError,OverflowError): return error('영수증 입력 내용을 확인해 주세요.')
+
+@app.post('/api/student/order-receipts')
+def student_order_receipt():
+    """Persist the first genuine payment receipt; previews and reprints reuse its data."""
+    try:
+        x=body(); ident=x.get('id')
+        if not isinstance(ident,str) or not ident or len(ident)>150: return error('주문을 확인해 주세요.')
+        with db() as c:
+            c.execute('BEGIN IMMEDIATE')
+            account=student(c)
+            if not account: return error('로그인해 주세요.',401)
+            row=c.execute("SELECT * FROM manual_payment_receipts WHERE order_id=? AND student_id=?",(ident,account['id'])).fetchone()
+            if not row:
+                order=c.execute("""SELECT p.*,a.paid_at,a.method AS payment_detail,a.live AS payment_live FROM pass_orders p
+                    LEFT JOIN accounting_payments a ON a.order_id=p.id WHERE p.id=? AND p.student_id=?""",(ident,account['id'])).fetchone()
+                if not order or order['status']!='paid' or order['amount']<=0 or order['payment_live']==0:
+                    return error('발행 가능한 영수증을 찾을 수 없습니다.',404)
+                if order['payment_live']!=1 and not (order['paymentKey'] or (order['payment_method']=='bank' and order['bank_reference'])):
+                    return error('실제 결제 확인이 필요합니다.',409)
+                stamp=now()
+                day=datetime.fromtimestamp(order['paid_at'] or order['created'],stamp.tzinfo).date().isoformat()
+                raw_method='Bank transfer' if order['payment_method']=='bank' else order['payment_detail']
+                method={'Card':'카드결제','Bank transfer':'계좌이체','Cash':'현금','Other':'기타','Virtual account':'가상계좌','Mobile phone':'휴대폰결제','Easy pay':'간편결제','카드':'카드결제','휴대폰':'휴대폰결제','간편결제':'간편결제'}.get(raw_method,raw_method or '결제수단 기록 없음')
+                item=('1원 결제 테스트 수강권 · 실제 수업 예약 불가' if order['amount']==1 else '영어 수업')+' '+str(order['duration'])+'분 × '+str(order['quantity'])+'회'
+                rid='PR-'+stamp.strftime('%Y%m%d')+'-'+secrets.token_hex(6).upper()
+                display=order['display_number'] or ('BES-'+ident[-12:].upper() if re.fullmatch(r'(?:bank|bundle)_[a-fA-F0-9]{32}',ident) else ident)
+                issuer=json.dumps([r for r in public_business_details() if r['label'] in ('상호명','사업자등록번호','전화번호','사업장 주소','이메일')]+[{'label':'카카오톡','value':'blissful_English'},{'label':'인스타그램','value':'@blissful_studio_190'}],ensure_ascii=False)
+                c.execute("""INSERT INTO manual_payment_receipts(id,student_id,buyer,paid_on,item,amount,method,issued_at,issuer,request_id,order_id,order_number)
+                    VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",(rid,account['id'],account['name'],day,item,order['amount'],method,stamp.timestamp(),issuer,'order-receipt:'+rid,ident,display))
+                row=c.execute('SELECT * FROM manual_payment_receipts WHERE id=?',(rid,)).fetchone()
+            receipt={k:row[k] for k in ('id','buyer','paid_on','item','amount','method','issued_at','issuer','voided_at','order_id','order_number')}
+            c.commit()
+        response=jsonify(receipt=receipt)
+        response.headers['Cache-Control']='private, no-store'
+        return response
+    except (ValueError,TypeError,OverflowError): return error('영수증 내용을 확인해 주세요.')
 
 @app.get('/api/student/bank-order/status')
 def student_bank_order_status():
@@ -3125,6 +3225,19 @@ def admin_accounting_close_month():
         return jsonify(ok=True,version=version)
     except (ValueError,TypeError) as exc: return error(str(exc),400)
 
+@app.get('/api/admin/accounting/student')
+def admin_student_accounting():
+    if not auth(): return error('Admin login required.',403)
+    owner=request.args.get('owner','')
+    with db(DB) as c:
+        if not c.execute('SELECT 1 FROM students WHERE id=?',(owner,)).fetchone(): return error('Student not found.',404)
+        c.execute('BEGIN')
+        report=accounting.snapshot(c,'0001-01-01','9999-12-31',now())
+        return jsonify(payments=[p for p in report['payments'] if p['student_id']==owner],
+            excluded_payments=[p for p in report['excluded_payments'] if p['student_id']==owner],
+            entries=[e for e in report['entries'] if e['student_id']==owner],
+            categories=report['categories'])
+
 @app.post('/api/admin/accounting/entry')
 def admin_accounting_entry():
     if not auth(): return error('Admin login required.',403)
@@ -3134,11 +3247,13 @@ def admin_accounting_entry():
             c.execute('BEGIN IMMEDIATE')
             if action=='void':
                 ident=accounting.field(x,'id',100,True)
-                if c.execute('UPDATE accounting_entries SET voided=? WHERE id=? AND voided IS NULL',(current.timestamp(),ident)).rowcount!=1: return error('Entry not found.',404)
-            elif action in ('adjust_payment','exclude_payment','restore_payment'):
+                if c.execute('UPDATE accounting_entries SET voided=?,void_reason=\'deleted\' WHERE id=? AND voided IS NULL',(current.timestamp(),ident)).rowcount!=1: return error('Entry not found.',404)
+            elif action in ('restore_entry','restore_payment'):
+                return error('Deleted transactions cannot be restored.',409)
+            elif action in ('adjust_payment','exclude_payment'):
                 ident=accounting.field(x,'id',150,True)
                 report=accounting.snapshot(c,'0001-01-01','9999-12-31',current)
-                p=next((p for p in report['payments']+report['excluded_payments'] if p['id']==ident),None)
+                p=next((p for p in report['payments'] if p['id']==ident),None)
                 if not p: return error('Payment entry not found.',404)
                 reason=accounting.field(x,'reason',500,False) or 'Teacher accounting adjustment'
                 if action=='adjust_payment':
@@ -3149,16 +3264,17 @@ def admin_accounting_entry():
                     if method not in accounting.METHODS: raise ValueError('Invalid payment method.')
                 else:
                     day=p['day']; amount=abs(p['amount']); method=p['method']
-                c.execute("INSERT INTO accounting_payment_adjustments(payment_id,action,day,amount,method,reason,created) VALUES(?,?,?,?,?,?,?)",(ident,{'adjust_payment':'edit','exclude_payment':'exclude','restore_payment':'restore'}[action],day,amount,method,reason,current.timestamp()))
-            elif action=='edit_refund':
+                c.execute("INSERT INTO accounting_payment_adjustments(payment_id,action,day,amount,method,reason,created) VALUES(?,?,?,?,?,?,?)",(ident,{'adjust_payment':'edit','exclude_payment':'exclude'}[action],day,amount,method,reason,current.timestamp()))
+            elif action in ('edit_refund','edit_entry'):
                 ident=accounting.field(x,'id',100,True)
-                prior=c.execute("SELECT * FROM accounting_entries WHERE id=? AND kind='refund' AND voided IS NULL",(ident,)).fetchone()
-                if not prior: return error('Refund entry not found.',404)
-                data=accounting.entry(dict(x,kind='refund'),current.date())
+                prior=c.execute("SELECT * FROM accounting_entries WHERE id=? AND voided IS NULL",(ident,)).fetchone()
+                if not prior or (action=='edit_refund' and prior['kind']!='refund'): return error('Entry not found.',404)
+                data=accounting.entry(dict(x,kind=prior['kind'],student_id=x.get('student_id',prior['student_id'])),current.date())
+                if data['student_id'] and not c.execute('SELECT 1 FROM students WHERE id=?',(data['student_id'],)).fetchone(): return error('Student not found.',404)
                 if not data['receipt'] and prior['receipt']:
                     for k in ('receipt','receipt_name','receipt_type'): data[k]=prior[k]
-                c.execute("UPDATE accounting_entries SET voided=? WHERE id=?",(current.timestamp(),ident))
-                accounting.insert(c,'acct_'+secrets.token_hex(16),data,current.timestamp())
+                c.execute("UPDATE accounting_entries SET voided=?,void_reason='superseded' WHERE id=?",(current.timestamp(),ident))
+                accounting.insert(c,'acct_'+secrets.token_hex(16),data,current.timestamp(),prior['template_id'])
             elif action=='repeat':
                 ident=accounting.field(x,'id',100,True)
                 r=c.execute("SELECT * FROM accounting_entries WHERE id=? AND kind='expense' AND recurring=1 AND voided IS NULL",(ident,)).fetchone()
@@ -3169,6 +3285,7 @@ def admin_accounting_entry():
                 accounting.insert(c,'acct_'+secrets.token_hex(16),data,current.timestamp(),ident)
             elif action=='add':
                 data=accounting.entry(x,current.date())
+                if data['student_id'] and not c.execute('SELECT 1 FROM students WHERE id=?',(data['student_id'],)).fetchone(): return error('Student not found.',404)
                 accounting.insert(c,'acct_'+secrets.token_hex(16),data,current.timestamp())
             else: return error('Invalid action.',400)
             c.commit()
@@ -3974,6 +4091,9 @@ def site_notice_rows(c, teacher, owner):
         rows.append(dict(id='qa:'+m['id'],title='새로운 수업 일지 질문' if teacher else 'Karen의 답변이 도착했어요',detail=((names[m['owner']]+' · ') if teacher else '')+(n.get('title') or 'Lesson notes'),created=m['created'],read=bool(m.get('teacher_read' if teacher else 'student_read')),target='note',note_id=n['id']))
     if not teacher:
         reads={r[0] for r in c.execute('SELECT event_key FROM site_notification_reads WHERE owner=?',(owner,))}
+        for doc in reader_library_expiring(c,owner,time.time()):
+            key='reader_expiry:'+doc['id']
+            rows.append(dict(id=key,title='Reader 문서 보관 기간 만료 예정',detail=doc['name']+' · '+datetime.fromtimestamp(doc['expires'],KST).date().isoformat()+' 만료 · 필요한 경우 미리 다운로드해 주세요.',created=doc['expires']-READER_WARNING_SECONDS,read=key in reads,target='reader',note_id=''))
         # In-site reminders are available even if external email/push is disabled.
         # Reviewed, cancelled and no-show lessons disappear from the actionable inbox.
         for b,ended in available_review_bookings(c,owner,now()):
@@ -4122,6 +4242,7 @@ def studio_workspace():
         a=student(c); teacher=auth()
         if not a and not teacher: return error('Sign in first.',401)
         excluded=('message','wait','daily_marketing','note_question','review_gift','lesson_material','customer_enquiry','direct_message','pdf_study')
+        excluded+=('mistake','teacher_enrollment_history')
         excluded+=('vocab','scrap','lesson_annotation') if teacher else ('teacher_lesson_note','learning_goal','teacher_profile_note','teacher_level_history')
         items=studio_read(c,owner=None if teacher else a['id'],exclude_kinds=excluded)
         expire(c)
@@ -4150,7 +4271,7 @@ def merge_private_student_records(c, source, target):
     # Keep both accounts' records, original IDs, dates, pass balances and visibility kinds.
     # Never replace the member's credentials or silently discard a conflicting record.
     tables = {
-        'pass_orders':'student_id', 'pass_adjustments':'student_id', 'manual_payment_receipts':'student_id',
+        'pass_orders':'student_id', 'pass_adjustments':'student_id', 'manual_payment_receipts':'student_id', 'accounting_entries':'student_id',
         'booking_events':'student_id', 'studio_items':'owner',
         'lesson_note_drafts':'owner', 'teacher_notice_events':'owner',
         'content_notification_events':'student_id', 'site_reminders':'owner',
@@ -4299,9 +4420,26 @@ def admin_student_enrollment_status():
     if not isinstance(ident,str) or not ident or not isinstance(status,str) or status not in ('active','inactive','withdrawn'):
         return error('Invalid student or enrollment status.')
     with db() as c:
-        result=c.execute('UPDATE students SET enrollment_status=? WHERE id=?',(status,ident))
-        if not result.rowcount: return error('Student not found.',404)
-    return jsonify(ok=True,enrollment_status=status)
+        c.execute('BEGIN IMMEDIATE')
+        row=c.execute('SELECT enrollment_status FROM students WHERE id=?',(ident,)).fetchone()
+        if not row: return error('Student not found.',404)
+        old=row['enrollment_status'] or 'active'
+        if 'expected_status' in x and x['expected_status']!=old: return error('Student status changed. Refresh first.',409)
+        if old!=status:
+            c.execute('UPDATE students SET enrollment_status=? WHERE id=?',(status,ident))
+            studio_save(c,'teacher_enrollment_history',ident,dict(previous=old,current=status))
+        c.commit()
+    return jsonify(ok=True,enrollment_status=status,previous_status=old)
+
+@app.get('/api/admin/activity-log')
+def admin_activity_log():
+    if not auth() or review_request() or session.get('review_scope'): return error('Teacher access required.',403)
+    with db() as c:
+        names=admin_student_display_names(c)
+        rows=[dict(created=r['created'],student=names.get(r['student_id'],'Former student'),action='Booking · '+r['action'],detail=(r['new_date'] or r['old_date'] or '')+' '+(r['new_start'] or r['old_start'] or '')) for r in c.execute("SELECT * FROM booking_events WHERE actor='admin' ORDER BY created DESC LIMIT 100")]
+        rows += [dict(created=r['created'],student=names.get(r['owner'],'Former student'),action='Enrollment status',detail=r['previous']+' → '+r['current']) for r in studio_read(c,'teacher_enrollment_history')[:100]]
+        rows += [dict(created=r['updated'],student=names.get(r['owner'],'Former student'),action='Lesson note draft',detail='Saved revision') for r in c.execute("SELECT owner,updated FROM lesson_note_drafts ORDER BY updated DESC LIMIT 100")]
+        response=jsonify(items=sorted(rows,key=lambda r:r['created'],reverse=True)[:100]);response.headers['Cache-Control']='private, no-store';return response
 
 @app.post('/api/admin/student-birth-date')
 def admin_student_birth_date():
@@ -4381,14 +4519,24 @@ def studio_action():
                 if clean: studio_save(c,'lesson_annotation',owner,{'note_id':note_id,'revision':revision,'marks':clean},old['id'] if old else None)
                 elif old: c.execute("DELETE FROM studio_items WHERE id=? AND owner=? AND kind='lesson_annotation'",(old['id'],owner))
             elif act=='vocab_add' and not teacher:
-                if c.execute("SELECT COUNT(*) FROM studio_items WHERE kind='vocab' AND owner=?",(owner,)).fetchone()[0]>=300: raise ValueError('최대 300개까지 저장할 수 있습니다.')
-                payload={'expression':studio_text(x,'expression',200),'meaning':studio_text(x,'meaning',1000)}
+                payload={'expression':studio_text(x,'expression',200),'meaning':studio_text(x,'meaning',1000,required=False)}
+                existing=studio_read(c,'vocab',owner)
+                if any(' '.join(r.get('expression','').casefold().split())==' '.join(payload['expression'].casefold().split()) and (r.get('meaning','')==payload['meaning'] or not payload['meaning']) for r in existing):
+                    c.commit();return jsonify(ok=True,already_saved=True)
+                if len(existing)>=300: raise ValueError('최대 300개까지 저장할 수 있습니다.')
                 if x.get('material_id'):
                     if a['guest_trial'] or review_request(): return error('Member sign-in required.',403)
                     mid=studio_text(x,'material_id',100)
                     if not c.execute("SELECT 1 FROM studio_items WHERE id=? AND kind='lesson_material' AND owner=?",(mid,owner)).fetchone(): return error('Material not found.',404)
                     payload['material_id']=mid
                 studio_save(c,'vocab',owner,payload)
+            elif act=='vocab_update' and not teacher:
+                ident=studio_text(x,'id',100)
+                row=c.execute("SELECT payload FROM studio_items WHERE id=? AND kind='vocab' AND owner=?",(ident,owner)).fetchone()
+                if not row: return error('Expression not found.',404)
+                payload=json.loads(row['payload'])
+                payload['meaning']=studio_text(x,'meaning',1000,required=False)
+                studio_save(c,'vocab',owner,payload,ident)
             elif act=='vocab_delete' and not teacher:
                 ident=studio_text(x,'id',100)
                 c.execute("DELETE FROM studio_items WHERE id=? AND owner=? AND kind='vocab'",(ident,owner))
@@ -5162,7 +5310,7 @@ def learning_materials():
             if not isinstance(owner,str) or not c.execute("SELECT 1 FROM students WHERE id=? AND substr(id,1,11)<>'trialguest_'",(owner,)).fetchone(): return error('Student not found.',404)
             if request.method=='POST':
                 if not teacher: return error('Teacher access required.',403)
-                title=studio_text(x,'title',160); text=studio_text(x,'text',12000,required=False)
+                title=studio_text(x,'title',160,required=False); text=studio_text(x,'text',12000,required=False)
                 rich=clean_rich(x.get('rich'))
                 attachment=studio_attachment(x)
                 c.execute('BEGIN IMMEDIATE')
@@ -5172,6 +5320,7 @@ def learning_materials():
                 if ident and not old: return error('Material not found.',404)
                 if attachment is None and not x.get('remove_attachment'): attachment=(old or {}).get('attachment')
                 if not (text or attachment or (rich and '<img ' in rich)): raise ValueError('Enter lesson content or an attachment.')
+                if not title: title=((old or {}).get('title') or (attachment or {}).get('name') or next((line.strip() for line in text.splitlines() if line.strip()),'Lesson material'))[:160]
                 lesson_id=studio_text(x,'lesson_id',100,required=False) if 'lesson_id' in x else (old or {}).get('lesson_id','')
                 lesson_date=''; lesson_start=''
                 if lesson_id:
@@ -5603,6 +5752,60 @@ def reserve_reader_document(owner):
         c.commit()
     return True
 
+def reader_library_owner():
+    if review_request() or session.get('review_scope'): return None
+    return 'teacher' if auth() else reader_student_id()
+
+@app.route('/api/admin/reader/policy',methods=['GET','POST'])
+def admin_reader_library_policy():
+    if not auth() or review_request() or session.get('review_scope'): return error('Teacher access required.',403)
+    with db() as c:
+        if request.method=='POST':
+            x=body(); student_limit=x.get('student_limit'); teacher_limit=x.get('teacher_limit')
+            if type(student_limit) is not int or type(teacher_limit) is not int or not 1<=student_limit<=100 or not 1<=teacher_limit<=500:
+                return error('학생 1–100개, 선생님 1–500개 범위로 설정해 주세요.')
+            c.execute('UPDATE reader_library_policy SET student_limit=?,teacher_limit=? WHERE id=1',(student_limit,teacher_limit)); c.commit()
+        response=jsonify(**reader_library_policy(c));response.headers['Cache-Control']='private, no-store';return response
+
+@app.route('/api/reader/library',methods=['GET','POST'])
+def reader_library():
+    owner=reader_library_owner()
+    if not owner: return error('Sign in first.',403)
+    try:
+        with db() as c:
+            c.execute('BEGIN IMMEDIATE')
+            stamp=time.time(); reader_library_prune(c,stamp)
+            if request.method=='GET':
+                rows=reader_library_list(c,owner)
+                limit=reader_library_limit(owner,c)
+                response=jsonify(items=rows,limit=limit,max_bytes=limit*READER_FILE_MAX,expiring=reader_library_expiring(c,owner,stamp))
+            else:
+                x=body(); ident=x.get('id'); action=x.get('action')
+                if not isinstance(ident,str) or len(ident)!=32: return error('Document not found.',404)
+                row=c.execute('SELECT * FROM reader_library WHERE owner=? AND id=?',(owner,ident)).fetchone()
+                if not row: return error('Document not found.',404)
+                if action=='open':
+                    c.execute('UPDATE reader_library SET accessed=? WHERE id=? AND owner=?',(stamp,ident,owner))
+                    response=jsonify(id=ident,name=row['name'],filename=row['filename'],data=base64.b64encode(row['raw']).decode('ascii'),pages=json.loads(row['pages']),position_page=row['position_page'],position_offset=row['position_offset'])
+                elif action=='delete':
+                    c.execute('DELETE FROM reader_library WHERE id=? AND owner=?',(ident,owner)); response=jsonify(ok=True)
+                elif action=='rename':
+                    name=x.get('name')
+                    if not isinstance(name,str) or not name.strip() or len(name)>255: raise ValueError('Enter a document name.')
+                    c.execute('UPDATE reader_library SET name=? WHERE id=? AND owner=?',(name.strip(),ident,owner)); response=jsonify(ok=True)
+                elif action=='favorite':
+                    if type(x.get('favorite')) is not bool: raise ValueError('Invalid favorite.')
+                    c.execute('UPDATE reader_library SET favorite=? WHERE id=? AND owner=?',(int(x['favorite']),ident,owner)); response=jsonify(ok=True)
+                elif action=='position':
+                    page,offset=x.get('page'),x.get('offset')
+                    if type(page) is not int or type(offset) is not int or not 0<=page<=500 or not 0<=offset<=6000: raise ValueError('Invalid reading position.')
+                    c.execute('UPDATE reader_library SET position_page=?,position_offset=?,accessed=? WHERE id=? AND owner=?',(page,offset,stamp,ident,owner)); response=jsonify(ok=True)
+                else: raise ValueError('Invalid action.')
+            c.commit()
+            response.headers['Cache-Control']='private, no-store'
+            return response
+    except (ValueError,TypeError) as exc: return error(str(exc),400)
+
 @app.post('/api/admin/reader/document')
 @app.post('/api/student/reader/document')
 def teacher_reader_upload():
@@ -5616,10 +5819,41 @@ def teacher_reader_upload():
         extension=Path(name).suffix.lower()
         if scan_page is not None and (type(scan_page) is not int or extension!='.pdf'): raise ValueError('Invalid scan page.')
         raw=base64.b64decode(data,validate=True)
-        if not raw or len(raw)>2*1024*1024 or extension not in ('.pdf','.docx','.txt'): raise ValueError('Choose a PDF, DOCX or TXT file of at most 2 MB.')
+        if not raw or len(raw)>READER_FILE_MAX or extension not in ('.pdf','.docx','.txt'): raise ValueError('Choose a PDF, DOCX or TXT file of at most 2 MB.')
+        save=x.get('save') is True
+        library_owner=owner if student_route else 'teacher'
+        digest=hashlib.sha256(raw).hexdigest()
+        ident=None
+        if save:
+            with db() as c:
+                reader_library_prune(c,time.time())
+                saved=c.execute('SELECT id,name,pages,position_page,position_offset FROM reader_library WHERE owner=? AND digest=?',(library_owner,digest)).fetchone()
+                if saved:
+                    cached=json.loads(saved['pages'])
+                    selected=cached if scan_page is None else [p for p in cached if p['page']==scan_page and p['text'].strip()]
+                    if selected:
+                        response=jsonify(pages=selected,id=saved['id'],name=saved['name'],position_page=saved['position_page'],position_offset=saved['position_offset']);response.headers['Cache-Control']='private, no-store';return response
+                elif scan_page is None and not reader_library_has_capacity(c,library_owner,len(raw)):
+                    return error('Saved documents limit reached. Delete an old document first.',409)
         if student_route and not reserve_reader_document(owner): return error('오늘의 문서 읽기 한도에 도달했습니다. 내일 다시 이용해 주세요.',429)
         pages=teacher_reader_document(raw,extension,scan_page)
-        response=jsonify(pages=pages);response.headers['Cache-Control']='private, no-store';return response
+        if save:
+            with db() as c:
+                c.execute('BEGIN IMMEDIATE')
+                if library_owner!='teacher' and not c.execute('SELECT 1 FROM students WHERE id=?',(library_owner,)).fetchone(): return error('Sign in first.',403)
+                reader_library_prune(c,time.time())
+                if scan_page is None:
+                    ident=reader_library_store(c,library_owner,Path(name).name,raw,pages,time.time())
+                else:
+                    existing=c.execute('SELECT id,pages FROM reader_library WHERE owner=? AND digest=?',(library_owner,digest)).fetchone()
+                    if existing and pages and pages[0]['text'].strip():
+                        prior=json.loads(existing['pages'])
+                        updated=[pages[0] if p['page']==scan_page else p for p in prior]
+                        if sum(len(p['text']) for p in updated)<=100000:
+                            c.execute('UPDATE reader_library SET pages=? WHERE id=? AND owner=?',(json.dumps(updated,ensure_ascii=False),existing['id'],library_owner))
+                            ident=existing['id']
+                c.commit()
+        response=jsonify(pages=pages,id=ident);response.headers['Cache-Control']='private, no-store';return response
     except (ValueError,TypeError,KeyError,UnicodeError,ET.ParseError) as exc:
         return error(str(exc) if isinstance(exc,ValueError) and not isinstance(exc,UnicodeError) else 'Unable to read this document.',400)
     except RuntimeError: return error('Document processing is busy or unavailable. Try again.',503)
@@ -6200,7 +6434,105 @@ def admin_database_restore_check():
 if os.environ.get('RENDER')=='true' and google_calendar_enabled():
     threading.Thread(target=calendar_retry_worker,name='calendar-retry',daemon=True).start()
 
-from studio_diary import register_diary
-register_diary(app, db, reader_student_id, now, teacher_allowed=auth)
+from studio_diary import register_diary, mistake_candidates
+
+def save_mistakes(c,owner,day,candidates,keys=None):
+    existing={r['key']:r for r in studio_read(c,'mistake',owner)}
+    chosen=([r for r in candidates if r['priority']][:2] if not keys else [r for r in candidates if r['key'] in keys])
+    saved=0
+    for r in chosen:
+        if r['key'] in existing: continue
+        if len(existing)>=300: break
+        payload=dict(r,source_day=day,review_stage=0,next_review=(now().date()+timedelta(days=1)).isoformat(),mastered=False)
+        ident=studio_save(c,'mistake',owner,payload)
+        existing[r['key']]=dict(payload,id=ident);saved+=1
+    return saved
+
+def save_important_mistakes(c,owner,day,original,corrected,feedback):
+    save_mistakes(c,owner,day,mistake_candidates(original,corrected,feedback))
+
+MISTAKE_REVIEW_INTERVALS=(1,3,7,14,30)
+def mistake_review_day(item):
+    return item.get('next_review') or item.get('source_day','')
+
+@app.get('/api/learning/overview')
+def learning_overview():
+    owner=reader_student_id()
+    if not owner: return error('Member sign-in required.',403)
+    current=now(); day=current.date().isoformat(); month=day[:7]
+    with db() as c:
+        tables={r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        topics=c.execute('SELECT topic FROM diary_topics WHERE day=?',(day,)).fetchone() if 'diary_topics' in tables else None
+        journals=[r['day'] for r in c.execute("SELECT day FROM private_diary WHERE owner=? AND day LIKE ? AND TRIM(original)<>''",(owner,month+'-%'))] if 'private_diary' in tables else []
+        lessons=list(c.execute("SELECT date,duration FROM bookings WHERE student_id=? AND status IN ('paid','demo') AND date LIKE ? AND (date<? OR (date=? AND end<=?))",(owner,month+'-%',day,day,current.strftime('%H:%M'))))
+        activities=list(c.execute("SELECT day,activity,COUNT(*) n FROM learning_garden WHERE owner=? AND day LIKE ? GROUP BY day,activity",(owner,month+'-%')))
+        notes=[note_display_metadata(c,r) for r in studio_read(c,'note',owner)]
+        recent_note=max(notes,key=lambda r:r.get('lesson_date',''),default=None)
+        homework=max((r for r in notes if r.get('hw_today')),key=lambda r:r.get('lesson_date',''),default=None)
+        materials=studio_read(c,'lesson_material',owner)
+        recent_material=max(materials,key=lambda r:r.get('updated',r['created']),default=None)
+        mistakes=studio_read(c,'mistake',owner)
+        vocab=c.execute("SELECT COUNT(*) FROM studio_items WHERE owner=? AND kind='vocab'",(owner,)).fetchone()[0]
+        docs=[r for r in reader_library_list(c,owner) if not r['expires'] or r['expires']>current.timestamp()]
+        latest=max(docs,key=lambda r:r['accessed'],default=None)
+        days=set(journals)|{r['date'] for r in lessons}|{r['day'] for r in activities}
+        response=jsonify(day=day,month=month,topic=topics['topic'] if topics else None,journal_done=day in journals,
+            homework={'text':homework['hw_today'],'date':homework.get('lesson_date','')} if homework else None,
+            latest_document={'name':latest['name'],'page':latest['position_page']+1} if latest else None,
+            recent_note={'booking':recent_note.get('booking'),'title':recent_note.get('title','Lesson Note'),'date':recent_note.get('lesson_date','')} if recent_note else None,
+            recent_material={'id':recent_material['id'],'title':recent_material.get('title','Lesson Material')} if recent_material else None,
+            expiring_count=len(reader_library_expiring(c,owner,current.timestamp())),
+            vocabulary=vocab,mistakes_due=sum(mistake_review_day(r)<=day for r in mistakes if not r.get('mastered')),
+            progress=dict(lessons=len(lessons),minutes=sum(r['duration'] or 0 for r in lessons),journals=len(journals),days=len(days),read=sum(r['n'] for r in activities if r['activity']=='read'),listen=sum(r['n'] for r in activities if r['activity']=='listen'),shadow=sum(r['n'] for r in activities if r['activity']=='shadow')))
+        response.headers['Cache-Control']='private, no-store';return response
+
+@app.route('/api/learning/mistakes',methods=['GET','POST'])
+def learning_mistakes():
+    owner=reader_student_id()
+    if not owner: return error('Member sign-in required.',403)
+    try:
+        with db() as c:
+            c.execute('BEGIN IMMEDIATE')
+            if request.method=='GET':
+                day=request.args.get('day','')
+                items=studio_read(c,'mistake',owner)
+                if not day: response=jsonify(items=[dict(r,next_review=mistake_review_day(r)) for r in items],limit=300,today=now().date().isoformat())
+                else:
+                    row=c.execute('SELECT original,corrected,feedback FROM private_diary WHERE owner=? AND day=?',(owner,day)).fetchone()
+                    candidates=mistake_candidates(row['original'],row['corrected'],row['feedback']) if row else []
+                    saved={r['key'] for r in items}
+                    response=jsonify(candidates=[dict(r,saved=r['key'] in saved) for r in candidates])
+            else:
+                x=body();action=x.get('action')
+                if action=='save':
+                    day=studio_text(x,'day',10); keys=x.get('keys',[])
+                    if not isinstance(keys,list) or len(keys)>8 or any(not isinstance(k,str) or len(k)!=64 for k in keys): raise ValueError('Invalid selection.')
+                    row=c.execute('SELECT original,corrected,feedback FROM private_diary WHERE owner=? AND day=?',(owner,day)).fetchone()
+                    if not row: return error('Correction not found.',404)
+                    candidates=mistake_candidates(row['original'],row['corrected'],row['feedback'])
+                    if any(k not in {r['key'] for r in candidates} for k in keys): return error('Correction changed. Reopen it.',409)
+                    count=save_mistakes(c,owner,day,candidates,keys); response=jsonify(saved=count)
+                elif action=='review':
+                    ident=studio_text(x,'id',100); remembered=x.get('remembered')
+                    if type(remembered) is not bool: raise ValueError('Invalid review.')
+                    row=c.execute("SELECT payload FROM studio_items WHERE id=? AND owner=? AND kind='mistake'",(ident,owner)).fetchone()
+                    if not row: return error('Review item not found.',404)
+                    item=json.loads(row['payload']); today=now().date(); stage=max(0,min(len(MISTAKE_REVIEW_INTERVALS),int(item.get('review_stage',0))))
+                    if item.get('mastered') or mistake_review_day(item)>today.isoformat(): return error('아직 복습 날짜가 되지 않았어요.',409)
+                    stage=min(stage+1,len(MISTAKE_REVIEW_INTERVALS)) if remembered else 0
+                    item.update(review_stage=stage,mastered=stage==len(MISTAKE_REVIEW_INTERVALS),last_review=today.isoformat(),next_review=(today+timedelta(days=MISTAKE_REVIEW_INTERVALS[min(stage,len(MISTAKE_REVIEW_INTERVALS)-1)] if remembered else 1)).isoformat())
+                    studio_save(c,'mistake',owner,item,ident);response=jsonify(ok=True)
+                elif action=='delete':
+                    ident=studio_text(x,'id',100)
+                    c.execute("DELETE FROM studio_items WHERE id=? AND owner=? AND kind='mistake'",(ident,owner));response=jsonify(ok=True)
+                else: raise ValueError('Invalid action.')
+            c.commit()
+            response.headers['Cache-Control']='private, no-store'
+            return response
+    except (ValueError,TypeError): return error('복습 항목을 확인해 주세요.',400)
+
+register_diary(app, db, reader_student_id, now, teacher_allowed=auth,
+               teacher_display_name=lambda c: teacher_identity(c)['username'],
+               save_important_mistakes=save_important_mistakes)
 
 if __name__=='__main__': app.run(host='127.0.0.1',port=int(os.environ.get('PORT','5000')),debug=False)

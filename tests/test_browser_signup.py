@@ -164,6 +164,32 @@ class BrowserSignup(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_transaction_headers_share_transparent_layout(self):
+        import re
+        from studio_page import load_studio_page
+        styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',load_studio_page()))
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                page=browser.new_page()
+                page.set_content(styles+"""
+                    <main class="wrap">
+                      <section id="cart" class="payment-flow"><div class="hero payment-page-heading"><div><h1>장바구니</h1></div><div class="checkout-actions cart-action-dock"><button class="primary">구매하기</button></div></div><div class="card checkout-card">상품</div></section>
+                      <section id="checkout" class="payment-flow"><div class="hero payment-page-heading"><div><h1>주문서</h1></div><div class="checkout-actions checkout-action-dock"><button class="primary">결제하기</button></div></div><div class="checkout-grid"><div class="card checkout-card checkout-product">상품</div><div class="card checkout-card checkout-payment">결제</div></div></section>
+                      <section id="passes" class="payment-flow"><div class="pass-purchase-layout"><div class="hero payment-page-heading pass-purchase-heading"><div><h1>수강권 충전</h1></div></div><div class="card checkout-card" id="passPurchaseCard">수강권</div></div></section>
+                    </main>
+                """)
+                for width in (320,390,1366):
+                    page.set_viewport_size({'width':width,'height':800})
+                    for ident in ('cart','checkout','passes'):
+                        title=page.locator('#'+ident+' .payment-page-heading')
+                        self.assertEqual(title.evaluate('e=>getComputedStyle(e).backgroundColor'),'rgba(0, 0, 0, 0)',ident)
+                        self.assertEqual(title.evaluate('e=>getComputedStyle(e).position'),'static',ident)
+                        self.assertEqual(title.locator('h1').evaluate('e=>getComputedStyle(e).fontSize'),'28px' if width<=700 else '36px',ident)
+                        self.assertLessEqual(page.locator('#'+ident).evaluate('e=>e.scrollWidth-e.clientWidth'),1,ident)
+            finally:
+                browser.close()
+
     def test_sitewide_page_title_typography(self):
         import re
         from studio_page import load_studio_page
@@ -576,7 +602,7 @@ class BrowserSignup(unittest.TestCase):
                     window.student={id:1,name:'테스트 학생',english_first_name:'Test',english_last_name:'Student'};
                     window.admin=false;window.config={business:[{label:'상호명',value:'Example Studio'},{label:'사업자등록번호',value:'000-00-00000'}]};
                     window.passOrders=[{id:'example-order',status:'paid',payment_live:1,amount:190000,duration:50,quantity:4,payment_method:'bank',created:1797292800}];
-                    window.fmt=n=>'₩'+n.toLocaleString('en-US');window.today=()=> '2026-12-15';
+                    window.local=true;window.fmt=n=>'₩'+n.toLocaleString('en-US');window.today=()=> '2026-12-15';
                 }""")
                 page.add_script_tag(content=receipt)
                 page.evaluate("viewOrderReceipt('example-order')")

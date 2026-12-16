@@ -60,7 +60,32 @@ def diary_provider_diagnostics(app, exc):
     return provider_code, provider_type, provider_reason, numeric_headers
 
 
-def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
+TEACHER_DIARY_OWNER = '__studio_teacher_private_diary__'
+
+def mistake_candidates(original, corrected, feedback):
+    """Only accept concrete before/after phrases from the saved correction."""
+    norm=lambda s:' '.join(str(s).casefold().split())
+    out=[]; seen=set()
+    for block in re.split(r'\n\s*\n',feedback.strip()):
+        lines=block.strip().splitlines()
+        if not lines or '→' not in lines[0]: continue
+        line=lines[0].strip()
+        priority=line.startswith('[필수 교정]')
+        line=re.sub(r'^\[(?:필수 교정|표현 제안)\]\s*','',line)
+        before,after=(p.strip().strip('"“”') for p in line.split('→',1))
+        if not before or not after or len(before)>500 or len(after)>500 or norm(before)==norm(after): continue
+        if norm(before) not in norm(original) or norm(after) not in norm(corrected): continue
+        key=hashlib.sha256((norm(before)+'\0'+norm(after)).encode()).hexdigest()
+        if key in seen: continue
+        seen.add(key)
+        out.append(dict(key=key,before=before,after=after,explanation='\n'.join(lines[1:])[:1000],priority=priority))
+        if len(out)>=8: break
+    return out
+
+def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teacher_display_name=lambda c: 'Blissful', save_important_mistakes=lambda c,owner,day,original,corrected,feedback: None):
+    def diary_owner():
+        return TEACHER_DIARY_OWNER if teacher_allowed() else member_id()
+
     def reply(status=200, **data):
         r = jsonify(**data)
         r.headers['Cache-Control'] = 'private, no-store'
@@ -293,7 +318,7 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
 
     @app.get('/api/student/diary/image')
     def student_image():
-        owner=member_id()
+        owner=diary_owner()
         day=request.args.get('day','')
         if not owner or not valid_day(day) or day>now().date().isoformat():
             return reply(404,error='이미지가 없습니다.')
@@ -366,7 +391,7 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
 
     @app.get('/api/student/diary/topic')
     def student_diary_topic():
-        if not member_id():
+        if not diary_owner():
             return reply(403,error='회원 로그인 후 이용해 주세요.')
         today=now().date().isoformat()
         day=request.args.get('day',today)
@@ -397,6 +422,7 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
                 labels[owner]=' '.join(x for x in (first,last) if x)
             else:
                 labels[owner]=' '.join(x for x in (first,middle,last) if x)
+        labels[TEACHER_DIARY_OWNER]=teacher_display_name(c)
         return labels
 
     def post_key(owner, day):
@@ -405,16 +431,16 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
     def visible_post(c, key, member):
         rows=c.execute("""SELECT d.owner,d.day,s.visibility FROM private_diary d
             JOIN diary_sharing s ON d.owner=s.owner AND d.day=s.day
-            JOIN students u ON u.id=d.owner
-            WHERE d.day<=? AND length(trim(d.original))>0
+            LEFT JOIN students u ON u.id=d.owner
+            WHERE (u.id IS NOT NULL OR d.owner=?) AND d.day<=? AND length(trim(d.original))>0
             AND s.visibility='public'""",
-            (now().date().isoformat(),))
+            (TEACHER_DIARY_OWNER,now().date().isoformat()))
         return next((r for r in rows if post_key(r['owner'],r['day'])==key),None)
 
     @app.route('/api/diary/community/comments',methods=['GET','POST'])
     def diary_comments():
-        author=member_id()
         teacher=teacher_allowed()
+        author=diary_owner()
         data=request.get_json(silent=True) if request.method=='POST' else request.args
         if data is None or not hasattr(data,'get'):
             return reply(400,error='잘못된 요청입니다.')
@@ -486,18 +512,18 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
         day=request.args.get('day','')
         if day and (not valid_day(day) or day>today):
             return reply(400,error='날짜를 확인해 주세요.')
-        member=bool(member_id())
+        member=bool(diary_owner())
         with db() as c:
             schema(c)
             rows=c.execute("""SELECT d.owner,d.day,CASE WHEN length(trim(d.corrected))>0 THEN d.corrected ELSE d.original END AS corrected,s.visibility,s.shared_at,COALESCE(NULLIF(dt.title,''),t.topic) AS topic_title
                 FROM diary_sharing s JOIN private_diary d ON d.owner=s.owner AND d.day=s.day
-                JOIN students u ON u.id=s.owner
+                LEFT JOIN students u ON u.id=s.owner
                 LEFT JOIN diary_topics t ON t.day=d.day
                 LEFT JOIN diary_titles dt ON dt.owner=d.owner AND dt.day=d.day
-                WHERE d.day<=? AND (?='' OR d.day=?) AND length(trim(d.original))>0
+                WHERE (u.id IS NOT NULL OR d.owner=?) AND d.day<=? AND (?='' OR d.day=?) AND length(trim(d.original))>0
                 AND s.visibility='public'
                 ORDER BY s.shared_at DESC,d.day DESC,s.owner LIMIT 21 OFFSET ?""",
-                (today,day,day,(int(page)-1)*20)).fetchall()
+                (TEACHER_DIARY_OWNER,today,day,day,(int(page)-1)*20)).fetchall()
             labels=diary_display_names(c)
             items=[]
             for row in rows[:20]:
@@ -656,7 +682,7 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
 
     @app.route('/api/student/diary/recordings',methods=['GET','POST'])
     def diary_recordings():
-        owner=member_id()
+        owner=diary_owner()
         if not owner:
             return reply(403,error='회원 로그인 후 이용해 주세요.')
         data=request.get_json(silent=True) if request.method=='POST' else request.args
@@ -706,7 +732,7 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
 
     @app.get('/api/student/diary/recordings/audio')
     def diary_recording_audio():
-        owner=member_id()
+        owner=diary_owner()
         if not owner:
             return reply(403,error='회원 로그인 후 이용해 주세요.')
         with db() as c:
@@ -718,7 +744,7 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
 
     @app.route('/api/student/diary', methods=['GET', 'POST'])
     def private_diary():
-        owner = member_id()
+        owner = diary_owner()
         if not owner:
             return reply(403, error='회원 로그인 후 이용해 주세요.')
         today = now().date().isoformat()
@@ -755,7 +781,7 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
                     items.append(item)
                 return reply(items=items, today=today, ai_enabled=ai_enabled())
             c.execute('BEGIN IMMEDIATE')
-            if not c.execute('SELECT 1 FROM students WHERE id=?', (owner,)).fetchone():
+            if owner!=TEACHER_DIARY_OWNER and not c.execute('SELECT 1 FROM students WHERE id=?', (owner,)).fetchone():
                 return reply(403, error='회원 로그인 후 이용해 주세요.')
             if action == 'delete':
                 c.execute('DELETE FROM diary_sharing WHERE owner=? AND day=?',(owner,day))
@@ -764,7 +790,8 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
                 return reply(ok=True)
             if action == 'publish':
                 visibility=data.get('visibility')
-                if visibility not in ('private','teacher_only','public'):
+                allowed_visibility=('private','public') if owner==TEACHER_DIARY_OWNER else ('private','teacher_only','public')
+                if visibility not in allowed_visibility:
                     return reply(400,error='공개 범위를 확인해 주세요.')
                 entry=c.execute('SELECT original,corrected,updated FROM private_diary WHERE owner=? AND day=?',(owner,day)).fetchone()
                 if not entry:
@@ -884,9 +911,9 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
                     'one-to-one English teacher speaking to an adult beginner. Use everyday Korean '
                     'and short sentences; avoid jargon such as uncountable noun, tense agreement, '
                     'or transitive verb unless immediately explained in plain words. '
-                    'Choose up to four useful changes, prioritizing errors and reusable phrases. '
+                    'Choose up to four useful changes, prioritizing actual grammar and word-choice errors. Mark at most two substantial, recurring or meaning-changing errors as [필수 교정]. Mark optional stylistic changes as [표현 제안]. Never mark valid English as an error. '
                     'For each, use this plain-text format with blank lines between items: '
-                    'original phrase → corrected phrase, newline, why the change helps in simple '
+                    'Start the first line with [필수 교정] or [표현 제안], followed by the exact original phrase → exact corrected phrase, newline, why the change helps in simple '
                     'Korean, newline, a short new English example with its natural Korean meaning. '
                     'Explain the actual difference in meaning or usage, not just that it is more '
                     'natural. Distinguish necessary corrections from optional stylistic alternatives; '
@@ -972,6 +999,8 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
             if result.rowcount!=1:
                 return reply(409,error='일기가 변경되었습니다. 다시 시도해 주세요.')
             remember_correction(c,owner,day,original,corrected,feedback)
+            if owner!=TEACHER_DIARY_OWNER:
+                save_important_mistakes(c,owner,day,original,corrected,feedback)
             c.execute('UPDATE diary_sharing SET shared_at=? WHERE owner=? AND day=?',
                       (now().isoformat(),owner,day))
             c.commit()

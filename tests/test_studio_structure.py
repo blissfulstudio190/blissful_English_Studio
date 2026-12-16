@@ -189,8 +189,14 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('위 금액을 정히 영수하였습니다.',receipt)
         self.assertIn('receiptDisplayNumber(r)',receipt)
         self.assertIn('Payment Receipt',receipt)
-        self.assertIn('/static/top-banner.webp',receipt)
-        self.assertIn('총 결제금액',receipt)
+        shared = page.split('function initReceiptBody(',1)[1].split('function buildOrderReceipt(',1)[0]
+        manual = page.split('function buildManualReceipt(',1)[1].split('async function downloadReceiptPDF(',1)[0]
+        self.assertIn('initReceiptBody(el,',receipt)
+        self.assertIn('initReceiptBody(el,',manual)
+        self.assertIn('appendReceiptField(el,label,value)',receipt)
+        self.assertIn('appendReceiptField(el,label,value)',manual)
+        self.assertIn('/static/top-banner.webp',shared)
+        self.assertIn('총 결제금액',shared)
         self.assertIn("r.duration+'분 × '+r.quantity+'회'",receipt)
         self.assertIn('사업장 주소',issuer)
         for unnecessary in ('구매자 이메일','휴대폰 번호','회당 수강료','총 수업 시간','수강권 총액'):
