@@ -25,3 +25,6 @@
 
 ### Scoped accounting reads
 Student transaction history reuses the management ledger projection, filters orders, adjustments and manual entries in SQL, and skips lesson and recurring expense aggregates. Preserve the existing endpoint response and financial rules.
+
+### Shared reading preferences
+Teacher session bootstrap and the private speech-voice endpoint reuse one preference lookup. Reader and Shadowing retain their existing shared playback and voice controls; the unused inline-dock no-op and its call sites are removed.

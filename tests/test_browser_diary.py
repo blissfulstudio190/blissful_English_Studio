@@ -310,20 +310,25 @@ class BrowserDiary(unittest.TestCase):
                 page=browser.new_page()
                 page.set_content('<select id="voice"></select>')
                 learning=(ROOT/'frontend/js/learning-tools.js').read_text()
-                code=learning[learning.index('const AZURE_ENGLISH_VOICES='):learning.index('function renderProfileVoice(')]
+                code=learning[learning.index('const AZURE_ENGLISH_VOICES='):learning.index('function createProfileVoiceSettings(')]
                 page.add_script_tag(content="""
                     let student={speech_voice:'device:google'},admin=false,config={};
                     function make(tag,cls='',text=''){const e=document.createElement(tag);e.textContent=text;return e}
-                    Object.defineProperty(window.speechSynthesis,'getVoices',{value:()=>[
+                    const testVoices=[
                         {name:'Microsoft David Desktop',lang:'en-US',voiceURI:'david'},
                         {name:'Microsoft Zira Desktop',lang:'en-US',voiceURI:'zira'},
                         {name:'Microsoft Jenny Online (Natural)',lang:'en-US',voiceURI:'jenny'},
-                        {name:'Google UK English Female',lang:'en-GB',voiceURI:'google-uk'}
-                    ]});
+                        {name:'Google UK English Female',lang:'en-GB',voiceURI:'google-uk'},
+                        {name:'Google US English',lang:'en-US',voiceURI:'google-us'}
+                    ];
+                    Object.defineProperty(window.speechSynthesis,'getVoices',{value:()=>testVoices});
                 """+code)
                 result=page.evaluate("""()=>{const el=document.querySelector('#voice');fillStudyVoices(el);return {choice:el.value,actual:preferredDeviceVoice(el.value).voiceURI,values:[...el.options].map(o=>o.value),microsoft:preferredDeviceVoice('device:microsoft').voiceURI}}""")
                 self.assertEqual(result['choice'],'device:google')
-                self.assertEqual(result['actual'],'google-uk')
+                self.assertEqual(result['actual'],'google-us')
+                self.assertIn('device:microsoft',result['values'])
+                self.assertEqual(page.evaluate("()=>{testVoices.pop();return preferredDeviceVoice('device:google').voiceURI}"),'google-uk')
+                self.assertEqual(page.evaluate("()=>{admin=true;student=null;teacherSpeechVoice='device:microsoft';return defaultReadingVoice()}"),'device:microsoft')
                 self.assertEqual(result['microsoft'],'jenny')
                 self.assertIn('jenny',result['values'])
                 self.assertNotIn('david',result['values'])

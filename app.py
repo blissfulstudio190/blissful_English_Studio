@@ -1501,8 +1501,7 @@ def studio_session_snapshot():
     if not session.get('student_id'):
         if auth():
             with db(timeout=3) as c:
-                row=c.execute('SELECT speech_voice FROM teacher_identity WHERE id=1').fetchone()
-                return {'student':None,'teacher':True,'teacher_speech_voice':row['speech_voice'] if row else 'device:google'}
+                return {'student':None,'teacher':True,'teacher_speech_voice':teacher_reading_voice(c)}
         return {'student':None,'teacher':False}
     with db(timeout=3) as c:
         r=student(c)
@@ -5701,6 +5700,10 @@ def tts_audio_timed(text,options):
         duration=w.getnframes()/24000
     return raw,[w for w in tts_word_positions(text,events,plain) if w['time']<=duration]
 
+def teacher_reading_voice(c):
+    row=c.execute('SELECT speech_voice FROM teacher_identity WHERE id=1').fetchone()
+    return row['speech_voice'] if row else 'device:google'
+
 def valid_reading_voice(choice):
     return isinstance(choice,str) and choice in ((set(TTS_VOICES)-{'ana'})|{'device:google','device:microsoft'})
 
@@ -5712,8 +5715,7 @@ def admin_speech_voice():
             choice=body().get('voice')
             if not valid_reading_voice(choice): return error('Invalid voice.',400)
             c.execute('UPDATE teacher_identity SET speech_voice=? WHERE id=1',(choice,))
-        row=c.execute('SELECT speech_voice FROM teacher_identity WHERE id=1').fetchone()
-        response=jsonify(voice=row['speech_voice'] if row else 'device:google')
+        response=jsonify(voice=teacher_reading_voice(c))
         response.headers['Cache-Control']='private, no-store'
         return response
 

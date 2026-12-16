@@ -50,6 +50,34 @@ class LaunchReadiness(unittest.TestCase):
     def post(self, client, path, data):
         return client.post(path, json=data, headers={'X-Booking-Request':'1'})
 
+    def test_teacher_reading_voice_is_private_and_persistent(self):
+        s=self.studio
+        teacher=self.teacher()
+        member=self.member()
+        guest=s.app.test_client()
+        path='/api/admin/speech-voice'
+        for client in (member,guest):
+            self.assertEqual(client.get(path).status_code,403)
+            self.assertEqual(self.post(client,path,{'voice':'device:microsoft'}).status_code,403)
+        with s.db() as c:
+            original=s.teacher_reading_voice(c)
+        try:
+            self.assertEqual(self.post(teacher,path,{'voice':'invalid'}).status_code,400)
+            response=self.post(teacher,path,{'voice':'device:microsoft'})
+            self.assertEqual(response.status_code,200)
+            self.assertEqual(response.get_json()['voice'],'device:microsoft')
+            self.assertIn('no-store',response.headers['Cache-Control'])
+            self.assertEqual(self.teacher().get(path).get_json()['voice'],'device:microsoft')
+            with s.app.test_request_context():
+                self.assertNotIn('teacher_speech_voice',s.studio_session_snapshot())
+            with s.app.test_request_context():
+                from flask import session
+                session['teacher']=True
+                self.assertEqual(s.studio_session_snapshot()['teacher_speech_voice'],'device:microsoft')
+        finally:
+            with s.db() as c:
+                c.execute('UPDATE teacher_identity SET speech_voice=? WHERE id=1',(original,))
+
     def test_reader_policy_overview_privacy_and_review_schedule(self):
         from studio_documents import reader_library_store
         s=self.studio
