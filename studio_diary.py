@@ -60,7 +60,12 @@ def diary_provider_diagnostics(app, exc):
     return provider_code, provider_type, provider_reason, numeric_headers
 
 
+TEACHER_DIARY_OWNER = '__studio_teacher_private_diary__'
+
 def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
+    def diary_owner():
+        return TEACHER_DIARY_OWNER if teacher_allowed() else member_id()
+
     def reply(status=200, **data):
         r = jsonify(**data)
         r.headers['Cache-Control'] = 'private, no-store'
@@ -293,7 +298,7 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
 
     @app.get('/api/student/diary/image')
     def student_image():
-        owner=member_id()
+        owner=diary_owner()
         day=request.args.get('day','')
         if not owner or not valid_day(day) or day>now().date().isoformat():
             return reply(404,error='이미지가 없습니다.')
@@ -366,7 +371,7 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
 
     @app.get('/api/student/diary/topic')
     def student_diary_topic():
-        if not member_id():
+        if not diary_owner():
             return reply(403,error='회원 로그인 후 이용해 주세요.')
         today=now().date().isoformat()
         day=request.args.get('day',today)
@@ -656,7 +661,7 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
 
     @app.route('/api/student/diary/recordings',methods=['GET','POST'])
     def diary_recordings():
-        owner=member_id()
+        owner=diary_owner()
         if not owner:
             return reply(403,error='회원 로그인 후 이용해 주세요.')
         data=request.get_json(silent=True) if request.method=='POST' else request.args
@@ -706,7 +711,7 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
 
     @app.get('/api/student/diary/recordings/audio')
     def diary_recording_audio():
-        owner=member_id()
+        owner=diary_owner()
         if not owner:
             return reply(403,error='회원 로그인 후 이용해 주세요.')
         with db() as c:
@@ -718,7 +723,7 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
 
     @app.route('/api/student/diary', methods=['GET', 'POST'])
     def private_diary():
-        owner = member_id()
+        owner = diary_owner()
         if not owner:
             return reply(403, error='회원 로그인 후 이용해 주세요.')
         today = now().date().isoformat()
@@ -755,7 +760,7 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
                     items.append(item)
                 return reply(items=items, today=today, ai_enabled=ai_enabled())
             c.execute('BEGIN IMMEDIATE')
-            if not c.execute('SELECT 1 FROM students WHERE id=?', (owner,)).fetchone():
+            if owner!=TEACHER_DIARY_OWNER and not c.execute('SELECT 1 FROM students WHERE id=?', (owner,)).fetchone():
                 return reply(403, error='회원 로그인 후 이용해 주세요.')
             if action == 'delete':
                 c.execute('DELETE FROM diary_sharing WHERE owner=? AND day=?',(owner,day))
@@ -764,6 +769,8 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
                 return reply(ok=True)
             if action == 'publish':
                 visibility=data.get('visibility')
+                if owner==TEACHER_DIARY_OWNER and visibility!='private':
+                    return reply(403,error='선생님 개인 일기는 비공개로 보관됩니다.')
                 if visibility not in ('private','teacher_only','public'):
                     return reply(400,error='공개 범위를 확인해 주세요.')
                 entry=c.execute('SELECT original,corrected,updated FROM private_diary WHERE owner=? AND day=?',(owner,day)).fetchone()

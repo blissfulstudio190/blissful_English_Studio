@@ -12,7 +12,10 @@
   const label=document.createElement('span');label.textContent="Today's Blessing";entry.replaceChildren(art,label);
   journeyTab.after(entry);
  }else reader.after(entry);
- const eligible=()=>!local&&qaIdentity().startsWith('student:')&&!student?.guest_trial&&!config.review;
+ const isTeacher=()=>qaIdentity()==='teacher';
+ const eligible=()=>!local&&(isTeacher()||qaIdentity().startsWith('student:'))&&!student?.guest_trial&&!config.review;
+ const returnLabel=()=>isTeacher()?'Teacher calendar로 돌아가기':'My Learning으로 돌아가기';
+ const teacherEntry=document.getElementById('teacherJournalNav');if(teacherEntry)teacherEntry.onclick=()=>{if(isTeacher()&&eligible())view('studentJournalPage')};
  // Version the notice and isolate consent by the signed-in account.
  const JOURNAL_MAX_CHARS=2000;
  const aiConsentKey=()=> 'ai_journal_openai_consent_v1:'+encodeURIComponent(qaIdentity());
@@ -29,10 +32,10 @@
  function activePage(){return currentStudioView==='studentJournalPage'&&!dialog.classList.contains('hidden')}
  function current(e){return e===epoch&&activePage()&&eligible()&&identity===qaIdentity()}
  async function call(data){return studioJsonRequest('student/diary',data,undefined,{noStore:true,failureMessage:'일기를 불러오지 못했습니다.'})}
- function sync(){const valid=eligible();entry.hidden=!valid;entry.classList.toggle('hidden',!valid);if(journeyTab&&lessonTabs)lessonTabs.classList.toggle('has-blessing-shortcut',valid);if(identity&&(!valid||identity!==qaIdentity()||!activePage())){clear();identity='';dialog.classList.add('hidden')}}
+ function sync(){const valid=eligible();entry.hidden=!valid||isTeacher();entry.classList.toggle('hidden',!valid||isTeacher());if(journeyTab&&lessonTabs)lessonTabs.classList.toggle('has-blessing-shortcut',valid&&!isTeacher());if(identity&&(!valid||identity!==qaIdentity()||!activePage())){clear();identity='';dialog.classList.add('hidden')}}
  const observer=new MutationObserver(sync);observer.observe(reader,{attributes:true,attributeFilter:['hidden','class']});
  const learning=document.getElementById('myLessons');if(learning)observer.observe(learning,{attributes:true,attributeFilter:['class','hidden']});
- function closePage(){view('myLessons')}
+ function closePage(){view(isTeacher()?'teacher':'myLessons')}
  let leaving=false,allowLeave=false;
  function beforeLeave(next,cancel){
   if(allowLeave||!identity||!eligible()||identity!==qaIdentity()||!leaveEditor)return false;
@@ -42,7 +45,7 @@
   return true;
  }
  window.addEventListener('beforeunload',e=>{if(dirty&&activePage()){e.preventDefault();e.returnValue=''}});
- async function openPage(pane='diary'){if(!eligible()||!activePage()||identity===qaIdentity())return;clear();identity=qaIdentity();const e=epoch;dialog.append(node('p','불러오는 중…'));try{const data=await call();if(!current(e))return;items=data.items;today=data.today;enabled=data.ai_enabled;if(pane==='archive')journal();else editor(today)}catch(err){if(current(e)){dialog.replaceChildren(node('p',err.message),b('다시 시도',()=>{identity='';openPage(pane)}),b('My Learning으로 돌아가기',closePage))}}}
+ async function openPage(pane='diary'){if(!eligible()||!activePage()||identity===qaIdentity())return;clear();identity=qaIdentity();const e=epoch;dialog.append(node('p','불러오는 중…'));try{const data=await call();if(!current(e))return;items=data.items;today=data.today;enabled=data.ai_enabled;if(pane==='archive')journal();else editor(today)}catch(err){if(current(e)){dialog.replaceChildren(node('p',err.message),b('다시 시도',()=>{identity='';openPage(pane)}),b(returnLabel(),closePage))}}}
  window.studentJournal={open:openPage,sync,beforeLeave,close(){clear();identity='';dialog.classList.add('hidden')}};
  entry.onclick=()=>{if(eligible())view('studentJournalPage')};
  function appendPicture(parent,src,alt='첨부 사진'){
@@ -117,7 +120,7 @@
  }
  function journal(){
   stop();const e=++epoch;dirty=false;dialog.replaceChildren();
-  const heading=node('div','','journal-heading');heading.append(node('h2','Counting My Blessings...'));const headingActions=node('div','','journal-heading-actions');headingActions.append(b('My Learning으로 돌아가기',()=>closePage()));heading.append(headingActions);dialog.append(blessingTabs('archive',next=>next()),heading);
+  const heading=node('div','','journal-heading');heading.append(node('h2','Counting My Blessings...'));const headingActions=node('div','','journal-heading-actions');headingActions.append(b(returnLabel(),()=>closePage()));heading.append(headingActions);dialog.append(blessingTabs('archive',next=>next()),heading);
   const month=node('select');month.setAttribute('aria-label','일기 작성 연월');const all=node('option','전체 기간');all.value='';month.append(all);
   for(const m of [...new Set(items.map(x=>x.day.slice(0,7)))].sort().reverse()){const o=node('option',new Intl.DateTimeFormat('ko-KR',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(m+'-01T00:00:00Z')));o.value=m;month.append(o)}
   const list=node('div','','journal-list'),pager=node('div','','board-actions');month.classList.add('journal-month-filter');headingActions.prepend(month);const search=node('input'),bottomSearch=node('input'),bottomBar=node('div','','journal-bottom-bar');
@@ -161,7 +164,7 @@
  function editor(day){
   stop();const e=++epoch;dirty=false;dialog.replaceChildren();
   let row=items.find(x=>x.day===day);
-  const header=node('div','','month');header.append(node('h2','My Journal'),b('My Learning으로 돌아가기',closePage));dialog.append(blessingTabs('diary',next=>leave(next)),header);
+  const header=node('div','','month');header.append(node('h2','My Journal'),b(returnLabel(),closePage));dialog.append(blessingTabs('diary',next=>leave(next)),header);
   const date=node('input');date.type='date';date.max=today;date.value=day;date.setAttribute('aria-label','일기 날짜');
   const archive=node('select');archive.setAttribute('aria-label','저장된 일기');const placeholder=node('option','저장된 일기 선택');placeholder.value='';archive.append(placeholder);for(const item of items){const o=node('option',item.day);o.value=item.day;archive.append(o)}archive.value=row?day:'';
   function select(d){if(!d)return;leave(()=>editor(d)).then(ok=>{if(!ok&&current(e)){date.value=day;archive.value=row?day:''}})}
@@ -173,7 +176,7 @@
   }).catch(()=>{if(current(e))topicBox.replaceChildren(node('p','주제를 불러오지 못했어요. 자유롭게 일기를 작성해 주세요.','tiny'))});
   const titleField=node('input');titleField.type='text';titleField.maxLength=200;titleField.value=row?.custom_title||'';titleField.placeholder=row?.topic_title||'제목을 입력해 주세요';titleField.setAttribute('aria-label','Title (Topic)');const titleLabel=node('label','Title (Topic)','diary-title-field');titleLabel.append(titleField);
   const input=node('textarea');input.rows=4;input.maxLength=JOURNAL_MAX_CHARS;input.value=row?.original||'';input.placeholder='';input.setAttribute('aria-label','영어 일기');
-  const visibility=node('select');visibility.setAttribute('aria-label','일기 공개 범위');for(const [value,label] of [['private','나만 보기'],['teacher_only','선생님만'],['public','전체 공개']]){const o=node('option',label);o.value=value;visibility.append(o)}visibility.value=['teacher_only','public'].includes(row?.visibility)?row.visibility:'private';
+  const visibility=node('select');visibility.setAttribute('aria-label','일기 공개 범위');for(const [value,label] of (isTeacher()?[['private','나만 보기']]:[['private','나만 보기'],['teacher_only','선생님만'],['public','전체 공개']])){const o=node('option',label);o.value=value;visibility.append(o)}visibility.value=['teacher_only','public'].includes(row?.visibility)?row.visibility:'private';
   const visibilityNote=node('p','','tiny'),visLabel=node('div','','diary-publish-panel'),scopeOptions=node('div','','diary-scope-options');visLabel.hidden=true;scopeOptions.setAttribute('role','group');scopeOptions.setAttribute('aria-label','공개 범위 선택');
   const scopeButtons=[...visibility.options].map(option=>{const button=b(option.textContent,()=>{if(busy)return;visibility.value=option.value;updateVisibility()});button.dataset.scope=option.value;scopeOptions.append(button);return button});
   visLabel.append(scopeOptions,visibilityNote);
@@ -212,7 +215,7 @@
   function scheduleSave(){cancelTimer();if(current(e)&&dirty&&!busy&&picture.text.trim()&&picture.text.length<=JOURNAL_MAX_CHARS)autoTimer=setTimeout(autosave,900)}
   async function leave(next){if(busy||!current(e))return false;cancelTimer();if(autoInFlight)await autoInFlight;if(!current(e))return false;if(dirty)await autosave();if(!current(e))return false;if(dirty&&!confirm('저장되지 않은 변경사항이 있어요. 이 화면을 나갈까요?')){scheduleSave();return false}next();return true}
   leaveEditor=leave;
-  const publish=b('저장',()=>{if(busy)return;visLabel.hidden=!visLabel.hidden;publish.setAttribute('aria-expanded',String(!visLabel.hidden));if(!visLabel.hidden){visibility.value=['teacher_only','public'].includes(row?.visibility)?row.visibility:'private';updateVisibility();scopeButtons.find(option=>option.dataset.scope===visibility.value)?.focus()}},'primary');
+  const publish=b('저장',()=>{if(busy)return;if(isTeacher()){visibility.value='private';confirmPublish.click();return}visLabel.hidden=!visLabel.hidden;publish.setAttribute('aria-expanded',String(!visLabel.hidden));if(!visLabel.hidden){visibility.value=['teacher_only','public'].includes(row?.visibility)?row.visibility:'private';updateVisibility();scopeButtons.find(option=>option.dataset.scope===visibility.value)?.focus()}},'primary');
   publish.setAttribute('aria-expanded','false');
   const confirmPublish=b('확인',()=>run(async()=>{
    const scope=visibility.value;
@@ -526,7 +529,7 @@
   const learningNav=node('div','','blessing-community-navigation');learningNav.hidden=true;community.prepend(learningNav);
   function setLearningContext(fromLearning){
    const owner=fromLearning&&eligible()?qaIdentity():'';
-   if(owner!==learningCommunityOwner){learningCommunityOwner=owner;learningNav.replaceChildren();if(owner){const tabs=blessingTabs('community',next=>next());const back=b('My Learning으로 돌아가기',closePage);back.classList.add('blessing-learning-back');learningNav.append(tabs,back)}}
+   if(owner!==learningCommunityOwner){learningCommunityOwner=owner;learningNav.replaceChildren();if(owner){const tabs=blessingTabs('community',next=>next());const back=b(returnLabel(),closePage);back.classList.add('blessing-learning-back');learningNav.append(tabs,back)}}
    learningNav.hidden=!owner;
   }
   const seenPosts=new Set();
