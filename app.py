@@ -13,6 +13,7 @@ from studio_documents import (PDF_RENDER_LOCK, teacher_reader_document, reader_l
 from studio_speech_cache import SpeechCache, SpeechCacheBusy, compress_speech
 from studio_ai_budget import learning_intro_active, INTRO_END, warn_tts_budget
 from studio_page import load_studio_page
+from studio_calendar_feed import render_calendar_feed
 from studio_sessions import StudentRememberSessionInterface, REMEMBER_SECONDS
 from PIL import Image
 import unicodedata
@@ -2905,21 +2906,7 @@ def student_calendar_feed(token):
           WHERE b.student_id=? AND b.status IN ('paid','demo','cancelled','no_show') AND b.date>=? ORDER BY b.date,b.start,b.id""",(owner['owner'],owner['owner'],(now().date()-timedelta(days=30)).isoformat())).fetchall()
         # HEAD checks are not evidence of a calendar actually fetching the feed.
         if request.method=='GET': c.execute('UPDATE student_calendar_subscriptions SET last_fetched=? WHERE nonce=?',(time.time(),nonce))
-        def stamp(day,clock):
-            return datetime.fromisoformat(day+'T'+clock).strftime('%Y%m%dT%H%M%S')
-        lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Blissful English Studio//Student calendar//EN','CALSCALE:GREGORIAN','METHOD:PUBLISH','X-WR-CALNAME:Blissful English Studio','X-WR-TIMEZONE:Asia/Seoul','REFRESH-INTERVAL;VALUE=DURATION:PT1H','X-PUBLISHED-TTL:PT1H',
-            'BEGIN:VTIMEZONE','TZID:Asia/Seoul','BEGIN:STANDARD','DTSTART:19700101T000000','TZOFFSETFROM:+0900','TZOFFSETTO:+0900','TZNAME:KST','END:STANDARD','END:VTIMEZONE']
-        for row in rows:
-            try:
-                start=stamp(row['date'],row['start']); end=stamp(row['date'],row['end'])
-                created=datetime.fromtimestamp(row['created'] or 0,timezone.utc).strftime('%Y%m%dT%H%M%SZ')
-                modified=datetime.fromtimestamp(max(row['modified'],row['created'] or 0),timezone.utc).strftime('%Y%m%dT%H%M%SZ')
-            except (ValueError,TypeError,OverflowError): continue
-            uid=hashlib.sha256(('calendar:'+row['id']).encode()).hexdigest()+'@blissful-studio'
-            status='CANCELLED' if row['status'] in ('cancelled','no_show') else 'CONFIRMED'
-            lines.extend(['BEGIN:VEVENT','UID:'+uid,'DTSTAMP:'+modified,'CREATED:'+created,'LAST-MODIFIED:'+modified,'SEQUENCE:'+str(row['revision']),'DTSTART;TZID=Asia/Seoul:'+start,'DTEND;TZID=Asia/Seoul:'+end,'SUMMARY:Blissful English Studio - English lesson','STATUS:'+status,'END:VEVENT'])
-        lines.append('END:VCALENDAR')
-        response=Response('\r\n'.join(lines)+'\r\n',content_type='text/calendar; charset=utf-8')
+        response=Response(render_calendar_feed(rows),content_type='text/calendar; charset=utf-8')
         response.headers.update({'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex, nofollow','Content-Disposition':'inline; filename="blissful-lessons.ics"'})
         return response
 
