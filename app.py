@@ -4230,7 +4230,7 @@ def studio_workspace():
         a=student(c); teacher=auth()
         if not a and not teacher: return error('Sign in first.',401)
         excluded=('message','wait','daily_marketing','note_question','review_gift','lesson_material','customer_enquiry','direct_message','pdf_study')
-        excluded+=('mistake',)
+        excluded+=('mistake','teacher_enrollment_history')
         excluded+=('vocab','scrap','lesson_annotation') if teacher else ('teacher_lesson_note','learning_goal','teacher_profile_note','teacher_level_history')
         items=studio_read(c,owner=None if teacher else a['id'],exclude_kinds=excluded)
         expire(c)
@@ -4408,9 +4408,26 @@ def admin_student_enrollment_status():
     if not isinstance(ident,str) or not ident or not isinstance(status,str) or status not in ('active','inactive','withdrawn'):
         return error('Invalid student or enrollment status.')
     with db() as c:
-        result=c.execute('UPDATE students SET enrollment_status=? WHERE id=?',(status,ident))
-        if not result.rowcount: return error('Student not found.',404)
-    return jsonify(ok=True,enrollment_status=status)
+        c.execute('BEGIN IMMEDIATE')
+        row=c.execute('SELECT enrollment_status FROM students WHERE id=?',(ident,)).fetchone()
+        if not row: return error('Student not found.',404)
+        old=row['enrollment_status'] or 'active'
+        if 'expected_status' in x and x['expected_status']!=old: return error('Student status changed. Refresh first.',409)
+        if old!=status:
+            c.execute('UPDATE students SET enrollment_status=? WHERE id=?',(status,ident))
+            studio_save(c,'teacher_enrollment_history',ident,dict(previous=old,current=status))
+        c.commit()
+    return jsonify(ok=True,enrollment_status=status,previous_status=old)
+
+@app.get('/api/admin/activity-log')
+def admin_activity_log():
+    if not auth() or review_request() or session.get('review_scope'): return error('Teacher access required.',403)
+    with db() as c:
+        names=admin_student_display_names(c)
+        rows=[dict(created=r['created'],student=names.get(r['student_id'],'Former student'),action='Booking · '+r['action'],detail=(r['new_date'] or r['old_date'] or '')+' '+(r['new_start'] or r['old_start'] or '')) for r in c.execute("SELECT * FROM booking_events WHERE actor='admin' ORDER BY created DESC LIMIT 100")]
+        rows += [dict(created=r['created'],student=names.get(r['owner'],'Former student'),action='Enrollment status',detail=r['previous']+' → '+r['current']) for r in studio_read(c,'teacher_enrollment_history')[:100]]
+        rows += [dict(created=r['updated'],student=names.get(r['owner'],'Former student'),action='Lesson note draft',detail='Saved revision') for r in c.execute("SELECT owner,updated FROM lesson_note_drafts ORDER BY updated DESC LIMIT 100")]
+        response=jsonify(items=sorted(rows,key=lambda r:r['created'],reverse=True)[:100]);response.headers['Cache-Control']='private, no-store';return response
 
 @app.post('/api/admin/student-birth-date')
 def admin_student_birth_date():

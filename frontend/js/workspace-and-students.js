@@ -139,27 +139,26 @@ let invitedStudentDirectory=false;
 function invitationLabel(s){return s.invitation_activated_at?'가입 완료':s.invitation_delivery==='private'?'Teacher only':s.invitation_delivery==='sent'?'가입 대기 중':s.invitation_delivery==='sending'?'발송 중':'발송 확인 필요'}
 function enrollmentStatus(s){return ['active','inactive','withdrawn'].includes(s?.enrollment_status)?s.enrollment_status:'active'}
 function enrollmentStatusLabel(s){const v=enrollmentStatus(s);return v.charAt(0).toUpperCase()+v.slice(1)}
+let enrollmentUndo=null;
 function enrollmentStatusControl(owner){
-  const box=make('div','student-info-line'),label=make('label','','Enrollment status · Teacher only'),select=make('select'),message=make('span','tiny');
-  message.setAttribute('role','status');
-  for(const value of ['active','inactive','withdrawn']){const option=make('option','',value.charAt(0).toUpperCase()+value.slice(1));option.value=value;select.append(option)}
-  select.value=enrollmentStatus(owner);label.append(select);box.append(label);
-  const save=button('Save status','secondary',async()=>{
-    if(!admin||student||extraOwner!==owner.id)return;
-    const status=select.value;
-    if(status===enrollmentStatus(owner))return;
-    select.disabled=true;save.disabled=true;message.textContent='Saving…';
-    try{
-      if(local){const rows=localStudents(),row=rows.find(s=>s.id===owner.id);if(!row)throw Error('Student not found.');row.enrollment_status=status;setLocalStudents(rows)}
-      else await api('admin/student-enrollment-status',{student_id:owner.id,enrollment_status:status});
-      if(!admin||extraOwner!==owner.id)return;
-      owner.enrollment_status=status;
-      await loadExtras();
-    }catch(e){message.textContent=e.message}
-    finally{select.disabled=false;save.disabled=select.value===enrollmentStatus(owner)}
-  });
-  save.disabled=true;select.onchange=()=>{save.disabled=select.value===enrollmentStatus(owner);message.textContent=''};
-  box.append(save,message);return box;
+ const box=make('div','student-info-line'),label=make('label','','Enrollment status · Teacher only'),select=make('select'),message=make('span','tiny');
+ message.setAttribute('role','status');
+ for(const value of ['active','inactive','withdrawn']){const option=make('option','',value.charAt(0).toUpperCase()+value.slice(1));option.value=value;select.append(option)}
+ select.value=enrollmentStatus(owner);label.append(select);box.append(label);
+ async function change(status,undo=false){
+  if(!admin||student||extraOwner!==owner.id||status===enrollmentStatus(owner))return;
+  const prior=enrollmentStatus(owner),identity=qaIdentity();select.disabled=true;message.textContent='Saving…';
+  try{if(local){const rows=localStudents(),row=rows.find(s=>s.id===owner.id);if(!row)throw Error('Student not found.');row.enrollment_status=status;setLocalStudents(rows)}
+   else await api('admin/student-enrollment-status',{student_id:owner.id,enrollment_status:status,expected_status:prior});
+   if(identity!==qaIdentity()||extraOwner!==owner.id)return;owner.enrollment_status=status;
+   enrollmentUndo=undo?null:{owner:owner.id,prior,current:status,identity};await loadExtras();
+  }catch(e){select.value=enrollmentStatus(owner);message.textContent=e.message}finally{select.disabled=false}
+ }
+ select.onchange=()=>void change(select.value);
+ if(enrollmentUndo?.owner===owner.id&&enrollmentUndo.identity===qaIdentity()&&enrollmentUndo.current===enrollmentStatus(owner)){
+  box.append(button('실행 취소','secondary',()=>change(enrollmentUndo.prior,true)));
+ }
+ box.append(message);return box;
 }
 function renderAdminStudentList(data){const invited=invitedStudentDirectory,filter=$('#adminEnrollmentFilter').value,roster=data.students.filter(s=>(invited?!!s.invited_at&&s.invitation_delivery!=='private':!s.invited_pending||s.invitation_delivery==='private')&&(filter==='all'||enrollmentStatus(s)===filter));$('#invitedStudentsView').setAttribute('aria-pressed',String(invited));$('#invitedStudentsView').textContent=invited?'Student Records 보기':'Invited Students ('+data.students.filter(s=>s.invited_at&&s.invitation_delivery!=='private').length+')';$('#studentDirectoryDateLabel').textContent=invited?'Invitation sent':'Joined';const list=$('#adminStudentList'),pager=$('#adminStudentPager'),query=$('#adminStudentSearch').value.trim().toLowerCase();list.replaceChildren();pager.replaceChildren();const nameCounts=directoryNameCounts(data.students),rows=roster.filter(s=>[s.name,s.english_first_name,s.english_last_name,s.username,s.public_id,s.email,s.phone,s.birth_date,studentJoinedDate(s.created),currentStudentLevel(data,s.id),studentBirthAge(s.birth_date)].join(' ').toLowerCase().includes(query)).sort(studentDirectoryComparator(data,$('#adminStudentSort').value)),size=10,pages=Math.max(1,Math.ceil(rows.length/size));studentDirectoryPage=Math.max(0,Math.min(studentDirectoryPage,pages-1));$('#adminStudentCount').textContent=rows.length+' / '+roster.length+' students';if(!rows.length){list.append(make('p','tiny','No matching students.'));return;}for(const s of rows.slice(studentDirectoryPage*size,(studentDirectoryPage+1)*size)){const b=make('div','student-directory-row');const openStudent=()=>{extraOwner=s.id;$('#extraStatus').textContent='';$('#adminStudentDetails').textContent='Loading student…';$('#adminScheduleBelow').replaceChildren();$('#extraTeacherForms').classList.add('hidden');setStudentDirectoryMode();window.scrollTo({top:0,behavior:'auto'});loadExtras().catch(e=>$('#extraStatus').textContent=e.message)};const name=button(s.name,'student-directory-name directory-name-link',openStudent),suffix=directoryBirthSuffix(s,nameCounts);if(suffix)name.append(make('span','student-directory-phone',suffix));const identity=make('div','directory-identity'),avatar=make('span','directory-avatar');paintAvatar(avatar,s.avatar,studentAvatarName(s));const text=make('div','directory-name-text');text.append(name,make('span','tiny directory-public-id',(invited||s.invited_pending)?invitationLabel(s):[s.english_first_name,s.english_last_name].filter(Boolean).join(' ')||s.public_id||s.username||'—'));if(filter==='all'||enrollmentStatus(s)!=='active')text.append(make('span','tiny',enrollmentStatusLabel(s)));identity.append(avatar,text);b.append(identity,inlineLevelSelect(data,s.id),make('span','directory-contact directory-phone',s.phone||'—'),make('span','directory-contact directory-email',s.email||'—'),make('span','student-directory-birth',studentBirthAge(s.birth_date)),make('span','student-joined',invited?(s.invitation_sent_at?studentJoinedDate(s.invitation_sent_at):'—'):studentJoinedDate(s.created)),make('span','student-directory-arrow','›'));name.setAttribute('aria-label',s.name+(suffix?' '+suffix:'')+' · '+levelName(currentStudentLevel(data,s.id))+' · Joined '+studentJoinedDate(s.created)+' · View student');b.addEventListener('click',e=>{if(!e.target.closest('button,select,.inline-level-control'))openStudent()});list.append(b)}if(pages>1){const prev=button('‹ Previous','secondary',()=>{studentDirectoryPage--;renderAdminStudentList(data)}),next=button('Next ›','secondary',()=>{studentDirectoryPage++;renderAdminStudentList(data)});prev.disabled=studentDirectoryPage===0;next.disabled=studentDirectoryPage===pages-1;pager.append(prev,make('span','tiny',(studentDirectoryPage+1)+' / '+pages),next);}}
 
@@ -266,6 +265,7 @@ $('#reviewPerksClose').onclick=()=>$('#reviewPerksDialog').close();
 const activeNoteDrafts=new Map(), pendingNoteDrafts=new Set();
 const defaultLessonTemplate='Learning points:\n\nUseful expressions:\n\nFeedback:\n\nNext steps:\n';
 const noteTemplateForm=$('#teacherNoteTemplateForm');
+$('#teacherActivityLog').addEventListener('toggle',async()=>{if(!$('#teacherActivityLog').open||!admin||student||local||config.review)return;const identity=qaIdentity(),host=$('#teacherActivityItems'),status=$('#teacherActivityStatus');host.replaceChildren();status.textContent='불러오는 중…';try{const r=await api('admin/activity-log');if(identity!==qaIdentity()||currentStudioView!=='teacherProfile')return;for(const item of r.items)host.append(extraCard(item.action+' · '+item.student,new Date(item.created*1000).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})+' · '+item.detail));pageStudentCards(host,5);status.textContent=r.items.length?'':'변경 기록이 없습니다.'}catch(e){if(identity===qaIdentity())status.textContent=e.message}});
 $('#teacherNoteTemplate').addEventListener('toggle',async()=>{if(!$('#teacherNoteTemplate').open||!admin||student||local||config.review)return;const identity=qaIdentity();try{const r=await api('admin/note-template');if(identity===qaIdentity()&&currentStudioView==='teacherProfile')noteTemplateForm.elements.text.value=r.text}catch(e){if(identity===qaIdentity())$('#teacherNoteTemplateStatus').textContent=e.message}});
 noteTemplateForm.onsubmit=async e=>{e.preventDefault();if(!admin||student||local||config.review)return;const identity=qaIdentity();try{await api('admin/note-template',{text:noteTemplateForm.elements.text.value});if(identity===qaIdentity())$('#teacherNoteTemplateStatus').textContent='저장했습니다.'}catch(err){if(identity===qaIdentity())$('#teacherNoteTemplateStatus').textContent=err.message}};
 for(const id of ['noteForm','calendarNoteForm','inlineNoteForm']){const form=$('#'+id),label=make('div','board-actions');const apply=button('기본 양식 넣기','secondary',async()=>{if(!admin||student||form.elements.text.value.trim())return;const identity=qaIdentity(),draft=activeNoteDrafts.get(form),before=noteDraftKey(noteDraftSnapshot(form));apply.disabled=true;try{const r=local?{text:''}:await api('admin/note-template');if(identity!==qaIdentity()||draft!==activeNoteDrafts.get(form)||before!==noteDraftKey(noteDraftSnapshot(form))||form.elements.text.value.trim())return;setRichEditor(form,r.text||defaultLessonTemplate);form.dispatchEvent(new Event('input',{bubbles:true}));}catch(e){label.append(make('p','tiny',e.message))}finally{apply.disabled=false}});apply.type='button';label.append(apply);form.prepend(label);}
