@@ -278,6 +278,16 @@ function orderDate(r){let t=Number(r.created);if(!Number.isFinite(t)||t<=0)retur
 function receiptOrderDate(r){const t=Number(r.created);if(!Number.isFinite(t)||t<=0)return '기록 없음';const date=new Date(t<1e12?t*1000:t);if(!Number.isFinite(date.getTime()))return '기록 없음';const parts=Object.fromEntries(new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(date).map(p=>[p.type,p.value]));return `${parts.year}년 ${parts.month}월 ${parts.day}일 ${parts.hour}:${parts.minute}`;}
 function receiptDisplayNumber(order){if(order.display_number)return order.display_number;const raw=String(order.id||'');const match=raw.match(/^(?:bank|bundle)_([a-f0-9]{32})$/i);return match?'BES-'+match[1].slice(-12).toUpperCase():raw;}
 function receiptPaymentMethod(r){if(r.payment_method==='bank')return '계좌이체';const method=String(r.payment_detail||'').trim();return ({Card:'카드결제','Bank transfer':'계좌이체','Virtual account':'가상계좌','Mobile phone':'휴대폰결제','Easy pay':'간편결제',카드:'카드결제',계좌이체:'계좌이체',가상계좌:'가상계좌',휴대폰:'휴대폰결제',간편결제:'간편결제'})[method]||(method&&method!=='Unknown'?method:'결제수단 기록 없음');}
+// Listed lesson prices are VAT-inclusive. Round the supply value to whole won
+// and derive tax as the remainder so the two lines always sum to payment.
+function appendReceiptVat(el,amount){
+ const total=Number(amount);
+ if(!Number.isSafeInteger(total)||total<0)return;
+ const supply=Math.round(total*10/11),vat=total-supply;
+ for(const [label,value] of [['공급가액',supply],['부가세 (10%)',vat]]){
+  const line=make('div','receipt-line receipt-tax-line');line.append(make('span','',label),make('b','',fmt(value)));el.append(line);
+ }
+}
 function buildOrderReceipt(id,el){
  if(!student)return;let r=passOrders.find(o=>o.id===id);if(!r||!r.amount||!['demo','paid'].includes(r.status))return;
  let sample=r.status==='demo'||r.payment_live===0||(r.payment_live!==1&&(config.demo||config.test));
@@ -286,6 +296,7 @@ function buildOrderReceipt(id,el){
  el.append(logo,make('h1','',sample?'테스트 영수증 — 실제 결제 없음':'영수증 · Payment Receipt'));
  const business=Array.isArray(config.business)?config.business:[];
  const total=make('div','receipt-line receipt-total');total.append(make('span','','총 결제금액'),make('b','',sample?'₩0 (테스트)':fmt(r.amount)));el.append(total);
+ appendReceiptVat(el,sample?0:r.amount);
  const fields=[[r.paid_at?'결제 확인일시':'주문일시',receiptOrderDate({created:r.paid_at||r.created})],['구매자',student.name],['구매 항목',Number(r.amount)===1?'1원 결제 테스트 수강권 ('+r.duration+'분 × '+r.quantity+'회 · 실제 수업 예약 불가)':'영어 수업 '+r.duration+'분 × '+r.quantity+'회'],['결제수단',receiptPaymentMethod(r)],['주문번호',receiptDisplayNumber(r)]];
  for(const [label,value] of fields){const line=make('div','receipt-line');line.append(make('span','',label),make('b','',value));el.append(line)}
  const identity=business.filter(item=>['상호명','사업자등록번호','전화번호','사업장 주소'].includes(item.label)&&item.value).map(item=>item.label+' '+item.value);
@@ -310,6 +321,7 @@ function buildManualReceipt(r,el,preview=false){
  el.replaceChildren();el.classList.remove('receipt-rendered');el.classList.add('compact-purchase-receipt');
  const logo=make('img','receipt-wordmark receipt-site-banner');logo.src='/static/top-banner.webp';logo.alt='Blissful English Studio';logo.width=2048;logo.height=240;el.append(logo,make('h1','','영수증 · Payment Receipt'));
  const total=make('div','receipt-line receipt-total');total.append(make('span','','총 결제금액'),make('b','',fmt(r.amount)));el.append(total);
+ appendReceiptVat(el,r.amount);
  const day=String(r.paid_on||'');
  for(const [label,value] of [['결제일',day],['구매자',r.buyer],['구매 항목',r.item],['결제수단',r.method],['영수증 번호',r.id||'발행 시 부여'],['발행일',r.issued_at?receiptOrderDate({created:r.issued_at}):'발행 시 확정']]){const line=make('div','receipt-line');line.append(make('span','',label),make('b','',value));el.append(line)}
  let issuer=Array.isArray(config.business)?config.business:[];if(r.issuer){try{issuer=JSON.parse(r.issuer)}catch{}}

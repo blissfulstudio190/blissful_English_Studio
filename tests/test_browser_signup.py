@@ -542,9 +542,10 @@ class BrowserSignup(unittest.TestCase):
                 preview=page.locator('#receiptPreviewBody canvas')
                 preview.wait_for(state='attached')
                 dimensions=preview.evaluate('c=>[c.width,c.height]')
-                manual=page.evaluate("""async()=>{const el=document.createElement('article');buildManualReceipt({buyer:'Sample Student',paid_on:'2026-12-16',item:'50분 수강권 × 4회',amount:190000,method:'계좌이체',id:'sample-receipt'},el);const cv=await renderReceiptCanvas(el);return {ratio:cv.width/cv.height,notice:el.querySelector('.receipt-notice').textContent}}""")
+                manual=page.evaluate("""async()=>{const el=document.createElement('article');buildManualReceipt({buyer:'Sample Student',paid_on:'2026-12-16',item:'50분 수강권 × 4회',amount:190000,method:'계좌이체',id:'sample-receipt'},el);const cv=await renderReceiptCanvas(el);return {ratio:cv.width/cv.height,notice:el.querySelector('.receipt-notice').textContent,tax:[...el.querySelectorAll('.receipt-tax-line')].map(r=>r.lastElementChild.textContent.replace(/[^0-9]/g,''))}}""")
                 self.assertAlmostEqual(manual['ratio'],210/297,places=3)
                 self.assertEqual(manual['notice'],'위 금액을 정히 영수하였습니다.')
+                self.assertEqual(manual['tax'],['172727','17273'])
                 self.assertAlmostEqual(dimensions[0]/dimensions[1],210/297,places=3)
                 jpg=base64.b64decode(preview.evaluate("c=>c.toDataURL('image/jpeg',.97).split(',')[1]"))
                 with page.expect_download() as download:
