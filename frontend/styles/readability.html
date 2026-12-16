@@ -415,3 +415,51 @@
 <style id="receipt-site-banner-style">
 .compact-purchase-receipt .receipt-wordmark.receipt-site-banner{display:block;width:100%;max-width:100%;height:auto;max-height:none;object-fit:contain;margin:0 auto 20px}
 </style>
+
+<style id="studio-information-brand-readability">
+/* Public studio information only. Reuse the existing studio palette and font. */
+@media screen{
+ #about #aboutInformation :is(#studioFaq,#studioPrices) :is(h2,h3,summary,p,table,th,td,a,span){
+  font-family:"Gowun Dodum","Noto Sans KR","Malgun Gothic",sans-serif!important;
+  font-weight:400!important;font-synthesis:none!important;
+  letter-spacing:0
+ }
+ #about #aboutInformation #studioFaq details{border-color:var(--line);padding:12px 0}
+ #about #aboutInformation #studioFaq summary{
+  color:var(--ink);font-size:18px;line-height:1.55;cursor:pointer;
+  min-height:32px;padding:3px 0;overflow-wrap:break-word
+ }
+ #about #aboutInformation #studioFaq summary::marker{color:var(--studio-ui-accent,var(--purple))}
+ #about #aboutInformation #studioFaq summary:focus-visible{outline:2px solid var(--studio-ui-focus,var(--purple));outline-offset:3px;border-radius:3px}
+ #about #aboutInformation #studioFaq details[open] summary{color:var(--studio-ui-accent,var(--purple))}
+ #about #aboutInformation #studioFaq details p{color:var(--studio-ui-ink,var(--ink));font-size:16px;line-height:1.75;margin:6px 0 3px;padding-inline-start:18px}
+ #about #aboutInformation #studioPrices>.studio-price-heading{
+  display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 12px;
+  font-size:24px!important;line-height:1.35;margin:0 0 12px;color:var(--studio-ui-ink,var(--ink));background:transparent
+ }
+ #about #aboutInformation #studioPrices .studio-price-tax{font-size:14px;line-height:1.45;color:var(--studio-ui-muted,var(--muted))}
+ #about #aboutInformation #studioPrices .about-price{margin:0 0 8px;width:100%;table-layout:auto}
+ #about #aboutInformation #studioPrices .about-price :is(th,td){
+  font-size:15px;line-height:1.55;padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:middle;white-space:normal;overflow-wrap:normal
+ }
+ #about #aboutInformation #studioPrices .about-price th{background:var(--paper);color:var(--studio-ui-accent,var(--purple))}
+ #about #aboutInformation #studioPrices .about-price td{color:var(--studio-ui-ink,var(--ink));font-variant-numeric:tabular-nums}
+ #about #aboutInformation #studioPrices .about-price :is(th,td):nth-child(2),
+ #about #aboutInformation #studioPrices .about-price :is(th,td):nth-child(3){text-align:right;white-space:nowrap}
+ #about #aboutInformation #studioPrices .about-price td:last-child{min-width:0}
+ #about #aboutInformation #studioPrices>p.tiny{color:var(--studio-ui-muted,var(--muted));font-size:14px;line-height:1.55;margin:10px 0 12px}
+ #about #aboutInformation #studioPrices .about-trial-offer{background:var(--paper);border-color:var(--line);margin:12px 0 8px;padding:12px 14px}
+ #about #aboutInformation #studioPrices .about-trial-offer h3{color:var(--studio-ui-accent,var(--purple));font-size:19px;line-height:1.4;margin:0 0 5px}
+ #about #aboutInformation #studioPrices .about-trial-offer p{color:var(--studio-ui-ink,var(--ink));font-size:15px;line-height:1.65}
+}
+@media screen and (max-width:600px){
+ #about #aboutInformation #studioFaq summary{font-size:16px}
+ #about #aboutInformation #studioFaq details p{font-size:15px}
+ #about #aboutInformation #studioPrices>.studio-price-heading{font-size:22px!important}
+ #about #aboutInformation #studioPrices .studio-price-tax{font-size:13px}
+ #about #aboutInformation #studioPrices .about-price-wrap{overflow-x:auto}
+ #about #aboutInformation #studioPrices .about-price :is(th,td){font-size:13px;padding:8px 4px}
+ #about #aboutInformation #studioPrices .about-price td:last-child{overflow-wrap:anywhere}
+ #about #aboutInformation #studioPrices .about-trial-offer p{font-size:14px}
+}
+</style>
