@@ -22,7 +22,6 @@
  const JOURNAL_MAX_CHARS=2000;
  const aiConsentKey=()=> 'ai_journal_openai_consent_v1:'+encodeURIComponent(qaIdentity());
  function hasAiConsent(){try{return eligible()&&localStorage.getItem(aiConsentKey())==='true'}catch{return false}}
- function rememberAiConsent(){try{if(eligible())localStorage.setItem(aiConsentKey(),'true')}catch{/* Storage unavailable: ask again next time. */}}
  function forgetAiConsent(){try{localStorage.removeItem(aiConsentKey());return true}catch{return false}}
  const dialog=document.createElement('section');dialog.id='studentJournalPage';dialog.className='hidden';dialog.setAttribute('aria-label','My Journal');
  (document.querySelector('main.wrap')||reader.closest('section')?.parentElement||document.body).append(dialog);
@@ -227,7 +226,7 @@
   function scheduleSave(){cancelTimer();if(current(e)&&dirty&&!busy&&picture.text.trim()&&picture.text.length<=JOURNAL_MAX_CHARS)autoTimer=setTimeout(autosave,900)}
   async function leave(next){if(busy||!current(e))return false;cancelTimer();if(autoInFlight)await autoInFlight;if(!current(e))return false;if(dirty)await autosave();if(!current(e))return false;if(dirty&&!confirm('저장되지 않은 변경사항이 있어요. 이 화면을 나갈까요?')){scheduleSave();return false}next();return true}
   leaveEditor=leave;
-  const publish=b('저장',()=>{if(busy)return;visLabel.hidden=!visLabel.hidden;publish.setAttribute('aria-expanded',String(!visLabel.hidden));if(!visLabel.hidden){visibility.value=visibilityOptions().some(([value])=>value===row?.visibility)?row.visibility:'private';updateVisibility();scopeButtons.find(option=>option.dataset.scope===visibility.value)?.focus()}},'primary');
+  const publish=b('공개 범위 · 게시',()=>{if(busy)return;visLabel.hidden=!visLabel.hidden;publish.setAttribute('aria-expanded',String(!visLabel.hidden));if(!visLabel.hidden){visibility.value=visibilityOptions().some(([value])=>value===row?.visibility)?row.visibility:'private';updateVisibility();scopeButtons.find(option=>option.dataset.scope===visibility.value)?.focus()}},'primary');
   publish.setAttribute('aria-expanded','false');
   const confirmPublish=b('확인',()=>run(async()=>{
    const scope=visibility.value;
@@ -236,17 +235,12 @@
    if(current(e)){row={...row,visibility:scope};items=items.filter(x=>x.day!==day);items.push(row);dirty=false;journal();window.scrollTo(0,0);}
   }),'primary');
   const publishActions=node('div','','diary-publish-actions');publishActions.append(b('취소',()=>{visLabel.hidden=true;publish.setAttribute('aria-expanded','false')}),confirmPublish);visLabel.append(publishActions);
-  const correct=b('AI 교정',()=>run(async()=>{
-   if(dirty||!row){if(!await persist())return;dirty=false;}
-   if(!current(e))return;
-   if(row?.corrected){await reload();return;}
-   if(!hasAiConsent()&&!confirm('영어 일기 본문만 OpenAI(미국 및 재수탁업체의 처리 국가)에 HTTPS로 전송해 교정문과 학습 설명을 생성합니다. 제목, 사진, 녹음, 계정 정보는 별도로 보내지 않습니다. API 데이터는 기본적으로 학습에 사용되지 않으며 오남용 감시 기록은 기본 최대 30일 보관될 수 있습니다(법적·안전상 예외). 개인정보가 담긴 글은 전송하지 마세요. 취소해도 일기를 작성하고 저장할 수 있어요. 개인정보처리방침의 처리 국가·업체 목록을 확인한 후 전송에 동의하시나요?'))return;
-   if(!current(e))return;
-   rememberAiConsent();
-   try{await call({action:'correct',day,consent:true});}
-   catch(err){if(current(e)){await reload();const message=dialog.querySelector('[role="status"]');if(message)message.textContent=err.message;}return;}
-   if(current(e))await reload();
+  const saveDraft=b('저장',()=>run(async()=>{
+   if(!picture.text.trim()||picture.text.length>JOURNAL_MAX_CHARS)return;
+   if(dirty||!row){if(!await persist())return;}
+   if(current(e))status.textContent='저장되었습니다.';
   }),'primary');
+  const correct=b('AI 교정',()=>{},'secondary');correct.disabled=true;correct.title='현재 AI 교정은 비활성화되어 있습니다.';
   let mountedText=null,mountedMode='',recordingsSection=null;
   function mountStudy(){
    const useCorrected=!!row?.corrected&&!dirty;
@@ -274,9 +268,9 @@
   const del=b('삭제',()=>{if(!confirm('이 날짜의 일기를 삭제할까요?'))return;run(async()=>{await call({action:'delete',day});if(!current(e))return;dirty=false;await reload()})});
   const retryDraft=b('초안 다시 저장',()=>{if(!busy&&!autoInFlight&&current(e))void autosave()},'secondary');retryDraft.hidden=true;
   const revokeAiConsent=b('AI 전송 동의 철회',()=>{if(busy||!current(e))return;if(forgetAiConsent()){status.textContent='AI 전송 동의를 철회했어요. 다음 교정 시 다시 동의를 받습니다.';paint()}else status.textContent='동의 기록을 지우지 못했어요.'},'secondary tiny');
-  function paint(){if(busy)return;retryDraft.hidden=!saveFailed||!dirty;retryDraft.disabled=!!autoInFlight||!picture.text.trim()||picture.text.length>JOURNAL_MAX_CHARS;revokeAiConsent.hidden=!hasAiConsent();publish.disabled=!picture.text.trim()||picture.text.length>JOURNAL_MAX_CHARS;correct.disabled=!enabled||!picture.text.trim()||picture.text.length>JOURNAL_MAX_CHARS||(!dirty&&!!row?.corrected);corrected.hidden=feedback.hidden=dirty||!row?.corrected;mountStudy();del.disabled=!row;updateVisibility()}
+  function paint(){if(busy)return;retryDraft.hidden=!saveFailed||!dirty;retryDraft.disabled=!!autoInFlight||!picture.text.trim()||picture.text.length>JOURNAL_MAX_CHARS;revokeAiConsent.hidden=false;revokeAiConsent.disabled=!hasAiConsent();saveDraft.disabled=publish.disabled=!picture.text.trim()||picture.text.length>JOURNAL_MAX_CHARS;correct.disabled=true;corrected.hidden=feedback.hidden=dirty||!row?.corrected;mountStudy();del.disabled=!row;updateVisibility()}
   function changed(){dirty=isDirty();paint();if(picture.text.length>JOURNAL_MAX_CHARS)status.textContent='일기는 최대 2,000자까지 저장할 수 있어요.';scheduleSave()}input.oninput=changed;titleField.oninput=changed;visibility.onchange=updateVisibility;updateVisibility();
-  actions.append(correct,del,revokeAiConsent,retryDraft);const publishRow=node('div','','diary-publish-row');publishRow.append(publish);dialog.append(titleLabel,node('h3','Before Edit'),picture.root,actions,status,feedback,corrected,studyActions,publishRow,visLabel);paint();
+  actions.append(saveDraft,correct,del,revokeAiConsent,retryDraft);const publishRow=node('div','','diary-publish-row');publishRow.append(publish);dialog.append(titleLabel,node('h3','Before Edit'),picture.root,actions,status,feedback,corrected,studyActions,publishRow,visLabel);paint();
  }
  const dashboard=document.getElementById('dashboard'),teacherPage=document.getElementById('teacher');
  if(dashboard&&teacherPage){
