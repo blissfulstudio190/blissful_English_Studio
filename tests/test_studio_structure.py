@@ -107,7 +107,8 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('카드결제 주문 접수하기',page)
         self.assertIn('카드결제 청구서 대기',page)
         self.assertIn('bank-card-payment-guide',page)
-        self.assertIn('카카오톡 ID blissful_English',page)
+        contact='카카오톡(ID: blissful_English) 또는 문자(010-7309-9010)로 주문하신 수강권을 알려 주세요.'
+        self.assertGreaterEqual(page.count(contact),2,'Card payment contact instructions must appear in both checkout and order confirmation.')
         self.assertIn('카카오톡 알림톡 또는 문자(SMS)',page)
         self.assertIn('이미 결제하셨다면 중복 결제하지 마세요.',page)
         self.assertIn('bank-received-feedback',page)
