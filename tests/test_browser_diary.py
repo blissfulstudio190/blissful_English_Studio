@@ -157,8 +157,8 @@ class BrowserDiary(unittest.TestCase):
                         return page.locator(selector).evaluate('(e,n)=>getComputedStyle(e)[n]',name)
                     expect(page.locator('#student')).to_be_hidden()
                     self.assertEqual(prop('.diary-study-flow','gap'),gap)
-                    self.assertEqual(prop('.diary-reading-section','backgroundColor'),'rgb(243, 246, 240)')
-                    self.assertEqual(prop('.diary-shadowing-section','backgroundColor'),'rgb(246, 243, 250)')
+                    self.assertEqual(prop('.diary-reading-section','backgroundColor'),'rgb(255, 255, 255)')
+                    self.assertEqual(prop('.diary-shadowing-section','backgroundColor'),'rgb(255, 255, 255)')
                     for selector in ('.diary-reading-section','.diary-shadowing-section','.read-inline','.shadow-inline','.list-filters'):
                         self.assertEqual(prop(selector,'borderTopStyle'),'solid')
                     self.assertEqual(prop('.learning-feedback','backgroundColor'),'rgb(243, 244, 246)')
@@ -470,7 +470,7 @@ class BrowserDiary(unittest.TestCase):
                 self.assertGreaterEqual(editor.bounding_box()['height'],150)
                 self.assertEqual(editor.evaluate('e=>getComputedStyle(e).color'),'rgb(31, 41, 55)')
                 self.assertEqual(page.locator('.diary-title-field').evaluate('e=>getComputedStyle(e).display'),'grid')
-                self.assertEqual(page.locator('.diary-reading-section').evaluate('e=>getComputedStyle(e).backgroundColor'),'rgb(243, 246, 240)')
+                self.assertEqual(page.locator('.diary-reading-section').evaluate('e=>getComputedStyle(e).backgroundColor'),'rgb(255, 255, 255)')
                 self.assertEqual(editor.evaluate('e=>getComputedStyle(e).backgroundColor'),'rgb(255, 255, 255)')
                 self.assertEqual(page.locator('.diary-topic-box').evaluate('e=>getComputedStyle(e).backgroundColor'),'rgb(243, 244, 246)')
                 self.assertEqual(page.locator('.diary-rich-toolbar').evaluate('e=>getComputedStyle(e).backgroundColor'),'rgb(248, 249, 250)')
@@ -491,13 +491,14 @@ class BrowserDiary(unittest.TestCase):
                 for card in (reader_card,shadow_card):
                     self.assertEqual(card.evaluate("e=>getComputedStyle(e).borderTopStyle"),'solid')
                     self.assertEqual(card.evaluate("e=>getComputedStyle(e).borderRadius"),'10px')
-                self.assertNotEqual(reader_card.evaluate("e=>getComputedStyle(e).backgroundColor"),
-                                    shadow_card.evaluate("e=>getComputedStyle(e).backgroundColor"))
+                self.assertEqual(reader_card.evaluate("e=>getComputedStyle(e).backgroundColor"),
+                                 shadow_card.evaluate("e=>getComputedStyle(e).backgroundColor"))
                 self.assertGreaterEqual(shadow_card.bounding_box()['y'],
                                         reader_card.bounding_box()['y']+reader_card.bounding_box()['height']+7)
                 page.get_by_role('textbox',name='Title (Topic)').fill('A happy moment')
                 editor.fill('I has a book.')
                 self.assertEqual(page.evaluate('practiceCalls.at(-1)[1]'),'I has a book.')
+                self.assertTrue(page.evaluate("practiceCalls.at(-1)[9].liveSource[0] === document.querySelector('.diary-rich-editor')"))
                 expect(page.get_by_text('자동 저장됨',exact=True)).to_be_visible()
                 self.assertEqual(page.evaluate('items[0].original'),'I has a book.')
                 editor.click()

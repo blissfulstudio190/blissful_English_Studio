@@ -29,30 +29,27 @@
  :is(main,dialog) :is(.read-aloud-passage,.material-reading-text,.learning-feedback:not(:empty),.lesson-note-inline,.diary-corrected-card){
   background-color:var(--studio-surface);border:1px solid var(--studio-surface-border);border-radius:var(--studio-card-radius);color:var(--studio-reading-ink,#1f2937);padding:9px 12px;margin-block:4px;
  }
- :is(main,dialog) .read-aloud-passage{background-color:var(--studio-sage-surface);border-color:var(--studio-sage-border)}
  :is(main,dialog) .learning-feedback:not(:empty){background-color:var(--studio-feedback-surface);border-color:var(--studio-surface-border)}
  :is(main,dialog) :is(.learning-practice.read-inline,.learning-practice:has(>.read-aloud-passage)):not(.diary-speech-compact){
-  background-color:var(--studio-sage-surface);border:1px solid var(--studio-sage-border);border-radius:var(--studio-card-radius);padding:9px 12px;margin-block:var(--studio-card-gap);
+  background-color:var(--studio-surface);border:1px solid var(--studio-surface-border);border-radius:var(--studio-card-radius);padding:9px 12px;margin-block:var(--studio-card-gap);
  }
  :is(main,dialog) :is(.learning-practice.shadow-inline,.learning-practice.parallel-reading,.learning-practice:has(>.learning-selected-passage)):not(.diary-speech-compact){
-  background-color:var(--studio-lavender-surface);border:1px solid var(--studio-lavender-border);border-radius:var(--studio-card-radius);padding:9px 12px;margin-block:var(--studio-card-gap);
+  background-color:var(--studio-surface);border:1px solid var(--studio-surface-border);border-radius:var(--studio-card-radius);padding:9px 12px;margin-block:var(--studio-card-gap);
  }
- :is(main,dialog) .learning-practice.shadow-inline .learning-selected-passage{background-color:var(--studio-surface);border-color:var(--studio-lavender-border)}
+ :is(main,dialog) .learning-practice.shadow-inline .learning-selected-passage{background-color:var(--studio-surface);border-color:var(--studio-surface-border)}
  :is(main,dialog) :is(.list-filters,.booking-history-filters,.daily-filters,.board-compact-filters,.acct-toolbar,.teacher-msg-toolbar,.reader-toolbar,.beatitudes-filter-toolbar){
   background-color:var(--studio-lavender-surface);border:1px solid var(--studio-lavender-border);border-radius:8px;padding:7px 9px;gap:8px;margin-block:4px;
  }
- #teacherReaderPage .reader-workspace .reader-paper{background-color:var(--studio-sage-surface)}
- #teacherReaderPage .reader-workspace .reader-main{border-color:var(--studio-sage-border)}
+ #teacherReaderPage .reader-workspace .reader-main{border-color:var(--studio-surface-border)}
  #studentJournalPage .diary-study-flow:not([hidden]){grid-template-columns:minmax(0,1fr)!important;gap:var(--studio-card-gap)!important;max-width:none;margin:5px 0!important}
  #studentJournalPage .diary-study-flow> :is(.diary-reading-section,.diary-shadowing-section){width:100%;min-width:0;box-sizing:border-box;margin:0!important;padding:9px 12px!important;border:1px solid;border-radius:var(--studio-card-radius)}
- #studentJournalPage .diary-study-flow>.diary-reading-section{background-color:var(--studio-sage-surface);border-color:var(--studio-sage-border)}
- #studentJournalPage .diary-study-flow>.diary-shadowing-section{background-color:var(--studio-lavender-surface);border-color:var(--studio-lavender-border)}
+ #studentJournalPage .diary-study-flow> :is(.diary-reading-section,.diary-shadowing-section){background-color:var(--studio-surface);border-color:var(--studio-surface-border)}
  #studentJournalPage .diary-study-flow>.diary-shadowing-section::before{display:none!important}
  #studentJournalPage .diary-study-flow>section .diary-speech-compact{padding:0!important;gap:5px!important}
  #studentJournalPage .diary-study-flow>section .diary-speech-compact>h3{text-align:left;font-size:16px;line-height:1.4;margin:0 0 2px!important}
- #studentJournalPage .diary-study-flow>.diary-reading-section .diary-speech-compact>h3{color:var(--studio-sage-ink)}
- #studentJournalPage .diary-study-flow>.diary-shadowing-section .diary-speech-compact>h3{color:var(--studio-lavender-ink)}
- #studentJournalPage .diary-shadowing-section :is(.learning-selected-passage,.diary-saved-recordings){background-color:var(--studio-surface);border-color:var(--studio-lavender-border)}
+ #studentJournalPage .diary-study-flow>.diary-reading-section .diary-speech-compact>h3{color:var(--studio-ui-accent)}
+ #studentJournalPage .diary-study-flow>.diary-shadowing-section .diary-speech-compact>h3{color:var(--studio-sage-ink)}
+ #studentJournalPage .diary-shadowing-section :is(.learning-selected-passage,.diary-saved-recordings){background-color:var(--studio-surface);border-color:var(--studio-surface-border)}
  :is(main,dialog) :is(input:not([type]),input[type=text],input[type=search],input[type=email],input[type=password],input[type=tel],textarea)::placeholder{color:#6b7280;opacity:1}
 }
 @media screen and (max-width:640px){
@@ -167,7 +164,7 @@
  #teacherReaderPage .reader-layout-tools label{margin:0;min-width:0;font-size:12px;color:#374151}
  #teacherReaderPage .reader-layout-tools :is(button,select,input){box-sizing:border-box;min-height:32px;height:32px;margin:0;font-size:12px;padding:4px 7px}
  #teacherReaderPage .reader-layout-tools input{width:clamp(125px,17vw,220px);min-width:0}
- #teacherReaderPage .reader-paper{--reader-measure:80ch;box-sizing:border-box;height:clamp(290px,calc(100dvh - 265px),1000px);line-height:1.6!important;text-align:left;padding:16px max(20px,calc(100% - var(--reader-measure) - 20px)) 160px 20px;background:#fafaf5;color:#1f2937;scroll-padding-bottom:140px}
+ #teacherReaderPage .reader-paper{--reader-measure:80ch;box-sizing:border-box;height:clamp(290px,calc(100dvh - 265px),1000px);line-height:1.8!important;text-align:left;padding:16px max(20px,calc(100% - var(--reader-measure) - 20px)) 160px 20px;background:#fff;color:#1f2937;scroll-padding-bottom:140px}
  #teacherReaderPage .reader-paper[data-read-width=narrow]{--reader-measure:56ch}
  #teacherReaderPage .reader-paper[data-read-width=standard]{--reader-measure:68ch}
  #teacherReaderPage .reader-paper[data-read-width=wide]{--reader-measure:86ch}
@@ -176,7 +173,7 @@
  #teacherReaderPage .reader-paper[data-read-spacing="1.9"]{line-height:1.9!important}
  #teacherReaderPage .reader-paper[data-read-theme=white]{background:#fff;color:#1f2937}
  #teacherReaderPage .reader-paper[data-read-theme=dark]{background:#23262c;color:#f2f2ef}
- #teacherReaderPage .reader-paper .speech-word-active{background:#b9d498!important;color:#182b16!important;box-shadow:0 0 0 1px #729150}
+ #teacherReaderPage .reader-paper .speech-word-active{background:#eee9f5!important;color:#1f2937!important;box-shadow:0 0 0 1px #cbbfdf}
  #teacherReaderPage .reader-paper .reader-selected{background:#e7d9f4;color:#35244d}
  #teacherReaderPage .reader-floating-controls{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);width:min(880px,calc(100vw - 28px));max-height:42dvh;overflow:auto;z-index:85;padding:6px 9px;border:1px solid #cbbfdf;border-radius:12px;background:#fff;box-shadow:0 4px 20px #251b3730;box-sizing:border-box}
  #teacherReaderPage .reader-floating-controls .reader-toolbar{margin:0;padding:3px 0 5px;gap:6px;background:transparent;border:0;align-items:center}
@@ -199,7 +196,7 @@
  :is(#studentMaterialsPage,#adminMaterialsPage,#adminAllNotesPage) :is(.student-material-list,.teacher-list-pane){min-width:0;max-width:100%;padding:8px!important}
  :is(#studentMaterialsPage,#adminMaterialsPage,#adminAllNotesPage) :is(.student-material-preview,.teacher-detail-pane){min-width:0;padding:12px 16px!important;overflow-wrap:anywhere}
  :is(#studentMaterialsPage,#adminMaterialsPage,#adminAllNotesPage) .teacher-page-heading{gap:6px;flex-wrap:wrap}
- :is(#studentMaterialPreview,#adminMaterialPreview,#adminNotePreview,#lessonNoteBody,#notesPanel) :is(.material-reading-text,.lesson-note-main,.lesson-hw-text,.learning-passage,.read-aloud-passage,.learning-selected-passage){font-size:17px;line-height:1.65;overflow-wrap:anywhere;text-align:left}
+ :is(#studentMaterialPreview,#adminMaterialPreview,#adminNotePreview,#lessonNoteBody,#notesPanel) :is(.material-reading-text,.lesson-note-main,.lesson-hw-text,.learning-passage,.read-aloud-passage,.learning-selected-passage){font-size:18px;line-height:1.8;overflow-wrap:anywhere;text-align:left}
  :is(#studentMaterialPreview,#adminMaterialPreview,#adminNotePreview,#lessonNoteBody) :is(.material-reading-text,.lesson-note-main,.lesson-hw-text)>p{max-inline-size:80ch;margin-block:0 0.75em}
  :is(#studentMaterialPreview,#adminMaterialPreview,#adminNotePreview,#lessonNoteBody) :is(.material-reading-text,.lesson-note-main,.lesson-hw-text) img{max-width:100%;height:auto}
  :is(#lessonNoteDialog,#lessonNotesListDialog,#learningToolsDialog)[open]{width:min(1180px,calc(100vw - 24px));max-width:calc(100vw - 24px);box-sizing:border-box}
@@ -349,7 +346,8 @@
 .study-mini-dock .mini-progress input{flex:1;min-width:0;margin:0}
 .study-mini-dock .mini-settings:empty,.study-mini-dock .mini-progress:empty{display:none}
 .study-mini-dock .mini-settings label{display:flex;align-items:center;gap:6px;font-size:12px;margin:0}
-.study-mini-dock .mini-settings select{width:auto;margin:0}
+.study-mini-dock .mini-settings select{width:auto;max-width:min(220px,100%);min-width:0;margin:0}
+.study-mini-dock .mini-settings{display:flex;flex-wrap:wrap;gap:6px;min-width:0}
 #teacherReaderPage .reader-inline-controls{position:static;width:auto;max-height:none;overflow:visible;transform:none;margin-bottom:8px}
 #teacherReaderPage .reader-workspace:has(.reader-inline-controls){padding-bottom:12px}
 </style>
