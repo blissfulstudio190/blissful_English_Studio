@@ -553,6 +553,7 @@ class BrowserDiary(unittest.TestCase):
                 """)
                 page.add_script_tag(content=learning[learning.index('function speechSkipControls('):learning.index('function createSelectableSpeech(')])
                 page.add_script_tag(content=learning[learning.index('let floatingReader=null;'):learning.index('function inlineAssessment(')])
+                page.add_script_tag(content=learning[learning.index('function confirmPronunciationTransfer('):learning.index('function openParallelReading(')])
                 page.add_script_tag(content=practice)
                 page.evaluate("openPractice('My Journal','Hello world.',[],false,true,document.querySelector('#study'),null,true,'2026-12-15')")
                 feedback=page.get_by_role('button',name='발음 피드백',exact=True)
