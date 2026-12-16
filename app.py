@@ -3221,7 +3221,10 @@ def admin_accounting_entry():
             c.execute('BEGIN IMMEDIATE')
             if action=='void':
                 ident=accounting.field(x,'id',100,True)
-                if c.execute('UPDATE accounting_entries SET voided=? WHERE id=? AND voided IS NULL',(current.timestamp(),ident)).rowcount!=1: return error('Entry not found.',404)
+                if c.execute('UPDATE accounting_entries SET voided=?,void_reason=\'deleted\' WHERE id=? AND voided IS NULL',(current.timestamp(),ident)).rowcount!=1: return error('Entry not found.',404)
+            elif action=='restore_entry':
+                ident=accounting.field(x,'id',100,True)
+                if c.execute("UPDATE accounting_entries SET voided=NULL,void_reason='' WHERE id=? AND voided IS NOT NULL AND void_reason='deleted'",(ident,)).rowcount!=1: return error('Only deleted (not superseded) entries can be restored.',409)
             elif action in ('adjust_payment','exclude_payment','restore_payment'):
                 ident=accounting.field(x,'id',150,True)
                 report=accounting.snapshot(c,'0001-01-01','9999-12-31',current)
@@ -3245,7 +3248,7 @@ def admin_accounting_entry():
                 if data['student_id'] and not c.execute('SELECT 1 FROM students WHERE id=?',(data['student_id'],)).fetchone(): return error('Student not found.',404)
                 if not data['receipt'] and prior['receipt']:
                     for k in ('receipt','receipt_name','receipt_type'): data[k]=prior[k]
-                c.execute("UPDATE accounting_entries SET voided=? WHERE id=?",(current.timestamp(),ident))
+                c.execute("UPDATE accounting_entries SET voided=?,void_reason='superseded' WHERE id=?",(current.timestamp(),ident))
                 accounting.insert(c,'acct_'+secrets.token_hex(16),data,current.timestamp(),prior['template_id'])
             elif action=='repeat':
                 ident=accounting.field(x,'id',100,True)

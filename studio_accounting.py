@@ -20,6 +20,8 @@ def init(c):
       created REAL NOT NULL, voided REAL)""")
     if 'student_id' not in {r[1] for r in c.execute('PRAGMA table_info(accounting_entries)')}:
         c.execute("ALTER TABLE accounting_entries ADD COLUMN student_id TEXT NOT NULL DEFAULT ''")
+    if 'void_reason' not in {r[1] for r in c.execute('PRAGMA table_info(accounting_entries)')}:
+        c.execute("ALTER TABLE accounting_entries ADD COLUMN void_reason TEXT NOT NULL DEFAULT ''")
     c.execute("CREATE INDEX IF NOT EXISTS accounting_entries_student ON accounting_entries(student_id,day)")
     c.execute("CREATE INDEX IF NOT EXISTS accounting_entries_day ON accounting_entries(day,kind)")
     c.execute("CREATE UNIQUE INDEX IF NOT EXISTS accounting_settlement_ref ON accounting_entries(reference) WHERE kind='settlement' AND voided IS NULL")
@@ -68,14 +70,14 @@ def field(x,key,limit,required=False):
 def entry(x,today):
     kind=x.get('kind')
     if kind not in KINDS: raise ValueError('Invalid entry type.')
-    day=field(x,'day',10,True)
+    day=field(x,'day',10) or today.isoformat()
     if date.fromisoformat(day).isoformat()!=day or day>today.isoformat(): raise ValueError('Choose a valid date up to today.')
-    category=field(x,'category',60)
+    category=field(x,'category',60) or 'Other'
     if kind=='expense' and category not in CATEGORIES: raise ValueError('Choose an expense category.')
     if kind!='expense': category={'sale':'Manual revenue','refund':'Manual refund','settlement':'Bank settlement'}[kind]
     student_id=field(x,'student_id',200)
     if student_id and kind not in ('sale','refund'): raise ValueError('Only receipts and refunds can be linked to a student.')
-    description=field(x,'description',200,True)
+    description=field(x,'description',200) or (category if kind=='expense' else {'sale':'Tuition payment','refund':'Tuition refund','settlement':'Bank settlement'}[kind])
     amount=money(x.get('amount'),'amount',0 if kind=='settlement' else 1)
     vat=x.get('vat')
     if vat is not None:
@@ -221,7 +223,7 @@ def snapshot(c,start,end,current):
         reserved+=r['reserved']
         gap=Decimal(r['amount']-r['refunded'])-remaining-r['reserved']-r['earned']
         pass_rows.append(dict(id=r['id'],name=r['student_name'] or 'Former student',duration=r['duration'],quantity=r['quantity'],remaining=r['remaining'],status=r['status'],source=r['source'],unbooked=rounded(remaining),reserved=rounded(r['reserved']),ended=rounded(r['earned']),expired=is_expired,expires_at=r['expires_at'],gap=rounded(gap)))
-    entries=[dict(r) for r in c.execute("""SELECT id,kind,day,category,description,amount,vat,method,reference,fees,recurring,template_id,receipt_name,voided,student_id,(SELECT name FROM students WHERE id=accounting_entries.student_id) AS student_name
+    entries=[dict(r) for r in c.execute("""SELECT id,kind,day,category,description,amount,vat,method,reference,fees,recurring,template_id,receipt_name,voided,void_reason,student_id,(SELECT name FROM students WHERE id=accounting_entries.student_id) AS student_name
       FROM accounting_entries WHERE day BETWEEN ? AND ? ORDER BY day DESC,created DESC""",(start,end))]
     # Normalize historical provider-specific settlement labels without deleting evidence.
     for e in entries:
