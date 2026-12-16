@@ -11,21 +11,55 @@ class BrowserDiary(unittest.TestCase):
         import re
         source=(ROOT/'static/index.html').read_text(encoding='utf-8')
         styles=''.join((ROOT/path).read_text(encoding='utf-8') for path in re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',source))
+        markup=(ROOT/'frontend/pages/teacher-reader.html').read_text(encoding='utf-8')
+        markup=markup.replace('class="hidden" id="teacherReaderPage"', 'id="teacherReaderPage"',1)
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:
-                for width in (320,390,1024):
+                for width in (320,390,768,1024,1440):
                     page=browser.new_page(viewport={'width':width,'height':800})
-                    page.set_content(styles+'''<main id="teacherReaderPage">
-                      <div class="reader-toolbar"><label class="reader-range">Speed <output>1×</output><input type="range"></label></div>
-                      <div class="reader-control-dock"><div class="reader-dock-row"><label>속도<select><option>1×</option></select></label></div></div>
-                      <div class="reader-control-dock study-mini-dock reader-dock-active"><div class="mini-settings"><label>속도<input type="range"></label></div></div>
-                    </main>''')
-                    for label in page.locator('label').all():
-                        self.assertEqual(label.evaluate("e=>getComputedStyle(e).whiteSpace"),'nowrap')
-                        self.assertTrue(label.evaluate("""e=>{const r=document.createRange();r.selectNode(e.firstChild);return r.getClientRects().length===1}"""))
-                    slider=page.locator('.mini-settings input')
-                    self.assertTrue(slider.evaluate('e=>e.getBoundingClientRect().right<=e.closest("label").getBoundingClientRect().right+1'))
+                    page.set_content(styles+'<main class="wrap">'+markup+'</main>')
+                    page.evaluate("""() => {
+                        const root=document.querySelector('#teacherReaderPage');
+                        const toolbar=root.querySelector('.reader-toolbar');
+                        const dock=document.createElement('div');
+                        dock.className='reader-inline-controls reader-control-dock document-reader-dock';
+                        toolbar.before(dock);dock.append(toolbar,root.querySelector('.reader-progress'));
+                        root.querySelector('#readerVoice').add(new Option('Ava · Female · US · Multilingual','azure:ava'));
+                        root.querySelector('#readerTransport').innerHTML='<button>Play</button><button>Pause</button><button>Stop</button>';
+                        dock.insertAdjacentHTML('afterend','<div class="reader-control-dock study-mini-dock reader-dock-active"><div class="mini-settings"><label>속도<input type="range"></label><label>음성<select><option>Ava · Female · US · Multilingual</option></select></label></div></div>');
+                    }""")
+                    result=page.evaluate("""() => {
+                        const toolbar=document.querySelector('.reader-toolbar');
+                        const fields=[...toolbar.querySelectorAll('.reader-field')];
+                        const bounds=e=>e.getBoundingClientRect();
+                        const overlap=(a,b)=>Math.min(a.right,b.right)-Math.max(a.left,b.left)>1 && Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1;
+                        const inside=(a,b)=>a.left>=b.left-1 && a.right<=b.right+1 && a.top>=b.top-1 && a.bottom<=b.bottom+1;
+                        const errors=[];
+                        for(const field of fields){
+                            const outer=bounds(field);
+                            if(getComputedStyle(field).display!=='grid')errors.push('not grid: '+field.textContent);
+                            const children=[...field.children];
+                            for(const child of children){
+                                if(!inside(bounds(child),outer))errors.push('outside field: '+child.id);
+                            }
+                            for(let i=0;i<children.length;i++)for(let j=i+1;j<children.length;j++){
+                                if(overlap(bounds(children[i]),bounds(children[j])))errors.push('overlapping field children: '+field.textContent);
+                            }
+                        }
+                        const controls=[...toolbar.children];
+                        for(let i=0;i<controls.length;i++)for(let j=i+1;j<controls.length;j++){
+                            if(overlap(bounds(controls[i]),bounds(controls[j])))errors.push('overlapping toolbar controls');
+                        }
+                        const slider=document.querySelector('.mini-settings input');
+                        const label=slider.closest('label');
+                        if(!inside(bounds(slider),bounds(label)))errors.push('floating slider outside label');
+                        if(getComputedStyle(label).whiteSpace!=='nowrap')errors.push('floating label wraps');
+                        const text=document.createRange();text.selectNode(label.firstChild);
+                        if(overlap(text.getBoundingClientRect(),bounds(slider)))errors.push('floating label overlaps slider');
+                        return errors;
+                    }""")
+                    self.assertEqual(result,[],f'Viewport {width}: {result}')
                     page.close()
             finally:
                 browser.close()

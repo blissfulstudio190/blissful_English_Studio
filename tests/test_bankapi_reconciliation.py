@@ -17,6 +17,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import studio_cash_receipts as cash_receipts
+import studio_bank_matching as bank_matching
 
 TOKEN = "a" * 64
 
@@ -53,8 +54,9 @@ class BankRelayTests(unittest.TestCase):
             cash_receipts=cash_receipts,process_cash_receipt_queue=process_cash_receipt_queue,BANK_ENABLED=True,PUBLIC=True,STAGING=False,REVIEW_MODE=False,request=self.request,body=lambda:self.payload,db=db,DB="isolated",bank_auto_enabled=lambda:self.enabled,
             issued_pass_validity=lambda duration,amount,quantity,issued:(None,6) if amount!=1 and quantity==4 else (issued+86400,None),queue_content_notification=notify,jsonify=lambda **kw:kw,error=lambda msg,status=400:{"status":status,"error":msg})
         self.ns.update(review_request=lambda:False,session={},student=lambda c:{'id':'student-a'})
+        self.ns.update({name: getattr(bank_matching, name) for name in ["bank_display_name","bank_match_name","bank_name_keys","bank_history_matches","bank_confirmed_predecessor"]})
         tree=ast.parse((Path(__file__).resolve().parents[1]/"app.py").read_text(encoding="utf-8"))
-        names={"bankapi_preview","bank_display_name","bank_match_name","bank_name_keys","bank_history_matches","bank_confirmed_predecessor","student_bank_order_cancel_request","student_bank_order_delete","is_live_member_environment"}
+        names={"bankapi_preview","student_bank_order_cancel_request","student_bank_order_delete","is_live_member_environment"}
         functions=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in names]
         self.assertEqual({n.name for n in functions},names)
         self.assertEqual(len(functions),len(names))

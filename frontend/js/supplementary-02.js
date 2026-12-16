@@ -1,5 +1,5 @@
-
-const withdrawalLabels={schedule:'시간·일정이 맞지 않아요',price:'수강료 부담',goals:'학습 목표 달성 / 수업 종료',lesson:'수업 방식·서비스가 맞지 않아요',personal:'개인 사정',other:'기타',prefer_not:'답변하지 않음'};
+/* Withdrawal history and form state stay in one feature scope. */
+const StudioWithdrawals=(()=>{
 const teacherWithdrawalLabels={schedule:'시간 조율 어려움',price:'Cost',goals:'학습 목표 달성 / 수업 종료',lesson:'수업 방식 또는 서비스',personal:'개인적인 사정',other:'Other',prefer_not:'응답하지 않음'};
 const withdrawalDemoKey='blissful-demo-withdrawal-log';
 function localWithdrawals(){try{const rows=JSON.parse(localStorage.getItem(withdrawalDemoKey)||'[]');return rows.filter(r=>Number(r.withdrawn_at)>Date.now()/1000-365*86400)}catch{return []}}
@@ -10,3 +10,5 @@ async function loadWithdrawnStudents(page=1){if(!admin||student)return;const seq
 $('#activeStudentsTab').onclick=()=>switchStudentList(false);$('#withdrawnStudentsTab').onclick=()=>{if(admin&&!student)switchStudentList(true)};
 $('#teacherLogout').addEventListener('click',()=>switchStudentList(false));
 const withdrawalForm=$('#withdrawForm');function syncWithdrawalFeedback(){const detail=withdrawalForm.elements.withdraw_detail;detail.disabled=withdrawalForm.elements.withdraw_reason.value==='prefer_not';if(detail.disabled)detail.value=''}withdrawalForm.elements.withdraw_reason.addEventListener('change',syncWithdrawalFeedback);withdrawalForm.addEventListener('reset',()=>queueMicrotask(syncWithdrawalFeedback));syncWithdrawalFeedback();
+return Object.freeze({readLocal:localWithdrawals,saveLocal:saveLocalWithdrawals});
+})();

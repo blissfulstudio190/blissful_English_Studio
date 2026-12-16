@@ -13,6 +13,7 @@ from studio_documents import (PDF_RENDER_LOCK, teacher_reader_document, reader_l
 from studio_speech_cache import SpeechCache, SpeechCacheBusy, compress_speech
 from studio_ai_budget import learning_intro_active, INTRO_END, warn_tts_budget
 from studio_page import load_studio_page
+from studio_calendar_feed import render_calendar_feed
 from studio_sessions import StudentRememberSessionInterface, REMEMBER_SECONDS
 from PIL import Image
 import unicodedata
@@ -87,42 +88,7 @@ def bank_auto_enabled():
 def bank_test_allowed(c,owner):
     return bool(c.execute('SELECT 1 FROM bankapi_test_members WHERE owner=? AND enabled=1',(owner,)).fetchone())
 
-def bank_display_name(value):
-    return unicodedata.normalize('NFKC',value or '').strip()
-
-def bank_match_name(value):
-    # ASCII English case only; preserve Korean, punctuation and internal spaces.
-    return bank_display_name(value).translate(str.maketrans('ABCDEFGHIJKLMNOPQRSTUVWXYZ','abcdefghijklmnopqrstuvwxyz'))
-
-def bank_name_keys(value,token):
-    display=bank_display_name(value)
-    normalized=bank_match_name(display)
-    sign=lambda name: hmac.new(token.encode(),name.encode(),hashlib.sha256).hexdigest()
-    canonical='ci:'+sign('ci:'+normalized)
-    # Old private relays send only the exact-case digest. Bounded compatibility
-    # for short bank remitter names; never expand arbitrarily long names.
-    complete=sum('a'<=ch<='z' for ch in normalized)<=12
-    variants=[normalized] if complete else [display,normalized,normalized.translate(str.maketrans('abcdefghijklmnopqrstuvwxyz','ABCDEFGHIJKLMNOPQRSTUVWXYZ'))]
-    if complete:
-        variants=['']
-        for ch in normalized:
-            variants=[v+letter for v in variants for letter in ((ch,ch.upper()) if 'a'<=ch<='z' else (ch,))]
-    return canonical,{sign(v) for v in variants},complete
-
-def bank_history_matches(history,keys):
-    canonical,legacy,complete=keys
-    # Pre-upgrade history contains irreversible exact-case hashes. For longer
-    # names we cannot prove noncollision; reserve ambiguity instead of issuing.
-    return canonical in history or bool(legacy.intersection(history)) or (not complete and any(not d.startswith('ci:') for d in history))
-
-def bank_confirmed_predecessor(row,owner,created):
-    # Only a reconciled live payment belonging to this student can be retired
-    # as a candidate for a subsequent order. Legacy/manual and cross-owner
-    # matches remain ambiguous, even if their order status says paid.
-    return (row['student_id']==owner and row['status'] in ('paid','refund_pending','refunded','revoked')
-            and row['bank_auto']==1 and bool(re.fullmatch(r'bankapi:[0-9a-f]{64}',row['bank_reference'] or ''))
-            and row['paid_live']==1 and row['paid_at'] is not None
-            and row['created']<row['paid_at']<created)
+from studio_bank_matching import bank_display_name, bank_match_name, bank_name_keys, bank_history_matches, bank_confirmed_predecessor
 
 BUSINESS={key:os.environ.get(key,'').strip() for key in ('BUSINESS_NAME','BUSINESS_REG_NO','BUSINESS_OWNER','BUSINESS_ADDRESS','BUSINESS_PHONE','BUSINESS_EMAIL','LESSON_LOCATION')}
 # Registered business details are shared by the public landing, student UI and policy pages.
@@ -2940,21 +2906,7 @@ def student_calendar_feed(token):
           WHERE b.student_id=? AND b.status IN ('paid','demo','cancelled','no_show') AND b.date>=? ORDER BY b.date,b.start,b.id""",(owner['owner'],owner['owner'],(now().date()-timedelta(days=30)).isoformat())).fetchall()
         # HEAD checks are not evidence of a calendar actually fetching the feed.
         if request.method=='GET': c.execute('UPDATE student_calendar_subscriptions SET last_fetched=? WHERE nonce=?',(time.time(),nonce))
-        def stamp(day,clock):
-            return datetime.fromisoformat(day+'T'+clock).strftime('%Y%m%dT%H%M%S')
-        lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Blissful English Studio//Student calendar//EN','CALSCALE:GREGORIAN','METHOD:PUBLISH','X-WR-CALNAME:Blissful English Studio','X-WR-TIMEZONE:Asia/Seoul','REFRESH-INTERVAL;VALUE=DURATION:PT1H','X-PUBLISHED-TTL:PT1H',
-            'BEGIN:VTIMEZONE','TZID:Asia/Seoul','BEGIN:STANDARD','DTSTART:19700101T000000','TZOFFSETFROM:+0900','TZOFFSETTO:+0900','TZNAME:KST','END:STANDARD','END:VTIMEZONE']
-        for row in rows:
-            try:
-                start=stamp(row['date'],row['start']); end=stamp(row['date'],row['end'])
-                created=datetime.fromtimestamp(row['created'] or 0,timezone.utc).strftime('%Y%m%dT%H%M%SZ')
-                modified=datetime.fromtimestamp(max(row['modified'],row['created'] or 0),timezone.utc).strftime('%Y%m%dT%H%M%SZ')
-            except (ValueError,TypeError,OverflowError): continue
-            uid=hashlib.sha256(('calendar:'+row['id']).encode()).hexdigest()+'@blissful-studio'
-            status='CANCELLED' if row['status'] in ('cancelled','no_show') else 'CONFIRMED'
-            lines.extend(['BEGIN:VEVENT','UID:'+uid,'DTSTAMP:'+modified,'CREATED:'+created,'LAST-MODIFIED:'+modified,'SEQUENCE:'+str(row['revision']),'DTSTART;TZID=Asia/Seoul:'+start,'DTEND;TZID=Asia/Seoul:'+end,'SUMMARY:Blissful English Studio - English lesson','STATUS:'+status,'END:VEVENT'])
-        lines.append('END:VCALENDAR')
-        response=Response('\r\n'.join(lines)+'\r\n',content_type='text/calendar; charset=utf-8')
+        response=Response(render_calendar_feed(rows),content_type='text/calendar; charset=utf-8')
         response.headers.update({'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex, nofollow','Content-Disposition':'inline; filename="blissful-lessons.ics"'})
         return response
 
