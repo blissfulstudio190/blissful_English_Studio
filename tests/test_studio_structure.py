@@ -206,11 +206,13 @@ class StudioStructure(unittest.TestCase):
         page = load_studio_page()
         expiry = page.split('function openPassExpiry(',1)[1].split('let refundTarget',1)[0]
         self.assertNotIn('변경 사유',expiry)
-        self.assertIn("api('admin/pass-expiry',{id:r.id,expires_on:input.value})",expiry)
+        self.assertIn("api('admin/pass-expiry',{id:r.id,expires_on:target})",expiry)
         self.assertIn('showRecovery(true)',expiry)
         self.assertIn('me.teacher!==true||me.student',expiry)
-        self.assertIn('f.requestSubmit()',expiry)
-        self.assertIn('input.disabled=show',expiry)
+        self.assertIn("me=await api('student/me')",expiry)
+        self.assertIn('await saveExpiry(pendingDate,true)',expiry)
+        self.assertIn('if(!retried)',expiry)
+        self.assertIn('input.disabled=show||saving',expiry)
 
     def test_compact_admin_workspace(self):
         page = load_studio_page()
