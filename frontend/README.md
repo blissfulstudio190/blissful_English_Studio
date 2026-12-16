@@ -28,3 +28,6 @@ Student transaction history reuses the management ledger projection, filters ord
 
 ### Shared reading preferences
 Teacher session bootstrap and the private speech-voice endpoint reuse one preference lookup. Reader and Shadowing retain their existing shared playback and voice controls; the unused inline-dock no-op and its call sites are removed.
+
+### CSS cascade cleanup
+Removed 135 earlier declarations (including 16 priority declarations) where a later declaration in the same source file has the same selector, value, importance and conditional context. Kept named style blocks used by existing tests, responsive states, and nonidentical fallback rules. This is a conservative cascade-preserving cleanup, not a complete design-system rewrite.

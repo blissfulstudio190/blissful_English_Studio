@@ -1,9 +1,9 @@
 <style id="equal-banner-buttons">
 /* A left and right navigation group sharing the same button geometry. */
 body>header>.header-nav,body>header:has(>#viewToggle:not(.hidden))>.header-nav{left:8px;right:8px;bottom:6px;width:auto;max-width:none;display:flex;flex-wrap:nowrap;justify-content:space-between;align-items:flex-end;gap:6px;padding:0}
-.header-nav>.nav-left,.header-nav>.nav-right{display:flex;flex-wrap:wrap;gap:5px;align-items:center;min-width:0;pointer-events:none}
-.header-nav>.nav-left{justify-content:flex-start;flex-shrink:0}.header-nav>.nav-right{justify-content:flex-end;flex:1 1 auto}
-body>header>.header-nav button.link{display:inline-flex;align-items:center;justify-content:center;text-align:center;width:clamp(108px,10.6vw,146px);height:36px;min-height:36px;padding:3px 5px!important;font-family:var(--studio-font) !important;font-size:15px!important;font-weight:400;line-height:1.12!important;white-space:normal;overflow-wrap:normal;word-break:keep-all;box-sizing:border-box;flex-shrink:0}
+.header-nav>.nav-left,.header-nav>.nav-right{min-width:0;pointer-events:none}
+.header-nav>.nav-left{flex-shrink:0}.header-nav>.nav-right{flex:1 1 auto}
+body>header>.header-nav button.link{display:inline-flex;align-items:center;justify-content:center;text-align:center;width:clamp(108px,10.6vw,146px);height:36px;min-height:36px;font-family:var(--studio-font) !important;font-weight:400;line-height:1.12!important;white-space:normal;overflow-wrap:normal;word-break:keep-all;box-sizing:border-box;flex-shrink:0}
 body>header>.header-nav button.link:disabled{cursor:default}
 @media(min-width:701px) and (max-width:1100px){body>header>.header-nav button.link{width:clamp(83px,10.5vw,116px);height:34px;min-height:34px;font-size:12px!important}}
 @media(max-width:700px){body>header>.header-nav,body>header:has(>#viewToggle:not(.hidden))>.header-nav{position:relative;left:auto;right:auto;bottom:auto;display:flex;flex-wrap:wrap;gap:4px;justify-content:space-between;padding:4px 8px;width:100%;max-width:100%;box-sizing:border-box}.header-nav>.nav-left,.header-nav>.nav-right{display:contents}body>header>.header-nav button.link{width:calc((100% - 8px)/3);height:30px;min-height:30px;font-size:11px!important;padding:2px 4px!important}}
@@ -12,14 +12,14 @@ body>header>.header-nav button.link:disabled{cursor:default}
 body>header,body:has(#account:not(.hidden))>header,body:has(#authPage:not(.hidden))>header{display:block;width:100%;max-width:none;min-height:0;max-height:none;height:auto;aspect-ratio:auto;margin:0;padding:0;overflow:visible;background:#f8f4fb}
 body>header>.global-banner{position:relative;inset:auto;display:block;width:100%;height:auto;aspect-ratio:10/1;max-width:none;margin:0;padding:0;border:0;border-radius:0}
 body>header>.global-banner img,body:has(#account:not(.hidden))>header>.global-banner img,body:has(#authPage:not(.hidden))>header>.global-banner img{width:100%;height:auto!important;aspect-ratio:10/1;object-fit:contain!important;object-position:center!important;display:block}
-body>header>.header-nav{position:relative;inset:auto;display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;max-width:none;margin:0;padding:3px 8px;box-sizing:border-box;background:#f8f4fb;border-bottom:1px solid var(--line);pointer-events:auto}
+body>header>.header-nav{position:relative;inset:auto;display:flex;justify-content:space-between;gap:10px;width:100%;max-width:none;margin:0;padding:3px 8px;box-sizing:border-box;background:#f8f4fb;border-bottom:1px solid var(--line);pointer-events:auto}
 .header-nav>.nav-left,.header-nav>.nav-right{display:flex;gap:5px;flex-wrap:wrap;align-items:center;pointer-events:auto}
 .header-nav>.nav-left{justify-content:flex-start;flex:0 0 auto}.header-nav>.nav-right{justify-content:flex-end;flex:0 1 auto;margin-left:auto}
-body>header>.header-nav button.link{width:clamp(88px,9.4vw,132px);height:32px;min-height:32px;font-size:13px!important;padding:2px 4px!important;line-height:1.15!important;background:#fff;border:1px solid var(--line);box-shadow:none;pointer-events:auto}
+body>header>.header-nav button.link{width:clamp(88px,9.4vw,132px);height:32px;min-height:32px;font-size:13px!important;padding:2px 4px!important;background:#fff;border:1px solid var(--line);box-shadow:none;pointer-events:auto}
 body>header>.header-nav button.link:hover,body>header>.header-nav button.link:focus-visible{background:var(--purple);color:white;border-color:var(--purple)}
 @media(min-width:761px) and (max-height:820px){#account .home-calendar .day{height:clamp(25px,4.3vh,33px)}#account .welcome-layout{gap:10px}#authPage .auth-page{margin-top:0}}
 @media(max-width:1100px){body>header>.header-nav{flex-wrap:wrap;gap:4px}.header-nav>.nav-right{flex:1 1 0}.header-nav>.nav-left,.header-nav>.nav-right{gap:4px}body>header>.header-nav button.link{width:92px;height:32px;min-height:32px;font-size:11px!important}}
-@media(max-width:600px){body>header>.header-nav{display:flex;flex-wrap:wrap;padding:3px 6px;gap:4px}.header-nav>.nav-left,.header-nav>.nav-right{display:flex;flex-wrap:wrap}.header-nav>.nav-left{flex:1 0 100%}.header-nav>.nav-right{flex:1 0 100%;justify-content:flex-end}.header-nav button.link{width:calc((100vw - 24px)/3)!important}}
+@media(max-width:600px){body>header>.header-nav{display:flex;flex-wrap:wrap;}.header-nav>.nav-left,.header-nav>.nav-right{display:flex;flex-wrap:wrap}.header-nav>.nav-left{flex:1 0 100%}.header-nav>.nav-right{flex:1 0 100%;justify-content:flex-end}.header-nav button.link{width:calc((100vw - 24px)/3)!important}}
 </style><style id="home-availability-layout">
 #account #homeCalendarTitle{font-family:var(--studio-font) !important;font-size:36px!important;font-weight:400!important;line-height:1.15!important;letter-spacing:-.5px;margin:2px 0 8px;color:var(--ink);overflow-wrap:normal;word-break:keep-all}
 #account .home-calendar-head{margin:0 0 8px}#account #homeBook{display:block;width:100%;margin:0 0 9px;font-size:16px}#account #homeTrial:not(.hidden){display:block;width:100%;margin-top:7px}#account #homeSlotTitle{font-family:var(--studio-font);font-size:16px;line-height:1.3}#account #guestAccessCard.hidden+.home-calendar{grid-column:1/-1;max-width:none;width:100%}#account #memberIntro{display:none!important}#account #homeLessons{display:none!important}
@@ -43,7 +43,7 @@ body>header>.header-nav .nav-right{flex:1 1 auto;justify-content:flex-end;margin
 body>header>.header-nav button.link{width:clamp(100px,10.5vw,146px);height:38px;min-height:38px;font-size:15px!important;padding:3px 5px!important;line-height:1.15!important}
 @media(max-width:1100px){body>header>.header-nav button.link{width:clamp(90px,10.5vw,115px);height:36px;min-height:36px;font-size:13px!important}#account .welcome-layout{grid-template-columns:minmax(0,2.5fr) minmax(220px,1fr);gap:10px}}
 @media(min-width:761px) and (max-height:820px){#account>.hero.home-availability-hero{margin-bottom:5px}#account>.hero.home-availability-hero #homeCalendarTitle{margin:1px 0 3px}#account .home-calendar .day{height:clamp(25px,4vh,32px)}#account .welcome-layout>.home-calendar{padding:10px}}
-@media(max-width:760px){#account>.hero.home-availability-hero #homeCalendarTitle{font-size:28px!important}#account .welcome-layout{grid-template-columns:minmax(0,1fr);gap:8px}#account .welcome-layout>.home-calendar{grid-column:1;grid-row:1}#account .welcome-layout>#guestAccessCard{grid-column:1;grid-row:2}#account .home-calendar .day{height:clamp(25px,4vh,34px)}#account .home-calendar-grid{grid-template-columns:minmax(0,1fr) minmax(0,.9fr);gap:8px}}
+@media(max-width:760px){#account>.hero.home-availability-hero #homeCalendarTitle{font-size:28px!important}#account .welcome-layout{gap:8px}#account .welcome-layout>.home-calendar{grid-column:1;grid-row:1}#account .welcome-layout>#guestAccessCard{grid-column:1;grid-row:2}#account .home-calendar .day{height:clamp(25px,4vh,34px)}#account .home-calendar-grid{grid-template-columns:minmax(0,1fr) minmax(0,.9fr);gap:8px}}
 @media(max-width:600px){body>header>.header-nav{gap:4px;padding:3px 6px}body>header>.header-nav .nav-left,body>header>.header-nav .nav-right{flex:1 0 100%;gap:4px}body>header>.header-nav button.link{width:calc((100vw - 24px)/3)!important;height:36px;min-height:36px;font-size:12px!important}#account .home-calendar-grid{grid-template-columns:minmax(0,1fr)}#account .home-times{border-left:0;border-top:1px solid var(--line);padding:6px 0 0}#account .home-calendar .day{height:clamp(24px,3.8vh,32px)}#account .home-times .slots{max-height:100px;overflow:auto}}
 
 /* Keep the equal-size bilingual navigation labels within their buttons. */
@@ -72,13 +72,13 @@ body>header>.header-nav #profileNav:not(.hidden):not([hidden]){visibility:visibl
 </style><style id="guest-trial-navigation">.guest-trial-history-option{border-top:1px solid var(--line);margin-top:16px;padding-top:12px;text-align:center}.guest-trial-history-option #guestHistoryOpen{display:inline-block;text-decoration:underline;text-underline-offset:3px;padding:6px 8px}.guest-trial-form #guestTrialBack{display:block;margin:4px auto 0}</style><style>
 /* Compact About: two-column introduction and shared tabbed information. */
 #about .hero{margin-bottom:12px}#about .hero h1{font-size:clamp(27px,3vw,36px);margin:5px 0 6px;letter-spacing:-.8px}
-#about .about-overview{display:grid;grid-template-columns:minmax(0, 1.1fr) minmax(0, .9fr);gap:14px;align-items:stretch;margin-bottom:14px}
-#about .about-overview>.card{margin:0;padding:18px;min-width:0}
+#about .about-overview{display:grid;grid-template-columns:minmax(0, 1.1fr) minmax(0, .9fr);gap:14px;margin-bottom:14px}
+#about .about-overview>.card{padding:18px;}
 #about .about-overview .about-intro h2{font-size:22px}
 #about .about-overview .about-intro p{font-size:16px;line-height:1.65;margin:9px 0}
 #about .teacher-layout{grid-template-columns:minmax(0,40%) minmax(0,1fr);gap:14px;align-items:start}
-#about .teacher-photo-card{min-height:0;padding:0;background:transparent;border:0;border-radius:12px;overflow:hidden}
-#about .teacher-photo-card img{width:100%;height:auto;max-width:none;border-radius:12px}
+#about .teacher-photo-card{padding:0;background:transparent;border:0;border-radius:12px;}
+#about .teacher-photo-card img{height:auto;border-radius:12px}
 #about .teacher-bio p{font-size:15px;line-height:1.55;margin:0 0 5px}
 #about .teacher-copy h2{font-size:21px;margin:3px 0 8px}
 #about .teacher-credentials{margin:9px 0 0;gap:5px}
@@ -98,8 +98,8 @@ body>header>.header-nav #profileNav:not(.hidden):not([hidden]){visibility:visibl
 @media(max-width:430px){#about .teacher-layout{grid-template-columns:minmax(0,38%) minmax(0,1fr)}#about .about-tabbar button{font-size:13px;padding:8px 3px}#about .teacher-copy h2{font-size:19px}#about .about-overview .about-intro h2{font-size:21px}}
 
 /* About: wider studio column, full-height illustration alongside the complete teacher copy. */
-#about .about-overview{grid-template-columns:minmax(0,55fr) minmax(0,45fr)}
-#about .about-overview>.card{min-width:0;width:auto}
+
+
 #about .teacher-layout{display:grid;grid-template-columns:minmax(0,46fr) minmax(0,54fr);gap:12px;align-items:stretch}
 #about .teacher-photo-card{position:relative;align-self:stretch;aspect-ratio:auto;width:100%;min-width:0;min-height:0;height:auto;background:#f8eee3;display:block;overflow:hidden}
 #about .teacher-photo-card::before{content:"";display:block;padding-top:100%}
@@ -122,9 +122,9 @@ body>header>.header-nav #profileNav:not(.hidden):not([hidden]){visibility:visibl
 </style>
 <style id="about-portrait-stack">
 #about .about-overview>.about-intro{display:block}
-#about .teacher-intro .teacher-copy{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:8px}
+
 #about .teacher-copy h2{margin:0}
-#about .teacher-copy .teacher-portrait{width:100%;max-width:260px;margin:2px auto 4px;align-self:center}
+#about .teacher-copy .teacher-portrait{max-width:260px;}
 #about .teacher-copy .teacher-portrait img{width:100%;height:auto;object-fit:contain}
 #about .teacher-copy .teacher-bio p{margin:0}
 #about .teacher-copy .teacher-credentials{margin:2px 0 0}
@@ -133,15 +133,15 @@ body>header>.header-nav #profileNav:not(.hidden):not([hidden]){visibility:visibl
 
 /* About: introduction on the left, compact information tabs on the right. */
 #about .about-overview{grid-template-columns:minmax(0,55fr) minmax(0,45fr);align-items:start;gap:16px}
-#about .about-overview>.card{padding:16px 18px;margin:0;min-width:0}
+#about .about-overview>.card{padding:16px 18px;}
 #about .teacher-intro .teacher-copy{display:flex;gap:8px;align-items:stretch;justify-content:flex-start}
-#about .teacher-copy .teacher-portrait{max-width:230px;width:100%;margin:2px auto 4px;align-self:center}
+#about .teacher-copy .teacher-portrait{max-width:230px;align-self:center}
 #about .teacher-copy .studio-about-copy p{font-size:15px;line-height:1.6;margin:5px 0 9px;color:var(--ink);overflow-wrap:anywhere}
 #about .teacher-copy .teacher-credentials{margin:3px 0 0;flex-wrap:wrap;overflow:visible;gap:4px}
 #about .teacher-copy .teacher-credentials span{font-size:10px}
 #about .about-price{width:100%;table-layout:auto}#about .about-price th,#about .about-price td{padding:7px 5px;font-size:12px}
 #about .about-trial-offer{flex-wrap:wrap;gap:7px}#about .about-trial-offer button{white-space:normal}
-@media(max-width:800px){#about .about-overview{grid-template-columns:minmax(0,1fr);gap:10px}#about .about-overview>.card{padding:13px}#about .teacher-copy .teacher-portrait{max-width:210px}}
+@media(max-width:800px){#about .about-overview{gap:10px}#about .about-overview>.card{padding:13px}#about .teacher-copy .teacher-portrait{max-width:210px}}
 /* Learning time cards do not stretch with the pass area. */
 #studentProgress .journey-grid{align-items:start;grid-template-columns:minmax(0,.85fr) minmax(0,1.5fr)}
 #studentProgress .journey-time-stack{display:grid;gap:8px;align-self:start;min-width:0}
@@ -153,7 +153,7 @@ body>header>.header-nav #profileNav:not(.hidden):not([hidden]){visibility:visibl
 
 
 /* Numbered lesson notes pagination. */
-#lessonNotesPager .page-current{background:var(--purple);border-color:var(--purple);color:#fff;font-weight:400}#lessonNotesPager button{min-width:32px}#about .teacher-intro .teacher-copy{flex-direction:column}#studentProgress .journey-time-stack .progress-stat{align-self:start;height:auto;min-height:0}
+#lessonNotesPager .page-current{background:var(--purple);border-color:var(--purple);color:#fff;font-weight:400}#lessonNotesPager button{min-width:32px}#about .teacher-intro .teacher-copy{flex-direction:column}#studentProgress .journey-time-stack .progress-stat{align-self:start;min-height:0}
 </style><style id="pass-heading-inside-card">/* Transaction headings are defined in payment-actions-at-top. */
 /* Consistent button typography */
 button,#myLessonTabs button{font-family:var(--studio-font)}
