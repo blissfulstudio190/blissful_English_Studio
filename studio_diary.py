@@ -62,7 +62,27 @@ def diary_provider_diagnostics(app, exc):
 
 TEACHER_DIARY_OWNER = '__studio_teacher_private_diary__'
 
-def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teacher_display_name=lambda c: 'Blissful'):
+def mistake_candidates(original, corrected, feedback):
+    """Only accept concrete before/after phrases from the saved correction."""
+    norm=lambda s:' '.join(str(s).casefold().split())
+    out=[]; seen=set()
+    for block in re.split(r'\n\s*\n',feedback.strip()):
+        lines=block.strip().splitlines()
+        if not lines or '→' not in lines[0]: continue
+        line=lines[0].strip()
+        priority=line.startswith('[필수 교정]')
+        line=re.sub(r'^\[(?:필수 교정|표현 제안)\]\s*','',line)
+        before,after=(p.strip().strip('"“”') for p in line.split('→',1))
+        if not before or not after or len(before)>500 or len(after)>500 or norm(before)==norm(after): continue
+        if norm(before) not in norm(original) or norm(after) not in norm(corrected): continue
+        key=hashlib.sha256((norm(before)+'\0'+norm(after)).encode()).hexdigest()
+        if key in seen: continue
+        seen.add(key)
+        out.append(dict(key=key,before=before,after=after,explanation='\n'.join(lines[1:])[:1000],priority=priority))
+        if len(out)>=8: break
+    return out
+
+def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teacher_display_name=lambda c: 'Blissful', save_important_mistakes=lambda c,owner,day,original,corrected,feedback: None):
     def diary_owner():
         return TEACHER_DIARY_OWNER if teacher_allowed() else member_id()
 
@@ -891,9 +911,9 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
                     'one-to-one English teacher speaking to an adult beginner. Use everyday Korean '
                     'and short sentences; avoid jargon such as uncountable noun, tense agreement, '
                     'or transitive verb unless immediately explained in plain words. '
-                    'Choose up to four useful changes, prioritizing errors and reusable phrases. '
+                    'Choose up to four useful changes, prioritizing actual grammar and word-choice errors. Mark at most two substantial, recurring or meaning-changing errors as [필수 교정]. Mark optional stylistic changes as [표현 제안]. Never mark valid English as an error. '
                     'For each, use this plain-text format with blank lines between items: '
-                    'original phrase → corrected phrase, newline, why the change helps in simple '
+                    'Start the first line with [필수 교정] or [표현 제안], followed by the exact original phrase → exact corrected phrase, newline, why the change helps in simple '
                     'Korean, newline, a short new English example with its natural Korean meaning. '
                     'Explain the actual difference in meaning or usage, not just that it is more '
                     'natural. Distinguish necessary corrections from optional stylistic alternatives; '
@@ -979,6 +999,8 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
             if result.rowcount!=1:
                 return reply(409,error='일기가 변경되었습니다. 다시 시도해 주세요.')
             remember_correction(c,owner,day,original,corrected,feedback)
+            if owner!=TEACHER_DIARY_OWNER:
+                save_important_mistakes(c,owner,day,original,corrected,feedback)
             c.execute('UPDATE diary_sharing SET shared_at=? WHERE owner=? AND day=?',
                       (now().isoformat(),owner,day))
             c.commit()

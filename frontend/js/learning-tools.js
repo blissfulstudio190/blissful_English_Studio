@@ -316,6 +316,20 @@ function speechControlIcon(kind,label,action,showLabel=false){
  const path=document.createElementNS(ns,'path');path.setAttribute('d',kind==='pause'?'M6 4h4v16H6zM14 4h4v16h-4z':kind==='stop'?'M5 5h14v14H5z':'M7 4.5 20 12 7 19.5z');svg.append(path);b.append(svg);
  if(showLabel){const caption=make('span','speech-control-label',label);b.append(caption)}b.setAttribute('aria-label',label);b.title=label;return b;
 }
+async function openMyMistakes(){
+ if(!canUseVocabulary()||local||window.studioStudentPreview)return;
+ const identity=qaIdentity(),epoch=learningOpen('My Mistakes','practice'),host=learningBody;
+ const current=()=>epoch===learningEpoch&&identity===qaIdentity();
+ const status=make('p','tiny','불러오는 중…'),list=make('div');host.append(status,list);
+ async function paint(){try{const data=await api('learning/mistakes');if(!current())return;list.replaceChildren();status.textContent=data.items.length+' / '+data.limit+' · 나의 복습 표현';
+  for(const r of data.items){const row=make('section','card'),actions=make('div','board-actions');row.append(make('p','tiny','My Journal · '+r.source_day),make('p','','Before · '+r.before),make('p','','After · '+r.after),make('p','',r.explanation));
+   actions.append(button('Reader','secondary',()=>openReadAloud('My Mistakes',r.after)),button('Shadowing','secondary',()=>openPractice('My Mistakes',r.after,[],false,true,null,null,true)),button('삭제','secondary',async()=>{try{await api('learning/mistakes',{action:'delete',id:r.id});if(current())await paint()}catch(e){if(current())status.textContent=e.message}}));row.append(actions);list.append(row)}
+  if(!data.items.length)list.append(make('p','tiny','아직 저장된 복습 항목이 없어요. My Journal의 Learning Points에서 저장할 수 있어요.'));
+  pageStudentCards(list,5);
+ }catch(e){if(current())status.textContent=e.message}}
+ await paint();
+}
+$('#myMistakesOpen').onclick=()=>void openMyMistakes();
 function openReadAloud(title,text,inlineParent=null,richSource=null,options={}){
  text=String(text||'');if(!text.trim())return;
  const inline=!!inlineParent,epoch=inline?learningEpoch:learningOpen(title,'readaloud'),identity=qaIdentity();let dead=false,player=null;

@@ -4211,6 +4211,7 @@ def studio_workspace():
         a=student(c); teacher=auth()
         if not a and not teacher: return error('Sign in first.',401)
         excluded=('message','wait','daily_marketing','note_question','review_gift','lesson_material','customer_enquiry','direct_message','pdf_study')
+        excluded+=('mistake',)
         excluded+=('vocab','scrap','lesson_annotation') if teacher else ('teacher_lesson_note','learning_goal','teacher_profile_note','teacher_level_history')
         items=studio_read(c,owner=None if teacher else a['id'],exclude_kinds=excluded)
         expire(c)
@@ -6361,8 +6362,60 @@ def admin_database_restore_check():
 if os.environ.get('RENDER')=='true' and google_calendar_enabled():
     threading.Thread(target=calendar_retry_worker,name='calendar-retry',daemon=True).start()
 
-from studio_diary import register_diary
+from studio_diary import register_diary, mistake_candidates
+
+def save_mistakes(c,owner,day,candidates,keys=None):
+    existing={r['key']:r for r in studio_read(c,'mistake',owner)}
+    chosen=([r for r in candidates if r['priority']][:2] if not keys else [r for r in candidates if r['key'] in keys])
+    saved=0
+    for r in chosen:
+        if r['key'] in existing: continue
+        if len(existing)>=300: break
+        payload=dict(r,source_day=day)
+        ident=studio_save(c,'mistake',owner,payload)
+        existing[r['key']]=dict(payload,id=ident);saved+=1
+    return saved
+
+def save_important_mistakes(c,owner,day,original,corrected,feedback):
+    save_mistakes(c,owner,day,mistake_candidates(original,corrected,feedback))
+
+@app.route('/api/learning/mistakes',methods=['GET','POST'])
+def learning_mistakes():
+    owner=reader_student_id()
+    if not owner: return error('Member sign-in required.',403)
+    try:
+        with db() as c:
+            c.execute('BEGIN IMMEDIATE')
+            if request.method=='GET':
+                day=request.args.get('day','')
+                items=studio_read(c,'mistake',owner)
+                if not day: response=jsonify(items=items,limit=300)
+                else:
+                    row=c.execute('SELECT original,corrected,feedback FROM private_diary WHERE owner=? AND day=?',(owner,day)).fetchone()
+                    candidates=mistake_candidates(row['original'],row['corrected'],row['feedback']) if row else []
+                    saved={r['key'] for r in items}
+                    response=jsonify(candidates=[dict(r,saved=r['key'] in saved) for r in candidates])
+            else:
+                x=body();action=x.get('action')
+                if action=='save':
+                    day=studio_text(x,'day',10); keys=x.get('keys',[])
+                    if not isinstance(keys,list) or len(keys)>8 or any(not isinstance(k,str) or len(k)!=64 for k in keys): raise ValueError('Invalid selection.')
+                    row=c.execute('SELECT original,corrected,feedback FROM private_diary WHERE owner=? AND day=?',(owner,day)).fetchone()
+                    if not row: return error('Correction not found.',404)
+                    candidates=mistake_candidates(row['original'],row['corrected'],row['feedback'])
+                    if any(k not in {r['key'] for r in candidates} for k in keys): return error('Correction changed. Reopen it.',409)
+                    count=save_mistakes(c,owner,day,candidates,keys); response=jsonify(saved=count)
+                elif action=='delete':
+                    ident=studio_text(x,'id',100)
+                    c.execute("DELETE FROM studio_items WHERE id=? AND owner=? AND kind='mistake'",(ident,owner));response=jsonify(ok=True)
+                else: raise ValueError('Invalid action.')
+            c.commit()
+            response.headers['Cache-Control']='private, no-store'
+            return response
+    except (ValueError,TypeError): return error('복습 항목을 확인해 주세요.',400)
+
 register_diary(app, db, reader_student_id, now, teacher_allowed=auth,
-               teacher_display_name=lambda c: teacher_identity(c)['username'])
+               teacher_display_name=lambda c: teacher_identity(c)['username'],
+               save_important_mistakes=save_important_mistakes)
 
 if __name__=='__main__': app.run(host='127.0.0.1',port=int(os.environ.get('PORT','5000')),debug=False)
