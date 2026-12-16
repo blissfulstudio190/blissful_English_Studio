@@ -4101,8 +4101,9 @@ def merge_private_student_records(c, source, target):
     for table,column in tables.items():
         if table in existing:
             c.execute(f'UPDATE "{table}" SET "{column}"=? WHERE "{column}"=?',(new,old))
-    c.execute('INSERT OR IGNORE INTO site_notification_dismissals(owner,event_key) SELECT ?,event_key FROM site_notification_dismissals WHERE owner=?',(new,old))
-    c.execute('DELETE FROM site_notification_dismissals WHERE owner=?',(old,))
+    if 'site_notification_dismissals' in existing:
+        c.execute('INSERT OR IGNORE INTO site_notification_dismissals(owner,event_key) SELECT ?,event_key FROM site_notification_dismissals WHERE owner=?',(new,old))
+        c.execute('DELETE FROM site_notification_dismissals WHERE owner=?',(old,))
     c.execute('UPDATE bookings SET student_id=?,name=?,email=?,phone=? WHERE student_id=?',(new,target['name'],target['email'],target['phone'],old))
     for item in studio_read(c,'referral'):
         if item.get('referrer')==old:

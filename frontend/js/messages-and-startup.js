@@ -126,7 +126,7 @@ function paintSiteNotices(){
   const b=button('','site-notice-row'+(r.read?'':' unread'),()=>openSiteNotice(r));const line=make('div','notice-line'),dot=make('span','notice-dot'+(r.read?' is-read':''));
   dot.setAttribute('aria-hidden','true');line.append(dot,make('span','notice-title',r.title));b.append(line,make('div','notice-detail',r.detail),make('div','notice-time tiny',qaTimestamp(r.created)));
   if(r.target==='gift_selection')b.append(make('div','tiny','선택 기한: '+giftDate(r.selection_expires)+' · 음료 선택하기 ›'));
-  const row=make('div','teacher-site-notice-item'),actions=make('div','site-notice-actions');
+  const row=make('div','site-notice-item'),actions=make('div','site-notice-actions');
   const disabled=siteNoticeWrites>0||siteNoticeOpenPending;
   if(teacher){
    const label=r.read?'안 읽음 처리':'읽음 처리';
