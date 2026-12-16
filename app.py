@@ -350,6 +350,8 @@ def init_schema(database):
     c.execute("CREATE TRIGGER IF NOT EXISTS clear_withdrawn_teacher_notices AFTER DELETE ON students BEGIN DELETE FROM teacher_notice_events WHERE owner=OLD.id; END")
 
     c.execute("CREATE TABLE IF NOT EXISTS teacher_identity(id INTEGER PRIMARY KEY CHECK(id=1),username TEXT NOT NULL DEFAULT 'Blissful',avatar TEXT)")
+    if 'note_template' not in {r['name'] for r in c.execute('PRAGMA table_info(teacher_identity)')}:
+        c.execute("ALTER TABLE teacher_identity ADD COLUMN note_template TEXT NOT NULL DEFAULT ''")
     c.execute("INSERT OR IGNORE INTO teacher_identity(id,username) VALUES(1,'Blissful')")
     # Migrate the legacy default without overwriting a subsequently customized username.
     c.execute("UPDATE teacher_identity SET username='Blissful' WHERE id=1 AND username='teacher' AND NOT EXISTS (SELECT 1 FROM students WHERE username='Blissful' COLLATE NOCASE)")
@@ -1741,6 +1743,17 @@ def board_public_id(ident):
 def teacher_identity(c):
     r=c.execute('SELECT username,avatar FROM teacher_identity WHERE id=1').fetchone()
     return dict(r) if r else {'username':'Blissful','avatar':None}
+
+@app.route('/api/admin/note-template',methods=['GET','POST'])
+def admin_note_template():
+    if not auth() or review_request() or session.get('review_scope'): return error('Teacher access required.',403)
+    with db() as c:
+        if request.method=='POST':
+            value=body().get('text')
+            if not isinstance(value,str) or len(value)>4000: return error('Template is too long.')
+            c.execute("UPDATE teacher_identity SET note_template=? WHERE id=1",(value,))
+        row=c.execute("SELECT note_template FROM teacher_identity WHERE id=1").fetchone()
+        response=jsonify(text=row['note_template'] if row else '');response.headers['Cache-Control']='private, no-store';return response
 
 @app.route('/api/admin/teacher-profile',methods=['GET','POST'])
 def teacher_profile_identity():
