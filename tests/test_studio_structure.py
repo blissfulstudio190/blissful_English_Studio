@@ -8,6 +8,88 @@ from studio_markup import clean_rich
 from studio_documents import teacher_reader_document
 
 class StudioStructure(unittest.TestCase):
+    def test_core_consolidation_preserves_identity_and_environment(self):
+        import ast
+        import hashlib
+        import itertools
+        import sqlite3
+        from contextlib import contextmanager
+        tree=ast.parse((ROOT/'app.py').read_text(encoding='utf-8'))
+        names=('board_public_id','teacher_identity','is_live_member_environment','db')
+        defs={}
+        for name in names:
+            found=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name==name]
+            self.assertEqual(len(found),1,name)
+            defs[name]=found[0]
+        self.assertLess(defs['board_public_id'].lineno,defs['db'].lineno)
+        namespace={'hashlib':hashlib,'sqlite3':sqlite3,'contextmanager':contextmanager,
+                   'english_display_name':lambda *args: '',
+                   'has_request_context':lambda: False,'session':{},
+                   'review_request':lambda: False,'DB':':memory:','REVIEW_DB':':memory:'}
+        exec(compile(ast.Module(body=[defs[n] for n in names],type_ignores=[]),'app.py','exec'),namespace)
+        identity=namespace['board_public_id']
+        for value in (None,'',' ','student-123','한글'):
+            expected='member-'+hashlib.sha256(('blissful-board-public:'+value).encode()).hexdigest()[:12] if value else 'teacher'
+            self.assertEqual(identity(value),expected)
+            with namespace['db']() as conn:
+                self.assertEqual(conn.execute('SELECT board_public_id(?)',(value,)).fetchone()[0],expected)
+        registrations=[n for n in ast.walk(defs['db']) if isinstance(n,ast.Call)
+                       and isinstance(n.func,ast.Attribute) and n.func.attr=='create_function'
+                       and n.args and isinstance(n.args[0],ast.Constant) and n.args[0].value=='board_public_id']
+        self.assertEqual(len(registrations),1)
+        self.assertEqual(registrations[0].args[2].id,'board_public_id')
+        with namespace['db']() as conn:
+            conn.execute('CREATE TABLE teacher_identity(id INTEGER PRIMARY KEY, username TEXT, avatar TEXT)')
+            self.assertEqual(namespace['teacher_identity'](conn),{'username':'Blissful','avatar':None})
+            conn.execute("INSERT INTO teacher_identity VALUES(1,'Teacher','avatar')")
+            self.assertEqual(namespace['teacher_identity'](conn),{'username':'Teacher','avatar':'avatar'})
+        for public,staging,review_mode,review,scope in itertools.product((False,True),repeat=5):
+            namespace.update(PUBLIC=public,STAGING=staging,REVIEW_MODE=review_mode,
+                             review_request=lambda: review,session={'review_scope':scope})
+            self.assertEqual(namespace['is_live_member_environment'](),
+                             public and not (staging or review_mode or review or scope))
+
+    def test_shared_analytics_and_review_typography(self):
+        import ast
+        tree=ast.parse((ROOT/'app.py').read_text(encoding='utf-8'))
+        names={'GA_SHARED_JS','GA_CLIENT_JS','GA_FRAME_JS','REVIEW_TYPOGRAPHY','REVIEW_HTML'}
+        assignments=[n for n in tree.body if isinstance(n,ast.Assign)
+                     and len(n.targets)==1 and isinstance(n.targets[0],ast.Name) and n.targets[0].id in names]
+        self.assertEqual({n.targets[0].id for n in assignments},names)
+        namespace={}
+        exec(compile(ast.Module(body=assignments,type_ignores=[]),'app.py','exec'),namespace)
+        for name in ('GA_CLIENT_JS','GA_FRAME_JS'):
+            script=namespace[name]
+            self.assertEqual(script.count(namespace['GA_SHARED_JS']),1)
+            for symbol in ('const GA_VIEWS=','const GA_TOPICS=','function gaClean(','function gaChannel('):
+                self.assertEqual(script.count(symbol),1)
+        self.assertIn("window.parent!==window",namespace['GA_CLIENT_JS'])
+        self.assertIn("blissful-ga-ready",namespace['GA_FRAME_JS'])
+        style=namespace['REVIEW_TYPOGRAPHY']
+        self.assertIn('id="blissful-unified-typography"',style)
+        self.assertEqual(namespace['REVIEW_HTML'].count(style),1)
+        policy=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='review_policy')
+        self.assertEqual(sum(isinstance(n,ast.Name) and n.id=='REVIEW_TYPOGRAPHY' for n in ast.walk(policy)),1)
+
+    def test_navigation_buttons_do_not_submit_forms(self):
+        from html.parser import HTMLParser
+        ids={'boardNav','reviewNav','studentNav','profileNav','extraNav','adminCalendarNav'}
+        class NavigationButtons(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.buttons={}
+            def handle_starttag(self,tag,attrs):
+                values=dict(attrs)
+                if tag=='button' and values.get('id') in ids:
+                    self.buttons[values['id']]=values
+        parser=NavigationButtons()
+        parser.feed(load_studio_page())
+        self.assertEqual(set(parser.buttons),ids)
+        for values in parser.buttons.values():
+            self.assertEqual(values.get('type'),'button')
+        self.assertIn('hidden',parser.buttons['studentNav'])
+        self.assertIn('hidden',parser.buttons['studentNav'].get('class','').split())
+
     def test_shared_default_reading_voice_settings(self):
         page=load_studio_page()
         for prefix in ('profile','teacherProfile'):
