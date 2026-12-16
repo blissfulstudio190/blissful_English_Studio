@@ -346,7 +346,9 @@
 .study-mini-dock .mini-progress{display:flex;align-items:center;gap:6px;font-size:11px}
 .study-mini-dock .mini-progress input{flex:1;min-width:0;margin:0}
 .study-mini-dock .mini-settings:empty,.study-mini-dock .mini-progress:empty{display:none}
-.study-mini-dock .mini-settings label{display:flex;align-items:center;gap:6px;font-size:12px;margin:0}
+.study-mini-dock .mini-settings label{display:flex;align-items:center;gap:6px;font-size:12px;margin:0;white-space:nowrap;min-width:0;max-width:100%;flex:0 1 auto}
+.study-mini-dock .mini-settings label:has(input[type=range]){flex:1 1 180px}
+.study-mini-dock .mini-settings label input[type=range]{flex:1 1 100px;width:100%;min-width:0;max-width:200px;margin:0}
 .study-mini-dock .mini-settings select{width:auto;max-width:min(220px,100%);min-width:0;margin:0}
 .study-mini-dock .mini-settings{display:flex;flex-wrap:wrap;gap:6px;min-width:0}
 #teacherReaderPage .reader-inline-controls{position:static;width:auto;max-height:none;overflow:visible;transform:none;margin-bottom:8px}

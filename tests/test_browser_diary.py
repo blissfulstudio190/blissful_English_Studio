@@ -7,6 +7,29 @@ ROOT=Path(__file__).resolve().parents[1]
 
 
 class BrowserDiary(unittest.TestCase):
+    def test_reader_speed_labels_do_not_wrap(self):
+        import re
+        source=(ROOT/'static/index.html').read_text(encoding='utf-8')
+        styles=''.join((ROOT/path).read_text(encoding='utf-8') for path in re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',source))
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                for width in (320,390,1024):
+                    page=browser.new_page(viewport={'width':width,'height':800})
+                    page.set_content(styles+'''<main id="teacherReaderPage">
+                      <div class="reader-toolbar"><label class="reader-range">Speed <output>1×</output><input type="range"></label></div>
+                      <div class="reader-control-dock"><div class="reader-dock-row"><label>속도<select><option>1×</option></select></label></div></div>
+                      <div class="reader-control-dock study-mini-dock reader-dock-active"><div class="mini-settings"><label>속도<input type="range"></label></div></div>
+                    </main>''')
+                    for label in page.locator('label').all():
+                        self.assertEqual(label.evaluate("e=>getComputedStyle(e).whiteSpace"),'nowrap')
+                        self.assertTrue(label.evaluate("""e=>{const r=document.createRange();r.selectNode(e.firstChild);return r.getClientRects().length===1}"""))
+                    slider=page.locator('.mini-settings input')
+                    self.assertTrue(slider.evaluate('e=>e.getBoundingClientRect().right<=e.closest("label").getBoundingClientRect().right+1'))
+                    page.close()
+            finally:
+                browser.close()
+
     def test_shadowing_navigation_preserves_original_text(self):
         learning=(ROOT/'frontend/js/learning-tools.js').read_text(encoding='utf-8')
         helper=learning[learning.index('function shadowSegmentNavigation('):learning.index('function speechWordMode(')]
