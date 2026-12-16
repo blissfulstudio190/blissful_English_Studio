@@ -14,6 +14,21 @@ from studio_speech_cache import SpeechCache, SpeechCacheBusy, compress_speech
 from studio_ai_budget import learning_intro_active, INTRO_END, warn_tts_budget
 from studio_page import load_studio_page
 from studio_calendar_feed import render_calendar_feed
+from studio_passes import (
+    GRANT_EXPIRY_WEEKS, BUNDLE_EXPIRY_WEEKS,
+    expiry_at,
+    issued_pass_validity,
+    pass_booking_allocations,
+    pass_lesson_start,
+    pass_linked_lessons,
+    pass_window,
+    refresh_pass_windows,
+    lesson_end,
+    usable_orders,
+    allocations_valid,
+    debit_pass,
+    refund_pass,
+)
 from studio_sessions import StudentRememberSessionInterface, REMEMBER_SECONDS
 from PIL import Image
 import unicodedata
@@ -36,7 +51,7 @@ from flask import Flask, request, jsonify, redirect, send_from_directory, sessio
 os.umask(0o077)
 app=Flask(__name__,static_folder='static')
 app.config['MAX_CONTENT_LENGTH']=5*1024*1024
-KST=ZoneInfo('Asia/Seoul'); PRICES={25:25000,50:47500,100:90000}; BUNDLE_PRICES={(25,4):100000,(25,8):192000,(50,4):190000,(50,8):370000,(100,4):360000,(100,8):700000,(50,1):24000}; GRANT_EXPIRY_WEEKS={25:6,50:6,100:10}; BUNDLE_EXPIRY_WEEKS={4:6,8:10}; VALID_DURATIONS={25,30,50,60,90,100,120}
+KST=ZoneInfo('Asia/Seoul'); PRICES={25:25000,50:47500,100:90000}; BUNDLE_PRICES={(25,4):100000,(25,8):192000,(50,4):190000,(50,8):370000,(100,4):360000,(100,8):700000,(50,1):24000}; VALID_DURATIONS={25,30,50,60,90,100,120}
 DB=os.environ.get('BOOKING_DB',os.path.join(os.path.dirname(__file__),'bookings.sqlite3'))
 CLIENT=os.environ.get('TOSS_CLIENT_KEY',''); SECRET=os.environ.get('TOSS_SECRET_KEY','')
 DEMO=not(CLIENT and SECRET); ADMIN=os.environ.get('ADMIN_KEY','')
@@ -2400,98 +2415,6 @@ def changeable(r):
 
 def cancellable(r):
     return bool(r and r['pass_order'] and r['status'] in ('paid','demo') and datetime.fromisoformat(r['date']+'T'+r['start']).replace(tzinfo=KST)>now())
-
-def expiry_at(n,issued=None,trial=False,quantity=None):
-    if n not in GRANT_EXPIRY_WEEKS: return None
-    weeks=3 if trial else BUNDLE_EXPIRY_WEEKS[quantity] if quantity is not None else GRANT_EXPIRY_WEEKS[n]
-    return (time.time() if issued is None else issued)+weeks*7*86400
-
-def issued_pass_validity(n,amount,quantity,issued=None):
-    """New regular and teacher-issued passes start at the first lesson; trial/test terms stay unchanged."""
-    if amount==0: return None,GRANT_EXPIRY_WEEKS.get(n)
-    if amount!=1 and quantity in BUNDLE_EXPIRY_WEEKS: return None,BUNDLE_EXPIRY_WEEKS[quantity]
-    return expiry_at(n,issued=issued,trial=quantity==1,quantity=quantity),None
-
-def pass_booking_allocations(r):
-    return json.loads(r['pass_allocations']) if r['pass_allocations'] else [[r['pass_order'],1]]
-
-def pass_lesson_start(d,s):
-    return datetime.fromisoformat(str(d)+'T'+s).replace(tzinfo=KST).timestamp()
-
-def pass_linked_lessons(c,order,exclude=None):
-    return [r for r in c.execute("SELECT * FROM bookings WHERE student_id=? AND status IN ('paid','demo','no_show')",(order['student_id'],))
-            if r['id']!=exclude and any(oid==order['id'] for oid,_ in pass_booking_allocations(r))]
-
-def pass_window(c,order,start=None,exclude=None,stamp=None):
-    """Project a window from the earliest lesson, never from the booking request timestamp."""
-    stamp=time.time() if stamp is None else stamp
-    anchor=order['validity_start_at']; weeks=order['validity_weeks']
-    if not weeks or (anchor is not None and anchor<=stamp):
-        return anchor,order['expires_at'],True
-    if start is None and exclude is None:
-        return anchor,order['expires_at'],True
-    lessons=pass_linked_lessons(c,order,exclude)
-    starts=[pass_lesson_start(r['date'],r['start']) for r in lessons]
-    if start is not None: starts.append(start)
-    if not starts: return None,None,True
-    anchor=min(starts); expiry=anchor+weeks*7*86400
-    return anchor,expiry,all(lesson_end(r['date'],r['start'],r['duration'])<=expiry for r in lessons)
-
-def refresh_pass_windows(c,booking):
-    for oid,_ in pass_booking_allocations(booking):
-        order=c.execute('SELECT * FROM pass_orders WHERE id=? AND student_id=?',(oid,booking['student_id'])).fetchone()
-        if not order or not order['validity_weeks']: continue
-        if order['validity_start_at'] is not None and order['validity_start_at']<=time.time(): continue
-        # Exclude the old version and include the current version, if still confirmed.
-        current=c.execute('SELECT * FROM bookings WHERE id=?',(booking['id'],)).fetchone()
-        start=pass_lesson_start(current['date'],current['start']) if current and current['status'] in ('paid','demo','no_show') else None
-        anchor,expiry,valid=pass_window(c,order,start,booking['id'])
-        if not valid: raise ValueError('수강권 유효기간 내에 모든 예약 수업이 포함되어야 합니다.')
-        c.execute('UPDATE pass_orders SET validity_start_at=?,expires_at=? WHERE id=?',(anchor,expiry,oid))
-
-def lesson_end(d,s,n):
-    return (datetime.fromisoformat(str(d)+'T'+s).replace(tzinfo=KST)+timedelta(minutes=n)).timestamp()
-
-def usable_orders(c,owner,n,status,until=None):
-    stamp=time.time(); cutoff=max(stamp,until or 0)
-    rows=c.execute('SELECT * FROM pass_orders WHERE student_id=? AND duration=? AND remaining>0 AND amount<>1 AND status=? ORDER BY expires_at IS NULL,expires_at,created,id',(owner,n,status)).fetchall()
-    start=until-n*60 if until is not None else None
-    return [r for r in rows if (window:=pass_window(c,r,start,stamp=stamp))[2] and (window[1] is None or window[1]>=cutoff)]
-
-def allocations_valid(c,r,d,s):
-    if not r['pass_order']: return True
-    end=lesson_end(d,s,r['duration'])
-    for oid,_ in pass_booking_allocations(r):
-        o=c.execute('SELECT * FROM pass_orders WHERE id=? AND student_id=?',(oid,r['student_id'])).fetchone()
-        if not o: return False
-        _,expiry,valid=pass_window(c,o,pass_lesson_start(d,s),r['id'])
-        if not valid or (expiry is not None and expiry<end): return False
-    return True
-
-def debit_pass(c,owner,n,status,until=None):
-    orders=usable_orders(c,owner,n,status,until)
-    if sum(o['remaining'] for o in orders)<1: raise ValueError('You need one full matching pass valid through the lesson end.')
-    left=1; alloc=[]
-    for o in orders:
-        take=min(left,o['remaining'])
-        anchor,expiry,valid=pass_window(c,o,until-n*60 if until is not None else None)
-        if not valid: raise ValueError('Invalid pass validity window.')
-        c.execute('UPDATE pass_orders SET remaining=remaining-?,validity_start_at=?,expires_at=? WHERE id=?',(take,anchor,expiry,o['id']))
-        alloc.append([o['id'],take]);left-=take
-        if not left: break
-    return alloc
-
-def refund_pass(c,r,fraction):
-    alloc=pass_booking_allocations(r)
-    # Credit the first allocation(s) up to the refund amount; credits stay in half-pass units.
-    left=fraction
-    for oid,used in alloc:
-        amount=min(left,used)
-        if not amount: break
-        changed=c.execute("UPDATE pass_orders SET remaining=remaining+? WHERE id=? AND student_id=? AND duration=? AND remaining+?<=quantity AND status IN ('paid','demo')",(amount,oid,r['student_id'],r['duration'],amount))
-        if changed.rowcount!=1: raise ValueError('Pass balance needs reconciliation. Contact the studio.')
-        left-=amount
-    if left: raise ValueError('Pass balance needs reconciliation. Contact the studio.')
 
 def order_rows(c,ident):
     return [dict(r) for r in c.execute("SELECT p.id,p.display_number,p.duration,p.quantity,p.remaining,p.amount,p.status,p.created,p.expires_at,p.validity_weeks,p.validity_start_at,p.payment_method,p.bank_depositor,p.bank_auto,p.bank_cancel_requested_at,(SELECT paid_at FROM accounting_payments a WHERE a.order_id=p.id) AS paid_at,(SELECT method FROM accounting_payments a WHERE a.order_id=p.id) AS payment_detail,(SELECT live FROM accounting_payments a WHERE a.order_id=p.id) AS payment_live,(SELECT amount FROM pass_refund_events f WHERE f.order_id=p.id AND f.action='complete' ORDER BY f.id DESC LIMIT 1) AS refunded_amount FROM pass_orders p WHERE p.student_id=? ORDER BY p.created DESC",(ident,))]
