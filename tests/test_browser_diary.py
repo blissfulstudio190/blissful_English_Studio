@@ -51,6 +51,35 @@ class BrowserDiary(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_live_journal_highlight_preserves_rich_text_and_ignores_hidden_tail(self):
+        learning=(ROOT/'frontend/js/learning-tools.js').read_text(encoding='utf-8')
+        helper=learning[learning.index('function visibleSpeechHighlighter('):learning.index('function speechWordMode(')]
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                page=browser.new_page()
+                page.set_content('<div id="front" contenteditable="true">Hello <b>world</b>.</div><div id="tail" hidden>Next line.</div>')
+                page.add_script_tag(content=helper)
+                result=page.evaluate("""() => {
+                    const front=document.querySelector('#front'),tail=document.querySelector('#tail');
+                    const before=front.innerHTML;
+                    const first=visibleSpeechHighlighter([front,tail],'Hello world.');
+                    first.show(6);
+                    const word=[...CSS.highlights.get('studio-reading-active')][0].toString();
+                    const intact=before===front.innerHTML;
+                    first.clear();
+                    const cleared=!CSS.highlights.has('studio-reading-active');
+                    tail.hidden=false;
+                    const second=visibleSpeechHighlighter([front,tail],'Hello world.\\nNext line.');
+                    second.show(0,'Next line.');
+                    const tailWord=[...CSS.highlights.get('studio-reading-active')][0].toString();
+                    second.clear();
+                    return {word,intact,cleared,tailWord};
+                }""")
+                self.assertEqual(result,{'word':'world.','intact':True,'cleared':True,'tailWord':'Next'})
+            finally:
+                browser.close()
+
     def test_shadow_record_button_label_never_wraps_in_compact_dock(self):
         import re
         source=(ROOT/'static/index.html').read_text(encoding='utf-8')
@@ -157,8 +186,8 @@ class BrowserDiary(unittest.TestCase):
                         return page.locator(selector).evaluate('(e,n)=>getComputedStyle(e)[n]',name)
                     expect(page.locator('#student')).to_be_hidden()
                     self.assertEqual(prop('.diary-study-flow','gap'),gap)
-                    self.assertEqual(prop('.diary-reading-section','backgroundColor'),'rgb(243, 246, 240)')
-                    self.assertEqual(prop('.diary-shadowing-section','backgroundColor'),'rgb(246, 243, 250)')
+                    self.assertEqual(prop('.diary-reading-section','backgroundColor'),'rgb(255, 255, 255)')
+                    self.assertEqual(prop('.diary-shadowing-section','backgroundColor'),'rgb(255, 255, 255)')
                     for selector in ('.diary-reading-section','.diary-shadowing-section','.read-inline','.shadow-inline','.list-filters'):
                         self.assertEqual(prop(selector,'borderTopStyle'),'solid')
                     self.assertEqual(prop('.learning-feedback','backgroundColor'),'rgb(243, 244, 246)')
@@ -219,6 +248,7 @@ class BrowserDiary(unittest.TestCase):
                     window.fetch=async()=>({ok:true,json:async()=>({items:[],has_more:false})});""")
                     transport=(ROOT/'frontend/js/booking-and-account.js').read_text()
                     page.add_script_tag(content=transport[transport.index('async function studioJsonRequest('):transport.index('function button(')])
+                    page.add_script_tag(content=(ROOT/'frontend/js/study-notices.js').read_text())
                     page.add_script_tag(content=(ROOT/'frontend/js/student-diary.js').read_text())
                     nav=page.locator('#sevenBeatitudes .blessing-community-navigation')
                     expect(nav).to_be_hidden()
@@ -310,20 +340,25 @@ class BrowserDiary(unittest.TestCase):
                 page=browser.new_page()
                 page.set_content('<select id="voice"></select>')
                 learning=(ROOT/'frontend/js/learning-tools.js').read_text()
-                code=learning[learning.index('const AZURE_ENGLISH_VOICES='):learning.index('function renderProfileVoice(')]
+                code=learning[learning.index('const AZURE_ENGLISH_VOICES='):learning.index('function createProfileVoiceSettings(')]
                 page.add_script_tag(content="""
                     let student={speech_voice:'device:google'},admin=false,config={};
                     function make(tag,cls='',text=''){const e=document.createElement(tag);e.textContent=text;return e}
-                    Object.defineProperty(window.speechSynthesis,'getVoices',{value:()=>[
+                    const testVoices=[
                         {name:'Microsoft David Desktop',lang:'en-US',voiceURI:'david'},
                         {name:'Microsoft Zira Desktop',lang:'en-US',voiceURI:'zira'},
                         {name:'Microsoft Jenny Online (Natural)',lang:'en-US',voiceURI:'jenny'},
-                        {name:'Google UK English Female',lang:'en-GB',voiceURI:'google-uk'}
-                    ]});
+                        {name:'Google UK English Female',lang:'en-GB',voiceURI:'google-uk'},
+                        {name:'Google US English',lang:'en-US',voiceURI:'google-us'}
+                    ];
+                    Object.defineProperty(window.speechSynthesis,'getVoices',{value:()=>testVoices});
                 """+code)
                 result=page.evaluate("""()=>{const el=document.querySelector('#voice');fillStudyVoices(el);return {choice:el.value,actual:preferredDeviceVoice(el.value).voiceURI,values:[...el.options].map(o=>o.value),microsoft:preferredDeviceVoice('device:microsoft').voiceURI}}""")
                 self.assertEqual(result['choice'],'device:google')
-                self.assertEqual(result['actual'],'google-uk')
+                self.assertEqual(result['actual'],'google-us')
+                self.assertIn('device:microsoft',result['values'])
+                self.assertEqual(page.evaluate("()=>{testVoices.pop();return preferredDeviceVoice('device:google').voiceURI}"),'google-uk')
+                self.assertEqual(page.evaluate("()=>{admin=true;student=null;teacherSpeechVoice='device:microsoft';return defaultReadingVoice()}"),'device:microsoft')
                 self.assertEqual(result['microsoft'],'jenny')
                 self.assertIn('jenny',result['values'])
                 self.assertNotIn('david',result['values'])
@@ -336,15 +371,47 @@ class BrowserDiary(unittest.TestCase):
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:
                 page=browser.new_page()
-                learning=(ROOT/'frontend/js/learning-tools.js').read_text()
-                code=learning[learning.index('function speechSlices('):learning.index('function speechHighlighter(')]+learning[learning.index('function createPracticeSpeech('):learning.index('const AZURE_ENGLISH_VOICES=')]
+                code=(ROOT/'frontend/js/speech-engine.js').read_text(encoding='utf-8')
                 page.add_script_tag(content=code)
-                page.evaluate("""()=>{window.positions=[];window.utterance=null;window.player=createPracticeSpeech({synth:{cancel(){},speak(u){window.utterance=u;u.onstart()}},createUtterance:text=>({text,rate:2}),configure(){},onState(){},onError(){},onWord:p=>positions.push(p)});player.start('One two three')}""")
+                page.evaluate("""()=>{window.positions=[];window.utterance=null;window.player=StudioSpeechEngine.createPracticeSpeech({synth:{cancel(){},speak(u){window.utterance=u;u.onstart()}},createUtterance:text=>({text,rate:2}),configure(){},onState(){},onError(){},onWord:p=>positions.push(p)});player.start('One two three')}""")
                 page.wait_for_function("positions.includes(4)")
                 page.evaluate("player.stop()")
                 self.assertIsNone(page.evaluate('positions.at(-1)'))
                 page.wait_for_timeout(500)
                 self.assertIsNone(page.evaluate('positions.at(-1)'))
+            finally:
+                browser.close()
+
+    def test_shared_azure_request_contract_and_timed_audio(self):
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                page=browser.new_page()
+                learning=(ROOT/'frontend/js/learning-tools.js').read_text(encoding='utf-8')
+                code=learning[learning.index('async function requestAzureSpeech('):learning.index('function azureReadingConsent(')]
+                page.add_script_tag(content="""
+                    window.requests=[];
+                    window.fetch=async (url,options)=>{
+                        const body=JSON.parse(options.body);
+                        requests.push({url,headers:options.headers,body});
+                        if(body.text==='error')return {ok:false,json:async()=>({error:'Provider unavailable'})};
+                        return {ok:true,blob:async()=>new Blob(['test']),json:async()=>({audio:btoa('test'),mime:'audio/wav',words:[{time:1,offset:2},{time:0,offset:0},{time:3,offset:999}]})};
+                    };
+                """+code)
+                result=page.evaluate("""async ()=>{
+                    const audio=await requestAzureAudio('Hello','jenny');
+                    const timed=await requestTimedAzureAudio('Hello','jenny');
+                    let error='';try{await requestAzureAudio('error','jenny')}catch(e){error=e.message}
+                    return {size:audio.size,words:timed.words,requests,error};
+                }""")
+                self.assertEqual(result['size'],4)
+                self.assertEqual([word['offset'] for word in result['words']],[0,2])
+                self.assertEqual(result['requests'][0]['url'],'/api/studio/tts')
+                self.assertEqual(result['requests'][0]['headers']['X-Booking-Request'],'1')
+                self.assertTrue(result['requests'][0]['body']['consent'])
+                self.assertNotIn('word_timing',result['requests'][0]['body'])
+                self.assertTrue(result['requests'][1]['body']['word_timing'])
+                self.assertEqual(result['error'],'Provider unavailable')
             finally:
                 browser.close()
 
@@ -412,6 +479,7 @@ class BrowserDiary(unittest.TestCase):
                 page.add_script_tag(content=rich[rich.index('const richSizes='):rich.index('function richValue(')])
                 transport=(ROOT/'frontend/js/booking-and-account.js').read_text()
                 page.add_script_tag(content=transport[transport.index('async function studioJsonRequest('):transport.index('function button(')])
+                page.add_script_tag(content=(ROOT/'frontend/js/study-notices.js').read_text())
                 page.add_script_tag(content=(ROOT/'frontend/js/student-diary.js').read_text())
                 page.get_by_role('button',name='My Journal',exact=True).click()
                 expect(page.locator('section#studentJournalPage')).to_be_visible()
@@ -431,7 +499,7 @@ class BrowserDiary(unittest.TestCase):
                 self.assertGreaterEqual(editor.bounding_box()['height'],150)
                 self.assertEqual(editor.evaluate('e=>getComputedStyle(e).color'),'rgb(31, 41, 55)')
                 self.assertEqual(page.locator('.diary-title-field').evaluate('e=>getComputedStyle(e).display'),'grid')
-                self.assertEqual(page.locator('.diary-reading-section').evaluate('e=>getComputedStyle(e).backgroundColor'),'rgb(243, 246, 240)')
+                self.assertEqual(page.locator('.diary-reading-section').evaluate('e=>getComputedStyle(e).backgroundColor'),'rgb(255, 255, 255)')
                 self.assertEqual(editor.evaluate('e=>getComputedStyle(e).backgroundColor'),'rgb(255, 255, 255)')
                 self.assertEqual(page.locator('.diary-topic-box').evaluate('e=>getComputedStyle(e).backgroundColor'),'rgb(243, 244, 246)')
                 self.assertEqual(page.locator('.diary-rich-toolbar').evaluate('e=>getComputedStyle(e).backgroundColor'),'rgb(248, 249, 250)')
@@ -452,13 +520,14 @@ class BrowserDiary(unittest.TestCase):
                 for card in (reader_card,shadow_card):
                     self.assertEqual(card.evaluate("e=>getComputedStyle(e).borderTopStyle"),'solid')
                     self.assertEqual(card.evaluate("e=>getComputedStyle(e).borderRadius"),'10px')
-                self.assertNotEqual(reader_card.evaluate("e=>getComputedStyle(e).backgroundColor"),
-                                    shadow_card.evaluate("e=>getComputedStyle(e).backgroundColor"))
+                self.assertEqual(reader_card.evaluate("e=>getComputedStyle(e).backgroundColor"),
+                                 shadow_card.evaluate("e=>getComputedStyle(e).backgroundColor"))
                 self.assertGreaterEqual(shadow_card.bounding_box()['y'],
                                         reader_card.bounding_box()['y']+reader_card.bounding_box()['height']+7)
                 page.get_by_role('textbox',name='Title (Topic)').fill('A happy moment')
                 editor.fill('I has a book.')
                 self.assertEqual(page.evaluate('practiceCalls.at(-1)[1]'),'I has a book.')
+                self.assertTrue(page.evaluate("practiceCalls.at(-1)[9].liveSource[0] === document.querySelector('.diary-rich-editor')"))
                 expect(page.get_by_text('자동 저장됨',exact=True)).to_be_visible()
                 self.assertEqual(page.evaluate('items[0].original'),'I has a book.')
                 editor.click()
@@ -474,32 +543,35 @@ class BrowserDiary(unittest.TestCase):
                 self.assertEqual(page.evaluate('items[0].custom_title'),'A happy moment')
                 self.assertEqual(page.evaluate('items[0].visibility'),'private')
                 page.get_by_role('button',name='저장',exact=True).click()
+                expect(page.get_by_text('저장되었습니다.',exact=True)).to_be_visible()
+                self.assertEqual(page.evaluate('items[0].visibility'),'private')
+                page.get_by_role('button',name='공개 범위 · 게시',exact=True).click()
                 page.get_by_role('button',name='전체 공개',exact=True).click()
                 expect(page.get_by_role('button',name='확인',exact=True)).to_be_enabled()
                 self.assertEqual(page.locator('.diary-publish-panel').evaluate("e=>getComputedStyle(e).borderTopWidth"),'0px')
                 expect(page.locator('.diary-publish-panel')).not_to_contain_text('먼저 AI 교정')
                 page.get_by_role('button',name='취소',exact=True).click()
-                expect(page.get_by_role('button',name='AI 교정')).to_be_enabled()
-                page.get_by_role('button',name='AI 교정').click()
-                expect(page.get_by_text('I have a book.',exact=True)).to_be_visible()
+                expect(page.get_by_role('button',name='AI 교정')).to_be_disabled()
+                expect(page.get_by_role('button',name='AI 전송 동의 철회')).to_be_visible()
                 expect(editor).to_have_text('I has a book.')
                 expect(page.get_by_role('heading',name='Before Edit')).to_be_visible()
-                expect(page.get_by_role('heading',name='After Edit')).to_be_visible()
+                expect(page.get_by_role('heading',name='After Edit')).to_be_hidden()
                 expect(page.get_by_role('button',name='Dictation',exact=True)).to_have_count(0)
                 expect(page.locator('.diary-shadowing-section')).to_be_visible()
-                self.assertEqual(page.evaluate('practiceCalls.at(-1)[1]'),'I have a book.')
+                self.assertEqual(page.evaluate('practiceCalls.at(-1)[1]'),'I has a book.')
                 self.assertEqual(page.evaluate('practiceCalls.at(-1)[4]'),True)
                 self.assertEqual(page.evaluate('practiceCalls.at(-1)[7]'),True)
-                self.assertEqual(page.evaluate('aiConsentPrompts'),1)
-                self.assertEqual(page.evaluate("consentStorage.get('ai_journal_openai_consent_v1:student%3Aalice')"),'true')
+                self.assertEqual(page.evaluate('aiConsentPrompts'),0)
                 editor.fill('I has another book.')
                 expect(page.get_by_text('자동 저장됨',exact=True)).to_be_visible()
-                page.get_by_role('button',name='AI 교정').click()
-                expect(page.get_by_text('I have a book.',exact=True)).to_be_visible()
-                self.assertEqual(page.evaluate('aiConsentPrompts'),1)
+                page.get_by_role('button',name='저장',exact=True).click()
+                expect(page.get_by_text('저장되었습니다.',exact=True)).to_be_visible()
+                self.assertEqual(page.evaluate('items[0].original'),'I has another book.')
+                page.evaluate("consentStorage.set('ai_journal_openai_consent_v1:student%3Aalice','true')")
+                editor.fill('I has another book. ')
                 page.get_by_role('button',name='AI 전송 동의 철회').click()
                 self.assertIsNone(page.evaluate("consentStorage.get('ai_journal_openai_consent_v1:student%3Aalice')??null"))
-                page.get_by_role('button',name='저장',exact=True).click()
+                page.get_by_role('button',name='공개 범위 · 게시',exact=True).click()
                 page.get_by_role('button',name='선생님만',exact=True).click()
                 page.get_by_role('button',name='확인',exact=True).click()
                 expect(page.locator('.journal-list')).to_contain_text('선생님만')
@@ -517,6 +589,59 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.get_by_role('button',name='My Journal',exact=True)).to_be_hidden()
                 expect(editor).to_have_count(0)
                 self.assertEqual(errors,[])
+            finally:
+                browser.close()
+
+    def test_shared_note_fields_preserve_legacy_drafts_and_scope_materials(self):
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                page=browser.new_page()
+                page.set_content("""<form id="note"><input name="title"><textarea name="text"></textarea><textarea name="hw_previous"></textarea><textarea name="hw_today"></textarea><input name="teaching_materials"></form>""")
+                page.add_script_tag(content=(ROOT/'frontend/js/lesson-note-fields.js').read_text(encoding='utf-8'))
+                result=page.evaluate("""()=>{
+                    const f=document.getElementById('note'),fields=StudioLessonNoteFields;
+                    const data={items:[{kind:'note',owner:'a',teaching_materials:'Book A'},{kind:'note',owner:'a',teaching_materials:'Book A'},{kind:'note',owner:'b',teaching_materials:'Private B'}]};
+                    fields.fillMaterials(f,{teaching_materials:'Current book'},data,'a');
+                    fields.applyDraft(f,{title:'Old draft'});
+                    const legacy=fields.snapshot(f,[]);
+                    const suggestions=[...f.querySelectorAll('datalist option')].map(o=>o.value);
+                    const valid=fields.hasContent(legacy);
+                    fields.applyDraft(f,{teaching_materials:''});
+                    return {legacy,suggestions,valid,cleared:fields.snapshot(f,[]).teaching_materials};
+                }""")
+                self.assertEqual(result['legacy']['teaching_materials'],'Current book')
+                self.assertEqual(result['suggestions'],['Book A'])
+                self.assertTrue(result['valid'])
+                self.assertEqual(result['cleared'],'')
+            finally:
+                browser.close()
+
+    def test_learning_notices_are_optional_and_account_scoped(self):
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                page=browser.new_page()
+                page.set_content('<main></main>')
+                page.add_script_tag(content="""
+                    const consentStorage=new Map();
+                    Object.defineProperty(window,'localStorage',{configurable:true,value:{getItem:key=>consentStorage.get(key)??null,setItem:(key,value)=>consentStorage.set(key,value),removeItem:key=>consentStorage.delete(key)}});
+                """)
+                page.add_script_tag(content=(ROOT/'frontend/js/study-notices.js').read_text(encoding='utf-8'))
+                for kind in ('listening','shadowing','correction'):
+                    page.evaluate("(kind)=>{window.result=StudioStudyNotices.request(kind,{owner:'student:alice',settings:true})}",kind)
+                    expect(page.locator('dialog')).to_be_visible()
+                    page.get_by_role('button',name='취소').click()
+                    self.assertFalse(page.evaluate('async()=>await result'))
+                    self.assertFalse(page.evaluate("(kind)=>StudioStudyNotices.remembered(kind,'student:alice')",kind))
+                    page.evaluate("(kind)=>{window.result=StudioStudyNotices.request(kind,{owner:'student:alice',settings:true})}",kind)
+                    page.get_by_role('checkbox',name='앞으로 표시하지 않기 (이 브라우저)').check()
+                    page.get_by_role('button',name='동의하기').click()
+                    self.assertTrue(page.evaluate('async()=>await result'))
+                    self.assertTrue(page.evaluate("(kind)=>StudioStudyNotices.request(kind,{owner:'student:alice'})",kind))
+                    self.assertFalse(page.evaluate("(kind)=>StudioStudyNotices.remembered(kind,'student:bob')",kind))
+                    self.assertTrue(page.evaluate("(kind)=>StudioStudyNotices.clear(kind,'student:alice')",kind))
+                    self.assertFalse(page.evaluate("(kind)=>StudioStudyNotices.remembered(kind,'student:alice')",kind))
             finally:
                 browser.close()
 
@@ -553,7 +678,7 @@ class BrowserDiary(unittest.TestCase):
                 """)
                 page.add_script_tag(content=learning[learning.index('function createStudyAudioSettings('):learning.index('function createSelectableSpeech(')])
                 page.add_script_tag(content=learning[learning.index('let floatingReader=null;'):learning.index('function inlineAssessment(')])
-                page.add_script_tag(content=learning[learning.index('function confirmPronunciationTransfer('):learning.index('function openParallelReading(')])
+                page.add_script_tag(content="async function confirmPronunciationTransfer(){return true}")
                 page.add_script_tag(content=practice)
                 page.evaluate("openPractice('My Journal','Hello world.',[],false,true,document.querySelector('#study'),null,true,'2026-12-15')")
                 feedback=page.get_by_role('button',name='발음 피드백',exact=True)

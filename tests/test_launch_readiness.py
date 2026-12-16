@@ -50,6 +50,98 @@ class LaunchReadiness(unittest.TestCase):
     def post(self, client, path, data):
         return client.post(path, json=data, headers={'X-Booking-Request':'1'})
 
+    def test_accounting_routes_keep_existing_urls_and_permissions(self):
+        s=self.studio
+        member=self.member()
+        teacher=self.teacher()
+        expected={
+            'admin_accounting':('/api/admin/accounting','GET'),
+            'admin_accounting_close_month':('/api/admin/accounting/close-month','POST'),
+            'admin_student_accounting':('/api/admin/accounting/student','GET'),
+            'admin_accounting_entry':('/api/admin/accounting/entry','POST'),
+            'admin_accounting_receipt':('/api/admin/accounting/receipt/<ident>','GET'),
+        }
+        rules={rule.endpoint:rule for rule in s.app.url_map.iter_rules()}
+        for endpoint,(url,method) in expected.items():
+            self.assertEqual(rules[endpoint].rule,url)
+            self.assertIn(method,rules[endpoint].methods)
+            target=url.replace('<ident>','not-found')
+            response=member.get(target) if method=='GET' else self.post(member,target,{})
+            self.assertEqual(response.status_code,403)
+        response=teacher.get('/api/admin/accounting/student?owner=student_a')
+        self.assertEqual(response.status_code,200)
+        self.assertEqual(set(response.get_json()),{'payments','excluded_payments','entries','categories'})
+        self.assertEqual(teacher.get('/api/admin/accounting/student?owner=not-found').status_code,404)
+
+    def test_lesson_materials_are_optional_and_preserved(self):
+        s=self.studio
+        teacher=self.teacher()
+        member=self.member()
+        path='/api/studio/action'
+        payload={'action':'historical_note','owner':'student_a','lesson_date':'2026-12-01','title':'Material note','text':'','teaching_materials':'English File, Unit 3, pp. 20–21'}
+        try:
+            self.assertEqual(self.post(teacher,path,payload).status_code,200)
+            with s.db() as c:
+                note=next(n for n in s.studio_read(c,'note','student_a') if n['title']=='Material note')
+            self.assertEqual(note['teaching_materials'],payload['teaching_materials'])
+            self.assertTrue(any(n.get('teaching_materials')==payload['teaching_materials'] for n in member.get('/api/studio/workspace').get_json()['items']))
+            self.assertFalse(any(n.get('teaching_materials')==payload['teaching_materials'] for n in self.member('student_b').get('/api/studio/workspace').get_json()['items']))
+            update=dict(payload,booking=note['booking'],text='Updated note')
+            del update['teaching_materials']
+            self.assertEqual(self.post(teacher,path,update).status_code,200)
+            with s.db() as c:
+                self.assertEqual(next(n for n in s.studio_read(c,'note','student_a') if n['id']==note['id'])['teaching_materials'],payload['teaching_materials'])
+            self.assertEqual(self.post(teacher,path,dict(update,teaching_materials='x'*501)).status_code,400)
+            draft_path='/api/admin/lesson-note-draft'
+            key={'owner':'student_a','booking':note['booking']}
+            self.assertEqual(self.post(member,draft_path,dict(key,action='get')).status_code,403)
+            saved=self.post(teacher,draft_path,dict(key,action='save',expected=0,draft={'text':'Draft','teaching_materials':'Draft book'}))
+            self.assertEqual(saved.status_code,200,saved.get_json())
+            self.assertEqual(saved.get_json()['draft']['teaching_materials'],'Draft book')
+            version=saved.get_json()['version']
+            legacy=self.post(teacher,draft_path,dict(key,action='save',expected=version,draft={'text':'Old client draft'}))
+            self.assertEqual(legacy.status_code,200,legacy.get_json())
+            self.assertEqual(legacy.get_json()['draft']['teaching_materials'],'Draft book')
+            self.assertEqual(self.post(teacher,draft_path,dict(key,action='save',expected=version,draft={'text':'Stale'})).status_code,409)
+            self.assertEqual(self.post(teacher,draft_path,dict(key,action='version',version=version)).get_json()['draft']['teaching_materials'],'Draft book')
+            with s.db() as c:
+                published=next(n for n in s.studio_read(c,'note','student_a') if n['id']==note['id'])
+            self.assertEqual(published['teaching_materials'],payload['teaching_materials'])
+        finally:
+            with s.db() as c:
+                for n in s.studio_read(c,'note','student_a'):
+                    if n.get('title')=='Material note':
+                        c.execute("DELETE FROM lesson_note_drafts WHERE owner=? AND booking=?",('student_a',n['booking']))
+                        c.execute("DELETE FROM studio_items WHERE id=?",(n['id'],))
+
+    def test_teacher_reading_voice_is_private_and_persistent(self):
+        s=self.studio
+        teacher=self.teacher()
+        member=self.member()
+        guest=s.app.test_client()
+        path='/api/admin/speech-voice'
+        for client in (member,guest):
+            self.assertEqual(client.get(path).status_code,403)
+            self.assertEqual(self.post(client,path,{'voice':'device:microsoft'}).status_code,403)
+        with s.db() as c:
+            original=s.teacher_reading_voice(c)
+        try:
+            self.assertEqual(self.post(teacher,path,{'voice':'invalid'}).status_code,400)
+            response=self.post(teacher,path,{'voice':'device:microsoft'})
+            self.assertEqual(response.status_code,200)
+            self.assertEqual(response.get_json()['voice'],'device:microsoft')
+            self.assertIn('no-store',response.headers['Cache-Control'])
+            self.assertEqual(self.teacher().get(path).get_json()['voice'],'device:microsoft')
+            with s.app.test_request_context():
+                self.assertNotIn('teacher_speech_voice',s.studio_session_snapshot())
+            with s.app.test_request_context():
+                from flask import session
+                session['teacher']=True
+                self.assertEqual(s.studio_session_snapshot()['teacher_speech_voice'],'device:microsoft')
+        finally:
+            with s.db() as c:
+                c.execute('UPDATE teacher_identity SET speech_voice=? WHERE id=1',(original,))
+
     def test_reader_policy_overview_privacy_and_review_schedule(self):
         from studio_documents import reader_library_store
         s=self.studio
@@ -141,6 +233,34 @@ class LaunchReadiness(unittest.TestCase):
         finally:
             with s.db() as c:
                 c.execute('DELETE FROM pass_expiry_events WHERE order_id=?',(ident,))
+                c.execute('DELETE FROM pass_orders WHERE id=?',(ident,))
+
+    def test_new_pass_validity_begins_at_first_lesson(self):
+        from datetime import timedelta
+        s=self.studio
+        ident='first-lesson-validity-regression'
+        with s.db() as c:
+            c.execute("INSERT INTO pass_orders(id,student_id,duration,quantity,remaining,amount,status,created,validity_weeks) VALUES(?,?,?,?,?,?,?,?,?)",(ident,'student_a',25,4,4,100000,'paid',time.time(),6))
+            try:
+                start=s.now()+timedelta(days=12)
+                until=start.timestamp()+25*60
+                self.assertEqual(s.issued_pass_validity(25,100000,4),(None,6))
+                self.assertEqual(s.issued_pass_validity(100,700000,8),(None,10))
+                self.assertEqual(s.issued_pass_validity(50,0,2),(None,6))
+                self.assertIsNotNone(s.issued_pass_validity(50,24000,1)[0])
+                order=c.execute('SELECT * FROM pass_orders WHERE id=?',(ident,)).fetchone()
+                self.assertIsNone(order['expires_at'])
+                anchor,expiry,ok=s.pass_window(c,order,start.timestamp())
+                self.assertTrue(ok)
+                self.assertAlmostEqual(anchor,start.timestamp(),places=3)
+                self.assertAlmostEqual(expiry,start.timestamp()+42*86400,places=3)
+                self.assertEqual(s.debit_pass(c,'student_a',25,'paid',until),[[ident,1]])
+                activated=c.execute('SELECT * FROM pass_orders WHERE id=?',(ident,)).fetchone()
+                self.assertAlmostEqual(activated['expires_at'],expiry,places=3)
+                self.assertAlmostEqual(activated['validity_start_at'],anchor,places=3)
+                with patch.object(s.time,'time',return_value=anchor+60):
+                    self.assertFalse(any(r['id']==ident for r in s.usable_orders(c,'student_a',25,'paid',expiry+60)))
+            finally:
                 c.execute('DELETE FROM pass_orders WHERE id=?',(ident,))
 
     def test_concurrent_booking_and_repeat_rollback(self):
@@ -1119,7 +1239,8 @@ class LaunchReadiness(unittest.TestCase):
                 with s.db() as c:
                     row=c.execute('SELECT * FROM pass_orders WHERE id=?',(ident,)).fetchone()
                     self.assertEqual((row['status'],row['remaining']),('paid',4))
-                    self.assertGreater(row['expires_at'],time.time())
+                    self.assertIsNone(row['expires_at'])
+                    self.assertEqual(row['validity_weeks'],6)
                     self.assertEqual(c.execute('SELECT method,live FROM accounting_payments WHERE order_id=?',(ident,)).fetchone()['live'],1)
                     self.assertEqual(len(s.usable_orders(c,'student_a',25,'paid')),1)
                 receipt=next(r for r in student.get('/api/student/passes').json['orders'] if r['id']==ident)

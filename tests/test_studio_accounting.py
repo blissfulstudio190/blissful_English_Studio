@@ -100,3 +100,53 @@ class AccountingTest(unittest.TestCase):
         self.assertEqual(a.student_manual_entries(self.c,'s'),[])
         self.assertEqual(len(a.student_manual_entries(self.c,'s',True)),1)
         self.assertEqual(a.snapshot(self.c,'2026-12-01','2026-12-31',self.now)['totals']['manual_sales'],0)
+
+    def test_archive_unpaid_order_preserves_order_and_payment_totals(self):
+        stamp=self.now.timestamp()
+        for ident,status,key in [('rejected','bank_rejected',''),('card-cancelled','card_cancelled',''),('pending','bank_pending',''),('paid','paid','ref'),('rejected-recorded','bank_rejected','')]:
+            self.c.execute("INSERT INTO pass_orders(id,student_id,duration,quantity,remaining,amount,status,created,expires_at,paymentKey) VALUES (?,?,?,?,?,?,?,?,?,?)",(ident,'s',50,4,0,190000,status,stamp,stamp,key))
+        self.c.execute("INSERT INTO accounting_payments VALUES ('paid',?,'Card',1)",(stamp,))
+        self.c.execute("INSERT INTO accounting_payments VALUES ('rejected-recorded',?,'Bank transfer',1)",(stamp,))
+        report=lambda:a.snapshot(self.c,'2026-12-01','2026-12-31',self.now)
+        before=report()['totals'].copy()
+        self.assertTrue(a.archive_unpaid_order(self.c,'rejected',self.now))
+        self.assertTrue(a.archive_unpaid_order(self.c,'card-cancelled',self.now))
+        for ident in ('rejected','pending','paid','rejected-recorded','missing'):
+            self.assertFalse(a.archive_unpaid_order(self.c,ident,self.now))
+        self.assertEqual(set(report()['excluded_order_ids']),{'rejected','card-cancelled'})
+        self.assertEqual(report()['totals'],before)
+        self.assertEqual(self.c.execute("SELECT status FROM pass_orders WHERE id='rejected'").fetchone()[0],'bank_rejected')
+        self.assertEqual(self.c.execute("SELECT COUNT(*) FROM accounting_payment_adjustments WHERE action='exclude'").fetchone()[0],2)
+
+    def test_scoped_transactions_match_full_ledger_without_booking_scan(self):
+        stamp=self.now.timestamp()
+        self.c.execute("INSERT INTO students VALUES ('other','Other')")
+        for ident,owner,amount,live in [('p','s',190000,1),('excluded','s',100000,1),('test','s',1,1),('other','other',370000,1)]:
+            self.c.execute("INSERT INTO pass_orders(id,student_id,duration,quantity,remaining,amount,status,created,expires_at,paymentKey) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                           (ident,owner,50,4,2,amount,'paid',stamp,stamp+86400,'payment'))
+            self.c.execute("INSERT INTO accounting_payments VALUES (?,?,?,?)",(ident,stamp,'Card',live))
+        self.c.execute("INSERT INTO pass_refund_events VALUES ('p','complete',20000,?,NULL,1)",(stamp,))
+        self.c.execute("INSERT INTO pass_refund_events VALUES ('other','complete',30000,?,NULL,2)",(stamp,))
+        for key,action,amount in [('purchase:p','adjust',180000),('purchase:excluded','exclude',100000),('refund:1','adjust',15000),('purchase:other','adjust',350000)]:
+            self.c.execute("INSERT INTO accounting_payment_adjustments(payment_id,action,day,amount,method,reason,created) VALUES (?,?,?,?,?,?,?)",
+                           (key,action,'2026-12-13',amount,'Cash','test',stamp))
+        for owner in ('s','other'):
+            data=a.entry(dict(kind='sale',day='2026-12-14',amount=48000,method='Cash',student_id=owner),self.now.date())
+            a.insert(self.c,'manual-'+owner,data,stamp)
+        self.c.execute("UPDATE accounting_entries SET voided=? WHERE id='manual-s'",(stamp,))
+        full=a.snapshot(self.c,'0001-01-01','9999-12-31',self.now)
+        expected={key:[row for row in full[key] if row['student_id']=='s'] for key in ('payments','excluded_payments','entries')}
+        expected['categories']=full['categories']
+        sql=[]
+        self.c.set_trace_callback(sql.append)
+        try:
+            scoped=a.student_transactions(self.c,'s',self.now)
+        finally:
+            self.c.set_trace_callback(None)
+        self.assertEqual(scoped,expected)
+        self.assertEqual({row['id'] for row in scoped['payments']},{'purchase:p','refund:1'})
+        self.assertEqual([row['id'] for row in scoped['excluded_payments']],['purchase:excluded'])
+        self.assertIsNotNone(scoped['entries'][0]['voided'])
+        self.assertFalse(any('FROM bookings' in query for query in sql))
+        self.assertFalse(any("kind='expense' AND recurring=1" in query for query in sql))
+        self.assertTrue(any("p.student_id='s'" in query for query in sql))

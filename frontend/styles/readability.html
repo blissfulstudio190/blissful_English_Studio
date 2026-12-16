@@ -31,7 +31,7 @@
  :is(main.wrap,dialog) :where(.message,.notice,.success,[role=alert]){line-height:1.5;overflow-wrap:anywhere}
  :is(main.wrap,dialog) :where(.notice){background:#f6f3fa;color:#49365f;border:1px solid #cbbfdf;border-radius:8px}
  :is(main.wrap,dialog) :where(.success){background:#f3f6f0;color:#40583b;border-radius:8px}
- :is(main.wrap,dialog) :where(.learning-passage,.material-reading-text,.lesson-note-main,.read-aloud-passage,.learning-selected-passage,.diary-corrected-card,.lesson-hw-text){font-size:17px;line-height:1.65;color:var(--studio-ui-ink);overflow-wrap:anywhere;text-align:left}
+ :is(main.wrap,dialog) :where(.learning-passage,.material-reading-text,.lesson-note-main,.read-aloud-passage,.learning-selected-passage,.diary-corrected-card,.lesson-hw-text){font-size:18px;line-height:1.8;color:var(--studio-ui-ink);overflow-wrap:anywhere;text-align:left}
  :is(main.wrap,dialog) :where(.learning-passage,.material-reading-text,.lesson-note-main,.diary-corrected-card)>p{max-inline-size:80ch}
  :is(main.wrap,dialog) :where(.learning-passage,.material-reading-text,.lesson-note-main,.diary-corrected-card) img{max-width:100%;height:auto}
  main.wrap,dialog{font-size:var(--studio-ui-body);line-height:1.55}
@@ -84,7 +84,7 @@
  #studentJournalPage .journal-preview{font-size:14px;line-height:1.55;color:#4b5563}
  #studentJournalPage .journal-visibility{font-size:13px;color:#40583b}
  #studentJournalPage .blessing-archive-label{font-size:12px;color:#40583b}
- #studentJournalPage .diary-rich-editor{min-height:clamp(180px,32dvh,320px);line-height:1.7}
+ #studentJournalPage .diary-rich-editor{min-height:clamp(180px,32dvh,320px);line-height:1.8}
  #studentJournalPage .diary-study-actions button,#studentJournalPage .diary-publish-row button{font-size:14px!important;min-height:36px!important}
  #studentJournalPage .diary-corrected-card{background:#fff!important;color:#1f2937;line-height:1.7}
  :is(#myLessons,#studentJournalPage,#studentMaterialsPage,#adminMaterialsPage,#adminAllNotesPage,dialog) :is(.learning-feedback:not(:empty),.diary-corrected-card){line-height:1.65;color:#1f2937}
@@ -394,11 +394,23 @@
 </style>
 
 <style id="accounting-entry-delete">
-.acct-editable-row{display:grid!important;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px}
+.acct-editable-row{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(90px,auto) auto;align-items:center;gap:12px}
 .acct-editable-row>div:first-child{min-width:0;overflow-wrap:anywhere}
-.acct-delete-entry.secondary{width:auto;min-height:34px;padding:5px 8px;margin:0;color:#9b4a4a;font-size:12px;white-space:nowrap}
-.acct-entry-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:5px}
-@media(max-width:520px){.acct-editable-row{grid-template-columns:minmax(0,1fr) auto}.acct-editable-row>.acct-delete-entry,.acct-editable-row>.acct-entry-actions{grid-column:2;justify-self:end}}
+.acct-entry-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:6px;min-width:0}
+.acct-entry-actions .secondary{width:auto;min-height:34px;padding:5px 10px;margin:0;font-size:13px;white-space:nowrap}
+.acct-delete-entry.secondary{color:#914747}
+#accountingPage .acct-overview-actions{margin:10px 0 4px}
+#accountingPage .acct-ledger-section{margin:16px 0 10px}
+#accountingPage .acct-ledger-section .acct-inline{align-items:center}
+#accountingPage :is(#acctPayments,#adminPassOrders,#acctArchivedOrders){max-height:none;overflow:visible}
+#accountingPage :is(#acctPayments,#adminPassOrders)>.acct-row{padding:11px 12px;margin:0 0 5px;border:1px solid var(--line,#e5dcec);border-radius:8px;background:var(--paper,#fff)}
+#accountingPage .acct-row-title{font-size:15px;color:var(--studio-ui-ink,var(--ink));line-height:1.5}
+#accountingPage .acct-row .tiny{font-size:13px;line-height:1.55;color:var(--studio-ui-muted,var(--muted))}
+#accountingPage .acct-row-amount{font-size:16px;font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+#accountingPage .acct-order-record{align-items:start}
+#accountingPage .acct-order-record>.acct-entry-actions{max-width:45%}
+#accountingPage .acct-order-history>summary{font-size:15px;padding:5px 0}
+@media(max-width:600px){.acct-editable-row{grid-template-columns:minmax(0,1fr) auto;gap:6px 10px}.acct-editable-row>.acct-entry-actions{grid-column:1/-1;justify-self:end}#accountingPage .acct-order-record{flex-wrap:wrap}#accountingPage .acct-order-record>.acct-entry-actions{max-width:100%;width:100%}#accountingPage :is(#acctPayments,#adminPassOrders)>.acct-row{padding:9px}}
 </style>
 
 <style id="studio-directions-layout">
@@ -417,4 +429,73 @@
 
 <style id="receipt-site-banner-style">
 .compact-purchase-receipt .receipt-wordmark.receipt-site-banner{display:block;width:100%;max-width:100%;height:auto;max-height:none;object-fit:contain;margin:0 auto 20px}
+</style>
+
+<style id="studio-information-brand-readability">
+/* Public studio information only. Reuse the existing studio palette and font. */
+@media screen{
+ #about #aboutInformation :is(#studioFaq,#studioPrices) :is(h2,h3,summary,p,table,th,td,a,span){
+  font-family:"Gowun Dodum","Noto Sans KR","Malgun Gothic",sans-serif!important;
+  font-weight:400!important;font-synthesis:none!important;
+  letter-spacing:0
+ }
+ #about #aboutInformation #studioFaq>h2{margin:0 0 12px;line-height:1.4}
+ #about #aboutInformation #studioFaq details{border-color:var(--line);padding:8px 0;margin:0}
+ #about #aboutInformation #studioFaq summary{
+  color:var(--ink);font-size:18px;line-height:1.55;cursor:pointer;
+  min-height:32px;padding:4px 0;overflow-wrap:break-word;box-sizing:border-box
+ }
+ #about #aboutInformation #studioFaq summary::marker{color:var(--studio-ui-accent,var(--purple))}
+ #about #aboutInformation #studioFaq summary:focus-visible{outline:2px solid var(--studio-ui-focus,var(--purple));outline-offset:3px;border-radius:3px}
+ #about #aboutInformation #studioFaq details[open] summary{color:var(--studio-ui-accent,var(--purple))}
+ #about #aboutInformation #studioFaq details p{color:var(--studio-ui-ink,var(--ink));font-size:16px;line-height:1.75;margin:4px 0 2px;padding-inline-start:18px}
+ #about #aboutInformation #studioPrices>.studio-price-heading{
+  display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 10px;
+  font-size:24px!important;line-height:1.35;margin:0 0 10px;color:var(--studio-ui-ink,var(--ink));background:transparent
+ }
+ #about #aboutInformation #studioPrices .studio-price-tax{font-size:14px;line-height:1.45;color:var(--studio-ui-muted,var(--muted))}
+ #about #aboutInformation #studioPrices .about-price-wrap{overflow-x:auto;min-width:0;margin:0}
+ #about #aboutInformation #studioPrices .about-price{margin:0;width:100%;table-layout:fixed;min-width:0;border-collapse:collapse;border-spacing:0}
+ #about #aboutInformation #studioPrices .about-price :is(th,td){
+  font-size:15px;line-height:1.55;padding:10px 6px;border-bottom:1px solid var(--line);vertical-align:middle;white-space:nowrap;overflow-wrap:normal;text-align:center;box-sizing:border-box
+ }
+ #about #aboutInformation #studioPrices .about-price th{background:var(--paper);color:var(--studio-ui-accent,var(--purple))}
+ #about #aboutInformation #studioPrices .about-price td{color:var(--studio-ui-ink,var(--ink));font-variant-numeric:tabular-nums}
+ #about #aboutInformation #studioPrices .about-price col:nth-child(1){width:20%}
+ #about #aboutInformation #studioPrices .about-price col:nth-child(2),
+ #about #aboutInformation #studioPrices .about-price col:nth-child(3){width:25%}
+ #about #aboutInformation #studioPrices .about-price col:nth-child(4){width:30%}
+ #about #aboutInformation #studioPrices .about-price thead th{height:42px}
+ #about #aboutInformation #studioPrices .about-price tbody td{height:60px}
+ #about #aboutInformation #studioPrices .validity-line{display:block;font-size:14px;line-height:1.45}
+ #about #aboutInformation #studioPrices>p.tiny{color:var(--studio-ui-muted,var(--muted));font-size:14px;line-height:1.55;margin:8px 0 12px}
+ #about #aboutInformation #studioPrices .about-trial-offer{background:var(--paper);border-color:var(--line);margin:0;padding:12px 14px}
+ #about #aboutInformation #studioPrices .about-trial-offer h3{color:var(--studio-ui-accent,var(--purple));font-size:19px;line-height:1.4;margin:0 0 5px}
+ #about #aboutInformation #studioPrices .about-trial-offer p{color:var(--studio-ui-ink,var(--ink));font-size:15px;line-height:1.65;margin:0}
+ #about #aboutInformation #studioPrices .about-price-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px;margin:12px 0 0}
+ #about #aboutInformation #studioPrices .about-price-actions>button{margin:0;min-height:40px;padding:8px 14px}
+}
+@media screen and (max-width:600px){
+ #about #aboutInformation #studioFaq details{padding:6px 0}
+ #about #aboutInformation #studioFaq summary{font-size:16px}
+ #about #aboutInformation #studioFaq details p{font-size:15px}
+ #about #aboutInformation #studioPrices>.studio-price-heading{font-size:22px!important}
+ #about #aboutInformation #studioPrices .studio-price-tax{font-size:13px}
+ #about #aboutInformation #studioPrices .about-price :is(th,td):nth-child(n){font-size:13px;padding:7px 3px}
+ #about #aboutInformation #studioPrices .about-price thead th{height:36px}
+ #about #aboutInformation #studioPrices .about-price tbody td{height:54px}
+ #about #aboutInformation #studioPrices .validity-line{font-size:12px}
+ #about #aboutInformation #studioPrices .about-trial-offer{padding:10px 12px}
+ #about #aboutInformation #studioPrices .about-price-actions{gap:6px;margin-top:10px}
+ #about #aboutInformation #studioPrices .about-price-actions>button{flex:1 1 120px;min-width:0}
+ #about #aboutInformation #studioPrices .about-trial-offer p{font-size:14px}
+}
+
+ #studentJournalPage .diary-study-actions .diary-ai-correction:disabled{background:#f3f4f6;color:#6b7280;opacity:1;cursor:not-allowed}
+
+ .study-notice-preferences{display:grid;gap:8px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+ .study-notice-preferences[hidden]{display:none}
+ .study-notice-preferences h4,.study-notice-preferences p{margin:0}
+ .study-notice-preferences .study-notice-option{display:flex;align-items:flex-start;gap:8px;margin:0}
+ .study-notice-preferences .study-notice-option input{width:auto;flex:0 0 auto}
 </style>

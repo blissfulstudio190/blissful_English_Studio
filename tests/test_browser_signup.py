@@ -9,6 +9,32 @@ from werkzeug.serving import make_server
 from playwright.sync_api import sync_playwright
 
 class BrowserSignup(unittest.TestCase):
+    def test_slot_watch_checkbox_spacing_in_narrow_booking_panel(self):
+        import re
+        from studio_page import load_studio_page
+        source=load_studio_page()
+        styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',source))
+        panel=re.search(r'<section id="slotWatchPanel"[\s\S]*?</section>',source).group(0)
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                for width in (260,340,440):
+                    page=browser.new_page(viewport={'width':600,'height':800})
+                    page.set_content(styles+'<main class="wrap"><div style="width:'+str(width)+'px">'+panel+'</div></main>')
+                    page.evaluate("document.querySelector('#slotWatchPanel').hidden=false;document.querySelector('#slotWatchControls').hidden=false")
+                    channels=page.locator('#slotWatchPanel .notification-channels')
+                    for label in channels.locator('label').all():
+                        check=label.locator('input').bounding_box()
+                        text=label.locator('span').bounding_box()
+                        self.assertGreaterEqual(text['x'],check['x']+check['width']+4)
+                        self.assertAlmostEqual(check['y']+check['height']/2,text['y']+text['height']/2,delta=3)
+                        self.assertAlmostEqual(check['width'],17,delta=1)
+                    self.assertTrue(channels.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
+                    self.assertGreaterEqual(page.locator('#slotWatchSave').bounding_box()['height'],42)
+                    page.close()
+            finally:
+                browser.close()
+
     def test_pass_expiry_session_recovery_without_reason(self):
         source=(Path(__file__).resolve().parents[1]/'frontend/js/booking-and-account.js').read_text(encoding='utf-8')
         helper=source[source.index('function passExpiryDate(r)'):source.index('let refundTarget=null')]

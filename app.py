@@ -1,6 +1,9 @@
 """English lesson booking starter. Run behind HTTPS in production."""
 from io import BytesIO
 import studio_accounting as accounting
+from studio_accounting_routes import register_accounting_routes
+from studio_lesson_notes import lesson_note_materials, register_lesson_note_draft_routes
+from studio_reading_preferences import teacher_reading_voice, register_reading_preference_routes
 from studio_operations import operational_integrity, health_diagnostics, record_health_alerts
 import studio_cash_receipts as cash_receipts
 from studio_security import password_hash, valid_password, password_matches, validate_username, new_password_error, validate_english_name, english_display_name, validate_middle_initial
@@ -290,6 +293,8 @@ def init_schema(database):
     c.execute("""CREATE TABLE IF NOT EXISTS pass_orders(id TEXT PRIMARY KEY,student_id TEXT NOT NULL,duration INTEGER NOT NULL,quantity INTEGER NOT NULL,remaining INTEGER NOT NULL DEFAULT 0,amount INTEGER NOT NULL,status TEXT NOT NULL,customerKey TEXT,paymentKey TEXT,created REAL NOT NULL)""")
     if 'pass_allocations' not in [r['name'] for r in c.execute('PRAGMA table_info(bookings)')]: c.execute('ALTER TABLE bookings ADD COLUMN pass_allocations TEXT')
     if 'expires_at' not in [r['name'] for r in c.execute('PRAGMA table_info(pass_orders)')]: c.execute('ALTER TABLE pass_orders ADD COLUMN expires_at REAL')
+    for name,kind in (('validity_weeks','INTEGER'),('validity_start_at','REAL')):
+        if name not in [r['name'] for r in c.execute('PRAGMA table_info(pass_orders)')]: c.execute('ALTER TABLE pass_orders ADD COLUMN '+name+' '+kind)
     for name in ('bank_depositor','bank_reference','payment_method','display_number'):
         if name not in [r['name'] for r in c.execute('PRAGMA table_info(pass_orders)')]:
             c.execute('ALTER TABLE pass_orders ADD COLUMN '+name+' TEXT')
@@ -352,6 +357,8 @@ def init_schema(database):
     c.execute("CREATE TABLE IF NOT EXISTS teacher_identity(id INTEGER PRIMARY KEY CHECK(id=1),username TEXT NOT NULL DEFAULT 'Blissful',avatar TEXT)")
     if 'note_template' not in {r['name'] for r in c.execute('PRAGMA table_info(teacher_identity)')}:
         c.execute("ALTER TABLE teacher_identity ADD COLUMN note_template TEXT NOT NULL DEFAULT ''")
+    if 'speech_voice' not in {r['name'] for r in c.execute('PRAGMA table_info(teacher_identity)')}:
+        c.execute("ALTER TABLE teacher_identity ADD COLUMN speech_voice TEXT NOT NULL DEFAULT 'device:google'")
     c.execute("INSERT OR IGNORE INTO teacher_identity(id,username) VALUES(1,'Blissful')")
     # Migrate the legacy default without overwriting a subsequently customized username.
     c.execute("UPDATE teacher_identity SET username='Blissful' WHERE id=1 AND username='teacher' AND NOT EXISTS (SELECT 1 FROM students WHERE username='Blissful' COLLATE NOCASE)")
@@ -1495,9 +1502,12 @@ def student_me():
         return error('로그인 상태를 일시적으로 확인할 수 없습니다. 다시 시도해 주세요.',503)
 
 def studio_session_snapshot():
-    # Guests and teachers do not require a student database lookup.
+    # Guests do not require a database lookup; teacher preferences are private.
     if not session.get('student_id'):
-        return {'student':None,'teacher':auth()}
+        if auth():
+            with db(timeout=3) as c:
+                return {'student':None,'teacher':True,'teacher_speech_voice':teacher_reading_voice(c)}
+        return {'student':None,'teacher':False}
     with db(timeout=3) as c:
         r=student(c)
         return {'student':dict(r) if r else None,'teacher':auth() and not r}
@@ -2065,7 +2075,7 @@ def studio_page_with_business():
     return page.replace('<section class="business-footer hidden" id="businessFooter"','<section class="business-footer" id="businessFooter"',1).replace('<dl id="businessDetails"></dl>','<dl id="businessDetails">'+details+'</dl>',1)
 
 POLICY_TITLES = {'privacy': '개인정보 처리방침', 'terms': '이용약관', 'refund': '환불규정'}
-KOREAN_POLICY_DRAFTS = {'privacy': '1. 개인정보 처리 목적 및 항목\n스튜디오는 회원관리, 이메일 인증, 수강권 구매, 수업 예약, 학습관리 및 문의 처리에 필요한 개인정보를 처리합니다.\n• 회원가입: 이름, 이메일, 비밀번호(일방향 암호화 저장), 휴대폰 번호(문자 인증 및 체험 기록 연결)\n• 비회원 체험 수업: 이름, 휴대폰 번호, 문자 인증 기록 및 결제·예약 정보\n• 수업 및 결제: 예약 일시, 수업 시간, 학습 목표, 수강권 구매·사용 내역, 결제 식별정보 및 결제 상태\n• 선택 제공 정보: 프로필 사진, 게시판 댓글, 후기, 추천 정보, 개인 표현 노트, 수업 일지 및 첨부자료\n• 서비스 운영: 세션 쿠키, 인증 기록, 접속 및 보안 관련 정보\n선택 정보는 제공하지 않아도 해당 정보가 필요한 기능 외의 기본 서비스를 이용할 수 있습니다.\n\n2. 보유 및 이용기간\n회원정보는 서비스 제공 목적이 달성되거나 회원탈퇴 시 지체 없이 삭제하는 것을 원칙으로 합니다. 법령상 보존이 필요한 거래정보는 해당 법정 기간 동안 필요한 범위에서 별도로 보존합니다. 전자상거래법령이 적용되는 기록의 보존기간은 표시·광고 6개월, 계약·청약철회 및 대금결제·서비스 공급 5년, 소비자 불만·분쟁처리 3년입니다.\n\n3. 개인정보의 제공 및 처리위탁\n스튜디오는 법률상 근거 또는 별도 동의가 있는 경우를 제외하고 개인정보를 임의로 제3자에게 제공하지 않습니다. 서비스 운영에는 다음 외부 서비스가 사용됩니다.\n• Render: 웹사이트 및 데이터베이스 호스팅\n• Brevo: 회원가입 인증 및 비밀번호 재설정 이메일 발송, 수업 예약·수강권·수업 일지·추천 보상 관련 안내 이메일 발송, 비회원 체험 수강권 휴대폰 인증 문자 발송 (전화번호 및 인증 문자 내용)\n• 토스페이먼츠: 결제창 제공, 결제 승인 및 결제 관련 업무\n• Google Fonts: 홈페이지 글꼴 제공(브라우저의 외부 서버 접속)\n카드번호 등 결제수단의 민감한 인증정보는 결제 서비스의 결제창에서 처리되며 스튜디오의 자체 결제 데이터베이스에는 카드번호 전체를 저장하지 않습니다. 해외 사업자의 서비스 이용에 따른 국외 이전의 구체적 국가, 이전 항목, 기간 및 법적 근거는 정식 운영 전 확인하여 안내할 예정입니다.\n\n4. 공개되는 정보\n게시판 댓글 작성 시 다른 로그인 회원에게 표시 이름, 댓글 및 선택 등록한 프로필 사진이 보일 수 있습니다. 승인된 후기는 홈페이지에 공개될 수 있습니다. 개인별 수업 일지와 첨부자료는 공개 게시판에 게시하지 않습니다. 민감정보나 다른 사람의 개인정보를 게시하지 마세요.\n\n5. 파기 및 안전조치\n보존 목적이 종료된 전자적 정보는 복구가 어렵도록 삭제하는 것을 원칙으로 합니다. 비밀번호는 일방향 암호화 방식으로 저장하고, HTTPS 연결 및 접근권한 제한 등 안전조치를 적용합니다. 법정 보존 대상 기록은 별도 관리합니다.\n\n6. 이용자의 권리 및 행사 방법\n이용자는 개인정보 열람, 정정, 삭제, 처리정지 및 동의 철회를 요청할 수 있습니다. 회원정보 수정 또는 회원탈퇴 기능을 이용하거나 홈페이지의 전화번호·이메일로 신청할 수 있습니다. 법령에 따른 제한이 있는 경우 그 사유를 안내합니다.\n\n7. 쿠키 및 개인정보 관련 문의\n로그인 상태와 보안을 유지하기 위해 세션 쿠키를 사용합니다. 브라우저에서 쿠키를 제한하면 로그인 등 일부 기능이 작동하지 않을 수 있습니다. 개인정보 관련 문의는 홈페이지에 표시된 사업자 연락처로 접수해 주세요. 개인정보 보호책임자 및 처리방침 시행일 등은 정식 운영 전 확정하여 공개합니다.', 'terms': '1. 서비스 안내\n블리스풀 스튜디오 (Blissful Studio)(이하 스튜디오)는 성인을 대상으로 맞춤형 1:1 영어회화 수업을 제공합니다. 수업 장소와 운영시간은 홈페이지에 안내합니다.\n\n2. 회원가입 및 계정 관리\n회원은 본인의 정보를 정확하게 입력하고 이메일 인증을 완료해야 합니다. 계정과 비밀번호는 타인과 공유하지 않습니다. 회원은 개인정보를 수정하거나 회원탈퇴를 신청할 수 있습니다. 진행 중인 결제, 예약 또는 잔여 수강권은 탈퇴 전 스튜디오와 정산해 주세요.\n\n3. 수강권 구매 및 이용기간\n모든 표시 가격은 부가가치세를 포함합니다. 결제 승인 후 수강권이 회원 계정에 지급되며, 실물 배송은 없습니다.\n• 25분: 4회 100,000원 (6주) / 8회 192,000원 (10주)\n• 50분: 4회 190,000원 (6주) / 8회 370,000원 (10주)\n• 100분: 4회 360,000원 (6주) / 8회 700,000원 (10주)\n• 50분 체험 수업: 24,000원 (3주, 계정당 1회)\n유효기간은 결제 완료일부터 계산하며, 수업 종료 시각이 유효기간 이내여야 합니다. 기존 구매 수강권은 최초 부여된 유효기간을 유지합니다. 유효기간 만료가 법령상 환불 권리의 소멸을 의미하지는 않습니다.\n\n4. 수업 예약 및 변경\n수업 시작 최소 5시간 전까지 예약할 수 있으며, 해당 시간의 유효한 수강권 1회분이 차감됩니다. 예약 변경은 기존 수업 시작 48시간 전까지 가능하고 새 수업에도 5시간 전 예약 기준이 적용됩니다. 취소 시 수강권 반환은 환불규정에 따릅니다. 반환된 수강권은 기존 유효기간을 유지하며 같은 수업 시간의 반회권은 합산할 수 있습니다.\n\n5. 계약 해지·환불 및 교환\n회원은 홈페이지에 안내된 전화번호 또는 이메일로 환불 및 계약 해지를 신청할 수 있습니다. 세부 기준은 환불규정 페이지에 따르며, 관련 법령에 따른 소비자의 권리를 제한하지 않습니다.\n\n6. 추천 혜택 및 후기\n추천받은 학생이 정규 수강권으로 수업을 1회 완료하고 강사가 승인하면 추천인에게 50분 수강권 1회가 지급됩니다. 무상 수강권은 원칙적으로 현금으로 교환되지 않습니다. 게시판 및 후기에는 타인의 개인정보, 허위 사실 또는 불법·모욕적 내용을 게시하지 않습니다. 후기는 검토 후 공개되며, 비회원 후기는 수강 여부가 확인되지 않은 후기로 표시됩니다.\n\n7. 수업 운영 및 문의\n강사 사정으로 수업을 진행할 수 없는 경우 수강권 반환, 일정 변경 또는 필요한 환불을 제공합니다. 서비스 관련 문의 및 분쟁은 홈페이지의 사업자 연락처를 통해 접수할 수 있습니다. 약관 변경 시 적용일과 내용을 안내하며 관련 법령에 따른 절차를 준수합니다.', 'refund': '1. 서비스 이용기간: 결제 완료일부터 정규 4회권은 6주, 정규 8회권은 10주, 50분 체험 수강권은 3주입니다. 유효기간 내 수업을 완료해 주세요. 결제 승인 후 회원 계정에 지급되는 교육 서비스로 실물 배송은 없습니다.\n\n2. 환불 기준: 수업 이용 전 미사용 수강권은 전액 환불합니다. 이용 후에는 실제 결제금액에서 사용한 수강권에 해당하는 금액(실제 결제금액 ÷ 구매 횟수 × 사용 횟수)을 차감하여 남은 금액을 환불합니다. 별도 위약금은 부과하지 않습니다. 유효기간이 지났더라도 법령에 따른 환불 권리는 제한되지 않습니다. 관련 법령상 더 유리한 기준이 적용되는 경우 해당 기준을 우선합니다.\n\n3. 교환: 실물 상품 교환은 해당하지 않습니다. 수업 시간 또는 수강권 종류 변경을 원하면 스튜디오에 문의해 주세요. 미사용 수강권은 환불 후 원하는 상품으로 다시 구매할 수 있습니다.\n\n4. 예약 취소·변경: 시작 48시간 전까지 취소하면 1회, 48시간 미만부터 수업 시작 전까지 취소하면 25분 수강권은 반환되지 않고, 그 외 수강권은 0.5회가 반환됩니다. 수업 시작 이후 취소 또는 No show 시 모든 수강권은 반환되지 않습니다. 예약 변경은 시작 48시간 전까지 가능합니다. 반환된 수강권의 유효기간은 기존과 같습니다. 예약 취소 규정과 계약 해지에 따른 금액 환불은 별개이며, 관련 법령을 우선합니다.\n\n5. 강사 사정으로 수업을 취소하는 경우 수강권 전액 반환 또는 협의 후 일정 변경을 진행하며 필요한 경우 환불합니다.\n\n6. 신청 및 처리: 홈페이지 하단 고객센터 전화번호 또는 이메일로 신청해 주세요. 원칙적으로 기존 결제수단으로 환불하며 법정 처리 기한을 준수합니다. 카드사 등에 따라 실제 입금 시점이 다를 수 있습니다.\n\n7. 법정 청약철회\n전자상거래법 등 관련 법령에 따른 청약철회권과 환급 의무가 적용되는 경우 그 기준 및 법정 처리 기한을 준수합니다.'}
+KOREAN_POLICY_DRAFTS = {'privacy': '1. 개인정보 처리 목적 및 항목\n스튜디오는 회원관리, 이메일 인증, 수강권 구매, 수업 예약, 학습관리 및 문의 처리에 필요한 개인정보를 처리합니다.\n• 회원가입: 이름, 이메일, 비밀번호(일방향 암호화 저장), 휴대폰 번호(문자 인증 및 체험 기록 연결)\n• 비회원 체험 수업: 이름, 휴대폰 번호, 문자 인증 기록 및 결제·예약 정보\n• 수업 및 결제: 예약 일시, 수업 시간, 학습 목표, 수강권 구매·사용 내역, 결제 식별정보 및 결제 상태\n• 선택 제공 정보: 프로필 사진, 게시판 댓글, 후기, 추천 정보, 개인 표현 노트, 수업 일지 및 첨부자료\n• 서비스 운영: 세션 쿠키, 인증 기록, 접속 및 보안 관련 정보\n선택 정보는 제공하지 않아도 해당 정보가 필요한 기능 외의 기본 서비스를 이용할 수 있습니다.\n\n2. 보유 및 이용기간\n회원정보는 서비스 제공 목적이 달성되거나 회원탈퇴 시 지체 없이 삭제하는 것을 원칙으로 합니다. 법령상 보존이 필요한 거래정보는 해당 법정 기간 동안 필요한 범위에서 별도로 보존합니다. 전자상거래법령이 적용되는 기록의 보존기간은 표시·광고 6개월, 계약·청약철회 및 대금결제·서비스 공급 5년, 소비자 불만·분쟁처리 3년입니다.\n\n3. 개인정보의 제공 및 처리위탁\n스튜디오는 법률상 근거 또는 별도 동의가 있는 경우를 제외하고 개인정보를 임의로 제3자에게 제공하지 않습니다. 서비스 운영에는 다음 외부 서비스가 사용됩니다.\n• Render: 웹사이트 및 데이터베이스 호스팅\n• Brevo: 회원가입 인증 및 비밀번호 재설정 이메일 발송, 수업 예약·수강권·수업 일지·추천 보상 관련 안내 이메일 발송, 비회원 체험 수강권 휴대폰 인증 문자 발송 (전화번호 및 인증 문자 내용)\n• 토스페이먼츠: 결제창 제공, 결제 승인 및 결제 관련 업무\n• Google Fonts: 홈페이지 글꼴 제공(브라우저의 외부 서버 접속)\n카드번호 등 결제수단의 민감한 인증정보는 결제 서비스의 결제창에서 처리되며 스튜디오의 자체 결제 데이터베이스에는 카드번호 전체를 저장하지 않습니다. 해외 사업자의 서비스 이용에 따른 국외 이전의 구체적 국가, 이전 항목, 기간 및 법적 근거는 정식 운영 전 확인하여 안내할 예정입니다.\n\n4. 공개되는 정보\n게시판 댓글 작성 시 다른 로그인 회원에게 표시 이름, 댓글 및 선택 등록한 프로필 사진이 보일 수 있습니다. 승인된 후기는 홈페이지에 공개될 수 있습니다. 개인별 수업 일지와 첨부자료는 공개 게시판에 게시하지 않습니다. 민감정보나 다른 사람의 개인정보를 게시하지 마세요.\n\n5. 파기 및 안전조치\n보존 목적이 종료된 전자적 정보는 복구가 어렵도록 삭제하는 것을 원칙으로 합니다. 비밀번호는 일방향 암호화 방식으로 저장하고, HTTPS 연결 및 접근권한 제한 등 안전조치를 적용합니다. 법정 보존 대상 기록은 별도 관리합니다.\n\n6. 이용자의 권리 및 행사 방법\n이용자는 개인정보 열람, 정정, 삭제, 처리정지 및 동의 철회를 요청할 수 있습니다. 회원정보 수정 또는 회원탈퇴 기능을 이용하거나 홈페이지의 전화번호·이메일로 신청할 수 있습니다. 법령에 따른 제한이 있는 경우 그 사유를 안내합니다.\n\n7. 쿠키 및 개인정보 관련 문의\n로그인 상태와 보안을 유지하기 위해 세션 쿠키를 사용합니다. 브라우저에서 쿠키를 제한하면 로그인 등 일부 기능이 작동하지 않을 수 있습니다. 개인정보 관련 문의는 홈페이지에 표시된 사업자 연락처로 접수해 주세요. 개인정보 보호책임자 및 처리방침 시행일 등은 정식 운영 전 확정하여 공개합니다.', 'terms': '1. 서비스 안내\n블리스풀 스튜디오 (Blissful Studio)(이하 스튜디오)는 성인을 대상으로 맞춤형 1:1 영어회화 수업을 제공합니다. 수업 장소와 운영시간은 홈페이지에 안내합니다.\n\n2. 회원가입 및 계정 관리\n회원은 본인의 정보를 정확하게 입력하고 이메일 인증을 완료해야 합니다. 계정과 비밀번호는 타인과 공유하지 않습니다. 회원은 개인정보를 수정하거나 회원탈퇴를 신청할 수 있습니다. 진행 중인 결제, 예약 또는 잔여 수강권은 탈퇴 전 스튜디오와 정산해 주세요.\n\n3. 수강권 구매 및 이용기간\n모든 표시 가격은 부가가치세를 포함합니다. 결제 승인 후 수강권이 회원 계정에 지급되며, 실물 배송은 없습니다.\n• 25분: 4회 100,000원 (6주) / 8회 192,000원 (10주)\n• 50분: 4회 190,000원 (6주) / 8회 370,000원 (10주)\n• 100분: 4회 360,000원 (6주) / 8회 700,000원 (10주)\n• 50분 체험 수업: 24,000원 (3주, 계정당 1회)\n신규 정규 수강권의 유효기간은 실제 첫 수업 시작 시각부터 계산하며, 체험권은 결제 완료일부터 계산합니다. 수업 종료 시각이 유효기간 이내여야 합니다. 기존 구매 수강권은 최초 부여된 유효기간을 유지합니다. 유효기간 만료가 법령상 환불 권리의 소멸을 의미하지는 않습니다.\n\n4. 수업 예약 및 변경\n수업 시작 최소 5시간 전까지 예약할 수 있으며, 해당 시간의 유효한 수강권 1회분이 차감됩니다. 예약 변경은 기존 수업 시작 48시간 전까지 가능하고 새 수업에도 5시간 전 예약 기준이 적용됩니다. 취소 시 수강권 반환은 환불규정에 따릅니다. 반환된 수강권은 기존 유효기간을 유지하며 같은 수업 시간의 반회권은 합산할 수 있습니다.\n\n5. 계약 해지·환불 및 교환\n회원은 홈페이지에 안내된 전화번호 또는 이메일로 환불 및 계약 해지를 신청할 수 있습니다. 세부 기준은 환불규정 페이지에 따르며, 관련 법령에 따른 소비자의 권리를 제한하지 않습니다.\n\n6. 추천 혜택 및 후기\n추천받은 학생이 정규 수강권으로 수업을 1회 완료하고 강사가 승인하면 추천인에게 50분 수강권 1회가 지급됩니다. 무상 수강권은 원칙적으로 현금으로 교환되지 않습니다. 게시판 및 후기에는 타인의 개인정보, 허위 사실 또는 불법·모욕적 내용을 게시하지 않습니다. 후기는 검토 후 공개되며, 비회원 후기는 수강 여부가 확인되지 않은 후기로 표시됩니다.\n\n7. 수업 운영 및 문의\n강사 사정으로 수업을 진행할 수 없는 경우 수강권 반환, 일정 변경 또는 필요한 환불을 제공합니다. 서비스 관련 문의 및 분쟁은 홈페이지의 사업자 연락처를 통해 접수할 수 있습니다. 약관 변경 시 적용일과 내용을 안내하며 관련 법령에 따른 절차를 준수합니다.', 'refund': '1. 서비스 이용기간: 신규 정규 4회권은 실제 첫 수업일부터 6주, 정규 8회권은 10주, 50분 체험 수강권은 결제 완료일부터 3주입니다. 유효기간 내 수업을 완료해 주세요. 결제 승인 후 회원 계정에 지급되는 교육 서비스로 실물 배송은 없습니다.\n\n2. 환불 기준: 수업 이용 전 미사용 수강권은 전액 환불합니다. 이용 후에는 실제 결제금액에서 사용한 수강권에 해당하는 금액(실제 결제금액 ÷ 구매 횟수 × 사용 횟수)을 차감하여 남은 금액을 환불합니다. 별도 위약금은 부과하지 않습니다. 유효기간이 지났더라도 법령에 따른 환불 권리는 제한되지 않습니다. 관련 법령상 더 유리한 기준이 적용되는 경우 해당 기준을 우선합니다.\n\n3. 교환: 실물 상품 교환은 해당하지 않습니다. 수업 시간 또는 수강권 종류 변경을 원하면 스튜디오에 문의해 주세요. 미사용 수강권은 환불 후 원하는 상품으로 다시 구매할 수 있습니다.\n\n4. 예약 취소·변경: 시작 48시간 전까지 취소하면 1회, 48시간 미만부터 수업 시작 전까지 취소하면 25분 수강권은 반환되지 않고, 그 외 수강권은 0.5회가 반환됩니다. 수업 시작 이후 취소 또는 No show 시 모든 수강권은 반환되지 않습니다. 예약 변경은 시작 48시간 전까지 가능합니다. 반환된 수강권의 유효기간은 기존과 같습니다. 예약 취소 규정과 계약 해지에 따른 금액 환불은 별개이며, 관련 법령을 우선합니다.\n\n5. 강사 사정으로 수업을 취소하는 경우 수강권 전액 반환 또는 협의 후 일정 변경을 진행하며 필요한 경우 환불합니다.\n\n6. 신청 및 처리: 홈페이지 하단 고객센터 전화번호 또는 이메일로 신청해 주세요. 원칙적으로 기존 결제수단으로 환불하며 법정 처리 기한을 준수합니다. 카드사 등에 따라 실제 입금 시점이 다를 수 있습니다.\n\n7. 법정 청약철회\n전자상거래법 등 관련 법령에 따른 청약철회권과 환급 의무가 적용되는 경우 그 기준 및 법정 처리 기한을 준수합니다.'}
 REFUND_REVIEW_TEXT = KOREAN_POLICY_DRAFTS['refund']
 
 def policy_text(name):
@@ -2367,7 +2377,7 @@ body *::placeholder, body input::file-selector-button {
   font-weight: 400 !important;
   font-synthesis: none !important;
 }
-</style><script defer src="/static/studio-typography.js"></script></head><body><header><img src="/static/top-banner.webp" alt="Blissful English Studio"></header><main><div class="intro"><small>BLISSFUL ENGLISH STUDIO</small><h1>Express yourself in English.</h1><p>영어에 자신감을<br>억지로 배우는 영어가 아닌 재미있게 자신을 표현하는 영어.<br>일상 회화부터 비지니스 영어, 오픽, 토익스피킹 까지 자신의 목표에 맞춰 공부해 보세요.</p><p class="notice">정식 오픈 준비 중입니다. 현재 수업 안내와 가격을 확인할 수 있으며, 회원가입·예약·온라인 결제는 아직 공개되지 않았습니다.</p></div><section class="card"><h2>Lesson information · 수업 안내</h2><p>영등포구청역, 방배역 인근 성인 1:1 개인 영어회화. 대면 수업과 온라인 화상 영어회화(Google Meet)를 안내합니다.</p><p>일상 영어회화(English Conversation), 비즈니스 영어 및 비즈니스 회화(Business English), OPIc(오픽), TOEIC Speaking(토익스피킹·토스·토쓰), 영어 원서 읽기 등 개인의 목표에 맞춘 수업입니다.</p><p><a href="/public/about">Karen 강사 소개 및 수업 안내</a></p><p>소그룹 영어회화는 운영 여부를 문의해 주세요.</p><p>수업 장소 및 방식: %%LOCATION%%</p><p>대면 수업 장소는 예약 시 선택할 수 있습니다. 2026년 12월 15일부터 2027년 1월 31일까지는 영등포에서만 대면 수업을 진행합니다. Google Meet 온라인 1:1 수업은 모든 운영시간에 선택할 수 있습니다.</p><p>수업 시간 · 월·화·목 12:00–22:00 · 수·금 14:00–22:00 · 토·일 11:00–22:00 (2026년 12월까지)</p><p>2027년 1월부터 수업 시간 (KST) · 월–금 12:00–22:00 · 토–일 11:00–20:00</p><p>영등포·방배 대면 수업은 요일별 제한 없이 예약 가능 (2026년 12월 15일~2027년 1월 31일 특별 일정 제외) / 모든 운영일 온라인 가능</p></section><section class="card"><h2>Lesson passes · 수강권 안내</h2><table><thead><tr><th>수업 시간</th><th>4회권</th><th>8회권</th><th>유효기간</th></tr></thead><tbody>%%ROWS%%</tbody></table><div class="trial"><b>50분 체험 수업 · 24,000원</b> — 계정당 1회, 유효기간 3주</div><p><small>모든 금액은 VAT 포함이며 유효기간은 결제 완료일부터 계산합니다.</small></p></section><section class="card"><h2>Booking policy · 예약 안내</h2><p>수업 시작 5시간 전까지 예약, 48시간 전까지 예약 변경이 가능합니다. 48시간 이상 남은 시점에 취소하면 수강권 1회, 48시간 미만 남은 시점에 수업 시작 전 취소하면 25분 수강권은 반환되지 않고, 그 외 수강권은 0.5회가 반환됩니다. No show 또는 수업 시작 이후 취소 시 모든 수강권은 반환되지 않습니다. 관련 법령에 따른 환불 권리는 별도로 적용됩니다.</p><div class="refund-summary"><h2>서비스 이용기간 및 환불·교환 규정</h2><p><b>서비스 이용기간:</b> 결제 완료일부터 정규 4회권 6주, 정규 8회권 10주, 50분 체험 수강권 3주. 유효기간 내 수업 완료. 실물 배송 없음.</p><p><b>환불 기준:</b> 미사용 수강권 전액 환불. 사용 후 실제 결제금액에서 사용분(실제 결제금액 ÷ 구매 횟수 × 사용 횟수)을 차감한 잔액 환불. 별도 위약금 없음. 관련 법령상 더 유리한 환불 기준 우선 적용.</p><p><b>교환:</b> 실물 교환 해당 없음. 미사용 수강권 환불 후 재구매 가능. 변경·환불은 하단 전화번호 또는 이메일로 문의해 주세요.</p><p><b>예약 취소:</b> 시작 48시간 전까지 1회 반환, 시작 전 48시간 미만은 25분 수강권 반환 없음, 그 외 0.5회 반환, 시작 이후·No show 반환 없음. 계약 해지 환불과 별개입니다.</p></div><nav><a href="/review-policy/terms">이용약관</a><a href="/review-policy/privacy">개인정보 처리방침</a><a href="/review-policy/refund">환불규정</a></nav></section></main><footer><h2>Business information · 사업자 정보</h2><dl>%%DETAILS%%</dl><small>Blissful English Studio</small></footer></body></html>'''
+</style><script defer src="/static/studio-typography.js"></script></head><body><header><img src="/static/top-banner.webp" alt="Blissful English Studio"></header><main><div class="intro"><small>BLISSFUL ENGLISH STUDIO</small><h1>Express yourself in English.</h1><p>영어에 자신감을<br>억지로 배우는 영어가 아닌 재미있게 자신을 표현하는 영어.<br>일상 회화부터 비지니스 영어, 오픽, 토익스피킹 까지 자신의 목표에 맞춰 공부해 보세요.</p><p class="notice">정식 오픈 준비 중입니다. 현재 수업 안내와 가격을 확인할 수 있으며, 회원가입·예약·온라인 결제는 아직 공개되지 않았습니다.</p></div><section class="card"><h2>Lesson information · 수업 안내</h2><p>영등포구청역, 방배역 인근 성인 1:1 개인 영어회화. 대면 수업과 온라인 화상 영어회화(Google Meet)를 안내합니다.</p><p>일상 영어회화(English Conversation), 비즈니스 영어 및 비즈니스 회화(Business English), OPIc(오픽), TOEIC Speaking(토익스피킹·토스·토쓰), 영어 원서 읽기 등 개인의 목표에 맞춘 수업입니다.</p><p><a href="/public/about">Karen 강사 소개 및 수업 안내</a></p><p>소그룹 영어회화는 운영 여부를 문의해 주세요.</p><p>수업 장소 및 방식: %%LOCATION%%</p><p>대면 수업 장소는 예약 시 선택할 수 있습니다. 2026년 12월 15일부터 2027년 1월 31일까지는 영등포에서만 대면 수업을 진행합니다. Google Meet 온라인 1:1 수업은 모든 운영시간에 선택할 수 있습니다.</p><p>수업 시간 · 월·화·목 12:00–22:00 · 수·금 14:00–22:00 · 토·일 11:00–22:00 (2026년 12월까지)</p><p>2027년 1월부터 수업 시간 (KST) · 월–금 12:00–22:00 · 토–일 11:00–20:00</p><p>영등포·방배 대면 수업은 요일별 제한 없이 예약 가능 (2026년 12월 15일~2027년 1월 31일 특별 일정 제외) / 모든 운영일 온라인 가능</p></section><section class="card"><h2>Lesson passes · 수강권 안내</h2><table><thead><tr><th>수업 시간</th><th>4회권</th><th>8회권</th><th>유효기간</th></tr></thead><tbody>%%ROWS%%</tbody></table><div class="trial"><b>50분 체험 수업 · 24,000원</b> — 계정당 1회, 유효기간 3주</div><p><small>모든 금액은 VAT 포함이며 신규 정규 수강권은 실제 첫 수업일부터, 체험권은 결제 완료일부터 유효기간을 계산합니다.</small></p></section><section class="card"><h2>Booking policy · 예약 안내</h2><p>수업 시작 5시간 전까지 예약, 48시간 전까지 예약 변경이 가능합니다. 48시간 이상 남은 시점에 취소하면 수강권 1회, 48시간 미만 남은 시점에 수업 시작 전 취소하면 25분 수강권은 반환되지 않고, 그 외 수강권은 0.5회가 반환됩니다. No show 또는 수업 시작 이후 취소 시 모든 수강권은 반환되지 않습니다. 관련 법령에 따른 환불 권리는 별도로 적용됩니다.</p><div class="refund-summary"><h2>서비스 이용기간 및 환불·교환 규정</h2><p><b>서비스 이용기간:</b> 실제 첫 수업일부터 신규 정규 4회권 6주, 정규 8회권 10주, 결제 완료일부터 50분 체험 수강권 3주. 유효기간 내 수업 완료. 실물 배송 없음.</p><p><b>환불 기준:</b> 미사용 수강권 전액 환불. 사용 후 실제 결제금액에서 사용분(실제 결제금액 ÷ 구매 횟수 × 사용 횟수)을 차감한 잔액 환불. 별도 위약금 없음. 관련 법령상 더 유리한 환불 기준 우선 적용.</p><p><b>교환:</b> 실물 교환 해당 없음. 미사용 수강권 환불 후 재구매 가능. 변경·환불은 하단 전화번호 또는 이메일로 문의해 주세요.</p><p><b>예약 취소:</b> 시작 48시간 전까지 1회 반환, 시작 전 48시간 미만은 25분 수강권 반환 없음, 그 외 0.5회 반환, 시작 이후·No show 반환 없음. 계약 해지 환불과 별개입니다.</p></div><nav><a href="/review-policy/terms">이용약관</a><a href="/review-policy/privacy">개인정보 처리방침</a><a href="/review-policy/refund">환불규정</a></nav></section></main><footer><h2>Business information · 사업자 정보</h2><dl>%%DETAILS%%</dl><small>Blissful English Studio</small></footer></body></html>'''
 
 @app.get('/teacher/student-preview')
 def teacher_student_preview():
@@ -2437,20 +2447,66 @@ def expiry_at(n,issued=None,trial=False,quantity=None):
     weeks=3 if trial else BUNDLE_EXPIRY_WEEKS[quantity] if quantity is not None else GRANT_EXPIRY_WEEKS[n]
     return (time.time() if issued is None else issued)+weeks*7*86400
 
+def issued_pass_validity(n,amount,quantity,issued=None):
+    """New regular and teacher-issued passes start at the first lesson; trial/test terms stay unchanged."""
+    if amount==0: return None,GRANT_EXPIRY_WEEKS.get(n)
+    if amount!=1 and quantity in BUNDLE_EXPIRY_WEEKS: return None,BUNDLE_EXPIRY_WEEKS[quantity]
+    return expiry_at(n,issued=issued,trial=quantity==1,quantity=quantity),None
+
+def pass_booking_allocations(r):
+    return json.loads(r['pass_allocations']) if r['pass_allocations'] else [[r['pass_order'],1]]
+
+def pass_lesson_start(d,s):
+    return datetime.fromisoformat(str(d)+'T'+s).replace(tzinfo=KST).timestamp()
+
+def pass_linked_lessons(c,order,exclude=None):
+    return [r for r in c.execute("SELECT * FROM bookings WHERE student_id=? AND status IN ('paid','demo','no_show')",(order['student_id'],))
+            if r['id']!=exclude and any(oid==order['id'] for oid,_ in pass_booking_allocations(r))]
+
+def pass_window(c,order,start=None,exclude=None,stamp=None):
+    """Project a window from the earliest lesson, never from the booking request timestamp."""
+    stamp=time.time() if stamp is None else stamp
+    anchor=order['validity_start_at']; weeks=order['validity_weeks']
+    if not weeks or (anchor is not None and anchor<=stamp):
+        return anchor,order['expires_at'],True
+    if start is None and exclude is None:
+        return anchor,order['expires_at'],True
+    lessons=pass_linked_lessons(c,order,exclude)
+    starts=[pass_lesson_start(r['date'],r['start']) for r in lessons]
+    if start is not None: starts.append(start)
+    if not starts: return None,None,True
+    anchor=min(starts); expiry=anchor+weeks*7*86400
+    return anchor,expiry,all(lesson_end(r['date'],r['start'],r['duration'])<=expiry for r in lessons)
+
+def refresh_pass_windows(c,booking):
+    for oid,_ in pass_booking_allocations(booking):
+        order=c.execute('SELECT * FROM pass_orders WHERE id=? AND student_id=?',(oid,booking['student_id'])).fetchone()
+        if not order or not order['validity_weeks']: continue
+        if order['validity_start_at'] is not None and order['validity_start_at']<=time.time(): continue
+        # Exclude the old version and include the current version, if still confirmed.
+        current=c.execute('SELECT * FROM bookings WHERE id=?',(booking['id'],)).fetchone()
+        start=pass_lesson_start(current['date'],current['start']) if current and current['status'] in ('paid','demo','no_show') else None
+        anchor,expiry,valid=pass_window(c,order,start,booking['id'])
+        if not valid: raise ValueError('수강권 유효기간 내에 모든 예약 수업이 포함되어야 합니다.')
+        c.execute('UPDATE pass_orders SET validity_start_at=?,expires_at=? WHERE id=?',(anchor,expiry,oid))
+
 def lesson_end(d,s,n):
     return (datetime.fromisoformat(str(d)+'T'+s).replace(tzinfo=KST)+timedelta(minutes=n)).timestamp()
 
 def usable_orders(c,owner,n,status,until=None):
-    cutoff=max(time.time(),until or 0)
-    return c.execute('SELECT * FROM pass_orders WHERE student_id=? AND duration=? AND remaining>0 AND amount<>1 AND status=? AND (expires_at IS NULL OR expires_at>=?) ORDER BY expires_at IS NULL,expires_at,created,id',(owner,n,status,cutoff)).fetchall()
+    stamp=time.time(); cutoff=max(stamp,until or 0)
+    rows=c.execute('SELECT * FROM pass_orders WHERE student_id=? AND duration=? AND remaining>0 AND amount<>1 AND status=? ORDER BY expires_at IS NULL,expires_at,created,id',(owner,n,status)).fetchall()
+    start=until-n*60 if until is not None else None
+    return [r for r in rows if (window:=pass_window(c,r,start,stamp=stamp))[2] and (window[1] is None or window[1]>=cutoff)]
 
 def allocations_valid(c,r,d,s):
     if not r['pass_order']: return True
-    alloc=json.loads(r['pass_allocations']) if r['pass_allocations'] else [[r['pass_order'],1]]
     end=lesson_end(d,s,r['duration'])
-    for oid,_ in alloc:
-        o=c.execute('SELECT expires_at FROM pass_orders WHERE id=? AND student_id=?',(oid,r['student_id'])).fetchone()
-        if not o or (o['expires_at'] is not None and o['expires_at']<end): return False
+    for oid,_ in pass_booking_allocations(r):
+        o=c.execute('SELECT * FROM pass_orders WHERE id=? AND student_id=?',(oid,r['student_id'])).fetchone()
+        if not o: return False
+        _,expiry,valid=pass_window(c,o,pass_lesson_start(d,s),r['id'])
+        if not valid or (expiry is not None and expiry<end): return False
     return True
 
 def debit_pass(c,owner,n,status,until=None):
@@ -2458,12 +2514,16 @@ def debit_pass(c,owner,n,status,until=None):
     if sum(o['remaining'] for o in orders)<1: raise ValueError('You need one full matching pass valid through the lesson end.')
     left=1; alloc=[]
     for o in orders:
-        take=min(left,o['remaining']); c.execute('UPDATE pass_orders SET remaining=remaining-? WHERE id=?',(take,o['id'])); alloc.append([o['id'],take]);left-=take
+        take=min(left,o['remaining'])
+        anchor,expiry,valid=pass_window(c,o,until-n*60 if until is not None else None)
+        if not valid: raise ValueError('Invalid pass validity window.')
+        c.execute('UPDATE pass_orders SET remaining=remaining-?,validity_start_at=?,expires_at=? WHERE id=?',(take,anchor,expiry,o['id']))
+        alloc.append([o['id'],take]);left-=take
         if not left: break
     return alloc
 
 def refund_pass(c,r,fraction):
-    alloc=json.loads(r['pass_allocations']) if r['pass_allocations'] else [[r['pass_order'],1]]
+    alloc=pass_booking_allocations(r)
     # Credit the first allocation(s) up to the refund amount; credits stay in half-pass units.
     left=fraction
     for oid,used in alloc:
@@ -2475,7 +2535,7 @@ def refund_pass(c,r,fraction):
     if left: raise ValueError('Pass balance needs reconciliation. Contact the studio.')
 
 def order_rows(c,ident):
-    return [dict(r) for r in c.execute("SELECT p.id,p.display_number,p.duration,p.quantity,p.remaining,p.amount,p.status,p.created,p.expires_at,p.payment_method,p.bank_depositor,p.bank_auto,p.bank_cancel_requested_at,(SELECT paid_at FROM accounting_payments a WHERE a.order_id=p.id) AS paid_at,(SELECT method FROM accounting_payments a WHERE a.order_id=p.id) AS payment_detail,(SELECT live FROM accounting_payments a WHERE a.order_id=p.id) AS payment_live,(SELECT amount FROM pass_refund_events f WHERE f.order_id=p.id AND f.action='complete' ORDER BY f.id DESC LIMIT 1) AS refunded_amount FROM pass_orders p WHERE p.student_id=? ORDER BY p.created DESC",(ident,))]
+    return [dict(r) for r in c.execute("SELECT p.id,p.display_number,p.duration,p.quantity,p.remaining,p.amount,p.status,p.created,p.expires_at,p.validity_weeks,p.validity_start_at,p.payment_method,p.bank_depositor,p.bank_auto,p.bank_cancel_requested_at,(SELECT paid_at FROM accounting_payments a WHERE a.order_id=p.id) AS paid_at,(SELECT method FROM accounting_payments a WHERE a.order_id=p.id) AS payment_detail,(SELECT live FROM accounting_payments a WHERE a.order_id=p.id) AS payment_live,(SELECT amount FROM pass_refund_events f WHERE f.order_id=p.id AND f.action='complete' ORDER BY f.id DESC LIMIT 1) AS refunded_amount FROM pass_orders p WHERE p.student_id=? ORDER BY p.created DESC",(ident,))]
 
 @app.get('/api/student/passes')
 def student_passes():
@@ -2776,6 +2836,7 @@ def student_certificates():
         if not account or account['guest_trial']: return error('회원 로그인 후 이용해 주세요.',401)
         current=now(); today=current.date()
         orders=[r for r in order_rows(c,account['id']) if r['status']=='paid' and r['amount']>1 and r['payment_live']==1 and r['paid_at'] and r['expires_at'] and r['paid_at']<=current.timestamp() and r['expires_at']>=r['paid_at']]
+        for r in orders: r['certificate_start']=r['validity_start_at'] or r['paid_at']
         def result(**data):
             response=jsonify(**data)
             response.headers['Cache-Control']='private, no-store'
@@ -2784,18 +2845,18 @@ def student_certificates():
         requested_start=request.args.get('start',''); requested_end=request.args.get('end','')
         period=bool(requested_start or requested_end)
         if not ident and not period:
-            return result(today=today.isoformat(),orders=[dict(id=r['id'],duration=r['duration'],quantity=r['quantity'],start=study_certificate_date(r['paid_at']),end=study_certificate_date(r['expires_at'])) for r in orders])
+            return result(today=today.isoformat(),orders=[dict(id=r['id'],duration=r['duration'],quantity=r['quantity'],start=study_certificate_date(r['certificate_start']),end=study_certificate_date(r['expires_at'])) for r in orders])
         if period:
             try:
                 start_date=date.fromisoformat(requested_start); end_date=date.fromisoformat(requested_end)
                 if start_date>end_date: raise ValueError()
             except (ValueError,TypeError): return error('유효한 수강기간을 선택해 주세요.',400)
             start=start_date.isoformat(); end=end_date.isoformat()
-            if not orders or start<min(study_certificate_date(r['paid_at']) for r in orders) or end>max(study_certificate_date(r['expires_at']) for r in orders):
+            if not orders or start<min(study_certificate_date(r['certificate_start']) for r in orders) or end>max(study_certificate_date(r['expires_at']) for r in orders):
                 return error('등록된 수강기간 안에서 선택해 주세요.',400)
-            selected_orders=[r for r in orders if study_certificate_date(r['paid_at'])<=end and study_certificate_date(r['expires_at'])>=start]
+            selected_orders=[r for r in orders if study_certificate_date(r['certificate_start'])<=end and study_certificate_date(r['expires_at'])>=start]
             if not selected_orders: return error('선택 기간에 등록된 수강권이 없습니다.',404)
-            intervals=sorted((max(start,study_certificate_date(r['paid_at'])),min(end,study_certificate_date(r['expires_at']))) for r in selected_orders)
+            intervals=sorted((max(start,study_certificate_date(r['certificate_start'])),min(end,study_certificate_date(r['expires_at']))) for r in selected_orders)
             covered=date.fromisoformat(start)-timedelta(days=1)
             for left,right in intervals:
                 if date.fromisoformat(left)>covered+timedelta(days=1): return error('등록되지 않은 기간이 포함되어 있습니다.',400)
@@ -2806,7 +2867,7 @@ def student_certificates():
         else:
             order=next((r for r in orders if r['id']==ident),None)
             if not order: return error('발급 가능한 결제 완료 수강권을 선택해 주세요.',404)
-            start=study_certificate_date(order['paid_at']); end=study_certificate_date(order['expires_at'])
+            start=study_certificate_date(order['certificate_start']); end=study_certificate_date(order['expires_at'])
             eligible_ids={ident}
         choice=request.args.get('attendance','0')
         if choice not in ('0','1'): return error('Invalid certificate option.',400)
@@ -2843,47 +2904,10 @@ def student_certificates():
         return result(**common,scheduled=len(lessons),attended=attended,absent=len(lessons)-attended,minutes=minutes,rate=round(attended*100/len(lessons),1) if lessons else None,split=any(row['share']<1 for row in lessons))
 
 
-@app.post('/api/admin/lesson-note-draft')
-def admin_lesson_note_draft():
-    if not auth(): return error('관리자 로그인 후 이용해 주세요.',403)
-    try:
-        x=body(); action=x.get('action','get')
-        if action not in ('get','save','version'): return error('Invalid draft action.',400)
-        owner=studio_text(x,'owner',100); booking=studio_text(x,'booking',100)
-        with db(DB) as c:
-            c.execute('BEGIN IMMEDIATE')
-            if not c.execute('SELECT 1 FROM students WHERE id=?',(owner,)).fetchone(): return error('Student not found.',404)
-            valid=c.execute("SELECT 1 FROM bookings WHERE id=? AND student_id=? AND status IN ('paid','demo','no_show','cancelled')",(booking,owner)).fetchone()
-            if not valid and not any(n.get('historical') is True and n.get('booking')==booking for n in studio_read(c,'note',owner)): return error('Lesson not found.',404)
-            c.execute('DELETE FROM lesson_note_drafts WHERE updated<?',(time.time()-30*86400,))
-            latest=c.execute('SELECT id,payload,updated FROM lesson_note_drafts WHERE owner=? AND booking=? ORDER BY id DESC LIMIT 1',(owner,booking)).fetchone()
-            current=latest['id'] if latest else 0
-            if action=='save':
-                if type(x.get('expected')) is not int or x['expected']!=current: return error('다른 창의 초안이 변경되었습니다. 수정 기록을 확인해 주세요.',409)
-                draft=x.get('draft')
-                if not isinstance(draft,dict): return error('Invalid draft.',400)
-                data={k:studio_text(draft,k,n,required=False) for k,n in [('title',160),('text',8000),('hw_previous',4000),('hw_today',4000)]}
-                data['rich']=clean_rich(draft.get('rich'))
-                payload=json.dumps(data,ensure_ascii=False)
-                if not latest or payload!=latest['payload']:
-                    current=c.execute('INSERT INTO lesson_note_drafts(owner,booking,payload,updated) VALUES(?,?,?,?)',(owner,booking,payload,time.time())).lastrowid
-                    c.execute('DELETE FROM lesson_note_drafts WHERE owner=? AND booking=? AND id NOT IN (SELECT id FROM lesson_note_drafts WHERE owner=? AND booking=? ORDER BY id DESC LIMIT 5)',(owner,booking,owner,booking))
-                latest=c.execute('SELECT id,payload,updated FROM lesson_note_drafts WHERE id=?',(current,)).fetchone()
-            elif action=='version':
-                revision=x.get('version')
-                if type(revision) is not int: return error('Invalid version.',400)
-                row=c.execute('SELECT id,payload,updated FROM lesson_note_drafts WHERE id=? AND owner=? AND booking=?',(revision,owner,booking)).fetchone()
-                if not row: return error('초안 기록이 없습니다.',404)
-                c.commit()
-                response=jsonify(version=row['id'],draft=json.loads(row['payload']),updated=row['updated'])
-                response.headers['Cache-Control']='private, no-store'
-                return response
-            history=[dict(z) for z in c.execute('SELECT id,updated FROM lesson_note_drafts WHERE owner=? AND booking=? ORDER BY id DESC',(owner,booking))]
-            c.commit()
-            response=jsonify(version=current,draft=json.loads(latest['payload']) if latest else None,history=history)
-            response.headers['Cache-Control']='private, no-store'
-            return response
-    except (ValueError,TypeError): return error('초안 내용을 확인해 주세요.',400)
+register_lesson_note_draft_routes(app, connect=lambda: db(DB), auth=lambda: auth(),
+                                 error=error, body=body, studio_text=lambda *a,**kw: studio_text(*a,**kw),
+                                 studio_read=lambda *a,**kw: studio_read(*a,**kw))
+
 
 def calendar_subscription_signature(nonce):
     return hmac.new(SESSION_KEY.encode(),('student-calendar-v1:'+nonce).encode(),hashlib.sha256).hexdigest()
@@ -3102,12 +3126,16 @@ def change_booking():
                 returned=1 if changeable(r) else (0 if r['duration']==25 else 0.5)
                 if returned: refund_pass(c,r,returned)
                 c.execute("UPDATE bookings SET status='cancelled' WHERE id=?",(ident,))
+                if returned==1: refresh_pass_windows(c,r)
+                else:
+                    for oid,_ in pass_booking_allocations(r): c.execute('UPDATE pass_orders SET validity_weeks=NULL WHERE id=? AND validity_start_at IS NOT NULL',(oid,))
             else:
                 d=parse_date(x.get('date',''));s=x.get('start','');n=r['duration'];t=mins(s)
                 if s not in slots(c,d,n,ident): c.rollback();return error('That time is no longer available.',409)
                 if not allocations_valid(c,r,d,s): return error('New lesson must end before the original pass expiry.',409)
                 mode=checked_lesson_mode(x.get('lesson_mode',r['lesson_mode']))
                 c.execute("UPDATE bookings SET date=?,start=?,end=?,lesson_mode=?,lesson_location=?,meeting_url=CASE WHEN lesson_mode=? AND date=? AND start=? THEN meeting_url ELSE '' END WHERE id=?",(str(d),s,hm(t+n),mode,lesson_location(d,mode,x.get('lesson_location')),mode,str(d),s,ident))
+                refresh_pass_windows(c,r)
             c.commit()
         return jsonify(ok=True,pass_returned=returned)
     except (ValueError,TypeError) as e: return error(str(e))
@@ -3141,11 +3169,13 @@ def admin_booking_change():
                 if r['pass_order']:
                     refund_pass(c,r,1)
                 c.execute("UPDATE bookings SET status='cancelled' WHERE id=?",(ident,))
+                if r['pass_order']: refresh_pass_windows(c,r)
             else:
                 d=parse_date(x.get('date','')); start=x.get('start',''); n=r['duration']; t=mins(start)
                 if start not in slots(c,d,n,ident,lead=0): return error('That time is no longer available.',409)
                 if not allocations_valid(c,r,d,start): return error('New lesson must end before the original pass expiry.',409)
                 c.execute("UPDATE bookings SET date=?,start=?,end=?,lesson_location=?,meeting_url=CASE WHEN date=? AND start=? THEN meeting_url ELSE '' END WHERE id=?",(str(d),start,hm(t+n),lesson_location(d,r['lesson_mode'],None if restricted_location(d) else r['lesson_location'] if r['lesson_mode']=='in_person' else None),str(d),start,ident))
+                if r['pass_order']: refresh_pass_windows(c,r)
             c.commit()
         return jsonify(ok=True,pass_returned=action=='cancel' and bool(r['pass_order']))
     except (ValueError,TypeError) as e: return error(str(e))
@@ -3169,7 +3199,8 @@ def payment_success():
     except Exception: status='review'
     with db() as c:
         c.execute('BEGIN IMMEDIATE')
-        changed=c.execute("UPDATE pass_orders SET status=?,remaining=CASE WHEN ?='paid' THEN quantity ELSE 0 END,expires_at=CASE WHEN ?='paid' THEN ? ELSE expires_at END WHERE id=? AND status='processing'",(status,status,status,expiry_at(r['duration'], trial=(r['quantity']==1 and r['duration']==50 and r['amount']==24000), quantity=r['quantity']),ident))
+        expiry,weeks=issued_pass_validity(r['duration'],r['amount'],r['quantity'])
+        changed=c.execute("UPDATE pass_orders SET status=?,remaining=CASE WHEN ?='paid' THEN quantity ELSE 0 END,expires_at=CASE WHEN ?='paid' THEN ? ELSE expires_at END,validity_weeks=CASE WHEN ?='paid' THEN ? ELSE validity_weeks END WHERE id=? AND status='processing'",(status,status,status,expiry,status,weeks,ident))
         if changed.rowcount and status=='paid':
             live=not review_request() and not STAGING and not REVIEW_MODE and CLIENT.startswith('live_') and SECRET.startswith('live_')
             method=str(result.get('method') or 'Unknown')[:60]
@@ -3197,116 +3228,15 @@ def records():
     if not auth(): return error('Incorrect admin key.',401)
     with db() as c:
         expire(c);names=admin_student_display_names(c);return jsonify(records=[dict(r,student_display_name=names.get(r['student_id'],r['name'])) for r in c.execute('SELECT id,date,start,end,duration,amount,name,email,phone,focus,reason,status,pass_order,student_id,lesson_mode,lesson_location,meeting_url FROM bookings ORDER BY date,start')])
-@app.get('/api/admin/accounting')
-def admin_accounting():
-    if not auth(): return error('Admin login required.',403)
-    try:
-        current=now(); start,end=accounting.period(request.args.get('month',current.strftime('%Y-%m')),request.args.get('basis','month'),current.date())
-        with db(DB) as c:
-            c.execute('BEGIN')
-            report=accounting.snapshot(c,start,end,current)
-            report['exceptions']=accounting.control_exceptions(c,current)
-            report['monthly_closes']=accounting.monthly_closes(c,start[:7]) if request.args.get('basis','month')=='month' else []
-            report['comparison']=accounting.monthly_comparison(c,request.args.get('month',current.strftime('%Y-%m')),current,report) if request.args.get('basis','month')=='month' else None
-        response=jsonify(report)
-        response.headers['Cache-Control']='private, no-store'
-        return response
-    except (ValueError,TypeError): return error('Invalid accounting period.',400)
-
-@app.post('/api/admin/accounting/close-month')
-def admin_accounting_close_month():
-    if not auth(): return error('Admin login required.',403)
-    try:
-        x=body(); month=accounting.field(x,'month',7,True)
-        with db(DB) as c:
-            c.execute('BEGIN IMMEDIATE')
-            version=accounting.save_month_close(c,month,now(),x.get('checks'))
-            c.commit()
-        return jsonify(ok=True,version=version)
-    except (ValueError,TypeError) as exc: return error(str(exc),400)
-
-@app.get('/api/admin/accounting/student')
-def admin_student_accounting():
-    if not auth(): return error('Admin login required.',403)
-    owner=request.args.get('owner','')
-    with db(DB) as c:
-        if not c.execute('SELECT 1 FROM students WHERE id=?',(owner,)).fetchone(): return error('Student not found.',404)
-        c.execute('BEGIN')
-        report=accounting.snapshot(c,'0001-01-01','9999-12-31',now())
-        return jsonify(payments=[p for p in report['payments'] if p['student_id']==owner],
-            excluded_payments=[p for p in report['excluded_payments'] if p['student_id']==owner],
-            entries=[e for e in report['entries'] if e['student_id']==owner],
-            categories=report['categories'])
-
-@app.post('/api/admin/accounting/entry')
-def admin_accounting_entry():
-    if not auth(): return error('Admin login required.',403)
-    try:
-        x=body(); current=now(); action=x.get('action','add')
-        with db(DB) as c:
-            c.execute('BEGIN IMMEDIATE')
-            if action=='void':
-                ident=accounting.field(x,'id',100,True)
-                if c.execute('UPDATE accounting_entries SET voided=?,void_reason=\'deleted\' WHERE id=? AND voided IS NULL',(current.timestamp(),ident)).rowcount!=1: return error('Entry not found.',404)
-            elif action in ('restore_entry','restore_payment'):
-                return error('Deleted transactions cannot be restored.',409)
-            elif action in ('adjust_payment','exclude_payment'):
-                ident=accounting.field(x,'id',150,True)
-                report=accounting.snapshot(c,'0001-01-01','9999-12-31',current)
-                p=next((p for p in report['payments'] if p['id']==ident),None)
-                if not p: return error('Payment entry not found.',404)
-                reason=accounting.field(x,'reason',500,False) or 'Teacher accounting adjustment'
-                if action=='adjust_payment':
-                    day=accounting.field(x,'day',10,True)
-                    if date.fromisoformat(day).isoformat()!=day or day>current.date().isoformat(): raise ValueError('Choose a valid date up to today.')
-                    amount=accounting.money(x.get('amount'),'amount',0)
-                    method=accounting.field(x,'method',40,True)
-                    if method not in accounting.METHODS: raise ValueError('Invalid payment method.')
-                else:
-                    day=p['day']; amount=abs(p['amount']); method=p['method']
-                c.execute("INSERT INTO accounting_payment_adjustments(payment_id,action,day,amount,method,reason,created) VALUES(?,?,?,?,?,?,?)",(ident,{'adjust_payment':'edit','exclude_payment':'exclude'}[action],day,amount,method,reason,current.timestamp()))
-            elif action in ('edit_refund','edit_entry'):
-                ident=accounting.field(x,'id',100,True)
-                prior=c.execute("SELECT * FROM accounting_entries WHERE id=? AND voided IS NULL",(ident,)).fetchone()
-                if not prior or (action=='edit_refund' and prior['kind']!='refund'): return error('Entry not found.',404)
-                data=accounting.entry(dict(x,kind=prior['kind'],student_id=x.get('student_id',prior['student_id'])),current.date())
-                if data['student_id'] and not c.execute('SELECT 1 FROM students WHERE id=?',(data['student_id'],)).fetchone(): return error('Student not found.',404)
-                if not data['receipt'] and prior['receipt']:
-                    for k in ('receipt','receipt_name','receipt_type'): data[k]=prior[k]
-                c.execute("UPDATE accounting_entries SET voided=?,void_reason='superseded' WHERE id=?",(current.timestamp(),ident))
-                accounting.insert(c,'acct_'+secrets.token_hex(16),data,current.timestamp(),prior['template_id'])
-            elif action=='repeat':
-                ident=accounting.field(x,'id',100,True)
-                r=c.execute("SELECT * FROM accounting_entries WHERE id=? AND kind='expense' AND recurring=1 AND voided IS NULL",(ident,)).fetchone()
-                if not r: return error('Recurring expense not found.',404)
-                if r['day'][:7]>=current.strftime('%Y-%m'): return error('Repeat an earlier month only.',409)
-                data=accounting.entry(dict(kind='expense',day=x.get('day'),category=r['category'],description=r['description'],amount=r['amount'],vat=r['vat'],method=r['method']),current.date())
-                if data['day'][:7]!=current.strftime('%Y-%m'): return error('Choose a date this month.',400)
-                accounting.insert(c,'acct_'+secrets.token_hex(16),data,current.timestamp(),ident)
-            elif action=='add':
-                data=accounting.entry(x,current.date())
-                if data['student_id'] and not c.execute('SELECT 1 FROM students WHERE id=?',(data['student_id'],)).fetchone(): return error('Student not found.',404)
-                accounting.insert(c,'acct_'+secrets.token_hex(16),data,current.timestamp())
-            else: return error('Invalid action.',400)
-            c.commit()
-        return jsonify(ok=True)
-    except sqlite3.IntegrityError: return error('This settlement reference or monthly repeat already exists.',409)
-    except (ValueError,TypeError) as exc: return error(str(exc),400)
-
-@app.get('/api/admin/accounting/receipt/<ident>')
-def admin_accounting_receipt(ident):
-    if not auth(): return error('Admin login required.',403)
-    with db(DB) as c:
-        r=c.execute('SELECT receipt,receipt_name,receipt_type FROM accounting_entries WHERE id=?',(ident,)).fetchone()
-    if not r or not r['receipt']: return error('Receipt not found.',404)
-    return Response(r['receipt'],mimetype=r['receipt_type'],headers={'Content-Disposition':"attachment; filename*=UTF-8''"+quote(r['receipt_name'],safe=''),'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'})
+register_accounting_routes(app, connect=lambda: db(DB), auth=lambda: auth(),
+                           error=error, body=body, now=lambda: now())
 
 @app.get('/api/admin/passes')
 def admin_passes():
     if not auth(): return error('Teacher login required.',401)
     with db() as c: 
         names=admin_student_display_names(c)
-        return jsonify(orders=[dict(r,student_display_name=names.get(r['student_id'],r['name']),cash_receipt=cash_receipts.summary(c,r['id'])) for r in c.execute("SELECT p.id,p.display_number,p.student_id,p.duration,p.quantity,p.remaining,p.amount,p.status,p.created,p.expires_at,p.payment_method,p.bank_depositor,p.bank_reference,p.bank_auto,p.bank_cancel_requested_at,(SELECT live FROM accounting_payments a WHERE a.order_id=p.id) AS payment_live,(SELECT paid_at FROM accounting_payments a WHERE a.order_id=p.id) AS paid_at,(SELECT method FROM accounting_payments a WHERE a.order_id=p.id) AS payment_detail,s.name,COALESCE(s.guest_contact_email,s.email) AS email,s.username,(SELECT amount FROM pass_refund_events f WHERE f.order_id=p.id AND f.action='complete' ORDER BY f.id DESC LIMIT 1) AS refunded_amount,(SELECT created FROM pass_refund_events f WHERE f.order_id=p.id AND f.action='complete' ORDER BY f.id DESC LIMIT 1) AS refunded_at,(SELECT prior_status FROM pass_refund_events f WHERE f.order_id=p.id AND f.action='hold' ORDER BY f.id DESC LIMIT 1) AS refund_origin FROM pass_orders p JOIN students s ON p.student_id=s.id ORDER BY p.created DESC")])
+        return jsonify(orders=[dict(r,student_display_name=names.get(r['student_id'],r['name']),cash_receipt=cash_receipts.summary(c,r['id'])) for r in c.execute("SELECT p.id,p.display_number,p.student_id,p.duration,p.quantity,p.remaining,p.amount,p.status,p.created,p.expires_at,p.validity_weeks,p.validity_start_at,p.payment_method,p.bank_depositor,p.bank_reference,p.bank_auto,p.bank_cancel_requested_at,(SELECT live FROM accounting_payments a WHERE a.order_id=p.id) AS payment_live,(SELECT paid_at FROM accounting_payments a WHERE a.order_id=p.id) AS paid_at,(SELECT method FROM accounting_payments a WHERE a.order_id=p.id) AS payment_detail,s.name,COALESCE(s.guest_contact_email,s.email) AS email,s.username,(SELECT amount FROM pass_refund_events f WHERE f.order_id=p.id AND f.action='complete' ORDER BY f.id DESC LIMIT 1) AS refunded_amount,(SELECT created FROM pass_refund_events f WHERE f.order_id=p.id AND f.action='complete' ORDER BY f.id DESC LIMIT 1) AS refunded_at,(SELECT prior_status FROM pass_refund_events f WHERE f.order_id=p.id AND f.action='hold' ORDER BY f.id DESC LIMIT 1) AS refund_origin FROM pass_orders p JOIN students s ON p.student_id=s.id ORDER BY p.created DESC")])
 
 def pass_has_active_booking(c,order):
     # Check split allocations as well as the first order; include in-progress lessons.
@@ -3399,7 +3329,8 @@ def bankapi_preview():
             if op!='reconcile' or row['bank_auto']!=1: continue
             ref,stamp=refs[0]
             if ref in used: continue
-            changed=c.execute("UPDATE pass_orders SET status='paid',remaining=quantity,expires_at=?,bank_reference=? WHERE id=? AND status='bank_pending' AND bank_auto=1",(expiry_at(row['duration'],issued=current,trial=row['quantity']==1,quantity=row['quantity']),'bankapi:'+ref,row['id']))
+            expiry,weeks=issued_pass_validity(row['duration'],row['amount'],row['quantity'],current)
+            changed=c.execute("UPDATE pass_orders SET status='paid',remaining=quantity,expires_at=?,validity_weeks=?,bank_reference=? WHERE id=? AND status='bank_pending' AND bank_auto=1",(expiry,weeks,'bankapi:'+ref,row['id']))
             if changed.rowcount!=1: continue
             c.execute("INSERT INTO accounting_payments(order_id,paid_at,method,live) VALUES(?,?,?,1)",(row['id'],stamp,'Bank transfer'))
             queue_content_notification(c,'payment_notice',row['id'],owner=row['student_id'])
@@ -3469,7 +3400,7 @@ def admin_pass_expiry():
                 if any(oid==ident for oid,_ in allocations) and lesson_end(booking['date'],booking['start'],booking['duration'])>new_expiry:
                     return error('이 수강권에 연결된 예정·진행 중 수업보다 이전으로 변경할 수 없습니다.',409)
             if order['expires_at']!=new_expiry:
-                c.execute('UPDATE pass_orders SET expires_at=? WHERE id=?',(new_expiry,ident))
+                c.execute('UPDATE pass_orders SET expires_at=?,validity_weeks=NULL WHERE id=?',(new_expiry,ident))
                 c.execute('INSERT INTO pass_expiry_events(order_id,old_expiry,new_expiry,reason,created) VALUES(?,?,?,?,?)',(ident,order['expires_at'],new_expiry,reason,time.time()))
             c.commit()
         return jsonify(ok=True,expires_at=new_expiry)
@@ -3539,7 +3470,7 @@ def remove():
             if existing and existing['student_id'] and existing['status'] in ('paid','demo') and not admin_changeable(existing): return error('종료된 예약은 삭제하거나 취소할 수 없습니다.',409)
             if existing and existing['pass_order'] and existing['status'] in ('paid','demo'):
                 c.execute("UPDATE bookings SET status='cancelled' WHERE id=?",(ident,))
-                refund_pass(c,existing,1);c.commit();return jsonify(ok=True)
+                refund_pass(c,existing,1);refresh_pass_windows(c,existing);c.commit();return jsonify(ok=True)
             if existing and existing['student_id'] and existing['status']=='demo':
                 c.execute("UPDATE bookings SET status='cancelled' WHERE id=?",(ident,));c.commit();return jsonify(ok=True)
             r=c.execute("DELETE FROM bookings WHERE id=? AND status IN ('blocked','demo','pending','failed')",(ident,));c.commit()
@@ -3662,7 +3593,8 @@ def admin_manual_slots():
 def studio_grant(c,owner,n,q,reason):
     ident='grant_'+secrets.token_hex(16)
     c.execute('INSERT INTO pass_orders(id,student_id,duration,quantity,remaining,amount,status,customerKey,paymentKey,created) VALUES(?,?,?,?,?,?,?,?,?,?)',(ident,owner,n,q,q,0,'paid' if real_pass_mode() else 'demo',None,None,time.time()))
-    c.execute('UPDATE pass_orders SET expires_at=? WHERE id=?',(expiry_at(n),ident))
+    expiry,weeks=issued_pass_validity(n,0,q)
+    c.execute('UPDATE pass_orders SET expires_at=?,validity_weeks=? WHERE id=?',(expiry,weeks,ident))
     c.execute('INSERT INTO pass_adjustments VALUES(?,?,?,?,?,?)',(secrets.token_hex(16),owner,n,q,reason,time.time()))
 
 def studio_completed(c,owner,booking=None,regular=False):
@@ -4224,9 +4156,10 @@ def save_historical_note(c,owner,name,x):
     text=studio_text(x,'text',8000,required=False)
     prev=studio_text(x,'hw_previous',4000,required=False)
     assigned=studio_text(x,'hw_today',4000,required=False)
-    if not (text or prev or assigned or x.get('attachment')): raise ValueError('Enter lesson content or homework.')
+    materials=lesson_note_materials(x,old,studio_text)
+    if not (text or prev or assigned or materials or x.get('attachment') or (old or {}).get('attachment')): raise ValueError('Enter lesson content or homework.')
     title=studio_text(x,'title',160,required=False) or default_lesson_note_title(name,d.isoformat())
-    payload={'booking':ident,'historical':True,'student_name':name,'lesson_date':d.isoformat(),'lesson_start':start,'title':title,'text':text,'rich':clean_rich(x.get('rich')),'attachment':studio_attachment(x) or (old or {}).get('attachment'),'hw_previous':prev,'hw_today':assigned}
+    payload={'booking':ident,'historical':True,'student_name':name,'lesson_date':d.isoformat(),'lesson_start':start,'title':title,'text':text,'rich':clean_rich(x.get('rich')),'attachment':studio_attachment(x) or (old or {}).get('attachment'),'hw_previous':prev,'hw_today':assigned,'teaching_materials':materials}
     ident_note=studio_save(c,'note',owner,payload,old['id'] if old else None)
     if 'teacher_private' in x:
         private=studio_text(x,'teacher_private',8000,required=False)
@@ -4585,7 +4518,7 @@ def studio_action():
                 ident=studio_text(x,'booking',100); b=c.execute("SELECT * FROM bookings WHERE id=? AND student_id=?",(ident,owner)).fetchone()
                 old=next((r for r in studio_read(c,'note',owner) if r['booking']==ident),None)
                 if not b or (b['status'] not in ('paid','demo') and not old): raise ValueError('Choose a valid lesson.')
-                note_id=studio_save(c,'note',owner,{'booking':ident,'title':studio_text(x,'title',160,required=False) or (old or {}).get('title') or default_lesson_note_title(target['name'], b['date']),'text':studio_text(x,'text',8000,required=False),'rich':clean_rich(x.get('rich')),'attachment':studio_attachment(x) or (old or {}).get('attachment'),'student_name':target['name'],'lesson_date':b['date'],'hw_previous':studio_text(x,'hw_previous',4000,required=False) if 'hw_previous' in x else (old or {}).get('hw_previous',''),'hw_today':studio_text(x,'hw_today',4000,required=False) if 'hw_today' in x else (old or {}).get('hw_today','')},old['id'] if old else None)
+                note_id=studio_save(c,'note',owner,{'booking':ident,'title':studio_text(x,'title',160,required=False) or (old or {}).get('title') or default_lesson_note_title(target['name'], b['date']),'text':studio_text(x,'text',8000,required=False),'rich':clean_rich(x.get('rich')),'attachment':studio_attachment(x) or (old or {}).get('attachment'),'student_name':target['name'],'lesson_date':b['date'],'hw_previous':studio_text(x,'hw_previous',4000,required=False) if 'hw_previous' in x else (old or {}).get('hw_previous',''),'hw_today':studio_text(x,'hw_today',4000,required=False) if 'hw_today' in x else (old or {}).get('hw_today',''),'teaching_materials':lesson_note_materials(x,old,studio_text)},old['id'] if old else None)
                 c.execute('DELETE FROM lesson_note_drafts WHERE owner=? AND booking=?',(owner,ident))
                 if not old: queue_content_notification(c,'lesson_note_notice',note_id,owner)
             elif act=='manual' and teacher:
@@ -5696,18 +5629,10 @@ def tts_audio_timed(text,options):
         duration=w.getnframes()/24000
     return raw,[w for w in tts_word_positions(text,events,plain) if w['time']<=duration]
 
-@app.post('/api/student/speech-voice')
-def student_speech_voice():
-    if review_request() or session.get('review_scope'): return error('Unavailable in review mode.',403)
-    try:
-        x=body(); choice=x.get('voice')
-        if not isinstance(choice,str) or choice not in ((set(TTS_VOICES)-{'ana'})|{'device:google','device:microsoft'}): raise ValueError('Invalid voice.')
-        with db() as c:
-            member=student(c)
-            if not member or member['guest_trial'] or auth(): return error('Member sign-in required.',403)
-            c.execute('UPDATE students SET speech_voice=? WHERE id=?',(choice,member['id']))
-        return jsonify(voice=choice)
-    except (ValueError,TypeError) as e: return error(str(e),400)
+register_reading_preference_routes(app, connect=lambda: db(), auth=lambda: auth(),
+                                   review_request=lambda: review_request(), student=lambda c: student(c),
+                                   body=body, error=error, voices=lambda: TTS_VOICES)
+
 
 def reader_student_id():
     if auth() or review_request() or session.get('review_scope'): return None

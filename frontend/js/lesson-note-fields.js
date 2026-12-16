@@ -1,0 +1,15 @@
+/* Shared lesson note form fields; independent of session and transport. */
+const StudioLessonNoteFields=(()=>{
+ const fields=Object.freeze(['title','text','hw_previous','hw_today','teaching_materials']);
+ function snapshot(form,rich){return {...Object.fromEntries(fields.map(key=>[key,form.elements[key]?.value||''])),rich}}
+ function hasContent(data){return ['text','hw_previous','hw_today','teaching_materials'].some(key=>typeof data[key]==='string'&&data[key].trim())||!!data.attachment}
+ function applyDraft(form,draft){for(const key of ['title','hw_previous','hw_today'])form.elements[key].value=draft[key]||'';if(Object.hasOwn(draft,'teaching_materials'))form.elements.teaching_materials.value=draft.teaching_materials||''}
+ function materialsOptions(data,owner){return [...new Set((data?.items||[]).filter(row=>row.kind==='note'&&row.owner===owner&&typeof row.teaching_materials==='string').map(row=>row.teaching_materials.trim()).filter(Boolean))].slice(0,50)}
+ function fillMaterials(form,n,data,owner){
+  const input=form.elements.teaching_materials;if(!input)return;input.value=n?.teaching_materials||'';
+  let list=form.querySelector('datalist[data-note-material-options]');
+  if(!list){list=document.createElement('datalist');list.id=form.id+'TeachingMaterialsOptions';list.dataset.noteMaterialOptions='';form.append(list);input.setAttribute('list',list.id)}
+  list.replaceChildren(...materialsOptions(data,owner).map(value=>new Option(value,value)));
+ }
+ return Object.freeze({snapshot,hasContent,applyDraft,materialsOptions,fillMaterials});
+})();

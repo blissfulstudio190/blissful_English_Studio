@@ -1,0 +1,33 @@
+/* Revocable, account-scoped consent for distinct learning transfers. */
+const StudioStudyNotices=(()=>{
+ const policies=Object.freeze({
+  listening:{label:'Listening · 듣기',title:'Azure Speech · 음성 생성',key:'blissful-azure-reading-consent-v3:',value:'yes',action:'동의하고 듣기',message:region=>'선택한 학습 문장을 Microsoft Azure Speech에 HTTPS로 전송해 음성을 생성합니다. 처리 장소: '+region+'. 실시간 합성 입력·출력은 Microsoft에 별도로 보관되지 않으며, 스튜디오는 생성 음성과 단어 위치를 최대 30일간 비공개 보관합니다. 개인정보가 담긴 글은 전송하지 마세요. 취소해도 다른 수업 기능을 이용할 수 있습니다.'},
+  shadowing:{label:'Shadowing · 발음 피드백',title:'Azure Speech · 발음 평가',key:'blissful-pronunciation-consent-v1:',value:'yes',action:'동의하고 평가하기',message:region=>'발음 평가를 위해 최대 30초 녹음과 연습 문장을 Microsoft Azure Speech에 HTTPS로 전송합니다. 처리 장소: '+region+'. 실시간 평가 데이터는 Microsoft에 별도로 보관되지 않으며, 스튜디오는 평가용 녹음을 별도 저장하지 않습니다. 취소해도 녹음과 다시 듣기는 가능합니다.'},
+  correction:{label:'AI 교정',title:'OpenAI · AI 교정',key:'ai_journal_openai_consent_v1:',value:'true',encode:true,action:'동의하기',message:()=> '영어 일기 본문만 OpenAI(미국 및 재수탁업체의 처리 국가)에 HTTPS로 전송해 교정문과 학습 설명을 생성합니다. 제목, 사진, 녹음, 계정 정보는 별도로 보내지 않습니다. API 데이터는 기본적으로 학습에 사용되지 않으며 오남용 감시 기록은 기본 최대 30일 보관될 수 있습니다(법적·안전상 예외). 개인정보가 담긴 글은 전송하지 마세요. 취소해도 일기를 작성하고 저장할 수 있습니다.'}
+ });
+ const pending=new Map();
+ function key(kind,owner){const p=policies[kind];return p.key+(p.encode?encodeURIComponent(owner):owner)}
+ function remembered(kind,owner){if(!owner)return false;try{return localStorage.getItem(key(kind,owner))===policies[kind].value}catch{return false}}
+ function clear(kind,owner){if(!owner)return false;try{localStorage.removeItem(key(kind,owner));return true}catch{return false}}
+ function remember(kind,owner){if(!owner)return;try{localStorage.setItem(key(kind,owner),policies[kind].value)}catch{}}
+ function request(kind,{owner='',current=()=>true,region='개인정보처리방침의 리전',preferRemember=false,settings=false}={}){
+  if(!current())return Promise.resolve(false);
+  if(remembered(kind,owner))return Promise.resolve(true);
+  const p=policies[kind],id=kind+':'+owner;
+  if(pending.has(id))return pending.get(id);
+  const make=(tag,cls='',text='')=>{const el=document.createElement(tag);el.className=cls;el.textContent=text;return el};
+  let dialog;
+  const promise=new Promise(resolve=>{
+   dialog=make('dialog','azure-reading-consent');const title=make('h3','',p.title),msg=make('p','',p.message(region)+' 자세한 내용은 개인정보처리방침을 확인해 주세요.');
+   const label=make('label','azure-consent-check'),check=make('input');check.type='checkbox';check.checked=!!owner&&preferRemember;label.hidden=!owner;label.append(check,make('span','','앞으로 표시하지 않기 (이 브라우저)'));
+   const actions=make('div','board-actions'),cancel=make('button','secondary','취소'),accept=make('button','primary',settings?'동의하기':p.action);cancel.type=accept.type='button';
+   let agreed=false;cancel.onclick=()=>dialog.close();accept.onclick=()=>{if(current()){agreed=true;if(check.checked&&owner)remember(kind,owner)}dialog.close()};actions.append(cancel,accept);
+   dialog.append(title,msg,label,actions);document.body.append(dialog);
+   dialog.addEventListener('close',()=>{dialog.remove();resolve(agreed&&current())},{once:true});try{dialog.showModal()}catch{dialog.remove();resolve(false)}
+  });
+  pending.set(id,promise);
+  promise.then(()=>pending.delete(id),()=>{pending.delete(id);dialog?.remove()});
+  return promise;
+ }
+ return Object.freeze({policies,remembered,clear,request});
+})();

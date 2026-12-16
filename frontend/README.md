@@ -1,6 +1,7 @@
 # Studio source structure
 
-- `static/index.html`: HTML markup and ordered include markers.
+- `static/index.html`: shared HTML shell and ordered include markers.
+- `frontend/pages/*.html`: page-level markup fragments. Existing section IDs, nesting and order are preserved by the composer. Keep shared dialogs, footer, CSS and script entry points in the shell.
 - `frontend/styles/layers-*.html`: CSS blocks in the original cascade order, including style IDs.
 - `frontend/js/*.js`: feature-grouped sources; the main ordered fragments share the original script scope. Do not reorder without browser regression tests.
 - `studio_page.py`: deterministic page composition and per-process cache. All ordinary, public SEO and review pages use it.
@@ -10,7 +11,7 @@
 - `accounting.js`: existing financial UI and student transaction controls; `teacher-calendar-records.js`: teacher calendar refresh and block controls. These were separated from SMS/authentication source without changing the composed script.
 
 ## Backend
-`studio_security.py`: credential helpers; `studio_markup.py`: rich-text sanitizer; `studio_learning_rules.py`: pure learning rules; `studio_documents.py`: bounded document extraction and shared PDF lock. Routes and database transactions remain in app.py to preserve endpoint names and configuration.
+`studio_security.py`: credential helpers; `studio_markup.py`: rich-text sanitizer; `studio_learning_rules.py`: pure learning rules; `studio_documents.py`: bounded document extraction and shared PDF lock. Accounting HTTP endpoints are registered by `studio_accounting_routes.py` with explicit application dependencies; the existing endpoint names and transaction boundaries are preserved. Other routes remain in `app.py` until extracted with equivalent regression coverage.
 
 ## Maintenance rules
 - Consolidate and refactor existing shared Reader, Shadowing, learning records, accounting, notification and note-editor logic before adding another component, route, or storage model. Preserve established API contracts and data migrations.
@@ -21,3 +22,27 @@
 - Cart, checkout and pass purchase share the transaction heading and card rules in `payment-actions-at-top` and the same page width. Page-level headings sit outside content cards. Preserve the existing section ID/hidden-markup contract used by direct routing.
 - `createStudyAudioSettings`, `bindStudyVoiceOptions`, and `confirmPronunciationTransfer` are the shared learning controls; keep privacy consent and identity-specific cleanup intact. Use the shared caption token for readable secondary UI text; preserve authored text and printable receipt layouts.
 - Remove exact duplicate CSS only when selector, declarations and conditional context match; preserve intentional responsive and state-specific overrides.
+
+### Scoped accounting reads
+Student transaction history reuses the management ledger projection, filters orders, adjustments and manual entries in SQL, and skips lesson and recurring expense aggregates. Preserve the existing endpoint response and financial rules.
+
+### Shared reading preferences
+Teacher session bootstrap and the private speech-voice endpoint reuse one preference lookup. Reader and Shadowing retain their existing shared playback and voice controls; the unused inline-dock no-op and its call sites are removed.
+
+### CSS cascade cleanup
+Removed 135 earlier declarations (including 16 priority declarations) where a later declaration in the same source file has the same selector, value, importance and conditional context. Kept named style blocks used by existing tests, responsive states, and nonidentical fallback rules. This is a conservative cascade-preserving cleanup, not a complete design-system rewrite.
+
+### Speech engine boundary
+`frontend/js/speech-engine.js` contains the dependency-independent browser speech state machine and text slicing behind one frozen module. Existing learning and Reader call sites use compatibility functions in `learning-tools.js`; both timed and untimed Azure requests now share one request/error implementation. Remaining UI modules still use the original script scope.
+
+### Lesson notes and reading preferences
+`studio_lesson_notes.py` owns optional material validation and the versioned draft endpoint. `studio_reading_preferences.py` owns teacher/member reading preferences and shares the teacher lookup with session bootstrap. Existing URLs, authorization and database transaction semantics are preserved. Old draft payloads retain a previously saved materials value when the field is absent.
+
+### Cross-file CSS consolidation
+An additional 80 identical declarations and 31 already-overridden basic priority declarations were removed. The cleanup matches full selectors, conditional context and priority, and retains later effective declarations, responsive exceptions, named test fixtures and nontrivial fallbacks. Removed 59 more `!important` declarations; this does not claim that every remaining priority declaration is necessary.
+
+### Shared note fields and study notices
+`lesson-note-fields.js` owns the optional teaching-material field, per-student autocomplete, shared draft snapshots and content checks. `study-notices.js` owns the versioned, account-scoped and revocable data-transfer notices for listening, pronunciation assessment and AI correction. Browser profile controls reuse those notices; no new AI request is made by the disabled correction button. Existing notice storage keys are retained.
+
+### Reading and Shadowing readability
+The existing shared speech engine, profile voice defaults and draggable mini-dock remain authoritative. My Journal passes its original or corrected visible text roots into Reader and Shadowing. A shared CSS Highlight range paints the spoken word without editing rich HTML, selection or saved data; unsupported browsers still play audio without the in-place highlight. The dock exposes local voice selection without changing profile defaults. Existing surface rules use white reading panels and neutral controls; accent colors are reserved for states and headings.
