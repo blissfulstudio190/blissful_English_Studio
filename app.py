@@ -349,8 +349,8 @@ def init_schema(database):
 
     c.execute("CREATE TABLE IF NOT EXISTS teacher_identity(id INTEGER PRIMARY KEY CHECK(id=1),username TEXT NOT NULL DEFAULT 'Blissful',avatar TEXT)")
     c.execute("INSERT OR IGNORE INTO teacher_identity(id,username) VALUES(1,'Blissful')")
-    # Reserve the teacher's requested public username without changing any student account.
-    c.execute("UPDATE teacher_identity SET username='Blissful' WHERE id=1 AND NOT EXISTS (SELECT 1 FROM students WHERE username='Blissful' COLLATE NOCASE)")
+    # Migrate the legacy default without overwriting a subsequently customized username.
+    c.execute("UPDATE teacher_identity SET username='Blissful' WHERE id=1 AND username='teacher' AND NOT EXISTS (SELECT 1 FROM students WHERE username='Blissful' COLLATE NOCASE)")
     c.execute('CREATE INDEX IF NOT EXISTS push_owner ON push_subscriptions(student_id)')
     # Only current state of legacy bookings is known. Never invent past reschedules.
     c.execute("""INSERT INTO booking_events(booking_id,student_id,action,actor,created,new_date,new_start,new_end,duration)
@@ -6272,6 +6272,7 @@ if os.environ.get('RENDER')=='true' and google_calendar_enabled():
     threading.Thread(target=calendar_retry_worker,name='calendar-retry',daemon=True).start()
 
 from studio_diary import register_diary
-register_diary(app, db, reader_student_id, now, teacher_allowed=auth)
+register_diary(app, db, reader_student_id, now, teacher_allowed=auth,
+               teacher_display_name=lambda c: teacher_identity(c)['username'])
 
 if __name__=='__main__': app.run(host='127.0.0.1',port=int(os.environ.get('PORT','5000')),debug=False)
