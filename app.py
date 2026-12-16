@@ -304,6 +304,10 @@ def init_schema(database):
         c.execute('UPDATE pass_orders SET display_number=? WHERE id=?',(new_order_display_number(c,r['english_first_name'],r['english_last_name'],r['created']),r['id']))
     c.execute('CREATE INDEX IF NOT EXISTS pass_owner ON pass_orders(student_id,duration,status)')
     c.execute('''CREATE TABLE IF NOT EXISTS pass_refund_events(id INTEGER PRIMARY KEY AUTOINCREMENT,order_id TEXT NOT NULL,action TEXT NOT NULL,amount INTEGER NOT NULL DEFAULT 0,remaining REAL NOT NULL,reason TEXT NOT NULL,reference TEXT NOT NULL DEFAULT '',created REAL NOT NULL,prior_status TEXT NOT NULL)''')
+    c.execute('CREATE TABLE IF NOT EXISTS pass_expiry_events(id INTEGER PRIMARY KEY AUTOINCREMENT,order_id TEXT NOT NULL,old_expiry REAL,new_expiry REAL NOT NULL,reason TEXT NOT NULL,created REAL NOT NULL)')
+    c.execute('CREATE INDEX IF NOT EXISTS pass_expiry_order ON pass_expiry_events(order_id,id DESC)')
+    c.execute("""CREATE TABLE IF NOT EXISTS manual_payment_receipts(id TEXT PRIMARY KEY,student_id TEXT NOT NULL,buyer TEXT NOT NULL,paid_on TEXT NOT NULL,item TEXT NOT NULL,amount INTEGER NOT NULL,method TEXT NOT NULL,issued_at REAL NOT NULL,issuer TEXT NOT NULL,request_id TEXT NOT NULL UNIQUE,voided_at REAL)""")
+    c.execute('CREATE INDEX IF NOT EXISTS manual_receipts_owner ON manual_payment_receipts(student_id,issued_at DESC)')
     c.execute('CREATE INDEX IF NOT EXISTS pass_refund_order ON pass_refund_events(order_id,id DESC)')
     c.execute('CREATE INDEX IF NOT EXISTS pass_refund_created ON pass_refund_events(created,action)')
     c.execute('CREATE INDEX IF NOT EXISTS pass_order_created ON pass_orders(created,status)')
@@ -1173,6 +1177,7 @@ def claim_verified_phone(c, ident, phone, name, email):
         if not old.startswith('trialguest_') or not c.execute('SELECT 1 FROM students WHERE id=?',(old,)).fetchone(): raise ValueError('이미 다른 회원 계정에 연결된 번호입니다. 관리자에게 문의해 주세요.')
         if c.execute("SELECT 1 FROM pass_orders WHERE student_id=? AND status IN ('processing','review')",(old,)).fetchone(): raise ValueError('체험 결제가 처리 중입니다. 관리자에게 문의해 주세요.')
         c.execute('UPDATE pass_orders SET student_id=? WHERE student_id=?',(ident,old))
+        c.execute('UPDATE manual_payment_receipts SET student_id=? WHERE student_id=?',(ident,old))
         c.execute('UPDATE bookings SET student_id=?,name=?,email=?,phone=? WHERE student_id=?',(ident,name,email,phone,old))
         c.execute('UPDATE studio_items SET owner=? WHERE owner=?',(ident,old))
         c.execute('UPDATE pass_adjustments SET student_id=? WHERE student_id=?',(ident,old))
@@ -1621,6 +1626,7 @@ def student_withdraw():
         # Keep minimal pseudonymous transaction records for accounting/reconciliation.
         # Delete account credentials, contact details and personal workspace content.
         c.execute("UPDATE bookings SET name='Former student',email='',phone='',focus='',reason='' WHERE student_id=?",(ident,))
+        c.execute("UPDATE manual_payment_receipts SET buyer='Former student' WHERE student_id=?",(ident,))
         c.execute('DELETE FROM account_tokens WHERE student_id=?',(ident,))
         c.execute('DELETE FROM student_remember_sessions WHERE student_id=?',(ident,))
         c.execute('DELETE FROM signup_tokens WHERE email=?',(account['email'],))
@@ -2424,7 +2430,57 @@ def student_passes():
         orders=order_rows(c,account['id'])
         for order in orders:
             order['cash_receipt']=cash_receipts.summary(c,order['id'])
-        return jsonify(orders=orders,bank_test_allowed=not account['guest_trial'] and bank_test_allowed(c,account['id']))
+        return jsonify(orders=orders,manual_receipts=manual_receipt_rows(c,account['id']),bank_test_allowed=not account['guest_trial'] and bank_test_allowed(c,account['id']))
+
+def manual_receipt_rows(c, owner, include_voided=False):
+    sql="SELECT id,buyer,paid_on,item,amount,method,issued_at,issuer,voided_at FROM manual_payment_receipts WHERE student_id=?"
+    if not include_voided: sql+=" AND voided_at IS NULL"
+    return [dict(r) for r in c.execute(sql+" ORDER BY issued_at DESC,id DESC",(owner,))]
+
+@app.get('/api/admin/manual-receipts')
+def admin_manual_receipts():
+    if not auth(): return error('Teacher login required.',403)
+    owner=request.args.get('owner','')
+    with db() as c:
+        if not c.execute('SELECT 1 FROM students WHERE id=?',(owner,)).fetchone(): return error('학생을 찾을 수 없습니다.',404)
+        response=jsonify(receipts=manual_receipt_rows(c,owner,True))
+        response.headers['Cache-Control']='private, no-store'
+        return response
+
+@app.post('/api/admin/manual-receipts')
+def admin_issue_manual_receipt():
+    if not auth(): return error('Teacher login required.',403)
+    try:
+        x=body(); action=x.get('action','issue'); owner=x.get('owner')
+        if not isinstance(owner,str) or not owner or len(owner)>200: return error('학생을 확인해 주세요.')
+        with db() as c:
+            c.execute('BEGIN IMMEDIATE')
+            account=c.execute('SELECT name FROM students WHERE id=?',(owner,)).fetchone()
+            if not account: return error('학생을 찾을 수 없습니다.',404)
+            if action=='void':
+                ident=x.get('id')
+                if not isinstance(ident,str) or c.execute('UPDATE manual_payment_receipts SET voided_at=? WHERE id=? AND student_id=? AND voided_at IS NULL',(time.time(),ident,owner)).rowcount!=1:
+                    return error('발행된 영수증을 찾을 수 없습니다.',404)
+                c.commit()
+                return jsonify(ok=True,receipts=manual_receipt_rows(c,owner,True))
+            if action!='issue' or x.get('confirmed') is not True: return error('실제 수납 사실을 확인해 주세요.')
+            buyer=x.get('buyer'); item=x.get('item'); paid=x.get('paid_on'); method=x.get('method'); amount=x.get('amount'); request_id=x.get('request_id')
+            if not isinstance(buyer,str) or not 1<=len(buyer.strip())<=100 or not isinstance(item,str) or not 1<=len(item.strip())<=160 or type(amount) is not int or not 1<=amount<=100000000 or method not in ('계좌이체','카드결제','현금','기타') or not isinstance(paid,str) or len(paid)!=10 or not isinstance(request_id,str) or not re.fullmatch(r'[a-zA-Z0-9-]{16,100}',request_id):
+                return error('영수증 입력 내용을 확인해 주세요.')
+            day=date.fromisoformat(paid)
+            if day.isoformat()!=paid or day>now().date(): return error('결제일은 오늘 또는 이전 날짜여야 합니다.')
+            prior=c.execute('SELECT * FROM manual_payment_receipts WHERE request_id=?',(request_id,)).fetchone()
+            if prior:
+                if prior['student_id']!=owner or prior['buyer']!=buyer.strip() or prior['item']!=item.strip() or prior['paid_on']!=paid or prior['amount']!=amount or prior['method']!=method or prior['voided_at'] is not None:
+                    return error('발행 요청을 다시 확인해 주세요.',409)
+                ident=prior['id']
+            else:
+                ident='MR-'+now().strftime('%Y%m%d')+'-'+secrets.token_hex(6).upper()
+                issuer=json.dumps([r for r in public_business_details() if r['label'] in ('상호명','사업자등록번호')],ensure_ascii=False)
+                c.execute('INSERT INTO manual_payment_receipts(id,student_id,buyer,paid_on,item,amount,method,issued_at,issuer,request_id) VALUES(?,?,?,?,?,?,?,?,?,?)',(ident,owner,buyer.strip(),paid,item.strip(),amount,method,time.time(),issuer,request_id))
+            c.commit()
+            return jsonify(ok=True,id=ident,receipts=manual_receipt_rows(c,owner,True))
+    except (ValueError,TypeError,OverflowError): return error('영수증 입력 내용을 확인해 주세요.')
 
 @app.get('/api/student/bank-order/status')
 def student_bank_order_status():
@@ -3049,6 +3105,30 @@ def admin_accounting_entry():
             if action=='void':
                 ident=accounting.field(x,'id',100,True)
                 if c.execute('UPDATE accounting_entries SET voided=? WHERE id=? AND voided IS NULL',(current.timestamp(),ident)).rowcount!=1: return error('Entry not found.',404)
+            elif action in ('adjust_payment','exclude_payment','restore_payment'):
+                ident=accounting.field(x,'id',150,True)
+                report=accounting.snapshot(c,'0001-01-01','9999-12-31',current)
+                p=next((p for p in report['payments']+report['excluded_payments'] if p['id']==ident),None)
+                if not p: return error('Payment entry not found.',404)
+                reason=accounting.field(x,'reason',500,True)
+                if action=='adjust_payment':
+                    day=accounting.field(x,'day',10,True)
+                    if date.fromisoformat(day).isoformat()!=day or day>current.date().isoformat(): raise ValueError('Choose a valid date up to today.')
+                    amount=accounting.money(x.get('amount'),'amount',0)
+                    method=accounting.field(x,'method',40,True)
+                    if method not in accounting.METHODS: raise ValueError('Invalid payment method.')
+                else:
+                    day=p['day']; amount=abs(p['amount']); method=p['method']
+                c.execute("INSERT INTO accounting_payment_adjustments(payment_id,action,day,amount,method,reason,created) VALUES(?,?,?,?,?,?,?)",(ident,{'adjust_payment':'edit','exclude_payment':'exclude','restore_payment':'restore'}[action],day,amount,method,reason,current.timestamp()))
+            elif action=='edit_refund':
+                ident=accounting.field(x,'id',100,True)
+                prior=c.execute("SELECT * FROM accounting_entries WHERE id=? AND kind='refund' AND voided IS NULL",(ident,)).fetchone()
+                if not prior: return error('Refund entry not found.',404)
+                data=accounting.entry(dict(x,kind='refund'),current.date())
+                if not data['receipt'] and prior['receipt']:
+                    for k in ('receipt','receipt_name','receipt_type'): data[k]=prior[k]
+                c.execute("UPDATE accounting_entries SET voided=? WHERE id=?",(current.timestamp(),ident))
+                accounting.insert(c,'acct_'+secrets.token_hex(16),data,current.timestamp())
             elif action=='repeat':
                 ident=accounting.field(x,'id',100,True)
                 r=c.execute("SELECT * FROM accounting_entries WHERE id=? AND kind='expense' AND recurring=1 AND voided IS NULL",(ident,)).fetchone()
@@ -3217,6 +3297,36 @@ def admin_bank_transfer():
         cash_receipts.reject(c,ident)
         c.commit()
     return jsonify(ok=True,status='bank_rejected')
+
+@app.post('/api/admin/pass-expiry')
+def admin_pass_expiry():
+    if not auth(): return error('Teacher login required.',403)
+    try:
+        x=body(); ident=x.get('id'); value=x.get('expires_on'); reason=x.get('reason')
+        if not isinstance(ident,str) or not ident or len(ident)>200 or not isinstance(value,str) or len(value)!=10 or not isinstance(reason,str) or not 1<=len(reason.strip())<=200:
+            return error('만료일과 변경 사유를 확인해 주세요.')
+        day=date.fromisoformat(value)
+        if day.isoformat()!=value: return error('만료일 형식을 확인해 주세요.')
+        new_expiry=datetime(day.year,day.month,day.day,23,59,59,tzinfo=KST).timestamp()
+        with db() as c:
+            c.execute('BEGIN IMMEDIATE')
+            order=c.execute('SELECT * FROM pass_orders WHERE id=?',(ident,)).fetchone()
+            if not order: return error('수강권을 찾을 수 없습니다.',404)
+            if order['status'] not in ('paid','demo') or order['amount']==1:
+                return error('결제가 완료된 일반 수강권만 변경할 수 있습니다.',409)
+            paid=c.execute('SELECT paid_at FROM accounting_payments WHERE order_id=?',(ident,)).fetchone()
+            if new_expiry<(paid['paid_at'] if paid and paid['paid_at'] is not None else order['created']):
+                return error('결제일 또는 지급일 이전으로 변경할 수 없습니다.',409)
+            for booking in c.execute("SELECT * FROM bookings WHERE student_id=? AND status IN ('paid','demo','pending','processing','review') AND (date || 'T' || end)>?",(order['student_id'],now().strftime('%Y-%m-%dT%H:%M'))):
+                allocations=json.loads(booking['pass_allocations']) if booking['pass_allocations'] else [[booking['pass_order'],1]]
+                if any(oid==ident for oid,_ in allocations) and lesson_end(booking['date'],booking['start'],booking['duration'])>new_expiry:
+                    return error('이 수강권에 연결된 예정·진행 중 수업보다 이전으로 변경할 수 없습니다.',409)
+            if order['expires_at']!=new_expiry:
+                c.execute('UPDATE pass_orders SET expires_at=? WHERE id=?',(new_expiry,ident))
+                c.execute('INSERT INTO pass_expiry_events(order_id,old_expiry,new_expiry,reason,created) VALUES(?,?,?,?,?)',(ident,order['expires_at'],new_expiry,reason.strip(),time.time()))
+            c.commit()
+        return jsonify(ok=True,expires_at=new_expiry)
+    except (ValueError,TypeError,OverflowError,OSError): return error('만료일 또는 수강권 정보를 확인해 주세요.')
 
 @app.post('/api/admin/pass-refund')
 def admin_pass_refund():
@@ -3923,17 +4033,24 @@ def site_notification_center():
                     c.execute('INSERT OR IGNORE INTO site_reminders VALUES(?,?,?,?,?)',(key,owner,subject,content,time.time()))
         rows=site_notice_rows(c,teacher,owner)
         if request.method=='POST':
-            ids=body().get('ids')
+            x=body(); ids=x.get('ids'); read=x.get('read',True)
             if not isinstance(ids,list) or len(ids)>100 or not all(isinstance(i,str) for i in ids): return error('Invalid notification IDs.')
+            if type(read) is not bool: return error('Invalid read status.')
+            if not read and not teacher: return error('Teacher access required.',403)
             wanted=set(ids)
             for r in rows:
-                if r['id'] not in wanted or r['read']: continue
-                if r['id'].startswith('qa:'):
-                    row=c.execute("SELECT * FROM studio_items WHERE id=? AND kind='note_question'",(r['id'][3:],)).fetchone()
+                if r['id'] not in wanted or r['read']==read: continue
+                key=r['id']
+                if key.startswith('qa:') or (not read and key.startswith('dm:')):
+                    kind='note_question' if key.startswith('qa:') else 'direct_message'
+                    row=c.execute("SELECT * FROM studio_items WHERE id=? AND kind=?",(key[3:],kind)).fetchone()
                     if row:
-                        payload=json.loads(row['payload']); payload['teacher_read' if teacher else 'student_read']=True
-                        studio_save(c,'note_question',row['owner'],payload,row['id'])
-                else: c.execute('INSERT OR IGNORE INTO site_notification_reads VALUES(?,?)',(owner,r['id']))
+                        payload=json.loads(row['payload']); payload['teacher_read' if teacher else 'student_read']=read
+                        c.execute("UPDATE studio_items SET payload=? WHERE id=? AND kind=? AND owner=?",(json.dumps(payload,ensure_ascii=False),row['id'],kind,row['owner']))
+                if not read:
+                    c.execute('DELETE FROM site_notification_reads WHERE owner=? AND event_key=?',(owner,key))
+                elif not key.startswith('qa:'):
+                    c.execute('INSERT OR IGNORE INTO site_notification_reads VALUES(?,?)',(owner,key))
             c.commit()
             rows=site_notice_rows(c,teacher,owner)
         return jsonify(items=rows,unread=sum(not r['read'] for r in rows))
@@ -4002,7 +4119,7 @@ def merge_private_student_records(c, source, target):
     # Keep both accounts' records, original IDs, dates, pass balances and visibility kinds.
     # Never replace the member's credentials or silently discard a conflicting record.
     tables = {
-        'pass_orders':'student_id', 'pass_adjustments':'student_id',
+        'pass_orders':'student_id', 'pass_adjustments':'student_id', 'manual_payment_receipts':'student_id',
         'booking_events':'student_id', 'studio_items':'owner',
         'lesson_note_drafts':'owner', 'teacher_notice_events':'owner',
         'content_notification_events':'student_id', 'site_reminders':'owner',
@@ -4274,6 +4391,14 @@ def studio_action():
             elif act=='learning_goal_add' and teacher:
                 text=studio_text(x,'text',4000)
                 studio_save(c,'learning_goal',owner,{'text':text})
+            elif act=='learning_goal_edit' and teacher:
+                ident=studio_text(x,'id',100)
+                text=studio_text(x,'text',4000)
+                prior=c.execute("SELECT payload FROM studio_items WHERE id=? AND kind='learning_goal' AND owner=?",(ident,owner)).fetchone()
+                if not prior: raise ValueError('Learning goal not found.')
+                payload=json.loads(prior['payload'])
+                payload.update(text=text,updated=time.time())
+                c.execute("UPDATE studio_items SET payload=? WHERE id=? AND kind='learning_goal' AND owner=?",(json.dumps(payload,ensure_ascii=False),ident,owner))
             elif act=='learning_goal_delete' and teacher:
                 ident=studio_text(x,'id',100)
                 c.execute("DELETE FROM studio_items WHERE id=? AND kind='learning_goal' AND owner=?",(ident,owner))

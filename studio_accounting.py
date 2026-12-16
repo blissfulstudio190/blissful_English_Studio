@@ -8,7 +8,7 @@ from decimal import Decimal, ROUND_HALF_UP
 
 CATEGORIES=('Rent','Utilities','Hosting / software','Azure Speech','OpenAI','Marketing','Teaching materials','Equipment','Office supplies','Payment fees','Bank fees','Professional fees','Travel','Other')
 METHODS=('Card','Bank transfer','Cash','Other')
-KINDS=('expense','sale','settlement')
+KINDS=('expense','sale','settlement','refund')
 
 def init(c):
     c.execute("""CREATE TABLE IF NOT EXISTS accounting_entries(
@@ -23,6 +23,10 @@ def init(c):
     c.execute("CREATE UNIQUE INDEX IF NOT EXISTS accounting_recurring_month ON accounting_entries(template_id,substr(day,1,7)) WHERE template_id<>'' AND voided IS NULL")
     c.execute("""CREATE TABLE IF NOT EXISTS accounting_payments(order_id TEXT PRIMARY KEY, paid_at REAL NOT NULL, method TEXT NOT NULL, live INTEGER NOT NULL)""")
 
+    c.execute("""CREATE TABLE IF NOT EXISTS accounting_payment_adjustments(
+      id INTEGER PRIMARY KEY AUTOINCREMENT, payment_id TEXT NOT NULL, action TEXT NOT NULL,
+      day TEXT NOT NULL, amount INTEGER NOT NULL, method TEXT NOT NULL, reason TEXT NOT NULL, created REAL NOT NULL)""")
+    c.execute("CREATE INDEX IF NOT EXISTS accounting_payment_adjustments_key ON accounting_payment_adjustments(payment_id,id)")
     c.execute("""CREATE TABLE IF NOT EXISTS accounting_month_closes(
       month TEXT NOT NULL,version INTEGER NOT NULL,created REAL NOT NULL,
       snapshot TEXT NOT NULL,PRIMARY KEY(month,version))""")
@@ -65,7 +69,7 @@ def entry(x,today):
     if date.fromisoformat(day).isoformat()!=day or day>today.isoformat(): raise ValueError('Choose a valid date up to today.')
     category=field(x,'category',60)
     if kind=='expense' and category not in CATEGORIES: raise ValueError('Choose an expense category.')
-    if kind!='expense': category='Manual revenue' if kind=='sale' else 'Toss settlement'
+    if kind!='expense': category={'sale':'Manual revenue','refund':'Manual refund','settlement':'Bank settlement'}[kind]
     description=field(x,'description',200,True)
     amount=money(x.get('amount'),'amount',0 if kind=='settlement' else 1)
     vat=x.get('vat')
@@ -130,7 +134,17 @@ def snapshot(c,start,end,current):
       (SELECT name FROM students s WHERE s.id=p.student_id) student_name
       FROM pass_orders p LEFT JOIN accounting_payments a ON a.order_id=p.id ORDER BY p.created DESC""")]
     by_id={r['id']:r for r in orders}
-    payments=[]; gross=refund=legacy_gross=legacy_refund=0
+    payments=[]; excluded_payments=[]; gross=refund=legacy_gross=legacy_refund=0
+    adjustments={r['payment_id']:dict(r) for r in c.execute("SELECT a.* FROM accounting_payment_adjustments a JOIN (SELECT payment_id,MAX(id) id FROM accounting_payment_adjustments GROUP BY payment_id) b ON a.id=b.id")}
+    def payment(key,kind,r,original_day,original_amount):
+        change=adjustments.get(key)
+        item=dict(id=key,day=original_day,kind=kind,amount=original_amount,order=r['id'],method=r['method'] or 'Unknown',source=r['source'],name=r['student_name'] or 'Former student',adjusted=False)
+        if change and change['action']!='restore':
+            item.update(day=change['day'],amount=change['amount'] if kind=='purchase' else -change['amount'],method=change['method'],adjusted=True,original_day=original_day,original_amount=original_amount,reason=change['reason'])
+            if change['action']=='exclude':
+                if in_period(item['day']): excluded_payments.append(item)
+                return None
+        return item if in_period(item['day']) else None
     real_test_receipts=real_test_refunds=0
     pass_rows=[]; unused=reserved=expired=earned=noshow=minutes=0
     students=set(); buyers=set(); bundles={}; lesson_totals={}; pending=0
@@ -139,22 +153,25 @@ def snapshot(c,start,end,current):
         if r['source']=='test' and r['live']==1 and r['amount']==1 and r['status'] in ('paid','refund_pending','refunded') and in_period(day(r['paid_at'] or r['created'])): real_test_receipts+=r['amount']
         if r['source'] not in ('live','legacy'): continue
         paid_day=day(r['paid_at'] or r['created'])
-        if in_period(paid_day):
-            gross+=r['amount']; legacy_gross+=r['amount'] if r['source']=='legacy' else 0
+        p=payment('purchase:'+r['id'],'purchase',r,paid_day,r['amount'])
+        if p:
+            gross+=p['amount']; legacy_gross+=p['amount'] if r['source']=='legacy' else 0
             buyers.add(r['student_id'])
-            payments.append(dict(day=paid_day,kind='purchase',amount=r['amount'],order=r['id'],method=r['method'] or 'Unknown',source=r['source']))
+            payments.append(p)
             key=f"{r['duration']} min × {r['quantity']}"
             bundles[key]=bundles.get(key,0)+1
         if r['status']=='refund_pending': pending+=1
         if r['quantity']<=0: continue
         unit=Decimal(r['amount'])/Decimal(r['quantity'])
         r['unit']=unit; r['reserved']=Decimal(0); r['earned']=Decimal(0); r['noshow']=Decimal(0)
-    for f in c.execute("SELECT order_id,amount,created FROM pass_refund_events WHERE action='complete' ORDER BY created DESC"):
+    for f in c.execute("SELECT id,order_id,amount,created FROM pass_refund_events WHERE action='complete' ORDER BY created DESC"):
         r=by_id.get(f['order_id'])
         if r and r['source']=='test' and r['live']==1 and r['amount']==1 and in_period(day(f['created'])): real_test_refunds+=f['amount']
-        if r and r['source'] in ('live','legacy') and in_period(day(f['created'])):
-            refund+=f['amount']; legacy_refund+=f['amount'] if r['source']=='legacy' else 0
-            payments.append(dict(day=day(f['created']),kind='refund',amount=-f['amount'],order=r['id'],method=r['method'] or 'Unknown',source=r['source']))
+        if r and r['source'] in ('live','legacy'):
+            p=payment('refund:'+str(f['id']),'refund',r,day(f['created']),-f['amount'])
+            if p:
+                refund-=p['amount']; legacy_refund-=p['amount'] if r['source']=='legacy' else 0
+                payments.append(p)
     for b in c.execute("SELECT id,student_id,date,end,duration,status,pass_order,pass_allocations FROM bookings WHERE status IN ('paid','no_show') AND pass_order IS NOT NULL"):
         ended=b['date']+'T'+b['end']<=current.strftime('%Y-%m-%dT%H:%M')
         if not ended and b['status']=='no_show': continue
@@ -196,13 +213,18 @@ def snapshot(c,start,end,current):
         pass_rows.append(dict(id=r['id'],name=r['student_name'] or 'Former student',duration=r['duration'],quantity=r['quantity'],remaining=r['remaining'],status=r['status'],source=r['source'],unbooked=rounded(remaining),reserved=rounded(r['reserved']),ended=rounded(r['earned']),expired=is_expired,expires_at=r['expires_at'],gap=rounded(gap)))
     entries=[dict(r) for r in c.execute("""SELECT id,kind,day,category,description,amount,vat,method,reference,fees,recurring,template_id,receipt_name,voided
       FROM accounting_entries WHERE day BETWEEN ? AND ? ORDER BY day DESC,created DESC""",(start,end))]
+    # Normalize historical provider-specific settlement labels without deleting evidence.
+    for e in entries:
+        if e['kind']=='settlement': e['category']='Bank settlement'
     active=[r for r in entries if r['voided'] is None]
     expenses=[r for r in active if r['kind']=='expense']; sales=[r for r in active if r['kind']=='sale']; settlements=[r for r in active if r['kind']=='settlement']
+    manual_refunds=[r for r in active if r['kind']=='refund']
+    refund+=sum(r['amount'] for r in manual_refunds)
     manual=sum(r['amount'] for r in sales); cost=sum(r['amount'] for r in expenses); fees=sum(r['fees'] for r in settlements)
     expense_categories={}
     for r in expenses: expense_categories[r['category']]=expense_categories.get(r['category'],0)+r['amount']
     monthly={}
-    for row in payments+[dict(day=r['day'],amount=r['amount'] if r['kind']=='sale' else -r['amount'] if r['kind']=='expense' else -r['fees']) for r in active]:
+    for row in payments+[dict(day=r['day'],amount=r['amount'] if r['kind']=='sale' else -r['amount'] if r['kind'] in ('expense','refund') else -r['fees']) for r in active]:
         month=row['day'][:7]; monthly[month]=monthly.get(month,0)+row['amount']
     templates=[dict(r) for r in c.execute("SELECT id,day,category,description,amount,vat,method FROM accounting_entries WHERE kind='expense' AND recurring=1 AND voided IS NULL ORDER BY day DESC")]
     # A management view only: cash surplus and delivered lesson value have different bases.
@@ -227,11 +249,12 @@ def snapshot(c,start,end,current):
         bucket=flow.setdefault(e['day'][:7],dict(receipts=0,refunds=0,expenses=0,fees=0))
         if e['kind']=='sale': bucket['receipts']+=e['amount']
         elif e['kind']=='expense': bucket['expenses']+=e['amount']
+        elif e['kind']=='refund': bucket['refunds']+=e['amount']
         elif e['kind']=='settlement': bucket['fees']+=e['fees']
-    return dict(performance=performance,attention=attention,flow=flow,start=start,end=end,as_of=current.date().isoformat(),payments=sorted(payments,key=lambda p:p['day'],reverse=True),entries=entries,passes=pass_rows,templates=templates,categories=CATEGORIES,methods=METHODS,
+    return dict(performance=performance,attention=attention,flow=flow,start=start,end=end,as_of=current.date().isoformat(),payments=sorted(payments,key=lambda p:p['day'],reverse=True),excluded_payments=excluded_payments,entries=entries,passes=pass_rows,templates=templates,categories=CATEGORIES,methods=METHODS,
       totals=dict(real_test_receipts=real_test_receipts,real_test_refunds=real_test_refunds,gross=gross,refund=refund,legacy_gross=legacy_gross,legacy_refund=legacy_refund,manual_sales=manual,expenses=cost,fees=fees,net_receipts=gross-refund+manual,cash_surplus=gross-refund+manual-cost-fees,
         settlements=sum(r['amount'] for r in settlements),pending_refunds=pending,unused=rounded(unused),reserved=rounded(reserved),expired=rounded(expired),ended=rounded(earned),noshow=rounded(noshow),teaching_minutes=minutes,students=len(students),
-        output_vat_recorded=sum(r['vat'] or 0 for r in sales),input_vat_recorded=sum(r['vat'] or 0 for r in expenses),unknown_vat=sum(r['vat'] is None for r in expenses+sales)),
+        output_vat_recorded=sum(r['vat'] or 0 for r in sales)-sum(r['vat'] or 0 for r in manual_refunds),input_vat_recorded=sum(r['vat'] or 0 for r in expenses),unknown_vat=sum(r['vat'] is None for r in expenses+sales+manual_refunds)),
       bundles=bundles,expense_categories=expense_categories,monthly=monthly)
 
 

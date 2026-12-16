@@ -142,7 +142,7 @@
 @media screen{
  main.wrap h1:not(:is(.rich-editor *,.rich-render *,.diary-rich-editor *,.study-certificate *,.receipt-preview-body *)),
  main.wrap :is(.teacher-page-heading,.payment-page-heading,.pass-purchase-heading,.journal-heading,.community-page-heading,.student-directory-heading,.student-management-header,.calendar-main>.month) :is(h1,h2):not(:is(.rich-editor *,.rich-render *,.diary-rich-editor *)),
- #about :is(#studioPrices,#studioLessons,#studioFaq)>h2,
+ #about :is(#studioPrices,#studioLessons,#studioFaq,#studioDirections)>h2,
  #extras #withdrawnStudentsPane>h2,
  #studentJournalPage .journal-heading h2,
  #passes #passPurchaseCard .pass-purchase-heading h1{
@@ -344,4 +344,67 @@
  main.wrap #myLessons>.hero #historyGreeting,
  main.wrap #profile .hero h1{font-size:28px!important}
 }
+</style>
+
+<style id="studio-nonblocking-notices">
+#guestLoginNotice{inset:max(12px,env(safe-area-inset-top,0px)) 12px auto auto!important;transform:none!important;width:max-content!important;max-width:min(360px,calc(100vw - 24px))!important;padding:9px 13px!important;border:1px solid #ded5eb!important;border-radius:8px!important;background:#f6f3fa!important;color:#4c3e61!important;box-shadow:0 2px 10px #30234018!important;font:14px/1.55 var(--studio-ui-font,Arial,sans-serif)!important;text-align:left!important;pointer-events:none!important;animation:none!important}
+#guestPassMessage:not(.hidden),#noBookingPass:not(.hidden),.studio-inline-notice{padding:8px 11px;background:#f4f0f8;color:#4c3e61;border:1px solid #ded5eb;border-radius:8px;font:14px/1.5 var(--studio-ui-font,Arial,sans-serif);margin:6px 0;overflow-wrap:anywhere}
+#noBookingPassText{margin:0}
+#bookingSuccessDialog.studio-booking-result{position:static;width:100%;max-width:none;max-height:none;overflow:visible;box-sizing:border-box;margin:0 0 12px;padding:12px 14px;text-align:left;background:#f3f6f0;border:1px solid #c6d5bf;border-radius:10px;color:#40583b}
+#bookingSuccessDialog.studio-booking-result[hidden]{display:none!important}
+#bookingSuccessDialog.studio-booking-result .booking-success-icon{display:none}
+#bookingSuccessDialog.studio-booking-result #bookingSuccessTitle{font-size:17px!important;margin:0 0 4px}
+#bookingSuccessDialog.studio-booking-result .booking-success-greeting{font-size:14px;margin:0 0 6px;color:#40583b}
+#bookingSuccessDialog.studio-booking-result #bookingSuccessDetails{align-items:flex-start;text-align:left;margin:4px 0 8px;padding:7px 9px}
+#bookingSuccessDialog.studio-booking-result #bookingSuccessLearning,#bookingSuccessDialog.studio-booking-result #bookingSuccessClose{width:auto!important;min-height:36px!important;padding:6px 10px;margin:2px 6px 0 0!important}
+.payment-approved-toast{left:auto!important;right:12px!important;transform:none!important;top:max(12px,env(safe-area-inset-top,0px))!important;width:min(360px,calc(100vw - 24px))!important;pointer-events:none;animation:none!important}
+.payment-approved-toast>button{pointer-events:auto}
+.payment-approved-toast.studio-payment-inline{position:static!important;width:100%!important;margin:0 0 8px;pointer-events:auto}
+.studio-visible-error{position:static!important;width:100%!important;max-width:100%;max-height:none!important;box-shadow:none!important;margin:0 0 8px!important}
+#passExpiryDialog{width:min(440px,calc(100vw - 28px));box-sizing:border-box}
+#passExpiryDialog form{display:grid;gap:8px}
+@media(max-width:600px){.payment-approved-toast{position:static!important;width:100%!important;margin:0 0 8px;pointer-events:auto}#guestLoginNotice{max-width:calc(100vw - 24px)!important;font-size:13px!important}}
+@media print{#guestLoginNotice,.studio-booking-result,.studio-inline-notice,.payment-approved-toast,.studio-visible-error{display:none!important}}
+</style>
+
+<style id="manual-receipt-template">
+#manualReceiptDialog,#manualReceiptViewDialog{width:min(540px,calc(100vw - 24px));box-sizing:border-box;max-height:calc(100dvh - 24px);overflow:auto}
+#manualReceiptDialog form{display:grid;gap:8px;margin-bottom:14px}
+#manualReceiptDialog .receipt-preview-body[hidden],#studentManualReceipts[hidden]{display:none!important}
+#manualReceiptDialog .receipt-preview-body,#manualReceiptViewDialog .receipt-preview-body{margin:8px 0;padding:16px;background:#fff;border:1px solid #e0d5eb;border-radius:8px}
+#manualReceiptDialog .manual-receipt-list,#studentManualReceipts{border-top:1px solid #e0d5eb;padding-top:10px;margin-top:10px}
+#manualReceiptDialog .admin-row,#studentManualReceipts .admin-row{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:7px 0}
+#manualReceiptDialog .admin-row>div,#studentManualReceipts .admin-row>div{flex:1;min-width:120px;overflow-wrap:anywhere}
+#manualReceiptDialog .admin-row button,#studentManualReceipts .admin-row button{min-height:34px;width:auto!important}
+</style>
+
+<style id="teacher-notice-read-controls">
+#siteNoticeFilter[hidden]{display:none!important}
+#siteNoticeFilter{width:auto;min-width:92px;padding:5px 8px;min-height:34px;font-size:13px}
+.teacher-site-notice-item{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:7px;margin:0 0 5px}
+.teacher-site-notice-item>.site-notice-row{min-width:0;margin:0;width:100%}
+.teacher-site-notice-item>button.secondary{width:auto;min-height:36px;padding:5px 8px;font-size:12px;white-space:nowrap;margin:0}
+#siteNoticeDialog .notice-tools{flex-wrap:wrap;gap:6px}
+</style>
+
+<style id="accounting-entry-delete">
+.acct-editable-row{display:grid!important;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px}
+.acct-editable-row>div:first-child{min-width:0;overflow-wrap:anywhere}
+.acct-delete-entry.secondary{width:auto;min-height:34px;padding:5px 8px;margin:0;color:#9b4a4a;font-size:12px;white-space:nowrap}
+.acct-entry-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:5px}
+@media(max-width:520px){.acct-editable-row{grid-template-columns:minmax(0,1fr) auto}.acct-editable-row>.acct-delete-entry,.acct-editable-row>.acct-entry-actions{grid-column:2;justify-self:end}}
+</style>
+
+<style id="studio-directions-layout">
+#about #aboutInformation .about-tabbar{grid-template-columns:repeat(4,minmax(0,1fr))}
+#studioDirections .studio-direction-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:14px 0}
+#studioDirections .studio-direction-card{border:1px solid #dfe6dc;border-radius:10px;padding:14px;background:#f7faf5;min-width:0}
+#studioDirections .studio-direction-card h3{margin:0 0 6px;font-size:16px}
+#studioDirections .studio-map-link{display:inline-block;color:#426447;text-decoration:underline;text-underline-offset:3px;padding:7px 0}
+@media(max-width:520px){#studioDirections .studio-direction-grid{grid-template-columns:1fr;gap:8px}#about #aboutInformation .about-tabbar{gap:2px;padding:3px}}
+</style>
+
+<style id="studio-teacher-greeting-font">
+#about .teacher-copy h2.studio-teacher-greeting{font-family:"Gowun Dodum","Noto Sans KR","Malgun Gothic",sans-serif!important;font-weight:400!important;font-synthesis:none!important}
+#about .teacher-copy h2.studio-teacher-greeting .teacher-name{font-family:Georgia,"Times New Roman","Liberation Serif",serif!important;font-weight:400!important;font-synthesis:none!important}
 </style>

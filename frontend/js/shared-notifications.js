@@ -21,7 +21,7 @@
   const body=document.createElement('div');body.setAttribute('role','alert');body.setAttribute('aria-atomic','true');
   const record={el,body,entries:new Map()};
   close.onclick=()=>{record.entries.clear();render(record)};
-  heading.append(title,close);el.append(heading,body);if(host===document.body)host.append(el);else host.prepend(el);notices.set(host,record);return record;
+  heading.append(title,close);el.append(heading,body);if(host===document.body)(document.querySelector('main.wrap')||host).prepend(el);else host.prepend(el);notices.set(host,record);return record;
  }
  function render(record){
   const messages=[...new Set(record.entries.values())].slice(-4);
