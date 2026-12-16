@@ -50,6 +50,49 @@ class LaunchReadiness(unittest.TestCase):
     def post(self, client, path, data):
         return client.post(path, json=data, headers={'X-Booking-Request':'1'})
 
+    def test_notification_dismissal_is_private_and_preserves_source(self):
+        s=self.studio
+        path='/api/studio/notification-center'
+        a,b,teacher=self.member(),self.member('student_b'),self.teacher()
+        ids=('dismiss-test-a','dismiss-test-b','dismiss-test-teacher','dismiss-test-new','dismiss-test-new-teacher')
+        def items(client):
+            response=client.get(path)
+            self.assertEqual(response.status_code,200)
+            payload=response.get_json()
+            self.assertEqual(payload['unread'],sum(not r['read'] for r in payload['items']))
+            return {r['id'] for r in payload['items']}
+        def save(owner,ident,sender):
+            with s.db() as c:
+                s.studio_save(c,'direct_message',owner,{'text':ident,'sender':sender,'teacher_read':False,'student_read':False},ident)
+        try:
+            save('student_a',ids[0],'teacher')
+            save('student_b',ids[1],'teacher')
+            save('student_a',ids[2],'student')
+            self.assertIn('dm:'+ids[0],items(a))
+            self.assertIn('dm:'+ids[1],items(b))
+            self.assertIn('dm:'+ids[2],items(teacher))
+            self.assertEqual(self.post(a,path,{'action':'dismiss','ids':['dm:'+ids[0],'dm:'+ids[1]]}).status_code,200)
+            self.assertNotIn('dm:'+ids[0],items(self.member()))
+            self.assertIn('dm:'+ids[1],items(b))
+            self.assertEqual(self.post(a,path,{'action':'dismiss_all'}).status_code,200)
+            self.assertFalse(items(a))
+            self.assertEqual(self.post(teacher,path,{'action':'dismiss_all'}).status_code,200)
+            self.assertFalse(items(teacher))
+            save('student_a',ids[3],'teacher')
+            save('student_a',ids[4],'student')
+            self.assertIn('dm:'+ids[3],items(a))
+            self.assertIn('dm:'+ids[4],items(teacher))
+            self.assertNotIn('dm:'+ids[0],items(a))
+            self.assertEqual(self.post(a,path,{'ids':['dm:'+ids[3]],'read':False}).status_code,403)
+            self.assertEqual(self.post(s.app.test_client(),path,{'action':'dismiss_all'}).status_code,403)
+            with s.db() as c:
+                self.assertEqual(c.execute('SELECT count(*) FROM studio_items WHERE id IN (?,?,?,?,?)',ids).fetchone()[0],5)
+                self.assertFalse(c.execute("SELECT 1 FROM site_notification_dismissals WHERE owner='student_a' AND event_key=?",('dm:'+ids[1],)).fetchone())
+        finally:
+            with s.db() as c:
+                c.execute("DELETE FROM site_notification_dismissals WHERE owner IN ('student_a','__teacher__')")
+                c.execute('DELETE FROM studio_items WHERE id IN (?,?,?,?,?)',ids)
+
     def test_accounting_routes_keep_existing_urls_and_permissions(self):
         s=self.studio
         member=self.member()

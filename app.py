@@ -5,6 +5,7 @@ from studio_accounting_routes import register_accounting_routes
 from studio_lesson_notes import lesson_note_materials, register_lesson_note_draft_routes
 from studio_reading_preferences import teacher_reading_voice, register_reading_preference_routes
 from studio_reader_routes import register_reader_library_routes
+from studio_notification_state import init_dismissals, dismissed_notice_ids, dismiss_notices
 from studio_operations import operational_integrity, health_diagnostics, record_health_alerts
 import studio_cash_receipts as cash_receipts
 from studio_security import password_hash, valid_password, password_matches, validate_username, new_password_error, validate_english_name, english_display_name, validate_middle_initial
@@ -369,6 +370,7 @@ def init_schema(database):
     c.execute("CREATE TABLE IF NOT EXISTS content_notification_events(event_key TEXT PRIMARY KEY,kind TEXT NOT NULL,student_id TEXT NOT NULL,object_id TEXT NOT NULL,created REAL NOT NULL)")
     c.execute("CREATE INDEX IF NOT EXISTS content_notification_recent ON content_notification_events(created)")
     c.execute("CREATE TABLE IF NOT EXISTS site_notification_reads(owner TEXT NOT NULL,event_key TEXT NOT NULL,PRIMARY KEY(owner,event_key))")
+    init_dismissals(c)
     c.execute("CREATE TABLE IF NOT EXISTS site_reminders(event_key TEXT PRIMARY KEY,owner TEXT NOT NULL,title TEXT NOT NULL,detail TEXT NOT NULL,created REAL NOT NULL)")
     c.execute("CREATE INDEX IF NOT EXISTS site_reminder_owner ON site_reminders(owner,created DESC)")
     c.execute("CREATE TABLE IF NOT EXISTS board_scrap_events(student_id TEXT NOT NULL,post_id TEXT NOT NULL,PRIMARY KEY(student_id,post_id))")
@@ -1660,6 +1662,7 @@ def student_withdraw():
         c.execute('DELETE FROM push_subscriptions WHERE student_id=?',(ident,))
         c.execute('DELETE FROM lesson_note_drafts WHERE owner=?',(ident,))
         c.execute('DELETE FROM student_calendar_subscriptions WHERE owner=?',(ident,))
+        c.execute('DELETE FROM site_notification_dismissals WHERE owner=?',(ident,))
         c.execute('DELETE FROM students WHERE id=?',(ident,))
         c.commit()
     try: SpeechCache(DB,SESSION_KEY or app.secret_key).delete_owner(ident)
@@ -3881,7 +3884,7 @@ def note_conversation():
 
 
 # Authenticated, on-site notification center. External delivery choices are unchanged.
-def site_notice_rows(c, teacher, owner):
+def site_notice_rows(c, teacher, owner, limit=100):
     rows=[]
     notes={r['id']:r for r in studio_read(c,'note',None if teacher else owner)}
     names=admin_student_display_names(c) if teacher else {}
@@ -3968,7 +3971,8 @@ def site_notice_rows(c, teacher, owner):
             # Gift choice is an actionable service record; keep it accessible even when optional alerts are off.
             if r['target']=='gift_selection': return True
             return not kind or kind not in NOTIFICATION_KINDS or bool(prefs and prefs[kind+'_web'])
-    return sorted((r for r in rows if visible(r)),key=lambda r:(r['target']=='gift_selection',r['created'],r['id']),reverse=True)[:100]
+    dismissed=dismissed_notice_ids(c,owner)
+    return sorted((r for r in rows if r['id'] not in dismissed and visible(r)),key=lambda r:(r['target']=='gift_selection',r['created'],r['id']),reverse=True)[:limit]
 
 @app.route('/api/studio/notification-center',methods=['GET','POST'])
 def site_notification_center():
@@ -3986,6 +3990,16 @@ def site_notification_center():
         rows=site_notice_rows(c,teacher,owner)
         if request.method=='POST':
             x=body(); ids=x.get('ids'); read=x.get('read',True)
+            action=x.get('action')
+            if action in ('dismiss','dismiss_all'):
+                if action=='dismiss' and (not isinstance(ids,list) or len(ids)>100 or not all(isinstance(i,str) for i in ids)):
+                    return error('Invalid notification IDs.')
+                candidates=site_notice_rows(c,teacher,owner,limit=None)
+                dismiss_notices(c,owner,candidates,None if action=='dismiss_all' else ids)
+                c.commit()
+                rows=site_notice_rows(c,teacher,owner)
+                return jsonify(items=rows,unread=sum(not r['read'] for r in rows))
+            if action is not None: return error('Invalid notification action.')
             if not isinstance(ids,list) or len(ids)>100 or not all(isinstance(i,str) for i in ids): return error('Invalid notification IDs.')
             if type(read) is not bool: return error('Invalid read status.')
             if not read and not teacher: return error('Teacher access required.',403)
@@ -4087,6 +4101,8 @@ def merge_private_student_records(c, source, target):
     for table,column in tables.items():
         if table in existing:
             c.execute(f'UPDATE "{table}" SET "{column}"=? WHERE "{column}"=?',(new,old))
+    c.execute('INSERT OR IGNORE INTO site_notification_dismissals(owner,event_key) SELECT ?,event_key FROM site_notification_dismissals WHERE owner=?',(new,old))
+    c.execute('DELETE FROM site_notification_dismissals WHERE owner=?',(old,))
     c.execute('UPDATE bookings SET student_id=?,name=?,email=?,phone=? WHERE student_id=?',(new,target['name'],target['email'],target['phone'],old))
     for item in studio_read(c,'referral'):
         if item.get('referrer')==old:
