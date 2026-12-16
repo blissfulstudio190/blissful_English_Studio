@@ -346,7 +346,31 @@ const pronunciationComments=[
  ['Try again','음절을 나누어 천천히 발음해 보세요.','짧은 구절로 나누어 천천히 다시 읽어 보세요.','원문을 한 단어씩 확인하며 다시 읽어 보세요.']
 ];
 function groupedPronunciationTips(tips){const groups=new Map(),other=[];for(const value of tips||[]){const text=String(value).replace(/\s*\(\s*\d+(?:\.\d+)?\s*\/\s*100\s*\)/g,'');const ix=text.indexOf(' — ');if(ix<0){if(!other.includes(text))other.push(text);continue}const names=text.slice(0,ix).trim(),advice=text.slice(ix+3).trim();if(!groups.has(advice))groups.set(advice,new Set());for(const name of names.split(',').map(x=>x.trim()).filter(Boolean))groups.get(advice).add(name)}return [...Array.from(groups,([advice,names])=>Array.from(names).join(', ')+' — '+advice),...other]}
-function renderPronunciationFeedback(feedback,data,previous){feedback.replaceChildren(make('h3','','맞춤 개선 팁'));const metrics=data.metrics||{};for(const [key,label,column] of [['accuracy','발음 정확도',1],['fluency','유창성',2],['completeness','완성도',3]]){const band=pronunciationBand(metrics[key]);if(band===null)continue;const comment=pronunciationComments[band];const row=make('div','pronunciation-comment');row.append(make('span','pronunciation-label',label),make('p','',''+comment[0]+' · '+comment[column]));feedback.append(row)}const before=pronunciationBand(previous?.accuracy),after=pronunciationBand(metrics.accuracy);if(before!==null&&after!==null){const text=after<before?'이전보다 발음이 좋아졌어요.':after===before?'이전과 비슷한 발음 수준을 유지하고 있어요.':'이전 연습보다 발음이 덜 명확하게 인식되었어요. 천천히 다시 읽어 보세요.';feedback.append(make('p','tiny',text))}for(const tip of groupedPronunciationTips(data.tips))feedback.append(make('p','pronunciation-tip',tip));feedback.append(make('p','tiny','자동 평가이며 실제 발음과 차이가 있을 수 있습니다.'))}
+function renderPronunciationFeedback(feedback,data,previous){
+ feedback.replaceChildren(make('h3','','발음 피드백'));feedback.classList.add('pronunciation-results');
+ const metrics=data.metrics||{},summary=make('div','pronunciation-summary'),details=make('details','pronunciation-details'),detailList=make('div','pronunciation-detail-list');
+ details.append(make('summary','','평가 자세히 보기'),detailList);
+ for(const [key,label,column] of [['accuracy','발음 정확도',1],['fluency','유창성',2],['completeness','완성도',3]]){
+  const band=pronunciationBand(metrics[key]);if(band===null)continue;const comment=pronunciationComments[band],row=make('div','pronunciation-comment');
+  row.dataset.band=String(band);row.append(make('span','pronunciation-label',label),make('span','pronunciation-band',comment[0]));summary.append(row);
+  const detail=make('div','pronunciation-metric-detail');detail.append(make('span','pronunciation-label',label),make('p','',comment[column]));detailList.append(detail);
+ }
+ if(summary.children.length)feedback.append(summary);
+ const before=pronunciationBand(previous?.accuracy),after=pronunciationBand(metrics.accuracy);
+ if(before!==null&&after!==null){const text=after<before?'이전보다 발음이 좋아졌어요.':after===before?'이전과 비슷한 발음 수준을 유지하고 있어요.':'이번에는 발음이 이전보다 덜 명확하게 인식됐어요.';feedback.append(make('p','pronunciation-comparison',text))}
+ const tips=groupedPronunciationTips(data.tips);
+ function tipRow(tip,compact){
+  const row=make('div','pronunciation-tip'),ix=tip.indexOf(' — ');let advice=tip;
+  if(ix>=0){const names=tip.slice(0,ix).split(',').map(x=>x.trim()).filter(Boolean);const shown=compact?names.slice(0,4):names;row.append(make('p','pronunciation-tip-words',shown.join(' · ')+(shown.length<names.length?' 외 '+(names.length-shown.length)+'개':'')));advice=tip.slice(ix+3)}
+  row.append(make('p','pronunciation-tip-advice',advice));return row;
+ }
+ if(tips.length){const focus=make('section','pronunciation-focus');focus.append(make('h4','','이번 연습의 핵심'));for(const tip of tips.slice(0,3))focus.append(tipRow(tip,true));feedback.append(focus);
+  const needsFull=tips.length>3||tips.slice(0,3).some(t=>t.includes(' — ')&&t.split(' — ')[0].split(',').length>4);
+  if(needsFull){const more=make('details','pronunciation-details');more.append(make('summary','','전체 개선 팁 보기 ('+tips.length+'개)'));for(const tip of tips)more.append(tipRow(tip,false));feedback.append(more)}
+ }
+ if(detailList.children.length)feedback.append(details);
+ feedback.append(make('p','tiny','자동 평가 결과는 실제 발음과 차이가 있을 수 있습니다.'));
+}
 function openParallelReading(title,text){
  const epoch=learningOpen(title,'practice'),identity=qaIdentity();let dead=false,busy=null,speechEnabled=false,player=null;const rows=[],toolbars=[];let listeningText='',listeningKey='',highlight=null,highlightOffset=0,wordMode=null,selectedRow=null,dock=null,seekControl=null,dockListen=null,dockRecord=null,dockFeedback=null,dockAudio=null;
  const panel=make('div','learning-practice parallel-reading');learningBody.append(panel);const anchor=make('div','reading-anchor');anchor.tabIndex=-1;panel.append(anchor);
