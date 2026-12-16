@@ -50,6 +50,32 @@ class LaunchReadiness(unittest.TestCase):
     def post(self, client, path, data):
         return client.post(path, json=data, headers={'X-Booking-Request':'1'})
 
+    def test_pass_expiry_requires_teacher_and_allows_reauthenticated_session(self):
+        from datetime import timedelta
+        s=self.studio
+        ident='expiry-session-regression'
+        client=s.app.test_client()
+        target=(s.now().date()+timedelta(days=30)).isoformat()
+        payload={'id':ident,'expires_on':target,'reason':'Regression check'}
+        with s.db() as c:
+            c.execute('INSERT INTO pass_orders(id,student_id,duration,quantity,remaining,amount,status,created) VALUES(?,?,?,?,?,?,?,?)',
+                      (ident,'student_a',25,4,4,100000,'paid',time.time()))
+        try:
+            self.assertEqual(self.post(client,'/api/admin/pass-expiry',payload).status_code,403)
+            self.assertEqual(self.post(self.member(),'/api/admin/pass-expiry',payload).status_code,403)
+            with patch.object(s,'throttled',return_value=False):
+                login=self.post(client,'/api/admin/login',{'password':'local-regression-only-password'})
+            self.assertEqual(login.status_code,200)
+            self.assertTrue(client.get('/api/student/me').get_json()['teacher'])
+            result=self.post(client,'/api/admin/pass-expiry',payload)
+            self.assertEqual(result.status_code,200,result.get_json())
+            with s.db() as c:
+                self.assertEqual(c.execute('SELECT expires_at FROM pass_orders WHERE id=?',(ident,)).fetchone()[0],result.get_json()['expires_at'])
+        finally:
+            with s.db() as c:
+                c.execute('DELETE FROM pass_expiry_events WHERE order_id=?',(ident,))
+                c.execute('DELETE FROM pass_orders WHERE id=?',(ident,))
+
     def test_concurrent_booking_and_repeat_rollback(self):
         from concurrent.futures import ThreadPoolExecutor
         from threading import Barrier
