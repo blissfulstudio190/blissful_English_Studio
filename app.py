@@ -2476,7 +2476,7 @@ def admin_issue_manual_receipt():
                 ident=prior['id']
             else:
                 ident='MR-'+now().strftime('%Y%m%d')+'-'+secrets.token_hex(6).upper()
-                issuer=json.dumps([r for r in public_business_details() if r['label'] in ('상호명','사업자등록번호')],ensure_ascii=False)
+                issuer=json.dumps([r for r in public_business_details() if r['label'] in ('상호명','사업자등록번호','전화번호')],ensure_ascii=False)
                 c.execute('INSERT INTO manual_payment_receipts(id,student_id,buyer,paid_on,item,amount,method,issued_at,issuer,request_id) VALUES(?,?,?,?,?,?,?,?,?,?)',(ident,owner,buyer.strip(),paid,item.strip(),amount,method,time.time(),issuer,request_id))
             c.commit()
             return jsonify(ok=True,id=ident,receipts=manual_receipt_rows(c,owner,True))

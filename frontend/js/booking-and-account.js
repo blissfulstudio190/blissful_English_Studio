@@ -288,7 +288,7 @@ function buildOrderReceipt(id,el){
  const total=make('div','receipt-line receipt-total');total.append(make('span','','총 결제금액'),make('b','',sample?'₩0 (테스트)':fmt(r.amount)));el.append(total);
  const fields=[[r.paid_at?'결제 확인일시':'주문일시',receiptOrderDate({created:r.paid_at||r.created})],['구매자',student.name],['구매 항목',Number(r.amount)===1?'1원 결제 테스트 수강권 ('+r.duration+'분 × '+r.quantity+'회 · 실제 수업 예약 불가)':'영어 수업 '+r.duration+'분 × '+r.quantity+'회'],['결제수단',receiptPaymentMethod(r)],['주문번호',receiptDisplayNumber(r)]];
  for(const [label,value] of fields){const line=make('div','receipt-line');line.append(make('span','',label),make('b','',value));el.append(line)}
- const identity=business.filter(item=>['상호명','사업자등록번호'].includes(item.label)&&item.value).map(item=>item.label+' '+item.value);
+ const identity=business.filter(item=>['상호명','사업자등록번호','전화번호'].includes(item.label)&&item.value).map(item=>item.label+' '+item.value);
  if(identity.length)el.append(make('p','receipt-issuer',identity.join(' · ')));
  el.append(make('p','receipt-notice',sample?'테스트용이며 결제 증빙으로 사용할 수 없습니다.':Number(r.amount)===1?'실제 1원 결제 확인용 · 실제 수업 예약 불가':'위 금액을 정히 영수하였습니다.'));
  return true
@@ -313,7 +313,8 @@ function buildManualReceipt(r,el,preview=false){
  const day=String(r.paid_on||'');
  for(const [label,value] of [['결제일',day],['구매자',r.buyer],['구매 항목',r.item],['결제수단',r.method],['영수증 번호',r.id||'발행 시 부여'],['발행일',r.issued_at?receiptOrderDate({created:r.issued_at}):'발행 시 확정']]){const line=make('div','receipt-line');line.append(make('span','',label),make('b','',value));el.append(line)}
  let issuer=Array.isArray(config.business)?config.business:[];if(r.issuer){try{issuer=JSON.parse(r.issuer)}catch{}}
- const identity=issuer.filter(v=>['상호명','사업자등록번호'].includes(v.label)&&v.value).map(v=>v.label+' '+v.value);
+ if(!issuer.some(v=>v.label==='전화번호'&&v.value)){const phone=(config.business||[]).find(v=>v.label==='전화번호'&&v.value);if(phone)issuer=[...issuer.filter(v=>v.label!=='전화번호'),phone];}
+ const identity=issuer.filter(v=>['상호명','사업자등록번호','전화번호'].includes(v.label)&&v.value).map(v=>v.label+' '+v.value);
  if(identity.length)el.append(make('p','receipt-issuer',identity.join(' · ')));
  el.append(make('p','receipt-notice',preview?'미리보기 · 아직 발행되지 않았습니다.':'위 금액을 정히 영수하였습니다.'));
 }
