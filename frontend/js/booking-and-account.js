@@ -290,7 +290,7 @@ function buildOrderReceipt(id,el){
  for(const [label,value] of fields){const line=make('div','receipt-line');line.append(make('span','',label),make('b','',value));el.append(line)}
  const identity=business.filter(item=>['상호명','사업자등록번호'].includes(item.label)&&item.value).map(item=>item.label+' '+item.value);
  if(identity.length)el.append(make('p','receipt-issuer',identity.join(' · ')));
- el.append(make('p','receipt-notice',sample?'테스트용이며 결제 증빙으로 사용할 수 없습니다.':Number(r.amount)===1?'실제 1원 결제 확인용 · 실제 수업 예약 불가 · 국세청 현금영수증을 대체하지 않습니다.':'VAT 포함 가격 · 국세청 현금영수증을 대체하지 않습니다.'));
+ el.append(make('p','receipt-notice',sample?'테스트용이며 결제 증빙으로 사용할 수 없습니다.':Number(r.amount)===1?'실제 1원 결제 확인용 · 실제 수업 예약 불가':'위 금액을 정히 영수하였습니다.'));
  return true
 }
 let previewOrderId=null,receiptPreviewEpoch=0;
@@ -307,15 +307,15 @@ async function viewOrderReceipt(id){
 }
 function receiptFilename(order){const name=[student?.english_first_name,student?.english_last_name].filter(Boolean).join('').replace(/[^\p{L}\p{N}'-]/gu,'')||'Student';const stamp=Number(order?.paid_at||order?.created);let day=today();if(Number.isFinite(stamp)&&stamp>0){const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(stamp<1e12?stamp*1000:stamp)).map(x=>[x.type,x.value]));day=p.year+'-'+p.month+'-'+p.day;}return name+'-'+day+'-receipt.pdf';}
 function buildManualReceipt(r,el,preview=false){
- el.replaceChildren();el.classList.add('compact-purchase-receipt');
- const logo=make('img','receipt-wordmark');logo.src='/blissful-footer-wordmark.png';logo.alt='Blissful English Studio';logo.width=180;el.append(logo,make('h1','',preview?'영수증 미리보기 · Payment Receipt':'영수증 · Payment Receipt'));
+ el.replaceChildren();el.classList.remove('receipt-rendered');el.classList.add('compact-purchase-receipt');
+ const logo=make('img','receipt-wordmark');logo.src='/blissful-footer-wordmark.png';logo.alt='Blissful English Studio';logo.width=180;el.append(logo,make('h1','','영수증 · Payment Receipt'));
  const total=make('div','receipt-line receipt-total');total.append(make('span','','총 결제금액'),make('b','',fmt(r.amount)));el.append(total);
  const day=String(r.paid_on||'');
  for(const [label,value] of [['결제일',day],['구매자',r.buyer],['구매 항목',r.item],['결제수단',r.method],['영수증 번호',r.id||'발행 시 부여'],['발행일',r.issued_at?receiptOrderDate({created:r.issued_at}):'발행 시 확정']]){const line=make('div','receipt-line');line.append(make('span','',label),make('b','',value));el.append(line)}
  let issuer=Array.isArray(config.business)?config.business:[];if(r.issuer){try{issuer=JSON.parse(r.issuer)}catch{}}
  const identity=issuer.filter(v=>['상호명','사업자등록번호'].includes(v.label)&&v.value).map(v=>v.label+' '+v.value);
  if(identity.length)el.append(make('p','receipt-issuer',identity.join(' · ')));
- el.append(make('p','receipt-notice',preview?'미리보기 · 아직 발행되지 않았습니다.':'블리스풀 스튜디오 수납 확인용 영수증 · 국세청 현금영수증을 대체하지 않습니다.'));
+ el.append(make('p','receipt-notice',preview?'미리보기 · 아직 발행되지 않았습니다.':'위 금액을 정히 영수하였습니다.'));
 }
 async function downloadManualReceipt(r,el,identity){
  const cv=await renderReceiptCanvas(el);
@@ -324,13 +324,16 @@ async function downloadManualReceipt(r,el,identity){
  if(qaIdentity()!==identity)return;
  const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download=r.id+'-receipt.pdf';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
 }
+async function showManualReceiptCanvas(article){
+ const marker=article.firstElementChild;try{const canvas=await renderReceiptCanvas(article);if(article.firstElementChild!==marker||article.hidden||!article.isConnected)return;article.append(canvas);article.classList.add('receipt-rendered');}catch(e){console.warn('Manual receipt preview rendering failed',e)}
+}
 function viewManualReceipt(r){
  const identity=qaIdentity();if(!identity||r.voided_at)return;
  let d=$('#manualReceiptViewDialog');if(!d){d=make('dialog');d.id='manualReceiptViewDialog';d.setAttribute('aria-label','수동 발행 영수증');document.body.append(d)}
  d.replaceChildren();const head=make('div','month');head.append(make('h2','','영수증'),button('닫기','secondary',()=>d.close()));const article=make('article','receipt-preview-body');buildManualReceipt(r,article);
  const status=make('p','message');status.setAttribute('role','status');
  const save=button('PDF 저장','primary',async()=>{if(qaIdentity()!==identity)return;save.disabled=true;try{await downloadManualReceipt(r,article,identity)}catch(e){status.textContent='PDF를 생성하지 못했습니다. 다시 시도해 주세요.'}finally{save.disabled=false}});
- d.append(head,article,save,status);if(!d.open)d.showModal();
+ d.append(head,article,save,status);if(!d.open)d.showModal();void showManualReceiptCanvas(article);
 }
 function renderStudentManualReceipts(){
  let host=$('#studentManualReceipts');if(!host){host=make('section');host.id='studentManualReceipts';$('#passHistoryCard').append(host)}
@@ -355,7 +358,7 @@ function openManualReceiptManager(owner){
  const actions=make('div','board-actions'),issue=make('button','primary','영수증 발행');issue.type='submit';
  let requestId=crypto.randomUUID();const identity=qaIdentity(),valid=()=>d.open&&admin&&!student&&qaIdentity()===identity&&d.contains(f);
  const value=()=>({owner:owner.id,buyer:fields.buyer.value.trim(),paid_on:paid.value,item:itemChoice.value==='custom'?customItem.value.trim():itemChoice.value,amount:Number(amount.value),method:method.value,confirmed:confirmBox.checked,request_id:requestId});
- const previewButton=button('미리보기','secondary',()=>{if(!fields.buyer.reportValidity()||!paid.reportValidity()||!itemChoice.reportValidity()||(!customItem.disabled&&!customItem.reportValidity())||!amount.reportValidity())return;buildManualReceipt(value(),preview,true);preview.hidden=false});
+ const previewButton=button('미리보기','secondary',()=>{if(!fields.buyer.reportValidity()||!paid.reportValidity()||!itemChoice.reportValidity()||(!customItem.disabled&&!customItem.reportValidity())||!amount.reportValidity())return;buildManualReceipt(value(),preview,true);preview.hidden=false;void showManualReceiptCanvas(preview)});
  actions.append(previewButton,issue);f.append(actions,status,preview);d.append(f);
  const list=make('div','manual-receipt-list');d.append(list);
  function paint(rows){if(!valid())return;list.replaceChildren(make('h3','','발행 내역'));if(!rows.length)list.append(make('p','tiny','아직 발행한 영수증이 없습니다.'));for(const r of rows){const row=make('div','admin-row'),info=make('div');info.append(make('b','',r.item),make('p','tiny',r.paid_on+' · '+fmt(r.amount)+(r.voided_at?' · 발행 취소':'')));row.append(info);if(!r.voided_at){const cancel=button('발행 취소','secondary',async()=>{if(!valid()||!confirm('이 영수증의 발행을 취소할까요? 결제나 수강권에는 영향이 없습니다.'))return;cancel.disabled=true;try{const out=await api('admin/manual-receipts',{owner:owner.id,action:'void',id:r.id});paint(out.receipts);status.textContent='영수증 발행이 취소되었어요.'}catch(e){if(valid())status.textContent=e.message}finally{cancel.disabled=false}});row.append(button('보기 / PDF','secondary',()=>viewManualReceipt(r)),cancel)}list.append(row)}}
@@ -390,18 +393,19 @@ async function renderReceiptCanvas(el){
  const wrap=(s,max)=>{const lines=[];let line='';for(const ch of Array.from(String(s??''))){if(line&&g.measureText(line+ch).width>max){lines.push(line);line=ch;}else line+=ch;}if(line)lines.push(line);return lines.length?lines:[''];};
  const rule=(y,color='#e3dce8')=>{g.strokeStyle=color;g.lineWidth=.65;g.beginPath();g.moveTo(left,y);g.lineTo(right,y);g.stroke();};
  const logo=el.querySelector('.receipt-wordmark');
- let y=62;
- if(logo?.naturalWidth){const k=Math.min(164/logo.naturalWidth,55/logo.naturalHeight),lw=logo.naturalWidth*k,lh=logo.naturalHeight*k;g.drawImage(logo,center-lw/2,y,lw,lh);y+=lh+19;}else{text('Blissful English Studio',center,y,16,'#503264','center',true);y+=34;}
- text(el.querySelector('h1').textContent,center,y,18,'#503264','center',true);y+=50;
- const total=el.querySelector('.receipt-total');g.fillStyle='#eee7f5';g.fillRect(left,y,w,64);text(total.firstElementChild.textContent,left+17,y+24,12,'#665575');text(total.lastElementChild.textContent,right-17,y+19,22,'#503264','right',true);y+=88;
+ let y=65;
+ if(logo?.naturalWidth){const k=Math.min(180/logo.naturalWidth,56/logo.naturalHeight),lw=logo.naturalWidth*k,lh=logo.naturalHeight*k;g.drawImage(logo,center-lw/2,y,lw,lh);y+=lh+20;}else{text('Blissful English Studio',center,y,16,'#503264','center',true);y+=34;}
+ text(el.querySelector('h1').textContent,center,y,20,'#503264','center');y+=43;
+ const total=el.querySelector('.receipt-total');g.fillStyle='#eee7f5';g.fillRect(left,y,w,60);text(total.firstElementChild.textContent,left+17,y+23,11,'#665575');text(total.lastElementChild.textContent,right-17,y+17,23,'#503264','right');y+=76;
  const rows=[...el.querySelectorAll('.receipt-line:not(.receipt-total)')];
  const footerRows=[...el.querySelectorAll('.receipt-issuer,.receipt-notice')];
  font(9);const footerLines=footerRows.map(row=>wrap(row.textContent,w));
  const footerHeight=footerLines.reduce((n,lines)=>n+lines.length*14+5,0);
- const footerY=H-48-footerHeight;
- let rowFont=12,rowHeight=49,lineHeight=18,prepared;
+ const footerLimit=H-58-footerHeight;
+ let footerY=footerLimit;
+ let rowFont=12,rowHeight=46,lineHeight=18,prepared;
  for(;;){
-  font(rowFont,true);prepared=rows.map(row=>({label:row.firstElementChild.textContent,lines:wrap(row.lastElementChild.textContent,w-145)}));
+  font(rowFont);prepared=rows.map(row=>({label:row.firstElementChild.textContent,lines:wrap(row.lastElementChild.textContent,w-145)}));
   const height=prepared.reduce((sum,row)=>sum+Math.max(rowHeight,row.lines.length*lineHeight+22),0);
   if(y+height<=footerY-25)break;
   if(rowFont<=9)throw Error('Receipt too long for one page');
@@ -410,10 +414,10 @@ async function renderReceiptCanvas(el){
  for(const row of prepared){
   const h=Math.max(rowHeight,row.lines.length*lineHeight+22),top=y+(h-row.lines.length*lineHeight)/2;
   text(row.label,left+2,top,rowFont,'#6c6473');
-  row.lines.forEach((line,i)=>text(line,right-2,top+i*lineHeight,rowFont,'#302b36','right',true));
+  row.lines.forEach((line,i)=>text(line,right-2,top+i*lineHeight,rowFont,'#302b36','right'));
   y+=h;rule(y);
  }
- rule(footerY-10);
+ footerY=Math.min(footerLimit,y+39);
  let fy=footerY;
  for(const lines of footerLines){for(const line of lines){text(line,center,fy,9,'#665e70','center');fy+=14;}fy+=5;}
  return cv;

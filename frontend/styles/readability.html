@@ -371,7 +371,10 @@
 #manualReceiptDialog,#manualReceiptViewDialog{width:min(540px,calc(100vw - 24px));box-sizing:border-box;max-height:calc(100dvh - 24px);overflow:auto}
 #manualReceiptDialog form{display:grid;gap:8px;margin-bottom:14px}
 #manualReceiptDialog .receipt-preview-body[hidden],#studentManualReceipts[hidden]{display:none!important}
-#manualReceiptDialog .receipt-preview-body,#manualReceiptViewDialog .receipt-preview-body{margin:8px 0;padding:16px;background:#fff;border:1px solid #e0d5eb;border-radius:8px}
+#manualReceiptDialog .receipt-preview-body,#manualReceiptViewDialog .receipt-preview-body{position:relative;box-sizing:border-box;width:100%;max-width:595px;margin:12px auto;padding:9.7%;background:#fff;border:1px solid #e0d5eb;border-radius:0;overflow-wrap:anywhere}
+:is(#manualReceiptDialog,#manualReceiptViewDialog) .receipt-preview-body.receipt-rendered{padding:0;aspect-ratio:210/297}
+:is(#manualReceiptDialog,#manualReceiptViewDialog) .receipt-rendered> :not(.receipt-a4-canvas){position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:0!important;overflow:hidden!important;clip-path:inset(50%)!important;border:0!important}
+:is(#manualReceiptDialog,#manualReceiptViewDialog) .receipt-a4-canvas{display:block;width:100%;height:auto;aspect-ratio:210/297}
 #manualReceiptDialog .manual-receipt-list,#studentManualReceipts{border-top:1px solid #e0d5eb;padding-top:10px;margin-top:10px}
 #manualReceiptDialog .admin-row,#studentManualReceipts .admin-row{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:7px 0}
 #manualReceiptDialog .admin-row>div,#studentManualReceipts .admin-row>div{flex:1;min-width:120px;overflow-wrap:anywhere}
