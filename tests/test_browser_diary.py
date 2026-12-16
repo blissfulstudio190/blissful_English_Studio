@@ -51,6 +51,35 @@ class BrowserDiary(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_live_journal_highlight_preserves_rich_text_and_ignores_hidden_tail(self):
+        learning=(ROOT/'frontend/js/learning-tools.js').read_text(encoding='utf-8')
+        helper=learning[learning.index('function visibleSpeechHighlighter('):learning.index('function speechWordMode(')]
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                page=browser.new_page()
+                page.set_content('<div id="front" contenteditable="true">Hello <b>world</b>.</div><div id="tail" hidden>Next line.</div>')
+                page.add_script_tag(content=helper)
+                result=page.evaluate("""() => {
+                    const front=document.querySelector('#front'),tail=document.querySelector('#tail');
+                    const before=front.innerHTML;
+                    const first=visibleSpeechHighlighter([front,tail],'Hello world.');
+                    first.show(6);
+                    const word=[...CSS.highlights.get('studio-reading-active')][0].toString();
+                    const intact=before===front.innerHTML;
+                    first.clear();
+                    const cleared=!CSS.highlights.has('studio-reading-active');
+                    tail.hidden=false;
+                    const second=visibleSpeechHighlighter([front,tail],'Hello world.\\nNext line.');
+                    second.show(0,'Next line.');
+                    const tailWord=[...CSS.highlights.get('studio-reading-active')][0].toString();
+                    second.clear();
+                    return {word,intact,cleared,tailWord};
+                }""")
+                self.assertEqual(result,{'word':'world.','intact':True,'cleared':True,'tailWord':'Next'})
+            finally:
+                browser.close()
+
     def test_shadow_record_button_label_never_wraps_in_compact_dock(self):
         import re
         source=(ROOT/'static/index.html').read_text(encoding='utf-8')

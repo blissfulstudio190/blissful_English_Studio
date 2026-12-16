@@ -88,7 +88,7 @@ function refreshStudyDock(){
   const previous=floatingReader;if(typeof inlineStudyPanels!=='undefined'&&typeof activeInlineStudy!=='undefined'&&activeInlineStudy?.contains(previous)){inlineStudyPanels.get(activeInlineStudy)?.suspend();activeInlineStudy=null}undockReader(previous);
  }
  if(!candidates.length)studyDockSuppressed=false;
- if(!floatingReader&&!studyDockSuppressed&&page==='teacherReaderPage'&&!modal){const documentDock=candidates.find(d=>d.classList.contains('document-reader-dock'));if(documentDock)dockReader(documentDock);}
+ if(!floatingReader&&!studyDockSuppressed&&!modal){const defaultDock=page==='teacherReaderPage'?candidates.find(d=>d.classList.contains('document-reader-dock')):page==='studentJournalPage'?candidates.find(d=>d.closest('.diary-reading-section')):null;if(defaultDock)dockReader(defaultDock);}
  refreshStudyDockChooser();
 }
 function queueStudyDockRefresh(){if(!studyDockQueued){studyDockQueued=true;requestAnimationFrame(refreshStudyDock)}}
@@ -260,7 +260,7 @@ function visibleSpeechHighlighter(roots,sourceText){
   const start=partOffset+compact(value.slice(0,word.index)).length,end=start+compact(word[0]).length;
   const positions=[];let actual='';
   for(const root of roots){
-   if(!root?.isConnected||root.hidden)continue;
+   if(!root?.isConnected||root.hidden||root.closest('[hidden],.hidden'))continue;
    const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
    while(walker.nextNode()){
     const n=walker.currentNode;if(n.parentElement?.closest('[hidden],script,style,button,audio,video'))continue;
