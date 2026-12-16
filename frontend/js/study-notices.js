@@ -23,7 +23,7 @@ const StudioStudyNotices=(()=>{
    const actions=make('div','board-actions'),cancel=make('button','secondary','취소'),accept=make('button','primary',settings?'동의하기':p.action);cancel.type=accept.type='button';
    let agreed=false;cancel.onclick=()=>dialog.close();accept.onclick=()=>{if(current()){agreed=true;if(check.checked&&owner)remember(kind,owner)}dialog.close()};actions.append(cancel,accept);
    dialog.append(title,msg,label,actions);document.body.append(dialog);
-   dialog.addEventListener('close',()=>{dialog.remove();resolve(agreed&&current())},{once:true});dialog.showModal();
+   dialog.addEventListener('close',()=>{dialog.remove();resolve(agreed&&current())},{once:true});try{dialog.showModal()}catch{dialog.remove();resolve(false)}
   });
   pending.set(id,promise);
   promise.then(()=>pending.delete(id),()=>{pending.delete(id);dialog?.remove()});
