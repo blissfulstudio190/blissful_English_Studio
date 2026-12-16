@@ -61,8 +61,7 @@
   display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin:0 0 12px;padding:0;min-height:0;background:transparent;border:0;box-shadow:none
  }
  :is(#accountingPage,#extras,#teacherProfile,#teacherMessagesPage,#adminAllNotesPage,#adminMaterialsPage)>.teacher-page-heading :is(h1,h2),
- body.teacher-workspace :is(#extras,#teacherProfile,#teacherReaderPage)>.hero h1,
- body.studio-member-nav #passes .pass-purchase-heading:not(.payment-page-heading) h1{
+ body.teacher-workspace :is(#extras,#teacherProfile,#teacherReaderPage)>.hero h1{
   font-family:var(--studio-display-font,"Gowun Dodum","Noto Sans KR",sans-serif)!important;font-size:22px!important;font-weight:400!important;font-synthesis:none!important;line-height:1.35;letter-spacing:0;margin:0!important;color:var(--studio-ui-ink)
  }
  body.teacher-workspace :is(#extras,#teacherProfile,#teacherReaderPage)>.hero .eyebrow{display:none!important}
@@ -334,13 +333,17 @@
 /* Use the existing My Learning / My Profile title scale for both transaction tabs. */
 @media screen{
  main.wrap #student .booking-hero #bookingGreeting,
- main.wrap :is(#passes,#cart,#checkout) :is(.payment-page-heading,.pass-purchase-heading) h1,
+ main.wrap #passes .pass-purchase-heading h1,
+ main.wrap #cart .payment-page-heading h1,
+ main.wrap #checkout .payment-page-heading h1,
  main.wrap #myLessons>.hero #historyGreeting,
  main.wrap #profile .hero h1{font-size:36px!important}
 }
 @media screen and (max-width:700px){
  main.wrap #student .booking-hero #bookingGreeting,
- main.wrap :is(#passes,#cart,#checkout) :is(.payment-page-heading,.pass-purchase-heading) h1,
+ main.wrap #passes .pass-purchase-heading h1,
+ main.wrap #cart .payment-page-heading h1,
+ main.wrap #checkout .payment-page-heading h1,
  main.wrap #myLessons>.hero #historyGreeting,
  main.wrap #profile .hero h1{font-size:28px!important}
 }

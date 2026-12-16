@@ -663,8 +663,8 @@ class BrowserSignup(unittest.TestCase):
                             page.set_content(styles+header+'<main class="wrap">'+sections[name]+'</main>')
                             page.evaluate("""name=>{
                                 const id=name==='cart'?'cartItem':'orderItem';
-                                document.getElementById(id).innerHTML='<div class="checkout-line visual-pass-item visual-pass-item--50"><div class="visual-pass-heading"><h3>50분 영어회화 8회권</h3><b>₩360,000</b></div><div class="visual-pass-blocks">'+ '<div class="pass-block">50분</div>'.repeat(8)+'</div><div class="visual-pass-meta">수강권 8회 · 유효기간 10주</div></div>';
-                                document.querySelector(name==='cart'?'#cartTotal':'#orderTotal').textContent='₩360,000';
+                                document.getElementById(id).innerHTML='<div class="checkout-line visual-pass-item visual-pass-item--50"><div class="visual-pass-heading"><h3>50분 영어회화 8회권</h3><b>₩370,000</b></div><div class="visual-pass-blocks">'+ '<div class="pass-block">50분</div>'.repeat(8)+'</div><div class="visual-pass-meta">수강권 8회 · 유효기간 10주</div></div>';
+                                document.querySelector(name==='cart'?'#cartTotal':'#orderTotal').textContent='₩370,000';
                                 if(name==='checkout'){document.querySelector('#bankCheckout').classList.remove('hidden');document.querySelector('#cashReceiptFields').classList.remove('hidden');document.querySelector('#checkoutPay').textContent='주문 접수하기';document.querySelector('#checkoutPay').disabled=false;}
                                 else{document.querySelector('#cartBankGuide').classList.remove('hidden');}
                                 window.scrollTo(0,0);

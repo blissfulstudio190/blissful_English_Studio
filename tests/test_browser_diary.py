@@ -356,7 +356,7 @@ class BrowserDiary(unittest.TestCase):
                 page.set_content('<div id="toolbar"></div>')
                 learning=(ROOT/'frontend/js/learning-tools.js').read_text()
                 page.add_script_tag(content="""const make=(tag,cls='',txt='')=>{const el=document.createElement(tag);el.className=cls;el.textContent=txt;return el};let sought=null;""")
-                page.add_script_tag(content=learning[learning.index('function speechSkipControls('):learning.index('function createSelectableSpeech(')])
+                page.add_script_tag(content=learning[learning.index('function createStudyAudioSettings('):learning.index('function createSelectableSpeech(')])
                 page.evaluate("window.seekControl=diarySeekControl(document.querySelector('#toolbar'));window.skips=[];seekControl.bind({state:'playing',seek(n){sought=n},skip(n){skips.push(n)}})")
                 page.get_by_role('button',name='10초 뒤로').click()
                 page.get_by_role('button',name='10초 앞으로').click()
@@ -551,7 +551,7 @@ class BrowserDiary(unittest.TestCase):
                     Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{getUserMedia:async()=>({getTracks:()=>[{stop(){}}]})}});
                     window.MediaRecorder=class{constructor(){this.state='inactive';this.mimeType='audio/webm'}start(){this.state='recording'}stop(){this.state='inactive';this.ondataavailable({data:new Blob(['sample audio'])});this.onstop()}};
                 """)
-                page.add_script_tag(content=learning[learning.index('function speechSkipControls('):learning.index('function createSelectableSpeech(')])
+                page.add_script_tag(content=learning[learning.index('function createStudyAudioSettings('):learning.index('function createSelectableSpeech(')])
                 page.add_script_tag(content=learning[learning.index('let floatingReader=null;'):learning.index('function inlineAssessment(')])
                 page.add_script_tag(content=learning[learning.index('function confirmPronunciationTransfer('):learning.index('function openParallelReading(')])
                 page.add_script_tag(content=practice)
