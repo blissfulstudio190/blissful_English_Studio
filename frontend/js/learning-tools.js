@@ -2,7 +2,8 @@
 const learningDialog=$('#learningToolsDialog'), learningBody=$('#learningToolsBody');
 let activePractice=null,learningEpoch=0,learningMode='',speechReady=null;
 var inlineStudyPanels=new Map(),activeInlineStudy=null,inlineAssessmentOwner='',inlineAssessmentPromise=null;
-let floatingReader=null,floatingMini=null,miniTimer=null,miniPosition=null;
+let floatingReader=null;
+let floatingMini=null,miniTimer=null,miniPosition=null;
 const playbackDockPositions=new WeakMap();
 let studyDockQueued=false,studyDockSuppressed=false,studyDockOwner='',studyDockPage='',studyDockModal=null;
 const offeredStudyDocks=new WeakSet();
