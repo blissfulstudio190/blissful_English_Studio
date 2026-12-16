@@ -165,9 +165,21 @@ function acctPaymentRow(p,excluded=false){
  const row=acctRow(p.day+' · '+(p.kind==='refund'?'Refund':'Pass payment'),(p.name||'Student')+' · '+p.method+(p.adjusted?' · Adjusted':'')+(excluded?' · Excluded':''),fmt(p.amount));row.classList.add('acct-editable-row');
  if(p.adjusted){row.firstElementChild.append(make('p','tiny','Original: '+p.original_day+' · '+fmt(p.original_amount)));if(p.reason)row.firstElementChild.append(make('p','tiny',p.reason))}
  const actions=make('div','acct-entry-actions');
- if(!excluded)actions.append(button('Edit','secondary',()=>openAcctCorrection(p,'adjust_payment')),button('Delete entry','secondary acct-delete-entry',()=>openAcctCorrection(p,'exclude_payment')));
+ if(!excluded)actions.append(button('Edit','secondary',()=>openAcctCorrection(p,'adjust_payment')),acctDeletePaymentButton(p));
  else actions.append(button('Restore','secondary',()=>openAcctCorrection(p,'restore_payment')));
  row.append(actions);return row;
+}
+function acctDeletePaymentButton(p){
+ const b=button('Delete entry','secondary acct-delete-entry',async()=>{
+  if(!admin||student||local||b.disabled)return;
+  if(!confirm('Delete this transaction from Accounting? This is not a refund. Student payments, passes and original records will not change.'))return;
+  b.disabled=true;
+  try{await api('admin/accounting/entry',{action:'exclude_payment',id:p.id});}
+  catch(e){$('#accountingStatus').textContent=e.message||'Could not delete transaction.';b.disabled=false;return}
+  try{await loadAccounting();$('#accountingStatus').textContent='Transaction deleted.'}
+  catch(e){$('#accountingStatus').textContent='Transaction deleted. Refresh accounting to update the list.'}
+ });
+ return b;
 }
 function openAcctCorrection(p,action){
  if(!admin||student)return;acctCorrection={p,action};const f=$('#acctCorrectionForm');f.reset();f.elements.day.value=p.day;f.elements.day.max=acctToday();f.elements.amount.value=Math.abs(p.amount);f.elements.method.value=['Bank transfer','Card','Cash','Other'].includes(p.method)?p.method:'Other';
