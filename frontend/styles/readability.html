@@ -2,7 +2,7 @@
 /* Shared readability tokens. Screen-only; never alter receipt/certificate print layouts. */
 :root{
  --studio-ui-ink:#1f2937;--studio-ui-muted:#4b5563;--studio-ui-accent:#655087;
- --studio-ui-focus:#71559a;--studio-ui-control:38px;--studio-ui-body:15px;
+ --studio-ui-focus:#71559a;--studio-ui-control:38px;--studio-ui-body:15px;--studio-ui-caption:13px;
 }
 @media screen{
  /* Shared components use existing semantic classes so legacy feature code stays intact. */
@@ -252,7 +252,7 @@
 @media screen and (max-width:600px){
  main.wrap :is(#studentJournalPage,#sevenBeatitudes) .blessing-subnav{gap:6px!important;margin-bottom:10px!important}
  main.wrap :is(#studentJournalPage,#sevenBeatitudes) .blessing-subnav>button{font-size:12px!important;min-height:54px!important;padding:7px 4px!important}
- main.wrap :is(#studentJournalPage,#sevenBeatitudes) .blessing-subnav .blessing-archive-label{font-size:11px}
+ main.wrap :is(#studentJournalPage,#sevenBeatitudes) .blessing-subnav .blessing-archive-label{font-size:var(--studio-ui-caption);line-height:1.4}
 }
 </style>
 

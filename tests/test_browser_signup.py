@@ -167,7 +167,7 @@ class BrowserSignup(unittest.TestCase):
     def test_transaction_headers_share_transparent_layout(self):
         import re
         from studio_page import load_studio_page
-        styles=''.join(re.findall(r'<style(?:\\s[^>]*)?>[\\s\\S]*?</style>',load_studio_page()))
+        styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',load_studio_page()))
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:
