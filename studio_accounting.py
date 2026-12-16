@@ -213,6 +213,9 @@ def snapshot(c,start,end,current):
         pass_rows.append(dict(id=r['id'],name=r['student_name'] or 'Former student',duration=r['duration'],quantity=r['quantity'],remaining=r['remaining'],status=r['status'],source=r['source'],unbooked=rounded(remaining),reserved=rounded(r['reserved']),ended=rounded(r['earned']),expired=is_expired,expires_at=r['expires_at'],gap=rounded(gap)))
     entries=[dict(r) for r in c.execute("""SELECT id,kind,day,category,description,amount,vat,method,reference,fees,recurring,template_id,receipt_name,voided
       FROM accounting_entries WHERE day BETWEEN ? AND ? ORDER BY day DESC,created DESC""",(start,end))]
+    # Normalize historical provider-specific settlement labels without deleting evidence.
+    for e in entries:
+        if e['kind']=='settlement': e['category']='Bank settlement'
     active=[r for r in entries if r['voided'] is None]
     expenses=[r for r in active if r['kind']=='expense']; sales=[r for r in active if r['kind']=='sale']; settlements=[r for r in active if r['kind']=='settlement']
     manual_refunds=[r for r in active if r['kind']=='refund']
