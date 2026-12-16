@@ -297,17 +297,21 @@ function appendReceiptVat(el,amount){
   const line=make('div','receipt-line receipt-tax-line');line.append(make('span','',label),make('b','',fmt(value)));el.append(line);
  }
 }
+function initReceiptBody(el,title,amount,order=false){
+ el.replaceChildren();el.classList.remove('receipt-rendered');if(order)el.classList.remove('study-certificate');el.classList.add('compact-purchase-receipt');
+ const logo=make('img','receipt-wordmark receipt-site-banner');logo.src='/static/top-banner.webp';logo.alt='Blissful English Studio';logo.width=2048;logo.height=240;if(order)logo.loading='eager';
+ el.append(logo,make('h1','',title));
+ const total=make('div','receipt-line receipt-total');total.append(make('span','','총 결제금액'),make('b','',amount));el.append(total);
+}
+function appendReceiptField(el,label,value){const line=make('div','receipt-line');line.append(make('span','',label),make('b','',value));el.append(line)}
 function buildOrderReceipt(id,el){
  if(!student)return;let r=passOrders.find(o=>o.id===id);if(!r||!r.amount||!['demo','paid'].includes(r.status))return;
  let sample=r.status==='demo'||r.payment_live===0||(r.payment_live!==1&&(config.demo||config.test));
- el.replaceChildren();el.classList.remove('study-certificate','receipt-rendered');el.classList.add('compact-purchase-receipt');
- const logo=make('img','receipt-wordmark receipt-site-banner');logo.src='/static/top-banner.webp';logo.alt='Blissful English Studio';logo.width=2048;logo.height=240;logo.loading='eager';
- el.append(logo,make('h1','',sample?'테스트 영수증 — 실제 결제 없음':'영수증 · Payment Receipt'));
+ initReceiptBody(el,sample?'테스트 영수증 — 실제 결제 없음':'영수증 · Payment Receipt',sample?'₩0 (테스트)':fmt(r.amount),true);
  const business=Array.isArray(config.business)?config.business:[];
- const total=make('div','receipt-line receipt-total');total.append(make('span','','총 결제금액'),make('b','',sample?'₩0 (테스트)':fmt(r.amount)));el.append(total);
  appendReceiptVat(el,sample?0:r.amount);
  const fields=[[r.paid_at?'결제 확인일시':'주문일시',receiptOrderDate({created:r.paid_at||r.created})],['구매자',student.name],['구매 항목',Number(r.amount)===1?'1원 결제 테스트 수강권 ('+r.duration+'분 × '+r.quantity+'회 · 실제 수업 예약 불가)':'영어 수업 '+r.duration+'분 × '+r.quantity+'회'],['결제수단',receiptPaymentMethod(r)],['주문번호',receiptDisplayNumber(r)]];
- for(const [label,value] of fields){const line=make('div','receipt-line');line.append(make('span','',label),make('b','',value));el.append(line)}
+ for(const [label,value] of fields){appendReceiptField(el,label,value)}
  appendReceiptIssuer(el,business);
  el.append(make('p','receipt-notice',sample?'테스트용이며 결제 증빙으로 사용할 수 없습니다.':Number(r.amount)===1?'실제 1원 결제 확인용 · 실제 수업 예약 불가':'위 금액을 정히 영수하였습니다.'));
  return true
@@ -328,12 +332,10 @@ async function viewOrderReceipt(id){
 }
 function receiptFilename(order){const name=[student?.english_first_name,student?.english_last_name].filter(Boolean).join('').replace(/[^\p{L}\p{N}'-]/gu,'')||'Student';const stamp=Number(order?.paid_at||order?.created);let day=today();if(Number.isFinite(stamp)&&stamp>0){const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(stamp<1e12?stamp*1000:stamp)).map(x=>[x.type,x.value]));day=p.year+'-'+p.month+'-'+p.day;}return name+'-'+day+'-receipt.pdf';}
 function buildManualReceipt(r,el,preview=false){
- el.replaceChildren();el.classList.remove('receipt-rendered');el.classList.add('compact-purchase-receipt');
- const logo=make('img','receipt-wordmark receipt-site-banner');logo.src='/static/top-banner.webp';logo.alt='Blissful English Studio';logo.width=2048;logo.height=240;el.append(logo,make('h1','','영수증 · Payment Receipt'));
- const total=make('div','receipt-line receipt-total');total.append(make('span','','총 결제금액'),make('b','',fmt(r.amount)));el.append(total);
+ initReceiptBody(el,'영수증 · Payment Receipt',fmt(r.amount));
  appendReceiptVat(el,r.amount);
  const day=String(r.paid_on||'');
- for(const [label,value] of [['결제일',day],['구매자',r.buyer],['구매 항목',r.item],['결제수단',r.method],...(r.order_number?[['주문번호',r.order_number]]:[]),['영수증 번호',r.id||'발행 시 부여'],['발행일',r.issued_at?receiptOrderDate({created:r.issued_at}):'발행 시 확정']]){const line=make('div','receipt-line');line.append(make('span','',label),make('b','',value));el.append(line)}
+ for(const [label,value] of [['결제일',day],['구매자',r.buyer],['구매 항목',r.item],['결제수단',r.method],...(r.order_number?[['주문번호',r.order_number]]:[]),['영수증 번호',r.id||'발행 시 부여'],['발행일',r.issued_at?receiptOrderDate({created:r.issued_at}):'발행 시 확정']]){appendReceiptField(el,label,value)}
  let issuer=Array.isArray(config.business)?config.business:[];if(r.issuer){try{issuer=JSON.parse(r.issuer)}catch{}}
  for(const label of ['전화번호','사업장 주소','이메일']){if(!issuer.some(v=>v.label===label&&v.value)){const field=(config.business||[]).find(v=>v.label===label&&v.value);if(field)issuer=[...issuer.filter(v=>v.label!==label),field];}}
  appendReceiptIssuer(el,issuer);
