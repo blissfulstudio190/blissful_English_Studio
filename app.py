@@ -4009,17 +4009,24 @@ def site_notification_center():
                     c.execute('INSERT OR IGNORE INTO site_reminders VALUES(?,?,?,?,?)',(key,owner,subject,content,time.time()))
         rows=site_notice_rows(c,teacher,owner)
         if request.method=='POST':
-            ids=body().get('ids')
+            x=body(); ids=x.get('ids'); read=x.get('read',True)
             if not isinstance(ids,list) or len(ids)>100 or not all(isinstance(i,str) for i in ids): return error('Invalid notification IDs.')
+            if type(read) is not bool: return error('Invalid read status.')
+            if not read and not teacher: return error('Teacher access required.',403)
             wanted=set(ids)
             for r in rows:
-                if r['id'] not in wanted or r['read']: continue
-                if r['id'].startswith('qa:'):
-                    row=c.execute("SELECT * FROM studio_items WHERE id=? AND kind='note_question'",(r['id'][3:],)).fetchone()
+                if r['id'] not in wanted or r['read']==read: continue
+                key=r['id']
+                if key.startswith('qa:') or (not read and key.startswith('dm:')):
+                    kind='note_question' if key.startswith('qa:') else 'direct_message'
+                    row=c.execute("SELECT * FROM studio_items WHERE id=? AND kind=?",(key[3:],kind)).fetchone()
                     if row:
-                        payload=json.loads(row['payload']); payload['teacher_read' if teacher else 'student_read']=True
-                        studio_save(c,'note_question',row['owner'],payload,row['id'])
-                else: c.execute('INSERT OR IGNORE INTO site_notification_reads VALUES(?,?)',(owner,r['id']))
+                        payload=json.loads(row['payload']); payload['teacher_read' if teacher else 'student_read']=read
+                        c.execute("UPDATE studio_items SET payload=? WHERE id=? AND kind=? AND owner=?",(json.dumps(payload,ensure_ascii=False),row['id'],kind,row['owner']))
+                if not read:
+                    c.execute('DELETE FROM site_notification_reads WHERE owner=? AND event_key=?',(owner,key))
+                elif not key.startswith('qa:'):
+                    c.execute('INSERT OR IGNORE INTO site_notification_reads VALUES(?,?)',(owner,key))
             c.commit()
             rows=site_notice_rows(c,teacher,owner)
         return jsonify(items=rows,unread=sum(not r['read'] for r in rows))
