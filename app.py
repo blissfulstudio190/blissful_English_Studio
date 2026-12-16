@@ -3105,6 +3105,30 @@ def admin_accounting_entry():
             if action=='void':
                 ident=accounting.field(x,'id',100,True)
                 if c.execute('UPDATE accounting_entries SET voided=? WHERE id=? AND voided IS NULL',(current.timestamp(),ident)).rowcount!=1: return error('Entry not found.',404)
+            elif action in ('adjust_payment','exclude_payment','restore_payment'):
+                ident=accounting.field(x,'id',150,True)
+                report=accounting.snapshot(c,'0001-01-01','9999-12-31',current)
+                p=next((p for p in report['payments']+report['excluded_payments'] if p['id']==ident),None)
+                if not p: return error('Payment entry not found.',404)
+                reason=accounting.field(x,'reason',500,True)
+                if action=='adjust_payment':
+                    day=accounting.field(x,'day',10,True)
+                    if date.fromisoformat(day).isoformat()!=day or day>current.date().isoformat(): raise ValueError('Choose a valid date up to today.')
+                    amount=accounting.money(x.get('amount'),'amount',0)
+                    method=accounting.field(x,'method',40,True)
+                    if method not in accounting.METHODS: raise ValueError('Invalid payment method.')
+                else:
+                    day=p['day']; amount=abs(p['amount']); method=p['method']
+                c.execute("INSERT INTO accounting_payment_adjustments(payment_id,action,day,amount,method,reason,created) VALUES(?,?,?,?,?,?,?)",(ident,{'adjust_payment':'edit','exclude_payment':'exclude','restore_payment':'restore'}[action],day,amount,method,reason,current.timestamp()))
+            elif action=='edit_refund':
+                ident=accounting.field(x,'id',100,True)
+                prior=c.execute("SELECT * FROM accounting_entries WHERE id=? AND kind='refund' AND voided IS NULL",(ident,)).fetchone()
+                if not prior: return error('Refund entry not found.',404)
+                data=accounting.entry(dict(x,kind='refund'),current.date())
+                if not data['receipt'] and prior['receipt']:
+                    for k in ('receipt','receipt_name','receipt_type'): data[k]=prior[k]
+                c.execute("UPDATE accounting_entries SET voided=? WHERE id=?",(current.timestamp(),ident))
+                accounting.insert(c,'acct_'+secrets.token_hex(16),data,current.timestamp())
             elif action=='repeat':
                 ident=accounting.field(x,'id',100,True)
                 r=c.execute("SELECT * FROM accounting_entries WHERE id=? AND kind='expense' AND recurring=1 AND voided IS NULL",(ident,)).fetchone()
