@@ -2339,7 +2339,7 @@ body *::placeholder, body input::file-selector-button {
   font-weight: 400 !important;
   font-synthesis: none !important;
 }
-</style><script defer src="/static/studio-typography.js"></script></head><body><header><img src="/static/top-banner.webp" alt="Blissful English Studio"></header><main><div class="intro"><small>BLISSFUL ENGLISH STUDIO</small><h1>Express yourself in English.</h1><p>영어에 자신감을<br>억지로 배우는 영어가 아닌 재미있게 자신을 표현하는 영어.<br>일상 회화부터 비지니스 영어, 오픽, 토익스피킹 까지 자신의 목표에 맞춰 공부해 보세요.</p><p class="notice">정식 오픈 준비 중입니다. 현재 수업 안내와 가격을 확인할 수 있으며, 회원가입·예약·온라인 결제는 아직 공개되지 않았습니다.</p></div><section class="card"><h2>Lesson information · 수업 안내</h2><p>영등포구청역, 방배역 인근 성인 1:1 개인 영어회화. 대면 수업과 온라인 화상 영어회화(Google Meet)를 안내합니다.</p><p>일상 영어회화(English Conversation), 비즈니스 영어 및 비즈니스 회화(Business English), OPIc(오픽), TOEIC Speaking(토익스피킹·토스·토쓰), 영어 원서 읽기 등 개인의 목표에 맞춘 수업입니다.</p><p><a href="/public/about">Karen 강사 소개 및 수업 안내</a></p><p>소그룹 영어회화는 운영 여부를 문의해 주세요.</p><p>수업 장소 및 방식: %%LOCATION%%</p><p>대면 수업 장소는 예약 시 선택할 수 있습니다. 2026년 12월 15일부터 2027년 1월 31일까지는 영등포에서만 대면 수업을 진행합니다. Google Meet 온라인 1:1 수업은 모든 운영시간에 선택할 수 있습니다.</p><p>수업 시간 · 월·화·목 12:00–22:00 · 수·금 14:00–22:00 · 토·일 11:00–22:00</p><p>영등포·방배 대면 수업은 요일별 제한 없이 예약 가능 (2026년 12월 15일~2027년 1월 31일 특별 일정 제외) / 모든 운영일 온라인 가능</p></section><section class="card"><h2>Lesson passes · 수강권 안내</h2><table><thead><tr><th>수업 시간</th><th>4회권</th><th>8회권</th><th>유효기간</th></tr></thead><tbody>%%ROWS%%</tbody></table><div class="trial"><b>50분 체험 수업 · 24,000원</b> — 계정당 1회, 유효기간 3주</div><p><small>모든 금액은 VAT 포함이며 유효기간은 결제 완료일부터 계산합니다.</small></p></section><section class="card"><h2>Booking policy · 예약 안내</h2><p>수업 시작 5시간 전까지 예약, 48시간 전까지 예약 변경이 가능합니다. 48시간 이상 남은 시점에 취소하면 수강권 1회, 48시간 미만 남은 시점에 수업 시작 전 취소하면 25분 수강권은 반환되지 않고, 그 외 수강권은 0.5회가 반환됩니다. No show 또는 수업 시작 이후 취소 시 모든 수강권은 반환되지 않습니다. 관련 법령에 따른 환불 권리는 별도로 적용됩니다.</p><div class="refund-summary"><h2>서비스 이용기간 및 환불·교환 규정</h2><p><b>서비스 이용기간:</b> 결제 완료일부터 정규 4회권 6주, 정규 8회권 10주, 50분 체험 수강권 3주. 유효기간 내 수업 완료. 실물 배송 없음.</p><p><b>환불 기준:</b> 미사용 수강권 전액 환불. 사용 후 실제 결제금액에서 사용분(실제 결제금액 ÷ 구매 횟수 × 사용 횟수)을 차감한 잔액 환불. 별도 위약금 없음. 관련 법령상 더 유리한 환불 기준 우선 적용.</p><p><b>교환:</b> 실물 교환 해당 없음. 미사용 수강권 환불 후 재구매 가능. 변경·환불은 하단 전화번호 또는 이메일로 문의해 주세요.</p><p><b>예약 취소:</b> 시작 48시간 전까지 1회 반환, 시작 전 48시간 미만은 25분 수강권 반환 없음, 그 외 0.5회 반환, 시작 이후·No show 반환 없음. 계약 해지 환불과 별개입니다.</p></div><nav><a href="/review-policy/terms">이용약관</a><a href="/review-policy/privacy">개인정보 처리방침</a><a href="/review-policy/refund">환불규정</a></nav></section></main><footer><h2>Business information · 사업자 정보</h2><dl>%%DETAILS%%</dl><small>Blissful English Studio</small></footer></body></html>'''
+</style><script defer src="/static/studio-typography.js"></script></head><body><header><img src="/static/top-banner.webp" alt="Blissful English Studio"></header><main><div class="intro"><small>BLISSFUL ENGLISH STUDIO</small><h1>Express yourself in English.</h1><p>영어에 자신감을<br>억지로 배우는 영어가 아닌 재미있게 자신을 표현하는 영어.<br>일상 회화부터 비지니스 영어, 오픽, 토익스피킹 까지 자신의 목표에 맞춰 공부해 보세요.</p><p class="notice">정식 오픈 준비 중입니다. 현재 수업 안내와 가격을 확인할 수 있으며, 회원가입·예약·온라인 결제는 아직 공개되지 않았습니다.</p></div><section class="card"><h2>Lesson information · 수업 안내</h2><p>영등포구청역, 방배역 인근 성인 1:1 개인 영어회화. 대면 수업과 온라인 화상 영어회화(Google Meet)를 안내합니다.</p><p>일상 영어회화(English Conversation), 비즈니스 영어 및 비즈니스 회화(Business English), OPIc(오픽), TOEIC Speaking(토익스피킹·토스·토쓰), 영어 원서 읽기 등 개인의 목표에 맞춘 수업입니다.</p><p><a href="/public/about">Karen 강사 소개 및 수업 안내</a></p><p>소그룹 영어회화는 운영 여부를 문의해 주세요.</p><p>수업 장소 및 방식: %%LOCATION%%</p><p>대면 수업 장소는 예약 시 선택할 수 있습니다. 2026년 12월 15일부터 2027년 1월 31일까지는 영등포에서만 대면 수업을 진행합니다. Google Meet 온라인 1:1 수업은 모든 운영시간에 선택할 수 있습니다.</p><p>수업 시간 · 월·화·목 12:00–22:00 · 수·금 14:00–22:00 · 토·일 11:00–22:00 (2026년 12월까지)</p><p>2027년 1월부터 수업 시간 (KST) · 월–금 12:00–22:00 · 토–일 11:00–20:00</p><p>영등포·방배 대면 수업은 요일별 제한 없이 예약 가능 (2026년 12월 15일~2027년 1월 31일 특별 일정 제외) / 모든 운영일 온라인 가능</p></section><section class="card"><h2>Lesson passes · 수강권 안내</h2><table><thead><tr><th>수업 시간</th><th>4회권</th><th>8회권</th><th>유효기간</th></tr></thead><tbody>%%ROWS%%</tbody></table><div class="trial"><b>50분 체험 수업 · 24,000원</b> — 계정당 1회, 유효기간 3주</div><p><small>모든 금액은 VAT 포함이며 유효기간은 결제 완료일부터 계산합니다.</small></p></section><section class="card"><h2>Booking policy · 예약 안내</h2><p>수업 시작 5시간 전까지 예약, 48시간 전까지 예약 변경이 가능합니다. 48시간 이상 남은 시점에 취소하면 수강권 1회, 48시간 미만 남은 시점에 수업 시작 전 취소하면 25분 수강권은 반환되지 않고, 그 외 수강권은 0.5회가 반환됩니다. No show 또는 수업 시작 이후 취소 시 모든 수강권은 반환되지 않습니다. 관련 법령에 따른 환불 권리는 별도로 적용됩니다.</p><div class="refund-summary"><h2>서비스 이용기간 및 환불·교환 규정</h2><p><b>서비스 이용기간:</b> 결제 완료일부터 정규 4회권 6주, 정규 8회권 10주, 50분 체험 수강권 3주. 유효기간 내 수업 완료. 실물 배송 없음.</p><p><b>환불 기준:</b> 미사용 수강권 전액 환불. 사용 후 실제 결제금액에서 사용분(실제 결제금액 ÷ 구매 횟수 × 사용 횟수)을 차감한 잔액 환불. 별도 위약금 없음. 관련 법령상 더 유리한 환불 기준 우선 적용.</p><p><b>교환:</b> 실물 교환 해당 없음. 미사용 수강권 환불 후 재구매 가능. 변경·환불은 하단 전화번호 또는 이메일로 문의해 주세요.</p><p><b>예약 취소:</b> 시작 48시간 전까지 1회 반환, 시작 전 48시간 미만은 25분 수강권 반환 없음, 그 외 0.5회 반환, 시작 이후·No show 반환 없음. 계약 해지 환불과 별개입니다.</p></div><nav><a href="/review-policy/terms">이용약관</a><a href="/review-policy/privacy">개인정보 처리방침</a><a href="/review-policy/refund">환불규정</a></nav></section></main><footer><h2>Business information · 사업자 정보</h2><dl>%%DETAILS%%</dl><small>Blissful English Studio</small></footer></body></html>'''
 
 @app.get('/api/config')
 def config():
@@ -2476,7 +2476,7 @@ def admin_issue_manual_receipt():
                 ident=prior['id']
             else:
                 ident='MR-'+now().strftime('%Y%m%d')+'-'+secrets.token_hex(6).upper()
-                issuer=json.dumps([r for r in public_business_details() if r['label'] in ('상호명','사업자등록번호')],ensure_ascii=False)
+                issuer=json.dumps([r for r in public_business_details() if r['label'] in ('상호명','사업자등록번호','전화번호','사업장 주소','이메일')]+[{'label':'카카오톡','value':'blissful_English'},{'label':'인스타그램','value':'@blissful_studio_190'}],ensure_ascii=False)
                 c.execute('INSERT INTO manual_payment_receipts(id,student_id,buyer,paid_on,item,amount,method,issued_at,issuer,request_id) VALUES(?,?,?,?,?,?,?,?,?,?)',(ident,owner,buyer.strip(),paid,item.strip(),amount,method,time.time(),issuer,request_id))
             c.commit()
             return jsonify(ok=True,id=ident,receipts=manual_receipt_rows(c,owner,True))
@@ -3140,7 +3140,7 @@ def admin_accounting_entry():
                 report=accounting.snapshot(c,'0001-01-01','9999-12-31',current)
                 p=next((p for p in report['payments']+report['excluded_payments'] if p['id']==ident),None)
                 if not p: return error('Payment entry not found.',404)
-                reason=accounting.field(x,'reason',500,True)
+                reason=accounting.field(x,'reason',500,False) or 'Teacher accounting adjustment'
                 if action=='adjust_payment':
                     day=accounting.field(x,'day',10,True)
                     if date.fromisoformat(day).isoformat()!=day or day>current.date().isoformat(): raise ValueError('Choose a valid date up to today.')
@@ -3332,9 +3332,9 @@ def admin_bank_transfer():
 def admin_pass_expiry():
     if not auth(): return error('Teacher login required.',403)
     try:
-        x=body(); ident=x.get('id'); value=x.get('expires_on'); reason=x.get('reason')
-        if not isinstance(ident,str) or not ident or len(ident)>200 or not isinstance(value,str) or len(value)!=10 or not isinstance(reason,str) or not 1<=len(reason.strip())<=200:
-            return error('만료일과 변경 사유를 확인해 주세요.')
+        x=body(); ident=x.get('id'); value=x.get('expires_on'); reason=x.get('reason','')
+        if not isinstance(ident,str) or not ident or len(ident)>200 or not isinstance(value,str) or len(value)!=10 or not isinstance(reason,str) or len(reason.strip())>200:
+            return error('만료일을 확인해 주세요.')
         day=date.fromisoformat(value)
         if day.isoformat()!=value: return error('만료일 형식을 확인해 주세요.')
         new_expiry=datetime(day.year,day.month,day.day,23,59,59,tzinfo=KST).timestamp()
@@ -3353,7 +3353,7 @@ def admin_pass_expiry():
                     return error('이 수강권에 연결된 예정·진행 중 수업보다 이전으로 변경할 수 없습니다.',409)
             if order['expires_at']!=new_expiry:
                 c.execute('UPDATE pass_orders SET expires_at=? WHERE id=?',(new_expiry,ident))
-                c.execute('INSERT INTO pass_expiry_events(order_id,old_expiry,new_expiry,reason,created) VALUES(?,?,?,?,?)',(ident,order['expires_at'],new_expiry,reason.strip(),time.time()))
+                c.execute('INSERT INTO pass_expiry_events(order_id,old_expiry,new_expiry,reason,created) VALUES(?,?,?,?,?)',(ident,order['expires_at'],new_expiry,reason.strip() or 'Teacher expiry adjustment',time.time()))
             c.commit()
         return jsonify(ok=True,expires_at=new_expiry)
     except (ValueError,TypeError,OverflowError,OSError): return error('만료일 또는 수강권 정보를 확인해 주세요.')
@@ -3363,7 +3363,8 @@ def admin_pass_refund():
     if not auth(): return error('Teacher login required.',403)
     try:
         x=body(); ident=x.get('id'); action=x.get('action'); reason=str(x.get('reason','')).strip()
-        if action not in ('hold','complete','release','revoke') or not isinstance(ident,str) or not 1<=len(reason)<=200: return error('처리 사유를 입력해 주세요.')
+        if action not in ('hold','complete','release','revoke') or not isinstance(ident,str) or len(reason)>200: return error('처리 정보를 확인해 주세요.')
+        reason=reason or 'Teacher '+action
         with db() as c:
             c.execute('BEGIN IMMEDIATE')
             r=c.execute('SELECT * FROM pass_orders WHERE id=?',(ident,)).fetchone()
@@ -3373,11 +3374,11 @@ def admin_pass_refund():
                 if prior not in ('paid','demo'): return error('이미 처리되었거나 결제 상태가 확정되지 않은 수강권입니다.',409)
                 if pass_has_active_booking(c,r): return error('이 수강권에 연결된 예정·진행 중 예약을 먼저 정리해 주세요.',409)
                 if action=='hold':
-                    if r['amount']<=0: return error('무상 수강권은 회수 기능을 사용해 주세요.',409)
+                    if r['amount']<=0: return error('결제금액이 기록되지 않은 수강권은 회수 기능을 사용해 주세요. 실제 수납 금액의 환불은 별도로 처리해 주세요.',409)
                     if prior=='paid' and not r['paymentKey'] and not (r['payment_method']=='bank' and r['bank_reference']): return error('원 결제 정보를 먼저 확인해 주세요.',409)
                     status='refund_pending'
                 else:
-                    if r['amount']!=0 or remaining<=0: return error('미사용 무상 수강권만 회수할 수 있습니다.',409)
+                    if r['amount']!=0 or remaining<=0: return error('결제금액이 기록되지 않은 미사용 수강권만 이 기능으로 회수할 수 있습니다.',409)
                     status='revoked'
             else:
                 if prior!='refund_pending': return error('환불 처리 중인 주문만 처리할 수 있습니다.',409)
@@ -4446,7 +4447,7 @@ def studio_action():
                 status='paid' if real_pass_mode() else 'demo'; invited=bool(c.execute('SELECT 1 FROM student_invitations WHERE student_id=? AND activated_at IS NULL',(owner,)).fetchone()); alloc=[] if invited else debit_pass(c,owner,n,status,lesson_end(d,s,n))
                 c.execute('INSERT INTO bookings(id,date,start,end,duration,amount,name,email,phone,focus,status,created,student_id,pass_order,pass_allocations,lesson_mode,lesson_location) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',('lesson_'+secrets.token_hex(16),str(d),s,hm(t+n),n,0,target['name'],target['email'],target['phone'],'Teacher booking',status,time.time(),owner,alloc[0][0] if alloc else None,json.dumps(alloc),checked_lesson_mode(x.get('lesson_mode','in_person')),lesson_location(d,x.get('lesson_mode','in_person'),x.get('lesson_location'))))
             elif act=='adjust' and teacher:
-                n=int(x.get('duration',0)); q=int(x.get('delta',0)); reason=studio_text(x,'reason',200)
+                n=int(x.get('duration',0)); q=int(x.get('delta',0)); reason=studio_text(x,'reason',200,required=False) or 'Teacher pass adjustment'
                 if n not in PRICES or q==0 or abs(q)>100: raise ValueError('Invalid adjustment.')
                 if q>0: studio_grant(c,owner,n,q,reason)
                 else:
