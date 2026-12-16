@@ -290,7 +290,7 @@ function openReadAloud(title,text,inlineParent=null,richSource=null,options={}){
 function readAloudButton(title,text){if(qaIdentity()==='teacher'){const wrap=make('div','teacher-direct-read');openReadAloud(title,text,wrap,null,{float:true});wrap.querySelector('.read-aloud-passage')?.classList.add('hidden');return wrap}return button('▶ 읽어주기','secondary',()=>openReadAloud(title,text))}
 
 function startRecordingClock(status){const started=performance.now();const update=()=>{const s=Math.min(30,Math.floor((performance.now()-started)/1000));status.textContent='녹음 중 · 00:'+String(s).padStart(2,'0')+' / 00:30';};update();return setInterval(update,200);}
-function paintRecordButton(b,recording=false,again=false){b.classList.add('practice-record');b.dataset.recording=recording?'true':'false';b.textContent=recording?'녹음 종료':again?'다시 녹음':'녹음';b.setAttribute('aria-label',b.textContent);b.title=b.textContent;}
+function paintRecordButton(b,recording=false,again=false){b.classList.add('practice-record');b.dataset.recording=recording?'true':'false';const label=recording?'녹음 종료':again?'다시 녹음':'녹음';b.replaceChildren(make('span','practice-record-label',label));b.setAttribute('aria-label',label);b.title=label;}
 function pronunciationBand(n){if(typeof n!=='number'||!Number.isFinite(n))return null;return n>=95?0:n>=85?1:n>=75?2:n>=60?3:n>=40?4:5;}
 const pronunciationComments=[
  ['Excellent!','매우 자연스러운 발음이에요.','말의 흐름이 매우 자연스러워요.','원문을 매우 충실하게 읽었어요.'],
