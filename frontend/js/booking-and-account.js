@@ -280,6 +280,14 @@ function receiptDisplayNumber(order){if(order.display_number)return order.displa
 function receiptPaymentMethod(r){if(r.payment_method==='bank')return '계좌이체';const method=String(r.payment_detail||'').trim();return ({Card:'카드결제','Bank transfer':'계좌이체','Virtual account':'가상계좌','Mobile phone':'휴대폰결제','Easy pay':'간편결제',카드:'카드결제',계좌이체:'계좌이체',가상계좌:'가상계좌',휴대폰:'휴대폰결제',간편결제:'간편결제'})[method]||(method&&method!=='Unknown'?method:'결제수단 기록 없음');}
 // Listed lesson prices are VAT-inclusive. Round the supply value to whole won
 // and derive tax as the remainder so the two lines always sum to payment.
+function appendReceiptIssuer(el,issuer){
+ const contacts=[{label:'카카오톡',value:'blissful_English'},{label:'인스타그램',value:'@blissful_studio_190'}];
+ const entries=[...issuer,...contacts.filter(c=>!issuer.some(v=>v.label===c.label&&v.value))];
+ for(const group of [['상호명','사업자등록번호'],['사업장 주소'],['전화번호','이메일'],['카카오톡','인스타그램']]){
+  const line=group.map(label=>entries.find(v=>v.label===label&&v.value)).filter(Boolean).map(v=>v.label+' '+v.value).join(' · ');
+  if(line)el.append(make('p','receipt-issuer',line));
+ }
+}
 function appendReceiptVat(el,amount){
  const total=Number(amount);
  if(!Number.isSafeInteger(total)||total<0)return;
@@ -299,8 +307,7 @@ function buildOrderReceipt(id,el){
  appendReceiptVat(el,sample?0:r.amount);
  const fields=[[r.paid_at?'결제 확인일시':'주문일시',receiptOrderDate({created:r.paid_at||r.created})],['구매자',student.name],['구매 항목',Number(r.amount)===1?'1원 결제 테스트 수강권 ('+r.duration+'분 × '+r.quantity+'회 · 실제 수업 예약 불가)':'영어 수업 '+r.duration+'분 × '+r.quantity+'회'],['결제수단',receiptPaymentMethod(r)],['주문번호',receiptDisplayNumber(r)]];
  for(const [label,value] of fields){const line=make('div','receipt-line');line.append(make('span','',label),make('b','',value));el.append(line)}
- const identity=business.filter(item=>['상호명','사업자등록번호','전화번호','사업장 주소'].includes(item.label)&&item.value).map(item=>item.label+' '+item.value);
- if(identity.length)el.append(make('p','receipt-issuer',identity.join(' · ')));
+ appendReceiptIssuer(el,business);
  el.append(make('p','receipt-notice',sample?'테스트용이며 결제 증빙으로 사용할 수 없습니다.':Number(r.amount)===1?'실제 1원 결제 확인용 · 실제 수업 예약 불가':'위 금액을 정히 영수하였습니다.'));
  return true
 }
@@ -325,9 +332,8 @@ function buildManualReceipt(r,el,preview=false){
  const day=String(r.paid_on||'');
  for(const [label,value] of [['결제일',day],['구매자',r.buyer],['구매 항목',r.item],['결제수단',r.method],['영수증 번호',r.id||'발행 시 부여'],['발행일',r.issued_at?receiptOrderDate({created:r.issued_at}):'발행 시 확정']]){const line=make('div','receipt-line');line.append(make('span','',label),make('b','',value));el.append(line)}
  let issuer=Array.isArray(config.business)?config.business:[];if(r.issuer){try{issuer=JSON.parse(r.issuer)}catch{}}
- for(const label of ['전화번호','사업장 주소']){if(!issuer.some(v=>v.label===label&&v.value)){const field=(config.business||[]).find(v=>v.label===label&&v.value);if(field)issuer=[...issuer.filter(v=>v.label!==label),field];}}
- const identity=issuer.filter(v=>['상호명','사업자등록번호','전화번호','사업장 주소'].includes(v.label)&&v.value).map(v=>v.label+' '+v.value);
- if(identity.length)el.append(make('p','receipt-issuer',identity.join(' · ')));
+ for(const label of ['전화번호','사업장 주소','이메일']){if(!issuer.some(v=>v.label===label&&v.value)){const field=(config.business||[]).find(v=>v.label===label&&v.value);if(field)issuer=[...issuer.filter(v=>v.label!==label),field];}}
+ appendReceiptIssuer(el,issuer);
  el.append(make('p','receipt-notice',preview?'미리보기 · 아직 발행되지 않았습니다.':'위 금액을 정히 영수하였습니다.'));
 }
 async function downloadManualReceipt(r,el,identity){
