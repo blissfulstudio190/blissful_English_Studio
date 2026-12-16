@@ -195,7 +195,12 @@ class StudioStructure(unittest.TestCase):
         self.assertIn("await el.querySelector('.receipt-wordmark').decode()",page)
         self.assertNotIn('id="receiptEvidenceHelp"',page)
         self.assertIn("r.payment_live===0",receipt)
-        self.assertIn("현금영수증 발급 (홈택스)",page)
+        self.assertIn("현금영수증 수동 발행",page)
+        self.assertIn("()=>openAdminCashReceipt(r)",page)
+        self.assertIn("홈택스 등 외부 발급 내역 등록",page)
+        self.assertIn("https://www.hometax.go.kr/",page)
+        self.assertIn("api('admin/cash-receipt'",page)
+        self.assertIn("Number(r.payment_live)===1&&(!r.cash_receipt||r.cash_receipt.status==='skipped')",page)
 
     def test_compact_admin_workspace(self):
         page = load_studio_page()
