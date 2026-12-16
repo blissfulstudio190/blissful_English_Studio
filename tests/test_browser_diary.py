@@ -560,6 +560,34 @@ class BrowserDiary(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_learning_notices_are_optional_and_account_scoped(self):
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                page=browser.new_page()
+                page.set_content('<main></main>')
+                page.add_script_tag(content="""
+                    const consentStorage=new Map();
+                    Object.defineProperty(window,'localStorage',{configurable:true,value:{getItem:key=>consentStorage.get(key)??null,setItem:(key,value)=>consentStorage.set(key,value),removeItem:key=>consentStorage.delete(key)}});
+                """)
+                page.add_script_tag(content=(ROOT/'frontend/js/study-notices.js').read_text(encoding='utf-8'))
+                for kind in ('listening','shadowing','correction'):
+                    page.evaluate("(kind)=>{window.result=StudioStudyNotices.request(kind,{owner:'student:alice',settings:true})}",kind)
+                    expect(page.locator('dialog')).to_be_visible()
+                    page.get_by_role('button',name='취소').click()
+                    self.assertFalse(page.evaluate('async()=>await result'))
+                    self.assertFalse(page.evaluate("(kind)=>StudioStudyNotices.remembered(kind,'student:alice')",kind))
+                    page.evaluate("(kind)=>{window.result=StudioStudyNotices.request(kind,{owner:'student:alice',settings:true})}",kind)
+                    page.get_by_role('checkbox',name='앞으로 표시하지 않기 (이 브라우저)').check()
+                    page.get_by_role('button',name='동의하기').click()
+                    self.assertTrue(page.evaluate('async()=>await result'))
+                    self.assertTrue(page.evaluate("(kind)=>StudioStudyNotices.request(kind,{owner:'student:alice'})",kind))
+                    self.assertFalse(page.evaluate("(kind)=>StudioStudyNotices.remembered(kind,'student:bob')",kind))
+                    self.assertTrue(page.evaluate("(kind)=>StudioStudyNotices.clear(kind,'student:alice')",kind))
+                    self.assertFalse(page.evaluate("(kind)=>StudioStudyNotices.remembered(kind,'student:alice')",kind))
+            finally:
+                browser.close()
+
     def test_feedback_available_when_readiness_check_fails(self):
         learning=(ROOT/'frontend/js/learning-tools.js').read_text()
         practice=learning[learning.index('function openPractice('):learning.index('\nlet studentMaterialEpoch')]
@@ -593,7 +621,8 @@ class BrowserDiary(unittest.TestCase):
                 """)
                 page.add_script_tag(content=learning[learning.index('function createStudyAudioSettings('):learning.index('function createSelectableSpeech(')])
                 page.add_script_tag(content=learning[learning.index('let floatingReader=null;'):learning.index('function inlineAssessment(')])
-                page.add_script_tag(content=learning[learning.index('function confirmPronunciationTransfer('):learning.index('function openParallelReading(')])
+                page.add_script_tag(content="async function confirmPronunciationTransfer(){return true}")
+                page.add_script_tag(content=learning[learning.index('function confirmPronunciationTransfer('):learning.index('function openParallelReading(')].split('\n',1)[1])
                 page.add_script_tag(content=practice)
                 page.evaluate("openPractice('My Journal','Hello world.',[],false,true,document.querySelector('#study'),null,true,'2026-12-15')")
                 feedback=page.get_by_role('button',name='발음 피드백',exact=True)
