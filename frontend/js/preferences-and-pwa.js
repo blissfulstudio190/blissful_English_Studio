@@ -29,6 +29,6 @@ $('#mobileNav').addEventListener('click',e=>{const b=e.target.closest('button[da
 window.addEventListener('appinstalled',()=>{$('#installApp').hidden=true;$('#installHint').classList.add('hidden')});
 $('#installApp').onclick=()=>{const hint=$('#installHint');hint.textContent=local?'실제 웹사이트를 브라우저에서 열어 주세요.':'휴대폰 브라우저의 메뉴(⋮) 또는 공유 버튼에서 ‘홈 화면에 추가’를 선택해 주세요.';hint.classList.toggle('hidden');};
 window.addEventListener('pageshow',e=>{if(!local&&e.persisted)location.reload()});
-function setupStudioPwa(){if(publicPage?.review||local||config.review||location.pathname.startsWith('/review')||location.pathname==='/studio')return;if('serviceWorker' in navigator&&window.isSecureContext)navigator.serviceWorker.register('/service-worker.js',{scope:'/'}).catch(()=>{});}
+function setupStudioPwa(){if(window.studioStudentPreview||publicPage?.review||local||config.review||location.pathname.startsWith('/review')||location.pathname==='/studio')return;if('serviceWorker' in navigator&&window.isSecureContext)navigator.serviceWorker.register('/service-worker.js',{scope:'/'}).catch(()=>{});}
 
 

@@ -87,3 +87,16 @@ class AccountingTest(unittest.TestCase):
         self.assertEqual([v['version'] for v in history],[2,1])
         self.assertEqual(history[0]['snapshot']['totals']['expenses'],10000)
         self.assertEqual(history[1]['snapshot']['totals']['expenses'],0)
+
+    def test_student_manual_receipts_are_single_ledger_entries(self):
+        data=a.entry(dict(kind='sale',day='2026-12-01',description='External tuition payment',amount=48000,method='Cash',student_id='s'),self.now.date())
+        a.insert(self.c,'linked',data,self.now.timestamp())
+        self.assertEqual(a.student_manual_entries(self.c,'s')[0]['amount'],48000)
+        self.assertEqual(a.student_manual_entries(self.c,'another'),[])
+        report=a.snapshot(self.c,'2026-12-01','2026-12-31',self.now)
+        self.assertEqual(report['totals']['manual_sales'],48000)
+        self.assertEqual(report['entries'][0]['student_id'],'s')
+        self.c.execute("UPDATE accounting_entries SET voided=? WHERE id='linked'",(self.now.timestamp(),))
+        self.assertEqual(a.student_manual_entries(self.c,'s'),[])
+        self.assertEqual(len(a.student_manual_entries(self.c,'s',True)),1)
+        self.assertEqual(a.snapshot(self.c,'2026-12-01','2026-12-31',self.now)['totals']['manual_sales'],0)

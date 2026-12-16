@@ -351,6 +351,30 @@ class DiaryTests(unittest.TestCase):
         self.assertEqual(self.post('bob',action='delete').status_code,200)
         self.assertEqual(self.client.get(feed,headers={'X-Test-Member':'alice'}).json['items'],[])
 
+    def test_teacher_diary_public_and_private(self):
+        path='/api/student/diary'
+        feed='/api/diary/community'
+        headers={'X-Test-Teacher':'1'}
+        saved=self.client.post(path,json={'action':'save','original':'Teacher private draft'},headers=headers)
+        self.assertEqual(saved.status_code,200)
+        self.assertEqual(self.client.get(feed).json['items'],[])
+        self.assertEqual(self.get('alice').json['items'],[])
+        publish={'action':'publish','visibility':'public','updated':saved.json['item']['updated']}
+        self.assertEqual(self.client.post(path,json=publish,headers=headers).status_code,403)
+        self.assertEqual(self.client.post(path,json=dict(publish,share_consent=True),headers=headers).status_code,200)
+        item=self.client.get(feed).json['items'][0]
+        self.assertEqual(item['display_name'],'Blissful')
+        self.assertEqual(item['corrected'],'Teacher private draft')
+        comments='/api/diary/community/comments'
+        data={'post':item['post_key'],'action':'add','text':'Welcome!'}
+        result=self.client.post(comments,json=data,headers=headers)
+        self.assertEqual(result.status_code,200)
+        self.assertEqual(result.json['comments'][0]['display_name'],'Blissful')
+        self.assertEqual(self.client.post(comments,json=dict(data,text='Thank you!'),headers={'X-Test-Member':'alice'}).status_code,200)
+        self.assertEqual(self.client.post(path,json={'action':'publish','visibility':'private'},headers=headers).status_code,200)
+        self.assertEqual(self.client.get(feed).json['items'],[])
+        self.assertEqual(self.client.get(comments+'?post='+item['post_key']).status_code,404)
+
     def test_shared_diary_name_collision_rules(self):
         with self.db() as c:
             c.execute("UPDATE students SET english_first_name='Emma',english_last_name='Kim' WHERE id='alice'")

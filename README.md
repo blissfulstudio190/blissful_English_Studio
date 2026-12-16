@@ -3,6 +3,14 @@ The missing homepage sign-in element no longer stops initialization. For standal
 
 # Blissful English Studio — lesson booking starter
 
+## Development conventions
+- Reuse existing UI components, CSS tokens, API transport, authorization, validators and database tables before adding alternatives. Search existing implementations first.
+- Keep student and teacher versions on the same component and workflow whenever possible; express differences through role checks or configuration, not duplicated pages or handlers. Keep server-side ownership and authorization authoritative.
+- Consolidate duplicate helpers, event handlers and conflicting style overrides in the code being changed. Remove superseded code only after checking callers and tests; avoid unrelated large rewrites.
+- Keep a single source of truth for identity, status, prices, dates and business rules. Preserve historical records and use compatible migrations, not parallel stores.
+- Prefer modifying existing functions and styles over adding one-off patches. Preserve necessary confirmation for destructive, financial, privacy and external-publishing actions; avoid redundant confirmations for routine teacher edits.
+- Add or update regression tests for shared paths and role-specific permissions; verify existing student and teacher flows before merging. Never claim unrun tests passed.
+
 ## Preview
 Download and open `static/index.html` in a modern browser. Choose Create account, enter fictional contact details and a unique test password (at least 8 characters). Buy a demo 4- or 8-lesson bundle, book a lesson with one pass, and open My lessons to reschedule or cancel. The teacher login is hidden whenever a student is signed in. Teacher login uses the newly requested preview password supplied in the conversation. No money is collected. Browser storage is local, inspectable, and not secure; do not use real student information or share this teacher preview with students. Clear browser site data to remove preview records.
 

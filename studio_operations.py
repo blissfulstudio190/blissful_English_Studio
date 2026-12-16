@@ -134,6 +134,10 @@ def health_diagnostics(c, current, *, latest_backup, backup_configured,
     add('backup','Daily backup','warning' if not backup_configured else 'critical' if age is None or age>36*3600 else 'ok',
         'Automatic backup not configured' if not backup_configured else 'No daily backup found' if age is None else f'Last daily file {age/3600:.1f} hours old; restore not verified')
     add('disk','Disk capacity','critical' if disk_warning=='critical' else 'warning' if disk_warning in ('watch','high') else 'ok',str(disk_warning))
+    if exists('reader_library') and exists('reader_library_policy'):
+        documents,raw_bytes,text_bytes=c.execute("SELECT COUNT(*),COALESCE(SUM(length(raw)),0),COALESCE(SUM(length(CAST(pages AS BLOB))),0) FROM reader_library").fetchone()
+        limits=c.execute('SELECT student_limit,teacher_limit FROM reader_library_policy WHERE id=1').fetchone()
+        add('reader_storage','Reader document storage','ok',f'{documents:,} documents · {raw_bytes/1048576:.1f} MB files + {text_bytes/1048576:.1f} MB extracted data · student limit {limits[0]} / teacher {limits[1]} (excludes database overhead and backups)')
     bank_age = max(0, stamp-bank_sync['checked']) if bank_sync else None
     bank_live = bank_sync and bank_sync['mode']=='automatic'
     add('bank','BankAPI reconciliation','not_configured' if not bank_auto_enabled else 'warning' if not bank_live or bank_age>900 else 'ok',

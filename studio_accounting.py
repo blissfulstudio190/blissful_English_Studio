@@ -18,6 +18,11 @@ def init(c):
       recurring INTEGER NOT NULL DEFAULT 0, template_id TEXT NOT NULL DEFAULT '',
       receipt_name TEXT NOT NULL DEFAULT '', receipt_type TEXT NOT NULL DEFAULT '', receipt BLOB,
       created REAL NOT NULL, voided REAL)""")
+    if 'student_id' not in {r[1] for r in c.execute('PRAGMA table_info(accounting_entries)')}:
+        c.execute("ALTER TABLE accounting_entries ADD COLUMN student_id TEXT NOT NULL DEFAULT ''")
+    if 'void_reason' not in {r[1] for r in c.execute('PRAGMA table_info(accounting_entries)')}:
+        c.execute("ALTER TABLE accounting_entries ADD COLUMN void_reason TEXT NOT NULL DEFAULT ''")
+    c.execute("CREATE INDEX IF NOT EXISTS accounting_entries_student ON accounting_entries(student_id,day)")
     c.execute("CREATE INDEX IF NOT EXISTS accounting_entries_day ON accounting_entries(day,kind)")
     c.execute("CREATE UNIQUE INDEX IF NOT EXISTS accounting_settlement_ref ON accounting_entries(reference) WHERE kind='settlement' AND voided IS NULL")
     c.execute("CREATE UNIQUE INDEX IF NOT EXISTS accounting_recurring_month ON accounting_entries(template_id,substr(day,1,7)) WHERE template_id<>'' AND voided IS NULL")
@@ -65,12 +70,14 @@ def field(x,key,limit,required=False):
 def entry(x,today):
     kind=x.get('kind')
     if kind not in KINDS: raise ValueError('Invalid entry type.')
-    day=field(x,'day',10,True)
+    day=field(x,'day',10) or today.isoformat()
     if date.fromisoformat(day).isoformat()!=day or day>today.isoformat(): raise ValueError('Choose a valid date up to today.')
-    category=field(x,'category',60)
+    category=field(x,'category',60) or 'Other'
     if kind=='expense' and category not in CATEGORIES: raise ValueError('Choose an expense category.')
     if kind!='expense': category={'sale':'Manual revenue','refund':'Manual refund','settlement':'Bank settlement'}[kind]
-    description=field(x,'description',200,True)
+    student_id=field(x,'student_id',200)
+    if student_id and kind not in ('sale','refund'): raise ValueError('Only receipts and refunds can be linked to a student.')
+    description=field(x,'description',200) or (category if kind=='expense' else {'sale':'Tuition payment','refund':'Tuition refund','settlement':'Bank settlement'}[kind])
     amount=money(x.get('amount'),'amount',0 if kind=='settlement' else 1)
     vat=x.get('vat')
     if vat is not None:
@@ -96,12 +103,17 @@ def entry(x,today):
         elif raw.startswith(b'\x89PNG\r\n\x1a\n'): mime='image/png'
         elif raw.startswith(b'\xff\xd8\xff'): mime='image/jpeg'
         else: raise ValueError('Receipt must be PDF, PNG or JPEG.')
-    return dict(kind=kind,day=day,category=category,description=description,amount=amount,vat=vat,method=method,reference=reference,fees=fees,recurring=int(recurring),receipt_name=name,receipt_type=mime,receipt=raw)
+    return dict(kind=kind,day=day,category=category,description=description,amount=amount,vat=vat,method=method,reference=reference,fees=fees,recurring=int(recurring),receipt_name=name,receipt_type=mime,receipt=raw,student_id=student_id)
 
 def insert(c,ident,data,stamp,template_id=''):
-    c.execute("""INSERT INTO accounting_entries(id,kind,day,category,description,amount,vat,method,reference,fees,recurring,template_id,receipt_name,receipt_type,receipt,created)
-      VALUES(:id,:kind,:day,:category,:description,:amount,:vat,:method,:reference,:fees,:recurring,:template_id,:receipt_name,:receipt_type,:receipt,:created)""",
-      dict(data,id=ident,created=stamp,template_id=template_id))
+    c.execute("""INSERT INTO accounting_entries(id,kind,day,category,description,amount,vat,method,reference,fees,recurring,template_id,receipt_name,receipt_type,receipt,created,student_id)
+      VALUES(:id,:kind,:day,:category,:description,:amount,:vat,:method,:reference,:fees,:recurring,:template_id,:receipt_name,:receipt_type,:receipt,:created,:student_id)""",
+      dict({'student_id':'',**data},id=ident,created=stamp,template_id=template_id))
+
+def student_manual_entries(c,owner,include_voided=False):
+    sql="SELECT id,kind,day,description,amount,method,voided FROM accounting_entries WHERE student_id=? AND kind IN ('sale','refund')"
+    if not include_voided: sql+=" AND voided IS NULL"
+    return [dict(r) for r in c.execute(sql+" ORDER BY day DESC,created DESC",(owner,))]
 
 def period(month,basis,today):
     if basis not in ('month','quarter','year','all'): raise ValueError('Invalid period.')
@@ -138,7 +150,7 @@ def snapshot(c,start,end,current):
     adjustments={r['payment_id']:dict(r) for r in c.execute("SELECT a.* FROM accounting_payment_adjustments a JOIN (SELECT payment_id,MAX(id) id FROM accounting_payment_adjustments GROUP BY payment_id) b ON a.id=b.id")}
     def payment(key,kind,r,original_day,original_amount):
         change=adjustments.get(key)
-        item=dict(id=key,day=original_day,kind=kind,amount=original_amount,order=r['id'],method=r['method'] or 'Unknown',source=r['source'],name=r['student_name'] or 'Former student',adjusted=False)
+        item=dict(id=key,day=original_day,kind=kind,amount=original_amount,order=r['id'],student_id=r['student_id'],method=r['method'] or 'Unknown',source=r['source'],name=r['student_name'] or 'Former student',adjusted=False)
         if change and change['action']!='restore':
             item.update(day=change['day'],amount=change['amount'] if kind=='purchase' else -change['amount'],method=change['method'],adjusted=True,original_day=original_day,original_amount=original_amount,reason=change['reason'])
             if change['action']=='exclude':
@@ -211,7 +223,7 @@ def snapshot(c,start,end,current):
         reserved+=r['reserved']
         gap=Decimal(r['amount']-r['refunded'])-remaining-r['reserved']-r['earned']
         pass_rows.append(dict(id=r['id'],name=r['student_name'] or 'Former student',duration=r['duration'],quantity=r['quantity'],remaining=r['remaining'],status=r['status'],source=r['source'],unbooked=rounded(remaining),reserved=rounded(r['reserved']),ended=rounded(r['earned']),expired=is_expired,expires_at=r['expires_at'],gap=rounded(gap)))
-    entries=[dict(r) for r in c.execute("""SELECT id,kind,day,category,description,amount,vat,method,reference,fees,recurring,template_id,receipt_name,voided
+    entries=[dict(r) for r in c.execute("""SELECT id,kind,day,category,description,amount,vat,method,reference,fees,recurring,template_id,receipt_name,voided,void_reason,student_id,(SELECT name FROM students WHERE id=accounting_entries.student_id) AS student_name
       FROM accounting_entries WHERE day BETWEEN ? AND ? ORDER BY day DESC,created DESC""",(start,end))]
     # Normalize historical provider-specific settlement labels without deleting evidence.
     for e in entries:
@@ -251,7 +263,7 @@ def snapshot(c,start,end,current):
         elif e['kind']=='expense': bucket['expenses']+=e['amount']
         elif e['kind']=='refund': bucket['refunds']+=e['amount']
         elif e['kind']=='settlement': bucket['fees']+=e['fees']
-    return dict(performance=performance,attention=attention,flow=flow,start=start,end=end,as_of=current.date().isoformat(),payments=sorted(payments,key=lambda p:p['day'],reverse=True),excluded_payments=excluded_payments,entries=entries,passes=pass_rows,templates=templates,categories=CATEGORIES,methods=METHODS,
+    return dict(excluded_order_ids=[key[6:] for key,change in adjustments.items() if key.startswith('order:') and change['action']=='exclude'],performance=performance,attention=attention,flow=flow,start=start,end=end,as_of=current.date().isoformat(),payments=sorted(payments,key=lambda p:p['day'],reverse=True),excluded_payments=excluded_payments,entries=entries,passes=pass_rows,templates=templates,categories=CATEGORIES,methods=METHODS,
       totals=dict(real_test_receipts=real_test_receipts,real_test_refunds=real_test_refunds,gross=gross,refund=refund,legacy_gross=legacy_gross,legacy_refund=legacy_refund,manual_sales=manual,expenses=cost,fees=fees,net_receipts=gross-refund+manual,cash_surplus=gross-refund+manual-cost-fees,
         settlements=sum(r['amount'] for r in settlements),pending_refunds=pending,unused=rounded(unused),reserved=rounded(reserved),expired=rounded(expired),ended=rounded(earned),noshow=rounded(noshow),teaching_minutes=minutes,students=len(students),
         output_vat_recorded=sum(r['vat'] or 0 for r in sales)-sum(r['vat'] or 0 for r in manual_refunds),input_vat_recorded=sum(r['vat'] or 0 for r in expenses),unknown_vat=sum(r['vat'] is None for r in expenses+sales+manual_refunds)),

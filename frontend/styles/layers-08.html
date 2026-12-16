@@ -134,8 +134,17 @@ body:has(#account:not(.hidden)) footer #footerContact:empty{display:none}
 
 
 <style id="compact-order-payment">
-#checkout>.hero{margin:0 0 10px!important;padding:0!important}#checkout>.hero h1{margin:3px 0 0;font-size:clamp(24px,2.3vw,36px)}#checkout .checkout-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.9fr);gap:12px;align-items:start;max-width:1200px;margin:0 auto}#checkout .checkout-card{width:100%;max-width:none;margin:0;padding:14px 18px}#checkout h2{font-size:16px;margin:0 0 6px}#checkout .rule{margin:10px 0}#checkout .visual-pass-item{padding:10px;gap:6px}#checkout .visual-pass-blocks{gap:5px;margin:6px 0}#checkout .visual-pass-blocks .pass-block{min-height:36px;padding:5px;font-size:12px}#checkout .visual-pass-blocks .pass-block small{font-size:8px}#checkout .refund-summary{margin:10px 0 0;padding:8px 0 0;font-size:11px;line-height:1.45}#checkout .refund-summary p{margin:4px 0}#checkout .summary{padding:7px 0}#checkout .check{margin:9px 0;font-size:12px}#checkout #bankCheckout label{font-size:12px}#checkout .bank-account-display{font-size:14px;font-weight:600;background:#edf3ec;color:#384e3d;padding:10px;border-radius:8px;overflow-wrap:anywhere;margin:6px 0}#checkout #bankPendingNotice{line-height:1.5;margin:6px 0}#checkout .checkout-actions{display:flex;flex-wrap:nowrap;margin:10px 0 0;gap:8px}#checkout .checkout-actions .primary{flex:1;margin:0;width:auto}#checkout .checkout-actions button{min-height:42px;padding:8px 12px}#checkout #orderCustomer{margin:4px 0;font-size:13px}
-@media(max-width:760px){#checkout .checkout-grid{display:flex;flex-direction:column;gap:8px}#checkout .checkout-product{display:contents}#checkout .checkout-product>h2{display:none}#checkout #orderItem{order:0;width:100%}#checkout .checkout-product>.rule,#checkout .checkout-product>h2+ p{display:none}#checkout #orderCustomer{order:1}#checkout .checkout-payment{order:2;padding:12px}#checkout .refund-summary{order:3;padding:10px;width:100%}#checkout .checkout-actions{position:sticky;bottom:0;background:var(--card,#fff);padding:6px 0;z-index:2}}
+#checkout .checkout-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.9fr);gap:12px;align-items:start;margin:0}
+#checkout h2{font-size:16px;margin:0 0 8px}
+#checkout .rule{margin:12px 0}
+#checkout .refund-summary{margin:12px 0 0;padding:10px 0 0;font-size:13px;line-height:1.6;overflow-wrap:anywhere;color:var(--studio-ui-muted,#4b5563)}
+#checkout .refund-summary p{margin:5px 0}
+#checkout .check{margin:10px 0;font-size:13px}
+#checkout #bankCheckout label{font-size:14px}
+#checkout .bank-account-display{font-size:14px;font-weight:600;background:#edf3ec;color:#384e3d;padding:10px;border-radius:8px;overflow-wrap:anywhere;margin:6px 0}
+#checkout #bankPendingNotice{line-height:1.5;margin:6px 0}
+#checkout #orderCustomer{margin:4px 0;font-size:14px;overflow-wrap:anywhere}
+@media(max-width:760px){#checkout .checkout-grid{grid-template-columns:minmax(0,1fr);gap:10px}#checkout .checkout-product{order:0}#checkout .checkout-payment{order:1}}
 </style>
 
 <style id="bank-completion-layout">#checkout .bank-account-display,#checkout .bank-amount-row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}#checkout .bank-account-display p{margin:0;flex:1;min-width:0}#checkout .bank-copy{min-height:30px;padding:4px 8px;font-size:11px;white-space:nowrap}#checkout .bank-amount-row{margin:6px 0;font-size:13px}#checkout #bankCopyStatus:empty{display:none}#bankPendingPanel{margin:0 0 12px}#bankPendingPanel h3{margin:0 0 6px}#bankPendingPanel .acct-row p{margin:3px 0}</style>
@@ -154,9 +163,7 @@ body:has(#account:not(.hidden)) footer #footerContact:empty{display:none}
 #passes,#passes .pass-purchase-layout,#passPurchaseCard{box-sizing:border-box;width:100%;min-width:0;max-width:100%}
 #passes .pass-purchase-layout{max-width:790px;margin-inline:auto}
 #passPurchaseCard{padding:clamp(12px,2.4vw,22px);overflow-wrap:anywhere}
-#passPurchaseCard .pass-purchase-heading{margin:0 0 4px}
-#passPurchaseCard .pass-purchase-heading h1{font-size:clamp(22px,3.5vw,30px);line-height:1.2;margin:0}
-#passPurchaseCard>.sub{margin:4px 0 10px!important;font-size:12px;line-height:1.35}
+#passPurchaseCard>.sub{margin:0 0 10px!important;font-size:13px;line-height:1.5}
 #passPurchaseCard .pass-purchase-controls{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;align-items:start}
 #passPurchaseCard .pass-purchase-controls>.fields{grid-template-columns:minmax(0,1fr);margin:0;min-width:0}
 #passPurchaseCard .fields>label{min-width:0}
@@ -167,11 +174,11 @@ body:has(#account:not(.hidden)) footer #footerContact:empty{display:none}
 #passPurchaseCard .bundle-option .pass-blocks{gap:4px;margin:5px 0}
 #passPurchaseCard .bundle-option .pass-block{height:24px;min-height:24px;min-width:0}
 #passPurchaseCard .bundle-option .bundle-price{margin:3px 0 0;font-size:15px}
-#passPurchaseCard .bundle-option .tiny{display:block;font-size:11px;line-height:1.3;margin-top:2px}
+#passPurchaseCard .bundle-option .tiny{display:block;font-size:13px;line-height:1.5;margin-top:3px}
 #passPurchaseCard .pass-purchase-action{min-width:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:2px 10px;align-items:center}
 #passPurchaseCard .pass-purchase-action .summary{grid-column:1;grid-row:1;margin:0;padding:0;border:0;gap:6px;align-items:center;min-width:0}
 #passPurchaseCard .pass-purchase-action .total{font-size:clamp(17px,2vw,22px);white-space:nowrap}
-#passPurchaseCard #bundleValidity{grid-column:1;grid-row:2;margin:0;font-size:11px;line-height:1.3}
+#passPurchaseCard #bundleValidity{grid-column:1;grid-row:2;margin:0;font-size:13px;line-height:1.5}
 #passPurchaseCard #buyBundle{grid-column:2;grid-row:1/span 2;width:100%;min-height:44px;margin:0;padding:8px;line-height:1.3;white-space:normal}
 #passPurchaseCard #passError:empty{display:none}
 #passPurchaseCard #paymentUnavailable:not(.hidden),#passPurchaseCard #passError:not(:empty){margin:6px 0 0}
@@ -189,7 +196,6 @@ body:has(#account:not(.hidden)) footer #footerContact:empty{display:none}
 }
 @media(max-width:360px){
  #passPurchaseCard{padding:10px}
- #passPurchaseCard .bundle-option .tiny{font-size:10px}
  #passPurchaseCard .pass-purchase-action{grid-template-columns:minmax(0,1fr)}
  #passPurchaseCard #buyBundle{grid-column:1;grid-row:3;margin-top:4px}
 }
@@ -650,21 +656,6 @@ button.compact-action,.bank-depositor-edit button{min-height:32px!important;heig
 </style>
 
 <style id="compact-topup-checkout">
-#checkout>.hero{margin:0 0 5px!important}
-#checkout .checkout-grid{gap:7px}
-#checkout .checkout-card{padding:10px 12px}
-#checkout .visual-pass-item{padding:7px 9px;gap:3px}
-#checkout .visual-pass-blocks{gap:4px;margin:3px 0}
-#checkout .visual-pass-blocks .pass-block{min-height:28px;height:auto;padding:3px 4px}
-#checkout .visual-pass-blocks .pass-block small{display:none}
-#checkout .visual-pass-heading .visual-pass-price{display:none}
-#checkout .visual-pass-meta{font-size:11px;gap:6px}
-#checkout .summary{padding:4px 0}
-#checkout .check{margin:5px 0}
-#checkout .checkout-action-dock{display:flex;gap:6px}
-#checkout .checkout-action-dock button{min-height:36px;padding:6px 10px}
-#checkout .checkout-payment{padding-bottom:12px}
-#checkout .checkout-action-dock{position:sticky;bottom:0;z-index:10;background:#fff;padding:5px 0}
 #student #slots .slot.range-covered.range-no-credit,#student #slots .slot.range-covered.range-end.range-no-credit{background:linear-gradient(to right,#d7d4dc var(--covered-pct,100%),#f4f3f5 var(--covered-pct,100%))!important;border-color:#aaa4b1!important;color:#605969!important;box-shadow:none!important}
 #student #slots .slot.range-no-credit:after,#student #slots .slot.range-no-credit:before{background:#d7d4dc!important;border-color:#aaa4b1!important}
 #student #slotHint:empty{display:none}
@@ -688,17 +679,10 @@ button.compact-action,.bank-depositor-edit button{min-height:32px!important;heig
 .cash-receipt-info::-webkit-details-marker{display:none}
 .cash-receipt-help p{padding:8px 10px;background:#f4eff8;border:1px solid #e4dbea;border-radius:7px;margin:4px 0!important}
 @media(max-width:760px){
- #checkout .checkout-action-dock{position:fixed;left:10px;right:10px;bottom:calc(72px + env(safe-area-inset-bottom,0px));z-index:15;background:#fff;border:1px solid #ded5e6;border-radius:10px;padding:5px;box-shadow:0 3px 12px #39274715}
- #checkout .checkout-grid{padding-bottom:58px}
- #checkout .checkout-payment{padding:9px 10px}
  #studentProgress .journey-top-grid{grid-template-columns:minmax(0,1fr);gap:5px}
  #studentProgress .journey-top-grid #learningGarden{grid-template-columns:48px minmax(0,1fr);padding:4px 6px}
  #passHistoryCard .topup-history-row{grid-template-columns:minmax(0,1fr);padding:9px;gap:6px}
  #passHistoryCard .history-actions{justify-content:flex-start}
-}
-@media(min-width:761px) and (max-height:950px){
- #checkout .checkout-action-dock{position:fixed;bottom:12px;right:clamp(12px,4vw,70px);width:min(440px,43vw);z-index:15;background:#fff;border:1px solid #ded5e6;border-radius:10px;padding:6px;box-shadow:0 3px 12px #39274715}
- #checkout .checkout-grid{padding-bottom:50px}
 }
 </style>
 
@@ -816,31 +800,32 @@ button.compact-action,.bank-depositor-edit button{min-height:32px!important;heig
 </style>
 
 <style id="payment-actions-at-top">
-/* Keep the primary action in normal reading order at the top, not a floating footer. */
-#cart .checkout-card{box-sizing:border-box;width:100%;max-width:790px;margin:0 auto;padding:clamp(12px,1.6vw,20px)}
-#cart .checkout-card>.payment-page-heading,#checkout>.payment-page-heading{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;justify-content:stretch;gap:8px 12px;position:sticky;top:0;z-index:12;background:#fff;border-radius:10px;padding:8px 10px!important;margin:0 0 10px!important;min-width:0;min-height:0;height:auto;box-sizing:border-box}
-#cart .payment-page-heading>div:first-child,#checkout .payment-page-heading>div:first-child{min-width:0;min-height:0;height:auto;flex:none}
-#cart .payment-page-heading h1,#checkout .payment-page-heading h1{margin:0!important;font-size:clamp(23px,2.2vw,32px);line-height:1.2}
-#cart .cart-action-dock,#checkout .checkout-action-dock{position:static!important;inset:auto!important;width:auto!important;max-width:100%;min-width:0;display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:6px;margin:0!important;padding:0!important;background:transparent;border:0!important;box-shadow:none!important;flex:none;min-height:0;height:auto}
-#cart .cart-action-dock button,#checkout .checkout-action-dock button{box-sizing:border-box;margin:0!important;width:auto;min-width:0;min-height:40px;padding:7px 12px;font-size:13px;line-height:1.35}
-#cart .cart-action-dock .primary,#checkout .checkout-action-dock .primary{flex:1 1 auto;max-width:220px;white-space:normal}
+/* One transaction shell and title row, outside white content cards. */
+:is(#cart,#checkout,#passes) .payment-page-heading{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px 12px;position:static;background:transparent;border:0;border-radius:0;box-shadow:none;padding:0!important;margin:0 0 var(--payment-heading-gap,12px)!important;min-width:0;min-height:0;height:auto;box-sizing:border-box}
+:is(#cart,#checkout,#passes) .payment-page-heading>div:first-child{min-width:0;min-height:0;height:auto;flex:none}
+:is(#cart,#checkout,#passes) .payment-page-heading h1{margin:0!important;line-height:1.35;letter-spacing:0;color:var(--studio-ui-ink,#1f2937)}
+:is(#cart,#checkout,#passes) .checkout-card{box-sizing:border-box;width:100%;max-width:none;min-width:0;margin:0;padding:clamp(12px,1.6vw,20px)}
+:is(#cart,#checkout,#passes) .checkout-actions{position:static;inset:auto;width:auto;max-width:100%;min-width:0;display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:6px;margin:0!important;padding:0!important;background:transparent;border:0;box-shadow:none;flex:none;min-height:0;height:auto}
+:is(#cart,#checkout,#passes) .checkout-actions button{box-sizing:border-box;margin:0!important;width:auto;min-width:0;min-height:40px;padding:7px 12px;font-size:14px;line-height:1.4}
+:is(#cart,#checkout,#passes) .checkout-actions .primary{flex:1 1 auto;max-width:220px;white-space:normal}
+:is(#cart,#checkout,#passes) .visual-pass-item{padding:10px 12px;margin:0 0 8px}
+:is(#cart,#checkout,#passes) .visual-pass-heading h3{font-size:18px;margin:2px 0}
+:is(#cart,#checkout,#passes) .visual-pass-blocks{margin:7px 0;gap:5px}
+:is(#cart,#checkout,#passes) .visual-pass-blocks .pass-block{height:37px;min-height:37px;padding:3px 4px;font-size:13px}
+:is(#cart,#checkout,#passes) .visual-pass-blocks small{display:none}
+:is(#cart,#checkout,#passes) .visual-pass-meta{font-size:13px;gap:4px 10px}
+:is(#cart,#checkout,#passes) .summary{padding:6px 0;margin:0}
 #checkout #checkoutError{flex:1 0 100%;margin:0;overflow-wrap:anywhere;text-align:right}
 #checkout #checkoutError:empty{display:none}
-#cart .checkout-line.visual-pass-item{padding:10px 12px;margin:0 0 8px}
-#cart .visual-pass-heading h3{font-size:18px;margin:2px 0}
-#cart .visual-pass-blocks{margin:7px 0;gap:5px}
-#cart .visual-pass-blocks .pass-block{height:37px;min-height:37px;padding:3px 4px;font-size:13px}
-#cart .visual-pass-blocks small{display:none}
-#cart .visual-pass-meta{gap:4px 10px}
-#cart .summary{padding:5px 0;margin:0}
-#cart .cart-bank-guide{padding:6px 9px;margin:6px 0 0;font-size:12px;line-height:1.45}
-#checkout .checkout-grid{padding-bottom:0!important}
+#cart .cart-bank-guide{padding:8px 10px;margin:8px 0 0;font-size:13px;line-height:1.6}
+#cart{--payment-heading-gap:4px}
+#cart .checkout-card{padding-top:12px}
+#passes .pass-purchase-layout{gap:0}
 @media(max-width:760px){
- #cart .checkout-card>.payment-page-heading,#checkout>.payment-page-heading{grid-template-columns:minmax(0,1fr);padding:6px 4px!important;gap:6px;margin-bottom:8px!important}
- #cart .cart-action-dock,#checkout .checkout-action-dock{flex:none;justify-content:flex-start;width:100%!important}
- #cart .cart-action-dock .primary,#checkout .checkout-action-dock .primary{max-width:none}
- #checkout .checkout-payment{order:-1}
- #checkout .checkout-action-dock button,#cart .cart-action-dock button{min-height:44px;padding:6px 9px}
+ :is(#cart,#checkout,#passes) .payment-page-heading{grid-template-columns:minmax(0,1fr);gap:8px;margin-bottom:var(--payment-heading-gap,8px)!important}
+ :is(#cart,#checkout,#passes) .checkout-actions{justify-content:flex-start;width:100%}
+ :is(#cart,#checkout,#passes) .checkout-actions .primary{max-width:none}
+ :is(#cart,#checkout,#passes) .checkout-actions button{min-height:44px;padding:8px 10px}
 }
 </style>
 
@@ -1046,7 +1031,7 @@ body :is(.rich-editor,.rich-render,.diary-rich-editor) :is(i,em){font-style:ital
  #adminStudentDirectory #adminStudentList .student-directory-birth{grid-column:1;grid-row:3}
  #adminStudentDirectory #adminStudentList .student-joined{grid-column:2;grid-row:3}
  #adminStudentDirectory #adminStudentList .student-directory-arrow{grid-column:3;grid-row:1/4}
- #adminStudentDirectory #adminStudentList :is(.directory-contact,.student-directory-birth,.student-joined)::before{display:block;color:#4b5563;font-size:11px;line-height:1.3;font-weight:600!important;font-synthesis:weight!important}
+ #adminStudentDirectory #adminStudentList :is(.directory-contact,.student-directory-birth,.student-joined)::before{display:block;color:var(--studio-ui-muted,#4b5563);font-size:var(--studio-ui-caption,13px);line-height:1.4;font-weight:600!important;font-synthesis:weight!important}
  #adminStudentDirectory #adminStudentList .directory-contact.directory-phone::before{content:'Phone'}
  #adminStudentDirectory #adminStudentList .directory-contact.directory-email::before{content:'Email'}
  #adminStudentDirectory #adminStudentList .student-directory-birth::before{content:'Date of Birth (Age)'}
@@ -1155,7 +1140,7 @@ body :is(.rich-editor,.rich-render,.diary-rich-editor) :is(i,em){font-style:ital
 .reader-dock-settings[open] .read-aloud-settings{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin:4px 0!important}
 .reader-control-dock .diary-seek{display:flex;align-items:center;gap:8px;margin:0;min-width:0}
 .reader-control-dock .diary-seek input{flex:1 1 auto;width:100%;min-width:0;margin:0!important;padding:0!important;accent-color:#78629e}
-.reader-control-dock .diary-seek span{flex:0 0 auto;font-size:11px;font-variant-numeric:tabular-nums}
+.reader-control-dock .diary-seek span{flex:0 0 auto;font-size:var(--studio-ui-caption,13px);font-variant-numeric:tabular-nums}
 .reader-control-dock .message{margin:0;overflow-wrap:anywhere;font-size:12px}
 .reader-control-dock .reader-drag-handle{touch-action:none;cursor:grab}
 .reader-control-dock:not(.reader-dock-active) :is(.reader-drag-handle,.reader-reset-position,.reader-unpin){display:none}
@@ -1172,7 +1157,7 @@ dialog[open]:has(.reader-dock-active){scroll-padding-bottom:120px;padding-bottom
  .reader-dock-row{gap:5px}
  .reader-dock-title{font-size:12px}
  .reader-control-dock .learning-actions button{min-height:32px!important}
- .reader-dock-settings summary{font-size:11px}
+ .reader-dock-settings summary{font-size:var(--studio-ui-caption,13px)}
  .reader-control-dock .reader-dock-row>label{font-size:0}
  .reader-control-dock .reader-dock-row>label select{font-size:12px}
 }
@@ -1205,7 +1190,7 @@ dialog.payment-approved-center::backdrop{background:#32263e40}
  #adminMaterialsPage .teacher-list-pane{align-self:start}
  #adminMaterialsPage #adminMaterialsList{display:grid;gap:5px;max-height:min(54dvh,480px);overflow-y:auto;overscroll-behavior:contain}
  #adminMaterialsPage #adminMaterialsList .teacher-list-row{display:grid;gap:2px;padding:6px 8px!important;margin:0!important;min-height:0!important;line-height:1.35;font-size:14px!important;overflow-wrap:anywhere}
- #adminMaterialsPage #adminMaterialsList .teacher-list-row small{font-size:11px!important;line-height:1.35;margin:0!important}
+ #adminMaterialsPage #adminMaterialsList .teacher-list-row small{font-size:var(--studio-ui-caption,13px)!important;line-height:1.45;margin:0!important}
  #adminMaterialsPage #adminMaterialsList .teacher-list-row>span{overflow-wrap:anywhere}
  #adminMaterialsPage #adminMaterialPreview{display:grid;gap:8px;min-width:0}
  #adminMaterialsPage #adminMaterialPreview:empty{display:none}
