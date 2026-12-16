@@ -386,3 +386,11 @@
 .teacher-site-notice-item>button.secondary{width:auto;min-height:36px;padding:5px 8px;font-size:12px;white-space:nowrap;margin:0}
 #siteNoticeDialog .notice-tools{flex-wrap:wrap;gap:6px}
 </style>
+
+<style id="accounting-entry-delete">
+.acct-editable-row{display:grid!important;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px}
+.acct-editable-row>div:first-child{min-width:0;overflow-wrap:anywhere}
+.acct-delete-entry.secondary{width:auto;min-height:34px;padding:5px 8px;margin:0;color:#9b4a4a;font-size:12px;white-space:nowrap}
+.acct-entry-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:5px}
+@media(max-width:520px){.acct-editable-row{grid-template-columns:minmax(0,1fr) auto}.acct-editable-row>.acct-delete-entry,.acct-editable-row>.acct-entry-actions{grid-column:2;justify-self:end}}
+</style>
