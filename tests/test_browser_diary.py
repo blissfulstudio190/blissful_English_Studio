@@ -7,6 +7,41 @@ ROOT=Path(__file__).resolve().parents[1]
 
 
 class BrowserDiary(unittest.TestCase):
+    def test_shadowing_navigation_preserves_original_text(self):
+        learning=(ROOT/'frontend/js/learning-tools.js').read_text(encoding='utf-8')
+        helper=learning[learning.index('function shadowSegmentNavigation('):learning.index('function speechWordMode(')]
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                page=browser.new_page()
+                page.set_content('<div id="original" contenteditable="true">First <b>sentence.</b> Second sentence.</div><div id="controls"></div>')
+                page.add_script_tag(content="""const make=(tag,cls='',txt='')=>{const e=document.createElement(tag);e.className=cls;e.textContent=txt;return e};
+                const button=(t,c,fn)=>{const e=make('button',c,t);e.onclick=fn;return e};
+                """+helper+"""
+                const original=document.querySelector('#original'),before=original.innerHTML;
+                const parts=['First sentence.','Second sentence.'];
+                window.nav=shadowSegmentNavigation('연습 구간',parts.length);
+                nav.onchange=()=>markShadowSource([original],parts[Number(nav.value)]);
+                document.querySelector('#controls').append(nav);
+                """)
+                expect(page.locator('#controls select')).to_have_count(0)
+                expect(page.get_by_role('button',name='‹ 이전')).to_be_disabled()
+                page.get_by_role('button',name='다음 ›').click()
+                self.assertEqual(page.evaluate('nav.value'),'1')
+                self.assertEqual(page.evaluate("Array.from(CSS.highlights.get('studio-reading-active'))[0].toString()"),'Second sentence.')
+                self.assertTrue(page.evaluate('original.innerHTML===before'))
+                expect(page.get_by_role('button',name='다음 ›')).to_be_disabled()
+                page.evaluate('nav.disabled=true')
+                expect(page.get_by_role('button',name='‹ 이전')).to_be_disabled()
+                page.evaluate('nav.disabled=false')
+                page.get_by_role('button',name='‹ 이전').click()
+                self.assertEqual(page.evaluate("Array.from(CSS.highlights.get('studio-reading-active'))[0].toString()"),'First sentence.')
+                self.assertTrue(page.evaluate('original.innerHTML===before'))
+                page.evaluate('nav.setCount(1)')
+                expect(page.locator('#controls .shadow-segment-navigation')).to_be_hidden()
+            finally:
+                browser.close()
+
     def test_floating_study_docks_switch_and_unpin(self):
         import re
         source=(ROOT/'static/index.html').read_text(encoding='utf-8')
