@@ -76,11 +76,21 @@ def reader_library_init(c):
         position_offset INTEGER NOT NULL DEFAULT 0,favorite INTEGER NOT NULL DEFAULT 0,
         UNIQUE(owner,digest))""")
     c.execute("CREATE INDEX IF NOT EXISTS reader_library_expiry ON reader_library(expires)")
+    c.execute("CREATE TABLE IF NOT EXISTS reader_library_policy(id INTEGER PRIMARY KEY CHECK(id=1),student_limit INTEGER NOT NULL,teacher_limit INTEGER NOT NULL)")
+    c.execute("INSERT OR IGNORE INTO reader_library_policy VALUES(1,30,200)")
     c.execute("""CREATE TRIGGER IF NOT EXISTS reader_library_student_deleted
         AFTER DELETE ON students BEGIN DELETE FROM reader_library WHERE owner=OLD.id; END""")
 
-def reader_library_limit(owner):
-    return 200 if owner=='teacher' else 30
+def reader_library_policy(c):
+    row=c.execute("SELECT student_limit,teacher_limit FROM reader_library_policy WHERE id=1").fetchone()
+    return dict(student_limit=row[0],teacher_limit=row[1])
+
+def reader_library_limit(owner,c=None):
+    if c is None: return 200 if owner=='teacher' else 30
+    return reader_library_policy(c)['teacher_limit' if owner=='teacher' else 'student_limit']
+
+def reader_library_expiring(c,owner,stamp):
+    return [dict(r) for r in c.execute("SELECT id,name,expires FROM reader_library WHERE owner=? AND expires>? AND expires<=? ORDER BY expires",(owner,stamp,stamp+7*86400))]
 
 def reader_library_prune(c,stamp):
     c.execute("DELETE FROM reader_library WHERE expires IS NOT NULL AND expires<=?",(stamp,))
@@ -97,7 +107,7 @@ def reader_library_store(c,owner,name,raw,pages,stamp):
     old=c.execute("SELECT id FROM reader_library WHERE owner=? AND digest=?",(owner,digest)).fetchone()
     if old: return old['id']
     count,size=c.execute("SELECT COUNT(*),COALESCE(SUM(length(raw)),0) FROM reader_library WHERE owner=?",(owner,)).fetchone()
-    limit=reader_library_limit(owner)
+    limit=reader_library_limit(owner,c)
     if count>=limit or size+len(raw)>limit*READER_FILE_MAX:
         raise ValueError('Saved documents limit reached. Delete an old document first.')
     ident=secrets.token_hex(16)

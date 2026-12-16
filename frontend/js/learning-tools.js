@@ -220,7 +220,7 @@ function paintGarden(d){
 function gardenLoading(message,retry=false){$('#learningGarden').classList.remove('hidden');$('#gardenLoadStatus').hidden=false;$('#gardenLoadStatus').textContent=message;$('#gardenRetry').hidden=!retry}
 async function refreshGarden(){const id=qaIdentity(),seq=++gardenRequest;if(!id.startsWith('student:')){gardenOwner='';$('#learningGarden').classList.add('hidden');return}if(gardenOwner!==id){gardenOwner=id;gardenSeenMaster=null;$('#gardenArt').innerHTML=gardenPlant(0,0,false,id);$('#gardenStage').textContent='';$('#gardenProgress').textContent='—';$('#gardenToday').textContent='';$('#gardenCounts').textContent='';$('#gardenFill').style.width='0%';$('#gardenMasterMessage').hidden=true;}gardenLoading('성장 기록 불러오는 중…');try{const d=await learningApi('garden');if(id===qaIdentity()&&seq===gardenRequest){if(!Number.isFinite(d.points)||!Number.isFinite(d.growth_points))throw Error('성장 기록 응답을 확인해 주세요.');paintGarden(d);$('#gardenLoadStatus').hidden=true;$('#gardenRetry').hidden=true}}catch(err){if(id===qaIdentity()&&seq===gardenRequest)gardenLoading('성장 기록을 불러오지 못했어요. '+err.message,true)}}
 $('#gardenRetry').onclick=refreshGarden;
-async function gardenCredit(activity,text,identity){if(local||!identity.startsWith('student:')||identity!==qaIdentity()||!text||!window.crypto?.subtle)return;try{const normal=String(text).normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase(),digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(normal)),item_hash=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');if(identity!==qaIdentity())return;await learningApi('garden',{activity,item_hash});if(identity===qaIdentity()){refreshGarden();refreshSiteNotices()}}catch{}}
+async function gardenCredit(activity,text,identity){if(local||!identity.startsWith('student:')||identity!==qaIdentity()||!text||!window.crypto?.subtle)return;try{const normal=String(text).normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase(),digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(normal)),item_hash=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');if(identity!==qaIdentity())return;await learningApi('garden',{activity,item_hash});if(identity===qaIdentity()){refreshGarden();if(currentStudioView==='myLessons')void refreshLearningOverview();refreshSiteNotices()}}catch{}}
 function stopPractice(){suspendInlineStudy();if(activePractice){activePractice.dispose();activePractice=null;}if('speechSynthesis' in window)speechSynthesis.cancel()}
 function learningOpen(title,mode){stopPractice();learningEpoch++;learningMode=mode;$('#learningToolsTitle').textContent=title;learningBody.replaceChildren();if(!learningDialog.open)learningDialog.showModal();return learningEpoch}
 $('#learningToolsClose').onclick=()=>learningDialog.close();learningDialog.addEventListener('close',()=>{learningEpoch++;stopPractice();learningBody.replaceChildren()});
@@ -316,14 +316,36 @@ function speechControlIcon(kind,label,action,showLabel=false){
  const path=document.createElementNS(ns,'path');path.setAttribute('d',kind==='pause'?'M6 4h4v16H6zM14 4h4v16h-4z':kind==='stop'?'M5 5h14v14H5z':'M7 4.5 20 12 7 19.5z');svg.append(path);b.append(svg);
  if(showLabel){const caption=make('span','speech-control-label',label);b.append(caption)}b.setAttribute('aria-label',label);b.title=label;return b;
 }
+let learningOverviewSequence=0;
+function clearLearningOverview(){learningOverviewSequence++;for(const id of ['todayLearning','myProgressOverview'])$('#'+id).hidden=true;$('#todayLearningList').replaceChildren();$('#myProgressList').replaceChildren();$('#myProgressMonth').textContent='';$('#learningOverviewStatus').textContent=''}
+async function refreshLearningOverview(){
+ clearLearningOverview();const seq=learningOverviewSequence,identity=qaIdentity();
+ if(!canUseVocabulary()||local||window.studioStudentPreview)return;
+ const current=()=>seq===learningOverviewSequence&&identity===qaIdentity()&&currentStudioView==='myLessons';
+ const status=$('#learningOverviewStatus');status.textContent='학습 현황 불러오는 중…';
+ try{const d=await api('learning/overview');if(!current())return;
+  const list=$('#todayLearningList'),progress=$('#myProgressList');
+  const task=(title,detail,fn)=>{const row=make('div','admin-row'),info=make('div');info.append(make('span','',title),make('p','tiny',detail));row.append(info,button('열기','secondary',fn));list.append(row)};
+  if(d.topic)task("Today's Blessing",d.topic+(d.journal_done?' · 작성 기록 있음':''),()=>view('studentJournalPage'));
+  if(d.homework)task('최근 숙제',d.homework.text,()=>activateMyLessonTab('lessons'));
+  if(d.latest_document)task('Continue Learning',d.latest_document.name+' · Page '+d.latest_document.page,()=>view('teacherReaderPage',false,{resumeReader:true}));
+  if(d.expiring_count)task('Reader 문서 만료 예정','7일 이내 '+d.expiring_count+'개',()=>{view('teacherReaderPage');const lib=$('#readerLibrary');if(!lib.open)$('#readerLibraryOpen').click()});
+  if(d.vocabulary)task('Saved Expressions','저장한 표현 '+d.vocabulary+'개',()=>activateMyLessonTab('vocab'));
+  if(d.mistakes_due)task('My Mistakes','복습할 표현 '+d.mistakes_due+'개',()=>openMyMistakes());
+  if(!list.children.length)list.append(make('p','tiny','오늘 표시할 학습 항목이 아직 없어요.'));
+  $('#myProgressMonth').textContent=d.month+' · 학습 정원에 기록된 활동 기준';
+  for(const [title,value] of [['완료 수업',d.progress.lessons+'회'],['수업 시간',d.progress.minutes+'분'],['작성한 일기',d.progress.journals+'편'],['학습한 날짜',d.progress.days+'일'],['읽기 · 듣기 · 따라 읽기',d.progress.read+' · '+d.progress.listen+' · '+d.progress.shadow+'회'],['저장 표현 (전체)',d.vocabulary+'개']]){const row=make('div','admin-row');row.append(make('span','',title),make('span','',value));progress.append(row)}
+  $('#todayLearning').hidden=false;$('#myProgressOverview').hidden=false;status.textContent='';
+ }catch(e){if(current())status.textContent=e.message}
+}
 async function openMyMistakes(){
  if(!canUseVocabulary()||local||window.studioStudentPreview)return;
  const identity=qaIdentity(),epoch=learningOpen('My Mistakes','practice'),host=learningBody;
  const current=()=>epoch===learningEpoch&&identity===qaIdentity();
  const status=make('p','tiny','불러오는 중…'),list=make('div');host.append(status,list);
  async function paint(){try{const data=await api('learning/mistakes');if(!current())return;list.replaceChildren();status.textContent=data.items.length+' / '+data.limit+' · 나의 복습 표현';
-  for(const r of data.items){const row=make('section','card'),actions=make('div','board-actions');row.append(make('p','tiny','My Journal · '+r.source_day),make('p','','Before · '+r.before),make('p','','After · '+r.after),make('p','',r.explanation));
-   actions.append(button('Reader','secondary',()=>openReadAloud('My Mistakes',r.after)),button('Shadowing','secondary',()=>openPractice('My Mistakes',r.after,[],false,true,null,null,true)),button('삭제','secondary',async()=>{try{await api('learning/mistakes',{action:'delete',id:r.id});if(current())await paint()}catch(e){if(current())status.textContent=e.message}}));row.append(actions);list.append(row)}
+  for(const r of data.items.slice().sort((a,b)=>Number(!!a.mastered)-Number(!!b.mastered)||String(a.next_review).localeCompare(String(b.next_review)))){const row=make('section','card'),actions=make('div','board-actions');row.append(make('p','tiny','My Journal · '+r.source_day+' · '+(r.mastered?'복습 완료':'다음 복습 '+r.next_review)),make('p','','Before · '+r.before),make('p','','After · '+r.after),make('p','',r.explanation));
+   actions.append(button('Reader','secondary',()=>openReadAloud('My Mistakes',r.after)),button('Shadowing','secondary',()=>openPractice('My Mistakes',r.after,[],false,true,null,null,true)),button('삭제','secondary',async()=>{try{await api('learning/mistakes',{action:'delete',id:r.id});if(current())await paint()}catch(e){if(current())status.textContent=e.message}}));if(!r.mastered&&r.next_review<=data.today){for(const [label,remembered] of [['다시 연습',false],['기억했어요',true]])actions.append(button(label,'secondary',async()=>{try{await api('learning/mistakes',{action:'review',id:r.id,remembered});if(current())await paint();if(currentStudioView==='myLessons')void refreshLearningOverview()}catch(e){if(current())status.textContent=e.message}}))}row.append(actions);list.append(row)}
   if(!data.items.length)list.append(make('p','tiny','아직 저장된 복습 항목이 없어요. My Journal의 Learning Points에서 저장할 수 있어요.'));
   pageStudentCards(list,5);
  }catch(e){if(current())status.textContent=e.message}}
@@ -537,7 +559,7 @@ async function openContact(){
  if(member||teacher)try{await refresh()}catch(err){list.textContent=err.message}
 }
 $('#contactCenterOpen').onclick=openContact;$('#learningInboxOpen').onclick=()=>activateMyLessonTab('materials');
-function syncLearningNav(){if(gardenOwner&&gardenOwner!==qaIdentity()){gardenOwner='';gardenRequest++;$('#learningGarden').classList.add('hidden')}$('#contactCenterOpen').hidden=!!config.review;const allowed=!!student&&!student.guest_trial&&!admin&&!config.review&&!publicPage;$('#learningInboxOpen').classList.toggle('hidden',!allowed);$('#quickPracticeForm').classList.toggle('hidden',!allowed);if(!allowed)$('#quickPracticeForm').reset();if(learningDialog.open&&!['contact','readaloud'].includes(learningMode)&&!allowed&&!admin)learningDialog.close()}
+function syncLearningNav(){if(!canUseVocabulary())clearLearningOverview();if(gardenOwner&&gardenOwner!==qaIdentity()){gardenOwner='';gardenRequest++;$('#learningGarden').classList.add('hidden')}$('#contactCenterOpen').hidden=!!config.review;const allowed=!!student&&!student.guest_trial&&!admin&&!config.review&&!publicPage;$('#learningInboxOpen').classList.toggle('hidden',!allowed);$('#quickPracticeForm').classList.toggle('hidden',!allowed);if(!allowed)$('#quickPracticeForm').reset();if(learningDialog.open&&!['contact','readaloud'].includes(learningMode)&&!allowed&&!admin)learningDialog.close()}
 for(const id of ['studentLogout','teacherLogout'])$('#'+id).addEventListener('click',()=>{if(learningDialog.open)learningDialog.close();stopPractice()});
 
 $('#quickPracticeForm').onsubmit=e=>{e.preventDefault();if(!canUseVocabulary())return;const text=$('#quickPracticeText').value.trim();if(text)openPractice('따라 말하기 연습',text)};
