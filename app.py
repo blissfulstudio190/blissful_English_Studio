@@ -2493,6 +2493,14 @@ def admin_manual_receipts():
     if not auth(): return error('Teacher login required.',403)
     owner=request.args.get('owner','')
     with db() as c:
+        if 'search' in request.args:
+            if review_request() or session.get('review_scope'): return error('Teacher access required.',403)
+            query=request.args.get('search','').strip()[:100]
+            rows=[] if not query else [dict(r) for r in c.execute("""SELECT r.id,r.student_id,r.buyer,r.paid_on,r.item,r.amount,r.order_number,r.voided_at,s.name AS student_name
+                FROM manual_payment_receipts r JOIN students s ON s.id=r.student_id
+                WHERE instr(lower(COALESCE(r.buyer,'')||' '||COALESCE(r.item,'')||' '||COALESCE(r.order_number,'')||' '||r.id||' '||s.name||' '||r.paid_on||' '||r.amount),lower(?))>0
+                ORDER BY r.issued_at DESC LIMIT 25""",(query,))]
+            response=jsonify(receipts=rows);response.headers['Cache-Control']='private, no-store';return response
         if not c.execute('SELECT 1 FROM students WHERE id=?',(owner,)).fetchone(): return error('학생을 찾을 수 없습니다.',404)
         response=jsonify(receipts=manual_receipt_rows(c,owner,True))
         response.headers['Cache-Control']='private, no-store'
@@ -4507,8 +4515,11 @@ def studio_action():
                 if clean: studio_save(c,'lesson_annotation',owner,{'note_id':note_id,'revision':revision,'marks':clean},old['id'] if old else None)
                 elif old: c.execute("DELETE FROM studio_items WHERE id=? AND owner=? AND kind='lesson_annotation'",(old['id'],owner))
             elif act=='vocab_add' and not teacher:
-                if c.execute("SELECT COUNT(*) FROM studio_items WHERE kind='vocab' AND owner=?",(owner,)).fetchone()[0]>=300: raise ValueError('최대 300개까지 저장할 수 있습니다.')
-                payload={'expression':studio_text(x,'expression',200),'meaning':studio_text(x,'meaning',1000)}
+                payload={'expression':studio_text(x,'expression',200),'meaning':studio_text(x,'meaning',1000,required=False)}
+                existing=studio_read(c,'vocab',owner)
+                if any(' '.join(r.get('expression','').casefold().split())==' '.join(payload['expression'].casefold().split()) and (r.get('meaning','')==payload['meaning'] or not payload['meaning']) for r in existing):
+                    c.commit();return jsonify(ok=True,already_saved=True)
+                if len(existing)>=300: raise ValueError('최대 300개까지 저장할 수 있습니다.')
                 if x.get('material_id'):
                     if a['guest_trial'] or review_request(): return error('Member sign-in required.',403)
                     mid=studio_text(x,'material_id',100)
@@ -6443,8 +6454,11 @@ def learning_overview():
         journals=[r['day'] for r in c.execute("SELECT day FROM private_diary WHERE owner=? AND day LIKE ? AND TRIM(original)<>''",(owner,month+'-%'))] if 'private_diary' in tables else []
         lessons=list(c.execute("SELECT date,duration FROM bookings WHERE student_id=? AND status IN ('paid','demo') AND date LIKE ? AND (date<? OR (date=? AND end<=?))",(owner,month+'-%',day,day,current.strftime('%H:%M'))))
         activities=list(c.execute("SELECT day,activity,COUNT(*) n FROM learning_garden WHERE owner=? AND day LIKE ? GROUP BY day,activity",(owner,month+'-%')))
-        notes=[note_display_metadata(c,r) for r in studio_read(c,'note',owner) if r.get('hw_today')]
-        homework=max(notes,key=lambda r:r.get('lesson_date',''),default=None)
+        notes=[note_display_metadata(c,r) for r in studio_read(c,'note',owner)]
+        recent_note=max(notes,key=lambda r:r.get('lesson_date',''),default=None)
+        homework=max((r for r in notes if r.get('hw_today')),key=lambda r:r.get('lesson_date',''),default=None)
+        materials=studio_read(c,'lesson_material',owner)
+        recent_material=max(materials,key=lambda r:r.get('updated',r['created']),default=None)
         mistakes=studio_read(c,'mistake',owner)
         vocab=c.execute("SELECT COUNT(*) FROM studio_items WHERE owner=? AND kind='vocab'",(owner,)).fetchone()[0]
         docs=[r for r in reader_library_list(c,owner) if not r['expires'] or r['expires']>current.timestamp()]
@@ -6453,6 +6467,8 @@ def learning_overview():
         response=jsonify(day=day,month=month,topic=topics['topic'] if topics else None,journal_done=day in journals,
             homework={'text':homework['hw_today'],'date':homework.get('lesson_date','')} if homework else None,
             latest_document={'name':latest['name'],'page':latest['position_page']+1} if latest else None,
+            recent_note={'booking':recent_note.get('booking'),'title':recent_note.get('title','Lesson Note'),'date':recent_note.get('lesson_date','')} if recent_note else None,
+            recent_material={'id':recent_material['id'],'title':recent_material.get('title','Lesson Material')} if recent_material else None,
             expiring_count=len(reader_library_expiring(c,owner,current.timestamp())),
             vocabulary=vocab,mistakes_due=sum(mistake_review_day(r)<=day for r in mistakes if not r.get('mastered')),
             progress=dict(lessons=len(lessons),minutes=sum(r['duration'] or 0 for r in lessons),journals=len(journals),days=len(days),read=sum(r['n'] for r in activities if r['activity']=='read'),listen=sum(r['n'] for r in activities if r['activity']=='listen'),shadow=sum(r['n'] for r in activities if r['activity']=='shadow')))
