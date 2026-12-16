@@ -1,4 +1,5 @@
-
+/* Teacher identity state is private; only page loading is public. */
+const StudioTeacherIdentity=(()=>{
 let teacherIdentityState={username:'teacher',avatar:null},teacherIdentityEpoch=0;
 function paintTeacherIdentity(d){teacherIdentityState=d;const f=$('#teacherIdentityForm');f.elements.username.value=d.username||'teacher';f.elements.photo.value='';paintAvatar($('#teacherIdentityAvatar'),d.avatar,d.username||'teacher');$('#teacherIdentityRemove').disabled=!d.avatar;}
 async function loadTeacherIdentity(){const epoch=++teacherIdentityEpoch;if(!admin||student)return;$('#teacherIdentityStatus').textContent='';try{const d=local?teacherIdentityState:await api('admin/teacher-profile');if(epoch===teacherIdentityEpoch&&admin&&!student&&currentStudioView==='teacherProfile')paintTeacherIdentity(d)}catch(e){if(epoch===teacherIdentityEpoch&&admin&&!student)$('#teacherIdentityStatus').textContent=e.message}}
@@ -6,3 +7,5 @@ async function teacherPhoto(file){if(!['image/jpeg','image/png','image/webp'].in
 async function saveTeacherIdentity(payload){if(!admin||student)return;const f=$('#teacherIdentityForm'),status=$('#teacherIdentityStatus'),epoch=++teacherIdentityEpoch,buttons=f.querySelectorAll('button');buttons.forEach(b=>b.disabled=true);try{const d=local?{...teacherIdentityState,...payload}:await api('admin/teacher-profile',payload);if(epoch===teacherIdentityEpoch&&admin&&!student){paintTeacherIdentity(d);status.textContent='저장되었습니다.'}}catch(e){if(epoch===teacherIdentityEpoch&&admin&&!student)status.textContent=e.message}finally{if(epoch===teacherIdentityEpoch){buttons.forEach(b=>b.disabled=false);$('#teacherIdentityRemove').disabled=!teacherIdentityState.avatar}}}
 $('#teacherIdentityForm').onsubmit=async e=>{e.preventDefault();if(!admin||student)return;const f=e.target,x={username:f.elements.username.value.trim().toLowerCase()};try{if(f.elements.photo.files[0])x.avatar=await teacherPhoto(f.elements.photo.files[0]);await saveTeacherIdentity(x)}catch(err){$('#teacherIdentityStatus').textContent=err.message}};
 $('#teacherIdentityRemove').onclick=()=>saveTeacherIdentity({avatar:null});
+return Object.freeze({load:loadTeacherIdentity});
+})();
