@@ -142,7 +142,7 @@
 @media screen{
  main.wrap h1:not(:is(.rich-editor *,.rich-render *,.diary-rich-editor *,.study-certificate *,.receipt-preview-body *)),
  main.wrap :is(.teacher-page-heading,.payment-page-heading,.pass-purchase-heading,.journal-heading,.community-page-heading,.student-directory-heading,.student-management-header,.calendar-main>.month) :is(h1,h2):not(:is(.rich-editor *,.rich-render *,.diary-rich-editor *)),
- #about :is(#studioPrices,#studioLessons,#studioFaq)>h2,
+ #about :is(#studioPrices,#studioLessons,#studioFaq,#studioDirections)>h2,
  #extras #withdrawnStudentsPane>h2,
  #studentJournalPage .journal-heading h2,
  #passes #passPurchaseCard .pass-purchase-heading h1{
@@ -393,4 +393,13 @@
 .acct-delete-entry.secondary{width:auto;min-height:34px;padding:5px 8px;margin:0;color:#9b4a4a;font-size:12px;white-space:nowrap}
 .acct-entry-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:5px}
 @media(max-width:520px){.acct-editable-row{grid-template-columns:minmax(0,1fr) auto}.acct-editable-row>.acct-delete-entry,.acct-editable-row>.acct-entry-actions{grid-column:2;justify-self:end}}
+</style>
+
+<style id="studio-directions-layout">
+#about #aboutInformation .about-tabbar{grid-template-columns:repeat(4,minmax(0,1fr))}
+#studioDirections .studio-direction-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:14px 0}
+#studioDirections .studio-direction-card{border:1px solid #dfe6dc;border-radius:10px;padding:14px;background:#f7faf5;min-width:0}
+#studioDirections .studio-direction-card h3{margin:0 0 6px;font-size:16px}
+#studioDirections .studio-map-link{display:inline-block;color:#426447;text-decoration:underline;text-underline-offset:3px;padding:7px 0}
+@media(max-width:520px){#studioDirections .studio-direction-grid{grid-template-columns:1fr;gap:8px}#about #aboutInformation .about-tabbar{gap:2px;padding:3px}}
 </style>
