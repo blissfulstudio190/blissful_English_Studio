@@ -150,7 +150,22 @@ def order_source(row):
     if row['status'] not in ('paid','refund_pending','refunded') or not row['has_payment'] or row['amount']<=0: return 'excluded'
     return 'live' if row['live']==1 else 'legacy'
 
-def snapshot(c,start,end,current):
+def ledger_entries(c,start,end,owner=None):
+    entries=[dict(r) for r in c.execute("""SELECT id,kind,day,category,description,amount,vat,method,reference,fees,recurring,template_id,receipt_name,voided,void_reason,student_id,(SELECT name FROM students WHERE id=accounting_entries.student_id) AS student_name
+      FROM accounting_entries WHERE day BETWEEN ? AND ?""" +
+      (" AND student_id=?" if owner is not None else "") + " ORDER BY day DESC,created DESC",
+      (start,end,owner) if owner is not None else (start,end))]
+    # Normalize historical provider-specific settlement labels without deleting evidence.
+    for e in entries:
+        if e['kind']=='settlement': e['category']='Bank settlement'
+    return entries
+
+def student_transactions(c,owner,current):
+    """Reuse ledger projection without reading other students or lesson aggregates."""
+    return snapshot(c,'0001-01-01','9999-12-31',current,student_owner=owner)
+
+def snapshot(c,start,end,current,*,student_owner=None):
+    """Management report; a scoped read returns only the student transaction fields."""
     # A single read transaction is held by the caller. Legacy dates are creation dates.
     def day(ts): return datetime.fromtimestamp(ts,current.tzinfo).date().isoformat()
     def in_period(s): return start<=s<=end
@@ -161,10 +176,22 @@ def snapshot(c,start,end,current):
       (SELECT prior_status FROM pass_refund_events f WHERE f.order_id=p.id AND f.action='hold' ORDER BY f.id DESC LIMIT 1) refund_origin,
       (SELECT COALESCE(SUM(amount),0) FROM pass_refund_events f WHERE f.order_id=p.id AND f.action='complete') refunded,
       (SELECT name FROM students s WHERE s.id=p.student_id) student_name
-      FROM pass_orders p LEFT JOIN accounting_payments a ON a.order_id=p.id ORDER BY p.created DESC""")]
+      FROM pass_orders p LEFT JOIN accounting_payments a ON a.order_id=p.id""" +
+      (" WHERE p.student_id=?" if student_owner is not None else "") + " ORDER BY p.created DESC",
+      (student_owner,) if student_owner is not None else ())]
     by_id={r['id']:r for r in orders}
     payments=[]; excluded_payments=[]; gross=refund=legacy_gross=legacy_refund=0
-    adjustments={r['payment_id']:dict(r) for r in c.execute("SELECT a.* FROM accounting_payment_adjustments a JOIN (SELECT payment_id,MAX(id) id FROM accounting_payment_adjustments GROUP BY payment_id) b ON a.id=b.id")}
+    adjustment_scope = ""
+    adjustment_args = ()
+    if student_owner is not None:
+        adjustment_scope = """ WHERE payment_id IN (
+          SELECT 'purchase:'||id FROM pass_orders WHERE student_id=?
+          UNION ALL SELECT 'refund:'||f.id FROM pass_refund_events f
+            JOIN pass_orders p ON p.id=f.order_id WHERE p.student_id=? AND f.action='complete')"""
+        adjustment_args = (student_owner,student_owner)
+    adjustments={r['payment_id']:dict(r) for r in c.execute(
+        "SELECT a.* FROM accounting_payment_adjustments a JOIN (SELECT payment_id,MAX(id) id FROM accounting_payment_adjustments"
+        + adjustment_scope + " GROUP BY payment_id) b ON a.id=b.id", adjustment_args)}
     def payment(key,kind,r,original_day,original_amount):
         change=adjustments.get(key)
         item=dict(id=key,day=original_day,kind=kind,amount=original_amount,order=r['id'],student_id=r['student_id'],method=r['method'] or 'Unknown',source=r['source'],name=r['student_name'] or 'Former student',adjusted=False)
@@ -190,10 +217,13 @@ def snapshot(c,start,end,current):
             key=f"{r['duration']} min × {r['quantity']}"
             bundles[key]=bundles.get(key,0)+1
         if r['status']=='refund_pending': pending+=1
-        if r['quantity']<=0: continue
+        if student_owner is not None or r['quantity']<=0: continue
         unit=Decimal(r['amount'])/Decimal(r['quantity'])
         r['unit']=unit; r['reserved']=Decimal(0); r['earned']=Decimal(0); r['noshow']=Decimal(0)
-    for f in c.execute("SELECT id,order_id,amount,created FROM pass_refund_events WHERE action='complete' ORDER BY created DESC"):
+    refund_sql = "SELECT id,order_id,amount,created FROM pass_refund_events WHERE action='complete'"
+    if student_owner is not None:
+        refund_sql += " AND order_id IN (SELECT id FROM pass_orders WHERE student_id=?)"
+    for f in c.execute(refund_sql+" ORDER BY created DESC", (student_owner,) if student_owner is not None else ()):
         r=by_id.get(f['order_id'])
         if r and r['source']=='test' and r['live']==1 and r['amount']==1 and in_period(day(f['created'])): real_test_refunds+=f['amount']
         if r and r['source'] in ('live','legacy'):
@@ -201,6 +231,10 @@ def snapshot(c,start,end,current):
             if p:
                 refund-=p['amount']; legacy_refund-=p['amount'] if r['source']=='legacy' else 0
                 payments.append(p)
+    if student_owner is not None:
+        return dict(payments=sorted(payments,key=lambda p:p['day'],reverse=True),
+                    excluded_payments=excluded_payments,entries=ledger_entries(c,start,end,student_owner),
+                    categories=CATEGORIES)
     for b in c.execute("SELECT id,student_id,date,end,duration,status,pass_order,pass_allocations FROM bookings WHERE status IN ('paid','no_show') AND pass_order IS NOT NULL"):
         ended=b['date']+'T'+b['end']<=current.strftime('%Y-%m-%dT%H:%M')
         if not ended and b['status']=='no_show': continue
@@ -240,11 +274,7 @@ def snapshot(c,start,end,current):
         reserved+=r['reserved']
         gap=Decimal(r['amount']-r['refunded'])-remaining-r['reserved']-r['earned']
         pass_rows.append(dict(id=r['id'],name=r['student_name'] or 'Former student',duration=r['duration'],quantity=r['quantity'],remaining=r['remaining'],status=r['status'],source=r['source'],unbooked=rounded(remaining),reserved=rounded(r['reserved']),ended=rounded(r['earned']),expired=is_expired,expires_at=r['expires_at'],gap=rounded(gap)))
-    entries=[dict(r) for r in c.execute("""SELECT id,kind,day,category,description,amount,vat,method,reference,fees,recurring,template_id,receipt_name,voided,void_reason,student_id,(SELECT name FROM students WHERE id=accounting_entries.student_id) AS student_name
-      FROM accounting_entries WHERE day BETWEEN ? AND ? ORDER BY day DESC,created DESC""",(start,end))]
-    # Normalize historical provider-specific settlement labels without deleting evidence.
-    for e in entries:
-        if e['kind']=='settlement': e['category']='Bank settlement'
+    entries=ledger_entries(c,start,end)
     active=[r for r in entries if r['voided'] is None]
     expenses=[r for r in active if r['kind']=='expense']; sales=[r for r in active if r['kind']=='sale']; settlements=[r for r in active if r['kind']=='settlement']
     manual_refunds=[r for r in active if r['kind']=='refund']

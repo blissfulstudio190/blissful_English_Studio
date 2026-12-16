@@ -3238,11 +3238,7 @@ def admin_student_accounting():
     with db(DB) as c:
         if not c.execute('SELECT 1 FROM students WHERE id=?',(owner,)).fetchone(): return error('Student not found.',404)
         c.execute('BEGIN')
-        report=accounting.snapshot(c,'0001-01-01','9999-12-31',now())
-        return jsonify(payments=[p for p in report['payments'] if p['student_id']==owner],
-            excluded_payments=[p for p in report['excluded_payments'] if p['student_id']==owner],
-            entries=[e for e in report['entries'] if e['student_id']==owner],
-            categories=report['categories'])
+        return jsonify(accounting.student_transactions(c,owner,now()))
 
 @app.post('/api/admin/accounting/entry')
 def admin_accounting_entry():

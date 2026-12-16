@@ -22,3 +22,6 @@
 - Cart, checkout and pass purchase share the transaction heading and card rules in `payment-actions-at-top` and the same page width. Page-level headings sit outside content cards. Preserve the existing section ID/hidden-markup contract used by direct routing.
 - `createStudyAudioSettings`, `bindStudyVoiceOptions`, and `confirmPronunciationTransfer` are the shared learning controls; keep privacy consent and identity-specific cleanup intact. Use the shared caption token for readable secondary UI text; preserve authored text and printable receipt layouts.
 - Remove exact duplicate CSS only when selector, declarations and conditional context match; preserve intentional responsive and state-specific overrides.
+
+### Scoped accounting reads
+Student transaction history reuses the management ledger projection, filters orders, adjustments and manual entries in SQL, and skips lesson and recurring expense aggregates. Preserve the existing endpoint response and financial rules.
