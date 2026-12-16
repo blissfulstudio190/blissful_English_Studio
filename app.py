@@ -3243,13 +3243,12 @@ def admin_accounting_entry():
             if action=='void':
                 ident=accounting.field(x,'id',100,True)
                 if c.execute('UPDATE accounting_entries SET voided=?,void_reason=\'deleted\' WHERE id=? AND voided IS NULL',(current.timestamp(),ident)).rowcount!=1: return error('Entry not found.',404)
-            elif action=='restore_entry':
-                ident=accounting.field(x,'id',100,True)
-                if c.execute("UPDATE accounting_entries SET voided=NULL,void_reason='' WHERE id=? AND voided IS NOT NULL AND void_reason='deleted'",(ident,)).rowcount!=1: return error('Only deleted (not superseded) entries can be restored.',409)
-            elif action in ('adjust_payment','exclude_payment','restore_payment'):
+            elif action in ('restore_entry','restore_payment'):
+                return error('Deleted transactions cannot be restored.',409)
+            elif action in ('adjust_payment','exclude_payment'):
                 ident=accounting.field(x,'id',150,True)
                 report=accounting.snapshot(c,'0001-01-01','9999-12-31',current)
-                p=next((p for p in report['payments']+report['excluded_payments'] if p['id']==ident),None)
+                p=next((p for p in report['payments'] if p['id']==ident),None)
                 if not p: return error('Payment entry not found.',404)
                 reason=accounting.field(x,'reason',500,False) or 'Teacher accounting adjustment'
                 if action=='adjust_payment':
@@ -3260,7 +3259,7 @@ def admin_accounting_entry():
                     if method not in accounting.METHODS: raise ValueError('Invalid payment method.')
                 else:
                     day=p['day']; amount=abs(p['amount']); method=p['method']
-                c.execute("INSERT INTO accounting_payment_adjustments(payment_id,action,day,amount,method,reason,created) VALUES(?,?,?,?,?,?,?)",(ident,{'adjust_payment':'edit','exclude_payment':'exclude','restore_payment':'restore'}[action],day,amount,method,reason,current.timestamp()))
+                c.execute("INSERT INTO accounting_payment_adjustments(payment_id,action,day,amount,method,reason,created) VALUES(?,?,?,?,?,?,?)",(ident,{'adjust_payment':'edit','exclude_payment':'exclude'}[action],day,amount,method,reason,current.timestamp()))
             elif action in ('edit_refund','edit_entry'):
                 ident=accounting.field(x,'id',100,True)
                 prior=c.execute("SELECT * FROM accounting_entries WHERE id=? AND voided IS NULL",(ident,)).fetchone()

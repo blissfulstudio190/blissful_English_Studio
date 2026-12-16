@@ -586,6 +586,25 @@ class LaunchReadiness(unittest.TestCase):
         self.assertEqual(choose('facebook',None,None),('',None))
         self.assertEqual(choose('youtube',b'image',None),(None,None))
 
+    def test_deleted_accounting_entries_cannot_be_restored(self):
+        s=self.studio
+        teacher=self.teacher()
+        with s.db() as c:
+            s.accounting.insert(c,'deleted-regression',s.accounting.entry(dict(kind='sale',amount=12000,student_id='student_a'),s.now().date()),time.time())
+        try:
+            url='/api/admin/accounting/entry'
+            self.assertEqual(self.post(teacher,url,dict(action='void',id='deleted-regression')).status_code,200)
+            self.assertEqual(self.post(teacher,url,dict(action='restore_entry',id='deleted-regression')).status_code,409)
+            self.assertEqual(self.post(teacher,url,dict(action='restore_payment',id='purchase:deleted-regression')).status_code,409)
+            self.assertEqual(self.post(teacher,url,dict(action='edit_entry',id='deleted-regression',amount=10000)).status_code,404)
+            with s.db() as c:
+                row=c.execute("SELECT voided,void_reason FROM accounting_entries WHERE id='deleted-regression'").fetchone()
+                self.assertIsNotNone(row['voided'])
+                self.assertEqual(row['void_reason'],'deleted')
+        finally:
+            with s.db() as c:
+                c.execute("DELETE FROM accounting_entries WHERE id='deleted-regression'")
+
     def test_accounting_admin_only(self):
         for c in (self.member(),self.studio.app.test_client()):
             self.assertEqual(c.get('/api/admin/accounting').status_code,403)

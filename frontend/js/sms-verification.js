@@ -158,7 +158,7 @@ function acctDeleteButton(r,recurring=false){
 }
 function acctEntryRow(r){
  const row=acctRow(r.day+' · '+r.description,(r.student_name?r.student_name+' · ':'')+r.category+' · '+r.method+(r.vat===null?' · VAT not entered':' · VAT '+fmt(r.vat))+(r.kind==='settlement'?' · Fee '+fmt(r.fees):''),fmt(r.kind==='refund'?-r.amount:r.amount));
- if(r.voided!=null){row.firstElementChild.append(make('p','tiny',r.void_reason==='superseded'?'Replaced · audit record':'Deleted · audit record'));if(r.void_reason==='deleted')row.append(button('Restore','secondary',async()=>{if(!admin||student||local)return;if(!confirm('Restore this transaction to accounting totals? No actual payment or pass will change.'))return;try{await api('admin/accounting/entry',{action:'restore_entry',id:r.id});await refreshAccountingContext()}catch(e){$('#accountingStatus').textContent=e.message}}));return row}
+ if(r.voided!=null){row.firstElementChild.append(make('p','tiny',r.void_reason==='superseded'?'Replaced · audit record':'Deleted · audit record'));return row}
  if(r.reference||r.receipt_name){const details=make('details','acct-note');details.append(make('summary','','Details'));if(r.reference)details.append(make('p','tiny',r.reference));if(r.receipt_name){const link=make('a','secondary','Receipt');link.href='/api/admin/accounting/receipt/'+encodeURIComponent(r.id);link.setAttribute('download','');details.append(link)}row.firstElementChild.append(details)}
  row.classList.add('acct-editable-row');const actions=make('div','acct-entry-actions');actions.append(button('Edit','secondary',()=>acctOpen(r.kind,r,r.student_id)),acctDeleteButton(r,!!r.recurring));row.append(actions);return row;
 }
@@ -168,7 +168,7 @@ function acctPaymentRow(p,excluded=false){
  if(p.adjusted){row.firstElementChild.append(make('p','tiny','Original: '+p.original_day+' · '+fmt(p.original_amount)));if(p.reason)row.firstElementChild.append(make('p','tiny',p.reason))}
  const actions=make('div','acct-entry-actions');
  if(!excluded)actions.append(button('Edit','secondary',()=>openAcctCorrection(p,'adjust_payment')),acctDeletePaymentButton(p));
- else actions.append(button('Restore','secondary',()=>openAcctCorrection(p,'restore_payment')));
+
  row.append(actions);return row;
 }
 function acctDeletePaymentButton(p){
@@ -184,9 +184,9 @@ function acctDeletePaymentButton(p){
  return b;
 }
 function openAcctCorrection(p,action){
- if(!admin||student)return;acctCorrection={p,action};const f=$('#acctCorrectionForm');f.reset();f.elements.day.value=p.day;f.elements.day.max=acctToday();f.elements.amount.value=Math.abs(p.amount);f.elements.method.value=['Bank transfer','Card','Cash','Other'].includes(p.method)?p.method:'Other';
+ if(!admin||student||!['adjust_payment','exclude_payment'].includes(action))return;acctCorrection={p,action};const f=$('#acctCorrectionForm');f.reset();f.elements.day.value=p.day;f.elements.day.max=acctToday();f.elements.amount.value=Math.abs(p.amount);f.elements.method.value=['Bank transfer','Card','Cash','Other'].includes(p.method)?p.method:'Other';
  const edit=action==='adjust_payment';for(const key of ['day','amount','method']){f.elements[key].disabled=!edit;f.elements[key].closest('label').hidden=!edit}
- $('#acctCorrectionTitle').textContent=edit?'Edit accounting entry':action==='exclude_payment'?'Delete accounting entry':'Restore original entry';f.querySelector('[type=submit]').textContent=edit?'Save changes':action==='exclude_payment'?'Delete entry':'Restore entry';$('#acctCorrectionStatus').textContent='';$('#acctCorrectionDialog').showModal();
+ $('#acctCorrectionTitle').textContent=edit?'Edit accounting entry':'Delete accounting entry';f.querySelector('[type=submit]').textContent=edit?'Save changes':'Delete entry';$('#acctCorrectionStatus').textContent='';$('#acctCorrectionDialog').showModal();
 }
 $('#acctCorrectionClose').onclick=()=>$('#acctCorrectionDialog').close();
 $('#acctCorrectionForm').onsubmit=async e=>{e.preventDefault();if(!admin||student||!acctCorrection)return;const f=e.target,b=f.querySelector('[type=submit]'),{p,action}=acctCorrection;b.disabled=true;try{await api('admin/accounting/entry',{action,id:p.id,reason:f.elements.reason.value,day:f.elements.day.value,amount:Number(f.elements.amount.value),method:f.elements.method.value});$('#acctCorrectionDialog').close();await refreshAccountingContext()}catch(err){$('#acctCorrectionStatus').textContent=err.message}finally{b.disabled=false}};
