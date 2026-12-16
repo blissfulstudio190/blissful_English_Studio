@@ -34,3 +34,6 @@ Removed 135 earlier declarations (including 16 priority declarations) where a la
 
 ### Speech engine boundary
 `frontend/js/speech-engine.js` contains the dependency-independent browser speech state machine and text slicing behind one frozen module. Existing learning and Reader call sites use compatibility functions in `learning-tools.js`; both timed and untimed Azure requests now share one request/error implementation. Remaining UI modules still use the original script scope.
+
+### Lesson notes and reading preferences
+`studio_lesson_notes.py` owns optional material validation and the versioned draft endpoint. `studio_reading_preferences.py` owns teacher/member reading preferences and shares the teacher lookup with session bootstrap. Existing URLs, authorization and database transaction semantics are preserved. Old draft payloads retain a previously saved materials value when the field is absent.

@@ -2,6 +2,8 @@
 from io import BytesIO
 import studio_accounting as accounting
 from studio_accounting_routes import register_accounting_routes
+from studio_lesson_notes import lesson_note_materials, register_lesson_note_draft_routes
+from studio_reading_preferences import teacher_reading_voice, register_reading_preference_routes
 from studio_operations import operational_integrity, health_diagnostics, record_health_alerts
 import studio_cash_receipts as cash_receipts
 from studio_security import password_hash, valid_password, password_matches, validate_username, new_password_error, validate_english_name, english_display_name, validate_middle_initial
@@ -2849,48 +2851,10 @@ def student_certificates():
         return result(**common,scheduled=len(lessons),attended=attended,absent=len(lessons)-attended,minutes=minutes,rate=round(attended*100/len(lessons),1) if lessons else None,split=any(row['share']<1 for row in lessons))
 
 
-@app.post('/api/admin/lesson-note-draft')
-def admin_lesson_note_draft():
-    if not auth(): return error('관리자 로그인 후 이용해 주세요.',403)
-    try:
-        x=body(); action=x.get('action','get')
-        if action not in ('get','save','version'): return error('Invalid draft action.',400)
-        owner=studio_text(x,'owner',100); booking=studio_text(x,'booking',100)
-        with db(DB) as c:
-            c.execute('BEGIN IMMEDIATE')
-            if not c.execute('SELECT 1 FROM students WHERE id=?',(owner,)).fetchone(): return error('Student not found.',404)
-            valid=c.execute("SELECT 1 FROM bookings WHERE id=? AND student_id=? AND status IN ('paid','demo','no_show','cancelled')",(booking,owner)).fetchone()
-            if not valid and not any(n.get('historical') is True and n.get('booking')==booking for n in studio_read(c,'note',owner)): return error('Lesson not found.',404)
-            c.execute('DELETE FROM lesson_note_drafts WHERE updated<?',(time.time()-30*86400,))
-            latest=c.execute('SELECT id,payload,updated FROM lesson_note_drafts WHERE owner=? AND booking=? ORDER BY id DESC LIMIT 1',(owner,booking)).fetchone()
-            current=latest['id'] if latest else 0
-            if action=='save':
-                if type(x.get('expected')) is not int or x['expected']!=current: return error('다른 창의 초안이 변경되었습니다. 수정 기록을 확인해 주세요.',409)
-                draft=x.get('draft')
-                if not isinstance(draft,dict): return error('Invalid draft.',400)
-                data={k:studio_text(draft,k,n,required=False) for k,n in [('title',160),('text',8000),('hw_previous',4000),('hw_today',4000)]}
-                if 'teaching_materials' in draft: data['teaching_materials']=studio_text(draft,'teaching_materials',500,required=False)
-                data['rich']=clean_rich(draft.get('rich'))
-                payload=json.dumps(data,ensure_ascii=False)
-                if not latest or payload!=latest['payload']:
-                    current=c.execute('INSERT INTO lesson_note_drafts(owner,booking,payload,updated) VALUES(?,?,?,?)',(owner,booking,payload,time.time())).lastrowid
-                    c.execute('DELETE FROM lesson_note_drafts WHERE owner=? AND booking=? AND id NOT IN (SELECT id FROM lesson_note_drafts WHERE owner=? AND booking=? ORDER BY id DESC LIMIT 5)',(owner,booking,owner,booking))
-                latest=c.execute('SELECT id,payload,updated FROM lesson_note_drafts WHERE id=?',(current,)).fetchone()
-            elif action=='version':
-                revision=x.get('version')
-                if type(revision) is not int: return error('Invalid version.',400)
-                row=c.execute('SELECT id,payload,updated FROM lesson_note_drafts WHERE id=? AND owner=? AND booking=?',(revision,owner,booking)).fetchone()
-                if not row: return error('초안 기록이 없습니다.',404)
-                c.commit()
-                response=jsonify(version=row['id'],draft=json.loads(row['payload']),updated=row['updated'])
-                response.headers['Cache-Control']='private, no-store'
-                return response
-            history=[dict(z) for z in c.execute('SELECT id,updated FROM lesson_note_drafts WHERE owner=? AND booking=? ORDER BY id DESC',(owner,booking))]
-            c.commit()
-            response=jsonify(version=current,draft=json.loads(latest['payload']) if latest else None,history=history)
-            response.headers['Cache-Control']='private, no-store'
-            return response
-    except (ValueError,TypeError): return error('초안 내용을 확인해 주세요.',400)
+register_lesson_note_draft_routes(app, connect=lambda: db(DB), auth=lambda: auth(),
+                                 error=error, body=body, studio_text=lambda *a,**kw: studio_text(*a,**kw),
+                                 studio_read=lambda *a,**kw: studio_read(*a,**kw))
+
 
 def calendar_subscription_signature(nonce):
     return hmac.new(SESSION_KEY.encode(),('student-calendar-v1:'+nonce).encode(),hashlib.sha256).hexdigest()
@@ -4130,7 +4094,7 @@ def save_historical_note(c,owner,name,x):
     text=studio_text(x,'text',8000,required=False)
     prev=studio_text(x,'hw_previous',4000,required=False)
     assigned=studio_text(x,'hw_today',4000,required=False)
-    materials=studio_text(x,'teaching_materials',500,required=False) if 'teaching_materials' in x else (old or {}).get('teaching_materials','')
+    materials=lesson_note_materials(x,old,studio_text)
     if not (text or prev or assigned or materials or x.get('attachment') or (old or {}).get('attachment')): raise ValueError('Enter lesson content or homework.')
     title=studio_text(x,'title',160,required=False) or default_lesson_note_title(name,d.isoformat())
     payload={'booking':ident,'historical':True,'student_name':name,'lesson_date':d.isoformat(),'lesson_start':start,'title':title,'text':text,'rich':clean_rich(x.get('rich')),'attachment':studio_attachment(x) or (old or {}).get('attachment'),'hw_previous':prev,'hw_today':assigned,'teaching_materials':materials}
@@ -4492,7 +4456,7 @@ def studio_action():
                 ident=studio_text(x,'booking',100); b=c.execute("SELECT * FROM bookings WHERE id=? AND student_id=?",(ident,owner)).fetchone()
                 old=next((r for r in studio_read(c,'note',owner) if r['booking']==ident),None)
                 if not b or (b['status'] not in ('paid','demo') and not old): raise ValueError('Choose a valid lesson.')
-                note_id=studio_save(c,'note',owner,{'booking':ident,'title':studio_text(x,'title',160,required=False) or (old or {}).get('title') or default_lesson_note_title(target['name'], b['date']),'text':studio_text(x,'text',8000,required=False),'rich':clean_rich(x.get('rich')),'attachment':studio_attachment(x) or (old or {}).get('attachment'),'student_name':target['name'],'lesson_date':b['date'],'hw_previous':studio_text(x,'hw_previous',4000,required=False) if 'hw_previous' in x else (old or {}).get('hw_previous',''),'hw_today':studio_text(x,'hw_today',4000,required=False) if 'hw_today' in x else (old or {}).get('hw_today',''),'teaching_materials':studio_text(x,'teaching_materials',500,required=False) if 'teaching_materials' in x else (old or {}).get('teaching_materials','')},old['id'] if old else None)
+                note_id=studio_save(c,'note',owner,{'booking':ident,'title':studio_text(x,'title',160,required=False) or (old or {}).get('title') or default_lesson_note_title(target['name'], b['date']),'text':studio_text(x,'text',8000,required=False),'rich':clean_rich(x.get('rich')),'attachment':studio_attachment(x) or (old or {}).get('attachment'),'student_name':target['name'],'lesson_date':b['date'],'hw_previous':studio_text(x,'hw_previous',4000,required=False) if 'hw_previous' in x else (old or {}).get('hw_previous',''),'hw_today':studio_text(x,'hw_today',4000,required=False) if 'hw_today' in x else (old or {}).get('hw_today',''),'teaching_materials':lesson_note_materials(x,old,studio_text)},old['id'] if old else None)
                 c.execute('DELETE FROM lesson_note_drafts WHERE owner=? AND booking=?',(owner,ident))
                 if not old: queue_content_notification(c,'lesson_note_notice',note_id,owner)
             elif act=='manual' and teacher:
@@ -5603,37 +5567,10 @@ def tts_audio_timed(text,options):
         duration=w.getnframes()/24000
     return raw,[w for w in tts_word_positions(text,events,plain) if w['time']<=duration]
 
-def teacher_reading_voice(c):
-    row=c.execute('SELECT speech_voice FROM teacher_identity WHERE id=1').fetchone()
-    return row['speech_voice'] if row else 'device:google'
+register_reading_preference_routes(app, connect=lambda: db(), auth=lambda: auth(),
+                                   review_request=lambda: review_request(), student=lambda c: student(c),
+                                   body=body, error=error, voices=lambda: TTS_VOICES)
 
-def valid_reading_voice(choice):
-    return isinstance(choice,str) and choice in ((set(TTS_VOICES)-{'ana'})|{'device:google','device:microsoft'})
-
-@app.route('/api/admin/speech-voice',methods=['GET','POST'])
-def admin_speech_voice():
-    if not auth() or review_request() or session.get('review_scope'): return error('Teacher access required.',403)
-    with db() as c:
-        if request.method=='POST':
-            choice=body().get('voice')
-            if not valid_reading_voice(choice): return error('Invalid voice.',400)
-            c.execute('UPDATE teacher_identity SET speech_voice=? WHERE id=1',(choice,))
-        response=jsonify(voice=teacher_reading_voice(c))
-        response.headers['Cache-Control']='private, no-store'
-        return response
-
-@app.post('/api/student/speech-voice')
-def student_speech_voice():
-    if review_request() or session.get('review_scope'): return error('Unavailable in review mode.',403)
-    try:
-        x=body(); choice=x.get('voice')
-        if not valid_reading_voice(choice): raise ValueError('Invalid voice.')
-        with db() as c:
-            member=student(c)
-            if not member or member['guest_trial'] or auth(): return error('Member sign-in required.',403)
-            c.execute('UPDATE students SET speech_voice=? WHERE id=?',(choice,member['id']))
-        return jsonify(voice=choice)
-    except (ValueError,TypeError) as e: return error(str(e),400)
 
 def reader_student_id():
     if auth() or review_request() or session.get('review_scope'): return None

@@ -92,10 +92,26 @@ class LaunchReadiness(unittest.TestCase):
             with s.db() as c:
                 self.assertEqual(next(n for n in s.studio_read(c,'note','student_a') if n['id']==note['id'])['teaching_materials'],payload['teaching_materials'])
             self.assertEqual(self.post(teacher,path,dict(update,teaching_materials='x'*501)).status_code,400)
+            draft_path='/api/admin/lesson-note-draft'
+            key={'owner':'student_a','booking':note['booking']}
+            self.assertEqual(self.post(member,draft_path,dict(key,action='get')).status_code,403)
+            saved=self.post(teacher,draft_path,dict(key,action='save',expected=0,draft={'text':'Draft','teaching_materials':'Draft book'}))
+            self.assertEqual(saved.status_code,200,saved.get_json())
+            self.assertEqual(saved.get_json()['draft']['teaching_materials'],'Draft book')
+            version=saved.get_json()['version']
+            legacy=self.post(teacher,draft_path,dict(key,action='save',expected=version,draft={'text':'Old client draft'}))
+            self.assertEqual(legacy.status_code,200,legacy.get_json())
+            self.assertEqual(legacy.get_json()['draft']['teaching_materials'],'Draft book')
+            self.assertEqual(self.post(teacher,draft_path,dict(key,action='save',expected=version,draft={'text':'Stale'})).status_code,409)
+            self.assertEqual(self.post(teacher,draft_path,dict(key,action='version',version=version)).get_json()['draft']['teaching_materials'],'Draft book')
+            with s.db() as c:
+                published=next(n for n in s.studio_read(c,'note','student_a') if n['id']==note['id'])
+            self.assertEqual(published['teaching_materials'],payload['teaching_materials'])
         finally:
             with s.db() as c:
                 for n in s.studio_read(c,'note','student_a'):
                     if n.get('title')=='Material note':
+                        c.execute("DELETE FROM lesson_note_drafts WHERE owner=? AND booking=?",('student_a',n['booking']))
                         c.execute("DELETE FROM studio_items WHERE id=?",(n['id'],))
 
     def test_teacher_reading_voice_is_private_and_persistent(self):
