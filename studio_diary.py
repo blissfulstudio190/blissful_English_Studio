@@ -14,6 +14,8 @@ from urllib.error import HTTPError
 
 from flask import jsonify, request, Response
 from studio_markup import RichCleaner
+# Compatibility export for existing application callers.
+from studio_learning_rules import mistake_candidates
 from studio_ai_budget import learning_intro_active, record_openai_usage, warn_provider_quota
 
 
@@ -61,26 +63,6 @@ def diary_provider_diagnostics(app, exc):
 
 
 TEACHER_DIARY_OWNER = '__studio_teacher_private_diary__'
-
-def mistake_candidates(original, corrected, feedback):
-    """Only accept concrete before/after phrases from the saved correction."""
-    norm=lambda s:' '.join(str(s).casefold().split())
-    out=[]; seen=set()
-    for block in re.split(r'\n\s*\n',feedback.strip()):
-        lines=block.strip().splitlines()
-        if not lines or '→' not in lines[0]: continue
-        line=lines[0].strip()
-        priority=line.startswith('[필수 교정]')
-        line=re.sub(r'^\[(?:필수 교정|표현 제안)\]\s*','',line)
-        before,after=(p.strip().strip('"“”') for p in line.split('→',1))
-        if not before or not after or len(before)>500 or len(after)>500 or norm(before)==norm(after): continue
-        if norm(before) not in norm(original) or norm(after) not in norm(corrected): continue
-        key=hashlib.sha256((norm(before)+'\0'+norm(after)).encode()).hexdigest()
-        if key in seen: continue
-        seen.add(key)
-        out.append(dict(key=key,before=before,after=after,explanation='\n'.join(lines[1:])[:1000],priority=priority))
-        if len(out)>=8: break
-    return out
 
 def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teacher_display_name=lambda c: 'Blissful', save_important_mistakes=lambda c,owner,day,original,corrected,feedback: None):
     def diary_owner():

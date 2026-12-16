@@ -1,0 +1,13 @@
+# Agent development instructions
+
+Blissful English Studio is an existing tutoring service. Preserve booking, passes, billing, receipts, ownership, teacher/student permissions, privacy, saved content and production data. Toofish and Favbread are independent products, not additional studio tenants.
+
+## Work loop
+- Read README.md, frontend/README.md, frontend/DESIGN-SYSTEM.md and docs/TOOFISH_READINESS.md before shared learning work.
+- Inspect existing implementations, current branch and active PRs before editing. Prefer consolidation and explicit dependencies over wrappers, duplicate code and new frameworks.
+- Make a small reversible change, add or maintain regression coverage, run the relevant checks, inspect failures, repair them, and record evidence. Continue within the approved scope until verified or blocked.
+- Use `bash scripts/verify-learning-core.sh` for the offline learning contracts, then the existing relevant diary, launch readiness, browser and other workflows. This fast check is not a substitute for full CI. Never weaken tests, fabricate passing results or report an unmeasured quality score.
+- Keep existing API and persistence contracts compatible. Never use real student data, production credentials or billable provider calls in automated tests.
+- Preserve teacher/student and private/public access controls. Keep AI and voice provider secrets server-side; no shared database or user credentials across products.
+- No automatic merge, production deployment, irreversible schema changes or external charges without approval. Ask only for genuine blockers or approval-sensitive decisions.
+- Record completed changes, verification evidence, limitations and the next actionable task in the readiness document or PR.

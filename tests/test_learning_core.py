@@ -1,0 +1,52 @@
+"""Framework-independent learning rules; no app, database or provider credentials."""
+import unittest
+
+from studio_learning_rules import (
+    garden_growth_state, mistake_candidates, tts_word_positions,
+)
+
+
+class LearningCoreTests(unittest.TestCase):
+    def test_mistakes_preserve_order_priority_and_explanation(self):
+        feedback = (
+            '[필수 교정] I go → I went\nPast tense.\n\n'
+            '[표현 제안] very happy → delighted\nNatural wording.\n\n'
+            'I GO → I WENT\nDuplicate.\n\n'
+            'not present → fabricated\nIgnore.'
+        )
+        result = mistake_candidates('I go home, very happy.', 'I went home, delighted.', feedback)
+        self.assertEqual([(x['before'], x['after'], x['priority']) for x in result],
+                         [('I go', 'I went', True), ('very happy', 'delighted', False)])
+        self.assertEqual(result[0]['explanation'], 'Past tense.')
+        self.assertEqual(len(result[0]['key']), 64)
+        duplicate = mistake_candidates('I GO', 'I WENT', 'I GO → I WENT')
+        self.assertEqual(result[0]['key'], duplicate[0]['key'])
+
+    def test_mistakes_ignore_unchanged_and_unverified_phrases(self):
+        self.assertEqual(mistake_candidates('hello', 'hello', 'hello → HELLO'), [])
+        self.assertEqual(mistake_candidates('hello', 'goodbye', 'hello → invented'), [])
+
+    def test_mistakes_are_bounded(self):
+        original = ' '.join('old%d' % i for i in range(10))
+        corrected = ' '.join('new%d' % i for i in range(10))
+        feedback = '\n\n'.join('old%d → new%d' % (i, i) for i in range(10))
+        self.assertEqual(len(mistake_candidates(original, corrected, feedback)), 8)
+
+    def test_word_boundaries_are_utf16_and_chronological(self):
+        events = [(0.5, 6, 'go'), (0.1, 3, 'go'), (0.6, 0, '!'), (float('inf'), 0, 'go')]
+        self.assertEqual(tts_word_positions('😀 go go', events),
+                         [{'time': 0.1, 'offset': 3}, {'time': 0.5, 'offset': 6}])
+
+    def test_word_boundaries_fall_back_to_verified_source(self):
+        self.assertEqual(tts_word_positions('one two', [(0.1, 999, 'two'), (0.2, 0, 'missing')], False),
+                         [{'time': 0.1, 'offset': 4}])
+
+    def test_studio_garden_policy_is_preserved(self):
+        self.assertEqual(garden_growth_state('A1', 40)['growth_points'], 34)
+        self.assertEqual(garden_growth_state('A1', 40)['locked_level'], 'B1')
+        self.assertEqual(garden_growth_state('C2', 205)['master_count'], 2)
+        self.assertEqual(garden_growth_state('C2', 205)['growth_points'], 5)
+
+
+if __name__ == '__main__':
+    unittest.main()

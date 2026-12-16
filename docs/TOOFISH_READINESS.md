@@ -1,0 +1,23 @@
+# Toofish readiness — incremental extraction
+
+Purpose: make proven English learning logic reusable without changing the Blissful Studio tutoring product. Toofish will have its own repository, brand, auth, data and configuration. No production records, credentials or studio-specific pricing should be copied.
+
+## Current boundary and first changes
+- `studio_learning_rules.py`: pure correction mistake selection, word timing/UTF-16 offsets, existing studio garden policy and lesson title rules. No Flask, SQLite, provider calls or web state. The diary compatibility import preserves existing callers.
+- `frontend/js/speech-engine.js`: existing injected browser speech state machine and source slicing. The offline JavaScript contracts verify slicing and stale playback callbacks. Browser speech adapters are not React Native implementations.
+- `scripts/verify-learning-core.sh`: dependency-free Python and Node contract checks. Existing CI remains necessary for end-to-end behavior.
+- No new API, native app, database or product behavior is introduced by this extraction.
+
+## Next increments, in priority order
+1. Inventory correction, learning-point, pronunciation and TTS API contracts and their authentication/consent/cost dependencies. Document real request/response examples using synthetic data.
+2. Separate provider-neutral correction and pronunciation result normalization from provider adapters, Flask routes, budget counters and storage. Add fixtures for error cases, accents, Unicode and provider failures; preserve existing visible behavior.
+3. Consolidate Reader/Shadowing source segmentation and playback state with explicit injected device adapters. Keep native recording and playback as future mobile-specific implementations.
+4. Isolate journal editor/domain rules from studio identity, teacher-only views and publication policy. Keep recording private by default and test all visibility/ownership transitions.
+5. Separate existing garden mechanics from teacher-assessed CEFR gates; retain studio policy, design independent Toofish activity rewards later.
+6. Document versioned mobile-friendly API contracts, authentication and privacy boundaries; create a synthetic-data integration consumer before extracting a versioned shared package.
+7. Build Toofish independently (social feed, one-sentence writing, correction, speaking, content export, garden); defer video/music until moderation, storage cost and licensing are addressed.
+
+## Acceptance
+For each extraction: existing endpoint and UI behavior preserved, tests covering pure functions plus integration paths, no production access or provider spend, no new global dependencies, and explicit remaining limitations. The full studio regression/browser checks and a future independent mobile consumer are required before calling the learning engine reusable.
+
+Verification status: new tests and workflow are proposed in this change. Record actual CI results in the PR; do not infer a pass from test creation.

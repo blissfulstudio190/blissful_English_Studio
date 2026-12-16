@@ -1,0 +1,37 @@
+name: Learning core contracts
+on:
+  pull_request:
+    paths:
+      - 'studio_learning_rules.py'
+      - 'studio_diary.py'
+      - 'frontend/js/speech-engine.js'
+      - 'tests/test_learning_core.py'
+      - 'tests/learning-core.test.mjs'
+      - 'scripts/verify-learning-core.sh'
+      - '.github/workflows/learning-core.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'studio_learning_rules.py'
+      - 'studio_diary.py'
+      - 'frontend/js/speech-engine.js'
+      - 'tests/test_learning_core.py'
+      - 'tests/learning-core.test.mjs'
+      - 'scripts/verify-learning-core.sh'
+      - '.github/workflows/learning-core.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline-contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: bash scripts/verify-learning-core.sh
