@@ -16,17 +16,20 @@ function acctKPIs(id,items){$('#'+id).replaceChildren(...items.map(([label,value
 function acctRows(id,rows,render){const el=$('#'+id);el.replaceChildren();if(!rows.length){el.append(make('p','tiny','No records.'));return}for(const r of rows)el.append(render(r))}
 function acctRow(title,subtitle,amount){const row=make('div','acct-row'),left=make('div');left.append(make('p','',title));if(subtitle)left.append(make('p','tiny',subtitle));row.append(left,make('span','',amount));return row}
 function acctBars(id,data,money=true){const rows=Object.entries(data||{}).sort(([a],[b])=>id==='acctChart'||id==='acctMonthly'?b.localeCompare(a):0),max=Math.max(1,...rows.map(([,v])=>Math.abs(v)));acctRows(id,rows,([k,v])=>{const row=acctRow(k,'',money?fmt(v):String(v));const bar=make('div','acct-bar'+(v<0?' negative':''));bar.style.width=(Math.abs(v)/max*100)+'%';row.firstElementChild.append(bar);return row})}
-function acctDeleteButton(r,recurring=false){
+function acctRemovalButton(id,action,confirmation,noun,description=null){
  const b=button('Delete entry','secondary acct-delete-entry',async()=>{
   if(!admin||student||local||b.disabled)return;
-  if(!confirm(recurring?'Delete this recurring expense entry? Future repeats will be disabled; previously repeated expenses remain. The original record is retained for audit.':'Delete this entry? It will be removed from active accounting totals. The original record is retained for audit. Student payments and lesson passes are not changed.'))return;
+  if(!confirm(confirmation))return;
   b.disabled=true;
-  try{await api('admin/accounting/entry',{action:'void',id:r.id});}
-  catch(e){$('#accountingStatus').textContent=e.message||'Could not delete entry.';b.disabled=false;return}
-  try{await refreshAccountingContext();$('#accountingStatus').textContent='Entry deleted.'}
-  catch(e){$('#accountingStatus').textContent='Entry deleted. Refresh accounting to update the list.'}
+  try{await api('admin/accounting/entry',{action,id});}
+  catch(e){$('#accountingStatus').textContent=e.message||'Could not delete '+noun.toLowerCase()+'.';b.disabled=false;return}
+  try{await refreshAccountingContext();$('#accountingStatus').textContent=noun+' deleted.'}
+  catch(e){$('#accountingStatus').textContent=noun+' deleted. Refresh accounting to update the list.'}
  });
- b.setAttribute('aria-label','Delete entry: '+r.description);return b;
+ if(description!==null)b.setAttribute('aria-label','Delete entry: '+description);return b;
+}
+function acctDeleteButton(r,recurring=false){
+ return acctRemovalButton(r.id,'void',recurring?'Delete this recurring expense entry? Future repeats will be disabled; previously repeated expenses remain. The original record is retained for audit.':'Delete this entry? It will be removed from active accounting totals. The original record is retained for audit. Student payments and lesson passes are not changed.','Entry',r.description);
 }
 function acctEntryRow(r){
  const row=acctRow(r.day+' · '+r.description,(r.student_name?r.student_name+' · ':'')+r.category+' · '+r.method+(r.vat===null?' · VAT not entered':' · VAT '+fmt(r.vat))+(r.kind==='settlement'?' · Fee '+fmt(r.fees):''),fmt(r.kind==='refund'?-r.amount:r.amount));
@@ -44,16 +47,7 @@ function acctPaymentRow(p,excluded=false){
  row.append(actions);return row;
 }
 function acctDeletePaymentButton(p){
- const b=button('Delete entry','secondary acct-delete-entry',async()=>{
-  if(!admin||student||local||b.disabled)return;
-  if(!confirm('Delete this transaction from Accounting? This is not a refund. Student payments, passes and original records will not change.'))return;
-  b.disabled=true;
-  try{await api('admin/accounting/entry',{action:'exclude_payment',id:p.id});}
-  catch(e){$('#accountingStatus').textContent=e.message||'Could not delete transaction.';b.disabled=false;return}
-  try{await refreshAccountingContext();$('#accountingStatus').textContent='Transaction deleted.'}
-  catch(e){$('#accountingStatus').textContent='Transaction deleted. Refresh accounting to update the list.'}
- });
- return b;
+ return acctRemovalButton(p.id,'exclude_payment','Delete this transaction from Accounting? This is not a refund. Student payments, passes and original records will not change.','Transaction');
 }
 function openAcctCorrection(p,action){
  if(!admin||student||!['adjust_payment','exclude_payment'].includes(action))return;acctCorrection={p,action};const f=$('#acctCorrectionForm');f.reset();f.elements.day.value=p.day;f.elements.day.max=acctToday();f.elements.amount.value=Math.abs(p.amount);f.elements.method.value=['Bank transfer','Card','Cash','Other'].includes(p.method)?p.method:'Other';
