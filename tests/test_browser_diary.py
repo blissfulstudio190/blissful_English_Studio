@@ -23,13 +23,20 @@ class BrowserDiary(unittest.TestCase):
                 const button=(t,c,fn)=>{const e=make('button',c,t);e.onclick=fn;return e};
                 """+helpers+"""
                 for(const title of ['Reader','Shadowing']){
-                    const dock=buildStudyDock(title,make('div','learning-actions'),null,[]);
+                    const actions=make('div','learning-actions');actions.append(button('Play','secondary',()=>{window.playCount=(window.playCount||0)+1}));const dock=buildStudyDock(title,actions,null,[]);
                     document.querySelector('#study').append(dock);offerStudyDock(dock);
                 }
                 """)
                 active=page.locator('.reader-dock-active')
+                expect(active).to_have_count(0)
+                original=page.locator('#study .reader-control-dock').first
+                original.get_by_role('button',name='Play').click()
                 expect(active).to_have_count(1)
                 expect(active.locator('.reader-dock-title')).to_have_text('Reader')
+                expect(original.get_by_role('button',name='Play')).to_be_visible()
+                self.assertNotEqual(original.evaluate('e=>getComputedStyle(e).position'),'fixed')
+                active.get_by_role('button',name='Play').click()
+                self.assertEqual(page.evaluate('window.playCount'),2)
                 active.get_by_label('Choose Reader or Shadowing controls').select_option('1')
                 expect(active).to_have_count(1)
                 expect(active.locator('.reader-dock-title')).to_have_text('Shadowing')
