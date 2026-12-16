@@ -9,6 +9,48 @@ from werkzeug.serving import make_server
 from playwright.sync_api import sync_playwright
 
 class BrowserSignup(unittest.TestCase):
+    def test_pass_expiry_session_recovery_without_reason(self):
+        source=(Path(__file__).resolve().parents[1]/'frontend/js/booking-and-account.js').read_text(encoding='utf-8')
+        helper=source[source.index('function passExpiryDate(r)'):source.index('let refundTarget=null')]
+        harness="""let admin=true,student=null,config={},local=false,currentStudioView='';
+        const $=s=>document.querySelector(s);
+        function make(tag,cls='',text=''){const e=document.createElement(tag);e.className=cls;e.textContent=text;return e;}
+        function button(text,cls,fn){const e=make('button',cls,text);e.type='button';e.onclick=fn;return e;}
+        const expiryMillis=r=>r.expires_at*1000,expiryLabel=r=>'existing';
+        async function refresh(){} async function loadExtras(){} function centerNotice(){}
+        window.calls=[];window.mode='normal';window.attempts=0;
+        async function api(path,data){calls.push({path,data});if(path==='admin/login'){window.mode='normal';return {ok:true};}
+        if(path==='student/me'){if(mode==='offline')throw Error('offline');return {teacher:mode!=='expired',student:null};}
+        if(path==='admin/pass-expiry'){attempts++;if(mode==='expired'||mode==='offline'||(mode==='transient'&&attempts===1)){const e=Error('denied');e.httpStatus=403;throw e;}return {expires_at:1800000000};}
+        throw Error(path);}
+        """
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                for mode in ('normal','transient','expired','offline'):
+                    page=browser.new_page()
+                    page.set_content('<body></body>')
+                    page.add_script_tag(content=harness+helper)
+                    page.evaluate("""mode=>{window.mode=mode;openPassExpiry({id:'p',duration:25,quantity:4,remaining:4,amount:100000,status:'paid',expires_at:1800000000});}""",mode)
+                    self.assertEqual(page.locator('#passExpiryDialog textarea').count(),0)
+                    page.locator('#passExpiryDialog input[type=date]').fill('2027-03-01')
+                    page.get_by_role('button',name='저장',exact=True).click()
+                    if mode=='expired':
+                        page.locator('#passExpiryDialog input[type=password]').fill('test')
+                        page.get_by_role('button',name='관리자 로그인 다시 확인').click()
+                    if mode=='offline':
+                        page.get_by_text('로그인 상태를 확인할 수 없어요.',exact=False).wait_for()
+                        self.assertFalse(page.locator('#passExpiryDialog input[type=password]').is_visible())
+                    else:
+                        page.locator('#passExpiryDialog').wait_for(state='hidden')
+                    calls=page.evaluate('window.calls')
+                    writes=[c['data'] for c in calls if c['path']=='admin/pass-expiry']
+                    self.assertEqual(len(writes),2 if mode in ('expired','transient') else 1)
+                    self.assertTrue(all(x=={'id':'p','expires_on':'2027-03-01'} for x in writes))
+                    page.close()
+            finally:
+                browser.close()
+
     def test_learning_title_preserves_navigation_icon_after_history_refresh(self):
         import re
         from studio_page import load_studio_page

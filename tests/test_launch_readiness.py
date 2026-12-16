@@ -74,11 +74,18 @@ class LaunchReadiness(unittest.TestCase):
                 login=self.post(client,'/api/admin/login',{'password':'local-regression-only-password'})
             self.assertEqual(login.status_code,200)
             self.assertTrue(client.get('/api/student/me').get_json()['teacher'])
+            self.assertEqual(self.post(client,'/api/admin/pass-expiry',dict(payload,expires_on='2027-02-30')).status_code,400)
             result=self.post(client,'/api/admin/pass-expiry',payload)
             self.assertEqual(result.status_code,200,result.get_json())
+            self.assertEqual(self.post(client,'/api/admin/pass-expiry',payload).status_code,200)
             with s.db() as c:
                 self.assertEqual(c.execute('SELECT expires_at FROM pass_orders WHERE id=?',(ident,)).fetchone()[0],result.get_json()['expires_at'])
-                self.assertEqual(c.execute('SELECT reason FROM pass_expiry_events WHERE order_id=?',(ident,)).fetchone()[0],'Teacher expiry adjustment')
+                events=c.execute('SELECT old_expiry,new_expiry,reason FROM pass_expiry_events WHERE order_id=?',(ident,)).fetchall()
+                self.assertEqual(len(events),1)
+                self.assertEqual(events[0]['new_expiry'],result.get_json()['expires_at'])
+                self.assertEqual(events[0]['reason'],'Teacher manual expiry update')
+            direct=self.teacher()
+            self.assertEqual(self.post(direct,'/api/admin/pass-expiry',dict(payload,expires_on=(s.now().date()+timedelta(days=31)).isoformat())).status_code,200)
         finally:
             with s.db() as c:
                 c.execute('DELETE FROM pass_expiry_events WHERE order_id=?',(ident,))
