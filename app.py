@@ -4360,6 +4360,14 @@ def studio_action():
             elif act=='learning_goal_add' and teacher:
                 text=studio_text(x,'text',4000)
                 studio_save(c,'learning_goal',owner,{'text':text})
+            elif act=='learning_goal_edit' and teacher:
+                ident=studio_text(x,'id',100)
+                text=studio_text(x,'text',4000)
+                prior=c.execute("SELECT payload FROM studio_items WHERE id=? AND kind='learning_goal' AND owner=?",(ident,owner)).fetchone()
+                if not prior: raise ValueError('Learning goal not found.')
+                payload=json.loads(prior['payload'])
+                payload.update(text=text,updated=time.time())
+                c.execute("UPDATE studio_items SET payload=? WHERE id=? AND kind='learning_goal' AND owner=?",(json.dumps(payload,ensure_ascii=False),ident,owner))
             elif act=='learning_goal_delete' and teacher:
                 ident=studio_text(x,'id',100)
                 c.execute("DELETE FROM studio_items WHERE id=? AND kind='learning_goal' AND owner=?",(ident,owner))
