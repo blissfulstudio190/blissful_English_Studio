@@ -347,8 +347,10 @@ def init_schema(database):
     c.execute('CREATE INDEX IF NOT EXISTS teacher_notice_recent ON teacher_notice_events(created DESC)')
     c.execute("CREATE TRIGGER IF NOT EXISTS clear_withdrawn_teacher_notices AFTER DELETE ON students BEGIN DELETE FROM teacher_notice_events WHERE owner=OLD.id; END")
 
-    c.execute("CREATE TABLE IF NOT EXISTS teacher_identity(id INTEGER PRIMARY KEY CHECK(id=1),username TEXT NOT NULL DEFAULT 'teacher',avatar TEXT)")
-    c.execute('INSERT OR IGNORE INTO teacher_identity(id) VALUES(1)')
+    c.execute("CREATE TABLE IF NOT EXISTS teacher_identity(id INTEGER PRIMARY KEY CHECK(id=1),username TEXT NOT NULL DEFAULT 'Blissful',avatar TEXT)")
+    c.execute("INSERT OR IGNORE INTO teacher_identity(id,username) VALUES(1,'Blissful')")
+    # Reserve the teacher's requested public username without changing any student account.
+    c.execute("UPDATE teacher_identity SET username='Blissful' WHERE id=1 AND NOT EXISTS (SELECT 1 FROM students WHERE username='Blissful' COLLATE NOCASE)")
     c.execute('CREATE INDEX IF NOT EXISTS push_owner ON push_subscriptions(student_id)')
     # Only current state of legacy bookings is known. Never invent past reschedules.
     c.execute("""INSERT INTO booking_events(booking_id,student_id,action,actor,created,new_date,new_start,new_end,duration)
@@ -1735,7 +1737,7 @@ def board_public_id(ident):
 
 def teacher_identity(c):
     r=c.execute('SELECT username,avatar FROM teacher_identity WHERE id=1').fetchone()
-    return dict(r) if r else {'username':'teacher','avatar':None}
+    return dict(r) if r else {'username':'Blissful','avatar':None}
 
 @app.route('/api/admin/teacher-profile',methods=['GET','POST'])
 def teacher_profile_identity():
@@ -1749,7 +1751,7 @@ def teacher_profile_identity():
         old=teacher_identity(c); username=old['username']; photo=old['avatar']
         if 'username' in x:
             try:
-                username='teacher' if x['username']=='teacher' else validate_username(x['username'])
+                username='Blissful' if isinstance(x['username'],str) and x['username'].strip().casefold()=='blissful' else validate_username(x['username'])
             except ValueError as e: return error(str(e))
             if c.execute('SELECT 1 FROM students WHERE username=? COLLATE NOCASE',(username,)).fetchone(): return error('이미 사용 중인 아이디입니다.',409)
         if 'avatar' in x:

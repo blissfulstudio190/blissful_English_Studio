@@ -402,6 +402,7 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
                 labels[owner]=' '.join(x for x in (first,last) if x)
             else:
                 labels[owner]=' '.join(x for x in (first,middle,last) if x)
+        labels[TEACHER_DIARY_OWNER]='Blissful'
         return labels
 
     def post_key(owner, day):
@@ -410,16 +411,16 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
     def visible_post(c, key, member):
         rows=c.execute("""SELECT d.owner,d.day,s.visibility FROM private_diary d
             JOIN diary_sharing s ON d.owner=s.owner AND d.day=s.day
-            JOIN students u ON u.id=d.owner
-            WHERE d.day<=? AND length(trim(d.original))>0
+            LEFT JOIN students u ON u.id=d.owner
+            WHERE (u.id IS NOT NULL OR d.owner=?) AND d.day<=? AND length(trim(d.original))>0
             AND s.visibility='public'""",
-            (now().date().isoformat(),))
+            (TEACHER_DIARY_OWNER,now().date().isoformat()))
         return next((r for r in rows if post_key(r['owner'],r['day'])==key),None)
 
     @app.route('/api/diary/community/comments',methods=['GET','POST'])
     def diary_comments():
-        author=member_id()
         teacher=teacher_allowed()
+        author=TEACHER_DIARY_OWNER if teacher else member_id()
         data=request.get_json(silent=True) if request.method=='POST' else request.args
         if data is None or not hasattr(data,'get'):
             return reply(400,error='잘못된 요청입니다.')
@@ -491,18 +492,18 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
         day=request.args.get('day','')
         if day and (not valid_day(day) or day>today):
             return reply(400,error='날짜를 확인해 주세요.')
-        member=bool(member_id())
+        member=bool(member_id() or teacher_allowed())
         with db() as c:
             schema(c)
             rows=c.execute("""SELECT d.owner,d.day,CASE WHEN length(trim(d.corrected))>0 THEN d.corrected ELSE d.original END AS corrected,s.visibility,s.shared_at,COALESCE(NULLIF(dt.title,''),t.topic) AS topic_title
                 FROM diary_sharing s JOIN private_diary d ON d.owner=s.owner AND d.day=s.day
-                JOIN students u ON u.id=s.owner
+                LEFT JOIN students u ON u.id=s.owner
                 LEFT JOIN diary_topics t ON t.day=d.day
                 LEFT JOIN diary_titles dt ON dt.owner=d.owner AND dt.day=d.day
-                WHERE d.day<=? AND (?='' OR d.day=?) AND length(trim(d.original))>0
+                WHERE (u.id IS NOT NULL OR d.owner=?) AND d.day<=? AND (?='' OR d.day=?) AND length(trim(d.original))>0
                 AND s.visibility='public'
                 ORDER BY s.shared_at DESC,d.day DESC,s.owner LIMIT 21 OFFSET ?""",
-                (today,day,day,(int(page)-1)*20)).fetchall()
+                (TEACHER_DIARY_OWNER,today,day,day,(int(page)-1)*20)).fetchall()
             labels=diary_display_names(c)
             items=[]
             for row in rows[:20]:
@@ -769,8 +770,8 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False):
                 return reply(ok=True)
             if action == 'publish':
                 visibility=data.get('visibility')
-                if owner==TEACHER_DIARY_OWNER and visibility!='private':
-                    return reply(403,error='선생님 개인 일기는 비공개로 보관됩니다.')
+                if owner==TEACHER_DIARY_OWNER and visibility not in ('private','public'):
+                    return reply(400,error='비공개 또는 전체 공개를 선택해 주세요.')
                 if visibility not in ('private','teacher_only','public'):
                     return reply(400,error='공개 범위를 확인해 주세요.')
                 entry=c.execute('SELECT original,corrected,updated FROM private_diary WHERE owner=? AND day=?',(owner,day)).fetchone()
