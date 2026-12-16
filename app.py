@@ -3252,11 +3252,7 @@ def admin_accounting_entry():
                 return error('Deleted transactions cannot be restored.',409)
             elif action=='exclude_order':
                 ident=accounting.field(x,'id',100,True)
-                r=c.execute("SELECT p.id,p.status,p.created,p.amount,COALESCE(p.paymentKey,'') payment_key,COALESCE(p.bank_reference,'') bank_ref,a.order_id recorded FROM pass_orders p LEFT JOIN accounting_payments a ON a.order_id=p.id WHERE p.id=?",(ident,)).fetchone()
-                if not r or r['status'] not in ('bank_rejected','cancelled','canceled') or r['recorded'] or r['payment_key'] or r['bank_ref']: return error('Only unpaid rejected or cancelled orders can be archived.',409)
-                key='order:'+ident
-                if c.execute("SELECT 1 FROM accounting_payment_adjustments WHERE payment_id=? AND action='exclude'",(key,)).fetchone(): return error('Order already archived.',409)
-                c.execute("INSERT INTO accounting_payment_adjustments(payment_id,action,day,amount,method,reason,created) VALUES(?,?,?,?,?,?,?)",(key,'exclude',datetime.fromtimestamp(r['created'],current.tzinfo).date().isoformat(),r['amount'],'Other','Unpaid order archived from Accounting',current.timestamp()))
+                if not accounting.archive_unpaid_order(c,ident,current): return error('Only unpaid rejected or cancelled orders can be archived once.',409)
             elif action in ('adjust_payment','exclude_payment'):
                 ident=accounting.field(x,'id',150,True)
                 report=accounting.snapshot(c,'0001-01-01','9999-12-31',current)

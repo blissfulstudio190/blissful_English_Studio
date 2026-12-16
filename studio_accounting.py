@@ -110,6 +110,23 @@ def insert(c,ident,data,stamp,template_id=''):
       VALUES(:id,:kind,:day,:category,:description,:amount,:vat,:method,:reference,:fees,:recurring,:template_id,:receipt_name,:receipt_type,:receipt,:created,:student_id)""",
       dict({'student_id':'',**data},id=ident,created=stamp,template_id=template_id))
 
+ARCHIVABLE_ORDER_STATUSES=('bank_rejected','card_cancelled','cancelled','canceled')
+
+def archive_unpaid_order(c,ident,current):
+    """Archive a terminal unpaid order in the accounting view only. Caller holds write transaction."""
+    r=c.execute("""SELECT p.id,p.status,p.created,p.amount,COALESCE(p.paymentKey,'') payment_key,
+        COALESCE(p.bank_reference,'') bank_ref,a.order_id recorded FROM pass_orders p
+        LEFT JOIN accounting_payments a ON a.order_id=p.id WHERE p.id=?""",(ident,)).fetchone()
+    if not r or r['status'] not in ARCHIVABLE_ORDER_STATUSES or r['recorded'] or r['payment_key'] or r['bank_ref']:
+        return False
+    key='order:'+ident
+    if c.execute("SELECT 1 FROM accounting_payment_adjustments WHERE payment_id=? AND action='exclude'",(key,)).fetchone():
+        return False
+    day=datetime.fromtimestamp(r['created'],current.tzinfo).date().isoformat()
+    c.execute("INSERT INTO accounting_payment_adjustments(payment_id,action,day,amount,method,reason,created) VALUES(?,?,?,?,?,?,?)",
+        (key,'exclude',day,r['amount'],'Other','Unpaid order archived from Accounting',current.timestamp()))
+    return True
+
 def student_manual_entries(c,owner,include_voided=False):
     sql="SELECT id,kind,day,description,amount,method,voided FROM accounting_entries WHERE student_id=? AND kind IN ('sale','refund')"
     if not include_voided: sql+=" AND voided IS NULL"

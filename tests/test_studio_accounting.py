@@ -100,3 +100,20 @@ class AccountingTest(unittest.TestCase):
         self.assertEqual(a.student_manual_entries(self.c,'s'),[])
         self.assertEqual(len(a.student_manual_entries(self.c,'s',True)),1)
         self.assertEqual(a.snapshot(self.c,'2026-12-01','2026-12-31',self.now)['totals']['manual_sales'],0)
+
+    def test_archive_unpaid_order_preserves_order_and_payment_totals(self):
+        stamp=self.now.timestamp()
+        for ident,status,key in [('rejected','bank_rejected',''),('card-cancelled','card_cancelled',''),('pending','bank_pending',''),('paid','paid','ref'),('rejected-recorded','bank_rejected','')]:
+            self.c.execute("INSERT INTO pass_orders(id,student_id,duration,quantity,remaining,amount,status,created,expires_at,paymentKey) VALUES (?,?,?,?,?,?,?,?,?,?)",(ident,'s',50,4,0,190000,status,stamp,stamp,key))
+        self.c.execute("INSERT INTO accounting_payments VALUES ('paid',?,'Card',1)",(stamp,))
+        self.c.execute("INSERT INTO accounting_payments VALUES ('rejected-recorded',?,'Bank transfer',1)",(stamp,))
+        report=lambda:a.snapshot(self.c,'2026-12-01','2026-12-31',self.now)
+        before=report()['totals'].copy()
+        self.assertTrue(a.archive_unpaid_order(self.c,'rejected',self.now))
+        self.assertTrue(a.archive_unpaid_order(self.c,'card-cancelled',self.now))
+        for ident in ('rejected','pending','paid','rejected-recorded','missing'):
+            self.assertFalse(a.archive_unpaid_order(self.c,ident,self.now))
+        self.assertEqual(set(report()['excluded_order_ids']),{'rejected','card-cancelled'})
+        self.assertEqual(report()['totals'],before)
+        self.assertEqual(self.c.execute("SELECT status FROM pass_orders WHERE id='rejected'").fetchone()[0],'bank_rejected')
+        self.assertEqual(self.c.execute("SELECT COUNT(*) FROM accounting_payment_adjustments WHERE action='exclude'").fetchone()[0],2)
