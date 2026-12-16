@@ -3302,9 +3302,9 @@ def admin_bank_transfer():
 def admin_pass_expiry():
     if not auth(): return error('Teacher login required.',403)
     try:
-        x=body(); ident=x.get('id'); value=x.get('expires_on'); reason=x.get('reason')
-        if not isinstance(ident,str) or not ident or len(ident)>200 or not isinstance(value,str) or len(value)!=10 or not isinstance(reason,str) or not 1<=len(reason.strip())<=200:
-            return error('만료일과 변경 사유를 확인해 주세요.')
+        x=body(); ident=x.get('id'); value=x.get('expires_on'); reason='Teacher manual expiry update'
+        if not isinstance(ident,str) or not ident or len(ident)>200 or not isinstance(value,str) or len(value)!=10:
+            return error('만료일과 수강권 정보를 확인해 주세요.')
         day=date.fromisoformat(value)
         if day.isoformat()!=value: return error('만료일 형식을 확인해 주세요.')
         new_expiry=datetime(day.year,day.month,day.day,23,59,59,tzinfo=KST).timestamp()
@@ -3323,7 +3323,7 @@ def admin_pass_expiry():
                     return error('이 수강권에 연결된 예정·진행 중 수업보다 이전으로 변경할 수 없습니다.',409)
             if order['expires_at']!=new_expiry:
                 c.execute('UPDATE pass_orders SET expires_at=? WHERE id=?',(new_expiry,ident))
-                c.execute('INSERT INTO pass_expiry_events(order_id,old_expiry,new_expiry,reason,created) VALUES(?,?,?,?,?)',(ident,order['expires_at'],new_expiry,reason.strip(),time.time()))
+                c.execute('INSERT INTO pass_expiry_events(order_id,old_expiry,new_expiry,reason,created) VALUES(?,?,?,?,?)',(ident,order['expires_at'],new_expiry,reason,time.time()))
             c.commit()
         return jsonify(ok=True,expires_at=new_expiry)
     except (ValueError,TypeError,OverflowError,OSError): return error('만료일 또는 수강권 정보를 확인해 주세요.')
