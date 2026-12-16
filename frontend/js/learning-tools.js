@@ -87,7 +87,7 @@ function refreshStudyDock(){
   const previous=floatingReader;if(typeof inlineStudyPanels!=='undefined'&&typeof activeInlineStudy!=='undefined'&&activeInlineStudy?.contains(previous)){inlineStudyPanels.get(activeInlineStudy)?.suspend();activeInlineStudy=null}undockReader(previous);
  }
  if(!candidates.length)studyDockSuppressed=false;
- 
+ if(!floatingReader&&!studyDockSuppressed&&page==='teacherReaderPage'&&!modal){const documentDock=candidates.find(d=>d.classList.contains('document-reader-dock'));if(documentDock)dockReader(documentDock);}
  refreshStudyDockChooser();
 }
 function queueStudyDockRefresh(){if(!studyDockQueued){studyDockQueued=true;requestAnimationFrame(refreshStudyDock)}}

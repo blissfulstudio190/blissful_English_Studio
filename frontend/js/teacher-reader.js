@@ -24,11 +24,13 @@
  function savePreferences(){try{localStorage.setItem(prefKey(),JSON.stringify({flow:flow.value,width:width.value,font:font.value,spacing:spacing.value,theme:theme.value,size:$r('readerFont').value}))}catch{}}
  function applyPreferences(){paper.dataset.readWidth=width.value;paper.dataset.readFont=font.value;paper.dataset.readSpacing=spacing.value;paper.dataset.readTheme=theme.value;paper.style.fontSize=Number($r('readerFont').value)+'px';savePreferences()}
  function loadPreferences(){let p={};try{p=JSON.parse(localStorage.getItem(prefKey())||'{}')}catch{}for(const [el,key,def] of [[flow,'flow','flow'],[width,'width','wide'],[font,'font','serif'],[spacing,'spacing','1.6'],[theme,'theme','ivory'],[$r('readerFont'),'size','22']])el.value=Array.from(el.options).some(o=>o.value===p[key])?p[key]:def;applyPreferences()}
+ const layoutSettings=make('details','reader-layout-settings');layoutSettings.append(make('summary','','Text layout settings'));const layoutFields=make('div','reader-layout-tools');layoutSettings.append(layoutFields);layoutTools.append(layoutSettings);
  const flow=setting('Text layout',[['flow','Flowing text'],['original','Extracted layout']],'flow',()=>{savePreferences();if(page()){const at=position;stop();renderPage();setPosition(at,true)}});
  const width=setting('Reading width',[['narrow','Narrow'],['standard','Standard'],['wide','Wide']],'wide',applyPreferences);
  const font=setting('Font',[['serif','Georgia'],['sans','Sans-serif']],'serif',applyPreferences);
  const spacing=setting('Line spacing',[['1.4','Compact'],['1.6','Standard'],['1.9','Relaxed']],'1.6',applyPreferences);
  const theme=setting('Paper',[['ivory','Ivory'],['white','White'],['dark','Dark']],'ivory',applyPreferences);
+ for(const settingControl of [flow,width,font,spacing,theme])layoutFields.append(settingControl.closest('label'));
  const search=make('input');search.type='search';search.placeholder='Find in document';search.setAttribute('aria-label','Find in document');
  const find=button('Find next','secondary',()=>{const q=search.value.trim().toLowerCase();if(!q||!pages.length)return;const start=pageIndex;for(let step=0;step<=pages.length;step++){const i=(start+step)%pages.length,t=displayText(pages[i]).toLowerCase(),at=t.indexOf(q,step===0?Math.min(position+1,t.length):0);if(at>=0){if(i!==pageIndex)go(i);else stop();setPosition(at,true);report('Match found · '+pages[i].label);return}}report('No match found.')});search.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();find.click()}});layoutTools.append(search,find);
  // Preserve UTF-16 offsets by replacing only individual newline characters, never changing length.
