@@ -56,7 +56,7 @@ class LaunchReadiness(unittest.TestCase):
         ident='expiry-session-regression'
         client=s.app.test_client()
         target=(s.now().date()+timedelta(days=30)).isoformat()
-        payload={'id':ident,'expires_on':target,'reason':'Regression check'}
+        payload={'id':ident,'expires_on':target}
         with s.db() as c:
             c.execute('INSERT INTO pass_orders(id,student_id,duration,quantity,remaining,amount,status,created) VALUES(?,?,?,?,?,?,?,?)',
                       (ident,'student_a',25,4,4,100000,'paid',time.time()))
@@ -71,6 +71,7 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(result.status_code,200,result.get_json())
             with s.db() as c:
                 self.assertEqual(c.execute('SELECT expires_at FROM pass_orders WHERE id=?',(ident,)).fetchone()[0],result.get_json()['expires_at'])
+                self.assertEqual(c.execute('SELECT reason FROM pass_expiry_events WHERE order_id=?',(ident,)).fetchone()[0],'Teacher expiry adjustment')
         finally:
             with s.db() as c:
                 c.execute('DELETE FROM pass_expiry_events WHERE order_id=?',(ident,))
