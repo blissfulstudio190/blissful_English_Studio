@@ -5,10 +5,13 @@ from contextlib import closing
 from xml.etree import ElementTree as ET
 
 PDF_RENDER_LOCK=threading.Lock()
+READER_FILE_MAX=2*1024*1024
+READER_STUDENT_LIMIT=30
+READER_TEACHER_LIMIT=200
 
 def teacher_reader_document(raw, extension, scan_page=None):
     """Extract bounded private document text; no document is persisted."""
-    if not raw or len(raw)>2*1024*1024: raise ValueError('Choose a file of at most 2 MB.')
+    if not raw or len(raw)>READER_FILE_MAX: raise ValueError('Choose a file of at most 2 MB.')
     if extension=='.txt':
         text=raw.decode('utf-8-sig')
         if '\x00' in text: raise ValueError('Choose a UTF-8 text file.')
@@ -67,7 +70,6 @@ def teacher_reader_document(raw, extension, scan_page=None):
 
 
 # Private document library. Original files and extracted text share one owner-scoped row.
-READER_FILE_MAX=2*1024*1024
 READER_RETENTION_SECONDS=180*86400
 READER_WARNING_SECONDS=7*86400
 def reader_library_init(c):
@@ -80,7 +82,7 @@ def reader_library_init(c):
     c.execute("CREATE INDEX IF NOT EXISTS reader_library_expiry ON reader_library(expires)")
     c.execute("CREATE INDEX IF NOT EXISTS reader_library_owner_expiry ON reader_library(owner,expires)")
     c.execute("CREATE TABLE IF NOT EXISTS reader_library_policy(id INTEGER PRIMARY KEY CHECK(id=1),student_limit INTEGER NOT NULL,teacher_limit INTEGER NOT NULL)")
-    c.execute("INSERT OR IGNORE INTO reader_library_policy VALUES(1,30,200)")
+    c.execute("INSERT OR IGNORE INTO reader_library_policy VALUES(1,?,?)",(READER_STUDENT_LIMIT,READER_TEACHER_LIMIT))
     c.execute("""CREATE TRIGGER IF NOT EXISTS reader_library_student_deleted
         AFTER DELETE ON students BEGIN DELETE FROM reader_library WHERE owner=OLD.id; END""")
 
@@ -89,7 +91,7 @@ def reader_library_policy(c):
     return dict(student_limit=row[0],teacher_limit=row[1])
 
 def reader_library_limit(owner,c=None):
-    if c is None: return 200 if owner=='teacher' else 30
+    if c is None: return READER_TEACHER_LIMIT if owner=='teacher' else READER_STUDENT_LIMIT
     return reader_library_policy(c)['teacher_limit' if owner=='teacher' else 'student_limit']
 
 def reader_library_expiring(c,owner,stamp):
