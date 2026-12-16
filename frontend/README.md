@@ -40,3 +40,6 @@ Removed 135 earlier declarations (including 16 priority declarations) where a la
 
 ### Cross-file CSS consolidation
 An additional 80 identical declarations and 31 already-overridden basic priority declarations were removed. The cleanup matches full selectors, conditional context and priority, and retains later effective declarations, responsive exceptions, named test fixtures and nontrivial fallbacks. Removed 59 more `!important` declarations; this does not claim that every remaining priority declaration is necessary.
+
+### Shared note fields and study notices
+`lesson-note-fields.js` owns the optional teaching-material field, per-student autocomplete, shared draft snapshots and content checks. `study-notices.js` owns the versioned, account-scoped and revocable data-transfer notices for listening, pronunciation assessment and AI correction. Browser profile controls reuse those notices; no new AI request is made by the disabled correction button. Existing notice storage keys are retained.

@@ -562,6 +562,31 @@ class BrowserDiary(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_shared_note_fields_preserve_legacy_drafts_and_scope_materials(self):
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                page=browser.new_page()
+                page.set_content("""<form id="note"><input name="title"><textarea name="text"></textarea><textarea name="hw_previous"></textarea><textarea name="hw_today"></textarea><input name="teaching_materials"></form>""")
+                page.add_script_tag(content=(ROOT/'frontend/js/lesson-note-fields.js').read_text(encoding='utf-8'))
+                result=page.evaluate("""()=>{
+                    const f=document.getElementById('note'),fields=StudioLessonNoteFields;
+                    const data={items:[{kind:'note',owner:'a',teaching_materials:'Book A'},{kind:'note',owner:'a',teaching_materials:'Book A'},{kind:'note',owner:'b',teaching_materials:'Private B'}]};
+                    fields.fillMaterials(f,{teaching_materials:'Current book'},data,'a');
+                    fields.applyDraft(f,{title:'Old draft'});
+                    const legacy=fields.snapshot(f,[]);
+                    const suggestions=[...f.querySelectorAll('datalist option')].map(o=>o.value);
+                    const valid=fields.hasContent(legacy);
+                    fields.applyDraft(f,{teaching_materials:''});
+                    return {legacy,suggestions,valid,cleared:fields.snapshot(f,[]).teaching_materials};
+                }""")
+                self.assertEqual(result['legacy']['teaching_materials'],'Current book')
+                self.assertEqual(result['suggestions'],['Book A'])
+                self.assertTrue(result['valid'])
+                self.assertEqual(result['cleared'],'')
+            finally:
+                browser.close()
+
     def test_learning_notices_are_optional_and_account_scoped(self):
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
