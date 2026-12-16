@@ -2,7 +2,7 @@
 const learningDialog=$('#learningToolsDialog'), learningBody=$('#learningToolsBody');
 let activePractice=null,learningEpoch=0,learningMode='',speechReady=null;
 var inlineStudyPanels=new Map(),activeInlineStudy=null,inlineAssessmentOwner='',inlineAssessmentPromise=null;
-let floatingReader=null;
+let floatingReader=null,floatingMini=null,miniTimer=null,miniPosition=null;
 const playbackDockPositions=new WeakMap();
 let studyDockQueued=false,studyDockSuppressed=false,studyDockOwner='',studyDockPage='',studyDockModal=null;
 const offeredStudyDocks=new WeakSet();
@@ -18,47 +18,89 @@ function createPlaybackDockPosition(dock,handle,visible,changed=()=>{}){
  handle.addEventListener('keydown',e=>{if(!visible()||!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home'].includes(e.key))return;e.preventDefault();if(e.key==='Home')reset();else{const b=dock.getBoundingClientRect(),step=e.shiftKey?48:12;move(b.left+((e.key==='ArrowRight')-(e.key==='ArrowLeft'))*step,b.top+((e.key==='ArrowDown')-(e.key==='ArrowUp'))*step)}changed()});
  const position={reset,move,reclamp};playbackDockPositions.set(dock,position);return position;
 }
-function addInlineDockMovement(dock,bar){
- const handle=button('↕','secondary reader-drag-handle',()=>{});handle.title='컨트롤 이동 · 방향키로 이동, Home으로 초기화';handle.setAttribute('aria-label','재생 컨트롤 이동');bar.prepend(handle);
- const position=createPlaybackDockPosition(dock,handle,()=>dock.isConnected&&dock.classList.contains('reader-dock-active'));
- const reset=button('↺','secondary reader-reset-position',()=>position.reset());reset.setAttribute('aria-label','재생 컨트롤 위치 초기화');reset.title='위치 초기화';const unpin=button('고정 해제','secondary reader-unpin',()=>{studyDockSuppressed=true;undockReader(dock);queueStudyDockRefresh()});unpin.setAttribute('aria-label','재생 컨트롤 고정 해제');const mode=make('select','reader-switch-mode');mode.setAttribute('aria-label','Choose Reader or Shadowing controls');mode.hidden=true;mode.onchange=()=>chooseStudyDock(Number(mode.value));bar.append(mode,reset,unpin);
+// Original controls stay inline. The floating view forwards to the same controls
+// rather than moving DOM nodes or starting a second audio/recording session.
+function addInlineDockMovement(dock,bar){}
+function makeStudyMini(source){
+ const mini=make('div','reader-control-dock reader-dock-active study-mini-dock'+(source.classList.contains('shadow-control-dock')?' shadow-control-dock':''));
+ mini.setAttribute('role','region');mini.setAttribute('aria-label','Floating playback controls');
+ const header=make('div','reader-dock-row'),title=make('span','reader-dock-title',source.dataset.studyTitle||'Reader'),handle=button('↕','secondary reader-drag-handle',()=>{});
+ handle.setAttribute('aria-label','재생 컨트롤 이동');handle.title='드래그 또는 방향키로 이동';
+ const position=createPlaybackDockPosition(mini,handle,()=>mini.isConnected,()=>{const b=mini.getBoundingClientRect();miniPosition=mini.dataset.moved?{left:b.left,top:b.top}:null});
+ const mode=make('select','reader-switch-mode');mode.setAttribute('aria-label','Choose Reader or Shadowing controls');mode.hidden=true;mode.onchange=()=>chooseStudyDock(Number(mode.value));
+ const reset=button('↺','secondary reader-reset-position',()=>{position.reset();miniPosition=null});reset.setAttribute('aria-label','재생 컨트롤 위치 초기화');
+ const close=button('×','secondary reader-unpin',()=>{studyDockSuppressed=true;undockReader(source)});close.setAttribute('aria-label','재생 컨트롤 고정 해제');close.title='미니 컨트롤 닫기';
+ header.append(handle,title,mode,reset,close);const actions=make('div','learning-actions mini-transport'),settings=make('div','mini-settings'),progress=make('div','mini-progress');mini.append(header,actions,settings,progress);
+ const pairs=[];
+ function proxy(el,host){
+  const copy=el.cloneNode(true);for(const node of [copy,...copy.querySelectorAll('[id]')])node.removeAttribute('id');copy.removeAttribute('name');copy.removeAttribute('form');copy.removeAttribute('autofocus');copy.removeAttribute('aria-controls');
+  if(copy.tagName==='BUTTON'){copy.type='button';copy.onclick=()=>{if(source.isConnected&&!el.disabled)el.click();sync()}}
+  else for(const evt of ['input','change'])copy.addEventListener(evt,()=>{if(!source.isConnected||el.disabled)return;el.value=copy.value;el.dispatchEvent(new Event(evt,{bubbles:true}));sync()});
+  host.append(copy);pairs.push([el,copy]);
+ }
+ for(const el of source.querySelectorAll('.learning-actions button,.reader-transport button')){
+  if(el.closest('.diary-recording-actions')||el.matches('.reader-drag-handle,.reader-reset-position,.reader-unpin,.reader-minimize'))continue;
+  proxy(el,actions);
+ }
+ const speed=[...source.querySelectorAll('select,input[type=range]')].find(el=>/속도|speed/i.test((el.getAttribute('aria-label')||'')+' '+(el.closest('label')?.textContent||'')+' '+el.id));
+ if(speed){const label=make('label','','속도');settings.append(label);proxy(speed,label)}
+ const seek=source.querySelector('.diary-seek input,.reader-progress input');
+ if(seek)proxy(seek,progress);
+ const clock=source.querySelector('.diary-seek span,.reader-progress span'),time=make('span','mini-clock');if(clock)progress.append(time);
+ const audio=source.querySelector('audio');let audioButton=null;
+ if(audio){audioButton=button('녹음 듣기','secondary',()=>{if(audio.paused){const p=audio.play();p?.catch(()=>{})}else audio.pause();sync()});actions.append(audioButton)}
+ function sync(){
+  if(!mini.isConnected)return;
+  for(const [el,copy] of pairs){
+   if(copy.disabled!==el.disabled)copy.disabled=el.disabled;
+   if(copy.hidden!==el.hidden)copy.hidden=el.hidden;
+   for(const attr of ['aria-label','title','data-recording','aria-pressed','min','max','step']){const value=el.getAttribute(attr);if(copy.getAttribute(attr)!==value){if(value===null)copy.removeAttribute(attr);else copy.setAttribute(attr,value)}}
+   if(copy.tagName==='BUTTON'){if(copy.innerHTML!==el.innerHTML)copy.innerHTML=el.innerHTML;if(copy.className!==el.className)copy.className=el.className;}
+   else if(copy.value!==el.value&&document.activeElement!==copy)copy.value=el.value;
+  }
+  if(clock&&time.textContent!==clock.textContent)time.textContent=clock.textContent;
+  if(audioButton){const label=audio.paused?'녹음 듣기':'녹음 일시정지';if(audioButton.textContent!==label)audioButton.textContent=label;audioButton.hidden=audio.hidden||!audio.getAttribute('src')}
+ }
+ (source.closest('dialog:modal')||document.body).append(mini);
+ if(miniPosition)position.move(miniPosition.left,miniPosition.top);
+ sync();miniTimer=setInterval(sync,120);return mini;
 }
-window.addEventListener('resize',()=>{if(floatingReader)playbackDockPositions.get(floatingReader)?.reclamp()});
-function undockReader(dock=floatingReader){if(!dock)return;dock.classList.remove('reader-dock-active');playbackDockPositions.get(dock)?.reset();if(floatingReader===dock)floatingReader=null;}
-function dockReader(dock){if(!dock?.isConnected)return;studyDockSuppressed=false;offerStudyDock(dock);if(floatingReader!==dock)undockReader();floatingReader=dock;if(!dock.classList.contains('reader-dock-active'))dock.classList.add('reader-dock-active');playbackDockPositions.get(dock)?.reclamp();queueStudyDockRefresh();}
+window.addEventListener('resize',()=>{if(floatingMini)playbackDockPositions.get(floatingMini)?.reclamp()});
+function undockReader(dock=floatingReader){if(!dock||floatingReader!==dock)return;clearInterval(miniTimer);miniTimer=null;floatingMini?.remove();floatingMini=null;floatingReader=null;}
+function dockReader(dock){if(!dock?.isConnected)return;studyDockSuppressed=false;offerStudyDock(dock);if(floatingReader!==dock){undockReader();floatingReader=dock;floatingMini=makeStudyMini(dock)}queueStudyDockRefresh();}
 function visibleStudyDocks(){
  const modal=[...document.querySelectorAll('dialog:modal')].at(-1),identity=qaIdentity();
  return [...document.querySelectorAll('.reader-control-dock')].filter(d=>identity&&offeredStudyDocks.has(d)&&d.dataset.studyOwner===identity&&d.isConnected&&d.getClientRects().length&&!d.closest('.hidden,[hidden],dialog:not([open]),details:not([open])')&&(!modal||modal.contains(d)));
 }
 function refreshStudyDockChooser(){
- const dock=floatingReader;if(!dock?.isConnected)return;const select=dock.querySelector('.reader-switch-mode');if(!select)return;
+ const dock=floatingMini;if(!dock?.isConnected)return;const select=dock.querySelector('.reader-switch-mode');if(!select)return;
  const candidates=visibleStudyDocks(),names=candidates.map((d,i)=>({value:String(i),label:d.dataset.studyTitle||'Reader'})),key=JSON.stringify(names);
  if(select.dataset.options!==key){select.replaceChildren(...names.map(({value,label})=>new Option(label,value)));select.dataset.options=key}
- const hide=candidates.length<2;if(select.hidden!==hide)select.hidden=hide;const value=String(candidates.indexOf(dock));if(select.value!==value)select.value=value;
+ const hide=candidates.length<2;if(select.hidden!==hide)select.hidden=hide;const value=String(candidates.indexOf(floatingReader));if(select.value!==value)select.value=value;
 }
 function refreshStudyDock(){
  studyDockQueued=false;const identity=qaIdentity(),page=typeof currentStudioView==='undefined'?'':currentStudioView,modal=[...document.querySelectorAll('dialog:modal')].at(-1)||null;
- if(identity!==studyDockOwner||page!==studyDockPage||modal!==studyDockModal){studyDockOwner=identity;studyDockPage=page;studyDockModal=modal;studyDockSuppressed=false}
+ if(identity!==studyDockOwner||page!==studyDockPage||modal!==studyDockModal){studyDockOwner=identity;studyDockPage=page;studyDockModal=modal;studyDockSuppressed=false;miniPosition=null}
  const candidates=visibleStudyDocks();
  if(floatingReader&&!candidates.includes(floatingReader)){
   const previous=floatingReader;if(typeof inlineStudyPanels!=='undefined'&&typeof activeInlineStudy!=='undefined'&&activeInlineStudy?.contains(previous)){inlineStudyPanels.get(activeInlineStudy)?.suspend();activeInlineStudy=null}undockReader(previous);
  }
  if(!candidates.length)studyDockSuppressed=false;
- if(!floatingReader&&!studyDockSuppressed&&candidates.length)dockReader(candidates[0]);
+ 
  refreshStudyDockChooser();
 }
 function queueStudyDockRefresh(){if(!studyDockQueued){studyDockQueued=true;requestAnimationFrame(refreshStudyDock)}}
-function offerStudyDock(dock){if(!dock)return;offeredStudyDocks.add(dock);const owner=qaIdentity();if(dock.dataset.studyOwner!==owner)dock.dataset.studyOwner=owner;queueStudyDockRefresh()}
+function offerStudyDock(dock){if(!dock)return;if(!offeredStudyDocks.has(dock)){dock.addEventListener('click',e=>{const target=e.target.closest('.learning-actions button,.reader-transport button');if(target&&!target.disabled&&dock.isConnected&&visibleStudyDocks().includes(dock))dockReader(dock)})}offeredStudyDocks.add(dock);const owner=qaIdentity();if(dock.dataset.studyOwner!==owner)dock.dataset.studyOwner=owner;queueStudyDockRefresh()}
 function chooseStudyDock(index){
  const target=visibleStudyDocks()[index];if(!target||target===floatingReader)return;
- const previous=floatingReader,position=previous?.dataset.moved?previous.getBoundingClientRect():null;
+ const previous=floatingMini,position=previous?.dataset.moved?previous.getBoundingClientRect():null;
  const panel=typeof inlineStudyPanels==='undefined'?null:[...inlineStudyPanels.keys()].find(p=>p.contains(target));
- if(panel&&!activateInlineStudy(panel))return;dockReader(target);if(position)playbackDockPositions.get(target)?.move(position.left,position.top);refreshStudyDockChooser()
+ if(panel&&!activateInlineStudy(panel))return;dockReader(target);if(position&&floatingMini)playbackDockPositions.get(floatingMini)?.move(position.left,position.top);refreshStudyDockChooser()
 }
 document.addEventListener('toggle',queueStudyDockRefresh,true);
 const studyDockVisibilityObserver=new MutationObserver(queueStudyDockRefresh);
 studyDockVisibilityObserver.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['hidden','class','open']});
-window.visualViewport?.addEventListener('resize',()=>{if(floatingReader)playbackDockPositions.get(floatingReader)?.reclamp()});
+window.visualViewport?.addEventListener('resize',()=>{if(floatingMini)playbackDockPositions.get(floatingMini)?.reclamp()});
 function buildStudyDock(title,actions,speedLabel,settingsNodes,extras=[]){
  const dock=make('div','reader-control-dock'),row=make('div','reader-dock-row'),settings=make('details','reader-dock-settings'),name=make('span','reader-dock-title',title);
  dock.setAttribute('role','region');dock.setAttribute('aria-label',title+' playback controls');dock.dataset.studyTitle=title;
@@ -290,7 +332,7 @@ function openReadAloud(title,text,inlineParent=null,richSource=null,options={}){
 function readAloudButton(title,text){if(qaIdentity()==='teacher'){const wrap=make('div','teacher-direct-read');openReadAloud(title,text,wrap,null,{float:true});wrap.querySelector('.read-aloud-passage')?.classList.add('hidden');return wrap}return button('▶ 읽어주기','secondary',()=>openReadAloud(title,text))}
 
 function startRecordingClock(status){const started=performance.now();const update=()=>{const s=Math.min(30,Math.floor((performance.now()-started)/1000));status.textContent='녹음 중 · 00:'+String(s).padStart(2,'0')+' / 00:30';};update();return setInterval(update,200);}
-function paintRecordButton(b,recording=false,again=false){b.classList.add('practice-record');b.dataset.recording=recording?'true':'false';b.textContent=recording?'녹음 종료':again?'다시 녹음':'녹음';b.setAttribute('aria-label',b.textContent);b.title=b.textContent;}
+function paintRecordButton(b,recording=false,again=false){b.classList.add('practice-record');b.dataset.recording=recording?'true':'false';const label=recording?'녹음 종료':again?'다시 녹음':'녹음';b.replaceChildren(make('span','practice-record-label',label));b.setAttribute('aria-label',label);b.title=label;}
 function pronunciationBand(n){if(typeof n!=='number'||!Number.isFinite(n))return null;return n>=95?0:n>=85?1:n>=75?2:n>=60?3:n>=40?4:5;}
 const pronunciationComments=[
  ['Excellent!','매우 자연스러운 발음이에요.','말의 흐름이 매우 자연스러워요.','원문을 매우 충실하게 읽었어요.'],

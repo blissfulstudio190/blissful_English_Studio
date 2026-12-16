@@ -23,13 +23,20 @@ class BrowserDiary(unittest.TestCase):
                 const button=(t,c,fn)=>{const e=make('button',c,t);e.onclick=fn;return e};
                 """+helpers+"""
                 for(const title of ['Reader','Shadowing']){
-                    const dock=buildStudyDock(title,make('div','learning-actions'),null,[]);
+                    const actions=make('div','learning-actions');actions.append(button('Play','secondary',()=>{window.playCount=(window.playCount||0)+1}));const dock=buildStudyDock(title,actions,null,[]);
                     document.querySelector('#study').append(dock);offerStudyDock(dock);
                 }
                 """)
                 active=page.locator('.reader-dock-active')
+                expect(active).to_have_count(0)
+                original=page.locator('#study .reader-control-dock').first
+                original.get_by_role('button',name='Play').click()
                 expect(active).to_have_count(1)
                 expect(active.locator('.reader-dock-title')).to_have_text('Reader')
+                expect(original.get_by_role('button',name='Play')).to_be_visible()
+                self.assertNotEqual(original.evaluate('e=>getComputedStyle(e).position'),'fixed')
+                active.get_by_role('button',name='Play').click()
+                self.assertEqual(page.evaluate('window.playCount'),2)
                 active.get_by_label('Choose Reader or Shadowing controls').select_option('1')
                 expect(active).to_have_count(1)
                 expect(active.locator('.reader-dock-title')).to_have_text('Shadowing')
@@ -41,6 +48,28 @@ class BrowserDiary(unittest.TestCase):
                 expect(active).to_have_count(0)
                 page.evaluate("dockReader(document.querySelector('.reader-control-dock'))")
                 expect(active).to_have_count(1)
+            finally:
+                browser.close()
+
+    def test_shadow_record_button_label_never_wraps_in_compact_dock(self):
+        import re
+        source=(ROOT/'static/index.html').read_text(encoding='utf-8')
+        styles=''.join((ROOT/path).read_text(encoding='utf-8') for path in re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',source))
+        learning=(ROOT/'frontend/js/learning-tools.js').read_text(encoding='utf-8')
+        helper=next(line for line in learning.splitlines() if line.startswith('function paintRecordButton('))
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                page=browser.new_page(viewport={'width':320,'height':640})
+                page.set_content(styles+'<div class="reader-control-dock shadow-control-dock reader-dock-active"><div class="learning-actions"><button id="compact" class="diary-record-icon"></button><button id="full"></button></div></div>')
+                page.add_script_tag(content="""const make=(tag,cls='',txt='')=>{const el=document.createElement(tag);el.className=cls;el.textContent=txt;return el};"""+helper)
+                for recording,again,label in [(False,False,'녹음'),(False,True,'다시 녹음'),(True,False,'녹음 종료')]:
+                    page.evaluate("([recording,again])=>document.querySelectorAll('#compact,#full').forEach(b=>paintRecordButton(b,recording,again))",[recording,again])
+                    expect(page.locator('#compact')).to_have_attribute('aria-label',label)
+                    expect(page.locator('#compact .practice-record-label')).to_be_hidden()
+                    expect(page.locator('#full .practice-record-label')).to_have_text(label)
+                    self.assertEqual(page.locator('#full .practice-record-label').evaluate("e=>getComputedStyle(e).whiteSpace"),'nowrap')
+                    self.assertAlmostEqual(page.locator('#compact').bounding_box()['width'],40,delta=1)
             finally:
                 browser.close()
 
@@ -527,10 +556,10 @@ class BrowserDiary(unittest.TestCase):
                 shadow=page.get_by_role('checkbox',name='음성을 들으며 동시에 따라 말하기 (이어폰 권장)')
                 expect(shadow).not_to_be_checked()
                 expect(feedback).to_be_disabled()
-                page.get_by_role('button',name='녹음',exact=True).click()
-                expect(page.get_by_role('button',name='녹음 종료',exact=True)).to_be_visible()
+                page.locator('#study').get_by_role('button',name='녹음',exact=True).click()
+                expect(page.locator('#study').get_by_role('button',name='녹음 종료',exact=True)).to_be_visible()
                 self.assertEqual(page.evaluate('speechStarts'),0)
-                page.get_by_role('button',name='녹음 종료',exact=True).click()
+                page.locator('#study').get_by_role('button',name='녹음 종료',exact=True).click()
                 expect(feedback).to_be_enabled()
                 feedback.click()
                 expect(page.get_by_text('Temporary assessment error',exact=True)).to_be_visible()
@@ -538,12 +567,12 @@ class BrowserDiary(unittest.TestCase):
                 feedback.click()
                 expect(page.get_by_text('Practice your pronunciation',exact=True)).to_be_visible()
                 self.assertEqual(page.evaluate('attempts'),2)
-                page.get_by_role('button',name='듣기',exact=True).click()
+                page.locator('#study').get_by_role('button',name='듣기',exact=True).click()
                 self.assertEqual(page.evaluate('speechStarts'),1)
                 shadow.check()
-                page.get_by_role('button',name='녹음',exact=True).click()
-                expect(page.get_by_role('button',name='녹음 종료',exact=True)).to_be_visible()
+                page.locator('#study').get_by_role('button',name='녹음',exact=True).click()
+                expect(page.locator('#study').get_by_role('button',name='녹음 종료',exact=True)).to_be_visible()
                 self.assertEqual(page.evaluate('speechStarts'),2)
-                page.get_by_role('button',name='녹음 종료',exact=True).click()
+                page.locator('#study').get_by_role('button',name='녹음 종료',exact=True).click()
             finally:
                 browser.close()
