@@ -307,6 +307,11 @@ def init_schema(database):
     c.execute('CREATE TABLE IF NOT EXISTS pass_expiry_events(id INTEGER PRIMARY KEY AUTOINCREMENT,order_id TEXT NOT NULL,old_expiry REAL,new_expiry REAL NOT NULL,reason TEXT NOT NULL,created REAL NOT NULL)')
     c.execute('CREATE INDEX IF NOT EXISTS pass_expiry_order ON pass_expiry_events(order_id,id DESC)')
     c.execute("""CREATE TABLE IF NOT EXISTS manual_payment_receipts(id TEXT PRIMARY KEY,student_id TEXT NOT NULL,buyer TEXT NOT NULL,paid_on TEXT NOT NULL,item TEXT NOT NULL,amount INTEGER NOT NULL,method TEXT NOT NULL,issued_at REAL NOT NULL,issuer TEXT NOT NULL,request_id TEXT NOT NULL UNIQUE,voided_at REAL)""")
+    receipt_columns={r['name'] for r in c.execute('PRAGMA table_info(manual_payment_receipts)')}
+    for column in ('order_id','order_number'):
+        if column not in receipt_columns:
+            c.execute('ALTER TABLE manual_payment_receipts ADD COLUMN '+column+' TEXT')
+    c.execute('CREATE UNIQUE INDEX IF NOT EXISTS archived_receipt_order ON manual_payment_receipts(order_id) WHERE order_id IS NOT NULL')
     c.execute('CREATE INDEX IF NOT EXISTS manual_receipts_owner ON manual_payment_receipts(student_id,issued_at DESC)')
     c.execute('CREATE INDEX IF NOT EXISTS pass_refund_order ON pass_refund_events(order_id,id DESC)')
     c.execute('CREATE INDEX IF NOT EXISTS pass_refund_created ON pass_refund_events(created,action)')
@@ -2433,7 +2438,8 @@ def student_passes():
         return jsonify(orders=orders,manual_receipts=manual_receipt_rows(c,account['id']),bank_test_allowed=not account['guest_trial'] and bank_test_allowed(c,account['id']))
 
 def manual_receipt_rows(c, owner, include_voided=False):
-    sql="SELECT id,buyer,paid_on,item,amount,method,issued_at,issuer,voided_at FROM manual_payment_receipts WHERE student_id=?"
+    sql="SELECT id,buyer,paid_on,item,amount,method,issued_at,issuer,voided_at,order_id,order_number FROM manual_payment_receipts WHERE student_id=?"
+    if not include_voided: sql+=" AND order_id IS NULL"
     if not include_voided: sql+=" AND voided_at IS NULL"
     return [dict(r) for r in c.execute(sql+" ORDER BY issued_at DESC,id DESC",(owner,))]
 
@@ -2459,7 +2465,7 @@ def admin_issue_manual_receipt():
             if not account: return error('학생을 찾을 수 없습니다.',404)
             if action=='void':
                 ident=x.get('id')
-                if not isinstance(ident,str) or c.execute('UPDATE manual_payment_receipts SET voided_at=? WHERE id=? AND student_id=? AND voided_at IS NULL',(time.time(),ident,owner)).rowcount!=1:
+                if not isinstance(ident,str) or c.execute('UPDATE manual_payment_receipts SET voided_at=? WHERE id=? AND student_id=? AND order_id IS NULL AND voided_at IS NULL',(time.time(),ident,owner)).rowcount!=1:
                     return error('발행된 영수증을 찾을 수 없습니다.',404)
                 c.commit()
                 return jsonify(ok=True,receipts=manual_receipt_rows(c,owner,True))
@@ -2481,6 +2487,42 @@ def admin_issue_manual_receipt():
             c.commit()
             return jsonify(ok=True,id=ident,receipts=manual_receipt_rows(c,owner,True))
     except (ValueError,TypeError,OverflowError): return error('영수증 입력 내용을 확인해 주세요.')
+
+@app.post('/api/student/order-receipts')
+def student_order_receipt():
+    """Persist the first genuine payment receipt; previews and reprints reuse its data."""
+    try:
+        x=body(); ident=x.get('id')
+        if not isinstance(ident,str) or not ident or len(ident)>150: return error('주문을 확인해 주세요.')
+        with db() as c:
+            c.execute('BEGIN IMMEDIATE')
+            account=student(c)
+            if not account: return error('로그인해 주세요.',401)
+            row=c.execute("SELECT * FROM manual_payment_receipts WHERE order_id=? AND student_id=?",(ident,account['id'])).fetchone()
+            if not row:
+                order=c.execute("""SELECT p.*,a.paid_at,a.method AS payment_detail,a.live AS payment_live FROM pass_orders p
+                    LEFT JOIN accounting_payments a ON a.order_id=p.id WHERE p.id=? AND p.student_id=?""",(ident,account['id'])).fetchone()
+                if not order or order['status']!='paid' or order['amount']<=0 or order['payment_live']==0:
+                    return error('발행 가능한 영수증을 찾을 수 없습니다.',404)
+                if order['payment_live']!=1 and not (order['paymentKey'] or (order['payment_method']=='bank' and order['bank_reference'])):
+                    return error('실제 결제 확인이 필요합니다.',409)
+                stamp=now()
+                day=datetime.fromtimestamp(order['paid_at'] or order['created'],stamp.tzinfo).date().isoformat()
+                raw_method='Bank transfer' if order['payment_method']=='bank' else order['payment_detail']
+                method={'Card':'카드결제','Bank transfer':'계좌이체','Cash':'현금','Other':'기타','Virtual account':'가상계좌','Mobile phone':'휴대폰결제','Easy pay':'간편결제','카드':'카드결제','휴대폰':'휴대폰결제','간편결제':'간편결제'}.get(raw_method,raw_method or '결제수단 기록 없음')
+                item=('1원 결제 테스트 수강권 · 실제 수업 예약 불가' if order['amount']==1 else '영어 수업')+' '+str(order['duration'])+'분 × '+str(order['quantity'])+'회'
+                rid='PR-'+stamp.strftime('%Y%m%d')+'-'+secrets.token_hex(6).upper()
+                display=order['display_number'] or ('BES-'+ident[-12:].upper() if re.fullmatch(r'(?:bank|bundle)_[a-fA-F0-9]{32}',ident) else ident)
+                issuer=json.dumps([r for r in public_business_details() if r['label'] in ('상호명','사업자등록번호','전화번호','사업장 주소','이메일')]+[{'label':'카카오톡','value':'blissful_English'},{'label':'인스타그램','value':'@blissful_studio_190'}],ensure_ascii=False)
+                c.execute("""INSERT INTO manual_payment_receipts(id,student_id,buyer,paid_on,item,amount,method,issued_at,issuer,request_id,order_id,order_number)
+                    VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",(rid,account['id'],account['name'],day,item,order['amount'],method,stamp.timestamp(),issuer,'order-receipt:'+rid,ident,display))
+                row=c.execute('SELECT * FROM manual_payment_receipts WHERE id=?',(rid,)).fetchone()
+            receipt={k:row[k] for k in ('id','buyer','paid_on','item','amount','method','issued_at','issuer','voided_at','order_id','order_number')}
+            c.commit()
+        response=jsonify(receipt=receipt)
+        response.headers['Cache-Control']='private, no-store'
+        return response
+    except (ValueError,TypeError,OverflowError): return error('영수증 내용을 확인해 주세요.')
 
 @app.get('/api/student/bank-order/status')
 def student_bank_order_status():

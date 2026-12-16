@@ -312,16 +312,18 @@ function buildOrderReceipt(id,el){
  return true
 }
 let previewOrderId=null,receiptPreviewEpoch=0;
+async function storedOrderReceipt(id,el,owner){const order=passOrders.find(o=>o.id===id);if(!order||student?.id!==owner||admin)return false;const sample=local||order.status==='demo'||order.payment_live===0||(order.payment_live!==1&&(config.demo||config.test));if(sample)return buildOrderReceipt(id,el);const out=await api('student/order-receipts',{id});if(student?.id!==owner||admin)return false;buildManualReceipt(out.receipt,el);return true;}
 async function viewOrderReceipt(id){
  const el=$('#receiptPreviewBody'),dialog=$('#receiptPreviewDialog'),owner=student?.id;
- if(!buildOrderReceipt(id,el))return;
- previewOrderId=id;const epoch=++receiptPreviewEpoch;
- if(!dialog.open)dialog.showModal();
+ const epoch=++receiptPreviewEpoch;
  try{
+  const scratch=make('article','receipt-preview-body');if(!await storedOrderReceipt(id,scratch,owner)||epoch!==receiptPreviewEpoch||student?.id!==owner||admin)return;
+  el.replaceChildren(...scratch.childNodes);el.classList.remove('receipt-rendered','study-certificate');el.classList.add('compact-purchase-receipt');previewOrderId=id;
+  if(!dialog.open)dialog.showModal();
   const canvas=await renderReceiptCanvas(el);
   if(epoch!==receiptPreviewEpoch||student?.id!==owner||previewOrderId!==id||!dialog.open||admin)return;
   el.append(canvas);el.classList.add('receipt-rendered');
- }catch(e){console.warn('Receipt preview rendering failed',e);}
+ }catch(e){if(epoch===receiptPreviewEpoch&&student?.id===owner&&!admin)alert(e.message||'영수증을 불러오지 못했습니다.');console.warn('Receipt preview rendering failed',e);}
 }
 function receiptFilename(order){const name=[student?.english_first_name,student?.english_last_name].filter(Boolean).join('').replace(/[^\p{L}\p{N}'-]/gu,'')||'Student';const stamp=Number(order?.paid_at||order?.created);let day=today();if(Number.isFinite(stamp)&&stamp>0){const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(stamp<1e12?stamp*1000:stamp)).map(x=>[x.type,x.value]));day=p.year+'-'+p.month+'-'+p.day;}return name+'-'+day+'-receipt.pdf';}
 function buildManualReceipt(r,el,preview=false){
@@ -330,11 +332,11 @@ function buildManualReceipt(r,el,preview=false){
  const total=make('div','receipt-line receipt-total');total.append(make('span','','총 결제금액'),make('b','',fmt(r.amount)));el.append(total);
  appendReceiptVat(el,r.amount);
  const day=String(r.paid_on||'');
- for(const [label,value] of [['결제일',day],['구매자',r.buyer],['구매 항목',r.item],['결제수단',r.method],['영수증 번호',r.id||'발행 시 부여'],['발행일',r.issued_at?receiptOrderDate({created:r.issued_at}):'발행 시 확정']]){const line=make('div','receipt-line');line.append(make('span','',label),make('b','',value));el.append(line)}
+ for(const [label,value] of [['결제일',day],['구매자',r.buyer],['구매 항목',r.item],['결제수단',r.method],...(r.order_number?[['주문번호',r.order_number]]:[]),['영수증 번호',r.id||'발행 시 부여'],['발행일',r.issued_at?receiptOrderDate({created:r.issued_at}):'발행 시 확정']]){const line=make('div','receipt-line');line.append(make('span','',label),make('b','',value));el.append(line)}
  let issuer=Array.isArray(config.business)?config.business:[];if(r.issuer){try{issuer=JSON.parse(r.issuer)}catch{}}
  for(const label of ['전화번호','사업장 주소','이메일']){if(!issuer.some(v=>v.label===label&&v.value)){const field=(config.business||[]).find(v=>v.label===label&&v.value);if(field)issuer=[...issuer.filter(v=>v.label!==label),field];}}
  appendReceiptIssuer(el,issuer);
- el.append(make('p','receipt-notice',preview?'미리보기 · 아직 발행되지 않았습니다.':'위 금액을 정히 영수하였습니다.'));
+ el.append(make('p','receipt-notice',preview?'미리보기 · 아직 발행되지 않았습니다.':r.voided_at?'발행 취소된 영수증 · 보관용':r.order_id&&Number(r.amount)===1?'실제 1원 결제 확인용 · 실제 수업 예약 불가':'위 금액을 정히 영수하였습니다.'));
 }
 async function downloadManualReceipt(r,el,identity){
  const cv=await renderReceiptCanvas(el);
@@ -347,7 +349,7 @@ async function showManualReceiptCanvas(article){
  const marker=article.firstElementChild;try{const canvas=await renderReceiptCanvas(article);if(article.firstElementChild!==marker||article.hidden||!article.isConnected)return;article.append(canvas);article.classList.add('receipt-rendered');}catch(e){console.warn('Manual receipt preview rendering failed',e)}
 }
 function viewManualReceipt(r){
- const identity=qaIdentity();if(!identity||r.voided_at)return;
+ const identity=qaIdentity();if(!identity||(r.voided_at&&!admin))return;
  let d=$('#manualReceiptViewDialog');if(!d){d=make('dialog');d.id='manualReceiptViewDialog';d.setAttribute('aria-label','수동 발행 영수증');document.body.append(d)}
  d.replaceChildren();const head=make('div','month');head.append(make('h2','','영수증'),button('닫기','secondary',()=>d.close()));const article=make('article','receipt-preview-body');buildManualReceipt(r,article);
  const status=make('p','message');status.setAttribute('role','status');
@@ -363,7 +365,7 @@ function renderStudentManualReceipts(){
 function openManualReceiptManager(owner){
  if(!admin||student||local||config.review||!owner?.id)return;
  let d=$('#manualReceiptDialog');if(!d){d=make('dialog');d.id='manualReceiptDialog';d.setAttribute('aria-labelledby','manualReceiptHeading');document.body.append(d)}
- d.replaceChildren();const head=make('div','month'),heading=make('h2','','수동 영수증 발행');heading.id='manualReceiptHeading';head.append(heading,button('닫기','secondary',()=>d.close()));d.append(head,make('p','tiny','수납 확인용 영수증입니다. 수강권을 지급하거나 매출을 중복 기록하지 않으며 국세청 현금영수증은 별도입니다.'));
+ d.replaceChildren();const head=make('div','month'),heading=make('h2','','영수증 발행 및 보관 내역');heading.id='manualReceiptHeading';head.append(heading,button('닫기','secondary',()=>d.close()));d.append(head,make('p','tiny','수납 확인용 영수증입니다. 수강권을 지급하거나 매출을 중복 기록하지 않으며 국세청 현금영수증은 별도입니다.'));
  const f=make('form'),fields={};
  function field(label,name,type,value,max){const l=make('label','',label),input=make('input');input.type=type;input.name=name;input.value=value||'';input.required=true;if(max)input.maxLength=max;l.append(input);f.append(l);fields[name]=input;return input}
  field('구매자','buyer','text',owner.name||'',100);const paid=field('결제일','paid_on','date',today());paid.max=today();const itemLabel=make('label','','구매 수강권'),itemChoice=make('select');itemChoice.name='item_choice';itemChoice.required=true;itemChoice.append(new Option('수강권 선택',''));const addBundle=(group,name,price)=>{const option=new Option(name+' · '+fmt(price),name);option.dataset.price=String(price);group.append(option)};addBundle(itemChoice,'50분 체험 수업',24000);
@@ -383,7 +385,7 @@ function openManualReceiptManager(owner){
  const previewButton=button('미리보기','secondary',()=>{if(!fields.buyer.reportValidity()||!paid.reportValidity()||!itemChoice.reportValidity()||(!customItem.disabled&&!customItem.reportValidity())||!amount.reportValidity())return;buildManualReceipt(value(),preview,true);preview.hidden=false;void showManualReceiptCanvas(preview)});
  actions.append(previewButton,issue);f.append(actions,status,preview);d.append(f);
  const list=make('div','manual-receipt-list');d.append(list);
- function paint(rows){if(!valid())return;list.replaceChildren(make('h3','','발행 내역'));if(!rows.length)list.append(make('p','tiny','아직 발행한 영수증이 없습니다.'));for(const r of rows){const row=make('div','admin-row'),info=make('div');info.append(make('b','',r.item),make('p','tiny',r.paid_on+' · '+fmt(r.amount)+(r.voided_at?' · 발행 취소':'')));row.append(info);if(!r.voided_at){const cancel=button('발행 취소','secondary',async()=>{if(!valid()||!confirm('이 영수증의 발행을 취소할까요? 결제나 수강권에는 영향이 없습니다.'))return;cancel.disabled=true;try{const out=await api('admin/manual-receipts',{owner:owner.id,action:'void',id:r.id});paint(out.receipts);status.textContent='영수증 발행이 취소되었어요.'}catch(e){if(valid())status.textContent=e.message}finally{cancel.disabled=false}});row.append(button('보기 / PDF','secondary',()=>viewManualReceipt(r)),cancel)}list.append(row)}}
+ function paint(rows){if(!valid())return;list.replaceChildren(make('h3','','전체 영수증 발행 내역'));if(!rows.length)list.append(make('p','tiny','아직 발행한 영수증이 없습니다.'));for(const r of rows){const row=make('div','admin-row'),info=make('div');info.append(make('b','',r.item),make('p','tiny',r.paid_on+' · '+fmt(r.amount)+(r.voided_at?' · 발행 취소':'')));row.append(info,button('보기 / PDF','secondary',()=>viewManualReceipt(r)));if(!r.voided_at&&!r.order_id){const cancel=button('발행 취소','secondary',async()=>{if(!valid()||!confirm('이 영수증의 발행을 취소할까요? 결제나 수강권에는 영향이 없습니다.'))return;cancel.disabled=true;try{const out=await api('admin/manual-receipts',{owner:owner.id,action:'void',id:r.id});paint(out.receipts);status.textContent='영수증 발행이 취소되었어요.'}catch(e){if(valid())status.textContent=e.message}finally{cancel.disabled=false}});row.append(cancel)}list.append(row)}}
  f.addEventListener('input',()=>{preview.hidden=true;});
  f.onsubmit=async e=>{e.preventDefault();if(!valid())return;issue.disabled=true;status.textContent='';try{const out=await api('admin/manual-receipts',value());if(!valid())return;paint(out.receipts);f.reset();syncItem();fields.buyer.value=owner.name||'';paid.value=today();requestId=crypto.randomUUID();preview.hidden=true;status.textContent='영수증이 발행되었어요. 학생 구매내역에서도 확인할 수 있습니다.'}catch(err){if(valid())status.textContent=err.message}finally{issue.disabled=false}};
  if(!d.open)d.showModal();api('admin/manual-receipts?owner='+encodeURIComponent(owner.id)).then(out=>paint(out.receipts)).catch(e=>{if(valid())status.textContent=e.message});
@@ -456,10 +458,10 @@ async function exportReceiptPDF(el,filename,owner){
 }
 async function printOrder(id){
  const button=$('#printReceiptPreview');if(button.disabled||admin)return;
- const el=$('#printReceipt');if(!buildOrderReceipt(id,el))return;
+ const el=$('#printReceipt');
  const order=passOrders.find(o=>o.id===id),owner=student?.id,filename=receiptFilename(order);
  button.disabled=true;
- try{await exportReceiptPDF(el,filename,owner);}
+ try{if(await storedOrderReceipt(id,el,owner))await exportReceiptPDF(el,filename,owner);}
  catch(e){if(student?.id===owner&&!admin)alert('영수증 PDF를 생성하지 못했습니다. 다시 시도해 주세요.');}
  finally{button.disabled=false;el.replaceChildren();el.classList.remove('compact-purchase-receipt');}
 }
