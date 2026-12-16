@@ -282,7 +282,7 @@ function buildOrderReceipt(id,el){
  if(!student)return;let r=passOrders.find(o=>o.id===id);if(!r||!r.amount||!['demo','paid'].includes(r.status))return;
  let sample=r.status==='demo'||r.payment_live===0||(r.payment_live!==1&&(config.demo||config.test));
  el.replaceChildren();el.classList.remove('study-certificate','receipt-rendered');el.classList.add('compact-purchase-receipt');
- const logo=make('img','receipt-wordmark');logo.src='/blissful-footer-wordmark.png';logo.alt='Blissful English Studio';logo.width=180;logo.loading='eager';
+ const logo=make('img','receipt-wordmark receipt-site-banner');logo.src='/static/top-banner.webp';logo.alt='Blissful English Studio';logo.width=2048;logo.height=240;logo.loading='eager';
  el.append(logo,make('h1','',sample?'테스트 영수증 — 실제 결제 없음':'영수증 · Payment Receipt'));
  const business=Array.isArray(config.business)?config.business:[];
  const total=make('div','receipt-line receipt-total');total.append(make('span','','총 결제금액'),make('b','',sample?'₩0 (테스트)':fmt(r.amount)));el.append(total);
@@ -308,7 +308,7 @@ async function viewOrderReceipt(id){
 function receiptFilename(order){const name=[student?.english_first_name,student?.english_last_name].filter(Boolean).join('').replace(/[^\p{L}\p{N}'-]/gu,'')||'Student';const stamp=Number(order?.paid_at||order?.created);let day=today();if(Number.isFinite(stamp)&&stamp>0){const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(stamp<1e12?stamp*1000:stamp)).map(x=>[x.type,x.value]));day=p.year+'-'+p.month+'-'+p.day;}return name+'-'+day+'-receipt.pdf';}
 function buildManualReceipt(r,el,preview=false){
  el.replaceChildren();el.classList.remove('receipt-rendered');el.classList.add('compact-purchase-receipt');
- const logo=make('img','receipt-wordmark');logo.src='/blissful-footer-wordmark.png';logo.alt='Blissful English Studio';logo.width=180;el.append(logo,make('h1','','영수증 · Payment Receipt'));
+ const logo=make('img','receipt-wordmark receipt-site-banner');logo.src='/static/top-banner.webp';logo.alt='Blissful English Studio';logo.width=2048;logo.height=240;el.append(logo,make('h1','','영수증 · Payment Receipt'));
  const total=make('div','receipt-line receipt-total');total.append(make('span','','총 결제금액'),make('b','',fmt(r.amount)));el.append(total);
  const day=String(r.paid_on||'');
  for(const [label,value] of [['결제일',day],['구매자',r.buyer],['구매 항목',r.item],['결제수단',r.method],['영수증 번호',r.id||'발행 시 부여'],['발행일',r.issued_at?receiptOrderDate({created:r.issued_at}):'발행 시 확정']]){const line=make('div','receipt-line');line.append(make('span','',label),make('b','',value));el.append(line)}
@@ -394,7 +394,7 @@ async function renderReceiptCanvas(el){
  const rule=(y,color='#e3dce8')=>{g.strokeStyle=color;g.lineWidth=.65;g.beginPath();g.moveTo(left,y);g.lineTo(right,y);g.stroke();};
  const logo=el.querySelector('.receipt-wordmark');
  let y=65;
- if(logo?.naturalWidth){const k=Math.min(180/logo.naturalWidth,56/logo.naturalHeight),lw=logo.naturalWidth*k,lh=logo.naturalHeight*k;g.drawImage(logo,center-lw/2,y,lw,lh);y+=lh+20;}else{text('Blissful English Studio',center,y,16,'#503264','center',true);y+=34;}
+ if(logo?.naturalWidth){const k=Math.min(w/logo.naturalWidth,82/logo.naturalHeight),lw=logo.naturalWidth*k,lh=logo.naturalHeight*k;g.drawImage(logo,center-lw/2,y,lw,lh);y+=lh+20;}else{text('Blissful English Studio',center,y,16,'#503264','center',true);y+=34;}
  text(el.querySelector('h1').textContent,center,y,20,'#503264','center');y+=43;
  const total=el.querySelector('.receipt-total');g.fillStyle='#eee7f5';g.fillRect(left,y,w,60);text(total.firstElementChild.textContent,left+17,y+23,11,'#665575');text(total.lastElementChild.textContent,right-17,y+17,23,'#503264','right');y+=76;
  const rows=[...el.querySelectorAll('.receipt-line:not(.receipt-total)')];
