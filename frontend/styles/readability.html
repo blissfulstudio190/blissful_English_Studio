@@ -440,16 +440,20 @@
  }
  #about #aboutInformation #studioPrices .studio-price-tax{font-size:14px;line-height:1.45;color:var(--studio-ui-muted,var(--muted))}
  #about #aboutInformation #studioPrices .about-price-wrap{overflow-x:auto;min-width:0;margin:0}
- #about #aboutInformation #studioPrices .about-price{margin:0;width:100%;table-layout:auto;border-collapse:collapse}
+ #about #aboutInformation #studioPrices .about-price{margin:0;width:100%;table-layout:fixed;min-width:0;border-collapse:collapse;border-spacing:0}
  #about #aboutInformation #studioPrices .about-price :is(th,td){
-  font-size:15px;line-height:1.55;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:middle;white-space:normal;overflow-wrap:normal
+  font-size:15px;line-height:1.55;padding:10px 6px;border-bottom:1px solid var(--line);vertical-align:middle;white-space:nowrap;overflow-wrap:normal;text-align:center;box-sizing:border-box
  }
  #about #aboutInformation #studioPrices .about-price th{background:var(--paper);color:var(--studio-ui-accent,var(--purple))}
  #about #aboutInformation #studioPrices .about-price td{color:var(--studio-ui-ink,var(--ink));font-variant-numeric:tabular-nums}
- #about #aboutInformation #studioPrices .about-price :is(th,td):nth-child(2),
- #about #aboutInformation #studioPrices .about-price :is(th,td):nth-child(3){text-align:right;white-space:nowrap}
- #about #aboutInformation #studioPrices .about-price :is(th,td):first-child{white-space:nowrap;text-align:left}
- #about #aboutInformation #studioPrices .about-price :is(th,td):last-child{padding-inline-start:18px;min-width:0;text-align:left;white-space:nowrap;overflow-wrap:normal;word-break:keep-all}
+ #about #aboutInformation #studioPrices .about-price :is(th,td):nth-child(n){text-align:center;padding-inline:6px;white-space:nowrap}
+ #about #aboutInformation #studioPrices .about-price col:nth-child(1){width:20%}
+ #about #aboutInformation #studioPrices .about-price col:nth-child(2),
+ #about #aboutInformation #studioPrices .about-price col:nth-child(3){width:25%}
+ #about #aboutInformation #studioPrices .about-price col:nth-child(4){width:30%}
+ #about #aboutInformation #studioPrices .about-price thead th{height:42px}
+ #about #aboutInformation #studioPrices .about-price tbody td{height:60px}
+ #about #aboutInformation #studioPrices .validity-line{display:block;font-size:14px;line-height:1.45}
  #about #aboutInformation #studioPrices>p.tiny{color:var(--studio-ui-muted,var(--muted));font-size:14px;line-height:1.55;margin:8px 0 12px}
  #about #aboutInformation #studioPrices .about-trial-offer{background:var(--paper);border-color:var(--line);margin:0;padding:12px 14px}
  #about #aboutInformation #studioPrices .about-trial-offer h3{color:var(--studio-ui-accent,var(--purple));font-size:19px;line-height:1.4;margin:0 0 5px}
@@ -463,8 +467,10 @@
  #about #aboutInformation #studioFaq details p{font-size:15px}
  #about #aboutInformation #studioPrices>.studio-price-heading{font-size:22px!important}
  #about #aboutInformation #studioPrices .studio-price-tax{font-size:13px}
- #about #aboutInformation #studioPrices .about-price :is(th,td){font-size:13px;padding:8px 6px}
- #about #aboutInformation #studioPrices .about-price :is(th,td):last-child{padding-inline-start:10px}
+ #about #aboutInformation #studioPrices .about-price :is(th,td):nth-child(n){font-size:13px;padding:7px 3px}
+ #about #aboutInformation #studioPrices .about-price thead th{height:36px}
+ #about #aboutInformation #studioPrices .about-price tbody td{height:54px}
+ #about #aboutInformation #studioPrices .validity-line{font-size:12px}
  #about #aboutInformation #studioPrices .about-trial-offer{padding:10px 12px}
  #about #aboutInformation #studioPrices .about-price-actions{gap:6px;margin-top:10px}
  #about #aboutInformation #studioPrices .about-price-actions>button{flex:1 1 120px;min-width:0}
