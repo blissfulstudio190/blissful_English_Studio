@@ -1,5 +1,5 @@
 """Bounded document reading shared with PDF study via a common render lock."""
-import re, threading
+import re, threading, hashlib, json, secrets
 from io import BytesIO
 from contextlib import closing
 from xml.etree import ElementTree as ET
@@ -65,3 +65,42 @@ def teacher_reader_document(raw, extension, scan_page=None):
         p['text']=re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f]','',p['text'])
     return pages
 
+
+# Private document library. Original files and extracted text share one owner-scoped row.
+READER_FILE_MAX=2*1024*1024
+def reader_library_init(c):
+    c.execute("""CREATE TABLE IF NOT EXISTS reader_library(
+        id TEXT PRIMARY KEY,owner TEXT NOT NULL,name TEXT NOT NULL,filename TEXT NOT NULL,
+        digest TEXT NOT NULL,raw BLOB NOT NULL,pages TEXT NOT NULL,created REAL NOT NULL,
+        accessed REAL NOT NULL,expires REAL,position_page INTEGER NOT NULL DEFAULT 0,
+        position_offset INTEGER NOT NULL DEFAULT 0,favorite INTEGER NOT NULL DEFAULT 0,
+        UNIQUE(owner,digest))""")
+    c.execute("CREATE INDEX IF NOT EXISTS reader_library_expiry ON reader_library(expires)")
+    c.execute("""CREATE TRIGGER IF NOT EXISTS reader_library_student_deleted
+        AFTER DELETE ON students BEGIN DELETE FROM reader_library WHERE owner=OLD.id; END""")
+
+def reader_library_limit(owner):
+    return 200 if owner=='teacher' else 30
+
+def reader_library_prune(c,stamp):
+    c.execute("DELETE FROM reader_library WHERE expires IS NOT NULL AND expires<=?",(stamp,))
+
+def reader_library_meta(row):
+    return {k:row[k] for k in ('id','name','filename','created','accessed','expires','position_page','position_offset','favorite','size')}
+
+def reader_library_list(c,owner):
+    return [reader_library_meta(r) for r in c.execute(
+        "SELECT id,name,filename,created,accessed,expires,position_page,position_offset,favorite,length(raw) size FROM reader_library WHERE owner=? ORDER BY favorite DESC,accessed DESC",(owner,))]
+
+def reader_library_store(c,owner,name,raw,pages,stamp):
+    digest=hashlib.sha256(raw).hexdigest()
+    old=c.execute("SELECT id FROM reader_library WHERE owner=? AND digest=?",(owner,digest)).fetchone()
+    if old: return old['id']
+    count,size=c.execute("SELECT COUNT(*),COALESCE(SUM(length(raw)),0) FROM reader_library WHERE owner=?",(owner,)).fetchone()
+    limit=reader_library_limit(owner)
+    if count>=limit or size+len(raw)>limit*READER_FILE_MAX:
+        raise ValueError('Saved documents limit reached. Delete an old document first.')
+    ident=secrets.token_hex(16)
+    c.execute("INSERT INTO reader_library(id,owner,name,filename,digest,raw,pages,created,accessed,expires) VALUES(?,?,?,?,?,?,?,?,?,?)",
+        (ident,owner,name,name,digest,raw,json.dumps(pages,ensure_ascii=False),stamp,stamp,None if owner=='teacher' else stamp+180*86400))
+    return ident

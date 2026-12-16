@@ -6,7 +6,7 @@ import studio_cash_receipts as cash_receipts
 from studio_security import password_hash, valid_password, password_matches, validate_username, new_password_error, validate_english_name, english_display_name, validate_middle_initial
 from studio_markup import RichCleaner, clean_rich
 from studio_learning_rules import default_lesson_note_title, GARDEN_LEVELS, GARDEN_GATES, garden_growth_state, tts_word_positions
-from studio_documents import PDF_RENDER_LOCK, teacher_reader_document
+from studio_documents import (PDF_RENDER_LOCK, teacher_reader_document, reader_library_init, reader_library_prune, reader_library_limit, reader_library_store, reader_library_list)
 from studio_speech_cache import SpeechCache, SpeechCacheBusy, compress_speech
 from studio_ai_budget import learning_intro_active, INTRO_END, warn_tts_budget
 from studio_page import load_studio_page
@@ -208,6 +208,8 @@ def new_order_display_number(c,first,last,created):
 def init_schema(database):
   with db(database) as c:
     accounting.init(c)
+    reader_library_init(c)
+    reader_library_prune(c,time.time())
     cash_receipts.init(c)
     c.execute('''CREATE TABLE IF NOT EXISTS bookings(id TEXT PRIMARY KEY,date TEXT NOT NULL,start TEXT NOT NULL,end TEXT NOT NULL,duration INTEGER,amount INTEGER,name TEXT,email TEXT,phone TEXT,focus TEXT,reason TEXT,status TEXT NOT NULL,expires REAL,customerKey TEXT,paymentKey TEXT,created REAL)''')
     c.execute('CREATE INDEX IF NOT EXISTS by_date ON bookings(date,status)')
@@ -4237,7 +4239,7 @@ def merge_private_student_records(c, source, target):
     # Keep both accounts' records, original IDs, dates, pass balances and visibility kinds.
     # Never replace the member's credentials or silently discard a conflicting record.
     tables = {
-        'pass_orders':'student_id', 'pass_adjustments':'student_id', 'manual_payment_receipts':'student_id',
+        'pass_orders':'student_id', 'pass_adjustments':'student_id', 'manual_payment_receipts':'student_id', 'accounting_entries':'student_id',
         'booking_events':'student_id', 'studio_items':'owner',
         'lesson_note_drafts':'owner', 'teacher_notice_events':'owner',
         'content_notification_events':'student_id', 'site_reminders':'owner',
@@ -5690,6 +5692,47 @@ def reserve_reader_document(owner):
         c.commit()
     return True
 
+def reader_library_owner():
+    return 'teacher' if auth() else reader_student_id()
+
+@app.route('/api/reader/library',methods=['GET','POST'])
+def reader_library():
+    owner=reader_library_owner()
+    if not owner: return error('Sign in first.',403)
+    try:
+        with db() as c:
+            c.execute('BEGIN IMMEDIATE')
+            stamp=time.time(); reader_library_prune(c,stamp)
+            if request.method=='GET':
+                rows=reader_library_list(c,owner)
+                response=jsonify(items=rows,limit=reader_library_limit(owner),max_bytes=reader_library_limit(owner)*2*1024*1024)
+            else:
+                x=body(); ident=x.get('id'); action=x.get('action')
+                if not isinstance(ident,str) or len(ident)!=32: return error('Document not found.',404)
+                row=c.execute('SELECT * FROM reader_library WHERE owner=? AND id=?',(owner,ident)).fetchone()
+                if not row: return error('Document not found.',404)
+                if action=='open':
+                    c.execute('UPDATE reader_library SET accessed=? WHERE id=? AND owner=?',(stamp,ident,owner))
+                    response=jsonify(id=ident,name=row['name'],filename=row['filename'],data=base64.b64encode(row['raw']).decode('ascii'),pages=json.loads(row['pages']),position_page=row['position_page'],position_offset=row['position_offset'])
+                elif action=='delete':
+                    c.execute('DELETE FROM reader_library WHERE id=? AND owner=?',(ident,owner)); response=jsonify(ok=True)
+                elif action=='rename':
+                    name=x.get('name')
+                    if not isinstance(name,str) or not name.strip() or len(name)>255: raise ValueError('Enter a document name.')
+                    c.execute('UPDATE reader_library SET name=? WHERE id=? AND owner=?',(name.strip(),ident,owner)); response=jsonify(ok=True)
+                elif action=='favorite':
+                    if type(x.get('favorite')) is not bool: raise ValueError('Invalid favorite.')
+                    c.execute('UPDATE reader_library SET favorite=? WHERE id=? AND owner=?',(int(x['favorite']),ident,owner)); response=jsonify(ok=True)
+                elif action=='position':
+                    page,offset=x.get('page'),x.get('offset')
+                    if type(page) is not int or type(offset) is not int or not 0<=page<=500 or not 0<=offset<=6000: raise ValueError('Invalid reading position.')
+                    c.execute('UPDATE reader_library SET position_page=?,position_offset=?,accessed=? WHERE id=? AND owner=?',(page,offset,stamp,ident,owner)); response=jsonify(ok=True)
+                else: raise ValueError('Invalid action.')
+            c.commit()
+            response.headers['Cache-Control']='private, no-store'
+            return response
+    except (ValueError,TypeError) as exc: return error(str(exc),400)
+
 @app.post('/api/admin/reader/document')
 @app.post('/api/student/reader/document')
 def teacher_reader_upload():
@@ -5704,9 +5747,40 @@ def teacher_reader_upload():
         if scan_page is not None and (type(scan_page) is not int or extension!='.pdf'): raise ValueError('Invalid scan page.')
         raw=base64.b64decode(data,validate=True)
         if not raw or len(raw)>2*1024*1024 or extension not in ('.pdf','.docx','.txt'): raise ValueError('Choose a PDF, DOCX or TXT file of at most 2 MB.')
+        save=x.get('save') is True
+        library_owner=owner if student_route else 'teacher'
+        digest=hashlib.sha256(raw).hexdigest()
+        ident=None
+        if save:
+            with db() as c:
+                reader_library_prune(c,time.time())
+                saved=c.execute('SELECT id,name,pages,position_page,position_offset FROM reader_library WHERE owner=? AND digest=?',(library_owner,digest)).fetchone()
+                if saved:
+                    cached=json.loads(saved['pages'])
+                    selected=cached if scan_page is None else [p for p in cached if p['page']==scan_page and p['text'].strip()]
+                    if selected:
+                        response=jsonify(pages=selected,id=saved['id'],name=saved['name'],position_page=saved['position_page'],position_offset=saved['position_offset']);response.headers['Cache-Control']='private, no-store';return response
+                elif scan_page is None and len(reader_library_list(c,library_owner))>=reader_library_limit(library_owner):
+                    return error('Saved documents limit reached. Delete an old document first.',409)
         if student_route and not reserve_reader_document(owner): return error('오늘의 문서 읽기 한도에 도달했습니다. 내일 다시 이용해 주세요.',429)
         pages=teacher_reader_document(raw,extension,scan_page)
-        response=jsonify(pages=pages);response.headers['Cache-Control']='private, no-store';return response
+        if save:
+            with db() as c:
+                c.execute('BEGIN IMMEDIATE')
+                if library_owner!='teacher' and not c.execute('SELECT 1 FROM students WHERE id=?',(library_owner,)).fetchone(): return error('Sign in first.',403)
+                reader_library_prune(c,time.time())
+                if scan_page is None:
+                    ident=reader_library_store(c,library_owner,Path(name).name,raw,pages,time.time())
+                else:
+                    existing=c.execute('SELECT id,pages FROM reader_library WHERE owner=? AND digest=?',(library_owner,digest)).fetchone()
+                    if existing and pages and pages[0]['text'].strip():
+                        prior=json.loads(existing['pages'])
+                        updated=[pages[0] if p['page']==scan_page else p for p in prior]
+                        if sum(len(p['text']) for p in updated)<=100000:
+                            c.execute('UPDATE reader_library SET pages=? WHERE id=? AND owner=?',(json.dumps(updated,ensure_ascii=False),existing['id'],library_owner))
+                            ident=existing['id']
+                c.commit()
+        response=jsonify(pages=pages,id=ident);response.headers['Cache-Control']='private, no-store';return response
     except (ValueError,TypeError,KeyError,UnicodeError,ET.ParseError) as exc:
         return error(str(exc) if isinstance(exc,ValueError) and not isinstance(exc,UnicodeError) else 'Unable to read this document.',400)
     except RuntimeError: return error('Document processing is busy or unavailable. Try again.',503)

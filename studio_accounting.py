@@ -106,7 +106,7 @@ def entry(x,today):
 def insert(c,ident,data,stamp,template_id=''):
     c.execute("""INSERT INTO accounting_entries(id,kind,day,category,description,amount,vat,method,reference,fees,recurring,template_id,receipt_name,receipt_type,receipt,created,student_id)
       VALUES(:id,:kind,:day,:category,:description,:amount,:vat,:method,:reference,:fees,:recurring,:template_id,:receipt_name,:receipt_type,:receipt,:created,:student_id)""",
-      dict(dict(student_id=''),**data,id=ident,created=stamp,template_id=template_id))
+      dict({'student_id':'',**data},id=ident,created=stamp,template_id=template_id))
 
 def student_manual_entries(c,owner,include_voided=False):
     sql="SELECT id,kind,day,description,amount,method,voided FROM accounting_entries WHERE student_id=? AND kind IN ('sale','refund')"
