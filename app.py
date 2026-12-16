@@ -353,6 +353,7 @@ def init_schema(database):
     c.execute("CREATE TABLE IF NOT EXISTS content_notification_events(event_key TEXT PRIMARY KEY,kind TEXT NOT NULL,student_id TEXT NOT NULL,object_id TEXT NOT NULL,created REAL NOT NULL)")
     c.execute("CREATE INDEX IF NOT EXISTS content_notification_recent ON content_notification_events(created)")
     c.execute("CREATE TABLE IF NOT EXISTS site_notification_reads(owner TEXT NOT NULL,event_key TEXT NOT NULL,PRIMARY KEY(owner,event_key))")
+    c.execute("CREATE TABLE IF NOT EXISTS site_notification_dismissals(owner TEXT NOT NULL,event_key TEXT NOT NULL,PRIMARY KEY(owner,event_key))")
     c.execute("CREATE TABLE IF NOT EXISTS site_reminders(event_key TEXT PRIMARY KEY,owner TEXT NOT NULL,title TEXT NOT NULL,detail TEXT NOT NULL,created REAL NOT NULL)")
     c.execute("CREATE INDEX IF NOT EXISTS site_reminder_owner ON site_reminders(owner,created DESC)")
     c.execute("CREATE TABLE IF NOT EXISTS board_scrap_events(student_id TEXT NOT NULL,post_id TEXT NOT NULL,PRIMARY KEY(student_id,post_id))")
@@ -3957,7 +3958,7 @@ def note_conversation():
 
 
 # Authenticated, on-site notification center. External delivery choices are unchanged.
-def site_notice_rows(c, teacher, owner):
+def site_notice_rows(c, teacher, owner, limit=100):
     rows=[]
     notes={r['id']:r for r in studio_read(c,'note',None if teacher else owner)}
     names=admin_student_display_names(c) if teacher else {}
@@ -4044,7 +4045,8 @@ def site_notice_rows(c, teacher, owner):
             # Gift choice is an actionable service record; keep it accessible even when optional alerts are off.
             if r['target']=='gift_selection': return True
             return not kind or kind not in NOTIFICATION_KINDS or bool(prefs and prefs[kind+'_web'])
-    return sorted((r for r in rows if visible(r)),key=lambda r:(r['target']=='gift_selection',r['created'],r['id']),reverse=True)[:100]
+    dismissed={r[0] for r in c.execute('SELECT event_key FROM site_notification_dismissals WHERE owner=?',(owner,))} if teacher else set()
+    return sorted((r for r in rows if r['id'] not in dismissed and visible(r)),key=lambda r:(r['target']=='gift_selection',r['created'],r['id']),reverse=True)[:limit]
 
 @app.route('/api/studio/notification-center',methods=['GET','POST'])
 def site_notification_center():
@@ -4062,6 +4064,17 @@ def site_notification_center():
         rows=site_notice_rows(c,teacher,owner)
         if request.method=='POST':
             x=body(); ids=x.get('ids'); read=x.get('read',True)
+            if x.get('action') in ('dismiss','dismiss_all'):
+                if not teacher: return error('Teacher access required.',403)
+                all_rows=site_notice_rows(c,teacher,owner,limit=None)
+                if x['action']=='dismiss':
+                    if not isinstance(ids,list) or len(ids)>100 or not all(isinstance(i,str) for i in ids): return error('Invalid notification IDs.')
+                    wanted=set(ids)
+                    all_rows=[r for r in all_rows if r['id'] in wanted]
+                c.executemany('INSERT OR IGNORE INTO site_notification_dismissals VALUES(?,?)',((owner,r['id']) for r in all_rows))
+                c.commit()
+                rows=site_notice_rows(c,teacher,owner)
+                return jsonify(items=rows,unread=sum(not r['read'] for r in rows))
             if not isinstance(ids,list) or len(ids)>100 or not all(isinstance(i,str) for i in ids): return error('Invalid notification IDs.')
             if type(read) is not bool: return error('Invalid read status.')
             if not read and not teacher: return error('Teacher access required.',403)
