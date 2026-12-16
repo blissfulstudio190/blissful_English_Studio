@@ -21,3 +21,10 @@ Purpose: make proven English learning logic reusable without changing the Blissf
 For each extraction: existing endpoint and UI behavior preserved, tests covering pure functions plus integration paths, no production access or provider spend, no new global dependencies, and explicit remaining limitations. The full studio regression/browser checks and a future independent mobile consumer are required before calling the learning engine reusable.
 
 Verification status: new tests and workflow are proposed in this change. Record actual CI results in the PR; do not infer a pass from test creation.
+
+
+## Correction adapter increment
+- `studio_correction.py` builds the existing OpenAI request and parses the completed response without network, Flask, identity or database dependencies; `studio_learning_rules.validate_correction_result` validates the provider-neutral text pair. The diary route uses these functions directly, retaining its existing API, consent, model configuration, retry logic, usage accounting and persistence.
+- Offline tests cover request privacy, unchanged output schema, Unicode, paragraph preservation, length limits, and malformed/incomplete responses. No live provider calls are necessary.
+- Existing SQLite persistence remains in Blissful; a future independent Toofish PostgreSQL implementation must not reuse studio data or auth. Pronunciation normalization, mobile API versioning and native playback remain outstanding.
+- Verification: changes and tests committed for CI; record observed results before merging.

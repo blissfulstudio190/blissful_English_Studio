@@ -64,3 +64,12 @@ def mistake_candidates(original, corrected, feedback):
         out.append(dict(key=key,before=before,after=after,explanation='\n'.join(lines[1:])[:1000],priority=priority))
         if len(out)>=8: break
     return out
+
+
+def validate_correction_result(corrected, feedback):
+    """Validate a provider-neutral correction pair without changing its text."""
+    if (not isinstance(corrected, str) or not corrected.strip() or
+            len(corrected) > 4000 or not isinstance(feedback, str) or
+            len(feedback) > 3000):
+        raise ValueError('Invalid correction')
+    return corrected, feedback
