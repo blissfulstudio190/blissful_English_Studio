@@ -114,7 +114,7 @@ const expiryMillis=r=>r.expires_at==null?Infinity:Number(r.expires_at)*(Number(r
 function allOrders(){try{return JSON.parse(previewStore.getItem('blissful-pass-orders-v1')||'[]')}catch{return []}}
 function saveOrders(r){previewStore.setItem('blissful-pass-orders-v1',JSON.stringify(r))}
 function balance(n){return passOrders.filter(r=>Number(r.duration)===Number(n)&&activePass(r)).reduce((a,r)=>a+Number(r.remaining),0)}
-let passOrdersOwner=null,passLoadSequence=0,passAppliedSequence=0;
+let passOrdersOwner=null,passLoadSequence=0,passAppliedSequence=0,manualPaymentReceipts=[];
 const paymentNoticeSeen=new Set(),paymentNoticeQueue=[];
 let paymentNoticeOwner=null,paymentNoticeActive=null,paymentNoticeTimer=null,paymentNoticeSessionStart=Date.now()/1000;
 const paymentReturnRef=(()=>{const q=new URLSearchParams(location.search);return q.get('result')==='paid'?q.get('ref'):null})();
@@ -179,7 +179,7 @@ async function loadPasses(onlyBankOrder=false){
  if(quiet&&!watched)return;
  const result=local?{orders:allOrders().filter(r=>r.student_id===id)}:await api('student/passes');
  if(student?.id!==id||sequence<passAppliedSequence||(watch&&admin))return;
- if(watch&&passOrdersOwner===id&&student.bank_test_allowed===(result.bank_test_allowed===true)&&JSON.stringify(passOrders)===JSON.stringify(result.orders)){passAppliedSequence=sequence;return;}
+ if(watch&&passOrdersOwner===id&&student.bank_test_allowed===(result.bank_test_allowed===true)&&JSON.stringify(passOrders)===JSON.stringify(result.orders)&&JSON.stringify(manualPaymentReceipts)===JSON.stringify(result.manual_receipts||[])){passAppliedSequence=sequence;return;}
  if(quiet){
   if(admin||currentStudioView!=='orderReceived'||receivedBankReference()?.id!==watched)return;
   const previous=(passOrdersOwner===id?passOrders.find(o=>o.id===watched):null)||(receivedBankOrder?.owner===id&&receivedBankOrder.id===watched?receivedBankOrder:null);
@@ -190,7 +190,7 @@ async function loadPasses(onlyBankOrder=false){
   if(previous&&keys.every(k=>previous[k]===next[k])&&$('#orderReceived')?.dataset.bankOrderLate===String(late))return;
  }
  detectPaymentApprovals(result.orders,id);
- passAppliedSequence=sequence;student.bank_test_allowed=result.bank_test_allowed===true;passOrders=result.orders;passOrdersOwner=id;
+ passAppliedSequence=sequence;student.bank_test_allowed=result.bank_test_allowed===true;passOrders=result.orders;manualPaymentReceipts=result.manual_receipts||[];passOrdersOwner=id;
  renderProgressPasses();renderDur();summary();renderPasses();
  if(currentStudioView==='orderReceived')renderBankOrderReceived();
  if(!$('#student').classList.contains('hidden'))renderSlots();
@@ -271,7 +271,7 @@ function renderPasses(){const pending=passOrdersOwner===student?.id&&student?pas
 let historyPage=1,historyOwner=null,guestHistoryIntent=false;
 function historyYear(r){let t=Number(r.created);if(!Number.isFinite(t)||t<=0)return 'unknown';return new Intl.DateTimeFormat('en',{timeZone:'Asia/Seoul',year:'numeric'}).format(new Date(t<1e12?t*1000:t));}
 function placePurchaseHistory(){const guest=!!student?.guest_trial,slot=$(guest?'#guestHistorySlot':'#profileHistorySlot'),card=$('#passHistoryCard');if(card.parentElement!==slot)slot.append(card);$('#guestHistorySlot').classList.toggle('hidden',!guest);$('#purchaseHistoryLink').classList.toggle('hidden',guest);$('#passes').classList.toggle('guest-history-mode',guest);}
-function renderPurchaseHistory(){placePurchaseHistory();const select=$('#historyYear'),owner=student?.id||null;if(historyOwner!==owner){historyOwner=owner;historyPage=1;select.value='all';}const old=select.value||'all',orders=(student?passOrders:[]).slice().sort((a,b)=>Number(b.created)-Number(a.created)),years=[...new Set(orders.map(historyYear))].sort((a,b)=>b.localeCompare(a));select.replaceChildren(new Option('전체','all'));for(const y of years)select.add(new Option(y==='unknown'?'날짜 미기록':y+'년',y));select.value=years.includes(old)?old:'all';const filtered=select.value==='all'?orders:orders.filter(r=>historyYear(r)===select.value);const total=Math.max(1,Math.ceil(filtered.length/5));historyPage=Math.max(1,Math.min(historyPage,total));const start=(historyPage-1)*5;renderOrders($('#passOrders'),filtered.slice(start,start+5));if(!filtered.length&&orders.length)$('#passOrders').textContent='선택한 연도의 충전 내역이 없습니다.';$('#historyPagination').classList.toggle('hidden',!filtered.length);$('#historyCount').textContent=filtered.length?`총 ${filtered.length}건 · ${start+1}–${Math.min(start+5,filtered.length)}건`:' ';const nav=$('#historyPages');nav.replaceChildren();function add(label,page,disabled=false,current=false){const b=button(label,'secondary'+(current?' active':''),()=>{historyPage=page;renderPurchaseHistory()});b.disabled=disabled||current;if(current)b.setAttribute('aria-current','page');nav.append(b);}if(total>1){add('‹ 이전',historyPage-1,historyPage===1);let pages=[...new Set([1,total,historyPage-1,historyPage,historyPage+1].filter(n=>n>=1&&n<=total))].sort((a,b)=>a-b);let prev=0;for(const n of pages){if(prev&&n-prev>1)nav.append(make('span','tiny','…'));add(String(n),n,false,n===historyPage);prev=n;}add('다음 ›',historyPage+1,historyPage===total);}}
+function renderPurchaseHistory(){placePurchaseHistory();renderStudentManualReceipts();const select=$('#historyYear'),owner=student?.id||null;if(historyOwner!==owner){historyOwner=owner;historyPage=1;select.value='all';}const old=select.value||'all',orders=(student?passOrders:[]).slice().sort((a,b)=>Number(b.created)-Number(a.created)),years=[...new Set(orders.map(historyYear))].sort((a,b)=>b.localeCompare(a));select.replaceChildren(new Option('전체','all'));for(const y of years)select.add(new Option(y==='unknown'?'날짜 미기록':y+'년',y));select.value=years.includes(old)?old:'all';const filtered=select.value==='all'?orders:orders.filter(r=>historyYear(r)===select.value);const total=Math.max(1,Math.ceil(filtered.length/5));historyPage=Math.max(1,Math.min(historyPage,total));const start=(historyPage-1)*5;renderOrders($('#passOrders'),filtered.slice(start,start+5));if(!filtered.length&&orders.length)$('#passOrders').textContent='선택한 연도의 충전 내역이 없습니다.';$('#historyPagination').classList.toggle('hidden',!filtered.length);$('#historyCount').textContent=filtered.length?`총 ${filtered.length}건 · ${start+1}–${Math.min(start+5,filtered.length)}건`:' ';const nav=$('#historyPages');nav.replaceChildren();function add(label,page,disabled=false,current=false){const b=button(label,'secondary'+(current?' active':''),()=>{historyPage=page;renderPurchaseHistory()});b.disabled=disabled||current;if(current)b.setAttribute('aria-current','page');nav.append(b);}if(total>1){add('‹ 이전',historyPage-1,historyPage===1);let pages=[...new Set([1,total,historyPage-1,historyPage,historyPage+1].filter(n=>n>=1&&n<=total))].sort((a,b)=>a-b);let prev=0;for(const n of pages){if(prev&&n-prev>1)nav.append(make('span','tiny','…'));add(String(n),n,false,n===historyPage);prev=n;}add('다음 ›',historyPage+1,historyPage===total);}}
 $('#historyYear').onchange=()=>{historyPage=1;renderPurchaseHistory()};
 $('#purchaseHistoryLink').onclick=()=>view('purchaseHistory');
 function orderDate(r){let t=Number(r.created);if(!Number.isFinite(t)||t<=0)return '기록 없음';return new Date(t<1e12?t*1000:t).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'long',day:'numeric',hour:'numeric',minute:'2-digit',hour12:true})}
@@ -306,6 +306,59 @@ async function viewOrderReceipt(id){
  }catch(e){console.warn('Receipt preview rendering failed',e);}
 }
 function receiptFilename(order){const name=[student?.english_first_name,student?.english_last_name].filter(Boolean).join('').replace(/[^\p{L}\p{N}'-]/gu,'')||'Student';const stamp=Number(order?.paid_at||order?.created);let day=today();if(Number.isFinite(stamp)&&stamp>0){const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(stamp<1e12?stamp*1000:stamp)).map(x=>[x.type,x.value]));day=p.year+'-'+p.month+'-'+p.day;}return name+'-'+day+'-receipt.pdf';}
+function buildManualReceipt(r,el,preview=false){
+ el.replaceChildren();el.classList.add('compact-purchase-receipt');
+ const logo=make('img','receipt-wordmark');logo.src='/blissful-footer-wordmark.png';logo.alt='Blissful English Studio';logo.width=180;el.append(logo,make('h1','',preview?'영수증 미리보기 · Payment Receipt':'영수증 · Payment Receipt'));
+ const total=make('div','receipt-line receipt-total');total.append(make('span','','총 결제금액'),make('b','',fmt(r.amount)));el.append(total);
+ const day=String(r.paid_on||'');
+ for(const [label,value] of [['결제일',day],['구매자',r.buyer],['구매 항목',r.item],['결제수단',r.method],['영수증 번호',r.id||'발행 시 부여'],['발행일',r.issued_at?receiptOrderDate({created:r.issued_at}):'발행 시 확정']]){const line=make('div','receipt-line');line.append(make('span','',label),make('b','',value));el.append(line)}
+ let issuer=Array.isArray(config.business)?config.business:[];if(r.issuer){try{issuer=JSON.parse(r.issuer)}catch{}}
+ const identity=issuer.filter(v=>['상호명','사업자등록번호'].includes(v.label)&&v.value).map(v=>v.label+' '+v.value);
+ if(identity.length)el.append(make('p','receipt-issuer',identity.join(' · ')));
+ el.append(make('p','receipt-notice',preview?'미리보기 · 아직 발행되지 않았습니다.':'블리스풀 스튜디오 수납 확인용 영수증 · 국세청 현금영수증을 대체하지 않습니다.'));
+}
+async function downloadManualReceipt(r,el,identity){
+ const cv=await renderReceiptCanvas(el);
+ const jpeg=await new Promise((resolve,reject)=>cv.toBlob(b=>b?resolve(b):reject(Error('PDF image export failed')),'image/jpeg',.97));
+ const blob=receiptPdfBlob(new Uint8Array(await jpeg.arrayBuffer()),cv.width,cv.height);
+ if(qaIdentity()!==identity)return;
+ const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download=r.id+'-receipt.pdf';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+}
+function viewManualReceipt(r){
+ const identity=qaIdentity();if(!identity||r.voided_at)return;
+ let d=$('#manualReceiptViewDialog');if(!d){d=make('dialog');d.id='manualReceiptViewDialog';d.setAttribute('aria-label','수동 발행 영수증');document.body.append(d)}
+ d.replaceChildren();const head=make('div','month');head.append(make('h2','','영수증'),button('닫기','secondary',()=>d.close()));const article=make('article','receipt-preview-body');buildManualReceipt(r,article);
+ const status=make('p','message');status.setAttribute('role','status');
+ const save=button('PDF 저장','primary',async()=>{if(qaIdentity()!==identity)return;save.disabled=true;try{await downloadManualReceipt(r,article,identity)}catch(e){status.textContent='PDF를 생성하지 못했습니다. 다시 시도해 주세요.'}finally{save.disabled=false}});
+ d.append(head,article,save,status);if(!d.open)d.showModal();
+}
+function renderStudentManualReceipts(){
+ let host=$('#studentManualReceipts');if(!host){host=make('section');host.id='studentManualReceipts';$('#passHistoryCard').append(host)}
+ host.replaceChildren();const rows=student&&!admin&&passOrdersOwner===student.id?manualPaymentReceipts:[];host.hidden=!rows.length;if(!rows.length)return;
+ host.append(make('h3','','별도 발행 영수증'));
+ for(const r of rows){const row=make('div','admin-row'),info=make('div');info.append(make('b','',r.item),make('p','tiny',r.paid_on+' · '+fmt(r.amount)));row.append(info,button('영수증 보기','secondary',()=>viewManualReceipt(r)));host.append(row)}
+}
+function openManualReceiptManager(owner){
+ if(!admin||student||local||config.review||!owner?.id)return;
+ let d=$('#manualReceiptDialog');if(!d){d=make('dialog');d.id='manualReceiptDialog';d.setAttribute('aria-labelledby','manualReceiptHeading');document.body.append(d)}
+ d.replaceChildren();const head=make('div','month'),heading=make('h2','','수동 영수증 발행');heading.id='manualReceiptHeading';head.append(heading,button('닫기','secondary',()=>d.close()));d.append(head,make('p','tiny','수납 확인용 영수증입니다. 수강권을 지급하거나 매출을 중복 기록하지 않으며 국세청 현금영수증은 별도입니다.'));
+ const f=make('form'),fields={};
+ function field(label,name,type,value,max){const l=make('label','',label),input=make('input');input.type=type;input.name=name;input.value=value||'';input.required=true;if(max)input.maxLength=max;l.append(input);f.append(l);fields[name]=input;return input}
+ field('구매자','buyer','text',owner.name||'',100);const paid=field('결제일','paid_on','date',today());paid.max=today();field('구매 항목','item','text','',160);const amount=field('결제금액 (원)','amount','number','');amount.min='1';amount.max='100000000';amount.step='1';
+ const methodLabel=make('label','','결제수단'),method=make('select');for(const m of ['계좌이체','카드결제','현금','기타'])method.append(new Option(m,m));methodLabel.append(method);f.append(methodLabel);
+ const confirmLabel=make('label','check'),confirmBox=make('input');confirmBox.type='checkbox';confirmBox.required=true;confirmLabel.append(confirmBox,document.createTextNode('실제 수납된 금액과 내용을 확인했습니다.'));f.append(confirmLabel);
+ const status=make('p','message');status.setAttribute('role','status');const preview=make('article','receipt-preview-body');preview.hidden=true;
+ const actions=make('div','board-actions'),issue=make('button','primary','영수증 발행');issue.type='submit';
+ let requestId=crypto.randomUUID();const identity=qaIdentity(),valid=()=>d.open&&admin&&!student&&qaIdentity()===identity&&d.contains(f);
+ const value=()=>({owner:owner.id,buyer:fields.buyer.value.trim(),paid_on:paid.value,item:fields.item.value.trim(),amount:Number(amount.value),method:method.value,confirmed:confirmBox.checked,request_id:requestId});
+ const previewButton=button('미리보기','secondary',()=>{if(!fields.buyer.reportValidity()||!paid.reportValidity()||!fields.item.reportValidity()||!amount.reportValidity())return;buildManualReceipt(value(),preview,true);preview.hidden=false});
+ actions.append(previewButton,issue);f.append(actions,status,preview);d.append(f);
+ const list=make('div','manual-receipt-list');d.append(list);
+ function paint(rows){if(!valid())return;list.replaceChildren(make('h3','','발행 내역'));if(!rows.length)list.append(make('p','tiny','아직 발행한 영수증이 없습니다.'));for(const r of rows){const row=make('div','admin-row'),info=make('div');info.append(make('b','',r.item),make('p','tiny',r.paid_on+' · '+fmt(r.amount)+(r.voided_at?' · 발행 취소':'')));row.append(info);if(!r.voided_at){const cancel=button('발행 취소','secondary',async()=>{if(!valid()||!confirm('이 영수증의 발행을 취소할까요? 결제나 수강권에는 영향이 없습니다.'))return;cancel.disabled=true;try{const out=await api('admin/manual-receipts',{owner:owner.id,action:'void',id:r.id});paint(out.receipts);status.textContent='영수증 발행이 취소되었어요.'}catch(e){if(valid())status.textContent=e.message}finally{cancel.disabled=false}});row.append(button('보기 / PDF','secondary',()=>viewManualReceipt(r)),cancel)}list.append(row)}}
+ f.addEventListener('input',()=>{preview.hidden=true;});
+ f.onsubmit=async e=>{e.preventDefault();if(!valid())return;issue.disabled=true;status.textContent='';try{const out=await api('admin/manual-receipts',value());if(!valid())return;paint(out.receipts);f.reset();paid.value=today();requestId=crypto.randomUUID();preview.hidden=true;status.textContent='영수증이 발행되었어요. 학생 구매내역에서도 확인할 수 있습니다.'}catch(err){if(valid())status.textContent=err.message}finally{issue.disabled=false}};
+ if(!d.open)d.showModal();api('admin/manual-receipts?owner='+encodeURIComponent(owner.id)).then(out=>paint(out.receipts)).catch(e=>{if(valid())status.textContent=e.message});
+}
 const RECEIPT_A4_WIDTH=210*72/25.4,RECEIPT_A4_HEIGHT=297*72/25.4;
 function receiptPdfBlob(image,width,height){
  const enc=new TextEncoder(),parts=[],offsets=[0];let size=0;
@@ -817,6 +870,7 @@ document.querySelectorAll('[data-admin-community]').forEach(b=>b.addEventListene
 function syncSessionActions(){
  syncPaymentNoticeOwner();
  if(bookingSuccessOwner&&student?.id!==bookingSuccessOwner)clearBookingSuccess();
+ if(passOrdersOwner!==student?.id||admin){manualPaymentReceipts=[];$('#studentManualReceipts')?.replaceChildren();const manual=$('#manualReceiptDialog');if(manual?.open&&!admin)manual.close();const viewReceipt=$('#manualReceiptViewDialog');if(viewReceipt?.open)viewReceipt.close();}
  const role=student?'student':admin?'teacher':'guest';
  for(const [id,visible] of [['headerStudentSignIn',role==='guest'],['studentLogout',role==='student'],['teacherLogout',role==='teacher']]){
   const control=$('#'+id);control.hidden=!visible;control.classList.toggle('hidden',!visible);

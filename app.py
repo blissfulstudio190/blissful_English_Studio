@@ -306,6 +306,8 @@ def init_schema(database):
     c.execute('''CREATE TABLE IF NOT EXISTS pass_refund_events(id INTEGER PRIMARY KEY AUTOINCREMENT,order_id TEXT NOT NULL,action TEXT NOT NULL,amount INTEGER NOT NULL DEFAULT 0,remaining REAL NOT NULL,reason TEXT NOT NULL,reference TEXT NOT NULL DEFAULT '',created REAL NOT NULL,prior_status TEXT NOT NULL)''')
     c.execute('CREATE TABLE IF NOT EXISTS pass_expiry_events(id INTEGER PRIMARY KEY AUTOINCREMENT,order_id TEXT NOT NULL,old_expiry REAL,new_expiry REAL NOT NULL,reason TEXT NOT NULL,created REAL NOT NULL)')
     c.execute('CREATE INDEX IF NOT EXISTS pass_expiry_order ON pass_expiry_events(order_id,id DESC)')
+    c.execute("""CREATE TABLE IF NOT EXISTS manual_payment_receipts(id TEXT PRIMARY KEY,student_id TEXT NOT NULL,buyer TEXT NOT NULL,paid_on TEXT NOT NULL,item TEXT NOT NULL,amount INTEGER NOT NULL,method TEXT NOT NULL,issued_at REAL NOT NULL,issuer TEXT NOT NULL,request_id TEXT NOT NULL UNIQUE,voided_at REAL)""")
+    c.execute('CREATE INDEX IF NOT EXISTS manual_receipts_owner ON manual_payment_receipts(student_id,issued_at DESC)')
     c.execute('CREATE INDEX IF NOT EXISTS pass_refund_order ON pass_refund_events(order_id,id DESC)')
     c.execute('CREATE INDEX IF NOT EXISTS pass_refund_created ON pass_refund_events(created,action)')
     c.execute('CREATE INDEX IF NOT EXISTS pass_order_created ON pass_orders(created,status)')
@@ -1175,6 +1177,7 @@ def claim_verified_phone(c, ident, phone, name, email):
         if not old.startswith('trialguest_') or not c.execute('SELECT 1 FROM students WHERE id=?',(old,)).fetchone(): raise ValueError('이미 다른 회원 계정에 연결된 번호입니다. 관리자에게 문의해 주세요.')
         if c.execute("SELECT 1 FROM pass_orders WHERE student_id=? AND status IN ('processing','review')",(old,)).fetchone(): raise ValueError('체험 결제가 처리 중입니다. 관리자에게 문의해 주세요.')
         c.execute('UPDATE pass_orders SET student_id=? WHERE student_id=?',(ident,old))
+        c.execute('UPDATE manual_payment_receipts SET student_id=? WHERE student_id=?',(ident,old))
         c.execute('UPDATE bookings SET student_id=?,name=?,email=?,phone=? WHERE student_id=?',(ident,name,email,phone,old))
         c.execute('UPDATE studio_items SET owner=? WHERE owner=?',(ident,old))
         c.execute('UPDATE pass_adjustments SET student_id=? WHERE student_id=?',(ident,old))
@@ -1623,6 +1626,7 @@ def student_withdraw():
         # Keep minimal pseudonymous transaction records for accounting/reconciliation.
         # Delete account credentials, contact details and personal workspace content.
         c.execute("UPDATE bookings SET name='Former student',email='',phone='',focus='',reason='' WHERE student_id=?",(ident,))
+        c.execute("UPDATE manual_payment_receipts SET buyer='Former student' WHERE student_id=?",(ident,))
         c.execute('DELETE FROM account_tokens WHERE student_id=?',(ident,))
         c.execute('DELETE FROM student_remember_sessions WHERE student_id=?',(ident,))
         c.execute('DELETE FROM signup_tokens WHERE email=?',(account['email'],))
@@ -2426,7 +2430,57 @@ def student_passes():
         orders=order_rows(c,account['id'])
         for order in orders:
             order['cash_receipt']=cash_receipts.summary(c,order['id'])
-        return jsonify(orders=orders,bank_test_allowed=not account['guest_trial'] and bank_test_allowed(c,account['id']))
+        return jsonify(orders=orders,manual_receipts=manual_receipt_rows(c,account['id']),bank_test_allowed=not account['guest_trial'] and bank_test_allowed(c,account['id']))
+
+def manual_receipt_rows(c, owner, include_voided=False):
+    sql="SELECT id,buyer,paid_on,item,amount,method,issued_at,issuer,voided_at FROM manual_payment_receipts WHERE student_id=?"
+    if not include_voided: sql+=" AND voided_at IS NULL"
+    return [dict(r) for r in c.execute(sql+" ORDER BY issued_at DESC,id DESC",(owner,))]
+
+@app.get('/api/admin/manual-receipts')
+def admin_manual_receipts():
+    if not auth(): return error('Teacher login required.',403)
+    owner=request.args.get('owner','')
+    with db() as c:
+        if not c.execute('SELECT 1 FROM students WHERE id=?',(owner,)).fetchone(): return error('학생을 찾을 수 없습니다.',404)
+        response=jsonify(receipts=manual_receipt_rows(c,owner,True))
+        response.headers['Cache-Control']='private, no-store'
+        return response
+
+@app.post('/api/admin/manual-receipts')
+def admin_issue_manual_receipt():
+    if not auth(): return error('Teacher login required.',403)
+    try:
+        x=body(); action=x.get('action','issue'); owner=x.get('owner')
+        if not isinstance(owner,str) or not owner or len(owner)>200: return error('학생을 확인해 주세요.')
+        with db() as c:
+            c.execute('BEGIN IMMEDIATE')
+            account=c.execute('SELECT name FROM students WHERE id=?',(owner,)).fetchone()
+            if not account: return error('학생을 찾을 수 없습니다.',404)
+            if action=='void':
+                ident=x.get('id')
+                if not isinstance(ident,str) or c.execute('UPDATE manual_payment_receipts SET voided_at=? WHERE id=? AND student_id=? AND voided_at IS NULL',(time.time(),ident,owner)).rowcount!=1:
+                    return error('발행된 영수증을 찾을 수 없습니다.',404)
+                c.commit()
+                return jsonify(ok=True,receipts=manual_receipt_rows(c,owner,True))
+            if action!='issue' or x.get('confirmed') is not True: return error('실제 수납 사실을 확인해 주세요.')
+            buyer=x.get('buyer'); item=x.get('item'); paid=x.get('paid_on'); method=x.get('method'); amount=x.get('amount'); request_id=x.get('request_id')
+            if not isinstance(buyer,str) or not 1<=len(buyer.strip())<=100 or not isinstance(item,str) or not 1<=len(item.strip())<=160 or type(amount) is not int or not 1<=amount<=100000000 or method not in ('계좌이체','카드결제','현금','기타') or not isinstance(paid,str) or len(paid)!=10 or not isinstance(request_id,str) or not re.fullmatch(r'[a-zA-Z0-9-]{16,100}',request_id):
+                return error('영수증 입력 내용을 확인해 주세요.')
+            day=date.fromisoformat(paid)
+            if day.isoformat()!=paid or day>now().date(): return error('결제일은 오늘 또는 이전 날짜여야 합니다.')
+            prior=c.execute('SELECT * FROM manual_payment_receipts WHERE request_id=?',(request_id,)).fetchone()
+            if prior:
+                if prior['student_id']!=owner or prior['buyer']!=buyer.strip() or prior['item']!=item.strip() or prior['paid_on']!=paid or prior['amount']!=amount or prior['method']!=method or prior['voided_at'] is not None:
+                    return error('발행 요청을 다시 확인해 주세요.',409)
+                ident=prior['id']
+            else:
+                ident='MR-'+now().strftime('%Y%m%d')+'-'+secrets.token_hex(6).upper()
+                issuer=json.dumps([r for r in public_business_details() if r['label'] in ('상호명','사업자등록번호')],ensure_ascii=False)
+                c.execute('INSERT INTO manual_payment_receipts(id,student_id,buyer,paid_on,item,amount,method,issued_at,issuer,request_id) VALUES(?,?,?,?,?,?,?,?,?,?)',(ident,owner,buyer.strip(),paid,item.strip(),amount,method,time.time(),issuer,request_id))
+            c.commit()
+            return jsonify(ok=True,id=ident,receipts=manual_receipt_rows(c,owner,True))
+    except (ValueError,TypeError,OverflowError): return error('영수증 입력 내용을 확인해 주세요.')
 
 @app.get('/api/student/bank-order/status')
 def student_bank_order_status():
@@ -4034,7 +4088,7 @@ def merge_private_student_records(c, source, target):
     # Keep both accounts' records, original IDs, dates, pass balances and visibility kinds.
     # Never replace the member's credentials or silently discard a conflicting record.
     tables = {
-        'pass_orders':'student_id', 'pass_adjustments':'student_id',
+        'pass_orders':'student_id', 'pass_adjustments':'student_id', 'manual_payment_receipts':'student_id',
         'booking_events':'student_id', 'studio_items':'owner',
         'lesson_note_drafts':'owner', 'teacher_notice_events':'owner',
         'content_notification_events':'student_id', 'site_reminders':'owner',

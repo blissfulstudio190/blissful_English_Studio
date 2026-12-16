@@ -366,3 +366,14 @@
 @media(max-width:600px){.payment-approved-toast{position:static!important;width:100%!important;margin:0 0 8px;pointer-events:auto}#guestLoginNotice{max-width:calc(100vw - 24px)!important;font-size:13px!important}}
 @media print{#guestLoginNotice,.studio-booking-result,.studio-inline-notice,.payment-approved-toast,.studio-visible-error{display:none!important}}
 </style>
+
+<style id="manual-receipt-template">
+#manualReceiptDialog,#manualReceiptViewDialog{width:min(540px,calc(100vw - 24px));box-sizing:border-box;max-height:calc(100dvh - 24px);overflow:auto}
+#manualReceiptDialog form{display:grid;gap:8px;margin-bottom:14px}
+#manualReceiptDialog .receipt-preview-body[hidden],#studentManualReceipts[hidden]{display:none!important}
+#manualReceiptDialog .receipt-preview-body,#manualReceiptViewDialog .receipt-preview-body{margin:8px 0;padding:16px;background:#fff;border:1px solid #e0d5eb;border-radius:8px}
+#manualReceiptDialog .manual-receipt-list,#studentManualReceipts{border-top:1px solid #e0d5eb;padding-top:10px;margin-top:10px}
+#manualReceiptDialog .admin-row,#studentManualReceipts .admin-row{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:7px 0}
+#manualReceiptDialog .admin-row>div,#studentManualReceipts .admin-row>div{flex:1;min-width:120px;overflow-wrap:anywhere}
+#manualReceiptDialog .admin-row button,#studentManualReceipts .admin-row button{min-height:34px;width:auto!important}
+</style>
