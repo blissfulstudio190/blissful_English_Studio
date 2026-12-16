@@ -232,11 +232,7 @@ function speechSegments(text,maxChars=150,maxWords=32){const words=String(text||
 function practiceUnits(text,examples,paragraphMode){if(!paragraphMode)return [...new Set([...englishChunks(text),...examples.flatMap(englishChunks)])].map((text,i)=>({text,label:text.length>90?text.slice(0,90)+'…':text}));const paragraphs=String(text||'').split(/\r?\n\s*\r?\n|\r?\n/).map(t=>t.trim()).filter(Boolean),units=[];paragraphs.forEach((p,i)=>{if(!/[A-Za-z]/.test(p)||/[가-힣]/.test(p))return;const parts=speechSegments(p,500,45);parts.forEach((text,j)=>units.push({text,label:'문단 '+(i+1)+(parts.length>1?' · '+(j+1)+'/'+parts.length:'')+' — '+text.slice(0,65)+(text.length>65?'…':'')}))});return units}
 // A cancellable queue: on browsers without word boundary events, resume at the current short segment.
 // Keep the spoken text and the original display text in the same UTF-16 coordinate system.
-function speechSlices(text,maxChars=150,maxWords=32){
- const src=String(text||''),tokens=Array.from(src.matchAll(/\S+/gu)),out=[];let first=-1,last=0,count=0;
- function flush(){if(first>=0)out.push({text:src.slice(first,last),start:first});first=-1;count=0;}
- for(const m of tokens){const start=m.index,end=start+m[0].length;if(first>=0&&(count>=maxWords||end-first>maxChars))flush();if(m[0].length>maxChars&&maxWords!==1){flush();let at=start;for(const cp of m[0]){if(last<at)last=at;if(first<0)first=at;if(last+cp.length-first>maxChars)flush();if(first<0)first=at;at+=cp.length;last=at}flush();continue}if(first<0)first=start;last=end;count++;}flush();return out;
-}
+function speechSlices(...args){return StudioSpeechEngine.speechSlices(...args)}
 function speechHighlighter(element){
  const text=element.textContent||'',words=[],fragment=document.createDocumentFragment();let at=0,active=null;
  for(const m of text.matchAll(/[\p{L}\p{N}\p{M}]+(?:['’\-][\p{L}\p{N}\p{M}]+)*/gu)){
@@ -248,23 +244,7 @@ function speechHighlighter(element){
 }
 function richSpeechHighlighter(element){const nodes=[];const walker=document.createTreeWalker(element,NodeFilter.SHOW_TEXT);while(walker.nextNode()){const n=walker.currentNode;if(n.parentElement?.closest('script,style,button,iframe,video,audio,[hidden]')||!n.nodeValue.trim())continue;nodes.push(n)}let text='',words=[],active=null;for(const node of nodes){const original=node.nodeValue;if(text&&!/\s$/.test(text)&&!/^\s/.test(original))text+=' ';const base=text.length;text+=original;const frag=document.createDocumentFragment();let at=0;for(const m of original.matchAll(/[\p{L}\p{N}\p{M}]+(?:['’\-][\p{L}\p{N}\p{M}]+)*/gu)){frag.append(document.createTextNode(original.slice(at,m.index)));const span=make('span','',m[0]);frag.append(span);words.push({start:base+m.index,end:base+m.index+m[0].length,span});at=m.index+m[0].length}frag.append(document.createTextNode(original.slice(at)));node.replaceWith(frag)}function clear(){active?.classList.remove('speech-word-active');active=null}return {text,clear,show(pos){if(pos==null){clear();return}const w=words.find(w=>w.start<=pos&&pos<w.end);if(w?.span===active)return;clear();if(w){active=w.span;active.classList.add('speech-word-active');const rect=active.getBoundingClientRect();if(rect.top<0||rect.bottom>innerHeight)active.scrollIntoView({block:'nearest',inline:'nearest'})}}}}
 function speechWordMode(parent){const label=make('label','speech-word-mode'),check=make('input');check.type='checkbox';label.append(check,document.createTextNode('단어별 동기화 모드 (기기 음성)'));parent.append(label);label.classList.toggle('hidden',!!student&&!student.guest_trial&&!config.review);return check;}
-function createPracticeSpeech({synth,createUtterance,configure,onState,onError,onComplete=()=>{},onWord=()=>{},wordMode=()=>false,onNoBoundary=()=>{}}){
- let parts=[],index=0,offset=0,state='idle',generation=0,utterance=null,isolated=false,estimateTimer=null,seekRate=1,source='';
- function clearEstimate(){if(estimateTimer!==null){clearInterval(estimateTimer);estimateTimer=null;}}
- function setState(next){state=next;if(next==='idle')onWord(null);onState(state)}
- function invalidate(){generation++;clearEstimate();utterance=null;synth.cancel()}
- function next(){
-  if(index>=parts.length){setState('idle');onComplete();return}
-  const token=++generation,part=parts[index],base=offset,u=createUtterance(part.text.slice(base));let boundaries=0;utterance=u;configure(u);seekRate=Math.max(.25,Number(u.rate)||1);
-  const current=()=>token===generation&&state==='playing';
-  u.onstart=()=>{if(!current())return;const tokens=Array.from(u.text.matchAll(/[\p{L}\p{N}\p{M}]+(?:['’\-][\p{L}\p{N}\p{M}]+)*/gu));if(!tokens.length){onWord(null);return}onWord(part.start+base+tokens[0].index);if(isolated||tokens.length<2)return;let j=1;const rate=Math.max(.25,Number(u.rate)||1);estimateTimer=setInterval(()=>{if(!current()||boundaries||j>=tokens.length){clearEstimate();return}offset=base+tokens[j++].index;onWord(part.start+offset)},400/rate)};
-  u.onboundary=e=>{if(!current()||e.name==='sentence')return;if(Number.isInteger(e.charIndex)&&e.charIndex>=0&&base+e.charIndex<part.text.length){const pos=base+e.charIndex;clearEstimate();offset=pos;boundaries++;onWord(part.start+pos)}};
-  u.onend=()=>{if(!current())return;clearEstimate();if(!isolated&&boundaries===0&&/\s/u.test(part.text.slice(base)))onNoBoundary();index++;offset=0;next()};
-  u.onerror=e=>{if(!current())return;clearEstimate();setState('idle');onError(e)};try{synth.speak(u)}catch(e){if(current()){setState('idle');onError(e)}};
- }
- return {start(text){invalidate();onWord(null);isolated=!!wordMode();source=String(text);parts=speechSlices(text,150,isolated?1:32);index=0;offset=0;if(!parts.length){setState('idle');return}setState('playing');next()},pause(){if(state!=='playing')return;invalidate();setState('paused')},resume(){if(state!=='paused')return;setState('playing');next()},skip(seconds){if(!['playing','paused'].includes(state)||!parts.length)return;const wasPlaying=state==='playing',pos=parts[index].start+offset,tokens=Array.from(source.matchAll(/\S+/gu));if(!tokens.length)return;let i=tokens.findIndex(m=>m.index+m[0].length>pos);if(i<0)i=tokens.length-1;const target=tokens[Math.max(0,Math.min(tokens.length-1,i+Math.round(seconds*seekRate*2.5)))].index;invalidate();index=Math.max(0,parts.findIndex(p=>p.start+p.text.length>target));offset=Math.max(0,target-parts[index].start);onWord(parts[index].start+offset);if(wasPlaying)next();},stop(){invalidate();parts=[];source='';index=0;offset=0;setState('idle')},get state(){return state}};
-}
-
+function createPracticeSpeech(options){return StudioSpeechEngine.createPracticeSpeech(options)}
 const AZURE_ENGLISH_VOICES=[["female", "Ava · Female · US · Multilingual"], ["female2", "Emma · Female · US · Multilingual"], ["aria", "Aria · Female · US"], ["jenny", "Jenny · Female · US"], ["sara", "Sara · Female · US"], ["ana", "Ana · Girl / child · US"], ["male", "Andrew · Male · US · Multilingual"], ["male2", "Brian · Male · US · Multilingual"], ["guy", "Guy · Male · US"], ["davis", "Davis · Male · US"], ["tony", "Tony · Male · US"], ["sonia", "Sonia · Female · UK"], ["ryan", "Ryan · Male · UK"], ["clara", "Clara · Female · Canada"], ["liam", "Liam · Male · Canada"]];
 const STUDENT_AZURE_VOICES=AZURE_ENGLISH_VOICES.filter(([key])=>key!=='ana');
 function addAzureVoiceOptions(select){const group=make('optgroup');group.label='Azure English voices';for(const [v,label] of STUDENT_AZURE_VOICES){const o=make('option','',label);o.value='azure:'+v;group.append(o)}select.append(group)}
@@ -293,8 +273,14 @@ function renderProfileVoice(){studentVoiceSettings.render()}
 function stopProfileVoice(){studentVoiceSettings.stop()}
 function renderTeacherProfileVoice(){teacherVoiceSettings.render()}
 function stopTeacherProfileVoice(){teacherVoiceSettings.stop()}
-async function requestAzureAudio(text,voice,age='adult',tone='natural'){const r=await fetch('/api/studio/tts',{method:'POST',headers:{'Content-Type':'application/json','X-Booking-Request':'1'},body:JSON.stringify({text,voice,age,tone,consent:true})});if(!r.ok){let msg='Azure 음성 생성 실패';try{msg=(await r.json()).error||msg}catch{}throw Error(msg)}return r.blob()}
-async function requestTimedAzureAudio(text,voice){const r=await fetch('/api/studio/tts',{method:'POST',headers:{'Content-Type':'application/json','X-Booking-Request':'1'},body:JSON.stringify({text,voice,age:'adult',tone:'natural',consent:true,word_timing:true})});if(!r.ok){let msg='Azure 음성 생성 실패';try{msg=(await r.json()).error||msg}catch{}throw Error(msg)}const data=await r.json(),binary=atob(data.audio),bytes=new Uint8Array(binary.length);for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);return {blob:new Blob([bytes],{type:data.mime==='audio/mpeg'?'audio/mpeg':'audio/wav'}),words:Array.isArray(data.words)?data.words.filter(w=>Number.isFinite(w.time)&&Number.isInteger(w.offset)&&w.offset>=0&&w.offset<text.length).sort((a,b)=>a.time-b.time):[]}}
+async function requestAzureSpeech(text,voice,{age='adult',tone='natural',wordTiming=false}={}){
+ const payload={text,voice,age,tone,consent:true};if(wordTiming)payload.word_timing=true;
+ const response=await fetch('/api/studio/tts',{method:'POST',headers:{'Content-Type':'application/json','X-Booking-Request':'1'},body:JSON.stringify(payload)});
+ if(!response.ok){let msg='Azure 음성 생성 실패';try{msg=(await response.json()).error||msg}catch{}throw Error(msg)}
+ return response;
+}
+async function requestAzureAudio(text,voice,age='adult',tone='natural'){return (await requestAzureSpeech(text,voice,{age,tone})).blob()}
+async function requestTimedAzureAudio(text,voice){const r=await requestAzureSpeech(text,voice,{wordTiming:true});const data=await r.json(),binary=atob(data.audio),bytes=new Uint8Array(binary.length);for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);return {blob:new Blob([bytes],{type:data.mime==='audio/mpeg'?'audio/mpeg':'audio/wav'}),words:Array.isArray(data.words)?data.words.filter(w=>Number.isFinite(w.time)&&Number.isInteger(w.offset)&&w.offset>=0&&w.offset<text.length).sort((a,b)=>a.time-b.time):[]}}
 function azureReadingConsent(){
  const key='blissful-azure-reading-consent-v3:'+String(qaIdentity()||'visitor');
  try{if(localStorage.getItem(key)==='yes')return Promise.resolve(true)}catch{}

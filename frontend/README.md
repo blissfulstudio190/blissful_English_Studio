@@ -31,3 +31,6 @@ Teacher session bootstrap and the private speech-voice endpoint reuse one prefer
 
 ### CSS cascade cleanup
 Removed 135 earlier declarations (including 16 priority declarations) where a later declaration in the same source file has the same selector, value, importance and conditional context. Kept named style blocks used by existing tests, responsive states, and nonidentical fallback rules. This is a conservative cascade-preserving cleanup, not a complete design-system rewrite.
+
+### Speech engine boundary
+`frontend/js/speech-engine.js` contains the dependency-independent browser speech state machine and text slicing behind one frozen module. Existing learning and Reader call sites use compatibility functions in `learning-tools.js`; both timed and untimed Azure requests now share one request/error implementation. Remaining UI modules still use the original script scope.

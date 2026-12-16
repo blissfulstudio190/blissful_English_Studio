@@ -341,15 +341,47 @@ class BrowserDiary(unittest.TestCase):
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:
                 page=browser.new_page()
-                learning=(ROOT/'frontend/js/learning-tools.js').read_text()
-                code=learning[learning.index('function speechSlices('):learning.index('function speechHighlighter(')]+learning[learning.index('function createPracticeSpeech('):learning.index('const AZURE_ENGLISH_VOICES=')]
+                code=(ROOT/'frontend/js/speech-engine.js').read_text(encoding='utf-8')
                 page.add_script_tag(content=code)
-                page.evaluate("""()=>{window.positions=[];window.utterance=null;window.player=createPracticeSpeech({synth:{cancel(){},speak(u){window.utterance=u;u.onstart()}},createUtterance:text=>({text,rate:2}),configure(){},onState(){},onError(){},onWord:p=>positions.push(p)});player.start('One two three')}""")
+                page.evaluate("""()=>{window.positions=[];window.utterance=null;window.player=StudioSpeechEngine.createPracticeSpeech({synth:{cancel(){},speak(u){window.utterance=u;u.onstart()}},createUtterance:text=>({text,rate:2}),configure(){},onState(){},onError(){},onWord:p=>positions.push(p)});player.start('One two three')}""")
                 page.wait_for_function("positions.includes(4)")
                 page.evaluate("player.stop()")
                 self.assertIsNone(page.evaluate('positions.at(-1)'))
                 page.wait_for_timeout(500)
                 self.assertIsNone(page.evaluate('positions.at(-1)'))
+            finally:
+                browser.close()
+
+    def test_shared_azure_request_contract_and_timed_audio(self):
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                page=browser.new_page()
+                learning=(ROOT/'frontend/js/learning-tools.js').read_text(encoding='utf-8')
+                code=learning[learning.index('async function requestAzureSpeech('):learning.index('function azureReadingConsent(')]
+                page.add_script_tag(content="""
+                    window.requests=[];
+                    window.fetch=async (url,options)=>{
+                        const body=JSON.parse(options.body);
+                        requests.push({url,headers:options.headers,body});
+                        if(body.text==='error')return {ok:false,json:async()=>({error:'Provider unavailable'})};
+                        return {ok:true,blob:async()=>new Blob(['test']),json:async()=>({audio:btoa('test'),mime:'audio/wav',words:[{time:1,offset:2},{time:0,offset:0},{time:3,offset:999}]})};
+                    };
+                """+code)
+                result=page.evaluate("""async ()=>{
+                    const audio=await requestAzureAudio('Hello','jenny');
+                    const timed=await requestTimedAzureAudio('Hello','jenny');
+                    let error='';try{await requestAzureAudio('error','jenny')}catch(e){error=e.message}
+                    return {size:audio.size,words:timed.words,requests,error};
+                }""")
+                self.assertEqual(result['size'],4)
+                self.assertEqual([word['offset'] for word in result['words']],[0,2])
+                self.assertEqual(result['requests'][0]['url'],'/api/studio/tts')
+                self.assertEqual(result['requests'][0]['headers']['X-Booking-Request'],'1')
+                self.assertTrue(result['requests'][0]['body']['consent'])
+                self.assertNotIn('word_timing',result['requests'][0]['body'])
+                self.assertTrue(result['requests'][1]['body']['word_timing'])
+                self.assertEqual(result['error'],'Provider unavailable')
             finally:
                 browser.close()
 
