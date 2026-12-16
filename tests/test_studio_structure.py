@@ -602,7 +602,22 @@ class StudioStructure(unittest.TestCase):
 
     def test_single_guest_header_sign_in(self):
         page=load_studio_page()
-        self.assertIn('<button class="link hidden" id="studentNav" hidden>',page)
+        from html.parser import HTMLParser
+        class StudentNavigation(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.matches=[]
+            def handle_starttag(self,tag,attrs):
+                values=dict(attrs)
+                if tag=='button' and values.get('id')=='studentNav':
+                    self.matches.append(values)
+        parser=StudentNavigation()
+        parser.feed(page)
+        self.assertEqual(len(parser.matches),1)
+        attrs=parser.matches[0]
+        self.assertIn('hidden',attrs)
+        self.assertTrue({'link','hidden'}.issubset(attrs.get('class','').split()))
+        self.assertEqual(attrs.get('type'),'button')
         self.assertNotIn('<span class="header-menu-label">Student login</span>',page)
         self.assertIn("$('#studentNav').hidden=!student||!!admin",page)
         self.assertIn("$('#studentNav .header-menu-label').textContent='My Learning'",page)
