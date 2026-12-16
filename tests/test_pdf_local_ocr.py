@@ -24,3 +24,32 @@ class PdfLocalOCRTests(unittest.TestCase):
         with patch("pdf_local_ocr.shutil.which", return_value=None), patch("pdf_local_ocr.subprocess.run", side_effect=OSError):
             words, source = recognize_words(Image.new("RGB", (100, 100), "white"))
         self.assertEqual((words, source), ([], "ocr_unavailable"))
+
+class ReaderLibraryTests(unittest.TestCase):
+    def test_owner_isolation_deduplication_expiry_and_capacity(self):
+        import sqlite3
+        from studio_documents import reader_library_init, reader_library_store, reader_library_list, reader_library_prune
+        c=sqlite3.connect(':memory:')
+        self.addCleanup(c.close)
+        c.row_factory=sqlite3.Row
+        c.execute('CREATE TABLE students(id TEXT PRIMARY KEY)')
+        c.executemany('INSERT INTO students VALUES(?)',[('alice',),('bob',)])
+        reader_library_init(c)
+        pages=[{'page':1,'text':'Hello','source':'text'}]
+        stamp=1800000000
+        first=reader_library_store(c,'alice','hello.txt',b'Hello',pages,stamp)
+        self.assertEqual(reader_library_store(c,'alice','duplicate.txt',b'Hello',pages,stamp),first)
+        self.assertEqual(reader_library_list(c,'bob'),[])
+        self.assertNotEqual(reader_library_store(c,'teacher','hello.txt',b'Hello',pages,stamp),first)
+        for i in range(29):
+            reader_library_store(c,'alice',str(i)+'.txt',str(i).encode(),pages,stamp)
+        self.assertEqual(len(reader_library_list(c,'alice')),30)
+        with self.assertRaises(ValueError):
+            reader_library_store(c,'alice','extra.txt',b'extra',pages,stamp)
+        reader_library_prune(c,stamp+180*86400)
+        self.assertEqual(reader_library_list(c,'alice'),[])
+        self.assertEqual(len(reader_library_list(c,'teacher')),1)
+        reader_library_store(c,'bob','hello.txt',b'Hello',pages,stamp)
+        c.execute("DELETE FROM students WHERE id='bob'")
+        self.assertEqual(reader_library_list(c,'bob'),[])
+
