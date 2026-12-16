@@ -1491,6 +1491,14 @@ class LaunchReadiness(unittest.TestCase):
             other=s.app.test_client()
             self.assertEqual(self.post(other,'/api/guest-trial/verify',{**data,'code':codes[-1]}).status_code,403)
 
+    def test_shared_guest_trial_application_validation(self):
+        validate=self.studio.guest_trial_application_error
+        self.assertIsNone(validate('guest@example.com',''))
+        self.assertIsNone(validate('guest@example.com','a'*80))
+        self.assertEqual(validate('guest@example.com','a'*81),'원하는 수업 내용을 80자 이내로 입력해 주세요.')
+        for email in ('','not-an-email','guest@example.invalid','a'*201+'@example.com'):
+            self.assertEqual(validate(email,''),'올바른 이메일 주소를 입력해 주세요.')
+
     def test_unverified_guest_trial_isolated_purchase_and_booking(self):
         from datetime import timedelta
         s=self.studio
