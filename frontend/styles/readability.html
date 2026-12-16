@@ -438,6 +438,7 @@
   font-size:24px!important;line-height:1.35;margin:0 0 12px;color:var(--studio-ui-ink,var(--ink));background:transparent
  }
  #about #aboutInformation #studioPrices .studio-price-tax{font-size:14px;line-height:1.45;color:var(--studio-ui-muted,var(--muted))}
+ #about #aboutInformation #studioPrices .about-price-wrap{overflow-x:auto;min-width:0}
  #about #aboutInformation #studioPrices .about-price{margin:0 0 8px;width:100%;table-layout:auto}
  #about #aboutInformation #studioPrices .about-price :is(th,td){
   font-size:15px;line-height:1.55;padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:middle;white-space:normal;overflow-wrap:normal
@@ -446,7 +447,7 @@
  #about #aboutInformation #studioPrices .about-price td{color:var(--studio-ui-ink,var(--ink));font-variant-numeric:tabular-nums}
  #about #aboutInformation #studioPrices .about-price :is(th,td):nth-child(2),
  #about #aboutInformation #studioPrices .about-price :is(th,td):nth-child(3){text-align:right;white-space:nowrap}
- #about #aboutInformation #studioPrices .about-price td:last-child{min-width:0}
+ #about #aboutInformation #studioPrices .about-price :is(th,td):last-child{min-width:0;text-align:left;white-space:nowrap;overflow-wrap:normal;word-break:keep-all}
  #about #aboutInformation #studioPrices>p.tiny{color:var(--studio-ui-muted,var(--muted));font-size:14px;line-height:1.55;margin:10px 0 12px}
  #about #aboutInformation #studioPrices .about-trial-offer{background:var(--paper);border-color:var(--line);margin:12px 0 8px;padding:12px 14px}
  #about #aboutInformation #studioPrices .about-trial-offer h3{color:var(--studio-ui-accent,var(--purple));font-size:19px;line-height:1.4;margin:0 0 5px}
@@ -457,9 +458,7 @@
  #about #aboutInformation #studioFaq details p{font-size:15px}
  #about #aboutInformation #studioPrices>.studio-price-heading{font-size:22px!important}
  #about #aboutInformation #studioPrices .studio-price-tax{font-size:13px}
- #about #aboutInformation #studioPrices .about-price-wrap{overflow-x:auto}
  #about #aboutInformation #studioPrices .about-price :is(th,td){font-size:13px;padding:8px 4px}
- #about #aboutInformation #studioPrices .about-price td:last-child{overflow-wrap:anywhere}
  #about #aboutInformation #studioPrices .about-trial-offer p{font-size:14px}
 }
 </style>
