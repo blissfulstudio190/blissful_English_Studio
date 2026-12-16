@@ -235,6 +235,34 @@ class LaunchReadiness(unittest.TestCase):
                 c.execute('DELETE FROM pass_expiry_events WHERE order_id=?',(ident,))
                 c.execute('DELETE FROM pass_orders WHERE id=?',(ident,))
 
+    def test_new_pass_validity_begins_at_first_lesson(self):
+        from datetime import timedelta
+        s=self.studio
+        ident='first-lesson-validity-regression'
+        with s.db() as c:
+            c.execute("INSERT INTO pass_orders(id,student_id,duration,quantity,remaining,amount,status,created,validity_weeks) VALUES(?,?,?,?,?,?,?,?,?)",(ident,'student_a',25,4,4,100000,'paid',time.time(),6))
+            try:
+                start=s.now()+timedelta(days=12)
+                until=start.timestamp()+25*60
+                self.assertEqual(s.issued_pass_validity(25,100000,4),(None,6))
+                self.assertEqual(s.issued_pass_validity(100,700000,8),(None,10))
+                self.assertEqual(s.issued_pass_validity(50,0,2),(None,6))
+                self.assertIsNotNone(s.issued_pass_validity(50,24000,1)[0])
+                order=c.execute('SELECT * FROM pass_orders WHERE id=?',(ident,)).fetchone()
+                self.assertIsNone(order['expires_at'])
+                anchor,expiry,ok=s.pass_window(c,order,start.timestamp())
+                self.assertTrue(ok)
+                self.assertAlmostEqual(anchor,start.timestamp(),places=3)
+                self.assertAlmostEqual(expiry,start.timestamp()+42*86400,places=3)
+                self.assertEqual(s.debit_pass(c,'student_a',25,'paid',until),[[ident,1]])
+                activated=c.execute('SELECT * FROM pass_orders WHERE id=?',(ident,)).fetchone()
+                self.assertAlmostEqual(activated['expires_at'],expiry,places=3)
+                self.assertAlmostEqual(activated['validity_start_at'],anchor,places=3)
+                with patch.object(s.time,'time',return_value=anchor+60):
+                    self.assertFalse(any(r['id']==ident for r in s.usable_orders(c,'student_a',25,'paid',expiry+60)))
+            finally:
+                c.execute('DELETE FROM pass_orders WHERE id=?',(ident,))
+
     def test_concurrent_booking_and_repeat_rollback(self):
         from concurrent.futures import ThreadPoolExecutor
         from threading import Barrier
@@ -1211,7 +1239,8 @@ class LaunchReadiness(unittest.TestCase):
                 with s.db() as c:
                     row=c.execute('SELECT * FROM pass_orders WHERE id=?',(ident,)).fetchone()
                     self.assertEqual((row['status'],row['remaining']),('paid',4))
-                    self.assertGreater(row['expires_at'],time.time())
+                    self.assertIsNone(row['expires_at'])
+                    self.assertEqual(row['validity_weeks'],6)
                     self.assertEqual(c.execute('SELECT method,live FROM accounting_payments WHERE order_id=?',(ident,)).fetchone()['live'],1)
                     self.assertEqual(len(s.usable_orders(c,'student_a',25,'paid')),1)
                 receipt=next(r for r in student.get('/api/student/passes').json['orders'] if r['id']==ident)

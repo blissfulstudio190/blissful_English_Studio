@@ -25,7 +25,7 @@ class BankRelayTests(unittest.TestCase):
         self.c = sqlite3.connect(":memory:")
         self.c.row_factory = sqlite3.Row
         self.c.executescript("""
-        CREATE TABLE pass_orders(id TEXT PRIMARY KEY,student_id TEXT,duration INTEGER,quantity INTEGER,amount INTEGER,created REAL,bank_depositor TEXT,bank_auto INTEGER,status TEXT,remaining INTEGER DEFAULT 0,expires_at REAL,bank_reference TEXT UNIQUE,payment_method TEXT DEFAULT 'bank',bank_cancel_requested_at REAL);
+        CREATE TABLE pass_orders(id TEXT PRIMARY KEY,student_id TEXT,duration INTEGER,quantity INTEGER,amount INTEGER,created REAL,bank_depositor TEXT,bank_auto INTEGER,status TEXT,remaining INTEGER DEFAULT 0,expires_at REAL,validity_weeks INTEGER,bank_reference TEXT UNIQUE,payment_method TEXT DEFAULT 'bank',bank_cancel_requested_at REAL);
         CREATE TABLE accounting_payments(order_id TEXT PRIMARY KEY,paid_at REAL,method TEXT,live INTEGER);
         CREATE TABLE notices(kind TEXT,object_id TEXT,owner TEXT,UNIQUE(kind,object_id,owner));
         CREATE TABLE bankapi_sync_state(id INTEGER PRIMARY KEY,checked REAL,mode TEXT,received INTEGER,candidates INTEGER,issued INTEGER);
@@ -51,7 +51,7 @@ class BankRelayTests(unittest.TestCase):
             c.execute("INSERT INTO notices VALUES(?,?,?)",(kind,object_id,owner))
         self.ns = dict(os=SimpleNamespace(environ={"BANKAPI_RELAY_TOKEN":TOKEN}),hmac=hmac,hashlib=hashlib,re=re,time=time,unicodedata=unicodedata,defaultdict=defaultdict,
             cash_receipts=cash_receipts,process_cash_receipt_queue=process_cash_receipt_queue,BANK_ENABLED=True,PUBLIC=True,STAGING=False,REVIEW_MODE=False,request=self.request,body=lambda:self.payload,db=db,DB="isolated",bank_auto_enabled=lambda:self.enabled,
-            expiry_at=lambda duration,issued,trial,quantity:issued+86400,queue_content_notification=notify,jsonify=lambda **kw:kw,error=lambda msg,status=400:{"status":status,"error":msg})
+            issued_pass_validity=lambda duration,amount,quantity,issued:(None,6) if amount!=1 and quantity==4 else (issued+86400,None),queue_content_notification=notify,jsonify=lambda **kw:kw,error=lambda msg,status=400:{"status":status,"error":msg})
         self.ns.update(review_request=lambda:False,session={},student=lambda c:{'id':'student-a'})
         tree=ast.parse((Path(__file__).resolve().parents[1]/"app.py").read_text(encoding="utf-8"))
         functions=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in {"bankapi_preview","bank_display_name","bank_match_name","bank_name_keys","bank_history_matches","bank_confirmed_predecessor","student_bank_order_cancel_request","student_bank_order_delete"}]
