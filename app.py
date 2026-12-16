@@ -3343,11 +3343,11 @@ def admin_pass_refund():
                 if prior not in ('paid','demo'): return error('이미 처리되었거나 결제 상태가 확정되지 않은 수강권입니다.',409)
                 if pass_has_active_booking(c,r): return error('이 수강권에 연결된 예정·진행 중 예약을 먼저 정리해 주세요.',409)
                 if action=='hold':
-                    if r['amount']<=0: return error('무상 수강권은 회수 기능을 사용해 주세요.',409)
+                    if r['amount']<=0: return error('결제금액이 기록되지 않은 수강권은 회수 기능을 사용해 주세요. 실제 수납 금액의 환불은 별도로 처리해 주세요.',409)
                     if prior=='paid' and not r['paymentKey'] and not (r['payment_method']=='bank' and r['bank_reference']): return error('원 결제 정보를 먼저 확인해 주세요.',409)
                     status='refund_pending'
                 else:
-                    if r['amount']!=0 or remaining<=0: return error('미사용 무상 수강권만 회수할 수 있습니다.',409)
+                    if r['amount']!=0 or remaining<=0: return error('결제금액이 기록되지 않은 미사용 수강권만 이 기능으로 회수할 수 있습니다.',409)
                     status='revoked'
             else:
                 if prior!='refund_pending': return error('환불 처리 중인 주문만 처리할 수 있습니다.',409)
