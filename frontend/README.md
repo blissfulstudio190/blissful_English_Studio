@@ -11,7 +11,7 @@
 - `accounting.js`: existing financial UI and student transaction controls; `teacher-calendar-records.js`: teacher calendar refresh and block controls. These were separated from SMS/authentication source without changing the composed script.
 
 ## Backend
-`studio_security.py`: credential helpers; `studio_markup.py`: rich-text sanitizer; `studio_learning_rules.py`: pure learning rules; `studio_documents.py`: bounded document extraction and shared PDF lock. Routes and database transactions remain in app.py to preserve endpoint names and configuration.
+`studio_security.py`: credential helpers; `studio_markup.py`: rich-text sanitizer; `studio_learning_rules.py`: pure learning rules; `studio_documents.py`: bounded document extraction and shared PDF lock. Accounting HTTP endpoints are registered by `studio_accounting_routes.py` with explicit application dependencies; the existing endpoint names and transaction boundaries are preserved. Other routes remain in `app.py` until extracted with equivalent regression coverage.
 
 ## Maintenance rules
 - Consolidate and refactor existing shared Reader, Shadowing, learning records, accounting, notification and note-editor logic before adding another component, route, or storage model. Preserve established API contracts and data migrations.

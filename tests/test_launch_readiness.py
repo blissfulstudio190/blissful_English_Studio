@@ -50,6 +50,29 @@ class LaunchReadiness(unittest.TestCase):
     def post(self, client, path, data):
         return client.post(path, json=data, headers={'X-Booking-Request':'1'})
 
+    def test_accounting_routes_keep_existing_urls_and_permissions(self):
+        s=self.studio
+        member=self.member()
+        teacher=self.teacher()
+        expected={
+            'admin_accounting':('/api/admin/accounting','GET'),
+            'admin_accounting_close_month':('/api/admin/accounting/close-month','POST'),
+            'admin_student_accounting':('/api/admin/accounting/student','GET'),
+            'admin_accounting_entry':('/api/admin/accounting/entry','POST'),
+            'admin_accounting_receipt':('/api/admin/accounting/receipt/<ident>','GET'),
+        }
+        rules={rule.endpoint:rule for rule in s.app.url_map.iter_rules()}
+        for endpoint,(url,method) in expected.items():
+            self.assertEqual(rules[endpoint].rule,url)
+            self.assertIn(method,rules[endpoint].methods)
+            target=url.replace('<ident>','not-found')
+            response=member.get(target) if method=='GET' else self.post(member,target,{})
+            self.assertEqual(response.status_code,403)
+        response=teacher.get('/api/admin/accounting/student?owner=student_a')
+        self.assertEqual(response.status_code,200)
+        self.assertEqual(set(response.get_json()),{'payments','excluded_payments','entries','categories'})
+        self.assertEqual(teacher.get('/api/admin/accounting/student?owner=not-found').status_code,404)
+
     def test_teacher_reading_voice_is_private_and_persistent(self):
         s=self.studio
         teacher=self.teacher()
