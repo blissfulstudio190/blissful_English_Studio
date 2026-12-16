@@ -73,11 +73,11 @@ footer :is(#contactCenterOpen,#installApp,.business-name-admin):focus-visible{ou
 </style>
 
 <style id="student-password-visibility">
-#studentForm .password-input-wrap{display:block;position:relative;width:100%}
-#studentForm .password-input-wrap input{width:100%;padding-right:44px!important}
-#studentForm .password-eye{position:absolute;right:4px;top:50%;transform:translateY(-50%);display:flex;align-items:center;justify-content:center;width:36px;height:36px;min-height:0;padding:0!important;margin:0!important;border:0!important;border-radius:6px;background:transparent!important;color:var(--muted);box-shadow:none!important;cursor:pointer}
-#studentForm .password-eye:focus-visible{outline:2px solid var(--purple);outline-offset:1px}
-#studentForm .password-eye[aria-pressed="false"] .password-eye-slash{display:none}
+:is(#studentForm,#loginForm,#databaseBackupForm,#passExpiryDialog) .password-input-wrap{display:block;position:relative;width:100%}
+:is(#studentForm,#loginForm,#databaseBackupForm,#passExpiryDialog) .password-input-wrap input{width:100%;padding-right:44px!important}
+:is(#studentForm,#loginForm,#databaseBackupForm,#passExpiryDialog) .password-eye{position:absolute;right:4px;top:50%;transform:translateY(-50%);display:flex;align-items:center;justify-content:center;width:36px;height:36px;min-height:0;padding:0!important;margin:0!important;border:0!important;border-radius:6px;background:transparent!important;color:var(--muted);box-shadow:none!important;cursor:pointer}
+:is(#studentForm,#loginForm,#databaseBackupForm,#passExpiryDialog) .password-eye:focus-visible{outline:2px solid var(--purple);outline-offset:1px}
+:is(#studentForm,#loginForm,#databaseBackupForm,#passExpiryDialog) .password-eye[aria-pressed="false"] .password-eye-slash{display:none}
 #studentForm #signupPasswordLabel>label,#studentForm #signupPasswordConfirmLabel>label{margin-bottom:4px}
 </style>
 
