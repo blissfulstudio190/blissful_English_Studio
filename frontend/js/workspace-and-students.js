@@ -36,7 +36,7 @@ function setGuestHistoryMode(enabled){
  $('#guestTrialTitle').textContent=enabled?'비회원 충전 내역 확인 / Purchase History':'비회원 체험 수업 / Trial Lesson';
  $('#guestTrialIntro').textContent=enabled?'이전에 문자 인증으로 구매한 경우 같은 번호로 인증해 주세요. 미인증 상태로 구매한 기록은 고객센터에 문의해 주세요.':'회원가입 없이 '+(verify?'휴대폰 인증 후 신청하세요.':'신청하세요.');
  $('#guestTrialEmailField').classList.toggle('hidden',enabled);$('#guestTrialFocusField').classList.toggle('hidden',enabled);
- for(const k of ['email','focus']){f[k].required=!enabled;f[k].disabled=enabled}
+ for(const k of ['email','focus']){f[k].required=k==='email'&&!enabled;f[k].disabled=enabled}
  $('#guestSmsSend').classList.toggle('hidden',!verify);$('#guestTrialCodeField').classList.toggle('hidden',!verify);f.code.required=verify;f.code.disabled=!verify;$('#guestTrialHelp').textContent=verify?'휴대폰 인증번호는 5분 동안 유효합니다.':'기존 구매내역 조회는 본인 확인 또는 고객센터 문의가 필요합니다.';
  $('#guestSmsVerify').textContent=enabled?'인증하고 충전 내역 확인하기':verify?'인증하고 체험 수업 신청하기':'체험 수업 신청하기';
  $('#guestHistoryPrompt').textContent=enabled?'새로운 체험 수업을 신청하시나요?':'이미 체험 수업을 구매하셨나요?';$('#guestHistoryOpen').textContent=enabled?'체험수업 신청하기':'비회원 충전 내역 확인';

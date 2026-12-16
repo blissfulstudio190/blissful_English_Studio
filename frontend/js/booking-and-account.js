@@ -339,12 +339,16 @@ function buildManualReceipt(r,el,preview=false){
  appendReceiptIssuer(el,issuer);
  el.append(make('p','receipt-notice',preview?'미리보기 · 아직 발행되지 않았습니다.':r.voided_at?'발행 취소된 영수증 · 보관용':r.order_id&&Number(r.amount)===1?'실제 1원 결제 확인용 · 실제 수업 예약 불가':'위 금액을 정히 영수하였습니다.'));
 }
-async function downloadManualReceipt(r,el,identity){
+async function downloadReceiptPDF(el,filename,allowed){
+ if(!allowed())return;
  const cv=await renderReceiptCanvas(el);
  const jpeg=await new Promise((resolve,reject)=>cv.toBlob(b=>b?resolve(b):reject(Error('PDF image export failed')),'image/jpeg',.97));
  const blob=receiptPdfBlob(new Uint8Array(await jpeg.arrayBuffer()),cv.width,cv.height);
- if(qaIdentity()!==identity)return;
- const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download=r.id+'-receipt.pdf';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+ if(!allowed())return;
+ const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download=filename;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+}
+async function downloadManualReceipt(r,el,identity){
+ return downloadReceiptPDF(el,r.id+'-receipt.pdf',()=>qaIdentity()===identity);
 }
 async function showManualReceiptCanvas(article){
  const marker=article.firstElementChild;try{const canvas=await renderReceiptCanvas(article);if(article.firstElementChild!==marker||article.hidden||!article.isConnected)return;article.append(canvas);article.classList.add('receipt-rendered');}catch(e){console.warn('Manual receipt preview rendering failed',e)}
@@ -458,11 +462,7 @@ async function renderReceiptCanvas(el){
  return cv;
 }
 async function exportReceiptPDF(el,filename,owner){
- const cv=await renderReceiptCanvas(el);
- const jpeg=await new Promise((resolve,reject)=>cv.toBlob(b=>b?resolve(b):reject(Error('PDF image export failed')),'image/jpeg',.97));
- const blob=receiptPdfBlob(new Uint8Array(await jpeg.arrayBuffer()),cv.width,cv.height);
- if(student?.id!==owner||admin)return;
- const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download=filename;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+ return downloadReceiptPDF(el,filename,()=>student?.id===owner&&!admin);
 }
 async function printOrder(id){
  const button=$('#printReceiptPreview');if(button.disabled||admin)return;
@@ -934,7 +934,7 @@ function openProfile(from='myLessons'){if(!student)return;$('#withdrawForm').res
 $('#profileNav').onclick=()=>openProfile();
 
 $('#withdrawForm').onsubmit=async e=>{
- e.preventDefault();if(!student)return;const f=e.target,password=f.elements.password.value,withdraw_reason=f.elements.withdraw_reason.value,withdraw_detail=withdraw_reason==='prefer_not'?'':f.elements.withdraw_detail.value.trim(),btn=$('#withdrawSubmit'),errBox=$('#withdrawError');if(btn.disabled)return;errBox.textContent='';if(!f.elements.confirm.checked){errBox.textContent='Please confirm account closure. / 탈퇴에 동의해 주세요.';return;}btn.disabled=true;
+ e.preventDefault();if(!student)return;const f=e.target,password=f.elements.password.value,withdraw_reason=f.elements.withdraw_reason.value||'prefer_not',withdraw_detail=withdraw_reason==='prefer_not'?'':f.elements.withdraw_detail.value.trim(),btn=$('#withdrawSubmit'),errBox=$('#withdrawError');if(btn.disabled)return;errBox.textContent='';if(!f.elements.confirm.checked){errBox.textContent='Please confirm account closure. / 탈퇴에 동의해 주세요.';return;}btn.disabled=true;
  try{
   if(local){const id=student.id,rows=localStudents(),r=rows.find(x=>x.id===id);if(!r||r.hash!==await digest(r.salt+':'+password))throw Error('현재 비밀번호가 올바르지 않습니다.');const orders=allOrders(),bookings=load();const isDemoOrder=o=>o.student_id===id&&o.status==='demo'&&!o.paymentKey;const isDemoBooking=b=>b.student_id===id&&b.status==='demo'&&!b.paymentKey&&(!b.pass_order||orders.some(o=>o.id===b.pass_order&&isDemoOrder(o)));const upcoming=b=>new Date(b.date+'T'+b.end+':00+09:00').getTime()>Date.now();if(orders.some(x=>x.student_id===id&&['pending','processing','review'].includes(x.status))||bookings.some(x=>x.student_id===id&&['pending','processing','review'].includes(x.status)))throw Error('A payment is pending or under review. Contact the studio first.');if(bookings.some(x=>x.student_id===id&&['paid','demo'].includes(x.status)&&upcoming(x)&&!isDemoBooking(x)))throw Error('예정된 수업을 먼저 정리해 주세요.');if(orders.some(x=>x.student_id===id&&['paid','demo'].includes(x.status)&&x.remaining>0&&!isDemoOrder(x)))throw Error('남은 수강권을 먼저 정리해 주세요.');saveOrders(orders.map(o=>isDemoOrder(o)?{...o,remaining:0}:o));save(bookings.map(x=>x.student_id===id?{...x,status:isDemoBooking(x)&&upcoming(x)?'cancelled':x.status,name:'Former student',email:'',phone:'',focus:'',reason:''}:x));saveComments(localComments().filter(x=>x.student_id!==id));extraSave(extraRows().filter(x=>x.owner!==id&&x.referrer!==id));saveLocalWithdrawals([...localWithdrawals(),{name:r.name,withdrawn_at:Date.now()/1000,reason:withdraw_reason,detail:withdraw_detail}]);setLocalStudents(rows.filter(x=>x.id!==id));}
   else {const result=await api('student/withdraw',{password,confirm:true,withdraw_reason,withdraw_detail});if(!result.ok)throw Error('회원탈퇴를 확인할 수 없습니다.');}

@@ -594,7 +594,7 @@ def guest_trial_start():
     x=body(); name=str(x.get('name','')).strip(); email=str(x.get('email','')).strip().lower(); focus=str(x.get('focus','')).strip()
     if not 1<=len(name)<=100: return error('이름을 입력해 주세요.')
     if len(email)>200 or email.endswith('.invalid') or not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',email): return error('올바른 이메일 주소를 입력해 주세요.')
-    if not 1<=len(focus)<=80: return error('원하는 수업 내용을 80자 이내로 입력해 주세요.')
+    if len(focus)>80: return error('원하는 수업 내용을 80자 이내로 입력해 주세요.')
     if x.get('consent') is not True or x.get('policy_version')!=POLICY_VERSION: return error('최신 개인정보 처리방침과 이용약관에 동의해 주세요.',403)
     try: phone=trial_phone(x.get('phone',''))
     except ValueError as e: return error(str(e))
@@ -623,7 +623,7 @@ def guest_trial_verify():
         if application:
             if not PUBLIC or STAGING or REVIEW_MODE or session.get('review_scope'): return error('현재 비회원 체험 신청을 이용할 수 없습니다.',503)
             if len(email)>200 or email.endswith('.invalid') or not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',email): return error('올바른 이메일 주소를 입력해 주세요.')
-            if not 1<=len(focus)<=80: return error('원하는 수업 내용을 80자 이내로 입력해 주세요.')
+            if len(focus)>80: return error('원하는 수업 내용을 80자 이내로 입력해 주세요.')
         with db() as c:
             c.execute('BEGIN IMMEDIATE')
             row=c.execute('SELECT * FROM trial_sms_challenges WHERE id=? AND phone=?',(ch['id'],phone)).fetchone()
@@ -1604,7 +1604,7 @@ def student_withdraw():
     if throttled('account-withdraw'): return error('Too many attempts. Try again in five minutes.',429)
     x=body()
     if x.get('confirm') is not True: return error('Confirm that you wish to permanently close your account.')
-    reason=x.get('withdraw_reason','prefer_not'); detail=x.get('withdraw_detail','')
+    reason=x.get('withdraw_reason') or 'prefer_not'; detail=x.get('withdraw_detail','')
     if not isinstance(reason,str) or reason not in WITHDRAW_REASONS or not isinstance(detail,str) or len(detail)>500:
         return error('탈퇴 사유를 확인해 주세요. (최대 500자)')
     detail=detail.strip() if reason!='prefer_not' else ''
@@ -5305,7 +5305,7 @@ def learning_materials():
             if not isinstance(owner,str) or not c.execute("SELECT 1 FROM students WHERE id=? AND substr(id,1,11)<>'trialguest_'",(owner,)).fetchone(): return error('Student not found.',404)
             if request.method=='POST':
                 if not teacher: return error('Teacher access required.',403)
-                title=studio_text(x,'title',160); text=studio_text(x,'text',12000,required=False)
+                title=studio_text(x,'title',160,required=False); text=studio_text(x,'text',12000,required=False)
                 rich=clean_rich(x.get('rich'))
                 attachment=studio_attachment(x)
                 c.execute('BEGIN IMMEDIATE')
@@ -5315,6 +5315,7 @@ def learning_materials():
                 if ident and not old: return error('Material not found.',404)
                 if attachment is None and not x.get('remove_attachment'): attachment=(old or {}).get('attachment')
                 if not (text or attachment or (rich and '<img ' in rich)): raise ValueError('Enter lesson content or an attachment.')
+                if not title: title=((old or {}).get('title') or (attachment or {}).get('name') or next((line.strip() for line in text.splitlines() if line.strip()),'Lesson material'))[:160]
                 lesson_id=studio_text(x,'lesson_id',100,required=False) if 'lesson_id' in x else (old or {}).get('lesson_id','')
                 lesson_date=''; lesson_start=''
                 if lesson_id:
