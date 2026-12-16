@@ -29,6 +29,22 @@ class CashReceiptTests(unittest.TestCase):
         self.c.execute("UPDATE pass_orders SET status='paid',bank_reference='confirmed' WHERE id='p'")
         self.c.execute("INSERT INTO accounting_payments VALUES('p',1)")
         cr.queue(self.c,'p')
+    def test_teacher_manual_and_external_records_never_duplicate(self):
+        self.paid()
+        cr.manual_request(self.c,'p',('PERSONAL','01012345678',0))
+        self.assertEqual(cr.summary(self.c,'p')['status'],'queued')
+        with self.assertRaises(ValueError):
+            cr.manual_request(self.c,'p',('PERSONAL','01012345678',0))
+        with self.assertRaises(ValueError):
+            cr.record_external(self.c,'p','PERSONAL','123456789')
+        self.c.execute("DELETE FROM bank_cash_receipts WHERE order_id='p'")
+        cr.record_external(self.c,'p','PERSONAL','123456789')
+        self.assertEqual(cr.summary(self.c,'p')['status'],'external_recorded')
+        self.assertFalse(cr.process_one(self.c,lambda *args:self.fail('No external duplicate')))
+        cr.refund(self.c,'p',20000)
+        self.assertEqual(cr.summary(self.c,'p')['cancel_status'],'external_cancel_required')
+        self.assertFalse(cr.process_one(self.c,lambda *args:self.fail('No automatic external cancellation')))
+
     def test_choice(self):
         self.assertIsNone(cr.choice({},24000))
         self.assertEqual(cr.choice({},100000),('PERSONAL','',1))

@@ -2621,6 +2621,36 @@ def student_test_cash_receipt():
     process_cash_receipt_queue()
     with db(DB) as c: return jsonify(ok=True,cash_receipt=cash_receipts.summary(c,ident))
 
+@app.post('/api/admin/cash-receipt')
+def admin_cash_receipt():
+    if not auth(): return error('관리자 로그인 후 이용해 주세요.',403)
+    if STAGING or REVIEW_MODE or review_request(): return error('정식 운영에서만 발급할 수 있습니다.',403)
+    x=body(); ident=x.get('id'); action=x.get('action')
+    if not isinstance(ident,str) or not ident or len(ident)>200 or action not in ('issue','record_external') or x.get('verified') is not True:
+        return error('실제 결제 및 현금영수증 발급 정보를 확인해 주세요.')
+    if action=='issue' and not cash_receipts_enabled():
+        return error('페이싱크 발급 연동을 이용할 수 없습니다. 홈택스 발급 후 기록은 가능합니다.',503)
+    try:
+        with db(DB) as c:
+            c.execute('BEGIN IMMEDIATE')
+            order=c.execute("""SELECT p.* FROM pass_orders p JOIN accounting_payments a ON a.order_id=p.id AND a.live=1
+                WHERE p.id=? AND p.amount>0 AND p.status='paid' AND p.payment_method='bank'""",(ident,)).fetchone()
+            if not order: return error('실제 결제가 확인된 계좌이체 주문만 처리할 수 있습니다.',409)
+            kind=x.get('cash_receipt_type')
+            if kind not in ('personal','corporate','self'): return error('발급 유형을 선택해 주세요.')
+            if action=='issue':
+                if not order['bank_reference']: return error('입금 확인 기록이 필요합니다.',409)
+                selected=('PERSONAL','',1) if kind=='self' else cash_receipts.choice(x,order['amount'])
+                cash_receipts.manual_request(c,ident,selected)
+            else:
+                approval=x.get('approval')
+                if not isinstance(approval,str): return error('실제 국세청 승인번호를 입력해 주세요.')
+                cash_receipts.record_external(c,ident,'CORPORATE' if kind=='corporate' else 'PERSONAL',approval.strip(),kind=='self')
+            c.commit()
+        if action=='issue': process_cash_receipt_queue()
+        with db(DB) as c: return jsonify(ok=True,cash_receipt=cash_receipts.summary(c,ident))
+    except (ValueError,TypeError) as e: return error(str(e),409)
+
 @app.get('/api/student/cash-receipt/<ident>')
 def student_cash_receipt(ident):
     if not cash_receipts_enabled(): return error('현금영수증을 확인할 수 없습니다.',403)

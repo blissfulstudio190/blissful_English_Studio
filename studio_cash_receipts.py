@@ -71,9 +71,37 @@ def reject(c, order_id):
         WHERE order_id=? AND status='waiting_payment'""", (time.time(), order_id))
 
 
+def manual_request(c, order_id, selected):
+    # A skipped request never reached the provider. All other existing states
+    # require reconciliation before another issue request can be accepted.
+    existing=summary(c,order_id)
+    if existing and existing['status']!='skipped':
+        raise ValueError('이미 현금영수증 기록이 있습니다. 중복 발급하지 마세요.')
+    if existing:
+        c.execute("DELETE FROM bank_cash_receipts WHERE order_id=? AND status='skipped'",(order_id,))
+    remember(c,order_id,selected)
+    queue(c,order_id)
+
+
+def record_external(c,order_id,kind,approval,self_issued=False):
+    existing=summary(c,order_id)
+    if existing and existing['status']!='skipped':
+        raise ValueError('이미 현금영수증 기록이 있습니다. 중복 발급하지 마세요.')
+    if kind not in ('PERSONAL','CORPORATE') or not isinstance(approval,str) or not re.fullmatch(r'[A-Za-z0-9]{4,40}',approval):
+        raise ValueError('발급 유형과 실제 국세청 승인번호를 확인해 주세요.')
+    if existing:
+        c.execute("DELETE FROM bank_cash_receipts WHERE order_id=? AND status='skipped'",(order_id,))
+    # This records a teacher-confirmed external receipt; it is not an API issuance.
+    c.execute("""INSERT INTO bank_cash_receipts
+        (order_id,receipt_type,identifier,self_issued,status,approval,updated)
+        VALUES(?,?,'',?,'external_recorded',?,?)""",(order_id,kind,int(self_issued),approval,time.time()))
+
+
 def refund(c, order_id, amount):
+    c.execute("""UPDATE bank_cash_receipts SET refund_amount=?,cancel_status='external_cancel_required',updated=?
+        WHERE order_id=? AND status='external_recorded' AND cancel_status=''""",(amount,time.time(),order_id))
     c.execute("""UPDATE bank_cash_receipts SET refund_amount=?,cancel_status='queued',next_check=0
-        WHERE order_id=? AND cancel_status='' AND status NOT IN ('skipped','waiting_payment')""",
+        WHERE order_id=? AND cancel_status='' AND status NOT IN ('skipped','waiting_payment','external_recorded')""",
         (amount, order_id))
 
 

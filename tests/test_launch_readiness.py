@@ -50,6 +50,13 @@ class LaunchReadiness(unittest.TestCase):
     def post(self, client, path, data):
         return client.post(path, json=data, headers={'X-Booking-Request':'1'})
 
+    def test_admin_external_cash_receipt_record_requires_real_payment_and_teacher(self):
+        s=self.studio
+        ident='manual-cash-receipt-regression'
+        payload={'id':ident,'action':'record_external','cash_receipt_type':'personal','approval':'123456789','verified':True}
+        self.assertEqual(self.post(self.member(),'/api/admin/cash-receipt',payload).status_code,403)
+        self.assertEqual(self.post(self.teacher(),'/api/admin/cash-receipt',payload).status_code,409)
+
     def test_pass_expiry_requires_teacher_and_allows_reauthenticated_session(self):
         from datetime import timedelta
         s=self.studio
