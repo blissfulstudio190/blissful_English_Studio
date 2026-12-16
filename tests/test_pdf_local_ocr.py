@@ -53,3 +53,28 @@ class ReaderLibraryTests(unittest.TestCase):
         c.execute("DELETE FROM students WHERE id='bob'")
         self.assertEqual(reader_library_list(c,'bob'),[])
 
+
+    def test_reader_policy_and_expiry_warning(self):
+        import sqlite3
+        from studio_documents import reader_library_init, reader_library_store, reader_library_list, reader_library_limit, reader_library_expiring
+        c=sqlite3.connect(':memory:')
+        self.addCleanup(c.close)
+        c.row_factory=sqlite3.Row
+        c.execute('CREATE TABLE students(id TEXT PRIMARY KEY)')
+        reader_library_init(c)
+        c.execute('UPDATE reader_library_policy SET student_limit=2,teacher_limit=3 WHERE id=1')
+        self.assertEqual(reader_library_limit('alice',c),2)
+        self.assertEqual(reader_library_limit('teacher',c),3)
+        stamp=1800000000
+        pages=[{'page':1,'text':'Hello','source':'text'}]
+        first=reader_library_store(c,'alice','one.txt',b'one',pages,stamp)
+        reader_library_store(c,'alice','two.txt',b'two',pages,stamp)
+        with self.assertRaises(ValueError):
+            reader_library_store(c,'alice','three.txt',b'three',pages,stamp)
+        c.execute('UPDATE reader_library_policy SET student_limit=1 WHERE id=1')
+        self.assertEqual(len(reader_library_list(c,'alice')),2)
+        self.assertEqual(reader_library_expiring(c,'alice',stamp+172*86400),[])
+        warning=reader_library_expiring(c,'alice',stamp+173*86400)
+        self.assertIn(first,[row['id'] for row in warning])
+        self.assertEqual(reader_library_expiring(c,'bob',stamp+173*86400),[])
+        self.assertEqual(reader_library_expiring(c,'alice',stamp+180*86400),[])
