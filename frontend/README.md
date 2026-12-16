@@ -1,6 +1,7 @@
 # Studio source structure
 
-- `static/index.html`: HTML markup and ordered include markers.
+- `static/index.html`: shared HTML shell and ordered include markers.
+- `frontend/pages/*.html`: page-level markup fragments. Existing section IDs, nesting and order are preserved by the composer. Keep shared dialogs, footer, CSS and script entry points in the shell.
 - `frontend/styles/layers-*.html`: CSS blocks in the original cascade order, including style IDs.
 - `frontend/js/*.js`: feature-grouped sources; the main ordered fragments share the original script scope. Do not reorder without browser regression tests.
 - `studio_page.py`: deterministic page composition and per-process cache. All ordinary, public SEO and review pages use it.

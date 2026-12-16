@@ -23,6 +23,27 @@ class StudioStructure(unittest.TestCase):
         self.assertIn("teacherSpeechVoice=admin?(me.teacher_speech_voice",page)
         self.assertIn("renderTeacherProfileVoice();loadTeacherQaPrefs()",page)
 
+    def test_page_fragments_keep_unique_navigation_targets(self):
+        from html.parser import HTMLParser
+        class SectionIds(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.ids=[]
+            def handle_starttag(self,tag,attrs):
+                ident=dict(attrs).get('id')
+                if tag=='section' and ident:
+                    self.ids.append(ident)
+        template=(ROOT/'static/index.html').read_text(encoding='utf-8')
+        paths=[path for path in INCLUDE.findall(template) if path.startswith('frontend/pages/')]
+        self.assertGreaterEqual(len(paths),24)
+        parser=SectionIds()
+        parser.feed(load_studio_page())
+        for path in paths:
+            fragment=SectionIds()
+            fragment.feed((ROOT/path).read_text(encoding='utf-8'))
+            self.assertTrue(fragment.ids,path)
+            self.assertEqual(parser.ids.count(fragment.ids[0]),1,path)
+
     def test_navigation_single_entry_points(self):
         page=load_studio_page()
         self.assertIn("view('myLessons',false,{learningTab:tab,focusTab:focus});return;",page)
