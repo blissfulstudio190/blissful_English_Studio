@@ -1286,3 +1286,24 @@ dialog.payment-approved-center::backdrop{background:#32263e40}
 <style id="receipt-title-brand-fonts">
 .compact-purchase-receipt h1,#receiptPreviewBody.compact-purchase-receipt h1,#printReceipt.compact-purchase-receipt h1{font-family:Georgia,"Gowun Dodum","Times New Roman","Malgun Gothic",serif!important;font-weight:400!important;font-synthesis:none!important;}
 </style>
+
+<style id="shadow-record-button-layout">
+/* A compact journal microphone has no visible text, even if sitewide typography overrides font-size. */
+button.practice-record.diary-record-icon>.practice-record-label{display:none!important}
+button.practice-record.diary-record-icon{flex:0 0 40px!important;width:40px!important;min-width:40px!important;max-width:40px!important;height:40px!important;min-height:40px!important;padding:0!important;gap:0!important;align-items:center;justify-content:center}
+/* Text-bearing recording buttons retain the full horizontal label. */
+button.practice-record:not(.diary-record-icon){flex:0 0 auto!important;width:auto!important;min-width:max-content!important;max-width:none!important;white-space:nowrap!important;overflow-wrap:normal!important;word-break:keep-all!important;writing-mode:horizontal-tb!important;line-height:1.2!important}
+button.practice-record:not(.diary-record-icon)>.practice-record-label{white-space:nowrap!important;overflow-wrap:normal!important;word-break:keep-all!important}
+.reader-control-dock.shadow-control-dock .learning-actions{flex-wrap:wrap!important;min-width:0;max-width:100%}
+</style>
+
+<style id="home-hours-guide-and-compact-microphone">
+.home-hours-guide{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;margin:7px 0 0;color:#665e70;font-size:13px;line-height:1.5}
+.home-hours-guide>span{white-space:nowrap;word-break:keep-all}
+.home-hours-guide .home-hours-effective{color:#79649f}
+@media(max-width:540px){.home-hours-guide{gap:3px 10px;font-size:12px}.home-hours-effective{flex-basis:100%}}
+.reader-control-dock button.practice-record.diary-record-icon{display:inline-flex!important;flex:0 0 40px!important;white-space:nowrap!important;overflow:hidden!important;writing-mode:horizontal-tb!important;background:transparent!important;border:0!important;box-shadow:none!important;color:#71866a!important}
+.reader-control-dock button.practice-record.diary-record-icon::before{content:'';display:block;flex:0 0 24px;width:24px;height:24px;background:currentColor;border-radius:0;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Crect x='9' y='2' width='6' height='12' rx='3'/%3E%3Cpath d='M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M9 22h6'/%3E%3C/svg%3E") center/contain no-repeat}
+.reader-control-dock button.practice-record.diary-record-icon[data-recording='true']{color:#b85c58!important}
+.reader-control-dock button.practice-record.diary-record-icon[data-recording='true']::before{mask:none;flex-basis:16px;width:16px;height:16px;border-radius:2px}
+</style>

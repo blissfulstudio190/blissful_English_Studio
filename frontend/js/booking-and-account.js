@@ -521,13 +521,28 @@ function openPassExpiry(r){
  const info=make('p','tiny','기존 유효기간: '+expiryLabel(r)+' · 선택한 날짜 23:59:59까지 유효합니다. 이미 예약된 수업에 영향을 주는 단축은 제한됩니다.');
  const status=make('p','message');status.setAttribute('role','status');
  const actions=make('div','board-actions'),save=make('button','primary','저장');save.type='submit';actions.append(save,button('취소','secondary',()=>dialog.close()));
- f.append(info,label,actions,status);dialog.append(heading,make('p','sub',(r.student_display_name||r.name||'학생')+' · '+r.duration+'분 × '+r.quantity+'회 · 잔여 '+r.remaining+'회'),f);
- f.onsubmit=async e=>{e.preventDefault();if(!admin||student||config.review||!input.value)return;save.disabled=true;status.textContent='';try{
+ let needsTeacherAuth=false;
+ const recovery=make('form','hidden');recovery.hidden=true;
+ const passwordLabel=make('label','','관리자 비밀번호'),password=make('input');password.type='password';password.autocomplete='current-password';password.required=true;password.maxLength=256;passwordLabel.append(password);
+ const reauth=make('button','secondary','관리자 로그인 다시 확인');reauth.type='submit';
+ const recoveryStatus=make('p','message');recoveryStatus.setAttribute('role','status');
+ recovery.append(make('p','tiny','관리자 세션을 다시 확인하면 입력한 만료일을 그대로 저장할 수 있어요. 다른 계정으로 로그인되어 있다면 관리자 계정으로 전환됩니다.'),passwordLabel,reauth,recoveryStatus);
+ function showRecovery(show){needsTeacherAuth=show;recovery.hidden=!show;recovery.classList.toggle('hidden',!show);save.disabled=show;input.disabled=show;password.value='';recoveryStatus.textContent=''}
+ recovery.onsubmit=async e=>{e.preventDefault();if(!needsTeacherAuth||reauth.disabled||!password.value||local||config.review)return;reauth.disabled=true;recoveryStatus.textContent='로그인 확인 중…';const entered=password.value;password.value='';try{
+   const result=await api('admin/login',{password:entered,switch_student:true});if(result.ok!==true)throw Error('관리자 로그인 응답을 확인하지 못했습니다.');
+   const me=await api('student/me');if(me.teacher!==true||me.student)throw Error('관리자 세션을 확인하지 못했습니다. 브라우저 쿠키 설정을 확인해 주세요.');
+   if(recovery.isConnected&&dialog.open){showRecovery(false);if(!admin||student||config.review){status.textContent='관리자 화면을 다시 열어 주세요.';return;}status.textContent='관리자 로그인이 확인되었어요. 저장 중…';f.requestSubmit();}
+ }catch(err){if(recovery.isConnected&&dialog.open)recoveryStatus.textContent=err.message||'관리자 로그인을 확인하지 못했습니다.'}finally{password.value='';reauth.disabled=false}};
+ f.append(info,label,actions,status);dialog.append(heading,make('p','sub',(r.student_display_name||r.name||'학생')+' · '+r.duration+'분 × '+r.quantity+'회 · 잔여 '+r.remaining+'회'),f,recovery);
+ f.onsubmit=async e=>{e.preventDefault();if(!admin||student||config.review||needsTeacherAuth||save.disabled||!input.value)return;save.disabled=true;status.textContent='';try{
    let updated;
    if(local){const rows=allOrders(),order=rows.find(o=>o.id===r.id);if(!order||!['paid','demo'].includes(order.status)||Number(order.amount)===1)throw Error('수강권 상태를 확인해 주세요.');const end=new Date(input.value+'T23:59:59+09:00').getTime();if(!Number.isFinite(end)||end<Number(order.paid_at||order.created)*1000)throw Error('결제일 이전으로 변경할 수 없습니다.');if(load().some(b=>b.student_id===order.student_id&&['paid','demo','pending','processing','review'].includes(b.status)&&new Date(b.date+'T'+b.end+':00+09:00').getTime()>Date.now()&&new Date(b.date+'T'+b.end+':00+09:00').getTime()>end&&(b.pass_allocations||[[b.pass_order,1]]).some(a=>a[0]===order.id)))throw Error('이미 예약된 수업보다 이전으로 변경할 수 없습니다.');order.expires_at=end/1000;saveOrders(rows);updated={expires_at:order.expires_at};}
    else updated=await api('admin/pass-expiry',{id:r.id,expires_on:input.value});
    r.expires_at=updated.expires_at;status.textContent='유효기간이 변경되었어요.';dialog.close();try{await refresh();if(currentStudioView==='extras')await loadExtras()}catch(_){centerNotice('유효기간은 변경되었어요. 목록을 새로고침해 주세요.');return}centerNotice('수강권 유효기간이 변경되었어요.');
- }catch(err){status.textContent=err.message||'유효기간을 변경하지 못했습니다.'}finally{save.disabled=false}};
+ }catch(err){
+   if(!local&&[401,403].includes(err.httpStatus)&&dialog.open&&f.isConnected){status.textContent='서버에서 관리자 로그인을 확인하지 못했어요. 선택한 날짜는 그대로 유지됩니다.';showRecovery(true);}
+   else status.textContent=err.message||'유효기간을 변경하지 못했습니다.';
+ }finally{save.disabled=needsTeacherAuth}};
  if(!dialog.open)dialog.showModal();
 }
 let refundTarget=null,refundAction=null;

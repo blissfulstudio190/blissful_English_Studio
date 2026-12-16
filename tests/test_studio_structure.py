@@ -180,15 +180,20 @@ class StudioStructure(unittest.TestCase):
         receipt = page.split('function buildOrderReceipt(',1)[1].split('let previewOrderId',1)[0]
         self.assertNotIn('현재 프로필',receipt)
         self.assertIn('config.business',receipt)
-        self.assertIn('사업자등록번호',receipt)
+        issuer = page.split('function appendReceiptIssuer(',1)[1].split('function appendReceiptVat(',1)[0]
+        self.assertIn('사업자등록번호',issuer)
+        self.assertIn('appendReceiptIssuer(el,business)',receipt)
         self.assertIn('결제수단',receipt)
-        self.assertIn('VAT 포함 가격',receipt)
+        self.assertIn('appendReceiptVat(el,sample?0:r.amount)',receipt)
+        self.assertIn('부가세 (10%)',page)
+        self.assertIn('위 금액을 정히 영수하였습니다.',receipt)
         self.assertIn('receiptDisplayNumber(r)',receipt)
         self.assertIn('Payment Receipt',receipt)
-        self.assertIn('/blissful-footer-wordmark.png',receipt)
+        self.assertIn('/static/top-banner.webp',receipt)
         self.assertIn('총 결제금액',receipt)
         self.assertIn("r.duration+'분 × '+r.quantity+'회'",receipt)
-        for unnecessary in ('구매자 이메일','휴대폰 번호','사업장 주소','회당 수강료','총 수업 시간','수강권 총액'):
+        self.assertIn('사업장 주소',issuer)
+        for unnecessary in ('구매자 이메일','휴대폰 번호','회당 수강료','총 수업 시간','수강권 총액'):
             self.assertNotIn(unnecessary,receipt)
         self.assertIn('id="compact-purchase-receipt-style"',page)
         self.assertIn('compact-purchase-receipt .receipt-wordmark',page)
@@ -196,6 +201,16 @@ class StudioStructure(unittest.TestCase):
         self.assertNotIn('id="receiptEvidenceHelp"',page)
         self.assertIn("r.payment_live===0",receipt)
         self.assertIn("현금영수증 발급 (홈택스)",page)
+
+    def test_pass_expiry_recovers_without_reason(self):
+        page = load_studio_page()
+        expiry = page.split('function openPassExpiry(',1)[1].split('let refundTarget',1)[0]
+        self.assertNotIn('변경 사유',expiry)
+        self.assertIn("api('admin/pass-expiry',{id:r.id,expires_on:input.value})",expiry)
+        self.assertIn('showRecovery(true)',expiry)
+        self.assertIn('me.teacher!==true||me.student',expiry)
+        self.assertIn('f.requestSubmit()',expiry)
+        self.assertIn('input.disabled=show',expiry)
 
     def test_compact_admin_workspace(self):
         page = load_studio_page()
