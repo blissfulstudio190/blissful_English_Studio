@@ -4,6 +4,7 @@ import studio_accounting as accounting
 from studio_accounting_routes import register_accounting_routes
 from studio_lesson_notes import lesson_note_materials, register_lesson_note_draft_routes
 from studio_reading_preferences import teacher_reading_voice, register_reading_preference_routes
+from studio_reader_routes import register_reader_library_routes
 from studio_operations import operational_integrity, health_diagnostics, record_health_alerts
 import studio_cash_receipts as cash_receipts
 from studio_security import password_hash, valid_password, password_matches, validate_username, new_password_error, validate_english_name, english_display_name, validate_middle_initial
@@ -5549,55 +5550,10 @@ def reader_library_owner():
     if review_request() or session.get('review_scope'): return None
     return 'teacher' if auth() else reader_student_id()
 
-@app.route('/api/admin/reader/policy',methods=['GET','POST'])
-def admin_reader_library_policy():
-    if not auth() or review_request() or session.get('review_scope'): return error('Teacher access required.',403)
-    with db() as c:
-        if request.method=='POST':
-            x=body(); student_limit=x.get('student_limit'); teacher_limit=x.get('teacher_limit')
-            if type(student_limit) is not int or type(teacher_limit) is not int or not 1<=student_limit<=100 or not 1<=teacher_limit<=500:
-                return error('학생 1–100개, 선생님 1–500개 범위로 설정해 주세요.')
-            c.execute('UPDATE reader_library_policy SET student_limit=?,teacher_limit=? WHERE id=1',(student_limit,teacher_limit)); c.commit()
-        response=jsonify(**reader_library_policy(c));response.headers['Cache-Control']='private, no-store';return response
-
-@app.route('/api/reader/library',methods=['GET','POST'])
-def reader_library():
-    owner=reader_library_owner()
-    if not owner: return error('Sign in first.',403)
-    try:
-        with db() as c:
-            c.execute('BEGIN IMMEDIATE')
-            stamp=time.time(); reader_library_prune(c,stamp)
-            if request.method=='GET':
-                rows=reader_library_list(c,owner)
-                limit=reader_library_limit(owner,c)
-                response=jsonify(items=rows,limit=limit,max_bytes=limit*READER_FILE_MAX,expiring=reader_library_expiring(c,owner,stamp))
-            else:
-                x=body(); ident=x.get('id'); action=x.get('action')
-                if not isinstance(ident,str) or len(ident)!=32: return error('Document not found.',404)
-                row=c.execute('SELECT * FROM reader_library WHERE owner=? AND id=?',(owner,ident)).fetchone()
-                if not row: return error('Document not found.',404)
-                if action=='open':
-                    c.execute('UPDATE reader_library SET accessed=? WHERE id=? AND owner=?',(stamp,ident,owner))
-                    response=jsonify(id=ident,name=row['name'],filename=row['filename'],data=base64.b64encode(row['raw']).decode('ascii'),pages=json.loads(row['pages']),position_page=row['position_page'],position_offset=row['position_offset'])
-                elif action=='delete':
-                    c.execute('DELETE FROM reader_library WHERE id=? AND owner=?',(ident,owner)); response=jsonify(ok=True)
-                elif action=='rename':
-                    name=x.get('name')
-                    if not isinstance(name,str) or not name.strip() or len(name)>255: raise ValueError('Enter a document name.')
-                    c.execute('UPDATE reader_library SET name=? WHERE id=? AND owner=?',(name.strip(),ident,owner)); response=jsonify(ok=True)
-                elif action=='favorite':
-                    if type(x.get('favorite')) is not bool: raise ValueError('Invalid favorite.')
-                    c.execute('UPDATE reader_library SET favorite=? WHERE id=? AND owner=?',(int(x['favorite']),ident,owner)); response=jsonify(ok=True)
-                elif action=='position':
-                    page,offset=x.get('page'),x.get('offset')
-                    if type(page) is not int or type(offset) is not int or not 0<=page<=500 or not 0<=offset<=6000: raise ValueError('Invalid reading position.')
-                    c.execute('UPDATE reader_library SET position_page=?,position_offset=?,accessed=? WHERE id=? AND owner=?',(page,offset,stamp,ident,owner)); response=jsonify(ok=True)
-                else: raise ValueError('Invalid action.')
-            c.commit()
-            response.headers['Cache-Control']='private, no-store'
-            return response
-    except (ValueError,TypeError) as exc: return error(str(exc),400)
+register_reader_library_routes(
+    app, db=db, auth=auth, review_request=review_request,
+    body=body, error=error, reader_library_owner=reader_library_owner,
+)
 
 @app.post('/api/admin/reader/document')
 @app.post('/api/student/reader/document')
