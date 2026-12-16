@@ -54,8 +54,10 @@ class BankRelayTests(unittest.TestCase):
             issued_pass_validity=lambda duration,amount,quantity,issued:(None,6) if amount!=1 and quantity==4 else (issued+86400,None),queue_content_notification=notify,jsonify=lambda **kw:kw,error=lambda msg,status=400:{"status":status,"error":msg})
         self.ns.update(review_request=lambda:False,session={},student=lambda c:{'id':'student-a'})
         tree=ast.parse((Path(__file__).resolve().parents[1]/"app.py").read_text(encoding="utf-8"))
-        functions=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in {"bankapi_preview","bank_display_name","bank_match_name","bank_name_keys","bank_history_matches","bank_confirmed_predecessor","student_bank_order_cancel_request","student_bank_order_delete"}]
-        self.assertEqual(len(functions),8)
+        names={"bankapi_preview","bank_display_name","bank_match_name","bank_name_keys","bank_history_matches","bank_confirmed_predecessor","student_bank_order_cancel_request","student_bank_order_delete","is_live_member_environment"}
+        functions=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in names]
+        self.assertEqual({n.name for n in functions},names)
+        self.assertEqual(len(functions),len(names))
         for n in functions: n.decorator_list=[]
         exec(compile(ast.Module(body=functions,type_ignores=[]),"isolated-app.py","exec"),self.ns)
     def tearDown(self): self.c.close()
@@ -90,6 +92,22 @@ class BankRelayTests(unittest.TestCase):
         self.assertEqual(self.processed,2)
         row=self.c.execute("SELECT status,remaining,bank_reference FROM pass_orders").fetchone()
         self.assertEqual(tuple(row),("paid",4,"bankapi:"+"b"*64))
+    def test_member_order_actions_reject_nonproduction_contexts(self):
+        self.order()
+        self.payload={"id":"a","not_transferred":True}
+        for key,value in (("PUBLIC",False),("STAGING",True),("REVIEW_MODE",True),
+                          ("review_request",lambda:True),("session",{"review_scope":True})):
+            with self.subTest(key=key):
+                prior=self.ns[key]
+                try:
+                    self.ns[key]=value
+                    for name in ("student_bank_order_cancel_request","student_bank_order_delete"):
+                        self.assertEqual(self.ns[name]()["status"],403,name)
+                    row=self.c.execute("SELECT status,bank_cancel_requested_at FROM pass_orders WHERE id='a'").fetchone()
+                    self.assertEqual(tuple(row),("bank_pending",None))
+                finally:
+                    self.ns[key]=prior
+
     def test_cancellation_request_preserves_payment_reconciliation(self):
         self.order()
         self.order("c",name="다른 사람")
