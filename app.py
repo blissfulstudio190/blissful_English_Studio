@@ -1185,6 +1185,7 @@ def claim_verified_phone(c, ident, phone, name, email):
         if c.execute("SELECT 1 FROM pass_orders WHERE student_id=? AND status IN ('processing','review')",(old,)).fetchone(): raise ValueError('체험 결제가 처리 중입니다. 관리자에게 문의해 주세요.')
         c.execute('UPDATE pass_orders SET student_id=? WHERE student_id=?',(ident,old))
         c.execute('UPDATE manual_payment_receipts SET student_id=? WHERE student_id=?',(ident,old))
+        c.execute('UPDATE accounting_entries SET student_id=? WHERE student_id=?',(ident,old))
         c.execute('UPDATE bookings SET student_id=?,name=?,email=?,phone=? WHERE student_id=?',(ident,name,email,phone,old))
         c.execute('UPDATE studio_items SET owner=? WHERE owner=?',(ident,old))
         c.execute('UPDATE pass_adjustments SET student_id=? WHERE student_id=?',(ident,old))
@@ -2464,7 +2465,7 @@ def student_passes():
         orders=order_rows(c,account['id'])
         for order in orders:
             order['cash_receipt']=cash_receipts.summary(c,order['id'])
-        return jsonify(orders=orders,manual_receipts=manual_receipt_rows(c,account['id']),bank_test_allowed=not account['guest_trial'] and bank_test_allowed(c,account['id']))
+        return jsonify(orders=orders,manual_receipts=manual_receipt_rows(c,account['id']),manual_transactions=accounting.student_manual_entries(c,account['id']),bank_test_allowed=not account['guest_trial'] and bank_test_allowed(c,account['id']))
 
 def manual_receipt_rows(c, owner, include_voided=False):
     sql="SELECT id,buyer,paid_on,item,amount,method,issued_at,issuer,voided_at,order_id,order_number FROM manual_payment_receipts WHERE student_id=?"
@@ -3196,6 +3197,19 @@ def admin_accounting_close_month():
         return jsonify(ok=True,version=version)
     except (ValueError,TypeError) as exc: return error(str(exc),400)
 
+@app.get('/api/admin/accounting/student')
+def admin_student_accounting():
+    if not auth(): return error('Admin login required.',403)
+    owner=request.args.get('owner','')
+    with db(DB) as c:
+        if not c.execute('SELECT 1 FROM students WHERE id=?',(owner,)).fetchone(): return error('Student not found.',404)
+        c.execute('BEGIN')
+        report=accounting.snapshot(c,'0001-01-01','9999-12-31',now())
+        return jsonify(payments=[p for p in report['payments'] if p['student_id']==owner],
+            excluded_payments=[p for p in report['excluded_payments'] if p['student_id']==owner],
+            entries=[e for e in report['entries'] if e['student_id']==owner],
+            categories=report['categories'])
+
 @app.post('/api/admin/accounting/entry')
 def admin_accounting_entry():
     if not auth(): return error('Admin login required.',403)
@@ -3221,15 +3235,16 @@ def admin_accounting_entry():
                 else:
                     day=p['day']; amount=abs(p['amount']); method=p['method']
                 c.execute("INSERT INTO accounting_payment_adjustments(payment_id,action,day,amount,method,reason,created) VALUES(?,?,?,?,?,?,?)",(ident,{'adjust_payment':'edit','exclude_payment':'exclude','restore_payment':'restore'}[action],day,amount,method,reason,current.timestamp()))
-            elif action=='edit_refund':
+            elif action in ('edit_refund','edit_entry'):
                 ident=accounting.field(x,'id',100,True)
-                prior=c.execute("SELECT * FROM accounting_entries WHERE id=? AND kind='refund' AND voided IS NULL",(ident,)).fetchone()
-                if not prior: return error('Refund entry not found.',404)
-                data=accounting.entry(dict(x,kind='refund'),current.date())
+                prior=c.execute("SELECT * FROM accounting_entries WHERE id=? AND voided IS NULL",(ident,)).fetchone()
+                if not prior or (action=='edit_refund' and prior['kind']!='refund'): return error('Entry not found.',404)
+                data=accounting.entry(dict(x,kind=prior['kind'],student_id=x.get('student_id',prior['student_id'])),current.date())
+                if data['student_id'] and not c.execute('SELECT 1 FROM students WHERE id=?',(data['student_id'],)).fetchone(): return error('Student not found.',404)
                 if not data['receipt'] and prior['receipt']:
                     for k in ('receipt','receipt_name','receipt_type'): data[k]=prior[k]
                 c.execute("UPDATE accounting_entries SET voided=? WHERE id=?",(current.timestamp(),ident))
-                accounting.insert(c,'acct_'+secrets.token_hex(16),data,current.timestamp())
+                accounting.insert(c,'acct_'+secrets.token_hex(16),data,current.timestamp(),prior['template_id'])
             elif action=='repeat':
                 ident=accounting.field(x,'id',100,True)
                 r=c.execute("SELECT * FROM accounting_entries WHERE id=? AND kind='expense' AND recurring=1 AND voided IS NULL",(ident,)).fetchone()
@@ -3240,6 +3255,7 @@ def admin_accounting_entry():
                 accounting.insert(c,'acct_'+secrets.token_hex(16),data,current.timestamp(),ident)
             elif action=='add':
                 data=accounting.entry(x,current.date())
+                if data['student_id'] and not c.execute('SELECT 1 FROM students WHERE id=?',(data['student_id'],)).fetchone(): return error('Student not found.',404)
                 accounting.insert(c,'acct_'+secrets.token_hex(16),data,current.timestamp())
             else: return error('Invalid action.',400)
             c.commit()
