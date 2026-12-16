@@ -22,8 +22,9 @@ function mountTeacherMaterialStudy(parent,title,text,source=null){
     text=String(text||'').trim();if(!text||qaIdentity()!=='teacher')return;
     const tools=make('div','teacher-material-study');
     parent.append(tools);
-    openReadAloud(title,text,tools,source);
-    openPractice(title,text,[],false,true,tools,null,false,null,{seek:true});
+    const options=source?{seek:true,liveSource:[source]}:{seek:true};
+    openReadAloud(title,text,tools,source,options);
+    openPractice(title,text,[],false,true,tools,null,false,null,options);
 }
 async function showTeacherAttachmentStudy(r,parent){
     const a=r.attachment,ext=a.name.split('.').pop().toLowerCase();
