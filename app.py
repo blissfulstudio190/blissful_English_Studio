@@ -352,6 +352,8 @@ def init_schema(database):
     c.execute("CREATE TABLE IF NOT EXISTS teacher_identity(id INTEGER PRIMARY KEY CHECK(id=1),username TEXT NOT NULL DEFAULT 'Blissful',avatar TEXT)")
     if 'note_template' not in {r['name'] for r in c.execute('PRAGMA table_info(teacher_identity)')}:
         c.execute("ALTER TABLE teacher_identity ADD COLUMN note_template TEXT NOT NULL DEFAULT ''")
+    if 'speech_voice' not in {r['name'] for r in c.execute('PRAGMA table_info(teacher_identity)')}:
+        c.execute("ALTER TABLE teacher_identity ADD COLUMN speech_voice TEXT NOT NULL DEFAULT 'device:google'")
     c.execute("INSERT OR IGNORE INTO teacher_identity(id,username) VALUES(1,'Blissful')")
     # Migrate the legacy default without overwriting a subsequently customized username.
     c.execute("UPDATE teacher_identity SET username='Blissful' WHERE id=1 AND username='teacher' AND NOT EXISTS (SELECT 1 FROM students WHERE username='Blissful' COLLATE NOCASE)")
@@ -1495,9 +1497,13 @@ def student_me():
         return error('로그인 상태를 일시적으로 확인할 수 없습니다. 다시 시도해 주세요.',503)
 
 def studio_session_snapshot():
-    # Guests and teachers do not require a student database lookup.
+    # Guests do not require a database lookup; teacher preferences are private.
     if not session.get('student_id'):
-        return {'student':None,'teacher':auth()}
+        if auth():
+            with db(timeout=3) as c:
+                row=c.execute('SELECT speech_voice FROM teacher_identity WHERE id=1').fetchone()
+                return {'student':None,'teacher':True,'teacher_speech_voice':row['speech_voice'] if row else 'device:google'}
+        return {'student':None,'teacher':False}
     with db(timeout=3) as c:
         r=student(c)
         return {'student':dict(r) if r else None,'teacher':auth() and not r}
@@ -5699,12 +5705,28 @@ def tts_audio_timed(text,options):
         duration=w.getnframes()/24000
     return raw,[w for w in tts_word_positions(text,events,plain) if w['time']<=duration]
 
+def valid_reading_voice(choice):
+    return isinstance(choice,str) and choice in ((set(TTS_VOICES)-{'ana'})|{'device:google','device:microsoft'})
+
+@app.route('/api/admin/speech-voice',methods=['GET','POST'])
+def admin_speech_voice():
+    if not auth() or review_request() or session.get('review_scope'): return error('Teacher access required.',403)
+    with db() as c:
+        if request.method=='POST':
+            choice=body().get('voice')
+            if not valid_reading_voice(choice): return error('Invalid voice.',400)
+            c.execute('UPDATE teacher_identity SET speech_voice=? WHERE id=1',(choice,))
+        row=c.execute('SELECT speech_voice FROM teacher_identity WHERE id=1').fetchone()
+        response=jsonify(voice=row['speech_voice'] if row else 'device:google')
+        response.headers['Cache-Control']='private, no-store'
+        return response
+
 @app.post('/api/student/speech-voice')
 def student_speech_voice():
     if review_request() or session.get('review_scope'): return error('Unavailable in review mode.',403)
     try:
         x=body(); choice=x.get('voice')
-        if not isinstance(choice,str) or choice not in ((set(TTS_VOICES)-{'ana'})|{'device:google','device:microsoft'}): raise ValueError('Invalid voice.')
+        if not valid_reading_voice(choice): raise ValueError('Invalid voice.')
         with db() as c:
             member=student(c)
             if not member or member['guest_trial'] or auth(): return error('Member sign-in required.',403)

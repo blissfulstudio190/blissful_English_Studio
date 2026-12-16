@@ -8,6 +8,21 @@ from studio_markup import clean_rich
 from studio_documents import teacher_reader_document
 
 class StudioStructure(unittest.TestCase):
+    def test_shared_default_reading_voice_settings(self):
+        page=load_studio_page()
+        for prefix in ('profile','teacherProfile'):
+            for suffix in ('SpeechSettings','SpeechVoice','VoicePreview','VoiceSave','VoiceAudio','VoiceStatus'):
+                self.assertEqual(page.count(f'id="{prefix}{suffix}"'),1)
+        self.assertIn("Google US English (preferred)",page)
+        self.assertIn("Microsoft Natural English (preferred)",page)
+        self.assertNotIn("if(defaultReadingVoice()==='device:microsoft')add",page)
+        self.assertNotIn('UK English Female/i.test',page)
+        self.assertIn("createProfileVoiceSettings('teacherProfile',true)",page)
+        self.assertIn("createProfileVoiceSettings('profile',false)",page)
+        self.assertIn("api('admin/speech-voice',{voice:choice})",page)
+        self.assertIn("teacherSpeechVoice=admin?(me.teacher_speech_voice",page)
+        self.assertIn("renderTeacherProfileVoice();loadTeacherQaPrefs()",page)
+
     def test_navigation_single_entry_points(self):
         page=load_studio_page()
         self.assertIn("view('myLessons',false,{learningTab:tab,focusTab:focus});return;",page)
