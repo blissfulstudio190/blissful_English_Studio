@@ -73,6 +73,31 @@ class LaunchReadiness(unittest.TestCase):
         self.assertEqual(set(response.get_json()),{'payments','excluded_payments','entries','categories'})
         self.assertEqual(teacher.get('/api/admin/accounting/student?owner=not-found').status_code,404)
 
+    def test_lesson_materials_are_optional_and_preserved(self):
+        s=self.studio
+        teacher=self.teacher()
+        member=self.member()
+        path='/api/studio/action'
+        payload={'action':'historical_note','owner':'student_a','lesson_date':'2026-12-01','title':'Material note','text':'','teaching_materials':'English File, Unit 3, pp. 20–21'}
+        try:
+            self.assertEqual(self.post(teacher,path,payload).status_code,200)
+            with s.db() as c:
+                note=next(n for n in s.studio_read(c,'note','student_a') if n['title']=='Material note')
+            self.assertEqual(note['teaching_materials'],payload['teaching_materials'])
+            self.assertTrue(any(n.get('teaching_materials')==payload['teaching_materials'] for n in member.get('/api/studio/workspace').get_json()['items']))
+            self.assertFalse(any(n.get('teaching_materials')==payload['teaching_materials'] for n in self.member('student_b').get('/api/studio/workspace').get_json()['items']))
+            update=dict(payload,booking=note['booking'],text='Updated note')
+            del update['teaching_materials']
+            self.assertEqual(self.post(teacher,path,update).status_code,200)
+            with s.db() as c:
+                self.assertEqual(next(n for n in s.studio_read(c,'note','student_a') if n['id']==note['id'])['teaching_materials'],payload['teaching_materials'])
+            self.assertEqual(self.post(teacher,path,dict(update,teaching_materials='x'*501)).status_code,400)
+        finally:
+            with s.db() as c:
+                for n in s.studio_read(c,'note','student_a'):
+                    if n.get('title')=='Material note':
+                        c.execute("DELETE FROM studio_items WHERE id=?",(n['id'],))
+
     def test_teacher_reading_voice_is_private_and_persistent(self):
         s=self.studio
         teacher=self.teacher()

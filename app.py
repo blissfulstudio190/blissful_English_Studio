@@ -2869,6 +2869,7 @@ def admin_lesson_note_draft():
                 draft=x.get('draft')
                 if not isinstance(draft,dict): return error('Invalid draft.',400)
                 data={k:studio_text(draft,k,n,required=False) for k,n in [('title',160),('text',8000),('hw_previous',4000),('hw_today',4000)]}
+                if 'teaching_materials' in draft: data['teaching_materials']=studio_text(draft,'teaching_materials',500,required=False)
                 data['rich']=clean_rich(draft.get('rich'))
                 payload=json.dumps(data,ensure_ascii=False)
                 if not latest or payload!=latest['payload']:
@@ -4129,9 +4130,10 @@ def save_historical_note(c,owner,name,x):
     text=studio_text(x,'text',8000,required=False)
     prev=studio_text(x,'hw_previous',4000,required=False)
     assigned=studio_text(x,'hw_today',4000,required=False)
-    if not (text or prev or assigned or x.get('attachment')): raise ValueError('Enter lesson content or homework.')
+    materials=studio_text(x,'teaching_materials',500,required=False) if 'teaching_materials' in x else (old or {}).get('teaching_materials','')
+    if not (text or prev or assigned or materials or x.get('attachment') or (old or {}).get('attachment')): raise ValueError('Enter lesson content or homework.')
     title=studio_text(x,'title',160,required=False) or default_lesson_note_title(name,d.isoformat())
-    payload={'booking':ident,'historical':True,'student_name':name,'lesson_date':d.isoformat(),'lesson_start':start,'title':title,'text':text,'rich':clean_rich(x.get('rich')),'attachment':studio_attachment(x) or (old or {}).get('attachment'),'hw_previous':prev,'hw_today':assigned}
+    payload={'booking':ident,'historical':True,'student_name':name,'lesson_date':d.isoformat(),'lesson_start':start,'title':title,'text':text,'rich':clean_rich(x.get('rich')),'attachment':studio_attachment(x) or (old or {}).get('attachment'),'hw_previous':prev,'hw_today':assigned,'teaching_materials':materials}
     ident_note=studio_save(c,'note',owner,payload,old['id'] if old else None)
     if 'teacher_private' in x:
         private=studio_text(x,'teacher_private',8000,required=False)
@@ -4490,7 +4492,7 @@ def studio_action():
                 ident=studio_text(x,'booking',100); b=c.execute("SELECT * FROM bookings WHERE id=? AND student_id=?",(ident,owner)).fetchone()
                 old=next((r for r in studio_read(c,'note',owner) if r['booking']==ident),None)
                 if not b or (b['status'] not in ('paid','demo') and not old): raise ValueError('Choose a valid lesson.')
-                note_id=studio_save(c,'note',owner,{'booking':ident,'title':studio_text(x,'title',160,required=False) or (old or {}).get('title') or default_lesson_note_title(target['name'], b['date']),'text':studio_text(x,'text',8000,required=False),'rich':clean_rich(x.get('rich')),'attachment':studio_attachment(x) or (old or {}).get('attachment'),'student_name':target['name'],'lesson_date':b['date'],'hw_previous':studio_text(x,'hw_previous',4000,required=False) if 'hw_previous' in x else (old or {}).get('hw_previous',''),'hw_today':studio_text(x,'hw_today',4000,required=False) if 'hw_today' in x else (old or {}).get('hw_today','')},old['id'] if old else None)
+                note_id=studio_save(c,'note',owner,{'booking':ident,'title':studio_text(x,'title',160,required=False) or (old or {}).get('title') or default_lesson_note_title(target['name'], b['date']),'text':studio_text(x,'text',8000,required=False),'rich':clean_rich(x.get('rich')),'attachment':studio_attachment(x) or (old or {}).get('attachment'),'student_name':target['name'],'lesson_date':b['date'],'hw_previous':studio_text(x,'hw_previous',4000,required=False) if 'hw_previous' in x else (old or {}).get('hw_previous',''),'hw_today':studio_text(x,'hw_today',4000,required=False) if 'hw_today' in x else (old or {}).get('hw_today',''),'teaching_materials':studio_text(x,'teaching_materials',500,required=False) if 'teaching_materials' in x else (old or {}).get('teaching_materials','')},old['id'] if old else None)
                 c.execute('DELETE FROM lesson_note_drafts WHERE owner=? AND booking=?',(owner,ident))
                 if not old: queue_content_notification(c,'lesson_note_notice',note_id,owner)
             elif act=='manual' and teacher:
