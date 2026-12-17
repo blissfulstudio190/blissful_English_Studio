@@ -2,6 +2,16 @@
 import hashlib
 
 
+def apply_correction_if_unchanged(c, owner, day, original, corrected, feedback):
+    """Apply the provider result only while the entry still contains the submitted text."""
+    result = c.execute(
+        """UPDATE private_diary SET corrected=?, feedback=?
+           WHERE owner=? AND day=? AND original=?""",
+        (corrected, feedback, owner, day, original),
+    )
+    return result.rowcount == 1
+
+
 def remember_correction(c, owner, day, original, corrected, feedback, saved_at):
     if not corrected:
         return
