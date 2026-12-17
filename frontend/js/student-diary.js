@@ -240,8 +240,7 @@
   const header=node('div','','month');
   const focus=b('집중 모드',()=>{
    const on=dialog.classList.toggle('writing-focus');
-   focus.textContent=on?'집중 모드 끝내기':'집중 모드';focus.title=focus.textContent;focus.dataset.studyIcon=on?'minimize':'maximize';
-   focus.setAttribute('aria-pressed',String(on));
+   paintStudyFocusButton(focus,on,'집중 모드','집중 모드 끝내기');
    if(on){
     switchVersion('original');card.music.pause();
     if(typeof suspendInlineStudy==='function')suspendInlineStudy();
@@ -250,7 +249,7 @@
    window.scrollTo(0,0);
   });
   const menu=journalMenu();
-  focus.setAttribute('aria-pressed','false');studyIcon(focus,'maximize');
+  paintStudyFocusButton(focus,false);
   header.append(node('h2',journalTitles.diary),menu,focus,b(returnLabel(),closePage));dialog.append(blessingTabs('diary',next=>leave(next)),header);
   const date=node('input');date.type='date';date.max=today;date.value=day;date.setAttribute('aria-label','일기 날짜');
   date.onchange=()=>{const chosen=date.value;if(chosen&&chosen!==day)leave(()=>editor(chosen)).then(ok=>{if(!ok&&current(e))date.value=day});else date.value=day};
