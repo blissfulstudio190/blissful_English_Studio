@@ -88,8 +88,8 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
  };
  const favorites=new Set(ids('favorites'));
  let recent=ids('recent');
- const categories={all:'All',kr:'K-Pop',us:'Pop',studio:'Studio',favorites:'Favorites',recent:'Recent',jazz:'Jazz',bossaNova:'Bossa Nova',classical:'Classical',happy:'Happy',calm:'Calm',rainy:'Rainy',acoustic:'Acoustic',worship:'Worship'};
- const genreQueries={jazz:'Jazz',bossaNova:'Bossa Nova'};
+ const categories={all:'All',kr:'K-Pop',us:'Pop',studio:'Studio',favorites:'Favorites',recent:'Recent',jazz:'Jazz',bossaNova:'Bossa Nova',lofi:'Lo-fi',classical:'Classical',happy:'Happy',calm:'Calm',rainy:'Rainy',acoustic:'Acoustic',worship:'Worship'};
+ const genreQueries={jazz:'Jazz',bossaNova:'Bossa Nova',lofi:'Lo-fi'};
  const filters=node('div','','music-filters'),volume=node('input'),level=node('output');
  const volumeRow=node('label','음악 음량','music-volume');
  let filter='all',suggested='';
