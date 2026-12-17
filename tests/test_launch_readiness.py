@@ -50,6 +50,51 @@ class LaunchReadiness(unittest.TestCase):
     def post(self, client, path, data):
         return client.post(path, json=data, headers={'X-Booking-Request':'1'})
 
+    def test_member_reminder_queries_do_not_grow_with_other_accounts(self):
+        from datetime import timedelta
+
+        studio = self.studio
+        current = studio.now()
+        tomorrow = (current.date() + timedelta(days=1)).isoformat()
+        with studio.db() as db:
+            db.execute('BEGIN')
+            for owner in ('inbox-a', 'inbox-b'):
+                db.execute("""INSERT INTO students(id,name,email,password_hash,created,verified)
+                              VALUES(?,?,?,'unused',?,1)""",
+                           (owner, owner, owner + '@example.test', current.timestamp()))
+
+            def booking(owner, ident):
+                db.execute("""INSERT INTO bookings(id,student_id,date,start,end,status,duration,created)
+                              VALUES(?,?,?,'13:00','13:50','paid',50,?)""",
+                           (ident, owner, tomorrow, current.timestamp()))
+
+            def member_events():
+                statements = []
+                db.set_trace_callback(statements.append)
+                try:
+                    events = studio.notification_events(db, current, 'inbox-a')
+                finally:
+                    db.set_trace_callback(None)
+                return events, sum(sql.lstrip().upper().startswith('SELECT') for sql in statements)
+
+            booking('inbox-a', 'my-booking')
+            booking('inbox-a', 'moved-booking')
+            db.execute("""INSERT INTO booking_events(booking_id,student_id,action,actor,created)
+                          VALUES('moved-booking','inbox-a','rescheduled','student',?)""", (current.timestamp(),))
+            before, first_count = member_events()
+            for n in range(40):
+                booking('inbox-b', 'other-' + str(n))
+            after, second_count = member_events()
+            self.assertEqual(before, after)
+            self.assertEqual(second_count, first_count)
+            keys = {event[0] for event in after}
+            self.assertIn('booking:my-booking', keys)
+            self.assertNotIn('booking:moved-booking', keys)
+            all_events = studio.notification_events(db, current)
+            self.assertEqual(set(after), {event for event in all_events if event[1] == 'inbox-a@example.test'})
+            self.assertIn('booking:other-39', {event[0] for event in all_events})
+            db.rollback()
+
     def test_teacher_notification_preferences_keep_opt_in_channels_independent(self):
         teacher,student=self.teacher(),self.member()
         path='/api/admin/question-notifications'
@@ -62,6 +107,9 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(response.status_code,200)
             self.assertEqual(response.get_json()['preferences'],updated)
             self.assertEqual(teacher.get(path).get_json()['preferences'],updated)
+            legacy = self.post(teacher, path, {'email': True, 'push': False})
+            self.assertEqual(legacy.get_json()['preferences'], dict(updated, question_email=True, question_push=False))
+            self.assertEqual(self.post(teacher, path, {'preferences': updated}).status_code, 200)
             # A student may not update teacher preferences.
             self.assertEqual(self.post(student,path,{'preferences':initial}).status_code,403)
             self.assertEqual(teacher.get(path).get_json()['preferences'],updated)

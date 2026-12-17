@@ -35,3 +35,9 @@ Goal: operate the existing tutoring website safely with the smallest necessary m
 The CLI, daily schedule and teacher download share the read-only SQLite snapshot implementation in `backup.py`. A scheduled snapshot has a 20-second budget and the CLI has 60 seconds. Both check free space, include committed WAL pages, verify the standalone database, and sync it before publication. Publication needs hard-link support in the private backup directory. A filename collision preserves the existing snapshot. The weekly drill still operates on a disposable copy. To roll back the implementation, revert this change and restart the service. Existing backup names and files need no conversion.
 
 At the PR baseline `085d2f1`, the maintenance suite ran 10 tests. It now runs 12, including committed versus uncommitted WAL data and publication collisions. The targeted launch checks for retained backups and restoration also passed on disposable databases.
+
+## Member inbox query baseline
+
+Run `python -m unittest discover -s tests -p test_launch_readiness.py -k reminder_queries`. The fixture compares two bookings for one member with the same two plus 40 recently created bookings for another member. SQLite trace callbacks counted 9 and 49 SELECTs at the prior revision, and 7 and 7 after scoping by owner and folding the reschedule lookup into the booking query. The test compares the actual event payloads with the dispatcher's output for the same member. The inbox skips the dispatch-only content pass and still checks content visibility when displaying each item.
+
+The two additive indexes cover booking-event history by booking and content notifications by owner and time. They are created through the existing schema initializer. Application rollback works with the indexes present. Old teacher clients can still update the two question settings without overwriting unrelated channels.

@@ -1,13 +1,12 @@
 """Existing member/teacher notification APIs registered with explicit app dependencies."""
 from datetime import datetime, timedelta
-import json
 import secrets
 import time
 
 from flask import jsonify, request
 from studio_notification_state import (
     TEACHER_CHANNELS, TEACHER_NOTICE_LABELS, TEACHER_PREF_KEYS, TEACHER_PUSH_OWNER,
-    WATCH_FIELDS, dismiss_notices, member_scope_keys, merge_member_preferences,
+    WATCH_FIELDS, dismiss_notices, mark_visible_notices, member_scope_keys, merge_member_preferences,
     persist_push_subscription, teacher_notice_prefs, teacher_question_email,
     valid_push_subscription,
 )
@@ -64,14 +63,23 @@ def register_notification_routes(app, *, db, auth, student, review_request, erro
         if not auth(): return error('선생님 로그인 후 이용해 주세요.',403)
         with db() as c:
             if request.method=='POST':
-                x=body(); values=x.get('preferences')
-                if values is None and all(type(x.get(k)) is bool for k in ('email','push')):
-                    values=dict(teacher_notice_prefs(c),question_email=x['email'],question_push=x['push'])
-                if not isinstance(values,dict) or any(type(values.get(k)) is not bool for k in TEACHER_PREF_KEYS): return error('알림 설정을 확인해 주세요.')
-                c.execute('BEGIN IMMEDIATE')
-                for kind in TEACHER_NOTICE_LABELS:
-                    c.execute('UPDATE teacher_notice_preferences SET email=?,push=?,web=? WHERE kind=?',(*(int(values[kind+'_'+ch]) for ch in TEACHER_CHANNELS),kind))
-                c.execute('UPDATE teacher_question_preferences SET email=?,push=? WHERE id=1',(int(values['question_email']),int(values['question_push'])))
+                x = body()
+                values = x.get('preferences')
+                if values is None and all(type(x.get(key)) is bool for key in ('email', 'push')):
+                    # Legacy clients edit only question delivery. Preserve every other setting.
+                    email, push = x['email'], x['push']
+                    c.execute('BEGIN IMMEDIATE')
+                    c.execute("UPDATE teacher_notice_preferences SET email=?,push=? WHERE kind='question'",
+                              (email, push))
+                else:
+                    if not isinstance(values, dict) or any(type(values.get(k)) is not bool for k in TEACHER_PREF_KEYS):
+                        return error('알림 설정을 확인해 주세요.')
+                    email, push = values['question_email'], values['question_push']
+                    c.execute('BEGIN IMMEDIATE')
+                    c.executemany('UPDATE teacher_notice_preferences SET email=?,push=?,web=? WHERE kind=?',
+                                  [(*(values[kind + '_' + ch] for ch in TEACHER_CHANNELS), kind)
+                                   for kind in TEACHER_NOTICE_LABELS])
+                c.execute('UPDATE teacher_question_preferences SET email=?,push=? WHERE id=1', (email, push))
                 c.commit()
             prefs=teacher_notice_prefs(c); email_configured=bool(teacher_question_email())
             return jsonify(preferences=prefs,email=prefs['question_email'],push=prefs['question_push'],emailConfigured=email_configured,emailReady=bool(email_configured and notification_ready()),pushReady=push_ready(),devices=c.execute('SELECT COUNT(*) FROM push_subscriptions WHERE student_id=?',(TEACHER_PUSH_OWNER,)).fetchone()[0])
@@ -95,7 +103,8 @@ def register_notification_routes(app, *, db, auth, student, review_request, erro
     def site_notification_center():
         if review_request(): return error('Unavailable in review mode.',403)
         with db() as c:
-            teacher=auth(); a=student(c)
+            teacher = auth()
+            a = None if teacher else student(c)
             if not teacher and (not a or a['guest_trial']): return error('Member sign-in required.',403)
             owner='__teacher__' if teacher else a['id']
             if request.method=='POST': c.execute('BEGIN IMMEDIATE')
@@ -104,36 +113,25 @@ def register_notification_routes(app, *, db, auth, student, review_request, erro
                 for key,email,subject,content in notification_events(c,now(),owner):
                     if email==a['email'] and not key.startswith('content:'):
                         c.execute('INSERT OR IGNORE INTO site_reminders VALUES(?,?,?,?,?)',(key,owner,subject,content,time.time()))
-            rows=site_notice_rows(c,teacher,owner)
-            if request.method=='POST':
-                x=body(); ids=x.get('ids'); read=x.get('read',True)
-                action=x.get('action')
-                if action in ('dismiss','dismiss_all'):
-                    if action=='dismiss' and (not isinstance(ids,list) or len(ids)>100 or not all(isinstance(i,str) for i in ids)):
-                        return error('Invalid notification IDs.')
-                    candidates=site_notice_rows(c,teacher,owner,limit=None)
-                    dismiss_notices(c,owner,candidates,None if action=='dismiss_all' else ids)
-                    c.commit()
-                    rows=site_notice_rows(c,teacher,owner)
-                    return jsonify(items=rows,unread=sum(not r['read'] for r in rows))
-                if action is not None: return error('Invalid notification action.')
-                if not isinstance(ids,list) or len(ids)>100 or not all(isinstance(i,str) for i in ids): return error('Invalid notification IDs.')
-                if type(read) is not bool: return error('Invalid read status.')
-                if not read and not teacher: return error('Teacher access required.',403)
-                wanted=set(ids)
-                for r in rows:
-                    if r['id'] not in wanted or r['read']==read: continue
-                    key=r['id']
-                    if key.startswith('qa:') or (not read and key.startswith('dm:')):
-                        kind='note_question' if key.startswith('qa:') else 'direct_message'
-                        row=c.execute("SELECT * FROM studio_items WHERE id=? AND kind=?",(key[3:],kind)).fetchone()
-                        if row:
-                            payload=json.loads(row['payload']); payload['teacher_read' if teacher else 'student_read']=read
-                            c.execute("UPDATE studio_items SET payload=? WHERE id=? AND kind=? AND owner=?",(json.dumps(payload,ensure_ascii=False),row['id'],kind,row['owner']))
-                    if not read:
-                        c.execute('DELETE FROM site_notification_reads WHERE owner=? AND event_key=?',(owner,key))
-                    elif not key.startswith('qa:'):
-                        c.execute('INSERT OR IGNORE INTO site_notification_reads VALUES(?,?)',(owner,key))
+            if request.method == 'POST':
+                x = body()
+                action = x.get('action')
+                ids = x.get('ids')
+                if action not in (None, 'dismiss', 'dismiss_all'):
+                    return error('Invalid notification action.')
+                if action != 'dismiss_all' and (not isinstance(ids, list) or len(ids) > 100
+                                                or not all(isinstance(i, str) for i in ids)):
+                    return error('Invalid notification IDs.')
+                if action:
+                    candidates = site_notice_rows(c, teacher, owner, limit=None)
+                    dismiss_notices(c, owner, candidates, None if action == 'dismiss_all' else ids)
+                else:
+                    read = x.get('read', True)
+                    if type(read) is not bool:
+                        return error('Invalid read status.')
+                    if not read and not teacher:
+                        return error('Teacher access required.', 403)
+                    mark_visible_notices(c, owner, teacher, site_notice_rows(c, teacher, owner), ids, read)
                 c.commit()
-                rows=site_notice_rows(c,teacher,owner)
-            return jsonify(items=rows,unread=sum(not r['read'] for r in rows))
+            rows = site_notice_rows(c, teacher, owner)
+            return jsonify(items=rows, unread=sum(not row['read'] for row in rows))

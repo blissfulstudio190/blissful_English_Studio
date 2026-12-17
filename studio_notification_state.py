@@ -1,5 +1,6 @@
 """Notification policy and account-scoped persistence, without Flask or providers."""
 import base64
+import json
 import os
 import re
 from urllib.parse import urlsplit
@@ -85,3 +86,22 @@ def dismiss_notices(c, owner, candidates, ids=None):
         "INSERT OR IGNORE INTO site_notification_dismissals(owner,event_key) VALUES(?,?)",
         ((owner, row["id"]) for row in candidates if wanted is None or row["id"] in wanted),
     )
+
+
+def mark_visible_notices(c, owner, teacher, rows, ids, read):
+    """Update read state only for rows projected for this account in the current transaction."""
+    wanted=set(ids)
+    for r in rows:
+        if r['id'] not in wanted or r['read']==read: continue
+        key=r['id']
+        if key.startswith('qa:') or (not read and key.startswith('dm:')):
+            kind='note_question' if key.startswith('qa:') else 'direct_message'
+            row = c.execute("SELECT id,owner,payload FROM studio_items WHERE id=? AND kind=? AND (? OR owner=?)",
+                            (key[3:], kind, teacher, owner)).fetchone()
+            if row:
+                payload=json.loads(row['payload']); payload['teacher_read' if teacher else 'student_read']=read
+                c.execute("UPDATE studio_items SET payload=? WHERE id=? AND kind=? AND owner=?",(json.dumps(payload,ensure_ascii=False),row['id'],kind,row['owner']))
+        if not read:
+            c.execute('DELETE FROM site_notification_reads WHERE owner=? AND event_key=?',(owner,key))
+        elif not key.startswith('qa:'):
+            c.execute('INSERT OR IGNORE INTO site_notification_reads VALUES(?,?)',(owner,key))

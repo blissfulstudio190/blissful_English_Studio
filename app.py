@@ -335,6 +335,7 @@ def init_schema(database):
     c.execute("CREATE TRIGGER IF NOT EXISTS clean_comment_likes AFTER DELETE ON board_comments BEGIN DELETE FROM board_comment_likes WHERE comment_id=OLD.id; END")
     c.execute("CREATE TRIGGER IF NOT EXISTS clean_student_comment_likes AFTER DELETE ON students BEGIN DELETE FROM board_comment_likes WHERE student_id=OLD.id; END")
     c.execute("CREATE TABLE IF NOT EXISTS booking_events(id INTEGER PRIMARY KEY AUTOINCREMENT,booking_id TEXT NOT NULL,student_id TEXT NOT NULL,action TEXT NOT NULL,actor TEXT NOT NULL,created REAL NOT NULL,old_date TEXT,old_start TEXT,old_end TEXT,new_date TEXT,new_start TEXT,new_end TEXT,duration INTEGER)")
+    c.execute('CREATE INDEX IF NOT EXISTS booking_events_booking ON booking_events(booking_id,id)')
     c.execute('CREATE INDEX IF NOT EXISTS booking_events_owner ON booking_events(student_id,created DESC)')
     c.execute('CREATE TABLE IF NOT EXISTS push_subscriptions(endpoint TEXT PRIMARY KEY,student_id TEXT NOT NULL,p256dh TEXT NOT NULL,auth_key TEXT NOT NULL,created REAL NOT NULL)')
     c.execute('CREATE TABLE IF NOT EXISTS teacher_question_preferences(id INTEGER PRIMARY KEY CHECK(id=1),email INTEGER NOT NULL DEFAULT 0,push INTEGER NOT NULL DEFAULT 0)')
@@ -370,6 +371,7 @@ def init_schema(database):
       END;
     """)
     c.execute("CREATE TABLE IF NOT EXISTS content_notification_events(event_key TEXT PRIMARY KEY,kind TEXT NOT NULL,student_id TEXT NOT NULL,object_id TEXT NOT NULL,created REAL NOT NULL)")
+    c.execute("CREATE INDEX IF NOT EXISTS content_notification_owner ON content_notification_events(student_id,created)")
     c.execute("CREATE INDEX IF NOT EXISTS content_notification_recent ON content_notification_events(created)")
     c.execute("CREATE TABLE IF NOT EXISTS site_notification_reads(owner TEXT NOT NULL,event_key TEXT NOT NULL,PRIMARY KEY(owner,event_key))")
     init_dismissals(c)
@@ -4383,17 +4385,27 @@ def content_notification_allowed(c,r):
         return payload.get('sender')=='teacher' and bool(c.execute("SELECT 1 FROM studio_items WHERE id=? AND kind='note' AND owner=?",(payload.get('note_id'),owner)).fetchone())
     return False
 
-def notification_events(c, current, only_owner=None):
+def notification_events(c, current, only_owner=None, *, include_content=True):
     stamp=current.timestamp(); candidates=[]
+    member_filter = ' AND id=:owner' if only_owner is not None else ''
+    owner_filter = ' AND student_id=:owner' if only_owner is not None else ''
+    params = dict(owner=only_owner, today=current.date().isoformat(),
+                  until=(current.date() + timedelta(days=90)).isoformat(),
+                  week_ago=(current.date() - timedelta(days=7)).isoformat(),
+                  yesterday=stamp - 86400, stamp=stamp)
     # Only confirmed, real bookings owned by a verified member with a real email.
-    users={r['id']:dict(r) for r in c.execute("SELECT id,email,watch_date,watch_start,watch_duration,watch_token,booking_reminder,renewal_reminder,admin_change_reminder,student_board_notice,beatitudes_notice,lesson_note_notice,lesson_reply_notice,slot_notice,comment_reply_notice,promotion_notice,payment_notice,refund_notice,review_available_notice,review_gift_notice,review_gift_select_notice,garden_growth_notice,material_notice,contact_reply_notice,direct_message_notice FROM students WHERE verified=1 AND email IS NOT NULL AND email<>'' AND (? IS NULL OR id=?)",(only_owner,only_owner)) if not r['id'].startswith('trialguest_') and r['id']!=REVIEW_ID and not r['email'].endswith('.invalid')}
+    users={r['id']:dict(r) for r in c.execute("SELECT id,email,watch_date,watch_start,watch_duration,watch_token,booking_reminder,renewal_reminder,admin_change_reminder,student_board_notice,beatitudes_notice,lesson_note_notice,lesson_reply_notice,slot_notice,comment_reply_notice,promotion_notice,payment_notice,refund_notice,review_available_notice,review_gift_notice,review_gift_select_notice,garden_growth_notice,material_notice,contact_reply_notice,direct_message_notice FROM students WHERE verified=1 AND email IS NOT NULL AND email<>''" + member_filter, params) if not r['id'].startswith('trialguest_') and r['id']!=REVIEW_ID and not r['email'].endswith('.invalid')}
     def add(key,owner,subject,content,preference=None):
         if owner in users and (not preference or users[owner][preference]): candidates.append((key,users[owner]['email'],subject,content))
-    for r in c.execute("SELECT id,student_id,date,start,end,duration,created FROM bookings WHERE status='paid' AND date>=? AND date<=?",(str(current.date()),str(current.date()+timedelta(days=90)))):
+    bookings = """SELECT id,student_id,date,start,end,duration,created,
+                         EXISTS (SELECT 1 FROM booking_events
+                                 WHERE booking_id=bookings.id AND action='rescheduled') AS moved
+                  FROM bookings WHERE status='paid' AND date BETWEEN :today AND :until"""
+    for r in c.execute(bookings + owner_filter, params):
         starts=datetime.fromisoformat(r['date']+'T'+r['start']).replace(tzinfo=KST); left=(starts-current).total_seconds()
         if left<=0: continue
         detail=f"{r['date']} {r['start']}–{r['end']}, {r['duration']}분"
-        if stamp-86400<=r['created']<=stamp and not c.execute("SELECT 1 FROM booking_events WHERE booking_id=? AND action='rescheduled'",(r['id'],)).fetchone(): add('booking:'+r['id'],r['student_id'],'예약이 완료됐어요!',detail+'\n예약 내역은 홈페이지에서 확인해 주세요.')
+        if stamp-86400<=r['created']<=stamp and not r['moved']: add('booking:'+r['id'],r['student_id'],'예약이 완료됐어요!',detail+'\n예약 내역은 홈페이지에서 확인해 주세요.')
         if 0<left<=86400: add('reminder:'+r['id']+':'+r['date']+':'+r['start'],r['student_id'],'수업이 곧 시작돼요!',detail+'\n예약하신 수업이 24시간 이내에 진행됩니다.','booking_reminder')
     # A saved exact slot is watched once per selection; it is never booked automatically.
     expire(c)
@@ -4405,7 +4417,7 @@ def notification_events(c, current, only_owner=None):
                 add('slotwatch:'+owner+':'+u['watch_token'],owner,'원하는 수업 시간에 예약할 수 있어요!',f'{d} {start} · {n}분. 선착순으로 예약 가능하며 자동 예약되지는 않습니다.','slot_notice')
         except (ValueError,TypeError): continue
     active=defaultdict(list)
-    for r in c.execute("SELECT id,student_id,duration,remaining,expires_at,created FROM pass_orders WHERE status='paid' AND remaining>0 AND (expires_at IS NULL OR expires_at>?)",(stamp,)):
+    for r in c.execute("SELECT id,student_id,duration,remaining,expires_at,created FROM pass_orders WHERE status='paid' AND remaining>0 AND (expires_at IS NULL OR expires_at>:stamp)" + owner_filter, params):
         active[r['student_id']].append(r)
         if r['expires_at'] is not None and 0<r['expires_at']-stamp<=7*86400:
             expiry=datetime.fromtimestamp(r['expires_at'],KST).strftime('%Y-%m-%d %H:%M')
@@ -4419,7 +4431,7 @@ def notification_events(c, current, only_owner=None):
     # One optional renewal reminder for the most recent completed lesson when
     # there are no usable paid credits and no future confirmed bookings.
     future=set(); latest={}
-    for r in c.execute("SELECT id,student_id,date,start,end FROM bookings WHERE status='paid' AND date>=? ORDER BY date DESC,end DESC,id DESC",(str(current.date()-timedelta(days=7)),)):
+    for r in c.execute("SELECT id,student_id,date,start,end FROM bookings WHERE status='paid' AND date>=:week_ago" + owner_filter + " ORDER BY date DESC,end DESC,id DESC", params):
         owner=r['student_id']
         if owner not in users or not users[owner]['renewal_reminder']: continue
         ends=datetime.fromisoformat(r['date']+'T'+r['end']).replace(tzinfo=KST)
@@ -4428,12 +4440,12 @@ def notification_events(c, current, only_owner=None):
     for owner,last in latest.items():
         if owner not in future and not active.get(owner):
             add('renewal:'+owner+':'+last,owner,'다시 영어로 이야기해요!','마지막 예약 수업이 끝났고 남은 수강권과 다음 예약이 없습니다. 원하시면 홈페이지에서 새 수강권을 확인해 주세요.','renewal_reminder')
-    for r in c.execute("SELECT e.* FROM booking_events e WHERE e.actor='admin' AND e.action IN ('cancelled','rescheduled') AND e.created>=? AND NOT EXISTS (SELECT 1 FROM booking_events newer WHERE newer.booking_id=e.booking_id AND newer.id>e.id)",(stamp-86400,)):
+    for r in c.execute("SELECT e.* FROM booking_events e WHERE e.actor='admin' AND e.action IN ('cancelled','rescheduled') AND e.created>=:yesterday AND NOT EXISTS (SELECT 1 FROM booking_events newer WHERE newer.booking_id=e.booking_id AND newer.id>e.id)" + owner_filter, params):
         title='강사가 예약을 취소했습니다' if r['action']=='cancelled' else '강사가 예약을 변경했습니다'
         detail=f"기존: {r['old_date']} {r['old_start']}"+(f" → 변경: {r['new_date']} {r['new_start']}" if r['action']=='rescheduled' else '')
         add('adminchange:'+str(r['id']),r['student_id'],title,detail,'admin_change_reminder')
     # Positive adjustments from studio_grant are recorded with the reward reason.
-    for r in c.execute("SELECT id,student_id FROM pass_adjustments WHERE reason='Referral reward' AND delta>0 AND created>=?",(stamp-86400,)):
+    for r in c.execute("SELECT id,student_id FROM pass_adjustments WHERE reason='Referral reward' AND delta>0 AND created>=:yesterday" + owner_filter, params):
         add('reward:'+r['id'],r['student_id'],'친구 추천 보상이 지급됐어요','추천해 주셔서 감사합니다. 수강권 내역에서 보상을 확인해 주세요.')
     # A stable per-booking event key shares the existing per-channel delivery log.
     # Do not notify for old lessons, already-reviewed lessons or cancelled/no-show bookings.
@@ -4442,7 +4454,10 @@ def notification_events(c, current, only_owner=None):
         for b,_ in available_review_bookings(c,owner,current,True):
             subject,content=CONTENT_NOTIFICATION_TEXT['review_available_notice']
             add(review_notice_key(owner,b['id']),owner,subject,content,'review_available_notice')
-    for r in c.execute('SELECT * FROM content_notification_events WHERE created>=? AND created<=? ORDER BY created,event_key',(stamp-86400,stamp)):
+    # The inbox projects content separately with its current visibility rules.
+    if not include_content:
+        return candidates
+    for r in c.execute('SELECT * FROM content_notification_events WHERE created BETWEEN :yesterday AND :stamp' + owner_filter + ' ORDER BY created,event_key', params):
         if r['kind'] in CONTENT_NOTIFICATION_TEXT and r['student_id'] in users and users[r['student_id']][r['kind']] and content_notification_allowed(c,r):
             subject,content=garden_notice_text(r['object_id']) if r['kind']=='garden_growth_notice' else CONTENT_NOTIFICATION_TEXT[r['kind']]
             add(r['event_key'],r['student_id'],subject,content,r['kind'])
@@ -6097,7 +6112,7 @@ register_notification_routes(
     throttled=lambda kind: throttled(kind), parse_date=parse_date, mins=mins, hours=hours,
     is_blocked=is_blocked, now=lambda: now(), KST=KST, push_ready=lambda: push_ready(),
     notification_ready=lambda: notification_ready(),
-    notification_events=lambda c, current, owner: notification_events(c,current,owner),
+    notification_events=lambda c, current, owner: notification_events(c, current, owner, include_content=False),
     site_notice_rows=lambda c, teacher, owner, limit=100: site_notice_rows(c,teacher,owner,limit),
 )
 
