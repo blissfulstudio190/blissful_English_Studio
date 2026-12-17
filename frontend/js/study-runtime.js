@@ -91,13 +91,14 @@ function syncCompactStudyDock(dock){
   state={fields:studyAudioFields(settings.parentElement),secondary:studySecondaryFields(dock),follow,followAnchor,compact:false,single:false};
   compactStudyFields.set(dock,state);
  }
- const mode=studyLayoutMode(dock),compact=mode!=='normal',single=mode==='focus'||shallowStudyMedia.matches;
+ const mode=studyLayoutMode(dock),compact=mode!=='normal',single=mode==='focus'||shallowStudyMedia.matches||(compact&&dock.classList.contains('document-reader-dock'));
+ const fields=studySettingsHost(settings);
  dock.classList.toggle('study-compact-dock',compact);
  dock.classList.toggle('study-single-row',single);
  syncStudyDisclosureMode(settings,mode);
- if(compact!==state.compact){state.compact=compact;moveStudyFields(state.fields,settings,compact)}
+ if(compact!==state.compact){state.compact=compact;moveStudyFields(state.fields,fields,compact)}
  if(single!==state.single){
-  state.single=single;moveStudyFields(state.secondary,settings,single);
+  state.single=single;moveStudyFields(state.secondary,fields,single);
   if(state.follow){
    if(single)dock.closest('#teacherReaderPage').querySelector('.reader-paper-tools').append(state.follow);
    else state.followAnchor.after(state.follow);
@@ -226,8 +227,23 @@ function refreshStudyDock(){
 function queueStudyDockRefresh(){if(!studyDockQueued){studyDockQueued=true;requestAnimationFrame(refreshStudyDock)}}
 function studyDockSettings(dock,host=dock.querySelector('.reader-dock-row,.reader-toolbar')||dock){
  let settings=dock.querySelector('.reader-dock-settings');
- if(!settings){settings=make('details','reader-dock-settings');settings.append(studyIcon(make('summary','','설정'),'settings','설정'));host.append(settings)}
+ if(!settings){
+  settings=make('details','reader-dock-settings');settings.append(studyIcon(make('summary','','재생 설정'),'chevron-down','재생 설정'));
+  if(dock.classList.contains('document-reader-dock'))settings.append(make('div','reader-settings-panel'));
+  host.append(settings);
+ }
  return settings;
+}
+function studySettingsHost(settings){return settings.querySelector(':scope > .reader-settings-panel')||settings}
+// Keep native inputs and listeners in place; each icon opens only its own field.
+function studySettingsField(host,field,kind,label,readValue){
+ const details=make('details','reader-setting-field'),summary=studyIcon(make('summary','',label),kind,label);
+ const value=make('span','reader-setting-value');if(readValue)summary.append(value);
+ details.append(summary,field);host.append(details);
+ function refresh(){if(readValue)value.textContent=readValue();}
+ field.addEventListener('input',refresh);field.addEventListener('change',refresh);refresh();
+ details.addEventListener('toggle',()=>{if(details.open)for(const sibling of host.querySelectorAll(':scope > .reader-setting-field[open]'))if(sibling!==details)sibling.open=false});
+ return {details,refresh};
 }
 function offerStudyDock(dock){
  if(!dock)return;
@@ -259,5 +275,5 @@ window.visualViewport?.addEventListener('resize',()=>{if(floatingMini)playbackDo
 function buildStudyDock(title,actions,speedLabel,settingsNodes,extras=[]){
  const dock=make('div','reader-control-dock'),row=make('div','reader-dock-row'),settings=make('details','reader-dock-settings'),name=make('span','reader-dock-title',title);
  dock.setAttribute('role','region');dock.setAttribute('aria-label',title+' playback controls');dock.dataset.studyTitle=title;
- settings.append(studyIcon(make('summary','','설정'),'settings','설정'),...settingsNodes);row.append(name,actions);if(speedLabel)row.append(speedLabel);row.append(settings);dock.append(row,...extras);return dock;
+ settings.append(studyIcon(make('summary','','재생 설정'),'chevron-down','재생 설정'),...settingsNodes);row.append(name,actions);if(speedLabel)row.append(speedLabel);row.append(settings);dock.append(row,...extras);return dock;
 }
