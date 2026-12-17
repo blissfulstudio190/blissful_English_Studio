@@ -430,20 +430,15 @@ def parse_date(s):
 def mins(s):
     if not isinstance(s,str) or not re.fullmatch(r'(?:[01]\d|2[0-3]):[0-5]\d',s): raise ValueError('Invalid time.')
     h,m=map(int,s.split(':')); return 60*h+m
-def hm(n): return f'{n//60:02}:{n%60:02}'
-from studio_schedule import WEEKLY_HOURS, hours, lesson_location, restricted_location, is_blocked
+from studio_schedule import WEEKLY_HOURS, available_slots, hm, hours, is_blocked, lesson_location, occupied_intervals, restricted_location
 def lesson_location_text(r):
     if r['lesson_mode']=='online': return '온라인 · Google Meet'
     return '서초 대면 수업' if r['lesson_location']=='bangbae' else '영등포 대면 수업' 
 def overlaps(c,d,a,b,exclude=""):
-    return c.execute("SELECT 1 FROM bookings WHERE date=? AND start<? AND end>? AND id<>? AND status IN ('pending','processing','paid','demo','blocked','review') LIMIT 1",(d,b,a,exclude)).fetchone() is not None
+    return occupied_intervals(c, d, a, b, exclude).fetchone() is not None
+
 def slots(c,d,n,exclude="",lead=5):
-    a,b=hours(d); out=[]
-    for t in range(a,b-n+1,30):
-        if is_blocked(d,t,t+n): continue
-        if datetime.fromisoformat(f'{d}T{hm(t)}:00').replace(tzinfo=KST)<now()+timedelta(hours=lead): continue
-        if not overlaps(c,str(d),hm(t),hm(t+n),exclude): out.append(hm(t))
-    return out
+    return available_slots(c, d, n, exclude, now() + timedelta(hours=lead))
 
 def body():
     x=request.get_json(silent=True)

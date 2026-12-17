@@ -98,3 +98,7 @@ The largest remaining Python function by cyclomatic complexity at this checkpoin
 The board and Beatitudes use the same account-scoped lookup for saved post IDs. With 100 synthetic saved posts containing 8,192 text bytes each, the old lookup returned 822,090 JSON payload bytes to Python. The new lookup returned 190 bytes of IDs. Saving either source still checks current visibility, the common 300-item cap and duplicate saves in one write transaction. An existing snapshot keeps its original text and attachment fields.
 
 Teacher threads and website notices now join questions directly to a note of the same owner. Website notices select neither question text nor the note body. Teacher threads retain the original 160-character preview. Five previously sliced lists now apply their existing limits in SQLite before decoding records. Run the launch-readiness tests matching `scrap_sources` and `lesson_question_projection` for the import, ownership, legacy key and retry contracts.
+
+## Availability reads
+
+`studio_schedule.py` now checks a day's candidate intervals against one SQLite result. The calendar, booking validation, manual booking and slot watches retain their original working hours, exclusions, lead times and blocked statuses. Availability is read from the caller's connection each time, including during a booking's write transaction. No cross-request availability cache is used. The 25-minute fixture went from 20 SELECTs to 1. Run the launch test matching `slots_use_one_day` for all supported durations and adjacent interval boundaries.

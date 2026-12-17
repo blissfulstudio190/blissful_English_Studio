@@ -50,6 +50,38 @@ class LaunchReadiness(unittest.TestCase):
     def post(self, client, path, data):
         return client.post(path, json=data, headers={'X-Booking-Request':'1'})
 
+    def test_slots_use_one_day_read_and_preserve_overlap_boundaries(self):
+        from datetime import date, datetime
+
+        s = self.studio
+        day = date(2027, 1, 4)
+        current = datetime(2027, 1, 4, 7, 0, tzinfo=s.KST)
+        statuses = ('pending', 'processing', 'paid', 'demo', 'blocked', 'review', 'failed', 'cancelled')
+        with s.db() as db, patch.object(s, 'now', return_value=current):
+            db.execute('BEGIN')
+            for i, status in enumerate(statuses):
+                db.execute("""INSERT INTO bookings(id,date,start,end,status) VALUES(?,?,?,?,?)""",
+                           ('slot-' + status, str(day), s.hm(720 + 30*i), s.hm(750 + 30*i), status))
+            for duration in sorted(s.VALID_DURATIONS):
+                for exclude in ('', 'slot-paid'):
+                    statements = []
+                    db.set_trace_callback(statements.append)
+                    try:
+                        times = s.slots(db, day, duration, exclude)
+                    finally:
+                        db.set_trace_callback(None)
+                    reads = [q for q in statements if q.lstrip().upper().startswith('SELECT')]
+                    self.assertEqual(len(reads), 1)
+                    start, end = s.hours(day)
+                    expected = [s.hm(t) for t in range(start, end - duration + 1, 30)
+                                if not s.is_blocked(day, t, t + duration)
+                                and not any('slot-' + status != exclude and t < 750 + 30*i and t + duration > 720 + 30*i
+                                            for i, status in enumerate(statuses[:6]))]
+                    self.assertEqual(times, expected)
+            self.assertNotIn('15:00', s.slots(db, day, 25, lead=9))
+            self.assertIn('16:00', s.slots(db, day, 25, lead=9))
+            db.rollback()
+
     def test_lesson_question_projection_preserves_owner_and_read_state(self):
         studio = self.studio
         note, foreign = 'projection-note', 'projection-foreign'
