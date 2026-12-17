@@ -258,6 +258,34 @@ class DiaryTests(unittest.TestCase):
             self.assertEqual(c.execute('SELECT uses FROM diary_ai_usage').fetchone()[0], 0)
             self.assertEqual(c.execute('SELECT uses FROM diary_ai_failed_calls').fetchone()[0], 1)
 
+    def test_late_correction_leaves_edited_entry_untouched(self):
+        original, edited = 'I has a book.', 'I read every morning.'
+        self.assertEqual(self.post(action='save', original=original).status_code, 200)
+
+        def edit_before_response(req, timeout):
+            self.assertEqual(json.loads(req.data)['input'], original)
+            other_tab = self.client.application.test_client()
+            saved = other_tab.post('/api/student/diary', headers={'X-Test-Member': 'alice'},
+                                   json={'action': 'save', 'original': edited})
+            self.assertEqual(saved.status_code, 200)
+            text = json.dumps({'corrected': 'I have a book.', 'feedback': 'Use have.'})
+            result = {'status': 'completed', 'output': [
+                {'type': 'message', 'content': [{'type': 'output_text', 'text': text}]}
+            ]}
+            return BytesIO(json.dumps(result).encode())
+
+        with patch.dict(os.environ, {'DIARY_AI_APPROVED': '1', 'OPENAI_API_KEY': 'fixture'}), \
+                patch('studio_diary.urlopen', side_effect=edit_before_response) as send:
+            response = self.post(action='correct', consent=True)
+        send.assert_called_once()
+        self.assertEqual(response.status_code, 409)
+        item, = self.get().json['items']
+        self.assertEqual((item['original'], item['corrected'], item['feedback']), (edited, '', ''))
+        with self.db() as c:
+            self.assertEqual(c.execute('SELECT COUNT(*) FROM diary_correction_requests').fetchone()[0], 0)
+            self.assertEqual(c.execute('SELECT COUNT(*) FROM diary_correction_cache').fetchone()[0], 0)
+            self.assertEqual(c.execute("SELECT uses FROM diary_ai_usage WHERE owner='alice'").fetchone()[0], 1)
+
     def test_private_and_delete(self):
         self.assertEqual(self.client.get('/api/student/diary').status_code,403)
         self.assertEqual(self.post(action='save',original='My private text').status_code,200)

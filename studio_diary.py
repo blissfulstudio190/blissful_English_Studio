@@ -18,7 +18,9 @@ from studio_diary_images import image_from_payload, image_position
 from studio_diary_community import diary_display_names, visible_post, register_diary_community
 from studio_diary_comments import register_diary_comments
 from studio_diary_topics import register_diary_topics, topic_for
-from studio_diary_correction_store import remember_correction, find_correction, correction_usage
+from studio_diary_correction_store import (
+    apply_correction_if_unchanged, correction_usage, find_correction, remember_correction,
+)
 from studio_diary_recordings import register_diary_recordings
 from studio_diary_schema import ensure_diary_schema as schema
 # Compatibility export for existing application callers.
@@ -367,8 +369,7 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
                                  (owner, day, token))
             if not released.rowcount:
                 return reply(409, error='일기가 변경되었습니다. 다시 시도해 주세요.')
-            result=c.execute('UPDATE private_diary SET corrected=?,feedback=? WHERE owner=? AND day=? AND original=?',(corrected,feedback,owner,day,original))
-            if result.rowcount!=1:
+            if not apply_correction_if_unchanged(c, owner, day, original, corrected, feedback):
                 c.commit()
                 return reply(409,error='일기가 변경되었습니다. 다시 시도해 주세요.')
             remember_correction(c,owner,day,original,corrected,feedback,now().isoformat())
