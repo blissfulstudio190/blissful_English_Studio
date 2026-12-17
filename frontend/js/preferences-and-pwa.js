@@ -7,7 +7,7 @@ function renderNotificationSettings(){const card=$('#notificationCard'),allowed=
 function isStudioNativeApp(){return /\bBlissfulStudioApp\//.test(navigator.userAgent||'')}
 // The browser capability check is shared by member and teacher push settings.
 function pushBrowserIssue(){
- if(isStudioNativeApp())return '앱 푸시 알림은 준비 중입니다. 웹사이트 알림 또는 이메일을 이용해 주세요.';
+ if(isStudioNativeApp())return config.nativePushEnabled?'앱 설정에서 수업·숙제 알림을 연결해 주세요.':'앱 푸시 알림은 준비 중입니다. 웹사이트 알림 또는 이메일을 이용해 주세요.';
  if(!window.isSecureContext)return '보안 연결(HTTPS)에서 휴대폰 알림을 이용해 주세요.';
  if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window))return '이 브라우저는 휴대폰 알림을 지원하지 않습니다. 아이폰은 홈 화면에 추가한 앱에서 이용해 주세요.';
  return '';
@@ -42,6 +42,7 @@ function syncMobileNav(){
  const installed=isStudioNativeApp()||window.matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
  $('#installApp').hidden=!!admin||!!config.review||!!publicPage?.review||installed||!!student?.guest_trial;
  if($('#installApp').hidden)$('#installHint').classList.add('hidden');
+ window.StudioNativeBridge?.sync();
 }
 $('#mobileNav').addEventListener('click',e=>{const b=e.target.closest('button[data-mobile]');if(!b||b.hidden)return;const key=b.dataset.mobile;if(!student&&['book','lesson','notes','profile'].includes(key)){view('loginPage');if(!publicPage)guestPassNotice();return;}switch(key){case 'home':view('account');break;case 'about':view('about');break;case 'book':$('#bookNav').click();break;case 'lesson':view('myLessons');break;case 'notes':view('myLessons');$('#vocabTab').click();break;case 'profile':openProfile();break;case 'login':view('loginPage');break;}});
 window.addEventListener('appinstalled',()=>{$('#installApp').hidden=true;$('#installHint').classList.add('hidden')});

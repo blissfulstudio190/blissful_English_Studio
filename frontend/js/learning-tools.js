@@ -230,11 +230,12 @@ function createSelectableSpeech(opts,voice,speed,volume,status){
   return result?.data||requestTimedAzureAudio(part.text,selectedVoice.slice(6));
  }
  function attachAzureClip(data,part,token){
-  url=URL.createObjectURL(data.blob);media=new Audio(url);words=data.words;partStart=part.start;last=-1;
+  media=opts.nativeReader?window.StudioNativeBridge?.createAudio(data.blob,playbackOwner):null;if(!media){url=URL.createObjectURL(data.blob);media=new Audio(url)}words=data.words;partStart=part.start;last=-1;
   media.playbackRate=Number(speed.value);media.volume=Number(volume.value)/100;const clip=media;
   const current=()=>clip===media&&token===generation;
   const progress=()=>{if(current())opts.onProgress?.(clip.currentTime,clip.duration)};
-  media.onplaying=()=>{if(current()){beginTick();prefetchNext(token,clip)}};
+  media.onplaying=()=>{if(current()){if(clip.native&&state==='paused')setState('playing');beginTick();prefetchNext(token,clip)}};
+  if(clip.native)media.onpause=()=>{if(current()&&state==='playing'){sync();cancelFrame();setState('paused')}};
   media.onloadedmetadata=()=>{if(!current())return;if(seekOffset!==null){const target=seekOffset;seekOffset=null;moveAzure((target.fromEnd?clip.duration:0)+target.delta)}progress()};
   media.ontimeupdate=()=>{if(current()){sync();progress();prefetchNext(token,clip)}};
   media.onseeked=()=>{if(current()){sync();progress()}};
