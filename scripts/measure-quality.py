@@ -34,15 +34,7 @@ def previous_sources(ref):
             if name.endswith('.py') and not name.startswith('test_')}
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--compare-ref', help='also report new or edited function CC against this Git revision')
-    args = parser.parse_args()
-    prior = previous_sources(args.compare_ref) if args.compare_ref else {}
-    reference = json.loads((ROOT / 'docs/quality/mi-baseline.json').read_text())
-    if sys.version_info[:2] != (3, 12) or radon.__version__ != reference['radon']:
-        raise SystemExit('Use Python 3.12 and radon==6.0.1 to reproduce the maintenance baseline.')
-    baseline = reference['modules']
+def measure_modules(prior):
     current = {}
     hotspots = []
     changes = []
@@ -53,14 +45,17 @@ def main():
         current[path.name] = mi_visit(source, True)
         blocks = dict(functions(ast.parse(source)))
         hotspots.extend((cc, path.name, line, name) for name,(cc,line,_) in blocks.items())
-        if args.compare_ref and source != prior.get(path.name):
+        if prior is not None and source != prior.get(path.name):
             old = dict(functions(ast.parse(prior.get(path.name,''))))
             for name, (cc, _, signature) in blocks.items():
                 previous = old.get(name)
                 if previous is None or previous[2] != signature:
                     changes.append((f'{path.name} / {name}', previous[0] if previous else None, cc))
+    return current, hotspots, changes
+
+
+def report_module_scores(baseline, current):
     floor, score = mean(baseline.values()), mean(current.values())
-    print(f"Reference `{reference['revision']}`\n")
     print('| Production module | Reference MI | Current MI | Change |')
     print('| --- | ---: | ---: | ---: |')
     for name in sorted(baseline.keys() | current.keys()):
@@ -70,6 +65,24 @@ def main():
         new = '—' if after is None else f'{after:.2f}'
         print(f'| `{name}` | {old} | {new} | {delta} |')
     print(f'| **Mean** | **{floor:.6f}** | **{score:.6f}** | **{score - floor:+.6f}** |')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--compare-ref', help='also report new or edited function CC against this Git revision')
+    args = parser.parse_args()
+    prior = previous_sources(args.compare_ref) if args.compare_ref else None
+    reference = json.loads((ROOT / 'docs/quality/mi-baseline.json').read_text())
+    if sys.version_info[:2] != (3, 12) or radon.__version__ != reference['radon']:
+        raise SystemExit('Use Python 3.12 and radon==6.0.1 to reproduce the maintenance baseline.')
+    baseline = reference['modules']
+    # Keep the recorded starting mean fixed even if a later edit changes the manifest.
+    floor = 46.20173653377776
+    if mean(baseline.values()) != floor:
+        raise SystemExit('The baseline manifest no longer matches the original mean at 085d2f1.')
+    current, hotspots, changes = measure_modules(prior)
+    print(f"Reference `{reference['revision']}`\n")
+    report_module_scores(baseline, current)
     print('\nHighest cyclomatic complexities, including methods and nested functions\n')
     for cc, module, line, name in sorted(hotspots, reverse=True)[:10]:
         print(f'- `{module}:{line}` {name} ({cc})')
@@ -79,7 +92,7 @@ def main():
         print('| --- | ---: | ---: | ---: |')
         for name, old, cc in changes:
             print(f"| `{name}` | {old if old is not None else 'new'} | {cc} | {20 if old is not None else 15} |")
-    if score < floor:
+    if mean(current.values()) < floor:
         raise SystemExit('The repository mean MI fell below the original unrounded mean.')
 
 

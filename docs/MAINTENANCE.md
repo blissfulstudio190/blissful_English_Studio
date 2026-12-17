@@ -93,7 +93,7 @@ print(len(scores), mean(scores.values()), median(scores.values()), scores["app.p
 print(sum(c <= 10 for c in blocks), len(blocks))
 ```
 
-The Maintenance contracts workflow enforces the unrounded mean from `085d2f1` and prints each module's MI alongside its original value. The baseline file records the immutable revision, tooling, and its 30 module scores. All current top-level production Python files participate, including new modules. At the quality-gate checkpoint the original 30 modules alone averaged 46.212667. Running the guard against the 32 files at `248a81f` failed at 45.128290 as expected.
+The Maintenance contracts workflow enforces the unrounded mean from `085d2f1` and prints each module's MI alongside its original value. The baseline file records the immutable revision, tooling, and its 30 module scores. The check also verifies that their mean still equals the original floor before scoring the checkout. All current top-level production Python files participate, including new modules. At the quality-gate checkpoint the original 30 modules alone averaged 46.212667. Running the guard against the 32 files at `248a81f` failed at 45.128290 as expected.
 
 Use `python scripts/measure-quality.py --compare-ref 248a81f` to reproduce the function comparisons. Modules added or removed are labeled in the MI table. The optional CC comparison includes methods and nested functions, pairs definitions by name and compares syntax trees to exclude formatting changes. Aim for CC at most 15 on new functions and 20 on edits. A legacy hotspot can improve incrementally with focused regression coverage. Review the actual code and measured behavior whenever the file population changes. The 88/100 aspiration remains open.
 
