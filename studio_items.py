@@ -8,7 +8,7 @@ import secrets
 import time
 
 
-def studio_read(c, kind=None, owner=None, *, exclude_kinds=(), limit=None):
+def studio_read(c, kind=None, owner=None, *, exclude_kinds=(), limit=None, payload_match=None):
     clauses = []
     params = []
     if kind is not None:
@@ -20,6 +20,9 @@ def studio_read(c, kind=None, owner=None, *, exclude_kinds=(), limit=None):
     if exclude_kinds:
         clauses.append('kind NOT IN (' + ','.join('?' for _ in exclude_kinds) + ')')
         params.extend(exclude_kinds)
+    if payload_match is not None:
+        clauses.append('json_extract(payload,?)=?')
+        params.extend(payload_match)
     query = 'SELECT id,kind,owner,payload,created FROM studio_items'
     if clauses:
         query += ' WHERE ' + ' AND '.join(clauses)

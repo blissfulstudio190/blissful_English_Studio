@@ -6,8 +6,11 @@ import studio_accounting as accounting
 from studio_board import attach_daily_sources, attach_discussion, comments_for_posts, saved_post_ids, scrap_snapshot, thanks_for_posts
 from studio_accounting_routes import register_accounting_routes
 from studio_items import studio_attachment, studio_read, studio_save, studio_text
-from studio_lesson_notes import (attach_note_metadata, lesson_question_rows, register_lesson_note_draft_routes,
-                                save_booked_note, save_historical_note, save_private_note, teacher_note_allowed)
+from studio_lesson_notes import (
+    LessonSourceMissing, attach_note_metadata, lesson_question_rows, register_lesson_note_draft_routes,
+    save_booked_note, save_historical_note, save_private_note, save_student_note_changes, saved_note,
+    teacher_note_allowed,
+)
 from studio_reading_preferences import teacher_reading_voice, register_reading_preference_routes
 from studio_reader_routes import register_reader_library_routes
 from studio_notification_routes import register_notification_routes
@@ -3606,7 +3609,7 @@ def note_conversation():
             if not target: return error('Lesson note not found.',404)
             n=dict(json.loads(row['payload']),id=ident,owner=owner)
             attach_note_metadata(c, [n])
-            messages=[m for m in studio_read(c,'note_question',owner) if m.get('note_id')==ident]
+            messages=studio_read(c, 'note_question', owner, payload_match=('$.note_id', ident))
             if request.method=='POST':
                 action=x.get('action')
                 if action=='read':
@@ -3975,30 +3978,10 @@ def studio_action():
                 if a['guest_trial'] or review_request(): return error('Member sign-in required.',403)
                 ident=studio_text(x,'id',100)
                 c.execute("DELETE FROM studio_items WHERE id=? AND owner=? AND kind='scrap'",(ident,owner))
-            elif act=='student_lesson_note_edit' and not teacher:
-                if a['guest_trial'] or review_request() or session.get('review_scope'): return error('Member sign-in required.',403)
-                note_id=studio_text(x,'note_id',100)
-                if not c.execute("SELECT 1 FROM studio_items WHERE id=? AND kind='note' AND owner=?",(note_id,owner)).fetchone(): return error('Lesson note not found.',404)
-                text=studio_text(x,'text',8000,required=False)
-                previous=studio_text(x,'hw_previous',4000,required=False)
-                assigned=studio_text(x,'hw_today',4000,required=False)
-                if not (text or previous or assigned): return error('편집할 수업 내용 또는 숙제를 입력해 주세요.')
-                old=next((r for r in studio_read(c,'student_lesson_note_edit',owner) if r.get('note_id')==note_id),None)
-                studio_save(c,'student_lesson_note_edit',owner,{'note_id':note_id,'text':text,'hw_previous':previous,'hw_today':assigned,'updated':time.time()},old['id'] if old else None)
-            elif act=='lesson_annotation' and not teacher:
-                if a['guest_trial'] or review_request(): return error('Member sign-in required.',403)
-                note_id=studio_text(x,'note_id',100)
-                if not c.execute("SELECT 1 FROM studio_items WHERE id=? AND kind IN ('note','lesson_material') AND owner=?",(note_id,owner)).fetchone(): return error('Lesson note or material not found.',404)
-                revision=studio_text(x,'revision',64)
-                marks=x.get('marks')
-                if not isinstance(marks,list) or len(marks)>200: raise ValueError('Invalid annotations.')
-                clean=[]
-                for m in marks:
-                    if not isinstance(m,dict) or type(m.get('start')) is not int or type(m.get('end')) is not int or not 0<=m['start']<m['end']<=100000 or m.get('type') not in ('highlight','underline'): raise ValueError('Invalid annotation.')
-                    clean.append({'start':m['start'],'end':m['end'],'type':m['type']})
-                old=next((r for r in studio_read(c,'lesson_annotation',owner) if r.get('note_id')==note_id),None)
-                if clean: studio_save(c,'lesson_annotation',owner,{'note_id':note_id,'revision':revision,'marks':clean},old['id'] if old else None)
-                elif old: c.execute("DELETE FROM studio_items WHERE id=? AND owner=? AND kind='lesson_annotation'",(old['id'],owner))
+            elif act in ('student_lesson_note_edit', 'lesson_annotation') and not teacher:
+                if a['guest_trial'] or review_request() or (act == 'student_lesson_note_edit' and session.get('review_scope')):
+                    return error('Member sign-in required.',403)
+                save_student_note_changes(c, owner, act, x)
             elif act=='vocab_add' and not teacher:
                 payload={'expression':studio_text(x,'expression',200),'meaning':studio_text(x,'meaning',1000,required=False)}
                 existing=studio_read(c,'vocab',owner)
@@ -4104,6 +4087,8 @@ def studio_action():
             else: return error('Not permitted.',403)
             c.commit()
         return jsonify(ok=True)
+    except LessonSourceMissing as exc:
+        return error(str(exc), 404)
     except (ValueError,TypeError,KeyError) as e: return error(str(e))
 
 
@@ -4814,7 +4799,7 @@ def learning_materials():
                 lesson_date=''; lesson_start=''
                 if lesson_id:
                     b=c.execute("SELECT date,start FROM bookings WHERE id=? AND student_id=? AND status IN ('paid','demo','no_show','cancelled')",(lesson_id,owner)).fetchone()
-                    historical=next((r for r in studio_read(c,'note',owner) if r.get('historical') is True and r.get('booking')==lesson_id),None) if not b else None
+                    historical=saved_note(c, owner, lesson_id, historical=True) if not b else None
                     if b: lesson_date,lesson_start=b['date'],b['start']
                     elif historical: lesson_date,lesson_start=historical.get('lesson_date',''),historical.get('lesson_start','')
                     elif old and old.get('lesson_id')==lesson_id: lesson_date,lesson_start=old.get('lesson_date',''),old.get('lesson_start','')
@@ -4829,8 +4814,8 @@ def learning_materials():
                 row=c.execute("SELECT * FROM studio_items WHERE kind='lesson_material' AND owner=? AND id=?",(owner,ident)).fetchone()
                 if not row: return error('Material not found.',404)
                 item=dict(json.loads(row['payload']),id=row['id'],kind=row['kind'],owner=row['owner'],created=row['created'])
-                notes=[r for r in studio_read(c,'vocab',owner) if r.get('material_id')==ident]
-                annotations=[] if teacher else [r for r in studio_read(c,'lesson_annotation',owner) if r.get('note_id')==ident]
+                notes=studio_read(c, 'vocab', owner, payload_match=('$.material_id', ident))
+                annotations=[] if teacher else studio_read(c, 'lesson_annotation', owner, payload_match=('$.note_id', ident))
                 return jsonify(item=item,student_notes=notes,annotations=annotations)
             query=request.args.get('q','').strip()[:200]
             target=request.args.get('target','')[:100]

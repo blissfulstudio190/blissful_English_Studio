@@ -439,6 +439,60 @@ class LaunchReadiness(unittest.TestCase):
                 db.execute("DELETE FROM studio_items WHERE id LIKE 'batch-meta-%'")
                 db.execute('DELETE FROM bookings WHERE id=?', (prefix+'booking',))
 
+    def test_student_note_changes_and_material_reads_are_scoped(self):
+        studio, owner = self.studio, 'student_a'
+        member, other = self.member(), self.member('student_b')
+        path = '/api/studio/action'
+        note, material, second = ('scoped-edit-note','scoped-edit-material','scoped-edit-second')
+        annot = dict(action='lesson_annotation', note_id=material, revision='edition-1',
+                     marks=[dict(start=0,end=8,type='highlight',unused='field')])
+        edit = dict(action='student_lesson_note_edit', note_id=note, text='My edits', hw_today='My homework')
+        try:
+            with studio.db() as db:
+                for ident, kind in ((note,'note'), (material,'lesson_material'), (second,'lesson_material')):
+                    studio.studio_save(db, kind, owner, dict(text='Original', title='Fixture'), ident)
+                for i in range(25):
+                    source = material if i == 0 else second
+                    studio.studio_save(db, 'vocab', owner, dict(expression='word', material_id=source), 'scoped-edit-v'+str(i))
+                    if i:
+                        studio.studio_save(db, 'lesson_annotation', owner, dict(note_id=second), 'scoped-edit-a'+str(i))
+            self.assertEqual(self.post(other,path,dict(annot,owner=owner)).status_code,404)
+            self.assertEqual(self.post(other,path,dict(edit,owner=owner)).status_code,404)
+            self.assertEqual(self.post(self.teacher(),path,dict(annot,owner=owner)).status_code,403)
+            self.assertEqual(self.post(member,path,dict(edit,note_id=material)).status_code,404)
+            self.assertEqual(self.post(member,path,edit).status_code,200)
+            self.assertEqual(self.post(member,path,dict(edit,text='Revision')).status_code,200)
+            self.assertEqual(self.post(member,path,annot).status_code,200)
+            self.assertEqual(self.post(member,path,dict(annot,marks=[dict(start=False,end=1,type='underline')])).status_code,400)
+            original = studio.studio_read
+            decoded = {}
+            def counted(db, kind=None, *args, **kwargs):
+                rows = original(db, kind, *args, **kwargs)
+                decoded[kind] = len(rows)
+                return rows
+            url = '/api/studio/materials?id=' + material
+            with patch.object(studio, 'studio_read', counted):
+                response = member.get(url)
+            self.assertEqual(response.status_code,200)
+            self.assertEqual([r['id'] for r in response.json['student_notes']], ['scoped-edit-v0'])
+            annotation, = response.json['annotations']
+            self.assertEqual(annotation['marks'], [dict(start=0,end=8,type='highlight')])
+            self.assertEqual(self.teacher().get(url+'&owner='+owner).json['annotations'], [])
+            self.assertEqual(other.get(url).status_code,404)
+            self.assertEqual(self.post(member,path,dict(annot,marks=[])).status_code,200)
+            with studio.db() as db:
+                edits = [r for r in original(db,'student_lesson_note_edit',owner) if r.get('note_id') == note]
+                self.assertEqual([(r['text'],r['hw_today']) for r in edits], [('Revision','My homework')])
+                self.assertFalse(db.execute('SELECT 1 FROM studio_items WHERE id=?',(annotation['id'],)).fetchone())
+                self.assertEqual(db.execute("SELECT json_extract(payload,'$.text') FROM studio_items WHERE id=?",
+                                            (note,)).fetchone()[0], 'Original')
+            self.assertEqual({k:decoded[k] for k in ('vocab','lesson_annotation')}, {'vocab':1,'lesson_annotation':1})
+        finally:
+            with studio.db() as db:
+                db.execute("DELETE FROM studio_items WHERE owner=? AND (id LIKE 'scoped-edit-%' OR "
+                           "(kind IN ('student_lesson_note_edit','lesson_annotation') AND json_extract(payload,'$.note_id') IN (?,?)))",
+                           (owner,note,material))
+
     def test_booked_note_update_preserves_attachment_and_owner(self):
         studio = self.studio
         teacher, member = self.teacher(), self.member()
