@@ -51,7 +51,7 @@ test('pause, resume and stale callbacks preserve playback state', () => {
 
 // Read the actual shared source helper in isolation, with no DOM or speech provider.
 const studySource = readFileSync(new URL('../frontend/js/study-source.js', import.meta.url), 'utf8');
-const study = vm.runInNewContext(source+'\n'+studySource+'\n;({documentShadowRanges,visiblePartOffset,englishChunks,studyWordAt,pdfSelectionBands,pdfReaderSpeechPlan,pdfNotePlacement,studyClearReadingBand})', {setInterval,clearInterval});
+const study = vm.runInNewContext(source+'\n'+studySource+'\n;({documentShadowRanges,visiblePartOffset,englishChunks,studyWordAt,pdfSelectionBands,pdfReaderSpeechPlan,pdfNotePlacement,studyClearReadingBand,studyReadingScrollDelta})', {setInterval,clearInterval});
 test('document shadowing preserves repeated sentences and their original offsets', () => {
   const text = '😀 First sentence.  First sentence.\n한글 안내\nSecond sentence.';
   const parts = Array.from(study.documentShadowRanges(text),p=>[p.text,p.start]);
@@ -179,4 +179,21 @@ test('reading bands avoid the player overlay without changing scroll policy', ()
  const beside=studyClearReadingBand(bounds,word,[{...player,left:200}],{min:0,max:500});
  assert.equal(beside.top,0);assert.equal(beside.bottom,250);
  assert.equal(studyClearReadingBand(bounds,word,[{...player,top:0,bottom:250}]),null);
+});
+
+test('reading scroll deltas keep the complete word clear without moving already visible content',()=>{
+ const {studyReadingScrollDelta:delta}=study;
+ const bounds={left:0,right:320,top:0,bottom:250},range={min:-500,max:500};
+ const word={left:20,right:100,top:100,bottom:116,width:80,height:16};
+ assert.deepEqual({...delta(bounds,word,[],range,range)},{dx:0,dy:0});
+ const player={left:0,right:320,top:90,bottom:240};
+ const tall={...word,top:110,bottom:180,height:70};
+ const moved=delta(bounds,tall,[player],range,range);
+ assert.ok(tall.top-moved.dy>=bounds.top);
+ assert.ok(tall.bottom-moved.dy<=player.top);
+ const zoomed={...word,left:340,right:420};
+ const shifted=delta(bounds,zoomed,[player],range,range);
+ assert.ok(zoomed.right-shifted.dx<=bounds.right);
+ assert.ok(zoomed.bottom-shifted.dy<=player.top);
+ assert.deepEqual({...delta(bounds,word,[{...player,top:0,bottom:250}],range,range)},{dx:0,dy:0});
 });

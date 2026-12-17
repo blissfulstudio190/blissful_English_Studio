@@ -83,17 +83,37 @@ function studyReadingOverlays(element){
  }
  return overlays;
 }
+function studyScrollRange(position,extent,viewport){
+ return {min:-position,max:Math.max(0,extent-viewport-position)};
+}
+function studyReadingScrollDelta(bounds,rect,overlays,vertical,horizontal,{margin=12,force=false}={}){
+ const width=bounds.right-bounds.left;
+ const clamp=(value,range)=>Math.max(range.min,Math.min(range.max,value));
+ let dx=0;
+ if(rect.left<bounds.left||rect.right>bounds.right){
+  const desired=rect.left-bounds.left-width*.2;
+  dx=clamp(desired,horizontal);
+  const fitting={min:Math.max(horizontal.min,rect.right-bounds.right),max:Math.min(horizontal.max,rect.left-bounds.left)};
+  if(fitting.min<=fitting.max)dx=clamp(dx,fitting);
+ }
+ // Test overlays at the word's destination rather than its offscreen position.
+ const projected={...rect,left:rect.left-dx,right:rect.right-dx};
+ const band=studyClearReadingBand(bounds,projected,overlays,vertical);
+ if(!band)return {dx:0,dy:0};
+ const height=band.bottom-band.top,edge=Math.min(margin,height/6);
+ if(!force&&rect.top>=band.top+edge&&rect.bottom<=band.bottom-edge)return {dx,dy:0};
+ const dy=clamp(rect.top-band.top-height*.28,{min:Math.max(vertical.min,rect.bottom-band.bottom),max:Math.min(vertical.max,rect.top-band.top)});
+ return {dx,dy};
+}
 function studyScrollTarget(target,pane=null,{margin=12,force=false}={}){
  const element=studyFollowElement(target);if(!element?.isConnected)return false;
  pane=pane||studyFollowPane(element);
- const rect=target.getBoundingClientRect(),bounds=studyReadingBounds(pane,element);
+ const bounds=studyReadingBounds(pane,element),first=target.nodeType===1?null:target.getClientRects?.()?.[0];
+ const {top,bottom,left,right,width,height}=first||target.getBoundingClientRect(),rect={top,bottom,left,right,width,height};
  if(!rect.width||!rect.height||bounds.bottom<=bounds.top||bounds.right<=bounds.left)return false;
- const band=studyClearReadingBand(bounds,rect,studyReadingOverlays(element),{min:-pane.scrollTop,max:Math.max(0,pane.scrollHeight-pane.clientHeight-pane.scrollTop)});
- if(!band)return false; // the user deliberately opened a panel covering the entire view
- const height=band.bottom-band.top,width=band.right-band.left,edge=Math.min(margin,height/6);
- let dy=0,dx=0;
- if(force||rect.top<band.top+edge||rect.bottom>band.bottom-edge)dy=rect.top-band.top-height*.28;
- if(rect.left<band.left||rect.right>band.right)dx=rect.left-band.left-width*.2;
+ // Returning to an unloaded PDF page uses its top edge, not its entire height.
+ if(force&&rect.height>bounds.bottom-bounds.top){rect.height=Math.min(24,bounds.bottom-bounds.top);rect.bottom=rect.top+rect.height}
+ const {dx,dy}=studyReadingScrollDelta(bounds,rect,studyReadingOverlays(element),studyScrollRange(pane.scrollTop,pane.scrollHeight,pane.clientHeight),studyScrollRange(pane.scrollLeft,pane.scrollWidth,pane.clientWidth),{margin,force});
  if(dy)pane.scrollTop+=dy;
  if(dx)pane.scrollLeft+=dx;
  return !!(dy||dx);
