@@ -18,6 +18,47 @@ def study_layout_helpers():
 
 
 class BrowserDiary(unittest.TestCase):
+    def test_journal_editor_controls_align_without_overflow(self):
+        import re
+        source=(ROOT/'static/index.html').read_text(encoding='utf-8')
+        styles=''.join((ROOT/path).read_text(encoding='utf-8') for path in re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',source))
+        diary=(ROOT/'frontend/js/student-diary.js').read_text(encoding='utf-8')
+        styles+=''.join('<style>'+m+'</style>' for m in re.findall(r"node\('style',`([\s\S]*?)`\)",diary))
+        markup="""<main class="wrap"><section id="studentJournalPage" class="diary-compact-dialog">
+            <div class="month diary-editor-heading"><h2>Counting My Blessings</h2><button class="secondary journal-menu">메뉴</button><button class="secondary" aria-pressed="false">⛶</button><button class="secondary">My Learning으로 돌아가기</button></div>
+            <div class="diary-date-row"><input type="date" value="2026-12-18"><button class="secondary">새 일기</button><label class="check"><input type="checkbox"><span>자유 주제</span></label><select><option>기분 선택</option></select></div>
+            <div class="journal-media-tools"><button class="secondary">사진 추가</button><button class="secondary">음악 추가</button><button class="secondary">꾸미기</button></div>
+            <label class="diary-title-field">Title (Topic)<input type="text"></label></section></main>"""
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                for width in (320,390,768,1440):
+                    page=browser.new_page(viewport={'width':width,'height':800})
+                    page.set_content(styles+markup)
+                    result=page.evaluate("""width=>{
+                        const errors=[],box=e=>e.getBoundingClientRect(),mid=r=>(r.top+r.bottom)/2;
+                        const checkbox=document.querySelector('.diary-date-row input[type=checkbox]');
+                        const c=box(checkbox),label=box(checkbox.parentElement),text=box(checkbox.nextElementSibling);
+                        if(c.height>20||c.width>20)errors.push('oversized checkbox');
+                        if(Math.abs(mid(c)-mid(text))>2)errors.push('checkbox label misaligned');
+                        if(width<=760&&label.height<43)errors.push('small checkbox touch target');
+                        for(const row of document.querySelectorAll('.diary-editor-heading,.diary-date-row,.journal-media-tools')){
+                            const outer=box(row),children=[...row.children].filter(e=>e.getClientRects().length);
+                            if(row.scrollWidth>row.clientWidth+2)errors.push('row overflow');
+                            for(const child of children){
+                                const r=box(child);
+                                if(r.left<outer.left-1||r.right>outer.right+1)errors.push('child overflow');
+                                if(width>=768&&Math.abs(mid(r)-mid(outer))>2)errors.push('desktop vertical misalignment');
+                            }
+                        }
+                        if(width>=768&&box(document.querySelector('.journal-media-tools button')).width>180)errors.push('stretched media button');
+                        return errors;
+                    }""",width)
+                    self.assertEqual(result,[],f'Viewport {width}: {result}')
+                    page.close()
+            finally:
+                browser.close()
+
     def test_reader_speed_labels_do_not_wrap(self):
         import re
         source=(ROOT/'static/index.html').read_text(encoding='utf-8')
@@ -1595,7 +1636,7 @@ class BrowserDiary(unittest.TestCase):
                 page.set_content('<section id="myLessons"><button id="studentReaderOpen">Reader</button></section><style>.hidden{display:none}</style>')
                 page.add_script_tag(content="""
                     let local=false, student={id:'alice'},config={review:false},currentStudioView='myLessons';
-                    let owner='student:alice',items=[],practiceCalls=[],requests=[],aiConsentPrompts=0;
+                    let owner='student:alice',items=[],practiceCalls=[],requests=[],musicQueries=[],aiConsentPrompts=0;
                     const consentStorage=new Map();
                     Object.defineProperty(window,'localStorage',{configurable:true,value:{getItem:key=>consentStorage.get(key)??null,setItem:(key,value)=>consentStorage.set(key,value),removeItem:key=>consentStorage.delete(key)}});
                     function view(id){if(currentStudioView==='studentJournalPage'&&id!==currentStudioView&&window.studentJournal?.beforeLeave(()=>view(id)))return;if(currentStudioView==='studentJournalPage'&&id!==currentStudioView)window.studentJournal?.close();currentStudioView=id;document.getElementById('myLessons').classList.toggle('hidden',id!=='myLessons');const journal=document.getElementById('studentJournalPage');journal?.classList.toggle('hidden',id!=='studentJournalPage');if(id==='studentJournalPage')window.studentJournal?.open()}
@@ -1606,7 +1647,7 @@ class BrowserDiary(unittest.TestCase):
                     window.fetch=async(url,opts={})=>{
                       const d=opts.body?JSON.parse(opts.body):null;
                       requests.push(d);
-                      if(url.includes('/api/diary/music?'))return {ok:true,json:async()=>({items:url.includes('Vivaldi')?[]:[{title:'Pop Test',artist:'Demo',track:'apple:12345678'}]})};
+                      if(url.includes('/api/diary/music?')){musicQueries.push(url);return {ok:true,json:async()=>({items:url.includes('Vivaldi')?[]:[{title:'Pop Test',artist:'Demo',track:'apple:12345678'}]})}};
                       if(url.includes('/api/student/diary/recordings'))return {ok:true,json:async()=>({items:[]})};
                       if(url.includes('/api/student/diary/topic'))return {ok:true,json:async()=>({topic:{day:'2026-12-15',source:'teacher',topic:'What made you smile today?',hint:'오늘 미소 지은 일',example:'I met a friend today.'}})};
                       let item=d&&items.find(x=>x.entry_id===(d.entry_id||d.day));
@@ -1765,6 +1806,10 @@ class BrowserDiary(unittest.TestCase):
                 expect(sheet).to_be_visible()
                 expect(sheet.locator('input[type=file]')).to_have_count(0)
                 page.route('https://embed.music.apple.com/**',lambda route:route.fulfill(body='<p>Player</p>',content_type='text/html'))
+                for label, query in (('Jazz','q=Jazz'),('Bossa Nova','q=Bossa+Nova')):
+                    sheet.get_by_role('button',name=label,exact=True).click()
+                    page.wait_for_function('q=>musicQueries.some(url=>url.includes(q))',arg=query)
+                    expect(sheet.get_by_role('button',name='Pop Test 선택')).to_be_visible()
                 sheet.get_by_role('button',name='Pop Test 선택').click()
                 expect(sheet.locator('iframe')).to_have_attribute('src','https://embed.music.apple.com/us/song/12345678')
                 expect(sheet.get_by_label('음악 시작 지점')).to_be_hidden()
@@ -1778,9 +1823,9 @@ class BrowserDiary(unittest.TestCase):
                 expect(sheet.get_by_role('searchbox')).to_have_value('Vivaldi')
                 sheet.get_by_role('button',name='Studio',exact=True).click()
                 sheet.get_by_role('button',name='Morning Light 즐겨찾기').click()
-                sheet.get_by_role('button',name='즐겨찾기',exact=True).click()
+                sheet.get_by_role('button',name='Favorites',exact=True).click()
                 expect(sheet.locator('.journal-track:visible')).to_have_count(1)
-                sheet.get_by_role('button',name='전체',exact=True).click()
+                sheet.get_by_role('button',name='All',exact=True).click()
                 sheet.get_by_role('searchbox').fill('아침')
                 expect(sheet.locator('.journal-track:visible')).to_have_count(1)
                 sheet.get_by_role('button',name='Morning Light 선택').click()

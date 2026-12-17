@@ -93,7 +93,8 @@
  .music-cover[data-track=acoustic]{background:radial-gradient(circle,#552d18 20%,#e8b866 21% 42%,#a05835 43%)}
  .music-cover[data-track=grace]{background:radial-gradient(ellipse at 50% 95%,#fff8c4 20%,#da95a5 45%,#726191 85%)}
  .music-sheet .music-list{max-height:48dvh;overflow:auto;overscroll-behavior:contain}
- .music-filters button{border:none;background:#f3f1f7;color:#453c54;padding:6px 12px;font-size:14px}
+ .music-filters{flex-wrap:wrap;overflow:visible;gap:6px;padding:4px 0 8px}
+ .music-filters button{border:none;background:#f3f1f7;color:#453c54;padding:6px 12px;font-size:14px;margin:0}
  .music-volume{display:flex;align-items:center;gap:10px;font-size:14px;white-space:nowrap}
  .music-volume input{flex:1;min-width:55px}
  .music-volume output{width:4ch}
@@ -120,7 +121,6 @@
  .diary-save-status{margin-right:auto}
  .diary-save-status:not(:empty){color:#365b47}
  .journal-menu{display:none}
- #studentJournalPage .diary-date-row select{width:auto;min-height:38px}
  #studentJournalPage .journal-crop[hidden],#studentJournalPage [hidden]{display:none}
  main.wrap #studentJournalPage.writing-focus>:not(.month,.diary-title-field,.diary-rich-wrap,.diary-study-actions),
  #studentJournalPage.writing-focus .month>:not([aria-pressed]),#studentJournalPage.writing-focus .journal-more,

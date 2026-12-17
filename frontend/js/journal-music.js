@@ -88,7 +88,8 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
  };
  const favorites=new Set(ids('favorites'));
  let recent=ids('recent');
- const categories={all:'전체',kr:'한국 인기곡',us:'미국 인기곡',studio:'Studio',favorites:'즐겨찾기',recent:'최근 사용',classical:'클래식',happy:'Happy',calm:'Calm',rainy:'Rainy',acoustic:'Acoustic',worship:'Worship'};
+ const categories={all:'All',kr:'K-Pop',us:'Pop',studio:'Studio',favorites:'Favorites',recent:'Recent',jazz:'Jazz',bossaNova:'Bossa Nova',classical:'Classical',happy:'Happy',calm:'Calm',rainy:'Rainy',acoustic:'Acoustic',worship:'Worship'};
+ const genreQueries={jazz:'Jazz',bossaNova:'Bossa Nova'};
  const filters=node('div','','music-filters'),volume=node('input'),level=node('output');
  const volumeRow=node('label','음악 음량','music-volume');
  let filter='all',suggested='';
@@ -103,7 +104,7 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
  }
  sheet.setAttribute('aria-label','음악 선택');
  toggle.setAttribute('aria-haspopup','dialog');
- search.type='search';search.maxLength=100;search.placeholder='가수 또는 곡 검색 · Pop, K-Pop';search.setAttribute('aria-label','음악 검색');
+ search.type='search';search.maxLength=100;search.placeholder='Search songs or artists';search.setAttribute('aria-label','음악 검색');
  slider.type='range';slider.min=0;slider.step=1;slider.setAttribute('aria-label','음악 시작 지점');
  bars.setAttribute('aria-hidden','true');
  error.setAttribute('role','alert');notice.setAttribute('role','alert');
@@ -215,20 +216,20 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
   const valid=()=>token===searchVersion&&active()&&sheet.open;
   for(const chip of filters.children)chip.setAttribute('aria-pressed',String(filter===chip.dataset.filter));
   const personal=filter==='favorites'||filter==='recent',chart=filter==='us'||filter==='kr';
-  const featured=filter==='all'&&!term;
+  const featured=filter==='all'&&!term,genreQuery=genreQueries[filter];
   const local=personal?[...(filter==='favorites'?favorites:recent)]:Object.keys(tracks).filter(id=>{
    const song=tracks[id];
    return (filter==='studio'||filter==='all'||filter===song.genre)&&[song.title,song.artist,song.mood,song.genre,journalMoods[song.genre]]
     .join(' ').toLowerCase().includes(term.toLowerCase());
   }).sort((a,b)=>Number(tracks[a].genre!==suggested)-Number(tracks[b].genre!==suggested));
   progress.textContent='';list.scrollTop=0;renderRows(featured?[]:local);
-  if(!featured&&!personal&&!chart&&!term)return;
+  if(!featured&&!personal&&!chart&&!term&&!genreQuery)return;
   if(personal&&!local.some(id=>isAppleSong(id)&&!appleSongs.has(id)))return;
   empty.hidden=true;progress.textContent='Apple Music 검색 중…';
   searchTimer=setTimeout(async()=>{
    if(!valid())return;
    try{
-    const remote=personal?await resolveJournalSongs(local):await journalCatalog(featured?{chart:'us'}:chart?{chart:filter}:{q:term});
+    const remote=personal?await resolveJournalSongs(local):await journalCatalog(featured?{chart:'us'}:chart?{chart:filter}:{q:genreQuery||term});
     if(!valid())return;
     progress.textContent='';
     if(personal){renderRows(local);return}
