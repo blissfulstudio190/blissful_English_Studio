@@ -22,7 +22,7 @@ function createPlaybackDockPosition(dock,handle,visible,changed=()=>{}){
 // Original controls stay inline. The floating view forwards to the same controls
 // rather than moving DOM nodes or starting a second audio/recording session.
 function makeStudyMini(source){
- const mini=make('div','reader-control-dock reader-dock-active study-mini-dock'+(source.classList.contains('shadow-control-dock')?' shadow-control-dock':''));
+ const mini=make('div','reader-control-dock reader-dock-active study-mini-dock'+(source.classList.contains('shadow-control-dock')?' shadow-control-dock':source.classList.contains('document-reader-dock')?' document-mini-dock':''));
  mini.setAttribute('role','region');mini.setAttribute('aria-label','Floating playback controls');
  const header=make('div','reader-dock-row'),title=make('span','reader-dock-title',source.dataset.studyTitle||'Reader'),handle=button('↕','secondary reader-drag-handle',()=>{});
  handle.setAttribute('aria-label','재생 컨트롤 이동');handle.title='드래그 또는 방향키로 이동';
@@ -94,7 +94,7 @@ function refreshStudyDock(){
  refreshStudyDockChooser(candidates);
 }
 function queueStudyDockRefresh(){if(!studyDockQueued){studyDockQueued=true;requestAnimationFrame(refreshStudyDock)}}
-function offerStudyDock(dock){if(!dock)return;if(!offeredStudyDocks.has(dock)){const toggle=button('플로팅 플레이어 켜기','secondary study-dock-toggle',()=>dockReader(dock,true));dock.append(toggle);dock.addEventListener('click',e=>{const target=e.target.closest('.learning-actions button,.reader-transport button');if(target&&!target.disabled&&dock.isConnected&&visibleStudyDocks().includes(dock))dockReader(dock)})}offeredStudyDocks.add(dock);const owner=qaIdentity();if(dock.dataset.studyOwner!==owner)dock.dataset.studyOwner=owner;queueStudyDockRefresh()}
+function offerStudyDock(dock){if(!dock)return;if(!offeredStudyDocks.has(dock)){const toggle=button('플로팅 플레이어 켜기','secondary study-dock-toggle',()=>dockReader(dock,true));(dock.querySelector('.reader-progress')||dock).append(toggle);dock.addEventListener('click',e=>{const target=e.target.closest('.learning-actions button,.reader-transport button');if(target&&!target.disabled&&dock.isConnected&&visibleStudyDocks().includes(dock))dockReader(dock)})}offeredStudyDocks.add(dock);const owner=qaIdentity();if(dock.dataset.studyOwner!==owner)dock.dataset.studyOwner=owner;queueStudyDockRefresh()}
 function chooseStudyDock(index){
  const target=visibleStudyDocks()[index];if(!target||target===floatingReader)return;
  const previous=floatingMini,position=previous?.dataset.moved?previous.getBoundingClientRect():null;
