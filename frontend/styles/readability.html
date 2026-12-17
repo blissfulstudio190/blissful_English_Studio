@@ -965,16 +965,17 @@ dialog.pdf-inline-note-editor[open]{position:fixed;inset:auto;margin:0;width:min
  #teacherReaderPage.reader-focus-mode .reader-body{min-height:0}
  #teacherReaderPage.reader-focus-mode .reader-main{min-height:0}
  #teacherReaderPage.reader-focus-mode :is(.reader-paper,.reader-pdf-pane):not([hidden]){flex:1 1 0;min-height:0;max-height:none;height:auto}
- #teacherReaderPage.reader-focus-mode .reader-inline-controls:not(:has(.reader-dock-settings[open])){flex-wrap:nowrap}
- #teacherReaderPage.reader-focus-mode .reader-inline-controls:not(:has(.reader-dock-settings[open])) .reader-toolbar{flex:0 1 auto;flex-wrap:nowrap;overflow-x:auto;min-width:0}
- #teacherReaderPage.reader-focus-mode .reader-progress{flex:1 1 100px}
+ /* The same one-row layout is used by shallow landscape and all focus surfaces. */
+ #teacherReaderPage .reader-inline-controls.study-single-row:not(:has(.reader-dock-settings[open])){display:flex;flex-flow:row nowrap;align-items:center}
+ #teacherReaderPage .reader-inline-controls.study-single-row:not(:has(.reader-dock-settings[open])) .reader-toolbar{flex:0 1 auto;flex-wrap:nowrap;overflow-x:auto;min-width:0}
+ #teacherReaderPage .reader-inline-controls.study-single-row .reader-toolbar{padding:0;margin:0}
+ #teacherReaderPage .reader-inline-controls.study-single-row .reader-progress{flex:1 1 100px}
  #teacherReaderPage.reader-focus-mode .reader-inline-controls .reader-visible-status{position:absolute;bottom:0;left:0;right:0;transform:translateY(100%);background:white;z-index:1;max-height:34px;overflow:auto}
- #teacherReaderPage .reader-visible-status:empty{display:none}
- :is(.note-fullscreen,.writing-focus) .reader-control-dock.study-compact-dock:not(.study-mini-dock):not(:has(.reader-dock-settings[open])),
- .reader-focus-mode .reader-control-dock.study-compact-dock:not(.document-reader-dock,.study-mini-dock):not(:has(.reader-dock-settings[open])){display:flex;flex-flow:row nowrap;align-items:center;gap:4px;overflow-x:auto}
- :is(.note-fullscreen,.writing-focus,.reader-focus-mode) .study-compact-dock .reader-dock-row{flex-wrap:nowrap;flex:0 0 auto}
- :is(.note-fullscreen,.writing-focus,.reader-focus-mode) .study-compact-dock .diary-seek{flex-wrap:nowrap;flex:1 0 140px}
- :is(.note-fullscreen,.writing-focus,.reader-focus-mode) .study-compact-dock .reader-dock-title{display:none}
+ .reader-control-dock.study-single-row:not(.study-mini-dock,.document-reader-dock):not(:has(.reader-dock-settings[open])){display:flex;flex-flow:row nowrap;align-items:center;gap:4px;overflow-x:auto}
+ .study-compact-dock.study-single-row .reader-dock-row{flex-wrap:nowrap;flex:0 0 auto;gap:4px}
+ .study-compact-dock.study-single-row .reader-dock-row .learning-actions{flex-wrap:nowrap;gap:4px}
+ .study-compact-dock.study-single-row .reader-dock-title{display:none}
+ .study-compact-dock.study-single-row .diary-seek{flex-wrap:nowrap;flex:1 0 140px}
  [data-study-icon="tools"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M4%206h16M4%2012h16M4%2018h16M8%204v4M16%2010v4M10%2016v4%22%2F%3E%3C%2Fsvg%3E")}
  [data-study-icon="settings"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M12%208a4%204%200%201%200%200%208%204%204%200%200%200%200-8zM12%202v3m0%2014v3M2%2012h3m14%200h3M5%205l2%202m10%2010%202%202M5%2019l2-2M17%207l2-2%22%2F%3E%3C%2Fsvg%3E")}
  [data-study-icon="float"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%204h18v16H3zM9%2010h9v7H9z%22%2F%3E%3C%2Fsvg%3E")}
@@ -1021,28 +1022,17 @@ dialog.pdf-inline-note-editor[open]{position:fixed;inset:auto;margin:0;width:min
  body:has(#teacherReaderPage:not(.hidden,.reader-menu-open))>header>.header-nav{display:none!important}
  #studentJournalPage .journal-menu{display:inline-flex}
  body:has(#studentJournalPage:not(.hidden,.journal-menu-open))>header>.header-nav{display:none!important}
- #teacherReaderPage .reader-inline-controls.study-compact-dock:not(:has(.reader-dock-settings[open])){display:flex;flex-flow:row nowrap;align-items:center}
- #teacherReaderPage .reader-inline-controls.study-compact-dock:not(:has(.reader-dock-settings[open])) .reader-toolbar{flex:0 1 auto;flex-wrap:nowrap;overflow-x:auto;min-width:0}
- #teacherReaderPage .reader-inline-controls.study-compact-dock:not(:has(.reader-dock-settings[open])) .reader-progress{flex:1 1 100px}
- #teacherReaderPage .reader-inline-controls.study-compact-dock .reader-toolbar{padding:0;margin:0}
  #teacherReaderPage:not(.reader-focus-mode) .reader-inline-controls{position:static;box-shadow:none}
  #teacherReaderPage:not(.reader-focus-mode) .reader-body{min-width:0}
  #teacherReaderPage:not(.reader-focus-mode) :is(.reader-paper,.reader-pdf-pane):not([hidden]){max-height:none;min-height:min(200px,60dvh)}
  #teacherReaderPage .reader-paper-tools #readerSourceLabel{flex:1 1 auto}
  #teacherReaderPage .reader-mobile-tools[open]{max-height:40dvh}
- .reader-control-dock.study-compact-dock:not(.study-mini-dock,.document-reader-dock):not(:has(.reader-dock-settings[open])){display:flex;flex-flow:row nowrap;align-items:center;gap:4px;overflow-x:auto}
- .study-compact-dock .reader-dock-row{flex-wrap:nowrap;flex:0 0 auto;gap:4px}
- .study-compact-dock .reader-dock-row .learning-actions{flex-wrap:nowrap;gap:4px}
- .study-compact-dock .reader-dock-title{display:none}
- .study-compact-dock .diary-seek{flex-wrap:nowrap;flex:1 0 140px}
  .study-compact-dock .reader-dock-settings[open]{max-height:40dvh;overflow:auto}
  .study-mini-dock.reader-dock-active{max-height:48dvh;overflow:auto}
  .pdf-study-scroll{max-height:none}
  #studentJournalPage .diary-rich-editor{min-height:160px}
  #studentJournalPage.writing-focus .diary-rich-editor{min-height:60dvh}
  :is(#studentMaterialsPage,#adminMaterialsPage,#adminAllNotesPage) :is(.student-material-list,.teacher-list-pane){max-height:45dvh;overflow:auto}
- :is(#studentMaterialsPage,#adminMaterialsPage,#adminAllNotesPage).learning-list-collapsed :is(.student-material-grid,.teacher-split){grid-template-columns:minmax(0,1fr)!important}
- :is(#studentMaterialsPage,#adminMaterialsPage,#adminAllNotesPage).learning-list-collapsed :is(.student-material-list,.teacher-list-pane){display:none!important}
  #dailyPostPopup[open] #dailyPostPopupBody{overflow:auto!important;min-height:0}
  #dailyPostPopupBody>.daily-post:is(.popup-has-media,.popup-has-comments){display:flex!important;flex-direction:column;align-items:stretch;max-height:none!important;height:auto!important;overflow:visible!important}
  #dailyPostPopupBody>.daily-post :is(.daily-popup-text-pane,.daily-popup-comments,.daily-popup-media-pane){width:100%;min-width:0;max-height:none!important;overflow:visible!important;flex:none;box-sizing:border-box}
