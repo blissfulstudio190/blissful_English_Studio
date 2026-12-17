@@ -584,7 +584,8 @@ class BrowserDiary(unittest.TestCase):
                     for selector in ('.diary-reading-section','.diary-shadowing-section','.read-inline','.shadow-inline','.list-filters'):
                         self.assertEqual(prop(selector,'borderTopStyle'),'solid')
                     self.assertEqual(prop('.learning-feedback','backgroundColor'),'rgb(243, 244, 246)')
-                    self.assertEqual(prop('.list-filters','backgroundColor'),'rgb(246, 243, 250)')
+                    # Neutral filters preserve the accent color for selected and primary actions.
+                    self.assertEqual(prop('.list-filters','backgroundColor'),'rgb(255, 255, 255)')
                     page.close()
             finally:
                 browser.close()

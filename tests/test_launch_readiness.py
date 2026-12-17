@@ -889,7 +889,7 @@ class LaunchReadiness(unittest.TestCase):
             self.assertIn(after['progress']['days']-before['progress']['days'],(0,1))
             with s.db() as c:
                 c.execute('UPDATE private_diary SET corrected=?,feedback=? WHERE owner=? AND day=?',
-                          ('I went home.','[필수 교정] I go → I went\\nPast tense.','student_a',keys[0]))
+                          ('I went home.','[필수 교정] I go → I went\nPast tense.','student_a',keys[0]))
             candidates=member.get('/api/learning/mistakes?day='+day+'&entry_id='+keys[0]).json['candidates']
             self.assertEqual(len(candidates),1)
             self.assertEqual(member.get('/api/learning/mistakes?day='+day+'&entry_id='+keys[1]).json['candidates'],[])

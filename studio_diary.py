@@ -14,6 +14,7 @@ from urllib.error import HTTPError
 
 from flask import jsonify, request, Response
 from studio_markup import RichCleaner
+from studio_diary_schema import ensure_diary_schema as schema
 # Compatibility export for existing application callers.
 from studio_learning_rules import mistake_candidates
 from studio_correction import proofreading_payload, parse_proofreading_response
@@ -98,125 +99,6 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
         r = jsonify(**data)
         r.headers['Cache-Control'] = 'private, no-store'
         return r, status
-
-    def schema(c):
-        c.execute("""CREATE TABLE IF NOT EXISTS private_diary (
-            owner TEXT NOT NULL, day TEXT NOT NULL, original TEXT NOT NULL,
-            corrected TEXT NOT NULL DEFAULT '', feedback TEXT NOT NULL DEFAULT '',
-            updated TEXT NOT NULL, PRIMARY KEY(owner,day))""")
-        c.execute("""CREATE TABLE IF NOT EXISTS diary_rich_text (
-            owner TEXT NOT NULL, day TEXT NOT NULL, before_image TEXT NOT NULL,
-            after_image TEXT NOT NULL, PRIMARY KEY(owner,day))""")
-        c.execute("""CREATE TRIGGER IF NOT EXISTS diary_rich_entry_deleted
-            AFTER DELETE ON private_diary BEGIN
-            DELETE FROM diary_rich_text WHERE owner=OLD.owner AND day=OLD.day;
-            END""")
-        c.execute("""CREATE TABLE IF NOT EXISTS diary_titles (
-            owner TEXT NOT NULL, day TEXT NOT NULL, title TEXT NOT NULL,
-            PRIMARY KEY(owner,day))""")
-        c.execute("""CREATE TRIGGER IF NOT EXISTS diary_titles_entry_deleted
-            AFTER DELETE ON private_diary BEGIN
-            DELETE FROM diary_titles WHERE owner=OLD.owner AND day=OLD.day;
-            END""")
-        c.execute("""CREATE TABLE IF NOT EXISTS diary_correction_requests (
-            owner TEXT NOT NULL, day TEXT NOT NULL, token TEXT NOT NULL, started REAL NOT NULL,
-            PRIMARY KEY(owner, day))""")
-        c.execute("""CREATE TRIGGER IF NOT EXISTS diary_correction_request_deleted
-            AFTER DELETE ON private_diary BEGIN
-            DELETE FROM diary_correction_requests WHERE owner=OLD.owner AND day=OLD.day;
-            END""")
-        c.execute("""CREATE TABLE IF NOT EXISTS diary_ai_usage (
-            owner TEXT NOT NULL, day TEXT NOT NULL, uses INTEGER NOT NULL,
-            PRIMARY KEY(owner,day))""")
-        # Keep a bounded per-entry history of successful corrections, private to the owner.
-        c.execute("""CREATE TABLE IF NOT EXISTS diary_correction_cache (
-            owner TEXT NOT NULL, day TEXT NOT NULL, text_hash TEXT NOT NULL,
-            corrected TEXT NOT NULL, feedback TEXT NOT NULL, saved_at TEXT NOT NULL,
-            PRIMARY KEY(owner,day,text_hash))""")
-        c.execute("CREATE INDEX IF NOT EXISTS diary_correction_cache_lookup ON diary_correction_cache(owner,text_hash)")
-        c.execute("""CREATE TRIGGER IF NOT EXISTS diary_correction_cache_entry_deleted
-            AFTER DELETE ON private_diary BEGIN
-            DELETE FROM diary_correction_cache WHERE owner=OLD.owner AND day=OLD.day;
-            END""")
-        c.execute("""CREATE TRIGGER IF NOT EXISTS diary_correction_cache_student_deleted
-            AFTER DELETE ON students BEGIN
-            DELETE FROM diary_correction_cache WHERE owner=OLD.id;
-            END""")
-        # Keep failed provider calls in the shared cost ceiling without charging a student's success quota.
-        c.execute("""CREATE TABLE IF NOT EXISTS diary_ai_failed_calls (
-            day TEXT PRIMARY KEY, uses INTEGER NOT NULL)""")
-        c.execute("""CREATE TABLE IF NOT EXISTS diary_topics (
-            day TEXT PRIMARY KEY, topic TEXT NOT NULL, hint TEXT NOT NULL DEFAULT '',
-            example TEXT NOT NULL, updated TEXT NOT NULL)""")
-        c.execute("""CREATE TABLE IF NOT EXISTS diary_topic_drafts (
-            day TEXT PRIMARY KEY, topic TEXT NOT NULL, hint TEXT NOT NULL,
-            example TEXT NOT NULL, updated TEXT NOT NULL)""")
-        c.execute("""CREATE TABLE IF NOT EXISTS diary_topic_ai_usage (
-            day TEXT PRIMARY KEY, uses INTEGER NOT NULL)""")
-        c.execute("""CREATE TABLE IF NOT EXISTS diary_sharing (
-            owner TEXT NOT NULL, day TEXT NOT NULL,
-            visibility TEXT NOT NULL CHECK(visibility IN ('member_only','public')),
-            shared_at TEXT NOT NULL, PRIMARY KEY(owner,day))""")
-        c.execute("""CREATE TABLE IF NOT EXISTS diary_teacher_sharing (
-            owner TEXT NOT NULL, day TEXT NOT NULL, shared_at TEXT NOT NULL,
-            PRIMARY KEY(owner,day))""")
-        c.execute("""CREATE TRIGGER IF NOT EXISTS diary_teacher_sharing_entry_deleted
-            AFTER DELETE ON private_diary BEGIN
-            DELETE FROM diary_teacher_sharing WHERE owner=OLD.owner AND day=OLD.day;
-            END""")
-        c.execute("""CREATE TABLE IF NOT EXISTS diary_images (
-            scope TEXT NOT NULL, owner TEXT NOT NULL, day TEXT NOT NULL,
-            image BLOB NOT NULL, position INTEGER NOT NULL DEFAULT -1, PRIMARY KEY(scope,owner,day))""")
-        if 'position' not in {r[1] for r in c.execute('PRAGMA table_info(diary_images)')}:
-            c.execute('ALTER TABLE diary_images ADD COLUMN position INTEGER NOT NULL DEFAULT -1')
-        c.execute("""CREATE TRIGGER IF NOT EXISTS diary_image_student_deleted
-            AFTER DELETE ON students BEGIN
-            DELETE FROM diary_images WHERE scope='student' AND owner=OLD.id;
-            END""")
-        c.execute("""CREATE TRIGGER IF NOT EXISTS diary_image_entry_deleted
-            AFTER DELETE ON private_diary BEGIN
-            DELETE FROM diary_images WHERE scope='student' AND owner=OLD.owner AND day=OLD.day;
-            END""")
-        c.execute("""CREATE TABLE IF NOT EXISTS diary_recordings (
-            id TEXT PRIMARY KEY, owner TEXT NOT NULL, day TEXT NOT NULL,
-            reference TEXT NOT NULL, audio BLOB NOT NULL, created TEXT NOT NULL)""")
-        c.execute("CREATE INDEX IF NOT EXISTS diary_recordings_owner ON diary_recordings(owner,day,created)")
-        c.execute("""CREATE TRIGGER IF NOT EXISTS diary_recordings_student_deleted
-            AFTER DELETE ON students BEGIN DELETE FROM diary_recordings WHERE owner=OLD.id; END""")
-        c.execute("""CREATE TRIGGER IF NOT EXISTS diary_recordings_entry_deleted
-            AFTER DELETE ON private_diary BEGIN
-            DELETE FROM diary_recordings WHERE owner=OLD.owner AND day=OLD.day; END""")
-        c.execute("""CREATE TABLE IF NOT EXISTS diary_comments (
-            id TEXT PRIMARY KEY, post_owner TEXT NOT NULL, day TEXT NOT NULL,
-            author TEXT NOT NULL, text TEXT NOT NULL, created TEXT NOT NULL)""")
-        c.execute("CREATE INDEX IF NOT EXISTS diary_comments_post ON diary_comments(post_owner,day,created)")
-        c.execute("""CREATE TABLE IF NOT EXISTS diary_comment_likes (
-            comment_id TEXT NOT NULL, owner TEXT NOT NULL, PRIMARY KEY(comment_id,owner))""")
-        c.execute("""CREATE TRIGGER IF NOT EXISTS diary_comment_likes_deleted
-            AFTER DELETE ON diary_comments BEGIN
-            DELETE FROM diary_comment_likes WHERE comment_id=OLD.id;
-            END""")
-        c.execute("""CREATE TRIGGER IF NOT EXISTS diary_comment_likes_student_deleted
-            AFTER DELETE ON students BEGIN
-            DELETE FROM diary_comment_likes WHERE owner=OLD.id;
-            END""")
-        c.execute("""CREATE TRIGGER IF NOT EXISTS diary_comments_student_deleted
-            AFTER DELETE ON students BEGIN
-            DELETE FROM diary_comments WHERE author=OLD.id OR post_owner=OLD.id;
-            END""")
-        c.execute("""CREATE TRIGGER IF NOT EXISTS diary_comments_unshared
-            AFTER DELETE ON diary_sharing BEGIN
-            DELETE FROM diary_comments WHERE post_owner=OLD.owner AND day=OLD.day;
-            END""")
-        c.execute("""CREATE TRIGGER IF NOT EXISTS diary_sharing_student_deleted
-            AFTER DELETE ON students BEGIN
-            DELETE FROM diary_sharing WHERE owner=OLD.id;
-            END""")
-        c.execute("""CREATE TRIGGER IF NOT EXISTS private_diary_student_deleted
-            AFTER DELETE ON students BEGIN
-            DELETE FROM private_diary WHERE owner=OLD.id;
-            DELETE FROM diary_ai_usage WHERE owner=OLD.id;
-            END""")
 
     def remember_correction(c, owner, day, original, corrected, feedback):
         if not corrected:
