@@ -85,6 +85,55 @@
  #studentJournalPage .journal-heading h2{font-size:22px;line-height:1.35}
  #studentJournalPage .journal-heading-actions{gap:8px}
  #studentJournalPage .journal-heading-actions :is(button,select){font-size:13px!important;min-height:36px!important}
+ .journal-switch,.music-filters{display:flex;gap:5px;overflow:auto;padding:4px 0 8px}
+ .journal-switch button,.music-filters button{white-space:nowrap;flex:0 0 auto;width:auto;min-height:38px;border-radius:18px}
+ .journal-switch button[aria-pressed=true],.music-filters button[aria-pressed=true]{background:#624886;color:white}
+ .journal-music .music-star{color:#6b508c;font-size:22px;background:transparent;border:0;box-shadow:none;padding:4px;width:34px}
+ .music-cover[data-track=rain]{background:repeating-linear-gradient(110deg,#c5e5f5 0 2px,transparent 2px 8px),linear-gradient(#587591,#bacdd6)}
+ .music-cover[data-track=acoustic]{background:radial-gradient(circle,#552d18 20%,#e8b866 21% 42%,#a05835 43%)}
+ .music-cover[data-track=grace]{background:radial-gradient(ellipse at 50% 95%,#fff8c4 20%,#da95a5 45%,#726191 85%)}
+ .music-sheet .music-list{max-height:48dvh;overflow:auto;overscroll-behavior:contain}
+ .music-filters button{border:none;background:#f3f1f7;color:#453c54;padding:6px 12px;font-size:14px}
+ .music-volume{display:flex;align-items:center;gap:10px;font-size:14px;white-space:nowrap}
+ .music-volume input{flex:1;min-width:55px}
+ .music-volume output{width:4ch}
+ .journal-music>.music-row:not([hidden]){background:#f3f1f8;border-radius:16px;margin:8px 0;padding:4px 8px}
+ .journal-music>.music-row .music-cover{border-radius:50%}
+ .journal-templates{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:6px;margin-bottom:10px}
+ .journal-templates .journal-template{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;gap:5px;padding:4px;background:white;border:2px solid #e7e5ec;border-radius:12px;color:#372f48;font-size:13px;line-height:1.3}
+ .journal-template[aria-pressed=true]{border-color:#64458f;background:#f0eafa}
+ .journal-template img,.journal-gallery img{width:100%;min-width:0;border-radius:8px;object-fit:cover;aspect-ratio:1}
+ .journal-calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;text-align:center}
+ .journal-calendar button{padding:3px;min-height:45px;font-size:14px}
+ .journal-calendar small{display:block;font-size:11px}
+ .journal-gallery{grid-template-columns:repeat(auto-fill,minmax(min(146px,45%),1fr))}
+ .journal-gallery .journal-row{grid-template-columns:minmax(0,1fr)}
+ .journal-gallery .journal-copy{width:100%}
+ .journal-diff,.journal-audience{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.8;padding:10px 0}
+ .journal-diff del{background:#ffe5e5;color:#893638}
+ .journal-diff del+ins{margin-inline-start:.25em}
+ .journal-diff ins{background:#d7efe1;color:#154f28}
+ .journal-audience{max-height:45dvh;overflow:auto;width:100%}
+ .journal-audience p{text-align:left}
+ .journal-format summary,.journal-more summary,.journal-lesson summary,#studentJournalPage summary{padding:8px 0;cursor:pointer;font-size:14px;font-weight:600}
+ .journal-lesson{margin-top:14px}
+ .diary-save-status{margin-right:auto}
+ .diary-save-status:not(:empty){color:#365b47}
+ .journal-menu{display:none}
+ #studentJournalPage .diary-date-row select{width:auto;min-height:38px}
+ #studentJournalPage .journal-crop[hidden],#studentJournalPage [hidden]{display:none}
+ main.wrap #studentJournalPage.writing-focus>:not(.month,.diary-title-field,.diary-rich-wrap,.diary-study-actions),
+ #studentJournalPage.writing-focus .month>:not([aria-pressed]),#studentJournalPage.writing-focus .journal-more,
+ body:has(#studentJournalPage.writing-focus:not(.hidden))>:is(header,footer,#mobileNav,#contactCenterOpen){display:none!important}
+ #studentJournalPage.writing-focus{max-width:760px;margin:auto}
+ #studentJournalPage.writing-focus .diary-rich-editor{min-height:60dvh}
+ @media(max-width:680px){
+  #studentJournalPage .journal-menu{display:inline-flex}
+  body:has(#studentJournalPage:not(.hidden,.journal-menu-open))>header>.header-nav{display:none!important}
+  #studentJournalPage .month{flex-wrap:wrap}
+  .journal-templates{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .music-sheet .music-row{gap:5px}
+ }
  #studentJournalPage .journal-list{gap:8px;margin:8px 0}
  #studentJournalPage.diary-compact-dialog .journal-row{background:#fff;border:1px solid #d1d5db;border-radius:10px;padding:12px 14px;gap:10px}
  #studentJournalPage .journal-topic{font-size:16px;line-height:1.45;color:#1f2937;white-space:normal;overflow-wrap:anywhere}
@@ -327,58 +376,6 @@
  #account .home-calendar .home-times .slots{grid-template-columns:repeat(2,minmax(0,1fr))!important}
 }
 
-</style>
-
-<style id="journal-composer-and-collection">
- .journal-switch,.music-filters{display:flex;gap:5px;overflow:auto;padding:4px 0 8px}
- .journal-switch button,.music-filters button{white-space:nowrap;flex:0 0 auto;width:auto;min-height:38px;border-radius:18px}
- .journal-switch button[aria-pressed=true],.music-filters button[aria-pressed=true]{background:#624886;color:white}
- .journal-music .music-star{color:#6b508c;font-size:22px;background:transparent;border:0;box-shadow:none;padding:4px;width:34px}
- .music-cover[data-track=rain]{background:repeating-linear-gradient(110deg,#c5e5f5 0 2px,transparent 2px 8px),linear-gradient(#587591,#bacdd6)}
- .music-cover[data-track=acoustic]{background:radial-gradient(circle,#552d18 20%,#e8b866 21% 42%,#a05835 43%)}
- .music-cover[data-track=grace]{background:radial-gradient(ellipse at 50% 95%,#fff8c4 20%,#da95a5 45%,#726191 85%)}
- .music-sheet .music-list{max-height:48dvh;overflow:auto;overscroll-behavior:contain}
- .music-filters button{border:none;background:#f3f1f7;color:#453c54;padding:6px 12px;font-size:14px}
- .music-volume{display:flex;align-items:center;gap:10px;font-size:14px;white-space:nowrap}
- .music-volume input{flex:1;min-width:55px}
- .music-volume output{width:4ch}
- .journal-music>.music-row:not([hidden]){background:#f3f1f8;border-radius:16px;margin:8px 0;padding:4px 8px}
- .journal-music>.music-row .music-cover{border-radius:50%}
- .journal-templates{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:6px;margin-bottom:10px}
- .journal-templates .journal-template{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;gap:5px;padding:4px;background:white;border:2px solid #e7e5ec;border-radius:12px;color:#372f48;font-size:13px;line-height:1.3}
- .journal-template[aria-pressed=true]{border-color:#64458f;background:#f0eafa}
- .journal-template img,.journal-gallery img{width:100%;min-width:0;border-radius:8px;object-fit:cover;aspect-ratio:1}
- .journal-calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;text-align:center}
- .journal-calendar button{padding:3px;min-height:45px;font-size:14px}
- .journal-calendar small{display:block;font-size:11px}
- .journal-gallery{grid-template-columns:repeat(auto-fill,minmax(min(146px,45%),1fr))}
- .journal-gallery .journal-row{grid-template-columns:minmax(0,1fr)}
- .journal-gallery .journal-copy{width:100%}
- .journal-diff,.journal-audience{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.8;padding:10px 0}
- .journal-diff del{background:#ffe5e5;color:#893638}
- .journal-diff del+ins{margin-inline-start:.25em}
- .journal-diff ins{background:#d7efe1;color:#154f28}
- .journal-audience{max-height:45dvh;overflow:auto;width:100%}
- .journal-audience p{text-align:left}
- .journal-format summary,.journal-more summary,.journal-lesson summary,#studentJournalPage summary{padding:8px 0;cursor:pointer;font-size:14px;font-weight:600}
- .journal-lesson{margin-top:14px}
- .diary-save-status{margin-right:auto}
- .diary-save-status:not(:empty){color:#365b47}
- .journal-menu{display:none}
- #studentJournalPage .diary-date-row select{width:auto;min-height:38px}
- #studentJournalPage .journal-crop[hidden],#studentJournalPage [hidden]{display:none}
- main.wrap #studentJournalPage.writing-focus>:not(.month,.diary-title-field,.diary-rich-wrap,.diary-study-actions),
- #studentJournalPage.writing-focus .month>:not([aria-pressed]),#studentJournalPage.writing-focus .journal-more,
- body:has(#studentJournalPage.writing-focus:not(.hidden))>:is(header,footer,#mobileNav,#contactCenterOpen){display:none!important}
- #studentJournalPage.writing-focus{max-width:760px;margin:auto}
- #studentJournalPage.writing-focus .diary-rich-editor{min-height:60dvh}
- @media(max-width:680px){
-  #studentJournalPage .journal-menu{display:inline-flex}
-  body:has(#studentJournalPage:not(.hidden,.journal-menu-open))>header>.header-nav{display:none!important}
-  #studentJournalPage .month{flex-wrap:wrap}
-  .journal-templates{grid-template-columns:repeat(3,minmax(0,1fr))}
-  .music-sheet .music-row{gap:5px}
- }
 </style>
 
 <style id="guest-trial-inline-guidance">
