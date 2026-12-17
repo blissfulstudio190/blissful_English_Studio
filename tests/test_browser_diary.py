@@ -1751,7 +1751,7 @@ class BrowserDiary(unittest.TestCase):
         daily=(ROOT/'frontend/pages/daily-beatitudes.html').read_text().replace('class="hidden" id="dailyBeatitudes"','id="dailyBeatitudes"',1)
         seven=(ROOT/'frontend/pages/seven-beatitudes.html').read_text().replace('class="hidden" id="sevenBeatitudes"','id="sevenBeatitudes"',1)
         journal='<section id="studentJournalPage" class="diary-compact-dialog"><div class="diary-rich-toolbar"><button>B</button><button>I</button><select aria-label="글꼴"><option>Arial</option></select><label><input type="color"></label></div><div class="diary-rich-editor" contenteditable="true">My journal</div><div class="diary-study-actions"><button>저장</button><button>삭제</button></div></section>'
-        popup='<dialog id="dailyPostPopup"><div class="daily-popup-header">Post</div><div id="dailyPostPopupBody"><article class="daily-post popup-has-comments"><div class="daily-popup-text-pane"><p class="daily-text">'+('Long post. '*250)+'</p></div><div class="daily-popup-comments"><textarea aria-label="Comment"></textarea><button>댓글 등록</button></div></article></div></dialog>'
+        popup='<dialog id="dailyPostPopup"><div class="daily-popup-header">Post</div><div id="dailyPostPopupBody"><article class="daily-post popup-has-comments"><div class="daily-popup-text-pane"><p class="daily-text">'+('Long post. '*800)+'</p></div><div class="daily-popup-comments"><textarea aria-label="Comment"></textarea><button>댓글 등록</button></div></article></div></dialog>'
         toggle_code=(ROOT/'frontend/js/lesson-management.js').read_text().split('// After an explicit document selection, free the mobile reading viewport.')[1]
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
