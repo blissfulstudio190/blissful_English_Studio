@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<title>Blissful Studio · Google Play</title>
+<style>
+body {
+  margin:0;
+}
+
+main {
+  width:1024px;
+  height:500px;
+  overflow:hidden;
+  position:relative;
+  background:#faf7ed;
+}
+
+.art {
+  position:absolute;
+  background-image:url('../../static/top-banner.webp');
+  background-repeat:no-repeat;
+}
+
+.books {
+  left:0;
+  bottom:0;
+  clip-path:polygon(0 51%,10% 51%,10% 44%,20% 35%,40% 33%,100% 33%,100% 100%,0 100%);
+  width:384px;
+  height:182px;
+  background-size:2048px auto;
+  background-position:left bottom;
+  mask-image:linear-gradient(to top,#000 62%,transparent 68%),linear-gradient(to right,#000 67%,transparent 71%),linear-gradient(to top,#000 9%,transparent 26%);
+  mask-composite:intersect,add;
+  mix-blend-mode:darken;
+}
+
+.leaves {
+  clip-path:polygon(0 0,100% 0,100% 65%,22% 68%,15% 100%,0 100%);
+  left:0;
+  top:0;
+  width:306px;
+  height:137px;
+  background-size:2400px auto;
+  mask-image:linear-gradient(to bottom,#000 93%,transparent 100%),linear-gradient(to right,#000 90%,transparent);
+  mask-composite:intersect,add;
+  mix-blend-mode:darken;
+}
+
+.corner {
+  right:0;
+  bottom:0;
+  width:269px;
+  height:189px;
+  background-size:2539px auto;
+  background-position:right bottom;
+  clip-path:polygon(0 78%,53% 68%,53% 0,100% 0,100% 100%,0 100%);
+  mask-image:radial-gradient(ellipse 105% 110% at bottom right,#000 80%,transparent 100%);
+  mix-blend-mode:darken;
+}
+
+.logo {
+  top:90px;
+  left:212px;
+  width:600px;
+  height:214px;
+  background-image:url(../assets/icon.png);
+  background-size:600px auto;
+  background-position:center;
+}
+
+h1 {
+  position:absolute;
+  top:328px;
+  left:0;
+  right:0;
+  text-align:center;
+  margin:0;
+  font:600 38px/1.4 'Noto Serif CJK KR',serif;
+  color:#421942;
+  letter-spacing:1px;
+}
+
+</style>
+<main>
+<div class="art books"></div>
+<div class="art leaves"></div>
+<div class="art corner"></div>
+<div class="art logo" role="img" aria-label="Blissful English Studio"></div>
+<h1>영어로 소통하는 즐거움</h1>
+</main>
+</html>

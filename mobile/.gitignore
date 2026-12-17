@@ -10,3 +10,11 @@ ios/
 *.keystore
 *.mobileprovision
 credentials.json
+
+# Android build inputs and distribution artifacts
+google-services.json
+*.aab
+*.apk
+*.pem
+*.key
+*.pfx
