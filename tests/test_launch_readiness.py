@@ -50,6 +50,72 @@ class LaunchReadiness(unittest.TestCase):
     def post(self, client, path, data):
         return client.post(path, json=data, headers={'X-Booking-Request':'1'})
 
+    def test_board_list_query_count_and_audience(self):
+        from contextlib import contextmanager
+
+        studio, client = self.studio, self.member()
+        original_db = studio.db
+        statements = []
+
+        @contextmanager
+        def traced(*args, **kwargs):
+            with original_db(*args, **kwargs) as db:
+                db.set_trace_callback(statements.append)
+                yield db
+
+        def fetch(client):
+            statements.clear()
+            with patch.object(studio, 'db', traced):
+                response = client.get('/api/board')
+            self.assertEqual(response.status_code, 200)
+            rows = {r['id']: r for r in response.get_json()['posts']}
+            return rows, sum(q.lstrip().upper().startswith('SELECT') for q in statements)
+
+        ids = ['batch-public', 'batch-members', 'batch-hidden'] + ['batch-more-' + str(i) for i in range(30)]
+        def insert(db, key, visibility):
+            db.execute("""INSERT INTO board_posts(id,title,content,category,created,updated,visibility)
+                          VALUES(?,?,'fixture','fixture',1,1,?)""", (key, key, visibility))
+
+        try:
+            with original_db() as db:
+                for key, visibility in zip(ids, ('public', 'members', 'archived')):
+                    insert(db, key, visibility)
+                db.execute("INSERT INTO board_comments(id,post_id,student_id,name,content,created) VALUES('batch-c',?,'student_a','fixture','comment',1)", (ids[1],))
+                db.execute("INSERT INTO post_thanks VALUES(?,'student_a')", (ids[1],))
+                db.execute("INSERT INTO board_comment_likes VALUES('batch-c','student_a')")
+                db.execute("INSERT INTO studio_post_videos VALUES(?,?)", ('board:' + ids[0], b'fixture'))
+            first, first_count = fetch(client)
+            with original_db() as db:
+                for key in ids[3:]:
+                    insert(db, key, 'public')
+            second, second_count = fetch(client)
+            self.assertEqual(first_count, second_count)
+            self.assertEqual(first[ids[1]], second[ids[1]])
+            self.assertEqual(second[ids[1]]['thanks_count'], 1)
+            self.assertTrue(second[ids[1]]['thanked'])
+            comment, = second[ids[1]]['comments']
+            self.assertTrue(comment['mine'] and comment['liked'])
+            self.assertNotIn('student_id', comment)
+            self.assertNotIn(ids[2], second)
+            guest, _ = fetch(studio.app.test_client())
+            self.assertIn(ids[0], guest)
+            self.assertTrue(guest[ids[0]]['studio_video'])
+            with patch.object(studio, 'seo_shared_rows', wraps=studio.seo_shared_rows) as read_posts:
+                self.assertEqual(client.get('/public/student-board/' + ids[0]).status_code, 200)
+                read_posts.assert_called_once_with('student-board', ids[0])
+                self.assertEqual(client.get('/public/student-board/' + ids[1]).status_code, 404)
+            self.assertNotIn(ids[1], guest)
+            self.assertEqual(guest[ids[0]]['comments'], [])
+            teacher, _ = fetch(self.teacher())
+            self.assertIn(ids[2], teacher)
+            self.assertFalse(teacher[ids[1]]['thanked'])
+        finally:
+            with original_db() as db:
+                db.execute("DELETE FROM board_comment_likes WHERE comment_id='batch-c'")
+                db.execute("DELETE FROM studio_post_videos WHERE post_id=?", ('board:' + ids[0],))
+                db.execute("DELETE FROM board_comments WHERE id='batch-c'")
+                db.executemany("DELETE FROM board_posts WHERE id=?", [(key,) for key in ids])
+
     def test_member_reminder_queries_do_not_grow_with_other_accounts(self):
         from datetime import timedelta
 

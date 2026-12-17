@@ -53,3 +53,9 @@ Across the style fragments, this change reduces source size from 527,529 to 525,
 The shared calendar and public business footer are cached in `studio_page.py`. The two-entry cache is keyed by the Seoul date, the public footer values, and whether the administrator link is visible. Session bootstrap, post visibility, account-specific navigation and HTTP responses are generated outside that cache. Restarting the process clears it.
 
 On a disposable local Flask request for 2026-12-17, the 1,595,610-byte shell had identical SHA-256 before and after caching (`dbd616aa69f88ffe8e2234d8300f2a4ee1b1e71af749905500c75e7137f18a9c`). The median warm call to `studio_page_with_business()` across five batches of 20 calls fell from 9.51 ms to 0.006 ms. This measures shell construction inside Python. Network, database bootstrap and browser rendering are outside the measurement.
+
+## Board and Beatitudes reads
+
+Both feeds use `studio_board.py` to read reactions and comments for visible posts in batches of up to 400 IDs. The board applies its audience filter in SQL. Anonymous visitors receive public posts with empty comments. A teacher can still see all board visibilities. Video-presence queries use the existing primary key and leave the media BLOB in SQLite. The public article renderer uses the same public row for its metadata and body.
+
+Run `python -m unittest discover -s tests -p test_launch_readiness.py -k board_list_query_count`. For a signed-in student, expanding the fixture from 2 to 32 visible posts increased SELECTs from 12 to 132 before batching. The same requests now take 6 SELECTs each. The regression also checks per-account reactions, private comment identifiers, video presence, and public article visibility.

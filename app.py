@@ -3,6 +3,7 @@ from io import BytesIO
 from backup import (backup_integrity, check_restore_copy, ensure_private_directory,
                     publish_backup, verify_retained_backup, write_snapshot)
 import studio_accounting as accounting
+from studio_board import attach_discussion, comments_for_posts, thanks_for_posts
 from studio_accounting_routes import register_accounting_routes
 from studio_lesson_notes import lesson_note_materials, register_lesson_note_draft_routes
 from studio_reading_preferences import teacher_reading_voice, register_reading_preference_routes
@@ -322,6 +323,8 @@ def init_schema(database):
     c.execute('CREATE INDEX IF NOT EXISTS trial_sms_time ON trial_sms_attempts(phone,issued)')
     c.execute('CREATE TABLE IF NOT EXISTS trial_sms_challenges(id TEXT PRIMARY KEY, phone TEXT NOT NULL, digest TEXT NOT NULL, expires REAL NOT NULL, tries INTEGER NOT NULL DEFAULT 0, ready INTEGER NOT NULL DEFAULT 0)')
     c.execute("CREATE TABLE IF NOT EXISTS board_posts(id TEXT PRIMARY KEY,title TEXT NOT NULL,content TEXT NOT NULL,category TEXT NOT NULL,pinned INTEGER NOT NULL DEFAULT 0,created REAL NOT NULL,updated REAL NOT NULL)")
+
+    c.execute('CREATE TABLE IF NOT EXISTS studio_post_videos(post_id TEXT PRIMARY KEY, media BLOB NOT NULL)')
 
     # Existing posts retain their original member-only visibility; new posts default to public.
     board_cols={r[1] for r in c.execute('PRAGMA table_info(board_posts)')}
@@ -1674,21 +1677,23 @@ def teacher_profile_identity():
 def board_list():
     with db() as c:
         account=student(c)
-        member=bool(auth() or (account and not account['guest_trial']))
-        saved={r['post_id'] for r in studio_read(c,'scrap',account['id'])} if account else set()
-        posts=[dict(r) for r in c.execute('SELECT * FROM board_posts ORDER BY pinned DESC,created DESC,id DESC')]
-        posts=[p for p in posts if auth() or p['visibility']=='public' or (member and p['visibility']=='members')]
-        studio_video_table(c)
-        video_ids={r['post_id'][6:] for r in c.execute("SELECT post_id FROM studio_post_videos WHERE post_id LIKE 'board:%'")}
-        for p in posts:
-            p['studio_video']=p['id'] in video_ids
-            p['mine']=bool(account and not account['guest_trial'] and p.get('author_id')==account['id'])
-            p['studio_authored']=not bool(p.get('author_id'));p.pop('author_id',None)
-            p['attachment']=json.loads(p['attachment']) if p['attachment'] else None
-            p['scrapped']=p['id'] in saved
-            p.update(post_thanks_fields(c,p['id'],account))
-            p['comments']=comment_rows(c,p['id'],account) if member else []
-            if not member: p['comments']=[]
+        teacher = auth()
+        member = bool(teacher or (account and not account['guest_trial']))
+        saved = {r['post_id'] for r in studio_read(c, 'scrap', account['id'])} if account else set()
+        visibility = ''
+        if not teacher:
+            visibility = "WHERE visibility IN ('public','members')" if member else "WHERE visibility='public'"
+        posts = []
+        for row in c.execute(f"""SELECT p.*, EXISTS(SELECT 1 FROM studio_post_videos
+                                      WHERE post_id='board:' || p.id) AS studio_video
+                                  FROM board_posts p {visibility} ORDER BY pinned DESC,created DESC,id DESC"""):
+            post = dict(row)
+            author = post.pop('author_id', None)
+            post.update(studio_video=bool(post['studio_video']), mine=bool(account and not account['guest_trial'] and author==account['id']),
+                        studio_authored=not bool(author), attachment=json.loads(post['attachment']) if post['attachment'] else None,
+                        scrapped=post['id'] in saved)
+            posts.append(post)
+        attach_discussion(c, posts, account, teacher_identity(c) if member and posts else None)
         return jsonify(posts=posts)
 
 def board_post_access(c, ident, administrator=False):
@@ -1698,11 +1703,6 @@ def board_post_access(c, ident, administrator=False):
 def daily_comment_access(c, post, administrator=False):
     r=c.execute("SELECT payload FROM studio_items WHERE id=? AND kind='daily_marketing' AND owner='public_marketing'",(post,)).fetchone()
     return bool(r and (administrator or json.loads(r['payload']).get('published') is True))
-
-def post_thanks_fields(c,post_key,account=None):
-    count=c.execute('SELECT COUNT(*) FROM post_thanks WHERE post_key=?',(post_key,)).fetchone()[0]
-    thanked=bool(account and c.execute('SELECT 1 FROM post_thanks WHERE post_key=? AND student_id=?',(post_key,account['id'])).fetchone())
-    return dict(thanks_count=count,thanked=thanked)
 
 @app.post('/api/daily-beatitudes/thanks',defaults={'daily':True})
 @app.post('/api/board/thanks')
@@ -1723,23 +1723,12 @@ def post_thanks(daily=False):
             c.execute('INSERT OR IGNORE INTO post_thanks(post_key,student_id) VALUES(?,?)',(key,account['id']))
         else:
             c.execute('DELETE FROM post_thanks WHERE post_key=? AND student_id=?',(key,account['id']))
-        result=post_thanks_fields(c,key,account)
+        result = thanks_for_posts(c, [key], account['id'])[key]
         c.commit()
         return jsonify(**result)
 
 def comment_rows(c,post_key,account):
-    owner=account['id'] if account else ''
-    teacher=teacher_identity(c)
-    rows=[]
-    for r in c.execute("""SELECT bc.*,s.avatar,s.username,s.english_first_name,s.english_last_name,s.english_middle_initial,(SELECT count(*) FROM board_comment_likes l WHERE l.comment_id=bc.id) AS like_count,EXISTS(SELECT 1 FROM board_comment_likes l WHERE l.comment_id=bc.id AND l.student_id=?) AS liked FROM board_comments bc LEFT JOIN students s ON bc.student_id=s.id WHERE bc.post_id=? ORDER BY bc.created,bc.id""",(owner,post_key)):
-        is_teacher=r['student_id'] is None and r['name']=='teacher'
-        ident=teacher['username'] if is_teacher else english_display_name(r['english_first_name'],r['english_last_name'],r['english_middle_initial']) or r['username'] or board_public_id(r['student_id'])
-        rows.append(dict(id=r['id'],name=ident,public_id=ident,content=r['content'],parent_id=r['parent_id'],created=r['created'],avatar=teacher['avatar'] if is_teacher else r['avatar'],teacher=is_teacher,mine=bool(owner and r['student_id']==owner),like_count=r['like_count'],liked=bool(r['liked'])))
-    return rows
-
-def daily_comments(c, post, account):
-    if not auth() and (not account or account['guest_trial']): return []
-    return comment_rows(c,'daily:'+post,account)
+    return comments_for_posts(c, [post_key], account['id'] if account else None, teacher_identity(c))[post_key]
 
 @app.post('/api/daily-beatitudes/comment/like',defaults={'daily':True})
 @app.post('/api/board/comment/like')
@@ -1859,7 +1848,7 @@ def board_delete():
         c.execute('BEGIN IMMEDIATE')
         r=c.execute('DELETE FROM board_posts WHERE id=?',(ident,))
         if not r.rowcount: return error('Post not found.',404)
-        c.execute('DELETE FROM board_comments WHERE post_id=?',(ident,));studio_video_table(c);c.execute('DELETE FROM studio_post_videos WHERE post_id=?',('board:'+ident,));c.commit()
+        c.execute('DELETE FROM board_comments WHERE post_id=?',(ident,));c.execute('DELETE FROM studio_post_videos WHERE post_id=?',('board:'+ident,));c.commit()
     return jsonify(ok=True)
 
 # Optional, consent-gated analytics. The Google tag runs only inside a blank,
@@ -3346,12 +3335,19 @@ def daily_public():
     with db() as c:
         account=student(c)
         saved={r.get('post_id') for r in studio_read(c,'scrap',account['id'])} if account and not account['guest_trial'] else set()
-        return jsonify(posts=[dict(daily_public_fields(r),comments=daily_comments(c,r['id'],account),scrapped=('daily:'+r['id']) in saved,**post_thanks_fields(c,'daily:'+r['id'],account)) for r in studio_read(c,'daily_marketing','public_marketing') if r.get('published') is True])
+        posts = [dict(daily_public_fields(row), scrapped='daily:' + row['id'] in saved)
+                 for row in studio_read(c, 'daily_marketing', 'public_marketing') if row.get('published') is True]
+        member = auth() or (account and not account['guest_trial'])
+        attach_discussion(c, posts, account, teacher_identity(c) if member and posts else None, prefix='daily:')
+        return jsonify(posts=posts)
 
 @app.get('/api/admin/daily-beatitudes')
 def daily_admin():
     if not auth(): return error('Teacher access required.',403)
-    with db() as c: return jsonify(posts=[dict(daily_public_fields(r),comments=daily_comments(c,r['id'],None),**post_thanks_fields(c,'daily:'+r['id'])) for r in studio_read(c,'daily_marketing','public_marketing')])
+    with db() as c:
+        posts = [daily_public_fields(row) for row in studio_read(c, 'daily_marketing', 'public_marketing')]
+        attach_discussion(c, posts, None, teacher_identity(c) if posts else None, prefix='daily:')
+        return jsonify(posts=posts)
 
 @app.post('/api/admin/daily-beatitudes/save')
 def daily_save():
@@ -3390,7 +3386,7 @@ def daily_delete():
     with db() as c:
         r=c.execute("DELETE FROM studio_items WHERE id=? AND kind='daily_marketing' AND owner='public_marketing'",(ident,))
         if not r.rowcount: return error('Post not found.',404)
-        c.execute('DELETE FROM board_comments WHERE post_id=?',('daily:'+ident,));studio_video_table(c);c.execute('DELETE FROM studio_post_videos WHERE post_id=?',(ident,));c.commit()
+        c.execute('DELETE FROM board_comments WHERE post_id=?',('daily:'+ident,));c.execute('DELETE FROM studio_post_videos WHERE post_id=?',(ident,));c.commit()
     return jsonify(ok=True)
 
 # One review per ended confirmed booking. Reward units are based only on purchased regular passes.
@@ -4638,12 +4634,10 @@ def seo_shared_rows(section, ident=None):
     rows=[]
     with db(DB) as c:
         if section=='student-board':
-            sql="SELECT id,title,content,category,pinned,created,updated,visibility,shareable,rich,CASE WHEN author_id IS NULL OR author_id='' THEN 1 ELSE 0 END AS studio_authored FROM board_posts WHERE visibility='public'"
+            sql="SELECT id,title,content,category,pinned,created,updated,visibility,shareable,rich,CASE WHEN author_id IS NULL OR author_id='' THEN 1 ELSE 0 END AS studio_authored, EXISTS(SELECT 1 FROM studio_post_videos WHERE post_id='board:'||board_posts.id) AS studio_video FROM board_posts WHERE visibility='public'"
             if ident is not None: sql+=' AND id=?'
-            studio_video_table(c)
-            video_ids={r['post_id'][6:] for r in c.execute("SELECT post_id FROM studio_post_videos WHERE post_id LIKE 'board:%'")}
             for r in c.execute(sql, (ident,) if ident is not None else ()):
-                rows.append(dict(r,comments=[],scrapped=False,attachment=None,studio_video=r['id'] in video_ids))
+                rows.append(dict(r,comments=[],scrapped=False,attachment=None,studio_video=bool(r['studio_video'])))
         elif section=='beatitudes':
             sql="SELECT id,payload,created FROM studio_items WHERE kind='daily_marketing' AND owner='public_marketing'"
             if ident is not None: sql+=' AND id=?'
@@ -4656,11 +4650,12 @@ def seo_shared_rows(section, ident=None):
                     **{k:str(p.get(k) or '') for k in ('title','content','category','expression','url','source','rich')}))
     return sorted(rows,key=lambda r:(bool(r.get('pinned')),r['created']),reverse=True)
 
-def seo_shared_html(title,description,path,section,ident=None):
+def seo_shared_html(title,description,path,section,ident=None, *, rows=None):
     # Reuse the exact regular site template, including styles, navigation and About tabs.
     # No private API is made public, even while the payment-review site is active.
     page=studio_page_with_business()
-    rows=seo_shared_rows(section,ident)
+    if rows is None:
+        rows = [] if section == 'about' else seo_shared_rows(section, ident)
     if ident is not None and not rows: abort(404)
     view={'beatitudes':'dailyBeatitudes','student-board':'board','about':'about'}[section]
     e=escape
@@ -4703,10 +4698,11 @@ def seo_archive(section):
 @app.get('/public/<section>/<ident>')
 def seo_article(section,ident):
     if not seo_enabled() or section not in SEO_SECTIONS: abort(404)
-    posts=seo_posts(section,ident)
-    if not posts: abort(404)
-    p=posts[0]
-    return seo_shared_html(p['title']+' | '+SEO_SECTIONS[section]+' | Blissful English Studio',seo_summary(p),seo_path(p),section,ident)
+    rows = seo_shared_rows(section, ident)
+    if not rows: abort(404)
+    post = dict(rows[0], section=section)
+    return seo_shared_html(post['title'] + ' | ' + SEO_SECTIONS[section] + ' | Blissful English Studio',
+                           seo_summary(post), seo_path(post), section, ident, rows=rows)
 
 @app.get('/sitemap.xml')
 def seo_sitemap():
@@ -5710,9 +5706,6 @@ def social_share_config():
     key=social_env('KAKAO_JAVASCRIPT_KEY')
     return jsonify(kakao_key=key if re.fullmatch(r'[a-fA-F0-9]{32}',key) else '')
 
-def studio_video_table(c):
-    c.execute('CREATE TABLE IF NOT EXISTS studio_post_videos(post_id TEXT PRIMARY KEY, media BLOB NOT NULL)')
-
 REGULAR_VIDEO_LIMIT=20*1024*1024
 
 def regular_video_input(x):
@@ -5724,7 +5717,6 @@ def regular_video_input(x):
     return raw
 
 def regular_store_video(c,page,ident,raw):
-    studio_video_table(c)
     key='board:'+ident if page=='board' else ident
     if raw: c.execute('INSERT OR REPLACE INTO studio_post_videos VALUES(?,?)',(key,raw))
     else: c.execute('DELETE FROM studio_post_videos WHERE post_id=?',(key,))
@@ -5737,7 +5729,7 @@ def studio_board_video(ident):
         if not row: return error('Not found.',404)
         account=student(c)
         if not (auth() or row['visibility']=='public' or (row['visibility']=='members' and account and not account['guest_trial'])): return error('Not found.',404)
-        studio_video_table(c); video=c.execute('SELECT media FROM studio_post_videos WHERE post_id=?',('board:'+ident,)).fetchone()
+        video=c.execute('SELECT media FROM studio_post_videos WHERE post_id=?',('board:'+ident,)).fetchone()
         if not video: return error('Not found.',404)
         from flask import send_file
         resp=send_file(BytesIO(video['media']),mimetype='video/mp4',conditional=True,max_age=0)
@@ -5751,7 +5743,7 @@ def studio_content_video(ident):
         if not row: return error('Not found.',404)
         payload=json.loads(row['payload'])
         if not payload.get('studio_video') or not (auth() or payload.get('published') is True): return error('Not found.',404)
-        studio_video_table(c); video=c.execute('SELECT media FROM studio_post_videos WHERE post_id=?',(ident,)).fetchone()
+        video=c.execute('SELECT media FROM studio_post_videos WHERE post_id=?',(ident,)).fetchone()
         if not video: return error('Not found.',404)
         from flask import send_file
         resp=send_file(BytesIO(video['media']),mimetype='video/mp4',conditional=True,max_age=0)
@@ -5794,7 +5786,6 @@ def regular_social_post(page,ident):
             row=c.execute("SELECT title,content,rich,attachment FROM board_posts WHERE id=? AND visibility='public' AND shareable=1 AND (author_id IS NULL OR author_id='')",(ident,)).fetchone()
             if not row: raise ValueError('관리자가 작성한 전체 공개 및 공유 허용 게시글만 발행할 수 있습니다.')
             post=dict(row); post['attachment']=json.loads(post['attachment']) if post.get('attachment') else None
-        studio_video_table(c)
         key='board:'+ident if page=='board' else ident
         row=c.execute('SELECT media FROM studio_post_videos WHERE post_id=?',(key,)).fetchone()
         video=row['media'] if row else None
