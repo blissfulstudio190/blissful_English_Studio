@@ -28,7 +28,6 @@
  const controls=make('div','reader-inline-controls reader-control-dock document-reader-dock');controls.dataset.studyTitle='영어 리더';toolbar.before(controls);controls.append(toolbar,root.querySelector('.reader-progress'),status);
  const playerSettings=studyDockSettings(controls,toolbar);
  playerSettings.append(volume.closest('label'),$r('readerFont').closest('label'));
- const mobileReader=compactStudyMedia;
  const returnPosition=button('↶ 이전 읽기 위치','secondary reader-return-position',restorePreviousPosition);
  returnPosition.id='readerPreviousPosition';returnPosition.disabled=true;returnPosition.title='이동하기 직전의 읽기 위치로 돌아가기';studyIcon(returnPosition,'undo');
  backToReading.textContent='현재 재생 위치';backToReading.title='현재 재생 중인 위치로 스크롤';toolbar.append(returnPosition,backToReading);studyIcon(backToReading,'target');
@@ -135,12 +134,22 @@
 
  const toggleSidebar=button('페이지 숨기기','secondary',()=>setSidebarHidden(!body.classList.contains('reader-pages-hidden')));
  function setSidebarHidden(hidden){body.classList.toggle('reader-pages-hidden',hidden);toggleSidebar.textContent=hidden?'페이지 보기':'페이지 숨기기';toggleSidebar.setAttribute('aria-expanded',String(!hidden));}sidebar.id='readerPageSidebar';toggleSidebar.setAttribute('aria-controls',sidebar.id);toggleSidebar.setAttribute('aria-expanded','true');
- const focus=studyIcon(button('집중 모드','secondary',()=>setFocus(!root.classList.contains('reader-focus-mode'))),'maximize');let beforeFocusTools=false,beforeFocusSettings=false;
- function setFocus(on){if(on===root.classList.contains('reader-focus-mode'))return;if(on){sidebarBeforeFocus=body.classList.contains('reader-pages-hidden');beforeFocusTools=documentTools.open;beforeFocusSettings=playerSettings.open;setSidebarHidden(true)}else setSidebarHidden(sidebarBeforeFocus);root.classList.toggle('reader-focus-mode',on);focus.textContent=on?'집중 모드 종료':'집중 모드';focus.title=focus.textContent;focus.dataset.studyIcon=on?'minimize':'maximize';focus.setAttribute('aria-pressed',String(on));syncCompactReader();syncCompactStudyDock(controls);documentTools.open=!on&&!documentTools.hidden&&beforeFocusTools;playerSettings.open=!on&&beforeFocusSettings;}
- focus.setAttribute('aria-pressed','false');
+ const focus=button('집중 모드','secondary',()=>setFocus(!root.classList.contains('reader-focus-mode')));
+ function setFocus(on){
+  if(on===root.classList.contains('reader-focus-mode'))return;
+  if(on){
+   sidebarBeforeFocus=body.classList.contains('reader-pages-hidden');
+   setSidebarHidden(true);
+  }else setSidebarHidden(sidebarBeforeFocus);
+  root.classList.toggle('reader-focus-mode',on);
+  paintStudyFocusButton(focus,on);
+  syncCompactReader();
+  syncCompactStudyDock(controls);
+ }
+ paintStudyFocusButton(focus,false);
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&visible()&&root.classList.contains('reader-focus-mode')){setFocus(false);focus.focus()}});
  const setting=(title,values,initial,change)=>{const label=make('label','',title),select=make('select');for(const [value,name] of values){const o=make('option','',name);o.value=value;select.append(o)}select.value=initial;select.addEventListener('change',()=>change(select.value));label.append(select);layoutTools.append(label);return select};
- const advancedLayout=make('details','reader-layout-settings study-advanced-tools'),advancedFields=make('div','reader-layout-tools study-advanced-fields');advancedLayout.append(make('summary','','추가 도구'),advancedFields);layoutTools.append(toggleSidebar,focus,advancedLayout);advancedFields.append(bookmarkButton);
+ const advancedLayout=make('details','reader-layout-settings study-advanced-tools'),advancedFields=make('div','reader-layout-tools study-advanced-fields');advancedLayout.append(make('summary','','추가 도구'),advancedFields);layoutTools.append(toggleSidebar,advancedLayout);advancedFields.append(bookmarkButton);
  const prefKey=()=> 'blissful-reader-layout-v1:'+qaIdentity();
  function savePreferences(){try{localStorage.setItem(prefKey(),JSON.stringify({flow:flow.value,width:width.value,font:font.value,spacing:spacing.value,theme:theme.value,size:$r('readerFont').value}))}catch{}}
  function applyPreferences(){paper.dataset.readWidth=width.value;paper.dataset.readFont=font.value;paper.dataset.readSpacing=spacing.value;paper.dataset.readTheme=theme.value;paper.style.fontSize=Number($r('readerFont').value)+'px';savePreferences()}
@@ -159,15 +168,25 @@
  documentTools.append(studyIcon(make('summary','','문서 도구'),'tools','문서 도구'),documentToolFields);documentTools.hidden=true;
  const viewActions=root.querySelector('.reader-view-actions');viewActions.before(focus,documentTools);
  function syncCompactReader(){
-  if(mobileReader.matches||root.classList.contains('reader-focus-mode')){
-   documentToolFields.append(toggleSidebar,advancedLayout,searchTools,viewActions);documentTools.hidden=false;
-  }else{
-   layoutTools.append(toggleSidebar,advancedLayout,searchTools);documentTools.after(viewActions);documentTools.hidden=true;
-   documentTools.open=false;root.classList.remove('reader-menu-open');menuButton.setAttribute('aria-expanded','false');
+  const mode=studyLayoutMode(root),compact=mode!=='normal';
+  // Move the controls only when the layout actually changes, so a focus or
+  // orientation event cannot reset selections and active input unnecessarily.
+  if(compact===documentTools.hidden){
+   if(compact)documentToolFields.append(toggleSidebar,advancedLayout,searchTools,viewActions);
+   else{
+    layoutTools.append(toggleSidebar,advancedLayout,searchTools);
+    documentTools.after(viewActions);
+    root.classList.remove('reader-menu-open');
+    menuButton.setAttribute('aria-expanded','false');
+   }
+   documentTools.hidden=!compact;
   }
+  syncStudyDisclosureMode(documentTools,mode);
   scheduleReaderTop();
  }
- mobileReader.addEventListener('change',syncCompactReader);syncCompactReader();
+ compactStudyMedia.addEventListener('change',syncCompactReader);
+ document.addEventListener('fullscreenchange',syncCompactReader);
+ syncCompactReader();
  for(const [el,icon] of [[toggleSidebar,'pages'],[bookmarkButton,'bookmark'],[find,'search'],[$r('readerPdfToggle'),'pages'],[$r('readerSelectionHighlight'),'highlight'],[$r('readerSavedAnnotations'),'bookmark'],[shadowToggle,'mic'],[$r('readerSelectionShadow'),'mic'],[$r('readerSelectionVocab'),'vocab']])studyIcon(el,icon);
  // Preserve UTF-16 offsets by replacing only individual newline characters, never changing length.
  function displayText(p){const t=p?.text||'';if(flow.value==='original'||!['embedded','scan','ocr'].includes(p?.source))return t;return t.replace(/[^\n]+\n[^\n]+/g,block=>{const i=block.indexOf('\n'),a=block.slice(0,i),b=block.slice(i+1);return /\S/.test(a)&&/\S/.test(b)&&!/[\t]| {3,}/.test(a)&&!/[\t]| {3,}/.test(b)&&!/^\s*(?:[•▪*]|\d+[.)])\s/.test(b)&&!/[.!?:;]\s*$/.test(a)&&!/^\s*[-–—]/.test(b)?a+' '+b:block}).replace(/(?<=\S)\n(?=\S)/g,(m,at,all)=>{const a=all.slice(all.lastIndexOf('\n',at-1)+1,at),end=all.indexOf('\n',at+1),b=all.slice(at+1,end<0?all.length:end);return !/[.!?:;]\s*$/.test(a)&&!/[\t]| {3,}/.test(a+b)&&!/^\s*(?:[•▪*]|\d+[.)]|[-–—])/.test(b)?' ':m})}
