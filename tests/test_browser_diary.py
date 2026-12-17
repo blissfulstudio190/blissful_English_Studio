@@ -343,6 +343,18 @@ class BrowserDiary(unittest.TestCase):
                     page.evaluate("""role=>{owner=role;student=role==='teacher'?null:{id:'fixture'};admin=!student;window.teacherReader.open()}""",role)
                     toggle=page.locator('#readerShadowToggle')
                     expect(toggle).to_be_disabled()
+                    expect(page.locator('#teacherReaderPage')).to_have_class(re.compile('reader-empty'))
+                    if width<=760:
+                        hero=page.locator('.reader-hero')
+                        expect(page.locator('.reader-mobile-menu')).to_be_visible()
+                        expect(page.locator('.reader-sidebar')).to_be_hidden()
+                        expect(page.locator('.reader-paper-tools')).to_be_hidden()
+                        expect(page.locator('#readerProgress')).to_be_hidden()
+                        self.assertLessEqual(hero.bounding_box()['height'],100)
+                        self.assertLessEqual(page.locator('.document-reader-dock').bounding_box()['height'],60)
+                        self.assertLessEqual(page.locator('#readerPaper').bounding_box()['height'],140)
+                        for selector in ('.reader-hero','.reader-document-actions','.document-reader-dock'):
+                            self.assertTrue(page.locator(selector).evaluate('el=>el.scrollWidth<=el.clientWidth+2'),selector)
                     page.locator('#readerPasteToggle').click()
                     passage='Read this. Read this. Another sentence.'
                     page.locator('#readerText').fill(passage)
@@ -357,6 +369,16 @@ class BrowserDiary(unittest.TestCase):
                         expect(page.locator('#readerShadowToggle')).to_be_hidden()
                         self.assertLess(page.locator('.reader-inline-controls').bounding_box()['height'],180)
                         document_tools.locator(':scope > summary').click()
+                    if width<=760:
+                        document_tools.evaluate("e=>e.open=false")
+                        page.set_viewport_size({'width':320,'height':740})
+                        expect(page.locator('.document-reader-dock')).to_have_class(re.compile('study-single-row'))
+                        expect(page.locator('#readerProgress')).to_be_visible()
+                        expect(page.locator('.reader-page-toggle')).to_be_visible()
+                        self.assertLessEqual(page.locator('.document-reader-dock').bounding_box()['height'],60)
+                        for selector in ('.reader-hero','.reader-document-actions','.document-reader-dock','.reader-toolbar'):
+                            self.assertTrue(page.locator(selector).evaluate('el=>el.scrollWidth<=el.clientWidth+2'),selector)
+                        page.set_viewport_size({'width':width,'height':820})
                     # A landscape phone can be wider than the portrait breakpoint.
                     document_tools.evaluate("e=>e.open=false")
                     page.set_viewport_size({'width':844,'height':360})
@@ -387,7 +409,7 @@ class BrowserDiary(unittest.TestCase):
                     # Opening tools before focus must restore them even on an already compact phone.
                     document_tools.locator(':scope > summary').click()
                     playback_settings=page.locator('.document-reader-dock .reader-dock-settings')
-                    playback_settings.locator('summary').click()
+                    playback_settings.locator(':scope > summary').click()
                     expect(document_tools).to_have_attribute('open','')
                     expect(playback_settings).to_have_attribute('open','')
                     focus.click()
@@ -396,7 +418,7 @@ class BrowserDiary(unittest.TestCase):
                     page.get_by_role('button',name='집중 모드 종료',exact=True).click()
                     expect(document_tools).to_have_attribute('open','')
                     expect(playback_settings).to_have_attribute('open','')
-                    playback_settings.locator('summary').click()
+                    playback_settings.locator(':scope > summary').click()
                     document_tools.locator(':scope > summary').click()
                     page.set_viewport_size({'width':width,'height':820})
                     if width<=760:
@@ -429,35 +451,56 @@ class BrowserDiary(unittest.TestCase):
                     panel.get_by_role('button',name='발음 피드백',exact=True).click()
                     expect(panel.get_by_text('피드백 완료')).to_be_visible()
                     self.assertEqual(page.evaluate("calls.filter(x=>x.data).at(-1).data.reference"),'Read this.')
+                    if width<=760:
+                        expect(document_tools).not_to_have_attribute('open','')
+                        document_tools.locator(':scope > summary').click()
                     toggle.click()
                     expect(panel).to_be_hidden()
+                    if width<=760:
+                        document_tools.locator(':scope > summary').click()
                     # One undo restores the exact pre-jump position without playing.
                     restore=page.locator('#readerPreviousPosition')
                     expect(restore).to_be_disabled()
                     page.locator('#readerPaper span[data-offset="11"]').click()
                     expect(restore).to_be_enabled()
                     count=page.evaluate('heard.length')
+                    settings=page.locator('.document-reader-dock .reader-dock-settings')
+                    if width<=760:
+                        settings.locator(':scope > summary').click()
                     restore.click()
+                    if width<=760:
+                        settings.locator(':scope > summary').click()
                     expect(restore).to_be_disabled()
                     self.assertEqual(page.evaluate('heard.length'),count)
                     expect(page.locator('#readerProgressText')).to_have_text('0%')
                     # Multiple input events from one scrub gesture retain the starting position.
                     page.locator('#readerProgress').evaluate("el=>{for(const v of [350,800]){el.value=v;el.dispatchEvent(new Event('input',{bubbles:true}))}el.dispatchEvent(new Event('change',{bubbles:true}))}")
                     expect(restore).to_be_enabled()
+                    if width<=760:
+                        settings.locator(':scope > summary').click()
                     restore.click()
+                    if width<=760:
+                        settings.locator(':scope > summary').click()
                     expect(page.locator('#readerProgressText')).to_have_text('0%')
-                    # The floating player is off until explicitly enabled; its toggle is visible with settings closed.
+                    # The floating player is off until explicitly enabled; compact mode keeps its toggle in settings.
                     page.locator('#readerTransport [data-speech-action=play]').click()
                     expect(page.locator('.study-mini-dock')).to_have_count(0)
                     settings=page.locator('.document-reader-dock .reader-dock-settings')
                     expect(settings.locator('#readerVolume')).to_be_hidden()
                     float_toggle=page.locator('.document-reader-dock .study-dock-toggle')
-                    expect(float_toggle).to_be_visible()
-                    settings.locator('summary').click()
-                    expect(settings.locator('#readerVolume')).to_be_visible()
                     if width<=760:
-                        expect(settings.locator('#readerVoice')).to_be_visible()
-                        expect(settings.locator('#readerSpeed')).to_be_visible()
+                        expect(float_toggle).to_be_hidden()
+                    else:
+                        expect(float_toggle).to_be_visible()
+                    settings.locator(':scope > summary').click()
+                    expect(float_toggle).to_be_visible()
+                    settings.locator('summary[data-study-icon="volume"]').click()
+                    expect(settings.locator('#readerVolume')).to_be_visible()
+                    settings.locator('summary[data-study-icon="voice"]').click()
+                    expect(settings.locator('#readerVoice')).to_be_visible()
+                    expect(settings.locator('#readerVolume')).to_be_hidden()
+                    settings.locator('summary[data-study-icon="gauge"]').click()
+                    expect(settings.locator('#readerSpeed')).to_be_visible()
                     float_toggle.click()
                     mini=page.locator('.study-mini-dock')
                     expect(mini).to_be_visible()
@@ -478,7 +521,7 @@ class BrowserDiary(unittest.TestCase):
                     self.assertLess(reopen.bounding_box()['width'],page.locator('.document-reader-dock').bounding_box()['width']*.8)
                     reopen.click()
                     expect(page.locator('.study-mini-dock')).to_be_visible()
-                    settings.locator('summary').click()
+                    settings.locator(':scope > summary').click()
                     # Explicit selection uses the same panel with the correct offset.
                     page.evaluate("""()=>{const words=document.querySelectorAll('#readerPaper span[data-offset]'),r=document.createRange();r.setStart(words[2].firstChild,0);r.setEnd(words[3].firstChild,4);getSelection().removeAllRanges();getSelection().addRange(r);document.dispatchEvent(new Event('selectionchange'))}""")
                     page.locator('#readerSelectionShadow').click()
