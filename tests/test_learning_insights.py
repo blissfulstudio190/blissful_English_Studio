@@ -80,6 +80,13 @@ class LearningInsightsTests(unittest.TestCase):
         self.assertEqual(self.call(path,data={'id':'a-vocab','remembered':False,'stage':1}).json['due'],0)
         self.c.execute("DELETE FROM studio_items WHERE id='a-vocab'")
         self.assertEqual(self.c.execute('SELECT COUNT(*) FROM vocab_review_schedule').fetchone()[0],0)
+    def test_first_visit_without_journal_schema(self):
+        self.c.execute('DROP TABLE private_diary')
+        self.c.execute('DROP TABLE diary_titles')
+        self.assertEqual(student_insights(self.c,'a',self.now)['today_counts']['write'],0)
+        result=self.call('search?q=hello')
+        self.assertEqual(result.status_code,200)
+        self.assertFalse(any(r['kind']=='journal' for r in result.json['items']))
     def test_organization_migration_and_snapshot(self):
         self.assertEqual(reader_library_list(self.c,'a')[0]['tags'],[])
         organize_reader_document(self.c,(self.doc,'b'),'Other',['secret'])

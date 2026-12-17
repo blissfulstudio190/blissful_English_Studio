@@ -47,6 +47,10 @@ def next_lesson(c,owner,current):
     return dict(row) if row else None
 
 
+def table_exists(c,name):
+    return c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",(name,)).fetchone() is not None
+
+
 def recent_week(c,owner,current,*,journal=False):
     today=current.date(); start=today-timedelta(days=6)
     days={ (start+timedelta(days=i)).isoformat():dict(read=0,listen=0,shadow=0,lessons=0,minutes=0,**({'write':0} if journal else {})) for i in range(7)}
@@ -57,7 +61,7 @@ def recent_week(c,owner,current,*,journal=False):
         WHERE student_id=? AND status IN ('paid','demo') AND date BETWEEN ? AND ?
         AND (date<? OR end<=?) GROUP BY date""",(owner,start.isoformat(),today.isoformat(),today.isoformat(),current.strftime('%H:%M'))):
         days[row['date']].update(lessons=row['n'],minutes=row['minutes'])
-    if journal:
+    if journal and table_exists(c,'private_diary'):
         for row in c.execute("""SELECT substr(day,1,10) day,COUNT(*) n FROM private_diary
             WHERE owner=? AND day>=? AND day<? AND TRIM(original)<>'' GROUP BY substr(day,1,10)""",
             (owner,start.isoformat(),(today+timedelta(days=1)).isoformat())):
@@ -153,11 +157,12 @@ def search_learning(c,owner,query,stamp):
                              (owner,kind,*([q]*len(names)))):
             texts=[short_text(row[f'f{i}']) for i in range(len(names))]
             result.append(dict(kind=kind,id=row['id'],title=texts[0] or {'note':'수업 일지','lesson_material':'수업 자료','vocab':'단어장'}[kind],detail=next((v for v in texts[1:] if q in v.lower()),next((v for v in texts[1:] if v),'')),booking=row['booking']))
-    for row in c.execute("""SELECT d.day,d.original,d.corrected,t.title FROM private_diary d LEFT JOIN diary_titles t
-        ON t.owner=d.owner AND t.day=d.day WHERE d.owner=? AND
-        (instr(lower(COALESCE(t.title,'')),?)>0 OR instr(lower(d.original),?)>0 OR instr(lower(d.corrected),?)>0)
-        ORDER BY d.updated DESC LIMIT 8""",(owner,q,q,q)):
-        result.append(dict(kind='journal',id=row['day'],title=short_text(row['title']) or row['day'][:10],detail=short_text(row['corrected'] or row['original'])))
+    if table_exists(c,'private_diary') and table_exists(c,'diary_titles'):
+        for row in c.execute("""SELECT d.day,d.original,d.corrected,t.title FROM private_diary d LEFT JOIN diary_titles t
+            ON t.owner=d.owner AND t.day=d.day WHERE d.owner=? AND
+            (instr(lower(COALESCE(t.title,'')),?)>0 OR instr(lower(d.original),?)>0 OR instr(lower(d.corrected),?)>0)
+            ORDER BY d.updated DESC LIMIT 8""",(owner,q,q,q)):
+            result.append(dict(kind='journal',id=row['day'],title=short_text(row['title']) or row['day'][:10],detail=short_text(row['corrected'] or row['original'])))
     for row in c.execute("""SELECT id,name,filename FROM reader_library WHERE owner=? AND (expires IS NULL OR expires>?)
         AND (instr(lower(name),?)>0 OR instr(lower(filename),?)>0 OR instr(lower(pages),?)>0 OR instr(lower(folder),?)>0 OR instr(lower(tags),?)>0)
         ORDER BY accessed DESC LIMIT 8""",(owner,stamp,q,q,q,q,q)):
