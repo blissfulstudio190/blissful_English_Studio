@@ -2,6 +2,9 @@
 
 Blissful English Studio is an existing tutoring service. Preserve booking, passes, billing, receipts, ownership, teacher/student permissions, privacy, saved content and production data. Toofish and Favbread are independent products, not additional studio tenants.
 
+## Maintenance objective
+Blissful's refactoring goal is reliable, low-cost ongoing website maintenance, not preparing the tutoring service to become another product. Keep independently licensed or independently configured products in separate repositories. Prioritize stability, clear domain ownership, regression coverage, operational observability, safe backups and recovery, dependency/cascade consolidation, and simple deploy/rollback procedures. Avoid speculative extraction or new frameworks solely for mobile reuse.
+
 ## Work loop
 - Read README.md, frontend/README.md, frontend/DESIGN-SYSTEM.md and docs/TOOFISH_READINESS.md before shared learning work.
 - Inspect existing implementations, current branch and active PRs before editing. Prefer consolidation and explicit dependencies over wrappers, duplicate code and new frameworks.
