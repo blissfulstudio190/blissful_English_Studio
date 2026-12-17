@@ -1,4 +1,9 @@
-"""Apple music discovery. No audio, journal text, user IDs or credentials are exchanged."""
+"""Metadata-only Apple Music search for My Journal.
+
+The provider receives a search term, a chart region, or numeric song IDs.
+Playback belongs to the official embedded player. Neither audio files nor
+preview URLs belong in Studio's diary data or its public API.
+"""
 from collections import OrderedDict, deque
 import json
 import re
@@ -21,6 +26,9 @@ def apple_song(track):
 
 
 def _songs(payload):
+    """Normalize chart and search responses to the same public fields."""
+    # The feeds use different keys for IDs and names. A catalog result may
+    # also include albums and videos, which the song player cannot display.
     rows = payload.get('results', payload.get('feed', {}).get('results', []))
     seen = set()
     for row in rows:
@@ -38,6 +46,9 @@ def _songs(payload):
 
 
 def _catalog(url):
+    """Cache only successful results, with a bounded per-worker request budget."""
+    # Reserve the request under lock, then release it before network I/O.
+    # This keeps slow provider responses from blocking cached chart reads.
     now = monotonic()
     with _lock:
         cached = _cache.get(url)
@@ -61,11 +72,12 @@ def _catalog(url):
 def register_music_catalog(app, diary_owner, reply):
     @app.get('/api/diary/music')
     def journal_catalog():
+        # ID lookup is needed on anonymous public posts. The discovery UI
+        # is limited to journal authors, and accepts no provider URLs.
         query = request.args.get('q', '').strip()
         chart = request.args.get('chart')
         ids = request.args.get('ids', '').split(',')
         if 'ids' in request.args:
-            # Guests may resolve public song references, never arbitrary URLs.
             if len(ids)>25 or not all(SONG_ID.fullmatch(value) for value in ids):
                 return reply(400, error='음악 번호를 확인해 주세요.')
             url = 'https://itunes.apple.com/lookup?' + urlencode(dict(id=','.join(ids), country='us'))

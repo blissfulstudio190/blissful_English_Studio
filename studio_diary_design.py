@@ -22,6 +22,7 @@ EXTRAS = {
 
 
 def valid_design(value):
+    """Require all layout keys and reject unknown fields, including arbitrary media URLs."""
     if not isinstance(value, dict) or value.keys() - {'track','start','length'} - EXTRAS.keys() != OPTIONS.keys():
         return False
     if any(value[key] not in choices for key, choices in OPTIONS.items()):
@@ -35,6 +36,9 @@ def valid_design(value):
 
 
 def valid_music(value):
+    """An Apple reference has no clip. Only bundled audio can be trimmed."""
+    # Older journals may specify just the Studio track ID for full playback.
+    # Treat booleans as invalid offsets even though bool subclasses int.
     if not isinstance(value, dict) or not isinstance(value.get('track'), str):
         return False
     if value.keys() == {'track'}:
@@ -56,6 +60,9 @@ def music_clip(track, start, length):
 
 
 def store_design(c, owner, key, design):
+    """Update a private design without implicitly publishing newly selected music."""
+    # SQLite IS compares nullable clip bounds. A design-only edit keeps
+    # consent exactly when the track and both bounds still match.
     c.execute("""INSERT INTO diary_designs(owner,day,layout,font,ratio,photo,track,clip_start,clip_length,mood,alignment,zoom,crop_x,crop_y)
                  VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(owner,day) DO UPDATE SET
                  layout=excluded.layout,font=excluded.font,ratio=excluded.ratio,
@@ -70,6 +77,7 @@ def store_design(c, owner, key, design):
 
 
 def unpack_design(item):
+    """Remove joined database columns even when a legacy row has no design."""
     values = {key: item.pop(key) for key in OPTIONS}
     for key in EXTRAS:
         value = item.pop(key)
