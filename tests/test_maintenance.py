@@ -8,7 +8,7 @@ import unittest
 from contextlib import closing
 from pathlib import Path
 
-from backup import create_backup
+from backup import create_backup, publish_backup
 from studio_page import compose_studio_page
 from studio_notification_state import (
     NOTIFICATION_CHANNEL_KEYS, MAX_PUSH_DEVICES, member_scope_keys,
@@ -48,6 +48,26 @@ class BackupTests(unittest.TestCase):
         self.assertTrue(self.source.exists() and linked.exists() and unrelated.exists())
         self.assertTrue(symlink.is_symlink())
         self.assertEqual(result.stat().st_mode & 0o077, 0)
+        self.assertEqual(list(self.dest.glob('.backup-*')), [])
+
+    def test_snapshot_includes_committed_wal_entries_only(self):
+        with closing(sqlite3.connect(self.source)) as live:
+            live.execute('PRAGMA journal_mode=WAL')
+            live.execute("INSERT INTO sample VALUES ('committed')")
+            live.commit()
+            live.execute("INSERT INTO sample VALUES ('uncommitted')")
+            result = create_backup(self.source, self.dest)
+            with closing(sqlite3.connect(result)) as restored:
+                self.assertEqual(restored.execute('PRAGMA journal_mode').fetchone(), ('delete',))
+                self.assertEqual(restored.execute('SELECT value FROM sample ORDER BY rowid').fetchall(),
+                                 [('fictional',), ('committed',)])
+
+    def test_snapshot_collision_preserves_first_publication(self):
+        target = self.dest / 'existing.sqlite3'
+        target.write_bytes(b'first publication')
+        with self.assertRaises(FileExistsError):
+            publish_backup(self.source, target)
+        self.assertEqual(target.read_bytes(), b'first publication')
         self.assertEqual(list(self.dest.glob('.backup-*')), [])
 
     def test_rejects_missing_source_and_invalid_retention(self):

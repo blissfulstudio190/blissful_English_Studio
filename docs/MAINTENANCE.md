@@ -29,3 +29,9 @@ Goal: operate the existing tutoring website safely with the smallest necessary m
 - `frontend/js/preferences-and-pwa.js` contains the shared browser push registration flow; each role retains its own API and identity guard. The slot-watch controls retain their own styles; obsolete profile notification layout rules are removed.
 - Test settings, endpoint validation, device ownership, dismissal without deleting the source record, and the 320/430/900px preference panels before merging. Browser permission and service worker behavior are verified with stubs; real delivery still requires a separate configured-device check.
 - Use the existing Render notification cron, not a duplicate schedule. Verify matching server and cron credentials privately; delivery readiness and browser capability are distinct from saved preferences.
+
+## Snapshot and restore verification
+
+The CLI, daily schedule and teacher download share the read-only SQLite snapshot implementation in `backup.py`. A scheduled snapshot has a 20-second budget and the CLI has 60 seconds. Both check free space, include committed WAL pages, verify the standalone database, and sync it before publication. Publication needs hard-link support in the private backup directory. A filename collision preserves the existing snapshot. The weekly drill still operates on a disposable copy. To roll back the implementation, revert this change and restart the service. Existing backup names and files need no conversion.
+
+At the PR baseline `085d2f1`, the maintenance suite ran 10 tests. It now runs 12, including committed versus uncommitted WAL data and publication collisions. The targeted launch checks for retained backups and restoration also passed on disposable databases.

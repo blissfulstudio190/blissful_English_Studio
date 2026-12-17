@@ -1,5 +1,7 @@
 """English lesson booking starter. Run behind HTTPS in production."""
 from io import BytesIO
+from backup import (backup_integrity, check_restore_copy, ensure_private_directory,
+                    publish_backup, verify_retained_backup, write_snapshot)
 import studio_accounting as accounting
 from studio_accounting_routes import register_accounting_routes
 from studio_lesson_notes import lesson_note_materials, register_lesson_note_draft_routes
@@ -968,80 +970,17 @@ def backup_directory():
     static=Path(app.static_folder).resolve()
     if path.is_symlink() or path.resolve().is_relative_to(static):
         raise ValueError('Unsafe backup directory')
-    path.mkdir(mode=0o700,exist_ok=True)
+    ensure_private_directory(path)
     return path
 
 def backup_files(folder):
     return sorted((p for p in folder.iterdir() if BACKUP_NAME.fullmatch(p.name) and p.is_file() and not p.is_symlink()),key=lambda p:p.name,reverse=True)
 
-def backup_integrity(c):
-    if c.execute('PRAGMA integrity_check').fetchall()!=[('ok',)]:
-        raise sqlite3.DatabaseError('Backup integrity check failed')
-
 def database_snapshot(path):
-    if not Path(DB).is_file(): raise FileNotFoundError('Database missing')
-    deadline=time.monotonic()+20
-    def progress(status,remaining,total):
-        if time.monotonic()>deadline: raise sqlite3.OperationalError('Backup timed out')
-    with db(DB) as source, closing(sqlite3.connect(path,timeout=5)) as dest:
-        size=source.execute('PRAGMA page_count').fetchone()[0]*source.execute('PRAGMA page_size').fetchone()[0]
-        if shutil.disk_usage(Path(path).parent).free<max(32*1024*1024,2*size):
-            raise OSError('Insufficient free disk space for backup')
-        source.backup(dest,pages=256,sleep=.05,progress=progress)
-        dest.execute('PRAGMA journal_mode=DELETE')
-        dest.set_progress_handler(lambda: int(time.monotonic()>deadline),10000)
-        backup_integrity(dest)
-    with open(path,'rb') as f: os.fsync(f.fileno())
-
-def publish_backup(folder,target,source=None):
-    fd,name=tempfile.mkstemp(prefix='.backup-',suffix='.tmp',dir=folder); os.close(fd)
-    path=Path(name)
-    try:
-        if source is None: database_snapshot(path)
-        else:
-            if shutil.disk_usage(folder).free<max(32*1024*1024,2*source.stat().st_size): raise OSError('Insufficient disk space')
-            shutil.copyfile(source,path)
-            with open(path,'rb') as f: os.fsync(f.fileno())
-        os.replace(path,target)
-        fd=os.open(folder,os.O_RDONLY)
-        try: os.fsync(fd)
-        finally: os.close(fd)
-    finally: path.unlink(missing_ok=True)
-
-def verify_retained_backup(path):
-    """Check retained files read-only, with a bounded verification budget."""
-    if path.is_symlink() or not path.is_file(): raise ValueError('Invalid backup file')
-    deadline=time.monotonic()+20
-    with closing(sqlite3.connect(path.resolve().as_uri()+'?mode=ro',uri=True,timeout=5)) as c:
-        c.set_progress_handler(lambda: int(time.monotonic()>deadline),10000)
-        if c.execute('PRAGMA quick_check').fetchall()!=[('ok',)]:
-            raise sqlite3.DatabaseError('Retained backup integrity check failed')
-        if not c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='students'").fetchone():
-            raise sqlite3.DatabaseError('Retained backup missing required schema')
+    write_snapshot(DB, path)
 
 def isolated_restore_drill(source):
-    """Copy and exercise a retained backup, never writing into the live DB."""
-    if not source.is_file() or source.is_symlink(): raise ValueError('Invalid backup file')
-    started=time.monotonic()
-    with tempfile.TemporaryDirectory(prefix='restore-check-',dir=backup_directory()) as temp:
-        dest=Path(temp)/'restored.sqlite3'
-        if shutil.disk_usage(temp).free<max(32*1024*1024,2*source.stat().st_size):
-            raise OSError('Insufficient disk space')
-        shutil.copyfile(source,dest)
-        with closing(sqlite3.connect(dest,timeout=5)) as check:
-            check.set_progress_handler(lambda: int(time.monotonic()-started>20),10000)
-            backup_integrity(check)
-            required=('students','bookings','pass_orders','studio_items','accounting_payments','bank_cash_receipts')
-            tables={r[0] for r in check.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-            if not set(required)<=tables: raise sqlite3.DatabaseError('Backup schema incomplete')
-            counts={table:check.execute('SELECT COUNT(*) FROM '+table).fetchone()[0] for table in required+tuple(name for name in ('reader_library','reader_library_policy','manual_payment_receipts','accounting_entries','private_diary','learning_garden') if name in tables)}
-            check.execute('BEGIN')
-            check.execute('CREATE TABLE restore_drill_probe(value TEXT)')
-            check.execute("INSERT INTO restore_drill_probe VALUES('ok')")
-            if check.execute('SELECT value FROM restore_drill_probe').fetchone()!=('ok',):
-                raise sqlite3.DatabaseError('Restore write check failed')
-            check.rollback()
-    return counts,round(time.monotonic()-started,2)
+    return check_restore_copy(source, backup_directory())
 
 def record_restore_evidence(name,state):
     with db(DB,timeout=2) as c:
@@ -1078,9 +1017,9 @@ def run_daily_backup(current):
         weekly=folder/f'blissful-weekly-{year}-W{week:02}.sqlite3'
         created=not daily.exists()
         if daily.is_symlink() or weekly.is_symlink(): raise ValueError('Invalid backup path')
-        if created: publish_backup(folder,daily)
+        if created: publish_backup(Path(DB), daily)
         else: verify_retained_backup(daily)
-        if not weekly.exists(): publish_backup(folder,weekly,daily)
+        if not weekly.exists(): publish_backup(daily, weekly, retained=True)
         else: verify_retained_backup(weekly)
         verify_weekly_restore(weekly)
         for kind,keep in [('daily',7),('weekly',4)]:
