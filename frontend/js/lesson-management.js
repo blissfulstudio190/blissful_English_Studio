@@ -23,6 +23,11 @@ async function sendLessonNoteEmail(b,target){
 function lessonNoteEmailButton(target){
  const b=button('Send email','secondary',()=>sendLessonNoteEmail(b,target));return b;
 }
+function returnToLessonNoteList(owner,dialog){
+ if(dialog?.open)dialog.close();
+ if(overviewDialog.open)overviewDialog.close();
+ return openAllStudentNotes(owner);
+}
 function lockLessonNoteActions(f){
  f.dataset.saving='1';f.inert=true;
  return ()=>{delete f.dataset.saving;f.inert=false};
@@ -194,7 +199,7 @@ async function openHistoricalNote(owner,booking=''){
  $('#historicalNoteDialogTitle').textContent=teacherStudentName(person,data.students)+' · '+(n?'Edit lesson note':'Add date note');el.replaceChildren(make('p','tiny','과거 또는 미래 날짜의 수업일지를 예약·결제·수강권 차감 없이 저장합니다. 수업일지는 저장 즉시 학생에게 공개되며, 비공개 메모는 선생님만 볼 수 있습니다.'));
  const f=make('form');f.id='historicalNoteForm';f.innerHTML=`<div class="fields"><label>Lesson date · 수업 날짜<input type="date" name="lesson_date" required min="1900-01-01"></label><label>Lesson time · 수업 시간 (optional)<input type="time" name="lesson_start"></label></div><div class="lesson-auto-heading" data-history-heading></div><label>Lesson title<input name="title" maxlength="160" spellcheck="true"></label><label>교재 (Teaching Materials)<input name="teaching_materials" maxlength="500" placeholder="교재명, 챕터, 페이지 (선택)" autocomplete="off" data-note-materials></label><div class="lesson-public-editor"><label>HW from previous class:<textarea name="hw_previous" maxlength="4000" rows="2" spellcheck="true"></textarea></label><p class="tiny" data-history-source></p><label>Lesson notes<textarea name="text" maxlength="8000" rows="6" spellcheck="true"></textarea></label><label>HW from today's class:<textarea name="hw_today" maxlength="4000" rows="2" spellcheck="true"></textarea></label></div>${fileField}<p class="tiny" data-history-attachment></p><div class="teacher-private-editor"><label>Teacher's private note · 비공개 메모<textarea name="teacher_private" maxlength="8000" rows="3" spellcheck="true"></textarea></label></div><div class="board-actions lesson-note-actions"><button type="submit" class="primary">Save</button><button type="submit" class="secondary" value="exit">Save and exit</button><button type="button" class="secondary" data-note-email disabled>Send email</button><button type="button" class="secondary" data-note-list>All Lesson Notes</button></div><p class="message" data-history-status></p>`;
  el.append(f);installPrivateNotePopup(f);showNoteStudentContext(f,data,owner);installRich(f.id,'text');f.querySelector('.rich-editor').before(spellingHelp.cloneNode(true));const fields=f.elements;fields.lesson_date.value=n?.lesson_date||today();fields.lesson_start.value=n?.lesson_start||'';fields.title.value=n?.title||'';setRichEditor(f,n?.text||'',n?.rich);fields.hw_previous.value=n?.hw_previous||'';fields.hw_today.value=n?.hw_today||'';StudioLessonNoteFields.fillMaterials(f,n,data,owner);fields.teacher_private.value=p?.text||'';f.querySelector('[data-history-attachment]').textContent=n?.attachment?'Existing attachment: '+n.attachment.name:'(optional)';
- setLessonNoteEmailTarget(f,()=>booking?{owner,booking}:null);f.querySelector('[data-note-list]').onclick=()=>{historicalDialog.close();if(overviewDialog.open)overviewDialog.close();openAllStudentNotes(owner)};let lastAuto=fields.hw_previous.value,prevEdited=!!n;fields.hw_previous.addEventListener('input',()=>{prevEdited=true});
+ setLessonNoteEmailTarget(f,()=>booking?{owner,booking}:null);f.querySelector('[data-note-list]').onclick=()=>{returnToLessonNoteList(owner,historicalDialog)};let lastAuto=fields.hw_previous.value,prevEdited=!!n;fields.hw_previous.addEventListener('input',()=>{prevEdited=true});
  function updateDraft(){const d=fields.lesson_date.value,t=fields.lesson_start.value;f.querySelector('[data-history-heading]').textContent=defaultNoteTitle(person.name,d);if(!n&&!prevEdited&&fields.hw_previous.value===lastAuto){const source=previousHomeworkSource(data,bookings,owner,booking,Date.now(),{date:d,start:t||'00:00'});lastAuto=source?.value||'';fields.hw_previous.value=lastAuto;f.querySelector('[data-history-source]').textContent=source?'Auto-filled from '+source.date+(source.start?' · '+source.start:'')+' (editable)':'';}}
  fields.lesson_date.onchange=fields.lesson_start.onchange=updateDraft;updateDraft();
  f.onsubmit=async e=>{
@@ -209,7 +214,7 @@ async function openHistoricalNote(owner,booking=''){
    booking=saved?.booking||booking;prevEdited=true;fields.attachment.value='';
    if(x.attachment)f.querySelector('[data-history-attachment]').textContent='Existing attachment: '+x.attachment.name;
    msg.textContent='Saved';
-   if(exit){historicalDialog.close();if(overviewDialog.open)overviewDialog.close();await openAllStudentNotes(owner);return}
+   if(exit){await returnToLessonNoteList(owner,historicalDialog);return}
    if(overviewDialog.open)await refreshLessonOverview();
    if(currentStudioView==='adminAllNotesPage')await renderAllStudentNotes();
    if(!$('#extras').classList.contains('hidden'))await loadExtras();
