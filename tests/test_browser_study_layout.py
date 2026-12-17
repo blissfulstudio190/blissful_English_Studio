@@ -11,6 +11,19 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ResponsiveStudyLayout(unittest.TestCase):
+    def test_reader_public_labels_are_consistent(self):
+        pages = ROOT / 'frontend/pages'
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            try:
+                page = browser.new_page()
+                page.set_content((pages / 'teacher-reader.html').read_text() +
+                                 (pages / 'student-learning.html').read_text())
+                expect(page.locator('.reader-page-title')).to_have_text('Reader')
+                expect(page.locator('#studentReaderOpen')).to_have_text('Reader')
+            finally:
+                browser.close()
+
     def test_playback_landscape_and_focus(self):
         source = (ROOT / 'static/index.html').read_text()
         styles = ''.join((ROOT / path).read_text() for path in re.findall(

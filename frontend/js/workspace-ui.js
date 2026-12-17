@@ -11,7 +11,7 @@
   ['ticket',/^(?:수강권 (?:충전|안내|구매)|lesson passes|pass balances|충전 내역 확인|비회원 충전 내역 확인)$/i],
   ['cart',/^(?:장바구니(?: 담기)?|계속 쇼핑|구매하기|← 장바구니|₩1 장바구니 담기)$/i],
   ['wallet',/^(?:결제하기|transactions|expenses|tax|payments & refunds|apply adjustment|(?:\+ )?(?:manual sale|manual refund|settlement|expense))$/i],
-  ['book',/^(?:reader|읽기|이어 읽기|최근 문서 이어 읽기|영어 리더|continue learning)$/i],
+  ['book',/^(?:reader|읽기|이어 읽기|최근 문서 이어 읽기|continue learning)$/i],
   ['note',/^(?:최근 일기 이어 쓰기|all lesson notes|lesson notes|수업 일지|저장 표현 복습 자료 만들기|나의 수업 노트)$/i],
   ['folder',/^(?:수업 자료|lesson materials|내 문서함|저장 목록)$/i],
   ['mic',/^(?:shadowing|쉐도잉|따라 읽기|선택 구간 쉐도잉|듣기 · 녹음 · 피드백)$/i],
