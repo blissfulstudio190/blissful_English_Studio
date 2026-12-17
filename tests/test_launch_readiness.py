@@ -50,6 +50,52 @@ class LaunchReadiness(unittest.TestCase):
     def post(self, client, path, data):
         return client.post(path, json=data, headers={'X-Booking-Request':'1'})
 
+    def test_dispatch_claims_survive_uncertain_delivery_and_respect_channel_limits(self):
+        s = self.studio
+        key = 'synthetic-dispatch-only'
+        email = 'member@example.test'
+        events = [('reminder:lesson', email, 'Reminder', 'private details')]
+        events += [('booking:' + str(i), email, 'Confirmed', 'private details') for i in range(12)]
+        client = s.app.test_client()
+
+        def dispatch(token=key):
+            return client.post('/api/notifications/dispatch', json={},
+                               headers={'Authorization':'Bearer ' + token, 'X-Booking-Request':'1'})
+
+        with tempfile.TemporaryDirectory() as tmp, patch.multiple(
+                s, DB=str(Path(tmp)/'dispatch.sqlite3'), NOTIFICATION_KEY=key,
+                MAIL_FROM='studio@example.test', BASE_URL='https://studio.example.test',
+                notification_ready=lambda: True, teacher_question_email=lambda: 'teacher@example.test',
+                push_ready=lambda: True, throttled=lambda kind: False, refresh_operational_alerts=lambda now: None,
+                process_cash_receipt_queue=lambda: None, notification_events=lambda db, now: events
+        ), patch.object(s, 'deliver_email', side_effect=[TimeoutError()] + [True]*12) as mail, \
+                patch.object(s, 'send_push', return_value=True) as push:
+            s.init_schema(s.DB)
+            with s.db() as c:
+                c.execute("""INSERT INTO students(id,name,email,password_hash,created,verified,
+                             booking_reminder,booking_reminder_email,booking_reminder_push)
+                             VALUES('member','Sample',?,'unused',?,1,1,0,1)""", (email, time.time()))
+                c.execute("UPDATE teacher_notice_preferences SET email=1,push=1 WHERE kind='system_error'")
+                c.execute("INSERT INTO teacher_notice_events VALUES('system_error:test','system_error','','private details',?)",
+                          (time.time(),))
+                for owner in (s.TEACHER_PUSH_OWNER, 'member', 'other'):
+                    c.execute("INSERT INTO push_subscriptions VALUES(?,?,'public','auth',?)",
+                              ('https://push.example.test/' + owner, owner, time.time()))
+            self.assertEqual(dispatch('wrong').status_code, 403)
+            mail.assert_not_called()
+            push.assert_not_called()
+            self.assertEqual(dispatch().get_json(), dict(sent=9, failed_or_uncertain=1, claimed=10))
+            with s.db() as c:
+                self.assertEqual(c.execute("SELECT count(*) FROM site_reminders WHERE owner='member'").fetchone()[0], 13)
+            self.assertEqual(dispatch().get_json(), dict(sent=5, failed_or_uncertain=0, claimed=5))
+            self.assertEqual(dispatch().get_json(), dict(sent=0, failed_or_uncertain=0, claimed=0))
+            self.assertEqual([call.args[0]['To'] for call in mail.call_args_list], ['teacher@example.test'] + [email]*12)
+            self.assertNotIn('private details', mail.call_args_list[0].args[0].get_content())
+            self.assertEqual([(call.args[1]['student_id'], call.args[4]) for call in push.call_args_list],
+                             [(s.TEACHER_PUSH_OWNER, '/?page=admin'), ('member', '/')])
+            for call in push.call_args_list:
+                self.assertNotIn('private details', call.args[3])
+
     def test_slots_use_one_day_read_and_preserve_overlap_boundaries(self):
         from datetime import date, datetime
 
