@@ -446,9 +446,6 @@
  #teacherReaderPage .reader-toolbar>.reader-transport{display:grid;grid-template-columns:repeat(5,minmax(0,1fr)) repeat(2,minmax(0,1.2fr));width:100%;min-width:0;flex:1 1 100%;gap:3px;margin:0}
  #teacherReaderPage .reader-toolbar .reader-transport button{width:100%;min-width:0;min-height:40px;margin:0;padding:2px 1px;white-space:nowrap;font-size:13px}
  #teacherReaderPage .reader-toolbar :is(.study-dock-toggle,.reader-return-position,#readerBackToReading){min-height:36px;min-width:0;margin:0;padding:3px 6px;font-size:12px;white-space:nowrap}
- #teacherReaderPage .reader-toolbar .reader-dock-settings>summary{min-height:36px;padding:5px 7px;font-size:12px}
- #teacherReaderPage .reader-toolbar .reader-dock-settings[open]{order:2;max-height:32dvh;overflow:auto;flex-basis:100%}
- #teacherReaderPage .reader-dock-settings .reader-voice select{width:100%;max-width:100%;min-width:0;min-height:38px;font-size:14px}
  #teacherReaderPage .reader-inline-controls .reader-progress{flex:1 1 100%;min-width:0;gap:5px;margin:0;padding:0;font-size:12px}
  #teacherReaderPage .reader-progress input{min-width:0}
  #teacherReaderPage .reader-paper-tools{gap:4px;padding:4px}
@@ -461,10 +458,14 @@
  #teacherReaderPage .reader-mobile-tool-fields{padding:4px 0}
  #teacherReaderPage .reader-mobile-tool-fields .reader-search-tools{flex:1 1 100%}
  #teacherReaderPage .reader-mobile-tool-fields .reader-search-tools input{flex:1;min-width:0}
- .study-mini-dock.reader-dock-active.document-mini-dock{width:min(286px,calc(100vw - 16px));padding:4px;gap:3px}
+ .study-mini-dock.reader-dock-active,.study-mini-dock.reader-dock-active.document-mini-dock{width:min(286px,calc(100vw - 16px));padding:4px;gap:3px}
  .document-mini-dock .mini-transport{display:grid;grid-template-columns:repeat(5,minmax(0,1fr)) repeat(2,minmax(0,1.2fr));gap:3px}
  .study-mini-dock.reader-dock-active.document-mini-dock .mini-transport button{width:100%;min-width:0;min-height:36px;padding:2px 1px;font-size:12px}
- .document-mini-dock .mini-progress{min-height:20px}
- .document-mini-dock .mini-settings:not([hidden]){max-height:22dvh;overflow:auto}
+ .study-mini-dock .mini-progress{min-height:20px}
+ .study-mini-dock .mini-settings:not([hidden]){max-height:22dvh;overflow:auto}
+ .study-mini-dock .reader-switch-mode{max-width:110px;font-size:12px}
+ .study-mini-dock .reader-dock-row:has(.reader-switch-mode:not([hidden])) .reader-dock-title{display:none}
+ .study-mini-dock .mini-transport{gap:3px}
+ .study-mini-dock.reader-dock-active .mini-transport button{max-width:100%;min-height:36px;padding:3px 5px;font-size:12px}
 }
 </style>

@@ -288,6 +288,15 @@ class BrowserDiary(unittest.TestCase):
                     toggle.click()
                     panel=page.locator('#readerShadowPanel')
                     expect(panel).to_be_visible()
+                    if width<=760:
+                        shadow_settings=panel.locator('.reader-dock-settings')
+                        expect(panel.get_by_label('영어 음성')).to_be_hidden()
+                        expect(panel.get_by_label('재생 속도')).to_be_hidden()
+                        shadow_settings.locator('summary').click()
+                        expect(panel.get_by_label('영어 음성')).to_be_visible()
+                        expect(panel.get_by_label('재생 속도')).to_be_visible()
+                        self.assertTrue(shadow_settings.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
+                        shadow_settings.locator('summary').click()
                     expect(panel.locator('.learning-passage')).to_have_count(0)
                     expect(page.locator('#learningToolsDialog')).not_to_be_visible()
                     panel.get_by_role('button',name='다음 ›').click()
@@ -640,7 +649,11 @@ class BrowserDiary(unittest.TestCase):
                 const button=(t,c,fn)=>{const e=make('button',c,t);e.onclick=fn;return e};
                 """+helpers+"""
                 for(const title of ['Reader','Shadowing']){
-                    const actions=make('div','learning-actions');actions.append(button('Play','secondary',()=>{window.playCount=(window.playCount||0)+1}));const dock=buildStudyDock(title,actions,null,[]);
+                    const actions=make('div','learning-actions');actions.append(button('Play','secondary',()=>{window.playCount=(window.playCount||0)+1}));
+                    const speedLabel=make('label','','속도'),speed=make('select');speed.setAttribute('aria-label','재생 속도');speed.append(new Option('1×','1'),new Option('1.25×','1.25'));speedLabel.append(speed);
+                    const voiceLabel=make('label','','음성'),voice=make('select');voice.setAttribute('aria-label','영어 음성');voice.append(new Option('Google US English','google'),new Option('Ava · Female · US · Multilingual','ava'));voiceLabel.append(voice);
+                    const volumeLabel=make('label','','음량'),volume=make('input');volume.type='range';volume.setAttribute('aria-label','음량');volumeLabel.append(volume);
+                    const dock=buildStudyDock(title,actions,speedLabel,[volumeLabel]);dock.querySelector('.reader-dock-settings').before(voiceLabel);
                     document.querySelector('#study').append(dock);offerStudyDock(dock);
                 }
                 """)
@@ -649,10 +662,33 @@ class BrowserDiary(unittest.TestCase):
                 original=page.locator('#study .reader-control-dock').first
                 original.get_by_role('button',name='Play').click()
                 expect(active).to_have_count(0)
+                expect(original.get_by_label('영어 음성')).to_be_hidden()
+                expect(original.get_by_label('재생 속도')).to_be_hidden()
                 original.locator('.reader-dock-settings summary').click()
+                voice=original.get_by_label('영어 음성')
+                expect(voice).to_be_visible()
+                expect(original.get_by_label('재생 속도')).to_be_visible()
+                voice.select_option('ava')
+                page.evaluate("window.originalVoiceNode=document.querySelector('#study select[aria-label=\"영어 음성\"]')")
+                original.locator('.reader-dock-settings summary').click()
+                page.set_viewport_size({'width':1024,'height':800})
+                expect(voice).to_be_visible()
+                self.assertTrue(voice.evaluate('el=>el===window.originalVoiceNode'))
+                self.assertEqual(voice.input_value(),'ava')
+                page.set_viewport_size({'width':320,'height':800})
+                expect(voice).to_be_hidden()
+                self.assertTrue(original.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
                 original.get_by_role('button',name='플로팅 플레이어 켜기').click()
                 expect(active).to_have_count(1)
                 expect(active.locator('.reader-dock-title')).to_have_text('Reader')
+                self.assertLessEqual(active.bounding_box()['width'],286)
+                expect(active.get_by_label('영어 음성')).to_be_hidden()
+                active.get_by_label('플로팅 플레이어 설정').click()
+                expect(active.get_by_label('영어 음성')).to_be_visible()
+                self.assertEqual(active.get_by_label('영어 음성').input_value(),'ava')
+                active.get_by_label('영어 음성').select_option('google')
+                self.assertEqual(voice.input_value(),'google')
+                active.get_by_label('플로팅 플레이어 설정').click()
                 expect(original.get_by_role('button',name='Play')).to_be_visible()
                 self.assertNotEqual(original.evaluate('e=>getComputedStyle(e).position'),'fixed')
                 active.get_by_role('button',name='Play').click()

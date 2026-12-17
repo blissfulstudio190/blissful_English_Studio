@@ -29,7 +29,6 @@
  const playerSettings=studyDockSettings(controls,toolbar);
  playerSettings.append(volume.closest('label'),$r('readerFont').closest('label'));
  const mobileReader=matchMedia('(max-width:760px)');
- const voiceField=voice.closest('label'),speedField=speed.closest('label');
  const returnPosition=button('↶ 이전 읽기 위치','secondary reader-return-position',restorePreviousPosition);
  returnPosition.id='readerPreviousPosition';returnPosition.disabled=true;returnPosition.title='이동하기 직전의 읽기 위치로 돌아가기';
  backToReading.textContent='현재 재생 위치';backToReading.title='현재 재생 중인 위치로 스크롤';toolbar.append(returnPosition,backToReading);
@@ -161,10 +160,8 @@
  const viewActions=root.querySelector('.reader-view-actions');viewActions.before(documentTools);
  function syncCompactReader(){
   if(mobileReader.matches){
-   playerSettings.append(voiceField,speedField);
    documentToolFields.append(advancedLayout,searchTools,viewActions);documentTools.hidden=false;
   }else{
-   playerSettings.before(voiceField,speedField);
    layoutTools.append(advancedLayout,searchTools);documentTools.after(viewActions);documentTools.hidden=true;
    documentTools.open=false;root.classList.remove('reader-menu-open');menuButton.setAttribute('aria-expanded','false');
   }
