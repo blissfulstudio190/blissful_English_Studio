@@ -101,9 +101,11 @@
    ed.addEventListener('drop',e=>e.preventDefault());
   }
   function tool(label,aria,fn){const btn=b(label,fn);btn.title=aria;btn.setAttribute('aria-label',aria);btn.onmousedown=e=>{saveSelection();e.preventDefault()};bar.append(btn);return btn}
-  const font=node('select');font.setAttribute('aria-label','글꼴');font.title='글꼴';for(const name of richFonts.slice(0,7))font.add(new Option(name,name));font.value='Arial';font.onmousedown=saveSelection;font.onchange=()=>command('fontName',font.value);bar.append(font);
-  const size=node('select');size.setAttribute('aria-label','글자 크기');size.title='글자 크기';richSizes.forEach((n,i)=>size.add(new Option(n+'px',String(i+1))));size.value='4';size.onmousedown=saveSelection;size.onchange=()=>command('fontSize',size.value);bar.append(size);
-  tool('B','굵게',()=>command('bold')).style.fontWeight='bold';tool('I','기울임',()=>command('italic')).style.fontStyle='italic';tool('U','밑줄',()=>command('underline')).style.textDecoration='underline';
+  const fontGroup=node('div','','study-tool-group');bar.append(fontGroup);const font=node('select');font.setAttribute('aria-label','글꼴');font.title='글꼴';for(const name of richFonts.slice(0,7))font.add(new Option(name,name));font.value='Arial';font.onmousedown=saveSelection;font.onchange=()=>command('fontName',font.value);fontGroup.append(font);
+  const size=node('select');size.setAttribute('aria-label','글자 크기');size.title='글자 크기';richSizes.forEach((n,i)=>size.add(new Option(n+'px',String(i+1))));size.value='4';size.onmousedown=saveSelection;size.onchange=()=>command('fontSize',size.value);fontGroup.append(size);
+  const formatGroup=node('div','','study-tool-group');bar.append(formatGroup);
+  formatGroup.append(tool('B','굵게',()=>command('bold')),tool('I','기울임',()=>command('italic')),tool('U','밑줄',()=>command('underline')));
+  const [boldButton,italicButton,underlineButton]=formatGroup.children;boldButton.style.fontWeight='bold';italicButton.style.fontStyle='italic';underlineButton.style.textDecoration='underline';
   for(const [label,cmd,initial] of [['글자색','foreColor','#332b3e'],['형광펜','hiliteColor','#fff1a8']]){
    const wrap=node('label','','diary-color-tool'),color=node('input');wrap.title=label;color.type='color';color.value=initial;color.setAttribute('aria-label',label);color.onmousedown=saveSelection;color.onchange=()=>command(cmd,color.value);
    const apply=tool(cmd==='foreColor'?'A':'▰',label+' 적용',()=>command(cmd,color.value));wrap.append(apply,color);bar.append(wrap);

@@ -8,7 +8,7 @@ from studio_board import attach_daily_sources, attach_discussion, comments_for_p
 from studio_accounting_routes import register_accounting_routes
 from studio_notebook import NOTEBOOK_ACTIONS, notebook_items, update_notebook
 from studio_items import StudioActionError, studio_attachment, studio_read, studio_save, studio_text
-from studio_pdf_notes import page_note_payload
+from studio_pdf_notes import page_note_payload, pdf_mark_boxes
 from studio_learning_insights import init_learning_insights, register_learning_insights, student_insights, teacher_insights, recent_lesson_note, recent_material_meta
 from studio_lesson_notes import (
     LessonSourceMissing, attach_note_metadata, lesson_question_rows, register_lesson_note_draft_routes,
@@ -4988,6 +4988,22 @@ def material_pdf_study(material_id):
             page=int(request.args.get('page','1'))
             if not 1<=page<=500: raise ValueError()
         except (ValueError,TypeError,KeyError): return error('Invalid PDF or page.',400)
+        if request.method=='GET' and request.args.get('export')=='1':
+            # Owner and current attachment revision are both checked. Never change
+            # the teacher's original material or another student's annotations.
+            records=c.execute("""SELECT payload FROM studio_items
+                WHERE owner=? AND kind='pdf_study'
+                AND json_extract(payload,'$.material_id')=? AND json_extract(payload,'$.revision')=? LIMIT 500""",
+                (owner,material_id,revision)).fetchall()
+            try:
+                from studio_pdf_export import annotated_download
+                entries=[json.loads(r['payload']) for r in records]
+                notes=[dict(n,page=r['page']) for r in entries for n in r.get('notes',[])]
+                marks=[dict(page=r['page'],marks=r.get('marks',[]),boxes=r.get('boxes',[])) for r in entries]
+                response=jsonify(**annotated_download(attachment['name'],raw,notes,material_marks=marks))
+                response.headers['Cache-Control']='private, no-store';return response
+            except RuntimeError: return error('Document viewer busy. Retry shortly.',503)
+            except (ValueError,TypeError,KeyError): return error('PDF 주석을 저장할 수 없습니다. 원본과 저장된 주석은 유지됩니다.',400)
         saved_id=hashlib.sha256(('pdf-study:'+owner+':'+material_id+':'+revision+':'+str(page)).encode()).hexdigest()
         prior=c.execute("SELECT payload FROM studio_items WHERE id=? AND kind='pdf_study' AND owner=?",(saved_id,owner)).fetchone()
         saved=json.loads(prior['payload']) if prior else {'marks':[],'notes':[]}
@@ -4999,12 +5015,15 @@ def material_pdf_study(material_id):
                 if not isinstance(marks,list) or len(marks)>5000 or any(type(i) is not int or not 0<=i<12000 for i in marks): raise ValueError()
                 if not isinstance(notes,list) or len(notes)>50: raise ValueError()
                 clean=[page_note_payload(n) for n in notes]
-                studio_save(c,'pdf_study',owner,{'material_id':material_id,'page':page,'revision':revision,'marks':sorted(set(marks)),'notes':clean},saved_id)
+                boxes=pdf_mark_boxes(x.get('boxes',[]))
+                if boxes and len(boxes)!=len(set(marks)): raise ValueError()
+                studio_save(c,'pdf_study',owner,{'material_id':material_id,'page':page,'revision':revision,'marks':sorted(set(marks)),'notes':clean,'boxes':boxes},saved_id)
                 return jsonify(ok=True)
             except (ValueError,TypeError,KeyError): return error('Invalid PDF annotations.',400)
     try:
-        layout=pdf_page_layout(raw,page)
-        return jsonify(**layout,revision=revision,marks=saved.get('marks',[]),notes=saved.get('notes',[]))
+        layout=pdf_page_layout(raw,page,ocr=request.args.get('ocr')=='1' or bool(saved.get('marks')))
+        response=jsonify(**layout,revision=revision,marks=saved.get('marks',[]),notes=saved.get('notes',[]))
+        response.headers['Cache-Control']='private, no-store';return response
     except LookupError: return error('Page not found.',404)
     except RuntimeError: return error('PDF viewer busy. Retry shortly.',503)
     except Exception:

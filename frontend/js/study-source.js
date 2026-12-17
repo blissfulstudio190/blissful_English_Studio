@@ -177,3 +177,58 @@ function pdfReaderSpeechPlan(text,words){
  }
  return {text:spoken,sourceAt,spokenAt,reordered:true};
 }
+
+// Page-position annotations use visual, normalized coordinates across both
+// PDF viewers. A coarse occupancy map finds nearby space without scanning
+// every word for every candidate position. Exact bounds are checked first.
+function pdfNoteExtent(note,aspect){
+ const safeAspect=Math.max(.05,Math.min(20,Number(aspect)||.75));
+ if(note.width&&note.height)return {w:note.width,h:note.height};
+ if(note.kind!=='type')return {w:.035,h:Math.min(.1,.035*safeAspect)};
+ const advance=t=>Array.from(t).reduce((n,c)=>n+(/[\u1100-\uffff]/.test(c)?1:.65),0)*.019;
+ const raw=String(note.text||'').split('\n'),w=Math.min(.46,Math.max(.08,...raw.map(line=>advance(line)+.01)));
+ const lines=raw.reduce((n,line)=>n+Math.max(1,Math.ceil(advance(line)/Math.max(.01,w-.01))),0);
+ return {w,h:Math.max(.023*safeAspect,lines*.025*safeAspect)};
+}
+function pdfNotePlacement(note,words,aspect,otherNotes=[]){
+ const {width:oldWidth,height:oldHeight,...draft}=note;
+ const {w,h}=pdfNoteExtent(draft,aspect);
+ if(w>1||h>1)return null;
+ const clamp=(x,limit)=>Math.max(0,Math.min(limit,Number(x)||0));
+ const x=clamp(note.x,1-w),y=clamp(note.y,1-h),pad=.003;
+ const occupied=[...words,...otherNotes.map(n=>({...pdfNoteExtent(n,aspect),x:n.x,y:n.y}))].filter(b=>[b.x,b.y,b.w,b.h].every(Number.isFinite)&&b.w>0&&b.h>0);
+ const fits=(a,b)=>!occupied.some(o=>a<o.x+o.w+pad&&a+w>o.x-pad&&b<o.y+o.h+pad&&b+h>o.y-pad);
+ const result=(a,b)=>({...draft,x:a,y:b,width:w,height:h});
+ if(fits(x,y))return result(x,y);
+ const cols=80,rows=100,stride=cols+1,grid=new Int32Array((rows+1)*stride);
+ for(const box of occupied){
+  const l=Math.floor(clamp(box.x-pad,1)*cols),r=Math.ceil(clamp(box.x+box.w+pad,1)*cols),t=Math.floor(clamp(box.y-pad,1)*rows),b=Math.ceil(clamp(box.y+box.h+pad,1)*rows);
+  grid[t*stride+l]++;grid[t*stride+r]--;grid[b*stride+l]--;grid[b*stride+r]++;
+ }
+ const sums=new Int32Array((rows+1)*stride);
+ for(let i=0;i<rows;i++)for(let j=0;j<cols;j++){
+  const k=i*stride+j;
+  grid[k]+=(i?grid[k-stride]:0)+(j?grid[k-1]:0)-(i&&j?grid[k-stride-1]:0);
+  const q=(i+1)*stride+j+1;sums[q]=sums[q-stride]+sums[q-1]-sums[q-stride-1]+Number(grid[k]>0);
+ }
+ let best=null,dist=Infinity;const cw=Math.ceil(w*cols),ch=Math.ceil(h*rows);
+ for(let i=0;i+ch<=rows;i++)for(let j=0;j+cw<=cols;j++){
+  const a=j/cols,b=i/rows,d=(a-x)**2+((b-y)/Math.max(.05,aspect))**2;
+  if(d>=dist)continue;
+  const count=sums[(i+ch)*stride+j+cw]-sums[i*stride+j+cw]-sums[(i+ch)*stride+j]+sums[i*stride+j];
+  if(!count&&fits(a,b)){best=result(a,b);dist=d}
+ }
+ return best;
+}
+function pdfPageNoteMarker(note,surface,onEdit){
+ const aspect=surface.pdfAspect||surface.clientWidth/Math.max(1,surface.clientHeight),{w,h}=pdfNoteExtent(note,aspect);
+ const typed=note.kind==='type',mark=button(typed?note.text:'✎','pdf-annotation-marker '+(typed?'pdf-annotation-type':'pdf-annotation-sticky'),onEdit);
+ mark.style.left=Math.max(0,Math.min(note.x,1-w))*100+'%';mark.style.top=Math.max(0,Math.min(note.y,1-h))*100+'%';
+ mark.style.width=Math.min(1,w)*100+'%';mark.style.height=Math.min(1,h)*100+'%';
+ mark.title=note.text;mark.setAttribute('aria-label',(typed?'입력한 글자: ':'Sticky Note: ')+note.text);
+ return mark;
+}
+function pdfAnnotationDownload(result){
+ const bytes=Uint8Array.from(atob(result.data),c=>c.charCodeAt(0)),url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'})),link=document.createElement('a');
+ link.href=url;link.download=result.filename;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}

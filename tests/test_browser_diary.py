@@ -115,7 +115,7 @@ class BrowserDiary(unittest.TestCase):
                     </div><label>속도<select><option>1×</option></select></label>
                     <label>음성<select aria-label="영어 음성"><option>Google US English (preferred)</option></select></label>
                     <details class="reader-dock-settings"><summary>설정</summary><label>음량<input type="range"></label>
-                    <button class="secondary study-dock-toggle">플로팅 플레이어 켜기</button></details></div>
+                    </details><button class="secondary study-dock-toggle">플로팅 플레이어 켜기</button></div>
                     <div class="diary-seek"><input type="range"><span>0:00 / 0:00</span>
                     <button class="secondary speech-skip">−10s</button><button class="secondary speech-skip">+10s</button></div>
                     </div></main>""")
@@ -132,8 +132,9 @@ class BrowserDiary(unittest.TestCase):
                     self.assertEqual(result['disabledOpacity'],'1')
                     self.assertTrue(result['skip'],(width,result))
                     self.assertTrue(result['fits'],(width,result))
+                    expect(page.locator('.study-dock-toggle')).to_be_visible()
                     page.locator('.reader-dock-settings summary').click()
-                    expect(page.locator('.reader-dock-settings .study-dock-toggle')).to_be_visible()
+                    expect(page.locator('.study-dock-toggle')).to_be_visible()
                     page.close()
             finally:
                 browser.close()
@@ -406,9 +407,14 @@ class BrowserDiary(unittest.TestCase):
                     expect(page.get_by_role('button',name='Sticky Note: Page memo')).to_have_count(0)
                     page.get_by_role('button',name='Typewriter · 글자 입력').click()
                     overlay.click(position={'x':20,'y':20},force=True)
-                    page.get_by_role('textbox',name='입력할 글자').fill('My typed text')
-                    page.get_by_role('button',name='저장',exact=True).click()
-                    expect(page.get_by_role('button',name='입력한 글자: My typed text')).to_be_visible()
+                    editor=page.locator('.pdf-annotation-editor[open]')
+                    expect(editor.locator('textarea')).to_be_visible()
+                    self.assertTrue(editor.evaluate("e=>e.classList.contains('pdf-inline-note-editor')&&!e.matches(':modal')"))
+                    editor.get_by_role('textbox',name='입력할 글자').fill('My typed text')
+                    editor.get_by_role('button',name='저장',exact=True).click()
+                    typed_marker=page.get_by_role('button',name='입력한 글자: My typed text')
+                    expect(typed_marker).to_be_visible()
+                    self.assertEqual(typed_marker.evaluate('e=>getComputedStyle(e).backgroundColor'),'rgba(0, 0, 0, 0)')
                     page.evaluate("""()=>{const words=document.querySelectorAll('#readerPdfImages [data-page="1"] .reader-pdf-word'),r=document.createRange();r.setStart(words[0].firstChild,0);r.setEnd(words[2].firstChild,3);getSelection().removeAllRanges();getSelection().addRange(r)}""")
                     before_count=page.evaluate('heard.length')
                     beta.click()

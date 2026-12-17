@@ -2307,6 +2307,14 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(self.post(a,route,saved).status_code,200)
             self.assertEqual(a.get(route).json['notes'],[dict(n,kind='note') for n in saved['notes']])
             self.assertEqual(a.get(route).json['marks'],[0])
+            self.assertEqual(self.member('student_b').get(route+'&export=1').status_code,404)
+            export=a.get(route+'&export=1')
+            self.assertEqual(export.status_code,200,export.get_data(as_text=True))
+            from pypdf import PdfReader
+            from io import BytesIO
+            result=base64.b64decode(export.json['data'])
+            self.assertTrue(result.startswith(raw))
+            self.assertEqual(len(PdfReader(BytesIO(result)).pages[0]['/Annots']),2)
         finally:
             with self.studio.db() as c:
                 c.execute("DELETE FROM studio_items WHERE id=? OR (kind='pdf_study' AND owner='student_a')",(ident,))

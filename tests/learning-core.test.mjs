@@ -51,7 +51,7 @@ test('pause, resume and stale callbacks preserve playback state', () => {
 
 // Read the actual shared source helper in isolation, with no DOM or speech provider.
 const studySource = readFileSync(new URL('../frontend/js/study-source.js', import.meta.url), 'utf8');
-const study = vm.runInNewContext(source+'\n'+studySource+'\n;({documentShadowRanges,visiblePartOffset,englishChunks,studyWordAt,pdfSelectionBands,pdfReaderSpeechPlan})', {setInterval,clearInterval});
+const study = vm.runInNewContext(source+'\n'+studySource+'\n;({documentShadowRanges,visiblePartOffset,englishChunks,studyWordAt,pdfSelectionBands,pdfReaderSpeechPlan,pdfNotePlacement})', {setInterval,clearInterval});
 test('document shadowing preserves repeated sentences and their original offsets', () => {
   const text = '😀 First sentence.  First sentence.\n한글 안내\nSecond sentence.';
   const parts = Array.from(study.documentShadowRanges(text),p=>[p.text,p.start]);
@@ -150,4 +150,18 @@ test('PDF ordering preserves already correct text and uncertain matches',()=>{
  const words=[{start:0,end:3,left:.1,top:.1,right:.2,bottom:.12},{start:4,end:7,left:.25,top:.1,right:.3,bottom:.12},{start:8,end:14,left:.1,top:.2,right:.2,bottom:.22}];
  assert.equal(study.pdfReaderSpeechPlan(text,words).text,text);
  assert.equal(study.pdfReaderSpeechPlan('Large unmapped document material followed by One two.',words.slice(0,1)).reordered,false);
+});
+
+
+test('PDF annotation finds actual empty space, refuses fully occupied pages, and avoids earlier notes', () => {
+  const words=[{x:.08,y:.1,w:.82,h:.08},{x:.08,y:.3,w:.82,h:.08}];
+  const draft={x:.2,y:.12,kind:'type',text:'Margin note'};
+  const placed=study.pdfNotePlacement(draft,words,.75);
+  assert.ok(placed);
+  const hits=(a,b)=>a.x<b.x+b.w && a.x+a.width>b.x && a.y<b.y+b.h && a.y+a.height>b.y;
+  assert.ok(words.every(w=>!hits(placed,w)));
+  assert.ok(placed.x+placed.width<=1 && placed.y+placed.height<=1);
+  const next=study.pdfNotePlacement(draft,words,.75,[placed]);
+  assert.ok(next && !hits(next,{x:placed.x,y:placed.y,w:placed.width,h:placed.height}));
+  assert.equal(study.pdfNotePlacement(draft,[{x:0,y:0,w:1,h:1}],.75),null);
 });

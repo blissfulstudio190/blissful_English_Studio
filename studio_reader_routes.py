@@ -26,15 +26,20 @@ def apply_library_action(c, owner, ident, x, stamp):
     action = x.get('action')
     key = (ident, owner)
     if action in ('open','download'):
-        row = c.execute('SELECT * FROM reader_library WHERE id=? AND owner=?', key).fetchone()
+        metadata_only = action == 'open' and x.get('metadata_only') is True
+        fields = 'name,filename,pages,position_page,position_offset,annotations,bookmarks,expires,folder,tags,page_notes,edit_rich'
+        row = c.execute('SELECT '+fields+('' if metadata_only else ',raw')+' FROM reader_library WHERE id=? AND owner=?', key).fetchone()
         if not row:
             raise LookupError('Document not found.')
         if action == 'open':
             c.execute('UPDATE reader_library SET accessed=? WHERE id=? AND owner=?', (stamp, *key))
-        return dict(id=ident, name=row['name'], filename=row['filename'],
-                    data=base64.b64encode(row['raw']).decode('ascii'), pages=json.loads(row['pages']),
+        result = dict(id=ident, name=row['name'], filename=row['filename'],
+                    pages=json.loads(row['pages']),
                     position_page=row['position_page'], position_offset=row['position_offset'],
                     annotations=json.loads(row['annotations']), bookmarks=json.loads(row['bookmarks']), expires=row['expires'], folder=row['folder'], tags=json.loads(row['tags']),page_notes=json.loads(row['page_notes']),edit_rich=row['edit_rich'])
+        if not metadata_only:
+            result['data'] = base64.b64encode(row['raw']).decode('ascii')
+        return result
     if action in ('page_note','delete_page_note'):
         row=c.execute('SELECT filename,pages,page_notes FROM reader_library WHERE id=? AND owner=?',key).fetchone()
         if not row or not row['filename'].lower().endswith('.pdf'):raise LookupError('PDF not found.')
@@ -136,6 +141,23 @@ def register_reader_library_routes(app, *, db, auth, review_request, body, error
         response=jsonify(items=items)
         response.headers['Cache-Control']='private, no-store'
         return response
+
+    @app.get('/api/reader/library/<ident>/export')
+    def reader_document_export(ident):
+        owner=reader_library_owner()
+        if not owner: return error('Sign in first.',403)
+        with db() as c:
+            row=c.execute('SELECT raw,filename,pages,page_notes,annotations FROM reader_library WHERE owner=? AND id=? AND (expires IS NULL OR expires>?)',
+                          (owner,ident,time.time())).fetchone()
+            if not row or not row['filename'].lower().endswith('.pdf'): return error('PDF not found.',404)
+        try:
+            from studio_pdf_export import annotated_download
+            result=annotated_download(row['filename'],row['raw'],json.loads(row['page_notes']),
+                                      json.loads(row['annotations']),json.loads(row['pages']))
+            response=jsonify(**result);response.headers['Cache-Control']='private, no-store';return response
+        except RuntimeError: return error('Document viewer busy. Retry shortly.',503)
+        except (ValueError,TypeError): return error('PDF 주석을 저장할 수 없습니다. 원본과 저장된 주석은 유지됩니다.',400)
+
 
     @app.get('/api/reader/library/<ident>/layout')
     def reader_document_layout(ident):

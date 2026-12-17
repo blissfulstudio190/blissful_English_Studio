@@ -1,0 +1,94 @@
+import io
+import unittest
+from unittest.mock import patch
+from pypdf import PdfReader, PdfWriter
+from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
+from studio_pdf_export import build_annotated_pdf, visual_page, visual_rect
+from studio_pdf_layout import pdf_page_layout
+from studio_pdf_notes import page_note_payload
+
+
+def sample_pdf(rotation=0):
+    writer = PdfWriter()
+    page = writer.add_blank_page(width=300, height=400)
+    page.rotate(rotation)
+    font = DictionaryObject({NameObject('/Type'): NameObject('/Font'),
+                             NameObject('/Subtype'): NameObject('/Type1'),
+                             NameObject('/BaseFont'): NameObject('/Helvetica')})
+    page[NameObject('/Resources')] = DictionaryObject({
+        NameObject('/Font'): DictionaryObject({NameObject('/F1'): writer._add_object(font)})})
+    stream = DecodedStreamObject()
+    stream.set_data(b'BT /F1 16 Tf 25 360 Td (Hello world) Tj ET')
+    page[NameObject('/Contents')] = writer._add_object(stream)
+    raw = io.BytesIO()
+    writer.write(raw)
+    return raw.getvalue()
+
+
+class PdfAnnotationExport(unittest.TestCase):
+    def test_preserves_source_and_real_annotations(self):
+        raw = sample_pdf()
+        notes = [
+            dict(page=1, kind='note', x=.1, y=.4, width=.035, height=.03, text='메모'),
+            dict(page=1, kind='type', x=.2, y=.5, width=.4, height=.04, text='Type 직접 입력'),
+        ]
+        original = PdfReader(io.BytesIO(raw))
+        output, warnings = build_annotated_pdf(raw, notes, [
+            dict(page=1, start=0, end=5, quote='Hello', color='pink', note='')], [
+            dict(page=1, text='Hello world')])
+        self.assertTrue(output.startswith(raw))
+        self.assertEqual(warnings, 0)
+        page = PdfReader(io.BytesIO(output)).pages[0]
+        self.assertEqual(page.extract_text(), original.pages[0].extract_text())
+        self.assertEqual(page.mediabox, original.pages[0].mediabox)
+        sticky, typed, highlight = [a.get_object() for a in page['/Annots']]
+        self.assertEqual(sticky['/Subtype'], '/Text')
+        self.assertEqual(sticky['/Contents'], '메모')
+        self.assertEqual(typed['/Subtype'], '/FreeText')
+        self.assertEqual(typed['/Contents'], 'Type 직접 입력')
+        self.assertNotIn('/C', typed)
+        self.assertIn('/AP', typed)
+        self.assertEqual(highlight['/Subtype'], '/Highlight')
+        self.assertEqual(len(highlight['/QuadPoints']), 8)
+        self.assertNotIn('/Annots', original.pages[0])
+
+    def test_rotated_visual_coordinates(self):
+        raw = sample_pdf(90)
+        visual = dict(page=1, kind='type', x=.1, y=.3, width=.2, height=.05, text='Margin')
+        result, warnings = build_annotated_pdf(raw, [visual])
+        page = PdfReader(io.BytesIO(result)).pages[0]
+        annotation = page['/Annots'][0].get_object()
+        expected = visual_rect(visual_page(page), .1, .3, .2, .05)
+        for actual, value in zip(annotation['/Rect'], expected):
+            self.assertAlmostEqual(float(actual), value)
+        self.assertEqual(page.rotation, 90)
+        self.assertFalse(warnings)
+
+    def test_missing_text_never_highlights_unrelated_original(self):
+        raw = sample_pdf()
+        out, warnings = build_annotated_pdf(raw, [], [
+            dict(page=1, start=0, end=4, quote='OCR only', color='green', note='')], [
+            dict(page=1, text='Other words')])
+        self.assertEqual(warnings, 1)
+        self.assertEqual(PdfReader(io.BytesIO(out)).pages[0]['/Annots'][0].get_object()['/Subtype'], '/Text')
+
+    def test_embedded_geometry_and_blank_page_skip_ocr(self):
+        raw = sample_pdf()
+        page = pdf_page_layout(raw, 1, ocr=False)
+        self.assertEqual([w['text'] for w in page['words']], ['Hello', 'world'])
+        writer = PdfWriter()
+        writer.add_blank_page(width=200, height=200)
+        out = io.BytesIO()
+        writer.write(out)
+        with patch('pdf_local_ocr.recognize_words') as ocr:
+            page = pdf_page_layout(out.getvalue(), 1, ocr=False)
+            self.assertEqual(page['source'], 'scan')
+            self.assertFalse(page['words'])
+            ocr.assert_not_called()
+
+    def test_extent_validation(self):
+        base = dict(x=.2,y=.3,width=.1,height=.1,kind='type',text='Note')
+        self.assertEqual(page_note_payload(base),base)
+        for invalid in ({'width':.9}, {'height':float('nan')},{'width':0}):
+            with self.assertRaises(ValueError):
+                page_note_payload(dict(base,**invalid))

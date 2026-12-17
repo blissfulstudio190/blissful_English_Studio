@@ -15,7 +15,29 @@ def page_note_payload(data):
     if (type(x) not in (int,float) or type(y) not in (int,float) or not 0<=x<=1 or not 0<=y<=1
             or not isinstance(text,str) or not text.strip() or len(text)>1000 or kind not in ('note','type')):
         raise ValueError('Invalid page note.')
-    return dict(x=x,y=y,text=text.strip(),kind=kind)
+    value=dict(x=x,y=y,text=text.strip(),kind=kind)
+    if 'width' in data or 'height' in data:
+        width,height=data.get('width'),data.get('height')
+        if (type(width) not in (int,float) or type(height) not in (int,float)
+                or not 0<width<=1 or not 0<height<=1 or x+width>1.000001 or y+height>1.000001):
+            raise ValueError('Invalid page note rectangle.')
+        value.update(width=width,height=height)
+    return value
+
+
+def pdf_mark_boxes(boxes):
+    """Optional, bounded page geometry for OCR and material highlight exports."""
+    if not isinstance(boxes,list) or len(boxes)>5000:
+        raise ValueError('Invalid highlight boxes.')
+    clean=[]
+    for box in boxes:
+        if not isinstance(box,dict): raise ValueError('Invalid highlight box.')
+        x,y,w,h=(box.get(k) for k in ('x','y','w','h'))
+        if (any(type(v) not in (int,float) for v in (x,y,w,h)) or not 0<=x<=1 or not 0<=y<=1
+                or not 0<w<=1 or not 0<h<=1 or x+w>1.000001 or y+h>1.000001):
+            raise ValueError('Invalid highlight box.')
+        clean.append(dict(x=x,y=y,w=w,h=h))
+    return clean
 
 
 def change_page_note(row,data,action):
@@ -35,5 +57,7 @@ def change_page_note(row,data,action):
         if len(notes)>=200:raise ValueError('Page note limit reached (200).')
         notes.append(dict(id=secrets.token_hex(16),page=page,**value))
     else:
+        for key in ('width','height'):
+            old.pop(key,None)
         old.update(page=page,**value)
     return notes
