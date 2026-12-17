@@ -88,6 +88,35 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     finally:
                         browser.close()
 
+    def test_reader_progress_avoids_redundant_dom_mutation(self):
+        reader = (ROOT/'frontend/js/teacher-reader.js').read_text()
+        painter = reader[reader.index(' function paintPosition(){'):reader.index(' function seekDocument(')]
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            try:
+                page = browser.new_page()
+                page.set_content('<input id="p" type="range" min="0" max="1000"><span id="readerProgressText"></span><span id="readerSavedPosition"></span>')
+                page.add_script_tag(content="""const $r=id=>document.getElementById(id),
+                progress=$r('p'),page=()=>({label:'1',text:'x'.repeat(100000)}),
+                progressBounds=[{start:0,end:1}],pdfSpeechPlans=new Map(),
+                pageIndex=0,wordCounts=[{tail:0,words:10000}],speed={value:'1'},atPageStart=false;
+                let position=0;
+                """+painter)
+                measured = page.evaluate("""()=>{
+                    const observer=new MutationObserver(()=>{});
+                    observer.observe(document.body,{subtree:true,attributes:true,childList:true});
+                    const start=performance.now();
+                    for(let i=0;i<10000;i++){position=i*5;paintPosition()}
+                    const mutations=observer.takeRecords().length;observer.disconnect();
+                    return {mutations,ms:performance.now()-start,value:progress.value,percent:$r('readerProgressText').textContent};
+                }""")
+                print(f'Reader progress 10k simulated callbacks: {measured}',flush=True)
+                self.assertLess(measured['mutations'],300)
+                self.assertEqual(measured['value'],'500')
+                self.assertEqual(measured['percent'],'50%')
+            finally:
+                browser.close()
+
     def test_anchor_survives_mixed_page_zoom(self):
         runtime = (ROOT/'frontend/js/study-runtime.js').read_text()
         helpers = runtime[runtime.index('function captureStudyAnchor'):runtime.index('// One position manager')]

@@ -534,13 +534,13 @@
  function drawPdfOriginal(figure,layout,n){
   originalWords.delete(n);const image=make('img'),overlay=make('div','reader-pdf-overlay');overlay.pdfWordGeometry=layout.words||[];overlay.pdfAspect=layout.width/layout.height;image.alt='PDF 원본 '+n+'쪽';
   if(layout.width&&layout.height){image.width=layout.width;image.height=layout.height}
-  image.src='data:image/jpeg;base64,'+layout.image;figure.querySelector('.reader-original-content').replaceChildren(image,overlay);
-  figure.querySelector('.reader-original-content').classList.remove('reader-pdf-placeholder');const source=physicalText(n);let cursor=0;const geometry=layout.words||[];
+  image.src='data:image/jpeg;base64,'+layout.image;const host=figure.querySelector('.reader-original-content'),source=physicalText(n);let cursor=0;const geometry=layout.words||[];
   for(const [i,word] of geometry.entries()){
    const at=sourceMatch(source,word.text,cursor,geometry.slice(i+1,i+3).map(w=>w.text));if(at<0)continue;
    cursor=at+word.text.length;originalWord(overlay,word.text,at,n,word);
   }
   buildPdfSpeechPlans(overlay,n);
+  host.replaceChildren(image,overlay);host.classList.remove('reader-pdf-placeholder');
   const plan=pdfSpeechPlans.get(page());
   if(page()?.page===n&&pendingVisualSeek?.page===page()&&pendingVisualSeek.epoch===epoch){
    const ratio=pendingVisualSeek.ratio;pendingVisualSeek=null;restoreOriginalScroll=true;

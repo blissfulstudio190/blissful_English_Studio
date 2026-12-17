@@ -71,7 +71,7 @@ function studyAudioFields(row){
 // Retain the original nodes so settings, keyboard focus and floating playback
 // always control the same session. Anchors restore exact desktop order.
 function studySecondaryFields(dock){
- const controls=dock.querySelectorAll('[data-study-secondary],.study-dock-toggle,.reader-return-position,#readerBackToReading,.reader-transport [data-speech-action="stop"],.learning-actions [data-speech-action="stop"]');
+ const controls=dock.querySelectorAll('[data-study-secondary],.study-dock-toggle,.reader-return-position,.reader-transport [data-speech-action="stop"],.learning-actions [data-speech-action="stop"]');
  return [...controls].filter(el=>!el.closest('.reader-dock-settings')).map(el=>{
   const anchor=document.createComment('study secondary control');
   el.before(anchor);return {el,anchor};
@@ -86,7 +86,9 @@ function syncCompactStudyDock(dock){
  const settings=studyDockSettings(dock);
  let state=compactStudyFields.get(dock);
  if(!state){
-  state={fields:studyAudioFields(settings.parentElement),secondary:studySecondaryFields(dock),compact:false,single:false};
+  const follow=dock.querySelector('#readerBackToReading'),followAnchor=follow?document.createComment('study follow control'):null;
+  if(follow)follow.before(followAnchor);
+  state={fields:studyAudioFields(settings.parentElement),secondary:studySecondaryFields(dock),follow,followAnchor,compact:false,single:false};
   compactStudyFields.set(dock,state);
  }
  const mode=studyLayoutMode(dock),compact=mode!=='normal',single=mode==='focus'||shallowStudyMedia.matches;
@@ -94,7 +96,13 @@ function syncCompactStudyDock(dock){
  dock.classList.toggle('study-single-row',single);
  syncStudyDisclosureMode(settings,mode);
  if(compact!==state.compact){state.compact=compact;moveStudyFields(state.fields,settings,compact)}
- if(single!==state.single){state.single=single;moveStudyFields(state.secondary,settings,single)}
+ if(single!==state.single){
+  state.single=single;moveStudyFields(state.secondary,settings,single);
+  if(state.follow){
+   if(single)dock.closest('#teacherReaderPage').querySelector('.reader-paper-tools').append(state.follow);
+   else state.followAnchor.after(state.follow);
+  }
+ }
 }
 // A visible element and its normalized position survive reflow or PDF zoom.
 // The binary search keeps anchor capture cheap even for long documents.
