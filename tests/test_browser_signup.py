@@ -1009,6 +1009,14 @@ class BrowserSignup(unittest.TestCase):
                         requests.append(route.request.post_data_json)
                         route.fulfill(json={'ok':True})
                     page.route('**/api/student/signup-email',signup_email)
+                    # Guests intentionally do not load the study bundle. An element
+                    # with id=sevenBeatitudes must not masquerade as its controller.
+                    page.goto(origin+'/?page=home',wait_until='load')
+                    page.wait_for_function("typeof sessionReady!=='undefined'&&sessionReady&&currentStudioView==='account'")
+                    self.assertFalse(page.locator('#studioSessionStatus').is_visible(),errors)
+                    self.assertFalse(page.locator('#homeStartupStatus').is_visible(),errors)
+                    self.assertFalse(any('Studio startup failed' in error for error in errors),errors)
+                    self.assertEqual(page.evaluate('typeof window.studioSevenBeatitudes'),'undefined')
                     page.goto(origin+'/?page=signup',wait_until='domcontentloaded')
                     page.locator('#studentForm input[name=email]').fill('browser-check@example.invalid')
                     try:
