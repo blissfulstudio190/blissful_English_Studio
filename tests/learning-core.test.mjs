@@ -51,7 +51,7 @@ test('pause, resume and stale callbacks preserve playback state', () => {
 
 // Read the actual shared source helper in isolation, with no DOM or speech provider.
 const studySource = readFileSync(new URL('../frontend/js/study-source.js', import.meta.url), 'utf8');
-const study = vm.runInNewContext(source+'\n'+studySource+'\n;({documentShadowRanges,visiblePartOffset,englishChunks,studyWordAt,pdfSelectionBands,pdfReaderSpeechPlan,pdfNotePlacement})', {setInterval,clearInterval});
+const study = vm.runInNewContext(source+'\n'+studySource+'\n;({documentShadowRanges,visiblePartOffset,englishChunks,studyWordAt,pdfSelectionBands,pdfReaderSpeechPlan,pdfNotePlacement,studyClearReadingBand})', {setInterval,clearInterval});
 test('document shadowing preserves repeated sentences and their original offsets', () => {
   const text = '😀 First sentence.  First sentence.\n한글 안내\nSecond sentence.';
   const parts = Array.from(study.documentShadowRanges(text),p=>[p.text,p.start]);
@@ -164,4 +164,19 @@ test('PDF annotation finds actual empty space, refuses fully occupied pages, and
   const next=study.pdfNotePlacement(draft,words,.75,[placed]);
   assert.ok(next && !hits(next,{x:placed.x,y:placed.y,w:placed.width,h:placed.height}));
   assert.equal(study.pdfNotePlacement(draft,[{x:0,y:0,w:1,h:1}],.75),null);
+});
+
+test('reading bands avoid the player overlay without changing scroll policy', () => {
+ const {studyClearReadingBand}=study;
+ const bounds={left:0,right:320,top:0,bottom:250};
+ const word={left:40,right:120,top:110,bottom:126,width:80,height:16};
+ const player={left:0,right:320,top:90,bottom:150};
+ // At the top of a document, a word can move up, but cannot be moved down.
+ const above=studyClearReadingBand(bounds,word,[player],{min:0,max:500});
+ assert.equal(above.top,0);assert.equal(above.bottom,90);
+ const below=studyClearReadingBand(bounds,word,[player],{min:-500,max:0});
+ assert.equal(below.top,150);assert.equal(below.bottom,250);
+ const beside=studyClearReadingBand(bounds,word,[{...player,left:200}],{min:0,max:500});
+ assert.equal(beside.top,0);assert.equal(beside.bottom,250);
+ assert.equal(studyClearReadingBand(bounds,word,[{...player,top:0,bottom:250}]),null);
 });

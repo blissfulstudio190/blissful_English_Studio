@@ -28,6 +28,76 @@ function studyWordAt(words,pos,seek=false){
  const word=words[lo];
  return seek||word?.start<=pos?word:undefined;
 }
+// Shared reading-viewport geometry. A word is visible only within the
+// scrolling surface, clipped ancestors, visual viewport and playback chrome.
+function studyFollowElement(target){return target?.nodeType===1?target:target?.startContainer?.parentElement}
+function studyFollowPane(element){
+ for(let node=element;node&&node!==document.body;node=node.parentElement){
+  if(node.scrollHeight>node.clientHeight+1&&/^(auto|scroll|overlay)$/.test(getComputedStyle(node).overflowY))return node;
+ }
+ return document.scrollingElement||document.documentElement;
+}
+function studyReadingBounds(pane,element){
+ const viewport=window.visualViewport;
+ let top=viewport?.offsetTop||0,left=viewport?.offsetLeft||0,bottom=top+(viewport?.height||innerHeight),right=left+(viewport?.width||innerWidth);
+ for(let node=element;node&&node!==document.body&&node!==document.documentElement;node=node.parentElement){
+  const style=getComputedStyle(node),clipY=node===pane||/^(auto|scroll|hidden|clip|overlay)$/.test(style.overflowY),clipX=node===pane||/^(auto|scroll|hidden|clip|overlay)$/.test(style.overflowX);
+  if(clipY||clipX){
+   const r=node.getBoundingClientRect();
+   if(clipY){top=Math.max(top,r.top+node.clientTop);bottom=Math.min(bottom,r.top+node.clientTop+node.clientHeight)}
+   if(clipX){left=Math.max(left,r.left+node.clientLeft);right=Math.min(right,r.left+node.clientLeft+node.clientWidth)}
+  }
+ }
+ return {top,left,bottom,right};
+}
+// Split vertical reading space at any overlay that crosses the word's
+// horizontal position, choosing the nearest sufficiently tall clear segment.
+function studyClearReadingBand(bounds,rect,overlays,scrollRange={min:-Infinity,max:Infinity}){
+ let bands=[[bounds.top,bounds.bottom]];
+ for(const overlay of overlays){
+  if(overlay.right<=rect.left||overlay.left>=rect.right)continue;
+  bands=bands.flatMap(([start,end])=>{
+   if(overlay.bottom<=start||overlay.top>=end)return [[start,end]];
+   const parts=[];
+   if(overlay.top>start)parts.push([start,Math.min(end,overlay.top)]);
+   if(overlay.bottom<end)parts.push([Math.max(start,overlay.bottom),end]);
+   return parts;
+  });
+ }
+ const minimum=Math.max(rect.height+8,24);
+ const viable=bands.filter(([a,b])=>b-a>=minimum&&Math.max(rect.bottom-b,scrollRange.min)<=Math.min(rect.top-a,scrollRange.max));
+ if(!viable.length)return null;
+ const center=(rect.top+rect.bottom)/2;
+ const distance=([a,b])=>center<a?a-center:center>b?center-b:0;
+ const [top,bottom]=viable.sort((a,b)=>distance(a)-distance(b)||(b[1]-b[0])-(a[1]-a[0]))[0];
+ return {...bounds,top,bottom};
+}
+function studyReadingOverlays(element){
+ const overlays=[];
+ for(const chrome of document.querySelectorAll('body>header,#mobileNav,.reader-control-dock,.reader-settings-panel,.reader-mobile-tools[open]>.reader-mobile-tool-fields')){
+  if(chrome.contains(element)||!chrome.getClientRects().length)continue;
+  const position=getComputedStyle(chrome).position;
+  if(position!=='fixed'&&position!=='sticky'&&position!=='absolute')continue;
+  const rect=chrome.getBoundingClientRect();
+  if(rect.width>0&&rect.height>0)overlays.push(rect);
+ }
+ return overlays;
+}
+function studyScrollTarget(target,pane=null,{margin=12,force=false}={}){
+ const element=studyFollowElement(target);if(!element?.isConnected)return false;
+ pane=pane||studyFollowPane(element);
+ const rect=target.getBoundingClientRect(),bounds=studyReadingBounds(pane,element);
+ if(!rect.width||!rect.height||bounds.bottom<=bounds.top||bounds.right<=bounds.left)return false;
+ const band=studyClearReadingBand(bounds,rect,studyReadingOverlays(element),{min:-pane.scrollTop,max:Math.max(0,pane.scrollHeight-pane.clientHeight-pane.scrollTop)});
+ if(!band)return false; // the user deliberately opened a panel covering the entire view
+ const height=band.bottom-band.top,width=band.right-band.left,edge=Math.min(margin,height/6);
+ let dy=0,dx=0;
+ if(force||rect.top<band.top+edge||rect.bottom>band.bottom-edge)dy=rect.top-band.top-height*.28;
+ if(rect.left<band.left||rect.right>band.right)dx=rect.left-band.left-width*.2;
+ if(dy)pane.scrollTop+=dy;
+ if(dx)pane.scrollLeft+=dx;
+ return !!(dy||dx);
+}
 function speechHighlighter(element){
  const text=element.textContent||'',words=[],fragment=document.createDocumentFragment();let at=0,active=null;
  for(const m of text.matchAll(/[\p{L}\p{N}\p{M}]+(?:['’\-][\p{L}\p{N}\p{M}]+)*/gu)){
@@ -35,9 +105,9 @@ function speechHighlighter(element){
  }
  fragment.append(document.createTextNode(text.slice(at)));element.replaceChildren(fragment);
  function clear(){active?.classList.remove('speech-word-active');active=null;}
- return {clear,show(pos){if(pos==null){clear();return;}const word=studyWordAt(words,pos);if(!word){clear();return;}if(active===word.span)return;clear();active=word.span;active.classList.add('speech-word-active');const dialog=element.closest('dialog');if(dialog&&active.isConnected){const r=active.getBoundingClientRect(),d=dialog.getBoundingClientRect();if(r.top<Math.max(0,d.top)+20||r.bottom>Math.min(innerHeight,d.bottom)-20)active.scrollIntoView({block:'nearest',inline:'nearest'});}}};
+ return {clear,show(pos){if(pos==null){clear();return;}const word=studyWordAt(words,pos);if(!word){clear();return;}if(active===word.span)return;clear();active=word.span;active.classList.add('speech-word-active');studyScrollTarget(active);}};
 }
-function richSpeechHighlighter(element){const nodes=[];const walker=document.createTreeWalker(element,NodeFilter.SHOW_TEXT);while(walker.nextNode()){const n=walker.currentNode;if(n.parentElement?.closest('script,style,button,iframe,video,audio,[hidden]')||!n.nodeValue.trim())continue;nodes.push(n)}let text='',words=[],active=null;for(const node of nodes){const original=node.nodeValue;if(text&&!/\s$/.test(text)&&!/^\s/.test(original))text+=' ';const base=text.length;text+=original;const frag=document.createDocumentFragment();let at=0;for(const m of original.matchAll(/[\p{L}\p{N}\p{M}]+(?:['’\-][\p{L}\p{N}\p{M}]+)*/gu)){frag.append(document.createTextNode(original.slice(at,m.index)));const span=make('span','',m[0]);frag.append(span);words.push({start:base+m.index,end:base+m.index+m[0].length,span});at=m.index+m[0].length}frag.append(document.createTextNode(original.slice(at)));node.replaceWith(frag)}function clear(){active?.classList.remove('speech-word-active');active=null}return {text,clear,show(pos){if(pos==null){clear();return}const w=studyWordAt(words,pos);if(w?.span===active)return;clear();if(w){active=w.span;active.classList.add('speech-word-active');const rect=active.getBoundingClientRect();if(rect.top<0||rect.bottom>innerHeight)active.scrollIntoView({block:'nearest',inline:'nearest'})}}}}
+function richSpeechHighlighter(element){const nodes=[];const walker=document.createTreeWalker(element,NodeFilter.SHOW_TEXT);while(walker.nextNode()){const n=walker.currentNode;if(n.parentElement?.closest('script,style,button,iframe,video,audio,[hidden]')||!n.nodeValue.trim())continue;nodes.push(n)}let text='',words=[],active=null;for(const node of nodes){const original=node.nodeValue;if(text&&!/\s$/.test(text)&&!/^\s/.test(original))text+=' ';const base=text.length;text+=original;const frag=document.createDocumentFragment();let at=0;for(const m of original.matchAll(/[\p{L}\p{N}\p{M}]+(?:['’\-][\p{L}\p{N}\p{M}]+)*/gu)){frag.append(document.createTextNode(original.slice(at,m.index)));const span=make('span','',m[0]);frag.append(span);words.push({start:base+m.index,end:base+m.index+m[0].length,span});at=m.index+m[0].length}frag.append(document.createTextNode(original.slice(at)));node.replaceWith(frag)}function clear(){active?.classList.remove('speech-word-active');active=null}return {text,clear,show(pos){if(pos==null){clear();return}const w=studyWordAt(words,pos);if(w?.span===active)return;clear();if(w){active=w.span;active.classList.add('speech-word-active');studyScrollTarget(active)}}}}
 // Paint live authored text without inserting spans or changing the saved HTML/selection.
 function visibleSpeechHighlighter(roots,sourceText){
  const name='studio-reading-active',text=String(sourceText||'');
@@ -92,11 +162,7 @@ function visiblePartOffset(source,part,partStart=null){
  if(partStart===null)return compact(source).indexOf(compact(part));
  return Number.isInteger(partStart)&&partStart>=0&&source.slice(partStart,partStart+part.length)===part?compact(source.slice(0,partStart)).length:-1;
 }
-function scrollStudyRange(range){
- const first=range.startContainer.parentElement,paper=first?.closest('.reader-paper'),rect=range.getBoundingClientRect();
- if(paper){const bounds=paper.getBoundingClientRect();if(rect.top<bounds.top+12||rect.bottom>bounds.bottom-12)paper.scrollTop+=rect.top-bounds.top-paper.clientHeight*.24;}
- else if(rect.top<0||rect.bottom>innerHeight-100)first?.scrollIntoView({block:'center',inline:'nearest'});
-}
+function scrollStudyRange(range){studyScrollTarget(range)}
 function markShadowSource(roots,part,sourceText=null,partStart=null){
  if(!window.CSS?.highlights||typeof Highlight==='undefined'||!part)return;
  const {actual,positions}=visibleSpeechPositions(roots);
