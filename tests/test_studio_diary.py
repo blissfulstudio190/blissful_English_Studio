@@ -79,6 +79,38 @@ class DiaryTests(unittest.TestCase):
         self.assertEqual(self.get().json['items'][0], before)
         self.assertEqual(self.client.get('/api/diary/community').json['items'], [])
 
+    def test_public_music_requires_current_clip_consent_and_never_exposes_design(self):
+        clip = dict(track='winter', start=20, length=15)
+        design = dict(layout='letter', font='serif', ratio='square', photo='fit', mood='happy', **clip)
+        entry = self.post(action='save', original='A day.', design=design).json['item']
+        def feed():
+            return self.client.get('/api/diary/community').json['items']
+        def publish(music, scope='public'):
+            return self.post(action='publish', share_consent=True, visibility=scope,
+                             updated=entry['updated'], music=music)
+        self.publish()
+        self.assertNotIn('music', feed()[0])
+        for bad in (dict(clip, track='https://example.org'), dict(clip, start=True), dict(clip, length=90),
+                    dict(clip, mood='happy'), 'winter'):
+            self.assertEqual(publish(bad).status_code, 400)
+        self.assertEqual(publish(clip, 'teacher_only').status_code, 400)
+        self.assertEqual(publish(dict(clip, start=19)).status_code, 409)
+        self.assertEqual(publish(clip).status_code, 200)
+        self.assertTrue(self.get().json['items'][0]['share_music'])
+        self.assertEqual(feed()[0]['music'], clip)
+        self.assertFalse({'design','mood','music_id','music_start','music_length'} & feed()[0].keys())
+        self.post(action='design', design=dict(design, layout='paper'))
+        self.assertEqual(feed()[0]['music'], clip)
+        self.post(action='design', design=dict(design, start=12))
+        self.assertNotIn('music', feed()[0])
+        self.assertEqual(publish(clip).status_code, 409)
+        self.assertEqual(publish(dict(clip, start=12)).status_code, 200)
+        self.publish(visibility='private')
+        self.assertEqual(feed(), [])
+        self.publish()
+        self.assertNotIn('music', feed()[0])
+        self.assertEqual(self.get().json['items'][0]['design']['start'], 12)
+
     def test_private_card_preserves_legacy_versions_feedback_and_sharing(self):
         day = '2026-12-15'
         design = dict(layout='letter', font='serif', ratio='square', photo='fit', track='grace', start=3, length=10,

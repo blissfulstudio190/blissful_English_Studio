@@ -1,7 +1,8 @@
 """Owner-only card preferences. Card pixels and export choices stay on device."""
 
 # Playable duration in whole seconds, excluding MP3 padding.
-TRACKS = {'rain': 21, 'acoustic': 17, 'grace': 25, 'morning': 15, 'breeze': 18, 'moonlight': 24}
+TRACKS = {'spring': 45, 'winter': 45, 'variation1': 45, 'variation25': 45,
+          'rain': 21, 'acoustic': 17, 'grace': 25, 'morning': 15, 'breeze': 18, 'moonlight': 24}
 
 OPTIONS = {
     'layout': ('plain', 'auto', 'signature', 'paper', 'botanical', 'letter', 'handwritten', 'editorial', 'minimal', 'scrapbook'),
@@ -27,19 +28,35 @@ def valid_design(value):
         if key in value and (value[key] not in choices or
                              (isinstance(choices, range) and type(value[key]) is not int)):
             return False
-    if 'track' in value and (not isinstance(value['track'], str) or value['track'] not in TRACKS):
+    clip = {k: value[k] for k in ('track', 'start', 'length') if k in value}
+    return not clip or valid_music(clip)
+
+
+def valid_music(value):
+    if not isinstance(value, dict) or not isinstance(value.get('track'), str) or value['track'] not in TRACKS:
         return False
-    if 'start' not in value and 'length' not in value:
+    if value.keys() == {'track'}:
         return True
-    start, length = value.get('start'), value.get('length')
+    if value.keys() != {'track', 'start', 'length'}:
+        return False
+    start, length = value['start'], value['length']
     return (type(start) is int and type(length) is int and length in (5, 10, 15)
-            and 0 <= start <= TRACKS.get(value.get('track'), 0) - length)
+            and 0 <= start <= TRACKS[value['track']] - length)
+
+
+def music_clip(track, start, length):
+    clip = {'track': track}
+    if start is not None or length is not None:
+        clip.update(start=start, length=length)
+    return clip if valid_music(clip) else None
 
 
 def store_design(c, owner, key, design):
     c.execute("""INSERT INTO diary_designs(owner,day,layout,font,ratio,photo,track,clip_start,clip_length,mood,alignment,zoom,crop_x,crop_y)
                  VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(owner,day) DO UPDATE SET
                  layout=excluded.layout,font=excluded.font,ratio=excluded.ratio,
+                 share_music=CASE WHEN track IS excluded.track AND clip_start IS excluded.clip_start
+                    AND clip_length IS excluded.clip_length THEN share_music ELSE 0 END,
                  photo=excluded.photo,track=excluded.track,
                  clip_start=excluded.clip_start,clip_length=excluded.clip_length,
                  mood=excluded.mood,alignment=excluded.alignment,zoom=excluded.zoom,
@@ -54,11 +71,6 @@ def unpack_design(item):
         value = item.pop(key)
         if value is not None:
             values[key] = value
-    track = item.pop('track')
-    start, length = item.pop('clip_start'), item.pop('clip_length')
-    if track in TRACKS:
-        values['track'] = track
-        if length is not None and valid_design(dict(values, start=start, length=length)):
-            values.update(start=start, length=length)
+    values.update(music_clip(item.pop('track'), item.pop('clip_start'), item.pop('clip_length')) or {})
     if valid_design(values):
         item['design'] = values

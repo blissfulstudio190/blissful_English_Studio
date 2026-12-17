@@ -766,6 +766,48 @@ class BrowserDiary(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_feed_moves_one_opt_in_player_between_posts(self):
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                page=browser.new_page(viewport={'width':390,'height':700})
+                page.set_content('<style>article{height:700px}</style><main></main>')
+                page.add_script_tag(content=(ROOT/'frontend/js/journal-music.js').read_text())
+                page.evaluate("""()=>{
+                  const feed=document.querySelector('main');
+                  const b=(text,fn)=>{const el=document.createElement('button');el.onclick=fn;return el};
+                  const players=[];
+                  window.Audio=class {
+                    constructor(){this.dataset={};this.paused=true;players.push(this)}
+                    play(){this.paused=false;return Promise.resolve()}
+                    pause(){this.paused=true}
+                    load(){}
+                    removeAttribute(){}
+                  };
+                  window.state=()=>players.map(a=>[a.dataset.track,a.currentTime,a.paused]);
+                  window.player=journalFeedMusic(feed,b,()=>true);
+                  for(const clip of [{track:'rain',start:3,length:5},null,{track:'spring',start:9,length:10}]){
+                    const card=document.createElement('article');feed.append(card);player.add(card,card,clip);
+                  }
+                }""")
+                self.assertEqual(page.evaluate('state()'),[[None,None,True]])
+                page.locator('button').first.click()
+                self.assertEqual(page.evaluate('state()'),[['rain',3,False]])
+                page.evaluate('scrollTo(0,700)')
+                page.wait_for_function('state()[0][2]')
+                page.evaluate('scrollTo(0,1400)')
+                page.wait_for_function("state()[0][0]==='spring'&&!state()[0][2]")
+                self.assertEqual(page.evaluate('state()'),[['spring',9,False]])
+                page.locator('button').last.click()
+                page.evaluate('scrollTo(0,0)')
+                page.wait_for_function('scrollY===0')
+                self.assertTrue(page.evaluate('state()[0][2]'))
+                page.locator('button').first.click()
+                page.evaluate('player.clear()')
+                self.assertTrue(page.evaluate('state()[0][2]'))
+            finally:
+                browser.close()
+
     def test_beatitudes_filter_controls_align(self):
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
@@ -787,6 +829,7 @@ class BrowserDiary(unittest.TestCase):
                     transport=(ROOT/'frontend/js/booking-and-account.js').read_text()
                     page.add_script_tag(content=transport[transport.index('async function studioJsonRequest('):transport.index('function button(')])
                     page.add_script_tag(content=(ROOT/'frontend/js/study-notices.js').read_text())
+                    page.add_script_tag(content=(ROOT/'frontend/js/journal-music.js').read_text())
                     page.add_script_tag(content=(ROOT/'frontend/js/student-diary.js').read_text())
                     nav=page.locator('#sevenBeatitudes .blessing-community-navigation')
                     expect(nav).to_be_hidden()
@@ -1260,6 +1303,14 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('.journal-music audio')).to_have_js_property('paused',True)
                 sheet=page.get_by_role('dialog',name='음악 선택')
                 expect(sheet).to_be_visible()
+                expect(sheet.locator('input[type=file]')).to_have_count(0)
+                sheet.get_by_role('searchbox').fill('Vivaldi')
+                expect(sheet.locator('.journal-track:visible')).to_have_count(2)
+                sheet.get_by_role('button',name='Winter · Largo 선택').click()
+                expect(sheet.get_by_role('searchbox')).to_be_hidden()
+                sheet.get_by_role('button',name='‹ 곡 목록').click()
+                expect(sheet.get_by_role('searchbox')).to_have_value('Vivaldi')
+                sheet.get_by_role('searchbox').fill('')
                 sheet.get_by_role('button',name='Morning Light 즐겨찾기').click()
                 sheet.get_by_role('button',name='즐겨찾기',exact=True).click()
                 expect(sheet.locator('.journal-track:visible')).to_have_count(1)
@@ -1310,6 +1361,14 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('.journal-photo')).to_be_hidden()
                 expect(editor).to_have_text('My second journal today.')
                 self.assertEqual(page.evaluate('[items[0].design.start,items[0].design.length]'),[1,5])
+                page.get_by_role('button',name='공개 범위 · 게시',exact=True).click()
+                page.get_by_role('button',name='전체 공개',exact=True).click()
+                consent=page.get_by_label('음악도 함께 공개 · Morning Light')
+                expect(consent).not_to_be_checked()
+                consent.check()
+                page.get_by_role('button',name='선생님만',exact=True).click()
+                expect(consent).to_be_hidden()
+                page.get_by_role('button',name='취소',exact=True).click()
                 page.get_by_role('button',name='음악 제거').click()
                 page.wait_for_function("!items[0].design.track")
                 self.assertEqual(page.evaluate('new Set(items.map(x=>x.entry_id)).size'),2)

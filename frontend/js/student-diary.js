@@ -272,10 +272,15 @@
   const visibilityNote=node('p','','tiny'),visLabel=node('div','','diary-publish-panel'),scopeOptions=node('div','','diary-scope-options');visLabel.hidden=true;scopeOptions.setAttribute('role','group');scopeOptions.setAttribute('aria-label','공개 범위 선택');
   const scopeButtons=[...visibility.options].map(option=>{const button=b(option.textContent,()=>{if(busy)return;visibility.value=option.value;updateVisibility()});button.dataset.scope=option.value;scopeOptions.append(button);return button});
   let displayName='';
+  const musicConsent=node('label','','check'),includeMusic=node('input'),musicLabel=node('span');
+  includeMusic.type='checkbox';musicConsent.append(includeMusic,musicLabel);
   const audience=node('div','','journal-audience');
-  visLabel.append(scopeOptions,visibilityNote,audience);
+  visLabel.append(scopeOptions,visibilityNote,musicConsent,audience);
   function previewAudience(){
    audience.replaceChildren();
+   const track=journalTracks[card.music.selection.track];
+   musicConsent.hidden=visibility.value!=='public'||!track;
+   if(track)musicLabel.textContent='음악도 함께 공개 · '+track.title;
    if(visibility.value==='private'||!row)return;
    const text=node('div');
    renderIllustrated(text,row.corrected?.trim()?row.corrected:row.original,row.image_url,row.image_position,'일기 사진');
@@ -284,7 +289,7 @@
     const original=node('details');
     original.append(node('summary','선생님에게 보이는 원문'),node('p',row.original));audience.append(original);
    }
-   audience.append(node('p','기분, 음악, 카드 디자인, 녹음과 학습 피드백은 공유되지 않아요.','tiny'));
+   audience.append(node('p','기분, 카드 디자인, 녹음과 학습 피드백은 공유되지 않아요.','tiny'));
   }
   function updateVisibility(){for(const option of scopeButtons)option.setAttribute('aria-pressed',String(option.dataset.scope===visibility.value));visibilityNote.textContent=visibility.value==='public'?'글과 사진, 공개 표시 이름이 모든 방문자에게 공개돼요.':visibility.value==='teacher_only'?'글과 사진이 선생님에게만 공유돼요.':'';visibilityNote.hidden=visibility.value==='private';confirmPublish.disabled=busy||!!(visibility.value!=='private'&&!displayName);if(!visLabel.hidden)previewAudience();}
   const picture=diaryRichPicture(input,row,()=>changed(),()=>current(e));
@@ -389,11 +394,13 @@
    saveFailed=false;
    if(data.design)card.acknowledge(data.design);
    if(designOnly){
+    if(['track','start','length'].some(key=>row.design?.[key]!==result.design[key]))delete row.share_music;
     row.design=result.design;dirty=isDirty();return true;
    }
    const previous=row;
    row={...row,...result.item,free_topic:!!result.item.free_topic,entry_id:result.item.entry_id||entryId};
    if(!result.item.image_url){delete row.image_url;delete row.image_position}
+   if(!result.item.share_music)delete row.share_music;
    rememberEntry(row);
    picture.acknowledge(data.image,data.rich);dirty=isDirty();
    if(previous?.corrected!==row.corrected||previous?.feedback!==row.feedback||
@@ -427,6 +434,7 @@
     if(!current(e))return;
     status.textContent='표시 이름을 확인할 수 없어요. 나만 보기로 변경하거나 다시 시도해 주세요.';
    }
+   includeMusic.checked=!!row.share_music;
    visibility.value=row.visibility||'private';
    visLabel.hidden=false;publish.setAttribute('aria-expanded','true');updateVisibility();
   }),'primary');
@@ -434,8 +442,9 @@
   const confirmPublish=b('확인',()=>run(async()=>{
    const scope=visibility.value;
    if(dirty||!row)return;
-   await call({action:'publish',day,entry_id:entryId,visibility:scope,share_consent:scope!=='private',updated:row?.updated});
-   if(current(e)){row={...row,visibility:scope};rememberEntry(row);dirty=false;journal();window.scrollTo(0,0);}
+   const music=scope==='public'&&includeMusic.checked&&card.music.selection.track?card.music.selection:undefined;
+   await call({action:'publish',day,entry_id:entryId,music,visibility:scope,share_consent:scope!=='private',updated:row?.updated});
+   if(current(e)){row={...row,visibility:scope,share_music:!!music};rememberEntry(row);dirty=false;journal();window.scrollTo(0,0);}
   }),'primary');
   const publishActions=node('div','','diary-publish-actions');publishActions.append(b('취소',()=>{visLabel.hidden=true;publish.setAttribute('aria-expanded','false')}),confirmPublish);visLabel.append(publishActions);
   const saveDraft=b('저장',()=>run(async()=>{
@@ -701,25 +710,36 @@
  .journal-music .music-sheet{box-sizing:border-box;width:min(100%,460px);max-width:100%;max-height:90dvh;margin:auto;padding:16px;background:white;color:#252130;border:0;border-radius:22px;overflow:auto;overscroll-behavior:contain}
  .music-sheet::backdrop{background:rgb(22 17 33 / .52)}
  .music-row,.music-pick,.music-lengths{display:flex;align-items:center;gap:10px}
- .music-sheet .music-heading{display:grid;grid-template-columns:64px 1fr 64px;margin-bottom:10px;text-align:center}
+ .music-sheet .music-heading{display:grid;grid-template-columns:64px 1fr 64px;align-items:center;margin-bottom:10px;text-align:center}
  .music-heading button,.music-lengths button{border:0;border-radius:18px;background:#f4f2f7;color:#51485e;min-height:38px;font-size:14px}
  .music-heading .music-confirm{background:#664594;color:white}
  .music-heading .music-confirm:disabled{opacity:.45}
  .music-heading .music-cancel{background:transparent}
- .music-heading h3{margin:0;font-size:18px}
+ .music-heading h3{margin:0;font-size:18px;grid-column:2}
  .music-sheet input[type=search]{width:100%;margin:0 0 10px;padding:11px 14px;background:#f3f2f6;border:0;border-radius:12px;font-size:16px}
  .journal-music .music-row[hidden],.music-sheet .music-clip[hidden]{display:none}
  .journal-music .music-row{padding:5px 0;min-width:0}
  .journal-music .music-pick{flex:1;text-align:left;min-width:0;padding:6px;background:transparent;border:0;color:inherit;box-shadow:none}
  .journal-music .music-pick[aria-pressed=true],.music-lengths .music-length[aria-pressed=true]{background:#eee6fa;color:#50317e}
  .music-cover{width:46px;height:46px;border-radius:9px;flex:none;background:radial-gradient(circle at 65% 37%,#fff4b4 0 14%,transparent 15%),radial-gradient(ellipse 95% 55% at 15% 102%,#964d69 99%,transparent),linear-gradient(160deg,#ee8897,#ffce72 70%,#b86268 71%)}
+ .music-cover[data-track=spring]{background:radial-gradient(ellipse at bottom left,#416648 34%,transparent 35%),linear-gradient(145deg,#ffdab0,#93b979)}
+ .music-cover[data-track=winter]{background:linear-gradient(45deg,#e1ecf1 35%,transparent 36%),linear-gradient(140deg,#253f68,#a9cbdc)}
+ .music-cover[data-track^=variation]{background:repeating-linear-gradient(120deg,#f1d6b1 0 5%,#5f3646 6% 12%)}
+ .music-cover[data-track=variation25]{filter:hue-rotate(200deg)}
  .music-cover[data-track=breeze]{background:radial-gradient(ellipse 80% 49% at 77% 100%,#327770 98%,transparent),radial-gradient(ellipse 75% 60% at 9% 94%,#89bd94 98%,transparent),linear-gradient(#79ccde,#fcf8cc)}
  .music-cover[data-track=moonlight]{background:radial-gradient(circle at 66% 28%,#fff2ca 0 12%,transparent 13%),linear-gradient(35deg,#3b3168 35%,transparent 36%),linear-gradient(145deg,transparent 63%,#7567a3 64%),linear-gradient(#272752,#c69ad6)}
  .music-copy{display:grid;gap:2px;font-size:13px;line-height:1.4;font-weight:400;color:#625d6b}
- .music-copy strong{color:#211e2a;font-size:15px}
+ .music-copy strong{color:#211e2a;font-size:15px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
  .journal-music :is(.music-play,.music-remove){flex:none;width:40px;height:40px;border-radius:50%;padding:0;background:#f4f2f7;border:0;color:#392758}
  .journal-music .music-remove{font-size:22px}
- .music-clip{border-top:1px solid #eee9f4;margin-top:10px;padding-top:12px;text-align:center}
+ .music-clip{text-align:center}
+ .music-sheet .music-back,.music-sheet .music-current-choice{background:#f3eff9;color:#55377c;border:none;box-shadow:none;min-height:42px;border-radius:12px;font-size:14px;width:100%;overflow-wrap:anywhere}
+ .music-sheet .music-back{display:block;width:auto;background:transparent;padding:0}
+ .music-current{display:grid;justify-items:center;gap:10px;margin:4px 0 16px}
+ .music-current .music-cover{width:clamp(86px,18dvh,150px);height:auto;aspect-ratio:1;border-radius:18px;box-shadow:0 6px 20px #30244524}
+ .music-current .music-copy strong{font-size:19px}
+ .journal-music .music-current .music-play{width:48px;height:48px;background:#624886;color:white}
+ .music-current .music-copy,.music-row .music-copy{min-width:0;overflow-wrap:anywhere}
  .music-lengths{justify-content:center;gap:6px;margin-top:10px}
  .music-lengths button{min-width:52px}
  .music-clip .tiny:not([hidden]){display:block;margin-top:3px}
@@ -803,6 +823,8 @@
    #sevenBeatitudes {width:100%;max-width:none;margin-inline:0;box-sizing:border-box}
    #sevenBeatitudesFeed {display:flex;flex-direction:column;gap:10px}
    #sevenBeatitudesFeed .diary-feed-post {margin:0;padding:12px 15px;min-width:0;overflow-wrap:anywhere}
+   #sevenBeatitudesFeed .feed-music{display:flex;align-items:center;gap:8px;width:fit-content;max-width:100%;padding:6px 12px;border:0;border-radius:16px;font-size:14px;background:#f1edf7;color:#4c3467;text-align:left;white-space:normal}
+   #sevenBeatitudesFeed .feed-music[aria-pressed=true]{background:#5e4384;color:white}
    #sevenBeatitudesFeed .diary-feed-heading {display:flex;flex-direction:column;gap:3px;margin-bottom:8px}
    #sevenBeatitudesFeed .diary-feed-heading h3,#sevenBeatitudesFeed .diary-feed-heading p {margin:0}
    #sevenBeatitudesFeed .diary-feed-body {white-space:pre-wrap;line-height:1.6;margin:0 0 8px}
@@ -847,7 +869,8 @@
   const resetDate=b('전체 보기',()=>{dateFilter.value='';loadCommunity()});
   if(filters===refresh.parentElement)filters.replaceChildren(dateLabel,resetDate,refresh);else filters.replaceChildren(dateLabel,resetDate);
   dateFilter.addEventListener('change',()=>loadCommunity());
-  const clearFeed=()=>{communityEpoch++;loading=false;pageNumber=1;seenPosts.clear();feed.replaceChildren();topic.replaceChildren();topic.hidden=true;more.hidden=true;status.textContent=''};
+  const soundtrack=journalFeedMusic(feed,b,()=>currentStudioView==='sevenBeatitudes'&&!community.classList.contains('hidden'));
+  const clearFeed=()=>{soundtrack.clear();communityEpoch++;loading=false;pageNumber=1;seenPosts.clear();feed.replaceChildren();topic.replaceChildren();topic.hidden=true;more.hidden=true;status.textContent=''};
   function syncCommunity(){const id=qaIdentity();if(id!==communityIdentity){clearFeed();communityIdentity=id}if(learningCommunityOwner&&(!eligible()||learningCommunityOwner!==id))setLearningContext(false)}
   function addComments(card,item){
    const section=node('div','','diary-comments'),heading=node('p','댓글','tiny'),list=node('div'),message=node('p','','tiny');message.setAttribute('role','status');
@@ -894,14 +917,13 @@
      const name=item.display_name||'Student',possessive=name.endsWith('s')?name+"'":name+"'s";
      const dateLabel=new Intl.DateTimeFormat('en-US',{month:'long',day:'numeric',year:'numeric',timeZone:'UTC'}).format(new Date(item.day+'T00:00:00Z'));
      heading.append(node('h3',item.topic_title||possessive+' Daily Beatitude'),node('p',possessive+' Daily Beatitude · '+dateLabel,'tiny'));
-     const body=node('div','','diary-feed-body');renderIllustrated(body,item.corrected,item.image_url,item.image_position,'일기 사진');card.append(heading,body);addComments(card,item);feed.append(card);
+     const body=node('div','','diary-feed-body');renderIllustrated(body,item.corrected,item.image_url,item.image_position,'일기 사진');card.append(heading,body);addComments(card,item);feed.append(card);soundtrack.add(card,heading,item.music);
     }
     if(!feed.children.length)feed.append(node('p',dateFilter.value?'선택한 날짜에 공유된 일기가 없어요.':'아직 공유된 일기가 없어요.','sub'));
     more.hidden=!data.has_more;pageNumber++;status.textContent='';
    }catch(err){if(token===communityEpoch&&identity===qaIdentity())status.textContent=err.message}
    finally{if(token===communityEpoch){loading=false;more.disabled=false}}
   }
-  communityNav.onclick=()=>view('sevenBeatitudes');
   document.getElementById('sevenBeatitudesRefresh').onclick=()=>loadCommunity();
   more.onclick=()=>loadCommunity(true);
   new MutationObserver(()=>{if(community.classList.contains('hidden'))clearFeed()}).observe(community,{attributes:true,attributeFilter:['class','hidden']});
