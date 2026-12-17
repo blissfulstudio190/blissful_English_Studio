@@ -634,7 +634,7 @@ class BrowserDiary(unittest.TestCase):
                     styles=''.join((ROOT/path).read_text(encoding='utf-8') for path in layers)
                     page.set_content(styles+"""<main class="wrap"><section id="myLessons"><button id="studentReaderOpen">Reader</button></section>
                     <button id="sevenBeatitudesNav">Community</button><section id="sevenBeatitudes">
-                    <div class="hero"><div class="community-page-heading"><h1>7 Days of Beatitudes</h1><p class="community-intro">일상 속 감사와 축복을 영어로 나누는 공간</p></div></div>
+                    <div class="hero"><div class="community-page-heading"><h1>Favbread</h1><p class="community-intro">일상 속 감사와 축복을 영어로 나누는 공간</p></div></div>
                     <div class="card" id="sevenBeatitudesBoard"><div class="month"><h2>게시글</h2><button id="sevenBeatitudesRefresh" class="secondary">새로고침</button></div><div id="sevenBeatitudesFilters" class="board-actions"></div><div id="sevenBeatitudesTopic" hidden></div>
                     <p id="sevenBeatitudesStatus"></p><div id="sevenBeatitudesFeed"></div><button id="sevenBeatitudesMore" hidden>더 보기</button></div></section><section id="profile"><div class="booking-history-filters"><label>검색<input type="search"></label><label>날짜<input type="date"></label></div></section></main>""")
                     page.add_script_tag(content="""let local=false,student={id:'alice'},config={review:false},currentStudioView='sevenBeatitudes';
@@ -649,10 +649,10 @@ class BrowserDiary(unittest.TestCase):
                     page.evaluate("window.studioSevenBeatitudes.setLearningContext(true)")
                     expect(nav).to_be_visible()
                     expect(nav.locator('.blessing-subnav > button')).to_have_count(3)
-                    expect(nav.get_by_role('button',name='7 Days of Beatitudes 공개 게시판')).to_have_attribute('aria-current','page')
-                    nav.get_by_role('button',name='Counting My Blessings... 일기 기록').click()
+                    expect(nav.get_by_role('button',name='Favbread 공개 게시판')).to_have_attribute('aria-current','page')
+                    nav.get_by_role('button',name='7 Days of Beatitudes 일기 모음').click()
                     self.assertEqual(page.evaluate("window.blessingRoutes.at(-1)"),{'id':'studentJournalPage','options':{'journalPane':'archive'}})
-                    nav.get_by_role('button',name='My Journal',exact=True).click()
+                    nav.get_by_role('button',name='Counting My Blessings',exact=True).click()
                     self.assertEqual(page.evaluate("window.blessingRoutes.at(-1)"),{'id':'studentJournalPage','options':{'journalPane':'diary'}})
                     page.evaluate("window.studioSevenBeatitudes.setLearningContext(false)")
                     expect(nav).to_be_hidden()
@@ -925,12 +925,13 @@ class BrowserDiary(unittest.TestCase):
                 page.add_script_tag(content=transport[transport.index('async function studioJsonRequest('):transport.index('function button(')])
                 page.add_script_tag(content=(ROOT/'frontend/js/study-notices.js').read_text())
                 page.add_script_tag(content=(ROOT/'frontend/js/student-diary.js').read_text())
-                page.get_by_role('button',name='My Journal',exact=True).click()
+                page.get_by_role('button',name='Counting My Blessings',exact=True).click()
                 expect(page.locator('section#studentJournalPage')).to_be_visible()
                 expect(page.locator('#myLessons')).to_be_hidden()
                 self.assertEqual(page.locator('dialog[aria-label="My Journal"]').count(),0)
                 editor=page.get_by_role('textbox',name='영어 일기')
                 expect(editor).to_be_visible()
+                expect(page.locator('#studentJournalPage').get_by_role('heading',name='Counting My Blessings',exact=True)).to_be_visible()
                 expect(page.locator('.diary-shadowing-section .diary-saved-recordings')).to_be_visible()
                 expect(page.get_by_text('지난 녹음 (0)',exact=True)).to_be_visible()
                 expect(page.get_by_role('button',name='저장된 녹음 목록')).to_be_disabled()
@@ -1020,7 +1021,8 @@ class BrowserDiary(unittest.TestCase):
                 page.get_by_role('button',name='확인',exact=True).click()
                 expect(page.locator('.journal-list')).to_contain_text('선생님만')
                 expect(editor).to_have_count(0)
-                expect(page.get_by_text('일기 기록',exact=True)).to_be_visible()
+                expect(page.get_by_text('일기 모음',exact=True)).to_be_visible()
+                expect(page.locator('#studentJournalPage').get_by_role('heading',name='7 Days of Beatitudes',exact=True)).to_be_visible()
                 expect(page.get_by_text('2026-12-15 - A happy moment',exact=True)).to_be_visible()
                 page.get_by_role('button',name='일기 검색',exact=True).first.click()
                 page.get_by_role('searchbox',name='일기 검색 (상단)').fill('not found')
@@ -1042,7 +1044,7 @@ class BrowserDiary(unittest.TestCase):
                 page.get_by_text('2026-12-15 - A happy moment',exact=True).click()
                 expect(editor).to_have_text('I has another book. ')
                 page.evaluate("owner='';student=null;document.getElementById('studentReaderOpen').hidden=true")
-                expect(page.get_by_role('button',name='My Journal',exact=True)).to_be_hidden()
+                expect(page.get_by_role('button',name='Counting My Blessings',exact=True)).to_be_hidden()
                 expect(editor).to_have_count(0)
                 self.assertEqual(errors,[])
             finally:

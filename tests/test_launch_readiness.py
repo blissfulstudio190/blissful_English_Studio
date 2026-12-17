@@ -350,9 +350,11 @@ class LaunchReadiness(unittest.TestCase):
             self.assertIn(ids[0], guest)
             self.assertTrue(guest[ids[0]]['studio_video'])
             with patch.object(studio, 'seo_shared_rows', wraps=studio.seo_shared_rows) as read_posts:
-                self.assertEqual(client.get('/public/student-board/' + ids[0]).status_code, 200)
-                read_posts.assert_called_once_with('student-board', ids[0])
-                self.assertEqual(client.get('/public/student-board/' + ids[1]).status_code, 404)
+                for ident in ids[:3]:
+                    retired=client.get('/public/student-board/' + ident)
+                    self.assertEqual(retired.status_code,302)
+                    self.assertEqual(retired.headers['Location'],'/?page=seven-days-beatitudes')
+                read_posts.assert_not_called()
             self.assertNotIn(ids[1], guest)
             self.assertEqual(guest[ids[0]]['comments'], [])
             teacher, _ = fetch(self.teacher())
@@ -1693,8 +1695,12 @@ class LaunchReadiness(unittest.TestCase):
     def test_board_routes_hide_home_calendar_before_javascript(self):
         client=self.studio.app.test_client()
         with patch.object(self.studio,'seo_enabled',return_value=True), patch.object(self.studio,'seo_shared_rows',return_value=[]):
-            for url,view in (('/public/beatitudes','dailyBeatitudes'),('/public/student-board','board'),
-                             ('/public/about','about'),('/?page=board','board'),('/?page=daily-beatitudes','dailyBeatitudes')):
+            retired=client.get('/public/student-board')
+            self.assertEqual(retired.status_code,302)
+            self.assertEqual(retired.headers['Location'],'/?page=seven-days-beatitudes')
+            self.assertNotIn('/public/student-board',client.get('/sitemap.xml').get_data(as_text=True))
+            for url,view in (('/public/beatitudes','dailyBeatitudes'),('/?page=seven-days-beatitudes','sevenBeatitudes'),
+                             ('/public/about','about'),('/?page=board','sevenBeatitudes'),('/?page=daily-beatitudes','dailyBeatitudes')):
                 with self.subTest(url=url):
                     response=client.get(url)
                     self.assertEqual(response.status_code,200)
