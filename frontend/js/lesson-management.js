@@ -268,7 +268,7 @@ function setLearningListCollapsed(page,collapsed){
  return toggle;
 }
 function collapseLearningListOnMobile(pageId){
- if(!window.matchMedia('(max-width:760px)').matches)return;
+ if(!window.matchMedia('(max-width:760px), (orientation:landscape) and (max-height:540px) and (max-width:1100px)').matches)return;
  const page=document.getElementById(pageId);
  if(!page||page.classList.contains('learning-list-collapsed'))return;
  setLearningListCollapsed(page,true)?.focus();
