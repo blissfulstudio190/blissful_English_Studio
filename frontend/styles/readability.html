@@ -1051,7 +1051,6 @@ dialog.pdf-inline-note-editor[open]{position:fixed;inset:auto;margin:0;width:min
  :is(main.wrap,dialog) :is(.material-reading-text,.lesson-note-main,.diary-rich-editor,.daily-text,.board-content,.diary-feed-body){font-size:16px;line-height:1.65}
  :is(main.wrap,dialog) :is(.material-reading-text,.lesson-note-main,.daily-text,.board-content,.diary-feed-body) img{max-width:100%;height:auto}
  #teacherReaderPage .reader-mobile-menu{display:inline-flex}
- body:has(#teacherReaderPage:not(.hidden,.reader-menu-open))>header>.header-nav{display:none!important}
  #studentJournalPage .journal-menu{display:inline-flex}
  body:has(#studentJournalPage:not(.hidden,.journal-menu-open))>header>.header-nav{display:none!important}
  #teacherReaderPage:not(.reader-focus-mode) .reader-inline-controls{position:static;box-shadow:none}
@@ -1118,8 +1117,7 @@ dialog.pdf-inline-note-editor[open]{position:fixed;inset:auto;margin:0;width:min
  [data-study-icon="save"],[data-action-icon="save"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M4%203h13l3%203v15H4zM8%203v6h8V3M8%2021v-8h8v8%22%2F%3E%3C%2Fsvg%3E")}
  .reader-dock-settings[open]>summary[data-study-icon="chevron-down"]::before,
  details[open]>summary[data-study-icon="chevron-down"]::before{transform:rotate(180deg)}
- #teacherReaderPage .document-reader-dock{overflow:visible;box-sizing:border-box}
- #teacherReaderPage.reader-focus-mode .document-reader-dock{position:relative}
+ #teacherReaderPage .document-reader-dock{overflow:visible;box-sizing:border-box;min-width:0;max-width:100%}
  #teacherReaderPage .document-reader-dock .reader-toolbar{align-items:center;gap:4px}
  #teacherReaderPage .reader-hero{align-items:center;gap:4px;margin-bottom:4px}
  #teacherReaderPage .reader-document-actions{gap:4px;align-items:center;margin:0}
@@ -1169,7 +1167,7 @@ dialog.pdf-inline-note-editor[open]{position:fixed;inset:auto;margin:0;width:min
  #teacherReaderPage .document-reader-dock.study-single-row{
   display:grid;grid-template-columns:max-content minmax(0,1fr);align-items:center;gap:4px
  }
- #teacherReaderPage .document-reader-dock.study-single-row .reader-toolbar{flex-wrap:nowrap;gap:4px;padding:0;margin:0}
+ #teacherReaderPage .document-reader-dock.study-single-row .reader-toolbar{flex-wrap:nowrap;gap:4px;padding:0;margin:0;border:0;background:transparent}
  #teacherReaderPage .document-reader-dock.study-single-row .reader-progress{min-width:0;gap:4px}
  #teacherReaderPage .reader-paper-tools:has(.reader-mobile-tools:not([hidden])){position:relative;flex-wrap:nowrap;align-items:center;gap:4px;z-index:5}
  #teacherReaderPage .reader-mobile-tools[open]{flex:0 0 auto;max-height:none;overflow:visible}
@@ -1189,7 +1187,7 @@ dialog.pdf-inline-note-editor[open]{position:fixed;inset:auto;margin:0;width:min
  #teacherReaderPage .reader-mobile-tool-fields .reader-layout-settings[open]>.reader-layout-tools{gap:4px;padding:4px 0}
 }
 @media screen and (orientation:landscape) and (max-height:540px) and (max-width:1100px){
- #teacherReaderPage:not(.reader-focus-mode) .document-reader-dock{position:relative}
+ #teacherReaderPage:not(.reader-focus-mode) .document-reader-dock{position:relative;inset:auto}
  #teacherReaderPage .document-reader-dock.reader-landscape-toolbar{grid-template-columns:max-content minmax(0,1fr) max-content;gap:4px;padding:2px;margin-bottom:3px}
  #teacherReaderPage .reader-landscape-toolbar>.reader-toolbar{grid-column:1;grid-row:1}
  #teacherReaderPage .reader-landscape-toolbar>.reader-progress{grid-column:2;grid-row:1}
@@ -1202,26 +1200,44 @@ dialog.pdf-inline-note-editor[open]{position:fixed;inset:auto;margin:0;width:min
  #teacherReaderPage.reader-focus-mode .reader-main .reader-paper:not(.reader-original-alternative){padding:6px 10px}
 }
 
-/* A compact Reader header and a calm initial state. Show site navigation
-   (including its notification bell) again via the existing menu action. */
-@media screen and (max-width:760px), screen and (orientation:landscape) and (max-height:540px) and (max-width:1100px){
- body:has(#teacherReaderPage:not(.hidden,.reader-menu-open))>header{display:none!important}
- body:has(#teacherReaderPage:not(.hidden)) footer .footer-bottom-row>button#contactCenterOpen:not([hidden]):not(.hidden){position:static!important;margin:6px 0!important}
+/* Reader-only site navigation can be restored with the existing menu button.
+   The site header never participates in the focus dock's positioning. */
+@media screen{
+ body:has(#teacherReaderPage:not(.hidden))>header{position:static}
+ body:has(#teacherReaderPage:not(.hidden,.reader-menu-open))>header,
+ body:has(#teacherReaderPage.reader-focus-mode:not(.hidden))>header{display:none!important}
  #teacherReaderPage{--reader-control-size:44px;--reader-control-gap:4px;--reader-dock-gap:3px}
  #teacherReaderPage:not(.reader-focus-mode) .reader-hero:has(.reader-mobile-menu[data-study-icon]){
   display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;justify-content:initial;
   gap:var(--reader-control-gap);margin:0 0 5px;padding:0;min-width:0
  }
- #teacherReaderPage:not(.reader-focus-mode) .reader-hero:has(.reader-mobile-menu[data-study-icon]) .reader-page-title{grid-column:1;grid-row:1;font-size:clamp(16px,4vw,20px);margin:0;min-width:0;line-height:1.2}
+ #teacherReaderPage:not(.reader-focus-mode) .reader-hero:has(.reader-mobile-menu[data-study-icon]) .reader-page-title{grid-column:1;grid-row:1;font-size:20px;margin:0;min-width:0;line-height:1.2}
  #teacherReaderPage:not(.reader-focus-mode) .reader-hero:has(.reader-mobile-menu[data-study-icon]) .reader-document-actions{grid-column:2;grid-row:1;display:flex;flex-wrap:nowrap;justify-content:flex-start;align-items:center;gap:var(--reader-control-gap);margin:0;padding:0;min-width:0}
- #teacherReaderPage:not(.reader-focus-mode) .reader-hero:has(.reader-mobile-menu[data-study-icon]) .reader-mobile-menu{grid-column:3;grid-row:1;justify-self:end;margin:0}
+ #teacherReaderPage:not(.reader-focus-mode) .reader-hero:has(.reader-mobile-menu[data-study-icon]) .reader-mobile-menu{display:inline-flex;grid-column:3;grid-row:1;justify-self:end;margin:0}
  #teacherReaderPage:not(.reader-focus-mode) .reader-hero:has(.reader-mobile-menu[data-study-icon]) :is(.reader-document-actions>button,.reader-mobile-menu)[data-study-icon]:not([hidden]){height:var(--reader-control-size)!important;min-height:var(--reader-control-size)!important;width:var(--reader-control-size)!important;min-width:var(--reader-control-size)!important;padding:5px!important;border-radius:8px}
- #teacherReaderPage:not(.reader-focus-mode) .reader-workspace:has(.document-reader-dock){padding:3px;margin-top:0}
- #teacherReaderPage:not(.reader-focus-mode) .reader-inline-controls.document-reader-dock{margin:0 0 3px;padding:3px;gap:var(--reader-dock-gap)}
+ #teacherReaderPage:not(.reader-focus-mode) .reader-workspace:has(.document-reader-dock){padding:4px;margin-top:0}
+ #teacherReaderPage:not(.reader-focus-mode) .reader-inline-controls.document-reader-dock{margin:0 0 4px;padding:4px;gap:var(--reader-dock-gap)}
  #teacherReaderPage .document-reader-dock.study-single-row .reader-toolbar,
  #teacherReaderPage .document-reader-dock.study-single-row .reader-transport{gap:var(--reader-dock-gap)}
  #teacherReaderPage .document-reader-dock.study-single-row .reader-progress{gap:var(--reader-dock-gap)}
- #teacherReaderPage .reader-main .reader-paper-tools{padding:3px;gap:var(--reader-control-gap)}
+ #teacherReaderPage .reader-main .reader-paper-tools{padding:4px;gap:var(--reader-control-gap)}
+ /* Explicit inline playback is always in normal layout flow. Only the separate,
+    opt-in floating player uses fixed positioning. */
+ .study-read-dock:not(.study-mini-dock){position:relative;inset:auto;box-sizing:border-box;min-width:0;max-width:100%;padding:4px;gap:4px}
+ .study-read-dock.study-single-row:not(.study-mini-dock):not(:has(.reader-dock-settings[open])){display:grid;grid-template-columns:max-content minmax(0,1fr);align-items:center;gap:4px}
+ .study-read-dock.study-single-row .reader-dock-row{min-width:0}
+ .study-read-dock.study-single-row .diary-seek{min-width:0;gap:4px;font-size:12px}
+ .study-read-dock.study-single-row .diary-seek input{min-width:20px}
+}
+@media screen and (min-width:761px) and (min-height:541px){
+ body:has(#teacherReaderPage:not(.hidden)) main.wrap{padding-inline:clamp(8px,1vw,16px)}
+ #teacherReaderPage:not(.reader-focus-mode,.reader-empty) .reader-paper{height:clamp(260px,calc(100dvh - 166px),1000px)}
+ #teacherReaderPage:not(.reader-focus-mode,.reader-empty) .reader-pdf-pane{max-height:clamp(260px,calc(100dvh - 166px),1000px)}
+}
+/* Empty-reader presentation remains mobile-specific. */
+@media screen and (max-width:760px), screen and (orientation:landscape) and (max-height:540px) and (max-width:1100px){
+ body:has(#teacherReaderPage:not(.hidden)) footer .footer-bottom-row>button#contactCenterOpen:not([hidden]):not(.hidden){position:static!important;margin:6px 0!important}
+ #teacherReaderPage:not(.reader-focus-mode) .reader-hero:has(.reader-mobile-menu[data-study-icon]) .reader-page-title{font-size:clamp(16px,4vw,20px)}
  #teacherReaderPage.reader-empty .reader-body{display:block}
  #teacherReaderPage.reader-empty .reader-sidebar,
  #teacherReaderPage.reader-empty button.reader-page-toggle[data-study-icon]:not([hidden]),
