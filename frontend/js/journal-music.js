@@ -88,8 +88,17 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
  };
  const favorites=new Set(ids('favorites'));
  let recent=ids('recent');
- const categories={all:'All',kr:'K-Pop',us:'Pop',studio:'Studio',favorites:'Favorites',recent:'Recent',jazz:'Jazz',bossaNova:'Bossa Nova',lofi:'Lo-fi',classical:'Classical',happy:'Happy',calm:'Calm',rainy:'Rainy',acoustic:'Acoustic',worship:'Worship'};
- const genreQueries={jazz:'Jazz',bossaNova:'Bossa Nova',lofi:'Lo-fi'};
+ // Each filter owns its label and discovery source; genre search uses the displayed label.
+ const categories={
+  all:{label:'All',source:'all'},
+  kr:{label:'K-Pop',source:'chart'},us:{label:'Pop',source:'chart'},
+  studio:{label:'Studio',source:'local'},
+  favorites:{label:'Favorites',source:'personal'},recent:{label:'Recent',source:'personal'},
+  jazz:{label:'Jazz',source:'genre'},bossaNova:{label:'Bossa Nova',source:'genre'},lofi:{label:'Lo-fi',source:'genre'},
+  classical:{label:'Classical',source:'local'},happy:{label:'Happy',source:'local'},
+  calm:{label:'Calm',source:'local'},rainy:{label:'Rainy',source:'local'},
+  acoustic:{label:'Acoustic',source:'local'},worship:{label:'Worship',source:'local'}
+ };
  const filters=node('div','','music-filters'),volume=node('input'),level=node('output');
  const volumeRow=node('label','음악 음량','music-volume');
  let filter='all',suggested='';
@@ -98,8 +107,8 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
  volume.oninput=()=>{audio.volume=Number(volume.value)/100;level.textContent=volume.value+'%'};
  volume.onchange=()=>preferences.set('volume',Number(volume.value));
  volumeRow.append(volume,level);volume.oninput();audio.preload='none';
- for(const [id,label] of Object.entries(categories)){
-  const chip=b(label,()=>{pause();filter=id;search.value='';refreshLibrary()},'music-length');
+ for(const [id,{label}] of Object.entries(categories)){
+  const chip=b(label,()=>selectFilter(id),'music-length');
   chip.dataset.filter=id;filters.append(chip);
  }
  sheet.setAttribute('aria-label','음악 선택');
@@ -215,21 +224,21 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
   const token=++searchVersion,term=search.value.trim();
   const valid=()=>token===searchVersion&&active()&&sheet.open;
   for(const chip of filters.children)chip.setAttribute('aria-pressed',String(filter===chip.dataset.filter));
-  const personal=filter==='favorites'||filter==='recent',chart=filter==='us'||filter==='kr';
-  const featured=filter==='all'&&!term,genreQuery=genreQueries[filter];
+  const {label,source}=categories[filter];
+  const personal=source==='personal',featured=source==='all'&&!term;
+  const params=featured?{chart:'us'}:source==='chart'?{chart:filter}:source==='genre'?{q:label}:term?{q:term}:null;
   const local=personal?[...(filter==='favorites'?favorites:recent)]:Object.keys(tracks).filter(id=>{
    const song=tracks[id];
    return (filter==='studio'||filter==='all'||filter===song.genre)&&[song.title,song.artist,song.mood,song.genre,journalMoods[song.genre]]
     .join(' ').toLowerCase().includes(term.toLowerCase());
   }).sort((a,b)=>Number(tracks[a].genre!==suggested)-Number(tracks[b].genre!==suggested));
   progress.textContent='';list.scrollTop=0;renderRows(featured?[]:local);
-  if(!featured&&!personal&&!chart&&!term&&!genreQuery)return;
-  if(personal&&!local.some(id=>isAppleSong(id)&&!appleSongs.has(id)))return;
+  if(personal?!local.some(id=>isAppleSong(id)&&!appleSongs.has(id)):!params)return;
   empty.hidden=true;progress.textContent='Apple Music 검색 중…';
   searchTimer=setTimeout(async()=>{
    if(!valid())return;
    try{
-    const remote=personal?await resolveJournalSongs(local):await journalCatalog(featured?{chart:'us'}:chart?{chart:filter}:{q:genreQuery||term});
+    const remote=personal?await resolveJournalSongs(local):await journalCatalog(params);
     if(!valid())return;
     progress.textContent='';
     if(personal){renderRows(local);return}
@@ -243,7 +252,10 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
    }
   },term?480:0);
  }
- search.oninput=()=>{pause();filter='all';filters.scrollLeft=0;refreshLibrary()};
+ function selectFilter(id,clearSearch=true){
+  pause();filter=id;if(clearSearch)search.value='';refreshLibrary();
+ }
+ search.oninput=()=>selectFilter('all',false);
  const attachedPlay=b('',()=>isAppleSong(selection.track)?editSelected():play(selection),'music-play');
  function editSelected(){open();editCurrent()}
  function paintAttached(){
@@ -265,7 +277,7 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
   if(sheet.open)sheet.close();paintAttached();changed();
  }
  function open(){
-  pause();suggested=recommend();filter='all';search.value='';filters.scrollLeft=0;refreshLibrary();error.textContent=notice.textContent='';
+  suggested=recommend();selectFilter('all');error.textContent=notice.textContent='';
   currentChoice.hidden=!selection.track;
   currentChoice.textContent=selection.track?(isAppleSong(selection.track)?'선택한 곡 · ':'구간 편집 · ')+journalSong(selection.track).title:'';
   browse();sheet.showModal();list.scrollTop=sheet.scrollTop=0;toggle.setAttribute('aria-expanded','true');

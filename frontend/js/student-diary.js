@@ -778,12 +778,14 @@
 
  /* Journal page only: stronger contrast and comfortable writing, without enlarging archive or teacher dialogs. */
  #studentJournalPage.diary-compact-dialog{max-width:none;margin-inline:0}
- #studentJournalPage .diary-editor-heading{display:flex;align-items:center;justify-content:flex-start;flex-wrap:wrap;gap:8px;margin:8px 0}
+ #studentJournalPage :is(.diary-editor-heading,.diary-date-row){display:flex;align-items:center;justify-content:flex-start;flex-wrap:wrap;gap:8px}
+ #studentJournalPage .diary-editor-heading{margin:8px 0}
  #studentJournalPage .diary-editor-heading h2{flex:1 1 auto;min-width:0}
  #studentJournalPage .diary-editor-heading button{flex:0 0 auto;width:auto;max-width:100%;margin:0}
- #studentJournalPage .diary-date-row{display:flex;align-items:center;justify-content:flex-start;flex-wrap:wrap;gap:8px;margin:0 0 8px}
- #studentJournalPage .diary-date-row > :is(input[type=date],button,select){flex:0 1 auto;width:auto;min-width:0;max-width:100%;min-height:var(--studio-ui-control,38px);margin:0;color:#111827;font-size:14px;box-sizing:border-box}
- #studentJournalPage .diary-date-row > .check{display:inline-flex;align-items:center;gap:6px;flex:0 0 auto;min-height:var(--studio-ui-control,38px);margin:0;padding:0 4px;cursor:pointer;white-space:nowrap}
+ #studentJournalPage .diary-date-row{margin:0 0 8px}
+ #studentJournalPage .diary-date-row > :is(input[type=date],button,select,.check){min-height:var(--studio-ui-control,38px);margin:0}
+ #studentJournalPage .diary-date-row > :is(input[type=date],button,select){flex:0 1 auto;width:auto;min-width:0;max-width:100%;color:#111827;font-size:14px;box-sizing:border-box}
+ #studentJournalPage .diary-date-row > .check{display:inline-flex;align-items:center;gap:6px;flex:0 0 auto;padding:0 4px;cursor:pointer;white-space:nowrap}
  #studentJournalPage .diary-date-row > .check input[type=checkbox]{flex:none;width:16px;height:16px;min-height:0;margin:0;padding:0;accent-color:var(--studio-ui-accent)}
  #studentJournalPage .diary-date-row > .check span{font-size:14px}
  @media(max-width:760px){

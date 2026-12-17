@@ -28,12 +28,13 @@ class BrowserDiary(unittest.TestCase):
             <div class="month diary-editor-heading"><h2>Counting My Blessings</h2><button class="secondary journal-menu">메뉴</button><button class="secondary" aria-pressed="false">⛶</button><button class="secondary">My Learning으로 돌아가기</button></div>
             <div class="diary-date-row"><input type="date" value="2026-12-18"><button class="secondary">새 일기</button><label class="check"><input type="checkbox"><span>자유 주제</span></label><select><option>기분 선택</option></select></div>
             <div class="journal-media-tools"><button class="secondary">사진 추가</button><button class="secondary">음악 추가</button><button class="secondary">꾸미기</button></div>
-            <label class="diary-title-field">Title (Topic)<input type="text"></label></section></main>"""
+            <label class="diary-title-field">Title (Topic)<input type="text"></label>
+            <div class="journal-music"><dialog class="music-sheet"><div class="music-heading"><button class="music-cancel">취소</button><h3>음악 선택</h3><button class="music-confirm" hidden>완료</button></div><input type="search" placeholder="Search songs or artists"><div class="music-filters"></div></dialog></div></section></main>"""
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:
-                for width in (320,390,768,1440):
-                    page=browser.new_page(viewport={'width':width,'height':800})
+                for width,height in ((320,800),(390,800),(667,375),(768,800),(844,390),(1440,800)):
+                    page=browser.new_page(viewport={'width':width,'height':height})
                     page.set_content(styles+markup)
                     result=page.evaluate("""width=>{
                         const errors=[],box=e=>e.getBoundingClientRect(),mid=r=>(r.top+r.bottom)/2;
@@ -55,6 +56,27 @@ class BrowserDiary(unittest.TestCase):
                         return errors;
                     }""",width)
                     self.assertEqual(result,[],f'Viewport {width}: {result}')
+                    music_errors=page.evaluate("""width=>{
+                        const sheet=document.querySelector('.music-sheet'),filters=sheet.querySelector('.music-filters');
+                        for(const label of ['All','K-Pop','Pop','Studio','Favorites','Recent','Jazz','Bossa Nova','Lo-fi','Classical','Happy','Calm','Rainy','Acoustic','Worship']){
+                            const button=document.createElement('button');button.className='music-length';button.textContent=label;filters.append(button);
+                        }
+                        sheet.showModal();
+                        const box=e=>e.getBoundingClientRect(),outer=box(filters),errors=[];
+                        const chips=[...filters.children];
+                        if(filters.scrollWidth>filters.clientWidth+2)errors.push('horizontal music overflow');
+                        if(getComputedStyle(filters).flexWrap!=='wrap')errors.push('music filters do not wrap');
+                        if(new Set(chips.map(c=>Math.round(box(c).top))).size<2)errors.push('no music filter wrapping');
+                        for(const chip of chips){
+                            const r=box(chip);
+                            if(r.left<outer.left-1||r.right>outer.right+1)errors.push('music chip outside row');
+                            if(width<=760&&r.height<43)errors.push('small music chip touch target');
+                        }
+                        if(getComputedStyle(sheet.querySelector('.music-cancel')).whiteSpace!=='nowrap')errors.push('cancel label wraps');
+                        if(box(sheet).height>innerHeight+1)errors.push('dialog exceeds viewport height');
+                        return errors;
+                    }""",width)
+                    self.assertEqual(music_errors,[],f'Music viewport {width}x{height}: {music_errors}')
                     page.close()
             finally:
                 browser.close()
@@ -1806,9 +1828,10 @@ class BrowserDiary(unittest.TestCase):
                 expect(sheet).to_be_visible()
                 expect(sheet.locator('input[type=file]')).to_have_count(0)
                 page.route('https://embed.music.apple.com/**',lambda route:route.fulfill(body='<p>Player</p>',content_type='text/html'))
-                for label, query in (('Jazz','q=Jazz'),('Bossa Nova','q=Bossa+Nova')):
+                for label, query in (('K-Pop','chart=kr'),('Pop','chart=us'),('Jazz','q=Jazz'),('Bossa Nova','q=Bossa+Nova'),('Lo-fi','q=Lo-fi')):
                     sheet.get_by_role('button',name=label,exact=True).click()
-                    page.wait_for_function('q=>musicQueries.some(url=>url.includes(q))',arg=query)
+                    page.wait_for_function('q=>musicQueries.at(-1)?.includes(q)',arg=query)
+                    expect(sheet.get_by_role('button',name=label,exact=True)).to_have_attribute('aria-pressed','true')
                     expect(sheet.get_by_role('button',name='Pop Test 선택')).to_be_visible()
                 sheet.get_by_role('button',name='Pop Test 선택').click()
                 expect(sheet.locator('iframe')).to_have_attribute('src','https://embed.music.apple.com/us/song/12345678')
