@@ -47,3 +47,9 @@ The two additive indexes cover booking-event history by booking and content noti
 The browser reads an existing subscription in one place. Hosted sign-out and account switching retain their 700 ms lookup budget. Teacher device changes return current delivery readiness and device counts in the mutation response. The client still understands an older server that returns only `ok`. The responsive preference controls retain their form names and DOM order.
 
 Across the style fragments, this change reduces source size from 527,529 to 525,704 bytes and literal `!important` occurrences from 2,128 to 2,115. A Chromium comparison against `085d2f1` covered all descendants of the student settings, teacher settings, and slot-watch panels at 320, 430, 600, 650, 760, 900, and 1440 px. All 2,450 element/viewport pairs matched in computed styles and bounds. The browser contract also exercises an unsaved checkbox during device connection and disconnection, with one API request per action.
+
+## Public page assembly
+
+The shared calendar and public business footer are cached in `studio_page.py`. The two-entry cache is keyed by the Seoul date, the public footer values, and whether the administrator link is visible. Session bootstrap, post visibility, account-specific navigation and HTTP responses are generated outside that cache. Restarting the process clears it.
+
+On a disposable local Flask request for 2026-12-17, the 1,595,610-byte shell had identical SHA-256 before and after caching (`dbd616aa69f88ffe8e2234d8300f2a4ee1b1e71af749905500c75e7137f18a9c`). The median warm call to `studio_page_with_business()` across five batches of 20 calls fell from 9.51 ms to 0.006 ms. This measures shell construction inside Python. Network, database bootstrap and browser rendering are outside the measurement.

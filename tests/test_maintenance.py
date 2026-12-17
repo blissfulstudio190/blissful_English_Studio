@@ -6,10 +6,11 @@ import tempfile
 import time
 import unittest
 from contextlib import closing
+from datetime import date
 from pathlib import Path
 
 from backup import create_backup, publish_backup
-from studio_page import compose_studio_page
+from studio_page import compose_studio_page, public_page_shell
 from studio_notification_state import (
     NOTIFICATION_CHANNEL_KEYS, MAX_PUSH_DEVICES, member_scope_keys,
     merge_member_preferences, valid_push_subscription, persist_push_subscription,
@@ -143,6 +144,23 @@ class PageCompositionTests(unittest.TestCase):
         (self.root / 'frontend' / 'b.js').write_text('const n = 1;', encoding='utf-8')
         self.template('start<!-- STUDIO_INCLUDE:frontend/a.html -->mid<!-- STUDIO_INCLUDE:frontend/b.js -->end')
         self.assertEqual(compose_studio_page(self.root), 'start안녕하세요midconst n = 1;end')
+
+    def test_public_shell_cache_separates_date_footer_and_review_link(self):
+        today, tomorrow = date(2026, 12, 17), date(2026, 12, 18)
+        fields = (('상호명', 'Blissful Studio <fixture>'),)
+        public_page_shell.cache_clear()
+        self.addCleanup(public_page_shell.cache_clear)
+        page = public_page_shell(today, fields, True)
+        self.assertIs(page, public_page_shell(today, fields, True))
+        self.assertIn('aria-label="2026-12-17"', page)
+        self.assertIn('aria-label="Blissful Studio · 관리자 로그인"', page)
+        self.assertIn('&lt;fixture&gt;', page)
+        self.assertNotIn('aria-label="Blissful Studio · 관리자 로그인"', public_page_shell(today, fields, False))
+        self.assertNotIn('&lt;fixture&gt;', public_page_shell(today, (), True))
+        next_page = public_page_shell(tomorrow, fields, True)
+        self.assertIn('class="day today active" disabled aria-label="2026-12-18"', next_page)
+        self.assertNotIn('<script type="application/json" id="studioBootstrap">', next_page)
+        self.assertLessEqual(public_page_shell.cache_info().currsize, 2)
 
     def test_missing_fragment_names_its_path(self):
         self.template('<!-- STUDIO_INCLUDE:frontend/missing.js -->')
