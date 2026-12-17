@@ -68,13 +68,13 @@ A returning browser can reconnect the same push subscription to its new account.
 
 ## Reproducible quality baseline
 
-| Indicator | Starting PR head `085d2f1` | Through `489a8d3` | After lesson-note and workspace changes |
-| --- | ---: | ---: | ---: |
-| Top-level production Python files | 30 | 31 | 32 |
-| Mean file Maintainability Index, out of 100 | 46.20 | 46.04 | 45.13 |
-| Median file Maintainability Index, out of 100 | 46.32 | 44.32 | 44.77 |
-| Radon function blocks with cyclomatic complexity at most 10 | 355 / 474 | 362 / 481 | 376 / 495 |
-| Maintainability Index for `app.py` | 0.00 | 0.00 | 0.00 |
+| Indicator | Starting PR head `085d2f1` | Through `489a8d3` | Through `248a81f` | With the MI gate |
+| --- | ---: | ---: | ---: | ---: |
+| Top-level production Python files | 30 | 31 | 32 | 34 |
+| Mean file Maintainability Index, out of 100 | 46.20 | 46.04 | 45.13 | 46.49 |
+| Median file Maintainability Index, out of 100 | 46.32 | 44.32 | 44.77 | 46.77 |
+| Radon function blocks with cyclomatic complexity at most 10 | 355 / 474 | 362 / 481 | 376 / 495 | 396 / 518 |
+| Maintainability Index for `app.py` | 0.00 | 0.00 | 0.00 | 0.00 |
 
 Use Python 3.12 and Radon 6.0.1 in a separate analysis environment. Run this from the repository root at either revision. Radon is optional development tooling. Its file score combines size, complexity, vocabulary and comments. The arithmetic mean weights each file equally. It covers Python only. The 88/100 project target remains unverified. Track the query counts, responsive behavior and CI outcomes alongside this measure.
 
@@ -93,7 +93,13 @@ print(len(scores), mean(scores.values()), median(scores.values()), scores["app.p
 print(sum(c <= 10 for c in blocks), len(blocks))
 ```
 
-The largest remaining Python function by cyclomatic complexity at this checkpoint is `studio_action`, down from 182 to 124. The next highest is `snapshot` (110). For the next maintenance increment, protect the role-specific mutation paths in `studio_action` with endpoint tests before moving additional domains. The mean file score decreased by 1.07 points from the starting head. Run test files that import the application in separate processes so each suite gets its own temporary database. GitHub's launch-readiness job now installs the repository-pinned OCR packages and exercises the packaged engine. The local registry did not provide those packages. Real-device push delivery, provider billing and a production restore remain separate operational checks.
+The Maintenance contracts workflow enforces the unrounded mean from `085d2f1` and prints each module's MI alongside its original value. The baseline file records the immutable revision, tooling, and its 30 module scores. All current top-level production Python files participate, including new modules. At the quality-gate checkpoint the original 30 modules alone averaged 46.212667. Running the guard against the 32 files at `248a81f` failed at 45.128290 as expected.
+
+Use `python scripts/measure-quality.py --compare-ref 248a81f` to reproduce the function comparisons. Modules added or removed are labeled in the MI table. The optional CC comparison includes methods and nested functions, pairs definitions by name and compares syntax trees to exclude formatting changes. Aim for CC at most 15 on new functions and 20 on edits. A legacy hotspot can improve incrementally with focused regression coverage. Review the actual code and measured behavior whenever the file population changes. The 88/100 aspiration remains open.
+
+At this checkpoint, `studio_action` moved from 124 to 16, down from 182 originally. The route owns the transaction and chooses the authorized role once. The student notebook handles both the student mutation and teacher read paths. The action tests exercise the role matrix, Unicode duplicate matching, owner isolation and retries. The 25 added production functions have CC at most 13. Nine of the ten edited functions are at or below 20. The remaining one is `studio_accounting.snapshot`, down from 110 to 99 after consolidating the two monthly cash-flow calculations. The next increment should address the duplicated report work between student transactions and the whole-studio report, with parity tests for live and legacy payments, refunds and adjustments. [Module and function measurements](quality/maintenance-report.md)
+
+Run test files that import the application in separate processes so each suite gets its own temporary database. GitHub's launch-readiness job now installs the repository-pinned OCR packages and exercises the packaged engine. The local registry did not provide those packages. Real-device push delivery, provider billing and a production restore remain separate operational checks.
 
 ## Saved posts and lesson inboxes
 
@@ -124,3 +130,18 @@ Run the launch test matching `workspace_metadata`. After the first request creat
 Student lesson edits and annotations share an owner-checked write path in `studio_lesson_notes.py`. Annotation updates and clears affect the latest matching record. Student edits leave the teacher's note intact. The lesson conversation and material detail now apply the existing parent ID filters before decoding stored JSON. The original record IDs, timestamps, ordering and response fields are preserved.
 
 Run the launch test matching `student_note_changes`. For one material, the prior endpoint decoded 26 vocabulary entries and 25 annotation records. The updated endpoint decoded the one matching record of each kind. The same test exercises a cross-account write, a teacher request for private annotations, invalid ranges, repeated student edits, and clearing an annotation.
+
+## Rendering and loading measurements
+
+| Operation and fixture | At `248a81f` | With the MI gate |
+| --- | ---: | ---: |
+| Calendar serializer peak Python allocations, 2,000 events | 2,832,672 bytes | 1,605,006 bytes |
+| Calendar serializer median of nine warm runs | 22.17 ms | 20.61 ms |
+| Teacher notebook SELECTs for vocabulary and saved posts | 2 | 1 |
+| Image verification attempts for 16 valid inline images, 6 displayed | 16 | 6 |
+| Inline stylesheets parsed by Chromium from the style fragments | 227 | 209 |
+| CSS fragment source size | 525,704 bytes | 525,448 bytes |
+
+Run `python scripts/benchmark-calendar.py` and pass a checkout directory to measure an older serializer. The fixture produced 712,416 identical bytes with SHA-256 `7014b01b3b9e0ace69f6126871c5117390115af62e93126dd7f94b611ae3015d`. The benchmark traces allocations separately from timing. The feed route also consumes its SQLite cursor directly.
+
+The stylesheet change joins only adjacent anonymous style elements. Chromium produced the same 3,707 ordered CSS rules and identical rules for every named sheet. The teacher notification device action still uses one API request per mutation. No additional runtime package is needed. Tests matching `notebook`, `word_preview`, and `rich_formatting` cover the affected read, document and rendering paths.

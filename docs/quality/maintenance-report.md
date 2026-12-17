@@ -1,0 +1,96 @@
+# Maintenance quality checkpoint
+
+Reproduce with Python 3.12, Radon 6.0.1 and `python scripts/measure-quality.py --compare-ref 248a81f`. The Maintenance contracts workflow publishes new module measurements for each checked revision.
+
+Reference `085d2f1cb62a9e0409960f8cf256add528f9d08f`
+
+| Production module | Reference MI | Current MI | Change |
+| --- | ---: | ---: | ---: |
+| `app.py` | 0.00 | 0.00 | +0.00 |
+| `backup.py` | 57.40 | 39.33 | -18.08 |
+| `generate-vapid.py` | 70.04 | 70.04 | +0.00 |
+| `notification-cron.py` | 68.47 | 68.47 | +0.00 |
+| `pdf_local_ocr.py` | 44.32 | 44.32 | +0.00 |
+| `restore_db.py` | 36.91 | 45.22 | +8.31 |
+| `studio_accounting.py` | 0.00 | 0.04 | +0.04 |
+| `studio_accounting_routes.py` | 32.85 | 32.85 | +0.00 |
+| `studio_ai_budget.py` | 60.69 | 60.69 | +0.00 |
+| `studio_bank_matching.py` | 73.91 | 73.91 | +0.00 |
+| `studio_board.py` | — | 40.41 | added |
+| `studio_bookmark_art.py` | 100.00 | 100.00 | +0.00 |
+| `studio_calendar_feed.py` | 54.12 | 78.21 | +24.09 |
+| `studio_cash_receipts.py` | 35.59 | 35.59 | +0.00 |
+| `studio_correction.py` | 77.53 | 77.53 | +0.00 |
+| `studio_diary.py` | 15.85 | 15.85 | +0.00 |
+| `studio_documents.py` | 31.34 | 36.09 | +4.75 |
+| `studio_docx.py` | — | 51.31 | added |
+| `studio_items.py` | — | 52.66 | added |
+| `studio_learning_rules.py` | 49.91 | 49.91 | +0.00 |
+| `studio_lesson_notes.py` | 41.35 | 21.04 | -20.31 |
+| `studio_markup.py` | 29.33 | 37.49 | +8.16 |
+| `studio_notebook.py` | — | 49.77 | added |
+| `studio_notification_routes.py` | 34.07 | 36.89 | +2.83 |
+| `studio_notification_state.py` | 33.22 | 36.35 | +3.13 |
+| `studio_operations.py` | 32.99 | 32.99 | +0.00 |
+| `studio_page.py` | 54.23 | 55.89 | +1.66 |
+| `studio_passes.py` | 42.01 | 42.01 | +0.00 |
+| `studio_reader_routes.py` | 54.42 | 54.42 | +0.00 |
+| `studio_reading_preferences.py` | 49.61 | 49.61 | +0.00 |
+| `studio_schedule.py` | 74.83 | 60.59 | -14.24 |
+| `studio_security.py` | 50.94 | 50.94 | +0.00 |
+| `studio_sessions.py` | 48.32 | 48.32 | +0.00 |
+| `studio_speech_cache.py` | 31.81 | 31.81 | +0.00 |
+| **Mean** | **46.201737** | **46.486207** | **+0.284471** |
+
+Highest cyclomatic complexities, including methods and nested functions
+
+- `studio_accounting.py:192` snapshot (99)
+- `studio_diary.py:729` register_diary.private_diary (91)
+- `app.py:2669` purchase (89)
+- `app.py:4373` dispatch_notifications (73)
+- `app.py:2950` bankapi_preview (72)
+- `app.py:211` init_schema (71)
+- `app.py:3642` site_notice_rows (69)
+- `app.py:2545` student_certificates (67)
+- `app.py:4807` learning_materials (56)
+- `app.py:5368` assess_pronunciation (53)
+
+Function changes since `248a81f`
+
+| Function | Before CC | Current CC | Target |
+| --- | ---: | ---: | ---: |
+| `app.py / student_calendar_feed` | 9 | 9 | 20 |
+| `app.py / teacher_manual_booking` | new | 8 | 15 |
+| `app.py / teacher_pass_adjustment` | new | 11 | 15 |
+| `app.py / set_student_level` | new | 6 | 15 |
+| `app.py / update_teacher_profile_item` | new | 6 | 15 |
+| `app.py / submit_referral` | new | 6 | 15 |
+| `app.py / reward_referral` | new | 5 | 15 |
+| `app.py / moderate_review` | new | 8 | 15 |
+| `app.py / student_studio_action` | new | 10 | 15 |
+| `app.py / teacher_studio_action` | new | 13 | 15 |
+| `app.py / studio_action` | 124 | 16 | 20 |
+| `app.py / material_docx_preview` | 26 | 13 | 20 |
+| `app.py / admin_student_learning` | 9 | 9 | 20 |
+| `app.py / garden_level_progress` | 6 | 6 | 20 |
+| `studio_accounting.py / monthly_cash_flow` | new | 7 | 15 |
+| `studio_accounting.py / monthly_cash_flow.month_bucket` | new | 1 | 15 |
+| `studio_accounting.py / snapshot` | 110 | 99 | 20 |
+| `studio_calendar_feed.py / render_calendar_feed` | 6 | 5 | 20 |
+| `studio_documents.py / pdf_page_text` | new | 9 | 15 |
+| `studio_documents.py / teacher_reader_document` | 36 | 18 | 20 |
+| `studio_docx.py / document_element` | new | 4 | 15 |
+| `studio_docx.py / paragraph_text` | new | 4 | 15 |
+| `studio_docx.py / document_text` | new | 2 | 15 |
+| `studio_docx.py / preview_blocks` | new | 10 | 15 |
+| `studio_docx.py / preview_blocks.bounded_text` | new | 2 | 15 |
+| `studio_items.py / StudioActionError.__init__` | new | 1 | 15 |
+| `studio_items.py / decode_item` | new | 1 | 15 |
+| `studio_items.py / studio_read` | 9 | 9 | 20 |
+| `studio_markup.py / valid_image` | new | 6 | 15 |
+| `studio_markup.py / RichCleaner.allowed_styles` | new | 6 | 15 |
+| `studio_markup.py / RichCleaner.handle_starttag` | 32 | 16 | 20 |
+| `studio_notebook.py / notebook_items` | new | 2 | 15 |
+| `studio_notebook.py / add_expression` | new | 11 | 15 |
+| `studio_notebook.py / add_scrap` | new | 4 | 15 |
+| `studio_notebook.py / update_notebook` | new | 10 | 15 |
