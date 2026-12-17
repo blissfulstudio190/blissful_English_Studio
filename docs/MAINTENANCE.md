@@ -63,3 +63,32 @@ Run `python -m unittest discover -s tests -p test_launch_readiness.py -k board_l
 ## Push registration ownership
 
 A returning browser can reconnect the same push subscription to its new account. A different key pair cannot replace another account's device. Device-limit refusals release the SQLite transaction before returning, and an expired delivery removes only the registration used for that attempt. The maintenance tests cover key padding, account switching, a refreshed device, and lock release. No provider credentials or live deliveries are needed.
+
+## Reproducible quality baseline
+
+| Indicator | Starting PR head `085d2f1` | After the changes through `489a8d3` |
+| --- | ---: | ---: |
+| Top-level production Python files | 30 | 31 |
+| Mean file Maintainability Index, out of 100 | 46.20 | 46.04 |
+| Median file Maintainability Index, out of 100 | 46.32 | 44.32 |
+| Radon function blocks with cyclomatic complexity at most 10 | 355 / 474 | 362 / 481 |
+| Maintainability Index for `app.py` | 0.00 | 0.00 |
+
+Use Python 3.12 and Radon 6.0.1 in a separate analysis environment. Run this from the repository root at either revision. Radon is optional development tooling. Its file score combines size, complexity, vocabulary and comments. The arithmetic mean weights each file equally. It covers Python only. The 88/100 project target remains unverified. Track the query counts, responsive behavior and CI outcomes alongside this measure.
+
+```python
+from pathlib import Path
+from statistics import mean, median
+from radon.complexity import cc_visit
+from radon.metrics import mi_visit
+
+sources = {p.name: p.read_text(encoding="utf-8") for p in Path(".").glob("*.py")
+           if not p.name.startswith("test_")}
+scores = {name: mi_visit(source, True) for name, source in sources.items()}
+blocks = [b.complexity for source in sources.values()
+          for b in cc_visit(source) if type(b).__name__ == "Function"]
+print(len(scores), mean(scores.values()), median(scores.values()), scores["app.py"])
+print(sum(c <= 10 for c in blocks), len(blocks))
+```
+
+The largest remaining Python function by cyclomatic complexity at this checkpoint is `studio_action` (182). Keep its transaction and role checks covered when moving business rules out of the route. Run test files that import the application in separate processes so each suite gets its own temporary database. GitHub's launch-readiness job now installs the repository-pinned OCR packages and exercises the packaged engine. The local registry did not provide those packages. Real-device push delivery, provider billing and a production restore remain separate operational checks.
