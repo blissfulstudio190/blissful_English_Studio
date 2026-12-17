@@ -104,3 +104,9 @@ Teacher threads and website notices now join questions directly to a note of the
 ## Availability reads
 
 `studio_schedule.py` now checks a day's candidate intervals against one SQLite result. The calendar, booking validation, manual booking and slot watches retain their original working hours, exclusions, lead times and blocked statuses. Availability is read from the caller's connection each time, including during a booking's write transaction. No cross-request availability cache is used. The 25-minute fixture went from 20 SELECTs to 1. Run the launch test matching `slots_use_one_day` for all supported durations and adjacent interval boundaries.
+
+## Lesson-note writes
+
+The saved-item owner and kind checks, payload persistence and attachment validation live in `studio_items.py`. The lesson-note module handles booked, historical and teacher-private notes. Draft validation and private-note editing use the same owner and booking checks. Queries for an existing note return at most one matching payload. The route keeps the role checks, transaction, and initial publication notice.
+
+Run the launch tests matching `booked_note`, `lesson_materials` and `future_dated_lesson_note`. They cover older clients omitting optional fields, editing a note after a booking is cancelled, duplicate notifications, cross-account access and historical notes without matching reservations.

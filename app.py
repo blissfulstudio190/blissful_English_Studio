@@ -5,7 +5,9 @@ from backup import (backup_integrity, check_restore_copy, ensure_private_directo
 import studio_accounting as accounting
 from studio_board import attach_discussion, comments_for_posts, saved_post_ids, scrap_snapshot, thanks_for_posts
 from studio_accounting_routes import register_accounting_routes
-from studio_lesson_notes import lesson_note_materials, lesson_question_rows, register_lesson_note_draft_routes
+from studio_items import studio_attachment, studio_read, studio_save, studio_text
+from studio_lesson_notes import (lesson_question_rows, register_lesson_note_draft_routes,
+                                save_booked_note, save_historical_note, save_private_note, teacher_note_allowed)
 from studio_reading_preferences import teacher_reading_voice, register_reading_preference_routes
 from studio_reader_routes import register_reader_library_routes
 from studio_notification_routes import register_notification_routes
@@ -19,7 +21,7 @@ from studio_operations import operational_integrity, health_diagnostics, record_
 import studio_cash_receipts as cash_receipts
 from studio_security import password_hash, valid_password, password_matches, validate_username, new_password_error, validate_english_name, english_display_name, validate_middle_initial
 from studio_markup import RichCleaner, clean_rich
-from studio_learning_rules import default_lesson_note_title, GARDEN_LEVELS, GARDEN_GATES, garden_growth_state, tts_word_positions
+from studio_learning_rules import GARDEN_LEVELS, GARDEN_GATES, garden_growth_state, tts_word_positions
 from studio_documents import (PDF_RENDER_LOCK, teacher_reader_document, reader_library_init, reader_library_prune, reader_library_limit, reader_library_store, reader_library_list, reader_library_policy, reader_library_expiring, reader_library_has_capacity, READER_FILE_MAX, READER_WARNING_SECONDS)
 from studio_speech_cache import SpeechCache, SpeechCacheBusy, compress_speech
 from studio_ai_budget import learning_intro_active, INTRO_END, warn_tts_budget
@@ -427,10 +429,7 @@ def parse_date(s):
     d=date.fromisoformat(s)
     if d.isoformat()!=s or not now().date()<=d<=now().date()+timedelta(days=90): raise ValueError('Choose a date within the next 90 days.')
     return d
-def mins(s):
-    if not isinstance(s,str) or not re.fullmatch(r'(?:[01]\d|2[0-3]):[0-5]\d',s): raise ValueError('Invalid time.')
-    h,m=map(int,s.split(':')); return 60*h+m
-from studio_schedule import WEEKLY_HOURS, available_slots, hm, hours, is_blocked, lesson_location, occupied_intervals, restricted_location
+from studio_schedule import WEEKLY_HOURS, available_slots, hm, hours, is_blocked, lesson_location, mins, occupied_intervals, restricted_location
 def lesson_location_text(r):
     if r['lesson_mode']=='online': return '온라인 · Google Meet'
     return '서초 대면 수업' if r['lesson_location']=='bangbae' else '영등포 대면 수업' 
@@ -2616,8 +2615,7 @@ def student_certificates():
 
 
 register_lesson_note_draft_routes(app, connect=lambda: db(DB), auth=lambda: auth(),
-                                 error=error, body=body, studio_text=lambda *a,**kw: studio_text(*a,**kw),
-                                 studio_read=lambda *a,**kw: studio_read(*a,**kw))
+                                 error=error, body=body)
 
 
 def calendar_subscription_signature(nonce):
@@ -3233,19 +3231,6 @@ if REVIEW_ENABLED:
             c.execute('UPDATE students SET password_hash=?,session_version=session_version+1 WHERE id=?',(password_hash(REVIEW_PASSWORD),REVIEW_ID))
         c.commit()
 
-def studio_read(c,kind=None,owner=None,*,exclude_kinds=(),limit=None):
-    clauses=[]; params=[]
-    if kind is not None: clauses.append('kind=?'); params.append(kind)
-    if owner is not None: clauses.append('owner=?'); params.append(owner)
-    if exclude_kinds:
-        clauses.append('kind NOT IN ('+','.join('?' for _ in exclude_kinds)+')')
-        params.extend(exclude_kinds)
-    query='SELECT * FROM studio_items'+(' WHERE '+' AND '.join(clauses) if clauses else '')+' ORDER BY created DESC'
-    if limit is not None:
-        query += ' LIMIT ?'
-        params.append(limit)
-    return [dict(json.loads(r['payload']),id=r['id'],kind=r['kind'],owner=r['owner'],created=r['created']) for r in c.execute(query,params)]
-
 def note_display_metadata(c,n):
     b=c.execute('SELECT b.date,s.name FROM bookings b JOIN students s ON s.id=b.student_id WHERE b.id=? AND b.student_id=?',(n.get('booking'),n.get('owner'))).fetchone()
     if b: n.update(student_name=b['name'],lesson_date=b['date'])
@@ -3253,28 +3238,6 @@ def note_display_metadata(c,n):
         owner=c.execute('SELECT name FROM students WHERE id=?',(n.get('owner'),)).fetchone()
         if owner: n.update(student_name=owner['name'])
     return n
-
-def studio_save(c,kind,owner,payload,ident=None):
-    ident=ident or secrets.token_hex(16)
-    result=c.execute('INSERT INTO studio_items VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload WHERE studio_items.owner=excluded.owner AND studio_items.kind=excluded.kind',(ident,kind,owner,json.dumps(payload,ensure_ascii=False),time.time()))
-    if result.rowcount!=1: raise ValueError('Item not found.')
-    return ident
-
-def studio_text(x,k,n=4000,required=True):
-    v=x.get(k,'')
-    if not isinstance(v,str) or len(v)>n or (required and not v.strip()): raise ValueError('Invalid '+k+'.')
-    return v.strip()
-
-def studio_attachment(x):
-    a=x.get('attachment')
-    if not a: return None
-    if not isinstance(a,dict): raise ValueError('Invalid attachment.')
-    name=studio_text(a,'name',120); data=a.get('data',''); ext=name.rsplit('.',1)[-1].lower()
-    if ext not in ('pdf','png','jpg','jpeg','txt','docx','xlsx','pptx') or not isinstance(data,str) or len(data)>2800000: raise ValueError('Choose a supported file up to 2 MB.')
-    raw=base64.b64decode(data,validate=True)
-    if len(raw)>2*1024*1024: raise ValueError('File exceeds 2 MB.')
-    return {'name':name,'data':data}
-
 
 @app.get('/api/admin/manual-slots')
 def admin_manual_slots():
@@ -3772,37 +3735,6 @@ def site_notice_rows(c, teacher, owner, limit=100):
     return sorted((r for r in rows if r['id'] not in dismissed and visible(r)),key=lambda r:(r['target']=='gift_selection',r['created'],r['id']),reverse=True)[:limit]
 
 
-def save_historical_note(c,owner,name,x):
-    # No bookings, payment records, pass transactions or attendance counts are created.
-    if not isinstance(x.get('lesson_date'),str): raise ValueError('Choose a lesson date.')
-    d=date.fromisoformat(x['lesson_date'])
-    if d.isoformat()!=x['lesson_date'] or d.year<1900: raise ValueError('Choose a valid lesson date.')
-    start=studio_text(x,'lesson_start',5,required=False)
-    if start:
-        mins(start)
-    ident=studio_text(x,'booking',100,required=False)
-    old=None
-    if ident:
-        old=next((r for r in studio_read(c,'note',owner) if r.get('historical') is True and r.get('booking')==ident),None)
-        if not old: raise ValueError('Historical lesson not found.')
-    else:
-        ident='historical_'+secrets.token_hex(16)
-    text=studio_text(x,'text',8000,required=False)
-    prev=studio_text(x,'hw_previous',4000,required=False)
-    assigned=studio_text(x,'hw_today',4000,required=False)
-    materials=lesson_note_materials(x,old,studio_text)
-    if not (text or prev or assigned or materials or x.get('attachment') or (old or {}).get('attachment')): raise ValueError('Enter lesson content or homework.')
-    title=studio_text(x,'title',160,required=False) or default_lesson_note_title(name,d.isoformat())
-    payload={'booking':ident,'historical':True,'student_name':name,'lesson_date':d.isoformat(),'lesson_start':start,'title':title,'text':text,'rich':clean_rich(x.get('rich')),'attachment':studio_attachment(x) or (old or {}).get('attachment'),'hw_previous':prev,'hw_today':assigned,'teaching_materials':materials}
-    ident_note=studio_save(c,'note',owner,payload,old['id'] if old else None)
-    if 'teacher_private' in x:
-        private=studio_text(x,'teacher_private',8000,required=False)
-        prior=next((r for r in studio_read(c,'teacher_lesson_note',owner) if r.get('booking')==ident),None)
-        if private: studio_save(c,'teacher_lesson_note',owner,{'booking':ident,'text':private,'updated':time.time()},prior['id'] if prior else None)
-        elif prior: c.execute("DELETE FROM studio_items WHERE id=? AND kind='teacher_lesson_note' AND owner=?",(prior['id'],owner))
-    # Imported history is visible in My Notes, without sending a new-lesson alert.
-    return ident_note
-
 @app.get('/api/studio/workspace')
 def studio_workspace():
     with db() as c:
@@ -4110,12 +4042,9 @@ def studio_action():
                 if x.get('booking'): c.execute('DELETE FROM lesson_note_drafts WHERE owner=? AND booking=?',(owner,x['booking']))
             elif act=='teacher_lesson_note' and teacher:
                 ident=studio_text(x,'booking',100)
-                b=c.execute("SELECT id FROM bookings WHERE id=? AND student_id=? AND status IN ('paid','demo','no_show','cancelled')",(ident,owner)).fetchone()
-                if not b and not any(r.get('historical') is True and r.get('booking')==ident for r in studio_read(c,'note',owner)): raise ValueError('Choose a valid lesson.')
-                old=next((r for r in studio_read(c,'teacher_lesson_note',owner) if r.get('booking')==ident),None)
-                text=studio_text(x,'text',8000,required=False)
-                if text: studio_save(c,'teacher_lesson_note',owner,{'booking':ident,'text':text,'updated':time.time()},old['id'] if old else None)
-                elif old: c.execute("DELETE FROM studio_items WHERE id=? AND kind='teacher_lesson_note' AND owner=?",(old['id'],owner))
+                if not teacher_note_allowed(c, owner, ident):
+                    raise ValueError('Choose a valid lesson.')
+                save_private_note(c, owner, ident, studio_text(x, 'text', 8000, required=False))
             elif act=='student_level_set' and teacher:
                 level=studio_text(x,'level',20)
                 if level not in ('unassessed','A0','A1','A2','B1','B2','C1','C2'): raise ValueError('Invalid level.')
@@ -4147,12 +4076,9 @@ def studio_action():
                 ident=studio_text(x,'id',100)
                 c.execute("DELETE FROM studio_items WHERE id=? AND kind='learning_goal' AND owner=?",(ident,owner))
             elif act=='note' and teacher:
-                ident=studio_text(x,'booking',100); b=c.execute("SELECT * FROM bookings WHERE id=? AND student_id=?",(ident,owner)).fetchone()
-                old=next((r for r in studio_read(c,'note',owner) if r['booking']==ident),None)
-                if not b or (b['status'] not in ('paid','demo') and not old): raise ValueError('Choose a valid lesson.')
-                note_id=studio_save(c,'note',owner,{'booking':ident,'title':studio_text(x,'title',160,required=False) or (old or {}).get('title') or default_lesson_note_title(target['name'], b['date']),'text':studio_text(x,'text',8000,required=False),'rich':clean_rich(x.get('rich')),'attachment':studio_attachment(x) or (old or {}).get('attachment'),'student_name':target['name'],'lesson_date':b['date'],'hw_previous':studio_text(x,'hw_previous',4000,required=False) if 'hw_previous' in x else (old or {}).get('hw_previous',''),'hw_today':studio_text(x,'hw_today',4000,required=False) if 'hw_today' in x else (old or {}).get('hw_today',''),'teaching_materials':lesson_note_materials(x,old,studio_text)},old['id'] if old else None)
-                c.execute('DELETE FROM lesson_note_drafts WHERE owner=? AND booking=?',(owner,ident))
-                if not old: queue_content_notification(c,'lesson_note_notice',note_id,owner)
+                note_id, created = save_booked_note(c, owner, target['name'], x)
+                if created:
+                    queue_content_notification(c, 'lesson_note_notice', note_id, owner)
             elif act=='manual' and teacher:
                 d=parse_date(x.get('date','')); n=int(x.get('duration',0)); s=x.get('start',''); t=mins(s)
                 if n not in PRICES or t not in range(hours(d)[0],hours(d)[1]-n+1,30) or datetime.fromisoformat(str(d)+'T'+s).replace(tzinfo=KST)<=now(): raise ValueError('Choose a valid future slot.')

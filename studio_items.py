@@ -1,0 +1,61 @@
+"""Shared validation and persistence for owner-scoped studio items.
+
+Callers own the database connection, authorization and transaction.
+"""
+import base64
+import json
+import secrets
+import time
+
+
+def studio_read(c, kind=None, owner=None, *, exclude_kinds=(), limit=None):
+    clauses = []
+    params = []
+    if kind is not None:
+        clauses.append('kind=?')
+        params.append(kind)
+    if owner is not None:
+        clauses.append('owner=?')
+        params.append(owner)
+    if exclude_kinds:
+        clauses.append('kind NOT IN (' + ','.join('?' for _ in exclude_kinds) + ')')
+        params.extend(exclude_kinds)
+    query = 'SELECT id,kind,owner,payload,created FROM studio_items'
+    if clauses:
+        query += ' WHERE ' + ' AND '.join(clauses)
+    query += ' ORDER BY created DESC'
+    if limit is not None:
+        query += ' LIMIT ?'
+        params.append(limit)
+    return [dict(json.loads(r['payload']), id=r['id'], kind=r['kind'], owner=r['owner'], created=r['created'])
+            for r in c.execute(query, params)]
+
+
+def studio_save(c, kind, owner, payload, ident=None):
+    ident = ident or secrets.token_hex(16)
+    result = c.execute("""
+        INSERT INTO studio_items(id,kind,owner,payload,created) VALUES(?,?,?,?,?)
+        ON CONFLICT(id) DO UPDATE SET payload=excluded.payload
+        WHERE studio_items.owner=excluded.owner AND studio_items.kind=excluded.kind
+        """, (ident, kind, owner, json.dumps(payload, ensure_ascii=False), time.time()))
+    if result.rowcount != 1:
+        raise ValueError('Item not found.')
+    return ident
+
+
+def studio_text(x, k, n=4000, required=True):
+    value = x.get(k, '')
+    if not isinstance(value, str) or len(value) > n or (required and not value.strip()):
+        raise ValueError('Invalid ' + k + '.')
+    return value.strip()
+
+
+def studio_attachment(x):
+    a=x.get('attachment')
+    if not a: return None
+    if not isinstance(a,dict): raise ValueError('Invalid attachment.')
+    name=studio_text(a,'name',120); data=a.get('data',''); ext=name.rsplit('.',1)[-1].lower()
+    if ext not in ('pdf','png','jpg','jpeg','txt','docx','xlsx','pptx') or not isinstance(data,str) or len(data)>2800000: raise ValueError('Choose a supported file up to 2 MB.')
+    raw=base64.b64decode(data,validate=True)
+    if len(raw)>2*1024*1024: raise ValueError('File exceeds 2 MB.')
+    return {'name':name,'data':data}

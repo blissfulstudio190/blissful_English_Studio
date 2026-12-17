@@ -7,6 +7,7 @@ Update holiday dates annually when new official calendars are published.
 """
 from datetime import date, datetime, time, timedelta
 import json
+import re
 from pathlib import Path
 
 SCHEDULE = json.loads((Path(__file__).resolve().parent / 'frontend' / 'schedule.json').read_text(encoding='utf-8'))
@@ -28,6 +29,11 @@ def is_blocked(d,start,end):
 
 def hm(minutes):
     return f'{minutes // 60:02}:{minutes % 60:02}'
+
+
+def mins(s):
+    if not isinstance(s,str) or not re.fullmatch(r'(?:[01]\d|2[0-3]):[0-5]\d',s): raise ValueError('Invalid time.')
+    h,m=map(int,s.split(':')); return 60*h+m
 
 
 def occupied_intervals(db, day, start, end, exclude):

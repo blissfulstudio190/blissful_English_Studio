@@ -376,6 +376,44 @@ class LaunchReadiness(unittest.TestCase):
         self.assertEqual(set(response.get_json()),{'payments','excluded_payments','entries','categories'})
         self.assertEqual(teacher.get('/api/admin/accounting/student?owner=not-found').status_code,404)
 
+    def test_booked_note_update_preserves_attachment_and_owner(self):
+        studio = self.studio
+        teacher, member = self.teacher(), self.member()
+        path = '/api/studio/action'
+        booking = 'note-save-fixture'
+        data = dict(action='note', owner='student_a', booking=booking, title='First title',
+                    text='Lesson', hw_previous='Previous', hw_today='Today', teaching_materials='Unit 2',
+                    attachment={'name':'fixture.txt', 'data':'c2F2ZWQ='})
+        def saved(db):
+            return [n for n in studio.studio_read(db, 'note', 'student_a') if n.get('booking') == booking]
+        try:
+            with studio.db() as db:
+                db.execute("""INSERT INTO bookings(id,student_id,date,start,end,status)
+                              VALUES(?,?,'2026-12-14','14:00','14:25','demo')""", (booking, 'student_a'))
+            with patch.object(studio, 'queue_content_notification') as notify:
+                self.assertEqual(self.post(member, path, data).status_code, 403)
+                self.assertEqual(self.post(teacher, path, dict(data, owner='student_b')).status_code, 400)
+                self.assertEqual(self.post(teacher, path, data).status_code, 200)
+                with studio.db() as db:
+                    original, = saved(db)
+                    db.execute("UPDATE bookings SET status='cancelled' WHERE id=?", (booking,))
+                self.assertEqual(self.post(teacher, path, dict(action='note', owner='student_a',
+                                                               booking=booking, text='Revision')).status_code, 200)
+                notify.assert_called_once()
+                self.assertEqual(notify.call_args.args[1:], ('lesson_note_notice', original['id'], 'student_a'))
+            with studio.db() as db:
+                updated, = saved(db)
+                for key in ('id','owner','created','title','attachment','hw_previous','hw_today','teaching_materials'):
+                    self.assertEqual(original[key], updated[key], key)
+                self.assertEqual(updated['text'], 'Revision')
+                self.assertTrue(studio.teacher_note_allowed(db, 'student_a', booking))
+                self.assertFalse(studio.teacher_note_allowed(db, 'student_b', booking))
+        finally:
+            with studio.db() as db:
+                for row in saved(db):
+                    db.execute("DELETE FROM studio_items WHERE kind='note' AND owner='student_a' AND id=?", (row['id'],))
+                db.execute('DELETE FROM bookings WHERE id=?', (booking,))
+
     def test_lesson_materials_are_optional_and_preserved(self):
         s=self.studio
         teacher=self.teacher()
