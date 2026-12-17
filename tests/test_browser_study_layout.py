@@ -88,6 +88,92 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     finally:
                         browser.close()
 
+    def test_document_settings_use_compact_icon_disclosures(self):
+        source = (ROOT / 'static/index.html').read_text()
+        styles = ''.join((ROOT / path).read_text() for path in re.findall(
+            r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', source))
+        runtime = (ROOT / 'frontend/js/study-runtime.js').read_text()
+        runtime = 'let floatingReader=null;' + runtime.split('let floatingReader=null;', 1)[1]
+        fixture = """const qaIdentity=()=> 'student:fixture';
+        const inlineStudyPanels=new Map();let activeInlineStudy=null,activePractice=null;
+        const make=(tag,cls='',txt='')=>{const e=document.createElement(tag);e.className=cls;e.textContent=txt;return e};
+        const button=(t,c,fn)=>{const e=make('button',c,t);e.onclick=fn;return e};
+        """
+        with sync_playwright() as p:
+            for engine in os.environ.get('STUDY_ENGINES', 'chromium').split(','):
+                with self.subTest(engine=engine):
+                    browser = getattr(p, engine).launch(headless=True)
+                    try:
+                        page = browser.new_page(viewport={'width':390,'height':844},
+                                                is_mobile=True,has_touch=True)
+                        page.set_content(styles+'''<meta name="viewport" content="width=device-width,initial-scale=1">
+                        <main class="wrap"><section id="teacherReaderPage" class="reader-focus-mode">
+                        <div class="reader-workspace"><div class="reader-inline-controls reader-control-dock document-reader-dock">
+                        <div class="reader-toolbar"><div class="reader-transport">
+                        <button class="speech-control-icon" data-speech-action="play">▶</button>
+                        <button class="speech-skip">−10s</button><button class="speech-skip">+10s</button>
+                        </div></div><div class="reader-progress"><span>42%</span><input type="range"></div>
+                        </div><div class="reader-body reader-pages-hidden"><div class="reader-main"><div class="reader-paper-tools"></div>
+                        <div class="reader-paper">Reading area</div></div></div></div></section></main>''')
+                        page.add_script_tag(content=fixture+runtime+'''
+                        const dock=document.querySelector('.document-reader-dock');
+                        const settings=studyDockSettings(dock),panel=studySettingsHost(settings);
+                        const sl=make('label','','속도'),speed=make('input');speed.type='range';
+                        speed.setAttribute('aria-label','속도');speed.min='.5';speed.max='2';speed.step='.1';speed.value='1.6';sl.append(speed);
+                        studySettingsField(panel,sl,'gauge','속도',()=>speed.value+'×');
+                        const vl=make('label','','볼륨'),volume=make('input');volume.type='range';volume.value='80';volume.setAttribute('aria-label','볼륨');vl.append(volume);
+                        studySettingsField(panel,vl,'volume','볼륨',()=>volume.value+'%');
+                        const fl=make('label','','글자 크기'),font=make('select');font.setAttribute('aria-label','글자 크기');font.append(new Option('A'),new Option('A+'));fl.append(font);
+                        studySettingsField(panel,fl,'text-size','글자 크기',()=>font.value);
+                        const tl=make('label','','취침 타이머'),timer=make('select');timer.setAttribute('aria-label','취침 타이머');timer.append(new Option('끄기'),new Option('15분'));tl.append(timer);
+                        studySettingsField(panel,tl,'timer','취침 타이머',()=>timer.value);
+                        window.sourceSpeed=speed;offerStudyDock(dock);
+                        ''')
+                        dock=page.locator('.document-reader-dock')
+                        expect(dock).to_have_class(re.compile('study-single-row'))
+                        for width,height in [(320,740),(390,844),(844,360)]:
+                            page.set_viewport_size({'width':width,'height':height})
+                            expect(dock.locator('.reader-dock-settings')).not_to_have_attribute('open','')
+                            closed_height=dock.bounding_box()['height']
+                            dock.locator('.reader-dock-settings > summary').click()
+                            self.assertAlmostEqual(dock.bounding_box()['height'],closed_height,delta=2)
+                            expect(dock.locator('[aria-label="속도"]:is(input)')).to_be_hidden()
+                            dock.locator('summary[data-study-icon="gauge"]').click()
+                            expect(dock.locator('input[aria-label="속도"]')).to_be_visible()
+                            self.assertTrue(dock.locator('input[aria-label="속도"]').evaluate('el=>el===window.sourceSpeed'))
+                            dock.locator('summary[data-study-icon="volume"]').click()
+                            expect(dock.locator('input[aria-label="속도"]')).to_be_hidden()
+                            expect(dock.locator('input[aria-label="볼륨"]')).to_be_visible()
+                            self.assertTrue(dock.evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
+                            dock.locator('.reader-dock-settings > summary').click()
+                            # Real Reader closes its nested fields on parent close.
+                            dock.locator('.reader-setting-field[open]').evaluate_all('nodes=>nodes.forEach(n=>n.open=false)')
+                        page.evaluate('''()=>{const dock=document.querySelector('.document-reader-dock');const bar=document.querySelector('.reader-paper-tools');bar.append(document.createElement('button'));dock.append(bar);dock.classList.add('reader-landscape-toolbar')}''')
+                        self.assertLess(abs(dock.locator('.reader-toolbar').bounding_box()['y']-dock.locator('.reader-paper-tools').bounding_box()['y']),12)
+                        self.assertTrue(dock.evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
+                    finally:
+                        browser.close()
+
+    def test_shared_action_icons_preserve_button_labels(self):
+        source=(ROOT/'frontend/js/workspace-ui.js').read_text()
+        action_script=source[source.index('// Shared text + icon action vocabulary.'):]
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True)
+            try:
+                page=browser.new_page()
+                page.set_content('<button id="save">저장</button><button id="pay">결제하기</button><button id="old"><svg></svg>저장</button>')
+                page.add_script_tag(content=action_script)
+                expect(page.locator('#save')).to_have_attribute('data-action-icon','save')
+                expect(page.locator('#save')).to_have_text('저장')
+                expect(page.locator('#pay')).not_to_have_attribute('data-action-icon','save')
+                expect(page.locator('#old')).not_to_have_attribute('data-action-icon','save')
+                page.evaluate("""()=>{const b=document.createElement('button');b.id='new';b.textContent='삭제';document.body.append(b)}""")
+                expect(page.locator('#new')).to_have_attribute('data-action-icon','trash')
+                page.locator('#new').evaluate("b=>b.textContent='수정'")
+                expect(page.locator('#new')).to_have_attribute('data-action-icon','edit')
+            finally:
+                browser.close()
+
     def test_reader_progress_avoids_redundant_dom_mutation(self):
         reader = (ROOT/'frontend/js/teacher-reader.js').read_text()
         painter = reader[reader.index(' function paintPosition(){'):reader.index(' function seekDocument(')]

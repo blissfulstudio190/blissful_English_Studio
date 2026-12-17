@@ -7,7 +7,9 @@ ROOT=Path(__file__).resolve().parents[1]
 
 def study_source_from(marker):
     source=(ROOT/'frontend/js/study-source.js').read_text(encoding='utf-8')
-    return source[source.index(marker):]
+    start=source.index(marker)
+    geometry=source[source.index('function studyFollowElement('):source.index('function speechHighlighter(')]
+    return (geometry if start>=source.index('function speechHighlighter(') else '')+source[start:]
 
 
 def study_layout_helpers():
@@ -100,6 +102,36 @@ class BrowserDiary(unittest.TestCase):
                         }""",width)
                         self.assertEqual(header_errors,[],f'Viewport {width}, {role}: {header_errors}')
                     page.close()
+            finally:
+                browser.close()
+
+    def test_shared_reading_highlight_clears_floating_player(self):
+        # Same viewport routine serves plain passages, original rich source ranges
+        # and the document Reader; the player remains stationary while text scrolls.
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True)
+            try:
+                page=browser.new_page(viewport={'width':390,'height':420})
+                page.set_content("""<style>body{margin:0}.pane{height:240px;width:340px;overflow:auto}
+                p{height:28px;margin:0}.study-mini-dock{position:fixed;top:90px;left:0;width:340px;height:60px;background:white;z-index:10}
+                .speech-word-active{background:yellow}</style>
+                <div class="pane" id="pane"><div id="source"></div></div>
+                <div class="reader-control-dock study-mini-dock" id="overlay">Player</div>""")
+                page.add_script_tag(content=(ROOT/'frontend/js/study-source.js').read_text(encoding='utf-8'))
+                page.evaluate("""()=>{
+                    const source=document.querySelector('#source');
+                    source.innerHTML=Array.from({length:30},(_,i)=>'<p>Word '+i+'</p>').join('');
+                    const text=[...source.children].map(p=>p.textContent).join(' ');
+                    const highlighter=visibleSpeechHighlighter([source],text);
+                    highlighter.show(text.indexOf('Word 4'));
+                }""")
+                result=page.evaluate("""()=>{
+                    const range=Array.from(CSS.highlights.get('studio-reading-active'))[0], r=range.getBoundingClientRect(), o=document.querySelector('#overlay').getBoundingClientRect();
+                    return {scroll:document.querySelector('#pane').scrollTop,visible:r.bottom<=o.top||r.top>=o.bottom,onscreen:r.top>=0&&r.bottom<=240};
+                }""")
+                self.assertGreater(result['scroll'],0)
+                self.assertTrue(result['visible'])
+                self.assertTrue(result['onscreen'])
             finally:
                 browser.close()
 
@@ -343,6 +375,18 @@ class BrowserDiary(unittest.TestCase):
                     page.evaluate("""role=>{owner=role;student=role==='teacher'?null:{id:'fixture'};admin=!student;window.teacherReader.open()}""",role)
                     toggle=page.locator('#readerShadowToggle')
                     expect(toggle).to_be_disabled()
+                    expect(page.locator('#teacherReaderPage')).to_have_class(re.compile('reader-empty'))
+                    if width<=760:
+                        hero=page.locator('.reader-hero')
+                        expect(page.locator('.reader-mobile-menu')).to_be_visible()
+                        expect(page.locator('.reader-sidebar')).to_be_hidden()
+                        expect(page.locator('.reader-paper-tools')).to_be_hidden()
+                        expect(page.locator('#readerProgress')).to_be_hidden()
+                        self.assertLessEqual(hero.bounding_box()['height'],100)
+                        self.assertLessEqual(page.locator('.document-reader-dock').bounding_box()['height'],60)
+                        self.assertLessEqual(page.locator('#readerPaper').bounding_box()['height'],140)
+                        for selector in ('.reader-hero','.reader-document-actions','.document-reader-dock'):
+                            self.assertTrue(page.locator(selector).evaluate('el=>el.scrollWidth<=el.clientWidth+2'),selector)
                     page.locator('#readerPasteToggle').click()
                     passage='Read this. Read this. Another sentence.'
                     page.locator('#readerText').fill(passage)
@@ -357,6 +401,16 @@ class BrowserDiary(unittest.TestCase):
                         expect(page.locator('#readerShadowToggle')).to_be_hidden()
                         self.assertLess(page.locator('.reader-inline-controls').bounding_box()['height'],180)
                         document_tools.locator(':scope > summary').click()
+                    if width<=760:
+                        document_tools.evaluate("e=>e.open=false")
+                        page.set_viewport_size({'width':320,'height':740})
+                        expect(page.locator('.document-reader-dock')).to_have_class(re.compile('study-single-row'))
+                        expect(page.locator('#readerProgress')).to_be_visible()
+                        expect(page.locator('.reader-page-toggle')).to_be_visible()
+                        self.assertLessEqual(page.locator('.document-reader-dock').bounding_box()['height'],60)
+                        for selector in ('.reader-hero','.reader-document-actions','.document-reader-dock','.reader-toolbar'):
+                            self.assertTrue(page.locator(selector).evaluate('el=>el.scrollWidth<=el.clientWidth+2'),selector)
+                        page.set_viewport_size({'width':width,'height':820})
                     # A landscape phone can be wider than the portrait breakpoint.
                     document_tools.evaluate("e=>e.open=false")
                     page.set_viewport_size({'width':844,'height':360})
@@ -387,7 +441,7 @@ class BrowserDiary(unittest.TestCase):
                     # Opening tools before focus must restore them even on an already compact phone.
                     document_tools.locator(':scope > summary').click()
                     playback_settings=page.locator('.document-reader-dock .reader-dock-settings')
-                    playback_settings.locator('summary').click()
+                    playback_settings.locator(':scope > summary').click()
                     expect(document_tools).to_have_attribute('open','')
                     expect(playback_settings).to_have_attribute('open','')
                     focus.click()
@@ -396,7 +450,7 @@ class BrowserDiary(unittest.TestCase):
                     page.get_by_role('button',name='집중 모드 종료',exact=True).click()
                     expect(document_tools).to_have_attribute('open','')
                     expect(playback_settings).to_have_attribute('open','')
-                    playback_settings.locator('summary').click()
+                    playback_settings.locator(':scope > summary').click()
                     document_tools.locator(':scope > summary').click()
                     page.set_viewport_size({'width':width,'height':820})
                     if width<=760:
@@ -429,35 +483,56 @@ class BrowserDiary(unittest.TestCase):
                     panel.get_by_role('button',name='발음 피드백',exact=True).click()
                     expect(panel.get_by_text('피드백 완료')).to_be_visible()
                     self.assertEqual(page.evaluate("calls.filter(x=>x.data).at(-1).data.reference"),'Read this.')
+                    if width<=760:
+                        expect(document_tools).not_to_have_attribute('open','')
+                        document_tools.locator(':scope > summary').click()
                     toggle.click()
                     expect(panel).to_be_hidden()
+                    if width<=760:
+                        document_tools.locator(':scope > summary').click()
                     # One undo restores the exact pre-jump position without playing.
                     restore=page.locator('#readerPreviousPosition')
                     expect(restore).to_be_disabled()
                     page.locator('#readerPaper span[data-offset="11"]').click()
                     expect(restore).to_be_enabled()
                     count=page.evaluate('heard.length')
+                    settings=page.locator('.document-reader-dock .reader-dock-settings')
+                    if width<=760:
+                        settings.locator(':scope > summary').click()
                     restore.click()
+                    if width<=760:
+                        settings.locator(':scope > summary').click()
                     expect(restore).to_be_disabled()
                     self.assertEqual(page.evaluate('heard.length'),count)
                     expect(page.locator('#readerProgressText')).to_have_text('0%')
                     # Multiple input events from one scrub gesture retain the starting position.
                     page.locator('#readerProgress').evaluate("el=>{for(const v of [350,800]){el.value=v;el.dispatchEvent(new Event('input',{bubbles:true}))}el.dispatchEvent(new Event('change',{bubbles:true}))}")
                     expect(restore).to_be_enabled()
+                    if width<=760:
+                        settings.locator(':scope > summary').click()
                     restore.click()
+                    if width<=760:
+                        settings.locator(':scope > summary').click()
                     expect(page.locator('#readerProgressText')).to_have_text('0%')
-                    # The floating player is off until explicitly enabled; its toggle is visible with settings closed.
+                    # The floating player is off until explicitly enabled; compact mode keeps its toggle in settings.
                     page.locator('#readerTransport [data-speech-action=play]').click()
                     expect(page.locator('.study-mini-dock')).to_have_count(0)
                     settings=page.locator('.document-reader-dock .reader-dock-settings')
                     expect(settings.locator('#readerVolume')).to_be_hidden()
                     float_toggle=page.locator('.document-reader-dock .study-dock-toggle')
-                    expect(float_toggle).to_be_visible()
-                    settings.locator('summary').click()
-                    expect(settings.locator('#readerVolume')).to_be_visible()
                     if width<=760:
-                        expect(settings.locator('#readerVoice')).to_be_visible()
-                        expect(settings.locator('#readerSpeed')).to_be_visible()
+                        expect(float_toggle).to_be_hidden()
+                    else:
+                        expect(float_toggle).to_be_visible()
+                    settings.locator(':scope > summary').click()
+                    expect(float_toggle).to_be_visible()
+                    settings.locator('summary[data-study-icon="volume"]').click()
+                    expect(settings.locator('#readerVolume')).to_be_visible()
+                    settings.locator('summary[data-study-icon="voice"]').click()
+                    expect(settings.locator('#readerVoice')).to_be_visible()
+                    expect(settings.locator('#readerVolume')).to_be_hidden()
+                    settings.locator('summary[data-study-icon="gauge"]').click()
+                    expect(settings.locator('#readerSpeed')).to_be_visible()
                     float_toggle.click()
                     mini=page.locator('.study-mini-dock')
                     expect(mini).to_be_visible()
@@ -478,7 +553,7 @@ class BrowserDiary(unittest.TestCase):
                     self.assertLess(reopen.bounding_box()['width'],page.locator('.document-reader-dock').bounding_box()['width']*.8)
                     reopen.click()
                     expect(page.locator('.study-mini-dock')).to_be_visible()
-                    settings.locator('summary').click()
+                    settings.locator(':scope > summary').click()
                     # Explicit selection uses the same panel with the correct offset.
                     page.evaluate("""()=>{const words=document.querySelectorAll('#readerPaper span[data-offset]'),r=document.createRange();r.setStart(words[2].firstChild,0);r.setEnd(words[3].firstChild,4);getSelection().removeAllRanges();getSelection().addRange(r);document.dispatchEvent(new Event('selectionchange'))}""")
                     page.locator('#readerSelectionShadow').click()
@@ -522,9 +597,33 @@ class BrowserDiary(unittest.TestCase):
                     expect(page.locator('#readerBackToReading')).to_be_hidden()
                     self.assertLess(page.locator('#readerPaper').evaluate('el=>el.scrollTop'),100)
                     page.get_by_role('button',name='집중 모드 종료').click()
-                    expect(page.locator('#readerPageSidebar')).to_be_visible()
                     if width<=760:
-                        document_tools.locator(':scope > summary').click()
+                        expect(page.locator('#readerPageSidebar')).to_be_hidden()
+                        page.get_by_role('button',name='페이지 목록 펼치기').click()
+                        expect(page.locator('#readerPageSidebar')).to_be_visible()
+                        page.get_by_role('button',name='페이지 목록 접기').click()
+                        expect(page.locator('#readerPageSidebar')).to_be_hidden()
+                    else:
+                        expect(page.locator('#readerPageSidebar')).to_be_visible()
+                    def set_tools(opened):
+                        if document_tools.is_visible() and document_tools.evaluate('el=>el.open')!=opened:
+                            document_tools.locator(':scope > summary').click()
+                    def stop_reader():
+                        control=page.locator('.document-reader-dock [data-speech-action=stop]')
+                        opened=not control.is_visible()
+                        if opened:
+                            settings.locator(':scope > summary').click()
+                        control.click()
+                        if opened:
+                            settings.locator(':scope > summary').click()
+                    def pick_page(index):
+                        sidebar=page.locator('#readerPageSidebar')
+                        opened=not sidebar.is_visible()
+                        if opened:
+                            page.locator('.reader-page-toggle').click()
+                        page.locator('#readerPages button').nth(index).click()
+                        if opened:
+                            page.locator('.reader-page-toggle').click()
                     # Clicking a word plays from that offset; a saved original document
                     # exposes private annotation actions above the reading surface.
                     page.locator('#readerPaper span[data-offset="8"]').first.click()
@@ -536,8 +635,10 @@ class BrowserDiary(unittest.TestCase):
                     expect(page.locator('#readerSelectionNote')).to_have_count(0)
                     original.click()
                     self.assertEqual(page.evaluate('heard.at(-1)'),'Beta Gamma.')
+                    set_tools(True)
                     page.locator('#readerHighlightColor label[data-color="green"]').click()
                     page.locator('#readerSelectionHighlight').click()
+                    set_tools(False)
                     expect(original).to_have_class(re.compile('reader-original-mark'))
                     self.assertEqual(page.evaluate('annotationFixture.at(-1).start'),6)
                     self.assertEqual(page.evaluate('annotationFixture[0].color'),'green')
@@ -552,11 +653,13 @@ class BrowserDiary(unittest.TestCase):
                     self.assertEqual(page.evaluate('heard.length'),count)
                     page.get_by_role('button',name='닫기',exact=True).click()
                     expect(page.locator('#readerAnnotations')).to_be_hidden()
+                    set_tools(True)
                     page.locator('#readerSavedAnnotations').click()
                     expect(page.locator('#readerAnnotations')).to_be_visible()
                     expect(page.locator('#readerAnnotationList')).to_contain_text('Private note')
                     page.locator('#readerSavedAnnotations').click()
                     expect(page.locator('#readerAnnotations')).to_be_hidden()
+                    set_tools(False)
                     # PDF original: real image geometry and a stale selection must
                     # not require an extra click, nor lose the intended offset.
                     expect(page.locator('#readerUploadOpen')).to_be_enabled()
@@ -566,6 +669,7 @@ class BrowserDiary(unittest.TestCase):
                     beta=page.locator('#readerPdfImages [data-page="1"] .reader-pdf-word').filter(has_text='Beta')
                     expect(beta).to_be_visible()
                     count=page.evaluate('heard.length')
+                    set_tools(True)
                     page.get_by_role('button',name='Sticky Note').click()
                     overlay=page.locator('#readerPdfImages [data-page="1"] .reader-pdf-overlay')
                     overlay.click(position={'x':20,'y':20},force=True)
@@ -576,6 +680,7 @@ class BrowserDiary(unittest.TestCase):
                     page.get_by_role('button',name='Sticky Note: Page memo').click()
                     page.get_by_role('button',name='삭제',exact=True).click()
                     expect(page.get_by_role('button',name='Sticky Note: Page memo')).to_have_count(0)
+                    set_tools(True)
                     page.get_by_role('button',name='Typewriter').click()
                     overlay.click(position={'x':20,'y':20},force=True)
                     editor=page.locator('.pdf-annotation-editor[open]')
@@ -606,8 +711,10 @@ class BrowserDiary(unittest.TestCase):
                     # Select a whole line and save a single continuous colored PDF band.
                     page.evaluate("""()=>{const words=document.querySelectorAll('#readerPdfImages [data-page="1"] .reader-pdf-word'),r=document.createRange();r.setStart(words[0].firstChild,0);r.setEnd(words[2].firstChild,words[2].textContent.length);getSelection().removeAllRanges();getSelection().addRange(r)}""")
                     page.locator('#readerPdfImages [data-page="1"]').evaluate("el=>{el.dispatchEvent(new PointerEvent('pointerdown',{pointerId:1,isPrimary:true,button:0,bubbles:true,clientX:0,clientY:0}));el.dispatchEvent(new PointerEvent('pointerup',{pointerId:1,isPrimary:true,button:0,bubbles:true,clientX:20,clientY:20}))}")
+                    set_tools(True)
                     page.locator('#readerHighlightColor label[data-color="pink"]').click()
                     page.locator('#readerSelectionHighlight').click()
+                    set_tools(False)
                     band=page.locator('#readerPdfImages [data-page="1"] .reader-pdf-mark-band')
                     expect(band).to_have_count(1)
                     expect(band).to_have_attribute('data-color','pink')
@@ -617,16 +724,20 @@ class BrowserDiary(unittest.TestCase):
                     expect(page.locator('#readerPageText')).to_have_text('2 / 3')
                     expect(page.locator('#readerProgressText')).to_have_text('33%')
                     self.assertEqual(page.evaluate('heard.at(-1)'),'First sentence.\n1. Second item.')
-                    page.locator('.document-reader-dock [data-speech-action=stop]').click()
+                    stop_reader()
                     second=page.locator('#readerPdfImages [data-page="2"]')
                     expect(second.locator('.reader-pdf-word').first).to_be_visible()
                     second.evaluate("""el=>{const words=el.querySelectorAll('.reader-pdf-word'),r=document.createRange();r.setStart(words[0].firstChild,0);r.setEnd(words[words.length-1].firstChild,words[words.length-1].textContent.length);getSelection().removeAllRanges();getSelection().addRange(r);el.dispatchEvent(new PointerEvent('pointerdown',{pointerId:1,isPrimary:true,button:0,bubbles:true}));el.dispatchEvent(new PointerEvent('pointerup',{pointerId:1,isPrimary:true,button:0,bubbles:true,clientX:20}))}""")
+                    set_tools(True)
                     page.locator('#readerHighlightColor label[data-color="blue"]').click()
                     page.locator('#readerSelectionHighlight').click()
+                    set_tools(False)
                     expect(second.locator('.reader-pdf-mark-band[data-color="blue"]')).to_have_count(2)
                     page.locator('#readerPdfImages').evaluate("""el=>{const a=el.querySelectorAll('[data-page="1"] .reader-pdf-word'),b=el.querySelectorAll('[data-page="2"] .reader-pdf-word'),r=document.createRange();r.setStart(a[a.length-1].firstChild,0);r.setEnd(b[0].firstChild,b[0].textContent.length);getSelection().removeAllRanges();getSelection().addRange(r);el.dispatchEvent(new PointerEvent('pointerdown',{pointerId:1,isPrimary:true,button:0,bubbles:true}));el.dispatchEvent(new PointerEvent('pointerup',{pointerId:1,isPrimary:true,button:0,bubbles:true,clientX:20}))}""")
+                    set_tools(True)
                     page.locator('#readerHighlightColor label[data-color="green"]').click()
                     page.locator('#readerSelectionHighlight').click()
+                    set_tools(False)
                     page.wait_for_function("annotationFixture.some(a=>a.page===1&&a.color==='green')&&annotationFixture.some(a=>a.page===2&&a.color==='green')")
                     # Whole-document seeking should change physical page, not
                     # the position in page two alone.
@@ -637,22 +748,24 @@ class BrowserDiary(unittest.TestCase):
                     # starts with a later heading and all list labels.
                     third=page.locator('#readerPdfImages [data-page="3"]')
                     expect(third.locator('.reader-pdf-word').first).to_have_text('Top')
-                    page.locator('#readerPages button').nth(2).click()
+                    pick_page(2)
                     page.locator('#readerTransport [data-speech-action=play]').click()
                     page.wait_for_function("heard.at(-1)==='Top paragraph.\\n(a) First body.\\n(b) Second body.\\n(5) Closing section.'")
                     expect(third.locator('.speech-original-active')).to_have_text('Top')
                     page.evaluate("readerOptions.onWord(heard.at(-1).indexOf('First'))")
                     expect(third.locator('.speech-original-active')).to_have_text('First')
-                    page.locator('.document-reader-dock [data-speech-action=stop]').click()
+                    stop_reader()
                     # Drag across relocated original elements. The saved highlight
                     # must not cover the other unselected labels in extraction order.
                     third.evaluate("""el=>{const words=el.querySelectorAll('.reader-pdf-word'),r=document.createRange();r.setStart(words[0].firstChild,0);r.setEnd(words[4].firstChild,words[4].textContent.length);getSelection().removeAllRanges();getSelection().addRange(r);el.dispatchEvent(new PointerEvent('pointerdown',{pointerId:1,isPrimary:true,button:0,bubbles:true}));el.dispatchEvent(new PointerEvent('pointerup',{pointerId:1,isPrimary:true,button:0,bubbles:true,clientX:20}))}""")
                     expect(third.locator('.reader-pdf-selection-band')).to_have_count(2)
+                    set_tools(True)
                     page.locator('#readerHighlightColor label[data-color="yellow"]').click()
                     page.locator('#readerSelectionHighlight').click()
+                    set_tools(False)
                     expect(third.locator('.reader-pdf-mark-band[data-color="yellow"]')).to_have_count(2)
                     self.assertFalse(page.evaluate("annotationFixture.some(a=>a.page===3&&a.quote.includes('(5)'))"))
-                    page.locator('#readerPages button').first.click()
+                    pick_page(0)
                     expect(beta).to_be_visible()
                     page.get_by_role('button',name='집중 모드').click()
                     document_tools.locator(':scope > summary').click()
@@ -666,6 +779,7 @@ class BrowserDiary(unittest.TestCase):
                     page.locator('#readerZoomOut').click()
                     self.assertLess(sheet.bounding_box()['width'],fit_width*.8)
                     page.locator('#readerZoomFit').click()
+                    set_tools(False)
                     expect(beta).to_be_visible()
                     beta.click()
                     self.assertEqual(page.evaluate('heard.at(-1)'),'Beta Gamma.')
