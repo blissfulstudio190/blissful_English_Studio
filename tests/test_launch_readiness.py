@@ -1771,6 +1771,15 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(response.mimetype,'image/png')
             with Image.open(io.BytesIO(response.data)) as icon:
                 self.assertEqual(icon.size,(size,size))
+        for size in (192,512):
+            legacy=client.get(f'/static/blissful-icon-{size}.png')
+            approved=client.get(f'/blissful-studio-icon-{size}.png')
+            self.assertEqual(legacy.status_code,200)
+            with Image.open(io.BytesIO(legacy.data)) as old, Image.open(io.BytesIO(approved.data)) as brand:
+                self.assertEqual(old.convert('RGB').tobytes(),brand.convert('RGB').tobytes())
+        worker=(Path(self.studio.app.static_folder)/'service-worker.js').read_text()
+        self.assertIn("icon:'/blissful-studio-icon-192.png?v=4'",worker)
+        self.assertNotIn("icon:'/static/blissful-icon-192.png'",worker)
         for url in ['/apple-touch-icon.png','/apple-touch-icon-precomposed.png']:
             response=client.get(url)
             self.assertEqual(response.status_code,200)
@@ -1885,8 +1894,12 @@ class LaunchReadiness(unittest.TestCase):
             with Image.open(io.BytesIO(browser.data)) as icon:
                 self.assertEqual(icon.size,(192,192))
                 rgb=icon.convert('RGB')
-                self.assertEqual(rgb.getpixel((0,0)),(238,230,245))
-                self.assertIn((104,70,135),set(rgb.getdata()))
+                # Favicon must be actual banner artwork, not an unrelated initial.
+                with Image.open(str(Path(s.app.static_folder)/'top-banner.webp')) as banner:
+                    w,h=banner.size
+                    expected=banner.crop((round(w*159/2048),round(h*86/205),
+                                          round(w*269/2048),round(h*196/205))).convert('RGB').resize((192,192),Image.Resampling.LANCZOS)
+                self.assertEqual(rgb.tobytes(),expected.tobytes())
                 favicon=client.get('/favicon.ico')
                 with Image.open(io.BytesIO(favicon.data)) as ico:
                     self.assertEqual(ico.ico.getimage((192,192)).convert('RGB').tobytes(),rgb.tobytes())
@@ -2307,6 +2320,14 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(self.post(a,route,saved).status_code,200)
             self.assertEqual(a.get(route).json['notes'],[dict(n,kind='note') for n in saved['notes']])
             self.assertEqual(a.get(route).json['marks'],[0])
+            self.assertEqual(self.member('student_b').get(route+'&export=1').status_code,404)
+            export=a.get(route+'&export=1')
+            self.assertEqual(export.status_code,200,export.get_data(as_text=True))
+            from pypdf import PdfReader
+            from io import BytesIO
+            result=base64.b64decode(export.json['data'])
+            self.assertTrue(result.startswith(raw))
+            self.assertEqual(len(PdfReader(BytesIO(result)).pages[0]['/Annots']),2)
         finally:
             with self.studio.db() as c:
                 c.execute("DELETE FROM studio_items WHERE id=? OR (kind='pdf_study' AND owner='student_a')",(ident,))
@@ -2347,6 +2368,45 @@ class LaunchReadiness(unittest.TestCase):
             with s.db() as c:
                 c.execute('DELETE FROM backup_restore_evidence WHERE name=?',(name,))
             path.unlink(missing_ok=True)
+
+    def test_automatic_backup_status_is_private_and_skips_verified_day(self):
+        from datetime import datetime
+        s=self.studio
+        date=datetime(2026,12,18,3,0,tzinfo=s.KST)
+        key='test-only-backup-key-not-for-production'
+        headers={'Authorization':'Bearer '+key,'X-Booking-Request':'1'}
+        client=s.app.test_client()
+        route='/api/admin/database/automatic'
+        folder=Path(self.temp.name)/'scheduler-regression-backups'
+        with patch.multiple(s,BACKUP_KEY=key,STAGING=False,REVIEW_MODE=False), \
+                patch.object(s,'now',return_value=date), \
+                patch.object(s,'backup_directory',side_effect=lambda **kw: folder):
+            self.assertEqual(client.get(route).status_code,403)
+            self.assertEqual(self.member().get(route).status_code,403)
+            response=client.get(route,headers=headers)
+            self.assertEqual(response.status_code,200,response.get_data(as_text=True))
+            self.assertEqual(response.json,{'state':'pending','date':'2026-12-18'})
+            self.assertIn('no-store',response.headers['Cache-Control'])
+            self.assertFalse(folder.exists())
+            folder.mkdir()
+            daily,weekly=s.scheduled_backup_paths(folder,date.date())
+            try:
+                s.database_snapshot(daily)
+                s.database_snapshot(weekly)
+                self.assertEqual(client.get(route,headers=headers).json['state'],'pending')
+                s.record_restore_evidence(weekly.name,'passed')
+                before=daily.stat().st_mtime_ns,weekly.stat().st_mtime_ns
+                with patch.object(s,'run_daily_backup') as create:
+                    self.assertEqual(client.get(route,headers=headers).json['state'],'ready')
+                    create.assert_not_called()
+                self.assertEqual(before,(daily.stat().st_mtime_ns,weekly.stat().st_mtime_ns))
+                s.record_restore_evidence(weekly.name,'failed')
+                self.assertEqual(client.get(route,headers=headers).json['state'],'pending')
+            finally:
+                with s.db() as c:
+                    c.execute('DELETE FROM backup_restore_evidence WHERE name=?',(weekly.name,))
+                daily.unlink(missing_ok=True)
+                weekly.unlink(missing_ok=True)
 
     def test_retained_backup_verification_is_read_only(self):
         s=self.studio

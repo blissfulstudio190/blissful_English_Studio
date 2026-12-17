@@ -32,7 +32,7 @@ def word_box(letters, boxes, width, height):
 
 def character_box(text_page, index, point, width, height):
     l, b, r, t = text_page.get_charbox(index)
-    corners = [point(x, y) for x in (l, r) for y in (b, t)]
+    corners = [point(l,b),point(r,t)]  # PDF page rotations are orthogonal.
     return (max(0, min(x for x, _ in corners)), max(0, min(y for _, y in corners)),
             min(width, max(x for x, _ in corners)), min(height, max(y for _, y in corners)))
 
@@ -40,6 +40,28 @@ def character_box(text_page, index, point, width, height):
 def separate_word(box, previous):
     height = box[3] - box[1]
     return abs(box[1]-previous[1]) > max(8, height*.9) or box[0]-previous[2] > max(5, height*.8)
+
+
+def indexed_characters(tp,count):
+    """Read the text buffer once; use PDFium's actual char-to-text mapping."""
+    if count <= 0:
+        return
+    try:
+        import pypdfium2 as pdfium
+        translate = pdfium.raw.FPDFText_GetTextIndexFromCharIndex
+        bulk = tp.get_text_range(0, count).encode('utf-16-le')
+        indices = [translate(tp.raw, i) for i in range(count)]
+        origin = next((i for i in indices if i >= 0), 0)
+        chars = [bulk[(i-origin)*2:(i-origin+1)*2].decode('utf-16-le', errors='ignore')
+                 if origin <= i < origin+len(bulk)//2 else '' for i in indices]
+    except (AttributeError, TypeError, ValueError, AssertionError):
+        for i in range(count):
+            try:
+                yield i, tp.get_text_range(i, 1)
+            except Exception:
+                yield i, ''
+        return
+    yield from enumerate(chars)
 
 
 def embedded_words(page, point, width, height):
@@ -54,9 +76,8 @@ def embedded_words(page, point, width, height):
         boxes.clear()
 
     with closing(page.get_textpage()) as tp:
-        for i in range(min(tp.count_chars(), 50000)):
+        for i,ch in indexed_characters(tp,min(tp.count_chars(),50000)):
             try:
-                ch = tp.get_text_range(i, 1)
                 if not ch or ch.isspace():
                     flush()
                     continue

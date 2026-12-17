@@ -257,3 +257,36 @@ Use **88/100** as a review target. Award each category only when all its checks 
 | 10 | Complete green CI on the actual PR head, offline recovery and documented operational limits |
 
 Local checks passed for 97 launch, 56 structure, 24 signup browser, 20 Diary browser, 20 Diary, 20 bank, 12 receipt, 9 accounting, 3 operations, 2 caption, 2 speech cache and 9 Python plus 7 Node learning checks. Two of five local PDF checks needed the pinned OCR engine and model, whose package downloads returned HTTP 403. Use the Launch readiness CI job with those dependencies for the authoritative result. Check the latest PR #313 head and its seven pull-request workflows before approval. Keep final SHA-specific results in the handoff so recording them does not change the tested commit. No production data, live settings, provider calls, merge or deployment were used.
+
+## Daily backup and notification scheduler (Render)
+
+The existing five-minute `blissful-studio-notifications` Cron Job can run
+both tasks without provisioning another paid service. In Render, set its
+start command to `python notification-cron.py` (remove the old wrapper that
+skips the entire script when push notifications are disabled). Leave the
+five-minute UTC cron expression unchanged. Keep the web service's persistent
+disk and database path unchanged. Set `PUBLIC_BASE_URL`, `NOTIFICATION_KEY`
+and `BACKUP_KEY` in the Cron Job environment; BACKUP_KEY must exactly match
+the existing web service value. Never copy a secret into GitHub, a chat or a
+log. The same workspace's administrator must configure it directly in Render.
+
+Backup time is Korea time: 03:00, with catch-up checks at 03:15, 04:00, 12:00,
+and 20:00 (each has a five-minute window). The cron first queries the
+authenticated, no-store status endpoint. If today's daily snapshot and this
+week's isolated restore evidence are complete, it skips creating a new backup.
+If not, it requests the existing atomic daily/weekly snapshot and checks
+completion. The retained-file naming, seven daily and four weekly retention,
+integrity checks, and restore-copy implementation are unchanged. An explicitly
+invoked `python notification-cron.py --backup-only` checks immediately
+regardless of time, without sending notifications. Notifications retain their
+existing enablement checks and are not blocked by backup failures.
+
+After deploying, verify that the Cron Job's log reports "Database backup and
+isolated restore verified" (or "Database backup: already verified") and the
+teacher System Status reports both checks healthy. The absence of restore
+evidence is not itself proof of database corruption. Do not clear historical
+incidents to disguise a failing check. Until scheduled backup is verified,
+download a manual backup from the administrator's private database screen
+and keep it in encrypted external storage. Restoration must use an isolated
+copy, never the live database. A successful local restore drill does not
+verify the off-site copy.

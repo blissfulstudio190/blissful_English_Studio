@@ -10,6 +10,6 @@ self.addEventListener('fetch', event => {
 self.addEventListener('push', event => {
   let data={};try{data=event.data?.json()||{}}catch{}
   const title=typeof data.title==='string'?data.title.slice(0,100):'Blissful English Studio';
-  event.waitUntil(self.registration.showNotification(title,{body:'Blissful English Studio에서 자세한 내용을 확인해 주세요.',icon:'/static/blissful-icon-192.png',badge:'/static/blissful-icon-192.png',data:{url:data.url==='/?page=admin&messages=1'?data.url:'/'}}));
+  event.waitUntil(self.registration.showNotification(title,{body:'Blissful English Studio에서 자세한 내용을 확인해 주세요.',icon:'/blissful-studio-icon-192.png?v=4',badge:'/blissful-bookmark-icon.png?v=4',data:{url:data.url==='/?page=admin&messages=1'?data.url:'/'}}));
 });
 self.addEventListener('notificationclick',event=>{event.notification.close();event.waitUntil((async()=>{const target=event.notification.data?.url==='/?page=admin&messages=1'?'/?page=admin&messages=1':'/';if(target!=='/'){await self.clients.openWindow(target);return}const windows=await self.clients.matchAll({type:'window',includeUncontrolled:true});for(const client of windows){if(new URL(client.url).origin===self.location.origin&&!new URL(client.url).pathname.startsWith('/review')){await client.focus();return}}await self.clients.openWindow('/')})())});

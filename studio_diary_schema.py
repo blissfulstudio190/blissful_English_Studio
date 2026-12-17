@@ -6,6 +6,22 @@ def ensure_diary_schema(c):
         owner TEXT NOT NULL, day TEXT NOT NULL, original TEXT NOT NULL,
         corrected TEXT NOT NULL DEFAULT '', feedback TEXT NOT NULL DEFAULT '',
         updated TEXT NOT NULL, PRIMARY KEY(owner,day))""")
+    c.execute("""CREATE TABLE IF NOT EXISTS diary_designs (
+        owner TEXT NOT NULL, day TEXT NOT NULL, layout TEXT, font TEXT,
+        ratio TEXT, photo TEXT, track TEXT, clip_start INTEGER, clip_length INTEGER,
+        share_music INTEGER NOT NULL DEFAULT 0, mood TEXT, alignment TEXT, zoom INTEGER, crop_x INTEGER, crop_y INTEGER,
+        free_topic INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY(owner,day))""")
+    columns = {column[1] for column in c.execute('PRAGMA table_info(diary_designs)')}
+    for column, kind in [('track','TEXT'), ('clip_start','INTEGER'), ('clip_length','INTEGER'),
+                         ('share_music','INTEGER NOT NULL DEFAULT 0'), ('mood','TEXT'), ('alignment','TEXT'), ('zoom','INTEGER'),
+                         ('crop_x','INTEGER'), ('crop_y','INTEGER')]:
+        if column not in columns:
+            c.execute(f'ALTER TABLE diary_designs ADD COLUMN {column} {kind}')
+    c.execute("""CREATE TRIGGER IF NOT EXISTS diary_design_deleted
+        AFTER DELETE ON private_diary BEGIN
+        DELETE FROM diary_designs WHERE owner=OLD.owner AND day=OLD.day;
+        END""")
     c.execute("""CREATE TABLE IF NOT EXISTS diary_rich_text (
         owner TEXT NOT NULL, day TEXT NOT NULL, before_image TEXT NOT NULL,
         after_image TEXT NOT NULL, PRIMARY KEY(owner,day))""")
@@ -59,6 +75,10 @@ def ensure_diary_schema(c):
         owner TEXT NOT NULL, day TEXT NOT NULL,
         visibility TEXT NOT NULL CHECK(visibility IN ('member_only','public')),
         shared_at TEXT NOT NULL, PRIMARY KEY(owner,day))""")
+    c.execute("""CREATE TRIGGER IF NOT EXISTS diary_unshare_music
+        AFTER DELETE ON diary_sharing BEGIN
+        UPDATE diary_designs SET share_music=0 WHERE owner=OLD.owner AND day=OLD.day;
+        END""")
     c.execute("""CREATE TABLE IF NOT EXISTS diary_teacher_sharing (
         owner TEXT NOT NULL, day TEXT NOT NULL, shared_at TEXT NOT NULL,
         PRIMARY KEY(owner,day))""")

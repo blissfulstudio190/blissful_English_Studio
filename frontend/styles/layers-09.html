@@ -156,7 +156,6 @@
 
 <style id="learning-reading-layout">
 @media screen{
- #teacherReaderPage .reader-hero{margin:0 0 8px;padding-block:4px}
  #teacherReaderPage .reader-workspace{position:relative;padding:6px 8px;min-width:0}
  #teacherReaderPage .reader-body{grid-template-columns:minmax(120px,160px) minmax(0,1fr);gap:8px}
  #teacherReaderPage .reader-body.reader-pages-hidden{grid-template-columns:minmax(0,1fr)}
@@ -165,7 +164,13 @@
  #teacherReaderPage .reader-layout-tools label{margin:0;min-width:0;font-size:12px;color:#374151}
  #teacherReaderPage .reader-layout-tools :is(button,select,input){box-sizing:border-box;min-height:32px;height:32px;margin:0;font-size:12px;padding:4px 7px}
  #teacherReaderPage .reader-layout-tools input{width:clamp(112px,16vw,190px);min-width:0}
- #teacherReaderPage .reader-paper-tools{justify-content:flex-start;flex-wrap:wrap;gap:6px;padding:6px 8px}
+ #teacherReaderPage .reader-paper-tools{justify-content:flex-start;align-items:center;flex-wrap:wrap;gap:6px 8px;padding:6px 8px}
+ #teacherReaderPage .reader-paper-tools :is(.reader-highlight-tools,.reader-search-tools){display:flex;align-items:center;gap:4px;flex:0 1 auto;max-width:100%;min-width:0}
+ #teacherReaderPage .reader-paper-tools .reader-highlight-tools{flex-wrap:wrap}
+ #teacherReaderPage .reader-paper-tools .reader-highlight-tools>button{min-height:40px}
+ #teacherReaderPage .reader-paper-tools .reader-search-tools input{height:34px;min-height:34px}
+ #teacherReaderPage .reader-search-tools input{flex:1 1 120px;min-width:0}
+ #teacherReaderPage .reader-search-tools button{flex:none}
  #teacherReaderPage .reader-paper-tools #readerSourceLabel{flex:0 1 auto;min-width:0}
  #teacherReaderPage .reader-paper-tools > :is(.reader-layout-tools,.reader-view-actions,#readerSelectionActions):not([hidden]){display:contents}
  #teacherReaderPage .reader-paper-tools .reader-layout-settings{margin:0;flex:0 1 auto;max-width:100%}
@@ -183,14 +188,19 @@
  #teacherReaderPage .reader-library-favorite-filter{display:flex;align-items:center;gap:6px;min-height:40px}
  #teacherReaderPage .reader-library-favorite-filter input{width:auto;margin:0}
  #readerLibraryList{display:grid;gap:0;max-height:min(52vh,520px);overflow:auto}
- #teacherReaderPage .reader-library-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px;padding:8px 4px;border-top:1px solid var(--studio-surface-border)}
- #teacherReaderPage .reader-library-row[data-current=true]{background:var(--studio-lavender-surface,#eee8f5)}
+ #teacherReaderPage .reader-library-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px;padding:8px 6px;border-top:1px solid #d1d5db;border-inline-start:3px solid transparent;background:#fff}
+ #teacherReaderPage .reader-library-row:nth-child(even){background:#f7f8fa}
+ #teacherReaderPage .reader-library-row:hover{background:#f0edf6}
+ #teacherReaderPage .reader-library-row[data-current=true]{background:#ece5f5;border-inline-start-color:#655087}
  #teacherReaderPage .reader-library-document{display:grid;grid-template-columns:auto minmax(0,1fr);gap:3px 10px;align-items:center;text-align:left;color:var(--studio-text,#282b32);background:transparent;border:0;min-width:0;width:100%;padding:5px;margin:0;font-weight:400}
  #teacherReaderPage .reader-library-document:hover .reader-library-name{text-decoration:underline}
- #teacherReaderPage .reader-library-type{grid-row:span 2;display:grid;place-items:center;min-width:42px;min-height:42px;border:1px solid var(--studio-surface-border);border-radius:7px;font-size:11px;color:#545963;background:#f5f6f7}
- #teacherReaderPage .reader-library-name{overflow-wrap:anywhere;font-size:15px;font-weight:600}
- #teacherReaderPage .reader-library-meta{font-size:13px;color:#545963;overflow-wrap:anywhere}
- #teacherReaderPage .reader-library-current{color:#5e4f78;font-size:12px;font-weight:400}
+ #teacherReaderPage .reader-library-type{grid-row:span 2;display:grid;place-items:center;min-width:44px;min-height:42px;padding:3px;border:1px solid #aeb6c0;border-radius:7px;font-size:11px;font-weight:600;color:#354252;background:#e8ecf0}
+ #teacherReaderPage .reader-library-type[data-file-type=pdf]{color:#8c3040;background:#fbe7e9;border-color:#deb0b9}
+ #teacherReaderPage .reader-library-type[data-file-type=docx]{color:#244e83;background:#e3edf9;border-color:#a3bbdc}
+ #teacherReaderPage .reader-library-type[data-file-type=txt]{color:#355d43;background:#e5efe5;border-color:#a7c3a8}
+ #teacherReaderPage .reader-library-name{overflow-wrap:anywhere;font-size:15px;font-weight:600;line-height:1.4;color:#202a38}
+ #teacherReaderPage .reader-library-meta{font-size:13px;line-height:1.45;color:#4b5563;overflow-wrap:anywhere}
+ #teacherReaderPage .reader-library-current{display:inline-block;margin-inline-start:6px;padding:1px 6px;border-radius:4px;background:#655087;color:#fff;font-size:12px;font-weight:400;white-space:nowrap}
  #teacherReaderPage .reader-library-star{width:40px;min-width:40px;min-height:40px;padding:4px;margin:0;font-size:21px;color:#625174}
  #teacherReaderPage .reader-library-star[aria-pressed=true]{color:#795b00;background:#fff5d2}
  #teacherReaderPage .reader-library-menu{margin:0;align-self:center}
@@ -209,7 +219,7 @@
  #teacherReaderPage .reader-highlight-palette input:focus-visible+span{outline:3px solid #42395b;outline-offset:3px}
  #teacherReaderPage .reader-highlight-palette:disabled label{opacity:.55;cursor:not-allowed}
  #teacherReaderPage .reader-highlight-palette:disabled input{cursor:not-allowed}
- @media(max-width:540px){#teacherReaderPage .reader-library-row{gap:4px}#teacherReaderPage .reader-library-document{gap:2px 6px}#teacherReaderPage .reader-library-type{min-width:35px;font-size:10px}#teacherReaderPage .reader-library-meta{font-size:12px}}
+ @media(max-width:540px){#teacherReaderPage .reader-library-row{gap:4px}#teacherReaderPage .reader-library-document{gap:2px 6px}#teacherReaderPage .reader-library-type{min-width:38px;font-size:10px}#teacherReaderPage .reader-library-meta{font-size:12px}}
 
  #teacherReaderPage .reader-paper-tools button,#teacherReaderPage .reader-progress .study-dock-toggle{box-sizing:border-box;flex:0 0 auto;width:auto;min-height:34px;height:auto;margin:0;padding:4px 8px;font-size:13px;white-space:nowrap}
  #teacherReaderPage .reader-progress{flex-wrap:wrap;gap:6px;padding:2px 0}
@@ -312,8 +322,9 @@
  main.wrap :is(.list-filters,.booking-history-filters,.daily-filters,.board-compact-filters,.acct-toolbar,.teacher-msg-toolbar) .search-filter input{box-sizing:border-box;width:100%;max-width:100%}
  #studentJournalPage .journal-heading,#studentJournalPage .journal-heading-actions,#studentJournalPage .journal-bottom-bar{min-width:0;flex-wrap:wrap;align-items:center}
  #studentJournalPage .journal-heading-actions :is(button,select),#studentJournalPage .journal-bottom-bar :is(button,input){max-width:100%;min-width:0;box-sizing:border-box}
+ #studentJournalPage .journal-list:not(.journal-gallery) .journal-row{grid-template-columns:minmax(0,1fr) auto}
  #studentJournalPage .journal-list .journal-row{
-  display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;text-align:left;width:100%;box-sizing:border-box;min-width:0;
+  display:grid;align-items:start;text-align:left;width:100%;box-sizing:border-box;min-width:0;
  }
  #studentJournalPage .journal-row .journal-copy{display:block;min-width:0;max-width:100%}
  #studentJournalPage .journal-row .journal-topic{display:block;overflow-wrap:anywhere;white-space:normal}

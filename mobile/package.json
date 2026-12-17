@@ -10,7 +10,8 @@
     "test": "node --test tests/*.test.cjs",
     "check:config": "expo config --type public --json",
     "check:dependencies": "expo install --check",
-    "check:bundle": "expo export --platform all --output-dir dist"
+    "check:bundle": "expo export --platform all --output-dir dist",
+    "check:android": "expo prebuild --platform android --no-install && cd android && ./gradlew --no-daemon --max-workers=2 -I ../scripts/unsigned.gradle :app:bundleRelease && cd .. && python3 scripts/check_android.py"
   },
   "engines": {
     "node": ">=20.19.4"

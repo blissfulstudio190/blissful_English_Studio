@@ -1,5 +1,7 @@
 # Blissful Studio mobile app (Android + iOS)
 
+[Google Play 등록 자료 및 출시 점검표](play/README.md)
+
 This is a single, small Expo/React Native client for the existing Blissful English Studio, not a second tutoring service. It uses a hybrid architecture: native navigation, device settings, authenticated app lock, notifications, opt-in offline text and native audio; the responsive website is loaded at the configured HTTPS origin and uses the website's login, authorization, booking, passes, billing, materials, Reader, Shadowing, journals and teacher tools. No database, API keys, account migration, payment handler or voice provider is duplicated. Server-side permissions remain authoritative.
 
 ## Run

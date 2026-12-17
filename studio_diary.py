@@ -13,6 +13,9 @@ from urllib.request import Request, urlopen
 from urllib.error import HTTPError
 
 from flask import jsonify, request, Response
+from studio_journal_music import register_music_catalog
+from studio_diary_design import valid_design, store_design, unpack_design
+from studio_journal_tracks import valid_music, music_clip
 from studio_markup import RichCleaner
 from studio_diary_schema import ensure_diary_schema as schema
 # Compatibility export for existing application callers.
@@ -99,6 +102,8 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
         r = jsonify(**data)
         r.headers['Cache-Control'] = 'private, no-store'
         return r, status
+
+    register_music_catalog(app, diary_owner, reply)
 
     def remember_correction(c, owner, day, original, corrected, feedback):
         if not corrected:
@@ -405,10 +410,15 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
         member=bool(diary_owner())
         with db() as c:
             schema(c)
-            rows=c.execute("""SELECT d.owner,d.day,CASE WHEN length(trim(d.corrected))>0 THEN d.corrected ELSE d.original END AS corrected,s.visibility,s.shared_at,COALESCE(NULLIF(dt.title,''),t.topic) AS topic_title
+            rows=c.execute("""SELECT d.owner,d.day,CASE WHEN length(trim(d.corrected))>0 THEN d.corrected ELSE d.original END AS corrected,s.visibility,s.shared_at,
+                CASE WHEN style.share_music=1 THEN style.track END AS music_id,
+                CASE WHEN style.share_music=1 THEN style.clip_start END AS music_start,
+                CASE WHEN style.share_music=1 THEN style.clip_length END AS music_length,
+                COALESCE(NULLIF(dt.title,''),CASE WHEN style.free_topic THEN 'Free writing' ELSE t.topic END) AS topic_title
                 FROM diary_sharing s JOIN private_diary d ON d.owner=s.owner AND d.day=s.day
                 LEFT JOIN students u ON u.id=s.owner
                 LEFT JOIN diary_topics t ON t.day=substr(d.day,1,10)
+                LEFT JOIN diary_designs style ON style.owner=d.owner AND style.day=d.day
                 LEFT JOIN diary_titles dt ON dt.owner=d.owner AND dt.day=d.day
                 WHERE (u.id IS NOT NULL OR d.owner=?) AND substr(d.day,1,10)<=? AND (?='' OR substr(d.day,1,10)=?) AND length(trim(d.original))>0
                 AND s.visibility='public'
@@ -420,6 +430,9 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
                 item=dict(row)
                 owner=item.pop('owner')
                 item['display_name']=labels.get(owner,'Student')
+                clip=music_clip(item.pop('music_id'),item.pop('music_start'),item.pop('music_length'))
+                if clip:
+                    item['music']=clip
                 item['post_key']=post_key(owner,item['day'])
                 if image_exists(c,'student',owner,item['day']):
                     item['image_url']='/api/diary/community/image?post='+item['post_key']
@@ -436,9 +449,10 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
         with db() as c:
             schema(c)
             rows=c.execute("""SELECT d.owner,d.day,d.original,d.corrected,t.shared_at,
-                COALESCE(dt.title,topic.topic,'') AS topic_title
+                COALESCE(NULLIF(dt.title,''),CASE WHEN style.free_topic THEN 'Free writing' ELSE topic.topic END,'') AS topic_title
                 FROM diary_teacher_sharing t JOIN private_diary d ON d.owner=t.owner AND d.day=t.day
                 JOIN students u ON u.id=d.owner
+                LEFT JOIN diary_designs style ON style.owner=d.owner AND style.day=d.day
                 LEFT JOIN diary_titles dt ON dt.owner=d.owner AND dt.day=d.day
                 LEFT JOIN diary_topics topic ON topic.day=substr(d.day,1,10)
                 ORDER BY t.shared_at DESC LIMIT 366""").fetchall()
@@ -643,13 +657,16 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
             CASE WHEN ts.owner IS NOT NULL THEN 'teacher_only'
                  WHEN s.visibility='public' THEN 'public' ELSE 'private' END AS visibility,
             COALESCE(t.title,'') AS custom_title,
-            COALESCE(NULLIF(t.title,''), topic.topic,'') AS topic_title,
+            COALESCE(NULLIF(t.title,''),CASE WHEN style.free_topic THEN 'Free writing' ELSE topic.topic END,'') AS topic_title,
+            style.layout, style.font, style.ratio, style.photo, style.track, style.clip_start, style.clip_length, style.free_topic, style.share_music,
+            style.mood, style.alignment AS align, style.zoom, style.crop_x AS x, style.crop_y AS y,
             r.before_image, r.after_image, i.position,
             (SELECT COUNT(*) FROM diary_recordings a
              WHERE a.owner=d.owner AND a.day=d.day) AS recording_count
             FROM private_diary d
             LEFT JOIN diary_teacher_sharing ts USING(owner,day)
             LEFT JOIN diary_sharing s USING(owner,day)
+            LEFT JOIN diary_designs style USING(owner,day)
             LEFT JOIN diary_titles t USING(owner,day)
             LEFT JOIN diary_rich_text r USING(owner,day)
             LEFT JOIN diary_images i ON i.scope='student' AND i.owner=d.owner AND i.day=d.day
@@ -661,6 +678,11 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
             params = (owner, day)
         for row in c.execute(query + ' ORDER BY substr(d.day,1,10) DESC,d.updated DESC,d.day DESC LIMIT 366', params):
             item = dict(row)
+            unpack_design(item)
+            if item.pop('share_music') and item['visibility']=='public':
+                item['share_music']=True
+            if item.pop('free_topic'):
+                item['free_topic'] = True
             item['entry_id']=item['day']
             item['day']=item['day'][:10]
             before, after = item.pop('before_image'), item.pop('after_image')
@@ -686,6 +708,18 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
                 return reply(403,error='공유에 동의해 주세요.')
             if data.get('updated')!=entry['updated']:
                 return reply(409,error='일기가 변경되었습니다. 다시 열어 확인해 주세요.')
+        # Consent is bound to the exact clip the author reviewed. A design-only
+        # autosave can change that clip without changing the text revision.
+        clip=data.get('music')
+        if clip is not None:
+            if visibility!='public' or not valid_music(clip):
+                return reply(400,error='공개할 음악을 확인해 주세요.')
+            stored=c.execute('SELECT track,clip_start,clip_length FROM diary_designs WHERE owner=? AND day=?',
+                             (owner,day)).fetchone()
+            if not stored or clip!=music_clip(*stored):
+                return reply(409,error='음악이 변경되었습니다. 다시 열어 확인해 주세요.')
+        c.execute('UPDATE diary_designs SET share_music=? WHERE owner=? AND day=?',
+                  (int(clip is not None),owner,day))
         c.execute('DELETE FROM diary_teacher_sharing WHERE owner=? AND day=?',(owner,day))
         if visibility in ('private','teacher_only'):
             c.execute('DELETE FROM diary_sharing WHERE owner=? AND day=?',(owner,day))
@@ -719,7 +753,9 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
             rich=clean_diary_rich(data['rich']) if 'rich' in data else None
         except ValueError as exc:
             return reply(400,error=str(exc))
-        return write_draft(c, owner, day, original, rich, picture, position, title, old_title)
+        if 'free_topic' in data and type(data['free_topic']) is not bool:
+            return reply(400, error='주제 선택을 확인해 주세요.')
+        return write_draft(c, owner, day, original, rich, picture, position, title, old_title, data)
 
     def save_presentation(c, owner, day, picture, position, title, rich, changed):
         position_changed=position is not None and position!=stored_image_position(c,'student',owner,day)
@@ -736,14 +772,15 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
             c.execute('DELETE FROM diary_rich_text WHERE owner=? AND day=?',(owner,day))
         return picture is not None or position_changed or rich_changed
 
-    def write_draft(c, owner, day, original, rich, picture, position, title, old_title):
+    def write_draft(c, owner, day, original, rich, picture, position, title, old_title, data):
         old = c.execute('SELECT original,corrected,feedback FROM private_diary WHERE owner=? AND day=?', (owner, day)).fetchone()
         if not old and c.execute('SELECT COUNT(*) FROM private_diary WHERE owner=?', (owner,)).fetchone()[0]>=366:
             return reply(409, error='일기는 최대 366개까지 저장할 수 있습니다.')
         changed = not old or old['original'] != original
         if old and changed:
             remember_correction(c,owner,day,old['original'],old['corrected'],old['feedback'])
-        cached = find_correction(c,owner,day,original)
+        # Identical passages can have different feedback in different entries.
+        cached = find_correction(c,owner,day,original) if changed else None
         c.execute("""INSERT INTO private_diary(owner,day,original,updated) VALUES(?,?,?,?)
             ON CONFLICT(owner,day) DO UPDATE SET
             corrected=CASE WHEN original=excluded.original THEN corrected ELSE '' END,
@@ -753,6 +790,16 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
             c.execute('UPDATE private_diary SET corrected=?,feedback=? WHERE owner=? AND day=?',
                 (cached['corrected'],cached['feedback'],owner,day))
         presentation_changed = save_presentation(c, owner, day, picture, position, title, rich, changed)
+        if 'design' in data:
+            store_design(c, owner, day, data['design'])
+        if 'free_topic' in data:
+            previous = c.execute('SELECT free_topic FROM diary_designs WHERE owner=? AND day=?',
+                                 (owner, day)).fetchone()
+            if bool(previous and previous[0]) != data['free_topic']:
+                c.execute('''INSERT INTO diary_designs(owner,day,free_topic) VALUES(?,?,?)
+                             ON CONFLICT(owner,day) DO UPDATE SET free_topic=excluded.free_topic''',
+                          (owner, day, data['free_topic']))
+                presentation_changed = True
         # A changed draft must be explicitly published again.
         if changed or presentation_changed or title != old_title:
             c.execute('DELETE FROM diary_sharing WHERE owner=? AND day=?',(owner,day))
@@ -884,8 +931,20 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
             c.execute('DELETE FROM private_diary WHERE owner=? AND day=?', (owner, day))
             c.commit()
             return reply(ok=True)
+        if action == 'preview':
+            return reply(display_name=diary_display_names(c).get(owner, 'Student'))
         if action == 'publish':
             return publish_diary(c, owner, day, data)
+        if 'design' in data and not valid_design(data['design']):
+            return reply(400, error='카드 디자인을 확인해 주세요.')
+        if action == 'design':
+            if 'design' not in data:
+                return reply(400, error='카드 디자인을 선택해 주세요.')
+            if not c.execute('SELECT 1 FROM private_diary WHERE owner=? AND day=?', (owner, day)).fetchone():
+                return reply(404, error='일기를 먼저 저장해 주세요.')
+            store_design(c, owner, day, data['design'])
+            c.commit()
+            return reply(ok=True, design=data['design'])
         if action == 'save':
             return save_diary(c, owner, day, data)
         return reply(400, error='잘못된 요청입니다.')

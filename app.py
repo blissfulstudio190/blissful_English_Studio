@@ -8,7 +8,8 @@ from studio_board import attach_daily_sources, attach_discussion, comments_for_p
 from studio_accounting_routes import register_accounting_routes
 from studio_notebook import NOTEBOOK_ACTIONS, notebook_items, update_notebook
 from studio_items import StudioActionError, studio_attachment, studio_read, studio_save, studio_text
-from studio_pdf_notes import page_note_payload
+from studio_material_pdf import (load_material_pdf, saved_pdf_study, update_pdf_study,
+                                 material_annotation_records, material_pdf_export)
 from studio_learning_insights import init_learning_insights, register_learning_insights, student_insights, teacher_insights, recent_lesson_note, recent_material_meta
 from studio_lesson_notes import (
     LessonSourceMissing, attach_note_metadata, lesson_question_rows, register_lesson_note_draft_routes,
@@ -988,12 +989,12 @@ BACKUP_NAME=re.compile(r'blissful-(?:daily-\d{4}-\d{2}-\d{2}|weekly-\d{4}-W\d{2}
 def backup_enabled():
     return len(BACKUP_KEY)>=32 and not STAGING and not REVIEW_MODE
 
-def backup_directory():
+def backup_directory(*, create=True):
     path=Path(DB).resolve().parent/'private-db-backups'
     static=Path(app.static_folder).resolve()
     if path.is_symlink() or path.resolve().is_relative_to(static):
         raise ValueError('Unsafe backup directory')
-    ensure_private_directory(path)
+    if create: ensure_private_directory(path)
     return path
 
 def backup_files(folder):
@@ -1030,6 +1031,25 @@ def verify_weekly_restore(source):
     except (sqlite3.Error,OSError,ValueError):
         app.logger.warning('Unable to record weekly restore evidence')
 
+def scheduled_backup_paths(folder, day):
+    year,week,_=day.isocalendar()
+    return (folder/f'blissful-daily-{day.isoformat()}.sqlite3',
+            folder/f'blissful-weekly-{year}-W{week:02}.sqlite3')
+
+
+def daily_backup_status(current):
+    # The snapshot publisher verifies the file before atomic publication.
+    # This is a cheap scheduling check, not a substitute for an integrity test.
+    day=current.date()
+    daily,weekly=scheduled_backup_paths(backup_directory(create=False),day)
+    ready=all(p.is_file() and not p.is_symlink() for p in (daily,weekly))
+    if ready:
+        with db(DB,timeout=2) as c:
+            evidence=c.execute('SELECT state FROM backup_restore_evidence WHERE name=?',(weekly.name,)).fetchone()
+        ready=bool(evidence and evidence[0]=='passed')
+    return dict(state='ready' if ready else 'pending',date=day.isoformat())
+
+
 def run_daily_backup(current):
     folder=backup_directory()
     with open(folder/'.backup.lock','a+b') as lock:
@@ -1037,9 +1057,8 @@ def run_daily_backup(current):
         except BlockingIOError: return {'state':'busy'}
         with db(DB) as c:
             prune_withdrawn(c)
-        day=current.date(); year,week,_=day.isocalendar()
-        daily=folder/f'blissful-daily-{day.isoformat()}.sqlite3'
-        weekly=folder/f'blissful-weekly-{year}-W{week:02}.sqlite3'
+        day=current.date()
+        daily,weekly=scheduled_backup_paths(folder,day)
         created=not daily.exists()
         if daily.is_symlink() or weekly.is_symlink(): raise ValueError('Invalid backup path')
         if created: publish_backup(Path(DB), daily)
@@ -1052,13 +1071,15 @@ def run_daily_backup(current):
             for p in files[keep:]: p.unlink()
         return {'state':'created' if created else 'already_saved','date':day.isoformat()}
 
-@app.post('/api/admin/database/automatic')
+@app.route('/api/admin/database/automatic',methods=['GET','POST'])
 def automatic_database_backup():
     if not backup_enabled(): return error('Not found.',404)
     if not hmac.compare_digest(request.headers.get('Authorization','').encode(),('Bearer '+BACKUP_KEY).encode()): return error('Not permitted.',403)
     if throttled('automatic-backup'): return error('Too many requests.',429)
     try:
-        with db(DB) as c: prune_withdrawn(c)
+        if request.method=='GET':
+            response=jsonify(daily_backup_status(now()))
+            response.headers['Cache-Control']='private, no-store';return response
         try:
             cache=SpeechCache(DB,SESSION_KEY or app.secret_key)
             with cache.lock(): cache.prune()
@@ -2218,29 +2239,17 @@ def studio_apple_touch_icon():
 
 @lru_cache(maxsize=2)
 def studio_favicon_bytes(png):
-    """Lavender browser icon matching the three-leaf Studio introduction symbol."""
-    from PIL import ImageDraw
-    side=768
-    background='#eee6f5'
-    ink='#684687'
-    image=Image.new('RGB',(side,side),background)
-    draw=ImageDraw.Draw(image)
-    scale=side/24
-    width=round(1.8*scale)
-    radius=width/2
-    def cubic(p0,p1,p2,p3):
-        return [tuple((1-t)**3*p0[j]+3*(1-t)**2*t*p1[j]+3*(1-t)*t*t*p2[j]+t**3*p3[j] for j in (0,1))
-                for t in (i/48 for i in range(49))]
-    def stroke(points):
-        points=[(round(x*scale),round(y*scale)) for x,y in points]
-        draw.line(points,fill=ink,width=width,joint='curve')
-        for x,y in (points[0],points[-1]):
-            draw.ellipse((x-radius,y-radius,x+radius,y+radius),fill=ink)
-    stroke([(12,21),(12,12)])
-    stroke(cubic((12,16),(6,16),(3,12),(3,7))+cubic((3,7),(8,7),(12,10),(12,16))[1:])
-    stroke(cubic((12,12),(12,7),(15,3),(20,3))+cubic((20,3),(20,8),(17,12),(12,12))[1:])
-    stroke(cubic((12,19),(12,15),(15,12),(20,12))+cubic((20,12),(20,16),(17,19),(12,19))[1:])
-    icon=image.resize((192,192),Image.Resampling.LANCZOS)
+    """Use the actual illustrated coffee cup from the studio's own banner.
+
+    The botanical cup remains recognizable at browser-tab size, while launcher
+    and notification icons use the complete handwritten studio wordmark.
+    """
+    with Image.open(Path(app.static_folder)/'top-banner.webp') as banner:
+        w,h=banner.size
+        # Original crop: 159,86 to 269,196 on the 2048x205 source artwork.
+        cup=banner.crop((round(w*159/2048),round(h*86/205),
+                         round(w*269/2048),round(h*196/205))).convert('RGB')
+    icon=cup.resize((192,192),Image.Resampling.LANCZOS)
     out=BytesIO()
     if png:
         icon.save(out,format='PNG',optimize=True)
@@ -4973,42 +4982,39 @@ SPEECH_READY=bool(SPEECH_KEY and re.fullmatch(r'[a-z0-9-]{2,40}',SPEECH_REGION))
 @app.route('/api/studio/materials/<material_id>/pdf-study',methods=['GET','POST'])
 def material_pdf_study(material_id):
     if review_request() or session.get('review_scope'): return error('Unavailable in review mode.',403)
+    exporting = request.method=='GET' and request.args.get('export')=='1'
     with db() as c:
         member=student(c)
         if not member or member['guest_trial'] or auth(): return error('Member sign-in required.',403)
-        owner=member['id']
-        row=c.execute("SELECT payload FROM studio_items WHERE id=? AND kind='lesson_material' AND owner=?",(material_id,owner)).fetchone()
-        if not row: return error('Material not found.',404)
-        attachment=json.loads(row['payload']).get('attachment') or {}
-        if not str(attachment.get('name','')).lower().endswith('.pdf'): return error('PDF not found.',404)
         try:
-            raw=base64.b64decode(attachment['data'],validate=True)
-            if len(raw)>2*1024*1024: raise ValueError()
-            revision=hashlib.sha256(raw).hexdigest()
-            page=int(request.args.get('page','1'))
-            if not 1<=page<=500: raise ValueError()
+            document=load_material_pdf(c,member['id'],material_id,int(request.args.get('page','1')))
+        except LookupError as exc: return error(str(exc),404)
         except (ValueError,TypeError,KeyError): return error('Invalid PDF or page.',400)
-        saved_id=hashlib.sha256(('pdf-study:'+owner+':'+material_id+':'+revision+':'+str(page)).encode()).hexdigest()
-        prior=c.execute("SELECT payload FROM studio_items WHERE id=? AND kind='pdf_study' AND owner=?",(saved_id,owner)).fetchone()
-        saved=json.loads(prior['payload']) if prior else {'marks':[],'notes':[]}
         if request.method=='POST':
+            payload=body()
+            if payload.get('revision')!=document.revision: return error('PDF changed. Reload the material.',409)
             try:
-                x=body()
-                if x.get('revision')!=revision: return error('PDF changed. Reload the material.',409)
-                marks=x.get('marks'); notes=x.get('notes')
-                if not isinstance(marks,list) or len(marks)>5000 or any(type(i) is not int or not 0<=i<12000 for i in marks): raise ValueError()
-                if not isinstance(notes,list) or len(notes)>50: raise ValueError()
-                clean=[page_note_payload(n) for n in notes]
-                studio_save(c,'pdf_study',owner,{'material_id':material_id,'page':page,'revision':revision,'marks':sorted(set(marks)),'notes':clean},saved_id)
+                update_pdf_study(c,document,payload,studio_save)
                 return jsonify(ok=True)
             except (ValueError,TypeError,KeyError): return error('Invalid PDF annotations.',400)
+        saved=saved_pdf_study(c,document)
+        entries=material_annotation_records(c,document) if exporting else []
+    return render_material_pdf(document,saved,entries if exporting else None)
+
+
+def render_material_pdf(document,saved,entries):
     try:
-        layout=pdf_page_layout(raw,page)
-        return jsonify(**layout,revision=revision,marks=saved.get('marks',[]),notes=saved.get('notes',[]))
+        if entries is not None:
+            response=jsonify(**material_pdf_export(document,entries))
+        else:
+            layout=pdf_page_layout(document.raw,document.page,ocr=request.args.get('ocr')=='1' or bool(saved.get('marks')))
+            response=jsonify(**layout,revision=document.revision,marks=saved.get('marks',[]),notes=saved.get('notes',[]))
+        response.headers['Cache-Control']='private, no-store';return response
     except LookupError: return error('Page not found.',404)
     except RuntimeError: return error('PDF viewer busy. Retry shortly.',503)
     except Exception:
         app.logger.warning('Private PDF rendering failed (%s)',type(__import__('sys').exc_info()[1]).__name__)
+        if entries is not None: return error('PDF 주석을 저장할 수 없습니다. 원본과 저장된 주석은 유지됩니다.',400)
         return error('PDF study preview unavailable. Open or download the original.',422)
 
 @app.get('/api/studio/materials/<material_id>/docx-preview')

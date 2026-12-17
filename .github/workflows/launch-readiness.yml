@@ -41,7 +41,7 @@ jobs:
           python-version: '3.12'
           cache: pip
           cache-dependency-path: requirements.txt
-      - run: pip install -c requirements.txt Flask Pillow pypdfium2 tesserocr tessdata.fast-eng
+      - run: pip install -c requirements.txt Flask Pillow pypdfium2 pypdf tesserocr tessdata.fast-eng
       - run: python -m py_compile app.py studio_page.py studio_security.py studio_markup.py studio_learning_rules.py studio_documents.py
       - run: python -m unittest discover -s tests -p test_studio_structure.py -v
       - run: python -m unittest discover -s tests -p test_studio_operations.py -v
@@ -50,6 +50,7 @@ jobs:
       - run: python -m unittest discover -s tests -p test_studio_captions.py -v
       - run: python -m unittest discover -s tests -p test_studio_speech_cache.py -v
       - run: python -m unittest discover -s tests -p test_pdf_local_ocr.py -v
+      - run: python -m unittest discover -s tests -p test_pdf_annotation_export.py -v
   browser-signup:
     runs-on: ubuntu-latest
     timeout-minutes: 10
