@@ -30,11 +30,19 @@ class BrowserSignup(unittest.TestCase):
             try:
                 for width in (320,430,900):
                     page=browser.new_page(viewport={'width':width,'height':850})
-                    page.set_content(styles+'<main class="wrap"><section id="teacherProfile">'+teacher+'</section><section id="profile">'+student+'</section></main>')
+                    # Reproduce the real profile state when the notifications tab is selected.
+                    # Removing the hidden attribute alone does not override the inactive-pane CSS.
+                    page.set_content(styles+'<main class="wrap"><section id="teacherProfile">'+teacher+'</section><section id="profile" data-active-pane="notifications">'+student+'</section></main>')
                     page.evaluate("document.querySelector('#teacherQaPrefs').open=true;document.querySelector('#notificationCard').hidden=false")
+                    self.assertTrue(page.locator('#teacherQaPrefs').is_visible())
+                    self.assertTrue(page.locator('#notificationCard').is_visible())
+                    self.assertEqual(page.locator('#teacherQaPrefs .notice-channel-grid').count(),1)
+                    self.assertEqual(page.locator('#notificationCard .notice-channel-grid').count(),4)
                     for grid in page.locator('.notice-channel-grid').all():
+                        self.assertTrue(grid.is_visible())
                         self.assertTrue(grid.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
                         for label in grid.locator(':scope > label').all():
+                            self.assertTrue(label.is_visible())
                             self.assertGreaterEqual(label.bounding_box()['height'],40)
                             self.assertGreaterEqual(label.locator('input').bounding_box()['width'],16)
                             self.assertEqual(label.locator('.notice-channel-label').is_visible(),width<=600)
