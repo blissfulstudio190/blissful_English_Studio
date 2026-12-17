@@ -7,6 +7,8 @@ on:
       - 'frontend/**'
       - 'studio_*.py'
       - 'requirements.txt'
+      - 'pdf_local_ocr.py'
+      - 'tests/test_pdf_local_ocr.py'
       - 'tests/test_studio_structure.py'
       - 'tests/test_studio_operations.py'
       - 'tests/test_studio_accounting.py'
@@ -16,7 +18,7 @@ on:
       - '.github/workflows/launch-readiness.yml'
   push:
     branches: [main]
-    paths: ['app.py', 'static/index.html', 'frontend/**', 'studio_*.py', 'tests/test_studio_structure.py', 'tests/test_studio_operations.py', 'tests/test_studio_accounting.py', 'requirements.txt', 'tests/test_launch_readiness.py', 'tests/test_studio_captions.py', 'tests/test_browser_signup.py', '.github/workflows/launch-readiness.yml']
+    paths: ['app.py', 'static/index.html', 'frontend/**', 'studio_*.py', 'tests/test_studio_structure.py', 'tests/test_studio_operations.py', 'tests/test_studio_accounting.py', 'requirements.txt', 'pdf_local_ocr.py', 'tests/test_pdf_local_ocr.py', 'tests/test_launch_readiness.py', 'tests/test_studio_captions.py', 'tests/test_browser_signup.py', '.github/workflows/launch-readiness.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -35,13 +37,14 @@ jobs:
           python-version: '3.12'
           cache: pip
           cache-dependency-path: requirements.txt
-      - run: pip install Flask Pillow 'pypdfium2>=4.30,<6'
+      - run: pip install -c requirements.txt Flask Pillow pypdfium2 tesserocr tessdata.fast-eng
       - run: python -m py_compile app.py studio_page.py studio_security.py studio_markup.py studio_learning_rules.py studio_documents.py
       - run: python -m unittest discover -s tests -p test_studio_structure.py -v
       - run: python -m unittest discover -s tests -p test_studio_operations.py -v
       - run: python -m unittest discover -s tests -p test_studio_accounting.py -v
       - run: python -m unittest discover -s tests -p test_launch_readiness.py -v
       - run: python -m unittest discover -s tests -p test_studio_captions.py -v
+      - run: python -m unittest discover -s tests -p test_pdf_local_ocr.py -v
   browser-signup:
     runs-on: ubuntu-latest
     timeout-minutes: 10
