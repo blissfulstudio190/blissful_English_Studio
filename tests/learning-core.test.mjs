@@ -202,12 +202,16 @@ test('shared action icons preserve labels and skip existing and authored control
   const source = readFileSync(new URL('../frontend/js/workspace-ui.js', import.meta.url), 'utf8');
   const script = source.slice(source.indexOf('// Shared text + icon action vocabulary.'));
   const css = readFileSync(new URL('../frontend/styles/readability.html', import.meta.url), 'utf8');
-  const button = (text, options = {}) => ({
-    nodeType: 1, textContent: text, dataset: {},
-    matches: selector => !options.study || selector === 'button',
-    querySelector: () => options.svg ? {} : null,
-    closest: selector => selector === 'button' ? null : options.excluded ? {} : null,
-    removeAttribute(name) { if (name === 'data-action-icon') delete this.dataset.actionIcon; },
+  const button = (label, options = {}) => ({
+    nodeType: 1, isConnected: true, label, dataset: {}, reads: 0,
+    options,
+    get textContent(){this.reads++;return this.label},
+    matches(selector) {
+      return selector === 'button' || (selector.includes('data-study-icon') && !!this.options.study);
+    },
+    querySelector() {return this.options.svg ? {} : null},
+    closest(selector) {return selector === 'button' ? this : this.options.excluded ? {} : null},
+    removeAttribute(name) {if (name === 'data-action-icon') delete this.dataset.actionIcon},
   });
   const cases = [
     ['수업 예약하기','calendar'], ['통합 검색','search'], ['단어장 복습 · 0','vocab'],
@@ -219,10 +223,10 @@ test('shared action icons preserve labels and skip existing and authored control
   const controls = cases.map(([text]) => button(text));
   const excluded = [button('저장',{svg:true}),button('Reader',{study:true}),button('저장',{excluded:true})];
   const body = {nodeType:1,matches:()=>false,closest:()=>null,querySelectorAll:()=>[...controls,...excluded]};
-  let observer;
+  let observer, observedOptions;
   vm.runInNewContext(script, {
     document:{readyState:'complete',body},
-    MutationObserver: class { constructor(callback){observer=callback} observe(){} },
+    MutationObserver: class { constructor(callback){observer=callback} observe(_target, options){observedOptions=options} },
   });
   for (const [index,[text,icon]] of cases.entries()) {
     assert.equal(controls[index].dataset.actionIcon,icon,text);
@@ -233,4 +237,41 @@ test('shared action icons preserve labels and skip existing and authored control
   const added = button('오답노트 · 12');
   observer([{type:'childList',target:body,addedNodes:[added]}]);
   assert.equal(added.dataset.actionIcon,'mistakes');
+  assert.equal(added.reads,1);
+  // A single delivery can report both text and child-list changes for one
+  // button, including the same newly inserted node in more than one record.
+  added.label='오답노트 · 15';
+  observer([
+    {type:'characterData',target:{nodeType:3,parentElement:added}},
+    {type:'childList',target:added,addedNodes:[]},
+    {type:'childList',target:body,addedNodes:[added,added]},
+  ]);
+  assert.equal(added.reads,2);
+  assert.equal(added.dataset.actionIcon,'mistakes');
+  added.options.study=true;
+  observer([{type:'attributes',attributeName:'data-study-icon',target:added}]);
+  assert.equal(added.dataset.actionIcon,undefined);
+  assert.equal(added.reads,2); // Explicit Reader controls never need label classification.
+  added.options.study=false;
+  observer([{type:'attributes',attributeName:'data-study-icon',target:added}]);
+  assert.equal(added.dataset.actionIcon,'mistakes');
+  added.options.svg=true;
+  observer([{type:'childList',target:added,addedNodes:[]}]);
+  assert.equal(added.dataset.actionIcon,undefined);
+  added.options.svg=false;
+  observer([{type:'childList',target:added,addedNodes:[]}]);
+  assert.equal(added.dataset.actionIcon,'mistakes');
+  added.options.excluded=true;
+  const editor={nodeType:1,matches:()=>false,closest:()=>null,querySelectorAll:()=>[added]};
+  observer([{type:'attributes',attributeName:'contenteditable',target:editor}]);
+  assert.equal(added.dataset.actionIcon,undefined);
+  added.options.excluded=false;
+  observer([{type:'attributes',attributeName:'contenteditable',target:editor}]);
+  assert.equal(added.dataset.actionIcon,'mistakes');
+  added.isConnected=false;
+  added.label='삭제';
+  observer([{type:'childList',target:added,addedNodes:[]}]);
+  assert.equal(added.dataset.actionIcon,'mistakes');
+  assert.deepEqual(Array.from(observedOptions.attributeFilter),['data-study-icon','data-speech-action','data-icon','contenteditable']);
+  assert.ok(!observedOptions.attributeFilter.includes('data-action-icon'));
 });

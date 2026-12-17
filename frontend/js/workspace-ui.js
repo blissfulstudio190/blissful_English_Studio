@@ -36,20 +36,61 @@
   ['bell',/^(?:빈자리 알림 (?:신청|저장)|이 기기 연결|이 기기 휴대폰 알림 연결)$/i],
   ['report',/^(?:reports|overview|미리보기|수강후기)$/i],
  ];
- const selector='button:not([data-study-icon]):not(.speech-control-icon):not([data-speech-action])';
- function decorate(el){
-  if(!el.matches(selector)||el.querySelector('svg,img,i,[data-icon]')||el.closest('.rich-toolbar,.diary-rich-toolbar,#mobileNav,[contenteditable=true],.receipt-preview-body,.study-certificate')){el.removeAttribute('data-action-icon');return}
-  const text=el.textContent.trim().replace(/\s+/g,' ');
-  const icon=groups.find(([,pattern])=>pattern.test(text))?.[0];
-  if(icon){if(el.dataset.actionIcon!==icon)el.dataset.actionIcon=icon}else el.removeAttribute('data-action-icon');
+ const controlSelector='button';
+ const explicitIconSelector='[data-study-icon],.speech-control-icon,[data-speech-action]';
+ const existingIconSelector='svg,img,i,[data-icon]';
+ const protectedRegionSelector='.rich-toolbar,.diary-rich-toolbar,#mobileNav,[contenteditable]:not([contenteditable="false"]),.receipt-preview-body,.study-certificate';
+ const observedAttributes=['data-study-icon','data-speech-action','data-icon','contenteditable'];
+
+ function iconForLabel(label){
+  const text=label.trim().replace(/\s+/g,' ');
+  return groups.find(([,pattern])=>pattern.test(text))?.[0];
  }
- function scan(el){if(el.nodeType!==1)return;if(el.matches('button'))decorate(el);else for(const button of el.querySelectorAll(selector))decorate(button)}
- function start(){scan(document.body);new MutationObserver(records=>{
+ function mayDecorate(control){
+  return !control.matches(explicitIconSelector)
+   && !control.querySelector(existingIconSelector)
+   && !control.closest(protectedRegionSelector);
+ }
+ function decorate(control){
+  if(control.isConnected===false)return;
+  const icon=mayDecorate(control)?iconForLabel(control.textContent):undefined;
+  const previous=control.dataset.actionIcon;
+  if(icon===previous)return;
+  if(icon)control.dataset.actionIcon=icon;
+  else control.removeAttribute('data-action-icon');
+ }
+ function collectControls(element,controls){
+  if(element.nodeType!==1)return;
+  if(element.matches(controlSelector)){controls.add(element);return}
+  for(const control of element.querySelectorAll(controlSelector))controls.add(control);
+ }
+ function refreshControls(controls){
+  for(const control of controls)decorate(control);
+ }
+ function refreshChanges(records){
+  const controls=new Set();
   for(const record of records){
-   const button=(record.target.nodeType===1?record.target:record.target.parentElement)?.closest('button');
-   if(button)decorate(button);
-   else if(record.type==='childList')for(const node of record.addedNodes)scan(node);
+   const target=record.target.nodeType===1?record.target:record.target.parentElement;
+   const control=target?.closest(controlSelector);
+   if(control)controls.add(control);
+   if(record.type==='attributes'&&record.attributeName==='contenteditable'){
+    if(target)collectControls(target,controls);
+   }else if(!control&&record.type==='childList'){
+    for(const node of record.addedNodes)collectControls(node,controls);
+   }
   }
- }).observe(document.body,{subtree:true,childList:true,characterData:true})}
+  refreshControls(controls);
+ }
+ function start(){
+  const controls=new Set();
+  collectControls(document.body,controls);
+  refreshControls(controls);
+  // Limit attribute observation to ownership changes; never observe our own
+  // data-action-icon writes or frequent Reader class/aria/progress updates.
+  new MutationObserver(refreshChanges).observe(document.body,{
+   subtree:true,childList:true,characterData:true,
+   attributes:true,attributeFilter:observedAttributes,
+  });
+ }
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});else start();
 })();

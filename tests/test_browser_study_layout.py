@@ -186,6 +186,22 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.locator('#mistakes').evaluate("b=>b.textContent='오답노트 · 12'")
                 expect(page.locator('#mistakes')).to_have_attribute('data-action-icon','mistakes')
                 expect(page.locator('#mistakes')).to_have_accessible_name('오답노트 · 12')
+                # Late explicit study icons must supersede the shared icon and restore
+                # the ordinary label icon when the specialized control is removed.
+                search=page.locator('#search')
+                search.evaluate("b=>b.dataset.studyIcon='search'")
+                expect(search).not_to_have_attribute('data-action-icon','search')
+                search.evaluate("b=>delete b.dataset.studyIcon")
+                expect(search).to_have_attribute('data-action-icon','search')
+                search.evaluate("b=>b.append(document.createElementNS('http://www.w3.org/2000/svg','svg'))")
+                expect(search).not_to_have_attribute('data-action-icon','search')
+                search.evaluate("b=>b.querySelector('svg').remove()")
+                expect(search).to_have_attribute('data-action-icon','search')
+                search.evaluate("b=>b.parentElement.setAttribute('contenteditable','plaintext-only')")
+                expect(search).not_to_have_attribute('data-action-icon','search')
+                search.evaluate("b=>b.parentElement.removeAttribute('contenteditable')")
+                expect(search).to_have_attribute('data-action-icon','search')
+                expect(search).to_have_accessible_name('통합 검색')
             finally:
                 browser.close()
 
