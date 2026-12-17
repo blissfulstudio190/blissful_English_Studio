@@ -120,7 +120,7 @@ function journalCard({node, b, day, maxChars, initial, read, changed, active}) {
   if(recording){recording.abort();return}
   if(!output||!file||!active())return;
   const {state,pages,token}=output;
-  if(!confirm('카드 '+pages+'장 · '+pages*4+'초'+(state.style.track?' · 선택한 음악 포함':' · 무음')+'\n화면을 열어 두세요. 동영상으로 저장할까요?'))return;
+  if(!confirm('카드 '+pages+'장 · '+pages*4+'초'+(isAppleSong(state.style.track)?' · Apple Music 제외 (무음)':state.style.track?' · 선택한 음악 포함':' · 무음')+'\n화면을 열어 두세요. 동영상으로 저장할까요?'))return;
   const controller=new AbortController();recording=controller;
   music.pause();video.textContent='변환 취소';message.textContent='동영상 준비 중…';
   const valid=()=>active()&&generation===token&&!panel.hidden;

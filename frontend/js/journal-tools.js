@@ -87,7 +87,7 @@ async function journalVideo(state,pages,music,active,progress,signal){
   const ctx=movie.getContext('2d'),stream=movie.captureStream(24);
   streams.push(stream);
   const {track,start=0,length}=music.selection;
-  if(track){
+  if(track&&!isAppleSong(track)){
    context=new AudioContext();
    await context.resume();
    const response=await fetch('/static/journal/'+track+'.mp3',{signal});

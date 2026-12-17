@@ -66,11 +66,11 @@ Six instrumental loops under `static/journal/` were synthesized for Studio. Four
 
 The owner can set a mood and adjust the card alignment, crop, and zoom. Older rows leave these values empty. Favorites, recent track IDs, music volume, and saved design presets are local to this browser and account. Recommendations and archive summaries run locally. The comparison view renders a separate text diff, leaving the original editor markup intact.
 
-PNG and device sharing use the selected page. Video export records all pages locally at four seconds per page, optionally mixing the selected Studio loop. It requires canvas capture, MediaRecorder and Web Audio. Keep the page open until download. Browser support determines MP4 or WebM availability. No microphone input, live external music service or Favbread account is involved.
+PNG and device sharing use the selected page. Video export records all pages locally at four seconds per page, optionally mixing the selected Studio loop. It requires canvas capture, MediaRecorder and Web Audio. Keep the page open until download. Browser support determines MP4 or WebM availability. Apple Music references are excluded from exports. No microphone input or Favbread account is involved.
 
 ### Public feed music
 
-Listening starts with a user gesture and ends on mute, tab hiding, or leaving the feed. One audio element follows the visible post. Silent posts pause it. The browser requests only bundled tracks from Studio. No personal music uploads or third-party search requests are used.
+Listening starts with a user gesture and ends on mute, tab hiding, or leaving the feed. One audio element follows the visible post. Silent posts pause it. Studio serves the built-in clips. Apple songs use the official embedded player and require its play control. Leaving an Apple post removes the player. No personal music uploads are used.
 
 The four recordings below were published by Musopen. The Wikimedia Commons source pages identify the recordings as public domain. The compositions are also public domain. The local excerpts are normalized and faded out.
 
@@ -78,3 +78,9 @@ The four recordings below were published by Musopen. The Wikimedia Commons sourc
 - Antonio Vivaldi, The Four Seasons, The Modena Chamber Orchestra. [Spring I](https://commons.wikimedia.org/wiki/File:The_Modena_Chamber_Orchestra_-_Vivaldi%27s_Spring,_RV_269_-_I._Allegro.ogg) and [Winter II](https://commons.wikimedia.org/wiki/File:The_Modena_Chamber_Orchestra_-_Vivaldi%27s_Winter,_RV_297_-_II._Largo.ogg).
 
 To rebuild these tracks, run `python scripts/import-journal-music.py` with FFmpeg installed. It checks each recording against its reviewed SHA-256 digest and prints the corresponding waveform. Review the composition and the recording rights before adding any new music.
+
+### Apple Music discovery
+
+The picker shows current US and Korean charts, artwork, and artist or song search through Apple’s public chart feeds and iTunes Search API. Search uses the US song catalog because Korean iTunes Store search can return empty results. Availability and preview length depend on the provider and region. The Studio endpoint sends only the typed music query, chart region, or numeric song IDs. Album artwork and the player load directly from Apple. A bounded per-process cache holds results for 15 minutes. The Studio tab remains available during provider outages and throttling.
+
+Only a numeric song reference prefixed with `apple:` can be saved for Apple songs. The API rejects external URLs and clip offsets for these references. The official player handles preview and playback. No Apple audio is fetched by the Studio server, mixed into video, or played as an automatic background clip. New providers that allow automatic playback or video synchronization require separate rights and integration.

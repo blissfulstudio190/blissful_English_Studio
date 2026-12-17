@@ -1,4 +1,6 @@
-"""Owner-only card preferences. Card pixels and export choices stay on device."""
+"""Private design fields and validated, separately shareable song references."""
+
+from studio_journal_music import apple_song
 
 # Playable duration in whole seconds, excluding MP3 padding.
 TRACKS = {'spring': 45, 'winter': 45, 'variation1': 45, 'variation25': 45,
@@ -33,10 +35,12 @@ def valid_design(value):
 
 
 def valid_music(value):
-    if not isinstance(value, dict) or not isinstance(value.get('track'), str) or value['track'] not in TRACKS:
+    if not isinstance(value, dict) or not isinstance(value.get('track'), str):
         return False
     if value.keys() == {'track'}:
-        return True
+        return value['track'] in TRACKS or apple_song(value['track'])
+    if value['track'] not in TRACKS:
+        return False
     if value.keys() != {'track', 'start', 'length'}:
         return False
     start, length = value['start'], value['length']

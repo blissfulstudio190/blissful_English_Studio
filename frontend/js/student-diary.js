@@ -278,7 +278,7 @@
   visLabel.append(scopeOptions,visibilityNote,musicConsent,audience);
   function previewAudience(){
    audience.replaceChildren();
-   const track=journalTracks[card.music.selection.track];
+   const track=journalSong(card.music.selection.track);
    musicConsent.hidden=visibility.value!=='public'||!track;
    if(track)musicLabel.textContent='음악도 함께 공개 · '+track.title;
    if(visibility.value==='private'||!row)return;
@@ -708,6 +708,9 @@
  .journal-media-tools .tiny{flex-basis:100%;font-weight:400}
  .journal-media-tools button[aria-expanded=true]{background:#ede9f6;color:#493568;border-color:#9481b5}
  .journal-music .music-sheet{box-sizing:border-box;width:min(100%,460px);max-width:100%;max-height:90dvh;margin:auto;padding:16px;background:white;color:#252130;border:0;border-radius:22px;overflow:auto;overscroll-behavior:contain}
+ .journal-apple-player{width:100%;max-width:500px;margin:10px auto;text-align:center}
+ .journal-apple-player iframe{display:block;width:100%;border:0;border-radius:14px}
+ .journal-apple-player a{display:inline-block;padding:8px;color:#624886;font-size:14px}
  .music-sheet::backdrop{background:rgb(22 17 33 / .52)}
  .music-row,.music-pick,.music-lengths{display:flex;align-items:center;gap:10px}
  .music-sheet .music-heading{display:grid;grid-template-columns:64px 1fr 64px;align-items:center;margin-bottom:10px;text-align:center}
@@ -919,6 +922,7 @@
      heading.append(node('h3',item.topic_title||possessive+' Daily Beatitude'),node('p',possessive+' Daily Beatitude · '+dateLabel,'tiny'));
      const body=node('div','','diary-feed-body');renderIllustrated(body,item.corrected,item.image_url,item.image_position,'일기 사진');card.append(heading,body);addComments(card,item);feed.append(card);soundtrack.add(card,heading,item.music);
     }
+    soundtrack.resolve(data.items);
     if(!feed.children.length)feed.append(node('p',dateFilter.value?'선택한 날짜에 공유된 일기가 없어요.':'아직 공유된 일기가 없어요.','sub'));
     more.hidden=!data.has_more;pageNumber++;status.textContent='';
    }catch(err){if(token===communityEpoch&&identity===qaIdentity())status.textContent=err.message}

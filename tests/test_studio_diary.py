@@ -79,6 +79,33 @@ class DiaryTests(unittest.TestCase):
         self.assertEqual(self.get().json['items'][0], before)
         self.assertEqual(self.client.get('/api/diary/community').json['items'], [])
 
+    def test_apple_catalog_sanitizes_metadata_and_shares_only_a_song_reference(self):
+        import studio_journal_music as music
+        self.addCleanup(music._cache.clear)
+        self.addCleanup(music._calls.clear)
+        headers={'X-Test-Member':'alice'}
+        route='/api/diary/music'
+        self.assertEqual(self.client.get(route+'?q=Artist').status_code,403)
+        self.assertEqual(self.client.get(route+'?ids=https://example.org').status_code,400)
+        row=dict(kind='song',trackId=12345678,trackName='Song',artistName='Artist',
+                 previewUrl='https://example.org/audio',artworkUrl100='https://example.org/cover')
+        response=BytesIO(json.dumps({'results':[row, row]}).encode())
+        with patch('studio_journal_music.urlopen',return_value=response) as provider:
+            data=self.client.get(route+'?q=Artist',headers=headers).json
+            self.assertEqual(data['items'],[dict(track='apple:12345678',title='Song',artist='Artist',art='')])
+            self.client.get(route+'?q=Artist',headers=headers)
+            provider.assert_called_once()
+            self.assertTrue(provider.call_args.args[0].full_url.startswith('https://itunes.apple.com/search?'))
+        design=dict(layout='paper',font='serif',ratio='square',photo='fit',track='apple:12345678')
+        for invalid in (dict(design,track='apple:../track'),dict(design,start=0,length=5)):
+            self.assertEqual(self.post(action='save',original='Hello.',design=invalid).status_code,400)
+        row=self.post(action='save',original='Hello.',design=design).json['item']
+        self.assertEqual(row['design'],design)
+        clip={'track':design['track']}
+        self.assertEqual(self.post(action='publish',visibility='public',share_consent=True,
+                                   music=clip,updated=row['updated']).status_code,200)
+        self.assertEqual(self.client.get('/api/diary/community').json['items'][0]['music'],clip)
+
     def test_public_music_requires_current_clip_consent_and_never_exposes_design(self):
         clip = dict(track='winter', start=20, length=15)
         design = dict(layout='letter', font='serif', ratio='square', photo='fit', mood='happy', **clip)

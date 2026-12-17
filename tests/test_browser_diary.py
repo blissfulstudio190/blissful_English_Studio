@@ -1148,6 +1148,7 @@ class BrowserDiary(unittest.TestCase):
                     window.fetch=async(url,opts={})=>{
                       const d=opts.body?JSON.parse(opts.body):null;
                       requests.push(d);
+                      if(url.includes('/api/diary/music?'))return {ok:true,json:async()=>({items:url.includes('Vivaldi')?[]:[{title:'Pop Test',artist:'Demo',track:'apple:12345678'}]})};
                       if(url.includes('/api/student/diary/recordings'))return {ok:true,json:async()=>({items:[]})};
                       if(url.includes('/api/student/diary/topic'))return {ok:true,json:async()=>({topic:{day:'2026-12-15',source:'teacher',topic:'What made you smile today?',hint:'오늘 미소 지은 일',example:'I met a friend today.'}})};
                       let item=d&&items.find(x=>x.entry_id===(d.entry_id||d.day));
@@ -1304,13 +1305,19 @@ class BrowserDiary(unittest.TestCase):
                 sheet=page.get_by_role('dialog',name='음악 선택')
                 expect(sheet).to_be_visible()
                 expect(sheet.locator('input[type=file]')).to_have_count(0)
+                page.route('https://embed.music.apple.com/**',lambda route:route.fulfill(body='<p>Player</p>',content_type='text/html'))
+                sheet.get_by_role('button',name='Pop Test 선택').click()
+                expect(sheet.locator('iframe')).to_have_attribute('src','https://embed.music.apple.com/us/song/12345678')
+                expect(sheet.get_by_label('음악 시작 지점')).to_be_hidden()
+                sheet.get_by_role('button',name='‹ 곡 목록').click()
+                expect(sheet.locator('iframe')).to_have_count(0)
                 sheet.get_by_role('searchbox').fill('Vivaldi')
                 expect(sheet.locator('.journal-track:visible')).to_have_count(2)
                 sheet.get_by_role('button',name='Winter · Largo 선택').click()
                 expect(sheet.get_by_role('searchbox')).to_be_hidden()
                 sheet.get_by_role('button',name='‹ 곡 목록').click()
                 expect(sheet.get_by_role('searchbox')).to_have_value('Vivaldi')
-                sheet.get_by_role('searchbox').fill('')
+                sheet.get_by_role('button',name='Studio',exact=True).click()
                 sheet.get_by_role('button',name='Morning Light 즐겨찾기').click()
                 sheet.get_by_role('button',name='즐겨찾기',exact=True).click()
                 expect(sheet.locator('.journal-track:visible')).to_have_count(1)

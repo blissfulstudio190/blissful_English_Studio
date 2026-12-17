@@ -13,6 +13,7 @@ from urllib.request import Request, urlopen
 from urllib.error import HTTPError
 
 from flask import jsonify, request, Response
+from studio_journal_music import register_music_catalog
 from studio_diary_design import valid_design, store_design, unpack_design, valid_music, music_clip
 from studio_markup import RichCleaner
 from studio_diary_schema import ensure_diary_schema as schema
@@ -100,6 +101,8 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
         r = jsonify(**data)
         r.headers['Cache-Control'] = 'private, no-store'
         return r, status
+
+    register_music_catalog(app, diary_owner, reply)
 
     def remember_correction(c, owner, day, original, corrected, feedback):
         if not corrected:
