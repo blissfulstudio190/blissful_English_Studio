@@ -73,9 +73,12 @@ def register_notification_routes(app, *, db, auth, student, review_request, erro
         return dict(emailConfigured=email_configured, emailReady=bool(email_configured and notification_ready()),
                     pushReady=push_ready(), devices=devices)
 
+    def teacher_session_required():
+        return jsonify(error='선생님 로그인 후 이용해 주세요.', code='teacher_session_required'), 403
+
     @app.route('/api/admin/question-notifications',methods=['GET','POST'])
     def teacher_question_notifications():
-        if not auth(): return error('선생님 로그인 후 이용해 주세요.',403)
+        if not auth(): return teacher_session_required()
         with db() as c:
             if request.method=='POST':
                 x = body()
@@ -102,7 +105,7 @@ def register_notification_routes(app, *, db, auth, student, review_request, erro
 
     @app.post('/api/admin/question-push')
     def teacher_question_push():
-        if not auth(): return error('선생님 로그인 후 이용해 주세요.',403)
+        if not auth(): return teacher_session_required()
         x=body(); endpoint=x.get('endpoint')
         with db() as c:
             if x.get('disconnect') is True:

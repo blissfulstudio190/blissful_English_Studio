@@ -12,7 +12,40 @@ async function qaRequest(path,data){
  return {note,student_name:teacher?teacherStudentName(owner,localStudents()):owner.name,messages:thread};
 }
 const teacherNoticeKinds=["signup", "booking", "purchase", "refund", "cancellation", "question", "contact", "review", "direct_message", "system_error"];const teacherNoticeKeys=teacherNoticeKinds.flatMap(k=>['email','push','web'].map(c=>k+'_'+c));const teacherQaDemoKey='blissful-teacher-question-preferences';let teacherQaDemo={email:false,push:false,devices:0,emailConfigured:true,emailReady:true,pushReady:true};
-async function teacherQaApi(path,data){if(qaIdentity()!=='teacher')throw Error('선생님 로그인 후 이용해 주세요.');if(!local)return api('admin/'+path,data);try{Object.assign(teacherQaDemo,JSON.parse(localStorage.getItem(teacherQaDemoKey)||'{}'))}catch{}if(path==='question-notifications'&&data)Object.assign(teacherQaDemo,data);if(path==='question-push')teacherQaDemo.devices=data.disconnect?0:1;try{localStorage.setItem(teacherQaDemoKey,JSON.stringify(teacherQaDemo))}catch{}return {...teacherQaDemo}}
+function teacherSessionRefused(error) {
+ return error.httpStatus === 403 && (error.response?.code === 'teacher_session_required' ||
+  ['Teacher sign-in required.', '선생님 로그인 후 이용해 주세요.'].includes(error.message));
+}
+async function teacherQaApi(path, data) {
+ if (qaIdentity() !== 'teacher') throw Error('선생님 로그인 후 이용해 주세요.');
+ if (local) {
+  try { Object.assign(teacherQaDemo, JSON.parse(localStorage.getItem(teacherQaDemoKey) || '{}')); } catch {}
+  if (path === 'question-notifications' && data) Object.assign(teacherQaDemo, data);
+  if (path === 'question-push') teacherQaDemo.devices = data.disconnect ? 0 : 1;
+  try { localStorage.setItem(teacherQaDemoKey, JSON.stringify(teacherQaDemo)); } catch {}
+  return {...teacherQaDemo};
+ }
+ const id = teacherQaRequest;
+ const endpoint = 'admin/' + path;
+ try {
+  return await api(endpoint, data);
+ } catch (error) {
+  if (!teacherSessionRefused(error) || !currentTeacherQaRequest(id)) throw error;
+ }
+ const me = await api('student/me');
+ if (!currentTeacherQaRequest(id)) return;
+ if (me?.teacher === false && Object.hasOwn(me, 'student')) {
+  throw Object.assign(Error('이 브라우저에서 다시 로그인한 뒤 알림 설정을 열어 주세요.'), {teacherSessionMissing:true});
+ }
+ if (me?.teacher !== true || me.student !== null) throw Error('로그인 상태를 확인하지 못했습니다. 다시 시도해 주세요.');
+ // Both endpoints reject a missing teacher session before reading or changing any settings.
+ try {
+  return await api(endpoint, data);
+ } catch (error) {
+  if (teacherSessionRefused(error)) throw Error('선생님 로그인은 확인했습니다. 알림 설정을 잠시 후 다시 시도해 주세요.');
+  throw error;
+ }
+}
 // Keep delivery readiness independent from saved channel preferences.
 function paintTeacherQaAvailability(d){
  const count=Number(d.devices)||0;
@@ -26,42 +59,80 @@ function paintTeacherQaPrefs(d){
  for(const key of teacherNoticeKeys)f.elements[key].checked=d.preferences?.[key]??(key==='question_email'?!!d.email:key==='question_push'?!!d.push:key.endsWith('_web'));
  paintTeacherQaAvailability(d);
 }
-async function loadTeacherQaPrefs(){try{const d=await teacherQaApi('question-notifications');if(qaIdentity()==='teacher')paintTeacherQaPrefs(d)}catch(e){if(qaIdentity()==='teacher')$('#teacherQaStatus').textContent=e.message}}
-$('#teacherQaPrefsForm').onsubmit=async e=>{
- e.preventDefault();const f=e.target,b=$('#teacherQaSave'),status=$('#teacherQaStatus');b.disabled=true;
- try{const d=await teacherQaApi('question-notifications',{preferences:Object.fromEntries(teacherNoticeKeys.map(key=>[key,f.elements[key].checked]))});if(qaIdentity()==='teacher'){paintTeacherQaPrefs(d);status.textContent='알림 설정을 저장했습니다.'}}
- catch(e){if(qaIdentity()==='teacher')status.textContent=e.message}finally{b.disabled=false}
-};
-async function changeTeacherPush(connect, button) {
- if (qaIdentity() !== 'teacher') return;
- const status = $('#teacherQaStatus');
- button.disabled = true;
- status.textContent = '';
+let teacherQaRequest = 0;
+function resetTeacherQaPanel() {
+ ++teacherQaRequest;
+ $('#teacherQaPrefsForm').reset();
+ $('#teacherQaRetry').hidden = true;
+ $('#teacherQaControls').disabled = true;
+ $('#teacherQaLogin').hidden = true;
+ $('#teacherQaDevice').textContent = '';
+ $('#teacherQaStatus').textContent = '';
+}
+function currentTeacherQaRequest(id) {
+ return id === teacherQaRequest && qaIdentity() === 'teacher';
+}
+async function runTeacherQaRequest(action, reading = false) {
+ const controls = $('#teacherQaControls');
+ if (qaIdentity() !== 'teacher' || (!reading && controls.disabled)) return;
+ const id = ++teacherQaRequest;
+ const current = () => currentTeacherQaRequest(id);
+ controls.disabled = true;
+ $('#teacherQaLogin').hidden = true;
+ $('#teacherQaRetry').hidden = true;
+ $('#teacherQaStatus').textContent = '';
  try {
+  const message = await action(current);
+  if (!current()) return;
+  controls.disabled = false;
+  $('#teacherQaStatus').textContent = message;
+ } catch (error) {
+  if (!current()) return;
+  const loginRequired = error.teacherSessionMissing === true;
+  controls.disabled = reading || loginRequired;
+  if (controls.disabled) $('#teacherQaDevice').textContent = '';
+  $('#teacherQaLogin').hidden = !loginRequired;
+  $('#teacherQaRetry').hidden = !reading || loginRequired;
+  $('#teacherQaStatus').textContent = error.message;
+ }
+}
+function loadTeacherQaPrefs() {
+ return runTeacherQaRequest(async current => {
+  const data = await teacherQaApi('question-notifications');
+  if (current()) paintTeacherQaPrefs(data);
+  return '';
+ }, true);
+}
+$('#teacherQaRetry').onclick = loadTeacherQaPrefs;
+$('#teacherQaPrefsForm').onsubmit = event => {
+ event.preventDefault();
+ return runTeacherQaRequest(async current => {
+  const preferences = Object.fromEntries(teacherNoticeKeys.map(key => [key, event.target.elements[key].checked]));
+  const data = await teacherQaApi('question-notifications', {preferences});
+  if (current()) paintTeacherQaPrefs(data);
+  return '알림 설정을 저장했습니다.';
+ });
+};
+function changeTeacherPush(connect) {
+ return runTeacherQaRequest(async current => {
   let payload = connect ? {} : {disconnect:true};
   if (!local) {
    const sub = connect ? await connectBrowserPush(config) : await browserPushSubscription();
-   if (qaIdentity() !== 'teacher') return;
+   if (!current()) return;
    if (!sub) throw Error('이 브라우저에 연결된 휴대폰 알림이 없습니다.');
    payload = connect ? sub.toJSON() : {disconnect:true, endpoint:sub.endpoint};
   }
   const device = await teacherQaApi('question-push', payload);
-  if (qaIdentity() !== 'teacher') return;
+  if (!current()) return;
   // Older servers return only ok during rollout.
   const delivery = device?.devices == null ? await teacherQaApi('question-notifications') : device;
-  if (qaIdentity() !== 'teacher') return;
-  paintTeacherQaAvailability(delivery);
-  status.textContent = connect
-   ? (local ? '데모 연결 완료. 실제 알림은 발송되지 않습니다.' : '기기 연결 완료. 원하는 휴대폰 알림을 선택하고 저장해 주세요.')
-   : '이 기기의 선생님 알림 연결을 해제했습니다.';
- } catch (error) {
-  if (qaIdentity() === 'teacher') status.textContent = error.message;
- } finally {
-  button.disabled = false;
- }
+  if (current()) paintTeacherQaAvailability(delivery);
+  if (!connect) return '이 기기의 선생님 알림 연결을 해제했습니다.';
+  return local ? '데모 연결 완료. 실제 알림은 발송되지 않습니다.' : '기기 연결 완료. 원하는 휴대폰 알림을 선택하고 저장해 주세요.';
+ });
 }
-$('#teacherQaConnect').onclick = e => changeTeacherPush(true, e.currentTarget);
-$('#teacherQaDisconnect').onclick = e => changeTeacherPush(false, e.currentTarget);
+$('#teacherQaConnect').onclick = () => changeTeacherPush(true);
+$('#teacherQaDisconnect').onclick = () => changeTeacherPush(false);
 function openTeacherMessageLink(){if(qaIdentity()==='teacher'&&new URLSearchParams(location.search).get('messages')==='1'){history.replaceState({},'',location.pathname);openQuestionInbox()}}
 function qaTimestamp(t){return new Date(Number(t)*1000).toLocaleString('en-US',{month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit',timeZone:'Asia/Seoul'})}
 function syncQuestionNav(){const teacher=qaIdentity()==='teacher',nav=$('#teacherMessagesNav');$('#teacherReaderNav').hidden=!teacher;$('#teacherReaderNav').classList.toggle('hidden',!teacher);window.teacherReader?.syncIdentity();$('#teacherProfileNav').hidden=!teacher;$('#teacherProfileNav').classList.toggle('hidden',!teacher);nav.hidden=!teacher;nav.classList.toggle('hidden',!teacher);if(qaRole!==qaIdentity()){clearTeacherMessages();qaRole=qaIdentity();qaEpoch++;qaNoteId=null;qaMode='';$('#qaMessages').replaceChildren();$('#qaNoteContent').replaceChildren();$('#qaAttachment').replaceChildren();$('#qaInboxList').replaceChildren();$('#qaForm').reset();if($('#noteQuestionDialog').open)$('#noteQuestionDialog').close()}if(teacher)refreshQuestionBadge();else $('#teacherMessageBadge').hidden=true;syncSiteNotices()}

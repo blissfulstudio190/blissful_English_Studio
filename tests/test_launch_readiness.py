@@ -265,7 +265,9 @@ class LaunchReadiness(unittest.TestCase):
     def test_teacher_notification_preferences_keep_opt_in_channels_independent(self):
         teacher,student=self.teacher(),self.member()
         path='/api/admin/question-notifications'
-        self.assertEqual(student.get(path).status_code,403)
+        denied=student.get(path)
+        self.assertEqual(denied.status_code,403)
+        self.assertEqual(denied.json['code'],'teacher_session_required')
         initial=teacher.get(path).get_json()['preferences']
         self.assertEqual(set(initial),set(self.studio.TEACHER_PREF_KEYS))
         updated=dict(initial,purchase_email=True,purchase_push=True,purchase_web=False)
@@ -295,7 +297,9 @@ class LaunchReadiness(unittest.TestCase):
         payload=lambda endpoint: {'endpoint':endpoint,'keys':keys}
         try:
             with patch.object(s,'push_ready',return_value=True),patch.object(s,'throttled',return_value=False):
-                self.assertEqual(self.post(member,teacher_path,payload(second)).status_code,403)
+                denied=self.post(member,teacher_path,payload(second))
+                self.assertEqual(denied.status_code,403)
+                self.assertEqual(denied.json['code'],'teacher_session_required')
                 self.assertEqual(self.post(teacher,member_path,payload(first)).status_code,403)
                 self.assertEqual(self.post(member,member_path,payload(first)).status_code,200)
                 self.assertEqual(self.post(teacher,teacher_path,payload(second)).status_code,200)
@@ -933,6 +937,9 @@ class LaunchReadiness(unittest.TestCase):
         with member.session_transaction() as sess:
             sess.update(remember_token=token,remember_until=int(time.time())+3600,remember_duration=s.REMEMBER_SECONDS)
             sess.permanent=True
+        background=member.get('/api/student/me')
+        self.assertEqual(background.json['student']['id'],'student_a')
+        self.assertNotIn('Set-Cookie',background.headers)
         with patch.object(s,'throttled',return_value=False):
             bad=self.post(member,'/api/admin/login',{'password':'wrong','switch_student':True})
             self.assertEqual(bad.status_code,401)

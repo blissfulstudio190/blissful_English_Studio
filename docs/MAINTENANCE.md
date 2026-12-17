@@ -30,6 +30,14 @@ Goal: operate the existing tutoring website safely with the smallest necessary m
 - Test settings, endpoint validation, device ownership, dismissal without deleting the source record, and the 320/430/900px preference panels before merging. Browser permission and service worker behavior are verified with stubs; real delivery still requires a separate configured-device check.
 - Use the existing Render notification cron, not a duplicate schedule. Verify matching server and cron credentials privately; delivery readiness and browser capability are distinct from saved preferences.
 
+### Teacher login prompts in notification settings
+
+The notification routes return HTTP 403 with `code=teacher_session_required` before reading or changing settings when the teacher session is absent. The settings panel checks the current role through `/api/student/me` after this specific refusal. A confirmed teacher gets one retry with the original payload. A confirmed guest or student gets a sign-in link. A failed settings read clears the displayed device count. The browser regression covers each case, including an older response arriving after a successful read. Normal settings and device actions still take one API request each.
+
+A remembered student login has a fixed expiry. Flask previously returned a replacement cookie on every background read, allowing a late student response to overwrite a newer teacher login. Ten authenticated reads with the same disposable remembered session produced ten replacement cookies at `4aea6c7` and zero after this change. The role-switch regression also checks token revocation and the teacher session after sign-in. Real phone delivery still needs verification on a configured device after an approved release.
+
+With the same Python 3.12 and Radon 6.0.1 method, the repository mean MI moved from 46.486207 to 46.553595. The sessions module moved from 48.32 to 50.78 and the notification routes module from 36.89 to 36.73. The original repository floor is 46.201737 (rounded).
+
 ## Snapshot and restore verification
 
 The CLI, daily schedule and teacher download share the read-only SQLite snapshot implementation in `backup.py`. A scheduled snapshot has a 20-second budget and the CLI has 60 seconds. Both check free space, include committed WAL pages, verify the standalone database, and sync it before publication. Publication needs hard-link support in the private backup directory. A filename collision preserves the existing snapshot. The weekly drill still operates on a disposable copy. To roll back the implementation, revert this change and restart the service. Existing backup names and files need no conversion.

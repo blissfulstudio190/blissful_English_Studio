@@ -54,7 +54,7 @@ class BrowserSignup(unittest.TestCase):
                             self.assertEqual(label.locator('.notice-channel-label').is_visible(),width<=600)
                     if width==320:
                         page.add_script_tag(content=harness+shared+runtime)
-                        page.evaluate('paintTeacherQaPrefs(state)')
+                        page.evaluate('loadTeacherQaPrefs()')
                         self.assertIn('이메일 수신 주소가 설정되지 않았습니다.',page.locator('#teacherQaDevice').inner_text())
                         self.assertIn('휴대폰 알림 발송 설정이 필요합니다.',page.locator('#teacherQaDevice').inner_text())
                         page.locator('#teacherQaConnect').click()
@@ -78,6 +78,93 @@ class BrowserSignup(unittest.TestCase):
                         self.assertFalse(page.locator('[name=purchase_email]').is_checked())
                         self.assertEqual(page.evaluate('calls'), ['admin/question-push', 'admin/question-push'])
                     page.close()
+            finally:
+                browser.close()
+
+    def test_teacher_notification_session_recovery(self):
+        import re
+        from studio_page import ROOT, load_studio_page
+        panel = re.search(r'<details id="teacherQaPrefs"[\s\S]*?</details>', load_studio_page()).group()
+        js = (ROOT / 'frontend/js/messages-and-startup.js').read_text(encoding='utf-8')
+        js = js[js.index('const teacherNoticeKinds='):js.index('function openTeacherMessageLink()')]
+        harness = """
+        const $ = s => document.querySelector(s);
+        const local = false, qaIdentity = () => 'teacher';
+        const prefs = 'admin/question-notifications', me = 'student/me', calls = [];
+        const state = {devices:2, pushReady:false, preferences:{}};
+        let failures = 0, role = 'teacher', unrelated = false;
+        async function api(path, data) {
+          calls.push(path);
+          if (path === me) {
+            if (role === 'offline') throw Error('연결 오류');
+            return {teacher:role === 'teacher', student:role === 'student' ? {id:'fixture'} : null};
+          }
+          if (path !== prefs) throw Error('Unexpected request');
+          if (failures-- > 0) {
+            const error = Error(unrelated ? 'Invalid request.' : 'Teacher sign-in required.');
+            error.httpStatus = 403;
+            throw error;
+          }
+          if (data) state.preferences = data.preferences;
+          return state;
+        }
+        """
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(headless=True, args=['--no-sandbox'])
+            try:
+                page = browser.new_page()
+                page.set_content(panel)
+                page.locator('summary').click()
+                page.add_script_tag(content=harness + js)
+                status, login = page.locator('#teacherQaStatus'), page.locator('#teacherQaLogin')
+                device, save = page.locator('#teacherQaDevice'), page.locator('#teacherQaSave')
+                retry = page.locator('#teacherQaRetry')
+                prefs, me = 'admin/question-notifications', 'student/me'
+                page.evaluate('failures=1; loadTeacherQaPrefs()')
+                self.assertEqual(page.evaluate('calls'), [prefs, me, prefs])
+                self.assertEqual(status.inner_text(), '')
+                self.assertFalse(login.is_visible())
+                self.assertIn('2개', device.inner_text())
+                page.locator('[name=question_push]').check()
+                page.evaluate('calls.length=0; failures=1')
+                save.click()
+                self.assertTrue(page.evaluate('state.preferences.question_push'))
+                self.assertEqual(page.evaluate('calls'), [prefs, me, prefs])
+                self.assertFalse(login.is_visible())
+
+                for role in ('guest', 'student', 'offline', 'teacher'):
+                    page.evaluate("r=>{role=r; failures=2; calls.length=0; return loadTeacherQaPrefs()}", role)
+                    expired = role in ('guest', 'student')
+                    self.assertEqual(login.is_visible(), expired)
+                    self.assertEqual(retry.is_visible(), not expired)
+                    self.assertTrue(save.is_disabled())
+                    self.assertEqual(device.inner_text(), '')
+                    self.assertEqual(page.evaluate('calls'), [prefs, me, prefs] if role == 'teacher' else [prefs, me])
+                self.assertEqual(login.get_attribute('href'), '/admin-login')
+                page.evaluate("unrelated=true; failures=1; calls.length=0")
+                retry.click()
+                self.assertEqual(page.evaluate('calls'), [prefs])
+                self.assertFalse(login.is_visible())
+                self.assertEqual(status.inner_text(), 'Invalid request.')
+                retry.click()
+                self.assertEqual(status.inner_text(), '')
+                self.assertTrue(save.is_enabled())
+                self.assertIn('2개', device.inner_text())
+
+                # A denied read completing after a newer successful read cannot replace it.
+                page.evaluate("""async () => {
+                  const normal = api;
+                  let rejectFirst;
+                  api = () => new Promise((_, reject) => {rejectFirst=reject});
+                  const earlier = loadTeacherQaPrefs();
+                  api = normal;
+                  await loadTeacherQaPrefs();
+                  rejectFirst(Object.assign(Error('Teacher sign-in required.'), {httpStatus:403}));
+                  await earlier;
+                }""")
+                self.assertEqual(status.inner_text(), '')
+                self.assertTrue(save.is_enabled())
+                self.assertFalse(login.is_visible())
             finally:
                 browser.close()
 
