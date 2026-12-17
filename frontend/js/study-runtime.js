@@ -31,6 +31,8 @@ function makeStudyMini(source){
  const reset=button('↺','secondary reader-reset-position',()=>{position.reset();miniPosition=null});reset.setAttribute('aria-label','재생 컨트롤 위치 초기화');
  const close=button('×','secondary reader-unpin',()=>closeStudyDock(source));close.setAttribute('aria-label','재생 컨트롤 고정 해제');close.title='미니 컨트롤 닫기';
  header.append(handle,title,mode,reset,close);const actions=make('div','learning-actions mini-transport'),settings=make('div','mini-settings'),progress=make('div','mini-progress');mini.append(header,actions,settings,progress);
+ const settingsToggle=button('⚙','secondary mini-settings-toggle',()=>{settings.hidden=!settings.hidden;settingsToggle.setAttribute('aria-expanded',String(!settings.hidden));position.reclamp()});
+ settingsToggle.setAttribute('aria-label','플로팅 플레이어 설정');settingsToggle.setAttribute('aria-expanded','false');settings.hidden=true;header.insertBefore(settingsToggle,reset);
  const pairs=[];
  function proxy(el,host){
   const copy=el.cloneNode(true);for(const node of [copy,...copy.querySelectorAll('[id]')])node.removeAttribute('id');copy.removeAttribute('name');copy.removeAttribute('form');copy.removeAttribute('autofocus');copy.removeAttribute('aria-controls');
@@ -46,9 +48,11 @@ function makeStudyMini(source){
  if(speed){const label=make('label','','속도');settings.append(label);proxy(speed,label)}
  const voice=source.querySelector('select[aria-label="영어 음성"],select[aria-label="음성"]');if(voice){const label=make('label','','음성');settings.append(label);proxy(voice,label)}
  for(const skip of source.querySelectorAll('.diary-seek button'))proxy(skip,actions);
+ const returnPosition=source.querySelector('.reader-return-position');if(returnPosition)proxy(returnPosition,settings);
  const seek=source.querySelector('.diary-seek input,.reader-progress input');
  if(seek)proxy(seek,progress);
  const clock=source.querySelector('.diary-seek span,.reader-progress span'),time=make('span','mini-clock');if(clock)progress.append(time);
+ settingsToggle.hidden=!settings.childElementCount;
  const audio=source.querySelector('audio');let audioButton=null;
  if(audio){audioButton=button('녹음 듣기','secondary',()=>{if(audio.paused){const p=audio.play();p?.catch(()=>{})}else audio.pause();sync()});actions.append(audioButton)}
  function sync(){
@@ -67,7 +71,7 @@ function makeStudyMini(source){
  if(miniPosition)position.move(miniPosition.left,miniPosition.top);
  sync();miniTimer=setInterval(sync,120);return mini;
 }
-window.addEventListener('resize',()=>{if(floatingMini)playbackDockPositions.get(floatingMini)?.reclamp()});
+window.addEventListener('resize',()=>{if(floatingMini)playbackDockPositions.get(floatingMini)?.reclamp();queueStudyDockRefresh()});
 function undockReader(dock=floatingReader){if(!dock||floatingReader!==dock)return;clearInterval(miniTimer);miniTimer=null;floatingMini?.remove();floatingMini=null;floatingReader=null;}
 function syncStudyDockOwner(){
  const identity=qaIdentity();if(identity===studyDockOwner)return;
@@ -98,7 +102,10 @@ function refreshStudyDock(){
  for(const candidate of candidates){
   const toggle=candidate.querySelector('.study-dock-toggle');if(!toggle)continue;
   const on=floatingReader===candidate&&!studyDockSuppressed,label=on?'플로팅 플레이어 끄기':'플로팅 플레이어 켜기';
-  if(toggle.textContent!==label)toggle.textContent=label;
+  const compact=candidate.classList.contains('document-reader-dock')&&matchMedia('(max-width:760px)').matches;
+  const displayLabel=compact?(on?'플로팅 끄기':'플로팅 켜기'):label;
+  if(toggle.textContent!==displayLabel)toggle.textContent=displayLabel;
+  if(toggle.getAttribute('aria-label')!==label)toggle.setAttribute('aria-label',label);
   if(toggle.getAttribute('aria-pressed')!==String(on))toggle.setAttribute('aria-pressed',String(on));
  }
  refreshStudyDockChooser(candidates);
