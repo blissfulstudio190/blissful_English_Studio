@@ -104,6 +104,9 @@ def main():
     starting_main = 47.866346651076036  # 48dd032c71620647cfbda237721aef58a9c95b5f
     if mean(current.values()) < starting_main:
         raise SystemExit('The repository mean MI fell below the 48dd032 unrounded mean.')
+    phase_one = 47.87253848296732  # PR 328 first refactor checkpoint
+    if mean(current.values()) < phase_one:
+        raise SystemExit('The repository mean MI fell below the phase-one refactor.')
     # The app.py monolith is the only existing exception. Do not allow other
     # production modules to regress below Radon's A-grade boundary.
     low_modules = sorted(name for name, score in current.items() if name != 'app.py' and score < 20)

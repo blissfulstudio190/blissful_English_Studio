@@ -66,6 +66,71 @@ longer-term 65 mean and app.py MI >= 20 are not achieved; next concentrate on
 remaining high-complexity account/message/payment routes, with explicit domain
 dependencies and small reversible increments.
 
+## Second domain-maintenance increment (PR 328 follow-up)
+
+Comparison: first PR 328 head `ace581fd2538ea1f3bf746a510c4a8e41c19a46d`.
+Same unweighted production-root-module MI measurement, Python 3.12 / Radon 6.0.1.
+
+| Metric | First increment | Second increment |
+| --- | ---: | ---: |
+| Mean MI | 47.872538 | 48.283579 |
+| Production modules | 72 | 77 |
+| Modules at MI >= 20 | 71 | 76 |
+| Private diary MI | 23.07 | 28.52 |
+| Lesson notes MI | 25.52 | 27.19 |
+| Speech cache MI | 31.81 | 32.84 |
+| app.py MI | 0.00 | 0.00 |
+| app.py physical lines | 6105 | 6002 |
+| app.py functions with CC > 20 | 33 | 29 |
+| app.py maximum function CC | 46 | 37 |
+
+| Hotspot | Before CC | After CC |
+| --- | ---: | ---: |
+| Teacher diary topic | 38 | 9 |
+| Direct messages | 37 | 20 |
+| Lesson note conversation | 38 | 19 |
+| TTS endpoint | 29 | 20 |
+| Customer contact | 46 | 16 |
+| Speech cache read | 10 | 5 |
+| Speech cache prune | 9 | 6 |
+
+- Diary topic drafts, approved topics and recommendation requests now have a
+  distinct responsibility. The admin read uses two joined metadata queries, not
+  separate image existence and position queries; private draft photos remain
+  teacher-only until approval. The correction store keeps existing owner-scoped
+  correction reuse and combines personal/shared/failed daily usage reads.
+- Lesson-note questions and direct messages reuse role-aware read-receipt
+  logic and the note-specific/owner-specific query boundary; the teacher's
+  message directory aggregates unread counts in SQL without reading every
+  message body per student.
+- Speech-cache hit paths do not scan the cache directory; misses prune when
+  inserting an audio entry, and the authenticated scheduled backup retains its
+  pruning step. Cached entries still have a 30-day TTL, owner/voice-specific
+  HMAC keys, size bounds, private storage and the existing non-blocking lock.
+  Directory scanning uses one file metadata read per candidate, ignores
+  symlinks, and handles concurrent file withdrawal. No provider, quota, voice,
+  fallback or playback behavior was changed. Voice validation, safe SSML and
+  WAV validation have a dedicated module; the unreferenced old untimed HTTP
+  TTS implementation was removed after checking callers.
+- Customer inquiry list reads use a database limit; individual lookups and reply
+  updates query by ID and type instead of reading all private inquiries. Email
+  delivery remains outside the write transaction and retains the same policy.
+
+Verification: all 19 non-browser Python test suites (289 tests) passed in
+separate disposable-data processes; the 13 Node learning contracts, existing
+analytics regression (via structure suite), and all frontend JS syntax checks
+passed. New cases cover topic draft photo scope and query count, note read
+receipt scope, cache hit scan count, corrupt/empty cache and symlinks, and
+speech settings/SSML/WAV/character units. All 196 URL rules/methods/endpoint
+names still match the original app. No real provider calls or production data.
+Local browser runtime remains unavailable; CI browser checks are required.
+
+The prior unrounded mean is now a fixed non-regression floor. These actual
+improvements do not achieve overall MI 65 or app.py MI 20; the monolith still
+requires incremental domain-focused extraction. Next high-complexity targets
+are operational health diagnostics, private student account linking, payment
+success, and review gifts; do not alter financial/identity rules just for MI.
+
 ## Earlier checkpoint
 
 Reference `085d2f1cb62a9e0409960f8cf256add528f9d08f`

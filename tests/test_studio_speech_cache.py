@@ -34,5 +34,23 @@ class SpeechCacheTests(unittest.TestCase):
                 cache.prune()
                 self.assertFalse(key.exists())
 
+    def test_corrupt_entries_and_symlinks_do_not_escape_cache(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cache=SpeechCache(Path(tmp)/'synthetic.sqlite3','test-secret')
+            key=cache.path('student-a','Hello',('female','adult','natural'))
+            outside=Path(tmp)/'outside.audio'
+            outside.write_bytes(b'private fixture')
+            with cache.lock():
+                key.write_bytes(b'bad')
+                self.assertIsNone(cache.read(key))
+                self.assertFalse(key.exists())
+                key.symlink_to(outside)
+                self.assertIsNone(cache.read(key))
+                cache.prune()
+                self.assertEqual(outside.read_bytes(),b'private fixture')
+                key.unlink()
+                self.assertFalse(cache.store(key,b'',[],'audio/wav'))
+                self.assertFalse(key.exists())
+
 if __name__=='__main__':
     unittest.main()

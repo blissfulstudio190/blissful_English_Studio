@@ -10,17 +10,20 @@ import studio_schema_events as schema_events
 from studio_board import attach_daily_sources, attach_discussion, comments_for_posts, saved_post_ids, thanks_for_posts
 from studio_accounting_routes import register_accounting_routes
 from studio_certificates import CertificateError, certificate_payload
+from studio_contact import contact_email_address, contact_items, new_contact, lookup_contact, reply_contact
 from studio_notebook import NOTEBOOK_ACTIONS, notebook_items, update_notebook
 from studio_items import StudioActionError, studio_attachment, studio_read, studio_save, studio_text
 from studio_material_pdf import (load_material_pdf, saved_pdf_study, update_pdf_study,
                                  material_annotation_records, material_pdf_export)
 from studio_learning_insights import init_learning_insights, register_learning_insights, student_insights, teacher_insights, recent_lesson_note, recent_material_meta
 from studio_lesson_notes import (
-    LessonSourceMissing, attach_note_metadata, lesson_question_rows,
+    LessonSourceMissing, attach_note_metadata,
     save_booked_note, save_historical_note, save_private_note, save_student_note_changes, saved_note,
     teacher_note_allowed,
 )
 from studio_lesson_note_drafts import register_lesson_note_draft_routes
+from studio_conversations import (lesson_question_rows, question_threads, direct_message_students,
+                                  mark_messages_read, send_note_question)
 from studio_reading_preferences import teacher_reading_voice, register_reading_preference_routes
 from studio_reader_routes import register_reader_library_routes
 from studio_notification_routes import register_notification_routes
@@ -42,6 +45,8 @@ from studio_pdf_layout import pdf_page_layout
 from studio_documents import (PDF_RENDER_LOCK, teacher_reader_document, reader_library_prune, reader_library_limit, reader_library_store, reader_library_list, reader_library_policy, reader_library_expiring, reader_library_has_capacity, READER_FILE_MAX, READER_WARNING_SECONDS)
 from studio_pronunciation import assessment_feedback
 from studio_speech_cache import SpeechCache, SpeechCacheBusy, compress_speech
+from studio_speech_config import (TTS_VOICES, tts_options, tts_ssml, plain_speech,
+                                  speech_wave_duration, billable_speech_chars)
 from studio_ai_budget import learning_intro_active, INTRO_END, warn_tts_budget
 from studio_page import public_page_shell, select_initial_studio_view
 from studio_assets import public_scripts, startup_shell
@@ -3481,19 +3486,6 @@ def referral_code(c, owner):
         c.execute('INSERT OR IGNORE INTO referral_codes(student_id,code) VALUES(?,?)',(owner,code))
 
 # Private lesson-note conversations. The note owner is always derived server-side.
-def question_threads(c):
-    names = admin_student_display_names(c)
-    groups = {}
-    for row in lesson_question_rows(c, include_text=True):
-        if row['owner'] not in names:
-            continue
-        group = groups.setdefault(row['note_id'], dict(note_id=row['note_id'], title=row['title'] or 'Lesson notes',
-                                  student_name=names[row['owner']], latest=row['created'], preview=(row['text'] or '')[:160], unread=0))
-        if row['sender'] == 'student' and not row['teacher_read']:
-            group['unread'] += 1
-    return sorted(groups.values(), key=lambda group: group['latest'], reverse=True)
-
-
 @app.route('/api/studio/direct-messages', methods=['GET','POST'])
 def direct_messages():
     if review_request(): return error('Unavailable in review mode.',403)
@@ -3506,7 +3498,7 @@ def direct_messages():
             owner=studio_text(x,'owner',100,False) if teacher else a['id']
             if teacher and not owner and request.method=='GET':
                 names=admin_student_display_names(c)
-                return jsonify(students=[dict(id=r['id'],name=names.get(r['id'],r['name']),username=r['username'] or '',unread=sum(1 for m in studio_read(c,'direct_message',r['id']) if m.get('sender')=='student' and not m.get('teacher_read'))) for r in c.execute("SELECT id,name,username FROM students WHERE verified=1 AND id NOT LIKE 'trial%' ORDER BY name")])
+                return jsonify(students=direct_message_students(c, names))
             target=c.execute("SELECT id FROM students WHERE id=? AND verified=1 AND id NOT LIKE 'trial%'",(owner,)).fetchone()
             if not target: return error('Student not found.',404)
             messages=studio_read(c,'direct_message',owner)
@@ -3521,14 +3513,7 @@ def direct_messages():
                     else:
                         c.execute('INSERT OR IGNORE INTO teacher_notice_events VALUES(?,?,?,?,?)',('direct_message:'+message_id,'direct_message',owner,'',time.time()))
                 elif x.get('action')=='read':
-                    field='teacher_read' if teacher else 'student_read'
-                    ids=x.get('ids',[])
-                    if not isinstance(ids,list) or len(ids)>2000 or not all(isinstance(i,str) for i in ids): return error('Invalid message IDs.')
-                    for m in messages:
-                        if m['id'] in ids and m.get('sender')==('student' if teacher else 'teacher') and not m.get(field):
-                            payload={k:v for k,v in m.items() if k not in ('id','kind','owner','created')}
-                            payload[field]=True
-                            studio_save(c,'direct_message',owner,payload,m['id'])
+                    mark_messages_read(c, 'direct_message', owner, messages, teacher, x.get('ids',[]), 2000)
                 else: return error('Invalid action.')
                 c.commit()
                 return jsonify(ok=True)
@@ -3540,7 +3525,7 @@ def direct_messages():
 def note_inbox():
     if not auth(): return error('Teacher sign-in required.',403)
     with db() as c:
-        threads=question_threads(c)
+        threads=question_threads(c, admin_student_display_names(c))
         return jsonify(threads=threads,unread=sum(g['unread'] for g in threads))
 
 @app.route('/api/studio/note-conversation',methods=['GET','POST'])
@@ -3563,26 +3548,16 @@ def note_conversation():
             if request.method=='POST':
                 action=x.get('action')
                 if action=='read':
-                    ids=x.get('ids',[])
-                    if not isinstance(ids,list) or len(ids)>1000 or not all(isinstance(i,str) for i in ids): raise ValueError('Invalid message IDs.')
-                    for m in messages:
-                        field='teacher_read' if teacher else 'student_read'
-                        if m['id'] in ids and m.get('sender')==('student' if teacher else 'teacher') and not m.get(field):
-                            payload={k:v for k,v in m.items() if k not in ('id','kind','owner','created')}; payload[field]=True
-                            studio_save(c,'note_question',owner,payload,m['id'])
+                    mark_messages_read(c, 'note_question', owner, messages, teacher, x.get('ids',[]), 1000)
                 elif action=='send':
-                    text=studio_text(x,'text',3000)
-                    if teacher and not messages: return error('There is no student question yet.',409)
-                    if len(messages)>=500: return error('이 수업 일지의 메시지 한도에 도달했습니다.',409)
-                    if throttled('lesson_question'): return error('Please try again in a few minutes.',429)
-                    prefs=c.execute('SELECT email,push FROM teacher_question_preferences WHERE id=1').fetchone()
-                    message_id=studio_save(c,'note_question',owner,{'note_id':ident,'text':text,'sender':'teacher' if teacher else 'student','teacher_read':bool(teacher),'student_read':not teacher,'notify_email':bool(not teacher and prefs['email']),'notify_push':bool(not teacher and prefs['push'])})
-                    if teacher: queue_content_notification(c,'lesson_reply_notice',message_id,owner=owner)
+                    send_note_question(c, owner, ident, messages, teacher, x,
+                                       throttled, queue_content_notification)
                 else: raise ValueError('Invalid action.')
                 c.commit()
                 return jsonify(ok=True)
             messages.sort(key=lambda m:(m['created'],m['id']))
             return jsonify(note=n,student_name=admin_student_display_names(c).get(owner,target['name']) if teacher else target['name'],messages=[{**{k:m[k] for k in ('id','text','sender','created','teacher_read')},'student_read':bool(m.get('student_read'))} for m in messages])
+    except StudioActionError as e: return error(str(e),e.status)
     except (ValueError,TypeError,KeyError) as e: return error(str(e))
 
 
@@ -5033,19 +5008,6 @@ def admin_student_learning():
         recordings={} if request.args.get('view')=='garden' else {r['item_id']:dict(reference=r['reference'],duration=r['duration'],created=r['created']) for r in c.execute('SELECT r.item_id,r.reference,r.duration,r.created FROM student_shared_recordings r JOIN studio_items i ON i.id=r.item_id WHERE i.owner=?',(owner,))}
         response=jsonify(items=items,recordings=recordings,garden=dict(g,points=total,counts=counts),insights=teacher_insights(c,owner,now()) if request.args.get('view')!='garden' else None);response.headers['Cache-Control']='private, no-store';return response
 
-def contact_email_address(value):
-    if not isinstance(value,str): raise ValueError('Invalid email.')
-    value=value.strip().lower()
-    if len(value)>200 or value.endswith('.invalid') or not re.fullmatch(r'[A-Za-z0-9.!#$%&*+/=?^_{}|~-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,63}',value):
-        raise ValueError('Invalid email.')
-    return value
-
-def contact_reply_email(c,row):
-    if row['owner'].startswith('guest:'):
-        return row.get('contact_email','')
-    account=c.execute('SELECT email FROM students WHERE id=? AND verified=1',(row['owner'],)).fetchone()
-    return account['email'] if account else ''
-
 def send_contact_reply_email(address,reply_text,member):
     if not (PUBLIC and not STAGING and not REVIEW_MODE and MAIL_READY and (BANK_ENABLED or (CLIENT.startswith('live_') and SECRET.startswith('live_')))):
         return 'unavailable'
@@ -5060,68 +5022,33 @@ def send_contact_reply_email(address,reply_text,member):
         app.logger.warning('Contact reply delivery failed (details withheld)')
         return 'failed_or_uncertain'
 
-def contact_public_item(row,teacher=False):
-    result={k:v for k,v in row.items() if k not in ('guest_digest','contact_email')}
-    result['replies']=[dict(r) if teacher else {k:v for k,v in r.items() if k!='email_state'} for r in row.get('replies',[])]
-    if teacher and row.get('contact_email'): result['contact_email']=row['contact_email']
-    return result
-
 @app.route('/api/studio/contact',methods=['GET','POST'])
 def customer_contact():
     if review_request(): return error('Unavailable in review mode.',403)
     if throttled('customer-contact'): return error('잠시 후 다시 시도해 주세요.',429)
     with db() as c:
-        teacher=auth(); a=student(c); a=a if a and not a['guest_trial'] else None; owner=a['id'] if a else None
+        teacher=auth()
+        account=student(c)
+        account=account if account and not account['guest_trial'] else None
+        owner=account['id'] if account else None
         try:
-            x=body() if request.method=='POST' else {}
             if request.method=='GET':
-                if not teacher and not owner: return jsonify(items=[])
-                rows=studio_read(c,'customer_enquiry',None if teacher else owner)
                 names=admin_student_display_names(c) if teacher else {}
-                return jsonify(items=[dict(contact_public_item(r,teacher),**({'student_display_name':names.get(r['owner'],r.get('name',''))} if teacher else {})) for r in rows][:200])
+                return jsonify(items=contact_items(c,teacher,owner,names))
+            x=body()
             action=x.get('action')
             if action=='new' and not teacher:
-                title=studio_text(x,'title',160); text=studio_text(x,'text',6000)
-                name=a['name'] if a else studio_text(x,'name',100)
-                payload={'title':title,'text':text,'name':name,'replies':[]}
-                if not owner:
-                    try: payload['contact_email']=contact_email_address(x.get('email'))
-                    except ValueError: return error('답변받으실 이메일 주소를 확인해 주세요.')
-                c.execute('BEGIN IMMEDIATE')
-                studio_save(c,'customer_enquiry',owner or 'guest:'+secrets.token_hex(16),payload)
-                c.commit(); return jsonify(ok=True)
-            # Compatibility for already issued legacy tokens only. No new tokens are created.
+                new_contact(c,account,x)
+                return jsonify(ok=True)
             if action=='lookup' and not teacher:
-                code=studio_text(x,'code',150); ident,sep,token=code.partition('.')
-                row=next((r for r in studio_read(c,'customer_enquiry') if r['id']==ident and r['owner'].startswith('guest:')),None)
-                if not sep or not row or not hmac.compare_digest(row.get('guest_digest',''),hashlib.sha256(token.encode()).hexdigest()): return error('접수번호를 확인해 주세요.',404)
-                return jsonify(items=[contact_public_item(row)])
+                return jsonify(items=[lookup_contact(c,x)])
             if action=='reply' and teacher:
-                ident=studio_text(x,'id',100); text=studio_text(x,'text',6000)
-                c.execute('BEGIN IMMEDIATE')
-                row=next((r for r in studio_read(c,'customer_enquiry') if r['id']==ident),None)
-                if not row: return error('Inquiry not found.',404)
-                payload={k:v for k,v in row.items() if k not in ('id','kind','owner','created')}
-                if len(payload['replies'])>=100: return error('Reply limit reached.',409)
-                address=contact_reply_email(c,row)
-                reply={'id':secrets.token_hex(12),'text':text,'created':time.time(),'email_state':'sending' if address else 'no_email'}
-                payload['replies'].append(reply)
-                studio_save(c,'customer_enquiry',row['owner'],payload,ident)
-                queue_content_notification(c,'contact_reply_notice',reply['id'],owner=row['owner'])
-                c.commit()
-                # Commit the website reply before external I/O; never hold a write lock during email delivery.
-                state=send_contact_reply_email(address,text,not row['owner'].startswith('guest:')) if address else 'no_email'
-                c.execute('BEGIN IMMEDIATE')
-                fresh=next((r for r in studio_read(c,'customer_enquiry') if r['id']==ident),None)
-                if fresh:
-                    saved={k:v for k,v in fresh.items() if k not in ('id','kind','owner','created')}
-                    for item in saved['replies']:
-                        if item['id']==reply['id']: item['email_state']=state
-                    studio_save(c,'customer_enquiry',fresh['owner'],saved,ident)
-                c.commit()
+                state=reply_contact(c,x,queue_content_notification,send_contact_reply_email)
                 return jsonify(ok=True,email_state=state)
             return error('Invalid request.',403)
+        except StudioActionError as e: return error(str(e),e.status)
         except (ValueError,TypeError,KeyError): return error('문의 내용을 확인해 주세요.')
+
 
 GARDEN_LIMIT=12
 def garden_level_progress(c,owner):
@@ -5178,16 +5105,6 @@ def learning_garden():
         return jsonify(points=sum(counts.values()),counts=counts,today=used,limit=GARDEN_LIMIT,awarded=awarded,**growth)
 
 
-# Standard and multilingual voices (no premium HD). Age labels are approximate prosody presets.
-TTS_VOICES={'female': 'en-US-AvaMultilingualNeural', 'female2': 'en-US-EmmaMultilingualNeural', 'aria': 'en-US-AriaNeural', 'jenny': 'en-US-JennyNeural', 'sara': 'en-US-SaraNeural', 'ana': 'en-US-AnaNeural', 'male': 'en-US-AndrewMultilingualNeural', 'male2': 'en-US-BrianMultilingualNeural', 'guy': 'en-US-GuyNeural', 'davis': 'en-US-DavisNeural', 'tony': 'en-US-TonyNeural', 'sonia': 'en-GB-SoniaNeural', 'ryan': 'en-GB-RyanNeural', 'clara': 'en-CA-ClaraNeural', 'liam': 'en-CA-LiamNeural'}
-TTS_MALE=('male', 'male2', 'guy', 'davis', 'tony', 'ryan', 'liam')
-TTS_AGES={'young':(8,4),'adult':(0,0),'mature':(-8,-5)}
-TTS_TONES={'natural':(0,0),'warm':(-3,-6),'bright':(5,8),'calm':(-4,-12),'professional':(-2,-3),'storytelling':(3,-8)}
-def tts_options(x):
-    voice=x.get('voice','female2'); age=x.get('age','adult'); tone=x.get('tone','natural')
-    if voice not in TTS_VOICES or age not in TTS_AGES or tone not in TTS_TONES: raise ValueError('Invalid voice settings.')
-    return voice,age,tone
-
 TTS_DAILY_TOTAL=306000
 TTS_DAILY_STUDENT=10000
 TTS_MONTHLY_TOTAL=2400000
@@ -5233,34 +5150,6 @@ def tts_reserve(owner, chars):
         warn_tts_budget(c,day,monthly+chars,TTS_MONTHLY_TOTAL)
         c.commit()
 
-def tts_ssml(text,options):
-    voice,age,tone=options; p,r=TTS_AGES[age]; p2,r2=TTS_TONES[tone]
-    # Strip invalid XML controls; escape user text rather than accepting arbitrary SSML.
-    text=re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f]', '',text)
-    selected=TTS_VOICES[voice]
-    # English-only neural voices cannot reliably speak Korean. Use a standard
-    # Korean voice of the corresponding gender for Hangul spans, preserving English.
-    def segment(name, value):
-        return f'<voice name="{name}"><prosody pitch="{p+p2:+d}%" rate="{r+r2:+d}%">{escape(value)}</prosody></voice>'
-    if 'MultilingualNeural' not in selected and re.search(r'[가-힣ㄱ-ㅎㅏ-ㅣ]',text):
-        korean='ko-KR-InJoonNeural' if voice in TTS_MALE else 'ko-KR-SunHiNeural'
-        chunks=re.split(r'([가-힣ㄱ-ㅎㅏ-ㅣ]+(?:[\s.,!?·…:;]+[가-힣ㄱ-ㅎㅏ-ㅣ]+)*[.,!?…]*)',text)
-        content=''.join(segment(korean if re.search(r'[가-힣ㄱ-ㅎㅏ-ㅣ]',s) else selected,s) for s in chunks if s.strip())
-    else:
-        content=segment(selected,text)
-    ssml=f'<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="{selected[:5]}">{content}</speak>' 
-    return ssml
-
-def tts_audio(text,options):
-    if not SPEECH_READY: raise ValueError('Azure Speech is not configured.')
-    ssml=tts_ssml(text,options)
-    req=Request('https://'+SPEECH_REGION+'.tts.speech.microsoft.com/cognitiveservices/v1',data=ssml.encode(),headers={'Ocp-Apim-Subscription-Key':SPEECH_KEY,'Content-Type':'application/ssml+xml','X-Microsoft-OutputFormat':'riff-24khz-16bit-mono-pcm','User-Agent':'BlissfulStudio'},method='POST')
-    with urlopen(req,timeout=18) as resp: raw=resp.read(12000000)
-    with wave.open(BytesIO(raw),'rb') as w:
-        if (w.getnchannels(),w.getsampwidth(),w.getframerate())!=(1,2,24000): raise ValueError('Unexpected audio format.')
-        if not 0<w.getnframes()<=24000*180: raise ValueError('Audio too long.')
-    return raw
-
 def tts_audio_timed(text,options):
     if not SPEECH_READY: raise ValueError('Azure Speech is not configured.')
     try:
@@ -5280,7 +5169,7 @@ def tts_audio_timed(text,options):
     synth.synthesis_word_boundary.connect(boundary)
     try:
         # Plain text ensures unambiguous offsets for typical English material.
-        plain=options[1:]==('adult','natural') and ('MultilingualNeural' in TTS_VOICES[options[0]] or not re.search(r'[가-힣ㄱ-ㅎㅏ-ㅣ]',text))
+        plain=plain_speech(text,options)
         if plain:
             result=synth.speak_text_async(text).get()
         else:
@@ -5295,9 +5184,7 @@ def tts_audio_timed(text,options):
         raw=bytes(result.audio_data)
     finally:
         synth.synthesis_word_boundary.disconnect_all()
-    with wave.open(BytesIO(raw),'rb') as w:
-        if (w.getnchannels(),w.getsampwidth(),w.getframerate())!=(1,2,24000) or not 0<w.getnframes()<=24000*180: raise ValueError('Unexpected audio format.')
-        duration=w.getnframes()/24000
+    duration=speech_wave_duration(raw)
     return raw,[w for w in tts_word_positions(text,events,plain) if w['time']<=duration]
 
 register_reading_preference_routes(app, connect=lambda: db(), auth=lambda: auth(),
@@ -5460,6 +5347,34 @@ def teacher_reader_upload():
         return error('Unable to open this document. Check the file or paste its text.',422)
 
 
+def cached_speech(owner, teacher, text, options):
+    cache=SpeechCache(DB,SESSION_KEY or app.secret_key)
+    with cache.lock():
+        # Hits only validate their own TTL/format. Full eviction happens on
+        # insert and the scheduled backup maintenance job.
+        key=cache.path(owner,text,options)
+        hit=cache.read(key)
+        if hit is not None:
+            return hit, True
+        if not SPEECH_READY:
+            raise StudioActionError('Azure 음성 서비스 준비 중입니다.',503)
+        if throttled('tts'):
+            raise StudioActionError('잠시 후 다시 시도해 주세요.',429)
+        tts_reserve(owner,billable_speech_chars(text))
+        raw,words=tts_audio_timed(text,options)
+        raw,mime=compress_speech(raw)
+        # A concurrent withdrawal must not leave a new private audio file.
+        with db() as c:
+            c.execute('BEGIN IMMEDIATE')
+            if teacher or c.execute('SELECT 1 FROM students WHERE id=?',(owner,)).fetchone():
+                try:
+                    cache.store(key,raw,words,mime)
+                except OSError:
+                    app.logger.warning('Speech cache write unavailable.')
+            c.commit()
+        return (raw,words,mime), False
+
+
 @app.route('/api/studio/tts',methods=['GET','POST'])
 def studio_tts():
     if review_request() or session.get('review_scope'): return error('Unavailable in review mode.',403)
@@ -5476,32 +5391,14 @@ def studio_tts():
         if x.get('consent') is not True: return error('음성 생성용 문장 전송에 동의해 주세요.',403)
         text=studio_text(x,'text',1200); options=tts_options(x)
         if not teacher and options[0]=='ana': return error('성인 음성을 선택해 주세요.',400)
-        cache=SpeechCache(DB,SESSION_KEY or app.secret_key)
-        with cache.lock():
-            cache.prune()
-            key=cache.path(owner,text,options)
-            hit=cache.read(key)
-            if hit is None:
-                if not SPEECH_READY: return error('Azure 음성 서비스 준비 중입니다.',503)
-                if throttled('tts'): return error('잠시 후 다시 시도해 주세요.',429)
-                tts_reserve(owner,sum(2 if '\u3400'<=ch<='\u9fff' or '\U00020000'<=ch<='\U000323af' else 1 for ch in text))
-                raw,words=tts_audio_timed(text,options)
-                raw,mime=compress_speech(raw)
-                # A concurrent withdrawal must not leave a new private audio file.
-                with db() as c:
-                    c.execute('BEGIN IMMEDIATE')
-                    if teacher or c.execute('SELECT 1 FROM students WHERE id=?',(owner,)).fetchone():
-                        try: cache.store(key,raw,words,mime)
-                        except OSError: app.logger.warning('Speech cache write unavailable.')
-                    c.commit()
-            else:
-                raw,words,mime=hit
-        headers={'Cache-Control':'private, no-store','X-Speech-Cache':'hit' if hit is not None else 'miss'}
+        (raw,words,mime), cached=cached_speech(owner,teacher,text,options)
+        headers={'Cache-Control':'private, no-store','X-Speech-Cache':'hit' if cached else 'miss'}
         if x.get('word_timing') is True:
-            response=jsonify(audio=base64.b64encode(raw).decode('ascii'),words=words,mime=mime,cached=hit is not None)
+            response=jsonify(audio=base64.b64encode(raw).decode('ascii'),words=words,mime=mime,cached=cached)
             response.headers.update(headers)
             return response
         return Response(raw,mimetype=mime,headers=headers)
+    except StudioActionError as e: return error(str(e),e.status)
     except SpeechCacheBusy as e: return error(str(e),429)
     except (ValueError,TypeError) as e: return error(str(e),400)
     except RuntimeError as e:

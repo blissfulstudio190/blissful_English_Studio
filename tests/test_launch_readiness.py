@@ -109,7 +109,7 @@ class LaunchReadiness(unittest.TestCase):
                 patch.object(s, 'SpeechCache', side_effect=lambda db, secret: cache):
             from studio_speech_cache import SpeechCache
             cache = SpeechCache(Path(tmp)/'synthetic.db', 'local-only')
-            with patch.object(s, 'tts_reserve') as reserve:
+            with patch.object(s, 'tts_reserve') as reserve, patch.object(cache, 'prune', wraps=cache.prune) as prune:
                 self.assertEqual(self.post(first, path, dict(data, consent=False)).status_code, 403)
                 with cache.lock():
                     self.assertEqual(self.post(first, path, data).status_code, 429)
@@ -120,6 +120,7 @@ class LaunchReadiness(unittest.TestCase):
                 self.assertEqual([r.get_json()['cached'] for r in responses], [False, True, False])
                 self.assertTrue(all('no-store' in r.headers['Cache-Control'] for r in responses))
                 self.assertEqual(generate.call_count, 2)
+                self.assertEqual(prune.call_count, 2)  # cache hits never scan the entire directory
                 self.assertEqual([c.args for c in reserve.call_args_list],
                                  [('student_a', len(text)), ('student_b', len(text))])
 
@@ -259,6 +260,30 @@ class LaunchReadiness(unittest.TestCase):
         finally:
             with studio.db() as db:
                 db.executemany('DELETE FROM studio_items WHERE id=?', [(ident,) for ident in ids])
+
+    def test_note_read_receipts_are_scoped_to_one_authorized_conversation(self):
+        s=self.studio
+        path='/api/studio/note-conversation'
+        fixtures=[('read-note-a','student_a','note',{'title':'A'}),
+                  ('read-note-b','student_a','note',{'title':'B'}),
+                  ('read-reply-a','student_a','note_question',{'note_id':'read-note-a','sender':'teacher','text':'A','student_read':False}),
+                  ('read-reply-b','student_a','note_question',{'note_id':'read-note-b','sender':'teacher','text':'B','student_read':False}),
+                  ('read-own','student_a','note_question',{'note_id':'read-note-a','sender':'student','text':'own','student_read':False}),
+                  ('read-foreign','student_b','note_question',{'note_id':'read-note-a','sender':'teacher','text':'foreign','student_read':False})]
+        try:
+            with s.db() as c:
+                for ident,owner,kind,data in fixtures:
+                    s.studio_save(c,kind,owner,data,ident)
+            ids=[r[0] for r in fixtures]
+            member=self.member()
+            self.assertEqual(self.post(member,path,{'action':'read','note_id':'read-note-a','ids':ids}).status_code,200)
+            self.assertEqual(self.post(self.member('student_b'),path,{'action':'read','note_id':'read-note-a','ids':ids}).status_code,404)
+            with s.db() as c:
+                actual={row['id']:row.get('student_read') for row in s.studio_read(c,'note_question') if row['id'] in ids}
+            self.assertEqual(actual,{'read-reply-a':True,'read-reply-b':False,'read-own':False,'read-foreign':False})
+        finally:
+            with s.db() as c:
+                c.executemany('DELETE FROM studio_items WHERE id=?',[(row[0],) for row in fixtures])
 
     def test_scrap_sources_keep_snapshots_and_idempotent_member_scope(self):
         import json

@@ -1,6 +1,9 @@
 """Framework-independent learning rules; no app, database or provider credentials."""
 import unittest
 import json
+from io import BytesIO
+import wave
+from studio_speech_config import billable_speech_chars, plain_speech, speech_wave_duration, tts_options, tts_ssml
 
 from studio_correction import proofreading_payload, parse_proofreading_response
 from studio_learning_rules import validate_correction_result
@@ -11,6 +14,23 @@ from studio_learning_rules import (
 
 
 class LearningCoreTests(unittest.TestCase):
+    def test_speech_config_validates_options_and_escapes_ssml(self):
+        options=tts_options({'voice':'aria','age':'adult','tone':'natural'})
+        self.assertFalse(plain_speech('Hello 안녕',options))
+        self.assertTrue(plain_speech('Hello',options))
+        ssml=tts_ssml('Hello <tag> & 안녕',options)
+        self.assertIn('&lt;tag&gt;',ssml)
+        self.assertIn('&amp;',ssml)
+        self.assertIn('ko-KR-SunHiNeural',ssml)
+        self.assertEqual(billable_speech_chars('a한中𠀀'),6)
+        with self.assertRaises(ValueError):
+            tts_options({'voice':'unexpected'})
+        output=BytesIO()
+        with wave.open(output,'wb') as audio:
+            audio.setparams((1,2,24000,0,'NONE','not compressed'))
+            audio.writeframes(bytes(4800))
+        self.assertAlmostEqual(speech_wave_duration(output.getvalue()),0.1)
+
     def test_mistakes_preserve_order_priority_and_explanation(self):
         feedback = (
             '[필수 교정] I go → I went\nPast tense.\n\n'
