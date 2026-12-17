@@ -35,11 +35,10 @@ function journalCard({node, b, day, maxChars, initial, read, changed, active}) {
  select('카드 글꼴',{serif:'명조', 'sans-serif':'고딕',monospace:'타자기'},'font');
  select('카드 비율',{square:'1:1',portrait:'9:16'},'ratio');
  const photo=select('사진 배치',{fit:'전체 보기',fill:'채우기'},'photo');
- const music=journalMusic(node,b,initial?.track,changed);
+ const music=journalMusic(node,b,initial,changed,active);
  function design(){
   const value=Object.fromEntries(Object.entries(fields).map(([key,input])=>[key,input.value]));
-  if(music.track)value.track=music.track;
-  return value;
+  return {...value,...music.selection};
  }
  let saved=JSON.stringify(design()), page=0, generation=0, file=null, timer;
  const previous=b('이전 카드',()=>render(page-1)), next=b('다음 카드',()=>render(page+1));
@@ -104,7 +103,8 @@ function journalCard({node, b, day, maxChars, initial, read, changed, active}) {
  return {panel,toggle,music,design,refresh,get dirty(){return saved!==JSON.stringify(design())},
   acknowledge(value){saved=JSON.stringify(value)},
   disable(flag){
-   for(const input of [...controls.querySelectorAll('select'),...music.panel.querySelectorAll('button')])input.disabled=flag;
+   for(const input of controls.querySelectorAll('select'))input.disabled=flag;
+   music.toggle.disabled=flag;
   }};
 }
 
@@ -169,51 +169,4 @@ function drawJournalCard(canvas,{text,title,day,image,style},index){
  ctx.textAlign='right';ctx.font='28px sans-serif';ctx.fillText((index+1)+' / '+pages,1000,height-55);
  canvas.setAttribute('aria-label',day+' · '+visible.join('\n'));
  return pages;
-}
-
-// Private writing soundtrack. Previewing a track does not select it.
-function journalMusic(node,b,initial,changed){
- const tracks={morning:'Morning Light',breeze:'Soft Breeze',moonlight:'Moonlight'};
- let selected=Object.hasOwn(tracks,initial)?initial:'';
- const panel=node('div','','journal-music'), audio=node('audio'), rows=[], selectedName=node('span','','tiny');
- const toggle=b('음악 추가',()=>show(panel.hidden));
- const status=node('p','','tiny');status.setAttribute('role','status');
- audio.preload='none';audio.loop=true;audio.volume=.4;
- function show(open){
-  panel.hidden=!open;toggle.setAttribute('aria-expanded',String(open));
-  if(!open)audio.pause();
- }
- function paint(){
-  journalMediaLabel(toggle,'music',selected?'음악 변경':'음악 추가');
-  toggle.title=tracks[selected]||'음악 추가';
-  toggle.setAttribute('aria-label',selected?'음악 변경 · '+tracks[selected]:'음악 추가');
-  if(selected)toggle.append(selectedName);
-  selectedName.textContent=tracks[selected]||'';
-  for(const {id,listen,use} of rows){
-   listen.textContent=audio.dataset.track===id&&!audio.paused?'정지':'미리 듣기';
-   listen.setAttribute('aria-label',tracks[id]+' '+listen.textContent);
-   use.textContent=selected===id?'제거':'선택';
-   use.setAttribute('aria-label',tracks[id]+' '+use.textContent);
-   use.setAttribute('aria-pressed',String(selected===id));
-  }
- }
- for(const [id,name] of Object.entries(tracks)){
-  const row=node('div','','journal-track');
-  const listen=b('미리 듣기',async()=>{
-   if(audio.dataset.track===id&&!audio.paused){audio.pause();return}
-   status.textContent='';
-   if(audio.dataset.track!==id){audio.dataset.track=id;audio.src='/static/journal/'+id+'.mp3'}
-   try{await audio.play()}catch(err){if(err.name!=='AbortError')status.textContent='음악을 재생할 수 없어요.'}
-  });
-  const use=b('선택',()=>{
-   selected=selected===id?'':id;
-   if(audio.dataset.track!==selected)audio.pause();
-   paint();changed();
-  });
-  rows.push({id,listen,use});row.append(node('span',name),listen,use);panel.append(row);
- }
- audio.onplay=audio.onpause=paint;
- panel.append(audio,status,node('p','나만 듣는 배경음악이에요. 게시물과 PNG에는 포함되지 않아요.','tiny'));
- show(false);paint();
- return {panel,toggle,get track(){return selected},pause:()=>audio.pause()};
 }

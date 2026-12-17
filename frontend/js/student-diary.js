@@ -565,14 +565,52 @@
  .diary-compact-dialog .diary-rich-wrap [hidden]{display:none!important}
  .journal-photo{position:relative}
  .journal-photo button{position:absolute;right:8px;top:8px}
- .journal-media-tools,.journal-track{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;align-items:center}
- .journal-media-tools button,.journal-track button{min-height:42px;padding:6px;font-size:14px;line-height:1.35}
+ .journal-media-tools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;align-items:center}
+ .journal-media-tools button{min-height:42px;padding:6px;font-size:14px;line-height:1.35}
  .journal-media-tools button{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:3px;border-radius:14px}
  .journal-media-tools svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round}
  .journal-media-tools .tiny{flex-basis:100%;font-weight:400}
- .journal-media-tools button[aria-expanded=true],.journal-track button[aria-pressed=true]{background:#ede9f6;color:#493568;border-color:#9481b5}
- .journal-track{grid-template-columns:minmax(0,1fr) auto auto;margin:6px 0}
- .journal-card-panel,.journal-music{padding:12px 0}
+ .journal-media-tools button[aria-expanded=true]{background:#ede9f6;color:#493568;border-color:#9481b5}
+ .journal-music .music-sheet{box-sizing:border-box;width:min(100%,460px);max-width:100%;max-height:90dvh;margin:auto;padding:16px;background:white;color:#252130;border:0;border-radius:22px;overflow:auto;overscroll-behavior:contain}
+ .music-sheet::backdrop{background:rgb(22 17 33 / .52)}
+ .music-row,.music-pick,.music-lengths{display:flex;align-items:center;gap:10px}
+ .music-sheet .music-heading{display:grid;grid-template-columns:64px 1fr 64px;margin-bottom:10px;text-align:center}
+ .music-heading button,.music-lengths button{border:0;border-radius:18px;background:#f4f2f7;color:#51485e;min-height:38px;font-size:14px}
+ .music-heading .music-confirm{background:#664594;color:white}
+ .music-heading .music-confirm:disabled{opacity:.45}
+ .music-heading .music-cancel{background:transparent}
+ .music-heading h3{margin:0;font-size:18px}
+ .music-sheet input[type=search]{width:100%;margin:0 0 10px;padding:11px 14px;background:#f3f2f6;border:0;border-radius:12px;font-size:16px}
+ .journal-music .music-row[hidden],.music-sheet .music-clip[hidden]{display:none}
+ .journal-music .music-row{padding:5px 0;min-width:0}
+ .journal-music .music-pick{flex:1;text-align:left;min-width:0;padding:6px;background:transparent;border:0;color:inherit;box-shadow:none}
+ .journal-music .music-pick[aria-pressed=true],.music-lengths .music-length[aria-pressed=true]{background:#eee6fa;color:#50317e}
+ .music-cover{width:46px;height:46px;border-radius:9px;flex:none;background:radial-gradient(circle at 65% 37%,#fff4b4 0 14%,transparent 15%),radial-gradient(ellipse 95% 55% at 15% 102%,#964d69 99%,transparent),linear-gradient(160deg,#ee8897,#ffce72 70%,#b86268 71%)}
+ .music-cover[data-track=breeze]{background:radial-gradient(ellipse 80% 49% at 77% 100%,#327770 98%,transparent),radial-gradient(ellipse 75% 60% at 9% 94%,#89bd94 98%,transparent),linear-gradient(#79ccde,#fcf8cc)}
+ .music-cover[data-track=moonlight]{background:radial-gradient(circle at 66% 28%,#fff2ca 0 12%,transparent 13%),linear-gradient(35deg,#3b3168 35%,transparent 36%),linear-gradient(145deg,transparent 63%,#7567a3 64%),linear-gradient(#272752,#c69ad6)}
+ .music-copy{display:grid;gap:2px;font-size:13px;line-height:1.4;font-weight:400;color:#625d6b}
+ .music-copy strong{color:#211e2a;font-size:15px}
+ .journal-music :is(.music-play,.music-remove){flex:none;width:40px;height:40px;border-radius:50%;padding:0;background:#f4f2f7;border:0;color:#392758}
+ .journal-music .music-remove{font-size:22px}
+ .music-clip{border-top:1px solid #eee9f4;margin-top:10px;padding-top:12px;text-align:center}
+ .music-lengths{justify-content:center;gap:6px;margin-top:10px}
+ .music-lengths button{min-width:52px}
+ .music-clip .tiny:not([hidden]){display:block;margin-top:3px}
+ .music-sheet .music-pick{border-radius:12px}
+ .music-wave{position:relative;height:60px;margin:14px 0 6px;isolation:isolate}
+ .music-bars{display:flex;align-items:center;justify-content:space-between;height:100%;gap:1px}
+ .music-bars i{flex:1;border-radius:3px;background:#937bb6}
+ .music-wave .music-window{position:absolute;top:0;bottom:0;border:3px solid #694696;border-inline-width:5px;border-radius:10px;background:#8360b51c;box-sizing:border-box}
+ .music-wave .music-cursor{position:absolute;top:0;bottom:0;width:2px;background:#231734}
+ .music-wave input[type=range]{position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;cursor:grab}
+ .music-wave:focus-within{outline:2px solid #52388a;outline-offset:3px}
+ .music-clip output{font-size:14px;font-variant-numeric:tabular-nums}
+ .journal-music p:empty{display:none}
+ @media(max-width:540px){
+  .journal-music .music-sheet{margin:auto 0 0;border-radius:22px 22px 0 0;padding:12px 14px max(16px,env(safe-area-inset-bottom))}
+  .music-sheet::before{content:'';display:block;width:38px;height:4px;margin:0 auto 10px;border-radius:4px;background:#ccc8d4}
+ }
+ .journal-card-panel{padding:12px 0}
  .journal-card-panel canvas{display:block;margin:12px auto}
  .journal-card-panel canvas[hidden]{display:none}
  .diary-compact-dialog .diary-rich-editor p,.diary-compact-dialog .diary-rich-editor div{margin:0!important}

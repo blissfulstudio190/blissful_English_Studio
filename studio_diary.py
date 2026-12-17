@@ -647,7 +647,7 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
                  WHEN s.visibility='public' THEN 'public' ELSE 'private' END AS visibility,
             COALESCE(t.title,'') AS custom_title,
             COALESCE(NULLIF(t.title,''),CASE WHEN style.free_topic THEN 'Free writing' ELSE topic.topic END,'') AS topic_title,
-            style.layout, style.font, style.ratio, style.photo, style.track, style.free_topic,
+            style.layout, style.font, style.ratio, style.photo, style.track, style.clip_start, style.clip_length, style.free_topic,
             r.before_image, r.after_image, i.position,
             (SELECT COUNT(*) FROM diary_recordings a
              WHERE a.owner=d.owner AND a.day=d.day) AS recording_count
