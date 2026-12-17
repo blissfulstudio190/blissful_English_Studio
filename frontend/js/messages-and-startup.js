@@ -12,13 +12,61 @@ async function qaRequest(path,data){
  return {note,student_name:teacher?teacherStudentName(owner,localStudents()):owner.name,messages:thread};
 }
 const teacherNoticeKinds=["signup", "booking", "purchase", "refund", "cancellation", "question", "contact", "review", "direct_message", "system_error"];const teacherNoticeKeys=teacherNoticeKinds.flatMap(k=>['email','push','web'].map(c=>k+'_'+c));const teacherQaDemoKey='blissful-teacher-question-preferences';let teacherQaDemo={email:false,push:false,devices:0,emailConfigured:true,emailReady:true,pushReady:true};
-async function teacherQaApi(path,data){if(qaIdentity()!=='teacher')throw Error('Teacher sign-in required.');if(!local)return api('admin/'+path,data);try{Object.assign(teacherQaDemo,JSON.parse(localStorage.getItem(teacherQaDemoKey)||'{}'))}catch{}if(path==='question-notifications'&&data)Object.assign(teacherQaDemo,data);if(path==='question-push')teacherQaDemo.devices=data.disconnect?0:1;try{localStorage.setItem(teacherQaDemoKey,JSON.stringify(teacherQaDemo))}catch{}return {...teacherQaDemo}}
-function paintTeacherQaPrefs(d){const f=$('#teacherQaPrefsForm');for(const key of teacherNoticeKeys){f.elements[key].checked=d.preferences?.[key]??(key==='question_email'?!!d.email:key==='question_push'?!!d.push:key.endsWith('_web'));}$('#teacherQaDevice').textContent=(local?'데모 · 실제 발송 없음. ':(!d.emailConfigured?'Render에서 TEACHER_QUESTION_EMAIL 설정 필요. ':!d.emailReady?'정식 운영 환경에서 이메일 발송 활성화 필요. ':'')+(!d.pushReady?'정식 운영 환경에서 휴대폰 알림 발송 설정 필요. ':''))+'연결된 기기 '+(d.devices||0)+'개';}
+async function teacherQaApi(path,data){if(qaIdentity()!=='teacher')throw Error('선생님 로그인 후 이용해 주세요.');if(!local)return api('admin/'+path,data);try{Object.assign(teacherQaDemo,JSON.parse(localStorage.getItem(teacherQaDemoKey)||'{}'))}catch{}if(path==='question-notifications'&&data)Object.assign(teacherQaDemo,data);if(path==='question-push')teacherQaDemo.devices=data.disconnect?0:1;try{localStorage.setItem(teacherQaDemoKey,JSON.stringify(teacherQaDemo))}catch{}return {...teacherQaDemo}}
+// Keep delivery readiness independent from saved channel preferences.
+function paintTeacherQaAvailability(d){
+ const count=Number(d.devices)||0;
+ if(local){$('#teacherQaDevice').textContent='데모: 실제 알림은 발송되지 않습니다. · 연결된 기기 '+count+'개';return;}
+ const email=!d.emailConfigured?'이메일 수신 주소가 설정되지 않았습니다.':d.emailReady?'이메일 발송 설정 완료':'이메일 발송 설정이 필요합니다.';
+ const push=!d.pushReady?'휴대폰 알림 발송 설정이 필요합니다.':pushBrowserIssue()||(Notification.permission==='denied'?'이 기기의 알림 권한을 허용해 주세요.':'휴대폰 알림 발송 설정 완료');
+ $('#teacherQaDevice').textContent=email+'\n'+push+'\n전체 연결된 기기 '+count+'개';
+}
+function paintTeacherQaPrefs(d){
+ const f=$('#teacherQaPrefsForm');
+ for(const key of teacherNoticeKeys)f.elements[key].checked=d.preferences?.[key]??(key==='question_email'?!!d.email:key==='question_push'?!!d.push:key.endsWith('_web'));
+ paintTeacherQaAvailability(d);
+}
 async function loadTeacherQaPrefs(){try{const d=await teacherQaApi('question-notifications');if(qaIdentity()==='teacher')paintTeacherQaPrefs(d)}catch(e){if(qaIdentity()==='teacher')$('#teacherQaStatus').textContent=e.message}}
-$('#teacherQaPrefsForm').onsubmit=async e=>{e.preventDefault();const f=e.target,b=$('#teacherQaSave'),status=$('#teacherQaStatus');b.disabled=true;try{const d=await teacherQaApi('question-notifications',{preferences:Object.fromEntries(teacherNoticeKeys.map(key=>[key,f.elements[key].checked]))});if(qaIdentity()==='teacher'){paintTeacherQaPrefs(d);status.textContent='알림 설정을 저장했습니다.'}}catch(e){status.textContent=e.message}finally{b.disabled=false}};
-$('#teacherQaConnect').onclick=async()=>{const b=$('#teacherQaConnect'),status=$('#teacherQaStatus');b.disabled=true;try{if(local)await teacherQaApi('question-push',{});else{if(!config.pushEnabled||!window.isSecureContext||!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window))throw Error('휴대폰 알림가 활성화된 HTTPS 브라우저 또는 홈 화면 앱에서 이용해 주세요.');if(await Notification.requestPermission()!=='granted')throw Error('기기에서 알림을 허용해 주세요.');const reg=await navigator.serviceWorker.register('/service-worker.js',{scope:'/'});await navigator.serviceWorker.ready;const sub=await reg.pushManager.getSubscription()||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:vapidBytes(config.pushPublicKey)});await teacherQaApi('question-push',sub.toJSON())}const d=await teacherQaApi('question-notifications');$('#teacherQaDevice').textContent='연결된 기기 '+d.devices+'개';status.textContent='기기 연결 완료. 휴대폰 알림를 선택하고 저장해 주세요.'}catch(e){status.textContent=e.message}finally{b.disabled=false}};
+$('#teacherQaPrefsForm').onsubmit=async e=>{
+ e.preventDefault();const f=e.target,b=$('#teacherQaSave'),status=$('#teacherQaStatus');b.disabled=true;
+ try{const d=await teacherQaApi('question-notifications',{preferences:Object.fromEntries(teacherNoticeKeys.map(key=>[key,f.elements[key].checked]))});if(qaIdentity()==='teacher'){paintTeacherQaPrefs(d);status.textContent='알림 설정을 저장했습니다.'}}
+ catch(e){if(qaIdentity()==='teacher')status.textContent=e.message}finally{b.disabled=false}
+};
+$('#teacherQaConnect').onclick=async()=>{
+ if(qaIdentity()!=='teacher')return;
+ const b=$('#teacherQaConnect'),status=$('#teacherQaStatus');b.disabled=true;status.textContent='';
+ try{
+  if(local)await teacherQaApi('question-push',{});
+  else{
+   if(!config.pushEnabled)throw Error('서버의 휴대폰 알림 발송 설정이 아직 완료되지 않았습니다.');
+   const issue=pushBrowserIssue();if(issue)throw Error(issue);
+   if(await Notification.requestPermission()!=='granted')throw Error('기기 또는 브라우저 설정에서 알림을 허용해 주세요.');
+   const reg=await navigator.serviceWorker.register('/service-worker.js',{scope:'/'});
+   await navigator.serviceWorker.ready;
+   const sub=await reg.pushManager.getSubscription()||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:vapidBytes(config.pushPublicKey)});
+   if(qaIdentity()!=='teacher')return;
+   await teacherQaApi('question-push',sub.toJSON());
+  }
+  const d=await teacherQaApi('question-notifications');
+  if(qaIdentity()==='teacher'){paintTeacherQaAvailability(d);status.textContent=local?'데모 연결 완료. 실제 알림은 발송되지 않습니다.':'기기 연결 완료. 원하는 휴대폰 알림을 선택하고 저장해 주세요.';}
+ }catch(e){if(qaIdentity()==='teacher')status.textContent=e.message}finally{b.disabled=false}
+};
 async function currentTeacherPush(){try{if('serviceWorker' in navigator){const reg=await navigator.serviceWorker.getRegistration('/');return reg?await reg.pushManager.getSubscription():null}}catch{}return null}
-$('#teacherQaDisconnect').onclick=async()=>{const status=$('#teacherQaStatus');try{if(local)await teacherQaApi('question-push',{disconnect:true});else{const sub=await currentTeacherPush();if(!sub)throw Error('이 기기에 연결된 휴대폰 알림가 없습니다.');await teacherQaApi('question-push',{disconnect:true,endpoint:sub.endpoint})}const d=await teacherQaApi('question-notifications');$('#teacherQaDevice').textContent='연결된 기기 '+d.devices+'개';status.textContent='이 기기 연결을 해제했습니다.'}catch(e){status.textContent=e.message}};
+$('#teacherQaDisconnect').onclick=async()=>{
+ if(qaIdentity()!=='teacher')return;
+ const b=$('#teacherQaDisconnect'),status=$('#teacherQaStatus');b.disabled=true;status.textContent='';
+ try{
+  if(local)await teacherQaApi('question-push',{disconnect:true});
+  else{
+   const sub=await currentTeacherPush();
+   if(!sub)throw Error('이 브라우저에 연결된 휴대폰 알림이 없습니다.');
+   if(qaIdentity()!=='teacher')return;
+   await teacherQaApi('question-push',{disconnect:true,endpoint:sub.endpoint});
+  }
+  const d=await teacherQaApi('question-notifications');
+  if(qaIdentity()==='teacher'){paintTeacherQaAvailability(d);status.textContent='이 기기의 선생님 알림 연결을 해제했습니다.';}
+ }catch(e){if(qaIdentity()==='teacher')status.textContent=e.message}finally{b.disabled=false}
+};
 function openTeacherMessageLink(){if(qaIdentity()==='teacher'&&new URLSearchParams(location.search).get('messages')==='1'){history.replaceState({},'',location.pathname);openQuestionInbox()}}
 function qaTimestamp(t){return new Date(Number(t)*1000).toLocaleString('en-US',{month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit',timeZone:'Asia/Seoul'})}
 function syncQuestionNav(){const teacher=qaIdentity()==='teacher',nav=$('#teacherMessagesNav');$('#teacherReaderNav').hidden=!teacher;$('#teacherReaderNav').classList.toggle('hidden',!teacher);window.teacherReader?.syncIdentity();$('#teacherProfileNav').hidden=!teacher;$('#teacherProfileNav').classList.toggle('hidden',!teacher);nav.hidden=!teacher;nav.classList.toggle('hidden',!teacher);if(qaRole!==qaIdentity()){clearTeacherMessages();qaRole=qaIdentity();qaEpoch++;qaLastUnread=-1;qaNoteId=null;qaMode='';$('#qaMessages').replaceChildren();$('#qaNoteContent').replaceChildren();$('#qaAttachment').replaceChildren();$('#qaInboxList').replaceChildren();$('#qaForm').reset();if($('#noteQuestionDialog').open)$('#noteQuestionDialog').close()}if(teacher)refreshQuestionBadge();else $('#teacherMessageBadge').hidden=true;syncSiteNotices()}
@@ -124,7 +172,7 @@ function paintSiteNotices(){
  if(!rows.length)el.append(make('p','tiny',teacher&&siteNoticeFilter==='unread'?'읽지 않은 알림이 없습니다.':'아직 알림이 없습니다.'));
  for(const r of rows.slice((siteNoticePage-1)*6,siteNoticePage*6)){
   const b=button('','site-notice-row'+(r.read?'':' unread'),()=>openSiteNotice(r));const line=make('div','notice-line'),dot=make('span','notice-dot'+(r.read?' is-read':''));
-  dot.setAttribute('aria-hidden','true');line.append(dot,make('span','notice-title',r.title));b.append(line,make('div','notice-detail',r.detail),make('div','notice-time tiny',qaTimestamp(r.created)));
+  dot.setAttribute('aria-hidden','true');line.append(dot,make('span','notice-title',r.title));b.append(line,make('div','notice-detail',r.detail),make('div','notice-time tiny',new Date(Number(r.created)*1000).toLocaleString('ko-KR',{year:'numeric',month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit',timeZone:'Asia/Seoul'})));
   if(r.target==='gift_selection')b.append(make('div','tiny','선택 기한: '+giftDate(r.selection_expires)+' · 음료 선택하기 ›'));
   const row=make('div','site-notice-item'),actions=make('div','site-notice-actions');
   const disabled=siteNoticeWrites>0||siteNoticeOpenPending;

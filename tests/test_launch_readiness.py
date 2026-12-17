@@ -50,6 +50,24 @@ class LaunchReadiness(unittest.TestCase):
     def post(self, client, path, data):
         return client.post(path, json=data, headers={'X-Booking-Request':'1'})
 
+    def test_teacher_notification_preferences_keep_opt_in_channels_independent(self):
+        teacher,student=self.teacher(),self.member()
+        path='/api/admin/question-notifications'
+        self.assertEqual(student.get(path).status_code,403)
+        initial=teacher.get(path).get_json()['preferences']
+        self.assertEqual(set(initial),set(self.studio.TEACHER_PREF_KEYS))
+        updated=dict(initial,purchase_email=True,purchase_push=True,purchase_web=False)
+        try:
+            response=self.post(teacher,path,{'preferences':updated})
+            self.assertEqual(response.status_code,200)
+            self.assertEqual(response.get_json()['preferences'],updated)
+            self.assertEqual(teacher.get(path).get_json()['preferences'],updated)
+            # A student may not update teacher preferences.
+            self.assertEqual(self.post(student,path,{'preferences':initial}).status_code,403)
+            self.assertEqual(teacher.get(path).get_json()['preferences'],updated)
+        finally:
+            self.assertEqual(self.post(teacher,path,{'preferences':initial}).status_code,200)
+
     def test_notification_dismissal_is_private_and_preserves_source(self):
         s=self.studio
         path='/api/studio/notification-center'

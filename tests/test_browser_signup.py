@@ -9,6 +9,51 @@ from werkzeug.serving import make_server
 from playwright.sync_api import sync_playwright
 
 class BrowserSignup(unittest.TestCase):
+    def test_notification_preferences_mobile_channels_and_setup_reason(self):
+        import re
+        from studio_page import ROOT,load_studio_page
+        source=load_studio_page()
+        styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',source))
+        teacher=re.search(r'<details id="teacherQaPrefs"[\s\S]*?</details>',source).group(0)
+        student=re.search(r'<section class="card" id="notificationCard"[\s\S]*?</form></section>',source).group(0)
+        runtime=(ROOT/'frontend/js/messages-and-startup.js').read_text(encoding='utf-8')
+        runtime=runtime[runtime.index('const teacherNoticeKinds='):runtime.index('function openTeacherMessageLink()')]
+        shared=(ROOT/'frontend/js/preferences-and-pwa.js').read_text(encoding='utf-8')
+        shared=shared[shared.index('function pushBrowserIssue()'):shared.index('async function updatePushDeviceStatus()')]
+        harness="""const $=s=>document.querySelector(s);let local=false;
+        const config={pushEnabled:false};function qaIdentity(){return 'teacher';}
+        const state={preferences:{},emailConfigured:false,emailReady:false,pushReady:false,devices:0};
+        async function api(path,data){if(path!=='admin/question-notifications')throw Error('Unexpected provider call');if(data)state.preferences=data.preferences;return state;}
+        """
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                for width in (320,430,900):
+                    page=browser.new_page(viewport={'width':width,'height':850})
+                    page.set_content(styles+'<main class="wrap"><section id="teacherProfile">'+teacher+'</section><section id="profile">'+student+'</section></main>')
+                    page.evaluate("document.querySelector('#teacherQaPrefs').open=true;document.querySelector('#notificationCard').hidden=false")
+                    for grid in page.locator('.notice-channel-grid').all():
+                        self.assertTrue(grid.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
+                        for label in grid.locator(':scope > label').all():
+                            self.assertGreaterEqual(label.bounding_box()['height'],40)
+                            self.assertGreaterEqual(label.locator('input').bounding_box()['width'],16)
+                            self.assertEqual(label.locator('.notice-channel-label').is_visible(),width<=600)
+                    if width==320:
+                        page.add_script_tag(content=harness+shared+runtime)
+                        page.evaluate('paintTeacherQaPrefs(state)')
+                        self.assertIn('이메일 수신 주소가 설정되지 않았습니다.',page.locator('#teacherQaDevice').inner_text())
+                        self.assertIn('휴대폰 알림 발송 설정이 필요합니다.',page.locator('#teacherQaDevice').inner_text())
+                        page.locator('#teacherQaConnect').click()
+                        self.assertIn('서버의 휴대폰 알림 발송 설정',page.locator('#teacherQaStatus').inner_text())
+                        page.locator('[name=purchase_email]').check()
+                        page.locator('#teacherQaSave').click()
+                        self.assertEqual(page.locator('#teacherQaStatus').inner_text(),'알림 설정을 저장했습니다.')
+                        self.assertTrue(page.evaluate('state.preferences.purchase_email'))
+                        self.assertEqual(page.evaluate('Object.keys(state.preferences).length'),30)
+                    page.close()
+            finally:
+                browser.close()
+
     def test_slot_watch_checkbox_spacing_in_narrow_booking_panel(self):
         import re
         from studio_page import load_studio_page

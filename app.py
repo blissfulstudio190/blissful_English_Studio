@@ -184,7 +184,7 @@ def db(database=None,timeout=15):
 NEW_NOTIFICATION_KINDS=('student_board_notice', 'beatitudes_notice', 'lesson_note_notice', 'lesson_reply_notice', 'comment_reply_notice', 'promotion_notice', 'payment_notice', 'refund_notice', 'review_available_notice', 'review_gift_notice', 'review_gift_select_notice','garden_growth_notice','material_notice','contact_reply_notice','direct_message_notice')
 NOTIFICATION_KINDS=('booking_reminder', 'renewal_reminder', 'admin_change_reminder','slot_notice')+NEW_NOTIFICATION_KINDS
 NOTIFICATION_CHANNEL_KEYS=tuple(k+'_'+ch for k in NOTIFICATION_KINDS for ch in ('email','push','web'))
-TEACHER_NOTICE_LABELS={'signup':'New student registration','booking':'New lesson booking','purchase':'New lesson pass purchase','refund':'Refund completed','cancellation':'Booking cancellation','question':'Student question','contact':'Customer contact message','review':'New review to check','direct_message':'New private message','system_error':'System error'}
+TEACHER_NOTICE_LABELS={'signup':'신규 회원가입','booking':'새 수업 예약','purchase':'새 수강권 구매','refund':'환불 완료','cancellation':'예약 취소','question':'학생 질문','contact':'고객센터 문의','review':'새 수강 후기','direct_message':'새 개인 메시지','system_error':'시스템 오류'}
 TEACHER_CHANNELS=('email','push','web')
 TEACHER_PREF_KEYS=tuple(k+'_'+ch for k in TEACHER_NOTICE_LABELS for ch in TEACHER_CHANNELS)
 
@@ -3760,13 +3760,13 @@ def teacher_notice_prefs(c):
 
 @app.route('/api/admin/question-notifications',methods=['GET','POST'])
 def teacher_question_notifications():
-    if not auth(): return error('Teacher sign-in required.',403)
+    if not auth(): return error('선생님 로그인 후 이용해 주세요.',403)
     with db() as c:
         if request.method=='POST':
             x=body(); values=x.get('preferences')
             if values is None and all(type(x.get(k)) is bool for k in ('email','push')):
                 values=dict(teacher_notice_prefs(c),question_email=x['email'],question_push=x['push'])
-            if not isinstance(values,dict) or any(type(values.get(k)) is not bool for k in TEACHER_PREF_KEYS): return error('Invalid preferences.')
+            if not isinstance(values,dict) or any(type(values.get(k)) is not bool for k in TEACHER_PREF_KEYS): return error('알림 설정을 확인해 주세요.')
             c.execute('BEGIN IMMEDIATE')
             for kind in TEACHER_NOTICE_LABELS:
                 c.execute('UPDATE teacher_notice_preferences SET email=?,push=?,web=? WHERE kind=?',(*(int(values[kind+'_'+ch]) for ch in TEACHER_CHANNELS),kind))
@@ -3777,16 +3777,16 @@ def teacher_question_notifications():
 
 @app.post('/api/admin/question-push')
 def teacher_question_push():
-    if not auth(): return error('Teacher sign-in required.',403)
+    if not auth(): return error('선생님 로그인 후 이용해 주세요.',403)
     x=body(); endpoint=x.get('endpoint')
     with db() as c:
         if x.get('disconnect') is True:
-            if not isinstance(endpoint,str): return error('Invalid endpoint.')
+            if not isinstance(endpoint,str): return error('기기 연결 정보를 확인해 주세요.')
             c.execute('DELETE FROM push_subscriptions WHERE student_id=? AND endpoint=?',(TEACHER_PUSH_OWNER,endpoint));return jsonify(ok=True)
         keys=x.get('keys')
         if not push_ready(): return error('휴대폰 알림 발송이 아직 설정되지 않았습니다.',503)
-        if not push_endpoint_valid(endpoint) or not isinstance(keys,dict) or not b64_size(keys.get('p256dh'),65) or not b64_size(keys.get('auth'),16): return error('Invalid push subscription.')
-        if throttled('teacher-question-push'): return error('Try again later.',429)
+        if not push_endpoint_valid(endpoint) or not isinstance(keys,dict) or not b64_size(keys.get('p256dh'),65) or not b64_size(keys.get('auth'),16): return error('유효한 휴대폰 알림 연결 정보가 필요합니다.')
+        if throttled('teacher-question-push'): return error('잠시 후 다시 시도해 주세요.',429)
         c.execute('BEGIN IMMEDIATE')
         if c.execute('SELECT COUNT(*) FROM push_subscriptions WHERE student_id=? AND endpoint<>?',(TEACHER_PUSH_OWNER,endpoint)).fetchone()[0]>=10: return error('기기 연결 한도에 도달했습니다.',409)
         c.execute('INSERT OR REPLACE INTO push_subscriptions VALUES(?,?,?,?,?)',(endpoint,TEACHER_PUSH_OWNER,keys['p256dh'],keys['auth'],time.time()));c.commit()
@@ -3943,12 +3943,12 @@ def site_notice_rows(c, teacher, owner, limit=100):
     for m in studio_read(c,'direct_message',None if teacher else owner)[:300]:
         if m.get('sender')!=('student' if teacher else 'teacher') or (teacher and m['owner'] not in names): continue
         key='dm:'+m['id']
-        rows.append(dict(id=key,title='New private message' if teacher else '새 개인 메시지',detail=names.get(m['owner'],'Student') if teacher else 'Messages에서 확인해 주세요.',created=m['created'],read=key in reads or bool(m.get('teacher_read' if teacher else 'student_read')),target='direct_message',note_id=m['owner'] if teacher else ''))
+        rows.append(dict(id=key,title='새 개인 메시지',detail=names.get(m['owner'],'수강생') if teacher else '개인 메시지에서 확인해 주세요.',created=m['created'],read=key in reads or bool(m.get('teacher_read' if teacher else 'student_read')),target='direct_message',note_id=m['owner'] if teacher else ''))
     if teacher:
         prefs=teacher_notice_prefs(c)
         for event in c.execute("SELECT * FROM teacher_notice_events WHERE kind IN ('signup','booking','purchase','refund','cancellation','system_error') ORDER BY created DESC LIMIT 300"):
             if event['kind'] not in ('cancellation','system_error') and event['owner'] not in names: continue
-            key='teacher:'+event['id']; detail=' · '.join(v for v in (('System' if event['kind']=='system_error' else names.get(event['owner'],'Former student')),event['detail']) if v)
+            key='teacher:'+event['id']; detail=' · '.join(v for v in (('시스템' if event['kind']=='system_error' else names.get(event['owner'],'이전 수강생')),event['detail']) if v)
             if event['id'].startswith('purchase:bank-request:'): continue
             rows.append(dict(id=key,title='AI 서비스 비용 알림' if event['id'].startswith('system_error:ai-budget:') else TEACHER_NOTICE_LABELS[event['kind']],detail=detail,created=event['created'],read=key in reads,target='teacher_health' if event['kind']=='system_error' else 'teacher_calendar' if event['kind'] in ('booking','cancellation') else 'teacher_students',note_id=''))
         def visible(r):
@@ -4701,7 +4701,7 @@ def dispatch_notifications():
             for event_key,sub in channels:
                 if claimed>=6: break
                 if c.execute("INSERT OR IGNORE INTO notification_log VALUES(?,?,'claimed')",(event_key,current.timestamp())).rowcount!=1: continue
-                claimed+=1; title='AI service budget warning' if event['id'].startswith('system_error:ai-budget:') else TEACHER_NOTICE_LABELS[kind]; content='Sign in to Blissful English Studio to review the update.'
+                claimed+=1; title='AI 서비스 비용 알림' if event['id'].startswith('system_error:ai-budget:') else TEACHER_NOTICE_LABELS[kind]; content='블리스풀 스튜디오에 로그인하여 알림을 확인해 주세요.'
                 try:
                     if sub: ok=send_push(c,sub,title,content,'/?page=admin')
                     else:

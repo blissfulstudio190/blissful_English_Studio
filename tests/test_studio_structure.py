@@ -8,6 +8,38 @@ from studio_markup import clean_rich
 from studio_documents import teacher_reader_document
 
 class StudioStructure(unittest.TestCase):
+    def test_korean_notification_settings_keep_all_preference_keys(self):
+        import ast
+        from collections import Counter
+        tree=ast.parse((ROOT/'app.py').read_text(encoding='utf-8'))
+        def assignment(name):
+            return next(n.value for n in tree.body if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id==name for t in n.targets))
+        teacher_labels=ast.literal_eval(assignment('TEACHER_NOTICE_LABELS'))
+        channels=('email','push','web')
+        expected={kind+'_'+channel for kind in teacher_labels for channel in channels}
+        teacher=(ROOT/'frontend/pages/teacher-profile.html').read_text(encoding='utf-8').split('id="teacherQaPrefsForm"',1)[1].split('</form>',1)[0]
+        self.assertEqual(Counter(re.findall(r'name="([^"]+)"',teacher)),Counter(expected))
+        for label in teacher_labels.values():
+            self.assertIn(label,teacher)
+        self.assertEqual(teacher.count('class="notice-channel-label"'),30)
+        self.assertNotIn('Save preferences',teacher)
+        self.assertNotIn('Disconnect this device',teacher)
+        student=(ROOT/'frontend/pages/student-profile.html').read_text(encoding='utf-8').split('id="notificationForm"',1)[1].split('</form>',1)[0]
+        kinds=('booking_reminder','admin_change_reminder','renewal_reminder')+ast.literal_eval(assignment('NEW_NOTIFICATION_KINDS'))
+        self.assertEqual(Counter(re.findall(r'name="([^"]+)"',student)),Counter(kind+'_'+channel for kind in kinds for channel in channels))
+        self.assertEqual(student.count('class="notice-channel-label"'),51)
+        self.assertIn('name="review_gift_select_notice_web"',student)
+        self.assertIn('checked="" disabled="" name="review_gift_select_notice_web"',student)
+        self.assertIn('id="notification-preference-matrix"',load_studio_page())
+
+    def test_studio_directions_link_to_named_venue(self):
+        about=(ROOT/'frontend/pages/studio-introduction.html').read_text(encoding='utf-8')
+        self.assertIn('서울 영등포구 당산로32길 9 316호',about)
+        self.assertIn('href="https://naver.me/56XsntXd" target="_blank" rel="noopener noreferrer"',about)
+        self.assertNotIn('드림캐쳐스 영등포구청역 공유오피스 내',about)
+        self.assertIn('서초 · 방배역',about)
+        self.assertIn('Google Meet',about)
+
     def test_pass_domain_owns_validity_and_allocations(self):
         import ast
         import sqlite3
