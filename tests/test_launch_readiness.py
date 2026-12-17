@@ -439,6 +439,54 @@ class LaunchReadiness(unittest.TestCase):
                 db.execute("DELETE FROM studio_items WHERE id LIKE 'batch-meta-%'")
                 db.execute('DELETE FROM bookings WHERE id=?', (prefix+'booking',))
 
+    def test_studio_action_role_boundary_and_notebook_retries(self):
+        studio = self.studio
+        path = '/api/studio/action'
+        member, teacher = self.member(), self.teacher()
+        teacher_actions = ('historical_note','teacher_lesson_note','note','student_level_set','profile_note_add',
+                           'profile_note_delete','learning_goal_add','learning_goal_edit','learning_goal_delete',
+                           'manual','adjust','reward','moderate')
+        student_actions = ('vocab_add','vocab_update','vocab_delete','scrap_add','daily_scrap_add','scrap_delete',
+                           'student_lesson_note_edit','lesson_annotation','referral')
+        for client, denied in ((member,teacher_actions), (teacher,student_actions)):
+            for action in denied:
+                with self.subTest(action=action):
+                    self.assertEqual(self.post(client,path,dict(action=action,owner='student_b')).status_code,403)
+        self.assertEqual(self.post(studio.app.test_client(),path,dict(action='vocab_add')).status_code,401)
+        key = 'Notebook STRASSE fixture'
+        data = dict(action='vocab_add', owner='student_b', expression=key, meaning='gloss')
+        try:
+            self.assertEqual(self.post(member,path,data).json, {'ok':True})
+            duplicate = self.post(member,path,dict(data,expression='  notebook   Straße  fixture ',meaning=''))
+            self.assertEqual(duplicate.json, {'ok':True,'already_saved':True})
+            self.assertEqual(self.post(member,path,dict(data,meaning='other')).json, {'ok':True})
+            missing = self.post(member,path,dict(data,meaning='third',material_id='student_b-material'))
+            self.assertEqual(missing.status_code,404)
+            with studio.db() as db:
+                rows = [r for r in studio.studio_read(db,'vocab','student_a') if r.get('expression')==key]
+                self.assertEqual({r['meaning'] for r in rows}, {'gloss','other'})
+                self.assertFalse(any(r.get('expression')==key for r in studio.studio_read(db,'vocab','student_b')))
+        finally:
+            with studio.db() as db:
+                db.execute("DELETE FROM studio_items WHERE kind='vocab' AND owner='student_a' AND json_extract(payload,'$.expression')=?", (key,))
+
+    def test_notebook_reads_once_and_retains_section_order(self):
+        studio = self.studio
+        owner = 'student_a'
+        with studio.db() as db:
+            db.execute('BEGIN')
+            studio.studio_save(db, 'scrap', owner, dict(title='Saved by A'), 'notebook-query-fixture')
+            expected = studio.studio_read(db,'vocab',owner) + studio.studio_read(db,'scrap',owner)
+            statements = []
+            db.set_trace_callback(statements.append)
+            try:
+                result = studio.notebook_items(db,owner)
+            finally:
+                db.set_trace_callback(None)
+                db.rollback()
+            self.assertEqual(result,expected)
+            self.assertEqual(len(statements),1)
+
     def test_student_note_changes_and_material_reads_are_scoped(self):
         studio, owner = self.studio, 'student_a'
         member, other = self.member(), self.member('student_b')

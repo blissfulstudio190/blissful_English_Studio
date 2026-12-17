@@ -8,6 +8,16 @@ import secrets
 import time
 
 
+class StudioActionError(ValueError):
+    def __init__(self, message, status):
+        super().__init__(message)
+        self.status = status
+
+
+def decode_item(row):
+    return dict(json.loads(row['payload']), id=row['id'], kind=row['kind'], owner=row['owner'], created=row['created'])
+
+
 def studio_read(c, kind=None, owner=None, *, exclude_kinds=(), limit=None, payload_match=None):
     clauses = []
     params = []
@@ -30,8 +40,7 @@ def studio_read(c, kind=None, owner=None, *, exclude_kinds=(), limit=None, paylo
     if limit is not None:
         query += ' LIMIT ?'
         params.append(limit)
-    return [dict(json.loads(r['payload']), id=r['id'], kind=r['kind'], owner=r['owner'], created=r['created'])
-            for r in c.execute(query, params)]
+    return [decode_item(row) for row in c.execute(query, params)]
 
 
 def studio_save(c, kind, owner, payload, ident=None):

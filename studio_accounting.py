@@ -164,6 +164,31 @@ def student_transactions(c,owner,current):
     """Reuse ledger projection without reading other students or lesson aggregates."""
     return snapshot(c,'0001-01-01','9999-12-31',current,student_owner=owner)
 
+def monthly_cash_flow(payments, entries):
+    """Report the signed cash balance and its four chart categories for the same months."""
+    flow = {}
+    net = {}
+    def month_bucket(day):
+        return flow.setdefault(day[:7], dict(receipts=0, refunds=0, expenses=0, fees=0))
+
+    for payment in payments:
+        month = payment['day'][:7]
+        amount = payment['amount']
+        net[month] = net.get(month, 0) + amount
+        category = 'receipts' if payment['kind'] == 'purchase' else 'refunds'
+        month_bucket(payment['day'])[category] += abs(amount)
+    categories = {'sale':'receipts', 'refund':'refunds', 'expense':'expenses', 'settlement':'fees'}
+    for entry in entries:
+        month = entry['day'][:7]
+        category = categories.get(entry['kind'])
+        amount = entry['amount'] if category in ('receipts','refunds','expenses') else entry['fees']
+        net[month] = net.get(month, 0) + (amount if category == 'receipts' else -amount)
+        bucket = month_bucket(entry['day'])
+        if category:
+            bucket[category] += amount
+    return net, flow
+
+
 def snapshot(c,start,end,current,*,student_owner=None):
     """Management report; a scoped read returns only the student transaction fields."""
     # A single read transaction is held by the caller. Legacy dates are creation dates.
@@ -203,7 +228,7 @@ def snapshot(c,start,end,current,*,student_owner=None):
         return item if in_period(item['day']) else None
     real_test_receipts=real_test_refunds=0
     pass_rows=[]; unused=reserved=expired=earned=noshow=minutes=0
-    students=set(); buyers=set(); bundles={}; lesson_totals={}; pending=0
+    students=set(); buyers=set(); bundles={}; pending=0
     for r in orders:
         r['source']=order_source(r)
         if r['source']=='test' and r['live']==1 and r['amount']==1 and r['status'] in ('paid','refund_pending','refunded') and in_period(day(r['paid_at'] or r['created'])): real_test_receipts+=r['amount']
@@ -235,8 +260,9 @@ def snapshot(c,start,end,current,*,student_owner=None):
         return dict(payments=sorted(payments,key=lambda p:p['day'],reverse=True),
                     excluded_payments=excluded_payments,entries=ledger_entries(c,start,end,student_owner),
                     categories=CATEGORIES)
+    current_minute = current.strftime('%Y-%m-%dT%H:%M')
     for b in c.execute("SELECT id,student_id,date,end,duration,status,pass_order,pass_allocations FROM bookings WHERE status IN ('paid','no_show') AND pass_order IS NOT NULL"):
-        ended=b['date']+'T'+b['end']<=current.strftime('%Y-%m-%dT%H:%M')
+        ended=b['date']+'T'+b['end']<=current_minute
         if not ended and b['status']=='no_show': continue
         try: alloc=json.loads(b['pass_allocations']) if b['pass_allocations'] else [[b['pass_order'],1]]
         except (TypeError,ValueError): continue
@@ -282,9 +308,7 @@ def snapshot(c,start,end,current,*,student_owner=None):
     manual=sum(r['amount'] for r in sales); cost=sum(r['amount'] for r in expenses); fees=sum(r['fees'] for r in settlements)
     expense_categories={}
     for r in expenses: expense_categories[r['category']]=expense_categories.get(r['category'],0)+r['amount']
-    monthly={}
-    for row in payments+[dict(day=r['day'],amount=r['amount'] if r['kind']=='sale' else -r['amount'] if r['kind'] in ('expense','refund') else -r['fees']) for r in active]:
-        month=row['day'][:7]; monthly[month]=monthly.get(month,0)+row['amount']
+    monthly,flow = monthly_cash_flow(payments,active)
     templates=[dict(r) for r in c.execute("SELECT id,day,category,description,amount,vat,method FROM accounting_entries WHERE kind='expense' AND recurring=1 AND voided IS NULL ORDER BY day DESC")]
     # A management view only: cash surplus and delivered lesson value have different bases.
     teaching_value=earned-noshow
@@ -300,16 +324,6 @@ def snapshot(c,start,end,current,*,student_owner=None):
         missing_expense_evidence=sum(1 for e in expenses if not e['receipt_name']),
         legacy_payments=sum(1 for p in payments if p['source']=='legacy'),
         pending_refunds=pending)
-    flow={}
-    for p in payments:
-        m=p['day'][:7]; bucket=flow.setdefault(m,dict(receipts=0,refunds=0,expenses=0,fees=0))
-        bucket['receipts' if p['kind']=='purchase' else 'refunds']+=abs(p['amount'])
-    for e in active:
-        bucket=flow.setdefault(e['day'][:7],dict(receipts=0,refunds=0,expenses=0,fees=0))
-        if e['kind']=='sale': bucket['receipts']+=e['amount']
-        elif e['kind']=='expense': bucket['expenses']+=e['amount']
-        elif e['kind']=='refund': bucket['refunds']+=e['amount']
-        elif e['kind']=='settlement': bucket['fees']+=e['fees']
     return dict(excluded_order_ids=[key[6:] for key,change in adjustments.items() if key.startswith('order:') and change['action']=='exclude'],performance=performance,attention=attention,flow=flow,start=start,end=end,as_of=current.date().isoformat(),payments=sorted(payments,key=lambda p:p['day'],reverse=True),excluded_payments=excluded_payments,entries=entries,passes=pass_rows,templates=templates,categories=CATEGORIES,methods=METHODS,
       totals=dict(real_test_receipts=real_test_receipts,real_test_refunds=real_test_refunds,gross=gross,refund=refund,legacy_gross=legacy_gross,legacy_refund=legacy_refund,manual_sales=manual,expenses=cost,fees=fees,net_receipts=gross-refund+manual,cash_surplus=gross-refund+manual-cost-fees,
         settlements=sum(r['amount'] for r in settlements),pending_refunds=pending,unused=rounded(unused),reserved=rounded(reserved),expired=rounded(expired),ended=rounded(earned),noshow=rounded(noshow),teaching_minutes=minutes,students=len(students),

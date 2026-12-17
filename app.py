@@ -3,9 +3,10 @@ from io import BytesIO
 from backup import (backup_integrity, check_restore_copy, ensure_private_directory,
                     publish_backup, verify_retained_backup, write_snapshot)
 import studio_accounting as accounting
-from studio_board import attach_daily_sources, attach_discussion, comments_for_posts, saved_post_ids, scrap_snapshot, thanks_for_posts
+from studio_board import attach_daily_sources, attach_discussion, comments_for_posts, saved_post_ids, thanks_for_posts
 from studio_accounting_routes import register_accounting_routes
-from studio_items import studio_attachment, studio_read, studio_save, studio_text
+from studio_notebook import NOTEBOOK_ACTIONS, notebook_items, update_notebook
+from studio_items import StudioActionError, studio_attachment, studio_read, studio_save, studio_text
 from studio_lesson_notes import (
     LessonSourceMissing, attach_note_metadata, lesson_question_rows, register_lesson_note_draft_routes,
     save_booked_note, save_historical_note, save_private_note, save_student_note_changes, saved_note,
@@ -3946,151 +3947,209 @@ def admin_student_birth_date():
         return jsonify(ok=True)
     except (ValueError,TypeError): return error('Enter a valid birth date.')
 
+def teacher_manual_booking(c, owner, target, data):
+    day = parse_date(data.get('date',''))
+    duration = int(data.get('duration',0))
+    start = data.get('start','')
+    minute = mins(start)
+    opening, closing = hours(day)
+    start_time = datetime.fromisoformat(f'{day}T{start}').replace(tzinfo=KST)
+    if duration not in PRICES or minute not in range(opening, closing-duration+1, 30) or start_time <= now():
+        raise ValueError('Choose a valid future slot.')
+    if start not in slots(c, day, duration, lead=0):
+        raise ValueError('Time unavailable.')
+    invited = c.execute('SELECT 1 FROM student_invitations WHERE student_id=? AND activated_at IS NULL', (owner,)).fetchone()
+    status = 'paid' if real_pass_mode() else 'demo'
+    allocations = [] if invited else debit_pass(c, owner, duration, status, lesson_end(day,start,duration))
+    mode = checked_lesson_mode(data.get('lesson_mode','in_person'))
+    location = lesson_location(day, mode, data.get('lesson_location'))
+    c.execute("""INSERT INTO bookings(id,date,start,end,duration,amount,name,email,phone,focus,status,created,
+                 student_id,pass_order,pass_allocations,lesson_mode,lesson_location) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+              ('lesson_'+secrets.token_hex(16), str(day), start, hm(minute+duration), duration, 0, target['name'],
+               target['email'], target['phone'], 'Teacher booking', status, time.time(), owner,
+               allocations[0][0] if allocations else None, json.dumps(allocations), mode, location))
+
+
+def teacher_pass_adjustment(c, owner, data):
+    duration = int(data.get('duration',0))
+    delta = int(data.get('delta',0))
+    reason = studio_text(data, 'reason', 200, required=False) or 'Teacher pass adjustment'
+    if duration not in PRICES or delta == 0 or abs(delta) > 100:
+        raise ValueError('Invalid adjustment.')
+    if delta > 0:
+        studio_grant(c, owner, duration, delta, reason)
+        return
+    orders = usable_orders(c, owner, duration, 'paid' if real_pass_mode() else 'demo')
+    remaining = -delta
+    if sum(order['remaining'] for order in orders) < remaining:
+        raise ValueError('Not enough unused passes.')
+    for order in orders:
+        take = min(remaining, order['remaining'])
+        c.execute('UPDATE pass_orders SET remaining=remaining-? WHERE id=?', (take,order['id']))
+        remaining -= take
+        if not remaining:
+            break
+    c.execute('INSERT INTO pass_adjustments VALUES(?,?,?,?,?,?)', (secrets.token_hex(16),owner,duration,delta,reason,time.time()))
+
+
+def set_student_level(c, owner, data):
+    level = studio_text(data, 'level', 20)
+    if level not in ('unassessed','A0','A1','A2','B1','B2','C1','C2'):
+        raise ValueError('Invalid level.')
+    note = studio_text(data, 'text', 4000, required=False)
+    previous = next(iter(studio_read(c,'teacher_level_history',owner,limit=1)), {})
+    old = previous.get('level','unassessed')
+    if level == old and not note:
+        raise ValueError('Choose a different level or enter an assessment note.')
+    before = garden_level_progress(c,owner) if not review_request() else None
+    studio_save(c, 'teacher_level_history', owner, dict(level=level,previous_level=old,text=note))
+    if before is not None:
+        queue_garden_growth(c,owner,before,garden_level_progress(c,owner))
+
+
+def update_teacher_profile_item(c, owner, action, data):
+    profile_note = action in ('profile_note_add','profile_note_delete')
+    kind = 'teacher_profile_note' if profile_note else 'learning_goal'
+    if action in ('profile_note_delete','learning_goal_delete'):
+        ident = studio_text(data, 'id', 100)
+        c.execute('DELETE FROM studio_items WHERE id=? AND owner=? AND kind=?', (ident,owner,kind))
+        return
+    if action == 'learning_goal_edit':
+        ident = studio_text(data, 'id', 100)
+        text = studio_text(data, 'text', 4000)
+        row = c.execute("SELECT payload FROM studio_items WHERE id=? AND kind='learning_goal' AND owner=?",
+                        (ident,owner)).fetchone()
+        if not row:
+            raise ValueError('Learning goal not found.')
+        payload = json.loads(row['payload'])
+        payload.update(text=text, updated=time.time())
+        studio_save(c, kind, owner, payload, ident)
+    else:
+        studio_save(c, kind, owner, dict(text=studio_text(data, 'text', 8000 if profile_note else 4000)))
+
+
+def submit_referral(c, owner, data):
+    if throttled('referral'):
+        raise StudioActionError('Too many attempts. Try again later.', 429)
+    code = studio_text(data, 'code', 100)
+    ref = c.execute('SELECT id FROM students WHERE id=?', (code,)).fetchone()
+    if not ref:
+        ref = c.execute('SELECT s.id FROM referral_codes r JOIN students s ON s.id=r.student_id WHERE r.code=?',
+                        (code.upper(),)).fetchone()
+    if not ref or ref['id'] == owner or c.execute("SELECT 1 FROM studio_items WHERE kind='referral' AND owner=? LIMIT 1", (owner,)).fetchone():
+        raise ValueError('Invalid code or referral already submitted.')
+    studio_save(c, 'referral', owner, dict(referrer=ref['id'], state='pending'))
+
+
+def reward_referral(c, owner, data):
+    ident = data.get('id')
+    if not isinstance(ident, str):
+        raise ValueError('The referred student must finish a lesson from a regular purchased bundle.')
+    row = c.execute("SELECT payload FROM studio_items WHERE kind='referral' AND owner=? AND id=?", (owner,ident)).fetchone()
+    referral = json.loads(row['payload']) if row else {}
+    if referral.get('state') != 'pending' or not studio_completed(c,owner,regular=True):
+        raise ValueError('The referred student must finish a lesson from a regular purchased bundle.')
+    studio_grant(c, referral['referrer'], 50, 1, 'Referral reward')
+    studio_save(c, 'referral', owner, dict(referrer=referral['referrer'],state='approved'), data['id'])
+
+
+def moderate_review(c, owner, data):
+    ident = data.get('id')
+    if not isinstance(ident, str):
+        raise ValueError('Invalid review.')
+    row = c.execute("SELECT payload FROM studio_items WHERE kind='review' AND owner=? AND id=?", (owner,ident)).fetchone()
+    if not row or data.get('state') not in ('approved','rejected'):
+        raise ValueError('Invalid review.')
+    payload = json.loads(row['payload'])
+    if data['state'] == 'approved' and payload.get('booking') and not review_completed_booking(c,owner,payload['booking']):
+        raise ValueError('취소 또는 결석 수업 후기는 공개할 수 없습니다.')
+    for key in ('id','kind','owner','created'):
+        payload.pop(key, None)
+    payload['state'] = data['state']
+    studio_save(c, 'review', owner, payload, data['id'])
+
+
+def student_studio_action(c, account, action, data):
+    owner = account['id']
+    if action in NOTEBOOK_ACTIONS:
+        return update_notebook(c, owner, action, data, restricted=account['guest_trial'] or review_request(),
+                               review_scope=session.get('review_scope'))
+    if action in ('student_lesson_note_edit','lesson_annotation'):
+        if account['guest_trial'] or review_request() or (action == 'student_lesson_note_edit' and session.get('review_scope')):
+            raise StudioActionError('Member sign-in required.', 403)
+        save_student_note_changes(c, owner, action, data)
+    elif action == 'referral':
+        submit_referral(c, owner, data)
+    elif action == 'review':
+        raise StudioActionError('수업별 후기 작성 화면에서 등록해 주세요.', 403)
+    else:
+        raise StudioActionError('Not permitted.', 403)
+    return False
+
+
+def teacher_studio_action(c, owner, target, action, data):
+    if action in ('profile_note_add','profile_note_delete','learning_goal_add','learning_goal_edit','learning_goal_delete'):
+        update_teacher_profile_item(c, owner, action, data)
+    elif action == 'historical_note':
+        save_historical_note(c,owner,target['name'],data)
+        if data.get('booking'):
+            c.execute('DELETE FROM lesson_note_drafts WHERE owner=? AND booking=?',(owner,data['booking']))
+    elif action == 'teacher_lesson_note':
+        ident = studio_text(data, 'booking', 100)
+        if not teacher_note_allowed(c, owner, ident):
+            raise ValueError('Choose a valid lesson.')
+        save_private_note(c, owner, ident, studio_text(data, 'text', 8000, required=False))
+    elif action == 'note':
+        note_id, created = save_booked_note(c, owner, target['name'], data)
+        if created:
+            queue_content_notification(c, 'lesson_note_notice', note_id, owner)
+    elif action == 'student_level_set':
+        set_student_level(c, owner, data)
+    elif action == 'manual':
+        teacher_manual_booking(c, owner, target, data)
+    elif action == 'adjust':
+        teacher_pass_adjustment(c, owner, data)
+    elif action == 'reward':
+        reward_referral(c, owner, data)
+    elif action == 'moderate':
+        moderate_review(c, owner, data)
+    else:
+        raise StudioActionError('Not permitted.', 403)
+
+
 @app.post('/api/studio/action')
 def studio_action():
     try:
-        x=body(); act=x.get('action')
+        data = body()
+        action = data.get('action')
         with db() as c:
-            teacher=auth(); a=student(c)
-            if not teacher and not a: return error('Sign in first.',401)
-            owner=x.get('owner') if teacher else a['id']
-            c.execute('BEGIN IMMEDIATE');expire(c)
-            target=c.execute('SELECT id,name,email,phone FROM students WHERE id=?',(owner,)).fetchone()
-            if not target and not (teacher and act=='moderate' and isinstance(owner,str) and owner.startswith('guest_')): raise ValueError('Choose a student.')
-            if act in ('wait','withdraw'): return error('Waiting list is no longer available.',403)
-            if act=='message': return error('Messaging is disabled.',403)
-            elif act in ('scrap_add', 'daily_scrap_add') and not teacher:
-                if a['guest_trial'] or review_request(): return error('Member sign-in required.',403)
-                daily = act == 'daily_scrap_add'
-                if session.get('review_scope'):
-                    return error('Member sign-in required.',403) if daily else error('Post not found.',404)
-                snapshot = scrap_snapshot(c, studio_text(x, 'post_id', 100), daily)
-                if snapshot is None: return error('Post not found.',404)
-                count, saved = c.execute("""SELECT COUNT(*), MAX(CASE WHEN json_valid(payload)
-                                                   THEN json_extract(payload,'$.post_id')=? END)
-                                            FROM studio_items WHERE kind='scrap' AND owner=?""",
-                                         (snapshot['post_id'], owner)).fetchone()
-                if saved:
-                    c.commit()
-                    return jsonify(ok=True, already_saved=True)
-                if count >= 300: return error('최대 300개까지 스크랩할 수 있습니다.')
-                studio_save(c, 'scrap', owner, snapshot)
-            elif act=='scrap_delete' and not teacher:
-                if a['guest_trial'] or review_request(): return error('Member sign-in required.',403)
-                ident=studio_text(x,'id',100)
-                c.execute("DELETE FROM studio_items WHERE id=? AND owner=? AND kind='scrap'",(ident,owner))
-            elif act in ('student_lesson_note_edit', 'lesson_annotation') and not teacher:
-                if a['guest_trial'] or review_request() or (act == 'student_lesson_note_edit' and session.get('review_scope')):
-                    return error('Member sign-in required.',403)
-                save_student_note_changes(c, owner, act, x)
-            elif act=='vocab_add' and not teacher:
-                payload={'expression':studio_text(x,'expression',200),'meaning':studio_text(x,'meaning',1000,required=False)}
-                existing=studio_read(c,'vocab',owner)
-                if any(' '.join(r.get('expression','').casefold().split())==' '.join(payload['expression'].casefold().split()) and (r.get('meaning','')==payload['meaning'] or not payload['meaning']) for r in existing):
-                    c.commit();return jsonify(ok=True,already_saved=True)
-                if len(existing)>=300: raise ValueError('최대 300개까지 저장할 수 있습니다.')
-                if x.get('material_id'):
-                    if a['guest_trial'] or review_request(): return error('Member sign-in required.',403)
-                    mid=studio_text(x,'material_id',100)
-                    if not c.execute("SELECT 1 FROM studio_items WHERE id=? AND kind='lesson_material' AND owner=?",(mid,owner)).fetchone(): return error('Material not found.',404)
-                    payload['material_id']=mid
-                studio_save(c,'vocab',owner,payload)
-            elif act=='vocab_update' and not teacher:
-                ident=studio_text(x,'id',100)
-                row=c.execute("SELECT payload FROM studio_items WHERE id=? AND kind='vocab' AND owner=?",(ident,owner)).fetchone()
-                if not row: return error('Expression not found.',404)
-                payload=json.loads(row['payload'])
-                payload['meaning']=studio_text(x,'meaning',1000,required=False)
-                studio_save(c,'vocab',owner,payload,ident)
-            elif act=='vocab_delete' and not teacher:
-                ident=studio_text(x,'id',100)
-                c.execute("DELETE FROM studio_items WHERE id=? AND owner=? AND kind='vocab'",(ident,owner))
-            elif act=='historical_note' and teacher:
-                save_historical_note(c,owner,target['name'],x)
-                if x.get('booking'): c.execute('DELETE FROM lesson_note_drafts WHERE owner=? AND booking=?',(owner,x['booking']))
-            elif act=='teacher_lesson_note' and teacher:
-                ident=studio_text(x,'booking',100)
-                if not teacher_note_allowed(c, owner, ident):
-                    raise ValueError('Choose a valid lesson.')
-                save_private_note(c, owner, ident, studio_text(x, 'text', 8000, required=False))
-            elif act=='student_level_set' and teacher:
-                level=studio_text(x,'level',20)
-                if level not in ('unassessed','A0','A1','A2','B1','B2','C1','C2'): raise ValueError('Invalid level.')
-                note=studio_text(x,'text',4000,required=False)
-                previous=next(iter(studio_read(c,'teacher_level_history',owner)),None)
-                old=(previous or {}).get('level','unassessed')
-                if old==level and not note: raise ValueError('Choose a different level or enter an assessment note.')
-                before=garden_level_progress(c,owner) if not review_request() else None
-                studio_save(c,'teacher_level_history',owner,{'level':level,'previous_level':old,'text':note})
-                if before is not None: queue_garden_growth(c,owner,before,garden_level_progress(c,owner))
-            elif act=='profile_note_add' and teacher:
-                text=studio_text(x,'text',8000)
-                studio_save(c,'teacher_profile_note',owner,{'text':text})
-            elif act=='profile_note_delete' and teacher:
-                ident=studio_text(x,'id',100)
-                c.execute("DELETE FROM studio_items WHERE id=? AND kind='teacher_profile_note' AND owner=?",(ident,owner))
-            elif act=='learning_goal_add' and teacher:
-                text=studio_text(x,'text',4000)
-                studio_save(c,'learning_goal',owner,{'text':text})
-            elif act=='learning_goal_edit' and teacher:
-                ident=studio_text(x,'id',100)
-                text=studio_text(x,'text',4000)
-                prior=c.execute("SELECT payload FROM studio_items WHERE id=? AND kind='learning_goal' AND owner=?",(ident,owner)).fetchone()
-                if not prior: raise ValueError('Learning goal not found.')
-                payload=json.loads(prior['payload'])
-                payload.update(text=text,updated=time.time())
-                c.execute("UPDATE studio_items SET payload=? WHERE id=? AND kind='learning_goal' AND owner=?",(json.dumps(payload,ensure_ascii=False),ident,owner))
-            elif act=='learning_goal_delete' and teacher:
-                ident=studio_text(x,'id',100)
-                c.execute("DELETE FROM studio_items WHERE id=? AND kind='learning_goal' AND owner=?",(ident,owner))
-            elif act=='note' and teacher:
-                note_id, created = save_booked_note(c, owner, target['name'], x)
-                if created:
-                    queue_content_notification(c, 'lesson_note_notice', note_id, owner)
-            elif act=='manual' and teacher:
-                d=parse_date(x.get('date','')); n=int(x.get('duration',0)); s=x.get('start',''); t=mins(s)
-                if n not in PRICES or t not in range(hours(d)[0],hours(d)[1]-n+1,30) or datetime.fromisoformat(str(d)+'T'+s).replace(tzinfo=KST)<=now(): raise ValueError('Choose a valid future slot.')
-                if s not in slots(c,d,n,lead=0): raise ValueError('Time unavailable.')
-                status='paid' if real_pass_mode() else 'demo'; invited=bool(c.execute('SELECT 1 FROM student_invitations WHERE student_id=? AND activated_at IS NULL',(owner,)).fetchone()); alloc=[] if invited else debit_pass(c,owner,n,status,lesson_end(d,s,n))
-                c.execute('INSERT INTO bookings(id,date,start,end,duration,amount,name,email,phone,focus,status,created,student_id,pass_order,pass_allocations,lesson_mode,lesson_location) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',('lesson_'+secrets.token_hex(16),str(d),s,hm(t+n),n,0,target['name'],target['email'],target['phone'],'Teacher booking',status,time.time(),owner,alloc[0][0] if alloc else None,json.dumps(alloc),checked_lesson_mode(x.get('lesson_mode','in_person')),lesson_location(d,x.get('lesson_mode','in_person'),x.get('lesson_location'))))
-            elif act=='adjust' and teacher:
-                n=int(x.get('duration',0)); q=int(x.get('delta',0)); reason=studio_text(x,'reason',200,required=False) or 'Teacher pass adjustment'
-                if n not in PRICES or q==0 or abs(q)>100: raise ValueError('Invalid adjustment.')
-                if q>0: studio_grant(c,owner,n,q,reason)
-                else:
-                    orders=usable_orders(c,owner,n,'paid' if real_pass_mode() else 'demo')
-                    if sum(r['remaining'] for r in orders)<-q: raise ValueError('Not enough unused passes.')
-                    left=-q
-                    for r in orders:
-                        take=min(left,r['remaining']);c.execute('UPDATE pass_orders SET remaining=remaining-? WHERE id=?',(take,r['id']));left-=take
-                        if not left: break
-                    c.execute('INSERT INTO pass_adjustments VALUES(?,?,?,?,?,?)',(secrets.token_hex(16),owner,n,q,reason,time.time()))
-            elif act=='referral' and not teacher:
-                if throttled('referral'): return error('Too many attempts. Try again later.',429)
-                code=studio_text(x,'code',100)
-                ref=c.execute('SELECT id FROM students WHERE id=?',(code,)).fetchone()
-                if not ref:
-                    ref=c.execute('SELECT s.id FROM referral_codes r JOIN students s ON s.id=r.student_id WHERE r.code=?',(code.upper(),)).fetchone()
-                if not ref or ref['id']==owner or studio_read(c,'referral',owner): raise ValueError('Invalid code or referral already submitted.')
-                studio_save(c,'referral',owner,{'referrer':ref['id'],'state':'pending'})
-            elif act=='reward' and teacher:
-                r=next((r for r in studio_read(c,'referral',owner) if r['id']==x.get('id') and r['state']=='pending'),None)
-                if not r or not studio_completed(c,owner,regular=True): raise ValueError('The referred student must finish a lesson from a regular purchased bundle.')
-                studio_grant(c,r['referrer'],50,1,'Referral reward');studio_save(c,'referral',owner,{'referrer':r['referrer'],'state':'approved'},r['id'])
-            elif act=='review' and not teacher:
-                return error('수업별 후기 작성 화면에서 등록해 주세요.',403)
-            elif act=='moderate' and teacher:
-                r=next((r for r in studio_read(c,'review',owner) if r['id']==x.get('id')),None)
-                if not r or x.get('state') not in ('approved','rejected'): raise ValueError('Invalid review.')
-                if x['state']=='approved' and r.get('booking') and not review_completed_booking(c,owner,r['booking']): raise ValueError('취소 또는 결석 수업 후기는 공개할 수 없습니다.')
-                payload={k:v for k,v in r.items() if k not in ('id','owner','kind','created')}; payload['state']=x['state']
-                studio_save(c,'review',owner,payload,r['id'])
-            else: return error('Not permitted.',403)
+            teacher = auth()
+            account = student(c)
+            if not teacher and not account:
+                return error('Sign in first.', 401)
+            owner = data.get('owner') if teacher else account['id']
+            c.execute('BEGIN IMMEDIATE')
+            expire(c)
+            target = c.execute('SELECT id,name,email,phone FROM students WHERE id=?', (owner,)).fetchone()
+            if not target and not (teacher and action == 'moderate' and isinstance(owner,str) and owner.startswith('guest_')):
+                raise ValueError('Choose a student.')
+            if action in ('wait','withdraw'):
+                return error('Waiting list is no longer available.',403)
+            if action == 'message':
+                return error('Messaging is disabled.',403)
+            if teacher:
+                teacher_studio_action(c, owner, target, action, data)
+                already_saved = False
+            else:
+                already_saved = student_studio_action(c, account, action, data)
             c.commit()
-        return jsonify(ok=True)
+        return jsonify(ok=True, already_saved=True) if already_saved else jsonify(ok=True)
+    except StudioActionError as exc:
+        return error(str(exc), exc.status)
     except LessonSourceMissing as exc:
         return error(str(exc), 404)
-    except (ValueError,TypeError,KeyError) as e: return error(str(e))
+    except (ValueError,TypeError,KeyError) as exc:
+        return error(str(exc))
 
 
 # Isolated public reviewer entry. Reuse the real student HTML and a narrow API allowlist.
@@ -4867,9 +4926,9 @@ def admin_student_learning():
     owner=request.args.get('owner','')
     with db() as c:
         if not c.execute('SELECT 1 FROM students WHERE id=?',(owner,)).fetchone(): return error('Student not found.',404)
-        items=[] if request.args.get('view')=='garden' else studio_read(c,'vocab',owner)+studio_read(c,'scrap',owner)
+        items=[] if request.args.get('view')=='garden' else notebook_items(c, owner)
         counts={r['activity']:r['n'] for r in c.execute('SELECT activity,COUNT(*) n FROM learning_garden WHERE owner=? GROUP BY activity',(owner,))}
-        total=sum(counts.values()); last=next(iter(studio_read(c,'teacher_level_history',owner)),None)
+        total=sum(counts.values()); last=next(iter(studio_read(c,'teacher_level_history',owner,limit=1)),None)
         old=c.execute('SELECT completed FROM learning_garden_cycles WHERE owner=?',(owner,)).fetchone()
         g=garden_growth_state((last or {}).get('level','unassessed'),total,old['completed'] if old else 0)
         recordings={} if request.args.get('view')=='garden' else {r['item_id']:dict(reference=r['reference'],duration=r['duration'],created=r['created']) for r in c.execute('SELECT r.item_id,r.reference,r.duration,r.created FROM student_shared_recordings r JOIN studio_items i ON i.id=r.item_id WHERE i.owner=?',(owner,))}
@@ -4967,7 +5026,7 @@ def customer_contact():
 
 GARDEN_LIMIT=12
 def garden_level_progress(c,owner):
-    latest=next(iter(studio_read(c,'teacher_level_history',owner)),None)
+    latest=next(iter(studio_read(c,'teacher_level_history',owner,limit=1)),None)
     level=(latest or {}).get('level','unassessed')
     total=c.execute('SELECT COUNT(*) FROM learning_garden WHERE owner=?',(owner,)).fetchone()[0]
     old=c.execute('SELECT completed FROM learning_garden_cycles WHERE owner=?',(owner,)).fetchone()
