@@ -24,6 +24,45 @@ class ResponsiveStudyLayout(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_clipped_pdf_highlight_return_and_manual_follow_resume(self):
+        source = (ROOT / 'frontend/js/study-source.js').read_text()
+        with sync_playwright() as p:
+            for engine in os.environ.get('STUDY_ENGINES', 'chromium').split(','):
+                with self.subTest(engine=engine):
+                    browser = getattr(p, engine).launch(headless=True)
+                    try:
+                        page = browser.new_page(viewport={'width': 600, 'height': 400})
+                        page.set_content("""<style>
+                        #pane {width:400px;height:240px;overflow:auto;position:relative}
+                        .sheet {height:600px;position:relative}
+                        .overlay {position:absolute;inset:0;overflow:hidden}
+                        .word {position:absolute;top:130px;left:30px;width:80px;height:18px;overflow:hidden}
+                        </style><div id="pane"><div class="sheet"></div>
+                        <div class="sheet"><div class="overlay"><span class="word">highlight</span></div></div>
+                        <div class="sheet"></div></div>""")
+                        page.add_script_tag(content=source+"""
+                        window.pane=document.querySelector('#pane');
+                        window.word=document.querySelector('.word');
+                        window.follow=createStudyReadingFollow({target:()=>word,pane:()=>pane,enabled:()=>true});
+                        bindStudyFollowGestures(pane,follow);
+                        """)
+                        self.assertFalse(page.evaluate('studyReadingTargetVisible(word,pane)'))
+                        self.assertTrue(page.evaluate('studyScrollTarget(word,pane,{force:true})'))
+                        page.wait_for_function('studyReadingTargetVisible(word,pane)')
+                        scroll=page.evaluate('pane.scrollTop')
+                        page.locator('#pane').dispatch_event('wheel',{'deltaY':-600})
+                        page.evaluate('pane.scrollTop=0')
+                        page.wait_for_timeout(220)
+                        self.assertFalse(page.evaluate('follow.following'))
+                        page.locator('#pane').dispatch_event('wheel',{'deltaY':600})
+                        page.evaluate('(pos)=>pane.scrollTop=pos',scroll)
+                        page.wait_for_function('follow.following')
+                        # Rich-text Reader ranges use the same geometry.
+                        self.assertTrue(page.evaluate("""()=>{const range=document.createRange();range.selectNodeContents(word);
+                            return studyReadingTargetVisible(range,pane)}"""))
+                    finally:
+                        browser.close()
+
     def test_playback_landscape_and_focus(self):
         source = (ROOT / 'static/index.html').read_text()
         styles = ''.join((ROOT / path).read_text() for path in re.findall(

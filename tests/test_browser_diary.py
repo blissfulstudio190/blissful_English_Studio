@@ -596,6 +596,17 @@ class BrowserDiary(unittest.TestCase):
                     page.locator('#readerBackToReading').click()
                     expect(page.locator('#readerBackToReading')).to_be_hidden()
                     self.assertLess(page.locator('#readerPaper').evaluate('el=>el.scrollTop'),100)
+                    # Manual return to the actual highlighted word resumes follow without a click.
+                    paper=page.locator('#readerPaper')
+                    paper.dispatch_event('wheel',{'deltaY':700})
+                    paper.evaluate('el=>el.scrollTop=700')
+                    expect(page.locator('#readerBackToReading')).to_be_visible()
+                    page.wait_for_function("!studyReadingTargetVisible(document.querySelector('#readerPaper .speech-word-active'),document.querySelector('#readerPaper'))")
+                    paper.dispatch_event('wheel',{'deltaY':-700})
+                    paper.evaluate('el=>el.scrollTop=0')
+                    expect(page.locator('#readerBackToReading')).to_be_hidden()
+                    page.evaluate('readerOptions.onWord(1000)')
+                    page.wait_for_function("studyReadingTargetVisible(document.querySelector('#readerPaper .speech-word-active'),document.querySelector('#readerPaper'))")
                     page.get_by_role('button',name='집중 모드 종료').click()
                     if width<=760:
                         expect(page.locator('#readerPageSidebar')).to_be_hidden()
@@ -754,6 +765,35 @@ class BrowserDiary(unittest.TestCase):
                     expect(third.locator('.speech-original-active')).to_have_text('Top')
                     page.evaluate("readerOptions.onWord(heard.at(-1).indexOf('First'))")
                     expect(third.locator('.speech-original-active')).to_have_text('First')
+                    # PDF words/overlays are overflow:hidden; they must not clip
+                    # the destination viewport or stop a return from another page.
+                    pdf=page.locator('#readerPdfPane')
+                    current_word="document.querySelector('#readerPdfImages .speech-original-active')"
+                    page.wait_for_function(f"studyReadingTargetVisible({current_word},document.querySelector('#readerPdfPane'))")
+                    offset=page.locator('#readerProgress').input_value()
+                    spoken_count=page.evaluate('heard.length')
+                    pdf.dispatch_event('wheel',{'deltaY':-1800})
+                    pdf.evaluate('el=>el.scrollTop=0')
+                    expect(page.locator('#readerBackToReading')).to_be_visible()
+                    self.assertFalse(page.evaluate(f"studyReadingTargetVisible({current_word},document.querySelector('#readerPdfPane'))"))
+                    page.locator('#readerBackToReading').click()
+                    expect(page.locator('#readerBackToReading')).to_be_hidden()
+                    page.wait_for_function(f"studyReadingTargetVisible({current_word},document.querySelector('#readerPdfPane'))")
+                    self.assertEqual(page.locator('#readerProgress').input_value(),offset)
+                    self.assertEqual(page.evaluate('heard.length'),spoken_count)
+                    return_scroll=pdf.evaluate('el=>el.scrollTop')
+                    pdf.dispatch_event('wheel',{'deltaY':-1800})
+                    pdf.evaluate('el=>el.scrollTop=0')
+                    expect(page.locator('#readerBackToReading')).to_be_visible()
+                    pdf.dispatch_event('wheel',{'deltaY':1800})
+                    pdf.evaluate('(el,pos)=>el.scrollTop=pos',return_scroll)
+                    expect(page.locator('#readerBackToReading')).to_be_hidden()
+                    self.assertTrue(page.evaluate(f"studyReadingTargetVisible({current_word},document.querySelector('#readerPdfPane'))"))
+                    # Playback is still on the same offset and automatic word follow resumes.
+                    self.assertEqual(page.locator('#readerProgress').input_value(),offset)
+                    page.evaluate("readerOptions.onWord(heard.at(-1).indexOf('Second'))")
+                    expect(third.locator('.speech-original-active')).to_have_text('Second')
+                    page.wait_for_function(f"studyReadingTargetVisible({current_word},document.querySelector('#readerPdfPane'))")
                     stop_reader()
                     # Drag across relocated original elements. The saved highlight
                     # must not cover the other unselected labels in extraction order.
