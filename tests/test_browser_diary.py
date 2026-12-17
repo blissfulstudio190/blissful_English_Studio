@@ -954,7 +954,7 @@ class BrowserDiary(unittest.TestCase):
                     expect(refresh).to_be_visible()
                     expect(toolbar.get_by_role('button',name='새로고침')).to_have_count(0)
                     for control in (date,reset):
-                        self.assertAlmostEqual(control.bounding_box()['height'],38,delta=1)
+                        self.assertAlmostEqual(control.bounding_box()['height'],44 if width<=760 else 38,delta=1)
                     for control in page.locator('.booking-history-filters input').all():
                         self.assertAlmostEqual(control.bounding_box()['height'],38,delta=1)
                     if width==1000:
@@ -1736,5 +1736,98 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('#study').get_by_role('button',name='녹음 종료',exact=True)).to_be_visible()
                 self.assertEqual(page.evaluate('speechStarts'),2)
                 page.locator('#study').get_by_role('button',name='녹음 종료',exact=True).click()
+            finally:
+                browser.close()
+
+    def test_mobile_learning_and_community_readability(self):
+        import re
+        source=(ROOT/'static/index.html').read_text(encoding='utf-8')
+        styles=''.join((ROOT/path).read_text(encoding='utf-8') for path in re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',source))
+        diary=(ROOT/'frontend/js/student-diary.js').read_text(encoding='utf-8')
+        dynamic_styles=''.join('<style>'+m+'</style>' for m in re.findall(r"node\('style',`([\s\S]*?)`\)",diary))
+        materials=(ROOT/'frontend/pages/student-learning.html').read_text().replace('class="hidden" id="myLessons"','id="myLessons"',1).replace('class="hidden" id="studentMaterialsPage"','id="studentMaterialsPage"',1)
+        notes=(ROOT/'frontend/pages/teacher-lesson-notes.html').read_text().replace('class="hidden" id="adminAllNotesPage"','id="adminAllNotesPage"',1)
+        teacher_materials=(ROOT/'frontend/pages/teacher-materials.html').read_text().replace('class="hidden" id="adminMaterialsPage"','id="adminMaterialsPage"',1)
+        daily=(ROOT/'frontend/pages/daily-beatitudes.html').read_text().replace('class="hidden" id="dailyBeatitudes"','id="dailyBeatitudes"',1)
+        seven=(ROOT/'frontend/pages/seven-beatitudes.html').read_text().replace('class="hidden" id="sevenBeatitudes"','id="sevenBeatitudes"',1)
+        journal='<section id="studentJournalPage" class="diary-compact-dialog"><div class="diary-rich-toolbar"><button>B</button><button>I</button><select aria-label="글꼴"><option>Arial</option></select><label><input type="color"></label></div><div class="diary-rich-editor" contenteditable="true">My journal</div><div class="diary-study-actions"><button>저장</button><button>삭제</button></div></section>'
+        popup='<dialog id="dailyPostPopup"><div class="daily-popup-header">Post</div><div id="dailyPostPopupBody"><article class="daily-post popup-has-comments"><div class="daily-popup-text-pane"><p class="daily-text">'+('Long post. '*800)+'</p></div><div class="daily-popup-comments"><textarea aria-label="Comment"></textarea><button>댓글 등록</button></div></article></div></dialog>'
+        toggle_code=(ROOT/'frontend/js/lesson-management.js').read_text().split('// After an explicit document selection, free the mobile reading viewport.')[1]
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                for width in (320,390,768,1024):
+                    page=browser.new_page(viewport={'width':width,'height':820})
+                    page.set_content(styles+dynamic_styles+'<main class="wrap">'+materials+notes+teacher_materials+daily+seven+journal+'</main>'+popup)
+                    page.add_script_tag(content="const button=(label,cls,fn)=>{const b=document.createElement('button');b.className=cls;b.textContent=label;b.onclick=fn;return b};"+toggle_code)
+                    page.evaluate("""()=> {
+                        document.querySelector('#journeyPanel').classList.add('hidden');
+                        document.querySelector('#studentMaterialPreview').innerHTML='<p class="material-reading-text">A lesson with readable text.</p>';
+                        document.querySelector('#dailyPosts').innerHTML='<article class="daily-post"><p class="daily-text">A community post.</p><div class="daily-actions"><button>댓글</button></div></article>';
+                        document.querySelector('#sevenBeatitudesFeed').innerHTML='<article class="diary-feed-post"><p class="diary-feed-body">A shared journal.</p><div class="diary-comments"><textarea></textarea></div></article>';
+                    }""")
+                    for root,list_class in (('studentMaterialsPage','student-material-list'),('adminMaterialsPage','teacher-list-pane'),('adminAllNotesPage','teacher-list-pane')):
+                        selector='#'+root
+                        toggle=page.locator(selector+' [data-learning-list-toggle]')
+                        pane=page.locator(selector+' .'+list_class)
+                        page.evaluate('id=>collapseLearningListOnMobile(id)',root)
+                        if width<=760:
+                            expect(pane).to_be_hidden()
+                            expect(toggle).to_have_attribute('aria-expanded','false')
+                            expect(toggle).to_be_focused()
+                            page.evaluate('id=>collapseLearningListOnMobile(id)',root)
+                            expect(pane).to_be_hidden()
+                        else:
+                            expect(pane).to_be_visible()
+                            expect(toggle).to_have_attribute('aria-expanded','true')
+                            toggle.click()
+                            expect(pane).to_be_hidden()
+                        toggle.click()
+                        expect(pane).to_be_visible()
+                        expect(toggle).to_have_attribute('aria-expanded','true')
+                        self.assertEqual(toggle.get_attribute('aria-controls'),pane.get_attribute('id'))
+                    if width<=760:
+                        for selector in ('#studentJournalPage .diary-rich-toolbar button','#studentJournalPage .diary-study-actions button','#dailyCategory','#dailySearch','#studentMaterialsSearch'):
+                            for rect in page.locator(selector).evaluate_all('els=>els.map(e=>e.getBoundingClientRect().height)'):
+                                self.assertGreaterEqual(rect,43,(width,selector,rect))
+                        self.assertGreaterEqual(page.locator('#dailyPosts .daily-text').evaluate("e=>parseFloat(getComputedStyle(e).fontSize)"),16)
+                        self.assertGreaterEqual(page.locator('#sevenBeatitudesFeed .diary-feed-body').evaluate("e=>parseFloat(getComputedStyle(e).fontSize)"),16)
+                        for selector in ('#studentMaterialPreview','#adminNotePreview','#studentJournalPage .diary-rich-toolbar','#dailyBeatitudes .daily-filters'):
+                            self.assertTrue(page.locator(selector).evaluate('e=>e.scrollWidth<=e.clientWidth+2'),(width,selector))
+                    page.evaluate("document.querySelector('#dailyPostPopup').showModal()")
+                    if width<=800:
+                        text_pane=page.locator('.daily-popup-text-pane').bounding_box()
+                        comments=page.locator('.daily-popup-comments').bounding_box()
+                        self.assertGreaterEqual(comments['y'],text_pane['y']+text_pane['height']-1)
+                        self.assertAlmostEqual(comments['width'],text_pane['width'],delta=2)
+                        scroll=page.locator('#dailyPostPopupBody')
+                        self.assertTrue(scroll.evaluate('e=>e.scrollHeight>e.clientHeight'),width)
+                        scroll.evaluate('e=>{e.scrollTop=e.scrollHeight}')
+                        self.assertGreater(scroll.evaluate('e=>e.scrollTop'),0)
+                        viewport=scroll.bounding_box()
+                        comment_input=page.locator('.daily-popup-comments textarea').bounding_box()
+                        self.assertGreaterEqual(comment_input['y'],viewport['y']-1)
+                        self.assertLessEqual(comment_input['y']+comment_input['height'],viewport['y']+viewport['height']+1)
+                    else:
+                        self.assertGreater(page.locator('.daily-popup-comments').bounding_box()['x'],page.locator('.daily-popup-text-pane').bounding_box()['x'])
+                    # Media must use that same one-column scrolling model on mobile.
+                    page.evaluate("""()=> {
+                        const post=document.querySelector('#dailyPostPopupBody>.daily-post');
+                        post.classList.add('popup-has-media');
+                        post.querySelector('.daily-popup-comments').insertAdjacentHTML('beforebegin','<div class="daily-popup-media-pane"><div class="daily-popup-media-tile" style="height:100px">Media preview</div></div>');
+                    }""")
+                    media=page.locator('.daily-popup-media-pane').bounding_box()
+                    text_pane=page.locator('.daily-popup-text-pane').bounding_box()
+                    comments=page.locator('.daily-popup-comments').bounding_box()
+                    if width<=800:
+                        self.assertAlmostEqual(media['x'],text_pane['x'],delta=2)
+                        self.assertAlmostEqual(media['width'],text_pane['width'],delta=2)
+                        self.assertGreaterEqual(media['y'],text_pane['y']+text_pane['height']-1)
+                        self.assertGreaterEqual(comments['y'],media['y']+media['height']-1)
+                        self.assertEqual(page.locator('#dailyPostPopupBody>.daily-post').evaluate("e=>getComputedStyle(e).overflowY"),'visible')
+                    else:
+                        self.assertGreater(media['x'],text_pane['x'])
+                        self.assertAlmostEqual(comments['x'],text_pane['x'],delta=2)
+                    page.close()
             finally:
                 browser.close()
