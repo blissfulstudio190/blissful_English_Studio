@@ -415,6 +415,7 @@
 .study-mini-dock .mini-settings label input[type=range]{flex:1 1 100px;width:0;min-width:0;max-width:200px;margin:0;box-sizing:border-box}
 .study-mini-dock .mini-settings select{width:auto;max-width:min(220px,100%);min-width:0;margin:0}
 .study-mini-dock .mini-settings{display:flex;flex-wrap:wrap;gap:6px;min-width:0}
-#teacherReaderPage .reader-inline-controls{position:static;width:auto;max-height:none;overflow:visible;transform:none;margin-bottom:8px}
+#teacherReaderPage .reader-inline-controls{position:sticky;top:var(--reader-sticky-top,0px);z-index:22;width:auto;max-height:none;overflow:visible;transform:none;margin-bottom:8px;background:#fff;box-shadow:0 2px 8px #282b3212}
+#teacherReaderPage.reader-focus-mode .reader-inline-controls{position:static;box-shadow:none}
 #teacherReaderPage .reader-workspace:has(.reader-inline-controls){padding-bottom:12px}
 </style>

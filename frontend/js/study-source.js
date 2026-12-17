@@ -108,3 +108,72 @@ function markShadowSource(roots,part,sourceText=null,partStart=null){
  CSS.highlights.set('studio-reading-active',new Highlight(range));
  scrollStudyRange(range);
 }
+
+// Group by printed baselines, not PDF text-stream newlines. Coordinates are page-relative.
+function pdfVisualLines(words){
+ const rows=[];
+ for(const word of [...words].sort((a,b)=>(a.top+a.bottom)-(b.top+b.bottom)||a.left-b.left)){
+  const center=(word.top+word.bottom)/2,height=word.bottom-word.top;
+  const row=rows.at(-1),overlap=row?Math.min(row.bottom,word.bottom)-Math.max(row.top,word.top):0;
+  if(row&&overlap>=Math.min(row.height,height)*.32&&Math.abs(center-row.center)<=Math.max(row.height,height)*.62){
+   row.words.push(word);row.top=Math.min(row.top,word.top);row.bottom=Math.max(row.bottom,word.bottom);
+   row.center+=(center-row.center)/row.words.length;row.height=Math.max(row.height,height);
+  }else rows.push({top:word.top,bottom:word.bottom,center,height,words:[word]});
+ }
+ return rows.map(row=>row.words.sort((a,b)=>a.left-b.left));
+}
+function pdfSelectionBands(words){
+ const bands=[];
+ for(const row of pdfVisualLines(words)){
+  let band=null;
+  for(const w of row){
+   // Connect justified words but don't paint an unrelated column across a gutter.
+   const height=w.bottom-w.top;
+   if(band&&w.left-band.right<=Math.max(.20,height*9)){
+    band.right=Math.max(band.right,w.right);band.top=Math.min(band.top,w.top);band.bottom=Math.max(band.bottom,w.bottom);
+   }else{band={left:w.left,top:w.top,right:w.right,bottom:w.bottom};bands.push(band)}
+  }
+ }
+ return bands;
+}
+// The private document still stores its original UTF-16 offsets. Reorder only the
+// spoken view, and map every spoken character back to its unchanged source.
+function pdfReaderSpeechPlan(text,words){
+ const source=String(text),mapped=words.filter(w=>Number.isInteger(w.start)&&w.start>=0&&w.end<=source.length&&w.start<w.end);
+ const ordered=[...mapped].sort((a,b)=>a.start-b.start);
+ const visual=pdfVisualLines(mapped).flat();
+ const identity={text:source,sourceAt:p=>Math.max(0,Math.min(source.length,p)),spokenAt:p=>Math.max(0,Math.min(source.length,p)),reordered:false};
+ if(ordered.length<2||ordered.some((w,i)=>i&&w.start<ordered[i-1].end)||visual.every((w,i)=>w===ordered[i]))return identity;
+ // Avoid replacing a text layer if a material portion could not be matched.
+ // Any remaining small gaps stay attached to adjoining mapped words, never lost.
+ let end=0,missing=0;
+ const chunks=new Map();
+ for(const word of ordered){
+  const gap=source.slice(end,word.start),prefix=gap.search(/\S/);
+  missing+=gap.replace(/\s/g,'').length;
+  const start=prefix<0?word.start:end+prefix;
+  chunks.set(word,{start,end:word.end});end=word.end;
+ }
+ const tail=source.slice(end),tailContent=tail.replace(/\s/g,'').length;missing+=tailContent;
+ if(missing>Math.max(12,source.replace(/\s/g,'').length*.12))return identity;
+ if(tailContent)chunks.get(ordered.at(-1)).end=source.length;
+ let spoken='';const runs=[];
+ for(const row of pdfVisualLines(mapped)){
+  for(const word of row){
+   const chunk=chunks.get(word),previous=runs.at(-1);
+   if(spoken&&(word===row[0]||previous?.end!==chunk.start))spoken+=word===row[0]?'\n':' ';
+   const from=spoken.length;spoken+=source.slice(chunk.start,chunk.end);runs.push({...chunk,from,to:spoken.length});
+  }
+ }
+ function sourceAt(pos){
+  if(pos>=spoken.length)return source.length;
+  const run=runs.find(r=>pos<r.to)||runs.at(-1);
+  return Math.min(run.end,run.start+Math.max(0,pos-run.from));
+ }
+ function spokenAt(pos){
+  if(pos>=source.length)return spoken.length;
+  const run=runs.find(r=>r.start<=pos&&pos<r.end)||[...runs].sort((a,b)=>a.start-b.start).find(r=>r.start>pos);
+  return run?run.from+Math.max(0,pos-run.start):spoken.length;
+ }
+ return {text:spoken,sourceAt,spokenAt,reordered:true};
+}

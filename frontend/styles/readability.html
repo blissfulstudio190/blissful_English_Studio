@@ -2,15 +2,22 @@
 /* Shared readability tokens. Screen-only; never alter receipt/certificate print layouts. */
 :root{
  --studio-ui-ink:#1f2937;--studio-ui-muted:#4b5563;--studio-ui-accent:#655087;
- --studio-ui-focus:#71559a;--studio-ui-control:38px;--studio-ui-body:15px;--studio-ui-caption:13px;
+ --studio-ui-focus:#71559a;--studio-ui-control-border:#aeb6c0;--studio-ui-secondary:#344054;--studio-ui-disabled:#65707d;--studio-ui-play:#365b40;--studio-ui-record:#963b3b;--studio-ui-control:38px;--studio-ui-body:15px;--studio-ui-caption:13px;
 }
 @media screen{
  /* Shared components use existing semantic classes so legacy feature code stays intact. */
+ :is(main.wrap,dialog) :is(button.secondary,button.compact-action):not(:is(.active,.selected,.danger,.acct-delete-entry,.reader-library-star,.speech-control-icon,.practice-record,.speech-feedback-action,[aria-pressed=true],[aria-selected=true],[aria-current=true],.calendar *,.receipt-preview-body *,.study-certificate *,.pass-card *,.pass-tile *)){
+  color:var(--studio-ui-secondary);border-color:var(--studio-ui-control-border)
+ }
+ :is(main.wrap,dialog) :is(button.primary,button.secondary,button.compact-action,button.danger):disabled:not(:is(.calendar *,.receipt-preview-body *,.study-certificate *)){
+  background:#f1f3f5;color:var(--studio-ui-disabled);border-color:#d1d5db;opacity:1
+ }
+
  :is(main.wrap,dialog) :where(.primary,.secondary,.danger,.choice,.slot,.compact-action){
   font-family:var(--studio-ui-font,Arial,sans-serif);font-size:14px;line-height:1.35;border-radius:8px;min-height:var(--studio-ui-control);padding:7px 12px;white-space:normal;overflow-wrap:anywhere
  }
  :is(main.wrap,dialog) :where(.primary){background:var(--studio-ui-accent);color:#fff;border:1px solid var(--studio-ui-accent)}
- :is(main.wrap,dialog) :where(.secondary,.compact-action){background:#fff;color:var(--studio-ui-accent);border:1px solid var(--studio-surface-border)}
+ :is(main.wrap,dialog) :where(.secondary,.compact-action){background:#fff;color:var(--studio-ui-secondary);border:1px solid var(--studio-ui-control-border)}
  :is(main.wrap,dialog) :where(.danger){background:#fff;color:#8d302e;border:1px solid #d7a4a0}
  :is(main.wrap,dialog) :where(.primary,.secondary,.danger):disabled{cursor:not-allowed}
  :is(main.wrap,dialog) :where(.fields){gap:10px 14px;min-width:0}
@@ -575,8 +582,10 @@
 #teacherReaderPage .reader-original-content{position:relative;min-height:250px;background:#fff;color:#272727}
 #teacherReaderPage .reader-pdf-overlay{position:absolute;inset:0;overflow:hidden}
 #teacherReaderPage .reader-pdf-word{position:absolute;color:transparent;overflow:hidden;line-height:1;font-size:clamp(8px,1.4vw,16px);white-space:nowrap;cursor:pointer;user-select:text}
-#teacherReaderPage .reader-pdf-word::selection{color:transparent;background:#e8d9f69c}
-#teacherReaderPage .reader-pdf-mark-band{position:absolute;pointer-events:none;border-radius:3px;background:var(--reader-mark-color)}
+#teacherReaderPage .reader-pdf-word::selection{color:transparent;background:transparent}
+#teacherReaderPage :is(.reader-pdf-mark-band,.reader-pdf-selection-band){position:absolute;pointer-events:none;border-radius:2px}
+#teacherReaderPage .reader-pdf-mark-band{background:var(--reader-mark-color)}
+#teacherReaderPage .reader-pdf-selection-band{background:#b69ddd80}
 #teacherReaderPage .reader-pdf-word{z-index:1}
 #teacherReaderPage .reader-pdf-word.speech-original-active{background:#af91db88}
 #teacherReaderPage .reader-word-sheet .reader-original-content{padding:16px;text-align:left;white-space:pre-wrap;overflow-wrap:anywhere}
@@ -590,7 +599,46 @@
 #teacherReaderPage .reader-pdf-document #readerPdfImages{width:var(--reader-pdf-zoom,100%);margin-inline:auto}
 #teacherReaderPage .reader-pdf-document .reader-pdf-sheet{box-sizing:border-box;max-width:none;width:100%;padding:4px;margin:0 auto 8px}
 #teacherReaderPage .reader-pdf-document .reader-original-content:has(.reader-pdf-overlay){min-height:0}
-.study-dock-toggle{margin:4px}
+/* One semantic playback hierarchy for documents, journals, materials and floating controls. */
+@media screen{
+ .reader-control-dock{background:#fff;gap:8px;border-color:var(--studio-ui-control-border)}
+ .reader-control-dock .reader-dock-row{gap:8px;align-items:center;flex-wrap:wrap}
+ .reader-control-dock .reader-dock-row>label{font-size:13px;color:var(--studio-ui-ink);min-width:0;display:flex;align-items:center;gap:5px}
+ .reader-control-dock .reader-dock-row>label:has(select[aria-label="영어 음성"]){flex:1 1 180px}
+ .reader-control-dock .reader-dock-row>label select{font-size:14px;min-height:36px;max-width:100%;min-width:0}
+ .reader-control-dock .reader-dock-row>label:has(select[aria-label="영어 음성"]) select{flex:1 1 150px;min-width:0;max-width:100%}
+ .reader-control-dock .reader-dock-settings{flex:0 1 auto;max-width:100%;margin:0 0 0 auto}
+ .reader-control-dock .reader-dock-settings>summary{color:var(--studio-ui-secondary);border:1px solid var(--studio-ui-control-border);background:#fff;border-radius:7px;padding:6px 10px;min-height:34px;box-sizing:border-box;font-size:13px;line-height:1.5}
+ .reader-control-dock .reader-dock-settings[open]{flex:1 1 100%;margin:0;padding:8px;border:1px solid var(--studio-surface-border);border-radius:8px;background:#f8f9fa}
+ .reader-control-dock .reader-dock-settings[open]>summary{border:0;padding:0;min-height:28px;background:transparent;cursor:pointer}
+ .reader-control-dock .reader-dock-settings label:not(.speech-word-mode){margin:4px 0;display:grid;gap:4px;font-size:13px;color:var(--studio-ui-ink)}
+ .reader-control-dock .reader-dock-settings .reader-range{grid-template-columns:minmax(0,1fr) auto}
+ .reader-control-dock .reader-dock-settings .reader-range input{grid-column:1/-1}
+ .reader-control-dock .reader-dock-settings input[type=range]{width:100%;padding:0;margin:0;accent-color:var(--studio-ui-play)}
+ .reader-control-dock .study-dock-toggle{width:auto;max-width:100%;min-height:36px;padding:6px 10px;margin:6px 0 0;white-space:nowrap;justify-self:start}
+ .reader-control-dock .study-dock-toggle[aria-pressed=true]{background:var(--studio-lavender-surface);color:var(--studio-lavender-ink);border-color:var(--studio-ui-accent)}
+ .reader-control-dock :is(.learning-actions,.reader-transport) button.speech-control-icon{background:#fff;color:var(--studio-ui-secondary);border:1px solid var(--studio-ui-control-border);border-radius:8px;min-width:36px;min-height:36px;box-shadow:none}
+ .reader-control-dock :is(.learning-actions,.reader-transport) button.speech-control-icon[data-speech-action=play]:not(:disabled){background:var(--studio-ui-play);color:#fff;border-color:var(--studio-ui-play)}
+ .reader-control-dock :is(.learning-actions,.reader-transport) button.speech-control-icon[data-speech-action=play]:not(:disabled):hover{background:#294631}
+ .reader-control-dock :is(button.speech-control-icon,button.speech-skip,button.practice-record,button.speech-feedback-action):disabled{opacity:1;background:#f1f3f5;color:var(--studio-ui-disabled);border-color:#d1d5db}
+ .reader-control-dock button.speech-feedback-action:not(:disabled){background:var(--studio-lavender-ink);color:#fff;border-color:var(--studio-lavender-ink)}
+ .reader-control-dock .diary-seek{flex-wrap:wrap;gap:6px}
+ .reader-control-dock .diary-seek input{flex:1 1 100px;min-width:0;accent-color:var(--studio-ui-play)}
+ .reader-control-dock .diary-seek span{white-space:nowrap;color:var(--studio-ui-muted)}
+ .reader-control-dock button.speech-skip{flex:none;width:auto;min-width:52px;min-height:36px;white-space:nowrap;overflow-wrap:normal;padding:5px 7px;margin:0}
+ #teacherReaderPage .reader-toolbar .reader-dock-settings{align-self:center}
+ #teacherReaderPage .reader-progress input,#teacherReaderPage .reader-toolbar input[type=range]{accent-color:var(--studio-ui-play)}
+ #teacherReaderPage .reader-page-list button{color:var(--studio-ui-secondary)}
+ #teacherReaderPage .reader-page-list button[aria-current=true]{color:var(--studio-lavender-ink);border-color:var(--studio-ui-accent);border-inline-start:4px solid var(--studio-ui-accent)}
+ #teacherReaderPage .reader-view-actions #readerSelectionHighlight:not(:disabled){background:#fff3be;border-color:#9c7a29;color:#594719}
+ #teacherReaderPage .reader-view-actions #readerShadowToggle[aria-expanded=true]{background:var(--studio-sage-surface);border-color:var(--studio-ui-play);color:var(--studio-ui-play)}
+ #teacherReaderPage .reader-pdf-selection-band{display:block;z-index:0}
+ @media(max-width:480px){
+  .reader-control-dock .reader-dock-row>label:has(select[aria-label="영어 음성"]){flex:1 1 170px}
+  .reader-control-dock .diary-seek input{flex-basis:120px}
+  .reader-control-dock .reader-dock-settings[open]{flex-basis:100%}
+ }
+}
 /* One white learning panel; dividers establish hierarchy without nested cards. */
 #studentProgress{background:var(--studio-surface);border-color:var(--studio-surface-border)}
 #studentProgress>h2{color:var(--studio-ui-ink)}
