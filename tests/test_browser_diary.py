@@ -12,7 +12,7 @@ def study_source_from(marker):
 
 def study_layout_helpers():
     source=(ROOT/'frontend/js/study-runtime.js').read_text(encoding='utf-8')
-    return source[source.index('const compactStudyMedia='):source.index('// One position manager')]
+    return source[source.index('// Shared responsive study layout:'):source.index('// One position manager')]
 
 
 class BrowserDiary(unittest.TestCase):
@@ -141,6 +141,46 @@ class BrowserDiary(unittest.TestCase):
                     page.locator('.reader-dock-settings summary').click()
                     expect(page.locator('.study-dock-toggle')).to_be_visible()
                     page.close()
+            finally:
+                browser.close()
+
+    def test_study_disclosure_restores_mode_specific_state(self):
+        # The same state machine manages document tools, playback settings and rich editors.
+        # Focus must collapse even if landscape has already entered compact mode.
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                page=browser.new_page(viewport={'width':1024,'height':800})
+                page.set_content('<section id="surface"><details open id="tools"><summary>Edit</summary><input value="draft"></details></section>')
+                page.add_script_tag(content=study_layout_helpers())
+                def sync():
+                    return page.evaluate("""()=> {
+                        const d=document.getElementById('tools');
+                        const mode=studyLayoutMode(d,shallowStudyMedia);
+                        syncStudyDisclosureMode(d,mode);
+                        return [mode,d.open,d.querySelector('input').value];
+                    }""")
+                self.assertEqual(sync(),['normal',True,'draft'])
+                page.set_viewport_size({'width':844,'height':360})
+                self.assertEqual(sync(),['compact',False,'draft'])
+                page.locator('#tools summary').click()
+                self.assertEqual(sync(),['compact',True,'draft'])
+                page.locator('#surface').evaluate("e=>e.classList.add('note-fullscreen')")
+                self.assertEqual(sync(),['focus',False,'draft'])
+                page.locator('#surface').evaluate("e=>e.classList.remove('note-fullscreen')")
+                self.assertEqual(sync(),['compact',True,'draft'])
+                page.set_viewport_size({'width':1024,'height':800})
+                self.assertEqual(sync(),['normal',True,'draft'])
+                # Rotate during focus. A previously open normal toolbar is restored
+                # only when the normal mode is reached again.
+                page.locator('#surface').evaluate("e=>e.classList.add('writing-focus')")
+                self.assertEqual(sync(),['focus',False,'draft'])
+                page.set_viewport_size({'width':844,'height':360})
+                self.assertEqual(sync(),['focus',False,'draft'])
+                page.locator('#surface').evaluate("e=>e.classList.remove('writing-focus')")
+                self.assertEqual(sync(),['compact',False,'draft'])
+                page.set_viewport_size({'width':1024,'height':800})
+                self.assertEqual(sync(),['normal',True,'draft'])
             finally:
                 browser.close()
 
@@ -324,6 +364,7 @@ class BrowserDiary(unittest.TestCase):
                     expect(document_tools).not_to_have_attribute('open','')
                     expect(page.locator('#readerVoice')).to_be_hidden()
                     expect(page.locator('#readerSpeed')).to_be_hidden()
+                    expect(page.locator('.reader-inline-controls')).to_have_class(re.compile('study-single-row'))
                     focus=page.get_by_role('button',name='집중 모드',exact=True)
                     focus.click()
                     expect(page.locator('#teacherReaderPage')).to_have_class(re.compile('reader-focus-mode'))
@@ -334,6 +375,20 @@ class BrowserDiary(unittest.TestCase):
                     document_tools.locator('summary').first.click()
                     expect(toggle).to_be_visible()
                     page.get_by_role('button',name='집중 모드 종료',exact=True).click()
+                    # Opening tools before focus must restore them even on an already compact phone.
+                    document_tools.locator(':scope > summary').click()
+                    playback_settings=page.locator('.document-reader-dock .reader-dock-settings')
+                    playback_settings.locator('summary').click()
+                    expect(document_tools).to_have_attribute('open','')
+                    expect(playback_settings).to_have_attribute('open','')
+                    focus.click()
+                    expect(document_tools).not_to_have_attribute('open','')
+                    expect(playback_settings).not_to_have_attribute('open','')
+                    page.get_by_role('button',name='집중 모드 종료',exact=True).click()
+                    expect(document_tools).to_have_attribute('open','')
+                    expect(playback_settings).to_have_attribute('open','')
+                    playback_settings.locator('summary').click()
+                    document_tools.locator(':scope > summary').click()
                     page.set_viewport_size({'width':width,'height':820})
                     if width<=760:
                         document_tools.locator('summary').first.click()
@@ -1890,7 +1945,7 @@ class BrowserDiary(unittest.TestCase):
                 for width in (320,390,768,1024):
                     page=browser.new_page(viewport={'width':width,'height':820})
                     page.set_content(styles+dynamic_styles+'<main class="wrap">'+materials+notes+teacher_materials+daily+seven+journal+'</main>'+popup)
-                    page.add_script_tag(content="const button=(label,cls,fn)=>{const b=document.createElement('button');b.className=cls;b.textContent=label;b.onclick=fn;return b};"+toggle_code)
+                    page.add_script_tag(content=study_layout_helpers()+"const button=(label,cls,fn)=>{const b=document.createElement('button');b.className=cls;b.textContent=label;b.onclick=fn;return b};"+toggle_code)
                     page.evaluate("""()=> {
                         document.querySelector('#journeyPanel').classList.add('hidden');
                         document.querySelector('#studentMaterialPreview').innerHTML='<p class="material-reading-text">A lesson with readable text.</p>';
