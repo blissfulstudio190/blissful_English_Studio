@@ -301,6 +301,40 @@ class BrowserSignup(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_composed_page_controls_fit_four_viewports(self):
+        """Check actual initial markup of every top-level screen without loading providers."""
+        import re
+        from studio_page import load_studio_page
+        html=re.sub(r'<script\b[^>]*>[\s\S]*?</script>','',load_studio_page(),flags=re.I)
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                for width in (320,390,768,1366):
+                    page=browser.new_page(viewport={'width':width,'height':820})
+                    page.route('**/*',lambda route:route.abort())
+                    page.set_content(html,wait_until='domcontentloaded')
+                    result=page.evaluate("""()=>{
+                        const sections=[...document.querySelector('main.wrap').children].filter(e=>e.tagName==='SECTION'&&e.id),issues=[];
+                        let checked=0;
+                        for(const s of sections){
+                            sections.forEach(e=>e.classList.toggle('hidden',e!==s));
+                            if(!s.getClientRects().length)continue;
+                            checked++;
+                            for(const e of s.querySelectorAll('button:not([hidden]),input:not([type=hidden]),select,textarea')){
+                                if(!e.getClientRects().length||e.closest('[hidden],.hidden,details:not([open])'))continue;
+                                const r=e.getBoundingClientRect();
+                                if(r.width<2||r.height<2)continue;
+                                if(r.left<-1||r.right>innerWidth+1||(e.tagName==='BUTTON'&&e.clientWidth>0&&e.scrollWidth>e.clientWidth+3))issues.push([s.id,e.id||e.textContent.trim().slice(0,40)]);
+                            }
+                        }
+                        return {checked,issues};
+                    }""")
+                    self.assertGreaterEqual(result['checked'],20)
+                    self.assertEqual(result['issues'],[],(width,result))
+                    page.close()
+            finally:
+                browser.close()
+
     def test_responsive_workspace_usability(self):
         import re
         from studio_page import load_studio_page

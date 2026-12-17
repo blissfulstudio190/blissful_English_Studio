@@ -68,6 +68,39 @@ class BrowserDiary(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_learning_task_compact_actions_wrap_on_mobile(self):
+        import re
+        from studio_page import load_studio_page
+        styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',load_studio_page()))
+        markup=(ROOT/'frontend/pages/student-learning.html').read_text()
+        start=markup.index('<section class="card" id="learningTasks"')
+        tasks=markup[start:markup.index('</section>',start)+10].replace(' hidden>','>',1)
+        code=(ROOT/'frontend/js/learning-tools.js').read_text()
+        painter=code[code.index('function paintLearningTasks('):code.index('async function changeLearningTask(')]
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                for width in (320,390,768,1366):
+                    page=browser.new_page(viewport={'width':width,'height':820})
+                    page.set_content(styles+'<main class="wrap">'+tasks+'</main>')
+                    page.add_script_tag(content="""
+                        const $=s=>document.querySelector(s);
+                        function make(t,c='',text=''){const e=document.createElement(t);e.className=c;e.textContent=text;return e}
+                        function button(t,c,fn){const e=make('button',c,t);e.onclick=fn;return e}
+                    """+painter)
+                    page.evaluate("""()=>paintLearningTasks([{id:'1',text:'An exceptionally long task '+ 'word'.repeat(35),done:false},{id:'2',text:'Read one page',done:true}])""")
+                    result=page.evaluate("""()=>{
+                        const form=document.querySelector('#learningTaskForm'),row=document.querySelector('.learning-task-row'),label=row.querySelector('label'),actions=row.querySelector('.learning-task-actions'),input=form.querySelector('input'),add=form.querySelector('button');
+                        return {fits:form.scrollWidth<=form.clientWidth+1&&row.scrollWidth<=row.clientWidth+1,grouped:label.getBoundingClientRect().right<=actions.getBoundingClientRect().left+1,addCompact:add.getBoundingClientRect().width<input.getBoundingClientRect().width,checkbox:label.querySelector('input').getBoundingClientRect().width}
+                    }""")
+                    self.assertTrue(result['fits'],(width,result))
+                    self.assertTrue(result['grouped'],(width,result))
+                    self.assertTrue(result['addCompact'],(width,result))
+                    self.assertGreaterEqual(result['checkbox'],16)
+                    page.close()
+            finally:
+                browser.close()
+
     def test_document_reader_shadowing_reuses_source_and_releases_microphone(self):
         import re
         source=(ROOT/'static/index.html').read_text(encoding='utf-8')
@@ -93,7 +126,13 @@ class BrowserDiary(unittest.TestCase):
         function fillStudyVoices(select){select.replaceChildren(new Option('Google US English','device:google'))}
         function speechWordMode(panel){const el=make('input');el.type='checkbox';panel.append(el);return el}
         const calls=[],heard=[];let tracks=0;
-        async function api(path){throw Error('Unexpected real API: '+path)}
+        let annotationFixture=[];
+        async function api(path,data){
+          if(path==='admin/reader/document'||path==='student/reader/document')return {id:'doc-fixture',name:'Fixture.docx',pages:[{page:1,text:'Alpha Beta Gamma.',source:'embedded'}],position_page:0,position_offset:0,annotations:[]};
+          if(path.startsWith('reader/library/doc-fixture/layout'))return {blocks:[{kind:'paragraph',text:'Alpha Beta Gamma.'}]};
+          if(path==='reader/library'&&data?.action==='annotate'){annotationFixture.push({...data,id:String(annotationFixture.length+1),quote:'Alpha Beta Gamma.'.slice(data.start,data.end)});return {annotations:annotationFixture}}
+          throw Error('Unexpected real API: '+path)
+        }
         async function learningApi(path,data){calls.push({path,data});if(path!=='pronunciation')throw Error('Unexpected provider');return data?{metrics:{accuracy:90},tips:[]}:{enabled:true}}
         const confirmPronunciationTransfer=async()=>true,recordingWav=async()=> 'fake-wav';
         const gardenCredit=()=>{},renderPronunciationFeedback=(el)=>el.textContent='피드백 완료';
@@ -154,7 +193,9 @@ class BrowserDiary(unittest.TestCase):
                     page.locator('#readerTransport button').nth(1).click()
                     page.wait_for_timeout(250)
                     expect(page.locator('.study-mini-dock')).to_have_count(0)
-                    page.locator('.document-reader-dock .study-dock-toggle').click()
+                    reopen=page.locator('.document-reader-dock .study-dock-toggle')
+                    self.assertLess(reopen.bounding_box()['width'],page.locator('.document-reader-dock').bounding_box()['width']*.8)
+                    reopen.click()
                     expect(page.locator('.study-mini-dock')).to_be_visible()
                     # Explicit selection uses the same panel with the correct offset.
                     page.evaluate("""()=>{const words=document.querySelectorAll('#readerPaper span[data-offset]'),r=document.createRange();r.setStart(words[2].firstChild,0);r.setEnd(words[3].firstChild,4);getSelection().removeAllRanges();getSelection().addRange(r);document.dispatchEvent(new Event('selectionchange'))}""")
@@ -172,6 +213,43 @@ class BrowserDiary(unittest.TestCase):
                     page.wait_for_function('tracks===0')
                     expect(panel).to_be_hidden()
                     self.assertEqual(panel.locator('audio').count(),0)
+                    page.evaluate("currentStudioView='teacherReaderPage';window.teacherReader.open()")
+                    page.locator('#readerPasteToggle').click()
+                    page.locator('#readerText').fill('Reading line.\n'*150)
+                    page.locator('#readerLoadText').click()
+                    page.get_by_role('button',name='Focus mode').click()
+                    expect(page.locator('#readerPageSidebar')).to_be_hidden()
+                    area=page.locator('#readerPaper').bounding_box()
+                    self.assertGreater(area['height'],300)
+                    self.assertLessEqual(area['y']+area['height'],821)
+                    page.locator('#readerTransport button').nth(1).click()
+                    page.locator('#readerPaper').dispatch_event('wheel',{'deltaY':600})
+                    page.evaluate("document.querySelector('#readerPaper').scrollTop=700")
+                    expect(page.locator('#readerBackToReading')).to_be_visible()
+                    self.assertGreater(page.locator('#readerPaper').evaluate('el=>el.scrollTop'),100)
+                    page.locator('#readerBackToReading').click()
+                    expect(page.locator('#readerBackToReading')).to_be_hidden()
+                    self.assertLess(page.locator('#readerPaper').evaluate('el=>el.scrollTop'),100)
+                    page.get_by_role('button',name='Exit focus').click()
+                    expect(page.locator('#readerPageSidebar')).to_be_visible()
+                    # Clicking a word plays from that offset; a saved original document
+                    # exposes private annotation actions above the reading surface.
+                    page.locator('#readerPaper span[data-offset="8"]').first.click()
+                    self.assertTrue(page.evaluate("heard.at(-1).startsWith('line.')"))
+                    page.locator('#readerUpload').set_input_files({'name':'Fixture.docx','mimeType':'application/vnd.openxmlformats-officedocument.wordprocessingml.document','buffer':b'synthetic'})
+                    original=page.locator('#readerPdfImages .reader-original-word').filter(has_text='Beta')
+                    expect(original).to_be_visible()
+                    expect(page.locator('#readerSelectionHighlight')).to_be_enabled()
+                    expect(page.locator('#readerSelectionNote')).to_be_enabled()
+                    original.click()
+                    self.assertEqual(page.evaluate('heard.at(-1)'),'Beta Gamma.')
+                    page.locator('#readerSelectionHighlight').click()
+                    expect(original).to_have_class(re.compile('reader-original-mark'))
+                    self.assertEqual(page.evaluate('annotationFixture.at(-1).start'),6)
+                    page.locator('#readerSelectionNote').click()
+                    page.get_by_role('textbox',name='개인 메모').fill('Private note')
+                    page.get_by_role('button',name='저장',exact=True).click()
+                    page.wait_for_function("annotationFixture.some(a=>a.note==='Private note')")
                     page.close()
             finally:
                 browser.close()
@@ -511,6 +589,39 @@ class BrowserDiary(unittest.TestCase):
                 """+code)
                 result=page.evaluate("""async()=>{const player=createSelectableSpeech({allowDeviceFallback:true,onState(){},onWord(){}},document.querySelector('#voice'),document.querySelector('#speed'),document.querySelector('#volume'),document.querySelector('#status'));await player.start('Private diary');return {heard,requests,voice:document.querySelector('#voice').value}}""")
                 self.assertEqual(result,{'heard':['Private diary'],'requests':['tts'],'voice':'azure:female2'})
+            finally:
+                browser.close()
+
+    def test_azure_reader_prefetches_next_page_without_reissuing_request(self):
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                page=browser.new_page()
+                page.set_content('<select id="voice"><option value="azure:ava">Azure</option></select><input id="speed" value="1"><input id="volume" value="80"><p id="status"></p>')
+                learning=(ROOT/'frontend/js/learning-tools.js').read_text()
+                code=learning[learning.index('function createSelectableSpeech('):learning.index('function speechControlIcon(')]
+                page.add_script_tag(content="""
+                  let student={id:'alice'},config={},requests=[],clips=[],plays=[],owner='student:alice',following='Second page.';
+                  function qaIdentity(){return owner}
+                  function createPracticeSpeech(){return {stop(){},get state(){return 'idle'}}}
+                  async function azureReadingConsent(){return true}
+                  function speechSlices(t){return [{text:t,start:0}]}
+                  async function requestTimedAzureAudio(t,v){requests.push([t,v]);return new Promise(resolve=>setTimeout(()=>resolve({blob:new Blob([t]),words:[{offset:0,time:0}]}),100))}
+                  window.Audio=class{constructor(){this.duration=60;this.currentTime=0;this.paused=true;clips.push(this)}play(){this.paused=false;plays.push(clips.indexOf(this));return Promise.resolve()}pause(){this.paused=true}removeAttribute(){}}
+                """+code)
+                page.evaluate("""async()=>{window.player=createSelectableSpeech({prefetchAzure:true,nextPageText:()=>following,onState(){},onWord(){},onComplete:buffer=>{const text=following;following='';player.start(text,buffer)}},document.querySelector('#voice'),document.querySelector('#speed'),document.querySelector('#volume'),document.querySelector('#status'));await player.start('First page.')}""")
+                page.wait_for_function('plays.length===1')
+                page.evaluate("clips[0].currentTime=10;clips[0].ontimeupdate();")
+                self.assertEqual(page.evaluate('requests.length'),1)
+                page.evaluate("clips[0].currentTime=40;clips[0].ontimeupdate();clips[0].ontimeupdate()")
+                page.wait_for_function('requests.length===2')
+                page.wait_for_timeout(180)
+                page.evaluate("clips[0].onended()")
+                page.wait_for_function('plays.length===2')
+                self.assertEqual(page.evaluate('requests'),[['First page.','ava'],['Second page.','ava']])
+                self.assertEqual(page.evaluate('player.state'),'playing')
+                page.evaluate('player.stop()')
+                self.assertEqual(page.evaluate('player.state'),'idle')
             finally:
                 browser.close()
 

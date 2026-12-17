@@ -20,3 +20,5 @@ Use shared CSS custom properties for spacing, text color, accent and control siz
 This is an incremental consolidation, not a deletion of every existing override. The existing nine layers still contain feature-specific layout and compatibility rules. PRs #249 and #250 separately address responsive page width and Reader controls; coordinate their browser regression checks with this layer.
 
 Validation: test focus, 200% zoom, mobile touch sizes, wrapping, dialog/error visibility, tab states, saved rich text, and receipt/certificate print previews before deployment.
+
+For every newly added or changed interface, group related actions, keep buttons content-sized instead of stretching across unused space, keep row/control gaps consistent (normally 6–10px), preserve readable line height and touch targets, and verify narrow/mobile and desktop widths. Use the available reading viewport for content rather than fixed-height nested panels.
