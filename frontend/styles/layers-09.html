@@ -114,7 +114,7 @@
   grid-column:1/-1;
  }
 }
-@media screen and (max-width:760px){
+@media screen and (max-width:760px), screen and (orientation:landscape) and (max-height:540px) and (max-width:1100px){
 
  #guestTrialForm>.fields>*,
  #authPage:has(#newName:not(.hidden)) #studentForm>.fields>*{
@@ -147,7 +147,7 @@
  #studentJournalPage .diary-study-flow{min-width:0}
  #about .teacher-copy{max-inline-size:80ch}
 }
-@media screen and (max-width:760px){
+@media screen and (max-width:760px), screen and (orientation:landscape) and (max-height:540px) and (max-width:1100px){
  main.wrap{padding-inline:12px}
  #guestTrialPage>.guest-trial-form,#authPage:has(#newName:not(.hidden))>.auth-page{max-width:100%}
 }
@@ -285,7 +285,7 @@
  #notesPanel :is(#vocabCard,#scrapCard) .list-filters{display:flex;flex-wrap:wrap;align-items:end}
  #notesPanel .list-filters .search-filter{flex:1 1 180px;min-width:0}
 }
-@media screen and (max-width:760px){
+@media screen and (max-width:760px), screen and (orientation:landscape) and (max-height:540px) and (max-width:1100px){
  #teacherReaderPage .reader-body{grid-template-columns:minmax(0,1fr)}
  #teacherReaderPage .reader-paper{padding:12px 12px 160px;height:60dvh}
  #teacherReaderPage .reader-layout-tools{padding:0;gap:5px}
@@ -333,7 +333,7 @@
  #studentJournalPage .journal-row:hover{border-color:#927bad}
  #studentJournalPage .journal-row:focus-visible{outline:2px solid #71559a;outline-offset:2px}
 }
-@media screen and (max-width:760px){
+@media screen and (max-width:760px), screen and (orientation:landscape) and (max-height:540px) and (max-width:1100px){
  /* Keep common filter and directory inputs easy to tap without expanding icon toolbars. */
  #adminStudentDirectory .student-directory-heading>button,
  #adminStudentDirectory .student-sort-bar select,
@@ -399,7 +399,7 @@
  #accountingPage .acct-inline:has(#acctOrderSearch)>label{min-width:0;flex:1 1 135px}
  #accountingPage #acctOrderSearch{width:100%;max-width:100%;box-sizing:border-box}
 }
-@media screen and (max-width:760px){
+@media screen and (max-width:760px), screen and (orientation:landscape) and (max-height:540px) and (max-width:1100px){
  #accountingPage .acct-control-grid{grid-template-columns:minmax(0,1fr);gap:8px}
  #accountingPage .acct-control-grid>section{padding:9px}
  #accountingPage .acct-inline:has(#acctOrderSearch)>label{flex-basis:calc(50% - 8px)}
@@ -436,7 +436,7 @@
 #teacherReaderPage .reader-return-position{font-size:13px;white-space:nowrap;min-height:36px;width:auto;margin:0;padding:4px 8px}
 #teacherReaderPage .reader-mobile-tool-fields{display:flex;flex-wrap:wrap;align-items:center;gap:5px;min-width:0}
 #teacherReaderPage .reader-mobile-tool-fields .reader-view-actions{display:contents}
-@media screen and (max-width:760px){
+@media screen and (max-width:760px), screen and (orientation:landscape) and (max-height:540px) and (max-width:1100px){
  body:has(#teacherReaderPage:not(.hidden,.reader-menu-open))>header>.header-nav{display:none!important}
  body:has(#teacherReaderPage:not(.hidden))>header{position:static}
  #teacherReaderPage .reader-mobile-menu{display:inline-flex;min-height:40px;width:auto;margin:0;padding:5px 10px;font-size:13px}

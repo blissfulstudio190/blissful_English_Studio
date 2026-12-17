@@ -1,0 +1,143 @@
+"""Cross-engine visual geometry and anchor checks using real shared player code."""
+import os
+import re
+import time
+import unittest
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright, expect
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class ResponsiveStudyLayout(unittest.TestCase):
+    def test_playback_landscape_and_focus(self):
+        source = (ROOT / 'static/index.html').read_text()
+        styles = ''.join((ROOT / path).read_text() for path in re.findall(
+            r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', source))
+        runtime = (ROOT / 'frontend/js/study-runtime.js').read_text()
+        runtime = 'let floatingReader=null;' + runtime.split('let floatingReader=null;', 1)[1]
+        fixture = """const qaIdentity=()=> 'student:fixture';
+        const inlineStudyPanels=new Map();let activeInlineStudy=null,activePractice=null;
+        const make=(tag,cls='',txt='')=>{const e=document.createElement(tag);e.className=cls;e.textContent=txt;return e};
+        const button=(t,c,fn)=>{const e=make('button',c,t);e.onclick=fn;return e};
+        """
+        artifacts = Path(os.environ.get('STUDY_SCREENSHOTS', '/tmp/study-screenshots'))
+        artifacts.mkdir(parents=True, exist_ok=True)
+        with sync_playwright() as p:
+            for engine in os.environ.get('STUDY_ENGINES', 'chromium').split(','):
+                with self.subTest(engine=engine):
+                    browser = getattr(p, engine).launch(headless=True)
+                    try:
+                        page = browser.new_page(viewport={'width': 844, 'height': 360},
+                                                is_mobile=True, has_touch=True)
+                        started=time.perf_counter()
+                        page.set_content(styles+'''<meta name="viewport" content="width=device-width,initial-scale=1">
+                        <main class="wrap"><section id="studentJournalPage"><div id="surface" class="card">
+                        <p class="diary-feed-body">A readable journal entry. Follow the text while you listen.</p>
+                        </div></section></main>''')
+                        page.add_script_tag(content=fixture+runtime+'''
+                        const actions=make('div','learning-actions');
+                        const play=button('▶','secondary speech-control-icon',()=>{pause.disabled=false;play.disabled=true;window.playCount=(window.playCount||0)+1});
+                        play.dataset.speechAction='play';play.setAttribute('aria-label','재생');
+                        const pause=button('Ⅱ','secondary speech-control-icon',()=>{pause.disabled=true;play.disabled=false});
+                        pause.dataset.speechAction='pause';pause.setAttribute('aria-label','일시정지');pause.disabled=true;
+                        const stop=button('■','secondary speech-control-icon',()=>{});stop.dataset.speechAction='stop';
+                        actions.append(play,pause,stop);
+                        const label=make('label','','음성'),voice=make('select');voice.setAttribute('aria-label','음성');
+                        voice.append(new Option('Ava · Female · US · Multilingual','ava'));label.append(voice);
+                        const dock=buildStudyDock('Reader',actions,label,[]);
+                        const seek=make('div','diary-seek'),range=make('input');range.type='range';range.setAttribute('aria-label','재생 위치');
+                        seek.append(range,make('span','','0:00 / 20:00'),button('−10s','secondary speech-skip',()=>{}),button('+10s','secondary speech-skip',()=>{}));
+                        dock.append(seek);document.querySelector('#surface').prepend(dock);offerStudyDock(dock);
+                        window.sourceVoice=voice;
+                        ''')
+                        dock = page.locator('.reader-control-dock')
+                        expect(dock).to_be_visible()
+                        print(f'{engine} synthetic document + controls load: {(time.perf_counter()-started)*1000:.1f} ms',flush=True)
+                        for width, height, focus in ((740,320,False),(844,360,False),(915,412,False),
+                                                        (320,740,True),(390,844,True),(768,1024,True),
+                                                        (1440,900,True)):
+                            with self.subTest(width=width, height=height):
+                                page.set_viewport_size({'width':width,'height':height})
+                                page.locator('#surface').evaluate('(e,v)=>e.classList.toggle("writing-focus",v)',focus)
+                                expect(dock).to_have_class(re.compile('study-single-row'))
+                                expect(dock.locator('.reader-dock-settings')).not_to_have_attribute('open','')
+                                expect(dock.get_by_label('음성')).to_be_hidden()
+                                expect(dock.get_by_role('button',name='재생')).to_be_visible()
+                                self.assertTrue(dock.evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
+                                for selector in ('.reader-dock-row','.diary-seek'):
+                                    self.assertTrue(dock.locator(selector).evaluate('e=>e.scrollWidth<=e.clientWidth+2'),selector)
+                                buttons = dock.locator('.speech-skip')
+                                self.assertGreaterEqual(buttons.first.bounding_box()['height'],44)
+                                y = dock.get_by_role('button',name='재생').bounding_box()['y']
+                                self.assertLess(abs(buttons.first.bounding_box()['y']-y),5)
+                                self.assertGreaterEqual(dock.get_by_label('재생 위치').bounding_box()['width'],24)
+                                page.screenshot(path=str(artifacts/f'{engine}-{width}x{height}.png'))
+                                started=time.perf_counter()
+                                dock.get_by_role('button',name='재생').click()
+                                expect(dock.get_by_role('button',name='일시정지')).to_be_visible()
+                                print(f'{engine} {width}x{height} playback UI response: {(time.perf_counter()-started)*1000:.1f} ms',flush=True)
+                                dock.get_by_role('button',name='일시정지').click()
+                                dock.locator('.reader-dock-settings summary').click()
+                                expect(dock.get_by_label('음성')).to_be_visible()
+                                self.assertTrue(dock.get_by_label('음성').evaluate('el=>el===window.sourceVoice'))
+                                dock.locator('.reader-dock-settings summary').click()
+                        page.locator('#surface').evaluate('e=>e.classList.remove("writing-focus")')
+                        expect(dock.get_by_label('음성')).to_be_visible()
+                    finally:
+                        browser.close()
+
+    def test_reader_progress_avoids_redundant_dom_mutation(self):
+        reader = (ROOT/'frontend/js/teacher-reader.js').read_text()
+        painter = reader[reader.index(' function paintPosition(){'):reader.index(' function seekDocument(')]
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            try:
+                page = browser.new_page()
+                page.set_content('<input id="p" type="range" min="0" max="1000"><span id="readerProgressText"></span><span id="readerSavedPosition"></span>')
+                page.add_script_tag(content="""const $r=id=>document.getElementById(id),
+                progress=$r('p'),page=()=>({label:'1',text:'x'.repeat(100000)}),
+                progressBounds=[{start:0,end:1}],pdfSpeechPlans=new Map(),
+                pageIndex=0,wordCounts=[{tail:0,words:10000}],speed={value:'1'},atPageStart=false;
+                let position=0;
+                """+painter)
+                measured = page.evaluate("""()=>{
+                    const observer=new MutationObserver(()=>{});
+                    observer.observe(document.body,{subtree:true,attributes:true,childList:true});
+                    const start=performance.now();
+                    for(let i=0;i<10000;i++){position=i*5;paintPosition()}
+                    const mutations=observer.takeRecords().length;observer.disconnect();
+                    return {mutations,ms:performance.now()-start,value:progress.value,percent:$r('readerProgressText').textContent};
+                }""")
+                print(f'Reader progress 10k simulated callbacks: {measured}',flush=True)
+                self.assertLess(measured['mutations'],300)
+                self.assertEqual(measured['value'],'500')
+                self.assertEqual(measured['percent'],'50%')
+            finally:
+                browser.close()
+
+    def test_anchor_survives_mixed_page_zoom(self):
+        runtime = (ROOT/'frontend/js/study-runtime.js').read_text()
+        helpers = runtime[runtime.index('function captureStudyAnchor'):runtime.index('// One position manager')]
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            try:
+                page = browser.new_page()
+                page.set_content('''<div id="pane" style="height:220px;width:300px;overflow:auto"><div id="pages">
+                <div style="height:430px"></div><div style="height:660px"></div><div style="height:320px"></div>
+                </div></div>''')
+                page.add_script_tag(content=helpers)
+                result = page.evaluate('''()=>{
+                    const pane=document.querySelector('#pane'), items=document.querySelector('#pages').children;
+                    pane.scrollTop=700;
+                    const anchor=captureStudyAnchor(pane,items),before=anchor.y;
+                    items[0].style.height='720px';items[1].style.height='1020px';
+                    restoreStudyAnchor(pane,anchor,true);
+                    const after=captureStudyAnchor(pane,items);
+                    return {same:after.node===anchor.node,error:Math.abs(before-after.y)};
+                }''')
+                self.assertTrue(result['same'])
+                self.assertLess(result['error'],.005)
+            finally:
+                browser.close()
