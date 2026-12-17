@@ -192,7 +192,8 @@ GA4 settings, billing or deployment was changed.
 
 - [x] Journal reads, writes and correction concurrency. With a topic, 8 KiB recording and 8 KiB image on each of 1, 30 and 100 days, SQLite SELECT counts went from 8/211/701 to 1/1/1. Response SHA-256 prefixes match at 8f719bf25c94, caf5fdf73842 and 0f972211c3d2. Owner and day joins select metadata only. The route moved from CC 91 to 13. An expiring correction claim blocks overlapping paid work until release or worker timeout. Twenty Journal tests cover sharing, privacy, retries and quotas.
 - [x] Learning and diary workflow filters cover common source, playback, Reader markup, shell and styles on PRs and tracked pushes.
-- [ ] Scoped accounting and prior period, purchase and bank verification.
+- [x] Accounting snapshot CC 99 → 19. In-memory SQLite, 200 orders and bookings, 40 refunds, Korea time 2026-12-14. Monthly management reads 12 → 6 and the scoped student read stays at 4. Median of 30 calls in the first runs was 8.765 → 4.108 ms and 2.278 → 2.257 ms respectively. Shared-host times vary. Sorted JSON SHA-256 prefixes matched 4d27dc9c7fe6 and 00f0f302dce2. Nine tests include an independent prior-period comparison with adjustments, fractional passes, voids and a no-show.
+- [ ] Purchase and bank verification.
 - [ ] Frontend payload, CSS cascade and shared Reader lifecycle.
 - [ ] Notice projections, dispatch and voice deduplication.
 - [ ] Recovery, GA4, final measurements and CI.
