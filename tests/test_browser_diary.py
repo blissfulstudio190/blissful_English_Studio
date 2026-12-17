@@ -954,7 +954,7 @@ class BrowserDiary(unittest.TestCase):
                     expect(refresh).to_be_visible()
                     expect(toolbar.get_by_role('button',name='새로고침')).to_have_count(0)
                     for control in (date,reset):
-                        self.assertAlmostEqual(control.bounding_box()['height'],38,delta=1)
+                        self.assertAlmostEqual(control.bounding_box()['height'],44 if width<=760 else 38,delta=1)
                     for control in page.locator('.booking-history-filters input').all():
                         self.assertAlmostEqual(control.bounding_box()['height'],38,delta=1)
                     if width==1000:
@@ -1793,8 +1793,14 @@ class BrowserDiary(unittest.TestCase):
                         comments=page.locator('.daily-popup-comments').bounding_box()
                         self.assertGreaterEqual(comments['y'],text_pane['y']+text_pane['height']-1)
                         self.assertAlmostEqual(comments['width'],text_pane['width'],delta=2)
-                        page.locator('.daily-popup-comments textarea').scroll_into_view_if_needed()
-                        self.assertGreater(page.locator('#dailyPostPopupBody>.daily-post').evaluate('e=>e.scrollTop'),0)
+                        scroll=page.locator('#dailyPostPopupBody')
+                        self.assertTrue(scroll.evaluate('e=>e.scrollHeight>e.clientHeight'),width)
+                        scroll.evaluate('e=>{e.scrollTop=e.scrollHeight}')
+                        self.assertGreater(scroll.evaluate('e=>e.scrollTop'),0)
+                        viewport=scroll.bounding_box()
+                        comment_input=page.locator('.daily-popup-comments textarea').bounding_box()
+                        self.assertGreaterEqual(comment_input['y'],viewport['y']-1)
+                        self.assertLessEqual(comment_input['y']+comment_input['height'],viewport['y']+viewport['height']+1)
                     else:
                         self.assertGreater(page.locator('.daily-popup-comments').bounding_box()['x'],page.locator('.daily-popup-text-pane').bounding_box()['x'])
                     page.close()

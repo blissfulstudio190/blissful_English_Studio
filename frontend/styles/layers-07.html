@@ -76,7 +76,8 @@
 #dailyPostPopupBody .daily-popup-media-tile .media-thumb>a{font-size:13px!important}
 @media(max-width:800px){
  /* One scroll surface for text, media and comments, including text-only posts. */
- #dailyPostPopupBody>.daily-post{grid-template-columns:minmax(0,1fr)!important;grid-template-rows:auto!important;align-content:start;overflow:auto!important;overscroll-behavior:contain}
+ #dailyPostPopupBody{overflow:auto!important;overscroll-behavior:contain}
+ #dailyPostPopupBody>.daily-post{height:auto!important;grid-template-columns:minmax(0,1fr)!important;grid-template-rows:auto!important;align-content:start;overflow:visible!important}
  #dailyPostPopupBody>.daily-post:is(.popup-has-media,.popup-has-comments){grid-template-rows:auto auto!important}
  #dailyPostPopupBody>.daily-post.popup-has-media.popup-has-comments{grid-template-rows:auto auto auto!important}
  #dailyPostPopupBody>.daily-post>.daily-popup-text-pane{grid-column:1;grid-row:1;overflow:visible!important;max-height:none!important}
