@@ -75,13 +75,16 @@
 #dailyPostPopupBody .daily-popup-media-tile figure{max-height:none!important}
 #dailyPostPopupBody .daily-popup-media-tile .media-thumb>a{font-size:13px!important}
 @media(max-width:800px){
- #dailyPostPopupBody>.daily-post.popup-has-media,#dailyPostPopupBody>.daily-post.popup-has-media.popup-has-comments{grid-template-columns:minmax(0,1fr)!important;grid-template-rows:auto auto!important;align-content:start;overflow:auto!important}
+ /* One scroll surface for text, media and comments, including text-only posts. */
+ #dailyPostPopupBody>.daily-post{grid-template-columns:minmax(0,1fr)!important;grid-template-rows:auto!important;align-content:start;overflow:auto!important;overscroll-behavior:contain}
+ #dailyPostPopupBody>.daily-post:is(.popup-has-media,.popup-has-comments){grid-template-rows:auto auto!important}
  #dailyPostPopupBody>.daily-post.popup-has-media.popup-has-comments{grid-template-rows:auto auto auto!important}
- #dailyPostPopupBody>.daily-post.popup-has-media>.daily-popup-text-pane,#dailyPostPopupBody>.daily-post.popup-has-media.popup-has-comments>.daily-popup-comments{grid-column:1;overflow:visible;max-height:none!important}
- #dailyPostPopupBody>.daily-post.popup-has-media>.daily-popup-media-pane,#dailyPostPopupBody>.daily-post.popup-has-media.popup-has-comments>.daily-popup-media-pane{grid-column:1;grid-row:2;overflow:visible!important}
+ #dailyPostPopupBody>.daily-post>.daily-popup-text-pane{grid-column:1;grid-row:1;overflow:visible!important;max-height:none!important}
+ #dailyPostPopupBody>.daily-post>.daily-popup-media-pane{grid-column:1;grid-row:2;overflow:visible!important;max-height:none!important}
+ #dailyPostPopupBody>.daily-post>.daily-popup-comments{grid-column:1;grid-row:2;overflow:visible!important;max-height:none!important;border-left:0!important;border-top:1px solid #e4dce9!important}
  #dailyPostPopupBody>.daily-post.popup-has-media.popup-has-comments>.daily-popup-comments{grid-row:3}
  #dailyPostPopupBody .daily-popup-media-pane>.daily-popup-media-tile:only-child{min-height:0}
- #dailyPostPopupBody .daily-popup-media-tile .media-frame-compact{height:clamp(620px,90dvh,850px)!important}
+ #dailyPostPopupBody .daily-popup-media-tile .media-frame-compact{height:clamp(320px,75dvh,680px)!important}
 }
 </style><style id="reviews-ivory-heading-final">#reviews .reviews-heading{border-color:#e8e1d4!important}</style><style id="profile-aligned-photo-voice-final">
 #profile>.profile-grid.card{display:grid!important;grid-template-columns:minmax(200px,270px) minmax(0,1fr)!important;grid-template-rows:auto auto!important;gap:10px 18px!important;align-items:start!important}
