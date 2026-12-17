@@ -575,8 +575,10 @@
 #teacherReaderPage .reader-original-content{position:relative;min-height:250px;background:#fff;color:#272727}
 #teacherReaderPage .reader-pdf-overlay{position:absolute;inset:0;overflow:hidden}
 #teacherReaderPage .reader-pdf-word{position:absolute;color:transparent;overflow:hidden;line-height:1;font-size:clamp(8px,1.4vw,16px);white-space:nowrap;cursor:pointer;user-select:text}
-#teacherReaderPage .reader-pdf-word::selection{color:transparent;background:#e8d9f69c}
-#teacherReaderPage .reader-pdf-mark-band{position:absolute;pointer-events:none;border-radius:3px;background:var(--reader-mark-color)}
+#teacherReaderPage .reader-pdf-word::selection{color:transparent;background:transparent}
+#teacherReaderPage :is(.reader-pdf-mark-band,.reader-pdf-selection-band){position:absolute;pointer-events:none;border-radius:2px}
+#teacherReaderPage .reader-pdf-mark-band{background:var(--reader-mark-color)}
+#teacherReaderPage .reader-pdf-selection-band{background:#b69ddd80}
 #teacherReaderPage .reader-pdf-word{z-index:1}
 #teacherReaderPage .reader-pdf-word.speech-original-active{background:#af91db88}
 #teacherReaderPage .reader-word-sheet .reader-original-content{padding:16px;text-align:left;white-space:pre-wrap;overflow-wrap:anywhere}

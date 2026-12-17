@@ -130,7 +130,7 @@ class BrowserDiary(unittest.TestCase):
         function speechWordMode(panel){const el=make('input');el.type='checkbox';panel.append(el);return el}
         const calls=[],heard=[];let tracks=0;
         let annotationFixture=[],readerOptions=null;
-        const pdfPages=[{page:1,text:'Alpha Beta Gamma.',source:'embedded'},{page:2,text:'First sentence.\\n1. Second item.',source:'embedded'},{page:3,text:'Last page.',source:'embedded'}];
+        const pdfPages=[{page:1,text:'Alpha Beta Gamma.',source:'embedded'},{page:2,text:'First sentence.\\n1. Second item.',source:'embedded'},{page:3,text:'(5) (a) (b)\\nClosing section.\\nTop paragraph.\\nFirst body.\\nSecond body.',source:'embedded'}];
         const savedDocs=[
           {id:'pdf-fixture',name:'Reading.pdf',filename:'Reading.pdf',created:100,accessed:300,expires:null,size:100,position_page:1,position_offset:pdfPages[1].text.indexOf('Second'),favorite:false},
           {id:'doc-fixture',name:'Favorite.docx',filename:'Favorite.docx',created:110,accessed:200,expires:null,size:100,position_page:0,position_offset:0,favorite:true}
@@ -139,7 +139,17 @@ class BrowserDiary(unittest.TestCase):
         function pdfLayout(n){
           const canvas=document.createElement('canvas');canvas.width=600;canvas.height=800;
           const ctx=canvas.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,600,800);ctx.fillStyle='black';ctx.font='20px Arial';
-          const words=[];for(const [row,line] of pdfPages[n-1].text.split('\\n').entries()){let x=60;for(const text of line.split(' ')){const w=ctx.measureText(text).width,y=180+row*32;ctx.fillText(text,x,y);words.push({text,x:x/600,y:(y-20)/800,w:w/600,h:24/800});x+=w+24}}
+          const words=[];
+          function word(text,x,y){const w=ctx.measureText(text).width;ctx.fillText(text,x,y);words.push({text,x:x/600,y:(y-20)/800,w:w/600,h:24/800});return w}
+          if(n===3){
+            // Simulate a PDF content stream that emits list labels and a later heading first.
+            word('(5)',60,315);word('(a)',80,225);word('(b)',80,270);
+            word('Closing',110,315);word('section.',220,315);
+            word('Top',135,180);word('paragraph.',275,180);
+            word('First',135,225);word('body.',275,225);
+            word('Second',135,270);word('body.',275,270);
+          }else for(const [row,line] of pdfPages[n-1].text.split('\\n').entries()){let x=60;for(const text of line.split(' '))x+=word(text,x,180+row*32)+24}
+
           return {width:600,height:800,image:canvas.toDataURL('image/jpeg').split(',')[1],words};
         }
         async function api(path,data){
@@ -316,6 +326,9 @@ class BrowserDiary(unittest.TestCase):
                     page.mouse.move(b['x']+b['width']-1,b['y']+b['height']/2,steps=8)
                     page.mouse.up()
                     self.assertEqual(page.evaluate('heard.length'),before_count+1)
+                    # The live drag uses connected bands as well as saved annotations.
+                    expect(page.locator('#readerPdfImages [data-page="1"] .reader-pdf-selection-band')).to_have_count(1)
+                    self.assertGreater(page.locator('#readerPdfImages [data-page="1"] .reader-pdf-selection-band').bounding_box()['width'],beta.bounding_box()['width'])
                     # Select a whole line and save a single continuous colored PDF band.
                     page.evaluate("""()=>{const words=document.querySelectorAll('#readerPdfImages [data-page="1"] .reader-pdf-word'),r=document.createRange();r.setStart(words[0].firstChild,0);r.setEnd(words[2].firstChild,words[2].textContent.length);getSelection().removeAllRanges();getSelection().addRange(r)}""")
                     page.locator('#readerPdfImages [data-page="1"]').evaluate("el=>{el.dispatchEvent(new PointerEvent('pointerdown',{pointerId:1,isPrimary:true,button:0,bubbles:true,clientX:0,clientY:0}));el.dispatchEvent(new PointerEvent('pointerup',{pointerId:1,isPrimary:true,button:0,bubbles:true,clientX:20,clientY:20}))}")
@@ -346,6 +359,25 @@ class BrowserDiary(unittest.TestCase):
                     page.locator('#readerProgress').evaluate("el=>{el.value=667;el.dispatchEvent(new Event('input'));el.dispatchEvent(new Event('change'))}")
                     expect(page.locator('#readerPageText')).to_have_text('3 / 3')
                     expect(page.locator('#readerProgressText')).to_have_text('67%')
+                    # The top visual paragraph plays first even when the text stream
+                    # starts with a later heading and all list labels.
+                    third=page.locator('#readerPdfImages [data-page="3"]')
+                    expect(third.locator('.reader-pdf-word').first).to_have_text('Top')
+                    page.locator('#readerPages button').nth(2).click()
+                    page.locator('#readerTransport button').nth(1).click()
+                    page.wait_for_function("heard.at(-1)==='Top paragraph.\\n(a) First body.\\n(b) Second body.\\n(5) Closing section.'")
+                    expect(third.locator('.speech-original-active')).to_have_text('Top')
+                    page.evaluate("readerOptions.onWord(heard.at(-1).indexOf('First'))")
+                    expect(third.locator('.speech-original-active')).to_have_text('First')
+                    page.locator('#readerTransport button').nth(3).click()
+                    # Drag across relocated original elements. The saved highlight
+                    # must not cover the other unselected labels in extraction order.
+                    third.evaluate("""el=>{const words=el.querySelectorAll('.reader-pdf-word'),r=document.createRange();r.setStart(words[0].firstChild,0);r.setEnd(words[4].firstChild,words[4].textContent.length);getSelection().removeAllRanges();getSelection().addRange(r);el.dispatchEvent(new PointerEvent('pointerdown',{pointerId:1,isPrimary:true,button:0,bubbles:true}));el.dispatchEvent(new PointerEvent('pointerup',{pointerId:1,isPrimary:true,button:0,bubbles:true,clientX:20}))}""")
+                    expect(third.locator('.reader-pdf-selection-band')).to_have_count(2)
+                    page.locator('#readerHighlightColor label[data-color="yellow"]').click()
+                    page.locator('#readerSelectionHighlight').click()
+                    expect(third.locator('.reader-pdf-mark-band[data-color="yellow"]')).to_have_count(2)
+                    self.assertFalse(page.evaluate("annotationFixture.some(a=>a.page===3&&a.quote.includes('(5)'))"))
                     page.locator('#readerPages button').first.click()
                     expect(beta).to_be_visible()
                     page.get_by_role('button',name='집중 모드').click()
@@ -370,7 +402,12 @@ class BrowserDiary(unittest.TestCase):
                     # restore the selected original word without auto-playing.
                     page.set_viewport_size({'width':width,'height':820})
                     page.get_by_role('button',name='집중 모드 종료').click()
-                    page.evaluate("window.teacherReader.stop();window.teacherReader.clear();local=false;positionCalls.length=0")
+                    # Inline player remains in the viewport on outer-page scroll;
+                    # floating player suppression does not affect it.
+                    page.evaluate("""()=>{const extra=document.createElement('div');extra.style.height='700px';document.body.append(extra);const el=document.querySelector('.reader-inline-controls');window.scrollTo(0,el.getBoundingClientRect().top+scrollY+90)}""")
+                    page.wait_for_function("document.querySelector('#readerTransport').getBoundingClientRect().top>=-1&&document.querySelector('#readerTransport').getBoundingClientRect().bottom<=innerHeight")
+                    self.assertEqual(page.locator('.reader-inline-controls').evaluate('el=>getComputedStyle(el).position'),'sticky')
+                    page.evaluate("window.scrollTo(0,0);window.teacherReader.stop();window.teacherReader.clear();local=false;positionCalls.length=0")
                     page.locator('#readerLibraryOpen').click()
                     expect(page.locator('.reader-library-row')).to_have_count(2)
                     expect(page.locator('.reader-library-name').first).to_contain_text('Reading.pdf')
