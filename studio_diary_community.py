@@ -1,0 +1,139 @@
+"""Public diary and teacher-shared projections; never return private feedback."""
+import hashlib
+import re
+from flask import request
+from studio_diary_schema import ensure_diary_schema as schema
+from studio_journal_tracks import music_clip
+
+
+def diary_display_names(c, teacher_display_name, teacher_owner):
+    # Match names case-insensitively; never expose the full surname or Korean name.
+    from collections import Counter
+    rows=c.execute("SELECT id,english_first_name,english_last_name,english_middle_initial FROM students").fetchall()
+    names={}
+    for row in rows:
+        first=(row['english_first_name'] or '').strip()
+        last=(row['english_last_name'] or '').strip()[:1].upper()
+        middle=(row['english_middle_initial'] or '').strip().upper()
+        if first:
+            names[row['id']]=(first,last,middle)
+    first_counts=Counter(first.casefold() for first,last,middle in names.values())
+    base_counts=Counter((first.casefold(),last.casefold()) for first,last,middle in names.values())
+    labels={}
+    for owner,(first,last,middle) in names.items():
+        if first_counts[first.casefold()]==1:
+            labels[owner]=first
+        elif base_counts[(first.casefold(),last.casefold())]==1:
+            labels[owner]=' '.join(x for x in (first,last) if x)
+        else:
+            labels[owner]=' '.join(x for x in (first,middle,last) if x)
+    labels[teacher_owner]=teacher_display_name(c)
+    return labels
+
+def post_key(owner, day):
+    return hashlib.sha256(('diary-post:'+owner+':'+day).encode()).hexdigest()
+
+def visible_post(c, key, today, teacher_owner):
+    rows=c.execute("""SELECT d.owner,d.day,s.visibility FROM private_diary d
+        JOIN diary_sharing s ON d.owner=s.owner AND d.day=s.day
+        LEFT JOIN students u ON u.id=d.owner
+        WHERE (u.id IS NOT NULL OR d.owner=?) AND substr(d.day,1,10)<=? AND length(trim(d.original))>0
+        AND s.visibility='public'""",
+        (teacher_owner,today))
+    return next((r for r in rows if post_key(r['owner'],r['day'])==key),None)
+
+
+def register_diary_community(app, db, diary_owner, teacher_allowed, teacher_display_name,
+                             teacher_owner, now, reply, topic_for, image_response, valid_day):
+
+    @app.get('/api/diary/community')
+    def diary_community():
+        # Publish the explicitly shared text, preferring the corrected version when available. Never expose private feedback or a separate original.
+        today=now().date().isoformat()
+        page=request.args.get('page','1')
+        if not page.isdecimal() or len(page)>4 or not 1<=int(page)<=1000:
+            return reply(400,error='페이지를 확인해 주세요.')
+        day=request.args.get('day','')
+        if day and (not valid_day(day) or day>today):
+            return reply(400,error='날짜를 확인해 주세요.')
+        member=bool(diary_owner())
+        with db() as c:
+            schema(c)
+            rows=c.execute("""SELECT d.owner,d.day,CASE WHEN length(trim(d.corrected))>0 THEN d.corrected ELSE d.original END AS corrected,s.visibility,s.shared_at,
+                CASE WHEN style.share_music=1 THEN style.track END AS music_id,
+                CASE WHEN style.share_music=1 THEN style.clip_start END AS music_start,
+                CASE WHEN style.share_music=1 THEN style.clip_length END AS music_length,
+                COALESCE(NULLIF(dt.title,''),CASE WHEN style.free_topic THEN 'Free writing' ELSE t.topic END) AS topic_title,
+                image.position AS image_position
+                FROM diary_sharing s JOIN private_diary d ON d.owner=s.owner AND d.day=s.day
+                LEFT JOIN students u ON u.id=s.owner
+                LEFT JOIN diary_topics t ON t.day=substr(d.day,1,10)
+                LEFT JOIN diary_designs style ON style.owner=d.owner AND style.day=d.day
+                LEFT JOIN diary_titles dt ON dt.owner=d.owner AND dt.day=d.day
+                LEFT JOIN diary_images image ON image.scope='student' AND image.owner=d.owner AND image.day=d.day
+                WHERE (u.id IS NOT NULL OR d.owner=?) AND substr(d.day,1,10)<=? AND (?='' OR substr(d.day,1,10)=?) AND length(trim(d.original))>0
+                AND s.visibility='public'
+                ORDER BY s.shared_at DESC,d.day DESC,s.owner LIMIT 21 OFFSET ?""",
+                (teacher_owner,today,day,day,(int(page)-1)*20)).fetchall()
+            labels=diary_display_names(c, teacher_display_name, teacher_owner)
+            items=[]
+            for row in rows[:20]:
+                item=dict(row)
+                owner=item.pop('owner')
+                item['display_name']=labels.get(owner,'Student')
+                clip=music_clip(item.pop('music_id'),item.pop('music_start'),item.pop('music_length'))
+                if clip:
+                    item['music']=clip
+                item['post_key']=post_key(owner,item['day'])
+                position = item.pop('image_position')
+                if position is not None:
+                    item['image_url']='/api/diary/community/image?post='+item['post_key']
+                    item['image_position']=position
+                item['day']=item['day'][:10]
+                items.append(item)
+            return reply(items=items,has_more=len(rows)>20,
+                         member=member,today=today,topic=topic_for(c,day or today))
+
+    @app.get('/api/admin/diary/shared')
+    def teacher_shared_diaries():
+        if not teacher_allowed():
+            return reply(403,error='관리자 로그인 후 이용해 주세요.')
+        with db() as c:
+            schema(c)
+            rows=c.execute("""SELECT d.owner,d.day,d.original,d.corrected,t.shared_at,
+                COALESCE(NULLIF(dt.title,''),CASE WHEN style.free_topic THEN 'Free writing' ELSE topic.topic END,'') AS topic_title,
+                image.position AS image_position
+                FROM diary_teacher_sharing t JOIN private_diary d ON d.owner=t.owner AND d.day=t.day
+                JOIN students u ON u.id=d.owner
+                LEFT JOIN diary_designs style ON style.owner=d.owner AND style.day=d.day
+                LEFT JOIN diary_titles dt ON dt.owner=d.owner AND dt.day=d.day
+                LEFT JOIN diary_topics topic ON topic.day=substr(d.day,1,10)
+                LEFT JOIN diary_images image ON image.scope='student' AND image.owner=d.owner AND image.day=d.day
+                ORDER BY t.shared_at DESC LIMIT 366""").fetchall()
+            labels=diary_display_names(c, teacher_display_name, teacher_owner)
+            items=[]
+            for row in rows:
+                item=dict(row)
+                owner=item.pop('owner')
+                item['display_name']=labels.get(owner,'Student')
+                position = item.pop('image_position')
+                if position is not None:
+                    item['image_url']='/api/admin/diary/shared/image?post='+post_key(owner,item['day'])
+                    item['image_position']=position
+                item['day']=item['day'][:10]
+                items.append(item)
+            return reply(items=items)
+
+    @app.get('/api/admin/diary/shared/image')
+    def teacher_shared_image():
+        key=request.args.get('post','')
+        if not teacher_allowed() or not re.fullmatch(r'[0-9a-f]{64}',key):
+            return reply(404,error='이미지가 없습니다.')
+        with db() as c:
+            schema(c)
+            rows=c.execute("""SELECT t.owner,t.day FROM diary_teacher_sharing t
+                JOIN private_diary d ON d.owner=t.owner AND d.day=t.day
+                JOIN students u ON u.id=t.owner""")
+            row=next((r for r in rows if post_key(r['owner'],r['day'])==key),None)
+            if not row: return reply(404,error='이미지가 없습니다.')
+            return image_response(c,'student',row['owner'],row['day'])

@@ -2939,6 +2939,61 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(visitor.get('/api/slots?date=2026-12-14&duration=50').json['slots'],[])
             self.assertEqual(set(response.json),{'date','slots'})
 
+    def test_schema_order_migration_keeps_existing_rows_and_scans_columns_once(self):
+        s=self.studio
+        isolated=str(Path(self.temp.name)/'domain-schema.sqlite3')
+        s.init_schema(isolated)
+        with s.db(isolated) as c:
+            stamp=time.time()
+            c.execute("INSERT INTO students(id,name,email,password_hash,created) VALUES('schema-owner','Sample','schema@example.invalid','unused',?)", (stamp,))
+            c.execute("INSERT INTO pass_orders(id,student_id,duration,quantity,remaining,amount,status,created,display_number) VALUES('schema-pass','schema-owner',50,4,2,190000,'paid',?,'UNCHANGED')", (stamp,))
+            c.execute("INSERT INTO bookings(id,student_id,date,start,end,duration,status,pass_order) VALUES('schema-booking','schema-owner','2026-12-15','12:00','12:50',50,'paid','schema-pass')")
+            order_before=dict(c.execute("SELECT * FROM pass_orders WHERE id='schema-pass'").fetchone())
+            booking_before=dict(c.execute("SELECT * FROM bookings WHERE id='schema-booking'").fetchone())
+            trace=[]
+            c.set_trace_callback(trace.append)
+            s.schema_orders.pass_orders(c,s.new_order_display_number)
+            c.set_trace_callback(None)
+            for name in ('pass_orders','bookings'):
+                self.assertEqual(sum(f'PRAGMA table_info({name})' in query for query in trace),1)
+        s.init_schema(isolated)
+        with s.db(isolated) as c:
+            self.assertEqual(dict(c.execute("SELECT * FROM pass_orders WHERE id='schema-pass'").fetchone()),order_before)
+            self.assertEqual(dict(c.execute("SELECT * FROM bookings WHERE id='schema-booking'").fetchone()),booking_before)
+            self.assertEqual(c.execute("SELECT COUNT(*) FROM booking_events WHERE booking_id='schema-booking'").fetchone()[0],1)
+
+    def test_certificate_period_and_attendance_keep_member_scope(self):
+        from datetime import datetime
+        s=self.studio
+        isolated=str(Path(self.temp.name)/'domain-certificate.sqlite3')
+        s.init_schema(isolated)
+        current=datetime(2026,12,14,12,tzinfo=s.KST)
+        def stamp(day):
+            return datetime(2026,12,day,tzinfo=s.KST).timestamp()
+        with patch.object(s,'DB',isolated), patch.object(s,'now',return_value=current), patch.object(s,'is_live_member_environment',return_value=True):
+            with s.db() as c:
+                for owner in ('cert-owner','cert-other'):
+                    c.execute("INSERT INTO students(id,name,email,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,1,?)",(owner,owner,owner+'@example.invalid','unused',stamp(1),s.POLICY_VERSION))
+                for ident,owner,start,end,amount in [('one','cert-owner',1,5,190000),('two','cert-owner',6,10,190000),('other','cert-other',1,10,190000),('test','cert-owner',1,10,1)]:
+                    c.execute("INSERT INTO pass_orders(id,student_id,duration,quantity,remaining,amount,status,created,validity_start_at,expires_at) VALUES(?,?,50,4,2,?,'paid',?,?,?)",(ident,owner,amount,stamp(start),stamp(start),stamp(end)))
+                    c.execute("INSERT INTO accounting_payments VALUES(?,?,'Card',1)",(ident,stamp(start)))
+                c.execute("INSERT INTO bookings(id,student_id,date,start,end,duration,status,pass_order) VALUES('attended','cert-owner','2026-12-03','12:00','12:50',50,'paid','one')")
+                c.execute("INSERT INTO bookings(id,student_id,date,start,end,duration,status,pass_order) VALUES('absent','cert-owner','2026-12-07','12:00','12:50',50,'no_show','two')")
+            member=self.member('cert-owner')
+            path='/api/student/certificates'
+            self.assertEqual({row['id'] for row in member.get(path).json['orders']},{'one','two'})
+            self.assertEqual(member.get(path+'?order=other').status_code,404)
+            period=path+'?start=2026-12-01&end=2026-12-10&attendance=1'
+            response=member.get(period)
+            self.assertEqual(response.status_code,200,response.json)
+            self.assertIn('no-store',response.headers['Cache-Control'])
+            self.assertEqual((response.json['registered_count'],response.json['attended'],response.json['absent'],response.json['minutes']),(2,1,1,50))
+            self.assertEqual(member.get(path+'?order=one&subject=other&subject_detail=').status_code,400)
+            with s.db() as c:
+                c.execute("UPDATE pass_orders SET expires_at=? WHERE id='one'",(stamp(4),))
+            self.assertEqual(member.get(period).status_code,400)
+
+
 if __name__ == '__main__':
     unittest.main()
 

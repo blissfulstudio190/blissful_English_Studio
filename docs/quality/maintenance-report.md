@@ -2,6 +2,72 @@
 
 Reproduce with Python 3.12, Radon 6.0.1 and `python scripts/measure-quality.py --compare-ref 248a81f`. The Maintenance contracts workflow publishes new module measurements for each checked revision.
 
+## Domain-maintenance increment
+
+Starting main: `48dd032c71620647cfbda237721aef58a9c95b5f` (PR 326 merge).
+Re-measured with the existing Python 3.12 / Radon 6.0.1 script, using the
+unweighted mean of production root Python modules; test files are excluded.
+
+| Metric | Starting main | Proposed |
+| --- | ---: | ---: |
+| Mean MI | 47.866347 | 47.872538 |
+| Production modules | 56 | 72 |
+| Modules at MI >= 20 | 53 | 71 |
+| Accounting report MI | 0.00 | 29.05 |
+| Private diary MI | 15.60 | 23.07 |
+| Lesson notes MI | 21.04 | 25.52 |
+| app.py MI | 0.00 | 0.00 |
+| app.py logical lines | 6701 | 6502 |
+| app.py top-level functions with CC > 20 | 38 | 33 |
+| app.py maximum function CC | 71 | 46 |
+
+| Changed hotspot | Before CC | After CC |
+| --- | ---: | ---: |
+| init_schema | 71 | 1 |
+| student_certificates | 67 | 5 |
+| learning_materials | 56 | 15 |
+| teacher_reader_upload | 48 | 15 |
+| notification_events | 48 | 8 |
+
+The measured mean is only marginally higher. A split is justified by discrete
+ownership and simpler functions, not by increasing the number of files to
+inflate the average. All 196 Flask URL rules, methods, and endpoint names match
+the starting revision. No frontend, logo, favicon, pricing, data migration
+semantics, provider settings or production database changes are included.
+
+- Accounting separates validation, evidence queries, payment projection, pass
+  allocation, persistence and append-only monthly closing from report assembly.
+- Schema steps are grouped by member/booking, payment/order and events; preserve
+  the original DDL and migration sequence. Pass-order initialization reads its
+  column metadata once per table rather than repeatedly. An idempotence test
+  verifies original booking/pass contents and audit records are preserved.
+- Diary separates owner-scoped images, presentation, recordings, discussion and
+  community projection. Shared lists join image position metadata without
+  reading private image bodies: the 20-post fixture requires one image-related
+  SELECT rather than a SELECT per post plus a position lookup.
+- Certificate payload validation and attendance projection are independent of
+  Flask authentication. Lesson draft history is independent of published notes.
+- The route bodies for learning materials, Reader upload and notification
+  generation delegate to focused functions without changing their endpoints.
+
+Local verification: 300 Python tests across the existing offline/launch,
+accounting, diary, bank/cash, Reader, notification and learning suites, plus
+13 Node learning contracts and frontend JS syntax checks. The packaged OCR
+suite passed in a virtual environment containing its configured English model;
+the initial user-site install lacked the model at the expected prefix. Browser
+binaries could not be downloaded in this environment and the system Chromium
+launcher was nonfunctional, so the browser workflows must complete on GitHub
+before merge. No real provider calls or production records were used.
+
+The CI gate preserves the unrounded 48dd032 mean and now prevents any production
+module except the existing app.py monolith from dropping below MI 20. The
+longer-term 65 mean and app.py MI >= 20 are not achieved; next concentrate on
+`customer_contact`, `health_diagnostics`, teacher topic management and the
+remaining high-complexity account/message/payment routes, with explicit domain
+dependencies and small reversible increments.
+
+## Earlier checkpoint
+
 Reference `085d2f1cb62a9e0409960f8cf256add528f9d08f`
 
 | Production module | Reference MI | Current MI | Change |

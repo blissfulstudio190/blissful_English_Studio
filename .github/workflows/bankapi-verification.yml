@@ -6,6 +6,8 @@ on:
       - 'studio_bank_matching.py'
       - 'studio_bank_relay.py'
       - 'studio_cash_receipts.py'
+      - 'studio_schema_*.py'
+      - 'studio_accounting*.py'
       - '.github/workflows/bankapi-verification.yml'
       - 'tests/test_bankapi_reconciliation.py'
       - 'integrations/bankapi/**'

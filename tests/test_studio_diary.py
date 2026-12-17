@@ -208,6 +208,35 @@ class DiaryTests(unittest.TestCase):
                     self.assertEqual(items[0]['recording_count'], 0)
                     self.assertNotIn('image_url', items[0])
 
+    def test_shared_photo_metadata_reads_are_constant_and_private(self):
+        from datetime import timedelta
+        self.get()
+        with self.db() as c:
+            for i in range(20):
+                day = (datetime(2026, 12, 15) - timedelta(days=i)).date().isoformat()
+                c.execute("INSERT INTO private_diary(owner,day,original,updated) VALUES('alice',?,'Public entry','')", (day,))
+                c.execute("INSERT INTO diary_sharing VALUES('alice',?,'public',?)", (day, day))
+                c.execute("INSERT INTO diary_images VALUES('student','alice',?,zeroblob(64),?)", (day,i))
+                c.execute("INSERT INTO private_diary(owner,day,original,updated) VALUES('bob',?,'Teacher-only entry','')", (day,))
+                c.execute("INSERT INTO diary_teacher_sharing VALUES('bob',?,?)", (day, day))
+                c.execute("INSERT INTO diary_images VALUES('student','bob',?,zeroblob(64),?)", (day,i))
+        for path, headers, expected in [
+            ('/api/diary/community', {}, 'Public entry'),
+            ('/api/admin/diary/shared', {'X-Test-Teacher':'1'}, 'Teacher-only entry'),
+        ]:
+            self.sql.clear()
+            response = self.client.get(path, headers=headers)
+            self.assertEqual(response.status_code, 200)
+            items = response.json['items']
+            self.assertEqual(len(items), 20)
+            self.assertEqual({item.get('original', item.get('corrected')) for item in items}, {expected})
+            self.assertEqual({item['image_position'] for item in items}, set(range(20)))
+            self.assertTrue(all('image_url' in item and 'image' not in item for item in items))
+            reads = [query for query in self.sql if query.lstrip().upper().startswith('SELECT')
+                     and 'diary_images' in query]
+            self.assertEqual(len(reads), 1)
+            self.assertNotIn('image.image', reads[0])
+
     def test_inflight_correction_charges_once_and_releases_after_failure(self):
         self.post(action='save', original='An example.')
         def overlapping(*args, **kwargs):

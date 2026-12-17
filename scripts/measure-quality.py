@@ -100,6 +100,15 @@ def main():
         raise SystemExit('The repository mean MI fell below the original unrounded mean.')
     if mean(current.values()) < follow_up:
         raise SystemExit('The repository mean MI fell below the e3cbda3 unrounded mean.')
+    # PR 326 merge is the latest observed pre-refactor main, not an estimated score.
+    starting_main = 47.866346651076036  # 48dd032c71620647cfbda237721aef58a9c95b5f
+    if mean(current.values()) < starting_main:
+        raise SystemExit('The repository mean MI fell below the 48dd032 unrounded mean.')
+    # The app.py monolith is the only existing exception. Do not allow other
+    # production modules to regress below Radon's A-grade boundary.
+    low_modules = sorted(name for name, score in current.items() if name != 'app.py' and score < 20)
+    if low_modules:
+        raise SystemExit('Production modules below MI 20: ' + ', '.join(low_modules))
 
 
 if __name__ == '__main__':

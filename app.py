@@ -4,27 +4,32 @@ from io import BytesIO
 from backup import (backup_integrity, check_restore_copy, ensure_private_directory,
                     publish_backup, verify_retained_backup, write_snapshot)
 import studio_accounting as accounting
+import studio_schema_members as schema_members
+import studio_schema_orders as schema_orders
+import studio_schema_events as schema_events
 from studio_board import attach_daily_sources, attach_discussion, comments_for_posts, saved_post_ids, thanks_for_posts
 from studio_accounting_routes import register_accounting_routes
+from studio_certificates import CertificateError, certificate_payload
 from studio_notebook import NOTEBOOK_ACTIONS, notebook_items, update_notebook
 from studio_items import StudioActionError, studio_attachment, studio_read, studio_save, studio_text
 from studio_material_pdf import (load_material_pdf, saved_pdf_study, update_pdf_study,
                                  material_annotation_records, material_pdf_export)
 from studio_learning_insights import init_learning_insights, register_learning_insights, student_insights, teacher_insights, recent_lesson_note, recent_material_meta
 from studio_lesson_notes import (
-    LessonSourceMissing, attach_note_metadata, lesson_question_rows, register_lesson_note_draft_routes,
+    LessonSourceMissing, attach_note_metadata, lesson_question_rows,
     save_booked_note, save_historical_note, save_private_note, save_student_note_changes, saved_note,
     teacher_note_allowed,
 )
+from studio_lesson_note_drafts import register_lesson_note_draft_routes
 from studio_reading_preferences import teacher_reading_voice, register_reading_preference_routes
 from studio_reader_routes import register_reader_library_routes
 from studio_notification_routes import register_notification_routes
-from studio_native_push import (native_push_init, native_push_ready, native_push_devices,
+from studio_native_push import (native_push_ready, native_push_devices,
                                 send_native_push, register_native_push_routes, detach_native_push)
 from studio_notification_state import (
     NEW_NOTIFICATION_KINDS, NOTIFICATION_KINDS, NOTIFICATION_CHANNEL_KEYS,
     TEACHER_NOTICE_LABELS, TEACHER_CHANNELS, TEACHER_PREF_KEYS, TEACHER_PUSH_OWNER,
-    init_dismissals, dismissed_notice_ids, teacher_notice_prefs, teacher_question_email,
+    dismissed_notice_ids, teacher_notice_prefs, teacher_question_email,
     push_endpoint_valid, b64_size, discard_expired_subscription,
 )
 from studio_operations import operational_integrity, health_diagnostics, record_health_alerts
@@ -34,7 +39,7 @@ from studio_markup import RichCleaner, clean_rich
 from studio_learning_rules import GARDEN_LEVELS, GARDEN_GATES, garden_growth_state, tts_word_positions
 from studio_docx import preview_blocks
 from studio_pdf_layout import pdf_page_layout
-from studio_documents import (PDF_RENDER_LOCK, teacher_reader_document, reader_library_init, reader_library_prune, reader_library_limit, reader_library_store, reader_library_list, reader_library_policy, reader_library_expiring, reader_library_has_capacity, READER_FILE_MAX, READER_WARNING_SECONDS)
+from studio_documents import (PDF_RENDER_LOCK, teacher_reader_document, reader_library_prune, reader_library_limit, reader_library_store, reader_library_list, reader_library_policy, reader_library_expiring, reader_library_has_capacity, READER_FILE_MAX, READER_WARNING_SECONDS)
 from studio_pronunciation import assessment_feedback
 from studio_speech_cache import SpeechCache, SpeechCacheBusy, compress_speech
 from studio_ai_budget import learning_intro_active, INTRO_END, warn_tts_budget
@@ -219,186 +224,22 @@ def new_order_display_number(c,first,last,created):
         if not c.execute('SELECT 1 FROM pass_orders WHERE display_number=?',(number,)).fetchone(): return number
 
 def init_schema(database):
-  with db(database) as c:
-    accounting.init(c)
-    cash_receipts.init(c)
-    c.execute('''CREATE TABLE IF NOT EXISTS bookings(id TEXT PRIMARY KEY,date TEXT NOT NULL,start TEXT NOT NULL,end TEXT NOT NULL,duration INTEGER,amount INTEGER,name TEXT,email TEXT,phone TEXT,focus TEXT,reason TEXT,status TEXT NOT NULL,expires REAL,customerKey TEXT,paymentKey TEXT,created REAL)''')
-    c.execute('CREATE INDEX IF NOT EXISTS by_date ON bookings(date,status)')
-    c.execute('CREATE TABLE IF NOT EXISTS students(id TEXT PRIMARY KEY,name TEXT NOT NULL,email TEXT UNIQUE NOT NULL,phone TEXT,password_hash TEXT NOT NULL,created REAL NOT NULL)')
-    reader_library_init(c)
-    reader_library_prune(c,time.time())
-    if 'enrollment_status' not in {r['name'] for r in c.execute('PRAGMA table_info(students)')}:
-        c.execute("ALTER TABLE students ADD COLUMN enrollment_status TEXT NOT NULL DEFAULT 'active' CHECK(enrollment_status IN ('active','inactive','withdrawn'))")
-    c.execute("CREATE TABLE IF NOT EXISTS student_invitations(student_id TEXT PRIMARY KEY,email TEXT NOT NULL COLLATE NOCASE UNIQUE,created REAL NOT NULL,sent_at REAL,activated_at REAL,delivery_state TEXT NOT NULL DEFAULT 'sending')")
-    c.execute("CREATE TRIGGER IF NOT EXISTS student_invitation_deleted AFTER DELETE ON students BEGIN DELETE FROM student_invitations WHERE student_id=OLD.id; END")
-    if 'student_id' not in [r['name'] for r in c.execute('PRAGMA table_info(bookings)')]: c.execute('ALTER TABLE bookings ADD COLUMN student_id TEXT')
-    c.execute('CREATE INDEX IF NOT EXISTS by_student ON bookings(student_id)')
-    c.execute('CREATE TABLE IF NOT EXISTS student_calendar_subscriptions(owner TEXT PRIMARY KEY, nonce TEXT UNIQUE NOT NULL, last_fetched REAL)')
-    if 'last_fetched' not in {r['name'] for r in c.execute('PRAGMA table_info(student_calendar_subscriptions)')}:
-        c.execute('ALTER TABLE student_calendar_subscriptions ADD COLUMN last_fetched REAL')
-    c.execute('CREATE TABLE IF NOT EXISTS lesson_note_drafts(id INTEGER PRIMARY KEY AUTOINCREMENT, owner TEXT NOT NULL, booking TEXT NOT NULL, payload TEXT NOT NULL, updated REAL NOT NULL)')
-    c.execute('CREATE INDEX IF NOT EXISTS lesson_note_draft_owner ON lesson_note_drafts(owner,booking,id DESC)')
-    c.execute('CREATE TABLE IF NOT EXISTS withdrawn_students(id TEXT PRIMARY KEY, name TEXT NOT NULL, withdrawn_at REAL NOT NULL, reason TEXT NOT NULL, detail TEXT NOT NULL)')
-    c.execute('CREATE INDEX IF NOT EXISTS withdrawn_students_date ON withdrawn_students(withdrawn_at DESC)')
-    c.execute('CREATE TABLE IF NOT EXISTS learning_garden(owner TEXT NOT NULL, day TEXT NOT NULL, activity TEXT NOT NULL, item_hash TEXT NOT NULL, PRIMARY KEY(owner,day,activity,item_hash))')
-    if 'created' not in {r['name'] for r in c.execute('PRAGMA table_info(learning_garden)')}: c.execute('ALTER TABLE learning_garden ADD COLUMN created REAL')
-    c.execute('CREATE TABLE IF NOT EXISTS learning_garden_cycles(owner TEXT PRIMARY KEY, completed INTEGER NOT NULL DEFAULT 0)')
-    booking_cols={r['name'] for r in c.execute('PRAGMA table_info(bookings)')}
-    if 'lesson_mode' not in booking_cols: c.execute("ALTER TABLE bookings ADD COLUMN lesson_mode TEXT NOT NULL DEFAULT 'in_person'")
-    if 'lesson_location' not in booking_cols: c.execute("ALTER TABLE bookings ADD COLUMN lesson_location TEXT NOT NULL DEFAULT 'yeongdeungpo'")
-    if 'meeting_url' not in booking_cols: c.execute("ALTER TABLE bookings ADD COLUMN meeting_url TEXT NOT NULL DEFAULT ''")
-    if 'meeting_updated' not in booking_cols: c.execute("ALTER TABLE bookings ADD COLUMN meeting_updated REAL NOT NULL DEFAULT 0")
-    cols={r['name'] for r in c.execute('PRAGMA table_info(students)')}
-    for name,typ in [('verified','INTEGER NOT NULL DEFAULT 0'),('session_version','INTEGER NOT NULL DEFAULT 0'),('policy_version','TEXT'),('consented_at','REAL'),('avatar','TEXT'),('phone_verified','INTEGER NOT NULL DEFAULT 0'),('username','TEXT'),('booking_reminder','INTEGER NOT NULL DEFAULT 0'),('renewal_reminder','INTEGER NOT NULL DEFAULT 0'),('email_notifications','INTEGER NOT NULL DEFAULT 1'),('push_notifications','INTEGER NOT NULL DEFAULT 0'),('admin_change_reminder','INTEGER NOT NULL DEFAULT 0')]:
-        if name not in cols: c.execute(f'ALTER TABLE students ADD COLUMN {name} {typ}')
-    if 'speech_voice' not in cols: c.execute("ALTER TABLE students ADD COLUMN speech_voice TEXT NOT NULL DEFAULT 'device:google'")
-    # Migrate the old implicit Emma default once; subsequent explicit choices remain intact.
-    if 'speech_voice_default_v2' not in cols:
-        c.execute("ALTER TABLE students ADD COLUMN speech_voice_default_v2 INTEGER NOT NULL DEFAULT 1")
-        c.execute("UPDATE students SET speech_voice='device:google' WHERE speech_voice='female2'")
-    c.execute("UPDATE students SET speech_voice='device:google' WHERE speech_voice IN ('device','ana') OR speech_voice IS NULL OR speech_voice=''")
-    # Older databases retain the original column default; normalize new rows only.
-    c.execute("""CREATE TRIGGER IF NOT EXISTS students_google_voice_default AFTER INSERT ON students
-        WHEN NEW.speech_voice='female2' BEGIN UPDATE students SET speech_voice='device:google' WHERE id=NEW.id; END""")
-    if 'birth_date' not in cols: c.execute('ALTER TABLE students ADD COLUMN birth_date TEXT')
-    for key in ('guest_contact_email','guest_focus','english_last_name','english_first_name','english_middle_initial'):
-        if key not in cols: c.execute('ALTER TABLE students ADD COLUMN '+key+' TEXT')
-    # Migrate each old event/channel combination without overriding later choices.
-    c.execute('BEGIN IMMEDIATE')
-    try:
-        cols={r['name'] for r in c.execute('PRAGMA table_info(students)')}
-        for kind in NOTIFICATION_KINDS:
-            if kind not in cols:
-                c.execute(f'ALTER TABLE students ADD COLUMN {kind} INTEGER NOT NULL DEFAULT 0')
-            for channel in ('email','push','web'):
-                key=kind+'_'+channel
-                if key not in cols:
-                    default=1 if channel=='web' and kind not in ('slot_notice','promotion_notice') else 0
-                    c.execute(f'ALTER TABLE students ADD COLUMN {key} INTEGER NOT NULL DEFAULT {default}')
-                    if channel!='web': c.execute(f'UPDATE students SET {key}=CASE WHEN {kind}=1 AND {channel}_notifications=1 THEN 1 ELSE 0 END')
-        for key in ('watch_date','watch_start','watch_duration','watch_token'):
-            if key not in cols: c.execute(f'ALTER TABLE students ADD COLUMN {key} TEXT')
-        # Disable retired comment alerts without dropping existing database columns.
-        retired=[k for k in ('post_comment_notice','post_comment_notice_email','post_comment_notice_push','booking_hour_reminder','booking_hour_reminder_email','booking_hour_reminder_push') if k in cols]
-        if retired: c.execute('UPDATE students SET '+','.join(k+'=0' for k in retired))
-        # Legacy event flags are retained for event generation; derive from the new choices.
-        for kind in NOTIFICATION_KINDS:
-            c.execute(f'UPDATE students SET {kind}=CASE WHEN {kind}_email=1 OR {kind}_push=1 OR {kind}_web=1 THEN 1 ELSE 0 END')
-        c.commit()
-    except Exception:
-        c.rollback(); raise
-    c.execute('CREATE UNIQUE INDEX IF NOT EXISTS students_username_unique ON students(username COLLATE NOCASE) WHERE username IS NOT NULL')
-    c.execute('CREATE TABLE IF NOT EXISTS account_tokens(digest TEXT PRIMARY KEY, student_id TEXT NOT NULL, email TEXT NOT NULL, purpose TEXT NOT NULL, expires REAL NOT NULL)')
-    c.execute('CREATE TABLE IF NOT EXISTS student_remember_sessions(digest TEXT PRIMARY KEY, student_id TEXT NOT NULL, version INTEGER NOT NULL, expires REAL NOT NULL)')
-    c.execute('CREATE INDEX IF NOT EXISTS remember_session_owner ON student_remember_sessions(student_id)')
-    c.execute('CREATE INDEX IF NOT EXISTS token_owner ON account_tokens(student_id,purpose)')
-    c.execute('CREATE TABLE IF NOT EXISTS referral_codes(student_id TEXT PRIMARY KEY, code TEXT NOT NULL UNIQUE)')
-    c.execute('CREATE TABLE IF NOT EXISTS signup_tokens(digest TEXT PRIMARY KEY, email TEXT NOT NULL, expires REAL NOT NULL, issued REAL NOT NULL, verified INTEGER NOT NULL DEFAULT 0)')
-    signup_cols={r['name'] for r in c.execute('PRAGMA table_info(signup_tokens)')}
-    if 'code_digest' not in signup_cols: c.execute('ALTER TABLE signup_tokens ADD COLUMN code_digest TEXT')
-    if 'code_attempts' not in signup_cols: c.execute('ALTER TABLE signup_tokens ADD COLUMN code_attempts INTEGER NOT NULL DEFAULT 0')
-    c.execute('CREATE INDEX IF NOT EXISTS signup_email ON signup_tokens(email,verified,issued)')
-    c.execute('CREATE TABLE IF NOT EXISTS purchase_consents(order_id TEXT PRIMARY KEY, policy_version TEXT NOT NULL, accepted_at REAL NOT NULL)')
-    if 'pass_order' not in [r['name'] for r in c.execute('PRAGMA table_info(bookings)')]: c.execute('ALTER TABLE bookings ADD COLUMN pass_order TEXT')
-    c.execute("""CREATE TABLE IF NOT EXISTS pass_orders(id TEXT PRIMARY KEY,student_id TEXT NOT NULL,duration INTEGER NOT NULL,quantity INTEGER NOT NULL,remaining INTEGER NOT NULL DEFAULT 0,amount INTEGER NOT NULL,status TEXT NOT NULL,customerKey TEXT,paymentKey TEXT,created REAL NOT NULL)""")
-    if 'pass_allocations' not in [r['name'] for r in c.execute('PRAGMA table_info(bookings)')]: c.execute('ALTER TABLE bookings ADD COLUMN pass_allocations TEXT')
-    if 'expires_at' not in [r['name'] for r in c.execute('PRAGMA table_info(pass_orders)')]: c.execute('ALTER TABLE pass_orders ADD COLUMN expires_at REAL')
-    for name,kind in (('validity_weeks','INTEGER'),('validity_start_at','REAL')):
-        if name not in [r['name'] for r in c.execute('PRAGMA table_info(pass_orders)')]: c.execute('ALTER TABLE pass_orders ADD COLUMN '+name+' '+kind)
-    for name in ('bank_depositor','bank_reference','payment_method','display_number'):
-        if name not in [r['name'] for r in c.execute('PRAGMA table_info(pass_orders)')]:
-            c.execute('ALTER TABLE pass_orders ADD COLUMN '+name+' TEXT')
-    if 'bank_auto' not in [r['name'] for r in c.execute('PRAGMA table_info(pass_orders)')]:
-        c.execute('ALTER TABLE pass_orders ADD COLUMN bank_auto INTEGER NOT NULL DEFAULT 0')
-    if 'bank_cancel_requested_at' not in [r['name'] for r in c.execute('PRAGMA table_info(pass_orders)')]:
-        c.execute('ALTER TABLE pass_orders ADD COLUMN bank_cancel_requested_at REAL')
-    c.execute('CREATE TABLE IF NOT EXISTS bankapi_sync_state(id INTEGER PRIMARY KEY CHECK(id=1),checked REAL NOT NULL,mode TEXT NOT NULL,received INTEGER NOT NULL,candidates INTEGER NOT NULL,issued INTEGER NOT NULL)')
-    c.execute('CREATE TABLE IF NOT EXISTS bankapi_test_members(owner TEXT PRIMARY KEY, enabled INTEGER NOT NULL CHECK(enabled IN (0,1)))')
-    c.execute('CREATE TABLE IF NOT EXISTS bankapi_prior_names(order_id TEXT NOT NULL,digest TEXT NOT NULL,PRIMARY KEY(order_id,digest))')
-    c.execute("CREATE UNIQUE INDEX IF NOT EXISTS bank_reference_unique ON pass_orders(bank_reference) WHERE bank_reference IS NOT NULL")
-    c.execute("CREATE UNIQUE INDEX IF NOT EXISTS pass_display_number_unique ON pass_orders(display_number) WHERE display_number IS NOT NULL")
-    for r in c.execute("SELECT p.id,p.created,s.english_first_name,s.english_last_name FROM pass_orders p LEFT JOIN students s ON s.id=p.student_id WHERE p.amount>0 AND p.display_number IS NULL ORDER BY p.created,p.id").fetchall():
-        c.execute('UPDATE pass_orders SET display_number=? WHERE id=?',(new_order_display_number(c,r['english_first_name'],r['english_last_name'],r['created']),r['id']))
-    c.execute('CREATE INDEX IF NOT EXISTS pass_owner ON pass_orders(student_id,duration,status)')
-    c.execute('''CREATE TABLE IF NOT EXISTS pass_refund_events(id INTEGER PRIMARY KEY AUTOINCREMENT,order_id TEXT NOT NULL,action TEXT NOT NULL,amount INTEGER NOT NULL DEFAULT 0,remaining REAL NOT NULL,reason TEXT NOT NULL,reference TEXT NOT NULL DEFAULT '',created REAL NOT NULL,prior_status TEXT NOT NULL)''')
-    c.execute('CREATE TABLE IF NOT EXISTS pass_expiry_events(id INTEGER PRIMARY KEY AUTOINCREMENT,order_id TEXT NOT NULL,old_expiry REAL,new_expiry REAL NOT NULL,reason TEXT NOT NULL,created REAL NOT NULL)')
-    c.execute('CREATE INDEX IF NOT EXISTS pass_expiry_order ON pass_expiry_events(order_id,id DESC)')
-    c.execute("""CREATE TABLE IF NOT EXISTS manual_payment_receipts(id TEXT PRIMARY KEY,student_id TEXT NOT NULL,buyer TEXT NOT NULL,paid_on TEXT NOT NULL,item TEXT NOT NULL,amount INTEGER NOT NULL,method TEXT NOT NULL,issued_at REAL NOT NULL,issuer TEXT NOT NULL,request_id TEXT NOT NULL UNIQUE,voided_at REAL)""")
-    receipt_columns={r['name'] for r in c.execute('PRAGMA table_info(manual_payment_receipts)')}
-    for column in ('order_id','order_number'):
-        if column not in receipt_columns:
-            c.execute('ALTER TABLE manual_payment_receipts ADD COLUMN '+column+' TEXT')
-    c.execute('CREATE UNIQUE INDEX IF NOT EXISTS archived_receipt_order ON manual_payment_receipts(order_id) WHERE order_id IS NOT NULL')
-    c.execute('CREATE INDEX IF NOT EXISTS manual_receipts_owner ON manual_payment_receipts(student_id,issued_at DESC)')
-    c.execute('CREATE INDEX IF NOT EXISTS pass_refund_order ON pass_refund_events(order_id,id DESC)')
-    c.execute('CREATE INDEX IF NOT EXISTS pass_refund_created ON pass_refund_events(created,action)')
-    c.execute('CREATE INDEX IF NOT EXISTS pass_order_created ON pass_orders(created,status)')
-    c.execute("CREATE TABLE IF NOT EXISTS backup_restore_evidence(name TEXT PRIMARY KEY,state TEXT NOT NULL CHECK(state IN ('passed','failed')),checked_at REAL NOT NULL)")
-    c.execute('CREATE TABLE IF NOT EXISTS system_incidents(bucket INTEGER NOT NULL,endpoint TEXT NOT NULL,status INTEGER NOT NULL,count INTEGER NOT NULL DEFAULT 1,last_seen REAL NOT NULL,PRIMARY KEY(bucket,endpoint,status))')
-    c.execute('CREATE TABLE IF NOT EXISTS trial_guest_phones(phone TEXT PRIMARY KEY, student_id TEXT UNIQUE NOT NULL)')
-    c.execute('CREATE TABLE IF NOT EXISTS trial_sms_attempts(phone TEXT NOT NULL, issued REAL NOT NULL)')
-    c.execute('CREATE INDEX IF NOT EXISTS trial_sms_time ON trial_sms_attempts(phone,issued)')
-    c.execute('CREATE TABLE IF NOT EXISTS trial_sms_challenges(id TEXT PRIMARY KEY, phone TEXT NOT NULL, digest TEXT NOT NULL, expires REAL NOT NULL, tries INTEGER NOT NULL DEFAULT 0, ready INTEGER NOT NULL DEFAULT 0)')
-    c.execute("CREATE TABLE IF NOT EXISTS board_posts(id TEXT PRIMARY KEY,title TEXT NOT NULL,content TEXT NOT NULL,category TEXT NOT NULL,pinned INTEGER NOT NULL DEFAULT 0,created REAL NOT NULL,updated REAL NOT NULL)")
-
-    c.execute('CREATE TABLE IF NOT EXISTS studio_post_videos(post_id TEXT PRIMARY KEY, media BLOB NOT NULL)')
-
-    # Existing posts retain their original member-only visibility; new posts default to public.
-    board_cols={r[1] for r in c.execute('PRAGMA table_info(board_posts)')}
-    for key,decl in [('visibility',"TEXT NOT NULL DEFAULT 'members'"),('shareable','INTEGER NOT NULL DEFAULT 1'),('rich','TEXT'),('attachment','TEXT'),('author_id','TEXT')]:
-        if key not in board_cols: c.execute('ALTER TABLE board_posts ADD COLUMN '+key+' '+decl)
-    c.execute("CREATE TABLE IF NOT EXISTS board_comments(id TEXT PRIMARY KEY,post_id TEXT NOT NULL,student_id TEXT,name TEXT NOT NULL,content TEXT NOT NULL,created REAL NOT NULL)")
-    if 'parent_id' not in {r['name'] for r in c.execute('PRAGMA table_info(board_comments)')}: c.execute('ALTER TABLE board_comments ADD COLUMN parent_id TEXT')
-    c.execute("CREATE INDEX IF NOT EXISTS board_comments_post ON board_comments(post_id,created)")
-    c.execute("CREATE TABLE IF NOT EXISTS board_comment_likes(comment_id TEXT NOT NULL,student_id TEXT NOT NULL,PRIMARY KEY(comment_id,student_id))")
-    c.execute("CREATE INDEX IF NOT EXISTS board_comment_likes_owner ON board_comment_likes(student_id)")
-    c.execute("CREATE TRIGGER IF NOT EXISTS clean_comment_likes AFTER DELETE ON board_comments BEGIN DELETE FROM board_comment_likes WHERE comment_id=OLD.id; END")
-    c.execute("CREATE TRIGGER IF NOT EXISTS clean_student_comment_likes AFTER DELETE ON students BEGIN DELETE FROM board_comment_likes WHERE student_id=OLD.id; END")
-    c.execute("CREATE TABLE IF NOT EXISTS booking_events(id INTEGER PRIMARY KEY AUTOINCREMENT,booking_id TEXT NOT NULL,student_id TEXT NOT NULL,action TEXT NOT NULL,actor TEXT NOT NULL,created REAL NOT NULL,old_date TEXT,old_start TEXT,old_end TEXT,new_date TEXT,new_start TEXT,new_end TEXT,duration INTEGER)")
-    c.execute('CREATE INDEX IF NOT EXISTS booking_events_booking ON booking_events(booking_id,id)')
-    c.execute('CREATE INDEX IF NOT EXISTS booking_events_owner ON booking_events(student_id,created DESC)')
-    c.execute('CREATE TABLE IF NOT EXISTS push_subscriptions(endpoint TEXT PRIMARY KEY,student_id TEXT NOT NULL,p256dh TEXT NOT NULL,auth_key TEXT NOT NULL,created REAL NOT NULL)')
-    c.execute('CREATE TABLE IF NOT EXISTS teacher_question_preferences(id INTEGER PRIMARY KEY CHECK(id=1),email INTEGER NOT NULL DEFAULT 0,push INTEGER NOT NULL DEFAULT 0)')
-    c.execute('INSERT OR IGNORE INTO teacher_question_preferences(id,email,push) VALUES(1,0,0)')
-    c.execute("CREATE TABLE IF NOT EXISTS teacher_notice_preferences(kind TEXT PRIMARY KEY,email INTEGER NOT NULL DEFAULT 0,push INTEGER NOT NULL DEFAULT 0,web INTEGER NOT NULL DEFAULT 1)")
-    for kind in TEACHER_NOTICE_LABELS:
-        c.execute("INSERT OR IGNORE INTO teacher_notice_preferences(kind,email,push,web) SELECT ?,CASE WHEN ?='question' THEN email ELSE 0 END,CASE WHEN ?='question' THEN push ELSE 0 END,1 FROM teacher_question_preferences WHERE id=1",(kind,kind,kind))
-    c.execute('CREATE TABLE IF NOT EXISTS teacher_notice_events(id TEXT PRIMARY KEY,kind TEXT NOT NULL,owner TEXT NOT NULL,detail TEXT NOT NULL,created REAL NOT NULL)')
-    c.execute('CREATE INDEX IF NOT EXISTS teacher_notice_recent ON teacher_notice_events(created DESC)')
-    c.execute("CREATE TRIGGER IF NOT EXISTS clear_withdrawn_teacher_notices AFTER DELETE ON students BEGIN DELETE FROM teacher_notice_events WHERE owner=OLD.id; END")
-
-    c.execute("CREATE TABLE IF NOT EXISTS teacher_identity(id INTEGER PRIMARY KEY CHECK(id=1),username TEXT NOT NULL DEFAULT 'Blissful',avatar TEXT)")
-    if 'note_template' not in {r['name'] for r in c.execute('PRAGMA table_info(teacher_identity)')}:
-        c.execute("ALTER TABLE teacher_identity ADD COLUMN note_template TEXT NOT NULL DEFAULT ''")
-    if 'speech_voice' not in {r['name'] for r in c.execute('PRAGMA table_info(teacher_identity)')}:
-        c.execute("ALTER TABLE teacher_identity ADD COLUMN speech_voice TEXT NOT NULL DEFAULT 'device:google'")
-    c.execute("INSERT OR IGNORE INTO teacher_identity(id,username) VALUES(1,'Blissful')")
-    # Migrate the legacy default without overwriting a subsequently customized username.
-    c.execute("UPDATE teacher_identity SET username='Blissful' WHERE id=1 AND username='teacher' AND NOT EXISTS (SELECT 1 FROM students WHERE username='Blissful' COLLATE NOCASE)")
-    c.execute('CREATE INDEX IF NOT EXISTS push_owner ON push_subscriptions(student_id)')
-    native_push_init(c)
-    # Only current state of legacy bookings is known. Never invent past reschedules.
-    c.execute("""INSERT INTO booking_events(booking_id,student_id,action,actor,created,new_date,new_start,new_end,duration)
-      SELECT b.id,b.student_id,CASE b.status WHEN 'cancelled' THEN 'legacy_cancelled' WHEN 'no_show' THEN 'legacy_no_show' ELSE 'legacy_booked' END,'legacy',COALESCE(b.created,0),b.date,b.start,b.end,b.duration FROM bookings b WHERE b.student_id IS NOT NULL AND b.status IN ('paid','demo','cancelled','no_show') AND NOT EXISTS (SELECT 1 FROM booking_events e WHERE e.booking_id=b.id)""")
-    c.executescript("""
-      CREATE TRIGGER IF NOT EXISTS audit_booking_insert AFTER INSERT ON bookings WHEN NEW.student_id IS NOT NULL AND NEW.status IN ('paid','demo') BEGIN
-        INSERT INTO booking_events(booking_id,student_id,action,actor,created,new_date,new_start,new_end,duration) VALUES(NEW.id,NEW.student_id,'booked',audit_actor(),(julianday('now')-2440587.5)*86400,NEW.date,NEW.start,NEW.end,NEW.duration);
-      END;
-      CREATE TRIGGER IF NOT EXISTS audit_booking_update AFTER UPDATE OF status,date,start,end ON bookings WHEN NEW.student_id IS NOT NULL AND ((OLD.status IN ('paid','demo') AND (NEW.status IN ('cancelled','no_show') OR (NEW.status IN ('paid','demo') AND (OLD.date<>NEW.date OR OLD.start<>NEW.start OR OLD.end<>NEW.end)))) OR (OLD.status NOT IN ('paid','demo') AND NEW.status IN ('paid','demo'))) BEGIN
-        INSERT INTO booking_events(booking_id,student_id,action,actor,created,old_date,old_start,old_end,new_date,new_start,new_end,duration) VALUES(NEW.id,NEW.student_id,CASE WHEN NEW.status='cancelled' THEN 'cancelled' WHEN NEW.status='no_show' THEN 'no_show' WHEN OLD.status NOT IN ('paid','demo') THEN 'booked' ELSE 'rescheduled' END,audit_actor(),(julianday('now')-2440587.5)*86400,OLD.date,OLD.start,OLD.end,NEW.date,NEW.start,NEW.end,NEW.duration);
-      END;
-      CREATE TRIGGER IF NOT EXISTS audit_booking_owner AFTER UPDATE OF student_id ON bookings WHEN OLD.student_id IS NOT NEW.student_id BEGIN
-        UPDATE booking_events SET student_id=NEW.student_id WHERE booking_id=NEW.id AND NEW.student_id IS NOT NULL;
-      END;
-    """)
-    c.execute("CREATE TABLE IF NOT EXISTS content_notification_events(event_key TEXT PRIMARY KEY,kind TEXT NOT NULL,student_id TEXT NOT NULL,object_id TEXT NOT NULL,created REAL NOT NULL)")
-    c.execute("CREATE INDEX IF NOT EXISTS content_notification_owner ON content_notification_events(student_id,created)")
-    c.execute("CREATE INDEX IF NOT EXISTS content_notification_recent ON content_notification_events(created)")
-    c.execute("CREATE TABLE IF NOT EXISTS site_notification_reads(owner TEXT NOT NULL,event_key TEXT NOT NULL,PRIMARY KEY(owner,event_key))")
-    init_dismissals(c)
-    c.execute("CREATE TABLE IF NOT EXISTS site_reminders(event_key TEXT PRIMARY KEY,owner TEXT NOT NULL,title TEXT NOT NULL,detail TEXT NOT NULL,created REAL NOT NULL)")
-    c.execute("CREATE INDEX IF NOT EXISTS site_reminder_owner ON site_reminders(owner,created DESC)")
-    c.execute("CREATE TABLE IF NOT EXISTS board_scrap_events(student_id TEXT NOT NULL,post_id TEXT NOT NULL,PRIMARY KEY(student_id,post_id))")
+    with db(database) as c:
+        accounting.init(c)
+        cash_receipts.init(c)
+        schema_members.core_tables(c)
+        schema_members.booking_locations(c)
+        schema_members.member_profile(c)
+        schema_members.member_notifications(c)
+        schema_members.member_tokens(c)
+        schema_orders.pass_orders(c, new_order_display_number)
+        schema_orders.payment_receipts(c)
+        schema_events.operations_and_trial(c)
+        schema_events.community(c)
+        schema_events.booking_events(c)
+        schema_events.teacher_notifications(c)
+        schema_events.booking_audit(c)
+        schema_events.content_notifications(c)
 
 init_schema(DB)
 if PUBLIC:
@@ -2699,9 +2540,6 @@ def student_cash_receipt(ident):
         if not url: return error('현금영수증 발급 상태를 확인해 주세요.',409)
         response=jsonify(url=url);response.headers['Cache-Control']='private, no-store';return response
 
-def study_certificate_date(stamp):
-    return datetime.fromtimestamp(stamp,KST).date().isoformat()
-
 @app.get('/api/student/certificates')
 def student_certificates():
     # Only the authenticated member's real production records can be certified.
@@ -2709,75 +2547,16 @@ def student_certificates():
         return error('정식 운영에서만 증빙서류를 발급할 수 있습니다.',403)
     with db(DB) as c:
         account=student(c)
-        if not account or account['guest_trial']: return error('회원 로그인 후 이용해 주세요.',401)
-        current=now(); today=current.date()
-        orders=[r for r in order_rows(c,account['id']) if r['status']=='paid' and r['amount']>1 and r['payment_live']==1 and r['paid_at'] and r['expires_at'] and r['paid_at']<=current.timestamp() and r['expires_at']>=r['paid_at']]
-        for r in orders: r['certificate_start']=r['validity_start_at'] or r['paid_at']
-        def result(**data):
-            response=jsonify(**data)
-            response.headers['Cache-Control']='private, no-store'
-            return response
-        ident=request.args.get('order','')
-        requested_start=request.args.get('start',''); requested_end=request.args.get('end','')
-        period=bool(requested_start or requested_end)
-        if not ident and not period:
-            return result(today=today.isoformat(),orders=[dict(id=r['id'],duration=r['duration'],quantity=r['quantity'],start=study_certificate_date(r['certificate_start']),end=study_certificate_date(r['expires_at'])) for r in orders])
-        if period:
-            try:
-                start_date=date.fromisoformat(requested_start); end_date=date.fromisoformat(requested_end)
-                if start_date>end_date: raise ValueError()
-            except (ValueError,TypeError): return error('유효한 수강기간을 선택해 주세요.',400)
-            start=start_date.isoformat(); end=end_date.isoformat()
-            if not orders or start<min(study_certificate_date(r['certificate_start']) for r in orders) or end>max(study_certificate_date(r['expires_at']) for r in orders):
-                return error('등록된 수강기간 안에서 선택해 주세요.',400)
-            selected_orders=[r for r in orders if study_certificate_date(r['certificate_start'])<=end and study_certificate_date(r['expires_at'])>=start]
-            if not selected_orders: return error('선택 기간에 등록된 수강권이 없습니다.',404)
-            intervals=sorted((max(start,study_certificate_date(r['certificate_start'])),min(end,study_certificate_date(r['expires_at']))) for r in selected_orders)
-            covered=date.fromisoformat(start)-timedelta(days=1)
-            for left,right in intervals:
-                if date.fromisoformat(left)>covered+timedelta(days=1): return error('등록되지 않은 기간이 포함되어 있습니다.',400)
-                covered=max(covered,date.fromisoformat(right))
-            if covered<end_date: return error('등록되지 않은 기간이 포함되어 있습니다.',400)
-            order=selected_orders[0]
-            eligible_ids={r['id'] for r in selected_orders}
-        else:
-            order=next((r for r in orders if r['id']==ident),None)
-            if not order: return error('발급 가능한 결제 완료 수강권을 선택해 주세요.',404)
-            start=study_certificate_date(order['certificate_start']); end=study_certificate_date(order['expires_at'])
-            eligible_ids={ident}
-        choice=request.args.get('attendance','0')
-        if choice not in ('0','1'): return error('Invalid certificate option.',400)
-        include_attendance=choice=='1'
-        subject_options={'english':'','conversation':'일상 영어회화 (English Conversation)','business':'비즈니스 영어 (Business English)','exam':'공인 영어시험 대비 (English Proficiency Test Preparation)','other':''}
-        subject=request.args.get('subject','english')
-        if subject not in subject_options: return error('수강과목을 선택해 주세요.',400)
-        detail=subject_options[subject]
-        if subject=='other':
-            detail=request.args.get('subject_detail','').strip()
-            if not 1<=len(detail)<=60 or any(unicodedata.category(ch).startswith('C') for ch in detail):
-                return error('영어 수업의 세부 과목을 60자 이내로 입력해 주세요.',400)
-        common=dict(name=account['name'],issued=today.isoformat(),issuer=[item for item in public_business_details() if item['label']!='대표자명'],instructor='Karen',course='영어 (English)',subject_detail=detail,start=start,end=end,duration=order['duration'],quantity=order['quantity'],order=ident,include_attendance=include_attendance)
-        if period:
-            common.update(duration=None,quantity=None,order=None,registered_count=None,period=True)
-        if not include_attendance and not period:
-            return result(**common)
-        lessons=[]
-        for row in c.execute("SELECT date,start,end,duration,status,pass_order,pass_allocations FROM bookings WHERE student_id=? AND date BETWEEN ? AND ? AND status IN ('paid','no_show') ORDER BY date,start,id",(account['id'],start,end)):
-            try:
-                if datetime.fromisoformat(row['date']+'T'+row['end']).replace(tzinfo=KST)>current: continue
-                allocations=json.loads(row['pass_allocations']) if row['pass_allocations'] else [[row['pass_order'],1]]
-                if not isinstance(allocations,list): raise ValueError()
-                share=sum(float(part[1]) for part in allocations if isinstance(part,list) and len(part)==2 and part[0] in eligible_ids)
-                if share not in (0.5,1): continue
-            except (ValueError,TypeError,OverflowError): continue
-            lessons.append(dict(date=row['date'],start=row['start'],end=row['end'],duration=row['duration'],attended=row['status']=='paid',share=share))
-        if period:
-            common['registered_count']=len(lessons)
-        if not include_attendance:
-            return result(**common)
-        attended=sum(1 for row in lessons if row['attended'])
-        minutes=sum(row['duration'] for row in lessons if row['attended'])
-        return result(**common,scheduled=len(lessons),attended=attended,absent=len(lessons)-attended,minutes=minutes,rate=round(attended*100/len(lessons),1) if lessons else None,split=any(row['share']<1 for row in lessons))
+        if not account or account['guest_trial']:
+            return error('회원 로그인 후 이용해 주세요.',401)
+        try:
+            payload = certificate_payload(c, account, now(), order_rows(c, account['id']),
+                                          request.args, public_business_details)
+        except CertificateError as exc:
+            return error(str(exc), exc.status)
+        response = jsonify(**payload)
+        response.headers['Cache-Control'] = 'private, no-store'
+        return response
 
 
 register_lesson_note_draft_routes(app, connect=lambda: db(DB), auth=lambda: auth(),
@@ -4560,18 +4339,7 @@ def account_notice_allowed(c, kind, obj, owner):
         return bool(order and order['amount']>0 and (order['status']=='paid' if kind=='payment_notice' else order['status']=='refunded'))
     return False
 
-def notification_events(c, current, only_owner=None, *, include_content=True):
-    stamp=current.timestamp(); candidates=[]
-    member_filter = ' AND id=:owner' if only_owner is not None else ''
-    owner_filter = ' AND student_id=:owner' if only_owner is not None else ''
-    params = dict(owner=only_owner, today=current.date().isoformat(),
-                  until=(current.date() + timedelta(days=90)).isoformat(),
-                  week_ago=(current.date() - timedelta(days=7)).isoformat(),
-                  yesterday=stamp - 86400, stamp=stamp)
-    # Only confirmed, real bookings owned by a verified member with a real email.
-    users={r['id']:dict(r) for r in c.execute("SELECT id,email,watch_date,watch_start,watch_duration,watch_token,booking_reminder,renewal_reminder,admin_change_reminder,student_board_notice,beatitudes_notice,lesson_note_notice,lesson_reply_notice,slot_notice,comment_reply_notice,promotion_notice,payment_notice,refund_notice,review_available_notice,review_gift_notice,review_gift_select_notice,garden_growth_notice,material_notice,contact_reply_notice,direct_message_notice FROM students WHERE verified=1 AND email IS NOT NULL AND email<>''" + member_filter, params) if not r['id'].startswith('trialguest_') and r['id']!=REVIEW_ID and not r['email'].endswith('.invalid')}
-    def add(key,owner,subject,content,preference=None):
-        if owner in users and (not preference or users[owner][preference]): candidates.append((key,users[owner]['email'],subject,content))
+def booking_notification_events(c, current, stamp, owner_filter, params, add):
     bookings = """SELECT id,student_id,date,start,end,duration,created,
                          EXISTS (SELECT 1 FROM booking_events
                                  WHERE booking_id=bookings.id AND action='rescheduled') AS moved
@@ -4582,6 +4350,9 @@ def notification_events(c, current, only_owner=None, *, include_content=True):
         detail=f"{r['date']} {r['start']}–{r['end']}, {r['duration']}분"
         if stamp-86400<=r['created']<=stamp and not r['moved']: add('booking:'+r['id'],r['student_id'],'예약이 완료됐어요!',detail+'\n예약 내역은 홈페이지에서 확인해 주세요.')
         if 0<left<=86400: add('reminder:'+r['id']+':'+r['date']+':'+r['start'],r['student_id'],'수업이 곧 시작돼요!',detail+'\n예약하신 수업이 24시간 이내에 진행됩니다.','booking_reminder')
+
+
+def slot_notification_events(c, users, add):
     # A saved exact slot is watched once per selection; it is never booked automatically.
     expire(c)
     for owner,u in users.items():
@@ -4591,6 +4362,9 @@ def notification_events(c, current, only_owner=None, *, include_content=True):
             if n in VALID_DURATIONS and start in slots(c,d,n):
                 add('slotwatch:'+owner+':'+u['watch_token'],owner,'원하는 수업 시간에 예약할 수 있어요!',f'{d} {start} · {n}분. 선착순으로 예약 가능하며 자동 예약되지는 않습니다.','slot_notice')
         except (ValueError,TypeError): continue
+
+
+def pass_notification_events(c, stamp, owner_filter, params, add):
     active=defaultdict(list)
     for r in c.execute("SELECT id,student_id,duration,remaining,expires_at,created FROM pass_orders WHERE status='paid' AND remaining>0 AND (expires_at IS NULL OR expires_at>:stamp)" + owner_filter, params):
         active[r['student_id']].append(r)
@@ -4603,6 +4377,10 @@ def notification_events(c, current, only_owner=None, *, include_content=True):
             # Send once for the currently active set of orders, not every run.
             key=hashlib.sha256('|'.join(sorted(r['id'] for r in orders)).encode()).hexdigest()
             add('low:'+owner+':'+key,owner,'영어로 더 많은 이야기를 나눠요!',f'잔여 수강권이 {total:g}회입니다. My profile 또는 Purchase Pass에서 확인해 주세요.','renewal_reminder')
+    return active
+
+
+def renewal_notification_events(c, current, users, active, owner_filter, params, add):
     # One optional renewal reminder for the most recent completed lesson when
     # there are no usable paid credits and no future confirmed bookings.
     future=set(); latest={}
@@ -4615,6 +4393,9 @@ def notification_events(c, current, only_owner=None, *, include_content=True):
     for owner,last in latest.items():
         if owner not in future and not active.get(owner):
             add('renewal:'+owner+':'+last,owner,'다시 영어로 이야기해요!','마지막 예약 수업이 끝났고 남은 수강권과 다음 예약이 없습니다. 원하시면 홈페이지에서 새 수강권을 확인해 주세요.','renewal_reminder')
+
+
+def change_and_reward_notification_events(c, owner_filter, params, add):
     for r in c.execute("SELECT e.* FROM booking_events e WHERE e.actor='admin' AND e.action IN ('cancelled','rescheduled') AND e.created>=:yesterday AND NOT EXISTS (SELECT 1 FROM booking_events newer WHERE newer.booking_id=e.booking_id AND newer.id>e.id)" + owner_filter, params):
         title='강사가 예약을 취소했습니다' if r['action']=='cancelled' else '강사가 예약을 변경했습니다'
         detail=f"기존: {r['old_date']} {r['old_start']}"+(f" → 변경: {r['new_date']} {r['new_start']}" if r['action']=='rescheduled' else '')
@@ -4622,6 +4403,9 @@ def notification_events(c, current, only_owner=None, *, include_content=True):
     # Positive adjustments from studio_grant are recorded with the reward reason.
     for r in c.execute("SELECT id,student_id FROM pass_adjustments WHERE reason='Referral reward' AND delta>0 AND created>=:yesterday" + owner_filter, params):
         add('reward:'+r['id'],r['student_id'],'친구 추천 보상이 지급됐어요','추천해 주셔서 감사합니다. 수강권 내역에서 보상을 확인해 주세요.')
+
+
+def review_notification_events(c, current, users, add):
     # A stable per-booking event key shares the existing per-channel delivery log.
     # Do not notify for old lessons, already-reviewed lessons or cancelled/no-show bookings.
     for owner,u in users.items():
@@ -4629,14 +4413,38 @@ def notification_events(c, current, only_owner=None, *, include_content=True):
         for b,_ in available_review_bookings(c,owner,current,True):
             subject,content=CONTENT_NOTIFICATION_TEXT['review_available_notice']
             add(review_notice_key(owner,b['id']),owner,subject,content,'review_available_notice')
-    # The inbox projects content separately with its current visibility rules.
-    if not include_content:
-        return candidates
+
+
+def content_notification_events(c, users, owner_filter, params, add):
     for r in c.execute('SELECT * FROM content_notification_events WHERE created BETWEEN :yesterday AND :stamp' + owner_filter + ' ORDER BY created,event_key', params):
         if r['kind'] in CONTENT_NOTIFICATION_TEXT and r['student_id'] in users and users[r['student_id']][r['kind']] and content_notification_allowed(c,r):
             subject,content=garden_notice_text(r['object_id']) if r['kind']=='garden_growth_notice' else CONTENT_NOTIFICATION_TEXT[r['kind']]
             add(r['event_key'],r['student_id'],subject,content,r['kind'])
+
+
+def notification_events(c, current, only_owner=None, *, include_content=True):
+    stamp=current.timestamp(); candidates=[]
+    member_filter = ' AND id=:owner' if only_owner is not None else ''
+    owner_filter = ' AND student_id=:owner' if only_owner is not None else ''
+    params = dict(owner=only_owner, today=current.date().isoformat(),
+                  until=(current.date() + timedelta(days=90)).isoformat(),
+                  week_ago=(current.date() - timedelta(days=7)).isoformat(),
+                  yesterday=stamp - 86400, stamp=stamp)
+    # Only confirmed, real bookings owned by a verified member with a real email.
+    users={r['id']:dict(r) for r in c.execute("SELECT id,email,watch_date,watch_start,watch_duration,watch_token,booking_reminder,renewal_reminder,admin_change_reminder,student_board_notice,beatitudes_notice,lesson_note_notice,lesson_reply_notice,slot_notice,comment_reply_notice,promotion_notice,payment_notice,refund_notice,review_available_notice,review_gift_notice,review_gift_select_notice,garden_growth_notice,material_notice,contact_reply_notice,direct_message_notice FROM students WHERE verified=1 AND email IS NOT NULL AND email<>''" + member_filter, params) if not r['id'].startswith('trialguest_') and r['id']!=REVIEW_ID and not r['email'].endswith('.invalid')}
+    def add(key,owner,subject,content,preference=None):
+        if owner in users and (not preference or users[owner][preference]): candidates.append((key,users[owner]['email'],subject,content))
+    booking_notification_events(c, current, stamp, owner_filter, params, add)
+    slot_notification_events(c, users, add)
+    active = pass_notification_events(c, stamp, owner_filter, params, add)
+    renewal_notification_events(c, current, users, active, owner_filter, params, add)
+    change_and_reward_notification_events(c, owner_filter, params, add)
+    review_notification_events(c, current, users, add)
+    # The inbox projects content separately with its current visibility rules.
+    if include_content:
+        content_notification_events(c, users, owner_filter, params, add)
     return candidates
+
 
 def deliver_channels(c, tally, limit, stamp, key, owner, email, push, title, content, *,
                      teacher_path='', push_content='Blissful English Studio에서 자세한 내용을 확인해 주세요.'):
@@ -5049,78 +4857,123 @@ def material_docx_preview(material_id):
         except Exception:
             return error('Word 문서를 미리 볼 수 없습니다. 원본을 다운로드해 주세요.',422)
 
+def material_lesson_link(c, owner, lesson_id, old):
+    if not lesson_id:
+        return '', ''
+    booking = c.execute("SELECT date,start FROM bookings WHERE id=? AND student_id=? AND status IN ('paid','demo','no_show','cancelled')",(lesson_id,owner)).fetchone()
+    if booking:
+        return booking['date'], booking['start']
+    historical = saved_note(c, owner, lesson_id, historical=True)
+    if historical:
+        return historical.get('lesson_date',''), historical.get('lesson_start','')
+    if old and old.get('lesson_id') == lesson_id:
+        return old.get('lesson_date',''), old.get('lesson_start','')
+    raise StudioActionError('Choose a lesson belonging to this student.',400)
+
+
+def material_content(x, old, title, text, rich, attachment):
+    if attachment is None and not x.get('remove_attachment'):
+        attachment = (old or {}).get('attachment')
+    if not (text or attachment or (rich and '<img ' in rich)):
+        raise ValueError('Enter lesson content or an attachment.')
+    if not title:
+        title = ((old or {}).get('title') or (attachment or {}).get('name')
+                 or next((line.strip() for line in text.splitlines() if line.strip()), 'Lesson material'))[:160]
+    lesson_id = studio_text(x,'lesson_id',100,required=False) if 'lesson_id' in x else (old or {}).get('lesson_id','')
+    return title, attachment, lesson_id
+
+
+def save_learning_material(c, owner, x):
+    title = studio_text(x,'title',160,required=False)
+    text = studio_text(x,'text',12000,required=False)
+    rich = clean_rich(x.get('rich'))
+    attachment = studio_attachment(x)
+    c.execute('BEGIN IMMEDIATE')
+    ident = studio_text(x,'id',100,required=False)
+    old_row = c.execute("SELECT payload FROM studio_items WHERE kind='lesson_material' AND owner=? AND id=?",(owner,ident)).fetchone() if ident else None
+    old = json.loads(old_row['payload']) if old_row else None
+    if ident and not old:
+        return error('Material not found.',404)
+    title, attachment, lesson_id = material_content(x, old, title, text, rich, attachment)
+    lesson_date, lesson_start = material_lesson_link(c, owner, lesson_id, old)
+    payload = dict(title=title,text=text,rich=rich,attachment=attachment,updated=time.time(),
+                   lesson_id=lesson_id,lesson_date=lesson_date,lesson_start=lesson_start)
+    ident = studio_save(c,'lesson_material',owner,payload,ident or None)
+    if not old:
+        queue_content_notification(c,'material_notice',ident,owner=owner)
+    c.commit()
+    return jsonify(ok=True,id=ident)
+
+
+def learning_material_detail(c, owner, ident, teacher):
+    row=c.execute("SELECT * FROM studio_items WHERE kind='lesson_material' AND owner=? AND id=?",(owner,ident)).fetchone()
+    if not row: return error('Material not found.',404)
+    item=dict(json.loads(row['payload']),id=row['id'],kind=row['kind'],owner=row['owner'],created=row['created'])
+    notes=studio_read(c, 'vocab', owner, payload_match=('$.material_id', ident))
+    annotations=[] if teacher else studio_read(c, 'lesson_annotation', owner, payload_match=('$.note_id', ident))
+    return jsonify(item=item,student_notes=notes,annotations=annotations)
+
+
+def material_lesson_options(c, owner):
+    lessons=[dict(r) for r in c.execute("SELECT id,date,start,end,duration,status FROM bookings WHERE student_id=? AND status IN ('paid','demo','no_show','cancelled') ORDER BY date DESC,start DESC",(owner,))]
+    lessons.extend(dict(id=r['booking'],date=r.get('lesson_date',''),start=r.get('lesson_start',''),status='historical') for r in studio_read(c,'note',owner) if r.get('historical') is True and r.get('booking'))
+    lessons.sort(key=lambda r:(r.get('date') or '',r.get('start') or ''),reverse=True)
+    return lessons
+
+
+def learning_material_list(c, owner, teacher, args):
+    # Metadata only in list responses; never decode unrelated attachment bodies.
+    query=args.get('q','').strip()[:200]
+    target=args.get('target','')[:100]
+    page=max(1,min(100000,int(args.get('page','1'))))
+    where="kind='lesson_material' AND owner=?"
+    params=[owner]
+    for word in query.split()[:10]:
+        where+=" AND instr(lower(coalesce(json_extract(payload,'$.title'),'')||' '||coalesce(json_extract(payload,'$.text'),'')||' '||coalesce(json_extract(payload,'$.lesson_date'),'')||' '||coalesce(json_extract(payload,'$.lesson_start'),'')||' '||coalesce(json_extract(payload,'$.attachment.name'),'')),lower(?))>0"
+        params.append(word)
+    total=c.execute('SELECT count(*) FROM studio_items WHERE '+where,params).fetchone()[0]
+    pages=max(1,(total+9)//10)
+    if target:
+        selected=c.execute('SELECT created,id FROM studio_items WHERE '+where+' AND id=?',params+[target]).fetchone()
+        if selected:
+            before=c.execute('SELECT count(*) FROM studio_items WHERE '+where+' AND (created>? OR (created=? AND id>?))',params+[selected['created'],selected['created'],selected['id']]).fetchone()[0]
+            page=before//10+1
+    page=min(page,pages)
+    rows=c.execute("SELECT id,owner,kind,created,json_extract(payload,'$.title') AS title,json_extract(payload,'$.lesson_date') AS lesson_date,json_extract(payload,'$.lesson_start') AS lesson_start,json_extract(payload,'$.attachment.name') AS filename FROM studio_items WHERE "+where+" ORDER BY created DESC,id DESC LIMIT 10 OFFSET ?",params+[10*(page-1)])
+    items=[]
+    for row in rows:
+        item=dict(row); filename=item.pop('filename'); item['attachment']={'name':filename} if filename else None; items.append(item)
+    lessons = material_lesson_options(c, owner) if teacher else []
+    return jsonify(items=items,lessons=lessons,page=page,pages=pages,total=total)
+
+
+
 @app.route('/api/studio/materials',methods=['GET','POST'])
 def learning_materials():
-    if review_request() or session.get('review_scope'): return error('Unavailable in review mode.',403)
+    if review_request() or session.get('review_scope'):
+        return error('Unavailable in review mode.',403)
     with db() as c:
         teacher=auth(); a=student(c)
-        if not teacher and (not a or a['guest_trial']): return error('Sign in first.',403)
+        if not teacher and (not a or a['guest_trial']):
+            return error('Sign in first.',403)
         try:
             x=body() if request.method=='POST' else request.args
             owner=x.get('owner') if teacher else a['id']
-            if not isinstance(owner,str) or not c.execute("SELECT 1 FROM students WHERE id=? AND substr(id,1,11)<>'trialguest_'",(owner,)).fetchone(): return error('Student not found.',404)
+            if not isinstance(owner,str) or not c.execute("SELECT 1 FROM students WHERE id=? AND substr(id,1,11)<>'trialguest_'",(owner,)).fetchone():
+                return error('Student not found.',404)
             if request.method=='POST':
-                if not teacher: return error('Teacher access required.',403)
-                title=studio_text(x,'title',160,required=False); text=studio_text(x,'text',12000,required=False)
-                rich=clean_rich(x.get('rich'))
-                attachment=studio_attachment(x)
-                c.execute('BEGIN IMMEDIATE')
-                ident=studio_text(x,'id',100,required=False)
-                old_row=c.execute("SELECT payload FROM studio_items WHERE kind='lesson_material' AND owner=? AND id=?",(owner,ident)).fetchone() if ident else None
-                old=json.loads(old_row['payload']) if old_row else None
-                if ident and not old: return error('Material not found.',404)
-                if attachment is None and not x.get('remove_attachment'): attachment=(old or {}).get('attachment')
-                if not (text or attachment or (rich and '<img ' in rich)): raise ValueError('Enter lesson content or an attachment.')
-                if not title: title=((old or {}).get('title') or (attachment or {}).get('name') or next((line.strip() for line in text.splitlines() if line.strip()),'Lesson material'))[:160]
-                lesson_id=studio_text(x,'lesson_id',100,required=False) if 'lesson_id' in x else (old or {}).get('lesson_id','')
-                lesson_date=''; lesson_start=''
-                if lesson_id:
-                    b=c.execute("SELECT date,start FROM bookings WHERE id=? AND student_id=? AND status IN ('paid','demo','no_show','cancelled')",(lesson_id,owner)).fetchone()
-                    historical=saved_note(c, owner, lesson_id, historical=True) if not b else None
-                    if b: lesson_date,lesson_start=b['date'],b['start']
-                    elif historical: lesson_date,lesson_start=historical.get('lesson_date',''),historical.get('lesson_start','')
-                    elif old and old.get('lesson_id')==lesson_id: lesson_date,lesson_start=old.get('lesson_date',''),old.get('lesson_start','')
-                    else: return error('Choose a lesson belonging to this student.',400)
-                payload={'title':title,'text':text,'rich':rich,'attachment':attachment,'updated':time.time(),'lesson_id':lesson_id,'lesson_date':lesson_date,'lesson_start':lesson_start}
-                ident=studio_save(c,'lesson_material',owner,payload,ident or None)
-                if not old: queue_content_notification(c,'material_notice',ident,owner=owner)
-                c.commit(); return jsonify(ok=True,id=ident)
-            # Metadata only in list responses. The selected item retains its complete original data.
-            ident=request.args.get('id','')
+                if not teacher:
+                    return error('Teacher access required.',403)
+                return save_learning_material(c, owner, x)
+            ident=x.get('id','')
             if ident:
-                row=c.execute("SELECT * FROM studio_items WHERE kind='lesson_material' AND owner=? AND id=?",(owner,ident)).fetchone()
-                if not row: return error('Material not found.',404)
-                item=dict(json.loads(row['payload']),id=row['id'],kind=row['kind'],owner=row['owner'],created=row['created'])
-                notes=studio_read(c, 'vocab', owner, payload_match=('$.material_id', ident))
-                annotations=[] if teacher else studio_read(c, 'lesson_annotation', owner, payload_match=('$.note_id', ident))
-                return jsonify(item=item,student_notes=notes,annotations=annotations)
-            query=request.args.get('q','').strip()[:200]
-            target=request.args.get('target','')[:100]
-            page=max(1,min(100000,int(request.args.get('page','1'))))
-            where="kind='lesson_material' AND owner=?"
-            params=[owner]
-            for word in query.split()[:10]:
-                where+=" AND instr(lower(coalesce(json_extract(payload,'$.title'),'')||' '||coalesce(json_extract(payload,'$.text'),'')||' '||coalesce(json_extract(payload,'$.lesson_date'),'')||' '||coalesce(json_extract(payload,'$.lesson_start'),'')||' '||coalesce(json_extract(payload,'$.attachment.name'),'')),lower(?))>0"
-                params.append(word)
-            total=c.execute('SELECT count(*) FROM studio_items WHERE '+where,params).fetchone()[0]
-            pages=max(1,(total+9)//10)
-            if target:
-                selected=c.execute('SELECT created,id FROM studio_items WHERE '+where+' AND id=?',params+[target]).fetchone()
-                if selected:
-                    before=c.execute('SELECT count(*) FROM studio_items WHERE '+where+' AND (created>? OR (created=? AND id>?))',params+[selected['created'],selected['created'],selected['id']]).fetchone()[0]
-                    page=before//10+1
-            page=min(page,pages)
-            rows=c.execute("SELECT id,owner,kind,created,json_extract(payload,'$.title') AS title,json_extract(payload,'$.lesson_date') AS lesson_date,json_extract(payload,'$.lesson_start') AS lesson_start,json_extract(payload,'$.attachment.name') AS filename FROM studio_items WHERE "+where+" ORDER BY created DESC,id DESC LIMIT 10 OFFSET ?",params+[10*(page-1)])
-            items=[]
-            for row in rows:
-                item=dict(row); filename=item.pop('filename'); item['attachment']={'name':filename} if filename else None; items.append(item)
-            lessons=[]
-            if teacher:
-                lessons=[dict(r) for r in c.execute("SELECT id,date,start,end,duration,status FROM bookings WHERE student_id=? AND status IN ('paid','demo','no_show','cancelled') ORDER BY date DESC,start DESC",(owner,))]
-                lessons.extend(dict(id=r['booking'],date=r.get('lesson_date',''),start=r.get('lesson_start',''),status='historical') for r in studio_read(c,'note',owner) if r.get('historical') is True and r.get('booking'))
-                lessons.sort(key=lambda r:(r.get('date') or '',r.get('start') or ''),reverse=True)
-            return jsonify(items=items,lessons=lessons,page=page,pages=pages,total=total)
-        except (ValueError,TypeError,KeyError): return error('제목, 수업 지문 또는 첨부 파일을 확인해 주세요.')
+                return learning_material_detail(c, owner, ident, teacher)
+            return learning_material_list(c, owner, teacher, x)
+        except StudioActionError as exc:
+            return error(str(exc), exc.status)
+        except (ValueError,TypeError,KeyError):
+            return error('제목, 수업 지문 또는 첨부 파일을 확인해 주세요.')
+
 
 @app.route('/api/studio/shared-recording/<item_id>',methods=['GET','POST'])
 def shared_recording(item_id):
@@ -5504,60 +5357,108 @@ register_reader_library_routes(
     body=body, error=error, reader_library_owner=reader_library_owner,
 )
 
+def reader_upload_payload(x):
+    name, data, scan_page = x.get('name'), x.get('data'), x.get('scan_page')
+    if not isinstance(name,str) or len(name)>255 or not isinstance(data,str) or len(data)>2800000:
+        raise ValueError('Invalid document.')
+    extension=Path(name).suffix.lower()
+    if scan_page is not None and (type(scan_page) is not int or extension!='.pdf'):
+        raise ValueError('Invalid scan page.')
+    raw=base64.b64decode(data,validate=True)
+    if not raw or len(raw)>READER_FILE_MAX or extension not in ('.pdf','.docx','.txt'):
+        raise ValueError('Choose a PDF, DOCX or TXT file of at most 2 MB.')
+    return name, raw, extension, scan_page, x.get('save') is True
+
+
+def private_reader_upload_response(**data):
+    response = jsonify(**data)
+    response.headers['Cache-Control'] = 'private, no-store'
+    return response
+
+
+def cached_reader_upload(library_owner, digest, raw_size, scan_page):
+    with db() as c:
+        reader_library_prune(c,time.time())
+        saved=c.execute('SELECT id,name,pages,position_page,position_offset,annotations,bookmarks,expires,page_notes,edit_rich FROM reader_library WHERE owner=? AND digest=?',(library_owner,digest)).fetchone()
+        if saved:
+            cached=json.loads(saved['pages'])
+            selected=cached if scan_page is None else [p for p in cached if p['page']==scan_page and p['text'].strip()]
+            if selected:
+                return private_reader_upload_response(
+                    pages=selected,id=saved['id'],name=saved['name'],position_page=saved['position_page'],
+                    position_offset=saved['position_offset'],annotations=json.loads(saved['annotations']),
+                    bookmarks=json.loads(saved['bookmarks']),expires=saved['expires'],
+                    page_notes=json.loads(saved['page_notes']),edit_rich=saved['edit_rich'])
+        elif scan_page is None and not reader_library_has_capacity(c,library_owner,raw_size):
+            return error('Saved documents limit reached. Delete an old document first.',409)
+    return None
+
+
+def update_reader_scan(c, library_owner, digest, scan_page, pages):
+    existing=c.execute('SELECT id,pages FROM reader_library WHERE owner=? AND digest=?',(library_owner,digest)).fetchone()
+    if not (existing and pages and pages[0]['text'].strip()):
+        return None
+    prior=json.loads(existing['pages'])
+    updated=[pages[0] if p['page']==scan_page else p for p in prior]
+    if sum(len(p['text']) for p in updated)>100000:
+        return None
+    c.execute('UPDATE reader_library SET pages=? WHERE id=? AND owner=?',
+              (json.dumps(updated,ensure_ascii=False),existing['id'],library_owner))
+    return existing['id']
+
+
+def persist_reader_upload(library_owner, digest, name, raw, scan_page, pages):
+    with db() as c:
+        c.execute('BEGIN IMMEDIATE')
+        if library_owner!='teacher' and not c.execute('SELECT 1 FROM students WHERE id=?',(library_owner,)).fetchone():
+            raise StudioActionError('Sign in first.',403)
+        reader_library_prune(c,time.time())
+        if scan_page is None:
+            ident=reader_library_store(c,library_owner,Path(name).name,raw,pages,time.time())
+        else:
+            ident=update_reader_scan(c,library_owner,digest,scan_page,pages)
+        c.commit()
+        return ident
+
+
+def reader_upload_owner(student_route):
+    if student_route:
+        return reader_student_id()
+    return 'teacher' if auth() and not review_request() and not session.get('review_scope') else None
+
+
 @app.post('/api/admin/reader/document')
 @app.post('/api/student/reader/document')
 def teacher_reader_upload():
     student_route=request.path=='/api/student/reader/document'
-    owner=reader_student_id() if student_route else None
-    if (student_route and not owner) or (not student_route and (not auth() or review_request() or session.get('review_scope'))): return error('Sign in first.',403)
-    if throttled('student-reader-document' if student_route else 'teacher-reader-document'): return error('Too many document requests. Try again shortly.',429)
+    owner=reader_upload_owner(student_route)
+    if not owner:
+        return error('Sign in first.',403)
+    if throttled('student-reader-document' if student_route else 'teacher-reader-document'):
+        return error('Too many document requests. Try again shortly.',429)
     try:
-        x=body(); name=x.get('name'); data=x.get('data'); scan_page=x.get('scan_page')
-        if not isinstance(name,str) or len(name)>255 or not isinstance(data,str) or len(data)>2800000: raise ValueError('Invalid document.')
-        extension=Path(name).suffix.lower()
-        if scan_page is not None and (type(scan_page) is not int or extension!='.pdf'): raise ValueError('Invalid scan page.')
-        raw=base64.b64decode(data,validate=True)
-        if not raw or len(raw)>READER_FILE_MAX or extension not in ('.pdf','.docx','.txt'): raise ValueError('Choose a PDF, DOCX or TXT file of at most 2 MB.')
-        save=x.get('save') is True
-        library_owner=owner if student_route else 'teacher'
+        name, raw, extension, scan_page, save = reader_upload_payload(body())
+        library_owner=owner
         digest=hashlib.sha256(raw).hexdigest()
-        ident=None
         if save:
-            with db() as c:
-                reader_library_prune(c,time.time())
-                saved=c.execute('SELECT id,name,pages,position_page,position_offset,annotations,bookmarks,expires,page_notes,edit_rich FROM reader_library WHERE owner=? AND digest=?',(library_owner,digest)).fetchone()
-                if saved:
-                    cached=json.loads(saved['pages'])
-                    selected=cached if scan_page is None else [p for p in cached if p['page']==scan_page and p['text'].strip()]
-                    if selected:
-                        response=jsonify(pages=selected,id=saved['id'],name=saved['name'],position_page=saved['position_page'],position_offset=saved['position_offset'],annotations=json.loads(saved['annotations']),bookmarks=json.loads(saved['bookmarks']),expires=saved['expires'],page_notes=json.loads(saved['page_notes']),edit_rich=saved['edit_rich']);response.headers['Cache-Control']='private, no-store';return response
-                elif scan_page is None and not reader_library_has_capacity(c,library_owner,len(raw)):
-                    return error('Saved documents limit reached. Delete an old document first.',409)
-        if student_route and not reserve_reader_document(owner): return error('오늘의 문서 읽기 한도에 도달했습니다. 내일 다시 이용해 주세요.',429)
+            cached=cached_reader_upload(library_owner,digest,len(raw),scan_page)
+            if cached is not None:
+                return cached
+        if student_route and not reserve_reader_document(owner):
+            return error('오늘의 문서 읽기 한도에 도달했습니다. 내일 다시 이용해 주세요.',429)
         pages=teacher_reader_document(raw,extension,scan_page)
-        if save:
-            with db() as c:
-                c.execute('BEGIN IMMEDIATE')
-                if library_owner!='teacher' and not c.execute('SELECT 1 FROM students WHERE id=?',(library_owner,)).fetchone(): return error('Sign in first.',403)
-                reader_library_prune(c,time.time())
-                if scan_page is None:
-                    ident=reader_library_store(c,library_owner,Path(name).name,raw,pages,time.time())
-                else:
-                    existing=c.execute('SELECT id,pages FROM reader_library WHERE owner=? AND digest=?',(library_owner,digest)).fetchone()
-                    if existing and pages and pages[0]['text'].strip():
-                        prior=json.loads(existing['pages'])
-                        updated=[pages[0] if p['page']==scan_page else p for p in prior]
-                        if sum(len(p['text']) for p in updated)<=100000:
-                            c.execute('UPDATE reader_library SET pages=? WHERE id=? AND owner=?',(json.dumps(updated,ensure_ascii=False),existing['id'],library_owner))
-                            ident=existing['id']
-                c.commit()
-        response=jsonify(pages=pages,id=ident);response.headers['Cache-Control']='private, no-store';return response
+        ident=persist_reader_upload(library_owner,digest,name,raw,scan_page,pages) if save else None
+        return private_reader_upload_response(pages=pages,id=ident)
+    except StudioActionError as exc:
+        return error(str(exc),exc.status)
     except (ValueError,TypeError,KeyError,UnicodeError,ET.ParseError) as exc:
         return error(str(exc) if isinstance(exc,ValueError) and not isinstance(exc,UnicodeError) else 'Unable to read this document.',400)
-    except RuntimeError: return error('Document processing is busy or unavailable. Try again.',503)
+    except RuntimeError:
+        return error('Document processing is busy or unavailable. Try again.',503)
     except Exception:
         app.logger.warning('Teacher Reader document extraction failed.')
         return error('Unable to open this document. Check the file or paste its text.',422)
+
 
 @app.route('/api/studio/tts',methods=['GET','POST'])
 def studio_tts():
