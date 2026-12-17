@@ -107,31 +107,16 @@ function journalCard({node, b, day, maxChars, initial, read, changed, active}) {
   try{await navigator.share({files:[file]})}
   catch(error){if(error.name!=='AbortError')message.textContent='공유할 수 없어요. PNG로 저장해 주세요.'}
  });
- let output=null,recording=null,startTouch=null;
+ let startTouch=null;
  canvas.style.touchAction='pan-y';
  canvas.addEventListener('touchstart',e=>{startTouch=e.touches[0]},{passive:true});
  canvas.addEventListener('touchend',e=>{
-  if(!startTouch||!file||recording)return;
+  if(!startTouch||!file)return;
   const dx=e.changedTouches[0].clientX-startTouch.clientX,dy=e.changedTouches[0].clientY-startTouch.clientY;
   if(Math.abs(dx)>45&&Math.abs(dx)>Math.abs(dy))(dx<0?next:previous).click();
   startTouch=null;
  });
- const video=b('동영상 저장',async()=>{
-  if(recording){recording.abort();return}
-  if(!output||!file||!active())return;
-  const {state,pages,token}=output;
-  if(!confirm('카드 '+pages+'장 · '+pages*4+'초'+(isAppleSong(state.style.track)?' · Apple Music 제외 (무음)':state.style.track?' · 선택한 음악 포함':' · 무음')+'\n화면을 열어 두세요. 동영상으로 저장할까요?'))return;
-  const controller=new AbortController();recording=controller;
-  music.pause();video.textContent='변환 취소';message.textContent='동영상 준비 중…';
-  const valid=()=>active()&&generation===token&&!panel.hidden;
-  try{
-   await journalVideo(state,pages,music,valid,n=>{message.textContent='동영상 저장 중 '+n+'%'},controller.signal);
-   if(valid())message.textContent=controller.signal.aborted?'저장을 취소했어요.':'동영상을 만들었어요.';
-  }catch{if(valid())message.textContent='동영상 저장에 실패했어요. PNG로 저장할 수 있어요.'}
-  finally{recording=null;video.textContent='동영상 저장'}
- });
- video.hidden=!(window.MediaRecorder&&canvas.captureStream&&window.AudioContext);
- actions.append(previous,count,next,download,share,video);
+ actions.append(previous,count,next,download,share);
  const toggle=b('꾸미기',()=>{
   if(!gallery.childElementCount)buildTemplates();
   panel.hidden=!panel.hidden;
@@ -141,10 +126,10 @@ function journalCard({node, b, day, maxChars, initial, read, changed, active}) {
  toggle.setAttribute('aria-expanded','false');
  panel.hidden=true;
  panel.append(gallery,presets,controls,crop,canvas,actions,message,
-  node('p','PNG와 기기 공유는 현재 한 장, 동영상은 모든 카드를 포함해요. 일기 공개 범위는 바뀌지 않아요.','tiny'));
+  node('p','PNG 저장과 기기 공유에는 현재 카드 한 장만 포함돼요. 일기 공개 범위는 바뀌지 않아요.','tiny'));
 
  function refresh(){
-  recording?.abort();clearTimeout(timer);
+  clearTimeout(timer);
   for(const tile of gallery.children)tile.setAttribute('aria-pressed',String(tile.dataset.layout===layout));
   generation++;file=null;download.disabled=share.disabled=true;
   actions.hidden=canvas.hidden=true;
@@ -152,7 +137,7 @@ function journalCard({node, b, day, maxChars, initial, read, changed, active}) {
   else canvas.width=0;
  }
  async function render(index){
-  clearTimeout(timer);recording?.abort();
+  clearTimeout(timer);
   const token=++generation, state=read(), style=design();
   const stale=()=>token!==generation||!active()||panel.hidden;
   file=null;download.disabled=share.disabled=true;share.hidden=true;
@@ -169,7 +154,6 @@ function journalCard({node, b, day, maxChars, initial, read, changed, active}) {
    if(stale())return;
    const projection={...state,text,day,style};
    const pages=drawJournalCard(canvas,projection,index);
-   output={state:projection,pages,token};
    page=index;
    count.textContent=(page+1)+' / '+pages;
    previous.disabled=page===0;next.disabled=page===pages-1;

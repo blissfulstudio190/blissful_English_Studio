@@ -1100,6 +1100,7 @@ class BrowserDiary(unittest.TestCase):
                   document.querySelector('section').append(card.toggle,card.panel);card.toggle.click();
                 }""")
                 canvas=page.locator('canvas')
+                expect(page.locator('.journal-card-panel')).not_to_contain_text('동영상')
                 share=page.get_by_role('button',name='이미지 공유')
                 expect(share).to_be_enabled()
                 self.assertTrue(page.locator('.journal-card-panel').evaluate('el=>el.scrollWidth<=el.clientWidth+1'))

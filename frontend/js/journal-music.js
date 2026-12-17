@@ -175,7 +175,7 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
   clipControls.hidden=volumeRow.hidden=apple;
   done.disabled=false;
   if(apple){
-   external.replaceChildren(applePlayer(draft.track),node('p','완료를 누르면 일기에 Apple Music 플레이어가 붙어요. 재생은 플레이어에서 시작하며 동영상에는 음악이 포함되지 않아요.','tiny'));
+   external.replaceChildren(applePlayer(draft.track),node('p','완료를 누르면 일기에 Apple Music 플레이어가 붙어요. 플레이어의 재생 버튼으로 미리 들을 수 있어요.','tiny'));
    sheet.scrollTop=0;done.focus({preventScroll:true});return;
   }
   current.replaceChildren(artwork(draft.track),description(draft.track,tracks[draft.track].artist||'Blissful Studio'),clipPlay);
@@ -316,7 +316,7 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
  panel.append(attached,audio,notice,sheet);
  paintAttached();
  if(isAppleSong(selection.track))resolveJournalSongs([selection.track]).then(()=>{if(active())paintAttached()}).catch(()=>{});
- return {panel,toggle,get volume(){return audio.volume},get selection(){return selection},pause};
+ return {panel,toggle,get selection(){return selection},pause};
 }
 
 // Keep one audio element across posts so a single user gesture enables listening.

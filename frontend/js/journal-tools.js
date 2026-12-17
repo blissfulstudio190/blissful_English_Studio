@@ -74,69 +74,6 @@ function journalDownload(file){
  link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
 }
 
-// Record a local page-turn slideshow. Only the chosen Studio loop enters the audio graph.
-async function journalVideo(state,pages,music,active,progress,signal){
- const type=['video/mp4','video/webm;codecs=vp8,opus','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
- if(!type)throw Error('이 브라우저에서는 동영상을 만들 수 없어요.');
- const card=document.createElement('canvas'),movie=document.createElement('canvas');
- const streams=[],chunks=[];
- let context,recorder,source,frame,timeout;
- try{
-  drawJournalCard(card,state,0);
-  movie.width=720;movie.height=card.height*2/3;
-  const ctx=movie.getContext('2d'),stream=movie.captureStream(24);
-  streams.push(stream);
-  const {track,start=0,length}=music.selection;
-  if(track&&!isAppleSong(track)){
-   context=new AudioContext();
-   await context.resume();
-   const response=await fetch('/static/journal/'+track+'.mp3',{signal});
-   if(!response.ok)throw Error('음악 파일을 열 수 없어요.');
-   source=context.createBufferSource();
-   source.buffer=await context.decodeAudioData(await response.arrayBuffer());
-   source.loop=true;source.loopStart=start;source.loopEnd=length?start+length:source.buffer.duration;
-   const gain=context.createGain(),dest=context.createMediaStreamDestination();
-   gain.gain.value=music.volume;source.connect(gain).connect(dest);
-   stream.addTrack(dest.stream.getAudioTracks()[0]);
-  }
-  if(signal.aborted||!active())return;
-  recorder=new MediaRecorder(stream,{mimeType:type,videoBitsPerSecond:3500000});
-  const duration=pages*4000;
-  await new Promise((resolve,reject)=>{
-   recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
-   recorder.onerror=()=>reject(Error('동영상 저장에 실패했어요.'));
-   recorder.onstop=resolve;
-   const end=()=>{if(recorder.state!=='inactive')recorder.stop()};
-   signal.addEventListener('abort',end,{once:true});
-   recorder.start(1000);source?.start(0,start);
-   const begin=performance.now();
-   let page=0;
-   function draw(){
-    if(signal.aborted||!active()||recorder.state==='inactive'){end();return}
-    const elapsed=performance.now()-begin;
-    if(elapsed>=duration){end();return}
-    const index=Math.floor(elapsed/4000);
-    if(index!==page){page=index;drawJournalCard(card,state,page)}
-    const phase=elapsed%4000;
-    ctx.fillStyle='#fff';ctx.fillRect(0,0,movie.width,movie.height);
-    ctx.globalAlpha=Math.min(1,phase/320,(4000-phase)/320);
-    ctx.drawImage(card,0,(1-ctx.globalAlpha)*24,movie.width,movie.height);ctx.globalAlpha=1;
-    progress(Math.floor(elapsed*100/duration));
-    frame=requestAnimationFrame(draw);
-   }
-   draw();timeout=setTimeout(end,duration+500);
-  });
-  if(signal.aborted||!active())return;
-  if(!chunks.length)throw Error('동영상을 생성할 수 없어요.');
-  const mime=type.split(';')[0];
-  journalDownload(new File(chunks,'journal-'+state.day+'.'+mime.split('/')[1],{type:mime}));
- }finally{
-  clearTimeout(timeout);cancelAnimationFrame(frame);
-  for(const stream of streams)for(const track of stream.getTracks())track.stop();
-  if(context)await context.close();
- }
-}
-
 function journalThumbnail(node,item){
  const image=node('img');
  image.alt='';image.loading='lazy';

@@ -66,7 +66,7 @@ Six instrumental loops under `static/journal/` were synthesized for Studio. Four
 
 The owner can set a mood and adjust the card alignment, crop, and zoom. Older rows leave these values empty. Favorites, recent track IDs, music volume, and saved design presets are local to this browser and account. Recommendations and archive summaries run locally. The comparison view renders a separate text diff, leaving the original editor markup intact.
 
-PNG and device sharing use the selected page. Video export records all pages locally at four seconds per page, optionally mixing the selected Studio loop. It requires canvas capture, MediaRecorder and Web Audio. Keep the page open until download. Browser support determines MP4 or WebM availability. Apple Music references are excluded from exports. No microphone input or Favbread account is involved.
+Journal publishing supports posts with text, an optional photo and an optional song. PNG and device sharing use only the selected still card. Those actions do not publish the entry or export its music.
 
 ### Public feed music
 
