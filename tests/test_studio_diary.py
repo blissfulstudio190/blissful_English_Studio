@@ -54,6 +54,61 @@ class DiaryTests(unittest.TestCase):
         return self.post(owner, action='publish', day=day, visibility=visibility,
                          share_consent=consent, updated=item['updated'])
 
+    def test_matching_text_does_not_replace_entry_feedback_on_topic_change(self):
+        day = '2026-12-15'
+        self.post(action='save', original='Same.')
+        self.post(action='save', original='Same.', entry_id=day+'~'+'a'*32)
+        with self.db() as c:
+            c.execute("UPDATE private_diary SET corrected='Mine.',feedback='First.' WHERE day=?", (day,))
+            c.execute("UPDATE private_diary SET corrected='Other.',feedback='Second.',updated='2099' WHERE day<>?", (day,))
+        result = self.post(action='save', original='Same.', free_topic=True).json['item']
+        self.assertEqual((result['corrected'], result['feedback']), ('Mine.', 'First.'))
+
+    def test_private_card_preserves_legacy_versions_feedback_and_sharing(self):
+        day = '2026-12-15'
+        design = dict(layout='letter', font='serif', ratio='square', photo='fit')
+        self.post(action='save', original='I has tea.', rich=['<b>I has tea.</b>', ''])
+        with self.db() as c:
+            c.execute("UPDATE private_diary SET corrected='I have tea.',feedback='Use have.'")
+        for visibility in ('teacher_only', 'public'):
+            self.publish(visibility=visibility)
+            before = self.get().json['items'][0]
+            design['layout'] = 'paper' if visibility == 'public' else 'letter'
+            self.assertEqual(self.post(action='design', design=design).status_code, 200)
+            self.assertEqual(self.get().json['items'][0], dict(before, design=design))
+            self.assertEqual(self.post('bob', action='design', design=design).status_code, 404)
+            if visibility == 'public':
+                shared = self.client.get('/api/diary/community').json['items'][0]
+                self.assertNotIn('original', shared)
+            else:
+                shared = self.client.get('/api/admin/diary/shared', headers={'X-Test-Teacher':'1'}).json['items'][0]
+            self.assertNotIn('design', shared)
+            self.assertNotIn('feedback', shared)
+        self.post(action='delete',day=day)
+        self.assertNotIn('design', self.post(action='save', original='New.').json['item'])
+
+    def test_free_topic_and_design_are_entry_scoped_and_validated(self):
+        day = '2026-12-15'
+        design = dict(layout='botanical', font='sans-serif', ratio='portrait', photo='fill')
+        self.post(action='save', original='First.')
+        with self.db() as c:
+            c.execute("INSERT INTO diary_topics VALUES(?,'Daily prompt','','','')", (day,))
+        key = day + '~' + 'a'*32
+        draft = dict(action='save', entry_id=key, original='Second.')
+        for bad in (None, {}, dict(design, layout='<img>'), dict(design, text='secret')):
+            self.assertEqual(self.post(**draft, design=bad).status_code, 400)
+        self.assertEqual(self.post(**draft, free_topic='false').status_code, 400)
+        self.assertEqual(len(self.get().json['items']),1)
+        self.post(**draft, design=design, free_topic=True)
+        item = self.post(**draft).json['item']
+        self.assertEqual(item['design'], design)
+        self.assertTrue(item['free_topic'])
+        self.assertEqual(item['topic_title'], 'Free writing')
+        other = next(x for x in self.get().json['items'] if x['entry_id']==day)
+        self.assertNotIn('design', other)
+        self.assertEqual(other['topic_title'], 'Daily prompt')
+        self.assertEqual(self.post(**draft, free_topic=False).json['item']['topic_title'], 'Daily prompt')
+
     def test_journal_constant_reads_and_owner_metadata(self):
         from datetime import timedelta
         self.get()

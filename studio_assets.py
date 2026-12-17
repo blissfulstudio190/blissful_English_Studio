@@ -22,7 +22,7 @@ def startup_assets():
     main = next(script for script in scripts if 'frontend/js/speech-engine.js' in script)
     accounting = '<!-- STUDIO_INCLUDE:frontend/js/accounting.js -->'
     study = ['<!-- STUDIO_INCLUDE:frontend/js/' + name + ' -->'
-             for name in ('teacher-reader.js', 'student-diary.js')]
+             for name in ('teacher-reader.js', 'journal-card.js', 'student-diary.js')]
     study_tags = ''.join('<script>' + code + '</script>' for code in study)
     if main.count(accounting) != 1 or template.count(study_tags) != 1:
         raise ValueError('Unexpected studio script layout')

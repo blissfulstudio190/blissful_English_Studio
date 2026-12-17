@@ -6,6 +6,14 @@ def ensure_diary_schema(c):
         owner TEXT NOT NULL, day TEXT NOT NULL, original TEXT NOT NULL,
         corrected TEXT NOT NULL DEFAULT '', feedback TEXT NOT NULL DEFAULT '',
         updated TEXT NOT NULL, PRIMARY KEY(owner,day))""")
+    c.execute("""CREATE TABLE IF NOT EXISTS diary_designs (
+        owner TEXT NOT NULL, day TEXT NOT NULL, layout TEXT, font TEXT,
+        ratio TEXT, photo TEXT, free_topic INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY(owner,day))""")
+    c.execute("""CREATE TRIGGER IF NOT EXISTS diary_design_deleted
+        AFTER DELETE ON private_diary BEGIN
+        DELETE FROM diary_designs WHERE owner=OLD.owner AND day=OLD.day;
+        END""")
     c.execute("""CREATE TABLE IF NOT EXISTS diary_rich_text (
         owner TEXT NOT NULL, day TEXT NOT NULL, before_image TEXT NOT NULL,
         after_image TEXT NOT NULL, PRIMARY KEY(owner,day))""")
