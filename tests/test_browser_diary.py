@@ -642,7 +642,7 @@ class BrowserDiary(unittest.TestCase):
                     page.add_script_tag(content=(ROOT/'frontend/js/student-diary.js').read_text())
                     nav=page.locator('#sevenBeatitudes .blessing-community-navigation')
                     expect(nav).to_be_hidden()
-                    page.evaluate("window.sevenBeatitudes.setLearningContext(true)")
+                    page.evaluate("window.studioSevenBeatitudes.setLearningContext(true)")
                     expect(nav).to_be_visible()
                     expect(nav.locator('.blessing-subnav > button')).to_have_count(3)
                     expect(nav.get_by_role('button',name='7 Days of Beatitudes 공개 게시판')).to_have_attribute('aria-current','page')
@@ -650,7 +650,7 @@ class BrowserDiary(unittest.TestCase):
                     self.assertEqual(page.evaluate("window.blessingRoutes.at(-1)"),{'id':'studentJournalPage','options':{'journalPane':'archive'}})
                     nav.get_by_role('button',name='My Journal',exact=True).click()
                     self.assertEqual(page.evaluate("window.blessingRoutes.at(-1)"),{'id':'studentJournalPage','options':{'journalPane':'diary'}})
-                    page.evaluate("window.sevenBeatitudes.setLearningContext(false)")
+                    page.evaluate("window.studioSevenBeatitudes.setLearningContext(false)")
                     expect(nav).to_be_hidden()
                     toolbar=page.locator('.beatitudes-filter-toolbar')
                     expect(toolbar).to_have_count(1)
@@ -1072,6 +1072,23 @@ class BrowserDiary(unittest.TestCase):
                         page.route('**/*',lambda route:route.continue_() if route.request.url.startswith(origin+'/') else route.abort())
                         page.goto(origin+'/',wait_until='domcontentloaded')
                         page.wait_for_function("window.teacherReader && typeof openAllStudentNotes==='function' && admin")
+                        # Grouped overview keeps future/past historical notes and booking status
+                        # behavior while excluding other students and expired pending bookings.
+                        grouping=page.evaluate("""([future,past])=>{
+                            const data={students:[{id:'note-fixture',name:'Fixture Student'}],items:[
+                                {kind:'note',owner:'note-fixture',booking:'hf',historical:true,lesson_date:future},
+                                {kind:'note',owner:'note-fixture',booking:'hp',historical:true,lesson_date:past},
+                                {kind:'note',owner:'other',booking:'private',historical:true,lesson_date:future}
+                            ]};
+                            const booking=(id,date,status,owner='note-fixture')=>({id,date,start:'09:00',end:'10:00',status,student_id:owner});
+                            const rows=lessonOverviewRows(data,[
+                                booking('paid-future',future,'paid'),booking('past-demo',past,'demo'),
+                                booking('expired-pending',past,'pending'),booking('future-cancelled',future,'cancelled'),
+                                booking('other-future',future,'paid','other')
+                            ],'note-fixture');
+                            return Object.fromEntries(Object.entries(rows).map(([key,value])=>[key,value.map(r=>r.id)]));
+                        }""",[day,(studio.now().date()-timedelta(days=30)).isoformat()])
+                        self.assertEqual(grouping,{'upcoming':['hf','paid-future'],'completed':['future-cancelled','past-demo','hp']})
                         page.evaluate("openAllStudentNotes('note-fixture',true)")
                         f=page.locator('#inlineNoteForm')
                         expect(f).to_be_visible()
