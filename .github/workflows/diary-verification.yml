@@ -2,6 +2,20 @@ name: My Diary verification
 on:
   pull_request:
     paths:
+      - 'frontend/js/speech-engine.js'
+      - 'frontend/js/study-source.js'
+      - 'frontend/js/teacher-reader.js'
+      - 'frontend/js/study-notices.js'
+      - 'frontend/js/booking-and-account.js'
+      - 'frontend/js/preferences-and-pwa.js'
+      - 'frontend/pages/teacher-reader.html'
+      - 'frontend/styles/**'
+      - 'studio_page.py'
+      - 'static/index.html'
+      - 'studio_learning_rules.py'
+      - 'studio_correction.py'
+      - 'studio_ai_budget.py'
+      - 'tests/learning-core.test.mjs'
       - 'studio_diary.py'
       - 'app.py'
       - 'frontend/js/student-diary.js'
@@ -12,6 +26,20 @@ on:
   push:
     branches: [main, test/private-diary-verification]
     paths:
+      - 'frontend/js/speech-engine.js'
+      - 'frontend/js/study-source.js'
+      - 'frontend/js/teacher-reader.js'
+      - 'frontend/js/study-notices.js'
+      - 'frontend/js/booking-and-account.js'
+      - 'frontend/js/preferences-and-pwa.js'
+      - 'frontend/pages/teacher-reader.html'
+      - 'frontend/styles/**'
+      - 'studio_page.py'
+      - 'static/index.html'
+      - 'studio_learning_rules.py'
+      - 'studio_correction.py'
+      - 'studio_ai_budget.py'
+      - 'tests/learning-core.test.mjs'
       - 'studio_diary.py'
       - 'app.py'
       - 'frontend/js/student-diary.js'

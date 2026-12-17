@@ -185,3 +185,14 @@ analytics endpoint CC is at most 4 and teacher login remains 14. Local
 Playwright Chromium could not launch because its executable was unavailable;
 browser CI and real-property validation remain pending. No production data,
 GA4 settings, billing or deployment was changed.
+
+## PR 313 follow-up at e3cbda3
+
+[Owner checklist](https://github.com/blissfulstudio190/blissful_English_Studio/pull/313#issuecomment-7798822590). Track Python 3.12 / Radon 6.0.1 against the higher starting mean 46.553595 and historical 46.201737. Use synthetic accounts and mocked providers throughout.
+
+- [x] Journal reads, writes and correction concurrency. With a topic, 8 KiB recording and 8 KiB image on each of 1, 30 and 100 days, SQLite SELECT counts went from 8/211/701 to 1/1/1. Response SHA-256 prefixes match at 8f719bf25c94, caf5fdf73842 and 0f972211c3d2. Owner and day joins select metadata only. The route moved from CC 91 to 13. An expiring correction claim blocks overlapping paid work until release or worker timeout. Twenty Journal tests cover sharing, privacy, retries and quotas.
+- [x] Learning and diary workflow filters cover common source, playback, Reader markup, shell and styles on PRs and tracked pushes.
+- [ ] Scoped accounting and prior period, purchase and bank verification.
+- [ ] Frontend payload, CSS cascade and shared Reader lifecycle.
+- [ ] Notice projections, dispatch and voice deduplication.
+- [ ] Recovery, GA4, final measurements and CI.

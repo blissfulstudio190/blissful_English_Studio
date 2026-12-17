@@ -2,6 +2,19 @@ name: Learning core contracts
 on:
   pull_request:
     paths:
+      - 'frontend/js/study-source.js'
+      - 'frontend/js/teacher-reader.js'
+      - 'frontend/js/student-diary.js'
+      - 'frontend/js/learning-tools.js'
+      - 'frontend/js/study-notices.js'
+      - 'frontend/js/booking-and-account.js'
+      - 'frontend/js/preferences-and-pwa.js'
+      - 'frontend/pages/teacher-reader.html'
+      - 'frontend/styles/**'
+      - 'studio_page.py'
+      - 'static/index.html'
+      - 'studio_correction.py'
+      - 'studio_ai_budget.py'
       - 'studio_learning_rules.py'
       - 'studio_diary.py'
       - 'frontend/js/speech-engine.js'
@@ -12,6 +25,19 @@ on:
   push:
     branches: [main]
     paths:
+      - 'frontend/js/study-source.js'
+      - 'frontend/js/teacher-reader.js'
+      - 'frontend/js/student-diary.js'
+      - 'frontend/js/learning-tools.js'
+      - 'frontend/js/study-notices.js'
+      - 'frontend/js/booking-and-account.js'
+      - 'frontend/js/preferences-and-pwa.js'
+      - 'frontend/pages/teacher-reader.html'
+      - 'frontend/styles/**'
+      - 'studio_page.py'
+      - 'static/index.html'
+      - 'studio_correction.py'
+      - 'studio_ai_budget.py'
       - 'studio_learning_rules.py'
       - 'studio_diary.py'
       - 'frontend/js/speech-engine.js'

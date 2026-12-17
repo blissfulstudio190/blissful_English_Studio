@@ -93,6 +93,13 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
             AFTER DELETE ON private_diary BEGIN
             DELETE FROM diary_titles WHERE owner=OLD.owner AND day=OLD.day;
             END""")
+        c.execute("""CREATE TABLE IF NOT EXISTS diary_correction_requests (
+            owner TEXT NOT NULL, day TEXT NOT NULL, token TEXT NOT NULL, started REAL NOT NULL,
+            PRIMARY KEY(owner, day))""")
+        c.execute("""CREATE TRIGGER IF NOT EXISTS diary_correction_request_deleted
+            AFTER DELETE ON private_diary BEGIN
+            DELETE FROM diary_correction_requests WHERE owner=OLD.owner AND day=OLD.day;
+            END""")
         c.execute("""CREATE TABLE IF NOT EXISTS diary_ai_usage (
             owner TEXT NOT NULL, day TEXT NOT NULL, uses INTEGER NOT NULL,
             PRIMARY KEY(owner,day))""")
@@ -725,6 +732,272 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
                 return reply(404,error='녹음을 찾을 수 없습니다.')
             return Response(row['audio'],mimetype='audio/wav',headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'})
 
+    def journal_entries(c, owner, day=None):
+        # Each optional join has one row per entry. The covering index counts
+        # only this owner's recordings without loading audio or image content.
+        query = """SELECT d.day, d.original, d.corrected, d.feedback, d.updated,
+            CASE WHEN ts.owner IS NOT NULL THEN 'teacher_only'
+                 WHEN s.visibility='public' THEN 'public' ELSE 'private' END AS visibility,
+            COALESCE(t.title,'') AS custom_title,
+            COALESCE(NULLIF(t.title,''), topic.topic,'') AS topic_title,
+            r.before_image, r.after_image, i.position,
+            (SELECT COUNT(*) FROM diary_recordings a
+             WHERE a.owner=d.owner AND a.day=d.day) AS recording_count
+            FROM private_diary d
+            LEFT JOIN diary_teacher_sharing ts USING(owner,day)
+            LEFT JOIN diary_sharing s USING(owner,day)
+            LEFT JOIN diary_titles t USING(owner,day)
+            LEFT JOIN diary_rich_text r USING(owner,day)
+            LEFT JOIN diary_images i ON i.scope='student' AND i.owner=d.owner AND i.day=d.day
+            LEFT JOIN diary_topics topic ON topic.day=d.day
+            WHERE d.owner=?"""
+        params = (owner,)
+        if day is not None:
+            query += ' AND d.day=?'
+            params = (owner, day)
+        for row in c.execute(query + ' ORDER BY d.day DESC LIMIT 366', params):
+            item = dict(row)
+            before, after = item.pop('before_image'), item.pop('after_image')
+            item['rich'] = [before, after] if before is not None else None
+            position = item.pop('position')
+            if position is not None:
+                item['image_url'] = '/api/student/diary/image?day=' + item['day']
+                item['image_position'] = position
+            if day is not None:
+                del item['recording_count']
+            yield item
+
+    def publish_diary(c, owner, day, data):
+        visibility=data.get('visibility')
+        allowed_visibility=('private','public') if owner==TEACHER_DIARY_OWNER else ('private','teacher_only','public')
+        if visibility not in allowed_visibility:
+            return reply(400,error='공개 범위를 확인해 주세요.')
+        entry=c.execute('SELECT original,corrected,updated FROM private_diary WHERE owner=? AND day=?',(owner,day)).fetchone()
+        if not entry:
+            return reply(404,error='일기를 먼저 저장해 주세요.')
+        if visibility!='private':
+            if data.get('share_consent') is not True:
+                return reply(403,error='공유에 동의해 주세요.')
+            if data.get('updated')!=entry['updated']:
+                return reply(409,error='일기가 변경되었습니다. 다시 열어 확인해 주세요.')
+        c.execute('DELETE FROM diary_teacher_sharing WHERE owner=? AND day=?',(owner,day))
+        if visibility in ('private','teacher_only'):
+            c.execute('DELETE FROM diary_sharing WHERE owner=? AND day=?',(owner,day))
+            if visibility=='teacher_only':
+                c.execute('INSERT INTO diary_teacher_sharing VALUES(?,?,?)',(owner,day,now().isoformat()))
+        else:
+            c.execute("""INSERT INTO diary_sharing VALUES(?,?,?,?)
+                ON CONFLICT(owner,day) DO UPDATE SET visibility=excluded.visibility,
+                shared_at=CASE WHEN diary_sharing.visibility=excluded.visibility THEN diary_sharing.shared_at ELSE excluded.shared_at END""",
+                (owner,day,visibility,now().isoformat()))
+        c.commit()
+        return reply(ok=True,visibility=visibility)
+
+    def save_diary(c, owner, day, data):
+        if data.get('visibility','private')!='private':
+            return reply(403,error='저장 버튼에서 공개 범위를 선택해 주세요.')
+        try:
+            picture=image_from_payload(data)
+            position=image_position(data) if 'image_position' in data else None
+        except ValueError as exc: return reply(400,error=str(exc))
+        old_title_row=c.execute('SELECT title FROM diary_titles WHERE owner=? AND day=?',(owner,day)).fetchone()
+        old_title=old_title_row['title'] if old_title_row else ''
+        title=data.get('title',old_title)
+        if not isinstance(title,str) or len(title)>200 or '\n' in title or '\r' in title:
+            return reply(400,error='제목은 한 줄, 200자 이내로 작성해 주세요.')
+        title=title.strip()
+        original = data.get('original')
+        if not isinstance(original, str) or not original.strip() or len(original)>DIARY_MAX_CHARS:
+            return reply(400, error=f'일기를 1–{DIARY_MAX_CHARS:,}자로 작성해 주세요.')
+        try:
+            rich=clean_diary_rich(data['rich']) if 'rich' in data else None
+        except ValueError as exc:
+            return reply(400,error=str(exc))
+        return write_draft(c, owner, day, original, rich, picture, position, title, old_title)
+
+    def save_presentation(c, owner, day, picture, position, title, rich, changed):
+        position_changed=position is not None and position!=stored_image_position(c,'student',owner,day)
+        set_image(c,'student',owner,day,picture,position)
+        if title:
+            c.execute('INSERT INTO diary_titles(owner,day,title) VALUES(?,?,?) ON CONFLICT(owner,day) DO UPDATE SET title=excluded.title',(owner,day,title))
+        else:
+            c.execute('DELETE FROM diary_titles WHERE owner=? AND day=?',(owner,day))
+        rich_changed = rich is not None and rich != diary_rich(c, owner, day)
+        if rich is not None:
+            c.execute("""INSERT INTO diary_rich_text VALUES(?,?,?,?)
+                ON CONFLICT(owner,day) DO UPDATE SET before_image=excluded.before_image,after_image=excluded.after_image""",(owner,day,*rich))
+        elif changed:
+            c.execute('DELETE FROM diary_rich_text WHERE owner=? AND day=?',(owner,day))
+        return picture is not None or position_changed or rich_changed
+
+    def write_draft(c, owner, day, original, rich, picture, position, title, old_title):
+        old = c.execute('SELECT original,corrected,feedback FROM private_diary WHERE owner=? AND day=?', (owner, day)).fetchone()
+        if not old and c.execute('SELECT COUNT(*) FROM private_diary WHERE owner=?', (owner,)).fetchone()[0]>=366:
+            return reply(409, error='일기는 최대 366개까지 저장할 수 있습니다.')
+        changed = not old or old['original'] != original
+        if old and changed:
+            remember_correction(c,owner,day,old['original'],old['corrected'],old['feedback'])
+        cached = find_correction(c,owner,day,original)
+        c.execute("""INSERT INTO private_diary(owner,day,original,updated) VALUES(?,?,?,?)
+            ON CONFLICT(owner,day) DO UPDATE SET
+            corrected=CASE WHEN original=excluded.original THEN corrected ELSE '' END,
+            feedback=CASE WHEN original=excluded.original THEN feedback ELSE '' END,
+            original=excluded.original,updated=excluded.updated""", (owner,day,original,now().isoformat()))
+        if cached:
+            c.execute('UPDATE private_diary SET corrected=?,feedback=? WHERE owner=? AND day=?',
+                (cached['corrected'],cached['feedback'],owner,day))
+        presentation_changed = save_presentation(c, owner, day, picture, position, title, rich, changed)
+        # A changed draft must be explicitly published again.
+        if changed or presentation_changed or title != old_title:
+            c.execute('DELETE FROM diary_sharing WHERE owner=? AND day=?',(owner,day))
+            c.execute('DELETE FROM diary_teacher_sharing WHERE owner=? AND day=?',(owner,day))
+        saved = next(journal_entries(c, owner, day))
+        c.commit()
+        return reply(ok=True, item=saved)
+
+    def reserve_correction(c, owner, day, today):
+        # A crashed worker cannot hold the day indefinitely. The token
+        # prevents a late completion from releasing a newer reservation.
+        stamp = time.time()
+        c.execute('DELETE FROM diary_correction_requests WHERE started<?', (stamp - 120,))
+        token = uuid.uuid4().hex
+        claim = c.execute('INSERT OR IGNORE INTO diary_correction_requests VALUES(?,?,?,?)',
+                          (owner, day, token, stamp))
+        if not claim.rowcount:
+            return None, reply(409, error='이미 교정 중입니다. 잠시 후 확인해 주세요.')
+        own = c.execute('SELECT COALESCE(SUM(uses),0) FROM diary_ai_usage WHERE owner=? AND day=?',(owner,today)).fetchone()[0]
+        total = c.execute('SELECT COALESCE(SUM(uses),0) FROM diary_ai_usage WHERE day=?',(today,)).fetchone()[0]
+        failed = c.execute('SELECT COALESCE(SUM(uses),0) FROM diary_ai_failed_calls WHERE day=?',(today,)).fetchone()[0]
+        if not learning_intro_active(date.fromisoformat(today)) and own>=DIARY_PERSONAL_DAILY_LIMIT:
+            return None, reply(429, error=f'오늘의 개인 교정 한도({DIARY_PERSONAL_DAILY_LIMIT}회)를 모두 사용했어요. 내일 다시 이용할 수 있어요.', code='diary_personal_limit')
+        if not learning_intro_active(date.fromisoformat(today)) and total+failed>=DIARY_STUDIO_DAILY_LIMIT:
+            app.logger.warning('Diary correction shared daily ceiling reached: successful_or_pending=%s failed=%s', total, failed)
+            return None, reply(429, error='오늘 스튜디오 전체 교정 서비스 이용 한도에 도달했어요. 개인 사용 횟수와는 별개이며, 내일 다시 이용할 수 있어요.', code='diary_studio_limit')
+        c.execute('DELETE FROM diary_ai_usage WHERE day<?',(today,))
+        c.execute('DELETE FROM diary_ai_failed_calls WHERE day<?',(today,))
+        c.execute('INSERT INTO diary_ai_usage VALUES(?,?,1) ON CONFLICT(owner,day) DO UPDATE SET uses=uses+1',(owner,today))
+        c.commit()
+        return token, None
+
+    def reserve_retry(today):
+        with db() as c:
+            schema(c)
+            c.execute('BEGIN IMMEDIATE')
+            total = c.execute('SELECT COALESCE(SUM(uses),0) FROM diary_ai_usage WHERE day=?',(today,)).fetchone()[0]
+            failed = c.execute('SELECT COALESCE(SUM(uses),0) FROM diary_ai_failed_calls WHERE day=?',(today,)).fetchone()[0]
+            if not learning_intro_active(date.fromisoformat(today)) and total+failed>=DIARY_STUDIO_DAILY_LIMIT:
+                c.commit()
+                return False
+            c.execute('INSERT INTO diary_ai_failed_calls VALUES(?,1) ON CONFLICT(day) DO UPDATE SET uses=uses+1',(today,))
+            c.commit()
+        return True
+
+    def request_correction(original, today):
+        # Reuse the previously configured Content Studio proofreading key,
+        # model and Responses API. Never send student identity or metadata.
+        payload = proofreading_payload(original, os.environ.get('OPENAI_PROOFREAD_MODEL', '').strip() or 'gpt-4.1-mini')
+        req = Request('https://api.openai.com/v1/responses',data=json.dumps(payload).encode(),
+            headers={'Authorization':'Bearer '+os.environ['OPENAI_API_KEY'],'Content-Type':'application/json'},method='POST')
+        # One retry only for a potentially transient upstream rejection.
+        # Keep the request budget below the usual 30-second worker timeout.
+        deadline = time.monotonic() + 28
+        for attempt in range(2):
+            try:
+                with urlopen(req,timeout=min(20,max(1,deadline-time.monotonic()))) as res:
+                    result=json.loads(res.read(100000))
+                break
+            except HTTPError as exc:
+                provider_code, provider_type, provider_reason, limits = diary_provider_diagnostics(app, exc)
+                exc.diary_reason = provider_reason
+                permanent = ('invalid_api_key','model_not_found','invalid_request_error')
+                retryable = (exc.code in (429,503) and provider_reason != 'quota_or_billing'
+                    and provider_code not in permanent and provider_type not in permanent)
+                delay = max(2, limits.get('retry-after',0))
+                if attempt or not retryable or delay+2 > deadline-time.monotonic():
+                    raise
+                time.sleep(delay)
+                if deadline-time.monotonic()<2:
+                    raise
+                # The existing reservation covers the eventual success or final failure.
+                # Record the first failed attempt before issuing any additional API call.
+                if not reserve_retry(today):
+                    raise
+                app.logger.info('Diary correction retry: HTTP %s; delay=%s',exc.code,delay)
+        with db() as c:
+            record_openai_usage(c,today,payload['model'],result)
+        return parse_proofreading_response(result)
+
+    def correction_failure(owner, day, today, token, exc):
+        provider_reason = getattr(exc, 'diary_reason', 'unknown')
+        if not isinstance(exc, HTTPError):
+            app.logger.warning('Diary correction provider failure: %s', type(exc).__name__)
+        with db() as c:
+            schema(c)
+            c.execute('BEGIN IMMEDIATE')
+            c.execute('DELETE FROM diary_correction_requests WHERE owner=? AND day=? AND token=?',
+                      (owner, day, token))
+            restored = c.execute('UPDATE diary_ai_usage SET uses=uses-1 WHERE owner=? AND day=? AND uses>0',(owner,today))
+            if restored.rowcount:
+                c.execute('INSERT INTO diary_ai_failed_calls VALUES(?,1) ON CONFLICT(day) DO UPDATE SET uses=uses+1',(today,))
+            if provider_reason == 'quota_or_billing':
+                warn_provider_quota(c,today)
+            c.commit()
+        if isinstance(exc, HTTPError) and provider_reason == 'quota_or_billing':
+            return reply(502,error='현재 AI 교정 서비스 이용 한도 또는 결제 설정에 문제가 있어요. 사용 횟수는 차감되지 않았습니다.',code='diary_provider_quota')
+        if isinstance(exc, HTTPError) and exc.code in (429,503):
+            return reply(502,error='현재 AI 교정 서비스가 일시적으로 응답하지 못하고 있어요. 사용 횟수는 차감되지 않았습니다. 잠시 후 다시 시도해 주세요.',code='diary_provider_busy')
+        return reply(502,error='문장 교정에 실패했어요. 사용 횟수는 차감되지 않았습니다. 다시 시도해 주세요.')
+
+    def complete_correction(owner, day, today, original, token):
+        try:
+            corrected, feedback = request_correction(original, today)
+        except (OSError, ValueError, KeyError, IndexError, TypeError) as exc:
+            return correction_failure(owner, day, today, token, exc)
+        with db() as c:
+            schema(c)
+            c.execute('BEGIN IMMEDIATE')
+            released = c.execute('DELETE FROM diary_correction_requests WHERE owner=? AND day=? AND token=?',
+                                 (owner, day, token))
+            if not released.rowcount:
+                return reply(409, error='일기가 변경되었습니다. 다시 시도해 주세요.')
+            result=c.execute('UPDATE private_diary SET corrected=?,feedback=? WHERE owner=? AND day=? AND original=?',(corrected,feedback,owner,day,original))
+            if result.rowcount!=1:
+                c.commit()
+                return reply(409,error='일기가 변경되었습니다. 다시 시도해 주세요.')
+            remember_correction(c,owner,day,original,corrected,feedback)
+            if owner!=TEACHER_DIARY_OWNER:
+                save_important_mistakes(c,owner,day,original,corrected,feedback)
+            c.execute('UPDATE diary_sharing SET shared_at=? WHERE owner=? AND day=?',
+                      (now().isoformat(),owner,day))
+            c.commit()
+        return reply(corrected=corrected,feedback=feedback)
+
+    def update_diary(c, owner, day, action, data):
+        if action == 'delete':
+            c.execute('DELETE FROM diary_sharing WHERE owner=? AND day=?',(owner,day))
+            c.execute('DELETE FROM private_diary WHERE owner=? AND day=?', (owner, day))
+            c.commit()
+            return reply(ok=True)
+        if action == 'publish':
+            return publish_diary(c, owner, day, data)
+        if action == 'save':
+            return save_diary(c, owner, day, data)
+        return reply(400, error='잘못된 요청입니다.')
+
+    def prepare_correction(c, owner, day, today, data):
+        if not ai_enabled():
+            return None, None, reply(503, error='AI 교정 서비스 준비 중입니다.')
+        if data.get('consent') is not True:
+            return None, None, reply(403, error='AI 문장 전송에 동의해 주세요.')
+        row = c.execute('SELECT original,corrected,feedback FROM private_diary WHERE owner=? AND day=?', (owner,day)).fetchone()
+        if not row:
+            return None, None, reply(404, error='먼저 일기를 저장해 주세요.')
+        if row['corrected']:
+            return None, None, reply(corrected=row['corrected'], feedback=row['feedback'])
+        original = row['original']
+        token, error = reserve_correction(c, owner, day, today)
+        return original, token, error
+
     @app.route('/api/student/diary', methods=['GET', 'POST'])
     def private_diary():
         owner = diary_owner()
@@ -738,7 +1011,6 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
         day = data.get('day', today)
         if not isinstance(day, str) or not re.fullmatch(r'\d{4}-\d{2}-\d{2}', day):
             return reply(400, error='날짜를 확인해 주세요.')
-        from datetime import date
         try:
             date.fromisoformat(day)
         except ValueError:
@@ -748,208 +1020,13 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
         with db() as c:
             schema(c)
             if request.method == 'GET':
-                rows = c.execute("SELECT d.day,d.original,d.corrected,d.feedback,d.updated,CASE WHEN EXISTS(SELECT 1 FROM diary_teacher_sharing ts WHERE ts.owner=d.owner AND ts.day=d.day) THEN 'teacher_only' WHEN s.visibility='public' THEN 'public' ELSE 'private' END AS visibility FROM private_diary d LEFT JOIN diary_sharing s ON s.owner=d.owner AND s.day=d.day WHERE d.owner=? ORDER BY d.day DESC LIMIT 366", (owner,))
-                items=[]
-                for row in rows:
-                    item=dict(row)
-                    topic=topic_for(c,item['day'])
-                    custom=c.execute('SELECT title FROM diary_titles WHERE owner=? AND day=?',(owner,item['day'])).fetchone()
-                    item['rich']=diary_rich(c,owner,item['day'])
-                    item['custom_title']=custom['title'] if custom else ''
-                    item['topic_title']=item['custom_title'] or (topic['topic'] if topic else '')
-                    item['recording_count']=c.execute('SELECT COUNT(*) FROM diary_recordings WHERE owner=? AND day=?',(owner,item['day'])).fetchone()[0]
-                    if image_exists(c,'student',owner,item['day']):
-                        item['image_url']='/api/student/diary/image?day='+item['day']
-                        item['image_position']=stored_image_position(c,'student',owner,item['day'])
-                    items.append(item)
-                return reply(items=items, today=today, ai_enabled=ai_enabled())
+                return reply(items=list(journal_entries(c, owner)), today=today, ai_enabled=ai_enabled())
             c.execute('BEGIN IMMEDIATE')
             if owner!=TEACHER_DIARY_OWNER and not c.execute('SELECT 1 FROM students WHERE id=?', (owner,)).fetchone():
                 return reply(403, error='회원 로그인 후 이용해 주세요.')
-            if action == 'delete':
-                c.execute('DELETE FROM diary_sharing WHERE owner=? AND day=?',(owner,day))
-                c.execute('DELETE FROM private_diary WHERE owner=? AND day=?', (owner, day))
-                c.commit()
-                return reply(ok=True)
-            if action == 'publish':
-                visibility=data.get('visibility')
-                allowed_visibility=('private','public') if owner==TEACHER_DIARY_OWNER else ('private','teacher_only','public')
-                if visibility not in allowed_visibility:
-                    return reply(400,error='공개 범위를 확인해 주세요.')
-                entry=c.execute('SELECT original,corrected,updated FROM private_diary WHERE owner=? AND day=?',(owner,day)).fetchone()
-                if not entry:
-                    return reply(404,error='일기를 먼저 저장해 주세요.')
-                if visibility!='private':
-                    if data.get('share_consent') is not True:
-                        return reply(403,error='공유에 동의해 주세요.')
-                    if data.get('updated')!=entry['updated']:
-                        return reply(409,error='일기가 변경되었습니다. 다시 열어 확인해 주세요.')
-                c.execute('DELETE FROM diary_teacher_sharing WHERE owner=? AND day=?',(owner,day))
-                if visibility in ('private','teacher_only'):
-                    c.execute('DELETE FROM diary_sharing WHERE owner=? AND day=?',(owner,day))
-                    if visibility=='teacher_only':
-                        c.execute('INSERT INTO diary_teacher_sharing VALUES(?,?,?)',(owner,day,now().isoformat()))
-                else:
-                    c.execute("""INSERT INTO diary_sharing VALUES(?,?,?,?)
-                        ON CONFLICT(owner,day) DO UPDATE SET visibility=excluded.visibility,
-                        shared_at=CASE WHEN diary_sharing.visibility=excluded.visibility THEN diary_sharing.shared_at ELSE excluded.shared_at END""",
-                        (owner,day,visibility,now().isoformat()))
-                c.commit()
-                return reply(ok=True,visibility=visibility)
-            if action == 'save':
-                if data.get('visibility','private')!='private':
-                    return reply(403,error='저장 버튼에서 공개 범위를 선택해 주세요.')
-                try:
-                    picture=image_from_payload(data)
-                    position=image_position(data) if 'image_position' in data else None
-                except ValueError as exc: return reply(400,error=str(exc))
-                old_title_row=c.execute('SELECT title FROM diary_titles WHERE owner=? AND day=?',(owner,day)).fetchone()
-                old_title=old_title_row['title'] if old_title_row else ''
-                title=data.get('title',old_title)
-                if not isinstance(title,str) or len(title)>200 or '\n' in title or '\r' in title:
-                    return reply(400,error='제목은 한 줄, 200자 이내로 작성해 주세요.')
-                title=title.strip()
-                original = data.get('original')
-                if not isinstance(original, str) or not original.strip() or len(original)>DIARY_MAX_CHARS:
-                    return reply(400, error=f'일기를 1–{DIARY_MAX_CHARS:,}자로 작성해 주세요.')
-                try:
-                    rich=clean_diary_rich(data['rich']) if 'rich' in data else None
-                except ValueError as exc:
-                    return reply(400,error=str(exc))
-                old_rich=diary_rich(c,owner,day)
-                old = c.execute('SELECT original,corrected,feedback FROM private_diary WHERE owner=? AND day=?', (owner, day)).fetchone()
-                if not old and c.execute('SELECT COUNT(*) FROM private_diary WHERE owner=?', (owner,)).fetchone()[0]>=366:
-                    return reply(409, error='일기는 최대 366개까지 저장할 수 있습니다.')
-                if old and old['original']!=original:
-                    remember_correction(c,owner,day,old['original'],old['corrected'],old['feedback'])
-                cached = find_correction(c,owner,day,original)
-                c.execute("""INSERT INTO private_diary(owner,day,original,updated) VALUES(?,?,?,?)
-                    ON CONFLICT(owner,day) DO UPDATE SET
-                    corrected=CASE WHEN original=excluded.original THEN corrected ELSE '' END,
-                    feedback=CASE WHEN original=excluded.original THEN feedback ELSE '' END,
-                    original=excluded.original,updated=excluded.updated""", (owner,day,original,now().isoformat()))
-                if cached:
-                    c.execute('UPDATE private_diary SET corrected=?,feedback=? WHERE owner=? AND day=?',
-                        (cached['corrected'],cached['feedback'],owner,day))
-                position_changed=position is not None and position!=stored_image_position(c,'student',owner,day)
-                set_image(c,'student',owner,day,picture,position)
-                if title:
-                    c.execute('INSERT INTO diary_titles(owner,day,title) VALUES(?,?,?) ON CONFLICT(owner,day) DO UPDATE SET title=excluded.title',(owner,day,title))
-                else:
-                    c.execute('DELETE FROM diary_titles WHERE owner=? AND day=?',(owner,day))
-                if rich is not None:
-                    c.execute("""INSERT INTO diary_rich_text VALUES(?,?,?,?)
-                        ON CONFLICT(owner,day) DO UPDATE SET before_image=excluded.before_image,after_image=excluded.after_image""",(owner,day,*rich))
-                elif old and old['original']!=original:
-                    c.execute('DELETE FROM diary_rich_text WHERE owner=? AND day=?',(owner,day))
-                # A changed draft must be explicitly published again.
-                if not old or old['original']!=original or picture is not None or position_changed or title!=old_title or (rich is not None and rich!=old_rich):
-                    c.execute('DELETE FROM diary_sharing WHERE owner=? AND day=?',(owner,day))
-                    c.execute('DELETE FROM diary_teacher_sharing WHERE owner=? AND day=?',(owner,day))
-                saved=dict(c.execute("SELECT d.day,d.original,d.corrected,d.feedback,d.updated,CASE WHEN EXISTS(SELECT 1 FROM diary_teacher_sharing ts WHERE ts.owner=d.owner AND ts.day=d.day) THEN 'teacher_only' WHEN s.visibility='public' THEN 'public' ELSE 'private' END AS visibility FROM private_diary d LEFT JOIN diary_sharing s ON s.owner=d.owner AND s.day=d.day WHERE d.owner=? AND d.day=?",(owner,day)).fetchone())
-                topic=topic_for(c,day)
-                saved['rich']=diary_rich(c,owner,day)
-                saved['custom_title']=title
-                saved['topic_title']=title or (topic['topic'] if topic else '')
-                if image_exists(c,'student',owner,day):
-                    saved['image_url']='/api/student/diary/image?day='+day
-                    saved['image_position']=stored_image_position(c,'student',owner,day)
-                c.commit()
-                return reply(ok=True,item=saved)
             if action != 'correct':
-                return reply(400, error='잘못된 요청입니다.')
-            if not ai_enabled():
-                return reply(503, error='AI 교정 서비스 준비 중입니다.')
-            if data.get('consent') is not True:
-                return reply(403, error='AI 문장 전송에 동의해 주세요.')
-            row = c.execute('SELECT original,corrected,feedback FROM private_diary WHERE owner=? AND day=?', (owner,day)).fetchone()
-            if not row:
-                return reply(404, error='먼저 일기를 저장해 주세요.')
-            if row['corrected']:
-                return reply(corrected=row['corrected'], feedback=row['feedback'])
-            original = row['original']
-            own = c.execute('SELECT COALESCE(SUM(uses),0) FROM diary_ai_usage WHERE owner=? AND day=?',(owner,today)).fetchone()[0]
-            total = c.execute('SELECT COALESCE(SUM(uses),0) FROM diary_ai_usage WHERE day=?',(today,)).fetchone()[0]
-            failed = c.execute('SELECT COALESCE(SUM(uses),0) FROM diary_ai_failed_calls WHERE day=?',(today,)).fetchone()[0]
-            if not learning_intro_active(date.fromisoformat(today)) and own>=DIARY_PERSONAL_DAILY_LIMIT:
-                return reply(429, error=f'오늘의 개인 교정 한도({DIARY_PERSONAL_DAILY_LIMIT}회)를 모두 사용했어요. 내일 다시 이용할 수 있어요.', code='diary_personal_limit')
-            if not learning_intro_active(date.fromisoformat(today)) and total+failed>=DIARY_STUDIO_DAILY_LIMIT:
-                app.logger.warning('Diary correction shared daily ceiling reached: successful_or_pending=%s failed=%s', total, failed)
-                return reply(429, error='오늘 스튜디오 전체 교정 서비스 이용 한도에 도달했어요. 개인 사용 횟수와는 별개이며, 내일 다시 이용할 수 있어요.', code='diary_studio_limit')
-            c.execute('DELETE FROM diary_ai_usage WHERE day<?',(today,))
-            c.execute('DELETE FROM diary_ai_failed_calls WHERE day<?',(today,))
-            c.execute('INSERT INTO diary_ai_usage VALUES(?,?,1) ON CONFLICT(owner,day) DO UPDATE SET uses=uses+1',(owner,today))
-            c.commit()
-        try:
-            # Reuse the previously configured Content Studio proofreading key,
-            # model and Responses API. Never send student identity or metadata.
-            payload = proofreading_payload(original, os.environ.get('OPENAI_PROOFREAD_MODEL', '').strip() or 'gpt-4.1-mini')
-            req = Request('https://api.openai.com/v1/responses',data=json.dumps(payload).encode(),
-                headers={'Authorization':'Bearer '+os.environ['OPENAI_API_KEY'],'Content-Type':'application/json'},method='POST')
-            # One retry only for a potentially transient upstream rejection.
-            # Keep the request budget below the usual 30-second worker timeout.
-            deadline = time.monotonic() + 28
-            provider_reason = 'unknown'
-            for attempt in range(2):
-                try:
-                    with urlopen(req,timeout=min(20,max(1,deadline-time.monotonic()))) as res:
-                        result=json.loads(res.read(100000))
-                    break
-                except HTTPError as exc:
-                    provider_code, provider_type, provider_reason, limits = diary_provider_diagnostics(app, exc)
-                    permanent = ('invalid_api_key','model_not_found','invalid_request_error')
-                    retryable = (exc.code in (429,503) and provider_reason != 'quota_or_billing'
-                        and provider_code not in permanent and provider_type not in permanent)
-                    delay = max(2, limits.get('retry-after',0))
-                    if attempt or not retryable or delay+2 > deadline-time.monotonic():
-                        raise
-                    time.sleep(delay)
-                    if deadline-time.monotonic()<2:
-                        raise
-                    # The existing reservation covers the eventual success or final failure.
-                    # Record the first failed attempt before issuing any additional API call.
-                    with db() as c:
-                        schema(c)
-                        c.execute('BEGIN IMMEDIATE')
-                        total = c.execute('SELECT COALESCE(SUM(uses),0) FROM diary_ai_usage WHERE day=?',(today,)).fetchone()[0]
-                        failed = c.execute('SELECT COALESCE(SUM(uses),0) FROM diary_ai_failed_calls WHERE day=?',(today,)).fetchone()[0]
-                        if not learning_intro_active(date.fromisoformat(today)) and total+failed>=DIARY_STUDIO_DAILY_LIMIT:
-                            c.commit()
-                            raise
-                        c.execute('INSERT INTO diary_ai_failed_calls VALUES(?,1) ON CONFLICT(day) DO UPDATE SET uses=uses+1',(today,))
-                        c.commit()
-                    app.logger.info('Diary correction retry: HTTP %s; delay=%s',exc.code,delay)
-            with db() as c:
-                record_openai_usage(c,today,payload['model'],result)
-            corrected, feedback = parse_proofreading_response(result)
-        except (OSError,ValueError,KeyError,IndexError,TypeError) as exc:
-            if not isinstance(exc, HTTPError):
-                provider_reason = 'unknown'
-                app.logger.warning('Diary correction provider failure: %s', type(exc).__name__)
-            with db() as c:
-                schema(c)
-                c.execute('BEGIN IMMEDIATE')
-                restored = c.execute('UPDATE diary_ai_usage SET uses=uses-1 WHERE owner=? AND day=? AND uses>0',(owner,today))
-                if restored.rowcount:
-                    c.execute('INSERT INTO diary_ai_failed_calls VALUES(?,1) ON CONFLICT(day) DO UPDATE SET uses=uses+1',(today,))
-                if provider_reason == 'quota_or_billing':
-                    warn_provider_quota(c,today)
-                c.commit()
-            if isinstance(exc, HTTPError) and provider_reason == 'quota_or_billing':
-                return reply(502,error='현재 AI 교정 서비스 이용 한도 또는 결제 설정에 문제가 있어요. 사용 횟수는 차감되지 않았습니다.',code='diary_provider_quota')
-            if isinstance(exc, HTTPError) and exc.code in (429,503):
-                return reply(502,error='현재 AI 교정 서비스가 일시적으로 응답하지 못하고 있어요. 사용 횟수는 차감되지 않았습니다. 잠시 후 다시 시도해 주세요.',code='diary_provider_busy')
-            return reply(502,error='문장 교정에 실패했어요. 사용 횟수는 차감되지 않았습니다. 다시 시도해 주세요.')
-        with db() as c:
-            schema(c)
-            c.execute('BEGIN IMMEDIATE')
-            result=c.execute('UPDATE private_diary SET corrected=?,feedback=? WHERE owner=? AND day=? AND original=?',(corrected,feedback,owner,day,original))
-            if result.rowcount!=1:
-                return reply(409,error='일기가 변경되었습니다. 다시 시도해 주세요.')
-            remember_correction(c,owner,day,original,corrected,feedback)
-            if owner!=TEACHER_DIARY_OWNER:
-                save_important_mistakes(c,owner,day,original,corrected,feedback)
-            c.execute('UPDATE diary_sharing SET shared_at=? WHERE owner=? AND day=?',
-                      (now().isoformat(),owner,day))
-            c.commit()
-        return reply(corrected=corrected,feedback=feedback)
+                return update_diary(c, owner, day, action, data)
+            original, token, error = prepare_correction(c, owner, day, today, data)
+            if error is not None:
+                return error
+        return complete_correction(owner, day, today, original, token)
