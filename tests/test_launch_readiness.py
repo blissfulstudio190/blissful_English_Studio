@@ -1894,12 +1894,8 @@ class LaunchReadiness(unittest.TestCase):
             with Image.open(io.BytesIO(browser.data)) as icon:
                 self.assertEqual(icon.size,(192,192))
                 rgb=icon.convert('RGB')
-                # Favicon must be actual banner artwork, not an unrelated initial.
-                with Image.open(str(Path(s.app.static_folder)/'top-banner.webp')) as banner:
-                    w,h=banner.size
-                    expected=banner.crop((round(w*159/2048),round(h*86/205),
-                                          round(w*269/2048),round(h*196/205))).convert('RGB').resize((192,192),Image.Resampling.LANCZOS)
-                self.assertEqual(rgb.tobytes(),expected.tobytes())
+                self.assertEqual(rgb.getpixel((0,0)),(238,230,245))
+                self.assertIn((104,70,135),set(rgb.getdata()))
                 favicon=client.get('/favicon.ico')
                 with Image.open(io.BytesIO(favicon.data)) as ico:
                     self.assertEqual(ico.ico.getimage((192,192)).convert('RGB').tobytes(),rgb.tobytes())

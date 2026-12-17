@@ -2239,17 +2239,29 @@ def studio_apple_touch_icon():
 
 @lru_cache(maxsize=2)
 def studio_favicon_bytes(png):
-    """Use the actual illustrated coffee cup from the studio's own banner.
-
-    The botanical cup remains recognizable at browser-tab size, while launcher
-    and notification icons use the complete handwritten studio wordmark.
-    """
-    with Image.open(Path(app.static_folder)/'top-banner.webp') as banner:
-        w,h=banner.size
-        # Original crop: 159,86 to 269,196 on the 2048x205 source artwork.
-        cup=banner.crop((round(w*159/2048),round(h*86/205),
-                         round(w*269/2048),round(h*196/205))).convert('RGB')
-    icon=cup.resize((192,192),Image.Resampling.LANCZOS)
+    """Lavender browser icon matching the three-leaf Studio introduction symbol."""
+    from PIL import ImageDraw
+    side=768
+    background='#eee6f5'
+    ink='#684687'
+    image=Image.new('RGB',(side,side),background)
+    draw=ImageDraw.Draw(image)
+    scale=side/24
+    width=round(1.8*scale)
+    radius=width/2
+    def cubic(p0,p1,p2,p3):
+        return [tuple((1-t)**3*p0[j]+3*(1-t)**2*t*p1[j]+3*(1-t)*t*t*p2[j]+t**3*p3[j] for j in (0,1))
+                for t in (i/48 for i in range(49))]
+    def stroke(points):
+        points=[(round(x*scale),round(y*scale)) for x,y in points]
+        draw.line(points,fill=ink,width=width,joint='curve')
+        for x,y in (points[0],points[-1]):
+            draw.ellipse((x-radius,y-radius,x+radius,y+radius),fill=ink)
+    stroke([(12,21),(12,12)])
+    stroke(cubic((12,16),(6,16),(3,12),(3,7))+cubic((3,7),(8,7),(12,10),(12,16))[1:])
+    stroke(cubic((12,12),(12,7),(15,3),(20,3))+cubic((20,3),(20,8),(17,12),(12,12))[1:])
+    stroke(cubic((12,19),(12,15),(15,12),(20,12))+cubic((20,12),(20,16),(17,19),(12,19))[1:])
+    icon=image.resize((192,192),Image.Resampling.LANCZOS)
     out=BytesIO()
     if png:
         icon.save(out,format='PNG',optimize=True)
