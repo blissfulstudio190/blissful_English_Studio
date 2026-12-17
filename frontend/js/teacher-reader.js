@@ -28,12 +28,12 @@
  const controls=make('div','reader-inline-controls reader-control-dock document-reader-dock');controls.dataset.studyTitle='영어 리더';toolbar.before(controls);controls.append(toolbar,root.querySelector('.reader-progress'),status);
  const playerSettings=studyDockSettings(controls,toolbar);
  playerSettings.append(volume.closest('label'),$r('readerFont').closest('label'));
- const mobileReader=matchMedia('(max-width:760px)');
+ const mobileReader=compactStudyMedia;
  const returnPosition=button('↶ 이전 읽기 위치','secondary reader-return-position',restorePreviousPosition);
- returnPosition.id='readerPreviousPosition';returnPosition.disabled=true;returnPosition.title='이동하기 직전의 읽기 위치로 돌아가기';
- backToReading.textContent='현재 재생 위치';backToReading.title='현재 재생 중인 위치로 스크롤';toolbar.append(returnPosition,backToReading);
+ returnPosition.id='readerPreviousPosition';returnPosition.disabled=true;returnPosition.title='이동하기 직전의 읽기 위치로 돌아가기';studyIcon(returnPosition,'undo');
+ backToReading.textContent='현재 재생 위치';backToReading.title='현재 재생 중인 위치로 스크롤';toolbar.append(returnPosition,backToReading);studyIcon(backToReading,'target');
  const menuButton=button('메뉴','secondary reader-mobile-menu',()=>{const open=root.classList.toggle('reader-menu-open');menuButton.setAttribute('aria-expanded',String(open));scheduleReaderTop()});
- menuButton.setAttribute('aria-expanded','false');root.querySelector('.reader-hero').append(menuButton);
+ menuButton.setAttribute('aria-expanded','false');studyIcon(menuButton,'menu');root.querySelector('.reader-hero').append(menuButton);
  const offlineButton=button('오프라인용 저장','secondary',()=>{
   if(!documentId||!visible()||!pages.length){report('저장된 문서를 먼저 열어 주세요.');return}
   if(pages.length>500||pages.reduce((n,p)=>n+p.text.length,0)>100000){report('오프라인 저장은 10만 자 이하 문서만 지원합니다.');return}
@@ -135,8 +135,8 @@
 
  const toggleSidebar=button('페이지 숨기기','secondary',()=>setSidebarHidden(!body.classList.contains('reader-pages-hidden')));
  function setSidebarHidden(hidden){body.classList.toggle('reader-pages-hidden',hidden);toggleSidebar.textContent=hidden?'페이지 보기':'페이지 숨기기';toggleSidebar.setAttribute('aria-expanded',String(!hidden));}sidebar.id='readerPageSidebar';toggleSidebar.setAttribute('aria-controls',sidebar.id);toggleSidebar.setAttribute('aria-expanded','true');
- const focus=button('집중 모드','secondary',()=>setFocus(!root.classList.contains('reader-focus-mode')));
- function setFocus(on){if(on===root.classList.contains('reader-focus-mode'))return;if(on){sidebarBeforeFocus=body.classList.contains('reader-pages-hidden');setSidebarHidden(true)}else setSidebarHidden(sidebarBeforeFocus);root.classList.toggle('reader-focus-mode',on);focus.textContent=on?'집중 모드 종료':'집중 모드';focus.setAttribute('aria-pressed',String(on));}
+ const focus=studyIcon(button('집중 모드','secondary',()=>setFocus(!root.classList.contains('reader-focus-mode'))),'maximize');let beforeFocusTools=false,beforeFocusSettings=false;
+ function setFocus(on){if(on===root.classList.contains('reader-focus-mode'))return;if(on){sidebarBeforeFocus=body.classList.contains('reader-pages-hidden');beforeFocusTools=documentTools.open;beforeFocusSettings=playerSettings.open;setSidebarHidden(true)}else setSidebarHidden(sidebarBeforeFocus);root.classList.toggle('reader-focus-mode',on);focus.textContent=on?'집중 모드 종료':'집중 모드';focus.title=focus.textContent;focus.dataset.studyIcon=on?'minimize':'maximize';focus.setAttribute('aria-pressed',String(on));syncCompactReader();syncCompactStudyDock(controls);documentTools.open=!on&&!documentTools.hidden&&beforeFocusTools;playerSettings.open=!on&&beforeFocusSettings;}
  focus.setAttribute('aria-pressed','false');
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&visible()&&root.classList.contains('reader-focus-mode')){setFocus(false);focus.focus()}});
  const setting=(title,values,initial,change)=>{const label=make('label','',title),select=make('select');for(const [value,name] of values){const o=make('option','',name);o.value=value;select.append(o)}select.value=initial;select.addEventListener('change',()=>change(select.value));label.append(select);layoutTools.append(label);return select};
@@ -156,18 +156,19 @@
  const find=button('다음 찾기','secondary',()=>{const q=search.value.trim().toLowerCase();if(!q||!pages.length)return;const start=pageIndex;for(let step=0;step<=pages.length;step++){const i=(start+step)%pages.length,t=displayText(pages[i]).toLowerCase(),at=t.indexOf(q,step===0?Math.min(position+1,t.length):0);if(at>=0){rememberReadingPosition(i,at);if(i!==pageIndex)go(i,false,false);else stop();setPosition(at,true);void savePosition();report('검색 결과 · '+pages[i].label);return}}report('검색 결과가 없습니다.')});search.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();find.click()}});const searchTools=make('div','reader-search-tools');searchTools.setAttribute('role','group');searchTools.setAttribute('aria-label','문서 검색');searchTools.append(search,find);layoutTools.append(searchTools);advancedFields.append($r('readerAuto').closest('label'),$r('readerOcr'));
  // Move the existing controls, not copies, to keep a single settings state.
  const documentTools=make('details','reader-mobile-tools'),documentToolFields=make('div','reader-mobile-tool-fields');
- documentTools.append(make('summary','','문서 도구'),documentToolFields);documentTools.hidden=true;
- const viewActions=root.querySelector('.reader-view-actions');viewActions.before(documentTools);
+ documentTools.append(studyIcon(make('summary','','문서 도구'),'tools','문서 도구'),documentToolFields);documentTools.hidden=true;
+ const viewActions=root.querySelector('.reader-view-actions');viewActions.before(focus,documentTools);
  function syncCompactReader(){
-  if(mobileReader.matches){
-   documentToolFields.append(advancedLayout,searchTools,viewActions);documentTools.hidden=false;
+  if(mobileReader.matches||root.classList.contains('reader-focus-mode')){
+   documentToolFields.append(toggleSidebar,advancedLayout,searchTools,viewActions);documentTools.hidden=false;
   }else{
-   layoutTools.append(advancedLayout,searchTools);documentTools.after(viewActions);documentTools.hidden=true;
+   layoutTools.append(toggleSidebar,advancedLayout,searchTools);documentTools.after(viewActions);documentTools.hidden=true;
    documentTools.open=false;root.classList.remove('reader-menu-open');menuButton.setAttribute('aria-expanded','false');
   }
   scheduleReaderTop();
  }
  mobileReader.addEventListener('change',syncCompactReader);syncCompactReader();
+ for(const [el,icon] of [[toggleSidebar,'pages'],[bookmarkButton,'bookmark'],[find,'search'],[$r('readerPdfToggle'),'pages'],[$r('readerSelectionHighlight'),'highlight'],[$r('readerSavedAnnotations'),'bookmark'],[shadowToggle,'mic'],[$r('readerSelectionShadow'),'mic'],[$r('readerSelectionVocab'),'vocab']])studyIcon(el,icon);
  // Preserve UTF-16 offsets by replacing only individual newline characters, never changing length.
  function displayText(p){const t=p?.text||'';if(flow.value==='original'||!['embedded','scan','ocr'].includes(p?.source))return t;return t.replace(/[^\n]+\n[^\n]+/g,block=>{const i=block.indexOf('\n'),a=block.slice(0,i),b=block.slice(i+1);return /\S/.test(a)&&/\S/.test(b)&&!/[\t]| {3,}/.test(a)&&!/[\t]| {3,}/.test(b)&&!/^\s*(?:[•▪*]|\d+[.)])\s/.test(b)&&!/[.!?:;]\s*$/.test(a)&&!/^\s*[-–—]/.test(b)?a+' '+b:block}).replace(/(?<=\S)\n(?=\S)/g,(m,at,all)=>{const a=all.slice(all.lastIndexOf('\n',at-1)+1,at),end=all.indexOf('\n',at+1),b=all.slice(at+1,end<0?all.length:end);return !/[.!?:;]\s*$/.test(a)&&!/[\t]| {3,}/.test(a+b)&&!/^\s*(?:[•▪*]|\d+[.)]|[-–—])/.test(b)?' ':m})}
  new MutationObserver(()=>{if(root.classList.contains('hidden')){closeNotePopover();document.querySelectorAll('.pdf-annotation-editor[open]').forEach(d=>d.close());setFocus(false);if(root.classList.contains('reader-menu-open'))root.classList.remove('reader-menu-open');menuButton.setAttribute('aria-expanded','false');setRepeat(false);clearAB();setSleep(0)}}).observe(root,{attributes:true,attributeFilter:['class']});
@@ -543,6 +544,7 @@
  const typewriter=button('Typewriter','secondary',()=>setPlacement(placement==='type'?'':'type'));
  const exportPdf=button('PDF 저장','primary',async()=>{if(!documentId||exportPdf.disabled)return;exportPdf.disabled=true;try{await downloadSaved({id:documentId},true)}finally{exportPdf.disabled=false}});
  const editDocument=button('문서 편집','primary',()=>openDocumentEdit());
+ for(const [el,icon] of [[sticky,'note'],[typewriter,'type'],[editDocument,'edit'],[exportPdf,'download']])studyIcon(el,icon);
  pageNoteTools.append(sticky,typewriter,editDocument,exportPdf);root.querySelector('.reader-view-actions').append(pageNoteTools);
  function setPlacement(mode){placement=mode;pdfImages.classList.toggle('reader-page-placement',!!mode);sticky.setAttribute('aria-pressed',String(mode==='note'));typewriter.setAttribute('aria-pressed',String(mode==='type'));if(mode){stop();window.getSelection()?.removeAllRanges();report(mode==='note'?'메모를 놓을 위치를 선택하세요.':'글자를 입력할 빈 공간을 선택하세요.')}else if(visible())report('')}
  function paintDocumentTools(){const pdf=!!documentId&&!!file&&/\.pdf$/i.test(file.name);sticky.hidden=typewriter.hidden=!pdf||!pdfVisible;exportPdf.hidden=!pdf;editDocument.hidden=!documentId||!file||!/\.(docx|txt)$/i.test(file.name);if(!pdf||!pdfVisible){placement='';pdfImages.classList.remove('reader-page-placement');sticky.setAttribute('aria-pressed','false');typewriter.setAttribute('aria-pressed','false')}pageNoteTools.hidden=sticky.hidden&&editDocument.hidden&&exportPdf.hidden}
