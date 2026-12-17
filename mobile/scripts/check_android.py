@@ -45,8 +45,16 @@ def check_bundle(bundle):
 
 
 if __name__ == '__main__':
-    manifest, = (BUILD/'intermediates/merged_manifest/release').glob('**/AndroidManifest.xml')
-    check_manifest(ElementTree.parse(manifest).getroot())
+    # AGP can emit several merged manifests. Inspect the bundle task's output
+    # when available, otherwise validate every merged release manifest.
+    intermediates = BUILD / 'intermediates'
+    manifests = sorted((intermediates / 'bundle_manifest/release').rglob('AndroidManifest.xml'))
+    if not manifests:
+        manifests = sorted((intermediates / 'merged_manifest/release').rglob('AndroidManifest.xml'))
+    require(manifests, 'Missing Android release manifest')
+    for manifest in manifests:
+        print('Inspecting', manifest)
+        check_manifest(ElementTree.parse(manifest).getroot())
     with ZipFile(BUILD/'outputs/bundle/release/app-release.aab') as archive:
         check_bundle(archive)
     print('Unsigned Android rehearsal passed. No signing or publishing performed.')
