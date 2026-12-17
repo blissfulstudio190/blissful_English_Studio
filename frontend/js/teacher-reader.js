@@ -691,17 +691,16 @@
   const offset=page()?.sourceOffset||0;return words.find(w=>w.end+offset>payload.start)?.span;
  }
  function editNote(annotation=null,anchor=null){
-  if(!annotation?.note)return;const range=null;
-  if(!annotation)annotation=annotations.find(a=>a.page===range.page&&a.start===range.start&&a.end===range.end)||null;
-  const payload=annotation?{annotation_id:annotation.id}:range,id=documentId,identity=qaIdentity();
-  noteMode='edit';noteAnchor=anchor||annotationAnchor(annotation||range)||savedAnnotations;
+  if(!annotation?.note)return;
+  const id=documentId,identity=qaIdentity();
+  noteMode='edit';noteAnchor=anchor||annotationAnchor(annotation)||savedAnnotations;
   const form=make('form'),field=make('textarea','reader-note-text'),color=make('select','reader-note-color'),save=make('button','primary','저장'),actions=make('div','board-actions');
   field.maxLength=2000;field.rows=4;field.value=annotation?.note||'';field.setAttribute('aria-label','개인 메모');save.type='submit';
   color.setAttribute('aria-label','메모 글자색');for(const [value,label] of noteTextColors){const option=make('option','',label);option.value=value;color.append(option)}color.value=noteTextColor(annotation);field.dataset.noteColor=color.value;color.onchange=()=>{field.dataset.noteColor=color.value};
   actions.append(color,save,button('닫기','secondary',()=>closeNotePopover(true)));form.append(field,actions);
   notePopover.setAttribute('role','dialog');notePopover.setAttribute('aria-label','개인 메모');notePopover.replaceChildren(form);openNotePopover();field.focus({preventScroll:true});
   form.onsubmit=async e=>{e.preventDefault();if(id!==documentId||identity!==qaIdentity()){closeNotePopover();return}save.disabled=true;
-   if(await changeAnnotation(annotation?'edit_annotation':'annotate',{...payload,note:field.value,note_color:color.value,...(!annotation?{color:$r('readerHighlightColor').querySelector(':checked').value}:{})}))closeNotePopover();
+   if(await changeAnnotation('edit_annotation',{annotation_id:annotation.id,note:field.value,note_color:color.value}))closeNotePopover();
    else save.disabled=false;
   };
  }
