@@ -933,6 +933,23 @@ class BrowserDiary(unittest.TestCase):
                 editor.get_by_role('button',name='삭제',exact=True).click()
                 expect(marker).to_have_count(0)
                 self.assertEqual(page.evaluate('({renders,saves})'),{'renders':2,'saves':2})
+                # A single continuous view uses the already cached original
+                # pages, restores page selection when returning to editing,
+                # and never writes annotations while just reading.
+                page.get_by_role('button',name='연속 보기',exact=True).click()
+                continuous=page.locator('.pdf-study-continuous')
+                expect(continuous).to_be_visible()
+                expect(continuous.locator('.pdf-study-continuous-page')).to_have_count(2)
+                expect(continuous.locator('img').first).to_be_visible()
+                page.get_by_role('button',name='다음 페이지',exact=True).click()
+                expect(continuous.locator('[data-page="2"] img')).to_be_visible()
+                expect(page.locator('.pdf-study-toolbar')).to_contain_text('2 / 2')
+                self.assertTrue(continuous.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
+                page.get_by_role('button',name='현재 페이지 편집',exact=True).click()
+                expect(continuous).to_be_hidden()
+                expect(page.locator('.pdf-study-toolbar')).to_contain_text('2 / 2')
+                self.assertEqual(page.evaluate('({renders,saves})'),{'renders':2,'saves':2})
+
                 page.close()
             finally:
                 browser.close()
