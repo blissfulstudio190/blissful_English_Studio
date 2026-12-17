@@ -50,6 +50,75 @@ class LaunchReadiness(unittest.TestCase):
     def post(self, client, path, data):
         return client.post(path, json=data, headers={'X-Booking-Request':'1'})
 
+    def test_lesson_question_projection_preserves_owner_and_read_state(self):
+        studio = self.studio
+        note, foreign = 'projection-note', 'projection-foreign'
+        ids = [note, foreign, 'projection-question', 'projection-reply', 'projection-mismatch']
+        text = '질문' * 100
+        try:
+            with studio.db() as db:
+                for ident, owner in ((note, 'student_a'), (foreign, 'student_b')):
+                    studio.studio_save(db, 'note', owner, {'title':'Lesson', 'text':'private lesson body'}, ident)
+                for ident, owner, parent, sender in (
+                        (ids[2], 'student_a', note, 'student'), (ids[3], 'student_a', note, 'teacher'),
+                        (ids[4], 'student_a', foreign, 'student')):
+                    studio.studio_save(db, 'note_question', owner,
+                                       dict(note_id=parent, sender=sender, text=text), ident)
+                rows = list(studio.lesson_question_rows(db, owner='student_a', sender='teacher'))
+                self.assertIn(ids[3], {row['id'] for row in rows})
+                self.assertTrue(all('text' not in row.keys() and 'payload' not in row.keys() for row in rows))
+            threads = self.teacher().get('/api/studio/note-inbox').get_json()['threads']
+            thread, = [t for t in threads if t['note_id'] == note]
+            self.assertEqual(thread['preview'], text[:160])
+            self.assertEqual(thread['unread'], 1)
+            self.assertNotIn(foreign, {t['note_id'] for t in threads})
+            self.assertEqual(self.member().get('/api/studio/note-inbox').status_code, 403)
+            with studio.db() as db:
+                self.assertNotIn(ids[4], {row['id'] for row in studio.lesson_question_rows(db)})
+                self.assertNotIn(ids[3], {row['id'] for row in studio.lesson_question_rows(db, owner='student_b')})
+        finally:
+            with studio.db() as db:
+                db.executemany('DELETE FROM studio_items WHERE id=?', [(ident,) for ident in ids])
+
+    def test_scrap_sources_keep_snapshots_and_idempotent_member_scope(self):
+        import json
+
+        studio, a, b = self.studio, self.member(), self.member('student_b')
+        ident = 'saved-post-fixture'
+        route = '/api/studio/action'
+        def save(client, action):
+            return self.post(client, route, dict(action=action, post_id=ident, owner='student_b'))
+        try:
+            with studio.db() as db:
+                db.execute("""INSERT INTO board_posts(id,title,content,category,created,updated,visibility)
+                              VALUES(?,'Board','Original','News',1,1,'members')""", (ident,))
+                studio.studio_save(db, 'daily_marketing', 'public_marketing',
+                                   dict(title='Daily', content='Original', category='Study', published=True,
+                                        expression='fixture', cards=['a']), ident)
+            for action in ('scrap_add', 'daily_scrap_add'):
+                self.assertEqual(save(a, action).status_code, 200)
+                self.assertTrue(save(a, action).get_json()['already_saved'])
+            with studio.db() as db:
+                db.execute("UPDATE board_posts SET content='Edited' WHERE id=?", (ident,))
+                saved = {r['post_id']:r for r in studio.studio_read(db, 'scrap', 'student_a')}
+                self.assertEqual(saved[ident]['text'], 'Original')
+                self.assertTrue(saved[ident]['studio_authored'])
+                self.assertEqual(saved['daily:' + ident]['cards'], ['a'])
+                self.assertEqual(saved['daily:' + ident]['source_type'], 'daily')
+                self.assertNotIn(ident, studio.saved_post_ids(db, 'student_b'))
+                db.execute("UPDATE board_posts SET visibility='archived' WHERE id=?", (ident,))
+                db.execute("UPDATE studio_items SET payload=? WHERE id=? AND kind='daily_marketing'",
+                           (json.dumps(dict(published=False)),ident))
+            for client in (a, b):
+                for action in ('scrap_add', 'daily_scrap_add'):
+                    self.assertEqual(save(client, action).status_code, 404)
+        finally:
+            with studio.db() as db:
+                db.execute("DELETE FROM board_posts WHERE id=?", (ident,))
+                db.execute("DELETE FROM studio_items WHERE kind='daily_marketing' AND id=?", (ident,))
+                db.execute("""DELETE FROM studio_items WHERE kind='scrap' AND owner IN ('student_a','student_b')
+                              AND json_extract(payload,'$.post_id') IN (?,?)""", (ident, 'daily:' + ident))
+
     def test_board_list_query_count_and_audience(self):
         from contextlib import contextmanager
 

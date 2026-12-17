@@ -1,4 +1,5 @@
 """Read reactions and public comment identities for already-visible board or Beatitudes posts."""
+import json
 
 
 def thanks_for_posts(db, keys, owner):
@@ -45,3 +46,32 @@ def attach_discussion(db, posts, account, teacher, *, prefix=''):
         comments = comments_for_posts(db, keys, owner, teacher) if teacher is not None else {}
         for key, post in zip(keys, batch):
             post.update(thanks[key], comments=comments.get(key, []))
+
+
+def saved_post_ids(db, owner):
+    """List an owner's saved keys without loading saved content, images, or attachments."""
+    return {row[0] for row in db.execute("""SELECT json_extract(payload, '$.post_id') FROM studio_items
+                                             WHERE kind='scrap' AND owner=? AND json_valid(payload)""", (owner,))}
+
+
+def scrap_snapshot(db, ident, daily):
+    """Build the original stored snapshot only for a currently visible source post."""
+    if daily:
+        row = db.execute("""SELECT created,payload FROM studio_items WHERE id=?
+                            AND kind='daily_marketing' AND owner='public_marketing'""", (ident,)).fetchone()
+        if not row:
+            return None
+        source = json.loads(row['payload'])
+        if source.get('published') is not True:
+            return None
+        return dict(post_id='daily:' + ident, source_type='daily', title=source['title'], text=source['content'],
+                    expression=source.get('expression', ''), category=source['category'], post_created=row['created'],
+                    rich=source.get('rich'), attachment=source.get('attachment'), cards=source.get('cards', []),
+                    source=source.get('source'), url=source.get('url'), studio_video=bool(source.get('studio_video')))
+    row = db.execute("""SELECT title,content,category,created,rich,attachment,author_id FROM board_posts
+                        WHERE id=? AND visibility IN ('public','members')""", (ident,)).fetchone()
+    if not row:
+        return None
+    return dict(post_id=ident, title=row['title'], text=row['content'], category=row['category'],
+                post_created=row['created'], rich=row['rich'], studio_authored=not bool(row['author_id']),
+                attachment=json.loads(row['attachment']) if row['attachment'] else None)

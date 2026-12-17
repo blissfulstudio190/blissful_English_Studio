@@ -12,6 +12,29 @@ def lesson_note_materials(data, prior, validate_text):
     return (prior or {}).get('teaching_materials','')
 
 
+def lesson_question_rows(db, *, owner=None, sender=None, include_text=False):
+    """Join each message to its owner's note, returning only fields used by the two inboxes."""
+    text_field = ", json_extract(message.payload,'$.text') AS text" if include_text else ""
+    sql = f"""
+        SELECT message.id, message.owner, message.created, note.id AS note_id,
+               json_extract(note.payload,'$.title') AS title,
+               json_extract(message.payload,'$.sender') AS sender,
+               json_extract(message.payload,'$.teacher_read') AS teacher_read,
+               json_extract(message.payload,'$.student_read') AS student_read{text_field}
+        FROM studio_items AS message
+        JOIN studio_items AS note ON note.id=json_extract(message.payload,'$.note_id')
+                                  AND note.owner=message.owner AND note.kind='note'
+        WHERE message.kind='note_question'"""
+    params = []
+    if owner is not None:
+        sql += ' AND message.owner=?'
+        params.append(owner)
+    if sender is not None:
+        sql += " AND json_extract(message.payload,'$.sender')=?"
+        params.append(sender)
+    return db.execute(sql + ' ORDER BY message.created DESC', params)
+
+
 def register_lesson_note_draft_routes(app, *, connect, auth, error, body, studio_text, studio_read):
     @app.post('/api/admin/lesson-note-draft')
     def admin_lesson_note_draft():

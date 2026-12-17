@@ -3,9 +3,9 @@ from io import BytesIO
 from backup import (backup_integrity, check_restore_copy, ensure_private_directory,
                     publish_backup, verify_retained_backup, write_snapshot)
 import studio_accounting as accounting
-from studio_board import attach_discussion, comments_for_posts, thanks_for_posts
+from studio_board import attach_discussion, comments_for_posts, saved_post_ids, scrap_snapshot, thanks_for_posts
 from studio_accounting_routes import register_accounting_routes
-from studio_lesson_notes import lesson_note_materials, register_lesson_note_draft_routes
+from studio_lesson_notes import lesson_note_materials, lesson_question_rows, register_lesson_note_draft_routes
 from studio_reading_preferences import teacher_reading_voice, register_reading_preference_routes
 from studio_reader_routes import register_reader_library_routes
 from studio_notification_routes import register_notification_routes
@@ -1679,7 +1679,7 @@ def board_list():
         account=student(c)
         teacher = auth()
         member = bool(teacher or (account and not account['guest_trial']))
-        saved = {r['post_id'] for r in studio_read(c, 'scrap', account['id'])} if account else set()
+        saved = saved_post_ids(c, account['id']) if account else set()
         visibility = ''
         if not teacher:
             visibility = "WHERE visibility IN ('public','members')" if member else "WHERE visibility='public'"
@@ -1719,7 +1719,7 @@ def post_thanks(daily=False):
         if not (daily_comment_access(c,post) if daily else board_post_access(c,post)): return error('Post not found.',404)
         key='daily:'+post if daily else post
         if selected:
-            if not any(r.get('post_id')==key for r in studio_read(c,'scrap',account['id'])): return error('먼저 게시글을 스크랩해 주세요.',403)
+            if key not in saved_post_ids(c, account['id']): return error('먼저 게시글을 스크랩해 주세요.',403)
             c.execute('INSERT OR IGNORE INTO post_thanks(post_key,student_id) VALUES(?,?)',(key,account['id']))
         else:
             c.execute('DELETE FROM post_thanks WHERE post_key=? AND student_id=?',(key,account['id']))
@@ -3236,7 +3236,7 @@ if REVIEW_ENABLED:
             c.execute('UPDATE students SET password_hash=?,session_version=session_version+1 WHERE id=?',(password_hash(REVIEW_PASSWORD),REVIEW_ID))
         c.commit()
 
-def studio_read(c,kind=None,owner=None,*,exclude_kinds=()):
+def studio_read(c,kind=None,owner=None,*,exclude_kinds=(),limit=None):
     clauses=[]; params=[]
     if kind is not None: clauses.append('kind=?'); params.append(kind)
     if owner is not None: clauses.append('owner=?'); params.append(owner)
@@ -3244,6 +3244,9 @@ def studio_read(c,kind=None,owner=None,*,exclude_kinds=()):
         clauses.append('kind NOT IN ('+','.join('?' for _ in exclude_kinds)+')')
         params.extend(exclude_kinds)
     query='SELECT * FROM studio_items'+(' WHERE '+' AND '.join(clauses) if clauses else '')+' ORDER BY created DESC'
+    if limit is not None:
+        query += ' LIMIT ?'
+        params.append(limit)
     return [dict(json.loads(r['payload']),id=r['id'],kind=r['kind'],owner=r['owner'],created=r['created']) for r in c.execute(query,params)]
 
 def note_display_metadata(c,n):
@@ -3334,7 +3337,7 @@ def daily_public_fields(r):
 def daily_public():
     with db() as c:
         account=student(c)
-        saved={r.get('post_id') for r in studio_read(c,'scrap',account['id'])} if account and not account['guest_trial'] else set()
+        saved=saved_post_ids(c, account['id']) if account and not account['guest_trial'] else set()
         posts = [dict(daily_public_fields(row), scrapped='daily:' + row['id'] in saved)
                  for row in studio_read(c, 'daily_marketing', 'public_marketing') if row.get('published') is True]
         member = auth() or (account and not account['guest_trial'])
@@ -3574,19 +3577,16 @@ def referral_code(c, owner):
 
 # Private lesson-note conversations. The note owner is always derived server-side.
 def question_threads(c):
-    notes={r['id']:r for r in studio_read(c,'note')}
-    users=admin_student_display_names(c)
-    groups={}
-    for m in studio_read(c,'note_question'):
-        n=notes.get(m.get('note_id'))
-        if not n or n['owner']!=m['owner'] or n['owner'] not in users: continue
-        g=groups.setdefault(n['id'],{'note_id':n['id'],'title':n.get('title') or 'Lesson notes','student_name':users[n['owner']],'latest':m['created'],'preview':m['text'][:160],'unread':0})
-        if m.get('sender')=='student' and not m.get('teacher_read'): g['unread']+=1
-    return sorted(groups.values(),key=lambda g:g['latest'],reverse=True)
-
-
-
-
+    names = admin_student_display_names(c)
+    groups = {}
+    for row in lesson_question_rows(c, include_text=True):
+        if row['owner'] not in names:
+            continue
+        group = groups.setdefault(row['note_id'], dict(note_id=row['note_id'], title=row['title'] or 'Lesson notes',
+                                  student_name=names[row['owner']], latest=row['created'], preview=(row['text'] or '')[:160], unread=0))
+        if row['sender'] == 'student' and not row['teacher_read']:
+            group['unread'] += 1
+    return sorted(groups.values(), key=lambda group: group['latest'], reverse=True)
 
 
 @app.route('/api/studio/direct-messages', methods=['GET','POST'])
@@ -3684,13 +3684,16 @@ def note_conversation():
 def site_notice_rows(c, teacher, owner, limit=100):
     rows=[]
     reads={r[0] for r in c.execute('SELECT event_key FROM site_notification_reads WHERE owner=?',(owner,))}
-    notes={r['id']:r for r in studio_read(c,'note',None if teacher else owner)}
-    names=admin_student_display_names(c) if teacher else {}
-    for m in studio_read(c,'note_question',None if teacher else owner):
-        n=notes.get(m.get('note_id'))
-        if not n or n['owner']!=m['owner'] or m.get('sender')!=('student' if teacher else 'teacher'): continue
-        if teacher and m['owner'] not in names: continue
-        rows.append(dict(id='qa:'+m['id'],title='새로운 수업 일지 질문' if teacher else 'Karen의 답변이 도착했어요',detail=((names[m['owner']]+' · ') if teacher else '')+(n.get('title') or 'Lesson notes'),created=m['created'],read=bool(m.get('teacher_read' if teacher else 'student_read')),target='note',note_id=n['id']))
+    names = admin_student_display_names(c) if teacher else {}
+    questions = lesson_question_rows(c, owner=None if teacher else owner, sender='student' if teacher else 'teacher')
+    for row in questions:
+        if teacher and row['owner'] not in names:
+            continue
+        title = row['title'] or 'Lesson notes'
+        rows.append(dict(id='qa:' + row['id'], title='새로운 수업 일지 질문' if teacher else 'Karen의 답변이 도착했어요',
+                         detail=(names[row['owner']] + ' · ' + title) if teacher else title,
+                         created=row['created'], read=bool(row['teacher_read' if teacher else 'student_read']),
+                         target='note', note_id=row['note_id']))
     if not teacher:
         for doc in reader_library_expiring(c,owner,time.time()):
             key='reader_expiry:'+doc['id']
@@ -3728,15 +3731,15 @@ def site_notice_rows(c, teacher, owner, limit=100):
             if r.get('state')!='pending': continue
             key='review_pending:'+r['id']
             rows.append(dict(id=key,title='새 수강 후기 · 확인 필요',detail=names.get(r['owner'],'수강생')+' · '+'★'*int(r.get('rating',0)),created=r['created'],read=key in reads,target='reviews',note_id=''))
-        for r in studio_read(c,'customer_enquiry')[:100]:
+        for r in studio_read(c,'customer_enquiry',limit=100):
             key='contact:'+r['id']; rows.append(dict(id=key,title='고객센터 문의',detail=r['title'],created=r['created'],read=key in reads,target='contact',note_id=''))
     else:
-        for r in studio_read(c,'lesson_material',owner)[:100]:
+        for r in studio_read(c,'lesson_material',owner,limit=100):
             key='material:'+r['id']; rows.append(dict(id=key,title='새로운 수업 자료',detail=r['title'],created=r['created'],read=key in reads,target='materials',note_id=r['id']))
-        for r in studio_read(c,'customer_enquiry',owner)[:100]:
+        for r in studio_read(c,'customer_enquiry',owner,limit=100):
             for reply in r.get('replies',[]):
                 key='contact_reply:'+reply['id']; rows.append(dict(id=key,title='고객센터 답변',detail=r['title'],created=reply['created'],read=key in reads,target='contact',note_id=''))
-    for m in studio_read(c,'direct_message',None if teacher else owner)[:300]:
+    for m in studio_read(c,'direct_message',None if teacher else owner,limit=300):
         if m.get('sender')!=('student' if teacher else 'teacher') or (teacher and m['owner'] not in names): continue
         key='dm:'+m['id']
         rows.append(dict(id=key,title='새 개인 메시지',detail=names.get(m['owner'],'수강생') if teacher else '개인 메시지에서 확인해 주세요.',created=m['created'],read=key in reads or bool(m.get('teacher_read' if teacher else 'student_read')),target='direct_message',note_id=m['owner'] if teacher else ''))
@@ -3751,7 +3754,8 @@ def site_notice_rows(c, teacher, owner, limit=100):
             key=r['id']; kind='direct_message' if key.startswith('dm:') else 'question' if key.startswith('qa:') else 'review' if key.startswith('review_pending:') else 'contact' if key.startswith('contact:') else key.split(':',2)[1] if key.startswith('teacher:') else ''
             return prefs.get(kind+'_web',True)
     else:
-        prefs=c.execute('SELECT * FROM students WHERE id=?',(owner,)).fetchone()
+        web_columns = ','.join(kind + '_web' for kind in NOTIFICATION_KINDS)
+        prefs = c.execute('SELECT ' + web_columns + ' FROM students WHERE id=?', (owner,)).fetchone()
         def visible(r):
             key=r['id']; kind=None
             if key.startswith('content:'): kind=key.split(':',2)[1]
@@ -4006,7 +4010,7 @@ def admin_activity_log():
     with db() as c:
         names=admin_student_display_names(c)
         rows=[dict(created=r['created'],student=names.get(r['student_id'],'Former student'),action='Booking · '+r['action'],detail=(r['new_date'] or r['old_date'] or '')+' '+(r['new_start'] or r['old_start'] or '')) for r in c.execute("SELECT * FROM booking_events WHERE actor='admin' ORDER BY created DESC LIMIT 100")]
-        rows += [dict(created=r['created'],student=names.get(r['owner'],'Former student'),action='Enrollment status',detail=r['previous']+' → '+r['current']) for r in studio_read(c,'teacher_enrollment_history')[:100]]
+        rows += [dict(created=r['created'],student=names.get(r['owner'],'Former student'),action='Enrollment status',detail=r['previous']+' → '+r['current']) for r in studio_read(c,'teacher_enrollment_history',limit=100)]
         rows += [dict(created=r['updated'],student=names.get(r['owner'],'Former student'),action='Lesson note draft',detail='Saved revision') for r in c.execute("SELECT owner,updated FROM lesson_note_drafts ORDER BY updated DESC LIMIT 100")]
         response=jsonify(items=sorted(rows,key=lambda r:r['created'],reverse=True)[:100]);response.headers['Cache-Control']='private, no-store';return response
 
@@ -4038,27 +4042,22 @@ def studio_action():
             if not target and not (teacher and act=='moderate' and isinstance(owner,str) and owner.startswith('guest_')): raise ValueError('Choose a student.')
             if act in ('wait','withdraw'): return error('Waiting list is no longer available.',403)
             if act=='message': return error('Messaging is disabled.',403)
-            elif act=='scrap_add' and not teacher:
+            elif act in ('scrap_add', 'daily_scrap_add') and not teacher:
                 if a['guest_trial'] or review_request(): return error('Member sign-in required.',403)
-                post=studio_text(x,'post_id',100)
-                source=c.execute('SELECT * FROM board_posts WHERE id=?',(post,)).fetchone()
-                if not source or source['visibility'] not in ('public','members') or session.get('review_scope'): return error('Post not found.',404)
-                if any(r['post_id']==post for r in studio_read(c,'scrap',owner)):
-                    c.commit(); return jsonify(ok=True,already_saved=True)
-                if c.execute("SELECT COUNT(*) FROM studio_items WHERE kind='scrap' AND owner=?",(owner,)).fetchone()[0]>=300: return error('최대 300개까지 스크랩할 수 있습니다.')
-                studio_save(c,'scrap',owner,{'post_id':post,'title':source['title'],'text':source['content'],'category':source['category'],'post_created':source['created'],'rich':source['rich'],'attachment':json.loads(source['attachment']) if source['attachment'] else None,'studio_authored':not bool(source['author_id'])})
-            elif act=='daily_scrap_add' and not teacher:
-                if a['guest_trial'] or review_request() or session.get('review_scope'): return error('Member sign-in required.',403)
-                post=studio_text(x,'post_id',100)
-                row=c.execute("SELECT payload,created FROM studio_items WHERE id=? AND kind='daily_marketing' AND owner='public_marketing'",(post,)).fetchone()
-                if not row: return error('Post not found.',404)
-                source=json.loads(row['payload'])
-                if source.get('published') is not True: return error('Post not found.',404)
-                key='daily:'+post
-                if any(r.get('post_id')==key for r in studio_read(c,'scrap',owner)):
-                    c.commit(); return jsonify(ok=True,already_saved=True)
-                if c.execute("SELECT COUNT(*) FROM studio_items WHERE kind='scrap' AND owner=?",(owner,)).fetchone()[0]>=300: return error('최대 300개까지 스크랩할 수 있습니다.')
-                studio_save(c,'scrap',owner,{'post_id':key,'source_type':'daily','title':source['title'],'text':source['content'],'expression':source.get('expression',''),'category':source['category'],'post_created':row['created'],'rich':source.get('rich'),'attachment':source.get('attachment'),'cards':source.get('cards',[]),'source':source.get('source'),'url':source.get('url'),'studio_video':bool(source.get('studio_video'))})
+                daily = act == 'daily_scrap_add'
+                if session.get('review_scope'):
+                    return error('Member sign-in required.',403) if daily else error('Post not found.',404)
+                snapshot = scrap_snapshot(c, studio_text(x, 'post_id', 100), daily)
+                if snapshot is None: return error('Post not found.',404)
+                count, saved = c.execute("""SELECT COUNT(*), MAX(CASE WHEN json_valid(payload)
+                                                   THEN json_extract(payload,'$.post_id')=? END)
+                                            FROM studio_items WHERE kind='scrap' AND owner=?""",
+                                         (snapshot['post_id'], owner)).fetchone()
+                if saved:
+                    c.commit()
+                    return jsonify(ok=True, already_saved=True)
+                if count >= 300: return error('최대 300개까지 스크랩할 수 있습니다.')
+                studio_save(c, 'scrap', owner, snapshot)
             elif act=='scrap_delete' and not teacher:
                 if a['guest_trial'] or review_request(): return error('Member sign-in required.',403)
                 ident=studio_text(x,'id',100)

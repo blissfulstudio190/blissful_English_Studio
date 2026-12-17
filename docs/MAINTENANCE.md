@@ -92,3 +92,9 @@ print(sum(c <= 10 for c in blocks), len(blocks))
 ```
 
 The largest remaining Python function by cyclomatic complexity at this checkpoint is `studio_action` (182). Keep its transaction and role checks covered when moving business rules out of the route. Run test files that import the application in separate processes so each suite gets its own temporary database. GitHub's launch-readiness job now installs the repository-pinned OCR packages and exercises the packaged engine. The local registry did not provide those packages. Real-device push delivery, provider billing and a production restore remain separate operational checks.
+
+## Saved posts and lesson inboxes
+
+The board and Beatitudes use the same account-scoped lookup for saved post IDs. With 100 synthetic saved posts containing 8,192 text bytes each, the old lookup returned 822,090 JSON payload bytes to Python. The new lookup returned 190 bytes of IDs. Saving either source still checks current visibility, the common 300-item cap and duplicate saves in one write transaction. An existing snapshot keeps its original text and attachment fields.
+
+Teacher threads and website notices now join questions directly to a note of the same owner. Website notices select neither question text nor the note body. Teacher threads retain the original 160-character preview. Five previously sliced lists now apply their existing limits in SQLite before decoding records. Run the launch-readiness tests matching `scrap_sources` and `lesson_question_projection` for the import, ownership, legacy key and retry contracts.
