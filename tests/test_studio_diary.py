@@ -64,9 +64,25 @@ class DiaryTests(unittest.TestCase):
         result = self.post(action='save', original='Same.', free_topic=True).json['item']
         self.assertEqual((result['corrected'], result['feedback']), ('Mine.', 'First.'))
 
+    def test_legacy_card_migration_and_display_preview_are_non_destructive(self):
+        with self.db() as c:
+            c.execute("""CREATE TABLE diary_designs (
+                owner TEXT, day TEXT, layout TEXT, font TEXT, ratio TEXT, photo TEXT,
+                free_topic INTEGER, PRIMARY KEY(owner,day))""")
+            c.execute("INSERT INTO diary_designs VALUES('alice','2026-12-15','paper','serif','square','fit',1)")
+        self.post(action='save', original='Private.', free_topic=True)
+        before = self.get().json['items'][0]
+        self.assertEqual(before['design'], dict(layout='paper', font='serif', ratio='square', photo='fit'))
+        preview = self.post(action='preview', day=before['day']).json
+        self.assertTrue(preview['display_name'])
+        self.assertNotIn('Private.', str(preview))
+        self.assertEqual(self.get().json['items'][0], before)
+        self.assertEqual(self.client.get('/api/diary/community').json['items'], [])
+
     def test_private_card_preserves_legacy_versions_feedback_and_sharing(self):
         day = '2026-12-15'
-        design = dict(layout='letter', font='serif', ratio='square', photo='fit', track='morning', start=3, length=10)
+        design = dict(layout='letter', font='serif', ratio='square', photo='fit', track='grace', start=3, length=10,
+                      mood='calm', align='center', zoom=120, x=0, y=100)
         self.post(action='save', original='I has tea.', rich=['<b>I has tea.</b>', ''])
         with self.db() as c:
             c.execute("UPDATE private_diary SET corrected='I have tea.',feedback='Use have.'")
@@ -95,7 +111,8 @@ class DiaryTests(unittest.TestCase):
             c.execute("INSERT INTO diary_topics VALUES(?,'Daily prompt','','','')", (day,))
         key = day + '~' + 'a'*32
         draft = dict(action='save', entry_id=key, original='Second.')
-        for bad in (None, {}, dict(design, start=0,length=5), dict(design,track='morning',start=12,length=5),
+        for bad in (None, {}, dict(design, zoom=201), dict(design, x=True), dict(design, y=-1),
+                    dict(design, mood="unknown"), dict(design, align=""), dict(design, start=0,length=5), dict(design,track='morning',start=12,length=5),
                     dict(design,track='breeze',start=True,length=10), dict(design,track='moonlight',length=10),
                     dict(design, track='https://example.org/track'), dict(design, layout='<img>'), dict(design, text='secret')):
             self.assertEqual(self.post(**draft, design=bad).status_code, 400)

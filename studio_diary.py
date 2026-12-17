@@ -648,6 +648,7 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
             COALESCE(t.title,'') AS custom_title,
             COALESCE(NULLIF(t.title,''),CASE WHEN style.free_topic THEN 'Free writing' ELSE topic.topic END,'') AS topic_title,
             style.layout, style.font, style.ratio, style.photo, style.track, style.clip_start, style.clip_length, style.free_topic,
+            style.mood, style.alignment AS align, style.zoom, style.crop_x AS x, style.crop_y AS y,
             r.before_image, r.after_image, i.position,
             (SELECT COUNT(*) FROM diary_recordings a
              WHERE a.owner=d.owner AND a.day=d.day) AS recording_count
@@ -905,6 +906,8 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
             c.execute('DELETE FROM private_diary WHERE owner=? AND day=?', (owner, day))
             c.commit()
             return reply(ok=True)
+        if action == 'preview':
+            return reply(display_name=diary_display_names(c).get(owner, 'Student'))
         if action == 'publish':
             return publish_diary(c, owner, day, data)
         if 'design' in data and not valid_design(data['design']):

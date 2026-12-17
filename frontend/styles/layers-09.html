@@ -312,8 +312,9 @@
  main.wrap :is(.list-filters,.booking-history-filters,.daily-filters,.board-compact-filters,.acct-toolbar,.teacher-msg-toolbar) .search-filter input{box-sizing:border-box;width:100%;max-width:100%}
  #studentJournalPage .journal-heading,#studentJournalPage .journal-heading-actions,#studentJournalPage .journal-bottom-bar{min-width:0;flex-wrap:wrap;align-items:center}
  #studentJournalPage .journal-heading-actions :is(button,select),#studentJournalPage .journal-bottom-bar :is(button,input){max-width:100%;min-width:0;box-sizing:border-box}
+ #studentJournalPage .journal-list:not(.journal-gallery) .journal-row{grid-template-columns:minmax(0,1fr) auto}
  #studentJournalPage .journal-list .journal-row{
-  display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;text-align:left;width:100%;box-sizing:border-box;min-width:0;
+  display:grid;align-items:start;text-align:left;width:100%;box-sizing:border-box;min-width:0;
  }
  #studentJournalPage .journal-row .journal-copy{display:block;min-width:0;max-width:100%}
  #studentJournalPage .journal-row .journal-topic{display:block;overflow-wrap:anywhere;white-space:normal}

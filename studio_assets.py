@@ -21,12 +21,18 @@ def startup_assets():
     scripts = re.findall(r'<script>((?:<!-- STUDIO_INCLUDE:frontend/js/[a-z0-9.-]+ -->)+)</script>', template)
     main = next(script for script in scripts if 'frontend/js/speech-engine.js' in script)
     accounting = '<!-- STUDIO_INCLUDE:frontend/js/accounting.js -->'
+    # Collect journal dependencies with the lazy study bundle, even when the
+    # standalone template loads them before the Reader scripts.
     study = ['<!-- STUDIO_INCLUDE:frontend/js/' + name + ' -->'
-             for name in ('teacher-reader.js', 'journal-music.js', 'journal-card.js', 'student-diary.js')]
-    study_tags = ''.join('<script>' + code + '</script>' for code in study)
-    if main.count(accounting) != 1 or template.count(study_tags) != 1:
+             for name in ('teacher-reader.js', 'journal-tools.js', 'journal-music.js', 'journal-card.js', 'student-diary.js')]
+    if main.count(accounting) != 1:
         raise ValueError('Unexpected studio script layout')
-    template = template.replace('<script>' + main + '</script>', CORE, 1).replace(study_tags, STUDY, 1)
+    template = template.replace('<script>' + main + '</script>', CORE, 1)
+    for code in study:
+        tag = '<script>' + code + '</script>'
+        if template.count(tag) != 1:
+            raise ValueError('Unexpected study script layout')
+        template = template.replace(tag, STUDY if code == study[0] else '', 1)
     assets = {}
     for group, source in [('core', main.replace(accounting, '')), ('accounting', accounting),
                           ('study', '\n;\n'.join(study))]:

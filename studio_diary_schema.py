@@ -9,10 +9,13 @@ def ensure_diary_schema(c):
     c.execute("""CREATE TABLE IF NOT EXISTS diary_designs (
         owner TEXT NOT NULL, day TEXT NOT NULL, layout TEXT, font TEXT,
         ratio TEXT, photo TEXT, track TEXT, clip_start INTEGER, clip_length INTEGER,
+        mood TEXT, alignment TEXT, zoom INTEGER, crop_x INTEGER, crop_y INTEGER,
         free_topic INTEGER NOT NULL DEFAULT 0,
         PRIMARY KEY(owner,day))""")
     columns = {column[1] for column in c.execute('PRAGMA table_info(diary_designs)')}
-    for column, kind in [('track','TEXT'), ('clip_start','INTEGER'), ('clip_length','INTEGER')]:
+    for column, kind in [('track','TEXT'), ('clip_start','INTEGER'), ('clip_length','INTEGER'),
+                         ('mood','TEXT'), ('alignment','TEXT'), ('zoom','INTEGER'),
+                         ('crop_x','INTEGER'), ('crop_y','INTEGER')]:
         if column not in columns:
             c.execute(f'ALTER TABLE diary_designs ADD COLUMN {column} {kind}')
     c.execute("""CREATE TRIGGER IF NOT EXISTS diary_design_deleted
