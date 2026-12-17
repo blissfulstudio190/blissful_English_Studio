@@ -66,7 +66,7 @@ Six instrumental loops under `static/journal/` were synthesized for Studio. Four
 
 The owner can set a mood and adjust the card alignment, crop, and zoom. Older rows leave these values empty. Favorites, recent track IDs, music volume, and saved design presets are local to this browser and account. Recommendations and archive summaries run locally. The comparison view renders a separate text diff, leaving the original editor markup intact.
 
-Journal publishing supports posts with text, an optional photo and an optional song. PNG and device sharing use only the selected still card. Those actions do not publish the entry or export its music.
+Journal publishing supports posts with text, an optional photo and an optional song. PNG and device sharing use only the selected still card. SNS sharing opens the device share sheet for Instagram, Facebook or other installed image targets. If file sharing is unavailable, save the PNG and upload it in the target app. Copy caption uses the existing clipboard helper for the entire selected original or corrected text on explicit request. These actions do not publish the entry or export its music.
 
 ### Public feed music
 

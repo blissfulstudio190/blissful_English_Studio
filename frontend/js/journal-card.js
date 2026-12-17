@@ -102,10 +102,20 @@ function journalCard({node, b, day, maxChars, initial, read, changed, active}) {
   if(!file||!active())return;
   journalDownload(file);
  });
- const share=b('이미지 공유',async()=>{
+ const instructions=node('p','','tiny');
+ const manual='PNG를 저장한 뒤 Instagram이나 Facebook에서 사진으로 올려 주세요.';
+ const copy=b('캡션 복사',async()=>{
   if(!file||!active())return;
-  try{await navigator.share({files:[file]})}
-  catch(error){if(error.name!=='AbortError')message.textContent='공유할 수 없어요. PNG로 저장해 주세요.'}
+  const current=file;
+  const copied=await socialCopy(read()[version.value]);
+  if(current===file&&active()&&copied)message.textContent='선택한 본문 전체를 복사했어요. SNS 캡션에 붙여 넣으세요.';
+ });
+ const share=b('SNS 공유',async()=>{
+  if(!file||!active())return;
+  const current=file;
+  message.textContent='';
+  try{await navigator.share({files:[current]})}
+  catch(error){if(error.name!=='AbortError'&&current===file&&active())message.textContent=manual}
  });
  let startTouch=null;
  canvas.style.touchAction='pan-y';
@@ -116,7 +126,7 @@ function journalCard({node, b, day, maxChars, initial, read, changed, active}) {
   if(Math.abs(dx)>45&&Math.abs(dx)>Math.abs(dy))(dx<0?next:previous).click();
   startTouch=null;
  });
- actions.append(previous,count,next,download,share);
+ actions.append(previous,count,next,download,copy,share);
  const toggle=b('꾸미기',()=>{
   if(!gallery.childElementCount)buildTemplates();
   panel.hidden=!panel.hidden;
@@ -125,13 +135,13 @@ function journalCard({node, b, day, maxChars, initial, read, changed, active}) {
  journalMediaLabel(toggle,'design','꾸미기');
  toggle.setAttribute('aria-expanded','false');
  panel.hidden=true;
- panel.append(gallery,presets,controls,crop,canvas,actions,message,
-  node('p','PNG 저장과 기기 공유에는 현재 카드 한 장만 포함돼요. 일기 공개 범위는 바뀌지 않아요.','tiny'));
+ panel.append(gallery,presets,controls,crop,canvas,actions,instructions,message,
+  node('p','현재 카드 한 장만 음악 없이 공유해요. 캡션 복사를 누르면 선택한 본문 전체가 복사돼요. 일기 공개 범위는 그대로예요.','tiny'));
 
  function refresh(){
   clearTimeout(timer);
   for(const tile of gallery.children)tile.setAttribute('aria-pressed',String(tile.dataset.layout===layout));
-  generation++;file=null;download.disabled=share.disabled=true;
+  generation++;file=null;instructions.hidden=true;download.disabled=copy.disabled=share.disabled=true;
   actions.hidden=canvas.hidden=true;
   if(!panel.hidden)timer=setTimeout(()=>{if(active()&&!panel.hidden)render(0)},120);
   else canvas.width=0;
@@ -140,7 +150,7 @@ function journalCard({node, b, day, maxChars, initial, read, changed, active}) {
   clearTimeout(timer);
   const token=++generation, state=read(), style=design();
   const stale=()=>token!==generation||!active()||panel.hidden;
-  file=null;download.disabled=share.disabled=true;share.hidden=true;
+  file=null;instructions.hidden=true;download.disabled=copy.disabled=share.disabled=true;share.hidden=true;
   canvas.hidden=true;actions.hidden=true;
   version.options[1].disabled=!state.corrected;
   if(!state.corrected)version.value='original';
@@ -163,8 +173,12 @@ function journalCard({node, b, day, maxChars, initial, read, changed, active}) {
    if(stale())return;
    if(!blob)throw Error();
    file=new File([blob],'journal-'+day+'-'+(page+1)+'.png',{type:'image/png'});
-   download.disabled=false;message.textContent='';
-   share.hidden=share.disabled=!(navigator.share&&navigator.canShare?.({files:[file]}));
+   download.disabled=copy.disabled=false;message.textContent='';
+   let supported=false;
+   try{supported=!!(navigator.share&&navigator.canShare?.({files:[file]}))}catch{}
+   share.hidden=share.disabled=!supported;
+   instructions.textContent=supported?'SNS 공유를 누르고 Instagram이나 Facebook을 선택하세요. 앱이 보이지 않으면 PNG로 저장해 주세요.':manual;
+   instructions.hidden=false;
   }catch{
    if(!stale())message.textContent='카드를 만들 수 없어요. 사진을 확인하거나 다시 시도해 주세요.';
   }

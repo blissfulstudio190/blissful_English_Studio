@@ -1105,6 +1105,7 @@ class BrowserDiary(unittest.TestCase):
                   const ctx=sample.getContext('2d');ctx.fillStyle='red';ctx.fillRect(0,0,240,100);
                   image.src=sample.toDataURL();
                   window.shared=[];
+                  window.socialCopy=async text=>{window.copied=text;return true};
                   navigator.canShare=()=>true;
                   navigator.share=async({files})=>{shared.push(files[0].name);throw new DOMException('cancel','AbortError')};
                   const state={original:'오늘의 기록 🌿'.repeat(100)+'THE END',corrected:'Only corrected.',image};
@@ -1113,7 +1114,7 @@ class BrowserDiary(unittest.TestCase):
                 }""")
                 canvas=page.locator('canvas')
                 expect(page.locator('.journal-card-panel')).not_to_contain_text('동영상')
-                share=page.get_by_role('button',name='이미지 공유')
+                share=page.get_by_role('button',name='SNS 공유')
                 expect(share).to_be_enabled()
                 self.assertTrue(page.locator('.journal-card-panel').evaluate('el=>el.scrollWidth<=el.clientWidth+1'))
                 self.assertEqual(canvas.evaluate("el=>el.getContext('2d').getImageData(540,300,1,1).data[1]"),0)
@@ -1127,10 +1128,24 @@ class BrowserDiary(unittest.TestCase):
                 self.assertIn('THE END',canvas.get_attribute('aria-label'))
                 page.get_by_label('카드 본문').select_option('corrected')
                 expect(canvas).to_have_attribute('aria-label','2026-12-15 · Only corrected.')
+                expect(page.locator('.journal-card-panel')).to_contain_text('Instagram이나 Facebook')
+                page.get_by_role('button',name='캡션 복사').click()
+                self.assertEqual(page.evaluate('copied'),'Only corrected.')
                 self.assertEqual(page.evaluate('shared'),[])
                 share.click()
                 self.assertEqual(page.evaluate('shared'),['journal-2026-12-15-1.png'])
                 expect(share).to_be_enabled()
+                page.evaluate("navigator.share=async payload=>{window.payloadKeys=Object.keys(payload)};void 0")
+                share.click()
+                self.assertEqual(page.evaluate('payloadKeys'),['files'])
+                page.evaluate("navigator.share=async()=>{throw new Error('blocked')};void 0")
+                share.click()
+                expect(page.get_by_role('status')).to_contain_text('PNG를 저장한 뒤')
+                page.evaluate("navigator.canShare=()=>{throw new Error('unsupported')};void 0")
+                page.get_by_label('카드 본문').select_option('original')
+                expect(share).to_be_hidden()
+                expect(page.get_by_role('button',name='PNG 저장')).to_be_enabled()
+                expect(page.get_by_text('PNG를 저장한 뒤',exact=False)).to_be_visible()
                 # A stalled idle encoder must recover only the current page.
                 result=canvas.evaluate('''async canvas=>{
                   canvas.toBlob=()=>{};
@@ -1364,7 +1379,7 @@ class BrowserDiary(unittest.TestCase):
                 canvas=page.locator('#studentJournalPage canvas')
                 expect(canvas).to_have_attribute('height','1920')
                 expect(canvas).to_have_attribute('aria-label', '2026-12-15 · Evening journal\n\nMy second journal today.')
-                expect(page.get_by_role('button',name='이미지 공유')).to_be_hidden()
+                expect(page.get_by_role('button',name='SNS 공유')).to_be_hidden()
                 with page.expect_download() as saved:
                     page.get_by_role('button',name='PNG 저장').click()
                 self.assertEqual(saved.value.path().read_bytes()[:8],b'\x89PNG\r\n\x1a\n')
