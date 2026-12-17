@@ -169,7 +169,7 @@ class BrowserDiary(unittest.TestCase):
         function fillStudyVoices(select){select.replaceChildren(new Option('Google US English','device:google'))}
         function speechWordMode(panel){const el=make('input');el.type='checkbox';panel.append(el);return el}
         const calls=[],heard=[];let tracks=0;
-        let annotationFixture=[],readerOptions=null;
+        let annotationFixture=[],pageNoteFixture=[],readerOptions=null;
         const pdfPages=[{page:1,text:'Alpha Beta Gamma.',source:'embedded'},{page:2,text:'First sentence.\\n1. Second item.',source:'embedded'},{page:3,text:'(5) (a) (b)\\nClosing section.\\nTop paragraph.\\nFirst body.\\nSecond body.',source:'embedded'}];
         const savedDocs=[
           {id:'pdf-fixture',name:'Reading.pdf',filename:'Reading.pdf',created:100,accessed:300,expires:null,size:100,position_page:1,position_offset:pdfPages[1].text.indexOf('Second'),favorite:false},
@@ -195,7 +195,7 @@ class BrowserDiary(unittest.TestCase):
         async function api(path,data){
           if((path==='admin/reader/document'||path==='student/reader/document')&&data.name.endsWith('.pdf')){annotationFixture=[];return {id:'pdf-fixture',name:data.name,pages:pdfPages,position_page:0,position_offset:0,annotations:[]}};
           if(path.startsWith('reader/library/pdf-fixture/layout'))return pdfLayout(Number(path.split('=').at(-1)));
-          if(path==='admin/reader/document'||path==='student/reader/document')return {id:'doc-fixture',name:'Fixture.docx',pages:[{page:1,text:'Alpha Beta Gamma.',source:'embedded'}],position_page:0,position_offset:0,annotations:[]};
+          if(path==='admin/reader/document'||path==='student/reader/document'){annotationFixture=[{id:'legacy',page:1,start:6,end:10,quote:'Beta',color:'yellow',note:'Private note',note_color:'purple'}];return {id:'doc-fixture',name:'Fixture.docx',pages:[{page:1,text:'Alpha Beta Gamma.',source:'embedded'}],position_page:0,position_offset:0,annotations:annotationFixture}};
           if(path.startsWith('reader/library/doc-fixture/layout'))return {blocks:[{kind:'paragraph',text:'Alpha Beta Gamma.'}]};
           if(path==='reader/library'&&!data)return {items:savedDocs.map(r=>({...r})),limit:30,expiring:[]};
           if(path==='reader/library'&&data?.action==='open'){
@@ -209,6 +209,8 @@ class BrowserDiary(unittest.TestCase):
           }
           if(path==='reader/library'&&data?.action==='annotate'){const existing=annotationFixture.find(a=>a.page===data.page&&a.start===data.start&&a.end===data.end);if(existing&&!('note' in data))existing.color=data.color;else annotationFixture.push({...data,id:String(annotationFixture.length+1),quote:(data.id==='pdf-fixture'?pdfPages[data.page-1].text:'Alpha Beta Gamma.').slice(data.start,data.end)});return {annotations:annotationFixture}}
           if(path==='reader/library'&&data?.action==='annotate_ranges'){for(const span of data.ranges)await api(path,{...span,id:data.id,action:'annotate',color:data.color});return {annotations:annotationFixture}}
+          if(path==='reader/library'&&data?.action==='page_note'){const old=pageNoteFixture.find(n=>n.id===data.note_id);if(old)Object.assign(old,data);else pageNoteFixture.push({...data,id:'note-'+pageNoteFixture.length});return {page_notes:pageNoteFixture}}
+          if(path==='reader/library'&&data?.action==='delete_page_note'){pageNoteFixture=pageNoteFixture.filter(n=>n.id!==data.note_id);return {page_notes:pageNoteFixture}}
           if(path==='reader/library'&&data?.action==='edit_annotation'){Object.assign(annotationFixture.find(a=>a.id===data.annotation_id),{note:data.note,note_color:data.note_color});return {annotations:annotationFixture}}
           throw Error('Unexpected real API: '+path)
         }
@@ -327,19 +329,13 @@ class BrowserDiary(unittest.TestCase):
                     original=page.locator('#readerPdfImages .reader-original-word').filter(has_text='Beta')
                     expect(original).to_be_visible()
                     expect(page.locator('#readerSelectionHighlight')).to_be_enabled()
-                    expect(page.locator('#readerSelectionNote')).to_be_enabled()
+                    expect(page.locator('#readerSelectionNote')).to_have_count(0)
                     original.click()
                     self.assertEqual(page.evaluate('heard.at(-1)'),'Beta Gamma.')
                     page.locator('#readerHighlightColor label[data-color="green"]').click()
                     page.locator('#readerSelectionHighlight').click()
                     expect(original).to_have_class(re.compile('reader-original-mark'))
                     self.assertEqual(page.evaluate('annotationFixture.at(-1).start'),6)
-                    page.locator('#readerSelectionNote').click()
-                    page.get_by_role('textbox',name='개인 메모').fill('Private note')
-                    page.get_by_role('combobox',name='메모 글자색').select_option('purple')
-                    expect(page.get_by_role('textbox',name='개인 메모')).to_have_attribute('data-note-color','purple')
-                    page.get_by_role('button',name='저장',exact=True).click()
-                    page.wait_for_function("annotationFixture.some(a=>a.note==='Private note')")
                     self.assertEqual(page.evaluate('annotationFixture[0].color'),'green')
                     marker=page.locator('#readerPdfImages .reader-note-marker').first
                     expect(marker).to_be_visible()
@@ -365,6 +361,22 @@ class BrowserDiary(unittest.TestCase):
                     chooser.value.set_files({'name':'Fixture.pdf','mimeType':'application/pdf','buffer':b'%PDF-synthetic'})
                     beta=page.locator('#readerPdfImages [data-page="1"] .reader-pdf-word').filter(has_text='Beta')
                     expect(beta).to_be_visible()
+                    count=page.evaluate('heard.length')
+                    page.get_by_role('button',name='Sticky Note · 스티커 메모').click()
+                    overlay=page.locator('#readerPdfImages [data-page="1"] .reader-pdf-overlay')
+                    overlay.click(position={'x':20,'y':20},force=True)
+                    page.get_by_role('textbox',name='Sticky Note 내용').fill('Page memo')
+                    page.get_by_role('button',name='저장',exact=True).click()
+                    expect(page.get_by_role('button',name='Sticky Note: Page memo')).to_be_visible()
+                    self.assertEqual(page.evaluate('heard.length'),count)
+                    page.get_by_role('button',name='Sticky Note: Page memo').click()
+                    page.get_by_role('button',name='삭제',exact=True).click()
+                    expect(page.get_by_role('button',name='Sticky Note: Page memo')).to_have_count(0)
+                    page.get_by_role('button',name='Typewriter · 글자 입력').click()
+                    overlay.click(position={'x':20,'y':20},force=True)
+                    page.get_by_role('textbox',name='입력할 글자').fill('My typed text')
+                    page.get_by_role('button',name='저장',exact=True).click()
+                    expect(page.get_by_role('button',name='입력한 글자: My typed text')).to_be_visible()
                     page.evaluate("""()=>{const words=document.querySelectorAll('#readerPdfImages [data-page="1"] .reader-pdf-word'),r=document.createRange();r.setStart(words[0].firstChild,0);r.setEnd(words[2].firstChild,3);getSelection().removeAllRanges();getSelection().addRange(r)}""")
                     before_count=page.evaluate('heard.length')
                     beta.click()
@@ -664,12 +676,12 @@ class BrowserDiary(unittest.TestCase):
                     const openPractice=(title,text,ex,paragraph,shadow,parent)=>{if(shadow)parent.append(make('div','shadow-inline','Shadowing: '+text))};
                     const api=async(path,payload)=>({pages:[{page:1,text:'Practice this transcript.',source:'text'}]});""")
                     reader=(ROOT/'frontend/js/learning-tools.js').read_text(encoding='utf-8')
-                    page.add_script_tag(content=reader[reader.index('function materialReaderButton('):reader.index('function showStudentMaterial(')])
+                    page.add_script_tag(content=reader[reader.index('function openLearningFile('):reader.index('function showStudentMaterial(')])
                     page.add_script_tag(content=helpers)
                     page.evaluate("""showTeacherMaterial({id:'material-a',title:'Transcript',text:'',attachment:{name:'sample.txt',data:'dGVzdA=='}})""")
                     expect(page.get_by_text('Reader: Practice this transcript.')).to_be_visible()
                     expect(page.get_by_text('Shadowing: Practice this transcript.')).to_be_visible()
-                    page.get_by_role('button',name='Open in Reader').click()
+                    page.get_by_role('button',name='Reader에서 학습 · 편집').click()
                     self.assertEqual(page.evaluate('importedName'),'sample.txt')
                     expect(page.locator('#materialNoteForm')).to_be_hidden()
                     sidebar = page.locator('.teacher-list-pane').bounding_box()

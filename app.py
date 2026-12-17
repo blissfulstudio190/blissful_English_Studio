@@ -8,6 +8,7 @@ from studio_board import attach_daily_sources, attach_discussion, comments_for_p
 from studio_accounting_routes import register_accounting_routes
 from studio_notebook import NOTEBOOK_ACTIONS, notebook_items, update_notebook
 from studio_items import StudioActionError, studio_attachment, studio_read, studio_save, studio_text
+from studio_reader_annotations import page_note_payload
 from studio_learning_insights import init_learning_insights, register_learning_insights, student_insights, teacher_insights, recent_lesson_note, recent_material_meta
 from studio_lesson_notes import (
     LessonSourceMissing, attach_note_metadata, lesson_question_rows, register_lesson_note_draft_routes,
@@ -4997,15 +4998,7 @@ def material_pdf_study(material_id):
                 marks=x.get('marks'); notes=x.get('notes')
                 if not isinstance(marks,list) or len(marks)>5000 or any(type(i) is not int or not 0<=i<12000 for i in marks): raise ValueError()
                 if not isinstance(notes,list) or len(notes)>50: raise ValueError()
-                clean=[]
-                for n in notes:
-                    if not isinstance(n,dict): raise ValueError()
-                    px,py=n.get('x'),n.get('y')
-                    if type(px) not in (int,float) or type(py) not in (int,float) or not 0<=px<=1 or not 0<=py<=1: raise ValueError()
-                    t=studio_text(n,'text',1000)
-                    kind=n.get('kind','note')
-                    if kind not in ('note','type'): raise ValueError()
-                    clean.append({'x':px,'y':py,'text':t,'kind':kind})
+                clean=[page_note_payload(n) for n in notes]
                 studio_save(c,'pdf_study',owner,{'material_id':material_id,'page':page,'revision':revision,'marks':sorted(set(marks)),'notes':clean},saved_id)
                 return jsonify(ok=True)
             except (ValueError,TypeError,KeyError): return error('Invalid PDF annotations.',400)
@@ -5514,12 +5507,12 @@ def teacher_reader_upload():
         if save:
             with db() as c:
                 reader_library_prune(c,time.time())
-                saved=c.execute('SELECT id,name,pages,position_page,position_offset,annotations,bookmarks,expires FROM reader_library WHERE owner=? AND digest=?',(library_owner,digest)).fetchone()
+                saved=c.execute('SELECT id,name,pages,position_page,position_offset,annotations,bookmarks,expires,page_notes,edit_rich FROM reader_library WHERE owner=? AND digest=?',(library_owner,digest)).fetchone()
                 if saved:
                     cached=json.loads(saved['pages'])
                     selected=cached if scan_page is None else [p for p in cached if p['page']==scan_page and p['text'].strip()]
                     if selected:
-                        response=jsonify(pages=selected,id=saved['id'],name=saved['name'],position_page=saved['position_page'],position_offset=saved['position_offset'],annotations=json.loads(saved['annotations']),bookmarks=json.loads(saved['bookmarks']),expires=saved['expires']);response.headers['Cache-Control']='private, no-store';return response
+                        response=jsonify(pages=selected,id=saved['id'],name=saved['name'],position_page=saved['position_page'],position_offset=saved['position_offset'],annotations=json.loads(saved['annotations']),bookmarks=json.loads(saved['bookmarks']),expires=saved['expires'],page_notes=json.loads(saved['page_notes']),edit_rich=saved['edit_rich']);response.headers['Cache-Control']='private, no-store';return response
                 elif scan_page is None and not reader_library_has_capacity(c,library_owner,len(raw)):
                     return error('Saved documents limit reached. Delete an old document first.',409)
         if student_route and not reserve_reader_document(owner): return error('오늘의 문서 읽기 한도에 도달했습니다. 내일 다시 이용해 주세요.',429)
