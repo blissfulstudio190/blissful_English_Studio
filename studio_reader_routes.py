@@ -20,11 +20,12 @@ def apply_library_action(c, owner, ident, x, stamp):
     """Mutate metadata without fetching the original document BLOB on every position update."""
     action = x.get('action')
     key = (ident, owner)
-    if action == 'open':
+    if action in ('open','download'):
         row = c.execute('SELECT * FROM reader_library WHERE id=? AND owner=?', key).fetchone()
         if not row:
             raise LookupError('Document not found.')
-        c.execute('UPDATE reader_library SET accessed=? WHERE id=? AND owner=?', (stamp, *key))
+        if action == 'open':
+            c.execute('UPDATE reader_library SET accessed=? WHERE id=? AND owner=?', (stamp, *key))
         return dict(id=ident, name=row['name'], filename=row['filename'],
                     data=base64.b64encode(row['raw']).decode('ascii'), pages=json.loads(row['pages']),
                     position_page=row['position_page'], position_offset=row['position_offset'],

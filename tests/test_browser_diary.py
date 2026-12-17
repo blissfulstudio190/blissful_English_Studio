@@ -131,6 +131,11 @@ class BrowserDiary(unittest.TestCase):
         const calls=[],heard=[];let tracks=0;
         let annotationFixture=[],readerOptions=null;
         const pdfPages=[{page:1,text:'Alpha Beta Gamma.',source:'embedded'},{page:2,text:'First sentence.\\n1. Second item.',source:'embedded'},{page:3,text:'Last page.',source:'embedded'}];
+        const savedDocs=[
+          {id:'pdf-fixture',name:'Reading.pdf',filename:'Reading.pdf',created:100,accessed:300,expires:null,size:100,position_page:1,position_offset:pdfPages[1].text.indexOf('Second'),favorite:false},
+          {id:'doc-fixture',name:'Favorite.docx',filename:'Favorite.docx',created:110,accessed:200,expires:null,size:100,position_page:0,position_offset:0,favorite:true}
+        ];
+        const positionCalls=[];
         function pdfLayout(n){
           const canvas=document.createElement('canvas');canvas.width=600;canvas.height=800;
           const ctx=canvas.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,600,800);ctx.fillStyle='black';ctx.font='20px Arial';
@@ -142,6 +147,16 @@ class BrowserDiary(unittest.TestCase):
           if(path.startsWith('reader/library/pdf-fixture/layout'))return pdfLayout(Number(path.split('=').at(-1)));
           if(path==='admin/reader/document'||path==='student/reader/document')return {id:'doc-fixture',name:'Fixture.docx',pages:[{page:1,text:'Alpha Beta Gamma.',source:'embedded'}],position_page:0,position_offset:0,annotations:[]};
           if(path.startsWith('reader/library/doc-fixture/layout'))return {blocks:[{kind:'paragraph',text:'Alpha Beta Gamma.'}]};
+          if(path==='reader/library'&&!data)return {items:savedDocs.map(r=>({...r})),limit:30,expiring:[]};
+          if(path==='reader/library'&&data?.action==='open'){
+            const row=savedDocs.find(r=>r.id===data.id);
+            return {...row,data:btoa('synthetic'),pages:row.id==='pdf-fixture'?pdfPages:[{page:1,text:'Alpha Beta Gamma.',source:'text'}],annotations:[]};
+          }
+          if(path==='reader/library'&&data?.action==='position'){
+            positionCalls.push({...data});const row=savedDocs.find(r=>r.id===data.id);
+            if(row){row.position_page=data.page;row.position_offset=data.offset}
+            return {ok:true};
+          }
           if(path==='reader/library'&&data?.action==='annotate'){const existing=annotationFixture.find(a=>a.page===data.page&&a.start===data.start&&a.end===data.end);if(existing&&!('note' in data))existing.color=data.color;else annotationFixture.push({...data,id:String(annotationFixture.length+1),quote:(data.id==='pdf-fixture'?pdfPages[data.page-1].text:'Alpha Beta Gamma.').slice(data.start,data.end)});return {annotations:annotationFixture}}
           if(path==='reader/library'&&data?.action==='annotate_ranges'){for(const span of data.ranges)await api(path,{...span,id:data.id,action:'annotate',color:data.color});return {annotations:annotationFixture}}
           if(path==='reader/library'&&data?.action==='edit_annotation'){Object.assign(annotationFixture.find(a=>a.id===data.annotation_id),{note:data.note,note_color:data.note_color});return {annotations:annotationFixture}}
@@ -257,7 +272,7 @@ class BrowserDiary(unittest.TestCase):
                     expect(page.locator('#readerSelectionNote')).to_be_enabled()
                     original.click()
                     self.assertEqual(page.evaluate('heard.at(-1)'),'Beta Gamma.')
-                    page.locator('#readerHighlightColor').select_option('green')
+                    page.locator('#readerHighlightColor label[data-color="green"]').click()
                     page.locator('#readerSelectionHighlight').click()
                     expect(original).to_have_class(re.compile('reader-original-mark'))
                     self.assertEqual(page.evaluate('annotationFixture.at(-1).start'),6)
@@ -304,7 +319,7 @@ class BrowserDiary(unittest.TestCase):
                     # Select a whole line and save a single continuous colored PDF band.
                     page.evaluate("""()=>{const words=document.querySelectorAll('#readerPdfImages [data-page="1"] .reader-pdf-word'),r=document.createRange();r.setStart(words[0].firstChild,0);r.setEnd(words[2].firstChild,words[2].textContent.length);getSelection().removeAllRanges();getSelection().addRange(r)}""")
                     page.locator('#readerPdfImages [data-page="1"]').evaluate("el=>{el.dispatchEvent(new PointerEvent('pointerdown',{pointerId:1,isPrimary:true,button:0,bubbles:true,clientX:0,clientY:0}));el.dispatchEvent(new PointerEvent('pointerup',{pointerId:1,isPrimary:true,button:0,bubbles:true,clientX:20,clientY:20}))}")
-                    page.locator('#readerHighlightColor').select_option('pink')
+                    page.locator('#readerHighlightColor label[data-color="pink"]').click()
                     page.locator('#readerSelectionHighlight').click()
                     band=page.locator('#readerPdfImages [data-page="1"] .reader-pdf-mark-band')
                     expect(band).to_have_count(1)
@@ -319,11 +334,11 @@ class BrowserDiary(unittest.TestCase):
                     second=page.locator('#readerPdfImages [data-page="2"]')
                     expect(second.locator('.reader-pdf-word').first).to_be_visible()
                     second.evaluate("""el=>{const words=el.querySelectorAll('.reader-pdf-word'),r=document.createRange();r.setStart(words[0].firstChild,0);r.setEnd(words[words.length-1].firstChild,words[words.length-1].textContent.length);getSelection().removeAllRanges();getSelection().addRange(r);el.dispatchEvent(new PointerEvent('pointerdown',{pointerId:1,isPrimary:true,button:0,bubbles:true}));el.dispatchEvent(new PointerEvent('pointerup',{pointerId:1,isPrimary:true,button:0,bubbles:true,clientX:20}))}""")
-                    page.locator('#readerHighlightColor').select_option('blue')
+                    page.locator('#readerHighlightColor label[data-color="blue"]').click()
                     page.locator('#readerSelectionHighlight').click()
                     expect(second.locator('.reader-pdf-mark-band[data-color="blue"]')).to_have_count(2)
                     page.locator('#readerPdfImages').evaluate("""el=>{const a=el.querySelectorAll('[data-page="1"] .reader-pdf-word'),b=el.querySelectorAll('[data-page="2"] .reader-pdf-word'),r=document.createRange();r.setStart(a[a.length-1].firstChild,0);r.setEnd(b[0].firstChild,b[0].textContent.length);getSelection().removeAllRanges();getSelection().addRange(r);el.dispatchEvent(new PointerEvent('pointerdown',{pointerId:1,isPrimary:true,button:0,bubbles:true}));el.dispatchEvent(new PointerEvent('pointerup',{pointerId:1,isPrimary:true,button:0,bubbles:true,clientX:20}))}""")
-                    page.locator('#readerHighlightColor').select_option('green')
+                    page.locator('#readerHighlightColor label[data-color="green"]').click()
                     page.locator('#readerSelectionHighlight').click()
                     page.wait_for_function("annotationFixture.some(a=>a.page===1&&a.color==='green')&&annotationFixture.some(a=>a.page===2&&a.color==='green')")
                     # Whole-document seeking should change physical page, not
@@ -351,6 +366,40 @@ class BrowserDiary(unittest.TestCase):
                         page.set_viewport_size({'width':test_width,'height':820})
                         self.assertTrue(page.locator('.reader-paper-tools').evaluate('el=>el.scrollWidth<=el.clientWidth+1'),test_width)
                         self.assertTrue(page.evaluate('document.documentElement.scrollWidth<=innerWidth+1'),test_width)
+                    # Server-backed document library: newest, search, favorites, and
+                    # restore the selected original word without auto-playing.
+                    page.set_viewport_size({'width':width,'height':820})
+                    page.get_by_role('button',name='집중 모드 종료').click()
+                    page.evaluate("window.teacherReader.stop();window.teacherReader.clear();local=false;positionCalls.length=0")
+                    page.locator('#readerLibraryOpen').click()
+                    expect(page.locator('.reader-library-row')).to_have_count(2)
+                    expect(page.locator('.reader-library-name').first).to_contain_text('Reading.pdf')
+                    page.locator('#readerLibraryFavorites').check()
+                    expect(page.locator('.reader-library-row')).to_have_count(1)
+                    expect(page.locator('.reader-library-name')).to_contain_text('Favorite.docx')
+                    page.locator('#readerLibraryFavorites').uncheck()
+                    page.locator('#readerLibrarySearch').fill('reading')
+                    expect(page.locator('.reader-library-row')).to_have_count(1)
+                    self.assertTrue(page.locator('#readerLibrary').evaluate('el=>el.scrollWidth<=el.clientWidth+1'))
+                    before_count=page.evaluate('heard.length')
+                    page.locator('.reader-library-document').click()
+                    expect(page.locator('#readerLibrary')).to_be_hidden()
+                    expect(page.locator('#readerPageText')).to_have_text('2 / 3')
+                    expect(page.locator('#readerPdfImages .speech-original-active')).to_have_text('Second')
+                    self.assertEqual(page.evaluate('heard.length'),before_count)
+                    page.locator('#readerTransport button').nth(1).click()
+                    self.assertEqual(page.evaluate('heard.at(-1)'),'Second item.')
+                    # Time advances without stopping; periodic checkpoints save
+                    # the last word so another session can restore it.
+                    page.evaluate("window.realNow=Date.now;Date.now=()=>realNow()+6000;readerOptions.onWord(7)")
+                    page.wait_for_function("positionCalls.some(p=>p.page===1&&p.offset===pdfPages[1].text.indexOf('item.'))")
+                    page.evaluate("Date.now=realNow;window.teacherReader.stop();window.teacherReader.clear()")
+                    page.locator('#readerLibraryOpen').click()
+                    expect(page.locator('.reader-library-document')).to_have_count(1)
+                    page.locator('.reader-library-document').click()
+                    expect(page.locator('#readerPdfImages .speech-original-active')).to_have_text('item.')
+                    page.locator('#readerTransport button').nth(1).click()
+                    self.assertEqual(page.evaluate('heard.at(-1)'),'item.')
                     page.close()
             finally:
                 browser.close()

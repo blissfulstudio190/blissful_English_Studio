@@ -929,6 +929,18 @@ class LaunchReadiness(unittest.TestCase):
             opened=self.post(self.member(),path,dict(action='open',id=ident)).json
             self.assertEqual((opened['position_page'],opened['position_offset']),(1,3))
             self.assertEqual(opened['annotations'],[annotation])
+            # Another browser/session for the same account gets the most recently
+            # persisted position. Downloading does not change the recent order.
+            other_session=self.member()
+            self.assertEqual(self.post(other_session,path,dict(action='position',id=ident,page=0,offset=3)).status_code,200)
+            fresh=self.post(member,path,dict(action='open',id=ident)).json
+            self.assertEqual((fresh['position_page'],fresh['position_offset']),(0,3))
+            before_download=next(r for r in member.get(path).json['items'] if r['id']==ident)['accessed']
+            downloaded=self.post(other_session,path,dict(action='download',id=ident))
+            self.assertEqual(downloaded.status_code,200)
+            self.assertEqual(downloaded.json['data'],fresh['data'])
+            self.assertEqual(next(r for r in member.get(path).json['items'] if r['id']==ident)['accessed'],before_download)
+            self.assertEqual(self.post(other,path,dict(action='download',id=ident)).status_code,404)
             edit=self.post(member,path,dict(action='edit_annotation',id=ident,annotation_id=annotation['id'],note='Updated',note_color='blue'))
             self.assertEqual(edit.json['annotations'][0]['note'],'Updated')
             self.assertEqual(edit.json['annotations'][0]['note_color'],'blue')
