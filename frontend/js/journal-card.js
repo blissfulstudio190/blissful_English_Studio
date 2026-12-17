@@ -40,6 +40,7 @@ function journalCard({node, b, day, maxChars, initial, read, changed, active}) {
  panel.append(node('summary','일기 꾸미기 · 이미지 카드'),controls,canvas,actions,message,
   node('p','현재 카드 한 장만 저장하거나 기기에서 공유해요. 일기 공개 범위는 바뀌지 않아요.','tiny'));
  panel.ontoggle=refresh;
+ panel.open=true;
  function refresh(){
   clearTimeout(timer);
   generation++;file=null;download.disabled=share.disabled=true;
