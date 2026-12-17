@@ -2537,15 +2537,8 @@ def student_bank_order_depositor():
             c.execute("UPDATE pass_orders SET bank_depositor=? WHERE id=? AND status='bank_pending'",(name,ident))
             c.commit()
             return jsonify(ok=True,depositor=name)
-        keys=bank_name_keys(name,token)
-        for prior in c.execute("SELECT p.*,a.paid_at,a.live AS paid_live FROM pass_orders p LEFT JOIN accounting_payments a ON a.order_id=p.id WHERE p.id<>? AND p.payment_method='bank' AND p.amount=? AND (p.status='bank_pending' OR p.created>=?)",(ident,order['amount'],time.time()-86400)):
-            current_match=bank_match_name(prior['bank_depositor'])==bank_match_name(name)
-            history={r[0] for r in c.execute('SELECT digest FROM bankapi_prior_names WHERE order_id=?',(prior['id'],))}
-            historical_match=bank_history_matches(history,keys)
-            if prior['student_id']==account['id'] and prior['status']=='bank_rejected' and not prior['bank_reference'] and prior['paid_at'] is None: continue
-            if current_match and bank_confirmed_predecessor(prior,account['id'],order['created']): continue
-            if current_match or historical_match:
-                return error('입금 확인이 겹칠 수 있는 다른 주문이 있습니다. 고객센터에 문의해 주세요.',409)
+        if bank_name_conflict(c, account['id'], order['amount'], name, order['created'], ident):
+            return error('입금 확인이 겹칠 수 있는 다른 주문이 있습니다. 고객센터에 문의해 주세요.',409)
         if old:
             c.execute('INSERT OR IGNORE INTO bankapi_prior_names VALUES(?,?)',(ident,bank_name_keys(old,token)[0]))
         c.execute('UPDATE pass_orders SET bank_depositor=? WHERE id=? AND status=?',(name,ident,'bank_pending'))
@@ -2747,16 +2740,122 @@ def student_calendar_feed(token):
         response.headers.update({'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex, nofollow','Content-Disposition':'inline; filename="blissful-lessons.ics"'})
         return response
 
+def check_purchase_method(x, method):
+    bank, card = method == 'bank', method == 'card'
+    if method not in ('toss','bank','card'): return error('결제 방법을 선택해 주세요.')
+    if bank and not bank_enabled(): return error('계좌이체 결제를 이용할 수 없습니다.',503)
+    if bank and x.get('order_before_transfer') is not True: return error('페이지를 새로고침하고 주문을 먼저 접수해 주세요.',409)
+    if card and not card_request_enabled(): return error('카드결제 주문 접수를 이용할 수 없습니다.',503)
+    if not bank and not card and not checkout_enabled(): return error('온라인 결제를 아직 이용할 수 없습니다.',503)
+
+def trial_phone_eligibility(c, current):
+    if not current['guest_trial'] and not current['phone_verified']: return error('체험 수강권 구매 전 휴대폰 인증을 완료해 주세요.',403)
+    try: phone=trial_phone(current['phone'])
+    except ValueError: return error('휴대폰 인증을 완료해 주세요.',403)
+    owner=c.execute('SELECT student_id FROM trial_guest_phones WHERE phone=?',(phone,)).fetchone()
+    fresh_guest=bool(GUEST_TRIAL_NO_SMS_ENABLED and current['guest_trial'] and not current['phone_verified'] and current['guest_contact_email'])
+    if fresh_guest:
+        if owner and owner['student_id'] != current['id']:
+            return error('체험 신청 가능 여부는 고객센터에 문의해 주세요.',409)
+    elif not owner or owner['student_id'] != current['id']:
+        return error('휴대폰 번호 연결을 확인해 주세요.',403)
+    # Older members may have purchased before phone verification was introduced. Block duplicate purchases, not automatic record disclosure.
+    for legacy in c.execute("SELECT DISTINCT s.phone FROM students s JOIN pass_orders p ON p.student_id=s.id WHERE s.id<>? AND p.status IN ('pending','bank_pending','card_pending','paid','demo','processing','review','refund_pending','refunded') AND p.amount>1",(current['id'],)):
+        try: same=trial_phone(legacy['phone'])==phone
+        except ValueError: same=False
+        if same: return error('체험 신청 가능 여부는 고객센터에 문의해 주세요.',409)
+
+def trial_order_check(c, current, method):
+    if not review_request():
+        denied = trial_phone_eligibility(c, current)
+        if denied is not None:
+            return denied
+    if c.execute("SELECT 1 FROM pass_orders WHERE student_id=? AND quantity IN (4,8) AND amount>1 AND status IN ('paid','demo','processing','review','refund_pending','refunded')",(current['id'],)).fetchone(): return error('체험 수강권은 정규 수강권 구매 전 신규 수강생에게만 제공됩니다.',409)
+    if c.execute("SELECT 1 FROM bookings WHERE student_id=? AND status IN ('paid','demo') AND (pass_order IS NULL OR pass_order NOT IN (SELECT id FROM pass_orders WHERE student_id=? AND quantity=1 AND amount=24000))",(current['id'],current['id'])).fetchone(): return error('체험 수강권은 신규 수강생에게만 제공됩니다.',409)
+    existing=c.execute("SELECT * FROM pass_orders WHERE student_id=? AND quantity=1 AND amount=24000 AND status IN ('pending','bank_pending','card_pending','processing','review','paid','demo','refund_pending','refunded')",(current['id'],)).fetchone()
+    if existing:
+        c.rollback()
+        if method == "toss" and existing['status']=='pending': return jsonify(id=existing['id'],amount=existing['amount'],status='pending',customerKey=existing['customerKey'])
+        return error('이미 체험 수강권을 구매했거나 확인 중입니다. 정규 수강권을 선택해 주세요.',409)
+
+def pending_bank_order(c, current, n, q, amount, depositor, x, receipt_choice):
+    existing_bank=c.execute("SELECT id,bank_auto,amount,duration,quantity,bank_depositor,created FROM pass_orders WHERE student_id=? AND status='bank_pending'",(current['id'],)).fetchone()
+    if existing_bank:
+        if existing_bank['bank_auto']==1 and existing_bank['amount']==amount and existing_bank['duration']==n and existing_bank['quantity']==q and bank_match_name(existing_bank['bank_depositor'])==bank_match_name(depositor):
+            if cash_receipts_enabled() and 'cash_receipt_type' in x:
+                c.execute("DELETE FROM bank_cash_receipts WHERE order_id=? AND status='waiting_payment'",(existing_bank['id'],))
+                cash_receipts.remember(c,existing_bank['id'],receipt_choice)
+                c.commit()
+            return jsonify(id=existing_bank['id'],amount=existing_bank['amount'],status='bank_pending',bankAccount=BANK_ACCOUNT,bank_auto=existing_bank['bank_auto'],bank_depositor=existing_bank['bank_depositor'],created=existing_bank['created'])
+        return error('입금 확인 대기 중인 주문이 있습니다. 기존 주문을 먼저 확인해 주세요.',409)
+
+def place_order(c, current, x, method, n, q, test_pass, depositor):
+    bank, card = method == 'bank', method == 'card'
+    amount = 1 if test_pass else BUNDLE_PRICES[n, q]
+    if test_pass and (current['guest_trial'] or not bank_test_allowed(c,current['id'])): return error('관리자가 허용한 테스트 계정만 구매할 수 있습니다.',403)
+    receipt_choice=cash_receipts.choice(x,amount) if bank and cash_receipts_enabled() else None
+    if card:
+        existing_card=c.execute("SELECT id,created FROM pass_orders WHERE student_id=? AND status='card_pending' AND payment_method='card' AND duration=? AND quantity=? AND amount=?",(current['id'],n,q,amount)).fetchone()
+        if existing_card: return jsonify(id=existing_card['id'],amount=amount,status='card_pending',payment_method='card',created=existing_card['created'])
+    if bank:
+        pending = pending_bank_order(c, current, n, q, amount, depositor, x, receipt_choice)
+        if pending is not None:
+            return pending
+        if bank_auto_enabled() and bank_name_conflict(c, current['id'], amount, depositor, time.time()):
+            return error('입금 확인이 겹칠 수 있는 다른 주문이 있습니다. 고객센터에 문의해 주세요.',409)
+    if q == 1:
+        existing = trial_order_check(c, current, method)
+        if existing is not None:
+            return existing
+    return create_pass_order(c, current, method, n, q, amount, depositor, receipt_choice)
+
+def create_pass_order(c, current, method, n, q, amount, depositor, receipt_choice):
+    bank, card = method == 'bank', method == 'card'
+    prefix, status = {'bank': ('bank_', 'bank_pending'), 'card': ('card_', 'card_pending'),
+                      'toss': ('bundle_', 'pending')}[method]
+    ident = prefix + secrets.token_hex(16)
+    cust = 'customer_' + secrets.token_hex(16) if method == 'toss' else None
+    created=now().timestamp()
+    display_number=new_order_display_number(c,current['english_first_name'],current['english_last_name'],created)
+    c.execute('INSERT INTO pass_orders(id,student_id,duration,quantity,remaining,amount,status,customerKey,paymentKey,created,display_number) VALUES(?,?,?,?,?,?,?,?,?,?,?)',(ident,current['id'],n,q,0,amount,status,cust,None,created,display_number))
+    if bank:
+        c.execute("UPDATE pass_orders SET payment_method='bank',bank_depositor=?,bank_auto=? WHERE id=?",(depositor,1,ident))
+        cash_receipts.remember(c,ident,receipt_choice)
+    if card: c.execute("UPDATE pass_orders SET payment_method='card' WHERE id=?",(ident,))
+    c.execute('INSERT INTO purchase_consents VALUES(?,?,?)',(ident,POLICY_VERSION,time.time()));c.commit()
+    return jsonify(id=ident,amount=amount,status=status,customerKey=cust,payment_method=method,created=created,**({'bankAccount':BANK_ACCOUNT,'bank_auto':1,'bank_depositor':depositor} if bank else {}))
+
+def bank_name_conflict(c, owner, amount, name, created, exclude=None):
+    # Historical names reserve a possible collision but never authorize a payment.
+    keys = bank_name_keys(name, os.environ.get('BANKAPI_RELAY_TOKEN', '').strip())
+    normalized = bank_match_name(name)
+    rows = c.execute('''SELECT p.id, p.student_id, p.bank_depositor, p.status, p.created,
+                        p.bank_auto, p.bank_reference, a.paid_at, a.live AS paid_live, h.digest
+        FROM pass_orders p LEFT JOIN accounting_payments a ON a.order_id=p.id
+        LEFT JOIN bankapi_prior_names h ON h.order_id=p.id
+        WHERE p.payment_method='bank' AND p.amount=? AND (p.status='bank_pending' OR p.created>=?)
+        AND (? IS NULL OR p.id<>?)''', (amount, time.time()-86400, exclude, exclude))
+    for prior in rows:
+        if (prior['student_id'] == owner and prior['status'] == 'bank_rejected'
+                and not prior['bank_reference'] and prior['paid_at'] is None):
+            continue
+        if bank_match_name(prior['bank_depositor']) == normalized:
+            if bank_confirmed_predecessor(prior, owner, created):
+                continue
+            return True
+        if prior['digest'] is not None and bank_history_matches({prior['digest']}, keys):
+            return True
+    return False
+
 @app.post('/api/passes/purchase')
 def purchase():
-    # No simulated purchases, including staging and local server development.
     try:
-        x=body(); method=x.get('method','toss'); bank=method=='bank'; card=method=='card'
-        if method not in ('toss','bank','card'): return error('결제 방법을 선택해 주세요.')
-        if bank and not bank_enabled(): return error('계좌이체 결제를 이용할 수 없습니다.',503)
-        if bank and x.get('order_before_transfer') is not True: return error('페이지를 새로고침하고 주문을 먼저 접수해 주세요.',409)
-        if card and not card_request_enabled(): return error('카드결제 주문 접수를 이용할 수 없습니다.',503)
-        if not bank and not card and not checkout_enabled(): return error('온라인 결제를 아직 이용할 수 없습니다.',503)
+        x = body()
+        method = x.get('method', 'toss')
+        denied = check_purchase_method(x, method)
+        if denied is not None:
+            return denied
+        bank = method == 'bank'
         depositor=str(x.get('depositor','')).strip() if bank else ''
         if bank and not 1<=len(depositor)<=60: return error('입금자명을 입력해 주세요.')
         n=int(x.get('duration',0)); q=int(x.get('quantity',0))
@@ -2764,72 +2863,15 @@ def purchase():
         if test_pass and (not bank or n not in (25,50,100) or q!=4): return error('테스트 수강권을 확인해 주세요.')
         if (n,q) not in BUNDLE_PRICES: return error('수강권을 선택해 주세요.')
         with db() as c:
+            # Read eligibility once under the same lock as duplicate detection and insertion.
+            c.execute('BEGIN IMMEDIATE')
             account=student(c)
             if not account: return error('로그인해 주세요.',401)
             if account['guest_trial'] and (n,q)!=(50,1): return error('비회원은 50분 체험 수강권만 구매할 수 있습니다.',403)
             if x.get('policy_version')!=POLICY_VERSION or x.get('accept') is not True or account['policy_version']!=POLICY_VERSION: return error('이용약관과 환불규정에 동의해 주세요.',403)
-            ident=('bank_' if bank else 'card_' if card else 'bundle_')+secrets.token_hex(16); cust=None if bank or card else 'customer_'+secrets.token_hex(16); amount=1 if test_pass else BUNDLE_PRICES[n,q]; status='bank_pending' if bank else 'card_pending' if card else 'pending'
-            c.execute('BEGIN IMMEDIATE')
-            current=student(c)
-            if not current or current['id']!=account['id']: return error('다시 로그인해 주세요.',401)
-            if test_pass and (current['guest_trial'] or not bank_test_allowed(c,current['id'])): return error('관리자가 허용한 테스트 계정만 구매할 수 있습니다.',403)
-            receipt_choice=cash_receipts.choice(x,amount) if bank and cash_receipts_enabled() else None
-            if card:
-                existing_card=c.execute("SELECT * FROM pass_orders WHERE student_id=? AND status='card_pending' AND payment_method='card' AND duration=? AND quantity=? AND amount=?",(current['id'],n,q,amount)).fetchone()
-                if existing_card: return jsonify(id=existing_card['id'],amount=amount,status='card_pending',payment_method='card',created=existing_card['created'])
-            if bank:
-                existing_bank=c.execute("SELECT * FROM pass_orders WHERE student_id=? AND status='bank_pending'",(current['id'],)).fetchone()
-                if existing_bank:
-                    if existing_bank['bank_auto']==1 and existing_bank['amount']==amount and existing_bank['duration']==n and existing_bank['quantity']==q and bank_match_name(existing_bank['bank_depositor'])==bank_match_name(depositor):
-                        if cash_receipts_enabled() and 'cash_receipt_type' in x:
-                            c.execute("DELETE FROM bank_cash_receipts WHERE order_id=? AND status='waiting_payment'",(existing_bank['id'],))
-                            cash_receipts.remember(c,existing_bank['id'],receipt_choice)
-                            c.commit()
-                        return jsonify(id=existing_bank['id'],amount=existing_bank['amount'],status='bank_pending',bankAccount=BANK_ACCOUNT,bank_auto=existing_bank['bank_auto'],bank_depositor=existing_bank['bank_depositor'],created=existing_bank['created'])
-                    return error('입금 확인 대기 중인 주문이 있습니다. 기존 주문을 먼저 확인해 주세요.',409)
-            if bank and bank_auto_enabled():
-                # A completed, verified payment for this member does not block a
-                # new order. Unresolved/cross-member collisions still fail closed.
-                keys=bank_name_keys(depositor,os.environ.get('BANKAPI_RELAY_TOKEN','').strip())
-                for prior in c.execute("SELECT p.*,a.paid_at,a.live AS paid_live FROM pass_orders p LEFT JOIN accounting_payments a ON a.order_id=p.id WHERE p.payment_method='bank' AND p.amount=? AND (p.status='bank_pending' OR p.created>=?)",(amount,time.time()-86400)):
-                    current_match=bank_match_name(prior['bank_depositor'])==bank_match_name(depositor)
-                    history={r[0] for r in c.execute('SELECT digest FROM bankapi_prior_names WHERE order_id=?',(prior['id'],))}
-                    historical_match=bank_history_matches(history,keys)
-                    if prior['student_id']==current['id'] and prior['status']=='bank_rejected' and not prior['bank_reference'] and prior['paid_at'] is None: continue
-                    if current_match and bank_confirmed_predecessor(prior,current['id'],time.time()): continue
-                    if current_match or historical_match:
-                        return error('입금 확인이 겹칠 수 있는 다른 주문이 있습니다. 고객센터에 문의해 주세요.',409)
-            if q==1:
-                if not review_request():
-                    if not current['guest_trial'] and not current['phone_verified']: return error('체험 수강권 구매 전 휴대폰 인증을 완료해 주세요.',403)
-                    try: phone=trial_phone(current['phone'])
-                    except ValueError: return error('휴대폰 인증을 완료해 주세요.',403)
-                    owner=c.execute('SELECT student_id FROM trial_guest_phones WHERE phone=?',(phone,)).fetchone()
-                    fresh_guest=bool(GUEST_TRIAL_NO_SMS_ENABLED and current['guest_trial'] and not current['phone_verified'] and current['guest_contact_email'])
-                    if not fresh_guest and (not owner or owner['student_id']!=current['id']): return error('휴대폰 번호 연결을 확인해 주세요.',403)
-                    if fresh_guest and owner and owner['student_id']!=current['id']: return error('체험 신청 가능 여부는 고객센터에 문의해 주세요.',409)
-                    # Older members may have purchased before phone verification was introduced. Block duplicate purchases, not automatic record disclosure.
-                    for legacy in c.execute("SELECT DISTINCT s.phone FROM students s JOIN pass_orders p ON p.student_id=s.id WHERE s.id<>? AND p.status IN ('pending','bank_pending','card_pending','paid','demo','processing','review','refund_pending','refunded') AND p.amount>1",(current['id'],)):
-                        try: same=trial_phone(legacy['phone'])==phone
-                        except ValueError: same=False
-                        if same: return error('체험 신청 가능 여부는 고객센터에 문의해 주세요.',409)
-                if c.execute("SELECT 1 FROM pass_orders WHERE student_id=? AND quantity IN (4,8) AND amount>1 AND status IN ('paid','demo','processing','review','refund_pending','refunded')",(current['id'],)).fetchone(): return error('체험 수강권은 정규 수강권 구매 전 신규 수강생에게만 제공됩니다.',409)
-                if c.execute("SELECT 1 FROM bookings WHERE student_id=? AND status IN ('paid','demo') AND (pass_order IS NULL OR pass_order NOT IN (SELECT id FROM pass_orders WHERE student_id=? AND quantity=1 AND amount=24000))",(current['id'],current['id'])).fetchone(): return error('체험 수강권은 신규 수강생에게만 제공됩니다.',409)
-                existing=c.execute("SELECT * FROM pass_orders WHERE student_id=? AND quantity=1 AND amount=24000 AND status IN ('pending','bank_pending','card_pending','processing','review','paid','demo','refund_pending','refunded')",(account['id'],)).fetchone()
-                if existing:
-                    c.rollback()
-                    if not bank and not card and existing['status']=='pending': return jsonify(id=existing['id'],amount=existing['amount'],status='pending',customerKey=existing['customerKey'])
-                    return error('이미 체험 수강권을 구매했거나 확인 중입니다. 정규 수강권을 선택해 주세요.',409)
-            created=now().timestamp()
-            display_number=new_order_display_number(c,current['english_first_name'],current['english_last_name'],created)
-            c.execute('INSERT INTO pass_orders(id,student_id,duration,quantity,remaining,amount,status,customerKey,paymentKey,created,display_number) VALUES(?,?,?,?,?,?,?,?,?,?,?)',(ident,account['id'],n,q,0,amount,status,cust,None,created,display_number))
-            if bank:
-                c.execute("UPDATE pass_orders SET payment_method='bank',bank_depositor=?,bank_auto=? WHERE id=?",(depositor,1,ident))
-                cash_receipts.remember(c,ident,receipt_choice)
-            if card: c.execute("UPDATE pass_orders SET payment_method='card' WHERE id=?",(ident,))
-            c.execute('INSERT INTO purchase_consents VALUES(?,?,?)',(ident,POLICY_VERSION,time.time()));c.commit()
-        return jsonify(id=ident,amount=amount,status=status,customerKey=cust,payment_method=method,created=created,**({'bankAccount':BANK_ACCOUNT,'bank_auto':1,'bank_depositor':depositor} if bank else {}))
-    except (ValueError,TypeError) as e: return error(str(e))
+            return place_order(c, account, x, method, n, q, test_pass, depositor)
+    except (ValueError,TypeError) as e:
+        return error(str(e))
 
 def checked_lesson_mode(value):
     if value not in ('in_person','online'): raise ValueError('수업 방식을 선택해 주세요.')
@@ -3028,6 +3070,105 @@ def pass_has_active_booking(c,order):
     return False
 
 # Authenticated bank relay. Preview never issues passes; reconciliation requires explicit opt-in.
+def deposit_digest(value):
+    if not isinstance(value, str) or not re.fullmatch(r'[0-9a-f]{64}', value):
+        raise ValueError()
+    return value
+
+
+def parse_deposits(entries, current):
+    if not isinstance(entries, list) or len(entries) > 1000:
+        raise ValueError()
+    deposits = []
+    seen = set()
+    for item in entries:
+        if not isinstance(item, dict):
+            raise ValueError()
+        ref = deposit_digest(item.get('reference'))
+        if ref in seen:
+            raise ValueError()
+        seen.add(ref)
+        name = deposit_digest(item.get('name_digest'))
+        ci = item.get('name_digest_ci')
+        amount, stamp = item.get('amount'), item.get('timestamp')
+        if type(amount) is not int or amount <= 0 or type(stamp) is not int or not current-8*86400 <= stamp <= current+5:
+            raise ValueError()
+        deposits.append((ref, name, amount, stamp, 'ci:' + deposit_digest(ci) if ci is not None else None))
+    return deposits
+
+
+def bank_candidates(orders, txs, token, used, prior_names):
+    deposits = defaultdict(list)
+    for tx in txs:
+        if tx[0] not in used:
+            deposits[tx[2]].append(tx)
+    by_order=defaultdict(list); by_tx=defaultdict(set)
+    eligible=defaultdict(list); matching_keys=defaultdict(list); key_cache={}
+    for row in orders:
+        display=bank_display_name(row['bank_depositor'])
+        if not display: continue
+        relevant=[t for t in deposits.get(row['amount'], ()) if row['created']<t[3]<=row['created']+86400]
+        if not relevant: continue
+        if display not in key_cache: key_cache[display]=bank_name_keys(display,token)
+        keys=key_cache[display]
+        for ref, digest, _, stamp, ci in relevant:
+            eligible[ref].append((row, keys))
+            if digest in keys[1] or (ci is not None and hmac.compare_digest(ci, keys[0])):
+                by_order[row['id']].append((ref, stamp))
+                by_tx[ref].add(row['id'])
+                matching_keys[ref].append((row['id'], keys))
+            elif digest in prior_names[row['id']] or ci in prior_names[row['id']]:
+                by_tx[ref].add(row['id'])
+    return unambiguous_deposits(orders, matching_keys, eligible, prior_names, by_tx, by_order)
+
+def unambiguous_deposits(orders, matching_keys, eligible, prior_names, by_tx, by_order):
+    # In the legacy relay mode a case variant can match a different order's
+    # old digest or a long name not directly matched above. Reserve both.
+    for ref,matches in matching_keys.items():
+        for owner,keys in matches:
+            for other,other_keys in eligible[ref]:
+                oid=other['id']
+                if oid!=owner and (keys[0]==other_keys[0] or bank_history_matches(prior_names[oid],keys)):
+                    by_tx[ref].add(oid)
+    orders_by_id = {row['id']:row for row in orders}
+    for row in orders:
+        refs = by_order[row['id']]
+        if row['status'] != 'bank_pending' or len(refs) != 1:
+            continue
+        ref, stamp = refs[0]
+        if not competing_deposit(row, ref, by_tx[ref], orders_by_id, by_order):
+            yield row, ref, stamp
+
+def competing_deposit(row, ref, candidates, orders_by_id, by_order):
+    # Ignore a confirmed earlier order only for the same student's later
+    # order, and only if it matched the old order's actual remitter.
+    # Historical names and other students' orders still reserve ambiguity.
+    return any( oid!=row['id'] and not (
+        bank_confirmed_predecessor(orders_by_id[oid],row['student_id'],row['created'])
+        and any(old_ref==ref for old_ref,_ in by_order[oid])) for oid in candidates)
+
+def reconcile_deposits(c, current, txs, token, op):
+    # Include all bank orders in the time window, including manual/paid/rejected,
+    # so a deposit plausibly belonging to another order is never reassigned.
+    orders=c.execute("SELECT p.id,p.student_id,p.duration,p.quantity,p.amount,p.created,p.bank_depositor,p.bank_auto,p.status,p.bank_reference,a.paid_at,a.live AS paid_live FROM pass_orders p LEFT JOIN accounting_payments a ON a.order_id=p.id WHERE p.payment_method='bank' AND p.created>=?",(current-9*86400,)).fetchall()
+    used={r[0].removeprefix('bankapi:') for r in c.execute("SELECT bank_reference FROM pass_orders WHERE bank_reference IS NOT NULL")}
+    prior_names=defaultdict(set)
+    for prior in c.execute('SELECT n.order_id,n.digest FROM bankapi_prior_names n JOIN pass_orders p ON p.id=n.order_id WHERE p.created>=?',(current-9*86400,)):
+        prior_names[prior['order_id']].add(prior['digest'])
+    candidates = issued = 0
+    for row, ref, stamp in bank_candidates(orders, txs, token, used, prior_names):
+        candidates += 1
+        if op != 'reconcile' or row['bank_auto'] != 1 or ref in used:
+            continue
+        expiry,weeks=issued_pass_validity(row['duration'],row['amount'],row['quantity'],current)
+        changed=c.execute("UPDATE pass_orders SET status='paid',remaining=quantity,expires_at=?,validity_weeks=?,bank_reference=? WHERE id=? AND status='bank_pending' AND bank_auto=1",(expiry,weeks,'bankapi:'+ref,row['id']))
+        if changed.rowcount!=1: continue
+        c.execute("INSERT INTO accounting_payments(order_id,paid_at,method,live) VALUES(?,?,?,1)",(row['id'],stamp,'Bank transfer'))
+        queue_content_notification(c,'payment_notice',row['id'],owner=row['student_id'])
+        cash_receipts.queue(c,row['id'])
+        used.add(ref); issued+=1
+    return candidates, issued
+
 @app.post('/api/internal/bankapi/preview')
 def bankapi_preview():
     token=os.environ.get('BANKAPI_RELAY_TOKEN','').strip()
@@ -3042,82 +3183,13 @@ def bankapi_preview():
             return jsonify(ok=True,mode='read_only',issued=0,automatic_enabled=bank_auto_enabled())
         if op not in ('preview','reconcile'): raise ValueError()
         if op=='reconcile' and not bank_auto_enabled(): return error('Automatic issuance disabled.',409)
-        entries=x.get('deposits')
-        if not isinstance(entries,list) or len(entries)>1000: raise ValueError()
-        current=time.time()
-        txs=[]
-        for item in entries:
-            if not isinstance(item,dict): raise ValueError()
-            ref=item.get('reference'); name=item.get('name_digest'); amount=item.get('amount'); stamp=item.get('timestamp')
-            ci=item.get('name_digest_ci')
-            if ci is not None and (not isinstance(ci,str) or not re.fullmatch(r'[0-9a-f]{64}',ci)): raise ValueError()
-            if not isinstance(ref,str) or not re.fullmatch(r'[0-9a-f]{64}',ref): raise ValueError()
-            if not isinstance(name,str) or not re.fullmatch(r'[0-9a-f]{64}',name): raise ValueError()
-            if type(amount) is not int or amount<=0 or type(stamp) is not int or stamp>current+5 or stamp<current-8*86400: raise ValueError()
-            txs.append((ref,name,amount,stamp,'ci:'+ci if ci is not None else None))
-        if len({t[0] for t in txs})!=len(txs): raise ValueError()
+        current = time.time()
+        txs = parse_deposits(x.get('deposits'), current)
     except (ValueError,TypeError):
         return error('Invalid batch.',400)
-    issued=0
     with db(DB) as c:
         c.execute('BEGIN IMMEDIATE')
-        # Include all bank orders in the time window, including manual/paid/rejected,
-        # so a deposit plausibly belonging to another order is never reassigned.
-        orders=c.execute("SELECT p.id,p.student_id,p.duration,p.quantity,p.amount,p.created,p.bank_depositor,p.bank_auto,p.status,p.bank_reference,a.paid_at,a.live AS paid_live FROM pass_orders p LEFT JOIN accounting_payments a ON a.order_id=p.id WHERE p.payment_method='bank' AND p.created>=?",(current-9*86400,)).fetchall()
-        used={r[0].removeprefix('bankapi:') for r in c.execute("SELECT bank_reference FROM pass_orders WHERE bank_reference IS NOT NULL")}
-        prior_names=defaultdict(set)
-        for prior in c.execute('SELECT n.order_id,n.digest FROM bankapi_prior_names n JOIN pass_orders p ON p.id=n.order_id WHERE p.created>=?',(current-9*86400,)):
-            prior_names[prior['order_id']].add(prior['digest'])
-        by_order=defaultdict(list); by_tx=defaultdict(set)
-        eligible=defaultdict(list); matching_keys=defaultdict(list); key_cache={}
-        for row in orders:
-            display=bank_display_name(row['bank_depositor'])
-            if not display: continue
-            relevant=[t for t in txs if t[0] not in used and t[2]==row['amount'] and row['created']<t[3]<=row['created']+86400]
-            if not relevant: continue
-            if display not in key_cache: key_cache[display]=bank_name_keys(display,token)
-            keys=key_cache[display]
-            canonical,legacy,_=keys
-            for ref,nd,amount,stamp,ci in relevant:
-                eligible[ref].append((row,keys))
-                if nd in legacy or (ci is not None and hmac.compare_digest(ci,canonical)):
-                    by_order[row['id']].append((ref,stamp)); by_tx[ref].add(row['id'])
-                    matching_keys[ref].append((row['id'],keys))
-                elif nd in prior_names[row['id']] or (ci is not None and ci in prior_names[row['id']]):
-                    # Earlier names reserve ambiguity, but never authorize payment.
-                    by_tx[ref].add(row['id'])
-        # In the legacy relay mode a case variant can match a different order's
-        # old digest or a long name not directly matched above. Reserve both.
-        for ref,matches in matching_keys.items():
-            for owner,keys in matches:
-                for other,other_keys in eligible[ref]:
-                    oid=other['id']
-                    if oid!=owner and (keys[0]==other_keys[0] or bank_history_matches(prior_names[oid],keys)):
-                        by_tx[ref].add(oid)
-        candidates=0
-        orders_by_id={row['id']:row for row in orders}
-        for row in orders:
-            refs=by_order[row['id']]
-            if row['status']!='bank_pending' or len(refs)!=1: continue
-            ref=refs[0][0]
-            # Ignore a confirmed earlier order only for the same student's later
-            # order, and only if it matched the old order's actual remitter.
-            # Historical names and other students' orders still reserve ambiguity.
-            competing=[oid for oid in by_tx[ref] if oid!=row['id'] and not (
-                bank_confirmed_predecessor(orders_by_id[oid],row['student_id'],row['created'])
-                and any(old_ref==ref for old_ref,_ in by_order[oid]))]
-            if competing: continue
-            candidates+=1
-            if op!='reconcile' or row['bank_auto']!=1: continue
-            ref,stamp=refs[0]
-            if ref in used: continue
-            expiry,weeks=issued_pass_validity(row['duration'],row['amount'],row['quantity'],current)
-            changed=c.execute("UPDATE pass_orders SET status='paid',remaining=quantity,expires_at=?,validity_weeks=?,bank_reference=? WHERE id=? AND status='bank_pending' AND bank_auto=1",(expiry,weeks,'bankapi:'+ref,row['id']))
-            if changed.rowcount!=1: continue
-            c.execute("INSERT INTO accounting_payments(order_id,paid_at,method,live) VALUES(?,?,?,1)",(row['id'],stamp,'Bank transfer'))
-            queue_content_notification(c,'payment_notice',row['id'],owner=row['student_id'])
-            cash_receipts.queue(c,row['id'])
-            used.add(ref); issued+=1
+        candidates, issued = reconcile_deposits(c, current, txs, token, op)
         mode='automatic' if op=='reconcile' else 'read_only'
         c.execute("INSERT INTO bankapi_sync_state(id,checked,mode,received,candidates,issued) VALUES(1,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET checked=excluded.checked,mode=excluded.mode,received=excluded.received,candidates=excluded.candidates,issued=excluded.issued",(current,mode,len(txs),candidates,issued))
         c.commit()
