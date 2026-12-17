@@ -1212,6 +1212,35 @@ class LaunchReadiness(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.studio.teacher_reader_document(b'x'*(2*1024*1024+1),'.txt')
 
+    def test_word_preview_and_reader_share_paragraph_semantics(self):
+        import base64
+        from io import BytesIO
+        from zipfile import ZipFile
+
+        output = BytesIO()
+        with ZipFile(output,'w') as archive:
+            archive.writestr('word/document.xml', """<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+              <w:body><w:p><w:pPr><w:pStyle w:val="Title"/></w:pPr><w:r><w:t>My</w:t><w:tab/><w:t>lesson</w:t></w:r></w:p>
+              <w:tbl><w:tr><w:tc><w:p><w:r><w:t>A</w:t><w:br/><w:t>B</w:t></w:r></w:p></w:tc></w:tr></w:tbl>
+              </w:body></w:document>""")
+        raw = output.getvalue()
+        material = 'shared-word-reader-fixture'
+        attachment = dict(name='fixture.docx',data=base64.b64encode(raw).decode())
+        try:
+            with self.studio.db() as db:
+                self.studio.studio_save(db,'lesson_material','student_a',dict(attachment=attachment),material)
+            url = '/api/studio/materials/'+material+'/docx-preview'
+            result = self.member().get(url)
+            self.assertEqual(result.status_code,200)
+            self.assertEqual(result.json['blocks'], [dict(kind='paragraph',style='Title',text='My\tlesson'),
+                                                     dict(kind='table',rows=[['A\nB']])])
+            self.assertEqual(self.member('student_b').get(url).status_code,404)
+            pages = self.studio.teacher_reader_document(raw,'.docx')
+            self.assertEqual(pages[0]['text'],'My\tlesson\n\nA\nB')
+        finally:
+            with self.studio.db() as db:
+                db.execute("DELETE FROM studio_items WHERE id=? AND owner='student_a'",(material,))
+
     def test_teacher_reader_scanned_pdf_keeps_page_positions(self):
         import io
         from PIL import Image

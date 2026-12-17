@@ -25,6 +25,7 @@ import studio_cash_receipts as cash_receipts
 from studio_security import password_hash, valid_password, password_matches, validate_username, new_password_error, validate_english_name, english_display_name, validate_middle_initial
 from studio_markup import RichCleaner, clean_rich
 from studio_learning_rules import GARDEN_LEVELS, GARDEN_GATES, garden_growth_state, tts_word_positions
+from studio_docx import preview_blocks
 from studio_documents import (PDF_RENDER_LOCK, teacher_reader_document, reader_library_init, reader_library_prune, reader_library_limit, reader_library_store, reader_library_list, reader_library_policy, reader_library_expiring, reader_library_has_capacity, READER_FILE_MAX, READER_WARNING_SECONDS)
 from studio_speech_cache import SpeechCache, SpeechCacheBusy, compress_speech
 from studio_ai_budget import learning_intro_active, INTRO_END, warn_tts_budget
@@ -2656,7 +2657,7 @@ def student_calendar_feed(token):
         if not owner: abort(404)
         rows=c.execute("""SELECT b.id,b.date,b.start,b.end,b.status,b.created, COALESCE(e.revision,0) AS revision, COALESCE(e.modified,b.created,0) AS modified
           FROM bookings b LEFT JOIN (SELECT booking_id,COUNT(*) AS revision,MAX(created) AS modified FROM booking_events WHERE student_id=? GROUP BY booking_id) e ON e.booking_id=b.id
-          WHERE b.student_id=? AND b.status IN ('paid','demo','cancelled','no_show') AND b.date>=? ORDER BY b.date,b.start,b.id""",(owner['owner'],owner['owner'],(now().date()-timedelta(days=30)).isoformat())).fetchall()
+          WHERE b.student_id=? AND b.status IN ('paid','demo','cancelled','no_show') AND b.date>=? ORDER BY b.date,b.start,b.id""",(owner['owner'],owner['owner'],(now().date()-timedelta(days=30)).isoformat()))
         # HEAD checks are not evidence of a calendar actually fetching the feed.
         if request.method=='GET': c.execute('UPDATE student_calendar_subscriptions SET last_fetched=? WHERE nonce=?',(time.time(),nonce))
         response=Response(render_calendar_feed(rows),content_type='text/calendar; charset=utf-8')
@@ -4734,41 +4735,12 @@ def material_docx_preview(material_id):
         attachment=json.loads(row['payload']).get('attachment') or {}
         if not str(attachment.get('name','')).lower().endswith('.docx'): return error('Word document not found.',404)
         try:
-            from zipfile import ZipFile
-            raw=base64.b64decode(attachment['data'],validate=True)
-            if len(raw)>2*1024*1024: raise ValueError('Too large')
-            with ZipFile(BytesIO(raw)) as z:
-                info=z.getinfo('word/document.xml')
-                if info.file_size>5*1024*1024: raise ValueError('Too large')
-                with z.open(info) as f: xml=f.read(5*1024*1024+1)
-            if len(xml)>5*1024*1024 or b'<!DOCTYPE' in xml.upper() or b'<!ENTITY' in xml.upper(): raise ValueError('Unsupported XML')
-            root=ET.fromstring(xml); ns={'w':'http://schemas.openxmlformats.org/wordprocessingml/2006/main'}
-            w='{'+ns['w']+'}'
-            blocks=[]; length=0
-            def paragraph(p):
-                nonlocal length
-                parts=[]
-                for n in p.iter():
-                    if n.tag==w+'t': parts.append(n.text or '')
-                    elif n.tag==w+'tab': parts.append('\t')
-                    elif n.tag in (w+'br',w+'cr'): parts.append('\n')
-                text=''.join(parts); length+=len(text)
-                if length>95000: raise ValueError('Document too long')
-                style=p.find('w:pPr/w:pStyle',ns)
-                return {'text':text,'style':style.get(w+'val','') if style is not None else ''}
-            body_node=root.find('w:body',ns)
-            if body_node is None: raise ValueError('Missing body')
-            for node in body_node:
-                if node.tag==w+'p': blocks.append(dict(paragraph(node),kind='paragraph'))
-                elif node.tag==w+'tbl':
-                    rows=[]
-                    for tr in node.findall('w:tr',ns):
-                        rows.append(['\n'.join(paragraph(p)['text'] for p in tc.findall('.//w:p',ns)) for tc in tr.findall('w:tc',ns)])
-                    blocks.append(dict(kind='table',rows=rows))
-                if len(blocks)>3000: raise ValueError('Too many blocks')
-            response=jsonify(blocks=blocks);response.headers['Cache-Control']='private, no-store';return response
-        except (ValueError,KeyError,ET.ParseError,RuntimeError,OSError):
-            return error('Word 문서를 미리 볼 수 없습니다. 원본을 다운로드해 주세요.',422)
+            raw = base64.b64decode(attachment['data'], validate=True)
+            if len(raw) > READER_FILE_MAX:
+                raise ValueError('Too large')
+            response = jsonify(blocks=preview_blocks(raw))
+            response.headers['Cache-Control'] = 'private, no-store'
+            return response
         except Exception:
             return error('Word 문서를 미리 볼 수 없습니다. 원본을 다운로드해 주세요.',422)
 

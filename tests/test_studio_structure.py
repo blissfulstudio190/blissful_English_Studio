@@ -8,6 +8,24 @@ from studio_markup import clean_rich
 from studio_documents import teacher_reader_document
 
 class StudioStructure(unittest.TestCase):
+    def test_rich_formatting_keeps_styles_and_bounds_image_decoding(self):
+        import base64
+        from io import BytesIO
+        from unittest.mock import patch
+        from PIL import Image
+        from studio_markup import valid_image
+
+        output = BytesIO()
+        with Image.new('RGB',(1,1),'white') as pixel:
+            pixel.save(output,format='PNG')
+        image = '<img src="data:image/png;base64,'+base64.b64encode(output.getvalue()).decode()+'">'
+        font = '<font face="Georgia" size="3" color="#abc" style="font-style:italic;margin:8px">A</font>'
+        with patch('studio_markup.valid_image', wraps=valid_image) as verify:
+            html = clean_rich(font + image * 16)
+        self.assertEqual(verify.call_count,6)
+        self.assertEqual(html.count('<img '),6)
+        self.assertTrue(html.startswith('<font face="Georgia" size="3" color="#abc" style="font-style:italic">A</font>'))
+
     def test_korean_notification_settings_keep_all_preference_keys(self):
         from collections import Counter
         from studio_notification_state import TEACHER_NOTICE_LABELS, NEW_NOTIFICATION_KINDS
