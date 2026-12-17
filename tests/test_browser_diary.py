@@ -126,17 +126,28 @@ class BrowserDiary(unittest.TestCase):
         function fillStudyVoices(select){select.replaceChildren(new Option('Google US English','device:google'))}
         function speechWordMode(panel){const el=make('input');el.type='checkbox';panel.append(el);return el}
         const calls=[],heard=[];let tracks=0;
-        let annotationFixture=[];
+        let annotationFixture=[],readerOptions=null;
+        const pdfPages=[{page:1,text:'Alpha Beta Gamma.',source:'embedded'},{page:2,text:'First sentence.\\n1. Second item.',source:'embedded'},{page:3,text:'Last page.',source:'embedded'}];
+        function pdfLayout(n){
+          const canvas=document.createElement('canvas');canvas.width=600;canvas.height=800;
+          const ctx=canvas.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,600,800);ctx.fillStyle='black';ctx.font='20px Arial';
+          const words=[];for(const [row,line] of pdfPages[n-1].text.split('\\n').entries()){let x=60;for(const text of line.split(' ')){const w=ctx.measureText(text).width,y=180+row*32;ctx.fillText(text,x,y);words.push({text,x:x/600,y:(y-20)/800,w:w/600,h:24/800});x+=w+24}}
+          return {width:600,height:800,image:canvas.toDataURL('image/jpeg').split(',')[1],words};
+        }
         async function api(path,data){
+          if((path==='admin/reader/document'||path==='student/reader/document')&&data.name.endsWith('.pdf')){annotationFixture=[];return {id:'pdf-fixture',name:data.name,pages:pdfPages,position_page:0,position_offset:0,annotations:[]}};
+          if(path.startsWith('reader/library/pdf-fixture/layout'))return pdfLayout(Number(path.split('=').at(-1)));
           if(path==='admin/reader/document'||path==='student/reader/document')return {id:'doc-fixture',name:'Fixture.docx',pages:[{page:1,text:'Alpha Beta Gamma.',source:'embedded'}],position_page:0,position_offset:0,annotations:[]};
           if(path.startsWith('reader/library/doc-fixture/layout'))return {blocks:[{kind:'paragraph',text:'Alpha Beta Gamma.'}]};
-          if(path==='reader/library'&&data?.action==='annotate'){annotationFixture.push({...data,id:String(annotationFixture.length+1),quote:'Alpha Beta Gamma.'.slice(data.start,data.end)});return {annotations:annotationFixture}}
+          if(path==='reader/library'&&data?.action==='annotate'){const existing=annotationFixture.find(a=>a.page===data.page&&a.start===data.start&&a.end===data.end);if(existing&&!('note' in data))existing.color=data.color;else annotationFixture.push({...data,id:String(annotationFixture.length+1),quote:(data.id==='pdf-fixture'?pdfPages[data.page-1].text:'Alpha Beta Gamma.').slice(data.start,data.end)});return {annotations:annotationFixture}}
+          if(path==='reader/library'&&data?.action==='annotate_ranges'){for(const span of data.ranges)await api(path,{...span,id:data.id,action:'annotate',color:data.color});return {annotations:annotationFixture}}
+          if(path==='reader/library'&&data?.action==='edit_annotation'){Object.assign(annotationFixture.find(a=>a.id===data.annotation_id),{note:data.note,note_color:data.note_color});return {annotations:annotationFixture}}
           throw Error('Unexpected real API: '+path)
         }
         async function learningApi(path,data){calls.push({path,data});if(path!=='pronunciation')throw Error('Unexpected provider');return data?{metrics:{accuracy:90},tips:[]}:{enabled:true}}
         const confirmPronunciationTransfer=async()=>true,recordingWav=async()=> 'fake-wav';
         const gardenCredit=()=>{},renderPronunciationFeedback=(el)=>el.textContent='피드백 완료';
-        function createSelectableSpeech(opts){let state='idle';return {
+        function createSelectableSpeech(opts){if(opts.prefetchAzure)readerOptions=opts;let state='idle';return {
             start(t){heard.push(t);state='playing';opts.onState(state);opts.onWord?.(0);return Promise.resolve()},
             stop(){state='idle';opts.onState(state);opts.onWord?.(null)},
             pause(){state='paused';opts.onState(state)},resume(){state='playing';opts.onState(state)},
@@ -243,13 +254,100 @@ class BrowserDiary(unittest.TestCase):
                     expect(page.locator('#readerSelectionNote')).to_be_enabled()
                     original.click()
                     self.assertEqual(page.evaluate('heard.at(-1)'),'Beta Gamma.')
+                    page.locator('#readerHighlightColor').select_option('green')
                     page.locator('#readerSelectionHighlight').click()
                     expect(original).to_have_class(re.compile('reader-original-mark'))
                     self.assertEqual(page.evaluate('annotationFixture.at(-1).start'),6)
                     page.locator('#readerSelectionNote').click()
                     page.get_by_role('textbox',name='개인 메모').fill('Private note')
+                    page.get_by_role('combobox',name='메모 글자색').select_option('purple')
+                    expect(page.get_by_role('textbox',name='개인 메모')).to_have_attribute('data-note-color','purple')
                     page.get_by_role('button',name='저장',exact=True).click()
                     page.wait_for_function("annotationFixture.some(a=>a.note==='Private note')")
+                    self.assertEqual(page.evaluate('annotationFixture[0].color'),'green')
+                    marker=page.locator('#readerPdfImages .reader-note-marker').first
+                    expect(marker).to_be_visible()
+                    marker.hover()
+                    expect(page.locator('.reader-note-popover')).to_contain_text('Private note')
+                    expect(page.locator('.reader-note-popover .reader-note-text')).to_have_attribute('data-note-color','purple')
+                    count=page.evaluate('heard.length')
+                    marker.click()
+                    expect(page.get_by_role('textbox',name='개인 메모')).to_have_value('Private note')
+                    self.assertEqual(page.evaluate('heard.length'),count)
+                    page.get_by_role('button',name='닫기',exact=True).click()
+                    expect(page.locator('#readerAnnotations')).to_be_hidden()
+                    page.locator('#readerSavedAnnotations').click()
+                    expect(page.locator('#readerAnnotations')).to_be_visible()
+                    expect(page.locator('#readerAnnotationList')).to_contain_text('Private note')
+                    page.locator('#readerSavedAnnotations').click()
+                    expect(page.locator('#readerAnnotations')).to_be_hidden()
+                    # PDF original: real image geometry and a stale selection must
+                    # not require an extra click, nor lose the intended offset.
+                    page.locator('#readerUpload').set_input_files({'name':'Fixture.pdf','mimeType':'application/pdf','buffer':b'%PDF-synthetic'})
+                    beta=page.locator('#readerPdfImages [data-page="1"] .reader-pdf-word').filter(has_text='Beta')
+                    expect(beta).to_be_visible()
+                    page.evaluate("""()=>{const words=document.querySelectorAll('#readerPdfImages [data-page="1"] .reader-pdf-word'),r=document.createRange();r.setStart(words[0].firstChild,0);r.setEnd(words[2].firstChild,3);getSelection().removeAllRanges();getSelection().addRange(r)}""")
+                    before_count=page.evaluate('heard.length')
+                    beta.click()
+                    self.assertEqual(page.evaluate('heard.length'),before_count+1)
+                    self.assertEqual(page.evaluate('heard.at(-1)'),'Beta Gamma.')
+                    alpha=page.locator('#readerPdfImages [data-page="1"] .reader-pdf-word').filter(has_text='Alpha')
+                    a,b=alpha.bounding_box(),beta.bounding_box()
+                    page.mouse.move(a['x']+2,a['y']+a['height']/2)
+                    page.mouse.down()
+                    page.mouse.move(b['x']+b['width']-1,b['y']+b['height']/2,steps=8)
+                    page.mouse.up()
+                    self.assertEqual(page.evaluate('heard.length'),before_count+1)
+                    # Select a whole line and save a single continuous colored PDF band.
+                    page.evaluate("""()=>{const words=document.querySelectorAll('#readerPdfImages [data-page="1"] .reader-pdf-word'),r=document.createRange();r.setStart(words[0].firstChild,0);r.setEnd(words[2].firstChild,words[2].textContent.length);getSelection().removeAllRanges();getSelection().addRange(r)}""")
+                    page.locator('#readerPdfImages [data-page="1"]').evaluate("el=>{el.dispatchEvent(new PointerEvent('pointerdown',{pointerId:1,isPrimary:true,button:0,bubbles:true,clientX:0,clientY:0}));el.dispatchEvent(new PointerEvent('pointerup',{pointerId:1,isPrimary:true,button:0,bubbles:true,clientX:20,clientY:20}))}")
+                    page.locator('#readerHighlightColor').select_option('pink')
+                    page.locator('#readerSelectionHighlight').click()
+                    band=page.locator('#readerPdfImages [data-page="1"] .reader-pdf-mark-band')
+                    expect(band).to_have_count(1)
+                    expect(band).to_have_attribute('data-color','pink')
+                    self.assertGreater(band.bounding_box()['width'],beta.bounding_box()['width']*2)
+                    beta.click()
+                    page.evaluate("readerOptions.onState('idle');readerOptions.onComplete()")
+                    expect(page.locator('#readerPageText')).to_have_text('2 / 3')
+                    expect(page.locator('#readerProgressText')).to_have_text('33%')
+                    self.assertEqual(page.evaluate('heard.at(-1)'),'First sentence.\n1. Second item.')
+                    page.locator('#readerTransport button').nth(3).click()
+                    second=page.locator('#readerPdfImages [data-page="2"]')
+                    expect(second.locator('.reader-pdf-word').first).to_be_visible()
+                    second.evaluate("""el=>{const words=el.querySelectorAll('.reader-pdf-word'),r=document.createRange();r.setStart(words[0].firstChild,0);r.setEnd(words[words.length-1].firstChild,words[words.length-1].textContent.length);getSelection().removeAllRanges();getSelection().addRange(r);el.dispatchEvent(new PointerEvent('pointerdown',{pointerId:1,isPrimary:true,button:0,bubbles:true}));el.dispatchEvent(new PointerEvent('pointerup',{pointerId:1,isPrimary:true,button:0,bubbles:true,clientX:20}))}""")
+                    page.locator('#readerHighlightColor').select_option('blue')
+                    page.locator('#readerSelectionHighlight').click()
+                    expect(second.locator('.reader-pdf-mark-band[data-color="blue"]')).to_have_count(2)
+                    page.locator('#readerPdfImages').evaluate("""el=>{const a=el.querySelectorAll('[data-page="1"] .reader-pdf-word'),b=el.querySelectorAll('[data-page="2"] .reader-pdf-word'),r=document.createRange();r.setStart(a[a.length-1].firstChild,0);r.setEnd(b[0].firstChild,b[0].textContent.length);getSelection().removeAllRanges();getSelection().addRange(r);el.dispatchEvent(new PointerEvent('pointerdown',{pointerId:1,isPrimary:true,button:0,bubbles:true}));el.dispatchEvent(new PointerEvent('pointerup',{pointerId:1,isPrimary:true,button:0,bubbles:true,clientX:20}))}""")
+                    page.locator('#readerHighlightColor').select_option('green')
+                    page.locator('#readerSelectionHighlight').click()
+                    page.wait_for_function("annotationFixture.some(a=>a.page===1&&a.color==='green')&&annotationFixture.some(a=>a.page===2&&a.color==='green')")
+                    # Whole-document seeking should change physical page, not
+                    # the position in page two alone.
+                    page.locator('#readerProgress').evaluate("el=>{el.value=667;el.dispatchEvent(new Event('input'));el.dispatchEvent(new Event('change'))}")
+                    expect(page.locator('#readerPageText')).to_have_text('3 / 3')
+                    expect(page.locator('#readerProgressText')).to_have_text('67%')
+                    page.locator('#readerPages button').first.click()
+                    expect(beta).to_be_visible()
+                    page.get_by_role('button',name='Focus mode').click()
+                    sheet=page.locator('#readerPdfImages [data-page="1"]')
+                    fit_width=sheet.bounding_box()['width']
+                    page.locator('#readerZoomIn').click()
+                    expect(page.locator('#readerZoomFit')).to_have_text('125%')
+                    self.assertGreater(sheet.bounding_box()['width'],fit_width*1.2)
+                    self.assertTrue(page.locator('#readerPdfPane').evaluate('el=>el.scrollWidth>el.clientWidth'))
+                    page.locator('#readerZoomFit').click()
+                    page.locator('#readerZoomOut').click()
+                    self.assertLess(sheet.bounding_box()['width'],fit_width*.8)
+                    page.locator('#readerZoomFit').click()
+                    expect(beta).to_be_visible()
+                    beta.click()
+                    self.assertEqual(page.evaluate('heard.at(-1)'),'Beta Gamma.')
+                    for test_width in [320,390,768,1024,1440]:
+                        page.set_viewport_size({'width':test_width,'height':820})
+                        self.assertTrue(page.locator('.reader-paper-tools').evaluate('el=>el.scrollWidth<=el.clientWidth+1'),test_width)
+                        self.assertTrue(page.evaluate('document.documentElement.scrollWidth<=innerWidth+1'),test_width)
                     page.close()
             finally:
                 browser.close()
@@ -412,6 +510,7 @@ class BrowserDiary(unittest.TestCase):
                     const make=(tag,cls='',txt='')=>{const e=document.createElement(tag);e.className=cls;e.textContent=txt;return e};
                     const button=(t,c,fn)=>{const e=make('button',c,t);e.onclick=fn;return e};
                     const qaIdentity=()=> 'teacher'; const qaTimestamp=()=> 'Now';
+                    let currentStudioView='adminMaterialsPage', importedName=''; const view=id=>{currentStudioView=id};window.teacherReader={importFile:async f=>{importedName=f.name}};
                     let materialPageOwner='student-a',materialPageSelected='material-a',materialEditing=false,materialPageNotes=[];
                     const disposeInlineStudy=()=>{}; const renderRich=(e,t)=>{e.textContent=t||''};
                     const attachButton=()=>make('button','secondary','Download');
@@ -419,10 +518,14 @@ class BrowserDiary(unittest.TestCase):
                     const openReadAloud=(title,text,parent)=>parent.append(make('div','read-inline','Reader: '+text));
                     const openPractice=(title,text,ex,paragraph,shadow,parent)=>{if(shadow)parent.append(make('div','shadow-inline','Shadowing: '+text))};
                     const api=async(path,payload)=>({pages:[{page:1,text:'Practice this transcript.',source:'text'}]});""")
+                    reader=(ROOT/'frontend/js/learning-tools.js').read_text(encoding='utf-8')
+                    page.add_script_tag(content=reader[reader.index('function materialReaderButton('):reader.index('function showStudentMaterial(')])
                     page.add_script_tag(content=helpers)
                     page.evaluate("""showTeacherMaterial({id:'material-a',title:'Transcript',text:'',attachment:{name:'sample.txt',data:'dGVzdA=='}})""")
                     expect(page.get_by_text('Reader: Practice this transcript.')).to_be_visible()
                     expect(page.get_by_text('Shadowing: Practice this transcript.')).to_be_visible()
+                    page.get_by_role('button',name='Open in Reader').click()
+                    self.assertEqual(page.evaluate('importedName'),'sample.txt')
                     expect(page.locator('#materialNoteForm')).to_be_hidden()
                     sidebar = page.locator('.teacher-list-pane').bounding_box()
                     detail = page.locator('.teacher-detail-pane').bounding_box()
@@ -539,7 +642,7 @@ class BrowserDiary(unittest.TestCase):
                     page.add_script_tag(content=(ROOT/'frontend/js/student-diary.js').read_text())
                     nav=page.locator('#sevenBeatitudes .blessing-community-navigation')
                     expect(nav).to_be_hidden()
-                    page.evaluate("window.sevenBeatitudes.setLearningContext(true)")
+                    page.evaluate("window.studioSevenBeatitudes.setLearningContext(true)")
                     expect(nav).to_be_visible()
                     expect(nav.locator('.blessing-subnav > button')).to_have_count(3)
                     expect(nav.get_by_role('button',name='7 Days of Beatitudes 공개 게시판')).to_have_attribute('aria-current','page')
@@ -547,7 +650,7 @@ class BrowserDiary(unittest.TestCase):
                     self.assertEqual(page.evaluate("window.blessingRoutes.at(-1)"),{'id':'studentJournalPage','options':{'journalPane':'archive'}})
                     nav.get_by_role('button',name='My Journal',exact=True).click()
                     self.assertEqual(page.evaluate("window.blessingRoutes.at(-1)"),{'id':'studentJournalPage','options':{'journalPane':'diary'}})
-                    page.evaluate("window.sevenBeatitudes.setLearningContext(false)")
+                    page.evaluate("window.studioSevenBeatitudes.setLearningContext(false)")
                     expect(nav).to_be_hidden()
                     toolbar=page.locator('.beatitudes-filter-toolbar')
                     expect(toolbar).to_have_count(1)
@@ -600,28 +703,44 @@ class BrowserDiary(unittest.TestCase):
                 page.set_content('<select id="voice"><option value="azure:ava">Azure</option></select><input id="speed" value="1"><input id="volume" value="80"><p id="status"></p>')
                 learning=(ROOT/'frontend/js/learning-tools.js').read_text()
                 code=learning[learning.index('function createSelectableSpeech('):learning.index('function speechControlIcon(')]
-                page.add_script_tag(content="""
+                page.add_script_tag(content=(ROOT/'frontend/js/speech-engine.js').read_text()+"""
                   let student={id:'alice'},config={},requests=[],clips=[],plays=[],owner='student:alice',following='Second page.';
                   function qaIdentity(){return owner}
                   function createPracticeSpeech(){return {stop(){},get state(){return 'idle'}}}
                   async function azureReadingConsent(){return true}
-                  function speechSlices(t){return [{text:t,start:0}]}
-                  async function requestTimedAzureAudio(t,v){requests.push([t,v]);return new Promise(resolve=>setTimeout(()=>resolve({blob:new Blob([t]),words:[{offset:0,time:0}]}),100))}
+                  function speechSlices(t,...limits){return t==='First page. Tail.'?[{text:'First page.',start:0},{text:'Tail.',start:12}]:StudioSpeechEngine.speechSlices(t,...limits)}
+                  async function requestTimedAzureAudio(t,v){requests.push([t,v]);return new Promise(resolve=>setTimeout(()=>resolve({blob:new Blob([t]),words:[{offset:0,time:0},{offset:6,time:3}]}),100))}
                   window.Audio=class{constructor(){this.duration=60;this.currentTime=0;this.paused=true;clips.push(this)}play(){this.paused=false;plays.push(clips.indexOf(this));return Promise.resolve()}pause(){this.paused=true}removeAttribute(){}}
                 """+code)
-                page.evaluate("""async()=>{window.player=createSelectableSpeech({prefetchAzure:true,nextPageText:()=>following,onState(){},onWord(){},onComplete:buffer=>{const text=following;following='';player.start(text,buffer)}},document.querySelector('#voice'),document.querySelector('#speed'),document.querySelector('#volume'),document.querySelector('#status'));await player.start('First page.')}""")
+                page.evaluate("""async()=>{window.player=createSelectableSpeech({prefetchAzure:true,nextPageText:()=>following,onState(){},onWord(){},onComplete:buffer=>{const text=following;following='';player.start(text,buffer)}},document.querySelector('#voice'),document.querySelector('#speed'),document.querySelector('#volume'),document.querySelector('#status'));await player.start('First page. Tail.')}""")
                 page.wait_for_function('plays.length===1')
+                self.assertTrue(page.evaluate('player.seekText(6)'))
+                self.assertEqual(page.evaluate('clips[0].currentTime'),3)
+                self.assertFalse(page.evaluate('player.seekText(7)'))
+                self.assertEqual(page.evaluate('requests.length'),1)
                 page.evaluate("clips[0].currentTime=10;clips[0].ontimeupdate();")
                 self.assertEqual(page.evaluate('requests.length'),1)
-                page.evaluate("clips[0].currentTime=40;clips[0].ontimeupdate();clips[0].ontimeupdate()")
+                page.evaluate("clips[0].currentTime=28;clips[0].ontimeupdate();clips[0].ontimeupdate()")
                 page.wait_for_function('requests.length===2')
+                self.assertEqual(page.evaluate('requests.at(-1)'),['Second page.','ava'])
+                page.evaluate("clips[0].currentTime=40;clips[0].ontimeupdate();clips[0].ontimeupdate()")
+                page.wait_for_function('requests.length===3')
                 page.wait_for_timeout(180)
                 page.evaluate("clips[0].onended()")
                 page.wait_for_function('plays.length===2')
-                self.assertEqual(page.evaluate('requests'),[['First page.','ava'],['Second page.','ava']])
+                self.assertEqual(page.evaluate('clips[1].currentTime'),0)
+                page.evaluate("clips[1].onended()")
+                page.wait_for_function('plays.length===3')
+                self.assertEqual(page.evaluate('clips[2].currentTime'),0)
+                self.assertEqual(page.evaluate('requests'),[['First page.','ava'],['Second page.','ava'],['Tail.','ava']])
                 self.assertEqual(page.evaluate('player.state'),'playing')
                 page.evaluate('player.stop()')
                 self.assertEqual(page.evaluate('player.state'),'idle')
+                page.evaluate("requests=[];player.start('Word '.repeat(150),null,{quickStart:true})")
+                page.wait_for_function('requests.length===1')
+                self.assertLessEqual(page.evaluate('requests[0][0].length'),320)
+                self.assertGreater(page.evaluate('requests[0][0].length'),0)
+                page.evaluate('player.stop()')
             finally:
                 browser.close()
 
@@ -911,6 +1030,94 @@ class BrowserDiary(unittest.TestCase):
                 self.assertEqual(errors,[])
             finally:
                 browser.close()
+
+    def test_teacher_future_lesson_note_save_and_exit(self):
+        # Real server and 390px viewport: the editor's focus must not move the
+        # save button away during the initial click, and repeat saves update it.
+        import os
+        import tempfile
+        import threading
+        import time
+        from datetime import timedelta
+        from unittest.mock import patch
+        from werkzeug.serving import make_server
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {
+            'PLAYWRIGHT_BROWSERS_PATH': os.environ.get('PLAYWRIGHT_BROWSERS_PATH',''),
+            'BOOKING_DB': str(Path(tmp)/'note-browser.sqlite3'),
+            'PUBLIC_DEPLOYMENT':'0','STAGING_MODE':'0','REVIEW_MODE':'0','RENDER':'false',
+            'ADMIN_KEY':'local-browser-only-password',
+            'SESSION_SECRET':'local-browser-only-session-secret-1234',
+        }, clear=True):
+            import app as studio
+            with studio.db() as c:
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                          ('note-fixture','Fixture Student','fixture@example.org','','unused',time.time(),1,studio.POLICY_VERSION))
+                c.execute('UPDATE students SET lesson_note_notice=1 WHERE id=?',('note-fixture',))
+            client=studio.app.test_client()
+            with client.session_transaction() as session:
+                session['teacher']=True
+            cookie=client.get_cookie(studio.app.config['SESSION_COOKIE_NAME'])
+            server=make_server('127.0.0.1',0,studio.app,threaded=True)
+            thread=threading.Thread(target=server.serve_forever,daemon=True)
+            thread.start()
+            origin=f'http://127.0.0.1:{server.server_port}'
+            day=(studio.now().date()+timedelta(days=30)).isoformat()
+            later=(studio.now().date()+timedelta(days=33)).isoformat()
+            try:
+                with patch.object(studio,'deliver_email',return_value=True) as delivery, patch.object(studio,'MAIL_FROM','studio@example.org'), sync_playwright() as p:
+                    browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+                    try:
+                        page=browser.new_page(viewport={'width':390,'height':850})
+                        page.context.add_cookies([{'name':cookie.key,'value':cookie.value,'url':origin}])
+                        page.route('**/*',lambda route:route.continue_() if route.request.url.startswith(origin+'/') else route.abort())
+                        page.goto(origin+'/',wait_until='domcontentloaded')
+                        page.wait_for_function("window.teacherReader && typeof openAllStudentNotes==='function' && admin")
+                        # Grouped overview keeps future/past historical notes and booking status
+                        # behavior while excluding other students and expired pending bookings.
+                        grouping=page.evaluate("""([future,past])=>{
+                            const data={students:[{id:'note-fixture',name:'Fixture Student'}],items:[
+                                {kind:'note',owner:'note-fixture',booking:'hf',historical:true,lesson_date:future},
+                                {kind:'note',owner:'note-fixture',booking:'hp',historical:true,lesson_date:past},
+                                {kind:'note',owner:'other',booking:'private',historical:true,lesson_date:future}
+                            ]};
+                            const booking=(id,date,status,owner='note-fixture')=>({id,date,start:'09:00',end:'10:00',status,student_id:owner});
+                            const rows=lessonOverviewRows(data,[
+                                booking('paid-future',future,'paid'),booking('past-demo',past,'demo'),
+                                booking('expired-pending',past,'pending'),booking('future-cancelled',future,'cancelled'),
+                                booking('other-future',future,'paid','other')
+                            ],'note-fixture');
+                            return Object.fromEntries(Object.entries(rows).map(([key,value])=>[key,value.map(r=>r.id)]));
+                        }""",[day,(studio.now().date()-timedelta(days=30)).isoformat()])
+                        self.assertEqual(grouping,{'upcoming':['hf','paid-future'],'completed':['future-cancelled','past-demo','hp']})
+                        page.evaluate("openAllStudentNotes('note-fixture',true)")
+                        f=page.locator('#inlineNoteForm')
+                        expect(f).to_be_visible()
+                        f.locator('[name=lesson_date]').fill(day)
+                        f.locator('[name=title]').fill('Future note')
+                        f.locator('.rich-editor').fill('Original lesson.')
+                        f.get_by_role('button',name='Save',exact=True).click()
+                        expect(f.locator('#inlineNoteStatus')).to_have_text('Saved')
+                        expect(f).to_be_visible()
+                        expect(page.locator('#adminAllNotesList')).to_contain_text('Future note')
+                        f.locator('[name=lesson_date]').fill(later)
+                        f.locator('.rich-editor').fill('Edited lesson.')
+                        f.get_by_role('button',name='Save',exact=True).click()
+                        expect(page.locator('#adminAllNotesList')).to_contain_text(later)
+                        f.locator('[data-note-email]').click()
+                        expect(f.locator('[data-email-status]')).to_contain_text('Email accepted')
+                        self.assertEqual(delivery.call_count,1)
+                        f.get_by_role('button',name='Save and exit',exact=True).click()
+                        expect(f).to_be_hidden()
+                        expect(page.locator('#adminNotePreview')).to_contain_text('Edited lesson.')
+                        with studio.db() as c:
+                            rows=studio.studio_read(c,'note','note-fixture')
+                            self.assertEqual(len(rows),1)
+                            self.assertEqual((rows[0]['text'],rows[0]['lesson_date']),('Edited lesson.',later))
+                    finally:
+                        browser.close()
+            finally:
+                server.shutdown()
+                thread.join(timeout=5)
 
     def test_shared_note_fields_preserve_legacy_drafts_and_scope_materials(self):
         with sync_playwright() as p:

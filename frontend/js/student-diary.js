@@ -644,7 +644,7 @@
   document.getElementById('sevenBeatitudesRefresh').onclick=()=>loadCommunity();
   more.onclick=()=>loadCommunity(true);
   new MutationObserver(()=>{if(community.classList.contains('hidden'))clearFeed()}).observe(community,{attributes:true,attributeFilter:['class','hidden']});
-  window.sevenBeatitudes={load:loadCommunity,sync:syncCommunity,setLearningContext};
+  window.studioSevenBeatitudes={load:loadCommunity,sync:syncCommunity,setLearningContext};
  }
  sync();
 })();

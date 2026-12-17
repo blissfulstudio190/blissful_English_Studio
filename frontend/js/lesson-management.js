@@ -1,7 +1,49 @@
+// Email is explicitly requested; send only a login reminder to the verified account.
+const noteEmailTargets=new WeakMap();
+// Keep the current rich editor's focus during a mouse click. Its blur may
+// move the viewport between pointerdown and pointerup on narrow screens.
+document.addEventListener('mousedown',event=>{
+ if(event.button===0&&event.target.closest('.lesson-note-actions button')&&document.activeElement?.closest('.rich-editor'))event.preventDefault();
+});
+function refreshLessonNoteEmailButton(f){
+ const b=f.querySelector('[data-note-email]');if(b)b.disabled=!!f.dataset.saving||!noteEmailTargets.get(f)?.()?.booking;
+}
+function setLessonNoteEmailTarget(f,target){
+ noteEmailTargets.set(f,target);const b=f.querySelector('[data-note-email]');if(!b)return;f.querySelector('[data-email-status]')?.remove();
+ b.onclick=()=>sendLessonNoteEmail(b,target);
+ refreshLessonNoteEmailButton(f);
+}
+async function sendLessonNoteEmail(b,target){
+ const t=target();if(!admin||student||!t?.booking||b.disabled)return;
+ b.disabled=true;const status=make('span','message');status.setAttribute('role','status');b.nextElementSibling?.matches('[data-email-status]')&&b.nextElementSibling.remove();status.dataset.emailStatus='';b.after(status);
+ try{if(local||config.review)throw Error('Email is available on the live website only.');await api('admin/lesson-note-email',t);status.textContent='Email accepted by the mail service.'}
+ catch(e){status.textContent=e.message}
+ finally{b.disabled=false;if(b.form)refreshLessonNoteEmailButton(b.form)}
+}
+function lessonNoteEmailButton(target){
+ const b=button('Send email','secondary',()=>sendLessonNoteEmail(b,target));return b;
+}
+function returnToLessonNoteList(owner,dialog){
+ if(dialog?.open)dialog.close();
+ if(overviewDialog.open)overviewDialog.close();
+ return openAllStudentNotes(owner);
+}
+function lockLessonNoteActions(f){
+ f.dataset.saving='1';f.inert=true;
+ return ()=>{delete f.dataset.saving;f.inert=false};
+}
 
 // Copy the latest earlier completed lesson's saved assignment, never a future,
 // cancelled, no-show or different student's lesson. Saved notes are immutable defaults.
-function historicalRows(data,owner){return (data?.items||[]).filter(n=>n.kind==='note'&&n.owner===owner&&n.historical===true).map(n=>({id:n.booking,student_id:owner,name:n.student_name||data.students?.find(s=>s.id===owner)?.name||'',student_display_name:teacherStudentName(data.students?.find(s=>s.id===owner)||{name:n.student_name},data.students||[]),date:n.lesson_date,start:n.lesson_start||'00:00',end:n.lesson_start||'00:00',recordedStart:n.lesson_start||'',historical:true,status:'historical',focus:'Previous lesson',duration:0})).filter(r=>/^\d{4}-\d{2}-\d{2}$/.test(r.date||''))}
+function historicalRows(data,owner){
+ const students=data?.students||[],person=students.find(s=>s.id===owner);
+ return (data?.items||[]).filter(n=>n.kind==='note'&&n.owner===owner&&n.historical===true).map(n=>({
+  id:n.booking,student_id:owner,name:n.student_name||person?.name||'',
+  student_display_name:teacherStudentName(person||{name:n.student_name},students),
+  date:n.lesson_date,start:n.lesson_start||'00:00',end:n.lesson_start||'00:00',
+  recordedStart:n.lesson_start||'',historical:true,status:'historical',focus:'Previous lesson',duration:0
+ })).filter(r=>/^\d{4}-\d{2}-\d{2}$/.test(r.date||''));
+}
 function validHistoricalDate(d,t){return /^\d{4}-\d{2}-\d{2}$/.test(d||'')&&d>='1900-01-01'&&(!t||/^([01]\d|2[0-3]):[0-5]\d$/.test(t))&&Number.isFinite(new Date(d+'T'+(t||'00:00')+':00+09:00').getTime())}
 function previousHomeworkSource(data,bookings,owner,booking,nowMs=Date.now(),draft=null){
  const all=[...bookings.filter(r=>!r.historical),...historicalRows(data,owner)];
@@ -48,7 +90,19 @@ const overviewDialog=managementDialog('lessonOverviewDialog','Lesson Overview');
 const goalsDialog=managementDialog('learningGoalsDialog','Learning Goals');
 let overviewOwner=null,goalOwner=null,overviewEpoch=0,goalEpoch=0;
 async function openLessonOverview(owner){if(!admin)return;overviewOwner=owner;if(!overviewDialog.open)overviewDialog.showModal();await refreshLessonOverview()}
-function paintLessonOverview(el,data,bookings,owner,inline=false){const heading=make('div','inline-overview-heading');heading.append(make('h3','','Lesson Overview'),button('Add dated lesson note','secondary',()=>openHistoricalNote(owner)));el.replaceChildren(heading);const mine=bookings.filter(r=>r.student_id===owner),notes=new Map(data.items.filter(n=>n.kind==='note'&&n.owner===owner).map(n=>[n.booking,n])),priv=new Map(data.items.filter(n=>n.kind==='teacher_lesson_note'&&n.owner===owner).map(n=>[n.booking,n]));const upcoming=[...mine.filter(r=>!adminDateEnded(r)&&['paid','demo','pending','processing','review'].includes(r.status)),...historicalRows(data,owner).filter(r=>!adminDateEnded(r))].sort((a,b)=>(a.date+a.start).localeCompare(b.date+b.start));const completed=[...mine.filter(r=>adminDateEnded(r)&&['paid','demo'].includes(r.status)||['no_show','cancelled'].includes(r.status)),...historicalRows(data,owner).filter(r=>adminDateEnded(r))].sort((a,b)=>(b.date+b.start).localeCompare(a.date+a.start));for(const [title,rows] of [['Upcoming reservations · 예약된 수업',upcoming],['Lesson history · 지난 수업',completed]]){el.append(make('h3','',title));const list=make('div','lesson-overview-table');if(!rows.length)list.append(make('p','tiny','No lessons yet.'));const pager=make('div','journey-pager'),size=inline?2:Math.max(1,rows.length);function paint(page){list.replaceChildren();if(!rows.length)list.append(make('p','tiny','No lessons yet.'));for(const r of rows.slice((page-1)*size,page*size)){const n=notes.get(r.id),p=priv.get(r.id),row=make('div','lesson-overview-row');const date=homeworkBlock('Lesson date · 수업 날짜',r.historical?r.date+(r.recordedStart?'\n'+r.recordedStart:''):r.date+'\n'+r.start+'–'+r.end+' · '+r.duration+' min');date.append(r.status==='no_show'?studentNoShowLabel():make('p','tiny',r.historical?(adminDateEnded(r)?'Previous lesson · 과거 기록':'Planned note · 예정 기록'):r.status==='cancelled'?'Cancelled':adminDateEnded(r)?'Completed':r.status));const topic=homeworkBlock('Lesson content · 가르친 내용',n?.title,'Not recorded · 미작성');topic.classList.add('overview-content');if(n?.teaching_materials)topic.append(homeworkBlock('교재 (Teaching Materials)',n.teaching_materials));if(n?.text||n?.rich){const content=make('div','overview-taught-content');renderRich(content,n.text,n.rich);topic.append(content)}const prev=homeworkBlock('HW from previous class:',n?.hw_previous),today=homeworkBlock("HW from today's class:",n?.hw_today),privateCell=make('div','lesson-hw-block overview-private');date.classList.add('overview-date');prev.classList.add('overview-previous');today.classList.add('overview-today');privateCell.append(make('div','lesson-hw-label','Private note · 선생님 전용'));if(p?.text?.trim())privateCell.append(make('div','lesson-hw-text',p.text));if(r.historical||['paid','demo','no_show','cancelled'].includes(r.status)){privateCell.append(button(p?.text?.trim()?'Edit private note':'Private note 쓰기','secondary overview-private-button',()=>openPrivateLessonMemo(r,p)))}else if(!p?.text?.trim()){privateCell.append(make('p','tiny','수업 확정 후 작성 가능'))}row.append(date,prev,topic,today,privateCell);const actions=make('div','lesson-overview-actions');if(['paid','demo'].includes(r.status)||n)actions.append(button('Write / edit lesson notes','secondary',()=>r.historical?openHistoricalNote(owner,r.id):openCalendarNote(r)));if(canMarkStudentNoShow(r))actions.append(studentNoShowButton(r));date.append(actions);list.append(row)}lessonPager(pager,page,Math.max(1,Math.ceil(rows.length/size)),paint,true)}paint(1);el.append(list,pager)}}
+function lessonOverviewRows(data,bookings,owner){
+ const upcoming=[],completed=[];
+ for(const r of bookings){
+  if(r.student_id!==owner)continue;
+  const ended=adminDateEnded(r);
+  if(['no_show','cancelled'].includes(r.status)||(ended&&['paid','demo'].includes(r.status)))completed.push(r);
+  else if(!ended&&['paid','demo','pending','processing','review'].includes(r.status))upcoming.push(r);
+ }
+ for(const r of historicalRows(data,owner))(adminDateEnded(r)?completed:upcoming).push(r);
+ const compare=(a,b)=>(a.date+a.start).localeCompare(b.date+b.start);
+ return {upcoming:upcoming.sort(compare),completed:completed.sort((a,b)=>compare(b,a))};
+}
+function paintLessonOverview(el,data,bookings,owner,inline=false){const heading=make('div','inline-overview-heading');heading.append(make('h3','','Lesson Overview'),button('Add date note','secondary',()=>overviewDialog.open?openHistoricalNote(owner):openAllStudentNotes(owner,true)));el.replaceChildren(heading);const notes=new Map(),priv=new Map();for(const n of data.items){if(n.owner!==owner)continue;if(n.kind==='note')notes.set(n.booking,n);else if(n.kind==='teacher_lesson_note')priv.set(n.booking,n)}const {upcoming,completed}=lessonOverviewRows(data,bookings,owner);for(const [title,rows] of [['Upcoming reservations · 예약된 수업',upcoming],['Lesson history · 지난 수업',completed]]){el.append(make('h3','',title));const list=make('div','lesson-overview-table');if(!rows.length)list.append(make('p','tiny','No lessons yet.'));const pager=make('div','journey-pager'),size=inline?2:Math.max(1,rows.length);function paint(page){list.replaceChildren();if(!rows.length)list.append(make('p','tiny','No lessons yet.'));for(const r of rows.slice((page-1)*size,page*size)){const n=notes.get(r.id),p=priv.get(r.id),row=make('div','lesson-overview-row');const date=homeworkBlock('Lesson date · 수업 날짜',r.historical?r.date+(r.recordedStart?'\n'+r.recordedStart:''):r.date+'\n'+r.start+'–'+r.end+' · '+r.duration+' min');date.append(r.status==='no_show'?studentNoShowLabel():make('p','tiny',r.historical?(adminDateEnded(r)?'Previous lesson · 과거 기록':'Planned note · 예정 기록'):r.status==='cancelled'?'Cancelled':adminDateEnded(r)?'Completed':r.status));const topic=homeworkBlock('Lesson content · 가르친 내용',n?.title,'Not recorded · 미작성');topic.classList.add('overview-content');if(n?.teaching_materials)topic.append(homeworkBlock('교재 (Teaching Materials)',n.teaching_materials));if(n?.text||n?.rich){const content=make('div','overview-taught-content');renderRich(content,n.text,n.rich);topic.append(content)}const prev=homeworkBlock('HW from previous class:',n?.hw_previous),today=homeworkBlock("HW from today's class:",n?.hw_today),privateCell=make('div','lesson-hw-block overview-private');date.classList.add('overview-date');prev.classList.add('overview-previous');today.classList.add('overview-today');privateCell.append(make('div','lesson-hw-label','Private note · 선생님 전용'));if(p?.text?.trim())privateCell.append(make('div','lesson-hw-text',p.text));if(r.historical||['paid','demo','no_show','cancelled'].includes(r.status)){privateCell.append(button(p?.text?.trim()?'Edit private note':'Private note 쓰기','secondary overview-private-button',()=>openPrivateLessonMemo(r,p)))}else if(!p?.text?.trim()){privateCell.append(make('p','tiny','수업 확정 후 작성 가능'))}row.append(date,prev,topic,today,privateCell);const actions=make('div','lesson-overview-actions');if(['paid','demo'].includes(r.status)||n)actions.append(button('Write / edit lesson notes','secondary',()=>r.historical?openHistoricalNote(owner,r.id):openCalendarNote(r)));if(canMarkStudentNoShow(r))actions.append(studentNoShowButton(r));date.append(actions);list.append(row)}lessonPager(pager,page,Math.max(1,Math.ceil(rows.length/size)),paint,true)}paint(1);el.append(list,pager)}}
 async function refreshInlineLessonOverview(owner){const el=$('#adminStudentDetails .student-inline-overview');if(!admin||student||extraOwner!==owner||!el||el.dataset.owner!==owner)return;const epoch=studentDirectoryEpoch;try{const [data,bookings]=await Promise.all([workspace(),local?Promise.resolve(load()):api('admin/records').then(r=>r.records)]);if(admin&&!student&&extraOwner===owner&&epoch===studentDirectoryEpoch&&el.isConnected)paintLessonOverview(el,data,bookings,owner,true)}catch(e){if(el.isConnected&&extraOwner===owner)el.textContent=e.message}}
 async function refreshLessonOverview(){const owner=overviewOwner,epoch=++overviewEpoch,el=$('#lessonOverviewDialogBody');if(!admin||!owner||!overviewDialog.open)return;el.textContent='Loading…';try{const [data,bookings]=await Promise.all([workspace(),local?Promise.resolve(load()):api('admin/records').then(r=>r.records)]);if(!admin||owner!==overviewOwner||epoch!==overviewEpoch||!overviewDialog.open)return;const person=data.students.find(s=>s.id===owner);if(!person)throw Error('Student not found.');$('#lessonOverviewDialogTitle').textContent=teacherStudentName(person,data.students)+' · Lesson overview';paintLessonOverview(el,data,bookings,owner)}catch(e){if(epoch===overviewEpoch&&overviewDialog.open)el.textContent=e.message}}
 function inlineStudentGoal(data,owner){
@@ -156,19 +210,37 @@ for(const [d,clear] of [[overviewDialog,()=>{overviewOwner=null;overviewEpoch++}
 // Clear all private DOM and cached teacher data when leaving the teacher account.
 $('#teacherLogout').addEventListener('click',()=>{clearNoteStudentContexts();for(const d of [memoDialog,goalsDialog,overviewDialog,profileNotesDialog]){if(d.open)d.close();d.querySelector('[id$="Body"]').replaceChildren()}for(const id of ['noteForm','calendarNoteForm']){const f=$('#'+id);f.elements.teacher_private.value='';f.dataset.privateOwner='';f.dataset.privateBooking='';f.dataset.privateSaved='';f.querySelector('[data-private-status]').textContent=''}extraData=null;});
 
-const historicalDialog=managementDialog('historicalNoteDialog','Add dated lesson note');
+const historicalDialog=managementDialog('historicalNoteDialog','Add date note');
 let historicalEpoch=0;
 async function openHistoricalNote(owner,booking=''){
  if(!admin||!owner)return;const epoch=++historicalEpoch,el=$('#historicalNoteDialogBody');el.textContent='Loading…';if(!historicalDialog.open)historicalDialog.showModal();
  try{const [data,bookings]=await Promise.all([workspace(),local?Promise.resolve(load()):api('admin/records').then(r=>r.records)]);if(!admin||epoch!==historicalEpoch||!historicalDialog.open)return;
  const person=data.students.find(s=>s.id===owner);if(!person)throw Error('Student not found.');const n=booking?data.items.find(x=>x.owner===owner&&x.kind==='note'&&x.historical===true&&x.booking===booking):null;if(booking&&!n)throw Error('Historical lesson not found.');const p=data.items.find(x=>x.kind==='teacher_lesson_note'&&x.owner===owner&&x.booking===booking);
- $('#historicalNoteDialogTitle').textContent=teacherStudentName(person,data.students)+' · '+(n?'Edit lesson note':'Add dated lesson note');el.replaceChildren(make('p','tiny','과거 또는 미래 날짜의 수업일지를 예약·결제·수강권 차감 없이 저장합니다. 수업일지는 저장 즉시 학생에게 공개되며, 비공개 메모는 선생님만 볼 수 있습니다.'));
- const f=make('form');f.id='historicalNoteForm';f.innerHTML=`<div class="fields"><label>Lesson date · 수업 날짜<input type="date" name="lesson_date" required min="1900-01-01"></label><label>Lesson time · 수업 시간 (optional)<input type="time" name="lesson_start"></label></div><div class="lesson-auto-heading" data-history-heading></div><label>Lesson title<input name="title" maxlength="160" spellcheck="true"></label><label>교재 (Teaching Materials)<input name="teaching_materials" maxlength="500" placeholder="교재명, 챕터, 페이지 (선택)" autocomplete="off" data-note-materials></label><div class="lesson-public-editor"><label>HW from previous class:<textarea name="hw_previous" maxlength="4000" rows="2" spellcheck="true"></textarea></label><p class="tiny" data-history-source></p><label>Lesson notes<textarea name="text" maxlength="8000" rows="6" spellcheck="true"></textarea></label><label>HW from today's class:<textarea name="hw_today" maxlength="4000" rows="2" spellcheck="true"></textarea></label></div>${fileField}<p class="tiny" data-history-attachment></p><div class="teacher-private-editor"><label>Teacher's private note · 비공개 메모<textarea name="teacher_private" maxlength="8000" rows="3" spellcheck="true"></textarea></label></div><button type="submit" class="primary">Save lesson note · 저장</button><p class="message" data-history-status></p>`;
+ $('#historicalNoteDialogTitle').textContent=teacherStudentName(person,data.students)+' · '+(n?'Edit lesson note':'Add date note');el.replaceChildren(make('p','tiny','과거 또는 미래 날짜의 수업일지를 예약·결제·수강권 차감 없이 저장합니다. 수업일지는 저장 즉시 학생에게 공개되며, 비공개 메모는 선생님만 볼 수 있습니다.'));
+ const f=make('form');f.id='historicalNoteForm';f.innerHTML=`<div class="fields"><label>Lesson date · 수업 날짜<input type="date" name="lesson_date" required min="1900-01-01"></label><label>Lesson time · 수업 시간 (optional)<input type="time" name="lesson_start"></label></div><div class="lesson-auto-heading" data-history-heading></div><label>Lesson title<input name="title" maxlength="160" spellcheck="true"></label><label>교재 (Teaching Materials)<input name="teaching_materials" maxlength="500" placeholder="교재명, 챕터, 페이지 (선택)" autocomplete="off" data-note-materials></label><div class="lesson-public-editor"><label>HW from previous class:<textarea name="hw_previous" maxlength="4000" rows="2" spellcheck="true"></textarea></label><p class="tiny" data-history-source></p><label>Lesson notes<textarea name="text" maxlength="8000" rows="6" spellcheck="true"></textarea></label><label>HW from today's class:<textarea name="hw_today" maxlength="4000" rows="2" spellcheck="true"></textarea></label></div>${fileField}<p class="tiny" data-history-attachment></p><div class="teacher-private-editor"><label>Teacher's private note · 비공개 메모<textarea name="teacher_private" maxlength="8000" rows="3" spellcheck="true"></textarea></label></div><div class="board-actions lesson-note-actions"><button type="submit" class="primary">Save</button><button type="submit" class="secondary" value="exit">Save and exit</button><button type="button" class="secondary" data-note-email disabled>Send email</button><button type="button" class="secondary" data-note-list>All Lesson Notes</button></div><p class="message" data-history-status></p>`;
  el.append(f);installPrivateNotePopup(f);showNoteStudentContext(f,data,owner);installRich(f.id,'text');f.querySelector('.rich-editor').before(spellingHelp.cloneNode(true));const fields=f.elements;fields.lesson_date.value=n?.lesson_date||today();fields.lesson_start.value=n?.lesson_start||'';fields.title.value=n?.title||'';setRichEditor(f,n?.text||'',n?.rich);fields.hw_previous.value=n?.hw_previous||'';fields.hw_today.value=n?.hw_today||'';StudioLessonNoteFields.fillMaterials(f,n,data,owner);fields.teacher_private.value=p?.text||'';f.querySelector('[data-history-attachment]').textContent=n?.attachment?'Existing attachment: '+n.attachment.name:'(optional)';
- let lastAuto=fields.hw_previous.value,prevEdited=!!n;fields.hw_previous.addEventListener('input',()=>{prevEdited=true});
+ setLessonNoteEmailTarget(f,()=>booking?{owner,booking}:null);f.querySelector('[data-note-list]').onclick=()=>{returnToLessonNoteList(owner,historicalDialog)};let lastAuto=fields.hw_previous.value,prevEdited=!!n;fields.hw_previous.addEventListener('input',()=>{prevEdited=true});
  function updateDraft(){const d=fields.lesson_date.value,t=fields.lesson_start.value;f.querySelector('[data-history-heading]').textContent=defaultNoteTitle(person.name,d);if(!n&&!prevEdited&&fields.hw_previous.value===lastAuto){const source=previousHomeworkSource(data,bookings,owner,booking,Date.now(),{date:d,start:t||'00:00'});lastAuto=source?.value||'';fields.hw_previous.value=lastAuto;f.querySelector('[data-history-source]').textContent=source?'Auto-filled from '+source.date+(source.start?' · '+source.start:'')+' (editable)':'';}}
  fields.lesson_date.onchange=fields.lesson_start.onchange=updateDraft;updateDraft();
- f.onsubmit=async e=>{e.preventDefault();if(!admin||epoch!==historicalEpoch)return;const submit=f.querySelector('button[type=submit]'),msg=f.querySelector('[data-history-status]');submit.disabled=true;try{const x=formData(f);if(!validHistoricalDate(x.lesson_date,x.lesson_start))throw Error('Choose a valid lesson date/time.');x.action='historical_note';x.owner=owner;x.booking=booking;x.rich=richValue(f);x.attachment=await readAttachment(fields.attachment);if(!admin||epoch!==historicalEpoch||!historicalDialog.open)return;await extraAction(x);if(epoch!==historicalEpoch||!admin||!historicalDialog.open)return;historicalDialog.close();if(overviewDialog.open)await refreshLessonOverview();if(currentStudioView==='adminAllNotesPage')await renderAllStudentNotes();if(!$('#extras').classList.contains('hidden'))await loadExtras()}catch(e){msg.textContent=e.message}finally{submit.disabled=false}};
+ f.onsubmit=async e=>{
+  e.preventDefault();if(!admin||epoch!==historicalEpoch||f.dataset.saving)return;
+  const exit=e.submitter?.value==='exit',msg=f.querySelector('[data-history-status]'),unlock=lockLessonNoteActions(f);
+  try{
+   const x=formData(f);if(!validHistoricalDate(x.lesson_date,x.lesson_start))throw Error('Choose a valid lesson date/time.');
+   x.action='historical_note';x.owner=owner;x.booking=booking;x.rich=richValue(f);x.attachment=await readAttachment(fields.attachment);
+   if(!admin||epoch!==historicalEpoch||!historicalDialog.open)return;
+   const saved=await extraAction(x);
+   if(epoch!==historicalEpoch||!admin||!historicalDialog.open)return;
+   booking=saved?.booking||booking;prevEdited=true;fields.attachment.value='';
+   if(x.attachment)f.querySelector('[data-history-attachment]').textContent='Existing attachment: '+x.attachment.name;
+   msg.textContent='Saved';
+   if(exit){await returnToLessonNoteList(owner,historicalDialog);return}
+   if(overviewDialog.open)await refreshLessonOverview();
+   if(currentStudioView==='adminAllNotesPage')await renderAllStudentNotes();
+   if(!$('#extras').classList.contains('hidden'))await loadExtras();
+  }catch(e){msg.textContent=e.message}finally{unlock();refreshLessonNoteEmailButton(f)}
+ };
+
  }catch(e){if(epoch===historicalEpoch&&historicalDialog.open)el.textContent=e.message}
 }
 historicalDialog.addEventListener('close',()=>{historicalEpoch++;$('#historicalNoteDialogBody').replaceChildren()});

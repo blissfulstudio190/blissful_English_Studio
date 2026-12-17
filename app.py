@@ -4266,9 +4266,10 @@ def teacher_studio_action(c, owner, target, action, data):
     if action in ('profile_note_add','profile_note_delete','learning_goal_add','learning_goal_edit','learning_goal_delete'):
         update_teacher_profile_item(c, owner, action, data)
     elif action == 'historical_note':
-        save_historical_note(c,owner,target['name'],data)
+        note_id, booking = save_historical_note(c,owner,target['name'],data)
         if data.get('booking'):
             c.execute('DELETE FROM lesson_note_drafts WHERE owner=? AND booking=?',(owner,data['booking']))
+        return dict(note_id=note_id, booking=booking)
     elif action == 'teacher_lesson_note':
         ident = studio_text(data, 'booking', 100)
         if not teacher_note_allowed(c, owner, ident):
@@ -4292,6 +4293,36 @@ def teacher_studio_action(c, owner, target, action, data):
         raise StudioActionError('Not permitted.', 403)
 
 
+@app.post('/api/admin/lesson-note-email')
+def email_saved_lesson_note():
+    if not auth():
+        return error('Not permitted.', 403)
+    data = body()
+    owner = data.get('owner')
+    booking = data.get('booking')
+    if not isinstance(owner, str) or not isinstance(booking, str) or not booking:
+        return error('Save the lesson note first.')
+    with db() as c:
+        person = c.execute('SELECT id,email,verified,lesson_note_notice FROM students WHERE id=?', (owner,)).fetchone()
+        note = saved_note(c, owner, booking, historical=booking.startswith('historical_'))
+        if not person or not note:
+            return error('Lesson note not found.', 404)
+        if (not person['verified'] or not person['lesson_note_notice'] or not person['email']
+                or person['email'].endswith('.invalid') or owner == REVIEW_ID or owner.startswith('trialguest_')):
+            return error('The student has no verified email or has disabled lesson-note emails.', 409)
+        recipient = person['email']
+    if throttled('lesson-note-email'):
+        return error('Too many email requests. Try again later.', 429)
+    mail = EmailMessage()
+    mail['From'] = MAIL_FROM
+    mail['To'] = recipient
+    mail['Subject'] = '[Blissful English Studio] 수업일지 안내'
+    mail.set_content('새로운 수업일지 또는 수정된 수업일지를 확인해 주세요.\n\n로그인 후 My Learning에서 확인할 수 있습니다.\n' + BASE_URL)
+    if not deliver_email(mail):
+        return error('Email could not be sent. Try again later.', 502)
+    return jsonify(ok=True)
+
+
 @app.post('/api/studio/action')
 def studio_action():
     try:
@@ -4313,12 +4344,13 @@ def studio_action():
             if action == 'message':
                 return error('Messaging is disabled.',403)
             if teacher:
-                teacher_studio_action(c, owner, target, action, data)
+                result = teacher_studio_action(c, owner, target, action, data) or {}
                 already_saved = False
             else:
+                result = {}
                 already_saved = student_studio_action(c, account, action, data)
             c.commit()
-        return jsonify(ok=True, already_saved=True) if already_saved else jsonify(ok=True)
+        return jsonify(ok=True, already_saved=True) if already_saved else jsonify(ok=True, **result)
     except StudioActionError as exc:
         return error(str(exc), exc.status)
     except LessonSourceMissing as exc:
