@@ -1,5 +1,5 @@
 // Separate private, per-note conversations; no public board comments are used.
-let qaNoteId=null,qaMode='',qaEpoch=0,qaInboxPage=1,qaInboxRows=[],qaRole='',qaPollBusy=false,qaLastUnread=-1;
+let qaNoteId=null,qaMode='',qaEpoch=0,qaInboxPage=1,qaInboxRows=[],qaRole='',qaPollBusy=false;
 function qaIdentity(){return admin&&!student&&!config.review?'teacher':student&&!student.guest_trial&&!config.review?'student:'+student.id:''}
 function qaAllowed(){return !!qaIdentity()}
 async function qaRequest(path,data){
@@ -32,40 +32,40 @@ $('#teacherQaPrefsForm').onsubmit=async e=>{
  try{const d=await teacherQaApi('question-notifications',{preferences:Object.fromEntries(teacherNoticeKeys.map(key=>[key,f.elements[key].checked]))});if(qaIdentity()==='teacher'){paintTeacherQaPrefs(d);status.textContent='알림 설정을 저장했습니다.'}}
  catch(e){if(qaIdentity()==='teacher')status.textContent=e.message}finally{b.disabled=false}
 };
-$('#teacherQaConnect').onclick=async()=>{
- if(qaIdentity()!=='teacher')return;
- const b=$('#teacherQaConnect'),status=$('#teacherQaStatus');b.disabled=true;status.textContent='';
- try{
-  if(local)await teacherQaApi('question-push',{});
-  else{
-   const sub=await connectBrowserPush(config);
-   if(qaIdentity()!=='teacher')return;
-   await teacherQaApi('question-push',sub.toJSON());
+async function changeTeacherPush(connect, button) {
+ if (qaIdentity() !== 'teacher') return;
+ const status = $('#teacherQaStatus');
+ button.disabled = true;
+ status.textContent = '';
+ try {
+  let payload = connect ? {} : {disconnect:true};
+  if (!local) {
+   const sub = connect ? await connectBrowserPush(config) : await browserPushSubscription();
+   if (qaIdentity() !== 'teacher') return;
+   if (!sub) throw Error('이 브라우저에 연결된 휴대폰 알림이 없습니다.');
+   payload = connect ? sub.toJSON() : {disconnect:true, endpoint:sub.endpoint};
   }
-  const d=await teacherQaApi('question-notifications');
-  if(qaIdentity()==='teacher'){paintTeacherQaAvailability(d);status.textContent=local?'데모 연결 완료. 실제 알림은 발송되지 않습니다.':'기기 연결 완료. 원하는 휴대폰 알림을 선택하고 저장해 주세요.';}
- }catch(e){if(qaIdentity()==='teacher')status.textContent=e.message}finally{b.disabled=false}
-};
-async function currentTeacherPush(){try{if('serviceWorker' in navigator){const reg=await navigator.serviceWorker.getRegistration('/');return reg?await reg.pushManager.getSubscription():null}}catch{}return null}
-$('#teacherQaDisconnect').onclick=async()=>{
- if(qaIdentity()!=='teacher')return;
- const b=$('#teacherQaDisconnect'),status=$('#teacherQaStatus');b.disabled=true;status.textContent='';
- try{
-  if(local)await teacherQaApi('question-push',{disconnect:true});
-  else{
-   const sub=await currentTeacherPush();
-   if(!sub)throw Error('이 브라우저에 연결된 휴대폰 알림이 없습니다.');
-   if(qaIdentity()!=='teacher')return;
-   await teacherQaApi('question-push',{disconnect:true,endpoint:sub.endpoint});
-  }
-  const d=await teacherQaApi('question-notifications');
-  if(qaIdentity()==='teacher'){paintTeacherQaAvailability(d);status.textContent='이 기기의 선생님 알림 연결을 해제했습니다.';}
- }catch(e){if(qaIdentity()==='teacher')status.textContent=e.message}finally{b.disabled=false}
-};
+  const device = await teacherQaApi('question-push', payload);
+  if (qaIdentity() !== 'teacher') return;
+  // Older servers return only ok during rollout.
+  const delivery = device?.devices == null ? await teacherQaApi('question-notifications') : device;
+  if (qaIdentity() !== 'teacher') return;
+  paintTeacherQaAvailability(delivery);
+  status.textContent = connect
+   ? (local ? '데모 연결 완료. 실제 알림은 발송되지 않습니다.' : '기기 연결 완료. 원하는 휴대폰 알림을 선택하고 저장해 주세요.')
+   : '이 기기의 선생님 알림 연결을 해제했습니다.';
+ } catch (error) {
+  if (qaIdentity() === 'teacher') status.textContent = error.message;
+ } finally {
+  button.disabled = false;
+ }
+}
+$('#teacherQaConnect').onclick = e => changeTeacherPush(true, e.currentTarget);
+$('#teacherQaDisconnect').onclick = e => changeTeacherPush(false, e.currentTarget);
 function openTeacherMessageLink(){if(qaIdentity()==='teacher'&&new URLSearchParams(location.search).get('messages')==='1'){history.replaceState({},'',location.pathname);openQuestionInbox()}}
 function qaTimestamp(t){return new Date(Number(t)*1000).toLocaleString('en-US',{month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit',timeZone:'Asia/Seoul'})}
-function syncQuestionNav(){const teacher=qaIdentity()==='teacher',nav=$('#teacherMessagesNav');$('#teacherReaderNav').hidden=!teacher;$('#teacherReaderNav').classList.toggle('hidden',!teacher);window.teacherReader?.syncIdentity();$('#teacherProfileNav').hidden=!teacher;$('#teacherProfileNav').classList.toggle('hidden',!teacher);nav.hidden=!teacher;nav.classList.toggle('hidden',!teacher);if(qaRole!==qaIdentity()){clearTeacherMessages();qaRole=qaIdentity();qaEpoch++;qaLastUnread=-1;qaNoteId=null;qaMode='';$('#qaMessages').replaceChildren();$('#qaNoteContent').replaceChildren();$('#qaAttachment').replaceChildren();$('#qaInboxList').replaceChildren();$('#qaForm').reset();if($('#noteQuestionDialog').open)$('#noteQuestionDialog').close()}if(teacher)refreshQuestionBadge();else $('#teacherMessageBadge').hidden=true;syncSiteNotices()}
-async function refreshQuestionBadge(){if(qaIdentity()!=='teacher'||qaPollBusy)return;qaPollBusy=true;const epoch=qaEpoch,listEpoch=teacherMsgListEpoch;try{const d=await qaRequest('note-inbox');if(qaIdentity()!=='teacher'||epoch!==qaEpoch||listEpoch!==teacherMsgListEpoch)return;const count=Number(d.unread)||0,b=$('#teacherMessageBadge');b.textContent=String(count);b.hidden=!count;$('#teacherMessagesNav').setAttribute('aria-label','Messages · 읽지 않은 질문 '+count+'개');qaLastUnread=count;if(teacherMessagesActive()){const rows=d.threads||[];if(JSON.stringify(rows)!==JSON.stringify(teacherMsgRows)){teacherMsgRows=rows;paintTeacherMessageThreads()}}if(qaMode==='inbox'&&$('#noteQuestionDialog').open&&epoch===qaEpoch){qaInboxRows=d.threads;paintQuestionInbox()}}catch{}finally{qaPollBusy=false}}
+function syncQuestionNav(){const teacher=qaIdentity()==='teacher',nav=$('#teacherMessagesNav');$('#teacherReaderNav').hidden=!teacher;$('#teacherReaderNav').classList.toggle('hidden',!teacher);window.teacherReader?.syncIdentity();$('#teacherProfileNav').hidden=!teacher;$('#teacherProfileNav').classList.toggle('hidden',!teacher);nav.hidden=!teacher;nav.classList.toggle('hidden',!teacher);if(qaRole!==qaIdentity()){clearTeacherMessages();qaRole=qaIdentity();qaEpoch++;qaNoteId=null;qaMode='';$('#qaMessages').replaceChildren();$('#qaNoteContent').replaceChildren();$('#qaAttachment').replaceChildren();$('#qaInboxList').replaceChildren();$('#qaForm').reset();if($('#noteQuestionDialog').open)$('#noteQuestionDialog').close()}if(teacher)refreshQuestionBadge();else $('#teacherMessageBadge').hidden=true;syncSiteNotices()}
+async function refreshQuestionBadge(){if(qaIdentity()!=='teacher'||qaPollBusy)return;qaPollBusy=true;const epoch=qaEpoch,listEpoch=teacherMsgListEpoch;try{const d=await qaRequest('note-inbox');if(qaIdentity()!=='teacher'||epoch!==qaEpoch||listEpoch!==teacherMsgListEpoch)return;const count=Number(d.unread)||0,b=$('#teacherMessageBadge');b.textContent=String(count);b.hidden=!count;$('#teacherMessagesNav').setAttribute('aria-label','Messages · 읽지 않은 질문 '+count+'개');if(teacherMessagesActive()){const rows=d.threads||[];if(JSON.stringify(rows)!==JSON.stringify(teacherMsgRows)){teacherMsgRows=rows;paintTeacherMessageThreads()}}if(qaMode==='inbox'&&$('#noteQuestionDialog').open&&epoch===qaEpoch){qaInboxRows=d.threads;paintQuestionInbox()}}catch{}finally{qaPollBusy=false}}
 function paintQuestionInbox(){const el=$('#qaInboxList');el.replaceChildren();const total=Math.max(1,Math.ceil(qaInboxRows.length/6));qaInboxPage=Math.min(qaInboxPage,total);if(!qaInboxRows.length)el.append(make('p','tiny','아직 학생의 질문이 없습니다.'));for(const r of qaInboxRows.slice((qaInboxPage-1)*6,qaInboxPage*6)){const b=button('','qa-thread'+(r.unread?' unread':''),()=>openQuestionConversation(r.note_id));const name=make('b','',r.student_name+(r.unread?' · 새 질문 '+r.unread+'개':''));b.append(name,make('div','',r.title),make('div','tiny',r.preview),make('div','tiny',qaTimestamp(r.latest)));el.append(b)}lessonPager($('#qaInboxPager'),qaInboxPage,total,p=>{qaInboxPage=p;paintQuestionInbox()},true)}
 async function openQuestionInbox(){return openTeacherMessages();}
 async function openQuestionConversation(id,keepDraft=false){if(qaIdentity()==='teacher')return openTeacherMessages(id);if(!qaAllowed())return;const identity=qaIdentity(),teacher=identity==='teacher',epoch=++qaEpoch;qaMode='conversation';qaNoteId=id;$('#qaBack').hidden=!teacher;$('#qaInbox').hidden=true;$('#qaConversation').hidden=false;$('#qaConversation').style.display='';$('#qaConversation').classList.toggle('student-qa',false);$('#noteQuestionHeading').textContent=teacher?'Messages · 질문과 수업 일지':'선생님께 질문하기';$('#qaStatus').classList.remove('qa-success');$('#qaStatus').textContent='불러오는 중…';$('#qaNoteTitle').textContent='';$('#qaStudentName').textContent='';$('#qaMessages').replaceChildren();$('#qaNoteContent').replaceChildren();$('#qaAttachment').replaceChildren();if(!keepDraft)$('#qaForm').reset();$('#qaCounter').textContent=$('#qaForm').elements.text.value.length+' / 3000';$('#qaSend').disabled=true;$('#qaInputLabel').firstChild.textContent=teacher?'학생에게 답변하기':'선생님께 질문하기';$('#qaForm').elements.text.placeholder=teacher?'학생의 질문에 답변해 주세요.':'수업 일지에 관한 질문을 남겨 주세요.';$('#qaSend').textContent=teacher?'답변 보내기':'질문 보내기';if(!$('#noteQuestionDialog').open)$('#noteQuestionDialog').showModal();try{const d=await qaRequest('note-conversation?note_id='+encodeURIComponent(id));if(epoch!==qaEpoch||identity!==qaIdentity())return;$('#qaNoteTitle').textContent=d.note.title||'수업 일지';$('#qaStudentName').textContent=d.student_name;renderLessonBody($('#qaNoteContent'),d.note);if(d.note.attachment)$('#qaAttachment').append(attachButton(d.note.attachment,'lesson_note'));const el=$('#qaMessages');if(!d.messages.length)el.append(make('p','tiny','아직 질문이 없습니다.'));for(const m of d.messages){const card=make('div','qa-message'+(m.sender==='teacher'?' teacher-message':''));const head=make('div','qa-message-head');head.append(make('span','',m.sender==='teacher'?'Karen':d.student_name),make('span','tiny',qaTimestamp(m.created)));if(!teacher&&m.sender==='teacher'&&!m.student_read)head.append(make('span','qa-new-label','새 답변'));card.append(head,make('p','',m.text));el.append(card)}el.scrollTop=el.scrollHeight;$('#qaSend').disabled=teacher&&!d.messages.length;$('#qaStatus').textContent='';{const field=teacher?'teacher_read':'student_read',ids=d.messages.filter(m=>m.sender===(teacher?'student':'teacher')&&!m[field]).map(m=>m.id);if(ids.length)await qaRequest('note-conversation',{action:'read',note_id:id,ids});if(teacher)refreshQuestionBadge();refreshSiteNotices()}}catch(e){if(epoch===qaEpoch)$('#qaStatus').textContent=e.message}}
@@ -192,7 +192,64 @@ async function dismissSiteNotices(ids,all=false){
  catch(e){if(identity===qaIdentity())$('#siteNoticeStatus').textContent=e.message}
 }
 const siteNoticeDeleteAll=button('전체 삭제','secondary',()=>dismissSiteNotices([],true));siteNoticeDeleteAll.id='siteNoticeDeleteAll';siteNoticeDeleteAll.hidden=true;$('#siteNoticeReadAll').after(siteNoticeDeleteAll);
-async function openSiteNotice(r){const identity=qaIdentity();try{if(r.target==='reader'){await markSiteNotices([r.id]);if(identity!==qaIdentity())return;$('#siteNoticeDialog').close();if($('#learningToolsDialog').open)$('#learningToolsDialog').close();view('teacherReaderPage');if(currentStudioView==='teacherReaderPage'&&!$('#readerLibrary').open)$('#readerLibraryOpen').click();return;}if(r.target==='direct_message'){await markSiteNotices([r.id]);if(identity!==qaIdentity())return;$('#siteNoticeDialog').close();await window.openDirectMessage(r.note_id||'');return;}if(['materials','contact'].includes(r.target)){await markSiteNotices([r.id]);if(identity!==qaIdentity())return;$('#siteNoticeDialog').close();if(r.target==='materials')await openMaterials('',r.note_id);else await openContact();return}if(r.target==='garden'){await markSiteNotices([r.id]);if(identity!==qaIdentity())return;$('#siteNoticeDialog').close();if($('#learningToolsDialog').open)$('#learningToolsDialog').close();view('myLessons');selectMyLessonTab('journey');await refreshGarden();return}if(r.target==='gift_selection'){if(identity.startsWith('student:'))openGiftChoice(r);return}if(identity==='teacher'&&r.target==='note'){await markSiteNotices([r.id]);if(identity!==qaIdentity())return;$('#siteNoticeDialog').close();await openQuestionConversation(r.note_id);return}if(identity==='teacher'&&r.target==='teacher_health'){await markSiteNotices([r.id]);if(identity!==qaIdentity())return;$('#siteNoticeDialog').close();view('teacherProfile');const panel=$('#systemStatusPanel');if(panel){if(!panel.open)panel.open=true;else $('#systemStatusRefresh').click();panel.scrollIntoView({block:'start'})}return}if(identity==='teacher'&&['teacher_calendar','teacher_students'].includes(r.target)){await markSiteNotices([r.id]);if(identity!==qaIdentity())return;$('#siteNoticeDialog').close();view(r.target==='teacher_calendar'?'teacher':'extras');return}if(r.target==='note'){ $('#siteNoticeDialog').close();if(identity!=='teacher'){view('myLessons');selectMyLessonTab('vocab')}await openQuestionConversation(r.note_id);if(!r.id.startsWith('qa:')&&identity===qaIdentity())await markSiteNotices([r.id]);return}await markSiteNotices([r.id]);if(identity!==qaIdentity())return;$('#siteNoticeDialog').close();if(r.post_id&&['board','daily'].includes(r.target)){sharedTarget.page=r.target==='daily'?'daily-beatitudes':'board';sharedTarget.post=r.post_id;}view(({board:'board',daily:'dailyBeatitudes',profile:'profile',booking:'student',reviews:'reviews'})[r.target]||'profile')}catch(e){$('#siteNoticeStatus').textContent=e.message}}
+async function openSiteNotice(row) {
+ const identity = qaIdentity(), target = row.target;
+ try {
+  if (target === 'gift_selection') {
+   if (identity.startsWith('student:')) openGiftChoice(row);
+   return;
+  }
+  if (target === 'note' && identity !== 'teacher') {
+   $('#siteNoticeDialog').close();
+   view('myLessons');
+   selectMyLessonTab('vocab');
+   await openQuestionConversation(row.note_id);
+   if (!row.id.startsWith('qa:') && identity === qaIdentity()) await markSiteNotices([row.id]);
+   return;
+  }
+
+  await markSiteNotices([row.id]);
+  if (identity !== qaIdentity()) return;
+  $('#siteNoticeDialog').close();
+  if (['reader', 'garden'].includes(target) && $('#learningToolsDialog').open) $('#learningToolsDialog').close();
+  switch (target) {
+   case 'reader':
+    view('teacherReaderPage');
+    if (currentStudioView === 'teacherReaderPage' && !$('#readerLibrary').open) $('#readerLibraryOpen').click();
+    return;
+   case 'direct_message': await window.openDirectMessage(row.note_id || ''); return;
+   case 'materials': await openMaterials('', row.note_id); return;
+   case 'contact': await openContact(); return;
+   case 'garden':
+    view('myLessons');
+    selectMyLessonTab('journey');
+    await refreshGarden();
+    return;
+   case 'note': await openQuestionConversation(row.note_id); return;
+  }
+  if (identity === 'teacher' && target === 'teacher_health') {
+   view('teacherProfile');
+   const panel = $('#systemStatusPanel');
+   if (panel) {
+    if (panel.open) $('#systemStatusRefresh').click();
+    else panel.open = true;
+    panel.scrollIntoView({block:'start'});
+   }
+   return;
+  }
+  if (identity === 'teacher' && ['teacher_calendar', 'teacher_students'].includes(target)) {
+   view(target === 'teacher_calendar' ? 'teacher' : 'extras');
+   return;
+  }
+  if (row.post_id && ['board', 'daily'].includes(target)) {
+   sharedTarget.page = target === 'daily' ? 'daily-beatitudes' : 'board';
+   sharedTarget.post = row.post_id;
+  }
+  view(({board:'board', daily:'dailyBeatitudes', profile:'profile', booking:'student', reviews:'reviews'})[target] || 'profile');
+ } catch (error) {
+  if (identity === qaIdentity()) $('#siteNoticeStatus').textContent = error.message;
+ }
+}
 function openGiftChoice(r){if(!student||admin||local||Date.now()/1000>=r.selection_expires){$('#siteNoticeStatus').textContent='음료 선택 기간이 종료되었습니다.';refreshSiteNotices();return}giftChoiceTarget={...r,identity:qaIdentity()};$('#giftChoiceForm').reset();$('#giftChoiceStatus').textContent='';$('#giftChoiceExpiry').textContent='선택 기한: '+giftDate(r.selection_expires);$('#siteNoticeDialog').close();$('#giftChoiceDialog').showModal()}
 $('#giftChoiceClose').onclick=()=>$('#giftChoiceDialog').close();$('#giftChoiceDialog').addEventListener('close',()=>{giftChoiceTarget=null});
 $('#giftChoiceForm').onsubmit=async e=>{e.preventDefault();const r=giftChoiceTarget,f=e.target,b=f.querySelector('button[type=submit]');if(!r||r.identity!==qaIdentity()||!f.elements.drink.value)return;if(!confirm('선택한 음료로 확정할까요? 이후 변경할 수 없습니다.'))return;b.disabled=true;try{await api('studio/gift-selection',{gift_id:r.gift_id,notification_id:r.id,drink:f.elements.drink.value});if(r.identity===qaIdentity()){ $('#giftChoiceDialog').close();await refreshSiteNotices();if(!$('#siteNoticeDialog').open)$('#siteNoticeDialog').showModal();paintSiteNotices();$('#siteNoticeStatus').textContent='음료 선택이 완료되었습니다. 발송을 기다려 주세요.'}}catch(err){if(r.identity===qaIdentity())$('#giftChoiceStatus').textContent=err.message}finally{b.disabled=false}};

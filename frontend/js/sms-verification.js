@@ -100,8 +100,7 @@ $('#loginForm').onsubmit=async e=>{
   const password=$('#adminKey').value;
   if(local){if(await digest(password)!==teacherDigest)throw Error('관리자 비밀번호가 올바르지 않습니다.');}
   else{
-   let subscription=null,timer;
-   try{subscription=await Promise.race([Promise.resolve().then(async()=> (await navigator.serviceWorker?.getRegistration('/'))?.pushManager.getSubscription()).catch(()=>null),new Promise(resolve=>{timer=setTimeout(()=>resolve(null),700)})]);}finally{clearTimeout(timer)}
+   const subscription = await browserPushSubscription(700);
    const result=await api('admin/login',{password,switch_student:true,push_endpoint:subscription?.endpoint||null});
    if(result.ok!==true)throw Error('관리자 로그인을 확인하지 못했습니다.');
    if(result.switched_student||student){clearStoredCart();markSessionSigned(false);if(subscription)Promise.resolve().then(()=>subscription.unsubscribe()).catch(()=>{});}
@@ -116,7 +115,7 @@ if(!window.studioIndependentAuth)$('#teacherLogout').onclick=async()=>{
  let timer;
  try{
   if(!local){
-   const sub=await Promise.race([Promise.resolve().then(()=>currentTeacherPush()).catch(()=>null),new Promise(resolve=>{timer=setTimeout(()=>resolve(null),1200)})]);clearTimeout(timer);
+   const sub = await browserPushSubscription(1200);
    const controller=new AbortController();timer=setTimeout(()=>controller.abort(),12000);
    const response=await fetch('/api/admin/logout',{method:'POST',headers:{'Content-Type':'application/json','X-Booking-Request':'1'},body:JSON.stringify({push_endpoint:sub?.endpoint||null}),credentials:'same-origin',signal:controller.signal});
    const result=await response.json();if(!response.ok||result.ok!==true)throw Error(result.error||'Sign out failed.');

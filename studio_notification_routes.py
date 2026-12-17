@@ -58,6 +58,13 @@ def register_notification_routes(app, *, db, auth, student, review_request, erro
             if not persist_push_subscription(c,a['id'],endpoint,keys,time.time()): return error('연결할 수 있는 기기 수를 초과했습니다.',409)
         return jsonify(ok=True)
 
+    def teacher_delivery_status(c):
+        email_configured = bool(teacher_question_email())
+        devices = c.execute('SELECT COUNT(*) FROM push_subscriptions WHERE student_id=?',
+                            (TEACHER_PUSH_OWNER,)).fetchone()[0]
+        return dict(emailConfigured=email_configured, emailReady=bool(email_configured and notification_ready()),
+                    pushReady=push_ready(), devices=devices)
+
     @app.route('/api/admin/question-notifications',methods=['GET','POST'])
     def teacher_question_notifications():
         if not auth(): return error('선생님 로그인 후 이용해 주세요.',403)
@@ -81,8 +88,9 @@ def register_notification_routes(app, *, db, auth, student, review_request, erro
                                    for kind in TEACHER_NOTICE_LABELS])
                 c.execute('UPDATE teacher_question_preferences SET email=?,push=? WHERE id=1', (email, push))
                 c.commit()
-            prefs=teacher_notice_prefs(c); email_configured=bool(teacher_question_email())
-            return jsonify(preferences=prefs,email=prefs['question_email'],push=prefs['question_push'],emailConfigured=email_configured,emailReady=bool(email_configured and notification_ready()),pushReady=push_ready(),devices=c.execute('SELECT COUNT(*) FROM push_subscriptions WHERE student_id=?',(TEACHER_PUSH_OWNER,)).fetchone()[0])
+            prefs = teacher_notice_prefs(c)
+            return jsonify(preferences=prefs, email=prefs['question_email'], push=prefs['question_push'],
+                           **teacher_delivery_status(c))
 
     @app.post('/api/admin/question-push')
     def teacher_question_push():
@@ -91,13 +99,13 @@ def register_notification_routes(app, *, db, auth, student, review_request, erro
         with db() as c:
             if x.get('disconnect') is True:
                 if not isinstance(endpoint,str): return error('기기 연결 정보를 확인해 주세요.')
-                c.execute('DELETE FROM push_subscriptions WHERE student_id=? AND endpoint=?',(TEACHER_PUSH_OWNER,endpoint));return jsonify(ok=True)
+                c.execute('DELETE FROM push_subscriptions WHERE student_id=? AND endpoint=?',(TEACHER_PUSH_OWNER,endpoint));return jsonify(ok=True, **teacher_delivery_status(c))
             keys=x.get('keys')
             if not push_ready(): return error('휴대폰 알림 발송이 아직 설정되지 않았습니다.',503)
             if not valid_push_subscription(endpoint,keys): return error('유효한 휴대폰 알림 연결 정보가 필요합니다.')
             if throttled('teacher-question-push'): return error('잠시 후 다시 시도해 주세요.',429)
             if not persist_push_subscription(c,TEACHER_PUSH_OWNER,endpoint,keys,time.time()): return error('기기 연결 한도에 도달했습니다.',409)
-            return jsonify(ok=True)
+            return jsonify(ok=True, **teacher_delivery_status(c))
 
     @app.route('/api/studio/notification-center',methods=['GET','POST'])
     def site_notification_center():

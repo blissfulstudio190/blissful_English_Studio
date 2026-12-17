@@ -41,3 +41,9 @@ At the PR baseline `085d2f1`, the maintenance suite ran 10 tests. It now runs 12
 Run `python -m unittest discover -s tests -p test_launch_readiness.py -k reminder_queries`. The fixture compares two bookings for one member with the same two plus 40 recently created bookings for another member. SQLite trace callbacks counted 9 and 49 SELECTs at the prior revision, and 7 and 7 after scoping by owner and folding the reschedule lookup into the booking query. The test compares the actual event payloads with the dispatcher's output for the same member. The inbox skips the dispatch-only content pass and still checks content visibility when displaying each item.
 
 The two additive indexes cover booking-event history by booking and content notifications by owner and time. They are created through the existing schema initializer. Application rollback works with the indexes present. Old teacher clients can still update the two question settings without overwriting unrelated channels.
+
+## Notification UI baseline
+
+The browser reads an existing subscription in one place. Hosted sign-out and account switching retain their 700 ms lookup budget. Teacher device changes return current delivery readiness and device counts in the mutation response. The client still understands an older server that returns only `ok`. The responsive preference controls retain their form names and DOM order.
+
+Across the style fragments, this change reduces source size from 527,529 to 525,704 bytes and literal `!important` occurrences from 2,128 to 2,115. A Chromium comparison against `085d2f1` covered all descendants of the student settings, teacher settings, and slot-watch panels at 320, 430, 600, 650, 760, 900, and 1440 px. All 2,450 element/viewport pairs matched in computed styles and bounds. The browser contract also exercises an unsaved checkbox during device connection and disconnection, with one API request per action.

@@ -23,7 +23,13 @@ class BrowserSignup(unittest.TestCase):
         harness="""const $=s=>document.querySelector(s);let local=false;
         const config={pushEnabled:false};function qaIdentity(){return 'teacher';}
         const state={preferences:{},emailConfigured:false,emailReady:false,pushReady:false,devices:0};
-        async function api(path,data){if(path!=='admin/question-notifications')throw Error('Unexpected provider call');if(data)state.preferences=data.preferences;return state;}
+        const calls=[];
+        async function api(path,data){
+          calls.push(path);
+          if(path==='admin/question-push' && data?.endpoint==='fixture')return {...state,devices:data.disconnect?0:1};
+          if(path!=='admin/question-notifications')throw Error('Unexpected provider call');
+          if(data)state.preferences=data.preferences;return state;
+        }
         """
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
@@ -58,6 +64,19 @@ class BrowserSignup(unittest.TestCase):
                         self.assertEqual(page.locator('#teacherQaStatus').inner_text(),'알림 설정을 저장했습니다.')
                         self.assertTrue(page.evaluate('state.preferences.purchase_email'))
                         self.assertEqual(page.evaluate('Object.keys(state.preferences).length'),30)
+                        # Device mutations return readiness and leave unsaved channel edits intact.
+                        page.evaluate("""() => {
+                            calls.length=0;
+                            connectBrowserPush=async()=>({toJSON:()=>({endpoint:'fixture'})});
+                            window.browserPushSubscription=async()=>({endpoint:'fixture'});
+                        }""")
+                        page.locator('[name=purchase_email]').uncheck()
+                        page.locator('#teacherQaConnect').click()
+                        self.assertIn('1개', page.locator('#teacherQaDevice').inner_text())
+                        page.locator('#teacherQaDisconnect').click()
+                        self.assertIn('0개', page.locator('#teacherQaDevice').inner_text())
+                        self.assertFalse(page.locator('[name=purchase_email]').is_checked())
+                        self.assertEqual(page.evaluate('calls'), ['admin/question-push', 'admin/question-push'])
                     page.close()
             finally:
                 browser.close()
@@ -843,6 +862,8 @@ class BrowserSignup(unittest.TestCase):
 
     def test_signup_email_button_initializes(self):
         with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ,{
+            # Preserve only the browser executable location from the test runner.
+            'PLAYWRIGHT_BROWSERS_PATH': os.environ.get('PLAYWRIGHT_BROWSERS_PATH', ''),
             'BOOKING_DB': str(Path(tmp)/'browser.sqlite3'),
             'PUBLIC_DEPLOYMENT':'0','STAGING_MODE':'0','RENDER':'false','REVIEW_MODE':'0',
             'TOSS_CLIENT_KEY':'','TOSS_SECRET_KEY':'','ADMIN_KEY':'local-browser-only-password',
