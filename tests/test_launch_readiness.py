@@ -832,6 +832,73 @@ class LaunchReadiness(unittest.TestCase):
                 c.execute("DELETE FROM studio_items WHERE id='review-test'")
                 c.execute("UPDATE reader_library_policy SET student_limit=30,teacher_limit=200 WHERE id=1")
 
+    def test_learning_tasks_are_private_persistent_and_reversible(self):
+        path='/api/learning/tasks'
+        member=self.member(); other=self.member('student_b'); teacher=self.teacher()
+        self.assertEqual(teacher.get(path).status_code,403)
+        self.assertEqual(self.post(member,path,dict(action='add',text=' ')).status_code,400)
+        result=self.post(member,path,dict(action='add',text=' Read chapter 2 '))
+        self.assertEqual(result.status_code,200,result.get_json())
+        item=next(x for x in result.json['items'] if x['text']=='Read chapter 2')
+        ident=item['id']
+        try:
+            self.assertFalse(item['done'])
+            self.assertEqual(self.post(other,path,dict(action='check',id=ident,done=True)).status_code,404)
+            self.assertNotIn(ident,[x['id'] for x in other.get(path).json['items']])
+            self.assertNotIn(ident,[x['id'] for x in teacher.get('/api/studio/workspace').json['items']])
+            self.assertEqual(self.post(member,path,dict(action='check',id=ident,done='true')).status_code,400)
+            for done in (True,False):
+                self.assertEqual(self.post(member,path,dict(action='check',id=ident,done=done)).status_code,200)
+                current=next(x for x in self.member().get('/api/learning/overview').json['tasks'] if x['id']==ident)
+                self.assertIs(current['done'],done)
+            edited=self.post(member,path,dict(action='edit',id=ident,text='Read chapter 3'))
+            self.assertEqual(next(x for x in edited.json['items'] if x['id']==ident)['text'],'Read chapter 3')
+            self.assertEqual(self.post(member,path,dict(action='delete',id=ident)).status_code,200)
+            self.assertNotIn(ident,[x['id'] for x in member.get(path).json['items']])
+        finally:
+            with self.studio.db() as c: c.execute('DELETE FROM studio_items WHERE id=?',(ident,))
+
+    def test_reader_annotations_position_and_pdf_are_private(self):
+        import io
+        from PIL import Image
+        from studio_documents import reader_library_store
+        s=self.studio
+        member=self.member(); other=self.member('student_b'); teacher=self.teacher()
+        path='/api/reader/library'
+        output=io.BytesIO()
+        image=Image.new('RGB',(90,120),'white')
+        image.save(output,format='PDF',save_all=True,append_images=[image])
+        with s.db() as c:
+            ident=reader_library_store(c,'student_a','reader-test.pdf',output.getvalue(),[{'page':1,'text':'😀 Hello world','source':'text'},{'page':2,'text':'Second page','source':'text'}],time.time())
+        try:
+            action=dict(action='annotate',id=ident,page=1,start=3,end=8,note='Private note')
+            for client in (other,teacher):
+                self.assertEqual(self.post(client,path,action).status_code,404)
+                self.assertEqual(client.get(path+'/'+ident+'/layout?page=1').status_code,404)
+            self.assertEqual(self.post(member,path,dict(action,end=100)).status_code,400)
+            self.assertEqual(self.post(member,path,dict(action,start=1)).status_code,400)
+            response=self.post(member,path,action)
+            self.assertEqual(response.status_code,200,response.get_json())
+            annotation=response.json['annotations'][0]
+            self.assertEqual(annotation['quote'],'Hello')
+            self.assertEqual(self.post(member,path,dict(action='position',id=ident,page=1,offset=3)).status_code,200)
+            opened=self.post(self.member(),path,dict(action='open',id=ident)).json
+            self.assertEqual((opened['position_page'],opened['position_offset']),(1,3))
+            self.assertEqual(opened['annotations'],[annotation])
+            edit=self.post(member,path,dict(action='edit_annotation',id=ident,annotation_id=annotation['id'],note='Updated'))
+            self.assertEqual(edit.json['annotations'][0]['note'],'Updated')
+            for n in (1,2):
+                preview=member.get(path+'/'+ident+'/layout?page='+str(n))
+                self.assertEqual(preview.status_code,200)
+                self.assertIn('image',preview.json)
+                self.assertEqual(preview.json['page'],n)
+                self.assertIn('no-store',preview.headers['Cache-Control'])
+            self.assertEqual(member.get(path+'/'+ident+'/layout?page=3').status_code,404)
+            deleted=self.post(member,path,dict(action='delete_annotation',id=ident,annotation_id=annotation['id']))
+            self.assertEqual(deleted.json['annotations'],[])
+        finally:
+            with s.db() as c: c.execute('DELETE FROM reader_library WHERE id=?',(ident,))
+
     def test_teacher_template_enrollment_undo_and_activity_privacy(self):
         s=self.studio
         teacher=self.teacher(); member=self.member()

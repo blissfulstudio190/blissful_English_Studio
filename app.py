@@ -28,6 +28,7 @@ from studio_security import password_hash, valid_password, password_matches, val
 from studio_markup import RichCleaner, clean_rich
 from studio_learning_rules import GARDEN_LEVELS, GARDEN_GATES, garden_growth_state, tts_word_positions
 from studio_docx import preview_blocks
+from studio_pdf_layout import pdf_page_layout
 from studio_documents import (PDF_RENDER_LOCK, teacher_reader_document, reader_library_init, reader_library_prune, reader_library_limit, reader_library_store, reader_library_list, reader_library_policy, reader_library_expiring, reader_library_has_capacity, READER_FILE_MAX, READER_WARNING_SECONDS)
 from studio_pronunciation import assessment_feedback
 from studio_speech_cache import SpeechCache, SpeechCacheBusy, compress_speech
@@ -3913,7 +3914,7 @@ def studio_workspace():
         a=student(c); teacher=auth()
         if not a and not teacher: return error('Sign in first.',401)
         excluded=('message','wait','daily_marketing','note_question','review_gift','lesson_material','customer_enquiry','direct_message','pdf_study')
-        excluded+=('mistake','teacher_enrollment_history')
+        excluded+=('mistake','teacher_enrollment_history','learning_task')
         excluded+=('vocab','scrap','lesson_annotation') if teacher else ('teacher_lesson_note','learning_goal','teacher_profile_note','teacher_level_history')
         items=studio_read(c,owner=None if teacher else a['id'],exclude_kinds=excluded)
         expire(c)
@@ -4950,56 +4951,14 @@ def material_pdf_study(material_id):
                 studio_save(c,'pdf_study',owner,{'material_id':material_id,'page':page,'revision':revision,'marks':sorted(set(marks)),'notes':clean},saved_id)
                 return jsonify(ok=True)
             except (ValueError,TypeError,KeyError): return error('Invalid PDF annotations.',400)
-    if not PDF_RENDER_LOCK.acquire(timeout=2): return error('PDF viewer busy. Retry shortly.',503)
     try:
-        import pypdfium2 as pdfium
-        with closing(pdfium.PdfDocument(raw)) as doc:
-            count=min(len(doc),500)
-            if page>count: return error('Page not found.',404)
-            with closing(doc[page-1]) as p:
-                w,h=p.get_size()
-                if not 0<w<=20000 or not 0<h<=20000: raise ValueError()
-                scale=min(2.6,1800/max(w,h))
-                with closing(p.render(scale=scale)) as bm:
-                    image=bm.to_pil().convert('RGB')
-                    width,height=image.size
-                    conv=bm.get_posconv(p) if hasattr(bm,'get_posconv') else None
-                    def bitmap_point(x,y):
-                        if conv is not None: return conv.to_bitmap(x,y)
-                        import ctypes
-                        bx,by=ctypes.c_int(),ctypes.c_int()
-                        if not pdfium.raw.FPDF_PageToDevice(p.raw,0,0,width,height,0,x,y,ctypes.byref(bx),ctypes.byref(by)): raise ValueError('Coordinate conversion failed')
-                        return bx.value,by.value
-                    words=[]; letters=[]; boxes=[]
-                    def flush():
-                        if letters and boxes:
-                            l=min(b[0] for b in boxes); t=min(b[1] for b in boxes); r=max(b[2] for b in boxes); bot=max(b[3] for b in boxes)
-                            if r>l and bot>t: words.append({'text':''.join(letters),'x':l/width,'y':t/height,'w':(r-l)/width,'h':(bot-t)/height})
-                        letters.clear(); boxes.clear()
-                    with closing(p.get_textpage()) as tp:
-                        for i in range(min(tp.count_chars(),50000)):
-                            try: ch=tp.get_text_range(i,1)
-                            except Exception: flush(); continue
-                            if not ch or ch.isspace(): flush(); continue
-                            try:
-                                l,b,r,t=tp.get_charbox(i)
-                                corners=[bitmap_point(x,y) for x in (l,r) for y in (b,t)]
-                                box=(max(0,min(x for x,y in corners)),max(0,min(y for x,y in corners)),min(width,max(x for x,y in corners)),min(height,max(y for x,y in corners)))
-                            except Exception: flush(); continue
-                            if boxes and (abs(box[1]-boxes[-1][1])>max(8,(box[3]-box[1])*0.9) or box[0]-boxes[-1][2]>max(5,(box[3]-box[1])*0.8)): flush()
-                            letters.append(ch); boxes.append(box)
-                        flush()
-                    # OCR is local; missing dependencies must not disable notes or page navigation.
-                    source='embedded'
-                    if not words:
-                        from pdf_local_ocr import recognize_words
-                        words,source=recognize_words(image)
-                    buf=BytesIO();image.save(buf,format='JPEG',quality=88)
-                    return jsonify(page=page,count=count,revision=revision,width=width,height=height,image=base64.b64encode(buf.getvalue()).decode('ascii'),words=words[:12000],source=source,marks=saved.get('marks',[]),notes=saved.get('notes',[]))
+        layout=pdf_page_layout(raw,page)
+        return jsonify(**layout,revision=revision,marks=saved.get('marks',[]),notes=saved.get('notes',[]))
+    except LookupError: return error('Page not found.',404)
+    except RuntimeError: return error('PDF viewer busy. Retry shortly.',503)
     except Exception:
         app.logger.warning('Private PDF rendering failed (%s)',type(__import__('sys').exc_info()[1]).__name__)
         return error('PDF study preview unavailable. Open or download the original.',422)
-    finally: PDF_RENDER_LOCK.release()
 
 @app.get('/api/studio/materials/<material_id>/docx-preview')
 def material_docx_preview(material_id):
@@ -5497,12 +5456,12 @@ def teacher_reader_upload():
         if save:
             with db() as c:
                 reader_library_prune(c,time.time())
-                saved=c.execute('SELECT id,name,pages,position_page,position_offset FROM reader_library WHERE owner=? AND digest=?',(library_owner,digest)).fetchone()
+                saved=c.execute('SELECT id,name,pages,position_page,position_offset,annotations FROM reader_library WHERE owner=? AND digest=?',(library_owner,digest)).fetchone()
                 if saved:
                     cached=json.loads(saved['pages'])
                     selected=cached if scan_page is None else [p for p in cached if p['page']==scan_page and p['text'].strip()]
                     if selected:
-                        response=jsonify(pages=selected,id=saved['id'],name=saved['name'],position_page=saved['position_page'],position_offset=saved['position_offset']);response.headers['Cache-Control']='private, no-store';return response
+                        response=jsonify(pages=selected,id=saved['id'],name=saved['name'],position_page=saved['position_page'],position_offset=saved['position_offset'],annotations=json.loads(saved['annotations']));response.headers['Cache-Control']='private, no-store';return response
                 elif scan_page is None and not reader_library_has_capacity(c,library_owner,len(raw)):
                     return error('Saved documents limit reached. Delete an old document first.',409)
         if student_route and not reserve_reader_document(owner): return error('오늘의 문서 읽기 한도에 도달했습니다. 내일 다시 이용해 주세요.',429)
@@ -6075,6 +6034,9 @@ MISTAKE_REVIEW_INTERVALS=(1,3,7,14,30)
 def mistake_review_day(item):
     return item.get('next_review') or item.get('source_day','')
 
+from studio_learning_tasks import learning_tasks, register_learning_task_routes
+register_learning_task_routes(app, db=db, member_id=reader_student_id, body=body, error=error)
+
 @app.get('/api/learning/overview')
 def learning_overview():
     owner=reader_student_id()
@@ -6097,7 +6059,7 @@ def learning_overview():
         docs=[r for r in reader_library_list(c,owner) if not r['expires'] or r['expires']>current.timestamp()]
         latest=max(docs,key=lambda r:r['accessed'],default=None)
         days=set(journals)|{r['date'] for r in lessons}|{r['day'] for r in activities}
-        response=jsonify(day=day,month=month,topic=topics['topic'] if topics else None,journal_done=day in journals,
+        response=jsonify(day=day,month=month,tasks=learning_tasks(c,owner),topic=topics['topic'] if topics else None,journal_done=day in journals,
             homework={'text':homework['hw_today'],'date':homework.get('lesson_date','')} if homework else None,
             latest_document={'name':latest['name'],'page':latest['position_page']+1} if latest else None,
             recent_note={'booking':recent_note.get('booking'),'title':recent_note.get('title','Lesson Note'),'date':recent_note.get('lesson_date','')} if recent_note else None,

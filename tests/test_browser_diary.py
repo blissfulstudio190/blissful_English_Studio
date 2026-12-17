@@ -145,6 +145,17 @@ class BrowserDiary(unittest.TestCase):
                     self.assertEqual(page.evaluate("calls.filter(x=>x.data).at(-1).data.reference"),'Read this.')
                     toggle.click()
                     expect(panel).to_be_hidden()
+                    # Closing the floating controls stops playback and suppression survives inline play.
+                    page.locator('#readerTransport button').nth(1).click()
+                    expect(page.locator('.study-mini-dock')).to_be_visible()
+                    page.locator('.study-mini-dock .reader-unpin').click()
+                    expect(page.locator('.study-mini-dock')).to_have_count(0)
+                    expect(page.locator('#readerTransport button').nth(1)).to_be_enabled()
+                    page.locator('#readerTransport button').nth(1).click()
+                    page.wait_for_timeout(250)
+                    expect(page.locator('.study-mini-dock')).to_have_count(0)
+                    page.locator('.document-reader-dock .study-dock-toggle').click()
+                    expect(page.locator('.study-mini-dock')).to_be_visible()
                     # Explicit selection uses the same panel with the correct offset.
                     page.evaluate("""()=>{const words=document.querySelectorAll('#readerPaper span[data-offset]'),r=document.createRange();r.setStart(words[2].firstChild,0);r.setEnd(words[3].firstChild,4);getSelection().removeAllRanges();getSelection().addRange(r);document.dispatchEvent(new Event('selectionchange'))}""")
                     page.locator('#readerSelectionShadow').click()

@@ -29,7 +29,7 @@ function makeStudyMini(source){
  const position=createPlaybackDockPosition(mini,handle,()=>mini.isConnected,()=>{const b=mini.getBoundingClientRect();miniPosition=mini.dataset.moved?{left:b.left,top:b.top}:null});
  const mode=make('select','reader-switch-mode');mode.setAttribute('aria-label','Choose Reader or Shadowing controls');mode.hidden=true;mode.onchange=()=>chooseStudyDock(Number(mode.value));
  const reset=button('↺','secondary reader-reset-position',()=>{position.reset();miniPosition=null});reset.setAttribute('aria-label','재생 컨트롤 위치 초기화');
- const close=button('×','secondary reader-unpin',()=>{studyDockSuppressed=true;undockReader(source)});close.setAttribute('aria-label','재생 컨트롤 고정 해제');close.title='미니 컨트롤 닫기';
+ const close=button('×','secondary reader-unpin',()=>closeStudyDock(source));close.setAttribute('aria-label','재생 컨트롤 고정 해제');close.title='미니 컨트롤 닫기';
  header.append(handle,title,mode,reset,close);const actions=make('div','learning-actions mini-transport'),settings=make('div','mini-settings'),progress=make('div','mini-progress');mini.append(header,actions,settings,progress);
  const pairs=[];
  function proxy(el,host){
@@ -69,7 +69,9 @@ function makeStudyMini(source){
 }
 window.addEventListener('resize',()=>{if(floatingMini)playbackDockPositions.get(floatingMini)?.reclamp()});
 function undockReader(dock=floatingReader){if(!dock||floatingReader!==dock)return;clearInterval(miniTimer);miniTimer=null;floatingMini?.remove();floatingMini=null;floatingReader=null;}
-function dockReader(dock){if(!dock?.isConnected)return;studyDockSuppressed=false;offerStudyDock(dock);if(floatingReader!==dock){undockReader();floatingReader=dock;floatingMini=makeStudyMini(dock)}queueStudyDockRefresh();}
+function dockReader(dock,explicit=false){if(!dock?.isConnected)return;if(explicit)setStudyDockSuppressed(false);if(studyDockSuppressed)return;offerStudyDock(dock);if(floatingReader!==dock){undockReader();floatingReader=dock;floatingMini=makeStudyMini(dock)}queueStudyDockRefresh();}
+function setStudyDockSuppressed(value){studyDockSuppressed=value;try{localStorage.setItem('blissful-study-dock-hidden:'+qaIdentity(),value?'1':'0')}catch{}queueStudyDockRefresh()}
+function closeStudyDock(source){setStudyDockSuppressed(true);const panel=[...inlineStudyPanels.keys()].find(p=>p.contains(source));if(panel){inlineStudyPanels.get(panel)?.suspend();if(activeInlineStudy===panel)activeInlineStudy=null}else if(activePractice?.suspend)activePractice.suspend();else if(activePractice){activePractice.dispose();activePractice=null}undockReader(source)}
 function visibleStudyDocks(){
  const modal=[...document.querySelectorAll('dialog:modal')].at(-1),identity=qaIdentity();
  return [...document.querySelectorAll('.reader-control-dock')].filter(d=>identity&&offeredStudyDocks.has(d)&&d.dataset.studyOwner===identity&&d.isConnected&&d.getClientRects().length&&!d.closest('.hidden,[hidden],dialog:not([open]),details:not([open])')&&(!modal||modal.contains(d)));
@@ -82,17 +84,17 @@ function refreshStudyDockChooser(candidates=visibleStudyDocks()){
 }
 function refreshStudyDock(){
  studyDockQueued=false;const identity=qaIdentity(),page=typeof currentStudioView==='undefined'?'':currentStudioView,modal=[...document.querySelectorAll('dialog:modal')].at(-1)||null;
- if(identity!==studyDockOwner||page!==studyDockPage||modal!==studyDockModal){studyDockOwner=identity;studyDockPage=page;studyDockModal=modal;studyDockSuppressed=false;miniPosition=null}
+ if(identity!==studyDockOwner){undockReader();studyDockOwner=identity;studyDockSuppressed=false;try{studyDockSuppressed=localStorage.getItem('blissful-study-dock-hidden:'+identity)==='1'}catch{}miniPosition=null}studyDockPage=page;studyDockModal=modal;
  const candidates=visibleStudyDocks();
  if(floatingReader&&!candidates.includes(floatingReader)){
   const previous=floatingReader;if(typeof inlineStudyPanels!=='undefined'&&typeof activeInlineStudy!=='undefined'&&activeInlineStudy?.contains(previous)){inlineStudyPanels.get(activeInlineStudy)?.suspend();activeInlineStudy=null}undockReader(previous);
  }
- if(!candidates.length)studyDockSuppressed=false;
+ for(const candidate of candidates){const toggle=candidate.querySelector('.study-dock-toggle');if(toggle){const hidden=!!floatingReader&&!studyDockSuppressed;if(toggle.hidden!==hidden)toggle.hidden=hidden}}
  if(!floatingReader&&!studyDockSuppressed&&!modal){const defaultDock=page==='teacherReaderPage'?candidates.find(d=>d.classList.contains('document-reader-dock')):page==='studentJournalPage'?candidates.find(d=>d.closest('.diary-reading-section')):null;if(defaultDock)dockReader(defaultDock);}
  refreshStudyDockChooser(candidates);
 }
 function queueStudyDockRefresh(){if(!studyDockQueued){studyDockQueued=true;requestAnimationFrame(refreshStudyDock)}}
-function offerStudyDock(dock){if(!dock)return;if(!offeredStudyDocks.has(dock)){dock.addEventListener('click',e=>{const target=e.target.closest('.learning-actions button,.reader-transport button');if(target&&!target.disabled&&dock.isConnected&&visibleStudyDocks().includes(dock))dockReader(dock)})}offeredStudyDocks.add(dock);const owner=qaIdentity();if(dock.dataset.studyOwner!==owner)dock.dataset.studyOwner=owner;queueStudyDockRefresh()}
+function offerStudyDock(dock){if(!dock)return;if(!offeredStudyDocks.has(dock)){const toggle=button('플로팅 플레이어 켜기','secondary study-dock-toggle',()=>dockReader(dock,true));dock.append(toggle);dock.addEventListener('click',e=>{const target=e.target.closest('.learning-actions button,.reader-transport button');if(target&&!target.disabled&&dock.isConnected&&visibleStudyDocks().includes(dock))dockReader(dock)})}offeredStudyDocks.add(dock);const owner=qaIdentity();if(dock.dataset.studyOwner!==owner)dock.dataset.studyOwner=owner;queueStudyDockRefresh()}
 function chooseStudyDock(index){
  const target=visibleStudyDocks()[index];if(!target||target===floatingReader)return;
  const previous=floatingMini,position=previous?.dataset.moved?previous.getBoundingClientRect():null;

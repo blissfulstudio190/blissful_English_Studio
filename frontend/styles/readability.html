@@ -532,3 +532,40 @@
  .notice-preference-actions>*{flex:1 1 auto}
 }
 </style>
+
+<style id="reader-private-annotations">
+#teacherReaderPage #readerSavedPosition{font-size:12px;white-space:nowrap}
+#teacherReaderPage .reader-annotation-mark{background:#f9e9a2;color:#25241d}
+#teacherReaderPage .reader-annotation-row{display:grid;gap:5px;padding:8px 0;border-bottom:1px solid var(--studio-reading-border,#ddd);overflow-wrap:anywhere}
+#teacherReaderPage .reader-annotation-row>button{text-align:left;white-space:normal}
+#teacherReaderPage .reader-annotation-row p{white-space:pre-wrap;margin:0}
+#teacherReaderPage .reader-pdf-pane{max-height:65vh;overflow:auto;text-align:center;background:#f0efed;border:1px solid #ddd}
+#teacherReaderPage .reader-pdf-pane img{display:block;width:100%;height:auto;margin:auto}
+#teacherReaderPage .reader-original-alternative{display:none}
+#teacherReaderPage .reader-original-content{position:relative;min-height:250px;background:#fff;color:#272727}
+#teacherReaderPage .reader-pdf-overlay{position:absolute;inset:0;overflow:hidden}
+#teacherReaderPage .reader-pdf-word{position:absolute;color:transparent;overflow:hidden;line-height:1;font-size:clamp(8px,1.4vw,16px);white-space:nowrap;cursor:pointer;user-select:text}
+#teacherReaderPage .reader-pdf-word::selection{color:transparent;background:#e8d9f69c}
+#teacherReaderPage .reader-pdf-word.reader-original-mark{background:#ffe27780}
+#teacherReaderPage .reader-pdf-word.speech-original-active{background:#af91db88}
+#teacherReaderPage .reader-word-sheet .reader-original-content{padding:16px;text-align:left;white-space:pre-wrap;overflow-wrap:anywhere}
+#teacherReaderPage .reader-word-sheet .reader-original-word{cursor:pointer}
+#teacherReaderPage .reader-word-sheet .reader-original-mark{background:#f9e9a2}
+#teacherReaderPage .reader-word-sheet .speech-original-active{background:#e7d9f4}
+#teacherReaderPage .reader-text-section{display:block;white-space:pre-wrap}
+#teacherReaderPage .reader-paper{position:relative}
+#teacherReaderPage .reader-pdf-sheet{margin:0 auto 12px;max-width:900px;padding:8px;background:white;position:relative}
+#teacherReaderPage .reader-pdf-current{outline:2px solid #8a9e83;outline-offset:-2px}
+#teacherReaderPage #readerPdfImages{position:relative}
+.study-dock-toggle{margin:4px}
+#learningTasks .learning-task-heading,#learningTaskForm,.learning-task-row{display:flex;align-items:center;gap:8px}
+#learningTasks .learning-task-heading{justify-content:space-between}
+#learningTasks h3{margin:0 0 8px}
+#learningTaskForm .visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#learningTaskForm input{flex:1;min-width:0}
+.learning-task-row{padding:7px 0;border-bottom:1px solid #e4e5e1}
+.learning-task-label{display:flex;flex:1;align-items:center;gap:8px;min-width:0;overflow-wrap:anywhere}
+.learning-task-label input{flex:none}
+.learning-task-row.done .learning-task-label span{text-decoration:line-through;color:#626963}
+@media(max-width:600px){#teacherReaderPage #readerSavedPosition{white-space:normal}}
+</style>

@@ -11,6 +11,58 @@ from studio_documents import (
     READER_FILE_MAX, reader_library_policy, reader_library_prune,
     reader_library_list, reader_library_limit, reader_library_expiring,
 )
+from studio_reader_annotations import change_reader_annotation
+from studio_pdf_layout import pdf_page_layout
+from studio_docx import preview_blocks
+
+
+def apply_library_action(c, owner, ident, x, stamp):
+    """Mutate metadata without fetching the original document BLOB on every position update."""
+    action = x.get('action')
+    key = (ident, owner)
+    if action == 'open':
+        row = c.execute('SELECT * FROM reader_library WHERE id=? AND owner=?', key).fetchone()
+        if not row:
+            raise LookupError('Document not found.')
+        c.execute('UPDATE reader_library SET accessed=? WHERE id=? AND owner=?', (stamp, *key))
+        return dict(id=ident, name=row['name'], filename=row['filename'],
+                    data=base64.b64encode(row['raw']).decode('ascii'), pages=json.loads(row['pages']),
+                    position_page=row['position_page'], position_offset=row['position_offset'],
+                    annotations=json.loads(row['annotations']))
+    if action in ('annotate', 'edit_annotation', 'delete_annotation'):
+        row = c.execute('SELECT pages,annotations FROM reader_library WHERE id=? AND owner=?', key).fetchone()
+        if not row:
+            raise LookupError('Document not found.')
+        annotations = change_reader_annotation(row, x, action)
+        c.execute('UPDATE reader_library SET annotations=? WHERE id=? AND owner=?',
+                  (json.dumps(annotations, ensure_ascii=False), *key))
+        return dict(annotations=annotations)
+    if not c.execute('SELECT 1 FROM reader_library WHERE id=? AND owner=?', key).fetchone():
+        raise LookupError('Document not found.')
+    update_library_metadata(c, key, action, x, stamp)
+    return dict(ok=True)
+
+
+def update_library_metadata(c, key, action, x, stamp):
+    if action == 'delete':
+        c.execute('DELETE FROM reader_library WHERE id=? AND owner=?', key)
+    elif action == 'rename':
+        name = x.get('name')
+        if not isinstance(name, str) or not name.strip() or len(name) > 255:
+            raise ValueError('Enter a document name.')
+        c.execute('UPDATE reader_library SET name=? WHERE id=? AND owner=?', (name.strip(), *key))
+    elif action == 'favorite':
+        if type(x.get('favorite')) is not bool:
+            raise ValueError('Invalid favorite.')
+        c.execute('UPDATE reader_library SET favorite=? WHERE id=? AND owner=?', (int(x['favorite']), *key))
+    elif action == 'position':
+        page, offset = x.get('page'), x.get('offset')
+        if type(page) is not int or type(offset) is not int or not 0 <= page <= 500 or not 0 <= offset <= 6000:
+            raise ValueError('Invalid reading position.')
+        c.execute('UPDATE reader_library SET position_page=?,position_offset=?,accessed=? WHERE id=? AND owner=?',
+                  (page, offset, stamp, *key))
+    else:
+        raise ValueError('Invalid action.')
 
 
 def register_reader_library_routes(app, *, db, auth, review_request, body, error, reader_library_owner):
@@ -38,29 +90,34 @@ def register_reader_library_routes(app, *, db, auth, review_request, body, error
                     limit=reader_library_limit(owner,c)
                     response=jsonify(items=rows,limit=limit,max_bytes=limit*READER_FILE_MAX,expiring=reader_library_expiring(c,owner,stamp))
                 else:
-                    x=body(); ident=x.get('id'); action=x.get('action')
+                    x=body(); ident=x.get('id')
                     if not isinstance(ident,str) or len(ident)!=32: return error('Document not found.',404)
-                    row=c.execute('SELECT * FROM reader_library WHERE owner=? AND id=?',(owner,ident)).fetchone()
-                    if not row: return error('Document not found.',404)
-                    if action=='open':
-                        c.execute('UPDATE reader_library SET accessed=? WHERE id=? AND owner=?',(stamp,ident,owner))
-                        response=jsonify(id=ident,name=row['name'],filename=row['filename'],data=base64.b64encode(row['raw']).decode('ascii'),pages=json.loads(row['pages']),position_page=row['position_page'],position_offset=row['position_offset'])
-                    elif action=='delete':
-                        c.execute('DELETE FROM reader_library WHERE id=? AND owner=?',(ident,owner)); response=jsonify(ok=True)
-                    elif action=='rename':
-                        name=x.get('name')
-                        if not isinstance(name,str) or not name.strip() or len(name)>255: raise ValueError('Enter a document name.')
-                        c.execute('UPDATE reader_library SET name=? WHERE id=? AND owner=?',(name.strip(),ident,owner)); response=jsonify(ok=True)
-                    elif action=='favorite':
-                        if type(x.get('favorite')) is not bool: raise ValueError('Invalid favorite.')
-                        c.execute('UPDATE reader_library SET favorite=? WHERE id=? AND owner=?',(int(x['favorite']),ident,owner)); response=jsonify(ok=True)
-                    elif action=='position':
-                        page,offset=x.get('page'),x.get('offset')
-                        if type(page) is not int or type(offset) is not int or not 0<=page<=500 or not 0<=offset<=6000: raise ValueError('Invalid reading position.')
-                        c.execute('UPDATE reader_library SET position_page=?,position_offset=?,accessed=? WHERE id=? AND owner=?',(page,offset,stamp,ident,owner)); response=jsonify(ok=True)
-                    else: raise ValueError('Invalid action.')
+                    response=jsonify(**apply_library_action(c,owner,ident,x,stamp))
                 c.commit()
                 response.headers['Cache-Control']='private, no-store'
                 return response
+        except LookupError as exc: return error(str(exc),404)
         except (ValueError,TypeError) as exc: return error(str(exc),400)
 
+
+    @app.get('/api/reader/library/<ident>/layout')
+    def reader_document_layout(ident):
+        owner=reader_library_owner()
+        if not owner: return error('Sign in first.',403)
+        try:
+            with db() as c:
+                row=c.execute('SELECT raw,filename,pages FROM reader_library WHERE owner=? AND id=? AND (expires IS NULL OR expires>?)',(owner,ident,time.time())).fetchone()
+                if not row: return error('Document not found.',404)
+            if row['filename'].lower().endswith('.docx'):
+                layout=dict(blocks=preview_blocks(row['raw']))
+            elif row['filename'].lower().endswith('.pdf'):
+                page=int(request.args.get('page','1'))
+                source=next((p for p in json.loads(row['pages']) if p['page']==page),None)
+                if not source: return error('Page not found.',404)
+                layout=pdf_page_layout(row['raw'],page,ocr=source.get('source') not in ('scan','embedded'))
+            else: return error('Original layout not available.',404)
+            response=jsonify(**layout)
+            response.headers['Cache-Control']='private, no-store'
+            return response
+        except (ValueError,TypeError,LookupError): return error('Invalid document page.',400)
+        except RuntimeError: return error('Document viewer busy. Retry shortly.',503)
