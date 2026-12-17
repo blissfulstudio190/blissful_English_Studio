@@ -2612,6 +2612,8 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(page.headers['Cache-Control'], 'no-store')
             scripts = re.findall(r' src="(/studio-assets/(\w+)-([a-f0-9]+)\.js)"', page.get_data(as_text=True))
             self.assertEqual([group for _,group,_ in scripts], groups)
+            links = re.findall(r'<link rel="preload" as="script" href="([^"]+)">', page.get_data(as_text=True))
+            self.assertEqual(links, [url for url,_,_ in scripts])
             for url, _, digest in scripts:
                 asset = client.get(url, headers={'Accept-Encoding':'gzip'})
                 self.assertNotIn('Set-Cookie', asset.headers)

@@ -12,9 +12,10 @@ INCLUDE = re.compile(r'<!-- STUDIO_INCLUDE:([a-z0-9/_.-]+) -->')
 ALLOWED_SUFFIXES = frozenset({'.html', '.js', '.json'})
 
 
-def compose_studio_page(root: Path) -> str:
+def compose_studio_page(root: Path, template=None) -> str:
     """Render the source tree without caching, using only approved fragments."""
-    template = (root / 'static' / 'index.html').read_text(encoding='utf-8')
+    if template is None:
+        template = (root / 'static' / 'index.html').read_text(encoding='utf-8')
     source_root = (root / 'frontend').resolve()
 
     def fragment(match):
@@ -58,10 +59,10 @@ def select_initial_studio_view(page,view):
 
 
 @lru_cache(maxsize=2)
-def public_page_shell(current, business_fields, admin_link):
+def public_page_shell(current, business_fields, admin_link, *, template=load_studio_page):
     """Cache the calendar and public footer before adding any request or session data."""
     # Public registered business fields are visible even before JavaScript or /api/config loads.
-    page=load_studio_page()
+    page=template()
     # Render the current Korean month before any JavaScript or API request.
     # These placeholder dates become interactive in the independent calendar script.
     month_label=current.strftime('%B %Y')

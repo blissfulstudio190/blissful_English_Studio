@@ -33,7 +33,7 @@ from studio_pronunciation import assessment_feedback
 from studio_speech_cache import SpeechCache, SpeechCacheBusy, compress_speech
 from studio_ai_budget import learning_intro_active, INTRO_END, warn_tts_budget
 from studio_page import public_page_shell, select_initial_studio_view
-from studio_assets import public_scripts, use_public_scripts
+from studio_assets import public_scripts, startup_shell
 from studio_calendar_feed import render_calendar_feed
 from studio_passes import (
     GRANT_EXPIRY_WEEKS, BUNDLE_EXPIRY_WEEKS,
@@ -2069,12 +2069,6 @@ def studio_asset(group, digest):
         response.headers['Content-Encoding'] = 'gzip'
     response.vary.add('Accept-Encoding')
     return response
-
-
-@lru_cache(maxsize=6)
-def startup_shell(day, fields, role):
-    # Only the common public template is shared. Session data is added afterwards.
-    return use_public_scripts(public_page_shell(day, fields, True), role)
 
 
 @app.route('/')

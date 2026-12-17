@@ -1003,6 +1003,19 @@ class BrowserSignup(unittest.TestCase):
                         self.assertFalse(page.locator('#signupEmailDone').is_visible())
                         self.assertEqual(page.locator('#studentForm input[name=email]').input_value(),'different@example.invalid')
                         self.assertFalse(page.evaluate('refreshSignupStatus(true)'))
+                        # A guest can become signed in without navigating away. Concurrent
+                        # startup paths must install each role script and its listeners once.
+                        self.assertEqual(page.evaluate("typeof window.studentJournal"), 'undefined')
+                        page.evaluate("""async () => {
+                            const identity={student:{id:'local-fixture'}};
+                            await Promise.all([ensureStudioScripts(identity),ensureStudioScripts(identity)]);
+                        }""")
+                        self.assertTrue(page.evaluate("!!window.teacherReader && !!window.studentJournal"))
+                        self.assertEqual(page.evaluate("typeof loadAccounting"), 'undefined')
+                        page.evaluate("ensureStudioScripts({teacher:true})")
+                        self.assertEqual(page.evaluate("typeof loadAccounting"), 'function')
+                        for group in ('core', 'study', 'accounting'):
+                            self.assertEqual(page.locator(f'script[src^="/studio-assets/{group}-"]').count(), 1)
                     except Exception as e:
                         self.fail(f'Signup control failed: {e}; browser errors: {errors}')
                     finally:

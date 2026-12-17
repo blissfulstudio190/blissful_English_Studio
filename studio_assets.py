@@ -4,37 +4,44 @@ import gzip
 import hashlib
 import re
 
-from studio_page import INCLUDE, ROOT
+from studio_page import ROOT, compose_studio_page, public_page_shell
+
+
+# The slots are replaced only in trusted static markup. Public footer content
+# is escaped, and private bootstrap data is added after script selection.
+PRELOAD = '<!-- PRELOAD_STUDIO_SCRIPTS -->'
+CORE = '<!-- CORE_STUDIO_SCRIPTS -->'
+STUDY = '<!-- STUDY_SCRIPTS -->'
 
 
 @lru_cache(maxsize=1)
-def script_groups():
-    # Derive order from the source template. Never use a rendered page as asset input.
+def startup_assets():
+    """Compile the approved source fragments once, without retaining inline copies per role."""
     template = (ROOT / 'static/index.html').read_text(encoding='utf-8')
     scripts = re.findall(r'<script>((?:<!-- STUDIO_INCLUDE:frontend/js/[a-z0-9.-]+ -->)+)</script>', template)
     main = next(script for script in scripts if 'frontend/js/speech-engine.js' in script)
-    names = INCLUDE.findall(main)
-    accounting = 'frontend/js/accounting.js'
-    if names.count(accounting) != 1:
-        raise ValueError('Missing accounting script')
-    sources = {name: (ROOT / name).read_text(encoding='utf-8') for name in names}
-    study = [(ROOT / 'frontend/js' / name).read_text(encoding='utf-8')
+    accounting = '<!-- STUDIO_INCLUDE:frontend/js/accounting.js -->'
+    study = ['<!-- STUDIO_INCLUDE:frontend/js/' + name + ' -->'
              for name in ('teacher-reader.js', 'student-diary.js')]
-    return {
-        'core': (''.join(sources.values()), ''.join(body for name, body in sources.items() if name != accounting)),
-        'accounting': ('', sources[accounting]),
-        'study': ('</script><script>'.join(study), '\n;\n'.join(study)),
-    }
-
-
-@lru_cache(maxsize=1)
-def public_scripts():
+    study_tags = ''.join('<script>' + code + '</script>' for code in study)
+    if main.count(accounting) != 1 or template.count(study_tags) != 1:
+        raise ValueError('Unexpected studio script layout')
+    template = template.replace('<script>' + main + '</script>', CORE, 1).replace(study_tags, STUDY, 1)
     assets = {}
-    for group, (_, source) in script_groups().items():
-        body = source.encode('utf-8')
+    for group, source in [('core', main.replace(accounting, '')), ('accounting', accounting),
+                          ('study', '\n;\n'.join(study))]:
+        body = compose_studio_page(ROOT, source).encode('utf-8')
         digest = hashlib.sha256(body).hexdigest()
         assets[group] = (digest, body, gzip.compress(body, compresslevel=5, mtime=0))
-    return assets
+    return compose_studio_page(ROOT, template).replace('<style>', PRELOAD + '<style>', 1), assets
+
+
+def startup_template():
+    return startup_assets()[0]
+
+
+def public_scripts():
+    return startup_assets()[1]
 
 
 @lru_cache(maxsize=3)
@@ -50,12 +57,16 @@ def script_tags(role):
     return core, study, preload
 
 
-def use_public_scripts(page, role):
+@lru_cache(maxsize=1)
+def shell_sections(day, fields):
+    page = public_page_shell(day, fields, True, template=startup_template)
+    head, text = page.split(PRELOAD, 1)
+    body, text = text.split(CORE, 1)
+    middle, footer = text.split(STUDY, 1)
+    return head, body, middle, footer
+
+
+def startup_shell(day, fields, role):
+    head, body, middle, footer = shell_sections(day, fields)
     core, study, preload = script_tags(role)
-    groups = script_groups()
-    for name, tags in (('core', core), ('study', study)):
-        original = '<script>' + groups[name][0] + '</script>'
-        if original not in page:
-            raise ValueError(f'Missing {name} script group')
-        page = page.replace(original, tags, 1)
-    return page.replace('<style>', preload + '<style>', 1)
+    return ''.join((head, preload, body, core, middle, study, footer))
