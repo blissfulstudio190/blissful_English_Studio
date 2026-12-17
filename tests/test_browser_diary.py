@@ -68,6 +68,103 @@ class BrowserDiary(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_document_reader_shadowing_reuses_source_and_releases_microphone(self):
+        import re
+        source=(ROOT/'static/index.html').read_text(encoding='utf-8')
+        styles=''.join((ROOT/path).read_text(encoding='utf-8') for path in re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',source))
+        markup=(ROOT/'frontend/pages/teacher-reader.html').read_text(encoding='utf-8').replace('class="hidden" id="teacherReaderPage"','id="teacherReaderPage"',1)
+        learning=(ROOT/'frontend/js/learning-tools.js').read_text(encoding='utf-8')
+        fragments=[
+            learning[:learning.index('let gardenOwner=')],
+            learning[learning.index('function createStudyAudioSettings('):learning.index('function createSelectableSpeech(')],
+            learning[learning.index('function speechControlIcon('):learning.index('let learningOverviewSequence=')],
+            learning[learning.index('function startRecordingClock('):learning.index('function pronunciationBand(')],
+            learning[learning.index('function openPractice('):learning.index('let studentMaterialEpoch=')],
+        ]
+        # Synthetic media, identity, speech player and consent; actual Reader, inline practice,
+        # lifecycle, dock, segmentation and DOM highlighting. Never access a real microphone or provider.
+        harness="""
+        const $=s=>document.querySelector(s),make=(tag,cls='',text='')=>{const el=document.createElement(tag);el.className=cls;el.textContent=text;return el};
+        const button=(t,c,fn)=>{const el=make('button',c,t);el.type='button';el.onclick=fn;return el};
+        let owner='teacher',student=null,admin=true,local=true,config={},currentStudioView='teacherReaderPage';
+        const qaIdentity=()=>owner, canUseVocabulary=()=>owner.startsWith('student:');
+        function view(id){currentStudioView=id}
+        function defaultReadingVoice(){return 'device:google'}
+        function fillStudyVoices(select){select.replaceChildren(new Option('Google US English','device:google'))}
+        function speechWordMode(panel){const el=make('input');el.type='checkbox';panel.append(el);return el}
+        const calls=[],heard=[];let tracks=0;
+        async function api(path){throw Error('Unexpected real API: '+path)}
+        async function learningApi(path,data){calls.push({path,data});if(path!=='pronunciation')throw Error('Unexpected provider');return data?{metrics:{accuracy:90},tips:[]}:{enabled:true}}
+        const confirmPronunciationTransfer=async()=>true,recordingWav=async()=> 'fake-wav';
+        const gardenCredit=()=>{},renderPronunciationFeedback=(el)=>el.textContent='피드백 완료';
+        function createSelectableSpeech(opts){let state='idle';return {
+            start(t){heard.push(t);state='playing';opts.onState(state);opts.onWord?.(0);return Promise.resolve()},
+            stop(){state='idle';opts.onState(state);opts.onWord?.(null)},
+            pause(){state='paused';opts.onState(state)},resume(){state='playing';opts.onState(state)},
+            skip(){},seek(){},get state(){return state}
+        }}
+        Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{getUserMedia:async()=>{
+          tracks++;let stopped=false;return {getTracks:()=>[{stop(){if(!stopped){stopped=true;tracks--}}}]}
+        }}});
+        window.MediaRecorder=class{constructor(){this.state='inactive';this.mimeType='audio/webm'}start(){this.state='recording'}stop(){this.state='inactive';queueMicrotask(()=>{this.ondataavailable?.({data:new Blob(['synthetic-voice'])});this.onstop?.()})}};
+        """
+        extra='<button id="continueLearningActions"></button><button id="continueReader"></button><button id="continueJournal"></button><button id="studentReaderOpen"></button><form id="readerPolicyForm"><button></button></form><span id="readerPolicyStatus"></span><dialog id="learningToolsDialog"><div id="learningToolsBody"></div></dialog>'
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                for role,width in [('teacher',1000),('student:fixture',390)]:
+                    page=browser.new_page(viewport={'width':width,'height':820})
+                    page.set_content(styles+'<main class="wrap">'+markup+extra+'</main>')
+                    page.add_script_tag(content=harness+(ROOT/'frontend/js/speech-engine.js').read_text(encoding='utf-8')+(ROOT/'frontend/js/study-source.js').read_text(encoding='utf-8')+(ROOT/'frontend/js/study-runtime.js').read_text(encoding='utf-8')+'\n'.join(fragments)+(ROOT/'frontend/js/teacher-reader.js').read_text(encoding='utf-8'))
+                    page.evaluate("""role=>{owner=role;student=role==='teacher'?null:{id:'fixture'};admin=!student;window.teacherReader.open()}""",role)
+                    toggle=page.locator('#readerShadowToggle')
+                    expect(toggle).to_be_disabled()
+                    page.locator('#readerPasteToggle').click()
+                    passage='Read this. Read this. Another sentence.'
+                    page.locator('#readerText').fill(passage)
+                    page.locator('#readerLoadText').click()
+                    expect(toggle).to_be_enabled()
+                    before=page.locator('#readerPaper').inner_html()
+                    toggle.click()
+                    panel=page.locator('#readerShadowPanel')
+                    expect(panel).to_be_visible()
+                    expect(panel.locator('.learning-passage')).to_have_count(0)
+                    expect(page.locator('#learningToolsDialog')).not_to_be_visible()
+                    panel.get_by_role('button',name='다음 ›').click()
+                    # Second repeated sentence, not the first occurrence.
+                    self.assertEqual(page.evaluate("Array.from(CSS.highlights.get('studio-reading-active'))[0].startContainer.parentElement.dataset.offset"),'11')
+                    self.assertEqual(page.locator('#readerPaper').inner_html(),before)
+                    panel.get_by_role('button',name='녹음',exact=True).click()
+                    expect(panel.get_by_role('button',name='정지',exact=True)).to_be_enabled()
+                    page.wait_for_function('tracks===1')
+                    panel.get_by_role('button',name='정지',exact=True).click()
+                    page.wait_for_function('tracks===0')
+                    expect(panel.locator('audio')).to_be_visible()
+                    panel.get_by_role('button',name='발음 피드백',exact=True).click()
+                    expect(panel.get_by_text('피드백 완료')).to_be_visible()
+                    self.assertEqual(page.evaluate("calls.filter(x=>x.data).at(-1).data.reference"),'Read this.')
+                    toggle.click()
+                    expect(panel).to_be_hidden()
+                    # Explicit selection uses the same panel with the correct offset.
+                    page.evaluate("""()=>{const words=document.querySelectorAll('#readerPaper span[data-offset]'),r=document.createRange();r.setStart(words[2].firstChild,0);r.setEnd(words[3].firstChild,4);getSelection().removeAllRanges();getSelection().addRange(r);document.dispatchEvent(new Event('selectionchange'))}""")
+                    page.locator('#readerSelectionShadow').click()
+                    expect(panel).to_be_visible()
+                    self.assertEqual(page.evaluate("Array.from(CSS.highlights.get('studio-reading-active'))[0].startContainer.parentElement.dataset.offset"),'11')
+                    panel.get_by_role('button',name='녹음',exact=True).click()
+                    page.wait_for_function('tracks===1')
+                    page.locator('.study-mini-dock .reader-switch-mode').select_option('0')
+                    page.wait_for_function('tracks===0')
+                    expect(panel.locator('audio')).to_be_visible()
+                    panel.get_by_role('button',name='다시 녹음',exact=True).click()
+                    page.wait_for_function('tracks===1')
+                    page.evaluate("window.teacherReader.stop();currentStudioView='account'")
+                    page.wait_for_function('tracks===0')
+                    expect(panel).to_be_hidden()
+                    self.assertEqual(panel.locator('audio').count(),0)
+                    page.close()
+            finally:
+                browser.close()
+
     def test_shadowing_navigation_preserves_original_text(self):
         learning=(ROOT/'frontend/js/learning-tools.js').read_text(encoding='utf-8')
         helper=study_source_from('function shadowSegmentNavigation(')

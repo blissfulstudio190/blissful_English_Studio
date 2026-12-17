@@ -1,5 +1,16 @@
 // Shared text segmentation and non-destructive highlighting for study surfaces.
-function englishChunks(text){return String(text||'').split(/(?<=[.!?])\s+|\n+/).map(s=>s.trim()).filter(s=>s&&/[A-Za-z]/.test(s)&&!/[가-힣]/.test(s));}
+function englishChunkRanges(text){
+ const source=String(text||''),out=[];let start=0;
+ function append(end){const raw=source.slice(start,end),value=raw.trim();if(value&&/[A-Za-z]/.test(value)&&!/[가-힣]/.test(value))out.push({text:value,start:start+raw.indexOf(value)});}
+ for(const m of source.matchAll(/(?<=[.!?])\s+|\n+/g)){append(m.index);start=m.index+m[0].length}
+ append(source.length);return out;
+}
+function englishChunks(text){return englishChunkRanges(text).map(r=>r.text)}
+// Preserve the exact document coordinates, including repeated sentences and non-ASCII text.
+function documentShadowRanges(text,start=0,end=String(text||'').length){
+ const source=String(text||'');start=Math.max(0,Math.min(source.length,start));end=Math.max(start,Math.min(source.length,end));
+ return englishChunkRanges(source.slice(start,end)).flatMap(chunk=>speechSlices(chunk.text,150,28).map(part=>({text:part.text,start:start+chunk.start+part.start})));
+}
 function speechSegments(text,maxChars=150,maxWords=32){const words=String(text||'').trim().split(/\s+/).filter(Boolean),out=[];let part=[];for(const w of words){if(part.length&&(part.length>=maxWords||part.join(' ').length+1+w.length>maxChars)){out.push(part.join(' '));part=[]}if(w.length>maxChars){if(part.length){out.push(part.join(' '));part=[]}for(let i=0;i<w.length;i+=maxChars)out.push(w.slice(i,i+maxChars));}else part.push(w)}if(part.length)out.push(part.join(' '));return out}
 function practiceUnits(text,examples,paragraphMode){if(!paragraphMode)return [...new Set([...englishChunks(text),...examples.flatMap(englishChunks)])].map((text,i)=>({text,label:text.length>90?text.slice(0,90)+'…':text}));const paragraphs=String(text||'').split(/\r?\n\s*\r?\n|\r?\n/).map(t=>t.trim()).filter(Boolean),units=[];paragraphs.forEach((p,i)=>{if(!/[A-Za-z]/.test(p)||/[가-힣]/.test(p))return;const parts=speechSegments(p,500,45);parts.forEach((text,j)=>units.push({text,label:'문단 '+(i+1)+(parts.length>1?' · '+(j+1)+'/'+parts.length:'')+' — '+text.slice(0,65)+(text.length>65?'…':'')}))});return units}
 // A cancellable queue: on browsers without word boundary events, resume at the current short segment.
@@ -21,9 +32,9 @@ function visibleSpeechHighlighter(roots,sourceText){
  const compact=value=>String(value).replace(/\s/gu,'');
  const source=compact(text);
  function clear(){window.CSS?.highlights?.delete(name)}
- function show(pos,part=text){
+ function show(pos,part=text,partStart=null){
   clear();if(pos==null||!window.CSS?.highlights||typeof Highlight==='undefined')return;
-  const value=String(part),partOffset=source.indexOf(compact(value));
+  const value=String(part),partOffset=visiblePartOffset(text,value,partStart);
   if(partOffset<0)return;
   const word=[...value.matchAll(/[^\s]+/gu)].find(m=>m.index<=pos&&pos<m.index+m[0].length);
   if(!word)return;
@@ -32,9 +43,8 @@ function visibleSpeechHighlighter(roots,sourceText){
   if(actual!==source)return;
   const range=visibleSpeechRange(positions,start,end);
   if(!range)return;
-  const first=positions[start];
   CSS.highlights.set(name,new Highlight(range));
-  const rect=range.getBoundingClientRect();if(rect.top<0||rect.bottom>innerHeight-100)first[0].parentElement?.scrollIntoView({block:'center',inline:'nearest'});
+  scrollStudyRange(range);
  }
  return {text,show,clear};
 }
@@ -65,12 +75,24 @@ function visibleSpeechRange(positions,start,end){
  if(start<0||end<=start||!positions[start]||!positions[end-1])return null;
  const first=positions[start],last=positions[end-1],range=document.createRange();range.setStart(first[0],first[1]);range.setEnd(last[0],last[1]+1);return range;
 }
-function markShadowSource(roots,part){
+function visiblePartOffset(source,part,partStart=null){
+ const compact=value=>String(value).replace(/\s/gu,'');
+ if(partStart===null)return compact(source).indexOf(compact(part));
+ return Number.isInteger(partStart)&&partStart>=0&&source.slice(partStart,partStart+part.length)===part?compact(source.slice(0,partStart)).length:-1;
+}
+function scrollStudyRange(range){
+ const first=range.startContainer.parentElement,paper=first?.closest('.reader-paper'),rect=range.getBoundingClientRect();
+ if(paper){const bounds=paper.getBoundingClientRect();if(rect.top<bounds.top+12||rect.bottom>bounds.bottom-12)paper.scrollTop+=rect.top-bounds.top-paper.clientHeight*.24;}
+ else if(rect.top<0||rect.bottom>innerHeight-100)first?.scrollIntoView({block:'center',inline:'nearest'});
+}
+function markShadowSource(roots,part,sourceText=null,partStart=null){
  if(!window.CSS?.highlights||typeof Highlight==='undefined'||!part)return;
  const {actual,positions}=visibleSpeechPositions(roots);
- const value=String(part).replace(/\s/gu,''),start=actual.indexOf(value);
+ const value=String(part).replace(/\s/gu,'');
+ if(sourceText!==null&&actual!==String(sourceText).replace(/\s/gu,''))return;
+ const start=sourceText===null?actual.indexOf(value):visiblePartOffset(String(sourceText),String(part),partStart);
  const range=visibleSpeechRange(positions,start,start+value.length);
  if(!range)return;
- const first=positions[start];CSS.highlights.set('studio-reading-active',new Highlight(range));
- const rect=range.getBoundingClientRect();if(rect.top<0||rect.bottom>innerHeight-100)first[0].parentElement?.scrollIntoView({block:'center',inline:'nearest'});
+ CSS.highlights.set('studio-reading-active',new Highlight(range));
+ scrollStudyRange(range);
 }
