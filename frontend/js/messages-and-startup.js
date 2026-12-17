@@ -154,7 +154,7 @@ function mountLessonAnnotation(card,root,n,saved){if(!root||!n.id)return;const o
  function createNote(){if(student?.id!==owner||!canUseVocabulary())return;const r=select();if(!r?.text){status.textContent='저장할 문구를 먼저 선택해 주세요.';return}openVocabularySaveDialog(r.text.trim().slice(0,200),()=>{clear();status.textContent='단어장에 저장했습니다.'})}
  function lookup(){const r=select();if(!r?.text){status.textContent='사전에서 찾을 문구를 선택해 주세요.';return}materialDictionaryPopup(r.text.trim().slice(0,120))}
 
- for(const [label,action] of [['형광펜',()=>change('highlight')],['밑줄',()=>change('underline')],['표시 지우기',()=>change('remove')],['사전',lookup],['단어장에 추가',createNote]]){const b=button(label,'secondary',action);b.addEventListener('pointerdown',e=>{const r=lessonSelection(root);if(r)lessonSelections.set(root,r);if(e.pointerType==='mouse')e.preventDefault()});toolbar.append(b)}root.before(toolbar);root.after(status);paintLessonAnnotations(root,original,marks)
+ for(const [label,action,icon] of [['형광펜',()=>change('highlight'),'highlight'],['밑줄',()=>change('underline'),'type'],['표시 지우기',()=>change('remove'),'eraser'],['사전',lookup,'search'],['단어장에 추가',createNote,'vocab']]){const b=studyIcon(button(label,'secondary',action),icon);b.addEventListener('pointerdown',e=>{const r=lessonSelection(root);if(r)lessonSelections.set(root,r);if(e.pointerType==='mouse')e.preventDefault()});toolbar.append(b)}root.before(toolbar);wrapStudyEditingToolbar(toolbar);root.after(status);paintLessonAnnotations(root,original,marks)
 }
 
 function mountLessonNoteSpeech(parent,n,label){
