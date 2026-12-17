@@ -275,10 +275,28 @@ class BrowserDiary(unittest.TestCase):
                     page.locator('#readerText').fill(passage)
                     page.locator('#readerLoadText').click()
                     expect(toggle).to_be_enabled()
+                    document_tools=page.locator('.reader-mobile-tools')
+                    if width<=760:
+                        expect(document_tools).to_be_visible()
+                        expect(document_tools).not_to_have_attribute('open','')
+                        expect(page.locator('#readerVoice')).to_be_hidden()
+                        expect(page.locator('#readerSpeed')).to_be_hidden()
+                        expect(page.locator('#readerShadowToggle')).to_be_hidden()
+                        self.assertLess(page.locator('.reader-inline-controls').bounding_box()['height'],180)
+                        document_tools.locator(':scope > summary').click()
                     before=page.locator('#readerPaper').inner_html()
                     toggle.click()
                     panel=page.locator('#readerShadowPanel')
                     expect(panel).to_be_visible()
+                    if width<=760:
+                        shadow_settings=panel.locator('.reader-dock-settings')
+                        expect(panel.get_by_label('영어 음성')).to_be_hidden()
+                        expect(panel.get_by_label('재생 속도')).to_be_hidden()
+                        shadow_settings.locator('summary').click()
+                        expect(panel.get_by_label('영어 음성')).to_be_visible()
+                        expect(panel.get_by_label('재생 속도')).to_be_visible()
+                        self.assertTrue(shadow_settings.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
+                        shadow_settings.locator('summary').click()
                     expect(panel.locator('.learning-passage')).to_have_count(0)
                     expect(page.locator('#learningToolsDialog')).not_to_be_visible()
                     panel.get_by_role('button',name='다음 ›').click()
@@ -296,6 +314,21 @@ class BrowserDiary(unittest.TestCase):
                     self.assertEqual(page.evaluate("calls.filter(x=>x.data).at(-1).data.reference"),'Read this.')
                     toggle.click()
                     expect(panel).to_be_hidden()
+                    # One undo restores the exact pre-jump position without playing.
+                    restore=page.locator('#readerPreviousPosition')
+                    expect(restore).to_be_disabled()
+                    page.locator('#readerPaper span[data-offset="11"]').click()
+                    expect(restore).to_be_enabled()
+                    count=page.evaluate('heard.length')
+                    restore.click()
+                    expect(restore).to_be_disabled()
+                    self.assertEqual(page.evaluate('heard.length'),count)
+                    expect(page.locator('#readerProgressText')).to_have_text('0%')
+                    # Multiple input events from one scrub gesture retain the starting position.
+                    page.locator('#readerProgress').evaluate("el=>{for(const v of [350,800]){el.value=v;el.dispatchEvent(new Event('input',{bubbles:true}))}el.dispatchEvent(new Event('change',{bubbles:true}))}")
+                    expect(restore).to_be_enabled()
+                    restore.click()
+                    expect(page.locator('#readerProgressText')).to_have_text('0%')
                     # The floating player is off until explicitly enabled; its toggle is visible with settings closed.
                     page.locator('#readerTransport button').nth(1).click()
                     expect(page.locator('.study-mini-dock')).to_have_count(0)
@@ -305,8 +338,18 @@ class BrowserDiary(unittest.TestCase):
                     expect(float_toggle).to_be_visible()
                     settings.locator('summary').click()
                     expect(settings.locator('#readerVolume')).to_be_visible()
+                    if width<=760:
+                        expect(settings.locator('#readerVoice')).to_be_visible()
+                        expect(settings.locator('#readerSpeed')).to_be_visible()
                     float_toggle.click()
-                    expect(page.locator('.study-mini-dock')).to_be_visible()
+                    mini=page.locator('.study-mini-dock')
+                    expect(mini).to_be_visible()
+                    expect(mini.locator('.mini-settings')).to_be_hidden()
+                    if width<=760:
+                        self.assertLess(mini.bounding_box()['height'],150)
+                    mini.get_by_label('플로팅 플레이어 설정').click()
+                    expect(mini.locator('.mini-settings select')).to_be_visible()
+                    mini.get_by_label('플로팅 플레이어 설정').click()
                     # Closing stops playback and suppression survives inline play.
                     page.locator('.study-mini-dock .reader-unpin').click()
                     expect(page.locator('.study-mini-dock')).to_have_count(0)
@@ -339,10 +382,12 @@ class BrowserDiary(unittest.TestCase):
                     page.locator('#readerPasteToggle').click()
                     page.locator('#readerText').fill('Reading line.\n'*150)
                     page.locator('#readerLoadText').click()
+                    if width<=760 and document_tools.evaluate('el=>el.open'):
+                        document_tools.locator(':scope > summary').click()
                     page.get_by_role('button',name='집중 모드').click()
                     expect(page.locator('#readerPageSidebar')).to_be_hidden()
                     area=page.locator('#readerPaper').bounding_box()
-                    self.assertGreater(area['height'],300)
+                    self.assertGreater(area['height'],500 if width<=760 else 300)
                     self.assertLessEqual(area['y']+area['height'],821)
                     page.locator('#readerTransport button').nth(1).click()
                     page.locator('#readerPaper').dispatch_event('wheel',{'deltaY':600})
@@ -354,6 +399,8 @@ class BrowserDiary(unittest.TestCase):
                     self.assertLess(page.locator('#readerPaper').evaluate('el=>el.scrollTop'),100)
                     page.get_by_role('button',name='집중 모드 종료').click()
                     expect(page.locator('#readerPageSidebar')).to_be_visible()
+                    if width<=760:
+                        document_tools.locator(':scope > summary').click()
                     # Clicking a word plays from that offset; a saved original document
                     # exposes private annotation actions above the reading surface.
                     page.locator('#readerPaper span[data-offset="8"]').first.click()
@@ -395,7 +442,7 @@ class BrowserDiary(unittest.TestCase):
                     beta=page.locator('#readerPdfImages [data-page="1"] .reader-pdf-word').filter(has_text='Beta')
                     expect(beta).to_be_visible()
                     count=page.evaluate('heard.length')
-                    page.get_by_role('button',name='Sticky Note · 스티커 메모').click()
+                    page.get_by_role('button',name='Sticky Note').click()
                     overlay=page.locator('#readerPdfImages [data-page="1"] .reader-pdf-overlay')
                     overlay.click(position={'x':20,'y':20},force=True)
                     page.get_by_role('textbox',name='Sticky Note 내용').fill('Page memo')
@@ -405,7 +452,7 @@ class BrowserDiary(unittest.TestCase):
                     page.get_by_role('button',name='Sticky Note: Page memo').click()
                     page.get_by_role('button',name='삭제',exact=True).click()
                     expect(page.get_by_role('button',name='Sticky Note: Page memo')).to_have_count(0)
-                    page.get_by_role('button',name='Typewriter · 글자 입력').click()
+                    page.get_by_role('button',name='Typewriter').click()
                     overlay.click(position={'x':20,'y':20},force=True)
                     editor=page.locator('.pdf-annotation-editor[open]')
                     expect(editor.locator('textarea')).to_be_visible()
@@ -602,7 +649,11 @@ class BrowserDiary(unittest.TestCase):
                 const button=(t,c,fn)=>{const e=make('button',c,t);e.onclick=fn;return e};
                 """+helpers+"""
                 for(const title of ['Reader','Shadowing']){
-                    const actions=make('div','learning-actions');actions.append(button('Play','secondary',()=>{window.playCount=(window.playCount||0)+1}));const dock=buildStudyDock(title,actions,null,[]);
+                    const actions=make('div','learning-actions');actions.append(button('Play','secondary',()=>{window.playCount=(window.playCount||0)+1}));
+                    const speedLabel=make('label','','속도'),speed=make('select');speed.setAttribute('aria-label','재생 속도');speed.append(new Option('1×','1'),new Option('1.25×','1.25'));speedLabel.append(speed);
+                    const voiceLabel=make('label','','음성'),voice=make('select');voice.setAttribute('aria-label','영어 음성');voice.append(new Option('Google US English','google'),new Option('Ava · Female · US · Multilingual','ava'));voiceLabel.append(voice);
+                    const volumeLabel=make('label','','음량'),volume=make('input');volume.type='range';volume.setAttribute('aria-label','음량');volumeLabel.append(volume);
+                    const dock=buildStudyDock(title,actions,speedLabel,[volumeLabel]);dock.querySelector('.reader-dock-settings').before(voiceLabel);
                     document.querySelector('#study').append(dock);offerStudyDock(dock);
                 }
                 """)
@@ -611,10 +662,33 @@ class BrowserDiary(unittest.TestCase):
                 original=page.locator('#study .reader-control-dock').first
                 original.get_by_role('button',name='Play').click()
                 expect(active).to_have_count(0)
+                expect(original.get_by_label('영어 음성')).to_be_hidden()
+                expect(original.get_by_label('재생 속도')).to_be_hidden()
                 original.locator('.reader-dock-settings summary').click()
+                voice=original.get_by_label('영어 음성')
+                expect(voice).to_be_visible()
+                expect(original.get_by_label('재생 속도')).to_be_visible()
+                voice.select_option('ava')
+                page.evaluate("window.originalVoiceNode=document.querySelector('#study select[aria-label=\"영어 음성\"]')")
+                original.locator('.reader-dock-settings summary').click()
+                page.set_viewport_size({'width':1024,'height':800})
+                expect(voice).to_be_visible()
+                self.assertTrue(voice.evaluate('el=>el===window.originalVoiceNode'))
+                self.assertEqual(voice.input_value(),'ava')
+                page.set_viewport_size({'width':320,'height':800})
+                expect(voice).to_be_hidden()
+                self.assertTrue(original.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
                 original.get_by_role('button',name='플로팅 플레이어 켜기').click()
                 expect(active).to_have_count(1)
                 expect(active.locator('.reader-dock-title')).to_have_text('Reader')
+                self.assertLessEqual(active.bounding_box()['width'],286)
+                expect(active.get_by_label('영어 음성')).to_be_hidden()
+                active.get_by_label('플로팅 플레이어 설정').click()
+                expect(active.get_by_label('영어 음성')).to_be_visible()
+                self.assertEqual(active.get_by_label('영어 음성').input_value(),'ava')
+                active.get_by_label('영어 음성').select_option('google')
+                self.assertEqual(voice.input_value(),'google')
+                active.get_by_label('플로팅 플레이어 설정').click()
                 expect(original.get_by_role('button',name='Play')).to_be_visible()
                 self.assertNotEqual(original.evaluate('e=>getComputedStyle(e).position'),'fixed')
                 active.get_by_role('button',name='Play').click()
@@ -713,7 +787,7 @@ class BrowserDiary(unittest.TestCase):
                 page.evaluate("renderPdfStudy({id:'pdf',title:'Practice'},document.querySelector('#material'),new Uint8Array())")
                 sheet=page.locator('.pdf-study-page')
                 expect(sheet.locator('.pdf-word')).to_be_visible()
-                page.get_by_role('button',name='Typewriter · 글자 입력').click()
+                page.get_by_role('button',name='Typewriter').click()
                 sheet.click(position={'x':10,'y':12})
                 editor=page.locator('.pdf-annotation-editor[open]')
                 expect(editor).to_be_visible()

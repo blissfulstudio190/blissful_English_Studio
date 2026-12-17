@@ -410,7 +410,7 @@
 
 <style id="independent-study-mini-controls">
 .study-mini-dock.reader-dock-active{width:min(400px,calc(100vw - 16px));max-height:45dvh;z-index:1100;box-sizing:border-box;gap:4px;padding:6px}
-.study-mini-dock.reader-dock-active.document-mini-dock{display:grid;grid-template-columns:minmax(85px,2fr) minmax(100px,3fr);width:min(355px,calc(100vw - 16px))}
+.study-mini-dock.reader-dock-active.document-mini-dock{display:grid;grid-template-columns:minmax(0,1fr);width:min(310px,calc(100vw - 16px))}
 .document-mini-dock :is(.reader-dock-row,.mini-transport){grid-column:1/-1}
 .study-mini-dock.reader-dock-active :is(.mini-transport button,.reader-drag-handle,.reader-reset-position,.reader-unpin){flex:0 0 auto;min-width:30px;min-height:32px;margin:0;padding:3px 6px;font-size:12px}
 .document-mini-dock .mini-settings label:has(input[type=range]){flex:1 1 70px}
@@ -420,13 +420,52 @@
 .study-mini-dock .reader-dock-row,.study-mini-dock .mini-transport{display:flex;flex-wrap:wrap;align-items:center;gap:3px}
 .study-mini-dock .mini-progress{display:flex;align-items:center;gap:6px;font-size:11px}
 .study-mini-dock .mini-progress input{flex:1;min-width:0;margin:0}
-.study-mini-dock .mini-settings:empty,.study-mini-dock .mini-progress:empty{display:none}
+.study-mini-dock .mini-settings:is(:empty,[hidden]),.study-mini-dock .mini-progress:empty{display:none}
 .study-mini-dock .mini-settings label{display:flex;align-items:center;gap:6px;font-size:12px;margin:0;white-space:nowrap;min-width:0;max-width:100%;flex:0 1 auto}
 .study-mini-dock .mini-settings label:has(input[type=range]){flex:1 1 180px}
 .study-mini-dock .mini-settings label input[type=range]{flex:1 1 100px;width:0;min-width:0;max-width:200px;margin:0;box-sizing:border-box}
 .study-mini-dock .mini-settings select{width:auto;max-width:min(220px,100%);min-width:0;margin:0}
-.study-mini-dock .mini-settings{display:flex;flex-wrap:wrap;gap:6px;min-width:0}
+.study-mini-dock .mini-settings:not([hidden]){display:flex;flex-wrap:wrap;gap:6px;min-width:0}
+.study-mini-dock .mini-settings-toggle{min-width:32px;min-height:32px;margin:0;padding:3px 6px;font-size:14px}
+.study-mini-dock .mini-settings label:has(select){flex:1 1 100%}
+.study-mini-dock .mini-settings label:has(select) select{flex:1;min-width:0}
 #teacherReaderPage .reader-inline-controls{position:sticky;top:var(--reader-sticky-top,0px);z-index:22;width:auto;max-height:none;overflow:visible;transform:none;margin-bottom:8px;background:#fff;box-shadow:0 2px 8px #282b3212}
 #teacherReaderPage.reader-focus-mode .reader-inline-controls{position:static;box-shadow:none}
 #teacherReaderPage .reader-workspace:has(.reader-inline-controls){padding-bottom:12px}
+#teacherReaderPage .reader-mobile-menu,#teacherReaderPage .reader-mobile-tools[hidden]{display:none}
+#teacherReaderPage .reader-return-position{font-size:13px;white-space:nowrap;min-height:36px;width:auto;margin:0;padding:4px 8px}
+#teacherReaderPage .reader-mobile-tool-fields{display:flex;flex-wrap:wrap;align-items:center;gap:5px;min-width:0}
+#teacherReaderPage .reader-mobile-tool-fields .reader-view-actions{display:contents}
+@media screen and (max-width:760px){
+ body:has(#teacherReaderPage:not(.hidden,.reader-menu-open))>header>.header-nav{display:none!important}
+ body:has(#teacherReaderPage:not(.hidden))>header{position:static}
+ #teacherReaderPage .reader-mobile-menu{display:inline-flex;min-height:40px;width:auto;margin:0;padding:5px 10px;font-size:13px}
+ #teacherReaderPage .reader-workspace:has(.reader-inline-controls){padding:4px}
+ #teacherReaderPage .reader-inline-controls{padding:4px;margin:0 0 4px;gap:3px}
+ #teacherReaderPage .reader-inline-controls .reader-toolbar{display:flex;flex:1 1 100%;flex-wrap:wrap;align-items:center;gap:3px;padding:0;margin:0;border:0;background:transparent}
+ #teacherReaderPage .reader-toolbar>.reader-transport{display:grid;grid-template-columns:repeat(5,minmax(0,1fr)) repeat(2,minmax(0,1.2fr));width:100%;min-width:0;flex:1 1 100%;gap:3px;margin:0}
+ #teacherReaderPage .reader-toolbar .reader-transport button{width:100%;min-width:0;min-height:40px;margin:0;padding:2px 1px;white-space:nowrap;font-size:13px}
+ #teacherReaderPage .reader-toolbar :is(.study-dock-toggle,.reader-return-position,#readerBackToReading){min-height:36px;min-width:0;margin:0;padding:3px 6px;font-size:12px;white-space:nowrap}
+ #teacherReaderPage .reader-inline-controls .reader-progress{flex:1 1 100%;min-width:0;gap:5px;margin:0;padding:0;font-size:12px}
+ #teacherReaderPage .reader-progress input{min-width:0}
+ #teacherReaderPage .reader-paper-tools{gap:4px;padding:4px}
+ #teacherReaderPage .reader-paper-tools button{min-height:36px;padding:3px 6px;font-size:12px}
+ #teacherReaderPage .reader-paper-tools #readerSourceLabel{font-size:11px;max-width:100%;margin:0;flex:1 1 100%;line-height:1.25}
+ #teacherReaderPage .reader-paper-tools #readerSourceLabel:empty{display:none}
+ #teacherReaderPage .reader-mobile-tools{max-width:100%;min-width:0;margin:0}
+ #teacherReaderPage .reader-mobile-tools summary{cursor:pointer;font-size:13px;line-height:1.5;padding:6px 8px;min-height:36px;box-sizing:border-box;border:1px solid var(--studio-ui-control-border,#ccc);border-radius:7px;background:white}
+ #teacherReaderPage .reader-mobile-tools[open]{flex:1 1 100%;max-height:30dvh;overflow:auto}
+ #teacherReaderPage .reader-mobile-tool-fields{padding:4px 0}
+ #teacherReaderPage .reader-mobile-tool-fields .reader-search-tools{flex:1 1 100%}
+ #teacherReaderPage .reader-mobile-tool-fields .reader-search-tools input{flex:1;min-width:0}
+ .study-mini-dock.reader-dock-active,.study-mini-dock.reader-dock-active.document-mini-dock{width:min(286px,calc(100vw - 16px));padding:4px;gap:3px}
+ .document-mini-dock .mini-transport{display:grid;grid-template-columns:repeat(5,minmax(0,1fr)) repeat(2,minmax(0,1.2fr));gap:3px}
+ .study-mini-dock.reader-dock-active.document-mini-dock .mini-transport button{width:100%;min-width:0;min-height:36px;padding:2px 1px;font-size:12px}
+ .study-mini-dock .mini-progress{min-height:20px}
+ .study-mini-dock .mini-settings:not([hidden]){max-height:22dvh;overflow:auto}
+ .study-mini-dock .reader-switch-mode{max-width:110px;font-size:12px}
+ .study-mini-dock .reader-dock-row:has(.reader-switch-mode:not([hidden])) .reader-dock-title{display:none}
+ .study-mini-dock .mini-transport{gap:3px}
+ .study-mini-dock.reader-dock-active .mini-transport button{max-width:100%;min-height:36px;padding:3px 5px;font-size:12px}
+}
 </style>
