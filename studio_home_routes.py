@@ -1,0 +1,75 @@
+from flask import Response, abort, redirect, request, session
+
+import studio_member_sessions as member_sessions
+import studio_request_context as context
+import studio_review_pages as review_pages
+import studio_search_pages as search_pages
+import studio_settings as settings
+import studio_site_content as site_content
+from studio_assets import public_scripts, startup_shell
+from studio_page import select_initial_studio_view
+from studio_request_context import auth
+
+
+def register_routes(app):
+    @app.get('/studio-assets/<group>-<digest>.js')
+    def studio_asset(group, digest):
+        asset = public_scripts().get(group)
+        if not asset or asset[0] != digest:
+            abort(404)
+        compressed = request.accept_encodings['gzip'] > 0
+        response = Response(asset[2] if compressed else asset[1], mimetype='text/javascript')
+        if compressed:
+            response.headers['Content-Encoding'] = 'gzip'
+        response.vary.add('Accept-Encoding')
+        return response
+
+    @app.route('/')
+    @app.route('/home-screen')
+    @app.get('/admin-login')
+    def index():
+        if settings.REVIEW_MODE:
+            return review_pages.review_page(shortcut=request.path=='/home-screen' or request.args.get('shortcut')=='1')
+        role = 'teacher' if auth() else 'member' if session.get('student_id') else 'guest'
+        fields = tuple((item['label'], item['value']) for item in site_content.public_business_details())
+        page = startup_shell(context.now().date(), fields, role)
+        admin_entry=request.path=='/admin-login' or request.args.get('page')=='admin'
+        shortcut=not admin_entry and (request.path=='/home-screen' or request.args.get('shortcut')=='1')
+        # Keep the regular homepage and all public content SEO unchanged. The dedicated
+        # launcher URL serves the real homepage without a redirect and uses a consistent
+        # title in HTML and social metadata; avoid canonicalizing the launcher to the
+        # differently named homepage. It is excluded from indexing and the sitemap.
+        if shortcut:
+            page=search_pages.seo_apply_head(page,'Blissful Studio',search_pages.SEO_DESCRIPTION,'/home-screen',kind='home')
+            page=page.replace('name="robots" content="index, follow, max-image-preview:large"','name="robots" content="noindex, nofollow"',1)
+            page=review_pages.shortcut_launcher_icon(page)
+            # Shortcut discovery may scan only the early head; move title/site metadata
+            # ahead of styles and scripts alongside the existing manifest and PNG links.
+            for tag in ('<meta property="og:title" content="Blissful Studio">','<meta name="twitter:title" content="Blissful Studio">'):
+                page=page.replace(tag,'',1)
+                page=page.replace('<script src="/analytics-client.js">',tag+'<script src="/analytics-client.js">',1)
+        else:
+            page=search_pages.seo_apply_head(page,search_pages.SEO_TITLE,search_pages.SEO_DESCRIPTION,'/',kind='home')
+            initial_view='teacher' if admin_entry else {'board':'sevenBeatitudes','seven-days-beatitudes':'sevenBeatitudes','daily-beatitudes':'dailyBeatitudes','content-studio':'dailyBeatitudes','about':'about','signup':'signupPage','login':'loginPage'}.get(request.args.get('page'))
+            page=select_initial_studio_view(page,initial_view)
+        response=Response(member_sessions.add_studio_bootstrap(page,initial_member_route=True),mimetype='text/html')
+        response.vary.add('Cookie')
+        if admin_entry or request.args.get('page') in ('signup','login'):
+            response.headers['Cache-Control']='no-store'
+            response.headers['X-Robots-Tag']='noindex, nofollow'
+        return response
+
+    @app.get('/static/index.html')
+    def assembled_static_index():
+        response=Response(member_sessions.add_studio_bootstrap(site_content.studio_page_with_business()),mimetype='text/html')
+        response.vary.add('Cookie')
+        return response
+
+    @app.get('/studio', strict_slashes=False)
+    def private_studio():
+        # Old bare shortcut URLs always open the canonical homepage. Private review
+        # preview routes with query parameters still require staging authentication.
+        if not settings.REVIEW_MODE or not request.args: return redirect('/',code=302)
+        response=Response(member_sessions.add_studio_bootstrap(site_content.studio_page_with_business()),mimetype='text/html')
+        response.vary.add('Cookie')
+        return response

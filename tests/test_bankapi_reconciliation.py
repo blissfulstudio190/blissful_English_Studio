@@ -56,14 +56,22 @@ class BankRelayTests(unittest.TestCase):
             issued_pass_validity=lambda duration,amount,quantity,issued:(None,6) if amount!=1 and quantity==4 else (issued+86400,None),queue_content_notification=notify,jsonify=lambda **kw:kw,error=lambda msg,status=400:{"status":status,"error":msg})
         self.ns.update(review_request=lambda:False,session={},student=lambda c:{'id':'student-a'})
         self.ns.update({name: getattr(bank_matching, name) for name in ["bank_display_name","bank_match_name","bank_name_keys","bank_history_matches","bank_confirmed_predecessor"]})
-        tree=ast.parse((Path(__file__).resolve().parents[1]/"app.py").read_text(encoding="utf-8"))
+        root = Path(__file__).resolve().parents[1]
+        modules = ('studio_bank_reconciliation.py', 'studio_bank_orders.py', 'studio_request_context.py')
+        self.ns.update(settings=SimpleNamespace(DB="isolated", BANK_ENABLED=True, PUBLIC=True,
+                                                STAGING=False, REVIEW_MODE=False),
+                       checkout_policy=SimpleNamespace(bank_auto_enabled=lambda: self.enabled,
+                                                       process_cash_receipt_queue=process_cash_receipt_queue),
+                       notice_visibility=SimpleNamespace(queue_content_notification=notify),
+                       context=SimpleNamespace(db=db, student=self.ns['student']))
         self.ns.update(parse_deposits=bank_relay.parse_deposits, bank_candidates=bank_relay.bank_candidates)
         names={"reconcile_deposits","bankapi_preview","student_bank_order_cancel_request","student_bank_order_delete","is_live_member_environment"}
-        functions=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in names]
+        functions=[n for module in modules for n in ast.walk(ast.parse((root/module).read_text())) if isinstance(n,ast.FunctionDef) and n.name in names]
         self.assertEqual({n.name for n in functions},names)
         self.assertEqual(len(functions),len(names))
         for n in functions: n.decorator_list=[]
         exec(compile(ast.Module(body=functions,type_ignores=[]),"isolated-app.py","exec"),self.ns)
+        self.ns['context'].is_live_member_environment = self.ns['is_live_member_environment']
     def tearDown(self): self.c.close()
     def order(self,ident="a",name="김학생",amount=190000,created=None,auto=1,status="bank_pending"):
         self.c.execute("INSERT INTO pass_orders(id,student_id,duration,quantity,amount,created,bank_depositor,bank_auto,status) VALUES(?,?,?,?,?,?,?,?,?)",(ident,"student-"+ident,50,4,amount,self.now-100 if created is None else created,name,auto,status))
@@ -102,15 +110,16 @@ class BankRelayTests(unittest.TestCase):
         for key,value in (("PUBLIC",False),("STAGING",True),("REVIEW_MODE",True),
                           ("review_request",lambda:True),("session",{"review_scope":True})):
             with self.subTest(key=key):
-                prior=self.ns[key]
+                options = vars(self.ns['settings']) if key.isupper() else self.ns
+                prior=options[key]
                 try:
-                    self.ns[key]=value
+                    options[key]=value
                     for name in ("student_bank_order_cancel_request","student_bank_order_delete"):
                         self.assertEqual(self.ns[name]()["status"],403,name)
                     row=self.c.execute("SELECT status,bank_cancel_requested_at FROM pass_orders WHERE id='a'").fetchone()
                     self.assertEqual(tuple(row),("bank_pending",None))
                 finally:
-                    self.ns[key]=prior
+                    options[key]=prior
 
     def test_cancellation_request_preserves_payment_reconciliation(self):
         self.order()

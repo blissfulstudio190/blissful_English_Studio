@@ -1,0 +1,46 @@
+from flask import request
+
+import studio_search_pages as search_pages
+import studio_settings as settings
+
+
+def public_cache_policy(status):
+    if settings.STAGING or request.method not in ('GET', 'HEAD') or status not in (200, 304):
+        return 'no-store'
+    if request.endpoint == 'studio_asset':
+        return 'public, max-age=31536000, immutable'
+    if request.endpoint in ('studio_shortcut_icon','studio_apple_touch_icon','studio_favicon','studio_footer_wordmark'):
+        return 'public, max-age=86400'
+    if request.endpoint == 'static' and request.view_args.get('filename') in (
+        'top-banner.webp', 'teacher-karen.webp', 'blissful-icon-192.png', 'blissful-icon-512.png',
+        'blissful-home-v3-180.png', 'blissful-home-v3-192.png', 'blissful-home-v3-512.png',
+        'blissful-home-v3-512-maskable.png'
+    ):
+        return 'public, max-age=86400'
+    return 'no-store'
+
+
+def robots_policy(status):
+    if request.endpoint in search_pages.SEO_ENDPOINTS:
+        return 'noindex' if status != 200 or not search_pages.seo_enabled() else None
+    # Googlebot-Image may crawl only these fixed public favicon assets.
+    if (not settings.STAGING or settings.REVIEW_MODE) and request.method in ('GET', 'HEAD') and status in (200, 304):
+        if request.path in ('/favicon.ico','/blissful-bookmark-icon.png','/blissful-studio-icon-192.png',
+                            '/blissful-studio-icon-512.png','/blissful-studio-icon-180.png',
+                            '/apple-touch-icon.png','/apple-touch-icon-precomposed.png'):
+            return None
+        if request.path == '/' and status == 200 and not request.args.get('page') and not request.args.get('post') and request.args.get('shortcut') != '1':
+            return None
+    return 'noindex, nofollow'
+
+
+def headers(resp):
+    if settings.PUBLIC or settings.STAGING: resp.headers['Strict-Transport-Security']='max-age=31536000'
+    resp.headers['X-Content-Type-Options']='nosniff';resp.headers['Referrer-Policy']='no-referrer';resp.headers['X-Frame-Options']='SAMEORIGIN' if request.endpoint in ('analytics_frame','teacher_student_preview') else 'DENY'
+    resp.headers['Permissions-Policy']='camera=(), geolocation=(), microphone=(self)'
+    resp.headers['Cache-Control'] = public_cache_policy(resp.status_code)
+    if request.endpoint in ('analytics_frame',): resp.headers['Content-Security-Policy']="frame-ancestors 'self'"
+    robots = robots_policy(resp.status_code)
+    if robots:
+        resp.headers['X-Robots-Tag'] = robots
+    return resp

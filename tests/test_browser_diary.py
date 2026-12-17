@@ -1902,7 +1902,7 @@ class BrowserDiary(unittest.TestCase):
             day=(studio.now().date()+timedelta(days=30)).isoformat()
             later=(studio.now().date()+timedelta(days=33)).isoformat()
             try:
-                with patch.object(studio,'deliver_email',return_value=True) as delivery, patch.object(studio,'MAIL_FROM','studio@example.org'), sync_playwright() as p:
+                with patch('studio_account_mail.deliver_email', return_value=True) as delivery, patch('studio_settings.MAIL_FROM', 'studio@example.org'), sync_playwright() as p:
                     browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
                     try:
                         page=browser.new_page(viewport={'width':390,'height':850})

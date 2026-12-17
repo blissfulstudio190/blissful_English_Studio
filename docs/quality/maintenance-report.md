@@ -2,6 +2,39 @@
 
 Reproduce with Python 3.12, Radon 6.0.1 and `python scripts/measure-quality.py --compare-ref 248a81f`. The Maintenance contracts workflow publishes new module measurements for each checked revision.
 
+## Application and domain extraction from PR 328
+
+Compared with `acc164c3f70ec1ccbff2a5fde1cfd2afcf507078` using Python 3.12,
+Radon 6.0.1 and the existing unweighted root production-module mean.
+
+| Module | PR 328 | Refactored |
+| --- | ---: | ---: |
+| app.py | 0.00 | 34.07 |
+| studio_diary.py | 28.52 | 29.77 |
+| studio_lesson_notes.py | 27.19 | 41.26 |
+| studio_speech_cache.py | 32.84 | 38.44 |
+| Mean | 48.283579 | 48.395010 |
+
+The WSGI entry point initializes the databases and registers the domain routes.
+Diary lists still return recording counts. Reading a single saved entry now
+omits that aggregate query. The lesson-note store scopes reads to the owner
+and booking, and student annotations remain separate from teacher-only notes.
+The speech cache uses the original length-prefixed file format and atomic
+replacement. Reader and speech reservations now share the usage queries.
+
+A disposable database comparison matched 177 schema objects and the complete
+database dump after both revisions reopened an identical seeded fixture.
+The route comparison matched 196 Flask rules and 499 representative path/method
+lookups. Request hook order and ten sampled response bodies also matched.
+The repository check enforces app.py MI of at least 1.00 and a mean strictly
+above 48.283579. Run `python scripts/measure-quality.py --compare-ref acc164c`
+in a checkout containing the original PR commit to reproduce the comparison.
+
+The Chromium Diary, signup, and study-layout suites passed locally. The two
+packaged-engine OCR tests reproduced the same dependency failure on the PR
+baseline. Verify those tests with the pinned OCR wheels and run the WebKit
+study-layout suite on the PR runner before merging.
+
 ## Domain-maintenance increment
 
 Starting main: `48dd032c71620647cfbda237721aef58a9c95b5f` (PR 326 merge).

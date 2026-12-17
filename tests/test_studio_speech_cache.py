@@ -23,6 +23,23 @@ class SpeechCacheTests(unittest.TestCase):
                 cache.delete_owner('student-a')
                 self.assertIsNone(cache.read(key))
 
+    def test_previous_format_survives_read_and_capacity_eviction(self):
+        import struct
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cache = SpeechCache(Path(tmp)/'test.sqlite3', 'test-secret')
+            first = cache.path('member', 'First', ())
+            second = cache.path('member', 'Second', ())
+            meta = b'{"words":[],"mime":"audio/wav"}'
+            frame = struct.pack('>I', len(meta)) + meta + b'old'
+            with cache.lock(), patch('studio_speech_cache.MAX_BYTES', len(frame)):
+                first.write_bytes(frame)
+                self.assertEqual(cache.read(first), (b'old', [], 'audio/wav'))
+                self.assertTrue(cache.store(second, b'new', [], 'audio/wav'))
+                self.assertFalse(first.exists())
+                self.assertEqual(second.read_bytes(), frame[:-3] + b'new')
+
     def test_expired_audio_is_pruned(self):
         with tempfile.TemporaryDirectory() as tmp:
             cache=SpeechCache(Path(tmp)/'bookings.sqlite3','test-secret')

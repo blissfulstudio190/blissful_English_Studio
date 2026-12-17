@@ -9,7 +9,9 @@ from urllib.error import HTTPError
 
 from flask import jsonify, request, Response
 from studio_journal_music import register_music_catalog
-from studio_diary_design import valid_design, store_design, unpack_design
+from studio_diary_design import valid_design, store_design
+from studio_diary_entries import journal_entries
+from studio_diary_sharing import set_visibility, unpublish
 from studio_journal_tracks import valid_music, music_clip
 from studio_diary_media import clean_diary_rich, save_presentation
 from studio_diary_images import image_from_payload, image_position
@@ -175,51 +177,6 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
     register_diary_recordings(app, db, diary_owner, now, reply, diary_entry_key)
 
 
-    def journal_entries(c, owner, day=None):
-        # Each optional join has one row per entry. The covering index counts
-        # only this owner's recordings without loading audio or image content.
-        query = """SELECT d.day, d.original, d.corrected, d.feedback, d.updated,
-            CASE WHEN ts.owner IS NOT NULL THEN 'teacher_only'
-                 WHEN s.visibility='public' THEN 'public' ELSE 'private' END AS visibility,
-            COALESCE(t.title,'') AS custom_title,
-            COALESCE(NULLIF(t.title,''),CASE WHEN style.free_topic THEN 'Free writing' ELSE topic.topic END,'') AS topic_title,
-            style.layout, style.font, style.ratio, style.photo, style.track, style.clip_start, style.clip_length, style.free_topic, style.share_music,
-            style.mood, style.alignment AS align, style.zoom, style.crop_x AS x, style.crop_y AS y,
-            r.before_image, r.after_image, i.position,
-            (SELECT COUNT(*) FROM diary_recordings a
-             WHERE a.owner=d.owner AND a.day=d.day) AS recording_count
-            FROM private_diary d
-            LEFT JOIN diary_teacher_sharing ts USING(owner,day)
-            LEFT JOIN diary_sharing s USING(owner,day)
-            LEFT JOIN diary_designs style USING(owner,day)
-            LEFT JOIN diary_titles t USING(owner,day)
-            LEFT JOIN diary_rich_text r USING(owner,day)
-            LEFT JOIN diary_images i ON i.scope='student' AND i.owner=d.owner AND i.day=d.day
-            LEFT JOIN diary_topics topic ON topic.day=substr(d.day,1,10)
-            WHERE d.owner=?"""
-        params = (owner,)
-        if day is not None:
-            query += ' AND d.day=?'
-            params = (owner, day)
-        for row in c.execute(query + ' ORDER BY substr(d.day,1,10) DESC,d.updated DESC,d.day DESC LIMIT 366', params):
-            item = dict(row)
-            unpack_design(item)
-            if item.pop('share_music') and item['visibility']=='public':
-                item['share_music']=True
-            if item.pop('free_topic'):
-                item['free_topic'] = True
-            item['entry_id']=item['day']
-            item['day']=item['day'][:10]
-            before, after = item.pop('before_image'), item.pop('after_image')
-            item['rich'] = [before, after] if before is not None else None
-            position = item.pop('position')
-            if position is not None:
-                item['image_url'] = '/api/student/diary/image?day=' + item['day'] + '&entry_id=' + item['entry_id']
-                item['image_position'] = position
-            if day is not None:
-                del item['recording_count']
-            yield item
-
     def publish_diary(c, owner, day, data):
         visibility=data.get('visibility')
         allowed_visibility=('private','public') if owner==TEACHER_DIARY_OWNER else ('private','teacher_only','public')
@@ -243,18 +200,7 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
                              (owner,day)).fetchone()
             if not stored or clip!=music_clip(*stored):
                 return reply(409,error='음악이 변경되었습니다. 다시 열어 확인해 주세요.')
-        c.execute('UPDATE diary_designs SET share_music=? WHERE owner=? AND day=?',
-                  (int(clip is not None),owner,day))
-        c.execute('DELETE FROM diary_teacher_sharing WHERE owner=? AND day=?',(owner,day))
-        if visibility in ('private','teacher_only'):
-            c.execute('DELETE FROM diary_sharing WHERE owner=? AND day=?',(owner,day))
-            if visibility=='teacher_only':
-                c.execute('INSERT INTO diary_teacher_sharing VALUES(?,?,?)',(owner,day,now().isoformat()))
-        else:
-            c.execute("""INSERT INTO diary_sharing VALUES(?,?,?,?)
-                ON CONFLICT(owner,day) DO UPDATE SET visibility=excluded.visibility,
-                shared_at=CASE WHEN diary_sharing.visibility=excluded.visibility THEN diary_sharing.shared_at ELSE excluded.shared_at END""",
-                (owner,day,visibility,now().isoformat()))
+        set_visibility(c, owner, day, visibility, clip is not None, now)
         c.commit()
         return reply(ok=True,visibility=visibility)
 
@@ -313,8 +259,7 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
                 presentation_changed = True
         # A changed draft must be explicitly published again.
         if changed or presentation_changed or title != old_title:
-            c.execute('DELETE FROM diary_sharing WHERE owner=? AND day=?',(owner,day))
-            c.execute('DELETE FROM diary_teacher_sharing WHERE owner=? AND day=?',(owner,day))
+            unpublish(c, owner, day)
         saved = next(journal_entries(c, owner, day))
         c.commit()
         return reply(ok=True, item=saved)

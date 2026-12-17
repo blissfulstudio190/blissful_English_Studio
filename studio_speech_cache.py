@@ -10,39 +10,19 @@ import shutil
 import stat
 import struct
 import subprocess
-import tempfile
 import time
+
+from studio_speech_cache_format import (
+    HEADER, MAX_AUDIO_BYTES, MAX_METADATA_BYTES, cache_metadata, read_audio_file, replace_audio,
+)
 
 TTL = 30 * 86400
 MAX_BYTES = 200 * 1024 * 1024
 MIN_FREE = 200 * 1024 * 1024
-MAX_METADATA_BYTES = 1_000_000
-MAX_AUDIO_BYTES = 12_000_000
-AUDIO_TYPES = ('audio/mpeg', 'audio/wav')
-HEADER = struct.Struct('>I')
 
 
 class SpeechCacheBusy(RuntimeError):
     pass
-
-
-def cache_metadata(words, mime):
-    if mime not in AUDIO_TYPES or not isinstance(words, list):
-        raise ValueError('Invalid cache metadata')
-    return json.dumps({'words': words, 'mime': mime}, separators=(',', ':')).encode()
-
-
-def read_audio_file(stream):
-    length = HEADER.unpack(stream.read(HEADER.size))[0]
-    if length > MAX_METADATA_BYTES:
-        raise ValueError('Invalid cache metadata')
-    data = json.loads(stream.read(length))
-    audio = stream.read(MAX_AUDIO_BYTES + 1)
-    if not isinstance(data, dict) or not isinstance(data.get('words'), list):
-        raise ValueError('Invalid cache metadata')
-    if not audio or len(audio) > MAX_AUDIO_BYTES or data.get('mime') not in AUDIO_TYPES:
-        raise ValueError('Invalid cache audio')
-    return audio, data['words'], data['mime']
 
 
 class SpeechCache:
@@ -88,14 +68,16 @@ class SpeechCache:
     def prune(self, needed=0):
         entries = list(self.live_entries(time.time()))
         total = sum(size for _, _, size in entries)
-        free = shutil.disk_usage(self.root).free
+
+        def fits():
+            return total + needed <= MAX_BYTES and shutil.disk_usage(self.root).free >= MIN_FREE + needed
+
         for _, path, size in sorted(entries):
-            if total + needed <= MAX_BYTES and free >= MIN_FREE + needed:
-                break
+            if fits():
+                return True
             path.unlink(missing_ok=True)
             total -= size
-            free = shutil.disk_usage(self.root).free
-        return total + needed <= MAX_BYTES and free >= MIN_FREE + needed
+        return fits()
 
     def read(self, path):
         try:
@@ -122,15 +104,7 @@ class SpeechCache:
         size = HEADER.size + len(meta) + len(audio)
         if not self.prune(size):
             return False
-        fd, tmp = tempfile.mkstemp(prefix='.audio-', dir=self.root)
-        try:
-            with os.fdopen(fd, 'wb') as stream:
-                stream.write(HEADER.pack(len(meta)))
-                stream.write(meta)
-                stream.write(audio)
-            os.replace(tmp, path)
-        finally:
-            Path(tmp).unlink(missing_ok=True)
+        replace_audio(path, meta, audio)
         return True
 
     def delete_owner(self, owner):

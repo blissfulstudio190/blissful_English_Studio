@@ -1,0 +1,152 @@
+import hashlib
+import hmac
+from email.message import EmailMessage
+
+from flask import jsonify, request
+
+import studio_account_mail as account_mail
+import studio_checkout_policy as checkout_policy
+import studio_health_routes as health_routes
+import studio_notice_feed as notice_feed
+import studio_notice_visibility as notice_visibility
+import studio_notification_events as event_sources
+import studio_push_delivery as push_delivery
+import studio_request_context as context
+import studio_settings as settings
+from studio_items import studio_read
+from studio_native_push import native_push_devices, native_push_ready, send_native_push
+from studio_notification_state import (
+    NOTIFICATION_KINDS, TEACHER_NOTICE_LABELS, TEACHER_PUSH_OWNER, teacher_notice_prefs,
+    teacher_question_email,
+)
+from studio_request_context import error
+
+
+def deliver_channels(c, tally, limit, stamp, key, owner, email, push, title, content, *,
+                     teacher_path='', push_content='Blissful English Studio에서 자세한 내용을 확인해 주세요.'):
+    """Claim before sending. An uncertain provider outcome must never trigger a replay."""
+    channels = []
+    if email:
+        channels.append((key + ':email' if teacher_path else key, None))
+    if push and push_delivery.push_ready():
+        for sub in c.execute('SELECT * FROM push_subscriptions WHERE student_id=?', (owner,)):
+            channels.append((key + ':push:' + hashlib.sha256(sub['endpoint'].encode()).hexdigest(), dict(sub)))
+    if push and native_push_ready(push_delivery.notification_ready()):
+        for device in native_push_devices(c,owner,stamp):
+            channels.append((key + ':native:' + device['installation'], dict(device, native=True)))
+    for event_key, sub in channels:
+        if tally['claimed'] >= limit:
+            break
+        claim = c.execute("INSERT OR IGNORE INTO notification_log VALUES(?,?,'claimed')", (event_key, stamp))
+        if claim.rowcount != 1:
+            continue
+        tally['claimed'] += 1
+        try:
+            if sub and sub.get('native'):
+                ok = send_native_push(c,sub,ready=native_push_ready(push_delivery.notification_ready()))
+            elif sub:
+                ok = push_delivery.send_push(c, sub, title, push_content, teacher_path or '/')
+            else:
+                msg = EmailMessage()
+                msg['From'], msg['To'] = settings.MAIL_FROM, email
+                msg['Subject'] = 'Blissful English Studio · ' + title
+                msg.set_content(content + '\n\n' + settings.BASE_URL + (teacher_path or '\nBlissful English Studio'))
+                ok = account_mail.deliver_email(msg)
+        except Exception:
+            ok = False
+        state = 'sent' if ok else 'failed_or_uncertain'
+        c.execute('UPDATE notification_log SET state=? WHERE event_key=?', (state, event_key))
+        tally[state] += 1
+
+
+def dispatch_questions(c, tally, stamp, email):
+    prefs = c.execute('SELECT email,push FROM teacher_question_preferences WHERE id=1').fetchone()
+    if not (prefs['push'] or prefs['email'] and email):
+        return
+    for message in reversed(studio_read(c, 'note_question')):
+        if tally['claimed'] >= 3:
+            break
+        if message.get('sender') != 'student' or message.get('teacher_read') or not 0 <= stamp-message['created'] <= 86400:
+            continue
+        if not c.execute("SELECT 1 FROM studio_items WHERE id=? AND kind='note' AND owner=?",
+                         (message.get('note_id'), message['owner'])).fetchone():
+            continue
+        deliver_channels(c, tally, 3, stamp, 'teacher-question:' + message['id'], TEACHER_PUSH_OWNER,
+                         email if prefs['email'] and message.get('notify_email') else None,
+                         prefs['push'] and message.get('notify_push'), '새로운 수업 일지 질문',
+                         '학생이 수업 일지에 질문을 남겼습니다. 관리자 로그인 후 개인 메시지에서 확인해 주세요.',
+                         teacher_path='/?page=admin&messages=1', push_content='관리자 로그인 후 개인 메시지에서 확인해 주세요.')
+
+
+def dispatch_teacher_events(c, tally, stamp, email):
+    prefs = teacher_notice_prefs(c)
+    content = '블리스풀 스튜디오에 로그인하여 알림을 확인해 주세요.'
+    for event in c.execute('SELECT * FROM teacher_notice_events WHERE created>=? ORDER BY created,id', (stamp-86400,)):
+        if tally['claimed'] >= 6:
+            break
+        if event['id'].startswith('purchase:bank-request:'):
+            continue
+        kind = event['kind']
+        if kind not in TEACHER_NOTICE_LABELS:
+            continue
+        title = 'AI 서비스 비용 알림' if event['id'].startswith('system_error:ai-budget:') else TEACHER_NOTICE_LABELS[kind]
+        deliver_channels(c, tally, 6, stamp, 'teacher-event:' + event['id'], TEACHER_PUSH_OWNER,
+                         email if prefs.get(kind + '_email') else None, prefs.get(kind + '_push'),
+                         title, content, teacher_path='/?page=admin', push_content=content)
+
+
+def dispatch_member_event(c, tally, stamp, key, email, subject, content):
+    preference = notice_feed.notification_preference(key)
+    if preference and preference not in NOTIFICATION_KINDS:
+        return
+    if preference in ('review_available_notice', 'review_gift_notice', 'review_gift_select_notice'):
+        _, _, object_id, owner_id = key.split(':', 3)
+        if not notice_visibility.content_notification_allowed(c, dict(kind=preference, object_id=object_id, student_id=owner_id)):
+            return
+    # Restrict the dynamic columns to the existing preference allowlist.
+    columns = f', {preference}, {preference}_email, {preference}_push' if preference else ''
+    account = c.execute('SELECT id' + columns + ' FROM students WHERE email=? AND verified=1', (email,)).fetchone()
+    if not account or (preference and not account[preference]):
+        return
+    send_mail = not preference or account[preference + '_email']
+    if send_mail and preference == 'contact_reply_notice':
+        _, _, reply_id, owner_id = key.split(':', 3)
+        send_mail = not contact_email_handled(c, owner_id, reply_id)
+    deliver_channels(c, tally, 10, stamp, key, account['id'], email if send_mail else None,
+                     preference and account[preference + '_push'], subject, content)
+
+
+def contact_email_handled(c, owner, reply_id):
+    return any(reply.get('id') == reply_id and 'email_state' in reply
+               for item in studio_read(c, 'customer_enquiry', owner) for reply in item.get('replies', []))
+
+
+def register_routes(app):
+    @app.post('/api/notifications/dispatch')
+    def dispatch_notifications():
+        # Explicit live-only opt-in; no demo, staging, review or test-key email traffic.
+        if not push_delivery.notification_ready(): return error('Not found.',404)
+        supplied=request.headers.get('Authorization','')
+        if not hmac.compare_digest(supplied.encode(),('Bearer '+push_delivery.NOTIFICATION_KEY).encode()): return error('Not permitted.',403)
+        if context.throttled('notification_dispatch'): return error('Too many requests.',429)
+        checkout_policy.process_cash_receipt_queue()
+        current = context.now()
+        tally = dict(sent=0, failed_or_uncertain=0, claimed=0)
+        health_routes.refresh_operational_alerts(current)
+        stamp = current.timestamp()
+        with context.db(settings.DB) as c:
+            c.execute('CREATE TABLE IF NOT EXISTS notification_log(event_key TEXT PRIMARY KEY,claimed REAL NOT NULL,state TEXT NOT NULL)')
+            teacher_email = teacher_question_email()
+            dispatch_questions(c, tally, stamp, teacher_email)
+            dispatch_teacher_events(c, tally, stamp, teacher_email)
+            candidates = event_sources.notification_events(c, current)
+            # Persist the complete website inbox even when the external send budget is spent.
+            c.executemany("""INSERT OR IGNORE INTO site_reminders
+                         SELECT ?, id, ?, ?, ? FROM students WHERE email=? AND verified=1""",
+                          ((key, subject, content, stamp, email) for key, email, subject, content in candidates
+                           if not key.startswith('content:')))
+            for candidate in candidates:
+                if tally['claimed'] >= 10:
+                    break
+                dispatch_member_event(c, tally, stamp, *candidate)
+        return jsonify(tally)

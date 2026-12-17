@@ -1,0 +1,92 @@
+import json
+import secrets
+import time
+from datetime import datetime
+
+from flask import jsonify, request
+
+import studio_booking_slots as booking_slots
+import studio_checkout_policy as checkout_policy
+import studio_request_context as context
+import studio_settings as settings
+from studio_items import studio_text
+from studio_passes import debit_pass, issued_pass_validity, lesson_end, usable_orders
+from studio_request_context import error, parse_date, teacher_required
+from studio_schedule import hm, hours, lesson_location, mins
+
+
+def studio_grant(c,owner,n,q,reason):
+    ident='grant_'+secrets.token_hex(16)
+    c.execute('INSERT INTO pass_orders(id,student_id,duration,quantity,remaining,amount,status,customerKey,paymentKey,created) VALUES(?,?,?,?,?,?,?,?,?,?)',(ident,owner,n,q,q,0,'paid' if checkout_policy.real_pass_mode() else 'demo',None,None,time.time()))
+    expiry,weeks=issued_pass_validity(n,0,q)
+    c.execute('UPDATE pass_orders SET expires_at=?,validity_weeks=? WHERE id=?',(expiry,weeks,ident))
+    c.execute('INSERT INTO pass_adjustments VALUES(?,?,?,?,?,?)',(secrets.token_hex(16),owner,n,q,reason,time.time()))
+
+
+def studio_completed(c,owner,booking=None,regular=False):
+    for r in c.execute("SELECT b.*,p.amount AS order_amount,p.quantity AS order_quantity FROM bookings b LEFT JOIN pass_orders p ON b.pass_order=p.id WHERE b.student_id=? AND b.status IN ('paid','demo')",(owner,)):
+        if booking and r['id']!=booking: continue
+        if regular and not (r['order_amount'] and r['order_quantity'] in (4,8)): continue
+        if datetime.fromisoformat(r['date']+'T'+r['end']).replace(tzinfo=settings.KST)<=context.now(): return True
+    return False
+
+
+def teacher_manual_booking(c, owner, target, data):
+    day = parse_date(data.get('date',''))
+    duration = int(data.get('duration',0))
+    start = data.get('start','')
+    minute = mins(start)
+    opening, closing = hours(day)
+    start_time = datetime.fromisoformat(f'{day}T{start}').replace(tzinfo=settings.KST)
+    if duration not in settings.PRICES or minute not in range(opening, closing-duration+1, 30) or start_time <= context.now():
+        raise ValueError('Choose a valid future slot.')
+    if start not in context.slots(c, day, duration, lead=0):
+        raise ValueError('Time unavailable.')
+    invited = c.execute('SELECT 1 FROM student_invitations WHERE student_id=? AND activated_at IS NULL', (owner,)).fetchone()
+    status = 'paid' if checkout_policy.real_pass_mode() else 'demo'
+    allocations = [] if invited else debit_pass(c, owner, duration, status, lesson_end(day,start,duration))
+    mode = booking_slots.checked_lesson_mode(data.get('lesson_mode','in_person'))
+    location = lesson_location(day, mode, data.get('lesson_location'))
+    c.execute("""INSERT INTO bookings(id,date,start,end,duration,amount,name,email,phone,focus,status,created,
+                 student_id,pass_order,pass_allocations,lesson_mode,lesson_location) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+              ('lesson_'+secrets.token_hex(16), str(day), start, hm(minute+duration), duration, 0, target['name'],
+               target['email'], target['phone'], 'Teacher booking', status, time.time(), owner,
+               allocations[0][0] if allocations else None, json.dumps(allocations), mode, location))
+
+
+def teacher_pass_adjustment(c, owner, data):
+    duration = int(data.get('duration',0))
+    delta = int(data.get('delta',0))
+    reason = studio_text(data, 'reason', 200, required=False) or 'Teacher pass adjustment'
+    if duration not in settings.PRICES or delta == 0 or abs(delta) > 100:
+        raise ValueError('Invalid adjustment.')
+    if delta > 0:
+        studio_grant(c, owner, duration, delta, reason)
+        return
+    orders = usable_orders(c, owner, duration, 'paid' if checkout_policy.real_pass_mode() else 'demo')
+    remaining = -delta
+    if sum(order['remaining'] for order in orders) < remaining:
+        raise ValueError('Not enough unused passes.')
+    for order in orders:
+        take = min(remaining, order['remaining'])
+        c.execute('UPDATE pass_orders SET remaining=remaining-? WHERE id=?', (take,order['id']))
+        remaining -= take
+        if not remaining:
+            break
+    c.execute('INSERT INTO pass_adjustments VALUES(?,?,?,?,?,?)', (secrets.token_hex(16),owner,duration,delta,reason,time.time()))
+
+
+def register_routes(app):
+    @app.get('/api/admin/manual-slots')
+    @teacher_required('Teacher access required.')
+    def admin_manual_slots():
+        try:
+            d=parse_date(request.args.get('date','')); n=int(request.args.get('duration','0')); owner=request.args.get('owner','')
+            if n not in settings.PRICES: raise ValueError('Invalid duration.')
+            with context.db() as c:
+                context.expire(c)
+                if not c.execute('SELECT 1 FROM students WHERE id=?',(owner,)).fetchone(): return error('Choose a student.',404)
+                status='paid' if checkout_policy.real_pass_mode() else 'demo'
+                invited=bool(c.execute('SELECT 1 FROM student_invitations WHERE student_id=? AND activated_at IS NULL',(owner,)).fetchone())
+                return jsonify(slots=[s for s in context.slots(c,d,n,lead=0) if invited or sum(r['remaining'] for r in usable_orders(c,owner,n,status,lesson_end(d,s,n)))>=1])
+        except (ValueError,TypeError) as e: return error(str(e))

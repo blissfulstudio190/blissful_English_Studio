@@ -1,0 +1,109 @@
+"""Request identity, SQLite connection lifetime, and common booking request checks."""
+import hashlib
+import sqlite3
+import time
+from contextlib import contextmanager
+from functools import wraps
+from datetime import date, datetime, timedelta
+
+from flask import has_request_context, jsonify, request, session
+
+import studio_settings as settings
+from studio_notification_state import NOTIFICATION_KINDS
+from studio_schedule import available_slots, occupied_intervals
+from studio_security import english_display_name
+from studio_sessions import REMEMBER_SECONDS
+
+
+def review_request():
+    return settings.REVIEW_ENABLED and has_request_context() and (request.path=='/review' or request.path.startswith('/review/'))
+
+
+def throttled(kind):
+    q=settings.ATTEMPTS[(kind,request.remote_addr)]; t=time.monotonic()
+    while q and q[0]<t-300: q.popleft()
+    if len(q)>=12: return True
+    q.append(t); return False
+
+
+def board_public_id(ident):
+    return 'member-'+hashlib.sha256(('blissful-board-public:'+ident).encode()).hexdigest()[:12] if ident else 'teacher'
+
+
+def is_live_member_environment():
+    """Shared production-mode gate; callers retain their own authorization and errors."""
+    return bool(settings.PUBLIC and not settings.STAGING and not settings.REVIEW_MODE and not review_request() and not session.get('review_scope'))
+
+
+@contextmanager
+def db(database=None,timeout=15):
+    c=sqlite3.connect(database or (settings.REVIEW_DB if review_request() else settings.DB),timeout=timeout,isolation_level=None); c.row_factory=sqlite3.Row; c.execute('PRAGMA busy_timeout='+str(max(0,int(timeout*1000)))); c.create_function('board_public_id',1,board_public_id); c.create_function('english_display_name',2,english_display_name); c.create_function('english_display_name',3,english_display_name); c.create_function('audit_actor',0,lambda: ('admin' if session.get('teacher') is True else 'student' if session.get('student_id') else 'system') if has_request_context() else 'system')
+    try: yield c
+    finally: c.close()
+
+
+def error(message,status=400): return jsonify(error=message),status
+
+
+def now(): return datetime.now(settings.KST)
+
+
+def expire(c): c.execute("UPDATE bookings SET status='failed' WHERE status='pending' AND expires<=?",(now().timestamp(),))
+
+
+def parse_date(s):
+    d=date.fromisoformat(s)
+    if d.isoformat()!=s or not now().date()<=d<=now().date()+timedelta(days=90): raise ValueError('Choose a date within the next 90 days.')
+    return d
+
+
+def lesson_location_text(r):
+    if r['lesson_mode']=='online': return '온라인 · Google Meet'
+    return '서초 대면 수업' if r['lesson_location']=='bangbae' else '영등포 대면 수업'
+
+
+def overlaps(c,d,a,b,exclude=""):
+    return occupied_intervals(c, d, a, b, exclude).fetchone() is not None
+
+
+def slots(c,d,n,exclude="",lead=5):
+    return available_slots(c, d, n, exclude, now() + timedelta(hours=lead))
+
+
+def body():
+    x=request.get_json(silent=True)
+    if not isinstance(x,dict): raise ValueError('Invalid request.')
+    return x
+
+
+def auth(): return not review_request() and not session.get('review_scope') and not session.get('student_id') and session.get('teacher') is True
+
+
+def teacher_required(message, status=403):
+    """Check the existing teacher session before a view reads a body or opens a transaction."""
+    def decorate(view):
+        @wraps(view)
+        def authorized(*args, **kwargs):
+            if not auth():
+                return error(message, status)
+            return view(*args, **kwargs)
+        return authorized
+    return decorate
+
+
+def student(c):
+    if bool(session.get('review_scope')) != bool(review_request()): return None
+    r=c.execute('SELECT id,name,email,phone,guest_contact_email,guest_focus,verified,session_version,policy_version,avatar,phone_verified,username,english_last_name,english_first_name,english_middle_initial,speech_voice,booking_reminder,renewal_reminder,email_notifications,push_notifications,admin_change_reminder,booking_reminder_email,booking_reminder_push,renewal_reminder_email,renewal_reminder_push,admin_change_reminder_email,admin_change_reminder_push,student_board_notice,student_board_notice_email,student_board_notice_push,beatitudes_notice,beatitudes_notice_email,beatitudes_notice_push,lesson_note_notice,lesson_note_notice_email,lesson_note_notice_push,lesson_reply_notice,lesson_reply_notice_email,lesson_reply_notice_push,slot_notice,slot_notice_email,slot_notice_push,comment_reply_notice,comment_reply_notice_email,comment_reply_notice_push,promotion_notice,promotion_notice_email,promotion_notice_push,payment_notice,payment_notice_email,payment_notice_push,refund_notice,refund_notice_email,refund_notice_push,review_available_notice,review_available_notice_email,review_available_notice_push,review_gift_notice,review_gift_notice_email,review_gift_notice_push,review_gift_select_notice,review_gift_select_notice_email,review_gift_select_notice_push,garden_growth_notice,garden_growth_notice_email,garden_growth_notice_push,watch_date,watch_start,watch_duration,watch_token, '+','.join([k+'_web' for k in NOTIFICATION_KINDS]+[k for kind in ('material_notice','contact_reply_notice','direct_message_notice') for k in (kind,kind+'_email',kind+'_push')])+', COALESCE(english_display_name(english_first_name,english_last_name,english_middle_initial),username,board_public_id(id)) AS public_id, (substr(id,1,11)="trialguest_") AS guest_trial FROM students WHERE id=?',(session.get('student_id'),)).fetchone()
+    if not r or r['email'].endswith('@invite.blissful.invalid') or r['session_version']!=session.get('student_version',0) or (settings.PUBLIC and not r['verified']): return None
+    if session.get('remember_token'):
+        digest=hashlib.sha256(session['remember_token'].encode()).hexdigest()
+        if not c.execute('SELECT 1 FROM student_remember_sessions WHERE digest=? AND student_id=? AND version=? AND expires>?',(digest,r['id'],r['session_version'],time.time())).fetchone(): return None
+    return r
+
+
+def set_student(ident,version=0,*,permanent=True,remember_token=None,remember_until=None):
+    session.clear()
+    session.update(student_id=ident,student_version=version,review_scope=bool(review_request()))
+    session.permanent=bool(permanent)
+    if remember_token is not None:
+        session.update(remember_token=remember_token,remember_until=remember_until,remember_duration=REMEMBER_SECONDS)

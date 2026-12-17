@@ -7,12 +7,15 @@ import ast
 import unittest
 from pathlib import Path
 
-source = Path(__file__).resolve().parents[1] / 'app.py'
-tree = ast.parse(source.read_text(encoding='utf-8'))
+root = Path(__file__).resolve().parents[1]
+
+def function_names(paths):
+    return {node.name for path in paths for node in ast.walk(ast.parse(path.read_text()))
+            if isinstance(node, ast.FunctionDef)}
 
 class RetiredContentStudio(unittest.TestCase):
     def test_retired_caption_generation_is_absent(self):
-        functions = {n.name for n in tree.body if isinstance(n, ast.FunctionDef)}
+        functions = function_names([root / 'app.py', *root.glob('studio_*.py')])
         retired = {'studio_caption_options', 'studio_caption_groups',
                    'studio_subtitle_cues', 'studio_caption_files',
                    'studio_validate_editor_cues', 'studio_editor_caption_files',
@@ -21,7 +24,7 @@ class RetiredContentStudio(unittest.TestCase):
         self.assertFalse(functions & retired)
 
     def test_existing_media_and_normal_publishing_remain(self):
-        functions = {n.name for n in tree.body if isinstance(n, ast.FunctionDef)}
+        functions = function_names([root / 'studio_social_media.py', root / 'studio_social_publishing.py'])
         self.assertTrue({'studio_board_video', 'studio_content_video',
                          'regular_store_video', 'regular_social_publish'} <= functions)
 

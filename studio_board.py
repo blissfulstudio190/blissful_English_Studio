@@ -94,3 +94,13 @@ def attach_daily_sources(db, scraps):
                 item.setdefault(field, value)
         else:
             item['studio_video'] = False
+
+
+def board_post_access(c, ident, administrator=False):
+    row=c.execute('SELECT visibility FROM board_posts WHERE id=?',(ident,)).fetchone()
+    return bool(row and (administrator or row['visibility'] in ('public','members')))
+
+
+def daily_comment_access(c, post, administrator=False):
+    r=c.execute("SELECT payload FROM studio_items WHERE id=? AND kind='daily_marketing' AND owner='public_marketing'",(post,)).fetchone()
+    return bool(r and (administrator or json.loads(r['payload']).get('published') is True))

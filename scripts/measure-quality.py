@@ -107,8 +107,11 @@ def main():
     phase_one = 47.87253848296732  # PR 328 first refactor checkpoint
     if mean(current.values()) < phase_one:
         raise SystemExit('The repository mean MI fell below the phase-one refactor.')
-    # The app.py monolith is the only existing exception. Do not allow other
-    # production modules to regress below Radon's A-grade boundary.
+    if mean(current.values()) <= 48.283579:
+        raise SystemExit('The production module mean MI must exceed the PR 328 checkpoint (48.283579).')
+    if current['app.py'] < 1.0:
+        raise SystemExit('app.py MI must be at least 1.00.')
+    # Keep the existing MI 20 floor for all other production modules.
     low_modules = sorted(name for name, score in current.items() if name != 'app.py' and score < 20)
     if low_modules:
         raise SystemExit('Production modules below MI 20: ' + ', '.join(low_modules))

@@ -1,0 +1,50 @@
+"""Read private journal entries and their saved presentation in one owner-scoped query."""
+from studio_diary_design import unpack_design
+
+
+def journal_item(row):
+    item = dict(row)
+    unpack_design(item)
+    if item.pop('share_music') and item['visibility']=='public':
+        item['share_music']=True
+    if item.pop('free_topic'):
+        item['free_topic'] = True
+    item['entry_id']=item['day']
+    item['day']=item['day'][:10]
+    before, after = item.pop('before_image'), item.pop('after_image')
+    item['rich'] = [before, after] if before is not None else None
+    position = item.pop('position')
+    if position is not None:
+        item['image_url'] = '/api/student/diary/image?day=' + item['day'] + '&entry_id=' + item['entry_id']
+        item['image_position'] = position
+    return item
+
+
+def journal_entries(c, owner, day=None):
+    # Each optional join has one row per entry. The covering index counts
+    # only this owner's recordings without loading audio or image content.
+    count_recordings = """(SELECT COUNT(*) FROM diary_recordings a
+                           WHERE a.owner=d.owner AND a.day=d.day) AS recording_count,""" if day is None else ''
+    query = f"""SELECT d.day, d.original, d.corrected, d.feedback, d.updated,
+        CASE WHEN ts.owner IS NOT NULL THEN 'teacher_only'
+             WHEN s.visibility='public' THEN 'public' ELSE 'private' END AS visibility,
+        COALESCE(t.title,'') AS custom_title,
+        COALESCE(NULLIF(t.title,''),CASE WHEN style.free_topic THEN 'Free writing' ELSE topic.topic END,'') AS topic_title,
+        style.layout, style.font, style.ratio, style.photo, style.track, style.clip_start, style.clip_length, style.free_topic, style.share_music,
+        style.mood, style.alignment AS align, style.zoom, style.crop_x AS x, style.crop_y AS y,
+        {count_recordings} r.before_image, r.after_image, i.position
+        FROM private_diary d
+        LEFT JOIN diary_teacher_sharing ts USING(owner,day)
+        LEFT JOIN diary_sharing s USING(owner,day)
+        LEFT JOIN diary_designs style USING(owner,day)
+        LEFT JOIN diary_titles t USING(owner,day)
+        LEFT JOIN diary_rich_text r USING(owner,day)
+        LEFT JOIN diary_images i ON i.scope='student' AND i.owner=d.owner AND i.day=d.day
+        LEFT JOIN diary_topics topic ON topic.day=substr(d.day,1,10)
+        WHERE d.owner=?"""
+    params = (owner,)
+    if day is not None:
+        query += ' AND d.day=?'
+        params = (owner, day)
+    for row in c.execute(query + ' ORDER BY substr(d.day,1,10) DESC,d.updated DESC,d.day DESC LIMIT 366', params):
+        yield journal_item(row)

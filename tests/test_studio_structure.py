@@ -62,14 +62,20 @@ class StudioStructure(unittest.TestCase):
         import sqlite3
         from unittest.mock import patch
         import studio_passes as passes
-        tree=ast.parse((ROOT/'app.py').read_text(encoding='utf-8'))
         names={'expiry_at','issued_pass_validity','pass_booking_allocations','pass_lesson_start',
                'pass_linked_lessons','pass_window','refresh_pass_windows','lesson_end','usable_orders',
                'allocations_valid','debit_pass','refund_pass'}
-        self.assertFalse(names.intersection(n.name for n in tree.body if isinstance(n,ast.FunctionDef)))
-        imports=[n for n in tree.body if isinstance(n,ast.ImportFrom) and n.module=='studio_passes']
-        self.assertEqual(len(imports),1)
-        self.assertTrue(names.issubset(a.name for a in imports[0].names))
+        sources = [ROOT/'app.py', *ROOT.glob('studio_*.py')]
+        definitions = {}
+        imported = set()
+        for path in sources:
+            for node in ast.walk(ast.parse(path.read_text())):
+                if isinstance(node, ast.FunctionDef) and node.name in names:
+                    definitions.setdefault(node.name, []).append(path.stem)
+                if isinstance(node, ast.ImportFrom) and node.module == 'studio_passes':
+                    imported.update(a.name for a in node.names)
+        self.assertEqual(definitions, {name: ['studio_passes'] for name in names})
+        self.assertTrue(names.issubset(imported))
         self.assertEqual(passes.issued_pass_validity(25,100000,4),(None,6))
         self.assertEqual(passes.issued_pass_validity(100,700000,8),(None,10))
         self.assertEqual(passes.issued_pass_validity(50,0,2),(None,6))
@@ -118,18 +124,20 @@ class StudioStructure(unittest.TestCase):
         import itertools
         import sqlite3
         from contextlib import contextmanager
-        tree=ast.parse((ROOT/'app.py').read_text(encoding='utf-8'))
+        from types import SimpleNamespace
+        nodes = [n for file in ('studio_request_context.py', 'studio_teacher_profile.py')
+                 for n in ast.parse((ROOT/file).read_text()).body]
         names=('board_public_id','teacher_identity','is_live_member_environment','db')
         defs={}
         for name in names:
-            found=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name==name]
+            found=[n for n in nodes if isinstance(n,ast.FunctionDef) and n.name==name]
             self.assertEqual(len(found),1,name)
             defs[name]=found[0]
         self.assertLess(defs['board_public_id'].lineno,defs['db'].lineno)
         namespace={'hashlib':hashlib,'sqlite3':sqlite3,'contextmanager':contextmanager,
                    'english_display_name':lambda *args: '',
                    'has_request_context':lambda: False,'session':{},
-                   'review_request':lambda: False,'DB':':memory:','REVIEW_DB':':memory:'}
+                   'review_request':lambda: False,'settings':SimpleNamespace(DB=':memory:', REVIEW_DB=':memory:')}
         exec(compile(ast.Module(body=[defs[n] for n in names],type_ignores=[]),'app.py','exec'),namespace)
         identity=namespace['board_public_id']
         for value in (None,'',' ','student-123','한글'):
@@ -148,16 +156,16 @@ class StudioStructure(unittest.TestCase):
             conn.execute("INSERT INTO teacher_identity VALUES(1,'Teacher','avatar')")
             self.assertEqual(namespace['teacher_identity'](conn),{'username':'Teacher','avatar':'avatar'})
         for public,staging,review_mode,review,scope in itertools.product((False,True),repeat=5):
-            namespace.update(PUBLIC=public,STAGING=staging,REVIEW_MODE=review_mode,
+            namespace.update(settings=SimpleNamespace(PUBLIC=public, STAGING=staging, REVIEW_MODE=review_mode),
                              review_request=lambda: review,session={'review_scope':scope})
             self.assertEqual(namespace['is_live_member_environment'](),
                              public and not (staging or review_mode or review or scope))
 
     def test_shared_analytics_and_review_typography(self):
         import ast
-        tree=ast.parse((ROOT/'app.py').read_text(encoding='utf-8'))
+        trees = [ast.parse((ROOT/file).read_text()) for file in ('studio_analytics.py','studio_review_pages.py')]
         names={'GA_SHARED_JS','GA_CLIENT_JS','GA_FRAME_JS','REVIEW_TYPOGRAPHY','REVIEW_HTML'}
-        assignments=[n for n in tree.body if isinstance(n,ast.Assign)
+        assignments=[n for tree in trees for n in tree.body if isinstance(n,ast.Assign)
                      and len(n.targets)==1 and isinstance(n.targets[0],ast.Name) and n.targets[0].id in names]
         self.assertEqual({n.targets[0].id for n in assignments},names)
         namespace={}
@@ -177,7 +185,7 @@ class StudioStructure(unittest.TestCase):
         style=namespace['REVIEW_TYPOGRAPHY']
         self.assertIn('id="blissful-unified-typography"',style)
         self.assertEqual(namespace['REVIEW_HTML'].count(style),1)
-        policy=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='review_policy')
+        policy=next(n for tree in trees for n in ast.walk(tree) if isinstance(n,ast.FunctionDef) and n.name=='review_policy')
         self.assertEqual(sum(isinstance(n,ast.Name) and n.id=='REVIEW_TYPOGRAPHY' for n in ast.walk(policy)),1)
 
     def test_navigation_buttons_do_not_submit_forms(self):
