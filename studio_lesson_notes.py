@@ -155,7 +155,7 @@ def save_historical_note(db, owner, name, data):
     note_id = studio_save(db, 'note', owner, payload, prior.get('id'))
     if 'teacher_private' in data:
         save_private_note(db, owner, booking, studio_text(data, 'teacher_private', 8000, required=False))
-    return note_id
+    return note_id, booking
 
 
 def save_booked_note(db, owner, name, data):

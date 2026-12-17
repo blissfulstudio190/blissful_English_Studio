@@ -29,7 +29,7 @@ def apply_library_action(c, owner, ident, x, stamp):
                     data=base64.b64encode(row['raw']).decode('ascii'), pages=json.loads(row['pages']),
                     position_page=row['position_page'], position_offset=row['position_offset'],
                     annotations=json.loads(row['annotations']))
-    if action in ('annotate', 'edit_annotation', 'delete_annotation'):
+    if action in ('annotate', 'annotate_ranges', 'edit_annotation', 'delete_annotation'):
         row = c.execute('SELECT pages,annotations FROM reader_library WHERE id=? AND owner=?', key).fetchone()
         if not row:
             raise LookupError('Document not found.')

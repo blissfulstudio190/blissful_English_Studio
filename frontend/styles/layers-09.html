@@ -164,17 +164,22 @@
  #teacherReaderPage .reader-layout-tools{display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-width:0;padding:0;background:transparent}
  #teacherReaderPage .reader-layout-tools label{margin:0;min-width:0;font-size:12px;color:#374151}
  #teacherReaderPage .reader-layout-tools :is(button,select,input){box-sizing:border-box;min-height:32px;height:32px;margin:0;font-size:12px;padding:4px 7px}
- #teacherReaderPage .reader-layout-tools input{width:clamp(125px,17vw,220px);min-width:0}
- #teacherReaderPage .reader-paper-tools{justify-content:flex-start;flex-wrap:wrap;gap:6px 10px;padding:6px 8px}
+ #teacherReaderPage .reader-layout-tools input{width:clamp(112px,16vw,190px);min-width:0}
+ #teacherReaderPage .reader-paper-tools{justify-content:flex-start;flex-wrap:wrap;gap:6px;padding:6px 8px}
  #teacherReaderPage .reader-paper-tools #readerSourceLabel{flex:0 1 auto;min-width:0}
- #teacherReaderPage .reader-view-actions{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-left:auto}
- #teacherReaderPage .reader-view-actions button,#teacherReaderPage .reader-progress .study-dock-toggle{flex:0 0 auto;width:auto;min-height:32px;margin:0;padding:4px 9px;font-size:13px;white-space:nowrap}
+ #teacherReaderPage .reader-paper-tools > :is(.reader-layout-tools,.reader-view-actions,#readerSelectionActions):not([hidden]){display:contents}
+ #teacherReaderPage .reader-paper-tools .reader-layout-settings{margin:0;flex:0 1 auto;max-width:100%}
+ #teacherReaderPage .reader-paper-tools .reader-auto{flex:0 1 auto;white-space:normal}
+ #teacherReaderPage .reader-pdf-zoom:not([hidden]){display:inline-flex;align-items:center;gap:3px;flex:none}
+ #teacherReaderPage .reader-pdf-zoom button{min-width:32px}
+ #teacherReaderPage #readerZoomFit{min-width:51px}
+ #teacherReaderPage #readerHighlightColor{box-sizing:border-box;width:auto;min-width:64px;max-width:85px;min-height:34px;margin:0;padding:4px 6px;font-size:13px}
+ #teacherReaderPage .reader-paper-tools button,#teacherReaderPage .reader-progress .study-dock-toggle{box-sizing:border-box;flex:0 0 auto;width:auto;min-height:34px;height:auto;margin:0;padding:4px 8px;font-size:13px;white-space:nowrap}
  #teacherReaderPage .reader-progress{flex-wrap:wrap;gap:6px;padding:2px 0}
  #teacherReaderPage .reader-progress input{flex:1 1 80px}
  #teacherReaderPage .reader-layout-tools .reader-auto input{width:auto;height:auto;min-height:0;flex:none}
  #teacherReaderPage .reader-toolbar{gap:5px 10px;padding:4px 6px}
  #teacherReaderPage .reader-inline-controls{padding:5px 6px;gap:4px}
- #teacherReaderPage #readerSelectionActions{flex:1 0 100%;margin:0}
  #teacherReaderPage .reader-shadow-panel:not([hidden]){min-width:0;padding:8px;border-bottom:1px solid var(--studio-surface-border,#d1d5db)}
  #teacherReaderPage .reader-shadow-panel .learning-practice{margin:0;min-width:0}
  #teacherReaderPage .reader-shadow-panel .reader-dock-row{flex-wrap:wrap}
@@ -212,8 +217,7 @@
  #teacherReaderPage.reader-focus-mode .reader-main{display:flex;flex-direction:column;min-height:0}
  #teacherReaderPage.reader-focus-mode .reader-paper-tools{flex:none}
  #teacherReaderPage.reader-focus-mode :is(.reader-paper,.reader-pdf-pane){flex:1;min-height:0;height:auto;max-height:none;overflow:auto}
- #teacherReaderPage.reader-focus-mode .reader-pdf-sheet{max-width:1100px}
- #teacherReaderPage.reader-focus-mode #readerAnnotations{flex:none;max-height:25vh;overflow:auto;margin:0;padding:5px}
+ #teacherReaderPage.reader-focus-mode .reader-word-sheet{max-width:1100px}
  #teacherReaderPage.reader-focus-mode .reader-shadow-panel:not([hidden]){flex:none;max-height:35dvh;overflow:auto}
  :is(#studentMaterialsPage,#adminMaterialsPage,#adminAllNotesPage) :is(.student-material-grid,.teacher-split){grid-template-columns:minmax(165px,240px) minmax(0,1fr)!important;gap:8px!important;align-items:start}
  :is(#studentMaterialsPage,#adminMaterialsPage,#adminAllNotesPage).learning-list-collapsed :is(.student-material-grid,.teacher-split){grid-template-columns:minmax(0,1fr)!important}
@@ -238,10 +242,9 @@
  #teacherReaderPage .reader-body{grid-template-columns:minmax(0,1fr)}
  #teacherReaderPage .reader-paper{padding:12px 12px 160px;height:60dvh}
  #teacherReaderPage .reader-layout-tools{padding:0;gap:5px}
- #teacherReaderPage .reader-view-actions{margin-left:0}
  #teacherReaderPage.reader-focus-mode .reader-paper{padding:12px 12px 40px}
  #teacherReaderPage.reader-focus-mode .reader-progress .study-dock-toggle{font-size:12px;padding:4px 6px}
- #teacherReaderPage .reader-layout-tools label{flex:1 1 100px}
+ #teacherReaderPage .reader-layout-settings .reader-layout-tools label{flex:1 1 100px}
  :is(#studentMaterialsPage,#adminMaterialsPage,#adminAllNotesPage) :is(.student-material-grid,.teacher-split){grid-template-columns:minmax(0,1fr)!important}
  :is(#studentMaterialsPage,#adminMaterialsPage,#adminAllNotesPage) :is(.student-material-preview,.teacher-detail-pane){padding:10px!important}
  #notesPanel .notes-columns{grid-template-columns:minmax(0,1fr)!important}

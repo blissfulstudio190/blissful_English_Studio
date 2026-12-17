@@ -871,22 +871,29 @@ class LaunchReadiness(unittest.TestCase):
         with s.db() as c:
             ident=reader_library_store(c,'student_a','reader-test.pdf',output.getvalue(),[{'page':1,'text':'😀 Hello world','source':'text'},{'page':2,'text':'Second page','source':'text'}],time.time())
         try:
-            action=dict(action='annotate',id=ident,page=1,start=3,end=8,note='Private note')
+            action=dict(action='annotate',id=ident,page=1,start=3,end=8,note='Private note',color='green',note_color='purple')
             for client in (other,teacher):
                 self.assertEqual(self.post(client,path,action).status_code,404)
                 self.assertEqual(client.get(path+'/'+ident+'/layout?page=1').status_code,404)
             self.assertEqual(self.post(member,path,dict(action,end=100)).status_code,400)
+            self.assertEqual(self.post(member,path,dict(action,color='invalid')).status_code,400)
             self.assertEqual(self.post(member,path,dict(action,start=1)).status_code,400)
             response=self.post(member,path,action)
             self.assertEqual(response.status_code,200,response.get_json())
             annotation=response.json['annotations'][0]
             self.assertEqual(annotation['quote'],'Hello')
+            self.assertEqual(annotation['color'],'green')
+            self.assertEqual(annotation['note_color'],'purple')
             self.assertEqual(self.post(member,path,dict(action='position',id=ident,page=1,offset=3)).status_code,200)
             opened=self.post(self.member(),path,dict(action='open',id=ident)).json
             self.assertEqual((opened['position_page'],opened['position_offset']),(1,3))
             self.assertEqual(opened['annotations'],[annotation])
-            edit=self.post(member,path,dict(action='edit_annotation',id=ident,annotation_id=annotation['id'],note='Updated'))
+            edit=self.post(member,path,dict(action='edit_annotation',id=ident,annotation_id=annotation['id'],note='Updated',note_color='blue'))
             self.assertEqual(edit.json['annotations'][0]['note'],'Updated')
+            self.assertEqual(edit.json['annotations'][0]['note_color'],'blue')
+            recolored=self.post(member,path,dict(action='annotate',id=ident,page=1,start=3,end=8,color='blue')).json['annotations']
+            self.assertEqual(len(recolored),1)
+            self.assertEqual((recolored[0]['color'],recolored[0]['note']),('blue','Updated'))
             for n in (1,2):
                 preview=member.get(path+'/'+ident+'/layout?page='+str(n))
                 self.assertEqual(preview.status_code,200)
@@ -896,6 +903,13 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(member.get(path+'/'+ident+'/layout?page=3').status_code,404)
             deleted=self.post(member,path,dict(action='delete_annotation',id=ident,annotation_id=annotation['id']))
             self.assertEqual(deleted.json['annotations'],[])
+            batch=dict(action='annotate_ranges',id=ident,color='pink',ranges=[dict(page=1,start=3,end=8),dict(page=2,start=0,end=6)])
+            self.assertEqual(self.post(other,path,batch).status_code,404)
+            result=self.post(member,path,batch)
+            self.assertEqual(result.status_code,200,result.json)
+            self.assertEqual([(a['page'],a['quote'],a['color']) for a in result.json['annotations']],[(1,'Hello','pink'),(2,'Second','pink')])
+            self.assertEqual(self.post(member,path,dict(batch,ranges=[dict(page=1,start=9,end=14),dict(page=2,start=0,end=100)])).status_code,400)
+            self.assertEqual(self.post(member,path,dict(action='open',id=ident)).json['annotations'],result.json['annotations'])
         finally:
             with s.db() as c: c.execute('DELETE FROM reader_library WHERE id=?',(ident,))
 
@@ -1052,11 +1066,39 @@ class LaunchReadiness(unittest.TestCase):
             with s.db() as c:
                 note=next(n for n in s.studio_read(c,'note',owner) if n.get('title')==title)
                 self.assertEqual(note['lesson_date'],day)
+                self.assertEqual(result.json['booking'],note['booking'])
+                self.assertEqual(result.json['note_id'],note['id'])
                 self.assertTrue(any(n.get('booking')==note['booking'] and n.get('text')=='Private preparation' for n in s.studio_read(c,'teacher_lesson_note',owner)))
                 after=tuple(c.execute('SELECT COUNT(*) FROM '+table+' WHERE student_id=?',(owner,)).fetchone()[0] for table in ('bookings','pass_orders'))
                 self.assertEqual(before,after)
+            later=(s.now().date()+timedelta(days=30)).isoformat()
+            repeated=self.post(self.teacher(),'/api/studio/action',dict(data,booking=note['booking'],lesson_date=later,text='Edited preparation'))
+            self.assertEqual(repeated.status_code,200,repeated.json)
+            self.assertEqual(repeated.json['note_id'],note['id'])
             items=self.member(owner).get('/api/studio/workspace').json['items']
-            self.assertTrue(any(n.get('title')==title for n in items))
+            notes=[n for n in items if n.get('title')==title]
+            self.assertEqual(len(notes),1)
+            self.assertEqual((notes[0]['lesson_date'],notes[0]['text']),(later,'Edited preparation'))
+            email_path='/api/admin/lesson-note-email'
+            self.assertEqual(self.post(self.member(owner),email_path,dict(owner=owner,booking=note['booking'])).status_code,403)
+            with patch.object(s,'deliver_email') as delivery:
+                self.assertEqual(self.post(self.teacher(),email_path,dict(owner='student_b',booking=note['booking'])).status_code,404)
+                self.assertEqual(self.post(self.teacher(),email_path,dict(owner=owner,booking=note['booking'])).status_code,409)
+                delivery.assert_not_called()
+                with s.db() as c:
+                    original=c.execute('SELECT email,lesson_note_notice FROM students WHERE id=?',(owner,)).fetchone()
+                    c.execute('UPDATE students SET email=?,lesson_note_notice=1 WHERE id=?',('student@example.org',owner))
+                try:
+                    delivery.return_value=True
+                    with patch.object(s,'MAIL_FROM','studio@example.org'):
+                        self.assertEqual(self.post(self.teacher(),email_path,dict(owner=owner,booking=note['booking'])).status_code,200)
+                    message=delivery.call_args.args[0]
+                    self.assertEqual(str(message['To']),'student@example.org')
+                    self.assertNotIn('Private preparation',message.get_content())
+                    self.assertNotIn('Edited preparation',message.get_content())
+                finally:
+                    with s.db() as c:
+                        c.execute('UPDATE students SET email=?,lesson_note_notice=? WHERE id=?',(*original,owner))
             self.assertFalse(any(n.get('text')=='Private preparation' for n in items))
         finally:
             with s.db() as c:
