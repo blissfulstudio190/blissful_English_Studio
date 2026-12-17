@@ -283,7 +283,7 @@ class BrowserDiary(unittest.TestCase):
                         expect(page.locator('#readerSpeed')).to_be_hidden()
                         expect(page.locator('#readerShadowToggle')).to_be_hidden()
                         self.assertLess(page.locator('.reader-inline-controls').bounding_box()['height'],180)
-                        document_tools.locator('summary').click()
+                        document_tools.locator(':scope > summary').click()
                     before=page.locator('#readerPaper').inner_html()
                     toggle.click()
                     panel=page.locator('#readerShadowPanel')
@@ -374,7 +374,7 @@ class BrowserDiary(unittest.TestCase):
                     page.locator('#readerText').fill('Reading line.\n'*150)
                     page.locator('#readerLoadText').click()
                     if width<=760 and document_tools.evaluate('el=>el.open'):
-                        document_tools.locator('summary').click()
+                        document_tools.locator(':scope > summary').click()
                     page.get_by_role('button',name='집중 모드').click()
                     expect(page.locator('#readerPageSidebar')).to_be_hidden()
                     area=page.locator('#readerPaper').bounding_box()
@@ -391,7 +391,7 @@ class BrowserDiary(unittest.TestCase):
                     page.get_by_role('button',name='집중 모드 종료').click()
                     expect(page.locator('#readerPageSidebar')).to_be_visible()
                     if width<=760:
-                        document_tools.locator('summary').click()
+                        document_tools.locator(':scope > summary').click()
                     # Clicking a word plays from that offset; a saved original document
                     # exposes private annotation actions above the reading surface.
                     page.locator('#readerPaper span[data-offset="8"]').first.click()
