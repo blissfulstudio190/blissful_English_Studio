@@ -49,7 +49,8 @@ test('browser mode is unchanged; app handshake synchronizes and routes only auth
  e.receive({type:'route',tab:'checkout'});assert.equal(e.routes.length,1);
  e.bridge.receive({capability:'wrong',type:'route',tab:'home'});assert.equal(e.routes.length,1);
  e.block();e.receive({type:'route',tab:'booking'});assert.equal(e.routes.length,1);
- e.context.student=null;e.bridge.sync();assert.equal(e.outgoing.at(-1).owner,'');
+ e.bridge.signedOut();assert.equal(e.outgoing.at(-1).owner,'');assert.equal(e.outgoing.at(-1).role,'guest');
+ e.receive({type:'route',tab:'home'});assert.equal(e.routes.length,1);
 });
 test('native clip awaits readiness and propagates time, pause, finish and disposal',async()=>{
  const e=environment();e.receive({type:'init',background:true});

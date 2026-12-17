@@ -802,7 +802,7 @@ class BrowserSignup(unittest.TestCase):
     def test_mobile_shortcut_visibility(self):
         from studio_page import ROOT
         source=(ROOT/'frontend/js/preferences-and-pwa.js').read_text(encoding='utf-8')
-        native_helper=source[source.index('function isStudioNativeApp()'):source.index('function pushBrowserIssue()')]
+        native_helper=source[source.index('function isStudioNativeApp()'):source.index('function pushBrowserIssue(')]
         sync=native_helper+source[source.index('function syncMobileNav()'):source.index("$('#mobileNav').addEventListener")]
         styles=(ROOT/'frontend/styles/layers-06.html').read_text(encoding='utf-8')+(ROOT/'frontend/styles/layers-08.html').read_text(encoding='utf-8')
         with sync_playwright() as p:

@@ -4,9 +4,10 @@
  if(!isStudioNativeApp()||!transport||typeof transport.postMessage!=='function')return;
  const routeTabs={account:'home',myLessons:'learning',studentJournalPage:'learning',studentMaterialsPage:'learning',teacherReaderPage:'learning',student:'booking',sevenBeatitudes:'favbread',profile:'profile'};
  const excluded=new Set(['cart','passes','checkout','orderReceived','loginPage','signupPage','guestTrialPage']);
- let capability='',background=false,last='',media=null;
+ let capability='',background=false,last='',media=null,signedOut=false;
  const send=x=>{if(capability)transport.postMessage(JSON.stringify({v:1,capability,...x}))};
  function role(){
+  if(signedOut)return 'guest';
   if(config.review||local||window.studioStudentPreview||publicPage?.review)return 'review';
   if(!sessionReady||publicPage)return 'pending';
   if(admin&&!student)return 'teacher';
@@ -93,7 +94,7 @@
   if(x.type==='audio-status'&&media?.id===x.id)media.status(x);
   if(x.type==='offline-result')document.dispatchEvent(new CustomEvent('studio-offline-result',{detail:{ok:x.ok===true}}));
  }
- window.StudioNativeBridge={receive,sync,createAudio,available:()=>!!capability,saveOffline(document){
+ window.StudioNativeBridge={receive,sync,createAudio,signedOut(){signedOut=true;media?.dispose();last='';sync()},available:()=>!!capability,saveOffline(document){
   const r=role();if(!capability||!['member','teacher'].includes(r)||currentStudioView!=='teacherReaderPage')return false;
   send({type:'offline-save',owner:qaIdentity(),document});return true;
  },removeOffline(id){if(capability&&['member','teacher'].includes(role()))send({type:'offline-remove',owner:qaIdentity(),id})}};

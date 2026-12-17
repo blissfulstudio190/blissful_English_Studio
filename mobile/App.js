@@ -168,6 +168,7 @@ function Studio() {
     return()=>sub.remove();
   },[send]);
   function initializeBridge(){
+    if(capability.current)audio.current.discard();
     capability.current=Array.from(Crypto.getRandomBytes(32),b=>b.toString(16).padStart(2,'0')).join('');
     send({type:'init',background:prefsRef.current.background});
   }
@@ -282,12 +283,12 @@ function Studio() {
   return (
     <SafeAreaView style={styles.safe}>
       <StatusBar barStyle="dark-content" />
-      {!locked&&ready&&<View style={styles.bar}>
+      {!locked&&ready&&!webState?.hideTabs&&<View style={styles.bar}>
         {canNavigateBack?<Action label="‹ 뒤로" onPress={goBack}/>:<View/>}
         <View style={{flexDirection:'row'}}>
           {webState?.role==='teacher'&&<Action label="Reader" onPress={()=>goRoute('reader')}/>}
           {['teacher','member'].includes(webState?.role)&&<Action label="알림" onPress={()=>goRoute('notifications')}/>}
-          {!webState?.hideTabs&&<Action label="앱 설정" onPress={()=>setSettings(true)}/>}
+          <Action label="앱 설정" onPress={()=>setSettings(true)}/>
         </View>
       </View>}
       <View style={styles.content} importantForAccessibility={locked||inactive?'no-hide-descendants':'auto'} accessibilityElementsHidden={locked||inactive}>
