@@ -69,7 +69,7 @@ def report_module_scores(baseline, current):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--compare-ref', help='also report new or edited function CC against this Git revision')
+    parser.add_argument('--compare-ref', help='also report module MI and new or edited function CC against this Git revision')
     args = parser.parse_args()
     prior = previous_sources(args.compare_ref) if args.compare_ref else None
     reference = json.loads((ROOT / 'docs/quality/mi-baseline.json').read_text())
@@ -87,13 +87,19 @@ def main():
     for cc, module, line, name in sorted(hotspots, reverse=True)[:10]:
         print(f'- `{module}:{line}` {name} ({cc})')
     if args.compare_ref:
+        print(f'\nModule MI since `{args.compare_ref}`\n')
+        report_module_scores({name: mi_visit(text, True) for name, text in prior.items()}, current)
         print(f'\nFunction changes since `{args.compare_ref}`\n')
         print('| Function | Before CC | Current CC | Target |')
         print('| --- | ---: | ---: | ---: |')
         for name, old, cc in changes:
             print(f"| `{name}` | {old if old is not None else 'new'} | {cc} | {20 if old is not None else 15} |")
+    # Preserve the original floor and the higher unrounded PR 313 follow-up baseline.
+    follow_up = 46.55359515794252  # e3cbda3937d9fabf15dca2c4dbf614a8db169cd5
     if mean(current.values()) < floor:
         raise SystemExit('The repository mean MI fell below the original unrounded mean.')
+    if mean(current.values()) < follow_up:
+        raise SystemExit('The repository mean MI fell below the e3cbda3 unrounded mean.')
 
 
 if __name__ == '__main__':

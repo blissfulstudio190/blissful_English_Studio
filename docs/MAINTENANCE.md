@@ -194,6 +194,66 @@ GA4 settings, billing or deployment was changed.
 - [x] Learning and diary workflow filters cover common source, playback, Reader markup, shell and styles on PRs and tracked pushes.
 - [x] Accounting snapshot CC 99 → 19. In-memory SQLite, 200 orders and bookings, 40 refunds, Korea time 2026-12-14. Monthly management reads 12 → 6 and the scoped student read stays at 4. Median of 30 calls in the first runs was 8.765 → 4.108 ms and 2.278 → 2.257 ms respectively. Shared-host times vary. Sorted JSON SHA-256 prefixes matched 4d27dc9c7fe6 and 00f0f302dce2. Nine tests include an independent prior-period comparison with adjustments, fractional passes, voids and a no-show.
 - [x] Purchase CC 89 → 17, bank preview 72 → 16 and depositor edits 26 → 17. Forty synthetic same-amount competing bank orders took 46 → 5 SELECTs for one successful purchase. The transaction reads the member under the write lock and checks prior remitters in one indexed join. Preview groups unused deposits by amount before matching. All 20 relay tests and 92 launch tests passed locally, followed by the focused trial and bank checks.
-- [ ] Frontend payload, CSS cascade and shared Reader lifecycle.
-- [ ] Notice projections, dispatch and voice deduplication.
-- [ ] Recovery, GA4, final measurements and CI.
+- [x] Startup and public assets. Build the template once from the same allowlisted fragments. Only fingerprinted public scripts use immutable caching. The HTML and student APIs stay uncached. A signed-in student receives study scripts and a teacher also receives accounting. Guest signup and overlapping bootstrap attempts load each group once. Local Chromium checks covered role transitions, sign-in recovery and preloads.
+- [x] CSS cascade. Identical selector, property and enclosing rule groups had 645 earlier declarations overridden at equal or higher priority, now 55. The scan skipped custom properties, vendor prefixes and commented values. Removed 592 redundant declarations. Literal `!important` uses fell from 2,115 to 2,038. Kept uncertain fallbacks and responsive exceptions. On offline Chromium, 27 screenshot hashes and 8,334 element comparisons (sorted computed styles and bounding boxes) matched the pre-cleanup markup. Views were account, student, profile, My Lessons, teacher profile, Reader, accounting, passes and authentication at 360, 768 and 1366 px, height 800. Scripts, motion and external resources were disabled for this static comparison. Separate interactive tests cover compact layout, controls and accessibility.
+- [x] Reader and inline Shadowing share word lookup and microphone ownership. At 4,096 tokens the last-word lookup takes at most 14 array reads. A late permission grant or stale stop callback cannot replace the next recording. The dock chooser reuses the same visible list during refresh. Teacher and student browser tests covered full pages, repeated selections, voice fallback, recording, feedback and cleanup.
+- [x] Notification dispatch CC 73 → 8, site inbox 69 → 9 and content permissions 31 → 14. Shared claims retain per-channel event IDs and cumulative limits of 3, 6 and 10. Verified the authorization gate, 13 persisted reminders even with a full send budget, independent channel choices, generic lock-screen text and zero replays after uncertain delivery. The provider mocks do not establish live phone delivery.
+- [x] Voice assessment CC 53 → 12. A short-lived keyed digest prevents concurrent identical submissions per owner without storing text or audio. An accepted attempt still consumes quota on timeout. The mock returned one success, one overlapping 409, one later timeout and a quota refusal, for two provider calls. TTS reuse required consent and made two reservations across three successful requests by two users. Diary transient retries remain limited to one with a separate shared-budget check.
+- [x] Recovery and analytics. All 16 maintenance cases passed with disposable databases, including committed-only WAL snapshots, rotation, collision protection, private restore safety copy and failed publication. Six offline GA4 client cases ran through the structure suite, including an opted-out student test browser across practice, logout and return, automated browsing, owner exclusion, cross-tab changes, consent and reset. Live GA4 property and Render/provider delivery remain outside this offline verification.
+
+### Follow-up evidence
+
+For a paired run with the same disposable fixtures, time 30 calls after setup and use the median. Count SQLite statements with trace callbacks separately from timing. Results include the Flask test client for Journal and page responses. Accounting measures the Python report directly.
+
+| Workload | Reads before → after | Median ms before → after |
+| --- | ---: | ---: |
+| Journal, 1 day | 8 → 1 | 1.376 → 1.271 |
+| Journal, 30 days | 211 → 1 | 1.961 → 1.637 |
+| Journal, 100 days | 701 → 1 | 3.645 → 2.483 |
+| December report with comparison | 12 → 6 | 9.255 → 4.697 |
+| Student transactions | 4 → 4 | 2.587 → 2.495 |
+| Guest home response | — | 14.234 → 4.806 |
+| Teacher admin response | — | 18.284 → 8.214 |
+| Student home response | — | 16.947 → 6.529 |
+
+The bank history test traces one SELECT for 40 competitors whether prior remitter digests exist or not. It verifies zero expansions of legacy case variants without history and one for an actual historical collision. The full purchase fixture still returns HTTP 200 with five reads.
+
+The composed source fell from 1,600,218 to 1,583,623 bytes. Layer files fell from 526,120 to 508,402 bytes and JS source grew from 907,266 to 908,389 bytes. The compressed core, study and accounting groups transfer 188,943, 30,313 and 10,375 bytes respectively when needed. Home HTML fell from 1,607,269 to 790,923 bytes and teacher HTML from 1,607,307 to 791,451 bytes. With Python tracemalloc started immediately before warming three roles and garbage collection afterwards, retained allocations fell from 12,351,030 to 5,639,543 bytes. The intermediate per-role cache retained 23,435,770 bytes and was replaced. This measures allocations for these requests only.
+
+Chromium medians across four fresh contexts on a local threaded Flask server. Visit each route twice in the same context. Block HTTPS dependencies and service workers, wait for load and session readiness plus 120 ms. Read Navigation and Resource Timing and CDP Performance metrics. Count same-origin responses with positive transfer size plus the document. API counts include observed requests. Median counts may be fractional. The request window and shared host introduce noise. Cold loads can fetch more files and home layout did not improve.
+
+| Page | Encoded bytes before → after | Transfers | API calls | DOMContentLoaded ms | Script ms | Layout ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Home cold | 1,882,634 → 1,255,213 | 11 → 11.5 | 4 → 3.5 | 845.25 → 782.25 | 180.83 → 99.91 | 81.23 → 97.04 |
+| Home warm | 1,607,417 → 791,071 | 5 → 5 | 3 → 3 | 329.75 → 221.80 | 65.30 → 40.14 | 9.98 → 10.91 |
+| Teacher cold | 1,882,609 → 1,296,384 | 11 → 14 | 4 → 4 | 875.35 → 740.90 | 183.71 → 107.20 | 86.68 → 72.52 |
+| Teacher warm | 1,641,642 → 791,572 | 7 → 6 | 4 → 4 | 300.00 → 240.15 | 64.63 → 27.89 | 6.79 → 5.75 |
+
+### Quality gates and remaining work
+
+Run `python scripts/measure-quality.py --compare-ref e3cbda3937d9fabf15dca2c4dbf614a8db169cd5` with Python 3.12 and Radon 6.0.1. Both unrounded floors are enforced. Mean MI went from 46.553595 to **46.926954**. The mean includes new modules. File-level changes include regressions, especially in the template composer. Across the comparison, 76 new functions have maximum CC 15 and 19 edited functions have maximum CC 19. The original 182-CC `studio_action` remains at 16. The next legacy hotspots are `init_schema` (71), `student_certificates` (67) and `learning_materials` (56). The entry point grew from 6,078 to 6,169 lines despite moving out asset composition, bank relay matching and pronunciation feedback.
+
+| Changed production module | MI at e3cbda3 | MI after |
+| --- | ---: | ---: |
+| app.py | 0.00 | 0.00 |
+| studio_accounting.py | 0.04 | 0.00 |
+| studio_accounting_routes.py | 32.85 | 32.80 |
+| studio_diary.py | 15.85 | 15.99 |
+| studio_page.py | 55.89 | 55.39 |
+| studio_sessions.py | 50.78 | 51.31 |
+| studio_assets.py | new | 55.71 |
+| studio_bank_relay.py | new | 47.91 |
+| studio_pronunciation.py | new | 49.77 |
+
+Use **88/100** as a review target. Award each category only when all its checks have supporting evidence. Treat any known critical security, data integrity or financial defect as a release blocker regardless of points. No studio-wide rating is asserted here.
+
+| Points | Required review evidence |
+| ---: | --- |
+| 25 | Financial, pass, booking, refund and receipt parity with concurrent and repeated submissions |
+| 20 | Authorization, account isolation, consent, private caches, exclusion and failure-path checks |
+| 20 | Both MI floors, changed-function CC targets, and review of module boundaries and duplicate logic |
+| 15 | Repeatable query, latency, memory and transfer improvements with documented tradeoffs |
+| 10 | Desktop and mobile visual parity, keyboard accessibility and interactive Reader regression checks |
+| 10 | Complete green CI on the actual PR head, offline recovery and documented operational limits |
+
+Local checks passed for 97 launch, 56 structure, 24 signup browser, 20 Diary browser, 20 Diary, 20 bank, 12 receipt, 9 accounting, 3 operations, 2 caption, 2 speech cache and 9 Python plus 7 Node learning checks. Two of five local PDF checks needed the pinned OCR engine and model, whose package downloads returned HTTP 403. Use the Launch readiness CI job with those dependencies for the authoritative result. Check the latest PR #313 head and its seven pull-request workflows before approval. Keep final SHA-specific results in the handoff so recording them does not change the tested commit. No production data, live settings, provider calls, merge or deployment were used.

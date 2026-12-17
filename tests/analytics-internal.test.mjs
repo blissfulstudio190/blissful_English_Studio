@@ -98,3 +98,19 @@ test('other open tabs stop collecting when the exclusion flag changes',()=>{
   b.handlers.get('storage')({key:exclusionKey});
   assert.equal(b.activeFrames().length,0);assert.equal(b.api.send('sign_up'),false);
 });
+
+test('student test browser stays excluded through signed-in practice, logout and return',()=>{
+  const storage=new Map([[consentKey,'yes']]),cookies=new Map();
+  const optedOut=browser({url:'https://studio.example/?analytics=off',storage,cookies});
+  optedOut.api.view('account');
+  assert.equal(optedOut.frames.length,0);
+  for(const [view,options] of [['studentJournalPage',{signed:true}],['account',{}],['about',{}]]){
+    const next=browser({storage,cookies});
+    next.api.view(view,options);
+    assert.equal(next.frames.length,0);
+    assert.equal(next.api.send('trial_interest'),false);
+    assert.equal(next.messages.length,0);
+  }
+  assert.equal(cookies.get(exclusionCookie),'1');
+  assert.equal(storage.get(exclusionKey),'1');
+});
