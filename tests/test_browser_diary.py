@@ -223,6 +223,7 @@ class BrowserDiary(unittest.TestCase):
                 page=browser.new_page(viewport={'width':390,'height':800})
                 page.set_content(styles+'<main class="wrap"><section id="study"></section></main>')
                 page.add_script_tag(content="""const qaIdentity=()=> 'student:a';
+                const inlineStudyPanels=new Map();let activeInlineStudy=null,activePractice={suspend(){window.stopCount=(window.stopCount||0)+1}};
                 const make=(tag,cls='',txt='')=>{const e=document.createElement(tag);e.className=cls;e.textContent=txt;return e};
                 const button=(t,c,fn)=>{const e=make('button',c,t);e.onclick=fn;return e};
                 """+helpers+"""
@@ -250,7 +251,11 @@ class BrowserDiary(unittest.TestCase):
                 page.evaluate("document.querySelector('#study').append(document.createElement('span'))")
                 page.evaluate("new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))")
                 expect(active).to_have_count(0)
-                page.evaluate("dockReader(document.querySelector('.reader-control-dock'))")
+                self.assertEqual(page.evaluate('window.stopCount'),1)
+                original.get_by_role('button',name='Play').click()
+                page.evaluate("new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))")
+                expect(active).to_have_count(0)
+                original.get_by_role('button',name='플로팅 플레이어 켜기').click()
                 expect(active).to_have_count(1)
             finally:
                 browser.close()
