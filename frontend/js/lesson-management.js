@@ -259,22 +259,31 @@ for(const form of document.querySelectorAll('form'))if(form.querySelector('.rich
 
 
 // After an explicit document selection, free the mobile reading viewport.
- function collapseLearningListOnMobile(pageId){
-  if(!window.matchMedia('(max-width:760px)').matches)return;
-  const page=document.getElementById(pageId),toggle=page?.querySelector('[data-learning-list-toggle]');
-  if(!toggle||page.classList.contains('learning-list-collapsed'))return;
-  toggle.click();
-  toggle.focus();
- }
- // A compact list toggle shared by the student and teacher document workspaces.
- for(const [pageId,listClass,showLabel,hideLabel] of [
-  ['studentMaterialsPage','student-material-list','자료 목록 보기','자료 목록 접기'],
-  ['adminMaterialsPage','teacher-list-pane','Show materials','Hide materials'],
-  ['adminAllNotesPage','teacher-list-pane','Show notes','Hide notes']
- ]){
-  const page=document.getElementById(pageId),pane=page?.querySelector('.'+listClass),heading=page?.querySelector('.teacher-page-heading');
-  if(!pane||!heading||heading.querySelector('[data-learning-list-toggle]'))continue;
-  pane.id=pane.id||pageId+'ListPane';
-  const toggle=button(hideLabel,'secondary compact-action',()=>{const collapsed=page.classList.toggle('learning-list-collapsed');toggle.textContent=collapsed?showLabel:hideLabel;toggle.setAttribute('aria-expanded',String(!collapsed));});
-  toggle.type='button';toggle.dataset.learningListToggle='1';toggle.setAttribute('aria-controls',pane.id);toggle.setAttribute('aria-expanded','true');heading.append(toggle);
- }
+function setLearningListCollapsed(page,collapsed){
+ const toggle=page?.querySelector('[data-learning-list-toggle]');
+ if(!toggle)return null;
+ page.classList.toggle('learning-list-collapsed',collapsed);
+ toggle.textContent=collapsed?toggle.dataset.expandLabel:toggle.dataset.collapseLabel;
+ toggle.setAttribute('aria-expanded',String(!collapsed));
+ return toggle;
+}
+function collapseLearningListOnMobile(pageId){
+ if(!window.matchMedia('(max-width:760px)').matches)return;
+ const page=document.getElementById(pageId);
+ if(!page||page.classList.contains('learning-list-collapsed'))return;
+ setLearningListCollapsed(page,true)?.focus();
+}
+// A compact list toggle shared by the student and teacher document workspaces.
+for(const [pageId,listClass,showLabel,hideLabel] of [
+ ['studentMaterialsPage','student-material-list','자료 목록 보기','자료 목록 접기'],
+ ['adminMaterialsPage','teacher-list-pane','Show materials','Hide materials'],
+ ['adminAllNotesPage','teacher-list-pane','Show notes','Hide notes']
+]){
+ const page=document.getElementById(pageId),pane=page?.querySelector('.'+listClass),heading=page?.querySelector('.teacher-page-heading');
+ if(!pane||!heading||heading.querySelector('[data-learning-list-toggle]'))continue;
+ pane.id=pane.id||pageId+'ListPane';
+ const toggle=button(hideLabel,'secondary compact-action',()=>setLearningListCollapsed(page,!page.classList.contains('learning-list-collapsed')));
+ toggle.type='button';toggle.dataset.learningListToggle='1';toggle.dataset.expandLabel=showLabel;toggle.dataset.collapseLabel=hideLabel;
+ toggle.setAttribute('aria-controls',pane.id);heading.append(toggle);
+ setLearningListCollapsed(page,page.classList.contains('learning-list-collapsed'));
+}

@@ -1774,11 +1774,18 @@ class BrowserDiary(unittest.TestCase):
                         if width<=760:
                             expect(pane).to_be_hidden()
                             expect(toggle).to_have_attribute('aria-expanded','false')
-                            toggle.click()
-                            expect(pane).to_be_visible()
-                            expect(toggle).to_have_attribute('aria-expanded','true')
+                            expect(toggle).to_be_focused()
+                            page.evaluate('id=>collapseLearningListOnMobile(id)',root)
+                            expect(pane).to_be_hidden()
                         else:
                             expect(pane).to_be_visible()
+                            expect(toggle).to_have_attribute('aria-expanded','true')
+                            toggle.click()
+                            expect(pane).to_be_hidden()
+                        toggle.click()
+                        expect(pane).to_be_visible()
+                        expect(toggle).to_have_attribute('aria-expanded','true')
+                        self.assertEqual(toggle.get_attribute('aria-controls'),pane.get_attribute('id'))
                     if width<=760:
                         for selector in ('#studentJournalPage .diary-rich-toolbar button','#studentJournalPage .diary-study-actions button','#dailyCategory','#dailySearch','#studentMaterialsSearch'):
                             for rect in page.locator(selector).evaluate_all('els=>els.map(e=>e.getBoundingClientRect().height)'):
@@ -1803,6 +1810,24 @@ class BrowserDiary(unittest.TestCase):
                         self.assertLessEqual(comment_input['y']+comment_input['height'],viewport['y']+viewport['height']+1)
                     else:
                         self.assertGreater(page.locator('.daily-popup-comments').bounding_box()['x'],page.locator('.daily-popup-text-pane').bounding_box()['x'])
+                    # Media must use that same one-column scrolling model on mobile.
+                    page.evaluate("""()=> {
+                        const post=document.querySelector('#dailyPostPopupBody>.daily-post');
+                        post.classList.add('popup-has-media');
+                        post.querySelector('.daily-popup-comments').insertAdjacentHTML('beforebegin','<div class="daily-popup-media-pane"><div class="daily-popup-media-tile" style="height:100px">Media preview</div></div>');
+                    }""")
+                    media=page.locator('.daily-popup-media-pane').bounding_box()
+                    text_pane=page.locator('.daily-popup-text-pane').bounding_box()
+                    comments=page.locator('.daily-popup-comments').bounding_box()
+                    if width<=800:
+                        self.assertAlmostEqual(media['x'],text_pane['x'],delta=2)
+                        self.assertAlmostEqual(media['width'],text_pane['width'],delta=2)
+                        self.assertGreaterEqual(media['y'],text_pane['y']+text_pane['height']-1)
+                        self.assertGreaterEqual(comments['y'],media['y']+media['height']-1)
+                        self.assertEqual(page.locator('#dailyPostPopupBody>.daily-post').evaluate("e=>getComputedStyle(e).overflowY"),'visible')
+                    else:
+                        self.assertGreater(media['x'],text_pane['x'])
+                        self.assertAlmostEqual(comments['x'],text_pane['x'],delta=2)
                     page.close()
             finally:
                 browser.close()
