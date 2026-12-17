@@ -134,6 +134,7 @@ function Studio() {
   }
   async function unlock(){
     if(await verify('Blissful Studio 잠금 해제'))setLock(false);
+    else Alert.alert('잠금을 해제하지 못했어요.','기기 설정에서 얼굴 또는 지문 인증을 확인한 뒤 다시 시도해 주세요.');
   }
   async function openOffline(){
     if(operationBusy.current||lockedRef.current)return;
@@ -167,6 +168,7 @@ function Studio() {
     return()=>sub.remove();
   },[send]);
   function initializeBridge(){
+    if(capability.current)audio.current.discard();
     capability.current=Array.from(Crypto.getRandomBytes(32),b=>b.toString(16).padStart(2,'0')).join('');
     send({type:'init',background:prefsRef.current.background});
   }
@@ -184,6 +186,7 @@ function Studio() {
     }
     const owner=identity.current;
     if(!owner||!nativeState.current?.reader)return;
+    if(x.type==='offline-remove'&&x.owner===owner){void vaultWork(async()=>{const cached=await readOffline();if(cached?.document.id===x.id&&cached.owner===await ownerHash(owner))await clearOffline()}).catch(()=>{});return}
     if(x.type==='audio-command'){audio.current.command(x);return}
     if(x.type==='audio-load'&&x.owner===owner&&prefsRef.current.background){void audio.current.load(x);return}
     if(x.type==='offline-save'&&x.owner===owner&&!lockedRef.current&&!operationBusy.current){
@@ -280,7 +283,7 @@ function Studio() {
   return (
     <SafeAreaView style={styles.safe}>
       <StatusBar barStyle="dark-content" />
-      {!locked&&ready&&<View style={styles.bar}>
+      {!locked&&ready&&!webState?.hideTabs&&<View style={styles.bar}>
         {canNavigateBack?<Action label="‹ 뒤로" onPress={goBack}/>:<View/>}
         <View style={{flexDirection:'row'}}>
           {webState?.role==='teacher'&&<Action label="Reader" onPress={()=>goRoute('reader')}/>}

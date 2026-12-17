@@ -5512,12 +5512,12 @@ def teacher_reader_upload():
         if save:
             with db() as c:
                 reader_library_prune(c,time.time())
-                saved=c.execute('SELECT id,name,pages,position_page,position_offset,annotations FROM reader_library WHERE owner=? AND digest=?',(library_owner,digest)).fetchone()
+                saved=c.execute('SELECT id,name,pages,position_page,position_offset,annotations,bookmarks,expires FROM reader_library WHERE owner=? AND digest=?',(library_owner,digest)).fetchone()
                 if saved:
                     cached=json.loads(saved['pages'])
                     selected=cached if scan_page is None else [p for p in cached if p['page']==scan_page and p['text'].strip()]
                     if selected:
-                        response=jsonify(pages=selected,id=saved['id'],name=saved['name'],position_page=saved['position_page'],position_offset=saved['position_offset'],annotations=json.loads(saved['annotations']));response.headers['Cache-Control']='private, no-store';return response
+                        response=jsonify(pages=selected,id=saved['id'],name=saved['name'],position_page=saved['position_page'],position_offset=saved['position_offset'],annotations=json.loads(saved['annotations']),bookmarks=json.loads(saved['bookmarks']),expires=saved['expires']);response.headers['Cache-Control']='private, no-store';return response
                 elif scan_page is None and not reader_library_has_capacity(c,library_owner,len(raw)):
                     return error('Saved documents limit reached. Delete an old document first.',409)
         if student_route and not reserve_reader_document(owner): return error('오늘의 문서 읽기 한도에 도달했습니다. 내일 다시 이용해 주세요.',429)

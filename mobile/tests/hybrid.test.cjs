@@ -49,7 +49,8 @@ test('browser mode is unchanged; app handshake synchronizes and routes only auth
  e.receive({type:'route',tab:'checkout'});assert.equal(e.routes.length,1);
  e.bridge.receive({capability:'wrong',type:'route',tab:'home'});assert.equal(e.routes.length,1);
  e.block();e.receive({type:'route',tab:'booking'});assert.equal(e.routes.length,1);
- e.context.student=null;e.bridge.sync();assert.equal(e.outgoing.at(-1).owner,'');
+ e.bridge.signedOut();assert.equal(e.outgoing.at(-1).owner,'');assert.equal(e.outgoing.at(-1).role,'guest');
+ e.receive({type:'route',tab:'home'});assert.equal(e.routes.length,1);
 });
 test('native clip awaits readiness and propagates time, pause, finish and disposal',async()=>{
  const e=environment();e.receive({type:'init',background:true});
@@ -62,6 +63,7 @@ test('native clip awaits readiness and propagates time, pause, finish and dispos
  clip.currentTime=4;assert.equal(e.outgoing.at(-1).command,'seek');
  e.receive({type:'audio-status',id:clip.id,loaded:true,playing:false,time:4,duration:9});assert.equal(pauses,1);
  e.receive({type:'audio-status',id:clip.id,loaded:true,playing:false,finished:true,time:9,duration:9});assert.equal(ends,1);
+ clip.setDeadline(123456);assert.equal(e.outgoing.at(-1).command,'deadline');
  clip.removeAttribute('src');assert.equal(e.outgoing.at(-1).command,'dispose');
 });
 test('native config declares platform capabilities rather than storing credentials',()=>{

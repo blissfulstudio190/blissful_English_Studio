@@ -15,7 +15,7 @@ const ownerValid = s => typeof s === 'string' && (s === 'teacher' || /^student:[
 const MAX_AUDIO_BYTES = 5500000; // Base64 payload, bounded per existing Azure segment.
 const MAX_TEXT = 100000;
 function validOfflineDocument(d) {
-  return !!d && documentValid(d.id) && typeof d.title==='string' && d.title.length>0 && d.title.length<=255 &&
+  return !!d && documentValid(d.id) && typeof d.title==='string' && d.title.length>0 && d.title.length<=255 && (d.expires==null||number(d.expires,1,Number.MAX_SAFE_INTEGER)) &&
     Array.isArray(d.pages) && d.pages.length>=1 && d.pages.length<=500 &&
     d.pages.every(p=>p && typeof p.text==='string'&&p.text.length<=6000 && typeof p.label==='string'&&p.label.length<=100) &&
     d.pages.reduce((n,p)=>n+p.text.length,0)<=MAX_TEXT &&
@@ -38,6 +38,7 @@ function readBridgeMessage(raw, url, origin, capability) {
     case 'audio-command':
       return idValid(x.id)&&['play','pause','dispose','status','seek','rate','volume','deadline'].includes(x.command)&&
         (x.command==='seek'?number(x.value,0,86400):x.command==='rate'?number(x.value,.5,2):x.command==='volume'?number(x.value,0,1):x.command==='deadline'?number(x.value,0,Number.MAX_SAFE_INTEGER):true)?x:null;
+    case 'offline-remove': return ownerValid(x.owner)&&documentValid(x.id)?x:null;
     case 'offline-save': return ownerValid(x.owner)&&validOfflineDocument(x.document)?x:null;
     case 'push-result': return typeof x.ok==='boolean'&&idValid(x.id)?x:null;
     default:return null;
