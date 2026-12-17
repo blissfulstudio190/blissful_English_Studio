@@ -1,0 +1,40 @@
+"""Song references shared by the public catalog and private journal storage.
+
+Validation runs offline so loading saved entries never contacts Apple.
+"""
+
+import re
+
+SONG_ID = re.compile(r'[1-9][0-9]{3,11}')
+
+# Playable duration in whole seconds, excluding MP3 padding.
+TRACKS = {'spring': 45, 'winter': 45, 'variation1': 45, 'variation25': 45,
+          'rain': 21, 'acoustic': 17, 'grace': 25, 'morning': 15, 'breeze': 18, 'moonlight': 24}
+
+
+def apple_song(track):
+    return isinstance(track, str) and track.startswith('apple:') and bool(SONG_ID.fullmatch(track[6:]))
+
+
+def valid_music(value):
+    """An Apple reference has no clip. Only bundled audio can be trimmed."""
+    # Older journals may specify just the Studio track ID for full playback.
+    # Treat booleans as invalid offsets even though bool subclasses int.
+    if not isinstance(value, dict) or not isinstance(value.get('track'), str):
+        return False
+    if value.keys() == {'track'}:
+        return value['track'] in TRACKS or apple_song(value['track'])
+    if value['track'] not in TRACKS:
+        return False
+    if value.keys() != {'track', 'start', 'length'}:
+        return False
+    start, length = value['start'], value['length']
+    return (type(start) is int and type(length) is int and length in (5, 10, 15)
+            and 0 <= start <= TRACKS[value['track']] - length)
+
+
+def music_clip(track, start, length):
+    clip = {'track': track}
+    if start is not None or length is not None:
+        clip.update(start=start, length=length)
+    return clip if valid_music(clip) else None

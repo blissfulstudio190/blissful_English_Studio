@@ -1,0 +1,9 @@
+// Only for the local/CI rehearsal. Expo's generated release variant uses
+// the debug keystore by default. Never sign a rehearsal with any key.
+allprojects { project ->
+    project.pluginManager.withPlugin("com.android.application") {
+        project.androidComponents.finalizeDsl { android ->
+            android.buildTypes.getByName("release").signingConfig = null
+        }
+    }
+}

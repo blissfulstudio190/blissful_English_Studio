@@ -989,12 +989,12 @@ BACKUP_NAME=re.compile(r'blissful-(?:daily-\d{4}-\d{2}-\d{2}|weekly-\d{4}-W\d{2}
 def backup_enabled():
     return len(BACKUP_KEY)>=32 and not STAGING and not REVIEW_MODE
 
-def backup_directory():
+def backup_directory(*, create=True):
     path=Path(DB).resolve().parent/'private-db-backups'
     static=Path(app.static_folder).resolve()
     if path.is_symlink() or path.resolve().is_relative_to(static):
         raise ValueError('Unsafe backup directory')
-    ensure_private_directory(path)
+    if create: ensure_private_directory(path)
     return path
 
 def backup_files(folder):
@@ -1031,6 +1031,25 @@ def verify_weekly_restore(source):
     except (sqlite3.Error,OSError,ValueError):
         app.logger.warning('Unable to record weekly restore evidence')
 
+def scheduled_backup_paths(folder, day):
+    year,week,_=day.isocalendar()
+    return (folder/f'blissful-daily-{day.isoformat()}.sqlite3',
+            folder/f'blissful-weekly-{year}-W{week:02}.sqlite3')
+
+
+def daily_backup_status(current):
+    # The snapshot publisher verifies the file before atomic publication.
+    # This is a cheap scheduling check, not a substitute for an integrity test.
+    day=current.date()
+    daily,weekly=scheduled_backup_paths(backup_directory(create=False),day)
+    ready=all(p.is_file() and not p.is_symlink() for p in (daily,weekly))
+    if ready:
+        with db(DB,timeout=2) as c:
+            evidence=c.execute('SELECT state FROM backup_restore_evidence WHERE name=?',(weekly.name,)).fetchone()
+        ready=bool(evidence and evidence[0]=='passed')
+    return dict(state='ready' if ready else 'pending',date=day.isoformat())
+
+
 def run_daily_backup(current):
     folder=backup_directory()
     with open(folder/'.backup.lock','a+b') as lock:
@@ -1038,9 +1057,8 @@ def run_daily_backup(current):
         except BlockingIOError: return {'state':'busy'}
         with db(DB) as c:
             prune_withdrawn(c)
-        day=current.date(); year,week,_=day.isocalendar()
-        daily=folder/f'blissful-daily-{day.isoformat()}.sqlite3'
-        weekly=folder/f'blissful-weekly-{year}-W{week:02}.sqlite3'
+        day=current.date()
+        daily,weekly=scheduled_backup_paths(folder,day)
         created=not daily.exists()
         if daily.is_symlink() or weekly.is_symlink(): raise ValueError('Invalid backup path')
         if created: publish_backup(Path(DB), daily)
@@ -1053,13 +1071,15 @@ def run_daily_backup(current):
             for p in files[keep:]: p.unlink()
         return {'state':'created' if created else 'already_saved','date':day.isoformat()}
 
-@app.post('/api/admin/database/automatic')
+@app.route('/api/admin/database/automatic',methods=['GET','POST'])
 def automatic_database_backup():
     if not backup_enabled(): return error('Not found.',404)
     if not hmac.compare_digest(request.headers.get('Authorization','').encode(),('Bearer '+BACKUP_KEY).encode()): return error('Not permitted.',403)
     if throttled('automatic-backup'): return error('Too many requests.',429)
     try:
-        with db(DB) as c: prune_withdrawn(c)
+        if request.method=='GET':
+            response=jsonify(daily_backup_status(now()))
+            response.headers['Cache-Control']='private, no-store';return response
         try:
             cache=SpeechCache(DB,SESSION_KEY or app.secret_key)
             with cache.lock(): cache.prune()

@@ -1030,6 +1030,16 @@ class BrowserSignup(unittest.TestCase):
                     self.assertFalse(page.locator('#homeStartupStatus').is_visible(),errors)
                     self.assertFalse(any('Studio startup failed' in error for error in errors),errors)
                     self.assertEqual(page.evaluate('typeof window.studioSevenBeatitudes'),'undefined')
+                    # Opening the public feed must load the shared journal code on demand.
+                    page.route('**/api/diary/community?*',lambda route:route.fulfill(json={'items':[
+                        {'post_key':'sample','day':'2026-12-15','corrected':'Music.',
+                         'music':{'track':'winter','start':1,'length':5}}],'has_more':False}))
+                    page.route('**/api/diary/community/comments?*',lambda route:route.fulfill(json={'comments':[]}))
+                    page.locator('#sevenBeatitudesNav').evaluate('button=>button.click()')
+                    page.locator('.feed-music').wait_for(timeout=6000)
+                    self.assertIn('Winter',page.locator('.feed-music').inner_text())
+                    self.assertEqual(page.evaluate('typeof loadAccounting'),'undefined')
+                    self.assertFalse(page.locator('.diary-comment-composer').count())
                     page.goto(origin+'/?page=signup',wait_until='domcontentloaded')
                     page.locator('#studentForm input[name=email]').fill('browser-check@example.invalid')
                     try:
