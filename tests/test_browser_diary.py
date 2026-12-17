@@ -5,6 +5,10 @@ from playwright.sync_api import sync_playwright, expect
 
 ROOT=Path(__file__).resolve().parents[1]
 
+def study_source_from(marker):
+    source=(ROOT/'frontend/js/study-source.js').read_text(encoding='utf-8')
+    return source[source.index(marker):]
+
 
 class BrowserDiary(unittest.TestCase):
     def test_reader_speed_labels_do_not_wrap(self):
@@ -66,7 +70,7 @@ class BrowserDiary(unittest.TestCase):
 
     def test_shadowing_navigation_preserves_original_text(self):
         learning=(ROOT/'frontend/js/learning-tools.js').read_text(encoding='utf-8')
-        helper=learning[learning.index('function shadowSegmentNavigation('):learning.index('function speechWordMode(')]
+        helper=study_source_from('function shadowSegmentNavigation(')
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:
@@ -104,7 +108,7 @@ class BrowserDiary(unittest.TestCase):
         source=(ROOT/'static/index.html').read_text(encoding='utf-8')
         styles=''.join((ROOT/path).read_text(encoding='utf-8') for path in re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',source))
         learning=(ROOT/'frontend/js/learning-tools.js').read_text(encoding='utf-8')
-        helpers=learning[learning.index('let floatingReader=null;'):learning.index('function inlineAssessment(')]
+        helpers='let floatingReader=null;'+(ROOT/'frontend/js/study-runtime.js').read_text(encoding='utf-8').split('let floatingReader=null;',1)[1]
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:
@@ -145,7 +149,7 @@ class BrowserDiary(unittest.TestCase):
 
     def test_live_journal_highlight_preserves_rich_text_and_ignores_hidden_tail(self):
         learning=(ROOT/'frontend/js/learning-tools.js').read_text(encoding='utf-8')
-        helper=learning[learning.index('function visibleSpeechHighlighter('):learning.index('function speechWordMode(')]
+        helper=study_source_from('function visibleSpeechHighlighter(')
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:
@@ -769,9 +773,9 @@ class BrowserDiary(unittest.TestCase):
                     window.MediaRecorder=class{constructor(){this.state='inactive';this.mimeType='audio/webm'}start(){this.state='recording'}stop(){this.state='inactive';this.ondataavailable({data:new Blob(['sample audio'])});this.onstop()}};
                 """)
                 page.add_script_tag(content=learning[learning.index('function createStudyAudioSettings('):learning.index('function createSelectableSpeech(')])
-                page.add_script_tag(content=learning[learning.index('let floatingReader=null;'):learning.index('function inlineAssessment(')])
+                page.add_script_tag(content='let floatingReader=null;'+(ROOT/'frontend/js/study-runtime.js').read_text(encoding='utf-8').split('let floatingReader=null;',1)[1])
                 page.add_script_tag(content="async function confirmPronunciationTransfer(){return true}")
-                page.add_script_tag(content=learning[learning.index('function visibleSpeechHighlighter('):learning.index('function speechWordMode(')])
+                page.add_script_tag(content=study_source_from('function visibleSpeechHighlighter('))
                 page.add_script_tag(content=practice)
                 page.evaluate("openPractice('My Journal','Hello world.',[],false,true,document.querySelector('#study'),null,true,'2026-12-15')")
                 feedback=page.get_by_role('button',name='발음 피드백',exact=True)

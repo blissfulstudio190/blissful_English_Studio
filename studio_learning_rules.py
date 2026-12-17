@@ -1,6 +1,8 @@
 """Pure learning progress, note title and speech-offset rules."""
 from datetime import date
 import math
+import hashlib
+import re
 
 def default_lesson_note_title(name, lesson_date):
     months = ('January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December')
@@ -42,3 +44,32 @@ def tts_word_positions(text, events, plain=True):
         result.append({'time':round(seconds,6),'offset':len(text[:pos].encode('utf-16-le'))//2})
     return result
 
+
+def mistake_candidates(original, corrected, feedback):
+    """Only accept concrete before/after phrases from the saved correction."""
+    norm=lambda s:' '.join(str(s).casefold().split())
+    out=[]; seen=set()
+    for block in re.split(r'\n\s*\n',feedback.strip()):
+        lines=block.strip().splitlines()
+        if not lines or '→' not in lines[0]: continue
+        line=lines[0].strip()
+        priority=line.startswith('[필수 교정]')
+        line=re.sub(r'^\[(?:필수 교정|표현 제안)\]\s*','',line)
+        before,after=(p.strip().strip('"“”') for p in line.split('→',1))
+        if not before or not after or len(before)>500 or len(after)>500 or norm(before)==norm(after): continue
+        if norm(before) not in norm(original) or norm(after) not in norm(corrected): continue
+        key=hashlib.sha256((norm(before)+'\0'+norm(after)).encode()).hexdigest()
+        if key in seen: continue
+        seen.add(key)
+        out.append(dict(key=key,before=before,after=after,explanation='\n'.join(lines[1:])[:1000],priority=priority))
+        if len(out)>=8: break
+    return out
+
+
+def validate_correction_result(corrected, feedback):
+    """Validate a provider-neutral correction pair without changing its text."""
+    if (not isinstance(corrected, str) or not corrected.strip() or
+            len(corrected) > 4000 or not isinstance(feedback, str) or
+            len(feedback) > 3000):
+        raise ValueError('Invalid correction')
+    return corrected, feedback

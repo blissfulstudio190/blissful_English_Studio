@@ -176,10 +176,6 @@
  #teacherReaderPage .reader-paper[data-read-theme=dark]{background:#23262c;color:#f2f2ef}
  #teacherReaderPage .reader-paper .speech-word-active{background:#eee9f5!important;color:#1f2937!important;box-shadow:0 0 0 1px #cbbfdf}
  #teacherReaderPage .reader-paper .reader-selected{background:#e7d9f4;color:#35244d}
- #teacherReaderPage .reader-floating-controls{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);width:min(880px,calc(100vw - 28px));max-height:42dvh;overflow:auto;z-index:85;padding:6px 9px;border:1px solid #cbbfdf;border-radius:12px;background:#fff;box-shadow:0 4px 20px #251b3730;box-sizing:border-box}
- #teacherReaderPage .reader-floating-controls .reader-toolbar{margin:0;padding:3px 0 5px;gap:6px;background:transparent;border:0;align-items:center}
- #teacherReaderPage .reader-floating-controls .reader-progress{margin:3px 0 0}
- #teacherReaderPage .reader-floating-controls :is(.reader-drag-handle,.reader-reset-position){min-height:29px;padding:4px 7px;font-size:11px;margin:0}
  #teacherReaderPage .reader-drag-handle{cursor:grab;touch-action:none}
  #teacherReaderPage .reader-visible-status{margin:4px 0 0;font-size:13px;line-height:1.4;color:#74451b;background:#fff5df;border-radius:5px;padding:4px 8px;overflow-wrap:anywhere}
  #teacherReaderPage .reader-visible-status:empty{display:none}
@@ -213,20 +209,11 @@
 @media screen and (max-width:760px){
  #teacherReaderPage .reader-body{grid-template-columns:minmax(0,1fr)}
  #teacherReaderPage .reader-paper{padding:12px 12px 160px;height:60dvh}
- #teacherReaderPage .reader-floating-controls{bottom:8px;width:calc(100vw - 16px);max-height:38dvh}
  #teacherReaderPage .reader-layout-tools{padding:5px;gap:5px}
  #teacherReaderPage .reader-layout-tools label{flex:1 1 100px}
  :is(#studentMaterialsPage,#adminMaterialsPage,#adminAllNotesPage) :is(.student-material-grid,.teacher-split){grid-template-columns:minmax(0,1fr)!important}
  :is(#studentMaterialsPage,#adminMaterialsPage,#adminAllNotesPage) :is(.student-material-preview,.teacher-detail-pane){padding:10px!important}
  #notesPanel .notes-columns{grid-template-columns:minmax(0,1fr)!important}
-}
-</style>
-
-<style id="reader-compact-controller">
-@media screen{
- #teacherReaderPage .reader-controls-minimized .reader-toolbar>label,#teacherReaderPage .reader-controls-minimized .reader-reset-position{display:none!important}
- #teacherReaderPage .reader-floating-controls .reader-minimize{font-size:12px;min-height:29px;padding:4px 8px;margin:0}
- #teacherReaderPage .reader-controls-minimized{width:min(490px,calc(100vw - 16px))}
 }
 </style>
 
