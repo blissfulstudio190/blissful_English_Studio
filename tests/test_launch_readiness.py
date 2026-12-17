@@ -173,6 +173,31 @@ class LaunchReadiness(unittest.TestCase):
                 with s.db() as c:
                     c.execute("DELETE FROM speech_daily WHERE owner='student_a'")
 
+    def test_bank_remitter_history_is_one_read_and_digests_are_lazy(self):
+        s = self.studio
+        now = time.time()
+        name = 'Abcdefghijkl'
+        with s.db() as c, patch.dict(os.environ, {'BANKAPI_RELAY_TOKEN':'x'*64}), \
+                patch.object(s, 'bank_name_keys', wraps=s.bank_name_keys) as keys:
+            c.execute('BEGIN')
+            c.executemany("""INSERT INTO pass_orders(id,student_id,duration,quantity,remaining,amount,status,
+                             created,payment_method,bank_depositor)
+                             VALUES(?,'student_b',25,4,4,123456,'paid',?,'bank',?)""",
+                          [('history-' + str(i), now, str(i)) for i in range(40)])
+            reads = []
+            c.set_trace_callback(lambda sql: reads.append(sql) if sql.lstrip().upper().startswith('SELECT') else None)
+            self.assertFalse(s.bank_name_conflict(c, 'student_a', 123456, name, now))
+            self.assertEqual(len(reads), 1)
+            keys.assert_not_called()
+            c.execute("INSERT INTO bankapi_prior_names(order_id,digest) VALUES('history-39',?)",
+                      (s.bank_name_keys(name.lower(), 'x'*64)[0],))
+            keys.reset_mock()
+            reads.clear()
+            self.assertTrue(s.bank_name_conflict(c, 'student_a', 123456, name, now))
+            self.assertEqual(len(reads), 1)
+            keys.assert_called_once()
+            c.rollback()
+
     def test_slots_use_one_day_read_and_preserve_overlap_boundaries(self):
         from datetime import date, datetime
 

@@ -18,6 +18,7 @@ from types import SimpleNamespace
 
 import studio_cash_receipts as cash_receipts
 import studio_bank_matching as bank_matching
+import studio_bank_relay as bank_relay
 
 TOKEN = "a" * 64
 
@@ -56,8 +57,8 @@ class BankRelayTests(unittest.TestCase):
         self.ns.update(review_request=lambda:False,session={},student=lambda c:{'id':'student-a'})
         self.ns.update({name: getattr(bank_matching, name) for name in ["bank_display_name","bank_match_name","bank_name_keys","bank_history_matches","bank_confirmed_predecessor"]})
         tree=ast.parse((Path(__file__).resolve().parents[1]/"app.py").read_text(encoding="utf-8"))
-        names={"deposit_digest","parse_deposits","bank_candidates","unambiguous_deposits",
-               "competing_deposit","reconcile_deposits","bankapi_preview","student_bank_order_cancel_request","student_bank_order_delete","is_live_member_environment"}
+        self.ns.update(parse_deposits=bank_relay.parse_deposits, bank_candidates=bank_relay.bank_candidates)
+        names={"reconcile_deposits","bankapi_preview","student_bank_order_cancel_request","student_bank_order_delete","is_live_member_environment"}
         functions=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in names]
         self.assertEqual({n.name for n in functions},names)
         self.assertEqual(len(functions),len(names))
