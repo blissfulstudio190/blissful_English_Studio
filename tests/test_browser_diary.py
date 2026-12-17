@@ -319,6 +319,10 @@ class BrowserDiary(unittest.TestCase):
                     self.assertLess(page.locator('#readerPaper').evaluate('el=>el.scrollTop'),100)
                     page.get_by_role('button',name='집중 모드 종료').click()
                     expect(page.locator('#readerPageSidebar')).to_be_visible()
+                    # The opt-in survives reopening. Return to inline playback before
+                    # dragging over PDF words near the bottom of a narrow screen.
+                    page.locator('.study-mini-dock .reader-unpin').click()
+                    expect(page.locator('.study-mini-dock')).to_have_count(0)
                     # Clicking a word plays from that offset; a saved original document
                     # exposes private annotation actions above the reading surface.
                     page.locator('#readerPaper span[data-offset="8"]').first.click()
@@ -368,6 +372,7 @@ class BrowserDiary(unittest.TestCase):
                     self.assertEqual(page.evaluate('heard.length'),before_count+1)
                     self.assertEqual(page.evaluate('heard.at(-1)'),'Beta Gamma.')
                     alpha=page.locator('#readerPdfImages [data-page="1"] .reader-pdf-word').filter(has_text='Alpha')
+                    expect(page.locator('.study-mini-dock')).to_have_count(0)
                     a,b=alpha.bounding_box(),beta.bounding_box()
                     page.mouse.move(a['x']+2,a['y']+a['height']/2)
                     page.mouse.down()
@@ -1067,6 +1072,15 @@ class BrowserDiary(unittest.TestCase):
                 share.click()
                 self.assertEqual(page.evaluate('shared'),['journal-2026-12-15-1.png'])
                 expect(share).to_be_enabled()
+                # A stalled idle encoder must recover only the current page.
+                result=canvas.evaluate('''async canvas=>{
+                  canvas.toBlob=()=>{};
+                  const [old,current]=await Promise.all([
+                    journalPng(canvas,()=>true),journalPng(canvas,()=>false)
+                  ]);
+                  return [old===null,current.type,current.size>0];
+                }''')
+                self.assertEqual(result,[True,'image/png',True])
             finally:
                 browser.close()
 
@@ -1313,6 +1327,9 @@ class BrowserDiary(unittest.TestCase):
                 page.get_by_role('button',name='2026-12-15 · 2편').click()
                 expect(page.locator('.journal-row')).to_have_count(2)
                 page.evaluate("Object.assign(items.find(i=>i.custom_title==='A happy moment'),{corrected:'I have another book.',feedback:'Use have.'})")
+                # Reload the mock server response, just as when returning after a correction.
+                page.evaluate("studentJournal.close(); view('studentJournalPage')")
+                page.get_by_text('일기 모음',exact=True).click()
                 page.get_by_text('2026-12-15 - A happy moment',exact=True).click()
                 expect(editor).to_have_text('I has another book. ')
                 page.get_by_role('button',name='비교',exact=True).click()

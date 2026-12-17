@@ -175,7 +175,7 @@ function journalCard({node, b, day, maxChars, initial, read, changed, active}) {
    previous.disabled=page===0;next.disabled=page===pages-1;
    previous.hidden=next.hidden=pages===1;
    actions.hidden=canvas.hidden=false;
-   const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+   const blob=await journalPng(canvas,stale);
    if(stale())return;
    if(!blob)throw Error();
    file=new File([blob],'journal-'+day+'-'+(page+1)+'.png',{type:'image/png'});
@@ -191,6 +191,23 @@ function journalCard({node, b, day, maxChars, initial, read, changed, active}) {
    panel.inert=music.panel.inert=flag;
    mood.disabled=toggle.disabled=music.toggle.disabled=flag;
   }};
+}
+
+// Chromium can defer idle PNG encoding indefinitely during rapid page changes.
+// Fall back only for a still-current page, so an older render cannot replace it.
+function journalPng(canvas,stale){
+ return new Promise((resolve,reject)=>{
+  const fallback=setTimeout(()=>{
+   if(stale()){resolve(null);return}
+   try{
+    const data=atob(canvas.toDataURL('image/png').split(',')[1]);
+    const bytes=new Uint8Array(data.length);
+    for(let i=0;i<data.length;i++)bytes[i]=data.charCodeAt(i);
+    resolve(new Blob([bytes],{type:'image/png'}));
+   }catch(error){reject(error)}
+  },1500);
+  canvas.toBlob(blob=>{clearTimeout(fallback);resolve(blob)},'image/png');
+ });
 }
 
 function journalLines(ctx,text,width){
