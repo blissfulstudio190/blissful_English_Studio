@@ -38,12 +38,7 @@ $('#teacherQaConnect').onclick=async()=>{
  try{
   if(local)await teacherQaApi('question-push',{});
   else{
-   if(!config.pushEnabled)throw Error('서버의 휴대폰 알림 발송 설정이 아직 완료되지 않았습니다.');
-   const issue=pushBrowserIssue();if(issue)throw Error(issue);
-   if(await Notification.requestPermission()!=='granted')throw Error('기기 또는 브라우저 설정에서 알림을 허용해 주세요.');
-   const reg=await navigator.serviceWorker.register('/service-worker.js',{scope:'/'});
-   await navigator.serviceWorker.ready;
-   const sub=await reg.pushManager.getSubscription()||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:vapidBytes(config.pushPublicKey)});
+   const sub=await connectBrowserPush(config);
    if(qaIdentity()!=='teacher')return;
    await teacherQaApi('question-push',sub.toJSON());
   }

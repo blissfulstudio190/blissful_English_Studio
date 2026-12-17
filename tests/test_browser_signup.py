@@ -62,6 +62,44 @@ class BrowserSignup(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_shared_browser_push_registration_uses_existing_subscription(self):
+        source=(Path(__file__).resolve().parents[1]/'frontend/js/preferences-and-pwa.js').read_text(encoding='utf-8')
+        helper=source[source.index('function pushBrowserIssue()'):source.index('async function updatePushDeviceStatus()')]
+        # Stub browser interfaces: no permission dialogs, network or real subscriptions.
+        harness="""{
+        let permission='granted',existing={endpoint:'existing'},registered=0,subscribed=0,asked=0;
+        const Notification={requestPermission:async()=>{asked++;return permission}};
+        const window={isSecureContext:true,PushManager:function(){},Notification};
+        const reg={pushManager:{getSubscription:async()=>existing,subscribe:async opts=>{
+          if(!opts.userVisibleOnly||!(opts.applicationServerKey instanceof Uint8Array))throw Error('invalid options');
+          subscribed++;return {endpoint:'new'};
+        }}};
+        const navigator={serviceWorker:{register:async()=>{registered++;return reg},ready:Promise.resolve(reg)}};
+        """+helper+"""
+        globalThis.checkPush=async()=>{
+          const config={pushEnabled:true,pushPublicKey:'eA'};
+          const existingResult=await connectBrowserPush(config);
+          existing=null;
+          const newResult=await connectBrowserPush(config);
+          permission='denied';
+          let blocked=false,disabled=false;
+          try{await connectBrowserPush(config)}catch(e){blocked=e.message.includes('알림을 허용')}
+          try{await connectBrowserPush({pushEnabled:false})}catch(e){disabled=e.message.includes('서버의 휴대폰 알림')}
+          return {existing:existingResult.endpoint,new:newResult.endpoint,blocked,disabled,registered,subscribed,asked};
+        };
+        }"""
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                page=browser.new_page()
+                page.add_script_tag(content=harness)
+                self.assertEqual(page.evaluate('checkPush()'), {
+                    'existing':'existing','new':'new','blocked':True,'disabled':True,
+                    'registered':2,'subscribed':1,'asked':3,
+                })
+            finally:
+                browser.close()
+
     def test_slot_watch_checkbox_spacing_in_narrow_booking_panel(self):
         import re
         from studio_page import load_studio_page

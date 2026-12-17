@@ -9,12 +9,9 @@ from studio_documents import teacher_reader_document
 
 class StudioStructure(unittest.TestCase):
     def test_korean_notification_settings_keep_all_preference_keys(self):
-        import ast
         from collections import Counter
-        tree=ast.parse((ROOT/'app.py').read_text(encoding='utf-8'))
-        def assignment(name):
-            return next(n.value for n in tree.body if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id==name for t in n.targets))
-        teacher_labels=ast.literal_eval(assignment('TEACHER_NOTICE_LABELS'))
+        from studio_notification_state import TEACHER_NOTICE_LABELS, NEW_NOTIFICATION_KINDS
+        teacher_labels=TEACHER_NOTICE_LABELS
         channels=('email','push','web')
         expected={kind+'_'+channel for kind in teacher_labels for channel in channels}
         teacher=(ROOT/'frontend/pages/teacher-profile.html').read_text(encoding='utf-8').split('id="teacherQaPrefsForm"',1)[1].split('</form>',1)[0]
@@ -25,7 +22,7 @@ class StudioStructure(unittest.TestCase):
         self.assertNotIn('Save preferences',teacher)
         self.assertNotIn('Disconnect this device',teacher)
         student=(ROOT/'frontend/pages/student-profile.html').read_text(encoding='utf-8').split('id="notificationForm"',1)[1].split('</form>',1)[0]
-        kinds=('booking_reminder','admin_change_reminder','renewal_reminder')+ast.literal_eval(assignment('NEW_NOTIFICATION_KINDS'))
+        kinds=('booking_reminder','admin_change_reminder','renewal_reminder')+NEW_NOTIFICATION_KINDS
         self.assertEqual(Counter(re.findall(r'name="([^"]+)"',student)),Counter(kind+'_'+channel for kind in kinds for channel in channels))
         self.assertEqual(student.count('class="notice-channel-label"'),51)
         self.assertIn('name="review_gift_select_notice_web"',student)

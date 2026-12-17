@@ -21,4 +21,11 @@ Goal: operate the existing tutoring website safely with the smallest necessary m
 ## First increment
 - Extracted callable backup creation and rotation from CLI environment/side effects; explicitly close database handles before atomic publication and protect the live database and links from rotation.
 - Extracted uncached page composition for isolated regression tests while preserving existing production cache and include rules. Missing fragment diagnostics identify the relative source path.
-- Eight isolated maintenance tests passed locally. Full CI is pending on this PR. Next: inventory existing app.py domain overlaps and high-churn frontend styles, reduce duplication in focused reversible changes; update the historical README to reflect current operational behavior instead of using it as a release checklist.
+- The maintenance suite covers backup rotation and page composition.
+
+## Notification maintenance boundary
+- `studio_notification_state.py` owns channel keys, scoped preference merging, push endpoint/key validation, per-owner device limits and notification dismissal persistence.
+- `studio_notification_routes.py` registers the existing student/teacher settings, device and notification-center endpoints. Keep their names and responses stable; `app.py` supplies session, schedule, notice generation and delivery dependencies. Dispatch and provider configuration still belong to the existing application.
+- `frontend/js/preferences-and-pwa.js` contains the shared browser push registration flow; each role retains its own API and identity guard. The slot-watch controls retain their own styles; obsolete profile notification layout rules are removed.
+- Test settings, endpoint validation, device ownership, dismissal without deleting the source record, and the 320/430/900px preference panels before merging. Browser permission and service worker behavior are verified with stubs; real delivery still requires a separate configured-device check.
+- Use the existing Render notification cron, not a duplicate schedule. Verify matching server and cron credentials privately; delivery readiness and browser capability are distinct from saved preferences.

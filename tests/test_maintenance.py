@@ -1,4 +1,5 @@
 """Offline maintenance tests. No production environment, credentials or providers."""
+import base64
 import os
 import sqlite3
 import tempfile
@@ -9,6 +10,10 @@ from pathlib import Path
 
 from backup import create_backup
 from studio_page import compose_studio_page
+from studio_notification_state import (
+    NOTIFICATION_CHANNEL_KEYS, MAX_PUSH_DEVICES, member_scope_keys,
+    merge_member_preferences, valid_push_subscription, persist_push_subscription,
+)
 
 
 class BackupTests(unittest.TestCase):
@@ -62,6 +67,44 @@ class BackupTests(unittest.TestCase):
             create_backup(self.source, self.dest)
         self.assertEqual(list(self.dest.glob('.backup-*')), [])
         self.assertEqual(list(self.dest.glob('studio-*.sqlite3')), [self.source])
+
+
+class NotificationPolicyTests(unittest.TestCase):
+    def test_profile_scope_keeps_slot_and_required_web_notice(self):
+        account = dict.fromkeys(NOTIFICATION_CHANNEL_KEYS, False)
+        account['slot_notice_push'] = True
+        account['payment_notice_web'] = True
+        prefs = merge_member_preferences(account, {
+            'slot_notice_push': False, 'booking_reminder_email': True,
+            'review_gift_select_notice_web': False,
+        }, member_scope_keys('profile'))
+        self.assertTrue(prefs['slot_notice_push'])
+        self.assertTrue(prefs['payment_notice_web'])
+        self.assertTrue(prefs['review_gift_select_notice_web'])
+        self.assertTrue(prefs['booking_reminder'])
+        self.assertTrue(prefs['email_notifications'])
+        self.assertTrue(prefs['push_notifications'])
+        self.assertEqual(len(member_scope_keys('slot')), 3)
+        with self.assertRaises(ValueError):
+            member_scope_keys('unknown')
+
+    def test_push_validation_and_owner_device_limit(self):
+        keys = {k: base64.urlsafe_b64encode(b'x'*n).decode().rstrip('=')
+                for k, n in [('p256dh',65), ('auth',16)]}
+        endpoint = 'https://fcm.googleapis.com/fcm/send/test'
+        self.assertTrue(valid_push_subscription(endpoint, keys))
+        self.assertFalse(valid_push_subscription('https://fcm.googleapis.com.evil.invalid/test', keys))
+        self.assertFalse(valid_push_subscription(endpoint, dict(keys, auth='bad')))
+        with closing(sqlite3.connect(':memory:')) as db:
+            db.execute('CREATE TABLE push_subscriptions(endpoint TEXT PRIMARY KEY, student_id TEXT, p256dh TEXT, auth TEXT, updated REAL)')
+            for i in range(MAX_PUSH_DEVICES):
+                self.assertTrue(persist_push_subscription(db, 'member', endpoint+str(i), keys, 1))
+            self.assertFalse(persist_push_subscription(db, 'member', endpoint+'extra', keys, 2))
+            db.rollback()
+            self.assertTrue(persist_push_subscription(db, 'member', endpoint+'0', keys, 3))
+            self.assertTrue(persist_push_subscription(db, 'teacher', endpoint+'extra', keys, 3))
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM push_subscriptions WHERE student_id=?', ('member',)).fetchone()[0], MAX_PUSH_DEVICES)
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM push_subscriptions WHERE student_id=?', ('teacher',)).fetchone()[0], 1)
 
 
 class PageCompositionTests(unittest.TestCase):

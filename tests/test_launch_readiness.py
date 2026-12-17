@@ -68,6 +68,33 @@ class LaunchReadiness(unittest.TestCase):
         finally:
             self.assertEqual(self.post(teacher,path,{'preferences':initial}).status_code,200)
 
+    def test_notification_push_roles_and_device_isolation(self):
+        import base64
+        s=self.studio
+        member,teacher=self.member(),self.teacher()
+        member_path='/api/student/push-subscription'
+        teacher_path='/api/admin/question-push'
+        keys={k:base64.urlsafe_b64encode(b'x'*n).decode().rstrip('=') for k,n in [('p256dh',65),('auth',16)]}
+        first='https://fcm.googleapis.com/fcm/send/fictional-member'
+        second='https://fcm.googleapis.com/fcm/send/fictional-teacher'
+        payload=lambda endpoint: {'endpoint':endpoint,'keys':keys}
+        try:
+            with patch.object(s,'push_ready',return_value=True),patch.object(s,'throttled',return_value=False):
+                self.assertEqual(self.post(member,teacher_path,payload(second)).status_code,403)
+                self.assertEqual(self.post(teacher,member_path,payload(first)).status_code,403)
+                self.assertEqual(self.post(member,member_path,payload(first)).status_code,200)
+                self.assertEqual(self.post(teacher,teacher_path,payload(second)).status_code,200)
+                self.assertEqual(self.post(teacher,teacher_path,{'disconnect':True,'endpoint':first}).status_code,200)
+                with s.db() as c:
+                    self.assertEqual(c.execute('SELECT student_id FROM push_subscriptions WHERE endpoint=?',(first,)).fetchone()[0],'student_a')
+                    self.assertEqual(c.execute('SELECT student_id FROM push_subscriptions WHERE endpoint=?',(second,)).fetchone()[0],s.TEACHER_PUSH_OWNER)
+                self.assertEqual(self.post(teacher,teacher_path,{'disconnect':True,'endpoint':second}).status_code,200)
+                with s.db() as c:
+                    self.assertIsNone(c.execute('SELECT 1 FROM push_subscriptions WHERE endpoint=?',(second,)).fetchone())
+        finally:
+            with s.db() as c:
+                c.execute('DELETE FROM push_subscriptions WHERE endpoint IN (?,?)',(first,second))
+
     def test_notification_dismissal_is_private_and_preserves_source(self):
         s=self.studio
         path='/api/studio/notification-center'

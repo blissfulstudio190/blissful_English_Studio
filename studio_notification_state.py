@@ -1,4 +1,74 @@
-"""Account-scoped notification visibility; source records are never modified."""
+"""Notification policy and account-scoped persistence, without Flask or providers."""
+import base64
+import os
+import re
+from urllib.parse import urlsplit
+
+NEW_NOTIFICATION_KINDS=('student_board_notice', 'beatitudes_notice', 'lesson_note_notice', 'lesson_reply_notice', 'comment_reply_notice', 'promotion_notice', 'payment_notice', 'refund_notice', 'review_available_notice', 'review_gift_notice', 'review_gift_select_notice','garden_growth_notice','material_notice','contact_reply_notice','direct_message_notice')
+NOTIFICATION_KINDS=('booking_reminder', 'renewal_reminder', 'admin_change_reminder','slot_notice')+NEW_NOTIFICATION_KINDS
+NOTIFICATION_CHANNEL_KEYS=tuple(k+'_'+ch for k in NOTIFICATION_KINDS for ch in ('email','push','web'))
+TEACHER_NOTICE_LABELS={'signup':'신규 회원가입','booking':'새 수업 예약','purchase':'새 수강권 구매','refund':'환불 완료','cancellation':'예약 취소','question':'학생 질문','contact':'고객센터 문의','review':'새 수강 후기','direct_message':'새 개인 메시지','system_error':'시스템 오류'}
+TEACHER_CHANNELS=('email','push','web')
+TEACHER_PREF_KEYS=tuple(k+'_'+ch for k in TEACHER_NOTICE_LABELS for ch in TEACHER_CHANNELS)
+TEACHER_PUSH_OWNER='__teacher_questions__'
+
+def push_endpoint_valid(endpoint):
+    if not isinstance(endpoint,str) or len(endpoint)>2048: return False
+    try:
+        u=urlsplit(endpoint); host=u.hostname or ''
+        return u.scheme=='https' and not u.username and not u.password and u.port in (None,443) and not u.fragment and bool(u.path) and (host in ('fcm.googleapis.com','updates.push.services.mozilla.com','web.push.apple.com','wns.windows.com') or host.endswith('.push.apple.com') or host.endswith('.notify.windows.com'))
+    except ValueError: return False
+
+
+def b64_size(value,n):
+    try: return isinstance(value,str) and len(value)<150 and bool(re.fullmatch(r'[A-Za-z0-9_-]+={0,2}',value)) and len(base64.urlsafe_b64decode(value+'='*(-len(value)%4)))==n
+    except Exception: return False
+
+
+def teacher_question_email():
+    value=os.environ.get('TEACHER_QUESTION_EMAIL','').strip()
+    return value if re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',value) else ''
+
+
+def teacher_notice_prefs(c):
+    return {r['kind']+'_'+ch:bool(r[ch]) for r in c.execute('SELECT * FROM teacher_notice_preferences') for ch in TEACHER_CHANNELS}
+
+
+WATCH_FIELDS=('watch_date','watch_start','watch_duration','watch_token')
+MAX_PUSH_DEVICES=10
+
+
+def member_scope_keys(scope):
+    """Only a selected settings surface may modify its own channel keys."""
+    if scope not in ('all','profile','slot'):
+        raise ValueError('알림 설정을 확인해 주세요.')
+    return tuple(k for k in NOTIFICATION_CHANNEL_KEYS if scope=='all' or (k.startswith('slot_notice_') if scope=='slot' else not k.startswith('slot_notice_')))
+
+
+def merge_member_preferences(account, data, keys):
+    """Preserve omitted channels and the required gift-selection website notice."""
+    prefs={key:data[key] if key in keys and key in data else bool(account[key]) for key in NOTIFICATION_CHANNEL_KEYS}
+    prefs['review_gift_select_notice_web']=True
+    for kind in NOTIFICATION_KINDS:
+        prefs[kind]=any(prefs[kind+'_'+ch] for ch in TEACHER_CHANNELS)
+    for channel in ('email','push'):
+        prefs[channel+'_notifications']=any(prefs[k+'_'+channel] for k in NOTIFICATION_KINDS)
+    return prefs
+
+
+def valid_push_subscription(endpoint, keys):
+    return push_endpoint_valid(endpoint) and isinstance(keys,dict) and b64_size(keys.get('p256dh'),65) and b64_size(keys.get('auth'),16)
+
+
+def persist_push_subscription(c, owner, endpoint, keys, timestamp):
+    """Use one limit and atomic registration path for member and teacher devices."""
+    c.execute('BEGIN IMMEDIATE')
+    if c.execute('SELECT COUNT(*) FROM push_subscriptions WHERE student_id=? AND endpoint<>?',(owner,endpoint)).fetchone()[0]>=MAX_PUSH_DEVICES:
+        return False
+    c.execute('INSERT OR REPLACE INTO push_subscriptions VALUES(?,?,?,?,?)',(endpoint,owner,keys['p256dh'],keys['auth'],timestamp))
+    c.commit()
+    return True
+
 
 def init_dismissals(c):
     c.execute("CREATE TABLE IF NOT EXISTS site_notification_dismissals(owner TEXT NOT NULL,event_key TEXT NOT NULL,PRIMARY KEY(owner,event_key))")
