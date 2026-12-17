@@ -66,7 +66,7 @@ class DiaryTests(unittest.TestCase):
 
     def test_private_card_preserves_legacy_versions_feedback_and_sharing(self):
         day = '2026-12-15'
-        design = dict(layout='letter', font='serif', ratio='square', photo='fit')
+        design = dict(layout='letter', font='serif', ratio='square', photo='fit', track='morning')
         self.post(action='save', original='I has tea.', rich=['<b>I has tea.</b>', ''])
         with self.db() as c:
             c.execute("UPDATE private_diary SET corrected='I have tea.',feedback='Use have.'")
@@ -95,7 +95,7 @@ class DiaryTests(unittest.TestCase):
             c.execute("INSERT INTO diary_topics VALUES(?,'Daily prompt','','','')", (day,))
         key = day + '~' + 'a'*32
         draft = dict(action='save', entry_id=key, original='Second.')
-        for bad in (None, {}, dict(design, layout='<img>'), dict(design, text='secret')):
+        for bad in (None, {}, dict(design, track='https://example.org/track'), dict(design, layout='<img>'), dict(design, text='secret')):
             self.assertEqual(self.post(**draft, design=bad).status_code, 400)
         self.assertEqual(self.post(**draft, free_topic='false').status_code, 400)
         self.assertEqual(len(self.get().json['items']),1)

@@ -1132,12 +1132,13 @@ body :is(.rich-editor,.rich-render,.diary-rich-editor) :is(i,em){font-style:ital
 .reader-dock-title{font-size:13px;flex:0 0 auto;color:#544364}
 .reader-control-dock .learning-actions{display:flex;align-items:center;flex-wrap:nowrap;gap:4px;margin:0!important}
 .reader-control-dock .learning-actions button{flex:0 0 auto;min-height:32px!important;margin:0!important}
-.reader-control-dock .reader-dock-row>label{display:flex;align-items:center;gap:5px;flex:0 1 auto;min-width:0!important;max-width:100%;margin:0!important;font-size:11px;white-space:nowrap}
-.reader-control-dock .reader-dock-row>label select{width:auto!important;min-width:54px;max-width:min(220px,100%);margin:0!important;padding:4px 6px!important}
+.reader-control-dock .reader-dock-row>label{display:flex;align-items:center;gap:5px;flex:0 1 auto;min-width:0!important;max-width:100%;margin:0!important;font-size:14px;white-space:nowrap}
+.reader-control-dock .reader-dock-row>label select{width:auto!important;min-width:54px;max-width:min(295px,100%);margin:0!important;padding:4px 6px!important}
 .reader-dock-settings{margin:0 0 0 auto;padding:0;min-width:0;border:0;background:transparent}
 .reader-dock-settings summary{cursor:pointer;white-space:nowrap;font-size:12px;color:#68547f;padding:4px 0}
 .reader-dock-settings[open]{flex:1 1 100%;margin:0}
-.reader-dock-settings[open] .read-aloud-settings{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin:4px 0!important}
+.reader-dock-row label input[type=range]{width:104px;margin:0;padding:0}
+.reader-dock-row label output{min-width:4ch;font-variant-numeric:tabular-nums}
 .reader-control-dock .diary-seek{display:flex;align-items:center;gap:8px;margin:0;min-width:0}
 .reader-control-dock .diary-seek input{flex:1 1 auto;width:100%;min-width:0;margin:0!important;padding:0!important;accent-color:#78629e}
 .reader-control-dock .diary-seek span{flex:0 0 auto;font-size:var(--studio-ui-caption,13px);font-variant-numeric:tabular-nums}
@@ -1158,8 +1159,8 @@ dialog[open]:has(.reader-dock-active){scroll-padding-bottom:120px;padding-bottom
  .reader-dock-title{font-size:12px}
  .reader-control-dock .learning-actions button{min-height:32px!important}
  .reader-dock-settings summary{font-size:var(--studio-ui-caption,13px)}
- .reader-control-dock .reader-dock-row>label{font-size:12px;flex-wrap:nowrap}
- .reader-control-dock .reader-dock-row>label select{font-size:12px}
+ .reader-control-dock .reader-dock-row>label{flex-wrap:nowrap}
+ .reader-control-dock .reader-dock-row>label select{font-size:14px}
 }
 @media print{.reader-control-dock{display:none!important}}
 </style>

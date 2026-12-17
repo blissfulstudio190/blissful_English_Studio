@@ -8,8 +8,10 @@ def ensure_diary_schema(c):
         updated TEXT NOT NULL, PRIMARY KEY(owner,day))""")
     c.execute("""CREATE TABLE IF NOT EXISTS diary_designs (
         owner TEXT NOT NULL, day TEXT NOT NULL, layout TEXT, font TEXT,
-        ratio TEXT, photo TEXT, free_topic INTEGER NOT NULL DEFAULT 0,
+        ratio TEXT, photo TEXT, track TEXT, free_topic INTEGER NOT NULL DEFAULT 0,
         PRIMARY KEY(owner,day))""")
+    if 'track' not in {column[1] for column in c.execute('PRAGMA table_info(diary_designs)')}:
+        c.execute('ALTER TABLE diary_designs ADD COLUMN track TEXT')
     c.execute("""CREATE TRIGGER IF NOT EXISTS diary_design_deleted
         AFTER DELETE ON private_diary BEGIN
         DELETE FROM diary_designs WHERE owner=OLD.owner AND day=OLD.day;

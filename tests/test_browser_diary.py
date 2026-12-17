@@ -213,6 +213,9 @@ class BrowserDiary(unittest.TestCase):
                     self.assertEqual(page.evaluate("calls.filter(x=>x.data).at(-1).data.reference"),'Read this.')
                     toggle.click()
                     expect(panel).to_be_hidden()
+                    # Ordinary playback stays inline until the user explicitly opts in.
+                    expect(page.locator('.study-mini-dock')).to_have_count(0)
+                    page.locator('.document-reader-dock .study-dock-toggle').click()
                     # Closing the floating controls stops playback and suppression survives inline play.
                     page.locator('#readerTransport button').nth(1).click()
                     expect(page.locator('.study-mini-dock')).to_be_visible()
@@ -233,6 +236,8 @@ class BrowserDiary(unittest.TestCase):
                     self.assertEqual(page.evaluate("Array.from(CSS.highlights.get('studio-reading-active'))[0].startContainer.parentElement.dataset.offset"),'11')
                     panel.get_by_role('button',name='녹음',exact=True).click()
                     page.wait_for_function('tracks===1')
+                    expect(page.locator('.study-mini-dock')).to_have_count(0)
+                    panel.locator('.study-dock-toggle').click()
                     page.locator('.study-mini-dock .reader-switch-mode').select_option('0')
                     page.wait_for_function('tracks===0')
                     expect(panel.locator('audio')).to_be_visible()
@@ -464,6 +469,8 @@ class BrowserDiary(unittest.TestCase):
                 expect(active).to_have_count(0)
                 original=page.locator('#study .reader-control-dock').first
                 original.get_by_role('button',name='Play').click()
+                expect(active).to_have_count(0)
+                original.get_by_role('button',name='플로팅 플레이어 켜기').click()
                 expect(active).to_have_count(1)
                 expect(active.locator('.reader-dock-title')).to_have_text('Reader')
                 expect(original.get_by_role('button',name='Play')).to_be_visible()
@@ -954,12 +961,12 @@ class BrowserDiary(unittest.TestCase):
                   navigator.share=async({files})=>{shared.push(files[0].name);throw new DOMException('cancel','AbortError')};
                   const state={original:'오늘의 기록 🌿'.repeat(100)+'THE END',corrected:'Only corrected.',image};
                   const card=journalCard({node,b,day:'2026-12-15',maxChars:2000,read:()=>state,changed:()=>card.refresh(),active:()=>true});
-                  document.querySelector('section').append(card.panel);card.panel.open=true;
+                  document.querySelector('section').append(card.toggle,card.panel);card.toggle.click();
                 }""")
                 canvas=page.locator('canvas')
                 share=page.get_by_role('button',name='이미지 공유')
                 expect(share).to_be_enabled()
-                self.assertTrue(page.locator('details').evaluate('el=>el.scrollWidth<=el.clientWidth+1'))
+                self.assertTrue(page.locator('.journal-card-panel').evaluate('el=>el.scrollWidth<=el.clientWidth+1'))
                 self.assertEqual(canvas.evaluate("el=>el.getContext('2d').getImageData(540,300,1,1).data[1]"),0)
                 page.get_by_label('사진 배치').select_option('fill')
                 for _ in range(30):
@@ -1002,7 +1009,7 @@ class BrowserDiary(unittest.TestCase):
                       if(url.includes('/api/student/diary/recordings'))return {ok:true,json:async()=>({items:[]})};
                       if(url.includes('/api/student/diary/topic'))return {ok:true,json:async()=>({topic:{day:'2026-12-15',source:'teacher',topic:'What made you smile today?',hint:'오늘 미소 지은 일',example:'I met a friend today.'}})};
                       let item=d&&items.find(x=>x.entry_id===(d.entry_id||d.day));
-                      if(d?.action==='save'){item={design:d.design,free_topic:d.free_topic,day:d.day,entry_id:d.entry_id||d.day,original:d.original,rich:d.rich,custom_title:d.title||'',topic_title:d.title||'What made you smile today?',corrected:'',feedback:'',visibility:'private',updated:String(requests.length).padStart(6,'0')};items=[item,...items.filter(x=>x.entry_id!==item.entry_id)]}
+                      if(d?.action==='save'){item={design:d.design??item?.design,free_topic:d.free_topic,day:d.day,entry_id:d.entry_id||d.day,original:d.original,rich:d.rich,custom_title:d.title||'',topic_title:d.title||'What made you smile today?',corrected:'',feedback:'',visibility:'private',updated:String(requests.length).padStart(6,'0')};items=[item,...items.filter(x=>x.entry_id!==item.entry_id)]}
                       if(d?.action==='design'){item.design=d.design;return {ok:true,json:async()=>({design:d.design})}}
                       if(d?.action==='publish'){item.visibility=d.visibility;return {ok:true,json:async()=>({ok:true})};}
                       if(d?.action==='correct'){item.corrected='I have a book.';item.feedback='have를 사용해요.';}
@@ -1136,6 +1143,13 @@ class BrowserDiary(unittest.TestCase):
                 page.get_by_role('textbox',name='Title (Topic)').fill('Evening journal')
                 page.get_by_label('자유 주제').check()
                 expect(page.locator('.diary-topic-box')).to_be_hidden()
+                expect(page.get_by_label('디자인',exact=True)).to_be_hidden()
+                self.assertTrue(page.locator('.journal-media-tools').evaluate("el=>el.getBoundingClientRect().bottom<=document.querySelector('.diary-rich-editor').getBoundingClientRect().top"))
+                page.get_by_role('button',name='음악 추가').click()
+                expect(page.locator('.journal-music audio')).to_have_js_property('paused',True)
+                page.locator('.journal-track').first.get_by_text('선택').click()
+                expect(page.locator('.journal-music audio')).to_have_js_property('paused',True)
+                page.get_by_role('button',name='꾸미기',exact=True).click()
                 expect(page.get_by_label('디자인',exact=True)).to_be_visible()
                 page.get_by_label('디자인',exact=True).select_option('botanical')
                 page.get_by_label('카드 비율').select_option('portrait')
@@ -1143,6 +1157,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.get_by_text('자동 저장됨',exact=True)).to_be_visible()
                 self.assertEqual(page.evaluate('items.length'),2)
                 self.assertTrue(page.evaluate('items[0].free_topic'))
+                self.assertEqual(page.evaluate('items[0].design.track'),'morning')
                 self.assertEqual(page.evaluate('items[0].design.layout'),'botanical')
                 canvas=page.locator('#studentJournalPage canvas')
                 expect(canvas).to_have_attribute('height','1920')
@@ -1154,6 +1169,20 @@ class BrowserDiary(unittest.TestCase):
                 page.get_by_label('디자인',exact=True).select_option('letter')
                 page.wait_for_function("items[0].design.layout==='letter'")
                 self.assertEqual(page.evaluate("requests.filter(x=>x?.action==='design').at(-1).original===undefined"),True)
+                # Inserting a photo above the text must not split the active rich editor.
+                page.locator('.diary-rich-wrap input[type=file]').set_input_files({
+                    'name':'journal.png','mimeType':'image/png','buffer':saved.value.path().read_bytes()})
+                expect(page.locator('.journal-photo img')).to_be_visible()
+                self.assertLess(page.locator('.journal-photo').bounding_box()['y'],editor.bounding_box()['y'])
+                page.wait_for_function("requests.some(x=>x?.image&&x.image_position===0)")
+                expect(editor).to_have_text('My second journal today.')
+                self.assertEqual(page.evaluate('items[0].rich[0]'),'')
+                self.assertEqual(page.evaluate("items[0].design.track"),"morning")
+                page.get_by_role('button',name='사진 삭제',exact=True).click()
+                expect(page.locator('.journal-photo')).to_be_hidden()
+                expect(editor).to_have_text('My second journal today.')
+                page.locator('.journal-track').first.get_by_text('제거').click()
+                page.wait_for_function("!items[0].design.track")
                 self.assertEqual(page.evaluate('new Set(items.map(x=>x.entry_id)).size'),2)
                 page.get_by_role('button',name='공개 범위 · 게시',exact=True).click()
                 page.get_by_role('button',name='확인',exact=True).click()
