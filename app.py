@@ -13,7 +13,7 @@ from studio_notification_state import (
     NEW_NOTIFICATION_KINDS, NOTIFICATION_KINDS, NOTIFICATION_CHANNEL_KEYS,
     TEACHER_NOTICE_LABELS, TEACHER_CHANNELS, TEACHER_PREF_KEYS, TEACHER_PUSH_OWNER,
     init_dismissals, dismissed_notice_ids, teacher_notice_prefs, teacher_question_email,
-    push_endpoint_valid, b64_size,
+    push_endpoint_valid, b64_size, discard_expired_subscription,
 )
 from studio_operations import operational_integrity, health_diagnostics, record_health_alerts
 import studio_cash_receipts as cash_receipts
@@ -4279,7 +4279,8 @@ def send_push(c,sub,subject,content,url='/'):
             response=webpush(subscription_info={'endpoint':sub['endpoint'],'keys':{'p256dh':sub['p256dh'],'auth':sub['auth_key']}},data=json.dumps({'title':subject,'body':content,'url':url},ensure_ascii=False),vapid_private_key=VAPID_PRIVATE,vapid_claims={'sub':VAPID_CONTACT},ttl=3600,timeout=8,requests_session=transport)
             return 200<=response.status_code<300
     except WebPushException as e:
-        if e.response is not None and e.response.status_code in (404,410): c.execute('DELETE FROM push_subscriptions WHERE endpoint=?',(sub['endpoint'],))
+        if e.response is not None and e.response.status_code in (404,410):
+            discard_expired_subscription(c, sub)
         return False
     except Exception: return False
 

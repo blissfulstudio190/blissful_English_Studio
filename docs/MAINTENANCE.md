@@ -59,3 +59,7 @@ On a disposable local Flask request for 2026-12-17, the 1,595,610-byte shell had
 Both feeds use `studio_board.py` to read reactions and comments for visible posts in batches of up to 400 IDs. The board applies its audience filter in SQL. Anonymous visitors receive public posts with empty comments. A teacher can still see all board visibilities. Video-presence queries use the existing primary key and leave the media BLOB in SQLite. The public article renderer uses the same public row for its metadata and body.
 
 Run `python -m unittest discover -s tests -p test_launch_readiness.py -k board_list_query_count`. For a signed-in student, expanding the fixture from 2 to 32 visible posts increased SELECTs from 12 to 132 before batching. The same requests now take 6 SELECTs each. The regression also checks per-account reactions, private comment identifiers, video presence, and public article visibility.
+
+## Push registration ownership
+
+A returning browser can reconnect the same push subscription to its new account. A different key pair cannot replace another account's device. Device-limit refusals release the SQLite transaction before returning, and an expired delivery removes only the registration used for that attempt. The maintenance tests cover key padding, account switching, a refreshed device, and lock release. No provider credentials or live deliveries are needed.

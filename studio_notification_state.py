@@ -63,12 +63,30 @@ def valid_push_subscription(endpoint, keys):
 
 def persist_push_subscription(c, owner, endpoint, keys, timestamp):
     """Use one limit and atomic registration path for member and teacher devices."""
-    c.execute('BEGIN IMMEDIATE')
-    if c.execute('SELECT COUNT(*) FROM push_subscriptions WHERE student_id=? AND endpoint<>?',(owner,endpoint)).fetchone()[0]>=MAX_PUSH_DEVICES:
-        return False
-    c.execute('INSERT OR REPLACE INTO push_subscriptions VALUES(?,?,?,?,?)',(endpoint,owner,keys['p256dh'],keys['auth'],timestamp))
-    c.commit()
+    with c:
+        c.execute('BEGIN IMMEDIATE')
+        existing = c.execute('SELECT student_id,p256dh,auth_key FROM push_subscriptions WHERE endpoint=?',
+                             (endpoint,)).fetchone()
+        if existing and existing[0] != owner:
+            # A shared browser can transfer its existing subscription when the account changes.
+            # A different key pair must not displace another account's registered device.
+            if (existing[1].rstrip('='), existing[2].rstrip('=')) != (keys['p256dh'].rstrip('='), keys['auth'].rstrip('=')):
+                raise ValueError('기기 연결 정보를 다시 확인해 주세요.')
+        count = c.execute('SELECT COUNT(*) FROM push_subscriptions WHERE student_id=? AND endpoint<>?',
+                          (owner, endpoint)).fetchone()[0]
+        if count >= MAX_PUSH_DEVICES:
+            return False
+        c.execute("""INSERT INTO push_subscriptions(endpoint,student_id,p256dh,auth_key,created) VALUES(?,?,?,?,?)
+                     ON CONFLICT(endpoint) DO UPDATE SET student_id=excluded.student_id,p256dh=excluded.p256dh,
+                                                         auth_key=excluded.auth_key,created=excluded.created""",
+                  (endpoint, owner, keys['p256dh'], keys['auth'], timestamp))
     return True
+
+
+def discard_expired_subscription(c, attempted):
+    """A delayed delivery failure applies only to the registration used for that attempt."""
+    c.execute("""DELETE FROM push_subscriptions WHERE endpoint=:endpoint AND student_id=:student_id
+                 AND created=:created AND p256dh=:p256dh AND auth_key=:auth_key""", dict(attempted))
 
 
 def init_dismissals(c):

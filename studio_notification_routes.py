@@ -46,6 +46,13 @@ def register_notification_routes(app, *, db, auth, student, review_request, erro
             c.commit()
             return jsonify(preferences=dict(prefs,**dict(zip(WATCH_FIELDS,watch))))
 
+    def register_device(c, owner, endpoint, keys, limit_message):
+        try:
+            if not persist_push_subscription(c, owner, endpoint, keys, time.time()):
+                return error(limit_message, 409)
+        except ValueError as exc:
+            return error(str(exc), 409)
+
     @app.post('/api/student/push-subscription')
     def push_subscription():
         x=body(); endpoint=x.get('endpoint'); keys=x.get('keys')
@@ -55,7 +62,8 @@ def register_notification_routes(app, *, db, auth, student, review_request, erro
             a=student(c)
             if not a or a['guest_trial'] or review_request(): return error('회원 로그인 후 이용해 주세요.',403)
             if throttled('push-subscription'): return error('잠시 후 다시 시도해 주세요.',429)
-            if not persist_push_subscription(c,a['id'],endpoint,keys,time.time()): return error('연결할 수 있는 기기 수를 초과했습니다.',409)
+            problem = register_device(c, a['id'], endpoint, keys, '연결할 수 있는 기기 수를 초과했습니다.')
+            if problem is not None: return problem
         return jsonify(ok=True)
 
     def teacher_delivery_status(c):
@@ -104,7 +112,8 @@ def register_notification_routes(app, *, db, auth, student, review_request, erro
             if not push_ready(): return error('휴대폰 알림 발송이 아직 설정되지 않았습니다.',503)
             if not valid_push_subscription(endpoint,keys): return error('유효한 휴대폰 알림 연결 정보가 필요합니다.')
             if throttled('teacher-question-push'): return error('잠시 후 다시 시도해 주세요.',429)
-            if not persist_push_subscription(c,TEACHER_PUSH_OWNER,endpoint,keys,time.time()): return error('기기 연결 한도에 도달했습니다.',409)
+            problem = register_device(c, TEACHER_PUSH_OWNER, endpoint, keys, '기기 연결 한도에 도달했습니다.')
+            if problem is not None: return problem
             return jsonify(ok=True, **teacher_delivery_status(c))
 
     @app.route('/api/studio/notification-center',methods=['GET','POST'])

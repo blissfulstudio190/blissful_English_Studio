@@ -13,7 +13,7 @@ from backup import create_backup, publish_backup
 from studio_page import compose_studio_page, public_page_shell
 from studio_notification_state import (
     NOTIFICATION_CHANNEL_KEYS, MAX_PUSH_DEVICES, member_scope_keys,
-    merge_member_preferences, valid_push_subscription, persist_push_subscription,
+    merge_member_preferences, valid_push_subscription, persist_push_subscription, discard_expired_subscription,
 )
 
 
@@ -117,15 +117,35 @@ class NotificationPolicyTests(unittest.TestCase):
         self.assertFalse(valid_push_subscription('https://fcm.googleapis.com.evil.invalid/test', keys))
         self.assertFalse(valid_push_subscription(endpoint, dict(keys, auth='bad')))
         with closing(sqlite3.connect(':memory:')) as db:
-            db.execute('CREATE TABLE push_subscriptions(endpoint TEXT PRIMARY KEY, student_id TEXT, p256dh TEXT, auth TEXT, updated REAL)')
+            db.execute('CREATE TABLE push_subscriptions(endpoint TEXT PRIMARY KEY, student_id TEXT, p256dh TEXT, auth_key TEXT, created REAL)')
             for i in range(MAX_PUSH_DEVICES):
                 self.assertTrue(persist_push_subscription(db, 'member', endpoint+str(i), keys, 1))
             self.assertFalse(persist_push_subscription(db, 'member', endpoint+'extra', keys, 2))
-            db.rollback()
+            self.assertFalse(db.in_transaction)
             self.assertTrue(persist_push_subscription(db, 'member', endpoint+'0', keys, 3))
             self.assertTrue(persist_push_subscription(db, 'teacher', endpoint+'extra', keys, 3))
             self.assertEqual(db.execute('SELECT COUNT(*) FROM push_subscriptions WHERE student_id=?', ('member',)).fetchone()[0], MAX_PUSH_DEVICES)
             self.assertEqual(db.execute('SELECT COUNT(*) FROM push_subscriptions WHERE student_id=?', ('teacher',)).fetchone()[0], 1)
+
+    def test_shared_device_transfer_requires_existing_subscription_keys(self):
+        keys = {key: base64.urlsafe_b64encode(bytes(n)).decode().rstrip('=') for key,n in [('p256dh',65),('auth',16)]}
+        with closing(sqlite3.connect(':memory:')) as db:
+            db.execute('CREATE TABLE push_subscriptions(endpoint TEXT PRIMARY KEY, student_id TEXT, p256dh TEXT, auth_key TEXT, created REAL)')
+            self.assertTrue(persist_push_subscription(db, 'first', 'device', keys, 1))
+            with self.assertRaises(ValueError):
+                persist_push_subscription(db, 'second', 'device', dict(keys, auth='another-secret'), 2)
+            self.assertFalse(db.in_transaction)
+            self.assertEqual(db.execute('SELECT student_id,created FROM push_subscriptions').fetchone(), ('first', 1))
+            self.assertTrue(persist_push_subscription(db, 'second', 'device', dict(keys, auth=keys['auth']+'=='), 3))
+            self.assertEqual(db.execute('SELECT student_id,created FROM push_subscriptions').fetchall(), [('second', 3)])
+            db.row_factory = sqlite3.Row
+            attempted = dict(db.execute('SELECT * FROM push_subscriptions').fetchone())
+            self.assertTrue(persist_push_subscription(db, 'second', 'device', keys, 4))
+            discard_expired_subscription(db, attempted)
+            refreshed = db.execute('SELECT * FROM push_subscriptions').fetchone()
+            self.assertEqual(refreshed['created'], 4)
+            discard_expired_subscription(db, refreshed)
+            self.assertIsNone(db.execute('SELECT 1 FROM push_subscriptions').fetchone())
 
 
 class PageCompositionTests(unittest.TestCase):
