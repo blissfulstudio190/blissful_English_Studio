@@ -1,4 +1,5 @@
 """English lesson booking starter. Run behind HTTPS in production."""
+from functools import lru_cache
 from io import BytesIO
 from backup import (backup_integrity, check_restore_copy, ensure_private_directory,
                     publish_backup, verify_retained_backup, write_snapshot)
@@ -31,6 +32,7 @@ from studio_documents import (PDF_RENDER_LOCK, teacher_reader_document, reader_l
 from studio_speech_cache import SpeechCache, SpeechCacheBusy, compress_speech
 from studio_ai_budget import learning_intro_active, INTRO_END, warn_tts_budget
 from studio_page import public_page_shell, select_initial_studio_view
+from studio_assets import public_scripts, use_public_scripts
 from studio_calendar_feed import render_calendar_feed
 from studio_passes import (
     GRANT_EXPIRY_WEEKS, BUNDLE_EXPIRY_WEEKS,
@@ -1950,23 +1952,46 @@ def analytics_frame():
     if not analytics_enabled() or auth() or request.cookies.get('blissful_analytics_excluded') == '1': abort(404)
     return Response('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><title>Blissful Studio statistics</title><script>'+GA_FRAME_JS+'</script></head><body></body></html>',mimetype='text/html')
 
+def public_cache_policy(status):
+    if STAGING or request.method not in ('GET', 'HEAD') or status not in (200, 304):
+        return 'no-store'
+    if request.endpoint == 'studio_asset':
+        return 'public, max-age=31536000, immutable'
+    if request.endpoint in ('studio_shortcut_icon','studio_apple_touch_icon','studio_favicon','studio_footer_wordmark'):
+        return 'public, max-age=86400'
+    if request.endpoint == 'static' and request.view_args.get('filename') in (
+        'top-banner.webp', 'teacher-karen.webp', 'blissful-icon-192.png', 'blissful-icon-512.png',
+        'blissful-home-v3-180.png', 'blissful-home-v3-192.png', 'blissful-home-v3-512.png',
+        'blissful-home-v3-512-maskable.png'
+    ):
+        return 'public, max-age=86400'
+    return 'no-store'
+
+
+def robots_policy(status):
+    if request.endpoint in SEO_ENDPOINTS:
+        return 'noindex' if status != 200 or not seo_enabled() else None
+    # Googlebot-Image may crawl only these fixed public favicon assets.
+    if (not STAGING or REVIEW_MODE) and request.method in ('GET', 'HEAD') and status in (200, 304):
+        if request.path in ('/favicon.ico','/blissful-bookmark-icon.png','/blissful-studio-icon-192.png',
+                            '/blissful-studio-icon-512.png','/blissful-studio-icon-180.png',
+                            '/apple-touch-icon.png','/apple-touch-icon-precomposed.png'):
+            return None
+        if request.path == '/' and status == 200 and not request.args.get('page') and not request.args.get('post') and request.args.get('shortcut') != '1':
+            return None
+    return 'noindex, nofollow'
+
+
 @app.after_request
 def headers(resp):
     if PUBLIC or STAGING: resp.headers['Strict-Transport-Security']='max-age=31536000'
-    resp.headers['X-Content-Type-Options']='nosniff';resp.headers['Referrer-Policy']='no-referrer';resp.headers['Cache-Control']='no-store';resp.headers['X-Frame-Options']='SAMEORIGIN' if request.endpoint in ('analytics_frame','teacher_student_preview') else 'DENY'
+    resp.headers['X-Content-Type-Options']='nosniff';resp.headers['Referrer-Policy']='no-referrer';resp.headers['X-Frame-Options']='SAMEORIGIN' if request.endpoint in ('analytics_frame','teacher_student_preview') else 'DENY'
     resp.headers['Permissions-Policy']='camera=(), geolocation=(), microphone=(self)'
-    # Only known public branding assets are cacheable; API, HTML and private files remain no-store.
-    if not STAGING and request.method in ('GET','HEAD') and resp.status_code in (200,304) and request.endpoint=='static' and request.view_args and request.view_args.get('filename') in ('top-banner.webp','teacher-karen.webp','blissful-icon-192.png','blissful-icon-512.png','blissful-home-v3-180.png','blissful-home-v3-192.png','blissful-home-v3-512.png','blissful-home-v3-512-maskable.png'):
-        resp.headers['Cache-Control']='public, max-age=86400'
-    if not STAGING and request.endpoint in ('studio_shortcut_icon','studio_apple_touch_icon','studio_favicon','studio_footer_wordmark') and request.method in ('GET','HEAD') and resp.status_code in (200,304):
-        resp.headers['Cache-Control']='public, max-age=86400'
+    resp.headers['Cache-Control'] = public_cache_policy(resp.status_code)
     if request.endpoint in ('analytics_frame',): resp.headers['Content-Security-Policy']="frame-ancestors 'self'"
-    # Googlebot-Image may crawl only these fixed public favicon assets; never private staging.
-    public_favicon = (not STAGING or REVIEW_MODE) and request.method in ('GET','HEAD') and resp.status_code in (200,304) and request.path in ('/favicon.ico','/blissful-bookmark-icon.png','/blissful-studio-icon-192.png','/blissful-studio-icon-512.png','/blissful-studio-icon-180.png','/apple-touch-icon.png','/apple-touch-icon-precomposed.png')
-    if not public_favicon and request.endpoint not in SEO_ENDPOINTS and (request.path != '/' or resp.status_code != 200 or request.args.get('page') or request.args.get('post') or request.args.get('shortcut')=='1' or (STAGING and not REVIEW_MODE)):
-        resp.headers['X-Robots-Tag']='noindex, nofollow'
-    if request.endpoint in SEO_ENDPOINTS and (resp.status_code != 200 or not seo_enabled()):
-        resp.headers['X-Robots-Tag']='noindex'
+    robots = robots_policy(resp.status_code)
+    if robots:
+        resp.headers['X-Robots-Tag'] = robots
     return resp
 def public_business_details():
     labels=(('BUSINESS_NAME','상호명'),('BUSINESS_REG_NO','사업자등록번호'),('BUSINESS_PHONE','전화번호'),('BUSINESS_ADDRESS','사업장 주소'),('BUSINESS_OWNER','대표자명'),('BUSINESS_EMAIL','이메일'))
@@ -2032,13 +2057,34 @@ def review_page(shortcut=False):
         page=shortcut_launcher_icon(page)
     return page
 
+@app.get('/studio-assets/<group>-<digest>.js')
+def studio_asset(group, digest):
+    asset = public_scripts().get(group)
+    if not asset or asset[0] != digest:
+        abort(404)
+    compressed = request.accept_encodings['gzip'] > 0
+    response = Response(asset[2] if compressed else asset[1], mimetype='text/javascript')
+    if compressed:
+        response.headers['Content-Encoding'] = 'gzip'
+    response.vary.add('Accept-Encoding')
+    return response
+
+
+@lru_cache(maxsize=6)
+def startup_shell(day, fields, role):
+    # Only the common public template is shared. Session data is added afterwards.
+    return use_public_scripts(public_page_shell(day, fields, True), role)
+
+
 @app.route('/')
 @app.route('/home-screen')
 @app.get('/admin-login')
 def index():
     if REVIEW_MODE:
         return review_page(shortcut=request.path=='/home-screen' or request.args.get('shortcut')=='1')
-    page=studio_page_with_business()
+    role = 'teacher' if auth() else 'member' if session.get('student_id') else 'guest'
+    fields = tuple((item['label'], item['value']) for item in public_business_details())
+    page = startup_shell(now().date(), fields, role)
     admin_entry=request.path=='/admin-login' or request.args.get('page')=='admin'
     shortcut=not admin_entry and (request.path=='/home-screen' or request.args.get('shortcut')=='1')
     # Keep the regular homepage and all public content SEO unchanged. The dedicated
@@ -2066,7 +2112,6 @@ def index():
     return response
 
 # Reuse the exact studio wordmark from the local banner, without remote assets.
-from functools import lru_cache
 
 @lru_cache(maxsize=1)
 def studio_wordmark_image():

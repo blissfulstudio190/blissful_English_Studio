@@ -28,6 +28,33 @@ $('#bookingHistoryMonth').onchange=$('#bookingHistoryStatus').onchange=renderStu
 function available(d,len,rows,lead=5){let [a,b]=hours(d),out=[];for(let t=a;t+len<=b;t+=30){if((studioSchedule.blockedTimes[d]||[]).some(([lo,hi])=>lo<t+len&&hi>t))continue;if(new Date(d+'T'+hm(t)+':00+09:00').getTime()<Date.now()+lead*3600000)continue;if(!rows.some(r=>r.date===d&&['demo','paid','blocked','pending','processing','review'].includes(r.status)&&mins(r.start)<t+len&&mins(r.end)>t))out.push(hm(t))}return out}
 function openBusinessAdminLogin(){if(admin||config.review||publicPage?.review)return;if(!local){location.assign('/admin-login');return;}adminLoginIntent=true;$('#login').classList.remove('hidden');$('#dashboard').classList.add('hidden');$('#loginError').textContent='';view('teacher')}
 function renderBusinessFooter(items){const section=document.getElementById('businessFooter'),list=document.getElementById('businessDetails');list.replaceChildren();if(Array.isArray(items))for(const item of items){if(!item||typeof item.label!=='string'||typeof item.value!=='string'||!item.value.trim())continue;const group=document.createElement('div'),label=document.createElement('dt'),value=document.createElement('dd');group.dataset.field=item.label;label.textContent=item.label;if(item.label==='상호명'&&item.value.includes('Blissful Studio')){const pos=item.value.indexOf('Blissful Studio'),trigger=document.createElement('button');trigger.type='button';trigger.className='business-name-admin';trigger.textContent='Blissful Studio';trigger.setAttribute('aria-label','Blissful Studio · 관리자 로그인');trigger.onclick=openBusinessAdminLogin;value.append(document.createTextNode(item.value.slice(0,pos)),trigger,document.createTextNode(item.value.slice(pos+'Blissful Studio'.length)))}else value.textContent=item.value;group.append(label,value);list.append(group)}section.classList.toggle('hidden',!list.childElementCount)}
+function acctRow(title,subtitle,amount){const row=make('div','acct-row'),left=make('div');left.append(make('p','acct-row-title',title));if(subtitle)left.append(make('p','tiny',subtitle));row.append(left,make('span','acct-row-amount',amount));return row}
+// An in-page signup or a bootstrap retry can establish a role after the guest HTML arrived.
+const ensureStudioScripts = (() => {
+ const pending = new Map();
+ function load(url) {
+  if (!pending.has(url)) {
+   pending.set(url, new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = url;
+    script.onload = resolve;
+    script.onerror = () => {
+     pending.delete(url);
+     script.remove();
+     reject(Error('화면을 불러오지 못했습니다. 페이지를 새로고침해 주세요.'));
+    };
+    document.head.append(script);
+   }));
+  }
+  return pending.get(url);
+ }
+ return async identity => {
+  const core = document.getElementById('studioCore');
+  if (!core || !(identity?.student || identity?.teacher)) return;
+  if (identity.teacher && typeof loadAccounting !== 'function') await load(core.dataset.accounting);
+  if (!window.studentJournal) await load(core.dataset.study);
+ };
+})();
 async function api(path,data,method){if(publicPage){if(data||(method&&method!=='GET'))throw Error('로그인 후 이용해 주세요.');if(path==='board'||path==='daily-beatitudes')return {posts:publicPage.rows};throw Error('로그인 후 이용해 주세요.');}
 return studioJsonRequest(path,data,method,{sessionCheck:true,bookingMessage:true});
 }
