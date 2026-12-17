@@ -2348,6 +2348,45 @@ class LaunchReadiness(unittest.TestCase):
                 c.execute('DELETE FROM backup_restore_evidence WHERE name=?',(name,))
             path.unlink(missing_ok=True)
 
+    def test_automatic_backup_status_is_private_and_skips_verified_day(self):
+        from datetime import datetime
+        s=self.studio
+        date=datetime(2026,12,18,3,0,tzinfo=s.KST)
+        key='test-only-backup-key-not-for-production'
+        headers={'Authorization':'Bearer '+key,'X-Booking-Request':'1'}
+        client=s.app.test_client()
+        route='/api/admin/database/automatic'
+        folder=Path(self.temp.name)/'scheduler-regression-backups'
+        with patch.multiple(s,BACKUP_KEY=key,STAGING=False,REVIEW_MODE=False), \
+                patch.object(s,'now',return_value=date), \
+                patch.object(s,'backup_directory',side_effect=lambda **kw: folder):
+            self.assertEqual(client.get(route).status_code,403)
+            self.assertEqual(self.member().get(route).status_code,403)
+            response=client.get(route,headers=headers)
+            self.assertEqual(response.status_code,200,response.get_data(as_text=True))
+            self.assertEqual(response.json,{'state':'pending','date':'2026-12-18'})
+            self.assertIn('no-store',response.headers['Cache-Control'])
+            self.assertFalse(folder.exists())
+            folder.mkdir()
+            daily,weekly=s.scheduled_backup_paths(folder,date.date())
+            try:
+                s.database_snapshot(daily)
+                s.database_snapshot(weekly)
+                self.assertEqual(client.get(route,headers=headers).json['state'],'pending')
+                s.record_restore_evidence(weekly.name,'passed')
+                before=daily.stat().st_mtime_ns,weekly.stat().st_mtime_ns
+                with patch.object(s,'run_daily_backup') as create:
+                    self.assertEqual(client.get(route,headers=headers).json['state'],'ready')
+                    create.assert_not_called()
+                self.assertEqual(before,(daily.stat().st_mtime_ns,weekly.stat().st_mtime_ns))
+                s.record_restore_evidence(weekly.name,'failed')
+                self.assertEqual(client.get(route,headers=headers).json['state'],'pending')
+            finally:
+                with s.db() as c:
+                    c.execute('DELETE FROM backup_restore_evidence WHERE name=?',(weekly.name,))
+                daily.unlink(missing_ok=True)
+                weekly.unlink(missing_ok=True)
+
     def test_retained_backup_verification_is_read_only(self):
         s=self.studio
         folder=Path(self.temp.name)
