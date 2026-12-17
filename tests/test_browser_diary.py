@@ -840,7 +840,7 @@ class BrowserDiary(unittest.TestCase):
 
     def test_feedback_available_when_readiness_check_fails(self):
         learning=(ROOT/'frontend/js/learning-tools.js').read_text()
-        practice=learning[learning.index('function openPractice('):learning.index('\nlet studentMaterialEpoch')]
+        practice=learning[learning.index('function createStudyRecorder('):learning.index('function paintRecordButton(')] + learning[learning.index('function openPractice('):learning.index('\nlet studentMaterialEpoch')]
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:

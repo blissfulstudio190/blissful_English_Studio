@@ -74,9 +74,9 @@ function visibleStudyDocks(){
  const modal=[...document.querySelectorAll('dialog:modal')].at(-1),identity=qaIdentity();
  return [...document.querySelectorAll('.reader-control-dock')].filter(d=>identity&&offeredStudyDocks.has(d)&&d.dataset.studyOwner===identity&&d.isConnected&&d.getClientRects().length&&!d.closest('.hidden,[hidden],dialog:not([open]),details:not([open])')&&(!modal||modal.contains(d)));
 }
-function refreshStudyDockChooser(){
+function refreshStudyDockChooser(candidates=visibleStudyDocks()){
  const dock=floatingMini;if(!dock?.isConnected)return;const select=dock.querySelector('.reader-switch-mode');if(!select)return;
- const candidates=visibleStudyDocks(),names=candidates.map((d,i)=>({value:String(i),label:d.dataset.studyTitle||'Reader'})),key=JSON.stringify(names);
+ const names=candidates.map((d,i)=>({value:String(i),label:d.dataset.studyTitle||'Reader'})),key=JSON.stringify(names);
  if(select.dataset.options!==key){select.replaceChildren(...names.map(({value,label})=>new Option(label,value)));select.dataset.options=key}
  const hide=candidates.length<2;if(select.hidden!==hide)select.hidden=hide;const value=String(candidates.indexOf(floatingReader));if(select.value!==value)select.value=value;
 }
@@ -89,7 +89,7 @@ function refreshStudyDock(){
  }
  if(!candidates.length)studyDockSuppressed=false;
  if(!floatingReader&&!studyDockSuppressed&&!modal){const defaultDock=page==='teacherReaderPage'?candidates.find(d=>d.classList.contains('document-reader-dock')):page==='studentJournalPage'?candidates.find(d=>d.closest('.diary-reading-section')):null;if(defaultDock)dockReader(defaultDock);}
- refreshStudyDockChooser();
+ refreshStudyDockChooser(candidates);
 }
 function queueStudyDockRefresh(){if(!studyDockQueued){studyDockQueued=true;requestAnimationFrame(refreshStudyDock)}}
 function offerStudyDock(dock){if(!dock)return;if(!offeredStudyDocks.has(dock)){dock.addEventListener('click',e=>{const target=e.target.closest('.learning-actions button,.reader-transport button');if(target&&!target.disabled&&dock.isConnected&&visibleStudyDocks().includes(dock))dockReader(dock)})}offeredStudyDocks.add(dock);const owner=qaIdentity();if(dock.dataset.studyOwner!==owner)dock.dataset.studyOwner=owner;queueStudyDockRefresh()}

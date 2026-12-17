@@ -16,6 +16,18 @@ function practiceUnits(text,examples,paragraphMode){if(!paragraphMode)return [..
 // A cancellable queue: on browsers without word boundary events, resume at the current short segment.
 // Keep the spoken text and the original display text in the same UTF-16 coordinate system.
 function speechSlices(...args){return StudioSpeechEngine.speechSlices(...args)}
+// First word ending after a UTF-16 offset. Seeking in whitespace moves
+// forward, while highlighting must leave the gap unpainted.
+function studyWordAt(words,pos,seek=false){
+ let lo=0,hi=words.length;
+ while(lo<hi){
+  const mid=(lo+hi)>>1;
+  if(words[mid].end<=pos)lo=mid+1;
+  else hi=mid;
+ }
+ const word=words[lo];
+ return seek||word?.start<=pos?word:undefined;
+}
 function speechHighlighter(element){
  const text=element.textContent||'',words=[],fragment=document.createDocumentFragment();let at=0,active=null;
  for(const m of text.matchAll(/[\p{L}\p{N}\p{M}]+(?:['’\-][\p{L}\p{N}\p{M}]+)*/gu)){
@@ -23,9 +35,9 @@ function speechHighlighter(element){
  }
  fragment.append(document.createTextNode(text.slice(at)));element.replaceChildren(fragment);
  function clear(){active?.classList.remove('speech-word-active');active=null;}
- return {clear,show(pos){if(pos==null){clear();return;}const word=words.find(w=>w.start<=pos&&pos<w.end);if(!word){clear();return;}if(active===word.span)return;clear();active=word.span;active.classList.add('speech-word-active');const dialog=element.closest('dialog');if(dialog&&active.isConnected){const r=active.getBoundingClientRect(),d=dialog.getBoundingClientRect();if(r.top<Math.max(0,d.top)+20||r.bottom>Math.min(innerHeight,d.bottom)-20)active.scrollIntoView({block:'nearest',inline:'nearest'});}}};
+ return {clear,show(pos){if(pos==null){clear();return;}const word=studyWordAt(words,pos);if(!word){clear();return;}if(active===word.span)return;clear();active=word.span;active.classList.add('speech-word-active');const dialog=element.closest('dialog');if(dialog&&active.isConnected){const r=active.getBoundingClientRect(),d=dialog.getBoundingClientRect();if(r.top<Math.max(0,d.top)+20||r.bottom>Math.min(innerHeight,d.bottom)-20)active.scrollIntoView({block:'nearest',inline:'nearest'});}}};
 }
-function richSpeechHighlighter(element){const nodes=[];const walker=document.createTreeWalker(element,NodeFilter.SHOW_TEXT);while(walker.nextNode()){const n=walker.currentNode;if(n.parentElement?.closest('script,style,button,iframe,video,audio,[hidden]')||!n.nodeValue.trim())continue;nodes.push(n)}let text='',words=[],active=null;for(const node of nodes){const original=node.nodeValue;if(text&&!/\s$/.test(text)&&!/^\s/.test(original))text+=' ';const base=text.length;text+=original;const frag=document.createDocumentFragment();let at=0;for(const m of original.matchAll(/[\p{L}\p{N}\p{M}]+(?:['’\-][\p{L}\p{N}\p{M}]+)*/gu)){frag.append(document.createTextNode(original.slice(at,m.index)));const span=make('span','',m[0]);frag.append(span);words.push({start:base+m.index,end:base+m.index+m[0].length,span});at=m.index+m[0].length}frag.append(document.createTextNode(original.slice(at)));node.replaceWith(frag)}function clear(){active?.classList.remove('speech-word-active');active=null}return {text,clear,show(pos){if(pos==null){clear();return}const w=words.find(w=>w.start<=pos&&pos<w.end);if(w?.span===active)return;clear();if(w){active=w.span;active.classList.add('speech-word-active');const rect=active.getBoundingClientRect();if(rect.top<0||rect.bottom>innerHeight)active.scrollIntoView({block:'nearest',inline:'nearest'})}}}}
+function richSpeechHighlighter(element){const nodes=[];const walker=document.createTreeWalker(element,NodeFilter.SHOW_TEXT);while(walker.nextNode()){const n=walker.currentNode;if(n.parentElement?.closest('script,style,button,iframe,video,audio,[hidden]')||!n.nodeValue.trim())continue;nodes.push(n)}let text='',words=[],active=null;for(const node of nodes){const original=node.nodeValue;if(text&&!/\s$/.test(text)&&!/^\s/.test(original))text+=' ';const base=text.length;text+=original;const frag=document.createDocumentFragment();let at=0;for(const m of original.matchAll(/[\p{L}\p{N}\p{M}]+(?:['’\-][\p{L}\p{N}\p{M}]+)*/gu)){frag.append(document.createTextNode(original.slice(at,m.index)));const span=make('span','',m[0]);frag.append(span);words.push({start:base+m.index,end:base+m.index+m[0].length,span});at=m.index+m[0].length}frag.append(document.createTextNode(original.slice(at)));node.replaceWith(frag)}function clear(){active?.classList.remove('speech-word-active');active=null}return {text,clear,show(pos){if(pos==null){clear();return}const w=studyWordAt(words,pos);if(w?.span===active)return;clear();if(w){active=w.span;active.classList.add('speech-word-active');const rect=active.getBoundingClientRect();if(rect.top<0||rect.bottom>innerHeight)active.scrollIntoView({block:'nearest',inline:'nearest'})}}}}
 // Paint live authored text without inserting spans or changing the saved HTML/selection.
 function visibleSpeechHighlighter(roots,sourceText){
  const name='studio-reading-active',text=String(sourceText||'');
