@@ -370,6 +370,15 @@ class BrowserDiary(unittest.TestCase):
                     expect(page.locator('#teacherReaderPage')).to_have_class(re.compile('reader-focus-mode'))
                     expect(document_tools).not_to_have_attribute('open','')
                     self.assertLess(page.locator('.reader-inline-controls').bounding_box()['height'],80)
+                    # Essential transport and progress must fit without inner horizontal scrolling.
+                    for selector in ('.reader-inline-controls','.reader-toolbar','#readerTransport'):
+                        self.assertTrue(page.locator(selector).evaluate('el=>el.scrollWidth<=el.clientWidth+2'),selector)
+                    expect(page.locator('#readerTransport [data-speech-action="play"]')).to_be_visible()
+                    expect(page.get_by_label('10초 뒤로',exact=True)).to_be_visible()
+                    expect(page.get_by_label('10초 앞으로',exact=True)).to_be_visible()
+                    expect(page.locator('#readerProgress')).to_be_visible()
+                    expect(page.locator('.document-reader-dock .study-dock-toggle')).to_be_hidden()
+
                     self.assertGreater(page.locator('#readerPaper').bounding_box()['height'],180)
                     expect(page.get_by_role('button',name='집중 모드 종료',exact=True)).to_be_visible()
                     document_tools.locator('summary').first.click()

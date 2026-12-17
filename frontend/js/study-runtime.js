@@ -68,20 +68,48 @@ function studyAudioFields(row){
   return {el,anchor};
  });
 }
+// Retain the original nodes so settings, keyboard focus and floating playback
+// always control the same session. Anchors restore exact desktop order.
+function studySecondaryFields(dock){
+ const controls=dock.querySelectorAll('[data-study-secondary],.study-dock-toggle,.reader-return-position,#readerBackToReading,.reader-transport [data-speech-action="stop"],.learning-actions [data-speech-action="stop"]');
+ return [...controls].filter(el=>!el.closest('.reader-dock-settings')).map(el=>{
+  const anchor=document.createComment('study secondary control');
+  el.before(anchor);return {el,anchor};
+ });
+}
+function moveStudyFields(fields,host,compact){
+ for(const {el,anchor} of fields){
+  if(compact)host.append(el);else anchor.after(el);
+ }
+}
 function syncCompactStudyDock(dock){
  const settings=studyDockSettings(dock);
  let state=compactStudyFields.get(dock);
  if(!state){
-  state={fields:studyAudioFields(settings.parentElement),compact:false};
+  state={fields:studyAudioFields(settings.parentElement),secondary:studySecondaryFields(dock),compact:false,single:false};
   compactStudyFields.set(dock,state);
  }
- const mode=studyLayoutMode(dock),compact=mode!=='normal';
+ const mode=studyLayoutMode(dock),compact=mode!=='normal',single=mode==='focus'||shallowStudyMedia.matches;
  dock.classList.toggle('study-compact-dock',compact);
- dock.classList.toggle('study-single-row',mode==='focus'||shallowStudyMedia.matches);
+ dock.classList.toggle('study-single-row',single);
  syncStudyDisclosureMode(settings,mode);
- if(compact===state.compact)return;
- state.compact=compact;
- for(const {el,anchor} of state.fields){if(compact)settings.append(el);else anchor.after(el)}
+ if(compact!==state.compact){state.compact=compact;moveStudyFields(state.fields,settings,compact)}
+ if(single!==state.single){state.single=single;moveStudyFields(state.secondary,settings,single)}
+}
+// A visible element and its normalized position survive reflow or PDF zoom.
+// The binary search keeps anchor capture cheap even for long documents.
+function captureStudyAnchor(pane,items){
+ if(!pane.clientHeight||!items.length)return null;
+ const view=pane.getBoundingClientRect();let lo=0,hi=items.length;
+ while(lo<hi){const mid=(lo+hi)>>1;if(items[mid].getBoundingClientRect().bottom<=view.top)lo=mid+1;else hi=mid}
+ const node=items[Math.min(lo,items.length-1)],rect=node.getBoundingClientRect();
+ return {node,y:(view.top-rect.top)/Math.max(1,rect.height),x:(view.left+view.width/2-rect.left)/Math.max(1,rect.width)};
+}
+function restoreStudyAnchor(pane,anchor,horizontal=false){
+ if(!anchor?.node.isConnected||!pane.contains(anchor.node)||!pane.clientHeight)return;
+ const view=pane.getBoundingClientRect(),rect=anchor.node.getBoundingClientRect();
+ pane.scrollTop+=rect.top+anchor.y*rect.height-view.top;
+ if(horizontal)pane.scrollLeft+=rect.left+anchor.x*rect.width-view.left-view.width/2;
 }
 // One position manager for document Reader, inline Reader and Shadowing.
 function createPlaybackDockPosition(dock,handle,visible,changed=()=>{}){
@@ -116,7 +144,7 @@ function makeStudyMini(source){
   else for(const evt of ['input','change'])copy.addEventListener(evt,()=>{if(!source.isConnected||el.disabled)return;el.value=copy.value;el.dispatchEvent(new Event(evt,{bubbles:true}));sync()});
   host.append(copy);pairs.push([el,copy]);
  }
- for(const el of source.querySelectorAll('.learning-actions button,.reader-transport button')){
+ for(const el of source.querySelectorAll('.learning-actions button,.reader-transport button,.reader-dock-settings [data-study-secondary],.reader-dock-settings [data-speech-action]')){
   if(el.closest('.diary-recording-actions')||el.matches('.reader-drag-handle,.reader-reset-position,.reader-unpin,.reader-minimize'))continue;
   proxy(el,actions);
  }
@@ -136,7 +164,7 @@ function makeStudyMini(source){
   for(const [el,copy] of pairs){
    if(copy.disabled!==el.disabled)copy.disabled=el.disabled;
    if(copy.hidden!==el.hidden)copy.hidden=el.hidden;
-   for(const attr of ['aria-label','title','data-recording','data-speech-action','aria-pressed','min','max','step']){const value=el.getAttribute(attr);if(copy.getAttribute(attr)!==value){if(value===null)copy.removeAttribute(attr);else copy.setAttribute(attr,value)}}
+   for(const attr of ['aria-label','title','data-recording','data-speech-action','data-study-icon','aria-pressed','min','max','step']){const value=el.getAttribute(attr);if(copy.getAttribute(attr)!==value){if(value===null)copy.removeAttribute(attr);else copy.setAttribute(attr,value)}}
    if(copy.tagName==='BUTTON'){if(copy.innerHTML!==el.innerHTML)copy.innerHTML=el.innerHTML;if(copy.className!==el.className)copy.className=el.className;}
    else {if(copy.tagName==='SELECT'&&copy.innerHTML!==el.innerHTML)copy.innerHTML=el.innerHTML;if(copy.value!==el.value&&document.activeElement!==copy)copy.value=el.value;}
   }
@@ -199,7 +227,7 @@ function offerStudyDock(dock){
   const settings=studyDockSettings(dock),toggle=button('플로팅 플레이어 켜기','secondary study-dock-toggle',()=>{if(floatingReader===dock&&!studyDockSuppressed)closeStudyDock(dock);else dockReader(dock,true)});
   toggle.setAttribute('aria-pressed','false');studyIcon(toggle,'float');
   settings.before(toggle);syncCompactStudyDock(dock);
-  dock.addEventListener('click',e=>{const target=e.target.closest('.learning-actions button,.reader-transport button');if(target&&!target.disabled&&dock.isConnected&&visibleStudyDocks().includes(dock))dockReader(dock)});
+  dock.addEventListener('click',e=>{const target=e.target.closest('.learning-actions button,.reader-transport button,.reader-dock-settings [data-speech-action],.reader-dock-settings [data-study-secondary]');if(target&&!target.disabled&&dock.isConnected&&visibleStudyDocks().includes(dock))dockReader(dock)});
  }
  offeredStudyDocks.add(dock);const owner=qaIdentity();if(dock.dataset.studyOwner!==owner)dock.dataset.studyOwner=owner;queueStudyDockRefresh();
 }
@@ -211,7 +239,13 @@ function chooseStudyDock(index){
 }
 compactStudyMedia.addEventListener('change',queueStudyDockRefresh);shallowStudyMedia.addEventListener('change',queueStudyDockRefresh);document.addEventListener('fullscreenchange',queueStudyDockRefresh);
 document.addEventListener('toggle',queueStudyDockRefresh,true);
-const studyDockVisibilityObserver=new MutationObserver(queueStudyDockRefresh);
+const studyDockVisibilityObserver=new MutationObserver(records=>{
+ // Word highlighting changes classes many times per second, but never
+ // changes dock ownership or visibility. Skip those high-frequency updates.
+ if(records.some(r=>r.type==='childList'
+  ?[...r.addedNodes,...r.removedNodes].some(n=>n.nodeType===1)
+  :!r.target.matches('.reader-pdf-word,.reader-original-word,[data-offset],.speech-word,.speech-original-active')))queueStudyDockRefresh();
+});
 studyDockVisibilityObserver.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['hidden','class','open']});
 window.visualViewport?.addEventListener('resize',()=>{if(floatingMini)playbackDockPositions.get(floatingMini)?.reclamp()});
 function buildStudyDock(title,actions,speedLabel,settingsNodes,extras=[]){
