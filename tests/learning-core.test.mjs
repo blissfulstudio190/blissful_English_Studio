@@ -51,7 +51,7 @@ test('pause, resume and stale callbacks preserve playback state', () => {
 
 // Read the actual shared source helper in isolation, with no DOM or speech provider.
 const studySource = readFileSync(new URL('../frontend/js/study-source.js', import.meta.url), 'utf8');
-const study = vm.runInNewContext(source+'\n'+studySource+'\n;({documentShadowRanges,visiblePartOffset,englishChunks,studyWordAt})', {setInterval,clearInterval});
+const study = vm.runInNewContext(source+'\n'+studySource+'\n;({documentShadowRanges,visiblePartOffset,englishChunks,studyWordAt,pdfSelectionBands,pdfReaderSpeechPlan})', {setInterval,clearInterval});
 test('document shadowing preserves repeated sentences and their original offsets', () => {
   const text = '😀 First sentence.  First sentence.\n한글 안내\nSecond sentence.';
   const parts = Array.from(study.documentShadowRanges(text),p=>[p.text,p.start]);
@@ -125,4 +125,29 @@ test('a late mic grant and a late stop cannot replace or release a newer recordi
   capture.dispose();
   assert.deepEqual(released,['stale','first','last']);
   assert.deepEqual(finished,[2]);
+});
+
+test('PDF drag bands span justified spaces by printed line without painting page margins',()=>{
+ const w=(left,top,right,bottom)=>({left,top,right,bottom});
+ const bands=Array.from(study.pdfSelectionBands([w(.18,.10,.24,.12),w(.36,.101,.42,.121),w(.49,.102,.56,.122),w(.17,.14,.26,.16),w(.34,.141,.39,.161)]),b=>({...b}));
+ assert.deepEqual(bands,[{left:.18,top:.10,right:.56,bottom:.122},{left:.17,top:.14,right:.39,bottom:.161}]);
+});
+test('PDF reading follows visual paragraphs and adjacent list labels, keeping stored offsets',()=>{
+ const source='(5) (a) (b) (c)\nDisposing assets\nTop paragraph.\nEach year.\nSecond body.\nThird body.';
+ const at=(text,left,top,right)=>({start:source.indexOf(text),end:source.indexOf(text)+text.length,left,top,right,bottom:top+.012});
+ const geometry=[
+  at('(5)',.10,.40,.13),at('(a)',.15,.25,.18),at('(b)',.15,.30,.18),at('(c)',.15,.35,.18),at('Disposing',.16,.40,.26),at('assets',.27,.40,.33),
+  at('Top',.21,.15,.25),at('paragraph.',.26,.15,.36),at('Each',.21,.25,.26),at('year.',.27,.25,.32),at('Second',.21,.30,.27),at('body.',.28,.30,.34),at('Third',.21,.35,.26),{...at('body.',.28,.35,.34),start:source.lastIndexOf('body.'),end:source.length}
+ ];
+ const plan=study.pdfReaderSpeechPlan(source,geometry);
+ assert.equal(plan.reordered,true);
+ assert.equal(plan.text,'Top paragraph.\n(a) Each year.\n(b) Second body.\n(c) Third body.\n(5) Disposing assets');
+ for(const word of geometry){const start=plan.spokenAt(word.start);assert.equal(plan.sourceAt(start),word.start);assert.equal(plan.text.slice(start,start+word.end-word.start),source.slice(word.start,word.end))}
+ assert.equal(plan.sourceAt(plan.text.length),source.length);
+});
+test('PDF ordering preserves already correct text and uncertain matches',()=>{
+ const text='One two three.';
+ const words=[{start:0,end:3,left:.1,top:.1,right:.2,bottom:.12},{start:4,end:7,left:.25,top:.1,right:.3,bottom:.12},{start:8,end:14,left:.1,top:.2,right:.2,bottom:.22}];
+ assert.equal(study.pdfReaderSpeechPlan(text,words).text,text);
+ assert.equal(study.pdfReaderSpeechPlan('Large unmapped document material followed by One two.',words.slice(0,1)).reordered,false);
 });

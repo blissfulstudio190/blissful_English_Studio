@@ -1132,8 +1132,8 @@ body :is(.rich-editor,.rich-render,.diary-rich-editor) :is(i,em){font-style:ital
 .reader-dock-title{font-size:13px;flex:0 0 auto;color:#544364}
 .reader-control-dock .learning-actions{display:flex;align-items:center;flex-wrap:nowrap;gap:4px;margin:0!important}
 .reader-control-dock .learning-actions button{flex:0 0 auto;min-height:32px!important;margin:0!important}
-.reader-control-dock .reader-dock-row>label{display:flex;align-items:center;gap:5px;flex:0 1 auto;min-width:0!important;max-width:100%;margin:0!important;font-size:14px;white-space:nowrap}
-.reader-control-dock .reader-dock-row>label select{width:auto!important;min-width:54px;max-width:min(295px,100%);margin:0!important;padding:4px 6px!important}
+.reader-control-dock .reader-dock-row>label{display:flex;align-items:center;gap:5px;flex:0 1 auto;min-width:0!important;max-width:100%;margin:0!important;font-size:11px;white-space:nowrap}
+.reader-control-dock .reader-dock-row>label select{width:auto!important;min-width:54px;max-width:min(220px,100%);margin:0!important;padding:4px 6px!important}
 .reader-dock-settings{margin:0 0 0 auto;padding:0;min-width:0;border:0;background:transparent}
 .reader-dock-settings summary{cursor:pointer;white-space:nowrap;font-size:12px;color:#68547f;padding:4px 0}
 .reader-dock-settings[open]{flex:1 1 100%;margin:0}
@@ -1159,8 +1159,8 @@ dialog[open]:has(.reader-dock-active){scroll-padding-bottom:120px;padding-bottom
  .reader-dock-title{font-size:12px}
  .reader-control-dock .learning-actions button{min-height:32px!important}
  .reader-dock-settings summary{font-size:var(--studio-ui-caption,13px)}
- .reader-control-dock .reader-dock-row>label{flex-wrap:nowrap}
- .reader-control-dock .reader-dock-row>label select{font-size:14px}
+ .reader-control-dock .reader-dock-row>label{font-size:12px;flex-wrap:nowrap}
+ .reader-control-dock .reader-dock-row>label select{font-size:12px}
 }
 @media print{.reader-control-dock{display:none!important}}
 </style>
@@ -1286,8 +1286,9 @@ button.practice-record:not(.diary-record-icon)>.practice-record-label{white-spac
 .home-hours-guide>span{white-space:nowrap;word-break:keep-all}
 .home-hours-guide .home-hours-effective{color:#79649f}
 @media(max-width:540px){.home-hours-guide{gap:3px 10px;font-size:12px}.home-hours-effective{flex-basis:100%}}
-.reader-control-dock button.practice-record.diary-record-icon{display:inline-flex!important;flex:0 0 40px!important;white-space:nowrap!important;overflow:hidden!important;writing-mode:horizontal-tb!important;background:transparent!important;border:0!important;box-shadow:none!important;color:#71866a!important}
+.reader-control-dock button.practice-record.diary-record-icon{display:inline-flex!important;flex:0 0 40px!important;white-space:nowrap!important;overflow:hidden!important;writing-mode:horizontal-tb!important;background:#fff5f4!important;border:1px solid var(--studio-ui-record,#963b3b)!important;box-shadow:none!important;color:var(--studio-ui-record,#963b3b)!important}
 .reader-control-dock button.practice-record.diary-record-icon::before{content:'';display:block;flex:0 0 24px;width:24px;height:24px;background:currentColor;border-radius:0;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Crect x='9' y='2' width='6' height='12' rx='3'/%3E%3Cpath d='M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M9 22h6'/%3E%3C/svg%3E") center/contain no-repeat}
-.reader-control-dock button.practice-record.diary-record-icon[data-recording='true']{color:#b85c58!important}
+.reader-control-dock button.practice-record.diary-record-icon[data-recording='true']{background:var(--studio-ui-record,#963b3b)!important;color:#fff!important}
+.reader-control-dock button.practice-record.diary-record-icon:disabled{background:#f1f3f5!important;color:var(--studio-ui-disabled,#65707d)!important;border-color:#d1d5db!important}
 .reader-control-dock button.practice-record.diary-record-icon[data-recording='true']::before{mask:none;flex-basis:16px;width:16px;height:16px;border-radius:2px}
 </style>
