@@ -14,7 +14,8 @@ from urllib.error import HTTPError
 
 from flask import jsonify, request, Response
 from studio_journal_music import register_music_catalog
-from studio_diary_design import valid_design, store_design, unpack_design, valid_music, music_clip
+from studio_diary_design import valid_design, store_design, unpack_design
+from studio_journal_tracks import valid_music, music_clip
 from studio_markup import RichCleaner
 from studio_diary_schema import ensure_diary_schema as schema
 # Compatibility export for existing application callers.

@@ -1,10 +1,6 @@
 """Private design fields and validated, separately shareable song references."""
 
-from studio_journal_music import apple_song
-
-# Playable duration in whole seconds, excluding MP3 padding.
-TRACKS = {'spring': 45, 'winter': 45, 'variation1': 45, 'variation25': 45,
-          'rain': 21, 'acoustic': 17, 'grace': 25, 'morning': 15, 'breeze': 18, 'moonlight': 24}
+from studio_journal_tracks import music_clip, valid_music
 
 OPTIONS = {
     'layout': ('plain', 'auto', 'signature', 'paper', 'botanical', 'letter', 'handwritten', 'editorial', 'minimal', 'scrapbook'),
@@ -33,30 +29,6 @@ def valid_design(value):
             return False
     clip = {k: value[k] for k in ('track', 'start', 'length') if k in value}
     return not clip or valid_music(clip)
-
-
-def valid_music(value):
-    """An Apple reference has no clip. Only bundled audio can be trimmed."""
-    # Older journals may specify just the Studio track ID for full playback.
-    # Treat booleans as invalid offsets even though bool subclasses int.
-    if not isinstance(value, dict) or not isinstance(value.get('track'), str):
-        return False
-    if value.keys() == {'track'}:
-        return value['track'] in TRACKS or apple_song(value['track'])
-    if value['track'] not in TRACKS:
-        return False
-    if value.keys() != {'track', 'start', 'length'}:
-        return False
-    start, length = value['start'], value['length']
-    return (type(start) is int and type(length) is int and length in (5, 10, 15)
-            and 0 <= start <= TRACKS[value['track']] - length)
-
-
-def music_clip(track, start, length):
-    clip = {'track': track}
-    if start is not None or length is not None:
-        clip.update(start=start, length=length)
-    return clip if valid_music(clip) else None
 
 
 def store_design(c, owner, key, design):

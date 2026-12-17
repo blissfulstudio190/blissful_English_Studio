@@ -14,15 +14,12 @@ from urllib.request import Request, urlopen
 
 from flask import request
 
-SONG_ID = re.compile(r'[1-9][0-9]{3,11}')
+from studio_journal_tracks import SONG_ID
+
 ARTWORK = re.compile(r'https://is[0-9]+-ssl\.mzstatic\.com/image/[a-zA-Z0-9./_%-]+')
 _cache = OrderedDict()
 _calls = deque()
 _lock = Lock()
-
-
-def apple_song(track):
-    return isinstance(track, str) and track.startswith('apple:') and bool(SONG_ID.fullmatch(track[6:]))
 
 
 def _songs(payload):
