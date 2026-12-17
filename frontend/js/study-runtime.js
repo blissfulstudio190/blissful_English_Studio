@@ -7,42 +7,80 @@ let floatingMini=null,miniTimer=null,miniPosition=null;
 const playbackDockPositions=new WeakMap();
 let studyDockQueued=false,studyDockSuppressed=true,studyDockOwner='';
 const offeredStudyDocks=new WeakSet();
-const compactStudyMedia=matchMedia('(max-width:760px), (orientation:landscape) and (max-height:540px) and (max-width:1100px)'),compactStudyFields=new WeakMap();
+// Shared responsive study layout: portrait width, shallow landscape and focus mode.
 const shallowStudyMedia=matchMedia('(orientation:landscape) and (max-height:540px) and (max-width:1100px)');
-const studyEditingState=new WeakMap();
-function studyFullscreen(node){return !!(node.closest('.reader-focus-mode,.writing-focus,.note-fullscreen')||document.fullscreenElement?.contains(node))}
-function studyIcon(node,kind,label){node.dataset.studyIcon=kind;if(label){node.setAttribute('aria-label',label);node.title=label}else if(!node.title)node.title=node.getAttribute('aria-label')||node.textContent.trim();return node}
+const compactStudyMedia=matchMedia('(max-width:760px), '+shallowStudyMedia.media);
+const compactStudyFields=new WeakMap(),studyDisclosureState=new WeakMap();
+function studyLayoutMode(node,media=compactStudyMedia){
+ const focused=node.closest('.reader-focus-mode,.writing-focus,.note-fullscreen')||document.fullscreenElement?.contains(node);
+ return focused?'focus':media.matches?'compact':'normal';
+}
+function studyIcon(node,kind,label){
+ node.dataset.studyIcon=kind;
+ if(label){node.setAttribute('aria-label',label);node.title=label}
+ else if(!node.title)node.title=node.getAttribute('aria-label')||node.textContent.trim();
+ return node;
+}
+function paintStudyFocusButton(button,active,enterLabel='집중 모드',exitLabel='집중 모드 종료'){
+ const label=active?exitLabel:enterLabel;
+ button.textContent=label;
+ studyIcon(button,active?'minimize':'maximize',label);
+ button.setAttribute('aria-pressed',String(active));
+}
+// Treat focus as a distinct transition even if a phone is already compact.
+// Restore only the disclosure state belonging to the mode we return to.
+function syncStudyDisclosureMode(details,mode){
+ let state=studyDisclosureState.get(details);
+ if(!state){state={mode:'normal',normalOpen:details.open,beforeFocus:null};studyDisclosureState.set(details,state)}
+ if(mode===state.mode)return;
+ if(state.mode==='normal')state.normalOpen=details.open;
+ if(mode==='focus'){
+  state.beforeFocus={mode:state.mode,open:details.open};
+  details.open=false;
+ }else if(state.mode==='focus'&&state.beforeFocus?.mode===mode){
+  details.open=state.beforeFocus.open;
+ }else{
+  details.open=mode==='normal'&&state.normalOpen;
+ }
+ if(mode!=='focus')state.beforeFocus=null;
+ state.mode=mode;
+}
 function syncStudyEditingDisclosure(details){
- const compact=studyFullscreen(details)||shallowStudyMedia.matches;
- let state=studyEditingState.get(details);
- if(!state){state={compact:false,open:details.open};studyEditingState.set(details,state)}
- if(compact===state.compact)return;
- if(compact){state.open=details.open;details.open=false}else details.open=state.open;
- state.compact=compact;
+ syncStudyDisclosureMode(details,studyLayoutMode(details,shallowStudyMedia));
 }
 function studyEditingDisclosure(details){
- details.classList.add('study-edit-disclosure');studyIcon(details.querySelector('summary'),'tools','편집 도구');
- syncStudyEditingDisclosure(details);return details;
+ details.classList.add('study-edit-disclosure');
+ studyIcon(details.querySelector('summary'),'tools','편집 도구');
+ syncStudyEditingDisclosure(details);
+ return details;
 }
 function wrapStudyEditingToolbar(bar){
  const details=make('details','study-edit-disclosure');details.open=true;
- details.append(make('summary','','편집 도구'));bar.before(details);details.append(bar);return studyEditingDisclosure(details)
+ details.append(make('summary','','편집 도구'));bar.before(details);details.append(bar);
+ return studyEditingDisclosure(details);
 }
-// One responsive layout for Reader, Read Aloud and Shadowing. Preserve the
-// original nodes (and their event listeners, values and desktop positions).
+// Keep the actual controls, their values, event listeners and original DOM positions.
+function studyAudioFields(row){
+ const selector='[aria-label="음성"],[aria-label="영어 음성"],[aria-label="속도"],[aria-label="재생 속도"],[aria-label="볼륨"],[aria-label="음량"]';
+ return [...row.children].filter(el=>el.matches('label')&&el.querySelector(selector)).map(el=>{
+  const anchor=document.createComment('study audio field');
+  el.before(anchor);
+  return {el,anchor};
+ });
+}
 function syncCompactStudyDock(dock){
- const settings=studyDockSettings(dock),row=settings.parentElement;
+ const settings=studyDockSettings(dock);
  let state=compactStudyFields.get(dock);
  if(!state){
-  const selector='[aria-label="음성"],[aria-label="영어 음성"],[aria-label="속도"],[aria-label="재생 속도"],[aria-label="볼륨"],[aria-label="음량"]';
-  const fields=[...row.children].filter(el=>el.matches('label')&&el.querySelector(selector)).map(el=>{
-   const anchor=document.createComment('study audio field');el.before(anchor);return {el,anchor};
-  });
-  state={fields,compact:false};compactStudyFields.set(dock,state);
+  state={fields:studyAudioFields(settings.parentElement),compact:false};
+  compactStudyFields.set(dock,state);
  }
- const compact=compactStudyMedia.matches||studyFullscreen(dock);dock.classList.toggle('study-compact-dock',compact);if(compact===state.compact)return;
+ const mode=studyLayoutMode(dock),compact=mode!=='normal';
+ dock.classList.toggle('study-compact-dock',compact);
+ dock.classList.toggle('study-single-row',mode==='focus'||shallowStudyMedia.matches);
+ syncStudyDisclosureMode(settings,mode);
+ if(compact===state.compact)return;
  state.compact=compact;
- if(compact)settings.open=false;
  for(const {el,anchor} of state.fields){if(compact)settings.append(el);else anchor.after(el)}
 }
 // One position manager for document Reader, inline Reader and Shadowing.
@@ -141,7 +179,7 @@ function refreshStudyDock(){
   syncCompactStudyDock(candidate);
   const toggle=candidate.querySelector('.study-dock-toggle');if(!toggle)continue;
   const on=floatingReader===candidate&&!studyDockSuppressed,label=on?'플로팅 플레이어 끄기':'플로팅 플레이어 켜기';
-  const compact=compactStudyMedia.matches;
+  const compact=candidate.classList.contains('study-compact-dock');
   const displayLabel=compact?(on?'플로팅 끄기':'플로팅 켜기'):label;
   if(toggle.textContent!==displayLabel)toggle.textContent=displayLabel;
   if(toggle.getAttribute('aria-label')!==label)toggle.setAttribute('aria-label',label);if(toggle.title!==label)toggle.title=label;
