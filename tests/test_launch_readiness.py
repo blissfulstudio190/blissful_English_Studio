@@ -926,6 +926,49 @@ class LaunchReadiness(unittest.TestCase):
         stamp=int(created)+1
         return {'reference':hashlib.sha256(ident.encode()).hexdigest(),'name_digest':hmac.new(b'a'*64,name.encode(),hashlib.sha256).hexdigest(),'amount':amount,'timestamp':stamp}
 
+    def test_analytics_excludes_nonproduction_and_teacher_browsers(self):
+        s=self.studio
+        guest=s.app.test_client()
+        self.assertEqual(guest.get('/analytics-client.js').get_data(as_text=True),'')
+        self.assertEqual(guest.get('/analytics-frame').status_code,404)
+        with patch.object(s,'PUBLIC',True), patch.object(s,'STAGING',False), patch.object(s,'REVIEW_MODE',False), patch.object(s,'CORE_LAUNCH',False):
+            self.assertIn('window.blissfulAnalytics',guest.get('/analytics-client.js').get_data(as_text=True))
+            self.assertEqual(guest.get('/analytics-frame').status_code,200)
+            self.assertEqual(self.member().get('/analytics-frame').status_code,200)
+            teacher=self.teacher()
+            self.assertTrue(teacher.get('/analytics-client.js').get_data(as_text=True).endswith('window.blissfulAnalytics?.excludeTeacher();'))
+            self.assertEqual(teacher.get('/analytics-frame').status_code,404)
+            guest.set_cookie('blissful_analytics_excluded','1')
+            self.assertEqual(guest.get('/analytics-frame').status_code,404)
+            guest.delete_cookie('blissful_analytics_excluded')
+            self.assertEqual(guest.get('/analytics-frame').status_code,200)
+            with patch.object(s,'STAGING',True):
+                # Unauthenticated staging is blocked before dispatch; authenticated
+                # staging still cannot retrieve the analytics implementation.
+                self.assertEqual(guest.get('/analytics-client.js').status_code,401)
+                self.assertEqual(guest.get('/analytics-frame').status_code,401)
+                with s.app.test_request_context('/analytics-client.js'):
+                    self.assertEqual(s.analytics_client().get_data(as_text=True),'')
+                from werkzeug.exceptions import NotFound
+                with s.app.test_request_context('/analytics-frame'), self.assertRaises(NotFound):
+                    s.analytics_frame()
+            with patch.object(s,'REVIEW_MODE',True):
+                self.assertEqual(guest.get('/analytics-client.js').get_data(as_text=True),'')
+                self.assertEqual(guest.get('/analytics-frame').status_code,404)
+            with patch.object(s,'CORE_LAUNCH',True):
+                self.assertEqual(guest.get('/analytics-client.js').get_data(as_text=True),'')
+                self.assertEqual(guest.get('/analytics-frame').status_code,404)
+        # Login cookie is first-party and remains after logout, including student tests.
+        login=self.post(guest,'/api/admin/login',{'password':s.ADMIN,'switch_student':True})
+        self.assertEqual(login.status_code,200)
+        cookie=guest.get_cookie('blissful_analytics_excluded')
+        self.assertIsNotNone(cookie)
+        self.assertEqual(cookie.value,'1')
+        self.assertTrue(cookie.secure)
+        self.assertEqual(cookie.same_site,'Lax')
+        self.assertEqual(self.post(guest,'/api/admin/logout',{}).status_code,200)
+        self.assertEqual(guest.get_cookie('blissful_analytics_excluded').value,'1')
+
     def test_admin_login_switches_student_only_after_password_verification(self):
         import hashlib
         s=self.studio

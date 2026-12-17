@@ -12,6 +12,7 @@ on:
       - 'pdf_local_ocr.py'
       - 'tests/test_pdf_local_ocr.py'
       - 'tests/test_studio_structure.py'
+      - 'tests/analytics-internal.test.mjs'
       - 'tests/test_studio_operations.py'
       - 'tests/test_studio_accounting.py'
       - 'tests/test_launch_readiness.py'
@@ -20,7 +21,7 @@ on:
       - '.github/workflows/launch-readiness.yml'
   push:
     branches: [main]
-    paths: ['app.py', 'backup.py', 'restore_db.py', 'static/index.html', 'frontend/**', 'studio_*.py', 'tests/test_studio_structure.py', 'tests/test_studio_operations.py', 'tests/test_studio_accounting.py', 'requirements.txt', 'pdf_local_ocr.py', 'tests/test_pdf_local_ocr.py', 'tests/test_launch_readiness.py', 'tests/test_studio_captions.py', 'tests/test_browser_signup.py', '.github/workflows/launch-readiness.yml']
+    paths: ['app.py', 'backup.py', 'restore_db.py', 'static/index.html', 'frontend/**', 'studio_*.py', 'tests/test_studio_structure.py', 'tests/analytics-internal.test.mjs', 'tests/test_studio_operations.py', 'tests/test_studio_accounting.py', 'requirements.txt', 'pdf_local_ocr.py', 'tests/test_pdf_local_ocr.py', 'tests/test_launch_readiness.py', 'tests/test_studio_captions.py', 'tests/test_browser_signup.py', '.github/workflows/launch-readiness.yml']
   workflow_dispatch:
 permissions:
   contents: read

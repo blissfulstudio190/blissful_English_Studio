@@ -103,6 +103,7 @@ $('#loginForm').onsubmit=async e=>{
    const subscription = await browserPushSubscription(700);
    const result=await api('admin/login',{password,switch_student:true,push_endpoint:subscription?.endpoint||null});
    if(result.ok!==true)throw Error('관리자 로그인을 확인하지 못했습니다.');
+   window.blissfulAnalytics?.excludeTeacher();
    if(result.switched_student||student){clearStoredCart();markSessionSigned(false);if(subscription)Promise.resolve().then(()=>subscription.unsubscribe()).catch(()=>{});}
    $('#adminKey').value='';location.replace('/?page=admin');return;
   }

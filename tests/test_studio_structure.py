@@ -167,6 +167,11 @@ class StudioStructure(unittest.TestCase):
                 self.assertEqual(script.count(symbol),1)
         self.assertIn("window.parent!==window",namespace['GA_CLIENT_JS'])
         self.assertIn("blissful-ga-ready",namespace['GA_FRAME_JS'])
+        # Exercise real client JS against a minimal offline browser harness; no GA requests.
+        import subprocess
+        result=subprocess.run(['node',str(ROOT/'tests/analytics-internal.test.mjs')],
+                              input=namespace['GA_CLIENT_JS'],text=True,capture_output=True,timeout=20)
+        self.assertEqual(result.returncode,0,result.stdout+result.stderr)
         style=namespace['REVIEW_TYPOGRAPHY']
         self.assertIn('id="blissful-unified-typography"',style)
         self.assertEqual(namespace['REVIEW_HTML'].count(style),1)

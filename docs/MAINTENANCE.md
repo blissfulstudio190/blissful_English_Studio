@@ -153,3 +153,35 @@ Run the launch test matching `student_note_changes`. For one material, the prior
 Run `python scripts/benchmark-calendar.py` and pass a checkout directory to measure an older serializer. The fixture produced 712,416 identical bytes with SHA-256 `7014b01b3b9e0ace69f6126871c5117390115af62e93126dd7f94b611ae3015d`. The benchmark traces allocations separately from timing. The feed route also consumes its SQLite cursor directly.
 
 The stylesheet change joins only adjacent anonymous style elements. Chromium produced the same 3,707 ordered CSS rules and identical rules for every named sheet. The teacher notification device action still uses one API request per mutation. No additional runtime package is needed. Tests matching `notebook`, `word_preview`, and `rich_formatting` cover the affected read, document and rendering paths.
+
+## GA4 internal and development traffic
+
+Analytics uses one consent and exclusion policy before mounting its existing
+isolated, allowlisted statistics frame. The server's production-environment
+gate serves no analytics client/frame on local, staging, review or core-launch
+environments. After successful teacher authentication, a first-party boolean
+cookie marks the browser, and the existing client persists the exclusion in
+browser storage so logging out and testing via a student account remain
+excluded. No user identifiers, IP addresses, or test event payloads are sent to GA4
+for this purpose. Automated browsers advertising webdriver are excluded.
+
+For manual testing in a fresh browser, visit the normal site with
+`?analytics=off` before any navigation, or select **방문 통계 설정 → 이 브라우저
+통계 제외 (테스트용)** in the footer. Use the footer to undo the exclusion while
+signed out, from a normal URL without the opt-out parameter; consent remains a
+separate requirement. The cookie lasts 365 days, while browser storage persists
+until explicitly cleared; different devices/profiles need their own setting.
+Do not enable analytics just for testing. Previously collected traffic is not
+removed, and GA4 auto-collected iframe paths need a separate live-property
+review after deployment.
+
+Verification on PR #313: 56 structure, 92 isolated launch-readiness, 16
+maintenance, 3 operations, 8 accounting, 2 captions, 18 diary, 9 Python and
+3 Node learning-core checks passed. The structure test also executes five
+offline analytics client cases (consent, allowlisting, opt-out/reset,
+teacher/login persistence, automation and cross-tab updates). Repository mean
+Python MI stayed 46.553595 (above the 46.201737 original floor); adjusted
+analytics endpoint CC is at most 4 and teacher login remains 14. Local
+Playwright Chromium could not launch because its executable was unavailable;
+browser CI and real-property validation remain pending. No production data,
+GA4 settings, billing or deployment was changed.
