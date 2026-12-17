@@ -1771,6 +1771,15 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(response.mimetype,'image/png')
             with Image.open(io.BytesIO(response.data)) as icon:
                 self.assertEqual(icon.size,(size,size))
+        for size in (192,512):
+            legacy=client.get(f'/static/blissful-icon-{size}.png')
+            approved=client.get(f'/blissful-studio-icon-{size}.png')
+            self.assertEqual(legacy.status_code,200)
+            with Image.open(io.BytesIO(legacy.data)) as old, Image.open(io.BytesIO(approved.data)) as brand:
+                self.assertEqual(old.convert('RGB').tobytes(),brand.convert('RGB').tobytes())
+        worker=(Path(self.studio.app.static_folder)/'service-worker.js').read_text()
+        self.assertIn("icon:'/blissful-studio-icon-192.png?v=4'",worker)
+        self.assertNotIn("icon:'/static/blissful-icon-192.png'",worker)
         for url in ['/apple-touch-icon.png','/apple-touch-icon-precomposed.png']:
             response=client.get(url)
             self.assertEqual(response.status_code,200)
@@ -1885,8 +1894,12 @@ class LaunchReadiness(unittest.TestCase):
             with Image.open(io.BytesIO(browser.data)) as icon:
                 self.assertEqual(icon.size,(192,192))
                 rgb=icon.convert('RGB')
-                self.assertEqual(rgb.getpixel((0,0)),(238,230,245))
-                self.assertIn((104,70,135),set(rgb.getdata()))
+                # Favicon must be actual banner artwork, not an unrelated initial.
+                with Image.open(str(Path(s.app.static_folder)/'top-banner.webp')) as banner:
+                    w,h=banner.size
+                    expected=banner.crop((round(w*159/2048),round(h*86/205),
+                                          round(w*269/2048),round(h*196/205))).convert('RGB').resize((192,192),Image.Resampling.LANCZOS)
+                self.assertEqual(rgb.tobytes(),expected.tobytes())
                 favicon=client.get('/favicon.ico')
                 with Image.open(io.BytesIO(favicon.data)) as ico:
                     self.assertEqual(ico.ico.getimage((192,192)).convert('RGB').tobytes(),rgb.tobytes())
