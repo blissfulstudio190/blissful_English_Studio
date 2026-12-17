@@ -3,10 +3,10 @@ from io import BytesIO
 from backup import (backup_integrity, check_restore_copy, ensure_private_directory,
                     publish_backup, verify_retained_backup, write_snapshot)
 import studio_accounting as accounting
-from studio_board import attach_discussion, comments_for_posts, saved_post_ids, scrap_snapshot, thanks_for_posts
+from studio_board import attach_daily_sources, attach_discussion, comments_for_posts, saved_post_ids, scrap_snapshot, thanks_for_posts
 from studio_accounting_routes import register_accounting_routes
 from studio_items import studio_attachment, studio_read, studio_save, studio_text
-from studio_lesson_notes import (lesson_question_rows, register_lesson_note_draft_routes,
+from studio_lesson_notes import (attach_note_metadata, lesson_question_rows, register_lesson_note_draft_routes,
                                 save_booked_note, save_historical_note, save_private_note, teacher_note_allowed)
 from studio_reading_preferences import teacher_reading_voice, register_reading_preference_routes
 from studio_reader_routes import register_reader_library_routes
@@ -3231,14 +3231,6 @@ if REVIEW_ENABLED:
             c.execute('UPDATE students SET password_hash=?,session_version=session_version+1 WHERE id=?',(password_hash(REVIEW_PASSWORD),REVIEW_ID))
         c.commit()
 
-def note_display_metadata(c,n):
-    b=c.execute('SELECT b.date,s.name FROM bookings b JOIN students s ON s.id=b.student_id WHERE b.id=? AND b.student_id=?',(n.get('booking'),n.get('owner'))).fetchone()
-    if b: n.update(student_name=b['name'],lesson_date=b['date'])
-    elif n.get('historical') is True:
-        owner=c.execute('SELECT name FROM students WHERE id=?',(n.get('owner'),)).fetchone()
-        if owner: n.update(student_name=owner['name'])
-    return n
-
 @app.get('/api/admin/manual-slots')
 def admin_manual_slots():
     if not auth(): return error('Teacher access required.',403)
@@ -3612,7 +3604,8 @@ def note_conversation():
             if not row or (not teacher and row['owner']!=a['id']): return error('Lesson note not found.',404)
             owner=row['owner']; target=c.execute('SELECT name FROM students WHERE id=?',(owner,)).fetchone()
             if not target: return error('Lesson note not found.',404)
-            n=note_display_metadata(c,dict(json.loads(row['payload']),id=ident,owner=owner))
+            n=dict(json.loads(row['payload']),id=ident,owner=owner)
+            attach_note_metadata(c, [n])
             messages=[m for m in studio_read(c,'note_question',owner) if m.get('note_id')==ident]
             if request.method=='POST':
                 action=x.get('action')
@@ -3745,17 +3738,8 @@ def studio_workspace():
         excluded+=('vocab','scrap','lesson_annotation') if teacher else ('teacher_lesson_note','learning_goal','teacher_profile_note','teacher_level_history')
         items=studio_read(c,owner=None if teacher else a['id'],exclude_kinds=excluded)
         expire(c)
-        items=[note_display_metadata(c,r) if r['kind']=='note' else r for r in items]
-        for r in items:
-            if r['kind']=='scrap' and str(r.get('post_id','')).startswith('daily:'):
-                row=c.execute("SELECT payload FROM studio_items WHERE id=? AND kind='daily_marketing' AND owner='public_marketing'",(r['post_id'][6:],)).fetchone()
-                if row:
-                    source=json.loads(row['payload'])
-                    if source.get('published') is True:
-                        for key in ('source','url','studio_video'):
-                            if key not in r: r[key]=source.get(key)
-                    else: r['studio_video']=False
-                else: r['studio_video']=False
+        attach_note_metadata(c, [row for row in items if row['kind'] == 'note'])
+        attach_daily_sources(c, [row for row in items if row['kind'] == 'scrap'])
         return jsonify(items=items,students=[dict(r) for r in c.execute('SELECT id,name,CASE WHEN email LIKE \'%@invite.blissful.invalid\' THEN COALESCE((SELECT NULLIF(i.email,students.email) FROM student_invitations i WHERE i.student_id=students.id AND i.activated_at IS NULL),\'\') ELSE COALESCE(guest_contact_email,email) END AS email,phone,created,birth_date,username,english_first_name,english_last_name,english_middle_initial,guest_focus,COALESCE(english_display_name(english_first_name,english_last_name,english_middle_initial),username,board_public_id(id)) AS public_id,avatar,(SELECT created FROM student_invitations i WHERE i.student_id=students.id) AS invited_at,(SELECT sent_at FROM student_invitations i WHERE i.student_id=students.id) AS invitation_sent_at,(SELECT delivery_state FROM student_invitations i WHERE i.student_id=students.id) AS invitation_delivery,(SELECT activated_at FROM student_invitations i WHERE i.student_id=students.id) AS invitation_activated_at,EXISTS(SELECT 1 FROM student_invitations i WHERE i.student_id=students.id AND i.activated_at IS NULL) AS invited_pending,enrollment_status FROM students ORDER BY name')] if teacher else [],adjustments=[dict(r) for r in c.execute('SELECT * FROM pass_adjustments ORDER BY created DESC')] if teacher else [],code=referral_code(c,a['id']) if a else None)
 
 def merge_private_student_records(c, source, target):
@@ -5913,7 +5897,8 @@ def learning_overview():
         journals=[r['day'] for r in c.execute("SELECT day FROM private_diary WHERE owner=? AND day LIKE ? AND TRIM(original)<>''",(owner,month+'-%'))] if 'private_diary' in tables else []
         lessons=list(c.execute("SELECT date,duration FROM bookings WHERE student_id=? AND status IN ('paid','demo') AND date LIKE ? AND (date<? OR (date=? AND end<=?))",(owner,month+'-%',day,day,current.strftime('%H:%M'))))
         activities=list(c.execute("SELECT day,activity,COUNT(*) n FROM learning_garden WHERE owner=? AND day LIKE ? GROUP BY day,activity",(owner,month+'-%')))
-        notes=[note_display_metadata(c,r) for r in studio_read(c,'note',owner)]
+        notes=studio_read(c,'note',owner)
+        attach_note_metadata(c, notes)
         recent_note=max(notes,key=lambda r:r.get('lesson_date',''),default=None)
         homework=max((r for r in notes if r.get('hw_today')),key=lambda r:r.get('lesson_date',''),default=None)
         materials=studio_read(c,'lesson_material',owner)

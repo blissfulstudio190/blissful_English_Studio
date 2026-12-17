@@ -75,3 +75,22 @@ def scrap_snapshot(db, ident, daily):
     return dict(post_id=ident, title=row['title'], text=row['content'], category=row['category'],
                 post_created=row['created'], rich=row['rich'], studio_authored=not bool(row['author_id']),
                 attachment=json.loads(row['attachment']) if row['attachment'] else None)
+
+
+def attach_daily_sources(db, scraps):
+    """Fill missing legacy snapshot fields only from still-published daily posts."""
+    daily = [item for item in scraps if str(item.get('post_id', '')).startswith('daily:')]
+    if not daily:
+        return
+    keys = [item['post_id'][6:] for item in daily]
+    rows = db.execute("""SELECT id, json_extract(payload,'$.source','$.url','$.studio_video') AS fields
+                         FROM studio_items WHERE kind='daily_marketing' AND owner='public_marketing'
+                         AND id IN (SELECT value FROM json_each(?)) AND json_type(payload,'$.published')='true'""",
+                      (json.dumps(keys),))
+    sources = {row['id']: json.loads(row['fields']) for row in rows}
+    for item, key in zip(daily, keys):
+        if key in sources:
+            for field, value in zip(('source','url','studio_video'), sources[key]):
+                item.setdefault(field, value)
+        else:
+            item['studio_video'] = False

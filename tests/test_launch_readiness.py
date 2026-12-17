@@ -376,6 +376,69 @@ class LaunchReadiness(unittest.TestCase):
         self.assertEqual(set(response.get_json()),{'payments','excluded_payments','entries','categories'})
         self.assertEqual(teacher.get('/api/admin/accounting/student?owner=not-found').status_code,404)
 
+    def test_workspace_metadata_query_count_and_legacy_fields(self):
+        from contextlib import contextmanager
+
+        studio, member = self.studio, self.member()
+        original_connect = studio.db
+        statements = []
+        @contextmanager
+        def traced(*args, **kwargs):
+            with original_connect(*args, **kwargs) as db:
+                db.set_trace_callback(statements.append)
+                yield db
+
+        def workspace():
+            statements.clear()
+            with patch.object(studio, 'db', traced):
+                response = member.get('/api/studio/workspace')
+            self.assertEqual(response.status_code, 200)
+            items = {row['id']: row for row in response.json['items']}
+            reads = sum(q.lstrip().upper().startswith('SELECT') for q in statements)
+            return items, reads
+
+        prefix = 'batch-meta-'
+        try:
+            with studio.db() as db:
+                db.execute("""INSERT INTO bookings(id,student_id,date,start,end,status)
+                              VALUES(?,'student_a','2026-12-14','14:00','14:25','demo')""", (prefix+'booking',))
+                for key, published in [('live', True), ('hidden', False)]:
+                    studio.studio_save(db, 'daily_marketing', 'public_marketing',
+                                       dict(published=published, source='original', url='source-url', studio_video=True),
+                                       prefix + key)
+                studio.studio_save(db, 'note', 'student_a', dict(booking=prefix+'booking'), prefix+'booked')
+                studio.studio_save(db, 'scrap', 'student_a', dict(post_id='daily:'+prefix+'live', url='saved-url'),
+                                   prefix+'saved')
+            workspace()  # The first request can initialize a referral code.
+            items, small = workspace()
+            self.assertEqual(items[prefix+'booked']['lesson_date'], '2026-12-14')
+            saved = items[prefix+'saved']
+            self.assertEqual((saved['source'], saved['url']), ('original', 'saved-url'))
+            self.assertIs(saved['studio_video'], True)
+            with studio.db() as db:
+                for i in range(24):
+                    studio.studio_save(db, 'note', 'student_a',
+                                       dict(historical=True, booking='unbooked', lesson_date='2025-01-03'),
+                                       prefix+'history-'+str(i))
+                    studio.studio_save(db, 'scrap', 'student_a', dict(post_id='daily:'+prefix+'hidden', studio_video=True),
+                                       prefix+'private-'+str(i))
+                studio.studio_save(db, 'note', 'student_b', dict(booking=prefix+'booking'), prefix+'foreign')
+            items, large = workspace()
+            historical = items[prefix+'history-0']
+            self.assertEqual((historical['lesson_date'], historical['student_name']), ('2025-01-03', 'student_a'))
+            self.assertIs(items[prefix+'private-0']['studio_video'], False)
+            self.assertNotIn('source', items[prefix+'private-0'])
+            self.assertNotIn(prefix+'foreign', items)
+            other = self.member('student_b').get('/api/studio/workspace').json['items']
+            foreign = next(row for row in other if row['id'] == prefix+'foreign')
+            self.assertNotIn('lesson_date', foreign)
+            self.assertNotIn('student_name', foreign)
+            self.assertEqual(large, small)
+        finally:
+            with studio.db() as db:
+                db.execute("DELETE FROM studio_items WHERE id LIKE 'batch-meta-%'")
+                db.execute('DELETE FROM bookings WHERE id=?', (prefix+'booking',))
+
     def test_booked_note_update_preserves_attachment_and_owner(self):
         studio = self.studio
         teacher, member = self.teacher(), self.member()

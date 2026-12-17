@@ -17,6 +17,25 @@ def lesson_note_materials(data, prior):
     return (prior or {}).get('teaching_materials','')
 
 
+def attach_note_metadata(db, notes):
+    """Hydrate already-authorized notes without fetching booking or student contact details."""
+    if not notes:
+        return
+    keys = [(note.get('owner'), note.get('booking')) for note in notes]
+    rows = db.execute("""
+        SELECT request.key, student.name, booking.date
+        FROM json_each(?) AS request
+        JOIN students AS student ON student.id=json_extract(request.value,'$[0]')
+        LEFT JOIN bookings AS booking ON booking.id=json_extract(request.value,'$[1]')
+                                      AND booking.student_id=student.id""", (json.dumps(keys),))
+    for index, name, day in rows:
+        note = notes[index]
+        if day is not None:
+            note.update(student_name=name, lesson_date=day)
+        elif note.get('historical') is True:
+            note['student_name'] = name
+
+
 def teacher_note_allowed(db, owner, booking):
     return db.execute("""
         SELECT 1 FROM bookings WHERE id=? AND student_id=? AND status IN ('paid','demo','no_show','cancelled')

@@ -68,13 +68,13 @@ A returning browser can reconnect the same push subscription to its new account.
 
 ## Reproducible quality baseline
 
-| Indicator | Starting PR head `085d2f1` | After the changes through `489a8d3` |
-| --- | ---: | ---: |
-| Top-level production Python files | 30 | 31 |
-| Mean file Maintainability Index, out of 100 | 46.20 | 46.04 |
-| Median file Maintainability Index, out of 100 | 46.32 | 44.32 |
-| Radon function blocks with cyclomatic complexity at most 10 | 355 / 474 | 362 / 481 |
-| Maintainability Index for `app.py` | 0.00 | 0.00 |
+| Indicator | Starting PR head `085d2f1` | Through `489a8d3` | After lesson-note and workspace changes |
+| --- | ---: | ---: | ---: |
+| Top-level production Python files | 30 | 31 | 32 |
+| Mean file Maintainability Index, out of 100 | 46.20 | 46.04 | 45.34 |
+| Median file Maintainability Index, out of 100 | 46.32 | 44.32 | 44.77 |
+| Radon function blocks with cyclomatic complexity at most 10 | 355 / 474 | 362 / 481 | 375 / 493 |
+| Maintainability Index for `app.py` | 0.00 | 0.00 | 0.00 |
 
 Use Python 3.12 and Radon 6.0.1 in a separate analysis environment. Run this from the repository root at either revision. Radon is optional development tooling. Its file score combines size, complexity, vocabulary and comments. The arithmetic mean weights each file equally. It covers Python only. The 88/100 project target remains unverified. Track the query counts, responsive behavior and CI outcomes alongside this measure.
 
@@ -93,7 +93,7 @@ print(len(scores), mean(scores.values()), median(scores.values()), scores["app.p
 print(sum(c <= 10 for c in blocks), len(blocks))
 ```
 
-The largest remaining Python function by cyclomatic complexity at this checkpoint is `studio_action` (182). Keep its transaction and role checks covered when moving business rules out of the route. Run test files that import the application in separate processes so each suite gets its own temporary database. GitHub's launch-readiness job now installs the repository-pinned OCR packages and exercises the packaged engine. The local registry did not provide those packages. Real-device push delivery, provider billing and a production restore remain separate operational checks.
+The largest remaining Python function by cyclomatic complexity at this checkpoint is `studio_action`, down from 182 to 147. The next highest is `snapshot` (110). For the next maintenance increment, protect the role-specific mutation paths in `studio_action` with endpoint tests before moving additional domains. The mean file score decreased by 0.86 points from the starting head. Run test files that import the application in separate processes so each suite gets its own temporary database. GitHub's launch-readiness job now installs the repository-pinned OCR packages and exercises the packaged engine. The local registry did not provide those packages. Real-device push delivery, provider billing and a production restore remain separate operational checks.
 
 ## Saved posts and lesson inboxes
 
@@ -110,3 +110,10 @@ Teacher threads and website notices now join questions directly to a note of the
 The saved-item owner and kind checks, payload persistence and attachment validation live in `studio_items.py`. The lesson-note module handles booked, historical and teacher-private notes. Draft validation and private-note editing use the same owner and booking checks. Queries for an existing note return at most one matching payload. The route keeps the role checks, transaction, and initial publication notice.
 
 Run the launch tests matching `booked_note`, `lesson_materials` and `future_dated_lesson_note`. They cover older clients omitting optional fields, editing a note after a booking is cancelled, duplicate notifications, cross-account access and historical notes without matching reservations.
+
+
+## Workspace reads
+
+The workspace now fetches booking dates and student display names in a single query for its authorized notes. A separate query fills missing fields on older saved daily posts using currently published sources. The learning overview and note conversation use the same owner-matched note lookup. These reads leave stored snapshots untouched.
+
+Run the launch test matching `workspace_metadata`. After the first request creates a referral code, adding 24 historical notes and 24 saved posts used to increase workspace SELECTs from 6 to 78. The updated endpoint issues 5 with either fixture. The test also checks historical dates, a booking referenced by a different owner, retained URL values, boolean video flags, and unpublished sources.
