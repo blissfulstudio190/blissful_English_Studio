@@ -1,0 +1,90 @@
+import json
+import time
+
+from flask import jsonify, request
+
+import studio_notice_visibility as notice_visibility
+import studio_pass_orders as pass_orders
+import studio_request_context as context
+from studio_conversations import (
+    direct_message_students, mark_messages_read, question_threads, send_note_question,
+)
+from studio_items import StudioActionError, studio_read, studio_save, studio_text
+from studio_lesson_note_store import attach_note_metadata
+from studio_request_context import auth, body, error, review_request, teacher_required
+
+
+def register_routes(app):
+    # Private lesson-note conversations. The note owner is always derived server-side.
+    @app.route('/api/studio/direct-messages', methods=['GET','POST'])
+    def direct_messages():
+        if review_request(): return error('Unavailable in review mode.',403)
+        try:
+            with context.db() as c:
+                teacher=auth(); a=context.student(c)
+                if not teacher and (not a or a['guest_trial']): return error('Member sign-in required.',403)
+                if request.method=='POST': c.execute('BEGIN IMMEDIATE')
+                x=body() if request.method=='POST' else request.args
+                owner=studio_text(x,'owner',100,False) if teacher else a['id']
+                if teacher and not owner and request.method=='GET':
+                    names=pass_orders.admin_student_display_names(c)
+                    return jsonify(students=direct_message_students(c, names))
+                target=c.execute("SELECT id FROM students WHERE id=? AND verified=1 AND id NOT LIKE 'trial%'",(owner,)).fetchone()
+                if not target: return error('Student not found.',404)
+                messages=studio_read(c,'direct_message',owner)
+                if request.method=='POST':
+                    if x.get('action')=='send':
+                        text=studio_text(x,'text',3000)
+                        if len(messages)>=2000: return error('Conversation limit reached.',409)
+                        if context.throttled('direct_message'): return error('Please try again later.',429)
+                        message_id=studio_save(c,'direct_message',owner,dict(text=text,sender='teacher' if teacher else 'student',teacher_read=teacher,student_read=not teacher))
+                        if teacher:
+                            notice_visibility.queue_content_notification(c,'direct_message_notice',message_id,owner=owner)
+                        else:
+                            c.execute('INSERT OR IGNORE INTO teacher_notice_events VALUES(?,?,?,?,?)',('direct_message:'+message_id,'direct_message',owner,'',time.time()))
+                    elif x.get('action')=='read':
+                        mark_messages_read(c, 'direct_message', owner, messages, teacher, x.get('ids',[]), 2000)
+                    else: return error('Invalid action.')
+                    c.commit()
+                    return jsonify(ok=True)
+                return jsonify(messages=sorted(messages,key=lambda m:(m['created'],m['id'])))
+        except (ValueError,TypeError,KeyError) as e: return error(str(e))
+
+    @app.get('/api/studio/note-inbox')
+    @teacher_required('Teacher sign-in required.')
+    def note_inbox():
+        with context.db() as c:
+            threads=question_threads(c, pass_orders.admin_student_display_names(c))
+            return jsonify(threads=threads,unread=sum(g['unread'] for g in threads))
+
+    @app.route('/api/studio/note-conversation',methods=['GET','POST'])
+    def note_conversation():
+        if review_request(): return error('Unavailable in review mode.',403)
+        try:
+            x=body() if request.method=='POST' else {'note_id':request.args.get('note_id','')}
+            ident=studio_text(x,'note_id',100)
+            with context.db() as c:
+                teacher=auth(); a=context.student(c)
+                if not teacher and (not a or a['guest_trial']): return error('Member sign-in required.',403)
+                if request.method=='POST': c.execute('BEGIN IMMEDIATE')
+                row=c.execute("SELECT * FROM studio_items WHERE id=? AND kind='note'",(ident,)).fetchone()
+                if not row or (not teacher and row['owner']!=a['id']): return error('Lesson note not found.',404)
+                owner=row['owner']; target=c.execute('SELECT name FROM students WHERE id=?',(owner,)).fetchone()
+                if not target: return error('Lesson note not found.',404)
+                n=dict(json.loads(row['payload']),id=ident,owner=owner)
+                attach_note_metadata(c, [n])
+                messages=studio_read(c, 'note_question', owner, payload_match=('$.note_id', ident))
+                if request.method=='POST':
+                    action=x.get('action')
+                    if action=='read':
+                        mark_messages_read(c, 'note_question', owner, messages, teacher, x.get('ids',[]), 1000)
+                    elif action=='send':
+                        send_note_question(c, owner, ident, messages, teacher, x,
+                                           context.throttled, notice_visibility.queue_content_notification)
+                    else: raise ValueError('Invalid action.')
+                    c.commit()
+                    return jsonify(ok=True)
+                messages.sort(key=lambda m:(m['created'],m['id']))
+                return jsonify(note=n,student_name=pass_orders.admin_student_display_names(c).get(owner,target['name']) if teacher else target['name'],messages=[{**{k:m[k] for k in ('id','text','sender','created','teacher_read')},'student_read':bool(m.get('student_read'))} for m in messages])
+        except StudioActionError as e: return error(str(e),e.status)
+        except (ValueError,TypeError,KeyError) as e: return error(str(e))

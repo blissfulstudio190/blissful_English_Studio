@@ -208,6 +208,39 @@ class DiaryTests(unittest.TestCase):
                     self.assertEqual(items[0]['recording_count'], 0)
                     self.assertNotIn('image_url', items[0])
 
+    def test_shared_photo_metadata_reads_are_constant_and_private(self):
+        from datetime import timedelta
+        self.get()
+        with self.db() as c:
+            for i in range(20):
+                day = (datetime(2026, 12, 15) - timedelta(days=i)).date().isoformat()
+                c.execute("INSERT INTO private_diary(owner,day,original,updated) VALUES('alice',?,'Public entry','')", (day,))
+                c.execute("INSERT INTO diary_sharing VALUES('alice',?,'public',?)", (day, day))
+                c.execute("INSERT INTO diary_images VALUES('student','alice',?,zeroblob(64),?)", (day,i))
+                c.execute("INSERT INTO private_diary(owner,day,original,updated) VALUES('bob',?,'Teacher-only entry','')", (day,))
+                c.execute("INSERT INTO diary_teacher_sharing VALUES('bob',?,?)", (day, day))
+                c.execute("INSERT INTO diary_images VALUES('student','bob',?,zeroblob(64),?)", (day,i))
+        for path, headers, expected in [
+            ('/api/diary/community', {}, 'Public entry'),
+            ('/api/admin/diary/shared', {'X-Test-Teacher':'1'}, 'Teacher-only entry'),
+        ]:
+            self.sql.clear()
+            response = self.client.get(path, headers=headers)
+            self.assertEqual(response.status_code, 200)
+            items = response.json['items']
+            self.assertEqual(len(items), 20)
+            self.assertEqual({item.get('original', item.get('corrected')) for item in items}, {expected})
+            self.assertEqual({item['image_position'] for item in items}, set(range(20)))
+            self.assertTrue(all('image_url' in item and 'image' not in item for item in items))
+            reads = [query for query in self.sql if query.lstrip().upper().startswith('SELECT')
+                     and 'diary_images' in query]
+            # One query for all student photos; the community additionally
+            # joins the day's topic metadata, never a per-post image lookup.
+            self.assertEqual(len(reads), 2 if path == '/api/diary/community' else 1)
+            student_reads = [query for query in reads if "scope='student'" in query]
+            self.assertEqual(len(student_reads), 1)
+            self.assertNotIn('image.image', student_reads[0])
+
     def test_inflight_correction_charges_once_and_releases_after_failure(self):
         self.post(action='save', original='An example.')
         def overlapping(*args, **kwargs):
@@ -224,6 +257,34 @@ class DiaryTests(unittest.TestCase):
             self.assertEqual(c.execute('SELECT COUNT(*) FROM diary_correction_requests').fetchone()[0], 0)
             self.assertEqual(c.execute('SELECT uses FROM diary_ai_usage').fetchone()[0], 0)
             self.assertEqual(c.execute('SELECT uses FROM diary_ai_failed_calls').fetchone()[0], 1)
+
+    def test_late_correction_leaves_edited_entry_untouched(self):
+        original, edited = 'I has a book.', 'I read every morning.'
+        self.assertEqual(self.post(action='save', original=original).status_code, 200)
+
+        def edit_before_response(req, timeout):
+            self.assertEqual(json.loads(req.data)['input'], original)
+            other_tab = self.client.application.test_client()
+            saved = other_tab.post('/api/student/diary', headers={'X-Test-Member': 'alice'},
+                                   json={'action': 'save', 'original': edited})
+            self.assertEqual(saved.status_code, 200)
+            text = json.dumps({'corrected': 'I have a book.', 'feedback': 'Use have.'})
+            result = {'status': 'completed', 'output': [
+                {'type': 'message', 'content': [{'type': 'output_text', 'text': text}]}
+            ]}
+            return BytesIO(json.dumps(result).encode())
+
+        with patch.dict(os.environ, {'DIARY_AI_APPROVED': '1', 'OPENAI_API_KEY': 'fixture'}), \
+                patch('studio_diary.urlopen', side_effect=edit_before_response) as send:
+            response = self.post(action='correct', consent=True)
+        send.assert_called_once()
+        self.assertEqual(response.status_code, 409)
+        item, = self.get().json['items']
+        self.assertEqual((item['original'], item['corrected'], item['feedback']), (edited, '', ''))
+        with self.db() as c:
+            self.assertEqual(c.execute('SELECT COUNT(*) FROM diary_correction_requests').fetchone()[0], 0)
+            self.assertEqual(c.execute('SELECT COUNT(*) FROM diary_correction_cache').fetchone()[0], 0)
+            self.assertEqual(c.execute("SELECT uses FROM diary_ai_usage WHERE owner='alice'").fetchone()[0], 1)
 
     def test_private_and_delete(self):
         self.assertEqual(self.client.get('/api/student/diary').status_code,403)
@@ -446,6 +507,30 @@ class DiaryTests(unittest.TestCase):
                 with self.db() as c:
                     self.assertEqual(c.execute("SELECT COUNT(*) FROM diary_correction_cache WHERE owner='alice'").fetchone()[0],0)
                     self.assertEqual(c.execute("SELECT uses FROM diary_ai_usage WHERE owner='alice'").fetchone()[0],1)
+
+    def test_topic_photo_projection_and_approval_remain_scoped(self):
+        self.get()
+        day='2026-12-15'
+        admin='/api/admin/diary/topic'
+        headers={'X-Test-Teacher':'1'}
+        with self.db() as c:
+            c.execute("INSERT INTO diary_topic_drafts VALUES(?, 'Draft', 'Hint', 'Example.', '')",(day,))
+            c.execute("INSERT INTO diary_images VALUES('draft','',?,zeroblob(64),7)",(day,))
+        self.assertIsNone(self.client.get('/api/student/diary/topic',headers={'X-Test-Member':'alice'}).json['topic'])
+        self.sql.clear()
+        draft=self.client.get(admin+'?day='+day,headers=headers).json['draft']
+        self.assertEqual(draft['image_position'],7)
+        self.assertIn('scope=draft',draft['image_url'])
+        reads=[q for q in self.sql if q.lstrip().upper().startswith('SELECT') and 'diary_images' in q]
+        self.assertEqual(len(reads),2)  # one metadata query each for draft and approved
+        self.assertTrue(all('i.image,' not in q for q in reads))
+        approved=self.client.post(admin,json=dict(day=day,action='approve',topic='Draft',hint='Hint',example='Example.'),headers=headers)
+        self.assertEqual(approved.status_code,200)
+        self.assertIsNone(approved.json['draft'])
+        public=self.client.get('/api/student/diary/topic',headers={'X-Test-Member':'alice'}).json['topic']
+        self.assertEqual(public['image_position'],7)
+        self.assertNotIn('/admin/',public['image_url'])
+        self.assertEqual(self.client.get(public['image_url']).data,bytes(64))
 
     def test_daily_topics_teacher_only_scheduling_and_approval(self):
         student_headers={'X-Test-Member':'alice'}

@@ -1,0 +1,102 @@
+import base64
+import hashlib
+import hmac
+import json
+import re
+import secrets
+import time
+import wave
+from io import BytesIO
+from urllib.request import Request, urlopen
+
+from flask import jsonify, request
+
+import studio_request_context as context
+import studio_settings as settings
+import studio_speech_service as speech_service
+from studio_ai_budget import learning_intro_active
+from studio_items import studio_text
+from studio_pronunciation import assessment_feedback
+from studio_request_context import auth, body, error, review_request
+from studio_web import app
+
+
+def pronunciation_recording():
+    try:
+        x=body()
+        if x.get('consent') is not True: return None, error('음성 전송에 동의해 주세요.',403)
+        reference=studio_text(x,'reference',500)
+        if not re.search(r'[A-Za-z]',reference) or re.search(r'[가-힣]',reference): return None, error('영어 문장만 평가할 수 있습니다.')
+        encoded=x.get('audio','')
+        if not isinstance(encoded,str) or len(encoded)>1300000: return None, error('30초 이하 녹음만 평가할 수 있습니다.')
+        audio=base64.b64decode(encoded,validate=True)
+        with wave.open(BytesIO(audio),'rb') as w:
+            if (w.getnchannels(),w.getsampwidth(),w.getframerate())!=(1,2,16000) or not 1600<=w.getnframes()<=480000 or len(w.readframes(w.getnframes()))!=w.getnframes()*2: return None, error('녹음 형식을 확인해 주세요.')
+        return (reference, audio), None
+    except (ValueError,TypeError,wave.Error,EOFError): return None, error('녹음을 다시 시도해 주세요.')
+
+
+def reserve_assessment(c, owner, reference, audio):
+    # Claim only an exact in-flight match. Never persist the recording, text,
+    # or a reusable public hash. An interrupted worker leaves a bounded lease.
+    secret = (settings.SESSION_KEY or app.secret_key).encode()
+    key = hmac.new(secret, json.dumps([owner, reference]).encode(), hashlib.sha256)
+    key.update(audio)
+    digest, token = key.hexdigest(), secrets.token_hex(16)
+    c.execute('BEGIN IMMEDIATE')
+    c.execute('''CREATE TABLE IF NOT EXISTS assessment_requests (
+                 digest TEXT PRIMARY KEY, token TEXT NOT NULL, started REAL NOT NULL)''')
+    c.execute('DELETE FROM assessment_requests WHERE started<?', (time.time()-120,))
+    claim = c.execute('INSERT OR IGNORE INTO assessment_requests VALUES(?,?,?)', (digest, token, time.time()))
+    if not claim.rowcount:
+        c.rollback()
+        return None, error('이미 발음 평가 중입니다. 잠시 기다려 주세요.', 409)
+    day = context.now().date()
+    stamp = day.isoformat()
+    c.execute('CREATE TABLE IF NOT EXISTS speech_daily(owner TEXT, day TEXT, uses INTEGER NOT NULL, PRIMARY KEY(owner,day))')
+    if not learning_intro_active(day):
+        row = c.execute('SELECT uses FROM speech_daily WHERE owner=? AND day=?', (owner,stamp)).fetchone()
+        if row and row['uses'] >= 5:
+            c.rollback()
+            return None, error('오늘의 발음 평가 5회를 모두 사용했습니다.',429)
+    c.execute('INSERT INTO speech_daily VALUES(?,?,1) ON CONFLICT(owner,day) DO UPDATE SET uses=uses+1', (owner,stamp))
+    c.commit()
+    return (digest, token), None
+
+
+def request_assessment(reference, audio):
+    params={'ReferenceText':reference,'GradingSystem':'HundredMark','Granularity':'Phoneme','PhonemeAlphabet':'IPA','Dimension':'Comprehensive','EnableMiscue':True,'EnableProsodyAssessment':False}
+    req=Request('https://'+speech_service.SPEECH_REGION+'.stt.speech.microsoft.com/speech/recognition/conversation/cognitiveservices/v1?language=en-US&format=detailed',data=audio,headers={'Ocp-Apim-Subscription-Key':speech_service.SPEECH_KEY,'Content-Type':'audio/wav; codecs=audio/pcm; samplerate=16000','Pronunciation-Assessment':base64.b64encode(json.dumps(params).encode()).decode(),'Accept':'application/json'},method='POST')
+    try:
+        with urlopen(req,timeout=25) as response: result=json.loads(response.read(2000000))
+        best=result.get('NBest',[])
+        if result.get('RecognitionStatus')!='Success' or not best: return error('음성을 인식하지 못했습니다. 다시 녹음해 주세요.',422)
+        feedback = assessment_feedback(best[0])
+        if feedback is None:
+            return error('발음 점수를 받지 못했습니다.',502)
+        return jsonify(feedback)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError, OverflowError):
+        return error('발음 평가 서비스에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.',502)
+
+
+def register_routes(app):
+    @app.route('/api/studio/pronunciation',methods=['GET','POST'])
+    def assess_pronunciation():
+        if review_request(): return error('Unavailable in review mode.',403)
+        with context.db() as c:
+            teacher=auth(); a=context.student(c)
+            if not teacher and (not a or a['guest_trial']): return error('Member sign-in required.',403)
+            owner='teacher' if teacher else a['id']
+            if request.method=='GET': return jsonify(enabled=bool(speech_service.SPEECH_READY and speech_service.pronunciation_allowed()),processing_location=speech_service.speech_processing_location())
+            if not speech_service.SPEECH_READY or not speech_service.pronunciation_allowed(): return error('발음 평가 서비스 준비 중입니다.',503)
+            recording, failure = pronunciation_recording()
+            if failure:
+                return failure
+            claim, failure = reserve_assessment(c, owner, *recording)
+            if failure:
+                return failure
+        try:
+            return request_assessment(*recording)
+        finally:
+            with context.db() as c:
+                c.execute('DELETE FROM assessment_requests WHERE digest=? AND token=?', claim)

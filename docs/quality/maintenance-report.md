@@ -2,6 +2,170 @@
 
 Reproduce with Python 3.12, Radon 6.0.1 and `python scripts/measure-quality.py --compare-ref 248a81f`. The Maintenance contracts workflow publishes new module measurements for each checked revision.
 
+## Application and domain extraction from PR 328
+
+Compared with `acc164c3f70ec1ccbff2a5fde1cfd2afcf507078` using Python 3.12,
+Radon 6.0.1 and the existing unweighted root production-module mean.
+
+| Module | PR 328 | Refactored |
+| --- | ---: | ---: |
+| app.py | 0.00 | 34.07 |
+| studio_diary.py | 28.52 | 29.77 |
+| studio_lesson_notes.py | 27.19 | 41.26 |
+| studio_speech_cache.py | 32.84 | 38.44 |
+| Mean | 48.283579 | 48.395010 |
+
+The WSGI entry point initializes the databases and registers the domain routes.
+Diary lists still return recording counts. Reading a single saved entry now
+omits that aggregate query. The lesson-note store scopes reads to the owner
+and booking, and student annotations remain separate from teacher-only notes.
+The speech cache uses the original length-prefixed file format and atomic
+replacement. Reader and speech reservations now share the usage queries.
+
+A disposable database comparison matched 177 schema objects and the complete
+database dump after both revisions reopened an identical seeded fixture.
+The route comparison matched 196 Flask rules and 499 representative path/method
+lookups. Request hook order and ten sampled response bodies also matched.
+The repository check enforces app.py MI of at least 1.00 and a mean strictly
+above 48.283579. Run `python scripts/measure-quality.py --compare-ref acc164c`
+in a checkout containing the original PR commit to reproduce the comparison.
+
+The Chromium Diary, signup, and study-layout suites passed locally. The two
+packaged-engine OCR tests reproduced the same dependency failure on the PR
+baseline. Verify those tests with the pinned OCR wheels and run the WebKit
+study-layout suite on the PR runner before merging.
+
+## Domain-maintenance increment
+
+Starting main: `48dd032c71620647cfbda237721aef58a9c95b5f` (PR 326 merge).
+Re-measured with the existing Python 3.12 / Radon 6.0.1 script, using the
+unweighted mean of production root Python modules; test files are excluded.
+
+| Metric | Starting main | Proposed |
+| --- | ---: | ---: |
+| Mean MI | 47.866347 | 47.872538 |
+| Production modules | 56 | 72 |
+| Modules at MI >= 20 | 53 | 71 |
+| Accounting report MI | 0.00 | 29.05 |
+| Private diary MI | 15.60 | 23.07 |
+| Lesson notes MI | 21.04 | 25.52 |
+| app.py MI | 0.00 | 0.00 |
+| app.py logical lines | 6701 | 6502 |
+| app.py top-level functions with CC > 20 | 38 | 33 |
+| app.py maximum function CC | 71 | 46 |
+
+| Changed hotspot | Before CC | After CC |
+| --- | ---: | ---: |
+| init_schema | 71 | 1 |
+| student_certificates | 67 | 5 |
+| learning_materials | 56 | 15 |
+| teacher_reader_upload | 48 | 15 |
+| notification_events | 48 | 8 |
+
+The measured mean is only marginally higher. A split is justified by discrete
+ownership and simpler functions, not by increasing the number of files to
+inflate the average. All 196 Flask URL rules, methods, and endpoint names match
+the starting revision. No frontend, logo, favicon, pricing, data migration
+semantics, provider settings or production database changes are included.
+
+- Accounting separates validation, evidence queries, payment projection, pass
+  allocation, persistence and append-only monthly closing from report assembly.
+- Schema steps are grouped by member/booking, payment/order and events; preserve
+  the original DDL and migration sequence. Pass-order initialization reads its
+  column metadata once per table rather than repeatedly. An idempotence test
+  verifies original booking/pass contents and audit records are preserved.
+- Diary separates owner-scoped images, presentation, recordings, discussion and
+  community projection. Shared lists join image position metadata without
+  reading private image bodies: the 20-post fixture requires one image-related
+  SELECT rather than a SELECT per post plus a position lookup.
+- Certificate payload validation and attendance projection are independent of
+  Flask authentication. Lesson draft history is independent of published notes.
+- The route bodies for learning materials, Reader upload and notification
+  generation delegate to focused functions without changing their endpoints.
+
+Local verification: 300 Python tests across the existing offline/launch,
+accounting, diary, bank/cash, Reader, notification and learning suites, plus
+13 Node learning contracts and frontend JS syntax checks. The packaged OCR
+suite passed in a virtual environment containing its configured English model;
+the initial user-site install lacked the model at the expected prefix. Browser
+binaries could not be downloaded in this environment and the system Chromium
+launcher was nonfunctional, so the browser workflows must complete on GitHub
+before merge. No real provider calls or production records were used.
+
+The CI gate preserves the unrounded 48dd032 mean and now prevents any production
+module except the existing app.py monolith from dropping below MI 20. The
+longer-term 65 mean and app.py MI >= 20 are not achieved; next concentrate on
+`customer_contact`, `health_diagnostics`, teacher topic management and the
+remaining high-complexity account/message/payment routes, with explicit domain
+dependencies and small reversible increments.
+
+## Second domain-maintenance increment (PR 328 follow-up)
+
+Comparison: first PR 328 head `ace581fd2538ea1f3bf746a510c4a8e41c19a46d`.
+Same unweighted production-root-module MI measurement, Python 3.12 / Radon 6.0.1.
+
+| Metric | First increment | Second increment |
+| --- | ---: | ---: |
+| Mean MI | 47.872538 | 48.283579 |
+| Production modules | 72 | 77 |
+| Modules at MI >= 20 | 71 | 76 |
+| Private diary MI | 23.07 | 28.52 |
+| Lesson notes MI | 25.52 | 27.19 |
+| Speech cache MI | 31.81 | 32.84 |
+| app.py MI | 0.00 | 0.00 |
+| app.py physical lines | 6105 | 6002 |
+| app.py functions with CC > 20 | 33 | 29 |
+| app.py maximum function CC | 46 | 37 |
+
+| Hotspot | Before CC | After CC |
+| --- | ---: | ---: |
+| Teacher diary topic | 38 | 9 |
+| Direct messages | 37 | 20 |
+| Lesson note conversation | 38 | 19 |
+| TTS endpoint | 29 | 20 |
+| Customer contact | 46 | 16 |
+| Speech cache read | 10 | 5 |
+| Speech cache prune | 9 | 6 |
+
+- Diary topic drafts, approved topics and recommendation requests now have a
+  distinct responsibility. The admin read uses two joined metadata queries, not
+  separate image existence and position queries; private draft photos remain
+  teacher-only until approval. The correction store keeps existing owner-scoped
+  correction reuse and combines personal/shared/failed daily usage reads.
+- Lesson-note questions and direct messages reuse role-aware read-receipt
+  logic and the note-specific/owner-specific query boundary; the teacher's
+  message directory aggregates unread counts in SQL without reading every
+  message body per student.
+- Speech-cache hit paths do not scan the cache directory; misses prune when
+  inserting an audio entry, and the authenticated scheduled backup retains its
+  pruning step. Cached entries still have a 30-day TTL, owner/voice-specific
+  HMAC keys, size bounds, private storage and the existing non-blocking lock.
+  Directory scanning uses one file metadata read per candidate, ignores
+  symlinks, and handles concurrent file withdrawal. No provider, quota, voice,
+  fallback or playback behavior was changed. Voice validation, safe SSML and
+  WAV validation have a dedicated module; the unreferenced old untimed HTTP
+  TTS implementation was removed after checking callers.
+- Customer inquiry list reads use a database limit; individual lookups and reply
+  updates query by ID and type instead of reading all private inquiries. Email
+  delivery remains outside the write transaction and retains the same policy.
+
+Verification: all 19 non-browser Python test suites (289 tests) passed in
+separate disposable-data processes; the 13 Node learning contracts, existing
+analytics regression (via structure suite), and all frontend JS syntax checks
+passed. New cases cover topic draft photo scope and query count, note read
+receipt scope, cache hit scan count, corrupt/empty cache and symlinks, and
+speech settings/SSML/WAV/character units. All 196 URL rules/methods/endpoint
+names still match the original app. No real provider calls or production data.
+Local browser runtime remains unavailable; CI browser checks are required.
+
+The prior unrounded mean is now a fixed non-regression floor. These actual
+improvements do not achieve overall MI 65 or app.py MI 20; the monolith still
+requires incremental domain-focused extraction. Next high-complexity targets
+are operational health diagnostics, private student account linking, payment
+success, and review gifts; do not alter financial/identity rules just for MI.
+
+## Earlier checkpoint
+
 Reference `085d2f1cb62a9e0409960f8cf256add528f9d08f`
 
 | Production module | Reference MI | Current MI | Change |

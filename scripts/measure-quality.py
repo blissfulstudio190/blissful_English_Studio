@@ -100,6 +100,21 @@ def main():
         raise SystemExit('The repository mean MI fell below the original unrounded mean.')
     if mean(current.values()) < follow_up:
         raise SystemExit('The repository mean MI fell below the e3cbda3 unrounded mean.')
+    # PR 326 merge is the latest observed pre-refactor main, not an estimated score.
+    starting_main = 47.866346651076036  # 48dd032c71620647cfbda237721aef58a9c95b5f
+    if mean(current.values()) < starting_main:
+        raise SystemExit('The repository mean MI fell below the 48dd032 unrounded mean.')
+    phase_one = 47.87253848296732  # PR 328 first refactor checkpoint
+    if mean(current.values()) < phase_one:
+        raise SystemExit('The repository mean MI fell below the phase-one refactor.')
+    if mean(current.values()) <= 48.283579:
+        raise SystemExit('The production module mean MI must exceed the PR 328 checkpoint (48.283579).')
+    if current['app.py'] < 1.0:
+        raise SystemExit('app.py MI must be at least 1.00.')
+    # Keep the existing MI 20 floor for all other production modules.
+    low_modules = sorted(name for name, score in current.items() if name != 'app.py' and score < 20)
+    if low_modules:
+        raise SystemExit('Production modules below MI 20: ' + ', '.join(low_modules))
 
 
 if __name__ == '__main__':

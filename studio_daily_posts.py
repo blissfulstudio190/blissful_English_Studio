@@ -1,0 +1,104 @@
+import re
+from urllib.parse import urlsplit
+
+from flask import jsonify, request
+
+import studio_notice_visibility as notice_visibility
+import studio_request_context as context
+import studio_social_media as social_media
+import studio_teacher_profile as teacher_profile
+from studio_board import attach_discussion, saved_post_ids
+from studio_items import studio_attachment, studio_read, studio_save, studio_text
+from studio_markup import clean_rich
+from studio_request_context import auth, body, error, teacher_required
+
+
+# Public marketing content is isolated from member-only board posts and private notes.
+DAILY_SOURCES = ('Instagram','YouTube','TikTok','직접 작성')
+DAILY_CATEGORIES = ('Daily Quotes', 'Daily English', 'Business English', 'Movie English', 'Book Recommendations (책과 함께 커피한잔)', 'Studio news')
+
+
+def daily_url(source, value):
+    if source=='직접 작성': return ''
+    from urllib.parse import parse_qs
+    try:
+        u=urlsplit(value); host=(u.hostname or '').lower(); parts=[p for p in u.path.split('/') if p]
+        if u.scheme!='https' or u.username or u.password or u.port: raise ValueError()
+        if source=='YouTube':
+            kind=parts[0] if parts else ''; ident=''
+            if host=='youtu.be': ident=kind
+            elif host in ('youtube.com','www.youtube.com','m.youtube.com'):
+                if kind=='watch': ident=parse_qs(u.query).get('v',[''])[0]
+                elif kind in ('shorts','embed','live') and len(parts)>1: ident=parts[1]
+            if re.fullmatch(r'[A-Za-z0-9_-]{11}',ident): return 'https://www.youtube.com/'+('shorts/'+ident if kind=='shorts' else 'watch?v='+ident)
+        elif source=='Instagram' and host in ('instagram.com','www.instagram.com') and len(parts)>=2 and parts[0] in ('p','reel','reels','tv') and re.fullmatch(r'[A-Za-z0-9_-]{3,80}',parts[1]):
+            return 'https://www.instagram.com/'+('reel' if parts[0]=='reels' else parts[0])+'/'+parts[1]+'/'
+        elif source=='TikTok' and host in ('tiktok.com','www.tiktok.com','m.tiktok.com') and len(parts)>=3 and re.fullmatch(r'@[A-Za-z0-9._]+',parts[0]) and parts[1]=='video' and re.fullmatch(r'[0-9]{5,30}',parts[2]):
+            return 'https://www.tiktok.com/'+'/'.join(parts[:3])
+    except (ValueError,TypeError): pass
+    raise ValueError('지원하는 SNS의 전체 HTTPS 게시물 URL을 입력해 주세요.')
+
+
+def daily_public_fields(r):
+    return {**{k:r.get(k) for k in ('id','source','category','url','title','expression','content','published','cta','created','rich','attachment')},'shareable':r.get('shareable',True),'promotion':r.get('promotion',False),'cards':r.get('cards',[]),'studio_video':bool(r.get('studio_video'))}
+
+
+def register_routes(app):
+    @app.get('/api/daily-beatitudes')
+    def daily_public():
+        with context.db() as c:
+            account=context.student(c)
+            saved=saved_post_ids(c, account['id']) if account and not account['guest_trial'] else set()
+            posts = [dict(daily_public_fields(row), scrapped='daily:' + row['id'] in saved)
+                     for row in studio_read(c, 'daily_marketing', 'public_marketing') if row.get('published') is True]
+            member = auth() or (account and not account['guest_trial'])
+            attach_discussion(c, posts, account, teacher_profile.teacher_identity(c) if member and posts else None, prefix='daily:')
+            return jsonify(posts=posts)
+
+    @app.get('/api/admin/daily-beatitudes')
+    @teacher_required('Teacher access required.')
+    def daily_admin():
+        with context.db() as c:
+            posts = [daily_public_fields(row) for row in studio_read(c, 'daily_marketing', 'public_marketing')]
+            attach_discussion(c, posts, None, teacher_profile.teacher_identity(c) if posts else None, prefix='daily:')
+            return jsonify(posts=posts)
+
+    @app.post('/api/admin/daily-beatitudes/save')
+    @teacher_required('Teacher access required.')
+    def daily_save():
+        request.max_content_length=34*1024*1024
+        try:
+            x=body(); video=social_media.regular_video_input(x); source=x.get('source'); category=x.get('category'); ident=studio_text(x,'id',100,False)
+            if source not in DAILY_SOURCES or category not in DAILY_CATEGORIES or type(x.get('published')) is not bool or type(x.get('cta')) is not bool: raise ValueError('Invalid post.')
+            payload=dict(source=source,category=category,url=daily_url(source,studio_text(x,'url',1000,False)),title=studio_text(x,'title',120),expression=studio_text(x,'expression',250,False),content=studio_text(x,'content',6000),published=x['published'],cta=x['cta'],rich=clean_rich(x.get('rich')),attachment=studio_attachment(x),shareable=x.get('shareable',True))
+            if type(payload['shareable']) is not bool or type(x.get('promotion',False)) is not bool: raise ValueError('Invalid sharing setting.')
+            payload['promotion']=x.get('promotion',False)
+            with context.db() as c:
+                c.execute('BEGIN IMMEDIATE')
+                if ident and not c.execute("SELECT 1 FROM studio_items WHERE id=? AND kind='daily_marketing' AND owner='public_marketing'",(ident,)).fetchone(): return error('Post not found.',404)
+                old=next((r for r in studio_read(c,'daily_marketing','public_marketing') if r['id']==ident),None) if ident else None
+                if old and not payload['attachment']: payload['attachment']=old.get('attachment')
+                if old and old.get('cards'): payload['cards']=old['cards']
+                if video is not None: payload['studio_video']=bool(video)
+                elif old and old.get('studio_video'): payload['studio_video']=True
+                was_published=bool(old and (old.get('notification_published') or old.get('published')))
+                payload['notification_published']=was_published or payload['published']
+                ident=studio_save(c,'daily_marketing','public_marketing',payload,ident or None)
+                if video is not None: social_media.regular_store_video(c,'daily',ident,video)
+                if payload['published'] and not was_published:
+                    notice_visibility.queue_content_notification(c,'beatitudes_notice',ident)
+                    if payload['promotion']: notice_visibility.queue_content_notification(c,'promotion_notice',ident)
+                c.commit()
+            return jsonify(ok=True,id=ident)
+        except (ValueError,TypeError,KeyError) as e: return error(str(e))
+
+    @app.post('/api/admin/daily-beatitudes/delete')
+    @teacher_required('Teacher access required.')
+    def daily_delete():
+        try: ident=studio_text(body(),'id',100)
+        except (ValueError,TypeError) as e: return error(str(e))
+        with context.db() as c:
+            r=c.execute("DELETE FROM studio_items WHERE id=? AND kind='daily_marketing' AND owner='public_marketing'",(ident,))
+            if not r.rowcount: return error('Post not found.',404)
+            c.execute('DELETE FROM board_comments WHERE post_id=?',('daily:'+ident,));c.execute('DELETE FROM studio_post_videos WHERE post_id=?',(ident,));c.commit()
+        return jsonify(ok=True)

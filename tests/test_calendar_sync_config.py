@@ -1,16 +1,18 @@
+from types import SimpleNamespace
 import ast
 import unittest
 from pathlib import Path
 
 class CalendarConfigurationTests(unittest.TestCase):
     def setUp(self):
-        source=Path(__file__).resolve().parents[1]/'app.py'
+        source=Path(__file__).resolve().parents[1]/'studio_calendar_sync.py'
         tree=ast.parse(source.read_text(encoding='utf-8'))
         nodes=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='google_calendar_enabled']
         self.assertEqual(len(nodes),1)
         self.env=dict(PUBLIC=True,CORE_LAUNCH=True,DEMO=True,STAGING=False,REVIEW_MODE=False,
                       GOOGLE_CALENDAR_ID='calendar',GOOGLE_CLIENT_ID='client',
                       GOOGLE_CLIENT_SECRET='secret',GOOGLE_REFRESH_TOKEN='token',review_request=lambda:False)
+        self.env['settings'] = SimpleNamespace(**self.env)
         exec(compile(ast.Module(body=nodes,type_ignores=[]),str(source),'exec'),self.env)
 
     def enabled(self):
@@ -28,10 +30,10 @@ class CalendarConfigurationTests(unittest.TestCase):
 
     def test_nonproduction_and_review_are_excluded(self):
         for key,value in [('PUBLIC',False),('STAGING',True),('REVIEW_MODE',True)]:
-            old=self.env[key]
-            self.env[key]=value
+            old=getattr(self.env['settings'], key)
+            setattr(self.env['settings'], key, value)
             self.assertFalse(self.enabled())
-            self.env[key]=old
+            setattr(self.env['settings'], key, old)
         self.env['review_request']=lambda:True
         self.assertFalse(self.enabled())
 

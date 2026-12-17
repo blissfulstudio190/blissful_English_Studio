@@ -50,6 +50,23 @@ class LaunchReadiness(unittest.TestCase):
     def post(self, client, path, data):
         return client.post(path, json=data, headers={'X-Booking-Request':'1'})
 
+    def test_teacher_student_preview_bootstraps_only_the_sample_account(self):
+        import json
+        import re
+
+        path = '/teacher/student-preview'
+        self.assertEqual(self.member().get(path).status_code, 403)
+        response = self.teacher().get(path)
+        self.assertEqual(response.status_code, 200)
+        markup = response.get_data(as_text=True)
+        match = re.search(r'<script type="application/json" id="studioBootstrap">(.*?)</script>', markup)
+        self.assertIsNotNone(match)
+        preview = json.loads(match.group(1))
+        self.assertEqual(preview['me']['student']['id'], 'preview-student')
+        self.assertEqual(preview['config']['policyVersion'], self.studio.POLICY_VERSION)
+        self.assertEqual(preview['config']['clientKey'], '')
+        self.assertIn("connect-src 'none'", response.headers['Content-Security-Policy'])
+
     def test_dispatch_claims_survive_uncertain_delivery_and_respect_channel_limits(self):
         s = self.studio
         key = 'synthetic-dispatch-only'
@@ -62,15 +79,15 @@ class LaunchReadiness(unittest.TestCase):
             return client.post('/api/notifications/dispatch', json={},
                                headers={'Authorization':'Bearer ' + token, 'X-Booking-Request':'1'})
 
-        with tempfile.TemporaryDirectory() as tmp, patch.multiple(
-                s, DB=str(Path(tmp)/'dispatch.sqlite3'), NOTIFICATION_KEY=key,
-                MAIL_FROM='studio@example.test', BASE_URL='https://studio.example.test',
-                notification_ready=lambda: True, teacher_question_email=lambda: 'teacher@example.test',
-                push_ready=lambda: True, throttled=lambda kind: False, refresh_operational_alerts=lambda now: None,
-                process_cash_receipt_queue=lambda: None, notification_events=lambda db, now: events
-        ), patch.object(s, 'deliver_email', side_effect=[TimeoutError()] + [True]*12) as mail, \
-                patch.object(s, 'send_push', return_value=True) as push:
-            s.init_schema(s.DB)
+        with tempfile.TemporaryDirectory() as tmp, patch.multiple('studio_settings', DB=str(Path(tmp)/'dispatch.sqlite3'), MAIL_FROM='studio@example.test', BASE_URL='https://studio.example.test'), \
+                patch.multiple('studio_push_delivery', NOTIFICATION_KEY=key, notification_ready=lambda: True, push_ready=lambda: True), \
+                patch.multiple('studio_notification_dispatch', teacher_question_email=lambda: 'teacher@example.test'), \
+                patch.multiple('studio_request_context', throttled=lambda kind: False), \
+                patch.multiple('studio_health_routes', refresh_operational_alerts=lambda now: None), \
+                patch.multiple('studio_checkout_policy', process_cash_receipt_queue=lambda: None), \
+                patch.multiple('studio_notification_events', notification_events=lambda db, now: events), patch('studio_account_mail.deliver_email', side_effect=[TimeoutError()] + [True]*12) as mail, \
+                patch('studio_push_delivery.send_push', return_value=True) as push:
+            s.init_schema(s.settings.DB)
             with s.db() as c:
                 c.execute("""INSERT INTO students(id,name,email,password_hash,created,verified,
                              booking_reminder,booking_reminder_email,booking_reminder_push)
@@ -102,14 +119,13 @@ class LaunchReadiness(unittest.TestCase):
         path = '/api/studio/tts'
         data = dict(consent=True, text=text, word_timing=True)
         first, other = self.member(), self.member('student_b')
-        with tempfile.TemporaryDirectory() as tmp, patch.multiple(
-                s, SPEECH_READY=True, tts_public_allowed=lambda: True, throttled=lambda kind: False,
-                compress_speech=lambda raw:(raw, 'audio/wav')
-        ), patch.object(s, 'tts_audio_timed', return_value=(b'synthetic audio', [])) as generate, \
-                patch.object(s, 'SpeechCache', side_effect=lambda db, secret: cache):
+        with tempfile.TemporaryDirectory() as tmp, patch.multiple('studio_speech_service', SPEECH_READY=True, tts_public_allowed=lambda: True), \
+                patch.multiple('studio_request_context', throttled=lambda kind: False), \
+                patch.multiple('studio_tts_routes', compress_speech=lambda raw:(raw, 'audio/wav')), patch('studio_speech_service.tts_audio_timed', return_value=(b'synthetic audio', [])) as generate, \
+                patch('studio_tts_routes.SpeechCache', side_effect=lambda db, secret: cache):
             from studio_speech_cache import SpeechCache
             cache = SpeechCache(Path(tmp)/'synthetic.db', 'local-only')
-            with patch.object(s, 'tts_reserve') as reserve:
+            with patch('studio_speech_service.tts_reserve') as reserve, patch.object(cache, 'prune', wraps=cache.prune) as prune:
                 self.assertEqual(self.post(first, path, dict(data, consent=False)).status_code, 403)
                 with cache.lock():
                     self.assertEqual(self.post(first, path, data).status_code, 429)
@@ -120,6 +136,7 @@ class LaunchReadiness(unittest.TestCase):
                 self.assertEqual([r.get_json()['cached'] for r in responses], [False, True, False])
                 self.assertTrue(all('no-store' in r.headers['Cache-Control'] for r in responses))
                 self.assertEqual(generate.call_count, 2)
+                self.assertEqual(prune.call_count, 2)  # cache hits never scan the entire directory
                 self.assertEqual([c.args for c in reserve.call_args_list],
                                  [('student_a', len(text)), ('student_b', len(text))])
 
@@ -146,8 +163,8 @@ class LaunchReadiness(unittest.TestCase):
                                  dict(Word='again', ErrorType='Omission')])
             return io.BytesIO(json.dumps(dict(RecognitionStatus='Success', NBest=[result])).encode())
 
-        with patch.multiple(s, SPEECH_READY=True, SPEECH_REGION='test', pronunciation_allowed=lambda: True,
-                            learning_intro_active=lambda day: False), patch.object(s, 'urlopen', side_effect=provider) as send:
+        with patch.multiple('studio_speech_service', SPEECH_READY=True, SPEECH_REGION='test', pronunciation_allowed=lambda: True), \
+                patch.multiple('studio_pronunciation_routes', learning_intro_active=lambda day: False), patch('studio_pronunciation_routes.urlopen', side_effect=provider) as send:
             with s.db() as c:
                 c.execute('CREATE TABLE IF NOT EXISTS speech_daily(owner TEXT, day TEXT, uses INTEGER NOT NULL, PRIMARY KEY(owner,day))')
                 c.execute('INSERT INTO speech_daily VALUES(?,?,3)', ('student_a', s.now().date().isoformat()))
@@ -178,7 +195,7 @@ class LaunchReadiness(unittest.TestCase):
         now = time.time()
         name = 'Abcdefghijkl'
         with s.db() as c, patch.dict(os.environ, {'BANKAPI_RELAY_TOKEN':'x'*64}), \
-                patch.object(s, 'bank_name_keys', wraps=s.bank_name_keys) as keys:
+                patch('studio_pass_checkout.bank_name_keys', wraps=s.bank_name_keys) as keys:
             c.execute('BEGIN')
             c.executemany("""INSERT INTO pass_orders(id,student_id,duration,quantity,remaining,amount,status,
                              created,payment_method,bank_depositor)
@@ -205,7 +222,7 @@ class LaunchReadiness(unittest.TestCase):
         day = date(2027, 1, 4)
         current = datetime(2027, 1, 4, 7, 0, tzinfo=s.KST)
         statuses = ('pending', 'processing', 'paid', 'demo', 'blocked', 'review', 'failed', 'cancelled')
-        with s.db() as db, patch.object(s, 'now', return_value=current):
+        with s.db() as db, patch('studio_request_context.now', return_value=current):
             db.execute('BEGIN')
             for i, status in enumerate(statuses):
                 db.execute("""INSERT INTO bookings(id,date,start,end,status) VALUES(?,?,?,?,?)""",
@@ -259,6 +276,30 @@ class LaunchReadiness(unittest.TestCase):
         finally:
             with studio.db() as db:
                 db.executemany('DELETE FROM studio_items WHERE id=?', [(ident,) for ident in ids])
+
+    def test_note_read_receipts_are_scoped_to_one_authorized_conversation(self):
+        s=self.studio
+        path='/api/studio/note-conversation'
+        fixtures=[('read-note-a','student_a','note',{'title':'A'}),
+                  ('read-note-b','student_a','note',{'title':'B'}),
+                  ('read-reply-a','student_a','note_question',{'note_id':'read-note-a','sender':'teacher','text':'A','student_read':False}),
+                  ('read-reply-b','student_a','note_question',{'note_id':'read-note-b','sender':'teacher','text':'B','student_read':False}),
+                  ('read-own','student_a','note_question',{'note_id':'read-note-a','sender':'student','text':'own','student_read':False}),
+                  ('read-foreign','student_b','note_question',{'note_id':'read-note-a','sender':'teacher','text':'foreign','student_read':False})]
+        try:
+            with s.db() as c:
+                for ident,owner,kind,data in fixtures:
+                    s.studio_save(c,kind,owner,data,ident)
+            ids=[r[0] for r in fixtures]
+            member=self.member()
+            self.assertEqual(self.post(member,path,{'action':'read','note_id':'read-note-a','ids':ids}).status_code,200)
+            self.assertEqual(self.post(self.member('student_b'),path,{'action':'read','note_id':'read-note-a','ids':ids}).status_code,404)
+            with s.db() as c:
+                actual={row['id']:row.get('student_read') for row in s.studio_read(c,'note_question') if row['id'] in ids}
+            self.assertEqual(actual,{'read-reply-a':True,'read-reply-b':False,'read-own':False,'read-foreign':False})
+        finally:
+            with s.db() as c:
+                c.executemany('DELETE FROM studio_items WHERE id=?',[(row[0],) for row in fixtures])
 
     def test_scrap_sources_keep_snapshots_and_idempotent_member_scope(self):
         import json
@@ -314,7 +355,7 @@ class LaunchReadiness(unittest.TestCase):
 
         def fetch(client):
             statements.clear()
-            with patch.object(studio, 'db', traced):
+            with patch('studio_request_context.db', traced):
                 response = client.get('/api/board')
             self.assertEqual(response.status_code, 200)
             rows = {r['id']: r for r in response.get_json()['posts']}
@@ -349,7 +390,7 @@ class LaunchReadiness(unittest.TestCase):
             guest, _ = fetch(studio.app.test_client())
             self.assertIn(ids[0], guest)
             self.assertTrue(guest[ids[0]]['studio_video'])
-            with patch.object(studio, 'seo_shared_rows', wraps=studio.seo_shared_rows) as read_posts:
+            with patch('studio_search_pages.seo_shared_rows', wraps=studio.seo_shared_rows) as read_posts:
                 for ident in ids[:3]:
                     retired=client.get('/public/student-board/' + ident)
                     self.assertEqual(retired.status_code,302)
@@ -446,7 +487,7 @@ class LaunchReadiness(unittest.TestCase):
         second='https://fcm.googleapis.com/fcm/send/fictional-teacher'
         payload=lambda endpoint: {'endpoint':endpoint,'keys':keys}
         try:
-            with patch.object(s,'push_ready',return_value=True),patch.object(s,'throttled',return_value=False):
+            with patch('studio_push_delivery.push_ready', return_value=True),patch('studio_request_context.throttled', return_value=False):
                 denied=self.post(member,teacher_path,payload(second))
                 self.assertEqual(denied.status_code,403)
                 self.assertEqual(denied.json['code'],'teacher_session_required')
@@ -544,7 +585,7 @@ class LaunchReadiness(unittest.TestCase):
 
         def workspace():
             statements.clear()
-            with patch.object(studio, 'db', traced):
+            with patch('studio_request_context.db', traced):
                 response = member.get('/api/studio/workspace')
             self.assertEqual(response.status_code, 200)
             items = {row['id']: row for row in response.json['items']}
@@ -673,7 +714,7 @@ class LaunchReadiness(unittest.TestCase):
                 decoded[kind] = len(rows)
                 return rows
             url = '/api/studio/materials?id=' + material
-            with patch.object(studio, 'studio_read', counted):
+            with patch('studio_materials.studio_read', counted):
                 response = member.get(url)
             self.assertEqual(response.status_code,200)
             self.assertEqual([r['id'] for r in response.json['student_notes']], ['scoped-edit-v0'])
@@ -709,7 +750,7 @@ class LaunchReadiness(unittest.TestCase):
             with studio.db() as db:
                 db.execute("""INSERT INTO bookings(id,student_id,date,start,end,status)
                               VALUES(?,?,'2026-12-14','14:00','14:25','demo')""", (booking, 'student_a'))
-            with patch.object(studio, 'queue_content_notification') as notify:
+            with patch('studio_notice_visibility.queue_content_notification') as notify:
                 self.assertEqual(self.post(member, path, data).status_code, 403)
                 self.assertEqual(self.post(teacher, path, dict(data, owner='student_b')).status_code, 400)
                 self.assertEqual(self.post(teacher, path, data).status_code, 200)
@@ -1021,7 +1062,7 @@ class LaunchReadiness(unittest.TestCase):
         try:
             self.assertEqual(self.post(client,'/api/admin/pass-expiry',payload).status_code,403)
             self.assertEqual(self.post(self.member(),'/api/admin/pass-expiry',payload).status_code,403)
-            with patch.object(s,'throttled',return_value=False):
+            with patch('studio_request_context.throttled', return_value=False):
                 login=self.post(client,'/api/admin/login',{'password':'local-regression-only-password'})
             self.assertEqual(login.status_code,200)
             self.assertTrue(client.get('/api/student/me').get_json()['teacher'])
@@ -1079,7 +1120,7 @@ class LaunchReadiness(unittest.TestCase):
         s.init_schema(isolated)
         s.init_workspace(isolated)
         s.install_teacher_notice_triggers(isolated)
-        with patch.multiple(s,DB=isolated,PUBLIC=False,STAGING=False,REVIEW_MODE=False), patch.object(s,'real_pass_mode',return_value=True), patch.object(s,'google_calendar_enabled',return_value=False):
+        with patch.multiple('studio_settings',DB=isolated,PUBLIC=False,STAGING=False,REVIEW_MODE=False), patch('studio_checkout_policy.real_pass_mode', return_value=True), patch('studio_calendar_sync.google_calendar_enabled', return_value=False):
             with s.db() as c:
                 for owner in ('race_a','race_b'):
                     c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
@@ -1149,7 +1190,7 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual((notes[0]['lesson_date'],notes[0]['text']),(later,'Edited preparation'))
             email_path='/api/admin/lesson-note-email'
             self.assertEqual(self.post(self.member(owner),email_path,dict(owner=owner,booking=note['booking'])).status_code,403)
-            with patch.object(s,'deliver_email') as delivery:
+            with patch('studio_account_mail.deliver_email') as delivery:
                 self.assertEqual(self.post(self.teacher(),email_path,dict(owner='student_b',booking=note['booking'])).status_code,404)
                 self.assertEqual(self.post(self.teacher(),email_path,dict(owner=owner,booking=note['booking'])).status_code,409)
                 delivery.assert_not_called()
@@ -1158,7 +1199,7 @@ class LaunchReadiness(unittest.TestCase):
                     c.execute('UPDATE students SET email=?,lesson_note_notice=1 WHERE id=?',('student@example.org',owner))
                 try:
                     delivery.return_value=True
-                    with patch.object(s,'MAIL_FROM','studio@example.org'):
+                    with patch('studio_settings.MAIL_FROM', 'studio@example.org'):
                         self.assertEqual(self.post(self.teacher(),email_path,dict(owner=owner,booking=note['booking'])).status_code,200)
                     message=delivery.call_args.args[0]
                     self.assertEqual(str(message['To']),'student@example.org')
@@ -1186,7 +1227,7 @@ class LaunchReadiness(unittest.TestCase):
         fields=dict(phone=phone,consent=True,policy_version=studio.POLICY_VERSION,purpose='signup')
         signup=dict(phone=phone,email=email,name='Regression',english_first_name='Phonefirst',english_last_name='Tester',
                     birth_date='1990-01-01',password='Z7!qT9fL2s',consent='on',policy_version=studio.POLICY_VERSION)
-        with patch.object(studio,'GUEST_TRIAL_ENABLED',True), patch.object(studio,'SIGNUP_PHONE_VERIFICATION_REQUIRED',True), patch.object(studio,'MAIL_READY',True), patch.object(studio,'deliver_email',return_value=True) as mail, patch.object(studio,'send_solapi_sms',return_value=True) as sms:
+        with patch('studio_settings.GUEST_TRIAL_ENABLED', True), patch('studio_settings.SIGNUP_PHONE_VERIFICATION_REQUIRED', True), patch('studio_settings.MAIL_READY', True), patch('studio_account_mail.deliver_email', return_value=True) as mail, patch('studio_sms_delivery.send_solapi_sms', return_value=True) as sms:
             self.assertEqual(self.post(client,'/api/guest-trial/send',fields).status_code,200)
             code=sms.call_args.args[1]
             self.assertEqual(self.post(other,'/api/student/signup-phone-verify',dict(fields,code=code)).status_code,403)
@@ -1211,7 +1252,7 @@ class LaunchReadiness(unittest.TestCase):
         s=self.studio
         isolated=str(Path(self.temp.name)/'duplicate-signup-phone.sqlite3')
         s.init_schema(isolated)
-        with patch.multiple(s,DB=isolated,GUEST_TRIAL_ENABLED=True), patch.object(s,'throttled',return_value=False), patch.object(s,'send_solapi_sms',return_value=True) as sms:
+        with patch.multiple('studio_settings',DB=isolated,GUEST_TRIAL_ENABLED=True), patch('studio_request_context.throttled', return_value=False), patch('studio_sms_delivery.send_solapi_sms', return_value=True) as sms:
             with s.db() as c:
                 for ident,phone in [('member_duplicate','010-0000-9373'),('trialguest_duplicate','+821000009374')]:
                     c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
@@ -1256,7 +1297,7 @@ class LaunchReadiness(unittest.TestCase):
         guest=s.app.test_client()
         self.assertEqual(guest.get('/analytics-client.js').get_data(as_text=True),'')
         self.assertEqual(guest.get('/analytics-frame').status_code,404)
-        with patch.object(s,'PUBLIC',True), patch.object(s,'STAGING',False), patch.object(s,'REVIEW_MODE',False), patch.object(s,'CORE_LAUNCH',False):
+        with patch('studio_settings.PUBLIC', True), patch('studio_settings.STAGING', False), patch('studio_settings.REVIEW_MODE', False), patch('studio_settings.CORE_LAUNCH', False):
             self.assertIn('window.blissfulAnalytics',guest.get('/analytics-client.js').get_data(as_text=True))
             self.assertEqual(guest.get('/analytics-frame').status_code,200)
             self.assertEqual(self.member().get('/analytics-frame').status_code,200)
@@ -1267,7 +1308,7 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(guest.get('/analytics-frame').status_code,404)
             guest.delete_cookie('blissful_analytics_excluded')
             self.assertEqual(guest.get('/analytics-frame').status_code,200)
-            with patch.object(s,'STAGING',True):
+            with patch('studio_settings.STAGING', True):
                 # Unauthenticated staging is blocked before dispatch; authenticated
                 # staging still cannot retrieve the analytics implementation.
                 self.assertEqual(guest.get('/analytics-client.js').status_code,401)
@@ -1277,10 +1318,10 @@ class LaunchReadiness(unittest.TestCase):
                 from werkzeug.exceptions import NotFound
                 with s.app.test_request_context('/analytics-frame'), self.assertRaises(NotFound):
                     s.analytics_frame()
-            with patch.object(s,'REVIEW_MODE',True):
+            with patch('studio_settings.REVIEW_MODE', True):
                 self.assertEqual(guest.get('/analytics-client.js').get_data(as_text=True),'')
                 self.assertEqual(guest.get('/analytics-frame').status_code,404)
-            with patch.object(s,'CORE_LAUNCH',True):
+            with patch('studio_settings.CORE_LAUNCH', True):
                 self.assertEqual(guest.get('/analytics-client.js').get_data(as_text=True),'')
                 self.assertEqual(guest.get('/analytics-frame').status_code,404)
         # Login cookie is first-party and remains after logout, including student tests.
@@ -1308,7 +1349,7 @@ class LaunchReadiness(unittest.TestCase):
         background=member.get('/api/student/me')
         self.assertEqual(background.json['student']['id'],'student_a')
         self.assertNotIn('Set-Cookie',background.headers)
-        with patch.object(s,'throttled',return_value=False):
+        with patch('studio_request_context.throttled', return_value=False):
             bad=self.post(member,'/api/admin/login',{'password':'wrong','switch_student':True})
             self.assertEqual(bad.status_code,401)
             with member.session_transaction() as sess:
@@ -1331,7 +1372,7 @@ class LaunchReadiness(unittest.TestCase):
     def test_contact_email_reply_and_member_access(self):
         s=self.studio
         path='/api/studio/contact'
-        with patch.object(s,'throttled',return_value=False), patch.object(s,'send_contact_reply_email',return_value='sent') as send:
+        with patch('studio_request_context.throttled', return_value=False), patch('studio_contact_routes.send_contact_reply_email', return_value='sent') as send:
             guest=s.app.test_client()
             self.assertEqual(self.post(guest,path,{'action':'new','name':'Guest','title':'Missing email','text':'Question'}).status_code,400)
             result=self.post(guest,path,{'action':'new','name':'Guest','email':'guest@example.com','title':'Email enquiry test','text':'Question'})
@@ -1363,7 +1404,7 @@ class LaunchReadiness(unittest.TestCase):
         with s.db() as c:
             c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',(owner,'Remember test',email,'',s.password_hash(password),time.time(),1,s.POLICY_VERSION))
         try:
-            with patch.object(s,'throttled',return_value=False):
+            with patch('studio_request_context.throttled', return_value=False):
                 ordinary=s.app.test_client()
                 self.assertEqual(self.post(ordinary,'/api/student/login',{'email':email,'password':password}).status_code,200)
                 self.assertIsNone(ordinary.get_cookie('session').expires)
@@ -1413,7 +1454,7 @@ class LaunchReadiness(unittest.TestCase):
                 self.assertIn('<section id="'+section+'">',html)
         try:
             a,b,cookie_only=(s.app.test_client() for _ in range(3))
-            with patch.object(s,'throttled',return_value=False):
+            with patch('studio_request_context.throttled', return_value=False):
                 credentials={'email':email,'password':password,'remember_login':True}
                 self.assertEqual(self.post(a,'/api/student/login',credentials).status_code,200)
                 verify_member(a)
@@ -1444,7 +1485,7 @@ class LaunchReadiness(unittest.TestCase):
             c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',(owner,'Snapshot test',email,'',s.password_hash(password),time.time(),1,s.POLICY_VERSION))
         try:
             client=s.app.test_client()
-            with patch.object(s,'throttled',return_value=False), patch.object(s,'student',return_value=None):
+            with patch('studio_request_context.throttled', return_value=False), patch('studio_request_context.student', return_value=None):
                 response=self.post(client,'/api/student/login',{'email':email,'password':password,'remember_login':True})
                 self.assertEqual(response.status_code,503)
             with client.session_transaction() as sess:
@@ -1721,7 +1762,7 @@ class LaunchReadiness(unittest.TestCase):
 
     def test_board_routes_hide_home_calendar_before_javascript(self):
         client=self.studio.app.test_client()
-        with patch.object(self.studio,'seo_enabled',return_value=True), patch.object(self.studio,'seo_shared_rows',return_value=[]):
+        with patch('studio_search_pages.seo_enabled', return_value=True), patch('studio_search_pages.seo_shared_rows', return_value=[]):
             retired=client.get('/public/student-board')
             self.assertEqual(retired.status_code,302)
             self.assertEqual(retired.headers['Location'],'/?page=seven-days-beatitudes')
@@ -1825,7 +1866,7 @@ class LaunchReadiness(unittest.TestCase):
         import io
         from PIL import Image
         client=self.studio.app.test_client()
-        with patch.multiple(self.studio,REVIEW_MODE=True,STAGING=True,REVIEW_ENABLED=False):
+        with patch.multiple('studio_settings',REVIEW_MODE=True,STAGING=True,REVIEW_ENABLED=False):
             root=client.get('/')
             self.assertEqual(root.status_code,200)
             self.assertIn('<title>'+self.studio.SEO_TITLE+'</title>',root.get_data(as_text=True))
@@ -1858,7 +1899,7 @@ class LaunchReadiness(unittest.TestCase):
                 self.assertEqual(client.get(url,follow_redirects=True).status_code,200)
             for path in ('/studio?preview=1','/studio?page=login','/api/config','/service-worker.js','/manifest.webmanifest','/static/index.html','/blissful-studio-icon-invalid.png'):
                 self.assertEqual(client.get(path).status_code,401,path)
-        with patch.multiple(self.studio,REVIEW_MODE=False,STAGING=True):
+        with patch.multiple('studio_settings',REVIEW_MODE=False,STAGING=True):
             self.assertEqual(client.get('/studio').status_code,401)
             self.assertEqual(client.get('/home-screen').status_code,401)
             self.assertEqual(client.get('/blissful-studio-icon-192.png').status_code,401)
@@ -1876,7 +1917,7 @@ class LaunchReadiness(unittest.TestCase):
         s=self.studio
         client=s.app.test_client()
         for staging,review in ((False,False),(True,True)):
-            with patch.multiple(s,STAGING=staging,REVIEW_MODE=review,REVIEW_ENABLED=False):
+            with patch.multiple('studio_settings',STAGING=staging,REVIEW_MODE=review,REVIEW_ENABLED=False):
                 root=client.get('/')
                 self.assertEqual(root.status_code,200)
                 self.assertIn('<link rel="icon" type="image/png" sizes="192x192" href="/blissful-bookmark-icon.png">',root.get_data(as_text=True)[:2048])
@@ -1887,7 +1928,7 @@ class LaunchReadiness(unittest.TestCase):
                     with Image.open(io.BytesIO(response.data)) as icon:
                         self.assertEqual(icon.width,icon.height)
                         self.assertGreaterEqual(icon.width,48)
-        with patch.multiple(s,STAGING=False,REVIEW_MODE=False):
+        with patch.multiple('studio_settings',STAGING=False,REVIEW_MODE=False):
             browser=client.get('/blissful-bookmark-icon.png')
             shortcut=client.get('/blissful-studio-icon-192.png')
             self.assertNotEqual(browser.data,shortcut.data)
@@ -1905,7 +1946,7 @@ class LaunchReadiness(unittest.TestCase):
             self.assertNotIn('href="/blissful-bookmark-icon.png"',launcher[:2048])
             manifest=client.get('/blissful-studio.webmanifest').json
             self.assertTrue(all(i['src'].startswith('/blissful-studio-icon-') for i in manifest['icons']))
-        with patch.multiple(s,STAGING=True,REVIEW_MODE=False):
+        with patch.multiple('studio_settings',STAGING=True,REVIEW_MODE=False):
             self.assertEqual(client.get('/blissful-bookmark-icon.png').status_code,401)
             response=client.get('/blissful-studio-icon-192.png')
             self.assertEqual(response.status_code,401)
@@ -1914,7 +1955,7 @@ class LaunchReadiness(unittest.TestCase):
     def test_bilingual_search_site_name(self):
         s=self.studio
         name='블리스풀 영어 스튜디오 Blissful English Studio'
-        with patch.object(s,'seo_enabled',return_value=True):
+        with patch('studio_search_pages.seo_enabled', return_value=True):
             page=s.seo_apply_head('<html><head><title>Old</title></head><body></body></html>',s.SEO_TITLE,s.SEO_DESCRIPTION,'/',kind='home')
         self.assertIn('<meta property="og:site_name" content="'+name+'">',page)
         self.assertIn('"@type":"WebSite","@id":"'+s.seo_origin()+'/#website","name":"'+name+'"',page)
@@ -1930,7 +1971,7 @@ class LaunchReadiness(unittest.TestCase):
             page=client.get(path).get_data(as_text=True)
             self.assertIn('<meta name="description" content="'+expected+'">',page)
             self.assertIn('<meta property="og:description" content="'+expected+'">',page)
-        with patch.object(self.studio,'seo_enabled',return_value=True):
+        with patch('studio_search_pages.seo_enabled', return_value=True):
             response=client.get('/public/about')
             self.assertEqual(response.status_code,200)
             about=response.get_data(as_text=True)
@@ -1939,7 +1980,7 @@ class LaunchReadiness(unittest.TestCase):
             self.assertIn('TESOL Certificate</span>',about)
             self.assertIn('"@type":"Person"',about)
             self.assertIn('"hasCredential"',about)
-        with patch.multiple(self.studio,REVIEW_MODE=True,STAGING=True,REVIEW_ENABLED=False):
+        with patch.multiple('studio_settings',REVIEW_MODE=True,STAGING=True,REVIEW_ENABLED=False):
             for path in ('/','/home-screen'):
                 response=client.get(path)
                 self.assertEqual(response.status_code,200)
@@ -1953,7 +1994,7 @@ class LaunchReadiness(unittest.TestCase):
         student=self.member()
         teacher=self.teacher()
         payload={'duration':25,'quantity':4,'method':'bank','order_before_transfer':True,'bank_test_pass':True,'depositor':'Test one won','policy_version':s.POLICY_VERSION,'accept':True}
-        with patch.multiple(s,PUBLIC=True,STAGING=False,REVIEW_MODE=False,BANK_ENABLED=True,BANK_ACCOUNT={'bank':'Test','account':'000','holder':'Test'}), patch.dict(os.environ,{'BANKAPI_AUTO_ENABLED':'1','BANKAPI_RELAY_TOKEN':'a'*64}):
+        with patch.multiple('studio_settings',PUBLIC=True,STAGING=False,REVIEW_MODE=False,BANK_ENABLED=True,BANK_ACCOUNT={'bank':'Test','account':'000','holder':'Test'}), patch.dict(os.environ,{'BANKAPI_AUTO_ENABLED':'1','BANKAPI_RELAY_TOKEN':'a'*64}):
             self.assertEqual(self.bank_relay().status_code,200)
             self.assertFalse(student.get('/api/student/passes').json['bank_test_allowed'])
             self.assertEqual(self.post(student,'/api/passes/purchase',payload).status_code,403)
@@ -1982,7 +2023,7 @@ class LaunchReadiness(unittest.TestCase):
                     self.assertIsNone(c.execute('SELECT 1 FROM bank_cash_receipts WHERE order_id=?',(ident,)).fetchone())
                 # Existing real test payment can explicitly request a receipt, never twice.
                 receipt={'id':ident,'cash_receipt_type':'personal','cash_receipt_identifier':'01012345678'}
-                with patch.object(s,'cash_receipts_enabled',return_value=True), patch.object(s,'process_cash_receipt_queue'):
+                with patch('studio_checkout_policy.cash_receipts_enabled', return_value=True), patch('studio_checkout_policy.process_cash_receipt_queue'):
                     self.assertEqual(self.post(other,'/api/student/test-cash-receipt',receipt).status_code,403)
                     self.assertEqual(self.post(student,'/api/student/test-cash-receipt',{**receipt,'id':''}).status_code,400)
                     result=self.post(student,'/api/student/test-cash-receipt',receipt)
@@ -2015,7 +2056,7 @@ class LaunchReadiness(unittest.TestCase):
         member=self.member()
         payload={'duration':25,'quantity':4,'method':'bank','order_before_transfer':True,'depositor':'Repeat purchase test','policy_version':s.POLICY_VERSION,'accept':True}
         ids=[]
-        with patch.multiple(s,PUBLIC=True,STAGING=False,REVIEW_MODE=False,BANK_ENABLED=True,BANK_ACCOUNT={'bank':'Test','account':'000','holder':'Test'}), patch.dict(os.environ,{'BANKAPI_AUTO_ENABLED':'1','BANKAPI_RELAY_TOKEN':'a'*64}):
+        with patch.multiple('studio_settings',PUBLIC=True,STAGING=False,REVIEW_MODE=False,BANK_ENABLED=True,BANK_ACCOUNT={'bank':'Test','account':'000','holder':'Test'}), patch.dict(os.environ,{'BANKAPI_AUTO_ENABLED':'1','BANKAPI_RELAY_TOKEN':'a'*64}):
             self.assertEqual(self.bank_relay().status_code,200)
             try:
                 first=self.post(member,'/api/passes/purchase',payload)
@@ -2054,7 +2095,7 @@ class LaunchReadiness(unittest.TestCase):
         member=self.member()
         payload={'duration':25,'quantity':4,'method':'bank','order_before_transfer':True,'depositor':'Separated card reorder test','policy_version':s.POLICY_VERSION,'accept':True}
         ids=[]
-        with patch.multiple(s,PUBLIC=True,STAGING=False,REVIEW_MODE=False,BANK_ENABLED=True,BANK_ACCOUNT={'bank':'Test','account':'000','holder':'Test'}), patch.dict(os.environ,{'BANKAPI_AUTO_ENABLED':'1','BANKAPI_RELAY_TOKEN':'a'*64}):
+        with patch.multiple('studio_settings',PUBLIC=True,STAGING=False,REVIEW_MODE=False,BANK_ENABLED=True,BANK_ACCOUNT={'bank':'Test','account':'000','holder':'Test'}), patch.dict(os.environ,{'BANKAPI_AUTO_ENABLED':'1','BANKAPI_RELAY_TOKEN':'a'*64}):
             self.assertEqual(self.bank_relay().status_code,200)
             try:
                 first=self.post(member,'/api/passes/purchase',payload)
@@ -2093,7 +2134,7 @@ class LaunchReadiness(unittest.TestCase):
         payload={'quantity':4,'method':'bank','order_before_transfer':True,
                  'bank_test_pass':True,'policy_version':s.POLICY_VERSION,'accept':True}
         ids=[]
-        with patch.multiple(s,PUBLIC=True,STAGING=False,REVIEW_MODE=False,BANK_ENABLED=True,BANK_ACCOUNT={'bank':'Test','account':'000','holder':'Test'}), patch.dict(os.environ,{'BANKAPI_AUTO_ENABLED':'1','BANKAPI_RELAY_TOKEN':'a'*64}):
+        with patch.multiple('studio_settings',PUBLIC=True,STAGING=False,REVIEW_MODE=False,BANK_ENABLED=True,BANK_ACCOUNT={'bank':'Test','account':'000','holder':'Test'}), patch.dict(os.environ,{'BANKAPI_AUTO_ENABLED':'1','BANKAPI_RELAY_TOKEN':'a'*64}):
             self.assertEqual(self.bank_relay().status_code,200)
             for duration in (50,100):
                 self.assertEqual(self.post(member,purchase,{**payload,'duration':duration,'depositor':'Test extra '+str(duration)}).status_code,403)
@@ -2133,7 +2174,7 @@ class LaunchReadiness(unittest.TestCase):
         teacher=self.teacher()
         payload={'duration':25,'quantity':4,'method':'bank','order_before_transfer':True,'depositor':'Test depositor','policy_version':s.POLICY_VERSION,'accept':True}
         self.assertEqual(self.post(student,'/api/passes/purchase',payload).status_code,503)
-        with patch.multiple(s,PUBLIC=True,STAGING=False,REVIEW_MODE=False,BANK_ENABLED=True,BANK_ACCOUNT={'bank':'Test Bank','account':'000-000','holder':'Test'}), patch.dict(os.environ,{'BANKAPI_AUTO_ENABLED':'1','BANKAPI_RELAY_TOKEN':'a'*64}):
+        with patch.multiple('studio_settings',PUBLIC=True,STAGING=False,REVIEW_MODE=False,BANK_ENABLED=True,BANK_ACCOUNT={'bank':'Test Bank','account':'000-000','holder':'Test'}), patch.dict(os.environ,{'BANKAPI_AUTO_ENABLED':'1','BANKAPI_RELAY_TOKEN':'a'*64}):
             self.assertEqual(self.post(student,'/api/passes/purchase',payload).status_code,503)
             self.assertEqual(self.bank_relay().status_code,200)
             order=self.post(student,'/api/passes/purchase',payload)
@@ -2227,7 +2268,7 @@ class LaunchReadiness(unittest.TestCase):
             member=self.member(owner)
             teacher=self.teacher()
             self.assertEqual(member.get(path).json['messages'],[])
-            with patch.object(s,'throttled',return_value=False):
+            with patch('studio_request_context.throttled', return_value=False):
                 self.assertEqual(self.post(s.app.test_client(),path,{'action':'send','text':'Not signed in'}).status_code,403)
                 sent=self.post(member,path,{'action':'send','text':'Hello teacher','owner':'student_b'})
                 self.assertEqual(sent.status_code,200)
@@ -2351,7 +2392,7 @@ class LaunchReadiness(unittest.TestCase):
                 self.assertEqual(evidence['state'],'passed')
                 stamp=evidence['checked_at']
                 self.assertIsNone(c.execute("SELECT name FROM sqlite_master WHERE name='restore_drill_probe'").fetchone())
-            with patch.object(s,'isolated_restore_drill',side_effect=AssertionError('Do not repeat successful weekly drill')):
+            with patch('studio_database_backups.isolated_restore_drill', side_effect=AssertionError('Do not repeat successful weekly drill')):
                 s.verify_weekly_restore(path)
             with s.db() as c:
                 self.assertEqual(c.execute('SELECT checked_at FROM backup_restore_evidence WHERE name=?',(name,)).fetchone()[0],stamp)
@@ -2374,9 +2415,10 @@ class LaunchReadiness(unittest.TestCase):
         client=s.app.test_client()
         route='/api/admin/database/automatic'
         folder=Path(self.temp.name)/'scheduler-regression-backups'
-        with patch.multiple(s,BACKUP_KEY=key,STAGING=False,REVIEW_MODE=False), \
-                patch.object(s,'now',return_value=date), \
-                patch.object(s,'backup_directory',side_effect=lambda **kw: folder):
+        with patch.multiple('studio_database_backups', BACKUP_KEY=key), \
+                patch.multiple('studio_settings', STAGING=False, REVIEW_MODE=False), \
+                patch('studio_request_context.now', return_value=date), \
+                patch('studio_database_backups.backup_directory', side_effect=lambda **kw: folder):
             self.assertEqual(client.get(route).status_code,403)
             self.assertEqual(self.member().get(route).status_code,403)
             response=client.get(route,headers=headers)
@@ -2392,7 +2434,7 @@ class LaunchReadiness(unittest.TestCase):
                 self.assertEqual(client.get(route,headers=headers).json['state'],'pending')
                 s.record_restore_evidence(weekly.name,'passed')
                 before=daily.stat().st_mtime_ns,weekly.stat().st_mtime_ns
-                with patch.object(s,'run_daily_backup') as create:
+                with patch('studio_database_backups.run_daily_backup') as create:
                     self.assertEqual(client.get(route,headers=headers).json['state'],'ready')
                     create.assert_not_called()
                 self.assertEqual(before,(daily.stat().st_mtime_ns,weekly.stat().st_mtime_ns))
@@ -2427,7 +2469,7 @@ class LaunchReadiness(unittest.TestCase):
         client=s.app.test_client()
         self.assertEqual(client.get('/healthz').status_code,200)
         missing=Path(self.temp.name)/'missing-health.sqlite3'
-        with patch.object(s,'DB',str(missing)):
+        with patch('studio_settings.DB', str(missing)):
             self.assertEqual(client.get('/healthz').status_code,503)
             self.assertFalse(missing.exists())
 
@@ -2441,7 +2483,7 @@ class LaunchReadiness(unittest.TestCase):
             c.execute("DELETE FROM tts_usage WHERE day LIKE '2026-12-%'")
             c.execute("DELETE FROM reader_document_usage")
         try:
-            with patch.object(s,'now',return_value=datetime(2026,12,15,12,tzinfo=s.KST)):
+            with patch('studio_request_context.now', return_value=datetime(2026,12,15,12,tzinfo=s.KST)):
                 s.tts_reserve(owner,s.TTS_DAILY_STUDENT+1)
                 for _ in range(s.READER_DAILY_DOCUMENTS+1):
                     self.assertTrue(s.reserve_reader_document(owner))
@@ -2451,7 +2493,7 @@ class LaunchReadiness(unittest.TestCase):
                 self.assertEqual(usage['voice_remaining'],s.TTS_MONTHLY_TOTAL-s.TTS_DAILY_STUDENT-1)
                 with self.assertRaises(ValueError):
                     s.tts_reserve(owner,s.TTS_MONTHLY_TOTAL)
-            with patch.object(s,'now',return_value=datetime(2027,2,1,12,tzinfo=s.KST)):
+            with patch('studio_request_context.now', return_value=datetime(2027,2,1,12,tzinfo=s.KST)):
                 with self.assertRaises(ValueError):
                     s.tts_reserve(owner,s.TTS_DAILY_STUDENT+1)
                 for _ in range(s.READER_DAILY_DOCUMENTS):
@@ -2467,32 +2509,33 @@ class LaunchReadiness(unittest.TestCase):
         s=self.studio
         client=self.member('student_a')
         route='/api/studio/pronunciation'
-        with patch.multiple(s,CORE_LAUNCH=True,SPEECH_READY=True,SPEECH_REGION='koreacentral',PRONUNCIATION_PUBLIC_APPROVED=False), patch.object(s,'urlopen') as external:
+        with patch.multiple('studio_settings', CORE_LAUNCH=True), \
+                patch.multiple('studio_speech_service', SPEECH_READY=True, SPEECH_REGION='koreacentral', PRONUNCIATION_PUBLIC_APPROVED=False), patch('studio_pronunciation_routes.urlopen') as external:
             self.assertFalse(client.get(route).json['enabled'])
             self.assertEqual(self.post(client,route,{'consent':True}).status_code,503)
-            with patch.object(s,'PRONUNCIATION_PUBLIC_APPROVED',True):
+            with patch('studio_speech_service.PRONUNCIATION_PUBLIC_APPROVED', True):
                 self.assertTrue(client.get(route).json['enabled'])
                 self.assertEqual(client.get(route).json['processing_location'],'대한민국 (koreacentral)')
                 self.assertEqual(self.post(client,route,{'consent':False}).status_code,403)
                 self.assertEqual(s.app.test_client().get(route).status_code,403)
-                with patch.object(s,'SPEECH_REGION','unknown-region'):
+                with patch('studio_speech_service.SPEECH_REGION', 'unknown-region'):
                     self.assertFalse(client.get(route).json['enabled'])
             external.assert_not_called()
 
     def test_public_tts_requires_commercial_approval_and_known_region(self):
         s=self.studio
-        with patch.multiple(s,PUBLIC=True,SPEECH_REGION='koreacentral',TTS_PUBLIC_APPROVED=False):
+        with patch.multiple('studio_settings', PUBLIC=True), \
+                patch.multiple('studio_speech_service', SPEECH_REGION='koreacentral', TTS_PUBLIC_APPROVED=False):
             self.assertFalse(s.tts_public_allowed())
-            with patch.object(s,'TTS_PUBLIC_APPROVED',True):
+            with patch('studio_speech_service.TTS_PUBLIC_APPROVED', True):
                 self.assertTrue(s.tts_public_allowed())
-                with patch.object(s,'SPEECH_REGION','unknown-region'):
+                with patch('studio_speech_service.SPEECH_REGION', 'unknown-region'):
                     self.assertFalse(s.tts_public_allowed())
 
     def test_core_launch_calendar_cannot_contact_external_provider(self):
         s=self.studio
-        with patch.multiple(s,CORE_LAUNCH=True,STAGING=False,REVIEW_MODE=False,DEMO=False,
-                            GOOGLE_CALENDAR_ID='test',GOOGLE_CLIENT_ID='test',
-                            GOOGLE_CLIENT_SECRET='test',GOOGLE_REFRESH_TOKEN='test'), patch.object(s,'google_access_token') as token:
+        with patch.multiple('studio_settings', CORE_LAUNCH=True, STAGING=False, REVIEW_MODE=False, DEMO=False), \
+                patch.multiple('studio_calendar_sync', GOOGLE_CALENDAR_ID='test', GOOGLE_CLIENT_ID='test', GOOGLE_CLIENT_SECRET='test', GOOGLE_REFRESH_TOKEN='test'), patch('studio_calendar_sync.google_access_token') as token:
             self.assertFalse(s.google_calendar_enabled())
             self.assertEqual(s.sync_google_calendar(),{'enabled':False,'synced':0})
             token.assert_not_called()
@@ -2502,7 +2545,7 @@ class LaunchReadiness(unittest.TestCase):
         owners=('student_a','student_b')
         data={'english_first_name':'Karen','english_last_name':'Park'}
         try:
-            with patch.object(s,'throttled',return_value=False):
+            with patch('studio_request_context.throttled', return_value=False):
                 first=self.post(self.member(owners[0]),'/api/student/english-name',data)
                 self.assertEqual(first.status_code,200,first.json)
                 self.assertEqual(first.json['student']['public_id'],'Karen P')
@@ -2539,7 +2582,7 @@ class LaunchReadiness(unittest.TestCase):
                ('policy_version','old-version','policy_version',409),('name','','name',400),
                ('phone','invalid','phone',400),('birth_date','2099-01-01','birth_date',400),
                ('english_first_name','123','english_first_name',400),('english_last_name','','english_last_name',400),('password','weak','password',400)]
-        with patch.object(s,'throttled',return_value=False):
+        with patch('studio_request_context.throttled', return_value=False):
             for key,value,field,status in cases:
                 with self.subTest(field=field):
                     response=self.post(client,'/api/student/register',dict(reg,**{key:value}))
@@ -2561,9 +2604,9 @@ class LaunchReadiness(unittest.TestCase):
         def fake_send(phone,code):
             codes.append(code)
             return True
-        with patch.multiple(s,DB=isolated,PUBLIC=True,STAGING=False,REVIEW_MODE=False,
+        with patch.multiple('studio_settings',DB=isolated,PUBLIC=True,STAGING=False,REVIEW_MODE=False,
                             GUEST_TRIAL_NO_SMS_ENABLED=False,GUEST_TRIAL_ENABLED=True,
-                            SIGNUP_PHONE_VERIFICATION_REQUIRED=True), patch.object(s,'throttled',return_value=False), patch.object(s,'send_solapi_sms',side_effect=fake_send):
+                            SIGNUP_PHONE_VERIFICATION_REQUIRED=True), patch('studio_request_context.throttled', return_value=False), patch('studio_sms_delivery.send_solapi_sms', side_effect=fake_send):
             guest=s.app.test_client()
             config=guest.get('/api/config').json
             self.assertTrue(config['signupPhoneVerificationRequired'])
@@ -2596,7 +2639,7 @@ class LaunchReadiness(unittest.TestCase):
         s=self.studio
         isolated=str(Path(self.temp.name)/'guest-no-sms.sqlite3')
         s.init_schema(isolated)
-        with patch.multiple(s,DB=isolated,PUBLIC=True,STAGING=False,REVIEW_MODE=False,GUEST_TRIAL_NO_SMS_ENABLED=True,GUEST_TRIAL_ENABLED=False,BANK_ENABLED=True,BANK_ACCOUNT={'bank':'Test','account':'000','holder':'Test'}), patch.object(s,'throttled',return_value=False), patch.dict(os.environ,{'BANKAPI_AUTO_ENABLED':'1','BANKAPI_RELAY_TOKEN':'a'*64}):
+        with patch.multiple('studio_settings',DB=isolated,PUBLIC=True,STAGING=False,REVIEW_MODE=False,GUEST_TRIAL_NO_SMS_ENABLED=True,GUEST_TRIAL_ENABLED=False,BANK_ENABLED=True,BANK_ACCOUNT={'bank':'Test','account':'000','holder':'Test'}), patch('studio_request_context.throttled', return_value=False), patch.dict(os.environ,{'BANKAPI_AUTO_ENABLED':'1','BANKAPI_RELAY_TOKEN':'a'*64}):
             self.assertEqual(self.bank_relay().status_code,200)
             guest=s.app.test_client()
             data={'name':'Guest Test','email':'guest@example.com','phone':'01000000003','focus':'발음 연습','consent':True,'policy_version':s.POLICY_VERSION}
@@ -2640,7 +2683,7 @@ class LaunchReadiness(unittest.TestCase):
         s.init_schema(isolated)
         s.init_workspace(isolated)
         s.install_teacher_notice_triggers(isolated)
-        with patch.multiple(s,DB=isolated,MAIL_READY=True,BASE_URL='https://studio.example.com',PUBLIC=True,STAGING=False,REVIEW_MODE=False,SIGNUP_PHONE_VERIFICATION_REQUIRED=False), patch.object(s,'deliver_email',return_value=True) as mail, patch.object(s,'throttled',return_value=False):
+        with patch.multiple('studio_settings',DB=isolated,MAIL_READY=True,BASE_URL='https://studio.example.com',PUBLIC=True,STAGING=False,REVIEW_MODE=False,SIGNUP_PHONE_VERIFICATION_REQUIRED=False), patch('studio_account_mail.deliver_email', return_value=True) as mail, patch('studio_request_context.throttled', return_value=False):
             teacher=self.teacher()
             client=s.app.test_client()
             email='invited@example.com'
@@ -2692,9 +2735,9 @@ class LaunchReadiness(unittest.TestCase):
         s=self.studio
         isolated=str(Path(self.temp.name)/'signup-flow.sqlite3')
         s.init_schema(isolated)
-        with patch.multiple(s,DB=isolated,MAIL_READY=True,CORE_LAUNCH=True,
+        with patch.multiple('studio_settings',DB=isolated,MAIL_READY=True,CORE_LAUNCH=True,
                             SIGNUP_PHONE_VERIFICATION_REQUIRED=False,PUBLIC=True,STAGING=False,REVIEW_MODE=False,
-                            BANK_ENABLED=True,BANK_ACCOUNT={'bank':'Test Bank','account':'000-000','holder':'Test'}), patch.object(s,'deliver_email',return_value=True) as mail, patch.object(s,'ATTEMPTS',s.defaultdict(s.deque)), patch.dict(os.environ,{'BANKAPI_AUTO_ENABLED':'1','BANKAPI_RELAY_TOKEN':'a'*64}):
+                            BANK_ENABLED=True,BANK_ACCOUNT={'bank':'Test Bank','account':'000-000','holder':'Test'}), patch('studio_account_mail.deliver_email', return_value=True) as mail, patch('studio_settings.ATTEMPTS', s.defaultdict(s.deque)), patch.dict(os.environ,{'BANKAPI_AUTO_ENABLED':'1','BANKAPI_RELAY_TOKEN':'a'*64}):
             self.assertEqual(self.bank_relay().status_code,200)
             client=s.app.test_client()
             teacher=self.teacher()
@@ -2771,7 +2814,7 @@ class LaunchReadiness(unittest.TestCase):
         isolated=str(Path(self.temp.name)/'material-paging.sqlite3')
         s.init_schema(isolated)
         s.init_workspace(isolated)
-        with patch.object(s,'DB',isolated):
+        with patch('studio_settings.DB', isolated):
             with s.db() as c:
                 for owner in ('student_a','student_b'):
                     c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',(owner,owner,owner+'@example.invalid','','unused',time.time(),1,s.POLICY_VERSION))
@@ -2816,12 +2859,12 @@ class LaunchReadiness(unittest.TestCase):
         s.init_schema(isolated)
         email='signup-rollback@example.invalid'
         reg={'name':'Rollback test','email':email,'phone':'01000000003','password':'Local-regression7!','birth_date':'1990-01-01','english_first_name':'Karen','english_last_name':'Park','consent':'on','policy_version':s.POLICY_VERSION}
-        with patch.multiple(s,DB=isolated,MAIL_READY=True,PUBLIC=True,STAGING=False,REVIEW_MODE=False,SIGNUP_PHONE_VERIFICATION_REQUIRED=False), patch.object(s,'deliver_email',return_value=True) as mail, patch.object(s,'throttled',return_value=False):
+        with patch.multiple('studio_settings',DB=isolated,MAIL_READY=True,PUBLIC=True,STAGING=False,REVIEW_MODE=False,SIGNUP_PHONE_VERIFICATION_REQUIRED=False), patch('studio_account_mail.deliver_email', return_value=True) as mail, patch('studio_request_context.throttled', return_value=False):
             client=s.app.test_client()
             self.assertEqual(self.post(client,'/api/student/signup-email',{'email':email}).status_code,200)
             code=re.search(r'이메일 인증번호: ([0-9]{6})',mail.call_args.args[0].get_content()).group(1)
             self.assertEqual(self.post(client,'/api/student/signup-verify',{'email':email,'code':code}).status_code,200)
-            with patch.object(s,'student',return_value=None):
+            with patch('studio_request_context.student', return_value=None):
                 self.assertEqual(self.post(client,'/api/student/register',reg).status_code,503)
             with s.db() as c:
                 self.assertIsNone(c.execute('SELECT id FROM students WHERE email=?',(email,)).fetchone())
@@ -2834,7 +2877,7 @@ class LaunchReadiness(unittest.TestCase):
         s=self.studio
         isolated=str(Path(self.temp.name)/'signup-email-change.sqlite3')
         s.init_schema(isolated)
-        with patch.multiple(s,DB=isolated,MAIL_READY=True,PUBLIC=True,STAGING=False,REVIEW_MODE=False,SIGNUP_PHONE_VERIFICATION_REQUIRED=False), patch.object(s,'deliver_email',return_value=True) as mail, patch.object(s,'ATTEMPTS',s.defaultdict(s.deque)):
+        with patch.multiple('studio_settings',DB=isolated,MAIL_READY=True,PUBLIC=True,STAGING=False,REVIEW_MODE=False,SIGNUP_PHONE_VERIFICATION_REQUIRED=False), patch('studio_account_mail.deliver_email', return_value=True) as mail, patch('studio_settings.ATTEMPTS', s.defaultdict(s.deque)):
             client=s.app.test_client()
             first='old-address@example.invalid'
             second='new-address@example.invalid'
@@ -2910,14 +2953,14 @@ class LaunchReadiness(unittest.TestCase):
     def test_home_calendar_server_current_month(self):
         from datetime import datetime
         s=self.studio
-        with patch.object(s,'now',return_value=datetime(2026,12,14,23,55,tzinfo=s.KST)):
+        with patch('studio_request_context.now', return_value=datetime(2026,12,14,23,55,tzinfo=s.KST)):
             html=s.app.test_client().get('/').get_data(as_text=True)
         self.assertIn('<b id="homeMonth">December 2026</b>',html)
         grid=html.split('id="homeCalendar">',1)[1].split('</div>',1)[0]
         self.assertEqual(grid.count('<button type="button"'),31)
         self.assertIn('class="day today active" disabled aria-label="2026-12-14"',grid)
         self.assertIn('class="day studio-public-holiday" disabled aria-label="2026-12-25"',grid)
-        with patch.object(s,'now',return_value=datetime(2027,1,1,0,1,tzinfo=s.KST)):
+        with patch('studio_request_context.now', return_value=datetime(2027,1,1,0,1,tzinfo=s.KST)):
             html=s.app.test_client().get('/').get_data(as_text=True)
         self.assertIn('<b id="homeMonth">January 2027</b>',html)
 
@@ -2926,7 +2969,7 @@ class LaunchReadiness(unittest.TestCase):
         s=self.studio
         isolated=str(Path(self.temp.name)/'home-calendar-slots.sqlite3')
         s.init_schema(isolated)
-        with patch.object(s,'DB',isolated), patch.object(s,'now',return_value=datetime(2026,12,14,23,55,tzinfo=s.KST)):
+        with patch('studio_settings.DB', isolated), patch('studio_request_context.now', return_value=datetime(2026,12,14,23,55,tzinfo=s.KST)):
             with s.db() as c:
                 c.execute("INSERT INTO bookings(id,date,start,end,status) VALUES(?,?,?,?,?)",('blocked-test','2026-12-15','12:00','13:00','blocked'))
                 c.execute("INSERT INTO bookings(id,date,start,end,status) VALUES(?,?,?,?,?)",('booked-test','2026-12-15','14:00','14:50','paid'))
@@ -2938,6 +2981,61 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(visitor.get('/api/slots?date=2026-12-15&duration=50').json['slots'],response.json['slots'])
             self.assertEqual(visitor.get('/api/slots?date=2026-12-14&duration=50').json['slots'],[])
             self.assertEqual(set(response.json),{'date','slots'})
+
+    def test_schema_order_migration_keeps_existing_rows_and_scans_columns_once(self):
+        s=self.studio
+        isolated=str(Path(self.temp.name)/'domain-schema.sqlite3')
+        s.init_schema(isolated)
+        with s.db(isolated) as c:
+            stamp=time.time()
+            c.execute("INSERT INTO students(id,name,email,password_hash,created) VALUES('schema-owner','Sample','schema@example.invalid','unused',?)", (stamp,))
+            c.execute("INSERT INTO pass_orders(id,student_id,duration,quantity,remaining,amount,status,created,display_number) VALUES('schema-pass','schema-owner',50,4,2,190000,'paid',?,'UNCHANGED')", (stamp,))
+            c.execute("INSERT INTO bookings(id,student_id,date,start,end,duration,status,pass_order) VALUES('schema-booking','schema-owner','2026-12-15','12:00','12:50',50,'paid','schema-pass')")
+            order_before=dict(c.execute("SELECT * FROM pass_orders WHERE id='schema-pass'").fetchone())
+            booking_before=dict(c.execute("SELECT * FROM bookings WHERE id='schema-booking'").fetchone())
+            trace=[]
+            c.set_trace_callback(trace.append)
+            s.schema_orders.pass_orders(c,s.new_order_display_number)
+            c.set_trace_callback(None)
+            for name in ('pass_orders','bookings'):
+                self.assertEqual(sum(f'PRAGMA table_info({name})' in query for query in trace),1)
+        s.init_schema(isolated)
+        with s.db(isolated) as c:
+            self.assertEqual(dict(c.execute("SELECT * FROM pass_orders WHERE id='schema-pass'").fetchone()),order_before)
+            self.assertEqual(dict(c.execute("SELECT * FROM bookings WHERE id='schema-booking'").fetchone()),booking_before)
+            self.assertEqual(c.execute("SELECT COUNT(*) FROM booking_events WHERE booking_id='schema-booking'").fetchone()[0],1)
+
+    def test_certificate_period_and_attendance_keep_member_scope(self):
+        from datetime import datetime
+        s=self.studio
+        isolated=str(Path(self.temp.name)/'domain-certificate.sqlite3')
+        s.init_schema(isolated)
+        current=datetime(2026,12,14,12,tzinfo=s.KST)
+        def stamp(day):
+            return datetime(2026,12,day,tzinfo=s.KST).timestamp()
+        with patch('studio_settings.DB', isolated), patch('studio_request_context.now', return_value=current), patch('studio_request_context.is_live_member_environment', return_value=True):
+            with s.db() as c:
+                for owner in ('cert-owner','cert-other'):
+                    c.execute("INSERT INTO students(id,name,email,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,1,?)",(owner,owner,owner+'@example.invalid','unused',stamp(1),s.POLICY_VERSION))
+                for ident,owner,start,end,amount in [('one','cert-owner',1,5,190000),('two','cert-owner',6,10,190000),('other','cert-other',1,10,190000),('test','cert-owner',1,10,1)]:
+                    c.execute("INSERT INTO pass_orders(id,student_id,duration,quantity,remaining,amount,status,created,validity_start_at,expires_at) VALUES(?,?,50,4,2,?,'paid',?,?,?)",(ident,owner,amount,stamp(start),stamp(start),stamp(end)))
+                    c.execute("INSERT INTO accounting_payments VALUES(?,?,'Card',1)",(ident,stamp(start)))
+                c.execute("INSERT INTO bookings(id,student_id,date,start,end,duration,status,pass_order) VALUES('attended','cert-owner','2026-12-03','12:00','12:50',50,'paid','one')")
+                c.execute("INSERT INTO bookings(id,student_id,date,start,end,duration,status,pass_order) VALUES('absent','cert-owner','2026-12-07','12:00','12:50',50,'no_show','two')")
+            member=self.member('cert-owner')
+            path='/api/student/certificates'
+            self.assertEqual({row['id'] for row in member.get(path).json['orders']},{'one','two'})
+            self.assertEqual(member.get(path+'?order=other').status_code,404)
+            period=path+'?start=2026-12-01&end=2026-12-10&attendance=1'
+            response=member.get(period)
+            self.assertEqual(response.status_code,200,response.json)
+            self.assertIn('no-store',response.headers['Cache-Control'])
+            self.assertEqual((response.json['registered_count'],response.json['attended'],response.json['absent'],response.json['minutes']),(2,1,1,50))
+            self.assertEqual(member.get(path+'?order=one&subject=other&subject_detail=').status_code,400)
+            with s.db() as c:
+                c.execute("UPDATE pass_orders SET expires_at=? WHERE id='one'",(stamp(4),))
+            self.assertEqual(member.get(period).status_code,400)
+
 
 if __name__ == '__main__':
     unittest.main()

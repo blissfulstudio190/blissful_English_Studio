@@ -1,0 +1,59 @@
+from email.message import EmailMessage
+
+from flask import jsonify, request
+
+import studio_account_mail as account_mail
+import studio_notice_visibility as notice_visibility
+import studio_pass_orders as pass_orders
+import studio_request_context as context
+import studio_settings as settings
+from studio_contact import (
+    contact_email_address, contact_items, lookup_contact, new_contact, reply_contact,
+)
+from studio_items import StudioActionError
+from studio_request_context import auth, body, error, review_request
+from studio_web import app
+
+
+def send_contact_reply_email(address,reply_text,member):
+    if not (settings.PUBLIC and not settings.STAGING and not settings.REVIEW_MODE and settings.MAIL_READY and (settings.BANK_ENABLED or (settings.CLIENT.startswith('live_') and settings.SECRET.startswith('live_')))):
+        return 'unavailable'
+    try:
+        address=contact_email_address(address)
+        msg=EmailMessage();msg['From']=settings.MAIL_FROM;msg['To']=address;msg['Subject']='[Blissful English Studio] 고객센터 답변'
+        body_text='안녕하세요, 블리스풀 영어 스튜디오입니다.\n\n문의하신 내용에 대한 답변입니다.\n\n'+reply_text
+        if member: body_text+='\n\n로그인 후 고객센터에서도 답변을 확인하실 수 있습니다.\n'+settings.BASE_URL
+        msg.set_content(body_text+'\n\n감사합니다.\nBlissful English Studio')
+        return 'sent' if account_mail.deliver_email(msg) else 'failed_or_uncertain'
+    except Exception:
+        app.logger.warning('Contact reply delivery failed (details withheld)')
+        return 'failed_or_uncertain'
+
+
+def register_routes(app):
+    @app.route('/api/studio/contact',methods=['GET','POST'])
+    def customer_contact():
+        if review_request(): return error('Unavailable in review mode.',403)
+        if context.throttled('customer-contact'): return error('잠시 후 다시 시도해 주세요.',429)
+        with context.db() as c:
+            teacher=auth()
+            account=context.student(c)
+            account=account if account and not account['guest_trial'] else None
+            owner=account['id'] if account else None
+            try:
+                if request.method=='GET':
+                    names=pass_orders.admin_student_display_names(c) if teacher else {}
+                    return jsonify(items=contact_items(c,teacher,owner,names))
+                x=body()
+                action=x.get('action')
+                if action=='new' and not teacher:
+                    new_contact(c,account,x)
+                    return jsonify(ok=True)
+                if action=='lookup' and not teacher:
+                    return jsonify(items=[lookup_contact(c,x)])
+                if action=='reply' and teacher:
+                    state=reply_contact(c,x,notice_visibility.queue_content_notification,send_contact_reply_email)
+                    return jsonify(ok=True,email_state=state)
+                return error('Invalid request.',403)
+            except StudioActionError as e: return error(str(e),e.status)
+            except (ValueError,TypeError,KeyError): return error('문의 내용을 확인해 주세요.')
