@@ -10,6 +10,11 @@ def study_source_from(marker):
     return source[source.index(marker):]
 
 
+def study_layout_helpers():
+    source=(ROOT/'frontend/js/study-runtime.js').read_text(encoding='utf-8')
+    return source[source.index('const compactStudyMedia='):source.index('// One position manager')]
+
+
 class BrowserDiary(unittest.TestCase):
     def test_reader_speed_labels_do_not_wrap(self):
         import re
@@ -135,6 +140,34 @@ class BrowserDiary(unittest.TestCase):
                     expect(page.locator('.study-dock-toggle')).to_be_visible()
                     page.locator('.reader-dock-settings summary').click()
                     expect(page.locator('.study-dock-toggle')).to_be_visible()
+                    page.close()
+            finally:
+                browser.close()
+
+    def test_landscape_mobile_shared_reading_surfaces(self):
+        import re
+        source=(ROOT/'static/index.html').read_text(encoding='utf-8')
+        styles=''.join((ROOT/path).read_text(encoding='utf-8') for path in re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',source))
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                for width,height in ((740,320),(844,360),(915,412)):
+                    page=browser.new_page(viewport={'width':width,'height':height})
+                    page.set_content(styles+"""<main class="wrap">
+                    <section id="studentMaterialsPage" class="learning-list-collapsed"><div class="student-material-grid"><aside class="student-material-list">List</aside><div id="studentMaterialPreview"><p class="material-reading-text">Readable lesson material.</p></div></div></section>
+                    <section id="adminAllNotesPage" class="learning-list-collapsed"><div class="teacher-split"><aside class="teacher-list-pane">Notes</aside><div id="adminNotePreview"><p class="lesson-note-main">Readable lesson note.</p></div></div></section>
+                    <section id="studentJournalPage"><div class="diary-rich-editor" contenteditable="true">My journal</div></section>
+                    <section id="sevenBeatitudes"><article class="diary-feed-post"><p class="diary-feed-body">Shared journal.</p></article></section>
+                    <section id="dailyBeatitudes"><article class="daily-post"><p class="daily-text">Shared post.</p></article></section>
+                    </main>""")
+                    for selector in ('.student-material-list','.teacher-list-pane'):
+                        expect(page.locator(selector)).to_be_hidden()
+                    for selector in ('.material-reading-text','.lesson-note-main','.diary-rich-editor','.diary-feed-body','.daily-text'):
+                        element=page.locator(selector)
+                        expect(element).to_be_visible()
+                        self.assertGreaterEqual(element.evaluate("e=>parseFloat(getComputedStyle(e).fontSize)"),16,(width,selector))
+                        self.assertTrue(element.evaluate("e=>e.scrollWidth<=e.clientWidth+2"),(width,selector))
+                    self.assertTrue(page.evaluate('document.documentElement.scrollWidth<=innerWidth+1'),width)
                     page.close()
             finally:
                 browser.close()
@@ -284,6 +317,26 @@ class BrowserDiary(unittest.TestCase):
                         expect(page.locator('#readerShadowToggle')).to_be_hidden()
                         self.assertLess(page.locator('.reader-inline-controls').bounding_box()['height'],180)
                         document_tools.locator(':scope > summary').click()
+                    # A landscape phone can be wider than the portrait breakpoint.
+                    document_tools.evaluate("e=>e.open=false")
+                    page.set_viewport_size({'width':844,'height':360})
+                    expect(document_tools).to_be_visible()
+                    expect(document_tools).not_to_have_attribute('open','')
+                    expect(page.locator('#readerVoice')).to_be_hidden()
+                    expect(page.locator('#readerSpeed')).to_be_hidden()
+                    focus=page.get_by_role('button',name='집중 모드',exact=True)
+                    focus.click()
+                    expect(page.locator('#teacherReaderPage')).to_have_class(re.compile('reader-focus-mode'))
+                    expect(document_tools).not_to_have_attribute('open','')
+                    self.assertLess(page.locator('.reader-inline-controls').bounding_box()['height'],80)
+                    self.assertGreater(page.locator('#readerPaper').bounding_box()['height'],180)
+                    expect(page.get_by_role('button',name='집중 모드 종료',exact=True)).to_be_visible()
+                    document_tools.locator('summary').first.click()
+                    expect(toggle).to_be_visible()
+                    page.get_by_role('button',name='집중 모드 종료',exact=True).click()
+                    page.set_viewport_size({'width':width,'height':820})
+                    if width<=760:
+                        document_tools.locator('summary').first.click()
                     before=page.locator('#readerPaper').inner_html()
                     toggle.click()
                     panel=page.locator('#readerShadowPanel')
@@ -531,6 +584,7 @@ class BrowserDiary(unittest.TestCase):
                     page.locator('#readerPages button').first.click()
                     expect(beta).to_be_visible()
                     page.get_by_role('button',name='집중 모드').click()
+                    document_tools.locator(':scope > summary').click()
                     sheet=page.locator('#readerPdfImages [data-page="1"]')
                     fit_width=sheet.bounding_box()['width']
                     page.locator('#readerZoomIn').click()
@@ -783,6 +837,7 @@ class BrowserDiary(unittest.TestCase):
                 renders++;return {page:n,count:2,width:600,height:800,image,revision:'fixture',source:'embedded',words:[{text:'Text',x:.1,y:.14,w:.1,h:.03}],marks:state[n]?.marks||[],notes:state[n]?.notes||[]}}
                 """)
                 page.add_script_tag(content=(ROOT/'frontend/js/study-source.js').read_text())
+                page.add_script_tag(content=study_layout_helpers())
                 page.add_script_tag(content=viewer)
                 page.evaluate("renderPdfStudy({id:'pdf',title:'Practice'},document.querySelector('#material'),new Uint8Array())")
                 sheet=page.locator('.pdf-study-page')
@@ -797,10 +852,10 @@ class BrowserDiary(unittest.TestCase):
                 expect(marker).to_be_visible()
                 self.assertEqual(page.evaluate('({renders,saves})'),{'renders':1,'saves':1})
                 self.assertEqual(marker.evaluate('e=>getComputedStyle(e).backgroundColor'),'rgba(0, 0, 0, 0)')
-                page.get_by_role('button',name='›',exact=True).click()
+                page.get_by_role('button',name='다음 페이지',exact=True).click()
                 expect(page.locator('.pdf-study-toolbar')).to_contain_text('2 / 2')
                 expect(marker).to_have_count(0)
-                page.get_by_role('button',name='‹',exact=True).click()
+                page.get_by_role('button',name='이전 페이지',exact=True).click()
                 expect(marker).to_be_visible()
                 self.assertEqual(page.evaluate('renders'),2)
                 marker.click()
@@ -1007,6 +1062,7 @@ class BrowserDiary(unittest.TestCase):
                     page.add_script_tag(content=transport[transport.index('async function studioJsonRequest('):transport.index('function button(')])
                     page.add_script_tag(content=(ROOT/'frontend/js/study-notices.js').read_text())
                     page.add_script_tag(content=(ROOT/'frontend/js/journal-music.js').read_text())
+                    page.add_script_tag(content=study_layout_helpers())
                     page.add_script_tag(content=(ROOT/'frontend/js/student-diary.js').read_text())
                     nav=page.locator('#sevenBeatitudes .blessing-community-navigation')
                     expect(nav).to_be_hidden()
@@ -1367,6 +1423,7 @@ class BrowserDiary(unittest.TestCase):
                 page.add_script_tag(content=(ROOT/'frontend/js/journal-tools.js').read_text())
                 page.add_script_tag(content=(ROOT/'frontend/js/journal-music.js').read_text())
                 page.add_script_tag(content=(ROOT/'frontend/js/journal-card.js').read_text())
+                page.add_script_tag(content=study_layout_helpers())
                 page.add_script_tag(content=(ROOT/'frontend/js/student-diary.js').read_text())
                 page.get_by_role('button',name='Counting My Blessings',exact=True).click()
                 expect(page.locator('section#studentJournalPage')).to_be_visible()
