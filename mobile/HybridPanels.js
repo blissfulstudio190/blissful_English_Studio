@@ -1,4 +1,4 @@
-import React, {useEffect,useState} from 'react';
+import React, {useState} from 'react';
 import {Modal,Pressable,ScrollView,StyleSheet,Switch,Text,View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import bridge from './bridge.cjs';
@@ -34,24 +34,30 @@ export function SettingPanel({visible,onClose,prefs,busy,onToggle,onOffline,onCl
 function Setting({label,description,value,disabled,onChange}){
  return <View style={styles.setting}><View style={{flex:1,gap:5}}><Text style={styles.label}>{label}</Text><Text style={styles.description}>{description}</Text></View><Switch accessibilityLabel={label} value={value} disabled={disabled} trackColor={{true:accent,false:'#b8b6bf'}} onValueChange={onChange}/></View>
 }
-export function OfflinePanel({vault,onClose,active}){
- const doc=vault?.document;
- const [index,setIndex]=useState(doc?.page||0);
- useEffect(()=>{setIndex(doc?.page||0)},[doc]);
- const change=i=>setIndex(i);
- if(!doc)return null;
- return <Modal visible animationType="slide" onRequestClose={onClose}>
+export function OfflinePanel({vault,onClose,active,onPage,onDelete}){
+ const [selected,setSelected]=useState(null);
+ const item=vault?.items.find(x=>x.document.id===selected),doc=item?.document;
+ const [index,setIndex]=useState(0);
+ const change=i=>{setIndex(i);onPage?.(doc.id,i)};
+ if(!vault)return null;
+ return <Modal visible animationType="slide" onRequestClose={()=>doc?setSelected(null):onClose()}>
   <SafeAreaView style={styles.page}>
-   <View style={styles.header}><Text style={[styles.title,{flex:1}]} numberOfLines={2}>{active?doc.title:'Blissful Studio'}</Text><Pressable style={styles.touch} onPress={onClose}><Text style={styles.link}>닫기</Text></Pressable></View>
-   {active&&<>
-    <Text style={styles.caption}>오프라인 텍스트 · 저장 시점의 사본 · 온라인 기록과 별도</Text>
+   <View style={styles.header}><Text style={[styles.title,{flex:1}]} numberOfLines={2}>{active?(doc?.title||'오프라인 문서함'):'Blissful Studio'}</Text><Pressable style={styles.touch} onPress={()=>doc?setSelected(null):onClose()}><Text style={styles.link}>{doc?'문서함':'닫기'}</Text></Pressable></View>
+   {active&&!doc&&<ScrollView contentContainerStyle={styles.stack}>
+    <Text style={styles.description}>저장한 텍스트 사본 {vault.items.length}/5개 · 온라인 원본과 별도</Text>
+    {vault.items.map(({document:d,expires})=><View key={d.id} style={styles.setting}>
+     <Pressable style={{flex:1,minHeight:44}} onPress={()=>{setIndex(d.page);setSelected(d.id)}}><Text style={styles.label}>{d.title}</Text><Text style={styles.description}>{d.page+1}/{d.pages.length} 구간 · {new Date(expires).toLocaleDateString('ko-KR')}까지</Text></Pressable>
+     <Pressable accessibilityLabel={d.title+' 사본 삭제'} style={styles.touch} onPress={()=>onDelete?.(d.id)}><Text style={styles.link}>삭제</Text></Pressable>
+    </View>)}
+   </ScrollView>}
+   {active&&doc&&<>
+    <Text style={styles.caption}>오프라인 텍스트 · 이 기기의 읽기 위치만 저장됩니다.</Text>
     <View style={styles.controls}>
      <Pressable style={styles.touch} accessibilityState={{disabled:index===0}} disabled={index===0} onPress={()=>change(index-1)}><Text style={[styles.link,index===0&&styles.disabled]}>이전</Text></Pressable>
-     <Text style={styles.label}>{doc.pages[index].label} ({index+1}/{doc.pages.length})</Text>
+     <Text style={[styles.label,{flexShrink:1}]}>{doc.pages[index]?.label} ({index+1}/{doc.pages.length})</Text>
      <Pressable style={styles.touch} disabled={index===doc.pages.length-1} onPress={()=>change(index+1)}><Text style={[styles.link,index===doc.pages.length-1&&styles.disabled]}>다음</Text></Pressable>
     </View>
-    <ScrollView key={index} contentContainerStyle={{padding:20}}><Text selectable style={styles.reading}>{doc.pages[index].text||'표시할 텍스트가 없습니다.'}</Text></ScrollView>
-
+    <ScrollView key={index} contentContainerStyle={{padding:20}}><Text selectable style={styles.reading}>{doc.pages[index]?.text||'표시할 텍스트가 없습니다.'}</Text></ScrollView>
    </>}
   </SafeAreaView>
  </Modal>

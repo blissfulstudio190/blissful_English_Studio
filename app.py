@@ -8,6 +8,7 @@ from studio_board import attach_daily_sources, attach_discussion, comments_for_p
 from studio_accounting_routes import register_accounting_routes
 from studio_notebook import NOTEBOOK_ACTIONS, notebook_items, update_notebook
 from studio_items import StudioActionError, studio_attachment, studio_read, studio_save, studio_text
+from studio_learning_insights import init_learning_insights, register_learning_insights, student_insights, teacher_insights, recent_lesson_note, recent_material_meta
 from studio_lesson_notes import (
     LessonSourceMissing, attach_note_metadata, lesson_question_rows, register_lesson_note_draft_routes,
     save_booked_note, save_historical_note, save_private_note, save_student_note_changes, saved_note,
@@ -3328,6 +3329,7 @@ def init_workspace(database):
     c.execute('CREATE TABLE IF NOT EXISTS studio_items(id TEXT PRIMARY KEY, kind TEXT NOT NULL, owner TEXT NOT NULL, payload TEXT NOT NULL, created REAL NOT NULL)')
     c.execute('CREATE INDEX IF NOT EXISTS studio_items_owner ON studio_items(kind,owner)')
     c.execute('CREATE INDEX IF NOT EXISTS studio_items_owner_created ON studio_items(owner,created DESC)')
+    init_learning_insights(c)
     c.execute('CREATE TABLE IF NOT EXISTS account_invite_attempts(recipient_hash TEXT NOT NULL,created REAL NOT NULL)')
     c.execute('CREATE INDEX IF NOT EXISTS account_invite_attempts_created ON account_invite_attempts(created)')
     c.execute('CREATE TABLE IF NOT EXISTS post_thanks(post_key TEXT NOT NULL,student_id TEXT NOT NULL,PRIMARY KEY(post_key,student_id))')
@@ -5165,7 +5167,7 @@ def admin_student_learning():
         old=c.execute('SELECT completed FROM learning_garden_cycles WHERE owner=?',(owner,)).fetchone()
         g=garden_growth_state((last or {}).get('level','unassessed'),total,old['completed'] if old else 0)
         recordings={} if request.args.get('view')=='garden' else {r['item_id']:dict(reference=r['reference'],duration=r['duration'],created=r['created']) for r in c.execute('SELECT r.item_id,r.reference,r.duration,r.created FROM student_shared_recordings r JOIN studio_items i ON i.id=r.item_id WHERE i.owner=?',(owner,))}
-        response=jsonify(items=items,recordings=recordings,garden=dict(g,points=total,counts=counts));response.headers['Cache-Control']='private, no-store';return response
+        response=jsonify(items=items,recordings=recordings,garden=dict(g,points=total,counts=counts),insights=teacher_insights(c,owner,now()) if request.args.get('view')!='garden' else None);response.headers['Cache-Control']='private, no-store';return response
 
 def contact_email_address(value):
     if not isinstance(value,str): raise ValueError('Invalid email.')
@@ -6092,6 +6094,7 @@ def mistake_review_day(item):
 
 from studio_learning_tasks import learning_tasks, register_learning_task_routes
 register_learning_task_routes(app, db=db, member_id=reader_student_id, body=body, error=error)
+register_learning_insights(app, db=db, member_id=reader_student_id, body=body, error=error, now=lambda:now())
 
 @app.get('/api/learning/overview')
 def learning_overview():
@@ -6104,21 +6107,17 @@ def learning_overview():
         journals=[r['day'] for r in c.execute("SELECT substr(day,1,10) AS day FROM private_diary WHERE owner=? AND day LIKE ? AND TRIM(original)<>''",(owner,month+'-%'))] if 'private_diary' in tables else []
         lessons=list(c.execute("SELECT date,duration FROM bookings WHERE student_id=? AND status IN ('paid','demo') AND date LIKE ? AND (date<? OR (date=? AND end<=?))",(owner,month+'-%',day,day,current.strftime('%H:%M'))))
         activities=list(c.execute("SELECT day,activity,COUNT(*) n FROM learning_garden WHERE owner=? AND day LIKE ? GROUP BY day,activity",(owner,month+'-%')))
-        notes=studio_read(c,'note',owner)
-        attach_note_metadata(c, notes)
-        recent_note=max(notes,key=lambda r:r.get('lesson_date',''),default=None)
-        homework=max((r for r in notes if r.get('hw_today')),key=lambda r:r.get('lesson_date',''),default=None)
-        materials=studio_read(c,'lesson_material',owner)
-        recent_material=max(materials,key=lambda r:r.get('updated',r['created']),default=None)
+        recent_note=recent_lesson_note(c,owner)
+        homework=recent_lesson_note(c,owner,homework=True)
+        recent_material=recent_material_meta(c,owner)
         mistakes=studio_read(c,'mistake',owner)
         vocab=c.execute("SELECT COUNT(*) FROM studio_items WHERE owner=? AND kind='vocab'",(owner,)).fetchone()[0]
-        docs=[r for r in reader_library_list(c,owner) if not r['expires'] or r['expires']>current.timestamp()]
-        latest=max(docs,key=lambda r:r['accessed'],default=None)
+        latest=c.execute("SELECT name,position_page FROM reader_library WHERE owner=? AND (expires IS NULL OR expires>?) ORDER BY accessed DESC LIMIT 1",(owner,current.timestamp())).fetchone()
         days=set(journals)|{r['date'] for r in lessons}|{r['day'] for r in activities}
-        response=jsonify(day=day,month=month,tasks=learning_tasks(c,owner),topic=topics['topic'] if topics else None,journal_done=day in journals,
-            homework={'text':homework['hw_today'],'date':homework.get('lesson_date','')} if homework else None,
+        response=jsonify(day=day,month=month,insights=student_insights(c,owner,current),tasks=learning_tasks(c,owner),topic=topics['topic'] if topics else None,journal_done=day in journals,
+            homework={'text':homework['homework'],'date':homework['date']} if homework else None,
             latest_document={'name':latest['name'],'page':latest['position_page']+1} if latest else None,
-            recent_note={'booking':recent_note.get('booking'),'title':recent_note.get('title','Lesson Note'),'date':recent_note.get('lesson_date','')} if recent_note else None,
+            recent_note={'booking':recent_note.get('booking'),'title':recent_note.get('title','Lesson Note'),'date':recent_note['date']} if recent_note else None,
             recent_material={'id':recent_material['id'],'title':recent_material.get('title','Lesson Material')} if recent_material else None,
             expiring_count=len(reader_library_expiring(c,owner,current.timestamp())),
             vocabulary=vocab,mistakes_due=sum(mistake_review_day(r)<=day for r in mistakes if not r.get('mastered')),

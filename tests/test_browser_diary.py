@@ -363,7 +363,10 @@ class BrowserDiary(unittest.TestCase):
                     expect(page.locator('#readerAnnotations')).to_be_hidden()
                     # PDF original: real image geometry and a stale selection must
                     # not require an extra click, nor lose the intended offset.
-                    page.locator('#readerUpload').set_input_files({'name':'Fixture.pdf','mimeType':'application/pdf','buffer':b'%PDF-synthetic'})
+                    expect(page.locator('#readerUploadOpen')).to_be_enabled()
+                    with page.expect_file_chooser() as chooser:
+                        page.locator('#readerUploadOpen').click()
+                    chooser.value.set_files({'name':'Fixture.pdf','mimeType':'application/pdf','buffer':b'%PDF-synthetic'})
                     beta=page.locator('#readerPdfImages [data-page="1"] .reader-pdf-word').filter(has_text='Beta')
                     expect(beta).to_be_visible()
                     page.evaluate("""()=>{const words=document.querySelectorAll('#readerPdfImages [data-page="1"] .reader-pdf-word'),r=document.createRange();r.setStart(words[0].firstChild,0);r.setEnd(words[2].firstChild,3);getSelection().removeAllRanges();getSelection().addRange(r)}""")
