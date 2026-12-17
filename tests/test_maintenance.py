@@ -2,12 +2,17 @@
 import base64
 import os
 import sqlite3
+import subprocess
+import sys
 import tempfile
 import time
 import unittest
 from contextlib import closing
 from datetime import date
 from pathlib import Path
+from unittest.mock import patch
+
+import restore_db
 
 from backup import create_backup, publish_backup
 from studio_page import compose_studio_page, public_page_shell
@@ -88,6 +93,49 @@ class BackupTests(unittest.TestCase):
             create_backup(self.source, self.dest)
         self.assertEqual(list(self.dest.glob('.backup-*')), [])
         self.assertEqual(list(self.dest.glob('studio-*.sqlite3')), [self.source])
+
+
+class RestoreTests(unittest.TestCase):
+    def test_offline_restore_keeps_private_safety_copy(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            source, target = root / 'original.sqlite3', root / 'restored.sqlite3'
+            with closing(sqlite3.connect(source)) as db:
+                db.executescript("""
+                    CREATE TABLE students(id,email,password_hash);
+                    CREATE TABLE bookings(id,status,date);
+                    CREATE TABLE pass_orders(id,student_id,remaining);
+                    CREATE TABLE board_posts(id,content);
+                    CREATE TABLE studio_items(id,owner,payload);
+                    CREATE TABLE receipts(id,amount);
+                    INSERT INTO receipts VALUES('fixture',120);
+                """)
+            command = [sys.executable, restore_db.__file__, 'restore', str(source), '--database', str(target)]
+            self.assertNotEqual(subprocess.run(command, capture_output=True).returncode, 0)
+            self.assertFalse(target.exists())
+            command += ['--offline', '--confirm', 'RESTORE']
+            subprocess.run(command, check=True, capture_output=True)
+            with closing(sqlite3.connect(target)) as db:
+                db.execute('UPDATE receipts SET amount=240')
+                db.commit()
+            subprocess.run(command, check=True, capture_output=True)
+            safety, = root.glob('restored.sqlite3.before-restore-*.sqlite3')
+            for path, amount in ((target,120), (source,120), (safety,240)):
+                with closing(restore_db.read_only(path)) as db:
+                    self.assertEqual(db.execute('SELECT amount FROM receipts').fetchone(), (amount,))
+            self.assertEqual(safety.stat().st_mode & 0o077, 0)
+            self.assertEqual(target.stat().st_mode & 0o077, 0)
+
+    def test_failed_restore_never_publishes_new_database(self):
+        with tempfile.TemporaryDirectory() as folder, closing(sqlite3.connect(':memory:')) as source:
+            target = Path(folder) / 'restored.sqlite3'
+            def interrupted(source, dest):
+                self.assertFalse(target.exists())
+                dest.execute('CREATE TABLE incomplete(value)')
+                raise sqlite3.OperationalError('interrupted')
+            with patch.object(restore_db, 'copy_db', interrupted), self.assertRaisesRegex(sqlite3.Error, 'interrupted'):
+                restore_db.snapshot(source, target)
+            self.assertEqual(list(Path(folder).iterdir()), [])
 
 
 class NotificationPolicyTests(unittest.TestCase):

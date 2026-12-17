@@ -4,6 +4,8 @@ from contextlib import closing
 from pathlib import Path
 from datetime import datetime, timezone
 
+from backup import new_snapshot_file
+
 REQUIRED={'students':{'id','email','password_hash'},'bookings':{'id','status','date'},'pass_orders':{'id','student_id','remaining'},'board_posts':{'id','content'},'studio_items':{'id','owner','payload'}}
 
 def read_only(path):
@@ -26,12 +28,13 @@ def copy_db(source,dest):
     source.backup(dest,pages=256,sleep=.05,progress=progress)
     validate(dest)
 
-def snapshot(source,path):
-    fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600);os.close(fd)
-    try:
-        with closing(sqlite3.connect(path,timeout=5)) as dest: copy_db(source,dest)
-    except BaseException:
-        path.unlink(missing_ok=True);raise
+def snapshot(source, path):
+    """A failed first restore or safety copy must never publish a partial database."""
+    with new_snapshot_file(path) as temp:
+        with closing(sqlite3.connect(temp, timeout=5)) as dest:
+            copy_db(source, dest)
+            dest.execute('PRAGMA journal_mode=DELETE')
+
 
 def main():
     os.umask(0o077)
@@ -52,8 +55,13 @@ def main():
                 stamp=datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')
                 safety=target.with_name(target.name+'.before-restore-'+stamp+'.sqlite3')
                 snapshot(live,safety);print('Safety backup:',safety,flush=True)
-        elif any(Path(str(target)+s).exists() for s in ('-wal','-shm','-journal')): raise ValueError('Orphaned journal files. Use a new destination.')
-        with closing(sqlite3.connect(target,timeout=5)) as dest: copy_db(source,dest)
+            # Retain SQLite's locking and transaction behavior on an existing database.
+            with closing(sqlite3.connect(target, timeout=5)) as dest:
+                copy_db(source, dest)
+        else:
+            if any(Path(str(target) + suffix).exists() for suffix in ('-wal', '-shm', '-journal')):
+                raise ValueError('Orphaned journal files. Use a new destination.')
+            snapshot(source, target)
         print('Restore integrity OK:',target)
         print('Reconcile all later payments, refunds, deletions and bookings before reopening the site.')
 

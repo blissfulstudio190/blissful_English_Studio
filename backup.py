@@ -7,7 +7,7 @@ import shutil
 import sqlite3
 import tempfile
 import time
-from contextlib import closing
+from contextlib import closing, contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -49,24 +49,18 @@ def write_snapshot(source, target, timeout=20):
             out.execute('PRAGMA journal_mode=DELETE')
             out.set_progress_handler(lambda: int(time.monotonic() > deadline), 10000)
             backup_integrity(out)
-    with target.open('rb') as saved:
-        os.fsync(saved.fileno())
 
 
-def publish_backup(source, target, *, retained=False, timeout=20):
-    """Publish a complete snapshot without replacing a concurrent writer's file."""
+@contextmanager
+def new_snapshot_file(target):
+    """Publish a private file only after its writer finishes and closes SQLite."""
     fd, name = tempfile.mkstemp(prefix='.backup-', dir=target.parent)
     os.close(fd)
     temp = Path(name)
     try:
-        if retained:
-            # Weekly copies come from a verified, immutable daily snapshot.
-            require_copy_space(target.parent, source.stat().st_size)
-            shutil.copyfile(source, temp)
-            with temp.open('rb') as saved:
-                os.fsync(saved.fileno())
-        else:
-            write_snapshot(source, temp, timeout)
+        yield temp
+        with temp.open('rb') as saved:
+            os.fsync(saved.fileno())
         try:
             os.link(temp, target)
         except FileExistsError as exc:
@@ -78,6 +72,16 @@ def publish_backup(source, target, *, retained=False, timeout=20):
             os.close(directory)
     finally:
         temp.unlink(missing_ok=True)
+
+
+def publish_backup(source, target, *, retained=False, timeout=20):
+    with new_snapshot_file(target) as temp:
+        if retained:
+            # Weekly copies come from a verified, immutable daily snapshot.
+            require_copy_space(target.parent, source.stat().st_size)
+            shutil.copyfile(source, temp)
+        else:
+            write_snapshot(source, temp, timeout)
 
 
 def verify_retained_backup(path):

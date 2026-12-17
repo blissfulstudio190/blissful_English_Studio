@@ -34,7 +34,9 @@ Goal: operate the existing tutoring website safely with the smallest necessary m
 
 The CLI, daily schedule and teacher download share the read-only SQLite snapshot implementation in `backup.py`. A scheduled snapshot has a 20-second budget and the CLI has 60 seconds. Both check free space, include committed WAL pages, verify the standalone database, and sync it before publication. Publication needs hard-link support in the private backup directory. A filename collision preserves the existing snapshot. The weekly drill still operates on a disposable copy. To roll back the implementation, revert this change and restart the service. Existing backup names and files need no conversion.
 
-At the PR baseline `085d2f1`, the maintenance suite ran 10 tests. It now runs 12, including committed versus uncommitted WAL data and publication collisions. The targeted launch checks for retained backups and restoration also passed on disposable databases.
+At the PR baseline `085d2f1`, the maintenance suite ran 10 tests. The first snapshot changes brought that to 12, including committed versus uncommitted WAL data and publication collisions. The targeted launch checks for retained backups and restoration also passed on disposable databases.
+
+A first offline restore and a before-restore safety copy use the same private staging and no-overwrite publication as backups. The CLI validates a staged copy, closes SQLite, syncs the file and then publishes it. When replacing an existing destination, it first preserves a verified safety copy and performs the restore through SQLite. The maintenance suite now includes both the full offline CLI round trip with a synthetic receipt and an interrupted first restore. These tests use temporary directories.
 
 ## Member inbox query baseline
 

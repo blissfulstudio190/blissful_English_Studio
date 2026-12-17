@@ -978,6 +978,8 @@ def backup_files(folder):
 
 def database_snapshot(path):
     write_snapshot(DB, path)
+    with open(path, 'rb') as saved:
+        os.fsync(saved.fileno())
 
 def isolated_restore_drill(source):
     return check_restore_copy(source, backup_directory())
