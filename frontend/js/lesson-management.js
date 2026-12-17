@@ -125,12 +125,11 @@ function addNoteFullscreen(dialog){
  if(head.querySelector('[data-note-fullscreen]'))return;
  const toggle=button('Full screen','secondary',()=>{
   const expanded=dialog.classList.toggle('note-fullscreen');
-  toggle.textContent=expanded?'Restore size':'Full screen';
-  toggle.setAttribute('aria-pressed',String(expanded));
+  paintStudyFocusButton(toggle,expanded,'Full screen','Restore size');
  });
- toggle.type='button';toggle.dataset.noteFullscreen='1';toggle.setAttribute('aria-pressed','false');
+ toggle.type='button';toggle.dataset.noteFullscreen='1';paintStudyFocusButton(toggle,false,'Full screen','Restore size');
  close.before(toggle);dialog.classList.add('expandable-note-dialog');
- dialog.addEventListener('close',()=>{dialog.classList.remove('note-fullscreen');toggle.textContent='Full screen';toggle.setAttribute('aria-pressed','false')});
+ dialog.addEventListener('close',()=>{dialog.classList.remove('note-fullscreen');paintStudyFocusButton(toggle,false,'Full screen','Restore size')});
 }
 const privateDraftDialog=managementDialog('privateDraftDialog',"Teacher's private note");
 addNoteFullscreen(privateDraftDialog);
@@ -268,7 +267,7 @@ function setLearningListCollapsed(page,collapsed){
  return toggle;
 }
 function collapseLearningListOnMobile(pageId){
- if(!window.matchMedia('(max-width:760px), (orientation:landscape) and (max-height:540px) and (max-width:1100px)').matches)return;
+ if(!compactStudyMedia.matches)return;
  const page=document.getElementById(pageId);
  if(!page||page.classList.contains('learning-list-collapsed'))return;
  setLearningListCollapsed(page,true)?.focus();
