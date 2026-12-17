@@ -17,10 +17,11 @@ def register_accounting_routes(app, *, connect, auth, error, body, now):
             current=now(); start,end=accounting.period(request.args.get('month',current.strftime('%Y-%m')),request.args.get('basis','month'),current.date())
             with connect() as c:
                 c.execute('BEGIN')
-                report=accounting.snapshot(c,start,end,current)
+                monthly = request.args.get('basis', 'month') == 'month'
+                report = accounting.snapshot(c, start, end, current, compare_month=start[:7] if monthly else None)
                 report['exceptions']=accounting.control_exceptions(c,current)
-                report['monthly_closes']=accounting.monthly_closes(c,start[:7]) if request.args.get('basis','month')=='month' else []
-                report['comparison']=accounting.monthly_comparison(c,request.args.get('month',current.strftime('%Y-%m')),current,report) if request.args.get('basis','month')=='month' else None
+                report['monthly_closes'] = accounting.monthly_closes(c, start[:7]) if monthly else []
+                report.setdefault('comparison', None)
             response=jsonify(report)
             response.headers['Cache-Control']='private, no-store'
             return response

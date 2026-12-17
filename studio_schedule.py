@@ -5,8 +5,9 @@ holidays are display-only, based on the 2026/2027 official calendar
 announcements (including the 2026 Labor/Constitution Day changes).
 Update holiday dates annually when new official calendars are published.
 """
-from datetime import date
+from datetime import date, datetime, time, timedelta
 import json
+import re
 from pathlib import Path
 
 SCHEDULE = json.loads((Path(__file__).resolve().parent / 'frontend' / 'schedule.json').read_text(encoding='utf-8'))
@@ -25,6 +26,33 @@ def restricted_location(d):
 
 def is_blocked(d,start,end):
     return any(a<end and b>start for a,b in SCHEDULE['blockedTimes'].get(str(d),[]))
+
+def hm(minutes):
+    return f'{minutes // 60:02}:{minutes % 60:02}'
+
+
+def mins(s):
+    if not isinstance(s,str) or not re.fullmatch(r'(?:[01]\d|2[0-3]):[0-5]\d',s): raise ValueError('Invalid time.')
+    h,m=map(int,s.split(':')); return 60*h+m
+
+
+def occupied_intervals(db, day, start, end, exclude):
+    return db.execute("""SELECT start,end FROM bookings WHERE date=? AND start<? AND end>? AND id<>?
+                         AND status IN ('pending','processing','paid','demo','blocked','review')""",
+                      (str(day), end, start, exclude))
+
+
+def available_slots(db, day, duration, exclude, earliest):
+    opening, closing = hours(day)
+    midnight = datetime.combine(day, time.min, tzinfo=earliest.tzinfo)
+    candidates = [(hm(t), hm(t + duration)) for t in range(opening, closing - duration + 1, 30)
+                  if not is_blocked(day, t, t + duration) and midnight + timedelta(minutes=t) >= earliest]
+    if not candidates:
+        return []
+    busy = list(occupied_intervals(db, day, candidates[0][0], candidates[-1][1], exclude))
+    return [start for start, end in candidates
+            if not any(start < booked_end and end > booked_start for booked_start, booked_end in busy)]
+
 
 def lesson_location(d,mode,requested=None):
     if mode=='online': return 'online'

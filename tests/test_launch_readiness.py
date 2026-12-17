@@ -50,6 +50,418 @@ class LaunchReadiness(unittest.TestCase):
     def post(self, client, path, data):
         return client.post(path, json=data, headers={'X-Booking-Request':'1'})
 
+    def test_dispatch_claims_survive_uncertain_delivery_and_respect_channel_limits(self):
+        s = self.studio
+        key = 'synthetic-dispatch-only'
+        email = 'member@example.test'
+        events = [('reminder:lesson', email, 'Reminder', 'private details')]
+        events += [('booking:' + str(i), email, 'Confirmed', 'private details') for i in range(12)]
+        client = s.app.test_client()
+
+        def dispatch(token=key):
+            return client.post('/api/notifications/dispatch', json={},
+                               headers={'Authorization':'Bearer ' + token, 'X-Booking-Request':'1'})
+
+        with tempfile.TemporaryDirectory() as tmp, patch.multiple(
+                s, DB=str(Path(tmp)/'dispatch.sqlite3'), NOTIFICATION_KEY=key,
+                MAIL_FROM='studio@example.test', BASE_URL='https://studio.example.test',
+                notification_ready=lambda: True, teacher_question_email=lambda: 'teacher@example.test',
+                push_ready=lambda: True, throttled=lambda kind: False, refresh_operational_alerts=lambda now: None,
+                process_cash_receipt_queue=lambda: None, notification_events=lambda db, now: events
+        ), patch.object(s, 'deliver_email', side_effect=[TimeoutError()] + [True]*12) as mail, \
+                patch.object(s, 'send_push', return_value=True) as push:
+            s.init_schema(s.DB)
+            with s.db() as c:
+                c.execute("""INSERT INTO students(id,name,email,password_hash,created,verified,
+                             booking_reminder,booking_reminder_email,booking_reminder_push)
+                             VALUES('member','Sample',?,'unused',?,1,1,0,1)""", (email, time.time()))
+                c.execute("UPDATE teacher_notice_preferences SET email=1,push=1 WHERE kind='system_error'")
+                c.execute("INSERT INTO teacher_notice_events VALUES('system_error:test','system_error','','private details',?)",
+                          (time.time(),))
+                for owner in (s.TEACHER_PUSH_OWNER, 'member', 'other'):
+                    c.execute("INSERT INTO push_subscriptions VALUES(?,?,'public','auth',?)",
+                              ('https://push.example.test/' + owner, owner, time.time()))
+            self.assertEqual(dispatch('wrong').status_code, 403)
+            mail.assert_not_called()
+            push.assert_not_called()
+            self.assertEqual(dispatch().get_json(), dict(sent=9, failed_or_uncertain=1, claimed=10))
+            with s.db() as c:
+                self.assertEqual(c.execute("SELECT count(*) FROM site_reminders WHERE owner='member'").fetchone()[0], 13)
+            self.assertEqual(dispatch().get_json(), dict(sent=5, failed_or_uncertain=0, claimed=5))
+            self.assertEqual(dispatch().get_json(), dict(sent=0, failed_or_uncertain=0, claimed=0))
+            self.assertEqual([call.args[0]['To'] for call in mail.call_args_list], ['teacher@example.test'] + [email]*12)
+            self.assertNotIn('private details', mail.call_args_list[0].args[0].get_content())
+            self.assertEqual([(call.args[1]['student_id'], call.args[4]) for call in push.call_args_list],
+                             [(s.TEACHER_PUSH_OWNER, '/?page=admin'), ('member', '/')])
+            for call in push.call_args_list:
+                self.assertNotIn('private details', call.args[3])
+
+    def test_speech_generation_reuses_only_same_owner_after_consent(self):
+        s = self.studio
+        text = 'A private practice phrase.'
+        path = '/api/studio/tts'
+        data = dict(consent=True, text=text, word_timing=True)
+        first, other = self.member(), self.member('student_b')
+        with tempfile.TemporaryDirectory() as tmp, patch.multiple(
+                s, SPEECH_READY=True, tts_public_allowed=lambda: True, throttled=lambda kind: False,
+                compress_speech=lambda raw:(raw, 'audio/wav')
+        ), patch.object(s, 'tts_audio_timed', return_value=(b'synthetic audio', [])) as generate, \
+                patch.object(s, 'SpeechCache', side_effect=lambda db, secret: cache):
+            from studio_speech_cache import SpeechCache
+            cache = SpeechCache(Path(tmp)/'synthetic.db', 'local-only')
+            with patch.object(s, 'tts_reserve') as reserve:
+                self.assertEqual(self.post(first, path, dict(data, consent=False)).status_code, 403)
+                with cache.lock():
+                    self.assertEqual(self.post(first, path, data).status_code, 429)
+                generate.assert_not_called()
+                reserve.assert_not_called()
+                responses = [self.post(client, path, data) for client in (first, first, other)]
+                self.assertEqual([r.status_code for r in responses], [200]*3)
+                self.assertEqual([r.get_json()['cached'] for r in responses], [False, True, False])
+                self.assertTrue(all('no-store' in r.headers['Cache-Control'] for r in responses))
+                self.assertEqual(generate.call_count, 2)
+                self.assertEqual([c.args for c in reserve.call_args_list],
+                                 [('student_a', len(text)), ('student_b', len(text))])
+
+    def test_pronunciation_overlapping_claim_consent_quota_and_provider_failure(self):
+        import base64
+        import io
+        import json
+        import wave
+
+        s = self.studio
+        path = '/api/studio/pronunciation'
+        wav = io.BytesIO()
+        with wave.open(wav, 'wb') as writer:
+            writer.setparams((1, 2, 16000, 0, 'NONE', 'not compressed'))
+            writer.writeframes(bytes(3200))
+        data = dict(reference='Think again.', audio=base64.b64encode(wav.getvalue()).decode(), consent=True)
+        first, duplicate = self.member(), self.member()
+
+        def provider(req, timeout):
+            self.assertEqual(timeout, 25)
+            self.assertEqual(self.post(duplicate, path, data).status_code, 409)
+            result = dict(AccuracyScore=89, FluencyScore=80, CompletenessScore=95,
+                          Words=[dict(Word='Think', AccuracyScore=60, Phonemes=[dict(Phoneme='θ', AccuracyScore=55)]),
+                                 dict(Word='again', ErrorType='Omission')])
+            return io.BytesIO(json.dumps(dict(RecognitionStatus='Success', NBest=[result])).encode())
+
+        with patch.multiple(s, SPEECH_READY=True, SPEECH_REGION='test', pronunciation_allowed=lambda: True,
+                            learning_intro_active=lambda day: False), patch.object(s, 'urlopen', side_effect=provider) as send:
+            with s.db() as c:
+                c.execute('CREATE TABLE IF NOT EXISTS speech_daily(owner TEXT, day TEXT, uses INTEGER NOT NULL, PRIMARY KEY(owner,day))')
+                c.execute('INSERT INTO speech_daily VALUES(?,?,3)', ('student_a', s.now().date().isoformat()))
+            try:
+                self.assertEqual(self.post(first, path, dict(data, consent=False)).status_code, 403)
+                self.assertEqual(self.post(first, path, dict(data, audio='bad')).status_code, 400)
+                send.assert_not_called()
+                response = self.post(first, path, data)
+                self.assertEqual(response.status_code, 200)
+                feedback = response.get_json()
+                self.assertEqual(feedback['metrics'], dict(accuracy=89, fluency=80, completeness=95))
+                self.assertEqual(feedback['words'][0]['phonemes'], [dict(sound='θ', score=55)])
+                self.assertIn('/θ/', ' '.join(feedback['tips']))
+                self.assertIn('again', ' '.join(feedback['tips']))
+                send.side_effect = TimeoutError()
+                self.assertEqual(self.post(first, path, data).status_code, 502)
+                self.assertEqual(self.post(first, path, data).status_code, 429)
+                self.assertEqual(send.call_count, 2)
+                with s.db() as c:
+                    self.assertEqual(c.execute("SELECT uses FROM speech_daily WHERE owner='student_a'").fetchone()[0], 5)
+                    self.assertEqual(c.execute('SELECT count(*) FROM assessment_requests').fetchone()[0], 0)
+            finally:
+                with s.db() as c:
+                    c.execute("DELETE FROM speech_daily WHERE owner='student_a'")
+
+    def test_bank_remitter_history_is_one_read_and_digests_are_lazy(self):
+        s = self.studio
+        now = time.time()
+        name = 'Abcdefghijkl'
+        with s.db() as c, patch.dict(os.environ, {'BANKAPI_RELAY_TOKEN':'x'*64}), \
+                patch.object(s, 'bank_name_keys', wraps=s.bank_name_keys) as keys:
+            c.execute('BEGIN')
+            c.executemany("""INSERT INTO pass_orders(id,student_id,duration,quantity,remaining,amount,status,
+                             created,payment_method,bank_depositor)
+                             VALUES(?,'student_b',25,4,4,123456,'paid',?,'bank',?)""",
+                          [('history-' + str(i), now, str(i)) for i in range(40)])
+            reads = []
+            c.set_trace_callback(lambda sql: reads.append(sql) if sql.lstrip().upper().startswith('SELECT') else None)
+            self.assertFalse(s.bank_name_conflict(c, 'student_a', 123456, name, now))
+            self.assertEqual(len(reads), 1)
+            keys.assert_not_called()
+            c.execute("INSERT INTO bankapi_prior_names(order_id,digest) VALUES('history-39',?)",
+                      (s.bank_name_keys(name.lower(), 'x'*64)[0],))
+            keys.reset_mock()
+            reads.clear()
+            self.assertTrue(s.bank_name_conflict(c, 'student_a', 123456, name, now))
+            self.assertEqual(len(reads), 1)
+            keys.assert_called_once()
+            c.rollback()
+
+    def test_slots_use_one_day_read_and_preserve_overlap_boundaries(self):
+        from datetime import date, datetime
+
+        s = self.studio
+        day = date(2027, 1, 4)
+        current = datetime(2027, 1, 4, 7, 0, tzinfo=s.KST)
+        statuses = ('pending', 'processing', 'paid', 'demo', 'blocked', 'review', 'failed', 'cancelled')
+        with s.db() as db, patch.object(s, 'now', return_value=current):
+            db.execute('BEGIN')
+            for i, status in enumerate(statuses):
+                db.execute("""INSERT INTO bookings(id,date,start,end,status) VALUES(?,?,?,?,?)""",
+                           ('slot-' + status, str(day), s.hm(720 + 30*i), s.hm(750 + 30*i), status))
+            for duration in sorted(s.VALID_DURATIONS):
+                for exclude in ('', 'slot-paid'):
+                    statements = []
+                    db.set_trace_callback(statements.append)
+                    try:
+                        times = s.slots(db, day, duration, exclude)
+                    finally:
+                        db.set_trace_callback(None)
+                    reads = [q for q in statements if q.lstrip().upper().startswith('SELECT')]
+                    self.assertEqual(len(reads), 1)
+                    start, end = s.hours(day)
+                    expected = [s.hm(t) for t in range(start, end - duration + 1, 30)
+                                if not s.is_blocked(day, t, t + duration)
+                                and not any('slot-' + status != exclude and t < 750 + 30*i and t + duration > 720 + 30*i
+                                            for i, status in enumerate(statuses[:6]))]
+                    self.assertEqual(times, expected)
+            self.assertNotIn('15:00', s.slots(db, day, 25, lead=9))
+            self.assertIn('16:00', s.slots(db, day, 25, lead=9))
+            db.rollback()
+
+    def test_lesson_question_projection_preserves_owner_and_read_state(self):
+        studio = self.studio
+        note, foreign = 'projection-note', 'projection-foreign'
+        ids = [note, foreign, 'projection-question', 'projection-reply', 'projection-mismatch']
+        text = '질문' * 100
+        try:
+            with studio.db() as db:
+                for ident, owner in ((note, 'student_a'), (foreign, 'student_b')):
+                    studio.studio_save(db, 'note', owner, {'title':'Lesson', 'text':'private lesson body'}, ident)
+                for ident, owner, parent, sender in (
+                        (ids[2], 'student_a', note, 'student'), (ids[3], 'student_a', note, 'teacher'),
+                        (ids[4], 'student_a', foreign, 'student')):
+                    studio.studio_save(db, 'note_question', owner,
+                                       dict(note_id=parent, sender=sender, text=text), ident)
+                rows = list(studio.lesson_question_rows(db, owner='student_a', sender='teacher'))
+                self.assertIn(ids[3], {row['id'] for row in rows})
+                self.assertTrue(all('text' not in row.keys() and 'payload' not in row.keys() for row in rows))
+            threads = self.teacher().get('/api/studio/note-inbox').get_json()['threads']
+            thread, = [t for t in threads if t['note_id'] == note]
+            self.assertEqual(thread['preview'], text[:160])
+            self.assertEqual(thread['unread'], 1)
+            self.assertNotIn(foreign, {t['note_id'] for t in threads})
+            self.assertEqual(self.member().get('/api/studio/note-inbox').status_code, 403)
+            with studio.db() as db:
+                self.assertNotIn(ids[4], {row['id'] for row in studio.lesson_question_rows(db)})
+                self.assertNotIn(ids[3], {row['id'] for row in studio.lesson_question_rows(db, owner='student_b')})
+        finally:
+            with studio.db() as db:
+                db.executemany('DELETE FROM studio_items WHERE id=?', [(ident,) for ident in ids])
+
+    def test_scrap_sources_keep_snapshots_and_idempotent_member_scope(self):
+        import json
+
+        studio, a, b = self.studio, self.member(), self.member('student_b')
+        ident = 'saved-post-fixture'
+        route = '/api/studio/action'
+        def save(client, action):
+            return self.post(client, route, dict(action=action, post_id=ident, owner='student_b'))
+        try:
+            with studio.db() as db:
+                db.execute("""INSERT INTO board_posts(id,title,content,category,created,updated,visibility)
+                              VALUES(?,'Board','Original','News',1,1,'members')""", (ident,))
+                studio.studio_save(db, 'daily_marketing', 'public_marketing',
+                                   dict(title='Daily', content='Original', category='Study', published=True,
+                                        expression='fixture', cards=['a']), ident)
+            for action in ('scrap_add', 'daily_scrap_add'):
+                self.assertEqual(save(a, action).status_code, 200)
+                self.assertTrue(save(a, action).get_json()['already_saved'])
+            with studio.db() as db:
+                db.execute("UPDATE board_posts SET content='Edited' WHERE id=?", (ident,))
+                saved = {r['post_id']:r for r in studio.studio_read(db, 'scrap', 'student_a')}
+                self.assertEqual(saved[ident]['text'], 'Original')
+                self.assertTrue(saved[ident]['studio_authored'])
+                self.assertEqual(saved['daily:' + ident]['cards'], ['a'])
+                self.assertEqual(saved['daily:' + ident]['source_type'], 'daily')
+                self.assertNotIn(ident, studio.saved_post_ids(db, 'student_b'))
+                db.execute("UPDATE board_posts SET visibility='archived' WHERE id=?", (ident,))
+                db.execute("UPDATE studio_items SET payload=? WHERE id=? AND kind='daily_marketing'",
+                           (json.dumps(dict(published=False)),ident))
+            for client in (a, b):
+                for action in ('scrap_add', 'daily_scrap_add'):
+                    self.assertEqual(save(client, action).status_code, 404)
+        finally:
+            with studio.db() as db:
+                db.execute("DELETE FROM board_posts WHERE id=?", (ident,))
+                db.execute("DELETE FROM studio_items WHERE kind='daily_marketing' AND id=?", (ident,))
+                db.execute("""DELETE FROM studio_items WHERE kind='scrap' AND owner IN ('student_a','student_b')
+                              AND json_extract(payload,'$.post_id') IN (?,?)""", (ident, 'daily:' + ident))
+
+    def test_board_list_query_count_and_audience(self):
+        from contextlib import contextmanager
+
+        studio, client = self.studio, self.member()
+        original_db = studio.db
+        statements = []
+
+        @contextmanager
+        def traced(*args, **kwargs):
+            with original_db(*args, **kwargs) as db:
+                db.set_trace_callback(statements.append)
+                yield db
+
+        def fetch(client):
+            statements.clear()
+            with patch.object(studio, 'db', traced):
+                response = client.get('/api/board')
+            self.assertEqual(response.status_code, 200)
+            rows = {r['id']: r for r in response.get_json()['posts']}
+            return rows, sum(q.lstrip().upper().startswith('SELECT') for q in statements)
+
+        ids = ['batch-public', 'batch-members', 'batch-hidden'] + ['batch-more-' + str(i) for i in range(30)]
+        def insert(db, key, visibility):
+            db.execute("""INSERT INTO board_posts(id,title,content,category,created,updated,visibility)
+                          VALUES(?,?,'fixture','fixture',1,1,?)""", (key, key, visibility))
+
+        try:
+            with original_db() as db:
+                for key, visibility in zip(ids, ('public', 'members', 'archived')):
+                    insert(db, key, visibility)
+                db.execute("INSERT INTO board_comments(id,post_id,student_id,name,content,created) VALUES('batch-c',?,'student_a','fixture','comment',1)", (ids[1],))
+                db.execute("INSERT INTO post_thanks VALUES(?,'student_a')", (ids[1],))
+                db.execute("INSERT INTO board_comment_likes VALUES('batch-c','student_a')")
+                db.execute("INSERT INTO studio_post_videos VALUES(?,?)", ('board:' + ids[0], b'fixture'))
+            first, first_count = fetch(client)
+            with original_db() as db:
+                for key in ids[3:]:
+                    insert(db, key, 'public')
+            second, second_count = fetch(client)
+            self.assertEqual(first_count, second_count)
+            self.assertEqual(first[ids[1]], second[ids[1]])
+            self.assertEqual(second[ids[1]]['thanks_count'], 1)
+            self.assertTrue(second[ids[1]]['thanked'])
+            comment, = second[ids[1]]['comments']
+            self.assertTrue(comment['mine'] and comment['liked'])
+            self.assertNotIn('student_id', comment)
+            self.assertNotIn(ids[2], second)
+            guest, _ = fetch(studio.app.test_client())
+            self.assertIn(ids[0], guest)
+            self.assertTrue(guest[ids[0]]['studio_video'])
+            with patch.object(studio, 'seo_shared_rows', wraps=studio.seo_shared_rows) as read_posts:
+                self.assertEqual(client.get('/public/student-board/' + ids[0]).status_code, 200)
+                read_posts.assert_called_once_with('student-board', ids[0])
+                self.assertEqual(client.get('/public/student-board/' + ids[1]).status_code, 404)
+            self.assertNotIn(ids[1], guest)
+            self.assertEqual(guest[ids[0]]['comments'], [])
+            teacher, _ = fetch(self.teacher())
+            self.assertIn(ids[2], teacher)
+            self.assertFalse(teacher[ids[1]]['thanked'])
+        finally:
+            with original_db() as db:
+                db.execute("DELETE FROM board_comment_likes WHERE comment_id='batch-c'")
+                db.execute("DELETE FROM studio_post_videos WHERE post_id=?", ('board:' + ids[0],))
+                db.execute("DELETE FROM board_comments WHERE id='batch-c'")
+                db.executemany("DELETE FROM board_posts WHERE id=?", [(key,) for key in ids])
+
+    def test_member_reminder_queries_do_not_grow_with_other_accounts(self):
+        from datetime import timedelta
+
+        studio = self.studio
+        current = studio.now()
+        tomorrow = (current.date() + timedelta(days=1)).isoformat()
+        with studio.db() as db:
+            db.execute('BEGIN')
+            for owner in ('inbox-a', 'inbox-b'):
+                db.execute("""INSERT INTO students(id,name,email,password_hash,created,verified)
+                              VALUES(?,?,?,'unused',?,1)""",
+                           (owner, owner, owner + '@example.test', current.timestamp()))
+
+            def booking(owner, ident):
+                db.execute("""INSERT INTO bookings(id,student_id,date,start,end,status,duration,created)
+                              VALUES(?,?,?,'13:00','13:50','paid',50,?)""",
+                           (ident, owner, tomorrow, current.timestamp()))
+
+            def member_events():
+                statements = []
+                db.set_trace_callback(statements.append)
+                try:
+                    events = studio.notification_events(db, current, 'inbox-a')
+                finally:
+                    db.set_trace_callback(None)
+                return events, sum(sql.lstrip().upper().startswith('SELECT') for sql in statements)
+
+            booking('inbox-a', 'my-booking')
+            booking('inbox-a', 'moved-booking')
+            db.execute("""INSERT INTO booking_events(booking_id,student_id,action,actor,created)
+                          VALUES('moved-booking','inbox-a','rescheduled','student',?)""", (current.timestamp(),))
+            before, first_count = member_events()
+            for n in range(40):
+                booking('inbox-b', 'other-' + str(n))
+            after, second_count = member_events()
+            self.assertEqual(before, after)
+            self.assertEqual(second_count, first_count)
+            keys = {event[0] for event in after}
+            self.assertIn('booking:my-booking', keys)
+            self.assertNotIn('booking:moved-booking', keys)
+            all_events = studio.notification_events(db, current)
+            self.assertEqual(set(after), {event for event in all_events if event[1] == 'inbox-a@example.test'})
+            self.assertIn('booking:other-39', {event[0] for event in all_events})
+            db.rollback()
+
+    def test_teacher_notification_preferences_keep_opt_in_channels_independent(self):
+        teacher,student=self.teacher(),self.member()
+        path='/api/admin/question-notifications'
+        denied=student.get(path)
+        self.assertEqual(denied.status_code,403)
+        self.assertEqual(denied.json['code'],'teacher_session_required')
+        initial=teacher.get(path).get_json()['preferences']
+        self.assertEqual(set(initial),set(self.studio.TEACHER_PREF_KEYS))
+        updated=dict(initial,purchase_email=True,purchase_push=True,purchase_web=False)
+        try:
+            response=self.post(teacher,path,{'preferences':updated})
+            self.assertEqual(response.status_code,200)
+            self.assertEqual(response.get_json()['preferences'],updated)
+            self.assertEqual(teacher.get(path).get_json()['preferences'],updated)
+            legacy = self.post(teacher, path, {'email': True, 'push': False})
+            self.assertEqual(legacy.get_json()['preferences'], dict(updated, question_email=True, question_push=False))
+            self.assertEqual(self.post(teacher, path, {'preferences': updated}).status_code, 200)
+            # A student may not update teacher preferences.
+            self.assertEqual(self.post(student,path,{'preferences':initial}).status_code,403)
+            self.assertEqual(teacher.get(path).get_json()['preferences'],updated)
+        finally:
+            self.assertEqual(self.post(teacher,path,{'preferences':initial}).status_code,200)
+
+    def test_notification_push_roles_and_device_isolation(self):
+        import base64
+        s=self.studio
+        member,teacher=self.member(),self.teacher()
+        member_path='/api/student/push-subscription'
+        teacher_path='/api/admin/question-push'
+        keys={k:base64.urlsafe_b64encode(b'x'*n).decode().rstrip('=') for k,n in [('p256dh',65),('auth',16)]}
+        first='https://fcm.googleapis.com/fcm/send/fictional-member'
+        second='https://fcm.googleapis.com/fcm/send/fictional-teacher'
+        payload=lambda endpoint: {'endpoint':endpoint,'keys':keys}
+        try:
+            with patch.object(s,'push_ready',return_value=True),patch.object(s,'throttled',return_value=False):
+                denied=self.post(member,teacher_path,payload(second))
+                self.assertEqual(denied.status_code,403)
+                self.assertEqual(denied.json['code'],'teacher_session_required')
+                self.assertEqual(self.post(teacher,member_path,payload(first)).status_code,403)
+                self.assertEqual(self.post(member,member_path,payload(first)).status_code,200)
+                self.assertEqual(self.post(teacher,teacher_path,payload(second)).status_code,200)
+                self.assertEqual(self.post(teacher,teacher_path,{'disconnect':True,'endpoint':first}).status_code,200)
+                with s.db() as c:
+                    self.assertEqual(c.execute('SELECT student_id FROM push_subscriptions WHERE endpoint=?',(first,)).fetchone()[0],'student_a')
+                    self.assertEqual(c.execute('SELECT student_id FROM push_subscriptions WHERE endpoint=?',(second,)).fetchone()[0],s.TEACHER_PUSH_OWNER)
+                self.assertEqual(self.post(teacher,teacher_path,{'disconnect':True,'endpoint':second}).status_code,200)
+                with s.db() as c:
+                    self.assertIsNone(c.execute('SELECT 1 FROM push_subscriptions WHERE endpoint=?',(second,)).fetchone())
+        finally:
+            with s.db() as c:
+                c.execute('DELETE FROM push_subscriptions WHERE endpoint IN (?,?)',(first,second))
+
     def test_notification_dismissal_is_private_and_preserves_source(self):
         s=self.studio
         path='/api/studio/notification-center'
@@ -115,6 +527,209 @@ class LaunchReadiness(unittest.TestCase):
         self.assertEqual(response.status_code,200)
         self.assertEqual(set(response.get_json()),{'payments','excluded_payments','entries','categories'})
         self.assertEqual(teacher.get('/api/admin/accounting/student?owner=not-found').status_code,404)
+
+    def test_workspace_metadata_query_count_and_legacy_fields(self):
+        from contextlib import contextmanager
+
+        studio, member = self.studio, self.member()
+        original_connect = studio.db
+        statements = []
+        @contextmanager
+        def traced(*args, **kwargs):
+            with original_connect(*args, **kwargs) as db:
+                db.set_trace_callback(statements.append)
+                yield db
+
+        def workspace():
+            statements.clear()
+            with patch.object(studio, 'db', traced):
+                response = member.get('/api/studio/workspace')
+            self.assertEqual(response.status_code, 200)
+            items = {row['id']: row for row in response.json['items']}
+            reads = sum(q.lstrip().upper().startswith('SELECT') for q in statements)
+            return items, reads
+
+        prefix = 'batch-meta-'
+        try:
+            with studio.db() as db:
+                db.execute("""INSERT INTO bookings(id,student_id,date,start,end,status)
+                              VALUES(?,'student_a','2026-12-14','14:00','14:25','demo')""", (prefix+'booking',))
+                for key, published in [('live', True), ('hidden', False)]:
+                    studio.studio_save(db, 'daily_marketing', 'public_marketing',
+                                       dict(published=published, source='original', url='source-url', studio_video=True),
+                                       prefix + key)
+                studio.studio_save(db, 'note', 'student_a', dict(booking=prefix+'booking'), prefix+'booked')
+                studio.studio_save(db, 'scrap', 'student_a', dict(post_id='daily:'+prefix+'live', url='saved-url'),
+                                   prefix+'saved')
+            workspace()  # The first request can initialize a referral code.
+            items, small = workspace()
+            self.assertEqual(items[prefix+'booked']['lesson_date'], '2026-12-14')
+            saved = items[prefix+'saved']
+            self.assertEqual((saved['source'], saved['url']), ('original', 'saved-url'))
+            self.assertIs(saved['studio_video'], True)
+            with studio.db() as db:
+                for i in range(24):
+                    studio.studio_save(db, 'note', 'student_a',
+                                       dict(historical=True, booking='unbooked', lesson_date='2025-01-03'),
+                                       prefix+'history-'+str(i))
+                    studio.studio_save(db, 'scrap', 'student_a', dict(post_id='daily:'+prefix+'hidden', studio_video=True),
+                                       prefix+'private-'+str(i))
+                studio.studio_save(db, 'note', 'student_b', dict(booking=prefix+'booking'), prefix+'foreign')
+            items, large = workspace()
+            historical = items[prefix+'history-0']
+            self.assertEqual((historical['lesson_date'], historical['student_name']), ('2025-01-03', 'student_a'))
+            self.assertIs(items[prefix+'private-0']['studio_video'], False)
+            self.assertNotIn('source', items[prefix+'private-0'])
+            self.assertNotIn(prefix+'foreign', items)
+            other = self.member('student_b').get('/api/studio/workspace').json['items']
+            foreign = next(row for row in other if row['id'] == prefix+'foreign')
+            self.assertNotIn('lesson_date', foreign)
+            self.assertNotIn('student_name', foreign)
+            self.assertEqual(large, small)
+        finally:
+            with studio.db() as db:
+                db.execute("DELETE FROM studio_items WHERE id LIKE 'batch-meta-%'")
+                db.execute('DELETE FROM bookings WHERE id=?', (prefix+'booking',))
+
+    def test_studio_action_role_boundary_and_notebook_retries(self):
+        studio = self.studio
+        path = '/api/studio/action'
+        member, teacher = self.member(), self.teacher()
+        teacher_actions = ('historical_note','teacher_lesson_note','note','student_level_set','profile_note_add',
+                           'profile_note_delete','learning_goal_add','learning_goal_edit','learning_goal_delete',
+                           'manual','adjust','reward','moderate')
+        student_actions = ('vocab_add','vocab_update','vocab_delete','scrap_add','daily_scrap_add','scrap_delete',
+                           'student_lesson_note_edit','lesson_annotation','referral')
+        for client, denied in ((member,teacher_actions), (teacher,student_actions)):
+            for action in denied:
+                with self.subTest(action=action):
+                    self.assertEqual(self.post(client,path,dict(action=action,owner='student_b')).status_code,403)
+        self.assertEqual(self.post(studio.app.test_client(),path,dict(action='vocab_add')).status_code,401)
+        key = 'Notebook STRASSE fixture'
+        data = dict(action='vocab_add', owner='student_b', expression=key, meaning='gloss')
+        try:
+            self.assertEqual(self.post(member,path,data).json, {'ok':True})
+            duplicate = self.post(member,path,dict(data,expression='  notebook   Straße  fixture ',meaning=''))
+            self.assertEqual(duplicate.json, {'ok':True,'already_saved':True})
+            self.assertEqual(self.post(member,path,dict(data,meaning='other')).json, {'ok':True})
+            missing = self.post(member,path,dict(data,meaning='third',material_id='student_b-material'))
+            self.assertEqual(missing.status_code,404)
+            with studio.db() as db:
+                rows = [r for r in studio.studio_read(db,'vocab','student_a') if r.get('expression')==key]
+                self.assertEqual({r['meaning'] for r in rows}, {'gloss','other'})
+                self.assertFalse(any(r.get('expression')==key for r in studio.studio_read(db,'vocab','student_b')))
+        finally:
+            with studio.db() as db:
+                db.execute("DELETE FROM studio_items WHERE kind='vocab' AND owner='student_a' AND json_extract(payload,'$.expression')=?", (key,))
+
+    def test_notebook_reads_once_and_retains_section_order(self):
+        studio = self.studio
+        owner = 'student_a'
+        with studio.db() as db:
+            db.execute('BEGIN')
+            studio.studio_save(db, 'scrap', owner, dict(title='Saved by A'), 'notebook-query-fixture')
+            expected = studio.studio_read(db,'vocab',owner) + studio.studio_read(db,'scrap',owner)
+            statements = []
+            db.set_trace_callback(statements.append)
+            try:
+                result = studio.notebook_items(db,owner)
+            finally:
+                db.set_trace_callback(None)
+                db.rollback()
+            self.assertEqual(result,expected)
+            self.assertEqual(len(statements),1)
+
+    def test_student_note_changes_and_material_reads_are_scoped(self):
+        studio, owner = self.studio, 'student_a'
+        member, other = self.member(), self.member('student_b')
+        path = '/api/studio/action'
+        note, material, second = ('scoped-edit-note','scoped-edit-material','scoped-edit-second')
+        annot = dict(action='lesson_annotation', note_id=material, revision='edition-1',
+                     marks=[dict(start=0,end=8,type='highlight',unused='field')])
+        edit = dict(action='student_lesson_note_edit', note_id=note, text='My edits', hw_today='My homework')
+        try:
+            with studio.db() as db:
+                for ident, kind in ((note,'note'), (material,'lesson_material'), (second,'lesson_material')):
+                    studio.studio_save(db, kind, owner, dict(text='Original', title='Fixture'), ident)
+                for i in range(25):
+                    source = material if i == 0 else second
+                    studio.studio_save(db, 'vocab', owner, dict(expression='word', material_id=source), 'scoped-edit-v'+str(i))
+                    if i:
+                        studio.studio_save(db, 'lesson_annotation', owner, dict(note_id=second), 'scoped-edit-a'+str(i))
+            self.assertEqual(self.post(other,path,dict(annot,owner=owner)).status_code,404)
+            self.assertEqual(self.post(other,path,dict(edit,owner=owner)).status_code,404)
+            self.assertEqual(self.post(self.teacher(),path,dict(annot,owner=owner)).status_code,403)
+            self.assertEqual(self.post(member,path,dict(edit,note_id=material)).status_code,404)
+            self.assertEqual(self.post(member,path,edit).status_code,200)
+            self.assertEqual(self.post(member,path,dict(edit,text='Revision')).status_code,200)
+            self.assertEqual(self.post(member,path,annot).status_code,200)
+            self.assertEqual(self.post(member,path,dict(annot,marks=[dict(start=False,end=1,type='underline')])).status_code,400)
+            original = studio.studio_read
+            decoded = {}
+            def counted(db, kind=None, *args, **kwargs):
+                rows = original(db, kind, *args, **kwargs)
+                decoded[kind] = len(rows)
+                return rows
+            url = '/api/studio/materials?id=' + material
+            with patch.object(studio, 'studio_read', counted):
+                response = member.get(url)
+            self.assertEqual(response.status_code,200)
+            self.assertEqual([r['id'] for r in response.json['student_notes']], ['scoped-edit-v0'])
+            annotation, = response.json['annotations']
+            self.assertEqual(annotation['marks'], [dict(start=0,end=8,type='highlight')])
+            self.assertEqual(self.teacher().get(url+'&owner='+owner).json['annotations'], [])
+            self.assertEqual(other.get(url).status_code,404)
+            self.assertEqual(self.post(member,path,dict(annot,marks=[])).status_code,200)
+            with studio.db() as db:
+                edits = [r for r in original(db,'student_lesson_note_edit',owner) if r.get('note_id') == note]
+                self.assertEqual([(r['text'],r['hw_today']) for r in edits], [('Revision','My homework')])
+                self.assertFalse(db.execute('SELECT 1 FROM studio_items WHERE id=?',(annotation['id'],)).fetchone())
+                self.assertEqual(db.execute("SELECT json_extract(payload,'$.text') FROM studio_items WHERE id=?",
+                                            (note,)).fetchone()[0], 'Original')
+            self.assertEqual({k:decoded[k] for k in ('vocab','lesson_annotation')}, {'vocab':1,'lesson_annotation':1})
+        finally:
+            with studio.db() as db:
+                db.execute("DELETE FROM studio_items WHERE owner=? AND (id LIKE 'scoped-edit-%' OR "
+                           "(kind IN ('student_lesson_note_edit','lesson_annotation') AND json_extract(payload,'$.note_id') IN (?,?)))",
+                           (owner,note,material))
+
+    def test_booked_note_update_preserves_attachment_and_owner(self):
+        studio = self.studio
+        teacher, member = self.teacher(), self.member()
+        path = '/api/studio/action'
+        booking = 'note-save-fixture'
+        data = dict(action='note', owner='student_a', booking=booking, title='First title',
+                    text='Lesson', hw_previous='Previous', hw_today='Today', teaching_materials='Unit 2',
+                    attachment={'name':'fixture.txt', 'data':'c2F2ZWQ='})
+        def saved(db):
+            return [n for n in studio.studio_read(db, 'note', 'student_a') if n.get('booking') == booking]
+        try:
+            with studio.db() as db:
+                db.execute("""INSERT INTO bookings(id,student_id,date,start,end,status)
+                              VALUES(?,?,'2026-12-14','14:00','14:25','demo')""", (booking, 'student_a'))
+            with patch.object(studio, 'queue_content_notification') as notify:
+                self.assertEqual(self.post(member, path, data).status_code, 403)
+                self.assertEqual(self.post(teacher, path, dict(data, owner='student_b')).status_code, 400)
+                self.assertEqual(self.post(teacher, path, data).status_code, 200)
+                with studio.db() as db:
+                    original, = saved(db)
+                    db.execute("UPDATE bookings SET status='cancelled' WHERE id=?", (booking,))
+                self.assertEqual(self.post(teacher, path, dict(action='note', owner='student_a',
+                                                               booking=booking, text='Revision')).status_code, 200)
+                notify.assert_called_once()
+                self.assertEqual(notify.call_args.args[1:], ('lesson_note_notice', original['id'], 'student_a'))
+            with studio.db() as db:
+                updated, = saved(db)
+                for key in ('id','owner','created','title','attachment','hw_previous','hw_today','teaching_materials'):
+                    self.assertEqual(original[key], updated[key], key)
+                self.assertEqual(updated['text'], 'Revision')
+                self.assertTrue(studio.teacher_note_allowed(db, 'student_a', booking))
+                self.assertFalse(studio.teacher_note_allowed(db, 'student_b', booking))
+        finally:
+            with studio.db() as db:
+                for row in saved(db):
+                    db.execute("DELETE FROM studio_items WHERE kind='note' AND owner='student_a' AND id=?", (row['id'],))
+                db.execute('DELETE FROM bookings WHERE id=?', (booking,))
 
     def test_lesson_materials_are_optional_and_preserved(self):
         s=self.studio
@@ -216,6 +831,73 @@ class LaunchReadiness(unittest.TestCase):
                 c.execute("DELETE FROM reader_library WHERE name='expiry-test.txt'")
                 c.execute("DELETE FROM studio_items WHERE id='review-test'")
                 c.execute("UPDATE reader_library_policy SET student_limit=30,teacher_limit=200 WHERE id=1")
+
+    def test_learning_tasks_are_private_persistent_and_reversible(self):
+        path='/api/learning/tasks'
+        member=self.member(); other=self.member('student_b'); teacher=self.teacher()
+        self.assertEqual(teacher.get(path).status_code,403)
+        self.assertEqual(self.post(member,path,dict(action='add',text=' ')).status_code,400)
+        result=self.post(member,path,dict(action='add',text=' Read chapter 2 '))
+        self.assertEqual(result.status_code,200,result.get_json())
+        item=next(x for x in result.json['items'] if x['text']=='Read chapter 2')
+        ident=item['id']
+        try:
+            self.assertFalse(item['done'])
+            self.assertEqual(self.post(other,path,dict(action='check',id=ident,done=True)).status_code,404)
+            self.assertNotIn(ident,[x['id'] for x in other.get(path).json['items']])
+            self.assertNotIn(ident,[x['id'] for x in teacher.get('/api/studio/workspace').json['items']])
+            self.assertEqual(self.post(member,path,dict(action='check',id=ident,done='true')).status_code,400)
+            for done in (True,False):
+                self.assertEqual(self.post(member,path,dict(action='check',id=ident,done=done)).status_code,200)
+                current=next(x for x in self.member().get('/api/learning/overview').json['tasks'] if x['id']==ident)
+                self.assertIs(current['done'],done)
+            edited=self.post(member,path,dict(action='edit',id=ident,text='Read chapter 3'))
+            self.assertEqual(next(x for x in edited.json['items'] if x['id']==ident)['text'],'Read chapter 3')
+            self.assertEqual(self.post(member,path,dict(action='delete',id=ident)).status_code,200)
+            self.assertNotIn(ident,[x['id'] for x in member.get(path).json['items']])
+        finally:
+            with self.studio.db() as c: c.execute('DELETE FROM studio_items WHERE id=?',(ident,))
+
+    def test_reader_annotations_position_and_pdf_are_private(self):
+        import io
+        from PIL import Image
+        from studio_documents import reader_library_store
+        s=self.studio
+        member=self.member(); other=self.member('student_b'); teacher=self.teacher()
+        path='/api/reader/library'
+        output=io.BytesIO()
+        image=Image.new('RGB',(90,120),'white')
+        image.save(output,format='PDF',save_all=True,append_images=[image])
+        with s.db() as c:
+            ident=reader_library_store(c,'student_a','reader-test.pdf',output.getvalue(),[{'page':1,'text':'😀 Hello world','source':'text'},{'page':2,'text':'Second page','source':'text'}],time.time())
+        try:
+            action=dict(action='annotate',id=ident,page=1,start=3,end=8,note='Private note')
+            for client in (other,teacher):
+                self.assertEqual(self.post(client,path,action).status_code,404)
+                self.assertEqual(client.get(path+'/'+ident+'/layout?page=1').status_code,404)
+            self.assertEqual(self.post(member,path,dict(action,end=100)).status_code,400)
+            self.assertEqual(self.post(member,path,dict(action,start=1)).status_code,400)
+            response=self.post(member,path,action)
+            self.assertEqual(response.status_code,200,response.get_json())
+            annotation=response.json['annotations'][0]
+            self.assertEqual(annotation['quote'],'Hello')
+            self.assertEqual(self.post(member,path,dict(action='position',id=ident,page=1,offset=3)).status_code,200)
+            opened=self.post(self.member(),path,dict(action='open',id=ident)).json
+            self.assertEqual((opened['position_page'],opened['position_offset']),(1,3))
+            self.assertEqual(opened['annotations'],[annotation])
+            edit=self.post(member,path,dict(action='edit_annotation',id=ident,annotation_id=annotation['id'],note='Updated'))
+            self.assertEqual(edit.json['annotations'][0]['note'],'Updated')
+            for n in (1,2):
+                preview=member.get(path+'/'+ident+'/layout?page='+str(n))
+                self.assertEqual(preview.status_code,200)
+                self.assertIn('image',preview.json)
+                self.assertEqual(preview.json['page'],n)
+                self.assertIn('no-store',preview.headers['Cache-Control'])
+            self.assertEqual(member.get(path+'/'+ident+'/layout?page=3').status_code,404)
+            deleted=self.post(member,path,dict(action='delete_annotation',id=ident,annotation_id=annotation['id']))
+            self.assertEqual(deleted.json['annotations'],[])
+        finally:
+            with s.db() as c: c.execute('DELETE FROM reader_library WHERE id=?',(ident,))
 
     def test_teacher_template_enrollment_undo_and_activity_privacy(self):
         s=self.studio
@@ -459,6 +1141,49 @@ class LaunchReadiness(unittest.TestCase):
         stamp=int(created)+1
         return {'reference':hashlib.sha256(ident.encode()).hexdigest(),'name_digest':hmac.new(b'a'*64,name.encode(),hashlib.sha256).hexdigest(),'amount':amount,'timestamp':stamp}
 
+    def test_analytics_excludes_nonproduction_and_teacher_browsers(self):
+        s=self.studio
+        guest=s.app.test_client()
+        self.assertEqual(guest.get('/analytics-client.js').get_data(as_text=True),'')
+        self.assertEqual(guest.get('/analytics-frame').status_code,404)
+        with patch.object(s,'PUBLIC',True), patch.object(s,'STAGING',False), patch.object(s,'REVIEW_MODE',False), patch.object(s,'CORE_LAUNCH',False):
+            self.assertIn('window.blissfulAnalytics',guest.get('/analytics-client.js').get_data(as_text=True))
+            self.assertEqual(guest.get('/analytics-frame').status_code,200)
+            self.assertEqual(self.member().get('/analytics-frame').status_code,200)
+            teacher=self.teacher()
+            self.assertTrue(teacher.get('/analytics-client.js').get_data(as_text=True).endswith('window.blissfulAnalytics?.excludeTeacher();'))
+            self.assertEqual(teacher.get('/analytics-frame').status_code,404)
+            guest.set_cookie('blissful_analytics_excluded','1')
+            self.assertEqual(guest.get('/analytics-frame').status_code,404)
+            guest.delete_cookie('blissful_analytics_excluded')
+            self.assertEqual(guest.get('/analytics-frame').status_code,200)
+            with patch.object(s,'STAGING',True):
+                # Unauthenticated staging is blocked before dispatch; authenticated
+                # staging still cannot retrieve the analytics implementation.
+                self.assertEqual(guest.get('/analytics-client.js').status_code,401)
+                self.assertEqual(guest.get('/analytics-frame').status_code,401)
+                with s.app.test_request_context('/analytics-client.js'):
+                    self.assertEqual(s.analytics_client().get_data(as_text=True),'')
+                from werkzeug.exceptions import NotFound
+                with s.app.test_request_context('/analytics-frame'), self.assertRaises(NotFound):
+                    s.analytics_frame()
+            with patch.object(s,'REVIEW_MODE',True):
+                self.assertEqual(guest.get('/analytics-client.js').get_data(as_text=True),'')
+                self.assertEqual(guest.get('/analytics-frame').status_code,404)
+            with patch.object(s,'CORE_LAUNCH',True):
+                self.assertEqual(guest.get('/analytics-client.js').get_data(as_text=True),'')
+                self.assertEqual(guest.get('/analytics-frame').status_code,404)
+        # Login cookie is first-party and remains after logout, including student tests.
+        login=self.post(guest,'/api/admin/login',{'password':s.ADMIN,'switch_student':True})
+        self.assertEqual(login.status_code,200)
+        cookie=guest.get_cookie('blissful_analytics_excluded')
+        self.assertIsNotNone(cookie)
+        self.assertEqual(cookie.value,'1')
+        self.assertTrue(cookie.secure)
+        self.assertEqual(cookie.same_site,'Lax')
+        self.assertEqual(self.post(guest,'/api/admin/logout',{}).status_code,200)
+        self.assertEqual(guest.get_cookie('blissful_analytics_excluded').value,'1')
+
     def test_admin_login_switches_student_only_after_password_verification(self):
         import hashlib
         s=self.studio
@@ -470,6 +1195,9 @@ class LaunchReadiness(unittest.TestCase):
         with member.session_transaction() as sess:
             sess.update(remember_token=token,remember_until=int(time.time())+3600,remember_duration=s.REMEMBER_SECONDS)
             sess.permanent=True
+        background=member.get('/api/student/me')
+        self.assertEqual(background.json['student']['id'],'student_a')
+        self.assertNotIn('Set-Cookie',background.headers)
         with patch.object(s,'throttled',return_value=False):
             bad=self.post(member,'/api/admin/login',{'password':'wrong','switch_student':True})
             self.assertEqual(bad.status_code,401)
@@ -797,6 +1525,35 @@ class LaunchReadiness(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.studio.teacher_reader_document(b'x'*(2*1024*1024+1),'.txt')
 
+    def test_word_preview_and_reader_share_paragraph_semantics(self):
+        import base64
+        from io import BytesIO
+        from zipfile import ZipFile
+
+        output = BytesIO()
+        with ZipFile(output,'w') as archive:
+            archive.writestr('word/document.xml', """<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+              <w:body><w:p><w:pPr><w:pStyle w:val="Title"/></w:pPr><w:r><w:t>My</w:t><w:tab/><w:t>lesson</w:t></w:r></w:p>
+              <w:tbl><w:tr><w:tc><w:p><w:r><w:t>A</w:t><w:br/><w:t>B</w:t></w:r></w:p></w:tc></w:tr></w:tbl>
+              </w:body></w:document>""")
+        raw = output.getvalue()
+        material = 'shared-word-reader-fixture'
+        attachment = dict(name='fixture.docx',data=base64.b64encode(raw).decode())
+        try:
+            with self.studio.db() as db:
+                self.studio.studio_save(db,'lesson_material','student_a',dict(attachment=attachment),material)
+            url = '/api/studio/materials/'+material+'/docx-preview'
+            result = self.member().get(url)
+            self.assertEqual(result.status_code,200)
+            self.assertEqual(result.json['blocks'], [dict(kind='paragraph',style='Title',text='My\tlesson'),
+                                                     dict(kind='table',rows=[['A\nB']])])
+            self.assertEqual(self.member('student_b').get(url).status_code,404)
+            pages = self.studio.teacher_reader_document(raw,'.docx')
+            self.assertEqual(pages[0]['text'],'My\tlesson\n\nA\nB')
+        finally:
+            with self.studio.db() as db:
+                db.execute("DELETE FROM studio_items WHERE id=? AND owner='student_a'",(material,))
+
     def test_teacher_reader_scanned_pdf_keeps_page_positions(self):
         import io
         from PIL import Image
@@ -926,6 +1683,7 @@ class LaunchReadiness(unittest.TestCase):
             self.assertIn('noindex',shortcut.headers.get('X-Robots-Tag',''))
             self.assertIn('name="robots" content="noindex, nofollow"',shortcut_page)
             self.assertIn('/home-screen"',shortcut_page)
+        page += self.delivered_core(client, page)
         self.assertIn('휴대폰 브라우저의 메뉴(⋮) 또는 공유 버튼에서 ‘홈 화면에 추가’를 선택해 주세요.',page)
         self.assertNotIn('이름이 다르게 표시되면 Blissful Studio로 변경해 주세요.',page)
         self.assertNotIn('홈 화면 추가용 페이지',page)
@@ -1924,6 +2682,39 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(client.get('/api/student/signup-status').json['email'],second)
             self.assertEqual(self.post(client,'/api/student/register',reg).status_code,403)
 
+    def delivered_core(self, client, html):
+        import re
+        match = re.search(r'<script id="studioCore" src="(/studio-assets/core-[a-f0-9]{64}\.js)"', html)
+        self.assertIsNotNone(match)
+        response = client.get(match.group(1))
+        self.assertEqual(response.status_code, 200)
+        return response.get_data(as_text=True)
+
+    def test_versioned_scripts_follow_role_and_exclude_session_data(self):
+        import gzip
+        import hashlib
+        import re
+        guest = self.studio.app.test_client()
+        member, teacher = self.member(), self.teacher()
+        with teacher.session_transaction() as sess:
+            sess.permanent = True
+        for client, groups in [(guest, ['core']), (member, ['core','study']),
+                               (teacher, ['core','accounting','study'])]:
+            page = client.get('/')
+            self.assertEqual(page.headers['Cache-Control'], 'no-store')
+            scripts = re.findall(r' src="(/studio-assets/(\w+)-([a-f0-9]+)\.js)"', page.get_data(as_text=True))
+            self.assertEqual([group for _,group,_ in scripts], groups)
+            links = re.findall(r'<link rel="preload" as="script" href="([^"]+)">', page.get_data(as_text=True))
+            self.assertEqual(links, [url for url,_,_ in scripts])
+            for url, _, digest in scripts:
+                asset = client.get(url, headers={'Accept-Encoding':'gzip'})
+                self.assertNotIn('Set-Cookie', asset.headers)
+                self.assertIn('immutable', asset.headers['Cache-Control'])
+                self.assertEqual(hashlib.sha256(gzip.decompress(asset.data)).hexdigest(), digest)
+                self.assertEqual(asset.data, guest.get(url, headers={'Accept-Encoding':'gzip'}).data)
+        self.assertEqual(guest.get('/studio-assets/core-invalid.js').status_code, 404)
+        self.assertIn('no-store', teacher.get('/api/student/me').headers['Cache-Control'])
+
     def test_direct_signup_initial_page(self):
         client=self.studio.app.test_client()
         page=client.get('/?page=signup')
@@ -1934,6 +2725,7 @@ class LaunchReadiness(unittest.TestCase):
         self.assertIn('<section class="hidden" id="account">',html)
         self.assertIn('<h1 id="authHeading">회원가입</h1>',html)
         self.assertIn('id="authStartupStatus" role="status"',html)
+        html += self.delivered_core(client, html)
         self.assertIn("if(signupIntent){if(new URLSearchParams(location.hash.slice(1)).has('signup'))await handleAccountLink()",html)
         # Signup exits startup after optional UI initialization, before normal routing.
         self.assertIn("if(signupIntent){initializeOptionalStudioUi();return;}const initialQuery=",html)

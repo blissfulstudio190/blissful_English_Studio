@@ -65,6 +65,16 @@ class StudentRememberSessionInterface(SecureCookieSessionInterface):
                 pass
         return normal
 
+    def should_set_cookie(self, app, session):
+        # A remembered login expires at a fixed deadline. Reissuing its unchanged
+        # cookie on a late response can overwrite a newer teacher login in the browser.
+        # Public script responses may be reused by a shared cache.
+        if has_request_context() and request.endpoint == 'studio_asset':
+            return False
+        if not session.modified and self.remembered(session):
+            return False
+        return super().should_set_cookie(app, session)
+
     def get_expiration_time(self,app,session):
         if self.remembered(session):
             return datetime.fromtimestamp(session['remember_until'],timezone.utc)

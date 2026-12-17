@@ -3,6 +3,10 @@ on:
   pull_request:
     paths:
       - 'app.py'
+      - 'studio_bank_matching.py'
+      - 'studio_bank_relay.py'
+      - 'studio_cash_receipts.py'
+      - '.github/workflows/bankapi-verification.yml'
       - 'tests/test_bankapi_reconciliation.py'
       - 'integrations/bankapi/**'
       - 'frontend/js/**'

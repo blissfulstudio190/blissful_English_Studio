@@ -8,6 +8,53 @@ from studio_markup import clean_rich
 from studio_documents import teacher_reader_document
 
 class StudioStructure(unittest.TestCase):
+    def test_rich_formatting_keeps_styles_and_bounds_image_decoding(self):
+        import base64
+        from io import BytesIO
+        from unittest.mock import patch
+        from PIL import Image
+        from studio_markup import valid_image
+
+        output = BytesIO()
+        with Image.new('RGB',(1,1),'white') as pixel:
+            pixel.save(output,format='PNG')
+        image = '<img src="data:image/png;base64,'+base64.b64encode(output.getvalue()).decode()+'">'
+        font = '<font face="Georgia" size="3" color="#abc" style="font-style:italic;margin:8px">A</font>'
+        with patch('studio_markup.valid_image', wraps=valid_image) as verify:
+            html = clean_rich(font + image * 16)
+        self.assertEqual(verify.call_count,6)
+        self.assertEqual(html.count('<img '),6)
+        self.assertTrue(html.startswith('<font face="Georgia" size="3" color="#abc" style="font-style:italic">A</font>'))
+
+    def test_korean_notification_settings_keep_all_preference_keys(self):
+        from collections import Counter
+        from studio_notification_state import TEACHER_NOTICE_LABELS, NEW_NOTIFICATION_KINDS
+        teacher_labels=TEACHER_NOTICE_LABELS
+        channels=('email','push','web')
+        expected={kind+'_'+channel for kind in teacher_labels for channel in channels}
+        teacher=(ROOT/'frontend/pages/teacher-profile.html').read_text(encoding='utf-8').split('id="teacherQaPrefsForm"',1)[1].split('</form>',1)[0]
+        self.assertEqual(Counter(re.findall(r'name="([^"]+)"',teacher)),Counter(expected))
+        for label in teacher_labels.values():
+            self.assertIn(label,teacher)
+        self.assertEqual(teacher.count('class="notice-channel-label"'),30)
+        self.assertNotIn('Save preferences',teacher)
+        self.assertNotIn('Disconnect this device',teacher)
+        student=(ROOT/'frontend/pages/student-profile.html').read_text(encoding='utf-8').split('id="notificationForm"',1)[1].split('</form>',1)[0]
+        kinds=('booking_reminder','admin_change_reminder','renewal_reminder')+NEW_NOTIFICATION_KINDS
+        self.assertEqual(Counter(re.findall(r'name="([^"]+)"',student)),Counter(kind+'_'+channel for kind in kinds for channel in channels))
+        self.assertEqual(student.count('class="notice-channel-label"'),51)
+        self.assertIn('name="review_gift_select_notice_web"',student)
+        self.assertIn('checked="" disabled="" name="review_gift_select_notice_web"',student)
+        self.assertIn('id="notification-preference-matrix"',load_studio_page())
+
+    def test_studio_directions_link_to_named_venue(self):
+        about=(ROOT/'frontend/pages/studio-introduction.html').read_text(encoding='utf-8')
+        self.assertIn('서울 영등포구 당산로32길 9 316호',about)
+        self.assertIn('href="https://naver.me/56XsntXd" target="_blank" rel="noopener noreferrer"',about)
+        self.assertNotIn('드림캐쳐스 영등포구청역 공유오피스 내',about)
+        self.assertIn('서초 · 방배역',about)
+        self.assertIn('Google Meet',about)
+
     def test_pass_domain_owns_validity_and_allocations(self):
         import ast
         import sqlite3
@@ -120,6 +167,11 @@ class StudioStructure(unittest.TestCase):
                 self.assertEqual(script.count(symbol),1)
         self.assertIn("window.parent!==window",namespace['GA_CLIENT_JS'])
         self.assertIn("blissful-ga-ready",namespace['GA_FRAME_JS'])
+        # Exercise real client JS against a minimal offline browser harness; no GA requests.
+        import subprocess
+        result=subprocess.run(['node',str(ROOT/'tests/analytics-internal.test.mjs')],
+                              input=namespace['GA_CLIENT_JS'],text=True,capture_output=True,timeout=20)
+        self.assertEqual(result.returncode,0,result.stdout+result.stderr)
         style=namespace['REVIEW_TYPOGRAPHY']
         self.assertIn('id="blissful-unified-typography"',style)
         self.assertEqual(namespace['REVIEW_HTML'].count(style),1)

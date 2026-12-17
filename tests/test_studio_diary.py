@@ -17,10 +17,12 @@ class DiaryTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.path = self.temp.name + '/test.sqlite'
+        self.sql = []
         @contextmanager
         def db():
             c = sqlite3.connect(self.path, isolation_level=None)
             c.row_factory = sqlite3.Row
+            c.set_trace_callback(self.sql.append)
             try:
                 yield c
             finally:
@@ -51,6 +53,44 @@ class DiaryTests(unittest.TestCase):
         item=next(x for x in self.get(owner).json['items'] if x['day']==day)
         return self.post(owner, action='publish', day=day, visibility=visibility,
                          share_consent=consent, updated=item['updated'])
+
+    def test_journal_constant_reads_and_owner_metadata(self):
+        from datetime import timedelta
+        self.get()
+        with self.db() as c:
+            c.execute("INSERT INTO diary_images VALUES('student','bob','2026-12-15',zeroblob(1024),7)")
+            c.execute("INSERT INTO diary_recordings VALUES('other','bob','2026-12-15','',zeroblob(1024),'')")
+            for i in range(100):
+                day = (datetime(2026,12,15) - timedelta(days=i)).date().isoformat()
+                c.execute("INSERT INTO private_diary(owner,day,original,updated) VALUES('alice',?,'entry','')", (day,))
+                c.execute("INSERT INTO diary_topics VALUES(?,'topic','','','')", (day,))
+                if i + 1 in (1, 30, 100):
+                    self.sql.clear()
+                    items = self.get().json['items']
+                    reads = [q for q in self.sql if q.strip().upper().startswith(('SELECT','WITH'))]
+                    self.assertEqual(len(reads), 1)
+                    self.assertEqual(len(items), i + 1)
+                    self.assertEqual(items[-1]['day'], day)
+                    self.assertEqual(items[0]['topic_title'], 'topic')
+                    self.assertEqual(items[0]['recording_count'], 0)
+                    self.assertNotIn('image_url', items[0])
+
+    def test_inflight_correction_charges_once_and_releases_after_failure(self):
+        self.post(action='save', original='An example.')
+        def overlapping(*args, **kwargs):
+            with self.client.application.test_client() as client:
+                second = client.post('/api/student/diary', json=dict(action='correct', consent=True),
+                                     headers={'X-Test-Member':'alice'})
+                self.assertEqual(second.status_code, 409)
+            raise OSError('offline')
+        with patch.dict(os.environ, {'DIARY_AI_APPROVED':'1','OPENAI_API_KEY':'fixture'}), \
+                patch('studio_diary.urlopen', side_effect=overlapping) as send:
+            self.assertEqual(self.post(action='correct', consent=True).status_code, 502)
+            self.assertEqual(send.call_count, 1)
+        with self.db() as c:
+            self.assertEqual(c.execute('SELECT COUNT(*) FROM diary_correction_requests').fetchone()[0], 0)
+            self.assertEqual(c.execute('SELECT uses FROM diary_ai_usage').fetchone()[0], 0)
+            self.assertEqual(c.execute('SELECT uses FROM diary_ai_failed_calls').fetchone()[0], 1)
 
     def test_private_and_delete(self):
         self.assertEqual(self.client.get('/api/student/diary').status_code,403)

@@ -1,0 +1,72 @@
+"""Public, content-addressed script groups from the static studio template."""
+from functools import lru_cache
+import gzip
+import hashlib
+import re
+
+from studio_page import ROOT, compose_studio_page, public_page_shell
+
+
+# The slots are replaced only in trusted static markup. Public footer content
+# is escaped, and private bootstrap data is added after script selection.
+PRELOAD = '<!-- PRELOAD_STUDIO_SCRIPTS -->'
+CORE = '<!-- CORE_STUDIO_SCRIPTS -->'
+STUDY = '<!-- STUDY_SCRIPTS -->'
+
+
+@lru_cache(maxsize=1)
+def startup_assets():
+    """Compile the approved source fragments once, without retaining inline copies per role."""
+    template = (ROOT / 'static/index.html').read_text(encoding='utf-8')
+    scripts = re.findall(r'<script>((?:<!-- STUDIO_INCLUDE:frontend/js/[a-z0-9.-]+ -->)+)</script>', template)
+    main = next(script for script in scripts if 'frontend/js/speech-engine.js' in script)
+    accounting = '<!-- STUDIO_INCLUDE:frontend/js/accounting.js -->'
+    study = ['<!-- STUDIO_INCLUDE:frontend/js/' + name + ' -->'
+             for name in ('teacher-reader.js', 'student-diary.js')]
+    study_tags = ''.join('<script>' + code + '</script>' for code in study)
+    if main.count(accounting) != 1 or template.count(study_tags) != 1:
+        raise ValueError('Unexpected studio script layout')
+    template = template.replace('<script>' + main + '</script>', CORE, 1).replace(study_tags, STUDY, 1)
+    assets = {}
+    for group, source in [('core', main.replace(accounting, '')), ('accounting', accounting),
+                          ('study', '\n;\n'.join(study))]:
+        body = compose_studio_page(ROOT, source).encode('utf-8')
+        digest = hashlib.sha256(body).hexdigest()
+        assets[group] = (digest, body, gzip.compress(body, compresslevel=5, mtime=0))
+    return compose_studio_page(ROOT, template).replace('<style>', PRELOAD + '<style>', 1), assets
+
+
+def startup_template():
+    return startup_assets()[0]
+
+
+def public_scripts():
+    return startup_assets()[1]
+
+
+@lru_cache(maxsize=3)
+def script_tags(role):
+    urls = {group: f'/studio-assets/{group}-{digest}.js'
+            for group, (digest, _, _) in public_scripts().items()}
+    core = f'<script id="studioCore" src="{urls["core"]}" data-study="{urls["study"]}" data-accounting="{urls["accounting"]}"></script>'
+    if role == 'teacher':
+        core += f'<script src="{urls["accounting"]}"></script>'
+    study = f'<script src="{urls["study"]}"></script>' if role != 'guest' else ''
+    preload = ''.join(f'<link rel="preload" as="script" href="{url}">'
+                      for url in re.findall(r' src="([^"]+)"', core + study))
+    return core, study, preload
+
+
+@lru_cache(maxsize=1)
+def shell_sections(day, fields):
+    page = public_page_shell(day, fields, True, template=startup_template)
+    head, text = page.split(PRELOAD, 1)
+    body, text = text.split(CORE, 1)
+    middle, footer = text.split(STUDY, 1)
+    return head, body, middle, footer
+
+
+def startup_shell(day, fields, role):
+    head, body, middle, footer = shell_sections(day, fields)
+    core, study, preload = script_tags(role)
+    return ''.join((head, preload, body, core, middle, study, footer))

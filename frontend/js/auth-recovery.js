@@ -1,3 +1,23 @@
+// Read-only discovery shared by sign-out, account switching and notification settings.
+async function browserPushSubscription(timeoutMs = 0) {
+  let timer;
+  try {
+    const lookup = (async () => {
+      const registration = await navigator.serviceWorker?.getRegistration('/');
+      return await registration?.pushManager.getSubscription() || null;
+    })();
+    if (!timeoutMs) return await lookup;
+    return await Promise.race([
+      lookup,
+      new Promise(resolve => { timer = setTimeout(() => resolve(null), timeoutMs); })
+    ]);
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /* Core hosted authentication is intentionally independent of the studio UI. */
 (() => {
   'use strict';
@@ -78,22 +98,13 @@
       setPending(false); submit.textContent = '로그인'; submit.disabled = false;
     }
   }
-  async function findPushSubscription() {
-    let timer;
-    try {
-      return await Promise.race([
-        Promise.resolve().then(async () => (await navigator.serviceWorker?.getRegistration('/'))?.pushManager.getSubscription()).catch(() => null),
-        new Promise(resolve => { timer = setTimeout(() => resolve(null), 700); })
-      ]);
-    } finally { clearTimeout(timer); }
-  }
   async function signOut(kind, button) {
     if (pending) return;
     setPending(true); button.disabled = true;
     const label = button.querySelector('.header-menu-label');
     if (label) label.textContent = '로그아웃 중…';
     try {
-      const sub = await findPushSubscription();
+      const sub = await browserPushSubscription(700);
       const result = await post(kind + '/logout',{push_endpoint:sub?.endpoint || null});
       if (result.ok !== true) throw Error('로그아웃을 확인하지 못했습니다.');
       if (sub) Promise.resolve().then(() => sub.unsubscribe()).catch(() => {});

@@ -1,4 +1,93 @@
-"""Account-scoped notification visibility; source records are never modified."""
+"""Notification policy and account-scoped persistence, without Flask or providers."""
+import base64
+import json
+import os
+import re
+from urllib.parse import urlsplit
+
+NEW_NOTIFICATION_KINDS=('student_board_notice', 'beatitudes_notice', 'lesson_note_notice', 'lesson_reply_notice', 'comment_reply_notice', 'promotion_notice', 'payment_notice', 'refund_notice', 'review_available_notice', 'review_gift_notice', 'review_gift_select_notice','garden_growth_notice','material_notice','contact_reply_notice','direct_message_notice')
+NOTIFICATION_KINDS=('booking_reminder', 'renewal_reminder', 'admin_change_reminder','slot_notice')+NEW_NOTIFICATION_KINDS
+NOTIFICATION_CHANNEL_KEYS=tuple(k+'_'+ch for k in NOTIFICATION_KINDS for ch in ('email','push','web'))
+TEACHER_NOTICE_LABELS={'signup':'신규 회원가입','booking':'새 수업 예약','purchase':'새 수강권 구매','refund':'환불 완료','cancellation':'예약 취소','question':'학생 질문','contact':'고객센터 문의','review':'새 수강 후기','direct_message':'새 개인 메시지','system_error':'시스템 오류'}
+TEACHER_CHANNELS=('email','push','web')
+TEACHER_PREF_KEYS=tuple(k+'_'+ch for k in TEACHER_NOTICE_LABELS for ch in TEACHER_CHANNELS)
+TEACHER_PUSH_OWNER='__teacher_questions__'
+
+def push_endpoint_valid(endpoint):
+    if not isinstance(endpoint,str) or len(endpoint)>2048: return False
+    try:
+        u=urlsplit(endpoint); host=u.hostname or ''
+        return u.scheme=='https' and not u.username and not u.password and u.port in (None,443) and not u.fragment and bool(u.path) and (host in ('fcm.googleapis.com','updates.push.services.mozilla.com','web.push.apple.com','wns.windows.com') or host.endswith('.push.apple.com') or host.endswith('.notify.windows.com'))
+    except ValueError: return False
+
+
+def b64_size(value,n):
+    try: return isinstance(value,str) and len(value)<150 and bool(re.fullmatch(r'[A-Za-z0-9_-]+={0,2}',value)) and len(base64.urlsafe_b64decode(value+'='*(-len(value)%4)))==n
+    except Exception: return False
+
+
+def teacher_question_email():
+    value=os.environ.get('TEACHER_QUESTION_EMAIL','').strip()
+    return value if re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',value) else ''
+
+
+def teacher_notice_prefs(c):
+    return {r['kind']+'_'+ch:bool(r[ch]) for r in c.execute('SELECT * FROM teacher_notice_preferences') for ch in TEACHER_CHANNELS}
+
+
+WATCH_FIELDS=('watch_date','watch_start','watch_duration','watch_token')
+MAX_PUSH_DEVICES=10
+
+
+def member_scope_keys(scope):
+    """Only a selected settings surface may modify its own channel keys."""
+    if scope not in ('all','profile','slot'):
+        raise ValueError('알림 설정을 확인해 주세요.')
+    return tuple(k for k in NOTIFICATION_CHANNEL_KEYS if scope=='all' or (k.startswith('slot_notice_') if scope=='slot' else not k.startswith('slot_notice_')))
+
+
+def merge_member_preferences(account, data, keys):
+    """Preserve omitted channels and the required gift-selection website notice."""
+    prefs={key:data[key] if key in keys and key in data else bool(account[key]) for key in NOTIFICATION_CHANNEL_KEYS}
+    prefs['review_gift_select_notice_web']=True
+    for kind in NOTIFICATION_KINDS:
+        prefs[kind]=any(prefs[kind+'_'+ch] for ch in TEACHER_CHANNELS)
+    for channel in ('email','push'):
+        prefs[channel+'_notifications']=any(prefs[k+'_'+channel] for k in NOTIFICATION_KINDS)
+    return prefs
+
+
+def valid_push_subscription(endpoint, keys):
+    return push_endpoint_valid(endpoint) and isinstance(keys,dict) and b64_size(keys.get('p256dh'),65) and b64_size(keys.get('auth'),16)
+
+
+def persist_push_subscription(c, owner, endpoint, keys, timestamp):
+    """Use one limit and atomic registration path for member and teacher devices."""
+    with c:
+        c.execute('BEGIN IMMEDIATE')
+        existing = c.execute('SELECT student_id,p256dh,auth_key FROM push_subscriptions WHERE endpoint=?',
+                             (endpoint,)).fetchone()
+        if existing and existing[0] != owner:
+            # A shared browser can transfer its existing subscription when the account changes.
+            # A different key pair must not displace another account's registered device.
+            if (existing[1].rstrip('='), existing[2].rstrip('=')) != (keys['p256dh'].rstrip('='), keys['auth'].rstrip('=')):
+                raise ValueError('기기 연결 정보를 다시 확인해 주세요.')
+        count = c.execute('SELECT COUNT(*) FROM push_subscriptions WHERE student_id=? AND endpoint<>?',
+                          (owner, endpoint)).fetchone()[0]
+        if count >= MAX_PUSH_DEVICES:
+            return False
+        c.execute("""INSERT INTO push_subscriptions(endpoint,student_id,p256dh,auth_key,created) VALUES(?,?,?,?,?)
+                     ON CONFLICT(endpoint) DO UPDATE SET student_id=excluded.student_id,p256dh=excluded.p256dh,
+                                                         auth_key=excluded.auth_key,created=excluded.created""",
+                  (endpoint, owner, keys['p256dh'], keys['auth'], timestamp))
+    return True
+
+
+def discard_expired_subscription(c, attempted):
+    """A delayed delivery failure applies only to the registration used for that attempt."""
+    c.execute("""DELETE FROM push_subscriptions WHERE endpoint=:endpoint AND student_id=:student_id
+                 AND created=:created AND p256dh=:p256dh AND auth_key=:auth_key""", dict(attempted))
+
 
 def init_dismissals(c):
     c.execute("CREATE TABLE IF NOT EXISTS site_notification_dismissals(owner TEXT NOT NULL,event_key TEXT NOT NULL,PRIMARY KEY(owner,event_key))")
@@ -15,3 +104,22 @@ def dismiss_notices(c, owner, candidates, ids=None):
         "INSERT OR IGNORE INTO site_notification_dismissals(owner,event_key) VALUES(?,?)",
         ((owner, row["id"]) for row in candidates if wanted is None or row["id"] in wanted),
     )
+
+
+def mark_visible_notices(c, owner, teacher, rows, ids, read):
+    """Update read state only for rows projected for this account in the current transaction."""
+    wanted=set(ids)
+    for r in rows:
+        if r['id'] not in wanted or r['read']==read: continue
+        key=r['id']
+        if key.startswith('qa:') or (not read and key.startswith('dm:')):
+            kind='note_question' if key.startswith('qa:') else 'direct_message'
+            row = c.execute("SELECT id,owner,payload FROM studio_items WHERE id=? AND kind=? AND (? OR owner=?)",
+                            (key[3:], kind, teacher, owner)).fetchone()
+            if row:
+                payload=json.loads(row['payload']); payload['teacher_read' if teacher else 'student_read']=read
+                c.execute("UPDATE studio_items SET payload=? WHERE id=? AND kind=? AND owner=?",(json.dumps(payload,ensure_ascii=False),row['id'],kind,row['owner']))
+        if not read:
+            c.execute('DELETE FROM site_notification_reads WHERE owner=? AND event_key=?',(owner,key))
+        elif not key.startswith('qa:'):
+            c.execute('INSERT OR IGNORE INTO site_notification_reads VALUES(?,?)',(owner,key))

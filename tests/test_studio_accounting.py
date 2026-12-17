@@ -73,6 +73,37 @@ class AccountingTest(unittest.TestCase):
         self.assertEqual((cmp['start'],cmp['end']),('2026-11-01','2026-11-14'))
         self.assertTrue(cmp['partial'])
 
+    def test_combined_month_matches_independent_period_with_adjustments(self):
+        stamp = self.now.timestamp()
+        for ident, day in [('legacy', 30), ('live', 4), ('test', 30)]:
+            self.c.execute("INSERT INTO pass_orders VALUES (?,'s',50,3,1.5,190000,'paid',?,?,'payment','card','')",
+                           (ident, stamp-day*86400, stamp-86400))
+            if ident != 'legacy':
+                self.c.execute("INSERT INTO accounting_payments VALUES (?,?,'Card',?)",
+                               (ident, stamp-day*86400, int(ident == 'live')))
+        self.c.execute("INSERT INTO bookings VALUES ('b','s','2026-11-07','10:00',50,'no_show','legacy',NULL)")
+        self.c.execute("INSERT INTO pass_refund_events VALUES ('live','complete',12000,?,NULL,1)", (stamp,))
+        self.c.execute('''INSERT INTO accounting_payment_adjustments
+            (payment_id,action,day,amount,method,reason,created)
+            VALUES ('refund:1','adjust','2026-11-10',15000,'Cash','fixture',?)''', (stamp,))
+        for day in ('2026-11-02', '2026-11-03', '2026-11-20'):
+            expense = a.entry(dict(kind='expense', day=day, category='Rent', description='Rent',
+                                   amount=1234, vat=None, method='Cash'), self.now.date())
+            a.insert(self.c, day, expense, stamp)
+        self.c.execute("UPDATE accounting_entries SET voided=? WHERE day='2026-11-03'", (stamp,))
+        args = (self.c, '2026-12-01', '2026-12-31', self.now)
+        expected = a.snapshot(*args)
+        prior = a.monthly_comparison(self.c, '2026-12', self.now, expected)
+        statements = []
+        self.c.set_trace_callback(statements.append)
+        combined = a.snapshot(*args, compare_month='2026-12')
+        self.assertEqual(combined.pop('comparison'), prior)
+        self.assertEqual(combined, expected)
+        self.assertEqual(prior['totals']['refund'], 15000)
+        self.assertEqual(prior['totals']['expenses'], 1234)
+        self.assertEqual(prior['totals']['ended'], 63333)
+        self.assertEqual(sum('FROM bookings' in sql for sql in statements), 1)
+
     def test_monthly_close_requires_review_and_preserves_versions(self):
         checks={key:True for key in a.CLOSE_CHECKS}
         with self.assertRaises(ValueError):

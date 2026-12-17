@@ -1,3 +1,9 @@
+# Blissful English Studio — maintenance entry point
+
+For current maintenance goals, regression commands and operating boundaries, use [the maintenance runbook](docs/MAINTENANCE.md). The sections below are historical starter and feature notes; old prices, opening hours, integration and preview instructions may no longer match the production service. Verify live behavior against current application code and configuration, not historical examples.
+
+For current source development, install `requirements.txt` and start `python app.py` against a disposable local database (see the maintenance runbook). The server composes the frontend fragments; opening `static/index.html` directly is not a valid test of the current application. Historical integration and preview instructions below are not current production setup guidance.
+
 ## Startup repair
 The missing homepage sign-in element no longer stops initialization. For standalone testing use the separate self-contained repaired preview HTML. Download it and open it in a modern browser; embedded file viewers may block scripts or browser storage. Do not enter real student information. Browser test ran via injected HTML and a test crypto bridge because navigation was blocked by the environment; account creation, trial purchase, booking, history, profile, sign-out and review navigation passed. Live server/payment integration is not verified.
 
