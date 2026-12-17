@@ -22,3 +22,6 @@ This is an incremental consolidation, not a deletion of every existing override.
 Validation: test focus, 200% zoom, mobile touch sizes, wrapping, dialog/error visibility, tab states, saved rich text, and receipt/certificate print previews before deployment.
 
 For every newly added or changed interface, group related actions, keep buttons content-sized instead of stretching across unused space, keep row/control gaps consistent (normally 6–10px), preserve readable line height and touch targets, and verify narrow/mobile and desktop widths. Use the available reading viewport for content rather than fixed-height nested panels.
+
+### Shared action and label icons
+Extend the existing `workspace-ui.js` action vocabulary for recognized button labels; keep text accessible and avoid duplicates on pre-existing SVG and Reader/rich-text controls. Use explicit `data-action-icon` for screen-only headings and metric labels, not arbitrary user-authored content. Keep the icon mask in the shared readability layer and retain native disclosure markers and checkbox inputs. The student review feature is labeled 오답노트; its storage/API identifiers remain unchanged.

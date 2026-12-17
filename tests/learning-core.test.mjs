@@ -197,3 +197,40 @@ test('reading scroll deltas keep the complete word clear without moving already 
  assert.ok(zoomed.bottom-shifted.dy<=player.top);
  assert.deepEqual({...delta(bounds,word,[{...player,top:0,bottom:250}],range,range)},{dx:0,dy:0});
 });
+
+test('shared action icons preserve labels and skip existing and authored controls', () => {
+  const source = readFileSync(new URL('../frontend/js/workspace-ui.js', import.meta.url), 'utf8');
+  const script = source.slice(source.indexOf('// Shared text + icon action vocabulary.'));
+  const css = readFileSync(new URL('../frontend/styles/readability.html', import.meta.url), 'utf8');
+  const button = (text, options = {}) => ({
+    nodeType: 1, textContent: text, dataset: {},
+    matches: selector => !options.study || selector === 'button',
+    querySelector: () => options.svg ? {} : null,
+    closest: selector => selector === 'button' ? null : options.excluded ? {} : null,
+    removeAttribute(name) { if (name === 'data-action-icon') delete this.dataset.actionIcon; },
+  });
+  const cases = [
+    ['수업 예약하기','calendar'], ['통합 검색','search'], ['단어장 복습 · 0','vocab'],
+    ['오답노트 · 3','mistakes'], ['Urgent','urgent'], ['Important','star'],
+    ['예약 확인','calendar'], ['수강권 충전','ticket'], ['저장','save'], ['삭제','trash'],
+    ['이메일 보내기','mail'], ['Reader','book'], ['Shadowing','mic'], ['결제하기','wallet'],
+    ['+ Add student','plus'],
+  ];
+  const controls = cases.map(([text]) => button(text));
+  const excluded = [button('저장',{svg:true}),button('Reader',{study:true}),button('저장',{excluded:true})];
+  const body = {nodeType:1,matches:()=>false,closest:()=>null,querySelectorAll:()=>[...controls,...excluded]};
+  let observer;
+  vm.runInNewContext(script, {
+    document:{readyState:'complete',body},
+    MutationObserver: class { constructor(callback){observer=callback} observe(){} },
+  });
+  for (const [index,[text,icon]] of cases.entries()) {
+    assert.equal(controls[index].dataset.actionIcon,icon,text);
+    assert.equal(controls[index].textContent,text);
+    assert.ok(css.includes('[data-action-icon="'+icon+'"]'),icon);
+  }
+  for (const element of excluded) assert.equal(element.dataset.actionIcon,undefined);
+  const added = button('오답노트 · 12');
+  observer([{type:'childList',target:body,addedNodes:[added]}]);
+  assert.equal(added.dataset.actionIcon,'mistakes');
+});

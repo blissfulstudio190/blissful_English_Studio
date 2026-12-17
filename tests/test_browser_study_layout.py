@@ -171,6 +171,21 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(page.locator('#new')).to_have_attribute('data-action-icon','trash')
                 page.locator('#new').evaluate("b=>b.textContent='수정'")
                 expect(page.locator('#new')).to_have_attribute('data-action-icon','edit')
+                page.set_content('<main><button id="booking">수업 예약하기</button><button id="search">통합 검색</button><button id="vocab">단어장 복습 · 0</button><button id="mistakes">오답노트 · 3</button><button id="urgent" aria-pressed="true">Urgent</button><button id="important">Important</button><button id="reader" data-study-icon="play">Reader</button><div contenteditable="true"><button id="authored">저장</button></div></main>')
+                page.add_script_tag(content=action_script)
+                for selector,icon,label in [
+                    ('#booking','calendar','수업 예약하기'),('#search','search','통합 검색'),
+                    ('#vocab','vocab','단어장 복습 · 0'),('#mistakes','mistakes','오답노트 · 3'),
+                    ('#urgent','urgent','Urgent'),('#important','star','Important'),
+                ]:
+                    expect(page.locator(selector)).to_have_attribute('data-action-icon',icon)
+                    expect(page.locator(selector)).to_have_accessible_name(label)
+                expect(page.locator('#urgent')).to_have_attribute('aria-pressed','true')
+                expect(page.locator('#reader')).not_to_have_attribute('data-action-icon','book')
+                expect(page.locator('#authored')).not_to_have_attribute('data-action-icon','save')
+                page.locator('#mistakes').evaluate("b=>b.textContent='오답노트 · 12'")
+                expect(page.locator('#mistakes')).to_have_attribute('data-action-icon','mistakes')
+                expect(page.locator('#mistakes')).to_have_accessible_name('오답노트 · 12')
             finally:
                 browser.close()
 
