@@ -35,7 +35,7 @@
    case 'profile':openProfile();break;
   }
  }
- function createAudio(blob,owner){
+ function createAudio(blob,owner,deadline=0){
   if(!background||!capability||currentStudioView!=='teacherReaderPage'||owner!==qaIdentity())return null;
   const id='clip_'+crypto.getRandomValues(new Uint32Array(4)).join('_');
   let disposed=false,loaded=false,requested=false,playing=false,finished=false,time=0,duration=NaN,rate=1,volume=1,readyResolve,readyReject;
@@ -49,12 +49,14 @@
    get duration(){return duration},get paused(){return !playing},
    get playbackRate(){return rate},set playbackRate(v){rate=v;command('rate',v)},
    get volume(){return volume},set volume(v){volume=v;command('volume',v)},
+   setDeadline(v){deadline=v;command('deadline',v)},
    async play(){requested=true;await ready;if(!disposed&&requested)command('play')},
    pause(){requested=false;command('pause')},
    removeAttribute(name){if(name==='src')this.dispose()},
    dispose(){if(disposed)return;command('dispose');disposed=true;clearTimeout(timeout);readyReject(Error('재생이 중지되었습니다.'));if(media===clip)media=null},
    status(x){
     if(disposed)return;
+    if(x.sleep){clip.onsleep?.();return}
     if(x.error){clearTimeout(timeout);readyReject(Error(x.error));clip.onerror?.();return}
     const wasPlaying=playing;playing=!!x.playing;
     if(Number.isFinite(x.time))time=x.time;if(x.duration>0)duration=x.duration;
@@ -69,7 +71,7 @@
   timeout=setTimeout(()=>{if(!disposed&&!loaded){readyReject(Error('네이티브 재생 연결이 지연되고 있습니다.'));clip.onerror?.()}},15000);
   const reader=new FileReader();
   reader.onerror=()=>clip.status({error:'음성을 준비할 수 없습니다.'});
-  reader.onload=()=>{if(!disposed){const value=String(reader.result||'');const mime=blob.type==='audio/wav'?'audio/wav':'audio/mpeg';send({type:'audio-load',id,owner,mime,data:value.split(',')[1]||'',rate,volume,deadline:0})}};
+  reader.onload=()=>{if(!disposed){const value=String(reader.result||'');const mime=blob.type==='audio/wav'?'audio/wav':'audio/mpeg';send({type:'audio-load',id,owner,mime,data:value.split(',')[1]||'',rate,volume,deadline})}};
   reader.readAsDataURL(blob);
   return clip;
  }
@@ -94,7 +96,7 @@
  window.StudioNativeBridge={receive,sync,createAudio,available:()=>!!capability,saveOffline(document){
   const r=role();if(!capability||!['member','teacher'].includes(r)||currentStudioView!=='teacherReaderPage')return false;
   send({type:'offline-save',owner:qaIdentity(),document});return true;
- }};
+ },removeOffline(id){if(capability&&['member','teacher'].includes(role()))send({type:'offline-remove',owner:qaIdentity(),id})}};
  // Dialog visibility and focus mode change without navigating.
  const observer=new MutationObserver(records=>{if(records.some(r=>r.target.tagName==='DIALOG'||r.target.id==='teacherReaderPage'))sync()});
  observer.observe(document.body,{subtree:true,attributes:true,attributeFilter:['open','class']});

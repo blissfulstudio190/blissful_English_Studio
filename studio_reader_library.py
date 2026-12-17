@@ -19,6 +19,8 @@ def reader_library_init(c):
         UNIQUE(owner,digest))""")
     if 'annotations' not in {r[1] for r in c.execute('PRAGMA table_info(reader_library)')}:
         c.execute("ALTER TABLE reader_library ADD COLUMN annotations TEXT NOT NULL DEFAULT '[]'")
+    if 'bookmarks' not in {r[1] for r in c.execute('PRAGMA table_info(reader_library)')}:
+        c.execute("ALTER TABLE reader_library ADD COLUMN bookmarks TEXT NOT NULL DEFAULT '[]'")
     c.execute("CREATE INDEX IF NOT EXISTS reader_library_expiry ON reader_library(expires)")
     c.execute("CREATE INDEX IF NOT EXISTS reader_library_owner_expiry ON reader_library(owner,expires)")
     c.execute("CREATE TABLE IF NOT EXISTS reader_library_policy(id INTEGER PRIMARY KEY CHECK(id=1),student_limit INTEGER NOT NULL,teacher_limit INTEGER NOT NULL)")

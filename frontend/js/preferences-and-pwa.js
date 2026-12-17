@@ -6,8 +6,8 @@ function renderNotificationSettings(){const card=$('#notificationCard'),allowed=
 // Presentation/capability marker only; server authorization never depends on user agent.
 function isStudioNativeApp(){return /\bBlissfulStudioApp\//.test(navigator.userAgent||'')}
 // The browser capability check is shared by member and teacher push settings.
-function pushBrowserIssue(){
- if(isStudioNativeApp())return config.nativePushEnabled?'앱 설정에서 수업·숙제 알림을 연결해 주세요.':'앱 푸시 알림은 준비 중입니다. 웹사이트 알림 또는 이메일을 이용해 주세요.';
+function pushBrowserIssue(settings=typeof config==='undefined'?{}:config){
+ if(isStudioNativeApp())return settings.nativePushEnabled?'앱 설정에서 수업·숙제 알림을 연결해 주세요.':'앱 푸시 알림은 준비 중입니다. 웹사이트 알림 또는 이메일을 이용해 주세요.';
  if(!window.isSecureContext)return '보안 연결(HTTPS)에서 휴대폰 알림을 이용해 주세요.';
  if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window))return '이 브라우저는 휴대폰 알림을 지원하지 않습니다. 아이폰은 홈 화면에 추가한 앱에서 이용해 주세요.';
  return '';
@@ -16,7 +16,7 @@ function vapidBytes(value){const raw=atob(value.replace(/-/g,'+').replace(/_/g,'
 // Browser registration is shared; account-specific authorization remains in callers.
 async function connectBrowserPush(settings){
  if(!settings.pushEnabled)throw Error('서버의 휴대폰 알림 발송 설정이 아직 완료되지 않았습니다.');
- const issue=pushBrowserIssue();if(issue)throw Error(issue);
+ const issue=pushBrowserIssue(settings);if(issue)throw Error(issue);
  if(await Notification.requestPermission()!=='granted')throw Error('기기 또는 브라우저 설정에서 알림을 허용해 주세요.');
  const reg=await navigator.serviceWorker.register('/service-worker.js',{scope:'/'});
  await navigator.serviceWorker.ready;

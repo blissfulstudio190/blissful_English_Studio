@@ -41,5 +41,7 @@ export async function readOffline(){
 // Single explicitly pinned document; never store login cookies/passwords.
 export async function saveOffline(owner, document){
   if(!validOfflineDocument(document))throw Error('지원되는 텍스트 문서를 선택해 주세요.');
-  await writeVault({owner:await ownerHash(owner),expires:Date.now()+WEEK,document});
+  const expires=Math.min(Date.now()+WEEK,document.expires??Number.MAX_SAFE_INTEGER);
+  if(expires<=Date.now())throw Error('문서의 저장 기간이 지났습니다.');
+  await writeVault({owner:await ownerHash(owner),expires,document});
 }

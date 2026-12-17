@@ -62,6 +62,7 @@ test('native clip awaits readiness and propagates time, pause, finish and dispos
  clip.currentTime=4;assert.equal(e.outgoing.at(-1).command,'seek');
  e.receive({type:'audio-status',id:clip.id,loaded:true,playing:false,time:4,duration:9});assert.equal(pauses,1);
  e.receive({type:'audio-status',id:clip.id,loaded:true,playing:false,finished:true,time:9,duration:9});assert.equal(ends,1);
+ clip.setDeadline(123456);assert.equal(e.outgoing.at(-1).command,'deadline');
  clip.removeAttribute('src');assert.equal(e.outgoing.at(-1).command,'dispose');
 });
 test('native config declares platform capabilities rather than storing credentials',()=>{

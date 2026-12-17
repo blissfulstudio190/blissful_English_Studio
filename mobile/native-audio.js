@@ -11,7 +11,10 @@ export function nativeAudio(send) {
     const old=clip;clip=null;
     if(!old)return;
     clearTimeout(old.timer);
-    try{old.listener?.remove();old.player?.pause();old.player?.setActiveForLockScreen(false);old.player?.remove()}catch{}
+    try{old.listener?.remove()}catch{}
+    try{old.player?.pause()}catch{}
+    try{old.player?.setActiveForLockScreen(false)}catch{}
+    try{old.player?.remove()}catch{}
     try{if(old.file?.exists)old.file.delete()}catch{}
   }
   function clean() {

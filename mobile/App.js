@@ -134,6 +134,7 @@ function Studio() {
   }
   async function unlock(){
     if(await verify('Blissful Studio 잠금 해제'))setLock(false);
+    else Alert.alert('잠금을 해제하지 못했어요.','기기 설정에서 얼굴 또는 지문 인증을 확인한 뒤 다시 시도해 주세요.');
   }
   async function openOffline(){
     if(operationBusy.current||lockedRef.current)return;
@@ -184,6 +185,7 @@ function Studio() {
     }
     const owner=identity.current;
     if(!owner||!nativeState.current?.reader)return;
+    if(x.type==='offline-remove'&&x.owner===owner){void vaultWork(async()=>{const cached=await readOffline();if(cached?.document.id===x.id&&cached.owner===await ownerHash(owner))await clearOffline()}).catch(()=>{});return}
     if(x.type==='audio-command'){audio.current.command(x);return}
     if(x.type==='audio-load'&&x.owner===owner&&prefsRef.current.background){void audio.current.load(x);return}
     if(x.type==='offline-save'&&x.owner===owner&&!lockedRef.current&&!operationBusy.current){
@@ -285,7 +287,7 @@ function Studio() {
         <View style={{flexDirection:'row'}}>
           {webState?.role==='teacher'&&<Action label="Reader" onPress={()=>goRoute('reader')}/>}
           {['teacher','member'].includes(webState?.role)&&<Action label="알림" onPress={()=>goRoute('notifications')}/>}
-          <Action label="앱 설정" onPress={()=>setSettings(true)}/>
+          {!webState?.hideTabs&&<Action label="앱 설정" onPress={()=>setSettings(true)}/>}
         </View>
       </View>}
       <View style={styles.content} importantForAccessibility={locked||inactive?'no-hide-descendants':'auto'} accessibilityElementsHidden={locked||inactive}>

@@ -929,6 +929,21 @@ class LaunchReadiness(unittest.TestCase):
             opened=self.post(self.member(),path,dict(action='open',id=ident)).json
             self.assertEqual((opened['position_page'],opened['position_offset']),(1,3))
             self.assertEqual(opened['annotations'],[annotation])
+            bookmark=dict(action='bookmark',id=ident,page=1,offset=3)
+            for client in (other,teacher):
+                self.assertEqual(self.post(client,path,bookmark).status_code,404)
+                self.assertEqual(client.get(path+'/'+ident+'/outline').status_code,404)
+            self.assertEqual(self.post(member,path,dict(bookmark,offset=1)).status_code,400)
+            marked=self.post(member,path,bookmark)
+            self.assertEqual(marked.status_code,200,marked.json)
+            saved_mark=marked.json['bookmarks'][0]
+            self.assertEqual(saved_mark['title'],'Hello world')
+            self.assertEqual(self.post(member,path,bookmark).json['bookmarks'],[saved_mark])
+            self.assertEqual(self.post(self.member(),path,dict(action='open',id=ident)).json['bookmarks'],[saved_mark])
+            self.assertEqual(member.get(path+'/'+ident+'/outline').json['items'],[])
+            self.assertEqual(self.post(other,path,dict(action='delete_bookmark',id=ident,bookmark_id=saved_mark['id'])).status_code,404)
+            self.assertEqual(self.post(member,path,dict(action='delete_bookmark',id=ident,bookmark_id=saved_mark['id'])).json['bookmarks'],[])
+
             # Another browser/session for the same account gets the most recently
             # persisted position. Downloading does not change the recent order.
             other_session=self.member()
