@@ -1031,6 +1031,77 @@ class BrowserDiary(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_teacher_future_lesson_note_save_and_exit(self):
+        # Real server and 390px viewport: the editor's focus must not move the
+        # save button away during the initial click, and repeat saves update it.
+        import os
+        import tempfile
+        import threading
+        import time
+        from datetime import timedelta
+        from unittest.mock import patch
+        from werkzeug.serving import make_server
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {
+            'PLAYWRIGHT_BROWSERS_PATH': os.environ.get('PLAYWRIGHT_BROWSERS_PATH',''),
+            'BOOKING_DB': str(Path(tmp)/'note-browser.sqlite3'),
+            'PUBLIC_DEPLOYMENT':'0','STAGING_MODE':'0','REVIEW_MODE':'0','RENDER':'false',
+            'ADMIN_KEY':'local-browser-only-password',
+            'SESSION_SECRET':'local-browser-only-session-secret-1234',
+        }, clear=True):
+            import app as studio
+            with studio.db() as c:
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                          ('note-fixture','Fixture Student','fixture@example.org','','unused',time.time(),1,studio.POLICY_VERSION))
+                c.execute('UPDATE students SET lesson_note_notice=1 WHERE id=?',('note-fixture',))
+            client=studio.app.test_client()
+            with client.session_transaction() as session:
+                session['teacher']=True
+            cookie=client.get_cookie(studio.app.config['SESSION_COOKIE_NAME'])
+            server=make_server('127.0.0.1',0,studio.app,threaded=True)
+            thread=threading.Thread(target=server.serve_forever,daemon=True)
+            thread.start()
+            origin=f'http://127.0.0.1:{server.server_port}'
+            day=(studio.now().date()+timedelta(days=30)).isoformat()
+            later=(studio.now().date()+timedelta(days=33)).isoformat()
+            try:
+                with patch.object(studio,'deliver_email',return_value=True) as delivery, patch.object(studio,'MAIL_FROM','studio@example.org'), sync_playwright() as p:
+                    browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+                    try:
+                        page=browser.new_page(viewport={'width':390,'height':850})
+                        page.context.add_cookies([{'name':cookie.key,'value':cookie.value,'url':origin}])
+                        page.route('**/*',lambda route:route.continue_() if route.request.url.startswith(origin+'/') else route.abort())
+                        page.goto(origin+'/',wait_until='domcontentloaded')
+                        page.wait_for_function("window.teacherReader && typeof openAllStudentNotes==='function' && admin")
+                        page.evaluate("openAllStudentNotes('note-fixture',true)")
+                        f=page.locator('#inlineNoteForm')
+                        expect(f).to_be_visible()
+                        f.locator('[name=lesson_date]').fill(day)
+                        f.locator('[name=title]').fill('Future note')
+                        f.locator('.rich-editor').fill('Original lesson.')
+                        f.get_by_role('button',name='Save',exact=True).click()
+                        expect(f.locator('#inlineNoteStatus')).to_have_text('Saved')
+                        expect(f).to_be_visible()
+                        expect(page.locator('#adminAllNotesList')).to_contain_text('Future note')
+                        f.locator('[name=lesson_date]').fill(later)
+                        f.locator('.rich-editor').fill('Edited lesson.')
+                        f.get_by_role('button',name='Save',exact=True).click()
+                        expect(page.locator('#adminAllNotesList')).to_contain_text(later)
+                        f.locator('[data-note-email]').click()
+                        expect(f.locator('[data-email-status]')).to_contain_text('Email accepted')
+                        self.assertEqual(delivery.call_count,1)
+                        f.get_by_role('button',name='Save and exit',exact=True).click()
+                        expect(f).to_be_hidden()
+                        expect(page.locator('#adminNotePreview')).to_contain_text('Edited lesson.')
+                        with studio.db() as c:
+                            rows=studio.studio_read(c,'note','note-fixture')
+                            self.assertEqual(len(rows),1)
+                            self.assertEqual((rows[0]['text'],rows[0]['lesson_date']),('Edited lesson.',later))
+                    finally:
+                        browser.close()
+            finally:
+                server.shutdown()
+                thread.join(timeout=5)
+
     def test_shared_note_fields_preserve_legacy_drafts_and_scope_materials(self):
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])

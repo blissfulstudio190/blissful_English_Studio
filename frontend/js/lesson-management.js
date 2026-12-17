@@ -1,5 +1,10 @@
 // Email is explicitly requested; send only a login reminder to the verified account.
 const noteEmailTargets=new WeakMap();
+// Keep the current rich editor's focus during a mouse click. Its blur may
+// move the viewport between pointerdown and pointerup on narrow screens.
+document.addEventListener('mousedown',event=>{
+ if(event.button===0&&event.target.closest('.lesson-note-actions button')&&document.activeElement?.closest('.rich-editor'))event.preventDefault();
+});
 function refreshLessonNoteEmailButton(f){
  const b=f.querySelector('[data-note-email]');if(b)b.disabled=!!f.dataset.saving||!noteEmailTargets.get(f)?.()?.booking;
 }
