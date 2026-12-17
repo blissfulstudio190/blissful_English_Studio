@@ -11,12 +11,11 @@ from studio_documents import (
     READER_FILE_MAX, reader_library_policy, reader_library_prune,
     reader_library_list, reader_library_limit, reader_library_expiring,
 )
-from studio_reader_annotations import change_reader_annotation, change_page_note
+from studio_reader_annotations import change_reader_annotation
+from studio_pdf_notes import change_page_note
 from studio_reader_bookmarks import update_bookmarks
-from studio_reader_library import organize_reader_document, reader_library_store
-from studio_reader_edit import editable_docx
-from studio_documents import teacher_reader_document
-from pathlib import Path
+from studio_reader_library import organize_reader_document
+from studio_reader_edit import save_study_copy
 from studio_documents import pdf_document_outline
 from studio_pdf_layout import pdf_page_layout
 from studio_docx import preview_blocks
@@ -43,15 +42,7 @@ def apply_library_action(c, owner, ident, x, stamp):
         c.execute('UPDATE reader_library SET page_notes=? WHERE id=? AND owner=?',(json.dumps(notes,ensure_ascii=False),*key))
         return dict(page_notes=notes)
     if action=='save_edit':
-        row=c.execute('SELECT name,filename,folder,tags FROM reader_library WHERE id=? AND owner=?',key).fetchone()
-        if not row or not row['filename'].lower().endswith(('.docx','.txt')):raise LookupError('Editable document not found.')
-        raw,rich=editable_docx(x.get('rich'),x.get('text'))
-        pages=teacher_reader_document(raw,'.docx')
-        name=(Path(row['name']).stem+' (편집본)')[:230]+'.docx'
-        edited=reader_library_store(c,owner,name,raw,pages,stamp)
-        c.execute('UPDATE reader_library SET edit_rich=?,folder=?,tags=? WHERE id=? AND owner=?',
-                  (rich,row['folder'],row['tags'],edited,owner))
-        return dict(id=edited)
+        return save_study_copy(c,owner,ident,x,stamp)
     if action in ('bookmark','delete_bookmark'):
         row=c.execute('SELECT pages,bookmarks FROM reader_library WHERE id=? AND owner=?',key).fetchone()
         if not row: raise LookupError('Document not found.')

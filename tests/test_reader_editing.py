@@ -4,7 +4,7 @@ import sqlite3
 import unittest
 from xml.etree import ElementTree
 from zipfile import ZipFile
-from studio_reader_annotations import page_note_payload, change_page_note
+from studio_pdf_notes import page_note_payload, change_page_note
 from studio_reader_edit import editable_docx, W
 from studio_docx import document_text
 from studio_reader_library import reader_library_init, reader_library_store
