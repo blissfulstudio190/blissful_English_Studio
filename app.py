@@ -29,6 +29,7 @@ from studio_markup import RichCleaner, clean_rich
 from studio_learning_rules import GARDEN_LEVELS, GARDEN_GATES, garden_growth_state, tts_word_positions
 from studio_docx import preview_blocks
 from studio_documents import (PDF_RENDER_LOCK, teacher_reader_document, reader_library_init, reader_library_prune, reader_library_limit, reader_library_store, reader_library_list, reader_library_policy, reader_library_expiring, reader_library_has_capacity, READER_FILE_MAX, READER_WARNING_SECONDS)
+from studio_pronunciation import assessment_feedback
 from studio_speech_cache import SpeechCache, SpeechCacheBusy, compress_speech
 from studio_ai_budget import learning_intro_active, INTRO_END, warn_tts_budget
 from studio_page import public_page_shell, select_initial_studio_view
@@ -5658,6 +5659,64 @@ def studio_tts():
         app.logger.warning('Azure TTS audio failure: %s',type(e).__name__)
         return error('Azure 음성 생성에 실패했습니다. 다시 시도해 주세요.',502)
 
+def pronunciation_recording():
+    try:
+        x=body()
+        if x.get('consent') is not True: return None, error('음성 전송에 동의해 주세요.',403)
+        reference=studio_text(x,'reference',500)
+        if not re.search(r'[A-Za-z]',reference) or re.search(r'[가-힣]',reference): return None, error('영어 문장만 평가할 수 있습니다.')
+        encoded=x.get('audio','')
+        if not isinstance(encoded,str) or len(encoded)>1300000: return None, error('30초 이하 녹음만 평가할 수 있습니다.')
+        audio=base64.b64decode(encoded,validate=True)
+        with wave.open(BytesIO(audio),'rb') as w:
+            if (w.getnchannels(),w.getsampwidth(),w.getframerate())!=(1,2,16000) or not 1600<=w.getnframes()<=480000 or len(w.readframes(w.getnframes()))!=w.getnframes()*2: return None, error('녹음 형식을 확인해 주세요.')
+        return (reference, audio), None
+    except (ValueError,TypeError,wave.Error,EOFError): return None, error('녹음을 다시 시도해 주세요.')
+
+
+def reserve_assessment(c, owner, reference, audio):
+    # Claim only an exact in-flight match. Never persist the recording, text,
+    # or a reusable public hash. An interrupted worker leaves a bounded lease.
+    secret = (SESSION_KEY or app.secret_key).encode()
+    key = hmac.new(secret, json.dumps([owner, reference]).encode(), hashlib.sha256)
+    key.update(audio)
+    digest, token = key.hexdigest(), secrets.token_hex(16)
+    c.execute('BEGIN IMMEDIATE')
+    c.execute('''CREATE TABLE IF NOT EXISTS assessment_requests (
+                 digest TEXT PRIMARY KEY, token TEXT NOT NULL, started REAL NOT NULL)''')
+    c.execute('DELETE FROM assessment_requests WHERE started<?', (time.time()-120,))
+    claim = c.execute('INSERT OR IGNORE INTO assessment_requests VALUES(?,?,?)', (digest, token, time.time()))
+    if not claim.rowcount:
+        c.rollback()
+        return None, error('이미 발음 평가 중입니다. 잠시 기다려 주세요.', 409)
+    day = now().date()
+    stamp = day.isoformat()
+    c.execute('CREATE TABLE IF NOT EXISTS speech_daily(owner TEXT, day TEXT, uses INTEGER NOT NULL, PRIMARY KEY(owner,day))')
+    if not learning_intro_active(day):
+        row = c.execute('SELECT uses FROM speech_daily WHERE owner=? AND day=?', (owner,stamp)).fetchone()
+        if row and row['uses'] >= 5:
+            c.rollback()
+            return None, error('오늘의 발음 평가 5회를 모두 사용했습니다.',429)
+    c.execute('INSERT INTO speech_daily VALUES(?,?,1) ON CONFLICT(owner,day) DO UPDATE SET uses=uses+1', (owner,stamp))
+    c.commit()
+    return (digest, token), None
+
+
+def request_assessment(reference, audio):
+    params={'ReferenceText':reference,'GradingSystem':'HundredMark','Granularity':'Phoneme','PhonemeAlphabet':'IPA','Dimension':'Comprehensive','EnableMiscue':True,'EnableProsodyAssessment':False}
+    req=Request('https://'+SPEECH_REGION+'.stt.speech.microsoft.com/speech/recognition/conversation/cognitiveservices/v1?language=en-US&format=detailed',data=audio,headers={'Ocp-Apim-Subscription-Key':SPEECH_KEY,'Content-Type':'audio/wav; codecs=audio/pcm; samplerate=16000','Pronunciation-Assessment':base64.b64encode(json.dumps(params).encode()).decode(),'Accept':'application/json'},method='POST')
+    try:
+        with urlopen(req,timeout=25) as response: result=json.loads(response.read(2000000))
+        best=result.get('NBest',[])
+        if result.get('RecognitionStatus')!='Success' or not best: return error('음성을 인식하지 못했습니다. 다시 녹음해 주세요.',422)
+        feedback = assessment_feedback(best[0])
+        if feedback is None:
+            return error('발음 점수를 받지 못했습니다.',502)
+        return jsonify(feedback)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError, OverflowError):
+        return error('발음 평가 서비스에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.',502)
+
+
 @app.route('/api/studio/pronunciation',methods=['GET','POST'])
 def assess_pronunciation():
     if review_request(): return error('Unavailable in review mode.',403)
@@ -5667,120 +5726,17 @@ def assess_pronunciation():
         owner='teacher' if teacher else a['id']
         if request.method=='GET': return jsonify(enabled=bool(SPEECH_READY and pronunciation_allowed()),processing_location=speech_processing_location())
         if not SPEECH_READY or not pronunciation_allowed(): return error('발음 평가 서비스 준비 중입니다.',503)
-        try:
-            x=body()
-            if x.get('consent') is not True: return error('음성 전송에 동의해 주세요.',403)
-            reference=studio_text(x,'reference',500)
-            if not re.search(r'[A-Za-z]',reference) or re.search(r'[가-힣]',reference): return error('영어 문장만 평가할 수 있습니다.')
-            encoded=x.get('audio','')
-            if not isinstance(encoded,str) or len(encoded)>1300000: return error('30초 이하 녹음만 평가할 수 있습니다.')
-            audio=base64.b64decode(encoded,validate=True)
-            with wave.open(BytesIO(audio),'rb') as w:
-                if (w.getnchannels(),w.getsampwidth(),w.getframerate())!=(1,2,16000) or not 1600<=w.getnframes()<=480000 or len(w.readframes(w.getnframes()))!=w.getnframes()*2: return error('녹음 형식을 확인해 주세요.')
-        except (ValueError,TypeError,wave.Error,EOFError): return error('녹음을 다시 시도해 주세요.')
-        c.execute('BEGIN IMMEDIATE')
-        stamp=now().date().isoformat()
-        c.execute('CREATE TABLE IF NOT EXISTS speech_daily(owner TEXT, day TEXT, uses INTEGER NOT NULL, PRIMARY KEY(owner,day))')
-        r=c.execute('SELECT uses FROM speech_daily WHERE owner=? AND day=?',(owner,stamp)).fetchone()
-        if not learning_intro_active(date.fromisoformat(stamp)) and r and r['uses']>=5: return error('오늘의 발음 평가 5회를 모두 사용했습니다.',429)
-        c.execute('INSERT INTO speech_daily VALUES(?,?,1) ON CONFLICT(owner,day) DO UPDATE SET uses=uses+1',(owner,stamp));c.commit()
-    params={'ReferenceText':reference,'GradingSystem':'HundredMark','Granularity':'Phoneme','PhonemeAlphabet':'IPA','Dimension':'Comprehensive','EnableMiscue':True,'EnableProsodyAssessment':False}
-    req=Request('https://'+SPEECH_REGION+'.stt.speech.microsoft.com/speech/recognition/conversation/cognitiveservices/v1?language=en-US&format=detailed',data=audio,headers={'Ocp-Apim-Subscription-Key':SPEECH_KEY,'Content-Type':'audio/wav; codecs=audio/pcm; samplerate=16000','Pronunciation-Assessment':base64.b64encode(json.dumps(params).encode()).decode(),'Accept':'application/json'},method='POST')
+        recording, failure = pronunciation_recording()
+        if failure:
+            return failure
+        claim, failure = reserve_assessment(c, owner, *recording)
+        if failure:
+            return failure
     try:
-        with urlopen(req,timeout=25) as response: result=json.loads(response.read(2000000))
-        best=result.get('NBest',[])
-        if result.get('RecognitionStatus')!='Success' or not best: return error('음성을 인식하지 못했습니다. 다시 녹음해 주세요.',422)
-        b=best[0]; scores=b.get('PronunciationAssessment',b)
-        def score(v): return round(float(v)) if type(v) in (int,float) and math.isfinite(v) and 0<=v<=100 else None
-        metrics={label:score(scores.get(key)) for label,key in [('accuracy','AccuracyScore'),('fluency','FluencyScore'),('completeness','CompletenessScore')]}
-        if metrics['accuracy'] is None: return error('발음 점수를 받지 못했습니다.',502)
-        words=[];tips=[]
-        # Only describe target sounds actually returned by Azure, not inferred substitutions.
-        phoneme_guides={
-            'θ':'혀끝을 치아 사이에 살짝 내밀고 목을 울리지 않은 채 바람을 내보내세요. think로 연습하세요.',
-            'ð':'혀끝을 치아 사이에 살짝 두고 목에 손을 대어 울림이 느껴지게 발음하세요. this로 연습하세요.',
-            'ɹ':'혀끝이 입천장에 닿지 않도록 혀를 뒤로 살짝 당기고 입술을 조금 둥글게 하세요. red로 연습하세요.',
-            'r':'혀끝이 입천장에 닿지 않도록 혀를 뒤로 살짝 당기세요. red로 연습하세요.',
-            'l':'혀끝을 윗니 바로 뒤 잇몸에 대고 혀 양옆으로 공기를 보내세요. light로 연습하세요.',
-            'v':'윗니를 아랫입술에 가볍게 대고 목을 울리며 공기를 내보내세요. very로 연습하세요.',
-            'f':'윗니를 아랫입술에 가볍게 대고 목을 울리지 않은 채 바람을 내보내세요. fine으로 연습하세요.',
-            'æ':'턱을 충분히 내리고 혀를 앞쪽에 낮게 두세요. cat과 cut을 번갈아 읽어 보세요.',
-            'ɪ':'혀를 앞쪽 위에 두되 힘을 조금 빼세요. sit과 seat을 번갈아 읽어 차이를 느껴 보세요.',
-            'i':'혀를 앞쪽 위로 올리고 입꼬리를 살짝 당기세요. seat과 sit을 번갈아 읽어 보세요.',
-            'iː':'혀를 앞쪽 위로 올리고 입꼬리를 살짝 당기세요. seat으로 연습하세요.',
-            'ʃ':'입술을 살짝 둥글게 하고 혀 앞부분을 윗잇몸 뒤쪽에 가까이 두세요. she로 연습하세요.',
-            'ʒ':'she의 첫소리와 비슷한 혀 위치에서 목을 울리세요. measure 가운데 소리로 연습하세요.',
-            'z':'혀를 윗잇몸 가까이 두고 공기를 내보내며 목을 울리세요. zoo로 연습하세요.',
-            's':'혀를 윗잇몸 가까이 두고 목을 울리지 않은 채 바람을 내보내세요. see로 연습하세요.',
-            'ə':'턱과 혀에 힘을 빼고 입을 살짝 벌려 짧고 약하게 소리 내세요. about의 첫 음절로 연습하세요.',
-            'ʌ':'턱을 조금 내리고 혀를 입 가운데에 편하게 두세요. cup으로 연습하세요.',
-            'ʊ':'입술을 가볍게 둥글게 하고 혀를 뒤쪽 위로 올리되 힘을 빼세요. book과 boot을 번갈아 읽어 보세요.',
-            'u':'입술을 둥글게 모으고 혀를 위로 올리세요. boot으로 연습하세요.',
-            'uː':'입술을 둥글게 모으고 혀를 위로 올리세요. boot으로 연습하세요.',
-            'ɛ':'입을 적당히 벌리고 혀를 앞쪽 중간 높이에 두세요. bed로 연습하세요.',
-            'ɑ':'턱을 충분히 내리고 혀를 낮게 두세요. father의 첫 모음으로 연습하세요.',
-            'ɔ':'입술을 둥글게 하고 혀를 뒤쪽 중간 높이에 두세요. 이 소리를 구분하는 미국 영어 음성의 caught로 연습하세요.',
-            'ɝ':'혀를 뒤로 당기거나 가운데를 모으되 입천장에 닿지 않게 하세요. bird로 연습하세요.',
-            'ɚ':'혀를 뒤로 살짝 당겨 힘을 뺀 약한 소리를 내세요. teacher의 마지막 음절로 연습하세요.',
-            'eɪ':'혀를 앞쪽 중간 높이에서 위로 움직여 두 모음을 한 음절로 이어 주세요. day로 연습하세요.',
-            'aɪ':'입을 넓게 벌린 뒤 혀를 앞쪽 위로 움직이세요. time으로 연습하세요.',
-            'aʊ':'입을 벌린 상태에서 입술을 둥글게 모으세요. now로 연습하세요.',
-            'oʊ':'입술을 둥글게 하고 모음이 끝날 때 조금 더 모으세요. go로 연습하세요.',
-            'ɔɪ':'입술을 둥글게 했다가 혀를 앞쪽 위로 움직이세요. boy로 연습하세요.',
-            'tʃ':'혀 앞부분으로 공기를 잠깐 막았다가 마찰음과 함께 내보내세요. chair로 연습하세요.',
-            'dʒ':'혀 앞부분으로 공기를 잠깐 막았다가 목을 울리며 내보내세요. job으로 연습하세요.',
-            'ŋ':'혀 뒤쪽을 부드러운 입천장에 붙이고 코로 소리를 내세요. sing 끝에 별도의 g 소리를 덧붙이지 마세요.',
-            'n':'혀끝을 윗니 뒤 잇몸에 대고 코로 소리를 내세요. nice로 연습하세요.',
-            'm':'두 입술을 닫고 코로 소리를 내세요. meet로 연습하세요.',
-            'p':'두 입술을 닫았다가 열어 공기를 내보내세요. pen으로 연습하세요.',
-            'b':'두 입술을 닫았다가 목을 울리며 여세요. Ben으로 연습하세요.',
-            't':'혀끝을 윗니 뒤 잇몸에 대었다가 떼세요. ten으로 연습하세요.',
-            'd':'혀끝을 윗니 뒤 잇몸에 대었다가 목을 울리며 떼세요. den으로 연습하세요.',
-            'k':'혀 뒤쪽을 입천장 뒤에 대었다가 떼며 공기를 내보내세요. key로 연습하세요.',
-            'g':'혀 뒤쪽을 입천장 뒤에 대었다가 목을 울리며 떼세요. go로 연습하세요.',
-            'ɡ':'혀 뒤쪽을 입천장 뒤에 대었다가 목을 울리며 떼세요. go로 연습하세요.',
-            'w':'입술을 둥글게 모았다가 다음 모음으로 빠르게 여세요. wet으로 연습하세요.',
-            'j':'혀를 앞쪽 위로 올린 상태에서 다음 모음으로 빠르게 이동하세요. yes로 연습하세요.',
-            'h':'목에 힘을 주지 말고 다음 모음으로 부드럽게 숨을 내보내세요. hat으로 연습하세요.'}
-
-        for w in b.get('Words',[]):
-            p=w.get('PronunciationAssessment',w); word=str(w.get('Word',''))[:100]; n=score(p.get('AccuracyScore')); tag=p.get('ErrorType','None')
-            phones=[]
-            for ph in w.get('Phonemes',[]):
-                symbol=str(ph.get('Phoneme',''))[:20]; ps=score(ph.get('PronunciationAssessment',ph).get('AccuracyScore'))
-                if symbol and ps is not None and ps<75: phones.append({'sound':symbol,'score':ps})
-            phones.sort(key=lambda v:v['score'])
-            if word and (tag in ('Omission','Insertion','Mispronunciation') or (n is not None and n<75) or phones):
-                words.append({'word':word,'score':n,'issue':tag,'phonemes':phones[:3]})
-        groups={}
-        def add_tip(word, advice):
-            names=groups.setdefault(advice,[])
-            if word not in names: names.append(word)
-        # Include every detected missing/extra word; limit other detailed corrections to five.
-        for w in words:
-            if w['issue']=='Omission':
-                add_tip(w['word'],'빠진 단어로 감지됐습니다. 원문에서 해당 단어를 확인하고 앞뒤 단어와 함께 3번 읽은 뒤 문장을 다시 녹음하세요.')
-            elif w['issue']=='Insertion':
-                add_tip(w['word'],'원문에 없는 단어로 감지됐습니다. 원문과 녹음을 비교하고 추가 단어 없이 다시 읽으세요.')
-        pronunciation_words=[w for w in words if w['issue'] not in ('Omission','Insertion')]
-        for w in sorted(pronunciation_words,key=lambda z:z['score'] if z['score'] is not None else 100)[:5]:
-            if w['phonemes']:
-                for phone in w['phonemes'][:2]:
-                    symbol=phone['sound']
-                    guide=phoneme_guides.get(symbol)
-                    if guide:
-                        add_tip(w['word'],f"연습할 소리 /{symbol}/: {guide} 해당 소리 → 이 단어 → 원래 문장 순서로 따라 읽어 보세요.")
-                    else:
-                        add_tip(w['word'],f"연습할 소리 /{symbol}/: 세부 발음 방법은 확정하기 어렵습니다. 이 단어를 0.75배속으로 듣고 다시 따라 읽어 보세요.")
-            else:
-                add_tip(w['word'],'이 단어의 세부 오류는 확정할 수 없습니다. 0.75배속으로 듣고 음절 단위로 3번 따라 읽은 뒤 정상 속도로 문장을 다시 녹음하세요.')
-        tips.extend(', '.join(names)+' — '+advice for advice,names in groups.items())
-        if metrics['fluency'] is not None and metrics['fluency']<85: tips.append('유창성: 문장을 3–5단어씩 의미 단위로 나누고 구 안에서는 멈추지 마세요. 0.75배속으로 따라 읽은 후 1배속으로 한 번 더 녹음하세요.')
-        if metrics['completeness'] is not None and metrics['completeness']<90: tips.append('완성도: 원문을 손가락으로 따라가며 빠뜨린 단어를 확인하세요. 천천히 한 번 완독한 후 다시 평가해 보세요.')
-        if not tips: tips.append('뚜렷한 개선 대상이 발견되지 않았어요. 원어민 음성을 듣고 자연스러운 연결과 속도로 한 번 더 읽어 보세요.')
-        return jsonify(metrics=metrics,words=words[:20],tips=tips)
-    except (OSError,ValueError,KeyError,TypeError):
-        return error('발음 평가 서비스에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.',502)
+        return request_assessment(*recording)
+    finally:
+        with db() as c:
+            c.execute('DELETE FROM assessment_requests WHERE digest=? AND token=?', claim)
 
 
 # Google Calendar: a durable outbox, deterministic event IDs, and best-effort retries.

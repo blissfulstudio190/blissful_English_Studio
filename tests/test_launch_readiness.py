@@ -96,6 +96,83 @@ class LaunchReadiness(unittest.TestCase):
             for call in push.call_args_list:
                 self.assertNotIn('private details', call.args[3])
 
+    def test_speech_generation_reuses_only_same_owner_after_consent(self):
+        s = self.studio
+        text = 'A private practice phrase.'
+        path = '/api/studio/tts'
+        data = dict(consent=True, text=text, word_timing=True)
+        first, other = self.member(), self.member('student_b')
+        with tempfile.TemporaryDirectory() as tmp, patch.multiple(
+                s, SPEECH_READY=True, tts_public_allowed=lambda: True, throttled=lambda kind: False,
+                compress_speech=lambda raw:(raw, 'audio/wav')
+        ), patch.object(s, 'tts_audio_timed', return_value=(b'synthetic audio', [])) as generate, \
+                patch.object(s, 'SpeechCache', side_effect=lambda db, secret: cache):
+            from studio_speech_cache import SpeechCache
+            cache = SpeechCache(Path(tmp)/'synthetic.db', 'local-only')
+            with patch.object(s, 'tts_reserve') as reserve:
+                self.assertEqual(self.post(first, path, dict(data, consent=False)).status_code, 403)
+                with cache.lock():
+                    self.assertEqual(self.post(first, path, data).status_code, 429)
+                generate.assert_not_called()
+                reserve.assert_not_called()
+                responses = [self.post(client, path, data) for client in (first, first, other)]
+                self.assertEqual([r.status_code for r in responses], [200]*3)
+                self.assertEqual([r.get_json()['cached'] for r in responses], [False, True, False])
+                self.assertTrue(all('no-store' in r.headers['Cache-Control'] for r in responses))
+                self.assertEqual(generate.call_count, 2)
+                self.assertEqual([c.args for c in reserve.call_args_list],
+                                 [('student_a', len(text)), ('student_b', len(text))])
+
+    def test_pronunciation_overlapping_claim_consent_quota_and_provider_failure(self):
+        import base64
+        import io
+        import json
+        import wave
+
+        s = self.studio
+        path = '/api/studio/pronunciation'
+        wav = io.BytesIO()
+        with wave.open(wav, 'wb') as writer:
+            writer.setparams((1, 2, 16000, 0, 'NONE', 'not compressed'))
+            writer.writeframes(bytes(3200))
+        data = dict(reference='Think again.', audio=base64.b64encode(wav.getvalue()).decode(), consent=True)
+        first, duplicate = self.member(), self.member()
+
+        def provider(req, timeout):
+            self.assertEqual(timeout, 25)
+            self.assertEqual(self.post(duplicate, path, data).status_code, 409)
+            result = dict(AccuracyScore=89, FluencyScore=80, CompletenessScore=95,
+                          Words=[dict(Word='Think', AccuracyScore=60, Phonemes=[dict(Phoneme='θ', AccuracyScore=55)]),
+                                 dict(Word='again', ErrorType='Omission')])
+            return io.BytesIO(json.dumps(dict(RecognitionStatus='Success', NBest=[result])).encode())
+
+        with patch.multiple(s, SPEECH_READY=True, SPEECH_REGION='test', pronunciation_allowed=lambda: True,
+                            learning_intro_active=lambda day: False), patch.object(s, 'urlopen', side_effect=provider) as send:
+            with s.db() as c:
+                c.execute('CREATE TABLE IF NOT EXISTS speech_daily(owner TEXT, day TEXT, uses INTEGER NOT NULL, PRIMARY KEY(owner,day))')
+                c.execute('INSERT INTO speech_daily VALUES(?,?,3)', ('student_a', s.now().date().isoformat()))
+            try:
+                self.assertEqual(self.post(first, path, dict(data, consent=False)).status_code, 403)
+                self.assertEqual(self.post(first, path, dict(data, audio='bad')).status_code, 400)
+                send.assert_not_called()
+                response = self.post(first, path, data)
+                self.assertEqual(response.status_code, 200)
+                feedback = response.get_json()
+                self.assertEqual(feedback['metrics'], dict(accuracy=89, fluency=80, completeness=95))
+                self.assertEqual(feedback['words'][0]['phonemes'], [dict(sound='θ', score=55)])
+                self.assertIn('/θ/', ' '.join(feedback['tips']))
+                self.assertIn('again', ' '.join(feedback['tips']))
+                send.side_effect = TimeoutError()
+                self.assertEqual(self.post(first, path, data).status_code, 502)
+                self.assertEqual(self.post(first, path, data).status_code, 429)
+                self.assertEqual(send.call_count, 2)
+                with s.db() as c:
+                    self.assertEqual(c.execute("SELECT uses FROM speech_daily WHERE owner='student_a'").fetchone()[0], 5)
+                    self.assertEqual(c.execute('SELECT count(*) FROM assessment_requests').fetchone()[0], 0)
+            finally:
+                with s.db() as c:
+                    c.execute("DELETE FROM speech_daily WHERE owner='student_a'")
+
     def test_slots_use_one_day_read_and_preserve_overlap_boundaries(self):
         from datetime import date, datetime
 
