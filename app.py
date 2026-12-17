@@ -16,6 +16,8 @@ from studio_lesson_notes import (
 from studio_reading_preferences import teacher_reading_voice, register_reading_preference_routes
 from studio_reader_routes import register_reader_library_routes
 from studio_notification_routes import register_notification_routes
+from studio_native_push import (native_push_init, native_push_ready, native_push_devices,
+                                send_native_push, register_native_push_routes, detach_native_push)
 from studio_notification_state import (
     NEW_NOTIFICATION_KINDS, NOTIFICATION_KINDS, NOTIFICATION_CHANNEL_KEYS,
     TEACHER_NOTICE_LABELS, TEACHER_CHANNELS, TEACHER_PREF_KEYS, TEACHER_PUSH_OWNER,
@@ -371,6 +373,7 @@ def init_schema(database):
     # Migrate the legacy default without overwriting a subsequently customized username.
     c.execute("UPDATE teacher_identity SET username='Blissful' WHERE id=1 AND username='teacher' AND NOT EXISTS (SELECT 1 FROM students WHERE username='Blissful' COLLATE NOCASE)")
     c.execute('CREATE INDEX IF NOT EXISTS push_owner ON push_subscriptions(student_id)')
+    native_push_init(c)
     # Only current state of legacy bookings is known. Never invent past reschedules.
     c.execute("""INSERT INTO booking_events(booking_id,student_id,action,actor,created,new_date,new_start,new_end,duration)
       SELECT b.id,b.student_id,CASE b.status WHEN 'cancelled' THEN 'legacy_cancelled' WHEN 'no_show' THEN 'legacy_no_show' ELSE 'legacy_booked' END,'legacy',COALESCE(b.created,0),b.date,b.start,b.end,b.duration FROM bookings b WHERE b.student_id IS NOT NULL AND b.status IN ('paid','demo','cancelled','no_show') AND NOT EXISTS (SELECT 1 FROM booking_events e WHERE e.booking_id=b.id)""")
@@ -956,6 +959,12 @@ def admin_login():
         except sqlite3.Error:
             app.logger.warning('Admin switch: student remember-token revocation unavailable.')
             return error('계정 전환을 확인하지 못했습니다. 다시 시도해 주세요.',503)
+    native_installation=session.get('native_push_installation')
+    if switching and native_installation:
+        try:
+            with db(timeout=0.5) as c: detach_native_push(c,owner,native_installation)
+        except sqlite3.Error:
+            app.logger.warning('Admin switch: optional native push cleanup failed.')
     session.clear()
     session['teacher']=True; session.permanent=True
     endpoint=x.get('push_endpoint')
@@ -1110,7 +1119,13 @@ def admin_database_backup():
 def admin_logout():
     # Session revocation must not depend on optional notification cleanup.
     was_teacher=auth()
+    native_installation=session.pop('native_push_installation',None)
     session.pop('teacher',None)
+    if was_teacher and native_installation:
+        try:
+            with db(timeout=0.5) as c: detach_native_push(c,TEACHER_PUSH_OWNER,native_installation)
+        except sqlite3.Error:
+            app.logger.warning('Admin logout: optional native push cleanup failed.')
     x=request.get_json(silent=True)
     endpoint=x.get('push_endpoint') if isinstance(x,dict) else None
     if was_teacher and isinstance(endpoint,str) and 0<len(endpoint)<=4096:
@@ -1428,7 +1443,13 @@ def student_logout():
         except sqlite3.Error:
             app.logger.warning('Student logout: remember-token revocation unavailable.')
             return error('로그아웃을 확인하지 못했습니다. 다시 시도해 주세요.',503)
+    native_installation=session.get('native_push_installation')
     session.clear()
+    if owner and native_installation:
+        try:
+            with db(timeout=0.5) as c: detach_native_push(c,owner,native_installation)
+        except sqlite3.Error:
+            app.logger.warning('Student logout: optional native push cleanup failed.')
     if owner and push_endpoint_valid(endpoint):
         try:
             with db(timeout=0.5) as c:
@@ -2340,7 +2361,7 @@ def teacher_student_preview():
 @app.get('/api/config')
 def config():
     if review_request(): return jsonify(demo=False,test=True,clientKey=REVIEW_CLIENT if REVIEW_CHECKOUT else '',checkoutEnabled=REVIEW_CHECKOUT,emailEnabled=False,public=False,policyVersion=POLICY_VERSION,contact=BUSINESS['BUSINESS_EMAIL'],review=True,business=public_business_details())
-    return jsonify(speechProcessingLocation=speech_processing_location(),signupPhoneVerificationRequired=SIGNUP_PHONE_VERIFICATION_REQUIRED,guestTrialEnabled=bool((GUEST_TRIAL_NO_SMS_ENABLED or GUEST_TRIAL_ENABLED) and PUBLIC and not STAGING and not REVIEW_MODE),guestTrialPhoneVerificationRequired=not GUEST_TRIAL_NO_SMS_ENABLED,guestTrialSmsRecovery=GUEST_TRIAL_ENABLED,demo=not real_pass_mode(),test=CLIENT.startswith('test_') and checkout_enabled(),clientKey=CLIENT if checkout_enabled() else '',checkoutEnabled=checkout_enabled(),cardRequestEnabled=card_request_enabled(),bankTransferEnabled=bank_enabled(),bankAutoEnabled=bank_enabled() and bank_auto_enabled(),cashReceiptEnabled=cash_receipts_enabled(),bankAccount=BANK_ACCOUNT if bank_enabled() else None,emailEnabled=MAIL_READY,notificationsEnabled=notification_ready(),pushEnabled=push_ready(),pushPublicKey=VAPID_PUBLIC if push_ready() else '',public=PUBLIC,policyVersion=POLICY_VERSION,contact=CONTACT,business=public_business_details())
+    return jsonify(speechProcessingLocation=speech_processing_location(),signupPhoneVerificationRequired=SIGNUP_PHONE_VERIFICATION_REQUIRED,guestTrialEnabled=bool((GUEST_TRIAL_NO_SMS_ENABLED or GUEST_TRIAL_ENABLED) and PUBLIC and not STAGING and not REVIEW_MODE),guestTrialPhoneVerificationRequired=not GUEST_TRIAL_NO_SMS_ENABLED,guestTrialSmsRecovery=GUEST_TRIAL_ENABLED,demo=not real_pass_mode(),test=CLIENT.startswith('test_') and checkout_enabled(),clientKey=CLIENT if checkout_enabled() else '',checkoutEnabled=checkout_enabled(),cardRequestEnabled=card_request_enabled(),bankTransferEnabled=bank_enabled(),bankAutoEnabled=bank_enabled() and bank_auto_enabled(),cashReceiptEnabled=cash_receipts_enabled(),bankAccount=BANK_ACCOUNT if bank_enabled() else None,emailEnabled=MAIL_READY,notificationsEnabled=notification_ready(),nativePushEnabled=native_push_ready(notification_ready()),pushEnabled=push_ready(),pushPublicKey=VAPID_PUBLIC if push_ready() else '',public=PUBLIC,policyVersion=POLICY_VERSION,contact=CONTACT,business=public_business_details())
 # The frontend treats demo=true as a simulated booking, so test API keys must use checkout mode.
 @app.get('/api/slots')
 def get_slots():
@@ -4602,6 +4623,9 @@ def deliver_channels(c, tally, limit, stamp, key, owner, email, push, title, con
     if push and push_ready():
         for sub in c.execute('SELECT * FROM push_subscriptions WHERE student_id=?', (owner,)):
             channels.append((key + ':push:' + hashlib.sha256(sub['endpoint'].encode()).hexdigest(), dict(sub)))
+    if push and native_push_ready(notification_ready()):
+        for device in native_push_devices(c,owner,stamp):
+            channels.append((key + ':native:' + device['installation'], dict(device, native=True)))
     for event_key, sub in channels:
         if tally['claimed'] >= limit:
             break
@@ -4610,7 +4634,9 @@ def deliver_channels(c, tally, limit, stamp, key, owner, email, push, title, con
             continue
         tally['claimed'] += 1
         try:
-            if sub:
+            if sub and sub.get('native'):
+                ok = send_native_push(c,sub,ready=native_push_ready(notification_ready()))
+            elif sub:
                 ok = send_push(c, sub, title, push_content, teacher_path or '/')
             else:
                 msg = EmailMessage()
@@ -6146,6 +6172,10 @@ def learning_mistakes():
             response.headers['Cache-Control']='private, no-store'
             return response
     except (ValueError,TypeError): return error('복습 항목을 확인해 주세요.',400)
+
+register_native_push_routes(app, db=lambda: db(), auth=lambda: auth(), student=lambda c: student(c),
+    review_request=lambda: review_request(), ready=lambda: native_push_ready(notification_ready()),
+    error=error, throttled=lambda kind: throttled(kind), teacher_owner=TEACHER_PUSH_OWNER)
 
 register_notification_routes(
     app, db=lambda: db(), auth=lambda: auth(), student=lambda c: student(c),
