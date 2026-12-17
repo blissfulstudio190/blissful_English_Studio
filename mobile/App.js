@@ -10,7 +10,7 @@ import navigation from './navigation.cjs';
 import bridge from './bridge.cjs';
 import * as Crypto from 'expo-crypto';
 import { nativeAudio } from './native-audio';
-import { clearOffline, ownerHash, readOffline, saveOffline } from './offline-vault';
+import { clearOffline, ownerHash, readOffline, saveOffline, saveOfflinePage, deleteOfflineDocument } from './offline-vault';
 import { NativeTabs, SettingPanel, OfflinePanel } from './HybridPanels';
 import { authenticate, cancelStudyReminder, configureNotifications, defaults, enableStudyReminder, listenStudyReminder, loadPreferences, writePreferences, installationKey, nativePushToken, pushProjectId } from './device-settings';
 
@@ -186,11 +186,11 @@ function Studio() {
     }
     const owner=identity.current;
     if(!owner||!nativeState.current?.reader)return;
-    if(x.type==='offline-remove'&&x.owner===owner){void vaultWork(async()=>{const cached=await readOffline();if(cached?.document.id===x.id&&cached.owner===await ownerHash(owner))await clearOffline()}).catch(()=>{});return}
+    if(x.type==='offline-remove'&&x.owner===owner){void vaultWork(async()=>{const cached=await readOffline();if(cached?.owner===await ownerHash(owner)){const updated=await deleteOfflineDocument(cached.owner,x.id);setOffline(v=>v?.owner===cached.owner?updated:v)}}).catch(()=>{});return}
     if(x.type==='audio-command'){audio.current.command(x);return}
     if(x.type==='audio-load'&&x.owner===owner&&prefsRef.current.background){void audio.current.load(x);return}
     if(x.type==='offline-save'&&x.owner===owner&&!lockedRef.current&&!operationBusy.current){
-      Alert.alert('오프라인 저장','텍스트 사본 한 개를 이 기기에 암호화하여 최대 7일 동안 보관합니다. 기존 오프라인 사본은 교체됩니다.',[
+      Alert.alert('오프라인 저장','텍스트 사본을 이 기기에 암호화하여 최대 7일 동안 보관합니다. 문서 5개까지 저장할 수 있습니다.',[
         {text:'취소',style:'cancel',onPress:()=>send({type:'offline-result',ok:false})},
         {text:'저장',onPress:async()=>{
           if(operationBusy.current)return;
@@ -353,7 +353,7 @@ function Studio() {
       {ready&&!locked&&!inactive&&!keyboard&&!failure&&!loading&&webState?.role==='member'&&!webState.hideTabs&&
        <NativeTabs tab={webState.tab} onRoute={goRoute}/>}
       <SettingPanel visible={settings&&!locked&&!inactive} prefs={prefs} busy={busy} onClose={()=>setSettings(false)} onToggle={changePreference} onOffline={openOffline} onClear={removeOffline} pushAvailable={!!(pushProjectId&&webState?.owner&&webState.pushEnabled)} pushConnected={!!webState?.owner&&prefs.pushOwner===webState.owner}/>
-      {offline&&!locked&&<OfflinePanel vault={offline} active={!inactive} onClose={()=>setOffline(null)}/>}
+      {offline&&!locked&&<OfflinePanel vault={offline} active={!inactive} onClose={()=>setOffline(null)} onPage={(id,page)=>{const hash=offline.owner;void vaultWork(()=>saveOfflinePage(hash,id,page)).then(v=>{if(v)setOffline(current=>current?.owner===hash?v:current)}).catch(()=>Alert.alert("읽기 위치를 저장하지 못했습니다."))}} onDelete={id=>{const hash=offline.owner;Alert.alert("오프라인 사본 삭제","온라인 문서는 유지됩니다.",[{text:"취소",style:"cancel"},{text:"삭제",style:"destructive",onPress:()=>{void vaultWork(()=>deleteOfflineDocument(hash,id)).then(v=>setOffline(current=>current?.owner===hash?v:current)).catch(()=>Alert.alert("삭제하지 못했습니다."))}}])}}/>}
       {(inactive||locked||!ready)&&(
         <View style={styles.privacy} accessibilityViewIsModal>
           <Text style={styles.brand}>Blissful Studio</Text>

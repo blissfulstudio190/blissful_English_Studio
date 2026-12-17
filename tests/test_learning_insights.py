@@ -1,0 +1,100 @@
+import json
+import sqlite3
+import unittest
+from contextlib import contextmanager
+from datetime import datetime
+from flask import Flask, jsonify, request
+from studio_diary_schema import ensure_diary_schema
+from studio_learning_insights import init_learning_insights, register_learning_insights, teacher_insights, student_insights
+from studio_reader_library import reader_library_init, reader_library_store, reader_library_list, organize_reader_document
+
+class LearningInsightsTests(unittest.TestCase):
+    def setUp(self):
+        self.c=sqlite3.connect(':memory:')
+        self.c.row_factory=sqlite3.Row
+        self.c.executescript("""
+          CREATE TABLE students(id TEXT PRIMARY KEY);
+          CREATE TABLE studio_items(id TEXT PRIMARY KEY, kind TEXT,owner TEXT,payload TEXT,created REAL);
+          CREATE TABLE bookings(id TEXT PRIMARY KEY,student_id TEXT,date TEXT,start TEXT,end TEXT,duration INTEGER,status TEXT);
+          CREATE TABLE learning_garden(owner TEXT,day TEXT,activity TEXT,item_hash TEXT);
+          INSERT INTO students VALUES('a'),('b');
+          INSERT INTO bookings VALUES('past','a','2026-12-16','12:00','12:50',50,'paid'),
+          ('next','a','2026-12-18','12:00','12:50',50,'paid'),
+          ('cancelled','a','2026-12-17','15:00','15:50',50,'cancelled'),
+          ('other','b','2026-12-17','13:00','13:50',50,'paid');
+          INSERT INTO learning_garden VALUES('a','2026-12-17','read','one'),('a','2026-12-17','listen','two'),('b','2026-12-17','read','three');
+        """)
+        ensure_diary_schema(self.c);reader_library_init(self.c);init_learning_insights(self.c)
+        self.now=datetime.fromisoformat('2026-12-17T12:00:00+09:00')
+        for ident,kind,owner,value in [
+            ('a-vocab','vocab','a',{'expression':'hello','meaning':'greeting'}),
+            ('b-vocab','vocab','b',{'expression':'hello other secret'}),
+            ('a-note','note','a',{'title':'hello lesson','booking':'past','hw_today':'hello homework','teaching_materials':'book'}),
+            ('a-material','lesson_material','a',{'title':'hello PDF','text':'content'}),
+            ('private','private_note','a',{'text':'hello private teacher data'})]:
+            self.c.execute('INSERT INTO studio_items VALUES(?,?,?,?,?)',(ident,kind,owner,json.dumps(value),1))
+        for owner,key,text in [('a','2026-12-17~one','hello journal'),('a','2026-12-17~two','hello other journal'),('b','2026-12-17','hello secret journal')]:
+            self.c.execute('INSERT INTO private_diary(owner,day,original,updated) VALUES(?,?,?,?)',(owner,key,text,'2026-12-17'))
+        self.doc=reader_library_store(self.c,'a','hello.txt',b'hello',[{'page':1,'text':'hello'}],self.now.timestamp())
+        self.c.commit()
+        app=Flask(__name__)
+        @contextmanager
+        def db():
+            try:yield self.c
+            except BaseException:self.c.rollback();raise
+        register_learning_insights(app,db=db,member_id=lambda:request.headers.get('Member'),body=lambda:request.get_json(),error=lambda msg,status: (jsonify(error=msg),status),now=lambda:self.now)
+        self.client=app.test_client()
+    def tearDown(self):self.c.close()
+    def call(self,path,owner='a',data=None):
+        return self.client.open('/api/learning/'+path,headers={'Member':owner},method='GET' if data is None else 'POST',json=data)
+    def test_insights_goal_privacy_and_week(self):
+        d=student_insights(self.c,'a',self.now)
+        self.assertEqual(d['next_lesson']['id'],'next')
+        self.assertEqual(d['today_counts'],{'read':1,'listen':1,'write':2})
+        self.assertEqual(d['week']['total']['minutes'],50)
+        self.assertEqual(d['vocab_due'],1)
+        self.assertEqual(self.call('goals','').status_code,403)
+        self.assertEqual(self.call('goals',data={'read':False,'listen':1,'write':1}).status_code,400)
+        self.assertEqual(self.call('goals',data={'read':2,'listen':0,'write':3}).status_code,200)
+        self.assertEqual(self.call('goals','b').json['goals']['read'],1)
+        self.assertEqual(self.call('goals').json['goals']['read'],2)
+        teacher=teacher_insights(self.c,'a',self.now)
+        self.assertNotIn('write',teacher['week']['total'])
+        self.assertNotIn('goals',teacher)
+        self.assertEqual(teacher['last_note']['homework'],'hello homework')
+    def test_search_is_private_and_bounded(self):
+        result=self.call('search?q=hello')
+        self.assertEqual(result.status_code,200)
+        self.assertEqual(result.headers['Cache-Control'],'private, no-store')
+        ids={r['id'] for r in result.json['items']}
+        self.assertEqual(ids,{'a-vocab','a-note','a-material','2026-12-17~one','2026-12-17~two',self.doc})
+        self.assertEqual(self.call('search?q=h').status_code,400)
+        self.assertEqual(self.call('search?q=hello','').status_code,403)
+    def test_vocab_review_schedule_and_concurrency(self):
+        path='vocab-review'; data={'id':'a-vocab','remembered':True,'stage':0}
+        self.assertEqual(self.call(path,'b',data).status_code,404)
+        self.assertEqual(self.call(path,data=data).json['due'],0)
+        self.assertEqual(self.call(path,data=data).status_code,409)
+        self.now=datetime.fromisoformat('2026-12-18T12:00:00+09:00')
+        self.assertEqual(self.call(path).json['items'][0]['stage'],1)
+        self.assertEqual(self.call(path,data={'id':'a-vocab','remembered':False,'stage':1}).json['due'],0)
+        self.c.execute("DELETE FROM studio_items WHERE id='a-vocab'")
+        self.assertEqual(self.c.execute('SELECT COUNT(*) FROM vocab_review_schedule').fetchone()[0],0)
+    def test_organization_migration_and_snapshot(self):
+        self.assertEqual(reader_library_list(self.c,'a')[0]['tags'],[])
+        organize_reader_document(self.c,(self.doc,'b'),'Other',['secret'])
+        self.assertEqual(reader_library_list(self.c,'a')[0]['folder'],'')
+        organize_reader_document(self.c,(self.doc,'a'),' Law ',['study','study','English'])
+        self.assertEqual(reader_library_list(self.c,'a')[0]['tags'],['study','English'])
+        with self.assertRaises(ValueError):
+            organize_reader_document(self.c,(self.doc,'a'),'x',[''] )
+        self.call('goals',data={'read':3,'listen':1,'write':0})
+        self.c.commit()
+        dest=sqlite3.connect(':memory:');dest.row_factory=sqlite3.Row
+        try:
+            self.c.backup(dest)
+            self.assertEqual(reader_library_list(dest,'a')[0]['folder'],'Law')
+            self.assertEqual(student_insights(dest,'a',self.now)['goals']['read'],3)
+        finally:dest.close()
+
+if __name__=='__main__':unittest.main()

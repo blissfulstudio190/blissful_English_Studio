@@ -267,7 +267,7 @@ function speechControlIcon(kind,label,action,showLabel=false){
  if(showLabel){const caption=make('span','speech-control-label',label);b.append(caption)}b.setAttribute('aria-label',label);b.title=label;return b;
 }
 let learningOverviewSequence=0;
-function clearLearningOverview(){learningOverviewSequence++;for(const id of ['todayLearning','myProgressOverview','learningTasks'])$('#'+id).hidden=true;$('#learningTaskList').replaceChildren();$('#learningTaskText').value='';$('#learningTaskUrgent').checked=$('#learningTaskImportant').checked=false;$('#learningTaskStatus').textContent='';$('#todayLearningList').replaceChildren();$('#myProgressList').replaceChildren();$('#myProgressMonth').textContent='';$('#learningOverviewStatus').textContent=''}
+function clearLearningOverview(){learningOverviewSequence++;window.StudioLearningInsights?.clear();for(const id of ['todayLearning','myProgressOverview','learningTasks'])$('#'+id).hidden=true;$('#learningTaskList').replaceChildren();$('#learningTaskText').value='';$('#learningTaskUrgent').checked=$('#learningTaskImportant').checked=false;$('#learningTaskStatus').textContent='';$('#todayLearningList').replaceChildren();$('#myProgressList').replaceChildren();$('#myProgressMonth').textContent='';$('#learningOverviewStatus').textContent=''}
 let learningTaskBusy=false;
 function paintLearningTasks(items=[]){
  const list=$('#learningTaskList');list.replaceChildren();$('#learningTaskCount').textContent=items.filter(x=>x.done).length+' / '+items.length+' 완료';
@@ -297,7 +297,7 @@ async function refreshLearningOverview(){
  const current=()=>seq===learningOverviewSequence&&identity===qaIdentity()&&currentStudioView==='myLessons';
  const status=$('#learningOverviewStatus');status.textContent='학습 현황 불러오는 중…';
  try{const d=await api('learning/overview');if(!current())return;
-  paintLearningTasks(d.tasks||[]);const list=$('#todayLearningList'),progress=$('#myProgressList');
+  paintLearningTasks(d.tasks||[]);window.StudioLearningInsights?.paint(d);const list=$('#todayLearningList'),progress=$('#myProgressList');
   const task=(title,detail,fn)=>{const row=make('div','admin-row'),info=make('div');info.append(make('span','',title),make('p','tiny',detail));row.append(info,button('열기','secondary',fn));list.append(row)};
   if(d.topic)task("Today's Blessing",d.topic+(d.journal_done?' · 작성 기록 있음':''),()=>view('studentJournalPage'));
   if(d.homework)task('최근 숙제',d.homework.text,()=>activateMyLessonTab('lessons'));

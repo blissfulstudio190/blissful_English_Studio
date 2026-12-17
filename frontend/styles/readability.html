@@ -73,7 +73,7 @@
  }
  body.teacher-workspace :is(#extras,#teacherProfile,#teacherReaderPage)>.hero .eyebrow{display:none!important}
  :is(#accountingPage,#extras,#teacherMessagesPage,#adminAllNotesPage,#adminMaterialsPage)>.teacher-page-heading button,
- body.teacher-workspace :is(#extras,#teacherProfile,#teacherReaderPage)>.hero :is(button,.reader-upload){
+ body.teacher-workspace :is(#extras,#teacherProfile,#teacherReaderPage)>.hero button{
   font-size:14px!important;min-height:var(--studio-ui-control);white-space:normal;margin:0
  }
  :is(#accountingPage,#extras) :is(.acct-toolbar,.student-management-tabs){gap:8px}
@@ -114,6 +114,7 @@
  #studentJournalPage.diary-compact-dialog .journal-row{padding:10px}
  #studentJournalPage .journal-heading-actions{justify-content:flex-start;margin-left:0}
 }
+
 </style>
 
 <style id="homepage-refined-trial-typography">
@@ -140,6 +141,7 @@
   font-size:14px!important;font-weight:400!important;font-synthesis:none!important;letter-spacing:.015em
  }
 }
+
 </style>
 
 <style id="studio-page-title-typography">
@@ -161,6 +163,7 @@
  }
 
 }
+
 </style>
 
 <style id="student-booking-top-nav-spacing">
@@ -186,6 +189,7 @@
  #student .booking-tab-menu{margin:8px 0 12px}
  #student .booking-tab-menu .profile-menu-button{min-width:145px!important;min-height:44px!important;height:44px!important}
 }
+
 </style>
 
 <style id="profile-page-title-icon">
@@ -195,6 +199,7 @@
  #profile .profile-page-title .profile-page-title-icon,
  #passes .pass-page-title .pass-page-title-icon{width:.78em;height:.78em;flex:none;color:inherit}
 }
+
 </style>
 
 <style id="studio-borderless-page-shells">
@@ -221,6 +226,7 @@
   padding:0!important;
  }
 }
+
 </style>
 
 <style id="student-reader-peer-menu">
@@ -233,6 +239,7 @@
  #myLessons #myLessonTabs:not(.hidden):has(#studentReaderOpen:not(.hidden):not([hidden])){grid-template-columns:repeat(3,minmax(0,1fr))!important}
  #myLessons #myLessonTabs.has-blessing-shortcut:not(.hidden):has(#studentReaderOpen:not(.hidden):not([hidden])){grid-template-columns:repeat(3,minmax(0,1fr))!important}
 }
+
 </style>
 
 <style id="blessing-shared-navigation-spacing">
@@ -261,6 +268,7 @@
  main.wrap :is(#studentJournalPage,#sevenBeatitudes) .blessing-subnav>button{font-size:12px!important;min-height:54px!important;padding:7px 4px!important}
  main.wrap :is(#studentJournalPage,#sevenBeatitudes) .blessing-subnav .blessing-archive-label{font-size:var(--studio-ui-caption);line-height:1.4}
 }
+
 </style>
 
 <style id="shared-learning-and-community-headings">
@@ -287,6 +295,7 @@
 @media screen and (max-width:480px){
  main.wrap #sevenBeatitudes #sevenBeatitudesBoard .beatitudes-filter-toolbar{gap:6px!important;padding:7px!important}
 }
+
 </style>
 
 <style id="home-calendar-balanced-spacing">
@@ -317,6 +326,7 @@
 @media screen and (max-width:360px){
  #account .home-calendar .home-times .slots{grid-template-columns:repeat(2,minmax(0,1fr))!important}
 }
+
 </style>
 
 <style id="guest-trial-inline-guidance">
@@ -334,6 +344,7 @@
  #guestTrialForm .guest-trial-consent-row>label{flex:0 1 auto;width:auto;min-width:0}
  #guestTrialForm #guestTrialHelp{font-size:12px;line-height:1.45}
 }
+
 </style>
 
 <style id="student-primary-tab-title-size">
@@ -354,6 +365,7 @@
  main.wrap #myLessons>.hero #historyGreeting,
  main.wrap #profile .hero h1{font-size:28px!important}
 }
+
 </style>
 
 <style id="studio-nonblocking-notices">
@@ -375,6 +387,7 @@
 #passExpiryDialog form{display:grid;gap:8px}
 @media(max-width:600px){.payment-approved-toast{position:static!important;width:100%!important;margin:0 0 8px;pointer-events:auto}#guestLoginNotice{max-width:calc(100vw - 24px)!important;font-size:13px!important}}
 @media print{#guestLoginNotice,.studio-booking-result,.studio-inline-notice,.payment-approved-toast,.studio-visible-error{display:none!important}}
+
 </style>
 
 <style id="manual-receipt-template">
@@ -389,6 +402,7 @@
 #manualReceiptDialog .admin-row,#studentManualReceipts .admin-row{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:7px 0}
 #manualReceiptDialog .admin-row>div,#studentManualReceipts .admin-row>div{flex:1;min-width:120px;overflow-wrap:anywhere}
 #manualReceiptDialog .admin-row button,#studentManualReceipts .admin-row button{min-height:34px;width:auto!important}
+
 </style>
 
 <style id="teacher-notice-read-controls">
@@ -399,6 +413,7 @@
 .site-notice-actions{display:flex;flex-direction:column;align-items:stretch;gap:4px}
 .site-notice-actions>button.secondary{width:auto;min-height:36px;padding:5px 8px;font-size:12px;white-space:nowrap;margin:0}
 #siteNoticeDialog .notice-tools{flex-wrap:wrap;gap:6px}
+
 </style>
 
 <style id="accounting-entry-delete">
@@ -419,6 +434,7 @@
 #accountingPage .acct-order-record>.acct-entry-actions{max-width:45%}
 #accountingPage .acct-order-history>summary{font-size:15px;padding:5px 0}
 @media(max-width:600px){.acct-editable-row{grid-template-columns:minmax(0,1fr) auto;gap:6px 10px}.acct-editable-row>.acct-entry-actions{grid-column:1/-1;justify-self:end}#accountingPage .acct-order-record{flex-wrap:wrap}#accountingPage .acct-order-record>.acct-entry-actions{max-width:100%;width:100%}#accountingPage :is(#acctPayments,#adminPassOrders)>.acct-row{padding:9px}}
+
 </style>
 
 <style id="studio-directions-layout">
@@ -428,15 +444,18 @@
 #studioDirections .studio-direction-card h3{margin:0 0 6px;font-size:16px}
 #studioDirections .studio-map-link{display:inline-block;color:#426447;text-decoration:underline;text-underline-offset:3px;padding:7px 0}
 @media(max-width:520px){#studioDirections .studio-direction-grid{grid-template-columns:1fr;gap:8px}#about #aboutInformation .about-tabbar{gap:2px;padding:3px}}
+
 </style>
 
 <style id="studio-teacher-greeting-font">
 #about .teacher-copy h2.studio-teacher-greeting{font-family:"Gowun Dodum","Noto Sans KR","Malgun Gothic",sans-serif!important;font-weight:400!important;font-synthesis:none!important}
 #about .teacher-copy h2.studio-teacher-greeting .teacher-name{font-family:Georgia,"Times New Roman","Liberation Serif",serif!important;font-weight:400!important;font-synthesis:none!important}
+
 </style>
 
 <style id="receipt-site-banner-style">
 .compact-purchase-receipt .receipt-wordmark.receipt-site-banner{display:block;width:100%;max-width:100%;height:auto;max-height:none;object-fit:contain;margin:0 auto 20px}
+
 </style>
 
 <style id="studio-information-brand-readability">
@@ -511,6 +530,7 @@
  .shadow-segment-navigation[hidden]{display:none}
  .shadow-segment-navigation button{width:auto;min-width:0;min-height:36px;padding:4px 10px;white-space:nowrap}
  .shadow-segment-navigation .tiny{margin:0;color:var(--studio-text,#374151);font-variant-numeric:tabular-nums}
+
 </style>
 
 <style id="notification-preference-matrix">
@@ -538,6 +558,7 @@
  .notice-channel-grid>:is(.teacher-notice-name,.student-notice-name){font-size:13px}
  .notice-preference-actions>*{flex:1 1 auto}
 }
+
 </style>
 
 <style id="reader-private-annotations">
@@ -685,4 +706,51 @@
 :is(.student-detail-actions,.lesson-note-actions)>button{flex:0 1 auto;width:auto;max-width:100%;min-height:40px;padding:8px 12px;font-size:14px;line-height:1.35;white-space:normal;overflow-wrap:anywhere;text-align:center}
 .lesson-note-actions>[data-email-status]{flex:1 1 100%;margin:0}
 @media(max-width:480px){:is(.student-detail-actions,.lesson-note-actions)>button{flex:1 1 140px}}
+
+/* The same explicit upload control works before and after opening a file. */
+#teacherReaderPage #readerUploadOpen{background:var(--studio-ui-accent);color:#fff;border-color:var(--studio-ui-accent);font-weight:600}
+#teacherReaderPage #readerUploadOpen:disabled{background:#f1f3f5;color:var(--studio-ui-disabled);border-color:var(--studio-ui-control-border)}
+#teacherReaderPage .reader-annotation-row [data-highlight-color=yellow]{border-inline-start:5px solid #c49c14}
+#teacherReaderPage .reader-annotation-row [data-highlight-color=green]{border-inline-start:5px solid #43834b}
+#teacherReaderPage .reader-annotation-row [data-highlight-color=pink]{border-inline-start:5px solid #b95380}
+#teacherReaderPage .reader-annotation-row [data-highlight-color=blue]{border-inline-start:5px solid #427db0}
+@media(max-width:620px){#teacherReaderPage .reader-hero .board-actions>button{min-height:44px}}
+/* Learning dashboard and document organization: semantic, high-contrast actions. */
+#learningInsights{display:grid;gap:12px;margin-block:12px;color:var(--studio-ui-ink)}
+#learningInsights[hidden]{display:none}
+.insight-top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:12px}
+.insight-next,.insight-goals,.insight-detail,.insight-worksheet{border:1px solid var(--studio-ui-control-border);border-radius:12px;padding:12px;min-width:0}
+.insight-next{display:grid;align-content:start;gap:6px;overflow-wrap:anywhere}
+.insight-next>button{justify-self:start}
+.insight-top h3,.insight-teacher h3,.insight-review-card h3{font-size:17px;margin:0 0 8px;line-height:1.4}
+.insight-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,110px),1fr));gap:8px}
+.insight-metric{display:grid;gap:4px;min-width:0;background:#f2f5f0;color:#243d2b;padding:10px;border-radius:8px}
+.insight-metric strong{font-size:18px;font-variant-numeric:tabular-nums}
+.insight-metric progress{width:100%;accent-color:var(--studio-ui-play);height:8px}
+.insight-goals .insight-detail{padding:0;border:0;margin-top:8px}
+.insight-detail>summary{font-weight:600;cursor:pointer;min-height:32px}
+.insight-detail[open]>summary{margin-bottom:10px}
+.insight-goal-form,.insight-search-form,.insight-quick,.reader-annotation-filters{display:flex;flex-wrap:wrap;align-items:end;gap:8px}
+.insight-goal-form label{flex:1;min-width:60px}
+.insight-goal-form input{width:100%;min-width:0}
+.insight-search-form input{flex:1;min-width:120px}
+.insight-days{display:grid;gap:0;margin-top:8px}
+.insight-day{display:grid;grid-template-columns:65px 100px minmax(0,1fr);gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--studio-ui-control-border);font-size:14px}
+.insight-search-results,.insight-teacher{display:grid;gap:8px}
+button.insight-search-row{display:grid;text-align:left;justify-content:start;width:100%;white-space:normal;overflow-wrap:anywhere;gap:4px;padding:12px}
+.insight-review-card{display:grid;gap:12px;text-align:left}
+.insight-review-card h3{font-size:22px;overflow-wrap:anywhere}
+.insight-answer{white-space:pre-wrap;overflow-wrap:anywhere}
+.insight-worksheet textarea{width:100%;min-height:180px}
+.reader-library-tags{font-size:13px;overflow-wrap:anywhere;color:var(--studio-ui-muted)}
+.reader-annotation-filters input{flex:1;min-width:120px}
+.reader-annotation-row [data-highlight-color]{padding:2px 6px;border-radius:4px;margin-right:6px}
+.reader-sentence-controls{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+@media(max-width:620px){
+ .insight-top{grid-template-columns:1fr}
+ .insight-quick button{flex:1 1 120px;min-height:44px}
+ .insight-day{grid-template-columns:58px 1fr}
+ .insight-day span:last-child{grid-column:2}
+ .reader-sentence-controls button,.reader-annotation-filters select{min-height:44px}
+}
 </style>

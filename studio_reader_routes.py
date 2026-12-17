@@ -13,6 +13,7 @@ from studio_documents import (
 )
 from studio_reader_annotations import change_reader_annotation
 from studio_reader_bookmarks import update_bookmarks
+from studio_reader_library import organize_reader_document
 from studio_documents import pdf_document_outline
 from studio_pdf_layout import pdf_page_layout
 from studio_docx import preview_blocks
@@ -31,7 +32,7 @@ def apply_library_action(c, owner, ident, x, stamp):
         return dict(id=ident, name=row['name'], filename=row['filename'],
                     data=base64.b64encode(row['raw']).decode('ascii'), pages=json.loads(row['pages']),
                     position_page=row['position_page'], position_offset=row['position_offset'],
-                    annotations=json.loads(row['annotations']), bookmarks=json.loads(row['bookmarks']), expires=row['expires'])
+                    annotations=json.loads(row['annotations']), bookmarks=json.loads(row['bookmarks']), expires=row['expires'], folder=row['folder'], tags=json.loads(row['tags']))
     if action in ('bookmark','delete_bookmark'):
         row=c.execute('SELECT pages,bookmarks FROM reader_library WHERE id=? AND owner=?',key).fetchone()
         if not row: raise LookupError('Document not found.')
@@ -60,6 +61,8 @@ def update_library_metadata(c, key, action, x, stamp):
         if not isinstance(name, str) or not name.strip() or len(name) > 255:
             raise ValueError('Enter a document name.')
         c.execute('UPDATE reader_library SET name=? WHERE id=? AND owner=?', (name.strip(), *key))
+    elif action == 'organize':
+        organize_reader_document(c,key,x.get('folder',''),x.get('tags',[]))
     elif action == 'favorite':
         if type(x.get('favorite')) is not bool:
             raise ValueError('Invalid favorite.')

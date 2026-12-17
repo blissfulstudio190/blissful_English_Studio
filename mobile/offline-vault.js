@@ -1,12 +1,11 @@
 import * as Crypto from 'expo-crypto';
 import * as SecureStore from 'expo-secure-store';
 import { File, Paths } from 'expo-file-system';
-import bridge from './bridge.cjs';
+import collection from './offline-collection.cjs';
 
-const {validOfflineDocument}=bridge;
+const {normalizeVault,addDocument,updatePage,removeDocument}=collection;
 const KEY='studio.offline.v1.key';
 const file=new File(Paths.document,'studio-offline-v1.enc');
-const WEEK=7*86400*1000;
 const cryptoOptions={keychainAccessible:SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY};
 function bytes(text){const s=encodeURIComponent(text),a=[];for(let i=0;i<s.length;i++){if(s[i]==='%'){a.push(parseInt(s.slice(i+1,i+3),16));i+=2}else a.push(s.charCodeAt(i))}return Uint8Array.from(a)}
 function utf8(a){return decodeURIComponent(Array.from(a,b=>'%'+b.toString(16).padStart(2,'0')).join(''))}
@@ -33,15 +32,29 @@ export async function readOffline(){
     const k=await key(false);if(!k)return null;
     const sealed=Crypto.AESSealedData.fromCombined(await file.text());
     const doc=JSON.parse(utf8(await Crypto.aesDecryptAsync(sealed,k)));
-    if(!doc||typeof doc.owner!=='string'||!Number.isFinite(doc.expires)||!validOfflineDocument(doc.document))return null;
-    if(doc.expires<Date.now()){await clearOffline();return null;}
-    return doc;
+    const value=normalizeVault(doc,Date.now());
+    if(!value){await clearOffline();return null}
+    if(!Array.isArray(doc.items)||doc.items.length!==value.items.length)await writeVault(value);
+    return value;
   }catch{return null}
 }
-// Single explicitly pinned document; never store login cookies/passwords.
-export async function saveOffline(owner, document){
-  if(!validOfflineDocument(document))throw Error('지원되는 텍스트 문서를 선택해 주세요.');
-  const expires=Math.min(Date.now()+WEEK,document.expires??Number.MAX_SAFE_INTEGER);
-  if(expires<=Date.now())throw Error('문서의 저장 기간이 지났습니다.');
-  await writeVault({owner:await ownerHash(owner),expires,document});
+// Explicitly pinned text copies only; no authentication cookies or credentials.
+export async function saveOffline(owner,document){
+  const hash=await ownerHash(owner),old=await readOffline();
+  if(old&&old.owner!==hash)await clearOffline();
+  await writeVault(addDocument(old,hash,document,Date.now()));
+}
+export async function saveOfflinePage(hash,id,page){
+  const vault=await readOffline();
+  if(!vault||vault.owner!==hash)return null;
+  const updated=updatePage(vault,id,page);
+  if(updated)await writeVault(updated);
+  return updated;
+}
+export async function deleteOfflineDocument(hash,id){
+  const vault=await readOffline();
+  if(!vault||vault.owner!==hash)return null;
+  const updated=removeDocument(vault,id);
+  if(updated)await writeVault(updated);else await clearOffline();
+  return updated;
 }
