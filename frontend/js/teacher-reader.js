@@ -178,16 +178,16 @@
   // Save inside a multi-character zero-offset marker when that marker was actually read.
   const first=originalWords.get(page()?.page)?.[0];
   const markerOffset=plan?.reordered&&!atPageStart&&position===0&&plan.spokenAt(0)>0&&first?.textContent.length>1?1:position;
-  const id=documentId,identity=qaIdentity(),page=pageIndex,offset=Math.floor(markerOffset),value=id+':'+page+':'+offset;
+  const id=documentId,identity=qaIdentity(),index=pageIndex,offset=Math.floor(markerOffset),value=id+':'+index+':'+offset;
   if(value===positionRequested)return positionQueue;
   positionRequested=value;
   positionQueue=positionQueue.then(async()=>{
    if(identity!==qaIdentity()||value===lastPosition)return;
    try{
-    await api('reader/library',{action:'position',id,page,offset},undefined,{keepalive:true});
+    await api('reader/library',{action:'position',id,page:index,offset},undefined,{keepalive:true});
     if(qaIdentity()!==identity)return;
     const row=libraryRows.find(r=>r.id===id);
-    if(row){row.position_page=page;row.position_offset=offset;row.accessed=Date.now()/1000}
+    if(row){row.position_page=index;row.position_offset=offset;row.accessed=Date.now()/1000}
     if(documentId===id)lastPosition=value;
    }catch{if(identity===qaIdentity()&&positionRequested===value)positionRequested=''}
   });
