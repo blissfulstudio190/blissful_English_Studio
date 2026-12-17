@@ -64,6 +64,36 @@ class BrowserDiary(unittest.TestCase):
                         return errors;
                     }""")
                     self.assertEqual(result,[],f'Viewport {width}: {result}')
+                    for role in ('studio-member-nav','teacher-workspace'):
+                        page.evaluate("""role => {
+                            document.body.className=role;
+                            document.querySelector('#studentReaderBack').hidden=role==='teacher-workspace';
+                        }""",role)
+                        header_errors=page.evaluate("""width => {
+                            const hero=document.querySelector('.reader-hero');
+                            const bounds=e=>e.getBoundingClientRect();
+                            const visible=e=>!!e.getClientRects().length;
+                            const heading=hero.querySelector('h1');
+                            const buttons=[...hero.querySelectorAll('button')].filter(visible);
+                            const inside=(a,b)=>a.left>=b.left-1 && a.right<=b.right+1 && a.top>=b.top-1 && a.bottom<=b.bottom+1;
+                            const middle=r=>(r.top+r.bottom)/2;
+                            const outer=bounds(hero), title=bounds(heading);
+                            const errors=[];
+                            if(!inside(bounds(heading.querySelector('svg')),title))errors.push('title icon clipped');
+                            for(const b of buttons){
+                                const box=bounds(b);
+                                if(!inside(box,outer))errors.push('header overflow: '+b.id);
+                                if(width>=1024 && Math.abs(middle(box)-middle(title))>2)errors.push('header not on one row: '+b.id);
+                                if(width<=620 && box.height<43)errors.push('small touch target: '+b.id);
+                            }
+                            if(width>=1024 && bounds(document.querySelector('#readerUploadOpen')).width>outer.width*.35)errors.push('stretched upload button');
+                            const highlight=document.querySelector('.reader-highlight-tools');
+                            const hb=bounds(highlight.querySelector('button')), palette=bounds(highlight.querySelector('fieldset'));
+                            if(!inside(hb,bounds(highlight))||!inside(palette,bounds(highlight)))errors.push('highlight group overflow');
+                            if(width>=390 && Math.abs(middle(hb)-middle(palette))>2)errors.push('highlight and color palette separated');
+                            return errors;
+                        }""",width)
+                        self.assertEqual(header_errors,[],f'Viewport {width}, {role}: {header_errors}')
                     page.close()
             finally:
                 browser.close()
@@ -265,14 +295,16 @@ class BrowserDiary(unittest.TestCase):
                     self.assertEqual(page.evaluate("calls.filter(x=>x.data).at(-1).data.reference"),'Read this.')
                     toggle.click()
                     expect(panel).to_be_hidden()
-                    # The floating player is off until explicitly enabled in settings.
+                    # The floating player is off until explicitly enabled; its toggle is visible with settings closed.
                     page.locator('#readerTransport button').nth(1).click()
                     expect(page.locator('.study-mini-dock')).to_have_count(0)
                     settings=page.locator('.document-reader-dock .reader-dock-settings')
                     expect(settings.locator('#readerVolume')).to_be_hidden()
+                    float_toggle=page.locator('.document-reader-dock .study-dock-toggle')
+                    expect(float_toggle).to_be_visible()
                     settings.locator('summary').click()
                     expect(settings.locator('#readerVolume')).to_be_visible()
-                    settings.get_by_role('button',name='플로팅 플레이어 켜기').click()
+                    float_toggle.click()
                     expect(page.locator('.study-mini-dock')).to_be_visible()
                     # Closing stops playback and suppression survives inline play.
                     page.locator('.study-mini-dock .reader-unpin').click()
@@ -476,6 +508,11 @@ class BrowserDiary(unittest.TestCase):
                     page.locator('#readerLibraryOpen').click()
                     expect(page.locator('.reader-library-row')).to_have_count(2)
                     expect(page.locator('.reader-library-name').first).to_contain_text('Reading.pdf')
+                    pdf_badge=page.locator('.reader-library-type[data-file-type="pdf"]')
+                    doc_badge=page.locator('.reader-library-type[data-file-type="docx"]')
+                    expect(pdf_badge).to_have_text('PDF')
+                    expect(doc_badge).to_have_text('DOCX')
+                    self.assertNotEqual(pdf_badge.evaluate('el=>getComputedStyle(el).backgroundColor'),doc_badge.evaluate('el=>getComputedStyle(el).backgroundColor'))
                     page.locator('#readerLibraryFavorites').check()
                     expect(page.locator('.reader-library-row')).to_have_count(1)
                     expect(page.locator('.reader-library-name')).to_contain_text('Favorite.docx')
@@ -488,6 +525,7 @@ class BrowserDiary(unittest.TestCase):
                     expect(page.locator('#readerLibrary')).to_be_hidden()
                     expect(page.locator('#readerPageText')).to_have_text('2 / 3')
                     expect(page.locator('#readerPdfImages .speech-original-active')).to_have_text('Second')
+                    expect(page.locator('#readerStatus')).to_have_text('')
                     self.assertEqual(page.evaluate('heard.length'),before_count)
                     page.locator('#readerTransport button').nth(1).click()
                     self.assertEqual(page.evaluate('heard.at(-1)'),'Second item.')

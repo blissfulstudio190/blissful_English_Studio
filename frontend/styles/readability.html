@@ -63,17 +63,17 @@
  #profile .profile-photo-row :is(.tiny,label,input),#profile .profile-details label,#profile #publicIdHint{font-size:13px!important;line-height:1.45}
  #profile .profile-menu .profile-menu-button,#extras .student-management-tabs button{font-size:13px!important;white-space:normal!important;height:auto!important;min-height:44px!important;max-height:none!important;line-height:1.3}
  :is(#accountingPage,#extras,#teacherProfile,#teacherMessagesPage,#adminAllNotesPage,#adminMaterialsPage)>.teacher-page-heading,
- body.teacher-workspace :is(#extras,#teacherProfile,#teacherReaderPage)>.hero,
+ body.teacher-workspace :is(#extras,#teacherProfile)>.hero,
  body.studio-member-nav #passes .pass-purchase-heading:not(.payment-page-heading){
   display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin:0 0 12px;padding:0;min-height:0;background:transparent;border:0;box-shadow:none
  }
  :is(#accountingPage,#extras,#teacherProfile,#teacherMessagesPage,#adminAllNotesPage,#adminMaterialsPage)>.teacher-page-heading :is(h1,h2),
- body.teacher-workspace :is(#extras,#teacherProfile,#teacherReaderPage)>.hero h1{
+ body.teacher-workspace :is(#extras,#teacherProfile)>.hero h1{
   font-family:var(--studio-display-font,"Gowun Dodum","Noto Sans KR",sans-serif)!important;font-size:22px!important;font-weight:400!important;font-synthesis:none!important;line-height:1.35;letter-spacing:0;margin:0!important;color:var(--studio-ui-ink)
  }
- body.teacher-workspace :is(#extras,#teacherProfile,#teacherReaderPage)>.hero .eyebrow{display:none!important}
+ body.teacher-workspace :is(#extras,#teacherProfile)>.hero .eyebrow{display:none!important}
  :is(#accountingPage,#extras,#teacherMessagesPage,#adminAllNotesPage,#adminMaterialsPage)>.teacher-page-heading button,
- body.teacher-workspace :is(#extras,#teacherProfile,#teacherReaderPage)>.hero button{
+ body.teacher-workspace :is(#extras,#teacherProfile)>.hero button{
   font-size:14px!important;min-height:var(--studio-ui-control);white-space:normal;margin:0
  }
  :is(#accountingPage,#extras) :is(.acct-toolbar,.student-management-tabs){gap:8px}
@@ -647,7 +647,12 @@
  .reader-control-dock .diary-seek input{flex:1 1 100px;min-width:0;accent-color:var(--studio-ui-play)}
  .reader-control-dock .diary-seek span{white-space:nowrap;color:var(--studio-ui-muted)}
  .reader-control-dock button.speech-skip{flex:none;width:auto;min-width:52px;min-height:36px;white-space:nowrap;overflow-wrap:normal;padding:5px 7px;margin:0}
- #teacherReaderPage .reader-toolbar .reader-dock-settings{align-self:center}
+ #teacherReaderPage .reader-toolbar .study-dock-toggle{flex:0 0 auto;width:auto;margin:0 0 0 auto;align-self:center;min-height:36px;padding:6px 10px;white-space:nowrap}
+ #teacherReaderPage .reader-toolbar .reader-dock-settings{align-self:center;margin:0}
+ @media(max-width:620px){
+  #teacherReaderPage .reader-toolbar .study-dock-toggle{margin:0;min-height:44px}
+  #teacherReaderPage .reader-toolbar .reader-dock-settings>summary{min-height:44px}
+ }
  #teacherReaderPage .reader-progress input,#teacherReaderPage .reader-toolbar input[type=range]{accent-color:var(--studio-ui-play)}
  #teacherReaderPage .reader-page-list button{color:var(--studio-ui-secondary)}
  #teacherReaderPage .reader-page-list button[aria-current=true]{color:var(--studio-lavender-ink);border-color:var(--studio-ui-accent);border-inline-start:4px solid var(--studio-ui-accent)}
@@ -714,7 +719,6 @@
 #teacherReaderPage .reader-annotation-row [data-highlight-color=green]{border-inline-start:5px solid #43834b}
 #teacherReaderPage .reader-annotation-row [data-highlight-color=pink]{border-inline-start:5px solid #b95380}
 #teacherReaderPage .reader-annotation-row [data-highlight-color=blue]{border-inline-start:5px solid #427db0}
-@media(max-width:620px){#teacherReaderPage .reader-hero .board-actions>button{min-height:44px}}
 /* Learning dashboard and document organization: semantic, high-contrast actions. */
 #learningInsights{display:grid;gap:12px;margin-block:12px;color:var(--studio-ui-ink)}
 #learningInsights[hidden]{display:none}
