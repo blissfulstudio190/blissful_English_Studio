@@ -190,35 +190,46 @@ function pdfNoteExtent(note,aspect){
  const lines=raw.reduce((n,line)=>n+Math.max(1,Math.ceil(advance(line)/Math.max(.01,w-.01))),0);
  return {w,h:Math.max(.023*safeAspect,lines*.025*safeAspect)};
 }
-function pdfNotePlacement(note,words,aspect,otherNotes=[]){
- const {width:oldWidth,height:oldHeight,...draft}=note;
- const {w,h}=pdfNoteExtent(draft,aspect);
- if(w>1||h>1)return null;
- const clamp=(x,limit)=>Math.max(0,Math.min(limit,Number(x)||0));
- const x=clamp(note.x,1-w),y=clamp(note.y,1-h),pad=.003;
- const occupied=[...words,...otherNotes.map(n=>({...pdfNoteExtent(n,aspect),x:n.x,y:n.y}))].filter(b=>[b.x,b.y,b.w,b.h].every(Number.isFinite)&&b.w>0&&b.h>0);
- const fits=(a,b)=>!occupied.some(o=>a<o.x+o.w+pad&&a+w>o.x-pad&&b<o.y+o.h+pad&&b+h>o.y-pad);
- const result=(a,b)=>({...draft,x:a,y:b,width:w,height:h});
- if(fits(x,y))return result(x,y);
- const cols=80,rows=100,stride=cols+1,grid=new Int32Array((rows+1)*stride);
+function pdfOccupiedRects(words,notes,aspect){
+ return [...words,...notes.map(n=>({...pdfNoteExtent(n,aspect),x:n.x,y:n.y}))]
+  .filter(b=>[b.x,b.y,b.w,b.h].every(Number.isFinite)&&b.w>0&&b.h>0);
+}
+function pdfClamp(value,limit){return Math.max(0,Math.min(limit,Number(value)||0))}
+function pdfOccupancySums(occupied,cols,rows,pad){
+ const stride=cols+1,grid=new Int32Array((rows+1)*stride),sums=new Int32Array(grid.length);
  for(const box of occupied){
-  const l=Math.floor(clamp(box.x-pad,1)*cols),r=Math.ceil(clamp(box.x+box.w+pad,1)*cols),t=Math.floor(clamp(box.y-pad,1)*rows),b=Math.ceil(clamp(box.y+box.h+pad,1)*rows);
+  const l=Math.floor(pdfClamp(box.x-pad,1)*cols),r=Math.ceil(pdfClamp(box.x+box.w+pad,1)*cols);
+  const t=Math.floor(pdfClamp(box.y-pad,1)*rows),b=Math.ceil(pdfClamp(box.y+box.h+pad,1)*rows);
   grid[t*stride+l]++;grid[t*stride+r]--;grid[b*stride+l]--;grid[b*stride+r]++;
  }
- const sums=new Int32Array((rows+1)*stride);
  for(let i=0;i<rows;i++)for(let j=0;j<cols;j++){
   const k=i*stride+j;
   grid[k]+=(i?grid[k-stride]:0)+(j?grid[k-1]:0)-(i&&j?grid[k-stride-1]:0);
   const q=(i+1)*stride+j+1;sums[q]=sums[q-stride]+sums[q-1]-sums[q-stride-1]+Number(grid[k]>0);
  }
- let best=null,dist=Infinity;const cw=Math.ceil(w*cols),ch=Math.ceil(h*rows);
+ return sums;
+}
+function pdfNearestVacancy(occupied,x,y,w,h,aspect,pad){
+ const cols=80,rows=100,stride=cols+1,sums=pdfOccupancySums(occupied,cols,rows,pad);
+ const cw=Math.ceil(w*cols),ch=Math.ceil(h*rows);let best=null,dist=Infinity;
  for(let i=0;i+ch<=rows;i++)for(let j=0;j+cw<=cols;j++){
   const a=j/cols,b=i/rows,d=(a-x)**2+((b-y)/Math.max(.05,aspect))**2;
   if(d>=dist)continue;
   const count=sums[(i+ch)*stride+j+cw]-sums[i*stride+j+cw]-sums[(i+ch)*stride+j]+sums[i*stride+j];
-  if(!count&&fits(a,b)){best=result(a,b);dist=d}
+  // The grid rounds each padded obstacle outward and each note extent up.
+  // A zero sum therefore cannot intersect a precise obstacle rectangle.
+  if(!count){best={x:a,y:b};dist=d}
  }
  return best;
+}
+function pdfNotePlacement(note,words,aspect,otherNotes=[]){
+ const {width:oldWidth,height:oldHeight,...draft}=note,{w,h}=pdfNoteExtent(draft,aspect);
+ if(w>1||h>1)return null;
+ const x=pdfClamp(note.x,1-w),y=pdfClamp(note.y,1-h),pad=.003;
+ const occupied=pdfOccupiedRects(words,otherNotes,aspect);
+ const fits=!occupied.some(o=>x<o.x+o.w+pad&&x+w>o.x-pad&&y<o.y+o.h+pad&&y+h>o.y-pad);
+ const position=fits?{x,y}:pdfNearestVacancy(occupied,x,y,w,h,aspect,pad);
+ return position?{...draft,...position,width:w,height:h}:null;
 }
 function pdfPageNoteMarker(note,surface,onEdit){
  const aspect=surface.pdfAspect||surface.clientWidth/Math.max(1,surface.clientHeight),{w,h}=pdfNoteExtent(note,aspect);
@@ -227,6 +238,51 @@ function pdfPageNoteMarker(note,surface,onEdit){
  mark.style.width=Math.min(1,w)*100+'%';mark.style.height=Math.min(1,h)*100+'%';
  mark.title=note.text;mark.setAttribute('aria-label',(typed?'입력한 글자: ':'Sticky Note: ')+note.text);
  return mark;
+}
+function paintPdfPageNotes(surface,notes,onEdit){
+ surface.querySelectorAll('.pdf-annotation-marker').forEach(marker=>marker.remove());
+ for(const [index,note] of notes.entries())surface.append(pdfPageNoteMarker(note,surface,()=>onEdit(note,index)));
+}
+function showPdfInlineEditor(dialog,surface,note){
+ const rect=surface.getBoundingClientRect();
+ dialog.classList.add('pdf-inline-note-editor');dialog.show();
+ const box=dialog.getBoundingClientRect();
+ dialog.style.left=Math.max(8,Math.min(innerWidth-box.width-8,rect.left+note.x*rect.width))+'px';
+ dialog.style.top=Math.max(8,Math.min(innerHeight-box.height-8,rect.top+note.y*rect.height))+'px';
+}
+function openPdfAnnotationEditor({note,surface,words,otherNotes,isCurrent,onOpen,onSave,onDelete,errorMessage}){
+ if(!isCurrent())return;
+ const existing=document.querySelector('.pdf-annotation-editor[open]');
+ if(existing){existing.querySelector('textarea')?.focus();return}
+ onOpen?.();
+ const typed=note.kind==='type',dialog=make('dialog','reader-edit-dialog pdf-annotation-editor');
+ const form=make('form'),text=make('textarea'),save=make('button','primary','저장'),status=make('p','message'),actions=make('div','study-tool-group');
+ text.maxLength=1000;text.rows=3;text.required=true;text.value=note.text||'';
+ text.setAttribute('aria-label',typed?'입력할 글자':'Sticky Note 내용');save.type='submit';status.setAttribute('aria-live','polite');
+ const title=make('h2','',typed?'글자 입력':'Sticky Note');dialog.setAttribute('aria-label',title.textContent);
+ actions.append(save,button('닫기','secondary',()=>dialog.close()));
+ let busy=false,remove=null;
+ async function persist(operation){
+  if(busy||!dialog.open||!isCurrent())return;
+  busy=true;save.disabled=true;if(remove)remove.disabled=true;
+  try{if(await operation()){if(dialog.open)dialog.close()}else if(dialog.open)status.textContent=errorMessage?.()||'저장하지 못했습니다.'}
+  catch(e){if(dialog.open)status.textContent=e.message}
+  finally{busy=false;save.disabled=false;if(remove)remove.disabled=false}
+ }
+ if(onDelete){remove=button('삭제','danger',()=>persist(onDelete));actions.append(remove)}
+ form.append(title,text,actions,status);dialog.append(form);document.body.append(dialog);
+ const observer=new MutationObserver(()=>{if(dialog.open&&!isCurrent())dialog.close()});
+ observer.observe(document.body,{childList:true,subtree:true});
+ dialog.addEventListener('close',()=>{observer.disconnect();dialog.remove()},{once:true});
+ form.onsubmit=e=>{
+  e.preventDefault();if(busy||!dialog.open||!isCurrent())return;
+  const value=text.value.trim();if(!value)return;
+  const position=pdfNotePlacement({...note,text:value},words(),surface?.pdfAspect||.75,otherNotes());
+  if(!position){status.textContent='글을 가리지 않고 넣을 공간이 없습니다. 내용을 줄이거나 스티커 메모를 사용해 주세요.';return}
+  void persist(()=>onSave(position));
+ };
+ if(typed&&surface?.isConnected)showPdfInlineEditor(dialog,surface,note);else dialog.showModal();
+ text.focus();
 }
 function pdfAnnotationDownload(result){
  const bytes=Uint8Array.from(atob(result.data),c=>c.charCodeAt(0)),url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'})),link=document.createElement('a');

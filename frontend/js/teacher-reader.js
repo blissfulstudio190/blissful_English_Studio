@@ -510,30 +510,30 @@
  function paintPageNotes(onlyPage=null){
   const overlays=onlyPage===null?[...pdfImages.querySelectorAll('.reader-pdf-overlay')]:[noteOverlay(onlyPage)].filter(Boolean);
   for(const overlay of overlays){
-   overlay.querySelectorAll('.pdf-annotation-marker').forEach(e=>e.remove());
    const pageNumber=Number(overlay.closest('[data-page]').dataset.page);
-   for(const n of pageNotes.filter(n=>n.page===pageNumber))overlay.append(pdfPageNoteMarker(n,overlay,()=>editPageNote(n)));
+   paintPdfPageNotes(overlay,pageNotes.filter(n=>n.page===pageNumber),editPageNote);
   }
  }
  async function changePageNote(action,data){if(!documentId||annotationBusy||!visible())return false;const id=documentId,identity=qaIdentity();annotationBusy=true;try{const r=await api('reader/library',{action,id,...data});if(id!==documentId||identity!==qaIdentity()||!visible())return false;const affected=data.page||pageNotes.find(n=>n.id===data.note_id)?.page;pageNotes=r.page_notes||[];paintPageNotes(affected??null);paintAnnotations(false);report('');return true}catch(e){if(id===documentId&&identity===qaIdentity())report(e.message);return false}finally{annotationBusy=false}}
  function editPageNote(n){
-  if(!visible()||!documentId)return;const existing=document.querySelector('.pdf-annotation-editor[open]');if(existing){existing.querySelector('textarea')?.focus();return}const id=documentId,identity=qaIdentity();setPlacement('');stop();
-  const overlay=noteOverlay(n.page),typed=n.kind==='type',d=make('dialog','reader-edit-dialog pdf-annotation-editor'),form=make('form'),t=make('textarea'),save=make('button','primary','저장'),msg=make('p','message');
-  const inline=typed&&overlay?.isConnected;
-  t.maxLength=1000;t.rows=3;t.required=true;t.value=n.text||'';t.setAttribute('aria-label',typed?'입력할 글자':'Sticky Note 내용');save.type='submit';
-  const current=()=>d.open&&id===documentId&&identity===qaIdentity()&&visible();
-  const actions=make('div','study-tool-group');actions.append(save,button('닫기','secondary',()=>d.close()));
-  if(n.id)actions.append(button('삭제','danger',async()=>{if(current()&&await changePageNote('delete_page_note',{note_id:n.id}))d.close()}));
-  form.append(make('h2','',typed?'글자 입력':'Sticky Note'),t,actions,msg);
-  form.onsubmit=async e=>{e.preventDefault();if(!current()||save.disabled)return;
-   const text=t.value.trim();if(!text)return;
-   const aspect=overlay?.pdfAspect||.75;
-   const positioned=pdfNotePlacement({...n,text},overlay?.pdfWordGeometry||[],aspect,pageNotes.filter(other=>other.page===n.page&&other.id!==n.id));
-   if(!positioned){msg.textContent='글을 가리지 않고 넣을 공간이 없습니다. 내용을 줄이거나 스티커 메모를 사용해 주세요.';return}
-   save.disabled=true;try{if(await changePageNote('page_note',{page:n.page,kind:n.kind,text,x:positioned.x,y:positioned.y,width:positioned.width,height:positioned.height,...(n.id?{note_id:n.id}:{})}))d.close();else msg.textContent=status.textContent}catch(e){msg.textContent=e.message}finally{save.disabled=false}};
-  d.append(form);document.body.append(d);d.addEventListener('close',()=>d.remove(),{once:true});
-  if(inline){const rect=overlay.getBoundingClientRect();d.classList.add('pdf-inline-note-editor');d.show();const box=d.getBoundingClientRect();d.style.left=Math.max(8,Math.min(innerWidth-box.width-8,rect.left+n.x*rect.width))+'px';d.style.top=Math.max(8,Math.min(innerHeight-box.height-8,rect.top+n.y*rect.height))+'px';}
-  else d.showModal();t.focus()
+  const id=documentId,identity=qaIdentity(),overlay=noteOverlay(n.page);
+  openPdfAnnotationEditor({note:n,surface:overlay,words:()=>overlay?.pdfWordGeometry||[],
+   otherNotes:()=>pageNotes.filter(other=>other.page===n.page&&other.id!==n.id),
+   isCurrent:()=>!!id&&id===documentId&&identity===qaIdentity()&&visible(),
+   onOpen:()=>{setPlacement('');stop()},
+   onSave:({text,x,y,width,height})=>changePageNote('page_note',{page:n.page,kind:n.kind,text,x,y,width,height,...(n.id?{note_id:n.id}:{})}),
+   onDelete:n.id?()=>changePageNote('delete_page_note',{note_id:n.id}):null,
+   errorMessage:()=>status.textContent});
+ }
+ async function openSavedPageNote(note){
+  const id=documentId,identity=qaIdentity(),index=pages.findIndex(p=>p.page===note.page);
+  if(!id||index<0||!visible())return;
+  setAnnotationsOpen(false);pdfVisible=true;go(index,false,false);
+  if(pdfActive)await queueOriginal(pdfActive,pdfKey);
+  if(id!==documentId||identity!==qaIdentity()||!visible()||page()?.page!==note.page)return;
+  const overlay=noteOverlay(note.page);
+  if(!overlay){report('원본 페이지를 먼저 불러와 주세요.');return}
+  editPageNote(note);
  }
  pdfImages.addEventListener('click',e=>{
   if(!placement||!visible()||e.target.closest('button,dialog'))return;const figure=e.target.closest('[data-page]'),overlay=figure?.querySelector('.reader-pdf-overlay');if(!overlay)return;
@@ -692,7 +692,7 @@
   savedAnnotations.disabled=!documentId;if(!documentId)setAnnotationsOpen(false);if(repaint){paintOriginalAnnotations();paintOriginalMarks()}if(annotationPanel.hidden)return;annotationList.replaceChildren();
   const q=annotationSearch.value.trim().toLowerCase(),filter=annotationFilter.value,rows=annotations.filter(a=>(!filter||(filter==='note'?!!a.note:annotationColor(a)===filter))&&(!q||[a.quote,a.note].some(v=>String(v||'').toLowerCase().includes(q))));
   const visibleNotes=pageNotes.filter(n=>(!filter||filter==='note')&&(!q||n.text.toLowerCase().includes(q)));
-  for(const n of visibleNotes){const row=make('div','reader-annotation-row');row.append(button(n.page+'쪽 · '+(n.kind==='type'?'Typewriter':'Sticky Note')+' · '+n.text,'secondary',()=>editPageNote(n)));annotationList.append(row)}
+  for(const n of visibleNotes){const row=make('div','reader-annotation-row');row.append(button(n.page+'쪽 · '+(n.kind==='type'?'Typewriter':'Sticky Note')+' · '+n.text,'secondary',()=>void openSavedPageNote(n)));annotationList.append(row)}
   if(!rows.length&&!visibleNotes.length)annotationList.append(make('p','tiny',annotations.length?'검색 조건에 맞는 주석이 없습니다.':'저장된 하이라이트 및 메모가 없습니다.'));
   for(const a of rows){const row=make('div','reader-annotation-row'),quote=button(''+a.page+'쪽 · '+a.quote.slice(0,120),'secondary',()=>jumpAnnotation(a));quote.dataset.highlightColor=annotationColor(a);row.append(quote);if(a.note)row.append(annotationNoteText(a));const actions=make('div','board-actions');if(a.note)actions.append(button('기존 메모 수정','secondary',e=>editNote(a,e.currentTarget)));actions.append(button('삭제','secondary',()=>void changeAnnotation('delete_annotation',{annotation_id:a.id})));row.append(actions);annotationList.append(row)}
  }

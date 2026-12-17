@@ -688,6 +688,55 @@ class BrowserDiary(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_material_pdf_note_editor_reuses_page_and_saves_without_render_request(self):
+        import re
+        from studio_page import load_studio_page
+        styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',load_studio_page()))
+        code=(ROOT/'frontend/js/learning-tools.js').read_text()
+        viewer=code[code.index('async function renderPdfStudy('):code.index('async function openContact(')]
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                page=browser.new_page(viewport={'width':390,'height':820})
+                page.set_content(styles+'<main class="wrap"><div id="material"></div></main>')
+                page.add_script_tag(content="""const make=(tag,cls='',txt='')=>{const e=document.createElement(tag);e.className=cls;e.textContent=txt;return e};
+                const button=(t,c,fn)=>{const e=make('button',c,t);e.type='button';e.onclick=fn;return e};
+                const qaIdentity=()=> 'student:fixture';const disposeInlineStudy=()=>{};const openReadAloud=()=>{};
+                const canvas=document.createElement('canvas');canvas.width=600;canvas.height=800;
+                const c=canvas.getContext('2d');c.fillStyle='white';c.fillRect(0,0,600,800);c.fillStyle='black';c.font='20px Arial';c.fillText('Text',60,130);
+                const image=canvas.toDataURL('image/jpeg').split(',')[1];let renders=0,saves=0;const state={};
+                async function learningApi(path,payload){const n=Number(new URL('https://example.test/'+path).searchParams.get('page'));if(payload){state[n]=payload;saves++;return {ok:true}}
+                renders++;return {page:n,count:2,width:600,height:800,image,revision:'fixture',source:'embedded',words:[{text:'Text',x:.1,y:.14,w:.1,h:.03}],marks:state[n]?.marks||[],notes:state[n]?.notes||[]}}
+                """)
+                page.add_script_tag(content=(ROOT/'frontend/js/study-source.js').read_text())
+                page.add_script_tag(content=viewer)
+                page.evaluate("renderPdfStudy({id:'pdf',title:'Practice'},document.querySelector('#material'),new Uint8Array())")
+                sheet=page.locator('.pdf-study-page')
+                expect(sheet.locator('.pdf-word')).to_be_visible()
+                page.get_by_role('button',name='Typewriter · 글자 입력').click()
+                sheet.click(position={'x':10,'y':12})
+                editor=page.locator('.pdf-annotation-editor[open]')
+                expect(editor).to_be_visible()
+                editor.get_by_role('textbox',name='입력할 글자').fill('Margin note')
+                editor.get_by_role('button',name='저장',exact=True).click()
+                marker=page.get_by_role('button',name='입력한 글자: Margin note')
+                expect(marker).to_be_visible()
+                self.assertEqual(page.evaluate('({renders,saves})'),{'renders':1,'saves':1})
+                self.assertEqual(marker.evaluate('e=>getComputedStyle(e).backgroundColor'),'rgba(0, 0, 0, 0)')
+                page.get_by_role('button',name='›',exact=True).click()
+                expect(page.locator('.pdf-study-toolbar')).to_contain_text('2 / 2')
+                expect(marker).to_have_count(0)
+                page.get_by_role('button',name='‹',exact=True).click()
+                expect(marker).to_be_visible()
+                self.assertEqual(page.evaluate('renders'),2)
+                marker.click()
+                editor.get_by_role('button',name='삭제',exact=True).click()
+                expect(marker).to_have_count(0)
+                self.assertEqual(page.evaluate('({renders,saves})'),{'renders':2,'saves':2})
+                page.close()
+            finally:
+                browser.close()
+
     def test_teacher_material_sidebar_and_attachment_study(self):
         import re
         source = (ROOT / 'static/index.html').read_text(encoding='utf-8')

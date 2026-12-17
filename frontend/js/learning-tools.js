@@ -572,24 +572,22 @@ async function renderPdfStudy(r,parent,bytes){
  async function save(marks,notes){if(!valid()||busy||!data)return false;busy=true;const original=data,req=path();try{await learningApi(req,{revision:original.revision,marks,notes,boxes:marks.every(i=>original.words[i])?marks.map(i=>original.words[i]).map(({x,y,w,h})=>({x,y,w,h})):[]});if(!valid()||data!==original)return false;data.marks=marks;data.notes=notes;status.textContent='';return true}catch(e){if(valid())status.textContent=e.message;return false}finally{busy=false}}
  async function mark(on){if(!data||busy)return;collectSelection();if(!selected.size){status.textContent='PDF에서 텍스트를 선택하세요.';return}let marks=new Set(data.marks);for(const i of selected)on?marks.add(i):marks.delete(i);if(await save([...marks],data.notes)){selected.clear();window.getSelection()?.removeAllRanges();showSelection()}}
  function noteDialog(index,x,y){
-  const kind=index===null?overlayKind:(data?.notes[index]?.kind||'note');if(!valid()||!data)return;
-  const existing=document.querySelector('.pdf-annotation-editor[open]');if(existing){existing.querySelector('textarea')?.focus();return}
-  noteMode=false;sheet.classList.remove('pdf-note-mode');
-  const initial=data,d=make('dialog','reader-edit-dialog pdf-annotation-editor'),f=make('form'),t=make('textarea'),msg=make('p','tiny'),submit=make('button','primary','저장');
-  t.maxLength=1000;t.rows=3;t.required=true;t.value=index===null?'':data.notes[index].text;t.setAttribute('aria-label',kind==='type'?'입력할 글자':'Sticky Note 내용');submit.type='submit';
-  const actions=make('div','study-tool-group');actions.append(submit,button('닫기','secondary',()=>d.close()));
-  if(index!==null)actions.append(button('삭제','danger',async()=>{if(valid()&&data===initial&&await save(data.marks,data.notes.filter((_,i)=>i!==index))){d.close();drawNotes()}}));
-  f.append(make('h3','',kind==='type'?'글자 입력':'Sticky Note'),t,actions,msg);d.append(f);document.body.append(d);
-  const observer=new MutationObserver(()=>{if(!valid()||data!==initial){if(d.open)d.close()}});observer.observe(document.body,{childList:true,subtree:true});
-  d.addEventListener('close',()=>{observer.disconnect();d.remove()},{once:true});
-  f.onsubmit=async e=>{e.preventDefault();if(!valid()||data!==initial||submit.disabled)return;const text=t.value.trim();if(!text)return;
-   const placement=pdfNotePlacement({x,y,text,kind},data.words,sheet.pdfAspect||.75,data.notes.filter((_,i)=>i!==index));
-   if(!placement){msg.textContent='글을 가리지 않고 넣을 공간이 없습니다. 내용을 줄이거나 스티커 메모를 사용해 주세요.';return}
-   const notes=data.notes.slice();if(index===null)notes.push(placement);else notes[index]=placement;submit.disabled=true;if(await save(data.marks,notes)){d.close();drawNotes()}else{msg.textContent=status.textContent;submit.disabled=false}};
-  if(kind==='type'){const rect=sheet.getBoundingClientRect();d.classList.add('pdf-inline-note-editor');d.show();const bounds=d.getBoundingClientRect();d.style.left=Math.max(8,Math.min(innerWidth-bounds.width-8,rect.left+x*rect.width))+'px';d.style.top=Math.max(8,Math.min(innerHeight-bounds.height-8,rect.top+y*rect.height))+'px'}
-  else d.showModal();t.focus();
+  if(!valid()||!data)return;
+  const initial=data,note=index===null?{kind:overlayKind,x,y}:data.notes[index];
+  if(!note)return;
+  const current=()=>valid()&&data===initial;
+  async function saveNotes(notes){
+   if(!current()||!await save(data.marks,notes))return false;
+   drawNotes();return true;
+  }
+  openPdfAnnotationEditor({note,surface:sheet,words:()=>initial.words,
+   otherNotes:()=>initial.notes.filter((_,i)=>i!==index),isCurrent:current,
+   onOpen:()=>{noteMode=false;sheet.classList.remove('pdf-note-mode')},
+   onSave:position=>saveNotes(index===null?[...initial.notes,position]:initial.notes.map((n,i)=>i===index?position:n)),
+   onDelete:index===null?null:()=>saveNotes(initial.notes.filter((_,i)=>i!==index)),
+   errorMessage:()=>status.textContent});
  }
- function drawNotes(){sheet.querySelectorAll('.pdf-annotation-marker').forEach(n=>n.remove());data.notes.forEach((n,i)=>sheet.append(pdfPageNoteMarker(n,sheet,()=>noteDialog(i,n.x,n.y))))}
+ function drawNotes(){paintPdfPageNotes(sheet,data.notes,(n,i)=>noteDialog(i,n.x,n.y))}
  sheet.addEventListener('click',e=>{if(!noteMode||!data||e.target.closest('.pdf-annotation-marker'))return;const rect=sheet.getBoundingClientRect();noteDialog(null,Math.max(0,Math.min(1,(e.clientX-rect.left)/rect.width)),Math.max(0,Math.min(1,(e.clientY-rect.top)/rect.height)))});
  sheet.addEventListener('pointerdown',e=>{if(noteMode||e.pointerType!=='mouse'||!e.target.closest('.pdf-word'))return;const i=Number(e.target.dataset.index);drag=i;selected=new Set([i]);showSelection()});
  sheet.addEventListener('pointerover',e=>{if(drag===null||!(e.buttons&1)||noteMode||!e.target.closest('.pdf-word'))return;const end=Number(e.target.dataset.index);selected=new Set(Array.from({length:Math.abs(end-drag)+1},(_,i)=>Math.min(drag,end)+i));showSelection()});
