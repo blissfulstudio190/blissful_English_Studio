@@ -725,7 +725,7 @@ class BrowserDiary(unittest.TestCase):
                     page.evaluate("""showTeacherMaterial({id:'material-a',title:'Transcript',text:'',attachment:{name:'sample.txt',data:'dGVzdA=='}})""")
                     expect(page.get_by_text('Reader: Practice this transcript.')).to_be_visible()
                     expect(page.get_by_text('Shadowing: Practice this transcript.')).to_be_visible()
-                    page.get_by_role('button',name='Reader에서 학습 · 편집').click()
+                    page.get_by_role('button',name='리더에서 열기').click()
                     self.assertEqual(page.evaluate('importedName'),'sample.txt')
                     expect(page.locator('#materialNoteForm')).to_be_hidden()
                     sidebar = page.locator('.teacher-list-pane').bounding_box()

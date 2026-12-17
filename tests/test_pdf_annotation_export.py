@@ -3,7 +3,8 @@ import unittest
 from unittest.mock import patch
 from pypdf import PdfReader, PdfWriter
 from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
-from studio_pdf_export import build_annotated_pdf, visual_page, visual_rect
+from studio_pdf_export import build_annotated_pdf
+from studio_pdf_geometry import visual_page, visual_rect
 from studio_pdf_layout import pdf_page_layout
 from studio_pdf_notes import page_note_payload
 

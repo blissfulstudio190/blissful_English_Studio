@@ -8,7 +8,8 @@ from studio_board import attach_daily_sources, attach_discussion, comments_for_p
 from studio_accounting_routes import register_accounting_routes
 from studio_notebook import NOTEBOOK_ACTIONS, notebook_items, update_notebook
 from studio_items import StudioActionError, studio_attachment, studio_read, studio_save, studio_text
-from studio_pdf_notes import page_note_payload, pdf_mark_boxes
+from studio_material_pdf import (load_material_pdf, saved_pdf_study, update_pdf_study,
+                                 material_annotation_records, material_pdf_export)
 from studio_learning_insights import init_learning_insights, register_learning_insights, student_insights, teacher_insights, recent_lesson_note, recent_material_meta
 from studio_lesson_notes import (
     LessonSourceMissing, attach_note_metadata, lesson_question_rows, register_lesson_note_draft_routes,
@@ -4973,61 +4974,39 @@ SPEECH_READY=bool(SPEECH_KEY and re.fullmatch(r'[a-z0-9-]{2,40}',SPEECH_REGION))
 @app.route('/api/studio/materials/<material_id>/pdf-study',methods=['GET','POST'])
 def material_pdf_study(material_id):
     if review_request() or session.get('review_scope'): return error('Unavailable in review mode.',403)
+    exporting = request.method=='GET' and request.args.get('export')=='1'
     with db() as c:
         member=student(c)
         if not member or member['guest_trial'] or auth(): return error('Member sign-in required.',403)
-        owner=member['id']
-        row=c.execute("SELECT payload FROM studio_items WHERE id=? AND kind='lesson_material' AND owner=?",(material_id,owner)).fetchone()
-        if not row: return error('Material not found.',404)
-        attachment=json.loads(row['payload']).get('attachment') or {}
-        if not str(attachment.get('name','')).lower().endswith('.pdf'): return error('PDF not found.',404)
         try:
-            raw=base64.b64decode(attachment['data'],validate=True)
-            if len(raw)>2*1024*1024: raise ValueError()
-            revision=hashlib.sha256(raw).hexdigest()
-            page=int(request.args.get('page','1'))
-            if not 1<=page<=500: raise ValueError()
+            document=load_material_pdf(c,member['id'],material_id,int(request.args.get('page','1')))
+        except LookupError as exc: return error(str(exc),404)
         except (ValueError,TypeError,KeyError): return error('Invalid PDF or page.',400)
-        if request.method=='GET' and request.args.get('export')=='1':
-            # Owner and current attachment revision are both checked. Never change
-            # the teacher's original material or another student's annotations.
-            records=c.execute("""SELECT payload FROM studio_items
-                WHERE owner=? AND kind='pdf_study'
-                AND json_extract(payload,'$.material_id')=? AND json_extract(payload,'$.revision')=? LIMIT 500""",
-                (owner,material_id,revision)).fetchall()
-            try:
-                from studio_pdf_export import annotated_download
-                entries=[json.loads(r['payload']) for r in records]
-                notes=[dict(n,page=r['page']) for r in entries for n in r.get('notes',[])]
-                marks=[dict(page=r['page'],marks=r.get('marks',[]),boxes=r.get('boxes',[])) for r in entries]
-                response=jsonify(**annotated_download(attachment['name'],raw,notes,material_marks=marks))
-                response.headers['Cache-Control']='private, no-store';return response
-            except RuntimeError: return error('Document viewer busy. Retry shortly.',503)
-            except (ValueError,TypeError,KeyError): return error('PDF 주석을 저장할 수 없습니다. 원본과 저장된 주석은 유지됩니다.',400)
-        saved_id=hashlib.sha256(('pdf-study:'+owner+':'+material_id+':'+revision+':'+str(page)).encode()).hexdigest()
-        prior=c.execute("SELECT payload FROM studio_items WHERE id=? AND kind='pdf_study' AND owner=?",(saved_id,owner)).fetchone()
-        saved=json.loads(prior['payload']) if prior else {'marks':[],'notes':[]}
         if request.method=='POST':
+            payload=body()
+            if payload.get('revision')!=document.revision: return error('PDF changed. Reload the material.',409)
             try:
-                x=body()
-                if x.get('revision')!=revision: return error('PDF changed. Reload the material.',409)
-                marks=x.get('marks'); notes=x.get('notes')
-                if not isinstance(marks,list) or len(marks)>5000 or any(type(i) is not int or not 0<=i<12000 for i in marks): raise ValueError()
-                if not isinstance(notes,list) or len(notes)>50: raise ValueError()
-                clean=[page_note_payload(n) for n in notes]
-                boxes=pdf_mark_boxes(x.get('boxes',[]))
-                if boxes and len(boxes)!=len(set(marks)): raise ValueError()
-                studio_save(c,'pdf_study',owner,{'material_id':material_id,'page':page,'revision':revision,'marks':sorted(set(marks)),'notes':clean,'boxes':boxes},saved_id)
+                update_pdf_study(c,document,payload,studio_save)
                 return jsonify(ok=True)
             except (ValueError,TypeError,KeyError): return error('Invalid PDF annotations.',400)
+        saved=saved_pdf_study(c,document)
+        entries=material_annotation_records(c,document) if exporting else []
+    return render_material_pdf(document,saved,entries if exporting else None)
+
+
+def render_material_pdf(document,saved,entries):
     try:
-        layout=pdf_page_layout(raw,page,ocr=request.args.get('ocr')=='1' or bool(saved.get('marks')))
-        response=jsonify(**layout,revision=revision,marks=saved.get('marks',[]),notes=saved.get('notes',[]))
+        if entries is not None:
+            response=jsonify(**material_pdf_export(document,entries))
+        else:
+            layout=pdf_page_layout(document.raw,document.page,ocr=request.args.get('ocr')=='1' or bool(saved.get('marks')))
+            response=jsonify(**layout,revision=document.revision,marks=saved.get('marks',[]),notes=saved.get('notes',[]))
         response.headers['Cache-Control']='private, no-store';return response
     except LookupError: return error('Page not found.',404)
     except RuntimeError: return error('PDF viewer busy. Retry shortly.',503)
     except Exception:
         app.logger.warning('Private PDF rendering failed (%s)',type(__import__('sys').exc_info()[1]).__name__)
+        if entries is not None: return error('PDF 주석을 저장할 수 없습니다. 원본과 저장된 주석은 유지됩니다.',400)
         return error('PDF study preview unavailable. Open or download the original.',422)
 
 @app.get('/api/studio/materials/<material_id>/docx-preview')

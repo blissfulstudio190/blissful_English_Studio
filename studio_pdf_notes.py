@@ -6,20 +6,30 @@ import json
 import secrets
 
 
+def unit_number(value, *, positive=False):
+    """Reject non-numbers (including bool, NaN and infinities)."""
+    return type(value) in (int,float) and (0<value<=1 if positive else 0<=value<=1)
+
+
+def valid_rectangle(x,y,width,height):
+    return (all(unit_number(v) for v in (x,y))
+            and all(unit_number(v,positive=True) for v in (width,height))
+            and x+width<=1.000001 and y+height<=1.000001)
+
+
 def page_note_payload(data):
     """Shared normalized page-coordinate annotation for lesson PDFs and Reader."""
     if not isinstance(data,dict):
         raise ValueError('Invalid page note.')
     x,y=data.get('x'),data.get('y')
     text,kind=data.get('text'),data.get('kind','note')
-    if (type(x) not in (int,float) or type(y) not in (int,float) or not 0<=x<=1 or not 0<=y<=1
+    if (not unit_number(x) or not unit_number(y)
             or not isinstance(text,str) or not text.strip() or len(text)>1000 or kind not in ('note','type')):
         raise ValueError('Invalid page note.')
     value=dict(x=x,y=y,text=text.strip(),kind=kind)
     if 'width' in data or 'height' in data:
         width,height=data.get('width'),data.get('height')
-        if (type(width) not in (int,float) or type(height) not in (int,float)
-                or not 0<width<=1 or not 0<height<=1 or x+width>1.000001 or y+height>1.000001):
+        if not valid_rectangle(x,y,width,height):
             raise ValueError('Invalid page note rectangle.')
         value.update(width=width,height=height)
     return value
@@ -33,8 +43,7 @@ def pdf_mark_boxes(boxes):
     for box in boxes:
         if not isinstance(box,dict): raise ValueError('Invalid highlight box.')
         x,y,w,h=(box.get(k) for k in ('x','y','w','h'))
-        if (any(type(v) not in (int,float) for v in (x,y,w,h)) or not 0<=x<=1 or not 0<=y<=1
-                or not 0<w<=1 or not 0<h<=1 or x+w>1.000001 or y+h>1.000001):
+        if not valid_rectangle(x,y,w,h):
             raise ValueError('Invalid highlight box.')
         clean.append(dict(x=x,y=y,w=w,h=h))
     return clean
