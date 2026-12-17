@@ -424,6 +424,11 @@ class BrowserDiary(unittest.TestCase):
                     expect(page.locator('#teacherReaderPage')).to_have_class(re.compile('reader-focus-mode'))
                     expect(document_tools).not_to_have_attribute('open','')
                     self.assertLess(page.locator('.reader-inline-controls').bounding_box()['height'],80)
+                    bar=page.locator('.reader-inline-controls').bounding_box()
+                    area=page.locator('#readerPaper').bounding_box()
+                    self.assertLessEqual(bar['y']+bar['height'],area['y']+2)
+                    self.assertGreaterEqual(bar['x'],-1)
+                    self.assertLessEqual(bar['x']+bar['width'],844+1)
                     # Essential transport and progress must fit without inner horizontal scrolling.
                     for selector in ('.reader-inline-controls','.reader-toolbar','#readerTransport'):
                         self.assertTrue(page.locator(selector).evaluate('el=>el.scrollWidth<=el.clientWidth+2'),selector)
@@ -497,22 +502,20 @@ class BrowserDiary(unittest.TestCase):
                     expect(restore).to_be_enabled()
                     count=page.evaluate('heard.length')
                     settings=page.locator('.document-reader-dock .reader-dock-settings')
-                    if width<=760:
-                        settings.locator(':scope > summary').click()
+                    expect(restore).to_be_hidden()
+                    settings.locator(':scope > summary').click()
                     restore.click()
-                    if width<=760:
-                        settings.locator(':scope > summary').click()
+                    settings.locator(':scope > summary').click()
                     expect(restore).to_be_disabled()
                     self.assertEqual(page.evaluate('heard.length'),count)
                     expect(page.locator('#readerProgressText')).to_have_text('0%')
                     # Multiple input events from one scrub gesture retain the starting position.
                     page.locator('#readerProgress').evaluate("el=>{for(const v of [350,800]){el.value=v;el.dispatchEvent(new Event('input',{bubbles:true}))}el.dispatchEvent(new Event('change',{bubbles:true}))}")
                     expect(restore).to_be_enabled()
-                    if width<=760:
-                        settings.locator(':scope > summary').click()
+                    expect(restore).to_be_hidden()
+                    settings.locator(':scope > summary').click()
                     restore.click()
-                    if width<=760:
-                        settings.locator(':scope > summary').click()
+                    settings.locator(':scope > summary').click()
                     expect(page.locator('#readerProgressText')).to_have_text('0%')
                     # The floating player is off until explicitly enabled; compact mode keeps its toggle in settings.
                     page.locator('#readerTransport [data-speech-action=play]').click()
@@ -520,10 +523,7 @@ class BrowserDiary(unittest.TestCase):
                     settings=page.locator('.document-reader-dock .reader-dock-settings')
                     expect(settings.locator('#readerVolume')).to_be_hidden()
                     float_toggle=page.locator('.document-reader-dock .study-dock-toggle')
-                    if width<=760:
-                        expect(float_toggle).to_be_hidden()
-                    else:
-                        expect(float_toggle).to_be_visible()
+                    expect(float_toggle).to_be_hidden()
                     settings.locator(':scope > summary').click()
                     expect(float_toggle).to_be_visible()
                     settings.locator('summary[data-study-icon="volume"]').click()
@@ -911,12 +911,17 @@ class BrowserDiary(unittest.TestCase):
                 page.evaluate("window.originalVoiceNode=document.querySelector('#study select[aria-label=\"영어 음성\"]')")
                 original.locator('.reader-dock-settings summary').click()
                 page.set_viewport_size({'width':1024,'height':800})
+                expect(voice).to_be_hidden()
+                original.locator('.reader-dock-settings summary').click()
                 expect(voice).to_be_visible()
                 self.assertTrue(voice.evaluate('el=>el===window.originalVoiceNode'))
                 self.assertEqual(voice.input_value(),'ava')
+                original.locator('.reader-dock-settings summary').click()
                 page.set_viewport_size({'width':320,'height':800})
                 expect(voice).to_be_hidden()
                 self.assertTrue(original.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
+                if not original.get_by_role('button',name='플로팅 플레이어 켜기').is_visible():
+                    original.locator('.reader-dock-settings summary').click()
                 original.get_by_role('button',name='플로팅 플레이어 켜기').click()
                 expect(active).to_have_count(1)
                 expect(active.locator('.reader-dock-title')).to_have_text('Reader')
@@ -945,6 +950,8 @@ class BrowserDiary(unittest.TestCase):
                 original.get_by_role('button',name='Play').click()
                 page.evaluate("new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))")
                 expect(active).to_have_count(0)
+                if not original.get_by_role('button',name='플로팅 플레이어 켜기').is_visible():
+                    original.locator('.reader-dock-settings summary').click()
                 original.get_by_role('button',name='플로팅 플레이어 켜기').click()
                 expect(active).to_have_count(1)
             finally:

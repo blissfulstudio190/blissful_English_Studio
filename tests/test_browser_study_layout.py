@@ -11,6 +11,19 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ResponsiveStudyLayout(unittest.TestCase):
+    def test_reader_public_labels_are_consistent(self):
+        pages = ROOT / 'frontend/pages'
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            try:
+                page = browser.new_page()
+                page.set_content((pages / 'teacher-reader.html').read_text() +
+                                 (pages / 'student-learning.html').read_text())
+                expect(page.locator('.reader-page-title')).to_have_text('Reader')
+                expect(page.locator('#studentReaderOpen')).to_have_text('Reader')
+            finally:
+                browser.close()
+
     def test_playback_landscape_and_focus(self):
         source = (ROOT / 'static/index.html').read_text()
         styles = ''.join((ROOT / path).read_text() for path in re.findall(
@@ -57,7 +70,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         print(f'{engine} synthetic document + controls load: {(time.perf_counter()-started)*1000:.1f} ms',flush=True)
                         for width, height, focus in ((740,320,False),(844,360,False),(915,412,False),
                                                         (320,740,True),(390,844,True),(768,1024,True),
-                                                        (1440,900,True)):
+                                                        (1440,900,True),(1440,900,False),(320,740,False)):
                             with self.subTest(width=width, height=height):
                                 page.set_viewport_size({'width':width,'height':height})
                                 page.locator('#surface').evaluate('(e,v)=>e.classList.toggle("writing-focus",v)',focus)
@@ -66,6 +79,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 expect(dock.get_by_label('음성')).to_be_hidden()
                                 expect(dock.get_by_role('button',name='재생')).to_be_visible()
                                 self.assertTrue(dock.evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
+                                self.assertNotEqual(dock.evaluate('e=>getComputedStyle(e).position'),'fixed')
+                                self.assertLessEqual(dock.bounding_box()['y']+dock.bounding_box()['height'],page.locator('.diary-feed-body').bounding_box()['y']+2)
                                 for selector in ('.reader-dock-row','.diary-seek'):
                                     self.assertTrue(dock.locator(selector).evaluate('e=>e.scrollWidth<=e.clientWidth+2'),selector)
                                 buttons = dock.locator('.speech-skip')
@@ -84,6 +99,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 self.assertTrue(dock.get_by_label('음성').evaluate('el=>el===window.sourceVoice'))
                                 dock.locator('.reader-dock-settings summary').click()
                         page.locator('#surface').evaluate('e=>e.classList.remove("writing-focus")')
+                        expect(dock.get_by_label('음성')).to_be_hidden()
+                        dock.locator('.reader-dock-settings summary').click()
                         expect(dock.get_by_label('음성')).to_be_visible()
                     finally:
                         browser.close()
@@ -107,7 +124,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         page = browser.new_page(viewport={'width':390,'height':844},
                                                 is_mobile=True,has_touch=True)
                         page.set_content(styles+'''<meta name="viewport" content="width=device-width,initial-scale=1">
-                        <main class="wrap"><section id="teacherReaderPage" class="reader-focus-mode">
+                        <header id="testSiteHeader">Site navigation</header><main class="wrap"><section id="teacherReaderPage" class="reader-focus-mode" style="--reader-sticky-top:220px">
                         <div class="reader-workspace"><div class="reader-inline-controls reader-control-dock document-reader-dock">
                         <div class="reader-toolbar"><div class="reader-transport">
                         <button class="speech-control-icon" data-speech-action="play">▶</button>
@@ -131,10 +148,18 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         ''')
                         dock=page.locator('.document-reader-dock')
                         expect(dock).to_have_class(re.compile('study-single-row'))
-                        for width,height in [(320,740),(390,844),(844,360)]:
+                        for width,height in [(320,740),(390,844),(1440,900),(1920,900),(844,360)]:
                             page.set_viewport_size({'width':width,'height':height})
                             expect(dock.locator('.reader-dock-settings')).not_to_have_attribute('open','')
                             closed_height=dock.bounding_box()['height']
+                            bar=dock.bounding_box()
+                            pane=page.locator('.reader-paper').bounding_box()
+                            self.assertGreaterEqual(bar['x'],-1)
+                            self.assertLessEqual(bar['x']+bar['width'],width+1)
+                            self.assertGreaterEqual(bar['y'],-1)
+                            self.assertLessEqual(bar['y']+bar['height'],pane['y']+2)
+                            self.assertLess(bar['y'],20)
+                            self.assertLessEqual(pane['y']+pane['height'],height+2)
                             dock.locator('.reader-dock-settings > summary').click()
                             self.assertAlmostEqual(dock.bounding_box()['height'],closed_height,delta=2)
                             expect(dock.locator('[aria-label="속도"]:is(input)')).to_be_hidden()
@@ -151,6 +176,17 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         page.evaluate('''()=>{const dock=document.querySelector('.document-reader-dock');const bar=document.querySelector('.reader-paper-tools');bar.append(document.createElement('button'));dock.append(bar);dock.classList.add('reader-landscape-toolbar')}''')
                         self.assertLess(abs(dock.locator('.reader-toolbar').bounding_box()['y']-dock.locator('.reader-paper-tools').bounding_box()['y']),12)
                         self.assertTrue(dock.evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
+                        # Desktop normal mode offers the same compact controls and restores navigation on demand.
+                        page.set_viewport_size({'width':1440,'height':900})
+                        page.evaluate("""()=>{const root=document.querySelector('#teacherReaderPage'),dock=document.querySelector('.document-reader-dock');root.classList.remove('reader-focus-mode');dock.classList.remove('reader-landscape-toolbar');root.querySelector('.reader-main').prepend(dock.querySelector('.reader-paper-tools'))}""")
+                        expect(dock).to_have_class(re.compile('study-single-row'))
+                        expect(page.locator('#testSiteHeader')).to_be_hidden()
+                        self.assertLess(dock.bounding_box()['height'],80)
+                        self.assertLessEqual(dock.bounding_box()['y']+dock.bounding_box()['height'],page.locator('.reader-paper').bounding_box()['y']+2)
+                        page.locator('#teacherReaderPage').evaluate("e=>e.classList.add('reader-menu-open')")
+                        expect(page.locator('#testSiteHeader')).to_be_visible()
+                        page.locator('#teacherReaderPage').evaluate("e=>e.classList.remove('reader-menu-open')")
+                        expect(page.locator('#testSiteHeader')).to_be_hidden()
                     finally:
                         browser.close()
 

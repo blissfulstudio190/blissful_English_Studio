@@ -91,7 +91,9 @@ function syncCompactStudyDock(dock){
   state={fields:studyAudioFields(settings.parentElement),secondary:studySecondaryFields(dock),follow,followAnchor,compact:false,single:false};
   compactStudyFields.set(dock,state);
  }
- const mode=studyLayoutMode(dock),compact=mode!=='normal',single=mode==='focus'||shallowStudyMedia.matches||(compact&&dock.classList.contains('document-reader-dock'));
+ const mode=studyLayoutMode(dock);
+ const reader=dock.matches('.document-reader-dock,.study-read-dock');
+ const compact=reader||mode!=='normal',single=reader||mode==='focus'||shallowStudyMedia.matches;
  const fields=studySettingsHost(settings);
  dock.classList.toggle('study-compact-dock',compact);
  dock.classList.toggle('study-single-row',single);
@@ -273,7 +275,7 @@ const studyDockVisibilityObserver=new MutationObserver(records=>{
 studyDockVisibilityObserver.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['hidden','class','open']});
 window.visualViewport?.addEventListener('resize',()=>{if(floatingMini)playbackDockPositions.get(floatingMini)?.reclamp()});
 function buildStudyDock(title,actions,speedLabel,settingsNodes,extras=[]){
- const dock=make('div','reader-control-dock'),row=make('div','reader-dock-row'),settings=make('details','reader-dock-settings'),name=make('span','reader-dock-title',title);
+ const dock=make('div','reader-control-dock'+(title==='Reader'?' study-read-dock':'')),row=make('div','reader-dock-row'),settings=make('details','reader-dock-settings'),name=make('span','reader-dock-title',title);
  dock.setAttribute('role','region');dock.setAttribute('aria-label',title+' playback controls');dock.dataset.studyTitle=title;
  settings.append(studyIcon(make('summary','','재생 설정'),'chevron-down','재생 설정'),...settingsNodes);row.append(name,actions);if(speedLabel)row.append(speedLabel);row.append(settings);dock.append(row,...extras);return dock;
 }
