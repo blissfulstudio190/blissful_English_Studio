@@ -3,8 +3,11 @@ let currentStudioView='account';
 const notificationKinds=["booking_reminder", "admin_change_reminder", "slot_notice", "lesson_note_notice", "lesson_reply_notice", "student_board_notice", "beatitudes_notice", "comment_reply_notice", "payment_notice", "refund_notice", "renewal_reminder", "review_available_notice", "review_gift_notice", "review_gift_select_notice", "promotion_notice", "garden_growth_notice", "material_notice", "contact_reply_notice", "direct_message_notice"];const notificationKeys=notificationKinds.flatMap(k=>[k+'_email',k+'_push',k+'_web']);const profileNoticeKeys=notificationKeys.filter(k=>!k.startsWith('slot_notice_'));function notificationValue(r,key){if(r[key]!=null)return !!r[key];if(key.endsWith('_web'))return !['slot_notice_web','promotion_notice_web'].includes(key);const kind=key.replace(/_(email|push|web)$/,'');return !!r[kind]&&(key.endsWith('_email')?r.email_notifications!==false&&r.email_notifications!==0:!!r.push_notifications)}
 function renderNotificationSettings(){const card=$('#notificationCard'),allowed=!!student&&!admin&&!student.guest_trial;card.hidden=!allowed;$('#notificationJump').hidden=!allowed;if(!allowed)return;const f=$('#notificationForm');for(const key of profileNoticeKeys){f.elements[key].checked=key==='review_gift_select_notice_web'||notificationValue(student,key);f.elements[key].disabled=!!config.review||key==='review_gift_select_notice_web';}$('#notificationSave').disabled=!!config.review;$('#notificationStatus').textContent='';$('#notificationAvailability').textContent=config.review?'결제 심사용 화면에서는 알림 설정을 확인할 수 있으며 실제 저장 및 발송은 정식 운영에서 가능합니다.':local?'데모: 설정만 저장되며 실제 알림은 발송되지 않습니다.':config.notificationsEnabled?'정기 발송 작업이 활성화되면 선택한 알림을 받아요.':'서버의 자동 알림 발송이 아직 활성화되지 않았습니다.';$('#pushConnect').disabled=!!config.review||(!local&&!config.pushEnabled);$('#pushDeviceStatus').textContent=config.review?'심사용 화면에서는 기기를 연결하지 않습니다.':local?'데모에서는 실제 기기에 연결하지 않습니다.':config.pushEnabled?'기기마다 알림을 허용하고 연결해 주세요.':'서버의 휴대폰 알림 설정이 필요합니다.';if(!local&&!config.review&&config.pushEnabled)updatePushDeviceStatus()}
 
+// Presentation/capability marker only; server authorization never depends on user agent.
+function isStudioNativeApp(){return /\bBlissfulStudioApp\//.test(navigator.userAgent||'')}
 // The browser capability check is shared by member and teacher push settings.
-function pushBrowserIssue(){
+function pushBrowserIssue(settings=typeof config==='undefined'?{}:config){
+ if(isStudioNativeApp())return settings.nativePushEnabled?'앱 설정에서 수업·숙제 알림을 연결해 주세요.':'앱 푸시 알림은 준비 중입니다. 웹사이트 알림 또는 이메일을 이용해 주세요.';
  if(!window.isSecureContext)return '보안 연결(HTTPS)에서 휴대폰 알림을 이용해 주세요.';
  if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window))return '이 브라우저는 휴대폰 알림을 지원하지 않습니다. 아이폰은 홈 화면에 추가한 앱에서 이용해 주세요.';
  return '';
@@ -13,7 +16,7 @@ function vapidBytes(value){const raw=atob(value.replace(/-/g,'+').replace(/_/g,'
 // Browser registration is shared; account-specific authorization remains in callers.
 async function connectBrowserPush(settings){
  if(!settings.pushEnabled)throw Error('서버의 휴대폰 알림 발송 설정이 아직 완료되지 않았습니다.');
- const issue=pushBrowserIssue();if(issue)throw Error(issue);
+ const issue=pushBrowserIssue(settings);if(issue)throw Error(issue);
  if(await Notification.requestPermission()!=='granted')throw Error('기기 또는 브라우저 설정에서 알림을 허용해 주세요.');
  const reg=await navigator.serviceWorker.register('/service-worker.js',{scope:'/'});
  await navigator.serviceWorker.ready;
@@ -36,14 +39,15 @@ function syncMobileNav(){
   b.hidden=!(visible&&b.dataset.mobile===target);
   b.removeAttribute('aria-current');
  }
- const installed=window.matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+ const installed=isStudioNativeApp()||window.matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
  $('#installApp').hidden=!!admin||!!config.review||!!publicPage?.review||installed||!!student?.guest_trial;
  if($('#installApp').hidden)$('#installHint').classList.add('hidden');
+ window.StudioNativeBridge?.sync();
 }
 $('#mobileNav').addEventListener('click',e=>{const b=e.target.closest('button[data-mobile]');if(!b||b.hidden)return;const key=b.dataset.mobile;if(!student&&['book','lesson','notes','profile'].includes(key)){view('loginPage');if(!publicPage)guestPassNotice();return;}switch(key){case 'home':view('account');break;case 'about':view('about');break;case 'book':$('#bookNav').click();break;case 'lesson':view('myLessons');break;case 'notes':view('myLessons');$('#vocabTab').click();break;case 'profile':openProfile();break;case 'login':view('loginPage');break;}});
 window.addEventListener('appinstalled',()=>{$('#installApp').hidden=true;$('#installHint').classList.add('hidden')});
 $('#installApp').onclick=()=>{const hint=$('#installHint');hint.textContent=local?'실제 웹사이트를 브라우저에서 열어 주세요.':'휴대폰 브라우저의 메뉴(⋮) 또는 공유 버튼에서 ‘홈 화면에 추가’를 선택해 주세요.';hint.classList.toggle('hidden');};
 window.addEventListener('pageshow',e=>{if(!local&&e.persisted)location.reload()});
-function setupStudioPwa(){if(window.studioStudentPreview||publicPage?.review||local||config.review||location.pathname.startsWith('/review')||location.pathname==='/studio')return;if('serviceWorker' in navigator&&window.isSecureContext)navigator.serviceWorker.register('/service-worker.js',{scope:'/'}).catch(()=>{});}
+function setupStudioPwa(){if(isStudioNativeApp()||window.studioStudentPreview||publicPage?.review||local||config.review||location.pathname.startsWith('/review')||location.pathname==='/studio')return;if('serviceWorker' in navigator&&window.isSecureContext)navigator.serviceWorker.register('/service-worker.js',{scope:'/'}).catch(()=>{});}
 
 

@@ -107,6 +107,7 @@ async function browserPushSubscription(timeoutMs = 0) {
       const sub = await browserPushSubscription(700);
       const result = await post(kind + '/logout',{push_endpoint:sub?.endpoint || null});
       if (result.ok !== true) throw Error('로그아웃을 확인하지 못했습니다.');
+      window.StudioNativeBridge?.signedOut?.();
       if (sub) Promise.resolve().then(() => sub.unsubscribe()).catch(() => {});
       sessionFlag(false);
       try { for (const key of ['blissful.cart.v1.studio','blissful-policy-return','blissful-trial-intent']) storageSet(sessionStorage,key,null); } catch {}

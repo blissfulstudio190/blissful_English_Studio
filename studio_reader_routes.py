@@ -12,6 +12,11 @@ from studio_documents import (
     reader_library_list, reader_library_limit, reader_library_expiring,
 )
 from studio_reader_annotations import change_reader_annotation
+from studio_pdf_notes import change_page_note
+from studio_reader_bookmarks import update_bookmarks
+from studio_reader_library import organize_reader_document
+from studio_reader_edit import save_study_copy
+from studio_documents import pdf_document_outline
 from studio_pdf_layout import pdf_page_layout
 from studio_docx import preview_blocks
 
@@ -20,15 +25,30 @@ def apply_library_action(c, owner, ident, x, stamp):
     """Mutate metadata without fetching the original document BLOB on every position update."""
     action = x.get('action')
     key = (ident, owner)
-    if action == 'open':
+    if action in ('open','download'):
         row = c.execute('SELECT * FROM reader_library WHERE id=? AND owner=?', key).fetchone()
         if not row:
             raise LookupError('Document not found.')
-        c.execute('UPDATE reader_library SET accessed=? WHERE id=? AND owner=?', (stamp, *key))
+        if action == 'open':
+            c.execute('UPDATE reader_library SET accessed=? WHERE id=? AND owner=?', (stamp, *key))
         return dict(id=ident, name=row['name'], filename=row['filename'],
                     data=base64.b64encode(row['raw']).decode('ascii'), pages=json.loads(row['pages']),
                     position_page=row['position_page'], position_offset=row['position_offset'],
-                    annotations=json.loads(row['annotations']))
+                    annotations=json.loads(row['annotations']), bookmarks=json.loads(row['bookmarks']), expires=row['expires'], folder=row['folder'], tags=json.loads(row['tags']),page_notes=json.loads(row['page_notes']),edit_rich=row['edit_rich'])
+    if action in ('page_note','delete_page_note'):
+        row=c.execute('SELECT filename,pages,page_notes FROM reader_library WHERE id=? AND owner=?',key).fetchone()
+        if not row or not row['filename'].lower().endswith('.pdf'):raise LookupError('PDF not found.')
+        notes=change_page_note(row,x,action)
+        c.execute('UPDATE reader_library SET page_notes=? WHERE id=? AND owner=?',(json.dumps(notes,ensure_ascii=False),*key))
+        return dict(page_notes=notes)
+    if action=='save_edit':
+        return save_study_copy(c,owner,ident,x,stamp)
+    if action in ('bookmark','delete_bookmark'):
+        row=c.execute('SELECT pages,bookmarks FROM reader_library WHERE id=? AND owner=?',key).fetchone()
+        if not row: raise LookupError('Document not found.')
+        bookmarks=update_bookmarks(row,action,x)
+        c.execute('UPDATE reader_library SET bookmarks=? WHERE id=? AND owner=?',(json.dumps(bookmarks,ensure_ascii=False),*key))
+        return dict(bookmarks=bookmarks)
     if action in ('annotate', 'annotate_ranges', 'edit_annotation', 'delete_annotation'):
         row = c.execute('SELECT pages,annotations FROM reader_library WHERE id=? AND owner=?', key).fetchone()
         if not row:
@@ -51,6 +71,8 @@ def update_library_metadata(c, key, action, x, stamp):
         if not isinstance(name, str) or not name.strip() or len(name) > 255:
             raise ValueError('Enter a document name.')
         c.execute('UPDATE reader_library SET name=? WHERE id=? AND owner=?', (name.strip(), *key))
+    elif action == 'organize':
+        organize_reader_document(c,key,x.get('folder',''),x.get('tags',[]))
     elif action == 'favorite':
         if type(x.get('favorite')) is not bool:
             raise ValueError('Invalid favorite.')
@@ -99,6 +121,21 @@ def register_reader_library_routes(app, *, db, auth, review_request, body, error
         except LookupError as exc: return error(str(exc),404)
         except (ValueError,TypeError) as exc: return error(str(exc),400)
 
+
+    @app.get('/api/reader/library/<ident>/outline')
+    def reader_document_outline(ident):
+        owner=reader_library_owner()
+        if not owner: return error('Sign in first.',403)
+        with db() as c:
+            row=c.execute('SELECT raw,filename FROM reader_library WHERE owner=? AND id=? AND (expires IS NULL OR expires>?)',(owner,ident,time.time())).fetchone()
+        if not row: return error('Document not found.',404)
+        try:
+            items=pdf_document_outline(row['raw']) if row['filename'].lower().endswith('.pdf') else []
+        except RuntimeError: return error('Document viewer busy. Retry shortly.',503)
+        except (ValueError,TypeError): return error('목차를 읽을 수 없습니다.',400)
+        response=jsonify(items=items)
+        response.headers['Cache-Control']='private, no-store'
+        return response
 
     @app.get('/api/reader/library/<ident>/layout')
     def reader_document_layout(ident):

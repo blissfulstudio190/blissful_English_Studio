@@ -5,7 +5,7 @@ The shared screen-only component layer is `frontend/styles/readability.html`, lo
 | Component | Shared contract |
 | --- | --- |
 | Typography | UI sans-serif, dark charcoal, 15px body, 13px secondary, 17px learning passages. Decorative/public headings retain their existing identity. |
-| Buttons | primary, secondary, danger, compact-action; visible keyboard focus, distinct disabled states. |
+| Buttons | primary = lavender fill; secondary/compact-action = neutral ink and outline; danger = red; disabled = neutral gray. Preserve selected, payment, pass and calendar states. |
 | Forms | fields, full, check, native labels and input controls; responsive grids and readable contrast. |
 | Headers | teacher-page-heading, payment-page-heading; compact title and grouped actions. Teacher calendar, community, introduction and student headings retain their approved exceptions; student pass purchase uses management styling. |
 | Navigation | header-nav, profile-menu, tablists and existing ARIA selected/current states. |
@@ -13,7 +13,7 @@ The shared screen-only component layer is `frontend/styles/readability.html`, lo
 | Filters | list-filters, acct-toolbar, board-compact-filters, daily-filters and teacher-msg-toolbar. |
 | Dialogs | native dialog, viewport bounds, keyboard focus; dedicated fullscreen and print behaviors preserved. |
 | Notifications | shared-notifications.js presents recognized visible inline errors in a persistent dismissible viewport panel; inline validation remains authoritative. No automatic retries or server changes. |
-| Reading surfaces | white content, sage Reader, lavender Shadowing, neutral feedback; user-authored formatting remains editable. |
+| Reading surfaces | white content, dark sage playback, red microphone/recording, neutral pause/stop/skip, lavender available feedback; compact settings contain volume and explicit opt-in floating player. User-authored formatting remains editable. |
 
 Use shared CSS custom properties for spacing, text color, accent and control sizing. When migrating a legacy page, remove its redundant declarations only after comparing the computed styles at desktop, tablet and mobile sizes. Avoid new !important rules except where required to bridge existing legacy overrides. Keep print styles and booking/payment/permission behavior unchanged.
 

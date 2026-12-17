@@ -8,6 +8,8 @@ from studio_board import attach_daily_sources, attach_discussion, comments_for_p
 from studio_accounting_routes import register_accounting_routes
 from studio_notebook import NOTEBOOK_ACTIONS, notebook_items, update_notebook
 from studio_items import StudioActionError, studio_attachment, studio_read, studio_save, studio_text
+from studio_pdf_notes import page_note_payload
+from studio_learning_insights import init_learning_insights, register_learning_insights, student_insights, teacher_insights, recent_lesson_note, recent_material_meta
 from studio_lesson_notes import (
     LessonSourceMissing, attach_note_metadata, lesson_question_rows, register_lesson_note_draft_routes,
     save_booked_note, save_historical_note, save_private_note, save_student_note_changes, saved_note,
@@ -16,6 +18,8 @@ from studio_lesson_notes import (
 from studio_reading_preferences import teacher_reading_voice, register_reading_preference_routes
 from studio_reader_routes import register_reader_library_routes
 from studio_notification_routes import register_notification_routes
+from studio_native_push import (native_push_init, native_push_ready, native_push_devices,
+                                send_native_push, register_native_push_routes, detach_native_push)
 from studio_notification_state import (
     NEW_NOTIFICATION_KINDS, NOTIFICATION_KINDS, NOTIFICATION_CHANNEL_KEYS,
     TEACHER_NOTICE_LABELS, TEACHER_CHANNELS, TEACHER_PREF_KEYS, TEACHER_PUSH_OWNER,
@@ -371,6 +375,7 @@ def init_schema(database):
     # Migrate the legacy default without overwriting a subsequently customized username.
     c.execute("UPDATE teacher_identity SET username='Blissful' WHERE id=1 AND username='teacher' AND NOT EXISTS (SELECT 1 FROM students WHERE username='Blissful' COLLATE NOCASE)")
     c.execute('CREATE INDEX IF NOT EXISTS push_owner ON push_subscriptions(student_id)')
+    native_push_init(c)
     # Only current state of legacy bookings is known. Never invent past reschedules.
     c.execute("""INSERT INTO booking_events(booking_id,student_id,action,actor,created,new_date,new_start,new_end,duration)
       SELECT b.id,b.student_id,CASE b.status WHEN 'cancelled' THEN 'legacy_cancelled' WHEN 'no_show' THEN 'legacy_no_show' ELSE 'legacy_booked' END,'legacy',COALESCE(b.created,0),b.date,b.start,b.end,b.duration FROM bookings b WHERE b.student_id IS NOT NULL AND b.status IN ('paid','demo','cancelled','no_show') AND NOT EXISTS (SELECT 1 FROM booking_events e WHERE e.booking_id=b.id)""")
@@ -956,6 +961,12 @@ def admin_login():
         except sqlite3.Error:
             app.logger.warning('Admin switch: student remember-token revocation unavailable.')
             return error('계정 전환을 확인하지 못했습니다. 다시 시도해 주세요.',503)
+    native_installation=session.get('native_push_installation')
+    if switching and native_installation:
+        try:
+            with db(timeout=0.5) as c: detach_native_push(c,owner,native_installation)
+        except sqlite3.Error:
+            app.logger.warning('Admin switch: optional native push cleanup failed.')
     session.clear()
     session['teacher']=True; session.permanent=True
     endpoint=x.get('push_endpoint')
@@ -1110,7 +1121,13 @@ def admin_database_backup():
 def admin_logout():
     # Session revocation must not depend on optional notification cleanup.
     was_teacher=auth()
+    native_installation=session.pop('native_push_installation',None)
     session.pop('teacher',None)
+    if was_teacher and native_installation:
+        try:
+            with db(timeout=0.5) as c: detach_native_push(c,TEACHER_PUSH_OWNER,native_installation)
+        except sqlite3.Error:
+            app.logger.warning('Admin logout: optional native push cleanup failed.')
     x=request.get_json(silent=True)
     endpoint=x.get('push_endpoint') if isinstance(x,dict) else None
     if was_teacher and isinstance(endpoint,str) and 0<len(endpoint)<=4096:
@@ -1428,7 +1445,13 @@ def student_logout():
         except sqlite3.Error:
             app.logger.warning('Student logout: remember-token revocation unavailable.')
             return error('로그아웃을 확인하지 못했습니다. 다시 시도해 주세요.',503)
+    native_installation=session.get('native_push_installation')
     session.clear()
+    if owner and native_installation:
+        try:
+            with db(timeout=0.5) as c: detach_native_push(c,owner,native_installation)
+        except sqlite3.Error:
+            app.logger.warning('Student logout: optional native push cleanup failed.')
     if owner and push_endpoint_valid(endpoint):
         try:
             with db(timeout=0.5) as c:
@@ -2099,7 +2122,7 @@ def index():
             page=page.replace('<script src="/analytics-client.js">',tag+'<script src="/analytics-client.js">',1)
     else:
         page=seo_apply_head(page,SEO_TITLE,SEO_DESCRIPTION,'/',kind='home')
-        initial_view='teacher' if admin_entry else {'board':'board','daily-beatitudes':'dailyBeatitudes','content-studio':'dailyBeatitudes','about':'about','signup':'signupPage','login':'loginPage'}.get(request.args.get('page'))
+        initial_view='teacher' if admin_entry else {'board':'sevenBeatitudes','seven-days-beatitudes':'sevenBeatitudes','daily-beatitudes':'dailyBeatitudes','content-studio':'dailyBeatitudes','about':'about','signup':'signupPage','login':'loginPage'}.get(request.args.get('page'))
         page=select_initial_studio_view(page,initial_view)
     response=Response(add_studio_bootstrap(page,initial_member_route=True),mimetype='text/html')
     response.vary.add('Cookie')
@@ -2340,7 +2363,7 @@ def teacher_student_preview():
 @app.get('/api/config')
 def config():
     if review_request(): return jsonify(demo=False,test=True,clientKey=REVIEW_CLIENT if REVIEW_CHECKOUT else '',checkoutEnabled=REVIEW_CHECKOUT,emailEnabled=False,public=False,policyVersion=POLICY_VERSION,contact=BUSINESS['BUSINESS_EMAIL'],review=True,business=public_business_details())
-    return jsonify(speechProcessingLocation=speech_processing_location(),signupPhoneVerificationRequired=SIGNUP_PHONE_VERIFICATION_REQUIRED,guestTrialEnabled=bool((GUEST_TRIAL_NO_SMS_ENABLED or GUEST_TRIAL_ENABLED) and PUBLIC and not STAGING and not REVIEW_MODE),guestTrialPhoneVerificationRequired=not GUEST_TRIAL_NO_SMS_ENABLED,guestTrialSmsRecovery=GUEST_TRIAL_ENABLED,demo=not real_pass_mode(),test=CLIENT.startswith('test_') and checkout_enabled(),clientKey=CLIENT if checkout_enabled() else '',checkoutEnabled=checkout_enabled(),cardRequestEnabled=card_request_enabled(),bankTransferEnabled=bank_enabled(),bankAutoEnabled=bank_enabled() and bank_auto_enabled(),cashReceiptEnabled=cash_receipts_enabled(),bankAccount=BANK_ACCOUNT if bank_enabled() else None,emailEnabled=MAIL_READY,notificationsEnabled=notification_ready(),pushEnabled=push_ready(),pushPublicKey=VAPID_PUBLIC if push_ready() else '',public=PUBLIC,policyVersion=POLICY_VERSION,contact=CONTACT,business=public_business_details())
+    return jsonify(speechProcessingLocation=speech_processing_location(),signupPhoneVerificationRequired=SIGNUP_PHONE_VERIFICATION_REQUIRED,guestTrialEnabled=bool((GUEST_TRIAL_NO_SMS_ENABLED or GUEST_TRIAL_ENABLED) and PUBLIC and not STAGING and not REVIEW_MODE),guestTrialPhoneVerificationRequired=not GUEST_TRIAL_NO_SMS_ENABLED,guestTrialSmsRecovery=GUEST_TRIAL_ENABLED,demo=not real_pass_mode(),test=CLIENT.startswith('test_') and checkout_enabled(),clientKey=CLIENT if checkout_enabled() else '',checkoutEnabled=checkout_enabled(),cardRequestEnabled=card_request_enabled(),bankTransferEnabled=bank_enabled(),bankAutoEnabled=bank_enabled() and bank_auto_enabled(),cashReceiptEnabled=cash_receipts_enabled(),bankAccount=BANK_ACCOUNT if bank_enabled() else None,emailEnabled=MAIL_READY,notificationsEnabled=notification_ready(),nativePushEnabled=native_push_ready(notification_ready()),pushEnabled=push_ready(),pushPublicKey=VAPID_PUBLIC if push_ready() else '',public=PUBLIC,policyVersion=POLICY_VERSION,contact=CONTACT,business=public_business_details())
 # The frontend treats demo=true as a simulated booking, so test API keys must use checkout mode.
 @app.get('/api/slots')
 def get_slots():
@@ -3307,6 +3330,7 @@ def init_workspace(database):
     c.execute('CREATE TABLE IF NOT EXISTS studio_items(id TEXT PRIMARY KEY, kind TEXT NOT NULL, owner TEXT NOT NULL, payload TEXT NOT NULL, created REAL NOT NULL)')
     c.execute('CREATE INDEX IF NOT EXISTS studio_items_owner ON studio_items(kind,owner)')
     c.execute('CREATE INDEX IF NOT EXISTS studio_items_owner_created ON studio_items(owner,created DESC)')
+    init_learning_insights(c)
     c.execute('CREATE TABLE IF NOT EXISTS account_invite_attempts(recipient_hash TEXT NOT NULL,created REAL NOT NULL)')
     c.execute('CREATE INDEX IF NOT EXISTS account_invite_attempts_created ON account_invite_attempts(created)')
     c.execute('CREATE TABLE IF NOT EXISTS post_thanks(post_key TEXT NOT NULL,student_id TEXT NOT NULL,PRIMARY KEY(post_key,student_id))')
@@ -4602,6 +4626,9 @@ def deliver_channels(c, tally, limit, stamp, key, owner, email, push, title, con
     if push and push_ready():
         for sub in c.execute('SELECT * FROM push_subscriptions WHERE student_id=?', (owner,)):
             channels.append((key + ':push:' + hashlib.sha256(sub['endpoint'].encode()).hexdigest(), dict(sub)))
+    if push and native_push_ready(notification_ready()):
+        for device in native_push_devices(c,owner,stamp):
+            channels.append((key + ':native:' + device['installation'], dict(device, native=True)))
     for event_key, sub in channels:
         if tally['claimed'] >= limit:
             break
@@ -4610,7 +4637,9 @@ def deliver_channels(c, tally, limit, stamp, key, owner, email, push, title, con
             continue
         tally['claimed'] += 1
         try:
-            if sub:
+            if sub and sub.get('native'):
+                ok = send_native_push(c,sub,ready=native_push_ready(notification_ready()))
+            elif sub:
                 ok = send_push(c, sub, title, push_content, teacher_path or '/')
             else:
                 msg = EmailMessage()
@@ -4723,7 +4752,7 @@ SEO_SITE_NAME = '블리스풀 영어 스튜디오 Blissful English Studio'
 SEO_SITE_ALTERNATE_NAMES = ['Blissful English Studio', '블리스풀 영어 스튜디오', '블리스풀 스튜디오']
 SEO_TITLE = '영어로 소통하는 즐거움 블리스풀 스튜디오'
 SEO_DESCRIPTION = '영등포구청역·방배역 대면 및 화상 영어회화 수업. 억지로 공부하는 영어가 아닌, 즐거운 일상의 대화로 만나는 영어. 편안한 분위기 속에서 자신의 생각과 마음을 자유롭게 표현해 보세요. 맞춤형 1:1 영어회화, 비즈니스 영어, 오픽, 토익스피킹, 영어 원서 읽기.'
-SEO_SECTIONS = {'beatitudes':'The Beatitudes','student-board':'Student Board'}
+SEO_SECTIONS = {'beatitudes':'The Beatitudes'}
 SEO_FOOTER = ''
 
 def seo_origin():
@@ -4812,12 +4841,6 @@ def seo_posts(section=None, ident=None):
     # Explicit main DB, never the isolated Toss reviewer DB. Public flags are authoritative.
     result=[]
     with db(DB) as c:
-        if section in (None,'student-board'):
-            sql="SELECT id,title,content,category,created,updated FROM board_posts WHERE visibility='public'"
-            args=()
-            if ident is not None: sql+=' AND id=?'; args=(ident,)
-            for r in c.execute(sql,args):
-                result.append(dict(r,section='student-board'))
         if section in (None,'beatitudes'):
             sql="SELECT id,payload,created FROM studio_items WHERE kind='daily_marketing' AND owner='public_marketing'"
             args=()
@@ -4893,14 +4916,18 @@ def seo_about():
 
 @app.get('/public/<section>')
 def seo_archive(section):
-    if not seo_enabled() or section not in SEO_SECTIONS: abort(404)
+    if not seo_enabled(): abort(404)
+    if section == 'student-board': return redirect('/?page=seven-days-beatitudes', code=302)
+    if section not in SEO_SECTIONS: abort(404)
     name=SEO_SECTIONS[section]
-    descriptions={'beatitudes':'일상 영어회화 표현, 비즈니스 영어, 영화 영어, 영어 원서 추천 등 블리스풀 스튜디오의 공개 영어 학습 콘텐츠.','student-board':'블리스풀 스튜디오의 공개 수업 공지, 학습자료, 영어 공부 팁 및 스튜디오 소식.'}
+    descriptions={'beatitudes':'일상 영어회화 표현, 비즈니스 영어, 영화 영어, 영어 원서 추천 등 블리스풀 스튜디오의 공개 영어 학습 콘텐츠.'}
     return seo_shared_html(name+' | Blissful English Studio',descriptions[section],'/public/'+section,section)
 
 @app.get('/public/<section>/<ident>')
 def seo_article(section,ident):
-    if not seo_enabled() or section not in SEO_SECTIONS: abort(404)
+    if not seo_enabled(): abort(404)
+    if section == 'student-board': return redirect('/?page=seven-days-beatitudes', code=302)
+    if section not in SEO_SECTIONS: abort(404)
     rows = seo_shared_rows(section, ident)
     if not rows: abort(404)
     post = dict(rows[0], section=section)
@@ -4971,15 +4998,7 @@ def material_pdf_study(material_id):
                 marks=x.get('marks'); notes=x.get('notes')
                 if not isinstance(marks,list) or len(marks)>5000 or any(type(i) is not int or not 0<=i<12000 for i in marks): raise ValueError()
                 if not isinstance(notes,list) or len(notes)>50: raise ValueError()
-                clean=[]
-                for n in notes:
-                    if not isinstance(n,dict): raise ValueError()
-                    px,py=n.get('x'),n.get('y')
-                    if type(px) not in (int,float) or type(py) not in (int,float) or not 0<=px<=1 or not 0<=py<=1: raise ValueError()
-                    t=studio_text(n,'text',1000)
-                    kind=n.get('kind','note')
-                    if kind not in ('note','type'): raise ValueError()
-                    clean.append({'x':px,'y':py,'text':t,'kind':kind})
+                clean=[page_note_payload(n) for n in notes]
                 studio_save(c,'pdf_study',owner,{'material_id':material_id,'page':page,'revision':revision,'marks':sorted(set(marks)),'notes':clean},saved_id)
                 return jsonify(ok=True)
             except (ValueError,TypeError,KeyError): return error('Invalid PDF annotations.',400)
@@ -5141,7 +5160,7 @@ def admin_student_learning():
         old=c.execute('SELECT completed FROM learning_garden_cycles WHERE owner=?',(owner,)).fetchone()
         g=garden_growth_state((last or {}).get('level','unassessed'),total,old['completed'] if old else 0)
         recordings={} if request.args.get('view')=='garden' else {r['item_id']:dict(reference=r['reference'],duration=r['duration'],created=r['created']) for r in c.execute('SELECT r.item_id,r.reference,r.duration,r.created FROM student_shared_recordings r JOIN studio_items i ON i.id=r.item_id WHERE i.owner=?',(owner,))}
-        response=jsonify(items=items,recordings=recordings,garden=dict(g,points=total,counts=counts));response.headers['Cache-Control']='private, no-store';return response
+        response=jsonify(items=items,recordings=recordings,garden=dict(g,points=total,counts=counts),insights=teacher_insights(c,owner,now()) if request.args.get('view')!='garden' else None);response.headers['Cache-Control']='private, no-store';return response
 
 def contact_email_address(value):
     if not isinstance(value,str): raise ValueError('Invalid email.')
@@ -5488,12 +5507,12 @@ def teacher_reader_upload():
         if save:
             with db() as c:
                 reader_library_prune(c,time.time())
-                saved=c.execute('SELECT id,name,pages,position_page,position_offset,annotations FROM reader_library WHERE owner=? AND digest=?',(library_owner,digest)).fetchone()
+                saved=c.execute('SELECT id,name,pages,position_page,position_offset,annotations,bookmarks,expires,page_notes,edit_rich FROM reader_library WHERE owner=? AND digest=?',(library_owner,digest)).fetchone()
                 if saved:
                     cached=json.loads(saved['pages'])
                     selected=cached if scan_page is None else [p for p in cached if p['page']==scan_page and p['text'].strip()]
                     if selected:
-                        response=jsonify(pages=selected,id=saved['id'],name=saved['name'],position_page=saved['position_page'],position_offset=saved['position_offset'],annotations=json.loads(saved['annotations']));response.headers['Cache-Control']='private, no-store';return response
+                        response=jsonify(pages=selected,id=saved['id'],name=saved['name'],position_page=saved['position_page'],position_offset=saved['position_offset'],annotations=json.loads(saved['annotations']),bookmarks=json.loads(saved['bookmarks']),expires=saved['expires'],page_notes=json.loads(saved['page_notes']),edit_rich=saved['edit_rich']);response.headers['Cache-Control']='private, no-store';return response
                 elif scan_page is None and not reader_library_has_capacity(c,library_owner,len(raw)):
                     return error('Saved documents limit reached. Delete an old document first.',409)
         if student_route and not reserve_reader_document(owner): return error('오늘의 문서 읽기 한도에 도달했습니다. 내일 다시 이용해 주세요.',429)
@@ -6045,7 +6064,7 @@ def admin_database_restore_check():
 if os.environ.get('RENDER')=='true' and google_calendar_enabled():
     threading.Thread(target=calendar_retry_worker,name='calendar-retry',daemon=True).start()
 
-from studio_diary import register_diary, mistake_candidates
+from studio_diary import register_diary, mistake_candidates, diary_entry_key
 
 def save_mistakes(c,owner,day,candidates,keys=None):
     existing={r['key']:r for r in studio_read(c,'mistake',owner)}
@@ -6054,7 +6073,7 @@ def save_mistakes(c,owner,day,candidates,keys=None):
     for r in chosen:
         if r['key'] in existing: continue
         if len(existing)>=300: break
-        payload=dict(r,source_day=day,review_stage=0,next_review=(now().date()+timedelta(days=1)).isoformat(),mastered=False)
+        payload=dict(r,source_day=day[:10],review_stage=0,next_review=(now().date()+timedelta(days=1)).isoformat(),mastered=False)
         ident=studio_save(c,'mistake',owner,payload)
         existing[r['key']]=dict(payload,id=ident);saved+=1
     return saved
@@ -6068,6 +6087,7 @@ def mistake_review_day(item):
 
 from studio_learning_tasks import learning_tasks, register_learning_task_routes
 register_learning_task_routes(app, db=db, member_id=reader_student_id, body=body, error=error)
+register_learning_insights(app, db=db, member_id=reader_student_id, body=body, error=error, now=lambda:now())
 
 @app.get('/api/learning/overview')
 def learning_overview():
@@ -6077,24 +6097,20 @@ def learning_overview():
     with db() as c:
         tables={r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         topics=c.execute('SELECT topic FROM diary_topics WHERE day=?',(day,)).fetchone() if 'diary_topics' in tables else None
-        journals=[r['day'] for r in c.execute("SELECT day FROM private_diary WHERE owner=? AND day LIKE ? AND TRIM(original)<>''",(owner,month+'-%'))] if 'private_diary' in tables else []
+        journals=[r['day'] for r in c.execute("SELECT substr(day,1,10) AS day FROM private_diary WHERE owner=? AND day LIKE ? AND TRIM(original)<>''",(owner,month+'-%'))] if 'private_diary' in tables else []
         lessons=list(c.execute("SELECT date,duration FROM bookings WHERE student_id=? AND status IN ('paid','demo') AND date LIKE ? AND (date<? OR (date=? AND end<=?))",(owner,month+'-%',day,day,current.strftime('%H:%M'))))
         activities=list(c.execute("SELECT day,activity,COUNT(*) n FROM learning_garden WHERE owner=? AND day LIKE ? GROUP BY day,activity",(owner,month+'-%')))
-        notes=studio_read(c,'note',owner)
-        attach_note_metadata(c, notes)
-        recent_note=max(notes,key=lambda r:r.get('lesson_date',''),default=None)
-        homework=max((r for r in notes if r.get('hw_today')),key=lambda r:r.get('lesson_date',''),default=None)
-        materials=studio_read(c,'lesson_material',owner)
-        recent_material=max(materials,key=lambda r:r.get('updated',r['created']),default=None)
+        recent_note=recent_lesson_note(c,owner)
+        homework=recent_lesson_note(c,owner,homework=True)
+        recent_material=recent_material_meta(c,owner)
         mistakes=studio_read(c,'mistake',owner)
         vocab=c.execute("SELECT COUNT(*) FROM studio_items WHERE owner=? AND kind='vocab'",(owner,)).fetchone()[0]
-        docs=[r for r in reader_library_list(c,owner) if not r['expires'] or r['expires']>current.timestamp()]
-        latest=max(docs,key=lambda r:r['accessed'],default=None)
+        latest=c.execute("SELECT name,position_page FROM reader_library WHERE owner=? AND (expires IS NULL OR expires>?) ORDER BY accessed DESC LIMIT 1",(owner,current.timestamp())).fetchone()
         days=set(journals)|{r['date'] for r in lessons}|{r['day'] for r in activities}
-        response=jsonify(day=day,month=month,tasks=learning_tasks(c,owner),topic=topics['topic'] if topics else None,journal_done=day in journals,
-            homework={'text':homework['hw_today'],'date':homework.get('lesson_date','')} if homework else None,
+        response=jsonify(day=day,month=month,insights=student_insights(c,owner,current),tasks=learning_tasks(c,owner),topic=topics['topic'] if topics else None,journal_done=day in journals,
+            homework={'text':homework['homework'],'date':homework['date']} if homework else None,
             latest_document={'name':latest['name'],'page':latest['position_page']+1} if latest else None,
-            recent_note={'booking':recent_note.get('booking'),'title':recent_note.get('title','Lesson Note'),'date':recent_note.get('lesson_date','')} if recent_note else None,
+            recent_note={'booking':recent_note.get('booking'),'title':recent_note.get('title','Lesson Note'),'date':recent_note['date']} if recent_note else None,
             recent_material={'id':recent_material['id'],'title':recent_material.get('title','Lesson Material')} if recent_material else None,
             expiring_count=len(reader_library_expiring(c,owner,current.timestamp())),
             vocabulary=vocab,mistakes_due=sum(mistake_review_day(r)<=day for r in mistakes if not r.get('mastered')),
@@ -6111,9 +6127,11 @@ def learning_mistakes():
             if request.method=='GET':
                 day=request.args.get('day','')
                 items=studio_read(c,'mistake',owner)
-                if not day: response=jsonify(items=[dict(r,next_review=mistake_review_day(r)) for r in items],limit=300,today=now().date().isoformat())
+                if not day and not request.args.get('entry_id'): response=jsonify(items=[dict(r,next_review=mistake_review_day(r)) for r in items],limit=300,today=now().date().isoformat())
                 else:
-                    row=c.execute('SELECT original,corrected,feedback FROM private_diary WHERE owner=? AND day=?',(owner,day)).fetchone()
+                    entry=diary_entry_key(day,request.args.get('entry_id'))
+                    if not entry: raise ValueError('Invalid diary entry.')
+                    row=c.execute('SELECT original,corrected,feedback FROM private_diary WHERE owner=? AND day=?',(owner,entry)).fetchone()
                     candidates=mistake_candidates(row['original'],row['corrected'],row['feedback']) if row else []
                     saved={r['key'] for r in items}
                     response=jsonify(candidates=[dict(r,saved=r['key'] in saved) for r in candidates])
@@ -6121,8 +6139,9 @@ def learning_mistakes():
                 x=body();action=x.get('action')
                 if action=='save':
                     day=studio_text(x,'day',10); keys=x.get('keys',[])
-                    if not isinstance(keys,list) or len(keys)>8 or any(not isinstance(k,str) or len(k)!=64 for k in keys): raise ValueError('Invalid selection.')
-                    row=c.execute('SELECT original,corrected,feedback FROM private_diary WHERE owner=? AND day=?',(owner,day)).fetchone()
+                    entry=diary_entry_key(day,x.get('entry_id'))
+                    if not entry or not isinstance(keys,list) or len(keys)>8 or any(not isinstance(k,str) or len(k)!=64 for k in keys): raise ValueError('Invalid selection.')
+                    row=c.execute('SELECT original,corrected,feedback FROM private_diary WHERE owner=? AND day=?',(owner,entry)).fetchone()
                     if not row: return error('Correction not found.',404)
                     candidates=mistake_candidates(row['original'],row['corrected'],row['feedback'])
                     if any(k not in {r['key'] for r in candidates} for k in keys): return error('Correction changed. Reopen it.',409)
@@ -6145,6 +6164,10 @@ def learning_mistakes():
             response.headers['Cache-Control']='private, no-store'
             return response
     except (ValueError,TypeError): return error('복습 항목을 확인해 주세요.',400)
+
+register_native_push_routes(app, db=lambda: db(), auth=lambda: auth(), student=lambda c: student(c),
+    review_request=lambda: review_request(), ready=lambda: native_push_ready(notification_ready()),
+    error=error, throttled=lambda kind: throttled(kind), teacher_owner=TEACHER_PUSH_OWNER)
 
 register_notification_routes(
     app, db=lambda: db(), auth=lambda: auth(), student=lambda c: student(c),

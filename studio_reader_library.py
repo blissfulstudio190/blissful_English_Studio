@@ -19,6 +19,17 @@ def reader_library_init(c):
         UNIQUE(owner,digest))""")
     if 'annotations' not in {r[1] for r in c.execute('PRAGMA table_info(reader_library)')}:
         c.execute("ALTER TABLE reader_library ADD COLUMN annotations TEXT NOT NULL DEFAULT '[]'")
+    if 'bookmarks' not in {r[1] for r in c.execute('PRAGMA table_info(reader_library)')}:
+        c.execute("ALTER TABLE reader_library ADD COLUMN bookmarks TEXT NOT NULL DEFAULT '[]'")
+    columns={r[1] for r in c.execute('PRAGMA table_info(reader_library)')}
+    if 'folder' not in columns:
+        c.execute("ALTER TABLE reader_library ADD COLUMN folder TEXT NOT NULL DEFAULT ''")
+    if 'tags' not in columns:
+        c.execute("ALTER TABLE reader_library ADD COLUMN tags TEXT NOT NULL DEFAULT '[]'")
+    if 'page_notes' not in columns:
+        c.execute("ALTER TABLE reader_library ADD COLUMN page_notes TEXT NOT NULL DEFAULT '[]'")
+    if 'edit_rich' not in columns:
+        c.execute("ALTER TABLE reader_library ADD COLUMN edit_rich TEXT NOT NULL DEFAULT ''")
     c.execute("CREATE INDEX IF NOT EXISTS reader_library_expiry ON reader_library(expires)")
     c.execute("CREATE INDEX IF NOT EXISTS reader_library_owner_expiry ON reader_library(owner,expires)")
     c.execute("CREATE TABLE IF NOT EXISTS reader_library_policy(id INTEGER PRIMARY KEY CHECK(id=1),student_limit INTEGER NOT NULL,teacher_limit INTEGER NOT NULL)")
@@ -41,11 +52,11 @@ def reader_library_prune(c,stamp):
     c.execute("DELETE FROM reader_library WHERE expires IS NOT NULL AND expires<=?",(stamp,))
 
 def reader_library_meta(row):
-    return {k:row[k] for k in ('id','name','filename','created','accessed','expires','position_page','position_offset','favorite','size')}
+    return dict({k:row[k] for k in ('id','name','filename','created','accessed','expires','position_page','position_offset','favorite','size','folder')},tags=json.loads(row['tags']))
 
 def reader_library_list(c,owner):
     return [reader_library_meta(r) for r in c.execute(
-        "SELECT id,name,filename,created,accessed,expires,position_page,position_offset,favorite,length(raw) size FROM reader_library WHERE owner=? ORDER BY favorite DESC,accessed DESC",(owner,))]
+        "SELECT id,name,filename,created,accessed,expires,position_page,position_offset,favorite,folder,tags,length(raw) size FROM reader_library WHERE owner=? ORDER BY favorite DESC,accessed DESC",(owner,))]
 
 def reader_library_has_capacity(c,owner,incoming_bytes):
     count,size=c.execute("SELECT COUNT(*),COALESCE(SUM(length(raw)),0) FROM reader_library WHERE owner=?",(owner,)).fetchone()
@@ -62,3 +73,13 @@ def reader_library_store(c,owner,name,raw,pages,stamp):
     c.execute("INSERT INTO reader_library(id,owner,name,filename,digest,raw,pages,created,accessed,expires) VALUES(?,?,?,?,?,?,?,?,?,?)",
         (ident,owner,name,name,digest,raw,json.dumps(pages,ensure_ascii=False),stamp,stamp,None if owner=='teacher' else stamp+READER_RETENTION_SECONDS))
     return ident
+
+def organize_reader_document(c,key,folder,tags):
+    """Validate small owner-scoped organizational metadata without loading attachments."""
+    if not isinstance(folder,str) or len(folder)>64 or not isinstance(tags,list) or len(tags)>8:
+        raise ValueError('폴더는 64자, 태그는 최대 8개까지 입력해 주세요.')
+    if any(not isinstance(tag,str) or not tag.strip() or len(tag)>32 for tag in tags):
+        raise ValueError('태그는 1–32자로 입력해 주세요.')
+    cleaned=list(dict.fromkeys(tag.strip() for tag in tags))
+    c.execute("UPDATE reader_library SET folder=?,tags=? WHERE id=? AND owner=?",
+              (folder.strip(),json.dumps(cleaned,ensure_ascii=False),*key))

@@ -7,8 +7,20 @@ TASK_KIND = 'learning_task'
 TASK_LIMIT = 100
 
 
+def task_priority(item):
+    return {key: item.get(key) is True for key in ('urgent', 'important')}
+
+
+def update_task_priority(item, payload):
+    for key in ('urgent', 'important'):
+        if key in payload:
+            if type(payload[key]) is not bool:
+                raise ValueError('Invalid priority.')
+            item[key] = payload[key]
+
+
 def learning_tasks(c, owner):
-    return [dict(id=r['id'], text=r['text'], done=r['done'])
+    return [dict(id=r['id'], text=r['text'], done=r['done'], **task_priority(r))
             for r in studio_read(c, TASK_KIND, owner, limit=TASK_LIMIT)]
 
 
@@ -20,7 +32,9 @@ def apply_task_change(c, owner, payload):
                           (TASK_KIND, owner)).fetchone()[0]
         if count >= TASK_LIMIT:
             raise ValueError('할 일은 최대 100개까지 저장할 수 있어요.')
-        studio_save(c, TASK_KIND, owner, dict(text=text, done=False))
+        item = dict(text=text, done=False, urgent=False, important=False)
+        update_task_priority(item, payload)
+        studio_save(c, TASK_KIND, owner, item)
         return
     ident = studio_text(payload, 'id', 100)
     row = c.execute('SELECT payload FROM studio_items WHERE kind=? AND owner=? AND id=?',
@@ -37,6 +51,9 @@ def apply_task_change(c, owner, payload):
         item['done'] = payload['done']
     elif action == 'edit':
         item['text'] = studio_text(payload, 'text', 300)
+        update_task_priority(item, payload)
+    elif action == 'priority':
+        update_task_priority(item, payload)
     else:
         raise ValueError('Invalid action.')
     studio_save(c, TASK_KIND, owner, item, ident)

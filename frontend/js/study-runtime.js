@@ -5,7 +5,7 @@ var inlineStudyPanels=new Map(),activeInlineStudy=null,inlineAssessmentOwner='',
 let floatingReader=null;
 let floatingMini=null,miniTimer=null,miniPosition=null;
 const playbackDockPositions=new WeakMap();
-let studyDockQueued=false,studyDockSuppressed=false,studyDockOwner='',studyDockPage='',studyDockModal=null;
+let studyDockQueued=false,studyDockSuppressed=true,studyDockOwner='';
 const offeredStudyDocks=new WeakSet();
 // One position manager for document Reader, inline Reader and Shadowing.
 function createPlaybackDockPosition(dock,handle,visible,changed=()=>{}){
@@ -56,7 +56,7 @@ function makeStudyMini(source){
   for(const [el,copy] of pairs){
    if(copy.disabled!==el.disabled)copy.disabled=el.disabled;
    if(copy.hidden!==el.hidden)copy.hidden=el.hidden;
-   for(const attr of ['aria-label','title','data-recording','aria-pressed','min','max','step']){const value=el.getAttribute(attr);if(copy.getAttribute(attr)!==value){if(value===null)copy.removeAttribute(attr);else copy.setAttribute(attr,value)}}
+   for(const attr of ['aria-label','title','data-recording','data-speech-action','aria-pressed','min','max','step']){const value=el.getAttribute(attr);if(copy.getAttribute(attr)!==value){if(value===null)copy.removeAttribute(attr);else copy.setAttribute(attr,value)}}
    if(copy.tagName==='BUTTON'){if(copy.innerHTML!==el.innerHTML)copy.innerHTML=el.innerHTML;if(copy.className!==el.className)copy.className=el.className;}
    else {if(copy.tagName==='SELECT'&&copy.innerHTML!==el.innerHTML)copy.innerHTML=el.innerHTML;if(copy.value!==el.value&&document.activeElement!==copy)copy.value=el.value;}
   }
@@ -69,7 +69,13 @@ function makeStudyMini(source){
 }
 window.addEventListener('resize',()=>{if(floatingMini)playbackDockPositions.get(floatingMini)?.reclamp()});
 function undockReader(dock=floatingReader){if(!dock||floatingReader!==dock)return;clearInterval(miniTimer);miniTimer=null;floatingMini?.remove();floatingMini=null;floatingReader=null;}
-function dockReader(dock,explicit=false){if(!dock?.isConnected)return;if(explicit)setStudyDockSuppressed(false);if(studyDockSuppressed)return;offerStudyDock(dock);if(floatingReader!==dock){undockReader();floatingReader=dock;floatingMini=makeStudyMini(dock)}queueStudyDockRefresh();}
+function syncStudyDockOwner(){
+ const identity=qaIdentity();if(identity===studyDockOwner)return;
+ undockReader();studyDockOwner=identity;studyDockSuppressed=true;miniPosition=null;
+ // The floating view is opt-in. Only an explicit previous enable may restore it.
+ try{studyDockSuppressed=localStorage.getItem('blissful-study-dock-hidden:'+identity)!=='0'}catch{}
+}
+function dockReader(dock,explicit=false){if(!dock?.isConnected)return;syncStudyDockOwner();if(explicit)setStudyDockSuppressed(false);if(studyDockSuppressed)return;offerStudyDock(dock);if(floatingReader!==dock){undockReader();floatingReader=dock;floatingMini=makeStudyMini(dock)}queueStudyDockRefresh();}
 function setStudyDockSuppressed(value){studyDockSuppressed=value;try{localStorage.setItem('blissful-study-dock-hidden:'+qaIdentity(),value?'1':'0')}catch{}queueStudyDockRefresh()}
 function closeStudyDock(source){setStudyDockSuppressed(true);const panel=[...inlineStudyPanels.keys()].find(p=>p.contains(source));if(panel){inlineStudyPanels.get(panel)?.suspend();if(activeInlineStudy===panel)activeInlineStudy=null}else if(activePractice?.suspend)activePractice.suspend();else if(activePractice){activePractice.dispose();activePractice=null}undockReader(source)}
 function visibleStudyDocks(){
@@ -83,18 +89,35 @@ function refreshStudyDockChooser(candidates=visibleStudyDocks()){
  const hide=candidates.length<2;if(select.hidden!==hide)select.hidden=hide;const value=String(candidates.indexOf(floatingReader));if(select.value!==value)select.value=value;
 }
 function refreshStudyDock(){
- studyDockQueued=false;const identity=qaIdentity(),page=typeof currentStudioView==='undefined'?'':currentStudioView,modal=[...document.querySelectorAll('dialog:modal')].at(-1)||null;
- if(identity!==studyDockOwner){undockReader();studyDockOwner=identity;studyDockSuppressed=false;try{studyDockSuppressed=localStorage.getItem('blissful-study-dock-hidden:'+identity)==='1'}catch{}miniPosition=null}studyDockPage=page;studyDockModal=modal;
+ studyDockQueued=false;syncStudyDockOwner();const page=typeof currentStudioView==='undefined'?'':currentStudioView,modal=[...document.querySelectorAll('dialog:modal')].at(-1)||null;
  const candidates=visibleStudyDocks();
  if(floatingReader&&!candidates.includes(floatingReader)){
   const previous=floatingReader;if(typeof inlineStudyPanels!=='undefined'&&typeof activeInlineStudy!=='undefined'&&activeInlineStudy?.contains(previous)){inlineStudyPanels.get(activeInlineStudy)?.suspend();activeInlineStudy=null}undockReader(previous);
  }
- for(const candidate of candidates){const toggle=candidate.querySelector('.study-dock-toggle');if(toggle){const hidden=!!floatingReader&&!studyDockSuppressed;if(toggle.hidden!==hidden)toggle.hidden=hidden}}
  if(!floatingReader&&!studyDockSuppressed&&!modal){const defaultDock=page==='teacherReaderPage'?candidates.find(d=>d.classList.contains('document-reader-dock')):page==='studentJournalPage'?candidates.find(d=>d.closest('.diary-reading-section')):null;if(defaultDock)dockReader(defaultDock);}
+ for(const candidate of candidates){
+  const toggle=candidate.querySelector('.study-dock-toggle');if(!toggle)continue;
+  const on=floatingReader===candidate&&!studyDockSuppressed,label=on?'플로팅 플레이어 끄기':'플로팅 플레이어 켜기';
+  if(toggle.textContent!==label)toggle.textContent=label;
+  if(toggle.getAttribute('aria-pressed')!==String(on))toggle.setAttribute('aria-pressed',String(on));
+ }
  refreshStudyDockChooser(candidates);
 }
 function queueStudyDockRefresh(){if(!studyDockQueued){studyDockQueued=true;requestAnimationFrame(refreshStudyDock)}}
-function offerStudyDock(dock){if(!dock)return;if(!offeredStudyDocks.has(dock)){const toggle=button('플로팅 플레이어 켜기','secondary study-dock-toggle',()=>dockReader(dock,true));(dock.querySelector('.reader-progress')||dock).append(toggle);dock.addEventListener('click',e=>{const target=e.target.closest('.learning-actions button,.reader-transport button');if(target&&!target.disabled&&dock.isConnected&&visibleStudyDocks().includes(dock))dockReader(dock)})}offeredStudyDocks.add(dock);const owner=qaIdentity();if(dock.dataset.studyOwner!==owner)dock.dataset.studyOwner=owner;queueStudyDockRefresh()}
+function studyDockSettings(dock,host=dock.querySelector('.reader-dock-row,.reader-toolbar')||dock){
+ let settings=dock.querySelector('.reader-dock-settings');
+ if(!settings){settings=make('details','reader-dock-settings');settings.append(make('summary','','설정'));host.append(settings)}
+ return settings;
+}
+function offerStudyDock(dock){
+ if(!dock)return;
+ if(!offeredStudyDocks.has(dock)){
+  const settings=studyDockSettings(dock),toggle=button('플로팅 플레이어 켜기','secondary study-dock-toggle',()=>{if(floatingReader===dock&&!studyDockSuppressed)closeStudyDock(dock);else dockReader(dock,true)});
+  toggle.setAttribute('aria-pressed','false');settings.append(toggle);
+  dock.addEventListener('click',e=>{const target=e.target.closest('.learning-actions button,.reader-transport button');if(target&&!target.disabled&&dock.isConnected&&visibleStudyDocks().includes(dock))dockReader(dock)});
+ }
+ offeredStudyDocks.add(dock);const owner=qaIdentity();if(dock.dataset.studyOwner!==owner)dock.dataset.studyOwner=owner;queueStudyDockRefresh();
+}
 function chooseStudyDock(index){
  const target=visibleStudyDocks()[index];if(!target||target===floatingReader)return;
  const previous=floatingMini,position=previous?.dataset.moved?previous.getBoundingClientRect():null;
@@ -108,5 +131,5 @@ window.visualViewport?.addEventListener('resize',()=>{if(floatingMini)playbackDo
 function buildStudyDock(title,actions,speedLabel,settingsNodes,extras=[]){
  const dock=make('div','reader-control-dock'),row=make('div','reader-dock-row'),settings=make('details','reader-dock-settings'),name=make('span','reader-dock-title',title);
  dock.setAttribute('role','region');dock.setAttribute('aria-label',title+' playback controls');dock.dataset.studyTitle=title;
- settings.append(make('summary','','설정 · Settings'),...settingsNodes);row.append(name,actions);if(speedLabel)row.append(speedLabel);row.append(settings);dock.append(row,...extras);return dock;
+ settings.append(make('summary','','설정'),...settingsNodes);row.append(name,actions);if(speedLabel)row.append(speedLabel);row.append(settings);dock.append(row,...extras);return dock;
 }

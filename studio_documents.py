@@ -62,3 +62,27 @@ def teacher_reader_document(raw, extension, scan_page=None):
     for p in pages:
         p['text']=re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f]','',p['text'])
     return pages
+
+
+
+def pdf_document_outline(raw):
+    """Read only embedded PDF navigation titles and local page destinations."""
+    from itertools import islice
+    import pypdfium2 as pdfium
+    if not PDF_RENDER_LOCK.acquire(timeout=2): raise RuntimeError('PDF reader is busy.')
+    try:
+        items=[]
+        with closing(pdfium.PdfDocument(raw)) as doc:
+            count=len(doc)
+            for mark in islice(doc.get_toc(max_depth=6),200):
+                dest=mark.get_dest()
+                if dest is None: continue
+                page=dest.get_index()+1
+                title=mark.get_title().strip()[:200]
+                if title and 1<=page<=count:
+                    items.append({'title':title,'page':page,'level':mark.level})
+        return items
+    except pdfium.PdfiumError as exc:
+        raise ValueError('Invalid PDF.') from exc
+    finally:
+        PDF_RENDER_LOCK.release()

@@ -1,0 +1,12 @@
+node_modules/
+.expo/
+dist/
+android/
+ios/
+.env*
+*.jks
+*.p8
+*.p12
+*.keystore
+*.mobileprovision
+credentials.json

@@ -1,0 +1,57 @@
+name: Mobile app contracts
+on:
+  pull_request:
+    paths:
+      - 'mobile/**'
+      - 'frontend/js/preferences-and-pwa.js'
+      - 'frontend/js/native-app-bridge.js'
+      - 'studio_native_push.py'
+      - 'tests/test_native_push.py'
+      - 'studio_reader_bookmarks.py'
+      - 'tests/test_reader_bookmarks.py'
+      - 'studio_learning_insights.py'
+      - 'tests/test_learning_insights.py'
+      - 'studio_reader_library.py'
+      - 'studio_reader_edit.py'
+      - 'tests/test_reader_editing.py'
+      - '.github/workflows/mobile-app.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mobile-contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install 'Flask>=3.1,<4' 'Pillow>=10,<13' 'pypdfium2>=4.30,<6'
+        working-directory: .
+      - run: python -m unittest discover -s tests -p test_native_push.py -v
+        working-directory: .
+      - run: python -m unittest discover -s tests -p test_reader_bookmarks.py -v
+        working-directory: .
+      - run: python -m unittest discover -s tests -p test_learning_insights.py -v
+        working-directory: .
+      - run: python -m unittest discover -s tests -p test_reader_editing.py -v
+        working-directory: .
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+      - run: npm run check:config
+      - run: npm run check:dependencies
+      - run: npm run check:bundle
+        env:
+          EXPO_OFFLINE: '1'
+          CI: '1'

@@ -19,7 +19,7 @@ class BrowserSignup(unittest.TestCase):
         runtime=(ROOT/'frontend/js/messages-and-startup.js').read_text(encoding='utf-8')
         runtime=runtime[runtime.index('const teacherNoticeKinds='):runtime.index('function openTeacherMessageLink()')]
         shared=(ROOT/'frontend/js/preferences-and-pwa.js').read_text(encoding='utf-8')
-        shared=shared[shared.index('function pushBrowserIssue()'):shared.index('async function updatePushDeviceStatus()')]
+        shared=shared[shared.index('function isStudioNativeApp()'):shared.index('async function updatePushDeviceStatus()')]
         harness="""const $=s=>document.querySelector(s);let local=false;
         const config={pushEnabled:false};function qaIdentity(){return 'teacher';}
         const state={preferences:{},emailConfigured:false,emailReady:false,pushReady:false,devices:0};
@@ -170,7 +170,7 @@ class BrowserSignup(unittest.TestCase):
 
     def test_shared_browser_push_registration_uses_existing_subscription(self):
         source=(Path(__file__).resolve().parents[1]/'frontend/js/preferences-and-pwa.js').read_text(encoding='utf-8')
-        helper=source[source.index('function pushBrowserIssue()'):source.index('async function updatePushDeviceStatus()')]
+        helper=source[source.index('function isStudioNativeApp()'):source.index('async function updatePushDeviceStatus()')]
         # Stub browser interfaces: no permission dialogs, network or real subscriptions.
         harness="""{
         let permission='granted',existing={endpoint:'existing'},registered=0,subscribed=0,asked=0;
@@ -191,7 +191,10 @@ class BrowserSignup(unittest.TestCase):
           let blocked=false,disabled=false;
           try{await connectBrowserPush(config)}catch(e){blocked=e.message.includes('알림을 허용')}
           try{await connectBrowserPush({pushEnabled:false})}catch(e){disabled=e.message.includes('서버의 휴대폰 알림')}
-          return {existing:existingResult.endpoint,new:newResult.endpoint,blocked,disabled,registered,subscribed,asked};
+          navigator.userAgent='Mozilla/5.0 BlissfulStudioApp/1.0';
+          let nativeBlocked=false;
+          try{await connectBrowserPush(config)}catch(e){nativeBlocked=e.message.includes('앱 푸시 알림은 준비 중')}
+          return {existing:existingResult.endpoint,new:newResult.endpoint,blocked,disabled,nativeBlocked,registered,subscribed,asked};
         };
         }"""
         with sync_playwright() as p:
@@ -200,7 +203,7 @@ class BrowserSignup(unittest.TestCase):
                 page=browser.new_page()
                 page.add_script_tag(content=harness)
                 self.assertEqual(page.evaluate('checkPush()'), {
-                    'existing':'existing','new':'new','blocked':True,'disabled':True,
+                    'existing':'existing','new':'new','blocked':True,'disabled':True,'nativeBlocked':True,
                     'registered':2,'subscribed':1,'asked':3,
                 })
             finally:
@@ -463,7 +466,7 @@ class BrowserSignup(unittest.TestCase):
                       <section id="teacherMessagesPage"><div class="teacher-page-heading"><h2 id="messagesTitle">개인 메시지</h2></div></section>
                       <section id="reviews"><div class="community-page-heading"><h1><span id="reviewTitle">수강 후기</span></h1></div></section>
                       <section id="profile"><div class="hero"><h1 id="englishTitle">My Profile</h1></div></section>
-                      <section id="studentJournalPage"><div class="journal-heading"><h2 id="journalTitle">일기 기록</h2></div></section>
+                      <section id="studentJournalPage"><div class="journal-heading"><h2 id="journalTitle">7 Days of Beatitudes</h2></div></section>
                     </main>
                 ''')
                 css=lambda selector,prop:page.locator(selector).evaluate('(el,prop)=>getComputedStyle(el)[prop]',prop)
@@ -799,7 +802,8 @@ class BrowserSignup(unittest.TestCase):
     def test_mobile_shortcut_visibility(self):
         from studio_page import ROOT
         source=(ROOT/'frontend/js/preferences-and-pwa.js').read_text(encoding='utf-8')
-        sync='function syncMobileNav()'+source.split('function syncMobileNav()',1)[1].split("$('#mobileNav').addEventListener",1)[0]
+        native_helper=source[source.index('function isStudioNativeApp()'):source.index('function pushBrowserIssue(')]
+        sync=native_helper+source[source.index('function syncMobileNav()'):source.index("$('#mobileNav').addEventListener")]
         styles=(ROOT/'frontend/styles/layers-06.html').read_text(encoding='utf-8')+(ROOT/'frontend/styles/layers-08.html').read_text(encoding='utf-8')
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
@@ -839,6 +843,15 @@ class BrowserSignup(unittest.TestCase):
                         self.assertEqual(page.locator('#mobileNav button:not([hidden])').all_text_contents(),expected)
                         self.assertEqual(page.locator('#mobileNav').get_attribute('hidden') is None,bool(expected))
                         self.assertEqual(page.locator('body').evaluate("b=>b.classList.contains('mobile-menu-active')"),bool(expected))
+                # The native client must hide the duplicate install action without
+                # changing the actual browser's install affordance.
+                self.assertIsNone(page.locator('#installApp').get_attribute('hidden'))
+                page.evaluate("""() => {
+                    Object.defineProperty(navigator,'userAgent',{configurable:true,value:'Mozilla/5.0 BlissfulStudioApp/1.0'});
+                    syncMobileNav();
+                }""")
+                self.assertIsNotNone(page.locator('#installApp').get_attribute('hidden'))
+                self.assertEqual(page.locator('#mobileNav button:not([hidden])').all_text_contents(),['home'])
             finally:
                 browser.close()
 
