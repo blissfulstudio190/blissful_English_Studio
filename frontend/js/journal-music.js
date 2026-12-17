@@ -333,8 +333,10 @@ function journalFeedMusic(feed,b,active){
   if(!post?.button)return;
   post.button.setAttribute('aria-pressed',String(on));
   const song=journalSong(post.clip.track);
-  const action=post.apple?(on?'플레이어 닫기':'Apple Music에서 듣기'):(on?'소리 끄기':'소리 켜기');
-  post.button.textContent='♫ '+song.title+(post.apple&&song.artist!=='Apple Music'?' · '+song.artist:'')+' · '+action;
+  const title=document.createElement('span'),action=document.createElement('span');
+  title.textContent='♫ '+song.title+(post.apple&&song.artist!=='Apple Music'?' · '+song.artist:'');
+  action.textContent=post.apple?(on?'플레이어 닫기':'Apple Music에서 듣기'):(on?'소리 끄기':'재생');
+  post.button.replaceChildren(title,action);
  }
  function select(post){
   if(post===current)return;
@@ -381,6 +383,12 @@ function journalFeedMusic(feed,b,active){
   for(const [card,post] of posts){
    const {top,bottom}=card.getBoundingClientRect();
    if(bottom<=topEdge||top>=innerHeight||bottom<=top)continue;
+   // Opening the embed changes the height of the feed. Keep a visible player
+   // open even if a neighbouring post is closer to the viewport centre.
+   if(post===current&&post?.player){
+    const player=post.player.getBoundingClientRect();
+    if(player.bottom>topEdge&&player.top<innerHeight)return;
+   }
    const gap=Math.max(top-middle,middle-bottom,0);
    if(gap<distance){best=post;distance=gap}
   }

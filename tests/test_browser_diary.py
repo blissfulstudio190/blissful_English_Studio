@@ -1,5 +1,7 @@
 """Browser verification of the actual diary JS, with isolated simulated services."""
 import unittest
+from contextlib import contextmanager
+from unittest.mock import patch
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 
@@ -1246,6 +1248,21 @@ class BrowserDiary(unittest.TestCase):
                 page.locator('button').first.click()
                 page.evaluate('player.clear()')
                 self.assertTrue(page.evaluate('state()[0][2]'))
+                # Expanding the first player leaves a different post at the centre.
+                # Resizing the feed must not close the player the reader just chose.
+                page.route('https://embed.music.apple.com/**',lambda route:route.abort())
+                page.evaluate("""()=>{
+                    const [song,silent]=document.querySelectorAll('article');
+                    song.style.height='auto';
+                    player.add(song,song,{track:'apple:12345678'});
+                    player.add(silent,silent,null);
+                }""")
+                page.locator('article').first.locator('button').last.click()
+                page.evaluate("""()=>new Promise(done=>requestAnimationFrame(()=>
+                    requestAnimationFrame(()=>requestAnimationFrame(done))))""")
+                expect(page.locator('iframe')).to_be_visible()
+                page.evaluate('player.clear()')
+                expect(page.locator('iframe')).to_have_count(0)
             finally:
                 browser.close()
 
@@ -1876,24 +1893,127 @@ class BrowserDiary(unittest.TestCase):
             finally:
                 browser.close()
 
-    def test_teacher_future_lesson_note_save_and_exit(self):
-        # Real server and 390px viewport: the editor's focus must not move the
-        # save button away during the initial click, and repeat saves update it.
+    @contextmanager
+    def studio_server(self):
         import os
         import tempfile
         import threading
-        import time
-        from datetime import timedelta
-        from unittest.mock import patch
         from werkzeug.serving import make_server
         with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {
             'PLAYWRIGHT_BROWSERS_PATH': os.environ.get('PLAYWRIGHT_BROWSERS_PATH',''),
-            'BOOKING_DB': str(Path(tmp)/'note-browser.sqlite3'),
+            'BOOKING_DB': str(Path(tmp)/'browser.sqlite3'),
             'PUBLIC_DEPLOYMENT':'0','STAGING_MODE':'0','REVIEW_MODE':'0','RENDER':'false',
             'ADMIN_KEY':'local-browser-only-password',
             'SESSION_SECRET':'local-browser-only-session-secret-1234',
         }, clear=True):
             import app as studio
+
+            # app can already be imported by a different browser case.
+            database=os.environ['BOOKING_DB']
+            self.enterContext(patch.object(studio.settings,'DB',database))
+            studio.init_schema(database)
+            studio.init_workspace(database)
+            studio.install_teacher_notice_triggers(database)
+            server=make_server('127.0.0.1',0,studio.app,threaded=True)
+            thread=threading.Thread(target=server.serve_forever,daemon=True)
+            thread.start()
+            origin=f'http://127.0.0.1:{server.server_port}'
+
+            try:
+                yield studio,origin
+            finally:
+                server.shutdown()
+                thread.join(timeout=5)
+                server.server_close()
+
+    def test_public_journal_with_apple_music_and_card(self):
+        import time
+        song=dict(track='apple:12345678',title='Fly Me to the Moon',artist='Frank Sinatra',art='')
+        with self.studio_server() as (studio,origin), patch('studio_journal_music._catalog',return_value=[song]), sync_playwright() as pw:
+            with studio.db() as c:
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                          ('journalist','Student','author@example.org','','unused',time.time(),1,studio.POLICY_VERSION))
+            client=studio.app.test_client()
+            with client.session_transaction() as session:
+                session.update(student_id='journalist',student_version=0,review_scope=False)
+            cookie=client.get_cookie(studio.app.config['SESSION_COOKIE_NAME'])
+            with pw.chromium.launch(headless=True,args=['--no-sandbox']) as browser:
+                def open_page(author=False):
+                    page=browser.new_page(viewport={'width':390,'height':850},service_workers='block')
+                    if author:
+                        page.context.add_cookies([{'name':cookie.key,'value':cookie.value,'url':origin}])
+                    page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
+                    page.goto(origin,wait_until='domcontentloaded')
+                    page.wait_for_function("typeof view==='function' && student?.id==='journalist'" if author else "typeof view==='function'")
+                    return page
+
+                page=open_page(author=True)
+                page.evaluate("view('studentJournalPage')")
+                button=lambda label:page.get_by_role('button',name=label,exact=True)
+                page.get_by_role('textbox',name='영어 일기').fill('A walk in the garden. '*25)
+                button('꾸미기').click()
+                button('Botanical').click()
+                button('음악 추가').click()
+                sheet=page.locator('.music-sheet')
+                sheet.get_by_role('button',name=song['title']+' 선택',exact=True).click()
+                for width in (320,460,1366):
+                    page.set_viewport_size({'width':width,'height':850})
+                    self.assertTrue(sheet.locator('.music-heading button').evaluate_all("""buttons=>
+                        buttons.length===2&&buttons.every(b=>{
+                            const r=document.createRange();r.selectNodeContents(b);
+                            return b.scrollWidth<=b.clientWidth+1 && r.getClientRects().length===1;
+                        })"""),width)
+                sheet.locator('.music-confirm').click()
+                button('공개 범위 · 게시').click()
+                button('전체 공개').click()
+                panel=page.locator('.diary-publish-panel')
+                card=panel.locator('canvas')
+                expect(card).to_be_visible()
+                self.assertGreater(panel.bounding_box()['width'],750)
+                panel.get_by_role('button',name='다음 카드').click()
+                expect(panel.locator('.journal-card-pager span')).to_contain_text('2 /')
+                page.set_viewport_size({'width':320,'height':850})
+                self.assertTrue(panel.evaluate("p=>p.scrollWidth<=p.clientWidth && p.getBoundingClientRect().right<=innerWidth"))
+                consent=panel.get_by_role('checkbox')
+                expect(consent).not_to_be_checked()
+                button('음악 없이 게시').click()
+                expect(page.locator('.journal-published')).to_contain_text('전체 공개로 게시했어요.')
+                public=studio.app.test_client().get('/api/diary/community').json['items'][0]
+                self.assertNotIn('music',public)
+                self.assertEqual(public['card_design']['layout'],'botanical')
+                page.locator('.journal-row').click()
+                button('공개 범위 · 게시').click()
+                expect(button('전체 공개')).to_have_attribute('aria-pressed','true')
+                expect(consent).not_to_be_checked()
+                consent.check()
+                page.locator('#sevenBeatitudes input[type=date]').evaluate("e=>e.value='2020-01-01'")
+                button('음악과 함께 게시').click()
+                expect(page.locator('.journal-published')).to_contain_text('음악과 함께 게시했어요.')
+                button('게시판에서 보기').click()
+                expect(page.locator('#sevenBeatitudesFeed .feed-music')).to_contain_text(song['title'])
+
+                guest=open_page()
+                guest.evaluate("view('sevenBeatitudes')")
+                post=guest.locator('.diary-feed-post')
+                expect(post.locator('canvas')).to_be_visible()
+                guest.set_viewport_size({'width':1366,'height':900})
+                self.assertLessEqual(post.bounding_box()['width'],760)
+                bounds=post.locator('canvas').bounding_box()
+                self.assertAlmostEqual(bounds['x']+bounds['width']/2,683,delta=12)
+                expect(post.locator('iframe')).to_have_count(0)
+                play=post.locator('.feed-music')
+                expect(play).to_contain_text(song['title'])
+                play.click()
+                expect(post.locator('iframe')).to_have_attribute('src','https://embed.music.apple.com/us/song/12345678')
+                play.click()
+                expect(post.locator('iframe')).to_have_count(0)
+
+    def test_teacher_future_lesson_note_save_and_exit(self):
+        # Real server and 390px viewport: the editor's focus must not move the
+        # save button away during the initial click, and repeat saves update it.
+        import time
+        from datetime import timedelta
+        with self.studio_server() as (studio,origin):
             with studio.db() as c:
                 c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
                           ('note-fixture','Fixture Student','fixture@example.org','','unused',time.time(),1,studio.POLICY_VERSION))
@@ -1902,67 +2022,59 @@ class BrowserDiary(unittest.TestCase):
             with client.session_transaction() as session:
                 session['teacher']=True
             cookie=client.get_cookie(studio.app.config['SESSION_COOKIE_NAME'])
-            server=make_server('127.0.0.1',0,studio.app,threaded=True)
-            thread=threading.Thread(target=server.serve_forever,daemon=True)
-            thread.start()
-            origin=f'http://127.0.0.1:{server.server_port}'
             day=(studio.now().date()+timedelta(days=30)).isoformat()
             later=(studio.now().date()+timedelta(days=33)).isoformat()
-            try:
-                with patch('studio_account_mail.deliver_email', return_value=True) as delivery, patch('studio_settings.MAIL_FROM', 'studio@example.org'), sync_playwright() as p:
-                    browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
-                    try:
-                        page=browser.new_page(viewport={'width':390,'height':850})
-                        page.context.add_cookies([{'name':cookie.key,'value':cookie.value,'url':origin}])
-                        page.route('**/*',lambda route:route.continue_() if route.request.url.startswith(origin+'/') else route.abort())
-                        page.goto(origin+'/',wait_until='domcontentloaded')
-                        page.wait_for_function("window.teacherReader && typeof openAllStudentNotes==='function' && admin")
-                        # Grouped overview keeps future/past historical notes and booking status
-                        # behavior while excluding other students and expired pending bookings.
-                        grouping=page.evaluate("""([future,past])=>{
-                            const data={students:[{id:'note-fixture',name:'Fixture Student'}],items:[
-                                {kind:'note',owner:'note-fixture',booking:'hf',historical:true,lesson_date:future},
-                                {kind:'note',owner:'note-fixture',booking:'hp',historical:true,lesson_date:past},
-                                {kind:'note',owner:'other',booking:'private',historical:true,lesson_date:future}
-                            ]};
-                            const booking=(id,date,status,owner='note-fixture')=>({id,date,start:'09:00',end:'10:00',status,student_id:owner});
-                            const rows=lessonOverviewRows(data,[
-                                booking('paid-future',future,'paid'),booking('past-demo',past,'demo'),
-                                booking('expired-pending',past,'pending'),booking('future-cancelled',future,'cancelled'),
-                                booking('other-future',future,'paid','other')
-                            ],'note-fixture');
-                            return Object.fromEntries(Object.entries(rows).map(([key,value])=>[key,value.map(r=>r.id)]));
-                        }""",[day,(studio.now().date()-timedelta(days=30)).isoformat()])
-                        self.assertEqual(grouping,{'upcoming':['hf','paid-future'],'completed':['future-cancelled','past-demo','hp']})
-                        page.evaluate("openAllStudentNotes('note-fixture',true)")
-                        f=page.locator('#inlineNoteForm')
-                        expect(f).to_be_visible()
-                        f.locator('[name=lesson_date]').fill(day)
-                        f.locator('[name=title]').fill('Future note')
-                        f.locator('.rich-editor').fill('Original lesson.')
-                        f.get_by_role('button',name='Save',exact=True).click()
-                        expect(f.locator('#inlineNoteStatus')).to_have_text('Saved')
-                        expect(f).to_be_visible()
-                        expect(page.locator('#adminAllNotesList')).to_contain_text('Future note')
-                        f.locator('[name=lesson_date]').fill(later)
-                        f.locator('.rich-editor').fill('Edited lesson.')
-                        f.get_by_role('button',name='Save',exact=True).click()
-                        expect(page.locator('#adminAllNotesList')).to_contain_text(later)
-                        f.locator('[data-note-email]').click()
-                        expect(f.locator('[data-email-status]')).to_contain_text('Email accepted')
-                        self.assertEqual(delivery.call_count,1)
-                        f.get_by_role('button',name='Save and exit',exact=True).click()
-                        expect(f).to_be_hidden()
-                        expect(page.locator('#adminNotePreview')).to_contain_text('Edited lesson.')
-                        with studio.db() as c:
-                            rows=studio.studio_read(c,'note','note-fixture')
-                            self.assertEqual(len(rows),1)
-                            self.assertEqual((rows[0]['text'],rows[0]['lesson_date']),('Edited lesson.',later))
-                    finally:
-                        browser.close()
-            finally:
-                server.shutdown()
-                thread.join(timeout=5)
+            with patch('studio_account_mail.deliver_email', return_value=True) as delivery, patch('studio_settings.MAIL_FROM', 'studio@example.org'), sync_playwright() as p:
+                browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+                try:
+                    page=browser.new_page(viewport={'width':390,'height':850})
+                    page.context.add_cookies([{'name':cookie.key,'value':cookie.value,'url':origin}])
+                    page.route('**/*',lambda route:route.continue_() if route.request.url.startswith(origin+'/') else route.abort())
+                    page.goto(origin+'/',wait_until='domcontentloaded')
+                    page.wait_for_function("window.teacherReader && typeof openAllStudentNotes==='function' && admin")
+                    # Grouped overview keeps future/past historical notes and booking status
+                    # behavior while excluding other students and expired pending bookings.
+                    grouping=page.evaluate("""([future,past])=>{
+                        const data={students:[{id:'note-fixture',name:'Fixture Student'}],items:[
+                            {kind:'note',owner:'note-fixture',booking:'hf',historical:true,lesson_date:future},
+                            {kind:'note',owner:'note-fixture',booking:'hp',historical:true,lesson_date:past},
+                            {kind:'note',owner:'other',booking:'private',historical:true,lesson_date:future}
+                        ]};
+                        const booking=(id,date,status,owner='note-fixture')=>({id,date,start:'09:00',end:'10:00',status,student_id:owner});
+                        const rows=lessonOverviewRows(data,[
+                            booking('paid-future',future,'paid'),booking('past-demo',past,'demo'),
+                            booking('expired-pending',past,'pending'),booking('future-cancelled',future,'cancelled'),
+                            booking('other-future',future,'paid','other')
+                        ],'note-fixture');
+                        return Object.fromEntries(Object.entries(rows).map(([key,value])=>[key,value.map(r=>r.id)]));
+                    }""",[day,(studio.now().date()-timedelta(days=30)).isoformat()])
+                    self.assertEqual(grouping,{'upcoming':['hf','paid-future'],'completed':['future-cancelled','past-demo','hp']})
+                    page.evaluate("openAllStudentNotes('note-fixture',true)")
+                    f=page.locator('#inlineNoteForm')
+                    expect(f).to_be_visible()
+                    f.locator('[name=lesson_date]').fill(day)
+                    f.locator('[name=title]').fill('Future note')
+                    f.locator('.rich-editor').fill('Original lesson.')
+                    f.get_by_role('button',name='Save',exact=True).click()
+                    expect(f.locator('#inlineNoteStatus')).to_have_text('Saved')
+                    expect(f).to_be_visible()
+                    expect(page.locator('#adminAllNotesList')).to_contain_text('Future note')
+                    f.locator('[name=lesson_date]').fill(later)
+                    f.locator('.rich-editor').fill('Edited lesson.')
+                    f.get_by_role('button',name='Save',exact=True).click()
+                    expect(page.locator('#adminAllNotesList')).to_contain_text(later)
+                    f.locator('[data-note-email]').click()
+                    expect(f.locator('[data-email-status]')).to_contain_text('Email accepted')
+                    self.assertEqual(delivery.call_count,1)
+                    f.get_by_role('button',name='Save and exit',exact=True).click()
+                    expect(f).to_be_hidden()
+                    expect(page.locator('#adminNotePreview')).to_contain_text('Edited lesson.')
+                    with studio.db() as c:
+                        rows=studio.studio_read(c,'note','note-fixture')
+                        self.assertEqual(len(rows),1)
+                        self.assertEqual((rows[0]['text'],rows[0]['lesson_date']),('Edited lesson.',later))
+                finally:
+                    browser.close()
 
     def test_shared_note_fields_preserve_legacy_drafts_and_scope_materials(self):
         with sync_playwright() as p:

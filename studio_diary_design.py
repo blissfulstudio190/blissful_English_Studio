@@ -1,4 +1,6 @@
-"""Private design fields and validated, separately shareable song references."""
+"""Private journal designs and the visual fields approved for publication."""
+
+import json
 
 from studio_journal_tracks import music_clip, valid_music
 
@@ -15,6 +17,26 @@ EXTRAS = {
     'align': ('left', 'center', 'right'),
     'zoom': range(100, 201), 'x': range(101), 'y': range(101),
 }
+
+CARD_FIELDS = (*OPTIONS, 'align', 'zoom', 'x', 'y')
+
+
+def public_card(design):
+    """Only the card appearance belongs in the public snapshot."""
+    if not isinstance(design, dict):
+        return None
+    card = {key: design[key] for key in CARD_FIELDS if key in design and design[key] is not None}
+    return card if valid_design(card) else None
+
+
+def read_published_card(snapshot):
+    if not snapshot:
+        return None
+    try:
+        design = json.loads(snapshot)
+    except (TypeError, ValueError):
+        return None
+    return public_card(design)
 
 
 def valid_design(value):

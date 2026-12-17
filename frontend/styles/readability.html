@@ -6,6 +6,22 @@
 }
 @media screen{
  /* Shared components use existing semantic classes so legacy feature code stays intact. */
+ :where(header,main.wrap,dialog,footer) :is(button,summary,h1,h2,h3){
+  word-break:keep-all;overflow-wrap:anywhere;text-wrap:balance
+ }
+ #dailyAdminCard>.month{flex-wrap:wrap;gap:8px}
+ #dailyAdminRefresh{flex:none}
+ #accountingPage .acct-tabs{gap:6px}
+ #accountingPage .acct-tabs button{font-size:14px;line-height:1.4}
+ @media(max-width:960px){
+  #accountingPage .acct-tabs{grid-template-columns:repeat(3,minmax(0,1fr))}
+ }
+ @media(max-width:500px){
+  #accountingPage .acct-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}
+ }
+ @media(max-width:479px){
+  .header-community-menu{left:auto;right:0}
+ }
  :is(main.wrap,dialog) :is(button.secondary,button.compact-action):not(:is(.active,.selected,.danger,.acct-delete-entry,.reader-library-star,.speech-control-icon,.practice-record,.speech-feedback-action,[aria-pressed=true],[aria-selected=true],[aria-current=true],.calendar *,.receipt-preview-body *,.study-certificate *,.pass-card *,.pass-tile *)){
   color:var(--studio-ui-secondary);border-color:var(--studio-ui-control-border)
  }
@@ -109,12 +125,10 @@
  .journal-gallery{grid-template-columns:repeat(auto-fill,minmax(min(146px,45%),1fr))}
  .journal-gallery .journal-row{grid-template-columns:minmax(0,1fr)}
  .journal-gallery .journal-copy{width:100%}
- .journal-diff,.journal-audience{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.8;padding:10px 0}
+ .journal-diff{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.8;padding:10px 0}
  .journal-diff del{background:#ffe5e5;color:#893638}
  .journal-diff del+ins{margin-inline-start:.25em}
  .journal-diff ins{background:#d7efe1;color:#154f28}
- .journal-audience{max-height:45dvh;overflow:auto;width:100%}
- .journal-audience p{text-align:left}
  .journal-format summary,.journal-more summary,.journal-lesson summary,#studentJournalPage summary{padding:8px 0;cursor:pointer;font-size:14px;font-weight:600}
  .journal-lesson{margin-top:14px}
  .diary-save-status{margin-right:auto}
@@ -564,7 +578,7 @@
  #about #aboutInformation #studioPrices .validity-line{font-size:12px}
  #about #aboutInformation #studioPrices .about-trial-offer{padding:10px 12px}
  #about #aboutInformation #studioPrices .about-price-actions{gap:6px;margin-top:10px}
- #about #aboutInformation #studioPrices .about-price-actions>button{flex:1 1 120px;min-width:0}
+ #about #aboutInformation #studioPrices .about-price-actions>button{flex:1 0 max-content;min-width:0}
  #about #aboutInformation #studioPrices .about-trial-offer p{font-size:14px}
 }
 
@@ -906,7 +920,7 @@ dialog.pdf-inline-note-editor[open]{position:fixed;inset:auto;margin:0;width:min
  #studentJournalPage.diary-compact-dialog .diary-rich-toolbar input[type=color]{
   width:44px!important;height:44px!important
  }
- main.wrap #studentJournalPage.diary-compact-dialog :is(.diary-study-actions,.diary-publish-row,.diary-publish-panel) button{
+ main.wrap #studentJournalPage.diary-compact-dialog .diary-study-actions button{
   min-height:44px!important;height:auto!important;font-size:14px!important;white-space:normal
  }
  #studentJournalPage.diary-compact-dialog .diary-rich-editor{padding:10px 12px}

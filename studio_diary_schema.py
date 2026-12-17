@@ -10,12 +10,12 @@ def ensure_diary_schema(c):
         owner TEXT NOT NULL, day TEXT NOT NULL, layout TEXT, font TEXT,
         ratio TEXT, photo TEXT, track TEXT, clip_start INTEGER, clip_length INTEGER,
         share_music INTEGER NOT NULL DEFAULT 0, mood TEXT, alignment TEXT, zoom INTEGER, crop_x INTEGER, crop_y INTEGER,
-        free_topic INTEGER NOT NULL DEFAULT 0,
+        free_topic INTEGER NOT NULL DEFAULT 0, published_card TEXT,
         PRIMARY KEY(owner,day))""")
     columns = {column[1] for column in c.execute('PRAGMA table_info(diary_designs)')}
     for column, kind in [('track','TEXT'), ('clip_start','INTEGER'), ('clip_length','INTEGER'),
                          ('share_music','INTEGER NOT NULL DEFAULT 0'), ('mood','TEXT'), ('alignment','TEXT'), ('zoom','INTEGER'),
-                         ('crop_x','INTEGER'), ('crop_y','INTEGER')]:
+                         ('crop_x','INTEGER'), ('crop_y','INTEGER'), ('published_card','TEXT')]:
         if column not in columns:
             c.execute(f'ALTER TABLE diary_designs ADD COLUMN {column} {kind}')
     c.execute("""CREATE TRIGGER IF NOT EXISTS diary_design_deleted
@@ -78,6 +78,10 @@ def ensure_diary_schema(c):
     c.execute("""CREATE TRIGGER IF NOT EXISTS diary_unshare_music
         AFTER DELETE ON diary_sharing BEGIN
         UPDATE diary_designs SET share_music=0 WHERE owner=OLD.owner AND day=OLD.day;
+        END""")
+    c.execute("""CREATE TRIGGER IF NOT EXISTS diary_unshare_card
+        AFTER DELETE ON diary_sharing BEGIN
+        UPDATE diary_designs SET published_card=NULL WHERE owner=OLD.owner AND day=OLD.day;
         END""")
     c.execute("""CREATE TABLE IF NOT EXISTS diary_teacher_sharing (
         owner TEXT NOT NULL, day TEXT NOT NULL, shared_at TEXT NOT NULL,

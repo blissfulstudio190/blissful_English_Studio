@@ -9,10 +9,10 @@ from urllib.error import HTTPError
 
 from flask import jsonify, request, Response
 from studio_journal_music import register_music_catalog
-from studio_diary_design import valid_design, store_design
+from studio_diary_design import public_card, valid_design, store_design
 from studio_diary_entries import journal_entries
 from studio_diary_sharing import set_visibility, unpublish
-from studio_journal_tracks import valid_music, music_clip
+from studio_journal_tracks import music_clip, valid_music
 from studio_diary_media import clean_diary_rich, save_presentation
 from studio_diary_images import image_from_payload, image_position
 from studio_diary_community import diary_display_names, visible_post, register_diary_community
@@ -96,6 +96,24 @@ def diary_entry_key(day, entry_id=None):
         return day
     if isinstance(entry_id, str) and re.fullmatch(re.escape(day) + r'~[0-9a-f]{32}', entry_id):
         return entry_id
+    return None
+
+
+def publication_media_error(c, owner, day, visibility, card, clip):
+    """Design autosaves can change the preview without changing the text revision."""
+    if card is None and clip is None:
+        return None
+    if card is not None and (visibility != 'public' or card != public_card(card)):
+        return 400, '공개할 카드 디자인을 확인해 주세요.'
+    if clip is not None and (visibility != 'public' or not valid_music(clip)):
+        return 400, '공개할 음악을 확인해 주세요.'
+    stored = c.execute("""SELECT layout,font,ratio,photo,alignment AS align,zoom,
+        crop_x AS x,crop_y AS y,track,clip_start,clip_length FROM diary_designs
+        WHERE owner=? AND day=?""", (owner, day)).fetchone()
+    if card is not None and (not stored or card != public_card(dict(stored))):
+        return 409, '카드 디자인이 변경되었습니다. 다시 열어 확인해 주세요.'
+    if clip is not None and (not stored or clip != music_clip(stored['track'], stored['clip_start'], stored['clip_length'])):
+        return 409, '음악이 변경되었습니다. 다시 열어 확인해 주세요.'
     return None
 
 
@@ -192,17 +210,12 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
                 return reply(403,error='공유에 동의해 주세요.')
             if data.get('updated')!=entry['updated']:
                 return reply(409,error='일기가 변경되었습니다. 다시 열어 확인해 주세요.')
-        # Consent is bound to the exact clip the author reviewed. A design-only
-        # autosave can change that clip without changing the text revision.
-        clip=data.get('music')
-        if clip is not None:
-            if visibility!='public' or not valid_music(clip):
-                return reply(400,error='공개할 음악을 확인해 주세요.')
-            stored=c.execute('SELECT track,clip_start,clip_length FROM diary_designs WHERE owner=? AND day=?',
-                             (owner,day)).fetchone()
-            if not stored or clip!=music_clip(*stored):
-                return reply(409,error='음악이 변경되었습니다. 다시 열어 확인해 주세요.')
-        set_visibility(c, owner, day, visibility, clip is not None, now)
+        card, clip = data.get('card_design'), data.get('music')
+        error = publication_media_error(c, owner, day, visibility, card, clip)
+        if error:
+            status, message = error
+            return reply(status, error=message)
+        set_visibility(c, owner, day, visibility, clip is not None, now, card)
         c.commit()
         return reply(ok=True,visibility=visibility)
 
