@@ -58,3 +58,9 @@ No production credentials, student records, deployment, account registration or 
 - Expo configuration resolved for both platforms; installed package versions matched the SDK 55 bundled dependency table.
 - Android native project generation (`expo prebuild --platform android --no-install`) succeeded. The generated manifest was checked for microphone permission, blocked location/overlay/storage permissions and disabled Android backup.
 - Metro exported Android and iOS production JavaScript bundles. Native compilation/signing and device testing were not run: no Android SDK or Xcode is available in this environment.
+
+### Integrated website changes (#317)
+
+The app deliberately continues to consume the same website, including the journal naming, retired student-board navigation, multiple diary entries, learning task priority, Reader UI and document library/checkpoint improvements. No second implementation of these pages or persistence is introduced. The Favbread-style editor preview is not part of this integration.
+
+The integration shares URL parsing between build configuration and runtime navigation, shares the native back action between UI and Android, and tests the actual app user-agent marker against the web PWA behavior. Focused Node contracts: 8 passed locally. Actual device behavior and the release gates above remain unverified.

@@ -466,7 +466,7 @@ class BrowserSignup(unittest.TestCase):
                       <section id="teacherMessagesPage"><div class="teacher-page-heading"><h2 id="messagesTitle">개인 메시지</h2></div></section>
                       <section id="reviews"><div class="community-page-heading"><h1><span id="reviewTitle">수강 후기</span></h1></div></section>
                       <section id="profile"><div class="hero"><h1 id="englishTitle">My Profile</h1></div></section>
-                      <section id="studentJournalPage"><div class="journal-heading"><h2 id="journalTitle">일기 기록</h2></div></section>
+                      <section id="studentJournalPage"><div class="journal-heading"><h2 id="journalTitle">7 Days of Beatitudes</h2></div></section>
                     </main>
                 ''')
                 css=lambda selector,prop:page.locator(selector).evaluate('(el,prop)=>getComputedStyle(el)[prop]',prop)

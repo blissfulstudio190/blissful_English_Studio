@@ -350,9 +350,11 @@ class LaunchReadiness(unittest.TestCase):
             self.assertIn(ids[0], guest)
             self.assertTrue(guest[ids[0]]['studio_video'])
             with patch.object(studio, 'seo_shared_rows', wraps=studio.seo_shared_rows) as read_posts:
-                self.assertEqual(client.get('/public/student-board/' + ids[0]).status_code, 200)
-                read_posts.assert_called_once_with('student-board', ids[0])
-                self.assertEqual(client.get('/public/student-board/' + ids[1]).status_code, 404)
+                for ident in ids[:3]:
+                    retired=client.get('/public/student-board/' + ident)
+                    self.assertEqual(retired.status_code,302)
+                    self.assertEqual(retired.headers['Location'],'/?page=seven-days-beatitudes')
+                read_posts.assert_not_called()
             self.assertNotIn(ids[1], guest)
             self.assertEqual(guest[ids[0]]['comments'], [])
             teacher, _ = fetch(self.teacher())
@@ -843,6 +845,13 @@ class LaunchReadiness(unittest.TestCase):
         ident=item['id']
         try:
             self.assertFalse(item['done'])
+            self.assertFalse(item['urgent'])
+            self.assertFalse(item['important'])
+            self.assertEqual(self.post(other,path,dict(action='priority',id=ident,urgent=True)).status_code,404)
+            self.assertEqual(self.post(member,path,dict(action='priority',id=ident,urgent='true')).status_code,400)
+            marked=self.post(member,path,dict(action='priority',id=ident,urgent=True,important=True))
+            selected=next(x for x in marked.json['items'] if x['id']==ident)
+            self.assertTrue(selected['urgent'] and selected['important'])
             self.assertEqual(self.post(other,path,dict(action='check',id=ident,done=True)).status_code,404)
             self.assertNotIn(ident,[x['id'] for x in other.get(path).json['items']])
             self.assertNotIn(ident,[x['id'] for x in teacher.get('/api/studio/workspace').json['items']])
@@ -851,12 +860,44 @@ class LaunchReadiness(unittest.TestCase):
                 self.assertEqual(self.post(member,path,dict(action='check',id=ident,done=done)).status_code,200)
                 current=next(x for x in self.member().get('/api/learning/overview').json['tasks'] if x['id']==ident)
                 self.assertIs(current['done'],done)
+                self.assertTrue(current['urgent'] and current['important'])
             edited=self.post(member,path,dict(action='edit',id=ident,text='Read chapter 3'))
-            self.assertEqual(next(x for x in edited.json['items'] if x['id']==ident)['text'],'Read chapter 3')
+            changed=next(x for x in edited.json['items'] if x['id']==ident)
+            self.assertEqual(changed['text'],'Read chapter 3')
+            self.assertTrue(changed['urgent'] and changed['important'])
+            unmarked=self.post(member,path,dict(action='priority',id=ident,urgent=False))
+            changed=next(x for x in unmarked.json['items'] if x['id']==ident)
+            self.assertFalse(changed['urgent'])
+            self.assertTrue(changed['important'])
             self.assertEqual(self.post(member,path,dict(action='delete',id=ident)).status_code,200)
             self.assertNotIn(ident,[x['id'] for x in member.get(path).json['items']])
         finally:
             with self.studio.db() as c: c.execute('DELETE FROM studio_items WHERE id=?',(ident,))
+
+    def test_diary_overview_counts_entries_but_not_duplicate_learning_dates(self):
+        import uuid
+        s=self.studio
+        member=self.member()
+        day=s.now().date().isoformat()
+        before=member.get('/api/learning/overview').json
+        keys=[day+'~'+uuid.uuid4().hex for _ in range(2)]
+        try:
+            for key in keys:
+                result=self.post(member,'/api/student/diary',dict(action='save',day=day,entry_id=key,original='I go home.'))
+                self.assertEqual(result.status_code,200,result.json)
+            after=member.get('/api/learning/overview').json
+            self.assertTrue(after['journal_done'])
+            self.assertEqual(after['progress']['journals'],before['progress']['journals']+2)
+            self.assertIn(after['progress']['days']-before['progress']['days'],(0,1))
+            with s.db() as c:
+                c.execute('UPDATE private_diary SET corrected=?,feedback=? WHERE owner=? AND day=?',
+                          ('I went home.','[필수 교정] I go → I went\nPast tense.','student_a',keys[0]))
+            candidates=member.get('/api/learning/mistakes?day='+day+'&entry_id='+keys[0]).json['candidates']
+            self.assertEqual(len(candidates),1)
+            self.assertEqual(member.get('/api/learning/mistakes?day='+day+'&entry_id='+keys[1]).json['candidates'],[])
+        finally:
+            for key in keys:
+                self.post(member,'/api/student/diary',dict(action='delete',day=day,entry_id=key))
 
     def test_reader_annotations_position_and_pdf_are_private(self):
         import io
@@ -888,6 +929,18 @@ class LaunchReadiness(unittest.TestCase):
             opened=self.post(self.member(),path,dict(action='open',id=ident)).json
             self.assertEqual((opened['position_page'],opened['position_offset']),(1,3))
             self.assertEqual(opened['annotations'],[annotation])
+            # Another browser/session for the same account gets the most recently
+            # persisted position. Downloading does not change the recent order.
+            other_session=self.member()
+            self.assertEqual(self.post(other_session,path,dict(action='position',id=ident,page=0,offset=3)).status_code,200)
+            fresh=self.post(member,path,dict(action='open',id=ident)).json
+            self.assertEqual((fresh['position_page'],fresh['position_offset']),(0,3))
+            before_download=next(r for r in member.get(path).json['items'] if r['id']==ident)['accessed']
+            downloaded=self.post(other_session,path,dict(action='download',id=ident))
+            self.assertEqual(downloaded.status_code,200)
+            self.assertEqual(downloaded.json['data'],fresh['data'])
+            self.assertEqual(next(r for r in member.get(path).json['items'] if r['id']==ident)['accessed'],before_download)
+            self.assertEqual(self.post(other,path,dict(action='download',id=ident)).status_code,404)
             edit=self.post(member,path,dict(action='edit_annotation',id=ident,annotation_id=annotation['id'],note='Updated',note_color='blue'))
             self.assertEqual(edit.json['annotations'][0]['note'],'Updated')
             self.assertEqual(edit.json['annotations'][0]['note_color'],'blue')
@@ -1654,8 +1707,12 @@ class LaunchReadiness(unittest.TestCase):
     def test_board_routes_hide_home_calendar_before_javascript(self):
         client=self.studio.app.test_client()
         with patch.object(self.studio,'seo_enabled',return_value=True), patch.object(self.studio,'seo_shared_rows',return_value=[]):
-            for url,view in (('/public/beatitudes','dailyBeatitudes'),('/public/student-board','board'),
-                             ('/public/about','about'),('/?page=board','board'),('/?page=daily-beatitudes','dailyBeatitudes')):
+            retired=client.get('/public/student-board')
+            self.assertEqual(retired.status_code,302)
+            self.assertEqual(retired.headers['Location'],'/?page=seven-days-beatitudes')
+            self.assertNotIn('/public/student-board',client.get('/sitemap.xml').get_data(as_text=True))
+            for url,view in (('/public/beatitudes','dailyBeatitudes'),('/?page=seven-days-beatitudes','sevenBeatitudes'),
+                             ('/public/about','about'),('/?page=board','sevenBeatitudes'),('/?page=daily-beatitudes','dailyBeatitudes')):
                 with self.subTest(url=url):
                     response=client.get(url)
                     self.assertEqual(response.status_code,200)

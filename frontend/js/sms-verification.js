@@ -107,7 +107,7 @@ $('#loginForm').onsubmit=async e=>{
    if(result.switched_student||student){clearStoredCart();markSessionSigned(false);if(subscription)Promise.resolve().then(()=>subscription.unsubscribe()).catch(()=>{});}
    $('#adminKey').value='';location.replace('/?page=admin');return;
   }
-  student=null;admin=true;syncSessionActions();adminLoginIntent=false;await refresh();await loadBoard(false);$('#login').classList.add('hidden');$('#dashboard').classList.remove('hidden');$('#adminKey').value='';syncNav();openTeacherMessageLink();
+  student=null;admin=true;syncSessionActions();adminLoginIntent=false;await refresh();$('#login').classList.add('hidden');$('#dashboard').classList.remove('hidden');$('#adminKey').value='';syncNav();openTeacherMessageLink();
  }catch(err){$('#loginError').textContent=err.message}
  finally{delete form.dataset.busy;if(submit)submit.disabled=false;}
 };

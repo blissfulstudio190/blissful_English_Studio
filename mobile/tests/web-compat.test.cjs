@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const vm = require('node:vm');
+const { APP_USER_AGENT } = require('../navigation.cjs');
 const source = readFileSync(join(__dirname, '../../frontend/js/preferences-and-pwa.js'), 'utf8');
 
 function browser(userAgent) {
@@ -35,7 +36,7 @@ function browser(userAgent) {
 }
 
 test('installed app hides redundant installation and does not promise browser push', () => {
-  const b = browser('Mozilla/5.0 BlissfulStudioApp/1.0');
+  const b = browser('Mozilla/5.0 ' + APP_USER_AGENT);
   vm.runInContext('syncMobileNav();setupStudioPwa()', b.context);
   assert.equal(b.node('#installApp').hidden, true);
   assert.equal(b.registrations(), 0);

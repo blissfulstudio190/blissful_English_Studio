@@ -42,7 +42,9 @@ class StudioStructure(unittest.TestCase):
         student=(ROOT/'frontend/pages/student-profile.html').read_text(encoding='utf-8').split('id="notificationForm"',1)[1].split('</form>',1)[0]
         kinds=('booking_reminder','admin_change_reminder','renewal_reminder')+NEW_NOTIFICATION_KINDS
         self.assertEqual(Counter(re.findall(r'name="([^"]+)"',student)),Counter(kind+'_'+channel for kind in kinds for channel in channels))
-        self.assertEqual(student.count('class="notice-channel-label"'),51)
+        self.assertEqual(student.count('class="notice-channel-label"'),48)
+        for channel in ('email','push','web'):
+            self.assertIn(f'<input name="student_board_notice_{channel}" type="checkbox" hidden/>',student)
         self.assertIn('name="review_gift_select_notice_web"',student)
         self.assertIn('checked="" disabled="" name="review_gift_select_notice_web"',student)
         self.assertIn('id="notification-preference-matrix"',load_studio_page())
@@ -289,6 +291,9 @@ class StudioStructure(unittest.TestCase):
         for label in ('Toofish','Favbread','일상에 스며드는 영어의 즐거움','배움을 나누고 성장을 기록하는 공간','함께한 시간, 마음에 남은 이야기'):
             self.assertIn(label,page)
         self.assertIn('id="community-brand-refresh"',page)
+        self.assertNotIn('data-admin-community="board"',page)
+        self.assertIn('id="boardNav" type="button" hidden',page)
+        self.assertIn("const journalTitles=Object.freeze({diary:'Counting My Blessings',archive:'7 Days of Beatitudes',community:'Favbread'})",page)
         daily=page.split('function dailyPostCard(',1)[1].split('function openDailyPostPopup(',1)[0]
         self.assertNotIn('readAloudButton(',daily)
         self.assertIn('controls.append(readAloudButton(p.title,p.content))',page)
@@ -455,7 +460,7 @@ class StudioStructure(unittest.TestCase):
         page = load_studio_page()
         self.assertIn('id="compact-admin-workspace"', page)
         self.assertEqual(page.count('aria-label="Community sections"'), 3)
-        for target in ('board', 'dailyBeatitudes', 'reviews'):
+        for target in ('sevenBeatitudes', 'dailyBeatitudes', 'reviews'):
             self.assertEqual(page.count('data-admin-community="' + target + '"'), 3)
         self.assertIn("if(admin&&!student&&!config.review)view(b.dataset.adminCommunity)", page)
         self.assertIn('id="teacherIdentityCard"><summary>Profile</summary>', page)

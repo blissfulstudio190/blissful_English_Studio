@@ -73,7 +73,7 @@ class BrowserDiary(unittest.TestCase):
         from studio_page import load_studio_page
         styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',load_studio_page()))
         markup=(ROOT/'frontend/pages/student-learning.html').read_text()
-        start=markup.index('<section class="card" id="learningTasks"')
+        start=markup.index('<section class="learning-overview-section" id="learningTasks"')
         tasks=markup[start:markup.index('</section>',start)+10].replace(' hidden>','>',1)
         code=(ROOT/'frontend/js/learning-tools.js').read_text()
         painter=code[code.index('function paintLearningTasks('):code.index('async function changeLearningTask(')]
@@ -88,15 +88,18 @@ class BrowserDiary(unittest.TestCase):
                         function make(t,c='',text=''){const e=document.createElement(t);e.className=c;e.textContent=text;return e}
                         function button(t,c,fn){const e=make('button',c,t);e.onclick=fn;return e}
                     """+painter)
-                    page.evaluate("""()=>paintLearningTasks([{id:'1',text:'An exceptionally long task '+ 'word'.repeat(35),done:false},{id:'2',text:'Read one page',done:true}])""")
+                    page.evaluate("""()=>paintLearningTasks([{id:'1',text:'An exceptionally long task '+ 'word'.repeat(35),done:false,urgent:true,important:true},{id:'2',text:'Read one page',done:true}])""")
                     result=page.evaluate("""()=>{
                         const form=document.querySelector('#learningTaskForm'),row=document.querySelector('.learning-task-row'),label=row.querySelector('label'),actions=row.querySelector('.learning-task-actions'),input=form.querySelector('input'),add=form.querySelector('button');
-                        return {fits:form.scrollWidth<=form.clientWidth+1&&row.scrollWidth<=row.clientWidth+1,grouped:label.getBoundingClientRect().right<=actions.getBoundingClientRect().left+1,addCompact:add.getBoundingClientRect().width<input.getBoundingClientRect().width,checkbox:label.querySelector('input').getBoundingClientRect().width}
+                        return {fits:form.scrollWidth<=form.clientWidth+1&&row.scrollWidth<=row.clientWidth+1,grouped:label.getBoundingClientRect().bottom<=actions.getBoundingClientRect().top+1||label.getBoundingClientRect().right<=actions.getBoundingClientRect().left+1,addCompact:add.getBoundingClientRect().width<input.getBoundingClientRect().width,checkbox:label.querySelector('input').getBoundingClientRect().width}
                     }""")
                     self.assertTrue(result['fits'],(width,result))
                     self.assertTrue(result['grouped'],(width,result))
                     self.assertTrue(result['addCompact'],(width,result))
                     self.assertGreaterEqual(result['checkbox'],16)
+                    expect(page.locator('.learning-task-priorities button[aria-pressed=true]')).to_have_count(2)
+                    expect(page.get_by_label('Urgent',exact=True)).to_be_visible()
+                    expect(page.get_by_label('Important',exact=True)).to_be_visible()
                     page.close()
             finally:
                 browser.close()
@@ -128,6 +131,11 @@ class BrowserDiary(unittest.TestCase):
         const calls=[],heard=[];let tracks=0;
         let annotationFixture=[],readerOptions=null;
         const pdfPages=[{page:1,text:'Alpha Beta Gamma.',source:'embedded'},{page:2,text:'First sentence.\\n1. Second item.',source:'embedded'},{page:3,text:'Last page.',source:'embedded'}];
+        const savedDocs=[
+          {id:'pdf-fixture',name:'Reading.pdf',filename:'Reading.pdf',created:100,accessed:300,expires:null,size:100,position_page:1,position_offset:pdfPages[1].text.indexOf('Second'),favorite:false},
+          {id:'doc-fixture',name:'Favorite.docx',filename:'Favorite.docx',created:110,accessed:200,expires:null,size:100,position_page:0,position_offset:0,favorite:true}
+        ];
+        const positionCalls=[];
         function pdfLayout(n){
           const canvas=document.createElement('canvas');canvas.width=600;canvas.height=800;
           const ctx=canvas.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,600,800);ctx.fillStyle='black';ctx.font='20px Arial';
@@ -139,6 +147,16 @@ class BrowserDiary(unittest.TestCase):
           if(path.startsWith('reader/library/pdf-fixture/layout'))return pdfLayout(Number(path.split('=').at(-1)));
           if(path==='admin/reader/document'||path==='student/reader/document')return {id:'doc-fixture',name:'Fixture.docx',pages:[{page:1,text:'Alpha Beta Gamma.',source:'embedded'}],position_page:0,position_offset:0,annotations:[]};
           if(path.startsWith('reader/library/doc-fixture/layout'))return {blocks:[{kind:'paragraph',text:'Alpha Beta Gamma.'}]};
+          if(path==='reader/library'&&!data)return {items:savedDocs.map(r=>({...r})),limit:30,expiring:[]};
+          if(path==='reader/library'&&data?.action==='open'){
+            const row=savedDocs.find(r=>r.id===data.id);
+            return {...row,data:btoa('synthetic'),pages:row.id==='pdf-fixture'?pdfPages:[{page:1,text:'Alpha Beta Gamma.',source:'text'}],annotations:[]};
+          }
+          if(path==='reader/library'&&data?.action==='position'){
+            positionCalls.push({...data});const row=savedDocs.find(r=>r.id===data.id);
+            if(row){row.position_page=data.page;row.position_offset=data.offset}
+            return {ok:true};
+          }
           if(path==='reader/library'&&data?.action==='annotate'){const existing=annotationFixture.find(a=>a.page===data.page&&a.start===data.start&&a.end===data.end);if(existing&&!('note' in data))existing.color=data.color;else annotationFixture.push({...data,id:String(annotationFixture.length+1),quote:(data.id==='pdf-fixture'?pdfPages[data.page-1].text:'Alpha Beta Gamma.').slice(data.start,data.end)});return {annotations:annotationFixture}}
           if(path==='reader/library'&&data?.action==='annotate_ranges'){for(const span of data.ranges)await api(path,{...span,id:data.id,action:'annotate',color:data.color});return {annotations:annotationFixture}}
           if(path==='reader/library'&&data?.action==='edit_annotation'){Object.assign(annotationFixture.find(a=>a.id===data.annotation_id),{note:data.note,note_color:data.note_color});return {annotations:annotationFixture}}
@@ -228,7 +246,7 @@ class BrowserDiary(unittest.TestCase):
                     page.locator('#readerPasteToggle').click()
                     page.locator('#readerText').fill('Reading line.\n'*150)
                     page.locator('#readerLoadText').click()
-                    page.get_by_role('button',name='Focus mode').click()
+                    page.get_by_role('button',name='집중 모드').click()
                     expect(page.locator('#readerPageSidebar')).to_be_hidden()
                     area=page.locator('#readerPaper').bounding_box()
                     self.assertGreater(area['height'],300)
@@ -241,7 +259,7 @@ class BrowserDiary(unittest.TestCase):
                     page.locator('#readerBackToReading').click()
                     expect(page.locator('#readerBackToReading')).to_be_hidden()
                     self.assertLess(page.locator('#readerPaper').evaluate('el=>el.scrollTop'),100)
-                    page.get_by_role('button',name='Exit focus').click()
+                    page.get_by_role('button',name='집중 모드 종료').click()
                     expect(page.locator('#readerPageSidebar')).to_be_visible()
                     # Clicking a word plays from that offset; a saved original document
                     # exposes private annotation actions above the reading surface.
@@ -254,7 +272,7 @@ class BrowserDiary(unittest.TestCase):
                     expect(page.locator('#readerSelectionNote')).to_be_enabled()
                     original.click()
                     self.assertEqual(page.evaluate('heard.at(-1)'),'Beta Gamma.')
-                    page.locator('#readerHighlightColor').select_option('green')
+                    page.locator('#readerHighlightColor label[data-color="green"]').click()
                     page.locator('#readerSelectionHighlight').click()
                     expect(original).to_have_class(re.compile('reader-original-mark'))
                     self.assertEqual(page.evaluate('annotationFixture.at(-1).start'),6)
@@ -301,7 +319,7 @@ class BrowserDiary(unittest.TestCase):
                     # Select a whole line and save a single continuous colored PDF band.
                     page.evaluate("""()=>{const words=document.querySelectorAll('#readerPdfImages [data-page="1"] .reader-pdf-word'),r=document.createRange();r.setStart(words[0].firstChild,0);r.setEnd(words[2].firstChild,words[2].textContent.length);getSelection().removeAllRanges();getSelection().addRange(r)}""")
                     page.locator('#readerPdfImages [data-page="1"]').evaluate("el=>{el.dispatchEvent(new PointerEvent('pointerdown',{pointerId:1,isPrimary:true,button:0,bubbles:true,clientX:0,clientY:0}));el.dispatchEvent(new PointerEvent('pointerup',{pointerId:1,isPrimary:true,button:0,bubbles:true,clientX:20,clientY:20}))}")
-                    page.locator('#readerHighlightColor').select_option('pink')
+                    page.locator('#readerHighlightColor label[data-color="pink"]').click()
                     page.locator('#readerSelectionHighlight').click()
                     band=page.locator('#readerPdfImages [data-page="1"] .reader-pdf-mark-band')
                     expect(band).to_have_count(1)
@@ -316,11 +334,11 @@ class BrowserDiary(unittest.TestCase):
                     second=page.locator('#readerPdfImages [data-page="2"]')
                     expect(second.locator('.reader-pdf-word').first).to_be_visible()
                     second.evaluate("""el=>{const words=el.querySelectorAll('.reader-pdf-word'),r=document.createRange();r.setStart(words[0].firstChild,0);r.setEnd(words[words.length-1].firstChild,words[words.length-1].textContent.length);getSelection().removeAllRanges();getSelection().addRange(r);el.dispatchEvent(new PointerEvent('pointerdown',{pointerId:1,isPrimary:true,button:0,bubbles:true}));el.dispatchEvent(new PointerEvent('pointerup',{pointerId:1,isPrimary:true,button:0,bubbles:true,clientX:20}))}""")
-                    page.locator('#readerHighlightColor').select_option('blue')
+                    page.locator('#readerHighlightColor label[data-color="blue"]').click()
                     page.locator('#readerSelectionHighlight').click()
                     expect(second.locator('.reader-pdf-mark-band[data-color="blue"]')).to_have_count(2)
                     page.locator('#readerPdfImages').evaluate("""el=>{const a=el.querySelectorAll('[data-page="1"] .reader-pdf-word'),b=el.querySelectorAll('[data-page="2"] .reader-pdf-word'),r=document.createRange();r.setStart(a[a.length-1].firstChild,0);r.setEnd(b[0].firstChild,b[0].textContent.length);getSelection().removeAllRanges();getSelection().addRange(r);el.dispatchEvent(new PointerEvent('pointerdown',{pointerId:1,isPrimary:true,button:0,bubbles:true}));el.dispatchEvent(new PointerEvent('pointerup',{pointerId:1,isPrimary:true,button:0,bubbles:true,clientX:20}))}""")
-                    page.locator('#readerHighlightColor').select_option('green')
+                    page.locator('#readerHighlightColor label[data-color="green"]').click()
                     page.locator('#readerSelectionHighlight').click()
                     page.wait_for_function("annotationFixture.some(a=>a.page===1&&a.color==='green')&&annotationFixture.some(a=>a.page===2&&a.color==='green')")
                     # Whole-document seeking should change physical page, not
@@ -330,7 +348,7 @@ class BrowserDiary(unittest.TestCase):
                     expect(page.locator('#readerProgressText')).to_have_text('67%')
                     page.locator('#readerPages button').first.click()
                     expect(beta).to_be_visible()
-                    page.get_by_role('button',name='Focus mode').click()
+                    page.get_by_role('button',name='집중 모드').click()
                     sheet=page.locator('#readerPdfImages [data-page="1"]')
                     fit_width=sheet.bounding_box()['width']
                     page.locator('#readerZoomIn').click()
@@ -348,6 +366,40 @@ class BrowserDiary(unittest.TestCase):
                         page.set_viewport_size({'width':test_width,'height':820})
                         self.assertTrue(page.locator('.reader-paper-tools').evaluate('el=>el.scrollWidth<=el.clientWidth+1'),test_width)
                         self.assertTrue(page.evaluate('document.documentElement.scrollWidth<=innerWidth+1'),test_width)
+                    # Server-backed document library: newest, search, favorites, and
+                    # restore the selected original word without auto-playing.
+                    page.set_viewport_size({'width':width,'height':820})
+                    page.get_by_role('button',name='집중 모드 종료').click()
+                    page.evaluate("window.teacherReader.stop();window.teacherReader.clear();local=false;positionCalls.length=0")
+                    page.locator('#readerLibraryOpen').click()
+                    expect(page.locator('.reader-library-row')).to_have_count(2)
+                    expect(page.locator('.reader-library-name').first).to_contain_text('Reading.pdf')
+                    page.locator('#readerLibraryFavorites').check()
+                    expect(page.locator('.reader-library-row')).to_have_count(1)
+                    expect(page.locator('.reader-library-name')).to_contain_text('Favorite.docx')
+                    page.locator('#readerLibraryFavorites').uncheck()
+                    page.locator('#readerLibrarySearch').fill('reading')
+                    expect(page.locator('.reader-library-row')).to_have_count(1)
+                    self.assertTrue(page.locator('#readerLibrary').evaluate('el=>el.scrollWidth<=el.clientWidth+1'))
+                    before_count=page.evaluate('heard.length')
+                    page.locator('.reader-library-document').click()
+                    expect(page.locator('#readerLibrary')).to_be_hidden()
+                    expect(page.locator('#readerPageText')).to_have_text('2 / 3')
+                    expect(page.locator('#readerPdfImages .speech-original-active')).to_have_text('Second')
+                    self.assertEqual(page.evaluate('heard.length'),before_count)
+                    page.locator('#readerTransport button').nth(1).click()
+                    self.assertEqual(page.evaluate('heard.at(-1)'),'Second item.')
+                    # Time advances without stopping; periodic checkpoints save
+                    # the last word so another session can restore it.
+                    page.evaluate("window.realNow=Date.now;Date.now=()=>realNow()+6000;readerOptions.onWord(7)")
+                    page.wait_for_function("positionCalls.some(p=>p.page===1&&p.offset===pdfPages[1].text.indexOf('item.'))")
+                    page.evaluate("Date.now=realNow;window.teacherReader.stop();window.teacherReader.clear()")
+                    page.locator('#readerLibraryOpen').click()
+                    expect(page.locator('.reader-library-document')).to_have_count(1)
+                    page.locator('.reader-library-document').click()
+                    expect(page.locator('#readerPdfImages .speech-original-active')).to_have_text('item.')
+                    page.locator('#readerTransport button').nth(1).click()
+                    self.assertEqual(page.evaluate('heard.at(-1)'),'item.')
                     page.close()
             finally:
                 browser.close()
@@ -581,7 +633,8 @@ class BrowserDiary(unittest.TestCase):
                     for selector in ('.diary-reading-section','.diary-shadowing-section','.read-inline','.shadow-inline','.list-filters'):
                         self.assertEqual(prop(selector,'borderTopStyle'),'solid')
                     self.assertEqual(prop('.learning-feedback','backgroundColor'),'rgb(243, 244, 246)')
-                    self.assertEqual(prop('.list-filters','backgroundColor'),'rgb(246, 243, 250)')
+                    # Neutral filters preserve the accent color for selected and primary actions.
+                    self.assertEqual(prop('.list-filters','backgroundColor'),'rgb(255, 255, 255)')
                     page.close()
             finally:
                 browser.close()
@@ -630,7 +683,7 @@ class BrowserDiary(unittest.TestCase):
                     styles=''.join((ROOT/path).read_text(encoding='utf-8') for path in layers)
                     page.set_content(styles+"""<main class="wrap"><section id="myLessons"><button id="studentReaderOpen">Reader</button></section>
                     <button id="sevenBeatitudesNav">Community</button><section id="sevenBeatitudes">
-                    <div class="hero"><div class="community-page-heading"><h1>7 Days of Beatitudes</h1><p class="community-intro">일상 속 감사와 축복을 영어로 나누는 공간</p></div></div>
+                    <div class="hero"><div class="community-page-heading"><h1>Favbread</h1><p class="community-intro">일상 속 감사와 축복을 영어로 나누는 공간</p></div></div>
                     <div class="card" id="sevenBeatitudesBoard"><div class="month"><h2>게시글</h2><button id="sevenBeatitudesRefresh" class="secondary">새로고침</button></div><div id="sevenBeatitudesFilters" class="board-actions"></div><div id="sevenBeatitudesTopic" hidden></div>
                     <p id="sevenBeatitudesStatus"></p><div id="sevenBeatitudesFeed"></div><button id="sevenBeatitudesMore" hidden>더 보기</button></div></section><section id="profile"><div class="booking-history-filters"><label>검색<input type="search"></label><label>날짜<input type="date"></label></div></section></main>""")
                     page.add_script_tag(content="""let local=false,student={id:'alice'},config={review:false},currentStudioView='sevenBeatitudes';
@@ -645,10 +698,10 @@ class BrowserDiary(unittest.TestCase):
                     page.evaluate("window.studioSevenBeatitudes.setLearningContext(true)")
                     expect(nav).to_be_visible()
                     expect(nav.locator('.blessing-subnav > button')).to_have_count(3)
-                    expect(nav.get_by_role('button',name='7 Days of Beatitudes 공개 게시판')).to_have_attribute('aria-current','page')
-                    nav.get_by_role('button',name='Counting My Blessings... 일기 기록').click()
+                    expect(nav.get_by_role('button',name='Favbread 공개 게시판')).to_have_attribute('aria-current','page')
+                    nav.get_by_role('button',name='7 Days of Beatitudes 일기 모음').click()
                     self.assertEqual(page.evaluate("window.blessingRoutes.at(-1)"),{'id':'studentJournalPage','options':{'journalPane':'archive'}})
-                    nav.get_by_role('button',name='My Journal',exact=True).click()
+                    nav.get_by_role('button',name='Counting My Blessings',exact=True).click()
                     self.assertEqual(page.evaluate("window.blessingRoutes.at(-1)"),{'id':'studentJournalPage','options':{'journalPane':'diary'}})
                     page.evaluate("window.studioSevenBeatitudes.setLearningContext(false)")
                     expect(nav).to_be_hidden()
@@ -902,11 +955,12 @@ class BrowserDiary(unittest.TestCase):
                       requests.push(d);
                       if(url.includes('/api/student/diary/recordings'))return {ok:true,json:async()=>({items:[]})};
                       if(url.includes('/api/student/diary/topic'))return {ok:true,json:async()=>({topic:{day:'2026-12-15',source:'teacher',topic:'What made you smile today?',hint:'오늘 미소 지은 일',example:'I met a friend today.'}})};
-                      if(d?.action==='save')items=[{day:d.day,original:d.original,rich:d.rich,custom_title:d.title||'',topic_title:d.title||'What made you smile today?',corrected:'',feedback:'',visibility:'private',updated:'v1'}];
-                      if(d?.action==='publish'){items[0].visibility=d.visibility;return {ok:true,json:async()=>({ok:true})};}
-                      if(d?.action==='correct'){items[0].corrected='I have a book.';items[0].feedback='have를 사용해요.';}
-                      if(d?.action==='delete')items=[];
-                      return {ok:true,json:async()=>({items,item:items[0],today:'2026-12-15',ai_enabled:true})};
+                      let item=d&&items.find(x=>x.entry_id===(d.entry_id||d.day));
+                      if(d?.action==='save'){item={day:d.day,entry_id:d.entry_id||d.day,original:d.original,rich:d.rich,custom_title:d.title||'',topic_title:d.title||'What made you smile today?',corrected:'',feedback:'',visibility:'private',updated:String(requests.length).padStart(6,'0')};items=[item,...items.filter(x=>x.entry_id!==item.entry_id)]}
+                      if(d?.action==='publish'){item.visibility=d.visibility;return {ok:true,json:async()=>({ok:true})};}
+                      if(d?.action==='correct'){item.corrected='I have a book.';item.feedback='have를 사용해요.';}
+                      if(d?.action==='delete')items=items.filter(x=>x!==item);
+                      return {ok:true,json:async()=>({items,item,today:'2026-12-15',ai_enabled:true})};
                     };
                     window.confirm=message=>{if(message.includes('OpenAI'))aiConsentPrompts++;return true};
                 """)
@@ -920,12 +974,13 @@ class BrowserDiary(unittest.TestCase):
                 page.add_script_tag(content=transport[transport.index('async function studioJsonRequest('):transport.index('function button(')])
                 page.add_script_tag(content=(ROOT/'frontend/js/study-notices.js').read_text())
                 page.add_script_tag(content=(ROOT/'frontend/js/student-diary.js').read_text())
-                page.get_by_role('button',name='My Journal',exact=True).click()
+                page.get_by_role('button',name='Counting My Blessings',exact=True).click()
                 expect(page.locator('section#studentJournalPage')).to_be_visible()
                 expect(page.locator('#myLessons')).to_be_hidden()
                 self.assertEqual(page.locator('dialog[aria-label="My Journal"]').count(),0)
                 editor=page.get_by_role('textbox',name='영어 일기')
                 expect(editor).to_be_visible()
+                expect(page.locator('#studentJournalPage').get_by_role('heading',name='Counting My Blessings',exact=True)).to_be_visible()
                 expect(page.locator('.diary-shadowing-section .diary-saved-recordings')).to_be_visible()
                 expect(page.get_by_text('지난 녹음 (0)',exact=True)).to_be_visible()
                 expect(page.get_by_role('button',name='저장된 녹음 목록')).to_be_disabled()
@@ -943,7 +998,7 @@ class BrowserDiary(unittest.TestCase):
                 self.assertEqual(page.locator('.diary-topic-box').evaluate('e=>getComputedStyle(e).backgroundColor'),'rgb(243, 244, 246)')
                 self.assertEqual(page.locator('.diary-rich-toolbar').evaluate('e=>getComputedStyle(e).backgroundColor'),'rgb(248, 249, 250)')
                 self.assertTrue(page.locator('.diary-rich-toolbar').evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
-                page.evaluate("""()=>document.querySelector('.diary-saved-recordings').dispatchEvent(new CustomEvent('diary-recordings-changed',{detail:{day:'2026-12-15',items:[{id:'sample',reference:'Hello',created:'2026-12-15T12:00:00'}]}}))""")
+                page.evaluate("""()=>document.querySelector('.diary-saved-recordings').dispatchEvent(new CustomEvent('diary-recordings-changed',{detail:{day:'2026-12-15',entry_id:document.querySelector('.diary-saved-recordings').dataset.entryId,items:[{id:'sample',reference:'Hello',created:'2026-12-15T12:00:00'}]}}))""")
                 expect(page.get_by_text('지난 녹음 (1)',exact=True)).to_be_visible()
                 expect(page.get_by_role('button',name='저장된 녹음 목록')).to_be_enabled()
                 page.get_by_role('button',name='저장된 녹음 목록').click()
@@ -1015,7 +1070,8 @@ class BrowserDiary(unittest.TestCase):
                 page.get_by_role('button',name='확인',exact=True).click()
                 expect(page.locator('.journal-list')).to_contain_text('선생님만')
                 expect(editor).to_have_count(0)
-                expect(page.get_by_text('일기 기록',exact=True)).to_be_visible()
+                expect(page.get_by_text('일기 모음',exact=True)).to_be_visible()
+                expect(page.locator('#studentJournalPage').get_by_role('heading',name='7 Days of Beatitudes',exact=True)).to_be_visible()
                 expect(page.get_by_text('2026-12-15 - A happy moment',exact=True)).to_be_visible()
                 page.get_by_role('button',name='일기 검색',exact=True).first.click()
                 page.get_by_role('searchbox',name='일기 검색 (상단)').fill('not found')
@@ -1024,8 +1080,20 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.get_by_role('searchbox',name='일기 검색 (하단)')).to_have_value('not found')
                 page.get_by_role('searchbox',name='일기 검색 (하단)').fill('happy')
                 expect(page.get_by_text('2026-12-15 - A happy moment',exact=True)).to_be_visible()
+                page.get_by_role('button',name='새 일기',exact=True).click()
+                expect(editor).to_have_text('')
+                page.get_by_role('textbox',name='Title (Topic)').fill('Evening journal')
+                editor.fill('My second journal today.')
+                expect(page.get_by_text('자동 저장됨',exact=True)).to_be_visible()
+                self.assertEqual(page.evaluate('items.length'),2)
+                self.assertEqual(page.evaluate('new Set(items.map(x=>x.entry_id)).size'),2)
+                page.get_by_role('button',name='공개 범위 · 게시',exact=True).click()
+                page.get_by_role('button',name='확인',exact=True).click()
+                expect(page.locator('.journal-row')).to_have_count(2)
+                page.get_by_text('2026-12-15 - A happy moment',exact=True).click()
+                expect(editor).to_have_text('I has another book. ')
                 page.evaluate("owner='';student=null;document.getElementById('studentReaderOpen').hidden=true")
-                expect(page.get_by_role('button',name='My Journal',exact=True)).to_be_hidden()
+                expect(page.get_by_role('button',name='Counting My Blessings',exact=True)).to_be_hidden()
                 expect(editor).to_have_count(0)
                 self.assertEqual(errors,[])
             finally:

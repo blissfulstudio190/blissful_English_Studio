@@ -30,18 +30,19 @@ function Studio() {
   const [failure, setFailure] = useState(false);
   const [loading, setLoading] = useState(true);
   const [instance, setInstance] = useState(0);
-  const [inactive, setInactive] = useState(AppState.currentState === 'background');
+  const [inactive, setInactive] = useState(['inactive', 'background'].includes(AppState.currentState));
+
+  const canNavigateBack = canGoBack && !failure;
+  const goBack = useCallback(() => {
+    if (!canNavigateBack || !web.current) return false;
+    web.current.goBack();
+    return true;
+  }, [canNavigateBack]);
 
   useEffect(() => {
-    const listener = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (canGoBack && !failure) {
-        web.current?.goBack();
-        return true;
-      }
-      return false;
-    });
+    const listener = BackHandler.addEventListener('hardwareBackPress', goBack);
     return () => listener.remove();
-  }, [canGoBack, failure]);
+  }, [goBack]);
 
   useEffect(() => {
     const listener = AppState.addEventListener('change', state => setInactive(state !== 'active'));
@@ -100,9 +101,9 @@ function Studio() {
   return (
     <SafeAreaView style={styles.safe}>
       <StatusBar barStyle="dark-content" />
-      {canGoBack && !failure && (
+      {canNavigateBack && (
         <View style={styles.bar}>
-          <Action label="‹ 뒤로" onPress={() => web.current?.goBack()} />
+          <Action label="‹ 뒤로" onPress={goBack} />
         </View>
       )}
       <View style={styles.content}>

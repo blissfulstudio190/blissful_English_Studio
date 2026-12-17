@@ -24,10 +24,10 @@
  window.studioPreviewRequest=async(path,data,method)=>{
    const [key,query='']=String(path).split('?'),q=new URLSearchParams(query),write=(method||(data?'POST':'GET')).toUpperCase()!=='GET';
    if(key==='student/diary'&&write){
-     const day=data.day||today;let item=entries.find(x=>x.day===day);
-     if(data.action==='save'){item={day,original:data.original,corrected:'',feedback:'',updated:new Date().toISOString(),visibility:'private',custom_title:data.title||'',topic_title:data.title||topic.topic,rich:data.rich||null,recording_count:0};entries=[item,...entries.filter(x=>x.day!==day)];return copy({ok:true,item})}
+     const day=data.day||today,entry_id=data.entry_id||day;let item=entries.find(x=>x.entry_id===entry_id);
+     if(data.action==='save'){item={day,entry_id,original:data.original,corrected:'',feedback:'',updated:new Date().toISOString(),visibility:'private',custom_title:data.title||'',topic_title:data.title||topic.topic,rich:data.rich||null,recording_count:0};entries=[item,...entries.filter(x=>x.entry_id!==entry_id)];return copy({ok:true,item})}
      if(data.action==='publish'&&item){item.visibility='private';return {ok:true,visibility:'private'}}
-     if(data.action==='delete'){entries=entries.filter(x=>x.day!==day);return {ok:true}}
+     if(data.action==='delete'){entries=entries.filter(x=>x.entry_id!==entry_id);return {ok:true}}
      return unavailable();
    }
    if(key==='studio/notification-center')return {items:[],unread:0};

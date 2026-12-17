@@ -7,7 +7,7 @@ Blissful's refactoring goal is reliable, low-cost ongoing website maintenance, n
 
 ## Work loop
 - Read README.md, frontend/README.md, frontend/DESIGN-SYSTEM.md and docs/TOOFISH_READINESS.md before shared learning work.
-- Inspect existing implementations, current branch and active PRs before editing. Prefer consolidation and explicit dependencies over wrappers, duplicate code and new frameworks.
+- Inspect existing implementations, current branch and active PRs before editing. Before retaining a legacy feature or compatibility code, verify actual callers and, where authorized, read-only aggregate production record counts or usage. Distinguish verified empty/unused from unknown; do not preserve dead code routinely, and do not infer data absence from an empty public view. Never inspect individual private records merely to count them, or delete records without explicit authorization. Prefer consolidation and explicit dependencies over wrappers, duplicate code and new frameworks.
 - Make a small reversible change, add or maintain regression coverage, run the relevant checks, inspect failures, repair them, and record evidence. Continue within the approved scope until verified or blocked.
 - Use `bash scripts/verify-learning-core.sh` for the offline learning contracts, then the existing relevant diary, launch readiness, browser and other workflows. This fast check is not a substitute for full CI. Never weaken tests, fabricate passing results or report an unmeasured quality score.
 - Keep existing API and persistence contracts compatible. Never use real student data, production credentials or billable provider calls in automated tests.

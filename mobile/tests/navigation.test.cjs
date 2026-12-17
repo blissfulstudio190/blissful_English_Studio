@@ -12,7 +12,8 @@ test('uses the existing studio origin and not a second backend', () => {
 
 test('rejects non-HTTPS or ambiguous build origins', () => {
   for (const value of ['http://example.com', 'https://example.com/path', 'https://user:pass@example.com',
-    'https://example.com?x=1', 'https://example.com#frag', 'https://example.com:8443']) {
+    'https://example.com?x=1', 'https://example.com#frag', 'https://example.com:8443',
+    ' https://example.com', 'https://example.com\\', 'https://exa\nmple.com', '', null]) {
     assert.throws(() => studioOrigin(value));
   }
 });
@@ -42,4 +43,11 @@ test('external contact/calendar actions never receive embedded session', () => {
     assert.equal(classify(url), 'external');
     assert.equal(classify(url, origin, { isTopFrame: false }), 'block');
   }
+});
+
+test('configured test origin and navigation share the same trust boundary', () => {
+  const testOrigin = studioOrigin('https://studio-test.example.com/');
+  assert.equal(classify(testOrigin + '/?page=account', testOrigin), 'studio');
+  assert.equal(classify(origin + '/', testOrigin), 'external');
+  assert.equal(classify('https://studio-test.example.com\\@evil.test/', testOrigin), 'block');
 });

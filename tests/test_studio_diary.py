@@ -488,6 +488,72 @@ class DiaryTests(unittest.TestCase):
         self.assertEqual({r['corrected'] for r in member},{'Earlier draft edited'})
         self.assertEqual(self.client.get(feed+'?day=2026-12-16').status_code,400)
 
+    def test_multiple_same_day_entries_keep_content_sharing_and_recordings_separate(self):
+        import base64
+        import wave
+        from PIL import Image
+        day='2026-12-15'
+        first=day+'~'+'a'*32
+        second=day+'~'+'b'*32
+        picture=BytesIO()
+        Image.new('RGB',(4,4),'red').save(picture,format='PNG')
+        image=base64.b64encode(picture.getvalue()).decode()
+        self.assertEqual(self.post(action='save',day=day,original='Legacy').status_code,200)
+        self.assertEqual(self.post(action='save',day=day,entry_id=first,title='Morning',original='Morning entry',image=image).status_code,200)
+        saved=self.post(action='save',day=day,entry_id=second,title='Evening',original='Evening entry')
+        self.assertEqual(saved.status_code,200)
+        self.assertEqual(saved.json['item']['entry_id'],second)
+        self.assertEqual(self.post(action='save',day=day,entry_id=second,title='Evening',original='Evening edited').status_code,200)
+        self.assertEqual(self.post(action='save',day=day,entry_id='2026-12-14~'+'a'*32,original='Wrong day').status_code,400)
+        self.assertEqual(self.post(action='save',day=day,entry_id='bad',original='Invalid').status_code,400)
+        def entries():
+            return {x['entry_id']:x for x in self.get().json['items']}
+        current=entries()
+        self.assertEqual(set(current),{day,first,second})
+        self.assertEqual({x['day'] for x in current.values()},{day})
+        self.assertEqual(current[first]['original'],'Morning entry')
+        self.assertEqual(current[second]['original'],'Evening edited')
+        self.assertEqual(current[day]['original'],'Legacy')
+        self.assertEqual(self.client.get(current[first]['image_url'],headers={'X-Test-Member':'alice'}).status_code,200)
+        self.assertEqual(self.client.get(current[first]['image_url'],headers={'X-Test-Member':'bob'}).status_code,404)
+        self.assertNotIn('image_url',current[second])
+        audio=BytesIO()
+        with wave.open(audio,'wb') as wav:
+            wav.setparams((1,2,16000,0,'NONE','not compressed'))
+            wav.writeframes(bytes(320))
+        headers={'X-Test-Member':'alice'}
+        recordings='/api/student/diary/recordings'
+        response=self.client.post(recordings,headers=headers,json=dict(action='save',day=day,entry_id=first,consent=True,reference='Morning',audio=base64.b64encode(audio.getvalue()).decode()))
+        self.assertEqual(response.status_code,200,response.json)
+        ident=response.json['items'][0]['id']
+        self.assertEqual(self.client.get(recordings+'?day='+day+'&entry_id='+second,headers=headers).json['items'],[])
+        self.assertEqual(self.client.post(recordings,headers=headers,json=dict(action='delete',day=day,entry_id=second,id=ident)).status_code,404)
+        self.assertEqual(entries()[first]['recording_count'],1)
+        for key in (first,second):
+            item=entries()[key]
+            self.assertEqual(self.post(action='publish',day=day,entry_id=key,visibility='public',share_consent=True,updated=item['updated']).status_code,200)
+        feed='/api/diary/community?day='+day
+        posts=self.client.get(feed).json['items']
+        self.assertEqual({p['corrected'] for p in posts},{'Morning entry','Evening edited'})
+        self.assertEqual({p['day'] for p in posts},{day})
+        self.assertEqual(len({p['post_key'] for p in posts}),2)
+        morning=next(p for p in posts if p['corrected']=='Morning entry')
+        evening=next(p for p in posts if p['corrected']=='Evening edited')
+        comments='/api/diary/community/comments'
+        self.assertEqual(self.client.post(comments,headers=headers,json=dict(post=morning['post_key'],action='add',text='First comment')).status_code,200)
+        self.assertEqual(self.client.get(comments+'?post='+evening['post_key']).json['comments'],[])
+        self.assertEqual(self.post(action='publish',day=day,entry_id=second,visibility='teacher_only',share_consent=True,updated=entries()[second]['updated']).status_code,200)
+        self.assertEqual([x['corrected'] for x in self.client.get(feed).json['items']],['Morning entry'])
+        shared=self.client.get('/api/admin/diary/shared',headers={'X-Test-Teacher':'1'}).json['items']
+        self.assertEqual([(x['day'],x['original']) for x in shared],[(day,'Evening edited')])
+        self.assertEqual(self.post('bob',action='delete',day=day,entry_id=first).status_code,200)
+        self.assertIn(first,entries())
+        self.assertEqual(self.post(action='delete',day=day,entry_id=first).status_code,200)
+        self.assertEqual(set(entries()),{day,second})
+        self.assertEqual(self.client.get('/api/student/diary/recordings/audio?id='+ident,headers=headers).status_code,404)
+        self.assertEqual(self.client.get(comments+'?post='+morning['post_key']).status_code,404)
+        self.assertEqual(entries()[second]['visibility'],'teacher_only')
+
     def test_save_and_delete(self):
         self.post(action='save',original='Hello')
         self.post(action='save',original='Changed')

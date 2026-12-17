@@ -2099,7 +2099,7 @@ def index():
             page=page.replace('<script src="/analytics-client.js">',tag+'<script src="/analytics-client.js">',1)
     else:
         page=seo_apply_head(page,SEO_TITLE,SEO_DESCRIPTION,'/',kind='home')
-        initial_view='teacher' if admin_entry else {'board':'board','daily-beatitudes':'dailyBeatitudes','content-studio':'dailyBeatitudes','about':'about','signup':'signupPage','login':'loginPage'}.get(request.args.get('page'))
+        initial_view='teacher' if admin_entry else {'board':'sevenBeatitudes','seven-days-beatitudes':'sevenBeatitudes','daily-beatitudes':'dailyBeatitudes','content-studio':'dailyBeatitudes','about':'about','signup':'signupPage','login':'loginPage'}.get(request.args.get('page'))
         page=select_initial_studio_view(page,initial_view)
     response=Response(add_studio_bootstrap(page,initial_member_route=True),mimetype='text/html')
     response.vary.add('Cookie')
@@ -4723,7 +4723,7 @@ SEO_SITE_NAME = '블리스풀 영어 스튜디오 Blissful English Studio'
 SEO_SITE_ALTERNATE_NAMES = ['Blissful English Studio', '블리스풀 영어 스튜디오', '블리스풀 스튜디오']
 SEO_TITLE = '영어로 소통하는 즐거움 블리스풀 스튜디오'
 SEO_DESCRIPTION = '영등포구청역·방배역 대면 및 화상 영어회화 수업. 억지로 공부하는 영어가 아닌, 즐거운 일상의 대화로 만나는 영어. 편안한 분위기 속에서 자신의 생각과 마음을 자유롭게 표현해 보세요. 맞춤형 1:1 영어회화, 비즈니스 영어, 오픽, 토익스피킹, 영어 원서 읽기.'
-SEO_SECTIONS = {'beatitudes':'The Beatitudes','student-board':'Student Board'}
+SEO_SECTIONS = {'beatitudes':'The Beatitudes'}
 SEO_FOOTER = ''
 
 def seo_origin():
@@ -4812,12 +4812,6 @@ def seo_posts(section=None, ident=None):
     # Explicit main DB, never the isolated Toss reviewer DB. Public flags are authoritative.
     result=[]
     with db(DB) as c:
-        if section in (None,'student-board'):
-            sql="SELECT id,title,content,category,created,updated FROM board_posts WHERE visibility='public'"
-            args=()
-            if ident is not None: sql+=' AND id=?'; args=(ident,)
-            for r in c.execute(sql,args):
-                result.append(dict(r,section='student-board'))
         if section in (None,'beatitudes'):
             sql="SELECT id,payload,created FROM studio_items WHERE kind='daily_marketing' AND owner='public_marketing'"
             args=()
@@ -4893,14 +4887,18 @@ def seo_about():
 
 @app.get('/public/<section>')
 def seo_archive(section):
-    if not seo_enabled() or section not in SEO_SECTIONS: abort(404)
+    if not seo_enabled(): abort(404)
+    if section == 'student-board': return redirect('/?page=seven-days-beatitudes', code=302)
+    if section not in SEO_SECTIONS: abort(404)
     name=SEO_SECTIONS[section]
-    descriptions={'beatitudes':'일상 영어회화 표현, 비즈니스 영어, 영화 영어, 영어 원서 추천 등 블리스풀 스튜디오의 공개 영어 학습 콘텐츠.','student-board':'블리스풀 스튜디오의 공개 수업 공지, 학습자료, 영어 공부 팁 및 스튜디오 소식.'}
+    descriptions={'beatitudes':'일상 영어회화 표현, 비즈니스 영어, 영화 영어, 영어 원서 추천 등 블리스풀 스튜디오의 공개 영어 학습 콘텐츠.'}
     return seo_shared_html(name+' | Blissful English Studio',descriptions[section],'/public/'+section,section)
 
 @app.get('/public/<section>/<ident>')
 def seo_article(section,ident):
-    if not seo_enabled() or section not in SEO_SECTIONS: abort(404)
+    if not seo_enabled(): abort(404)
+    if section == 'student-board': return redirect('/?page=seven-days-beatitudes', code=302)
+    if section not in SEO_SECTIONS: abort(404)
     rows = seo_shared_rows(section, ident)
     if not rows: abort(404)
     post = dict(rows[0], section=section)
@@ -6045,7 +6043,7 @@ def admin_database_restore_check():
 if os.environ.get('RENDER')=='true' and google_calendar_enabled():
     threading.Thread(target=calendar_retry_worker,name='calendar-retry',daemon=True).start()
 
-from studio_diary import register_diary, mistake_candidates
+from studio_diary import register_diary, mistake_candidates, diary_entry_key
 
 def save_mistakes(c,owner,day,candidates,keys=None):
     existing={r['key']:r for r in studio_read(c,'mistake',owner)}
@@ -6054,7 +6052,7 @@ def save_mistakes(c,owner,day,candidates,keys=None):
     for r in chosen:
         if r['key'] in existing: continue
         if len(existing)>=300: break
-        payload=dict(r,source_day=day,review_stage=0,next_review=(now().date()+timedelta(days=1)).isoformat(),mastered=False)
+        payload=dict(r,source_day=day[:10],review_stage=0,next_review=(now().date()+timedelta(days=1)).isoformat(),mastered=False)
         ident=studio_save(c,'mistake',owner,payload)
         existing[r['key']]=dict(payload,id=ident);saved+=1
     return saved
@@ -6077,7 +6075,7 @@ def learning_overview():
     with db() as c:
         tables={r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         topics=c.execute('SELECT topic FROM diary_topics WHERE day=?',(day,)).fetchone() if 'diary_topics' in tables else None
-        journals=[r['day'] for r in c.execute("SELECT day FROM private_diary WHERE owner=? AND day LIKE ? AND TRIM(original)<>''",(owner,month+'-%'))] if 'private_diary' in tables else []
+        journals=[r['day'] for r in c.execute("SELECT substr(day,1,10) AS day FROM private_diary WHERE owner=? AND day LIKE ? AND TRIM(original)<>''",(owner,month+'-%'))] if 'private_diary' in tables else []
         lessons=list(c.execute("SELECT date,duration FROM bookings WHERE student_id=? AND status IN ('paid','demo') AND date LIKE ? AND (date<? OR (date=? AND end<=?))",(owner,month+'-%',day,day,current.strftime('%H:%M'))))
         activities=list(c.execute("SELECT day,activity,COUNT(*) n FROM learning_garden WHERE owner=? AND day LIKE ? GROUP BY day,activity",(owner,month+'-%')))
         notes=studio_read(c,'note',owner)
@@ -6111,9 +6109,11 @@ def learning_mistakes():
             if request.method=='GET':
                 day=request.args.get('day','')
                 items=studio_read(c,'mistake',owner)
-                if not day: response=jsonify(items=[dict(r,next_review=mistake_review_day(r)) for r in items],limit=300,today=now().date().isoformat())
+                if not day and not request.args.get('entry_id'): response=jsonify(items=[dict(r,next_review=mistake_review_day(r)) for r in items],limit=300,today=now().date().isoformat())
                 else:
-                    row=c.execute('SELECT original,corrected,feedback FROM private_diary WHERE owner=? AND day=?',(owner,day)).fetchone()
+                    entry=diary_entry_key(day,request.args.get('entry_id'))
+                    if not entry: raise ValueError('Invalid diary entry.')
+                    row=c.execute('SELECT original,corrected,feedback FROM private_diary WHERE owner=? AND day=?',(owner,entry)).fetchone()
                     candidates=mistake_candidates(row['original'],row['corrected'],row['feedback']) if row else []
                     saved={r['key'] for r in items}
                     response=jsonify(candidates=[dict(r,saved=r['key'] in saved) for r in candidates])
@@ -6121,8 +6121,9 @@ def learning_mistakes():
                 x=body();action=x.get('action')
                 if action=='save':
                     day=studio_text(x,'day',10); keys=x.get('keys',[])
-                    if not isinstance(keys,list) or len(keys)>8 or any(not isinstance(k,str) or len(k)!=64 for k in keys): raise ValueError('Invalid selection.')
-                    row=c.execute('SELECT original,corrected,feedback FROM private_diary WHERE owner=? AND day=?',(owner,day)).fetchone()
+                    entry=diary_entry_key(day,x.get('entry_id'))
+                    if not entry or not isinstance(keys,list) or len(keys)>8 or any(not isinstance(k,str) or len(k)!=64 for k in keys): raise ValueError('Invalid selection.')
+                    row=c.execute('SELECT original,corrected,feedback FROM private_diary WHERE owner=? AND day=?',(owner,entry)).fetchone()
                     if not row: return error('Correction not found.',404)
                     candidates=mistake_candidates(row['original'],row['corrected'],row['feedback'])
                     if any(k not in {r['key'] for r in candidates} for k in keys): return error('Correction changed. Reopen it.',409)
