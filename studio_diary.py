@@ -65,6 +65,31 @@ def diary_provider_diagnostics(app, exc):
 
 TEACHER_DIARY_OWNER = '__studio_teacher_private_diary__'
 
+
+def valid_day(value):
+    if not isinstance(value, str) or not re.fullmatch(r'\d{4}-\d{2}-\d{2}', value):
+        return None
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        return None
+
+
+def diary_entry_key(day, entry_id=None):
+    """Resolve a calendar day plus an optional stable entry ID.
+
+    Legacy records keep their YYYY-MM-DD key; new entries use YYYY-MM-DD~uuid.
+    The existing owner/key joins and deletion triggers remain authoritative.
+    """
+    if not valid_day(day):
+        return None
+    if entry_id is None or entry_id == day:
+        return day
+    if isinstance(entry_id, str) and re.fullmatch(re.escape(day) + r'~[0-9a-f]{32}', entry_id):
+        return entry_id
+    return None
+
+
 def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teacher_display_name=lambda c: 'Blissful', save_important_mistakes=lambda c,owner,day,original,corrected,feedback: None):
     def diary_owner():
         return TEACHER_DIARY_OWNER if teacher_allowed() else member_id()
@@ -238,14 +263,6 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
         return bool(os.environ.get('DIARY_AI_APPROVED') == '1'
                     and os.environ.get('OPENAI_API_KEY'))
 
-    def valid_day(value):
-        if not isinstance(value, str) or not re.fullmatch(r'\d{4}-\d{2}-\d{2}', value):
-            return None
-        try:
-            return date.fromisoformat(value)
-        except ValueError:
-            return None
-
     def image_from_payload(data):
         if 'image' not in data:
             return None
@@ -310,11 +327,12 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
     def student_image():
         owner=diary_owner()
         day=request.args.get('day','')
-        if not owner or not valid_day(day) or day>now().date().isoformat():
+        key=diary_entry_key(day,request.args.get('entry_id'))
+        if not owner or not key or day>now().date().isoformat():
             return reply(404,error='이미지가 없습니다.')
         with db() as c:
             schema(c)
-            return image_response(c,'student',owner,day)
+            return image_response(c,'student',owner,key)
 
     @app.get('/api/diary/topic/image')
     def approved_topic_image():
@@ -422,7 +440,7 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
         rows=c.execute("""SELECT d.owner,d.day,s.visibility FROM private_diary d
             JOIN diary_sharing s ON d.owner=s.owner AND d.day=s.day
             LEFT JOIN students u ON u.id=d.owner
-            WHERE (u.id IS NOT NULL OR d.owner=?) AND d.day<=? AND length(trim(d.original))>0
+            WHERE (u.id IS NOT NULL OR d.owner=?) AND substr(d.day,1,10)<=? AND length(trim(d.original))>0
             AND s.visibility='public'""",
             (TEACHER_DIARY_OWNER,now().date().isoformat()))
         return next((r for r in rows if post_key(r['owner'],r['day'])==key),None)
@@ -508,9 +526,9 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
             rows=c.execute("""SELECT d.owner,d.day,CASE WHEN length(trim(d.corrected))>0 THEN d.corrected ELSE d.original END AS corrected,s.visibility,s.shared_at,COALESCE(NULLIF(dt.title,''),t.topic) AS topic_title
                 FROM diary_sharing s JOIN private_diary d ON d.owner=s.owner AND d.day=s.day
                 LEFT JOIN students u ON u.id=s.owner
-                LEFT JOIN diary_topics t ON t.day=d.day
+                LEFT JOIN diary_topics t ON t.day=substr(d.day,1,10)
                 LEFT JOIN diary_titles dt ON dt.owner=d.owner AND dt.day=d.day
-                WHERE (u.id IS NOT NULL OR d.owner=?) AND d.day<=? AND (?='' OR d.day=?) AND length(trim(d.original))>0
+                WHERE (u.id IS NOT NULL OR d.owner=?) AND substr(d.day,1,10)<=? AND (?='' OR substr(d.day,1,10)=?) AND length(trim(d.original))>0
                 AND s.visibility='public'
                 ORDER BY s.shared_at DESC,d.day DESC,s.owner LIMIT 21 OFFSET ?""",
                 (TEACHER_DIARY_OWNER,today,day,day,(int(page)-1)*20)).fetchall()
@@ -524,6 +542,7 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
                 if image_exists(c,'student',owner,item['day']):
                     item['image_url']='/api/diary/community/image?post='+item['post_key']
                     item['image_position']=stored_image_position(c,'student',owner,item['day'])
+                item['day']=item['day'][:10]
                 items.append(item)
             return reply(items=items,has_more=len(rows)>20,
                          member=member,today=today,topic=topic_for(c,day or today))
@@ -539,7 +558,7 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
                 FROM diary_teacher_sharing t JOIN private_diary d ON d.owner=t.owner AND d.day=t.day
                 JOIN students u ON u.id=d.owner
                 LEFT JOIN diary_titles dt ON dt.owner=d.owner AND dt.day=d.day
-                LEFT JOIN diary_topics topic ON topic.day=d.day
+                LEFT JOIN diary_topics topic ON topic.day=substr(d.day,1,10)
                 ORDER BY t.shared_at DESC LIMIT 366""").fetchall()
             labels=diary_display_names(c)
             items=[]
@@ -550,6 +569,7 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
                 if image_exists(c,'student',owner,item['day']):
                     item['image_url']='/api/admin/diary/shared/image?post='+post_key(owner,item['day'])
                     item['image_position']=stored_image_position(c,'student',owner,item['day'])
+                item['day']=item['day'][:10]
                 items.append(item)
             return reply(items=items)
 
@@ -679,8 +699,10 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
         if not hasattr(data,'get'):
             return reply(400,error='잘못된 요청입니다.')
         day=data.get('day','')
-        if not valid_day(day) or day>now().date().isoformat():
-            return reply(400,error='날짜를 확인해 주세요.')
+        key=diary_entry_key(day,data.get('entry_id'))
+        if not key or day>now().date().isoformat():
+            return reply(400,error='일기 날짜 또는 항목을 확인해 주세요.')
+        day=key
         with db() as c:
             schema(c)
             if request.method=='POST':
@@ -749,19 +771,21 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
             LEFT JOIN diary_titles t USING(owner,day)
             LEFT JOIN diary_rich_text r USING(owner,day)
             LEFT JOIN diary_images i ON i.scope='student' AND i.owner=d.owner AND i.day=d.day
-            LEFT JOIN diary_topics topic ON topic.day=d.day
+            LEFT JOIN diary_topics topic ON topic.day=substr(d.day,1,10)
             WHERE d.owner=?"""
         params = (owner,)
         if day is not None:
             query += ' AND d.day=?'
             params = (owner, day)
-        for row in c.execute(query + ' ORDER BY d.day DESC LIMIT 366', params):
+        for row in c.execute(query + ' ORDER BY substr(d.day,1,10) DESC,d.updated DESC,d.day DESC LIMIT 366', params):
             item = dict(row)
+            item['entry_id']=item['day']
+            item['day']=item['day'][:10]
             before, after = item.pop('before_image'), item.pop('after_image')
             item['rich'] = [before, after] if before is not None else None
             position = item.pop('position')
             if position is not None:
-                item['image_url'] = '/api/student/diary/image?day=' + item['day']
+                item['image_url'] = '/api/student/diary/image?day=' + item['day'] + '&entry_id=' + item['entry_id']
                 item['image_position'] = position
             if day is not None:
                 del item['recording_count']
@@ -1009,14 +1033,12 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
             return reply(400, error='잘못된 요청입니다.')
         action = data.get('action', 'list')
         day = data.get('day', today)
-        if not isinstance(day, str) or not re.fullmatch(r'\d{4}-\d{2}-\d{2}', day):
-            return reply(400, error='날짜를 확인해 주세요.')
-        try:
-            date.fromisoformat(day)
-        except ValueError:
-            return reply(400, error='날짜를 확인해 주세요.')
+        key = diary_entry_key(day, data.get('entry_id'))
+        if not key:
+            return reply(400, error='일기 날짜 또는 항목을 확인해 주세요.')
         if day > today:
             return reply(400, error='미래 날짜는 선택할 수 없습니다.')
+        day = key
         with db() as c:
             schema(c)
             if request.method == 'GET':

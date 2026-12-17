@@ -266,15 +266,20 @@ function speechControlIcon(kind,label,action,showLabel=false){
  if(showLabel){const caption=make('span','speech-control-label',label);b.append(caption)}b.setAttribute('aria-label',label);b.title=label;return b;
 }
 let learningOverviewSequence=0;
-function clearLearningOverview(){learningOverviewSequence++;for(const id of ['todayLearning','myProgressOverview','learningTasks'])$('#'+id).hidden=true;$('#learningTaskList').replaceChildren();$('#learningTaskText').value='';$('#learningTaskStatus').textContent='';$('#todayLearningList').replaceChildren();$('#myProgressList').replaceChildren();$('#myProgressMonth').textContent='';$('#learningOverviewStatus').textContent=''}
+function clearLearningOverview(){learningOverviewSequence++;for(const id of ['todayLearning','myProgressOverview','learningTasks'])$('#'+id).hidden=true;$('#learningTaskList').replaceChildren();$('#learningTaskText').value='';$('#learningTaskUrgent').checked=$('#learningTaskImportant').checked=false;$('#learningTaskStatus').textContent='';$('#todayLearningList').replaceChildren();$('#myProgressList').replaceChildren();$('#myProgressMonth').textContent='';$('#learningOverviewStatus').textContent=''}
 let learningTaskBusy=false;
 function paintLearningTasks(items=[]){
  const list=$('#learningTaskList');list.replaceChildren();$('#learningTaskCount').textContent=items.filter(x=>x.done).length+' / '+items.length+' 완료';
- for(const item of items.slice().sort((a,b)=>Number(a.done)-Number(b.done))){
+ for(const item of items.slice().sort((a,b)=>Number(a.done)-Number(b.done)||Number(!!b.urgent)-Number(!!a.urgent)||Number(!!b.important)-Number(!!a.important))){
   const row=make('div','learning-task-row'),label=make('label','learning-task-label'),check=make('input'),text=make('span','',item.text);check.type='checkbox';check.checked=item.done;label.append(check,text);row.classList.toggle('done',item.done);
   check.onchange=async()=>{const done=check.checked;check.disabled=true;if(!await changeLearningTask({action:'check',id:item.id,done})){check.checked=!done;check.disabled=false}};
   const edit=button('수정','secondary compact-action',()=>{const next=prompt('학습 할 일 수정',item.text);if(next?.trim())void changeLearningTask({action:'edit',id:item.id,text:next})});
-  const remove=button('삭제','secondary compact-action',()=>void changeLearningTask({action:'delete',id:item.id}));const actions=make('div','learning-task-actions');actions.append(edit,remove);row.append(label,actions);list.append(row);
+  const remove=button('삭제','secondary compact-action',()=>void changeLearningTask({action:'delete',id:item.id}));const actions=make('div','learning-task-actions'),priorities=make('div','learning-task-priorities');
+  for(const [key,name] of [['urgent','Urgent'],['important','Important']]){
+   const toggle=button(name,'secondary compact-action',async()=>{toggle.disabled=true;if(!await changeLearningTask({action:'priority',id:item.id,[key]:!item[key]}))toggle.disabled=false});
+   toggle.setAttribute('aria-pressed',String(!!item[key]));priorities.append(toggle);
+  }
+  actions.append(edit,remove);row.append(label,priorities,actions);list.append(row);
  }
  $('#learningTasks').hidden=false;
 }
@@ -284,7 +289,7 @@ async function changeLearningTask(data){
  const current=()=>identity===qaIdentity()&&seq===learningOverviewSequence&&currentStudioView==='myLessons';
  try{const r=await api('learning/tasks',data);if(!current())return false;paintLearningTasks(r.items);status.textContent='';return true}catch(e){if(current())status.textContent=e.message;return false}finally{learningTaskBusy=false}
 }
-$('#learningTaskForm').onsubmit=async e=>{e.preventDefault();const field=$('#learningTaskText'),text=field.value.trim();if(text&&await changeLearningTask({action:'add',text})&&field.value.trim()===text)field.value=''};
+$('#learningTaskForm').onsubmit=async e=>{e.preventDefault();const field=$('#learningTaskText'),urgent=$('#learningTaskUrgent'),important=$('#learningTaskImportant'),text=field.value.trim();if(text&&await changeLearningTask({action:'add',text,urgent:urgent.checked,important:important.checked})&&field.value.trim()===text){field.value='';urgent.checked=important.checked=false}};
 async function refreshLearningOverview(){
  clearLearningOverview();const seq=learningOverviewSequence,identity=qaIdentity();
  if(!canUseVocabulary()||local||window.studioStudentPreview)return;
@@ -480,7 +485,7 @@ if(!await recorder.start(current,()=>{recordingText=selectedText();markCurrent()
   if(!blob||recorder?.state==='recording'||!current())return;
   if(!confirm('이 녹음을 Counting My Blessings...에 비공개로 저장할까요?'))return;
   const captured=blob,reference=recordingText;saveRecording.disabled=true;
-  try{const encoded=await recordingWav(captured);if(!current()||captured!==blob)return;const d=await studioJsonRequest('student/diary/recordings',{action:'save',day:diaryDay,reference,audio:encoded,consent:true},undefined,{noStore:true,failureMessage:'녹음을 저장하지 못했어요.'});if(current())panel.closest('#studentJournalPage,dialog')?.querySelector('.diary-saved-recordings')?.dispatchEvent(new CustomEvent('diary-recordings-changed',{detail:{day:diaryDay,items:d.items}}));if(current()&&captured===blob){status.textContent='Counting My Blessings...에 녹음이 저장되었어요.';saveRecording.dataset.saved='1'}}
+  try{const encoded=await recordingWav(captured);if(!current()||captured!==blob)return;const d=await studioJsonRequest('student/diary/recordings',{action:'save',day:diaryDay,entry_id:options.diaryEntryId||diaryDay,reference,audio:encoded,consent:true},undefined,{noStore:true,failureMessage:'녹음을 저장하지 못했어요.'});if(current())panel.closest('#studentJournalPage,dialog')?.querySelector('.diary-saved-recordings')?.dispatchEvent(new CustomEvent('diary-recordings-changed',{detail:{day:diaryDay,entry_id:options.diaryEntryId||diaryDay,items:d.items}}));if(current()&&captured===blob){status.textContent='Counting My Blessings...에 녹음이 저장되었어요.';saveRecording.dataset.saved='1'}}
   catch(err){if(current())status.textContent=err.message}
   finally{if(current())saveRecording.disabled=!blob||recorder?.state==='recording'||saveRecording.dataset.saved==='1'}
  });

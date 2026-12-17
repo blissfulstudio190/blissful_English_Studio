@@ -73,7 +73,7 @@ class BrowserDiary(unittest.TestCase):
         from studio_page import load_studio_page
         styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',load_studio_page()))
         markup=(ROOT/'frontend/pages/student-learning.html').read_text()
-        start=markup.index('<section class="card" id="learningTasks"')
+        start=markup.index('<section class="learning-overview-section" id="learningTasks"')
         tasks=markup[start:markup.index('</section>',start)+10].replace(' hidden>','>',1)
         code=(ROOT/'frontend/js/learning-tools.js').read_text()
         painter=code[code.index('function paintLearningTasks('):code.index('async function changeLearningTask(')]
@@ -88,15 +88,18 @@ class BrowserDiary(unittest.TestCase):
                         function make(t,c='',text=''){const e=document.createElement(t);e.className=c;e.textContent=text;return e}
                         function button(t,c,fn){const e=make('button',c,t);e.onclick=fn;return e}
                     """+painter)
-                    page.evaluate("""()=>paintLearningTasks([{id:'1',text:'An exceptionally long task '+ 'word'.repeat(35),done:false},{id:'2',text:'Read one page',done:true}])""")
+                    page.evaluate("""()=>paintLearningTasks([{id:'1',text:'An exceptionally long task '+ 'word'.repeat(35),done:false,urgent:true,important:true},{id:'2',text:'Read one page',done:true}])""")
                     result=page.evaluate("""()=>{
                         const form=document.querySelector('#learningTaskForm'),row=document.querySelector('.learning-task-row'),label=row.querySelector('label'),actions=row.querySelector('.learning-task-actions'),input=form.querySelector('input'),add=form.querySelector('button');
-                        return {fits:form.scrollWidth<=form.clientWidth+1&&row.scrollWidth<=row.clientWidth+1,grouped:label.getBoundingClientRect().right<=actions.getBoundingClientRect().left+1,addCompact:add.getBoundingClientRect().width<input.getBoundingClientRect().width,checkbox:label.querySelector('input').getBoundingClientRect().width}
+                        return {fits:form.scrollWidth<=form.clientWidth+1&&row.scrollWidth<=row.clientWidth+1,grouped:label.getBoundingClientRect().bottom<=actions.getBoundingClientRect().top+1||label.getBoundingClientRect().right<=actions.getBoundingClientRect().left+1,addCompact:add.getBoundingClientRect().width<input.getBoundingClientRect().width,checkbox:label.querySelector('input').getBoundingClientRect().width}
                     }""")
                     self.assertTrue(result['fits'],(width,result))
                     self.assertTrue(result['grouped'],(width,result))
                     self.assertTrue(result['addCompact'],(width,result))
                     self.assertGreaterEqual(result['checkbox'],16)
+                    expect(page.locator('.learning-task-priorities button[aria-pressed=true]')).to_have_count(2)
+                    expect(page.get_by_label('Urgent',exact=True)).to_be_visible()
+                    expect(page.get_by_label('Important',exact=True)).to_be_visible()
                     page.close()
             finally:
                 browser.close()
@@ -228,7 +231,7 @@ class BrowserDiary(unittest.TestCase):
                     page.locator('#readerPasteToggle').click()
                     page.locator('#readerText').fill('Reading line.\n'*150)
                     page.locator('#readerLoadText').click()
-                    page.get_by_role('button',name='Focus mode').click()
+                    page.get_by_role('button',name='집중 모드').click()
                     expect(page.locator('#readerPageSidebar')).to_be_hidden()
                     area=page.locator('#readerPaper').bounding_box()
                     self.assertGreater(area['height'],300)
@@ -241,7 +244,7 @@ class BrowserDiary(unittest.TestCase):
                     page.locator('#readerBackToReading').click()
                     expect(page.locator('#readerBackToReading')).to_be_hidden()
                     self.assertLess(page.locator('#readerPaper').evaluate('el=>el.scrollTop'),100)
-                    page.get_by_role('button',name='Exit focus').click()
+                    page.get_by_role('button',name='집중 모드 종료').click()
                     expect(page.locator('#readerPageSidebar')).to_be_visible()
                     # Clicking a word plays from that offset; a saved original document
                     # exposes private annotation actions above the reading surface.
@@ -330,7 +333,7 @@ class BrowserDiary(unittest.TestCase):
                     expect(page.locator('#readerProgressText')).to_have_text('67%')
                     page.locator('#readerPages button').first.click()
                     expect(beta).to_be_visible()
-                    page.get_by_role('button',name='Focus mode').click()
+                    page.get_by_role('button',name='집중 모드').click()
                     sheet=page.locator('#readerPdfImages [data-page="1"]')
                     fit_width=sheet.bounding_box()['width']
                     page.locator('#readerZoomIn').click()
@@ -902,11 +905,12 @@ class BrowserDiary(unittest.TestCase):
                       requests.push(d);
                       if(url.includes('/api/student/diary/recordings'))return {ok:true,json:async()=>({items:[]})};
                       if(url.includes('/api/student/diary/topic'))return {ok:true,json:async()=>({topic:{day:'2026-12-15',source:'teacher',topic:'What made you smile today?',hint:'오늘 미소 지은 일',example:'I met a friend today.'}})};
-                      if(d?.action==='save')items=[{day:d.day,original:d.original,rich:d.rich,custom_title:d.title||'',topic_title:d.title||'What made you smile today?',corrected:'',feedback:'',visibility:'private',updated:'v1'}];
-                      if(d?.action==='publish'){items[0].visibility=d.visibility;return {ok:true,json:async()=>({ok:true})};}
-                      if(d?.action==='correct'){items[0].corrected='I have a book.';items[0].feedback='have를 사용해요.';}
-                      if(d?.action==='delete')items=[];
-                      return {ok:true,json:async()=>({items,item:items[0],today:'2026-12-15',ai_enabled:true})};
+                      let item=d&&items.find(x=>x.entry_id===(d.entry_id||d.day));
+                      if(d?.action==='save'){item={day:d.day,entry_id:d.entry_id||d.day,original:d.original,rich:d.rich,custom_title:d.title||'',topic_title:d.title||'What made you smile today?',corrected:'',feedback:'',visibility:'private',updated:String(requests.length).padStart(6,'0')};items=[item,...items.filter(x=>x.entry_id!==item.entry_id)]}
+                      if(d?.action==='publish'){item.visibility=d.visibility;return {ok:true,json:async()=>({ok:true})};}
+                      if(d?.action==='correct'){item.corrected='I have a book.';item.feedback='have를 사용해요.';}
+                      if(d?.action==='delete')items=items.filter(x=>x!==item);
+                      return {ok:true,json:async()=>({items,item,today:'2026-12-15',ai_enabled:true})};
                     };
                     window.confirm=message=>{if(message.includes('OpenAI'))aiConsentPrompts++;return true};
                 """)
@@ -943,7 +947,7 @@ class BrowserDiary(unittest.TestCase):
                 self.assertEqual(page.locator('.diary-topic-box').evaluate('e=>getComputedStyle(e).backgroundColor'),'rgb(243, 244, 246)')
                 self.assertEqual(page.locator('.diary-rich-toolbar').evaluate('e=>getComputedStyle(e).backgroundColor'),'rgb(248, 249, 250)')
                 self.assertTrue(page.locator('.diary-rich-toolbar').evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
-                page.evaluate("""()=>document.querySelector('.diary-saved-recordings').dispatchEvent(new CustomEvent('diary-recordings-changed',{detail:{day:'2026-12-15',items:[{id:'sample',reference:'Hello',created:'2026-12-15T12:00:00'}]}}))""")
+                page.evaluate("""()=>document.querySelector('.diary-saved-recordings').dispatchEvent(new CustomEvent('diary-recordings-changed',{detail:{day:'2026-12-15',entry_id:document.querySelector('.diary-saved-recordings').dataset.entryId,items:[{id:'sample',reference:'Hello',created:'2026-12-15T12:00:00'}]}}))""")
                 expect(page.get_by_text('지난 녹음 (1)',exact=True)).to_be_visible()
                 expect(page.get_by_role('button',name='저장된 녹음 목록')).to_be_enabled()
                 page.get_by_role('button',name='저장된 녹음 목록').click()
@@ -1024,6 +1028,18 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.get_by_role('searchbox',name='일기 검색 (하단)')).to_have_value('not found')
                 page.get_by_role('searchbox',name='일기 검색 (하단)').fill('happy')
                 expect(page.get_by_text('2026-12-15 - A happy moment',exact=True)).to_be_visible()
+                page.get_by_role('button',name='새 일기',exact=True).click()
+                expect(editor).to_have_text('')
+                page.get_by_role('textbox',name='Title (Topic)').fill('Evening journal')
+                editor.fill('My second journal today.')
+                expect(page.get_by_text('자동 저장됨',exact=True)).to_be_visible()
+                self.assertEqual(page.evaluate('items.length'),2)
+                self.assertEqual(page.evaluate('new Set(items.map(x=>x.entry_id)).size'),2)
+                page.get_by_role('button',name='공개 범위 · 게시',exact=True).click()
+                page.get_by_role('button',name='확인',exact=True).click()
+                expect(page.locator('.journal-row')).to_have_count(2)
+                page.get_by_text('2026-12-15 - A happy moment',exact=True).click()
+                expect(editor).to_have_text('I has another book. ')
                 page.evaluate("owner='';student=null;document.getElementById('studentReaderOpen').hidden=true")
                 expect(page.get_by_role('button',name='My Journal',exact=True)).to_be_hidden()
                 expect(editor).to_have_count(0)

@@ -6045,7 +6045,7 @@ def admin_database_restore_check():
 if os.environ.get('RENDER')=='true' and google_calendar_enabled():
     threading.Thread(target=calendar_retry_worker,name='calendar-retry',daemon=True).start()
 
-from studio_diary import register_diary, mistake_candidates
+from studio_diary import register_diary, mistake_candidates, diary_entry_key
 
 def save_mistakes(c,owner,day,candidates,keys=None):
     existing={r['key']:r for r in studio_read(c,'mistake',owner)}
@@ -6054,7 +6054,7 @@ def save_mistakes(c,owner,day,candidates,keys=None):
     for r in chosen:
         if r['key'] in existing: continue
         if len(existing)>=300: break
-        payload=dict(r,source_day=day,review_stage=0,next_review=(now().date()+timedelta(days=1)).isoformat(),mastered=False)
+        payload=dict(r,source_day=day[:10],review_stage=0,next_review=(now().date()+timedelta(days=1)).isoformat(),mastered=False)
         ident=studio_save(c,'mistake',owner,payload)
         existing[r['key']]=dict(payload,id=ident);saved+=1
     return saved
@@ -6077,7 +6077,7 @@ def learning_overview():
     with db() as c:
         tables={r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         topics=c.execute('SELECT topic FROM diary_topics WHERE day=?',(day,)).fetchone() if 'diary_topics' in tables else None
-        journals=[r['day'] for r in c.execute("SELECT day FROM private_diary WHERE owner=? AND day LIKE ? AND TRIM(original)<>''",(owner,month+'-%'))] if 'private_diary' in tables else []
+        journals=[r['day'] for r in c.execute("SELECT substr(day,1,10) AS day FROM private_diary WHERE owner=? AND day LIKE ? AND TRIM(original)<>''",(owner,month+'-%'))] if 'private_diary' in tables else []
         lessons=list(c.execute("SELECT date,duration FROM bookings WHERE student_id=? AND status IN ('paid','demo') AND date LIKE ? AND (date<? OR (date=? AND end<=?))",(owner,month+'-%',day,day,current.strftime('%H:%M'))))
         activities=list(c.execute("SELECT day,activity,COUNT(*) n FROM learning_garden WHERE owner=? AND day LIKE ? GROUP BY day,activity",(owner,month+'-%')))
         notes=studio_read(c,'note',owner)
@@ -6111,9 +6111,11 @@ def learning_mistakes():
             if request.method=='GET':
                 day=request.args.get('day','')
                 items=studio_read(c,'mistake',owner)
-                if not day: response=jsonify(items=[dict(r,next_review=mistake_review_day(r)) for r in items],limit=300,today=now().date().isoformat())
+                if not day and not request.args.get('entry_id'): response=jsonify(items=[dict(r,next_review=mistake_review_day(r)) for r in items],limit=300,today=now().date().isoformat())
                 else:
-                    row=c.execute('SELECT original,corrected,feedback FROM private_diary WHERE owner=? AND day=?',(owner,day)).fetchone()
+                    entry=diary_entry_key(day,request.args.get('entry_id'))
+                    if not entry: raise ValueError('Invalid diary entry.')
+                    row=c.execute('SELECT original,corrected,feedback FROM private_diary WHERE owner=? AND day=?',(owner,entry)).fetchone()
                     candidates=mistake_candidates(row['original'],row['corrected'],row['feedback']) if row else []
                     saved={r['key'] for r in items}
                     response=jsonify(candidates=[dict(r,saved=r['key'] in saved) for r in candidates])
@@ -6121,8 +6123,9 @@ def learning_mistakes():
                 x=body();action=x.get('action')
                 if action=='save':
                     day=studio_text(x,'day',10); keys=x.get('keys',[])
-                    if not isinstance(keys,list) or len(keys)>8 or any(not isinstance(k,str) or len(k)!=64 for k in keys): raise ValueError('Invalid selection.')
-                    row=c.execute('SELECT original,corrected,feedback FROM private_diary WHERE owner=? AND day=?',(owner,day)).fetchone()
+                    entry=diary_entry_key(day,x.get('entry_id'))
+                    if not entry or not isinstance(keys,list) or len(keys)>8 or any(not isinstance(k,str) or len(k)!=64 for k in keys): raise ValueError('Invalid selection.')
+                    row=c.execute('SELECT original,corrected,feedback FROM private_diary WHERE owner=? AND day=?',(owner,entry)).fetchone()
                     if not row: return error('Correction not found.',404)
                     candidates=mistake_candidates(row['original'],row['corrected'],row['feedback'])
                     if any(k not in {r['key'] for r in candidates} for k in keys): return error('Correction changed. Reopen it.',409)
