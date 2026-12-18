@@ -79,7 +79,7 @@ function createProfileVoiceSettings(prefix,teacherMode){
 const studentVoiceSettings=createProfileVoiceSettings('profile',false),teacherVoiceSettings=createProfileVoiceSettings('teacherProfile',true);
 function renderProfileVoice(){studentVoiceSettings.render()}
 function stopProfileVoice(){studentVoiceSettings.stop()}
-function renderTeacherProfileVoice(){teacherVoiceSettings.render()}
+function renderTeacherProfileVoice(){teacherVoiceSettings.render();if(qaIdentity()==='teacher'&&currentStudioView==='teacherProfile')void window.loadTeacherPreviewOptions?.()}
 function stopTeacherProfileVoice(){teacherVoiceSettings.stop()}
 async function requestAzureSpeech(text,voice,{age='adult',tone='natural',wordTiming=false,signal:cancelSignal}={}){
  const payload={text,voice,age,tone,consent:true};if(wordTiming)payload.word_timing=true;
@@ -106,17 +106,15 @@ function requestStudyNotice(kind,options={}){
 function azureReadingConsent(){return requestStudyNotice('listening')}
 function resetAzureReadingConsent(){StudioStudyNotices.clear('listening',studyNoticeOwner());const status=$('#profileVoiceStatus');if(status){status.dataset.noticeState='info';status.textContent='음성 전송 안내를 다시 표시합니다.';}renderStudyNoticeSettings($('#profileSpeechSettings'));}
 function renderStudyNoticeSettings(section){
- if(!section)return;let root=section.querySelector('[data-study-notice-preferences]');
+ if(!section)return;const teacher=section.id==='teacherProfileSpeechSettings';if(teacher)section=$('#teacherStudyNoticeSettings')||section;let root=section.querySelector('[data-study-notice-preferences]');
  if(!root){root=make('div','study-notice-preferences');root.dataset.studyNoticePreferences='';section.append(root)}
  const owner=studyNoticeOwner();root.hidden=!owner;root.replaceChildren();if(!owner)return;
- root.append(make('h4','','학습 팝업 설정'),make('p','tiny','최초 동의 필요 · 이 브라우저에 저장 · 체크 해제 시 다시 표시'));
+ if(!teacher)root.append(make('h4','','학습 팝업 설정'));root.append(make('p','tiny','최초 동의 필요 · 이 브라우저에 저장 · 체크 해제 시 다시 표시'));
  root.append(make('p','tiny','AI 교정은 현재 비활성화 상태입니다.'));
  const status=make('p','tiny');status.setAttribute('role','status');
  for(const [kind,policy] of Object.entries(StudioStudyNotices.policies)){
   if(kind==='speaking'&&!owner.startsWith('student:'))continue;
   const label=make('label','check study-notice-option'),check=make('input');check.type='checkbox';check.checked=StudioStudyNotices.remembered(kind,owner);label.append(check,make('span','',policy.label+' · 앞으로 표시하지 않기'));
-  const typeLabel=({read:'Reading',listen:'Listening',shadow:'Shadowing',write:'Journal'})[item.category];
-  if(typeLabel||item.repeat_daily)label.append(make('small','learning-task-meta',[typeLabel,item.repeat_daily?'매일 반복':'',item.auto_activity?'자동 완료':''].filter(Boolean).join(' · ')));
   check.onchange=async()=>{if(studyNoticeOwner()!==owner)return;if(!check.checked){StudioStudyNotices.clear(kind,owner);status.textContent='안내를 다시 표시합니다.';return}check.disabled=true;try{await requestStudyNotice(kind,{preferRemember:true,settings:true,current:()=>studyNoticeOwner()===owner&&root.isConnected});if(studyNoticeOwner()===owner){check.checked=StudioStudyNotices.remembered(kind,owner);status.textContent=check.checked?'이 브라우저에 저장했습니다.':'변경하지 않았습니다.'}}finally{check.disabled=false}};
   root.append(label);
  }
@@ -530,7 +528,7 @@ $('#learningTaskForm').onsubmit=async e=>{
 };
 async function refreshLearningOverview(){
  clearLearningOverview();const seq=learningOverviewSequence,identity=qaIdentity();
- if(!canUseVocabulary()||local||window.studioStudentPreview)return;
+ if(!canUseVocabulary()||local||(window.studioStudentPreview&&!window.studioSelectedStudentPreview))return;
  const current=()=>seq===learningOverviewSequence&&identity===qaIdentity()&&currentStudioView==='myLessons';
  const status=$('#learningOverviewStatus');status.textContent='학습 현황 불러오는 중…';
  try{const d=await api('learning/overview');if(!current())return;
@@ -547,7 +545,7 @@ async function refreshLearningOverview(){
 
   if(!list.children.length)list.append(make('p','tiny','오늘 표시할 학습 항목이 아직 없어요.'));
   $('#myProgressMonth').textContent=d.month;
-  for(const [title,value] of [['학습일',d.progress.days+'일'],['완료 수업',d.progress.lessons+'회'],['일기',d.progress.journals+'편']]){const row=make('div','monthly-progress-metric');row.append(make('span','',title),make('strong','',value));progress.append(row)}
+  for(const [title,value] of [['학습일',d.progress.days+'일'],['완료 수업',d.progress.lessons+'회'],['일기',d.progress.journals==null?'비공개':d.progress.journals+'편']]){const row=make('div','monthly-progress-metric');row.append(make('span','',title),make('strong','',value));progress.append(row)}
   $('#todayLearning').hidden=false;$('#myProgressOverview').hidden=false;status.textContent='';
  }catch(e){if(current())status.textContent=e.message}
 }

@@ -235,7 +235,7 @@ async function openTeacherStudentPicker(target){
 function syncTeacherWorkspaceNav(){
  const main=$('#studioMain');
  let nav=$('#teacherWorkspaceSideNav');
- const views=['teacher','extras','adminAllNotesPage','adminMaterialsPage','teacherMessagesPage','teacherProfile'];
+ const views=['teacher','extras','adminAllNotesPage','adminMaterialsPage','teacherMessagesPage','teacherProfile','accountingPage'];
  const enabled=!!admin&&!student&&views.includes(currentStudioView)&&!config.review;
  document.body.classList.toggle('teacher-compact-workspace',enabled);
  if(!enabled){if(nav)nav.hidden=true;if(!admin){for(const id of ['teacherStudentPicker','teacherMaterialLibraryDialog','lessonStudentPreview']){const d=$('#'+id);if(d?.open)d.close();}}return}
@@ -245,7 +245,7 @@ function syncTeacherWorkspaceNav(){
   for(const [key,label,icon,action] of [
    ['teacher','수업예약','calendar',()=>view('teacher')],['extras','수강생','user',()=>view('extras')],['adminAllNotesPage','Lesson Notes','note',()=>openTeacherStudentPicker('notes')],
    ['adminMaterialsPage','Lesson Materials','folder',()=>openTeacherMaterialLibrary()],['teacherReaderPage','Reader','book',()=>view('teacherReaderPage')],
-   ['teacherMessagesPage','메시지','message',()=>$('#teacherMessagesNav').click()],['sevenBeatitudes','커뮤니티','community',()=>view('sevenBeatitudes')],['teacherProfile','설정','tools',()=>view('teacherProfile')]
+   ['teacherMessagesPage','메시지','message',()=>$('#teacherMessagesNav').click()],['accountingPage','Accounting','wallet',()=>view('accountingPage')],['sevenBeatitudes','커뮤니티','community',()=>view('sevenBeatitudes')],['teacherProfile','설정','tools',()=>view('teacherProfile')]
   ]){const b=button(label,'secondary',action);b.dataset.navView=key;b.dataset.actionIcon=icon;content.append(b)}
   disclosure.append(content);nav.append(disclosure);main.parentNode.insertBefore(nav,main);
   const header=document.querySelector('body > header');if(header&&typeof ResizeObserver==='function'){const update=()=>document.body.style.setProperty('--teacher-nav-top',Math.ceil(header.getBoundingClientRect().height+12)+'px');new ResizeObserver(update).observe(header);update();}

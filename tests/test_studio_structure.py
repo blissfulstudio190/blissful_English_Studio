@@ -538,7 +538,7 @@ class StudioStructure(unittest.TestCase):
         for target in ('sevenBeatitudes', 'dailyBeatitudes', 'reviews'):
             self.assertEqual(page.count('data-admin-community="' + target + '"'), 3)
         self.assertIn("if(admin&&!student&&!config.review)view(b.dataset.adminCommunity)", page)
-        self.assertIn('id="teacherIdentityCard"><summary data-action-icon="user">Profile</summary>', page)
+        self.assertIn('id="teacherIdentityCard"><summary data-action-icon="user">프로필</summary>', page)
         self.assertIn('id="teacherCalendarSyncCard"><summary data-action-icon="calendar">Google Calendar</summary>', page)
         self.assertIn('id="orderTotal"', page)
         self.assertNotIn('id="orderPrice"', page)

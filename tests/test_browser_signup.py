@@ -579,6 +579,43 @@ class BrowserSignup(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_teacher_workspace_width_alignment_and_message_layout(self):
+        import re
+        from studio_page import load_studio_page
+        root = Path(__file__).resolve().parents[1]
+        styles = ''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>', load_studio_page()))
+        pages = ('student-management','teacher-accounting','teacher-profile','teacher-messages',
+                 'teacher-lesson-notes','teacher-materials')
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                page = browser.new_page(viewport={'width':1920,'height':1000})
+                for width in (1920,1366,390):
+                    page.set_viewport_size({'width':width,'height':900})
+                    widths = []
+                    for name in pages:
+                        markup = (root/'frontend/pages'/f'{name}.html').read_text()
+                        markup = markup.replace('class="hidden"', 'class=""', 1)
+                        # The messages fragment has its class after the id.
+                        page.set_content(styles+'<body class="teacher-workspace"><main class="wrap">'+markup+'</main></body>')
+                        section = page.locator('main.wrap>section').first
+                        box = section.bounding_box()
+                        self.assertIsNotNone(box,name)
+                        widths.append(box['width'])
+                        self.assertLessEqual(box['width'],1201,name)
+                        self.assertGreaterEqual(box['x'],0,name)
+                        self.assertLessEqual(box['x']+box['width'],width+1,name)
+                        if name == 'teacher-profile':
+                            heading = section.locator('h1')
+                            self.assertGreaterEqual(float(heading.evaluate('(el)=>parseFloat(getComputedStyle(el).fontSize)')),25)
+                            self.assertLessEqual(page.locator('#teacherProfileSpeechVoice').bounding_box()['width'],361)
+                        if name == 'teacher-messages' and width > 760:
+                            self.assertGreaterEqual(page.locator('.teacher-split').bounding_box()['height'],520)
+                            self.assertLessEqual(page.locator('.teacher-list-pane').bounding_box()['width'],301)
+                    self.assertLessEqual(max(widths)-min(widths),2)
+            finally:
+                browser.close()
+
     def test_sitewide_page_title_typography(self):
         import re
         from studio_page import load_studio_page
