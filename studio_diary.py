@@ -9,6 +9,7 @@ from urllib.error import HTTPError
 
 from flask import jsonify, request, Response
 from studio_journal_music import register_music_catalog
+from studio_open_music import register_open_music, valid_open_clip
 from studio_diary_design import public_card, valid_design, store_design
 from studio_diary_entries import journal_entries
 from studio_diary_sharing import set_visibility, unpublish
@@ -105,7 +106,7 @@ def publication_media_error(c, owner, day, visibility, card, clip):
         return None
     if card is not None and (visibility != 'public' or card != public_card(card)):
         return 400, '공개할 카드 디자인을 확인해 주세요.'
-    if clip is not None and (visibility != 'public' or not valid_music(clip)):
+    if clip is not None and (visibility != 'public' or not valid_music(clip) or not valid_open_clip(c, clip)):
         return 400, '공개할 음악을 확인해 주세요.'
     stored = c.execute("""SELECT layout,font,ratio,photo,alignment AS align,zoom,
         crop_x AS x,crop_y AS y,track,clip_start,clip_length FROM diary_designs
@@ -115,6 +116,20 @@ def publication_media_error(c, owner, day, visibility, card, clip):
     if clip is not None and (not stored or clip != music_clip(stored['track'], stored['clip_start'], stored['clip_length'])):
         return 409, '음악이 변경되었습니다. 다시 열어 확인해 주세요.'
     return None
+
+
+def draft_text_fields(data, old_title):
+    """Validate editable content independently of persistence and sharing."""
+    title = data.get('title', old_title)
+    if not isinstance(title, str) or len(title)>200 or '\n' in title or '\r' in title:
+        raise ValueError('제목은 한 줄, 200자 이내로 작성해 주세요.')
+    original = data.get('original')
+    if not isinstance(original, str) or not original.strip() or len(original)>DIARY_MAX_CHARS:
+        raise ValueError(f'일기를 1–{DIARY_MAX_CHARS:,}자로 작성해 주세요.')
+    rich = clean_diary_rich(data['rich']) if 'rich' in data else None
+    if 'free_topic' in data and type(data['free_topic']) is not bool:
+        raise ValueError('주제 선택을 확인해 주세요.')
+    return title.strip(), original, rich
 
 
 def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teacher_display_name=lambda c: 'Blissful', save_important_mistakes=lambda c,owner,day,original,corrected,feedback: None):
@@ -127,6 +142,7 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
         return r, status
 
     register_music_catalog(app, diary_owner, reply)
+    register_open_music(app, db, diary_owner, reply)
 
     def ai_enabled():
         return bool(os.environ.get('DIARY_AI_APPROVED') == '1'
@@ -228,19 +244,10 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
         except ValueError as exc: return reply(400,error=str(exc))
         old_title_row=c.execute('SELECT title FROM diary_titles WHERE owner=? AND day=?',(owner,day)).fetchone()
         old_title=old_title_row['title'] if old_title_row else ''
-        title=data.get('title',old_title)
-        if not isinstance(title,str) or len(title)>200 or '\n' in title or '\r' in title:
-            return reply(400,error='제목은 한 줄, 200자 이내로 작성해 주세요.')
-        title=title.strip()
-        original = data.get('original')
-        if not isinstance(original, str) or not original.strip() or len(original)>DIARY_MAX_CHARS:
-            return reply(400, error=f'일기를 1–{DIARY_MAX_CHARS:,}자로 작성해 주세요.')
         try:
-            rich=clean_diary_rich(data['rich']) if 'rich' in data else None
+            title, original, rich = draft_text_fields(data, old_title)
         except ValueError as exc:
-            return reply(400,error=str(exc))
-        if 'free_topic' in data and type(data['free_topic']) is not bool:
-            return reply(400, error='주제 선택을 확인해 주세요.')
+            return reply(400, error=str(exc))
         return write_draft(c, owner, day, original, rich, picture, position, title, old_title, data)
 
 
@@ -403,7 +410,7 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
             return reply(display_name=diary_display_names(c,teacher_display_name,TEACHER_DIARY_OWNER).get(owner, 'Student'))
         if action == 'publish':
             return publish_diary(c, owner, day, data)
-        if 'design' in data and not valid_design(data['design']):
+        if 'design' in data and (not valid_design(data['design']) or not valid_open_clip(c, data['design'])):
             return reply(400, error='카드 디자인을 확인해 주세요.')
         if action == 'design':
             if 'design' not in data:

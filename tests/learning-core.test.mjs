@@ -1,5 +1,6 @@
 // Contract tests against the actual classic-script speech engine; no browser or paid API.
 import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import vm from 'node:vm';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -51,7 +52,7 @@ test('pause, resume and stale callbacks preserve playback state', () => {
 
 // Read the actual shared source helper in isolation, with no DOM or speech provider.
 const studySource = readFileSync(new URL('../frontend/js/study-source.js', import.meta.url), 'utf8');
-const study = vm.runInNewContext(source+'\n'+studySource+'\n;({documentShadowRanges,visiblePartOffset,englishChunks,studyWordAt,pdfSelectionBands,pdfReaderSpeechPlan,pdfNotePlacement,studyClearReadingBand,studyReadingScrollDelta})', {setInterval,clearInterval});
+const study = vm.runInNewContext(source+'\n'+studySource+'\n;({documentShadowRanges,visiblePartOffset,englishChunks,studyWordAt,mappedSpeechHighlighter,pdfSelectionBands,pdfReaderSpeechPlan,pdfNotePlacement,studyClearReadingBand,studyReadingScrollDelta})', {setInterval,clearInterval});
 test('document shadowing preserves repeated sentences and their original offsets', () => {
   const text = '😀 First sentence.  First sentence.\n한글 안내\nSecond sentence.';
   const parts = Array.from(study.documentShadowRanges(text),p=>[p.text,p.start]);
@@ -225,6 +226,40 @@ test('return to a clipped PDF highlight and resume only when the current word is
  assert.equal(follow.following,true);assert.deepEqual(states,[false,true]);
 });
 
+test('landscape PDF follows and returns via the page when the inner pane has no vertical scroll range',()=>{
+ const body={},viewport={width:844,height:360},box=(top,left,width,height)=>({top,left,width,height,right:left+width,bottom:top+height});
+ const root={nodeType:1,isConnected:true,scrollTop:0,scrollLeft:0,scrollHeight:2600,clientHeight:360,scrollWidth:844,clientWidth:844};
+ const pane={nodeType:1,isConnected:true,parentElement:body,scrollTop:0,scrollLeft:0,scrollHeight:2200,clientHeight:2200,scrollWidth:1000,clientWidth:800,clientTop:0,clientLeft:0,overflow:'auto',
+  getBoundingClientRect:()=>box(110-root.scrollTop,22,800,2200)};
+ const overlay={nodeType:1,isConnected:true,parentElement:pane,overflow:'hidden'};
+ let wordTop=1000;const word={nodeType:1,isConnected:true,parentElement:overlay,getBoundingClientRect:()=>box(wordTop-root.scrollTop,900-pane.scrollLeft,48,18)};
+ const dock={contains:()=>false,getClientRects:()=>[{}],getBoundingClientRect:()=>box(0,0,844,54),position:'sticky'};
+ let now=0,timer=null;
+ const api=vm.runInNewContext(studySource+'\n;({studyFollowPane,studyReadingTargetVisible,studyScrollTarget,createStudyReadingFollow})',{
+  window:{visualViewport:{offsetTop:0,offsetLeft:0,...viewport}},innerHeight:360,innerWidth:844,
+  document:{body,documentElement:root,scrollingElement:root,querySelectorAll:()=>[dock]},
+  getComputedStyle:node=>({overflowY:node.overflow||'visible',overflowX:node.overflow||'visible',position:node.position||'static'}),
+  Date:{now:()=>now},setTimeout:fn=>{timer=fn;return 1},clearTimeout:()=>{timer=null}
+ });
+ assert.equal(api.studyFollowPane(pane),root);
+ assert.equal(api.studyFollowPane(pane,'X'),pane);
+ assert.equal(api.studyScrollTarget(word,pane),true);
+ assert.equal(pane.scrollTop,0);
+ assert.ok(root.scrollTop>500);
+ assert.ok(pane.scrollLeft>0);
+ assert.equal(api.studyReadingTargetVisible(word,pane),true);
+ const returned=root.scrollTop,follow=api.createStudyReadingFollow({target:()=>word,pane:()=>pane,enabled:()=>true});
+ follow.detach();root.scrollTop=0;follow.scrolled();now=200;timer();
+ assert.equal(follow.following,false);
+ assert.equal(api.studyScrollTarget(word,pane,{force:true}),true);
+ assert.equal(api.studyReadingTargetVisible(word,pane),true);
+ root.scrollTop=0;follow.scrolled();root.scrollTop=returned;follow.scrolled();now=400;timer();
+ assert.equal(follow.following,true);
+ wordTop=1700;
+ assert.equal(api.studyScrollTarget(word,pane),true);
+ assert.equal(api.studyReadingTargetVisible(word,pane),true);
+});
+
 test('shared action icons preserve labels and skip existing and authored controls', () => {
   const source = readFileSync(new URL('../frontend/js/workspace-ui.js', import.meta.url), 'utf8');
   const script = source.slice(source.indexOf('// Shared text + icon action vocabulary.'));
@@ -301,6 +336,86 @@ test('shared action icons preserve labels and skip existing and authored control
   assert.equal(added.dataset.actionIcon,'mistakes');
   assert.deepEqual(Array.from(observedOptions.attributeFilter),['data-study-icon','data-speech-action','data-icon','contenteditable']);
   assert.ok(!observedOptions.attributeFilter.includes('data-action-icon'));
+});
+
+test('inline PDF playback highlights and scrolls original word geometry, including repeated words',()=>{
+ const words=['one','two','one'].map(textContent=>{
+  const classes=new Set();
+  return {textContent,classes,classList:{add:k=>classes.add(k),remove:k=>classes.delete(k)}};
+ });
+ const scrolled=[];
+ const highlight=study.mappedSpeechHighlighter(words,word=>scrolled.push(word));
+ highlight.show(0);
+ assert.ok(words[0].classes.has('speech-original-active'));
+ highlight.show(8);
+ assert.ok(!words[0].classes.has('speech-original-active'));
+ assert.ok(words[2].classes.has('speech-original-active'));
+ assert.deepEqual(scrolled,[words[0],words[2]]);
+ highlight.clear();
+ assert.equal(words[2].classes.size,0);
+});
+
+test('music clip pointer keeps the grab position and clamps start at both track ends',()=>{
+ const code=readFileSync(new URL('../frontend/js/journal-audio.js',import.meta.url),'utf8')+'\n'+readFileSync(new URL('../frontend/js/journal-music.js',import.meta.url),'utf8');
+ const {journalClipStart,journalClipPointerStart}=vm.runInNewContext(code+'\n;({journalClipStart,journalClipPointerStart})');
+ assert.equal(journalClipPointerStart(45,10,0.5,2.5),20);
+ assert.equal(journalClipPointerStart(45,10,0,5),0);
+ assert.equal(journalClipPointerStart(45,10,1,5),35);
+ assert.equal(journalClipStart(15,15,10),0);
+});
+
+test('shared audio utilities use real RMS and keep sound preferences scoped',()=>{
+ const code=readFileSync(new URL('../frontend/js/journal-audio.js',import.meta.url),'utf8');
+ const data=new Map();
+ const {journalWaveRms,journalSoundPreferences}=vm.runInNewContext(code+'\n;({journalWaveRms,journalSoundPreferences})',{localStorage:{getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v)}});
+ assert.equal(journalWaveRms([0,0,1,1],2),'0f');
+ assert.equal(journalWaveRms([0,0],2),'00');
+ let owner='alice';const prefs=journalSoundPreferences(()=>owner);
+ prefs.set('volume',70);assert.equal(prefs.get('volume',40),70);
+ owner='bob';assert.equal(prefs.get('volume',40),40);
+});
+
+test('journal audio fades reach the intended volume and cancel stale transitions',()=>{
+ const code=readFileSync(new URL('../frontend/js/journal-audio.js',import.meta.url),'utf8');
+ const frames=new Map();let n=0,now=0;
+ const {journalAudioFade}=vm.runInNewContext(code+'\n;({journalAudioFade})',{
+  requestAnimationFrame:fn=>{frames.set(++n,fn);return n},
+  cancelAnimationFrame:id=>frames.delete(id),performance:{now:()=>now}
+ });
+ const audio={volume:0};const fade=journalAudioFade(audio);
+ const advance=ms=>{now+=ms;const pending=[...frames];frames.clear();for(const [,fn] of pending)fn(now)};
+ fade.to(0.8);advance(150);assert.equal(audio.volume,0.4);advance(150);assert.equal(audio.volume,0.8);
+ let stale=false;fade.to(0,()=>stale=true);advance(100);fade.to(0.5);advance(300);
+ assert.equal(audio.volume,0.5);assert.equal(stale,false);
+});
+
+// Snapshots captured before separating the pure renderer. Ignore tiny engine-specific
+// floating-point differences, but preserve the SVG structure, colours and geometry.
+test('shared garden art preserves all growth stages and seeded artwork', () => {
+  const source = readFileSync(new URL('../frontend/js/garden-art.js', import.meta.url), 'utf8');
+  const art = vm.runInNewContext(source + '\n;StudioGardenArt');
+  assert.ok(Object.isFrozen(art));
+  const samples = [
+    [0,0,"student:fixture",0,"6ab949ce866010b85615e5b0f0e95168c3ef51f095db384ce0e85050349a46a5"],
+    [0,1,"student:fixture",0,"b7ae55159de9cbb06d39ae740737ae405bc865abef8028e16a152cf85d2f35e3"],
+    [7,0,"student:fixture",1,"76db236cdf6f81b7215bee2f26b94fa8d7518727f0caaeb87ff5ee3f9f40ff99"],
+    [20,0,"student:fixture",2,"575ed5695ae32bd4a1166346610c10e35be1402482b9eb288a45b8936bc6d241"],
+    [35,0,"student:fixture",3,"e03511a2fbfbdc0294cec0a68e6a894b9652e61d58d81cd58837e57a69996635"],
+    [50,0,"student:fixture",3,"a25fbd9e872c67df9e13e299dccfca7e6493512f2426189b6fc1200875bbf5c9"],
+    [59,0,"student:fixture",3,"9d349e3123a026d2b410bfca800cd400bf2c132851c6c2157737552e29ccdcf8"],
+    [65,0,"student:fixture",4,"d4b7c0b1522c424c5ce207d87a7b1b3f25c59dc895b357dc956ec08eeaf827cd"],
+    [85,0,"teacher",4,"298700b810063fcc4166a5db4610deff390e9e0a3c932517160cbba62a2ecd02"],
+    [99,0,"한글",4,"95fa6be092c01116147574b9d18b0466cd23b2c11e16dd75645fb25c6b00d21f"],
+  ];
+  for(const [points,master,seed,stage,expected] of samples){
+    const state = art.growth('A1',points,master);
+    assert.equal(state.stage,stage);
+    assert.equal(state.n,points);
+    assert.equal(state.master,master > 0 && stage === 0);
+    const svg = art.plant(stage,points,state.master,seed);
+    const normalized = svg.replace(/-?\d+\.\d{9,}(?:e[+-]?\d+)?/g,v=>Number(v).toFixed(8));
+    assert.equal(createHash('sha256').update(normalized).digest('hex'),expected);
+  }
 });
 
 test('calendar status severity uses counts, not an error word in a normal status', async () => {

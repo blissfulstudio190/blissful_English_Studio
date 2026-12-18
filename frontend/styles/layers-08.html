@@ -124,8 +124,8 @@ body:has(#account:not(.hidden)) footer #footerContact:empty{display:none}
 }
 @media(max-width:1000px){
  body:has(#account:not(.hidden)) main.wrap{padding-bottom:3px!important}
- #account .welcome-layout>.home-calendar{padding:10px!important}
- #account #guestAccessCard{padding:10px!important}
+ #account .welcome-layout>.home-calendar,
+#account #guestAccessCard{padding:10px!important}
  #account #guestIntro .trial-offer{margin:5px 0}
 }
 @media(max-width:780px){
@@ -414,7 +414,7 @@ html:has(#profile:not(.hidden)),html:has(#myLessons:not(.hidden)){scrollbar-gutt
 #extras[data-student-management]:not([data-student-management="other"]) #adminScheduleBelow,
 #extras[data-student-management]:not([data-student-management="other"]) #extraContent,
 #extras[data-student-management="manual"] #adminStudentDetails,
-#extras[data-student-management="other"] #adminStudentDetails{display:none!important}
+#extras[data-student-management="other"] #adminStudentDetails,
 #extras[data-student-management] .student-compact-order-detail[hidden],
 #extras[data-student-management] .student-compact-pager[hidden],
 #extras[data-student-management] .admin-details-grid [hidden]{display:none!important}

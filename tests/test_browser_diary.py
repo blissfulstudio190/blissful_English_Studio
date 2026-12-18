@@ -1118,7 +1118,7 @@ class BrowserDiary(unittest.TestCase):
         from studio_page import load_studio_page
         styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',load_studio_page()))
         code=(ROOT/'frontend/js/learning-tools.js').read_text()
-        viewer=code[code.index('async function renderPdfStudy('):code.index('async function openContact(')]
+        viewer=(ROOT/'frontend/js/material-pdf-view.js').read_text()
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:
@@ -1318,7 +1318,7 @@ class BrowserDiary(unittest.TestCase):
             try:
                 page=browser.new_page(viewport={'width':390,'height':700})
                 page.set_content('<style>article{height:700px}</style><main></main>')
-                page.add_script_tag(content=(ROOT/'frontend/js/journal-music.js').read_text())
+                page.add_script_tag(content=(ROOT/'frontend/js/journal-audio.js').read_text()+'\n'+(ROOT/'frontend/js/journal-music.js').read_text())
                 page.evaluate("""()=>{
                   const feed=document.querySelector('main');
                   const b=(text,fn)=>{const el=document.createElement('button');el.onclick=fn;return el};
@@ -1331,7 +1331,10 @@ class BrowserDiary(unittest.TestCase):
                     removeAttribute(){}
                   };
                   window.state=()=>players.map(a=>[a.dataset.track,a.currentTime,a.paused]);
-                  window.player=journalFeedMusic(feed,b,()=>true);
+                  window.soundPrefs={enabled:false,volume:40};
+                  window.player=journalFeedMusic(feed,b,()=>true,{
+                    get:(key,fallback)=>soundPrefs[key]??fallback,set:(key,value)=>{soundPrefs[key]=value}
+                  });
                   for(const clip of [{track:'rain',start:3,length:5},null,{track:'spring',start:9,length:10}]){
                     const card=document.createElement('article');feed.append(card);player.add(card,card,clip);
                   }
@@ -1366,6 +1369,34 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('iframe')).to_be_visible()
                 page.evaluate('player.clear()')
                 expect(page.locator('iframe')).to_have_count(0)
+                # Open Music uses a verified media URL and the same shared player.
+                page.evaluate("""()=>{
+                    const song=document.querySelector('article');
+                    song.style.height='700px';
+                    const track='open:12345678-1234-4321-8765-123456789abc';
+                    rememberOpenSongs([{track,title:'Licensed jazz',artist:'Artist',verified:true,
+                      media:'https://upload.wikimedia.org/wikipedia/commons/a/aa/Song.ogg',
+                      source:'https://commons.wikimedia.org/wiki/File:Song.ogg',
+                      license:'https://creativecommons.org/licenses/by/4.0/',seconds:45}]);
+                    player.add(song,song,{track,start:12,length:10});
+                    document.body.prepend(player.toggle);
+                    scrollTo(0,0);
+                }""")
+                page.get_by_role('button',name='음악 켜기',exact=True).click()
+                page.wait_for_function("state()[0][0]?.startsWith('open:')&&!state()[0][2]")
+                self.assertEqual(page.evaluate('state()[0][1]'),12)
+                expect(page.locator('.music-credit').last).to_contain_text('CC BY 4.0')
+                page.evaluate("document.dispatchEvent(new Event('studio:study-playback'))")
+                self.assertTrue(page.evaluate('state()[0][2]'))
+                expect(page.get_by_role('button',name='음악 켜기',exact=True)).to_be_visible()
+                # An interruption silences playback without deleting the user's preference.
+                page.evaluate("player.volume.value=75;player.volume.onchange();player.restore()")
+                page.wait_for_function("!state()[0][2]")
+                self.assertEqual(page.evaluate('soundPrefs.volume'),75)
+                page.get_by_role('button',name='음악 끄기',exact=True).click()
+                page.evaluate('player.restore()')
+                self.assertTrue(page.evaluate('state()[0][2]'))
+                self.assertFalse(page.evaluate('soundPrefs.enabled'))
             finally:
                 browser.close()
 
@@ -1390,7 +1421,7 @@ class BrowserDiary(unittest.TestCase):
                     transport=(ROOT/'frontend/js/booking-and-account.js').read_text()
                     page.add_script_tag(content=transport[transport.index('async function studioJsonRequest('):transport.index('function button(')])
                     page.add_script_tag(content=(ROOT/'frontend/js/study-notices.js').read_text())
-                    page.add_script_tag(content=(ROOT/'frontend/js/journal-music.js').read_text())
+                    page.add_script_tag(content=(ROOT/'frontend/js/journal-audio.js').read_text()+'\n'+(ROOT/'frontend/js/journal-music.js').read_text())
                     page.add_script_tag(content=study_layout_helpers())
                     page.add_script_tag(content=(ROOT/'frontend/js/student-diary.js').read_text())
                     nav=page.locator('#sevenBeatitudes .blessing-community-navigation')
@@ -1642,7 +1673,7 @@ class BrowserDiary(unittest.TestCase):
                 page=browser.new_page(viewport={'width':320,'height':700})
                 page.set_content(styles+'<main class="wrap"><section id="studentJournalPage"></section></main>')
                 page.add_script_tag(content=(ROOT/'frontend/js/journal-tools.js').read_text())
-                page.add_script_tag(content=(ROOT/'frontend/js/journal-music.js').read_text())
+                page.add_script_tag(content=(ROOT/'frontend/js/journal-audio.js').read_text()+'\n'+(ROOT/'frontend/js/journal-music.js').read_text())
                 page.add_script_tag(content=(ROOT/'frontend/js/journal-card.js').read_text())
                 page.evaluate("""() => {
                   const node=(tag,text='',cls='')=>{const el=document.createElement(tag);el.textContent=text;el.className=cls;return el};
@@ -1726,6 +1757,7 @@ class BrowserDiary(unittest.TestCase):
                     window.fetch=async(url,opts={})=>{
                       const d=opts.body?JSON.parse(opts.body):null;
                       requests.push(d);
+                      if(url.includes('/api/diary/open-music')){const item={track:'open:12345678-1234-4321-8765-123456789abc',title:'Licensed Jazz',artist:'Artist',seconds:45,license:'https://creativecommons.org/licenses/by/4.0/',source:'https://commons.wikimedia.org/wiki/File:Song.ogg'};return {ok:true,json:async()=>url.endsWith('/verify')?{item:{...item,verified:true,media:'https://upload.wikimedia.org/wikipedia/commons/a/aa/Song.ogg'}}:{items:[item]}}};
                       if(url.includes('/api/diary/music?')){musicQueries.push(url);return {ok:true,json:async()=>({items:url.includes('Vivaldi')?[]:[{title:'Pop Test',artist:'Demo',track:'apple:12345678'}]})}};
                       if(url.includes('/api/student/diary/recordings'))return {ok:true,json:async()=>({items:[]})};
                       if(url.includes('/api/student/diary/topic'))return {ok:true,json:async()=>({topic:{day:'2026-12-15',source:'teacher',topic:'What made you smile today?',hint:'오늘 미소 지은 일',example:'I met a friend today.'}})};
@@ -1750,7 +1782,7 @@ class BrowserDiary(unittest.TestCase):
                 page.add_script_tag(content=transport[transport.index('async function studioJsonRequest('):transport.index('function button(')])
                 page.add_script_tag(content=(ROOT/'frontend/js/study-notices.js').read_text())
                 page.add_script_tag(content=(ROOT/'frontend/js/journal-tools.js').read_text())
-                page.add_script_tag(content=(ROOT/'frontend/js/journal-music.js').read_text())
+                page.add_script_tag(content=(ROOT/'frontend/js/journal-audio.js').read_text()+'\n'+(ROOT/'frontend/js/journal-music.js').read_text())
                 page.add_script_tag(content=(ROOT/'frontend/js/journal-card.js').read_text())
                 page.add_script_tag(content=study_layout_helpers())
                 page.add_script_tag(content=(ROOT/'frontend/js/student-diary.js').read_text())
@@ -1912,9 +1944,26 @@ class BrowserDiary(unittest.TestCase):
                 sheet.get_by_role('button',name='5초',exact=True).click()
                 sheet.get_by_label('음악 시작 지점').press('ArrowRight')
                 expect(sheet.locator('output')).to_have_text(['0:01 – 0:06','40%'])
+                # Drag inside the selection instead of jumping to a native range thumb.
+                waveform=sheet.locator('.music-wave').bounding_box()
+                start=waveform['x']+waveform['width']*3/15
+                middle=waveform['y']+waveform['height']/2
+                page.mouse.move(start,middle)
+                page.mouse.down()
+                page.mouse.move(start+waveform['width']*3/15,middle,steps=5)
+                page.mouse.up()
+                expect(sheet.get_by_label('음악 시작 지점')).to_have_value('4')
+                expect(sheet.locator('output').first).to_have_text('0:04 – 0:09')
                 sheet.get_by_role('button',name='완료').click()
                 page.get_by_role('button',name='음악 변경').click()
                 sheet.get_by_role('button',name='Moonlight 선택').click()
+                sheet.get_by_role('button',name='취소').click()
+                page.get_by_role('button',name='음악 변경').click()
+                sheet.get_by_role('button',name='Open Music',exact=True).click()
+                sheet.get_by_role('searchbox').fill('jazz')
+                sheet.get_by_role('button',name='Licensed Jazz 선택').click()
+                expect(sheet.locator('.music-credit')).to_contain_text('CC BY 4.0')
+                expect(sheet.get_by_label('음악 시작 지점')).to_be_visible()
                 sheet.get_by_role('button',name='취소').click()
                 expect(page.locator('.journal-music > .music-row')).to_contain_text('Morning Light')
                 expect(page.locator('.journal-music audio')).to_have_js_property('paused',True)
@@ -1951,7 +2000,7 @@ class BrowserDiary(unittest.TestCase):
                 page.get_by_role('button',name='사진 삭제',exact=True).click()
                 expect(page.locator('.journal-photo')).to_be_hidden()
                 expect(editor).to_have_text('My second journal today.')
-                self.assertEqual(page.evaluate('[items[0].design.start,items[0].design.length]'),[1,5])
+                self.assertEqual(page.evaluate('[items[0].design.start,items[0].design.length]'),[4,5])
                 page.get_by_role('button',name='공개 범위 · 게시',exact=True).click()
                 page.get_by_role('button',name='전체 공개',exact=True).click()
                 consent=page.get_by_label('음악도 함께 공개 · Morning Light')

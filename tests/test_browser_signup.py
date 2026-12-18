@@ -870,6 +870,7 @@ class BrowserSignup(unittest.TestCase):
         import pypdfium2 as pdfium
         from studio_page import ROOT
         source=(ROOT/'frontend/js/booking-and-account.js').read_text(encoding='utf-8')
+        source=source.replace('// Receipt presentation and export live in booking-receipts.js.',(ROOT/'frontend/js/booking-receipts.js').read_text(encoding='utf-8'))
         receipt='function receiptOrderDate('+source.split('function receiptOrderDate(',1)[1].split('function requestTestCashReceipt(',1)[0]
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])

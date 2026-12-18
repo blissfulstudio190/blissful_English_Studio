@@ -84,22 +84,11 @@ def snapshot(c, start, end, current, *, student_owner=None, compare_month=None):
     cash = operating_cash(expenses, sales, settlements, manual_refunds)
     refund += cash['refund']
     manual, cost, fees = cash['manual_sales'], cash['expenses'], cash['fees']
-    expense_categories = {}
-    for row in expenses:
-        category = row['category']
-        expense_categories[category] = expense_categories.get(category, 0) + row['amount']
+    expense_categories = expense_totals(expenses)
     monthly,flow = monthly_cash_flow(payments,active)
     templates=[dict(r) for r in c.execute("SELECT id,day,category,description,amount,vat,method FROM accounting_entries WHERE kind='expense' AND recurring=1 AND voided IS NULL ORDER BY day DESC")]
-    # A management view only: cash surplus and delivered lesson value have different bases.
-    teaching_value=earned-noshow
-    outflows=cost+fees
-    performance=dict(paying_students=len(buyers),
-        average_pass_receipts_per_buyer=won(Decimal(gross)/len(buyers)) if buyers else None,
-        delivered_value_per_hour=won(Decimal(teaching_value)*60/minutes) if minutes else None,
-        delivered_less_recorded_cost_per_hour=won(Decimal(teaching_value-outflows)*60/minutes) if minutes else None,
-        cash_surplus_ratio=round((gross-refund+manual-outflows)/(gross-refund+manual)*100,1) if gross-refund+manual>0 else None,
-        outstanding_minutes=round(float(outstanding_minutes),2),
-        expiring_minutes=round(float(expiring_minutes),2),expiring_value=won(expiring_value))
+    performance = management_performance(gross,refund,manual,cost,fees,buyers,earned,noshow,minutes,
+                                         outstanding_minutes,expiring_minutes,expiring_value)
     attention = review_flags(pass_rows, expenses, payments, pending)
     totals = dict(real_test_receipts=real_test_receipts, real_test_refunds=real_test_refunds,
                   gross=gross, refund=refund, legacy_gross=legacy_gross, legacy_refund=legacy_refund,
@@ -119,6 +108,27 @@ def snapshot(c, start, end, current, *, student_owner=None, compare_month=None):
         report['comparison'] = comparison
     return report
 
+
+def expense_totals(expenses):
+    totals = {}
+    for row in expenses:
+        category = row['category']
+        totals[category] = totals.get(category, 0) + row['amount']
+    return totals
+
+
+def management_performance(gross, refund, manual, cost, fees, buyers, earned, noshow, minutes,
+                           outstanding_minutes, expiring_minutes, expiring_value):
+    # A management view only: cash surplus and delivered lesson value have different bases.
+    teaching_value=earned-noshow
+    outflows=cost+fees
+    return dict(paying_students=len(buyers),
+        average_pass_receipts_per_buyer=won(Decimal(gross)/len(buyers)) if buyers else None,
+        delivered_value_per_hour=won(Decimal(teaching_value)*60/minutes) if minutes else None,
+        delivered_less_recorded_cost_per_hour=won(Decimal(teaching_value-outflows)*60/minutes) if minutes else None,
+        cash_surplus_ratio=round((gross-refund+manual-outflows)/(gross-refund+manual)*100,1) if gross-refund+manual>0 else None,
+        outstanding_minutes=round(float(outstanding_minutes),2),
+        expiring_minutes=round(float(expiring_minutes),2),expiring_value=won(expiring_value))
 
 def review_flags(pass_rows, expenses, payments, pending):
     return dict(pass_adjustments=sum(1 for p in pass_rows if abs(p['gap'])>1 and not p['expired']),

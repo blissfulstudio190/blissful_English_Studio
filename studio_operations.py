@@ -31,9 +31,43 @@ def operational_integrity(c, current):
                 pending_cash_receipts=pending_receipts,uncertain_cash_receipts=uncertain_receipts)
 
 
+def _valid_booking_allocation(orders, owner, duration, primary, raw):
+    """Validate the existing one-credit contract, including split half credits."""
+    import json
+    try:
+        alloc = json.loads(raw) if raw else [[primary, 1]]
+    except (ValueError, TypeError):
+        return False
+    if not isinstance(alloc, list) or not 1 <= len(alloc) <= 2:
+        return False
+    seen = set()
+    total = 0
+    for item in alloc:
+        if not isinstance(item, list) or len(item) != 2:
+            return False
+        oid, units = item
+        if not isinstance(oid, str) or oid in seen:
+            return False
+        if type(units) not in (int, float) or units not in (0.5, 1):
+            return False
+        if orders.get(oid) != (owner, duration):
+            return False
+        seen.add(oid)
+        total += units
+    return total == 1 and isinstance(primary, str) and primary in seen
+
+
+def _count_invalid_allocations(c):
+    # Ignore cancelled records whose credits may have been returned.
+    orders = {r[0]: (r[1], r[2]) for r in c.execute('SELECT id,student_id,duration FROM pass_orders')}
+    rows = c.execute("""SELECT student_id,duration,pass_order,pass_allocations
+        FROM bookings WHERE status IN ('paid','demo','no_show')
+        AND (pass_order IS NOT NULL OR COALESCE(pass_allocations,'')<>'')""")
+    return sum(not _valid_booking_allocation(orders, *row) for row in rows)
+
+
 def financial_integrity(c):
     """Aggregate structural checks, not a provider-side reconciliation."""
-    import json
     count = lambda sql: c.execute(sql).fetchone()[0]
     columns = lambda table: {r[1] for r in c.execute('PRAGMA table_info(' + table + ')')}
     out = {}
@@ -62,45 +96,14 @@ def financial_integrity(c):
             WHERE f.action='complete' GROUP BY f.order_id
             HAVING p.id IS NULL OR SUM(f.amount)>p.amount OR MIN(f.amount)<=0)""")
     if {'pass_order','pass_allocations','student_id','duration'} <= booking_cols and {'student_id','duration'} <= order_cols:
-        # Check actual allocations, including bookings split across two half passes.
-        # Ignore cancelled records whose credits may have been intentionally returned.
-        orders = {r[0]:(r[1],r[2]) for r in c.execute('SELECT id,student_id,duration FROM pass_orders')}
-        bad = 0
-        for owner,duration,primary,raw in c.execute("""SELECT student_id,duration,pass_order,pass_allocations
-            FROM bookings WHERE status IN ('paid','demo','no_show')
-            AND (pass_order IS NOT NULL OR COALESCE(pass_allocations,'')<>'')"""):
-            try:
-                alloc = json.loads(raw) if raw else [[primary,1]]
-                valid = isinstance(alloc,list) and 1<=len(alloc)<=2
-                seen = set()
-                total = 0
-                if valid:
-                    for item in alloc:
-                        if not isinstance(item,list) or len(item)!=2:
-                            valid=False; break
-                        oid,units=item
-                        if not isinstance(oid,str) or oid in seen or type(units) not in (int,float) or units not in (0.5,1) or orders.get(oid)!=(owner,duration):
-                            valid=False; break
-                        seen.add(oid)
-                        total+=units
-                if not valid or total!=1 or primary not in seen:
-                    bad+=1
-            except (ValueError,TypeError):
-                bad+=1
-        out['invalid_booking_allocation'] = bad
+        out['invalid_booking_allocation'] = _count_invalid_allocations(c)
     return out
 
 
-def health_diagnostics(c, current, *, latest_backup, backup_configured,
-                       bank_sync, bank_auto_enabled, calendar_enabled,
-                       configured, tts_ceiling, openai_warning_budget, disk_warning):
-    """Local evidence only: no provider requests, secrets, or individual records."""
-    import math
-    stamp = current.timestamp()
-    month = current.strftime('%Y-%m')
+def _diagnostic_counts(c, stamp, month, tables):
+    """Read local counters; check the optional schema only once per diagnostic."""
     count = lambda sql, args=(): c.execute(sql, args).fetchone()[0]
-    exists = lambda table: bool(count("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?", (table,)))
-    integrity = operational_integrity(c, current)
+    exists = tables.__contains__
     # A paid order may be fully used or expired. Never treat zero remaining as missing issuance.
     # Restrict missing-ledger checks to payment references, not complimentary or legacy manual grants.
     missing_ledger = count("""SELECT COUNT(*) FROM pass_orders p
@@ -118,18 +121,15 @@ def health_diagnostics(c, current, *, latest_backup, backup_configured,
     calendar_delayed = count("SELECT COUNT(*) FROM calendar_outbox WHERE synced<revision AND touched<?", (stamp-1800,)) if exists('calendar_outbox') else None
     tts_used = count("SELECT COALESCE(SUM(chars),0) FROM tts_usage WHERE day LIKE ?", (month+'-%',)) if exists('tts_usage') else 0
     openai_used = count("SELECT COALESCE(SUM(nanodollars),0) FROM studio_openai_cost WHERE month=?", (month,))/1e9 if exists('studio_openai_cost') else 0
-    try:
-        warning_budget = float(openai_warning_budget)
-        if not math.isfinite(warning_budget) or warning_budget<=0: warning_budget = None
-    except (ValueError, TypeError):
-        warning_budget = None
-    checks = []
-    def add(key, label, state, detail):
-        checks.append(dict(key=key,label=label,state=state,detail=detail))
-    def issue_count(key,label,n, *, critical=False):
-        add(key,label,'unknown' if n is None else ('critical' if critical else 'warning') if n else 'ok',
-            'No recorded data' if n is None else f'{n} flagged')
-    add('database','Database','ok','Local diagnostic queries succeeded; full integrity not tested')
+
+    return dict(missing_ledger=missing_ledger, invalid_balances=invalid_balances,
+                unresolved=unresolved, failed_receipts=failed_receipts,
+                stale_receipts=stale_receipts, notification_failures=notification_failures,
+                calendar_delayed=calendar_delayed, tts_used=tts_used, openai_used=openai_used)
+
+
+def _add_storage_checks(c, tables, add, stamp, latest_backup, backup_configured, disk_warning):
+    exists = tables.__contains__
     age = max(0, stamp-latest_backup) if latest_backup is not None else None
     add('backup','Daily backup','warning' if not backup_configured else 'critical' if age is None or age>36*3600 else 'ok',
         'Automatic backup not configured' if not backup_configured else 'No daily backup found' if age is None else f'Last daily file {age/3600:.1f} hours old; restore not verified')
@@ -138,14 +138,20 @@ def health_diagnostics(c, current, *, latest_backup, backup_configured,
         documents,raw_bytes,text_bytes=c.execute("SELECT COUNT(*),COALESCE(SUM(length(raw)),0),COALESCE(SUM(length(CAST(pages AS BLOB))),0) FROM reader_library").fetchone()
         limits=c.execute('SELECT student_limit,teacher_limit FROM reader_library_policy WHERE id=1').fetchone()
         add('reader_storage','Reader document storage','ok',f'{documents:,} documents · {raw_bytes/1048576:.1f} MB files + {text_bytes/1048576:.1f} MB extracted data · student limit {limits[0]} / teacher {limits[1]} (excludes database overhead and backups)')
+
+
+def _add_bank_check(add, stamp, bank_sync, bank_auto_enabled):
     bank_age = max(0, stamp-bank_sync['checked']) if bank_sync else None
     bank_live = bank_sync and bank_sync['mode']=='automatic'
     add('bank','BankAPI reconciliation','not_configured' if not bank_auto_enabled else 'warning' if not bank_live or bank_age>900 else 'ok',
         'Automatic mode not configured' if not bank_auto_enabled else 'No automatic check recorded' if not bank_live else f'Last automatic check {bank_age/60:.0f} minutes ago')
+
+
+def _add_financial_checks(c, issue_count, integrity, counts):
     issue_count('overlap','Conflicting reservations',integrity['overlapping_reservations'],critical=True)
     issue_count('orphan_payment','Payments without orders',integrity['orphan_payments'],critical=True)
-    issue_count('missing_ledger','Referenced paid orders without ledger entry',missing_ledger,critical=True)
-    issue_count('pass_balance','Out-of-range lesson pass balances',invalid_balances,critical=True)
+    issue_count('missing_ledger','Referenced paid orders without ledger entry',counts['missing_ledger'],critical=True)
+    issue_count('pass_balance','Out-of-range lesson pass balances',counts['invalid_balances'],critical=True)
     finance = financial_integrity(c)
     for key,label in (
         ('duplicate_payment_reference','Duplicate payment references'),
@@ -156,20 +162,37 @@ def health_diagnostics(c, current, *, latest_backup, backup_configured,
         ('invalid_booking_allocation','Invalid booking pass allocations'),
     ):
         issue_count(key,label,finance.get(key),critical=True)
+
+
+def _add_restore_check(c, tables, add, stamp, backup_configured):
+    exists = tables.__contains__
     if exists('backup_restore_evidence'):
         drill=c.execute('SELECT state,checked_at FROM backup_restore_evidence ORDER BY checked_at DESC LIMIT 1').fetchone()
         age_days=(stamp-drill[1])/86400 if drill else None
         add('restore_drill','Isolated database restore',
             'not_configured' if not backup_configured and not drill else 'warning' if not drill else 'critical' if drill[0]=='failed' else 'warning' if age_days>8 else 'ok',
             'No recorded restore drill' if not drill else ('Last drill failed' if drill[0]=='failed' else 'Last drill passed')+f' · {max(0,age_days):.1f} days ago; external backup not tested')
-    issue_count('payment_review','Unresolved payments older than 30 minutes',unresolved)
-    issue_count('receipt_failure','Failed or uncertain cash receipts',failed_receipts)
-    issue_count('receipt_delay','Cash receipt processing older than 24 hours',stale_receipts)
-    issue_count('notification_failure','Notification failures in last 24 hours',notification_failures)
+
+
+def _add_processing_checks(add, issue_count, counts, calendar_enabled):
+    issue_count('payment_review','Unresolved payments older than 30 minutes',counts['unresolved'])
+    issue_count('receipt_failure','Failed or uncertain cash receipts',counts['failed_receipts'])
+    issue_count('receipt_delay','Cash receipt processing older than 24 hours',counts['stale_receipts'])
+    issue_count('notification_failure','Notification failures in last 24 hours',counts['notification_failures'])
     if calendar_enabled:
-        issue_count('calendar_delay','Calendar sync pending over 30 minutes',calendar_delayed)
+        issue_count('calendar_delay','Calendar sync pending over 30 minutes',counts['calendar_delayed'])
     else:
         add('calendar_delay','Calendar synchronization','not_configured','Not configured')
+
+
+def _add_provider_checks(add, configured, counts, tts_ceiling, openai_warning_budget):
+    import math
+    tts_used, openai_used = counts['tts_used'], counts['openai_used']
+    try:
+        warning_budget = float(openai_warning_budget)
+        if not math.isfinite(warning_budget) or warning_budget<=0: warning_budget = None
+    except (ValueError, TypeError):
+        warning_budget = None
     for key,label in [('email','Email delivery'),('paysync','PaySync'),('openai','OpenAI'),('azure','Azure Speech'),('toss','Toss Payments')]:
         add(key,label,'configured' if configured.get(key) else 'not_configured',
             'Configured; live provider availability not verified' if configured.get(key) else 'Not configured or not enabled')
@@ -179,6 +202,30 @@ def health_diagnostics(c, current, *, latest_backup, backup_configured,
     add('openai_budget','OpenAI monthly estimated cost',
         'unknown' if warning_budget is None else 'warning' if openai_used>=.8*warning_budget else 'ok',
         f'USD {openai_used:.2f} estimated' + (f' / {warning_budget:.2f} warning budget' if warning_budget else '') + '; not actual provider billing')
+
+
+def health_diagnostics(c, current, *, latest_backup, backup_configured,
+                       bank_sync, bank_auto_enabled, calendar_enabled,
+                       configured, tts_ceiling, openai_warning_budget, disk_warning):
+    """Local evidence only: no provider requests, secrets, or individual records."""
+    stamp = current.timestamp()
+    month = current.strftime('%Y-%m')
+    tables = {row[0] for row in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    integrity = operational_integrity(c, current)
+    counts = _diagnostic_counts(c, stamp, month, tables)
+    checks = []
+    def add(key, label, state, detail):
+        checks.append(dict(key=key,label=label,state=state,detail=detail))
+    def issue_count(key,label,n, *, critical=False):
+        add(key,label,'unknown' if n is None else ('critical' if critical else 'warning') if n else 'ok',
+            'No recorded data' if n is None else f'{n} flagged')
+    add('database','Database','ok','Local diagnostic queries succeeded; full integrity not tested')
+    _add_storage_checks(c, tables, add, stamp, latest_backup, backup_configured, disk_warning)
+    _add_bank_check(add, stamp, bank_sync, bank_auto_enabled)
+    _add_financial_checks(c, issue_count, integrity, counts)
+    _add_restore_check(c, tables, add, stamp, backup_configured)
+    _add_processing_checks(add, issue_count, counts, calendar_enabled)
+    _add_provider_checks(add, configured, counts, tts_ceiling, openai_warning_budget)
     return checks
 
 

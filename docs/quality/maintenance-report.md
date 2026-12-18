@@ -258,3 +258,10 @@ Function changes since `248a81f`
 | `studio_notebook.py / add_expression` | new | 11 | 15 |
 | `studio_notebook.py / add_scrap` | new | 4 | 15 |
 | `studio_notebook.py / update_notebook` | new | 10 | 15 |
+
+## Operational diagnostics and shared frontend ownership (PR 335 follow-up)
+
+- The read-only health report delegates storage, financial integrity, provider budgets, and processing checks to focused helpers. Optional-table discovery uses one SQLite schema query. Existing check order, thresholds, status and detail contracts are retained.
+- Pass allocation validation has direct fixtures for malformed JSON, duplicate credits, wrong owners/durations, and split half credits.
+- The learning garden artwork and growth mapping move unchanged to a frozen shared classic-script namespace. Student and teacher callers use it without extra network requests or artwork changes; snapshot contracts cover each stage and multiple seeds.
+- The maintenance step summary now records raw JS and CSS source byte counts, largest JS sources, and literal CSS override counts by fragment. These counts are not browser payload or runtime CSS usage measurements; avoid deleting cascading rules solely to improve the count.

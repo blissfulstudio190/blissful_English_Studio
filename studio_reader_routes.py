@@ -92,6 +92,9 @@ def update_library_metadata(c, key, action, x, stamp):
         raise ValueError('Invalid action.')
 
 
+from studio_media_budget import reader_payload
+
+
 def register_reader_library_routes(app, *, db, auth, review_request, body, error, reader_library_owner):
     @app.route('/api/admin/reader/policy',methods=['GET','POST'])
     def admin_reader_library_policy():
@@ -104,7 +107,10 @@ def register_reader_library_routes(app, *, db, auth, review_request, body, error
                 c.execute('UPDATE reader_library_policy SET student_limit=?,teacher_limit=? WHERE id=1',(student_limit,teacher_limit)); c.commit()
             response=jsonify(**reader_library_policy(c));response.headers['Cache-Control']='private, no-store';return response
 
+    busy=lambda: error('Document viewer busy. Retry shortly.',503)
+
     @app.route('/api/reader/library',methods=['GET','POST'])
+    @reader_payload.limit(busy)
     def reader_library():
         owner=reader_library_owner()
         if not owner: return error('Sign in first.',403)
@@ -128,6 +134,7 @@ def register_reader_library_routes(app, *, db, auth, review_request, body, error
 
 
     @app.get('/api/reader/library/<ident>/outline')
+    @reader_payload.limit(busy)
     def reader_document_outline(ident):
         owner=reader_library_owner()
         if not owner: return error('Sign in first.',403)
@@ -143,6 +150,7 @@ def register_reader_library_routes(app, *, db, auth, review_request, body, error
         return response
 
     @app.get('/api/reader/library/<ident>/export')
+    @reader_payload.limit(busy)
     def reader_document_export(ident):
         owner=reader_library_owner()
         if not owner: return error('Sign in first.',403)
@@ -160,6 +168,7 @@ def register_reader_library_routes(app, *, db, auth, review_request, body, error
 
 
     @app.get('/api/reader/library/<ident>/layout')
+    @reader_payload.limit(busy)
     def reader_document_layout(ident):
         owner=reader_library_owner()
         if not owner: return error('Sign in first.',403)

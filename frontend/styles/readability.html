@@ -185,12 +185,16 @@
 }
 
 
+.feed-sound-volume{width:92px;max-width:28vw;accent-color:var(--sage,#355c46);align-self:center}
+.feed-sound-volume[hidden]{display:none}
+@media (prefers-reduced-motion:reduce){.music-sheet .music-cursor{transition:none}}
 </style>
 
 <style id="homepage-refined-trial-typography">
 /* Homepage text elements only. Preserve the existing card and button styling. */
 @media screen{
  #account #guestIntro h1{font-size:clamp(23px,2.2vw,25px)!important}
+ #account #guestIntro>p.tiny,#account #guestIntro .trial-links .link{font-size:13px!important;line-height:1.45}
  #account #homeSlotTitle{
   font-family:"Noto Sans KR","Malgun Gothic",Arial,sans-serif!important;
   font-size:16px!important;font-weight:400!important;font-synthesis:none!important;
@@ -306,8 +310,8 @@
  #myLessons #myLessonTabs #studentReaderOpen[hidden]{display:none!important}
 }
 @media screen and (max-width:600px){
- #myLessons #myLessonTabs:not(.hidden):has(#studentReaderOpen:not(.hidden):not([hidden])){grid-template-columns:repeat(3,minmax(0,1fr))!important}
- #myLessons #myLessonTabs.has-blessing-shortcut:not(.hidden):has(#studentReaderOpen:not(.hidden):not([hidden])){grid-template-columns:repeat(3,minmax(0,1fr))!important}
+ #myLessons #myLessonTabs:not(.hidden):has(#studentReaderOpen:not(.hidden):not([hidden])),
+#myLessons #myLessonTabs.has-blessing-shortcut:not(.hidden):has(#studentReaderOpen:not(.hidden):not([hidden])){grid-template-columns:repeat(3,minmax(0,1fr))!important}
 }
 
 </style>
@@ -684,7 +688,7 @@
 #teacherReaderPage .reader-pdf-mark-band{background:var(--reader-mark-color)}
 #teacherReaderPage .reader-pdf-selection-band{background:#b69ddd80}
 #teacherReaderPage .reader-pdf-word{z-index:1}
-#teacherReaderPage .reader-pdf-word.speech-original-active{background:#af91db88}
+#teacherReaderPage .reader-pdf-word.speech-original-active,.pdf-study-page .pdf-word.speech-original-active{background:#af91db88}
 #teacherReaderPage .reader-word-sheet .reader-original-content{padding:16px;text-align:left;white-space:pre-wrap;overflow-wrap:anywhere}
 #teacherReaderPage .reader-word-sheet .reader-original-word{cursor:pointer}
 #teacherReaderPage .reader-word-sheet .speech-original-active{background:#e7d9f4}
@@ -975,8 +979,8 @@ dialog.pdf-inline-note-editor[open]{position:fixed;inset:auto;margin:0;width:min
  .study-edit-disclosure[open]>.study-edit-fields{display:flex;flex-wrap:wrap;align-items:center;gap:5px;padding-block:4px}
  .study-edit-disclosure[open]>summary{margin-bottom:4px!important}
  .study-edit-disclosure{min-width:0;max-width:100%}
- .study-compact-dock:not(.study-mini-dock) .speech-control-label{display:none!important}
- .study-compact-dock :is(.reader-transport,.learning-actions):has(>button[data-speech-action="play"]):has(>button[data-speech-action="pause"])>button[data-speech-action="pause"]:disabled,
+ .study-compact-dock:not(.study-mini-dock) .speech-control-label,
+.study-compact-dock :is(.reader-transport,.learning-actions):has(>button[data-speech-action="play"]):has(>button[data-speech-action="pause"])>button[data-speech-action="pause"]:disabled,
  .study-compact-dock :is(.reader-transport,.learning-actions):has(>button[data-speech-action="pause"]:not(:disabled))>button[data-speech-action="play"]{display:none!important}
  #teacherReaderPage.reader-focus-mode .reader-inline-controls,
  #teacherReaderPage .reader-inline-controls.study-compact-dock{padding:3px;gap:4px;margin-bottom:4px}
@@ -1214,6 +1218,8 @@ dialog.pdf-inline-note-editor[open]{position:fixed;inset:auto;margin:0;width:min
 }
 @media screen and (orientation:landscape) and (max-height:540px) and (max-width:1100px){
  #teacherReaderPage:not(.reader-focus-mode) .document-reader-dock{position:relative;inset:auto}
+ /* Keep the compact return-to-word action reachable when the document scrolls the page. */
+ #teacherReaderPage.reader-playback-active:not(.reader-focus-mode) .document-reader-dock.reader-landscape-toolbar{position:sticky;top:0;z-index:22}
  #teacherReaderPage .document-reader-dock.reader-landscape-toolbar{grid-template-columns:max-content minmax(0,1fr) max-content;gap:4px;padding:2px;margin-bottom:3px}
  #teacherReaderPage .reader-landscape-toolbar>.reader-toolbar{grid-column:1;grid-row:1}
  #teacherReaderPage .reader-landscape-toolbar>.reader-progress{grid-column:2;grid-row:1}

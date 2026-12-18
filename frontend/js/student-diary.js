@@ -89,7 +89,7 @@
    paint(0);
    pager.append(previous,count,next);
    const card=node('div','','journal-shared-card'),fullText=node('details');
-   fullText.append(node('summary','본문 읽기'),reading);
+   fullText.open=reading.dataset.readingOpened==='true';fullText.append(node('summary','본문 읽기'),reading);
    card.append(canvas,pager,fullText);
    parent.append(card);
   }
@@ -872,14 +872,15 @@
  .music-lengths button{min-width:52px}
  .music-clip .tiny:not([hidden]){display:block;margin-top:3px}
  .music-sheet .music-pick{border-radius:12px}
- .music-wave{position:relative;height:60px;margin:14px 0 6px;isolation:isolate}
- .music-bars{display:flex;align-items:center;justify-content:space-between;height:100%;gap:1px}
+ .music-wave{position:relative;touch-action:none;height:60px;margin:14px 0 6px;isolation:isolate}
+ .music-credit{flex:1 0 100%;display:block;overflow-wrap:anywhere;color:#655c6c;font-size:12px}.music-credit:empty{display:none}.music-credit a{text-decoration:underline;color:#52388a}.music-bars{border-radius:6px;background:#eee7f4;display:flex;align-items:center;justify-content:space-between;height:100%;gap:1px}
  .music-bars i{flex:1;border-radius:3px;background:#937bb6}
  .music-wave .music-window{position:absolute;top:0;bottom:0;border:3px solid #694696;border-inline-width:5px;border-radius:10px;background:#8360b51c;box-sizing:border-box}
  .music-wave .music-cursor{position:absolute;top:0;bottom:0;width:2px;background:#231734}
  .music-wave input[type=range]{position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;cursor:grab}
  .music-wave:focus-within{outline:2px solid #52388a;outline-offset:3px}
- .music-clip output{font-size:14px;font-variant-numeric:tabular-nums}
+ .music-timeline{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#655c6c;font-size:12px;font-variant-numeric:tabular-nums}
+ .music-clip output{font-size:14px;font-weight:600;color:#52388a;font-variant-numeric:tabular-nums}
  .journal-music p:empty{display:none}
  @media(max-width:540px){
   .journal-music .music-sheet{margin:auto 0 0;border-radius:22px 22px 0 0;padding:12px 14px max(16px,env(safe-area-inset-bottom))}
@@ -1018,8 +1019,8 @@
   const resetDate=b('전체 보기',()=>{dateFilter.value='';loadCommunity()});
   if(filters===refresh.parentElement)filters.replaceChildren(dateLabel,resetDate,refresh);else filters.replaceChildren(dateLabel,resetDate);
   dateFilter.addEventListener('change',()=>loadCommunity());
-  const soundtrack=journalFeedMusic(feed,b,()=>currentStudioView==='sevenBeatitudes'&&!community.classList.contains('hidden'));
-  const clearFeed=()=>{soundtrack.clear();communityEpoch++;loading=false;pageNumber=1;seenPosts.clear();feed.replaceChildren();topic.replaceChildren();topic.hidden=true;more.hidden=true;status.textContent=''};
+  const soundtrack=journalFeedMusic(feed,b,()=>currentStudioView==='sevenBeatitudes'&&!community.classList.contains('hidden'),journalSoundPreferences(qaIdentity));filters.append(soundtrack.toggle,soundtrack.volume);
+  const clearFeed=()=>{if(typeof disposeInlineStudy==='function')disposeInlineStudy(feed);soundtrack.clear();communityEpoch++;loading=false;pageNumber=1;seenPosts.clear();feed.replaceChildren();topic.replaceChildren();topic.hidden=true;more.hidden=true;status.textContent=''};
   function syncCommunity(){const id=qaIdentity();if(id!==communityIdentity){clearFeed();communityIdentity=id}if(learningCommunityOwner&&(!eligible()||learningCommunityOwner!==id))setLearningContext(false)}
   function addComments(card,item){
    const section=node('div','','diary-comments'),heading=node('p','댓글','tiny'),list=node('div'),message=node('p','','tiny');message.setAttribute('role','status');
@@ -1055,6 +1056,7 @@
   }
   async function loadCommunity(append=false){
    syncCommunity();if(!append)clearFeed();if(loading||currentStudioView!=='sevenBeatitudes')return;
+   if(!append)soundtrack.restore();
    const token=++communityEpoch,identity=qaIdentity();loading=true;more.disabled=true;status.textContent='불러오는 중…';
    try{
     const data=await studioJsonRequest('diary/community?page='+pageNumber+(dateFilter.value?'&day='+encodeURIComponent(dateFilter.value):''),undefined,undefined,{noStore:true,failureMessage:'게시판을 불러오지 못했습니다.'});
@@ -1068,7 +1070,12 @@
      heading.append(node('h3',item.topic_title||possessive+' Daily Beatitude'),node('p',possessive+' Daily Beatitude · '+dateLabel,'tiny'));
      const body=node('div','','diary-feed-body');
      renderSharedEntry(body,item);
-     card.append(heading,body);addComments(card,item);feed.append(card);
+     card.append(heading,body);
+     const reading=body.querySelector('.journal-shared-text');
+     if(reading&&String(item.corrected||'').trim()&&typeof visibleReaderToggle==='function'&&(canUseVocabulary()||qaIdentity()==='teacher')){
+      card.append(visibleReaderToggle(item.topic_title||'Reader',item.corrected,[reading],()=>{reading.dataset.readingOpened='true';const details=reading.closest('details');if(details)details.open=true}));
+     }
+     addComments(card,item);feed.append(card);
      soundtrack.add(card,heading,item.music);
     }
     soundtrack.resolve(data.items);

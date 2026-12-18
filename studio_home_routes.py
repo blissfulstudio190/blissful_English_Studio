@@ -1,3 +1,5 @@
+import gzip
+
 from flask import Response, abort, redirect, request, session
 
 import studio_member_sessions as member_sessions
@@ -54,6 +56,12 @@ def register_routes(app):
             page=select_initial_studio_view(page,initial_view)
         response=Response(member_sessions.add_studio_bootstrap(page,initial_member_route=True),mimetype='text/html')
         response.vary.add('Cookie')
+        # Only the uncredentialed, canonical public homepage can be compressed.
+        # Never compress reflected query strings, cookies, staging or member HTML.
+        response.vary.add('Accept-Encoding')
+        if role=='guest' and request.path=='/' and not request.args and not request.cookies and not session and not settings.STAGING and request.accept_encodings['gzip']>0:
+            response.set_data(gzip.compress(response.get_data(),compresslevel=3,mtime=0))
+            response.headers['Content-Encoding']='gzip'
         if admin_entry or request.args.get('page') in ('signup','login'):
             response.headers['Cache-Control']='no-store'
             response.headers['X-Robots-Tag']='noindex, nofollow'

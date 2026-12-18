@@ -1,0 +1,85 @@
+name: Quality telemetry
+on: [pull_request, workflow_dispatch]
+permissions:
+  contents: read
+concurrency:
+  group: quality-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  baseline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python -m pip install -r requirements.txt coverage pip-audit bandit detect-secrets
+      - name: Measure Python branch coverage on isolated regression fixtures
+        run: |
+          coverage run --branch --source=. -m unittest discover -s tests -p test_studio_accounting.py
+          coverage run --append --branch --source=. -m unittest discover -s tests -p test_studio_diary.py
+          coverage report --include='studio_*.py,app.py' | tee -a "$GITHUB_STEP_SUMMARY"
+          coverage json -o python-coverage.json
+      - name: Measure JavaScript test coverage
+        run: node --experimental-test-coverage --test tests/learning-core.test.mjs | tee js-coverage.txt
+      - name: Dependency, source and secret scan baselines
+        shell: bash
+        run: |
+          # Findings are recorded, not suppressed or mistaken for a clean security audit.
+          set +e
+          pip-audit --local --format json --output dependency-audit.json
+          dependency_status=$?
+          bandit -q -r . -x ./tests,./.git -f json -o source-audit.json
+          source_status=$?
+          detect-secrets scan > secret-scan.json
+          secret_status=$?
+          echo "Dependency scan exit: $dependency_status; SAST exit: $source_status; secret scan exit: $secret_status" >> "$GITHUB_STEP_SUMMARY"
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          p=Path('secret-scan.json')
+          if p.exists() and p.stat().st_size:
+              data=json.loads(p.read_text())
+              print('Potential secret matches:',sum(len(x) for x in data.get('results',{}).values()))
+          p=Path('source-audit.json')
+          if p.exists() and p.stat().st_size:
+              data=json.loads(p.read_text())
+              for finding in data.get('results',[]): finding.pop('code',None)
+              p.write_text(json.dumps(data))
+          PY
+          # Do not retain secret fingerprints in artifacts.
+          rm -f secret-scan.json
+      - name: Lighthouse mobile lab telemetry (disposable site, not production)
+        shell: bash
+        env:
+          BOOKING_DB: ${{ runner.temp }}/quality.sqlite3
+          PORT: '5055'
+        run: |
+          python app.py > /tmp/studio-quality.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:5055/healthz >/dev/null; then break; fi
+            sleep 1
+          done
+          if curl -fsS http://127.0.0.1:5055/ >/dev/null; then
+            npx --yes lighthouse@12 http://127.0.0.1:5055/ --chrome-flags="--headless --no-sandbox" --only-categories=performance,accessibility,best-practices,seo --output=json --output-path=lighthouse.json || echo 'Lighthouse invocation failed; no lab score claimed.' >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'Disposable server did not start; no lab score claimed.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+          python scripts/report-lab-quality.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: quality-baseline
+          path: |
+            python-coverage.json
+            js-coverage.txt
+            dependency-audit.json
+            source-audit.json
+            lighthouse.json
+          if-no-files-found: warn

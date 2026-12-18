@@ -1,7 +1,7 @@
 import sqlite3
 import unittest
 from datetime import datetime, timezone, timedelta
-from studio_operations import operational_integrity, health_diagnostics, record_health_alerts, financial_integrity
+from studio_operations import operational_integrity, health_diagnostics, record_health_alerts, financial_integrity, _valid_booking_allocation
 
 class OperationalIntegrityTests(unittest.TestCase):
     def test_diagnostics_only_count_active_overlaps_and_reconciliation_flags(self):
@@ -60,6 +60,19 @@ class OperationalIntegrityTests(unittest.TestCase):
             receipt_not_queued=1,invalid_refund_total=1,invalid_booking_allocation=3))
         self.assertEqual(c.total_changes,before)
 
+    def test_booking_allocation_contract(self):
+        orders = {'a': ('owner', 50), 'b': ('owner', 50), 'c': ('other', 50)}
+        for raw in (None, '', '[["a",1]]', '[["a",0.5],["b",0.5]]'):
+            with self.subTest(raw=raw):
+                self.assertTrue(_valid_booking_allocation(orders, 'owner', 50, 'a', raw))
+        for raw in ('bad', '{}', '[]', '[["a",true]]', '[["a",0.5]]',
+                    '[["a",0.5],["a",0.5]]', '[["b",1]]', '[["c",1]]',
+                    '[[[],1]]', '[["a",1],["b",1]]', '[["a","1"]]'):
+            with self.subTest(raw=raw):
+                self.assertFalse(_valid_booking_allocation(orders, 'owner', 50, 'a', raw))
+        self.assertFalse(_valid_booking_allocation(orders, 'owner', 25, 'a', None))
+        self.assertFalse(_valid_booking_allocation(orders, 'owner', 50, None, '[["a",1]]'))
+
     def test_health_diagnostics_and_alerts(self):
         c=sqlite3.connect(':memory:')
         self.addCleanup(c.close)
@@ -93,7 +106,22 @@ class OperationalIntegrityTests(unittest.TestCase):
             return health_diagnostics(c,current,latest_backup=latest,backup_configured=True,
                 bank_sync=bank,bank_auto_enabled=True,calendar_enabled=True,
                 configured={'email':True},tts_ceiling=100,openai_warning_budget='10',disk_warning='normal')
-        checks=run({'checked':stamp-60,'mode':'preview'},stamp-48*3600)
+        statements = []
+        c.set_trace_callback(statements.append)
+        try:
+            checks=run({'checked':stamp-60,'mode':'preview'},stamp-48*3600)
+        finally:
+            c.set_trace_callback(None)
+        self.assertEqual(sum('sqlite_master' in sql for sql in statements), 1)
+        self.assertEqual([check['key'] for check in checks], [
+            'database', 'backup', 'disk', 'bank', 'overlap', 'orphan_payment',
+            'missing_ledger', 'pass_balance', 'duplicate_payment_reference',
+            'invalid_pass_units', 'orphan_receipt', 'receipt_not_queued',
+            'invalid_refund_total', 'invalid_booking_allocation', 'restore_drill',
+            'payment_review', 'receipt_failure', 'receipt_delay', 'notification_failure',
+            'calendar_delay', 'email', 'paysync', 'openai', 'azure', 'toss',
+            'tts_budget', 'openai_budget',
+        ])
         result={x['key']:x for x in checks}
         self.assertEqual(c.total_changes,before)
         self.assertEqual(result['missing_ledger']['detail'],'1 flagged')

@@ -24,7 +24,7 @@ def startup_assets():
     # Collect journal dependencies with the lazy study bundle, even when the
     # standalone template loads them before the Reader scripts.
     study = ['<!-- STUDIO_INCLUDE:frontend/js/' + name + ' -->'
-             for name in ('teacher-reader.js', 'journal-tools.js', 'journal-music.js', 'journal-card.js', 'student-diary.js')]
+             for name in ('teacher-reader.js', 'journal-tools.js', 'journal-audio.js', 'journal-music.js', 'journal-card.js', 'student-diary.js')]
     if main.count(accounting) != 1:
         raise ValueError('Unexpected studio script layout')
     template = template.replace('<script>' + main + '</script>', CORE, 1)
