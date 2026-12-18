@@ -1136,6 +1136,9 @@ test('natural speech uses sentence boundaries, avoids orphan tails and retains e
  assert.equal(forced.map(p=>p.text).join(' '),long.trim());
  const quick=engine.naturalSpeechSlices('A complete sentence. '+sentence.repeat(20),320);
  assert.match(quick[0].text,/\.$/);
+ const unpunctuated=engine.naturalSpeechSlices('Word '.repeat(150),320);
+ assert.ok(unpunctuated.length>1);assert.ok(unpunctuated[0].text.length<=320);
+ assert.equal(Array.from(unpunctuated,p=>p.text).join(' '),'Word '.repeat(150).trim());
 });
 test('PDF visual wraps and split hyphens normalize while preserving paragraphs, labels and UTF-16 positions',()=>{
  const source='😀 The share-\nholders own\nshares.\n\nA new paragraph.\n(a) Another item.';

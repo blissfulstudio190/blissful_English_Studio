@@ -31,7 +31,7 @@ const StudioSpeechEngine = (() => {
       else if(after<0)after=n+1;
      }
      // Avoid starting a separate utterance for a tiny trailing fragment.
-     if(limit===tokens.length&&tokens.length-(before<0?limit:before)<=2)end=limit;
+     if(limit===tokens.length&&before>at&&tokens.length-before<=2)end=limit;
      else if(before>at&&(tokens[before-1].index+tokens[before-1][0].length-start>=target*.4||after<0))end=before;
      else if(after>at)end=after;
      else if(target<hard){let near=at;while(near<limit&&tokens[near].index+tokens[near][0].length-start<=target)near++;if(near>at)end=near;}
