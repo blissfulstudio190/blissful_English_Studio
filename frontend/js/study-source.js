@@ -366,11 +366,12 @@ function createVisibleSpeechIndex(roots){
  return {read,clear};
 }
 // Shared accessible navigation for shadowing; never duplicates the passage.
-function shadowSegmentNavigation(label,count=0){
- const nav=make('div','shadow-segment-navigation'),prev=button('‹ 이전','secondary',()=>move(-1)),next=button('다음 ›','secondary',()=>move(1)),position=make('span','tiny');
+function shadowSegmentNavigation(label,count=0,{compact=false}={}){
+ const nav=make('div','shadow-segment-navigation'+(compact?' shadow-segment-compact':'')),prev=button(compact?'‹':'‹ 이전','secondary',()=>move(-1)),next=button(compact?'›':'다음 ›','secondary',()=>move(1)),position=make('span','tiny');
  nav.setAttribute('role','group');nav.setAttribute('aria-label',label);position.setAttribute('aria-live','polite');
+ if(compact){prev.setAttribute('aria-label','이전 연습 구간');prev.title='이전 연습 구간';next.setAttribute('aria-label','다음 연습 구간');next.title='다음 연습 구간'}
  let index=0,locked=false;
- function paint(){position.textContent=label+' '+(count?index+1:0)+' / '+count;prev.disabled=locked||index<=0;next.disabled=locked||index>=count-1;nav.hidden=count<2}
+ function paint(){position.textContent=(compact?'':label+' ')+(count?index+1:0)+' / '+count;position.setAttribute('aria-label',label+' '+(count?index+1:0)+' / '+count);prev.disabled=locked||index<=0;next.disabled=locked||index>=count-1;nav.hidden=compact?!count:count<2}
  function move(delta){if(locked||index+delta<0||index+delta>=count)return;index+=delta;paint();nav.onchange?.()}
  prev.type=next.type='button';nav.append(prev,position,next);
  Object.defineProperties(nav,{value:{get:()=>String(index),set:v=>{index=Math.max(0,Math.min(count-1,Number(v)||0));paint()}},disabled:{get:()=>locked,set:v=>{locked=!!v;paint()}}});

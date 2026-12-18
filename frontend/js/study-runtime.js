@@ -94,7 +94,7 @@ function syncCompactStudyDock(dock){
   compactStudyFields.set(dock,state);
  }
  const mode=studyLayoutMode(dock);
- const reader=dock.matches('.document-reader-dock,.study-read-dock');
+ const reader=dock.matches('.document-reader-dock,.study-read-dock,.reader-shadow-dock');
  const compact=reader||mode!=='normal',single=reader||mode==='focus'||shallowStudyMedia.matches;
  const fields=studySettingsHost(settings);
  dock.classList.toggle('study-compact-dock',compact);
@@ -279,7 +279,7 @@ function studyDockSettings(dock,host=dock.querySelector('.reader-dock-row,.reade
  let settings=dock.querySelector('.reader-dock-settings');
  if(!settings){
   settings=make('details','reader-dock-settings');settings.append(studyIcon(make('summary','','재생 설정'),'chevron-down','재생 설정'));
-  if(dock.classList.contains('document-reader-dock')){const panel=make('div','reader-settings-panel');settings.append(panel);anchorStudyDisclosure(settings,panel,{viewport:true})}
+  if(dock.matches('.document-reader-dock,.reader-shadow-dock')){const panel=make('div','reader-settings-panel'+(dock.classList.contains('reader-shadow-dock')?' reader-shadow-settings-panel':''));settings.append(panel);anchorStudyDisclosure(settings,panel,{viewport:true})}
   host.append(settings);
  }
  return settings;
