@@ -6,6 +6,7 @@ from studio_lesson_note_store import attach_note_metadata, saved_note, save_priv
 from studio_learning_rules import default_lesson_note_title
 from studio_markup import clean_rich
 from studio_schedule import mins
+from studio_lesson_note_options import homework_options, apply_library_attachment, library_selection
 
 
 def lesson_note_materials(data, prior):
@@ -26,6 +27,8 @@ def note_payload(data, prior, booking, name, day, *, historical=False):
     for field in ('hw_previous', 'hw_today'):
         payload[field] = (studio_text(data, field, 4000, required=False)
                           if historical or field in data else prior.get(field, ''))
+    payload.update(homework_options(data, prior))
+    payload['library_material_id'] = library_selection(data, prior)
     return payload
 
 
@@ -47,6 +50,7 @@ def save_historical_note(db, owner, name, data):
     else:
         booking = 'historical_' + secrets.token_hex(16)
     payload = note_payload(data, prior, booking, name, day.isoformat(), historical=True)
+    apply_library_attachment(db, payload, prior, data)
     if not any(payload[key] for key in ('text','hw_previous','hw_today','teaching_materials','attachment')):
         raise ValueError('Enter lesson content or homework.')
     payload.update(historical=True, lesson_start=start)
@@ -63,6 +67,7 @@ def save_booked_note(db, owner, name, data):
     if not row or (row['status'] not in ('paid','demo') and not prior):
         raise ValueError('Choose a valid lesson.')
     payload = note_payload(data, prior, booking, name, row['date'])
+    apply_library_attachment(db, payload, prior, data)
     note_id = studio_save(db, 'note', owner, payload, prior.get('id'))
     db.execute('DELETE FROM lesson_note_drafts WHERE owner=? AND booking=?', (owner, booking))
     return note_id, not prior

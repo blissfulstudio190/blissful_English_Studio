@@ -37,8 +37,9 @@ def teacher_studio_action(c, owner, target, action, data):
         teacher_profile.update_teacher_profile_item(c, owner, action, data)
     elif action == 'historical_note':
         note_id, booking = save_historical_note(c,owner,target['name'],data)
-        if data.get('booking'):
-            c.execute('DELETE FROM lesson_note_drafts WHERE owner=? AND booking=?',(owner,data['booking']))
+        draft_key = data.get('booking') or ('new-date-note' if data.get('draft_booking') == 'new-date-note' else '')
+        if draft_key:
+            c.execute('DELETE FROM lesson_note_drafts WHERE owner=? AND booking=?',(owner,draft_key))
         return dict(note_id=note_id, booking=booking)
     elif action == 'teacher_lesson_note':
         ident = studio_text(data, 'booking', 100)

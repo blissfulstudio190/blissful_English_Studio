@@ -4,9 +4,11 @@ from datetime import date
 from flask import jsonify, request
 from studio_items import studio_read, studio_save, studio_text
 from studio_request_context import now
+from studio_homework_tasks import accept_homework
 
 TASK_KIND = 'learning_task'
 TASK_LIMIT = 100
+
 
 
 def task_priority(item):
@@ -70,13 +72,16 @@ def learning_tasks(c, owner, day=None):
     day = day or now().date().isoformat()
     archive_expired_tasks(c, owner, day)
     return [dict(id=r['id'], text=r['text'], done=r['done'], deadline=r.get('deadline'),
-                 expired=r.get('expired') is True, **task_priority(r))
+                 expired=r.get('expired') is True, note_id=r.get('note_id'),
+                 goal=r.get('goal'), **task_priority(r))
             for r in studio_read(c, TASK_KIND, owner, limit=TASK_LIMIT)]
 
 
 def apply_task_change(c, owner, payload, day=None):
     day = day or now().date().isoformat()
     action = payload.get('action')
+    if action == 'accept_homework':
+        return accept_homework(c, owner, payload, TASK_LIMIT, update_task_deadline)
     if action == 'add':
         text = studio_text(payload, 'text', 300)
         count = c.execute('SELECT COUNT(*) FROM studio_items WHERE kind=? AND owner=?',

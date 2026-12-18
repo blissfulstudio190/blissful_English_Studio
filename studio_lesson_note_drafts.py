@@ -5,6 +5,7 @@ import time
 from flask import jsonify
 from studio_items import studio_text
 from studio_lesson_notes import lesson_note_materials, teacher_note_allowed
+from studio_lesson_note_options import homework_options, library_selection, draft_lesson_date
 from studio_markup import clean_rich
 
 
@@ -21,6 +22,11 @@ def draft_payload(draft, latest):
     prior = json.loads(latest['payload']) if latest else {}
     if 'teaching_materials' in draft or 'teaching_materials' in prior:
         data['teaching_materials'] = lesson_note_materials(draft, prior)
+    if any(key in draft or key in prior for key in ('hw_deadline', 'hw_goal')):
+        data.update(homework_options(draft, prior))
+    if 'library_material_id' in draft or 'library_material_id' in prior:
+        data['library_material_id'] = library_selection(draft, prior)
+    data.update(draft_lesson_date(draft, prior))
     data['rich'] = clean_rich(draft.get('rich'))
     return json.dumps(data, ensure_ascii=False)
 
@@ -101,7 +107,7 @@ def register_lesson_note_draft_routes(app, *, connect, auth, error, body):
                 c.execute('BEGIN IMMEDIATE')
                 if not c.execute('SELECT 1 FROM students WHERE id=?',(owner,)).fetchone():
                     return error('Student not found.',404)
-                if not teacher_note_allowed(c, owner, booking):
+                if booking != 'new-date-note' and not teacher_note_allowed(c, owner, booking):
                     return error('Lesson not found.',404)
                 return draft_response(c, owner, booking, x, action, error)
         except (ValueError,TypeError):

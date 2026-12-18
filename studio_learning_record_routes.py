@@ -7,6 +7,7 @@ from flask import jsonify, request
 
 import studio_request_context as context
 from studio_items import studio_text
+from studio_homework_tasks import accepted_homework
 from studio_student_homework import (
     assigned_note, homework_record, public_response, save_homework, HomeworkConflict,
 )
@@ -37,7 +38,10 @@ def homework_response(c, account, teacher, data, writing):
     if not writing:
         # A teacher sees only submitted answers, never an unfinished draft.
         visible = prior if not teacher or (prior and prior.get('completed_at')) else None
-        return private_json(public_response(visible, teacher=teacher))
+        response = public_response(visible, teacher=teacher)
+        if not teacher:
+            response["accepted"] = bool(accepted_homework(c, owner, note_id))
+        return private_json(response)
     if not isinstance(note['assignment'], str) or not note['assignment'].strip():
         return context.error('등록된 숙제가 없습니다.', 404)
     result = save_homework(c, owner, note_id, prior, data, context.now())
