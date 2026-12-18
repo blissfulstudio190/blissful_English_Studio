@@ -239,8 +239,8 @@
   void savePosition();report('이전 읽기 위치로 돌아왔습니다.');
  }
  function splitPages(input){const out=[];for(const p of input){const text=String(p.text||'');if(!text){out.push({...p,sourceOffset:0,text:'',label:'페이지 '+p.page+(p.source==='scan'?' · 스캔':' · 비어 있음')});continue;}let at=0,i=0;while(at<text.length){let end=Math.min(text.length,at+6000);if(end<text.length){let cut=text.lastIndexOf('\n',end);if(cut<=at+3000)cut=text.lastIndexOf(' ',end);if(cut>at+3000)end=cut+1;if(/[\uD800-\uDBFF]/.test(text[end-1]||''))end--;}out.push({...p,sourceOffset:at,text:text.slice(at,end),label:'페이지 '+p.page+(text.length>6000?' · '+(++i):'')});at=end;}}return out;}
- function paintButtons(){returnPosition.disabled=!previousReadingPosition||busy||!visible();for(const id of ['readerSelectionHighlight','readerHighlightColor']){const b=$r(id);b.disabled=!documentId||busy;b.title=documentId?'원문 단어 또는 구간을 선택하세요.':'저장된 문서를 열어 주세요.'}skipControls?.update();const usable=visible()&&!!page()?.text.trim()&&!busy;shadowToggle.disabled=!usable;prevSentence.disabled=nextSentence.disabled=markA.disabled=!usable||pending;markB.disabled=!usable||!abRange;cancelAB.disabled=!abRange;play.disabled=!usable||pending||playingState==='playing';pause.disabled=playingState!=='playing';stopButton.disabled=!pending&&playingState==='idle';previous.disabled=busy||pageIndex<=0;next.disabled=busy||pageIndex>=pages.length-1;progress.disabled=!visible()||!pages.length||busy||playingState==='playing'||pending;$r('readerOcr').disabled=busy||(member()&&quota?.document_remaining===0);$r('readerUpload').disabled=busy||(member()&&quota?.document_remaining===0);$r('readerUploadOpen').disabled=$r('readerUpload').disabled;$r('readerUploadOpen').title=busy?'문서를 불러오는 중':$r('readerUpload').disabled?'오늘 문서 업로드 한도에 도달했습니다.':'';}
- function paintState(state){playingState=state;paintFollow();play.title=state==='paused'?'이어서 재생':'재생';play.setAttribute('aria-label',play.title);paintButtons();}
+ function paintButtons(){returnPosition.disabled=!previousReadingPosition||busy||!visible();for(const id of ['readerSelectionHighlight','readerHighlightColor']){const b=$r(id);b.disabled=!documentId||busy;b.title=documentId?'원문 단어 또는 구간을 선택하세요.':'저장된 문서를 열어 주세요.'}skipControls?.update();const usable=visible()&&!!page()?.text.trim()&&!busy;shadowToggle.disabled=!usable;prevSentence.disabled=nextSentence.disabled=markA.disabled=!usable||pending;markB.disabled=!usable||!abRange;cancelAB.disabled=!abRange;paintSpeechPlaybackButton(play,pending&&playingState==='idle'?'loading':playingState,{play:'재생',resume:'이어서 재생',pause:'일시 정지'});play.disabled=!usable;stopButton.disabled=!pending&&playingState==='idle';previous.disabled=busy||pageIndex<=0;next.disabled=busy||pageIndex>=pages.length-1;progress.disabled=!visible()||!pages.length||busy||speechPlaybackRunning(playingState)||pending;$r('readerOcr').disabled=busy||(member()&&quota?.document_remaining===0);$r('readerUpload').disabled=busy||(member()&&quota?.document_remaining===0);$r('readerUploadOpen').disabled=$r('readerUpload').disabled;$r('readerUploadOpen').title=busy?'문서를 불러오는 중':$r('readerUpload').disabled?'오늘 문서 업로드 한도에 도달했습니다.':'';}
+ function paintState(state){playingState=state;paintFollow();paintButtons();}
  function clearActive(){active?.classList.remove('speech-word-active');active=null;}
  function mark(pos,scroll=false){
   const word=pos==null?null:studyWordAt(words,pos);
@@ -333,7 +333,7 @@
   startReaderTimers();
   if(playingState==='paused'){dockReader(controls);player.resume();return}
   if(!activateInlineStudy(controls))return;
-  dockReader(controls);pending=true;const token=epoch,current=page();paintButtons();report('');
+  dockReader(controls);pending=true;const token=epoch,current=page();paintButtons();report('음성 준비 중…');
   try{
    if(file&&/\.pdf$/i.test(file.name)&&!pdfPane.hidden&&pdfActive&&!originalWords.has(current.page))await queueOriginal(pdfActive,pdfKey);
    if(token!==epoch||!visible()||current!==page())return;
@@ -349,14 +349,25 @@
  }
  function seekLoadedWord(start){
   if(!isStudyPlaybackActive(playingState)||!player?.seekText?.((activeSpeechPlan?.spokenAt(start)??start)-base))return false;
-  follow.resume();paintFollow();if(playingState==='paused')player.resume();return true;
+  follow.resume();paintFollow();return true;
  }
- let skipControls=null;const play=speechControlIcon('play','재생',()=>begin()),pause=speechControlIcon('pause','일시 정지',()=>{player?.pause();void savePosition()}),stopButton=speechControlIcon('stop','정지',()=>{stop();void savePosition();report('재생을 정지했습니다.')}),previous=button('←','secondary',()=>jumpToPage(pageIndex-1)),next=button('→','secondary',()=>jumpToPage(pageIndex+1));play.classList.add('reader-play');previous.title='이전 페이지';next.title='다음 페이지';previous.setAttribute('aria-label',previous.title);next.setAttribute('aria-label',next.title);studyIcon(previous,'left','이전 페이지');studyIcon(next,'right','다음 페이지');for(const b of [previous,next])b.dataset.studySecondary='';$r('readerTransport').append(previous,play,pause,stopButton,next);skipControls=speechSkipControls($r('readerTransport'),()=>player);skipControls.update();
+ // Word selection is navigation, not a new playback request. Only an already
+ // playing session can continue from the selected word, including across pages.
+ function moveWordPosition(index,start,{singleWord=false,scroll=false}={}){
+  const resume=singleWord&&playingState==='playing';
+  rememberReadingPosition(index,start);
+  if(singleWord&&abRange?.end!=null){stop();clearAB()}
+  const reused=singleWord&&index===pageIndex&&seekLoadedWord(start);
+  if(!reused){if(index!==pageIndex)go(index,false,false);else stop()}
+  setPosition(start,scroll);
+  return resume&&!reused&&abRange?.end!==null;
+ }
+ let skipControls=null;const play=speechControlIcon('play','재생',()=>{if(pending&&playingState==='idle'){stop();report('');return}if(speechPlaybackRunning(playingState)){player?.pause();if(pending&&playingState==='paused'){epoch++;pending=false;paintButtons()}void savePosition();return}void begin()}),stopButton=speechControlIcon('stop','정지',()=>{stop();void savePosition();report('재생을 정지했습니다.')}),previous=button('←','secondary',()=>jumpToPage(pageIndex-1)),next=button('→','secondary',()=>jumpToPage(pageIndex+1));play.classList.add('reader-play');previous.title='이전 페이지';next.title='다음 페이지';previous.setAttribute('aria-label',previous.title);next.setAttribute('aria-label',next.title);studyIcon(previous,'left','이전 페이지');studyIcon(next,'right','다음 페이지');for(const b of [previous,next])b.dataset.studySecondary='';$r('readerTransport').append(previous,play,stopButton,next);skipControls=speechSkipControls($r('readerTransport'),()=>player);skipControls.update();
  function onReaderWord(pos){if(!visible())return;if(pos==null){clearActive();return;}selected?.classList.remove('reader-selected');selected=null;atPageStart=false;position=activeSpeechPlan?.sourceAt(base+pos)??base+pos;paintPosition();mark(position,true);paintOriginalMarks();checkpointPosition()}
- function onReaderComplete(continuation){if(!visible())return;if((repeatEnabled||abRange?.end!=null)&&repeatSpan){if(sleepUntil&&Date.now()>=sleepUntil){sleepEnd();return}setPosition(activeSpeechPlan.sourceAt(repeatSpan.start),true);void savePosition();void begin();return}atPageStart=false;position=page()?.text.length||0;paintPosition();if($r('readerAuto').checked&&pageIndex+1<pages.length){go(pageIndex+1,true,false);base=0;position=0;paintPosition();void savePosition();if(page()?.text.trim())begin(continuation);else report('스캔 페이지입니다. OCR로 문자를 인식한 후 재생해 주세요.')}else{void savePosition();report('재생이 완료되었습니다.');}}
+ function onReaderComplete(continuation){if(!visible())return;if((repeatEnabled||abRange?.end!=null)&&repeatSpan){if(sleepUntil&&Date.now()>=sleepUntil){sleepEnd();return}setPosition(activeSpeechPlan.sourceAt(repeatSpan.start),true);void savePosition();void begin();return}atPageStart=false;position=page()?.text.length||0;paintPosition();if($r('readerAuto').checked&&pageIndex+1<pages.length){go(pageIndex+1,true,false);base=0;position=0;paintPosition();void savePosition();if(page()?.text.trim())return begin(continuation);else report('스캔 페이지입니다. OCR로 문자를 인식한 후 재생해 주세요.')}else{void savePosition();report('재생이 완료되었습니다.');}}
  function createReaderPlayer(){return createSelectableSpeech({synth:window.speechSynthesis||{cancel(){}},createUtterance:t=>new SpeechSynthesisUtterance(t),configure:u=>{const all=window.speechSynthesis?.getVoices()||[];u.voice=all.find(v=>v.voiceURI===voice.value)||null;u.lang=u.voice?.lang||'en-US';u.rate=Number(speed.value);u.volume=Number(volume.value)/100;},onState:paintState,onWord:onReaderWord,onComplete:onReaderComplete,allowVoiceSelection:true,allowDeviceFallback:false,nativeReader:true,nativeDeadline:()=>sleepUntil,onSleep:sleepEnd,prefetchAzure:true,nextPageText:()=>visible()&&!repeatEnabled&&abRange?.end==null&&$r('readerAuto').checked&&pages[pageIndex+1]?speechPlan(pages[pageIndex+1]).text:null,onUsage:refreshUsage,wordMode:()=>false,onNoBoundary:()=>{if(visible())report('이 기기 음성은 단어별 하이라이트를 지원하지 않습니다.');},onError:()=>{if(visible())report('음성을 재생하지 못했습니다. 다른 음성을 선택해 주세요.');}},voice,speed,volume,status)}
  function initializeReader(){initialized=true;fillStudyVoices(voice,false,true);player=createReaderPlayer();registerInlineStudy(controls,{suspend(){undockReader(controls);stop();void savePosition()},dispose(){undockReader(controls);stop()}});window.speechSynthesis?.addEventListener('voiceschanged',()=>{if(visible())fillStudyVoices(voice,false,true)});renderPage();}
- function open(){if(!allowed())return;syncIdentity();startReaderTimers();offerStudyDock(controls);loadPreferences();if(!initialized)initializeReader();else{fillStudyVoices(voice,false,true);paintButtons();resumeOriginalRequests();}refreshUsage();if(library.open)refreshLibrary();}
+ function open(){if(!allowed())return;syncIdentity();startReaderTimers();offerStudyDock(controls);loadPreferences();if(restoreStudyPlaybackRate(speed))speed.dispatchEvent(new Event('change'));if(!initialized)initializeReader();else{fillStudyVoices(voice,false,true);paintButtons();resumeOriginalRequests();}refreshUsage();if(library.open)refreshLibrary();}
  function base64File(f){return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result).split(',')[1]);r.onerror=()=>reject(Error('파일을 읽을 수 없습니다.'));r.readAsDataURL(f)})}
  async function importFile(f,scanPage=null){if(!visible()||busy||libraryBusy||!f)return;if(f.size>2*1024*1024){report('2MB 이하 문서를 선택해 주세요.');return;}if(!/\.(pdf|docx|txt)$/i.test(f.name)){report('PDF, DOCX 또는 TXT 파일을 선택해 주세요.');return;}closeShadow();stop();const token=epoch,task=++importEpoch;busy=true;paintButtons();report(scanPage?'스캔 페이지 문자를 인식하는 중…':'문서를 여는 중…');try{await savePosition();if(token!==epoch||!visible())return;const data=f instanceof Blob?await base64File(f):(await api('reader/library',{action:'download',id:documentId})).data;if(token!==epoch||!visible())return;const result=await api(member()?'student/reader/document':'admin/reader/document',{name:f.name,data,scan_page:scanPage,save:!local&&!window.studioStudentPreview});if(token!==epoch||!visible())return;if(!Array.isArray(result.pages))throw Error('문서 응답을 확인할 수 없습니다.');if(scanPage!==null){const scanned=result.pages[0];if(!scanned?.text?.trim()){report('텍스트가 인식되지 않았습니다. 더 선명한 파일을 사용하거나 텍스트를 붙여넣어 주세요.');return;}const index=pageIndex;resetPreviousPosition();pages.splice(index,1,...splitPages([scanned]));rebuildProgress();resetOriginalDocument();renderPage();report('문자 인식 완료. 재생 전에 텍스트를 확인해 주세요.');}else{load(result.pages,result.name||f.name,f,result);if(documentId){report('');if(library.open){setLibraryOpen(false);void refreshLibrary();}}}}catch(e){if(token===epoch&&visible())report(e.message)}finally{if(task===importEpoch){busy=false;if(visible()){paintButtons();refreshUsage();}}}}
  $r('readerUploadOpen').onclick=()=>{if(visible()&&!busy&&!libraryBusy){$r('readerUpload').value='';$r('readerUpload').click()}};
@@ -365,19 +376,19 @@
  $r('readerLoadText').onclick=()=>{const text=$r('readerText').value.trim();if(!visible()||!text){report('텍스트를 먼저 붙여넣어 주세요.');return;}load([{page:1,text,source:'text'}],'붙여넣은 텍스트')};
  $r('readerClear').onclick=()=>{if(visible()){void savePosition();clear()}};
  $r('readerOcr').onclick=()=>{if(file&&page())importFile(file,page().page)};
- // One deliberate click or tap starts playback even if a previous range is
- // selected. A drag or touch-scroll must not start audio.
+ // A click selects a word; only an active playback session follows it.
+ // A drag or touch-scroll must not start audio.
  bindWordGesture(paper,'span[data-offset]',target=>{
   const index=Number(target.dataset.section),start=Number(target.dataset.offset),text=target.textContent;
-  rememberReadingPosition(index,start);if(abRange?.end!=null){stop();clearAB()}const reused=index===pageIndex&&seekLoadedWord(start);
-  if(!reused){if(index!==pageIndex)go(index,false,false);else stop()}
-  setPosition(start,true);showSelectedRange(text,start,start+text.length);void savePosition();if(!reused&&abRange?.end!==null)void begin(null,true);
+  const resume=moveWordPosition(index,start,{singleWord:true,scroll:true});
+  showSelectedRange(text,start,start+text.length);void savePosition();if(resume)void begin(null,true);
  });
  progress.addEventListener('input',()=>seekDocument(Number(progress.value)/1000));
  progress.addEventListener('change',()=>{seekGesture=false;void savePosition()});
  for(const event of ['pointercancel','blur'])progress.addEventListener(event,()=>{seekGesture=false});
- voice.addEventListener('change',()=>{if(visible()){stop();report('')}});
- speed.addEventListener('input',()=>{speedField.refresh();$r('readerSpeedLabel').textContent=Number(speed.value).toFixed(2).replace(/0+$/,'').replace(/\.$/,'')+'×';speed.dispatchEvent(new Event('change'));paintPosition()});
+ $r('readerAuto').addEventListener('change',()=>{if(!$r('readerAuto').checked)player?.cancelPagePrefetch?.()});
+ speed.addEventListener('change',()=>{speedField.refresh();$r('readerSpeedLabel').textContent=Number(speed.value).toFixed(2).replace(/0+$/,'').replace(/\.$/,'')+'×';paintPosition()});
+ speed.addEventListener('input',()=>speed.dispatchEvent(new Event('change')));
  volume.addEventListener('input',()=>{volumeField.refresh();$r('readerVolumeLabel').textContent=volume.value+'%'});
  $r('readerFont').onchange=applyPreferences;
  function restorePosition(r){
@@ -914,11 +925,10 @@
   const selectedRanges=originalSelectionRanges(entries),first=entries[0],n=Number(first.dataset.physical),start=Number(first.dataset.originalOffset),range=selectedRanges[0];
   if(!range)return;
   const i=pages.findIndex(p=>p.page===n&&start>=p.sourceOffset&&start<p.sourceOffset+p.text.length);if(i<0)return;
-  rememberReadingPosition(i,start-pages[i].sourceOffset);if(playFrom&&abRange?.end!=null){stop();clearAB()}const reused=playFrom&&i===pageIndex&&seekLoadedWord(start-page().sourceOffset);
-  if(!reused){if(i!==pageIndex)go(i,false,false);else stop()}
+  const resume=moveWordPosition(i,start-pages[i].sourceOffset,{singleWord:playFrom});
   const offset=page().sourceOffset,limit=Math.min(range.end,offset+page().text.length);
-  setPosition(start-offset);showSelectedRange(physicalText(n).slice(start,limit),start-offset,limit-offset,selectedRanges);void savePosition();
-  if(playFrom){clearPdfSelection();if(!reused&&abRange?.end!==null)void begin(null,true)}
+  showSelectedRange(physicalText(n).slice(start,limit),start-offset,limit-offset,selectedRanges);void savePosition();
+  if(playFrom){clearPdfSelection();if(resume)void begin(null,true)}
   else paintPdfSelection(entries);
  }
  bindWordGesture(pdfImages,'[data-original-offset]',target=>originalRange([target],true),()=>{

@@ -572,7 +572,7 @@
    disposeInlineStudy(studyActions);studyActions.replaceChildren();mountedText=text;mountedMode=mode;
    const reading=node('section','','diary-reading-section'),shadow=node('section','','diary-shadowing-section');reading.dataset.practice='Reader';shadow.dataset.practice='Shadowing';studyActions.append(reading,shadow);showPractice(practice);
    if(!text){
-    for(const [section,label,icons] of [[reading,'Reader',['play','pause','stop']],[shadow,'Shadowing',['record','stop','play']]]){
+    for(const [section,label,icons] of [[reading,'Reader',['play','stop']],[shadow,'Shadowing',['record','stop','play']]]){
      const panel=node('div','','learning-practice inline-study diary-speech-compact');panel.append(node('h3',label));
      const toolbar=node('div','','diary-playback-toolbar'),controls=node('div','','learning-actions');
      for(const icon of icons){const control=b(({play:'▶',pause:'Ⅱ',stop:'■',record:'●'})[icon],()=>{});control.disabled=true;control.setAttribute('aria-label',icon);controls.append(control)}

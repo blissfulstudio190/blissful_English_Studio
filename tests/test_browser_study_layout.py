@@ -704,6 +704,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
             r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', source))
         runtime = (ROOT / 'frontend/js/study-runtime.js').read_text()
         runtime = 'let floatingReader=null;' + runtime.split('let floatingReader=null;', 1)[1]
+        learning = (ROOT / 'frontend/js/learning-tools.js').read_text()
+        playback = learning[learning.index('function speechControlIcon('):learning.index('let learningOverviewSequence=')]
         fixture = """const qaIdentity=()=> 'student:fixture';
         const inlineStudyPanels=new Map();let activeInlineStudy=null,activePractice=null;
         const make=(tag,cls='',txt='')=>{const e=document.createElement(tag);e.className=cls;e.textContent=txt;return e};
@@ -723,14 +725,14 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         <main class="wrap"><section id="studentJournalPage"><div id="surface" class="card">
                         <p class="diary-feed-body">A readable journal entry. Follow the text while you listen.</p>
                         </div></section></main>''')
-                        page.add_script_tag(content=fixture+runtime+'''
+                        page.add_script_tag(content=fixture+runtime+playback+'''
                         const actions=make('div','learning-actions');
-                        const play=button('▶','secondary speech-control-icon',()=>{pause.disabled=false;play.disabled=true;window.playCount=(window.playCount||0)+1});
-                        play.dataset.speechAction='play';play.setAttribute('aria-label','재생');
-                        const pause=button('Ⅱ','secondary speech-control-icon',()=>{pause.disabled=true;play.disabled=false});
-                        pause.dataset.speechAction='pause';pause.setAttribute('aria-label','일시정지');pause.disabled=true;
-                        const stop=button('■','secondary speech-control-icon',()=>{});stop.dataset.speechAction='stop';
-                        actions.append(play,pause,stop);
+                        let state='idle';
+                        const player={get state(){return state},pause(){paint('paused')},resume(){paint('playing')}};
+                        const play=speechControlIcon('play','재생',()=>toggleSpeechPlayback(player,()=>paint('playing')));
+                        const stop=speechControlIcon('stop','정지',()=>paint('idle'));
+                        function paint(next){state=next;paintSpeechPlaybackButton(play,next,{play:'재생'});stop.disabled=state==='idle'}
+                        paint('idle');window.initialPlay=play;actions.append(play,stop);
                         const label=make('label','','음성'),voice=make('select');voice.setAttribute('aria-label','음성');
                         voice.append(new Option('Ava · Female · US · Multilingual','ava'));label.append(voice);
                         const dock=buildStudyDock('Reader',actions,label,[]);
@@ -766,10 +768,21 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 started=time.perf_counter()
                                 dock.get_by_role('button',name='재생').click()
                                 expect(dock.get_by_role('button',name='일시정지')).to_be_visible()
+                                self.assertTrue(dock.get_by_role('button',name='일시정지').evaluate('el=>el===window.initialPlay'))
+                                expect(dock.locator('[data-playback-state]')).to_have_count(1)
                                 print(f'{engine} {width}x{height} playback UI response: {(time.perf_counter()-started)*1000:.1f} ms',flush=True)
                                 dock.get_by_role('button',name='일시정지').click()
+                                expect(dock.get_by_role('button',name='이어 듣기')).to_have_attribute('data-playback-state','paused')
+                                dock.get_by_role('button',name='이어 듣기').click()
+                                expect(dock.get_by_role('button',name='일시정지')).to_have_attribute('data-playback-state','playing')
+                                dock.get_by_role('button',name='일시정지').click()
+                                # Stop is essential transport; it must stay beside Play/Pause even in focus mode.
+                                expect(dock.locator('.learning-actions').get_by_role('button',name='정지',exact=True)).to_be_visible()
+                                dock.get_by_role('button',name='정지',exact=True).click()
+                                expect(dock.get_by_role('button',name='재생',exact=True)).to_have_attribute('data-playback-state','stopped')
                                 dock.locator('.reader-dock-settings summary').click()
                                 expect(dock.get_by_label('음성')).to_be_visible()
+                                expect(dock.locator('.reader-dock-settings [data-speech-action=stop]')).to_have_count(0)
                                 self.assertTrue(dock.get_by_label('음성').evaluate('el=>el===window.sourceVoice'))
                                 dock.locator('.reader-dock-settings summary').click()
                         page.locator('#surface').evaluate('e=>e.classList.remove("writing-focus")')
