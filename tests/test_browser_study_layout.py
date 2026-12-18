@@ -956,7 +956,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 menu.click()
                 page.get_by_role('button',name='삭제',exact=True).click()
                 expect(page.locator('.learning-task-row')).to_have_count(0)
-                expect(page.locator('#learningTaskCount')).to_have_text('0 / 0 완료')
+                expect(page.locator('#learningTaskCount')).to_have_text('0 / 0 Completed')
             finally:
                 browser.close()
 
