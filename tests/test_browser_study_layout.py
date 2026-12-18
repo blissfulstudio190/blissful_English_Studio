@@ -66,8 +66,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 show('myLessons')
                 tiles=page.locator('#myLessonTabs > button:not(.studio-adaptive-trigger):visible')
                 self.assertGreaterEqual(tiles.count(),6)
-                self.assertTrue(tiles.evaluate_all("""es=>es.every(e=>getComputedStyle(e).flexDirection==='row'
-                     && e.getBoundingClientRect().height>=48 && parseFloat(getComputedStyle(e).borderTopWidth)>0)"""))
+                tile_geometry=tiles.evaluate_all("""es=>es.map(e=>({id:e.id,direction:getComputedStyle(e).flexDirection,
+                    height:e.getBoundingClientRect().height,border:parseFloat(getComputedStyle(e).borderTopWidth)}))""")
+                self.assertTrue(all(t['direction']=='row' and t['height']>=48 and t['border']>0 for t in tile_geometry),tile_geometry)
                 self.assertEqual(page.locator('#myLessonTabs').evaluate('e=>getComputedStyle(e).gridTemplateColumns.split(" ").length'),2)
                 self.assertEqual(page.locator('#myLessons #progressPasses').count(),0)
                 show('profile')
