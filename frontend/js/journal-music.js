@@ -187,7 +187,7 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
   if(editing&&!isAppleSong(draft.track))setPlay(clipPlay,draft.track);
  }
  function pause(){
-  cancelAnimationFrame(frame);fade.cancel();playing=null;audio.pause();cursor.hidden=true;updatePlay();
+  cancelAnimationFrame(frame);fade.cancel();if(activeJournalPreview===pause)activeJournalPreview=null;playing=null;audio.pause();cursor.hidden=true;updatePlay();
  }
  function tick(){
   if(!playing||audio.paused)return;
@@ -200,7 +200,7 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
  function play(choice){
   if(playing?.track===choice.track){pause();return}
   pause();notice.textContent=error.textContent='';alternative.hidden=true;
-  document.dispatchEvent(new Event('studio:journal-preview'));playing=choice;audio.volume=0;
+  document.dispatchEvent(new Event('studio:journal-preview'));document.dispatchEvent(new Event('studio:journal-playback'));activeJournalPreview=pause;playing=choice;audio.volume=0;
   playJournalClip(audio,choice).then(()=>{if(playing===choice)fade.to(Number(volume.value)/100)}).catch(err=>{
    if(err.name==='AbortError'||playing!==choice)return;
    pause();alternative.hidden=!sheet.open;(sheet.open?error:notice).textContent='음악을 재생할 수 없어요. 다시 시도해 주세요.';
@@ -258,7 +258,7 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
   if(isAppleSong(id)){choose(id);return}
   if(isOpenSong(id)&&!openMusicApproved(journalSong(id))){
    const token=searchVersion;progress.textContent='원본 라이선스 확인 중…';
-   try{await verifyOpenSong(id);if(token!==searchVersion||!sheet.open||!active())return;progress.textContent='다시 재생 버튼을 눌러 미리 들으세요.'}catch(err){if(token===searchVersion)progress.textContent=err.message}return;
+   try{await verifyOpenSong(id);if(token!==searchVersion||!sheet.open||!active())return;progress.textContent='';play({track:id,start:0,length:Math.min(10,journalSong(id).seconds)})}catch(err){if(token===searchVersion)progress.textContent=err.message}return;
   }
   play(draft.track===id?draft:isOpenSong(id)?{track:id,start:0,length:Math.min(10,journalSong(id).seconds)}:{track:id});
  }
@@ -411,6 +411,7 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
    choice.setAttribute('aria-pressed',String((draft.length||0)===seconds));lengths.append(choice);
   }
   const measured=track.wave||waveCache.get(draft.track)||'';
+  hint.textContent=measured?'파형에서 선택 영역을 드래그하세요':'선택 영역을 드래그하세요';
   waveform.hidden=!!measured||!isOpenSong(draft.track)||track.seconds>90;waveform.textContent='파형 불러오기';
   bars.replaceChildren(...Array.from(measured,n=>{
    const bar=node('i');bar.style.height=(16+parseInt(n,16)*5)+'%';return bar;
@@ -436,9 +437,9 @@ function journalFeedMusic(feed,b,active,preferences={get:(_name,fallback)=>fallb
  audio.preload='none';audio.volume=0.4;const fade=journalAudioFade(audio);
  const volume=document.createElement('input');volume.type='range';volume.min=0;volume.max=100;volume.value=preferences.get('volume',40);volume.setAttribute('aria-label','게시판 음악 음량');volume.className='feed-sound-volume';volume.hidden=true;
  const targetVolume=()=>Number(volume.value)/100;
- volume.oninput=()=>{fade.cancel();audio.volume=targetVolume()};volume.onchange=()=>preferences.set('volume',Number(volume.value));
+ volume.oninput=()=>{if(audio.dataset.track===current?.clip.track&&!audio.paused){fade.cancel();audio.volume=targetVolume()}};volume.onchange=()=>preferences.set('volume',Number(volume.value));
  let enabled=false,current=null,frame=0;
- const toggle=b('음악 켜기',()=>{if(enabled)mute(true);else if(active()){enable(true);update()}});toggle.classList.add('feed-sound-toggle');toggle.setAttribute('aria-pressed','false');
+ const toggle=b('음악 켜기',()=>{if(enabled)mute(true);else if(active()){document.dispatchEvent(new Event('studio:journal-playback'));enable(true);update()}});toggle.classList.add('feed-sound-toggle');toggle.setAttribute('aria-pressed','false');
  function paintSound(){toggle.textContent=enabled?'음악 끄기':'음악 켜기';toggle.setAttribute('aria-pressed',String(enabled));volume.hidden=!enabled}
  const header=document.querySelector('body > header');
  // Start observing before sound is enabled. The initial resize must not
@@ -496,7 +497,7 @@ function journalFeedMusic(feed,b,active,preferences={get:(_name,fallback)=>fallb
   if(!active())return;
   cancelAnimationFrame(frame);frame=0;
   if(current===post){mute(true);return}
-  enable(true);select(post,true);
+  document.dispatchEvent(new Event('studio:journal-playback'));enable(true);select(post,true);
  }
  function schedule(){
   if(enabled&&!frame)frame=requestAnimationFrame(update);

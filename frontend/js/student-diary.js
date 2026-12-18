@@ -1021,7 +1021,7 @@
   dateFilter.addEventListener('change',()=>loadCommunity());
   const soundtrack=journalFeedMusic(feed,b,()=>currentStudioView==='sevenBeatitudes'&&!community.classList.contains('hidden'),journalSoundPreferences(qaIdentity));filters.append(soundtrack.toggle,soundtrack.volume);
   const clearFeed=()=>{if(typeof disposeInlineStudy==='function')disposeInlineStudy(feed);soundtrack.clear();communityEpoch++;loading=false;pageNumber=1;seenPosts.clear();feed.replaceChildren();topic.replaceChildren();topic.hidden=true;more.hidden=true;status.textContent=''};
-  function syncCommunity(){const id=qaIdentity();if(id!==communityIdentity){clearFeed();communityIdentity=id;soundtrack.restore()}if(learningCommunityOwner&&(!eligible()||learningCommunityOwner!==id))setLearningContext(false)}
+  function syncCommunity(){const id=qaIdentity();if(id!==communityIdentity){clearFeed();communityIdentity=id}if(learningCommunityOwner&&(!eligible()||learningCommunityOwner!==id))setLearningContext(false)}
   function addComments(card,item){
    const section=node('div','','diary-comments'),heading=node('p','댓글','tiny'),list=node('div'),message=node('p','','tiny');message.setAttribute('role','status');
    const toggle=b('댓글 더 보기',()=>{expanded=!expanded;render()});toggle.hidden=true;toggle.setAttribute('aria-expanded','false');
@@ -1056,6 +1056,7 @@
   }
   async function loadCommunity(append=false){
    syncCommunity();if(!append)clearFeed();if(loading||currentStudioView!=='sevenBeatitudes')return;
+   if(!append)soundtrack.restore();
    const token=++communityEpoch,identity=qaIdentity();loading=true;more.disabled=true;status.textContent='불러오는 중…';
    try{
     const data=await studioJsonRequest('diary/community?page='+pageNumber+(dateFilter.value?'&day='+encodeURIComponent(dateFilter.value):''),undefined,undefined,{noStore:true,failureMessage:'게시판을 불러오지 못했습니다.'});

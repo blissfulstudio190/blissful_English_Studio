@@ -1331,7 +1331,10 @@ class BrowserDiary(unittest.TestCase):
                     removeAttribute(){}
                   };
                   window.state=()=>players.map(a=>[a.dataset.track,a.currentTime,a.paused]);
-                  window.player=journalFeedMusic(feed,b,()=>true);
+                  window.soundPrefs={enabled:false,volume:40};
+                  window.player=journalFeedMusic(feed,b,()=>true,{
+                    get:(key,fallback)=>soundPrefs[key]??fallback,set:(key,value)=>{soundPrefs[key]=value}
+                  });
                   for(const clip of [{track:'rain',start:3,length:5},null,{track:'spring',start:9,length:10}]){
                     const card=document.createElement('article');feed.append(card);player.add(card,card,clip);
                   }
@@ -1386,6 +1389,14 @@ class BrowserDiary(unittest.TestCase):
                 page.evaluate("document.dispatchEvent(new Event('studio:study-playback'))")
                 self.assertTrue(page.evaluate('state()[0][2]'))
                 expect(page.get_by_role('button',name='음악 켜기',exact=True)).to_be_visible()
+                # An interruption silences playback without deleting the user's preference.
+                page.evaluate("player.volume.value=75;player.volume.onchange();player.restore()")
+                page.wait_for_function("!state()[0][2]")
+                self.assertEqual(page.evaluate('soundPrefs.volume'),75)
+                page.get_by_role('button',name='음악 끄기',exact=True).click()
+                page.evaluate('player.restore()')
+                self.assertTrue(page.evaluate('state()[0][2]'))
+                self.assertFalse(page.evaluate('soundPrefs.enabled'))
             finally:
                 browser.close()
 

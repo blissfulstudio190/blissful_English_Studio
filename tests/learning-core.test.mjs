@@ -373,3 +373,17 @@ test('shared audio utilities use real RMS and keep sound preferences scoped',()=
  prefs.set('volume',70);assert.equal(prefs.get('volume',40),70);
  owner='bob';assert.equal(prefs.get('volume',40),40);
 });
+
+test('journal audio fades reach the intended volume and cancel stale transitions',()=>{
+ const code=readFileSync(new URL('../frontend/js/journal-audio.js',import.meta.url),'utf8');
+ const frames=new Map();let n=0,now=0;
+ const {journalAudioFade}=vm.runInNewContext(code+'\n;({journalAudioFade})',{
+  requestAnimationFrame:fn=>{frames.set(++n,fn);return n},
+  cancelAnimationFrame:id=>frames.delete(id),performance:{now:()=>now}
+ });
+ const audio={volume:0};const fade=journalAudioFade(audio);
+ const advance=ms=>{now+=ms;const pending=[...frames];frames.clear();for(const [,fn] of pending)fn(now)};
+ fade.to(0.8);advance(150);assert.equal(audio.volume,0.4);advance(150);assert.equal(audio.volume,0.8);
+ let stale=false;fade.to(0,()=>stale=true);advance(100);fade.to(0.5);advance(300);
+ assert.equal(audio.volume,0.5);assert.equal(stale,false);
+});

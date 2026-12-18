@@ -34,3 +34,13 @@ async function journalLoadWave(url,signal){
  const Context=window.AudioContext||window.webkitAudioContext;if(!Context)throw Error('파형을 지원하지 않는 브라우저입니다.');
  const context=new Context();try{const decoded=await context.decodeAudioData(bytes.buffer);return journalWaveRms(decoded.getChannelData(0))}finally{await context.close()}
 }
+
+// One active preview across editors. Study audio claims focus without retaining old DOM nodes.
+let activeJournalPreview=null;
+function stopJournalPreview(){
+ const stop=activeJournalPreview;activeJournalPreview=null;stop?.();
+}
+if(typeof document!=='undefined'){
+ document.addEventListener('studio:study-playback',stopJournalPreview);
+ document.addEventListener('studio:journal-playback',stopJournalPreview);
+}
