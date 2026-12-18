@@ -133,18 +133,20 @@
   --studio-page-standard:790px;
   --studio-page-gutter:clamp(12px,2.2vw,40px);
   --studio-page-wide:1440px;
+  --studio-page-booking:1280px;
  }
  body{--studio-active-page-max:var(--studio-page-standard)}
  body:has(main.wrap>:is(#teacher,#accountingPage,#moderator,#dailyModerator,#extras,#adminAllNotesPage,#adminMaterialsPage,#teacherMessagesPage):not(.hidden,[hidden])){--studio-active-page-max:var(--studio-page-wide)}
- body:has(main.wrap>:is(#student,#teacherReaderPage):not(.hidden,[hidden])){--studio-active-page-max:100vw}
+ body:has(main.wrap>:is(#student,#account):not(.hidden,[hidden])){--studio-active-page-max:var(--studio-page-booking)}
+ body:has(main.wrap>#teacherReaderPage:not(.hidden,[hidden])){--studio-active-page-max:100vw}
  main.wrap{box-sizing:border-box;width:100%;max-width:none;min-width:0;padding-inline:var(--studio-page-gutter)}
  main.wrap>section{min-width:0;box-sizing:border-box}
  main.wrap>:is(#account,#about,#myLessons,#studentMaterialsPage,#profile,#student,#sevenBeatitudes,#dailyBeatitudes,#board,#teacher,#accountingPage,#moderator,#dailyModerator,#extras,#reviews,#adminAllNotesPage,#adminMaterialsPage,#teacherMessagesPage,#teacherReaderPage,#teacherProfile,#studentJournalPage,#passes,#cart,#checkout,#guestTrialPage,#authPage){
   width:100%;max-width:var(--studio-page-max,var(--studio-page-standard));margin-inline:auto;
  }
  main.wrap>:is(#teacher,#accountingPage,#moderator,#dailyModerator,#extras,#adminAllNotesPage,#adminMaterialsPage,#teacherMessagesPage){--studio-page-max:var(--studio-page-wide)}
- main.wrap>:is(#student,#teacherReaderPage){--studio-page-max:none}
- main.wrap>#account{--studio-page-max:var(--studio-page-wide)}
+ main.wrap>#teacherReaderPage{--studio-page-max:none}
+ main.wrap>:is(#student,#account){--studio-page-max:var(--studio-page-booking)}
  #passes .pass-purchase-layout{width:100%;max-width:100%;margin-inline:auto}
  #guestTrialPage>.guest-trial-form{max-width:900px}
  #authPage:has(#newName:not(.hidden))>.auth-page{max-width:1040px}
