@@ -283,7 +283,6 @@
 @media screen{
  main.wrap #profile>.profile-grid.card,
  main.wrap #passes>.pass-purchase-layout>#passPurchaseCard,
- main.wrap #cart>.checkout-card,
  main.wrap #about>.about-overview>.teacher-intro,
  main.wrap #about>.about-overview>#aboutInformation,
  main.wrap #guestTrialPage>.guest-trial-form,
@@ -295,7 +294,6 @@
  }
  main.wrap #profile>.profile-grid.card,
  main.wrap #passes>.pass-purchase-layout>#passPurchaseCard,
- main.wrap #cart>.checkout-card,
  main.wrap #about>.about-overview>.teacher-intro,
  main.wrap #about>.about-overview>#aboutInformation{
   padding:0!important;
@@ -427,7 +425,6 @@
 @media screen{
  main.wrap #student .booking-hero #bookingGreeting,
  main.wrap #passes .pass-purchase-heading h1,
- main.wrap #cart .payment-page-heading h1,
  main.wrap #checkout .payment-page-heading h1,
  main.wrap #myLessons>.hero #historyGreeting,
  main.wrap #profile .hero h1{font-size:36px!important}
@@ -435,7 +432,6 @@
 @media screen and (max-width:700px){
  main.wrap #student .booking-hero #bookingGreeting,
  main.wrap #passes .pass-purchase-heading h1,
- main.wrap #cart .payment-page-heading h1,
  main.wrap #checkout .payment-page-heading h1,
  main.wrap #myLessons>.hero #historyGreeting,
  main.wrap #profile .hero h1{font-size:28px!important}
@@ -1731,19 +1727,19 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  body>header>nav#studioHeaderNav.header-nav #headerCommunity>summary{height:auto!important;box-sizing:border-box}
  body>header>nav#studioHeaderNav.header-nav .header-menu-icon{width:17px;height:17px;flex:0 0 17px}
  main.wrap :is(#myLessons,#profile,#extras,#accountingPage,#student,#about,#dailyBeatitudes,#sevenBeatitudes,#reviews,#studentJournalPage)
-  :is(#myLessonTabs,.profile-menu,.student-management-tabs,.acct-tabs,.about-tabbar,.admin-community-tabs,.blessing-subnav,.withdraw-tabs):not(.hidden):not([hidden]){
+  :is(#myLessonTabs,.profile-menu:not(.profile-top-menu>.profile-menu),.student-management-tabs,.acct-tabs,.about-tabbar,.admin-community-tabs,.blessing-subnav,.withdraw-tabs):not(.hidden):not([hidden]){
   gap:var(--studio-menu-gap)!important;margin-bottom:8px!important
  }
  main.wrap :is(#myLessons,#profile,#extras,#accountingPage,#student,#about,#dailyBeatitudes,#sevenBeatitudes,#reviews,#studentJournalPage)
-  :is(#myLessonTabs,.profile-menu,.student-management-tabs,.acct-tabs,.about-tabbar,.admin-community-tabs,.blessing-subnav,.withdraw-tabs)>button:not(.hidden):not([hidden]){
+  :is(#myLessonTabs,.profile-menu:not(.profile-top-menu>.profile-menu),.student-management-tabs,.acct-tabs,.about-tabbar,.admin-community-tabs,.blessing-subnav,.withdraw-tabs)>button:not(.hidden):not([hidden]){
   box-sizing:border-box;min-width:0!important;max-width:100%;height:auto!important;
   min-height:var(--studio-menu-height)!important;max-height:none!important;padding:var(--studio-menu-padding)!important;
   margin:0!important;font-size:13px!important;line-height:1.3!important;white-space:normal;overflow-wrap:anywhere
  }
- main.wrap :is(#myLessons,#profile,#extras,#student,#about) :is(#myLessonTabs,.profile-menu,.student-management-tabs,.about-tabbar)>button:not(.hidden):not([hidden]){
+ main.wrap :is(#myLessons,#profile,#extras,#student,#about) :is(#myLessonTabs,.profile-menu:not(.profile-top-menu>.profile-menu),.student-management-tabs,.about-tabbar)>button:not(.hidden):not([hidden]){
   display:flex!important;flex-direction:row!important;justify-content:center;align-items:center;gap:6px!important
  }
- main.wrap :is(#myLessons,#profile,#extras,#student,#about) :is(#myLessonTabs,.profile-menu,.student-management-tabs,.about-tabbar)>button svg{
+ main.wrap :is(#myLessons,#profile,#extras,#student,#about) :is(#myLessonTabs,.profile-menu:not(.profile-top-menu>.profile-menu),.student-management-tabs,.about-tabbar)>button svg{
   inline-size:17px;block-size:17px;flex:none
  }
  /* Filters and secondary heading actions use the same rhythm; keep the
@@ -1790,17 +1786,17 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
 }
 @media screen and (min-width:761px){
  main.wrap :is(#myLessons,#profile,#extras,#accountingPage,#student,#about,#dailyBeatitudes,#sevenBeatitudes,#reviews,#studentJournalPage)
-  :is(#myLessonTabs,.profile-menu,.student-management-tabs,.acct-tabs,.about-tabbar,.admin-community-tabs,.blessing-subnav,.withdraw-tabs):not(.hidden):not([hidden]){
+  :is(#myLessonTabs,.profile-menu:not(.profile-top-menu>.profile-menu),.student-management-tabs,.acct-tabs,.about-tabbar,.admin-community-tabs,.blessing-subnav,.withdraw-tabs):not(.hidden):not([hidden]){
   display:flex!important;flex-wrap:wrap;justify-content:flex-start;align-items:center
  }
  main.wrap :is(#myLessons,#profile,#extras,#accountingPage,#student,#about,#dailyBeatitudes,#sevenBeatitudes,#reviews,#studentJournalPage)
-  :is(#myLessonTabs,.profile-menu,.student-management-tabs,.acct-tabs,.about-tabbar,.admin-community-tabs,.blessing-subnav,.withdraw-tabs)>button:not(.hidden):not([hidden]){
+  :is(#myLessonTabs,.profile-menu:not(.profile-top-menu>.profile-menu),.student-management-tabs,.acct-tabs,.about-tabbar,.admin-community-tabs,.blessing-subnav,.withdraw-tabs)>button:not(.hidden):not([hidden]){
   width:auto!important;flex:0 1 auto!important;padding-inline:12px!important
  }
 }
 @media screen and (max-width:760px), screen and (orientation:landscape) and (max-height:540px) and (max-width:1100px){
  main.wrap #studentJournalPage .diary-date-row .journal-media-tools{margin-inline-start:0}
- main.wrap :is(#myLessons,#profile,#extras,#student,#about) :is(#myLessonTabs,.profile-menu,.student-management-tabs,.about-tabbar)>button:not(.hidden):not([hidden]){
+ main.wrap :is(#myLessons,#profile,#extras,#student,#about) :is(#myLessonTabs,.profile-menu:not(.profile-top-menu>.profile-menu),.student-management-tabs,.about-tabbar)>button:not(.hidden):not([hidden]){
   padding-inline:4px!important;font-size:12px!important
  }
  :is(main.wrap,dialog) :is(.rich-toolbar,.diary-rich-toolbar) :is(button,select):not([hidden]){min-height:44px}
@@ -2223,10 +2219,16 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #profile>.profile-grid.card{gap:8px!important}
  #profile>.profile-grid.card>.profile-top-menu{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
  #profile .profile-photo-compact{flex-direction:row;justify-self:start;align-items:center;gap:10px}
- #profile .profile-photo-compact .profile-avatar{width:56px!important;height:56px!important;font-size:22px!important}
+ #profile .profile-photo-compact .profile-avatar{width:48px!important;height:48px!important;font-size:20px!important}
  #profile .profile-identity{display:grid;gap:2px;align-items:start;min-width:0}
  #profile .profile-identity>strong{font-size:16px;overflow-wrap:anywhere}
  #profile #profilePhotoEdit{font-size:13px!important;min-height:32px!important;text-align:start;justify-self:start;padding:2px 0!important}
+ /* The five primary profile destinations are always visible, not an overflow strip. */
+ main.wrap #profile .profile-top-menu>.profile-menu{display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px!important;margin-bottom:0!important;width:100%;align-items:stretch}
+ main.wrap #profile .profile-top-menu>.profile-menu>button.profile-menu-button:not([hidden]){width:100%!important;min-width:0!important;min-height:64px!important;height:auto!important;flex-direction:column!important;gap:5px!important;padding:7px 4px!important;background:#fff!important;border:1px solid var(--studio-surface-border)!important;border-radius:9px!important;color:var(--studio-ui-accent)!important}
+ main.wrap #profile .profile-top-menu>.profile-menu>button.profile-menu-button[aria-pressed=true]{background:var(--studio-lavender-surface)!important;border-color:var(--studio-ui-accent)!important;box-shadow:inset 0 0 0 1px var(--studio-ui-accent)!important}
+ main.wrap #profile .profile-top-menu>.profile-menu>button.profile-menu-button:hover:not(:disabled){border-color:var(--studio-ui-accent)!important}
+ main.wrap #profile .profile-top-menu>.profile-menu>button.profile-menu-button svg{width:20px;height:20px}
  #profile .profile-submenu{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
  #profile .profile-submenu[hidden],#profile .profile-submenu button[hidden]{display:none!important}
  #profile .profile-submenu>button{width:auto;min-height:44px;margin:0;padding:5px 10px;display:inline-flex;align-items:center;gap:6px;white-space:normal;background:transparent;color:var(--studio-ui-ink);border:1px solid var(--studio-surface-border);border-radius:8px}
@@ -2236,6 +2238,11 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #profile #passHistoryCard .topup-history-row{margin:4px 0;padding:9px 12px;gap:5px 10px}
  #profile #passHistoryCard .topup-history-price{font-size:21px!important;font-weight:700!important}
  #profile #passHistoryCard .topup-history-title{font-size:15px!important;font-weight:600}
+}
+@media screen and (max-width:520px){
+ main.wrap #profile .profile-top-menu>.profile-menu{grid-template-columns:repeat(6,minmax(0,1fr))}
+ main.wrap #profile .profile-top-menu>.profile-menu>button.profile-menu-button:not([hidden]){grid-column:span 2;min-height:54px!important}
+ main.wrap #profile .profile-top-menu>.profile-menu>button.profile-menu-button:not([hidden]):nth-child(n+4){grid-column:span 3}
 }
 </style>
 <style id="studio-header-warm-surfaces">
@@ -2250,14 +2257,18 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #passPurchaseCard #bundleDurationNative[hidden],#passPurchaseCard #bundleDurationChoices[hidden]{display:none!important}
  #passPurchaseCard .bundle-duration-choices{display:flex;flex-wrap:wrap;gap:6px}
  #passPurchaseCard .bundle-duration-choice{min-height:44px;flex:1 1 75px;width:auto;margin:0}
- #passPurchaseCard .bundle-duration-choice[aria-pressed=true],#passPurchaseCard .bundle-option[aria-pressed=true]{background:var(--studio-lavender-surface)!important;border-color:var(--studio-ui-accent)!important;box-shadow:inset 0 0 0 1px var(--studio-ui-accent)}
+ #passPurchaseCard :is(.bundle-duration-choice,.bundle-option)[data-duration]{background:var(--ticket-surface)!important;border-color:var(--ticket-edge)!important;color:var(--ticket-ink)!important}
+ #passPurchaseCard .bundle-option:not(.trial-option)[data-duration]{background:#fff!important}
+ #passPurchaseCard :is(.bundle-duration-choice,.bundle-option)[data-duration]:is([aria-pressed=true],:focus-visible){border-color:var(--ticket-ink)!important;box-shadow:inset 0 0 0 1px var(--ticket-ink)}
+ #passPurchaseCard :is(.bundle-duration-choice,.bundle-option)[data-duration]:hover:not(:disabled){border-color:var(--ticket-ink)!important}
  #passPurchaseCard .bundle-option{display:grid;align-content:start;gap:4px;padding:12px!important}
  #passPurchaseCard .bundle-option-heading{display:flex;align-items:center;justify-content:space-between;gap:5px}
  #passPurchaseCard .bundle-option-heading strong{font-size:16px!important;font-weight:600}
- #passPurchaseCard .bundle-selected-icon{color:var(--studio-ui-accent)}
+ #passPurchaseCard .bundle-selected-icon{color:var(--ticket-ink)}
  #passPurchaseCard .bundle-option .bundle-price{font-size:clamp(19px,2vw,24px)!important;font-weight:700;color:var(--studio-ui-ink)}
  #passPurchaseCard .bundle-option .tiny{margin:0!important;line-height:1.4}
 }
+@media screen and (max-width:380px){#passPurchaseCard .bundle-option{padding:8px!important}}
 </style>
 
 

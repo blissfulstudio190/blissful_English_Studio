@@ -563,19 +563,222 @@ class BrowserSignup(unittest.TestCase):
                 page=browser.new_page()
                 page.set_content(styles+"""
                     <main class="wrap">
-                      <section id="cart" class="payment-flow"><div class="hero payment-page-heading"><div><h1>장바구니</h1></div><div class="checkout-actions cart-action-dock"><button class="primary">구매하기</button></div></div><div class="card checkout-card">상품</div></section>
-                      <section id="checkout" class="payment-flow"><div class="hero payment-page-heading"><div><h1>주문서</h1></div><div class="checkout-actions checkout-action-dock"><button class="primary">결제하기</button></div></div><div class="checkout-grid"><div class="card checkout-card checkout-product">상품</div><div class="card checkout-card checkout-payment">결제</div></div></section>
+                      <section id="checkout" class="payment-flow"><div class="hero payment-page-heading"><div><h1>주문서</h1></div><div class="checkout-actions"><button class="secondary">수강권 변경</button></div></div><div class="checkout-grid"><div class="card checkout-card checkout-product">상품</div><div class="card checkout-card checkout-payment">결제</div></div></section>
                       <section id="passes" class="payment-flow"><div class="pass-purchase-layout"><div class="hero payment-page-heading pass-purchase-heading"><div><h1>수강권 충전</h1></div></div><div class="card checkout-card" id="passPurchaseCard">수강권</div></div></section>
                     </main>
                 """)
                 for width in (320,390,1366):
                     page.set_viewport_size({'width':width,'height':800})
-                    for ident in ('cart','checkout','passes'):
+                    for ident in ('checkout','passes'):
                         title=page.locator('#'+ident+' .payment-page-heading')
                         self.assertEqual(title.evaluate('e=>getComputedStyle(e).backgroundColor'),'rgba(0, 0, 0, 0)',ident)
                         self.assertEqual(title.evaluate('e=>getComputedStyle(e).position'),'static',ident)
                         self.assertEqual(title.locator('h1').evaluate('e=>getComputedStyle(e).fontSize'),'28px' if width<=700 else '36px',ident)
                         self.assertLessEqual(page.locator('#'+ident).evaluate('e=>e.scrollWidth-e.clientWidth'),1,ident)
+            finally:
+                browser.close()
+
+    def test_pass_purchase_width_and_duration_palette(self):
+        import re
+        from studio_page import load_studio_page
+        root=Path(__file__).resolve().parents[1]
+        styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',load_studio_page()))
+        js=(root/'frontend/js/booking-and-account.js').read_text()
+        purchase=js[js.index('function bundleDurationMinutes()'):js.index('let cartItem=null')]
+        summary=js[js.index('function itemPrice('):js.index('function renderCheckout(')]
+        direct=js[js.index('function renderCheckout('):js.index('async function closePaymentWindow(')]
+        restoration=js[js.index('function validCheckoutSelection('):js.index('async function checkStudentSession(')]
+        cash_receipt=js[js.index("$('#cashReceiptType').onchange="):js.index('function bundleDurationMinutes()')]
+        payment_sync=js[js.index('function syncPaymentAvailability()'):js.index('async function copyBankValue(')]
+        flow_harness="""
+        let student={id:7,name:'Sample',email:'sample@example.test',phone_verified:true,bank_test_allowed:true}, config={review:false,test:false,cashReceiptEnabled:true,bankAccount:{bank:"Test",account:"000",holder:"Sample"}},cartItem=null,bundleBusy=false;
+        let lastView='',stored=null,supportsCard=true,supportsBank=true;
+        function saveStoredCart(){stored=JSON.stringify(cartItem)}
+        function clearStoredCart(){stored=null}
+        function bankEnabled(){return supportsBank}
+        function cardRequestEnabled(){return supportsCard&&!cartItem?.bankTest}
+        function tossEnabled(){return false}
+        function paymentsEnabled(){return cartItem?.bankTest?bankEnabled():bankEnabled()||cardRequestEnabled()}
+        function cardSelected(){return cardRequestEnabled()&&$('#paymentChoice').value==='card'}
+        function bankSelected(){return bankEnabled()&&(cartItem?.bankTest||$('#paymentChoice').value==='bank'||!cardSelected())}
+        function bankAutoEnabled(){return false}
+        function hasBookableTrial(){return false}
+        function renderCheckoutExistingBankOrder(){}
+        function regularPurchased(){return false}
+        function trialAlreadyPurchased(){return false}
+        function view(id){lastView=id;if(id==='checkout')renderCheckout()}
+        """
+        sections=''.join((root/'frontend/pages'/name).read_text().replace('class="hidden" id=', 'id=', 1)
+                         for name in ('pass-purchase.html','checkout.html'))
+        harness="""const $=s=>document.querySelector(s);
+        const bundlePrices={25:{4:100000,8:192000},50:{4:190000,8:370000},100:{4:360000,8:700000}};
+        const bundleExpiryWeeks={1:3,4:6,8:10},fmt=n=>'₩'+n.toLocaleString('en-US');
+        function make(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e}
+        function button(text,cls,fn){const b=make('button',cls,text);b.type='button';b.onclick=fn;return b}
+        """
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                page=browser.new_page()
+                page.set_content(styles+'<button id="homeTrial" hidden></button><main class="wrap">'+sections+'</main>')
+                page.add_script_tag(content=harness+purchase+summary+flow_harness+cash_receipt+restoration+payment_sync+direct+'bundleTotal();')
+                for width,height in ((320,740),(390,844),(844,360),(1366,900),(1920,900)):
+                    page.set_viewport_size({'width':width,'height':height})
+                    boxes=[page.locator('#'+name).bounding_box() for name in ('passes','checkout')]
+                    # Measure each screen independently as in actual navigation. One screen may
+                    # need a vertical scrollbar while the other does not.
+                    switched=[]
+                    for name,other in (('passes','checkout'),('checkout','passes')):
+                        page.evaluate("([name,other])=>{document.getElementById(name).classList.remove('hidden');document.getElementById(other).classList.add('hidden')}",[name,other])
+                        section_box=page.locator('#'+name).bounding_box()
+                        card_selector='#passPurchaseCard' if name=='passes' else '.checkout-product'
+                        card_box=page.locator('#'+name+' '+card_selector).bounding_box()
+                        self.assertAlmostEqual(section_box['width'],card_box['width'],delta=1)
+                        self.assertAlmostEqual(section_box['x'],card_box['x'],delta=1)
+                        self.assertEqual(page.evaluate("getComputedStyle(document.documentElement).scrollbarGutter"),'stable')
+                        switched.append(section_box)
+                    self.assertAlmostEqual(switched[0]['width'],switched[1]['width'],delta=1)
+                    self.assertAlmostEqual(switched[0]['x'],switched[1]['x'],delta=1)
+                    page.evaluate("document.getElementById('passes').classList.remove('hidden')")
+                    for box in boxes:
+                        self.assertAlmostEqual(box['x'],boxes[0]['x'],delta=1)
+                        self.assertAlmostEqual(box['width'],boxes[0]['width'],delta=1)
+                        self.assertLessEqual(box['width'],790)
+                    self.assertTrue(page.evaluate('document.documentElement.scrollWidth<=document.documentElement.clientWidth+1'))
+                    for qty in (4,8):
+                        tiles=page.locator(f'.bundle-option[data-quantity="{qty}"] .pass-block')
+                        self.assertEqual(tiles.count(),qty)
+                        for tile in tiles.all():
+                            self.assertTrue(tile.is_visible(),(width,qty))
+                            self.assertGreater(tile.bounding_box()['width'],20)
+                for duration,surface in (('25','rgb(255, 253, 246)'),('50','rgb(245, 251, 248)'),('100','rgb(244, 248, 255)'),('trial','rgb(255, 248, 241)')):
+                    duration_choice=page.locator(f'.bundle-duration-choice[data-duration="{duration}"]')
+                    duration_choice.click()
+                    self.assertEqual(duration_choice.evaluate('e=>getComputedStyle(e).backgroundColor'),surface)
+                    choices=page.locator('.bundle-option')
+                    self.assertEqual(choices.count(),1 if duration=='trial' else 2)
+                    for choice in choices.all():
+                        self.assertEqual(choice.get_attribute('data-duration'),duration)
+                        self.assertEqual(choice.evaluate('e=>getComputedStyle(e).backgroundColor'),surface if duration=='trial' else 'rgb(255, 255, 255)')
+                        qty=int(choice.get_attribute('data-quantity'))
+                        n='50' if duration=='trial' else duration
+                        tickets=choice.locator(f'.pass-block--{n}')
+                        self.assertEqual(tickets.count(),qty)
+                        self.assertEqual(tickets.all_inner_texts(),[n+'분']*qty)
+                    if duration!='trial':
+                        choices.last.click()
+                        self.assertEqual(choices.last.get_attribute('aria-pressed'),'true')
+                        self.assertEqual(choices.first.get_attribute('aria-pressed'),'false')
+                        self.assertEqual(choices.last.evaluate('e=>getComputedStyle(e).backgroundColor'),'rgb(255, 255, 255)')
+                        selected_ticket_color={'25':'rgb(255, 245, 223)','50':'rgb(220, 239, 232)','100':'rgb(220, 234, 250)'}[duration]
+                        page.wait_for_function('([c])=>getComputedStyle(document.querySelector(".bundle-option[aria-pressed=true] .pass-block")).backgroundColor===c',arg=[selected_ticket_color])
+                    page.evaluate("""duration=>itemLine($('#orderItem'),{n:duration==='trial'?50:Number(duration),q:duration==='trial'?1:8})""",duration)
+                    self.assertEqual(page.locator('#orderItem .visual-pass-item').evaluate('e=>getComputedStyle(e).backgroundColor'),surface)
+                    self.assertEqual(page.locator('#orderItem .pass-block').count(),1 if duration=='trial' else 8)
+                    chosen=choices.last.locator('.pass-block').first
+                    checkout_ticket=page.locator('#orderItem .pass-block').first
+                    for prop in ('backgroundColor','borderColor','borderRadius','fontSize','height'):
+                        self.assertEqual(chosen.evaluate('(e,p)=>getComputedStyle(e)[p]',prop),checkout_ticket.evaluate('(e,p)=>getComputedStyle(e)[p]',prop),(duration,prop))
+                    self.assertAlmostEqual(chosen.bounding_box()['width'],checkout_ticket.bounding_box()['width'],delta=1)
+                page.locator('.bundle-duration-choice[data-duration="100"]').click()
+                page.locator('.bundle-option[data-quantity="8"]').click()
+                page.evaluate("$('#purchaseAccept').checked=true;$('#checkoutPolicyDetails').open=true;$('#cashReceiptFields').open=true;$('#cashReceiptType').value='personal';$('#cashReceiptType').onchange();$('#paymentChoice').value='bank'")
+                page.locator('#buyBundle').click()
+                self.assertEqual(page.evaluate('lastView'),'checkout')
+                self.assertEqual(page.locator('#orderTotal').inner_text(),'₩700,000')
+                self.assertEqual(page.locator('#orderItem .pass-block').count(),8)
+                self.assertFalse(page.locator('#purchaseAccept').is_checked())
+                self.assertFalse(page.locator('#checkoutPolicyDetails').evaluate('e=>e.open'))
+                self.assertEqual(page.locator('#paymentChoice').input_value(),'card')
+                self.assertFalse(page.locator('#cashReceiptFields').evaluate('e=>e.open'))
+                self.assertEqual(page.locator('#cashReceiptSelection').inner_text(),'신청하지 않음')
+                self.assertTrue(page.locator('#cardCheckoutGuide').is_visible())
+                self.assertFalse(page.locator('#cashReceiptFields').is_visible())
+                page.locator('#paymentChoice').select_option('bank')
+                self.assertFalse(page.locator('#cardCheckoutGuide').is_visible())
+                self.assertTrue(page.locator('#cashReceiptFields').is_visible())
+                self.assertFalse(page.locator('#cashReceiptFields').evaluate('e=>e.open'))
+                page.locator('#cashReceiptFields summary').click()
+                page.locator('#cashReceiptType').select_option('corporate')
+                self.assertEqual(page.locator('#cashReceiptSelection').inner_text(),'지출증빙용')
+                self.assertTrue(page.locator('#cashReceiptNumber').is_visible())
+                page.locator('#cashReceiptFields summary').click()
+                self.assertFalse(page.locator('#cashReceiptNumber').is_visible())
+                page.locator('#paymentChoice').select_option('card')
+                self.assertEqual(page.evaluate("supportsCard=false;defaultCheckoutPaymentMethod()"),'bank')
+                self.assertEqual(page.evaluate("supportsBank=false;defaultCheckoutPaymentMethod()"),'toss')
+                page.evaluate("supportsCard=true;supportsBank=true")
+                self.assertEqual(page.evaluate("JSON.parse(stored)"),{'n':100,'q':8})
+                page.locator('#checkoutBack').click()
+                self.assertEqual(page.evaluate('lastView'),'passes')
+                self.assertEqual(page.locator('.bundle-option[aria-pressed=true]').get_attribute('data-quantity'),'8')
+                page.evaluate("$('#bankTestPassOptions').hidden=false;$('#buyBankTestPass').disabled=false;$('#bankTestDuration').value='25'")
+                page.locator('#buyBankTestPass').click()
+                self.assertEqual(page.evaluate('lastView'),'checkout')
+                self.assertEqual(page.locator('#orderTotal').inner_text(),'₩1')
+                self.assertEqual(page.locator('#paymentChoice').input_value(),'bank')
+                self.assertTrue(page.evaluate("restoreCheckoutSelection({n:25,q:4,bankTest:true})"))
+                self.assertEqual(page.evaluate('cartItem.bankTest'),True)
+                self.assertFalse(page.evaluate("student.bank_test_allowed=false;validCheckoutSelection({n:25,q:4,bankTest:true})"))
+                self.assertFalse(page.evaluate("student.guest_trial=true;validCheckoutSelection({n:100,q:8})"))
+                self.assertTrue(page.evaluate("validCheckoutSelection({n:50,q:1})"))
+            finally:
+                browser.close()
+
+    def test_private_message_composer_fits_profile(self):
+        import re
+        from studio_page import load_studio_page
+        root=Path(__file__).resolve().parents[1]
+        styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',load_studio_page()))
+        profile=(root/'frontend/pages/student-profile.html').read_text().replace(
+            'class="hidden" id="profile"', 'id="profile"',1)
+        navigation=(root/'frontend/js/account-navigation.js').read_text()
+        navigation=navigation[navigation.index('function selectProfilePane('):navigation.index("$('#profilePhotoEdit').onclick")]
+        harness="""const $=s=>document.querySelector(s);let student=null,admin=false,certificateGeneration=0;
+        function rememberNavigationChoice(){} function placeReservationCard(){} function loadCertificates(){}
+        function clearCertificatePreview(){} function stopProfileVoice(){}
+        """
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                page=browser.new_page()
+                page.set_content(styles+'<main class="wrap">'+profile+'</main>')
+                page.add_script_tag(content=harness+navigation+"selectProfilePane('messages');")
+                page.evaluate("""() => {
+                    document.querySelector('#profileDirectPanel').hidden=false;
+                    document.querySelector('#profileDirectForm').hidden=false;
+                    document.querySelector('#profileDirectMessages').innerHTML='<p class="tiny profile-message-empty">아직 메시지가 없습니다.</p>';
+                    document.querySelector('#notificationJump').hidden=false;
+                }""")
+                for width,height in ((320,740),(390,844),(844,360),(1920,900)):
+                    page.set_viewport_size({'width':width,'height':height})
+                    panel=page.locator('#profileDirectPanel').bounding_box()
+                    profile_box=page.locator('#profile').bounding_box()
+                    main=page.locator('main.wrap').bounding_box()
+                    self.assertLessEqual(panel['width'],790)
+                    self.assertAlmostEqual(profile_box['x']+profile_box['width']/2,main['x']+main['width']/2,delta=1)
+                    self.assertAlmostEqual(panel['x'],profile_box['x'],delta=1)
+                    self.assertAlmostEqual(panel['width'],profile_box['width'],delta=1)
+                    menu=page.locator('#profile .profile-menu')
+                    self.assertEqual(menu.evaluate('e=>getComputedStyle(e).display'),'grid')
+                    self.assertEqual(menu.locator('button[aria-pressed=true]').get_attribute('data-profile-pane'),'messages')
+                    self.assertEqual(menu.locator('button:visible').count(),5)
+                    for tile in menu.locator('button').all():
+                        self.assertGreaterEqual(tile.bounding_box()['height'],44)
+                    self.assertLess(page.locator('#profileDirectMessages').bounding_box()['height'],140)
+                    if width>=1366:
+                        self.assertAlmostEqual(panel['width'],790,delta=1)
+                    form=page.locator('#profileDirectForm').bounding_box()
+                    field=page.locator('#profileDirectForm textarea').bounding_box()
+                    send=page.locator('#profileDirectForm button').bounding_box()
+                    self.assertGreater(field['width'],send['width'])
+                    self.assertGreaterEqual(send['height'],44)
+                    self.assertLessEqual(field['x']+field['width'],send['x'])
+                    self.assertLessEqual(send['x']+send['width'],form['x']+form['width']+1)
+                    self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'),width)
+                page.locator('#profile .profile-menu [data-profile-group=settings]').click()
+                self.assertTrue(page.locator('#notificationJump').is_visible())
+                self.assertEqual(page.locator('#profile .profile-menu button[aria-pressed=true]').get_attribute('data-profile-group'),'settings')
             finally:
                 browser.close()
 
@@ -1042,14 +1245,14 @@ class BrowserSignup(unittest.TestCase):
             finally:
                 browser.close()
 
-    def test_cart_checkout_actions_visible_without_scroll(self):
+    def test_checkout_submit_follows_consent_and_is_reachable(self):
         import re
         from studio_page import load_studio_page
         source=load_studio_page()
         styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',source))
         header=re.search(r'<header>[\s\S]*?</header>',source).group(0)
         sections={}
-        for name in ('cart','checkout'):
+        for name in ('checkout',):
             section=re.search(r'<section class="hidden" id="'+name+r'">[\s\S]*?</section>',source).group(0)
             sections[name]=section.replace('<section class="hidden"','<section',1)
         with sync_playwright() as p:
@@ -1057,28 +1260,25 @@ class BrowserSignup(unittest.TestCase):
             try:
                 page=browser.new_page()
                 for width,height in ((320,568),(390,640),(768,600),(1366,650),(1493,820),(1920,600)):
-                    for name,selector in (('cart','#cartNext'),('checkout','#checkoutPay')):
+                    for name,selector in (('checkout','#checkoutBack'),):
                         with self.subTest(width=width,height=height,page=name):
                             page.set_viewport_size({'width':width,'height':height})
                             page.set_content(styles+header+'<main class="wrap">'+sections[name]+'</main>')
                             page.evaluate("""name=>{
-                                const id=name==='cart'?'cartItem':'orderItem';
+                                const id='orderItem';
                                 document.getElementById(id).innerHTML='<div class="checkout-line visual-pass-item visual-pass-item--50"><div class="visual-pass-heading"><h3>50분 영어회화 8회권</h3><b>₩370,000</b></div><div class="visual-pass-blocks">'+ '<div class="pass-block">50분</div>'.repeat(8)+'</div><div class="visual-pass-meta">수강권 8회 · 유효기간 10주</div></div>';
-                                document.querySelector(name==='cart'?'#cartTotal':'#orderTotal').textContent='₩370,000';
-                                if(name==='checkout'){document.querySelector('#bankCheckout').classList.remove('hidden');document.querySelector('#cashReceiptFields').classList.remove('hidden');document.querySelector('#checkoutPay').textContent='주문 접수하기';document.querySelector('#checkoutPay').disabled=false;}
-                                else{document.querySelector('#cartBankGuide').classList.remove('hidden');}
+                                document.querySelector('#orderTotal').textContent='₩370,000';
+                                {document.querySelector('#bankCheckout').classList.remove('hidden');document.querySelector('#cashReceiptFields').classList.remove('hidden');document.querySelector('#checkoutPay').textContent='주문 접수하기';document.querySelector('#checkoutPay').disabled=false;}
                                 window.scrollTo(0,0);
                             }""",name)
                             heading=page.locator('.payment-page-heading')
                             heading_rect=heading.bounding_box()
                             self.assertIsNotNone(heading_rect)
                             self.assertLessEqual(heading_rect['height'],160 if width<=760 else 100, (name,width,'oversized payment heading'))
-                            content=page.locator('#cartItem' if name=='cart' else '.checkout-grid').bounding_box()
+                            content=page.locator('.checkout-grid').bounding_box()
                             self.assertIsNotNone(content)
                             self.assertLessEqual(content['y']-(heading_rect['y']+heading_rect['height']),18, (name,width,'excessive content gap'))
                             action=page.locator(selector)
-                            if name=='cart':
-                                self.assertEqual(action.inner_text(),'구매하기')
                             rect=action.bounding_box()
                             self.assertIsNotNone(rect)
                             self.assertGreaterEqual(rect['x'],0)
@@ -1087,6 +1287,45 @@ class BrowserSignup(unittest.TestCase):
                             self.assertLessEqual(rect['y']+rect['height'],height)
                             self.assertTrue(action.evaluate("e=>e.contains(document.elementFromPoint(e.getBoundingClientRect().x+e.offsetWidth/2,e.getBoundingClientRect().y+e.offsetHeight/2))"))
                             self.assertEqual(page.evaluate('window.scrollY'),0)
+                            self.assertEqual(heading.locator('button').count(),1)
+                            self.assertEqual(heading.locator('#checkoutPay').count(),0)
+                            pay=page.locator('#checkoutPay')
+                            total=page.locator('#orderTotal')
+                            consent=page.locator('label.check').filter(has=page.locator('#purchaseAccept'))
+                            self.assertEqual(pay.count(),1)
+                            disclosure=page.locator('#checkoutPolicyDetails')
+                            policy_text=disclosure.locator('p').first
+                            self.assertFalse(disclosure.evaluate('e=>e.open'))
+                            self.assertFalse(policy_text.is_visible())
+                            self.assertTrue(consent.is_visible())
+                            receipt=page.locator('#cashReceiptFields')
+                            self.assertFalse(receipt.evaluate('e=>e.open'))
+                            self.assertFalse(receipt.locator('select').is_visible())
+                            receipt.locator('summary').click()
+                            self.assertTrue(receipt.locator('select').is_visible())
+                            receipt.locator('summary').click()
+                            self.assertFalse(receipt.locator('select').is_visible())
+                            disclosure.locator('summary').click()
+                            self.assertTrue(disclosure.evaluate('e=>e.open'))
+                            self.assertTrue(policy_text.is_visible())
+                            disclosure.locator('summary').click()
+                            self.assertFalse(policy_text.is_visible())
+                            self.assertTrue(consent.is_visible())
+                            self.assertGreaterEqual(total.bounding_box()['y'], consent.bounding_box()['y']+consent.bounding_box()['height']-1)
+                            self.assertGreaterEqual(pay.bounding_box()['y'], total.bounding_box()['y']+total.bounding_box()['height']-1)
+                            self.assertGreaterEqual(pay.bounding_box()['height'],44)
+                            self.assertAlmostEqual(pay.bounding_box()['width'],page.locator('.checkout-submit').bounding_box()['width'],delta=1)
+                            self.assertTrue(page.evaluate('document.documentElement.scrollWidth<=document.documentElement.clientWidth+1'))
+                            # Always center the CTA: Chromium may round a near-edge
+                            # scroll position to an integer while the button's DOMRect
+                            # retains a fractional pixel. Keep strict visibility checks.
+                            pay.evaluate("e=>e.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'})")
+                            pay_rect=pay.bounding_box()
+                            self.assertGreaterEqual(pay_rect['x'],0)
+                            self.assertGreaterEqual(pay_rect['y'],0)
+                            self.assertLessEqual(pay_rect['x']+pay_rect['width'],width+1)
+                            self.assertLessEqual(pay_rect['y']+pay_rect['height'],height)
+                            self.assertTrue(pay.evaluate("e=>e.contains(document.elementFromPoint(e.getBoundingClientRect().x+e.offsetWidth/2,e.getBoundingClientRect().y+e.offsetHeight/2))"))
             finally:
                 browser.close()
 
@@ -1106,8 +1345,8 @@ class BrowserSignup(unittest.TestCase):
                     document.querySelector('#bundleTotal').textContent='₩190,000';
                     document.querySelector('#bundleValidity').textContent='부가세 포함 · 결제 완료일로부터 6주간 유효';
                     document.querySelector('#bundleVisuals').innerHTML=[4,8].map(n=>
-                        '<button class="bundle-option"><strong>50분 · '+n+'회권</strong><div class="pass-blocks">'+
-                        '<span class="pass-block">50 min</span>'.repeat(n)+'</div><span class="bundle-price">₩190,000</span><span class="tiny">유효기간 6주 · 회당 ₩47,500</span></button>').join('');
+                        '<button class="bundle-option"><strong>50분 · '+n+'회권</strong><div class="pass-blocks visual-pass-blocks">'+
+                        '<span class="pass-block pass-block--50">50분</span>'.repeat(n)+'</div><span class="bundle-price">₩190,000</span><span class="tiny">유효기간 6주 · 회당 ₩47,500</span></button>').join('');
                 }""")
                 for width in (320,360,390,580,780):
                     with self.subTest(width=width):
@@ -1119,8 +1358,12 @@ class BrowserSignup(unittest.TestCase):
                         self.assertLessEqual(card['x']+card['width'],width+1)
                         self.assertLessEqual(buy['x']+buy['width'],width+1)
                         self.assertGreaterEqual(buy['y']+buy['height'],options['y']+options['height'])
-                        self.assertLessEqual(buy['y']+buy['height']-card['y'],350)
-                        self.assertEqual(page.evaluate('document.documentElement.scrollWidth'),width)
+                        # The restored eight individual passes wrap into four rows on the smallest phones.
+                        # Keep all the tiles and a full-size submit action instead of enforcing the former
+                        # compact two-row card height at widths that cannot accommodate it.
+                        self.assertLessEqual(buy['y']+buy['height']-card['y'],500 if width<=550 else 350)
+                        self.assertLessEqual(buy['y']+buy['height'],640)
+                        self.assertTrue(page.evaluate('document.documentElement.scrollWidth<=document.documentElement.clientWidth+1'))
             finally:
                 browser.close()
 

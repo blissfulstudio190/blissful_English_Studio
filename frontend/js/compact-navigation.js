@@ -133,7 +133,7 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
 // Reuse the same measured strip for the secondary workspace menus, including
 // journal navigation mounted after sign-in. Only actual navigation groups opt in.
 (()=>{
- const selector='.profile-menu,.student-management-tabs,.acct-tabs,.about-tabbar,.blessing-subnav,.admin-community-tabs,.withdraw-tabs';
+ const selector='.student-management-tabs,.acct-tabs,.about-tabbar,.blessing-subnav,.admin-community-tabs,.withdraw-tabs';
  const installed=new Map();
  function mount(root){
   if(installed.has(root)||root.hasAttribute('data-adaptive-nav'))return;

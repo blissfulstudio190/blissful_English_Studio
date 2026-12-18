@@ -108,11 +108,15 @@
 #profile .profile-direct-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
 #profile .profile-direct-head h3{display:flex;align-items:center;gap:6px;margin:0;font-weight:400;font-size:15px;color:#66517e}
 #profile .profile-direct-head button{padding:3px 9px;min-height:28px}
-#profileDirectMessages{display:flex;flex-direction:column;gap:7px;min-height:150px;height:clamp(180px,26vh,300px);overflow:auto;overscroll-behavior:contain;padding:4px;min-width:0}
+#profileDirectMessages{display:flex;flex-direction:column;gap:7px;max-height:clamp(180px,48dvh,420px);overflow:auto;overscroll-behavior:contain;padding:4px;min-width:0;border-top:1px solid var(--studio-surface-border,#dedbd9)}
+#profileDirectMessages:empty{min-height:52px}
+#profileDirectMessages:has(>.profile-message-empty:only-child){min-height:106px;justify-content:center;align-items:center;text-align:center}
+#profileDirectMessages .profile-message-empty{margin:0;color:var(--muted)}
 #profileDirectMessages .direct-bubble{max-width:90%;min-width:0}
-#profileDirectForm{display:flex;align-items:flex-end;gap:6px;margin:0}
-#profileDirectForm textarea{flex:1;min-width:0;width:100%;resize:vertical;font:inherit;padding:7px;border:1px solid #e1d7ed;border-radius:7px}
-#profileDirectForm button{flex:none;padding:7px 9px;font-size:12px}
+#profileDirectForm{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:8px;margin:0;min-width:0}
+#profileDirectForm textarea{box-sizing:border-box;min-width:0;width:100%;min-height:44px;max-height:144px;field-sizing:content;overflow:auto;resize:vertical;font:inherit;padding:9px;border:1px solid #e1d7ed;border-radius:7px}
+#profile #profileDirectForm button{display:inline-flex;align-items:center;justify-content:center;gap:5px;width:auto!important;min-width:0;min-height:44px;margin:0;padding:7px 12px;white-space:nowrap}
+#profileDirectForm .profile-send-icon{width:16px;height:16px;flex:none}
 #profileDirectStatus{margin:0;overflow-wrap:anywhere}
 #profileDirectStatus:empty{display:none}
 @media(max-width:1050px){#profile>.profile-grid.card:has(>#profileDirectPanel:not([hidden])){grid-template-columns:minmax(175px,240px) minmax(0,1fr)!important}#profile #profileDirectPanel{grid-column:1/-1;grid-row:3}}

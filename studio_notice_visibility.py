@@ -17,7 +17,7 @@ CONTENT_NOTIFICATION_TEXT={
     'student_board_notice':('학생 게시판에 새 글이 등록되었어요','학생 게시판에서 확인해 주세요.'),
     'beatitudes_notice':('The Beatitudes에 새 글이 등록되었어요','The Beatitudes에서 확인해 주세요.'),
     'lesson_note_notice':('새로운 수업 일지가 등록되었어요','수업 일지에서 확인해 주세요.'),
-    'lesson_reply_notice':('선생님이 수업 일지 질문에 답변했어요','수업 일지에서 질문과 답변을 확인해 주세요.'),
+    'lesson_reply_notice':('Karen이 수업 일지 질문에 답변했어요','수업 일지에서 질문과 답변을 확인해 주세요.'),
     'comment_reply_notice':('내 댓글에 답글이 달렸어요','게시판에서 답글을 확인해 주세요.'),
     'promotion_notice':('Blissful Studio 할인 및 이벤트 소식','The Beatitudes에서 새로운 소식을 확인해 주세요.'),
     'payment_notice':('입금 확인 및 수강권 지급이 완료되었어요','구매내역에서 확인하고 수업을 예약해 주세요.'),
@@ -25,7 +25,7 @@ CONTENT_NOTIFICATION_TEXT={
     'review_available_notice':('수업 후기를 작성할 수 있어요','수강후기에서 완료한 수업의 후기를 남겨주세요.'),
     'review_gift_select_notice':('Coffee on us. · 음료 선택 가능','홈페이지 오른쪽 상단 알림함에서 승인일로부터 7일 이내에 음료를 선택해 주세요.'),
     'review_gift_notice':('컴포즈커피 기프티콘 발송이 완료됐어요','수강후기에서 지급 내역을 확인해 주세요.'),
-    'garden_growth_notice':('식물이 자랐어요!','나의 학습 정원에서 확인해 보세요.'), 'material_notice':('새 수업 자료','받은 수업 자료에서 확인해 주세요.'), 'contact_reply_notice':('고객센터 답변','고객센터에서 확인해 주세요.'),'direct_message_notice':('선생님에게 새 개인 메시지가 도착했어요','로그인 후 개인 메시지에서 확인해 주세요.')}
+    'garden_growth_notice':('식물이 자랐어요!','나의 학습 정원에서 확인해 보세요.'), 'material_notice':('새 수업 자료','받은 수업 자료에서 확인해 주세요.'), 'contact_reply_notice':('고객센터 답변','고객센터에서 확인해 주세요.'),'direct_message_notice':('Karen에게서 새 개인 메시지가 도착했어요','로그인 후 개인 메시지에서 확인해 주세요.')}
 
 
 def queue_content_notification(c,kind,object_id,owner=None,exclude=None):
