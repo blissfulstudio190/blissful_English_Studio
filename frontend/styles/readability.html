@@ -767,8 +767,12 @@
 #learningTaskText{flex:1 1 180px;min-width:0;margin:0}
 #learningTaskForm button,.learning-task-actions button,.learning-task-priorities button{flex:none;width:auto;margin:0;white-space:nowrap}
 .learning-task-priorities{flex-wrap:wrap;flex:none;gap:6px}
-.learning-task-flag{display:flex;align-items:center;gap:5px;white-space:nowrap;margin:0;color:var(--studio-ui-ink)}
-#learningTaskForm .learning-task-flag input{flex:none;width:16px;height:16px;margin:0;accent-color:var(--studio-ui-accent)}
+/* Keep urgency and importance independent and readable in both task controls. */
+#learningTasks [data-task-priority=urgent]{--task-priority-ink:#a12635;--task-priority-surface:#fce8e8}
+#learningTasks [data-task-priority=important]{--task-priority-ink:#805000;--task-priority-surface:#fff1ce}
+.learning-task-flag{display:flex;align-items:center;gap:5px;white-space:nowrap;margin:0;color:var(--task-priority-ink,var(--studio-ui-ink));border-radius:5px;padding:2px 4px}
+.learning-task-flag:has(input:checked){background:var(--task-priority-surface,transparent);font-weight:600}
+#learningTaskForm .learning-task-flag input{flex:none;width:16px;height:16px;margin:0;accent-color:var(--task-priority-ink,var(--studio-ui-accent))}
 .learning-task-row{padding:8px 0;border-bottom:1px solid var(--studio-surface-border);min-height:36px;flex-wrap:wrap}
 .learning-task-row:last-child{border-bottom:0}
 .learning-task-label{display:flex;flex:1 1 140px;align-items:flex-start;gap:8px;min-width:0;margin:0;overflow-wrap:anywhere;line-height:1.45}
@@ -776,8 +780,10 @@
 .learning-task-label span{min-width:0;color:var(--studio-ui-ink)}
 .learning-task-actions{flex:none;gap:4px}
 .learning-task-actions button,.learning-task-priorities button{min-height:32px;padding:4px 8px;font-size:12px}
-.learning-task-priorities button[aria-pressed=true]{background:var(--studio-lavender-surface);border-color:var(--studio-ui-accent);color:var(--studio-lavender-ink);font-weight:600}
-.learning-task-priorities button[aria-pressed=true]::before{content:"✓ "}
+#learningTasks .learning-task-priorities button[data-task-priority][aria-pressed=true]:not(:disabled){
+ background:var(--task-priority-surface);border-color:var(--task-priority-ink);color:var(--task-priority-ink);font-weight:600;
+ box-shadow:inset 0 0 0 1px currentColor;
+}
 .learning-task-row.done .learning-task-label span{text-decoration:line-through;color:var(--studio-ui-muted)}
 #learningTaskStatus{margin:4px 0 0}
 #learningTaskStatus:empty,#learningOverviewStatus:empty{display:none}

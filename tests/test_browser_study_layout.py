@@ -446,6 +446,60 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     finally:
                         browser.close()
 
+    def test_learning_task_priority_colors_follow_independent_states(self):
+        source = (ROOT / 'static/index.html').read_text()
+        styles = ''.join((ROOT / path).read_text() for path in re.findall(
+            r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', source))
+        learning = (ROOT / 'frontend/pages/student-learning.html').read_text()
+        section = re.search(r'<section class="learning-overview-section" id="learningTasks" hidden>.*?</section>',
+                            learning, re.S).group(0)
+        tools = (ROOT / 'frontend/js/learning-tools.js').read_text()
+        renderer = tools[tools.index('function paintLearningTasks('):tools.index('async function changeLearningTask(')]
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            try:
+                page = browser.new_page(viewport={'width': 390, 'height': 844})
+                page.set_content(styles + '<main class="wrap">' + section + '</main>')
+                page.add_script_tag(content="""
+                    const $=selector=>document.querySelector(selector);
+                    function make(tag,cls='',text=''){const el=document.createElement(tag);el.className=cls;el.textContent=text;return el}
+                    function button(text,cls,click){const el=make('button',cls,text);el.type='button';el.onclick=click;return el}
+                    let tasks=[{id:'one',text:'Practice English',urgent:true,important:true,done:false}];
+                    async function changeLearningTask(data){Object.assign(tasks.find(t=>t.id===data.id),data);paintLearningTasks(tasks);return true}
+                    """ + renderer + "paintLearningTasks(tasks);")
+                urgent = page.locator('button[data-task-priority="urgent"]')
+                important = page.locator('button[data-task-priority="important"]')
+                expect(urgent).to_have_attribute('aria-pressed', 'true')
+                expect(important).to_have_attribute('aria-pressed', 'true')
+                expect(urgent).to_have_css('background-color', 'rgb(252, 232, 232)')
+                expect(urgent).to_have_css('color', 'rgb(161, 38, 53)')
+                expect(important).to_have_css('background-color', 'rgb(255, 241, 206)')
+                expect(important).to_have_css('color', 'rgb(128, 80, 0)')
+                urgent.click()
+                expect(urgent).to_have_attribute('aria-pressed', 'false')
+                expect(urgent).not_to_have_css('background-color', 'rgb(252, 232, 232)')
+                expect(important).to_have_attribute('aria-pressed', 'true')
+                expect(important).to_have_css('background-color', 'rgb(255, 241, 206)')
+                urgent.click()
+                expect(urgent).to_have_css('background-color', 'rgb(252, 232, 232)')
+                for name, accent, surface in (
+                    ('Urgent', 'rgb(161, 38, 53)', 'rgb(252, 232, 232)'),
+                    ('Important', 'rgb(128, 80, 0)', 'rgb(255, 241, 206)'),
+                ):
+                    checkbox = page.locator('#learningTask' + name)
+                    flag = checkbox.locator('..')
+                    expect(checkbox).to_have_css('accent-color', accent)
+                    checkbox.check()
+                    expect(flag).to_have_css('background-color', surface)
+                    checkbox.uncheck()
+                    expect(flag).not_to_have_css('background-color', surface)
+                for width, height in ((320, 740), (390, 844), (844, 360), (1280, 800)):
+                    page.set_viewport_size({'width': width, 'height': height})
+                    self.assertTrue(page.locator('#learningTasks').evaluate(
+                        'el=>el.scrollWidth<=el.clientWidth+2'))
+            finally:
+                browser.close()
+
     def test_shared_action_icons_preserve_button_labels(self):
         source=(ROOT/'frontend/js/workspace-ui.js').read_text()
         action_script=source[source.index('// Shared text + icon action vocabulary.'):]
