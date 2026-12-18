@@ -54,11 +54,11 @@
   const status=node('p','tiny'),results=node('div','insight-search-results');status.setAttribute('role','status');learningBody.append(form,status,results);
   let request=0;
   form.onsubmit=async e=>{e.preventDefault();const q=input.value.trim();if(q.length<2)return;const id=++request;go.disabled=true;status.textContent='검색 중…';results.replaceChildren();try{const data=await api('learning/search?q='+encodeURIComponent(q));if(id!==request||!current())return;
-    status.textContent=data.items.length+'개 결과 · 종류별 최대 8개';
-    for(const [kind,title] of [['journal','My Journal'],['vocab','My Notebook'],['note','수업 일지'],['lesson_material','수업 자료'],['document','Reader']]){
-     const matches=data.items.filter(r=>r.kind===kind);if(!matches.length)continue;
+    status.textContent=data.items.length+'개 결과 · 항목 유형별 최대 8개';
+    for(const [kind,title] of [['journal','My Journal'],['notebook','My Notebook'],['note','수업 일지'],['lesson_material','수업 자료'],['document','Reader']]){
+     const matches=data.items.filter(r=>kind==='notebook'?['vocab','mistake','scrap'].includes(r.kind):r.kind===kind);if(!matches.length)continue;
      const group=node('section','insight-search-group');group.append(node('h3','',title+' · '+matches.length));
-     for(const r of matches){const row=button('','secondary insight-search-row',()=>{if(current())openResult(r)});row.append(node('strong','',r.title),node('span','',r.detail));group.append(row)}results.append(group)
+     for(const r of matches){const row=button('','secondary insight-search-row',()=>{if(current())openResult(r)});row.append(node('strong','',r.title),node('span','',kind==='notebook'?({'vocab':'단어장','mistake':'오답노트','scrap':'스크랩'}[r.kind])+' · '+r.detail:r.detail));group.append(row)}results.append(group)
     }
     if(!data.items.length)results.append(node('p','tiny','검색 결과가 없습니다.'));
    }catch(e){if(current()&&id===request)status.textContent=e.message}finally{if(current()&&id===request)go.disabled=false}};
@@ -71,6 +71,8 @@
    case 'journal':view('studentJournalPage',false,{journalPane:'entry:'+r.id});break;
    case 'lesson_material':void openMaterials('',r.id);break;
    case 'note':void showLessonNote(r.booking,r.date||'',{noteId:r.id});break;
+   case 'mistake':activateMyLessonTab('vocab');void openMyMistakes(r.id);break;
+   case 'scrap':activateMyLessonTab('vocab');$('#scrapMonth').value='recent';$('#scrapSearch').value=r.title;$('#scrapSearch').dispatchEvent(new Event('input'));$('#scrapList').scrollIntoView({block:'nearest'});break;
    case 'vocab':activateMyLessonTab('vocab');$('#vocabMonth').value='recent';$('#vocabSearch').value=r.title;$('#vocabSearch').dispatchEvent(new Event('input'));break;
   }
  }

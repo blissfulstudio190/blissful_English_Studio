@@ -5,7 +5,8 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
  root.append(menu);root.setAttribute('data-adaptive-nav','');
  trigger.classList.add('studio-adaptive-trigger');trigger.setAttribute('aria-expanded','false');
  const baseLabel=trigger.getAttribute('aria-label')||'더보기';
- let frame=0,layoutKey='',overflow=[];
+ const events=new AbortController(),signal=events.signal;
+ let frame=0,layoutKey='',overflow=[],disposed=false;
  const close=()=>{trigger.setAttribute('aria-expanded','false');trigger.setAttribute('aria-label',baseLabel);menu.hidden=true;menu.replaceChildren()};
  function cloneDestination(source){
   const copy=source.cloneNode(true);
@@ -25,9 +26,9 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
   if(!overflow.length)return;menu.replaceChildren(...overflow.map(cloneDestination));menu.hidden=false;
   trigger.setAttribute('aria-expanded','true');trigger.setAttribute('aria-label','메뉴 닫기');
  }
- trigger.addEventListener('click',()=>menu.hidden?open():close());
- root.addEventListener('keydown',e=>{if(e.key==='Escape'&&!menu.hidden){e.preventDefault();e.stopPropagation();close();trigger.focus({preventScroll:true})}});
- document.addEventListener('pointerdown',e=>{if(!root.contains(e.target)&&!menu.hidden)close()});
+ trigger.addEventListener('click',()=>menu.hidden?open():close(),{signal});
+ root.addEventListener('keydown',e=>{if(e.key==='Escape'&&!menu.hidden){e.preventDefault();e.stopPropagation();close();trigger.focus({preventScroll:true})}},{signal});
+ document.addEventListener('pointerdown',e=>{if(!root.contains(e.target)&&!menu.hidden)close()},{signal});
  function layout(){
   frame=0;if(!root.clientWidth||root.hidden||root.classList.contains('hidden'))return;
   const all=sources(),items=all.filter(el=>!el.hidden&&!el.classList.contains('hidden'));
@@ -36,33 +37,45 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
   const gap=parseFloat(style.columnGap)||4;
   root.setAttribute('data-adaptive-measuring','');trigger.removeAttribute('data-adaptive-unused');
   all.forEach(el=>el.removeAttribute('data-adaptive-overflow'));
-  const sizes=new Map(items.map(el=>[el,el.getBoundingClientRect().width]));
+  const wasOpen=!menu.hidden;menu.hidden=true;
+  const sizes=new Map(items.map(el=>[el,Math.max(el.getBoundingClientRect().width,el.scrollWidth)]));
   const actual=items.filter(el=>sizes.get(el)>0);
+  const order=[...actual].sort((a,b)=>Number(active(b))-Number(active(a))||Number(priority(b))-Number(priority(a)));
   const total=actual.reduce((sum,el)=>sum+sizes.get(el),0)+Math.max(actual.length-1,0)*gap;
   const kept=new Set();
-  if(total<=available+0.5){actual.forEach(el=>kept.add(el));trigger.setAttribute('data-adaptive-unused','')}
+  if(total<=available+0.5)actual.forEach(el=>kept.add(el));
   else{
-   let remaining=available-trigger.getBoundingClientRect().width;
-   const order=[...actual].sort((a,b)=>Number(active(b))-Number(active(a))||Number(priority(b))-Number(priority(a)));
+   let remaining=available-Math.max(trigger.getBoundingClientRect().width,trigger.scrollWidth);
    for(const el of order){const cost=sizes.get(el)+gap;if(cost<=remaining+0.5){kept.add(el);remaining-=cost}}
   }
-  overflow=actual.filter(el=>!kept.has(el));
-  overflow.forEach(el=>{el.setAttribute('data-adaptive-overflow','');if(el.matches('details'))el.removeAttribute('open')});
+  function apply(){
+   overflow=actual.filter(el=>!kept.has(el));
+   trigger.toggleAttribute('data-adaptive-unused',!overflow.length);
+   actual.forEach(el=>{el.toggleAttribute('data-adaptive-overflow',!kept.has(el));if(!kept.has(el)&&el.matches('details'))el.removeAttribute('open')});
+  }
+  apply();
+  // Final browser geometry check catches inherited minimum sizes and rounding.
+  // Remove the lowest-priority destination first, keeping the active view visible.
+  for(const el of [...order].reverse()){
+   if(root.scrollWidth<=root.clientWidth+1)break;
+   if(!kept.has(el))continue;
+   kept.delete(el);apply();
+  }
   root.removeAttribute('data-adaptive-measuring');
   const key=overflow.map(el=>el.id||el.textContent).join('|');
-  if(key!==layoutKey){layoutKey=key;close()}
-  if(!overflow.length)close();
+  if(key!==layoutKey||!overflow.length){layoutKey=key;close()}
+  else if(wasOpen)menu.hidden=false;
   trigger.toggleAttribute('data-current-section',overflow.some(active));
  }
- function schedule(){if(!frame)frame=requestAnimationFrame(layout)}
+ function schedule(){if(!disposed&&!frame)frame=requestAnimationFrame(layout)}
  const observer=new MutationObserver(records=>{
   if(records.some(r=>!menu.contains(r.target)&&r.target!==trigger))schedule();
  });
- observer.observe(root,{subtree:true,childList:true,attributes:true,attributeFilter:['class','hidden','aria-selected','aria-current']});
- if(typeof ResizeObserver==='function')new ResizeObserver(schedule).observe(root);
- window.addEventListener('resize',schedule);document.fonts?.ready.then(schedule);
+ observer.observe(root,{subtree:true,childList:true,attributes:true,attributeFilter:['class','hidden','aria-selected','aria-current','aria-pressed']});
+ const resize=typeof ResizeObserver==='function'?new ResizeObserver(schedule):null;resize?.observe(root);
+ window.addEventListener('resize',schedule,{signal});document.fonts?.ready.then(schedule);
  schedule();
- return {schedule,close};
+ return {schedule,close,dispose(){disposed=true;events.abort();resize?.disconnect();observer.disconnect();if(frame)cancelAnimationFrame(frame);sources().forEach(el=>el.removeAttribute('data-adaptive-overflow'));root.removeAttribute('data-adaptive-nav');close();menu.remove()}};
 }
 
 (()=>{
@@ -109,15 +122,14 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
 // journal navigation mounted after sign-in. Only actual navigation groups opt in.
 (()=>{
  const selector='.profile-menu,.student-management-tabs,.acct-tabs,.about-tabbar,.blessing-subnav,.admin-community-tabs,.withdraw-tabs';
- const installed=new WeakSet();
+ const installed=new Map();
  function mount(root){
   if(installed.has(root)||root.hasAttribute('data-adaptive-nav'))return;
   const buttons=root.querySelectorAll(':scope > button');if(buttons.length<2)return;
-  installed.add(root);
   const more=document.createElement('button');more.type='button';more.className='secondary';more.textContent='⋯';more.setAttribute('aria-label','더보기');more.title='더보기';root.append(more);
-  installStudioAdaptiveNavigation(root,more,{sources:()=>[...root.querySelectorAll(':scope > button:not(.studio-adaptive-trigger)')],active:el=>el.matches('[aria-selected="true"],[aria-current="page"],.active,.selected')});
+  const strip=installStudioAdaptiveNavigation(root,more,{sources:()=>[...root.querySelectorAll(':scope > button:not(.studio-adaptive-trigger)')],active:el=>el.matches('[aria-selected="true"],[aria-current="page"],[aria-pressed="true"],.active,.selected')});installed.set(root,{strip,more});
  }
- function scan(node){if(node.nodeType!==1)return;if(node.matches(selector))mount(node);node.querySelectorAll(selector).forEach(mount)}
+ function scan(node){if(node.nodeType!==1||!node.isConnected)return;if(node.matches(selector))mount(node);node.querySelectorAll(selector).forEach(mount)}
  scan(document.body);
- new MutationObserver(records=>{for(const record of records)for(const node of record.addedNodes)if(node.nodeType===1&&!node.closest('.studio-adaptive-menu'))scan(node)}).observe(document.body,{childList:true,subtree:true});
+ new MutationObserver(records=>{for(const [root,{strip,more}] of installed)if(!root.isConnected){strip.dispose();more.remove();installed.delete(root)}for(const record of records)for(const node of record.addedNodes)if(node.nodeType===1&&!node.closest('.studio-adaptive-menu'))scan(node)}).observe(document.body,{childList:true,subtree:true});
 })();

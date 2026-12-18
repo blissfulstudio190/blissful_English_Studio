@@ -29,6 +29,10 @@ class LearningInsightsTests(unittest.TestCase):
         for ident,kind,owner,value in [
             ('a-vocab','vocab','a',{'expression':'hello','meaning':'greeting'}),
             ('b-vocab','vocab','b',{'expression':'hello other secret'}),
+            ('a-mistake','mistake','a',{'before':'helo','after':'hello','explanation':'greeting'}),
+            ('a-scrap','scrap','a',{'title':'hello saved post','text':'sample'}),
+            ('b-mistake','mistake','b',{'after':'hello other secret'}),
+            ('b-scrap','scrap','b',{'title':'hello other secret'}),
             ('a-note','note','a',{'title':'hello lesson','booking':'past','hw_today':'hello homework','teaching_materials':'book'}),
             ('a-material','lesson_material','a',{'title':'hello PDF','text':'content'}),
             ('private','private_note','a',{'text':'hello private teacher data'})]:
@@ -67,7 +71,7 @@ class LearningInsightsTests(unittest.TestCase):
         self.assertEqual(result.status_code,200)
         self.assertEqual(result.headers['Cache-Control'],'private, no-store')
         ids={r['id'] for r in result.json['items']}
-        self.assertEqual(ids,{'a-vocab','a-note','a-material','2026-12-17~one','2026-12-17~two',self.doc})
+        self.assertEqual(ids,{'a-vocab','a-note','a-material','a-mistake','a-scrap','2026-12-17~one','2026-12-17~two',self.doc})
         self.assertEqual(self.call('search?q=h').status_code,400)
         self.assertEqual(self.call('search?q=hello','').status_code,403)
     def test_vocab_review_schedule_and_concurrency(self):

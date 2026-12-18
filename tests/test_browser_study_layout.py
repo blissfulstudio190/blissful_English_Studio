@@ -454,6 +454,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         for width,height in ((320,740),(390,844),(844,360),(1024,768),(1280,800)):
                             page.set_viewport_size({'width':width,'height':height})
                             page.evaluate("()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
+                            page.wait_for_function("()=>document.getElementById('studioHeaderNav').scrollWidth<=document.getElementById('studioHeaderNav').clientWidth+2")
                             expect(page.locator('#'+secondary_id)).to_have_attribute('aria-current','page')
                             expect(page.locator('#'+secondary_id)).to_be_visible()
                             result=page.locator('#studioHeaderNav').evaluate("""el=>{
@@ -482,6 +483,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         page.evaluate("()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
                         tabs=page.locator('#myLessonTabs')
                         self.assertEqual(tabs.evaluate('e=>getComputedStyle(e).display'),'flex')
+                        page.wait_for_function("()=>document.getElementById('myLessonTabs').scrollWidth<=document.getElementById('myLessonTabs').clientWidth+2")
                         self.assertTrue(tabs.evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
                         hidden_tabs=tabs.locator('button[data-adaptive-overflow]')
                         self.assertGreater(hidden_tabs.count(),0)

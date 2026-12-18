@@ -146,6 +146,8 @@ def search_learning(c,owner,query,stamp):
     # teacher private notes, other students, community posts, or recordings.
     fields={
         'vocab':('expression','meaning'),
+        'mistake':('after','before','explanation'),
+        'scrap':('title','text','expression'),
         'note':('title','text','hw_today','hw_previous','teaching_materials'),
         'lesson_material':('title','text'),
     }
@@ -156,7 +158,7 @@ def search_learning(c,owner,query,stamp):
         for row in c.execute(f'SELECT id,{columns},json_extract(payload,\'$.booking\') booking FROM studio_items WHERE owner=? AND kind=? AND ({conditions}) ORDER BY created DESC LIMIT 8',
                              (owner,kind,*([q]*len(names)))):
             texts=[short_text(row[f'f{i}']) for i in range(len(names))]
-            result.append(dict(kind=kind,id=row['id'],title=texts[0] or {'note':'수업 일지','lesson_material':'수업 자료','vocab':'단어장'}[kind],detail=next((v for v in texts[1:] if q in v.lower()),next((v for v in texts[1:] if v),'')),booking=row['booking']))
+            result.append(dict(kind=kind,id=row['id'],title=texts[0] or {'note':'수업 일지','lesson_material':'수업 자료','vocab':'단어장','mistake':'오답노트','scrap':'스크랩'}[kind],detail=next((v for v in texts[1:] if q in v.lower()),next((v for v in texts[1:] if v),'')),booking=row['booking']))
     if table_exists(c,'private_diary') and table_exists(c,'diary_titles'):
         for row in c.execute("""SELECT d.day,d.original,d.corrected,t.title FROM private_diary d LEFT JOIN diary_titles t
             ON t.owner=d.owner AND t.day=d.day WHERE d.owner=? AND

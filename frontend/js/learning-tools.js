@@ -295,15 +295,15 @@ async function refreshLearningOverview(){
   $('#todayLearning').hidden=false;$('#myProgressOverview').hidden=false;status.textContent='';
  }catch(e){if(current())status.textContent=e.message}
 }
-async function openMyMistakes(){
+async function openMyMistakes(onlyId=''){
  if(!canUseVocabulary()||local||window.studioStudentPreview)return;
  const identity=qaIdentity(),epoch=learningOpen('오답노트','practice'),host=learningBody;
  const current=()=>epoch===learningEpoch&&identity===qaIdentity();
  const status=make('p','tiny','불러오는 중…'),list=make('div');host.append(status,list);
- async function paint(){try{const data=await api('learning/mistakes');if(!current())return;list.replaceChildren();status.textContent=data.items.length+' / '+data.limit+' · 나의 복습 표현';
-  for(const r of data.items.slice().sort((a,b)=>Number(!!a.mastered)-Number(!!b.mastered)||String(a.next_review).localeCompare(String(b.next_review)))){const row=make('section','card'),actions=make('div','board-actions');row.append(make('p','tiny','Counting My Blessings · '+r.source_day+' · '+(r.mastered?'복습 완료':'다음 복습 '+r.next_review)),make('p','','Before · '+r.before),make('p','','After · '+r.after),make('p','',r.explanation));
+ async function paint(){try{const data=await api('learning/mistakes');if(!current())return;list.replaceChildren();const results=onlyId?data.items.filter(x=>x.id===onlyId):data.items;status.textContent=results.length+' / '+data.limit+' · 나의 복습 표현';
+  for(const r of results.slice().sort((a,b)=>Number(!!a.mastered)-Number(!!b.mastered)||String(a.next_review).localeCompare(String(b.next_review)))){const row=make('section','card'),actions=make('div','board-actions');row.append(make('p','tiny','Counting My Blessings · '+r.source_day+' · '+(r.mastered?'복습 완료':'다음 복습 '+r.next_review)),make('p','','Before · '+r.before),make('p','','After · '+r.after),make('p','',r.explanation));
    actions.append(button('표현 저장','secondary',async()=>{try{if(r.after.length>200)throw Error('단어장은 200자 이하의 표현을 저장할 수 있어요. 이 문장은 오답노트에서 복습할 수 있습니다.');const saved=await api('studio/action',{action:'vocab_add',expression:r.after,meaning:(r.explanation||'').slice(0,1000)});if(current())status.textContent=saved.already_saved?'이미 저장된 표현입니다.':'단어장에 저장했어요.'}catch(e){if(current())status.textContent=e.message}}),button('Reader','secondary',()=>openReadAloud('오답노트',r.after)),button('Shadowing','secondary',()=>openPractice('오답노트',r.after,[],false,true,null,null,true)),button('삭제','secondary',async()=>{try{await api('learning/mistakes',{action:'delete',id:r.id});if(current())await paint()}catch(e){if(current())status.textContent=e.message}}));if(!r.mastered&&r.next_review<=data.today){for(const [label,remembered] of [['다시 연습',false],['기억했어요',true]])actions.append(button(label,'secondary',async()=>{try{await api('learning/mistakes',{action:'review',id:r.id,remembered});if(current())await paint();if(currentStudioView==='myLessons')void refreshLearningOverview()}catch(e){if(current())status.textContent=e.message}}))}row.append(actions);list.append(row)}
-  if(!data.items.length)list.append(make('p','tiny','아직 저장된 복습 항목이 없어요. Counting My Blessings의 Learning Points에서 저장할 수 있어요.'));
+  if(!results.length)list.append(make('p','tiny','아직 저장된 복습 항목이 없어요. Counting My Blessings의 Learning Points에서 저장할 수 있어요.'));
   pageStudentCards(list,5);
  }catch(e){if(current())status.textContent=e.message}}
  await paint();
