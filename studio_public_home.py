@@ -114,6 +114,15 @@ def home_assets():
     footer = after.split('</main>', 1)[1].split('</footer>', 1)[0]+'</footer>'
     markup = before+'<main class="wrap" id="studioMain" tabindex="-1"><!-- STUDIO_INCLUDE:frontend/pages/home.html --></main>'+footer
     markup = compose_studio_page(ROOT, markup)
+    # The shared header contains private destinations hidden by the role
+    # controller. They cannot be used by this guest shell, so omit them entirely.
+    private_nav = ('boardNav','studentNav','bookNav','profileNav','extraNav',
+        'adminCalendarNav','accountingNav','teacherMessagesNav','adminModeratorNav',
+        'adminDailyModeratorNav','teacherReaderNav','teacherJournalNav',
+        'teacherProfileNav','teacherLogout','studentLogout')
+    for nav_id in private_nav:
+        markup = re.sub(r'<button\b(?=[^>]*\bid="'+nav_id+r'")[^>]*>.*?</button>', '', markup, count=1, flags=re.S)
+    markup = re.sub(r'<div id="siteNoticeBar" hidden>.*?</div>', '', markup, count=1, flags=re.S)
     markup = markup.replace('height="240" src="/static/top-banner.webp" width="2048"',
         'height="205" src="/static/top-banner.webp" width="2048" srcset="/static/top-banner-1024.webp 1024w, /static/top-banner-1536.webp 1536w, /static/top-banner.webp 2048w" sizes="100vw"')
     markup = markup.replace('<img src="/blissful-footer-wordmark.png"', '<picture><source type="image/webp" srcset="/blissful-footer-wordmark.webp"><img src="/blissful-footer-wordmark.png"')

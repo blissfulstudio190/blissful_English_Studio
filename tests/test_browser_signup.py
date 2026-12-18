@@ -1090,6 +1090,11 @@ class BrowserSignup(unittest.TestCase):
                     page.locator('#homeCalendar .day').first.wait_for()
                     self.assertEqual(page.locator('script[src*="/studio-assets/core-"]').count(),0)
                     self.assertEqual(page.locator('#teacherReaderPage').count(),0)
+                    cell=page.locator('#homeCalendar button[data-home-date]:enabled').first
+                    cell.wait_for()
+                    cell.evaluate('element=>window.initialCalendarCell=element')
+                    cell.click()
+                    page.wait_for_function("window.initialCalendarCell?.isConnected && window.initialCalendarCell.getAttribute('aria-pressed')==='true'")
                     page.locator('#homeBook').click()
                     self.assertIn('로그인 후 이용할 수 있어요.',page.locator('#guestPassMessage').inner_text())
                     for width in (320, 390, 844):

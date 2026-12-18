@@ -46,8 +46,33 @@
    paintSlots(times,chosen);
   }catch(e){if(request===seq){hint.textContent='예약 가능 시간을 불러오지 못했습니다. ';const retry=element('button','link','다시 시도');retry.type='button';retry.onclick=()=>loadSlots(findFirst);hint.append(retry)}}
  }
+ // The lightweight shell already has a complete server-rendered month.
+ // Reuse that actual DOM for the active month, updating attributes rather
+ // than constructing and laying out a second calendar on first paint.
+ function hydrateLightGrid(min,max,isGuest){
+  if(document.body.dataset.lightHome===undefined||heading.textContent!==monthLabel(month))return false;
+  const buttons=grid.querySelectorAll?.('button.day[aria-label]')||[];
+  if(!buttons.length)return false;
+  const entries=Array.from(buttons,b=>({b,d:b.dataset.homeDate||b.getAttribute('aria-label')}));
+  if(entries.some(({d})=>!/^\d{4}-\d{2}-\d{2}$/.test(d)||monthStart(d)!==month))return false;
+  for(const {b,d} of entries){
+   const holiday=schedule.holidays?.[d],extra=label(d);
+   b.dataset.homeDate=d;
+   b.disabled=d<min||d>max;
+   b.classList.toggle('active',d===chosen);b.classList.toggle('today',d===min);
+   b.classList.toggle('login-needed',isGuest);b.classList.toggle('studio-public-holiday',!!holiday);
+   b.setAttribute('aria-label',[String(Number(d.slice(-2))),d,extra,holiday].filter(Boolean).join(' · '));
+   b.setAttribute('aria-pressed',String(d===chosen));
+   b.title=[extra,holiday].filter(Boolean).join(' · ');
+   if(!b.onclick)b.onclick=()=>{if(b.disabled)return;chosen=d;render();if(guest())notice()};
+  }
+  prev.disabled=month<=monthStart(min);next.disabled=month>=monthStart(max);
+  callbacks.onSelect?.(chosen);
+  return true;
+ }
  function renderGrid(){
   const min=today(),max=limit(),isGuest=guest();if(month<monthStart(min)||month>monthStart(max)||chosen<min||chosen>max){chosen=min;month=monthStart(min)}
+  if(hydrateLightGrid(min,max,isGuest))return;
   const first=date(month),y=first.getUTCFullYear(),m=first.getUTCMonth(),last=new Date(Date.UTC(y,m+1,0)).getUTCDate();
   const fragment=document.createDocumentFragment();
   for(const name of ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'])fragment.append(element('span','dow',name));
@@ -55,7 +80,7 @@
   for(let i=1;i<=last;i++){
    const d=key(new Date(Date.UTC(y,m,i))),holiday=schedule.holidays?.[d],extra=label(d);
    const b=element('button','day'+(d===chosen?' active':'')+(d===min?' today':'')+(isGuest?' login-needed':'')+(holiday?' studio-public-holiday':''),String(i));
-   b.type='button';b.disabled=d<min||d>max;b.setAttribute('aria-label',[String(i),d,extra,holiday].filter(Boolean).join(' · '));b.title=[extra,holiday].filter(Boolean).join(' · ');b.setAttribute('aria-pressed',String(d===chosen));
+   b.type='button';if(document.body.dataset.lightHome!==undefined&&b.dataset)b.dataset.homeDate=d;b.disabled=d<min||d>max;b.setAttribute('aria-label',[String(i),d,extra,holiday].filter(Boolean).join(' · '));b.title=[extra,holiday].filter(Boolean).join(' · ');b.setAttribute('aria-pressed',String(d===chosen));
    b.onclick=()=>{if(b.disabled)return;chosen=d;render();if(guest())notice()};fragment.append(b)
   }
   heading.textContent=monthLabel(month);grid.replaceChildren(fragment);prev.disabled=month<=monthStart(min);next.disabled=month>=monthStart(max);

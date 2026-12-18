@@ -377,7 +377,9 @@ verify the off-site copy.
 ### Public mobile startup and bounded document rendering
 
 The canonical unauthenticated homepage is composed from the same header,
-calendar, introduction and footer source as the full app. It contains no
+calendar, introduction and footer source as the full app, omitting unused
+private header destinations. The calendar hydrates its server-rendered month
+in place, avoiding rebuilding it at startup or on same-month date changes. It contains no
 student, teacher, finance, document, or journal screens. The explicitly
 requested app/deep-link routes, authenticated and staging/review pages retain
 the existing role-aware application shell. Public navigation enters the
