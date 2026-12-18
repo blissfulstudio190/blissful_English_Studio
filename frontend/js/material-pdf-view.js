@@ -59,7 +59,7 @@ async function renderPdfStudy(r,parent,bytes){
  }
  function chooseMark(on){
   if(!data||busy)return;const active=markMode===on;clearMode();if(active)return;
-  suspendInlineStudy();collectSelection();if(selected.size){void mark(on);return}
+  collectSelection();if(selected.size){void mark(on);return}
   markMode=on;sheet.classList.add('pdf-mark-mode');(on?highlight:erase).setAttribute('aria-pressed','true');status.textContent='PDF에서 표시할 구간을 드래그하세요.';
  }
  function snapshot(){return {marks:[...data.marks],notes:structuredClone(data.notes)}}

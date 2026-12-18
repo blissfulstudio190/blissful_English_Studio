@@ -122,12 +122,19 @@ function renderStudyNoticeSettings(section){
 }
 // Account-scoped playback speed. Reuse the same preference for a fresh
 // document, an existing inline Reader and the floating controls.
-const studyPlaybackRateMemory=new Map();
+const studyPlaybackRateMemory=new Map(),studyPlaybackRatePrefix='blissful-reading-rate-v1:';
 function normalizeStudyPlaybackRate(value){const rate=Number(value);return Number.isFinite(rate)&&rate>=.5&&rate<=2?Number((Math.round(rate*20)/20).toFixed(2)):null}
 function studyPlaybackRate(owner=qaIdentity()){
  if(!owner)return 1;
- try{const rate=normalizeStudyPlaybackRate(localStorage.getItem('blissful-reading-rate-v1:'+owner));if(rate!==null){studyPlaybackRateMemory.set(owner,rate);return rate}}catch{}
- return studyPlaybackRateMemory.get(owner)??1;
+ // Once selected, the current session is authoritative, even if storage
+ // still contains an older value after a failed write.
+ if(studyPlaybackRateMemory.has(owner))return studyPlaybackRateMemory.get(owner);
+ const key=studyPlaybackRatePrefix+owner;
+ let rate=null;
+ try{rate=normalizeStudyPlaybackRate(sessionStorage.getItem(key))}catch{}
+ if(rate===null)try{rate=normalizeStudyPlaybackRate(localStorage.getItem(key))}catch{}
+ if(rate!==null)studyPlaybackRateMemory.set(owner,rate);
+ return rate??1;
 }
 function restoreStudyPlaybackRate(control,owner=qaIdentity()){
  const value=String(studyPlaybackRate(owner));if(control.value===value)return false;
@@ -139,9 +146,28 @@ function restoreStudyPlaybackRate(control,owner=qaIdentity()){
 function saveStudyPlaybackRate(value,owner=qaIdentity()){
  const rate=normalizeStudyPlaybackRate(value);if(!owner||rate===null||rate===studyPlaybackRate(owner))return;
  studyPlaybackRateMemory.set(owner,rate);
- try{localStorage.setItem('blissful-reading-rate-v1:'+owner,String(rate))}catch{}
+ const key=studyPlaybackRatePrefix+owner;
+ try{
+  localStorage.setItem(key,String(rate));
+  try{sessionStorage.removeItem(key)}catch{}
+ }catch{
+  // Keep the choice through a same-tab reload when persistent storage is
+  // temporarily unwritable. If both stores fail, memory still preserves it.
+  try{sessionStorage.setItem(key,String(rate))}catch{}
+ }
  document.dispatchEvent(new Event('studio:reading-rate'));
 }
+// One listener updates the shared cache even when no Reader is mounted.
+// A removed or invalid stored value must not reset a custom in-memory rate.
+window.addEventListener?.('storage',event=>{
+ if(!event.key?.startsWith(studyPlaybackRatePrefix))return;
+ try{if(event.storageArea&&event.storageArea!==localStorage)return}catch{return}
+ const owner=event.key.slice(studyPlaybackRatePrefix.length),rate=normalizeStudyPlaybackRate(event.newValue);
+ if(!owner||rate===null)return;
+ studyPlaybackRateMemory.set(owner,rate);
+ try{sessionStorage.removeItem(event.key)}catch{}
+ if(owner===qaIdentity())document.dispatchEvent(new Event('studio:reading-rate'));
+});
 function createStudyAudioSettings(){const speed=make('select'),volume=make('input'),voice=make('select');speed.setAttribute('aria-label','재생 속도');for(const rate of [.5,.75,.85,1,1.1,1.2,1.25,1.5,1.75,2]){const option=make('option','',rate+'×');option.value=String(rate);speed.append(option)}restoreStudyPlaybackRate(speed);volume.type='range';volume.min=0;volume.max=100;volume.value=80;volume.setAttribute('aria-label','음량');voice.setAttribute('aria-label','영어 음성');return {speed,volume,voice}}
 function bindStudyVoiceOptions(voice,englishOnly){const refresh=()=>fillStudyVoices(voice,englishOnly);refresh();const preferred=defaultReadingVoice();if(preferred&&[...voice.options].some(o=>o.value===preferred))voice.value=preferred;window.speechSynthesis?.addEventListener('voiceschanged',refresh);return ()=>window.speechSynthesis?.removeEventListener('voiceschanged',refresh)}
 function speechSkipControls(toolbar,getPlayer){const create=(label,description,seconds)=>{const b=make('button','secondary speech-skip',label);b.type='button';b.setAttribute('aria-label',description);b.title=description+' · 기기 음성은 예상 위치';b.onclick=()=>getPlayer()?.skip?.(seconds);toolbar.append(b);return b};const back=create('−10s','10초 뒤로',-10),forward=create('+10s','10초 앞으로',10);return {update(){const p=getPlayer();back.disabled=forward.disabled=typeof p?.skip!=='function'||!['playing','paused'].includes(p.state)}}}
@@ -362,7 +388,6 @@ function createSelectableSpeech(opts,voice,speed,volume,status){
  voice.addEventListener('change',changeVoice,listener);
  speed.addEventListener('change',()=>{const account=preferenceOwner();if(account===qaIdentity())saveStudyPlaybackRate(speed.value,account);changeSpeed()},listener);
  document.addEventListener?.('studio:reading-rate',syncPlaybackRate,listener);
- window.addEventListener?.('storage',event=>{if(event.key==='blissful-reading-rate-v1:'+preferenceOwner())syncPlaybackRate()},listener);
  syncPlaybackRate();
  volume.addEventListener('input',()=>{if(media)media.volume=Number(volume.value)/100},listener);
  return {start,pause,resume,stop,dispose(){events.abort();stop()},cancelPagePrefetch,

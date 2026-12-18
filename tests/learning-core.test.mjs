@@ -1027,10 +1027,12 @@ function playbackFixture(options={},fixture={}){
   pause(){this.paused=true}
   removeAttribute(){}
  }
+ const browserWindow=Object.assign(new EventTarget(),{speechSynthesis:{}});
  const create=vm.runInNewContext(code.slice(code.indexOf('const studyPlaybackRateMemory='),code.indexOf('function speechControlIcon('))+';createSelectableSpeech',{
   document:new EventTarget(),Event,AbortController,URL,Audio,
-  localStorage:{getItem:k=>fixture.storage?.get(k)??null,setItem:(k,v)=>fixture.storage?.set(k,v)},
-  student:null,config:{},qaIdentity:fixture.identity||(()=> 'teacher'),window:{speechSynthesis:{}},
+  localStorage:{getItem:k=>fixture.storage?.get(k)??null,setItem:(k,v)=>{if(fixture.storageBlocked?.())throw Error('Storage blocked');fixture.storage?.set(k,v)}},
+  sessionStorage:{getItem:k=>fixture.session?.get(k)??null,setItem:(k,v)=>fixture.session?.set(k,v),removeItem:k=>fixture.session?.delete(k)},
+  student:null,config:{},qaIdentity:fixture.identity||(()=> 'teacher'),window:browserWindow,
   createPracticeSpeech:opts=>({start(t){devices.push(t);opts.onState('playing');opts.onWord(0)},stop(){},pause(){opts.onState('paused')},resume(){opts.onState('playing')}}),
   azureReadingConsent:async()=>true,speechSlices:engine.speechSlices,naturalSpeechSlices:engine.naturalSpeechSlices,
   requestTimedAzureAudio:(text,voice,signal)=>new Promise((resolve,reject)=>requests.push({text,voice,signal,resolve,reject})),
@@ -1042,7 +1044,7 @@ function playbackFixture(options={},fixture={}){
  const flush=async()=>{for(let i=0;i<20;i++)await Promise.resolve()};
  const resolve=(request,words=[{offset:0,time:0},{offset:6,time:3}])=>request.resolve({blob:new Blob(['synthetic']),words});
  const change=(control,value)=>{control.value=value;control.dispatchEvent(new Event('change'))};
- return {player,voice,speed,status,requests,clips,states,positions,plays,devices,flush,resolve,change,create,input};
+ return {player,voice,speed,status,requests,clips,states,positions,plays,devices,flush,resolve,change,create,input,browserWindow};
 }
 
 test('shared Reader preserves the source word on voice and speed changes and explicitly resumes after a network error',async()=>{
@@ -1102,6 +1104,28 @@ test('Reader speed stays at 1.2 across mounted surfaces, reloads and account swi
  account='student:bob';const bob=playbackFixture({},fixture);assert.equal(bob.speed.value,'1');
  bob.change(bob.speed,'1.5');assert.equal(storage.get('blissful-reading-rate-v1:student:alice'),'1.2');assert.equal(storage.get('blissful-reading-rate-v1:student:bob'),'1.5');
  account='student:alice';assert.equal(playbackFixture({},fixture).speed.value,'1.2');
+});
+test('a failed persistent storage write cannot reset a custom Reader speed on play or reopen',async()=>{
+ const key='blissful-reading-rate-v1:teacher',storage=new Map([[key,'1']]),session=new Map();
+ let blocked=true;
+ const fixture={storage,session,storageBlocked:()=>blocked},f=playbackFixture({},fixture);
+ const otherSpeed=f.input('1'),other=f.create({onState(){},onWord(){}},f.input('azure:ava'),otherSpeed,f.input('80'),{textContent:''});
+ f.change(f.speed,'1.35');assert.equal(storage.get(key),'1');assert.equal(session.get(key),'1.35');
+ assert.equal(otherSpeed.value,'1.35');await f.player.start('First page.');f.resolve(f.requests[0]);await f.flush();
+ assert.equal(f.clips[0].playbackRate,1.35);f.player.stop();
+ const reopened=playbackFixture({},fixture);assert.equal(reopened.speed.value,'1.35');
+ // Once storage is writable again, an explicit change clears the fallback.
+ blocked=false;reopened.change(reopened.speed,'1.2');assert.equal(storage.get(key),'1.2');assert.equal(session.has(key),false);
+ assert.equal(playbackFixture({},fixture).speed.value,'1.2');other.dispose();
+});
+test('valid cross-tab speed changes synchronize without resetting on storage deletion',()=>{
+ const key='blissful-reading-rate-v1:teacher',storage=new Map([[key,'1.2']]),f=playbackFixture({}, {storage});
+ const changeStorage=(newValue)=>f.browserWindow.dispatchEvent(Object.assign(new Event('storage'),{key,newValue}));
+ storage.delete(key);changeStorage(null);
+ assert.equal(f.speed.value,'1.2');
+ storage.set(key,'1.45');changeStorage('1.45');assert.equal(f.speed.value,'1.45');
+ const later=f.input('1'),player=f.create({onState(){},onWord(){}},f.input('azure:ava'),later,f.input('80'),{textContent:''});
+ assert.equal(later.value,'1.45');player.dispose();
 });
 test('an Azure network failure during initial loading preserves the selected voice and never automatically retries',async()=>{
  const f=playbackFixture(),{player,requests,voice,flush,resolve}=f;
@@ -1168,8 +1192,10 @@ test('prefetched next-page audio is transferred once, without a duplicate reques
  f=playbackFixture({prefetchAzure:true,nextPageText:()=>advanced?null:page,onComplete:lease=>{advanced=true;return f.player.start(page,lease)}});
  await f.player.start('First page.');f.resolve(f.requests[0]);await f.flush();
  assert.equal(f.requests.length,2);assert.equal(f.requests[1].text,page);
+ f.change(f.speed,'1.35');assert.equal(f.clips[0].playbackRate,1.35);
  f.resolve(f.requests[1]);await f.flush();
  f.clips[0].onended();await f.flush();
  assert.equal(f.requests.length,2);assert.equal(f.plays.length,2);
- assert.equal(f.player.state,'playing');f.player.stop();
+ assert.equal(f.player.state,'playing');assert.equal(f.clips[1].playbackRate,1.35);f.player.stop();
+ assert.equal(f.speed.value,'1.35');
 });
