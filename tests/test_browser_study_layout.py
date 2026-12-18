@@ -1657,3 +1657,51 @@ class VocabularyPracticeLayout(unittest.TestCase):
                         'e=>e.scrollWidth<=e.clientWidth+2'))
             finally:
                 browser.close()
+
+
+    def test_review_perks_dialog_is_compact_and_keeps_selection_rules_at_selection(self):
+        shell = (ROOT / 'static/index.html').read_text()
+        styles = ''.join((ROOT / path).read_text() for path in re.findall(
+            r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', shell))
+        reviews = (ROOT / 'frontend/pages/reviews.html').read_text()
+        hooks = (ROOT / 'frontend/js/workspace-and-students.js').read_text()
+        callbacks = '\n'.join(line for line in hooks.splitlines()
+                              if line.startswith(("$('#reviewPerksOpen').onclick",
+                                                  "$('#reviewPerksClose').onclick")))
+        gift_choice = shell.split('<dialog id="giftChoiceDialog"', 1)[1].split('</dialog>', 1)[0]
+        self.assertIn('기간 내 미선택 시 혜택이 소멸됩니다.', gift_choice)
+        self.assertIn('선택 후 변경할 수 없습니다.', gift_choice)
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
+            try:
+                page = browser.new_page()
+                page.set_content(styles + '<main class="wrap">' + reviews + '</main>')
+                page.locator('#reviews').evaluate('e=>e.classList.remove("hidden")')
+                page.add_script_tag(content="const $=s=>document.querySelector(s);" + callbacks)
+                dialog = page.locator('#reviewPerksDialog')
+                for width in (1280, 390, 320):
+                    with self.subTest(width=width):
+                        page.set_viewport_size({'width': width, 'height': 800})
+                        page.locator('#reviewPerksOpen').click()
+                        expect(dialog).to_be_visible()
+                        icon = dialog.locator('.review-perks-coffee-icon')
+                        expect(icon).to_be_visible()
+                        expect(icon.locator('use')).to_have_attribute('href', '#reviewCoffeeArtwork')
+                        self.assertEqual(page.locator('#reviewPerksOpen #reviewCoffeeArtwork').count(), 1)
+                        self.assertGreater(icon.evaluate('e=>e.getBBox().width'), 0)
+                        expect(dialog).to_contain_text('네이버 플레이스 후기도 포함됩니다.')
+                        expect(dialog).to_contain_text('후기 내용과 별점에 관계없이')
+                        self.assertNotIn('기간 내 미선택', dialog.inner_text())
+                        self.assertNotIn('7일', dialog.inner_text())
+                        self.assertLessEqual(dialog.bounding_box()['width'], min(480, width - 24) + 1)
+                        self.assertTrue(dialog.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
+                        expect(dialog.locator('dl > div')).to_have_count(2)
+                        close = dialog.get_by_role('button', name='닫기')
+                        self.assertGreaterEqual(close.bounding_box()['height'], 44)
+                        close.click()
+                        expect(dialog).not_to_be_visible()
+                page.locator('#reviewPerksOpen').click()
+                page.keyboard.press('Escape')
+                expect(dialog).not_to_be_visible()
+            finally:
+                browser.close()
