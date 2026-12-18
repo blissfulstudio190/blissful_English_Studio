@@ -205,12 +205,24 @@ function speechControlIcon(kind,label,action,showLabel=false){
  if(showLabel){const caption=make('span','speech-control-label',label);b.append(caption)}b.setAttribute('aria-label',label);b.title=label;return b;
 }
 let learningOverviewSequence=0;
-function clearLearningOverview(){learningOverviewSequence++;window.StudioLearningInsights?.clear();for(const id of ['todayLearning','myProgressOverview','learningTasks'])$('#'+id).hidden=true;$('#learningTaskList').replaceChildren();$('#learningTaskText').value='';$('#learningTaskUrgent').checked=$('#learningTaskImportant').checked=false;$('#learningTaskStatus').textContent='';$('#todayLearningList').replaceChildren();$('#myProgressList').replaceChildren();$('#myProgressMonth').textContent='';$('#learningOverviewStatus').textContent=''}
+function clearLearningOverview(){learningOverviewSequence++;window.StudioLearningInsights?.clear();for(const id of ['todayLearning','myProgressOverview','learningTasks'])$('#'+id).hidden=true;$('#learningTaskList').replaceChildren();$('#learningTaskText').value='';$('#learningTaskUrgent').checked=$('#learningTaskImportant').checked=false;$('#learningTaskDeadline').value='';$('#learningTaskDeadlineControl').open=false;$('#learningTaskDeadlineControl').classList.remove('has-date');$('#learningTaskDeadlineDialog').close();$('#learningTaskStatus').textContent='';$('#todayLearningList').replaceChildren();$('#myProgressList').replaceChildren();$('#myProgressMonth').textContent='';$('#learningOverviewStatus').textContent=''}
 let learningTaskBusy=false;
 function paintLearningTasks(items=[]){
- const list=$('#learningTaskList');list.replaceChildren();$('#learningTaskCount').textContent=items.filter(x=>x.done).length+' / '+items.length+' 완료';
- for(const item of items.slice().sort((a,b)=>Number(a.done)-Number(b.done)||Number(!!b.urgent)-Number(!!a.urgent)||Number(!!b.important)-Number(!!a.important))){
-  const row=make('div','learning-task-row'),label=make('label','learning-task-label'),check=make('input'),text=make('span','',item.text);check.type='checkbox';check.checked=item.done;label.append(check,text);row.classList.toggle('done',item.done);
+ const list=$('#learningTaskList'),expanded=!!list.querySelector('.learning-task-overflow')?.open;
+ list.replaceChildren();$('#learningTaskCount').textContent=items.filter(x=>x.done).length+' / '+items.length+' 완료';
+ const sorted=items.slice().sort((a,b)=>Number(a.done)-Number(b.done)||Number(!!b.urgent)-Number(!!a.urgent)||Number(!!b.important)-Number(!!a.important)||(a.deadline||'9999-12-31').localeCompare(b.deadline||'9999-12-31'));
+ const limit=5,overflow=sorted.length>limit?make('details','learning-task-overflow'):null;
+ if(overflow){
+  const summary=make('summary','learning-task-overflow-heading'),label=make('span','', '나머지 '+(sorted.length-limit)+'개'),chevron=make('span','learning-task-chevron');
+  chevron.setAttribute('aria-hidden','true');summary.append(label,chevron);overflow.append(summary);overflow.open=expanded;
+ }
+ for(const [index,item] of sorted.entries()){
+  const row=make('div','learning-task-row'),label=make('label','learning-task-label'),check=make('input'),text=make('span','',item.text);check.type='checkbox';check.checked=!!item.done;label.append(check,text);row.classList.toggle('done',!!item.done);
+  row.dataset.taskTone=item.done?(item.auto_completed?'auto':'complete'):item.urgent?'urgent':item.important?'important':'normal';
+  if(item.deadline){
+   const overdue=!item.done&&item.deadline<today(),due=make('small','learning-task-deadline',item.deadline+(item.auto_completed?' · 자동 완료':overdue?' · 기한 초과':''));
+   due.classList.toggle('overdue',overdue);label.append(due);
+  }else if(item.auto_completed)label.append(make('small','learning-task-deadline','자동 완료'));
   check.onchange=async()=>{const done=check.checked;check.disabled=true;if(!await changeLearningTask({action:'check',id:item.id,done})){check.checked=!done;check.disabled=false}};
   const priorities=make('div','learning-task-priorities');
   for(const [key,name,icon] of [['urgent','Urgent','urgent'],['important','Important','star']]){
@@ -225,9 +237,21 @@ function paintLearningTasks(items=[]){
   const remove=button('삭제','secondary compact-action',()=>{close();void changeLearningTask({action:'delete',id:item.id})});
   actions.addEventListener('focusout',e=>{if(!actions.contains(e.relatedTarget))actions.open=false});
   actions.addEventListener('keydown',e=>{if(e.key==='Escape'&&actions.open){e.preventDefault();close()}});
-  menu.append(edit,remove);actions.append(trigger,menu);row.append(label,priorities,actions);list.append(row);
+  const deadline=button(item.deadline?'마감일 변경':'마감일 설정','secondary compact-action',()=>{close();openLearningTaskDeadline(item)});
+  menu.append(edit,deadline,remove);actions.append(trigger,menu);row.append(label,priorities,actions);
+  (index<limit?list:overflow).append(row);
  }
+ if(overflow)list.append(overflow);
  $('#learningTasks').hidden=false;
+}
+function openLearningTaskDeadline(item){
+ const dialog=$('#learningTaskDeadlineDialog'),form=$('#learningTaskDeadlineEditForm'),field=$('#learningTaskDeadlineEdit');
+ field.value=item.deadline||'';
+ const save=async deadline=>{dialog.close();await changeLearningTask({action:'deadline',id:item.id,deadline:deadline||null})};
+ form.onsubmit=e=>{e.preventDefault();void save(field.value)};
+ $('#learningTaskDeadlineRemove').onclick=()=>void save('');
+ $('#learningTaskDeadlineCancel').onclick=()=>dialog.close();
+ dialog.showModal();
 }
 async function changeLearningTask(data){
  if(learningTaskBusy||!canUseVocabulary()||local||window.studioStudentPreview)return false;
@@ -235,7 +259,14 @@ async function changeLearningTask(data){
  const current=()=>identity===qaIdentity()&&seq===learningOverviewSequence&&currentStudioView==='myLessons';
  try{const r=await api('learning/tasks',data);if(!current())return false;paintLearningTasks(r.items);status.textContent='';return true}catch(e){if(current())status.textContent=e.message;return false}finally{learningTaskBusy=false}
 }
-$('#learningTaskForm').onsubmit=async e=>{e.preventDefault();const field=$('#learningTaskText'),urgent=$('#learningTaskUrgent'),important=$('#learningTaskImportant'),text=field.value.trim();if(text&&await changeLearningTask({action:'add',text,urgent:urgent.checked,important:important.checked})&&field.value.trim()===text){field.value='';urgent.checked=important.checked=false}};
+$('#learningTaskDeadline').onchange=()=>{$('#learningTaskDeadlineControl').classList.toggle('has-date',!!$('#learningTaskDeadline').value)};
+$('#learningTaskForm').onsubmit=async e=>{
+ e.preventDefault();
+ const field=$('#learningTaskText'),urgent=$('#learningTaskUrgent'),important=$('#learningTaskImportant'),deadline=$('#learningTaskDeadline'),text=field.value.trim(),date=deadline.value;
+ if(text&&await changeLearningTask({action:'add',text,urgent:urgent.checked,important:important.checked,deadline:date||null})&&field.value.trim()===text){
+  field.value='';urgent.checked=important.checked=false;deadline.value='';$('#learningTaskDeadlineControl').open=false;$('#learningTaskDeadlineControl').classList.remove('has-date');
+ }
+};
 async function refreshLearningOverview(){
  clearLearningOverview();const seq=learningOverviewSequence,identity=qaIdentity();
  if(!canUseVocabulary()||local||window.studioStudentPreview)return;
