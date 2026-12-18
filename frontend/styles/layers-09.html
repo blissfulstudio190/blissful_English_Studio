@@ -130,11 +130,10 @@
 @media screen {
  main.wrap{box-sizing:border-box;width:100%;max-width:none;min-width:0;padding-inline:clamp(12px,2.2vw,40px)}
  main.wrap>section{min-width:0;box-sizing:border-box}
- main.wrap>:is(#account,#about,#myLessons,#studentMaterialsPage,#profile,#student,#sevenBeatitudes,#dailyBeatitudes,#board,#teacher,#accountingPage,#moderator,#dailyModerator,#extras,#reviews,#adminAllNotesPage,#adminMaterialsPage,#teacherMessagesPage,#teacherReaderPage,#teacherProfile,#studentJournalPage){
+ main.wrap>:is(#account,#about,#myLessons,#studentMaterialsPage,#student,#sevenBeatitudes,#dailyBeatitudes,#board,#teacher,#accountingPage,#moderator,#dailyModerator,#extras,#reviews,#adminAllNotesPage,#adminMaterialsPage,#teacherMessagesPage,#teacherReaderPage,#teacherProfile,#studentJournalPage){
   width:100%;max-width:none;margin-inline:0;
  }
- main.wrap>:is(#passes,#cart,#checkout),
- main.wrap #profile #profileDirectPanel{width:100%;max-width:790px;margin-inline:auto;min-width:0}
+ main.wrap>:is(#profile,#passes,#cart,#checkout){width:100%;max-width:790px;margin-inline:auto;min-width:0}
  #passes .pass-purchase-layout{width:100%;max-width:none;margin-inline:0}
  #guestTrialPage>.guest-trial-form{max-width:900px}
  #authPage:has(#newName:not(.hidden))>.auth-page{max-width:1040px}

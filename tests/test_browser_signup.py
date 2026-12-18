@@ -616,12 +616,14 @@ class BrowserSignup(unittest.TestCase):
                             self.assertTrue(tile.is_visible(),(width,qty))
                             self.assertGreater(tile.bounding_box()['width'],20)
                 for duration,surface in (('25','rgb(255, 253, 246)'),('50','rgb(245, 251, 248)'),('100','rgb(244, 248, 255)'),('trial','rgb(255, 248, 241)')):
-                    page.locator(f'.bundle-duration-choice[data-duration="{duration}"]').click()
+                    duration_choice=page.locator(f'.bundle-duration-choice[data-duration="{duration}"]')
+                    duration_choice.click()
+                    self.assertEqual(duration_choice.evaluate('e=>getComputedStyle(e).backgroundColor'),surface)
                     choices=page.locator('.bundle-option')
                     self.assertEqual(choices.count(),1 if duration=='trial' else 2)
                     for choice in choices.all():
                         self.assertEqual(choice.get_attribute('data-duration'),duration)
-                        self.assertEqual(choice.evaluate('e=>getComputedStyle(e).backgroundColor'),surface)
+                        self.assertEqual(choice.evaluate('e=>getComputedStyle(e).backgroundColor'),surface if duration=='trial' else 'rgb(255, 255, 255)')
                         qty=int(choice.get_attribute('data-quantity'))
                         n='50' if duration=='trial' else duration
                         tickets=choice.locator(f'.pass-block--{n}')
@@ -631,6 +633,9 @@ class BrowserSignup(unittest.TestCase):
                         choices.last.click()
                         self.assertEqual(choices.last.get_attribute('aria-pressed'),'true')
                         self.assertEqual(choices.first.get_attribute('aria-pressed'),'false')
+                        self.assertEqual(choices.last.evaluate('e=>getComputedStyle(e).backgroundColor'),'rgb(255, 255, 255)')
+                        selected_ticket_color={'25':'rgb(242, 226, 188)','50':'rgb(191, 226, 211)','100':'rgb(185, 212, 242)'}[duration]
+                        page.wait_for_function('([c])=>getComputedStyle(document.querySelector(".bundle-option[aria-pressed=true] .pass-block")).backgroundColor===c',arg=[selected_ticket_color])
                     page.evaluate("""duration=>itemLine($('#cartItem'),{n:duration==='trial'?50:Number(duration),q:duration==='trial'?1:8})""",duration)
                     self.assertEqual(page.locator('#cartItem .visual-pass-item').evaluate('e=>getComputedStyle(e).backgroundColor'),surface)
                     self.assertEqual(page.locator('#cartItem .pass-block').count(),1 if duration=='trial' else 8)
@@ -643,21 +648,41 @@ class BrowserSignup(unittest.TestCase):
         root=Path(__file__).resolve().parents[1]
         styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',load_studio_page()))
         profile=(root/'frontend/pages/student-profile.html').read_text().replace(
-            'class="hidden" id="profile"', 'id="profile" data-active-pane="messages"',1)
+            'class="hidden" id="profile"', 'id="profile"',1)
+        navigation=(root/'frontend/js/account-navigation.js').read_text()
+        navigation=navigation[navigation.index('function selectProfilePane('):navigation.index("$('#profilePhotoEdit').onclick")]
+        harness="""const $=s=>document.querySelector(s);let student=null,admin=false,certificateGeneration=0;
+        function rememberNavigationChoice(){} function placeReservationCard(){} function loadCertificates(){}
+        function clearCertificatePreview(){} function stopProfileVoice(){}
+        """
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:
                 page=browser.new_page()
                 page.set_content(styles+'<main class="wrap">'+profile+'</main>')
+                page.add_script_tag(content=harness+navigation+"selectProfilePane('messages');")
                 page.evaluate("""() => {
                     document.querySelector('#profileDirectPanel').hidden=false;
                     document.querySelector('#profileDirectForm').hidden=false;
+                    document.querySelector('#profileDirectMessages').innerHTML='<p class="tiny profile-message-empty">아직 메시지가 없습니다.</p>';
+                    document.querySelector('#notificationJump').hidden=false;
                 }""")
                 for width,height in ((320,740),(390,844),(844,360),(1920,900)):
                     page.set_viewport_size({'width':width,'height':height})
                     panel=page.locator('#profileDirectPanel').bounding_box()
+                    profile_box=page.locator('#profile').bounding_box()
+                    main=page.locator('main.wrap').bounding_box()
                     self.assertLessEqual(panel['width'],790)
-                    self.assertAlmostEqual(panel['x']+panel['width']/2,width/2,delta=1)
+                    self.assertAlmostEqual(profile_box['x']+profile_box['width']/2,main['x']+main['width']/2,delta=1)
+                    self.assertAlmostEqual(panel['x'],profile_box['x'],delta=1)
+                    self.assertAlmostEqual(panel['width'],profile_box['width'],delta=1)
+                    menu=page.locator('#profile .profile-menu')
+                    self.assertEqual(menu.evaluate('e=>getComputedStyle(e).display'),'grid')
+                    self.assertEqual(menu.locator('button[aria-pressed=true]').get_attribute('data-profile-pane'),'messages')
+                    self.assertEqual(menu.locator('button:visible').count(),5)
+                    for tile in menu.locator('button').all():
+                        self.assertGreaterEqual(tile.bounding_box()['height'],44)
+                    self.assertLess(page.locator('#profileDirectMessages').bounding_box()['height'],140)
                     if width>=1366:
                         self.assertAlmostEqual(panel['width'],790,delta=1)
                     form=page.locator('#profileDirectForm').bounding_box()
@@ -667,7 +692,10 @@ class BrowserSignup(unittest.TestCase):
                     self.assertGreaterEqual(send['height'],44)
                     self.assertLessEqual(field['x']+field['width'],send['x'])
                     self.assertLessEqual(send['x']+send['width'],form['x']+form['width']+1)
-                    self.assertEqual(page.evaluate('document.documentElement.scrollWidth'),width)
+                    self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'),width)
+                page.locator('#profile .profile-menu [data-profile-group=settings]').click()
+                self.assertTrue(page.locator('#notificationJump').is_visible())
+                self.assertEqual(page.locator('#profile .profile-menu button[aria-pressed=true]').get_attribute('data-profile-group'),'settings')
             finally:
                 browser.close()
 

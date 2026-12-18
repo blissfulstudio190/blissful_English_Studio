@@ -381,7 +381,16 @@ class StudioStructure(unittest.TestCase):
 
     def test_student_message_composer_and_preview_label(self):
         page=load_studio_page()
-        self.assertIn('placeholder="선생님에게 메시지를 보내세요"',page)
+        self.assertIn('placeholder="Karen에게 메시지를 보내세요"',page)
+        self.assertIn('aria-label="Karen과의 개인 메시지"',page)
+        self.assertIn("(mine?'나':'Karen')",page)
+        self.assertIn("['teacher_only','Karen만']",page)
+        self.assertIn('Karen에게 질문하기',page)
+        for path in ('student-profile.html','student-learning.html','pass-purchase.html'):
+            self.assertNotIn('선생님',(ROOT/'frontend/pages'/path).read_text(encoding='utf-8'))
+        from studio_notice_visibility import CONTENT_NOTIFICATION_TEXT
+        for notice in ('direct_message_notice','lesson_reply_notice'):
+            self.assertIn('Karen',CONTENT_NOTIFICATION_TEXT[notice][0])
         self.assertIn('아직 메시지가 없습니다.',page)
         self.assertNotIn('form.hidden=!rows.length',page)
         self.assertIn('id="certificatePreview" disabled>미리보기</button>',page)

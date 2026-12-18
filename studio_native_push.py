@@ -112,7 +112,7 @@ def register_native_push_routes(app, *, db, auth, student, review_request, ready
                 a=student(c)
                 owner=teacher_owner if auth() and not a else a['id'] if a and not a['guest_trial'] and not auth() else None
                 if not owner:
-                    return error('회원 또는 선생님 로그인 후 이용해 주세요.',403)
+                    return error('로그인 후 이용해 주세요.',403)
                 if not ready():
                     return error('앱 푸시 서버 설정이 필요합니다.',503)
                 c.execute('BEGIN IMMEDIATE')

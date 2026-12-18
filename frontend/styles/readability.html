@@ -2223,10 +2223,16 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #profile>.profile-grid.card{gap:8px!important}
  #profile>.profile-grid.card>.profile-top-menu{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
  #profile .profile-photo-compact{flex-direction:row;justify-self:start;align-items:center;gap:10px}
- #profile .profile-photo-compact .profile-avatar{width:56px!important;height:56px!important;font-size:22px!important}
+ #profile .profile-photo-compact .profile-avatar{width:48px!important;height:48px!important;font-size:20px!important}
  #profile .profile-identity{display:grid;gap:2px;align-items:start;min-width:0}
  #profile .profile-identity>strong{font-size:16px;overflow-wrap:anywhere}
  #profile #profilePhotoEdit{font-size:13px!important;min-height:32px!important;text-align:start;justify-self:start;padding:2px 0!important}
+ /* The five primary profile destinations are always visible, not an overflow strip. */
+ main.wrap #profile .profile-top-menu>.profile-menu{display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px!important;margin-bottom:0!important;width:100%;align-items:stretch}
+ main.wrap #profile .profile-top-menu>.profile-menu>button.profile-menu-button:not([hidden]){width:100%!important;min-width:0!important;min-height:64px!important;height:auto!important;flex-direction:column!important;gap:5px!important;padding:7px 4px!important;background:#fff!important;border:1px solid var(--studio-surface-border)!important;border-radius:9px!important;color:var(--studio-ui-accent)!important}
+ main.wrap #profile .profile-top-menu>.profile-menu>button.profile-menu-button[aria-pressed=true]{background:var(--studio-lavender-surface)!important;border-color:var(--studio-ui-accent)!important;box-shadow:inset 0 0 0 1px var(--studio-ui-accent)!important}
+ main.wrap #profile .profile-top-menu>.profile-menu>button.profile-menu-button:hover:not(:disabled){border-color:var(--studio-ui-accent)!important}
+ main.wrap #profile .profile-top-menu>.profile-menu>button.profile-menu-button svg{width:20px;height:20px}
  #profile .profile-submenu{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
  #profile .profile-submenu[hidden],#profile .profile-submenu button[hidden]{display:none!important}
  #profile .profile-submenu>button{width:auto;min-height:44px;margin:0;padding:5px 10px;display:inline-flex;align-items:center;gap:6px;white-space:normal;background:transparent;color:var(--studio-ui-ink);border:1px solid var(--studio-surface-border);border-radius:8px}
@@ -2236,6 +2242,11 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #profile #passHistoryCard .topup-history-row{margin:4px 0;padding:9px 12px;gap:5px 10px}
  #profile #passHistoryCard .topup-history-price{font-size:21px!important;font-weight:700!important}
  #profile #passHistoryCard .topup-history-title{font-size:15px!important;font-weight:600}
+}
+@media screen and (max-width:520px){
+ main.wrap #profile .profile-top-menu>.profile-menu{grid-template-columns:repeat(6,minmax(0,1fr))}
+ main.wrap #profile .profile-top-menu>.profile-menu>button.profile-menu-button:not([hidden]){grid-column:span 2;min-height:54px!important}
+ main.wrap #profile .profile-top-menu>.profile-menu>button.profile-menu-button:not([hidden]):nth-child(n+4){grid-column:span 3}
 }
 </style>
 <style id="studio-header-warm-surfaces">
@@ -2251,6 +2262,7 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #passPurchaseCard .bundle-duration-choices{display:flex;flex-wrap:wrap;gap:6px}
  #passPurchaseCard .bundle-duration-choice{min-height:44px;flex:1 1 75px;width:auto;margin:0}
  #passPurchaseCard :is(.bundle-duration-choice,.bundle-option)[data-duration]{background:var(--ticket-surface)!important;border-color:var(--ticket-edge)!important;color:var(--ticket-ink)!important}
+ #passPurchaseCard .bundle-option:not(.trial-option)[data-duration]{background:#fff!important}
  #passPurchaseCard :is(.bundle-duration-choice,.bundle-option)[data-duration]:is([aria-pressed=true],:focus-visible){border-color:var(--ticket-ink)!important;box-shadow:inset 0 0 0 1px var(--ticket-ink)}
  #passPurchaseCard :is(.bundle-duration-choice,.bundle-option)[data-duration]:hover:not(:disabled){border-color:var(--ticket-ink)!important}
  #passPurchaseCard .bundle-option{display:grid;align-content:start;gap:4px;padding:12px!important}
