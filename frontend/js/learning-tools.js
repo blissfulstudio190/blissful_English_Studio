@@ -195,7 +195,7 @@ function paintLearningTasks(items=[]){
   const remove=button('삭제','secondary compact-action',()=>void changeLearningTask({action:'delete',id:item.id}));const actions=make('div','learning-task-actions'),priorities=make('div','learning-task-priorities');
   for(const [key,name] of [['urgent','Urgent'],['important','Important']]){
    const toggle=button(name,'secondary compact-action',async()=>{toggle.disabled=true;if(!await changeLearningTask({action:'priority',id:item.id,[key]:!item[key]}))toggle.disabled=false});
-   toggle.setAttribute('aria-pressed',String(!!item[key]));priorities.append(toggle);
+   toggle.dataset.taskPriority=key;toggle.setAttribute('aria-pressed',String(!!item[key]));priorities.append(toggle);
   }
   actions.append(edit,remove);row.append(label,priorities,actions);list.append(row);
  }

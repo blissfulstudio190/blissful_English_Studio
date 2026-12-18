@@ -91,7 +91,7 @@ function createMaterialContinuousPdf({scroll,sheet,study,editTools,toggle,pageLa
  function scrollToPage(n){
   const node=continuous.children[n-1];if(!node)return;
   scroll.scrollTop+=node.getBoundingClientRect().top-scroll.getBoundingClientRect().top;
-  paintLocation(n);anchor=captureStudyAnchor(scroll,continuous.children);
+  paintLocation(n);anchor=captureStudyAnchor(scroll,continuous.children,anchor);
  }
  function drawPage(node,d,n){
   const snapshot=captureStudyAnchor(scroll,continuous.children),img=make('img');
@@ -164,14 +164,14 @@ function createMaterialContinuousPdf({scroll,sheet,study,editTools,toggle,pageLa
  }
  scroll.addEventListener('scroll',()=>{
   const d=getData();if(!d||lastWidth!==scroll.clientWidth)return;
-  if(!active()){editAnchor=captureStudyAnchor(scroll,[sheet]);return}
-  anchor=captureStudyAnchor(scroll,continuous.children);
+  if(!active()){editAnchor=captureStudyAnchor(scroll,[sheet],editAnchor);return}
+  anchor=captureStudyAnchor(scroll,continuous.children,anchor);
   if(anchor){const end=scroll.scrollHeight>scroll.clientHeight&&scroll.scrollHeight-scroll.clientHeight-scroll.scrollTop<2;paintLocation(end?d.count:Number(anchor.node.dataset.page))}
  },{passive:true});
  const resize=new ResizeObserver(()=>{
   if(!valid()){resize.disconnect();observer?.disconnect();return}
   if(lastWidth&&lastWidth!==scroll.clientWidth)restoreStudyAnchor(scroll,active()?anchor:editAnchor,!active());
-  lastWidth=scroll.clientWidth;if(active())anchor=captureStudyAnchor(scroll,continuous.children);else editAnchor=captureStudyAnchor(scroll,[sheet]);
+  lastWidth=scroll.clientWidth;if(active())anchor=captureStudyAnchor(scroll,continuous.children,anchor);else editAnchor=captureStudyAnchor(scroll,[sheet],editAnchor);
  });
  resize.observe(scroll);
  return {

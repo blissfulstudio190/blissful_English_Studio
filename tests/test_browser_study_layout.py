@@ -64,6 +64,141 @@ class ResponsiveStudyLayout(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_compact_role_navigation_preserves_all_destinations(self):
+        source = (ROOT / 'static/index.html').read_text()
+        styles = ''.join((ROOT / path).read_text() for path in re.findall(
+            r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', source))
+        nav = re.search(r'<nav aria-label="Main navigation".*?</nav>', source, re.S).group(0)
+        learning = (ROOT / 'frontend/pages/student-learning.html').read_text()
+        controller = (ROOT / 'frontend/js/compact-navigation.js').read_text()
+        roles = (
+            ('student', 'studio-member-nav',
+             ('studentNav','bookNav','profileNav'),
+             ('aboutNav','passNav','studentLogout')),
+            ('teacher', 'teacher-workspace',
+             ('adminCalendarNav','extraNav','teacherReaderNav'),
+             ('aboutNav','teacherJournalNav','accountingNav','teacherMessagesNav',
+              'teacherProfileNav','teacherLogout')),
+            ('guest', 'studio-visitor-nav',
+             ('aboutNav','passNav','headerStudentSignIn'), ('guestTrialNav',)),
+        )
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            try:
+                for role, classes, primary, secondary in roles:
+                    with self.subTest(role=role):
+                        page = browser.new_page(viewport={'width':390,'height':844})
+                        page.set_content(styles + f'<body class="{classes}" data-studio-session-role="{role}">'
+                                         + '<header>' + nav + '</header><main class="wrap">'
+                                         + learning + '</main></body>')
+                        page.evaluate("""ids => {
+                            for (const el of document.querySelectorAll('nav.header-nav button.link')) {
+                                if (el.closest('#headerCommunity')) continue;
+                                el.hidden=!ids.includes(el.id);
+                                el.classList.toggle('hidden',el.hidden);
+                            }
+                            for (const id of ['myLessons','myLessonTabs','learningInboxOpen','studentReaderOpen']) {
+                                const el=document.getElementById(id);
+                                el.hidden=false;el.classList.remove('hidden');
+                            }
+                        }""", list(primary + secondary))
+                        page.add_script_tag(content=controller)
+                        toggle = page.locator('#studioHeaderMenuToggle')
+                        active_view = {'student':'myLessons','teacher':'teacher','guest':'about'}[role]
+                        secondary_view = {'student':'passes','teacher':'accountingPage','guest':'guestTrialPage'}[role]
+                        secondary_id = {'student':'passNav','teacher':'accountingNav','guest':'guestTrialNav'}[role]
+                        for width,height in ((320,740),(390,844),(844,360)):
+                            page.set_viewport_size({'width':width,'height':height})
+                            expect(toggle).to_be_visible()
+                            expect(toggle).to_have_attribute('aria-expanded','false')
+                            page.evaluate('view=>window.StudioCompactNavigation.sync(view)',active_view)
+                            expect(page.locator('#'+primary[0])).to_have_attribute('aria-current','page')
+                            expect(page.locator('#'+primary[0])).to_have_css('background-color','rgb(238, 232, 245)')
+                            expect(toggle).to_have_text('메뉴')
+                            page.evaluate('view=>window.StudioCompactNavigation.sync(view)',secondary_view)
+                            expect(page.locator('#'+secondary_id)).to_have_attribute('aria-current','page')
+                            expect(page.locator('#'+primary[0])).not_to_have_attribute('aria-current','page')
+                            expect(toggle).to_have_attribute('data-current-section','')
+                            expect(toggle).to_contain_text('메뉴 · ')
+                            expect(toggle).to_have_css('background-color','rgb(238, 232, 245)')
+                            page.evaluate("window.StudioCompactNavigation.sync('sevenBeatitudes')")
+                            expect(toggle).to_have_text('메뉴 · Favbread')
+                            expect(page.locator('#sevenBeatitudesNav')).to_have_attribute('aria-current','page')
+                            for ident in primary:
+                                expect(page.locator('#'+ident)).to_be_visible()
+                            for ident in secondary:
+                                expect(page.locator('#'+ident)).to_be_hidden()
+                            expect(page.locator('#headerCommunity')).to_be_hidden()
+                            self.assertTrue(page.locator('#studioHeaderNav').evaluate(
+                                'el=>el.scrollWidth<=el.clientWidth+2'))
+                            self.assertGreaterEqual(page.locator('#journeyTab').bounding_box()['height'],52)
+                            toggle.click()
+                            expect(toggle).to_have_attribute('aria-expanded','true')
+                            for ident in primary + secondary:
+                                expect(page.locator('#'+ident)).to_be_visible()
+                            expect(page.locator('#headerCommunity')).to_be_visible()
+                            expect(page.locator('#headerCommunity > summary')).to_have_css('background-color','rgb(238, 232, 245)')
+                            page.locator('#headerCommunity > summary').click()
+                            expect(page.locator('#boardNav')).to_be_hidden()
+                            for ident in ('dailyNav','sevenBeatitudesNav','reviewNav'):
+                                expect(page.locator('#'+ident)).to_be_visible()
+                            page.keyboard.press('Escape')
+                            expect(toggle).to_be_focused()
+                            expect(toggle).to_have_attribute('aria-expanded','false')
+                            expect(toggle).to_have_text('메뉴 · Favbread')
+                            self.assertEqual(page.evaluate('''() => {
+                                const observer=new MutationObserver(()=>{});
+                                observer.observe(document.getElementById('studioHeaderNav'),{subtree:true,attributes:true,childList:true});
+                                window.StudioCompactNavigation.sync('sevenBeatitudes');
+                                const changes=observer.takeRecords().length;observer.disconnect();return changes
+                            }'''),0)
+                        toggle.click()
+                        page.set_viewport_size({'width':1280,'height':800})
+                        expect(toggle).to_be_hidden()
+                        expect(toggle).to_have_attribute('aria-expanded','false')
+                        for ident in primary + secondary:
+                            expect(page.locator('#'+ident)).to_be_visible()
+                        page.set_viewport_size({'width':390,'height':844})
+                        expect(toggle).to_have_attribute('aria-expanded','false')
+                        expect(toggle).to_have_text('메뉴 · Favbread')
+                        page.close()
+            finally:
+                browser.close()
+
+    def test_mobile_community_and_journal_spacing(self):
+        source = (ROOT / 'static/index.html').read_text()
+        styles = ''.join((ROOT / path).read_text() for path in re.findall(
+            r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', source))
+        diary = (ROOT / 'frontend/js/student-diary.js').read_text()
+        styles += ''.join('<style>'+m+'</style>' for m in re.findall(r"node\('style',`([\s\S]*?)`\)",diary))
+        daily = (ROOT / 'frontend/pages/daily-beatitudes.html').read_text().replace(
+            'class="hidden" id="dailyBeatitudes"', 'id="dailyBeatitudes"',1)
+        daily = daily.replace('<button class="secondary" id="dailyRefresh"',
+            '<div id="dailyTopActions"><button>＋ 새 게시글 작성</button></div><button class="secondary" id="dailyRefresh"',1)
+        archive = """<section id="studentJournalPage" class="diary-compact-dialog">
+          <div class="journal-heading journal-archive-heading"><h2>7 Days of Beatitudes</h2>
+            <div class="journal-heading-actions"><button class="journal-search-toggle" aria-label="일기 검색">⌕</button>
+              <select class="journal-month-filter"><option>전체 기간</option></select><button>새 일기</button>
+              <button class="journal-back-button" aria-label="Teacher calendar로 돌아가기">←</button><button class="journal-menu">메뉴</button>
+            </div></div></section>"""
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            try:
+                for width,height in ((320,740),(390,844),(844,360)):
+                    page = browser.new_page(viewport={'width':width,'height':height})
+                    page.set_content(styles+'<main class="wrap">'+daily+archive+'</main>')
+                    for selector in ('.daily-filters','.journal-heading-actions','#dailyFeed > .month'):
+                        self.assertTrue(page.locator(selector).evaluate('e=>e.scrollWidth<=e.clientWidth+2'),(width,selector))
+                    search = page.locator('#dailySearch')
+                    self.assertGreaterEqual(search.bounding_box()['width'],page.locator('#dailyCategory').bounding_box()['width']*1.8)
+                    for button in page.locator('.journal-heading-actions > button').all():
+                        self.assertGreaterEqual(button.bounding_box()['height'],44)
+                    ys=[element.bounding_box()['y'] for element in page.locator('.journal-heading-actions > *').all()]
+                    self.assertLessEqual(max(ys)-min(ys),2,(width,ys))
+                    page.close()
+            finally:
+                browser.close()
+
     def test_reader_public_labels_are_consistent(self):
         pages = ROOT / 'frontend/pages'
         with sync_playwright() as p:
@@ -359,6 +494,13 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             self.assertLessEqual(pane['y']+pane['height'],height+2)
                             dock.locator('.reader-dock-settings > summary').click()
                             self.assertAlmostEqual(dock.bounding_box()['height'],closed_height,delta=2)
+                            page.wait_for_function("document.querySelector('.reader-settings-panel').style.getPropertyValue('--study-panel-left')!==''")
+                            trigger=dock.locator('.reader-dock-settings > summary').bounding_box()
+                            panel=dock.locator('.reader-settings-panel').bounding_box()
+                            self.assertLessEqual(panel['x'],trigger['x']+2)
+                            self.assertGreaterEqual(panel['x']+panel['width'],trigger['x']+trigger['width']-2)
+                            self.assertAlmostEqual(panel['y'],trigger['y']+trigger['height']+3,delta=3)
+
                             expect(dock.locator('[aria-label="속도"]:is(input)')).to_be_hidden()
                             dock.locator('summary[data-study-icon="gauge"]').click()
                             expect(dock.locator('input[aria-label="속도"]')).to_be_visible()
@@ -386,6 +528,118 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         expect(page.locator('#testSiteHeader')).to_be_hidden()
                     finally:
                         browser.close()
+
+    def test_learning_task_priority_colors_follow_independent_states(self):
+        source = (ROOT / 'static/index.html').read_text()
+        styles = ''.join((ROOT / path).read_text() for path in re.findall(
+            r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', source))
+        learning = (ROOT / 'frontend/pages/student-learning.html').read_text()
+        section = re.search(r'<section class="learning-overview-section" id="learningTasks" hidden>.*?</section>',
+                            learning, re.S).group(0)
+        tools = (ROOT / 'frontend/js/learning-tools.js').read_text()
+        renderer = tools[tools.index('function paintLearningTasks('):tools.index('async function changeLearningTask(')]
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            try:
+                page = browser.new_page(viewport={'width': 390, 'height': 844})
+                page.set_content(styles + '<main class="wrap">' + section + '</main>')
+                page.add_script_tag(content="""
+                    const $=selector=>document.querySelector(selector);
+                    function make(tag,cls='',text=''){const el=document.createElement(tag);el.className=cls;el.textContent=text;return el}
+                    function button(text,cls,click){const el=make('button',cls,text);el.type='button';el.onclick=click;return el}
+                    let tasks=[{id:'one',text:'Practice English',urgent:true,important:true,done:false}];
+                    async function changeLearningTask(data){Object.assign(tasks.find(t=>t.id===data.id),data);paintLearningTasks(tasks);return true}
+                    """ + renderer + "paintLearningTasks(tasks);")
+                urgent = page.locator('button[data-task-priority="urgent"]')
+                important = page.locator('button[data-task-priority="important"]')
+                expect(urgent).to_have_attribute('aria-pressed', 'true')
+                expect(important).to_have_attribute('aria-pressed', 'true')
+                expect(urgent).to_have_css('background-color', 'rgb(252, 232, 232)')
+                expect(urgent).to_have_css('color', 'rgb(161, 38, 53)')
+                expect(important).to_have_css('background-color', 'rgb(255, 241, 206)')
+                expect(important).to_have_css('color', 'rgb(128, 80, 0)')
+                urgent.click()
+                expect(urgent).to_have_attribute('aria-pressed', 'false')
+                expect(urgent).not_to_have_css('background-color', 'rgb(252, 232, 232)')
+                expect(important).to_have_attribute('aria-pressed', 'true')
+                expect(important).to_have_css('background-color', 'rgb(255, 241, 206)')
+                urgent.click()
+                expect(urgent).to_have_css('background-color', 'rgb(252, 232, 232)')
+                # Completed tasks keep their priority flags but use a neutral surface.
+                done = page.locator('.learning-task-label input')
+                done.check()
+                expect(urgent).to_have_attribute('aria-pressed', 'true')
+                expect(important).to_have_attribute('aria-pressed', 'true')
+                expect(urgent).to_have_css('background-color', 'rgb(241, 243, 245)')
+                expect(important).to_have_css('background-color', 'rgb(241, 243, 245)')
+                expect(page.locator('.learning-task-label span')).to_have_css('text-decoration-line', 'line-through')
+                done.uncheck()
+                expect(urgent).to_have_css('background-color', 'rgb(252, 232, 232)')
+                expect(important).to_have_css('background-color', 'rgb(255, 241, 206)')
+                for name, accent, surface in (
+                    ('Urgent', 'rgb(161, 38, 53)', 'rgb(252, 232, 232)'),
+                    ('Important', 'rgb(128, 80, 0)', 'rgb(255, 241, 206)'),
+                ):
+                    checkbox = page.locator('#learningTask' + name)
+                    flag = checkbox.locator('..')
+                    expect(checkbox).to_have_css('accent-color', accent)
+                    checkbox.check()
+                    expect(flag).to_have_css('background-color', surface)
+                    checkbox.uncheck()
+                    expect(flag).not_to_have_css('background-color', surface)
+                for width, height in ((320, 740), (390, 844), (844, 360), (1280, 800)):
+                    page.set_viewport_size({'width': width, 'height': height})
+                    self.assertTrue(page.locator('#learningTasks').evaluate(
+                        'el=>el.scrollWidth<=el.clientWidth+2'))
+                    if width != 1280:
+                        for control in page.locator(
+                            '#learningTaskText,#learningTaskForm>button,.learning-task-flag,'
+                            '.learning-task-label,.learning-task-actions button,.learning-task-priorities button'
+                        ).all():
+                            box=control.bounding_box()
+                            self.assertGreaterEqual(box['height'],44,(width,control.inner_text()))
+                            self.assertGreaterEqual(box['width'],44,(width,control.inner_text()))
+            finally:
+                browser.close()
+
+    def test_daily_delete_failure_is_local_and_retryable(self):
+        source = (ROOT / 'frontend/js/beatitudes.js').read_text()
+        delete_action = source[source.index('function dailyDeleteButton('):source.index('function dailyPostCard(')]
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            try:
+                page = browser.new_page()
+                page.set_content('<article id="post"></article><article id="other"></article>'
+                                 '<form id="dailyAdminForm"><input name="id"></form><dialog id="dailyPostPopup"></dialog>')
+                page.add_script_tag(content="""
+                    const $=selector=>document.querySelector(selector);
+                    function make(tag,cls='',text=''){const el=document.createElement(tag);el.className=cls;el.textContent=text;return el}
+                    function button(text,cls,click){const el=make('button',cls,text);el.type='button';el.onclick=click;return el}
+                    let local=false,dailyPopupId=null,failed=true,requests=[],reloads=[];
+                    const communityOwner=()=> 'teacher',canManagePosts=()=>true;
+                    async function api(path,data){requests.push(data.id);if(failed)throw Error('삭제 요청 실패');return {ok:true}}
+                    const loadDaily=async()=>reloads.push('feed'),loadDailyAdmin=async()=>reloads.push('admin');
+                    """ + delete_action + """$('#post').append(dailyDeleteButton({id:'one'}));
+                    $('#other').append(dailyDeleteButton({id:'two'},true));""")
+                delete = page.locator('#post button')
+                page.once('dialog', lambda dialog:dialog.accept())
+                delete.click()
+                expect(page.locator('#post [role=alert]')).to_have_text('삭제 요청 실패')
+                expect(page.locator('#other [role=alert]')).to_have_text('')
+                expect(delete).to_be_enabled()
+                self.assertEqual(page.evaluate('reloads'),[])
+                page.evaluate('failed=false')
+                page.once('dialog', lambda dialog:dialog.accept())
+                delete.click()
+                expect(page.locator('#post [role=alert]')).to_have_text('')
+                expect(delete).to_be_enabled()
+                self.assertEqual(page.evaluate('requests'),['one','one'])
+                self.assertEqual(page.evaluate('reloads'),['feed'])
+                page.once('dialog', lambda dialog:dialog.accept())
+                page.locator('#other button').click()
+                self.assertEqual(page.evaluate('reloads'),['feed','admin'])
+            finally:
+                browser.close()
 
     def test_shared_action_icons_preserve_button_labels(self):
         source=(ROOT/'frontend/js/workspace-ui.js').read_text()

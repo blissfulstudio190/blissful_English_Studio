@@ -15,7 +15,11 @@ function publicNavigate(id){
 
 const $=s=>document.querySelector(s), prices={25:25000,50:47500,100:90000}, bundlePrices={25:{4:100000,8:192000},50:{4:190000,8:370000},100:{4:360000,8:700000}}, grantExpiryWeeks={25:6,50:6,100:10}, bundleExpiryWeeks={1:3,4:6,8:10}, fmt=n=>'₩'+Number(n).toLocaleString('en-US'), local=location.protocol==='file:';let config={demo:true,checkoutEnabled:false},duration=50,selected='',start='',month,year,admin=false,student=null,registerMode=false,requestNo=0, busy=false,passOrders=[],editing=null,bundleBusy=false;
 const previewStore=(()=>{try{const s=window.localStorage;s.setItem('__studio_probe','1');s.removeItem('__studio_probe');return s}catch{const m=new Map();return {getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,String(v)),removeItem:k=>m.delete(k)}}})();
-const dateKey=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`, today=()=>{let p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(x=>[x.type,x.value]));return `${p.year}-${p.month}-${p.day}`}, mins=s=>{let [h,m]=s.split(':').map(Number);return h*60+m}, hm=n=>`${String(Math.floor(n/60)).padStart(2,'0')}:${String(n%60).padStart(2,'0')}`, hours=d=>studioSchedule.overrides[d]?.hours||studioSchedule.weekly[(new Date(d+'T12:00:00').getDay()+6)%7], pretty=d=>new Date(d+'T12:00:00').toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'}), labelTime=t=>{let [h,m]=t.split(':').map(Number);return `${h%12||12}:${String(m).padStart(2,'0')} ${h<12?'AM':'PM'}`};
+// Reuse locale formatters; constructing one for each calendar cell is expensive,
+ // particularly on mobile. Format the current instant on every call (KST midnight stays correct).
+const bookingSeoulDayFormatter=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'});
+const bookingPrettyDayFormatter=new Intl.DateTimeFormat('en-US',{weekday:'short',month:'short',day:'numeric'});
+const dateKey=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`, today=()=>{let p=Object.fromEntries(bookingSeoulDayFormatter.formatToParts(new Date()).map(x=>[x.type,x.value]));return `${p.year}-${p.month}-${p.day}`}, mins=s=>{let [h,m]=s.split(':').map(Number);return h*60+m}, hm=n=>`${String(Math.floor(n/60)).padStart(2,'0')}:${String(n%60).padStart(2,'0')}`, hours=d=>studioSchedule.overrides[d]?.hours||studioSchedule.weekly[(new Date(d+'T12:00:00').getDay()+6)%7], pretty=d=>{const date=new Date(d+'T12:00:00');return Number.isNaN(date.getTime())?'Invalid Date':bookingPrettyDayFormatter.format(date)}, labelTime=t=>{let [h,m]=t.split(':').map(Number);return `${h%12||12}:${String(m).padStart(2,'0')} ${h<12?'AM':'PM'}`};
 function load(){try{return JSON.parse(previewStore.getItem('karen-bookings-v1')||'[]')}catch{return []}}function save(a){const old=load();let events=readLocalBookingEvents();for(const r of old){if(r.student_id&&['paid','demo','cancelled','no_show'].includes(r.status)&&!events.some(e=>e.booking_id===r.id))events.push({booking_id:r.id,student_id:r.student_id,action:r.status==='cancelled'?'legacy_cancelled':r.status==='no_show'?'legacy_no_show':'legacy_booked',actor:'legacy',created:Number(r.created)||0,new_date:r.date,new_start:r.start,new_end:r.end,duration:r.duration})}for(const r of a){if(!r.student_id||!['paid','demo','cancelled','no_show'].includes(r.status))continue;const before=old.find(x=>x.id===r.id);let action=!before?(['paid','demo'].includes(r.status)?'booked':r.status):before.status!==r.status&&['cancelled','no_show'].includes(r.status)?r.status:before.date!==r.date||before.start!==r.start?'rescheduled':null;if(action)events.push({id:String(Date.now())+Math.random(),booking_id:r.id,student_id:r.student_id,action,actor:admin?'admin':'student',created:Date.now()/1000,old_date:before?.date,old_start:before?.start,old_end:before?.end,new_date:r.date,new_start:r.start,new_end:r.end,duration:r.duration})}previewStore.setItem('blissful-booking-events-v2',JSON.stringify(events));previewStore.setItem('karen-bookings-v1',JSON.stringify(a))}
 function readLocalBookingEvents(){try{return JSON.parse(previewStore.getItem('blissful-booking-events-v2')||'[]')}catch{return []}}
 function localBookingEvents(owner){const events=readLocalBookingEvents().filter(e=>e.student_id===owner);for(const r of load().filter(r=>r.student_id===owner&&['paid','demo','cancelled','no_show'].includes(r.status))){if(!events.some(e=>e.booking_id===r.id))events.push({booking_id:r.id,action:r.status==='cancelled'?'legacy_cancelled':r.status==='no_show'?'legacy_no_show':'legacy_booked',actor:'legacy',created:Number(r.created)||0,new_date:r.date,new_start:r.start,new_end:r.end,duration:r.duration})}return events.sort((a,b)=>b.created-a.created)}
@@ -92,7 +96,35 @@ for(let attempt=0;attempt<attempts;attempt++){
 }
 }
 function button(text,cls,fn){let b=document.createElement('button');b.type='button';b.className=cls;b.textContent=text;b.onclick=fn;return b}function renderDur(){let el=$('#durations');el.replaceChildren();const options=lessonDurations();if(!options.includes(duration)){duration=options[0];start='';}const unavailable=!editing&&balance(duration)<1;$('#noBookingPass').classList.add('hidden');options.forEach(n=>{let b=button('','choice duration-'+n+(!editing&&balance(n)<1?' no-credit':'')+(n===duration?' active':''),()=>{duration=n;start='';renderDur();renderSlots();summary();$('#bookingCalendarMessage').textContent='';$('#bookingCalendarMessage').classList.add('hidden')});b.append(make('b','',n+'분'));b.setAttribute('aria-label',n+'분'+(!editing&&balance(n)<1?' · 사용 가능한 수강권 없음':''));b.setAttribute('aria-pressed',String(n===duration));el.append(b)});renderCal();$('#bookingCalendarMessage').textContent='';$('#bookingCalendarMessage').classList.add('hidden')}
-function renderCal(){if(!Number.isInteger(year)||!Number.isInteger(month)||month<0||month>11){const parts=today().split('-').map(Number);year=parts[0];month=parts[1]-1;}if(!selected||!/^\d{4}-\d{2}-\d{2}$/.test(selected))selected=today();let el=$('#calendar');el.replaceChildren();$('#month').textContent=new Date(year,month,1).toLocaleDateString('en-US',{month:'long',year:'numeric'});['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].forEach(x=>{let s=document.createElement('span');s.className='dow';s.textContent=x;el.append(s)});for(let i=0;i<new Date(year,month,1).getDay();i++)el.append(document.createElement('span'));let last=new Date(year,month+1,0).getDate();let max=new Date();max.setDate(max.getDate()+90);for(let i=1;i<=last;i++){let d=dateKey(new Date(year,month,i));let b=button(i,'day'+(d===selected?' active':'')+(d===today()?' today':''),()=>{selected=d;start='';renderCal();renderSlots();summary();if(!slotWatchMode)void notifyMissingBookingPass(d,'',duration);$('#bookingCalendarMessage').textContent='';$('#bookingCalendarMessage').classList.add('hidden')});b.disabled=d<today()||d>dateKey(max);b.setAttribute('aria-label',pretty(d)+' · '+dateAvailability(d));b.title=dateAvailability(d);markCalendarArea(b,d);el.append(b)}let t=today().split('-').map(Number);$('#prev').disabled=year===t[0]&&month===t[1]-1;$('#next').disabled=year*12+month>=max.getFullYear()*12+max.getMonth()}
+function renderCal(){
+ const min=today();
+ if(!Number.isInteger(year)||!Number.isInteger(month)||month<0||month>11){
+  const parts=min.split('-').map(Number);year=parts[0];month=parts[1]-1;
+ }
+ if(!selected||!/^\d{4}-\d{2}-\d{2}$/.test(selected))selected=min;
+ const el=$('#calendar'),first=new Date(year,month,1),fragment=document.createDocumentFragment();
+ $('#month').textContent=first.toLocaleDateString('en-US',{month:'long',year:'numeric'});
+ for(const name of ['Sun','Mon','Tue','Wed','Thu','Fri','Sat']){
+  const label=document.createElement('span');label.className='dow';label.textContent=name;fragment.append(label);
+ }
+ for(let i=0;i<first.getDay();i++)fragment.append(document.createElement('span'));
+ const last=new Date(year,month+1,0).getDate(),max=new Date();
+ max.setDate(max.getDate()+90);
+ const maxKey=dateKey(max);
+ for(let i=1;i<=last;i++){
+  const d=dateKey(new Date(year,month,i)),availability=dateAvailability(d);
+  const b=button(i,'day'+(d===selected?' active':'')+(d===min?' today':''),()=>{
+   selected=d;start='';renderCal();renderSlots();summary();
+   if(!slotWatchMode)void notifyMissingBookingPass(d,'',duration);
+   $('#bookingCalendarMessage').textContent='';$('#bookingCalendarMessage').classList.add('hidden');
+  });
+  b.disabled=d<min||d>maxKey;b.setAttribute('aria-label',pretty(d)+' · '+availability);
+  b.title=availability;markCalendarArea(b,d);fragment.append(b);
+ }
+ el.replaceChildren(fragment);
+ const t=min.split('-').map(Number);$('#prev').disabled=year===t[0]&&month===t[1]-1;
+ $('#next').disabled=year*12+month>=max.getFullYear()*12+max.getMonth();
+}
 let slotWatchMode=false,slotWatchOwner=null,slotWatchChoice=null,slotWatchSaving=false;
 function slotWatchAllowed(){return !!student&&!admin&&!student.guest_trial&&!editing&&!config.review}
 function syncSlotWatch(){const allowed=slotWatchAllowed(),owner=allowed?student.id:null;if(owner!==slotWatchOwner){slotWatchOwner=owner;slotWatchMode=false;slotWatchChoice=null;$('#slotWatchStatus').textContent='';$('#slotWatchEmail').checked=allowed&&notificationValue(student,'slot_notice_email');$('#slotWatchPush').checked=allowed&&notificationValue(student,'slot_notice_push');$('#slotWatchWeb').checked=allowed&&notificationValue(student,'slot_notice_web')}if(!allowed)slotWatchMode=false;$('#slotWatchPanel').hidden=!allowed;$('#slotWatchControls').hidden=!slotWatchMode;$('#slotWatchToggle').textContent=slotWatchMode?'일반 예약으로 돌아가기':'빈자리 알림 신청';$('#slotWatchToggle').setAttribute('aria-pressed',String(slotWatchMode));const saved=allowed&&student.watch_date&&student.watch_start&&(notificationValue(student,'slot_notice_email')||notificationValue(student,'slot_notice_push')||notificationValue(student,'slot_notice_web'));$('#slotWatchSaved').textContent=saved?'등록된 알림: '+student.watch_date+' · '+student.watch_start+' · '+student.watch_duration+'분':'예약이 찬 시간에 빈자리가 생기면 알려 드려요.';$('#slotWatchRemove').hidden=!saved;$('#slotWatchRemove').disabled=slotWatchSaving;if(slotWatchChoice&&(slotWatchChoice.date!==selected||slotWatchChoice.duration!==duration))slotWatchChoice=null;$('#slotWatchChoice').textContent=slotWatchChoice?slotWatchChoice.date+' · '+slotWatchChoice.start+' · '+slotWatchChoice.duration+'분':'시간을 선택해 주세요.';$('#slotWatchSave').disabled=slotWatchSaving||!slotWatchMode||!slotWatchChoice||!($('#slotWatchEmail').checked||$('#slotWatchPush').checked||$('#slotWatchWeb').checked);}
@@ -795,12 +827,10 @@ function syncAdminNavigation(){
  const teacher=!!admin&&!student&&!config.review;
  document.body.classList.toggle('compact-admin-nav',teacher);
  $('#extraNav .header-menu-label').textContent=teacher?'Students':'Student management';
- $('#boardNav').classList.toggle('hidden',!teacher);$('#boardNav').hidden=!teacher;
+ // The legacy board link duplicates Toofish. Preserve the hidden compatibility target, not a fourth menu item.
+ $('#boardNav').classList.add('hidden');$('#boardNav').hidden=true;
  for(const nav of document.querySelectorAll('.admin-community-tabs'))nav.hidden=!teacher;
- const active={teacher:'adminCalendarNav',extras:'extraNav',adminAllNotesPage:'extraNav',adminMaterialsPage:'extraNav',accountingPage:'accountingNav',teacherMessagesPage:'teacherMessagesNav',sevenBeatitudes:'boardNav',dailyBeatitudes:'boardNav',reviews:'boardNav',teacherReaderPage:'teacherReaderNav',studentJournalPage:'teacherJournalNav',teacherProfile:'teacherProfileNav'}[currentStudioView];
- for(const id of ['adminCalendarNav','extraNav','accountingNav','teacherMessagesNav','boardNav','teacherReaderNav','teacherJournalNav','teacherProfileNav']){
-  const b=$('#'+id);if(teacher&&id===active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
- }
+ window.StudioCompactNavigation?.sync(currentStudioView);
 }
 document.querySelectorAll('[data-admin-community]').forEach(b=>b.addEventListener('click',()=>{if(admin&&!student&&!config.review)view(b.dataset.adminCommunity)}));
 function syncSessionActions(){
@@ -808,7 +838,7 @@ function syncSessionActions(){
  if(bookingSuccessOwner&&student?.id!==bookingSuccessOwner)clearBookingSuccess();
  if(passOrdersOwner!==student?.id||admin){manualPaymentReceipts=[];studentManualTransactions=[];$('#studentManualTransactions')?.replaceChildren();$('#studentManualReceipts')?.replaceChildren();const manual=$('#manualReceiptDialog');if(manual?.open&&!admin)manual.close();const viewReceipt=$('#manualReceiptViewDialog');if(viewReceipt?.open)viewReceipt.close();}
  const role=student?'student':admin?'teacher':'guest';
- if(role==='teacher')window.blissfulAnalytics?.excludeTeacher();
+ if(role==='teacher'){window.blissfulAnalytics?.excludeTeacher();initializeTeacherEditors();}
  for(const [id,visible] of [['headerStudentSignIn',role==='guest'],['studentLogout',role==='student'],['teacherLogout',role==='teacher'],['teacherJournalNav',role==='teacher'&&!config.review]]){
   const control=$('#'+id);control.hidden=!visible;control.classList.toggle('hidden',!visible);
  }
