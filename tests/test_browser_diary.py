@@ -102,7 +102,7 @@ class BrowserDiary(unittest.TestCase):
                         dock.className='reader-inline-controls reader-control-dock document-reader-dock';
                         toolbar.before(dock);dock.append(toolbar,root.querySelector('.reader-progress'));
                         root.querySelector('#readerVoice').add(new Option('Ava · Female · US · Multilingual','azure:ava'));
-                        root.querySelector('#readerTransport').innerHTML='<button>Play</button><button>Pause</button><button>Stop</button>';
+                        root.querySelector('#readerTransport').innerHTML='<button>Play/Pause</button><button>Stop</button>';
                         dock.insertAdjacentHTML('afterend','<div class="reader-control-dock study-mini-dock reader-dock-active"><div class="mini-settings"><label>속도<input type="range"></label><label>음성<select><option>Ava · Female · US · Multilingual</option></select></label></div></div>');
                     }""")
                     result=page.evaluate("""() => {
@@ -212,7 +212,7 @@ class BrowserDiary(unittest.TestCase):
                     page.set_content(styles+"""<main class="wrap"><div class="reader-control-dock shadow-control-dock">
                     <div class="reader-dock-row"><div class="learning-actions">
                     <button class="secondary speech-control-icon" data-speech-action="play">▶</button>
-                    <button class="secondary speech-control-icon" data-speech-action="pause" disabled>Ⅱ</button>
+                    <button class="secondary speech-control-icon" data-speech-action="stop" disabled>■</button>
                     <button class="secondary practice-record diary-record-icon" aria-label="녹음"></button>
                     </div><label>속도<select><option>1×</option></select></label>
                     <label>음성<select aria-label="영어 음성"><option>Google US English (preferred)</option></select></label>
@@ -222,10 +222,10 @@ class BrowserDiary(unittest.TestCase):
                     <button class="secondary speech-skip">−10s</button><button class="secondary speech-skip">+10s</button></div>
                     </div></main>""")
                     result=page.evaluate("""()=>{
-                        const dock=document.querySelector('.reader-control-dock'),play=dock.querySelector('[data-speech-action=play]'),pause=dock.querySelector('[data-speech-action=pause]'),record=dock.querySelector('.practice-record');
+                        const dock=document.querySelector('.reader-control-dock'),play=dock.querySelector('[data-speech-action=play]'),stop=dock.querySelector('[data-speech-action=stop]'),record=dock.querySelector('.practice-record');
                         const css=e=>getComputedStyle(e);
-                        const colors=[play,pause,record].map(e=>css(e).backgroundColor);
-                        return {different:new Set(colors).size===3,playInk:css(play).color,disabledOpacity:css(pause).opacity,
+                        const colors=[play,stop,record].map(e=>css(e).backgroundColor);
+                        return {different:new Set(colors).size===3,playInk:css(play).color,disabledOpacity:css(stop).opacity,
                           skip:[...dock.querySelectorAll('.speech-skip')].every(e=>css(e).whiteSpace==='nowrap'&&e.scrollWidth<=e.clientWidth+1),
                           fits:dock.scrollWidth<=dock.clientWidth+1};
                     }""")
@@ -520,6 +520,8 @@ class BrowserDiary(unittest.TestCase):
                     for selector in ('.reader-inline-controls','.reader-toolbar','#readerTransport'):
                         self.assertTrue(page.locator(selector).evaluate('el=>el.scrollWidth<=el.clientWidth+2'),selector)
                     expect(page.locator('#readerTransport [data-speech-action="play"]')).to_be_visible()
+                    expect(page.locator('#readerTransport .reader-play')).to_have_count(1)
+                    expect(page.locator('#readerTransport [data-playback-state]')).to_have_count(1)
                     expect(page.get_by_label('10초 뒤로',exact=True)).to_be_visible()
                     expect(page.get_by_label('10초 앞으로',exact=True)).to_be_visible()
                     expect(page.locator('#readerProgress')).to_be_visible()
@@ -743,7 +745,9 @@ class BrowserDiary(unittest.TestCase):
                     page.locator('#readerTransport [data-speech-action=play]').click()
                     self.assertEqual(page.evaluate('heard.at(-1)'),'Beta Gamma.')
                     # Paused selection outside a loaded clip stays silent until Play.
+                    expect(page.locator('#readerTransport .reader-play')).to_have_attribute('data-playback-state','playing')
                     page.locator('#readerTransport [data-speech-action=pause]').click()
+                    expect(page.locator('#readerTransport .reader-play')).to_have_attribute('data-playback-state','paused')
                     count=page.evaluate('heard.length')
                     page.locator('#readerPdfImages .reader-original-word').filter(has_text='Alpha').click()
                     self.assertEqual(page.evaluate('heard.length'),count)
@@ -2512,7 +2516,7 @@ class BrowserDiary(unittest.TestCase):
                 page.add_script_tag(content='let floatingReader=null;'+(ROOT/'frontend/js/study-runtime.js').read_text(encoding='utf-8').split('let floatingReader=null;',1)[1])
                 page.add_script_tag(content="async function confirmPronunciationTransfer(){return true}")
                 page.add_script_tag(content=study_source_from('function visibleSpeechHighlighter('))
-                page.add_script_tag(content=practice)
+                page.add_script_tag(content=learning[learning.index('function speechPlaybackRunning('):learning.index('let learningOverviewSequence=')]+practice)
                 page.evaluate("openPractice('My Journal','Hello world.',[],false,true,document.querySelector('#study'),null,true,'2026-12-15')")
                 feedback=page.get_by_role('button',name='발음 피드백',exact=True)
                 shadow=page.get_by_role('checkbox',name='음성을 들으며 동시에 따라 말하기 (이어폰 권장)')

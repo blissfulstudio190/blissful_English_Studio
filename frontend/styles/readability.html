@@ -723,6 +723,7 @@
  .reader-control-dock :is(.learning-actions,.reader-transport) button.speech-control-icon{background:#fff;color:var(--studio-ui-secondary);border:1px solid var(--studio-ui-control-border);border-radius:8px;min-width:36px;min-height:36px;box-shadow:none}
  .reader-control-dock :is(.learning-actions,.reader-transport) button.speech-control-icon[data-speech-action=play]:not(:disabled){background:var(--studio-ui-play);color:#fff;border-color:var(--studio-ui-play)}
  .reader-control-dock :is(.learning-actions,.reader-transport) button.speech-control-icon[data-speech-action=play]:not(:disabled):hover{background:#294631}
+ .reader-control-dock :is(.learning-actions,.reader-transport) button.speech-control-icon[data-playback-state=loading]:not(:disabled){background:var(--studio-lavender-surface);color:var(--studio-lavender-ink);border-color:var(--studio-ui-accent)}
  .reader-control-dock :is(button.speech-control-icon,button.speech-skip,button.practice-record,button.speech-feedback-action):disabled{opacity:1;background:#f1f3f5;color:var(--studio-ui-disabled);border-color:#d1d5db}
  .reader-control-dock button.speech-feedback-action:not(:disabled){background:var(--studio-lavender-ink);color:#fff;border-color:var(--studio-lavender-ink)}
  .reader-control-dock .diary-seek{flex-wrap:wrap;gap:6px}
@@ -1000,9 +1001,7 @@ dialog.pdf-inline-note-editor[open]{position:fixed;inset:auto;margin:0;width:min
  .study-edit-disclosure[open]>.study-edit-fields{display:flex;flex-wrap:wrap;align-items:center;gap:5px;padding-block:4px}
  .study-edit-disclosure[open]>summary{margin-bottom:4px!important}
  .study-edit-disclosure{min-width:0;max-width:100%}
- .study-compact-dock:not(.study-mini-dock) .speech-control-label,
-.study-compact-dock :is(.reader-transport,.learning-actions):has(>button[data-speech-action="play"]):has(>button[data-speech-action="pause"])>button[data-speech-action="pause"]:disabled,
- .study-compact-dock :is(.reader-transport,.learning-actions):has(>button[data-speech-action="pause"]:not(:disabled))>button[data-speech-action="play"]{display:none!important}
+ .study-compact-dock:not(.study-mini-dock) .speech-control-label{display:none!important}
  #teacherReaderPage.reader-focus-mode .reader-inline-controls,
  #teacherReaderPage .reader-inline-controls.study-compact-dock{padding:3px;gap:4px;margin-bottom:4px}
  #teacherReaderPage .reader-inline-controls.study-compact-dock .reader-toolbar{gap:4px}

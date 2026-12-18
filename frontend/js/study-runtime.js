@@ -185,7 +185,7 @@ function makeStudyMini(source){
   for(const [el,copy] of pairs){
    if(copy.disabled!==el.disabled)copy.disabled=el.disabled;
    if(copy.hidden!==el.hidden)copy.hidden=el.hidden;
-   for(const attr of ['aria-label','title','data-recording','data-speech-action','data-study-icon','aria-pressed','min','max','step']){const value=el.getAttribute(attr);if(copy.getAttribute(attr)!==value){if(value===null)copy.removeAttribute(attr);else copy.setAttribute(attr,value)}}
+   for(const attr of ['aria-label','title','data-recording','data-speech-action','data-playback-state','data-study-icon','aria-pressed','min','max','step']){const value=el.getAttribute(attr);if(copy.getAttribute(attr)!==value){if(value===null)copy.removeAttribute(attr);else copy.setAttribute(attr,value)}}
    if(copy.tagName==='BUTTON'){if(copy.innerHTML!==el.innerHTML)copy.innerHTML=el.innerHTML;if(copy.className!==el.className)copy.className=el.className;}
    else {if(copy.tagName==='SELECT'&&copy.innerHTML!==el.innerHTML)copy.innerHTML=el.innerHTML;if(copy.value!==el.value&&document.activeElement!==copy)copy.value=el.value;}
   }
