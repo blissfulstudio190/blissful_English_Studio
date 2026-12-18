@@ -785,7 +785,9 @@ class BrowserSignup(unittest.TestCase):
                     document.querySelector('#profileDirectPanel').hidden=false;
                     document.querySelector('#profileDirectForm').hidden=false;
                     document.querySelector('#profileDirectMessages').innerHTML='<p class="tiny profile-message-empty">아직 메시지가 없습니다.</p>';
+                    // Mirror renderNotificationSettings for an eligible, signed-in student.
                     document.querySelector('#notificationJump').hidden=false;
+                    document.querySelector('#notificationCard').hidden=false;
                 }""")
                 for width,height in ((320,740),(390,844),(844,360),(1920,900)):
                     page.set_viewport_size({'width':width,'height':height})
