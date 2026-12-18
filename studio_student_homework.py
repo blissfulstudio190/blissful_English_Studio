@@ -3,6 +3,7 @@ import hashlib
 
 from studio_garden_routes import award_garden_activity
 from studio_items import studio_read, studio_save, studio_text
+from studio_homework_tasks import complete_accepted_homework
 
 
 def homework_record(c, owner, note_id):
@@ -57,5 +58,7 @@ def save_homework(c, owner, note_id, prior, data, now):
     payload = dict(note_id=note_id, text=text, submitted_text=submitted, updated=timestamp,
                    completed_at=timestamp if first_completion else completed_at)
     studio_save(c, 'student_homework', owner, payload, prior.get('id'))
+    if action == 'complete':
+        complete_accepted_homework(c, owner, note_id)
     awarded = award_homework(c, owner, note_id, now.date().isoformat()) if first_completion else False
     return dict(public_response(payload), awarded=awarded)

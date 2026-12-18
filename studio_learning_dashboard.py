@@ -10,6 +10,7 @@ from studio_learning_insights import (
 )
 from studio_learning_rules import garden_growth_state
 from studio_learning_tasks import learning_tasks
+from studio_homework_tasks import accepted_homework
 from studio_learning_position import latest_reading_position
 from studio_student_homework import homework_record, homework_status
 from studio_learning_record_routes import private_json, register_routes as register_learning_record_routes
@@ -52,7 +53,7 @@ def register_routes(app):
             vocab=c.execute("SELECT COUNT(*) FROM studio_items WHERE owner=? AND kind='vocab'",(owner,)).fetchone()[0]
             latest=c.execute("SELECT name,position_page FROM reader_library WHERE owner=? AND (expires IS NULL OR expires>?) ORDER BY accessed DESC LIMIT 1",(owner,current.timestamp())).fetchone()
             return private_json(dict(day=day,month=month,insights=student_insights(c,owner,current),tasks=learning_tasks(c,owner,day),topic=topic,journal_done=day in journals,
-                homework={'text':homework['homework'],'date':homework['date'],'note_id':homework['id'],'booking':homework['booking'],'completed':bool((homework_saved or {}).get('completed_at')),'status':homework_status(homework_saved)} if homework else None,
+                homework={'text':homework['homework'],'date':homework['date'],'note_id':homework['id'],'booking':homework['booking'],'completed':bool((homework_saved or {}).get('completed_at')),'status':homework_status(homework_saved),'accepted':bool(accepted_homework(c,owner,homework['id']))} if homework else None,
                 latest_document={'name':latest['name'],'page':latest['position_page']+1} if latest else None,
                 recent_journal=recent_journal,
                 last_material_read=latest_reading_position(c,owner,'material'),last_journal_read=latest_reading_position(c,owner,'journal'),

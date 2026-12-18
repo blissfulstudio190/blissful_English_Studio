@@ -228,6 +228,8 @@ notification_dispatch.register_routes(app)
 search_pages.register_routes(app)
 material_previews.register_routes(app)
 materials.register_routes(app)
+import studio_teacher_material_library
+studio_teacher_material_library.register_routes(app)
 shared_recordings.register_routes(app)
 learning_dashboard.register_routes(app)
 contact_routes.register_routes(app)
