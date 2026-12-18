@@ -1,7 +1,9 @@
 """Private member checklist, stored using the existing owner-scoped item store."""
 import json
+from datetime import date
 from flask import jsonify, request
 from studio_items import studio_read, studio_save, studio_text
+from studio_request_context import now
 
 TASK_KIND = 'learning_task'
 TASK_LIMIT = 100
@@ -19,12 +21,44 @@ def update_task_priority(item, payload):
             item[key] = payload[key]
 
 
-def learning_tasks(c, owner):
-    return [dict(id=r['id'], text=r['text'], done=r['done'], **task_priority(r))
+def update_task_deadline(item, payload):
+    if 'deadline' not in payload:
+        return
+    value = payload['deadline']
+    if value is not None and value != '':
+        if not isinstance(value, str) or len(value) != 10 or date.fromisoformat(value).isoformat() != value:
+            raise ValueError('마감일은 올바른 날짜로 선택해 주세요.')
+    value = value or None
+    if value != item.get('deadline'):
+        item.pop('auto_completion_hold', None)
+    item['deadline'] = value
+
+
+def complete_expired_tasks(c, owner, day):
+    """Persist automatic completion once, preserving urgent and important tasks."""
+    criteria = """
+        kind=? AND owner=? AND COALESCE(json_extract(payload,'$.done'),0)=0
+        AND COALESCE(json_extract(payload,'$.urgent'),0)=0
+        AND COALESCE(json_extract(payload,'$.important'),0)=0
+        AND json_extract(payload,'$.deadline') < ?
+        AND length(json_extract(payload,'$.deadline'))=10
+        AND COALESCE(json_extract(payload,'$.auto_completion_hold'),'') != json_extract(payload,'$.deadline')
+    """
+    args = (TASK_KIND, owner, day)
+    if c.execute('SELECT 1 FROM studio_items WHERE ' + criteria + ' LIMIT 1', args).fetchone():
+        c.execute("UPDATE studio_items SET payload=json_set(payload,'$.done',json('true'),'$.auto_completed',json('true')) WHERE " + criteria, args)
+
+
+def learning_tasks(c, owner, day=None):
+    day = day or now().date().isoformat()
+    complete_expired_tasks(c, owner, day)
+    return [dict(id=r['id'], text=r['text'], done=r['done'], deadline=r.get('deadline'),
+                 auto_completed=r.get('auto_completed') is True, **task_priority(r))
             for r in studio_read(c, TASK_KIND, owner, limit=TASK_LIMIT)]
 
 
-def apply_task_change(c, owner, payload):
+def apply_task_change(c, owner, payload, day=None):
+    day = day or now().date().isoformat()
     action = payload.get('action')
     if action == 'add':
         text = studio_text(payload, 'text', 300)
@@ -34,6 +68,7 @@ def apply_task_change(c, owner, payload):
             raise ValueError('할 일은 최대 100개까지 저장할 수 있어요.')
         item = dict(text=text, done=False, urgent=False, important=False)
         update_task_priority(item, payload)
+        update_task_deadline(item, payload)
         studio_save(c, TASK_KIND, owner, item)
         return
     ident = studio_text(payload, 'id', 100)
@@ -49,9 +84,20 @@ def apply_task_change(c, owner, payload):
         if type(payload.get('done')) is not bool:
             raise ValueError('Invalid completion state.')
         item['done'] = payload['done']
+        item['auto_completed'] = False
+        # A deliberate reopen must remain reversible.
+        if not item['done'] and item.get('deadline') and item['deadline'] < day:
+            item['auto_completion_hold'] = item['deadline']
+        elif item['done']:
+            item.pop('auto_completion_hold', None)
     elif action == 'edit':
         item['text'] = studio_text(payload, 'text', 300)
         update_task_priority(item, payload)
+        update_task_deadline(item, payload)
+    elif action == 'deadline':
+        if 'deadline' not in payload:
+            raise ValueError('마감일을 선택해 주세요.')
+        update_task_deadline(item, payload)
     elif action == 'priority':
         update_task_priority(item, payload)
     else:
@@ -67,10 +113,11 @@ def register_learning_task_routes(app, *, db, member_id, body, error):
             return error('Member sign-in required.', 403)
         try:
             with db() as c:
+                day = now().date().isoformat()
                 if request.method == 'POST':
                     c.execute('BEGIN IMMEDIATE')
-                    apply_task_change(c, owner, body())
-                response = jsonify(items=learning_tasks(c, owner), limit=TASK_LIMIT)
+                    apply_task_change(c, owner, body(), day)
+                response = jsonify(items=learning_tasks(c, owner, day), limit=TASK_LIMIT)
                 c.commit()
                 response.headers['Cache-Control'] = 'private, no-store'
                 return response
