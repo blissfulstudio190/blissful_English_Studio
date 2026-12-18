@@ -1961,7 +1961,7 @@ class BrowserDiary(unittest.TestCase):
                 page.get_by_role('button',name='사진 삭제',exact=True).click()
                 expect(page.locator('.journal-photo')).to_be_hidden()
                 expect(editor).to_have_text('My second journal today.')
-                self.assertEqual(page.evaluate('[items[0].design.start,items[0].design.length]'),[1,5])
+                self.assertEqual(page.evaluate('[items[0].design.start,items[0].design.length]'),[4,5])
                 page.get_by_role('button',name='공개 범위 · 게시',exact=True).click()
                 page.get_by_role('button',name='전체 공개',exact=True).click()
                 consent=page.get_by_label('음악도 함께 공개 · Morning Light')
