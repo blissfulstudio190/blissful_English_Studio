@@ -913,7 +913,10 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(urgent).to_have_css('background-color', 'rgb(252, 232, 232)')
                 # Completed tasks keep their priority flags but use a neutral surface.
                 done = page.locator('.learning-task-label input')
-                done.check()
+                done.click()
+                expect(page.locator('.learning-task-completed .learning-task-row')).to_have_count(1)
+                expect(done).to_be_hidden()
+                page.locator('.learning-task-completed>summary').click()
                 expect(urgent).to_have_attribute('aria-pressed', 'true')
                 expect(important).to_have_attribute('aria-pressed', 'true')
                 expect(urgent).to_have_css('background-color', 'rgb(241, 243, 245)')
