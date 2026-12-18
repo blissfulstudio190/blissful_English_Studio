@@ -2350,6 +2350,8 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  .teacher-workspace-nav{padding:8px 12px;margin-inline:auto;max-width:1200px}
  .teacher-workspace-nav-details{border:1px solid var(--line);border-radius:10px;padding:8px;background:#faf9f6}
  .teacher-workspace-nav-details>summary{font-weight:600;cursor:pointer}
+ /* Use the existing Latin-only Georgia / Hangul Gowun Dodum display stack in teacher navigation only. */
+ #teacherWorkspaceSideNav :is(summary,button){--studio-font:var(--studio-display-font);font-family:var(--studio-display-font)!important}
  .teacher-workspace-nav-items{display:flex;gap:6px;flex-wrap:wrap;padding-block:8px 0}
  .teacher-workspace-nav-items button{width:auto;min-width:0;text-align:left}
  .teacher-workspace-nav-items button[aria-current=page]{background:#e9e0f2;color:#50386c;border-color:#cdbddb}
