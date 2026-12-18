@@ -806,8 +806,8 @@
  }
  function paintReadingArea(overlay,n){
   overlay.querySelectorAll('.reader-area-rect').forEach(e=>e.remove());
-  // Only show visual editing guides while the tool is open.
-  if(!areaTools.open&&!areaPreview&&!areaMode)return;const area=readingArea(n);
+  // The preview toggle controls the masks even while the settings are open.
+  if(!areaPreview&&!areaMode)return;const area=readingArea(n);
   if(area.bounds){const {x,y,w,h}=area.bounds;for(const box of [{x:0,y:0,w:1,h:y},{x:0,y:y+h,w:1,h:1-y-h},{x:0,y,w:x,h},{x:x+w,y,w:1-x-w,h}])if(box.w>0&&box.h>0)paintAreaRect(overlay,box,'reader-area-outside');paintAreaRect(overlay,area.bounds,'reader-area-bounds')}
   for(const box of area.skips)paintAreaRect(overlay,box,'reader-area-skip');
  }

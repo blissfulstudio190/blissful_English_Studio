@@ -431,7 +431,7 @@ class BrowserDiary(unittest.TestCase):
         }
         let delayPdfLayout=false,heldLayout=null;
         async function api(path,data,method,options={}){
-          if((path==='admin/reader/document'||path==='student/reader/document')&&data.name.endsWith('.pdf')){annotationFixture=[];pageNoteFixture=[];readingAreaFixture={};editTokens.clear();return {id:'pdf-fixture',name:data.name,pages:pdfPages,position_page:0,position_offset:0,annotations:[]}};
+          if((path==='admin/reader/document'||path==='student/reader/document')&&data.name.endsWith('.pdf')){annotationFixture=[];pageNoteFixture=[];readingAreaFixture={'1':{bounds:null,skips:[{x:.85,y:.9,w:.1,h:.05}]}};editTokens.clear();return {id:'pdf-fixture',name:data.name,pages:pdfPages,position_page:0,position_offset:0,annotations:[],reading_areas:structuredClone(readingAreaFixture)}};
           if(path.startsWith('reader/library/pdf-fixture/layout')){
             const n=Number(path.split('=').at(-1));
             if(delayPdfLayout){delayPdfLayout=false;return new Promise(resolve=>{heldLayout={signal:options.signal,resolve:()=>resolve(pdfLayout(n))}})}
@@ -837,8 +837,19 @@ class BrowserDiary(unittest.TestCase):
                     expect(beta).to_be_visible()
                     count=page.evaluate('heard.length')
                     set_tools(True)
-                    page.get_by_role('button',name='Sticky Note').click()
                     overlay=page.locator('#readerPdfImages [data-page="1"] .reader-pdf-overlay')
+                    expect(overlay.locator('.reader-area-skip')).to_have_count(0)
+                    area_settings=page.locator('.reader-area-tools > summary')
+                    area_settings.click()
+                    preview_button=page.get_by_role('button',name='제외 영역 보기',exact=True)
+                    preview_button.click()
+                    expect(preview_button).to_have_attribute('aria-pressed','true')
+                    expect(overlay.locator('.reader-area-skip')).to_have_count(1)
+                    preview_button.click()
+                    expect(preview_button).to_have_attribute('aria-pressed','false')
+                    expect(overlay.locator('.reader-area-skip')).to_have_count(0)
+                    area_settings.click()
+                    page.get_by_role('button',name='Sticky Note').click()
                     overlay.click(position={'x':20,'y':20},force=True)
                     page.get_by_role('textbox',name='Sticky Note 내용').fill('Page memo')
                     page.get_by_role('button',name='저장',exact=True).click()
