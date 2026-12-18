@@ -44,6 +44,12 @@ function applePlayer(id){
  box.append(frame,link);return box;
 }
 
+function journalClipStart(total,length,seconds){
+ return Math.round(Math.max(0,Math.min(Math.max(0,total-length),seconds)));
+}
+function journalClipPointerStart(total,length,pointer,grabOffset){
+ return journalClipStart(total,length,pointer*total-grabOffset);
+}
 function playJournalClip(audio,clip){
  if(audio.dataset.track!==clip.track){
   audio.dataset.track=clip.track;
@@ -74,10 +80,11 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
  const search=node('input'),list=node('div','','music-list'),empty=node('p','검색 결과가 없어요.','tiny');
  const library=node('div','','music-library'),back=b('‹ 곡 목록',browse,'music-back');
  const current=node('div','','music-current'),clipPlay=b('',()=>play(draft),'music-play');
- const hint=node('span','파형을 밀어 시작 지점을 조절하세요','tiny');
+ const hint=node('span','파형에서 선택 영역을 드래그하세요','tiny');
  const editor=node('div','','music-clip'),lengths=node('div','','music-lengths'),wave=node('div','','music-wave');
  const bars=node('div','','music-bars'),slider=node('input'),windowBox=node('span','','music-window');
- const cursor=node('span','','music-cursor'),interval=node('output'),error=node('p','','tiny');
+ const cursor=node('span','','music-cursor'),interval=node('output'),timeline=node('div','','music-timeline'),totalTime=node('span'),error=node('p','','tiny');
+ timeline.append(node('span','0:00'),interval,totalTime);
  const rows=[],clipControls=node('div'),external=node('div');
  const progress=node('p','','tiny');progress.setAttribute('role','status');
  let searchTimer,searchVersion=0;
@@ -185,7 +192,7 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
   clipControls.hidden=volumeRow.hidden=apple;
   done.disabled=false;
   if(apple){
-   external.replaceChildren(applePlayer(draft.track),node('p','완료를 누르면 일기에 Apple Music 플레이어가 붙어요. 플레이어의 재생 버튼으로 미리 들을 수 있어요.','tiny'));
+   external.replaceChildren(applePlayer(draft.track),node('p','Apple Music은 외부 플레이어로 재생됩니다. 시작 구간을 지정하려면 Studio 음원을 선택하세요.','tiny'));
    sheet.scrollTop=0;done.focus({preventScroll:true});return;
   }
   current.replaceChildren(artwork(draft.track),description(draft.track,tracks[draft.track].artist||'Blissful Studio'),clipPlay);
@@ -290,16 +297,39 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
   pause();editing=false;draft={};toggle.setAttribute('aria-expanded','false');
  };
  sheet.onclick=e=>{if(e.target===sheet&&e.clientY<sheet.getBoundingClientRect().top)sheet.close()};
- function changeRange(){
-  const total=tracks[draft.track].seconds, size=duration(draft), start=draft.start||0;
+ function changeRange(seek=true){
+  const total=tracks[draft.track].seconds, size=duration(draft), start=journalClipStart(total,size,draft.start||0);
+  totalTime.textContent=time(total);
   slider.max=total-size;slider.value=start;slider.disabled=size===total;
   hint.hidden=slider.disabled;
   slider.setAttribute('aria-valuetext',range(draft));
   interval.textContent=range(draft);
   windowBox.style.left=start/total*100+'%';windowBox.style.width=size/total*100+'%';
-  if(playing?.track===draft.track){playing=draft;audio.currentTime=start}
+  if(seek&&playing?.track===draft.track){playing=draft;audio.currentTime=start}
  }
  slider.oninput=()=>{draft.start=Number(slider.value);changeRange()};
+ // Preserve where the finger grabbed the clip; tapping outside centers the clip.
+ let clipDrag=null;
+ function pointerFraction(e){const box=wave.getBoundingClientRect();return box.width?Math.max(0,Math.min(1,(e.clientX-box.left)/box.width)):0}
+ function moveClip(e){
+  if(clipDrag?.id!==e.pointerId)return;
+  draft.start=journalClipPointerStart(tracks[draft.track].seconds,duration(draft),pointerFraction(e),clipDrag.grab);
+  changeRange(false);
+ }
+ wave.addEventListener('pointerdown',e=>{
+  if(slider.disabled||!draft.track||isAppleSong(draft.track)||e.button!==0)return;
+  const total=tracks[draft.track].seconds,size=duration(draft),point=pointerFraction(e)*total,start=draft.start||0;
+  clipDrag={id:e.pointerId,grab:point>=start&&point<=start+size?point-start:size/2};
+  e.preventDefault();slider.focus({preventScroll:true});wave.setPointerCapture(e.pointerId);moveClip(e);
+ });
+ wave.addEventListener('pointermove',moveClip);
+ function finishClip(e){
+  if(clipDrag?.id!==e.pointerId)return;
+  clipDrag=null;changeRange();
+ }
+ wave.addEventListener('pointerup',finishClip);
+ wave.addEventListener('pointercancel',finishClip);
+ wave.addEventListener('lostpointercapture',finishClip);
  function paint(){
   done.disabled=!draft.track;
   for(const {id,pick} of rows)pick.setAttribute('aria-pressed',String(id===draft.track));
@@ -323,7 +353,7 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
  cancel.autofocus=true;
  heading.append(cancel,title,done);wave.append(bars,windowBox,cursor,slider);
  library.append(search,filters,currentChoice,progress,list,empty);
- clipControls.append(current,lengths,wave,interval,hint);
+ clipControls.append(current,lengths,wave,timeline,hint);
  editor.append(back,clipControls,external);
  sheet.append(heading,library,editor,volumeRow,error,node('p','공개 게시판에 음악을 함께 올리려면 게시할 때 선택해 주세요.','tiny'));
  panel.append(attached,audio,notice,sheet);
