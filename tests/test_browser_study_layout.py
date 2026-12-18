@@ -31,15 +31,18 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page = browser.new_page(viewport={'width':1920,'height':1000})
                 page.set_content(styles + '<body class="studio-visitor-nav" data-studio-session-role="guest">'
                                  + header + '<main class="wrap" id="studioMain">' + pages + '</main></body>')
-                # Public navigation overlays the bottom of the banner without hiding its main artwork.
+                # Public navigation is centered in one compact ivory row beneath the intact artwork.
                 nav = page.locator('#studioHeaderNav')
                 banner = page.locator('#homeNav')
                 nb,bb=nav.bounding_box(),banner.bounding_box()
-                self.assertAlmostEqual(nb['y']+nb['height'],bb['y']+bb['height'],delta=2)
-                self.assertLess(nb['height'],bb['height'])
+                self.assertAlmostEqual(nb['y'],bb['y']+bb['height'],delta=2)
+                self.assertLessEqual(nb['height'],60)
+                self.assertEqual(nav.evaluate('e=>getComputedStyle(e).backgroundColor'),'rgb(250, 245, 238)')
+                self.assertEqual(nav.evaluate('e=>getComputedStyle(e).justifyContent'),'center')
                 for selector in ('#aboutNav','#headerCommunity>summary','#headerStudentSignIn'):
-                    self.assertEqual(page.locator(selector).evaluate('e=>getComputedStyle(e).backgroundColor'),'rgba(255, 255, 255, 0.85)')
+                    self.assertEqual(page.locator(selector).evaluate('e=>getComputedStyle(e).backgroundColor'),'rgba(255, 255, 255, 0.94)')
                 self.assertEqual(page.locator('#headerCommunity').evaluate('e=>getComputedStyle(e).backgroundColor'),'rgba(0, 0, 0, 0)')
+                self.assertEqual(page.locator('#headerCommunity .header-community-menu').evaluate('e=>getComputedStyle(e).backgroundColor'),'rgba(255, 255, 255, 0.94)')
                 self.assertNotEqual(page.locator('#homeNav .studio-banner-art').evaluate('e=>getComputedStyle(e).display'),'none')
                 self.assertEqual(page.locator('#homeNav .studio-compact-wordmark').evaluate('e=>getComputedStyle(e).display'),'none')
                 page.evaluate("""() => {
@@ -99,7 +102,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 show('profile')
                 page.evaluate("selectProfilePane('history',false)")
                 self.assertEqual(page.locator('#profile .profile-menu').evaluate('e=>getComputedStyle(e).display'),'grid')
-                self.assertEqual(page.locator('#profile .profile-menu').evaluate('e=>getComputedStyle(e).gridTemplateColumns.split(" ").length'),2)
+                self.assertEqual(page.locator('#profile .profile-menu').evaluate('e=>getComputedStyle(e).gridTemplateColumns.split(" ").length'),3)
                 # Real profile pass rendering: matching color palette and equal ticket geometry.
                 learning = (ROOT / 'frontend/js/learning-tools.js').read_text()
                 painter = learning[learning.index('const progressExpiryLabel='):learning.index('function paginateLessonNotes(')]
@@ -158,6 +161,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         expect(page.locator('#student .booking-tab-menu .studio-adaptive-trigger')).to_have_count(0)
                         self.assertEqual(page.locator('#student .booking-tab-menu button[data-booking-pane]:visible').count(),2)
                 show('profile')
+                self.assertEqual(page.locator('#profile .profile-menu').evaluate('e=>getComputedStyle(e).gridTemplateColumns.split(" ").length'),2)
                 page.evaluate("selectProfilePane('messages'); document.getElementById('profileDirectPanel').hidden=false; document.getElementById('profileDirectForm').hidden=false")
                 for width in (390,1920):
                     page.set_viewport_size({'width':width,'height':900})
