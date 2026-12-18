@@ -164,6 +164,8 @@ function makeStudyMini(source){
  const voice=source.querySelector('select[aria-label="영어 음성"],select[aria-label="음성"]');if(voice){const label=make('label','','음성');settings.append(label);proxy(voice,label)}
  for(const skip of source.querySelectorAll('.diary-seek button'))proxy(skip,actions);
  const returnPosition=source.querySelector('.reader-return-position');if(returnPosition)proxy(returnPosition,settings);
+ const followPosition=source.querySelector('.reader-follow-position')||(source.classList.contains('document-reader-dock')?source.closest('#teacherReaderPage')?.querySelector('.reader-follow-position'):null);
+ if(followPosition&&!pairs.some(([el])=>el===followPosition))proxy(followPosition,actions);
  const seek=source.querySelector('.diary-seek input,.reader-progress input');
  if(seek)proxy(seek,progress);
  const clock=source.querySelector('.diary-seek span,.reader-progress span'),time=make('span','mini-clock');if(clock)progress.append(time);

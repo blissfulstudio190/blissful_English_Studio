@@ -37,10 +37,12 @@ function studyFollowPane(element){
  }
  return document.scrollingElement||document.documentElement;
 }
-function studyReadingBounds(pane,element){
+function studyReadingBounds(pane){
  const viewport=window.visualViewport;
  let top=viewport?.offsetTop||0,left=viewport?.offsetLeft||0,bottom=top+(viewport?.height||innerHeight),right=left+(viewport?.width||innerWidth);
- for(let node=element;node&&node!==document.body&&node!==document.documentElement;node=node.parentElement){
+ // Clips inside the scrolling pane (PDF word/overlay, for example) travel with
+ // the target. Only the pane and its outer ancestors bound the destination.
+ for(let node=pane;node&&node!==document.body&&node!==document.documentElement;node=node.parentElement){
   const style=getComputedStyle(node),clipY=node===pane||/^(auto|scroll|hidden|clip|overlay)$/.test(style.overflowY),clipX=node===pane||/^(auto|scroll|hidden|clip|overlay)$/.test(style.overflowX);
   if(clipY||clipX){
    const r=node.getBoundingClientRect();
@@ -105,31 +107,82 @@ function studyReadingScrollDelta(bounds,rect,overlays,vertical,horizontal,{margi
  const dy=clamp(rect.top-band.top-height*.28,{min:Math.max(vertical.min,rect.bottom-band.bottom),max:Math.min(vertical.max,rect.top-band.top)});
  return {dx,dy};
 }
-function studyScrollTarget(target,pane=null,{margin=12,force=false}={}){
- const element=studyFollowElement(target);if(!element?.isConnected)return false;
+function studyReadingGeometry(target,pane=null){
+ const element=studyFollowElement(target);if(!element?.isConnected)return null;
  pane=pane||studyFollowPane(element);
- const bounds=studyReadingBounds(pane,element),first=target.nodeType===1?null:target.getClientRects?.()?.[0];
+ const bounds=studyReadingBounds(pane),first=target.nodeType===1?null:target.getClientRects?.()?.[0];
  const {top,bottom,left,right,width,height}=first||target.getBoundingClientRect(),rect={top,bottom,left,right,width,height};
- if(!rect.width||!rect.height||bounds.bottom<=bounds.top||bounds.right<=bounds.left)return false;
+ if(!rect.width||!rect.height||bounds.bottom<=bounds.top||bounds.right<=bounds.left)return null;
+ return {pane,bounds,rect,overlays:studyReadingOverlays(element)};
+}
+function studyReadingTargetVisible(target,pane=null){
+ const geometry=studyReadingGeometry(target,pane);if(!geometry)return false;
+ const {bounds,rect,overlays}=geometry;
+ return rect.top>=bounds.top-1&&rect.bottom<=bounds.bottom+1&&rect.left>=bounds.left-1&&rect.right<=bounds.right+1&&
+  !overlays.some(o=>o.left<rect.right&&o.right>rect.left&&o.top<rect.bottom&&o.bottom>rect.top);
+}
+function studyScrollTarget(target,pane=null,{margin=12,force=false}={}){
+ let geometry=studyReadingGeometry(target,pane);
+ // A regular-mode document pane may itself be outside the browser viewport.
+ if(force&&studyFollowElement(target)?.isConnected&&pane?.isConnected&&pane!==document.scrollingElement&&
+    (!geometry||geometry.bounds.bottom-geometry.bounds.top<Math.min(24,geometry.rect.height+8))){
+  pane.scrollIntoView({block:'nearest',inline:'nearest'});geometry=studyReadingGeometry(target,pane);
+ }
+ if(!geometry)return false;
+ const {pane:scroller,bounds,rect,overlays}=geometry;
  // Returning to an unloaded PDF page uses its top edge, not its entire height.
  if(force&&rect.height>bounds.bottom-bounds.top){rect.height=Math.min(24,bounds.bottom-bounds.top);rect.bottom=rect.top+rect.height}
- const {dx,dy}=studyReadingScrollDelta(bounds,rect,studyReadingOverlays(element),studyScrollRange(pane.scrollTop,pane.scrollHeight,pane.clientHeight),studyScrollRange(pane.scrollLeft,pane.scrollWidth,pane.clientWidth),{margin,force});
- if(dy)pane.scrollTop+=dy;
- if(dx)pane.scrollLeft+=dx;
+ const {dx,dy}=studyReadingScrollDelta(bounds,rect,overlays,studyScrollRange(scroller.scrollTop,scroller.scrollHeight,scroller.clientHeight),studyScrollRange(scroller.scrollLeft,scroller.scrollWidth,scroller.clientWidth),{margin,force});
+ if(dy)scroller.scrollTop+=dy;
+ if(dx)scroller.scrollLeft+=dx;
  return !!(dy||dx);
 }
-function speechHighlighter(element){
+// A gesture temporarily suspends following. Once scrolling settles, resume only
+// when the actual current word is visible, not merely a saved page or offset.
+function createStudyReadingFollow({target,pane=()=>null,enabled,onChange=()=>{}}){
+ const settle=150;let following=true,lastScroll=0,timer=null;
+ function set(next){if(following===next)return;following=next;onChange(next)}
+ function clearTimer(){if(timer!==null){clearTimeout(timer);timer=null}}
+ function resume(){clearTimer();lastScroll=0;set(true)}
+ function check(){
+  if(!following&&enabled()&&Date.now()-lastScroll>=settle&&studyReadingTargetVisible(target(),pane()))resume();
+  return following;
+ }
+ function scrolled(){if(following||!enabled())return;lastScroll=Date.now();clearTimer();timer=setTimeout(()=>{timer=null;check()},settle+16)}
+ function detach(){if(!enabled())return;set(false);scrolled()}
+ return {get following(){return following},detach,scrolled,check,resume};
+}
+// The handlers are shared by standalone and embedded readers; programmatic
+// follow scrolls never detach the reader. Only input gestures do.
+function bindStudyFollowGestures(surface,follow,{pane=()=>surface,onDetach=()=>{},capture=false,signal}={}){
+ const options={passive:true,capture,...(signal?{signal}:{})};
+ const detach=()=>{onDetach();follow.detach()};
+ surface.addEventListener('wheel',detach,options);
+ surface.addEventListener('touchmove',detach,options);
+ surface.addEventListener('scroll',follow.scrolled,options);
+ surface.addEventListener('pointerdown',e=>{
+  const scroller=pane();if(!scroller||scroller===document.scrollingElement)return;
+  const b=scroller.getBoundingClientRect();
+  if(e.clientX>=b.right-24&&e.clientX<=b.right&&e.clientY>=b.top&&e.clientY<=b.bottom||
+     scroller.scrollWidth>scroller.clientWidth+1&&e.clientY>=b.bottom-24&&e.clientY<=b.bottom&&e.clientX>=b.left&&e.clientX<=b.right)detach();
+ },options);
+ surface.addEventListener('keydown',e=>{
+  if(e.target?.closest?.('input,textarea,select,button,[contenteditable=true]'))return;
+  if(['ArrowUp','ArrowDown','PageUp','PageDown','Home','End',' '].includes(e.key))detach();
+ },{capture,...(signal?{signal}:{})});
+}
+function speechHighlighter(element,scroll=studyScrollTarget){
  const text=element.textContent||'',words=[],fragment=document.createDocumentFragment();let at=0,active=null;
  for(const m of text.matchAll(/[\p{L}\p{N}\p{M}]+(?:['’\-][\p{L}\p{N}\p{M}]+)*/gu)){
   fragment.append(document.createTextNode(text.slice(at,m.index)));const span=document.createElement('span');span.textContent=m[0];fragment.append(span);words.push({start:m.index,end:m.index+m[0].length,span});at=m.index+m[0].length;
  }
  fragment.append(document.createTextNode(text.slice(at)));element.replaceChildren(fragment);
  function clear(){active?.classList.remove('speech-word-active');active=null;}
- return {clear,show(pos){if(pos==null){clear();return;}const word=studyWordAt(words,pos);if(!word){clear();return;}if(active===word.span)return;clear();active=word.span;active.classList.add('speech-word-active');studyScrollTarget(active);}};
+ return {clear,show(pos){if(pos==null){clear();return;}const word=studyWordAt(words,pos);if(!word){clear();return;}if(active===word.span)return;clear();active=word.span;active.classList.add('speech-word-active');scroll(active);}};
 }
-function richSpeechHighlighter(element){const nodes=[];const walker=document.createTreeWalker(element,NodeFilter.SHOW_TEXT);while(walker.nextNode()){const n=walker.currentNode;if(n.parentElement?.closest('script,style,button,iframe,video,audio,[hidden]')||!n.nodeValue.trim())continue;nodes.push(n)}let text='',words=[],active=null;for(const node of nodes){const original=node.nodeValue;if(text&&!/\s$/.test(text)&&!/^\s/.test(original))text+=' ';const base=text.length;text+=original;const frag=document.createDocumentFragment();let at=0;for(const m of original.matchAll(/[\p{L}\p{N}\p{M}]+(?:['’\-][\p{L}\p{N}\p{M}]+)*/gu)){frag.append(document.createTextNode(original.slice(at,m.index)));const span=make('span','',m[0]);frag.append(span);words.push({start:base+m.index,end:base+m.index+m[0].length,span});at=m.index+m[0].length}frag.append(document.createTextNode(original.slice(at)));node.replaceWith(frag)}function clear(){active?.classList.remove('speech-word-active');active=null}return {text,clear,show(pos){if(pos==null){clear();return}const w=studyWordAt(words,pos);if(w?.span===active)return;clear();if(w){active=w.span;active.classList.add('speech-word-active');studyScrollTarget(active)}}}}
+function richSpeechHighlighter(element,scroll=studyScrollTarget){const nodes=[];const walker=document.createTreeWalker(element,NodeFilter.SHOW_TEXT);while(walker.nextNode()){const n=walker.currentNode;if(n.parentElement?.closest('script,style,button,iframe,video,audio,[hidden]')||!n.nodeValue.trim())continue;nodes.push(n)}let text='',words=[],active=null;for(const node of nodes){const original=node.nodeValue;if(text&&!/\s$/.test(text)&&!/^\s/.test(original))text+=' ';const base=text.length;text+=original;const frag=document.createDocumentFragment();let at=0;for(const m of original.matchAll(/[\p{L}\p{N}\p{M}]+(?:['’\-][\p{L}\p{N}\p{M}]+)*/gu)){frag.append(document.createTextNode(original.slice(at,m.index)));const span=make('span','',m[0]);frag.append(span);words.push({start:base+m.index,end:base+m.index+m[0].length,span});at=m.index+m[0].length}frag.append(document.createTextNode(original.slice(at)));node.replaceWith(frag)}function clear(){active?.classList.remove('speech-word-active');active=null}return {text,clear,show(pos){if(pos==null){clear();return}const w=studyWordAt(words,pos);if(w?.span===active)return;clear();if(w){active=w.span;active.classList.add('speech-word-active');scroll(active)}}}}
 // Paint live authored text without inserting spans or changing the saved HTML/selection.
-function visibleSpeechHighlighter(roots,sourceText){
+function visibleSpeechHighlighter(roots,sourceText,scroll=studyScrollTarget){
  const name='studio-reading-active',text=String(sourceText||'');
  const compact=value=>String(value).replace(/\s/gu,'');
  const source=compact(text);
@@ -146,7 +199,7 @@ function visibleSpeechHighlighter(roots,sourceText){
   const range=visibleSpeechRange(positions,start,end);
   if(!range)return;
   CSS.highlights.set(name,new Highlight(range));
-  scrollStudyRange(range);
+  scroll(range);
  }
  return {text,show,clear};
 }

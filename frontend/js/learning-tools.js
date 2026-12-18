@@ -329,14 +329,23 @@ async function openMyMistakes(){
 $('#myMistakesOpen').onclick=()=>void openMyMistakes();
 function openReadAloud(title,text,inlineParent=null,richSource=null,options={}){
  text=String(text||'');if(!text.trim())return;
- const inline=!!inlineParent,epoch=inline?learningEpoch:learningOpen(title,'readaloud'),identity=qaIdentity();let dead=false,player=null;
+ const inline=!!inlineParent,epoch=inline?learningEpoch:learningOpen(title,'readaloud'),identity=qaIdentity();let dead=false,player=null,readingState='idle',activeTarget=null,followEvents=null;
  let seekControl=null;const diaryReader=options.diaryReader===true;const panel=make('div','learning-practice'+(inline?' inline-study read-inline':'')+(diaryReader?' diary-speech-compact':'')),controls=make('div','read-aloud-settings'),actions=make('div','learning-actions'),status=make('p','message');
  const liveSource=options.liveSource,source=richSource||make('p','read-aloud-passage',text),{speed,voice,volume}=createStudyAudioSettings();
  for(const [label,el] of [['속도',speed],['음성',voice],['음량',volume]]){const l=make('label','',label);l.append(el);controls.append(l)}
  const releaseVoiceOptions=bindStudyVoiceOptions(voice,false);if(inline)panel.append(make('h3','',diaryReader?'Reader':'Read Aloud · 읽어주기'));if(inline&&inlineParent.closest('#studentMaterialsPage'))panel.append(make('p','tiny','내 프로필에 저장된 음성 사용'));panel.append(controls);const wordMode=speechWordMode(panel);panel.append(actions,status);if(!richSource&&!liveSource)panel.append(source);(inlineParent||learningBody).append(panel);
- const highlight=liveSource?visibleSpeechHighlighter(liveSource,text):richSource?richSpeechHighlighter(source):speechHighlighter(source),supported=true;if(richSource&&!liveSource)text=highlight.text||text;
  const current=()=>!dead&&(inline?panel.isConnected&&(canUseVocabulary()||qaIdentity()==='teacher'):epoch===learningEpoch)&&identity===qaIdentity();
- const play=speechControlIcon('play','읽어주기',()=>{if(!current()||!player||(inline&&!activateInlineStudy(panel)))return;if(player.state==='paused'){player.resume();return}status.textContent='';player.start(text)},true),pause=speechControlIcon('pause','일시정지',()=>player?.pause()),stop=speechControlIcon('stop','정지',()=>{player?.stop();status.textContent=''});actions.append(play,pause,stop);
+ const follow=createStudyReadingFollow({target:()=>activeTarget,enabled:()=>current()&&['playing','paused'].includes(readingState),onChange:()=>paintFollow()});
+ const back=button('읽던 위치로 가기','secondary reader-follow-position',()=>{
+  if(!current()||!activeTarget)return;
+  follow.resume();studyScrollTarget(activeTarget,studyFollowPane(studyFollowElement(activeTarget)),{force:true});
+ });
+ studyIcon(back,'target','읽던 위치로 가기');back.hidden=true;
+ function paintFollow(){const hidden=follow.following||!studyFollowElement(activeTarget)?.getClientRects().length||readingState==='idle';if(back.hidden!==hidden)back.hidden=hidden}
+ function resetFollowing(){followEvents?.abort();followEvents=null;activeTarget=null;follow.resume();paintFollow()}
+ function scrollWord(target){activeTarget=target;paintFollow();if(follow.check())studyScrollTarget(target)}
+ const highlight=liveSource?visibleSpeechHighlighter(liveSource,text,scrollWord):richSource?richSpeechHighlighter(source,scrollWord):speechHighlighter(source,scrollWord),supported=true;if(richSource&&!liveSource)text=highlight.text||text;
+ const play=speechControlIcon('play','읽어주기',()=>{if(!current()||!player||(inline&&!activateInlineStudy(panel)))return;if(player.state==='paused'){player.resume();return}status.textContent='';player.start(text)},true),pause=speechControlIcon('pause','일시정지',()=>player?.pause()),stop=speechControlIcon('stop','정지',()=>{player?.stop();status.textContent=''});actions.append(play,pause,stop,back);
  const dock=buildStudyDock('Reader',actions,speed.parentElement,[wordMode.closest('label')||wordMode]);
  dock.dataset.studyTitle='Reader · '+title;
  const row=dock.querySelector('.reader-dock-row');
@@ -348,9 +357,14 @@ function openReadAloud(title,text,inlineParent=null,richSource=null,options={}){
  row.querySelector('.reader-dock-settings').before(voice.parentElement,volume.parentElement);
  controls.remove();
  seekControl=diarySeekControl(dock,actions);dock.append(status);panel.classList.add('reader-panel');if(source.parentNode===panel)source.before(dock);else panel.append(dock);offerStudyDock(dock);
- function paint(state){const label=state==='paused'?'이어 듣기':'읽어주기';play.querySelector('.speech-control-label').textContent=label;play.setAttribute('aria-label',label);play.title=label;play.disabled=!supported||state==='playing';pause.disabled=state!=='playing';stop.disabled=state==='idle';wordMode.disabled=state!=='idle'}paint('idle');
- if(supported)player=createSelectableSpeech({allowDeviceFallback:true,onProgress:seekControl?.update,synth:window.speechSynthesis||{cancel(){}},createUtterance:t=>new SpeechSynthesisUtterance(t),configure:u=>{const lang=(u.text.match(/[가-힣]/g)||[]).length>(u.text.match(/[A-Za-z]/g)||[]).length?'ko-KR':'en-US';const all=speechSynthesis.getVoices();u.voice=all.find(v=>v.voiceURI===voice.value)||all.find(v=>v.lang===lang&&v.localService)||all.find(v=>v.lang===lang)||null;u.lang=u.voice?.lang||lang;u.rate=Number(speed.value);u.volume=Number(volume.value)/100;},onState:paint,onWord:pos=>{if(current())highlight.show(pos)},wordMode:()=>wordMode.checked,onNoBoundary:()=>{if(current())status.textContent='이 음성은 단어 위치를 제공하지 않습니다. 정지 후 단어별 동기화 모드를 선택해 다시 재생해 주세요.'},onError:()=>{if(current())status.textContent='음성 재생에 실패했습니다. 다른 음성을 선택해 주세요.'}},voice,speed,volume,status);else status.textContent='이 브라우저에서는 읽어주기를 지원하지 않습니다.';seekControl?.bind(player);
- const control={suspend(){player?.stop();highlight.clear();status.textContent='';undockReader(dock)},dispose(){dead=true;undockReader(dock);player?.stop();highlight.clear();releaseVoiceOptions()}};if(inline)registerInlineStudy(panel,control);else activePractice=control;
+ function paint(state){
+  readingState=state;
+  if(state==='idle')resetFollowing()
+  else if(!followEvents){followEvents=new AbortController();bindStudyFollowGestures(document,follow,{pane:()=>studyFollowPane(studyFollowElement(activeTarget)),capture:true,signal:followEvents.signal})}
+  paintFollow();
+  const label=state==='paused'?'이어 듣기':'읽어주기';play.querySelector('.speech-control-label').textContent=label;play.setAttribute('aria-label',label);play.title=label;play.disabled=!supported||state==='playing';pause.disabled=state!=='playing';stop.disabled=state==='idle';wordMode.disabled=state!=='idle'}paint('idle');
+ if(supported)player=createSelectableSpeech({allowDeviceFallback:true,onProgress:seekControl?.update,synth:window.speechSynthesis||{cancel(){}},createUtterance:t=>new SpeechSynthesisUtterance(t),configure:u=>{const lang=(u.text.match(/[가-힣]/g)||[]).length>(u.text.match(/[A-Za-z]/g)||[]).length?'ko-KR':'en-US';const all=speechSynthesis.getVoices();u.voice=all.find(v=>v.voiceURI===voice.value)||all.find(v=>v.lang===lang&&v.localService)||all.find(v=>v.lang===lang)||null;u.lang=u.voice?.lang||lang;u.rate=Number(speed.value);u.volume=Number(volume.value)/100;},onState:paint,onWord:pos=>{if(!current())return;if(pos==null){activeTarget=null;paintFollow()}highlight.show(pos)},wordMode:()=>wordMode.checked,onNoBoundary:()=>{if(current())status.textContent='이 음성은 단어 위치를 제공하지 않습니다. 정지 후 단어별 동기화 모드를 선택해 다시 재생해 주세요.'},onError:()=>{if(current())status.textContent='음성 재생에 실패했습니다. 다른 음성을 선택해 주세요.'}},voice,speed,volume,status);else status.textContent='이 브라우저에서는 읽어주기를 지원하지 않습니다.';seekControl?.bind(player);
+ const control={suspend(){player?.stop();resetFollowing();highlight.clear();status.textContent='';undockReader(dock)},dispose(){dead=true;undockReader(dock);player?.stop();resetFollowing();highlight.clear();releaseVoiceOptions()}};if(inline)registerInlineStudy(panel,control);else activePractice=control;
 }
 function readAloudButton(title,text){if(qaIdentity()==='teacher'){const wrap=make('div','teacher-direct-read');openReadAloud(title,text,wrap,null,{float:true});wrap.querySelector('.read-aloud-passage')?.classList.add('hidden');return wrap}return button('▶ 읽어주기','secondary',()=>openReadAloud(title,text))}
 
