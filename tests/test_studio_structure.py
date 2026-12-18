@@ -10,10 +10,12 @@ from studio_documents import teacher_reader_document
 class StudioStructure(unittest.TestCase):
     def test_learning_material_empty_and_mistakes_navigation(self):
         page=(ROOT/'frontend/pages/student-learning.html').read_text()
-        notes=page[page.index('id="vocabCard"'):page.index('id="scrapCard"')]
+        notes=page[page.index('class="notebook-navigation"'):page.index('id="scrapCard"')]
         self.assertEqual(page.count('id="myMistakesOpen"'),1)
         self.assertIn('id="myMistakesOpen"',notes)
-        self.assertGreater(notes.index('id="myMistakesOpen"'),notes.index('id="vocabPager"'))
+        self.assertIn('aria-controls="vocabCard"',notes)
+        self.assertIn('aria-controls="scrapCard"',notes)
+        self.assertIn('aria-haspopup="dialog"',notes)
         tools=(ROOT/'frontend/js/learning-tools.js').read_text()
         self.assertNotIn('선택한 수업 자료가 없어요.',tools)
         self.assertNotIn('새 자료가 등록되면 이곳에서 확인할 수 있어요.',tools)
@@ -562,7 +564,11 @@ class StudioStructure(unittest.TestCase):
         private_source = page.split('const studentPrivateViews=new Set([',1)[1].split(']);',1)[0]
         self.assertIn('studentJournalPage', re.findall(r"'([^']+)'", private_source))
         menu=page.split('<nav class="profile-menu"',1)[1].split('</nav>',1)[0]
-        self.assertEqual(re.findall(r'data-profile-pane="([^"]+)"',menu),['history','reservations','bookingHistory','certificates','messages','personal','notifications','voice'])
+        self.assertEqual(re.findall(r'data-profile-pane="([^"]+)"',menu),['history','reservations','certificates','messages','personal'])
+        for pane in ('bookingHistory','notifications','voice'):
+            self.assertIn('data-profile-pane="'+pane+'"',page)
+        self.assertIn('data-profile-submenu="reservations"',page)
+        self.assertIn('data-profile-submenu="settings"',page)
         self.assertIn('id="profilePhotoEdit"',page)
         self.assertIn("String(person?.english_first_name||'').trim()",page)
         self.assertIn("fallbackAvatar(el,studentAvatarName(student))",page)

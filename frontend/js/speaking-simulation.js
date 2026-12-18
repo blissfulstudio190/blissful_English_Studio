@@ -450,7 +450,7 @@
    ui.FocusSummary.replaceChildren();ui.FocusSummary.hidden=!summary.length&&!trends.length;
    if(summary.length){
     ui.FocusSummary.append(make('h4','','집중 연습 포인트'));
-    const list=make('ul');for(const {category,count,note} of summary){const item=make('li','',data.categoryLabels[category]+' · '+count+'문항');if(note)item.append(make('div','',note));list.append(item);}ui.FocusSummary.append(list);
+    const list=make('ul','speaking-focus-list');for(const {category,count,note} of summary){const item=make('li','speaking-focus-item');item.append(make('strong','speaking-focus-category',data.categoryLabels[category]+' · '+count+'문항'));if(note)item.append(make('div','speaking-focus-note',note));list.append(item);}ui.FocusSummary.append(list);
    }
    if(trends.length){
     ui.FocusSummary.append(make('h4','','반복 취약 유형'),make('p','tiny','최근 이 브라우저에서 분석한 모의고사 기준 · 공식 등급 아님'));

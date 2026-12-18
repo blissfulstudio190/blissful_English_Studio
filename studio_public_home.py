@@ -129,7 +129,6 @@ def home_assets():
     markup = markup.replace('width="180" loading="lazy" decoding="async"></button>', 'width="180" height="69" loading="lazy" decoding="async"></picture></button>', 1)
     markup = markup.replace('<body>', '<body data-light-home data-studio-session-role="guest" class="studio-visitor-nav">', 1)
     # Preserve role-specific header behavior without initializing private forms.
-    markup = markup.replace('class="link hidden" id="guestTrialNav" type="button" hidden', 'class="link" id="guestTrialNav" type="button"')
     markup = markup.replace('class="primary hidden" id="mobileTrialShortcut"', 'class="primary" id="mobileTrialShortcut"')
     parser = HomeIds()
     parser.feed(markup)

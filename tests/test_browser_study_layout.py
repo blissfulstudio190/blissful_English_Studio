@@ -409,11 +409,44 @@ class ResponsiveStudyLayout(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_notebook_navigation_and_booking_dock_are_responsive(self):
+        shell=(ROOT/'static/index.html').read_text()
+        styles=''.join((ROOT/path).read_text() for path in re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',shell))
+        learning=(ROOT/'frontend/pages/student-learning.html').read_text()
+        booking=(ROOT/'frontend/pages/student-booking.html').read_text()
+        source=(ROOT/'frontend/js/learning-tools.js').read_text()
+        controller=source[source.index('function selectNotebookPane('):source.index('function openReadAloud(')]
+        fixture="const $=s=>document.querySelector(s);let activeInlineStudy=null;function suspendInlineStudy(){};"
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True)
+            try:
+                page=browser.new_page()
+                page.set_content(styles+'<body><main class="wrap">'+learning+booking+'</main></body>')
+                page.evaluate("""()=>{for(const id of ['myLessons','notesPanel','student'])document.getElementById(id).classList.remove('hidden')}""")
+                page.add_script_tag(content=fixture+controller)
+                for width,height in ((320,740),(390,844),(844,360),(1280,800)):
+                    page.set_viewport_size({'width':width,'height':height})
+                    nav=page.locator('.notebook-navigation')
+                    expect(nav.locator('[data-notebook-pane="vocab"]')).to_have_attribute('aria-pressed','true')
+                    expect(page.locator('#vocabCard')).to_be_visible()
+                    expect(page.locator('#scrapCard')).to_be_hidden()
+                    nav.locator('[data-notebook-pane="scrap"]').click()
+                    expect(page.locator('#scrapCard')).to_be_visible()
+                    expect(page.locator('#vocabCard')).to_be_hidden()
+                    expect(nav.locator('[data-notebook-pane="scrap"]')).to_have_attribute('aria-pressed','true')
+                    nav.locator('[data-notebook-pane="vocab"]').click()
+                    self.assertTrue(nav.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
+                    self.assertEqual(page.locator('.booking-action-dock').evaluate('e=>getComputedStyle(e).position'),'static')
+                    self.assertTrue(page.locator('.booking-action-dock').evaluate("""e=>e.getBoundingClientRect().top>=document.getElementById('weeklyBooking').getBoundingClientRect().bottom"""))
+            finally:
+                browser.close()
+
     def test_compact_role_navigation_preserves_all_destinations(self):
         source = (ROOT / 'static/index.html').read_text()
         styles = ''.join((ROOT / path).read_text() for path in re.findall(
             r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', source))
-        nav = re.search(r'<nav aria-label="Main navigation".*?</nav>', source, re.S).group(0)
+        header = re.search(r'<header>.*?</header>', source, re.S).group(0)
+        self.assertNotIn('id="guestTrialNav"',header)
         learning = (ROOT / 'frontend/pages/student-learning.html').read_text()
         controller = (ROOT / 'frontend/js/compact-navigation.js').read_text()
         roles = (
@@ -425,7 +458,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
              ('aboutNav','teacherJournalNav','accountingNav','teacherMessagesNav',
               'teacherProfileNav','teacherLogout')),
             ('guest', 'studio-visitor-nav',
-             ('aboutNav','passNav','headerStudentSignIn'), ('guestTrialNav',)),
+             ('aboutNav','headerStudentSignIn'), ('passNav',)),
         )
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True)
@@ -434,7 +467,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     with self.subTest(role=role):
                         page = browser.new_page(viewport={'width':390,'height':844})
                         page.set_content(styles + f'<body class="{classes}" data-studio-session-role="{role}">'
-                                         + '<header>' + nav + '</header><main class="wrap">'
+                                         + header + '<main class="wrap">'
                                          + learning + '</main></body>')
                         page.evaluate("""ids => {
                             for (const el of document.querySelectorAll('nav.header-nav button.link')) {
@@ -450,8 +483,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         page.add_script_tag(content=controller)
                         toggle = page.locator('#studioHeaderMenuToggle')
                         active_view = {'student':'myLessons','teacher':'teacher','guest':'about'}[role]
-                        secondary_view = {'student':'passes','teacher':'accountingPage','guest':'guestTrialPage'}[role]
-                        secondary_id = {'student':'passNav','teacher':'accountingNav','guest':'guestTrialNav'}[role]
+                        secondary_view = {'student':'passes','teacher':'accountingPage','guest':'passes'}[role]
+                        secondary_id = {'student':'passNav','teacher':'accountingNav','guest':'passNav'}[role]
                         counts=[]
                         tab_counts=[]
                         page.evaluate("view=>window.StudioCompactNavigation.sync(view)",secondary_view)
@@ -476,6 +509,20 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 expect(tabs.locator('.studio-adaptive-trigger')).to_be_hidden()
                             self.assertTrue(result['fits'],(role,width,result))
                             self.assertTrue(result['oneLine'],(role,width,result))
+                            if role!='guest' and width<=390:
+                                self.assertLessEqual(result['shown'],1,(role,width,result))
+                            if role=='student':
+                                logo=page.locator('.global-banner').bounding_box()
+                                menu=page.locator('#studioHeaderNav').bounding_box()
+                                self.assertAlmostEqual(logo['y']+logo['height']/2,menu['y']+menu['height']/2,delta=3)
+                                self.assertGreaterEqual(menu['x'],logo['x']+logo['width']-1)
+                            heights=page.locator('#studioHeaderNav :is(.nav-left,.nav-right,.header-student-session)>button.link:visible,#headerCommunity:visible').evaluate_all('es=>es.map(e=>e.getBoundingClientRect().height)')
+                            self.assertTrue(all(abs(h-44)<=2 for h in heights),(role,width,heights))
+                            self.assertTrue(page.locator('#studioHeaderNav').evaluate("""nav=>[...nav.querySelectorAll('button.link:not([data-header-icon-only])')].filter(b=>b.getClientRects().length&&!b.closest('.studio-adaptive-menu,.header-community-menu')).every(b=>{
+                                const label=b.querySelector('.header-menu-label');if(!label)return true;
+                                const a=b.getBoundingClientRect(),r=label.getBoundingClientRect();
+                                return r.left>=a.left-1&&r.right<=a.right+1&&r.top>=a.top-1&&r.bottom<=a.bottom+1
+                            })"""),(role,width,'navigation label clipped'))
                             self.assertEqual(result['shown']+len(result['over']),result['total'])
                             if result['over']:
                                 expect(toggle).to_be_visible()
@@ -923,17 +970,17 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         page.evaluate('''()=>{const dock=document.querySelector('.document-reader-dock');const bar=document.querySelector('.reader-paper-tools');bar.append(document.createElement('button'));dock.append(bar);dock.classList.add('reader-landscape-toolbar')}''')
                         self.assertLess(abs(dock.locator('.reader-toolbar').bounding_box()['y']-dock.locator('.reader-paper-tools').bounding_box()['y']),12)
                         self.assertTrue(dock.evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
-                        # Desktop normal mode offers the same compact controls and restores navigation on demand.
+                        # Desktop normal mode restores the shared navigation automatically.
                         page.set_viewport_size({'width':1440,'height':900})
                         page.evaluate("""()=>{const root=document.querySelector('#teacherReaderPage'),dock=document.querySelector('.document-reader-dock');root.classList.remove('reader-focus-mode');dock.classList.remove('reader-landscape-toolbar');root.querySelector('.reader-main').prepend(dock.querySelector('.reader-paper-tools'))}""")
                         expect(dock).to_have_class(re.compile('study-single-row'))
-                        expect(page.locator('#testSiteHeader')).to_be_hidden()
+                        expect(page.locator('#testSiteHeader')).to_be_visible()
                         self.assertLess(dock.bounding_box()['height'],80)
                         self.assertLessEqual(dock.bounding_box()['y']+dock.bounding_box()['height'],page.locator('.reader-paper').bounding_box()['y']+2)
-                        page.locator('#teacherReaderPage').evaluate("e=>e.classList.add('reader-menu-open')")
-                        expect(page.locator('#testSiteHeader')).to_be_visible()
-                        page.locator('#teacherReaderPage').evaluate("e=>e.classList.remove('reader-menu-open')")
+                        page.locator('#teacherReaderPage').evaluate("e=>e.classList.add('reader-focus-mode')")
                         expect(page.locator('#testSiteHeader')).to_be_hidden()
+                        page.locator('#teacherReaderPage').evaluate("e=>e.classList.remove('reader-focus-mode')")
+                        expect(page.locator('#testSiteHeader')).to_be_visible()
                     finally:
                         browser.close()
 
@@ -965,16 +1012,16 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 urgent = page.locator('button[data-task-priority="urgent"]')
                 important = page.locator('button[data-task-priority="important"]')
                 row=page.locator('.learning-task-row')
-                menu=page.get_by_label('할 일 메뉴',exact=True)
                 expect(row).to_have_attribute('data-task-tone','urgent')
-                expect(row.locator('.learning-task-indicator')).to_have_count(2)
-                menu.click()
+                expect(row.locator('details.learning-task-actions')).to_have_count(0)
+                expect(urgent).to_be_visible()
+                expect(important).to_be_visible()
+                expect(row.locator('button[data-task-priority][aria-pressed=true]')).to_have_count(2)
                 expect(urgent).to_have_attribute('aria-pressed','true')
                 expect(important).to_have_attribute('aria-pressed','true')
                 urgent.click()
                 expect(row).to_have_attribute('data-task-tone','important')
-                expect(row.locator('.learning-task-indicator')).to_have_count(1)
-                menu.click()
+                expect(row.locator('button[data-task-priority][aria-pressed=true]')).to_have_count(1)
                 expect(urgent).to_have_attribute('aria-pressed','false')
                 urgent.click()
                 expect(row).to_have_attribute('data-task-tone','urgent')
@@ -984,17 +1031,15 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(done).to_be_hidden()
                 page.locator('.learning-task-completed>summary').click()
                 expect(row).to_have_attribute('data-task-tone','complete')
-                expect(row.locator('.learning-task-indicator')).to_have_count(2)
+                expect(row.locator('button[data-task-priority][aria-pressed=true]')).to_have_count(2)
                 expect(page.locator('.learning-task-label span')).to_have_css('text-decoration-line','line-through')
                 done.uncheck()
                 expect(row).to_have_attribute('data-task-tone','urgent')
-                page.locator('#learningTaskOptions>summary').click()
                 for name in ('Urgent','Important'):
                     checkbox=page.locator('#learningTask'+name)
                     checkbox.check()
                     expect(checkbox).to_be_checked()
                     checkbox.uncheck()
-                page.locator('#learningTaskOptions>summary').click()
                 for width, height in ((320, 740), (390, 844), (844, 360), (1280, 800)):
                     page.set_viewport_size({'width': width, 'height': height})
                     self.assertTrue(page.locator('#learningTasks').evaluate(
@@ -1002,18 +1047,15 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     if width != 1280:
                         for control in page.locator(
                             '#learningTaskText,#learningTaskForm>button,.learning-task-flag,'
-                            '.learning-task-label,.learning-task-actions>summary,#learningTaskOptions>summary'
+                            '.learning-task-label,.learning-task-actions>button,#learningTaskDeadlineControl>summary'
                         ).all():
                             if not control.is_visible(): continue
                             box=control.bounding_box()
                             self.assertGreaterEqual(box['height'],44,(width,control.inner_text()))
                             self.assertGreaterEqual(box['width'],44,(width,control.inner_text()))
-                menu=page.get_by_label('할 일 메뉴',exact=True)
-                menu.click()
                 page.once('dialog',lambda dialog: dialog.accept('Updated task'))
                 page.get_by_role('button',name='수정',exact=True).click()
                 expect(page.locator('.learning-task-label span')).to_have_text('Updated task')
-                menu.click()
                 page.get_by_role('button',name='삭제',exact=True).click()
                 expect(page.locator('.learning-task-row')).to_have_count(0)
                 expect(page.locator('#learningTaskCount')).to_have_text('0 / 0 Completed')

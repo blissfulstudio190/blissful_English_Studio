@@ -46,5 +46,3 @@ def complete_accepted_homework(c, owner, note_id):
         json_set(payload,'$.done',json('true'),'$.expired',json('false')),
         '$.auto_completion_hold') WHERE kind=? AND owner=? AND json_extract(payload,'$.note_id')=?""",
         (TASK_KIND, owner, note_id))
-
-

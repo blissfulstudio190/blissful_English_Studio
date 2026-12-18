@@ -84,6 +84,10 @@ def learning_material_list(c, owner, teacher, args):
     page=max(1,min(100000,int(args.get('page','1'))))
     where="kind='lesson_material' AND owner=?"
     params=[owner]
+    lesson=args.get('lesson','')[:100]
+    if lesson:
+        where+=" AND json_extract(payload,'$.lesson_id')=?"
+        params.append(lesson)
     for word in query.split()[:10]:
         where+=" AND instr(lower(coalesce(json_extract(payload,'$.title'),'')||' '||coalesce(json_extract(payload,'$.text'),'')||' '||coalesce(json_extract(payload,'$.lesson_date'),'')||' '||coalesce(json_extract(payload,'$.lesson_start'),'')||' '||coalesce(json_extract(payload,'$.attachment.name'),'')),lower(?))>0"
         params.append(word)

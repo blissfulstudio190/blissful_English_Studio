@@ -496,7 +496,37 @@ $('#cashReceiptType').onchange=()=>{const kind=$('#cashReceiptType').value;$('#c
 function resetCashReceiptChoice(){$('#cashReceiptType').value='none';$('#cashReceiptType').onchange();}
 function bundleDurationMinutes(){return $('#bundleDuration').value==='trial'?50:Number($('#bundleDuration').value)}
 function bundleTotal(){let trial=$('#bundleDuration').value==='trial',quantity=$('#bundleQuantity');if(trial)quantity.value='1';else if(![4,8].includes(+quantity.value))quantity.value='4';let q=+quantity.value,n=bundleDurationMinutes();$('#bundleTotal').textContent=fmt(itemPrice({n,q}));$('#bundleValidity').textContent='부가세 포함 · '+(trial?'결제 완료일':'실제 첫 수업일')+'로부터 '+bundleExpiryWeeks[q]+'주간 유효';renderBundleOptions()}
-function renderBundleOptions(){let el=$('#bundleVisuals'),trial=$('#bundleDuration').value==='trial',n=bundleDurationMinutes(),q=+$('#bundleQuantity').value,locked=$('#bundleQuantity').disabled;el.replaceChildren();for(let qty of (trial?[1]:[4,8])){let d=trial?50:n,price=trial?24000:bundlePrices[d][qty];let b=button('','bundle-option'+(q===qty?' active':'')+(trial?' trial-option':''),()=>{$('#bundleQuantity').value=String(qty);bundleTotal()});b.disabled=locked;b.setAttribute('aria-pressed',String(q===qty));b.append(make('strong','',trial?'체험 수업 · 50분':d+'분 · '+qty+'회권'));let blocks=make('div','pass-blocks');for(let i=0;i<qty;i++)blocks.append(make('span','pass-block pass-block--'+d,d+' min'));b.append(blocks,make('span','bundle-price',fmt(price)),make('span','tiny','유효기간 '+bundleExpiryWeeks[qty]+'주 · '+(trial?'휴대폰 번호당 1회 구매 가능':'회당 '+fmt(price/qty))));el.append(b)}}
+function renderDurationChoices(){
+ const select=$('#bundleDuration'),host=$('#bundleDurationChoices'),options=[...select.options];
+ const signature=JSON.stringify(options.map(o=>[o.value,o.textContent]));
+ if(host.dataset.options!==signature){
+  host.replaceChildren();
+  for(const option of options){
+   const choice=button(option.textContent,'secondary bundle-duration-choice',()=>{select.value=option.value;bundleTotal()});
+   choice.dataset.duration=option.value;host.append(choice);
+  }
+  host.dataset.options=signature;
+ }
+ for(const choice of host.children){
+  choice.setAttribute('aria-pressed',String(choice.dataset.duration===select.value));
+  choice.disabled=select.disabled||!!options.find(o=>o.value===choice.dataset.duration)?.disabled;
+ }
+ host.hidden=false;$('#bundleDurationNative').hidden=true;
+}
+function renderBundleOptions(){
+ renderDurationChoices();
+ const el=$('#bundleVisuals'),trial=$('#bundleDuration').value==='trial',n=bundleDurationMinutes(),q=+$('#bundleQuantity').value,locked=$('#bundleQuantity').disabled,focused=el.contains(document.activeElement)?document.activeElement.dataset.quantity:'';
+ el.replaceChildren();
+ for(const qty of (trial?[1]:[4,8])){
+  const d=trial?50:n,price=trial?24000:bundlePrices[d][qty];
+  const b=button('','bundle-option'+(q===qty?' active':'')+(trial?' trial-option':''),()=>{$('#bundleQuantity').value=String(qty);bundleTotal()});
+  b.disabled=locked;b.dataset.quantity=String(qty);b.setAttribute('aria-pressed',String(q===qty));
+  const heading=make('span','bundle-option-heading');heading.append(make('strong','',trial?'체험 수업 · 50분':qty+'회권'));
+  if(q===qty){const check=make('span','bundle-selected-icon');check.dataset.actionIcon='check';check.setAttribute('aria-hidden','true');heading.append(check)}
+  b.append(heading,make('span','bundle-price',fmt(price)),make('span','tiny',trial?'휴대폰 번호당 1회 구매 가능':'회당 '+fmt(price/qty)),make('span','tiny','유효기간 '+bundleExpiryWeeks[qty]+'주'));el.append(b);
+  if(focused===String(qty)&&!b.disabled)b.focus({preventScroll:true});
+ }
+}
 $('#bundleDuration').onchange=bundleTotal;$('#bundleQuantity').onchange=bundleTotal;
 let cartItem=null, activeWindow=null, requesting=false;
 const studioRoutes={account:'home',student:'booking',myLessons:'my-lessons',studentJournalPage:'my-journal',profile:'profile',passes:'passes',cart:'cart',checkout:'order',orderReceived:'order-received',studentMaterialsPage:'materials',loginPage:'login',signupPage:'signup',teacher:'admin',dailyBeatitudes:'daily-beatitudes',sevenBeatitudes:'seven-days-beatitudes',about:'about',reviews:'reviews',guestTrialPage:'trial',teacherProfile:'teacher-profile',teacherMessagesPage:'teacher-messages',accountingPage:'accounting',teacherReaderPage:'reader',extras:'students'};

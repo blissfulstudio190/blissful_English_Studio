@@ -1,11 +1,15 @@
 """Student-owned vocabulary and saved posts. Callers authenticate the owner and hold the write transaction."""
 import json
+import time
 
 from studio_board import scrap_snapshot
 from studio_items import StudioActionError, decode_item, studio_save, studio_text
+from studio_vocab_review import set_vocab_mastered
+from studio_request_context import now
 
 
-NOTEBOOK_ACTIONS = ('scrap_add', 'daily_scrap_add', 'scrap_delete', 'vocab_add', 'vocab_update', 'vocab_delete')
+NOTEBOOK_ACTIONS = ('scrap_add', 'daily_scrap_add', 'scrap_delete', 'vocab_add', 'vocab_update', 'vocab_delete',
+                    'vocab_review', 'scrap_excerpt', 'scrap_update')
 
 
 def notebook_items(db, owner):
@@ -13,6 +17,76 @@ def notebook_items(db, owner):
     rows = db.execute("""SELECT id,kind,owner,created,payload FROM studio_items
                          WHERE owner=? AND kind IN ('vocab','scrap') ORDER BY kind DESC,created DESC""", (owner,))
     return [decode_item(row) for row in rows]
+
+
+# Links are optional metadata, not permission grants. No private document titles are
+# copied into the teacher-visible notebook; only the expressly selected text is saved.
+def notebook_origin(db, owner, data, restricted):
+    kind = studio_text(data, 'source_kind', 24, required=False)
+    if not kind:
+        return {}
+    if restricted:
+        raise StudioActionError('Member sign-in required.', 403)
+    if kind not in ('reader', 'journal', 'material', 'lesson_note', 'community'):
+        raise ValueError('Invalid notebook source.')
+    ident = studio_text(data, 'source_id', 160, required=False)
+    if ident:
+        if kind == 'reader':
+            valid = db.execute("SELECT 1 FROM reader_library WHERE id=? AND owner=? AND (expires IS NULL OR expires>?)",
+                               (ident, owner, time.time())).fetchone()
+        elif kind == 'journal':
+            valid = db.execute("SELECT 1 FROM private_diary WHERE day=? AND owner=?", (ident, owner)).fetchone()
+        elif kind in ('material', 'lesson_note'):
+            valid = db.execute("SELECT 1 FROM studio_items WHERE id=? AND owner=? AND kind=?",
+                               (ident, owner, 'lesson_material' if kind == 'material' else 'note')).fetchone()
+        else:
+            # Public community text is explicitly copied by the user. Do not store
+            # an unverified public-post identifier or retrieve a private journal.
+            raise ValueError('Invalid community source.')
+        if not valid:
+            raise StudioActionError('Source not found.', 404)
+    origin = dict(source_kind=kind)
+    if ident:
+        origin['source_id'] = ident
+    page = data.get('source_page')
+    if page is not None:
+        if kind not in ('reader', 'material') or type(page) is not int or not 1 <= page <= 100000:
+            raise ValueError('Invalid source page.')
+        origin['source_page'] = page
+    return origin
+
+
+def save_excerpt(db, owner, data, restricted):
+    text = studio_text(data, 'text', 4000)
+    title = studio_text(data, 'title', 160, required=False)
+    origin = notebook_origin(db, owner, data, restricted)
+    rows = db.execute("""SELECT json_extract(payload,'$.source_type') source_type,
+        json_extract(payload,'$.text') text,json_extract(payload,'$.source_kind') source_kind,
+        json_extract(payload,'$.source_id') source_id,json_extract(payload,'$.source_page') source_page
+        FROM studio_items WHERE kind='scrap' AND owner=?""", (owner,))
+    count = 0
+    for row in rows:
+        count += 1
+        previous = dict(row)
+        if previous.get('source_type') == 'excerpt' and previous.get('text') == text and all(
+                previous.get(key) == value for key, value in origin.items()):
+            return True
+    if count >= 300:
+        raise ValueError('최대 300개까지 스크랩할 수 있습니다.')
+    studio_save(db, 'scrap', owner, dict(title=title or 'Saved excerpt', text=text,
+                source_type='excerpt', memo=studio_text(data, 'memo', 1000, required=False), **origin))
+    return False
+
+
+def update_saved_item(db, owner, kind, data, edits):
+    ident = studio_text(data, 'id', 100)
+    row = db.execute("SELECT payload FROM studio_items WHERE kind=? AND id=? AND owner=?",
+                     (kind, ident, owner)).fetchone()
+    if not row:
+        raise StudioActionError('Notebook item not found.', 404)
+    payload = json.loads(row['payload'])
+    payload.update(edits)
+    studio_save(db, kind, owner, payload, ident)
 
 
 def add_expression(db, owner, data, restricted):
@@ -29,7 +103,7 @@ def add_expression(db, owner, data, restricted):
             return True
     if count >= 300:
         raise ValueError('최대 300개까지 저장할 수 있습니다.')
-    payload = dict(expression=expression, meaning=meaning)
+    payload = dict(expression=expression, meaning=meaning, **notebook_origin(db, owner, data, restricted))
     if data.get('material_id'):
         if restricted:
             raise StudioActionError('Member sign-in required.', 403)
@@ -60,17 +134,27 @@ def update_notebook(db, owner, action, data, *, restricted, review_scope):
     if action == 'vocab_add':
         return add_expression(db, owner, data, restricted)
     if action == 'vocab_update':
-        ident = studio_text(data, 'id', 100)
-        row = db.execute("SELECT payload FROM studio_items WHERE kind='vocab' AND id=? AND owner=?", (ident,owner)).fetchone()
-        if not row:
-            raise StudioActionError('Expression not found.', 404)
-        payload = json.loads(row['payload'])
-        payload['meaning'] = studio_text(data, 'meaning', 1000, required=False)
-        studio_save(db, 'vocab', owner, payload, ident)
+        edits = {'meaning': studio_text(data, 'meaning', 1000, required=False)}
+        if 'expression' in data:
+            edits['expression'] = studio_text(data, 'expression', 200)
+        update_saved_item(db, owner, 'vocab', data, edits)
+    elif action == 'vocab_review':
+        if restricted:
+            raise StudioActionError('Member sign-in required.', 403)
+        if type(data.get('mastered')) is not bool:
+            raise ValueError('Invalid review status.')
+        try:
+            set_vocab_mastered(db, owner, studio_text(data, 'id', 100), data['mastered'], now().date())
+        except LookupError as exc:
+            raise StudioActionError(str(exc), 404) from exc
     elif action == 'vocab_delete':
         db.execute("DELETE FROM studio_items WHERE kind='vocab' AND id=? AND owner=?", (studio_text(data,'id',100),owner))
     elif restricted:
         raise StudioActionError('Member sign-in required.', 403)
+    elif action == 'scrap_excerpt':
+        return save_excerpt(db, owner, data, restricted)
+    elif action == 'scrap_update':
+        update_saved_item(db, owner, 'scrap', data, {'memo': studio_text(data, 'memo', 1000, required=False)})
     elif action == 'scrap_delete':
         db.execute("DELETE FROM studio_items WHERE kind='scrap' AND id=? AND owner=?", (studio_text(data,'id',100),owner))
     elif action in ('scrap_add', 'daily_scrap_add'):

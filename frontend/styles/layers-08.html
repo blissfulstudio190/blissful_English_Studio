@@ -166,7 +166,7 @@ body:has(#account:not(.hidden)) footer #footerContact:empty{display:none}
 
 <style id="compact-pass-purchase">
 #passes,#passes .pass-purchase-layout,#passPurchaseCard{box-sizing:border-box;width:100%;min-width:0;max-width:100%}
-#passes .pass-purchase-layout{max-width:790px;margin-inline:auto}
+#passes .pass-purchase-layout{max-width:none;margin-inline:0}
 #passPurchaseCard{padding:clamp(12px,2.4vw,22px);overflow-wrap:anywhere}
 #passPurchaseCard>.sub{margin:0 0 10px!important;font-size:13px;line-height:1.5}
 #passPurchaseCard .pass-purchase-controls{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;align-items:start}
@@ -190,7 +190,6 @@ body:has(#account:not(.hidden)) footer #footerContact:empty{display:none}
 #passPurchaseCard :is(#resumeBankOrder,#buyBankTestPass):not([hidden]){max-width:100%;min-height:34px;padding:5px 9px;margin:6px 0 0;white-space:normal}
 #passPurchaseCard .pass-cancellation-notice{margin-top:12px}
 @media(max-width:780px){
- body:has(#passes:not(.hidden))>main.wrap{box-sizing:border-box;width:100%;min-width:0;max-width:100%;padding-inline:clamp(8px,2.3vw,14px)!important}
  #passPurchaseCard .bundle-option .pass-blocks{display:none}
  #passPurchaseCard .bundle-option{padding:8px}
  #passPurchaseCard .pass-purchase-action .total{font-size:16px}
@@ -639,16 +638,10 @@ button.compact-action,.bank-depositor-edit button{min-height:var(--studio-compac
 #student #bookingBuyPass{flex:0 0 auto;min-height:36px!important}
 #student #bookingBuyPass.hidden{display:none!important}
 #student #pay:disabled{background:#e3dfe7!important;border-color:#d8d2df!important;color:#716a79!important;opacity:1;cursor:not-allowed}
-@media (min-width:761px) and (max-height:950px){
- #student:not([data-booking-pane=upcoming]) .booking-action-dock{position:fixed;bottom:12px;right:clamp(12px,4vw,70px);width:min(420px,42vw);z-index:15;background:#fff;border:1px solid #ded5e6;border-radius:10px;padding:6px;box-shadow:0 3px 12px #39274715}
- #student:not([data-booking-pane=upcoming])>.layout{padding-bottom:50px}
-}
 @media(max-width:760px){
  #student>.hero.booking-hero{grid-template-columns:minmax(0,1fr);grid-template-areas:"greeting" "passes";gap:4px}
  #student #bookingGreeting{font-size:22px}
  #student #bookingPassCard.booking-pass-inline{justify-self:start}
- #student .booking-action-dock{position:fixed;left:10px;right:10px;bottom:calc(72px + env(safe-area-inset-bottom,0px));z-index:15;background:#fff;border:1px solid #ded5e6;border-radius:10px;padding:5px;box-shadow:0 3px 12px #39274715}
- #student:not([data-booking-pane=upcoming])>.layout{padding-bottom:58px}
  #studentProgress{padding:9px!important}
  #studentProgress>#learningGarden{grid-template-columns:48px minmax(0,1fr);padding:4px 6px}
  #studentProgress #gardenArt svg{width:48px;height:50px}

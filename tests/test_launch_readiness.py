@@ -724,7 +724,7 @@ class LaunchReadiness(unittest.TestCase):
                            'profile_note_delete','learning_goal_add','learning_goal_edit','learning_goal_delete',
                            'manual','adjust','reward','moderate')
         student_actions = ('vocab_add','vocab_update','vocab_delete','scrap_add','daily_scrap_add','scrap_delete',
-                           'student_lesson_note_edit','lesson_annotation','referral')
+                           'student_lesson_note_edit','lesson_annotation','referral','vocab_review','scrap_excerpt','scrap_update')
         for client, denied in ((member,teacher_actions), (teacher,student_actions)):
             for action in denied:
                 with self.subTest(action=action):
@@ -746,6 +746,48 @@ class LaunchReadiness(unittest.TestCase):
         finally:
             with studio.db() as db:
                 db.execute("DELETE FROM studio_items WHERE kind='vocab' AND owner='student_a' AND json_extract(payload,'$.expression')=?", (key,))
+
+    def test_notebook_review_and_excerpt_owner_boundaries(self):
+        studio, member, other = self.studio, self.member(), self.member('student_b')
+        path = '/api/studio/action'
+        expression = 'review state fixture expression'
+        excerpt = 'notebook excerpt fixture text'
+        material = 'notebook-origin-fixture'
+        try:
+            with studio.db() as db:
+                studio.studio_save(db, 'lesson_material', 'student_a', dict(title='Fixture'), material)
+            source = dict(source_kind='material', source_id=material, source_page=2)
+            self.assertEqual(self.post(member,path,dict(action='vocab_add', expression=expression, **source)).status_code,200)
+            self.assertEqual(self.post(other,path,dict(action='vocab_add', expression=expression, **source)).status_code,404)
+            self.assertEqual(self.post(member,path,dict(action='scrap_excerpt',text=excerpt,**source)).status_code,200)
+            self.assertTrue(self.post(member,path,dict(action='scrap_excerpt',text=excerpt,**source)).json['already_saved'])
+            self.assertEqual(self.post(other,path,dict(action='scrap_excerpt',text=excerpt,**source)).status_code,404)
+            with studio.db() as db:
+                vocab=next(r for r in studio.studio_read(db,'vocab','student_a') if r.get('expression')==expression)
+                scrap=next(r for r in studio.studio_read(db,'scrap','student_a') if r.get('text')==excerpt)
+            self.assertEqual(vocab['source_id'],material)
+            self.assertEqual(scrap['source_page'],2)
+            self.assertEqual(self.post(other,path,dict(action='vocab_review',id=vocab['id'],mastered=True)).status_code,404)
+            self.assertEqual(self.post(member,path,dict(action='vocab_review',id=vocab['id'],mastered='true')).status_code,400)
+            self.assertEqual(self.post(member,path,dict(action='vocab_review',id=vocab['id'],mastered=True)).status_code,200)
+            self.assertEqual(self.post(other,path,dict(action='scrap_update',id=scrap['id'],memo='not mine')).status_code,404)
+            self.assertEqual(self.post(member,path,dict(action='scrap_update',id=scrap['id'],memo='my memo')).status_code,200)
+            with studio.db() as db:
+                row=next(r for r in studio.studio_read(db,'vocab','student_a') if r['id']==vocab['id'])
+                from studio_vocab_review import mastered_vocab_ids
+                self.assertIn(vocab['id'], mastered_vocab_ids(db,'student_a'))
+                self.assertEqual(row['source_id'],material)
+                row=next(r for r in studio.studio_read(db,'scrap','student_a') if r['id']==scrap['id'])
+                self.assertEqual(row['memo'],'my memo')
+                self.assertEqual(row['text'],excerpt)
+            def current_vocab():
+                return next(r for r in member.get('/api/studio/workspace').json['items'] if r['id']==vocab['id'])
+            self.assertTrue(current_vocab()['mastered'])
+            self.assertEqual(self.post(member,path,dict(action='vocab_review',id=vocab['id'],mastered=False)).status_code,200)
+            self.assertFalse(current_vocab()['mastered'])
+        finally:
+            with studio.db() as db:
+                db.execute("DELETE FROM studio_items WHERE id=? OR json_extract(payload,'$.expression')=? OR json_extract(payload,'$.text')=?",(material,expression,excerpt))
 
     def test_notebook_reads_once_and_retains_section_order(self):
         studio = self.studio

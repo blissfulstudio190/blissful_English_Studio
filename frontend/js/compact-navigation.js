@@ -1,6 +1,6 @@
 // Responsive, role-aware navigation. Keep the real destinations mounted and expose
 // only overflowing destinations through a compact menu, with their original actions.
-function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority=()=>false}){
+function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority=()=>false,maxVisible=()=>Infinity}){
  const menu=document.createElement('div');menu.className='studio-adaptive-menu';menu.hidden=true;
  root.append(menu);root.setAttribute('data-adaptive-nav','');
  trigger.classList.add('studio-adaptive-trigger');trigger.setAttribute('aria-expanded','false');
@@ -43,10 +43,11 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
   const order=[...actual].sort((a,b)=>Number(active(b))-Number(active(a))||Number(priority(b))-Number(priority(a)));
   const total=actual.reduce((sum,el)=>sum+sizes.get(el),0)+Math.max(actual.length-1,0)*gap;
   const kept=new Set();
-  if(total<=available+0.5)actual.forEach(el=>kept.add(el));
+  const limit=maxVisible(available);
+  if(total<=available+0.5&&actual.length<=limit)actual.forEach(el=>kept.add(el));
   else{
    let remaining=available-Math.max(trigger.getBoundingClientRect().width,trigger.scrollWidth);
-   for(const el of order){const cost=sizes.get(el)+gap;if(cost<=remaining+0.5){kept.add(el);remaining-=cost}}
+   for(const el of order){const cost=sizes.get(el)+gap;if(kept.size<limit&&cost<=remaining+0.5){kept.add(el);remaining-=cost}}
   }
   function apply(){
    overflow=actual.filter(el=>!kept.has(el));
@@ -54,6 +55,17 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
    actual.forEach(el=>{el.toggleAttribute('data-adaptive-overflow',!kept.has(el));if(!kept.has(el)&&el.matches('details'))el.removeAttribute('open')});
   }
   apply();
+  // Text may overflow a fixed-width legacy child even when the parent strip fits.
+  // Measure each actual visible label, not just its button.
+  function contentsFit(el){
+   const controls=el.matches('button')?[el]:[...el.querySelectorAll(':scope > summary')];
+   return controls.every(control=>{
+    const b=control.getBoundingClientRect();
+    const visible=[...control.querySelectorAll('.header-menu-label,.header-menu-icon')].filter(child=>child.getClientRects().length&&!(control.hasAttribute('data-header-icon-only')&&child.matches('.header-menu-label')));
+    return visible.every(child=>{const r=child.getBoundingClientRect();return r.left>=b.left-1&&r.right<=b.right+1&&r.top>=b.top-1&&r.bottom<=b.bottom+1})&&control.scrollWidth<=control.clientWidth+1;
+   });
+  }
+  for(const el of order)if(kept.has(el)&&!contentsFit(el)){kept.delete(el);apply()}
   // Final browser geometry check catches inherited minimum sizes and rounding.
   // Remove the lowest-priority destination first, keeping the active view visible.
   for(const el of [...order].reverse()){
@@ -87,12 +99,12 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
  const views={
   student:{...community,...purchases,about:'aboutNav',student:'bookNav',myLessons:'studentNav',studentMaterialsPage:'studentNav',studentJournalPage:'studentNav',teacherReaderPage:'studentNav',profile:'profileNav'},
   teacher:{...community,...purchases,teacher:'adminCalendarNav',extras:'extraNav',adminAllNotesPage:'extraNav',adminMaterialsPage:'extraNav',accountingPage:'accountingNav',teacherMessagesPage:'teacherMessagesNav',teacherReaderPage:'teacherReaderNav',studentJournalPage:'teacherJournalNav',teacherProfile:'teacherProfileNav'},
-  guest:{...community,...purchases,about:'aboutNav',guestTrialPage:'guestTrialNav',loginPage:'headerStudentSignIn',signupPage:'headerStudentSignIn'}
+  guest:{...community,...purchases,about:'aboutNav',loginPage:'headerStudentSignIn',signupPage:'headerStudentSignIn'}
  };
  const links=[...nav.querySelectorAll('button.link')],path=toggle.querySelector('svg path');
  const sources=()=>[...nav.querySelectorAll('.nav-left > button.link,.nav-right > button.link,.header-student-session > button.link,#headerCommunity')];
  let role='';
- const strip=installStudioAdaptiveNavigation(nav,toggle,{sources,active:el=>el.getAttribute('aria-current')==='page'||!!el.querySelector('[aria-current="page"]'),priority:el=>el.hasAttribute('data-compact-primary')});
+ const strip=installStudioAdaptiveNavigation(nav,toggle,{sources,active:el=>el.getAttribute('aria-current')==='page'||!!el.querySelector('[aria-current="page"]'),priority:el=>el.hasAttribute('data-compact-primary'),maxVisible:available=>document.body.dataset.studioSessionRole!=='guest'&&available<380?1:Infinity});
  function sync(view){
   const nextRole=document.body.dataset.studioSessionRole||'guest';
   const destinations=primary[nextRole]||primary.guest,activeId=views[nextRole]?.[view];

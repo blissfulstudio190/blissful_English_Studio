@@ -361,11 +361,9 @@ class BrowserDiary(unittest.TestCase):
                     self.assertTrue(result['grouped'],(width,result))
                     self.assertTrue(result['addCompact'],(width,result))
                     self.assertGreaterEqual(result['checkbox'],16)
-                    expect(page.locator('.learning-task-indicator')).to_have_count(2)
-                    page.locator('#learningTaskOptions>summary').click()
+                    expect(page.locator('button[data-task-priority][aria-pressed=true]')).to_have_count(2)
                     expect(page.locator('#learningTaskForm').get_by_label('Urgent',exact=True)).to_be_visible()
                     expect(page.locator('#learningTaskForm').get_by_label('Important',exact=True)).to_be_visible()
-                    page.locator('#learningTaskOptions>summary').click()
                     # Native disclosure keeps the completion count visible when collapsed.
                     heading=page.locator('#learningTaskDisclosure>summary')
                     height=page.locator('#learningTasks').bounding_box()['height']
@@ -378,12 +376,12 @@ class BrowserDiary(unittest.TestCase):
                     # Completed rows are archived out of the active list and remain compact when opened.
                     expect(page.locator('.learning-task-row:visible')).to_have_count(1)
                     page.locator('.learning-task-completed>summary').click()
-                    self.assertLessEqual(page.locator('.learning-task-row').last.bounding_box()['height'],50)
-                    trigger=page.get_by_label('할 일 메뉴',exact=True).first
-                    trigger.click()
+                    # A second row is only necessary on narrow screens to preserve target sizes.
+                    self.assertLessEqual(page.locator('.learning-task-row').last.bounding_box()['height'],100 if width<420 else 50)
                     expect(page.get_by_role('button',name='수정',exact=True).first).to_be_visible()
-                    trigger.press('Escape')
-                    expect(page.locator('.learning-task-actions[open]')).to_have_count(0)
+                    expect(page.locator('details.learning-task-actions')).to_have_count(0)
+                    for name in ('Urgent','Important','수정','마감일 설정','삭제'):
+                        expect(page.locator('.learning-task-row').first.get_by_role('button',name=name,exact=True)).to_be_visible()
                     page.close()
             finally:
                 browser.close()
@@ -415,39 +413,66 @@ class BrowserDiary(unittest.TestCase):
                     """)
                     result=page.evaluate("""()=>{
                         const r=s=>document.querySelector(s).getBoundingClientRect();
-                        const card=r('#studentProgress'),tasks=r('#learningTasks'),side=r('.learning-dashboard-side');
-                        return {card:card.width,tasks:tasks.width,side:side.width,sideX:side.left,taskRight:tasks.right,sideY:side.top,taskY:tasks.top,taskBottom:tasks.bottom,
+                        const card=r('#studentProgress'),tasks=r('#learningTasks'),side=r('.learning-dashboard-side'),daily=r('.learning-daily');
+                        return {card:card.width,shell:r('#myLessons').width,tasks:tasks.width,side:side.width,sideX:side.left,taskRight:tasks.right,sideY:side.top,taskY:tasks.top,taskBottom:tasks.bottom,taskX:tasks.left,dailyX:daily.left,dailyRight:daily.right,dailyY:daily.top,dailyBottom:daily.bottom,
                             fits:document.documentElement.scrollWidth<=innerWidth+1&&document.querySelector('#learningTaskList').scrollWidth<=document.querySelector('#learningTaskList').clientWidth+1};
                     }""")
                     self.assertTrue(result['fits'],(width,result))
-                    self.assertLessEqual(result['card'],1201)
+                    self.assertAlmostEqual(result['card'],result['shell'],delta=2)
                     self.assertGreater(result['taskY'],result['sideY'],(width,result))
-                    self.assertAlmostEqual(result['tasks'],result['side'],delta=2)
+                    if width>=650:
+                        self.assertAlmostEqual(result['taskY'],result['dailyY'],delta=2)
+                        self.assertGreaterEqual(result['taskX'],result['dailyRight']-1)
+                        self.assertAlmostEqual(result['taskRight'],result['sideX']+result['side'],delta=2)
+                    else:
+                        self.assertAlmostEqual(result['tasks'],result['side'],delta=2)
+                        self.assertGreaterEqual(result['taskY'],result['dailyBottom']-1)
+                    expect(page.locator('.journey-top-grid #progressPasses')).to_have_count(1)
                     expect(page.locator('#studentProgress .journey-time-stack')).to_have_count(0)
                     expect(page.locator('#studentProgress .journey-next-head')).to_have_count(1)
                     expect(page.locator('#learningInsights .insight-next')).to_have_count(0)
-                    expect(page.locator('.insight-goals')).to_be_visible()
+                    expect(page.locator('.insight-goals')).to_have_count(0)
                     expect(page.locator('.insight-week-report')).to_be_visible()
                     page.locator('#myProgressOverview').evaluate('e=>e.hidden=false')
                     page.locator('#todayLearning').evaluate('e=>e.hidden=false')
-                    goal=page.locator('.insight-goals').bounding_box()
-                    report=page.locator('.insight-week-report').bounding_box()
-                    progress=page.locator('#myProgressOverview').bounding_box()
+                    expect(page.locator('.study-progress-heading')).to_be_visible()
                     expect(page.locator('.insight-week-report')).not_to_have_attribute('open','')
                     expect(page.locator('#learningGoalActions .insight-week-report')).to_have_count(1)
-                    metrics=page.locator('.insight-goals>.insight-metrics').bounding_box()
-                    self.assertTrue(report['y']>=metrics['y']+metrics['height']-2 or report['x']>=goal['x']+goal['width']-2,(width,report,goal))
-                    self.assertTrue(progress['y']>=goal['y']-2 or progress['x']>=goal['x']+goal['width']-2)
+                    page.locator('#learningGarden').evaluate("e=>e.classList.remove('hidden')")
+                    garden=page.locator('#learningGarden').bounding_box()
+                    lesson=page.locator('.journey-top-grid .progress-next').bounding_box()
+                    passes=page.locator('.journey-top-grid>.journey-grid').bounding_box()
+                    reports=page.locator('.learning-study-grid').bounding_box()
+                    if width>=650:
+                        self.assertAlmostEqual(garden['y'],lesson['y'],delta=2)
+                        self.assertAlmostEqual(passes['y'],reports['y'],delta=2)
+                        self.assertAlmostEqual(passes['width'],reports['width'],delta=2)
+                    else:
+                        self.assertGreaterEqual(garden['y'],lesson['y']+lesson['height']-1)
+                        self.assertGreaterEqual(reports['y'],passes['y']+passes['height']-1)
 
                     actions=page.locator('#learningQuickActions>button').all()
                     self.assertEqual(len(actions),2)
-                    self.assertLessEqual(max(b.bounding_box()['y'] for b in actions)-min(b.bounding_box()['y'] for b in actions),2)
+                    controls=page.locator('.learning-action-row button:visible').all()
+                    boxes=[b.bounding_box() for b in controls]
+                    self.assertTrue(all(b['height']>=44 for b in boxes),(width,boxes))
+                    self.assertLessEqual(max(b['height'] for b in boxes)-min(b['height'] for b in boxes),2)
+                    for i,box in enumerate(boxes):
+                        for other in boxes[i+1:]:
+                            if abs(box['y']-other['y'])<=2:
+                                self.assertGreaterEqual(other['x'],box['x']+box['width']-1,(width,boxes))
+                    page.locator('#continueReader').evaluate('e=>e.hidden=true')
+                    expect(page.locator('#continueReader')).to_be_hidden()
+                    page.locator('#continueReader').evaluate('e=>e.hidden=false')
                     self.assertGreaterEqual(actions[0].bounding_box()['y'],page.locator('#todayLearning').bounding_box()['y']+page.locator('#todayLearning').bounding_box()['height'])
-                    self.assertGreaterEqual(page.locator('#learningTasks').bounding_box()['y'],actions[0].bounding_box()['y']+actions[0].bounding_box()['height'])
+                    if width<650:
+                        self.assertGreaterEqual(page.locator('#learningTasks').bounding_box()['y'],max(b.bounding_box()['y']+b.bounding_box()['height'] for b in actions))
+                    else:
+                        self.assertAlmostEqual(page.locator('#learningTasks').bounding_box()['y'],page.locator('.learning-daily').bounding_box()['y'],delta=2)
                     page.locator('#learningTaskDisclosure>summary').click()
                     expect(page.locator('#learningTaskCount')).to_have_text('1 / 3 Completed')
                     expect(page.locator('#learningTaskForm')).to_be_hidden()
-                    expect(page.locator('.insight-goals')).to_be_visible()
+                    expect(page.locator('.insight-goals')).to_have_count(0)
                     # Account types without private tasks still use the available dashboard width.
                     page.locator('#learningTasks').evaluate('e=>e.hidden=true')
                     self.assertTrue(page.evaluate("""()=>Math.abs(document.querySelector('.learning-dashboard-grid').getBoundingClientRect().width-document.querySelector('.learning-dashboard-side').getBoundingClientRect().width)<2"""))
@@ -560,26 +585,21 @@ class BrowserDiary(unittest.TestCase):
                 expect(archived.locator('input[type=checkbox]')).not_to_be_checked()
                 expect(archived.locator('.learning-task-label span')).to_have_css('text-decoration-line','none')
                 expect(page.locator('[data-task-tone="complete"] input[type=checkbox]')).to_be_checked()
-                archived.get_by_label('할 일 메뉴').click()
                 archived.get_by_role('button',name='Reopen').click()
                 expect(page.locator('[data-task-tone="expired"]')).to_have_count(0)
                 expect(page.locator('#learningTaskCount')).to_have_text('1 / 4 Completed')
 
-                page.locator('#learningTaskOptions>summary').click()
                 page.locator('#learningTaskDeadlineControl>summary').click()
                 expect(page.locator('#learningTaskDeadline')).to_be_visible()
                 page.locator('#learningTaskDeadline').fill('2026-12-22')
                 page.locator('#learningTaskDeadlineControl>summary').click()
-                page.locator('#learningTaskOptions>summary').click()
                 row=page.locator('[data-task-tone="urgent"]')
-                row.get_by_label('할 일 메뉴').click()
                 row.get_by_role('button',name='마감일 변경').click()
                 expect(page.locator('#learningTaskDeadlineDialog')).to_be_visible()
                 expect(page.locator('#learningTaskDeadlineEdit')).to_have_value('2026-12-17')
                 page.locator('#learningTaskDeadlineEdit').fill('2026-12-20')
                 page.locator('#learningTaskDeadlineDialog').get_by_role('button',name='저장').click()
                 expect(row.locator('.learning-task-deadline')).to_have_text('2026-12-20')
-                row.get_by_label('할 일 메뉴').click()
                 row.get_by_role('button',name='마감일 변경').click()
                 page.get_by_role('button',name='마감일 없음').click()
                 expect(row.locator('.learning-task-deadline')).to_have_count(0)
@@ -618,7 +638,7 @@ class BrowserDiary(unittest.TestCase):
           {id:'pdf-fixture',name:'Reading.pdf',filename:'Reading.pdf',created:100,accessed:300,expires:null,size:100,position_page:1,position_offset:pdfPages[1].text.indexOf('Second'),favorite:false},
           {id:'doc-fixture',name:'Favorite.docx',filename:'Favorite.docx',created:110,accessed:200,expires:null,size:100,position_page:0,position_offset:0,favorite:true}
         ];
-        const positionCalls=[];
+        const positionCalls=[],exportCalls=[];
         function pdfLayout(n){
           const canvas=document.createElement('canvas');canvas.width=600;canvas.height=800;
           const ctx=canvas.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,600,800);ctx.fillStyle='black';ctx.font='20px Arial';
@@ -650,6 +670,7 @@ class BrowserDiary(unittest.TestCase):
             const row=savedDocs.find(r=>r.id===data.id);
             return {...row,data:btoa('synthetic'),pages:row.id==='pdf-fixture'?pdfPages:[{page:1,text:'Alpha Beta Gamma.',source:'text'}],annotations:[]};
           }
+          if(path==='reader/library/pdf-fixture/export'){exportCalls.push(path);return {data:btoa('%PDF-synthetic'),filename:'Reading-annotated.pdf'}};
           if(path==='reader/library'&&data?.action==='position'){
             positionCalls.push({...data});const row=savedDocs.find(r=>r.id===data.id);
             if(row){row.position_page=data.page;row.position_offset=data.offset}
@@ -719,7 +740,7 @@ class BrowserDiary(unittest.TestCase):
                     expect(page.locator('#teacherReaderPage')).to_have_class(re.compile('reader-empty'))
                     if width<=760:
                         hero=page.locator('.reader-hero')
-                        expect(page.locator('.reader-mobile-menu')).to_be_visible()
+                        expect(page.locator('.reader-mobile-menu')).to_have_count(0)
                         expect(page.locator('.reader-sidebar')).to_be_hidden()
                         expect(page.locator('.reader-paper-tools')).to_be_hidden()
                         expect(page.locator('#readerProgress')).to_be_hidden()
@@ -733,6 +754,30 @@ class BrowserDiary(unittest.TestCase):
                     page.locator('#readerText').fill(passage)
                     page.locator('#readerLoadText').click()
                     expect(toggle).to_be_enabled()
+                    # Stopped transport navigates without triggering speech.
+                    length=page.evaluate('heard.length')
+                    start=page.locator('#readerProgress').input_value()
+                    page.get_by_role('button',name='10초 앞으로').click()
+                    self.assertGreater(int(page.locator('#readerProgress').input_value()),int(start))
+                    page.get_by_role('button',name='10초 뒤로').click()
+                    self.assertEqual(page.locator('#readerProgress').input_value(),start)
+                    self.assertEqual(page.evaluate('heard.length'),length)
+                    # Keep the single sidebar control beside the sidebar, never in playback settings.
+                    sidebar=page.locator('#readerPageSidebar')
+                    panel_toggle=page.locator('.reader-page-toggle')
+                    expect(panel_toggle).to_have_attribute('aria-controls','readerPageSidebar')
+                    self.assertTrue(panel_toggle.evaluate("e=>e.previousElementSibling.id==='readerPageSidebar'"))
+                    if not sidebar.is_visible():
+                        panel_toggle.click()
+                    expect(sidebar).to_be_visible()
+                    self.assertAlmostEqual(sidebar.bounding_box()['x']+sidebar.bounding_box()['width'],panel_toggle.bounding_box()['x'],delta=12)
+                    panel_toggle.click()
+                    expect(sidebar).to_be_hidden()
+                    expect(panel_toggle).to_be_visible()
+                    panel_toggle.click()
+                    expect(sidebar).to_be_visible()
+                    if width<=760:
+                        panel_toggle.click()
                     document_tools=page.locator('.reader-mobile-tools')
                     if width<=760:
                         expect(document_tools).to_be_visible()
@@ -784,6 +829,8 @@ class BrowserDiary(unittest.TestCase):
 
                     self.assertGreater(page.locator('#readerPaper').bounding_box()['height'],180)
                     expect(page.get_by_role('button',name='집중 모드 종료',exact=True)).to_be_visible()
+                    expect(page.locator('body > header')).to_be_hidden()
+                    expect(page.locator('#teacherReaderPage .reader-focus-brand')).to_have_count(0)
                     document_tools.locator('summary').first.click()
                     expect(toggle).to_be_visible()
                     page.get_by_role('button',name='집중 모드 종료',exact=True).click()
@@ -879,6 +926,9 @@ class BrowserDiary(unittest.TestCase):
                     expect(settings.locator('#readerVolume')).to_be_hidden()
                     settings.locator('summary[data-study-icon="gauge"]').click()
                     expect(settings.locator('#readerSpeed')).to_be_visible()
+                    self.assertTrue(restore.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
+                    float_toggle.scroll_into_view_if_needed()
+                    self.assertTrue(float_toggle.evaluate('e=>{const r=e.getBoundingClientRect();return e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}'))
                     float_toggle.click()
                     mini=page.locator('.study-mini-dock')
                     expect(mini).to_be_visible()
@@ -991,7 +1041,7 @@ class BrowserDiary(unittest.TestCase):
                     expect(page.locator('#readerSelectionHighlight')).to_have_count(0)
                     expect(page.locator('#readerSelectionNote')).to_have_count(0)
                     self.assertEqual(page.locator('#readerPdfToggle').get_attribute('data-study-icon'),'document')
-                    self.assertEqual(page.locator('#readerSavedAnnotations').get_attribute('data-study-icon'),'annotations')
+                    self.assertEqual(page.locator('#readerSavedAnnotations').get_attribute('data-study-icon'),'notes-highlights')
                     self.assertEqual(page.locator('#readerShadowToggle').get_attribute('data-study-icon'),'shadowing')
                     count=page.evaluate('heard.length')
                     original.click()
@@ -1064,11 +1114,26 @@ class BrowserDiary(unittest.TestCase):
                     page.get_by_role('button',name='닫기',exact=True).click()
                     expect(page.locator('#readerAnnotations')).to_be_hidden()
                     set_tools(True)
-                    page.locator('#readerSavedAnnotations').click()
+                    annotation_button=page.locator('#readerSavedAnnotations')
+                    closed_color=annotation_button.evaluate('el=>getComputedStyle(el).backgroundColor')
+                    annotation_button.click()
                     expect(page.locator('#readerAnnotations')).to_be_visible()
+                    expect(page.locator('#readerPaper')).to_be_hidden()
+                    expect(page.locator('#readerPdfPane')).to_be_hidden()
+                    self.assertEqual(page.locator('#readerAnnotations').evaluate('e=>getComputedStyle(e).overflowY'),'visible')
+                    expect(annotation_button).to_have_attribute('aria-expanded','true')
+                    page.wait_for_function("color=>getComputedStyle(document.getElementById('readerSavedAnnotations')).backgroundColor!==color",arg=closed_color,timeout=1000)
+                    self.assertNotEqual(annotation_button.evaluate('el=>getComputedStyle(el).backgroundColor'),closed_color)
                     expect(page.locator('#readerAnnotationList')).to_contain_text('Private note')
+                    expect(page.locator('#readerSavedAnnotations')).to_have_attribute('aria-expanded','true')
+                    expect(page.locator('#readerSavedAnnotations')).to_have_attribute('title','Notes & Highlights')
+                    entry=page.locator('.reader-annotation-row').first
+                    expect(entry.get_by_role('button',name='삭제',exact=True)).to_be_visible()
+                    self.assertTrue(entry.evaluate("e=>{const content=e.querySelector('.reader-annotation-content').getBoundingClientRect(),actions=e.querySelector('.reader-annotation-actions').getBoundingClientRect();return actions.left>=content.right-1&&Math.abs(actions.top-content.top)<=2}"))
                     page.locator('#readerSavedAnnotations').click()
                     expect(page.locator('#readerAnnotations')).to_be_hidden()
+                    expect(page.locator('#readerSavedAnnotations')).to_have_attribute('aria-expanded','false')
+                    expect(page.locator('#readerPdfPane')).to_be_visible()
                     set_tools(False)
                     # PDF original: real image geometry and a stale selection must
                     # not require an extra click, nor lose the intended offset.
@@ -1082,8 +1147,13 @@ class BrowserDiary(unittest.TestCase):
                     set_tools(True)
                     overlay=page.locator('#readerPdfImages [data-page="1"] .reader-pdf-overlay')
                     expect(overlay.locator('.reader-area-skip')).to_have_count(0)
-                    area_settings=page.locator('.reader-area-tools > summary')
-                    area_settings.click()
+                    area_settings=page.locator('.reader-area-tools')
+                    expect(area_settings).to_be_visible()
+                    expect(area_settings.locator('summary')).to_have_count(0)
+                    expect(document_tools.locator('details.study-advanced-tools')).to_have_count(0)
+                    expect(document_tools.locator('.reader-text-layout-fields')).to_be_hidden()
+                    expect(area_settings.locator('select')).to_be_visible()
+                    self.assertTrue(area_settings.evaluate('el=>el.scrollWidth<=el.clientWidth+1'))
                     preview_button=page.get_by_role('button',name='제외 영역 보기',exact=True)
                     preview_button.click()
                     expect(preview_button).to_have_attribute('aria-pressed','true')
@@ -1091,7 +1161,6 @@ class BrowserDiary(unittest.TestCase):
                     preview_button.click()
                     expect(preview_button).to_have_attribute('aria-pressed','false')
                     expect(overlay.locator('.reader-area-skip')).to_have_count(0)
-                    area_settings.click()
                     page.get_by_role('button',name='Sticky Note').click()
                     overlay.click(position={'x':20,'y':20},force=True)
                     page.get_by_role('textbox',name='Sticky Note 내용').fill('Page memo')
@@ -1135,7 +1204,10 @@ class BrowserDiary(unittest.TestCase):
                     self.assertEqual(page.evaluate('heard.length'),before_count+1)
                     self.assertEqual(page.evaluate('heard.at(-1)'),'Beta Gamma.')
                     alpha=page.locator('#readerPdfImages [data-page="1"] .reader-pdf-word').filter(has_text='Alpha')
+                    alpha.scroll_into_view_if_needed()
+                    beta.scroll_into_view_if_needed()
                     a,b=alpha.bounding_box(),beta.bounding_box()
+                    self.assertTrue(alpha.evaluate("e=>{const r=e.getBoundingClientRect();return document.elementFromPoint(r.x+2,r.y+r.height/2)===e}"))
                     page.mouse.move(a['x']+2,a['y']+a['height']/2)
                     page.mouse.down()
                     page.mouse.move(b['x']+b['width']-1,b['y']+b['height']/2,steps=8)
@@ -1309,6 +1381,20 @@ class BrowserDiary(unittest.TestCase):
                     expect(page.locator('#readerPdfImages .speech-original-active')).to_have_text('Second')
                     expect(page.locator('#readerStatus')).to_have_text('')
                     self.assertEqual(page.evaluate('heard.length'),before_count)
+                    # Save keeps the existing private Library item; only Download exports a file.
+                    save=page.locator('#teacherReaderPage button[data-study-icon="save"]')
+                    download=page.locator('#teacherReaderPage button[data-study-icon="download"]')
+                    expect(save).to_have_count(1)
+                    expect(download).to_have_count(1)
+                    expect(save).to_be_enabled()
+                    save.evaluate('el=>el.click()')
+                    expect(page.locator('#readerStatus')).to_have_text('Library에 저장되었습니다.')
+                    self.assertEqual(page.evaluate('exportCalls.length'),0)
+                    page.evaluate("()=>{window.downloads=[];window.originalLinkClick=HTMLAnchorElement.prototype.click;HTMLAnchorElement.prototype.click=function(){downloads.push(this.download)}}")
+                    download.evaluate('el=>el.click()')
+                    page.wait_for_function("downloads.includes('Reading-annotated.pdf')")
+                    self.assertEqual(page.evaluate('exportCalls.length'),1)
+                    page.evaluate('()=>{HTMLAnchorElement.prototype.click=window.originalLinkClick}')
                     page.locator('#readerTransport [data-speech-action=play]').click()
                     self.assertEqual(page.evaluate('heard.at(-1)'),'Second item.')
                     # Time advances without stopping; periodic checkpoints save
@@ -2419,6 +2505,9 @@ class BrowserDiary(unittest.TestCase):
                 page.locator('.journal-format summary').click()
                 expect(page.locator('.diary-rich-toolbar')).to_be_visible()
                 modes=page.locator('.journal-lesson .journal-switch')
+                expect(modes).to_be_hidden()
+                page.locator('.journal-lesson summary').click()
+                expect(modes).to_be_visible()
                 expect(page.locator('.diary-shadowing-section')).to_be_hidden()
                 modes.get_by_text('Shadowing').click()
                 expect(page.locator('.diary-shadowing-section .diary-saved-recordings')).to_be_visible()
@@ -2653,6 +2742,7 @@ class BrowserDiary(unittest.TestCase):
                 page.get_by_text('일기 모음',exact=True).click()
                 page.get_by_text('2026-12-15 - A happy moment',exact=True).click()
                 expect(editor).to_have_text('I has another book. ')
+                page.locator('.journal-lesson summary').click()
                 page.get_by_role('button',name='비교',exact=True).click()
                 expect(page.locator('.journal-diff del').first).to_have_text('has')
                 expect(page.locator('.journal-diff ins').first).to_have_text('have')
