@@ -249,32 +249,35 @@ function refreshStudyDock(){
 function queueStudyDockRefresh(){if(!studyDockQueued){studyDockQueued=true;requestAnimationFrame(refreshStudyDock)}}
 // Keep popover tools beside the disclosure which opened them, clamped to
 // the actual containing toolbar instead of the opposite end of the page.
-function anchorStudyDisclosure(details,panel){
+function anchorStudyDisclosure(details,panel,{viewport=false}={}){
  let queued=false;
  function place(){
   queued=false;
   if(!details.open||!details.isConnected||!panel.offsetParent)return;
   const trigger=details.querySelector(':scope > summary').getBoundingClientRect();
   const host=panel.offsetParent,box=host.getBoundingClientRect();
-  // Measure at the full host width before clamping. A newly expanded range
-  // field can widen the panel; never leave it beyond the toolbar's right edge.
-  panel.style.setProperty('--study-panel-left','0px');
+  const originX=box.left+host.clientLeft,originY=box.top+host.clientTop;
+  const gutter=8,viewportWidth=document.documentElement.clientWidth;
+  // Reader playback settings may overhang the dock, but never the viewport.
+  // Document tools retain their existing toolbar-contained positioning.
+  if(viewport)panel.style.setProperty('--study-panel-max-width',Math.max(0,viewportWidth-2*gutter)+'px');
+  else panel.style.setProperty('--study-panel-left','0px');
   const width=panel.getBoundingClientRect().width;
-  const left=Math.max(0,Math.min(trigger.left-box.left-host.clientLeft,host.clientWidth-width));
-  const top=trigger.bottom-box.top-host.clientTop+3;
+  const left=viewport?Math.max(gutter,Math.min(trigger.left,viewportWidth-gutter-width))-originX:Math.max(0,Math.min(trigger.left-originX,host.clientWidth-width));
+  const top=trigger.bottom-originY+3;
   panel.style.setProperty('--study-panel-left',left+'px');
   panel.style.setProperty('--study-panel-top',top+'px');
  }
  function schedule(){if(details.open&&!queued){queued=true;requestAnimationFrame(place)}}
  details.addEventListener('toggle',place,true);
- if(typeof ResizeObserver==='function'){const observer=new ResizeObserver(schedule);observer.observe(panel);}
+ if(typeof ResizeObserver==='function'){const observer=new ResizeObserver(schedule);observer.observe(panel);observer.observe(details.querySelector(':scope > summary'));}
  window.addEventListener('resize',schedule,{passive:true});
 }
 function studyDockSettings(dock,host=dock.querySelector('.reader-dock-row,.reader-toolbar')||dock){
  let settings=dock.querySelector('.reader-dock-settings');
  if(!settings){
   settings=make('details','reader-dock-settings');settings.append(studyIcon(make('summary','','재생 설정'),'chevron-down','재생 설정'));
-  if(dock.classList.contains('document-reader-dock')){const panel=make('div','reader-settings-panel');settings.append(panel);anchorStudyDisclosure(settings,panel)}
+  if(dock.classList.contains('document-reader-dock')){const panel=make('div','reader-settings-panel');settings.append(panel);anchorStudyDisclosure(settings,panel,{viewport:true})}
   host.append(settings);
  }
  return settings;

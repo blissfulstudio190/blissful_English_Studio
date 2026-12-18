@@ -1361,7 +1361,7 @@ button.insight-search-row{display:grid;text-align:left;justify-content:start;wid
  }
  #teacherReaderPage .reader-dock-settings[open]>.reader-settings-panel{
   display:flex;flex-wrap:wrap;position:absolute;z-index:30;left:var(--study-panel-left,0px);right:auto;top:var(--study-panel-top,calc(100% + 3px));
-  width:min(500px,100%);max-width:min(calc(100% - var(--study-panel-left,0px)),500px);max-height:min(48dvh,280px);overflow:auto;overscroll-behavior:contain
+  width:min(500px,var(--study-panel-max-width,calc(100vw - 16px)));max-width:var(--study-panel-max-width,calc(100vw - 16px));max-height:min(48dvh,280px);overflow:auto;overscroll-behavior:contain
  }
  #teacherReaderPage .reader-settings-panel .reader-settings-preferences{display:flex;flex:1 1 100%;min-width:0;flex-wrap:wrap;align-items:center;gap:4px}
  #teacherReaderPage .reader-settings-panel .reader-setting-field{flex:0 0 auto;min-width:0;margin:0;padding:0;border:0;background:transparent}
@@ -1388,6 +1388,11 @@ button.insight-search-row{display:grid;text-align:left;justify-content:start;wid
  #teacherReaderPage .reader-sentence-navigation button[data-study-icon]{box-sizing:border-box;width:44px;min-width:44px;height:44px;min-height:44px;padding:4px;flex:0 0 44px;margin:0}
  #teacherReaderPage .document-reader-dock .reader-progress{align-items:center;min-width:0;gap:4px}
  #teacherReaderPage .document-reader-dock .reader-visible-status{grid-column:1/-1;flex:1 1 100%;margin:0;font-size:12px}
+ /* Library-first home: keep upload feedback visible without empty playback or paper. */
+ #teacherReaderPage.reader-empty:has(#readerLibrary[open]:not([hidden])) .reader-hero{display:flex;flex-wrap:wrap;justify-content:space-between}
+ #teacherReaderPage.reader-empty:has(#readerLibrary[open]:not([hidden])) :is(.reader-body,.document-reader-dock .reader-toolbar,.document-reader-dock .reader-progress){display:none}
+ #teacherReaderPage.reader-empty:has(#readerLibrary[open]:not([hidden])) :is(.reader-workspace,.document-reader-dock):not(:has(.reader-visible-status:not(:empty))){display:none}
+ #teacherReaderPage.reader-file-drop-active.reader-empty #readerLibrary{outline:2px dashed var(--studio-ui-accent,#9781c1);outline-offset:-3px}
  #teacherReaderPage .document-reader-dock.study-single-row{
   display:grid;grid-template-columns:max-content minmax(0,1fr);align-items:center;gap:4px
  }
@@ -1495,11 +1500,11 @@ button.insight-search-row{display:grid;text-align:left;justify-content:start;wid
  #teacherReaderPage .document-reader-dock.study-single-row .reader-progress input{min-width:20px;width:100%;flex:1 1 20px}
  /* At 320px the transport must not overflow or bury Stop in Settings.
     Keep 44px height; let the square controls narrow slightly if needed. */
- #teacherReaderPage .document-reader-dock.study-single-row:not(:has(.reader-dock-settings[open])){grid-template-columns:minmax(0,1fr) 26px;padding-inline:2px;gap:2px}
- #teacherReaderPage .document-reader-dock.study-single-row:not(:has(.reader-dock-settings[open])) .reader-toolbar,
- #teacherReaderPage .document-reader-dock.study-single-row:not(:has(.reader-dock-settings[open])) .reader-transport{gap:2px;min-width:0}
- #teacherReaderPage .document-reader-dock.study-single-row:not(:has(.reader-dock-settings[open])) .reader-transport{flex:1 1 0}
- #teacherReaderPage .document-reader-dock.study-single-row:not(:has(.reader-dock-settings[open])) .reader-transport button:not([hidden]){flex:1 1 44px;width:44px;max-width:44px;min-width:0;min-inline-size:0;inline-size:44px;padding-inline:2px!important}
+ #teacherReaderPage .document-reader-dock.study-single-row{grid-template-columns:minmax(0,1fr) 26px;padding-inline:2px;gap:2px}
+ #teacherReaderPage .document-reader-dock.study-single-row .reader-toolbar,
+ #teacherReaderPage .document-reader-dock.study-single-row .reader-transport{gap:2px;min-width:0}
+ #teacherReaderPage .document-reader-dock.study-single-row .reader-transport{flex:1 1 0}
+ #teacherReaderPage .document-reader-dock.study-single-row .reader-transport button:not([hidden]){flex:1 1 44px;width:44px;max-width:44px;min-width:0;min-inline-size:0;inline-size:44px;padding-inline:2px!important}
  .study-read-dock.study-single-row:not(.study-mini-dock):not(:has(.reader-dock-settings[open])){grid-template-columns:minmax(0,1fr) minmax(120px,1fr);padding-inline:2px;gap:2px}
  .study-read-dock.study-single-row:not(:has(.reader-dock-settings[open])) .reader-dock-row{gap:2px}
  .study-read-dock.study-single-row:not(:has(.reader-dock-settings[open])) .reader-dock-row .learning-actions{flex:1 1 0;gap:2px}
