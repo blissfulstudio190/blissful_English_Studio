@@ -669,20 +669,36 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
     e.preventDefault();gesture.marking=true;gesture.generation=editGeneration;gesture.color=highlightMode;markingGesture=true;gesture.last=gesture.target;gesture.nodes=[...surface.querySelectorAll(selector)];gesture.indices=new Map(gesture.nodes.map((node,index)=>[node,index]));gesture.frame=0;surface.setPointerCapture(e.pointerId);
     follow.detach();
     previewHighlightGesture(surface,[gesture.target]);
+   }else if(gesture&&surface===pdfImages&&gesture.target&&gesture.pointerType==='mouse'&&!gesture.shift&&!editingLocked()){
+    // PDF text is made of individually positioned transparent word boxes.
+    // Native browser drag selection can lose the range between those boxes.
+    // Capture the mouse gesture and map it to the same source-word model used
+    // by highlighting; keep playback running and retain a copyable range.
+    e.preventDefault();gesture.pdfDrag=true;surface.setPointerCapture(e.pointerId);
    }
   });
+  function updatePdfDrag(current){
+   const entries=highlightGestureRanges(current.nodes,current.indices,current.target,current.last);
+   if(!entries.length)return entries;
+   const range=document.createRange();range.setStartBefore(entries[0]);range.setEndAfter(entries.at(-1));
+   const selection=window.getSelection();selection?.removeAllRanges();selection?.addRange(range);
+   paintPdfSelection(entries);return entries;
+  }
   surface.addEventListener('pointermove',e=>{
    if(gesture?.id!==e.pointerId)return;
    if(Math.hypot(e.clientX-gesture.x,e.clientY-gesture.y)>7)gesture.moved=true;
-   if(!gesture.marking)return;
+   if(gesture.pdfDrag&&gesture.moved&&!gesture.nodes){
+    gesture.generation=editGeneration;gesture.last=gesture.target;gesture.nodes=[...surface.querySelectorAll(selector)];gesture.indices=new Map(gesture.nodes.map((node,index)=>[node,index]));gesture.frame=0;follow.detach();
+   }
+   if(!gesture.marking&&!(gesture.pdfDrag&&gesture.nodes))return;
    const target=document.elementFromPoint(e.clientX,e.clientY)?.closest(selector);
    if(target&&surface.contains(target)&&gesture.indices.has(target)&&target!==gesture.last){
     gesture.last=target;
-    if(!gesture.frame){const current=gesture;current.frame=requestAnimationFrame(()=>{current.frame=0;if(gesture!==current||current.generation!==editGeneration)return;previewHighlightGesture(surface,highlightGestureRanges(current.nodes,current.indices,current.target,current.last))})}
+    if(!gesture.frame){const current=gesture;current.frame=requestAnimationFrame(()=>{current.frame=0;if(gesture!==current||current.generation!==editGeneration)return;if(current.pdfDrag)updatePdfDrag(current);else previewHighlightGesture(surface,highlightGestureRanges(current.nodes,current.indices,current.target,current.last))})}
    }
   });
   function endMarking(){markingGesture=false;follow.check()}
-  surface.addEventListener('pointercancel',()=>{if(gesture?.marking){cancelAnimationFrame(gesture.frame);endMarking();window.getSelection()?.removeAllRanges();clearPdfSelection()}gesture=null});
+  surface.addEventListener('pointercancel',()=>{if(gesture?.marking||gesture?.pdfDrag){cancelAnimationFrame(gesture.frame||0);if(gesture.marking)endMarking();window.getSelection()?.removeAllRanges();clearPdfSelection()}gesture=null});
   surface.addEventListener('pointerup',e=>{
    const start=gesture;if(!start||start.id!==e.pointerId)return;gesture=null;
    if(start.marking){
@@ -698,7 +714,16 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
    }
    if(!visible())return;
    if(editingLocked())return;
-   const target=e.target.closest(selector);
+   if(start.pdfDrag&&start.moved&&start.nodes){
+    cancelAnimationFrame(start.frame||0);
+    if(start.generation===editGeneration){
+     const final=document.elementFromPoint(e.clientX,e.clientY)?.closest(selector);
+     if(final&&start.indices.has(final))start.last=final;
+     const entries=updatePdfDrag(start);if(entries.length)selectRange(entries);
+    }
+    return;
+   }
+   const target=start.pdfDrag?document.elementFromPoint(e.clientX,e.clientY)?.closest(selector):e.target.closest(selector);
    if(target&&target===start.target&&!start.moved&&!start.shift&&!e.shiftKey&&Math.hypot(e.clientX-start.x,e.clientY-start.y)<=7){
     if(start.pointerType!=='mouse'&&Date.now()-start.time>=450){lookup(target.textContent);return}
     window.getSelection()?.removeAllRanges();playWord(target);
@@ -1275,8 +1300,8 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
   if(playFrom){clearPdfSelection();if(resume)void begin(null,true)}
   else paintPdfSelection(entries);
  }
- bindWordGesture(pdfImages,'[data-original-offset]',target=>originalRange([target],true),()=>{
-  const entries=pdfSelectionEntries();if(entries.length)originalRange(entries);
+ bindWordGesture(pdfImages,'[data-original-offset]',target=>originalRange([target],true),(selectedEntries)=>{
+  const entries=selectedEntries||pdfSelectionEntries();if(entries.length)originalRange(entries);
  });
  pdfToggle.onclick=()=>{closeNotePopover();pdfVisible=!pdfVisible;paintPdf();resumeOriginalRequests()};
  function paintAnnotations(repaint=true){
