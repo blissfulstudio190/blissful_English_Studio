@@ -11,6 +11,37 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ResponsiveStudyLayout(unittest.TestCase):
+    def test_teacher_workspace_navigation_uses_brand_fonts(self):
+        shell = (ROOT / 'static/index.html').read_text()
+        styles = ''.join((ROOT / path).read_text() for path in re.findall(
+            r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', shell))
+        menu = ('<body class="teacher-workspace teacher-compact-workspace">'
+                '<aside id="teacherWorkspaceSideNav" class="teacher-workspace-nav">'
+                '<details class="teacher-workspace-nav-details" open><summary>Teacher Workspace</summary>'
+                '<nav class="teacher-workspace-nav-items">'
+                '<button class="secondary" aria-current="page">수강생</button>'
+                '<button class="secondary">Lesson Notes</button>'
+                '<button class="secondary">Lesson Materials</button>'
+                '</nav></details></aside><main id="studioMain" class="wrap">'
+                '<button id="outsideNav" class="secondary">Other action</button></main></body>')
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
+            try:
+                page = browser.new_page()
+                for width in (1440, 390):
+                    page.set_viewport_size({'width': width, 'height': 900})
+                    page.set_content(styles + menu)
+                    for item in page.locator('#teacherWorkspaceSideNav :is(summary,button)').all():
+                        fonts = item.evaluate('e=>getComputedStyle(e).fontFamily')
+                        self.assertIn('Studio Georgia Latin', fonts)
+                        self.assertIn('Gowun Dodum', fonts)
+                    outside = page.locator('#outsideNav').evaluate('e=>getComputedStyle(e).fontFamily')
+                    self.assertNotIn('Studio Georgia Latin', outside)
+                    selected = page.locator('#teacherWorkspaceSideNav [aria-current=page]')
+                    self.assertEqual(selected.evaluate('e=>getComputedStyle(e).backgroundColor'), 'rgb(233, 224, 242)')
+            finally:
+                browser.close()
+
     def test_centered_sections_dashboard_cards_and_notification_menu(self):
         shell = (ROOT / 'static/index.html').read_text()
         styles = ''.join((ROOT / path).read_text() for path in re.findall(
