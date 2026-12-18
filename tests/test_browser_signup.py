@@ -655,6 +655,11 @@ class BrowserSignup(unittest.TestCase):
                 }""")
                 for width,height in ((320,740),(390,844),(844,360),(1920,900)):
                     page.set_viewport_size({'width':width,'height':height})
+                    panel=page.locator('#profileDirectPanel').bounding_box()
+                    self.assertLessEqual(panel['width'],790)
+                    self.assertAlmostEqual(panel['x']+panel['width']/2,width/2,delta=1)
+                    if width>=1366:
+                        self.assertAlmostEqual(panel['width'],790,delta=1)
                     form=page.locator('#profileDirectForm').bounding_box()
                     field=page.locator('#profileDirectForm textarea').bounding_box()
                     send=page.locator('#profileDirectForm button').bounding_box()
