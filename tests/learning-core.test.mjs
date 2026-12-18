@@ -1230,3 +1230,18 @@ test('saved inline reading offset starts shared playback at the original source 
  change(voice,'azure:jenny');await flush();assert.equal(requests[1].text,'Gamma.');
  player.stop();assert.equal(requests[1].signal.aborted,true);
 });
+
+
+test('Azure boundary delegates only the remaining backward seconds and original clip offset',async()=>{
+ const boundary=[];const f=playbackFixture({onBackwardBoundary:(seconds,offset)=>{boundary.push([seconds,offset]);return true}});
+ await f.player.start('Alpha Beta Gamma.',null,{offset:6});f.resolve(f.requests[0]);await f.flush();
+ f.clips[0].currentTime=12;f.player.skip(-10);assert.equal(f.clips[0].currentTime,2);assert.equal(boundary.length,0);
+ f.player.skip(-10);assert.deepEqual(boundary,[[-8,6]]);
+ f.player.pause();f.clips[0].currentTime=4;f.player.skip(-10);assert.deepEqual(boundary.at(-1),[-6,6]);assert.equal(f.player.state,'paused');f.player.stop();
+ const ordinary=playbackFixture();await ordinary.player.start('Alpha Beta Gamma.');ordinary.resolve(ordinary.requests[0]);await ordinary.flush();ordinary.clips[0].currentTime=3;ordinary.player.skip(-10);assert.equal(ordinary.clips[0].currentTime,0);ordinary.player.stop();
+});
+
+test('device backward boundary can delegate before the first utterance while paused',()=>{
+ const boundary=[],queued=[];const player=engine.createPracticeSpeech({synth:{cancel(){},speak(u){queued.push(u)}},createUtterance:text=>({text}),configure:u=>{u.rate=1},onState(){},onError(){},onBackwardBoundary:seconds=>{boundary.push(seconds);return true}});
+ player.start('Saved position.');player.pause();player.skip(-10);assert.deepEqual(boundary,[-10]);assert.equal(player.state,'paused');assert.equal(queued.length,1);player.stop();
+});

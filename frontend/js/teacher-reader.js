@@ -29,7 +29,8 @@
  $r('studentReaderOpen').onclick=()=>{if(member())view('teacherReaderPage')};$r('studentReaderBack').onclick=()=>{if(member())view('myLessons')};
  const report=t=>{status.textContent=t};
  const workspace=root.querySelector('.reader-workspace'),toolbar=root.querySelector('.reader-toolbar'),sidebar=root.querySelector('.reader-sidebar'),body=root.querySelector('.reader-body');
- const controls=make('div','reader-inline-controls reader-control-dock document-reader-dock');controls.dataset.studyTitle=root.querySelector('.reader-page-title')?.textContent.trim()||'Reader';toolbar.before(controls);controls.append(toolbar,root.querySelector('.reader-progress'),status);
+ const hero=root.querySelector('.reader-hero'),documentActions=hero.querySelector('.reader-document-actions'),dockAnchor=document.createComment('reader playback dock');
+ const controls=make('div','reader-inline-controls reader-control-dock document-reader-dock');controls.dataset.studyTitle=root.querySelector('.reader-page-title')?.textContent.trim()||'Reader';toolbar.before(dockAnchor,controls);controls.append(toolbar,root.querySelector('.reader-progress'),status);
  const playerDisclosure=studyDockSettings(controls,toolbar),playerSettings=studySettingsHost(playerDisclosure);
  studyIcon(playerDisclosure.querySelector('summary'),'settings','재생 설정');
  const fontSize=$r('readerFont');fontSize.setAttribute('aria-label','글자 크기');
@@ -205,6 +206,12 @@
   else if(!landscape&&docBar.parentElement===controls)docBarAnchor.after(docBar);
   controls.classList.toggle('reader-landscape-toolbar',landscape);
  }
+ function syncReaderHeader(mode=studyLayoutMode(root)){
+  const wide=mode==='normal'&&!shallowStudyMedia.matches&&root.clientWidth>=1100;
+  if(root.classList.contains('reader-wide-header')===wide)return;
+  if(wide)documentActions.before(controls);else dockAnchor.after(controls);
+  root.classList.toggle('reader-wide-header',wide);
+ }
  function syncCompactReader(){
   const mode=studyLayoutMode(root);
   syncReaderSidebar(mode);
@@ -214,8 +221,9 @@
   else if(!documentId&&selectionActions.parentElement!==docBar)docBar.append(selectionActions);
   quickToolbar?.refresh();
   syncStudyDisclosureMode(documentTools,mode);
-  syncReaderLandscapeBar();
+  syncReaderLandscapeBar();syncReaderHeader(mode);
  }
+ if(typeof ResizeObserver==='function')new ResizeObserver(()=>syncReaderHeader()).observe(root);
  compactStudyMedia.addEventListener('change',syncCompactReader);shallowStudyMedia.addEventListener('change',syncCompactReader);
  document.addEventListener('fullscreenchange',syncCompactReader);
  syncCompactReader();
@@ -416,12 +424,12 @@
   return resume&&!reused&&abRange?.end!==null;
  }
 function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='idle'&&!playbackEditingLocked()&&!!page()?.text.trim()}
- function seekIdleReader(seconds){
-  if(!canIdleReaderSeek())return;
+ function readerSeekTarget(seconds,index=pageIndex,start=position){
+  if(!seconds||!pages[index])return null;
   // When no audio clock exists, use the same 155 wpm estimate as the Reader's
   // remaining-time display, scaled by the selected speed. Never start speech.
-  const direction=Math.sign(seconds);let remaining=Math.max(1,Math.round(Math.abs(seconds)*155/60*Math.max(.1,Number(speed.value)||1))),index=pageIndex;
-  let plan=speechPlan(page()),tokens=[...plan.text.matchAll(/\S+/g)].map(m=>m.index),at=plan.spokenAt(position);
+  const direction=Math.sign(seconds);let remaining=Math.max(1,Math.round(Math.abs(seconds)*155/60*Math.max(.1,Number(speed.value)||1)));
+  let plan=speechPlan(pages[index]),tokens=[...plan.text.matchAll(/\S+/g)].map(m=>m.index),at=plan.spokenAt(start);
   let word=tokens.findIndex(offset=>offset>=at);if(word<0)word=tokens.length;
   if(direction>0){
    while(word+remaining>=tokens.length&&index+1<pages.length){remaining-=Math.max(0,tokens.length-word);index++;plan=speechPlan(pages[index]);tokens=[...plan.text.matchAll(/\S+/g)].map(m=>m.index);word=0}
@@ -429,12 +437,30 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
    while(word-remaining<0&&index>0){remaining-=word+1;index--;plan=speechPlan(pages[index]);tokens=[...plan.text.matchAll(/\S+/g)].map(m=>m.index);word=Math.max(0,tokens.length-1)}
   }
   const destination=Math.max(0,word+direction*remaining),offset=plan.sourceAt(tokens[destination]??plan.text.length);
+  return {index,offset};
+ }
+ function applyReaderSeek({index,offset}){
   // Transport skips are intentional navigation, not accidental document
   // jumps. Keep the previous-position action for explicit source jumps.
   if(index===pageIndex&&offset===position)return;
   if(index!==pageIndex)go(index,false,false);
   setPosition(offset,true);if(!pdfPane.hidden)centerReadingWord(activeOriginal||pdfActive,pdfPane);
   void savePosition();
+ }
+ function seekIdleReader(seconds){if(canIdleReaderSeek()){const target=readerSeekTarget(seconds);if(target)applyReaderSeek(target)}}
+ // A resumed clip starts at the saved word, not the beginning of the document.
+ // When its audio clock runs out, map the remaining seek into source coordinates.
+ function seekBeforeAudio(seconds,clipOffset=0){
+  if(!visible()||seconds>=0||!activeSpeechPlan||repeatSpan||repeatEnabled||abRange?.end!=null)return false;
+  const bridge=pageBridge,second=bridge&&clipOffset>=bridge.boundary;
+  const index=bridge?(second?bridge.nextIndex:bridge.firstIndex):pageIndex;
+  const plan=bridge?(second?bridge.nextPlan:bridge.firstPlan):activeSpeechPlan;
+  const start=plan.sourceAt((bridge?(second?-bridge.boundary:bridge.firstBase):base)+clipOffset);
+  const target=readerSeekTarget(seconds,index,start);
+  if(!target||target.index===index&&target.offset===start)return false;
+  const resume=speechPlaybackRunning(playingState);
+  stop();applyReaderSeek(target);if(resume)void begin(null,true);
+  return true;
  }
   let skipControls=null;const play=speechControlIcon('play','재생',()=>{if(pending&&playingState==='idle'){stop();report('');return}if(speechPlaybackRunning(playingState)){player?.pause();if(pending&&playingState==='paused'){epoch++;pending=false;paintButtons()}void savePosition();return}void begin()}),stopButton=speechControlIcon('stop','정지',()=>{stop();void savePosition();report('재생을 정지했습니다.')}),previous=button('←','secondary',()=>jumpToPage(pageIndex-1)),next=button('→','secondary',()=>jumpToPage(pageIndex+1));play.classList.add('reader-play');previous.title='이전 페이지';next.title='다음 페이지';previous.setAttribute('aria-label',previous.title);next.setAttribute('aria-label',next.title);studyIcon(previous,'left','이전 페이지');studyIcon(next,'right','다음 페이지');for(const b of [previous,next])b.dataset.studySecondary='';$r('readerTransport').append(previous,play,stopButton,next);skipControls=speechSkipControls($r('readerTransport'),()=>player,{idleSeek:seekIdleReader,canIdleSeek:canIdleReaderSeek});skipControls.update();
  function onReaderWord(pos){if(!visible())return;if(pos==null){clearActive();return;}bridgeWord(pos);selected?.classList.remove('reader-selected');selected=null;atPageStart=false;position=activeSpeechPlan?.sourceAt(base+pos)??base+pos;paintPosition();mark(position,true);paintOriginalMarks();checkpointPosition()}
@@ -444,7 +470,7 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
    position=b.nextPlan.sourceAt(b.end);atPageStart=false;paintPosition();paintOriginalMarks();void savePosition();
    return begin(continuation);
   }if((repeatEnabled||abRange?.end!=null)&&repeatSpan){if(sleepUntil&&Date.now()>=sleepUntil){sleepEnd();return}setPosition(activeSpeechPlan.sourceAt(repeatSpan.start),true);void savePosition();void begin();return}if(typeof gardenCredit==='function'&&base===0&&activeSpeechPlan?.text?.trim())void gardenCredit('listen',activeSpeechPlan.text,qaIdentity());atPageStart=false;position=page()?.text.length||0;paintPosition();if($r('readerAuto').checked&&pageIndex+1<pages.length){go(pageIndex+1,true,false);base=0;position=0;paintPosition();void savePosition();if(page()?.text.trim())return begin(continuation);else report('스캔 페이지입니다. OCR로 문자를 인식한 후 재생해 주세요.')}else{void savePosition();report('재생이 완료되었습니다.');}}
- function createReaderPlayer(){return createSelectableSpeech({synth:window.speechSynthesis||{cancel(){}},createUtterance:t=>new SpeechSynthesisUtterance(t),configure:u=>{const all=window.speechSynthesis?.getVoices()||[];u.voice=all.find(v=>v.voiceURI===voice.value)||null;u.lang=u.voice?.lang||'en-US';u.rate=Number(speed.value);u.volume=Number(volume.value)/100;},onState:paintState,onWord:onReaderWord,onComplete:onReaderComplete,allowVoiceSelection:true,allowDeviceFallback:false,nativeReader:true,nativeDeadline:()=>sleepUntil,onSleep:sleepEnd,prefetchAzure:true,nextPageText,onUsage:refreshUsage,wordMode:()=>false,onNoBoundary:()=>{if(visible())report('이 기기 음성은 단어별 하이라이트를 지원하지 않습니다.');},onError:()=>{if(visible())report('음성을 재생하지 못했습니다. 다른 음성을 선택해 주세요.');}},voice,speed,volume,status)}
+ function createReaderPlayer(){return createSelectableSpeech({synth:window.speechSynthesis||{cancel(){}},createUtterance:t=>new SpeechSynthesisUtterance(t),configure:u=>{const all=window.speechSynthesis?.getVoices()||[];u.voice=all.find(v=>v.voiceURI===voice.value)||null;u.lang=u.voice?.lang||'en-US';u.rate=Number(speed.value);u.volume=Number(volume.value)/100;},onState:paintState,onWord:onReaderWord,onComplete:onReaderComplete,onBackwardBoundary:seekBeforeAudio,allowVoiceSelection:true,allowDeviceFallback:false,nativeReader:true,nativeDeadline:()=>sleepUntil,onSleep:sleepEnd,prefetchAzure:true,nextPageText,onUsage:refreshUsage,wordMode:()=>false,onNoBoundary:()=>{if(visible())report('이 기기 음성은 단어별 하이라이트를 지원하지 않습니다.');},onError:()=>{if(visible())report('음성을 재생하지 못했습니다. 다른 음성을 선택해 주세요.');}},voice,speed,volume,status)}
  function initializeReader(){initialized=true;fillStudyVoices(voice,false,true);player=createReaderPlayer();registerInlineStudy(controls,{suspend(){undockReader(controls);stop();void savePosition()},dispose(){undockReader(controls);stop()}});window.speechSynthesis?.addEventListener('voiceschanged',()=>{if(visible())fillStudyVoices(voice,false,true)});renderPage();}
  function open(){if(!allowed())return;syncIdentity();startReaderTimers();offerStudyDock(controls);loadPreferences();if(restoreStudyPlaybackRate(speed))speed.dispatchEvent(new Event('change'));if(!initialized)initializeReader();else{fillStudyVoices(voice,false,true);paintButtons();resumeOriginalRequests();}refreshUsage();if(library.open)refreshLibrary();}
  function base64File(f){return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result).split(',')[1]);r.onerror=()=>reject(Error('파일을 읽을 수 없습니다.'));r.readAsDataURL(f)})}

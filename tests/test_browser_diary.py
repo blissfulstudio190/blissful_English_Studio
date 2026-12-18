@@ -727,7 +727,7 @@ class BrowserDiary(unittest.TestCase):
             stop(){state='idle';opts.onState(state);opts.onWord?.(null)},
             pause(){state='paused';opts.onState(state)},resume(){if(opts.nativeReader)readerResumes++;state='playing';opts.onState(state)},
             seekText(offset){if(opts.nativeReader&&offset===seekableOffset){opts.onWord?.(offset);return true}return false},
-            skip(){},seek(){},get state(){return state}
+            skip(seconds){if(seconds<0&&opts.nativeReader)opts.onBackwardBoundary?.(seconds,0)},seek(){},get state(){return state}
         }}
         Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{getUserMedia:async()=>{
           tracks++;let stopped=false;return {getTracks:()=>[{stop(){if(!stopped){stopped=true;tracks--}}}]}
@@ -781,6 +781,23 @@ class BrowserDiary(unittest.TestCase):
                     page.locator('#readerLoadText').click()
                     expect(toggle).to_be_enabled()
                     transport=page.locator('#readerTransport')
+                    # The very same dock becomes part of the wide header, then
+                    # returns to the workspace in narrow and focus layouts.
+                    page.evaluate("window.originalReaderDock=document.querySelector('.document-reader-dock')")
+                    page.set_viewport_size({'width':1440,'height':900})
+                    expect(page.locator('.reader-hero > .document-reader-dock')).to_have_count(1)
+                    self.assertTrue(page.locator('.reader-hero').evaluate('el=>el.scrollWidth<=el.clientWidth+2'))
+                    boxes=[page.locator(s).bounding_box() for s in ('.reader-page-title','#readerTransport .reader-play','#readerUploadOpen')]
+                    self.assertLessEqual(max(b['y']+b['height']/2 for b in boxes)-min(b['y']+b['height']/2 for b in boxes),5)
+                    self.assertGreaterEqual(page.locator('#readerProgress').bounding_box()['width'],100)
+                    page.get_by_role('button',name='집중 모드',exact=True).click()
+                    expect(page.locator('.reader-workspace > .document-reader-dock')).to_have_count(1)
+                    expect(page.locator('.reader-hero')).to_be_hidden()
+                    page.get_by_role('button',name='집중 모드 종료',exact=True).click()
+                    expect(page.locator('.reader-hero > .document-reader-dock')).to_have_count(1)
+                    page.set_viewport_size({'width':width,'height':820})
+                    expect(page.locator('.reader-workspace > .document-reader-dock')).to_have_count(1)
+                    self.assertTrue(page.evaluate("originalReaderDock===document.querySelector('.document-reader-dock')"))
                     for action in ('play','stop'):
                         control=transport.locator(f'[data-speech-action="{action}"]')
                         self.assertTrue(control.evaluate("""button=>{const b=button.getBoundingClientRect(),s=button.querySelector('svg').getBoundingClientRect();return Math.abs((b.left+b.right)-(s.left+s.right))<=2&&Math.abs((b.top+b.bottom)-(s.top+s.bottom))<=2}"""))
@@ -1530,6 +1547,23 @@ class BrowserDiary(unittest.TestCase):
                     expect(page.locator('#readerPdfImages .speech-original-active')).to_have_text('item.')
                     page.locator('#readerTransport [data-speech-action=play]').click()
                     self.assertEqual(page.evaluate('heard.at(-1)'),'item.')
+                    # The stored position is not the backward limit of playback.
+                    page.get_by_role('button',name='10초 뒤로').click()
+                    expect(page.locator('#readerPageText')).to_have_text('1 / 3')
+                    page.wait_for_function("heard.at(-1)==='Alpha Beta Gamma.'")
+                    expect(page.locator('#readerPdfImages .speech-original-active')).to_have_text('Alpha')
+                    before_count=page.evaluate('heard.length')
+                    page.get_by_role('button',name='10초 뒤로').click()
+                    self.assertEqual(page.evaluate('heard.length'),before_count)
+                    # A paused boundary seek also moves earlier, but never starts audio.
+                    pick_page(1)
+                    page.locator('#readerTransport [data-speech-action=play]').click()
+                    page.wait_for_function("heard.at(-1).startsWith('First sentence.')")
+                    page.locator('#readerTransport [data-speech-action=play]').click()
+                    before_count=page.evaluate('heard.length')
+                    page.get_by_role('button',name='10초 뒤로').click()
+                    expect(page.locator('#readerPageText')).to_have_text('1 / 3')
+                    self.assertEqual(page.evaluate('heard.length'),before_count)
                     # A delayed layout request must not block a new document or paint stale PDF words.
                     page.evaluate("window.teacherReader.clear();delayPdfLayout=true")
                     page.evaluate("window.teacherReader.importFile(new File(['fixture'],'Slow.pdf',{type:'application/pdf'}))")
