@@ -459,6 +459,148 @@ test('explicit status severity preserves genuine errors and ignores normal summa
   assert.equal(classify(element(undefined,'alert'),'Unknown problem'),true);
 });
 
+test('Reader captures the same visible anchor with a single geometry read and safely handles jumps', () => {
+  const runtime=readFileSync(new URL('../frontend/js/study-runtime.js',import.meta.url),'utf8');
+  const capture=vm.runInNewContext(runtime.slice(runtime.indexOf('function captureStudyAnchor'),runtime.indexOf('function restoreStudyAnchor'))+';captureStudyAnchor');
+  let scroll=1015,reads=0;
+  const pane={clientHeight:300,getBoundingClientRect:()=>({top:0,left:0,width:200,height:300})};
+  const items=Array.from({length:150},(_,i)=>({getBoundingClientRect(){reads++;return {top:i*100-scroll,bottom:(i+1)*100-scroll,left:0,width:200,height:100}}}));
+  const first=capture(pane,items);
+  assert.equal(first.node,items[10]); assert.equal(first.y,.15);
+  reads=0;scroll=1030;
+  const second=capture(pane,items,first);
+  assert.equal(second.node,first.node); assert.equal(second.y,.3); assert.equal(reads,1);
+  scroll=6005;
+  const jump=capture(pane,items,second);
+  assert.equal(jump.node,items[60]); assert.equal(jump.y,.05);
+  const replacement={getBoundingClientRect:items[60].getBoundingClientRect};
+  items[60]=replacement;
+  assert.equal(capture(pane,items,jump).node,replacement);
+});
+
+test('home calendar uses first-available response without making a second slot request', async () => {
+  const source=readFileSync(new URL('../frontend/js/home-calendar.js',import.meta.url),'utf8');
+  class FixedDate extends Date { constructor(...args){super(...(args.length?args:['2026-12-10T06:00:00Z']))} }
+  const element=()=>({children:[],attrs:{},classList:{contains:()=>true,remove(){}},append(...children){this.children.push(...children)},replaceChildren(...children){this.children=children},setAttribute(k,v){this.attrs[k]=v}});
+  const ids=Object.fromEntries(['homeCalendar','homeMonth','homePrev','homeNext','homeSlots','homeSlotHint','homeSlotTitle','studioSchedule','account'].map(id=>[id,element()]));
+  ids.studioSchedule.textContent='{}';
+  const window={},calls=[],selected=[],clicked=[];
+  vm.runInNewContext(source,{Date:FixedDate,window,document:{body:{dataset:{studioSessionRole:'student'}},getElementById:id=>ids[id],createElement:element,createDocumentFragment:element},console});
+  window.studioHomeCalendar.connect({
+    getSlots:async (day,first)=>{calls.push([day,first]);return {date:'2026-12-12',slots:['13:00']}},
+    onSelect:day=>selected.push(day),onMemberSlot:(day,time)=>clicked.push([day,time])
+  });
+  window.studioHomeCalendar.reset();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(calls,[['2026-12-10',true]]);
+  assert.deepEqual(selected,['2026-12-10','2026-12-12']);
+  assert.equal(ids.homeSlots.children.length,1);
+  ids.homeSlots.children[0].onclick();
+  assert.deepEqual(clicked,[['2026-12-12','13:00']]);
+  const days=ids.homeCalendar.children[0].children;
+  assert.equal(days.find(b=>b.textContent==='12').attrs['aria-pressed'],'true');
+  assert.match(days.find(b=>b.textContent==='12').attrs['aria-label'],/^12 · 2026-12-12/);
+});
+
+test('initial guest home calendar hands off its pending lookup without a duplicate request', async () => {
+  const source=readFileSync(new URL('../frontend/js/home-calendar.js',import.meta.url),'utf8');
+  class FixedDate extends Date { constructor(...args){super(...(args.length?args:['2026-12-10T06:00:00Z']))} }
+  const element=tag=>({tag,children:[],attrs:{},classList:{contains:()=>false,remove(){},add(){}},append(...children){this.children.push(...children)},replaceChildren(...children){this.children=children},setAttribute(k,v){this.attrs[k]=v}});
+  const ids=Object.fromEntries(['homeCalendar','homeMonth','homePrev','homeNext','homeSlots','homeSlotHint','homeSlotTitle','studioSchedule','account'].map(id=>[id,element(id)]));
+  ids.studioSchedule.textContent='{}';
+  const window={},body={dataset:{}},selected=[],calls=[],notices=[],memberClicks=[];
+  let resolveInitial;
+  const fetch=url=>{calls.push(url);return new Promise(resolve=>{resolveInitial=resolve})};
+  const location={protocol:'https:',pathname:'/'};
+  vm.runInNewContext(source,{Date:FixedDate,window,location,fetch,document:{body,getElementById:id=>ids[id],createElement:element,createDocumentFragment:()=>element('fragment')},console});
+  assert.equal(calls.length,1);
+  body.dataset.studioSessionRole='guest';
+  const options={isGuest:()=>body.dataset.studioSessionRole==='guest',onSelect:d=>selected.push(d),dateLabel:()=> 'Availability',
+    onGuestNotice:()=>notices.push('guest'),onMemberSlot:(d,t)=>memberClicks.push([d,t]),getSlots:async(d,first)=>{calls.push([d,first]);return {date:d,slots:['14:00']}}};
+  assert.equal(window.studioHomeCalendar.connect(options),true);
+  resolveInitial({ok:true,json:async()=>({date:'2026-12-12',slots:['13:00']})});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(calls.length,1);
+  assert.equal(selected.at(-1),'2026-12-12');
+  assert.equal(ids.homeSlots.children[0].tag,'button');
+  ids.homeSlots.children[0].onclick();
+  assert.deepEqual(notices,['guest']);
+  // A later visit, including a changed identity, must refresh rather than use
+  // the initial public snapshot.
+  body.dataset.studioSessionRole='student';
+  assert.equal(window.studioHomeCalendar.connect(options),false);
+  window.studioHomeCalendar.reset();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(calls.at(-1),['2026-12-10',true]);
+  ids.homeSlots.children[0].onclick();
+  assert.deepEqual(memberClicks,[['2026-12-10','14:00']]);
+});
+
+test('guest handoff upgrades already-rendered slots and keeps the selected date', async () => {
+  const source=readFileSync(new URL('../frontend/js/home-calendar.js',import.meta.url),'utf8');
+  class FixedDate extends Date { constructor(...args){super(...(args.length?args:['2026-12-10T06:00:00Z']))} }
+  const element=tag=>({tag,children:[],attrs:{},classList:{contains:()=>false,remove(){},add(){}},append(...children){this.children.push(...children)},replaceChildren(...children){this.children=children},setAttribute(k,v){this.attrs[k]=v}});
+  const ids=Object.fromEntries(['homeCalendar','homeMonth','homePrev','homeNext','homeSlots','homeSlotHint','homeSlotTitle','studioSchedule','account'].map(id=>[id,element(id)]));
+  ids.studioSchedule.textContent='{}';
+  const window={},body={dataset:{}},calls=[],selected=[],notices=[];
+  vm.runInNewContext(source,{Date:FixedDate,window,location:{protocol:'https:',pathname:'/'},
+    fetch:async url=>{calls.push(url);return {ok:true,json:async()=>({date:'2026-12-12',slots:['13:00']})}},
+    document:{body,getElementById:id=>ids[id],createElement:element,createDocumentFragment:()=>element('fragment')},console});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(ids.homeSlots.children[0].tag,'span');
+  body.dataset.studioSessionRole='guest';
+  assert.equal(window.studioHomeCalendar.connect({onSelect:d=>selected.push(d),onGuestNotice:()=>notices.push('guest')}),true);
+  assert.deepEqual(selected,['2026-12-12']);
+  assert.equal(calls.length,1);
+  assert.equal(ids.homeSlots.children[0].tag,'button');
+  ids.homeSlots.children[0].onclick();
+  assert.deepEqual(notices,['guest']);
+});
+
+test('member booking calendar reuses formatters and reads date availability once per cell', () => {
+  const source=readFileSync(new URL('../frontend/js/booking-and-account.js',import.meta.url),'utf8');
+  const dateHelpers=source.slice(source.indexOf('const bookingSeoulDayFormatter='),source.indexOf('function load(){'));
+  const renderer=source.slice(source.indexOf('function renderCal(){'),source.indexOf('let slotWatchMode='));
+  class FixedDate extends Date { constructor(...args){super(...(args.length?args:['2026-12-10T06:00:00Z']))} }
+  const counts={formatters:0,availability:0,renders:0};
+  const element=()=>({children:[],append(...children){this.children.push(...children)},replaceChildren(...children){this.children=children;counts.renders++},setAttribute(){}});
+  const els=Object.fromEntries(['calendar','month','prev','next'].map(id=>[id,element()]));
+  function DateTimeFormat(...args){counts.formatters++;return new Intl.DateTimeFormat(...args)}
+  const ctx=vm.createContext({Date:FixedDate,Intl:{DateTimeFormat},year:2026,month:11,selected:'2026-12-10',document:{createElement:element,createDocumentFragment:element},
+    $:s=>els[s.slice(1)],button:(_label,cls)=>({...element(),className:cls}),dateAvailability:()=>{counts.availability++;return 'Availability'},markCalendarArea(){}});
+  vm.runInContext(dateHelpers+'\n'+renderer+'\nrenderCal();renderCal()',ctx);
+  assert.equal(counts.formatters,2);
+  assert.equal(counts.availability,62);
+  assert.equal(counts.renders,2);
+  const days=els.calendar.children[0].children.filter(x=>x.className?.startsWith('day'));
+  assert.equal(days.length,31);
+  assert.equal(days[8].disabled,true);
+  assert.match(days[9].className,/active today/);
+  assert.equal(days[9].disabled,false);
+});
+
+test('static teacher editors mount once, only for an authenticated teacher', () => {
+  const source=readFileSync(new URL('../frontend/js/messages-and-startup.js',import.meta.url),'utf8');
+  const booking=readFileSync(new URL('../frontend/js/booking-and-account.js',import.meta.url),'utf8');
+  const init=source.slice(source.indexOf('let teacherEditorsReady='),source.indexOf('function initializePublicPage()'));
+  const forms=Object.fromEntries(['noteForm','calendarNoteForm','boardForm','dailyAdminForm','inlineNoteForm','materialNoteForm'].map(id=>[id,{id,editor:null,hint:false,video:false,
+    querySelector(s){return s==='.rich-editor'?this.editor:s==='.spelling-help'?this.hint:null}}]));
+  const installed=[],social=[],clean=[],hints=[];
+  const ctx=vm.createContext({admin:false,student:null,$:s=>s==='#boardForm .rich-toolbar'?{before:()=>hints.push('board')}:forms[s.slice(1)],
+    installRich(id,name){installed.push([id,name]);const f=forms[id];f.editor={before:()=>{f.hint=true}}},
+    spellingHelp:{cloneNode:()=>({})},regularVideoFields:f=>f.video,installRegularPostControls:f=>{f.video=true;social.push(f.id)},
+    markPostEditorClean:id=>clean.push(id),make:()=>({})});
+  vm.runInContext(init+'\ninitializeTeacherEditors();student={id:"student"};initializeTeacherEditors()',ctx);
+  assert.equal(installed.length,0);
+  vm.runInContext('student=null;admin=true;initializeTeacherEditors();initializeTeacherEditors()',ctx);
+  assert.equal(installed.length,6);
+  assert.equal(Object.values(forms).filter(f=>f.hint).length,4);
+  assert.deepEqual(social,['boardForm','dailyAdminForm']);
+  assert.deepEqual(clean,['inlineBoardEditor','inlineDailyEditor']);
+  assert.deepEqual(hints,['board']);
+  assert.match(booking,/if\(role==='teacher'\)\{window\.blissfulAnalytics\?\.excludeTeacher\(\);initializeTeacherEditors\(\);\}/);
+});
+
 const examSource = readFileSync(new URL('../frontend/js/speaking-exam-data.js', import.meta.url), 'utf8');
 const speakingExam = vm.runInNewContext(examSource + '\n;StudioSpeakingExam');
 test('TOEIC Speaking original mock has all 11 tasks and the standard task timers', () => {

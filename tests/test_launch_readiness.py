@@ -1954,6 +1954,19 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(client.get('/home-screen').status_code,401)
             self.assertEqual(client.get('/blissful-studio-icon-192.png').status_code,401)
 
+    def test_retired_payment_reviewer_entry_preserves_normal_policies(self):
+        import studio_settings
+        self.assertFalse(studio_settings.REVIEW_ENABLED)
+        self.assertFalse(studio_settings.REVIEW_CHECKOUT)
+        client = self.studio.app.test_client()
+        for path in ('/review', '/review/api/config', '/review/payment/success', '/review/payment/fail'):
+            self.assertEqual(client.get(path).status_code,404,path)
+        self.assertEqual(client.get('/api/studio/reviews').status_code,200)
+        for name in ('privacy','terms','refund'):
+            response=client.get('/review-policy/'+name)
+            self.assertEqual(response.status_code,200)
+            self.assertNotIn('심사용 정책 안내',response.get_data(as_text=True))
+
     def test_studio_alias_normal_mode(self):
         client=self.studio.app.test_client()
         for path in ('/studio','/studio/'):

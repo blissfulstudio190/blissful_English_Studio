@@ -92,7 +92,7 @@ async function notifyMissingBookingPass(d,t,n){
  return missing;
 }
 function renderHomeCalendar(){
- window.studioHomeCalendar.connect({
+ const reusedInitialCalendar=window.studioHomeCalendar.connect({
   isGuest:()=>!student&&!admin,
   onSelect:d=>{homeDate=d},
   onGuestNotice:guestCalendarNotice,
@@ -101,9 +101,9 @@ function renderHomeCalendar(){
   dateLabel:dateAvailability
  });
  $('#homeBook').textContent=admin?'강사 화면으로 이동':'예약하러 가기';
- window.studioHomeCalendar.reset();
+ if(!reusedInitialCalendar)window.studioHomeCalendar.reset();
 }
-$('#homeBook').onclick=()=>{if(admin){view('teacher');return}if(!student){guestPassNotice();return}resetEdit();duration=homeDuration;selected=homeDate;start='';let t=selected.split('-').map(Number);year=t[0];month=t[1]-1;renderDur();renderCal();view('student');void notifyMissingBookingPass(selected,'',duration)};
+$('#homeBook').onclick=()=>{if(admin){view('teacher');return}if(!student){guestPassNotice();return}resetEdit();duration=homeDuration;selected=homeDate;start='';let t=selected.split('-').map(Number);year=t[0];month=t[1]-1;view('student');void notifyMissingBookingPass(selected,'',duration)};
 let recoveryPurpose='reset',recoveryToken='';
 function openRecovery(purpose,token=''){recoveryPurpose=purpose;recoveryToken=token;let f=$('#recoveryForm');f.reset();$('#recoveryError').textContent='';$('#recoveryTitle').textContent=token?(purpose==='reset'?'새 비밀번호 설정':'이메일 인증'):(purpose==='reset'?'비밀번호 찾기':'인증메일 재발송');$('#recoveryHint').textContent=token?(purpose==='reset'?'새 비밀번호를 8자 이상 입력해 주세요.':'일회용 링크를 이용해 이메일을 인증해 주세요.'):'가입하신 이메일 주소를 입력해 주세요. 발송 가능한 계정이면 안전한 인증 링크를 보내드립니다.';$('#recoveryEmailLabel').classList.toggle('hidden',!!token);f.elements.email.required=!token;$('#recoveryPasswordLabel').classList.toggle('hidden',!(token&&purpose==='reset'));f.elements.password.required=!!token&&purpose==='reset';f.elements.email.value=$('#studentForm').elements.email.value;$('#resendVerification').classList.toggle('hidden',!!token||purpose!=='reset');if(!$('#recoveryDialog').open)$('#recoveryDialog').showModal()}
 $('#forgotPassword').onclick=()=>openRecovery('reset');$('#resendVerification').onclick=()=>{let email=$('#recoveryForm').elements.email.value;openRecovery('verify');$('#recoveryForm').elements.email.value=email};$('#recoveryClose').onclick=()=>$('#recoveryDialog').close();

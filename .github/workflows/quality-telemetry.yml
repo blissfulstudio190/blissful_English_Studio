@@ -67,7 +67,7 @@ jobs:
             sleep 1
           done
           if curl -fsS http://127.0.0.1:5055/ >/dev/null; then
-            npx --yes lighthouse@12 http://127.0.0.1:5055/ --chrome-flags="--headless --no-sandbox" --only-categories=performance,accessibility,best-practices,seo --output=json --output-path=lighthouse.json || echo 'Lighthouse invocation failed; no lab score claimed.' >> "$GITHUB_STEP_SUMMARY"
+            npx --yes lighthouse@12.8.2 http://127.0.0.1:5055/ --chrome-flags="--headless --no-sandbox" --only-categories=performance,accessibility,best-practices,seo --output=json --output-path=lighthouse.json || echo 'Lighthouse invocation failed; no lab score claimed.' >> "$GITHUB_STEP_SUMMARY"
           else
             echo 'Disposable server did not start; no lab score claimed.' >> "$GITHUB_STEP_SUMMARY"
           fi
