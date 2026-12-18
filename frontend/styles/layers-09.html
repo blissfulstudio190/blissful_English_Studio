@@ -136,14 +136,14 @@
  }
  body{--studio-active-page-max:var(--studio-page-standard)}
  body:has(main.wrap>:is(#teacher,#accountingPage,#moderator,#dailyModerator,#extras,#adminAllNotesPage,#adminMaterialsPage,#teacherMessagesPage):not(.hidden,[hidden])){--studio-active-page-max:var(--studio-page-wide)}
- body:has(main.wrap>#teacherReaderPage:not(.hidden,[hidden])){--studio-active-page-max:100vw}
+ body:has(main.wrap>:is(#student,#teacherReaderPage):not(.hidden,[hidden])){--studio-active-page-max:100vw}
  main.wrap{box-sizing:border-box;width:100%;max-width:none;min-width:0;padding-inline:var(--studio-page-gutter)}
  main.wrap>section{min-width:0;box-sizing:border-box}
  main.wrap>:is(#account,#about,#myLessons,#studentMaterialsPage,#profile,#student,#sevenBeatitudes,#dailyBeatitudes,#board,#teacher,#accountingPage,#moderator,#dailyModerator,#extras,#reviews,#adminAllNotesPage,#adminMaterialsPage,#teacherMessagesPage,#teacherReaderPage,#teacherProfile,#studentJournalPage,#passes,#cart,#checkout,#guestTrialPage,#authPage){
   width:100%;max-width:var(--studio-page-max,var(--studio-page-standard));margin-inline:auto;
  }
  main.wrap>:is(#teacher,#accountingPage,#moderator,#dailyModerator,#extras,#adminAllNotesPage,#adminMaterialsPage,#teacherMessagesPage){--studio-page-max:var(--studio-page-wide)}
- main.wrap>#teacherReaderPage{--studio-page-max:none}
+ main.wrap>:is(#student,#teacherReaderPage){--studio-page-max:none}
  #passes .pass-purchase-layout{width:100%;max-width:100%;margin-inline:auto}
  #guestTrialPage>.guest-trial-form{max-width:900px}
  #authPage:has(#newName:not(.hidden))>.auth-page{max-width:1040px}
@@ -156,11 +156,6 @@
 
  #studentJournalPage .diary-study-flow{min-width:0}
  #about .teacher-copy{max-inline-size:80ch}
-}
-@media screen and (min-width:761px){
- /* A 790px booking shell cannot fit calendar, times, and confirmation in three columns. */
- #student .date-time-grid{grid-template-columns:minmax(0,1fr)}
- #student .date-time-grid .slots{grid-template-columns:repeat(3,minmax(0,1fr));max-height:130px}
 }
 @media screen and (max-width:760px), screen and (orientation:landscape) and (max-height:540px) and (max-width:1100px){
  :root{--studio-page-gutter:12px}

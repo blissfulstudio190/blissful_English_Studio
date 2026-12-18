@@ -38,8 +38,10 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 self.assertAlmostEqual(nb['y']+nb['height'],bb['y']+bb['height'],delta=2)
                 self.assertLess(nb['height'],bb['height'])
                 for selector in ('#aboutNav','#headerCommunity>summary','#headerStudentSignIn'):
-                    self.assertEqual(page.locator(selector).evaluate('e=>getComputedStyle(e).backgroundColor'),'rgba(255, 252, 247, 0.42)')
+                    self.assertEqual(page.locator(selector).evaluate('e=>getComputedStyle(e).backgroundColor'),'rgba(255, 255, 255, 0.85)')
                 self.assertEqual(page.locator('#headerCommunity').evaluate('e=>getComputedStyle(e).backgroundColor'),'rgba(0, 0, 0, 0)')
+                self.assertNotEqual(page.locator('#homeNav .studio-banner-art').evaluate('e=>getComputedStyle(e).display'),'none')
+                self.assertEqual(page.locator('#homeNav .studio-compact-wordmark').evaluate('e=>getComputedStyle(e).display'),'none')
                 page.evaluate("""() => {
                     document.body.dataset.studioSessionRole='student';
                     document.body.className='studio-member-nav';
@@ -62,13 +64,30 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     page.evaluate("""id => {for (const s of document.querySelectorAll('main.wrap > section'))
                         s.classList.toggle('hidden',s.id!==id);}""", id)
                     page.evaluate("()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
-                for id, limit in (('myLessons',790),('student',790),('profile',790),('cart',790)):
+                for id, limit in (('myLessons',790),('profile',790),('cart',790)):
                     show(id)
                     box=page.locator('#'+id).bounding_box()
                     self.assertAlmostEqual(box['width'],limit,delta=2,msg=str((id,box)))
                     available=page.evaluate('document.documentElement.clientWidth')
                     self.assertAlmostEqual(box['x'],available-box['x']-box['width'],delta=2,msg=str((id,box,available)))
                     self.assertAlmostEqual(banner.bounding_box()['x'],box['x'],delta=2)
+                show('student')
+                box=page.locator('#student').bounding_box()
+                page_width=page.locator('main.wrap').evaluate('e=>e.clientWidth-parseFloat(getComputedStyle(e).paddingLeft)-parseFloat(getComputedStyle(e).paddingRight)')
+                self.assertAlmostEqual(box['width'],page_width,delta=2)
+                self.assertGreater(box['width'],790)
+                self.assertAlmostEqual(banner.bounding_box()['x'],box['x'],delta=2)
+                self.assertEqual(page.locator('#homeNav .studio-banner-art').evaluate('e=>getComputedStyle(e).display'),'none')
+                self.assertNotEqual(page.locator('#homeNav .studio-compact-wordmark').evaluate('e=>getComputedStyle(e).display'),'none')
+                booking=page.locator('#student .booking-tab-menu')
+                expect(booking.locator('button[data-booking-pane]')).to_have_count(2)
+                expect(booking.locator('.studio-adaptive-trigger')).to_have_count(0)
+                for pane in ('new','upcoming'):
+                    page.evaluate("pane=>{const el=document.getElementById('student');el.dataset.bookingPane=pane;for(const b of el.querySelectorAll('.booking-tab-menu button'))b.setAttribute('aria-pressed',String(b.dataset.bookingPane===pane))}",pane)
+                    self.assertEqual(booking.locator('button[data-booking-pane]:visible').count(),2)
+                    expect(booking.locator(f'button[data-booking-pane={pane}]')).to_have_attribute('aria-pressed','true')
+                page.evaluate("document.getElementById('student').dataset.bookingPane='new'")
+                self.assertEqual(page.locator('#student .date-time-grid').evaluate('e=>getComputedStyle(e).gridTemplateColumns.split(" ").length'),2)
                 show('myLessons')
                 tiles=page.locator('#myLessonTabs > button:not(.studio-adaptive-trigger):visible')
                 self.assertEqual(tiles.count(),6)
@@ -135,6 +154,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     available=page.evaluate('document.documentElement.clientWidth')
                     self.assertLessEqual(box['x']+box['width'],available+1)
                     self.assertAlmostEqual(box['x'],available-box['x']-box['width'],delta=2,msg=str((id,box,available)))
+                    if id=='student':
+                        expect(page.locator('#student .booking-tab-menu .studio-adaptive-trigger')).to_have_count(0)
+                        self.assertEqual(page.locator('#student .booking-tab-menu button[data-booking-pane]:visible').count(),2)
                 show('profile')
                 page.evaluate("selectProfilePane('messages'); document.getElementById('profileDirectPanel').hidden=false; document.getElementById('profileDirectForm').hidden=false")
                 for width in (390,1920):
