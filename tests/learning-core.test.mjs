@@ -302,3 +302,44 @@ test('shared action icons preserve labels and skip existing and authored control
   assert.deepEqual(Array.from(observedOptions.attributeFilter),['data-study-icon','data-speech-action','data-icon','contenteditable']);
   assert.ok(!observedOptions.attributeFilter.includes('data-action-icon'));
 });
+
+test('calendar status severity uses counts, not an error word in a normal status', async () => {
+  const script = readFileSync(new URL('../frontend/js/workspace-ui.js', import.meta.url), 'utf8').split('// Shared text + icon', 1)[0];
+  const elements = new Map();
+  const getElementById = id => {
+    if (!elements.has(id)) elements.set(id, {dataset:{},addEventListener(){}});
+    return elements.get(id);
+  };
+  let response = {enabled:true,configured:true,pending:0,failed:0,last_synced:0,error:'',reason:''};
+  const context = {document:{getElementById},admin:true,student:null,setInterval(){},
+    api:async()=>{if(response instanceof Error)throw response;return response}};
+  vm.runInNewContext(script, context);
+  const status = getElementById('teacherCalendarSyncStatus'), check = getElementById('teacherCalendarCheck');
+  await check.onclick();
+  assert.equal(status.dataset.noticeState,'info');
+  assert.match(status.textContent,/오류 0건/);
+  response={...response,pending:1,failed:1,error:'Google authorization failed HTTP 401'};
+  await check.onclick();
+  assert.equal(status.dataset.noticeState,'error');
+  assert.match(status.textContent,/오류 1건/);
+  response=new Error('Connection lost');
+  await check.onclick();
+  assert.equal(status.dataset.noticeState,'error');
+  assert.equal(status.textContent,'Connection lost');
+  response={enabled:true,configured:true,pending:0,failed:0,error:''};
+  await check.onclick();
+  assert.equal(status.dataset.noticeState,'info');
+});
+
+test('explicit status severity preserves genuine errors and ignores normal summaries', () => {
+  const script=readFileSync(new URL('../frontend/js/shared-notifications.js',import.meta.url),'utf8');
+  const classify=vm.runInNewContext(script.split(' function schedule()',1)[0]+' return isError; })();');
+  const element=(noticeState,role='status')=>({dataset:{noticeState},getAttribute:()=>role,
+    classList:{contains:()=>false},id:''});
+  assert.equal(classify(element('info'),'자동 연동 사용 중 · 오류 0건'),false);
+  assert.equal(classify(element('success'),'저장되었습니다.'),false);
+  assert.equal(classify(element('error'),'Connection lost'),true);
+  assert.equal(classify(element('error'),'오류 없음 · 연결 실패'),true);
+  assert.equal(classify(element(undefined),'연결 실패'),true);
+  assert.equal(classify(element(undefined,'alert'),'Unknown problem'),true);
+});
