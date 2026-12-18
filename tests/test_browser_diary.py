@@ -401,12 +401,9 @@ class BrowserDiary(unittest.TestCase):
                     }""")
                     self.assertTrue(result['fits'],(width,result))
                     self.assertLessEqual(result['card'],1201)
-                    if width>920:
-                        self.assertGreaterEqual(result['sideX'],result['taskRight']+8,(width,result))
-                        self.assertLessEqual(abs(result['sideY']-result['taskY']),2,(width,result))
-                        self.assertLess(result['tasks'],result['card']*.6,(width,result))
-                    else:
-                        self.assertGreaterEqual(result['sideY'],result['taskBottom']+6,(width,result))
+                    self.assertGreater(result['taskY'],result['sideY'],(width,result))
+                    self.assertAlmostEqual(result['tasks'],result['side'],delta=2)
+                    expect(page.locator('#studentProgress .journey-time-stack')).to_have_count(0)
                     expect(page.locator('#studentProgress .journey-next-head')).to_have_count(1)
                     expect(page.locator('#learningInsights .insight-next')).to_have_count(0)
                     expect(page.locator('.insight-goals')).to_be_visible()
@@ -426,6 +423,7 @@ class BrowserDiary(unittest.TestCase):
                     self.assertEqual(len(actions),2)
                     self.assertLessEqual(max(b.bounding_box()['y'] for b in actions)-min(b.bounding_box()['y'] for b in actions),2)
                     self.assertGreaterEqual(actions[0].bounding_box()['y'],page.locator('#todayLearning').bounding_box()['y']+page.locator('#todayLearning').bounding_box()['height'])
+                    self.assertGreaterEqual(page.locator('#learningTasks').bounding_box()['y'],actions[0].bounding_box()['y']+actions[0].bounding_box()['height'])
                     page.locator('#learningTaskDisclosure>summary').click()
                     expect(page.locator('#learningTaskCount')).to_have_text('1 / 3 Completed')
                     expect(page.locator('#learningTaskForm')).to_be_hidden()

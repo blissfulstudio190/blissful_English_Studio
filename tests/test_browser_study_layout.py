@@ -485,6 +485,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         self.assertEqual(tabs.evaluate('e=>getComputedStyle(e).display'),'flex')
                         page.wait_for_function("()=>document.getElementById('myLessonTabs').scrollWidth<=document.getElementById('myLessonTabs').clientWidth+2")
                         self.assertTrue(tabs.evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
+                        expect(tabs.locator('button[aria-selected=true]')).to_be_visible()
+                        self.assertGreaterEqual(tabs.locator('button:not(.studio-adaptive-trigger):visible').count(),1)
                         hidden_tabs=tabs.locator('button[data-adaptive-overflow]')
                         self.assertGreater(hidden_tabs.count(),0)
                         chosen=hidden_tabs.first.get_attribute('id')

@@ -753,18 +753,18 @@
   .reader-control-dock .study-dock-toggle{margin:0;padding:3px 6px;font-size:12px}
  }
 }
-/* Bound dashboard width and group tasks beside the existing booking and learning goals. */
+/* Keep the next lesson and garden together, followed by learning actions and private tasks. */
 #studentProgress{background:transparent;border:0;box-shadow:none;max-width:1200px;margin-inline:auto;padding:0;box-sizing:border-box}
 #studentProgress>h2{color:var(--studio-ui-ink);font-size:18px;margin:2px 0 4px}
 #continueLearningActions:not(:has(>button:not([hidden]))){display:none}
 #continueLearningActions{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0 8px}
 #continueLearningActions>button{display:inline-flex!important;align-items:center;justify-content:center;flex:0 0 auto!important;width:auto!important;min-height:32px;padding:4px 8px;font-size:13px;font-weight:500;line-height:1.25;margin:0}
-.learning-dashboard-grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:10px;align-items:start;margin-top:6px}
-.learning-dashboard-grid:has(>#learningTasks[hidden]){grid-template-columns:minmax(0,1fr)}
+.learning-dashboard-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;align-items:start;margin-top:6px}
 .learning-dashboard-side{display:grid;gap:10px;min-width:0}
 #studentProgress .learning-dashboard-side .journey-top-grid{margin:0}
-#studentProgress .learning-dashboard-side .journey-top-grid:has(#learningGarden.hidden){gap:0}
-#studentProgress .learning-dashboard-grid #learningTasks{margin:0;padding:6px 0;border:0;border-top:1px solid var(--studio-surface-border);border-radius:0;min-width:0}
+#studentProgress .learning-dashboard-side .journey-top-grid:has(#learningGarden.hidden){gap:0;grid-template-columns:minmax(0,1fr)!important}
+@media(min-width:650px){#studentProgress .learning-dashboard-side .journey-top-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px}}
+#studentProgress>#learningTasks{margin:6px 0 0;padding:6px 0;border:0;border-top:1px solid var(--studio-surface-border);border-radius:0;min-width:0}
 /* One shared compact study summary; all additional information is disclosed on demand. */
 .learning-study-grid{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;margin-top:8px;padding:8px;border:1px solid var(--studio-surface-border);border-radius:8px;min-width:0}
 .learning-study-grid:not(:has(#learningInsights:not([hidden]),#myProgressOverview:not([hidden]))){display:none}
@@ -1914,11 +1914,11 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  body[data-studio-session-role]>header>nav#studioHeaderNav[data-adaptive-nav]:has(#studioHeaderMenuToggle) #headerCommunity[data-adaptive-overflow]:not([hidden]):not(.hidden),
  main.wrap #myLessons #myLessonTabs[data-adaptive-nav]>button[data-adaptive-overflow]:not(.hidden):not([hidden]){display:none!important}
  body[data-studio-session-role]>header>nav#studioHeaderNav[data-adaptive-nav]:has(#studioHeaderMenuToggle) #studioHeaderMenuToggle:not([data-adaptive-unused]),
- main.wrap #myLessons #myLessonTabs[data-adaptive-nav]>.studio-adaptive-trigger:not([data-adaptive-unused]){
-  display:inline-flex!important;align-items:center!important;justify-content:center!important;order:100;flex:0 0 auto!important;width:36px!important;min-width:36px!important;height:44px!important;min-height:44px!important;padding:3px!important;margin:0!important
+ main.wrap #myLessons #myLessonTabs[data-adaptive-nav]>button.studio-adaptive-trigger:not(.hidden):not([hidden]):not([data-adaptive-unused]){
+  display:inline-flex!important;align-items:center!important;justify-content:center!important;order:100;flex:0 0 auto!important;width:36px!important;min-width:36px!important;max-width:36px!important;height:44px!important;min-height:44px!important;padding:3px!important;margin:0!important
  }
  body[data-studio-session-role]>header>nav#studioHeaderNav[data-adaptive-nav]:has(#studioHeaderMenuToggle) #studioHeaderMenuToggle[data-adaptive-unused],
- main.wrap #myLessons #myLessonTabs[data-adaptive-nav]>.studio-adaptive-trigger[data-adaptive-unused]:not(.hidden):not([hidden]){display:none!important}
+ main.wrap #myLessons #myLessonTabs[data-adaptive-nav]>button.studio-adaptive-trigger:not(.hidden):not([hidden])[data-adaptive-unused]:not(.hidden):not([hidden]){display:none!important}
  .studio-adaptive-menu:not([hidden]){position:absolute;inset-inline-end:4px;top:100%;z-index:1000;display:grid!important;gap:3px;background:var(--studio-surface,#fff);border:1px solid var(--studio-surface-border,#ccc);border-radius:8px;box-shadow:0 6px 20px #0002;padding:6px;min-width:160px;max-width:calc(100vw - 20px);max-height:60dvh;overflow:auto}
  .studio-adaptive-menu[hidden], [data-adaptive-measuring] .header-community-menu{display:none!important}
  .studio-adaptive-menu :is(button,summary){display:flex!important;align-items:center!important;justify-content:flex-start!important;gap:6px!important;min-height:38px!important;padding:5px 8px!important;text-align:start;font-size:13px!important;width:100%!important;white-space:normal!important;margin:0!important;box-sizing:border-box}
@@ -1928,7 +1928,7 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
 }
 @media screen and (max-width:760px),(pointer:coarse){
  body[data-studio-session-role]>header>nav#studioHeaderNav[data-adaptive-nav]:has(#studioHeaderMenuToggle) #studioHeaderMenuToggle:not([data-adaptive-unused]),
- main.wrap #myLessons #myLessonTabs[data-adaptive-nav]>.studio-adaptive-trigger:not([data-adaptive-unused]){min-height:44px!important;height:44px!important;min-width:44px!important;width:44px!important}
+ main.wrap #myLessons #myLessonTabs[data-adaptive-nav]>button.studio-adaptive-trigger:not(.hidden):not([hidden]):not([data-adaptive-unused]){min-height:44px!important;height:44px!important;min-width:44px!important;width:44px!important;max-width:44px!important}
  .studio-adaptive-menu :is(button,summary){min-height:44px!important}
 }
 </style>
