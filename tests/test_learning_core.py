@@ -31,6 +31,33 @@ class LearningCoreTests(unittest.TestCase):
             audio.writeframes(bytes(4800))
         self.assertAlmostEqual(speech_wave_duration(output.getvalue()),0.1)
 
+    def test_exam_speech_presets_are_natural_and_isolated(self):
+        from xml.etree import ElementTree
+        opic = tts_options({'voice':'jenny','tone':'opic-interview'})
+        toss = tts_options({'voice':'male','tone':'toss-instructions'})
+        self.assertFalse(plain_speech('Tell me about your day.',opic))
+        self.assertFalse(plain_speech('Please begin.',toss))
+        interview = tts_ssml('How was your day? <hello> & thanks.',opic)
+        self.assertIn('en-US-JennyNeural',interview)
+        self.assertIn('style="chat" styledegree="0.65"',interview)
+        self.assertIn('&lt;hello&gt; &amp; thanks.',interview)
+        self.assertNotIn('pitch=',interview)
+        ElementTree.fromstring(interview)
+        instructions = tts_ssml('Could you tell me the time?\nCould you tell me the time?',toss)
+        self.assertIn('en-US-AndrewMultilingualNeural',instructions)
+        self.assertEqual(instructions.count('Could you tell me the time?'),2)
+        self.assertEqual(instructions.count('<break time="650ms"/>'),1)
+        self.assertNotIn('pitch=',instructions)
+        self.assertNotIn('express-as',instructions)
+        ElementTree.fromstring(instructions)
+        self.assertNotIn('break time=',tts_ssml('One question?',toss))
+        for settings in ({'voice':'male','tone':'opic-interview'},
+                         {'voice':'jenny','tone':'toss-instructions'},
+                         {'voice':'jenny','tone':'opic-interview','age':'young'}):
+            with self.subTest(settings=settings), self.assertRaises(ValueError):
+                tts_options(settings)
+        self.assertNotIn('mstts:',tts_ssml('Normal Reader.',tts_options({'voice':'jenny'})))
+
     def test_mistakes_preserve_order_priority_and_explanation(self):
         feedback = (
             '[필수 교정] I go → I went\nPast tense.\n\n'

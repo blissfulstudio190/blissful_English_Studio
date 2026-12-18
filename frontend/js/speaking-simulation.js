@@ -105,7 +105,7 @@
    return await requestStudyNotice('speaking',{preferRemember:true,current:valid});
   }catch{return false;}
  }
- const voiceText=q=>{const text=q.listen||q.prompt;return q.repeat===2?text+' '+text:text;};
+ const voiceText=q=>{const text=q.listen||q.prompt;return q.repeat===2?text+'\n'+text:text;};
  function voiceAudio(text){
   const cache=voiceCache,profile=data.voiceProfiles[exam],key=profile.voice+'|'+text;
   if(!cache.has(key))cache.set(key,requestAzureAudio(text,profile.voice,'adult',profile.tone));

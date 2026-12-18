@@ -123,6 +123,6 @@ const StudioSpeakingExam = (() => {
   return '';
  }
  function clock(seconds){const s=Math.max(0,Math.ceil(seconds));return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');}
- const voiceProfiles=Object.freeze({opic:Object.freeze({voice:'jenny',tone:'professional'}),toss:Object.freeze({voice:'male',tone:'professional'})});
+ const voiceProfiles=Object.freeze({opic:Object.freeze({voice:'jenny',tone:'opic-interview'}),toss:Object.freeze({voice:'male',tone:'toss-instructions'})});
  return Object.freeze({build,clock,information,survey,assessment,goals,goalOption,surveyTopics,opicPlan,opicFirst,opicSecond,taskContext,voiceProfiles});
 })();
