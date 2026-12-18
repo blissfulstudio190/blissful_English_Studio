@@ -9,6 +9,71 @@ from werkzeug.serving import make_server
 from playwright.sync_api import sync_playwright
 
 class BrowserSignup(unittest.TestCase):
+    def test_admin_password_manager_only_after_verified_login(self):
+        """Exercise real form and navigation; mock the OS/browser credential prompt."""
+        import re
+        root=Path(__file__).resolve().parents[1]
+        markup=(root/'frontend/pages/teacher-calendar.html').read_text(encoding='utf-8')
+        form=re.search(r'<form id="loginForm"[\s\S]*?</form>',markup).group(0)
+        source=(root/'frontend/js/sms-verification.js').read_text(encoding='utf-8')
+        handler=source[source.index('function supportsAdminPasswordSaving()'):source.index("if(!window.studioIndependentAuth)$('#teacherLogout')")]
+        harness="""
+        const $=s=>document.querySelector(s);let local=false,student=null;
+        const config={review:false};
+        async function browserPushSubscription(){return null;}
+        async function api(path,data){
+          await recordAdminFlow({event:'authenticate',path,data});
+          if(window.scenario==='invalid')throw Error('Invalid password');
+          return {ok:true};
+        }
+        Object.defineProperty(window,'PasswordCredential',{configurable:true,value:
+          scenario==='unsupported'?undefined:class{constructor(data){Object.assign(this,data)}}});
+        Object.defineProperty(navigator,'credentials',{configurable:true,value:{
+          async store(credential){
+            await recordAdminFlow({event:'store',id:credential.id,password:credential.password});
+            if(scenario==='declined')throw Error('Declined');
+          }
+        }});
+        """
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                for scenario in ('saved','declined','unchecked','unsupported','invalid'):
+                    with self.subTest(scenario=scenario):
+                        context=browser.new_context()
+                        page=context.new_page()
+                        events=[]
+                        page.expose_function('recordAdminFlow',lambda event:events.append(event))
+                        page.route('https://studio.example/**',lambda route:route.fulfill(
+                            content_type='text/html',body='<body>Dashboard</body>'))
+                        page.goto('https://studio.example/admin-login')
+                        page.set_content(form+'<p id="loginError"></p>')
+                        page.evaluate('(mode)=>{window.scenario=mode}',scenario)
+                        page.add_script_tag(content=harness+handler)
+                        self.assertEqual(page.locator('form').get_attribute('method'),'post')
+                        self.assertEqual(page.locator('#adminPasswordAccount').get_attribute('autocomplete'),'username')
+                        self.assertEqual(page.locator('#adminKey').get_attribute('autocomplete'),'current-password')
+                        self.assertEqual(page.locator('#rememberAdminPassword').is_visible(),scenario!='unsupported')
+                        self.assertFalse(page.locator('#rememberAdminPassword').is_checked())
+                        if scenario not in ('unchecked','unsupported'):
+                            page.locator('#rememberAdminPassword').check()
+                        page.locator('#adminKey').fill('synthetic-test-password')
+                        page.locator('button[type=submit]').click()
+                        if scenario=='invalid':
+                            page.get_by_text('Invalid password').wait_for()
+                            self.assertTrue(page.url.endswith('/admin-login'))
+                        else:
+                            page.wait_for_url('https://studio.example/?page=admin')
+                        self.assertEqual(events[0],{'event':'authenticate','path':'admin/login','data':{
+                            'password':'synthetic-test-password','switch_student':True,'push_endpoint':None}})
+                        stored=[event for event in events if event['event']=='store']
+                        self.assertEqual(stored,[{'event':'store','id':'blissful-admin','password':'synthetic-test-password'}]
+                                         if scenario in ('saved','declined') else [])
+                        self.assertEqual(page.evaluate('localStorage.length + sessionStorage.length'),0)
+                        context.close()
+            finally:
+                browser.close()
+
     def test_analytics_real_frame_navigation_and_exclusion_without_google(self):
         """Use real Chromium DOM/history, but intercept every network request."""
         # Load source assignments without importing deployment settings; the
