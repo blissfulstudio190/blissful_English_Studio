@@ -1639,7 +1639,7 @@ class BrowserDiary(unittest.TestCase):
                     # floating player suppression does not affect it.
                     page.evaluate("""()=>{const extra=document.createElement('div');extra.style.height='700px';document.body.append(extra);const el=document.querySelector('.reader-inline-controls');window.scrollTo(0,el.getBoundingClientRect().top+scrollY+90)}""")
                     page.wait_for_function("document.querySelector('#readerTransport').getBoundingClientRect().top>=-1&&document.querySelector('#readerTransport').getBoundingClientRect().bottom<=innerHeight")
-                    self.assertEqual(page.locator('.reader-inline-controls').evaluate('el=>getComputedStyle(el).position'),'sticky')
+                    self.assertEqual(page.locator('.reader-hero').evaluate('el=>getComputedStyle(el).position'),'sticky')
                     page.evaluate("window.scrollTo(0,0);window.teacherReader.stop();window.teacherReader.clear();local=false;positionCalls.length=0")
                     page.locator('#readerLibraryOpen').click()
                     expect(page.locator('.reader-library-row')).to_have_count(2)
