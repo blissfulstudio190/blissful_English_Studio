@@ -40,7 +40,7 @@
  const speedField=studySettingsField(playbackPreferences,speed.closest('label'),'gauge','속도',()=>Number(speed.value).toFixed(2).replace(/0+$/,'').replace(/\.$/,'')+'×');
  const volumeField=studySettingsField(playbackPreferences,volume.closest('label'),'volume','볼륨',()=>volume.value+'%');
  const fontField=studySettingsField(playbackPreferences,fontSize.closest('label'),'text-size','글자 크기',()=>fontSize.selectedOptions[0]?.textContent||'A');
- studySettingsField(playbackPreferences,voice.closest('label'),'voice','음성');
+ studySettingsField(playbackPreferences,voice.closest('label'),'voice-select','읽기 음성 선택');
  playerDisclosure.addEventListener('toggle',()=>{if(!playerDisclosure.open)for(const field of playerSettings.querySelectorAll('.reader-setting-field[open]'))field.open=false});
  const returnPosition=button('이전 읽기 위치','secondary reader-return-position',restorePreviousPosition);
  returnPosition.id='readerPreviousPosition';returnPosition.disabled=true;returnPosition.title='이동하기 직전의 읽기 위치로 돌아가기';pdfEditIcon(returnPosition,'previousPosition','이전 읽기 위치');
@@ -55,7 +55,7 @@
  document.addEventListener('studio-native-ready',()=>{offlineButton.hidden=!window.StudioNativeBridge?.available()});
  document.addEventListener('studio-offline-result',e=>{if(visible())report(e.detail?.ok?'오프라인용 문서를 저장했습니다.':'오프라인 저장을 완료하지 못했습니다.')});
 
- voice.setAttribute('aria-label','음성');
+ voice.setAttribute('aria-label','읽기 음성');
  
  // Reader dock placement is owned by CSS; neither focus nor normal mode uses a header offset.
  status.setAttribute('aria-live','polite');status.classList.add('reader-visible-status');
