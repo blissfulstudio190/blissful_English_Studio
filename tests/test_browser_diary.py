@@ -234,7 +234,7 @@ class BrowserDiary(unittest.TestCase):
                     page=browser.new_page(viewport={'width':width,'height':800})
                     page.set_content(styles+"""<main class="wrap"><div class="reader-control-dock shadow-control-dock">
                     <div class="reader-dock-row"><div class="learning-actions">
-                    <button class="secondary speech-control-icon" data-speech-action="play">▶</button>
+                    <button class="secondary speech-control-icon" data-speech-action="play" data-playback-state="stopped">▶</button>
                     <button class="secondary speech-control-icon" data-speech-action="stop" disabled>■</button>
                     <button class="secondary practice-record diary-record-icon" aria-label="녹음"></button>
                     </div><label>속도<select><option>1×</option></select></label>
@@ -253,7 +253,15 @@ class BrowserDiary(unittest.TestCase):
                           fits:dock.scrollWidth<=dock.clientWidth+1};
                     }""")
                     self.assertTrue(result['different'],(width,result))
-                    self.assertEqual(result['playInk'],'rgb(255, 255, 255)')
+                    self.assertEqual(result['playInk'],'rgb(52, 64, 84)')
+                    play=page.locator('[data-playback-state="stopped"]')
+                    expect(play).to_have_css('background-color','rgb(255, 255, 255)')
+                    play.evaluate("e=>{e.dataset.speechAction='pause';e.dataset.playbackState='playing'}")
+                    playing=page.locator('[data-playback-state="playing"]')
+                    expect(playing).to_have_css('background-color','rgb(54, 91, 64)')
+                    expect(playing).to_have_css('color','rgb(255, 255, 255)')
+                    playing.evaluate("e=>{e.dataset.speechAction='play';e.dataset.playbackState='paused'}")
+                    expect(page.locator('[data-playback-state="paused"]')).to_have_css('background-color','rgb(255, 255, 255)')
                     self.assertEqual(result['disabledOpacity'],'1')
                     self.assertTrue(result['skip'],(width,result))
                     self.assertTrue(result['fits'],(width,result))
@@ -719,7 +727,7 @@ class BrowserDiary(unittest.TestCase):
             stop(){state='idle';opts.onState(state);opts.onWord?.(null)},
             pause(){state='paused';opts.onState(state)},resume(){if(opts.nativeReader)readerResumes++;state='playing';opts.onState(state)},
             seekText(offset){if(opts.nativeReader&&offset===seekableOffset){opts.onWord?.(offset);return true}return false},
-            skip(){},seek(){},get state(){return state}
+            skip(seconds){if(seconds<0&&opts.nativeReader)opts.onBackwardBoundary?.(seconds,0)},seek(){},get state(){return state}
         }}
         Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{getUserMedia:async()=>{
           tracks++;let stopped=false;return {getTracks:()=>[{stop(){if(!stopped){stopped=true;tracks--}}}]}
@@ -749,11 +757,52 @@ class BrowserDiary(unittest.TestCase):
                         self.assertLessEqual(page.locator('#readerPaper').bounding_box()['height'],140)
                         for selector in ('.reader-hero','.reader-document-actions','.document-reader-dock'):
                             self.assertTrue(page.locator(selector).evaluate('el=>el.scrollWidth<=el.clientWidth+2'),selector)
+                    upload_button=page.locator('#readerUploadOpen')
+                    expect(upload_button).to_have_attribute('title','새 문서 열기')
+                    expect(upload_button).to_have_css('background-color','rgb(255, 255, 255)')
+                    # Drop routes one local file through the same import/validation path.
+                    page.evaluate("""()=>{
+                        const data=new DataTransfer();data.items.add(new File(['%PDF-synthetic'],'Dropped.pdf',{type:'application/pdf'}));
+                        window.readerDropFixture=data;
+                        const root=document.querySelector('#teacherReaderPage');
+                        root.dispatchEvent(new DragEvent('dragenter',{bubbles:true,cancelable:true,dataTransfer:data}));
+                        root.dispatchEvent(new DragEvent('dragover',{bubbles:true,cancelable:true,dataTransfer:data}));
+                    }""")
+                    expect(page.locator('#teacherReaderPage')).to_have_class(re.compile('reader-file-drop-active'))
+                    page.evaluate("""()=>document.querySelector('#teacherReaderPage').dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:readerDropFixture}))""")
+                    expect(page.locator('#readerTitle')).to_have_text('Dropped.pdf')
+                    expect(page.locator('#teacherReaderPage')).not_to_have_class(re.compile('reader-file-drop-active'))
+                    expect(upload_button).to_be_enabled()
+                    page.locator('#readerClear').click()
+                    expect(page.locator('#teacherReaderPage')).to_have_class(re.compile('reader-empty'))
                     page.locator('#readerPasteToggle').click()
                     passage='Read this. Read this. Another sentence.'
                     page.locator('#readerText').fill(passage)
                     page.locator('#readerLoadText').click()
                     expect(toggle).to_be_enabled()
+                    transport=page.locator('#readerTransport')
+                    # The very same dock becomes part of the wide header, then
+                    # returns to the workspace in narrow and focus layouts.
+                    page.evaluate("window.originalReaderDock=document.querySelector('.document-reader-dock')")
+                    page.set_viewport_size({'width':1440,'height':900})
+                    expect(page.locator('.reader-hero > .document-reader-dock')).to_have_count(1)
+                    self.assertTrue(page.locator('.reader-hero').evaluate('el=>el.scrollWidth<=el.clientWidth+2'))
+                    boxes=[page.locator(s).bounding_box() for s in ('.reader-page-title','#readerTransport .reader-play','#readerUploadOpen')]
+                    self.assertLessEqual(max(b['y']+b['height']/2 for b in boxes)-min(b['y']+b['height']/2 for b in boxes),5)
+                    self.assertGreaterEqual(page.locator('#readerProgress').bounding_box()['width'],100)
+                    page.get_by_role('button',name='집중 모드',exact=True).click()
+                    expect(page.locator('.reader-workspace > .document-reader-dock')).to_have_count(1)
+                    expect(page.locator('.reader-hero')).to_be_hidden()
+                    page.get_by_role('button',name='집중 모드 종료',exact=True).click()
+                    expect(page.locator('.reader-hero > .document-reader-dock')).to_have_count(1)
+                    page.set_viewport_size({'width':width,'height':820})
+                    expect(page.locator('.reader-workspace > .document-reader-dock')).to_have_count(1)
+                    self.assertTrue(page.evaluate("originalReaderDock===document.querySelector('.document-reader-dock')"))
+                    for action in ('play','stop'):
+                        control=transport.locator(f'[data-speech-action="{action}"]')
+                        self.assertTrue(control.evaluate("""button=>{const b=button.getBoundingClientRect(),s=button.querySelector('svg').getBoundingClientRect();return Math.abs((b.left+b.right)-(s.left+s.right))<=2&&Math.abs((b.top+b.bottom)-(s.top+s.bottom))<=2}"""))
+                    page.mouse.move(0,0)
+                    expect(transport.locator('.reader-play')).to_have_css('background-color','rgb(255, 255, 255)')
                     # Stopped transport navigates without triggering speech.
                     length=page.evaluate('heard.length')
                     start=page.locator('#readerProgress').input_value()
@@ -912,6 +961,8 @@ class BrowserDiary(unittest.TestCase):
                     expect(page.locator('#readerProgressText')).to_have_text('0%')
                     # The floating player is off until explicitly enabled; compact mode keeps its toggle in settings.
                     page.locator('#readerTransport [data-speech-action=play]').click()
+                    page.mouse.move(0,0)
+                    expect(page.locator('#readerTransport .reader-play')).to_have_css('background-color','rgb(54, 91, 64)')
                     expect(page.locator('.study-mini-dock')).to_have_count(0)
                     settings=page.locator('.document-reader-dock .reader-dock-settings')
                     expect(settings.locator('#readerVolume')).to_be_hidden()
@@ -1053,6 +1104,8 @@ class BrowserDiary(unittest.TestCase):
                     expect(page.locator('#readerTransport .reader-play')).to_have_attribute('data-playback-state','playing')
                     page.locator('#readerTransport [data-speech-action=pause]').click()
                     expect(page.locator('#readerTransport .reader-play')).to_have_attribute('data-playback-state','paused')
+                    page.mouse.move(0,0)
+                    expect(page.locator('#readerTransport .reader-play')).to_have_css('background-color','rgb(255, 255, 255)')
                     count=page.evaluate('heard.length')
                     page.locator('#readerPdfImages .reader-original-word').filter(has_text='Alpha').click()
                     self.assertEqual(page.evaluate('heard.length'),count)
@@ -1143,6 +1196,55 @@ class BrowserDiary(unittest.TestCase):
                     chooser.value.set_files({'name':'Fixture.pdf','mimeType':'application/pdf','buffer':b'%PDF-synthetic'})
                     beta=page.locator('#readerPdfImages [data-page="1"] .reader-pdf-word').filter(has_text='Beta')
                     expect(beta).to_be_visible()
+                    # Shadowing temporarily uses extracted text but must restore the original view.
+                    original_pane=page.locator('#readerPdfPane')
+                    source_toggle=page.locator('#readerPdfToggle')
+                    text_toggle=page.locator('#readerTextView')
+                    view_modes=page.locator('#readerViewModes')
+                    expect(view_modes.locator('button')).to_have_count(2)
+                    expect(text_toggle).to_have_attribute('data-study-icon','text-view')
+                    def assert_original_mode(active):
+                        expect(source_toggle).to_have_attribute('aria-label','원본 보기')
+                        expect(source_toggle).to_have_attribute('title','원본 보기')
+                        expect(source_toggle).to_have_text('원본 보기')
+                        expect(source_toggle).to_have_attribute('aria-pressed',str(active).lower())
+                        expect(text_toggle).to_have_attribute('aria-label','텍스트 보기')
+                        expect(text_toggle).to_have_attribute('title','텍스트 보기')
+                        expect(text_toggle).to_have_text('텍스트 보기')
+                        expect(text_toggle).to_have_attribute('aria-pressed',str(not active).lower())
+                        expect(view_modes.locator('button[aria-pressed=true]')).to_have_count(1)
+                    assert_original_mode(True)
+                    def shadow_round_trip(was_original):
+                        set_tools(True)
+                        toggle.click()
+                        expect(panel).to_be_visible()
+                        expect(original_pane).to_be_hidden()
+                        assert_original_mode(False)
+                        set_tools(True)
+                        toggle.click()
+                        expect(panel).to_be_hidden()
+                        assert_original_mode(was_original)
+                        if was_original:
+                            expect(original_pane).to_be_visible()
+                            expect(beta).to_be_visible()
+                        else:
+                            expect(original_pane).to_be_hidden()
+                            expect(page.locator('#readerPaper')).to_be_visible()
+                        set_tools(False)
+                    shadow_round_trip(True)
+                    set_tools(True)
+                    source_toggle.click() # Selecting the already active mode must not switch views.
+                    assert_original_mode(True)
+                    text_toggle.click()
+                    assert_original_mode(False)
+                    text_toggle.click()
+                    assert_original_mode(False)
+                    shadow_round_trip(False)
+                    set_tools(True)
+                    source_toggle.click()
+                    assert_original_mode(True)
+                    set_tools(False)
+                    expect(beta).to_be_visible()
                     count=page.evaluate('heard.length')
                     set_tools(True)
                     overlay=page.locator('#readerPdfImages [data-page="1"] .reader-pdf-overlay')
@@ -1161,7 +1263,44 @@ class BrowserDiary(unittest.TestCase):
                     preview_button.click()
                     expect(preview_button).to_have_attribute('aria-pressed','false')
                     expect(overlay.locator('.reader-area-skip')).to_have_count(0)
-                    page.get_by_role('button',name='Sticky Note').click()
+                    # Reading Area remains accessible before, during and after a real drag.
+                    bounds_button=area_settings.get_by_role('button',name='읽을 영역 지정',exact=True)
+                    bounds_button.click()
+                    expect(document_tools).to_have_attribute('open','')
+                    expect(bounds_button).to_have_attribute('aria-pressed','true')
+                    bounds_button.click()
+                    skip_button=area_settings.get_by_role('button',name='제외 영역 추가',exact=True)
+                    skip_button.click()
+                    expect(document_tools).to_have_attribute('open','')
+                    expect(skip_button).to_have_attribute('aria-pressed','true')
+                    # Pick an exposed blank margin so the open panel never intercepts the drag.
+                    drag=overlay.evaluate("""el=>{
+                        const r=el.getBoundingClientRect(),width=r.width*.045,height=r.height*.035;
+                        const x=r.left+r.width*.02;
+                        for(let fraction=.03;fraction<.92;fraction+=.035){
+                            const y=r.top+r.height*fraction;
+                            const points=[[x,y],[x+width,y],[x,y+height],[x+width,y+height]];
+                            if(points.every(([a,b])=>document.elementFromPoint(a,b)?.closest('.reader-pdf-overlay')===el))return [x,y,x+width,y+height];
+                        }
+                        return null;
+                    }""")
+                    self.assertIsNotNone(drag,'Open Reading Area settings must leave a drawable PDF margin')
+                    page.mouse.move(drag[0],drag[1])
+                    page.mouse.down()
+                    page.mouse.move(drag[2],drag[3],steps=4)
+                    expect(document_tools).to_have_attribute('open','')
+                    page.mouse.up()
+                    expect(overlay.locator('.reader-area-skip')).to_have_count(2)
+                    expect(skip_button).to_be_enabled()
+                    expect(skip_button).to_have_attribute('aria-pressed','false')
+                    expect(document_tools).to_have_attribute('open','')
+                    preview_button.click()
+                    expect(overlay.locator('.reader-area-skip')).to_have_count(0)
+                    sticky=page.get_by_role('button',name='Sticky Note',exact=True)
+                    expect(sticky).to_have_attribute('data-study-icon','sticky-note')
+                    self.assertTrue(sticky.evaluate("""e=>{const css=getComputedStyle(e,'::before');return css.maskImage==='none'&&decodeURIComponent(css.backgroundImage).includes('#ffdf4d')}"""))
+                    sticky.click()
+                    expect(sticky).to_have_attribute('aria-pressed','true')
                     overlay.click(position={'x':20,'y':20},force=True)
                     page.get_by_role('textbox',name='Sticky Note 내용').fill('Page memo')
                     page.get_by_role('button',name='저장',exact=True).click()
@@ -1408,6 +1547,24 @@ class BrowserDiary(unittest.TestCase):
                     expect(page.locator('#readerPdfImages .speech-original-active')).to_have_text('item.')
                     page.locator('#readerTransport [data-speech-action=play]').click()
                     self.assertEqual(page.evaluate('heard.at(-1)'),'item.')
+                    # The stored position is not the backward limit of playback.
+                    page.locator('#readerTransport').get_by_role('button',name='10초 뒤로',exact=True).click()
+                    expect(page.locator('#readerPageText')).to_have_text('1 / 3')
+                    page.wait_for_function("heard.at(-1)==='Alpha Beta Gamma.'")
+                    expect(page.locator('#readerPdfImages .speech-original-active')).to_have_text('Alpha')
+                    before_count=page.evaluate('heard.length')
+                    page.locator('#readerTransport').get_by_role('button',name='10초 뒤로',exact=True).click()
+                    self.assertEqual(page.evaluate('heard.length'),before_count)
+                    # A paused boundary seek also moves earlier, but never starts audio.
+                    pick_page(1)
+                    page.locator('#readerTransport [data-speech-action=play]').click()
+                    page.wait_for_function("heard.at(-1).startsWith('First sentence.')")
+                    page.locator('#readerTransport [data-speech-action=pause]').click()
+                    expect(page.locator('#readerTransport .reader-play')).to_have_attribute('data-playback-state','paused')
+                    before_count=page.evaluate('heard.length')
+                    page.locator('#readerTransport').get_by_role('button',name='10초 뒤로',exact=True).click()
+                    expect(page.locator('#readerPageText')).to_have_text('1 / 3')
+                    self.assertEqual(page.evaluate('heard.length'),before_count)
                     # A delayed layout request must not block a new document or paint stale PDF words.
                     page.evaluate("window.teacherReader.clear();delayPdfLayout=true")
                     page.evaluate("window.teacherReader.importFile(new File(['fixture'],'Slow.pdf',{type:'application/pdf'}))")

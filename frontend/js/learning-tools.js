@@ -205,6 +205,7 @@ function createSelectableSpeech(opts,voice,speed,volume,status){
   onNoBoundary:()=>{if(deviceActive&&!status.textContent.includes('예상 위치'))status.textContent+=' · 단어 위치는 예상 위치로 표시됩니다.'},
   onState:s=>{if(deviceActive&&owner===qaIdentity()&&s!=='idle')setState(s)},
   onWord:pos=>{if(deviceActive&&owner===qaIdentity()&&pos!=null)word(deviceBase+pos)},
+  onBackwardBoundary:seconds=>opts.onBackwardBoundary?.(seconds,deviceBase),
   onComplete:()=>{if(deviceActive&&owner===qaIdentity())finish()},
   onError:()=>{if(deviceActive)recover(generation,'음성 재생에 실패했습니다.')}
  });
@@ -315,7 +316,7 @@ function createSelectableSpeech(opts,voice,speed,volume,status){
   const part=parts[index];clearMedia();cursor=part.start;if(!prepareOnly)setState('loading');
   try{
    const data=await readAzurePart(part,token,prepareOnly);if(!data||!valid(token)||!(playingIntent()||prepareOnly&&state==='paused'))return;
-   opts.onUsage?.();const clip=attachAzureClip(data,part,token);if(playingIntent())await playClip(clip,token);
+   opts.onUsage?.();const clip=attachAzureClip(data,part,token);if(valid(token)&&clip===media&&playingIntent())await playClip(clip,token);
   }catch(e){if(valid(token)&&(playingIntent()||prepareOnly&&state==='paused')){opts.onUsage?.();recover(token,e.message)}}
  }
  async function launch(continuation=null,quickStart=false){
@@ -376,6 +377,7 @@ function createSelectableSpeech(opts,voice,speed,volume,status){
    if(!forward||prefetched?.index!==index){cancelBuffer(prefetched);prefetched=null}else prefetched.token=generation;
    seekOffset={fromEnd:!forward,delta:forward?seconds-media.duration:seconds};void next(generation,prepareOnly);return;
   }
+  if(seconds<0&&index===0&&opts.onBackwardBoundary?.(seconds,partStart))return;
   if(seconds<media.duration)endedWhilePaused=false;
   media.currentTime=Math.min(media.duration,Math.max(0,seconds));opts.onProgress?.(media.currentTime,media.duration);last=-1;sync();
  }
