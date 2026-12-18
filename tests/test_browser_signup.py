@@ -563,14 +563,13 @@ class BrowserSignup(unittest.TestCase):
                 page=browser.new_page()
                 page.set_content(styles+"""
                     <main class="wrap">
-                      <section id="cart" class="payment-flow"><div class="hero payment-page-heading"><div><h1>장바구니</h1></div><div class="checkout-actions cart-action-dock"><button class="primary">구매하기</button></div></div><div class="card checkout-card">상품</div></section>
                       <section id="checkout" class="payment-flow"><div class="hero payment-page-heading"><div><h1>주문서</h1></div><div class="checkout-actions checkout-action-dock"><button class="primary">결제하기</button></div></div><div class="checkout-grid"><div class="card checkout-card checkout-product">상품</div><div class="card checkout-card checkout-payment">결제</div></div></section>
                       <section id="passes" class="payment-flow"><div class="pass-purchase-layout"><div class="hero payment-page-heading pass-purchase-heading"><div><h1>수강권 충전</h1></div></div><div class="card checkout-card" id="passPurchaseCard">수강권</div></div></section>
                     </main>
                 """)
                 for width in (320,390,1366):
                     page.set_viewport_size({'width':width,'height':800})
-                    for ident in ('cart','checkout','passes'):
+                    for ident in ('checkout','passes'):
                         title=page.locator('#'+ident+' .payment-page-heading')
                         self.assertEqual(title.evaluate('e=>getComputedStyle(e).backgroundColor'),'rgba(0, 0, 0, 0)',ident)
                         self.assertEqual(title.evaluate('e=>getComputedStyle(e).position'),'static',ident)
@@ -586,9 +585,23 @@ class BrowserSignup(unittest.TestCase):
         styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',load_studio_page()))
         js=(root/'frontend/js/booking-and-account.js').read_text()
         purchase=js[js.index('function bundleDurationMinutes()'):js.index('let cartItem=null')]
-        cart=js[js.index('function itemPrice('):js.index('function renderCart(')]
+        summary=js[js.index('function itemPrice('):js.index('function renderCheckout(')]
+        direct=js[js.index('function renderCheckout('):js.index('async function closePaymentWindow(')]
+        restoration=js[js.index('function validCheckoutSelection('):js.index('async function checkStudentSession(')]
+        flow_harness="""
+        let student={id:7,name:'Sample',email:'sample@example.test',phone_verified:true,bank_test_allowed:true}, config={review:false,test:false},cartItem=null,bundleBusy=false;
+        let lastView='',stored=null,receiptResets=0;
+        function saveStoredCart(){stored=JSON.stringify(cartItem)}
+        function clearStoredCart(){stored=null}
+        function resetCashReceiptChoice(){receiptResets++}
+        function syncPaymentAvailability(){}
+        function bankEnabled(){return true}
+        function regularPurchased(){return false}
+        function trialAlreadyPurchased(){return false}
+        function view(id){lastView=id;if(id==='checkout')renderCheckout()}
+        """
         sections=''.join((root/'frontend/pages'/name).read_text().replace('class="hidden" id=', 'id=', 1)
-                         for name in ('pass-purchase.html','cart.html','checkout.html'))
+                         for name in ('pass-purchase.html','checkout.html'))
         harness="""const $=s=>document.querySelector(s);
         const bundlePrices={25:{4:100000,8:192000},50:{4:190000,8:370000},100:{4:360000,8:700000}};
         const bundleExpiryWeeks={1:3,4:6,8:10},fmt=n=>'₩'+n.toLocaleString('en-US');
@@ -600,10 +613,10 @@ class BrowserSignup(unittest.TestCase):
             try:
                 page=browser.new_page()
                 page.set_content(styles+'<main class="wrap">'+sections+'</main>')
-                page.add_script_tag(content=harness+purchase+cart+'bundleTotal();')
+                page.add_script_tag(content=harness+purchase+summary+flow_harness+restoration+direct+'bundleTotal();')
                 for width,height in ((320,740),(390,844),(844,360),(1366,900),(1920,900)):
                     page.set_viewport_size({'width':width,'height':height})
-                    boxes=[page.locator('#'+name).bounding_box() for name in ('passes','cart','checkout')]
+                    boxes=[page.locator('#'+name).bounding_box() for name in ('passes','checkout')]
                     for box in boxes:
                         self.assertAlmostEqual(box['x'],boxes[0]['x'],delta=1)
                         self.assertAlmostEqual(box['width'],boxes[0]['width'],delta=1)
@@ -636,9 +649,30 @@ class BrowserSignup(unittest.TestCase):
                         self.assertEqual(choices.last.evaluate('e=>getComputedStyle(e).backgroundColor'),'rgb(255, 255, 255)')
                         selected_ticket_color={'25':'rgb(242, 226, 188)','50':'rgb(191, 226, 211)','100':'rgb(185, 212, 242)'}[duration]
                         page.wait_for_function('([c])=>getComputedStyle(document.querySelector(".bundle-option[aria-pressed=true] .pass-block")).backgroundColor===c',arg=[selected_ticket_color])
-                    page.evaluate("""duration=>itemLine($('#cartItem'),{n:duration==='trial'?50:Number(duration),q:duration==='trial'?1:8})""",duration)
-                    self.assertEqual(page.locator('#cartItem .visual-pass-item').evaluate('e=>getComputedStyle(e).backgroundColor'),surface)
-                    self.assertEqual(page.locator('#cartItem .pass-block').count(),1 if duration=='trial' else 8)
+                    page.evaluate("""duration=>itemLine($('#orderItem'),{n:duration==='trial'?50:Number(duration),q:duration==='trial'?1:8})""",duration)
+                    self.assertEqual(page.locator('#orderItem .visual-pass-item').evaluate('e=>getComputedStyle(e).backgroundColor'),surface)
+                    self.assertEqual(page.locator('#orderItem .pass-block').count(),1 if duration=='trial' else 8)
+                page.locator('.bundle-duration-choice[data-duration="100"]').click()
+                page.locator('.bundle-option[data-quantity="8"]').click()
+                page.evaluate("$('#purchaseAccept').checked=true")
+                page.locator('#buyBundle').click()
+                self.assertEqual(page.evaluate('lastView'),'checkout')
+                self.assertEqual(page.locator('#orderTotal').inner_text(),'₩700,000')
+                self.assertEqual(page.locator('#orderItem .pass-block').count(),8)
+                self.assertFalse(page.locator('#purchaseAccept').is_checked())
+                self.assertEqual(page.evaluate("JSON.parse(stored)"),{'n':100,'q':8})
+                page.locator('#checkoutBack').click()
+                self.assertEqual(page.evaluate('lastView'),'passes')
+                self.assertEqual(page.locator('.bundle-option[aria-pressed=true]').get_attribute('data-quantity'),'8')
+                page.evaluate("$('#bankTestPassOptions').hidden=false;$('#buyBankTestPass').disabled=false;$('#bankTestDuration').value='25'")
+                page.locator('#buyBankTestPass').click()
+                self.assertEqual(page.evaluate('lastView'),'checkout')
+                self.assertEqual(page.locator('#orderTotal').inner_text(),'₩1')
+                self.assertTrue(page.evaluate("restoreCheckoutSelection({n:25,q:4,bankTest:true})"))
+                self.assertEqual(page.evaluate('cartItem.bankTest'),True)
+                self.assertFalse(page.evaluate("student.bank_test_allowed=false;validCheckoutSelection({n:25,q:4,bankTest:true})"))
+                self.assertFalse(page.evaluate("student.guest_trial=true;validCheckoutSelection({n:100,q:8})"))
+                self.assertTrue(page.evaluate("validCheckoutSelection({n:50,q:1})"))
             finally:
                 browser.close()
 
@@ -1162,14 +1196,14 @@ class BrowserSignup(unittest.TestCase):
             finally:
                 browser.close()
 
-    def test_cart_checkout_actions_visible_without_scroll(self):
+    def test_checkout_actions_visible_without_scroll(self):
         import re
         from studio_page import load_studio_page
         source=load_studio_page()
         styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',source))
         header=re.search(r'<header>[\s\S]*?</header>',source).group(0)
         sections={}
-        for name in ('cart','checkout'):
+        for name in ('checkout',):
             section=re.search(r'<section class="hidden" id="'+name+r'">[\s\S]*?</section>',source).group(0)
             sections[name]=section.replace('<section class="hidden"','<section',1)
         with sync_playwright() as p:
@@ -1177,28 +1211,25 @@ class BrowserSignup(unittest.TestCase):
             try:
                 page=browser.new_page()
                 for width,height in ((320,568),(390,640),(768,600),(1366,650),(1493,820),(1920,600)):
-                    for name,selector in (('cart','#cartNext'),('checkout','#checkoutPay')):
+                    for name,selector in (('checkout','#checkoutPay'),):
                         with self.subTest(width=width,height=height,page=name):
                             page.set_viewport_size({'width':width,'height':height})
                             page.set_content(styles+header+'<main class="wrap">'+sections[name]+'</main>')
                             page.evaluate("""name=>{
-                                const id=name==='cart'?'cartItem':'orderItem';
+                                const id='orderItem';
                                 document.getElementById(id).innerHTML='<div class="checkout-line visual-pass-item visual-pass-item--50"><div class="visual-pass-heading"><h3>50분 영어회화 8회권</h3><b>₩370,000</b></div><div class="visual-pass-blocks">'+ '<div class="pass-block">50분</div>'.repeat(8)+'</div><div class="visual-pass-meta">수강권 8회 · 유효기간 10주</div></div>';
-                                document.querySelector(name==='cart'?'#cartTotal':'#orderTotal').textContent='₩370,000';
-                                if(name==='checkout'){document.querySelector('#bankCheckout').classList.remove('hidden');document.querySelector('#cashReceiptFields').classList.remove('hidden');document.querySelector('#checkoutPay').textContent='주문 접수하기';document.querySelector('#checkoutPay').disabled=false;}
-                                else{document.querySelector('#cartBankGuide').classList.remove('hidden');}
+                                document.querySelector('#orderTotal').textContent='₩370,000';
+                                {document.querySelector('#bankCheckout').classList.remove('hidden');document.querySelector('#cashReceiptFields').classList.remove('hidden');document.querySelector('#checkoutPay').textContent='주문 접수하기';document.querySelector('#checkoutPay').disabled=false;}
                                 window.scrollTo(0,0);
                             }""",name)
                             heading=page.locator('.payment-page-heading')
                             heading_rect=heading.bounding_box()
                             self.assertIsNotNone(heading_rect)
                             self.assertLessEqual(heading_rect['height'],160 if width<=760 else 100, (name,width,'oversized payment heading'))
-                            content=page.locator('#cartItem' if name=='cart' else '.checkout-grid').bounding_box()
+                            content=page.locator('.checkout-grid').bounding_box()
                             self.assertIsNotNone(content)
                             self.assertLessEqual(content['y']-(heading_rect['y']+heading_rect['height']),18, (name,width,'excessive content gap'))
                             action=page.locator(selector)
-                            if name=='cart':
-                                self.assertEqual(action.inner_text(),'구매하기')
                             rect=action.bounding_box()
                             self.assertIsNotNone(rect)
                             self.assertGreaterEqual(rect['x'],0)

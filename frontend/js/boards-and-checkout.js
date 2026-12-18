@@ -55,7 +55,7 @@ function showAccountMessage(text){if(!student&&!admin&&$('#authPage').classList.
 // Policy navigation leaves the current page. Preserve only the selected product, not personal data or consent.
 function policyReturnPath(){let p=location.pathname;if(!['/','/studio','/review'].includes(p))p='/';let q=new URLSearchParams(location.search).get('page');return p+(['login','signup','passes','cart','order','booking','my-lessons','profile','materials','home'].includes(q)?'?page='+q:'')}
 for(const link of document.querySelectorAll('[data-policy]')){link.addEventListener('click',e=>{if(local)return;let back=policyReturnPath();link.href='/review-policy/'+link.dataset.policy+'?return='+encodeURIComponent(back);if(student&&cartItem&&/page=(cart|order)$/.test(back)){try{sessionStorage.setItem('blissful-policy-return',JSON.stringify({path:back,student:student.id,item:cartItem,at:Date.now()}))}catch{}}})}
-function restorePolicyCart(){try{let raw=sessionStorage.getItem('blissful-policy-return');if(!raw)return false;sessionStorage.removeItem('blissful-policy-return');let saved=JSON.parse(raw),item=saved.item;if(student&&saved.student===student.id&&saved.path===policyReturnPath()&&Date.now()-saved.at<1800000&&item&&[25,50,100].includes(item.n)&&([4,8].includes(item.q)||(item.n===50&&item.q===1))){cartItem={n:item.n,q:item.q};saveStoredCart();$('#purchaseAccept').checked=false;return true}}catch{}return false}
+function restorePolicyCart(){try{let raw=sessionStorage.getItem('blissful-policy-return');if(!raw)return false;sessionStorage.removeItem('blissful-policy-return');let saved=JSON.parse(raw),item=saved.item;if(student&&saved.student===student.id&&saved.path===policyReturnPath()&&Number.isFinite(saved.at)&&Date.now()>=saved.at&&Date.now()-saved.at<1800000&&restoreCheckoutSelection(item)){saveStoredCart();return true}}catch{}return false}
 let homeDate=today(),homeDuration=50;
 function homeLimit(){let d=new Date(today()+'T12:00:00');d.setDate(d.getDate()+90);return d}
 let guestPassTimer;
@@ -113,7 +113,7 @@ function openSignupLinkPage(){
  // A signup link must never depend on rendering booking or optional workspace widgets.
  try{view('signupPage')}catch(e){
   console.error('Signup navigation failed',e);
-  const sections=['student','teacher','account','myLessons','profile','board','dailyBeatitudes','extras','reviews','moderator','dailyModerator','passes','about','authPage','cart','checkout','orderReceived','guestTrialPage','adminAllNotesPage','adminMaterialsPage','teacherProfile','teacherMessagesPage','accountingPage','studentMaterialsPage','teacherReaderPage'];
+  const sections=['student','teacher','account','myLessons','profile','board','dailyBeatitudes','extras','reviews','moderator','dailyModerator','passes','about','authPage','checkout','orderReceived','guestTrialPage','adminAllNotesPage','adminMaterialsPage','teacherProfile','teacherMessagesPage','accountingPage','studentMaterialsPage','teacherReaderPage'];
   for(const id of sections)document.getElementById(id)?.classList.toggle('hidden',id!=='authPage');
   currentStudioView='signupPage';mode(true);resetPageScroll();
  }
