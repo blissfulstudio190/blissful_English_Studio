@@ -181,7 +181,7 @@
   const diary=b(journalTitles.diary,()=>leave(()=>active==='community'?view('studentJournalPage',false,{journalPane:'diary'}):editor(today)));
   const archive=b(journalTitles.archive,()=>leave(()=>active==='community'?view('studentJournalPage',false,{journalPane:'archive'}):journal()));archive.append(node('span','일기 모음','blessing-archive-label'));archive.setAttribute('aria-label',journalTitles.archive+' 일기 모음');
   const community=b(journalTitles.community,()=>{if(active!=='community')leave(()=>view('sevenBeatitudes',false,{blessingFromLearning:true}))});community.append(node('span','공개 게시판','blessing-archive-label'));community.setAttribute('aria-label',journalTitles.community+' 공개 게시판');
-  for(const [key,button] of [['diary',diary],['archive',archive],['community',community]]){button.setAttribute('aria-current',key===active?'page':'false');tabs.append(button)}
+  for(const [key,button,icon] of [['diary',diary,'edit'],['archive',archive,'book'],['community',community,'message']]){button.dataset.actionIcon=icon;button.setAttribute('aria-current',key===active?'page':'false');tabs.append(button)}
   return tabs;
  }
  function journalMenu(){
@@ -309,7 +309,7 @@
   const newButton=b('새 일기',()=>leave(()=>newJournal(day)));
   const nav=node('div','','diary-date-row');const free=node('input'),freeLabel=node('label','','check');
   free.type='checkbox';free.checked=!!row?.free_topic;freeLabel.append(free,node('span','자유 주제'));
-  nav.append(date,newButton,freeLabel);dialog.append(nav);
+  nav.append(date,newButton);header.append(nav);
   const topicBox=node('div','','card diary-topic-box');topicBox.setAttribute('aria-label','오늘의 글쓰기 주제');topicBox.hidden=true;dialog.append(topicBox);
   let prompt='',hasTopic=null;
   function showPrompt(){
@@ -390,7 +390,7 @@
     title:titleField.value.trim(),image:picture.image})});
   const mediaTools=node('div','','journal-media-tools');
   mediaTools.setAttribute('role','group');mediaTools.setAttribute('aria-label','일기 첨부 및 꾸미기');
-  mediaTools.append(card.mood,picture.choose,card.music.toggle,card.toggle);nav.after(mediaTools);
+  mediaTools.append(freeLabel,card.mood,picture.choose,card.music.toggle,card.toggle);header.after(mediaTools);
   const status=node('p','','message diary-save-status');status.setAttribute('role','status');
   const wordCount=node('span','','tiny journal-word-count'),visibilityState=node('span','','tiny journal-current-visibility');
   const editorMeta=node('div','','journal-editor-meta');editorMeta.append(wordCount,visibilityState);

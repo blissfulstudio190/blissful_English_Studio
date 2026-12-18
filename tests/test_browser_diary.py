@@ -27,9 +27,8 @@ class BrowserDiary(unittest.TestCase):
         diary=(ROOT/'frontend/js/student-diary.js').read_text(encoding='utf-8')
         styles+=''.join('<style>'+m+'</style>' for m in re.findall(r"node\('style',`([\s\S]*?)`\)",diary))
         markup="""<main class="wrap"><section id="studentJournalPage" class="diary-compact-dialog">
-            <div class="month diary-editor-heading"><h2>Counting My Blessings</h2><button class="secondary journal-menu" aria-label="메뉴">☰</button><button class="secondary" aria-pressed="false" aria-label="집중 모드">⛶</button><button class="secondary journal-back-button" aria-label="My Learning으로 돌아가기">←</button></div>
-            <div class="diary-date-row"><input type="date" value="2026-12-18"><button class="secondary">새 일기</button><label class="check"><input type="checkbox"><span>자유 주제</span></label></div>
-            <div class="journal-media-tools"><select><option>기분 선택</option></select><button class="secondary">사진 추가</button><button class="secondary">음악 추가</button><button class="secondary">꾸미기</button></div>
+            <div class="month diary-editor-heading"><h2>Counting My Blessings</h2><button class="secondary journal-menu" aria-label="메뉴">☰</button><button class="secondary" aria-pressed="false" aria-label="집중 모드">⛶</button><button class="secondary journal-back-button" aria-label="My Learning으로 돌아가기">←</button><div class="diary-date-row"><input type="date" value="2026-12-18"><button class="secondary">새 일기</button></div></div>
+            <div class="journal-media-tools"><label class="check"><input type="checkbox"><span>자유 주제</span></label><select><option>기분 선택</option></select><button class="secondary">사진 추가</button><button class="secondary">음악 추가</button><button class="secondary">꾸미기</button></div>
             <label class="diary-title-field">Title (Topic)<input type="text"></label>
             <div class="diary-rich-wrap"><div class="diary-writing-heading"><h3>Before Edit</h3>
             <details class="journal-format study-edit-disclosure"><summary data-study-icon="tools" aria-label="편집 도구">편집 도구</summary><div class="diary-rich-toolbar"><button>B</button><button>I</button><select aria-label="글꼴"><option>Arial</option></select></div></details>
@@ -43,7 +42,7 @@ class BrowserDiary(unittest.TestCase):
                     page.set_content(styles+markup)
                     result=page.evaluate("""width=>{
                         const errors=[],box=e=>e.getBoundingClientRect(),mid=r=>(r.top+r.bottom)/2;
-                        const checkbox=document.querySelector('.diary-date-row input[type=checkbox]');
+                        const checkbox=document.querySelector('.journal-media-tools input[type=checkbox]');
                         const c=box(checkbox),label=box(checkbox.parentElement),text=box(checkbox.nextElementSibling);
                         if(c.height>20||c.width>20)errors.push('oversized checkbox');
                         if(Math.abs(mid(c)-mid(text))>2)errors.push('checkbox label misaligned');
@@ -58,6 +57,9 @@ class BrowserDiary(unittest.TestCase):
                             }
                         }
                         if(width>=768&&box(document.querySelector('.journal-media-tools button')).width>180)errors.push('stretched media button');
+                        if(width>=1024&&Math.abs(mid(box(document.querySelector('.diary-editor-heading h2')))-mid(box(document.querySelector('.diary-date-row'))))>2)errors.push('date not aligned with title');
+                        if(width<=760&&box(document.querySelector('.diary-date-row')).top<box(document.querySelector('.diary-editor-heading h2')).bottom-1)errors.push('mobile date overlaps title');
+
                         return errors;
                     }""",width)
                     self.assertEqual(result,[],f'Viewport {width}: {result}')
@@ -2796,6 +2798,9 @@ class BrowserDiary(unittest.TestCase):
                        && h.right<=t.left;
                 }'''))
                 expect(page.locator('#studentJournalPage > .journal-media-tools')).to_be_visible()
+                expect(page.locator('.diary-editor-heading .diary-date-row input[type=date]')).to_be_visible()
+                expect(page.locator('.journal-media-tools').get_by_label('자유 주제')).to_be_visible()
+                self.assertEqual(page.locator('.blessing-subnav>button[data-action-icon]').evaluate_all("els=>els.map(e=>e.dataset.actionIcon)"),['edit','book','message'])
                 page.locator('.journal-format summary').click()
                 expect(page.locator('.diary-rich-toolbar')).to_be_visible()
                 modes=page.locator('.journal-lesson .journal-switch')
