@@ -30,6 +30,8 @@
       <h3>시험 안내</h3>
       <p id="speakingOrientationMeta"></p>
       <p class="tiny" id="speakingOrientationGuide"></p>
+      <label class="check"><input type="checkbox" id="speakingAutoTranscribe" checked>녹음 텍스트 자동 변환</label>
+      <p class="tiny" id="speakingAutoGuide"></p>
       <p lang="en" class="speaking-prompt" id="speakingSamplePrompt"></p>
       <div class="board-actions speaking-actions"><button type="button" class="secondary" id="speakingSampleListen">샘플 문제 듣기</button><button type="button" class="secondary" id="speakingSampleMic">마이크 권한 확인</button><button type="button" class="secondary" id="speakingOrientationBack">이전</button><button type="button" class="primary" id="speakingBeginExam">시험 시작</button></div>
     </div>
@@ -63,7 +65,7 @@
     </div>
     <div id="speakingReview" hidden>
       <h3>답변 및 피드백</h3><p id="speakingSummary" role="status"></p><p id="speakingReviewGoal" class="tiny"></p><p id="speakingAIStatus" class="tiny" role="status"></p>
-      <p class="tiny">녹음을 텍스트로 변환한 후 확인·수정하고 목표 등급에 맞춘 개선 답변과 핵심 피드백을 요청하세요. 공식 성적이나 발음 점수를 산출하지 않습니다.</p>
+      <p class="tiny">변환된 답변을 확인·수정하고 목표 등급에 맞춘 개선 답변과 핵심 피드백을 요청하세요. 공식 성적이나 발음 점수를 산출하지 않습니다.</p>
       <div class="board-actions speaking-actions"><button type="button" class="primary" id="speakingAnalyzeAll" disabled>전체 AI 피드백</button><button type="button" class="secondary" id="speakingToggleAll">전체 펼치기</button></div>
       <p class="tiny" id="speakingBatchStatus" role="status"></p>
       <div id="speakingRecordings"></div>

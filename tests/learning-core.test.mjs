@@ -530,3 +530,15 @@ test('long speaking answers are encoded in bounded sequential chunks and cancel 
   for await(const chunk of stream({},()=>active)){assert.equal(chunk.part,1);active=false;}
   assert.equal(calls.length,1);
 });
+
+test('OPIc always begins with a self introduction and the two exams have distinct professional Azure voices', () => {
+  for(let level=1;level<=6;level++){
+    const items=speakingExam.build('opic',[],level,()=>0.5);
+    assert.equal(items[0].type,'Introduction');
+    assert.match(items[0].prompt,/introduce yourself/i);
+  }
+  assert.equal(speakingExam.voiceProfiles.opic.voice,'jenny');
+  assert.equal(speakingExam.voiceProfiles.toss.voice,'male');
+  assert.equal(speakingExam.voiceProfiles.opic.tone,'professional');
+  assert.equal(speakingExam.voiceProfiles.toss.tone,'professional');
+});

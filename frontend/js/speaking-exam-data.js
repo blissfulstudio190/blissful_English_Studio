@@ -99,7 +99,7 @@ const StudioSpeakingExam = (() => {
   ];
  }
  function opicFirst(plan){
-  return [opicItem('Introduction','Tell me a little about yourself and what your days are like.','Introduce yourself naturally; add a few details.'),
+  return [opicItem('Introduction','To begin, please introduce yourself.','Introduce yourself naturally; add a few details.'),
    ...plan.topics.slice(0,2).flatMap(topic=>topicCluster(topic,plan.level))];
  }
  function opicSecond(plan,adjustment=0){
@@ -123,5 +123,6 @@ const StudioSpeakingExam = (() => {
   return '';
  }
  function clock(seconds){const s=Math.max(0,Math.ceil(seconds));return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');}
- return Object.freeze({build,clock,information,survey,assessment,goals,goalOption,surveyTopics,opicPlan,opicFirst,opicSecond,taskContext});
+ const voiceProfiles=Object.freeze({opic:Object.freeze({voice:'jenny',tone:'professional'}),toss:Object.freeze({voice:'male',tone:'professional'})});
+ return Object.freeze({build,clock,information,survey,assessment,goals,goalOption,surveyTopics,opicPlan,opicFirst,opicSecond,taskContext,voiceProfiles});
 })();
