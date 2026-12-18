@@ -225,6 +225,40 @@ test('return to a clipped PDF highlight and resume only when the current word is
  assert.equal(follow.following,true);assert.deepEqual(states,[false,true]);
 });
 
+test('landscape PDF follows and returns via the page when the inner pane has no vertical scroll range',()=>{
+ const body={},viewport={width:844,height:360},box=(top,left,width,height)=>({top,left,width,height,right:left+width,bottom:top+height});
+ const root={nodeType:1,isConnected:true,scrollTop:0,scrollLeft:0,scrollHeight:2600,clientHeight:360,scrollWidth:844,clientWidth:844};
+ const pane={nodeType:1,isConnected:true,parentElement:body,scrollTop:0,scrollLeft:0,scrollHeight:2200,clientHeight:2200,scrollWidth:1000,clientWidth:800,clientTop:0,clientLeft:0,overflow:'auto',
+  getBoundingClientRect:()=>box(110-root.scrollTop,22,800,2200)};
+ const overlay={nodeType:1,isConnected:true,parentElement:pane,overflow:'hidden'};
+ let wordTop=1000;const word={nodeType:1,isConnected:true,parentElement:overlay,getBoundingClientRect:()=>box(wordTop-root.scrollTop,900-pane.scrollLeft,48,18)};
+ const dock={contains:()=>false,getClientRects:()=>[{}],getBoundingClientRect:()=>box(0,0,844,54),position:'sticky'};
+ let now=0,timer=null;
+ const api=vm.runInNewContext(studySource+'\n;({studyFollowPane,studyReadingTargetVisible,studyScrollTarget,createStudyReadingFollow})',{
+  window:{visualViewport:{offsetTop:0,offsetLeft:0,...viewport}},innerHeight:360,innerWidth:844,
+  document:{body,documentElement:root,scrollingElement:root,querySelectorAll:()=>[dock]},
+  getComputedStyle:node=>({overflowY:node.overflow||'visible',overflowX:node.overflow||'visible',position:node.position||'static'}),
+  Date:{now:()=>now},setTimeout:fn=>{timer=fn;return 1},clearTimeout:()=>{timer=null}
+ });
+ assert.equal(api.studyFollowPane(pane),root);
+ assert.equal(api.studyFollowPane(pane,'X'),pane);
+ assert.equal(api.studyScrollTarget(word,pane),true);
+ assert.equal(pane.scrollTop,0);
+ assert.ok(root.scrollTop>500);
+ assert.ok(pane.scrollLeft>0);
+ assert.equal(api.studyReadingTargetVisible(word,pane),true);
+ const returned=root.scrollTop,follow=api.createStudyReadingFollow({target:()=>word,pane:()=>pane,enabled:()=>true});
+ follow.detach();root.scrollTop=0;follow.scrolled();now=200;timer();
+ assert.equal(follow.following,false);
+ assert.equal(api.studyScrollTarget(word,pane,{force:true}),true);
+ assert.equal(api.studyReadingTargetVisible(word,pane),true);
+ root.scrollTop=0;follow.scrolled();root.scrollTop=returned;follow.scrolled();now=400;timer();
+ assert.equal(follow.following,true);
+ wordTop=1700;
+ assert.equal(api.studyScrollTarget(word,pane),true);
+ assert.equal(api.studyReadingTargetVisible(word,pane),true);
+});
+
 test('shared action icons preserve labels and skip existing and authored controls', () => {
   const source = readFileSync(new URL('../frontend/js/workspace-ui.js', import.meta.url), 'utf8');
   const script = source.slice(source.indexOf('// Shared text + icon action vocabulary.'));
