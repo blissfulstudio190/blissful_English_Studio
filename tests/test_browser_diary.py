@@ -20,6 +20,69 @@ def study_layout_helpers():
 
 
 class BrowserDiary(unittest.TestCase):
+    def test_journal_editor_controls_align_without_overflow(self):
+        import re
+        source=(ROOT/'static/index.html').read_text(encoding='utf-8')
+        styles=''.join((ROOT/path).read_text(encoding='utf-8') for path in re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',source))
+        diary=(ROOT/'frontend/js/student-diary.js').read_text(encoding='utf-8')
+        styles+=''.join('<style>'+m+'</style>' for m in re.findall(r"node\('style',`([\s\S]*?)`\)",diary))
+        markup="""<main class="wrap"><section id="studentJournalPage" class="diary-compact-dialog">
+            <div class="month diary-editor-heading"><h2>Counting My Blessings</h2><button class="secondary journal-menu">메뉴</button><button class="secondary" aria-pressed="false">⛶</button><button class="secondary">My Learning으로 돌아가기</button></div>
+            <div class="diary-date-row"><input type="date" value="2026-12-18"><button class="secondary">새 일기</button><label class="check"><input type="checkbox"><span>자유 주제</span></label><select><option>기분 선택</option></select></div>
+            <div class="journal-media-tools"><button class="secondary">사진 추가</button><button class="secondary">음악 추가</button><button class="secondary">꾸미기</button></div>
+            <label class="diary-title-field">Title (Topic)<input type="text"></label>
+            <div class="journal-music"><dialog class="music-sheet"><div class="music-heading"><button class="music-cancel">취소</button><h3>음악 선택</h3><button class="music-confirm" hidden>완료</button></div><input type="search" placeholder="Search songs or artists"><div class="music-filters"></div></dialog></div></section></main>"""
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                for width,height in ((320,800),(390,800),(667,375),(768,800),(844,390),(1440,800)):
+                    page=browser.new_page(viewport={'width':width,'height':height})
+                    page.set_content(styles+markup)
+                    result=page.evaluate("""width=>{
+                        const errors=[],box=e=>e.getBoundingClientRect(),mid=r=>(r.top+r.bottom)/2;
+                        const checkbox=document.querySelector('.diary-date-row input[type=checkbox]');
+                        const c=box(checkbox),label=box(checkbox.parentElement),text=box(checkbox.nextElementSibling);
+                        if(c.height>20||c.width>20)errors.push('oversized checkbox');
+                        if(Math.abs(mid(c)-mid(text))>2)errors.push('checkbox label misaligned');
+                        if(width<=760&&label.height<43)errors.push('small checkbox touch target');
+                        for(const row of document.querySelectorAll('.diary-editor-heading,.diary-date-row,.journal-media-tools')){
+                            const outer=box(row),children=[...row.children].filter(e=>e.getClientRects().length);
+                            if(row.scrollWidth>row.clientWidth+2)errors.push('row overflow');
+                            for(const child of children){
+                                const r=box(child);
+                                if(r.left<outer.left-1||r.right>outer.right+1)errors.push('child overflow');
+                                if(width>=768&&Math.abs(mid(r)-mid(outer))>2)errors.push('desktop vertical misalignment');
+                            }
+                        }
+                        if(width>=768&&box(document.querySelector('.journal-media-tools button')).width>180)errors.push('stretched media button');
+                        return errors;
+                    }""",width)
+                    self.assertEqual(result,[],f'Viewport {width}: {result}')
+                    music_errors=page.evaluate("""width=>{
+                        const sheet=document.querySelector('.music-sheet'),filters=sheet.querySelector('.music-filters');
+                        for(const label of ['All','K-Pop','Pop','Studio','Favorites','Recent','Jazz','Bossa Nova','Lo-fi','Classical','Happy','Calm','Rainy','Acoustic','Worship']){
+                            const button=document.createElement('button');button.className='music-length';button.textContent=label;filters.append(button);
+                        }
+                        sheet.showModal();
+                        const box=e=>e.getBoundingClientRect(),outer=box(filters),errors=[];
+                        const chips=[...filters.children];
+                        if(filters.scrollWidth>filters.clientWidth+2)errors.push('horizontal music overflow');
+                        if(getComputedStyle(filters).flexWrap!=='wrap')errors.push('music filters do not wrap');
+                        if(new Set(chips.map(c=>Math.round(box(c).top))).size<2)errors.push('no music filter wrapping');
+                        for(const chip of chips){
+                            const r=box(chip);
+                            if(r.left<outer.left-1||r.right>outer.right+1)errors.push('music chip outside row');
+                            if(width<=760&&r.height<43)errors.push('small music chip touch target');
+                        }
+                        if(getComputedStyle(sheet.querySelector('.music-cancel')).whiteSpace!=='nowrap')errors.push('cancel label wraps');
+                        if(box(sheet).height>innerHeight+1)errors.push('dialog exceeds viewport height');
+                        return errors;
+                    }""",width)
+                    self.assertEqual(music_errors,[],f'Music viewport {width}x{height}: {music_errors}')
+                    page.close()
+            finally:
+                browser.close()
+
     def test_reader_speed_labels_do_not_wrap(self):
         import re
         source=(ROOT/'static/index.html').read_text(encoding='utf-8')
@@ -598,6 +661,17 @@ class BrowserDiary(unittest.TestCase):
                     page.locator('#readerBackToReading').click()
                     expect(page.locator('#readerBackToReading')).to_be_hidden()
                     self.assertLess(page.locator('#readerPaper').evaluate('el=>el.scrollTop'),100)
+                    # Manual return to the actual highlighted word resumes follow without a click.
+                    paper=page.locator('#readerPaper')
+                    paper.dispatch_event('wheel',{'deltaY':700})
+                    paper.evaluate('el=>el.scrollTop=700')
+                    expect(page.locator('#readerBackToReading')).to_be_visible()
+                    page.wait_for_function("!studyReadingTargetVisible(document.querySelector('#readerPaper .speech-word-active'),document.querySelector('#readerPaper'))")
+                    paper.dispatch_event('wheel',{'deltaY':-700})
+                    paper.evaluate('el=>el.scrollTop=0')
+                    expect(page.locator('#readerBackToReading')).to_be_hidden()
+                    page.evaluate('readerOptions.onWord(1000)')
+                    page.wait_for_function("studyReadingTargetVisible(document.querySelector('#readerPaper .speech-word-active'),document.querySelector('#readerPaper'))")
                     page.get_by_role('button',name='집중 모드 종료').click()
                     if width<=760:
                         expect(page.locator('#readerPageSidebar')).to_be_hidden()
@@ -756,6 +830,35 @@ class BrowserDiary(unittest.TestCase):
                     expect(third.locator('.speech-original-active')).to_have_text('Top')
                     page.evaluate("readerOptions.onWord(heard.at(-1).indexOf('First'))")
                     expect(third.locator('.speech-original-active')).to_have_text('First')
+                    # PDF words/overlays are overflow:hidden; they must not clip
+                    # the destination viewport or stop a return from another page.
+                    pdf=page.locator('#readerPdfPane')
+                    current_word="document.querySelector('#readerPdfImages .speech-original-active')"
+                    page.wait_for_function(f"studyReadingTargetVisible({current_word},document.querySelector('#readerPdfPane'))")
+                    offset=page.locator('#readerProgress').input_value()
+                    spoken_count=page.evaluate('heard.length')
+                    pdf.dispatch_event('wheel',{'deltaY':-1800})
+                    pdf.evaluate('el=>el.scrollTop=0')
+                    expect(page.locator('#readerBackToReading')).to_be_visible()
+                    self.assertFalse(page.evaluate(f"studyReadingTargetVisible({current_word},document.querySelector('#readerPdfPane'))"))
+                    page.locator('#readerBackToReading').click()
+                    expect(page.locator('#readerBackToReading')).to_be_hidden()
+                    page.wait_for_function(f"studyReadingTargetVisible({current_word},document.querySelector('#readerPdfPane'))")
+                    self.assertEqual(page.locator('#readerProgress').input_value(),offset)
+                    self.assertEqual(page.evaluate('heard.length'),spoken_count)
+                    return_scroll=pdf.evaluate('el=>el.scrollTop')
+                    pdf.dispatch_event('wheel',{'deltaY':-1800})
+                    pdf.evaluate('el=>el.scrollTop=0')
+                    expect(page.locator('#readerBackToReading')).to_be_visible()
+                    pdf.dispatch_event('wheel',{'deltaY':1800})
+                    pdf.evaluate('(el,pos)=>el.scrollTop=pos',return_scroll)
+                    expect(page.locator('#readerBackToReading')).to_be_hidden()
+                    self.assertTrue(page.evaluate(f"studyReadingTargetVisible({current_word},document.querySelector('#readerPdfPane'))"))
+                    # Playback is still on the same offset and automatic word follow resumes.
+                    self.assertEqual(page.locator('#readerProgress').input_value(),offset)
+                    page.evaluate("readerOptions.onWord(heard.at(-1).indexOf('Second'))")
+                    expect(third.locator('.speech-original-active')).to_have_text('Second')
+                    page.wait_for_function(f"studyReadingTargetVisible({current_word},document.querySelector('#readerPdfPane'))")
                     stop_reader()
                     # Drag across relocated original elements. The saved highlight
                     # must not cover the other unselected labels in extraction order.
@@ -1612,7 +1715,7 @@ class BrowserDiary(unittest.TestCase):
                 page.set_content('<section id="myLessons"><button id="studentReaderOpen">Reader</button></section><style>.hidden{display:none}</style>')
                 page.add_script_tag(content="""
                     let local=false, student={id:'alice'},config={review:false},currentStudioView='myLessons';
-                    let owner='student:alice',items=[],practiceCalls=[],requests=[],aiConsentPrompts=0;
+                    let owner='student:alice',items=[],practiceCalls=[],requests=[],musicQueries=[],aiConsentPrompts=0;
                     const consentStorage=new Map();
                     Object.defineProperty(window,'localStorage',{configurable:true,value:{getItem:key=>consentStorage.get(key)??null,setItem:(key,value)=>consentStorage.set(key,value),removeItem:key=>consentStorage.delete(key)}});
                     function view(id){if(currentStudioView==='studentJournalPage'&&id!==currentStudioView&&window.studentJournal?.beforeLeave(()=>view(id)))return;if(currentStudioView==='studentJournalPage'&&id!==currentStudioView)window.studentJournal?.close();currentStudioView=id;document.getElementById('myLessons').classList.toggle('hidden',id!=='myLessons');const journal=document.getElementById('studentJournalPage');journal?.classList.toggle('hidden',id!=='studentJournalPage');if(id==='studentJournalPage')window.studentJournal?.open()}
@@ -1623,7 +1726,7 @@ class BrowserDiary(unittest.TestCase):
                     window.fetch=async(url,opts={})=>{
                       const d=opts.body?JSON.parse(opts.body):null;
                       requests.push(d);
-                      if(url.includes('/api/diary/music?'))return {ok:true,json:async()=>({items:url.includes('Vivaldi')?[]:[{title:'Pop Test',artist:'Demo',track:'apple:12345678'}]})};
+                      if(url.includes('/api/diary/music?')){musicQueries.push(url);return {ok:true,json:async()=>({items:url.includes('Vivaldi')?[]:[{title:'Pop Test',artist:'Demo',track:'apple:12345678'}]})}};
                       if(url.includes('/api/student/diary/recordings'))return {ok:true,json:async()=>({items:[]})};
                       if(url.includes('/api/student/diary/topic'))return {ok:true,json:async()=>({topic:{day:'2026-12-15',source:'teacher',topic:'What made you smile today?',hint:'오늘 미소 지은 일',example:'I met a friend today.'}})};
                       let item=d&&items.find(x=>x.entry_id===(d.entry_id||d.day));
@@ -1782,6 +1885,11 @@ class BrowserDiary(unittest.TestCase):
                 expect(sheet).to_be_visible()
                 expect(sheet.locator('input[type=file]')).to_have_count(0)
                 page.route('https://embed.music.apple.com/**',lambda route:route.fulfill(body='<p>Player</p>',content_type='text/html'))
+                for label, query in (('K-Pop','chart=kr'),('Pop','chart=us'),('Jazz','q=Jazz'),('Bossa Nova','q=Bossa+Nova'),('Lo-fi','q=Lo-fi')):
+                    sheet.get_by_role('button',name=label,exact=True).click()
+                    page.wait_for_function('q=>musicQueries.at(-1)?.includes(q)',arg=query)
+                    expect(sheet.get_by_role('button',name=label,exact=True)).to_have_attribute('aria-pressed','true')
+                    expect(sheet.get_by_role('button',name='Pop Test 선택')).to_be_visible()
                 sheet.get_by_role('button',name='Pop Test 선택').click()
                 expect(sheet.locator('iframe')).to_have_attribute('src','https://embed.music.apple.com/us/song/12345678')
                 expect(sheet.get_by_label('음악 시작 지점')).to_be_hidden()
@@ -1795,9 +1903,9 @@ class BrowserDiary(unittest.TestCase):
                 expect(sheet.get_by_role('searchbox')).to_have_value('Vivaldi')
                 sheet.get_by_role('button',name='Studio',exact=True).click()
                 sheet.get_by_role('button',name='Morning Light 즐겨찾기').click()
-                sheet.get_by_role('button',name='즐겨찾기',exact=True).click()
+                sheet.get_by_role('button',name='Favorites',exact=True).click()
                 expect(sheet.locator('.journal-track:visible')).to_have_count(1)
-                sheet.get_by_role('button',name='전체',exact=True).click()
+                sheet.get_by_role('button',name='All',exact=True).click()
                 sheet.get_by_role('searchbox').fill('아침')
                 expect(sheet.locator('.journal-track:visible')).to_have_count(1)
                 sheet.get_by_role('button',name='Morning Light 선택').click()
@@ -1955,6 +2063,11 @@ class BrowserDiary(unittest.TestCase):
                 button('Botanical').click()
                 button('음악 추가').click()
                 sheet=page.locator('.music-sheet')
+                # Integrated path: discover a song through the new genre filter,
+                # then publish the selected card and opt-in song from the same editor.
+                with page.expect_response(lambda r:'/api/diary/music?' in r.url and 'q=Jazz' in r.url and r.ok):
+                    sheet.get_by_role('button',name='Jazz',exact=True).click()
+                expect(sheet.get_by_role('button',name='Jazz',exact=True)).to_have_attribute('aria-pressed','true')
                 sheet.get_by_role('button',name=song['title']+' 선택',exact=True).click()
                 for width in (320,460,1366):
                     page.set_viewport_size({'width':width,'height':850})

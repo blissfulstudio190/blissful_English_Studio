@@ -271,7 +271,7 @@
   stop();const e=++epoch;dirty=false;dialog.replaceChildren();
   let row=entryId?items.find(x=>entryKey(x)===entryId):items.filter(x=>x.day===day).sort(journalOrder)[0];
   entryId=entryId||(row?entryKey(row):newEntryKey(day));
-  const header=node('div','','month');
+  const header=node('div','','month diary-editor-heading');
   const focus=b('집중 모드',()=>{
    const on=dialog.classList.toggle('writing-focus');
    paintStudyFocusButton(focus,on,'집중 모드','집중 모드 끝내기');
@@ -288,7 +288,7 @@
   const date=node('input');date.type='date';date.max=today;date.value=day;date.setAttribute('aria-label','일기 날짜');
   date.onchange=()=>{const chosen=date.value;if(chosen&&chosen!==day)leave(()=>editor(chosen)).then(ok=>{if(!ok&&current(e))date.value=day});else date.value=day};
   const newButton=b('새 일기',()=>leave(()=>newJournal(day)));
-  const nav=node('div','','board-actions diary-date-row');const free=node('input'),freeLabel=node('label','','check');
+  const nav=node('div','','diary-date-row');const free=node('input'),freeLabel=node('label','','check');
   free.type='checkbox';free.checked=!!row?.free_topic;freeLabel.append(free,node('span','자유 주제'));
   nav.append(date,newButton,freeLabel);dialog.append(nav);
   const topicBox=node('div','','card diary-topic-box');topicBox.setAttribute('aria-label','오늘의 글쓰기 주제');topicBox.append(node('p','주제를 불러오는 중…','tiny'));dialog.append(topicBox);
@@ -823,9 +823,8 @@
  .diary-compact-dialog .diary-rich-wrap [hidden]{display:none!important}
  .journal-photo{position:relative}
  .journal-photo button{position:absolute;right:8px;top:8px}
- .journal-media-tools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;align-items:center}
- .journal-media-tools button{min-height:42px;padding:6px;font-size:14px;line-height:1.35}
- .journal-media-tools button{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:3px;border-radius:14px}
+ .journal-media-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+ .journal-media-tools button{display:inline-flex;align-items:center;justify-content:center;flex:0 1 auto;max-width:100%;width:auto;min-height:42px;margin:0;padding:6px 12px;font-size:14px;line-height:1.35;gap:5px;border-radius:14px}
  .journal-media-tools svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round}
  .journal-media-tools .tiny{flex-basis:100%;font-weight:400}
  .journal-media-tools button[aria-expanded=true]{background:#ede9f6;color:#493568;border-color:#9481b5}
@@ -836,7 +835,7 @@
  .music-sheet::backdrop{background:rgb(22 17 33 / .52)}
  .music-row,.music-pick,.music-lengths{display:flex;align-items:center;gap:10px}
  .music-sheet .music-heading{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center;margin-bottom:12px;text-align:center}
- .music-sheet .music-heading button{width:max-content;min-height:44px;padding:8px 12px;white-space:nowrap;margin:0}
+ .music-sheet .music-heading button{width:max-content;min-width:0;max-width:100%;min-height:44px;padding:8px 12px;white-space:nowrap;margin:0}
  .music-sheet .music-confirm{justify-self:end}
  .music-heading button,.music-lengths button{border:0;border-radius:18px;background:#f4f2f7;color:#51485e;min-height:38px;font-size:14px}
  .music-heading .music-confirm{background:#664594;color:white}
@@ -902,8 +901,22 @@
 
  /* Journal page only: stronger contrast and comfortable writing, without enlarging archive or teacher dialogs. */
  #studentJournalPage.diary-compact-dialog{max-width:none;margin-inline:0}
- #studentJournalPage .diary-date-row{justify-content:flex-start;gap:6px!important}
- #studentJournalPage .diary-date-row input{width:auto;max-width:100%;min-height:36px;color:#111827;border-color:#9ca3af;background:#fff;font-size:14px}
+ #studentJournalPage :is(.diary-editor-heading,.diary-date-row){display:flex;align-items:center;justify-content:flex-start;flex-wrap:wrap;gap:8px}
+ #studentJournalPage .diary-editor-heading{margin:8px 0}
+ #studentJournalPage .diary-editor-heading h2{flex:1 1 auto;min-width:0}
+ #studentJournalPage .diary-editor-heading button{flex:0 0 auto;width:auto;max-width:100%;margin:0}
+ #studentJournalPage .diary-date-row{margin:0 0 8px}
+ #studentJournalPage .diary-date-row > :is(input[type=date],button,select,.check){min-height:var(--studio-ui-control,38px);margin:0}
+ #studentJournalPage .diary-date-row > :is(input[type=date],button,select){flex:0 1 auto;width:auto;min-width:0;max-width:100%;color:#111827;font-size:14px;box-sizing:border-box}
+ #studentJournalPage .diary-date-row > .check{display:inline-flex;align-items:center;gap:6px;flex:0 0 auto;padding:0 4px;cursor:pointer;white-space:nowrap}
+ #studentJournalPage .diary-date-row > .check input[type=checkbox]{flex:none;width:16px;height:16px;min-height:0;margin:0;padding:0;accent-color:var(--studio-ui-accent)}
+ #studentJournalPage .diary-date-row > .check span{font-size:14px}
+ @media(max-width:760px){
+  #studentJournalPage .diary-date-row > :is(input[type=date],button,select,.check){min-height:44px}
+ }
+ @media(max-width:480px){
+  #studentJournalPage .diary-editor-heading h2{flex-basis:100%}
+ }
  #studentJournalPage.diary-compact-dialog .diary-topic-box{background:var(--studio-notice-bg,#f3f4f6);border:1px solid #d1d5db;box-shadow:none;border-radius:10px;padding:10px 12px!important;margin:6px 0 10px!important;color:#1f2937;line-height:1.6}
  #studentJournalPage.diary-compact-dialog .diary-topic-box .tiny{color:#374151;font-size:14px;line-height:1.6}
  #studentJournalPage.diary-compact-dialog .diary-title-field{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;margin:8px 0!important;font-size:15px;color:#111827}
@@ -913,7 +926,7 @@
  #studentJournalPage .diary-rich-toolbar :is(button,select){min-height:32px!important;height:32px!important;font-size:13px!important}
  #studentJournalPage .diary-rich-editor{min-height:clamp(140px,24dvh,220px);padding:14px 16px;border:1.5px solid #9ca3af;border-radius:10px;background:#fff;color:#1f2937;font-size:18px;line-height:1.8;letter-spacing:0}
  #studentJournalPage .diary-rich-tail{min-height:72px}
- #studentJournalPage :is(.diary-rich-editor,.diary-title-field input,.diary-date-row input):focus{outline:2px solid #79649f;outline-offset:1px;border-color:#79649f}
+ #studentJournalPage :is(.diary-rich-editor,.diary-title-field input,.diary-date-row input[type=date]):focus{outline:2px solid #79649f;outline-offset:1px;border-color:#79649f}
  #studentJournalPage.diary-compact-dialog .diary-study-actions{gap:8px!important;margin:6px 0!important}
  #studentJournalPage.diary-compact-dialog .diary-study-actions button{min-height:36px!important;padding:6px 12px!important;font-size:13px!important}
  #studentJournalPage .diary-study-flow:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr)!important;gap:10px!important;width:100%;max-width:none;margin:5px 0!important}
