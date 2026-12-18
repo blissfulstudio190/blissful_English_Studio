@@ -646,7 +646,9 @@
 
 <style id="reader-private-annotations">
 #teacherReaderPage #readerSavedPosition{font-size:12px;overflow-wrap:anywhere}
-#teacherReaderPage #readerAnnotations:not([hidden]){flex:none;max-height:min(32dvh,260px);overflow:auto;padding:6px 8px;margin:0;border-bottom:1px solid var(--studio-reading-border,#ddd)}
+#teacherReaderPage #readerAnnotations:not([hidden]){min-width:0;max-height:none;overflow:visible;padding:6px 8px;margin:0}
+#teacherReaderPage.reader-annotations-open .reader-main>:is(#readerPaper,#readerPdfPane,#readerShadowPanel){display:none!important}
+#teacherReaderPage.reader-focus-mode #readerAnnotations:not([hidden]){flex:1 1 0;min-height:0;overflow:auto;overscroll-behavior:contain}
 #teacherReaderPage :is(.reader-annotation-mark,.reader-original-mark,.reader-pdf-mark-band){--reader-mark-color:#f8e36d99}
 #teacherReaderPage [data-color=yellow]{--reader-mark-color:#f8e36d99}
 #teacherReaderPage [data-color=green]{--reader-mark-color:#a7d99aaa}
@@ -767,13 +769,35 @@
 #studentProgress>h2{color:var(--studio-ui-ink);font-size:20px;margin:2px 0 4px}
 #continueLearningActions:not(:has(>button:not([hidden]))){display:none}
 #continueLearningActions{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0 8px}
-#continueLearningActions>button{display:inline-flex!important;align-items:center;justify-content:center;flex:0 0 auto!important;width:auto!important;min-height:32px;padding:4px 8px;font-size:13px;font-weight:500;line-height:1.25;margin:0}
+#continueLearningActions>button:not([hidden]){display:inline-flex!important;align-items:center;justify-content:center;flex:0 0 auto!important;width:auto!important;min-height:32px;padding:4px 8px;font-size:13px;font-weight:500;line-height:1.25;margin:0}
 .learning-dashboard-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;align-items:start;margin-top:6px}
 .learning-dashboard-side{display:grid;gap:10px;min-width:0}
 #studentProgress .learning-dashboard-side .journey-top-grid{margin:0}
-#studentProgress .learning-dashboard-side .journey-top-grid:has(#learningGarden.hidden){gap:0;grid-template-columns:minmax(0,1fr)!important}
-@media(min-width:650px){#studentProgress .learning-dashboard-side .journey-top-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px}}
-#studentProgress>#learningTasks{margin:6px 0 0;padding:6px 0;border:0;border-top:1px solid var(--studio-surface-border);border-radius:0;min-width:0}
+#studentProgress .learning-dashboard-side .journey-top-grid:has(#learningGarden.hidden){grid-template-columns:minmax(0,1fr)!important}
+@media(min-width:650px){#studentProgress .learning-dashboard-side .journey-top-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px}#studentProgress .learning-dashboard-side .journey-top-grid:has(#learningGarden.hidden){grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+@media(min-width:960px){#studentProgress .learning-dashboard-side .journey-top-grid{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr)!important;gap:10px}}
+#studentProgress .journey-top-grid>.journey-grid{margin:0!important;min-width:0;align-self:stretch}
+#studentProgress .journey-top-grid>.journey-grid>.journey-pass-stat{background:var(--studio-surface);border:1px solid var(--studio-surface-border);border-radius:10px;min-width:0;height:100%;box-sizing:border-box;padding:10px!important;display:grid;align-content:center;gap:6px}
+#studentProgress .journey-top-grid>.journey-grid>.journey-pass-stat>span{font-size:15px;font-weight:600}
+#studentProgress .journey-top-grid #progressPasses{display:flex;flex-direction:column-reverse;align-items:stretch;border:0;padding:0!important;gap:5px!important}
+#studentProgress .journey-top-grid .journey-pass-totals{display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:flex-start;border:0;padding:0;gap:8px}
+@media(min-width:650px) and (max-width:959px){#studentProgress .journey-top-grid>.journey-grid{grid-column:1/-1}#studentProgress .journey-top-grid:has(#learningGarden.hidden)>.journey-grid{grid-column:auto}}
+@media(min-width:960px){#studentProgress .journey-top-grid:has(#learningGarden.hidden){grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)!important}}
+#studentProgress .learning-work-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;align-items:start;margin-top:10px}
+#studentProgress .learning-daily,#studentProgress .learning-work-grid>#learningTasks{min-width:0;border:1px solid var(--studio-surface-border);border-radius:10px;margin:0;padding:10px;background:var(--studio-surface)}
+#studentProgress .learning-daily:not(:has(#todayLearning:not([hidden]),#continueLearningActions>button:not([hidden]),#learningQuickActions:not([hidden]))){display:none}
+#studentProgress .learning-work-grid:not(:has(#learningTasks:not([hidden]))){grid-template-columns:minmax(0,1fr)}
+#studentProgress .learning-work-grid:not(:has(.learning-daily :is(#todayLearning:not([hidden]),#continueLearningActions>button:not([hidden]),#learningQuickActions:not([hidden])))){grid-template-columns:minmax(0,1fr)}
+@media(min-width:960px){#studentProgress .learning-work-grid:has(#learningTasks:not([hidden])):has(.learning-daily :is(#todayLearning:not([hidden]),#continueLearningActions>button:not([hidden]),#learningQuickActions:not([hidden]))){grid-template-columns:minmax(0,0.9fr) minmax(0,1.1fr)}}
+#studentProgress .learning-action-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px;min-width:0}
+#studentProgress .learning-action-row :is(#continueLearningActions,#learningQuickActions){display:contents;margin:0}
+#studentProgress .learning-action-row :is(#continueLearningActions,#learningQuickActions)>button:not([hidden]){box-sizing:border-box;min-height:var(--studio-ui-control,44px)!important;min-width:0!important;margin:0!important;padding:6px 10px!important;font-size:14px!important;line-height:1.25!important;border:1px solid var(--studio-ui-control-border)!important;border-radius:8px;background:var(--studio-surface)!important;color:var(--studio-ui-secondary)!important}
+#studentProgress .learning-action-row :is(#continueLearningActions,#learningQuickActions)>button:not([hidden]):hover{background:var(--studio-surface-subtle,#f1f0f3)!important}
+#studentProgress .learning-action-row #learningQuickActions[hidden],#studentProgress .learning-action-row :is(#continueLearningActions,#learningQuickActions)>button[hidden]{display:none!important}
+#studentProgress .learning-action-row #continueLearningActions:not(:has(>button:not([hidden]))){display:none}
+#studentProgress .learning-daily #todayLearning{margin:0;padding:0;border:0}
+#studentProgress .learning-daily #todayLearning>summary{font-size:16px;font-weight:600;padding:3px 0}
+
 /* One shared compact study summary; all additional information is disclosed on demand. */
 .learning-study-grid{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;margin-top:8px;padding:8px;border:1px solid var(--studio-surface-border);border-radius:8px;min-width:0}
 .learning-study-grid:not(:has(#learningInsights:not([hidden]),#myProgressOverview:not([hidden]))){display:none}
@@ -2068,5 +2092,16 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
 /* Open and active Reader tools retain a visible state in the toolbar or its overflow. */
 #teacherReaderPage :is(button[data-study-icon][aria-expanded=true],button[data-study-icon][aria-pressed=true],details[open]>summary[data-study-icon]):not(:disabled):not([data-color]){
  background:var(--studio-lavender-surface,#eee8fa);color:var(--studio-lavender-ink,#463360);border-color:var(--studio-ui-accent,#9781c1);box-shadow:inset 0 0 0 1px var(--studio-ui-accent,#9781c1)
+}
+</style>
+
+<style id="reader-single-content-viewport">
+@media screen and (orientation:landscape) and (max-height:540px) and (max-width:1100px){
+ #teacherReaderPage.reader-focus-mode:not(.reader-empty) .reader-body.reader-pages-hidden{grid-template-columns:44px minmax(0,1fr);grid-template-rows:minmax(0,1fr);align-items:stretch}
+ #teacherReaderPage.reader-focus-mode:not(.reader-empty) .reader-body.reader-pages-hidden>.reader-page-toggle{grid-column:1;grid-row:1}
+ #teacherReaderPage.reader-focus-mode:not(.reader-empty) .reader-body.reader-pages-hidden>.reader-main{grid-column:2;grid-row:1}
+ #teacherReaderPage.reader-focus-mode:not(.hidden){padding:2px;gap:0}
+ #teacherReaderPage.reader-focus-mode .reader-workspace{padding:2px;gap:0}
+ #teacherReaderPage.reader-focus-mode .reader-landscape-toolbar{margin-bottom:2px;gap:2px;padding:2px}
 }
 </style>

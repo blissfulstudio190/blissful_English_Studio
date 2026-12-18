@@ -706,7 +706,17 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
  }
  const annotationList=$r('readerAnnotationList'),annotationPanel=$r('readerAnnotations'),savedAnnotations=$r('readerSavedAnnotations');
  const annotationFilters=make('div','reader-annotation-filters'),annotationSearch=make('input'),annotationFilter=make('select');annotationSearch.type='search';annotationSearch.placeholder='Notes & Highlights 검색';annotationSearch.setAttribute('aria-label','Notes & Highlights 검색');annotationFilter.setAttribute('aria-label','노트 유형 필터');for(const [value,label] of [['','전체'],['note','Notes'],['highlight','Highlights'],['yellow','노랑'],['green','초록'],['pink','분홍'],['blue','파랑']]){const o=make('option','',label);o.value=value;annotationFilter.append(o)}annotationFilters.append(annotationSearch,annotationFilter);annotationList.before(annotationFilters);annotationSearch.oninput=annotationFilter.onchange=()=>paintAnnotations(false);
- function setAnnotationsOpen(on){annotationPanel.hidden=!on;savedAnnotations.setAttribute('aria-expanded',String(on));if(on)paintAnnotations(false)}
+ let annotationViewport=null;
+ function setAnnotationsOpen(on){
+  const wasOpen=!annotationPanel.hidden;
+  if(on&&!wasOpen)annotationViewport={id:documentId,viewport:captureReaderViewport()};
+  annotationPanel.hidden=!on;root.classList.toggle('reader-annotations-open',on);savedAnnotations.setAttribute('aria-expanded',String(on));
+  if(on){paintAnnotations(false);if(!wasOpen)annotationPanel.scrollTop=0}
+  else if(wasOpen){
+   const snapshot=annotationViewport;annotationViewport=null;
+   if(snapshot?.id===documentId)restoreReaderViewport(snapshot.viewport);
+  }
+ }
  savedAnnotations.onclick=()=>setAnnotationsOpen(annotationPanel.hidden&&!!documentId);
  const pdfPane=$r('readerPdfPane'),pdfImages=$r('readerPdfImages'),pdfToggle=$r('readerPdfToggle');let pdfVisible=true,pdfKey='',pdfActive=null,originalObserver=null,originalQueue=newOriginalQueue(),originalWords=new Map(),originalWordIndex=new Map(),activeOriginal=null;
  const pdfSpeechPlans=new WeakMap(),fallbackSpeechPlans=new WeakMap(),originalTasks=new WeakMap();
@@ -718,12 +728,14 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
  // width/height change without changing the persisted speech offset.
  let readerViewport=null,readerTextAnchors=[];
  function captureReaderViewport(){
+  if(root.classList.contains('reader-annotations-open'))return annotationViewport?.viewport||readerViewport;
   const pane=pdfPane.hidden?paper:pdfPane;
   const items=pane===pdfPane?pdfImages.children:readerTextAnchors;
   const anchor=captureStudyAnchor(pane,items,readerViewport?.pane===pane?readerViewport.anchor:null);
   return anchor?{pane,anchor,width:pane.clientWidth,height:pane.clientHeight}:null;
  }
  function restoreReaderViewport(snapshot){
+  if(root.classList.contains('reader-annotations-open'))return;
   const pane=pdfPane.hidden?paper:pdfPane;
   // A rotation/zoom must not restore the old viewport over the live word.
   if(follow.following&&isStudyPlaybackActive(playingState)){
@@ -744,7 +756,7 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
   if(!readerViewport||readerViewport.pane!==pane||(readerViewport.width===pane.clientWidth&&readerViewport.height===pane.clientHeight))readerViewport=captureReaderViewport();
  },{passive:true});
  const readerResizeObserver=new ResizeObserver(()=>{
-  if(!visible())return;
+  if(!visible()||root.classList.contains('reader-annotations-open'))return;
   const pane=pdfPane.hidden?paper:pdfPane;
   if(readerViewport?.pane===pane&&(readerViewport.width!==pane.clientWidth||readerViewport.height!==pane.clientHeight))restoreReaderViewport(readerViewport);
   else readerViewport=captureReaderViewport();

@@ -413,14 +413,21 @@ class BrowserDiary(unittest.TestCase):
                     """)
                     result=page.evaluate("""()=>{
                         const r=s=>document.querySelector(s).getBoundingClientRect();
-                        const card=r('#studentProgress'),tasks=r('#learningTasks'),side=r('.learning-dashboard-side');
-                        return {card:card.width,shell:r('#myLessons').width,tasks:tasks.width,side:side.width,sideX:side.left,taskRight:tasks.right,sideY:side.top,taskY:tasks.top,taskBottom:tasks.bottom,
+                        const card=r('#studentProgress'),tasks=r('#learningTasks'),side=r('.learning-dashboard-side'),daily=r('.learning-daily');
+                        return {card:card.width,shell:r('#myLessons').width,tasks:tasks.width,side:side.width,sideX:side.left,taskRight:tasks.right,sideY:side.top,taskY:tasks.top,taskBottom:tasks.bottom,taskX:tasks.left,dailyX:daily.left,dailyRight:daily.right,dailyY:daily.top,dailyBottom:daily.bottom,
                             fits:document.documentElement.scrollWidth<=innerWidth+1&&document.querySelector('#learningTaskList').scrollWidth<=document.querySelector('#learningTaskList').clientWidth+1};
                     }""")
                     self.assertTrue(result['fits'],(width,result))
                     self.assertAlmostEqual(result['card'],result['shell'],delta=2)
                     self.assertGreater(result['taskY'],result['sideY'],(width,result))
-                    self.assertAlmostEqual(result['tasks'],result['side'],delta=2)
+                    if width>=960:
+                        self.assertAlmostEqual(result['taskY'],result['dailyY'],delta=2)
+                        self.assertGreaterEqual(result['taskX'],result['dailyRight']-1)
+                        self.assertAlmostEqual(result['taskRight'],result['sideX']+result['side'],delta=2)
+                    else:
+                        self.assertAlmostEqual(result['tasks'],result['side'],delta=2)
+                        self.assertGreaterEqual(result['taskY'],result['dailyBottom']-1)
+                    expect(page.locator('.journey-top-grid #progressPasses')).to_have_count(1)
                     expect(page.locator('#studentProgress .journey-time-stack')).to_have_count(0)
                     expect(page.locator('#studentProgress .journey-next-head')).to_have_count(1)
                     expect(page.locator('#learningInsights .insight-next')).to_have_count(0)
@@ -439,9 +446,22 @@ class BrowserDiary(unittest.TestCase):
 
                     actions=page.locator('#learningQuickActions>button').all()
                     self.assertEqual(len(actions),2)
-                    self.assertLessEqual(max(b.bounding_box()['y'] for b in actions)-min(b.bounding_box()['y'] for b in actions),2)
+                    controls=page.locator('.learning-action-row button:visible').all()
+                    boxes=[b.bounding_box() for b in controls]
+                    self.assertTrue(all(b['height']>=44 for b in boxes),(width,boxes))
+                    self.assertLessEqual(max(b['height'] for b in boxes)-min(b['height'] for b in boxes),2)
+                    for i,box in enumerate(boxes):
+                        for other in boxes[i+1:]:
+                            if abs(box['y']-other['y'])<=2:
+                                self.assertGreaterEqual(other['x'],box['x']+box['width']-1,(width,boxes))
+                    page.locator('#continueReader').evaluate('e=>e.hidden=true')
+                    expect(page.locator('#continueReader')).to_be_hidden()
+                    page.locator('#continueReader').evaluate('e=>e.hidden=false')
                     self.assertGreaterEqual(actions[0].bounding_box()['y'],page.locator('#todayLearning').bounding_box()['y']+page.locator('#todayLearning').bounding_box()['height'])
-                    self.assertGreaterEqual(page.locator('#learningTasks').bounding_box()['y'],actions[0].bounding_box()['y']+actions[0].bounding_box()['height'])
+                    if width<960:
+                        self.assertGreaterEqual(page.locator('#learningTasks').bounding_box()['y'],max(b.bounding_box()['y']+b.bounding_box()['height'] for b in actions))
+                    else:
+                        self.assertAlmostEqual(page.locator('#learningTasks').bounding_box()['y'],page.locator('.learning-daily').bounding_box()['y'],delta=2)
                     page.locator('#learningTaskDisclosure>summary').click()
                     expect(page.locator('#learningTaskCount')).to_have_text('1 / 3 Completed')
                     expect(page.locator('#learningTaskForm')).to_be_hidden()
@@ -1063,6 +1083,9 @@ class BrowserDiary(unittest.TestCase):
                     closed_color=annotation_button.evaluate('el=>getComputedStyle(el).backgroundColor')
                     annotation_button.click()
                     expect(page.locator('#readerAnnotations')).to_be_visible()
+                    expect(page.locator('#readerPaper')).to_be_hidden()
+                    expect(page.locator('#readerPdfPane')).to_be_hidden()
+                    self.assertEqual(page.locator('#readerAnnotations').evaluate('e=>getComputedStyle(e).overflowY'),'visible')
                     self.assertNotEqual(annotation_button.evaluate('el=>getComputedStyle(el).backgroundColor'),closed_color)
                     expect(page.locator('#readerAnnotationList')).to_contain_text('Private note')
                     expect(page.locator('#readerSavedAnnotations')).to_have_attribute('aria-expanded','true')
@@ -1073,6 +1096,7 @@ class BrowserDiary(unittest.TestCase):
                     page.locator('#readerSavedAnnotations').click()
                     expect(page.locator('#readerAnnotations')).to_be_hidden()
                     expect(page.locator('#readerSavedAnnotations')).to_have_attribute('aria-expanded','false')
+                    expect(page.locator('#readerPdfPane')).to_be_visible()
                     set_tools(False)
                     # PDF original: real image geometry and a stale selection must
                     # not require an extra click, nor lose the intended offset.
