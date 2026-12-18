@@ -9,6 +9,7 @@ from urllib.error import HTTPError
 
 from flask import jsonify, request, Response
 from studio_journal_music import register_music_catalog
+from studio_open_music import register_open_music, valid_open_clip
 from studio_diary_design import public_card, valid_design, store_design
 from studio_diary_entries import journal_entries
 from studio_diary_sharing import set_visibility, unpublish
@@ -105,7 +106,7 @@ def publication_media_error(c, owner, day, visibility, card, clip):
         return None
     if card is not None and (visibility != 'public' or card != public_card(card)):
         return 400, '공개할 카드 디자인을 확인해 주세요.'
-    if clip is not None and (visibility != 'public' or not valid_music(clip)):
+    if clip is not None and (visibility != 'public' or not valid_music(clip) or not valid_open_clip(c, clip)):
         return 400, '공개할 음악을 확인해 주세요.'
     stored = c.execute("""SELECT layout,font,ratio,photo,alignment AS align,zoom,
         crop_x AS x,crop_y AS y,track,clip_start,clip_length FROM diary_designs
@@ -127,6 +128,7 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
         return r, status
 
     register_music_catalog(app, diary_owner, reply)
+    register_open_music(app, db, diary_owner, reply)
 
     def ai_enabled():
         return bool(os.environ.get('DIARY_AI_APPROVED') == '1'
@@ -403,7 +405,7 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
             return reply(display_name=diary_display_names(c,teacher_display_name,TEACHER_DIARY_OWNER).get(owner, 'Student'))
         if action == 'publish':
             return publish_diary(c, owner, day, data)
-        if 'design' in data and not valid_design(data['design']):
+        if 'design' in data and (not valid_design(data['design']) or not valid_open_clip(c, data['design'])):
             return reply(400, error='카드 디자인을 확인해 주세요.')
         if action == 'design':
             if 'design' not in data:
