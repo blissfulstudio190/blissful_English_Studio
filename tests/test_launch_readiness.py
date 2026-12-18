@@ -997,6 +997,65 @@ class LaunchReadiness(unittest.TestCase):
         finally:
             with self.studio.db() as c: c.execute('DELETE FROM studio_items WHERE id=?',(ident,))
 
+    def test_task_deadlines_auto_complete_only_ordinary_expired_items(self):
+        from datetime import timedelta
+        path='/api/learning/tasks'
+        member=self.member(); other=self.member('student_b')
+        today=self.studio.now().date()
+        yesterday=(today-timedelta(days=1)).isoformat()
+        tomorrow=(today+timedelta(days=1)).isoformat()
+        created=[]
+        try:
+            fixtures=[
+                ('ordinary-expired',yesterday,False,False),
+                ('urgent-expired',yesterday,True,False),
+                ('important-expired',yesterday,False,True),
+                ('both-expired',yesterday,True,True),
+                ('today-due',today.isoformat(),False,False),
+                ('future-due',tomorrow,False,False),
+                ('no-deadline',None,False,False),
+            ]
+            for text,deadline,urgent,important in fixtures:
+                result=self.post(member,path,dict(action='add',text=text,deadline=deadline,urgent=urgent,important=important))
+                self.assertEqual(result.status_code,200,result.json)
+                created.append(next(x['id'] for x in result.json['items'] if x['text']==text))
+            latest={x['text']:x for x in member.get('/api/learning/overview').json['tasks']}
+            for text,deadline,_,_ in fixtures:
+                item=latest[text]
+                self.assertEqual(item['deadline'],deadline)
+                self.assertEqual(item['done'],text=='ordinary-expired')
+                self.assertEqual(item['auto_completed'],text=='ordinary-expired')
+            ordinary=created[0]
+            self.assertEqual(self.post(other,path,dict(action='deadline',id=ordinary,deadline=tomorrow)).status_code,404)
+            for invalid in ('2026-02-30','2026-1-1',123,{},True):
+                self.assertEqual(self.post(member,path,dict(action='deadline',id=ordinary,deadline=invalid)).status_code,400)
+            self.assertEqual(self.post(member,path,dict(action='check',id=ordinary,done=False)).status_code,200)
+            reopened=next(x for x in member.get(path).json['items'] if x['id']==ordinary)
+            self.assertFalse(reopened['done'] or reopened['auto_completed'])
+            self.assertEqual(reopened['deadline'],yesterday)
+            # Clearing a deadline, rescheduling, and manually finishing preserve ownership and provenance.
+            self.assertEqual(self.post(member,path,dict(action='deadline',id=ordinary,deadline=None)).status_code,200)
+            self.assertEqual(self.post(member,path,dict(action='deadline',id=ordinary,deadline=tomorrow)).status_code,200)
+            result=self.post(member,path,dict(action='check',id=ordinary,done=True))
+            manual=next(x for x in result.json['items'] if x['id']==ordinary)
+            self.assertTrue(manual['done'])
+            self.assertFalse(manual['auto_completed'])
+            self.assertEqual(manual['deadline'],tomorrow)
+            self.assertFalse(set(created)&{x['id'] for x in other.get(path).json['items']})
+            # Simulate the first access after midnight in Korea; no job or schema migration is needed.
+            from studio_learning_tasks import learning_tasks
+            with self.studio.db() as c:
+                later={x['text']:x for x in learning_tasks(c,'student_a',(today+timedelta(days=2)).isoformat())}
+                self.assertTrue(later['today-due']['done'] and later['today-due']['auto_completed'])
+                self.assertTrue(later['future-due']['done'] and later['future-due']['auto_completed'])
+                self.assertFalse(later['no-deadline']['done'])
+                self.assertFalse(later['urgent-expired']['done'] or later['important-expired']['done'])
+            persisted={x['text']:x for x in member.get(path).json['items']}
+            self.assertTrue(persisted['today-due']['auto_completed'])
+        finally:
+            with self.studio.db() as c:
+                c.executemany('DELETE FROM studio_items WHERE id=?', [(x,) for x in created])
+
     def test_diary_overview_counts_entries_but_not_duplicate_learning_dates(self):
         import uuid
         s=self.studio
