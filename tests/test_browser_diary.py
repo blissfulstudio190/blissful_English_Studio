@@ -416,11 +416,11 @@ class BrowserDiary(unittest.TestCase):
                     result=page.evaluate("""()=>{
                         const r=s=>document.querySelector(s).getBoundingClientRect();
                         const card=r('#studentProgress'),tasks=r('#learningTasks'),side=r('.learning-dashboard-side');
-                        return {card:card.width,tasks:tasks.width,side:side.width,sideX:side.left,taskRight:tasks.right,sideY:side.top,taskY:tasks.top,taskBottom:tasks.bottom,
+                        return {card:card.width,shell:r('#myLessons').width,tasks:tasks.width,side:side.width,sideX:side.left,taskRight:tasks.right,sideY:side.top,taskY:tasks.top,taskBottom:tasks.bottom,
                             fits:document.documentElement.scrollWidth<=innerWidth+1&&document.querySelector('#learningTaskList').scrollWidth<=document.querySelector('#learningTaskList').clientWidth+1};
                     }""")
                     self.assertTrue(result['fits'],(width,result))
-                    self.assertLessEqual(result['card'],1201)
+                    self.assertAlmostEqual(result['card'],result['shell'],delta=2)
                     self.assertGreater(result['taskY'],result['sideY'],(width,result))
                     self.assertAlmostEqual(result['tasks'],result['side'],delta=2)
                     expect(page.locator('#studentProgress .journey-time-stack')).to_have_count(0)
@@ -593,7 +593,7 @@ class BrowserDiary(unittest.TestCase):
           {id:'pdf-fixture',name:'Reading.pdf',filename:'Reading.pdf',created:100,accessed:300,expires:null,size:100,position_page:1,position_offset:pdfPages[1].text.indexOf('Second'),favorite:false},
           {id:'doc-fixture',name:'Favorite.docx',filename:'Favorite.docx',created:110,accessed:200,expires:null,size:100,position_page:0,position_offset:0,favorite:true}
         ];
-        const positionCalls=[];
+        const positionCalls=[],exportCalls=[];
         function pdfLayout(n){
           const canvas=document.createElement('canvas');canvas.width=600;canvas.height=800;
           const ctx=canvas.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,600,800);ctx.fillStyle='black';ctx.font='20px Arial';
@@ -625,6 +625,7 @@ class BrowserDiary(unittest.TestCase):
             const row=savedDocs.find(r=>r.id===data.id);
             return {...row,data:btoa('synthetic'),pages:row.id==='pdf-fixture'?pdfPages:[{page:1,text:'Alpha Beta Gamma.',source:'text'}],annotations:[]};
           }
+          if(path==='reader/library/pdf-fixture/export'){exportCalls.push(path);return {data:btoa('%PDF-synthetic'),filename:'Reading-annotated.pdf'}};
           if(path==='reader/library'&&data?.action==='position'){
             positionCalls.push({...data});const row=savedDocs.find(r=>r.id===data.id);
             if(row){row.position_page=data.page;row.position_offset=data.offset}
@@ -694,7 +695,7 @@ class BrowserDiary(unittest.TestCase):
                     expect(page.locator('#teacherReaderPage')).to_have_class(re.compile('reader-empty'))
                     if width<=760:
                         hero=page.locator('.reader-hero')
-                        expect(page.locator('.reader-mobile-menu')).to_be_visible()
+                        expect(page.locator('.reader-mobile-menu')).to_have_count(0)
                         expect(page.locator('.reader-sidebar')).to_be_hidden()
                         expect(page.locator('.reader-paper-tools')).to_be_hidden()
                         expect(page.locator('#readerProgress')).to_be_hidden()
@@ -708,6 +709,30 @@ class BrowserDiary(unittest.TestCase):
                     page.locator('#readerText').fill(passage)
                     page.locator('#readerLoadText').click()
                     expect(toggle).to_be_enabled()
+                    # Stopped transport navigates without triggering speech.
+                    length=page.evaluate('heard.length')
+                    start=page.locator('#readerProgress').input_value()
+                    page.get_by_role('button',name='10초 앞으로').click()
+                    self.assertGreater(int(page.locator('#readerProgress').input_value()),int(start))
+                    page.get_by_role('button',name='10초 뒤로').click()
+                    self.assertEqual(page.locator('#readerProgress').input_value(),start)
+                    self.assertEqual(page.evaluate('heard.length'),length)
+                    # Keep the single sidebar control beside the sidebar, never in playback settings.
+                    sidebar=page.locator('#readerPageSidebar')
+                    panel_toggle=page.locator('.reader-page-toggle')
+                    expect(panel_toggle).to_have_attribute('aria-controls','readerPageSidebar')
+                    self.assertTrue(panel_toggle.evaluate("e=>e.previousElementSibling.id==='readerPageSidebar'"))
+                    if not sidebar.is_visible():
+                        panel_toggle.click()
+                    expect(sidebar).to_be_visible()
+                    self.assertAlmostEqual(sidebar.bounding_box()['x']+sidebar.bounding_box()['width'],panel_toggle.bounding_box()['x'],delta=12)
+                    panel_toggle.click()
+                    expect(sidebar).to_be_hidden()
+                    expect(panel_toggle).to_be_visible()
+                    panel_toggle.click()
+                    expect(sidebar).to_be_visible()
+                    if width<=760:
+                        panel_toggle.click()
                     document_tools=page.locator('.reader-mobile-tools')
                     if width<=760:
                         expect(document_tools).to_be_visible()
@@ -759,6 +784,8 @@ class BrowserDiary(unittest.TestCase):
 
                     self.assertGreater(page.locator('#readerPaper').bounding_box()['height'],180)
                     expect(page.get_by_role('button',name='집중 모드 종료',exact=True)).to_be_visible()
+                    expect(page.locator('body > header')).to_be_hidden()
+                    expect(page.locator('#teacherReaderPage .reader-focus-brand')).to_have_count(0)
                     document_tools.locator('summary').first.click()
                     expect(toggle).to_be_visible()
                     page.get_by_role('button',name='집중 모드 종료',exact=True).click()
@@ -1284,6 +1311,20 @@ class BrowserDiary(unittest.TestCase):
                     expect(page.locator('#readerPdfImages .speech-original-active')).to_have_text('Second')
                     expect(page.locator('#readerStatus')).to_have_text('')
                     self.assertEqual(page.evaluate('heard.length'),before_count)
+                    # Save keeps the existing private Library item; only Download exports a file.
+                    save=page.locator('#teacherReaderPage button[data-study-icon="save"]')
+                    download=page.locator('#teacherReaderPage button[data-study-icon="download"]')
+                    expect(save).to_have_count(1)
+                    expect(download).to_have_count(1)
+                    expect(save).to_be_enabled()
+                    save.evaluate('el=>el.click()')
+                    expect(page.locator('#readerStatus')).to_have_text('Library에 저장되었습니다.')
+                    self.assertEqual(page.evaluate('exportCalls.length'),0)
+                    page.evaluate("window.downloads=[];window.originalLinkClick=HTMLAnchorElement.prototype.click;HTMLAnchorElement.prototype.click=function(){downloads.push(this.download)}")
+                    download.evaluate('el=>el.click()')
+                    page.wait_for_function("downloads.includes('Reading-annotated.pdf')")
+                    self.assertEqual(page.evaluate('exportCalls.length'),1)
+                    page.evaluate('HTMLAnchorElement.prototype.click=originalLinkClick')
                     page.locator('#readerTransport [data-speech-action=play]').click()
                     self.assertEqual(page.evaluate('heard.at(-1)'),'Second item.')
                     # Time advances without stopping; periodic checkpoints save

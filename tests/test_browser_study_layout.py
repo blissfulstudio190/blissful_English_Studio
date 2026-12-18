@@ -923,17 +923,17 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         page.evaluate('''()=>{const dock=document.querySelector('.document-reader-dock');const bar=document.querySelector('.reader-paper-tools');bar.append(document.createElement('button'));dock.append(bar);dock.classList.add('reader-landscape-toolbar')}''')
                         self.assertLess(abs(dock.locator('.reader-toolbar').bounding_box()['y']-dock.locator('.reader-paper-tools').bounding_box()['y']),12)
                         self.assertTrue(dock.evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
-                        # Desktop normal mode offers the same compact controls and restores navigation on demand.
+                        # Desktop normal mode restores the shared navigation automatically.
                         page.set_viewport_size({'width':1440,'height':900})
                         page.evaluate("""()=>{const root=document.querySelector('#teacherReaderPage'),dock=document.querySelector('.document-reader-dock');root.classList.remove('reader-focus-mode');dock.classList.remove('reader-landscape-toolbar');root.querySelector('.reader-main').prepend(dock.querySelector('.reader-paper-tools'))}""")
                         expect(dock).to_have_class(re.compile('study-single-row'))
-                        expect(page.locator('#testSiteHeader')).to_be_hidden()
+                        expect(page.locator('#testSiteHeader')).to_be_visible()
                         self.assertLess(dock.bounding_box()['height'],80)
                         self.assertLessEqual(dock.bounding_box()['y']+dock.bounding_box()['height'],page.locator('.reader-paper').bounding_box()['y']+2)
-                        page.locator('#teacherReaderPage').evaluate("e=>e.classList.add('reader-menu-open')")
-                        expect(page.locator('#testSiteHeader')).to_be_visible()
-                        page.locator('#teacherReaderPage').evaluate("e=>e.classList.remove('reader-menu-open')")
+                        page.locator('#teacherReaderPage').evaluate("e=>e.classList.add('reader-focus-mode')")
                         expect(page.locator('#testSiteHeader')).to_be_hidden()
+                        page.locator('#teacherReaderPage').evaluate("e=>e.classList.remove('reader-focus-mode')")
+                        expect(page.locator('#testSiteHeader')).to_be_visible()
                     finally:
                         browser.close()
 

@@ -130,10 +130,10 @@
 @media screen {
  main.wrap{box-sizing:border-box;width:100%;max-width:none;min-width:0;padding-inline:clamp(12px,2.2vw,40px)}
  main.wrap>section{min-width:0;box-sizing:border-box}
- main.wrap>:is(#account,#about,#myLessons,#studentMaterialsPage,#profile,#student,#sevenBeatitudes,#dailyBeatitudes,#board,#teacher,#accountingPage,#moderator,#dailyModerator,#extras,#reviews,#adminAllNotesPage,#adminMaterialsPage,#teacherMessagesPage,#teacherReaderPage,#teacherProfile,#studentJournalPage){
+ main.wrap>:is(#account,#about,#myLessons,#studentMaterialsPage,#profile,#student,#sevenBeatitudes,#dailyBeatitudes,#board,#teacher,#accountingPage,#moderator,#dailyModerator,#extras,#reviews,#adminAllNotesPage,#adminMaterialsPage,#teacherMessagesPage,#teacherReaderPage,#teacherProfile,#studentJournalPage,#passes){
   width:100%;max-width:none;margin-inline:0;
  }
- main.wrap>:is(#cart,#checkout,#passes){width:100%;max-width:790px;margin-inline:auto;min-width:0}
+ main.wrap>:is(#cart,#checkout){width:100%;max-width:790px;margin-inline:auto;min-width:0}
  #passes .pass-purchase-layout{width:100%;max-width:none;margin-inline:0}
  #guestTrialPage>.guest-trial-form{max-width:900px}
  #authPage:has(#newName:not(.hidden))>.auth-page{max-width:1040px}
@@ -157,8 +157,8 @@
 <style id="learning-reading-layout">
 @media screen{
  #teacherReaderPage .reader-workspace{position:relative;padding:6px 8px;min-width:0}
- #teacherReaderPage .reader-body{grid-template-columns:minmax(120px,160px) minmax(0,1fr);gap:8px}
- #teacherReaderPage .reader-body.reader-pages-hidden{grid-template-columns:minmax(0,1fr)}
+ #teacherReaderPage .reader-body{grid-template-columns:minmax(120px,160px) auto minmax(0,1fr);gap:4px}
+ #teacherReaderPage .reader-body.reader-pages-hidden{grid-template-columns:auto minmax(0,1fr)}
  #teacherReaderPage .reader-pages-hidden>.reader-sidebar{display:none}
  #teacherReaderPage .reader-layout-tools{display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-width:0;padding:0;background:transparent}
  #teacherReaderPage .reader-layout-tools label{margin:0;min-width:0;font-size:12px;color:#374151}
@@ -283,7 +283,7 @@
  #notesPanel .list-filters .search-filter{flex:1 1 180px;min-width:0}
 }
 @media screen and (max-width:760px), screen and (orientation:landscape) and (max-height:540px) and (max-width:1100px){
- #teacherReaderPage .reader-body{grid-template-columns:minmax(0,1fr)}
+ #teacherReaderPage .reader-body{grid-template-columns:minmax(0,1fr) auto}
  #teacherReaderPage .reader-paper{padding:12px 12px 160px;height:60dvh}
  #teacherReaderPage .reader-layout-tools{padding:0;gap:5px}
  #teacherReaderPage.reader-focus-mode .reader-paper{padding:12px 12px 40px}

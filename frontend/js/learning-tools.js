@@ -170,7 +170,17 @@ window.addEventListener?.('storage',event=>{
 });
 function createStudyAudioSettings(){const speed=make('select'),volume=make('input'),voice=make('select');speed.setAttribute('aria-label','재생 속도');for(const rate of [.5,.75,.85,1,1.1,1.2,1.25,1.5,1.75,2]){const option=make('option','',rate+'×');option.value=String(rate);speed.append(option)}restoreStudyPlaybackRate(speed);volume.type='range';volume.min=0;volume.max=100;volume.value=80;volume.setAttribute('aria-label','음량');voice.setAttribute('aria-label','영어 음성');return {speed,volume,voice}}
 function bindStudyVoiceOptions(voice,englishOnly){const refresh=()=>fillStudyVoices(voice,englishOnly);refresh();const preferred=defaultReadingVoice();if(preferred&&[...voice.options].some(o=>o.value===preferred))voice.value=preferred;window.speechSynthesis?.addEventListener('voiceschanged',refresh);return ()=>window.speechSynthesis?.removeEventListener('voiceschanged',refresh)}
-function speechSkipControls(toolbar,getPlayer){const create=(label,description,seconds)=>{const b=make('button','secondary speech-skip',label);b.type='button';b.setAttribute('aria-label',description);b.title=description+' · 기기 음성은 예상 위치';b.onclick=()=>getPlayer()?.skip?.(seconds);toolbar.append(b);return b};const back=create('−10s','10초 뒤로',-10),forward=create('+10s','10초 앞으로',10);return {update(){const p=getPlayer();back.disabled=forward.disabled=typeof p?.skip!=='function'||!['playing','paused'].includes(p.state)}}}
+function speechSkipControls(toolbar,getPlayer,{idleSeek=null,canIdleSeek=()=>false}={}){
+ const active=p=>typeof p?.skip==='function'&&['playing','paused'].includes(p.state);
+ const create=(label,description,seconds)=>{
+  const b=make('button','secondary speech-skip',label);b.type='button';b.setAttribute('aria-label',description);
+  b.title=description+' · 음성 재생 시간이 없으면 예상 위치';
+  b.onclick=()=>{const p=getPlayer();if(active(p))p.skip(seconds);else if(idleSeek&&canIdleSeek())idleSeek(seconds)};
+  toolbar.append(b);return b
+ };
+ const back=create('−10s','10초 뒤로',-10),forward=create('+10s','10초 앞으로',10);
+ return {update(){back.disabled=forward.disabled=!active(getPlayer())&&!(idleSeek&&canIdleSeek())}}
+}
 function diarySeekControl(toolbar){
  const wrap=make('div','diary-seek'),range=make('input'),clock=make('span','','0:00 / 0:00');range.type='range';range.min=0;range.max=1;range.step=.05;range.value=0;range.disabled=true;range.setAttribute('aria-label','재생 위치');wrap.append(range,clock);toolbar.append(wrap);
  const time=n=>Math.floor(n/60)+':'+String(Math.floor(n%60)).padStart(2,'0');

@@ -166,7 +166,7 @@ body:has(#account:not(.hidden)) footer #footerContact:empty{display:none}
 
 <style id="compact-pass-purchase">
 #passes,#passes .pass-purchase-layout,#passPurchaseCard{box-sizing:border-box;width:100%;min-width:0;max-width:100%}
-#passes .pass-purchase-layout{max-width:790px;margin-inline:auto}
+#passes .pass-purchase-layout{max-width:none;margin-inline:0}
 #passPurchaseCard{padding:clamp(12px,2.4vw,22px);overflow-wrap:anywhere}
 #passPurchaseCard>.sub{margin:0 0 10px!important;font-size:13px;line-height:1.5}
 #passPurchaseCard .pass-purchase-controls{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;align-items:start}
@@ -190,7 +190,6 @@ body:has(#account:not(.hidden)) footer #footerContact:empty{display:none}
 #passPurchaseCard :is(#resumeBankOrder,#buyBankTestPass):not([hidden]){max-width:100%;min-height:34px;padding:5px 9px;margin:6px 0 0;white-space:normal}
 #passPurchaseCard .pass-cancellation-notice{margin-top:12px}
 @media(max-width:780px){
- body:has(#passes:not(.hidden))>main.wrap{box-sizing:border-box;width:100%;min-width:0;max-width:100%;padding-inline:clamp(8px,2.3vw,14px)!important}
  #passPurchaseCard .bundle-option .pass-blocks{display:none}
  #passPurchaseCard .bundle-option{padding:8px}
  #passPurchaseCard .pass-purchase-action .total{font-size:16px}
