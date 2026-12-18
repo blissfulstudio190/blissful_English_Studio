@@ -118,6 +118,20 @@ def publication_media_error(c, owner, day, visibility, card, clip):
     return None
 
 
+def draft_text_fields(data, old_title):
+    """Validate editable content independently of persistence and sharing."""
+    title = data.get('title', old_title)
+    if not isinstance(title, str) or len(title)>200 or '\n' in title or '\r' in title:
+        raise ValueError('제목은 한 줄, 200자 이내로 작성해 주세요.')
+    original = data.get('original')
+    if not isinstance(original, str) or not original.strip() or len(original)>DIARY_MAX_CHARS:
+        raise ValueError(f'일기를 1–{DIARY_MAX_CHARS:,}자로 작성해 주세요.')
+    rich = clean_diary_rich(data['rich']) if 'rich' in data else None
+    if 'free_topic' in data and type(data['free_topic']) is not bool:
+        raise ValueError('주제 선택을 확인해 주세요.')
+    return title.strip(), original, rich
+
+
 def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teacher_display_name=lambda c: 'Blissful', save_important_mistakes=lambda c,owner,day,original,corrected,feedback: None):
     def diary_owner():
         return TEACHER_DIARY_OWNER if teacher_allowed() else member_id()
@@ -230,19 +244,10 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
         except ValueError as exc: return reply(400,error=str(exc))
         old_title_row=c.execute('SELECT title FROM diary_titles WHERE owner=? AND day=?',(owner,day)).fetchone()
         old_title=old_title_row['title'] if old_title_row else ''
-        title=data.get('title',old_title)
-        if not isinstance(title,str) or len(title)>200 or '\n' in title or '\r' in title:
-            return reply(400,error='제목은 한 줄, 200자 이내로 작성해 주세요.')
-        title=title.strip()
-        original = data.get('original')
-        if not isinstance(original, str) or not original.strip() or len(original)>DIARY_MAX_CHARS:
-            return reply(400, error=f'일기를 1–{DIARY_MAX_CHARS:,}자로 작성해 주세요.')
         try:
-            rich=clean_diary_rich(data['rich']) if 'rich' in data else None
+            title, original, rich = draft_text_fields(data, old_title)
         except ValueError as exc:
-            return reply(400,error=str(exc))
-        if 'free_topic' in data and type(data['free_topic']) is not bool:
-            return reply(400, error='주제 선택을 확인해 주세요.')
+            return reply(400, error=str(exc))
         return write_draft(c, owner, day, original, rich, picture, position, title, old_title, data)
 
 

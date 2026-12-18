@@ -1526,6 +1526,19 @@ class LaunchReadiness(unittest.TestCase):
         self.assertIsNone(extract(self.studio.app.test_client().get('/'))['me']['student'])
         self.assertEqual(extract(self.member('student_b').get('/'))['me']['student']['id'],'student_b')
 
+    def test_homepage_gzip_excludes_members_and_query_routes(self):
+        import gzip
+        guest=self.studio.app.test_client()
+        headers={'Accept-Encoding':'gzip'}
+        response=guest.get('/',headers=headers)
+        self.assertEqual(response.headers.get('Content-Encoding'),'gzip')
+        self.assertIn(b'id="studioBootstrap"',gzip.decompress(response.data))
+        self.assertLess(len(response.data),len(gzip.decompress(response.data)))
+        self.assertIn('Accept-Encoding',response.headers.get('Vary',''))
+        self.assertIn('no-store',response.headers.get('Cache-Control',''))
+        self.assertNotIn('Content-Encoding',self.member().get('/',headers=headers).headers)
+        self.assertNotIn('Content-Encoding',guest.get('/?page=login',headers=headers).headers)
+
     def test_verified_member_direct_route_renders_member_shell(self):
         member=self.member()
         for route,section in (('booking','student'),('my-lessons','myLessons'),('profile','profile'),('passes','passes')):

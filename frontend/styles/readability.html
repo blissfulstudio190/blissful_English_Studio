@@ -189,6 +189,7 @@
 /* Homepage text elements only. Preserve the existing card and button styling. */
 @media screen{
  #account #guestIntro h1{font-size:clamp(23px,2.2vw,25px)!important}
+ #account #guestIntro>p.tiny,#account #guestIntro .trial-links .link{font-size:13px!important;line-height:1.45}
  #account #homeSlotTitle{
   font-family:"Noto Sans KR","Malgun Gothic",Arial,sans-serif!important;
   font-size:16px!important;font-weight:400!important;font-synthesis:none!important;
@@ -304,8 +305,8 @@
  #myLessons #myLessonTabs #studentReaderOpen[hidden]{display:none!important}
 }
 @media screen and (max-width:600px){
- #myLessons #myLessonTabs:not(.hidden):has(#studentReaderOpen:not(.hidden):not([hidden])){grid-template-columns:repeat(3,minmax(0,1fr))!important}
- #myLessons #myLessonTabs.has-blessing-shortcut:not(.hidden):has(#studentReaderOpen:not(.hidden):not([hidden])){grid-template-columns:repeat(3,minmax(0,1fr))!important}
+ #myLessons #myLessonTabs:not(.hidden):has(#studentReaderOpen:not(.hidden):not([hidden])),
+#myLessons #myLessonTabs.has-blessing-shortcut:not(.hidden):has(#studentReaderOpen:not(.hidden):not([hidden])){grid-template-columns:repeat(3,minmax(0,1fr))!important}
 }
 
 </style>
@@ -967,8 +968,8 @@ dialog.pdf-inline-note-editor[open]{position:fixed;inset:auto;margin:0;width:min
  .study-edit-disclosure[open]>.study-edit-fields{display:flex;flex-wrap:wrap;align-items:center;gap:5px;padding-block:4px}
  .study-edit-disclosure[open]>summary{margin-bottom:4px!important}
  .study-edit-disclosure{min-width:0;max-width:100%}
- .study-compact-dock:not(.study-mini-dock) .speech-control-label{display:none!important}
- .study-compact-dock :is(.reader-transport,.learning-actions):has(>button[data-speech-action="play"]):has(>button[data-speech-action="pause"])>button[data-speech-action="pause"]:disabled,
+ .study-compact-dock:not(.study-mini-dock) .speech-control-label,
+.study-compact-dock :is(.reader-transport,.learning-actions):has(>button[data-speech-action="play"]):has(>button[data-speech-action="pause"])>button[data-speech-action="pause"]:disabled,
  .study-compact-dock :is(.reader-transport,.learning-actions):has(>button[data-speech-action="pause"]:not(:disabled))>button[data-speech-action="play"]{display:none!important}
  #teacherReaderPage.reader-focus-mode .reader-inline-controls,
  #teacherReaderPage .reader-inline-controls.study-compact-dock{padding:3px;gap:4px;margin-bottom:4px}

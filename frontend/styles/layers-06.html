@@ -22,7 +22,7 @@ body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav{display:fl
 body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav>.nav-left,body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav>.nav-right,body.studio-member-nav>header>nav.header-nav .header-student-session{display:contents!important;flex:none!important;width:auto!important;margin:0!important;gap:0!important;grid-template-columns:none!important}
 body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav button.link:not(.hidden):not([hidden]){box-sizing:border-box!important;flex:0 0 auto!important;width:auto!important;max-width:100%!important;min-width:0!important;height:auto!important;min-height:34px!important;margin:0!important;padding:6px 10px!important;font-size:clamp(12px,1.05vw,14px)!important;line-height:1.2!important;align-self:center!important;text-align:center!important;white-space:nowrap!important;overflow-wrap:normal!important;grid-column:auto!important;justify-self:auto!important}
 body.studio-visitor-nav>header>nav.header-nav .header-student-session{display:inline-flex!important;margin:0!important;}
-body.studio-visitor-nav>header>nav.header-nav .header-student-session #guestTrialNav.link:not(.hidden):not([hidden]){margin:0!important}
+body.studio-visitor-nav>header>nav.header-nav .header-student-session #guestTrialNav.link:not(.hidden):not([hidden]),
 body.studio-visitor-nav>header>nav.header-nav .header-student-session #headerStudentSignIn.link:not(.hidden):not([hidden]){margin:0!important}
 /* Override the old tiny-screen fixed-grid rule for signed-in users. */
 body.studio-member-nav>header>nav.header-nav>.nav-right:has(#profileNav:not(.hidden):not([hidden])){display:contents!important;grid-template-columns:none!important}
@@ -39,8 +39,7 @@ footer .policyLinks>a.link{padding:3px 4px!important;margin:0!important;white-sp
 :root{--studio-sage:#b6c9ae;--studio-ivory:#faf6ed;--studio-footer-purple:var(--purple);--studio-footer-purple-hover:#64458f}
 footer .footer-admin{display:flex!important;flex-wrap:wrap!important;align-items:center!important;justify-content:center!important;max-width:100%!important}
 footer .footer-admin>button:is(#contactCenterOpen,#viewToggle):not([hidden]):not(.hidden){display:inline-flex!important;flex:0 1 auto!important;align-items:center!important;justify-content:center!important;background:var(--studio-footer-purple)!important;border:1px solid var(--studio-footer-purple)!important;color:#fff!important;opacity:1!important;border-radius:8px!important;font-size:12px!important;line-height:1.25!important;min-height:32px!important;padding:5px 9px!important;margin:0!important;font-weight:400!important;white-space:normal!important;max-width:100%!important}
-footer .footer-admin>button:is([hidden],.hidden){display:none!important}
-
+footer .footer-admin>button:is([hidden],.hidden),
 footer .footer-utility:has(>button[hidden]):not(:has(>button:not([hidden]))){display:none!important}
 footer #footerContact:empty{display:none}
 footer .footer-admin>button:focus-visible{outline:2px solid var(--purple)!important;outline-offset:2px}
@@ -274,7 +273,8 @@ body>header>nav.header-nav button.link:not(.hidden):not([hidden]):is(:hover,:foc
 #adminMaterialsPage .teacher-page-heading button{padding:6px 9px;font-size:12px}
 #adminMaterialsPage .teacher-list-row{width:100%;min-width:0;text-align:left}
 #adminMaterialsPage .teacher-list-row small{white-space:normal}
-@media(max-width:780px){#extraTeacher #adminStudentList .student-directory-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 18px}#adminStudentDetails .student-identity-grid{grid-template-columns:minmax(0,1fr)!important}#adminMaterialsPage .teacher-split{grid-template-columns:minmax(0,1fr)!important}}
+@media(max-width:780px){#extraTeacher #adminStudentList .student-directory-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 18px}#adminStudentDetails .student-identity-grid,
+#adminMaterialsPage .teacher-split{grid-template-columns:minmax(0,1fr)!important}}
 @media(max-width:440px){.student-assessment-inline{grid-template-columns:minmax(0,1fr)}.student-admin-avatar{width:60px;height:60px}.student-inline-overview .lesson-overview-row>.overview-date,.student-inline-overview .lesson-overview-row>.overview-previous{grid-column:1/-1}}
 </style><style id="compact-responsive-home">
 body>header>nav.header-nav button.link{background:#fff!important;color:#66517e!important;border:1px solid #e5dfed!important;box-shadow:none!important;font-size:clamp(11px,1.15vw,15px)!important}

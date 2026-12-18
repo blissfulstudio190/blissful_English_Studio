@@ -1118,7 +1118,7 @@ class BrowserDiary(unittest.TestCase):
         from studio_page import load_studio_page
         styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',load_studio_page()))
         code=(ROOT/'frontend/js/learning-tools.js').read_text()
-        viewer=code[code.index('async function renderPdfStudy('):code.index('async function openContact(')]
+        viewer=(ROOT/'frontend/js/material-pdf-view.js').read_text()
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:

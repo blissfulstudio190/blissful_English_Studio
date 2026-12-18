@@ -16,4 +16,8 @@ else:
         for name in ("largest-contentful-paint", "cumulative-layout-shift", "total-blocking-time", "total-byte-weight"):
             audit = report.get("audits", {}).get(name, {})
             print(f"- {name}: {audit.get('displayValue', 'unavailable')}")
+        requests = report.get("audits", {}).get("network-requests", {}).get("details", {}).get("items", [])
+        for item in requests:
+            if "/studio-assets/" in item.get("url", "") or item.get("url", "").endswith(":5055/"):
+                print(f"- {item['url'].split('/')[-1] or 'Homepage HTML'}: transfer {item.get('transferSize')} bytes; decoded {item.get('resourceSize')} bytes")
         print("- Lab only; production field INP and Core Web Vitals require real-user data.")

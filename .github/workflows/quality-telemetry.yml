@@ -22,7 +22,7 @@ jobs:
         run: |
           coverage run --branch --source=. -m unittest discover -s tests -p test_studio_accounting.py
           coverage run --append --branch --source=. -m unittest discover -s tests -p test_studio_diary.py
-          coverage report --include='studio_*.py,app.py' >> "$GITHUB_STEP_SUMMARY"
+          coverage report --include='studio_*.py,app.py' | tee -a "$GITHUB_STEP_SUMMARY"
           coverage json -o python-coverage.json
       - name: Measure JavaScript test coverage
         run: node --experimental-test-coverage --test tests/learning-core.test.mjs | tee js-coverage.txt
@@ -45,6 +45,11 @@ jobs:
           if p.exists() and p.stat().st_size:
               data=json.loads(p.read_text())
               print('Potential secret matches:',sum(len(x) for x in data.get('results',{}).values()))
+          p=Path('source-audit.json')
+          if p.exists() and p.stat().st_size:
+              data=json.loads(p.read_text())
+              for finding in data.get('results',[]): finding.pop('code',None)
+              p.write_text(json.dumps(data))
           PY
           # Do not retain secret fingerprints in artifacts.
           rm -f secret-scan.json
@@ -66,7 +71,7 @@ jobs:
           else
             echo 'Disposable server did not start; no lab score claimed.' >> "$GITHUB_STEP_SUMMARY"
           fi
-          python scripts/report-lab-quality.py >> "$GITHUB_STEP_SUMMARY"
+          python scripts/report-lab-quality.py | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
