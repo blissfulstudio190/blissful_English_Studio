@@ -210,22 +210,22 @@ let learningTaskBusy=false;
 function paintLearningTasks(items=[]){
  const list=$('#learningTaskList'),expanded=!!list.querySelector('.learning-task-overflow')?.open,showCompleted=!!list.querySelector('.learning-task-completed')?.open;
  const doneCount=items.filter(x=>x.done).length,expiredCount=items.filter(x=>x.done&&x.auto_completed).length,pendingCount=items.length-doneCount,limit=5;
- list.replaceChildren();$('#learningTaskCount').textContent=expiredCount?(doneCount-expiredCount)+' / '+items.length+' 완료 · '+expiredCount+' 만료':doneCount+' / '+items.length+' 완료';
+ list.replaceChildren();$('#learningTaskCount').textContent=expiredCount?(doneCount-expiredCount)+' / '+items.length+' Completed · '+expiredCount+' Expired':doneCount+' / '+items.length+' Completed';
  const sorted=items.slice().sort((a,b)=>Number(!!a.done)-Number(!!b.done)||Number(!!b.urgent)-Number(!!a.urgent)||Number(!!b.important)-Number(!!a.important)||(a.deadline||'9999-12-31').localeCompare(b.deadline||'9999-12-31'));
  const group=(cls,text,open)=>{
   const details=make('details',cls),summary=make('summary','learning-task-overflow-heading'),label=make('span','',text),chevron=make('span','learning-task-chevron');
   chevron.setAttribute('aria-hidden','true');summary.append(label,chevron);details.append(summary);details.open=open;return details;
  };
  const overflow=pendingCount>limit?group('learning-task-overflow','나머지 '+(pendingCount-limit)+'개',expanded):null;
- const completed=doneCount?group('learning-task-completed',(expiredCount?'완료·만료된 할 일 ':'완료된 할 일 ')+doneCount+'개',showCompleted):null;
+ const completed=doneCount?group('learning-task-completed',(expiredCount?'Completed & Expired':'Completed')+' ('+doneCount+')',showCompleted):null;
  let pendingIndex=0;
  for(const item of sorted){
   const row=make('div','learning-task-row'),label=make('label','learning-task-label'),check=make('input'),text=make('span','',item.text);check.type='checkbox';check.checked=!!item.done;label.append(check,text);row.classList.toggle('done',!!item.done);
   row.dataset.taskTone=item.done?(item.auto_completed?'auto':'complete'):item.urgent?'urgent':item.important?'important':'normal';
   if(item.deadline){
-   const overdue=!item.done&&item.deadline<today(),due=make('small','learning-task-deadline',item.deadline+(item.auto_completed?' · 기한 만료':overdue?' · 기한 초과':''));
+   const overdue=!item.done&&item.deadline<today(),due=make('small','learning-task-deadline',item.deadline+(item.auto_completed?' · Expired':item.done?' · Completed':overdue?' · Overdue':''));
    due.classList.toggle('overdue',overdue);label.append(due);
-  }else if(item.auto_completed)label.append(make('small','learning-task-deadline','기한 만료'));
+  }else if(item.done)label.append(make('small','learning-task-deadline',item.auto_completed?'Expired':'Completed'));
   check.onchange=async()=>{const done=check.checked;check.disabled=true;if(!await changeLearningTask({action:'check',id:item.id,done})){check.checked=!done;check.disabled=false}};
   const priorities=make('div','learning-task-priorities');
   for(const [key,name,icon] of [['urgent','Urgent','urgent'],['important','Important','star']]){
