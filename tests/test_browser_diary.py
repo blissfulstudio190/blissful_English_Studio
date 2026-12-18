@@ -866,6 +866,17 @@ class BrowserDiary(unittest.TestCase):
                     sentence_nav.get_by_role('button',name='이전 문장',exact=True).click()
                     self.assertEqual(page.locator('#readerProgress').input_value(),start)
                     self.assertEqual(page.evaluate('heard.length'),length)
+                    # Sentence jumps intentionally set the previous-position action.
+                    # Consume it and return silently to the beginning before the independent undo scenario.
+                    settings.locator(':scope > summary').click()
+                    previous_location=page.locator('#readerPreviousPosition')
+                    expect(previous_location).to_be_enabled()
+                    previous_location.click()
+                    expect(previous_location).to_be_disabled()
+                    settings.locator(':scope > summary').click()
+                    page.get_by_role('button',name='10초 뒤로',exact=True).click()
+                    self.assertEqual(page.locator('#readerProgress').input_value(),start)
+                    self.assertEqual(page.evaluate('heard.length'),length)
                     # Keep the single sidebar control beside the sidebar, never in playback settings.
                     sidebar=page.locator('#readerPageSidebar')
                     panel_toggle=page.locator('.reader-page-toggle')
