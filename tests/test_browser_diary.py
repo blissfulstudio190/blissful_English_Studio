@@ -103,6 +103,10 @@ class BrowserDiary(unittest.TestCase):
                 page.evaluate("document.querySelector('#quick').style.width='40px'")
                 page.wait_for_function("document.querySelector('#menu').children.length===3")
                 self.assertEqual(page.locator('#menu button').evaluate_all('els=>els.map(e=>e.id)'),['a','b','c'])
+                page.evaluate("""()=>{document.body.insertAdjacentHTML('beforeend','<div id="quick2" style="width:150px;display:flex"></div><div id="menu2"><button id="wide">Wide</button><button id="small">Small</button></div>'); const nodes=[...document.querySelectorAll('#menu2 button')];window.secondOverflow=createStudyToolOverflow({host:document.querySelector('#quick2'),items:nodes.map((node,i)=>({node,width:i?44:198})),enabled:()=>true});window.secondOverflow.refresh();}""")
+                page.evaluate("()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))")
+                self.assertEqual(page.locator('#quick2 > button').count(),0)
+                self.assertEqual(page.locator('#menu2 button').evaluate_all('els=>els.map(e=>e.id)'),['wide','small'])
             finally:
                 browser.close()
 
@@ -818,8 +822,8 @@ class BrowserDiary(unittest.TestCase):
                     expect(toggle).to_be_enabled()
                     expect(page.locator('#readerLibrary')).to_be_hidden()
                     transport=page.locator('#readerTransport')
-                    # The very same dock becomes part of the wide header, then
-                    # returns to the workspace in narrow and focus layouts.
+                    # The loaded dock retains its order in the header at every normal width;
+                    # only explicit focus moves it into the workspace.
                     page.evaluate("window.originalReaderDock=document.querySelector('.document-reader-dock')")
                     page.set_viewport_size({'width':1440,'height':900})
                     expect(page.locator('.reader-hero > .document-reader-dock')).to_have_count(1)
@@ -828,7 +832,13 @@ class BrowserDiary(unittest.TestCase):
                     self.assertLessEqual(max(b['y']+b['height']/2 for b in boxes)-min(b['y']+b['height']/2 for b in boxes),5)
                     self.assertGreaterEqual(page.locator('#readerProgress').bounding_box()['width'],100)
                     # Sentence navigation is never hidden in playback settings.
-                    sentence_nav=page.locator('.document-reader-dock .reader-sentence-navigation')
+                    sentence_nav=transport
+                    expected_icons=['play','stop','skip-back','10초 뒤로','10초 앞으로','skip-forward']
+                    for layout_width in (1440,1024,760,390,320):
+                        page.set_viewport_size({'width':layout_width,'height':900})
+                        self.assertEqual(transport.locator(':scope > button:visible').evaluate_all("els=>els.map(e=>e.dataset.speechAction||e.dataset.studyIcon||e.getAttribute('aria-label'))"),expected_icons)
+                        self.assertTrue(page.locator('.document-reader-dock').evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
+                    page.set_viewport_size({'width':1440,'height':900})
                     expect(sentence_nav.get_by_role('button',name='이전 문장',exact=True)).to_be_visible()
                     expect(sentence_nav.get_by_role('button',name='다음 문장',exact=True)).to_be_visible()
                     settings=page.locator('.document-reader-dock .reader-dock-settings')
@@ -863,7 +873,7 @@ class BrowserDiary(unittest.TestCase):
                     sleep.locator(':scope > summary').click()
                     trigger.click()
                     page.set_viewport_size({'width':320,'height':820})
-                    expect(page.locator('.reader-workspace > .document-reader-dock')).to_have_count(1)
+                    expect(page.locator('.reader-hero > .document-reader-dock')).to_have_count(1)
                     paper_before=paper.bounding_box()
                     trigger_before=trigger.bounding_box()
                     trigger.click()
@@ -880,14 +890,14 @@ class BrowserDiary(unittest.TestCase):
                     page.get_by_role('button',name='집중 모드 종료',exact=True).click()
                     expect(page.locator('.reader-hero > .document-reader-dock')).to_have_count(1)
                     page.set_viewport_size({'width':width,'height':820})
-                    expect(page.locator('.reader-workspace > .document-reader-dock')).to_have_count(1)
+                    expect(page.locator('.reader-hero > .document-reader-dock')).to_have_count(1)
                     self.assertTrue(page.evaluate("originalReaderDock===document.querySelector('.document-reader-dock')"))
                     for action in ('play','stop'):
                         control=transport.locator(f'[data-speech-action="{action}"]')
                         self.assertTrue(control.evaluate("""button=>{const b=button.getBoundingClientRect(),s=button.querySelector('svg').getBoundingClientRect();return Math.abs((b.left+b.right)-(s.left+s.right))<=2&&Math.abs((b.top+b.bottom)-(s.top+s.bottom))<=2}"""))
                     page.mouse.move(0,0)
                     expect(transport.locator('.reader-play')).to_have_css('background-color','rgb(255, 255, 255)')
-                    expect(transport.locator('.reader-play')).to_have_css('color','rgb(79, 142, 0)')
+                    expect(transport.locator('.reader-play')).to_have_css('color','rgb(66, 72, 66)')
                     expect(page.locator('#readerProgress')).to_be_visible()
                     expect(page.locator('#readerLibraryOpen')).to_have_css('color','rgb(20, 101, 208)')
                     # Stopped transport navigates without triggering speech.
@@ -1084,7 +1094,7 @@ class BrowserDiary(unittest.TestCase):
                     # The floating player is off until explicitly enabled; compact mode keeps its toggle in settings.
                     page.locator('#readerTransport [data-speech-action=play]').click()
                     page.mouse.move(0,0)
-                    expect(page.locator('#readerTransport .reader-play')).to_have_css('background-color','rgb(73, 131, 0)')
+                    expect(page.locator('#readerTransport .reader-play')).to_have_css('background-color','rgb(67, 91, 72)')
                     expect(page.locator('.study-mini-dock')).to_have_count(0)
                     settings=page.locator('.document-reader-dock .reader-dock-settings')
                     expect(settings.locator('#readerVolume')).to_be_hidden()
