@@ -965,16 +965,16 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 urgent = page.locator('button[data-task-priority="urgent"]')
                 important = page.locator('button[data-task-priority="important"]')
                 row=page.locator('.learning-task-row')
-                menu=page.get_by_label('할 일 메뉴',exact=True)
                 expect(row).to_have_attribute('data-task-tone','urgent')
-                expect(row.locator('.learning-task-indicator')).to_have_count(2)
-                menu.click()
+                expect(row.locator('details.learning-task-actions')).to_have_count(0)
+                expect(urgent).to_be_visible()
+                expect(important).to_be_visible()
+                expect(row.locator('button[data-task-priority][aria-pressed=true]')).to_have_count(2)
                 expect(urgent).to_have_attribute('aria-pressed','true')
                 expect(important).to_have_attribute('aria-pressed','true')
                 urgent.click()
                 expect(row).to_have_attribute('data-task-tone','important')
-                expect(row.locator('.learning-task-indicator')).to_have_count(1)
-                menu.click()
+                expect(row.locator('button[data-task-priority][aria-pressed=true]')).to_have_count(1)
                 expect(urgent).to_have_attribute('aria-pressed','false')
                 urgent.click()
                 expect(row).to_have_attribute('data-task-tone','urgent')
@@ -984,17 +984,15 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(done).to_be_hidden()
                 page.locator('.learning-task-completed>summary').click()
                 expect(row).to_have_attribute('data-task-tone','complete')
-                expect(row.locator('.learning-task-indicator')).to_have_count(2)
+                expect(row.locator('button[data-task-priority][aria-pressed=true]')).to_have_count(2)
                 expect(page.locator('.learning-task-label span')).to_have_css('text-decoration-line','line-through')
                 done.uncheck()
                 expect(row).to_have_attribute('data-task-tone','urgent')
-                page.locator('#learningTaskOptions>summary').click()
                 for name in ('Urgent','Important'):
                     checkbox=page.locator('#learningTask'+name)
                     checkbox.check()
                     expect(checkbox).to_be_checked()
                     checkbox.uncheck()
-                page.locator('#learningTaskOptions>summary').click()
                 for width, height in ((320, 740), (390, 844), (844, 360), (1280, 800)):
                     page.set_viewport_size({'width': width, 'height': height})
                     self.assertTrue(page.locator('#learningTasks').evaluate(
@@ -1002,18 +1000,15 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     if width != 1280:
                         for control in page.locator(
                             '#learningTaskText,#learningTaskForm>button,.learning-task-flag,'
-                            '.learning-task-label,.learning-task-actions>summary,#learningTaskOptions>summary'
+                            '.learning-task-label,.learning-task-actions>button,#learningTaskDeadlineControl>summary'
                         ).all():
                             if not control.is_visible(): continue
                             box=control.bounding_box()
                             self.assertGreaterEqual(box['height'],44,(width,control.inner_text()))
                             self.assertGreaterEqual(box['width'],44,(width,control.inner_text()))
-                menu=page.get_by_label('할 일 메뉴',exact=True)
-                menu.click()
                 page.once('dialog',lambda dialog: dialog.accept('Updated task'))
                 page.get_by_role('button',name='수정',exact=True).click()
                 expect(page.locator('.learning-task-label span')).to_have_text('Updated task')
-                menu.click()
                 page.get_by_role('button',name='삭제',exact=True).click()
                 expect(page.locator('.learning-task-row')).to_have_count(0)
                 expect(page.locator('#learningTaskCount')).to_have_text('0 / 0 Completed')
