@@ -6,6 +6,7 @@ from datetime import datetime
 from flask import Flask, jsonify, request
 from studio_diary_schema import ensure_diary_schema
 from studio_learning_insights import init_learning_insights, register_learning_insights, teacher_insights, student_insights
+from studio_learning_progress import journal_summary, monthly_progress
 from studio_reader_library import reader_library_init, reader_library_store, reader_library_list, organize_reader_document
 
 class LearningInsightsTests(unittest.TestCase):
@@ -29,6 +30,10 @@ class LearningInsightsTests(unittest.TestCase):
         for ident,kind,owner,value in [
             ('a-vocab','vocab','a',{'expression':'hello','meaning':'greeting'}),
             ('b-vocab','vocab','b',{'expression':'hello other secret'}),
+            ('a-mistake','mistake','a',{'before':'helo','after':'hello','explanation':'greeting'}),
+            ('a-scrap','scrap','a',{'title':'hello saved post','text':'sample'}),
+            ('b-mistake','mistake','b',{'after':'hello other secret'}),
+            ('b-scrap','scrap','b',{'title':'hello other secret'}),
             ('a-note','note','a',{'title':'hello lesson','booking':'past','hw_today':'hello homework','teaching_materials':'book'}),
             ('a-material','lesson_material','a',{'title':'hello PDF','text':'content'}),
             ('private','private_note','a',{'text':'hello private teacher data'})]:
@@ -62,12 +67,25 @@ class LearningInsightsTests(unittest.TestCase):
         self.assertNotIn('write',teacher['week']['total'])
         self.assertNotIn('goals',teacher)
         self.assertEqual(teacher['last_note']['homework'],'hello homework')
+    def test_monthly_progress_excludes_other_students_and_unfinished_lessons(self):
+        topic, journals, recent = journal_summary(self.c, 'a', '2026-12-17')
+        self.assertIsNone(topic)
+        self.assertEqual(journals, ['2026-12-17', '2026-12-17'])
+        self.assertIn(recent['id'], ('2026-12-17~one', '2026-12-17~two'))
+        self.assertEqual(monthly_progress(self.c, 'a', self.now, journals),
+                         dict(lessons=1, minutes=50, journals=2, days=2, read=1, listen=1, shadow=0))
+        later = datetime.fromisoformat('2026-12-18T12:50:00+09:00')
+        self.assertEqual(monthly_progress(self.c, 'a', later, journals)['minutes'], 100)
+        self.c.execute('DROP TABLE private_diary')
+        self.c.execute('DROP TABLE diary_topics')
+        self.assertEqual(journal_summary(self.c, 'a', '2026-12-17'), (None, [], None))
+
     def test_search_is_private_and_bounded(self):
         result=self.call('search?q=hello')
         self.assertEqual(result.status_code,200)
         self.assertEqual(result.headers['Cache-Control'],'private, no-store')
         ids={r['id'] for r in result.json['items']}
-        self.assertEqual(ids,{'a-vocab','a-note','a-material','2026-12-17~one','2026-12-17~two',self.doc})
+        self.assertEqual(ids,{'a-vocab','a-note','a-material','a-mistake','a-scrap','2026-12-17~one','2026-12-17~two',self.doc})
         self.assertEqual(self.call('search?q=h').status_code,400)
         self.assertEqual(self.call('search?q=hello','').status_code,403)
     def test_vocab_review_schedule_and_concurrency(self):

@@ -315,7 +315,7 @@ test('shared action icons preserve labels and skip existing and authored control
     ['오답노트 · 3','mistakes'], ['Urgent','urgent'], ['Important','star'],
     ['예약 확인','calendar'], ['수강권 충전','ticket'], ['저장','save'], ['삭제','trash'],
     ['이메일 보내기','mail'], ['Reader','book'], ['Shadowing','mic'], ['결제하기','wallet'],
-    ['+ Add student','plus'],
+    ['+ Add student','plus'], ['My Journal','note'], ['My Notebook','vocab'], ['새 일기','plus'], ['공개 범위 · 게시','send'],
   ];
   const controls = cases.map(([text]) => button(text));
   const excluded = [button('저장',{svg:true}),button('Reader',{study:true}),button('저장',{excluded:true})];
@@ -908,6 +908,26 @@ test('PDF save retries only transient failures and keeps the same caller payload
  let current=true;n=0;assert.equal(await retry(async()=>{n++;throw Error('network')},()=>current,async()=>{current=false}),null);assert.equal(n,1);
 });
 
+const autosave=vm.runInNewContext(readFileSync(new URL('../frontend/js/studio-autosave.js',import.meta.url),'utf8')+';StudioAutosave',{setTimeout,clearTimeout});
+test('autosave serializes rapid edits and preserves a failed draft for retry',async()=>{
+ let value='first', release, calls=[],fail=false;
+ const runner=autosave.create({initial:'',snapshot:()=>value,write:async v=>{calls.push(v);if(fail)throw Error('network');if(v==='first')await new Promise(r=>release=r)}});
+ const a=runner.flush();value='second';const b=runner.settle();release();
+ assert.equal(await a,true);assert.equal(await b,true);assert.deepEqual(calls,['first','second']);
+ value='third';fail=true;assert.equal(await runner.flush(),false);assert.equal(runner.dirty(),true);
+ fail=false;assert.equal(await runner.settle(),true);assert.equal(runner.dirty(),false);runner.dispose();
+});
+const positions=vm.runInNewContext(readFileSync(new URL('../frontend/js/studio-reading-position.js',import.meta.url),'utf8')+';StudioReadingPosition',{});
+test('reading position restores matching content only and records first boundary',async()=>{
+ const text='First passage';const writes=[];let restored=-1;
+ const source={kind:'material',id:'1',part:'text'};
+ const p=positions.create({text,source,read:async()=>({offset:6,fingerprint:positions.fingerprint(text)}),write:async v=>writes.push(v),valid:()=>true,onRestore:v=>restored=v});
+ await new Promise(setImmediate);assert.equal(restored,6);assert.equal(p.start(),6);
+ p.update(0);await p.flush();assert.equal(writes[0].offset,0);
+ const q=positions.create({text,source,read:async()=>({offset:5,fingerprint:'old'}),write:async v=>writes.push(v),valid:()=>true,onRestore:()=>assert.fail('stale content')});
+ await new Promise(setImmediate);assert.equal(q.start(),0);q.update(0);await q.flush();assert.equal(writes.length,2);
+});
+
 test('shared PDF pruning preserves active and nearby pages and releases farthest first', () => {
   const source=readFileSync(new URL('../frontend/js/study-runtime.js',import.meta.url),'utf8');
   const prune=vm.runInNewContext(source.slice(source.indexOf('function pruneDistantPdfPages'))+'\n;pruneDistantPdfPages');
@@ -1198,4 +1218,15 @@ test('prefetched next-page audio is transferred once, without a duplicate reques
  assert.equal(f.requests.length,2);assert.equal(f.plays.length,2);
  assert.equal(f.player.state,'playing');assert.equal(f.clips[1].playbackRate,1.35);f.player.stop();
  assert.equal(f.speed.value,'1.35');
+});
+
+test('saved inline reading offset starts shared playback at the original source coordinates',async()=>{
+ const {player,requests,positions,flush,resolve,clips,voice,change}=playbackFixture();
+ await player.start('Alpha Beta Gamma.',null,{offset:6});
+ assert.equal(requests[0].text,'Beta Gamma.');
+ resolve(requests[0],[{offset:0,time:0},{offset:5,time:3}]);await flush();
+ assert.equal(player.position,6);assert.equal(positions.at(-1),6);
+ clips[0].currentTime=3;clips[0].ontimeupdate();assert.equal(player.position,11);
+ change(voice,'azure:jenny');await flush();assert.equal(requests[1].text,'Gamma.');
+ player.stop();assert.equal(requests[1].signal.aborted,true);
 });

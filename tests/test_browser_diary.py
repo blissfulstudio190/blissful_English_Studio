@@ -27,15 +27,18 @@ class BrowserDiary(unittest.TestCase):
         diary=(ROOT/'frontend/js/student-diary.js').read_text(encoding='utf-8')
         styles+=''.join('<style>'+m+'</style>' for m in re.findall(r"node\('style',`([\s\S]*?)`\)",diary))
         markup="""<main class="wrap"><section id="studentJournalPage" class="diary-compact-dialog">
-            <div class="month diary-editor-heading"><h2>Counting My Blessings</h2><button class="secondary journal-menu">메뉴</button><button class="secondary" aria-pressed="false">⛶</button><button class="secondary">My Learning으로 돌아가기</button></div>
-            <div class="diary-date-row"><input type="date" value="2026-12-18"><button class="secondary">새 일기</button><label class="check"><input type="checkbox"><span>자유 주제</span></label><select><option>기분 선택</option></select></div>
-            <div class="journal-media-tools"><button class="secondary">사진 추가</button><button class="secondary">음악 추가</button><button class="secondary">꾸미기</button></div>
+            <div class="month diary-editor-heading"><h2>Counting My Blessings</h2><button class="secondary journal-menu" aria-label="메뉴">☰</button><button class="secondary" aria-pressed="false" aria-label="집중 모드">⛶</button><button class="secondary journal-back-button" aria-label="My Learning으로 돌아가기">←</button></div>
+            <div class="diary-date-row"><input type="date" value="2026-12-18"><button class="secondary">새 일기</button><label class="check"><input type="checkbox"><span>자유 주제</span></label><select><option>기분 선택</option></select>
+            <div class="journal-media-tools"><button class="secondary">사진 추가</button><button class="secondary">음악 추가</button><button class="secondary">꾸미기</button></div></div>
             <label class="diary-title-field">Title (Topic)<input type="text"></label>
+            <div class="diary-rich-wrap"><div class="diary-writing-heading"><h3>Before Edit</h3>
+            <details class="journal-format study-edit-disclosure"><summary data-study-icon="tools" aria-label="편집 도구">편집 도구</summary><div class="diary-rich-toolbar"><button>B</button><button>I</button><select aria-label="글꼴"><option>Arial</option></select></div></details>
+            </div><div class="diary-rich-editor" contenteditable="true" aria-label="영어 일기"></div></div>
             <div class="journal-music"><dialog class="music-sheet"><div class="music-heading"><button class="music-cancel">취소</button><h3>음악 선택</h3><button class="music-confirm" hidden>완료</button></div><input type="search" placeholder="Search songs or artists"><div class="music-filters"></div></dialog></div></section></main>"""
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:
-                for width,height in ((320,800),(390,800),(667,375),(768,800),(844,390),(1440,800)):
+                for width,height in ((320,800),(390,800),(667,375),(768,800),(844,390),(1024,768),(1440,800),(1920,1080)):
                     page=browser.new_page(viewport={'width':width,'height':height})
                     page.set_content(styles+markup)
                     result=page.evaluate("""width=>{
@@ -45,13 +48,13 @@ class BrowserDiary(unittest.TestCase):
                         if(c.height>20||c.width>20)errors.push('oversized checkbox');
                         if(Math.abs(mid(c)-mid(text))>2)errors.push('checkbox label misaligned');
                         if(width<=760&&label.height<43)errors.push('small checkbox touch target');
-                        for(const row of document.querySelectorAll('.diary-editor-heading,.diary-date-row,.journal-media-tools')){
+                        for(const row of document.querySelectorAll('.diary-editor-heading,.diary-date-row,.journal-media-tools,.diary-writing-heading')){
                             const outer=box(row),children=[...row.children].filter(e=>e.getClientRects().length);
                             if(row.scrollWidth>row.clientWidth+2)errors.push('row overflow');
                             for(const child of children){
                                 const r=box(child);
                                 if(r.left<outer.left-1||r.right>outer.right+1)errors.push('child overflow');
-                                if(width>=768&&Math.abs(mid(r)-mid(outer))>2)errors.push('desktop vertical misalignment');
+                                if(width>=1024&&Math.abs(mid(r)-mid(outer))>2)errors.push('desktop vertical misalignment');
                             }
                         }
                         if(width>=768&&box(document.querySelector('.journal-media-tools button')).width>180)errors.push('stretched media button');
@@ -358,19 +361,23 @@ class BrowserDiary(unittest.TestCase):
                     self.assertTrue(result['grouped'],(width,result))
                     self.assertTrue(result['addCompact'],(width,result))
                     self.assertGreaterEqual(result['checkbox'],16)
-                    expect(page.locator('.learning-task-priorities button[aria-pressed=true]')).to_have_count(2)
+                    expect(page.locator('.learning-task-indicator')).to_have_count(2)
+                    page.locator('#learningTaskOptions>summary').click()
                     expect(page.locator('#learningTaskForm').get_by_label('Urgent',exact=True)).to_be_visible()
                     expect(page.locator('#learningTaskForm').get_by_label('Important',exact=True)).to_be_visible()
+                    page.locator('#learningTaskOptions>summary').click()
                     # Native disclosure keeps the completion count visible when collapsed.
                     heading=page.locator('#learningTaskDisclosure>summary')
                     height=page.locator('#learningTasks').bounding_box()['height']
                     heading.click()
                     expect(page.locator('#learningTaskForm')).not_to_be_visible()
-                    expect(page.locator('#learningTaskCount')).to_have_text('1 / 2 완료')
+                    expect(page.locator('#learningTaskCount')).to_have_text('1 / 2 Completed')
                     self.assertLess(page.locator('#learningTasks').bounding_box()['height'],height)
                     heading.click()
                     expect(page.locator('#learningTaskForm')).to_be_visible()
-                    # A short task fits a single compact row at every width.
+                    # Completed rows are archived out of the active list and remain compact when opened.
+                    expect(page.locator('.learning-task-row:visible')).to_have_count(1)
+                    page.locator('.learning-task-completed>summary').click()
                     self.assertLessEqual(page.locator('.learning-task-row').last.bounding_box()['height'],50)
                     trigger=page.get_by_label('할 일 메뉴',exact=True).first
                     trigger.click()
@@ -378,6 +385,180 @@ class BrowserDiary(unittest.TestCase):
                     trigger.press('Escape')
                     expect(page.locator('.learning-task-actions[open]')).to_have_count(0)
                     page.close()
+            finally:
+                browser.close()
+
+    def test_learning_dashboard_width_and_responsive_columns(self):
+        import re
+        from studio_page import load_studio_page
+        styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',load_studio_page()))
+        markup=(ROOT/'frontend/pages/student-learning.html').read_text()
+        start=markup.index('<div id="journeyPanel"')
+        end=markup.index('<div id="notesPanel"',start)
+        tools=(ROOT/'frontend/js/learning-tools.js').read_text()
+        painter=tools[tools.index('function paintLearningTasks('):tools.index('async function changeLearningTask(')]
+        insights=(ROOT/'frontend/js/learning-insights.js').read_text()
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                for width,height in ((320,820),(390,844),(844,390),(1024,768),(1366,900),(1920,1080)):
+                    page=browser.new_page(viewport={'width':width,'height':height})
+                    page.set_content(styles+'<main class="wrap"><section id="myLessons">'+markup[start:end]+'</section></main>')
+                    page.add_script_tag(content="""
+                        const $=s=>document.querySelector(s),canUseVocabulary=()=>true,qaIdentity=()=>'student:fixture';
+                        const currentStudioView='myLessons';
+                        function make(t,c='',text=''){const e=document.createElement(t);e.className=c;e.textContent=text;return e}
+                        function button(t,c,fn){const e=make('button',c,t);e.type='button';e.onclick=fn;return e}
+                    """+painter+insights+"""
+                        paintLearningTasks([{id:'one',text:'Read chapter 6',urgent:true},{id:'two',text:'Long task '+ 'word'.repeat(45),important:true},{id:'three',text:'Review vocabulary',done:true}]);
+                        StudioLearningInsights.paint({insights:{goals:{read:1,listen:1,write:1},today_counts:{read:0,listen:0,write:1},vocab_due:2,week:{total:{},days:[]}}});
+                    """)
+                    result=page.evaluate("""()=>{
+                        const r=s=>document.querySelector(s).getBoundingClientRect();
+                        const card=r('#studentProgress'),tasks=r('#learningTasks'),side=r('.learning-dashboard-side');
+                        return {card:card.width,tasks:tasks.width,side:side.width,sideX:side.left,taskRight:tasks.right,sideY:side.top,taskY:tasks.top,taskBottom:tasks.bottom,
+                            fits:document.documentElement.scrollWidth<=innerWidth+1&&document.querySelector('#learningTaskList').scrollWidth<=document.querySelector('#learningTaskList').clientWidth+1};
+                    }""")
+                    self.assertTrue(result['fits'],(width,result))
+                    self.assertLessEqual(result['card'],1201)
+                    self.assertGreater(result['taskY'],result['sideY'],(width,result))
+                    self.assertAlmostEqual(result['tasks'],result['side'],delta=2)
+                    expect(page.locator('#studentProgress .journey-time-stack')).to_have_count(0)
+                    expect(page.locator('#studentProgress .journey-next-head')).to_have_count(1)
+                    expect(page.locator('#learningInsights .insight-next')).to_have_count(0)
+                    expect(page.locator('.insight-goals')).to_be_visible()
+                    expect(page.locator('.insight-week-report')).to_be_visible()
+                    page.locator('#myProgressOverview').evaluate('e=>e.hidden=false')
+                    page.locator('#todayLearning').evaluate('e=>e.hidden=false')
+                    goal=page.locator('.insight-goals').bounding_box()
+                    report=page.locator('.insight-week-report').bounding_box()
+                    progress=page.locator('#myProgressOverview').bounding_box()
+                    expect(page.locator('.insight-week-report')).not_to_have_attribute('open','')
+                    expect(page.locator('#learningGoalActions .insight-week-report')).to_have_count(1)
+                    metrics=page.locator('.insight-goals>.insight-metrics').bounding_box()
+                    self.assertTrue(report['y']>=metrics['y']+metrics['height']-2 or report['x']>=goal['x']+goal['width']-2,(width,report,goal))
+                    self.assertTrue(progress['y']>=goal['y']-2 or progress['x']>=goal['x']+goal['width']-2)
+
+                    actions=page.locator('#learningQuickActions>button').all()
+                    self.assertEqual(len(actions),2)
+                    self.assertLessEqual(max(b.bounding_box()['y'] for b in actions)-min(b.bounding_box()['y'] for b in actions),2)
+                    self.assertGreaterEqual(actions[0].bounding_box()['y'],page.locator('#todayLearning').bounding_box()['y']+page.locator('#todayLearning').bounding_box()['height'])
+                    self.assertGreaterEqual(page.locator('#learningTasks').bounding_box()['y'],actions[0].bounding_box()['y']+actions[0].bounding_box()['height'])
+                    page.locator('#learningTaskDisclosure>summary').click()
+                    expect(page.locator('#learningTaskCount')).to_have_text('1 / 3 Completed')
+                    expect(page.locator('#learningTaskForm')).to_be_hidden()
+                    expect(page.locator('.insight-goals')).to_be_visible()
+                    # Account types without private tasks still use the available dashboard width.
+                    page.locator('#learningTasks').evaluate('e=>e.hidden=true')
+                    self.assertTrue(page.evaluate("""()=>Math.abs(document.querySelector('.learning-dashboard-grid').getBoundingClientRect().width-document.querySelector('.learning-dashboard-side').getBoundingClientRect().width)<2"""))
+                    page.close()
+            finally:
+                browser.close()
+
+    def test_learning_tasks_fold_after_five_and_keep_priority_order(self):
+        import re
+        from studio_page import load_studio_page
+        styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',load_studio_page()))
+        markup=(ROOT/'frontend/pages/student-learning.html').read_text()
+        start=markup.index('<section class="learning-overview-section" id="learningTasks"')
+        tasks=markup[start:markup.index('</section>',start)+10]
+        code=(ROOT/'frontend/js/learning-tools.js').read_text()
+        painter=code[code.index('function paintLearningTasks('):code.index('async function changeLearningTask(')]
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                for width in (390,1366):
+                    page=browser.new_page(viewport={'width':width,'height':844})
+                    page.set_content(styles+'<main class="wrap">'+tasks+'</main>')
+                    page.add_script_tag(content="""
+                        const $=s=>document.querySelector(s);
+                        function make(t,c='',text=''){const e=document.createElement(t);e.className=c;e.textContent=text;return e}
+                        function button(t,c,fn){const e=make('button',c,t);e.type='button';e.onclick=fn;return e}
+                        let items=[{id:'1',text:'Done task',done:true},{id:'2',text:'Other task'},{id:'3',text:'Other task 2'},{id:'4',text:'Other task 3'},
+                            {id:'5',text:'Other task 4'},{id:'6',text:'Important task',important:true},{id:'7',text:'Urgent task',urgent:true},{id:'8',text:'Other task 5'}];
+                        async function changeLearningTask(data){const item=items.find(t=>t.id===data.id);Object.assign(item,data);if(data.action==='reopen'){item.done=false;item.expired=false}paintLearningTasks(items);return true}
+                    """+painter+"paintLearningTasks(items);")
+                    expect(page.locator('#learningTaskList>.learning-task-row')).to_have_count(5)
+                    expect(page.locator('.learning-task-row:visible')).to_have_count(5)
+                    expect(page.locator('.learning-task-row:visible').first).to_contain_text('Urgent task')
+                    expect(page.locator('.learning-task-row:visible').nth(1)).to_contain_text('Important task')
+                    expect(page.locator('#learningTaskCount')).to_have_text('1 / 8 Completed')
+                    more=page.locator('.learning-task-overflow>summary')
+                    expect(more).to_have_text('나머지 2개')
+                    more.click()
+                    expect(page.locator('.learning-task-row:visible')).to_have_count(7)
+                    expect(page.locator('.learning-task-completed .learning-task-row')).to_have_count(1)
+                    page.locator('.learning-task-overflow .learning-task-label input').first.click()
+                    expect(page.locator('.learning-task-overflow')).to_have_attribute('open','')
+                    expect(page.locator('#learningTaskCount')).to_have_text('2 / 8 Completed')
+                    expect(page.locator('.learning-task-completed .learning-task-row')).to_have_count(2)
+                    more.click()
+                    expect(page.locator('.learning-task-row:visible')).to_have_count(5)
+                    page.evaluate('paintLearningTasks(items.filter(t=>!t.done).slice(0,5))')
+                    expect(page.locator('.learning-task-overflow')).to_have_count(0)
+                    expect(page.locator('.learning-task-row:visible')).to_have_count(5)
+                    page.close()
+            finally:
+                browser.close()
+
+    def test_task_deadline_dialog_and_row_colors(self):
+        import re
+        from studio_page import load_studio_page
+        styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',load_studio_page()))
+        markup=(ROOT/'frontend/pages/student-learning.html').read_text()
+        start=markup.index('<section class="learning-overview-section" id="learningTasks"')
+        tasks=markup[start:markup.index('</section>',start)+10]
+        code=(ROOT/'frontend/js/learning-tools.js').read_text()
+        painter=code[code.index('function paintLearningTasks('):code.index('async function changeLearningTask(')]
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                page=browser.new_page(viewport={'width':390,'height':844})
+                page.set_content(styles+'<main class="wrap">'+tasks+'</main>')
+                page.add_script_tag(content="""
+                    const $=s=>document.querySelector(s),today=()=> '2026-12-18';
+                    function make(t,c='',text=''){const e=document.createElement(t);e.className=c;e.textContent=text;return e}
+                    function button(t,c,fn){const e=make('button',c,t);e.type='button';e.onclick=fn;return e}
+                    let items=[{id:'1',text:'Urgent task',urgent:true,deadline:'2026-12-17'},
+                        {id:'2',text:'Important task',important:true,deadline:'2026-12-19'},
+                        {id:'3',text:'Manual task',done:true},{id:'4',text:'Expired task',done:false,expired:true,deadline:'2026-12-16'}];
+                    async function changeLearningTask(data){const item=items.find(t=>t.id===data.id);Object.assign(item,data);if(data.action==='reopen'){item.done=false;item.expired=false}paintLearningTasks(items);return true}
+                """+painter+"paintLearningTasks(items);")
+                expect(page.locator('.learning-task-row:visible')).to_have_count(2)
+                expect(page.locator('#learningTaskCount')).to_have_text('1 / 3 Completed · 1 Expired')
+                page.locator('.learning-task-completed>summary').click()
+                for tone,color in [('urgent','rgb(255, 243, 242)'),('important','rgb(255, 247, 227)'),('complete','rgb(237, 244, 255)'),('expired','rgb(240, 241, 243)')]:
+                    expect(page.locator('[data-task-tone="'+tone+'"]')).to_have_css('background-color',color)
+                expect(page.locator('[data-task-tone="urgent"] .learning-task-deadline')).to_contain_text('Overdue')
+                expect(page.locator('[data-task-tone="expired"] .learning-task-deadline')).to_contain_text('Expired')
+                archived=page.locator('[data-task-tone="expired"]')
+                expect(archived.locator('input[type=checkbox]')).not_to_be_checked()
+                expect(archived.locator('.learning-task-label span')).to_have_css('text-decoration-line','none')
+                expect(page.locator('[data-task-tone="complete"] input[type=checkbox]')).to_be_checked()
+                archived.get_by_label('할 일 메뉴').click()
+                archived.get_by_role('button',name='Reopen').click()
+                expect(page.locator('[data-task-tone="expired"]')).to_have_count(0)
+                expect(page.locator('#learningTaskCount')).to_have_text('1 / 4 Completed')
+
+                page.locator('#learningTaskOptions>summary').click()
+                page.locator('#learningTaskDeadlineControl>summary').click()
+                expect(page.locator('#learningTaskDeadline')).to_be_visible()
+                page.locator('#learningTaskDeadline').fill('2026-12-22')
+                page.locator('#learningTaskDeadlineControl>summary').click()
+                page.locator('#learningTaskOptions>summary').click()
+                row=page.locator('[data-task-tone="urgent"]')
+                row.get_by_label('할 일 메뉴').click()
+                row.get_by_role('button',name='마감일 변경').click()
+                expect(page.locator('#learningTaskDeadlineDialog')).to_be_visible()
+                expect(page.locator('#learningTaskDeadlineEdit')).to_have_value('2026-12-17')
+                page.locator('#learningTaskDeadlineEdit').fill('2026-12-20')
+                page.locator('#learningTaskDeadlineDialog').get_by_role('button',name='저장').click()
+                expect(row.locator('.learning-task-deadline')).to_have_text('2026-12-20')
+                row.get_by_label('할 일 메뉴').click()
+                row.get_by_role('button',name='마감일 변경').click()
+                page.get_by_role('button',name='마감일 없음').click()
+                expect(row.locator('.learning-task-deadline')).to_have_count(0)
+                self.assertTrue(page.evaluate('document.documentElement.scrollWidth<=innerWidth+1'))
             finally:
                 browser.close()
 
@@ -1344,6 +1525,99 @@ class BrowserDiary(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_manual_reading_position_tracks_gesture_and_restores_without_playback(self):
+        # Real wheel events, both a nested scroll surface and the outer document.
+        script=(ROOT/'frontend/js/study-source.js').read_text()+'\n'+(ROOT/'frontend/js/studio-reading-position.js').read_text()
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                for nested in (True,False):
+                    page=browser.new_page(viewport={'width':390,'height':620})
+                    style='height:250px;overflow:auto' if nested else ''
+                    page.set_content('<!doctype html><style>body{margin:0}p{margin:0;padding:8px;line-height:30px}</style><div id="pane" style="'+style+'"><article></article></div>')
+                    page.add_script_tag(content=script)
+                    page.evaluate("""() => {
+                        const root=document.querySelector('article');
+                        for(let i=0;i<60;i++){const el=document.createElement('p');el.textContent='Passage '+i+' 😀 repeated phrase';root.append(el)}
+                        window.writes=[];window.playbacks=0;
+                        const text=root.innerText.trim(),source={kind:'journal',id:'fixture',part:'original'};
+                        window.mount=(saved=null)=>{
+                            const anchors=StudioReadingPosition.textAnchor(text,[root]);
+                            const position=StudioReadingPosition.create({text,source,read:async()=>saved,
+                                write:async value=>writes.push(value),valid:()=>true,onRestore:anchors.restore});
+                            const tracking=StudioReadingPosition.trackManual({roots:()=>[root],active:()=>true,
+                                locate:anchors.locate,save:position.update,onGesture:position.ignoreRestore,flush:position.flush});
+                            window.reader={position,anchors,tracking};
+                        };
+                        mount();
+                    }""")
+                    scroller='#pane' if nested else 'html'
+                    page.evaluate("(selector)=>document.querySelector(selector).scrollTop=100",scroller)
+                    page.wait_for_timeout(220)
+                    self.assertEqual(page.evaluate('writes.length'),0)
+                    page.mouse.move(150,150)
+                    page.mouse.wheel(0,720)
+                    page.wait_for_function('writes.length>0 && writes.at(-1).offset>0')
+                    saved=page.evaluate('writes.at(-1)')
+                    page.evaluate("""selector=>{
+                        reader.tracking.dispose();reader.anchors.dispose();
+                        document.querySelector(selector).scrollTop=0;
+                    }""",scroller)
+                    write_count=page.evaluate('writes.length')
+                    page.evaluate('saved=>mount(saved)',saved)
+                    page.wait_for_function('reader.position.offset>0')
+                    page.wait_for_function(f"document.querySelector('{scroller}').scrollTop>300")
+                    page.wait_for_timeout(220)
+                    self.assertEqual(page.evaluate('playbacks'),0)
+                    self.assertEqual(page.evaluate('writes.length'),write_count)
+                    page.close()
+            finally:
+                browser.close()
+
+    def test_pdf_manual_viewport_survives_reopening_scan_without_audio(self):
+        import re
+        from studio_page import load_studio_page
+        styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',load_studio_page()))
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                page=browser.new_page(viewport={'width':390,'height':820})
+                page.set_content('<!doctype html>'+styles+'<main class="wrap"><div id="material"></div></main>')
+                page.add_script_tag(content="""
+                    const make=(t,c='',txt='')=>{const e=document.createElement(t);e.className=c;e.textContent=txt;return e};
+                    const button=(t,c,fn)=>{const e=make('button',c,t);e.type='button';e.onclick=fn;return e};
+                    const qaIdentity=()=> 'student:fixture',disposeInlineStudy=()=>{};
+                    const openReadAloud=()=>{throw Error('Scan-only PDF must not need audio')};
+                    const local=false,config={review:false};let saved=null,writes=0;
+                    const canvas=document.createElement('canvas');canvas.width=600;canvas.height=800;
+                    canvas.getContext('2d').fillRect(0,0,600,800);
+                    const image=canvas.toDataURL('image/jpeg').split(',')[1];
+                    async function learningApi(path){const n=Number(new URL('https://example.test/'+path).searchParams.get('page'));
+                        return {page:n,count:3,width:600,height:800,image,revision:'fixture',source:'scan',words:[],marks:[],notes:[]}}
+                    async function api(path,payload){if(payload){saved=payload;writes++;return {position:saved}}return {position:saved}}
+                    const material={id:'pdf',title:'Scan practice',attachment:{data:'synthetic-scan-fixture'}};
+                """)
+                for script in ('study-source.js','studio-autosave.js','studio-reading-position.js'):
+                    page.add_script_tag(content=(ROOT/'frontend/js'/script).read_text())
+                page.add_script_tag(content=study_layout_helpers())
+                page.add_script_tag(content=(ROOT/'frontend/js/material-pdf-view.js').read_text())
+                page.evaluate("renderPdfStudy(material,document.querySelector('#material'),new Uint8Array())")
+                page.get_by_role('button',name='연속 보기',exact=True).click()
+                scroller=page.locator('.pdf-study-continuous-scroll')
+                expect(scroller).to_be_visible()
+                scroller.hover()
+                page.mouse.wheel(0,560)
+                page.wait_for_function("saved && saved.part.startsWith('pdf-view:') && saved.part!=='pdf-view:1'")
+                saved=page.evaluate('saved')
+                self.assertGreaterEqual(saved['offset'],0)
+                self.assertLessEqual(saved['offset'],10000)
+                page.evaluate("""async()=>{document.querySelector('#material').replaceChildren();
+                    await renderPdfStudy(material,document.querySelector('#material'),new Uint8Array())}""")
+                expect(page.locator('.pdf-study-toolbar')).to_contain_text(saved['part'].split(':')[-1]+' / 3')
+                self.assertEqual(page.evaluate('saved.part'),saved['part'])
+            finally:
+                browser.close()
+
     def test_shadow_record_button_label_never_wraps_in_compact_dock(self):
         import re
         source=(ROOT/'static/index.html').read_text(encoding='utf-8')
@@ -1388,7 +1662,7 @@ class BrowserDiary(unittest.TestCase):
                 """)
                 page.add_script_tag(content=(ROOT/'frontend/js/study-source.js').read_text())
                 page.add_script_tag(content=study_layout_helpers())
-                page.add_script_tag(content=viewer)
+                page.add_script_tag(content="const local=true; const config={review:false};\n"+viewer)
                 page.evaluate("renderPdfStudy({id:'pdf',title:'Practice'},document.querySelector('#material'),new Uint8Array())")
                 sheet=page.locator('.pdf-study-page')
                 expect(sheet.locator('.pdf-word')).to_be_visible()
@@ -1557,6 +1831,12 @@ class BrowserDiary(unittest.TestCase):
                   <p id="hiddenError" role="alert" hidden>Hidden private error</p>
                 </main>""")
                 page.add_script_tag(content=script)
+                content=(ROOT/'frontend/js/learning-tools.js').read_text(encoding='utf-8')
+                helper=content[content.index('function learningContentState('):content.index('async function refreshStudentMaterials(')]
+                page.add_script_tag(content="""function make(tag,cls='',txt=''){const el=document.createElement(tag);el.className=cls;el.textContent=txt;return el}"""+helper)
+                page.evaluate("""()=>document.querySelector('main').prepend(learningContentState('empty','자료 없음','자료를 선택해 주세요.'))""")
+                expect(page.locator('.studio-content-state')).to_have_attribute('data-notice-state','info')
+                expect(page.locator('.studio-visible-error:visible')).to_have_count(0)
                 page.evaluate("""()=>{document.querySelector('#testError').textContent='저장 실패';document.querySelector('#secondError').textContent='저장 실패'}""")
                 toast=page.locator('.studio-visible-error')
                 expect(toast).to_be_visible()
@@ -1683,7 +1963,7 @@ class BrowserDiary(unittest.TestCase):
                     page.add_script_tag(content=(ROOT/'frontend/js/study-notices.js').read_text())
                     page.add_script_tag(content=(ROOT/'frontend/js/journal-audio.js').read_text()+'\n'+(ROOT/'frontend/js/journal-music.js').read_text())
                     page.add_script_tag(content=study_layout_helpers())
-                    page.add_script_tag(content=(ROOT/'frontend/js/student-diary.js').read_text())
+                    page.add_script_tag(content=(ROOT/'frontend/js/studio-autosave.js').read_text()+'\n'+(ROOT/'frontend/js/student-diary.js').read_text())
                     nav=page.locator('#sevenBeatitudes .blessing-community-navigation')
                     expect(nav).to_be_hidden()
                     page.evaluate("window.studioSevenBeatitudes.setLearningContext(true)")
@@ -2093,8 +2373,8 @@ class BrowserDiary(unittest.TestCase):
                 page.add_script_tag(content=(ROOT/'frontend/js/journal-audio.js').read_text()+'\n'+(ROOT/'frontend/js/journal-music.js').read_text())
                 page.add_script_tag(content=(ROOT/'frontend/js/journal-card.js').read_text())
                 page.add_script_tag(content=study_layout_helpers())
-                page.add_script_tag(content=(ROOT/'frontend/js/student-diary.js').read_text())
-                page.get_by_role('button',name='Counting My Blessings',exact=True).click()
+                page.add_script_tag(content=(ROOT/'frontend/js/studio-autosave.js').read_text()+'\n'+(ROOT/'frontend/js/student-diary.js').read_text())
+                page.get_by_role('button',name='My Journal',exact=True).click()
                 expect(page.locator('section#studentJournalPage')).to_be_visible()
                 expect(page.locator('#myLessons')).to_be_hidden()
                 self.assertEqual(page.locator('dialog[aria-label="My Journal"]').count(),0)
@@ -2102,6 +2382,15 @@ class BrowserDiary(unittest.TestCase):
                 expect(editor).to_be_visible()
                 expect(page.locator('#studentJournalPage').get_by_role('heading',name='Counting My Blessings',exact=True)).to_be_visible()
                 expect(page.locator('.diary-rich-toolbar')).to_be_hidden()
+                heading=page.locator('.diary-writing-heading')
+                expect(heading.get_by_role('heading',name='Before Edit')).to_be_visible()
+                self.assertTrue(heading.evaluate('''el=>{
+                    const h=el.querySelector('h3').getBoundingClientRect(),
+                          t=el.querySelector('summary').getBoundingClientRect();
+                    return Math.abs((h.top+h.bottom)-(t.top+t.bottom))<=4
+                       && h.right<=t.left;
+                }'''))
+                expect(page.locator('.diary-date-row .journal-media-tools')).to_be_visible()
                 page.locator('.journal-format summary').click()
                 expect(page.locator('.diary-rich-toolbar')).to_be_visible()
                 modes=page.locator('.journal-lesson .journal-switch')
@@ -2352,7 +2641,7 @@ class BrowserDiary(unittest.TestCase):
                 page.get_by_role('button',name='집중 모드 끝내기',exact=True).click()
                 self.assertEqual(page.evaluate("items.find(i=>i.custom_title==='A happy moment').feedback"),'Use have.')
                 page.evaluate("owner='';student=null;document.getElementById('studentReaderOpen').hidden=true")
-                expect(page.get_by_role('button',name='Counting My Blessings',exact=True)).to_be_hidden()
+                expect(page.get_by_role('button',name='My Journal',exact=True)).to_be_hidden()
                 expect(editor).to_have_count(0)
                 self.assertEqual(errors,[])
             finally:

@@ -452,60 +452,65 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         active_view = {'student':'myLessons','teacher':'teacher','guest':'about'}[role]
                         secondary_view = {'student':'passes','teacher':'accountingPage','guest':'guestTrialPage'}[role]
                         secondary_id = {'student':'passNav','teacher':'accountingNav','guest':'guestTrialNav'}[role]
-                        for width,height in ((320,740),(390,844),(844,360)):
+                        counts=[]
+                        tab_counts=[]
+                        page.evaluate("view=>window.StudioCompactNavigation.sync(view)",secondary_view)
+                        for width,height in ((320,740),(390,844),(844,360),(1024,768),(1280,800)):
                             page.set_viewport_size({'width':width,'height':height})
-                            expect(toggle).to_be_visible()
-                            expect(toggle).to_have_attribute('aria-expanded','false')
-                            page.evaluate('view=>window.StudioCompactNavigation.sync(view)',active_view)
-                            expect(page.locator('#'+primary[0])).to_have_attribute('aria-current','page')
-                            expect(page.locator('#'+primary[0])).to_have_css('background-color','rgb(238, 232, 245)')
-                            expect(toggle).to_have_text('메뉴')
-                            page.evaluate('view=>window.StudioCompactNavigation.sync(view)',secondary_view)
+                            page.evaluate("()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
+                            page.wait_for_function("()=>document.getElementById('studioHeaderNav').scrollWidth<=document.getElementById('studioHeaderNav').clientWidth+2")
                             expect(page.locator('#'+secondary_id)).to_have_attribute('aria-current','page')
-                            expect(page.locator('#'+primary[0])).not_to_have_attribute('aria-current','page')
-                            expect(toggle).to_have_attribute('data-current-section','')
-                            expect(toggle).to_contain_text('메뉴 · ')
-                            expect(toggle).to_have_css('background-color','rgb(238, 232, 245)')
-                            page.evaluate("window.StudioCompactNavigation.sync('sevenBeatitudes')")
-                            expect(toggle).to_have_text('메뉴 · Favbread')
-                            expect(page.locator('#sevenBeatitudesNav')).to_have_attribute('aria-current','page')
-                            for ident in primary:
-                                expect(page.locator('#'+ident)).to_be_visible()
-                            for ident in secondary:
-                                expect(page.locator('#'+ident)).to_be_hidden()
-                            expect(page.locator('#headerCommunity')).to_be_hidden()
-                            self.assertTrue(page.locator('#studioHeaderNav').evaluate(
-                                'el=>el.scrollWidth<=el.clientWidth+2'))
-                            self.assertGreaterEqual(page.locator('#journeyTab').bounding_box()['height'],52)
-                            toggle.click()
-                            expect(toggle).to_have_attribute('aria-expanded','true')
-                            for ident in primary + secondary:
-                                expect(page.locator('#'+ident)).to_be_visible()
-                            expect(page.locator('#headerCommunity')).to_be_visible()
-                            expect(page.locator('#headerCommunity > summary')).to_have_css('background-color','rgb(238, 232, 245)')
-                            page.locator('#headerCommunity > summary').click()
-                            expect(page.locator('#boardNav')).to_be_hidden()
-                            for ident in ('dailyNav','sevenBeatitudesNav','reviewNav'):
-                                expect(page.locator('#'+ident)).to_be_visible()
-                            page.keyboard.press('Escape')
-                            expect(toggle).to_be_focused()
-                            expect(toggle).to_have_attribute('aria-expanded','false')
-                            expect(toggle).to_have_text('메뉴 · Favbread')
-                            self.assertEqual(page.evaluate('''() => {
-                                const observer=new MutationObserver(()=>{});
-                                observer.observe(document.getElementById('studioHeaderNav'),{subtree:true,attributes:true,childList:true});
-                                window.StudioCompactNavigation.sync('sevenBeatitudes');
-                                const changes=observer.takeRecords().length;observer.disconnect();return changes
-                            }'''),0)
-                        toggle.click()
-                        page.set_viewport_size({'width':1280,'height':800})
-                        expect(toggle).to_be_hidden()
-                        expect(toggle).to_have_attribute('aria-expanded','false')
-                        for ident in primary + secondary:
-                            expect(page.locator('#'+ident)).to_be_visible()
-                        page.set_viewport_size({'width':390,'height':844})
-                        expect(toggle).to_have_attribute('aria-expanded','false')
-                        expect(toggle).to_have_text('메뉴 · Favbread')
+                            expect(page.locator('#'+secondary_id)).to_be_visible()
+                            result=page.locator('#studioHeaderNav').evaluate("""el=>{
+                                const sources=[...el.querySelectorAll('.nav-left > button.link,.nav-right > button.link,.header-student-session > button.link,#headerCommunity')].filter(e=>!e.hidden&&!e.classList.contains('hidden'));
+                                const shown=sources.filter(e=>e.getClientRects().length),over=sources.filter(e=>e.hasAttribute('data-adaptive-overflow'));
+                                const tops=shown.map(e=>e.getBoundingClientRect().top);
+                                return {shown:shown.length,over:over.map(e=>e.id),total:sources.length,oneLine:Math.max(...tops)-Math.min(...tops)<=5,fits:el.scrollWidth<=el.clientWidth+2};
+                            }""")
+                            counts.append(result['shown'])
+                            tabs=page.locator('#myLessonTabs')
+                            expect(tabs.locator('button[aria-selected=true]')).to_be_visible()
+                            tab_counts.append(tabs.locator('button:not(.studio-adaptive-trigger):visible').count())
+                            self.assertTrue(tabs.evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
+                            if width>=1280:
+                                expect(tabs.locator('.studio-adaptive-trigger')).to_be_hidden()
+                            self.assertTrue(result['fits'],(role,width,result))
+                            self.assertTrue(result['oneLine'],(role,width,result))
+                            self.assertEqual(result['shown']+len(result['over']),result['total'])
+                            if result['over']:
+                                expect(toggle).to_be_visible()
+                                toggle.click()
+                                expect(toggle).to_have_attribute('aria-expanded','true')
+                                self.assertEqual(page.locator('.studio-adaptive-menu > [data-overflow-source]').evaluate_all('els=>els.map(e=>e.dataset.overflowSource)'),result['over'])
+                                page.keyboard.press('Escape')
+                                expect(toggle).to_be_focused()
+                                expect(toggle).to_have_attribute('aria-expanded','false')
+                            else:
+                                expect(toggle).to_be_hidden()
+                        self.assertGreaterEqual(counts[-1],counts[0])
+                        self.assertGreaterEqual(counts[2],counts[0])
+                        self.assertGreater(tab_counts[-1],tab_counts[0])
+                        self.assertGreaterEqual(tab_counts[1],2)
+                        page.set_viewport_size({'width':320,'height':740})
+                        page.evaluate("()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
+                        tabs=page.locator('#myLessonTabs')
+                        self.assertEqual(tabs.evaluate('e=>getComputedStyle(e).display'),'flex')
+                        page.wait_for_function("()=>document.getElementById('myLessonTabs').scrollWidth<=document.getElementById('myLessonTabs').clientWidth+2")
+                        self.assertTrue(tabs.evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
+                        expect(tabs.locator('button[aria-selected=true]')).to_be_visible()
+                        self.assertGreaterEqual(tabs.locator('button:not(.studio-adaptive-trigger):visible').count(),1)
+                        hidden_tabs=tabs.locator('button[data-adaptive-overflow]')
+                        self.assertGreater(hidden_tabs.count(),0)
+                        chosen=hidden_tabs.first.get_attribute('id')
+                        page.evaluate("""id=>{const el=document.getElementById(id);el.onclick=()=>{
+                          for(const item of document.querySelectorAll('#myLessonTabs > button[role=tab]'))item.setAttribute('aria-selected',String(item===el));
+                          el.dataset.testActivated='true';
+                        }}""",chosen)
+                        tabs.locator('.studio-adaptive-trigger').click()
+                        tabs.locator('.studio-adaptive-menu > [data-overflow-source="'+chosen+'"]').click()
+                        expect(page.locator('#'+chosen)).to_have_attribute('data-test-activated','true')
+                        if page.locator('#'+chosen).get_attribute('role')=='tab':
+                            expect(page.locator('#'+chosen)).to_be_visible()
                         page.close()
             finally:
                 browser.close()
@@ -959,41 +964,37 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     """ + renderer + "paintLearningTasks(tasks);")
                 urgent = page.locator('button[data-task-priority="urgent"]')
                 important = page.locator('button[data-task-priority="important"]')
-                expect(urgent).to_have_attribute('aria-pressed', 'true')
-                expect(important).to_have_attribute('aria-pressed', 'true')
-                expect(urgent).to_have_css('background-color', 'rgb(252, 232, 232)')
-                expect(urgent).to_have_css('color', 'rgb(161, 38, 53)')
-                expect(important).to_have_css('background-color', 'rgb(255, 241, 206)')
-                expect(important).to_have_css('color', 'rgb(128, 80, 0)')
+                row=page.locator('.learning-task-row')
+                menu=page.get_by_label('할 일 메뉴',exact=True)
+                expect(row).to_have_attribute('data-task-tone','urgent')
+                expect(row.locator('.learning-task-indicator')).to_have_count(2)
+                menu.click()
+                expect(urgent).to_have_attribute('aria-pressed','true')
+                expect(important).to_have_attribute('aria-pressed','true')
                 urgent.click()
-                expect(urgent).to_have_attribute('aria-pressed', 'false')
-                expect(urgent).not_to_have_css('background-color', 'rgb(252, 232, 232)')
-                expect(important).to_have_attribute('aria-pressed', 'true')
-                expect(important).to_have_css('background-color', 'rgb(255, 241, 206)')
+                expect(row).to_have_attribute('data-task-tone','important')
+                expect(row.locator('.learning-task-indicator')).to_have_count(1)
+                menu.click()
+                expect(urgent).to_have_attribute('aria-pressed','false')
                 urgent.click()
-                expect(urgent).to_have_css('background-color', 'rgb(252, 232, 232)')
-                # Completed tasks keep their priority flags but use a neutral surface.
-                done = page.locator('.learning-task-label input')
-                done.check()
-                expect(urgent).to_have_attribute('aria-pressed', 'true')
-                expect(important).to_have_attribute('aria-pressed', 'true')
-                expect(urgent).to_have_css('background-color', 'rgb(241, 243, 245)')
-                expect(important).to_have_css('background-color', 'rgb(241, 243, 245)')
-                expect(page.locator('.learning-task-label span')).to_have_css('text-decoration-line', 'line-through')
+                expect(row).to_have_attribute('data-task-tone','urgent')
+                done=page.locator('.learning-task-label input')
+                done.click()
+                expect(page.locator('.learning-task-completed .learning-task-row')).to_have_count(1)
+                expect(done).to_be_hidden()
+                page.locator('.learning-task-completed>summary').click()
+                expect(row).to_have_attribute('data-task-tone','complete')
+                expect(row.locator('.learning-task-indicator')).to_have_count(2)
+                expect(page.locator('.learning-task-label span')).to_have_css('text-decoration-line','line-through')
                 done.uncheck()
-                expect(urgent).to_have_css('background-color', 'rgb(252, 232, 232)')
-                expect(important).to_have_css('background-color', 'rgb(255, 241, 206)')
-                for name, accent, surface in (
-                    ('Urgent', 'rgb(161, 38, 53)', 'rgb(252, 232, 232)'),
-                    ('Important', 'rgb(128, 80, 0)', 'rgb(255, 241, 206)'),
-                ):
-                    checkbox = page.locator('#learningTask' + name)
-                    flag = checkbox.locator('..')
-                    expect(checkbox).to_have_css('accent-color', accent)
+                expect(row).to_have_attribute('data-task-tone','urgent')
+                page.locator('#learningTaskOptions>summary').click()
+                for name in ('Urgent','Important'):
+                    checkbox=page.locator('#learningTask'+name)
                     checkbox.check()
-                    expect(flag).to_have_css('background-color', surface)
+                    expect(checkbox).to_be_checked()
                     checkbox.uncheck()
-                    expect(flag).not_to_have_css('background-color', surface)
+                page.locator('#learningTaskOptions>summary').click()
                 for width, height in ((320, 740), (390, 844), (844, 360), (1280, 800)):
                     page.set_viewport_size({'width': width, 'height': height})
                     self.assertTrue(page.locator('#learningTasks').evaluate(
@@ -1001,8 +1002,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     if width != 1280:
                         for control in page.locator(
                             '#learningTaskText,#learningTaskForm>button,.learning-task-flag,'
-                            '.learning-task-label,.learning-task-actions>summary,.learning-task-priorities button'
+                            '.learning-task-label,.learning-task-actions>summary,#learningTaskOptions>summary'
                         ).all():
+                            if not control.is_visible(): continue
                             box=control.bounding_box()
                             self.assertGreaterEqual(box['height'],44,(width,control.inner_text()))
                             self.assertGreaterEqual(box['width'],44,(width,control.inner_text()))
@@ -1014,7 +1016,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 menu.click()
                 page.get_by_role('button',name='삭제',exact=True).click()
                 expect(page.locator('.learning-task-row')).to_have_count(0)
-                expect(page.locator('#learningTaskCount')).to_have_text('0 / 0 완료')
+                expect(page.locator('#learningTaskCount')).to_have_text('0 / 0 Completed')
             finally:
                 browser.close()
 

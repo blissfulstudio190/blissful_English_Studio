@@ -957,6 +957,85 @@ class LaunchReadiness(unittest.TestCase):
                 c.execute("DELETE FROM studio_items WHERE id='review-test'")
                 c.execute("UPDATE reader_library_policy SET student_limit=30,teacher_limit=200 WHERE id=1")
 
+    def test_homework_is_private_until_completed_and_grows_garden_once(self):
+        studio = self.studio
+        member, other, teacher = self.member(), self.member('student_b'), self.teacher()
+        path = '/api/learning/homework'
+        note = 'homework-response-regression'
+        try:
+            with studio.db() as c:
+                studio.studio_save(c, 'note', 'student_a', dict(title='Homework',hw_today='Write three sentences',text='Teacher original'), note)
+                before=c.execute("SELECT COUNT(*) FROM learning_garden WHERE owner='student_a' AND activity='homework'").fetchone()[0]
+            payload=dict(note_id=note,action='save',text='Draft response')
+            self.assertEqual(self.post(other,path,payload).status_code,404)
+            self.assertEqual(self.post(teacher,path,payload).status_code,403)
+            self.assertEqual(member.get(path+'?note_id='+note).json['status'],'not_started')
+            draft=self.post(member,path,dict(payload,expected_updated=None))
+            self.assertEqual(draft.status_code,200)
+            self.assertEqual(draft.json['status'],'in_progress')
+            self.assertEqual(self.post(member,path,dict(payload,expected_updated=None)).status_code,409)
+            self.assertEqual(member.get(path+'?note_id='+note).json['text'],'Draft response')
+            self.assertEqual(teacher.get(path+'?note_id='+note).json['text'],'')
+            self.assertEqual(self.post(member,path,dict(payload,action='complete',text=' ')).status_code,400)
+            completed=self.post(member,path,dict(payload,action='complete',text='My finished assignment'))
+            self.assertEqual(completed.status_code,200,completed.json)
+            self.assertTrue(completed.json['completed'])
+            self.assertTrue(completed.json['awarded'])
+            self.assertEqual(teacher.get(path+'?note_id='+note).json['text'],'My finished assignment')
+            self.assertEqual(completed.json['status'],'completed')
+            revision=self.post(member,path,dict(payload,text='New private revision',expected_updated=completed.json['updated']))
+            self.assertEqual(revision.status_code,200)
+            self.assertEqual(teacher.get(path+'?note_id='+note).json['text'],'My finished assignment')
+            again=self.post(member,path,dict(payload,action='complete',text='Updated work',expected_updated=revision.json['updated']))
+            self.assertFalse(again.json['awarded'])
+            self.assertTrue(again.json['completed'])
+            self.assertEqual(other.get(path+'?note_id='+note).status_code,404)
+            self.assertEqual(member.get('/api/learning/overview').json['homework']['note_id'],note)
+            self.assertTrue(member.get('/api/learning/overview').json['homework']['completed'])
+            with studio.db() as c:
+                self.assertEqual(c.execute("SELECT COUNT(*) FROM learning_garden WHERE owner='student_a' AND activity='homework'").fetchone()[0],before+1)
+                self.assertEqual(c.execute("SELECT json_extract(payload,'$.hw_today') FROM studio_items WHERE id=?",(note,)).fetchone()[0],'Write three sentences')
+        finally:
+            import hashlib
+            digest=hashlib.sha256(('homework:'+note).encode()).hexdigest()
+            with studio.db() as c:
+                c.execute("DELETE FROM learning_garden WHERE owner='student_a' AND activity='homework' AND item_hash=?",(digest,))
+                c.execute("DELETE FROM studio_items WHERE id=? OR (kind='student_homework' AND json_extract(payload,'$.note_id')=?)",(note,note))
+
+    def test_reading_position_is_scoped_and_persists_offsets(self):
+        studio=self.studio
+        member,other,teacher=self.member(),self.member('student_b'),self.teacher()
+        ident='position-test-material'
+        path='/api/learning/position'
+        payload=dict(kind='material',id=ident,part='text',offset=8,fingerprint='abcdef01:24')
+        try:
+            with studio.db() as c:
+                studio.studio_save(c,'lesson_material','student_a',{'title':'Position test','text':'Sample original passage.'},ident)
+            self.assertEqual(self.post(other,path,payload).status_code,404)
+            self.assertEqual(self.post(teacher,path,payload).status_code,403)
+            result=self.post(member,path,payload)
+            self.assertEqual(result.status_code,200,result.json)
+            query=path+'?kind=material&id='+ident
+            self.assertEqual(member.get(query+'&part=text').json['position']['offset'],8)
+            self.assertEqual(other.get(query).status_code,404)
+            self.assertEqual(self.post(member,path,dict(payload,offset=12)).status_code,200)
+            self.assertEqual(member.get(query).json['position']['offset'],12)
+            # Original-layout PDF reading stores a normalized page coordinate,
+            # independent of and without replacing the audio word offset.
+            visual=dict(payload,part='pdf-view:2',offset=5340)
+            self.assertEqual(self.post(member,path,visual).status_code,200)
+            latest=member.get(path+'?kind=material&id='+ident).json['position']
+            self.assertEqual((latest['part'],latest['offset']),('pdf-view:2',5340))
+            self.assertEqual(member.get(query+'&part=text').json['position']['offset'],12)
+            self.assertEqual(self.post(other,path,visual).status_code,404)
+            self.assertEqual(self.post(member,path,dict(visual,offset=10001)).status_code,400)
+
+            self.assertEqual(self.post(member,path,dict(payload,offset=-1)).status_code,400)
+            self.assertEqual(member.get('/api/learning/overview').json['last_material_read'],ident)
+        finally:
+            with studio.db() as c:
+                c.execute("DELETE FROM studio_items WHERE id=? OR (kind='learning_position' AND json_extract(payload,'$.source_id')=?)",(ident,ident))
+
     def test_learning_tasks_are_private_persistent_and_reversible(self):
         path='/api/learning/tasks'
         member=self.member(); other=self.member('student_b'); teacher=self.teacher()
@@ -996,6 +1075,87 @@ class LaunchReadiness(unittest.TestCase):
             self.assertNotIn(ident,[x['id'] for x in member.get(path).json['items']])
         finally:
             with self.studio.db() as c: c.execute('DELETE FROM studio_items WHERE id=?',(ident,))
+
+    def test_task_deadlines_archive_without_completion(self):
+        from datetime import timedelta
+        path='/api/learning/tasks'
+        member=self.member(); other=self.member('student_b')
+        today=self.studio.now().date()
+        yesterday=(today-timedelta(days=1)).isoformat()
+        tomorrow=(today+timedelta(days=1)).isoformat()
+        created=[]
+        try:
+            fixtures=[
+                ('ordinary-expired',yesterday,False,False),
+                ('urgent-expired',yesterday,True,False),
+                ('important-expired',yesterday,False,True),
+                ('both-expired',yesterday,True,True),
+                ('today-due',today.isoformat(),False,False),
+                ('future-due',tomorrow,False,False),
+                ('no-deadline',None,False,False),
+            ]
+            for text,deadline,urgent,important in fixtures:
+                result=self.post(member,path,dict(action='add',text=text,deadline=deadline,urgent=urgent,important=important))
+                self.assertEqual(result.status_code,200,result.json)
+                created.append(next(x['id'] for x in result.json['items'] if x['text']==text))
+            latest={x['text']:x for x in member.get('/api/learning/overview').json['tasks']}
+            for text,deadline,_,_ in fixtures:
+                item=latest[text]
+                self.assertEqual(item['deadline'],deadline)
+                self.assertFalse(item['done'])
+                self.assertEqual(item['expired'],text=='ordinary-expired')
+            ordinary=created[0]
+            self.assertEqual(self.post(other,path,dict(action='deadline',id=ordinary,deadline=tomorrow)).status_code,404)
+            for invalid in ('2026-02-30','2026-1-1',123,{},True):
+                self.assertEqual(self.post(member,path,dict(action='deadline',id=ordinary,deadline=invalid)).status_code,400)
+            self.assertEqual(self.post(member,path,dict(action='reopen',id=ordinary)).status_code,200)
+            reopened=next(x for x in member.get(path).json['items'] if x['id']==ordinary)
+            self.assertFalse(reopened['done'] or reopened['expired'])
+            self.assertEqual(reopened['deadline'],yesterday)
+            # Clearing a deadline, rescheduling, and manually finishing preserve ownership and provenance.
+            self.assertEqual(self.post(member,path,dict(action='deadline',id=ordinary,deadline=None)).status_code,200)
+            self.assertEqual(self.post(member,path,dict(action='deadline',id=ordinary,deadline=tomorrow)).status_code,200)
+            result=self.post(member,path,dict(action='check',id=ordinary,done=True))
+            manual=next(x for x in result.json['items'] if x['id']==ordinary)
+            self.assertTrue(manual['done'])
+            self.assertFalse(manual['expired'])
+            self.assertEqual(manual['deadline'],tomorrow)
+            self.assertFalse(set(created)&{x['id'] for x in other.get(path).json['items']})
+            # Simulate the first access after midnight in Korea; no job or schema migration is needed.
+            from studio_learning_tasks import learning_tasks
+            with self.studio.db() as c:
+                later={x['text']:x for x in learning_tasks(c,'student_a',(today+timedelta(days=2)).isoformat())}
+                self.assertFalse(later['today-due']['done'])
+                self.assertTrue(later['today-due']['expired'])
+                self.assertFalse(later['future-due']['done'])
+                self.assertTrue(later['future-due']['expired'])
+                self.assertFalse(later['no-deadline']['done'])
+                self.assertFalse(later['urgent-expired']['done'] or later['important-expired']['done'])
+                self.assertFalse(later['urgent-expired']['expired'] or later['important-expired']['expired'])
+            persisted={x['text']:x for x in member.get(path).json['items']}
+            self.assertTrue(persisted['today-due']['expired'])
+            # Expired is not completion and rescheduling or priority restores activity.
+            for item in ('today-due', 'future-due'):
+                ident=persisted[item]['id']
+                action=dict(action='priority',urgent=True) if item=='today-due' else dict(action='deadline',deadline=None)
+                result=self.post(member,path,dict(id=ident,**action))
+                restored=next(x for x in result.json['items'] if x['id']==ident)
+                self.assertFalse(restored['done'] or restored['expired'])
+            # Legacy automatic-completion rows convert owner-locally; real completions stay checked.
+            with self.studio.db() as c:
+                legacy=dict(text='Legacy auto expiry',done=True,auto_completed=True,deadline=yesterday)
+                legacy_id=self.studio.studio_save(c,'learning_task','student_a',legacy)
+                other_id=self.studio.studio_save(c,'learning_task','student_b',legacy)
+                created.extend([legacy_id,other_id])
+            converted=next(x for x in member.get(path).json['items'] if x['id']==legacy_id)
+            self.assertFalse(converted['done'])
+            self.assertTrue(converted['expired'])
+            self.assertTrue(next(x for x in member.get(path).json['items'] if x['id']==ordinary)['done'])
+            with self.studio.db() as c:
+                self.assertEqual(c.execute("SELECT json_extract(payload,'$.auto_completed') FROM studio_items WHERE id=?",(other_id,)).fetchone()[0],1)
+        finally:
+            with self.studio.db() as c:
+                c.executemany('DELETE FROM studio_items WHERE id=?', [(x,) for x in created])
 
     def test_diary_overview_counts_entries_but_not_duplicate_learning_dates(self):
         import uuid
@@ -1857,6 +2017,10 @@ class LaunchReadiness(unittest.TestCase):
                 self.assertIn('<section class="hidden" id="account">',page)
                 self.assertIn('<section id="teacher">',page)
                 self.assertIn('<form id="loginForm"',page)
+                self.assertIn('<form id="loginForm" method="post" autocomplete="on"',page)
+                self.assertIn('name="username" value="blissful-admin" autocomplete="username"',page)
+                self.assertIn('autocomplete="current-password" id="adminKey" name="password"',page)
+                self.assertIn('id="rememberAdminPassword"',page)
                 self.assertIn('<div class="hidden" id="dashboard">',page)
                 self.assertIn('no-store',response.headers.get('Cache-Control',''))
                 self.assertIn('noindex',response.headers.get('X-Robots-Tag',''))
@@ -1883,6 +2047,80 @@ class LaunchReadiness(unittest.TestCase):
             home=client.get('/').get_data(as_text=True)
             self.assertIn('<section id="account">',home)
             self.assertNotIn('<section class="hidden" id="board">',home)
+
+    def test_favbread_search_routes_are_public_text_only_and_revoke_immediately(self):
+        from studio_diary_community import post_key
+        from studio_diary_search import SEARCH_POLICY
+        import studio_request_context as context
+        from xml.etree import ElementTree as ET
+
+        day = context.now().date().isoformat()
+        # Isolate journal fixtures from all other launch tests.
+        with tempfile.TemporaryDirectory() as root, patch('studio_settings.DB', str(Path(root)/'search.sqlite3')):
+            import studio_schema
+            from studio_workspace_schema import init_workspace
+            studio_schema.init_schema(str(Path(root)/'search.sqlite3'))
+            init_workspace(str(Path(root)/'search.sqlite3'))
+            with context.db() as c:
+                c.execute("""INSERT INTO students(id,name,email,password_hash,created,verified)
+                             VALUES('student_a','Secret legal name','private@example.invalid','unused',0,1)""")
+            client = self.studio.app.test_client()
+            member = self.member()
+            key = post_key('student_a', day)
+            path = '/public/journal/'+key
+            def urls():
+                return {node.text for node in ET.fromstring(client.get('/sitemap.xml').data)
+                        .findall('.//{*}loc')}
+            self.assertNotIn(self.studio.seo_origin()+path, urls())  # no journal schema yet
+            self.assertEqual(client.get(path).status_code, 404)
+            def change(**kwargs):
+                return self.post(member, '/api/student/diary', dict(day=day, **kwargs))
+            draft = change(action='save', original='Private before-edit text.', title='<script>alert(1)</script>')
+            self.assertEqual(draft.status_code, 200, draft.get_json())
+            stamp = draft.json['item']['updated']
+            with context.db() as c:
+                c.execute("UPDATE private_diary SET corrected=?,feedback=? WHERE owner=? AND day=?",
+                          ('Public after-edit <b>text</b>.','Private feedback.','student_a',day))
+            def publish(visibility='public', policy=SEARCH_POLICY):
+                return change(action='publish', visibility=visibility,
+                              updated=stamp, share_consent=True, search_policy=policy)
+            self.assertEqual(publish(policy=None).status_code, 200)
+            self.assertEqual(client.get(path).status_code, 404)
+            self.assertNotIn(self.studio.seo_origin()+path, urls())
+            self.assertEqual(publish().status_code, 200)
+            response = client.get(path, headers={'Host':'untrusted.example'})
+            self.assertEqual(response.status_code, 200)
+            html = response.get_data(as_text=True)
+            self.assertIn('Public after-edit &lt;b&gt;text&lt;/b&gt;.', html)
+            self.assertIn('&lt;script&gt;alert(1)&lt;/script&gt;', html)
+            for private in ('Private before-edit text.', 'Private feedback.', 'private@example.invalid',
+                            'Secret legal name', '<script>alert(1)</script>', 'untrusted.example'):
+                self.assertNotIn(private, html)
+            self.assertIn('name="robots" content="index, follow', html)
+            self.assertNotIn('X-Robots-Tag', response.headers)
+            self.assertIn('no-store', response.headers['Cache-Control'])
+            self.assertIn(self.studio.seo_origin()+path, urls())
+            self.assertIn(self.studio.seo_origin()+path, html)
+            self.assertNotIn('Disallow: /public/', client.get('/robots.txt').text)
+            self.assertIn('noindex', client.get('/policy/privacy').headers['X-Robots-Tag'])
+            self.assertEqual(client.get('/public/journal/not-a-key').status_code, 404)
+            with patch('studio_settings.REVIEW_MODE', True):
+                self.assertEqual(client.get(path).status_code, 404)
+                self.assertNotIn(self.studio.seo_origin()+path, urls())
+            for visibility in ('teacher_only', 'private'):
+                self.assertEqual(publish(visibility).status_code, 200)
+                blocked = client.get(path)
+                self.assertEqual(blocked.status_code, 404)
+                self.assertIn('noindex', blocked.headers['X-Robots-Tag'])
+                self.assertNotIn(self.studio.seo_origin()+path, urls())
+                self.assertEqual(publish().status_code, 200)
+            self.assertEqual(self.post(member, '/api/diary/community/delete', {'post':key}).status_code, 200)
+            self.assertEqual(client.get(path).status_code, 404)
+            self.assertNotIn(self.studio.seo_origin()+path, urls())
+            self.assertEqual(publish().status_code, 200)
+            self.assertEqual(change(action='delete').status_code, 200)
+            self.assertEqual(client.get(path).status_code, 404)
+            self.assertNotIn(self.studio.seo_origin()+path, urls())
 
     def test_home_shortcut_brand_assets(self):
         import io

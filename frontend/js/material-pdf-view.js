@@ -3,6 +3,28 @@ async function renderPdfStudy(r,parent,bytes){
  const identity=qaIdentity(),box=make('div','pdf-study'),bar=make('div','pdf-study-toolbar'),status=make('p','tiny pdf-study-status'),scroll=make('div','pdf-study-scroll'),sheet=make('div','pdf-study-page'),study=make('div','pdf-study-reading'),pageLabel=make('span','tiny');let current=1,data=null,epoch=0,selected=new Set(),noteMode=false,overlayKind='note',busy=false,drag=null,markMode=null,pageWords=[],undo=[],redo=[];const pageCache=new Map();
  box.append(bar,status,scroll,study);scroll.append(sheet);parent.append(box);
  const valid=()=>box.isConnected&&identity===qaIdentity();
+ const persistent=identity.startsWith('student:')&&!local&&!config.review&&!window.studioStudentPreview&&!!r.attachment?.data;
+ const viewFingerprint=persistent?StudioReadingPosition.fingerprint(r.attachment.data):'';
+ let visualDraft='',visualRestore=null,readingState='idle';
+ const viewportWriter=persistent?StudioAutosave.create({initial:'',snapshot:()=>visualDraft,
+  valid:()=>identity===qaIdentity(),write:value=>api('learning/position',JSON.parse(value),undefined,{keepalive:true})}):null;
+ function saveViewport(page,offset){
+  if(!viewportWriter||!valid())return;
+  visualDraft=JSON.stringify({kind:'material',id:r.id,part:'pdf-view:'+page,offset,fingerprint:viewFingerprint});
+  viewportWriter.schedule();
+ }
+ function restoreViewport(){
+  if(visualRestore===null)return;
+  const fraction=visualRestore/10000;visualRestore=null;
+  const pane=studyFollowPane(sheet);
+  if(pane!==document.scrollingElement&&pane.scrollHeight>pane.clientHeight){
+   pane.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
+   studyScrollInstant(pane,0,sheet.getBoundingClientRect().top+fraction*sheet.getBoundingClientRect().height-studyReadingBounds(pane).top);
+  }else{
+   const rect=sheet.getBoundingClientRect();
+   studyScrollInstant(pane,0,rect.top+fraction*rect.height-studyReadingBounds(pane).top);
+  }
+ }
  const path=(page=current)=> 'materials/'+encodeURIComponent(r.id)+'/pdf-study?page='+page;
  const prev=button('‹','secondary',()=>navigate(-1)),next=button('›','secondary',()=>navigate(1)),zoomOut=button('−','secondary',()=>zoom(scale-.2)),zoomIn=button('+','secondary',()=>zoom(scale+.2)),zoomFit=button('100%','secondary',()=>zoom(1));let scale=1;
  zoomFit.setAttribute('aria-label','PDF 화면 맞춤');zoomFit.title='화면 맞춤';
@@ -32,13 +54,23 @@ async function renderPdfStudy(r,parent,bytes){
   scroll,sheet,study,editTools,toggle:continuousToggle,pageLabel,prev,next,valid,
   currentPage:()=>current,getData:()=>data,isBusy:()=>busy,
   fetchPage:async (n,signal)=>pageCache.get(n)||cachePage(n,await learningApi(path(n),undefined,{signal})),
-  editPage:n=>{current=n;void load()}
+  editPage:n=>{current=n;void load()},onNavigate:n=>saveViewport(n,0)
  });
  function navigate(delta){
   if(!data||busy)return;
   if(continuousViewer.active()){continuousViewer.move(delta);return}
-  const n=current+delta;if(n>=1&&n<=data.count){current=n;void load()}
+  const n=current+delta;if(n>=1&&n<=data.count){current=n;saveViewport(n,0);void load()}
  }
+ if(persistent)StudioReadingPosition.trackManual({
+  roots:()=>[scroll],active:()=>valid()&&!!data&&readingState==='idle',
+  locate:()=>{
+   const visible=continuousViewer.active()?continuousViewer.viewportPage():{page:current,node:sheet};
+   if(!visible?.node)return null;
+   const rect=visible.node.getBoundingClientRect(),bounds=studyReadingBounds(studyFollowPane(visible.node));
+   if(!rect.height||rect.bottom<=bounds.top||rect.top>=bounds.bottom)return null;
+   return {page:visible.page,offset:Math.round(Math.max(0,Math.min(1,(bounds.top-rect.top)/rect.height))*10000)};
+  },save:({page,offset})=>saveViewport(page,offset),flush:()=>viewportWriter.flush(),autoDispose:true
+ });
  function selectionText(){return [...selected].sort((a,b)=>a-b).map(i=>data?.words[i]?.text||'').join(' ').trim()}
  function showSelection(){
   if(!data)return;const marks=new Set(data.marks);
@@ -117,14 +149,21 @@ async function renderPdfStudy(r,parent,bytes){
  sheet.addEventListener('pointercancel',()=>{drag=null;selected.clear();showSelection()});
  sheet.addEventListener('pointerleave',()=>{if(drag?.mark===null)drag=null});
  box.addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.target.closest('textarea,select,input'))clearMode()});
- async function load(forceOcr=false){const token=++epoch;data=null;pageWords=[];continuousToggle.disabled=true;selected.clear();clearMode();undo=[];redo=[];paintHistory();disposeInlineStudy(study);study.replaceChildren();sheet.replaceChildren();prev.disabled=next.disabled=highlight.disabled=erase.disabled=note.disabled=lookup.disabled=ocr.disabled=typeText.disabled=exportPdf.disabled=true;retry.hidden=true;status.textContent=forceOcr?'OCR 스캔 중…':'PDF 불러오는 중…';try{const d=!forceOcr&&pageCache.has(current)?pageCache.get(current):await learningApi(path()+(forceOcr?'&ocr=1':''));if(!valid()||epoch!==token)return;cachePage(current,d);data=d;continuousToggle.disabled=false;sheet.pdfAspect=d.width/d.height;highlight.disabled=erase.disabled=lookup.disabled=!d.words.length;note.disabled=false;typeText.disabled=false;ocr.disabled=false;exportPdf.disabled=false;pageLabel.textContent=current+' / '+d.count;prev.disabled=current<=1;next.disabled=current>=d.count;const img=make('img');img.alt='PDF '+current+'쪽';img.src='data:image/jpeg;base64,'+d.image;img.width=d.width;img.height=d.height;const fragment=document.createDocumentFragment();fragment.append(img);for(const [i,w] of d.words.entries()){const el=make('span','pdf-word',w.text);el.dataset.index=i;el.style.cssText='left:'+w.x*100+'%;top:'+w.y*100+'%;width:'+w.w*100+'%;height:'+w.h*100+'%;font-size:'+Math.max(1,w.h*d.height)+'px';fragment.append(el);pageWords.push(el)}sheet.append(fragment);showSelection();drawNotes();paintHistory();status.textContent=d.source==='ocr_unavailable'?'OCR을 실행하지 못했습니다. 다시 시도해 주세요. 메모와 텍스트 입력은 가능합니다.':['none','scan'].includes(d.source)?'스캔 이미지 · 필요하면 OCR을 실행하세요.':d.source==='ocr'?'OCR 인식 텍스트 · 일부 오류가 있을 수 있습니다.':'';const text=d.words.map(w=>w.text).join(' ');if(text){const details=make('details','pdf-study-text'),content=make('div','material-reading-text',text);details.open=true;details.append(make('summary','','인식된 텍스트 · Azure 읽어주기'),content);study.append(details);openReadAloud(r.title+' · '+current+'쪽',text,details,null,{wordSource:pageWords})}scroll.scrollTop=0}catch(e){if(!valid()||epoch!==token)return;status.textContent='편집 모드를 불러오지 못했습니다. '+e.message;retry.hidden=false;ocr.disabled=false;sheet.replaceChildren();if(studentMaterialURL)URL.revokeObjectURL(studentMaterialURL);const url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));studentMaterialURL=url;const iframe=make('iframe','material-file-preview');iframe.title=r.title;iframe.src=url+'#navpanes=0&zoom=page-width';sheet.append(iframe)}}
- await load()
+ async function load(forceOcr=false){const token=++epoch;data=null;pageWords=[];continuousToggle.disabled=true;selected.clear();clearMode();undo=[];redo=[];paintHistory();disposeInlineStudy(study);study.replaceChildren();sheet.replaceChildren();prev.disabled=next.disabled=highlight.disabled=erase.disabled=note.disabled=lookup.disabled=ocr.disabled=typeText.disabled=exportPdf.disabled=true;retry.hidden=true;status.textContent=forceOcr?'OCR 스캔 중…':'PDF 불러오는 중…';try{const d=!forceOcr&&pageCache.has(current)?pageCache.get(current):await learningApi(path()+(forceOcr?'&ocr=1':''));if(!valid()||epoch!==token)return;cachePage(current,d);data=d;continuousToggle.disabled=false;sheet.pdfAspect=d.width/d.height;highlight.disabled=erase.disabled=lookup.disabled=!d.words.length;note.disabled=false;typeText.disabled=false;ocr.disabled=false;exportPdf.disabled=false;pageLabel.textContent=current+' / '+d.count;prev.disabled=current<=1;next.disabled=current>=d.count;const img=make('img');img.alt='PDF '+current+'쪽';img.src='data:image/jpeg;base64,'+d.image;img.width=d.width;img.height=d.height;const fragment=document.createDocumentFragment();fragment.append(img);for(const [i,w] of d.words.entries()){const el=make('span','pdf-word',w.text);el.dataset.index=i;el.style.cssText='left:'+w.x*100+'%;top:'+w.y*100+'%;width:'+w.w*100+'%;height:'+w.h*100+'%;font-size:'+Math.max(1,w.h*d.height)+'px';fragment.append(el);pageWords.push(el)}sheet.append(fragment);showSelection();drawNotes();paintHistory();status.textContent=d.source==='ocr_unavailable'?'OCR을 실행하지 못했습니다. 다시 시도해 주세요. 메모와 텍스트 입력은 가능합니다.':['none','scan'].includes(d.source)?'스캔 이미지 · 필요하면 OCR을 실행하세요.':d.source==='ocr'?'OCR 인식 텍스트 · 일부 오류가 있을 수 있습니다.':'';const text=d.words.map(w=>w.text).join(' ');if(text){const details=make('details','pdf-study-text'),content=make('div','material-reading-text',text);details.open=true;details.append(make('summary','','인식된 텍스트 · Azure 읽어주기'),content);study.append(details);openReadAloud(r.title+' · '+current+'쪽',text,details,null,{wordSource:pageWords,resumeSource:{kind:'material',id:r.id,part:'pdf:'+current},onPlaybackState:state=>{readingState=state}})}scroll.scrollTop=0;restoreViewport()}catch(e){if(!valid()||epoch!==token)return;status.textContent='편집 모드를 불러오지 못했습니다. '+e.message;retry.hidden=false;ocr.disabled=false;sheet.replaceChildren();if(studentMaterialURL)URL.revokeObjectURL(studentMaterialURL);const url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));studentMaterialURL=url;const iframe=make('iframe','material-file-preview');iframe.title=r.title;iframe.src=url+'#navpanes=0&zoom=page-width';sheet.append(iframe)}}
+ if(persistent){try{
+  const saved=(await api('learning/position?'+new URLSearchParams({kind:'material',id:r.id}))).position;
+  if(valid()&&/^pdf:[1-9][0-9]*$/.test(saved?.part||''))current=Number(saved.part.slice(4));
+  else if(valid()&&/^pdf-view:[1-9][0-9]*$/.test(saved?.part||'')&&saved.fingerprint===viewFingerprint){
+   current=Number(saved.part.slice(9));visualRestore=saved.offset;
+  }
+ }catch{}}
+ if(valid())await load()
 }
 
 
 // Original-page continuous viewing shares cached layout data, but never writes
 // annotations. It owns its observer, scroll anchor and bounded fetch queue.
-function createMaterialContinuousPdf({scroll,sheet,study,editTools,toggle,pageLabel,prev,next,valid,currentPage,getData,isBusy,fetchPage,editPage}){
+function createMaterialContinuousPdf({scroll,sheet,study,editTools,toggle,pageLabel,prev,next,valid,currentPage,getData,isBusy,fetchPage,editPage,onNavigate=()=>{}}){
  const continuous=make('div','pdf-study-continuous');continuous.hidden=true;scroll.append(continuous);
  let observer=null,generation=0,pageNumber=1,anchor=null,editAnchor=null,loading=false,queue=[],lastWidth=0,trimTimer=0,activeFetch=null;
  const active=()=>!continuous.hidden;
@@ -239,7 +278,8 @@ function createMaterialContinuousPdf({scroll,sheet,study,editTools,toggle,pageLa
  return {
   active,
   toggle(){if(active())close(pageNumber);else open()},
-  move(delta){const n=pageNumber+delta;if(n>=1&&n<=(getData()?.count||0))scrollToPage(n)}
+  viewportPage(){const snapshot=captureStudyAnchor(scroll,continuous.children,anchor);return snapshot?{page:Number(snapshot.node.dataset.page),node:snapshot.node}:null},
+  move(delta){const n=pageNumber+delta;if(n>=1&&n<=(getData()?.count||0)){scrollToPage(n);onNavigate(n)}}
  };
 }
 
