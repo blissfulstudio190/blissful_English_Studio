@@ -704,3 +704,16 @@ test('OPIc always begins with a self introduction and the two exams have distinc
   assert.equal(speakingExam.voiceProfiles.opic.tone,'opic-interview');
   assert.equal(speakingExam.voiceProfiles.toss.tone,'toss-instructions');
 });
+
+
+test('speaking pronunciation only encodes the first 30 seconds and rejects empty audio',async()=>{
+  const source=readFileSync(new URL('../frontend/js/learning-tools.js',import.meta.url),'utf8');
+  const start=source.indexOf('async function speakingPronunciationWav('),end=source.indexOf('async function* speakingRecordingWavs(',start);
+  let duration=121,rendered=[];
+  const encode=vm.runInNewContext(source.slice(start,end)+';speakingPronunciationWav',{
+    decodeStudyRecording:async()=>({duration}),renderRecordingWav:async(_decoded,offset,frames)=>{rendered.push([offset,frames]);return 'encoded';}
+  });
+  assert.equal(await encode({}),'encoded');assert.deepEqual(rendered,[[0,480000]]);
+  duration=12;assert.equal(await encode({}),'encoded');assert.deepEqual(rendered[1],[0,192000]);
+  duration=.01;await assert.rejects(encode({}),/녹음이 너무 짧습니다/);
+});

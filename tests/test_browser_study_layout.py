@@ -19,15 +19,17 @@ class ResponsiveStudyLayout(unittest.TestCase):
         learning = (ROOT / 'frontend/js/learning-tools.js').read_text()
         recorder = learning[learning.index('function startRecordingClock('):
                             learning.index('function paintRecordButton(')]
+        pronunciation_renderer = learning[learning.index('function pronunciationBand('):learning.index('function confirmPronunciationTransfer(')]
         data = (ROOT / 'frontend/js/speaking-exam-data.js').read_text()
         simulation = (ROOT / 'frontend/js/speaking-simulation.js').read_text()
         fixture = """
           let student={id:'fake-student'},admin=false,config={review:false},publicPage=false,
-              currentStudioView='myLessons',stopped=0,sent=[],spoken=[],notices=[],allowSpeaking=true,failed=false;
+              currentStudioView='myLessons',stopped=0,sent=[],spoken=[],notices=[],allowSpeaking=true,allowPronunciation=false,failed=false;
           const recordings=new WeakMap();let recordingCount=0;
           async function api(path,data){
             if(!data)return {enabled:true};
             sent.push(data);
+            if(path==='studio/pronunciation')return {metrics:{accuracy:88,fluency:78,completeness:null},words:[],tips:['think — 연습할 소리 /θ/']};
             if(data.action==='transcribe'){
               if(data.audio==='1-2'&&!failed){failed=true;throw Error('Test interruption');}
               return {transcript:data.audio==='1-2'?'It is relaxing.':'I visit the cafe every Friday.'};
@@ -36,7 +38,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
               feedback:['시간을 구체적으로 말해 보세요.','이유를 추가하세요.'],
               diagnostics:[{category:'grammar',before:'the cafe',after:'a cafe',note:'관사를 확인하세요.'},{category:'detail',before:'',after:'',note:'이유를 추가하세요.'}]};
           }
-          async function requestStudyNotice(kind){notices.push(kind);return kind!=='speaking'||allowSpeaking;}
+          async function requestStudyNotice(kind){notices.push(kind);return kind==='speakingPronunciation'?allowPronunciation:kind!=='speaking'||allowSpeaking;}
+          async function speakingPronunciationWav(blob){return 'bounded-audio';}
           async function* speakingRecordingWavs(blob){
             if(!recordings.has(blob))recordings.set(blob,++recordingCount);
             const id=recordings.get(blob),total=id===1?2:1;
@@ -81,7 +84,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     document.getElementById(id).classList.remove('hidden');
                   document.getElementById('journeyPanel').classList.add('hidden');
                 }""")
-                page.add_script_tag(content=fixture+recorder+data+simulation)
+                page.add_script_tag(content=fixture+recorder+pronunciation_renderer+data+simulation)
                 self.assertEqual(page.locator('[data-speaking-mode]').evaluate_all('els=>els.map(el=>el.dataset.speakingMode)'), ['practice','exam'])
                 page.locator('[data-speaking-exam=toss]').click()
                 expect(page.locator('#speakingTossGoalRow')).to_be_visible()
@@ -138,6 +141,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 self.assertEqual(page.evaluate("notices.slice(0,2)"),['listening','speaking'])
                 expect(page.locator('#speakingSummary')).to_have_text('11 / 11문항 녹음 완료')
                 self.assertEqual(page.locator('#speakingRecordings audio').count(),11)
+                expect(page.get_by_role('button',name='발음 피드백',exact=True)).to_have_count(0)
                 first = page.locator('#speakingRecordings details').first
                 expect(page.locator('#speakingBatchStatus')).to_contain_text('0/11 완료')
                 expect(first.locator('textarea')).to_have_value('I visit the cafe every Friday.')
@@ -257,6 +261,20 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(page.locator('#speakingPracticeNext')).to_have_text('다음 문항')
                 practice=page.locator('#speakingPracticeContent')
                 expect(practice.locator('textarea')).to_have_value('I visit the cafe every Friday.')
+                pronunciation = practice.get_by_role('button',name='발음 피드백',exact=True)
+                expect(pronunciation).to_be_enabled()
+                before_pronunciation=page.evaluate("sent.filter(x=>x.mode==='speaking').length")
+                pronunciation.click()
+                expect(pronunciation).to_be_enabled()
+                self.assertEqual(page.evaluate("sent.filter(x=>x.mode==='speaking').length"),before_pronunciation)
+                page.evaluate('allowPronunciation=true')
+                pronunciation.click()
+                expect(practice.locator('.speaking-pronunciation-feedback')).to_contain_text('발음 정확도')
+                expect(practice.locator('.speaking-pronunciation-feedback')).to_contain_text('유창성')
+                expect(practice.locator('.speaking-pronunciation-feedback')).to_contain_text('최대 30초')
+                expect(practice.locator('.speaking-pronunciation-feedback')).not_to_contain_text('완성도')
+                expect(pronunciation).to_be_disabled()
+                self.assertEqual(page.evaluate("sent.filter(x=>x.mode==='speaking').at(-1)"),{'mode':'speaking','audio':'bounded-audio','consent':True})
                 practice.get_by_role('button',name='AI 추천 답변',exact=True).click()
                 expect(practice.get_by_role('heading',name='AI 교정 답변',exact=True)).to_be_visible()
                 expect(practice.get_by_role('heading',name='AI 추천 답변 · 160점',exact=True)).to_be_visible()
@@ -264,6 +282,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.locator('#speakingRetry').click()
                 expect(page.locator('#speakingQuestionNumber')).to_have_text('1 / 11')
                 self.assertEqual(practice.locator('audio').count(),0)
+                expect(practice.get_by_role('button',name='발음 피드백',exact=True)).to_have_count(0)
                 page.locator('#speakingAdvance').click()
                 page.locator('#speakingAdvance').click()
                 expect(page.locator('#speakingPhase')).to_have_text('답변 중')

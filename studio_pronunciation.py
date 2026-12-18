@@ -101,14 +101,17 @@ def practice_advice(words):
     return [', '.join(names)+' — '+advice for advice,names in groups.items()]
 
 
-def assessment_feedback(best):
+def assessment_feedback(best, *, unscripted=False):
     scores = best.get('PronunciationAssessment', best)
     metrics={label:score(scores.get(key)) for label,key in [('accuracy','AccuracyScore'),('fluency','FluencyScore'),('completeness','CompletenessScore')]}
     if metrics['accuracy'] is None:
         return None
     words = flagged_words(best.get('Words', []))
+    if unscripted:
+        metrics['completeness'] = None
+        words = [word for word in words if word['issue'] not in ('Omission', 'Insertion')]
     tips = practice_advice(words)
     if metrics['fluency'] is not None and metrics['fluency']<85: tips.append('유창성: 문장을 3–5단어씩 의미 단위로 나누고 구 안에서는 멈추지 마세요. 0.75배속으로 따라 읽은 후 1배속으로 한 번 더 녹음하세요.')
     if metrics['completeness'] is not None and metrics['completeness']<90: tips.append('완성도: 원문을 손가락으로 따라가며 빠뜨린 단어를 확인하세요. 천천히 한 번 완독한 후 다시 평가해 보세요.')
-    if not tips: tips.append('뚜렷한 개선 대상이 발견되지 않았어요. 원어민 음성을 듣고 자연스러운 연결과 속도로 한 번 더 읽어 보세요.')
+    if not tips: tips.append('뚜렷한 개선 대상이 발견되지 않았어요. 자연스러운 연결과 속도로 한 번 더 '+('말해 보세요.' if unscripted else '읽어 보세요.'))
     return dict(metrics=metrics, words=words[:20], tips=tips)

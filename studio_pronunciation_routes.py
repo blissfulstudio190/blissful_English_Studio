@@ -25,8 +25,10 @@ def pronunciation_recording():
     try:
         x=body()
         if x.get('consent') is not True: return None, error('음성 전송에 동의해 주세요.',403)
-        reference=studio_text(x,'reference',500)
-        if not re.search(r'[A-Za-z]',reference) or re.search(r'[가-힣]',reference): return None, error('영어 문장만 평가할 수 있습니다.')
+        mode=x.get('mode','scripted')
+        if mode not in ('scripted','speaking'): return None, error('발음 평가 유형을 확인해 주세요.')
+        reference=None if mode=='speaking' else studio_text(x,'reference',500)
+        if reference is not None and (not re.search(r'[A-Za-z]',reference) or re.search(r'[가-힣]',reference)): return None, error('영어 문장만 평가할 수 있습니다.')
         encoded=x.get('audio','')
         if not isinstance(encoded,str) or len(encoded)>1300000: return None, error('30초 이하 녹음만 평가할 수 있습니다.')
         audio=base64.b64decode(encoded,validate=True)
@@ -79,6 +81,37 @@ def request_assessment(reference, audio):
         return error('발음 평가 서비스에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.',502)
 
 
+def request_unscripted_assessment(audio):
+    """Evaluate recognized speech without pretending it matches a reference script."""
+    try:
+        import azure.cognitiveservices.speech as sdk
+        with wave.open(BytesIO(audio),'rb') as w:
+            pcm=w.readframes(w.getnframes())
+        speech=sdk.SpeechConfig(subscription=speech_service.SPEECH_KEY,region=speech_service.SPEECH_REGION)
+        speech.speech_recognition_language='en-US'
+        speech.set_property(sdk.PropertyId.SpeechServiceConnection_InitialSilenceTimeoutMs,'5000')
+        stream=sdk.audio.PushAudioInputStream(stream_format=sdk.audio.AudioStreamFormat(samples_per_second=16000,bits_per_sample=16,channels=1))
+        try:
+            recognizer=sdk.SpeechRecognizer(speech_config=speech,audio_config=sdk.audio.AudioConfig(stream=stream))
+            assessment=sdk.PronunciationAssessmentConfig(reference_text='',grading_system=sdk.PronunciationAssessmentGradingSystem.HundredMark,granularity=sdk.PronunciationAssessmentGranularity.Phoneme,enable_miscue=False)
+            assessment.phoneme_alphabet='IPA'
+            assessment.apply_to(recognizer)
+            pending=recognizer.recognize_once_async()
+            stream.write(pcm)
+        finally:
+            stream.close()
+        result=pending.get()
+        if result.reason!=sdk.ResultReason.RecognizedSpeech:
+            return error('음성을 인식하지 못했습니다. 다시 녹음해 주세요.',422)
+        details=json.loads(result.properties.get_property(sdk.PropertyId.SpeechServiceResponse_JsonResult))
+        best=details.get('NBest',[])
+        feedback=assessment_feedback(best[0],unscripted=True) if best else None
+        if feedback is None: return error('발음 점수를 받지 못했습니다.',502)
+        return jsonify(feedback)
+    except (ImportError, RuntimeError, OSError, ValueError, KeyError, TypeError, AttributeError, IndexError, OverflowError):
+        return error('발음 평가 서비스에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.',502)
+
+
 def register_routes(app):
     @app.route('/api/studio/pronunciation',methods=['GET','POST'])
     def assess_pronunciation():
@@ -92,11 +125,12 @@ def register_routes(app):
             recording, failure = pronunciation_recording()
             if failure:
                 return failure
+            if recording[0] is None and (teacher or not a or a['guest_trial']): return error('Member sign-in required.',403)
             claim, failure = reserve_assessment(c, owner, *recording)
             if failure:
                 return failure
         try:
-            return request_assessment(*recording)
+            return request_unscripted_assessment(recording[1]) if recording[0] is None else request_assessment(*recording)
         finally:
             with context.db() as c:
                 c.execute('DELETE FROM assessment_requests WHERE digest=? AND token=?', claim)

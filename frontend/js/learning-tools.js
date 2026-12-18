@@ -33,6 +33,13 @@ async function decodeStudyRecording(blob,options){const C=window.AudioContext||w
 function studyWavBase64(buffer){const samples=buffer.getChannelData(0),out=new ArrayBuffer(44+samples.length*2),v=new DataView(out);function str(at,s){for(let i=0;i<s.length;i++)v.setUint8(at+i,s.charCodeAt(i))}str(0,'RIFF');v.setUint32(4,out.byteLength-8,true);str(8,'WAVE');str(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,16000,true);v.setUint32(28,32000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);str(36,'data');v.setUint32(40,samples.length*2,true);for(let i=0;i<samples.length;i++){const n=Math.max(-1,Math.min(1,samples[i]));v.setInt16(44+i*2,n<0?n*32768:n*32767,true)}const bytes=new Uint8Array(out);let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(binary)}
 async function renderRecordingWav(decoded,offset,frames){const off=new OfflineAudioContext(1,frames,16000),src=off.createBufferSource();src.buffer=decoded;src.connect(off.destination);src.start(0,offset/16000);return studyWavBase64(await off.startRendering())}
 async function recordingWav(blob,maxSeconds=30){if(![30,120].includes(maxSeconds))throw Error('Unsupported audio duration.');const decoded=await decodeStudyRecording(blob);if(decoded.duration>maxSeconds+(maxSeconds===30?.05:.3))throw Error(maxSeconds+'초 이하로 녹음해 주세요.');return renderRecordingWav(decoded,0,Math.min(maxSeconds*16000,Math.round(decoded.duration*16000)))}
+// Assess only the first bounded clip; do not transfer the rest of a long answer.
+async function speakingPronunciationWav(blob){
+ const decoded=await decodeStudyRecording(blob,{sampleRate:16000});
+ const frames=Math.min(480000,Math.round(decoded.duration*16000));
+ if(frames<1600)throw Error('녹음이 너무 짧습니다. 다시 녹음해 주세요.');
+ return renderRecordingWav(decoded,0,frames);
+}
 async function* speakingRecordingWavs(blob,current=()=>true){
  const decoded=await decodeStudyRecording(blob,{sampleRate:16000});
  if(decoded.duration>2400.5)throw Error('40분 이하의 녹음만 변환할 수 있습니다.');

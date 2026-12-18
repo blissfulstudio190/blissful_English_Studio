@@ -7,6 +7,7 @@ from studio_speech_config import billable_speech_chars, plain_speech, speech_wav
 
 from studio_correction import proofreading_payload, parse_proofreading_response
 from studio_learning_rules import validate_correction_result
+from studio_pronunciation import assessment_feedback
 
 from studio_learning_rules import (
     garden_growth_state, mistake_candidates, tts_word_positions,
@@ -14,6 +15,18 @@ from studio_learning_rules import (
 
 
 class LearningCoreTests(unittest.TestCase):
+    def test_unscripted_pronunciation_feedback_does_not_claim_reference_accuracy(self):
+        best={'AccuracyScore':82,'FluencyScore':78,'CompletenessScore':20,
+              'Words':[{'Word':'think','AccuracyScore':65,'Phonemes':[{'Phoneme':'θ','AccuracyScore':55}]},
+                       {'Word':'missing','ErrorType':'Omission'},{'Word':'extra','ErrorType':'Insertion'}]}
+        result=assessment_feedback(best,unscripted=True)
+        self.assertEqual(result['metrics'],{'accuracy':82,'fluency':78,'completeness':None})
+        self.assertEqual([w['word'] for w in result['words']],['think'])
+        self.assertIn('/θ/', ' '.join(result['tips']))
+        self.assertNotIn('원문', ' '.join(result['tips']))
+        self.assertIsNone(assessment_feedback({'FluencyScore':80},unscripted=True))
+        self.assertEqual(assessment_feedback(best)['metrics']['completeness'],20)
+
     def test_speech_config_validates_options_and_escapes_ssml(self):
         options=tts_options({'voice':'aria','age':'adult','tone':'natural'})
         self.assertFalse(plain_speech('Hello 안녕',options))

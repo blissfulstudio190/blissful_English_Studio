@@ -227,6 +227,47 @@ class LaunchReadiness(unittest.TestCase):
                 with s.db() as c:
                     c.execute("DELETE FROM speech_daily WHERE owner='student_a'")
 
+    def test_speaking_pronunciation_separate_mode_consent_and_shared_quota(self):
+        import base64
+        import io
+        import wave
+        from flask import jsonify
+        s = self.studio
+        member = self.member()
+        path = '/api/studio/pronunciation'
+        wav = io.BytesIO()
+        with wave.open(wav,'wb') as writer:
+            writer.setparams((1,2,16000,0,'NONE','not compressed'))
+            writer.writeframes(bytes(3200))
+        payload = dict(mode='speaking',audio=base64.b64encode(wav.getvalue()).decode(),consent=True)
+        def unscripted(audio):
+            self.assertEqual(audio,wav.getvalue())
+            return jsonify(metrics={'accuracy':87,'fluency':76,'completeness':None},words=[],tips=[])
+        with patch.multiple('studio_speech_service',SPEECH_READY=True,SPEECH_REGION='test',pronunciation_allowed=lambda:True), \
+                patch.multiple('studio_pronunciation_routes',learning_intro_active=lambda day:False), \
+                patch('studio_pronunciation_routes.request_unscripted_assessment',side_effect=unscripted) as assess, \
+                patch('studio_pronunciation_routes.request_assessment') as scripted:
+            with s.db() as c:
+                c.execute('CREATE TABLE IF NOT EXISTS speech_daily(owner TEXT, day TEXT, uses INTEGER NOT NULL, PRIMARY KEY(owner,day))')
+                c.execute('INSERT INTO speech_daily VALUES(?,?,4)',('student_a',s.now().date().isoformat()))
+            try:
+                self.assertEqual(self.post(member,path,dict(payload,consent=False)).status_code,403)
+                self.assertEqual(self.post(member,path,dict(payload,mode='unknown')).status_code,400)
+                self.assertEqual(self.post(member,path,dict(payload,audio='bad')).status_code,400)
+                assess.assert_not_called()
+                response=self.post(member,path,payload)
+                self.assertEqual(response.status_code,200)
+                self.assertEqual(response.get_json()['metrics']['accuracy'],87)
+                self.assertIsNone(response.get_json()['metrics']['completeness'])
+                self.assertEqual(self.post(member,path,payload).status_code,429)
+                assess.assert_called_once()
+                scripted.assert_not_called()
+                with s.db() as c:
+                    self.assertEqual(c.execute('SELECT count(*) FROM assessment_requests').fetchone()[0],0)
+            finally:
+                with s.db() as c:
+                    c.execute("DELETE FROM speech_daily WHERE owner='student_a'")
+
     def test_bank_remitter_history_is_one_read_and_digests_are_lazy(self):
         s = self.studio
         now = time.time()

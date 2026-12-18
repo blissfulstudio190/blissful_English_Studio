@@ -6,7 +6,7 @@
  const ui=Object.fromEntries(names.map(id=>[id,get(id)])),data=StudioSpeakingExam;
  const OPIC_TOTAL=40*60,OPIC_SUGGESTED_SECONDS=120,OPIC_FIRST_SESSION=7;
  let exam='opic',mode='exam',questions=[],index=0,results=[],owner='',phase='setup',session=0,timer=null,overallTimer=null,deadline=0,expired=false,recorder=null,speech=null,surveyIndex=0,answers=[],level=0,goal='',plan=null,adjusted=false,listens=[],speechTimeout=null;
- let autoTranscribe=false,voiceApproved=null,voicePending=null,voiceCache=new Map(),speechRun=0,speechUrl=null,speechButton=null,speechLabel='';
+ let autoTranscribe=false,voiceApproved=null,voicePending=null,voiceCache=new Map(),speechRun=0,speechUrl=null,speechButton=null,speechLabel='',pronunciationCapability=null;
  const active=()=>!!student?.id&&!student.guest_trial&&!admin&&!config.review&&!publicPage&&currentStudioView==='myLessons'&&!panel.classList.contains('hidden');
  const ownsSession=()=>active()&&String(student.id)===owner;
  const current=token=>token===session&&ownsSession();
@@ -33,7 +33,7 @@
  function cleanup(){
   ++session;clearOverallTimer();releaseCapture();
   for(const result of results)if(result?.url)URL.revokeObjectURL(result.url);
-  questions=[];results=[];index=0;owner='';answers=[];level=0;goal='';surveyIndex=0;deadline=0;expired=false;plan=null;adjusted=false;listens=[];autoTranscribe=false;voiceApproved=null;voicePending=null;voiceCache=new Map();
+  questions=[];results=[];index=0;owner='';answers=[];level=0;goal='';surveyIndex=0;deadline=0;expired=false;plan=null;adjusted=false;listens=[];autoTranscribe=false;voiceApproved=null;voicePending=null;voiceCache=new Map();pronunciationCapability=null;
   ui.AutoTranscribe.checked=true;ui.AutoTranscribe.disabled=false;ui.BeginExam.disabled=false;ui.SampleListen.disabled=false;ui.SampleMic.disabled=false;ui.OrientationBack.disabled=false;
   ui.OpicGoal.value='';ui.TossGoal.value='';ui.Recordings.replaceChildren();ui.PracticeContent.replaceChildren();ui.BatchStatus.textContent='';ui.AnalyzeAll.onclick=ui.TranscribeAll.onclick=ui.ToggleAll.onclick=null;ui.FocusSummary.replaceChildren();ui.FocusSummary.hidden=true;ui.SurveyOptions.replaceChildren();ui.AssessmentOptions.replaceChildren();ui.AIStatus.textContent='';show('setup');status();
  }
@@ -280,11 +280,18 @@
   }
   return [...counts].filter(([,count])=>count>1).sort((a,b)=>b[1]-a[1]||Object.keys(categoryLabels).indexOf(a[0])-Object.keys(categoryLabels).indexOf(b[0])).slice(0,3);
  }
+ function pronunciationAvailable(){
+  if(!pronunciationCapability)pronunciationCapability=api('studio/pronunciation').then(r=>r.enabled===true).catch(()=>false);
+  return pronunciationCapability;
+ }
  function addAnalysis(item,q,i,result,token,enabled,{screen='review',locked=()=>false,changed=()=>{}}={}){
   const audio=make('audio');audio.controls=true;audio.preload='metadata';audio.src=result.url;audio.setAttribute('aria-label',(i+1)+'번 답변 녹음');audio.onplay=()=>{for(const other of panel.querySelectorAll('audio'))if(other!==audio)other.pause();};
   const actions=make('div','board-actions speaking-actions'),transcribe=make('button','secondary','텍스트 변환'),suggest=make('button','primary','AI 추천 답변'),transcriptLabel=make('label','','Transcribed Answer (수정 가능)');
   transcribe.type=suggest.type='button';const transcript=make('textarea');transcript.rows=4;transcript.maxLength=12000;transcript.value=result.transcript||'';transcript.placeholder='음성을 변환하거나 본인의 답변을 입력하세요.';transcriptLabel.append(transcript);
   const feedback=make('div','speaking-ai-feedback'),message=make('p','tiny');message.setAttribute('role','status');let busy=false;
+  const pronunciation=isPractice()?make('button','secondary','발음 피드백'):null,pronunciationFeedback=make('div','speaking-pronunciation-feedback'),pronunciationMessage=make('p','tiny');
+  pronunciationMessage.setAttribute('role','status');let pronunciationEnabled=false;
+  if(pronunciation)pronunciation.type='button';
   const still=()=>current(token)&&phase===screen&&item.isConnected;
   const complete=()=>result.suggestion&&result.suggestionTranscript===transcript.value.trim();
   function renderFeedback(){
@@ -306,6 +313,7 @@
    transcribe.disabled=blocked||!enabled();
    transcribe.textContent=result.parts?.length?'텍스트 변환 계속':result.transcribeAttempted||result.autoSkipped?'텍스트 변환 다시 시도':'텍스트 변환';
    suggest.disabled=blocked||!enabled()||!transcript.value.trim()||!result.transcriptReady||!!complete();
+   if(pronunciation)pronunciation.disabled=blocked||!pronunciationEnabled||!!result.pronunciation;
    transcript.disabled=blocked;changed();
   };
   transcript.oninput=()=>{
@@ -350,8 +358,35 @@
    }catch(error){if(still())message.textContent=(error.message||'분석을 완료하지 못했습니다. 다시 시도해 주세요.')+(action==='transcribe'&&result.parts?.length?' · 완료된 음성 구간은 다시 전송하지 않습니다.':'');return false;}
    finally{busy=false;if(still())paint();}
   }
+  function renderPronunciation(){
+   if(!result.pronunciation)return;
+   renderPronunciationFeedback(pronunciationFeedback,result.pronunciation);
+   pronunciationFeedback.append(make('p','tiny','녹음 앞부분 최대 30초 중 인식된 구간의 자동 평가입니다. 공식 시험 등급이 아닙니다.'));
+  }
+  async function assessPronunciation(){
+   if(!still()||busy||locked()||!pronunciationEnabled||result.pronunciation)return;
+   busy=true;paint();
+   try{
+    if(!await requestStudyNotice('speakingPronunciation',{preferRemember:true,current:still})||!still())return;
+    pronunciationMessage.textContent='발음 분석 중…';
+    const audio=await speakingPronunciationWav(result.blob);
+    if(!still())return;
+    const response=await api('studio/pronunciation',{mode:'speaking',audio,consent:true});
+    if(!still())return;
+    if(typeof response.metrics?.accuracy!=='number'||!Number.isFinite(response.metrics.accuracy)||!Array.isArray(response.tips))throw Error('발음 평가 결과를 확인할 수 없습니다.');
+    result.pronunciation=response;renderPronunciation();pronunciationMessage.textContent='';
+   }catch(error){if(still())pronunciationMessage.textContent=error.message||'발음 평가를 완료하지 못했습니다.';}
+   finally{busy=false;if(still())paint();}
+  }
   transcribe.onclick=()=>void run('transcribe');suggest.onclick=()=>void run('suggest');
-  actions.append(transcribe,suggest);item.append(audio,transcriptLabel,actions,message,feedback);renderFeedback();paint();
+  actions.append(transcribe,suggest);item.append(audio,transcriptLabel,actions,message,feedback);
+  if(pronunciation){
+   actions.append(pronunciation);item.append(pronunciationMessage,pronunciationFeedback);
+   pronunciation.title='녹음 앞부분 최대 30초의 인식 구간 평가';pronunciation.onclick=()=>void assessPronunciation();
+   renderPronunciation();
+   pronunciationAvailable().then(available=>{if(!still())return;pronunciationEnabled=available;if(!available&&!result.pronunciation)pronunciationMessage.textContent='발음 평가 서비스가 아직 활성화되지 않았습니다.';paint();});
+  }
+  renderFeedback();paint();
   function skipAuto(){
    if(needsAuto()){result.autoSkipped=true;message.textContent='자동 변환이 중단되었습니다. 필요하면 다시 시도하세요.';paint();}
   }
