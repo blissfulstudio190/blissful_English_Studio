@@ -282,7 +282,7 @@
  }
  function addAnalysis(item,q,i,result,token,enabled,{screen='review',locked=()=>false,changed=()=>{}}={}){
   const audio=make('audio');audio.controls=true;audio.preload='metadata';audio.src=result.url;audio.setAttribute('aria-label',(i+1)+'번 답변 녹음');audio.onplay=()=>{for(const other of panel.querySelectorAll('audio'))if(other!==audio)other.pause();};
-  const actions=make('div','board-actions speaking-actions'),transcribe=make('button','secondary','텍스트 변환'),suggest=make('button','primary','AI Suggested Answer'),transcriptLabel=make('label','','Transcribed Answer (수정 가능)');
+  const actions=make('div','board-actions speaking-actions'),transcribe=make('button','secondary','텍스트 변환'),suggest=make('button','primary','AI 추천 답변'),transcriptLabel=make('label','','Transcribed Answer (수정 가능)');
   transcribe.type=suggest.type='button';const transcript=make('textarea');transcript.rows=4;transcript.maxLength=12000;transcript.value=result.transcript||'';transcript.placeholder='음성을 변환하거나 본인의 답변을 입력하세요.';transcriptLabel.append(transcript);
   const feedback=make('div','speaking-ai-feedback'),message=make('p','tiny');message.setAttribute('role','status');let busy=false;
   const still=()=>current(token)&&phase===screen&&item.isConnected;
@@ -290,8 +290,8 @@
   function renderFeedback(){
    feedback.replaceChildren();if(!complete())return;
    const response=result.suggestion;
-   feedback.append(make('h4','','Corrected Answer'),make('p','speaking-model-answer speaking-corrected-answer',response.corrected_answer),
-    make('h4','','AI Suggested Answer · '+goalLabel()),make('p','speaking-model-answer speaking-suggested-answer',response.suggested_answer),make('h4','','Learning Points'));
+   feedback.append(make('h4','','AI 교정 답변'),make('p','speaking-model-answer speaking-corrected-answer',response.corrected_answer),
+    make('h4','','AI 추천 답변 · '+goalLabel()),make('p','speaking-model-answer speaking-suggested-answer',response.suggested_answer),make('h4','','Learning Points'));
    const list=make('ul');
    for(const point of response.diagnostics){
     const li=make('li');if(point.before&&point.after)li.append(make('span','speaking-evidence',point.before+' → '+point.after));
