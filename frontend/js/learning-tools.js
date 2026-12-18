@@ -120,7 +120,29 @@ function renderStudyNoticeSettings(section){
  }
  root.append(status);
 }
-function createStudyAudioSettings(){const speed=make('select'),volume=make('input'),voice=make('select');speed.setAttribute('aria-label','재생 속도');for(const rate of [.5,.75,.85,1,1.25,1.5]){const option=make('option','',rate+'×');option.value=String(rate);speed.append(option)}speed.value='1';volume.type='range';volume.min=0;volume.max=100;volume.value=80;volume.setAttribute('aria-label','음량');voice.setAttribute('aria-label','영어 음성');return {speed,volume,voice}}
+// Account-scoped playback speed. Reuse the same preference for a fresh
+// document, an existing inline Reader and the floating controls.
+const studyPlaybackRateMemory=new Map();
+function normalizeStudyPlaybackRate(value){const rate=Number(value);return Number.isFinite(rate)&&rate>=.5&&rate<=2?Number((Math.round(rate*20)/20).toFixed(2)):null}
+function studyPlaybackRate(owner=qaIdentity()){
+ if(!owner)return 1;
+ try{const rate=normalizeStudyPlaybackRate(localStorage.getItem('blissful-reading-rate-v1:'+owner));if(rate!==null){studyPlaybackRateMemory.set(owner,rate);return rate}}catch{}
+ return studyPlaybackRateMemory.get(owner)??1;
+}
+function restoreStudyPlaybackRate(control,owner=qaIdentity()){
+ const value=String(studyPlaybackRate(owner));if(control.value===value)return false;
+ if(control.tagName==='SELECT'&&![...control.options].some(option=>option.value===value)){
+  const option=make('option','',value+'×');option.value=value;control.insertBefore(option,[...control.options].find(o=>Number(o.value)>Number(value))||null);
+ }
+ control.value=value;return true;
+}
+function saveStudyPlaybackRate(value,owner=qaIdentity()){
+ const rate=normalizeStudyPlaybackRate(value);if(!owner||rate===null||rate===studyPlaybackRate(owner))return;
+ studyPlaybackRateMemory.set(owner,rate);
+ try{localStorage.setItem('blissful-reading-rate-v1:'+owner,String(rate))}catch{}
+ document.dispatchEvent(new Event('studio:reading-rate'));
+}
+function createStudyAudioSettings(){const speed=make('select'),volume=make('input'),voice=make('select');speed.setAttribute('aria-label','재생 속도');for(const rate of [.5,.75,.85,1,1.1,1.2,1.25,1.5,1.75,2]){const option=make('option','',rate+'×');option.value=String(rate);speed.append(option)}restoreStudyPlaybackRate(speed);volume.type='range';volume.min=0;volume.max=100;volume.value=80;volume.setAttribute('aria-label','음량');voice.setAttribute('aria-label','영어 음성');return {speed,volume,voice}}
 function bindStudyVoiceOptions(voice,englishOnly){const refresh=()=>fillStudyVoices(voice,englishOnly);refresh();const preferred=defaultReadingVoice();if(preferred&&[...voice.options].some(o=>o.value===preferred))voice.value=preferred;window.speechSynthesis?.addEventListener('voiceschanged',refresh);return ()=>window.speechSynthesis?.removeEventListener('voiceschanged',refresh)}
 function speechSkipControls(toolbar,getPlayer){const create=(label,description,seconds)=>{const b=make('button','secondary speech-skip',label);b.type='button';b.setAttribute('aria-label',description);b.title=description+' · 기기 음성은 예상 위치';b.onclick=()=>getPlayer()?.skip?.(seconds);toolbar.append(b);return b};const back=create('−10s','10초 뒤로',-10),forward=create('+10s','10초 앞으로',10);return {update(){const p=getPlayer();back.disabled=forward.disabled=typeof p?.skip!=='function'||!['playing','paused'].includes(p.state)}}}
 function diarySeekControl(toolbar){
@@ -135,6 +157,7 @@ function createSelectableSpeech(opts,voice,speed,volume,status){
  let state='idle',mode='device',generation=0,owner='',sourceText='',cursor=0,selectedVoice='',deviceBase=0,deviceChoice='',deviceNotice='',deviceActive=false;
  let parts=[],index=0,media=null,url=null,raf=0,words=[],partStart=0,last=-1,seekOffset=null,endedWhilePaused=false;
  let foreground=null,prefetched=null,pagePrefetched=null;
+ const createdFor=qaIdentity(),preferenceOwner=()=>opts.allowVoiceSelection?qaIdentity():createdFor;
  const playingIntent=()=>state==='loading'||state==='playing';
  const valid=token=>token===generation&&owner===qaIdentity();
  function setState(next){if(state===next)return;state=next;opts.onState(next)}
@@ -284,7 +307,7 @@ function createSelectableSpeech(opts,voice,speed,volume,status){
   finally{if(foreground===continuation)foreground=null;cancelBuffer(continuation)}
  }
  function start(text,continuation=null,{quickStart=false}={}){
-  document.dispatchEvent(new Event('studio:study-playback'));stop();sourceText=String(text);owner=qaIdentity();
+  document.dispatchEvent(new Event('studio:study-playback'));stop();syncPlaybackRate();sourceText=String(text);owner=qaIdentity();
   if(student&&!student.guest_trial&&!config.review&&!opts.allowVoiceSelection&&!voice.value)voice.value=defaultReadingVoice();
   selectedVoice=voice.value;cursor=0;if(!sourceText.trim()){cancelBuffer(continuation);return Promise.resolve()}
   return launch(continuation,quickStart);
@@ -296,7 +319,7 @@ function createSelectableSpeech(opts,voice,speed,volume,status){
  }
  function resume(){
   if(state!=='paused'||owner!==qaIdentity())return;
-  document.dispatchEvent(new Event('studio:study-playback'));
+  syncPlaybackRate();document.dispatchEvent(new Event('studio:study-playback'));
   if(deviceActive){setState('playing');device.resume();return}
   if(foreground&&!media){setState('loading');return}
   if(media){const token=generation;setState('loading');if(endedWhilePaused){index++;void next(token);return}void playClip(media,token);return}
@@ -330,8 +353,19 @@ function createSelectableSpeech(opts,voice,speed,volume,status){
   if(media){sync();media.playbackRate=Number(speed.value)}
   else if(deviceActive&&state==='playing'){device.pause();device.resume()}
  }
+ function syncPlaybackRate(){
+  const account=preferenceOwner();if(account!==qaIdentity()||!restoreStudyPlaybackRate(speed,account))return;
+  // A preference update is a change, not a synthetic user drag.
+  // The same listener updates the clip and its visible multiplier.
+  if(typeof speed.dispatchEvent==='function')speed.dispatchEvent(new Event('change',{bubbles:true}));
+  else changeSpeed();
+ }
  const events=new AbortController(),listener={signal:events.signal};
- voice.addEventListener('change',changeVoice,listener);speed.addEventListener('change',changeSpeed,listener);
+ voice.addEventListener('change',changeVoice,listener);
+ speed.addEventListener('change',()=>{const account=preferenceOwner();if(account===qaIdentity())saveStudyPlaybackRate(speed.value,account);changeSpeed()},listener);
+ document.addEventListener?.('studio:reading-rate',syncPlaybackRate,listener);
+ window.addEventListener?.('storage',event=>{if(event.key==='blissful-reading-rate-v1:'+preferenceOwner())syncPlaybackRate()},listener);
+ syncPlaybackRate();
  volume.addEventListener('input',()=>{if(media)media.volume=Number(volume.value)/100},listener);
  return {start,pause,resume,stop,dispose(){events.abort();stop()},cancelPagePrefetch,
   setDeadline(value){media?.setDeadline?.(value)},seekText,seek(seconds){if(mode==='azure'&&Number.isFinite(seconds))moveAzure(seconds)},
@@ -631,7 +665,7 @@ if(!await recorder.start(current,()=>{recordingText=selectedText();markCurrent()
  });
  saveRecording.disabled=true;(diaryResults||actions).prepend(saveRecording);
  let previousBlob=null;refreshSharedRecording=()=>{if(previousBlob!==blob){previousBlob=blob;delete saveRecording.dataset.saved}saveRecording.disabled=!blob||recorder?.state==='recording'||saveRecording.dataset.saved==='1'};
-}if(!shadowByDefault&&shareItem&&identity.startsWith('student:'))refreshSharedRecording=studentRecordingShare(panel,shareItem,identity,()=>recorder?.state==='recording'?null:blob,()=>recordingText,current);volume.oninput=()=>audio.volume=Number(volume.value)/100;audio.volume=.8;speed.onchange=()=>audio.playbackRate=Number(speed.value);audio.playbackRate=1;audio.addEventListener('play',()=>{if(inline&&!activateInlineStudy(panel)){audio.pause();return}dockReader(shadowDock);player?.stop()});const shadowDock=diaryDay?panel.querySelector('.diary-playback-toolbar'):make('div','reader-control-dock');shadowDock.classList.add('reader-control-dock','shadow-control-dock');shadowDock.setAttribute('role','region');shadowDock.setAttribute('aria-label','Shadowing controls');if(!diaryDay)panel.insertBefore(shadowDock,audio);
+}if(!shadowByDefault&&shareItem&&identity.startsWith('student:'))refreshSharedRecording=studentRecordingShare(panel,shareItem,identity,()=>recorder?.state==='recording'?null:blob,()=>recordingText,current);volume.oninput=()=>audio.volume=Number(volume.value)/100;audio.volume=.8;speed.onchange=()=>audio.playbackRate=Number(speed.value);audio.playbackRate=Number(speed.value);audio.addEventListener('play',()=>{if(inline&&!activateInlineStudy(panel)){audio.pause();return}dockReader(shadowDock);player?.stop()});const shadowDock=diaryDay?panel.querySelector('.diary-playback-toolbar'):make('div','reader-control-dock');shadowDock.classList.add('reader-control-dock','shadow-control-dock');shadowDock.setAttribute('role','region');shadowDock.setAttribute('aria-label','Shadowing controls');if(!diaryDay)panel.insertBefore(shadowDock,audio);
  const top=make('div','reader-dock-row');shadowDock.prepend(top);top.append(actions,spl,voiceLabel);
  const settings=studyDockSettings(shadowDock,top);settings.append(vl);
  const wordLabel=wordMode.closest('label');if(wordLabel)settings.append(wordLabel);
