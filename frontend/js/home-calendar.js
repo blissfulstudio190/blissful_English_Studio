@@ -62,13 +62,12 @@
  function reset(){chosen=today();month=monthStart(chosen);render(true)}
  function move(delta){const d=date(month);d.setUTCMonth(d.getUTCMonth()+delta);const target=key(d);if(target<monthStart(today())||target>monthStart(limit()))return;month=target;chosen=target<today()?today():target;render(true)}
  prev.onclick=()=>move(-1);next.onclick=()=>move(1);
- window.studioHomeCalendar={
-  connect(options){
+ window.studioHomeCalendar={connect(options){
    callbacks=options||{};
    // Only reuse the independent initial public lookup for an ordinary guest.
    // It may still be pending, or may already reflect a guest's date selection.
    // A role change, different endpoint, or later visit always gets a fresh lookup.
-   const reuse=initialCalendar&&guest()&&location.protocol!=='file:'&&location.pathname!=='/studio'&&!location.pathname.startsWith('/review');
+   const reuse=initialCalendar===today()&&guest()&&location.protocol!=='file:'&&location.pathname!=='/studio'&&!location.pathname.startsWith('/review');
    initialCalendar=false;
    if(reuse){
     renderGrid(); // Add full availability labels and synchronize the chosen date.
@@ -79,5 +78,6 @@
  };
  // The initial HTML may be hidden for a direct sign-in or board route.
  // Render only on the home page; navigation calls reset when returning.
- const home=byId('account');if(home&&!home.classList.contains('hidden')){initialCalendar=true;reset()}
+ initialCalendar=today();
+ const home=byId('account');if(home&&!home.classList.contains('hidden'))reset();else initialCalendar=false;
 })();
