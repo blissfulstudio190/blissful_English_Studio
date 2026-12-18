@@ -7,6 +7,7 @@ from studio_request_context import now
 
 TASK_KIND = 'learning_task'
 TASK_LIMIT = 100
+TASK_CATEGORIES = ('', 'read', 'listen', 'shadow', 'write')
 
 
 def task_priority(item):
@@ -35,6 +36,48 @@ def update_task_deadline(item, payload):
     item['deadline'] = value
 
 
+def update_task_settings(c, owner, item, payload, ident=None):
+    """Recurrence and automatic completion are opt-in; never infer from the text."""
+    category = payload.get('category', item.get('category', ''))
+    if not isinstance(category, str) or category not in TASK_CATEGORIES:
+        raise ValueError('학습 유형을 확인해 주세요.')
+    repeat = payload.get('repeat_daily', item.get('repeat_daily', False))
+    automatic = payload.get('auto_activity', item.get('auto_activity', False))
+    if type(repeat) is not bool or type(automatic) is not bool:
+        raise ValueError('반복 및 자동 완료 설정을 확인해 주세요.')
+    if repeat and item.get('deadline'):
+        raise ValueError('매일 반복과 마감일은 함께 설정할 수 없습니다.')
+    if automatic and (not repeat or not category):
+        raise ValueError('자동 완료는 학습 유형을 선택한 매일 반복 할 일에만 설정할 수 있습니다.')
+    if automatic and c.execute("""SELECT 1 FROM studio_items WHERE owner=? AND kind=? AND id<>?
+            AND json_extract(payload,'$.auto_activity')=1 AND json_extract(payload,'$.category')=?""",
+            (owner, TASK_KIND, ident or '', category)).fetchone():
+        raise ValueError('같은 학습 유형의 자동 완료 할 일이 이미 있습니다.')
+    if repeat != item.get('repeat_daily', False) or automatic != item.get('auto_activity', False) or (repeat and category != item.get('category', '')):
+        item.pop('completion_day', None)
+        item['done'] = False
+    item.update(category=category, repeat_daily=repeat, auto_activity=automatic)
+    if repeat:
+        item['expired'] = False
+
+
+def activity_types_today(c, owner, day):
+    """A daily automatic task follows only an activity recorded for this owner."""
+    found = {r[0] for r in c.execute('SELECT DISTINCT activity FROM learning_garden WHERE owner=? AND day=?', (owner, day))}
+    if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='private_diary'").fetchone():
+        if c.execute("SELECT 1 FROM private_diary WHERE owner=? AND substr(day,1,10)=? AND TRIM(original)<>'' LIMIT 1", (owner, day)).fetchone():
+            found.add('write')
+    return found
+
+
+def effective_task_done(item, day, activities):
+    if not item.get('repeat_daily'):
+        return bool(item.get('done'))
+    if item.get('completion_day') == day:
+        return bool(item.get('done'))
+    return bool(item.get('auto_activity') and item.get('category') in activities)
+
+
 def normalize_legacy_expiry(c, owner):
     # Earlier writers represented expiry as an automatic completion. Convert only
     # the requesting owner's legacy records without changing manual completions.
@@ -53,7 +96,8 @@ def archive_expired_tasks(c, owner, day):
     """Persist expiry independently from completion; priority tasks stay active."""
     normalize_legacy_expiry(c, owner)
     criteria = """
-        kind=? AND owner=? AND COALESCE(json_extract(payload,'$.done'),0)=0
+        kind=? AND owner=? AND COALESCE(json_extract(payload,'$.repeat_daily'),0)=0
+        AND COALESCE(json_extract(payload,'$.done'),0)=0
         AND COALESCE(json_extract(payload,'$.expired'),0)=0
         AND COALESCE(json_extract(payload,'$.urgent'),0)=0
         AND COALESCE(json_extract(payload,'$.important'),0)=0
@@ -69,9 +113,12 @@ def archive_expired_tasks(c, owner, day):
 def learning_tasks(c, owner, day=None):
     day = day or now().date().isoformat()
     archive_expired_tasks(c, owner, day)
-    return [dict(id=r['id'], text=r['text'], done=r['done'], deadline=r.get('deadline'),
-                 expired=r.get('expired') is True, **task_priority(r))
-            for r in studio_read(c, TASK_KIND, owner, limit=TASK_LIMIT)]
+    rows = studio_read(c, TASK_KIND, owner, limit=TASK_LIMIT)
+    activities = activity_types_today(c, owner, day) if any(r.get('auto_activity') for r in rows) else set()
+    return [dict(id=r['id'], text=r['text'], done=effective_task_done(r, day, activities), deadline=r.get('deadline'),
+                 expired=r.get('expired') is True, category=r.get('category', ''),
+                 repeat_daily=r.get('repeat_daily') is True, auto_activity=r.get('auto_activity') is True,
+                 **task_priority(r)) for r in rows]
 
 
 def apply_task_change(c, owner, payload, day=None):
@@ -86,6 +133,7 @@ def apply_task_change(c, owner, payload, day=None):
         item = dict(text=text, done=False, expired=False, urgent=False, important=False)
         update_task_priority(item, payload)
         update_task_deadline(item, payload)
+        update_task_settings(c, owner, item, payload)
         studio_save(c, TASK_KIND, owner, item)
         return
     ident = studio_text(payload, 'id', 100)
@@ -103,6 +151,8 @@ def apply_task_change(c, owner, payload, day=None):
             raise ValueError('Invalid completion state.')
         item['done'] = action == 'check' and payload['done']
         item['expired'] = False
+        if item.get('repeat_daily'):
+            item['completion_day'] = day
         item.pop('auto_completed', None)
         # A deliberate reopen must remain reversible.
         if not item['done'] and item.get('deadline') and item['deadline'] < day:
@@ -113,10 +163,15 @@ def apply_task_change(c, owner, payload, day=None):
         item['text'] = studio_text(payload, 'text', 300)
         update_task_priority(item, payload)
         update_task_deadline(item, payload)
+        update_task_settings(c, owner, item, payload, ident)
+    elif action == 'settings':
+        update_task_deadline(item, payload)
+        update_task_settings(c, owner, item, payload, ident)
     elif action == 'deadline':
         if 'deadline' not in payload:
             raise ValueError('마감일을 선택해 주세요.')
         update_task_deadline(item, payload)
+        update_task_settings(c, owner, item, payload, ident)
     elif action == 'priority':
         update_task_priority(item, payload)
     else:

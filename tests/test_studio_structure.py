@@ -564,7 +564,11 @@ class StudioStructure(unittest.TestCase):
         private_source = page.split('const studentPrivateViews=new Set([',1)[1].split(']);',1)[0]
         self.assertIn('studentJournalPage', re.findall(r"'([^']+)'", private_source))
         menu=page.split('<nav class="profile-menu"',1)[1].split('</nav>',1)[0]
-        self.assertEqual(re.findall(r'data-profile-pane="([^"]+)"',menu),['history','reservations','bookingHistory','certificates','messages','personal','notifications','voice'])
+        self.assertEqual(re.findall(r'data-profile-pane="([^"]+)"',menu),['history','reservations','certificates','messages','personal'])
+        for pane in ('bookingHistory','notifications','voice'):
+            self.assertIn('data-profile-pane="'+pane+'"',page)
+        self.assertIn('data-profile-submenu="reservations"',page)
+        self.assertIn('data-profile-submenu="settings"',page)
         self.assertIn('id="profilePhotoEdit"',page)
         self.assertIn("String(person?.english_first_name||'').trim()",page)
         self.assertIn("fallbackAvatar(el,studentAvatarName(student))",page)

@@ -3,14 +3,12 @@
 (function(){
  const host=document.getElementById('learningInsights'),quick=document.getElementById('learningQuickActions'),actions=document.getElementById('learningGoalActions');
  if(!host||!quick||!actions)return;
- let generation=0;
- const labels={read:'읽기',listen:'듣기',write:'일기',shadow:'따라 읽기'};
  const kindLabels={note:'수업 일지',lesson_material:'수업 자료',journal:'일기',vocab:'단어장',document:'문서함'};
  const node=(tag,cls='',value='')=>make(tag,cls,value);
  const metric=(label,value)=>{const item=node('div','insight-metric');item.append(node('span','tiny',label),node('strong','',String(value)));return item};
  const addMetrics=(parent,values)=>{const grid=node('div','insight-metrics');for(const [key,value] of values)grid.append(metric(key,value));parent.append(grid)};
  const heading=(parent,text,icon)=>{const title=node('h3','',text);if(icon)title.dataset.actionIcon=icon;parent.append(title)};
- const clear=()=>{generation++;host.replaceChildren();actions.querySelectorAll(':scope > .insight-detail').forEach(el=>el.remove());host.hidden=true;quick.replaceChildren();quick.hidden=true};
+ const clear=()=>{host.replaceChildren();actions.querySelectorAll(':scope > .insight-detail').forEach(el=>el.remove());host.hidden=true;quick.replaceChildren();quick.hidden=true};
  function weekPanel(week,studentMode){
   const details=node('details',studentMode?'insight-detail insight-week-report':'insight-detail'),summary=node('summary','','최근 7일 학습 리포트');
   summary.dataset.actionIcon='report';if(studentMode){summary.textContent='7일 리포트';summary.title='최근 7일 학습 리포트';summary.setAttribute('aria-label','최근 7일 학습 리포트')}details.append(summary);
@@ -27,22 +25,8 @@
  }
  function paint(data){
   clear();const d=data?.insights;if(!d||!canUseVocabulary())return;
-  const identity=qaIdentity(),version=generation,current=()=>version===generation&&identity===qaIdentity()&&currentStudioView==='myLessons';
-  host.hidden=false;
-  const goalsBox=node('section','insight-goals');heading(goalsBox,'오늘의 학습 목표','target');const counts=node('div','insight-metrics');goalsBox.append(counts);
-  let goals={...d.goals};
-  const progress=()=>{counts.replaceChildren();for(const key of ['read','listen','write']){
-    if(!goals[key])continue;
-    const card=metric(labels[key],d.today_counts[key]+' / '+goals[key]);
-    const bar=node('progress');bar.max=goals[key];bar.value=Math.min(goals[key],d.today_counts[key]);bar.setAttribute('aria-label',labels[key]+' 목표 진행률');card.append(bar);counts.append(card);
-   }if(!counts.children.length)counts.append(node('p','tiny','설정한 목표가 없습니다.'))};
-  progress();
-  const details=node('details','insight-detail'),form=node('form','insight-goal-form'),msg=node('p','tiny');msg.setAttribute('role','status');
-  const summary=node('summary','','목표 수정');summary.dataset.actionIcon='edit';details.append(summary);const fields={};
-  for(const key of ['read','listen','write']){const label=node('label','',labels[key]),input=node('input');input.type='number';input.min='0';input.max='10';input.step='1';input.required=true;input.value=goals[key];fields[key]=input;label.append(input);form.append(label)}
-  const save=node('button','primary','저장');save.type='submit';form.append(save);
-  form.onsubmit=async e=>{e.preventDefault();if(!current()||save.disabled)return;save.disabled=true;try{const r=await api('learning/goals',Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,Number(v.value)])));if(!current())return;goals=r.goals;progress();msg.textContent='저장했습니다.'}catch(e){if(current())msg.textContent=e.message}finally{save.disabled=false}};
-  details.append(form,msg);actions.prepend(details,weekPanel(d.week,true));host.append(goalsBox);
+  // The separate daily-goals editor is retired; tasks are the single planning surface.
+  actions.prepend(weekPanel(d.week,true));
   const reviewButton=button('단어장 복습 · '+d.vocab_due,'secondary',review),searchButton=button('내 학습 검색','secondary',search);
   reviewButton.dataset.actionIcon='repeat';searchButton.dataset.actionIcon='search';quick.append(reviewButton,searchButton);
   quick.hidden=false;

@@ -771,17 +771,15 @@
 #continueLearningActions>button:not([hidden]){display:inline-flex!important;align-items:center;justify-content:center;flex:0 0 auto!important;width:auto!important;min-height:32px;padding:4px 8px;font-size:13px;font-weight:500;line-height:1.25;margin:0}
 .learning-dashboard-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;align-items:start;margin-top:6px}
 .learning-dashboard-side{display:grid;gap:10px;min-width:0}
-#studentProgress .learning-dashboard-side .journey-top-grid{margin:0}
-#studentProgress .learning-dashboard-side .journey-top-grid:has(#learningGarden.hidden){grid-template-columns:minmax(0,1fr)!important}
-@media(min-width:650px){#studentProgress .learning-dashboard-side .journey-top-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px}#studentProgress .learning-dashboard-side .journey-top-grid:has(#learningGarden.hidden){grid-template-columns:repeat(2,minmax(0,1fr))!important}}
-@media(min-width:960px){#studentProgress .learning-dashboard-side .journey-top-grid{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr)!important;gap:10px}}
+#studentProgress .learning-dashboard-side .journey-top-grid{margin:0;grid-template-columns:minmax(0,1fr)!important;gap:10px;align-items:stretch}
+@media(min-width:650px){#studentProgress .learning-dashboard-side .journey-top-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
 #studentProgress .journey-top-grid>.journey-grid{margin:0!important;min-width:0;align-self:stretch}
-#studentProgress .journey-top-grid #learningGarden{height:auto;align-content:start;align-items:start;grid-template-columns:54px minmax(0,1fr);grid-template-rows:auto auto auto auto;gap:5px 8px;padding:10px;margin:0;border-radius:10px}
+#studentProgress .journey-top-grid #learningGarden{height:auto;align-content:start;align-items:start;grid-template-columns:min(32%,132px) minmax(0,1fr);grid-template-rows:auto auto auto auto;gap:5px 10px;padding:10px;margin:0;border-radius:10px}
 #studentProgress .journey-top-grid #learningGarden .garden-main{display:contents}
 #studentProgress .journey-top-grid #learningGarden .garden-heading{grid-column:1/-1;grid-row:1;min-height:24px;font-size:16px;font-weight:600;line-height:1.35;align-self:start}
 #studentProgress .journey-top-grid #learningGarden .garden-heading .tiny{font-size:13px;font-weight:500}
-#studentProgress .journey-top-grid #learningGarden .garden-art{grid-column:1;grid-row:2/span 3;align-self:center}
-#studentProgress .journey-top-grid #learningGarden .garden-art svg{display:block;width:54px;height:56px}
+#studentProgress .journey-top-grid #learningGarden .garden-art{grid-column:1;grid-row:2/span 3;align-self:center;min-width:0;background:transparent}
+#studentProgress .journey-top-grid #learningGarden .garden-art svg{display:block;width:100%;height:auto;aspect-ratio:144/148;background:transparent}
 #studentProgress .journey-top-grid #learningGarden .garden-track{grid-column:2;grid-row:2;margin:2px 0}
 #studentProgress .journey-top-grid #learningGarden #gardenFill{height:100%}
 #studentProgress .journey-top-grid #learningGarden .garden-meta{grid-column:2;margin:0;font-size:13px;line-height:1.4;gap:2px 5px}
@@ -795,14 +793,12 @@
 #studentProgress .journey-top-grid .journey-bundle .pass-block{min-width:20px;min-height:12px!important;height:12px!important;padding:0 4px!important}
 #studentProgress .journey-top-grid .journey-bundle .pass-block:not(:empty){min-height:22px!important;height:22px!important}
 #studentProgress .journey-top-grid .journey-pass-totals{display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:flex-start;border:0;padding:0;gap:8px}
-@media(min-width:650px) and (max-width:959px){#studentProgress .journey-top-grid>.journey-grid{grid-column:1/-1}#studentProgress .journey-top-grid:has(#learningGarden.hidden)>.journey-grid{grid-column:auto}}
-@media(min-width:960px){#studentProgress .journey-top-grid:has(#learningGarden.hidden){grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)!important}}
 #studentProgress .learning-work-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;align-items:start;margin-top:10px}
 #studentProgress .learning-daily,#studentProgress .learning-work-grid>#learningTasks{min-width:0;border:1px solid var(--studio-surface-border);border-radius:10px;margin:0;padding:10px;background:var(--studio-surface)}
 #studentProgress .learning-daily:not(:has(#todayLearning:not([hidden]),#continueLearningActions>button:not([hidden]),#learningQuickActions:not([hidden]))){display:none}
 #studentProgress .learning-work-grid:not(:has(#learningTasks:not([hidden]))){grid-template-columns:minmax(0,1fr)}
 #studentProgress .learning-work-grid:not(:has(.learning-daily :is(#todayLearning:not([hidden]),#continueLearningActions>button:not([hidden]),#learningQuickActions:not([hidden])))){grid-template-columns:minmax(0,1fr)}
-@media(min-width:960px){#studentProgress .learning-work-grid:has(#learningTasks:not([hidden])):has(.learning-daily :is(#todayLearning:not([hidden]),#continueLearningActions>button:not([hidden]),#learningQuickActions:not([hidden]))){grid-template-columns:minmax(0,0.9fr) minmax(0,1.1fr)}}
+@media(min-width:650px){#studentProgress .learning-work-grid:has(#learningTasks:not([hidden])):has(.learning-daily :is(#todayLearning:not([hidden]),#continueLearningActions>button:not([hidden]),#learningQuickActions:not([hidden]))){grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch}}
 #studentProgress .learning-action-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;gap:6px;margin-top:8px;min-width:0}
 #studentProgress .learning-action-row :is(#continueLearningActions,#learningQuickActions){display:contents;margin:0}
 #studentProgress .learning-action-row :is(#continueLearningActions,#learningQuickActions)>button:not([hidden]){box-sizing:border-box;min-height:54px!important;height:auto!important;width:100%!important;min-width:0!important;margin:0!important;padding:8px 10px!important;font-size:15px!important;line-height:1.3!important;justify-content:flex-start!important;text-align:start;border:1px solid var(--studio-surface-border)!important;border-radius:9px;background:var(--studio-surface-subtle,#f1f0f3)!important;color:var(--studio-ui-ink)!important;white-space:normal;overflow-wrap:anywhere}
@@ -813,13 +809,14 @@
 #studentProgress .learning-daily #todayLearning>summary{font-size:18px;font-weight:600;padding:3px 0}
 
 /* One shared compact study summary; all additional information is disclosed on demand. */
-.learning-study-grid{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;margin-top:8px;padding:8px;border:1px solid var(--studio-surface-border);border-radius:8px;min-width:0}
-.learning-study-grid:not(:has(#learningInsights:not([hidden]),#myProgressOverview:not([hidden]))){display:none}
+.learning-study-grid{display:grid;gap:6px;align-content:start;margin:0;padding:10px;background:var(--studio-surface);border:1px solid var(--studio-surface-border);border-radius:10px;min-width:0}
+.learning-study-grid:not(:has(.insight-week-report,#myProgressOverview:not([hidden]))){display:none}
+#studentProgress .study-progress-heading{margin:0;font-size:16px;line-height:1.35;font-weight:600;color:var(--studio-ui-ink)}
 #studentProgress .learning-study-grid :is(#learningInsights,#myProgressOverview){margin:0;padding:0;border:0;min-width:0}
 #studentProgress #learningInsights{flex:0 1 auto;width:auto;max-width:100%}
-#studentProgress .insight-goals{display:flex;flex-wrap:wrap;align-items:center;gap:5px 10px}
-#studentProgress .insight-goals h3{margin:0;font-size:20px;font-weight:600;white-space:nowrap}
-#studentProgress .insight-goal-actions{display:flex;flex:1 1 270px;min-width:0;flex-wrap:wrap;align-items:flex-start;gap:2px 8px}
+#studentProgress .insight-goals{display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
+#studentProgress .insight-goals h3{margin:0;font-size:16px;font-weight:600;line-height:1.35}
+#studentProgress .insight-goal-actions{display:flex;min-width:0;flex-wrap:wrap;align-items:flex-start;gap:2px 8px}
 #studentProgress .insight-goal-actions:has(>details[open]){flex-basis:100%}
 #studentProgress .insight-goal-actions>details{flex:0 1 auto;margin:0;padding:0;border:0;border-radius:0;min-width:0;max-width:100%}
 #studentProgress .insight-goal-actions>details[open]{flex:1 1 100%}
@@ -878,9 +875,13 @@
 #learningTasks .learning-task-deadline-control{position:relative;flex:none;margin:0;padding:0;border:0;background:transparent}
 #learningTasks .learning-task-deadline-control.has-date>summary{background:#f0e9fa;border-color:var(--studio-ui-accent);color:var(--studio-ui-accent)}
 #learningTasks .learning-task-deadline-control[open]>summary{background:#f0e9fa;border-color:var(--studio-ui-accent);color:var(--studio-ui-accent)}
-#learningTasks .learning-task-deadline-picker{position:absolute;z-index:6;inset-inline-end:0;top:100%;display:grid;gap:5px;width:176px;max-width:calc(100vw - 80px);min-width:0;padding:6px;box-sizing:border-box;background:var(--studio-surface);border:1px solid var(--studio-ui-control-border);border-radius:7px}
+#learningTasks .learning-task-deadline-picker{position:absolute;z-index:6;inset-inline-end:0;top:100%;display:grid;gap:5px;width:236px;max-width:calc(100vw - 56px);min-width:0;padding:6px;box-sizing:border-box;background:var(--studio-surface);border:1px solid var(--studio-ui-control-border);border-radius:7px}
 #learningTasks .learning-task-deadline-picker label{font-size:13px;color:var(--studio-ui-ink)}
-#learningTasks .learning-task-deadline-picker input{min-width:0;width:100%;margin:0}
+#learningTasks .learning-task-deadline-picker :is(input:not([type=checkbox]),select){min-width:0;width:100%;margin:0}
+#learningTasks :is(.learning-task-deadline-picker,#learningTaskDeadlineEditForm) .check{display:flex;align-items:center;gap:5px;white-space:normal;font-size:13px;line-height:1.35}
+#learningTasks :is(.learning-task-deadline-picker,#learningTaskDeadlineEditForm) input[type=checkbox]{width:18px;height:18px;margin:0;flex:none}
+.learning-task-meta{grid-column:2/-1;font-size:11px;color:var(--studio-ui-muted);line-height:1.4;overflow-wrap:anywhere}
+
 #learningTaskDeadlineDialog{width:min(340px,calc(100vw - 32px));box-sizing:border-box}
 #learningTaskDeadlineEditForm{display:grid;gap:8px;margin:0}
 #learningTaskDeadlineEditForm h3{margin:0}
@@ -951,7 +952,7 @@
 .insight-metric progress{width:100%;accent-color:var(--studio-ui-play);height:8px}
 #learningInsights .insight-goals{min-width:0;border:0;padding:0}
 #learningInsights h3{margin:0 0 6px;font-size:15px}
-#learningInsights .insight-goals>.insight-metrics{display:flex;flex-wrap:wrap;gap:4px;max-width:100%}
+#learningInsights .insight-goals>.insight-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;width:100%;max-width:100%}
 #studentProgress #learningGoalActions .insight-week-report>.insight-metrics{grid-template-columns:repeat(auto-fit,minmax(min(100%,104px),1fr));gap:6px}
 #studentProgress #learningGoalActions .insight-week-report .insight-metric{padding:10px;gap:5px;align-content:start}
 #studentProgress #learningGoalActions .insight-week-report .insight-metric>.tiny{font-size:14px;font-weight:600;color:var(--studio-ui-muted);line-height:1.35}
@@ -962,9 +963,9 @@
 #studentProgress #myProgressList .monthly-progress-metric>strong{font-size:23px;font-weight:700;line-height:1.3;color:var(--studio-ui-ink)}
 #studentProgress .insight-goal-actions>details>summary{font-size:14px;font-weight:600;color:var(--studio-ui-ink);min-height:40px}
 @media(max-width:600px){#studentProgress #learningGoalActions .insight-week-report>.insight-metrics,#studentProgress #myProgressList{grid-template-columns:repeat(2,minmax(0,1fr))}#studentProgress #learningGoalActions .insight-week-report .insight-metric>strong,#studentProgress #myProgressList .monthly-progress-metric>strong{font-size:21px}}
-#learningInsights .insight-goals .insight-metric{display:grid;grid-template-columns:auto auto;align-items:center;gap:5px 9px;min-width:110px;padding:8px 10px;border-radius:6px}
+#learningInsights .insight-goals .insight-metric{display:grid;grid-template-columns:auto auto;align-items:center;gap:5px 6px;min-width:0;padding:7px 8px;border-radius:6px}
 #learningInsights .insight-goals .insight-metric progress{grid-column:1/-1;height:6px;margin:0}
-#learningInsights .insight-goals .insight-metric .tiny{font-size:14px;white-space:nowrap}
+#learningInsights .insight-goals .insight-metric .tiny{font-size:14px;overflow-wrap:anywhere}
 #learningInsights .insight-goals .insight-metric strong{font-size:21px;font-weight:600;white-space:nowrap}
 #learningInsights .insight-metric strong{font-size:16px;overflow-wrap:anywhere}
 #learningGoalActions .insight-week-report .insight-day{grid-template-columns:minmax(0,58px) minmax(0,1fr)}
@@ -1363,7 +1364,7 @@ button.insight-search-row{display:grid;text-align:left;justify-content:start;wid
  }
  #teacherReaderPage .reader-dock-settings[open]>.reader-settings-panel{
   display:flex;flex-wrap:wrap;position:absolute;z-index:30;left:var(--study-panel-left,0px);right:auto;top:var(--study-panel-top,calc(100% + 3px));
-  width:min(100%,420px);max-height:min(48dvh,280px);overflow:auto;overscroll-behavior:contain
+  width:max-content;max-width:min(100%,420px);max-height:min(48dvh,280px);overflow:auto;overscroll-behavior:contain
  }
  #teacherReaderPage .reader-settings-panel .reader-setting-field{flex:0 0 auto;min-width:0;margin:0;padding:0;border:0;background:transparent}
  #teacherReaderPage .reader-settings-panel .reader-setting-field[open]{flex:1 1 100%;display:grid;grid-template-columns:44px minmax(0,1fr);align-items:center;gap:6px}
@@ -1964,7 +1965,7 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  main.wrap #myLessons #myLessonTabs:not(.hidden)>button:not(.hidden):not([hidden])>span{white-space:normal!important;overflow-wrap:normal!important}
  #studentProgress #learningInsights{flex:1 1 100%}
  #studentProgress .insight-goals{gap:5px}
- #studentProgress #learningInsights .insight-goals>.insight-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%;gap:4px}
+ #studentProgress #learningInsights .insight-goals>.insight-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;gap:4px}
  #studentProgress #learningInsights .insight-goals .insight-metric{min-width:0;padding:5px;gap:3px}
  #studentProgress #learningInsights .insight-goals .insight-metric strong{justify-self:start;font-size:20px}
  #studentProgress #learningInsights .insight-goals .insight-metric{grid-template-columns:minmax(0,1fr);padding:7px 6px}
@@ -2213,5 +2214,48 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #studentMaterialsPage:not(.learning-list-collapsed) .student-material-list,
  #adminMaterialsPage:not(.learning-list-collapsed) .teacher-list-pane,
  #adminAllNotesPage:not(.learning-list-collapsed) .teacher-list-pane{max-height:none!important;height:auto;overflow:visible!important}
+}
+</style>
+
+
+<style id="studio-profile-grouped-navigation">
+@media screen{
+ #profile>.profile-grid.card{gap:8px!important}
+ #profile>.profile-grid.card>.profile-top-menu{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+ #profile .profile-photo-compact{flex-direction:row;justify-self:start;align-items:center;gap:10px}
+ #profile .profile-photo-compact .profile-avatar{width:56px!important;height:56px!important;font-size:22px!important}
+ #profile .profile-identity{display:grid;gap:2px;align-items:start;min-width:0}
+ #profile .profile-identity>strong{font-size:16px;overflow-wrap:anywhere}
+ #profile #profilePhotoEdit{font-size:13px!important;min-height:32px!important;text-align:start;justify-self:start;padding:2px 0!important}
+ #profile .profile-submenu{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+ #profile .profile-submenu[hidden],#profile .profile-submenu button[hidden]{display:none!important}
+ #profile .profile-submenu>button{width:auto;min-height:44px;margin:0;padding:5px 10px;display:inline-flex;align-items:center;gap:6px;white-space:normal;background:transparent;color:var(--studio-ui-ink);border:1px solid var(--studio-surface-border);border-radius:8px}
+ #profile .profile-submenu>button[aria-pressed=true]{background:var(--studio-lavender-surface);border-color:var(--studio-ui-accent);color:var(--studio-ui-accent)}
+ #profile .profile-submenu svg{width:18px;height:18px;flex:none}
+ #profile .profile-history-notifications #passHistoryCard{padding:12px!important}
+ #profile #passHistoryCard .topup-history-row{margin:4px 0;padding:9px 12px;gap:5px 10px}
+ #profile #passHistoryCard .topup-history-price{font-size:21px!important;font-weight:700!important}
+ #profile #passHistoryCard .topup-history-title{font-size:15px!important;font-weight:600}
+}
+</style>
+<style id="studio-header-warm-surfaces">
+@media screen{
+ body>header>nav.header-nav{background-color:#FAF7F2!important}
+ body:is([data-studio-session-role="student"],[data-studio-session-role="teacher"]):not(:has(#account:not(.hidden),#about:not(.hidden),#authPage:not(.hidden),#teacherReaderPage.reader-focus-mode:not(.hidden)))>header{background-color:#FCFBF9!important}
+ body:is([data-studio-session-role="student"],[data-studio-session-role="teacher"]):not(:has(#account:not(.hidden),#about:not(.hidden),#authPage:not(.hidden),#teacherReaderPage.reader-focus-mode:not(.hidden)))>header>nav.header-nav{background-color:transparent!important}
+}
+</style>
+<style id="studio-pass-choice-cards">
+@media screen{
+ #passPurchaseCard #bundleDurationNative[hidden],#passPurchaseCard #bundleDurationChoices[hidden]{display:none!important}
+ #passPurchaseCard .bundle-duration-choices{display:flex;flex-wrap:wrap;gap:6px}
+ #passPurchaseCard .bundle-duration-choice{min-height:44px;flex:1 1 75px;width:auto;margin:0}
+ #passPurchaseCard .bundle-duration-choice[aria-pressed=true],#passPurchaseCard .bundle-option[aria-pressed=true]{background:var(--studio-lavender-surface)!important;border-color:var(--studio-ui-accent)!important;box-shadow:inset 0 0 0 1px var(--studio-ui-accent)}
+ #passPurchaseCard .bundle-option{display:grid;align-content:start;gap:4px;padding:12px!important}
+ #passPurchaseCard .bundle-option-heading{display:flex;align-items:center;justify-content:space-between;gap:5px}
+ #passPurchaseCard .bundle-option-heading strong{font-size:16px!important;font-weight:600}
+ #passPurchaseCard .bundle-selected-icon{color:var(--studio-ui-accent)}
+ #passPurchaseCard .bundle-option .bundle-price{font-size:clamp(19px,2vw,24px)!important;font-weight:700;color:var(--studio-ui-ink)}
+ #passPurchaseCard .bundle-option .tiny{margin:0!important;line-height:1.4}
 }
 </style>

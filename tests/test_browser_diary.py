@@ -420,7 +420,7 @@ class BrowserDiary(unittest.TestCase):
                     self.assertTrue(result['fits'],(width,result))
                     self.assertAlmostEqual(result['card'],result['shell'],delta=2)
                     self.assertGreater(result['taskY'],result['sideY'],(width,result))
-                    if width>=960:
+                    if width>=650:
                         self.assertAlmostEqual(result['taskY'],result['dailyY'],delta=2)
                         self.assertGreaterEqual(result['taskX'],result['dailyRight']-1)
                         self.assertAlmostEqual(result['taskRight'],result['sideX']+result['side'],delta=2)
@@ -431,18 +431,25 @@ class BrowserDiary(unittest.TestCase):
                     expect(page.locator('#studentProgress .journey-time-stack')).to_have_count(0)
                     expect(page.locator('#studentProgress .journey-next-head')).to_have_count(1)
                     expect(page.locator('#learningInsights .insight-next')).to_have_count(0)
-                    expect(page.locator('.insight-goals')).to_be_visible()
+                    expect(page.locator('.insight-goals')).to_have_count(0)
                     expect(page.locator('.insight-week-report')).to_be_visible()
                     page.locator('#myProgressOverview').evaluate('e=>e.hidden=false')
                     page.locator('#todayLearning').evaluate('e=>e.hidden=false')
-                    goal=page.locator('.insight-goals').bounding_box()
-                    report=page.locator('.insight-week-report').bounding_box()
-                    progress=page.locator('#myProgressOverview').bounding_box()
+                    expect(page.locator('.study-progress-heading')).to_be_visible()
                     expect(page.locator('.insight-week-report')).not_to_have_attribute('open','')
                     expect(page.locator('#learningGoalActions .insight-week-report')).to_have_count(1)
-                    metrics=page.locator('.insight-goals>.insight-metrics').bounding_box()
-                    self.assertTrue(report['y']>=metrics['y']+metrics['height']-2 or report['x']>=goal['x']+goal['width']-2,(width,report,goal))
-                    self.assertTrue(progress['y']>=goal['y']-2 or progress['x']>=goal['x']+goal['width']-2)
+                    page.locator('#learningGarden').evaluate("e=>e.classList.remove('hidden')")
+                    garden=page.locator('#learningGarden').bounding_box()
+                    lesson=page.locator('.journey-top-grid .progress-next').bounding_box()
+                    passes=page.locator('.journey-top-grid>.journey-grid').bounding_box()
+                    reports=page.locator('.learning-study-grid').bounding_box()
+                    if width>=650:
+                        self.assertAlmostEqual(garden['y'],lesson['y'],delta=2)
+                        self.assertAlmostEqual(passes['y'],reports['y'],delta=2)
+                        self.assertAlmostEqual(passes['width'],reports['width'],delta=2)
+                    else:
+                        self.assertGreaterEqual(garden['y'],lesson['y']+lesson['height']-1)
+                        self.assertGreaterEqual(reports['y'],passes['y']+passes['height']-1)
 
                     actions=page.locator('#learningQuickActions>button').all()
                     self.assertEqual(len(actions),2)
@@ -458,14 +465,14 @@ class BrowserDiary(unittest.TestCase):
                     expect(page.locator('#continueReader')).to_be_hidden()
                     page.locator('#continueReader').evaluate('e=>e.hidden=false')
                     self.assertGreaterEqual(actions[0].bounding_box()['y'],page.locator('#todayLearning').bounding_box()['y']+page.locator('#todayLearning').bounding_box()['height'])
-                    if width<960:
+                    if width<650:
                         self.assertGreaterEqual(page.locator('#learningTasks').bounding_box()['y'],max(b.bounding_box()['y']+b.bounding_box()['height'] for b in actions))
                     else:
                         self.assertAlmostEqual(page.locator('#learningTasks').bounding_box()['y'],page.locator('.learning-daily').bounding_box()['y'],delta=2)
                     page.locator('#learningTaskDisclosure>summary').click()
                     expect(page.locator('#learningTaskCount')).to_have_text('1 / 3 Completed')
                     expect(page.locator('#learningTaskForm')).to_be_hidden()
-                    expect(page.locator('.insight-goals')).to_be_visible()
+                    expect(page.locator('.insight-goals')).to_have_count(0)
                     # Account types without private tasks still use the available dashboard width.
                     page.locator('#learningTasks').evaluate('e=>e.hidden=true')
                     self.assertTrue(page.evaluate("""()=>Math.abs(document.querySelector('.learning-dashboard-grid').getBoundingClientRect().width-document.querySelector('.learning-dashboard-side').getBoundingClientRect().width)<2"""))

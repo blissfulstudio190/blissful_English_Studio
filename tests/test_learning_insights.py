@@ -67,6 +67,32 @@ class LearningInsightsTests(unittest.TestCase):
         self.assertNotIn('write',teacher['week']['total'])
         self.assertNotIn('goals',teacher)
         self.assertEqual(teacher['last_note']['homework'],'hello homework')
+    def test_recurring_tasks_follow_only_owner_activity_and_reset(self):
+        from studio_learning_tasks import apply_task_change, learning_tasks
+        day='2026-12-17'
+        def add(owner, text, **extra):
+            apply_task_change(self.c, owner, dict(action='add', text=text, **extra), day)
+            return next(r for r in learning_tasks(self.c, owner, day) if r['text']==text)
+        a=add('a','Listening practice',category='listen',repeat_daily=True,auto_activity=True)
+        self.assertTrue(a['done'])
+        self.assertFalse(add('b','Listening practice',category='listen',repeat_daily=True,auto_activity=True)['done'])
+        with self.assertRaises(ValueError):
+            add('a','Duplicate',category='listen',repeat_daily=True,auto_activity=True)
+        with self.assertRaises(ValueError):
+            add('a','Invalid',category='shadow',auto_activity=True)
+        with self.assertRaises(ValueError):
+            add('a','Conflicting',category='shadow',repeat_daily=True,deadline=day)
+        self.assertFalse(add('a','Read a particular article',category='read')['done'])
+        apply_task_change(self.c,'a',dict(action='check',id=a['id'],done=False),day)
+        self.assertFalse(next(r for r in learning_tasks(self.c,'a',day) if r['id']==a['id'])['done'])
+        self.assertFalse(next(r for r in learning_tasks(self.c,'a','2026-12-18') if r['id']==a['id'])['done'])
+        shadow=add('a','Practice shadowing',category='shadow',repeat_daily=True)
+        apply_task_change(self.c,'a',dict(action='check',id=shadow['id'],done=True),day)
+        self.assertTrue(next(r for r in learning_tasks(self.c,'a',day) if r['id']==shadow['id'])['done'])
+        self.assertFalse(next(r for r in learning_tasks(self.c,'a','2026-12-18') if r['id']==shadow['id'])['done'])
+        self.assertEqual(self.c.execute('SELECT COUNT(*) FROM learning_garden').fetchone()[0],3)
+        with self.assertRaises(LookupError):
+            apply_task_change(self.c,'b',dict(action='check',id=shadow['id'],done=True),day)
     def test_monthly_progress_excludes_other_students_and_unfinished_lessons(self):
         topic, journals, recent = journal_summary(self.c, 'a', '2026-12-17')
         self.assertIsNone(topic)
