@@ -484,6 +484,11 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 self.assertGreaterEqual(menu['x'],logo['x']+logo['width']-1)
                             heights=page.locator('#studioHeaderNav :is(.nav-left,.nav-right,.header-student-session)>button.link:visible,#headerCommunity:visible').evaluate_all('es=>es.map(e=>e.getBoundingClientRect().height)')
                             self.assertTrue(all(abs(h-44)<=2 for h in heights),(role,width,heights))
+                            self.assertTrue(page.locator('#studioHeaderNav').evaluate("""nav=>[...nav.querySelectorAll('button.link:not([data-header-icon-only])')].filter(b=>b.getClientRects().length&&!b.closest('.studio-adaptive-menu,.header-community-menu')).every(b=>{
+                                const label=b.querySelector('.header-menu-label');if(!label)return true;
+                                const a=b.getBoundingClientRect(),r=label.getBoundingClientRect();
+                                return r.left>=a.left-1&&r.right<=a.right+1&&r.top>=a.top-1&&r.bottom<=a.bottom+1
+                            })"""),(role,width,'navigation label clipped'))
                             self.assertEqual(result['shown']+len(result['over']),result['total'])
                             if result['over']:
                                 expect(toggle).to_be_visible()
