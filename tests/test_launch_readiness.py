@@ -3020,6 +3020,28 @@ class LaunchReadiness(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         return response.get_data(as_text=True)
 
+    def test_sms_registration_evidence_rejects_conflicts_and_redacts_diagnostics(self):
+        from studio_sms_evidence import registration_evidence
+        accepted = {'statusCode':'2000','messageId':'fixture'}
+        group = {'groupId':'fixture','count':{'total':1,'registeredSuccess':1,'registeredFailed':0}}
+        for message_list in ([accepted], {'fixture':accepted}):
+            ok, diagnostics = registration_evidence({'messageList':message_list,'failedMessageList':[]})
+            self.assertTrue(ok)
+            self.assertEqual(diagnostics[1],'2000')
+        self.assertTrue(registration_evidence({'groupInfo':group,'failedMessageList':{}})[0])
+        for payload in (
+            {'messageList':[accepted], 'failedMessageList':[{'statusCode':'9999'}]},
+            {'messageList':[accepted,accepted], 'groupInfo':group,'failedMessageList':[]},
+            {'messageList':[dict(accepted,messageId='')], 'failedMessageList':[]},
+            {'groupInfo':group},
+            {'groupInfo':dict(group,count=dict(group['count'],sentFailed=1)), 'failedMessageList':[]},
+            {'messageList':{'fixture':{'statusCode':'private-value','messageId':'private-id'}},
+             'failedMessageList':[],'groupInfo':{'count':{'registeredFailed':'private-value'}}},
+            {'groupInfo':'invalid','messageList':True,'failedMessageList':None}):
+            ok, diagnostics = registration_evidence(payload)
+            self.assertFalse(ok)
+            self.assertNotIn('private-',repr(diagnostics))
+
     def test_versioned_scripts_follow_role_and_exclude_session_data(self):
         import gzip
         import hashlib
@@ -3042,6 +3064,20 @@ class LaunchReadiness(unittest.TestCase):
                 self.assertIn('immutable', asset.headers['Cache-Control'])
                 self.assertEqual(hashlib.sha256(gzip.decompress(asset.data)).hexdigest(), digest)
                 self.assertEqual(asset.data, guest.get(url, headers={'Accept-Encoding':'gzip'}).data)
+        # Speaking data and event handlers are private-screen work, never startup work.
+        for client in (guest, member, teacher):
+            html=client.get('/').get_data(as_text=True)
+            speaking=re.search(r'data-speaking="(/studio-assets/speaking-([a-f0-9]{64})\.js)"',html)
+            self.assertIsNotNone(speaking)
+            self.assertNotIn('const StudioSpeakingExam',self.delivered_core(client,html))
+            self.assertNotIn('window.studioSpeakingSimulation=Object.freeze',self.delivered_core(client,html))
+            asset=client.get(speaking[1],headers={'Accept-Encoding':'gzip'})
+            self.assertEqual(hashlib.sha256(gzip.decompress(asset.data)).hexdigest(),speaking[2])
+            self.assertIn(b'const StudioSpeakingExam',gzip.decompress(asset.data))
+            self.assertIn(b'window.studioSpeakingSimulation=Object.freeze',gzip.decompress(asset.data))
+            self.assertIn('immutable',asset.headers['Cache-Control'])
+            self.assertNotIn('Set-Cookie',asset.headers)
+            self.assertNotIn('href="'+speaking[1]+'"',html)
         self.assertEqual(guest.get('/studio-assets/core-invalid.js').status_code, 404)
         self.assertIn('no-store', teacher.get('/api/student/me').headers['Cache-Control'])
 

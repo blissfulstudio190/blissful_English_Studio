@@ -343,3 +343,33 @@ verify the off-site copy.
   names. Keep historical results separate; do not delete the analytics property
   or replace the data stream. Validate in a controlled nonproduction mock before
   observing normal consented traffic; do not generate artificial live purchases.
+
+## Incremental quality maintenance (December 18, 2026)
+
+- The fingerprinted `speaking` bundle is fetched only on entry to the student
+  speaking tab. Keep its library before its controller and preserve the retry
+  path; do not eagerly include it in core. The navigation and account
+  certificate code now lives in `frontend/js/account-navigation.js`, loaded
+  immediately after `booking-and-account.js` to preserve shared scope.
+- Payment adjustments project only the targeted purchase/refund rather than
+  rebuilding the entire ledger during the transaction. Keep projection rules
+  for excluded/test/legacy entries centralized. SMS acceptance and redacted
+  provider evidence are separated from outbound transport.
+- For the audited base commit 12b7e1a, core was 803,801 bytes raw and 235,476
+  bytes gzip; after splitting speaking, 738,296 raw and 215,299 gzip. These are
+  deterministic bundle sizes, not measured load times or Core Web Vitals.
+  The quality workflow now publishes mobile and desktop Lighthouse lab reports
+  and bundle sizes; lab results are not real-user field measurements.
+- Maintainability is guarded by the previous production mean MI floor; do
+  not weaken complexity gates to raise the score. Prefer small, tested
+  extractions over wholesale rewrites or metric-only changes.
+- Repository owner: protect the default branch with PR-only changes and the
+  always-running `offline-maintenance` and `baseline` checks after verifying
+  their exact check names and reviewing the open PRs. Do not require
+  path-filtered jobs unconditionally, as otherwise unrelated PRs may be
+  blocked. This code change does not change repository protection settings.
+- After deployment, check production mobile portrait/landscape and desktop
+  usability, GA4 consent/exclusion behavior, and real-user performance.
+  Investigate recurring HTTP 503/429 using service logs and correlated request
+  timing; do not infer a root cause from counts alone. Keep backup/restore
+  evidence and review it without restoring to the live database.

@@ -53,7 +53,16 @@ jobs:
           PY
           # Do not retain secret fingerprints in artifacts.
           rm -f secret-scan.json
-      - name: Lighthouse mobile lab telemetry (disposable site, not production)
+      - name: Fingerprinted asset sizes (raw and gzip)
+        run: |
+          python - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          from studio_assets import public_scripts
+          print('| Asset group | Raw bytes | Gzip bytes |')
+          print('| --- | ---: | ---: |')
+          for group, (_, raw, compressed) in public_scripts().items():
+              print(f'| {group} | {len(raw):,} | {len(compressed):,} |')
+          PY
+      - name: Lighthouse mobile and desktop lab telemetry (disposable site, not production)
         shell: bash
         env:
           BOOKING_DB: ${{ runner.temp }}/quality.sqlite3
@@ -67,11 +76,13 @@ jobs:
             sleep 1
           done
           if curl -fsS http://127.0.0.1:5055/ >/dev/null; then
-            npx --yes lighthouse@12.8.2 http://127.0.0.1:5055/ --chrome-flags="--headless --no-sandbox" --only-categories=performance,accessibility,best-practices,seo --output=json --output-path=lighthouse.json || echo 'Lighthouse invocation failed; no lab score claimed.' >> "$GITHUB_STEP_SUMMARY"
+            npx --yes lighthouse@12.8.2 http://127.0.0.1:5055/ --chrome-flags="--headless --no-sandbox" --only-categories=performance,accessibility,best-practices,seo --output=json --output-path=lighthouse.json || echo 'Mobile Lighthouse invocation failed; no lab score claimed.' >> "$GITHUB_STEP_SUMMARY"
+            npx --yes lighthouse@12.8.2 http://127.0.0.1:5055/ --preset=desktop --chrome-flags="--headless --no-sandbox" --only-categories=performance,accessibility,best-practices,seo --output=json --output-path=lighthouse-desktop.json || echo 'Desktop Lighthouse invocation failed; no lab score claimed.' >> "$GITHUB_STEP_SUMMARY"
           else
             echo 'Disposable server did not start; no lab score claimed.' >> "$GITHUB_STEP_SUMMARY"
           fi
           python scripts/report-lab-quality.py | tee -a "$GITHUB_STEP_SUMMARY"
+          python scripts/report-lab-quality.py lighthouse-desktop.json | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -82,4 +93,5 @@ jobs:
             dependency-audit.json
             source-audit.json
             lighthouse.json
+            lighthouse-desktop.json
           if-no-files-found: warn

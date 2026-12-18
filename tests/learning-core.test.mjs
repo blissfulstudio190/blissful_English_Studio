@@ -661,7 +661,7 @@ test('member booking calendar reuses formatters and reads date availability once
 
 test('static teacher editors mount once, only for an authenticated teacher', () => {
   const source=readFileSync(new URL('../frontend/js/messages-and-startup.js',import.meta.url),'utf8');
-  const booking=readFileSync(new URL('../frontend/js/booking-and-account.js',import.meta.url),'utf8');
+  const booking=readFileSync(new URL('../frontend/js/account-navigation.js',import.meta.url),'utf8');
   const init=source.slice(source.indexOf('let teacherEditorsReady='),source.indexOf('function initializePublicPage()'));
   const forms=Object.fromEntries(['noteForm','calendarNoteForm','boardForm','dailyAdminForm','inlineNoteForm','materialNoteForm'].map(id=>[id,{id,editor:null,hint:false,video:false,
     querySelector(s){return s==='.rich-editor'?this.editor:s==='.spelling-help'?this.hint:null}}]));

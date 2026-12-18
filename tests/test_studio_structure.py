@@ -8,6 +8,17 @@ from studio_markup import clean_rich
 from studio_documents import teacher_reader_document
 
 class StudioStructure(unittest.TestCase):
+    def test_homepage_heading_hierarchy_and_student_tool_summary(self):
+        from studio_page import ROOT
+        home = (ROOT / 'frontend/pages/home.html').read_text()
+        self.assertEqual(home.count('<h1'),1)
+        self.assertIn('<h2>영어로 소통하는 즐거움</h2>',home)
+        self.assertIn('<h3>50분 1:1 체험 수업</h3>',home)
+        self.assertIn('수강생 전용 Reader · Shadowing · My Journal',home)
+        shell = (ROOT / 'static/index.html').read_text()
+        self.assertIn('<a class="studio-skip-link" href="#studioMain">',shell)
+        self.assertIn('<main class="wrap" id="studioMain" tabindex="-1">',shell)
+
     def test_media_budget_rejects_excess_work_and_releases_after_error(self):
         from studio_media_budget import WorkBudget
         budget=WorkBudget(1)
