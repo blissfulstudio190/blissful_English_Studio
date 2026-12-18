@@ -1,64 +1,135 @@
-// One role-aware header; the mobile disclosure reuses the existing destinations.
+// Responsive, role-aware navigation. Keep the real destinations mounted and expose
+// only overflowing destinations through a compact menu, with their original actions.
+function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority=()=>false}){
+ const menu=document.createElement('div');menu.className='studio-adaptive-menu';menu.hidden=true;
+ root.append(menu);root.setAttribute('data-adaptive-nav','');
+ trigger.classList.add('studio-adaptive-trigger');trigger.setAttribute('aria-expanded','false');
+ const baseLabel=trigger.getAttribute('aria-label')||'더보기';
+ const events=new AbortController(),signal=events.signal;
+ let frame=0,layoutKey='',overflow=[],disposed=false;
+ const close=()=>{trigger.setAttribute('aria-expanded','false');trigger.setAttribute('aria-label',baseLabel);menu.hidden=true;menu.replaceChildren()};
+ function cloneDestination(source){
+  const copy=source.cloneNode(true);
+  for(const node of [copy,...copy.querySelectorAll('[id]')])node.removeAttribute('id');
+  copy.removeAttribute('data-adaptive-overflow');copy.removeAttribute('data-compact-primary');copy.removeAttribute('data-header-icon-only');copy.removeAttribute('role');copy.removeAttribute('aria-selected');copy.removeAttribute('tabindex');
+  copy.classList.add('studio-adaptive-item');copy.dataset.overflowSource=source.id||source.textContent.trim();
+  const sourceButtons=source.matches('button')?[source]:[...source.querySelectorAll('button')];
+  const copyButtons=copy.matches('button')?[copy]:[...copy.querySelectorAll('button')];
+  copyButtons.forEach((button,i)=>{
+   button.removeAttribute('tabindex');button.removeAttribute('data-header-icon-only');button.removeAttribute('role');button.removeAttribute('aria-selected');button.type='button';
+   button.addEventListener('click',e=>{e.stopPropagation();close();const original=sourceButtons[i];original?.click();schedule();requestAnimationFrame(()=>{if(original?.getClientRects().length&&root.isConnected)original.focus({preventScroll:true})})});
+  });
+  if(copy.matches('details'))copy.removeAttribute('open');
+  return copy;
+ }
+ function open(){
+  if(!overflow.length)return;menu.replaceChildren(...overflow.map(cloneDestination));menu.hidden=false;
+  trigger.setAttribute('aria-expanded','true');trigger.setAttribute('aria-label','메뉴 닫기');
+ }
+ trigger.addEventListener('click',()=>menu.hidden?open():close(),{signal});
+ root.addEventListener('keydown',e=>{if(e.key==='Escape'&&!menu.hidden){e.preventDefault();e.stopPropagation();close();trigger.focus({preventScroll:true})}},{signal});
+ document.addEventListener('pointerdown',e=>{if(!root.contains(e.target)&&!menu.hidden)close()},{signal});
+ function layout(){
+  frame=0;if(!root.clientWidth||root.hidden||root.classList.contains('hidden'))return;
+  const all=sources(),items=all.filter(el=>!el.hidden&&!el.classList.contains('hidden'));
+  const style=getComputedStyle(root);
+  const available=root.clientWidth-parseFloat(style.paddingLeft||0)-parseFloat(style.paddingRight||0);
+  const gap=parseFloat(style.columnGap)||4;
+  root.setAttribute('data-adaptive-measuring','');trigger.removeAttribute('data-adaptive-unused');
+  all.forEach(el=>el.removeAttribute('data-adaptive-overflow'));
+  const wasOpen=!menu.hidden;menu.hidden=true;
+  const sizes=new Map(items.map(el=>[el,Math.max(el.getBoundingClientRect().width,el.scrollWidth)]));
+  const actual=items.filter(el=>sizes.get(el)>0);
+  const order=[...actual].sort((a,b)=>Number(active(b))-Number(active(a))||Number(priority(b))-Number(priority(a)));
+  const total=actual.reduce((sum,el)=>sum+sizes.get(el),0)+Math.max(actual.length-1,0)*gap;
+  const kept=new Set();
+  if(total<=available+0.5)actual.forEach(el=>kept.add(el));
+  else{
+   let remaining=available-Math.max(trigger.getBoundingClientRect().width,trigger.scrollWidth);
+   for(const el of order){const cost=sizes.get(el)+gap;if(cost<=remaining+0.5){kept.add(el);remaining-=cost}}
+  }
+  function apply(){
+   overflow=actual.filter(el=>!kept.has(el));
+   trigger.toggleAttribute('data-adaptive-unused',!overflow.length);
+   actual.forEach(el=>{el.toggleAttribute('data-adaptive-overflow',!kept.has(el));if(!kept.has(el)&&el.matches('details'))el.removeAttribute('open')});
+  }
+  apply();
+  // Final browser geometry check catches inherited minimum sizes and rounding.
+  // Remove the lowest-priority destination first, keeping the active view visible.
+  for(const el of [...order].reverse()){
+   if(root.scrollWidth<=root.clientWidth+1)break;
+   if(!kept.has(el))continue;
+   kept.delete(el);apply();
+  }
+  root.removeAttribute('data-adaptive-measuring');
+  const key=overflow.map(el=>el.id||el.textContent).join('|');
+  if(key!==layoutKey||!overflow.length){layoutKey=key;close()}
+  else if(wasOpen)menu.hidden=false;
+  trigger.toggleAttribute('data-current-section',overflow.some(active));
+ }
+ function schedule(){if(!disposed&&!frame)frame=requestAnimationFrame(layout)}
+ const observer=new MutationObserver(records=>{
+  if(records.some(r=>!menu.contains(r.target)&&r.target!==trigger))schedule();
+ });
+ observer.observe(root,{subtree:true,childList:true,attributes:true,attributeFilter:['class','hidden','aria-selected','aria-current','aria-pressed']});
+ const resize=typeof ResizeObserver==='function'?new ResizeObserver(schedule):null;resize?.observe(root);
+ window.addEventListener('resize',schedule,{signal});document.fonts?.ready.then(schedule);
+ schedule();
+ return {schedule,close,dispose(){disposed=true;events.abort();resize?.disconnect();observer.disconnect();if(frame)cancelAnimationFrame(frame);sources().forEach(el=>el.removeAttribute('data-adaptive-overflow'));root.removeAttribute('data-adaptive-nav');close();menu.remove()}};
+}
+
 (()=>{
  const nav=document.getElementById('studioHeaderNav'),toggle=document.getElementById('studioHeaderMenuToggle');
  if(!nav||!toggle)return;
- const links=[...nav.querySelectorAll('button.link')],label=toggle.querySelector('span');
- const primary={
-  student:['studentNav','bookNav','profileNav'],
-  teacher:['adminCalendarNav','extraNav','teacherReaderNav'],
-  guest:['aboutNav','passNav','headerStudentSignIn'],
- };
+ const primary={student:['studentNav','bookNav','profileNav'],teacher:['adminCalendarNav','extraNav','teacherReaderNav'],guest:['aboutNav','passNav','headerStudentSignIn']};
  const community={dailyBeatitudes:'dailyNav',sevenBeatitudes:'sevenBeatitudesNav',reviews:'reviewNav'};
  const purchases={passes:'passNav',cart:'passNav',checkout:'passNav',orderReceived:'passNav'};
  const views={
   student:{...community,...purchases,about:'aboutNav',student:'bookNav',myLessons:'studentNav',studentMaterialsPage:'studentNav',studentJournalPage:'studentNav',teacherReaderPage:'studentNav',profile:'profileNav'},
-  teacher:{...community,teacher:'adminCalendarNav',extras:'extraNav',adminAllNotesPage:'extraNav',adminMaterialsPage:'extraNav',accountingPage:'accountingNav',teacherMessagesPage:'teacherMessagesNav',teacherReaderPage:'teacherReaderNav',studentJournalPage:'teacherJournalNav',teacherProfile:'teacherProfileNav'},
-  guest:{...community,...purchases,about:'aboutNav',guestTrialPage:'guestTrialNav',loginPage:'headerStudentSignIn',signupPage:'headerStudentSignIn'},
+  teacher:{...community,...purchases,teacher:'adminCalendarNav',extras:'extraNav',adminAllNotesPage:'extraNav',adminMaterialsPage:'extraNav',accountingPage:'accountingNav',teacherMessagesPage:'teacherMessagesNav',teacherReaderPage:'teacherReaderNav',studentJournalPage:'teacherJournalNav',teacherProfile:'teacherProfileNav'},
+  guest:{...community,...purchases,about:'aboutNav',guestTrialPage:'guestTrialNav',loginPage:'headerStudentSignIn',signupPage:'headerStudentSignIn'}
  };
- let role='',current=null;
- function paintToggle(){
-  const expanded=toggle.getAttribute('aria-expanded')==='true';
-  const secondary=current&&!current.hasAttribute('data-compact-primary');
-  const currentLabel=secondary?current.querySelector('.header-menu-label')?.textContent.trim():'';
-  toggle.toggleAttribute('data-current-section',Boolean(secondary));
-  const text=expanded?'메뉴 닫기':currentLabel?'메뉴 · '+currentLabel:'메뉴';
-  if(label.textContent!==text)label.textContent=text;
- }
- function setExpanded(expanded){
-  toggle.setAttribute('aria-expanded',String(expanded));
-  if(!expanded)nav.querySelector('#headerCommunity')?.removeAttribute('open');
-  paintToggle();
- }
+ const links=[...nav.querySelectorAll('button.link')],path=toggle.querySelector('svg path');
+ const sources=()=>[...nav.querySelectorAll('.nav-left > button.link,.nav-right > button.link,.header-student-session > button.link,#headerCommunity')];
+ let role='';
+ const strip=installStudioAdaptiveNavigation(nav,toggle,{sources,active:el=>el.getAttribute('aria-current')==='page'||!!el.querySelector('[aria-current="page"]'),priority:el=>el.hasAttribute('data-compact-primary')});
  function sync(view){
   const nextRole=document.body.dataset.studioSessionRole||'guest';
   const destinations=primary[nextRole]||primary.guest,activeId=views[nextRole]?.[view];
-  current=null;
   for(const link of links){
    link.toggleAttribute('data-compact-primary',destinations.includes(link.id));
-   const active=link.id===activeId&&!link.hidden&&!link.classList.contains('hidden');
-   if(active){if(link.getAttribute('aria-current')!=='page')link.setAttribute('aria-current','page');current=link}
-   else link.removeAttribute('aria-current');
+   const selected=link.id===activeId&&!link.hidden&&!link.classList.contains('hidden');
+   if(selected&&link.getAttribute('aria-current')!=='page')link.setAttribute('aria-current','page');else if(!selected&&link.hasAttribute('aria-current'))link.removeAttribute('aria-current');
   }
-  if(role!==nextRole){role=nextRole;setExpanded(false)}
-  else paintToggle();
+  if(role!==nextRole){role=nextRole;strip.close()}
+  strip.schedule();
  }
  window.StudioCompactNavigation=Object.freeze({sync});
- sync(typeof currentStudioView==='string'?currentStudioView:'account');
  toggle.hidden=false;
- toggle.addEventListener('click',()=>setExpanded(toggle.getAttribute('aria-expanded')!=='true'));
- nav.addEventListener('keydown',event=>{
-  if(event.key==='Escape'&&toggle.getAttribute('aria-expanded')==='true'){
-   event.preventDefault();setExpanded(false);toggle.focus({preventScroll:true});
-  }
- });
- nav.addEventListener('click',event=>{
-  const destination=event.target.closest('button.link');
-  if(!destination||toggle.getAttribute('aria-expanded')!=='true'||!toggle.getClientRects().length)return;
-  setExpanded(false);
-  if(document.activeElement===destination&&!destination.getClientRects().length)toggle.focus({preventScroll:true});
- });
- // Returning to a narrow viewport must not resurrect a stale expanded menu.
- window.addEventListener('resize',()=>{
-  if(toggle.getAttribute('aria-expanded')==='true'&&!toggle.getClientRects().length)setExpanded(false);
- });
+ new MutationObserver(()=>{const expanded=toggle.getAttribute('aria-expanded')==='true';path?.setAttribute('d',expanded?'M6 6l12 12M18 6L6 18':'M4 6h16M4 12h16M4 18h16')}).observe(toggle,{attributes:true,attributeFilter:['aria-expanded']});
+ sync(typeof currentStudioView==='string'?currentStudioView:'account');
+})();
+
+(()=>{
+ const tabs=document.getElementById('myLessonTabs');
+ if(!tabs)return;
+ const trigger=document.createElement('button');trigger.type='button';trigger.className='secondary';trigger.textContent='⋯';trigger.setAttribute('aria-label','학습 메뉴 더보기');trigger.title='학습 메뉴 더보기';tabs.append(trigger);
+ window.StudioLearningNavigation=installStudioAdaptiveNavigation(tabs,trigger,{sources:()=>[...tabs.querySelectorAll(':scope > button:not(.studio-adaptive-trigger)')],active:el=>el.getAttribute('aria-selected')==='true'});
+})();
+
+
+// Reuse the same measured strip for the secondary workspace menus, including
+// journal navigation mounted after sign-in. Only actual navigation groups opt in.
+(()=>{
+ const selector='.profile-menu,.student-management-tabs,.acct-tabs,.about-tabbar,.blessing-subnav,.admin-community-tabs,.withdraw-tabs';
+ const installed=new Map();
+ function mount(root){
+  if(installed.has(root)||root.hasAttribute('data-adaptive-nav'))return;
+  const buttons=root.querySelectorAll(':scope > button');if(buttons.length<2)return;
+  const more=document.createElement('button');more.type='button';more.className='secondary';more.textContent='⋯';more.setAttribute('aria-label','더보기');more.title='더보기';root.append(more);
+  const strip=installStudioAdaptiveNavigation(root,more,{sources:()=>[...root.querySelectorAll(':scope > button:not(.studio-adaptive-trigger)')],active:el=>el.matches('[aria-selected="true"],[aria-current="page"],[aria-pressed="true"],.active,.selected')});installed.set(root,{strip,more});
+ }
+ function scan(node){if(node.nodeType!==1||!node.isConnected)return;if(node.matches(selector))mount(node);node.querySelectorAll(selector).forEach(mount)}
+ scan(document.body);
+ new MutationObserver(records=>{for(const [root,{strip,more}] of installed)if(!root.isConnected){strip.dispose();more.remove();installed.delete(root)}for(const record of records)for(const node of record.addedNodes)if(node.nodeType===1&&!node.closest('.studio-adaptive-menu'))scan(node)}).observe(document.body,{childList:true,subtree:true});
 })();

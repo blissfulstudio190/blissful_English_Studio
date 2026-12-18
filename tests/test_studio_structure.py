@@ -8,6 +8,26 @@ from studio_markup import clean_rich
 from studio_documents import teacher_reader_document
 
 class StudioStructure(unittest.TestCase):
+    def test_learning_material_empty_and_mistakes_navigation(self):
+        page=(ROOT/'frontend/pages/student-learning.html').read_text()
+        notes=page[page.index('id="vocabCard"'):page.index('id="scrapCard"')]
+        self.assertEqual(page.count('id="myMistakesOpen"'),1)
+        self.assertIn('id="myMistakesOpen"',notes)
+        self.assertGreater(notes.index('id="myMistakesOpen"'),notes.index('id="vocabPager"'))
+        tools=(ROOT/'frontend/js/learning-tools.js').read_text()
+        self.assertNotIn('선택한 수업 자료가 없어요.',tools)
+        self.assertNotIn('새 자료가 등록되면 이곳에서 확인할 수 있어요.',tools)
+        self.assertIn("box.dataset.noticeState=kind==='error'?'error':'info'",tools)
+        self.assertIn("if(!r){p.replaceChildren();return}",tools)
+        tabs=page[page.index('id="myLessonTabs"'):page.index('id="journeyPanel"')]
+        order=['journeyTab','vocabTab','lessonNotesOpen','learningInboxOpen','studentReaderOpen','speakingSimulationTab']
+        self.assertEqual(sorted(order,key=lambda name:tabs.index('id="'+name+'"')),order)
+        self.assertIn('<span>My Notebook</span>',tabs)
+        journal=(ROOT/'frontend/js/student-diary.js').read_text()
+        self.assertIn("label.textContent='My Journal'",journal)
+        self.assertIn('journeyTab.after(entry)',journal)
+
+
     def test_homepage_heading_hierarchy_and_student_tool_summary(self):
         from studio_page import ROOT
         home = (ROOT / 'frontend/pages/home.html').read_text()
@@ -847,7 +867,12 @@ class StudioStructure(unittest.TestCase):
     def test_compact_booking_followup(self):
         page=load_studio_page()
         self.assertNotIn('id="progressNextCount"',page)
-        self.assertLess(page.index('id="learningGarden"'),page.index('id="progressNext"'))
+        self.assertLess(page.index('id="progressNext"'),page.index('id="learningGarden"'))
+        self.assertLess(page.index('id="learningGarden"'),page.index('id="learningInsights"'))
+        self.assertLess(page.index('id="todayLearning"'),page.index('id="continueLearningActions"'))
+        self.assertLess(page.index('id="learningQuickActions"'),page.index('id="learningTasks"'))
+        self.assertNotIn('id="progressMinutes"',page)
+        self.assertNotIn('id="progressBookedMinutes"',page)
         self.assertNotIn("button('인쇄','secondary',()=>printOrder(r.id))",page)
         self.assertNotIn('id="receiptEvidenceHelp"',page)
         self.assertIn("pay.disabled=slotWatchMode||!student||!valid||busy||need||!start",page)

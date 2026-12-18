@@ -51,8 +51,12 @@ test('the Play graphic and both introduction pages share the banner and headline
   assert.ok(artwork.includes('../../static/top-banner.webp'));
   assert.ok(artwork.includes('../assets/icon.png'));
   assert.equal(config.icon, './assets/icon.png');
-  for (const html of [artwork, ...['home', 'studio-introduction'].map(name =>
-    file('../frontend/pages/' + name + '.html').toString())]) {
-    assert.ok(html.includes('<h1>영어로 소통하는 즐거움</h1>'));
-  }
+  const home = file('../frontend/pages/home.html').toString();
+  const introduction = file('../frontend/pages/studio-introduction.html').toString();
+  assert.ok(artwork.includes('<h1>영어로 소통하는 즐거움</h1>'));
+  assert.ok(introduction.includes('<h1>영어로 소통하는 즐거움</h1>'));
+  // The homepage's primary task is availability; keep its introduction under H2.
+  assert.ok(home.includes('<h2>영어로 소통하는 즐거움</h2>'));
+  assert.match(home, /<h1 id="homeCalendarTitle">/);
+  assert.equal((home.match(/<h1(?:\s|>)/g) || []).length, 1);
 });
