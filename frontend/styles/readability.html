@@ -1458,7 +1458,8 @@ button.insight-search-row{display:grid;text-align:left;justify-content:start;wid
  #teacherReaderPage #readerPreviousPosition[data-study-icon]{font-size:13px!important;flex:0 0 auto!important;width:max-content!important;min-width:max-content!important;max-width:none!important;inline-size:max-content!important;min-inline-size:max-content!important;max-inline-size:none!important;display:inline-flex;gap:5px;padding:5px 8px!important;white-space:nowrap;align-items:center}
  #teacherReaderPage:not(.reader-focus-mode) .reader-workspace{padding:4px;margin-top:0}
  #teacherReaderPage:not(.reader-focus-mode) .reader-inline-controls.document-reader-dock{margin:0 0 4px;padding:4px;gap:var(--reader-dock-gap)}
- #teacherReaderPage.reader-wide-header:not(.reader-focus-mode) .reader-hero{position:sticky;top:0;z-index:22;background:var(--page-bg,#f8f8f8)}
+ #teacherReaderPage.reader-wide-header:not(.reader-focus-mode) .reader-hero,
+ #teacherReaderPage.reader-playback-active:not(.reader-focus-mode) .reader-hero:has(>.reader-grouped-dock){position:sticky;top:0;z-index:22;background:var(--page-bg,#f8f8f8)}
  #teacherReaderPage.reader-wide-header .reader-page-title{min-height:44px;display:flex;align-items:center;margin:0}
  #teacherReaderPage.reader-wide-header:not(.reader-focus-mode) .reader-document-actions{min-height:44px;flex-wrap:nowrap}
  /* The loaded Reader keeps title, transport, progress and file actions in DOM
