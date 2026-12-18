@@ -195,6 +195,13 @@ function speechHighlighter(element,scroll=studyScrollTarget){
  return {clear,show(pos){if(pos==null){clear();return;}const word=studyWordAt(words,pos);if(!word){clear();return;}if(active===word.span)return;clear();active=word.span;active.classList.add('speech-word-active');scroll(active);}};
 }
 function richSpeechHighlighter(element,scroll=studyScrollTarget){const nodes=[];const walker=document.createTreeWalker(element,NodeFilter.SHOW_TEXT);while(walker.nextNode()){const n=walker.currentNode;if(n.parentElement?.closest('script,style,button,iframe,video,audio,[hidden]')||!n.nodeValue.trim())continue;nodes.push(n)}let text='',words=[],active=null;for(const node of nodes){const original=node.nodeValue;if(text&&!/\s$/.test(text)&&!/^\s/.test(original))text+=' ';const base=text.length;text+=original;const frag=document.createDocumentFragment();let at=0;for(const m of original.matchAll(/[\p{L}\p{N}\p{M}]+(?:['’\-][\p{L}\p{N}\p{M}]+)*/gu)){frag.append(document.createTextNode(original.slice(at,m.index)));const span=make('span','',m[0]);frag.append(span);words.push({start:base+m.index,end:base+m.index+m[0].length,span});at=m.index+m[0].length}frag.append(document.createTextNode(original.slice(at)));node.replaceWith(frag)}function clear(){active?.classList.remove('speech-word-active');active=null}return {text,clear,show(pos){if(pos==null){clear();return}const w=studyWordAt(words,pos);if(w?.span===active)return;clear();if(w){active=w.span;active.classList.add('speech-word-active');scroll(active)}}}}
+// PDF overlays already expose word geometry; paint those words without duplicating the passage.
+function mappedSpeechHighlighter(elements,scroll=studyScrollTarget){
+ let offset=0,active=null;
+ const words=elements.map(span=>{const start=offset,end=start+span.textContent.length;offset=end+1;return {start,end,span}});
+ function clear(){active?.classList.remove('speech-original-active');active=null}
+ return {clear,show(pos){const word=pos==null?null:studyWordAt(words,pos);if(word?.span===active)return;clear();if(word){active=word.span;active.classList.add('speech-original-active');scroll(active)}}};
+}
 // Paint live authored text without inserting spans or changing the saved HTML/selection.
 function visibleSpeechHighlighter(roots,sourceText,scroll=studyScrollTarget){
  const name='studio-reading-active',text=String(sourceText||'');
