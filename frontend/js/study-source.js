@@ -588,17 +588,21 @@ function pdfOccupiedRects(words,notes,aspect){
 }
 // Shared visual coordinates, zoom and bounded retries used by both PDF surfaces.
 function createStudyToolOverflow({host,items,enabled}){
- const entries=items.map(({node,width})=>{const anchor=document.createComment('study-overflow');node.before(anchor);return {node,width,anchor}});
+ const entries=items.map(({node,width,gapBefore=4})=>{const anchor=document.createComment('study-overflow');node.before(anchor);return {node,width,gapBefore,anchor}});
  let scheduled=false;
  function paint(){
   scheduled=false;const active=enabled();host.hidden=!active;
-  let remaining=active?host.clientWidth:0,previous=null;
-  for(const {node,width,anchor} of entries){
-   const fits=active&&!node.hidden&&remaining>=width+(previous?4:0);
+  let remaining=active?host.clientWidth:0,previous=null,overflowed=false;
+  for(const {node,width,gapBefore,anchor} of entries){
+   const gap=previous?(typeof gapBefore==='function'?gapBefore():gapBefore):0;
+   const fits=active&&!overflowed&&!node.hidden&&remaining>=width+gap;
    if(fits){
     if(previous?previous.nextElementSibling!==node:host.firstElementChild!==node)host.insertBefore(node,previous?previous.nextSibling:host.firstChild);
-    remaining-=width+(previous?4:0);previous=node;
-   }else if(node.parentNode!==anchor.parentNode||anchor.nextSibling!==node)anchor.after(node);
+    remaining-=width+gap;previous=node;
+   }else{
+    if(active&&!node.hidden)overflowed=true;
+    if(node.parentNode!==anchor.parentNode||anchor.nextSibling!==node)anchor.after(node);
+   }
   }
  }
  function refresh(){if(!scheduled){scheduled=true;requestAnimationFrame(paint)}}
