@@ -3,7 +3,7 @@ const learningDialog=$('#learningToolsDialog'), learningBody=$('#learningToolsBo
 let activePractice=null,learningEpoch=0,learningMode='',speechReady=null;
 var inlineStudyPanels=new Map(),activeInlineStudy=null,inlineAssessmentOwner='',inlineAssessmentPromise=null;
 let floatingReader=null;
-let floatingMini=null,miniTimer=null,miniPosition=null;
+let floatingMini=null,miniCleanup=null,miniPosition=null;
 const playbackDockPositions=new WeakMap();
 let studyDockQueued=false,studyDockSuppressed=true,studyDockOwner='';
 const offeredStudyDocks=new WeakSet();
@@ -119,8 +119,8 @@ function captureStudyAnchor(pane,items){
 function restoreStudyAnchor(pane,anchor,horizontal=false){
  if(!anchor?.node.isConnected||!pane.contains(anchor.node)||!pane.clientHeight)return;
  const view=pane.getBoundingClientRect(),rect=anchor.node.getBoundingClientRect();
- pane.scrollTop+=rect.top+anchor.y*rect.height-view.top;
- if(horizontal)pane.scrollLeft+=rect.left+anchor.x*rect.width-view.left-view.width/2;
+ const dy=rect.top+anchor.y*rect.height-view.top,dx=horizontal?rect.left+anchor.x*rect.width-view.left-view.width/2:0;
+ studyScrollInstant(pane,dx,dy);
 }
 // One position manager for document Reader, inline Reader and Shadowing.
 function createPlaybackDockPosition(dock,handle,visible,changed=()=>{}){
@@ -186,10 +186,20 @@ function makeStudyMini(source){
  }
  (source.closest('dialog:modal')||document.body).append(mini);
  if(miniPosition)position.move(miniPosition.left,miniPosition.top);
- sync();miniTimer=setInterval(sync,120);return mini;
+ miniCleanup=startStudyMiniSync(sync,()=>mini.isConnected);return mini;
 }
 window.addEventListener('resize',()=>{if(floatingMini)playbackDockPositions.get(floatingMini)?.reclamp();queueStudyDockRefresh()});
-function undockReader(dock=floatingReader){if(!dock||floatingReader!==dock)return;clearInterval(miniTimer);miniTimer=null;floatingMini?.remove();floatingMini=null;floatingReader=null;}
+function startStudyMiniSync(sync,connected){
+ let timer=null;
+ function stop(){if(timer!==null){clearInterval(timer);timer=null}}
+ function refresh(){
+  stop();if(document.hidden||!connected())return;
+  sync();timer=setInterval(()=>{if(!connected()||document.hidden)stop();else sync()},120);
+ }
+ document.addEventListener('visibilitychange',refresh);refresh();
+ return ()=>{stop();document.removeEventListener('visibilitychange',refresh)};
+}
+function undockReader(dock=floatingReader){if(!dock||floatingReader!==dock)return;miniCleanup?.();miniCleanup=null;floatingMini?.remove();floatingMini=null;floatingReader=null;}
 function syncStudyDockOwner(){
  const identity=qaIdentity();if(identity===studyDockOwner)return;
  undockReader();studyDockOwner=identity;studyDockSuppressed=true;miniPosition=null;
@@ -267,12 +277,17 @@ function chooseStudyDock(index){
 }
 compactStudyMedia.addEventListener('change',queueStudyDockRefresh);shallowStudyMedia.addEventListener('change',queueStudyDockRefresh);document.addEventListener('fullscreenchange',queueStudyDockRefresh);
 document.addEventListener('toggle',queueStudyDockRefresh,true);
+function studyDockMutationAffectsLayout(record){
+ // The mini is a projection of controls, never an independent offered dock.
+ if(record.target.closest?.('.study-mini-dock'))return false;
+ if(record.type==='childList')return [...record.addedNodes,...record.removedNodes].some(n=>n.nodeType===1&&!n.matches('.study-mini-dock'));
+ if(record.attributeName==='class'&&record.target.matches('.reader-pdf-word,.reader-original-word,[data-offset],[data-study-spoken-word],.speech-word,.speech-original-active'))return false;
+ return true;
+}
 const studyDockVisibilityObserver=new MutationObserver(records=>{
  // Word highlighting changes classes many times per second, but never
  // changes dock ownership or visibility. Skip those high-frequency updates.
- if(records.some(r=>r.type==='childList'
-  ?[...r.addedNodes,...r.removedNodes].some(n=>n.nodeType===1)
-  :!r.target.matches('.reader-pdf-word,.reader-original-word,[data-offset],.speech-word,.speech-original-active')))queueStudyDockRefresh();
+ if(records.some(studyDockMutationAffectsLayout))queueStudyDockRefresh();
 });
 studyDockVisibilityObserver.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['hidden','class','open']});
 window.visualViewport?.addEventListener('resize',()=>{if(floatingMini)playbackDockPositions.get(floatingMini)?.reclamp()});

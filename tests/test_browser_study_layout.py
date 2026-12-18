@@ -477,6 +477,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.set_content('''<div id="pane" style="height:220px;width:300px;overflow:auto"><div id="pages">
                 <div style="height:430px"></div><div style="height:660px"></div><div style="height:320px"></div>
                 </div></div>''')
+                page.add_script_tag(path=str(ROOT/'frontend/js/study-source.js'))
                 page.add_script_tag(content=helpers)
                 result = page.evaluate('''()=>{
                     const pane=document.querySelector('#pane'), items=document.querySelector('#pages').children;

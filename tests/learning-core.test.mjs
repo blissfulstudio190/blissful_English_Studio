@@ -493,3 +493,48 @@ test('explicit status severity preserves genuine errors and ignores normal summa
   assert.equal(classify(element(undefined),'연결 실패'),true);
   assert.equal(classify(element(undefined,'alert'),'Unknown problem'),true);
 });
+
+test('visible speech offsets use compact UTF-16 runs, including repeated words',()=>{
+ const source=readFileSync(new URL('../frontend/js/study-source.js',import.meta.url),'utf8');
+ const {visibleSpeechWordOffsets,studyWordAt}=vm.runInNewContext(source+'\n;({visibleSpeechWordOffsets,studyWordAt})');
+ const words=visibleSpeechWordOffsets('😀  hello hello',12);
+ assert.deepEqual(Array.from(words,w=>[w.start,w.end,w.compactStart,w.compactEnd]),[[0,2,12,14],[4,9,14,19],[10,15,19,24]]);
+ assert.equal(studyWordAt(words,2),undefined);
+ assert.equal(studyWordAt(words,10),words[2]);
+});
+
+test('JSON transport cancels stale layout reads without normalising abort into an error',async()=>{
+ const source=readFileSync(new URL('../frontend/js/booking-and-account.js',import.meta.url),'utf8');
+ const transport=source.slice(source.indexOf('async function studioJsonRequest('),source.indexOf('function button('));
+ let requests=0;
+ const api=vm.runInNewContext(transport+'\n;studioJsonRequest',{
+  window:{},AbortController,DOMException,setTimeout,clearTimeout,student:null,
+  fetch:async(path,{signal})=>{
+   requests++;
+   if(path.endsWith('/normal'))return {ok:true,json:async()=>({ok:true})};
+   return new Promise((_,reject)=>signal.addEventListener('abort',()=>reject(new DOMException('Cancelled','AbortError')),{once:true}));
+  }
+ });
+ const controller=new AbortController();
+ const cancelled=api('reader/library/fixture/layout',undefined,'GET',{signal:controller.signal});
+ controller.abort();
+ await assert.rejects(cancelled,{name:'AbortError'});
+ await assert.rejects(api('reader/library/fixture/layout',undefined,'GET',{signal:controller.signal}),{name:'AbortError'});
+ assert.equal(requests,1);
+ assert.equal((await api('normal')).ok,true);
+});
+
+test('floating player polling stops while hidden and is disposed exactly once',()=>{
+ const source=readFileSync(new URL('../frontend/js/study-runtime.js',import.meta.url),'utf8');
+ const timers=new Map();let count=0,sequence=0,visible=true,listener=null;
+ const doc={hidden:false,addEventListener(type,fn){assert.equal(type,'visibilitychange');listener=fn},removeEventListener(type,fn){assert.equal(listener,fn);listener=null}};
+ const start=vm.runInNewContext(source.slice(source.indexOf('function startStudyMiniSync('),source.indexOf('function undockReader('))+'\n;startStudyMiniSync',{
+  document:doc,setInterval:fn=>{timers.set(++sequence,fn);return sequence},clearInterval:id=>timers.delete(id)
+ });
+ const dispose=start(()=>count++,()=>visible);
+ assert.equal(count,1);assert.equal(timers.size,1);
+ doc.hidden=true;listener();assert.equal(timers.size,0);
+ doc.hidden=false;listener();assert.equal(timers.size,1);assert.equal(count,2);
+ visible=false;[...timers.values()][0]();assert.equal(timers.size,0);
+ dispose();assert.equal(listener,null);
+});
