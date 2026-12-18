@@ -3217,7 +3217,7 @@ class BrowserDiary(unittest.TestCase):
                     f.locator('[data-note-email]').click()
                     expect(f.locator('[data-email-status]')).to_contain_text('Email accepted')
                     self.assertEqual(delivery.call_count,1)
-                    f.get_by_role('button',name='Save and exit',exact=True).click()
+                    f.get_by_role('button',name='Save & Exit',exact=True).click()
                     expect(f).to_be_hidden()
                     expect(page.locator('#adminNotePreview')).to_contain_text('Edited lesson.')
                     with studio.db() as c:
