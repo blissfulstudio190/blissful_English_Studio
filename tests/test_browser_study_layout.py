@@ -49,6 +49,11 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 home_width=page.locator('#account .home-calendar').bounding_box()['width']
                 welcome_width=page.locator('#account #guestAccessCard').bounding_box()['width']
                 self.assertAlmostEqual(home_width/(home_width+welcome_width),.72,delta=.02)
+                page.set_viewport_size({'width':1344,'height':900})
+                account_box=page.locator('#account').bounding_box()
+                self.assertAlmostEqual(account_box['width'],1344*.88,delta=2)
+                self.assertAlmostEqual(account_box['x'],(1344-account_box['width'])/2,delta=2)
+                page.set_viewport_size({'width':1920,'height':1000})
                 page.evaluate("""() => {
                     document.body.dataset.studioSessionRole='student';
                     document.body.className='studio-member-nav';
@@ -85,6 +90,15 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 picker=page.locator('#student .booking-picker').bounding_box()['width']
                 summary=page.locator('#student .booking-summary').bounding_box()['width']
                 self.assertAlmostEqual(picker/(picker+summary),.60,delta=.02)
+                self.assertEqual(page.locator('body > header').evaluate('e=>getComputedStyle(e).backgroundColor'),'rgb(250, 245, 238)')
+                self.assertEqual(banner.evaluate('e=>getComputedStyle(e).backgroundColor'),'rgba(0, 0, 0, 0)')
+                page.set_viewport_size({'width':1344,'height':900})
+                booking_box=page.locator('#student').bounding_box()
+                self.assertAlmostEqual(booking_box['width'],1344*.88,delta=2)
+                self.assertAlmostEqual(booking_box['x'],(1344-booking_box['width'])/2,delta=2)
+                self.assertAlmostEqual(banner.bounding_box()['x'],booking_box['x'],delta=2)
+                page.set_viewport_size({'width':1920,'height':1000})
+                box=page.locator('#student').bounding_box()
                 self.assertGreater(box['width'],790)
                 self.assertAlmostEqual(banner.bounding_box()['x'],box['x'],delta=2)
                 self.assertEqual(page.locator('#homeNav .studio-banner-art').evaluate('e=>getComputedStyle(e).display'),'none')
