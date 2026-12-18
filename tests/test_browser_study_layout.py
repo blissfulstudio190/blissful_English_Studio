@@ -115,12 +115,16 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             expect(page.locator('#headerCommunity')).to_be_hidden()
                             self.assertTrue(page.locator('#studioHeaderNav').evaluate(
                                 'el=>el.scrollWidth<=el.clientWidth+2'))
-                            self.assertGreaterEqual(page.locator('#journeyTab').bounding_box()['height'],44)
+                            self.assertGreaterEqual(page.locator('#journeyTab').bounding_box()['height'],52)
                             toggle.click()
                             expect(toggle).to_have_attribute('aria-expanded','true')
                             for ident in primary + secondary:
                                 expect(page.locator('#'+ident)).to_be_visible()
                             expect(page.locator('#headerCommunity')).to_be_visible()
+                            page.locator('#headerCommunity > summary').click()
+                            expect(page.locator('#boardNav')).to_be_hidden()
+                            for ident in ('dailyNav','sevenBeatitudesNav','reviewNav'):
+                                expect(page.locator('#'+ident)).to_be_visible()
                             page.keyboard.press('Escape')
                             expect(toggle).to_have_attribute('aria-expanded','false')
                         page.set_viewport_size({'width':1280,'height':800})
@@ -128,6 +132,40 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         for ident in primary + secondary:
                             expect(page.locator('#'+ident)).to_be_visible()
                         page.close()
+            finally:
+                browser.close()
+
+    def test_mobile_community_and_journal_spacing(self):
+        source = (ROOT / 'static/index.html').read_text()
+        styles = ''.join((ROOT / path).read_text() for path in re.findall(
+            r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', source))
+        diary = (ROOT / 'frontend/js/student-diary.js').read_text()
+        styles += ''.join('<style>'+m+'</style>' for m in re.findall(r"node\('style',`([\s\S]*?)`\)",diary))
+        daily = (ROOT / 'frontend/pages/daily-beatitudes.html').read_text().replace(
+            'class="hidden" id="dailyBeatitudes"', 'id="dailyBeatitudes"',1)
+        daily = daily.replace('<button class="secondary" id="dailyRefresh"',
+            '<div id="dailyTopActions"><button>＋ 새 게시글 작성</button></div><button class="secondary" id="dailyRefresh"',1)
+        archive = """<section id="studentJournalPage" class="diary-compact-dialog">
+          <div class="journal-heading journal-archive-heading"><h2>7 Days of Beatitudes</h2>
+            <div class="journal-heading-actions"><button class="journal-search-toggle" aria-label="일기 검색">⌕</button>
+              <select class="journal-month-filter"><option>전체 기간</option></select><button>새 일기</button>
+              <button class="journal-back-button" aria-label="Teacher calendar로 돌아가기">←</button><button class="journal-menu">메뉴</button>
+            </div></div></section>"""
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            try:
+                for width,height in ((320,740),(390,844),(844,360)):
+                    page = browser.new_page(viewport={'width':width,'height':height})
+                    page.set_content(styles+'<main class="wrap">'+daily+archive+'</main>')
+                    for selector in ('.daily-filters','.journal-heading-actions','#dailyFeed > .month'):
+                        self.assertTrue(page.locator(selector).evaluate('e=>e.scrollWidth<=e.clientWidth+2'),(width,selector))
+                    search = page.locator('#dailySearch')
+                    self.assertGreaterEqual(search.bounding_box()['width'],page.locator('#dailyCategory').bounding_box()['width']*1.8)
+                    for button in page.locator('.journal-heading-actions > button').all():
+                        self.assertGreaterEqual(button.bounding_box()['height'],44)
+                    ys=[element.bounding_box()['y'] for element in page.locator('.journal-heading-actions > *').all()]
+                    self.assertLessEqual(max(ys)-min(ys),2,(width,ys))
+                    page.close()
             finally:
                 browser.close()
 

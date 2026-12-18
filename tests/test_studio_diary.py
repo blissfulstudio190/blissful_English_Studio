@@ -705,7 +705,8 @@ class DiaryTests(unittest.TestCase):
         member=self.client.get(feed,headers={'X-Test-Member':'alice'}).json['items']
         self.assertEqual({x['corrected'] for x in member},{'After edit public'})
         for item in member:
-            self.assertEqual(set(item),{'day','corrected','visibility','shared_at','display_name','topic_title','post_key'})
+            self.assertEqual(set(item),{'day','corrected','visibility','shared_at','display_name','topic_title','post_key','can_delete'})
+            self.assertTrue(item['can_delete'])
         self.assertEqual(self.post(action='save',original='Before edit public revised').status_code,200)
         self.assertEqual(self.client.get(feed).json['items'],[])
         with self.db() as c:
@@ -715,6 +716,41 @@ class DiaryTests(unittest.TestCase):
         self.assertEqual(self.client.get(feed).json['items'],[])
         self.assertEqual(self.post('bob',action='delete').status_code,200)
         self.assertEqual(self.client.get(feed,headers={'X-Test-Member':'alice'}).json['items'],[])
+
+
+    def test_public_post_delete_only_own_entry_keeps_private_journal(self):
+        feed='/api/diary/community'
+        deletion=feed+'/delete'
+        alice={'X-Test-Member':'alice'}
+        bob={'X-Test-Member':'bob'}
+        teacher={'X-Test-Teacher':'1'}
+        self.post(action='save',original='Alice original')
+        self.post('bob',action='save',original='Bob original')
+        with self.db() as c:
+            c.execute("UPDATE private_diary SET corrected='Alice corrected',feedback='Private feedback' WHERE owner='alice'")
+        self.assertEqual(self.publish().status_code,200)
+        self.assertEqual(self.publish('bob').status_code,200)
+        saved=self.client.post('/api/student/diary',json=dict(action='save',original='Teacher original'),headers=teacher)
+        self.assertEqual(saved.status_code,200)
+        self.assertEqual(self.client.post('/api/student/diary',json=dict(action='publish',visibility='public',share_consent=True,updated=saved.json['item']['updated']),headers=teacher).status_code,200)
+        for viewer, own in (({},None),(alice,'Alice corrected'),(bob,'Bob original'),(teacher,'Teacher original')):
+            items=self.client.get(feed,headers=viewer).json['items']
+            self.assertEqual([row['corrected'] for row in items if row['can_delete']], [own] if own else [])
+            self.assertTrue(all('owner' not in row for row in items))
+        posts={row['corrected']:row['post_key'] for row in self.client.get(feed).json['items']}
+        key=posts['Alice corrected']
+        self.assertEqual(self.client.post(deletion,json={'post':key}).status_code,403)
+        for identity in (bob,teacher):
+            self.assertEqual(self.client.post(deletion,json={'post':key},headers=identity).status_code,404)
+        self.assertEqual(self.client.post(deletion,json={'post':[]},headers=alice).status_code,400)
+        self.assertEqual(self.client.post(deletion,json={'post':key},headers=alice).status_code,200)
+        self.assertEqual(self.client.post(deletion,json={'post':key},headers=alice).status_code,404)
+        self.assertEqual({row['corrected'] for row in self.client.get(feed).json['items']},{'Bob original','Teacher original'})
+        entry=self.get().json['items'][0]
+        self.assertEqual((entry['visibility'],entry['original'],entry['corrected'],entry['feedback']),('private','Alice original','Alice corrected','Private feedback'))
+        self.assertEqual(self.client.get(feed+'/comments?post='+key).status_code,404)
+        self.assertEqual(self.client.post(deletion,json={'post':posts['Teacher original']},headers=teacher).status_code,200)
+        self.assertEqual(self.client.get('/api/student/diary',headers=teacher).json['items'][0]['visibility'],'private')
 
     def test_teacher_diary_public_and_private(self):
         path='/api/student/diary'

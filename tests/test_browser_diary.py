@@ -1453,6 +1453,34 @@ class BrowserDiary(unittest.TestCase):
                     reset.click()
                     expect(date).to_have_value('')
                     expect(page.get_by_text('아직 공유된 일기가 없어요.')).to_be_visible()
+                    # Real feed rendering exposes delete on the author's card only.
+                    page.evaluate("""() => {
+                        window.communityRows=[
+                            {post_key:'mine',day:'2026-12-15',corrected:'My public text',display_name:'Alice',can_delete:true},
+                            {post_key:'theirs',day:'2026-12-15',corrected:'Other public text',display_name:'Bob',can_delete:false}
+                        ];
+                        window.communityDeletes=[];
+                        window.fetch=async (url,options)=>{
+                            if(url.includes('/community/delete')){
+                                const body=JSON.parse(options.body);
+                                window.communityDeletes.push(body.post);
+                                window.communityRows=window.communityRows.filter(row=>row.post_key!==body.post);
+                                return {ok:true,json:async()=>({ok:true})};
+                            }
+                            if(url.includes('/comments'))return {ok:true,json:async()=>({comments:[]})};
+                            return {ok:true,json:async()=>({items:window.communityRows,has_more:false})};
+                        };
+                    }""")
+                    refresh.click()
+                    cards=page.locator('#sevenBeatitudesFeed .diary-feed-post')
+                    expect(cards).to_have_count(2)
+                    expect(cards.filter(has_text='My public text').get_by_role('button',name='게시글 삭제')).to_be_visible()
+                    expect(cards.filter(has_text='Other public text').get_by_role('button',name='게시글 삭제')).to_have_count(0)
+                    page.once('dialog',lambda dialog:dialog.accept())
+                    cards.filter(has_text='My public text').get_by_role('button',name='게시글 삭제').click()
+                    expect(cards).to_have_count(1)
+                    expect(cards.first).to_contain_text('Other public text')
+                    self.assertEqual(page.evaluate('window.communityDeletes'),['mine'])
                     page.close()
             finally:
                 browser.close()

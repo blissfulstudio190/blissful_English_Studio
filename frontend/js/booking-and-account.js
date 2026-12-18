@@ -792,10 +792,11 @@ function syncAdminNavigation(){
  const teacher=!!admin&&!student&&!config.review;
  document.body.classList.toggle('compact-admin-nav',teacher);
  $('#extraNav .header-menu-label').textContent=teacher?'Students':'Student management';
- $('#boardNav').classList.toggle('hidden',!teacher);$('#boardNav').hidden=!teacher;
+ // The legacy board link duplicates Toofish. Preserve the hidden compatibility target, not a fourth menu item.
+ $('#boardNav').classList.add('hidden');$('#boardNav').hidden=true;
  for(const nav of document.querySelectorAll('.admin-community-tabs'))nav.hidden=!teacher;
- const active={teacher:'adminCalendarNav',extras:'extraNav',adminAllNotesPage:'extraNav',adminMaterialsPage:'extraNav',accountingPage:'accountingNav',teacherMessagesPage:'teacherMessagesNav',sevenBeatitudes:'boardNav',dailyBeatitudes:'boardNav',reviews:'boardNav',teacherReaderPage:'teacherReaderNav',studentJournalPage:'teacherJournalNav',teacherProfile:'teacherProfileNav'}[currentStudioView];
- for(const id of ['adminCalendarNav','extraNav','accountingNav','teacherMessagesNav','boardNav','teacherReaderNav','teacherJournalNav','teacherProfileNav']){
+ const active={teacher:'adminCalendarNav',extras:'extraNav',adminAllNotesPage:'extraNav',adminMaterialsPage:'extraNav',accountingPage:'accountingNav',teacherMessagesPage:'teacherMessagesNav',sevenBeatitudes:'sevenBeatitudesNav',dailyBeatitudes:'dailyNav',reviews:'reviewNav',teacherReaderPage:'teacherReaderNav',studentJournalPage:'teacherJournalNav',teacherProfile:'teacherProfileNav'}[currentStudioView];
+ for(const id of ['adminCalendarNav','extraNav','accountingNav','teacherMessagesNav','boardNav','sevenBeatitudesNav','dailyNav','reviewNav','teacherReaderNav','teacherJournalNav','teacherProfileNav']){
   const b=$('#'+id);if(teacher&&id===active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
  }
 }

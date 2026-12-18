@@ -4,6 +4,7 @@ import re
 from flask import request
 from studio_diary_design import read_published_card
 from studio_diary_schema import ensure_diary_schema as schema
+from studio_diary_sharing import set_visibility
 from studio_journal_tracks import music_clip
 
 
@@ -57,7 +58,8 @@ def register_diary_community(app, db, diary_owner, teacher_allowed, teacher_disp
         day=request.args.get('day','')
         if day and (not valid_day(day) or day>today):
             return reply(400,error='날짜를 확인해 주세요.')
-        member=bool(diary_owner())
+        viewer=diary_owner()
+        member=bool(viewer)
         with db() as c:
             schema(c)
             rows=c.execute("""SELECT d.owner,d.day,CASE WHEN length(trim(d.corrected))>0 THEN d.corrected ELSE d.original END AS corrected,s.visibility,s.shared_at,
@@ -83,6 +85,7 @@ def register_diary_community(app, db, diary_owner, teacher_allowed, teacher_disp
                 item=dict(row)
                 owner=item.pop('owner')
                 item['display_name']=labels.get(owner,'Student')
+                item['can_delete']=bool(viewer and viewer==owner)
                 clip=music_clip(item.pop('music_id'),item.pop('music_start'),item.pop('music_length'))
                 if clip:
                     item['music']=clip
@@ -98,6 +101,27 @@ def register_diary_community(app, db, diary_owner, teacher_allowed, teacher_disp
                 items.append(item)
             return reply(items=items,has_more=len(rows)>20,
                          member=member,today=today,topic=topic_for(c,day or today))
+
+
+    @app.post('/api/diary/community/delete')
+    def delete_public_diary():
+        # Remove only the public projection; preserve the author's own journal.
+        owner=diary_owner()
+        if not owner:
+            return reply(403,error='회원 로그인 후 이용해 주세요.')
+        data=request.get_json(silent=True)
+        key=data.get('post','') if isinstance(data,dict) else ''
+        if not isinstance(key,str) or not re.fullmatch(r'[0-9a-f]{64}',key):
+            return reply(400,error='게시글을 확인해 주세요.')
+        with db() as c:
+            schema(c)
+            c.execute('BEGIN IMMEDIATE')
+            post=visible_post(c,key,now().date().isoformat(),teacher_owner)
+            if not post or post['owner']!=owner:
+                return reply(404,error='삭제할 게시글이 없습니다.')
+            set_visibility(c,owner,post['day'],'private',False,now)
+            c.commit()
+        return reply(ok=True)
 
     @app.get('/api/admin/diary/shared')
     def teacher_shared_diaries():
