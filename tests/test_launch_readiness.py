@@ -1990,7 +1990,7 @@ class LaunchReadiness(unittest.TestCase):
                 self.assertIn('noindex',response.headers.get('X-Robots-Tag',''))
         home=client.get('/').get_data(as_text=True)
         self.assertIn('<section id="account">',home)
-        self.assertIn('<section class="hidden" id="teacher">',home)
+        self.assertNotIn('<section class="hidden" id="teacher">',home)
 
     def test_board_routes_hide_home_calendar_before_javascript(self):
         client=self.studio.app.test_client()
@@ -2010,7 +2010,7 @@ class LaunchReadiness(unittest.TestCase):
                     self.assertIn('<section id="'+view+'">',page)
             home=client.get('/').get_data(as_text=True)
             self.assertIn('<section id="account">',home)
-            self.assertIn('<section class="hidden" id="board">',home)
+            self.assertNotIn('<section class="hidden" id="board">',home)
 
     def test_home_shortcut_brand_assets(self):
         import io
@@ -2079,7 +2079,7 @@ class LaunchReadiness(unittest.TestCase):
             self.assertIn('noindex',shortcut.headers.get('X-Robots-Tag',''))
             self.assertIn('name="robots" content="noindex, nofollow"',shortcut_page)
             self.assertIn('/home-screen"',shortcut_page)
-        page += self.delivered_core(client, page)
+        page += self.delivered_core(client, client.get('/?page=home').get_data(as_text=True))
         self.assertIn('휴대폰 브라우저의 메뉴(⋮) 또는 공유 버튼에서 ‘홈 화면에 추가’를 선택해 주세요.',page)
         self.assertNotIn('이름이 다르게 표시되면 Blissful Studio로 변경해 주세요.',page)
         self.assertNotIn('홈 화면 추가용 페이지',page)
@@ -2089,7 +2089,7 @@ class LaunchReadiness(unittest.TestCase):
         self.assertIn('href="/blissful-studio-icon-180.png"',early)
         self.assertIn('href="/blissful-studio-icon-192.png"',early)
         self.assertIn('href="/blissful-bookmark-icon.png"',early)
-        self.assertLess(page.index('rel="manifest"'),page.index('<style>'))
+        self.assertLess(page.index('rel="manifest"'),page.index('<link rel="stylesheet" href="/studio-assets/home-'))
         self.assertLess(page.index('rel="manifest"'),page.index('<script'))
         self.assertNotIn("beforeinstallprompt',e=>e.preventDefault()",page)
 
@@ -3148,6 +3148,28 @@ class LaunchReadiness(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         return response.get_data(as_text=True)
 
+    def test_sms_registration_evidence_rejects_conflicts_and_redacts_diagnostics(self):
+        from studio_sms_evidence import registration_evidence
+        accepted = {'statusCode':'2000','messageId':'fixture'}
+        group = {'groupId':'fixture','count':{'total':1,'registeredSuccess':1,'registeredFailed':0}}
+        for message_list in ([accepted], {'fixture':accepted}):
+            ok, diagnostics = registration_evidence({'messageList':message_list,'failedMessageList':[]})
+            self.assertTrue(ok)
+            self.assertEqual(diagnostics[1],'2000')
+        self.assertTrue(registration_evidence({'groupInfo':group,'failedMessageList':{}})[0])
+        for payload in (
+            {'messageList':[accepted], 'failedMessageList':[{'statusCode':'9999'}]},
+            {'messageList':[accepted,accepted], 'groupInfo':group,'failedMessageList':[]},
+            {'messageList':[dict(accepted,messageId='')], 'failedMessageList':[]},
+            {'groupInfo':group},
+            {'groupInfo':dict(group,count=dict(group['count'],sentFailed=1)), 'failedMessageList':[]},
+            {'messageList':{'fixture':{'statusCode':'private-value','messageId':'private-id'}},
+             'failedMessageList':[],'groupInfo':{'count':{'registeredFailed':'private-value'}}},
+            {'groupInfo':'invalid','messageList':True,'failedMessageList':None}):
+            ok, diagnostics = registration_evidence(payload)
+            self.assertFalse(ok)
+            self.assertNotIn('private-',repr(diagnostics))
+
     def test_versioned_scripts_follow_role_and_exclude_session_data(self):
         import gzip
         import hashlib
@@ -3156,7 +3178,7 @@ class LaunchReadiness(unittest.TestCase):
         member, teacher = self.member(), self.teacher()
         with teacher.session_transaction() as sess:
             sess.permanent = True
-        for client, groups in [(guest, ['core']), (member, ['core','study']),
+        for client, groups in [(guest, ['home']), (member, ['core','study']),
                                (teacher, ['core','accounting','study'])]:
             page = client.get('/')
             self.assertEqual(page.headers['Cache-Control'], 'no-store')
@@ -3170,8 +3192,65 @@ class LaunchReadiness(unittest.TestCase):
                 self.assertIn('immutable', asset.headers['Cache-Control'])
                 self.assertEqual(hashlib.sha256(gzip.decompress(asset.data)).hexdigest(), digest)
                 self.assertEqual(asset.data, guest.get(url, headers={'Accept-Encoding':'gzip'}).data)
+        # Speaking data and event handlers are private-screen work, never startup work.
+        for client in (guest, member, teacher):
+            html=client.get('/?page=home').get_data(as_text=True)
+            speaking=re.search(r'data-speaking="(/studio-assets/speaking-([a-f0-9]{64})\.js)"',html)
+            self.assertIsNotNone(speaking)
+            self.assertNotIn('const StudioSpeakingExam',self.delivered_core(client,html))
+            self.assertNotIn('window.studioSpeakingSimulation=Object.freeze',self.delivered_core(client,html))
+            asset=client.get(speaking[1],headers={'Accept-Encoding':'gzip'})
+            self.assertEqual(hashlib.sha256(gzip.decompress(asset.data)).hexdigest(),speaking[2])
+            self.assertIn(b'const StudioSpeakingExam',gzip.decompress(asset.data))
+            self.assertIn(b'window.studioSpeakingSimulation=Object.freeze',gzip.decompress(asset.data))
+            self.assertIn('immutable',asset.headers['Cache-Control'])
+            self.assertNotIn('Set-Cookie',asset.headers)
+            self.assertNotIn('href="'+speaking[1]+'"',html)
         self.assertEqual(guest.get('/studio-assets/core-invalid.js').status_code, 404)
         self.assertIn('no-store', teacher.get('/api/student/me').headers['Cache-Control'])
+
+    def test_public_home_assets_are_small_cached_and_role_safe(self):
+        import gzip, hashlib, re
+        from studio_public_home import home_css
+        guest = self.studio.app.test_client()
+        html = guest.get('/').get_data(as_text=True)
+        self.assertLess(len(html.encode()), 60_000)
+        self.assertIn('id="homeCalendar"', html)
+        self.assertIn('id="guestTrialOpen"', html)
+        for unused in ('id="teacherReaderPage"', 'id="myLessons"', 'id="accountingPage"', 'id="studentJournalPage"', 'id="studioCore"'):
+            self.assertNotIn(unused, html)
+        self.assertNotIn('Nanum+Gothic', html)
+        for ext, budget in [('css', 80_000), ('js', 10_000)]:
+            match = re.search(r'/studio-assets/home-([a-f0-9]{64})\.'+ext, html)
+            self.assertIsNotNone(match)
+            asset = guest.get(match[0], headers={'Accept-Encoding':'gzip'})
+            self.assertEqual(asset.status_code, 200)
+            self.assertIn('immutable',asset.headers['Cache-Control'])
+            self.assertNotIn('Set-Cookie',asset.headers)
+            self.assertLess(len(asset.data),budget)
+            self.assertEqual(hashlib.sha256(gzip.decompress(asset.data)).hexdigest(),match[1])
+            self.assertEqual(guest.get('/studio-assets/home-'+('0'*64)+'.'+ext).status_code,404)
+        for path in ('/static/top-banner-1024.webp','/static/top-banner-1536.webp','/blissful-footer-wordmark.webp'):
+            asset=guest.get(path)
+            self.assertEqual(asset.status_code,200)
+            self.assertEqual(asset.mimetype,'image/webp')
+            self.assertIn('public',asset.headers['Cache-Control'])
+        # Keep optional/negated selectors and responsive cascade; remove only
+        # mandatory IDs that cannot exist on the public home.
+        css=home_css('#private{color:red} #home,#private{color:blue} @media(max-width:500px){body:not(#private) #home{color:green}#private{display:none}}',{'home'})
+        self.assertNotIn('color:red',css)
+        self.assertNotIn('display:none',css)
+        self.assertIn('#home{color:blue}',css)
+        self.assertIn('body:not(#private) #home{color:green}',css)
+        self.assertIn('id="studioCore"',guest.get('/?page=home').get_data(as_text=True))
+        native=guest.get('/',headers={'User-Agent':'BlissfulStudioApp/1.0'})
+        self.assertIn('id="studioCore"',native.get_data(as_text=True))
+        self.assertIn('User-Agent',native.headers['Vary'])
+        compact=home_css('.missing{color:red}.present,.missing{color:blue}body:not(.missing) .present{color:green}',set(),{'present'})
+        self.assertNotIn('color:red',compact)
+        self.assertIn('.present{color:blue}',compact)
+        self.assertIn('body:not(.missing) .present{color:green}',compact)
+
 
     def test_direct_signup_initial_page(self):
         client=self.studio.app.test_client()
@@ -3188,7 +3267,7 @@ class LaunchReadiness(unittest.TestCase):
         # Signup exits startup after optional UI initialization, before normal routing.
         self.assertIn("if(signupIntent){initializeOptionalStudioUi();return;}const initialQuery=",html)
         self.assertLess(html.index("if(signupIntent){initializeOptionalStudioUi();return;}const initialQuery="),html.index("if(!restorePolicyCart())restoreStoredCart()"))
-        self.assertIn("document.addEventListener('DOMContentLoaded',()=>startStudio()",html)
+        self.assertIn("document.addEventListener('DOMContentLoaded',()=>startStudioWithEntry()",html)
         home=client.get('/').get_data(as_text=True)
         self.assertIn('<section id="account">',home)
         login=client.get('/?page=login').get_data(as_text=True)

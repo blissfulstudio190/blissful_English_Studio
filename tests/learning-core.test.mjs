@@ -661,7 +661,7 @@ test('member booking calendar reuses formatters and reads date availability once
 
 test('static teacher editors mount once, only for an authenticated teacher', () => {
   const source=readFileSync(new URL('../frontend/js/messages-and-startup.js',import.meta.url),'utf8');
-  const booking=readFileSync(new URL('../frontend/js/booking-and-account.js',import.meta.url),'utf8');
+  const booking=readFileSync(new URL('../frontend/js/account-navigation.js',import.meta.url),'utf8');
   const init=source.slice(source.indexOf('let teacherEditorsReady='),source.indexOf('function initializePublicPage()'));
   const forms=Object.fromEntries(['noteForm','calendarNoteForm','boardForm','dailyAdminForm','inlineNoteForm','materialNoteForm'].map(id=>[id,{id,editor:null,hint:false,video:false,
     querySelector(s){return s==='.rich-editor'?this.editor:s==='.spelling-help'?this.hint:null}}]));
@@ -858,6 +858,29 @@ test('reading position restores matching content only and records first boundary
  p.update(0);await p.flush();assert.equal(writes[0].offset,0);
  const q=positions.create({text,source,read:async()=>({offset:5,fingerprint:'old'}),write:async v=>writes.push(v),valid:()=>true,onRestore:()=>assert.fail('stale content')});
  await new Promise(setImmediate);assert.equal(q.start(),0);q.update(0);await q.flush();assert.equal(writes.length,2);
+});
+
+test('shared PDF pruning preserves active and nearby pages and releases farthest first', () => {
+  const source=readFileSync(new URL('../frontend/js/study-runtime.js',import.meta.url),'utf8');
+  const prune=vm.runInNewContext(source.slice(source.indexOf('function pruneDistantPdfPages'))+'\n;pruneDistantPdfPages');
+  const pane={clientHeight:500,getBoundingClientRect:()=>({top:0,bottom:500})};
+  const pages=Array.from({length:10},(_,i)=>({i,getBoundingClientRect:()=>({top:i*700,bottom:i*700+650})}));
+  const released=[];
+  prune(pane,pages,pages[9],()=>true,node=>released.push(node.i),6);
+  assert.deepEqual(released,[8,7,6,5]);
+});
+
+test('light homepage schedules calendar after paint and uses Korean midnight independently of host timezone',async()=>{
+ const source=readFileSync(new URL('../frontend/js/home-calendar.js',import.meta.url),'utf8');
+ class FixedDate extends Date {constructor(...args){super(...(args.length?args:['2026-12-31T15:01:00Z']))}}
+ const element=tag=>({tag,children:[],attrs:{},classList:{contains:()=>false,remove(){},add(){}},append(...children){this.children.push(...children)},replaceChildren(...children){this.children=children},setAttribute(k,v){this.attrs[k]=v}});
+ const ids=Object.fromEntries(['homeCalendar','homeMonth','homePrev','homeNext','homeSlots','homeSlotHint','homeSlotTitle','studioSchedule','account'].map(id=>[id,element(id)]));
+ ids.studioSchedule.textContent='{}';const frames=[],calls=[];
+ vm.runInNewContext(source,{Date:FixedDate,window:{},location:{protocol:'https:',pathname:'/'},fetch:async url=>{calls.push(url);return {ok:true,json:async()=>({slots:[]})}},document:{body:{dataset:{lightHome:'',studioSessionRole:'guest'}},getElementById:id=>ids[id],createElement:element,createDocumentFragment:()=>element('fragment')},requestAnimationFrame:fn=>frames.push(fn),console});
+ assert.equal(calls.length,0);frames.shift()();assert.equal(calls.length,0);frames.shift()();
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.match(calls[0],/date=2027-01-01/);assert.equal(ids.homeMonth.textContent,'January 2027');
+ assert.match(ids.homeSlotTitle.textContent,/1월 1일/);
 });
 
 test('Reader word navigation only continues an already playing session', () => {

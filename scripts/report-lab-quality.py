@@ -1,8 +1,13 @@
 """Summarize the available lab report without inventing field metrics."""
+import argparse
 import json
 from pathlib import Path
 
-path = Path("lighthouse.json")
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("report", nargs="?", default="lighthouse.json", type=Path)
+args = parser.parse_args()
+path = args.report
+print(f"### Lab report: {path.name}")
 if not path.exists():
     print("Lighthouse report unavailable; production field metrics not measured.")
 else:

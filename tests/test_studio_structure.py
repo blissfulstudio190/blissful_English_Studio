@@ -28,6 +28,17 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('journeyTab.after(entry)',journal)
 
 
+    def test_homepage_heading_hierarchy_and_student_tool_summary(self):
+        from studio_page import ROOT
+        home = (ROOT / 'frontend/pages/home.html').read_text()
+        self.assertEqual(home.count('<h1'),1)
+        self.assertIn('<h2>영어로 소통하는 즐거움</h2>',home)
+        self.assertIn('<h3>50분 1:1 체험 수업</h3>',home)
+        self.assertIn('수강생 전용 Reader · Shadowing · My Journal',home)
+        shell = (ROOT / 'static/index.html').read_text()
+        self.assertIn('<a class="studio-skip-link" href="#studioMain">',shell)
+        self.assertIn('<main class="wrap" id="studioMain" tabindex="-1">',shell)
+
     def test_media_budget_rejects_excess_work_and_releases_after_error(self):
         from studio_media_budget import WorkBudget
         budget=WorkBudget(1)
@@ -815,7 +826,10 @@ class StudioStructure(unittest.TestCase):
         self.assertIn("timeZone:'Asia/Seoul'",page)
         self.assertIn('window.studioHomeCalendar={connect(options)',page)
         self.assertIn('window.studioHomeCalendar.reset()',page)
-        self.assertIn("const home=byId('account');if(home&&!home.classList.contains('hidden'))reset()",page)
+        self.assertIn("const home=byId('account');",page)
+        self.assertIn("if(home&&!home.classList.contains('hidden')){",page)
+        self.assertIn("requestAnimationFrame(()=>requestAnimationFrame(()=>{if(seq===0)reset()}))",page)
+        self.assertIn("}else reset();",page)
         self.assertIn("heading.textContent=monthLabel(month);grid.replaceChildren(fragment)",page)
 
     def test_home_calendar_guest_date_notice_preserves_slot_preview(self):

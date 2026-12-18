@@ -128,6 +128,9 @@ def main():
         raise SystemExit('The repository mean MI fell below the phase-one refactor.')
     if mean(current.values()) <= 48.283579:
         raise SystemExit('The production module mean MI must exceed the PR 328 checkpoint (48.283579).')
+    production_baseline = 48.431176828314065  # 12b7e1a, verified on 2026-12-18
+    if mean(current.values()) < production_baseline:
+        raise SystemExit('The production module mean MI fell below the December 18 production baseline.')
     if current['app.py'] < 1.0:
         raise SystemExit('app.py MI must be at least 1.00.')
     # Keep the existing MI 20 floor for all other production modules.

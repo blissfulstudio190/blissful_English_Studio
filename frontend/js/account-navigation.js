@@ -1,0 +1,285 @@
+// Local preview only: browser data is not a secure account database.
+const teacherDigest='9e641b7866f3ad94a3f8738261fa94f7af6deb0f506aa9353750c6ace7c3f685';
+async function digest(value){if(!globalThis.crypto?.subtle)throw Error('Open this preview in a modern browser, or run the shared server.');return [...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value)))].map(x=>x.toString(16).padStart(2,'0')).join('')}
+function localStudents(){try{return JSON.parse(previewStore.getItem('blissful-students-preview-v1')||'[]')}catch{return []}}
+function setLocalStudents(rows){previewStore.setItem('blissful-students-preview-v1',JSON.stringify(rows))}
+function safeStudent(r){return {id:r.id,name:r.name,email:r.email,phone:r.phone,phone_verified:r.phone_verified||0,username:r.username||null,english_first_name:r.english_first_name||'',english_last_name:r.english_last_name||'',english_middle_initial:r.english_middle_initial||'',public_id:englishDisplayName(r.english_first_name,r.english_last_name,r.english_middle_initial)||r.public_id||r.username||null,avatar:r.avatar||null,booking_reminder:!!r.booking_reminder,renewal_reminder:!!r.renewal_reminder,email_notifications:r.email_notifications!==false&&r.email_notifications!==0,push_notifications:!!r.push_notifications,admin_change_reminder:!!r.admin_change_reminder,booking_reminder_email:notificationValue(r,'booking_reminder_email'),booking_reminder_push:notificationValue(r,'booking_reminder_push'),renewal_reminder_email:notificationValue(r,'renewal_reminder_email'),renewal_reminder_push:notificationValue(r,'renewal_reminder_push'),admin_change_reminder_email:notificationValue(r,'admin_change_reminder_email'),admin_change_reminder_push:notificationValue(r,'admin_change_reminder_push'),...Object.fromEntries(notificationKeys.map(k=>[k,notificationValue(r,k)])),watch_date:r.watch_date||'',watch_start:r.watch_start||'',watch_duration:r.watch_duration||'50'}}
+function syncCustomFocus(){const custom=$('#lessonFocus').value==='기타 (직접입력)';$('#customFocusLabel').classList.toggle('hidden',!custom);$('#customFocus').disabled=!custom;$('#customFocus').required=custom;}$('#lessonFocus').onchange=syncCustomFocus;syncCustomFocus();
+
+let certificateGeneration=0,certificateData=null,certificateOwner=null;
+function clearCertificatePreview(){
+ certificateData=null;certificateOwner=null;$('#certificatePreviewBody').replaceChildren();
+ if($('#certificateDialog').open)$('#certificateDialog').close();
+}
+function syncCertificateKind(){
+ const custom=$('#certificateSubject').value==='other';
+ $('#certificateSubjectDetailLabel').classList.toggle('hidden',!custom);
+ $('#certificateSubjectDetail').disabled=!custom;
+ $('#certificatePreview').disabled=local||!!config.review||!student||admin||!$('#certificateStart').value||!$('#certificateEnd').value||$('#certificateStart').value>$('#certificateEnd').value||(custom&&!$('#certificateSubjectDetail').value.trim());
+ $('#certificateHint').textContent=$('#certificateAttendance').checked?'출석·결석 횟수, 총 수강시간 및 출석률을 포함합니다.':'수강 등록 사실만 확인하며 출석 여부는 증명하지 않습니다.';
+}
+async function loadCertificates(){
+ const generation=++certificateGeneration,owner=student?.id;
+ clearCertificatePreview();$('#certificateStart').value='';$('#certificateEnd').value='';$('#certificateAttendance').checked=false;$('#certificateSubject').value='english';$('#certificateSubjectDetail').value='';
+ $('#certificateStatus').textContent='';syncCertificateKind();
+ if(!owner||admin||student.guest_trial||local||config.review){$('#certificateStatus').textContent='정식 회원 계정에서 발급할 수 있습니다.';return;}
+ try{
+  const d=await api('student/certificates');
+  if(generation!==certificateGeneration||student?.id!==owner||admin)return;
+  const orders=d.orders||[];if(orders.length){const min=orders.map(r=>r.start).sort()[0],max=orders.map(r=>r.end).sort().at(-1);for(const id of ['certificateStart','certificateEnd']){const input=$('#'+id);input.min=min;input.max=max;}$('#certificateStart').value=min;$('#certificateEnd').value=d.today<max?d.today:max;}else $('#certificateStatus').textContent='발급 가능한 수강권이 없습니다.';
+  syncCertificateKind();
+ }catch(e){if(generation===certificateGeneration&&student?.id===owner)$('#certificateStatus').textContent=e.message;}
+}
+function renderCertificate(d,el){
+ el.replaceChildren();el.classList.add('study-certificate');
+ const include=d.include_attendance===true;
+ const brand=make('div','certificate-brand');
+ const logo=make('img','certificate-brand-logo');
+ logo.alt='';logo.src='/blissful-footer-wordmark.png';logo.decoding='async';
+ logo.addEventListener('error',()=>{logo.hidden=true;},{once:true});
+ brand.append(logo,make('div','certificate-brand-name','Blissful English Studio'));
+ el.append(brand,make('h1','',include?'수강 및 출석확인증':'수강확인증'),make('p','certificate-english',include?'Certificate of Enrollment and Attendance':'Certificate of Enrollment'));
+ const rows=[['수강생 성명',d.name],['수강과목',d.course]];
+ if(d.subject_detail)rows.push(['세부 과목 (수강생 지정)',d.subject_detail]);
+ rows.push(['수강기간',d.start+' ~ '+d.end]);if(!d.period)rows.push(['등록 수강 횟수',d.duration+'분 × '+d.quantity+'회']);
+ const enrollment=make('section','certificate-enrollment');
+ enrollment.append(make('h2','certificate-section-title','수강 정보'));
+ for(const [label,value] of rows){const row=make('div','receipt-line');row.append(make('span','',label),make('b','',String(value)));enrollment.append(row);}
+ el.append(enrollment);
+ if(include){
+  const attendance=make('section','certificate-attendance');
+  attendance.append(make('h2','certificate-section-title','출석 정보'));
+  const stats=make('div','certificate-stats');
+  for(const [label,value] of [['출석 횟수',d.attended+'회'],['결석 횟수',d.absent+'회'],['출석률',d.rate==null?'산정 전':d.rate+'%']]){
+   const stat=make('div','certificate-stat');stat.append(make('span','',label),make('b','',value));stats.append(stat);
+  }
+  const total=make('div','certificate-total');
+  total.append(make('span','','총 수강시간'),make('b','',d.minutes+'분'+(d.minutes>=60?' ('+Math.floor(d.minutes/60)+'시간'+(d.minutes%60?' '+d.minutes%60+'분':'')+')':'')));
+  attendance.append(stats,total);el.append(attendance);
+ }
+ if(include&&d.scheduled>0){
+  el.append(make('p','certificate-statement','위 수강생의 수강 등록 및 출석 기록을 확인합니다.'));
+  el.append(make('p','receipt-notice','출석률 = 출석 횟수 ÷ (출석 횟수 + 결석 횟수) × 100. 종료된 예약 기준이며 취소·예정 수업은 제외됩니다.'));
+  if(d.split)el.append(make('p','receipt-notice','여러 수강권을 나누어 사용한 수업은 각 해당 확인증에 집계될 수 있습니다. 확인증 간 횟수·시간을 합산할 때 중복에 유의해 주세요.'));
+ }else if(include) el.append(make('p','certificate-statement','위 수강생이 상기 강좌에 등록하였음을 확인합니다. 발급일 현재 해당 수강권으로 종료된 수업 기록이 없어 출석률은 산정하지 않습니다.'));
+ else el.append(make('p','certificate-statement','위 수강생이 상기 강좌에 등록하였음을 확인합니다. 본 서류는 출석 여부를 증명하지 않습니다.'));
+ el.append(make('p','certificate-issued','발급일: '+d.issued));
+ const signature=make('div','certificate-signature');
+ signature.append(make('span','certificate-signature-label','담당 강사 · Instructor'),make('b','certificate-instructor',d.instructor||'Karen'));
+ const sign=make('span','certificate-signature-script',d.instructor||'Karen');
+ sign.setAttribute('aria-label','강사명 자동 서명 표시: '+(d.instructor||'Karen'));
+ signature.append(sign,make('span','certificate-signature-caption','강사명 자동 서명 · Electronic name signature'));
+ el.append(signature);
+ const issuer=(d.issuer||[]).filter(item=>['상호명','사업자등록번호','사업장 주소'].includes(item.label));
+ const footer=issuer.map(item=>item.label==='상호명'?item.value:item.label+' '+item.value);
+ footer.push('Blissful English Studio 시스템에서 발급한 서류입니다.');
+ el.append(make('p','certificate-footer-line',footer.join(' · ')));
+}
+$('#certificateStart').onchange=$('#certificateEnd').onchange=$('#certificateAttendance').onchange=$('#certificateSubject').onchange=$('#certificateSubjectDetail').oninput=()=>{certificateGeneration++;clearCertificatePreview();syncCertificateKind();};
+$('#certificatePreview').onclick=async()=>{
+ if(!student||admin||local||config.review)return;
+ const owner=student.id,generation=++certificateGeneration,btn=$('#certificatePreview');
+ const subject=$('#certificateSubject').value;
+ const params=new URLSearchParams({start:$('#certificateStart').value,end:$('#certificateEnd').value,attendance:$('#certificateAttendance').checked?'1':'0',subject});
+ if(subject==='other')params.set('subject_detail',$('#certificateSubjectDetail').value.trim());
+ clearCertificatePreview();btn.disabled=true;$('#certificateStatus').textContent='';
+ try{
+  const d=await api('student/certificates?'+params.toString());
+  if(generation!==certificateGeneration||student?.id!==owner||admin||$('#profile').dataset.activePane!=='certificates'||currentStudioView!=='profile')return;
+  certificateData=d;certificateOwner=owner;$('#certificateDialogTitle').textContent=d.include_attendance?'수강 및 출석확인증':'수강확인증';renderCertificate(d,$('#certificatePreviewBody'));$('#certificateDialog').showModal();
+ }catch(e){if(generation===certificateGeneration&&student?.id===owner)$('#certificateStatus').textContent=e.message;}
+ finally{if(generation===certificateGeneration)syncCertificateKind();}
+};
+$('#certificateClose').onclick=clearCertificatePreview;
+$('#certificateDialog').addEventListener('close',()=>{certificateData=null;certificateOwner=null;$('#certificatePreviewBody').replaceChildren();});
+$('#certificatePrint').onclick=async()=>{
+ if(!certificateData||!student||student.id!==certificateOwner||admin)return;
+ const data=certificateData,owner=certificateOwner,btn=$('#certificatePrint'),el=$('#printReceipt');
+ if(btn.disabled)return;
+ btn.disabled=true;
+ try{
+  renderCertificate(data,el);
+  const logo=el.querySelector('.certificate-brand-logo');
+  if(logo){try{await logo.decode();}catch(e){logo.hidden=true;}}
+  if(certificateData!==data||!student||student.id!==owner||admin||!$('#certificateDialog').open)return;
+  $('#certificateDialog').close();
+  document.body.classList.add('printing-receipt');
+  window.print();
+ }finally{btn.disabled=false;document.body.classList.remove('printing-receipt');el.replaceChildren();el.classList.remove('study-certificate');}
+};
+
+function placeReservationCard(target){const slot=$(target==='profile'?'#profileReservationSlot':'#bookingUpcomingSlot'),card=$('#upcomingCard');if(slot&&card&&card.parentElement!==slot)slot.append(card);}
+function selectBookingPane(pane='new'){const el=$('#student');el.dataset.bookingPane=pane;for(const b of el.querySelectorAll('[data-booking-pane]'))b.setAttribute('aria-pressed',String(b.dataset.bookingPane===pane));if(pane==='upcoming')paginateBookingRows();}
+for(const b of document.querySelectorAll('[data-booking-pane]'))b.addEventListener('click',()=>selectBookingPane(b.dataset.bookingPane));
+// Navigation preferences are deliberately in-memory and scoped to the current student.
+let navigationStudent='',navigationChoices={learning:'journey',profile:'history'};
+function navigationPreferences(){
+ const owner=student&&!admin&&!student.guest_trial&&!config.review?String(student.id||''):'';
+ if(owner!==navigationStudent){navigationStudent=owner;navigationChoices={learning:'journey',profile:'history'}}
+ return navigationChoices;
+}
+function rememberNavigationChoice(key,value){const state=navigationPreferences();if(navigationStudent)state[key]=value;}
+function preferredLearningTab(){
+ const explicit=new URLSearchParams(location.search).get('tab');
+ if(['journey','vocab','lessons','speaking'].includes(explicit))return explicit;
+ return navigationPreferences().learning;
+}
+function selectProfilePane(pane,refreshHistory=true){
+ const profile=$('#profile');if(!['history','certificates','messages','personal','notifications','voice','reservations','bookingHistory'].includes(pane))return;
+ rememberNavigationChoice('profile',pane);const previous=profile.dataset.activePane;profile.dataset.activePane=pane;placeReservationCard(pane==='reservations'?'profile':'booking');if(['reservations','bookingHistory'].includes(pane)&&student&&!admin){loadHistory().catch(e=>{$('#bookingEventList').textContent=e.message;$('#upcomingRecords').textContent=e.message;});}
+ for(const button of profile.querySelectorAll('[data-profile-pane]'))button.setAttribute('aria-pressed',String(button.dataset.profilePane===pane));
+ if(previous==='certificates'&&pane!=='certificates'){certificateGeneration++;clearCertificatePreview();}
+ if(pane==='certificates')loadCertificates();
+ if(previous==='voice'&&pane!=='voice')stopProfileVoice();
+ if(previous==='messages'&&pane!=='messages')window.clearProfileDirectMessages?.();
+ if(pane==='messages'&&student&&!admin&&!student.guest_trial)window.loadProfileDirectMessages?.();
+ if(refreshHistory&&pane==='history'&&student&&!admin)loadPasses().catch(e=>{$('#passOrders').textContent=e.message});
+}
+for(const button of document.querySelectorAll('#profile [data-profile-pane]'))button.addEventListener('click',()=>selectProfilePane(button.dataset.profilePane));
+$('#profilePhotoEdit').onclick=()=>{const editor=$('#profilePhotoEditor');editor.hidden=!editor.hidden;$('#profilePhotoEdit').setAttribute('aria-expanded',String(!editor.hidden));};
+let profileReturn='myLessons';
+function openProfile(from='myLessons'){if(!student)return;$('#withdrawForm').reset();$('#withdrawDetails').open=false;$('#withdrawError').textContent='';profileReturn=from;$('#profileError').textContent='';$('#profileSuccess').classList.add('hidden');view('profile');}
+$('#profileNav').onclick=()=>openProfile();
+
+$('#withdrawForm').onsubmit=async e=>{
+ e.preventDefault();if(!student)return;const f=e.target,password=f.elements.password.value,withdraw_reason=f.elements.withdraw_reason.value||'prefer_not',withdraw_detail=withdraw_reason==='prefer_not'?'':f.elements.withdraw_detail.value.trim(),btn=$('#withdrawSubmit'),errBox=$('#withdrawError');if(btn.disabled)return;errBox.textContent='';if(!f.elements.confirm.checked){errBox.textContent='Please confirm account closure. / 탈퇴에 동의해 주세요.';return;}btn.disabled=true;
+ try{
+  if(local){const id=student.id,rows=localStudents(),r=rows.find(x=>x.id===id);if(!r||r.hash!==await digest(r.salt+':'+password))throw Error('현재 비밀번호가 올바르지 않습니다.');const orders=allOrders(),bookings=load();const isDemoOrder=o=>o.student_id===id&&o.status==='demo'&&!o.paymentKey;const isDemoBooking=b=>b.student_id===id&&b.status==='demo'&&!b.paymentKey&&(!b.pass_order||orders.some(o=>o.id===b.pass_order&&isDemoOrder(o)));const upcoming=b=>new Date(b.date+'T'+b.end+':00+09:00').getTime()>Date.now();if(orders.some(x=>x.student_id===id&&['pending','processing','review'].includes(x.status))||bookings.some(x=>x.student_id===id&&['pending','processing','review'].includes(x.status)))throw Error('A payment is pending or under review. Contact the studio first.');if(bookings.some(x=>x.student_id===id&&['paid','demo'].includes(x.status)&&upcoming(x)&&!isDemoBooking(x)))throw Error('예정된 수업을 먼저 정리해 주세요.');if(orders.some(x=>x.student_id===id&&['paid','demo'].includes(x.status)&&x.remaining>0&&!isDemoOrder(x)))throw Error('남은 수강권을 먼저 정리해 주세요.');saveOrders(orders.map(o=>isDemoOrder(o)?{...o,remaining:0}:o));save(bookings.map(x=>x.student_id===id?{...x,status:isDemoBooking(x)&&upcoming(x)?'cancelled':x.status,name:'Former student',email:'',phone:'',focus:'',reason:''}:x));saveComments(localComments().filter(x=>x.student_id!==id));extraSave(extraRows().filter(x=>x.owner!==id&&x.referrer!==id));StudioWithdrawals.saveLocal([...StudioWithdrawals.readLocal(),{name:r.name,withdrawn_at:Date.now()/1000,reason:withdraw_reason,detail:withdraw_detail}]);setLocalStudents(rows.filter(x=>x.id!==id));}
+  else {const result=await api('student/withdraw',{password,confirm:true,withdraw_reason,withdraw_detail});if(!result.ok)throw Error('회원탈퇴를 확인할 수 없습니다.');}
+ }catch(err){errBox.textContent=err.message;btn.disabled=false;return;}
+ // Account deletion has committed. Do not let a later UI error prevent logout.
+ student=null;admin=false;passOrders=[];passOrdersOwner=null;signupStatusEpoch++;signupVerifiedEmail='';signupWaitingEmail='';signupEmailEdited=false;
+ try{sessionStorage.removeItem('blissful-trial-intent');}catch{}
+ if(!local){location.replace(location.pathname+'?account=closed');return;}
+ f.reset();$('#withdrawDetails').open=false;$('#studentForm').reset();setTrialIntent(false);resetEdit();mode(false);view('account');showAccountMessage('회원탈퇴가 완료되었습니다.');btn.disabled=false;
+};
+
+$('#profileForm').onsubmit=async e=>{e.preventDefault();if(!student)return;let f=e.target,x=Object.fromEntries(new FormData(f));x.name=x.name.trim();x.email=x.email.trim().toLowerCase();x.phone=x.phone.trim();$('#profileError').textContent='';$('#profileSuccess').classList.add('hidden');$('#profileSave').disabled=true;try{if(!x.name||x.name.length>100||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x.email)||x.email.length>200||x.phone.length>40)throw Error('연락처를 확인해 주세요.');if(local){let rows=localStudents(),r=rows.find(r=>r.id===student.id);if(!r)throw Error('다시 로그인해 주세요.');if(x.email!==r.email){if(!x.password||r.hash!==await digest(r.salt+':'+x.password))throw Error('이메일을 변경하려면 현재 비밀번호를 입력해 주세요.');if(rows.some(o=>o.id!==r.id&&o.email===x.email))throw Error('사용할 수 없는 이메일입니다.');}Object.assign(r,{name:x.name,email:x.email,phone:x.phone});setLocalStudents(rows);student=safeStudent(r)}else {let response=await api('student/profile',x);if(response.verificationRequired){student=null;passOrders=[];view('account');mode(false);showAccountMessage(response.delivery?'새 이메일 인증 후 다시 로그인해 주세요.':'이메일이 변경되었습니다. 인증메일을 재발송해 새 주소를 인증해 주세요.');return}student=response.student;}f.elements.password.value='';$('#profileSuccess').classList.remove('hidden')}catch(err){$('#profileError').textContent=err.message}finally{$('#profileSave').disabled=false}};
+function syncAdminNavigation(){
+ const teacher=!!admin&&!student&&!config.review;
+ document.body.classList.toggle('compact-admin-nav',teacher);
+ $('#extraNav .header-menu-label').textContent=teacher?'Students':'Student management';
+ // The legacy board link duplicates Toofish. Preserve the hidden compatibility target, not a fourth menu item.
+ $('#boardNav').classList.add('hidden');$('#boardNav').hidden=true;
+ for(const nav of document.querySelectorAll('.admin-community-tabs'))nav.hidden=!teacher;
+ window.StudioCompactNavigation?.sync(currentStudioView);
+}
+document.querySelectorAll('[data-admin-community]').forEach(b=>b.addEventListener('click',()=>{if(admin&&!student&&!config.review)view(b.dataset.adminCommunity)}));
+function syncSessionActions(){
+ syncPaymentNoticeOwner();
+ if(bookingSuccessOwner&&student?.id!==bookingSuccessOwner)clearBookingSuccess();
+ if(passOrdersOwner!==student?.id||admin){manualPaymentReceipts=[];studentManualTransactions=[];$('#studentManualTransactions')?.replaceChildren();$('#studentManualReceipts')?.replaceChildren();const manual=$('#manualReceiptDialog');if(manual?.open&&!admin)manual.close();const viewReceipt=$('#manualReceiptViewDialog');if(viewReceipt?.open)viewReceipt.close();}
+ const role=student?'student':admin?'teacher':'guest';
+ if(role==='teacher'){window.blissfulAnalytics?.excludeTeacher();initializeTeacherEditors();}
+ for(const [id,visible] of [['headerStudentSignIn',role==='guest'],['studentLogout',role==='student'],['teacherLogout',role==='teacher'],['teacherJournalNav',role==='teacher'&&!config.review]]){
+  const control=$('#'+id);control.hidden=!visible;control.classList.toggle('hidden',!visible);
+ }
+ document.body.dataset.studioSessionRole=role;
+ // Account identity and essential menu state must not depend on optional widgets.
+ const signed=role!=='guest',member=role==='student',guestTrial=!!student?.guest_trial;
+ if(signed)$('#guestLoginNotice')?.classList.add('hidden');
+ for(const [id,visible] of [['studentNav',member],['bookNav',member&&!guestTrial],['profileNav',member&&!guestTrial],['guestAccessCard',!signed],['guestIntro',!signed]]){
+  const el=$('#'+id);if(el){el.hidden=!visible;el.classList.toggle('hidden',!visible);}
+ }
+}
+function syncLearningPageTitle(){
+ const learningTitle=$('#historyGreetingText');
+ const learningName=String(student?.english_first_name||'').trim();
+ if(learningTitle)learningTitle.textContent=learningName?learningName+"'s Learning":'My Learning';
+}
+let referralViewOwner=null;function syncNav(){navigationPreferences();syncSessionActions();window.studioSevenBeatitudes?.sync?.();if(!student||admin||student.id!==certificateOwner)clearCertificatePreview();document.body.classList.toggle('studio-member-nav',!!student&&!admin);document.body.classList.toggle('studio-visitor-nav',!student&&!admin);if(!student||admin||student.guest_trial){for(const id of ['lessonNotesListDialog','lessonNoteDialog']){const d=$('#'+id);if(d.open)d.close()}}for(const id of ['boardSearch','dailySearch']){const visible=!!student&&!admin&&!student.guest_trial&&!config.review;const label=$('#'+id+'ActivityLabel'),sel=$('#'+id+'Activity');label.hidden=!visible;if(!visible||sel.dataset.owner!==student?.id)sel.value='all';sel.dataset.owner=student?.id||'';}const referralOwner=student&&!student.guest_trial&&!admin?student.id:null;$('#profileReferralCard').classList.toggle('hidden',referralOwner===null);if(referralViewOwner!==referralOwner){referralViewOwner=referralOwner;$('#refCode').textContent='';$('#referralEntries').replaceChildren();$('#referralStatus').textContent='';$('#referralForm').reset();}document.body.classList.toggle('teacher-workspace',!!admin);let signed=!!student||admin;for(const b of document.querySelectorAll('[data-calendar-subscribe]'))b.hidden=!student||admin||student.guest_trial||local||config.review;if(!student||admin||calendarSubscriptionOwner&&calendarSubscriptionOwner!==student.id)clearCalendarSubscription();$('#dailyFooterCta').hidden=signed;$('#aboutTrialStart').classList.toggle('hidden',signed);$('#aboutStart').textContent=student?'수강권 충전':'회원가입';$('#aboutNav').classList.remove('hidden');$('#aboutNav').hidden=false;$('#extraNav').classList.toggle('hidden',!admin);$('#extraNav .header-menu-label').textContent='Student management';const nameAdmin=document.querySelector('.business-name-admin');if(nameAdmin){nameAdmin.disabled=!!admin||!!config.review||!!publicPage?.review;if(nameAdmin.disabled)nameAdmin.removeAttribute('aria-label');else nameAdmin.setAttribute('aria-label',nameAdmin.textContent+' · 관리자 로그인');}$('#adminCalendarNav').classList.toggle('hidden',!admin);$('#accountingNav').classList.toggle('hidden',!admin||!!student||!!config.review);$('#accountingNav').hidden=!admin||!!student||!!config.review;for(const k of ['adminModeratorNav','adminDailyModeratorNav']){$('#'+k).classList.add('hidden');$('#'+k).hidden=true;}$('#studentNav').classList.toggle('hidden',!student||!!admin);$('#studentNav').hidden=!student||!!admin;$('#studentNav .header-menu-label').textContent='My Learning';for(let key of ['bookNav','profileNav']){const navButton=$('#'+key);navButton.classList.toggle('hidden',!student);navButton.hidden=!student;}$('#profileNav .header-menu-label').textContent='My Profile';$('#passNav').classList.toggle('hidden',admin);$('#passNav').classList.remove('login-needed');$('#passNav .header-menu-label').textContent=student?'수강권 충전':'예약 가능 시간';$('#guestIntro').classList.toggle('hidden',signed);$('#guestAccessCard').classList.toggle('hidden',signed);syncLearningPageTitle();$('#guestTrialOpen').classList.toggle('hidden',signed);$('#guestTrialNav').classList.toggle('hidden',signed);$('#guestTrialNav').hidden=signed;$('#mobileTrialShortcut').classList.toggle('hidden',signed);for(const k of ['profileNav','reviewNav']){const el=$('#'+k);if(!el)continue;const hide=k==='profileNav'?(!student||!!student.guest_trial):false;el.classList.toggle('hidden',hide);el.hidden=hide;}if(student?.guest_trial){$('#passNav .header-menu-label').textContent='체험 수강권';$('#studentNav .header-menu-label').textContent='예약 내역';$('#bookNav').classList.toggle('hidden',!hasBookableTrial());$('#bookNav').hidden=!hasBookableTrial();}for(const sync of [syncLearningNav,syncTrialAvailability,syncMobileNav,syncInlineEditors,syncQuestionNav,syncAdminNavigation]){try{sync()}catch(e){console.error('Optional navigation update failed',e)}}if(!qaIdentity()&&$('#directDialog').open)$('#directDialog').close();window.StudioNativeBridge?.sync();}
+// All full-page navigation starts at the document top, not at the old view's offset.
+let pageScrollEpoch=0;
+if('scrollRestoration' in history)history.scrollRestoration='manual';
+function resetPageScroll(){
+ const epoch=++pageScrollEpoch;
+ const top=()=>{window.scrollTo({top:0,left:0,behavior:'instant'});const root=document.scrollingElement;if(root){root.scrollTop=0;root.scrollLeft=0}};
+ top();
+ requestAnimationFrame(()=>{if(epoch===pageScrollEpoch)top()});
+}
+function view(id,replaceRoute=false,options={}){if(id==='board'||id==='moderator')id='sevenBeatitudes';if(currentStudioView==='adminMaterialsPage'&&id!==currentStudioView&&!leaveMaterialEditor()){if(replaceRoute&&materialEditorURL)history.replaceState({},'',materialEditorURL);return false;}if(['board','dailyBeatitudes','moderator','dailyModerator'].includes(currentStudioView)&&id!==currentStudioView&&!allowCommunityNavigation()){if(replaceRoute){const u=new URL(location.href);u.searchParams.set('page',studioRoutes[currentStudioView]);history.replaceState({},'',u.href)}return false;}if(currentStudioView==='teacherMessagesPage'&&id!==currentStudioView&&!canLeaveTeacherReply()){if(replaceRoute){const u=new URL(location.href);u.searchParams.set('page',studioRoutes[currentStudioView]);history.replaceState({},'',u.href)}return false;}if(currentStudioView==='studentJournalPage'&&id!==currentStudioView&&window.studentJournal?.beforeLeave(()=>view(id,replaceRoute,options),()=>{if(replaceRoute){const u=new URL(location.href);u.searchParams.set('page','my-journal');history.replaceState({},'',u.href)}}))return;$('#headerCommunity').open=false;if(currentStudioView==='extras'&&id!=='extras')detachNoteDraft($('#noteForm'));if(currentStudioView==='profile'&&id!=='profile')clearCalendarSubscription();if(!sessionReady){sessionStatus('로그인 상태를 확인하고 있습니다.');if(!local&&['loginPage','signupPage'].includes(id)){const u=new URL('/',location.origin);u.searchParams.set('page',studioRoutes[id]);if(location.pathname!==u.pathname||location.search!==u.search)location.assign(u.href);}return}if(currentStudioView==='teacherReaderPage'&&id!==currentStudioView)window.teacherReader?.stop();if(id==='teacherReaderPage'&&!qaIdentity())id=student?'myLessons':'account';if(id==='studentMaterialsPage'&&student&&(student.guest_trial||config.review))id='myLessons';if(id==='studentJournalPage'&&((!admin&&!student)||student?.guest_trial||config.review||local))id=student?'myLessons':'account';if(currentStudioView==='studentMaterialsPage'&&id!==currentStudioView)clearStudentMaterials();if(typeof inlineStudyPanels!=='undefined'&&currentStudioView!==id)suspendInlineStudy();if(id!=='profile'&&currentStudioView==='profile'){stopProfileVoice();certificateGeneration++;clearCertificatePreview();}if(document.getElementById('learningToolsDialog')?.open&&learningMode==='readaloud'&&currentStudioView!==id)learningDialog.close();if(['adminAllNotesPage','adminMaterialsPage','teacherProfile','teacherMessagesPage','accountingPage'].includes(id)&&(!admin||student||config.review))id='account';if(publicPage&&!publicInitializing){publicNavigate(id);return;}if(id==='dailyModerator')id='dailyBeatitudes';$('#guestLoginNotice').classList.add('hidden');if(student?.guest_trial&&['profile','extras','board','teacher','loginPage','signupPage'].includes(id)&&!(id==='teacher'&&adminLoginIntent))id='student';if(id==='purchaseHistory')id=student?.guest_trial?'passes':'profile';placePurchaseHistory();if(id==='extras'&&!admin)id=student?'myLessons':'account';if(['moderator','dailyModerator'].includes(id)&&(!admin||student||config.review))id='account';if(config.review&&id==='teacher')id='account';if(student&&id==='teacher'&&!adminLoginIntent)id='myLessons';if(id!=='teacher')adminLoginIntent=false;if(!student&&studentPrivateViews.has(id)&&!(admin&&id==='studentJournalPage')){pendingStudentView=id;id='loginPage';}if((student||admin)&&['loginPage','signupPage'].includes(id))id=student?'student':'teacher';if(id==='checkout'&&!cartItem)id='passes';ensureBankOrderReceived();if(id!=='student'){slotWatchMode=false;slotWatchChoice=null;clearBookingSuccess();}if(currentStudioView!==id&&currentStudioView==='teacherMessagesPage')clearTeacherMessages();if(currentStudioView!==id&&['adminAllNotesPage','adminMaterialsPage'].includes(currentStudioView))clearTeacherWorkspace(currentStudioView);if(id!=='profile')window.clearProfileDirectMessages?.();if(currentStudioView==='teacherProfile'&&id!=='teacherProfile'){stopTeacherProfileVoice();const backup=$('#databaseBackupPanel');backup.open=false;$('#databaseBackupForm').elements.password.value='';$('#systemStatusPanel').open=false;}if(currentStudioView==='studentJournalPage'&&id!==currentStudioView)window.studentJournal?.close();currentStudioView=id;window.studioSevenBeatitudes?.setLearningContext?.(id==='sevenBeatitudes'&&(options.blessingFromLearning===true||(replaceRoute&&new URLSearchParams(location.search).get('blessing')==='learning')));$('#adminSwitchNotice').hidden=!(id==='teacher'&&student&&!admin);window.blissfulAnalytics?.view(id,{excluded:local||admin||!!config.review||!!config.demo||!!config.test||!!window.studioStudentPreview,signed:!!student,learningTab:id==='myLessons'&&canViewMyNotes()?(options.learningTab||preferredLearningTab()):'journey'});let auth=['loginPage','signupPage'].includes(id);let display=auth?'authPage':id;let route=studioRoutes[id];if(!window.studioStudentPreview&&!local&&!publicPage&&!publicInitializing){let u=new URL(location.href);if(u.pathname.startsWith('/public/')||u.pathname==='/admin-login'){u.pathname='/';u.search='';}if(route)u.searchParams.set('page',route);else u.searchParams.delete('page');if(route!==sharedTarget.page)u.searchParams.delete('post');if(id!=='loginPage'&&id!=='signupPage')pendingStudentView=null;if(id==='loginPage'&&studentPrivateViews.has(pendingStudentView))u.searchParams.set('returnPage',studioRoutes[pendingStudentView]);else u.searchParams.delete('returnPage');if(id!=='loginPage')u.searchParams.delete('expired');if(id==='sevenBeatitudes'&&(options.blessingFromLearning===true||(replaceRoute&&u.searchParams.get('blessing')==='learning')))u.searchParams.set('blessing','learning');else u.searchParams.delete('blessing');if(id!=='myLessons')u.searchParams.delete('tab');else if(['journey','vocab','lessons','speaking'].includes(options.learningTab))u.searchParams.set('tab',options.learningTab);else if(!replaceRoute&&!u.searchParams.has('tab'))u.searchParams.set('tab',navigationPreferences().learning);if(u.href!==location.href)history[replaceRoute||!route?'replaceState':'pushState']({},'',u.href)}if(auth){mode(id==='signupPage');if(registerMode)refreshSignupStatus()}if(['cart','checkout'].includes(id))renderCart();if(id==='orderReceived')renderBankOrderReceived();for(let name of ['student','teacher','account','myLessons','profile','board','dailyBeatitudes','sevenBeatitudes','extras','reviews','moderator','dailyModerator','passes','about','authPage','cart','checkout','orderReceived','guestTrialPage','adminAllNotesPage','adminMaterialsPage','teacherProfile','teacherMessagesPage','accountingPage','studentMaterialsPage','teacherReaderPage','studentJournalPage'])$('#'+name)?.classList.toggle('hidden',name!==display&&!(display==='studentMaterialsPage'&&name==='myLessons'));if(id==='account'){$('#guestCalendarMessage').classList.add('hidden');$('#guestPassMessage').classList.add('hidden');renderHomeCalendar()}syncNav();if(id==='reviews'){syncReviewForm();loadReviews().catch(e=>$('#reviewStatus').textContent=e.message)}if(id==='extras'){if(admin){resetStudentDirectory(!options.studentOwner);if(options.studentOwner){extraOwner=options.studentOwner;setStudentDirectoryMode();}}if(student||admin)loadExtras().catch(e=>$('#extraStatus').textContent=e.message)}if(id==='dailyBeatitudes')loadDaily();if(id==='sevenBeatitudes')openCommunityFeed();if(id==='dailyModerator'&&admin)loadDailyAdmin();if(id==='accountingPage'&&admin)loadAccounting().catch(e=>$('#accountingStatus').textContent=e.message);if(id==='teacher'&&admin)refresh().catch(e=>$('#adminError').textContent=e.message);if(id==='student'){placeReservationCard('booking');selectBookingPane('new');if(student?.guest_trial&&student.guest_focus&&!editing){const topic=$('#lessonFocus');const match=Array.from(topic.options).some(o=>o.value===student.guest_focus);topic.value=match?student.guest_focus:'기타 (직접입력)';$('#customFocus').value=match?'':student.guest_focus;syncCustomFocus()}$('#bookingCalendarMessage').classList.add('hidden');renderBalances($('#passBalances'));renderDur();renderSlots();summary();loadHistory().catch(e=>{$('#upcomingRecords').textContent=e.message;$('#bookingEventList').textContent='예약 기록을 불러오지 못했습니다. '+e.message;$('#bookingEventPager').replaceChildren()})}if(student)loadPasses().catch(e=>{$('#passError').textContent=e.message;$('#error').textContent=e.message});if(id==='studentMaterialsPage'){selectMyLessonTab('materials');if(replaceRoute)refreshStudentMaterials();}if(id==='myLessons'){refreshGarden();void refreshLearningOverview();const tab=['journey','vocab','lessons','speaking'].includes(options.learningTab)?options.learningTab:preferredLearningTab();selectMyLessonTab(tab,!!options.focusTab);loadHistory().catch(e=>$('#studentRecords').textContent=e.message).then(()=>{if(currentStudioView==='myLessons'&&canViewMyNotes())return loadVocabulary()}).catch(e=>$('#vocabStatus').textContent=e.message)}if(id==='profile'){selectProfilePane(navigationPreferences().profile,false);$('#profilePhotoEditor').hidden=true;$('#profilePhotoEdit').setAttribute('aria-expanded','false');if(student){renderAvatar();renderProfileVoice();const f=$('#profileForm');for(const n of ['name','email','phone'])f.elements[n].value=student[n]||'';f.elements.password.value='';}renderNotificationSettings();renderPublicId();}if(id==='teacherProfile'){renderTeacherProfileVoice();loadTeacherQaPrefs();StudioTeacherIdentity.load();void window.teacherReader?.loadPolicy();}if(id==='teacherReaderPage'){window.teacherReader?.open();if(options.resumeReader)void window.teacherReader?.resumeLatest();}if(id==='studentJournalPage')window.studentJournal?.open(options.journalPane);if(id==='passes'&&student&&!student.guest_trial&&!admin){loadStudentTools().catch(e=>$('#referralStatus').textContent=e.message);}resetPageScroll()}
+// Localize native required-field prompts on the student account form.
+$('#studentForm').addEventListener('invalid', event => {
+ const field=event.target;
+ if(field.validity.valueMissing) field.setCustomValidity('이 항목을 입력해 주세요.');
+}, true);
+for(const eventName of ['input','change','reset']) $('#studentForm').addEventListener(eventName,event=>{
+ if(eventName==='reset'){for(const field of event.currentTarget.elements) if(field.setCustomValidity) field.setCustomValidity('');}
+ else if(event.target.setCustomValidity) event.target.setCustomValidity('');
+});
+let signupVerifiedEmail='',signupWaitingEmail='',signupBusy=false,studentSubmitting=false,signupUsernameBusy=false,signupUsernameEpoch=0,signupLinkBusy=false,signupStatusEpoch=0,signupEmailEdited=false;
+function englishDisplayName(first,last,middle=''){first=String(first||'').trim();last=String(last||'').trim();return first&&last?[first,String(middle||'').trim().toUpperCase(),Array.from(last)[0].toUpperCase()].filter(Boolean).join(' '):''}
+function localMiddleInitial(first,last,value,owner=null,previous=''){const base=englishDisplayName(first,last).toLowerCase(),others=localStudents().filter(r=>r.id!==owner),occupied=new Set(others.map(r=>englishDisplayName(r.english_first_name,r.english_last_name,r.english_middle_initial).toLowerCase()));if(!previous&&!occupied.has(base)&&!others.some(r=>englishDisplayName(r.english_first_name,r.english_last_name).toLowerCase()===base))return '';const middle=String(value||'').trim().toUpperCase();let message='';if(!/^[A-Z]{1,5}$/.test(middle))message='같은 댓글 표시 이름이 있습니다. 한글 이름의 영문 이니셜을 입력해 주세요. 예: HJ';else if(occupied.has(englishDisplayName(first,last,middle).toLowerCase()))message='같은 이니셜까지 사용 중입니다. 한글 성을 포함한 이니셜을 입력해 보시거나 고객센터에 문의해 주세요.';if(message){const e=Error(message);e.response={field:'english_middle_initial'};throw e}return middle}
+function validateEnglishName(value){const name=String(value||'').normalize('NFC').trim().replace(/\s+/g,' ');if(!name||Array.from(name).length>50||!name.split(/[ '’\-]/).every(part=>part&&Array.from(part).every(ch=>/\p{Script=Latin}/u.test(ch)&&/\p{L}/u.test(ch))))throw Error('영문 이름은 영문자, 공백, 하이픈 또는 아포스트로피로 입력해 주세요.');return name}
+function setSignupMiddleVisible(visible){const input=$('#signupEnglishMiddle');$('#signupMiddleField').classList.toggle('hidden',!visible);input.disabled=!visible;input.required=visible;if(!visible)input.value='';}
+function clearSignupUsernameCheck(){const name=englishDisplayName($('#signupEnglishFirst').value,$('#signupEnglishLast').value,$('#signupEnglishMiddle').disabled?'':$('#signupEnglishMiddle').value);$('#signupEnglishPreview').textContent=name?'댓글 표시 이름: '+name:'댓글에는 영문 이름과 성의 첫 글자만 표시됩니다. 예: Karen P'}
+for(const id of ['signupEnglishFirst','signupEnglishLast'])$('#'+id).addEventListener('input',()=>{setSignupMiddleVisible(false);clearSignupUsernameCheck()});
+$('#signupEnglishMiddle').addEventListener('input',e=>{e.target.value=e.target.value.toUpperCase();clearSignupUsernameCheck()});
+function signupPhoneRequired(){return config.signupPhoneVerificationRequired===true}
+let signupPhoneSent=null,signupPhoneConfirmed=null,signupExistingCodeOpen=false;
+function signupPhoneIdentity(){let f=$('#studentForm').elements;return {phone:String(f.phone.value||'').replace(/[\s-]/g,'').replace(/^\+82(?=10[0-9]{8}$)/,'0'),email:f.email.value.trim().toLowerCase()}}
+function signupPhoneMatches(state){const current=signupPhoneIdentity();return !!state&&state.phone===current.phone&&state.expires>Date.now()&&state.version===config.policyVersion}
+function restoreSignupPhone(proof){if(!proof||proof.version!==config.policyVersion||!Number.isFinite(proof.expires_in)||proof.expires_in<=0||!signupPhoneRequired())return;const f=$('#studentForm').elements,phone=String(proof.phone||'').replace(/^\+82(?=10[0-9]{8}$)/,'0');if(!/^010[0-9]{8}$/.test(phone)||f.phone.value&&signupPhoneIdentity().phone!==phone)return;if(!f.phone.value)f.phone.value=phone;signupPhoneSent=signupPhoneConfirmed={phone,version:proof.version,expires:Date.now()+1000*proof.expires_in};renderSignupPhone()}
+function signupPhoneIsConfirmed(){return signupPhoneMatches(signupPhoneConfirmed)&&$('#studentForm').elements.consent.checked}
+function resetSignupPhone(){signupPhoneSent=null;signupPhoneConfirmed=null;$('#signupPhoneCode').value='';$('#signupPhoneStatus').textContent='';}
+function renderSignupPhone(){const enabled=registerMode&&signupPhoneRequired()&&!config.review,done=enabled&&signupPhoneIsConfirmed(),sent=enabled&&signupPhoneMatches(signupPhoneSent);$('#signupPhoneSend').classList.toggle('hidden',!enabled||done);$('#signupPhoneDone').classList.toggle('hidden',!done);$('#signupPhoneTools').classList.toggle('hidden',!enabled||done);$('#signupPhoneCodeTools').classList.toggle('hidden',!sent||done);$('#signupPhoneCode').readOnly=done;$('#signupPhoneCode').required=false;$('#signupPhoneCode').disabled=!enabled;$('#signupPhoneSend').textContent=sent?'재발송':'인증하기';if(enabled&&!sent&&signupPhoneSent){resetSignupPhone();$('#signupPhoneStatus').textContent='인증 유효시간이 지났습니다. 다시 인증해 주세요.';}}
+$('#signupExistingCode').onclick=()=>{signupExistingCodeOpen=true;syncSignupForm();$('#signupEmailCode').focus()};
+function setStudentPasswordVisible(button,visible){const input=document.getElementById(button.dataset.passwordTarget);input.type=visible?'text':'password';button.setAttribute('aria-pressed',String(visible));button.setAttribute('aria-label',visible?'비밀번호 숨기기':'비밀번호 표시');}
+for(const button of document.querySelectorAll('#studentForm .password-eye,#loginForm .password-eye,#databaseBackupForm .password-eye'))button.addEventListener('click',()=>setStudentPasswordVisible(button,button.getAttribute('aria-pressed')!=='true'));
+for(const id of ['loginForm','databaseBackupForm']){const form=document.getElementById(id);if(!form)continue;const hide=()=>{for(const button of form.querySelectorAll('.password-eye'))setStudentPasswordVisible(button,false)};form.addEventListener('submit',hide,true);form.addEventListener('reset',hide);if(id==='databaseBackupForm')document.getElementById('databaseBackupPanel')?.addEventListener('toggle',()=>{if(!document.getElementById('databaseBackupPanel').open)hide()});}
+$('#studentForm').addEventListener('reset',()=>{for(const button of document.querySelectorAll('#studentForm .password-eye'))setStudentPasswordVisible(button,false);});
+function syncSignupForm(){let f=$('#studentForm'),ready=registerMode&&!!signupVerifiedEmail&&f.elements.email.value.trim().toLowerCase()===signupVerifiedEmail,details=registerMode,phoneCheck=details&&signupPhoneRequired()&&!config.review;$('#signupEmailTools').classList.toggle('hidden',!registerMode);$('#signupSend').classList.toggle('hidden',!registerMode||ready);$('#signupEmailDone').classList.toggle('hidden',!ready);$('#signupSend').disabled=!sessionReady||signupBusy||signupLinkBusy||studentSubmitting||!!config.review;let waiting=!!signupWaitingEmail&&f.elements.email.value.trim().toLowerCase()===signupWaitingEmail;$('#signupCodeTools').classList.toggle('hidden',!registerMode||ready||!!config.review||local||(!waiting&&!signupExistingCodeOpen));$('#signupExistingCode').classList.toggle('hidden',!registerMode||ready||!!config.review||local||waiting||signupExistingCodeOpen);$('#signupContinue').disabled=ready||signupBusy||signupLinkBusy||studentSubmitting;$('#signupEmailCode').disabled=ready||signupBusy||signupLinkBusy||studentSubmitting;$('#signupSend').textContent=signupBusy?'발송 중…':waiting?'재발송':'인증하기';$('#signupHint').textContent=ready?'':signupLinkBusy?'이메일 인증을 확인하는 중입니다.':waiting?'인증메일의 6자리 인증번호를 입력하거나 이메일에 포함된 링크를 클릭해 주세요. 인증번호와 링크는 30분 동안 유효합니다. 인증메일은 60초 후부터 다시 보낼 수 있습니다.':local?'Preview only: no real email will be sent.':'';f.elements.email.readOnly=signupBusy||signupLinkBusy||studentSubmitting;for(let id of ['newEnglishNames','newName','newPhone','newBirthDate','passwordHint','registerConsent'])$('#'+id).classList.toggle('hidden',!details);$('#signupPasswordLabel').classList.remove('hidden');for(const key of ['english_first_name','english_last_name']){f.elements[key].required=details;f.elements[key].disabled=!details}if(details)clearSignupUsernameCheck();f.elements.name.required=details;f.elements.name.disabled=!details;f.elements.phone.required=details;f.elements.phone.disabled=!details;if(!details)f.elements.birth_date.setCustomValidity('');f.elements.birth_date.required=details;f.elements.birth_date.disabled=!details;f.elements.birth_date.max=today();f.elements.code.required=false;f.elements.code.disabled=!phoneCheck;f.elements.consent.required=details;f.elements.consent.disabled=!details;$('#signupPasswordConfirmLabel').classList.toggle('hidden',!details);f.elements.password_confirmation.required=details;f.elements.password_confirmation.disabled=!details;if(!details){f.elements.password_confirmation.value='';setStudentPasswordVisible($('#signupPasswordConfirmLabel .password-eye'),false)}f.elements.password.required=true;f.elements.password.minLength=0;f.elements.password.setCustomValidity('');f.elements.password.autocomplete=registerMode?'new-password':'current-password';$('#studentSubmit').textContent=window.studioAuthActionPending&&!registerMode?'Signing in…':registerMode?'가입하기':'로그인';$('#studentSubmit').disabled=!!window.studioAuthActionPending||(!window.studioIndependentAuth||registerMode)&&!sessionReady||studentSubmitting||signupBusy||signupLinkBusy||(registerMode&&!!config.review);$('#signupCompletionHint').classList.toggle('hidden',!details||ready||!!config.review);if(registerMode&&config.review)$('#signupHint').textContent='심사용 회원가입 화면입니다. 실제 회원가입 및 인증메일 발송은 정식 운영 시 이용할 수 있습니다.';renderSignupPhone();}
+function newPasswordLengthError(password){const n=Array.from(password||'').length;return n<8||n>128?'비밀번호는 8자 이상 128자 이하로 입력해 주세요.':!(/[A-Z]/.test(password)&&/[a-z]/.test(password)&&/[0-9]/.test(password)&&/[!-/:-@\[-`{-~]/.test(password))?'영문 대문자, 소문자, 숫자, 특수문자를 각각 1개 이상 포함해 주세요.':''}
+function setSignupCodeError(message){const el=$('#signupCodeError');el.textContent=message;el.hidden=!message;$('#signupEmailCode').setAttribute('aria-invalid',String(!!message));}
+function setStudentError(message){$('#studentError').textContent=message;if(!message)setSignupCodeError('');}
+$('#signupEmailCode').addEventListener('input',()=>setSignupCodeError(''));
+const rememberedStudentEmailKey='blissful.student.remembered-email.v1';
+function rememberedStudentEmail(){try{return localStorage.getItem(rememberedStudentEmailKey)||''}catch{return ''}}
+function saveRememberedStudentEmail(email,enabled){try{if(enabled&&email)localStorage.setItem(rememberedStudentEmailKey,email);else localStorage.removeItem(rememberedStudentEmailKey)}catch{}}
+function syncStudentLoginPreferences(create){
+ const email=$('#studentEmail'),saved=rememberedStudentEmail(),remember=$('#rememberStudentEmail'),stay=$('#rememberStudentLogin');
+ const hidden=create||!!config.review;
+ $('#studentLoginPreferences').classList.toggle('hidden',hidden);
+ remember.disabled=stay.disabled=hidden;
+ if(hidden){if(create&&email.dataset.remembered==='1'&&email.value===saved)email.value='';delete email.dataset.remembered;remember.checked=stay.checked=false;return}
+ remember.checked=!!saved;
+ try{stay.checked=localStorage.getItem('blissful.stay-signed-in.v1')!=='off'}catch{stay.checked=true}
+ if(saved&&!email.value){email.value=saved;email.dataset.remembered='1'}
+}
+$('#studentEmail').addEventListener('input',()=>{delete $('#studentEmail').dataset.remembered});
+$('#rememberStudentEmail').addEventListener('change',e=>{if(!e.target.checked)saveRememberedStudentEmail('',false)});
+$('#rememberStudentLogin').addEventListener('change',e=>{try{localStorage.setItem('blissful.stay-signed-in.v1',e.target.checked?'on':'off')}catch{}});
+function mode(create){if(registerMode!==create){signupStatusEpoch++;if(!create){signupExistingCodeOpen=false;resetSignupPhone();$('#signupEnglishFirst').value='';$('#signupEnglishLast').value='';setSignupMiddleVisible(false);}clearSignupUsernameCheck();}registerMode=create;setStudentError('');$('#authHeading').textContent=create?'회원가입':'로그인';$('#authSubtitle').textContent=create?(signupPhoneRequired()?'회원가입 · 이메일 및 휴대폰 인증':'회원가입 · 이메일 인증'):'학생 로그인';$('#signupToLogin').classList.toggle('hidden',!create);$('#loginToSignup').classList.toggle('hidden',create);$('#emailHelp').classList.toggle('hidden',create||!!config.review);$('#forgotPassword').classList.toggle('hidden',create);syncStudentLoginPreferences(create);syncSignupForm()}
+async function refreshSignupStatus(duringSubmit=false){
+ const input=$('#studentForm').elements.email,email=input.value.trim().toLowerCase();
+ if(local||config.review)return !!signupVerifiedEmail&&signupVerifiedEmail===email;
+ if(!registerMode||signupLinkBusy||signupBusy||(studentSubmitting&&!duringSubmit)||(signupEmailEdited&&!email))return false;
+ const epoch=++signupStatusEpoch;
+ try{
+  const r=await api('student/signup-status');
+  if(epoch!==signupStatusEpoch||!registerMode||signupLinkBusy||signupBusy||(studentSubmitting&&!duringSubmit)||input.value.trim().toLowerCase()!==email)return false;
+  restoreSignupPhone(r.phone_verification);
+  if(r.verified&&typeof r.email==='string'&&r.email&&((email&&email===r.email)||(!email&&!signupEmailEdited))){
+   const changed=signupVerifiedEmail!==r.email;
+   signupVerifiedEmail=r.email;signupEmailEdited=false;input.value=r.email;signupWaitingEmail='';
+   if(changed){$('#signupEmailCode').value='';setSignupCodeError('');if(!duringSubmit){setStudentError('');showAccountMessage('이메일 인증이 완료되었습니다. 아래 정보를 입력하고 가입하기를 눌러 주세요.');}}
+   syncSignupForm();return true;
+  }
+  if(signupVerifiedEmail){signupVerifiedEmail='';syncSignupForm();}
+  return false;
+ }catch(e){if(duringSubmit)throw e;return false;}
+}
+function applySignupVerification(result){
+ if(!result?.verified||typeof result.email!=='string'||!result.email)throw Error('이메일 인증을 완료하지 못했습니다.');
+ signupVerifiedEmail=result.email;signupEmailEdited=false;signupWaitingEmail='';
+ $('#studentForm').elements.email.value=result.email;$('#signupEmailCode').value='';
+ openSignupLinkPage();window.blissfulAnalytics?.send('signup_email_verified');restoreSignupPhone(result.phone_verification);syncSignupForm();showAccountMessage('이메일 인증이 완료되었습니다. 아래 정보를 입력하고 가입하기를 눌러 주세요.');
+}
+$('#signupContinue').onclick=async()=>{if(!registerMode||config.review||signupLinkBusy||signupBusy||studentSubmitting)return;let f=$('#studentForm'),input=$('#signupEmailCode');if(!f.elements.email.reportValidity())return;let email=f.elements.email.value.trim().toLowerCase(),code=input.value.trim();setStudentError('');if(!/^[0-9]{6}$/.test(code)){setSignupCodeError('6자리 이메일 인증번호를 입력해 주세요.');input.focus();return}signupStatusEpoch++;signupLinkBusy=true;syncSignupForm();try{let r=await api('student/signup-verify',{email,code});applySignupVerification(r);}catch(e){setSignupCodeError(e.message);input.focus();}finally{signupLinkBusy=false;syncSignupForm()}};
+$('#signupEmailCode').addEventListener('input',e=>{e.target.value=e.target.value.replace(/[^0-9]/g,'').slice(0,6)});
+$('#signupEmailCode').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('#signupContinue').click()}});
+
+function memberPhoneFields(){return {phone:$('#memberPhone').value,code:$('#memberPhoneCode').value,consent:$('#memberPhoneConsent').checked,policy_version:config.policyVersion,purpose:'member'}}
+
+for(const b of $('#headerCommunity').querySelectorAll('button'))b.addEventListener('click',()=>{$('#headerCommunity').open=false;});
+document.addEventListener('click',e=>{if(!$('#headerCommunity').contains(e.target))$('#headerCommunity').open=false;});
