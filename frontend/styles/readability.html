@@ -1296,3 +1296,42 @@ dialog.pdf-inline-note-editor[open]{position:fixed;inset:auto;margin:0;width:min
 }
 
 </style>
+
+<style id="speaking-simulation-style">
+@media screen{
+ .speaking-simulation{max-width:850px;margin:0 auto;padding:16px;min-width:0}
+ .speaking-heading,.speaking-progress,.speaking-clock{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+ .speaking-heading h2{margin:0}
+ .speaking-choice{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:16px 0}
+ .speaking-choice button{min-width:0;display:grid;gap:4px;text-align:left;padding:12px;white-space:normal}
+ .speaking-choice button[aria-pressed=true]{background:var(--studio-lavender-surface,#eee8fa);color:var(--studio-lavender-ink,#463360);border-color:var(--studio-ui-accent,#9781c1)}
+ .speaking-choice span{font-size:13px;font-weight:400}
+ #speakingQuestion,#speakingReview{margin-top:16px}
+ #speakingProgress{display:block;width:100%;height:6px;accent-color:var(--studio-ui-accent,#9781c1);margin:8px 0 12px}
+ .speaking-clock{background:#f2f4ef;border-radius:8px;padding:10px 12px}
+ #speakingCountdown{font-size:24px;font-variant-numeric:tabular-nums}
+ .speaking-prompt{font:400 20px/1.65 Georgia,serif;margin:16px 0;overflow-wrap:anywhere}
+ #speakingPicture{width:min(100%,330px);aspect-ratio:3/4;margin:8px auto 16px;border-radius:8px;background-image:url('/static/speaking-practice.webp');background-size:200% 100%;background-position:left center;background-repeat:no-repeat}
+ #speakingPicture[data-scene=cafe]{background-position:right center}
+ #speakingInformation{overflow-x:auto;margin:12px 0}
+ #speakingInformation table{width:100%;border-collapse:collapse;font-size:14px;text-align:left}
+ #speakingInformation :is(th,td){border-bottom:1px solid #dce0d8;padding:8px 5px}
+ .speaking-actions{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}
+ .speaking-actions button{width:auto;min-height:40px}
+ .speaking-review-item{border-top:1px solid #dce0d8;padding:10px 0}
+ .speaking-review-item summary{cursor:pointer;line-height:1.5}
+ .speaking-review-item audio{max-width:100%;width:100%}
+ .speaking-simulation [hidden]{display:none}
+}
+@media screen and (min-width:761px) and (min-height:541px){
+ #myLessons #myLessonTabs:not(.hidden):has(#speakingSimulationTab:not(.hidden)){grid-template-columns:repeat(5,minmax(0,1fr))!important}
+ #myLessons #myLessonTabs:not(.hidden):has(#speakingSimulationTab:not(.hidden)):has(#studentReaderOpen:not(.hidden):not([hidden])),
+ #myLessons #myLessonTabs.has-blessing-shortcut:not(.hidden):has(#speakingSimulationTab:not(.hidden)){grid-template-columns:repeat(6,minmax(0,1fr))!important}
+ #myLessons #myLessonTabs.has-blessing-shortcut:not(.hidden):has(#speakingSimulationTab:not(.hidden)):has(#studentReaderOpen:not(.hidden):not([hidden])){grid-template-columns:repeat(7,minmax(0,1fr))!important}
+}
+@media screen and (max-width:480px){
+ .speaking-simulation{padding:12px}
+ .speaking-prompt{font-size:18px}
+ .speaking-choice button{padding:9px}
+}
+</style>

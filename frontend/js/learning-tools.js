@@ -293,10 +293,10 @@ function visibleReaderToggle(title,text,roots,prepare=()=>{}){
 }
 function readAloudButton(title,text){if(qaIdentity()==='teacher'){const wrap=make('div','teacher-direct-read');openReadAloud(title,text,wrap,null,{float:true});wrap.querySelector('.read-aloud-passage')?.classList.add('hidden');return wrap}return button('▶ 읽어주기','secondary',()=>openReadAloud(title,text))}
 
-function startRecordingClock(status){const started=performance.now();const update=()=>{const s=Math.min(30,Math.floor((performance.now()-started)/1000));status.textContent='녹음 중 · 00:'+String(s).padStart(2,'0')+' / 00:30';};update();return setInterval(update,200);}
+function startRecordingClock(status,seconds=30){const started=performance.now();const format=s=>String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');const update=()=>{const s=Math.min(seconds,Math.floor((performance.now()-started)/1000));status.textContent='녹음 중 · '+format(s)+' / '+format(seconds);};update();return setInterval(update,200);}
 // Each practice surface owns one capture. Late permission grants and delayed
 // stop events must never touch a replacement recording or another owner's UI.
-function createStudyRecorder(status){
+function createStudyRecorder(status,{durationMs=29000,clockSeconds=30,onError}={}){
  let active=null;
  function release(session){
   if(active===session)active=null;
@@ -324,6 +324,7 @@ function createStudyRecorder(status){
    prepare();
    const chunks=[],recorder=session.recorder=new MediaRecorder(session.stream);
    recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+   if(onError)recorder.onerror=()=>{if(active!==session)return;release(session);onError();};
    recorder.onstop=()=>{
     if(active!==session)return;
     release(session);
@@ -331,8 +332,8 @@ function createStudyRecorder(status){
    };
    const started=Date.now();
    recorder.start();
-   session.clock=startRecordingClock(status);
-   session.timer=setTimeout(()=>{if(active===session)stop()},29000);
+   session.clock=startRecordingClock(status,clockSeconds);
+   session.timer=setTimeout(()=>{if(active===session)stop()},durationMs);
    return true;
   }catch(error){
    const current=active===session;
@@ -541,7 +542,7 @@ async function openContact(){
  if(member||teacher)try{await refresh()}catch(err){list.textContent=err.message}
 }
 $('#contactCenterOpen').onclick=openContact;$('#learningInboxOpen').onclick=()=>activateMyLessonTab('materials');
-function syncLearningNav(){if(!canUseVocabulary())clearLearningOverview();if(gardenOwner&&gardenOwner!==qaIdentity()){gardenOwner='';gardenRequest++;$('#learningGarden').classList.add('hidden')}$('#contactCenterOpen').hidden=!!config.review;const allowed=!!student&&!student.guest_trial&&!admin&&!config.review&&!publicPage;$('#learningInboxOpen').classList.toggle('hidden',!allowed);$('#quickPracticeForm').classList.toggle('hidden',!allowed);if(!allowed)$('#quickPracticeForm').reset();if(learningDialog.open&&!['contact','readaloud'].includes(learningMode)&&!allowed&&!admin)learningDialog.close()}
+function syncLearningNav(){window.studioSpeakingSimulation?.sync();if(!canUseVocabulary())clearLearningOverview();if(gardenOwner&&gardenOwner!==qaIdentity()){gardenOwner='';gardenRequest++;$('#learningGarden').classList.add('hidden')}$('#contactCenterOpen').hidden=!!config.review;const allowed=!!student&&!student.guest_trial&&!admin&&!config.review&&!publicPage;$('#learningInboxOpen').classList.toggle('hidden',!allowed);$('#quickPracticeForm').classList.toggle('hidden',!allowed);if(!allowed)$('#quickPracticeForm').reset();if(learningDialog.open&&!['contact','readaloud'].includes(learningMode)&&!allowed&&!admin)learningDialog.close()}
 for(const id of ['studentLogout','teacherLogout'])$('#'+id).addEventListener('click',()=>{if(learningDialog.open)learningDialog.close();stopPractice()});
 
 $('#quickPracticeForm').onsubmit=e=>{e.preventDefault();if(!canUseVocabulary())return;const text=$('#quickPracticeText').value.trim();if(text)openPractice('따라 말하기 연습',text)};

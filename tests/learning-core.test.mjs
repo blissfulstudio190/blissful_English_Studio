@@ -458,3 +458,30 @@ test('explicit status severity preserves genuine errors and ignores normal summa
   assert.equal(classify(element(undefined),'연결 실패'),true);
   assert.equal(classify(element(undefined,'alert'),'Unknown problem'),true);
 });
+
+const examSource = readFileSync(new URL('../frontend/js/speaking-exam-data.js', import.meta.url), 'utf8');
+const speakingExam = vm.runInNewContext(examSource + '\n;StudioSpeakingExam');
+test('TOEIC Speaking original mock has all 11 tasks and the standard task timers', () => {
+  const questions = speakingExam.build('toss');
+  assert.equal(questions.length, 11);
+  assert.deepEqual(Array.from(questions, q => [q.prep, q.answer]),
+    [[45,45],[45,45],[45,30],[45,30],[3,15],[3,15],[3,30],[3,15],[3,15],[3,30],[45,60]]);
+  assert.deepEqual(Array.from(questions.filter(q => q.picture), q => q.picture), ['office','cafe']);
+  assert.equal(questions[7].reading, 45);
+  assert.equal(questions[9].repeat, 2);
+  assert.equal(questions.filter(q => q.information).length, 3);
+  assert.ok(questions.every(q => q.prompt && q.hint));
+});
+test('OPIc original practice has 15 questions and topic/difficulty choices', () => {
+  const home = speakingExam.build('opic','home','basic');
+  const travel = speakingExam.build('opic','travel','advanced');
+  assert.equal(home.length, 15);
+  assert.equal(travel.length, 15);
+  assert.notEqual(home[1].prompt, travel[1].prompt);
+  assert.equal(home[0].answer, 60);
+  assert.equal(travel[0].answer, 90);
+  assert.notEqual(home[14].prompt, travel[14].prompt);
+  assert.ok(home.some(q => q.type.startsWith('Role-play')));
+  assert.equal(speakingExam.clock(90), '01:30');
+  assert.equal(speakingExam.clock(0), '00:00');
+});

@@ -11,6 +11,74 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ResponsiveStudyLayout(unittest.TestCase):
+    def test_speaking_simulation_recordings_are_private_and_responsive(self):
+        pages = ROOT / 'frontend/pages/student-learning.html'
+        shell = (ROOT / 'static/index.html').read_text()
+        styles = ''.join((ROOT / path).read_text() for path in re.findall(
+            r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', shell))
+        learning = (ROOT / 'frontend/js/learning-tools.js').read_text()
+        recorder = learning[learning.index('function startRecordingClock('):
+                            learning.index('function paintRecordButton(')]
+        data = (ROOT / 'frontend/js/speaking-exam-data.js').read_text()
+        simulation = (ROOT / 'frontend/js/speaking-simulation.js').read_text()
+        fixture = """
+          let student={id:'fake-student'},admin=false,config={review:false},publicPage=false,
+              currentStudioView='myLessons',stopped=0;
+          function make(tag,cls,text){const el=document.createElement(tag);if(cls)el.className=cls;if(text!==undefined)el.textContent=text;return el}
+          function suspendInlineStudy(){}
+          Object.defineProperty(navigator,'mediaDevices',{value:{getUserMedia:async()=>({getTracks:()=>[{stop(){stopped++}}]})}});
+          window.MediaRecorder=class {
+            constructor(){this.state='inactive';this.mimeType='audio/webm'}
+            start(){this.state='recording'}
+            stop(){this.state='inactive';this.ondataavailable({data:new Blob(['sample'])});setTimeout(()=>this.onstop(),0)}
+          };
+        """
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
+            try:
+                page = browser.new_page(viewport={'width':390,'height':844})
+                page.set_content(styles + '<main class="wrap">' + pages.read_text() + '</main>')
+                page.evaluate("""() => {
+                  for(const id of ['myLessons','myLessonTabs','speakingSimulationTab','speakingSimulationPanel'])
+                    document.getElementById(id).classList.remove('hidden');
+                  document.getElementById('journeyPanel').classList.add('hidden');
+                }""")
+                page.add_script_tag(content=fixture+recorder+data+simulation)
+                page.locator('[data-speaking-exam=toss]').click()
+                expect(page.locator('#speakingOpicOptions')).to_be_hidden()
+                page.locator('#speakingStart').click()
+                expect(page.locator('#speakingQuestionNumber')).to_have_text('1 / 11')
+                page.locator('#speakingAdvance').click()
+                page.locator('#speakingAdvance').click()
+                expect(page.locator('#speakingPhase')).to_have_text('답변 중')
+                page.locator('#speakingAdvance').click()
+                expect(page.locator('#speakingQuestionNumber')).to_have_text('2 / 11')
+                page.locator('#speakingSkip').click()
+                expect(page.locator('#speakingPicture')).to_be_visible()
+                for width,height in ((320,740),(844,360),(1280,800)):
+                    page.set_viewport_size({'width':width,'height':height})
+                    self.assertTrue(page.locator('#speakingSimulationPanel').evaluate(
+                        'el=>el.scrollWidth<=el.clientWidth+2'))
+                for _ in range(9):
+                    page.locator('#speakingSkip').click()
+                expect(page.locator('#speakingSummary')).to_have_text('1 / 11문항 녹음 완료')
+                self.assertEqual(page.locator('#speakingRecordings audio').count(),1)
+                page.evaluate("student={id:'different-student'};window.studioSpeakingSimulation.sync()")
+                expect(page.locator('#speakingSetup')).to_be_visible()
+                self.assertEqual(page.locator('#speakingRecordings audio').count(),0)
+                self.assertEqual(page.evaluate('stopped'),1)
+                page.locator('[data-speaking-exam=opic]').click()
+                page.locator('#speakingStart').click()
+                expect(page.locator('#speakingQuestionNumber')).to_have_text('1 / 15')
+                page.locator('#speakingAdvance').click()
+                page.locator('#speakingAdvance').click()
+                expect(page.locator('#speakingPhase')).to_have_text('답변 중')
+                page.evaluate("currentStudioView='profile';window.studioSpeakingSimulation.sync()")
+                expect(page.locator('#speakingSetup')).to_be_visible()
+                self.assertEqual(page.evaluate('stopped'),2)
+            finally:
+                browser.close()
+
     def test_profile_status_and_mobile_controls(self):
         source = (ROOT / 'static/index.html').read_text()
         styles = ''.join((ROOT / path).read_text() for path in re.findall(
