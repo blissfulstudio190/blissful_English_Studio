@@ -9,6 +9,58 @@ from werkzeug.serving import make_server
 from playwright.sync_api import sync_playwright
 
 class BrowserSignup(unittest.TestCase):
+    def test_analytics_real_frame_navigation_and_exclusion_without_google(self):
+        """Use real Chromium DOM/history, but intercept every network request."""
+        # Load source assignments without importing deployment settings; the
+        # signup fixtures later initialize their own disposable environment.
+        import ast
+        root=Path(__file__).resolve().parents[1]
+        source_path=root/'studio_analytics.py'
+        names={'GA_SOURCE','GA_SHARED_JS','GA_CLIENT_JS','GA_FRAME_JS'}
+        assignments=[node for node in ast.parse(source_path.read_text()).body
+                     if isinstance(node,ast.Assign) and isinstance(node.targets[0],ast.Name)
+                     and node.targets[0].id in names]
+        namespace={'Path':Path,'__file__':str(source_path)}
+        exec(compile(ast.Module(body=assignments,type_ignores=[]),str(source_path),'exec'),namespace)
+        GA_CLIENT_JS,GA_FRAME_JS=namespace['GA_CLIENT_JS'],namespace['GA_FRAME_JS']
+        tag_requests = []
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True, args=['--no-sandbox'])
+            try:
+                context = browser.new_context()
+                # Only this disposable, fully mocked context acts as a normal visitor.
+                context.add_init_script("Object.defineProperty(navigator,'webdriver',{get:()=>false}); if(window===window.top && !localStorage.getItem('blissful.analytics.consent.v1')) localStorage.setItem('blissful.analytics.consent.v1','yes');")
+                page = context.new_page()
+                def route(request_route):
+                    url = request_route.request.url
+                    if url.startswith('https://www.googletagmanager.com/gtag/js?'):
+                        tag_requests.append(url)
+                        request_route.fulfill(content_type='text/javascript',body='window.__mockAnalyticsLoaded=true;')
+                    elif url == 'https://studio.example/analytics-frame':
+                        request_route.fulfill(content_type='text/html',body='<html><head><script>'+GA_FRAME_JS+'</script></head><body></body></html>')
+                    elif url.startswith('https://studio.example/'):
+                        request_route.fulfill(content_type='text/html',body='<html><body><footer></footer><script>'+GA_CLIENT_JS+"window.blissfulAnalytics.view('account');</script></body></html>")
+                    else:
+                        request_route.abort()
+                page.route('**/*',route)
+                page.goto('https://studio.example/?utm_source=naver&utm_medium=organic')
+                page.wait_for_function("document.querySelector('iframe')?.contentWindow?.__mockAnalyticsLoaded===true")
+                frame=page.frames[1]
+                self.assertEqual(frame.url,'https://studio.example/?utm_source=naver&utm_medium=organic')
+                self.assertEqual(len(tag_requests),1)
+                page.evaluate("window.blissfulAnalytics.view('myLessons',{signed:true,learningTab:'lessons'}); window.blissfulAnalytics.learningTab('lessons'); window.blissfulAnalytics.learningTab('vocab');")
+                page.wait_for_function("document.querySelector('iframe').contentWindow.dataLayer.filter(c=>c[0]==='event'&&c[1]==='page_view').length===3")
+                events=frame.evaluate("Array.from(dataLayer).filter(c=>c[0]==='event'&&c[1]==='page_view').map(c=>c[2].page_location)")
+                self.assertEqual(events,['https://studio.example/?utm_source=naver&utm_medium=organic','https://studio.example/?page=learning&tab=lessons','https://studio.example/?page=learning&tab=vocab'])
+                self.assertEqual(len(tag_requests),1)
+                page.evaluate('window.blissfulAnalytics.excludeTestBrowser()')
+                self.assertEqual(page.locator('iframe').count(),0)
+                page.reload()
+                self.assertEqual(page.locator('iframe').count(),0)
+                self.assertEqual(len(tag_requests),1)
+            finally:
+                browser.close()
+
     def test_notification_preferences_mobile_channels_and_setup_reason(self):
         import re
         from studio_page import ROOT,load_studio_page
