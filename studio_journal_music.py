@@ -4,22 +4,18 @@ The provider receives a search term, a chart region, or numeric song IDs.
 Playback belongs to the official embedded player. Neither audio files nor
 preview URLs belong in Studio's diary data or its public API.
 """
-from collections import OrderedDict, deque
-import json
 import re
-from threading import Lock
-from time import monotonic
 from urllib.parse import urlencode
-from urllib.request import Request, urlopen
+from urllib.request import urlopen
 
 from flask import request
 
 from studio_journal_tracks import SONG_ID
+from studio_journal_catalog_transport import CatalogCache, fetch_json
 
 ARTWORK = re.compile(r'https://is[0-9]+-ssl\.mzstatic\.com/image/[a-zA-Z0-9./_%-]+')
-_cache = OrderedDict()
-_calls = deque()
-_lock = Lock()
+_budget = CatalogCache(19)
+_cache, _calls = _budget.cache, _budget.calls
 
 
 def _songs(payload):
@@ -43,27 +39,8 @@ def _songs(payload):
 
 
 def _catalog(url):
-    """Cache only successful results, with a bounded per-worker request budget."""
-    # Reserve the request under lock, then release it before network I/O.
-    # This keeps slow provider responses from blocking cached chart reads.
-    now = monotonic()
-    with _lock:
-        cached = _cache.get(url)
-        if cached and now-cached[0] < 900:
-            return cached[1]
-        while _calls and now-_calls[0] >= 60:
-            _calls.popleft()
-        if len(_calls) >= 19:
-            return None
-        _calls.append(now)
-    req = Request(url, headers={'Accept':'application/json', 'User-Agent':'BlissfulEnglishStudio/1.0'})
-    with urlopen(req, timeout=6) as response:
-        songs = list(_songs(json.loads(response.read(512*1024))))
-    with _lock:
-        _cache[url] = (now, songs)
-        if len(_cache) > 128:
-            _cache.popitem(last=False)
-    return songs
+    """Use the common bounded metadata cache, with Apple's independent budget."""
+    return _budget.get(url, lambda: list(_songs(fetch_json(url, opener=urlopen))))
 
 
 def register_music_catalog(app, diary_owner, reply):
