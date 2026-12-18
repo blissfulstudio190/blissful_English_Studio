@@ -752,10 +752,20 @@
   .reader-control-dock .study-dock-toggle{margin:0;padding:3px 6px;font-size:12px}
  }
 }
-/* One white learning panel; dividers establish hierarchy without nested cards. */
-#studentProgress{background:var(--studio-surface);border-color:var(--studio-surface-border)}
+/* Bound dashboard width and group tasks beside the existing booking and learning goals. */
+#studentProgress{background:var(--studio-surface);border-color:var(--studio-surface-border);max-width:1200px;margin-inline:auto;box-sizing:border-box}
 #studentProgress>h2{color:var(--studio-ui-ink)}
-#continueLearningActions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 0}
+#continueLearningActions{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 12px}
+.learning-dashboard-grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:14px;align-items:start;margin-top:12px}
+.learning-dashboard-side{display:grid;gap:10px;min-width:0}
+#studentProgress .learning-dashboard-side .journey-top-grid{margin:0}
+#studentProgress .learning-dashboard-side .journey-top-grid:has(#learningGarden.hidden){gap:0}
+#studentProgress .learning-dashboard-grid #learningTasks{margin:0;padding:12px;border:1px solid var(--studio-surface-border);border-radius:10px;min-width:0}
+#studentProgress .learning-dashboard-grid #learningInsights{margin:0;padding:0;border:0}
+#studentProgress .learning-dashboard-grid #learningInsights .insight-top{grid-template-columns:minmax(0,1fr)}
+@media(max-width:920px){
+ .learning-dashboard-grid{grid-template-columns:minmax(0,1fr);gap:10px}
+}
 .learning-overview-section{border:0;border-top:1px solid var(--studio-surface-border);background:transparent;border-radius:0;margin:12px 0 0;padding:12px 0;min-width:0}
 .learning-overview-section[hidden]{display:none!important}
 .learning-overview-section summary{font-size:16px;font-weight:600;color:var(--studio-ui-ink);cursor:pointer;padding:3px 0}
@@ -765,11 +775,11 @@
 #learningTasks .learning-task-heading,#learningTaskForm,.learning-task-row,.learning-task-priorities{display:flex;align-items:center;gap:6px;min-width:0}
 #learningTasks summary{list-style:none}
 #learningTasks summary::-webkit-details-marker{display:none}
-#learningTasks .learning-task-heading{padding:4px 0;margin:0;font-size:16px;cursor:pointer}
+#learningTasks .learning-task-heading{padding:4px 0;margin:0;font-size:17px;line-height:1.35;font-weight:600;cursor:pointer}
 #learningTasks #learningTaskCount{margin-inline-start:auto;font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:400}
 .learning-task-chevron{width:8px;height:8px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);margin:0 5px 3px}
 #learningTaskDisclosure[open]>.learning-task-heading .learning-task-chevron{transform:rotate(225deg);margin-bottom:0}
-#learningTaskForm{margin:6px 0 2px;flex-wrap:wrap}
+#learningTaskForm{margin:10px 0 6px;flex-wrap:wrap}
 #learningTaskForm .visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 #learningTaskText{flex:1 1 100px;min-width:0;margin:0;padding:6px 9px;min-height:var(--task-control-size)}
 #learningTaskForm>button,#learningTasks .learning-task-icon,#learningTasks .learning-task-flag{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;flex:none;width:var(--task-control-size);min-width:var(--task-control-size);height:var(--task-control-size);min-height:var(--task-control-size);padding:0;margin:0;border-radius:6px;font-size:16px;line-height:1;cursor:pointer}
@@ -786,11 +796,11 @@
 #learningTasks .learning-task-flag:has(input:checked),#learningTasks .learning-task-icon[aria-pressed=true]:not(:disabled){
  background:var(--task-priority-surface);border-color:var(--task-priority-ink);color:var(--task-priority-ink);
 }
-.learning-task-row{padding:3px 0;border-bottom:1px solid var(--studio-surface-border);min-height:36px}
+.learning-task-row{padding:4px 0;border-bottom:1px solid var(--studio-surface-border);min-height:36px}
 .learning-task-row:last-child{border-bottom:0}
 .learning-task-label{display:flex;flex:1 1 0;align-items:center;gap:8px;min-width:0;margin:0;overflow-wrap:anywhere;line-height:1.45}
 .learning-task-label input{flex:none;width:18px;height:18px;margin:0;accent-color:var(--studio-ui-accent)}
-.learning-task-label span{min-width:0;color:var(--studio-ui-ink)}
+.learning-task-label span{min-width:0;color:var(--studio-ui-ink);font-weight:500;font-size:15px}
 #learningTasks .learning-task-actions{position:relative;flex:none;margin:0;padding:0;border:0;background:transparent}
 #learningTasks .learning-task-actions>summary{font-size:21px;font-weight:600}
 .learning-task-menu{position:absolute;z-index:5;inset-inline-end:0;top:100%;display:grid;gap:4px;width:max-content;min-width:100px;padding:5px;background:var(--studio-surface);border:1px solid var(--studio-ui-control-border);border-radius:8px;box-shadow:0 4px 12px #0002}
@@ -820,7 +830,7 @@
 #teacherReaderPage .reader-annotation-row [data-highlight-color=pink]{border-inline-start:5px solid #b95380}
 #teacherReaderPage .reader-annotation-row [data-highlight-color=blue]{border-inline-start:5px solid #427db0}
 /* Learning dashboard and document organization: semantic, high-contrast actions. */
-#learningInsights{display:grid;gap:12px;margin-block:12px;color:var(--studio-ui-ink)}
+#learningInsights{display:grid;gap:8px;margin-block:8px;color:var(--studio-ui-ink);padding-block:8px}
 #learningInsights[hidden]{display:none}
 .insight-top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:12px}
 .insight-next,.insight-goals,.insight-detail,.insight-worksheet{border:1px solid var(--studio-ui-control-border);border-radius:12px;padding:12px;min-width:0}
@@ -831,7 +841,6 @@
 .insight-metric{display:grid;gap:4px;min-width:0;background:#f2f5f0;color:#243d2b;padding:10px;border-radius:8px}
 .insight-metric strong{font-size:18px;font-variant-numeric:tabular-nums}
 .insight-metric progress{width:100%;accent-color:var(--studio-ui-play);height:8px}
-#learningInsights{padding-block:8px;margin-block:8px;gap:8px}
 #learningInsights .insight-top{gap:10px}
 #learningInsights .insight-top>section{padding:10px}
 #learningInsights .insight-top h3{margin:0 0 6px}
