@@ -414,6 +414,97 @@ class BrowserDiary(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_learning_tasks_fold_after_five_and_keep_priority_order(self):
+        import re
+        from studio_page import load_studio_page
+        styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',load_studio_page()))
+        markup=(ROOT/'frontend/pages/student-learning.html').read_text()
+        start=markup.index('<section class="learning-overview-section" id="learningTasks"')
+        tasks=markup[start:markup.index('</section>',start)+10]
+        code=(ROOT/'frontend/js/learning-tools.js').read_text()
+        painter=code[code.index('function paintLearningTasks('):code.index('async function changeLearningTask(')]
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                for width in (390,1366):
+                    page=browser.new_page(viewport={'width':width,'height':844})
+                    page.set_content(styles+'<main class="wrap">'+tasks+'</main>')
+                    page.add_script_tag(content="""
+                        const $=s=>document.querySelector(s);
+                        function make(t,c='',text=''){const e=document.createElement(t);e.className=c;e.textContent=text;return e}
+                        function button(t,c,fn){const e=make('button',c,t);e.type='button';e.onclick=fn;return e}
+                        let items=[{id:'1',text:'Done task',done:true},{id:'2',text:'Other task'},{id:'3',text:'Other task 2'},{id:'4',text:'Other task 3'},
+                            {id:'5',text:'Other task 4'},{id:'6',text:'Important task',important:true},{id:'7',text:'Urgent task',urgent:true}];
+                        async function changeLearningTask(data){Object.assign(items.find(t=>t.id===data.id),data);paintLearningTasks(items);return true}
+                    """+painter+"paintLearningTasks(items);")
+                    expect(page.locator('#learningTaskList>.learning-task-row')).to_have_count(5)
+                    expect(page.locator('.learning-task-row:visible')).to_have_count(5)
+                    expect(page.locator('.learning-task-row:visible').first).to_contain_text('Urgent task')
+                    expect(page.locator('.learning-task-row:visible').nth(1)).to_contain_text('Important task')
+                    expect(page.locator('#learningTaskCount')).to_have_text('1 / 7 완료')
+                    more=page.locator('.learning-task-overflow-heading')
+                    expect(more).to_have_text('나머지 2개')
+                    more.click()
+                    expect(page.locator('.learning-task-row:visible')).to_have_count(7)
+                    page.locator('.learning-task-overflow .learning-task-label input').first.check()
+                    expect(page.locator('.learning-task-overflow')).to_have_attribute('open','')
+                    expect(page.locator('#learningTaskCount')).to_have_text('2 / 7 완료')
+                    more.click()
+                    expect(page.locator('.learning-task-row:visible')).to_have_count(5)
+                    page.evaluate('paintLearningTasks(items.slice(0,5))')
+                    expect(page.locator('.learning-task-overflow')).to_have_count(0)
+                    expect(page.locator('.learning-task-row:visible')).to_have_count(5)
+                    page.close()
+            finally:
+                browser.close()
+
+    def test_task_deadline_dialog_and_row_colors(self):
+        import re
+        from studio_page import load_studio_page
+        styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',load_studio_page()))
+        markup=(ROOT/'frontend/pages/student-learning.html').read_text()
+        start=markup.index('<section class="learning-overview-section" id="learningTasks"')
+        tasks=markup[start:markup.index('</section>',start)+10]
+        code=(ROOT/'frontend/js/learning-tools.js').read_text()
+        painter=code[code.index('function paintLearningTasks('):code.index('async function changeLearningTask(')]
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                page=browser.new_page(viewport={'width':390,'height':844})
+                page.set_content(styles+'<main class="wrap">'+tasks+'</main>')
+                page.add_script_tag(content="""
+                    const $=s=>document.querySelector(s),today=()=> '2026-12-18';
+                    function make(t,c='',text=''){const e=document.createElement(t);e.className=c;e.textContent=text;return e}
+                    function button(t,c,fn){const e=make('button',c,t);e.type='button';e.onclick=fn;return e}
+                    let items=[{id:'1',text:'Urgent task',urgent:true,deadline:'2026-12-17'},
+                        {id:'2',text:'Important task',important:true,deadline:'2026-12-19'},
+                        {id:'3',text:'Manual task',done:true},{id:'4',text:'Automatic task',done:true,auto_completed:true,deadline:'2026-12-16'}];
+                    async function changeLearningTask(data){Object.assign(items.find(t=>t.id===data.id),data);paintLearningTasks(items);return true}
+                """+painter+"paintLearningTasks(items);")
+                for tone,color in [('urgent','rgb(255, 243, 242)'),('important','rgb(255, 247, 227)'),('complete','rgb(238, 245, 236)'),('auto','rgb(240, 241, 243)')]:
+                    expect(page.locator('[data-task-tone="'+tone+'"]')).to_have_css('background-color',color)
+                expect(page.locator('[data-task-tone="urgent"] .learning-task-deadline')).to_contain_text('기한 초과')
+                expect(page.locator('[data-task-tone="auto"] .learning-task-deadline')).to_contain_text('자동 완료')
+                page.locator('#learningTaskDeadlineControl>summary').click()
+                expect(page.locator('#learningTaskDeadline')).to_be_visible()
+                page.locator('#learningTaskDeadline').fill('2026-12-22')
+                page.locator('#learningTaskDeadlineControl>summary').click()
+                row=page.locator('[data-task-tone="urgent"]')
+                row.get_by_label('할 일 메뉴').click()
+                row.get_by_role('button',name='마감일 변경').click()
+                expect(page.locator('#learningTaskDeadlineDialog')).to_be_visible()
+                expect(page.locator('#learningTaskDeadlineEdit')).to_have_value('2026-12-17')
+                page.locator('#learningTaskDeadlineEdit').fill('2026-12-20')
+                page.locator('#learningTaskDeadlineDialog').get_by_role('button',name='저장').click()
+                expect(row.locator('.learning-task-deadline')).to_have_text('2026-12-20')
+                row.get_by_label('할 일 메뉴').click()
+                row.get_by_role('button',name='마감일 변경').click()
+                page.get_by_role('button',name='마감일 없음').click()
+                expect(row.locator('.learning-task-deadline')).to_have_count(0)
+                self.assertTrue(page.evaluate('document.documentElement.scrollWidth<=innerWidth+1'))
+            finally:
+                browser.close()
+
     def test_document_reader_shadowing_reuses_source_and_releases_microphone(self):
         import re
         source=(ROOT/'static/index.html').read_text(encoding='utf-8')
