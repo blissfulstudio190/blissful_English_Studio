@@ -6,6 +6,7 @@ from datetime import datetime
 from flask import Flask, jsonify, request
 from studio_diary_schema import ensure_diary_schema
 from studio_learning_insights import init_learning_insights, register_learning_insights, teacher_insights, student_insights
+from studio_learning_progress import journal_summary, monthly_progress
 from studio_reader_library import reader_library_init, reader_library_store, reader_library_list, organize_reader_document
 
 class LearningInsightsTests(unittest.TestCase):
@@ -66,6 +67,19 @@ class LearningInsightsTests(unittest.TestCase):
         self.assertNotIn('write',teacher['week']['total'])
         self.assertNotIn('goals',teacher)
         self.assertEqual(teacher['last_note']['homework'],'hello homework')
+    def test_monthly_progress_excludes_other_students_and_unfinished_lessons(self):
+        topic, journals, recent = journal_summary(self.c, 'a', '2026-12-17')
+        self.assertIsNone(topic)
+        self.assertEqual(journals, ['2026-12-17', '2026-12-17'])
+        self.assertIn(recent['id'], ('2026-12-17~one', '2026-12-17~two'))
+        self.assertEqual(monthly_progress(self.c, 'a', self.now, journals),
+                         dict(lessons=1, minutes=50, journals=2, days=2, read=1, listen=1, shadow=0))
+        later = datetime.fromisoformat('2026-12-18T12:50:00+09:00')
+        self.assertEqual(monthly_progress(self.c, 'a', later, journals)['minutes'], 100)
+        self.c.execute('DROP TABLE private_diary')
+        self.c.execute('DROP TABLE diary_topics')
+        self.assertEqual(journal_summary(self.c, 'a', '2026-12-17'), (None, [], None))
+
     def test_search_is_private_and_bounded(self):
         result=self.call('search?q=hello')
         self.assertEqual(result.status_code,200)
