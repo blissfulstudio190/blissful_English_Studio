@@ -290,3 +290,56 @@ download a manual backup from the administrator's private database screen
 and keep it in encrypted external storage. Restoration must use an isolated
 copy, never the live database. A successful local restore drill does not
 verify the off-site copy.
+
+## Analytics quality and reporting (December 2026)
+
+- GA sources live in `frontend/analytics/` and are composed only into the
+  existing consent-gated client and blank-frame endpoints. The transport frame
+  replaces its initial history entry with the first canonical reporting URL
+  **before** loading Google; it never changes frame history again. Manual page
+  views and other events set the current allowlisted URL/title/referrer as tag
+  context and explicit event parameters. No raw application URL, member ID,
+  post ID, memo, title, file name, text, recording, answer, or score is sent.
+- Nonproduction, review, demo/test checkout, authenticated teachers, browser
+  automation, manually opted-out browsers and explicit bank test checkout are
+  excluded. `?analytics=off` on an HTML entry point also sets the exclusion
+  cookie server-side. Session-dependent scripts and frame responses are private
+  and non-cacheable; revocation or exclusion in another tab stops collection
+  and discards queued events. Existing prior GA data cannot be reclassified.
+- Public Favbread and signed-in Reader, My Journal, Lesson Notes, Lesson
+  Materials and My Vocabulary use fixed reporting paths. My Learning tab
+  changes emit one page view, not an additional overview view. The optional
+  #338 speaking tab uses its two known exam button values; the implementation
+  is compatible with the tab when that independent PR is merged, not a new
+  exam implementation. Teacher versions of all these pages remain excluded.
+- Active participation is an estimate: focus/visibility, trusted interaction,
+  a 60-second inactivity ceiling, 30-second checkpoints, and final best-effort
+  flush on tab hide/route switch/pagehide. Long passive reading/listening can
+  be undercounted; no keystrokes, pointer coordinates, or content are retained.
+- Funnels: use `page_view` by page title, `trial_interest`, `generate_lead`,
+  `signup_email_verified`, `signup_phone_verified`, `sign_up`, `cart_added`, `checkout_started`, `order_submitted`, `purchase`,
+  `trial_booked`, `lesson_booked`. New step events follow valid user actions or
+  successful order responses, not arbitrary form submissions; an order is
+  **not** a payment. Purchase uses the existing fixed SKU/amount and hashed
+  transaction ID, observed payment confirmation only; local duplicate guards
+  complement GA transaction-ID deduplication. Do not interpret this as an
+  accounting ledger; purchases without consent or an observed confirmation
+  can be missing.
+- Use `pageTitle` or page path **plus query string**, not path alone, to
+  distinguish the SPA sections. Exclude `/analytics-frame` from historical
+  report comparisons; 148 of 410 page views in the Dec 12–18 sample were this
+  transport path. Example approved channel tags: `?utm_source=naver&utm_medium=organic`,
+  `?utm_source=daangn&utm_medium=qr`, `?utm_source=instagram&utm_medium=social`.
+  Known search/social referrers are canonicalized; unknown referrers, free-form
+  campaign names, and arbitrary tracking parameters are not collected.
+- Post-deployment owner checks (no production settings changed in this PR):
+  In GA4 web stream Enhanced Measurement, turn off page changes based on browser
+  history when manual page views are used. Official Google reference:
+  https://developers.google.com/analytics/devguides/collection/ga4/views .
+  Check DebugView/Realtime or the next processed reporting interval for one
+  canonical page event per navigation, zero new `/analytics-frame` views,
+  and no events from an opted-out browser. Mark desired business outcomes as
+  key events in GA4 and create a funnel exploration based on the above event
+  names. Keep historical results separate; do not delete the analytics property
+  or replace the data stream. Validate in a controlled nonproduction mock before
+  observing normal consented traffic; do not generate artificial live purchases.

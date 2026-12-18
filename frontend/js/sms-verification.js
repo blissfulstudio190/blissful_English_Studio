@@ -54,6 +54,7 @@ $('#signupPhoneVerify').onclick=async()=>{
   if(!r?.verified)throw Error('인증번호가 올바르지 않습니다.');
   if(signupPhoneSent!==sent||!signupPhoneMatches(sent)||f.elements.code.value!==code||!f.elements.consent.checked||!registerMode)return;
   signupPhoneConfirmed={...sent,expires:Math.min(sent.expires,Date.now()+1000*r.expires_in)};
+  if(!local)window.blissfulAnalytics?.send('signup_phone_verified');
   st.textContent='';renderSignupPhone();
  }catch(e){if(e.response?.field==='phone'){resetSignupPhone();smsFinish('signupPhone');renderSignupPhone();}st.textContent=e.message;}finally{signupPhoneVerifying=false;b.disabled=false;}
 };

@@ -87,6 +87,8 @@ Only a numeric song reference prefixed with `apple:` can be saved for Apple song
 
 `frontend/js/garden-art.js` owns the pure learning garden growth mapping and deterministic artwork behind the frozen `StudioGardenArt` interface. Student and teacher rendering use the same implementation; include it before `learning-tools.js` in the ordered classic-script group.
 
+Reader maintenance: follow geometry and scroll restoration share `study-source.js` helpers. Live rich-text highlighting caches UTF-16 word offsets and compact DOM text runs, invalidates on source edits or visibility changes, and releases its observer on clear. PDF/DOCX layout requests are scoped to a document generation; leaving or replacing a document cancels stale requests and a new generation does not wait for the old one. Page navigation reuses its button nodes until document content changes. Reader and floating-player periodic work is scoped to their visible lifecycle. Keep the browser regression fixtures for manual follow, document switches, and live rich-text cache invalidation alongside the offline contracts.
+
 
 ### OPIc / TOEIC Speaking simulation and optional AI feedback
 

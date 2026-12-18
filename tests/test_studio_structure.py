@@ -189,12 +189,13 @@ class StudioStructure(unittest.TestCase):
 
     def test_shared_analytics_and_review_typography(self):
         import ast
+        from pathlib import Path
         trees = [ast.parse((ROOT/file).read_text()) for file in ('studio_analytics.py','studio_review_pages.py')]
-        names={'GA_SHARED_JS','GA_CLIENT_JS','GA_FRAME_JS','REVIEW_TYPOGRAPHY','REVIEW_HTML'}
+        names={'GA_SOURCE','GA_SHARED_JS','GA_CLIENT_JS','GA_FRAME_JS','REVIEW_TYPOGRAPHY','REVIEW_HTML'}
         assignments=[n for tree in trees for n in tree.body if isinstance(n,ast.Assign)
                      and len(n.targets)==1 and isinstance(n.targets[0],ast.Name) and n.targets[0].id in names]
         self.assertEqual({n.targets[0].id for n in assignments},names)
-        namespace={}
+        namespace={'Path':Path,'__file__':str(ROOT/'studio_analytics.py')}
         exec(compile(ast.Module(body=assignments,type_ignores=[]),'app.py','exec'),namespace)
         for name in ('GA_CLIENT_JS','GA_FRAME_JS'):
             script=namespace[name]
@@ -204,9 +205,9 @@ class StudioStructure(unittest.TestCase):
         self.assertIn("window.parent!==window",namespace['GA_CLIENT_JS'])
         self.assertIn("blissful-ga-ready",namespace['GA_FRAME_JS'])
         # Exercise real client JS against a minimal offline browser harness; no GA requests.
-        import subprocess
+        import subprocess, json
         result=subprocess.run(['node',str(ROOT/'tests/analytics-internal.test.mjs')],
-                              input=namespace['GA_CLIENT_JS'],text=True,capture_output=True,timeout=20)
+                              input=json.dumps({'client':namespace['GA_CLIENT_JS'],'frame':namespace['GA_FRAME_JS']}),text=True,capture_output=True,timeout=20)
         self.assertEqual(result.returncode,0,result.stdout+result.stderr)
         style=namespace['REVIEW_TYPOGRAPHY']
         self.assertIn('id="blissful-unified-typography"',style)
