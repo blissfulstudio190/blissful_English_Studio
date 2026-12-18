@@ -1366,9 +1366,9 @@ dialog.pdf-inline-note-editor[open]{position:fixed;inset:auto;margin:0;width:min
 @media screen and (max-width:760px), screen and (orientation:landscape) and (max-height:540px) and (max-width:1100px){
  main.wrap #dailyFeed .daily-filters{
   display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));align-items:end!important;
-  gap:6px!important;margin:4px 0 8px!important;padding:7px!important;
+  gap:6px!important;margin:4px 0 8px!important;padding:7px!important;min-width:0!important;max-width:100%;box-sizing:border-box;
  }
- main.wrap #dailyFeed .daily-filters>label{display:grid!important;gap:3px;text-align:left;min-width:0!important;width:100%!important;font-size:12px!important}
+ main.wrap #dailyFeed .daily-filters>label{display:grid!important;grid-template-columns:minmax(0,1fr);gap:3px;text-align:left;min-width:0!important;width:100%!important;max-width:100%!important;box-sizing:border-box;overflow-wrap:anywhere;font-size:12px!important}
  main.wrap #dailyFeed .daily-filters>label[hidden]{display:none!important}
  main.wrap #dailyFeed .daily-filters>label:has(input[type=search]){grid-column:1/-1;display:grid!important;grid-template-columns:minmax(0,1fr)}
  main.wrap #dailyFeed .daily-filters :is(select,input[type=search]){display:block;width:100%!important;max-width:100%!important;min-width:0!important;min-height:44px!important;margin:0!important;box-sizing:border-box}
