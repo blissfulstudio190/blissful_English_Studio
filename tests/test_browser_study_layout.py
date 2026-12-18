@@ -23,10 +23,14 @@ class ResponsiveStudyLayout(unittest.TestCase):
         simulation = (ROOT / 'frontend/js/speaking-simulation.js').read_text()
         fixture = """
           let student={id:'fake-student'},admin=false,config={review:false},publicPage=false,
-              currentStudioView='myLessons',stopped=0,sent=[];
+              currentStudioView='myLessons',stopped=0,sent=[],spoken=[];
           async function api(path,data){if(data){sent.push(data);if(data.action==='transcribe')return {transcript:'I visit the cafe every Friday.'};return {suggested_answer:'I visit a cafe every Friday after work.',feedback:['시간을 구체적으로 말해 보세요.','이유를 추가하세요.']};}return {enabled:true};}
           async function requestStudyNotice(){return true;}
-          async function recordingWav(){return 'test-audio';}
+          async function* speakingRecordingWavs(){yield {audio:'test-audio',part:1,total:1};}
+          function preferredDeviceVoice(){return null;}
+          function createPracticeSpeech({onState,onComplete}){return {state:'idle',start(text){spoken.push(text);onState('playing');onState('idle');onComplete();},stop(){onState('idle')}};}
+          if(!window.speechSynthesis)Object.defineProperty(window,'speechSynthesis',{value:{}});
+          if(!window.SpeechSynthesisUtterance)window.SpeechSynthesisUtterance=class {};
           function make(tag,cls,text){const el=document.createElement(tag);if(cls)el.className=cls;if(text!==undefined)el.textContent=text;return el}
           function suspendInlineStudy(){}
           Object.defineProperty(navigator,'mediaDevices',{value:{getUserMedia:async()=>({getTracks:()=>[{stop(){stopped++}}]})}});
@@ -40,6 +44,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
             browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
             try:
                 page = browser.new_page(viewport={'width':390,'height':844})
+                page.clock.install()
                 page.set_content(styles + '<main class="wrap">' + pages.read_text() + '</main>')
                 page.evaluate("""() => {
                   for(const id of ['myLessons','myLessonTabs','speakingSimulationTab','speakingSimulationPanel'])
@@ -49,35 +54,57 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.add_script_tag(content=fixture+recorder+data+simulation)
                 page.locator('[data-speaking-exam=toss]').click()
                 expect(page.locator('#speakingTossGoalRow')).to_be_visible()
+                expect(page.locator('#speakingTossGoal option[value="150"]')).to_contain_text('IH')
                 page.locator('#speakingTossGoal').select_option('150')
                 page.locator('#speakingStart').click()
+                expect(page.locator('#speakingOrientation')).to_be_visible()
+                page.locator('#speakingBeginExam').click()
                 expect(page.locator('#speakingQuestionNumber')).to_have_text('1 / 11')
-                page.locator('#speakingAdvance').click()
-                page.locator('#speakingAdvance').click()
-                expect(page.locator('#speakingPhase')).to_have_text('답변 중')
-                page.locator('#speakingAdvance').click()
-                expect(page.locator('#speakingQuestionNumber')).to_have_text('2 / 11')
-                page.locator('#speakingSkip').click()
+                def timed_question(number, prep, answer, reading=0):
+                    expect(page.locator('#speakingQuestionNumber')).to_have_text(f'{number} / 11')
+                    if reading:
+                        expect(page.locator('#speakingPhase')).to_have_text('자료 읽기')
+                        expect(page.locator('#speakingPrompt')).to_be_hidden()
+                        page.clock.fast_forward(reading*1000+50)
+                    expect(page.locator('#speakingPhase')).to_have_text('준비 시간')
+                    expect(page.locator('#speakingAdvance')).to_be_hidden()
+                    page.clock.fast_forward(prep*1000+50)
+                    expect(page.locator('#speakingPhase')).to_have_text('답변 중')
+                    page.clock.fast_forward(answer*1000+50)
+                    page.clock.run_for(100)
+                timed_question(1,45,45)
+                timed_question(2,45,45)
                 expect(page.locator('#speakingPicture')).to_be_visible()
                 for width,height in ((320,740),(844,360),(1280,800)):
                     page.set_viewport_size({'width':width,'height':height})
                     self.assertTrue(page.locator('#speakingSimulationPanel').evaluate(
                         'el=>el.scrollWidth<=el.clientWidth+2'))
-                for _ in range(9):
-                    page.locator('#speakingSkip').click()
-                expect(page.locator('#speakingSummary')).to_have_text('1 / 11문항 녹음 완료')
-                self.assertEqual(page.locator('#speakingRecordings audio').count(),1)
-                page.locator('#speakingRecordings details').first.locator('summary').click()
-                page.get_by_role('button',name='Transcribe',exact=True).click()
-                expect(page.locator('#speakingRecordings textarea')).to_have_value('I visit the cafe every Friday.')
-                page.get_by_role('button',name='AI Suggested Answer',exact=True).click()
-                expect(page.locator('.speaking-model-answer')).to_contain_text('after work')
-                self.assertEqual(page.locator('.speaking-ai-feedback li').count(),2)
+                for number,prep,answer,reading in (
+                        (3,45,30,0),(4,45,30,0),(5,3,15,0),(6,3,15,0),(7,3,30,0),
+                        (8,3,15,45),(9,3,15,0),(10,3,30,0),(11,45,60,0)):
+                    timed_question(number,prep,answer,reading)
+                self.assertEqual(page.evaluate("spoken[9].split('Could you tell me').length"),3)
+                expect(page.locator('#speakingSummary')).to_have_text('11 / 11문항 녹음 완료')
+                self.assertEqual(page.locator('#speakingRecordings audio').count(),11)
+                first = page.locator('#speakingRecordings details').first
+                first.get_by_role('button',name='Transcribe',exact=True).click()
+                expect(first.locator('textarea')).to_have_value('I visit the cafe every Friday.')
+                first.get_by_role('button',name='AI Suggested Answer',exact=True).click()
+                expect(first.locator('.speaking-model-answer')).to_contain_text('after work')
+                self.assertEqual(first.locator('.speaking-ai-feedback li').count(),2)
                 self.assertEqual(page.evaluate("sent[1].goal"),'150')
+                page.locator('#speakingAnalyzeAll').click()
+                expect(page.locator('#speakingBatchStatus')).to_have_text('11문항 AI 피드백 완료')
+                self.assertEqual(page.locator('#speakingRecordings .speaking-model-answer').count(),11)
+                self.assertEqual(page.evaluate('sent.length'),22)
+                page.locator('#speakingToggleAll').click()
+                self.assertEqual(page.locator('#speakingRecordings details[open]').count(),0)
+                page.locator('#speakingToggleAll').click()
+                self.assertEqual(page.locator('#speakingRecordings details[open]').count(),11)
                 page.evaluate("student={id:'different-student'};window.studioSpeakingSimulation.sync()")
                 expect(page.locator('#speakingSetup')).to_be_visible()
                 self.assertEqual(page.locator('#speakingRecordings audio').count(),0)
-                self.assertEqual(page.evaluate('stopped'),1)
+                self.assertEqual(page.evaluate('stopped'),11)
                 page.locator('[data-speaking-exam=opic]').click()
                 page.locator('#speakingStart').click()
                 expect(page.locator('#speakingSurveyCount')).to_have_text('1 / 7')
@@ -85,17 +112,70 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     page.locator('#speakingSurveyOptions input').first.check()
                     page.locator('#speakingSurveyNext').click()
                 expect(page.locator('#speakingAssessment')).to_be_visible()
-                page.locator('#speakingAssessmentOptions input').nth(4).check()
+                page.locator('#speakingAssessmentOptions input').nth(2).check()
+                expect(page.locator('#speakingOpicGoal option[value="IH"]')).to_contain_text('예상 밖')
                 page.locator('#speakingOpicGoal').select_option('IH')
                 page.locator('#speakingAssessmentNext').click()
                 expect(page.locator('#speakingOrientation')).to_be_visible()
                 page.locator('#speakingBeginExam').click()
                 expect(page.locator('#speakingQuestionNumber')).to_have_text('1 / 15')
+                expect(page.locator('#speakingPrompt')).to_be_hidden()
+                expect(page.locator('#speakingListen')).to_contain_text('1/2')
+                page.locator('#speakingListen').click()
+                expect(page.locator('#speakingListen')).to_be_disabled()
+                page.locator('#speakingAdvance').click()
+                expect(page.locator('#speakingPhase')).to_contain_text('답변 중')
+                page.clock.fast_forward(130000)
+                expect(page.locator('#speakingPhase')).to_contain_text('답변 중')
+                page.locator('#speakingAdvance').click()
+                page.clock.run_for(100)
+                for _ in range(6):
+                    page.locator('#speakingSkip').click()
+                expect(page.locator('#speakingAdjustment')).to_be_visible()
+                page.locator('[data-speaking-adjustment="-1"]').click()
+                expect(page.locator('#speakingQuestionNumber')).to_have_text('8 / 12')
+                expect(page.locator('#speakingQuestionType')).to_have_text('2nd Session')
                 page.locator('#speakingAdvance').click()
                 expect(page.locator('#speakingPhase')).to_contain_text('답변 중')
                 page.evaluate("currentStudioView='profile';window.studioSpeakingSimulation.sync()")
                 expect(page.locator('#speakingSetup')).to_be_visible()
-                self.assertEqual(page.evaluate('stopped'),2)
+                self.assertEqual(page.evaluate('stopped'),13)
+                # Practice answers can be analyzed and retried immediately, without exposing
+                # these controls during the real simulation or repeating existing AI feedback.
+                page.evaluate("currentStudioView='myLessons';window.studioSpeakingSimulation.sync()")
+                page.locator('[data-speaking-mode=practice]').click()
+                page.locator('[data-speaking-exam=toss]').click()
+                page.locator('#speakingTossGoal').select_option('160')
+                page.locator('#speakingStart').click()
+                page.locator('#speakingBeginExam').click()
+                page.locator('#speakingAdvance').click()
+                page.locator('#speakingAdvance').click()
+                expect(page.locator('#speakingPhase')).to_have_text('답변 중')
+                page.locator('#speakingAdvance').click()
+                page.clock.run_for(100)
+                expect(page.locator('#speakingPracticeReview')).to_be_visible()
+                practice=page.locator('#speakingPracticeContent')
+                practice.get_by_role('button',name='Transcribe',exact=True).click()
+                practice.get_by_role('button',name='AI Suggested Answer',exact=True).click()
+                expect(practice.locator('.speaking-model-answer')).to_contain_text('after work')
+                page.locator('#speakingRetry').click()
+                expect(page.locator('#speakingQuestionNumber')).to_have_text('1 / 11')
+                self.assertEqual(practice.locator('audio').count(),0)
+                page.locator('#speakingAdvance').click()
+                page.locator('#speakingAdvance').click()
+                expect(page.locator('#speakingPhase')).to_have_text('답변 중')
+                page.locator('#speakingAdvance').click()
+                page.clock.run_for(100)
+                expect(page.locator('#speakingPracticeReview')).to_be_visible()
+                practice.get_by_role('button',name='Transcribe',exact=True).click()
+                practice.get_by_role('button',name='AI Suggested Answer',exact=True).click()
+                expect(practice.locator('.speaking-model-answer')).to_be_visible()
+                page.locator('#speakingPracticeNext').click()
+                for _ in range(10):
+                    page.locator('#speakingSkip').click()
+                expect(page.locator('#speakingSummary')).to_have_text('1 / 11문항 녹음 완료')
+                expect(page.locator('#speakingRecordings .speaking-model-answer')).to_have_count(1)
+                expect(page.locator('#speakingAnalyzeAll')).to_be_disabled()
             finally:
                 browser.close()
 

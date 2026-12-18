@@ -35,7 +35,27 @@ const StudioSpeakingExam = (() => {
   '과거와 현재를 비교하고 예상치 못한 문제를 설명하거나 해결할 수 있다.',
   '다양한 주제에 대해 논리적인 의견을 제시하고 복잡한 상황을 자세히 논의할 수 있다.'
  ];
- const goals={opic:['NL','NM','NH','IL','IM1','IM2','IM3','IH','AL'],toss:Array.from({length:21},(_,i)=>String(i*10))};
+ const opicDescriptions={
+  NL:'단어 위주로 의미 전달',NM:'암기한 표현 중심으로 답변',NH:'짧은 문장으로 기본 질문에 답변',IL:'익숙한 일상 질문에 문장으로 답변',
+  IM1:'익숙한 주제에 여러 문장 (IM 하위)',IM2:'익숙한 주제에 여러 문장 (IM 중간)',IM3:'익숙한 주제에 여러 문장 (IM 상위)',
+  IH:'예상 밖 상황 설명·대처',AL:'연결된 이야기와 복잡한 상황 해결'
+ };
+ // Korean TOEIC Speaking score mapping (YBM/ETS); 0–50 does not distinguish NL and NM.
+ // IM sublevels are ordered scores, not independently published response rubrics.
+ const tossBands=[
+  [50,'NL/NM','암기한 표현·기초 의사소통'],
+  [80,'NH','짧은 의견, 근거 설명은 제한적'],
+  [100,'IL','간단한 문장, 복잡한 설명은 어려움'],
+  [110,'IM1','기초 정보와 일상 대화'],[120,'IM2','기초 정보와 일상 대화'],[130,'IM3','기초 정보와 일상 대화'],
+  [150,'IH','관련 의견과 이유 전달'],[170,'AL','업무 설명·의견을 연결해 전달'],
+  [190,'AM','복잡한 요청과 의견을 효과적으로 설명'],[200,'AH','정확하고 명료한 업무 의사소통']
+ ];
+ const goals={opic:Object.keys(opicDescriptions),toss:Array.from({length:21},(_,i)=>String(i*10))};
+ function goalOption(exam,value){
+  if(exam==='opic')return value+' · '+opicDescriptions[value];
+  const band=tossBands.find(([maximum])=>Number(value)<=maximum);
+  return value+'점 '+band[1]+' · '+band[2];
+ }
  function surveyTopics(answers,random=Math.random){
   const selected=new Set();
   survey.forEach((group,i)=>{for(const idx of answers[i]||[]){const topic=group.options[idx]?.topic;if(topic)selected.add(topic)}});
@@ -67,27 +87,35 @@ const StudioSpeakingExam = (() => {
    q('Express an opinion','Do you agree or disagree that employees should have the option to work from home at least one day a week? Support your opinion with reasons and examples.',45,60,{hint:'State your position, give two reasons with examples, and conclude.'})
   ];
  }
- function opic(answers=[],level=3,random=Math.random){
-  const difficulty=Math.min(6,Math.max(1,Number(level)||3)),advanced=difficulty>=5,beginner=difficulty<=2;
-  const item=(type,prompt,hint)=>q(type,prompt,0,0,{hint});
-  const chosen=surveyTopics(answers,random).slice(0,beginner?2:3);
-  const extension=[' Give a short answer.',' Include one simple detail.','',' Explain why it was important to you.',' Explain how you dealt with any difficulty.',' Explain what you learned and how it changed your perspective.'][difficulty-1];
-  const cluster=chosen.flatMap(topic=>[
-   item('Description',topics[topic][0],'Explain the setting and give specific details.'),
-   item('Routine',topics[topic][1],'Describe your usual sequence and frequency.'),
-   item('Past experience',topics[topic][2]+extension,advanced?'Narrate the event in detail, explain the problem and what happened next.':'Explain when, what happened and how you felt.')
-  ]);
+ const difficultyLevel=level=>Math.min(6,Math.max(1,Number(level)||3));
+ const opicItem=(type,prompt,hint)=>q(type,prompt,0,0,{hint});
+ const opicPlan=(answers=[],level=3,random=Math.random)=>({topics:surveyTopics(answers,random),level:difficultyLevel(level)});
+ function topicCluster(topic,level){
+  const extension=[' Give a short answer.',' Include one simple detail.','',' Explain why it was important to you.',' Explain how you dealt with any difficulty.',' Explain what you learned and how it changed your perspective.'][level-1];
   return [
-   item('Introduction','Tell me a little about yourself and what your days are like.','Introduce yourself naturally; add a few details.'),
-   ...cluster,
-   item('Role-play: ask questions','Imagine you are calling a language school to ask about a course. Ask three or four questions about the classes.','Ask about the schedule, level, location or fee.'),
-   item('Role-play: solve a problem','You booked a class, but you cannot attend at the scheduled time. Explain the situation and offer two possible alternatives.','Explain the problem, apologize politely and suggest options.'),
-   item('Related experience','Tell me about a time you had to arrange a new time for an appointment.','Describe the problem, action and outcome.'),
-   item('Comparison',advanced?'Compare how people in your community spend their free time now with how they did several years ago. Why has this changed?':'Compare how you spent your free time in the past with how you spend it now.','Compare two time periods with examples.'),
-   item('Opinion',advanced?'Many everyday services are becoming digital. Discuss the benefits and challenges this creates for different groups of people.':beginner?'What is one thing you like to do with your phone? Explain why.':'What is one everyday service that has become easier to use because of technology? Why?','Give a position supported by concrete examples.')
+   opicItem('Description',topics[topic][0],'Explain the setting and give specific details.'),
+   opicItem('Routine',topics[topic][1],'Describe your usual sequence and frequency.'),
+   opicItem('Past experience',topics[topic][2]+extension,level>=5?'Narrate the event in detail, explain the problem and what happened next.':'Explain when, what happened and how you felt.')
   ];
  }
- function build(exam,answers,level,random){return exam==='toss'?toss():opic(answers,level,random);}
+ function opicFirst(plan){
+  return [opicItem('Introduction','Tell me a little about yourself and what your days are like.','Introduce yourself naturally; add a few details.'),
+   ...plan.topics.slice(0,2).flatMap(topic=>topicCluster(topic,plan.level))];
+ }
+ function opicSecond(plan,adjustment=0){
+  const level=difficultyLevel(plan.level+adjustment),advanced=level>=5,beginner=level<=2;
+  // The real test personalizes question selection. This original mock uses two
+  // survey-topic sets before re-assessment and a further set at higher levels.
+  return [
+   ...(beginner?[]:topicCluster(plan.topics[2],level)),
+   opicItem('Role-play: ask questions','Imagine you are calling a language school to ask about a course. Ask three or four questions about the classes.','Ask about the schedule, level, location or fee.'),
+   opicItem('Role-play: solve a problem',beginner?'You booked a class, but you cannot attend. Explain why and ask for a different time.':advanced?'You booked a class, but you have a conflicting appointment and the school has few openings. Explain the situation, offer alternatives and ask about another arrangement.':'You booked a class, but you cannot attend at the scheduled time. Explain the situation and offer two possible alternatives.','Explain the problem, apologize politely and suggest options.'),
+   opicItem('Related experience','Tell me about a time you had to arrange a new time for an appointment.','Describe the problem, action and outcome.'),
+   opicItem('Comparison',advanced?'Compare how people in your community spend their free time now with how they did several years ago. Why has this changed?':beginner?'What did you enjoy doing when you were younger, and what do you enjoy doing now?':'Compare how you spent your free time in the past with how you spend it now.','Compare two time periods with examples.'),
+   opicItem('Opinion',advanced?'Many everyday services are becoming digital. Discuss the benefits and challenges this creates for different groups of people.':beginner?'What is one thing you like to do with your phone? Explain why.':'What is one everyday service that has become easier to use because of technology? Why?','Give a position supported by concrete examples.')
+  ];
+ }
+ function build(exam,answers,level,random){if(exam==='toss')return toss();const plan=opicPlan(answers,level,random);return [...opicFirst(plan),...opicSecond(plan)];}
  function taskContext(question){
   if(question.picture==='office')return 'The picture shows three people in an office meeting: one woman points at a whiteboard with a chart. Two colleagues sit at a table with an open laptop and notebooks.';
   if(question.picture==='cafe')return 'The picture shows a café counter: a staff member hands a takeaway coffee to a customer with a backpack; another customer waits behind him. There are pastries, plants and tables.';
@@ -95,5 +123,5 @@ const StudioSpeakingExam = (() => {
   return '';
  }
  function clock(seconds){const s=Math.max(0,Math.ceil(seconds));return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');}
- return Object.freeze({build,clock,information,survey,assessment,goals,surveyTopics,taskContext});
+ return Object.freeze({build,clock,information,survey,assessment,goals,goalOption,surveyTopics,opicPlan,opicFirst,opicSecond,taskContext});
 })();

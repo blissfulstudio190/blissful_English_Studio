@@ -3,8 +3,12 @@
     <div class="speaking-heading"><h2>Speaking Simulation</h2><button type="button" class="secondary compact-action" id="speakingExit" hidden>연습 종료</button></div>
     <div id="speakingSetup">
       <div class="speaking-choice" role="group" aria-label="시험 선택">
-        <button type="button" class="secondary" data-speaking-exam="opic" aria-pressed="true"><strong>OPIc</strong><span>12–15문항 · 인터뷰</span></button>
-        <button type="button" class="secondary" data-speaking-exam="toss" aria-pressed="false"><strong>TOEIC Speaking</strong><span>11문항 · 유형별 연습</span></button>
+        <button type="button" class="secondary" data-speaking-exam="opic" aria-pressed="true"><strong>OPIc</strong><span>12–15문항 · 40분</span></button>
+        <button type="button" class="secondary" data-speaking-exam="toss" aria-pressed="false"><strong>TOEIC Speaking</strong><span>11문항 · 약 20분</span></button>
+      </div>
+      <div class="speaking-mode" role="group" aria-label="모의고사 모드">
+        <button type="button" class="secondary" data-speaking-mode="exam" aria-pressed="true"><strong>실전 모의고사</strong><span>시험 종료 후 전체 피드백</span></button>
+        <button type="button" class="secondary" data-speaking-mode="practice" aria-pressed="false"><strong>연습 모의고사</strong><span>문항별 피드백 · 재도전</span></button>
       </div>
       <label id="speakingTossGoalRow" hidden>목표 점수<select id="speakingTossGoal" aria-label="TOEIC Speaking 목표 점수"></select></label>
       <p class="tiny">자체 제작 연습 문제이며 공식 시험 및 점수가 아닙니다. 녹음과 결과는 현재 화면에서만 보관됩니다.</p>
@@ -25,9 +29,18 @@
     <div id="speakingOrientation" hidden>
       <h3>시험 안내</h3>
       <p id="speakingOrientationMeta"></p>
-      <p class="tiny">문제를 듣고 답변을 녹음하세요. 답변 완료 후 다음 문항으로 이동합니다. 피드백과 AI Suggested Answer는 모의고사 종료 후 확인할 수 있습니다.</p>
-      <p lang="en" class="speaking-prompt">What do you like to do in your free time?</p>
+      <p class="tiny" id="speakingOrientationGuide"></p>
+      <p lang="en" class="speaking-prompt" id="speakingSamplePrompt"></p>
       <div class="board-actions speaking-actions"><button type="button" class="secondary" id="speakingSampleListen">샘플 문제 듣기</button><button type="button" class="secondary" id="speakingSampleMic">마이크 권한 확인</button><button type="button" class="secondary" id="speakingOrientationBack">이전</button><button type="button" class="primary" id="speakingBeginExam">시험 시작</button></div>
+    </div>
+    <div id="speakingAdjustment" hidden>
+      <div class="speaking-progress"><h3>Self-Assessment · 난이도 재조정</h3><strong id="speakingAdjustmentTime" aria-label="전체 남은 시간"></strong></div>
+      <p>1차 문항을 마쳤습니다. 다음 문항의 난이도를 선택하세요.</p>
+      <div class="speaking-options" role="group" aria-label="2차 난이도 선택">
+        <button type="button" class="secondary" data-speaking-adjustment="-1">더 쉬운 질문</button>
+        <button type="button" class="secondary" data-speaking-adjustment="0">비슷한 질문</button>
+        <button type="button" class="secondary" data-speaking-adjustment="1">더 어려운 질문</button>
+      </div>
     </div>
     <div id="speakingQuestion" hidden>
       <div class="speaking-progress"><span id="speakingQuestionNumber"></span><span id="speakingQuestionType"></span></div>
@@ -42,9 +55,17 @@
         <button type="button" class="secondary compact-action" id="speakingSkip">건너뛰기</button>
       </div>
     </div>
+    <div id="speakingPracticeReview" hidden>
+      <div class="speaking-progress"><h3 id="speakingPracticeTitle"></h3><span>연습 모드</span></div>
+      <p id="speakingPracticeAIStatus" class="tiny" role="status"></p>
+      <div id="speakingPracticeContent"></div>
+      <div class="board-actions speaking-actions"><button type="button" class="secondary" id="speakingRetry">다시 녹음</button><button type="button" class="primary" id="speakingPracticeNext">다음 문항</button></div>
+    </div>
     <div id="speakingReview" hidden>
       <h3>답변 및 피드백</h3><p id="speakingSummary" role="status"></p><p id="speakingReviewGoal" class="tiny"></p><p id="speakingAIStatus" class="tiny" role="status"></p>
       <p class="tiny">녹음을 텍스트로 변환한 후 확인·수정하고 목표 등급에 맞춘 개선 답변과 핵심 피드백을 요청하세요. 공식 성적이나 발음 점수를 산출하지 않습니다.</p>
+      <div class="board-actions speaking-actions"><button type="button" class="primary" id="speakingAnalyzeAll" disabled>전체 AI 피드백</button><button type="button" class="secondary" id="speakingToggleAll">전체 펼치기</button></div>
+      <p class="tiny" id="speakingBatchStatus" role="status"></p>
       <div id="speakingRecordings"></div>
       <button type="button" class="primary" id="speakingRestart">새 모의고사</button>
     </div>

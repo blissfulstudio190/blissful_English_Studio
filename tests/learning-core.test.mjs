@@ -492,3 +492,41 @@ test('OPIc survey responses choose relevant topics and self-assessment changes d
   assert.equal(speakingExam.clock(0), '00:00');
   assert.match(speakingExam.taskContext(speakingExam.build('toss')[7]), /9:00 AM/);
 });
+
+test('OPIc second assessment selects the remaining original prompts without replacing the first seven', () => {
+  const plan=speakingExam.opicPlan([[],[],[0],[0],[2],[],[0]],3,()=>0.8);
+  const first=speakingExam.opicFirst(plan);
+  assert.equal(first.length,7);
+  assert.deepEqual(Array.from(first,q=>q.type),['Introduction','Description','Routine','Past experience','Description','Routine','Past experience']);
+  assert.equal(speakingExam.opicSecond(plan,-1).length,5);
+  assert.equal(speakingExam.opicSecond(plan,0).length,8);
+  assert.equal(speakingExam.opicSecond(plan,1).length,8);
+  const high=speakingExam.opicPlan([],5,()=>0.5);
+  assert.notEqual(speakingExam.opicSecond(high,-1).at(-1).prompt,speakingExam.opicSecond(high,1).at(-1).prompt);
+  assert.ok(first.every(q=>q.prep===0&&q.answer===0));
+});
+test('each goal has a concise description and Korea TOEIC scores map to the published bands', () => {
+  for(const goal of speakingExam.goals.opic)assert.match(speakingExam.goalOption('opic',goal),new RegExp('^'+goal+' · .+'));
+  const expected=['NL/NM','NL/NM','NL/NM','NL/NM','NL/NM','NL/NM','NH','NH','NH','IL','IL','IM1','IM2','IM3','IH','IH','AL','AL','AM','AM','AH'];
+  assert.deepEqual(Array.from(speakingExam.goals.toss,v=>speakingExam.goalOption('toss',v).split(' ')[1]),expected);
+});
+
+test('long speaking answers are encoded in bounded sequential chunks and cancel on identity change', async () => {
+  const source=readFileSync(new URL('../frontend/js/learning-tools.js',import.meta.url),'utf8');
+  const start=source.indexOf('async function* speakingRecordingWavs(');
+  const end=source.indexOf('\n}',start)+2;
+  const calls=[];let active=true;
+  const stream=vm.runInNewContext(source.slice(start,end)+';speakingRecordingWavs',{
+    decodeStudyRecording:async()=>({duration:241}),
+    renderRecordingWav:async(_decoded,offset,length)=>{calls.push([offset,length]);return 'wave-'+offset;}
+  });
+  const chunks=[];
+  for await(const chunk of stream({},()=>active))chunks.push(chunk);
+  assert.equal(chunks.length,3);
+  assert.ok(calls.every(([,frames])=>frames<=120*16000));
+  assert.equal(calls.reduce((sum,[,frames])=>sum+frames,0),241*16000);
+  assert.equal(calls[1][0],calls[0][1]);
+  calls.length=0;
+  for await(const chunk of stream({},()=>active)){assert.equal(chunk.part,1);active=false;}
+  assert.equal(calls.length,1);
+});
