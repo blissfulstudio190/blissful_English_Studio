@@ -1366,6 +1366,26 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('iframe')).to_be_visible()
                 page.evaluate('player.clear()')
                 expect(page.locator('iframe')).to_have_count(0)
+                # Open Music uses a verified media URL and the same shared player.
+                page.evaluate("""()=>{
+                    const song=document.querySelector('article');
+                    song.style.height='700px';
+                    const track='open:12345678-1234-4321-8765-123456789abc';
+                    rememberOpenSongs([{track,title:'Licensed jazz',artist:'Artist',verified:true,
+                      media:'https://upload.wikimedia.org/wikipedia/commons/a/aa/Song.ogg',
+                      source:'https://commons.wikimedia.org/wiki/File:Song.ogg',
+                      license:'https://creativecommons.org/licenses/by/4.0/',seconds:45}]);
+                    player.add(song,song,{track,start:12,length:10});
+                    document.body.prepend(player.toggle);
+                    scrollTo(0,0);
+                }""")
+                page.get_by_role('button',name='음악 켜기',exact=True).click()
+                page.wait_for_function("state()[0][0]?.startsWith('open:')&&!state()[0][2]")
+                self.assertEqual(page.evaluate('state()[0][1]'),12)
+                expect(page.locator('.music-credit').last).to_contain_text('CC BY 4.0')
+                page.evaluate("document.dispatchEvent(new Event('studio:study-playback'))")
+                self.assertTrue(page.evaluate('state()[0][2]'))
+                expect(page.get_by_role('button',name='음악 켜기',exact=True)).to_be_visible()
             finally:
                 browser.close()
 
@@ -1726,6 +1746,7 @@ class BrowserDiary(unittest.TestCase):
                     window.fetch=async(url,opts={})=>{
                       const d=opts.body?JSON.parse(opts.body):null;
                       requests.push(d);
+                      if(url.includes('/api/diary/open-music')){const item={track:'open:12345678-1234-4321-8765-123456789abc',title:'Licensed Jazz',artist:'Artist',seconds:45,license:'https://creativecommons.org/licenses/by/4.0/',source:'https://commons.wikimedia.org/wiki/File:Song.ogg'};return {ok:true,json:async()=>url.endsWith('/verify')?{item:{...item,verified:true,media:'https://upload.wikimedia.org/wikipedia/commons/a/aa/Song.ogg'}}:{items:[item]}}};
                       if(url.includes('/api/diary/music?')){musicQueries.push(url);return {ok:true,json:async()=>({items:url.includes('Vivaldi')?[]:[{title:'Pop Test',artist:'Demo',track:'apple:12345678'}]})}};
                       if(url.includes('/api/student/diary/recordings'))return {ok:true,json:async()=>({items:[]})};
                       if(url.includes('/api/student/diary/topic'))return {ok:true,json:async()=>({topic:{day:'2026-12-15',source:'teacher',topic:'What made you smile today?',hint:'오늘 미소 지은 일',example:'I met a friend today.'}})};
@@ -1925,6 +1946,13 @@ class BrowserDiary(unittest.TestCase):
                 sheet.get_by_role('button',name='완료').click()
                 page.get_by_role('button',name='음악 변경').click()
                 sheet.get_by_role('button',name='Moonlight 선택').click()
+                sheet.get_by_role('button',name='취소').click()
+                page.get_by_role('button',name='음악 변경').click()
+                sheet.get_by_role('button',name='Open Music',exact=True).click()
+                sheet.get_by_role('searchbox').fill('jazz')
+                sheet.get_by_role('button',name='Licensed Jazz 선택').click()
+                expect(sheet.locator('.music-credit')).to_contain_text('CC BY 4.0')
+                expect(sheet.get_by_label('음악 시작 지점')).to_be_visible()
                 sheet.get_by_role('button',name='취소').click()
                 expect(page.locator('.journal-music > .music-row')).to_contain_text('Morning Light')
                 expect(page.locator('.journal-music audio')).to_have_js_property('paused',True)
