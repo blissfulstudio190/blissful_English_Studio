@@ -839,3 +839,88 @@ test('speaking pronunciation only encodes the first 30 seconds and rejects empty
   duration=12;assert.equal(await encode({}),'encoded');assert.deepEqual(rendered[1],[0,192000]);
   duration=.01;await assert.rejects(encode({}),/녹음이 너무 짧습니다/);
 });
+
+test('Reader word navigation only continues an already playing session', () => {
+ const code=readFileSync(new URL('../frontend/js/teacher-reader.js',import.meta.url),'utf8');
+ const run=vm.runInNewContext(code.slice(code.indexOf(' function seekLoadedWord('),code.indexOf(' let skipControls='))+
+ `\nfunction stop(){playingState='idle';calls.push('stop')}
+ function go(){playingState='idle';calls.push('go')}
+ ;({state,index,start,seekable,singleWord=true})=>{
+   playingState=state;pageIndex=0;calls.length=0;player.seekText=()=>seekable;
+   const restart=moveWordPosition(index,start,{singleWord});
+   return {restart,state:playingState,calls:[...calls]};
+ }`,{
+  // Read/write the existing state just as the document Reader does.
+  playingState:'idle',pageIndex:0,abRange:null,activeSpeechPlan:null,base:0,calls:[],
+  player:{resume(){throw Error('selection must not resume audio')}},
+  isStudyPlaybackActive:s=>['playing','paused'].includes(s),
+  follow:{resume(){}},paintFollow(){},rememberReadingPosition(){},clearAB(){},
+  setPosition(){},
+ });
+ for(const state of ['idle','paused','playing']){
+   for(const index of [0,1]){
+     for(const seekable of [false,true]){
+       const result=run({state,index,start:6,seekable});
+       assert.equal(result.restart,state==='playing'&&!(index===0&&seekable),JSON.stringify({state,index,seekable}));
+     }
+   }
+ }
+ assert.equal(run({state:'playing',index:0,start:6,seekable:true,singleWord:false}).restart,false);
+});
+
+test('Azure stop invalidates deferred consent, audio and ended callbacks; pause never auto-advances', async () => {
+ const code=readFileSync(new URL('../frontend/js/learning-tools.js',import.meta.url),'utf8');
+ const requests=[],clips=[],plays=[],consents=[],states=[];
+ let completed=0;
+ class Audio {
+  constructor(){this.duration=10;this.currentTime=0;this.paused=true;clips.push(this)}
+  async play(){this.paused=false;plays.push(this)}
+  pause(){this.paused=true}
+  removeAttribute(){}
+ }
+ const context={
+  document:{dispatchEvent(){}},Event,AbortController,URL,Audio,
+  window:{},student:null,config:{},qaIdentity:()=> 'teacher',
+  createPracticeSpeech:()=>({stop(){},get state(){return 'idle'}}),
+  speechSlices:engine.speechSlices,
+  azureReadingConsent:()=>new Promise(resolve=>consents.push(resolve)),
+  requestTimedAzureAudio:text=>new Promise(resolve=>requests.push({text,resolve})),
+  requestAnimationFrame:()=>1,cancelAnimationFrame(){},
+ };
+ const create=vm.runInNewContext(code.slice(code.indexOf('function createSelectableSpeech('),code.indexOf('function speechControlIcon('))+';createSelectableSpeech',context);
+ const input=value=>({value,addEventListener(){}});
+ const player=create({onState:s=>states.push(s),onWord(){},onComplete(){completed++}},input('azure:ava'),input('1'),input('80'),{textContent:''});
+ const flush=async()=>{for(let i=0;i<10;i++)await Promise.resolve()};
+ const data={blob:new Blob(['synthetic']),words:[{offset:0,time:0},{offset:6,time:3}]};
+ // A consent resolution after Stop must never even request audio.
+ let start=player.start('First stale consent');
+ player.stop();consents.shift()(true);await start;
+ assert.equal(requests.length,0);
+ // A delayed response after Stop must never construct or start a clip.
+ start=player.start('Second stale audio');consents.shift()(true);await start;
+ assert.equal(requests.length,1);
+ player.stop();requests.shift().resolve(data);await flush();
+ assert.equal(clips.length,0);
+ assert.equal(player.state,'idle');
+ // One real start, then Pause: even a queued media end cannot auto-advance.
+ start=player.start('Active page');consents.shift()(true);await start;
+ requests.shift().resolve(data);await flush();
+ assert.equal(plays.length,1);
+ const ended=clips[0].onended;
+ player.pause();ended();
+ assert.equal(player.state,'paused');
+ assert.equal(completed,0);
+ assert.equal(plays.length,1);
+ // Explicit resume may complete the finished page normally.
+ player.resume();
+ assert.equal(completed,1);
+ assert.equal(player.state,'idle');
+ start=player.start('New page');consents.shift()(true);await start;
+ requests.shift().resolve(data);await flush();
+ assert.equal(plays.length,2);
+ const lateEnd=clips[1].onended;
+ player.stop();lateEnd();
+ assert.equal(completed,1);
+ assert.equal(player.state,'idle');
+ assert.equal(plays.length,2);
+});

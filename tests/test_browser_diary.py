@@ -386,7 +386,7 @@ class BrowserDiary(unittest.TestCase):
         function fillStudyVoices(select){select.replaceChildren(new Option('Google US English','device:google'))}
         function speechWordMode(panel){const el=make('input');el.type='checkbox';panel.append(el);return el}
         const calls=[],heard=[];let tracks=0;
-        let annotationFixture=[],pageNoteFixture=[],readerOptions=null;
+        let annotationFixture=[],pageNoteFixture=[],readerOptions=null,seekableOffset=null,readerResumes=0;
         const pdfPages=[{page:1,text:'Alpha Beta Gamma.',source:'embedded'},{page:2,text:'First sentence.\\n1. Second item.',source:'embedded'},{page:3,text:'(5) (a) (b)\\nClosing section.\\nTop paragraph.\\nFirst body.\\nSecond body.',source:'embedded'}];
         const savedDocs=[
           {id:'pdf-fixture',name:'Reading.pdf',filename:'Reading.pdf',created:100,accessed:300,expires:null,size:100,position_page:1,position_offset:pdfPages[1].text.indexOf('Second'),favorite:false},
@@ -442,7 +442,8 @@ class BrowserDiary(unittest.TestCase):
         function createSelectableSpeech(opts){if(opts.prefetchAzure)readerOptions=opts;let state='idle';return {
             start(t){heard.push(t);state='playing';opts.onState(state);opts.onWord?.(0);return Promise.resolve()},
             stop(){state='idle';opts.onState(state);opts.onWord?.(null)},
-            pause(){state='paused';opts.onState(state)},resume(){state='playing';opts.onState(state)},
+            pause(){state='paused';opts.onState(state)},resume(){if(opts.prefetchAzure)readerResumes++;state='playing';opts.onState(state)},
+            seekText(offset){if(opts.prefetchAzure&&offset===seekableOffset){opts.onWord?.(offset);return true}return false},
             skip(){},seek(){},get state(){return state}
         }}
         Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{getUserMedia:async()=>{
@@ -584,9 +585,11 @@ class BrowserDiary(unittest.TestCase):
                     # One undo restores the exact pre-jump position without playing.
                     restore=page.locator('#readerPreviousPosition')
                     expect(restore).to_be_disabled()
+                    count=page.evaluate('heard.length')
                     page.locator('#readerPaper span[data-offset="11"]').click()
                     expect(restore).to_be_enabled()
-                    count=page.evaluate('heard.length')
+                    self.assertEqual(page.evaluate('heard.length'),count)
+                    expect(page.locator('#readerPaper .reader-selected')).to_have_text('Read')
                     settings=page.locator('.document-reader-dock .reader-dock-settings')
                     expect(restore).to_be_hidden()
                     settings.locator(':scope > summary').click()
@@ -724,8 +727,8 @@ class BrowserDiary(unittest.TestCase):
                         self.assertTrue(page.evaluate("firstPageButton===document.querySelector('#readerPages button')"))
                         if opened:
                             page.locator('.reader-page-toggle').click()
-                    # Clicking a word plays from that offset; a saved original document
-                    # exposes private annotation actions above the reading surface.
+                    # Clicking a word during active playback continues from that offset;
+                    # opening a different original document resets playback.
                     page.locator('#readerPaper span[data-offset="8"]').first.click()
                     self.assertTrue(page.evaluate("heard.at(-1).startsWith('line.')"))
                     page.locator('#readerUpload').set_input_files({'name':'Fixture.docx','mimeType':'application/vnd.openxmlformats-officedocument.wordprocessingml.document','buffer':b'synthetic'})
@@ -733,8 +736,29 @@ class BrowserDiary(unittest.TestCase):
                     expect(original).to_be_visible()
                     expect(page.locator('#readerSelectionHighlight')).to_be_enabled()
                     expect(page.locator('#readerSelectionNote')).to_have_count(0)
+                    count=page.evaluate('heard.length')
                     original.click()
+                    self.assertEqual(page.evaluate('heard.length'),count)
+                    expect(original).to_have_class(re.compile('speech-original-active'))
+                    page.locator('#readerTransport [data-speech-action=play]').click()
                     self.assertEqual(page.evaluate('heard.at(-1)'),'Beta Gamma.')
+                    # Paused selection outside a loaded clip stays silent until Play.
+                    page.locator('#readerTransport [data-speech-action=pause]').click()
+                    count=page.evaluate('heard.length')
+                    page.locator('#readerPdfImages .reader-original-word').filter(has_text='Alpha').click()
+                    self.assertEqual(page.evaluate('heard.length'),count)
+                    page.locator('#readerTransport [data-speech-action=play]').click()
+                    self.assertEqual(page.evaluate('heard.at(-1)'),'Alpha Beta Gamma.')
+                    # A paused seek within the loaded clip must not call resume.
+                    page.evaluate('seekableOffset=6')
+                    page.locator('#readerTransport [data-speech-action=pause]').click()
+                    original.click()
+                    self.assertEqual(page.evaluate('readerResumes'),0)
+                    self.assertEqual(page.evaluate('heard.length'),count+1)
+                    expect(page.locator('#readerTransport [data-speech-action=play]')).to_have_attribute('aria-label','이어서 재생')
+                    page.locator('#readerTransport [data-speech-action=play]').click()
+                    self.assertEqual(page.evaluate('readerResumes'),1)
+                    page.evaluate('seekableOffset=null')
                     set_tools(True)
                     page.locator('#readerHighlightColor label[data-color="green"]').click()
                     page.locator('#readerSelectionHighlight').click()
@@ -794,6 +818,9 @@ class BrowserDiary(unittest.TestCase):
                     page.evaluate("""()=>{const words=document.querySelectorAll('#readerPdfImages [data-page="1"] .reader-pdf-word'),r=document.createRange();r.setStart(words[0].firstChild,0);r.setEnd(words[2].firstChild,3);getSelection().removeAllRanges();getSelection().addRange(r)}""")
                     before_count=page.evaluate('heard.length')
                     beta.click()
+                    self.assertEqual(page.evaluate('heard.length'),before_count)
+                    expect(beta).to_have_class(re.compile('speech-original-active'))
+                    page.locator('#readerTransport [data-speech-action=play]').click()
                     self.assertEqual(page.evaluate('heard.length'),before_count+1)
                     self.assertEqual(page.evaluate('heard.at(-1)'),'Beta Gamma.')
                     alpha=page.locator('#readerPdfImages [data-page="1"] .reader-pdf-word').filter(has_text='Alpha')
@@ -820,6 +847,7 @@ class BrowserDiary(unittest.TestCase):
                     expect(band).to_have_attribute('data-color','pink')
                     self.assertGreater(band.bounding_box()['width'],beta.bounding_box()['width']*2)
                     beta.click()
+                    page.locator('#readerTransport [data-speech-action=play]').click()
                     page.evaluate("readerOptions.onState('idle');readerOptions.onComplete()")
                     expect(page.locator('#readerPageText')).to_have_text('2 / 3')
                     expect(page.locator('#readerProgressText')).to_have_text('33%')
@@ -910,7 +938,10 @@ class BrowserDiary(unittest.TestCase):
                     page.locator('#readerZoomFit').click()
                     set_tools(False)
                     expect(beta).to_be_visible()
+                    count=page.evaluate('heard.length')
                     beta.click()
+                    self.assertEqual(page.evaluate('heard.length'),count)
+                    page.locator('#readerTransport [data-speech-action=play]').click()
                     self.assertEqual(page.evaluate('heard.at(-1)'),'Beta Gamma.')
                     for test_width in [320,390,768,1024,1440]:
                         page.set_viewport_size({'width':test_width,'height':820})
