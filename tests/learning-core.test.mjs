@@ -51,7 +51,7 @@ test('pause, resume and stale callbacks preserve playback state', () => {
 
 // Read the actual shared source helper in isolation, with no DOM or speech provider.
 const studySource = readFileSync(new URL('../frontend/js/study-source.js', import.meta.url), 'utf8');
-const study = vm.runInNewContext(source+'\n'+studySource+'\n;({documentShadowRanges,visiblePartOffset,englishChunks,studyWordAt,pdfSelectionBands,pdfReaderSpeechPlan,pdfNotePlacement,studyClearReadingBand,studyReadingScrollDelta})', {setInterval,clearInterval});
+const study = vm.runInNewContext(source+'\n'+studySource+'\n;({documentShadowRanges,visiblePartOffset,englishChunks,studyWordAt,mappedSpeechHighlighter,pdfSelectionBands,pdfReaderSpeechPlan,pdfNotePlacement,studyClearReadingBand,studyReadingScrollDelta})', {setInterval,clearInterval});
 test('document shadowing preserves repeated sentences and their original offsets', () => {
   const text = '😀 First sentence.  First sentence.\n한글 안내\nSecond sentence.';
   const parts = Array.from(study.documentShadowRanges(text),p=>[p.text,p.start]);
@@ -335,4 +335,30 @@ test('shared action icons preserve labels and skip existing and authored control
   assert.equal(added.dataset.actionIcon,'mistakes');
   assert.deepEqual(Array.from(observedOptions.attributeFilter),['data-study-icon','data-speech-action','data-icon','contenteditable']);
   assert.ok(!observedOptions.attributeFilter.includes('data-action-icon'));
+});
+
+test('inline PDF playback highlights and scrolls original word geometry, including repeated words',()=>{
+ const words=['one','two','one'].map(textContent=>{
+  const classes=new Set();
+  return {textContent,classes,classList:{add:k=>classes.add(k),remove:k=>classes.delete(k)}};
+ });
+ const scrolled=[];
+ const highlight=study.mappedSpeechHighlighter(words,word=>scrolled.push(word));
+ highlight.show(0);
+ assert.ok(words[0].classes.has('speech-original-active'));
+ highlight.show(8);
+ assert.ok(!words[0].classes.has('speech-original-active'));
+ assert.ok(words[2].classes.has('speech-original-active'));
+ assert.deepEqual(scrolled,[words[0],words[2]]);
+ highlight.clear();
+ assert.equal(words[2].classes.size,0);
+});
+
+test('music clip pointer keeps the grab position and clamps start at both track ends',()=>{
+ const code=readFileSync(new URL('../frontend/js/journal-music.js',import.meta.url),'utf8');
+ const {journalClipStart,journalClipPointerStart}=vm.runInNewContext(code+'\n;({journalClipStart,journalClipPointerStart})');
+ assert.equal(journalClipPointerStart(45,10,0.5,2.5),20);
+ assert.equal(journalClipPointerStart(45,10,0,5),0);
+ assert.equal(journalClipPointerStart(45,10,1,5),35);
+ assert.equal(journalClipStart(15,15,10),0);
 });
