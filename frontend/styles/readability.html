@@ -171,6 +171,11 @@
 }
 @media screen and (max-width:760px), screen and (orientation:landscape) and (max-height:540px) and (max-width:1100px){
  body:is(.studio-member-nav,.studio-visitor-nav,.teacher-workspace)>header>nav.header-nav button.link:not(.hidden):not([hidden]){min-height:40px!important}
+ /* Preserve all teacher destinations and labels; content-size the outer navigation only. */
+ body[data-studio-session-role="teacher"]>header>nav.header-nav{gap:4px!important;padding:4px 6px!important}
+ body[data-studio-session-role="teacher"]>header>nav.header-nav>:is(.nav-left,.nav-right)>button.link:not(.hidden):not([hidden]),
+ body[data-studio-session-role="teacher"]>header>nav.header-nav>button.link:not(.hidden):not([hidden]){flex:0 1 auto!important;width:auto!important;padding:5px 8px!important;margin:0!important;min-height:40px!important}
+ body[data-studio-session-role="teacher"]>header>nav.header-nav #headerCommunity{flex:0 1 auto!important;width:auto!important;margin:0!important}
  body.mobile-menu-active #mobileNav button[data-mobile]:not([hidden]){font-size:13px!important;min-height:44px!important;line-height:1.3}
  :is(main.wrap,dialog) :is(input[type=email],input[type=password],input[type=tel],input[type=text],input[type=search],textarea):not(:is(.rich-toolbar *,.diary-rich-toolbar *)){font-size:16px}
  #studentSubmit,#guestSmsVerify,#checkoutPay,#studentJournalPage .diary-publish-row button,
@@ -585,7 +590,13 @@
 
  #studentJournalPage .diary-study-actions .diary-ai-correction:disabled{background:#f3f4f6;color:#6b7280;opacity:1;cursor:not-allowed}
 
- .study-notice-preferences{display:grid;gap:8px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+ :is(#profileVoiceStatus,#teacherProfileVoiceStatus,#teacherCalendarSyncStatus)[data-notice-state="info"],
+ :is(#profileVoiceStatus,#teacherProfileVoiceStatus)[data-notice-state="success"]{color:var(--studio-ui-ink,#1f2937)}
+ :is(#profileVoiceStatus,#teacherProfileVoiceStatus,#teacherCalendarSyncStatus)[data-notice-state="error"]{color:#9d3f36}
+ #teacherProfileSpeechSettings>h3{margin:0 0 8px}
+ #teacherProfileVoiceStatus{margin:6px 0 0;overflow-wrap:anywhere}
+ #teacherProfileVoiceStatus:empty{display:none}
+ .study-notice-preferences{display:grid;gap:6px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
  .study-notice-preferences[hidden]{display:none}
  .study-notice-preferences h4,.study-notice-preferences p{margin:0}
  .study-notice-preferences .study-notice-option{display:flex;align-items:flex-start;gap:8px;margin:0}
