@@ -373,3 +373,42 @@ verify the off-site copy.
   Investigate recurring HTTP 503/429 using service logs and correlated request
   timing; do not infer a root cause from counts alone. Keep backup/restore
   evidence and review it without restoring to the live database.
+
+### Public mobile startup and bounded document rendering
+
+The canonical unauthenticated homepage is composed from the same header,
+calendar, introduction and footer source as the full app. It contains no
+student, teacher, finance, document, or journal screens. The explicitly
+requested app/deep-link routes, authenticated and staging/review pages retain
+the existing role-aware application shell. Public navigation enters the
+existing app via same-origin URLs; a narrow allowlist replays only non-mutating
+navigation actions after verified guest startup. Account verification
+fragments are kept in the browser fragment. Authenticated app routes are not
+yet all independent bundles; no layout or private permission contract was
+rewritten to force an arbitrary score.
+
+The home stylesheet preserves cascade/media order and removes only selectors
+requiring IDs that cannot exist on the guest page. Optional/negated functional
+selectors are deliberately kept; generic and unknown rules are not discarded.
+The CSS and home calendar/navigation scripts are fingerprinted cacheable
+assets; session HTML and private responses remain no-store. The homepage uses
+only its existing Gowun Dodum and variable Noto Sans KR fonts, and responsive
+WebP variants are derived from the original banner/wordmark. Existing logos
+and shortcut icons remain unchanged.
+
+Reader and Lesson Materials continuous PDF surfaces share a bounded distant-
+page removal policy. The currently read page and nearby pages are protected;
+unloaded pages preserve their original aspect ratio and can load again.
+Reader skips eviction during editing/selection, and obsolete PDF fetches are
+cancelled when pages leave the viewport. Persisted annotations/reading
+positions and speech plans remain authoritative. The cap is a soft limit:
+visible/nearby and active pages can exceed it. Existing shared speech state
+rules are not replaced by a parallel controller.
+
+The source-level CI budget for the new guest home is HTML <60 KB raw,
+CSS <80 KB gzip, and JS <10 KB gzip; Lighthouse reports mobile/desktop lab
+scores separately. These enforce deterministic payload sizes without requiring
+a flaky single-run external-font/network score. Continue to measure field
+performance and signed-in routes after deployment; do not treat lab scores as
+a production guarantee. The previous full app remains available at
+`/?page=home` for regression checks and entry from the lightweight home.

@@ -10,17 +10,55 @@ import studio_settings as settings
 import studio_site_content as site_content
 from studio_assets import public_scripts, startup_shell
 from studio_page import select_initial_studio_view
+from studio_public_home import guest_home, home_assets
 from studio_request_context import auth
 
 
+
+def choose_home_shell(role, fields):
+    public_home = role == 'guest' and request.path == '/' and not settings.STAGING and all(
+        key.startswith('utm_') or key == 'analytics' for key in request.args)
+    day = context.now().date()
+    return guest_home(day, fields) if public_home else startup_shell(day, fields, role)
+
+
+def public_home_gzip(role):
+    # Never compress reflected query parameters or credentialed pages.
+    return (role == 'guest' and request.path == '/' and not request.args
+            and not request.cookies and not session and not settings.STAGING
+            and request.accept_encodings['gzip'] > 0)
+
+
+def home_head(page, admin_entry):
+    shortcut = not admin_entry and (request.path == '/home-screen' or request.args.get('shortcut') == '1')
+    if not shortcut:
+        page = search_pages.seo_apply_head(page, search_pages.SEO_TITLE, search_pages.SEO_DESCRIPTION, '/', kind='home')
+        initial_view = 'teacher' if admin_entry else {
+            'board':'sevenBeatitudes', 'seven-days-beatitudes':'sevenBeatitudes',
+            'daily-beatitudes':'dailyBeatitudes', 'content-studio':'dailyBeatitudes',
+            'about':'about', 'signup':'signupPage', 'login':'loginPage', 'reviews':'reviews'
+        }.get(request.args.get('page'))
+        return select_initial_studio_view(page, initial_view)
+    # Preserve launcher branding, canonical URL and metadata before styles/scripts.
+    page = search_pages.seo_apply_head(page, 'Blissful Studio', search_pages.SEO_DESCRIPTION, '/home-screen', kind='home')
+    page = page.replace('name="robots" content="index, follow, max-image-preview:large"', 'name="robots" content="noindex, nofollow"', 1)
+    page = review_pages.shortcut_launcher_icon(page)
+    for tag in ('<meta property="og:title" content="Blissful Studio">', '<meta name="twitter:title" content="Blissful Studio">'):
+        page = page.replace(tag, '', 1).replace('<script src="/analytics-client.js">', tag+'<script src="/analytics-client.js">', 1)
+    return page
+
 def register_routes(app):
-    @app.get('/studio-assets/<group>-<digest>.js')
-    def studio_asset(group, digest):
-        asset = public_scripts().get(group)
+    @app.get('/studio-assets/<group>-<digest>.css', defaults={'extension':'css'})
+    @app.get('/studio-assets/<group>-<digest>.js', defaults={'extension':'js'})
+    def studio_asset(group, digest, extension):
+        if group == 'home':
+            asset = home_assets()[1 if extension == 'css' else 2]
+        else:
+            asset = public_scripts().get(group) if extension == 'js' else None
         if not asset or asset[0] != digest:
             abort(404)
         compressed = request.accept_encodings['gzip'] > 0
-        response = Response(asset[2] if compressed else asset[1], mimetype='text/javascript')
+        response = Response(asset[2] if compressed else asset[1], mimetype='text/css' if extension == 'css' else 'text/javascript')
         if compressed:
             response.headers['Content-Encoding'] = 'gzip'
         response.vary.add('Accept-Encoding')
@@ -34,32 +72,15 @@ def register_routes(app):
             return review_pages.review_page(shortcut=request.path=='/home-screen' or request.args.get('shortcut')=='1')
         role = 'teacher' if auth() else 'member' if session.get('student_id') else 'guest'
         fields = tuple((item['label'], item['value']) for item in site_content.public_business_details())
-        page = startup_shell(context.now().date(), fields, role)
+        page = choose_home_shell(role, fields)
         admin_entry=request.path=='/admin-login' or request.args.get('page')=='admin'
-        shortcut=not admin_entry and (request.path=='/home-screen' or request.args.get('shortcut')=='1')
-        # Keep the regular homepage and all public content SEO unchanged. The dedicated
-        # launcher URL serves the real homepage without a redirect and uses a consistent
-        # title in HTML and social metadata; avoid canonicalizing the launcher to the
-        # differently named homepage. It is excluded from indexing and the sitemap.
-        if shortcut:
-            page=search_pages.seo_apply_head(page,'Blissful Studio',search_pages.SEO_DESCRIPTION,'/home-screen',kind='home')
-            page=page.replace('name="robots" content="index, follow, max-image-preview:large"','name="robots" content="noindex, nofollow"',1)
-            page=review_pages.shortcut_launcher_icon(page)
-            # Shortcut discovery may scan only the early head; move title/site metadata
-            # ahead of styles and scripts alongside the existing manifest and PNG links.
-            for tag in ('<meta property="og:title" content="Blissful Studio">','<meta name="twitter:title" content="Blissful Studio">'):
-                page=page.replace(tag,'',1)
-                page=page.replace('<script src="/analytics-client.js">',tag+'<script src="/analytics-client.js">',1)
-        else:
-            page=search_pages.seo_apply_head(page,search_pages.SEO_TITLE,search_pages.SEO_DESCRIPTION,'/',kind='home')
-            initial_view='teacher' if admin_entry else {'board':'sevenBeatitudes','seven-days-beatitudes':'sevenBeatitudes','daily-beatitudes':'dailyBeatitudes','content-studio':'dailyBeatitudes','about':'about','signup':'signupPage','login':'loginPage'}.get(request.args.get('page'))
-            page=select_initial_studio_view(page,initial_view)
+        page=home_head(page, admin_entry)
         response=Response(member_sessions.add_studio_bootstrap(page,initial_member_route=True),mimetype='text/html')
         response.vary.add('Cookie')
         # Only the uncredentialed, canonical public homepage can be compressed.
         # Never compress reflected query strings, cookies, staging or member HTML.
         response.vary.add('Accept-Encoding')
-        if role=='guest' and request.path=='/' and not request.args and not request.cookies and not session and not settings.STAGING and request.accept_encodings['gzip']>0:
+        if public_home_gzip(role):
             response.set_data(gzip.compress(response.get_data(),compresslevel=3,mtime=0))
             response.headers['Content-Encoding']='gzip'
         if admin_entry or request.args.get('page') in ('signup','login'):

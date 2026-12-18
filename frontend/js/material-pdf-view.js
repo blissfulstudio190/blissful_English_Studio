@@ -30,7 +30,7 @@ async function renderPdfStudy(r,parent,bytes){
  const continuousViewer=createMaterialContinuousPdf({
   scroll,sheet,study,editTools,toggle:continuousToggle,pageLabel,prev,next,valid,
   currentPage:()=>current,getData:()=>data,isBusy:()=>busy,
-  fetchPage:async n=>pageCache.get(n)||cachePage(n,await learningApi(path(n))),
+  fetchPage:async (n,signal)=>pageCache.get(n)||cachePage(n,await learningApi(path(n),undefined,{signal})),
   editPage:n=>{current=n;void load()}
  });
  function navigate(delta){
@@ -82,7 +82,7 @@ async function renderPdfStudy(r,parent,bytes){
 // annotations. It owns its observer, scroll anchor and bounded fetch queue.
 function createMaterialContinuousPdf({scroll,sheet,study,editTools,toggle,pageLabel,prev,next,valid,currentPage,getData,isBusy,fetchPage,editPage}){
  const continuous=make('div','pdf-study-continuous');continuous.hidden=true;scroll.append(continuous);
- let observer=null,generation=0,pageNumber=1,anchor=null,editAnchor=null,loading=false,queue=[],lastWidth=0;
+ let observer=null,generation=0,pageNumber=1,anchor=null,editAnchor=null,loading=false,queue=[],lastWidth=0,trimTimer=0,activeFetch=null;
  const active=()=>!continuous.hidden;
  function paintLocation(n){
   const d=getData();if(!d)return;
@@ -95,7 +95,7 @@ function createMaterialContinuousPdf({scroll,sheet,study,editTools,toggle,pageLa
  }
  function drawPage(node,d,n){
   const snapshot=captureStudyAnchor(scroll,continuous.children),img=make('img');
-  img.alt='PDF '+n+'쪽';img.width=d.width;img.height=d.height;img.src='data:image/jpeg;base64,'+d.image;
+  img.alt='PDF '+n+'쪽';img.decoding='async';img.width=d.width;img.height=d.height;img.src='data:image/jpeg;base64,'+d.image;
   const fragment=document.createDocumentFragment();fragment.append(img);
   for(const i of d.marks||[]){
    const w=d.words[i];if(!w)continue;
@@ -105,6 +105,17 @@ function createMaterialContinuousPdf({scroll,sheet,study,editTools,toggle,pageLa
   node.pdfAspect=d.width/d.height;node.replaceChildren(fragment);node.style.aspectRatio='auto';
   node.classList.remove('pdf-study-page-pending');
   paintPdfPageNotes(node,d.notes||[],()=>close(n));restoreStudyAnchor(scroll,snapshot);
+ }
+ function scheduleTrim(){
+  clearTimeout(trimTimer);trimTimer=setTimeout(()=>{
+   if(!valid()||!active())return;
+   pruneDistantPdfPages(scroll,continuous.children,continuous.children[pageNumber-1],
+    node=>!node.classList.contains('pdf-study-page-pending')&&!!node.querySelector('img'),node=>{
+     node.style.aspectRatio=String(node.pdfAspect||.75);
+     node.replaceChildren(make('span','tiny',node.dataset.page+'쪽'));node.classList.add('pdf-study-page-pending');
+     delete node.dataset.queued;observer?.observe(node);
+    });
+  },220);
  }
  function schedule(node,token){
   if(node.dataset.queued)return;
@@ -123,10 +134,15 @@ function createMaterialContinuousPdf({scroll,sheet,study,editTools,toggle,pageLa
     if(!current(task))continue;
     if(!nearViewport(node)){delete node.dataset.queued;observer?.observe(node);continue}
     try{
-     const d=await fetchPage(n);if(current(task))drawPage(node,d,n);
+     const controller=new AbortController();activeFetch={node,controller};
+     const d=await fetchPage(n,controller.signal);
+     if(!current(task))continue;
+     if(controller.signal.aborted){delete node.dataset.queued;observer?.observe(node);continue}
+     drawPage(node,d,n);scheduleTrim();
     }catch(e){
-     if(current(task))node.replaceChildren(button('다시 불러오기','secondary',()=>{delete node.dataset.queued;schedule(node,token)}));
-    }
+     if(current(task)&&activeFetch?.controller.signal.aborted){delete node.dataset.queued;observer?.observe(node)}
+     else if(current(task))node.replaceChildren(button('다시 불러오기','secondary',()=>{delete node.dataset.queued;schedule(node,token)}));
+    }finally{activeFetch=null}
    }
   }finally{loading=false}
  }
@@ -159,7 +175,7 @@ function createMaterialContinuousPdf({scroll,sheet,study,editTools,toggle,pageLa
  }
  function close(n){
   if(!active()||isBusy())return;
-  generation++;observer?.disconnect();queue=[];anchor=null;continuous.replaceChildren();
+  generation++;clearTimeout(trimTimer);activeFetch?.controller.abort();observer?.disconnect();queue=[];anchor=null;continuous.replaceChildren();
   paintMode(false);editPage(n);
  }
  scroll.addEventListener('scroll',()=>{
@@ -167,6 +183,8 @@ function createMaterialContinuousPdf({scroll,sheet,study,editTools,toggle,pageLa
   if(!active()){editAnchor=captureStudyAnchor(scroll,[sheet],editAnchor);return}
   anchor=captureStudyAnchor(scroll,continuous.children,anchor);
   if(anchor){const end=scroll.scrollHeight>scroll.clientHeight&&scroll.scrollHeight-scroll.clientHeight-scroll.scrollTop<2;paintLocation(end?d.count:Number(anchor.node.dataset.page))}
+  if(activeFetch&&!nearViewport(activeFetch.node))activeFetch.controller.abort();
+  scheduleTrim();
  },{passive:true});
  const resize=new ResizeObserver(()=>{
   if(!valid()){resize.disconnect();observer?.disconnect();return}

@@ -57,10 +57,14 @@ jobs:
         run: |
           python - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
           from studio_assets import public_scripts
+          from studio_public_home import home_assets
           print('| Asset group | Raw bytes | Gzip bytes |')
           print('| --- | ---: | ---: |')
-          for group, (_, raw, compressed) in public_scripts().items():
+          home, css, js = home_assets()
+          groups = {**public_scripts(), 'home-css': css, 'home-js': js}
+          for group, (_, raw, compressed) in groups.items():
               print(f'| {group} | {len(raw):,} | {len(compressed):,} |')
+          assert len(home.encode()) < 60_000 and len(css[2]) < 80_000 and len(js[2]) < 10_000, 'Public home payload budget exceeded'
           PY
       - name: Lighthouse mobile and desktop lab telemetry (disposable site, not production)
         shell: bash

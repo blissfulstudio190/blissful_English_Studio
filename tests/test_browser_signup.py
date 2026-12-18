@@ -1085,6 +1085,25 @@ class BrowserSignup(unittest.TestCase):
                         requests.append(route.request.post_data_json)
                         route.fulfill(json={'ok':True})
                     page.route('**/api/student/signup-email',signup_email)
+                    # The canonical homepage must work without the complete app.
+                    page.goto(origin+'/', wait_until='load')
+                    page.locator('#homeCalendar .day').first.wait_for()
+                    self.assertEqual(page.locator('script[src*="/studio-assets/core-"]').count(),0)
+                    self.assertEqual(page.locator('#teacherReaderPage').count(),0)
+                    page.locator('#homeBook').click()
+                    self.assertIn('로그인 후 이용할 수 있어요.',page.locator('#guestPassMessage').inner_text())
+                    for width in (320, 390, 844):
+                        page.set_viewport_size({'width':width,'height':850})
+                        self.assertTrue(page.locator('#homeCalendar').is_visible())
+                        self.assertTrue(page.evaluate('document.documentElement.scrollWidth<=innerWidth+2'),width)
+                    page.locator('#heroRegister').click()
+                    page.wait_for_url('**/?page=signup')
+                    page.locator('#studentForm input[name=email]').wait_for()
+                    # Guest trial entry goes through the original application handler.
+                    page.goto(origin+'/',wait_until='load')
+                    page.locator('#guestTrialOpen').evaluate('button=>button.click()')
+                    page.locator('#guestTrialPage').wait_for(state='visible')
+                    self.assertEqual(page.locator('script[src*="/studio-assets/core-"]').count(),1)
                     # Guests intentionally do not load the study bundle. An element
                     # with id=sevenBeatitudes must not masquerade as its controller.
                     page.goto(origin+'/?page=home',wait_until='load')

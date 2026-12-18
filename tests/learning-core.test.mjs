@@ -839,3 +839,13 @@ test('speaking pronunciation only encodes the first 30 seconds and rejects empty
   duration=12;assert.equal(await encode({}),'encoded');assert.deepEqual(rendered[1],[0,192000]);
   duration=.01;await assert.rejects(encode({}),/녹음이 너무 짧습니다/);
 });
+
+test('shared PDF pruning preserves active and nearby pages and releases farthest first', () => {
+  const source=readFileSync(new URL('../frontend/js/study-runtime.js',import.meta.url),'utf8');
+  const prune=vm.runInNewContext(source.slice(source.indexOf('function pruneDistantPdfPages'))+'\n;pruneDistantPdfPages');
+  const pane={clientHeight:500,getBoundingClientRect:()=>({top:0,bottom:500})};
+  const pages=Array.from({length:10},(_,i)=>({i,getBoundingClientRect:()=>({top:i*700,bottom:i*700+650})}));
+  const released=[];
+  prune(pane,pages,pages[9],()=>true,node=>released.push(node.i),6);
+  assert.deepEqual(released,[8,7,6,5]);
+});
