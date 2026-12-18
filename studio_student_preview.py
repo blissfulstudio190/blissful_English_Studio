@@ -17,9 +17,9 @@ from studio_garden_routes import GARDEN_LIMIT
 ELIGIBLE = "verified=1 AND email NOT LIKE '%@invite.blissful.invalid' AND substr(id,1,11)<>'trialguest_' AND COALESCE(enrollment_status,'active')<>'withdrawn'"
 PROFILE_FIELDS = ('id,name,english_first_name,english_last_name,english_middle_initial,username,email,phone,'
                   'phone_verified,verified,policy_version,avatar,speech_voice')
-NOTE_FIELDS = {'id','owner','kind','created','updated','booking','title','text','hw_previous','hw_today',
-               'teaching_materials','lesson_date','lesson_start','student_name','historical'}
-MATERIAL_FIELDS = {'id','owner','kind','created','updated','title','text','lesson_id','lesson_date','lesson_start'}
+NOTE_FIELDS = ('updated','booking','title','text','hw_previous','hw_today',
+               'teaching_materials','lesson_date','lesson_start','student_name','historical')
+MATERIAL_FIELDS = ('updated','title','text','lesson_id','lesson_date','lesson_start')
 
 
 def private_response(response):
@@ -27,6 +27,22 @@ def private_response(response):
     response.headers['Referrer-Policy'] = 'no-referrer'
     response.headers['X-Robots-Tag'] = 'noindex, nofollow'
     return response
+
+
+def preview_items(c, owner, kind, fields):
+    # Select just approved JSON paths inside SQLite; never load large attachment
+    # bodies or other hidden fields into Python memory. Field names are constants.
+    columns = ','.join(f"json_extract(payload,'$.{field}') AS {field}" for field in fields)
+    rows = c.execute('SELECT id,owner,kind,created,' + columns +
+                     ' FROM studio_items WHERE owner=? AND kind=? ORDER BY created DESC,id DESC LIMIT 200',
+                     (owner,kind))
+    items = []
+    for row in rows:
+        item = {k:v for k,v in dict(row).items() if v is not None}
+        if 'historical' in item:
+            item['historical'] = bool(item['historical'])
+        items.append(item)
+    return items
 
 
 def selected_snapshot(c, owner):
@@ -37,9 +53,9 @@ def selected_snapshot(c, owner):
                    email_notifications=False,push_notifications=False,bank_test_allowed=False)
     # Explicit allowlists: no private journal, diary counts, teacher private notes,
     # recordings, annotations, personal tasks, Reader files, or attachment bytes.
-    notes = [{k:v for k,v in item.items() if k in NOTE_FIELDS} for item in studio_read(c,'note',owner,limit=200)]
+    notes = preview_items(c,owner,'note',NOTE_FIELDS)
     attach_note_metadata(c,notes)
-    materials = [{k:v for k,v in item.items() if k in MATERIAL_FIELDS} for item in studio_read(c,'lesson_material',owner,limit=200)]
+    materials = preview_items(c,owner,'lesson_material',MATERIAL_FIELDS)
     orders = order_rows(c,owner)
     for order in orders:
         order.pop('bank_depositor',None)
