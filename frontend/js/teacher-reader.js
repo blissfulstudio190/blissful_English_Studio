@@ -513,7 +513,12 @@
   return anchor?{pane,anchor,width:pane.clientWidth,height:pane.clientHeight}:null;
  }
  function restoreReaderViewport(snapshot){
-  if(snapshot&&snapshot.pane===(pdfPane.hidden?paper:pdfPane))restoreStudyAnchor(snapshot.pane,snapshot.anchor,snapshot.pane===pdfPane);
+  const pane=pdfPane.hidden?paper:pdfPane;
+  // A rotation/zoom must not restore the old viewport over the live word.
+  if(follow.following&&['playing','paused'].includes(playingState)){
+   const target=pdfPane.hidden?active:activeOriginal;
+   if(target?.isConnected)studyScrollTarget(target,pane);
+  }else if(snapshot&&snapshot.pane===pane)restoreStudyAnchor(snapshot.pane,snapshot.anchor,pane===pdfPane);
   readerViewport=captureReaderViewport();
  }
  function changePdfZoom(value){
@@ -615,7 +620,7 @@
   if(!enabled){resetOriginalDocument();return}
   pdfToggle.textContent=pdfVisible?'텍스트 보기':'원본 보기';if(!pdfVisible)return;
   if(documentId!==pdfKey){pdfKey=documentId;originalObserver?.disconnect();pdfImages.replaceChildren();originalWords.clear();activeOriginal=null;pdfActive=null;const key=pdfKey;originalObserver=new IntersectionObserver(entries=>{for(const entry of entries)if(entry.isIntersecting){originalObserver.unobserve(entry.target);queueOriginal(entry.target,key)}},{root:pdfPane,rootMargin:'240px'});const unique=[...new Set(pages.map(p=>p.page))];for(const n of unique){const figure=make('figure','reader-pdf-sheet'+(isPdf?'':' reader-word-sheet')),content=make('div','reader-original-content');figure.dataset.page=String(n);if(isPdf)content.classList.add('reader-pdf-placeholder');content.append(make('p','tiny','원본 불러오는 중…'));figure.append(content);pdfImages.append(figure);originalObserver.observe(figure)}}
-  const active=pdfImages.querySelector('[data-page="'+page().page+'"]');if(active&&active!==pdfActive){pdfActive?.classList.remove('reader-pdf-current');pdfActive=active;active.classList.add('reader-pdf-current');if(follow.following)pdfPane.scrollTop=active.offsetTop;queueOriginal(active,pdfKey)}
+  const active=pdfImages.querySelector('[data-page="'+page().page+'"]');if(active&&active!==pdfActive){pdfActive?.classList.remove('reader-pdf-current');pdfActive=active;active.classList.add('reader-pdf-current');if(follow.following)centerReadingWord(active,pdfPane);queueOriginal(active,pdfKey)}
   paintOriginalMarks();
  }
 
@@ -783,7 +788,7 @@
   if(window.CSS?.highlights&&typeof Highlight!=='undefined')for(const [color,items] of ranges)CSS.highlights.set('reader-mark-'+color,new Highlight(...items));
  }
  function paintOriginalMarks(){const p=page(),plan=pdfSpeechPlans.get(p),at=p?p.sourceOffset+(atPageStart&&plan?.reordered?plan.sourceAt(0):position):-1;const entries=originalWords.get(p?.page)||[];let lo=0,hi=entries.length;while(lo<hi){const mid=(lo+hi)>>1;if(Number(entries[mid].dataset.originalOffset)<=at)lo=mid+1;else hi=mid}const candidate=entries[lo-1],activeWord=candidate&&at<Number(candidate.dataset.originalOffset)+candidate.textContent.length?candidate:null;if(activeWord===activeOriginal&&!restoreOriginalScroll)return;activeOriginal?.classList.remove('speech-original-active');activeOriginal=activeWord;activeWord?.classList.add('speech-original-active');if(activeWord&&restoreOriginalScroll&&!pdfPane.hidden){restoreOriginalScroll=false;centerReadingWord(activeWord,pdfPane)}else if(activeWord&&playingState==='playing'&&!pdfPane.hidden&&follow.check())studyScrollTarget(activeWord,pdfPane)}
- function paintFollow(){const hidden=follow.following||!['playing','paused'].includes(playingState);if(backToReading.hidden!==hidden)backToReading.hidden=hidden}
+ function paintFollow(){const reading=['playing','paused'].includes(playingState);root.classList.toggle('reader-playback-active',reading);const hidden=follow.following||!reading;if(backToReading.hidden!==hidden)backToReading.hidden=hidden}
  function centerReadingWord(target,pane){studyScrollTarget(target,pane,{force:true})}
  for(const pane of [paper,pdfPane])pane.tabIndex=0;
  // Capture both inner document scrolling and outer page scrolling in normal mode.
