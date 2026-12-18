@@ -23,7 +23,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
         simulation = (ROOT / 'frontend/js/speaking-simulation.js').read_text()
         fixture = """
           let student={id:'fake-student'},admin=false,config={review:false},publicPage=false,
-              currentStudioView='myLessons',stopped=0,sent=[],spoken=[],notices=[],allowSpeaking=true;
+              currentStudioView='myLessons',stopped=0,sent=[],spoken=[],notices=[],allowSpeaking=true,failed=false;
           const recordings=new WeakMap();let recordingCount=0;
           async function api(path,data){
             if(!data)return {enabled:true};
