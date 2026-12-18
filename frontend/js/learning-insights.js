@@ -1,8 +1,8 @@
 // Existing learning routes and study dialogs remain authoritative.
 // No private search results are stored in browser persistence.
 (function(){
- const host=document.getElementById('learningInsights');
- if(!host)return;
+ const host=document.getElementById('learningInsights'),quick=document.getElementById('learningQuickActions');
+ if(!host||!quick)return;
  let generation=0;
  const labels={read:'읽기',listen:'듣기',write:'일기',shadow:'따라 읽기'};
  const kindLabels={note:'수업 일지',lesson_material:'수업 자료',journal:'일기',vocab:'단어장',document:'문서함'};
@@ -10,12 +10,17 @@
  const metric=(label,value)=>{const item=node('div','insight-metric');item.append(node('span','tiny',label),node('strong','',String(value)));return item};
  const addMetrics=(parent,values)=>{const grid=node('div','insight-metrics');for(const [key,value] of values)grid.append(metric(key,value));parent.append(grid)};
  const heading=(parent,text,icon)=>{const title=node('h3','',text);if(icon)title.dataset.actionIcon=icon;parent.append(title)};
- const clear=()=>{generation++;host.replaceChildren();host.hidden=true};
+ const clear=()=>{generation++;host.replaceChildren();host.hidden=true;quick.replaceChildren();quick.hidden=true};
  function weekPanel(week,studentMode){
-  const details=node('details','insight-detail');const summary=node('summary','','최근 7일 학습 리포트');summary.dataset.actionIcon='report';details.append(summary);
-  addMetrics(details,[['학습한 날',week.total.active_days+'일'],['수업 시간',week.total.minutes+'분'],['읽기',week.total.read+'회'],['듣기',week.total.listen+'회'],['따라 읽기',week.total.shadow+'회'],...(studentMode?[['일기',week.total.write+'편']]:[])]);
+  const totals=[['학습한 날',week.total.active_days+'일'],['수업 시간',week.total.minutes+'분']];
+  const activities=[['읽기',week.total.read+'회'],['듣기',week.total.listen+'회'],['따라 읽기',week.total.shadow+'회'],...(studentMode?[['일기',week.total.write+'편']]:[])];
+  const details=node('details','insight-detail'),summary=node('summary','',studentMode?'자세히 보기':'최근 7일 학습 리포트');
+  summary.dataset.actionIcon='report';details.append(summary);
+  addMetrics(details,studentMode?activities:[...totals,...activities]);
   const table=node('div','insight-days');for(const d of week.days){const row=node('div','insight-day');row.append(node('span','',d.date.slice(5)),node('span','',d.lessons?d.minutes+'분 수업':'—'),node('span','',d.read+' 읽기 · '+d.listen+' 듣기 · '+d.shadow+' 쉐도잉'+(studentMode?' · '+d.write+' 일기':'')));table.append(row)}details.append(table);
-  details.append(node('p','tiny','수업 시간과 학습 정원에 기록된 활동 횟수입니다. 실제 개인 학습 시간을 추정하지 않습니다.'));return details;
+  details.append(node('p','tiny','수업 시간과 학습 정원에 기록된 활동 횟수입니다. 실제 개인 학습 시간을 추정하지 않습니다.'));
+  if(!studentMode)return details;
+  const report=node('section','insight-week-report');heading(report,'최근 7일 학습 리포트','report');addMetrics(report,totals);report.append(details);return report;
  }
  function nextCard(data){
   const box=node('section','insight-next');const next=data.next_lesson;
@@ -28,7 +33,6 @@
   clear();const d=data?.insights;if(!d||!canUseVocabulary())return;
   const identity=qaIdentity(),version=generation,current=()=>version===generation&&identity===qaIdentity()&&currentStudioView==='myLessons';
   host.hidden=false;
-  const top=node('div','insight-top');
   const goalsBox=node('section','insight-goals');heading(goalsBox,'오늘의 학습 목표','target');const counts=node('div','insight-metrics');goalsBox.append(counts);
   let goals={...d.goals};
   const progress=()=>{counts.replaceChildren();for(const key of ['read','listen','write']){
@@ -42,10 +46,9 @@
   for(const key of ['read','listen','write']){const label=node('label','',labels[key]),input=node('input');input.type='number';input.min='0';input.max='10';input.step='1';input.required=true;input.value=goals[key];fields[key]=input;label.append(input);form.append(label)}
   const save=node('button','primary','저장');save.type='submit';form.append(save);
   form.onsubmit=async e=>{e.preventDefault();if(!current()||save.disabled)return;save.disabled=true;try{const r=await api('learning/goals',Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,Number(v.value)])));if(!current())return;goals=r.goals;progress();msg.textContent='저장했습니다.'}catch(e){if(current())msg.textContent=e.message}finally{save.disabled=false}};
-  details.append(form,msg);goalsBox.append(details);top.append(goalsBox);host.append(top);
-  const quick=node('div','insight-quick');
-  quick.append(button('통합 검색','secondary',search),button('단어장 복습 · '+d.vocab_due,'primary',review),button('오답노트 · '+(data.mistakes_due||0),'secondary',()=>openMyMistakes()));
-  host.append(quick,weekPanel(d.week,true));
+  details.append(form,msg);goalsBox.append(details);host.append(goalsBox,weekPanel(d.week,true));
+  quick.append(button('단어장 복습 · '+d.vocab_due,'primary',review),button('오답노트 · '+(data.mistakes_due||0),'secondary',()=>openMyMistakes()),button('통합 검색','secondary',search));
+  quick.hidden=false;
  }
  function search(){
   const identity=qaIdentity();if(!canUseVocabulary()||local||window.studioStudentPreview)return;

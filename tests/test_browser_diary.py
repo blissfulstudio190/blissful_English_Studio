@@ -28,14 +28,17 @@ class BrowserDiary(unittest.TestCase):
         styles+=''.join('<style>'+m+'</style>' for m in re.findall(r"node\('style',`([\s\S]*?)`\)",diary))
         markup="""<main class="wrap"><section id="studentJournalPage" class="diary-compact-dialog">
             <div class="month diary-editor-heading"><h2>Counting My Blessings</h2><button class="secondary journal-menu">메뉴</button><button class="secondary" aria-pressed="false">⛶</button><button class="secondary">My Learning으로 돌아가기</button></div>
-            <div class="diary-date-row"><input type="date" value="2026-12-18"><button class="secondary">새 일기</button><label class="check"><input type="checkbox"><span>자유 주제</span></label><select><option>기분 선택</option></select></div>
-            <div class="journal-media-tools"><button class="secondary">사진 추가</button><button class="secondary">음악 추가</button><button class="secondary">꾸미기</button></div>
+            <div class="diary-date-row"><input type="date" value="2026-12-18"><button class="secondary">새 일기</button><label class="check"><input type="checkbox"><span>자유 주제</span></label><select><option>기분 선택</option></select>
+            <div class="journal-media-tools"><button class="secondary">사진 추가</button><button class="secondary">음악 추가</button><button class="secondary">꾸미기</button></div></div>
             <label class="diary-title-field">Title (Topic)<input type="text"></label>
+            <div class="diary-rich-wrap"><div class="diary-writing-heading"><h3>Before Edit</h3>
+            <details class="journal-format study-edit-disclosure"><summary data-study-icon="tools" aria-label="편집 도구">편집 도구</summary><div class="diary-rich-toolbar"><button>B</button><button>I</button><select aria-label="글꼴"><option>Arial</option></select></div></details>
+            </div><div class="diary-rich-editor" contenteditable="true" aria-label="영어 일기"></div></div>
             <div class="journal-music"><dialog class="music-sheet"><div class="music-heading"><button class="music-cancel">취소</button><h3>음악 선택</h3><button class="music-confirm" hidden>완료</button></div><input type="search" placeholder="Search songs or artists"><div class="music-filters"></div></dialog></div></section></main>"""
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:
-                for width,height in ((320,800),(390,800),(667,375),(768,800),(844,390),(1440,800)):
+                for width,height in ((320,800),(390,800),(667,375),(768,800),(844,390),(1024,768),(1440,800),(1920,1080)):
                     page=browser.new_page(viewport={'width':width,'height':height})
                     page.set_content(styles+markup)
                     result=page.evaluate("""width=>{
@@ -45,13 +48,13 @@ class BrowserDiary(unittest.TestCase):
                         if(c.height>20||c.width>20)errors.push('oversized checkbox');
                         if(Math.abs(mid(c)-mid(text))>2)errors.push('checkbox label misaligned');
                         if(width<=760&&label.height<43)errors.push('small checkbox touch target');
-                        for(const row of document.querySelectorAll('.diary-editor-heading,.diary-date-row,.journal-media-tools')){
+                        for(const row of document.querySelectorAll('.diary-editor-heading,.diary-date-row,.journal-media-tools,.diary-writing-heading')){
                             const outer=box(row),children=[...row.children].filter(e=>e.getClientRects().length);
                             if(row.scrollWidth>row.clientWidth+2)errors.push('row overflow');
                             for(const child of children){
                                 const r=box(child);
                                 if(r.left<outer.left-1||r.right>outer.right+1)errors.push('child overflow');
-                                if(width>=768&&Math.abs(mid(r)-mid(outer))>2)errors.push('desktop vertical misalignment');
+                                if(width>=1024&&Math.abs(mid(r)-mid(outer))>2)errors.push('desktop vertical misalignment');
                             }
                         }
                         if(width>=768&&box(document.querySelector('.journal-media-tools button')).width>180)errors.push('stretched media button');
@@ -405,6 +408,20 @@ class BrowserDiary(unittest.TestCase):
                     expect(page.locator('#studentProgress .journey-next-head')).to_have_count(1)
                     expect(page.locator('#learningInsights .insight-next')).to_have_count(0)
                     expect(page.locator('.insight-goals')).to_be_visible()
+                    expect(page.locator('.insight-week-report')).to_be_visible()
+                    page.locator('#myProgressOverview').evaluate('e=>e.hidden=false')
+                    page.locator('#todayLearning').evaluate('e=>e.hidden=false')
+                    goal=page.locator('.insight-goals').bounding_box()
+                    report=page.locator('.insight-week-report').bounding_box()
+                    progress=page.locator('#myProgressOverview').bounding_box()
+                    if width>920:
+                        self.assertLessEqual(goal['x']+goal['width'],report['x'])
+                        self.assertLessEqual(report['x']+report['width'],progress['x'])
+                        self.assertLessEqual(max(goal['y'],report['y'],progress['y'])-min(goal['y'],report['y'],progress['y']),2)
+                    actions=page.locator('#learningQuickActions>button').all()
+                    self.assertEqual(len(actions),3)
+                    self.assertLessEqual(max(b.bounding_box()['y'] for b in actions)-min(b.bounding_box()['y'] for b in actions),2)
+                    self.assertGreaterEqual(actions[0].bounding_box()['y'],page.locator('#todayLearning').bounding_box()['y']+page.locator('#todayLearning').bounding_box()['height'])
                     page.locator('#learningTaskDisclosure>summary').click()
                     expect(page.locator('#learningTaskCount')).to_have_text('1 / 3 Completed')
                     expect(page.locator('#learningTaskForm')).to_be_hidden()
@@ -2066,6 +2083,15 @@ class BrowserDiary(unittest.TestCase):
                 expect(editor).to_be_visible()
                 expect(page.locator('#studentJournalPage').get_by_role('heading',name='Counting My Blessings',exact=True)).to_be_visible()
                 expect(page.locator('.diary-rich-toolbar')).to_be_hidden()
+                heading=page.locator('.diary-writing-heading')
+                expect(heading.get_by_role('heading',name='Before Edit')).to_be_visible()
+                self.assertTrue(heading.evaluate('''el=>{
+                    const h=el.querySelector('h3').getBoundingClientRect(),
+                          t=el.querySelector('summary').getBoundingClientRect();
+                    return Math.abs((h.top+h.bottom)-(t.top+t.bottom))<=4
+                       && h.right<=t.left;
+                }'''))
+                expect(page.locator('.diary-date-row .journal-media-tools')).to_be_visible()
                 page.locator('.journal-format summary').click()
                 expect(page.locator('.diary-rich-toolbar')).to_be_visible()
                 modes=page.locator('.journal-lesson .journal-switch')

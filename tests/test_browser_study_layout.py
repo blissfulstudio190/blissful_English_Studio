@@ -449,7 +449,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         active_view = {'student':'myLessons','teacher':'teacher','guest':'about'}[role]
                         secondary_view = {'student':'passes','teacher':'accountingPage','guest':'guestTrialPage'}[role]
                         secondary_id = {'student':'passNav','teacher':'accountingNav','guest':'guestTrialNav'}[role]
-                        for width,height in ((320,740),(390,844),(844,360)):
+                        for width,height in ((320,740),(390,844),(844,360),(1024,768)):
                             page.set_viewport_size({'width':width,'height':height})
                             expect(toggle).to_be_visible()
                             expect(toggle).to_have_attribute('aria-expanded','false')

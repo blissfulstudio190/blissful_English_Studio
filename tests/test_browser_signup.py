@@ -366,8 +366,8 @@ class BrowserSignup(unittest.TestCase):
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:
-                for width in (320,390,768,1366):
-                    page=browser.new_page(viewport={'width':width,'height':820})
+                for width,height in ((320,820),(390,844),(667,375),(844,390),(768,820),(1024,768),(1366,820),(1920,1080)):
+                    page=browser.new_page(viewport={'width':width,'height':height})
                     page.route('**/*',lambda route:route.abort())
                     page.set_content(html,wait_until='domcontentloaded')
                     page.add_script_tag(content=icons)
@@ -444,7 +444,9 @@ class BrowserSignup(unittest.TestCase):
                             'e=>e.scrollWidth<=e.clientWidth+1'), (width, selector))
                     for selector in ('.profile-menu-button', '#myLessonTabs button'):
                         for button in page.locator(selector).all():
-                            self.assertGreaterEqual(button.bounding_box()['height'], 52, (width, selector, button.inner_text()))
+                            self.assertGreaterEqual(button.bounding_box()['height'], 44, (width, selector, button.inner_text()))
+                            if width>=768:
+                                self.assertLessEqual(button.bounding_box()['height'], 50, (width, selector, button.inner_text()))
                     if width <= 760:
                         for selector in ('#adminStudentSearch', '#status', '#sort'):
                             self.assertGreaterEqual(page.locator(selector).bounding_box()['height'], 44)
