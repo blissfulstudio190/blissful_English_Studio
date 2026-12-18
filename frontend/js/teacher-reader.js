@@ -688,7 +688,7 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
    if(gesture?.id!==e.pointerId)return;
    if(Math.hypot(e.clientX-gesture.x,e.clientY-gesture.y)>7)gesture.moved=true;
    if(gesture.pdfDrag&&gesture.moved&&!gesture.nodes){
-    gesture.generation=editGeneration;gesture.last=gesture.target;gesture.nodes=[...surface.querySelectorAll(selector)];gesture.indices=new Map(gesture.nodes.map((node,index)=>[node,index]));gesture.frame=0;follow.detach();
+    gesture.generation=editGeneration;gesture.last=gesture.target;gesture.nodes=[...surface.querySelectorAll(selector)];gesture.indices=new Map(gesture.nodes.map((node,index)=>[node,index]));gesture.frame=0;markingGesture=true;follow.detach();
    }
    if(!gesture.marking&&!(gesture.pdfDrag&&gesture.nodes))return;
    const target=document.elementFromPoint(e.clientX,e.clientY)?.closest(selector);
@@ -698,7 +698,7 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
    }
   });
   function endMarking(){markingGesture=false;follow.check()}
-  surface.addEventListener('pointercancel',()=>{if(gesture?.marking||gesture?.pdfDrag){cancelAnimationFrame(gesture.frame||0);if(gesture.marking)endMarking();window.getSelection()?.removeAllRanges();clearPdfSelection()}gesture=null});
+  surface.addEventListener('pointercancel',()=>{if(gesture?.marking||gesture?.pdfDrag){cancelAnimationFrame(gesture.frame||0);if(gesture.marking||gesture.nodes)endMarking();window.getSelection()?.removeAllRanges();clearPdfSelection()}gesture=null});
   surface.addEventListener('pointerup',e=>{
    const start=gesture;if(!start||start.id!==e.pointerId)return;gesture=null;
    if(start.marking){
@@ -712,17 +712,16 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
     }
     endMarking();return
    }
-   if(!visible())return;
-   if(editingLocked())return;
    if(start.pdfDrag&&start.moved&&start.nodes){
     cancelAnimationFrame(start.frame||0);
-    if(start.generation===editGeneration){
+    if(visible()&&!editingLocked()&&start.generation===editGeneration){
      const final=document.elementFromPoint(e.clientX,e.clientY)?.closest(selector);
      if(final&&start.indices.has(final))start.last=final;
      const entries=updatePdfDrag(start);if(entries.length)selectRange(entries);
     }
-    return;
+    endMarking();return;
    }
+   if(!visible()||editingLocked())return;
    const target=start.pdfDrag?document.elementFromPoint(e.clientX,e.clientY)?.closest(selector):e.target.closest(selector);
    if(target&&target===start.target&&!start.moved&&!start.shift&&!e.shiftKey&&Math.hypot(e.clientX-start.x,e.clientY-start.y)<=7){
     if(start.pointerType!=='mouse'&&Date.now()-start.time>=450){lookup(target.textContent);return}

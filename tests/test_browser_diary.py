@@ -1358,11 +1358,11 @@ class BrowserDiary(unittest.TestCase):
                     save.evaluate('el=>el.click()')
                     expect(page.locator('#readerStatus')).to_have_text('Library에 저장되었습니다.')
                     self.assertEqual(page.evaluate('exportCalls.length'),0)
-                    page.evaluate("window.downloads=[];window.originalLinkClick=HTMLAnchorElement.prototype.click;HTMLAnchorElement.prototype.click=function(){downloads.push(this.download)}")
+                    page.evaluate("()=>{window.downloads=[];window.originalLinkClick=HTMLAnchorElement.prototype.click;HTMLAnchorElement.prototype.click=function(){downloads.push(this.download)}}")
                     download.evaluate('el=>el.click()')
                     page.wait_for_function("downloads.includes('Reading-annotated.pdf')")
                     self.assertEqual(page.evaluate('exportCalls.length'),1)
-                    page.evaluate('HTMLAnchorElement.prototype.click=originalLinkClick')
+                    page.evaluate('()=>{HTMLAnchorElement.prototype.click=window.originalLinkClick}')
                     page.locator('#readerTransport [data-speech-action=play]').click()
                     self.assertEqual(page.evaluate('heard.at(-1)'),'Second item.')
                     # Time advances without stopping; periodic checkpoints save
