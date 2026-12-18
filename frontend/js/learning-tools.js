@@ -869,7 +869,45 @@ function syncLearningNav(){window.studioSpeakingSimulation?.sync();if(!canUseVoc
 for(const id of ['studentLogout','teacherLogout'])$('#'+id).addEventListener('click',()=>{if(learningDialog.open)learningDialog.close();stopPractice()});
 
 $('#quickPracticeForm').onsubmit=e=>{e.preventDefault();if(!canUseVocabulary())return;const text=$('#quickPracticeText').value.trim();if(text)openPractice('따라 말하기 연습',text)};
-function renderVocabulary(){const list=$('#vocabList'),nav=$('#vocabPager'),owner=student?.id;disposeInlineStudy(list);list.replaceChildren();const filtered=filterSavedItems(vocabItems,'vocabMonth','vocabSearch');const total=Math.max(1,Math.ceil(filtered.length/5));vocabPage=Math.min(total,Math.max(1,vocabPage));if(!filtered.length)list.append(learningContentState('empty',vocabItems.length?'검색 결과가 없어요.':'아직 저장된 표현이 없어요.',vocabItems.length?'다른 검색어 또는 날짜를 선택해 보세요.':'새롭게 배운 영어 표현을 기록해 보세요.'));for(const r of filtered.slice((vocabPage-1)*5,vocabPage*5)){const entry=extraCard(r.expression,r.meaning);entry.classList.add('notebook-vocab-entry');if(r.material_id)entry.prepend(make('p','tiny','Student Note · 수업 자료'));list.append(entry);if(canUseVocabulary()){openReadAloud(r.expression,r.expression,entry);openPractice(r.expression,r.expression,[r.meaning],false,true,entry,r);}const edit=make('details'),meaning=make('textarea');meaning.maxLength=1000;meaning.value=r.meaning||'';meaning.setAttribute('aria-label','뜻 또는 예문');edit.append(make('summary','tiny','뜻 / 예문 편집'),meaning,button('저장','secondary',async()=>{if(student?.id!==owner||!canUseVocabulary())return;try{if(local){const rows=extraRows(),record=rows.find(x=>x.id===r.id&&x.kind==='vocab'&&x.owner===owner);if(record){record.meaning=meaning.value.trim();extraSave(rows)}}else await api('studio/action',{action:'vocab_update',id:r.id,meaning:meaning.value});if(student?.id===owner)await loadVocabulary()}catch(e){$('#vocabStatus').textContent=e.message}}));const rowActions=make('div','notebook-entry-actions');rowActions.append(edit);entry.append(rowActions);rowActions.append(button('삭제','secondary',async()=>{if(student?.id!==owner||!canUseVocabulary())return;try{if(local)extraSave(extraRows().filter(x=>!(x.id===r.id&&x.kind==='vocab'&&x.owner===owner)));else await api('studio/action',{action:'vocab_delete',id:r.id});await loadVocabulary()}catch(e){$('#vocabStatus').textContent=e.message}}))}lessonPager(nav,vocabPage,total,p=>{vocabPage=p;renderVocabulary()},true)}
+function renderVocabulary(){
+ const list=$('#vocabList'),nav=$('#vocabPager'),owner=student?.id;
+ disposeInlineStudy(list);list.replaceChildren();
+ const filtered=filterSavedItems(vocabItems,'vocabMonth','vocabSearch'),total=Math.max(1,Math.ceil(filtered.length/5));
+ vocabPage=Math.min(total,Math.max(1,vocabPage));
+ if(!filtered.length)list.append(learningContentState('empty',vocabItems.length?'검색 결과가 없어요.':'아직 저장된 표현이 없어요.',vocabItems.length?'다른 검색어 또는 날짜를 선택해 보세요.':'새롭게 배운 영어 표현을 기록해 보세요.'));
+ const allowed=()=>student?.id===owner&&canUseVocabulary();
+ for(const r of filtered.slice((vocabPage-1)*5,vocabPage*5)){
+  const entry=extraCard(r.expression,r.meaning),actions=make('div','notebook-entry-actions');
+  entry.classList.add('notebook-vocab-entry');
+  if(r.material_id)entry.prepend(make('p','tiny','Student Note · 수업 자료'));
+  list.append(entry);entry.append(actions);
+  // The full shared player is opened only when a learner chooses a practice
+  // action, rather than mounting two expanded players for every saved word.
+  if(allowed()){
+   actions.append(button('Reader','secondary',()=>{if(allowed())openReadAloud(r.expression,r.expression)}),
+    button('Shadowing','secondary',()=>{if(allowed())openPractice(r.expression,r.expression,[r.meaning],false,true,null,r)}));
+  }
+  const edit=make('details'),meaning=make('textarea');
+  meaning.maxLength=1000;meaning.value=r.meaning||'';meaning.setAttribute('aria-label','뜻 또는 예문');
+  edit.append(make('summary','tiny','뜻 / 예문 편집'),meaning,button('저장','secondary',async()=>{
+   if(!allowed())return;
+   try{
+    if(local){const rows=extraRows(),record=rows.find(x=>x.id===r.id&&x.kind==='vocab'&&x.owner===owner);if(record){record.meaning=meaning.value.trim();extraSave(rows)}}
+    else await api('studio/action',{action:'vocab_update',id:r.id,meaning:meaning.value});
+    if(student?.id===owner)await loadVocabulary();
+   }catch(e){$('#vocabStatus').textContent=e.message}
+  }));
+  actions.append(edit,button('삭제','secondary',async()=>{
+   if(!allowed())return;
+   try{
+    if(local)extraSave(extraRows().filter(x=>!(x.id===r.id&&x.kind==='vocab'&&x.owner===owner)));
+    else await api('studio/action',{action:'vocab_delete',id:r.id});
+    if(student?.id===owner)await loadVocabulary();
+   }catch(e){$('#vocabStatus').textContent=e.message}
+  }));
+ }
+ lessonPager(nav,vocabPage,total,p=>{vocabPage=p;renderVocabulary()},true);
+}
 let scrapItems=[],scrapPage=1;
 function scrapStudyText(r){const raw=[r.title,r.expression,r.text,...(Array.isArray(r.cards)?r.cards.map(c=>c.text):[])];return [...new Set(raw.map(t=>String(t||'').trim()).filter(Boolean))].join('\n\n')}
 function scrapEnglish(text){return [...new Set(String(text||'').split(/\n+|(?<=[.!?])\s+/).flatMap(s=>s.replace(/https?:\/\/[^\s]+/g,'').split(/[가-힣ㄱ-ㅎㅏ-ㅣ]+/)).map(s=>s.trim().replace(/^[\s:：·—,;()\[\]“”]+|[\s:：·—,;()\[\]“”]+$/g,'')).filter(s=>/[A-Za-z]/.test(s)))].join('\n')}
