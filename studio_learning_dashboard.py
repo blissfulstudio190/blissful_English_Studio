@@ -48,7 +48,7 @@ def register_routes(app):
             vocab=c.execute("SELECT COUNT(*) FROM studio_items WHERE owner=? AND kind='vocab'",(owner,)).fetchone()[0]
             latest=c.execute("SELECT name,position_page FROM reader_library WHERE owner=? AND (expires IS NULL OR expires>?) ORDER BY accessed DESC LIMIT 1",(owner,current.timestamp())).fetchone()
             days=set(journals)|{r['date'] for r in lessons}|{r['day'] for r in activities}
-            response=jsonify(day=day,month=month,insights=student_insights(c,owner,current),tasks=learning_tasks(c,owner),topic=topics['topic'] if topics else None,journal_done=day in journals,
+            response=jsonify(day=day,month=month,insights=student_insights(c,owner,current),tasks=learning_tasks(c,owner,day),topic=topics['topic'] if topics else None,journal_done=day in journals,
                 homework={'text':homework['homework'],'date':homework['date']} if homework else None,
                 latest_document={'name':latest['name'],'page':latest['position_page']+1} if latest else None,
                 recent_note={'booking':recent_note.get('booking'),'title':recent_note.get('title','Lesson Note'),'date':recent_note['date']} if recent_note else None,
