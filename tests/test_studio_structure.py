@@ -806,7 +806,10 @@ class StudioStructure(unittest.TestCase):
         self.assertIn("timeZone:'Asia/Seoul'",page)
         self.assertIn('window.studioHomeCalendar={connect(options)',page)
         self.assertIn('window.studioHomeCalendar.reset()',page)
-        self.assertIn("const home=byId('account');if(home&&!home.classList.contains('hidden'))reset()",page)
+        self.assertIn("const home=byId('account');",page)
+        self.assertIn("if(home&&!home.classList.contains('hidden')){",page)
+        self.assertIn("requestAnimationFrame(()=>requestAnimationFrame(()=>{if(seq===0)reset()}))",page)
+        self.assertIn("}else reset();",page)
         self.assertIn("heading.textContent=monthLabel(month);grid.replaceChildren(fragment)",page)
 
     def test_home_calendar_guest_date_notice_preserves_slot_preview(self):

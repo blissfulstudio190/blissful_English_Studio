@@ -5,13 +5,16 @@
  const grid=byId('homeCalendar'),heading=byId('homeMonth'),prev=byId('homePrev'),next=byId('homeNext');
  if(!grid||!heading||!prev||!next)return;
  const key=d=>d.toISOString().slice(0,10);
- const dayFormatter=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'});
- const today=()=>{const p=Object.fromEntries(dayFormatter.formatToParts(new Date()).map(x=>[x.type,x.value]));return p.year+'-'+p.month+'-'+p.day};
+ // Modern South Korea is UTC+09:00 year-round. Avoid initializing Intl/ICU
+ // during the first paint of a throttled mobile browser.
+ const today=()=>key(new Date(new Date().getTime()+9*60*60*1000));
  const date=d=>new Date(d+'T12:00:00Z');
  const limit=()=>{const d=date(today());d.setUTCDate(d.getUTCDate()+90);return key(d)};
  const monthStart=d=>d.slice(0,7)+'-01';
- const monthLabel=d=>date(d).toLocaleDateString('en-US',{timeZone:'UTC',month:'long',year:'numeric'});
- const dayLabel=d=>date(d).toLocaleDateString('ko-KR',{timeZone:'UTC',month:'long',day:'numeric',weekday:'short'});
+ const months=['January','February','March','April','May','June','July','August','September','October','November','December'];
+ const weekdays=['일','월','화','수','목','금','토'];
+ const monthLabel=d=>{const v=date(d);return months[v.getUTCMonth()]+' '+v.getUTCFullYear()};
+ const dayLabel=d=>{const v=date(d);return (v.getUTCMonth()+1)+'월 '+v.getUTCDate()+'일 ('+weekdays[v.getUTCDay()]+')'};
  const timeLabel=t=>{const [h,m]=t.split(':').map(Number);return (h%12||12)+':'+String(m).padStart(2,'0')+' '+(h<12?'AM':'PM')};
  let schedule={};try{schedule=JSON.parse(byId('studioSchedule').textContent)}catch(e){console.error('Calendar schedule metadata unavailable',e)}
  let chosen=today(),month=monthStart(chosen),seq=0,callbacks={},initialCalendar=false,paintedSlots=null;
@@ -79,5 +82,10 @@
  // The initial HTML may be hidden for a direct sign-in or board route.
  // Render only on the home page; navigation calls reset when returning.
  initialCalendar=today();
- const home=byId('account');if(home&&!home.classList.contains('hidden'))reset();else initialCalendar=false;
+ const home=byId('account');
+ if(home&&!home.classList.contains('hidden')){
+  if(document.body.dataset.lightHome!==undefined){
+   requestAnimationFrame(()=>requestAnimationFrame(()=>{if(seq===0)reset()}));
+  }else reset();
+ }else initialCalendar=false;
 })();

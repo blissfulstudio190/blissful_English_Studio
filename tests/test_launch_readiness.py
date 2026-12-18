@@ -3115,6 +3115,14 @@ class LaunchReadiness(unittest.TestCase):
         self.assertIn('#home{color:blue}',css)
         self.assertIn('body:not(#private) #home{color:green}',css)
         self.assertIn('id="studioCore"',guest.get('/?page=home').get_data(as_text=True))
+        native=guest.get('/',headers={'User-Agent':'BlissfulStudioApp/1.0'})
+        self.assertIn('id="studioCore"',native.get_data(as_text=True))
+        self.assertIn('User-Agent',native.headers['Vary'])
+        compact=home_css('.missing{color:red}.present,.missing{color:blue}body:not(.missing) .present{color:green}',set(),{'present'})
+        self.assertNotIn('color:red',compact)
+        self.assertIn('.present{color:blue}',compact)
+        self.assertIn('body:not(.missing) .present{color:green}',compact)
+
 
     def test_direct_signup_initial_page(self):
         client=self.studio.app.test_client()

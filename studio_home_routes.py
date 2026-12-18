@@ -16,7 +16,7 @@ from studio_request_context import auth
 
 
 def choose_home_shell(role, fields):
-    public_home = role == 'guest' and request.path == '/' and not settings.STAGING and all(
+    public_home = role == 'guest' and request.path == '/' and not settings.STAGING and 'BlissfulStudioApp/' not in request.user_agent.string and all(
         key.startswith('utm_') or key == 'analytics' for key in request.args)
     day = context.now().date()
     return guest_home(day, fields) if public_home else startup_shell(day, fields, role)
@@ -77,6 +77,7 @@ def register_routes(app):
         page=home_head(page, admin_entry)
         response=Response(member_sessions.add_studio_bootstrap(page,initial_member_route=True),mimetype='text/html')
         response.vary.add('Cookie')
+        response.vary.add('User-Agent')
         # Only the uncredentialed, canonical public homepage can be compressed.
         # Never compress reflected query strings, cookies, staging or member HTML.
         response.vary.add('Accept-Encoding')

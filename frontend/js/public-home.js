@@ -10,8 +10,21 @@
  }
  try{if(sessionStorage.getItem('blissful.signed.v1.studio')==='1'){location.replace('/?page=login&expired=1');return;}}catch{}
  const boot=($('studioBootstrap'));
- let config={};try{config=JSON.parse(boot?.textContent||'{}').config||{};}catch{}
+ let config={},verified=false;
+ try{const snapshot=JSON.parse(boot?.textContent||'{}');config=snapshot.config||{};verified=!!snapshot.config&&snapshot.me?.student===null&&!snapshot.me?.teacher;}catch{}
  boot?.remove();
+ window.blissfulAnalytics?.view('account',{excluded:!verified||!!config.review||!!config.demo||!!config.test,signed:false});
+ // Returning from a different tab must not leave a newly signed-in user on
+ // guest-only navigation. Never fetch private identity on initial render.
+ let identityPending=false;
+ async function checkIdentity(){
+  if(identityPending||document.hidden)return;
+  identityPending=true;
+  try{const response=await fetch('/api/student/me',{cache:'no-store',credentials:'same-origin'});if(response.ok){const me=await response.json();if(me.student||me.teacher)location.reload();}}
+  catch{}finally{identityPending=false;}
+ }
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)void checkIdentity()});
+ window.addEventListener('pageshow',event=>{if(event.persisted)void checkIdentity()});
  const assign=(id,fn)=>{const el=$(id);if(el)el.onclick=fn;};
  const route=page=>{const url=new URL('/',location.origin);url.searchParams.set('page',page);location.assign(url);};
  const entry=id=>{const url=new URL('/',location.origin);url.searchParams.set('page','home');url.searchParams.set('entry',id);location.assign(url);};

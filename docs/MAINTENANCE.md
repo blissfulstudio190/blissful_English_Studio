@@ -388,11 +388,15 @@ yet all independent bundles; no layout or private permission contract was
 rewritten to force an arbitrary score.
 
 The home stylesheet preserves cascade/media order and removes only selectors
-requiring IDs that cannot exist on the guest page. Optional/negated functional
+requiring IDs or classes absent from the guest markup and JS vocabulary. Optional/negated functional
 selectors are deliberately kept; generic and unknown rules are not discarded.
 The CSS and home calendar/navigation scripts are fingerprinted cacheable
 assets; session HTML and private responses remain no-store. The homepage uses
-only its existing Gowun Dodum and variable Noto Sans KR fonts, and responsive
+only its existing Gowun Dodum and variable Noto Sans KR fonts, subset to static
+public UI characters (never runtime business/session data; other text falls back
+to system fonts). Calendar date formatting avoids ICU initialization during the
+first paint. Native-app user agents retain the full integration shell, and guest
+visibility restoration checks for an account change. Responsive
 WebP variants are derived from the original banner/wordmark. Existing logos
 and shortcut icons remain unchanged.
 

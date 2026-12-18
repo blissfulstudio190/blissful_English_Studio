@@ -849,3 +849,16 @@ test('shared PDF pruning preserves active and nearby pages and releases farthest
   prune(pane,pages,pages[9],()=>true,node=>released.push(node.i),6);
   assert.deepEqual(released,[8,7,6,5]);
 });
+
+test('light homepage schedules calendar after paint and uses Korean midnight independently of host timezone',async()=>{
+ const source=readFileSync(new URL('../frontend/js/home-calendar.js',import.meta.url),'utf8');
+ class FixedDate extends Date {constructor(...args){super(...(args.length?args:['2026-12-31T15:01:00Z']))}}
+ const element=tag=>({tag,children:[],attrs:{},classList:{contains:()=>false,remove(){},add(){}},append(...children){this.children.push(...children)},replaceChildren(...children){this.children=children},setAttribute(k,v){this.attrs[k]=v}});
+ const ids=Object.fromEntries(['homeCalendar','homeMonth','homePrev','homeNext','homeSlots','homeSlotHint','homeSlotTitle','studioSchedule','account'].map(id=>[id,element(id)]));
+ ids.studioSchedule.textContent='{}';const frames=[],calls=[];
+ vm.runInNewContext(source,{Date:FixedDate,window:{},location:{protocol:'https:',pathname:'/'},fetch:async url=>{calls.push(url);return {ok:true,json:async()=>({slots:[]})}},document:{body:{dataset:{lightHome:'',studioSessionRole:'guest'}},getElementById:id=>ids[id],createElement:element,createDocumentFragment:()=>element('fragment')},requestAnimationFrame:fn=>frames.push(fn),console});
+ assert.equal(calls.length,0);frames.shift()();assert.equal(calls.length,0);frames.shift()();
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.match(calls[0],/date=2027-01-01/);assert.equal(ids.homeMonth.textContent,'January 2027');
+ assert.match(ids.homeSlotTitle.textContent,/1월 1일/);
+});
