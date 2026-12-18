@@ -35,13 +35,13 @@ def diary_display_names(c, teacher_display_name, teacher_owner):
 def post_key(owner, day):
     return hashlib.sha256(('diary-post:'+owner+':'+day).encode()).hexdigest()
 
-def visible_post(c, key, today, teacher_owner):
+def visible_post(c, key, today, teacher_owner, owner=None):
     rows=c.execute("""SELECT d.owner,d.day,s.visibility FROM private_diary d
         JOIN diary_sharing s ON d.owner=s.owner AND d.day=s.day
         LEFT JOIN students u ON u.id=d.owner
         WHERE (u.id IS NOT NULL OR d.owner=?) AND substr(d.day,1,10)<=? AND length(trim(d.original))>0
-        AND s.visibility='public'""",
-        (teacher_owner,today))
+        AND s.visibility='public' AND (? IS NULL OR d.owner=?)""",
+        (teacher_owner,today,owner,owner))
     return next((r for r in rows if post_key(r['owner'],r['day'])==key),None)
 
 
@@ -85,7 +85,7 @@ def register_diary_community(app, db, diary_owner, teacher_allowed, teacher_disp
                 item=dict(row)
                 owner=item.pop('owner')
                 item['display_name']=labels.get(owner,'Student')
-                item['can_delete']=bool(viewer and viewer==owner)
+                item['can_delete']=viewer==owner
                 if item['can_delete']:
                     item['edit_entry_id']=item['day']
                 clip=music_clip(item.pop('music_id'),item.pop('music_start'),item.pop('music_length'))
@@ -118,8 +118,8 @@ def register_diary_community(app, db, diary_owner, teacher_allowed, teacher_disp
         with db() as c:
             schema(c)
             c.execute('BEGIN IMMEDIATE')
-            post=visible_post(c,key,now().date().isoformat(),teacher_owner)
-            if not post or post['owner']!=owner:
+            post=visible_post(c,key,now().date().isoformat(),teacher_owner,owner)
+            if not post:
                 return reply(404,error='삭제할 게시글이 없습니다.')
             set_visibility(c,owner,post['day'],'private',False,now)
             c.commit()

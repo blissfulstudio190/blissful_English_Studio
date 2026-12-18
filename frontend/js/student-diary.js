@@ -63,7 +63,7 @@
   if(!src){part(lines);return}part(lines.slice(0,index));appendPicture(parent,src,alt);part(lines.slice(index));
  }
  // The public preview and the feed use the same text, photo and card renderer.
- function renderSharedEntry(parent,item,textFirst=false){
+ function renderSharedEntry(parent,item){
   const text=String(item.corrected||'');
   const reading=node('div','','journal-shared-text');
   renderIllustrated(reading,text,item.image_url,item.image_position,'일기 사진');
@@ -73,11 +73,11 @@
   parent.append(reading);
   if(!item.card_design)return;
   const image=reading.querySelector('img');
-  const cardHost=textFirst?node('details','','journal-card-disclosure'):parent;
-  if(textFirst){cardHost.append(node('summary','카드 디자인 보기'));parent.append(cardHost)}
+  const cardHost=node('details','','journal-card-disclosure');
+  cardHost.append(node('summary','카드 디자인 보기'));parent.append(cardHost);
   let rendered=false;
   function showCard(){
-   if(rendered||!parent.contains(reading)||(textFirst&&!cardHost.open))return;
+   if(rendered||!parent.contains(reading)||!cardHost.open)return;
    if(image&&!image.complete)return;
    rendered=true;
    const canvas=node('canvas'),pager=node('div','','journal-card-pager'),count=node('span');
@@ -94,12 +94,10 @@
    paint(0);
    pager.append(previous,count,next);
    const card=node('div','','journal-shared-card');card.append(canvas,pager);
-   if(!textFirst){const fullText=node('details');fullText.open=reading.dataset.readingOpened==='true';fullText.append(node('summary','본문 읽기'),reading);card.append(fullText)}
    cardHost.append(card);
   }
-  if(textFirst)cardHost.addEventListener('toggle',showCard);
+  cardHost.addEventListener('toggle',showCard);
   if(image&&!image.complete){image.addEventListener('load',showCard,{once:true});image.addEventListener('error',showCard,{once:true})}
-  else showCard();
  }
  function pictureField(input,initial,initialPosition,onChange,active){
   const root=node('div','','diary-illustrated-editor'),toolbar=node('div','','board-actions'),file=node('input'),preview=node('div'),tail=node('textarea'),message=node('p','','tiny');
@@ -333,7 +331,7 @@
   includeMusic.type='checkbox';musicConsent.append(includeMusic,musicLabel);
   includeMusic.onchange=updatePublishAction;
   const audience=node('details','','journal-audience'),previewContent=node('div','','journal-audience-content'),privacy=node('p','','tiny');
-  audience.append(node('summary','공개 미리보기'),previewContent);audience.addEventListener('toggle',()=>{if(audience.open)paintPreview()});
+  audience.append(node('summary','공개 미리보기'),previewContent);audience.addEventListener('toggle',()=>{if(audience.open&&!previewContent.childElementCount)paintPreview()});
   const publishError=node('p','','message');
   publishError.setAttribute('role','alert');
   settings.append(node('h3','공개 범위'),scopeOptions,visibilityNote,musicConsent,privacy);
@@ -374,7 +372,7 @@
    const meta=node('div','','journal-preview-heading');
    meta.append(node('strong',row.topic_title||journalTitles.diary),node('span',displayName+' · '+day,'tiny'));
    previewContent.append(meta);
-   renderSharedEntry(previewContent,{...row,card_design:publicDesign(),corrected:row.corrected?.trim()?row.corrected:row.original},true);
+   renderSharedEntry(previewContent,{...row,card_design:publicDesign(),corrected:row.corrected?.trim()?row.corrected:row.original});
    if(scope==='teacher_only'&&row.corrected?.trim()){
     const original=node('details');
     original.append(node('summary','선생님에게 보이는 원문'),node('p',row.original));previewContent.append(original);
@@ -662,7 +660,7 @@
  #myLessonTabs.has-blessing-shortcut:not(.hidden){grid-template-columns:repeat(5,minmax(0,1fr))!important}
  @media(max-width:600px){#myLessonTabs.has-blessing-shortcut:not(.hidden){grid-template-columns:repeat(3,minmax(0,1fr))!important}}
  .diary-compact-dialog{padding:14px;max-height:90dvh}
- #studentJournalPage.diary-compact-dialog{width:100%;max-width:none;margin:0;max-height:none;overflow:visible;box-sizing:border-box;background:transparent;border:0;box-shadow:none}
+ #studentJournalPage.diary-compact-dialog{width:100%;max-height:none;overflow:visible;box-sizing:border-box;background:transparent;border:0;box-shadow:none}
  #studentJournalPage.hidden{display:none!important}
  #studentJournalPage .journal-list{max-height:none;overflow:visible}
  .diary-compact-dialog h2,.diary-compact-dialog h3,.diary-compact-dialog p{margin:4px 0 6px}
@@ -688,7 +686,7 @@
  .diary-publish-row button{width:auto;min-height:44px;padding:8px 20px}
  .diary-publish-panel:not([hidden]){
   box-sizing:border-box;display:grid;grid-template-columns:minmax(0,1fr);gap:16px;
-  width:100%;margin:10px auto;padding:clamp(12px,2vw,18px);border-radius:12px;
+  width:min(100%,820px);margin:10px auto;padding:clamp(12px,2vw,18px);border-radius:12px;
   background:white;box-shadow:inset 0 0 0 1px #ddd7e6;text-align:left;scroll-margin-block:110px;
   word-break:keep-all;overflow-wrap:anywhere
  }
@@ -723,7 +721,6 @@
  .journal-shared-text p{margin:0}
  .journal-shared-card{display:grid;gap:8px;max-width:500px;margin-inline:auto;min-width:0;width:100%}
  .journal-shared-card canvas{display:block;width:100%;height:auto;border-radius:10px;box-shadow:0 0 0 1px #e2deea}
- .journal-shared-card summary{cursor:pointer;line-height:1.55;padding:8px 0;font-size:15px;color:#594578}
  .journal-card-pager{justify-content:center;font-size:14px}
  .journal-card-pager[hidden]{display:none}
  .diary-scope-options button[aria-pressed='true']{background:#e3ebdd!important;color:#52664c!important;border:1px solid #829479!important}
@@ -917,8 +914,6 @@
  .diary-compact-dialog .diary-seek span{font-size:11px;white-space:nowrap;font-variant-numeric:tabular-nums}
 
  /* Journal page only: stronger contrast and comfortable writing, without enlarging archive or teacher dialogs. */
- main.wrap #studentJournalPage.diary-compact-dialog{max-width:820px;margin-inline:auto}
- main.wrap #studentJournalPage.diary-compact-dialog.writing-focus{max-width:760px}
  #studentJournalPage :is(.diary-editor-heading,.diary-date-row){display:flex;align-items:center;justify-content:flex-start;flex-wrap:wrap;gap:8px}
  #studentJournalPage .diary-editor-heading{margin:8px 0}
  #studentJournalPage .diary-editor-heading h2{flex:1 1 auto;min-width:0}
@@ -1107,14 +1102,14 @@
      const dateLabel=new Intl.DateTimeFormat('en-US',{month:'long',day:'numeric',year:'numeric',timeZone:'UTC'}).format(new Date(item.day+'T00:00:00Z'));
      heading.append(node('h3',item.topic_title||'Daily Beatitude'),node('p',name+' · '+dateLabel,'tiny'));
      const body=node('div','','diary-feed-body');
-     renderSharedEntry(body,item,true);
+     renderSharedEntry(body,item);
      if(item.can_delete){
       const top=node('div','','diary-feed-top'),feedback=node('p','','community-delete-error');feedback.setAttribute('role','alert');
       top.append(heading,publicPostActions(card,item,feedback));card.append(top,feedback,body);
      }else card.append(heading,body);
      const reading=body.querySelector('.journal-shared-text');
      if(reading&&String(item.corrected||'').trim()&&typeof visibleReaderToggle==='function'&&(canUseVocabulary()||qaIdentity()==='teacher')){
-      card.append(visibleReaderToggle(item.topic_title||'Reader',item.corrected,[reading],()=>{reading.dataset.readingOpened='true';const details=reading.closest('details');if(details)details.open=true}));
+      card.append(visibleReaderToggle(item.topic_title||'Reader',item.corrected,[reading]));
      }
      addComments(card,item);feed.append(card);
      soundtrack.add(card,heading,item.music);

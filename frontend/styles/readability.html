@@ -96,7 +96,7 @@
  :is(#accountingPage,#extras,#teacherMessagesPage,#profile,#myLessons,#student) :is(.list-filters,.booking-history-filters,.acct-toolbar,.teacher-msg-toolbar){flex-wrap:wrap;min-width:0}
  :is(#accountingPage,#extras,#teacherMessagesPage,#profile,#myLessons,#student) :is(.list-filters,.booking-history-filters,.acct-toolbar,.teacher-msg-toolbar) label{font-size:13px!important;line-height:1.45}
  :is(#accountingPage,#extras,#teacherMessagesPage,#profile,#myLessons,#student) :is(.list-filters,.booking-history-filters,.acct-toolbar,.teacher-msg-toolbar) :is(select,input){font-size:14px!important}
- #studentJournalPage.diary-compact-dialog{width:100%;max-width:none!important;margin:0!important;padding:0!important;box-sizing:border-box}
+ main.wrap #studentJournalPage.diary-compact-dialog{width:100%;max-width:820px;margin:0 auto;padding:0!important;box-sizing:border-box}
  #studentJournalPage .journal-heading{gap:8px;margin:0 0 8px}
  #studentJournalPage .journal-heading h2{font-size:22px;line-height:1.35}
  #studentJournalPage .journal-heading-actions{gap:8px}
@@ -140,7 +140,7 @@
  main.wrap #studentJournalPage.writing-focus>:not(.month,.diary-title-field,.diary-rich-wrap,.diary-study-actions),
  #studentJournalPage.writing-focus .month>:not([aria-pressed]),#studentJournalPage.writing-focus .journal-more,
  body:has(#studentJournalPage.writing-focus:not(.hidden))>:is(header,footer,#mobileNav,#contactCenterOpen){display:none!important}
- #studentJournalPage.writing-focus{max-width:760px;margin:auto}
+ main.wrap #studentJournalPage.diary-compact-dialog.writing-focus{max-width:760px}
  #studentJournalPage.writing-focus .diary-rich-editor{min-height:60dvh}
  @media(max-width:680px){
   #studentJournalPage .journal-menu{display:inline-flex}
