@@ -1316,7 +1316,10 @@ class BrowserSignup(unittest.TestCase):
                             self.assertGreaterEqual(pay.bounding_box()['height'],44)
                             self.assertAlmostEqual(pay.bounding_box()['width'],page.locator('.checkout-submit').bounding_box()['width'],delta=1)
                             self.assertTrue(page.evaluate('document.documentElement.scrollWidth<=document.documentElement.clientWidth+1'))
-                            pay.scroll_into_view_if_needed()
+                            # Always center the CTA: Chromium may round a near-edge
+                            # scroll position to an integer while the button's DOMRect
+                            # retains a fractional pixel. Keep strict visibility checks.
+                            pay.evaluate("e=>e.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'})")
                             pay_rect=pay.bounding_box()
                             self.assertGreaterEqual(pay_rect['x'],0)
                             self.assertGreaterEqual(pay_rect['y'],0)
