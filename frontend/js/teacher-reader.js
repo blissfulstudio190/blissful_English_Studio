@@ -998,7 +998,8 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
  function setAreaMode(mode){
   areaMode=mode;pdfImages.classList.toggle('reader-area-drawing',!!mode);
   areaBounds.setAttribute('aria-pressed',String(mode==='bounds'));areaSkip.setAttribute('aria-pressed',String(mode==='skips'));
-  if(mode){setPlacement('');setHighlightMode('');areaPreview=true;documentTools.open=false;stop();paintAllReadingAreas();report(mode==='bounds'?'PDF에서 읽을 사각형을 드래그하세요.':'읽지 않을 사각형을 드래그하세요.')}
+  // Keep the Reading Area controls open throughout drawing and saving; the user can close the disclosure explicitly.
+  if(mode){setPlacement('');setHighlightMode('');areaPreview=true;stop();paintAllReadingAreas();report(mode==='bounds'?'PDF에서 읽을 사각형을 드래그하세요.':'읽지 않을 사각형을 드래그하세요.')}
   paintButtons();
  }
  function paintAreaRect(overlay,box,kind){

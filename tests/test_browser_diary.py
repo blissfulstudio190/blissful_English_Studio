@@ -1214,6 +1214,39 @@ class BrowserDiary(unittest.TestCase):
                     preview_button.click()
                     expect(preview_button).to_have_attribute('aria-pressed','false')
                     expect(overlay.locator('.reader-area-skip')).to_have_count(0)
+                    # Reading Area remains accessible before, during and after a real drag.
+                    bounds_button=area_settings.get_by_role('button',name='읽을 영역 지정',exact=True)
+                    bounds_button.click()
+                    expect(document_tools).to_have_attribute('open','')
+                    expect(bounds_button).to_have_attribute('aria-pressed','true')
+                    bounds_button.click()
+                    skip_button=area_settings.get_by_role('button',name='제외 영역 추가',exact=True)
+                    skip_button.click()
+                    expect(document_tools).to_have_attribute('open','')
+                    expect(skip_button).to_have_attribute('aria-pressed','true')
+                    # Pick an exposed blank margin so the open panel never intercepts the drag.
+                    drag=overlay.evaluate("""el=>{
+                        const r=el.getBoundingClientRect(),width=r.width*.045,height=r.height*.035;
+                        const x=r.left+r.width*.02;
+                        for(let fraction=.03;fraction<.92;fraction+=.035){
+                            const y=r.top+r.height*fraction;
+                            const points=[[x,y],[x+width,y],[x,y+height],[x+width,y+height]];
+                            if(points.every(([a,b])=>document.elementFromPoint(a,b)?.closest('.reader-pdf-overlay')===el))return [x,y,x+width,y+height];
+                        }
+                        return null;
+                    }""")
+                    self.assertIsNotNone(drag,'Open Reading Area settings must leave a drawable PDF margin')
+                    page.mouse.move(drag[0],drag[1])
+                    page.mouse.down()
+                    page.mouse.move(drag[2],drag[3],steps=4)
+                    expect(document_tools).to_have_attribute('open','')
+                    page.mouse.up()
+                    expect(overlay.locator('.reader-area-skip')).to_have_count(2)
+                    expect(skip_button).to_be_enabled()
+                    expect(skip_button).to_have_attribute('aria-pressed','false')
+                    expect(document_tools).to_have_attribute('open','')
+                    preview_button.click()
+                    expect(overlay.locator('.reader-area-skip')).to_have_count(0)
                     page.get_by_role('button',name='Sticky Note').click()
                     overlay.click(position={'x':20,'y':20},force=True)
                     page.get_by_role('textbox',name='Sticky Note 내용').fill('Page memo')
