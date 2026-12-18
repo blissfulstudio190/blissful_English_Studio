@@ -541,7 +541,7 @@
    const music=scope==='public'&&includeMusic.checked&&card.music.selection.track?card.music.selection:undefined;
    try{
     await call({action:'publish',day,entry_id:entryId,music,card_design:publicDesign(),
-     visibility:scope,share_consent:scope!=='private',updated:row.updated});
+     visibility:scope,share_consent:scope!=='private',search_policy:scope==='public'?'public-search-v1':undefined,updated:row.updated});
    }catch(err){
     if(current(e))publishError.textContent=err.message;
     return;
@@ -1113,7 +1113,11 @@
      const card=node('article','','card diary-feed-post'),heading=node('div','','diary-feed-heading');
      const name=item.display_name||'Student';
      const dateLabel=new Intl.DateTimeFormat('en-US',{month:'long',day:'numeric',year:'numeric',timeZone:'UTC'}).format(new Date(item.day+'T00:00:00Z'));
-     heading.append(node('h3',item.topic_title||'Daily Beatitude'),node('p',name+' · '+dateLabel,'tiny'));
+     const headingTitle=node('h3',item.topic_title||'Daily Beatitude');
+     if(typeof item.search_path==='string'&&/^\/public\/journal\/[0-9a-f]{64}$/.test(item.search_path)){
+      const link=node('a',headingTitle.textContent);link.href=item.search_path;link.style.color='inherit';headingTitle.replaceChildren(link);
+     }
+     heading.append(headingTitle,node('p',name+' · '+dateLabel,'tiny'));
      const body=node('div','','diary-feed-body');
      renderSharedEntry(body,item);
      if(item.can_delete){

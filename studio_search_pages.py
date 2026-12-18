@@ -7,17 +7,19 @@ from html import escape
 from urllib.parse import quote, urlsplit
 from xml.etree import ElementTree as ET
 
-from flask import Response, abort, redirect
+from flask import Response, abort, redirect, render_template_string
 
 import studio_member_sessions as member_sessions
 import studio_request_context as context
 import studio_settings as settings
 import studio_site_content as site_content
+from studio_diary_search import search_publications
+from studio_diary_community import journal_search_available
 from studio_page import select_initial_studio_view
 
 
 # Public, server-rendered search pages. Do not expose staging APIs or reviewer data.
-SEO_ENDPOINTS = frozenset(('seo_sitemap','seo_robots','seo_rss','seo_archive','seo_article','seo_about'))
+SEO_ENDPOINTS = frozenset(('seo_sitemap','seo_robots','seo_rss','seo_archive','seo_article','seo_about','seo_journal'))
 SEO_SITE_NAME = '블리스풀 영어 스튜디오 Blissful English Studio'
 SEO_SITE_ALTERNATE_NAMES = ['Blissful English Studio', '블리스풀 영어 스튜디오', '블리스풀 스튜디오']
 SEO_TITLE = '영어로 소통하는 즐거움 블리스풀 스튜디오'
@@ -183,6 +185,35 @@ def seo_shared_html(title,description,path,section,ident=None, *, rows=None):
     return response
 
 
+def journal_search_enabled():
+    # Public learning content may be served by the payment-review landing;
+    # personal journals never use that exception.
+    return seo_enabled() and journal_search_available()
+
+
+def journal_search_html(post, path):
+    title = post['title'] or 'Daily Beatitude'
+    # Standalone, server-rendered text-only view for indexing and search visitors.
+    # The ordinary community remains the interactive home of the post.
+    page = render_template_string("""<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{ title }}</title><link rel="icon" href="/favicon.ico">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f8f7f4;color:#312e35;font:16px/1.7 system-ui,sans-serif}
+main,nav{max-width:760px;margin:auto;padding:20px}nav{display:flex;flex-wrap:wrap;gap:16px;align-items:center}
+a{color:#594578}article{background:white;border:1px solid #e6e1eb;border-radius:16px;padding:clamp(18px,4vw,36px)}
+h1{font-size:clamp(24px,5vw,36px);line-height:1.3;margin:0 0 8px;overflow-wrap:anywhere}
+time{color:#6b6571;font-size:14px}.journal-text{white-space:pre-wrap;overflow-wrap:anywhere;font:18px/1.8 Georgia,serif}
+</style></head><body><nav aria-label="Studio"><a href="/">Blissful English Studio</a>
+<a href="/?page=seven-days-beatitudes">Favbread · 공개 게시판</a></nav><main><article>
+<h1>{{ title }}</h1><time datetime="{{ post.day }}">{{ post.day }}</time>
+<p class="journal-text">{{ post.content }}</p></article></main></body></html>""",
+        title=title, post=post)
+    return seo_apply_head(page, title+' | Favbread | Blissful English Studio',
+                          ' '.join(post['content'].split())[:155], path)
+
+
 def register_routes(app):
     @app.get('/public/about')
     def seo_about():
@@ -197,6 +228,16 @@ def register_routes(app):
         name=SEO_SECTIONS[section]
         descriptions={'beatitudes':'일상 영어회화 표현, 비즈니스 영어, 영화 영어, 영어 원서 추천 등 블리스풀 스튜디오의 공개 영어 학습 콘텐츠.'}
         return seo_shared_html(name+' | Blissful English Studio',descriptions[section],'/public/'+section,section)
+
+    @app.get('/public/journal/<key>')
+    def seo_journal(key):
+        if not journal_search_enabled() or not re.fullmatch(r'[0-9a-f]{64}', key):
+            abort(404)
+        with context.db(settings.DB) as c:
+            rows = search_publications(c, context.now().date().isoformat(), key)
+        if not rows:
+            abort(404)
+        return Response(journal_search_html(rows[0], '/public/journal/'+key), mimetype='text/html')
 
     @app.get('/public/<section>/<ident>')
     def seo_article(section,ident):
@@ -220,6 +261,10 @@ def register_routes(app):
         add('/public/about')
         for section in SEO_SECTIONS: add('/public/'+section)
         for p in seo_posts(): add(seo_path(p),p.get('updated') or p.get('created'))
+        if journal_search_enabled():
+            with context.db(settings.DB) as c:
+                for post in search_publications(c, context.now().date().isoformat()):
+                    add('/public/journal/'+post['post_key'])
         return Response(ET.tostring(root,encoding='utf-8',xml_declaration=True),mimetype='application/xml')
 
     @app.get('/robots.txt')

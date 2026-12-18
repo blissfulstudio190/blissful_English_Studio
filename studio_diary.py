@@ -16,7 +16,8 @@ from studio_diary_sharing import set_visibility, unpublish
 from studio_journal_tracks import music_clip, valid_music
 from studio_diary_media import clean_diary_rich, save_presentation
 from studio_diary_images import image_from_payload, image_position
-from studio_diary_community import diary_display_names, visible_post, register_diary_community
+from studio_diary_community import TEACHER_DIARY_OWNER, diary_display_names, visible_post, register_diary_community
+from studio_diary_search import record_search_publication
 from studio_diary_comments import register_diary_comments
 from studio_diary_topics import register_diary_topics, topic_for
 from studio_diary_correction_store import (
@@ -71,9 +72,6 @@ def diary_provider_diagnostics(app, exc):
     app.logger.warning('Diary correction provider failure: HTTP %s; code=%s; type=%s; reason=%s; limits=%s',
         exc.code, provider_code, provider_type, provider_reason, numeric_headers)
     return provider_code, provider_type, provider_reason, numeric_headers
-
-
-TEACHER_DIARY_OWNER = '__studio_teacher_private_diary__'
 
 
 def valid_day(value):
@@ -232,6 +230,8 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
             status, message = error
             return reply(status, error=message)
         set_visibility(c, owner, day, visibility, clip is not None, now, card)
+        if visibility == 'public':
+            record_search_publication(c, owner, day, data.get('search_policy'), now().isoformat())
         c.commit()
         return reply(ok=True,visibility=visibility)
 
