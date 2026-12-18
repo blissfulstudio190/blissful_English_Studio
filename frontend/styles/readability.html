@@ -917,7 +917,8 @@
  #continueLearningActions>button{min-height:44px}
  #learningTasks{--task-control-size:44px;--studio-compact-action-min-height:44px}
  #learningTasks .learning-task-heading,#learningTasks .learning-task-overflow-heading{min-height:44px}
- #learningTasks .learning-task-label{min-height:22px}
+ /* Keep the compact checkbox visual while its whole label remains touchable. */
+ #learningTasks .learning-task-label{min-height:var(--task-control-size);min-width:var(--task-control-size)}
  #learningTasks .learning-task-actions{gap:0}
  #learningTasks .learning-task-row{row-gap:0}
  #learningTasks .learning-task-row{padding:1px 5px;gap:4px}
