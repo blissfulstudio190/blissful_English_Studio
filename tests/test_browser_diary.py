@@ -798,7 +798,7 @@ class BrowserDiary(unittest.TestCase):
                     expect(bookmarks).not_to_have_attribute('open','')
                     self.assertTrue(outline.evaluate("el=>el.nextElementSibling.id==='readerBookmarks'&&el.nextElementSibling.nextElementSibling.id==='readerPageNavigation'"))
                     expect(bookmark).to_be_visible()
-                    self.assertTrue(bookmark.evaluate("e=>decodeURIComponent(getComputedStyle(e,'::before').backgroundImage).includes('#ffe43b')"))
+                    self.assertTrue(bookmark.evaluate("e=>decodeURIComponent(getComputedStyle(e,'::before').backgroundImage).includes('#f3df91')"))
                     self.assertTrue(bookmark.evaluate("el=>el.nextElementSibling.matches('.reader-mobile-tools')"))
                     expect(bookmark).to_have_attribute('aria-pressed','false')
                     bookmark.click()
