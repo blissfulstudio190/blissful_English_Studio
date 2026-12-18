@@ -63,6 +63,65 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     finally:
                         browser.close()
 
+    def test_landscape_original_pdf_uses_outer_scroll_and_returns_to_current_word(self):
+        source = (ROOT / 'frontend/js/study-source.js').read_text()
+        with sync_playwright() as p:
+            for engine in os.environ.get('STUDY_ENGINES', 'chromium').split(','):
+                with self.subTest(engine=engine):
+                    browser = getattr(p, engine).launch(headless=True)
+                    try:
+                        page = browser.new_page(viewport={'width':844,'height':360},
+                                                is_mobile=True, has_touch=True)
+                        page.set_content("""<meta name="viewport" content="width=device-width,initial-scale=1">
+                        <style>
+                        body {margin:0} header {height:52px} .reader-control-dock {position:sticky;top:0;height:48px;background:white;z-index:4}
+                        #pane {overflow:auto;max-height:220px;width:100%;position:relative}
+                        @media (orientation:landscape) and (max-height:540px) {#pane {max-height:none}}
+                        .sheet {height:620px;position:relative;margin:0}
+                        .overlay {position:absolute;inset:0;overflow:hidden}
+                        .word {position:absolute;top:180px;left:40px;height:18px;width:80px;overflow:hidden}
+                        </style><header>Reader</header><div class="reader-control-dock"><button id="return" hidden>읽던 위치로 가기</button></div>
+                        <div id="pane"><div class="sheet"><div class="overlay"><span class="word">first</span></div></div>
+                        <div class="sheet"><div class="overlay"><span class="word">current</span></div></div>
+                        <div class="sheet"><div class="overlay"><span class="word">next</span></div></div></div>""")
+                        page.add_script_tag(content=source+"""
+                        window.pane=document.querySelector('#pane');
+                        const words=document.querySelectorAll('.word'),back=document.querySelector('#return');
+                        window.word=words[1];
+                        window.follow=createStudyReadingFollow({target:()=>word,pane:()=>pane,enabled:()=>true,onChange:()=>{back.hidden=follow.following}});
+                        bindStudyFollowGestures(document,follow,{pane:()=>pane,capture:true});
+                        back.onclick=()=>{follow.resume();studyScrollTarget(word,pane,{force:true})};
+                        window.advance=()=>{word=words[2];if(follow.check())studyScrollTarget(word,pane)};
+                        """)
+                        self.assertTrue(page.evaluate('pane.scrollHeight===pane.clientHeight'))
+                        # In landscape only the actual document scroller can move.
+                        self.assertTrue(page.evaluate('studyScrollTarget(word,pane)'))
+                        page.wait_for_function('studyReadingTargetVisible(word,pane)')
+                        self.assertGreater(page.evaluate('document.scrollingElement.scrollTop'),400)
+                        self.assertEqual(page.evaluate('pane.scrollTop'),0)
+                        returned=page.evaluate('document.scrollingElement.scrollTop')
+                        page.locator('#pane').dispatch_event('touchmove')
+                        page.evaluate('window.scrollTo(0,0)')
+                        expect(page.locator('#return')).to_be_visible()
+                        page.locator('#return').click()
+                        expect(page.locator('#return')).to_be_hidden()
+                        page.wait_for_function('studyReadingTargetVisible(word,pane)')
+                        page.locator('#pane').dispatch_event('wheel',{'deltaY':-700})
+                        page.evaluate('window.scrollTo(0,0)')
+                        expect(page.locator('#return')).to_be_visible()
+                        page.locator('#pane').dispatch_event('wheel',{'deltaY':700})
+                        page.evaluate('(pos)=>window.scrollTo(0,pos)',returned)
+                        page.wait_for_function('follow.following')
+                        page.evaluate('advance()')
+                        page.wait_for_function('studyReadingTargetVisible(word,pane)')
+                        # When rotating back, the same logic uses the inner pane.
+                        page.set_viewport_size({'width':390,'height':740})
+                        page.evaluate('window.scrollTo(0,0);studyScrollTarget(word,pane,{force:true})')
+                        page.wait_for_function('studyReadingTargetVisible(word,pane)')
+                        self.assertGreater(page.evaluate('pane.scrollTop'),400)
+                    finally:
+                        browser.close()
+
     def test_playback_landscape_and_focus(self):
         source = (ROOT / 'static/index.html').read_text()
         styles = ''.join((ROOT / path).read_text() for path in re.findall(
