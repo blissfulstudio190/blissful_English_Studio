@@ -873,7 +873,7 @@
  .music-clip .tiny:not([hidden]){display:block;margin-top:3px}
  .music-sheet .music-pick{border-radius:12px}
  .music-wave{position:relative;touch-action:none;height:60px;margin:14px 0 6px;isolation:isolate}
- .music-bars{display:flex;align-items:center;justify-content:space-between;height:100%;gap:1px}
+ .music-credit{flex:1 0 100%;display:block;overflow-wrap:anywhere;color:#655c6c;font-size:12px}.music-credit:empty{display:none}.music-credit a{text-decoration:underline;color:#52388a}.music-bars{border-radius:6px;background:#eee7f4;display:flex;align-items:center;justify-content:space-between;height:100%;gap:1px}
  .music-bars i{flex:1;border-radius:3px;background:#937bb6}
  .music-wave .music-window{position:absolute;top:0;bottom:0;border:3px solid #694696;border-inline-width:5px;border-radius:10px;background:#8360b51c;box-sizing:border-box}
  .music-wave .music-cursor{position:absolute;top:0;bottom:0;width:2px;background:#231734}
@@ -1019,7 +1019,7 @@
   const resetDate=b('전체 보기',()=>{dateFilter.value='';loadCommunity()});
   if(filters===refresh.parentElement)filters.replaceChildren(dateLabel,resetDate,refresh);else filters.replaceChildren(dateLabel,resetDate);
   dateFilter.addEventListener('change',()=>loadCommunity());
-  const soundtrack=journalFeedMusic(feed,b,()=>currentStudioView==='sevenBeatitudes'&&!community.classList.contains('hidden'));
+  const soundtrack=journalFeedMusic(feed,b,()=>currentStudioView==='sevenBeatitudes'&&!community.classList.contains('hidden'));filters.append(soundtrack.toggle);
   const clearFeed=()=>{if(typeof disposeInlineStudy==='function')disposeInlineStudy(feed);soundtrack.clear();communityEpoch++;loading=false;pageNumber=1;seenPosts.clear();feed.replaceChildren();topic.replaceChildren();topic.hidden=true;more.hidden=true;status.textContent=''};
   function syncCommunity(){const id=qaIdentity();if(id!==communityIdentity){clearFeed();communityIdentity=id}if(learningCommunityOwner&&(!eligible()||learningCommunityOwner!==id))setLearningContext(false)}
   function addComments(card,item){
