@@ -620,10 +620,12 @@
   const more=node('details','','journal-more');
   const notebookTools=typeof notebookSelectionTools==='function'&&canUseVocabulary()?notebookSelectionTools([...picture.readingRoots,correctedText],()=>({source_kind:'journal',...(row?{source_id:entryId}:{})})):null;
   more.append(node('summary','더 보기'),correct,revokeAiConsent,del);
-  actions.append(status,saveDraft,retryDraft,more,publish);dialog.append(picture.media,picture.message,card.music.panel,card.panel,
+  actions.append(saveDraft,retryDraft,more,publish);dialog.append(picture.media,picture.message,card.music.panel,card.panel,
    titleLabel,versions,picture.root,corrected,comparison,editorMeta);
   if(notebookTools)dialog.append(notebookTools);
-  dialog.append(actions,visLabel,feedback,lesson);
+  // Autosave feedback lives below the action bar; changing status cannot move
+  // the Publish target while the user is clicking it.
+  dialog.append(actions,status,visLabel,feedback,lesson);
   if(row)status.textContent='저장됨';
   paint();
   if(resumeReading&&row?.corrected){
@@ -1126,7 +1128,8 @@
      if(seenPosts.has(item.post_key))continue;seenPosts.add(item.post_key);
      const card=node('article','','card diary-feed-post'),heading=node('div','','diary-feed-heading');
      const name=item.display_name||'Student';
-     const dateLabel=new Intl.DateTimeFormat('en-US',{month:'long',day:'numeric',year:'numeric',timeZone:'UTC'}).format(new Date(item.day+'T00:00:00Z'));
+     const postedDate=new Date(item.day+'T00:00:00Z');
+     const dateLabel=Number.isNaN(postedDate.getTime())?String(item.day||''):new Intl.DateTimeFormat('en-US',{month:'long',day:'numeric',year:'numeric',timeZone:'UTC'}).format(postedDate);
      const headingTitle=node('h3',item.topic_title||'Daily Beatitude');
      if(typeof item.search_path==='string'&&/^\/public\/journal\/[0-9a-f]{64}$/.test(item.search_path)){
       const link=node('a',headingTitle.textContent);link.href=item.search_path;link.style.color='inherit';headingTitle.replaceChildren(link);
@@ -1145,7 +1148,7 @@
       moreText.setAttribute('aria-expanded','false');reading.classList.add('community-text-preview');body.append(moreText);
       expandReading=()=>{reading.classList.remove('community-text-preview');moreText.textContent='접기';moreText.setAttribute('aria-expanded','true')};
      }
-     if(reading&&canUseVocabulary()&&typeof notebookSelectionTools==='function'){const tools=notebookSelectionTools([reading],{source_kind:'community'});const full=String(item.corrected||'').trim();if(full&&full.length<=4000)tools.prepend(b('게시글 스크랩',()=>openScrapSaveDialog(full,null,{source_kind:'community'})));card.append(tools);}
+     if(reading&&typeof notebookSelectionTools==='function'&&typeof canUseVocabulary==='function'&&canUseVocabulary()){const tools=notebookSelectionTools([reading],{source_kind:'community'});const full=String(item.corrected||'').trim();if(full&&full.length<=4000)tools.prepend(b('게시글 스크랩',()=>openScrapSaveDialog(full,null,{source_kind:'community'})));card.append(tools);}
      if(reading&&String(item.corrected||'').trim()&&typeof visibleReaderToggle==='function'&&(canUseVocabulary()||qaIdentity()==='teacher')){
       card.append(visibleReaderToggle(item.topic_title||'Reader',item.corrected,[reading],expandReading));
      }
