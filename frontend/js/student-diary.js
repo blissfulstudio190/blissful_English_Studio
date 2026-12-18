@@ -309,16 +309,16 @@
   const nav=node('div','','diary-date-row');const free=node('input'),freeLabel=node('label','','check');
   free.type='checkbox';free.checked=!!row?.free_topic;freeLabel.append(free,node('span','자유 주제'));
   nav.append(date,newButton,freeLabel);dialog.append(nav);
-  const topicBox=node('div','','card diary-topic-box');topicBox.setAttribute('aria-label','오늘의 글쓰기 주제');topicBox.append(node('p','주제를 불러오는 중…','tiny'));dialog.append(topicBox);
+  const topicBox=node('div','','card diary-topic-box');topicBox.setAttribute('aria-label','오늘의 글쓰기 주제');topicBox.hidden=true;dialog.append(topicBox);
   let prompt='',hasTopic=null;
   function showPrompt(){
-   topicBox.hidden=free.checked||hasTopic===false;
+   topicBox.hidden=free.checked||hasTopic!==true;
    titleField.placeholder=free.checked?'Free writing':prompt||'제목을 입력해 주세요';
   }
   free.onchange=()=>{showPrompt();changed()};
   studioJsonRequest('student/diary/topic?day='+encodeURIComponent(day),undefined,undefined,{noStore:true}).then(({topic:t})=>{
    if(!current(e))return;prompt=t?.topic||'';hasTopic=Boolean(t);showPrompt();if(!t){topicBox.replaceChildren();return}topicBox.replaceChildren(node('h3',t.topic));if(t.hint)topicBox.append(node('p',t.hint,'tiny'));const example=node('div');renderIllustrated(example,t.example,t.image_url,t.image_position,'오늘의 주제 사진');topicBox.append(example);
-  }).catch(()=>{if(current(e))topicBox.replaceChildren(node('p','주제를 불러오지 못했어요. 자유롭게 일기를 작성해 주세요.','tiny'))});
+  }).catch(()=>{if(current(e)){hasTopic=false;showPrompt()}});
   const titleField=node('input');titleField.type='text';titleField.maxLength=200;titleField.value=row?.custom_title||'';titleField.setAttribute('aria-label','Title (Topic)');const titleLabel=node('label','Title (Topic)','diary-title-field');titleLabel.append(titleField);showPrompt();
   const input=node('textarea');input.rows=4;input.maxLength=JOURNAL_MAX_CHARS;input.value=row?.original||'';input.placeholder='';input.setAttribute('aria-label','영어 일기');
   const scopes=visibilityOptions();
@@ -525,7 +525,7 @@
   async function leave(next){if(busy||!current(e))return false;cancelTimer();if(autoInFlight)await autoInFlight;if(!current(e))return false;if(dirty)await autosave();if(!current(e))return false;if(dirty&&!confirm('저장되지 않은 변경사항이 있어요. 이 화면을 나갈까요?')){scheduleSave();return false}next();return true}
   leaveEditor=leave;
   const publish=b('공개 범위 · 게시',()=>run(async()=>{
-   if(!visLabel.hidden){visLabel.hidden=true;publish.setAttribute('aria-expanded','false');return}
+   if(!visLabel.hidden){visLabel.scrollIntoView({block:'start'});return}
    if((dirty||!row)&&!await persist())return;
    displayName='';publishError.textContent='';
    try{
@@ -622,10 +622,11 @@
   more.append(node('summary','더 보기'),correct,revokeAiConsent,del);
   actions.append(saveDraft,retryDraft,more,publish);dialog.append(picture.media,picture.message,card.music.panel,card.panel,
    titleLabel,versions,picture.root,corrected,comparison,editorMeta);
+  // Keep the primary actions immediately after the editor. Optional selection
+  // tools and asynchronously changing feedback must not move the Publish target.
+  dialog.append(actions,status,visLabel);
   if(notebookTools)dialog.append(notebookTools);
-  // Autosave feedback lives below the action bar; changing status cannot move
-  // the Publish target while the user is clicking it.
-  dialog.append(actions,status,visLabel,feedback,lesson);
+  dialog.append(feedback,lesson);
   if(row)status.textContent='저장됨';
   paint();
   if(resumeReading&&row?.corrected){
