@@ -33,13 +33,14 @@
  const hero=root.querySelector('.reader-hero'),documentActions=hero.querySelector('.reader-document-actions'),dockAnchor=document.createComment('reader playback dock');
  const controls=make('div','reader-inline-controls reader-control-dock document-reader-dock');controls.dataset.studyTitle=root.querySelector('.reader-page-title')?.textContent.trim()||'Reader';toolbar.before(dockAnchor,controls);controls.append(toolbar,root.querySelector('.reader-progress'),status);
  const playerDisclosure=studyDockSettings(controls,toolbar),playerSettings=studySettingsHost(playerDisclosure);
+ const playbackPreferences=make('div','reader-settings-preferences');playbackPreferences.setAttribute('role','group');playbackPreferences.setAttribute('aria-label','재생 환경');playerSettings.append(playbackPreferences);
  const voiceQuota=make('p','tiny reader-voice-quota');voiceQuota.id='readerVoiceQuota';voiceQuota.hidden=true;voiceQuota.setAttribute('role','status');
  studyIcon(playerDisclosure.querySelector('summary'),'settings','재생 설정');
  const fontSize=$r('readerFont');fontSize.setAttribute('aria-label','글자 크기');
- const speedField=studySettingsField(playerSettings,speed.closest('label'),'gauge','속도',()=>Number(speed.value).toFixed(2).replace(/0+$/,'').replace(/\.$/,'')+'×');
- const volumeField=studySettingsField(playerSettings,volume.closest('label'),'volume','볼륨',()=>volume.value+'%');
- const fontField=studySettingsField(playerSettings,fontSize.closest('label'),'text-size','글자 크기',()=>fontSize.selectedOptions[0]?.textContent||'A');
- studySettingsField(playerSettings,voice.closest('label'),'voice','음성');playerSettings.append(voiceQuota);
+ const speedField=studySettingsField(playbackPreferences,speed.closest('label'),'gauge','속도',()=>Number(speed.value).toFixed(2).replace(/0+$/,'').replace(/\.$/,'')+'×');
+ const volumeField=studySettingsField(playbackPreferences,volume.closest('label'),'volume','볼륨',()=>volume.value+'%');
+ const fontField=studySettingsField(playbackPreferences,fontSize.closest('label'),'text-size','글자 크기',()=>fontSize.selectedOptions[0]?.textContent||'A');
+ studySettingsField(playbackPreferences,voice.closest('label'),'voice','음성');
  playerDisclosure.addEventListener('toggle',()=>{if(!playerDisclosure.open)for(const field of playerSettings.querySelectorAll('.reader-setting-field[open]'))field.open=false});
  const returnPosition=button('이전 읽기 위치','secondary reader-return-position',restorePreviousPosition);
  returnPosition.id='readerPreviousPosition';returnPosition.disabled=true;returnPosition.title='이동하기 직전의 읽기 위치로 돌아가기';pdfEditIcon(returnPosition,'previousPosition','이전 읽기 위치');
@@ -114,17 +115,16 @@
  repeatButton.setAttribute('aria-pressed','false');studyIcon(repeatButton,'repeat','문장 반복');
  function setRepeat(enabled){if(enabled)clearAB();repeatEnabled=enabled;repeatSpan=null;repeatButton.setAttribute('aria-pressed',String(enabled));repeatButton.textContent=enabled?'문장 반복 끄기':'문장 반복';studyIcon(repeatButton,'repeat',repeatButton.textContent)}
  const sleepLabel=make('label','','취침 타이머'),sleepChoice=make('select');
- for(const [value,label] of [[0,'끄기'],[15,'15분'],[30,'30분'],[60,'60분']]){const opt=make('option','',label);opt.value=String(value);sleepChoice.append(opt)}
+ for(const [value,label] of [[0,'꺼짐'],[15,'15분'],[30,'30분'],[60,'60분']]){const opt=make('option','',label);opt.value=String(value);sleepChoice.append(opt)}
  sleepChoice.setAttribute('aria-label','취침 타이머');sleepLabel.append(sleepChoice);sleepChoice.addEventListener('change',()=>setSleep(Number(sleepChoice.value)));
- const sleepField=studySettingsField(playerSettings,sleepLabel,'timer','취침 타이머',()=>sleepChoice.selectedOptions[0]?.textContent||'끄기');
+ const sleepField=studySettingsField(playbackPreferences,sleepLabel,'timer','취침 타이머',()=>sleepChoice.selectedOptions[0]?.textContent||'꺼짐');sleepField.details.classList.add('reader-sleep-field');playbackPreferences.append(voiceQuota);
  function sleepEnd(){if(!sleepUntil)return;setSleep(0);stop();void savePosition();report('취침 타이머가 재생을 정지했습니다.')}
  function setSleep(minutes){
   clearTimeout(sleepTimer);sleepTimer=null;sleepUntil=minutes>0?Date.now()+minutes*60000:0;
   sleepChoice.value=String(minutes);sleepField.refresh();player?.setDeadline?.(sleepUntil);
   if(sleepUntil)sleepTimer=setTimeout(sleepEnd,Math.max(0,sleepUntil-Date.now()));
  }
- playerSettings.append(repeatButton);
-
+ 
  function sentenceRanges(text){
   return typeof Intl.Segmenter==='function'?Array.from(new Intl.Segmenter('en',{granularity:'sentence'}).segment(text),p=>({start:p.index,end:p.index+p.segment.length})):Array.from(text.matchAll(/[^.!?]+[.!?]*/g),m=>({start:m.index,end:m.index+m[0].length}));
  }
@@ -150,8 +150,9 @@
  function paintAB(){markA.setAttribute('aria-pressed',String(!!abRange));markB.setAttribute('aria-pressed',String(abRange?.end!=null));markB.disabled=!abRange;cancelAB.disabled=!abRange}
  function clearAB(){abRange=null;paintAB()}
  studyIcon(prevSentence,'skip-back','이전 문장');studyIcon(nextSentence,'skip-forward','다음 문장');studyIcon(cancelAB,'repeat-off','구간 반복 해제');
-  markA.textContent='A';markB.textContent='B';markA.setAttribute('aria-label','반복 시작점 지정');markB.setAttribute('aria-label','반복 종료점 지정');
-  sentenceControls.append(prevSentence,nextSentence,markA,markB,cancelAB);playerSettings.append(sentenceControls);paintAB();
+  markA.textContent='A';markB.textContent='B';markA.setAttribute('aria-label','반복 시작점 지정');markB.setAttribute('aria-label','반복 종료점 지정');markA.title='A · 구간 반복 시작점 지정';markB.title='B · 구간 반복 종료점 지정 (A 이후)';
+  sentenceControls.setAttribute('role','group');sentenceControls.setAttribute('aria-label','문장 및 구간 반복');sentenceControls.append(repeatButton,markA,markB,cancelAB);playerSettings.append(sentenceControls);
+  const sentenceNavigation=make('div','reader-sentence-navigation');sentenceNavigation.setAttribute('role','group');sentenceNavigation.setAttribute('aria-label','문장 이동');sentenceNavigation.append(prevSentence,nextSentence);progress.parentElement.prepend(sentenceNavigation);paintAB();
 
  const toggleSidebar=button('페이지 목록 접기','secondary reader-page-toggle',()=>{const anchor=captureReaderViewport();setSidebarHidden(!body.classList.contains('reader-pages-hidden'));restoreReaderViewport(anchor)});
  sidebar.after(toggleSidebar);

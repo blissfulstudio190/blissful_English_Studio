@@ -1361,10 +1361,12 @@ button.insight-search-row{display:grid;text-align:left;justify-content:start;wid
  }
  #teacherReaderPage .reader-dock-settings[open]>.reader-settings-panel{
   display:flex;flex-wrap:wrap;position:absolute;z-index:30;left:var(--study-panel-left,0px);right:auto;top:var(--study-panel-top,calc(100% + 3px));
-  width:max-content;max-width:min(calc(100% - var(--study-panel-left,0px)),420px);max-height:min(48dvh,280px);overflow:auto;overscroll-behavior:contain
+  width:min(500px,100%);max-width:min(calc(100% - var(--study-panel-left,0px)),500px);max-height:min(48dvh,280px);overflow:auto;overscroll-behavior:contain
  }
+ #teacherReaderPage .reader-settings-panel .reader-settings-preferences{display:flex;flex:1 1 100%;min-width:0;flex-wrap:wrap;align-items:center;gap:4px}
  #teacherReaderPage .reader-settings-panel .reader-setting-field{flex:0 0 auto;min-width:0;margin:0;padding:0;border:0;background:transparent}
  #teacherReaderPage .reader-settings-panel .reader-setting-field[open]{flex:1 1 100%;display:grid;grid-template-columns:44px minmax(0,1fr);align-items:center;gap:6px}
+ #teacherReaderPage .reader-settings-panel .reader-sleep-field[open]{flex:0 1 auto;grid-template-columns:44px minmax(94px,132px)}
  #teacherReaderPage .reader-setting-field>summary{
   border:1px solid var(--studio-ui-control-border);border-radius:8px;background:#fff;flex-direction:column;gap:1px
  }
@@ -1381,6 +1383,9 @@ button.insight-search-row{display:grid;text-align:left;justify-content:start;wid
  }
  #teacherReaderPage .reader-settings-panel>button:not([data-study-icon],.speech-control-icon){width:auto}
  #teacherReaderPage .reader-settings-panel .reader-sentence-controls button{width:44px}
+ #teacherReaderPage .reader-settings-panel .reader-sentence-controls button:disabled:not([aria-pressed=true]){background:#fff;color:var(--studio-ui-disabled,#888);opacity:.65;border-color:var(--studio-ui-control-border);cursor:not-allowed}
+ #teacherReaderPage .reader-sentence-navigation{display:inline-flex;flex:0 0 auto;align-items:center;gap:4px}
+ #teacherReaderPage .reader-sentence-navigation button[data-study-icon]{box-sizing:border-box;width:44px;min-width:44px;height:44px;min-height:44px;padding:4px;flex:0 0 44px;margin:0}
  #teacherReaderPage .document-reader-dock .reader-progress{align-items:center;min-width:0;gap:4px}
  #teacherReaderPage .document-reader-dock .reader-visible-status{grid-column:1/-1;flex:1 1 100%;margin:0;font-size:12px}
  #teacherReaderPage .document-reader-dock.study-single-row{
@@ -1502,6 +1507,11 @@ button.insight-search-row{display:grid;text-align:left;justify-content:start;wid
  .study-read-dock.study-single-row .diary-seek input{min-width:24px}
 }
 
+/* Keep sentence navigation available in the main dock at narrow portrait widths. */
+@media screen and (max-width:420px) and (orientation:portrait){
+ #teacherReaderPage:not(.reader-empty) .document-reader-dock.study-single-row:has(.reader-sentence-navigation):not(.reader-landscape-toolbar){grid-template-columns:minmax(0,1fr);gap:3px}
+ #teacherReaderPage .document-reader-dock.study-single-row:has(.reader-sentence-navigation) :is(.reader-toolbar,.reader-progress){grid-column:1/-1}
+}
 </style>
 
 <style id="studio-compact-mobile-navigation">
