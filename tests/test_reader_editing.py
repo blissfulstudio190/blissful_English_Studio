@@ -79,25 +79,30 @@ class ReaderEdits(unittest.TestCase):
     def test_thumbnail_is_owner_scoped_private_and_does_not_change_read_location(self):
         import time
         from flask import Flask, jsonify, request
-        from pypdf import PdfWriter
+        from unittest.mock import patch
         from studio_reader_routes import register_reader_library_routes
         c=sqlite3.connect(':memory:');c.row_factory=sqlite3.Row
         try:
             c.execute('CREATE TABLE students(id TEXT PRIMARY KEY)');reader_library_init(c)
-            writer=PdfWriter();writer.add_blank_page(width=300,height=400);raw=io.BytesIO();writer.write(raw)
+            raw=b'%PDF-thumbnail-fixture'
             stamp=time.time()
-            ident=reader_library_store(c,'a','sample.pdf',raw.getvalue(),[{'page':1,'text':''}],stamp);c.commit()
+            ident=reader_library_store(c,'a','sample.pdf',raw,[{'page':1,'text':''}],stamp);c.commit()
             owner=['a'];app=Flask(__name__)
             register_reader_library_routes(app,db=lambda:c,auth=lambda:False,review_request=lambda:False,
                 body=lambda:request.get_json(),error=lambda msg,status=400:(jsonify(error=msg),status),
                 reader_library_owner=lambda:owner[0])
             client=app.test_client();url='/api/reader/library/'+ident+'/thumbnail'
-            response=client.get(url)
-            self.assertEqual(response.status_code,200)
-            self.assertIn('image',response.get_json());self.assertEqual(response.headers['Cache-Control'],'private, no-store')
-            self.assertEqual(c.execute('SELECT accessed FROM reader_library WHERE id=?',(ident,)).fetchone()['accessed'],stamp)
-            owner[0]='b';self.assertEqual(client.get(url).status_code,404)
-            owner[0]=None;self.assertEqual(client.get(url).status_code,403)
+            # Rendering itself is exercised with a real PDF in test_pdf_annotation_export.
+            # Here, verify the API authorizes before invoking that renderer.
+            with patch('studio_pdf_layout.pdf_first_page_thumbnail',return_value='thumbnail-fixture') as render:
+                response=client.get(url)
+                self.assertEqual(response.status_code,200)
+                self.assertEqual(response.get_json(),{'image':'thumbnail-fixture'})
+                self.assertEqual(response.headers['Cache-Control'],'private, no-store')
+                self.assertEqual(c.execute('SELECT accessed FROM reader_library WHERE id=?',(ident,)).fetchone()['accessed'],stamp)
+                owner[0]='b';self.assertEqual(client.get(url).status_code,404)
+                owner[0]=None;self.assertEqual(client.get(url).status_code,403)
+                render.assert_called_once_with(raw)
         finally:c.close()
 
 if __name__=='__main__':unittest.main()
