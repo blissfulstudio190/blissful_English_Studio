@@ -461,7 +461,7 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
   if(index===pageIndex&&offset===position)return;
   if(index!==pageIndex)go(index,false,false);
   setPosition(offset,true);if(!pdfPane.hidden)centerReadingWord(activeOriginal||pdfActive,pdfPane);
-  void savePosition();
+  report('');void savePosition();
  }
  function seekIdleReader(seconds){if(canIdleReaderSeek()){const target=readerSeekTarget(seconds);if(target)applyReaderSeek(target)}}
  // A resumed clip starts at the saved word, not the beginning of the document.
