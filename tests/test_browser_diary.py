@@ -757,6 +757,24 @@ class BrowserDiary(unittest.TestCase):
                         self.assertLessEqual(page.locator('#readerPaper').bounding_box()['height'],140)
                         for selector in ('.reader-hero','.reader-document-actions','.document-reader-dock'):
                             self.assertTrue(page.locator(selector).evaluate('el=>el.scrollWidth<=el.clientWidth+2'),selector)
+                    upload_button=page.locator('#readerUploadOpen')
+                    expect(upload_button).to_have_attribute('title','새 문서 열기')
+                    expect(upload_button).to_have_css('background-color','rgb(255, 255, 255)')
+                    # Drop routes one local file through the same import/validation path.
+                    page.evaluate("""()=>{
+                        const data=new DataTransfer();data.items.add(new File(['%PDF-synthetic'],'Dropped.pdf',{type:'application/pdf'}));
+                        window.readerDropFixture=data;
+                        const root=document.querySelector('#teacherReaderPage');
+                        root.dispatchEvent(new DragEvent('dragenter',{bubbles:true,cancelable:true,dataTransfer:data}));
+                        root.dispatchEvent(new DragEvent('dragover',{bubbles:true,cancelable:true,dataTransfer:data}));
+                    }""")
+                    expect(page.locator('#teacherReaderPage')).to_have_class(re.compile('reader-file-drop-active'))
+                    page.evaluate("""()=>document.querySelector('#teacherReaderPage').dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:readerDropFixture}))""")
+                    expect(page.locator('#readerTitle')).to_have_text('Dropped.pdf')
+                    expect(page.locator('#teacherReaderPage')).not_to_have_class(re.compile('reader-file-drop-active'))
+                    expect(upload_button).to_be_enabled()
+                    page.locator('#readerClear').click()
+                    expect(page.locator('#teacherReaderPage')).to_have_class(re.compile('reader-empty'))
                     page.locator('#readerPasteToggle').click()
                     passage='Read this. Read this. Another sentence.'
                     page.locator('#readerText').fill(passage)
@@ -1261,7 +1279,11 @@ class BrowserDiary(unittest.TestCase):
                     expect(document_tools).to_have_attribute('open','')
                     preview_button.click()
                     expect(overlay.locator('.reader-area-skip')).to_have_count(0)
-                    page.get_by_role('button',name='Sticky Note').click()
+                    sticky=page.get_by_role('button',name='Sticky Note',exact=True)
+                    expect(sticky).to_have_attribute('data-study-icon','sticky-note')
+                    self.assertTrue(sticky.evaluate("""e=>{const css=getComputedStyle(e,'::before');return css.maskImage==='none'&&decodeURIComponent(css.backgroundImage).includes('#ffdf4d')}"""))
+                    sticky.click()
+                    expect(sticky).to_have_attribute('aria-pressed','true')
                     overlay.click(position={'x':20,'y':20},force=True)
                     page.get_by_role('textbox',name='Sticky Note 내용').fill('Page memo')
                     page.get_by_role('button',name='저장',exact=True).click()
