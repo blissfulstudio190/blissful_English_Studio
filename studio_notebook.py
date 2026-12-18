@@ -4,7 +4,7 @@ import time
 
 from studio_board import scrap_snapshot
 from studio_items import StudioActionError, decode_item, studio_save, studio_text
-from studio_learning_insights import set_vocab_mastered
+from studio_vocab_review import set_vocab_mastered
 from studio_request_context import now
 
 

@@ -774,7 +774,7 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(self.post(member,path,dict(action='scrap_update',id=scrap['id'],memo='my memo')).status_code,200)
             with studio.db() as db:
                 row=next(r for r in studio.studio_read(db,'vocab','student_a') if r['id']==vocab['id'])
-                from studio_learning_insights import mastered_vocab_ids
+                from studio_vocab_review import mastered_vocab_ids
                 self.assertIn(vocab['id'], mastered_vocab_ids(db,'student_a'))
                 self.assertEqual(row['source_id'],material)
                 row=next(r for r in studio.studio_read(db,'scrap','student_a') if r['id']==scrap['id'])

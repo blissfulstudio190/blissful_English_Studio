@@ -5,10 +5,10 @@ from flask import jsonify, request
 from studio_items import studio_read, studio_save, studio_text
 from studio_request_context import now
 from studio_homework_tasks import accept_homework
+from studio_learning_task_settings import update_task_settings
 
 TASK_KIND = 'learning_task'
 TASK_LIMIT = 100
-TASK_CATEGORIES = ('', 'read', 'listen', 'shadow', 'write')
 
 
 
@@ -36,33 +36,6 @@ def update_task_deadline(item, payload):
         item.pop('auto_completion_hold', None)
         item['expired'] = False
     item['deadline'] = value
-
-
-def update_task_settings(c, owner, item, payload, ident=None):
-    """Recurrence and automatic completion are opt-in; never infer from the text."""
-    category = payload.get('category', item.get('category', ''))
-    if not isinstance(category, str) or category not in TASK_CATEGORIES:
-        raise ValueError('학습 유형을 확인해 주세요.')
-    repeat = payload.get('repeat_daily', item.get('repeat_daily', False))
-    automatic = payload.get('auto_activity', item.get('auto_activity', False))
-    if type(repeat) is not bool or type(automatic) is not bool:
-        raise ValueError('반복 및 자동 완료 설정을 확인해 주세요.')
-    if item.get('note_id') and (repeat or automatic):
-        raise ValueError('숙제는 제출 또는 직접 완료할 수 있습니다.')
-    if repeat and item.get('deadline'):
-        raise ValueError('매일 반복과 마감일은 함께 설정할 수 없습니다.')
-    if automatic and (not repeat or not category):
-        raise ValueError('자동 완료는 학습 유형을 선택한 매일 반복 할 일에만 설정할 수 있습니다.')
-    if automatic and c.execute("""SELECT 1 FROM studio_items WHERE owner=? AND kind=? AND id<>?
-            AND json_extract(payload,'$.auto_activity')=1 AND json_extract(payload,'$.category')=?""",
-            (owner, TASK_KIND, ident or '', category)).fetchone():
-        raise ValueError('같은 학습 유형의 자동 완료 할 일이 이미 있습니다.')
-    if repeat != item.get('repeat_daily', False) or automatic != item.get('auto_activity', False) or (repeat and category != item.get('category', '')):
-        item.pop('completion_day', None)
-        item['done'] = False
-    item.update(category=category, repeat_daily=repeat, auto_activity=automatic)
-    if repeat:
-        item['expired'] = False
 
 
 def activity_types_today(c, owner, day):
@@ -125,6 +98,22 @@ def learning_tasks(c, owner, day=None):
                  **task_priority(r)) for r in rows]
 
 
+def update_task_completion(item, payload, day):
+    action = payload.get('action')
+    if action == 'check' and type(payload.get('done')) is not bool:
+        raise ValueError('Invalid completion state.')
+    item['done'] = action == 'check' and payload['done']
+    item['expired'] = False
+    if item.get('repeat_daily'):
+        item['completion_day'] = day
+    item.pop('auto_completed', None)
+    # A deliberate reopen must remain reversible.
+    if not item['done'] and item.get('deadline') and item['deadline'] < day:
+        item['auto_completion_hold'] = item['deadline']
+    elif item['done']:
+        item.pop('auto_completion_hold', None)
+
+
 def apply_task_change(c, owner, payload, day=None):
     day = day or now().date().isoformat()
     action = payload.get('action')
@@ -153,18 +142,7 @@ def apply_task_change(c, owner, payload, day=None):
         return
     item = json.loads(row['payload'])
     if action in ('check', 'reopen'):
-        if action == 'check' and type(payload.get('done')) is not bool:
-            raise ValueError('Invalid completion state.')
-        item['done'] = action == 'check' and payload['done']
-        item['expired'] = False
-        if item.get('repeat_daily'):
-            item['completion_day'] = day
-        item.pop('auto_completed', None)
-        # A deliberate reopen must remain reversible.
-        if not item['done'] and item.get('deadline') and item['deadline'] < day:
-            item['auto_completion_hold'] = item['deadline']
-        elif item['done']:
-            item.pop('auto_completion_hold', None)
+        update_task_completion(item, payload, day)
     elif action == 'edit':
         item['text'] = studio_text(payload, 'text', 300)
         update_task_priority(item, payload)

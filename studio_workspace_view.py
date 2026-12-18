@@ -5,7 +5,7 @@ import studio_request_context as context
 from studio_board import attach_daily_sources
 from studio_items import studio_read
 from studio_lesson_note_store import attach_note_metadata
-from studio_learning_insights import mastered_vocab_ids
+from studio_vocab_review import mastered_vocab_ids
 from studio_request_context import auth, error
 
 
