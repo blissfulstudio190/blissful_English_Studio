@@ -254,7 +254,7 @@ document.addEventListener('focusin',e=>enableSpelling(e.target));
 // Browser dictionary support varies by OS/browser. English is the initial editor language.
 const spellingHelp=make('div','tiny spelling-help');spellingHelp.textContent='Spelling · 맞춤법: 밑줄이 표시된 단어를 우클릭(모바일은 길게 누르기)하여 브라우저의 교정 제안을 확인하세요.';
 const spellingStyle=document.createElement('style');spellingStyle.textContent='.spelling-help{margin:4px 0;color:var(--muted)}#historicalNoteDialog textarea{display:block;width:100%;font:inherit;border:1px solid var(--line);border-radius:9px;padding:9px;resize:vertical;color:var(--ink);background:white}#historicalNoteDialog form{display:grid;gap:12px}';document.head.append(spellingStyle);
-for(const form of document.querySelectorAll('form'))if(form.querySelector('.rich-editor'))form.querySelector('.rich-editor').before(spellingHelp.cloneNode(true));
+// The initial teacher forms add their spelling hints when their editors mount.
 
 
 // After an explicit document selection, free the mobile reading viewport.

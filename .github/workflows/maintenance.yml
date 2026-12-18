@@ -7,6 +7,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 3
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -15,4 +17,15 @@ jobs:
       - run: python -m unittest discover -s tests -p test_studio_operations.py -v
       - run: python -m pip install radon==6.0.1
       - name: Check repository MI and report per-module measurements
-        run: python scripts/measure-quality.py >> "$GITHUB_STEP_SUMMARY"
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$PR_BASE_SHA" && -n "$PR_HEAD_SHA" ]]; then
+            python scripts/measure-quality.py --compare-ref "$PR_BASE_SHA" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "Comparison with previous PR head:" | tee -a "$GITHUB_STEP_SUMMARY"
+            python scripts/measure-quality.py --compare-ref "$PR_HEAD_SHA^" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            python scripts/measure-quality.py | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
