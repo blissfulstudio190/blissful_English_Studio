@@ -67,6 +67,24 @@ def report_module_scores(baseline, current):
     print(f'| **Mean** | **{floor:.6f}** | **{score:.6f}** | **{score - floor:+.6f}** |')
 
 
+def report_frontend_inventory():
+    """Report source sizes, not compressed network transfer or runtime CSS usage."""
+    js = [(path.name, path.stat().st_size) for path in (ROOT / 'frontend/js').glob('*.js')]
+    css = [(path.name, len(data), data.count(b'!important'))
+           for path in sorted((ROOT / 'frontend/styles').glob('*.html'))
+           for data in [path.read_bytes()]]
+    print('\nFrontend source inventory (literal counts; not network measurements)\n')
+    print(f'- JS: {len(js)} files, {sum(size for _, size in js):,} bytes')
+    print(f'- CSS: {len(css)} fragments, {sum(size for _, size, _ in css):,} bytes, '
+          f'{sum(count for _, _, count in css):,} literal `!important` matches')
+    print('\n| Largest JS source | Bytes |\n| --- | ---: |')
+    for name, size in sorted(js, key=lambda row: (-row[1], row[0]))[:10]:
+        print(f'| `{name}` | {size:,} |')
+    print('\n| CSS fragment | Bytes | Literal !important |\n| --- | ---: | ---: |')
+    for name, size, count in css:
+        print(f'| `{name}` | {size:,} | {count:,} |')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--compare-ref', help='also report module MI and new or edited function CC against this Git revision')
@@ -94,6 +112,7 @@ def main():
         print('| --- | ---: | ---: | ---: |')
         for name, old, cc in changes:
             print(f"| `{name}` | {old if old is not None else 'new'} | {cc} | {20 if old is not None else 15} |")
+    report_frontend_inventory()
     # Preserve the original floor and the higher unrounded PR 313 follow-up baseline.
     follow_up = 46.55359515794252  # e3cbda3937d9fabf15dca2c4dbf614a8db169cd5
     if mean(current.values()) < floor:

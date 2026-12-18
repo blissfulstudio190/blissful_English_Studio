@@ -1,5 +1,6 @@
 // Contract tests against the actual classic-script speech engine; no browser or paid API.
 import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import vm from 'node:vm';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -386,4 +387,33 @@ test('journal audio fades reach the intended volume and cancel stale transitions
  fade.to(0.8);advance(150);assert.equal(audio.volume,0.4);advance(150);assert.equal(audio.volume,0.8);
  let stale=false;fade.to(0,()=>stale=true);advance(100);fade.to(0.5);advance(300);
  assert.equal(audio.volume,0.5);assert.equal(stale,false);
+});
+
+// Snapshots captured before separating the pure renderer. Ignore tiny engine-specific
+// floating-point differences, but preserve the SVG structure, colours and geometry.
+test('shared garden art preserves all growth stages and seeded artwork', () => {
+  const source = readFileSync(new URL('../frontend/js/garden-art.js', import.meta.url), 'utf8');
+  const art = vm.runInNewContext(source + '\n;StudioGardenArt');
+  assert.ok(Object.isFrozen(art));
+  const samples = [
+    [0,0,"student:fixture",0,"6ab949ce866010b85615e5b0f0e95168c3ef51f095db384ce0e85050349a46a5"],
+    [0,1,"student:fixture",0,"b7ae55159de9cbb06d39ae740737ae405bc865abef8028e16a152cf85d2f35e3"],
+    [7,0,"student:fixture",1,"76db236cdf6f81b7215bee2f26b94fa8d7518727f0caaeb87ff5ee3f9f40ff99"],
+    [20,0,"student:fixture",2,"575ed5695ae32bd4a1166346610c10e35be1402482b9eb288a45b8936bc6d241"],
+    [35,0,"student:fixture",3,"e03511a2fbfbdc0294cec0a68e6a894b9652e61d58d81cd58837e57a69996635"],
+    [50,0,"student:fixture",3,"a25fbd9e872c67df9e13e299dccfca7e6493512f2426189b6fc1200875bbf5c9"],
+    [59,0,"student:fixture",3,"9d349e3123a026d2b410bfca800cd400bf2c132851c6c2157737552e29ccdcf8"],
+    [65,0,"student:fixture",4,"d4b7c0b1522c424c5ce207d87a7b1b3f25c59dc895b357dc956ec08eeaf827cd"],
+    [85,0,"teacher",4,"298700b810063fcc4166a5db4610deff390e9e0a3c932517160cbba62a2ecd02"],
+    [99,0,"한글",4,"95fa6be092c01116147574b9d18b0466cd23b2c11e16dd75645fb25c6b00d21f"],
+  ];
+  for(const [points,master,seed,stage,expected] of samples){
+    const state = art.growth('A1',points,master);
+    assert.equal(state.stage,stage);
+    assert.equal(state.n,points);
+    assert.equal(state.master,master > 0 && stage === 0);
+    const svg = art.plant(stage,points,state.master,seed);
+    const normalized = svg.replace(/-?\d+\.\d{9,}(?:e[+-]?\d+)?/g,v=>Number(v).toFixed(8));
+    assert.equal(createHash('sha256').update(normalized).digest('hex'),expected);
+  }
 });
