@@ -109,12 +109,20 @@ function syncCompactStudyDock(dock){
 }
 // A visible element and its normalized position survive reflow or PDF zoom.
 // The binary search keeps anchor capture cheap even for long documents.
-function captureStudyAnchor(pane,items){
+function captureStudyAnchor(pane,items,previous=null){
  if(!pane.clientHeight||!items.length)return null;
- const view=pane.getBoundingClientRect();let lo=0,hi=items.length;
+ const view=pane.getBoundingClientRect();
+ const at=(index,rect)=>({node:items[index],index,y:(view.top-rect.top)/Math.max(1,rect.height),x:(view.left+view.width/2-rect.left)/Math.max(1,rect.width)});
+ // During ordinary scrolling the previous visible page/paragraph usually remains visible.
+ // Verify its identity and geometry before using the fast path; jumps/reflow use binary search.
+ if(Number.isInteger(previous?.index)&&items[previous.index]===previous.node){
+  const rect=previous.node.getBoundingClientRect();
+  if(rect.top<=view.top&&rect.bottom>view.top)return at(previous.index,rect);
+ }
+ let lo=0,hi=items.length;
  while(lo<hi){const mid=(lo+hi)>>1;if(items[mid].getBoundingClientRect().bottom<=view.top)lo=mid+1;else hi=mid}
- const node=items[Math.min(lo,items.length-1)],rect=node.getBoundingClientRect();
- return {node,y:(view.top-rect.top)/Math.max(1,rect.height),x:(view.left+view.width/2-rect.left)/Math.max(1,rect.width)};
+ const index=Math.min(lo,items.length-1);
+ return at(index,items[index].getBoundingClientRect());
 }
 function restoreStudyAnchor(pane,anchor,horizontal=false){
  if(!anchor?.node.isConnected||!pane.contains(anchor.node)||!pane.clientHeight)return;
@@ -229,11 +237,30 @@ function refreshStudyDock(){
  refreshStudyDockChooser(candidates);
 }
 function queueStudyDockRefresh(){if(!studyDockQueued){studyDockQueued=true;requestAnimationFrame(refreshStudyDock)}}
+// Keep popover tools beside the disclosure which opened them, clamped to
+// the actual containing toolbar instead of the opposite end of the page.
+function anchorStudyDisclosure(details,panel){
+ let queued=false;
+ function place(){
+  queued=false;
+  if(!details.open||!details.isConnected||!panel.offsetParent)return;
+  const trigger=details.querySelector(':scope > summary').getBoundingClientRect();
+  const host=panel.offsetParent,box=host.getBoundingClientRect();
+  const width=panel.getBoundingClientRect().width;
+  const left=Math.max(0,Math.min(trigger.left-box.left-host.clientLeft,host.clientWidth-width));
+  const top=trigger.bottom-box.top-host.clientTop+3;
+  panel.style.setProperty('--study-panel-left',left+'px');
+  panel.style.setProperty('--study-panel-top',top+'px');
+ }
+ function schedule(){if(details.open&&!queued){queued=true;requestAnimationFrame(place)}}
+ details.addEventListener('toggle',schedule);
+ window.addEventListener('resize',schedule,{passive:true});
+}
 function studyDockSettings(dock,host=dock.querySelector('.reader-dock-row,.reader-toolbar')||dock){
  let settings=dock.querySelector('.reader-dock-settings');
  if(!settings){
   settings=make('details','reader-dock-settings');settings.append(studyIcon(make('summary','','재생 설정'),'chevron-down','재생 설정'));
-  if(dock.classList.contains('document-reader-dock'))settings.append(make('div','reader-settings-panel'));
+  if(dock.classList.contains('document-reader-dock')){const panel=make('div','reader-settings-panel');settings.append(panel);anchorStudyDisclosure(settings,panel)}
   host.append(settings);
  }
  return settings;

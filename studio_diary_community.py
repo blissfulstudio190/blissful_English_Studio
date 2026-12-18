@@ -86,6 +86,8 @@ def register_diary_community(app, db, diary_owner, teacher_allowed, teacher_disp
                 owner=item.pop('owner')
                 item['display_name']=labels.get(owner,'Student')
                 item['can_delete']=bool(viewer and viewer==owner)
+                if item['can_delete']:
+                    item['edit_entry_id']=item['day']
                 clip=music_clip(item.pop('music_id'),item.pop('music_start'),item.pop('music_length'))
                 if clip:
                     item['music']=clip

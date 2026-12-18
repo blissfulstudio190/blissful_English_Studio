@@ -143,8 +143,15 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             for ident in ('dailyNav','sevenBeatitudesNav','reviewNav'):
                                 expect(page.locator('#'+ident)).to_be_visible()
                             page.keyboard.press('Escape')
+                            expect(toggle).to_be_focused()
                             expect(toggle).to_have_attribute('aria-expanded','false')
                             expect(toggle).to_have_text('메뉴 · Favbread')
+                            self.assertEqual(page.evaluate('''() => {
+                                const observer=new MutationObserver(()=>{});
+                                observer.observe(document.getElementById('studioHeaderNav'),{subtree:true,attributes:true,childList:true});
+                                window.StudioCompactNavigation.sync('sevenBeatitudes');
+                                const changes=observer.takeRecords().length;observer.disconnect();return changes
+                            }'''),0)
                         toggle.click()
                         page.set_viewport_size({'width':1280,'height':800})
                         expect(toggle).to_be_hidden()
@@ -441,6 +448,13 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             self.assertLessEqual(pane['y']+pane['height'],height+2)
                             dock.locator('.reader-dock-settings > summary').click()
                             self.assertAlmostEqual(dock.bounding_box()['height'],closed_height,delta=2)
+                            page.wait_for_function("document.querySelector('.reader-settings-panel').style.getPropertyValue('--study-panel-left')!==''")
+                            trigger=dock.locator('.reader-dock-settings > summary').bounding_box()
+                            panel=dock.locator('.reader-settings-panel').bounding_box()
+                            self.assertLessEqual(panel['x'],trigger['x']+2)
+                            self.assertGreaterEqual(panel['x']+panel['width'],trigger['x']+trigger['width']-2)
+                            self.assertAlmostEqual(panel['y'],trigger['y']+trigger['height']+3,delta=3)
+
                             expect(dock.locator('[aria-label="속도"]:is(input)')).to_be_hidden()
                             dock.locator('summary[data-study-icon="gauge"]').click()
                             expect(dock.locator('input[aria-label="속도"]')).to_be_visible()

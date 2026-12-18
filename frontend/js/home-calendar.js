@@ -5,7 +5,8 @@
  const grid=byId('homeCalendar'),heading=byId('homeMonth'),prev=byId('homePrev'),next=byId('homeNext');
  if(!grid||!heading||!prev||!next)return;
  const key=d=>d.toISOString().slice(0,10);
- const today=()=>{const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(x=>[x.type,x.value]));return p.year+'-'+p.month+'-'+p.day};
+ const dayFormatter=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'});
+ const today=()=>{const p=Object.fromEntries(dayFormatter.formatToParts(new Date()).map(x=>[x.type,x.value]));return p.year+'-'+p.month+'-'+p.day};
  const date=d=>new Date(d+'T12:00:00Z');
  const limit=()=>{const d=date(today());d.setUTCDate(d.getUTCDate()+90);return key(d)};
  const monthStart=d=>d.slice(0,7)+'-01';
@@ -13,7 +14,7 @@
  const dayLabel=d=>date(d).toLocaleDateString('ko-KR',{timeZone:'UTC',month:'long',day:'numeric',weekday:'short'});
  const timeLabel=t=>{const [h,m]=t.split(':').map(Number);return (h%12||12)+':'+String(m).padStart(2,'0')+' '+(h<12?'AM':'PM')};
  let schedule={};try{schedule=JSON.parse(byId('studioSchedule').textContent)}catch(e){console.error('Calendar schedule metadata unavailable',e)}
- let chosen=today(),month=monthStart(chosen),seq=0,callbacks={},noticeTimer;
+ let chosen=today(),month=monthStart(chosen),seq=0,callbacks={};
  const guest=()=>{const role=document.body.dataset.studioSessionRole;if(role==='student'||role==='teacher')return false;return callbacks.isGuest?callbacks.isGuest():role==='guest'||location.protocol==='file:';};
  function notice(){if(!guest())return;if(callbacks.onGuestNotice){callbacks.onGuestNotice();return}const el=byId('guestPassMessage');if(el){el.textContent='로그인 후 이용할 수 있어요.';el.classList.remove('hidden')}}
  function element(tag,cls,text){const el=document.createElement(tag);if(cls)el.className=cls;if(text!==undefined)el.textContent=text;return el}
@@ -31,26 +32,28 @@
     if(!response.ok)throw Error('Slot lookup failed');result=await response.json();
    }
    if(request!==seq)return;const times=result?.slots;if(!Array.isArray(times))throw Error('Invalid slot response');
-   if(findFirst&&times.length&&result.date&&result.date!==d&&monthStart(result.date)===month&&result.date>=today()&&result.date<=limit()){chosen=result.date;render();return}
+   if(findFirst&&times.length&&result.date&&result.date!==d&&monthStart(result.date)===month&&result.date>=today()&&result.date<=limit()){chosen=result.date;renderGrid();title.textContent=dayLabel(chosen)}
    hint.textContent=times.length?'':'예약 가능한 시간이 없습니다. 다른 날짜를 선택해 주세요.';
-   for(const t of times){const canClick=guest()||!!callbacks.onMemberSlot;const item=element(canClick?'button':'span','preview-time',timeLabel(t));if(canClick){item.type='button';item.onclick=()=>{if(guest())notice();else callbacks.onMemberSlot?.(d,t)}}slots.append(item)}
+   const slotDate=chosen,canClick=guest()||!!callbacks.onMemberSlot;
+   for(const t of times){const item=element(canClick?'button':'span','preview-time',timeLabel(t));if(canClick){item.type='button';item.onclick=()=>{if(guest())notice();else callbacks.onMemberSlot?.(slotDate,t)}}slots.append(item)}
   }catch(e){if(request===seq){hint.textContent='예약 가능 시간을 불러오지 못했습니다. ';const retry=element('button','link','다시 시도');retry.type='button';retry.onclick=()=>loadSlots(findFirst);hint.append(retry)}}
  }
- function render(findFirst=false){
-  const min=today(),max=limit();if(month<monthStart(min)||month>monthStart(max)||chosen<min||chosen>max){chosen=min;month=monthStart(min)}
+ function renderGrid(){
+  const min=today(),max=limit(),isGuest=guest();if(month<monthStart(min)||month>monthStart(max)||chosen<min||chosen>max){chosen=min;month=monthStart(min)}
   const first=date(month),y=first.getUTCFullYear(),m=first.getUTCMonth(),last=new Date(Date.UTC(y,m+1,0)).getUTCDate();
   const fragment=document.createDocumentFragment();
   for(const name of ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'])fragment.append(element('span','dow',name));
   for(let i=0;i<first.getUTCDay();i++)fragment.append(element('span'));
   for(let i=1;i<=last;i++){
    const d=key(new Date(Date.UTC(y,m,i))),holiday=schedule.holidays?.[d],extra=label(d);
-   const b=element('button','day'+(d===chosen?' active':'')+(d===min?' today':'')+(guest()?' login-needed':'')+(holiday?' studio-public-holiday':''),String(i));
-   b.type='button';b.disabled=d<min||d>max;b.setAttribute('aria-label',[d,extra,holiday].filter(Boolean).join(' · '));b.title=[extra,holiday].filter(Boolean).join(' · ');b.setAttribute('aria-pressed',String(d===chosen));
+   const b=element('button','day'+(d===chosen?' active':'')+(d===min?' today':'')+(isGuest?' login-needed':'')+(holiday?' studio-public-holiday':''),String(i));
+   b.type='button';b.disabled=d<min||d>max;b.setAttribute('aria-label',[String(i),d,extra,holiday].filter(Boolean).join(' · '));b.title=[extra,holiday].filter(Boolean).join(' · ');b.setAttribute('aria-pressed',String(d===chosen));
    b.onclick=()=>{if(b.disabled)return;chosen=d;render();if(guest())notice()};fragment.append(b)
   }
   heading.textContent=monthLabel(month);grid.replaceChildren(fragment);prev.disabled=month<=monthStart(min);next.disabled=month>=monthStart(max);
-  callbacks.onSelect?.(chosen);loadSlots(findFirst)
+  callbacks.onSelect?.(chosen)
  }
+ function render(findFirst=false){renderGrid();return loadSlots(findFirst)}
  function reset(){chosen=today();month=monthStart(chosen);render(true)}
  function move(delta){const d=date(month);d.setUTCMonth(d.getUTCMonth()+delta);const target=key(d);if(target<monthStart(today())||target>monthStart(limit()))return;month=target;chosen=target<today()?today():target;render(true)}
  prev.onclick=()=>move(-1);next.onclick=()=>move(1);

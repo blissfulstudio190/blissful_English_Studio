@@ -458,3 +458,46 @@ test('explicit status severity preserves genuine errors and ignores normal summa
   assert.equal(classify(element(undefined),'연결 실패'),true);
   assert.equal(classify(element(undefined,'alert'),'Unknown problem'),true);
 });
+
+test('Reader captures the same visible anchor with a single geometry read and safely handles jumps', () => {
+  const runtime=readFileSync(new URL('../frontend/js/study-runtime.js',import.meta.url),'utf8');
+  const capture=vm.runInNewContext(runtime.slice(runtime.indexOf('function captureStudyAnchor'),runtime.indexOf('function restoreStudyAnchor'))+';captureStudyAnchor');
+  let scroll=1015,reads=0;
+  const pane={clientHeight:300,getBoundingClientRect:()=>({top:0,left:0,width:200,height:300})};
+  const items=Array.from({length:150},(_,i)=>({getBoundingClientRect(){reads++;return {top:i*100-scroll,bottom:(i+1)*100-scroll,left:0,width:200,height:100}}}));
+  const first=capture(pane,items);
+  assert.equal(first.node,items[10]); assert.equal(first.y,.15);
+  reads=0;scroll=1030;
+  const second=capture(pane,items,first);
+  assert.equal(second.node,first.node); assert.equal(second.y,.3); assert.equal(reads,1);
+  scroll=6005;
+  const jump=capture(pane,items,second);
+  assert.equal(jump.node,items[60]); assert.equal(jump.y,.05);
+  const replacement={getBoundingClientRect:items[60].getBoundingClientRect};
+  items[60]=replacement;
+  assert.equal(capture(pane,items,jump).node,replacement);
+});
+
+test('home calendar uses first-available response without making a second slot request', async () => {
+  const source=readFileSync(new URL('../frontend/js/home-calendar.js',import.meta.url),'utf8');
+  class FixedDate extends Date { constructor(...args){super(...(args.length?args:['2026-12-10T06:00:00Z']))} }
+  const element=()=>({children:[],attrs:{},classList:{contains:()=>true,remove(){}},append(...children){this.children.push(...children)},replaceChildren(...children){this.children=children},setAttribute(k,v){this.attrs[k]=v}});
+  const ids=Object.fromEntries(['homeCalendar','homeMonth','homePrev','homeNext','homeSlots','homeSlotHint','homeSlotTitle','studioSchedule','account'].map(id=>[id,element()]));
+  ids.studioSchedule.textContent='{}';
+  const window={},calls=[],selected=[],clicked=[];
+  vm.runInNewContext(source,{Date:FixedDate,window,document:{body:{dataset:{studioSessionRole:'student'}},getElementById:id=>ids[id],createElement:element,createDocumentFragment:element},console});
+  window.studioHomeCalendar.connect({
+    getSlots:async (day,first)=>{calls.push([day,first]);return {date:'2026-12-12',slots:['13:00']}},
+    onSelect:day=>selected.push(day),onMemberSlot:(day,time)=>clicked.push([day,time])
+  });
+  window.studioHomeCalendar.reset();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(calls,[['2026-12-10',true]]);
+  assert.deepEqual(selected,['2026-12-10','2026-12-12']);
+  assert.equal(ids.homeSlots.children.length,1);
+  ids.homeSlots.children[0].onclick();
+  assert.deepEqual(clicked,[['2026-12-12','13:00']]);
+  const days=ids.homeCalendar.children[0].children;
+  assert.equal(days.find(b=>b.textContent==='12').attrs['aria-pressed'],'true');
+  assert.match(days.find(b=>b.textContent==='12').attrs['aria-label'],/^12 · 2026-12-12/);
+});

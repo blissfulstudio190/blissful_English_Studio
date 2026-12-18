@@ -705,8 +705,9 @@ class DiaryTests(unittest.TestCase):
         member=self.client.get(feed,headers={'X-Test-Member':'alice'}).json['items']
         self.assertEqual({x['corrected'] for x in member},{'After edit public'})
         for item in member:
-            self.assertEqual(set(item),{'day','corrected','visibility','shared_at','display_name','topic_title','post_key','can_delete'})
+            self.assertEqual(set(item),{'day','corrected','visibility','shared_at','display_name','topic_title','post_key','can_delete','edit_entry_id'})
             self.assertTrue(item['can_delete'])
+            self.assertEqual(item['edit_entry_id'],item['day'])
         self.assertEqual(self.post(action='save',original='Before edit public revised').status_code,200)
         self.assertEqual(self.client.get(feed).json['items'],[])
         with self.db() as c:
@@ -737,6 +738,7 @@ class DiaryTests(unittest.TestCase):
             items=self.client.get(feed,headers=viewer).json['items']
             self.assertEqual([row['corrected'] for row in items if row['can_delete']], [own] if own else [])
             self.assertTrue(all('owner' not in row for row in items))
+            self.assertEqual([row['corrected'] for row in items if 'edit_entry_id' in row], [own] if own else [])
         posts={row['corrected']:row['post_key'] for row in self.client.get(feed).json['items']}
         key=posts['Alice corrected']
         self.assertEqual(self.client.post(deletion,json={'post':key}).status_code,403)
@@ -898,6 +900,9 @@ class DiaryTests(unittest.TestCase):
         self.assertEqual({p['corrected'] for p in posts},{'Morning entry','Evening edited'})
         self.assertEqual({p['day'] for p in posts},{day})
         self.assertEqual(len({p['post_key'] for p in posts}),2)
+        self.assertTrue(all('edit_entry_id' not in post for post in posts))
+        owned=self.client.get(feed,headers=headers).json['items']
+        self.assertEqual({p['corrected']:p['edit_entry_id'] for p in owned},{'Morning entry':first,'Evening edited':second})
         morning=next(p for p in posts if p['corrected']=='Morning entry')
         evening=next(p for p in posts if p['corrected']=='Evening edited')
         comments='/api/diary/community/comments'

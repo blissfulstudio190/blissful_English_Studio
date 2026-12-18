@@ -1404,7 +1404,7 @@ class BrowserDiary(unittest.TestCase):
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:
-                for width in (1000,390):
+                for width in (1000,768,390,320):
                     page=browser.new_page(viewport={'width':width,'height':800})
                     import re
                     source=(ROOT/'static/index.html').read_text(encoding='utf-8')
@@ -1456,7 +1456,7 @@ class BrowserDiary(unittest.TestCase):
                     # Real feed rendering exposes delete on the author's card only.
                     page.evaluate("""() => {
                         window.communityRows=[
-                            {post_key:'mine',day:'2026-12-15',corrected:'My public text',display_name:'Alice',can_delete:true},
+                            {post_key:'mine',day:'2026-12-15',corrected:'My public text',display_name:'Alice',can_delete:true,edit_entry_id:'2026-12-15~aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'},
                             {post_key:'theirs',day:'2026-12-15',corrected:'Other public text',display_name:'Bob',can_delete:false}
                         ];
                         window.communityDeletes=[];window.failCommunityDelete=true;
@@ -1478,6 +1478,14 @@ class BrowserDiary(unittest.TestCase):
                     expect(cards.filter(has_text='My public text').get_by_role('button',name='게시글 삭제')).to_be_visible()
                     expect(cards.filter(has_text='Other public text').get_by_role('button',name='게시글 삭제')).to_have_count(0)
                     mine=cards.filter(has_text='My public text')
+                    edit=mine.get_by_role('button',name='게시글 수정')
+                    expect(edit).to_be_visible()
+                    expect(cards.filter(has_text='Other public text').get_by_role('button',name='게시글 수정')).to_have_count(0)
+                    expect(mine.locator('.journal-shared-text')).to_be_visible()
+                    edit.click()
+                    self.assertEqual(page.evaluate("window.blessingRoutes.at(-1)"),{'id':'studentJournalPage','options':{'journalPane':'community-entry:2026-12-15~aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'}})
+                    self.assertTrue(mine.evaluate("el=>el.scrollWidth<=el.clientWidth+1"))
+                    self.assertGreaterEqual(edit.bounding_box()['height'],44)
                     delete=mine.get_by_role('button',name='게시글 삭제')
                     page.once('dialog',lambda dialog:dialog.accept())
                     delete.click()
@@ -2168,9 +2176,16 @@ class BrowserDiary(unittest.TestCase):
                 button('공개 범위 · 게시').click()
                 button('전체 공개').click()
                 panel=page.locator('.diary-publish-panel')
+                preview=panel.locator('.journal-audience')
+                expect(preview).not_to_have_attribute('open','')
+                expect(panel.locator('canvas')).to_have_count(0)
+                expect(panel.get_by_role('button',name='음악 없이 게시')).to_be_visible()
+                preview.locator('summary').first.click()
+                expect(preview.locator('.journal-shared-text')).to_be_visible()
+                preview.locator('.journal-card-disclosure > summary').click()
                 card=panel.locator('canvas')
                 expect(card).to_be_visible()
-                self.assertGreater(panel.bounding_box()['width'],750)
+                self.assertLessEqual(panel.bounding_box()['width'],820)
                 panel.get_by_role('button',name='다음 카드').click()
                 expect(panel.locator('.journal-card-pager span')).to_contain_text('2 /')
                 page.set_viewport_size({'width':320,'height':850})
@@ -2196,6 +2211,9 @@ class BrowserDiary(unittest.TestCase):
                 guest=open_page()
                 guest.evaluate("view('sevenBeatitudes')")
                 post=guest.locator('.diary-feed-post')
+                expect(post.locator('.journal-shared-text')).to_be_visible()
+                expect(post.locator('canvas')).to_have_count(0)
+                post.locator('.journal-card-disclosure > summary').click()
                 expect(post.locator('canvas')).to_be_visible()
                 guest.set_viewport_size({'width':1366,'height':900})
                 self.assertLessEqual(post.bounding_box()['width'],760)
@@ -2208,6 +2226,18 @@ class BrowserDiary(unittest.TestCase):
                 expect(post.locator('iframe')).to_have_attribute('src','https://embed.music.apple.com/us/song/12345678')
                 play.click()
                 expect(post.locator('iframe')).to_have_count(0)
+
+                # Real owner opens exactly the published journal from its card.
+                owner_post=page.locator('.diary-feed-post')
+                owner_post.get_by_role('button',name='게시글 수정').click()
+                expect(page.get_by_role('textbox',name='영어 일기')).to_contain_text('A walk in the garden.')
+                page.get_by_role('textbox',name='Title (Topic)').fill('Updated garden journal')
+                button('공개 범위 · 게시').click()
+                expect(button('전체 공개')).to_have_attribute('aria-pressed','true')
+                button('음악 없이 게시').click()
+                expect(page.locator('.diary-feed-post')).to_contain_text('Updated garden journal')
+                self.assertEqual(len(client.get('/api/student/diary').json['items']),1)
+                expect(page.locator('.diary-feed-post').get_by_role('button',name='게시글 삭제')).to_be_visible()
 
     def test_teacher_future_lesson_note_save_and_exit(self):
         # Real server and 390px viewport: the editor's focus must not move the

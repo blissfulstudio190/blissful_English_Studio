@@ -21,7 +21,8 @@
   const secondary=current&&!current.hasAttribute('data-compact-primary');
   const currentLabel=secondary?current.querySelector('.header-menu-label')?.textContent.trim():'';
   toggle.toggleAttribute('data-current-section',Boolean(secondary));
-  label.textContent=expanded?'메뉴 닫기':currentLabel?'메뉴 · '+currentLabel:'메뉴';
+  const text=expanded?'메뉴 닫기':currentLabel?'메뉴 · '+currentLabel:'메뉴';
+  if(label.textContent!==text)label.textContent=text;
  }
  function setExpanded(expanded){
   toggle.setAttribute('aria-expanded',String(expanded));
@@ -35,7 +36,7 @@
   for(const link of links){
    link.toggleAttribute('data-compact-primary',destinations.includes(link.id));
    const active=link.id===activeId&&!link.hidden&&!link.classList.contains('hidden');
-   if(active){link.setAttribute('aria-current','page');current=link}
+   if(active){if(link.getAttribute('aria-current')!=='page')link.setAttribute('aria-current','page');current=link}
    else link.removeAttribute('aria-current');
   }
   if(role!==nextRole){role=nextRole;setExpanded(false)}
