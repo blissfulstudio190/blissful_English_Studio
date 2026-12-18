@@ -757,6 +757,7 @@
 #studentProgress>h2{color:var(--studio-ui-ink)}
 #continueLearningActions{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 12px}
 .learning-dashboard-grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:14px;align-items:start;margin-top:12px}
+.learning-dashboard-grid:has(>#learningTasks[hidden]){grid-template-columns:minmax(0,1fr)}
 .learning-dashboard-side{display:grid;gap:10px;min-width:0}
 #studentProgress .learning-dashboard-side .journey-top-grid{margin:0}
 #studentProgress .learning-dashboard-side .journey-top-grid:has(#learningGarden.hidden){gap:0}
