@@ -1790,12 +1790,13 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  main.wrap #studentJournalPage.diary-compact-dialog:not(.writing-focus) .diary-rich-editor:not(.diary-rich-tail){min-height:clamp(220px,36dvh,420px)}
 }
 @media screen and (min-width:761px){
- main.wrap :is(#myLessons,#profile,#extras,#accountingPage,#student,#about,#dailyBeatitudes,#sevenBeatitudes,#reviews,#studentJournalPage)
-  :is(#myLessonTabs,.profile-menu,.student-management-tabs,.acct-tabs,.about-tabbar,.admin-community-tabs,.blessing-subnav,.withdraw-tabs):not(.hidden):not([hidden]){
+ /* The fixed My Learning and My Profile card grids are deliberately excluded. */
+ main.wrap :is(#extras,#accountingPage,#student,#about,#dailyBeatitudes,#sevenBeatitudes,#reviews,#studentJournalPage)
+  :is(.profile-menu,.student-management-tabs,.acct-tabs,.about-tabbar,.admin-community-tabs,.blessing-subnav,.withdraw-tabs):not(.hidden):not([hidden]){
   display:flex!important;flex-wrap:wrap;justify-content:flex-start;align-items:center
  }
- main.wrap :is(#myLessons,#profile,#extras,#accountingPage,#student,#about,#dailyBeatitudes,#sevenBeatitudes,#reviews,#studentJournalPage)
-  :is(#myLessonTabs,.profile-menu,.student-management-tabs,.acct-tabs,.about-tabbar,.admin-community-tabs,.blessing-subnav,.withdraw-tabs)>button:not(.hidden):not([hidden]){
+ main.wrap :is(#extras,#accountingPage,#student,#about,#dailyBeatitudes,#sevenBeatitudes,#reviews,#studentJournalPage)
+  :is(.profile-menu,.student-management-tabs,.acct-tabs,.about-tabbar,.admin-community-tabs,.blessing-subnav,.withdraw-tabs)>button:not(.hidden):not([hidden]){
   width:auto!important;flex:0 1 auto!important;padding-inline:12px!important
  }
 }
@@ -1910,7 +1911,7 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
 @media screen{
  /* Student destinations remain visible: three learning columns on desktop, two on mobile. */
  main.wrap #myLessons:not(:has(#speakingSimulationPanel.speaking-exam-active:not(.hidden))) #myLessonTabs:not(.hidden):not([hidden]),
- main.wrap #profile .profile-menu:not(.hidden):not([hidden]){
+ main.wrap #profile #profileMainMenu.profile-menu:not(.hidden):not([hidden]){
   display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;grid-auto-flow:row!important;gap:6px!important;padding:0!important;margin:0 0 6px!important;min-width:0;overflow:visible!important;align-items:stretch
  }
  main.wrap :is(#myLessons,#profile) :is(#myLessonTabs,.profile-menu):not(.hidden,[hidden])>button:not(.hidden):not([hidden]){
@@ -1961,7 +1962,7 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
 <style id="studio-learning-visible-tabs">
 @media screen and (min-width:650px){
  main.wrap #myLessons:not(:has(#speakingSimulationPanel.speaking-exam-active:not(.hidden))) #myLessonTabs:not(.hidden):not([hidden]),
- main.wrap #profile .profile-menu:not(.hidden):not([hidden]){grid-template-columns:repeat(3,minmax(0,1fr))!important}
+ main.wrap #profile #profileMainMenu.profile-menu:not(.hidden):not([hidden]){grid-template-columns:repeat(3,minmax(0,1fr))!important}
 }
 @media screen and (max-width:600px){
  main.wrap :is(#myLessons,#profile) :is(#myLessonTabs,.profile-menu):not(.hidden,[hidden])>button:not(.hidden):not([hidden]){min-height:48px!important;padding:6px 8px!important;font-size:13px!important}
