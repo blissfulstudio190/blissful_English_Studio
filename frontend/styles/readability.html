@@ -2414,3 +2414,31 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  }
 }
 </style>
+
+<style id="studio-expression-writing-and-periods">
+@media screen{
+ #notesPanel .vocab-entry-heading{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+ #notesPanel .vocab-entry-heading>b{flex:1 1 160px;min-width:0;overflow-wrap:anywhere}
+ #notesPanel .vocab-mastered-check{display:inline-flex;align-items:center;gap:6px;min-height:44px;margin:0;color:var(--studio-ui-muted);font-size:13px;cursor:pointer}
+ #notesPanel .vocab-mastered-check>input{width:18px;height:18px;accent-color:var(--studio-ui-accent);margin:0}
+ #notesPanel .notebook-vocab-entry .notebook-entry-actions{display:flex!important;flex-wrap:wrap!important;align-items:center;gap:6px}
+ #notesPanel .notebook-vocab-entry .notebook-entry-actions>button{display:inline-flex!important;flex:0 0 auto!important;width:auto!important;min-width:0!important;max-width:100%!important;min-height:44px!important;height:auto!important;padding:6px 10px!important;margin:0!important;font-size:13px!important;align-items:center;justify-content:center}
+ #notesPanel :is(.vocab-writing-panel,.vocab-linked-mistakes)[hidden]{display:none!important}
+ #notesPanel :is(.vocab-writing-panel,.vocab-linked-mistakes){display:grid;gap:6px;margin-top:8px;padding:10px;border:1px solid var(--studio-surface-border);border-radius:8px;background:var(--studio-surface-subtle,#f7f5f9);min-width:0}
+ #notesPanel .vocab-writing-panel>label{display:grid;gap:4px;font-weight:600}
+ #notesPanel .vocab-writing-panel textarea{display:block;width:100%!important;min-height:75px;resize:vertical;box-sizing:border-box;margin:0!important;font-size:16px}
+ #notesPanel .vocab-writing-result:empty,#notesPanel .vocab-writing-panel>.message:empty{display:none}
+ #notesPanel .vocab-writing-result{display:grid;gap:6px;white-space:normal;overflow-wrap:anywhere}
+ #notesPanel .vocab-correction-feedback{white-space:pre-wrap;font-size:14px}
+ #notesPanel .vocab-writing-result>button,#notesPanel .vocab-mistake-selection>button,#notesPanel .vocab-linked-row>button,#notesPanel .vocab-linked-list>button{width:fit-content!important;min-height:44px}
+ #notesPanel .vocab-corrected-text{font-weight:600}
+ #notesPanel .vocab-mistake-selection{display:grid;gap:4px;border-top:1px solid var(--studio-surface-border);padding-top:6px}
+ #notesPanel .vocab-mistake-choice{display:flex;align-items:center;gap:8px;min-height:44px;overflow-wrap:anywhere;margin:0}
+ #notesPanel .vocab-mistake-choice>input{width:18px;height:18px;flex:none}
+ #notesPanel .vocab-linked-row{padding:6px 0;border-bottom:1px solid var(--studio-surface-border)}
+ #notesPanel .vocab-linked-list:empty{display:none}
+ #studentProgress .progress-period-select{display:flex;align-items:center;gap:6px;margin:2px 0 8px}
+ #studentProgress .progress-period-select>select{width:auto;min-height:44px;font-size:13px;margin:0}
+ #studentProgress #myProgressList{gap:6px 16px}
+}
+</style>
