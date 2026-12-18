@@ -548,7 +548,11 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     function make(tag,cls='',text=''){const el=document.createElement(tag);el.className=cls;el.textContent=text;return el}
                     function button(text,cls,click){const el=make('button',cls,text);el.type='button';el.onclick=click;return el}
                     let tasks=[{id:'one',text:'Practice English',urgent:true,important:true,done:false}];
-                    async function changeLearningTask(data){Object.assign(tasks.find(t=>t.id===data.id),data);paintLearningTasks(tasks);return true}
+                    async function changeLearningTask(data){
+                        if(data.action==='delete')tasks=tasks.filter(t=>t.id!==data.id);
+                        else Object.assign(tasks.find(t=>t.id===data.id),data);
+                        paintLearningTasks(tasks);return true;
+                    }
                     """ + renderer + "paintLearningTasks(tasks);")
                 urgent = page.locator('button[data-task-priority="urgent"]')
                 important = page.locator('button[data-task-priority="important"]')
@@ -594,11 +598,20 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     if width != 1280:
                         for control in page.locator(
                             '#learningTaskText,#learningTaskForm>button,.learning-task-flag,'
-                            '.learning-task-label,.learning-task-actions button,.learning-task-priorities button'
+                            '.learning-task-label,.learning-task-actions>summary,.learning-task-priorities button'
                         ).all():
                             box=control.bounding_box()
                             self.assertGreaterEqual(box['height'],44,(width,control.inner_text()))
                             self.assertGreaterEqual(box['width'],44,(width,control.inner_text()))
+                menu=page.get_by_label('할 일 메뉴',exact=True)
+                menu.click()
+                page.once('dialog',lambda dialog: dialog.accept('Updated task'))
+                page.get_by_role('button',name='수정',exact=True).click()
+                expect(page.locator('.learning-task-label span')).to_have_text('Updated task')
+                menu.click()
+                page.get_by_role('button',name='삭제',exact=True).click()
+                expect(page.locator('.learning-task-row')).to_have_count(0)
+                expect(page.locator('#learningTaskCount')).to_have_text('0 / 0 완료')
             finally:
                 browser.close()
 

@@ -339,8 +339,24 @@ class BrowserDiary(unittest.TestCase):
                     self.assertTrue(result['addCompact'],(width,result))
                     self.assertGreaterEqual(result['checkbox'],16)
                     expect(page.locator('.learning-task-priorities button[aria-pressed=true]')).to_have_count(2)
-                    expect(page.get_by_label('Urgent',exact=True)).to_be_visible()
-                    expect(page.get_by_label('Important',exact=True)).to_be_visible()
+                    expect(page.locator('#learningTaskForm').get_by_label('Urgent',exact=True)).to_be_visible()
+                    expect(page.locator('#learningTaskForm').get_by_label('Important',exact=True)).to_be_visible()
+                    # Native disclosure keeps the completion count visible when collapsed.
+                    heading=page.locator('#learningTaskDisclosure>summary')
+                    height=page.locator('#learningTasks').bounding_box()['height']
+                    heading.click()
+                    expect(page.locator('#learningTaskForm')).not_to_be_visible()
+                    expect(page.locator('#learningTaskCount')).to_have_text('1 / 2 완료')
+                    self.assertLess(page.locator('#learningTasks').bounding_box()['height'],height)
+                    heading.click()
+                    expect(page.locator('#learningTaskForm')).to_be_visible()
+                    # A short task fits a single compact row at every width.
+                    self.assertLessEqual(page.locator('.learning-task-row').last.bounding_box()['height'],50)
+                    trigger=page.get_by_label('할 일 메뉴',exact=True).first
+                    trigger.click()
+                    expect(page.get_by_role('button',name='수정',exact=True).first).to_be_visible()
+                    trigger.press('Escape')
+                    expect(page.locator('.learning-task-actions[open]')).to_have_count(0)
                     page.close()
             finally:
                 browser.close()

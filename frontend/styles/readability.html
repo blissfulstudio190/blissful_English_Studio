@@ -760,52 +760,48 @@
 .learning-overview-section[hidden]{display:none!important}
 .learning-overview-section summary{font-size:16px;font-weight:600;color:var(--studio-ui-ink);cursor:pointer;padding:3px 0}
 .learning-overview-section[open] summary{margin-bottom:8px}
-#learningTasks .learning-task-heading,#learningTaskForm,.learning-task-row,.learning-task-actions,.learning-task-priorities{display:flex;align-items:center;gap:8px;min-width:0}
-#learningTasks .learning-task-heading{justify-content:space-between;margin-bottom:8px}
-#learningTasks h3{margin:0;font-size:16px}
-#learningTaskCount{margin:0;white-space:nowrap;font-variant-numeric:tabular-nums}
-#learningTaskForm{margin:0 0 5px;flex-wrap:wrap}
+/* Compact private task list, with native disclosures for section and row actions. */
+#learningTasks{padding-block:8px;--task-control-size:32px}
+#learningTasks .learning-task-heading,#learningTaskForm,.learning-task-row,.learning-task-priorities{display:flex;align-items:center;gap:6px;min-width:0}
+#learningTasks summary{list-style:none}
+#learningTasks summary::-webkit-details-marker{display:none}
+#learningTasks .learning-task-heading{padding:4px 0;margin:0;font-size:16px;cursor:pointer}
+#learningTasks #learningTaskCount{margin-inline-start:auto;font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:400}
+.learning-task-chevron{width:8px;height:8px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);margin:0 5px 3px}
+#learningTaskDisclosure[open]>.learning-task-heading .learning-task-chevron{transform:rotate(225deg);margin-bottom:0}
+#learningTaskForm{margin:6px 0 2px;flex-wrap:wrap}
 #learningTaskForm .visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-#learningTaskText{flex:1 1 180px;min-width:0;margin:0}
-#learningTaskForm button,.learning-task-actions button,.learning-task-priorities button{flex:none;width:auto;margin:0;white-space:nowrap}
-.learning-task-priorities{flex-wrap:wrap;flex:none;gap:6px}
-/* Keep urgency and importance independent and readable in both task controls. */
+#learningTaskText{flex:1 1 100px;min-width:0;margin:0;padding:6px 9px;min-height:var(--task-control-size)}
+#learningTaskForm>button,#learningTasks .learning-task-icon,#learningTasks .learning-task-flag{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;flex:none;width:var(--task-control-size);min-width:var(--task-control-size);height:var(--task-control-size);min-height:var(--task-control-size);padding:0;margin:0;border-radius:6px;font-size:16px;line-height:1;cursor:pointer}
+#learningTasks :is(.learning-task-icon,.learning-task-flag,#learningTaskForm>button) [data-action-icon]::before{margin:0;width:17px;height:17px;vertical-align:middle}
+#learningTasks .learning-task-icon,#learningTasks .learning-task-flag{color:var(--studio-ui-muted);background:transparent;border:1px solid transparent}
+#learningTasks :is(.learning-task-icon,.learning-task-flag):hover{border-color:var(--studio-ui-control-border)}
+.learning-task-priorities{flex:none;gap:3px}
 #learningTasks [data-task-priority=urgent]{--task-priority-ink:#a12635;--task-priority-surface:#fce8e8}
 #learningTasks [data-task-priority=important]{--task-priority-ink:#805000;--task-priority-surface:#fff1ce}
-.learning-task-flag{display:flex;align-items:center;gap:5px;white-space:nowrap;margin:0;color:var(--task-priority-ink,var(--studio-ui-ink));border-radius:5px;padding:2px 4px}
-.learning-task-flag:has(input:checked){background:var(--task-priority-surface,transparent);font-weight:600}
-#learningTaskForm .learning-task-flag input{flex:none;width:16px;height:16px;margin:0;accent-color:var(--task-priority-ink,var(--studio-ui-accent))}
-.learning-task-row{padding:8px 0;border-bottom:1px solid var(--studio-surface-border);min-height:36px;flex-wrap:wrap}
-.learning-task-row:last-child{border-bottom:0}
-.learning-task-label{display:flex;flex:1 1 140px;align-items:flex-start;gap:8px;min-width:0;margin:0;overflow-wrap:anywhere;line-height:1.45}
-.learning-task-label input{flex:none;width:18px;height:18px;margin:2px 0 0;accent-color:var(--studio-ui-accent)}
-.learning-task-label span{min-width:0;color:var(--studio-ui-ink)}
-.learning-task-actions{flex:none;gap:4px}
-.learning-task-actions button,.learning-task-priorities button{min-height:32px;padding:4px 8px;font-size:12px}
-#learningTasks .learning-task-priorities button[data-task-priority][aria-pressed=true]:not(:disabled){
- background:var(--task-priority-surface);border-color:var(--task-priority-ink);color:var(--task-priority-ink);font-weight:600;
- box-shadow:inset 0 0 0 1px currentColor;
+#learningTasks .learning-task-flag{position:relative}
+#learningTaskForm .learning-task-flag input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer;accent-color:var(--task-priority-ink,var(--studio-ui-accent))}
+#learningTasks .learning-task-flag:focus-within{outline:2px solid var(--studio-ui-accent);outline-offset:2px}
+#learningTasks .learning-task-flag:has(input:checked),#learningTasks .learning-task-icon[aria-pressed=true]:not(:disabled){
+ background:var(--task-priority-surface);border-color:var(--task-priority-ink);color:var(--task-priority-ink);
 }
+.learning-task-row{padding:3px 0;border-bottom:1px solid var(--studio-surface-border);min-height:36px}
+.learning-task-row:last-child{border-bottom:0}
+.learning-task-label{display:flex;flex:1 1 0;align-items:center;gap:8px;min-width:0;margin:0;overflow-wrap:anywhere;line-height:1.45}
+.learning-task-label input{flex:none;width:18px;height:18px;margin:0;accent-color:var(--studio-ui-accent)}
+.learning-task-label span{min-width:0;color:var(--studio-ui-ink)}
+#learningTasks .learning-task-actions{position:relative;flex:none;margin:0;padding:0;border:0;background:transparent}
+#learningTasks .learning-task-actions>summary{font-size:21px;font-weight:600}
+.learning-task-menu{position:absolute;z-index:5;inset-inline-end:0;top:100%;display:grid;gap:4px;width:max-content;min-width:100px;padding:5px;background:var(--studio-surface);border:1px solid var(--studio-ui-control-border);border-radius:8px;box-shadow:0 4px 12px #0002}
+#learningTasks .learning-task-menu button{width:100%;margin:0;min-height:var(--task-control-size);padding:4px 10px;justify-content:flex-start}
 .learning-task-row.done .learning-task-label span{text-decoration:line-through;color:var(--studio-ui-muted)}
-/* Completed tasks retain their stored flags but no longer compete with open tasks. */
 #learningTasks .learning-task-row.done [data-task-priority]{--task-priority-ink:var(--studio-ui-muted);--task-priority-surface:#f1f3f5}
 #learningTaskStatus{margin:4px 0 0}
 #learningTaskStatus:empty,#learningOverviewStatus:empty{display:none}
-@media(max-width:640px){
- #learningTaskText{flex-basis:100%}
- #learningTaskForm>button{margin-left:auto}
- .learning-task-row{gap:6px}
- .learning-task-label{flex-basis:100%}
- .learning-task-actions{margin-left:auto}
- .learning-task-actions button,.learning-task-priorities button{padding:4px 6px}
-}
 @media screen and (max-width:760px), screen and (orientation:landscape) and (max-height:540px) and (max-width:1100px), screen and (pointer:coarse){
- #learningTasks{--studio-compact-action-min-height:44px}
- #learningTasks :is(.learning-task-flag,.learning-task-label,#learningTaskText,#learningTaskForm>button,.learning-task-actions button,.learning-task-priorities button){
-  box-sizing:border-box;min-height:44px;min-width:44px;
- }
- #learningTasks .learning-task-label{align-items:center;padding-block:4px}
- #learningTasks .learning-task-label input{margin-top:0}
+ #learningTasks{--task-control-size:44px;--studio-compact-action-min-height:44px}
+ #learningTasks .learning-task-heading,#learningTasks .learning-task-label{min-height:44px}
+ #learningTasks .learning-task-row{padding:1px 0;gap:4px}
 }
 @media(max-width:600px){#teacherReaderPage #readerSavedPosition{white-space:normal}}
 
@@ -834,7 +830,13 @@
 .insight-metric{display:grid;gap:4px;min-width:0;background:#f2f5f0;color:#243d2b;padding:10px;border-radius:8px}
 .insight-metric strong{font-size:18px;font-variant-numeric:tabular-nums}
 .insight-metric progress{width:100%;accent-color:var(--studio-ui-play);height:8px}
-.insight-goals .insight-detail{padding:0;border:0;margin-top:8px}
+#learningInsights{padding-block:8px;margin-block:8px;gap:8px}
+#learningInsights .insight-top{gap:10px}
+#learningInsights .insight-top>section{padding:10px}
+#learningInsights .insight-top h3{margin:0 0 6px}
+#learningInsights .insight-next>p{margin:0}
+.insight-goals .insight-metric{padding:6px 9px;gap:2px}
+.insight-goals .insight-detail{padding:0;border:0;margin-top:4px}
 .insight-detail>summary{font-weight:600;cursor:pointer;min-height:32px}
 .insight-detail[open]>summary{margin-bottom:10px}
 .insight-goal-form,.insight-search-form,.insight-quick,.reader-annotation-filters{display:flex;flex-wrap:wrap;align-items:end;gap:8px}
