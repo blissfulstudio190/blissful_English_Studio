@@ -2,7 +2,7 @@
 (() => {
  const get=id=>document.getElementById('speaking'+id),panel=get('SimulationPanel');
  if(!panel)return;
- const names=['Title','Setup','TossGoalRow','TossGoal','Start','Exit','Survey','SurveyCount','SurveyProgress','SurveyTitle','SurveyOptions','SurveyBack','SurveyNext','Assessment','AssessmentOptions','AssessmentBack','AssessmentNext','OpicGoal','Orientation','OrientationMeta','OrientationGuide','AutoTranscribe','AutoGuide','SamplePrompt','OrientationBack','SampleListen','SampleMic','BeginExam','Adjustment','AdjustmentTime','Question','QuestionNumber','QuestionType','Progress','Phase','Countdown','TimeLimits','ReadingLimitRow','ReadingLimit','PrepLimit','AnswerLimit','Prompt','Picture','Information','Listen','Advance','Skip','PracticeReview','PracticeTitle','PracticeAIStatus','PracticeContent','Retry','PracticeNext','Review','Summary','ReviewGoal','AIStatus','AnalyzeAll','TranscribeAll','ToggleAll','BatchStatus','FocusSummary','Recordings','Restart','Status'];
+ const names=['Title','Setup','TossGoalRow','TossGoal','Start','Exit','Survey','SurveyCount','SurveyProgress','SurveyTitle','SurveyOptions','SurveyBack','SurveyNext','Assessment','AssessmentOptions','AssessmentBack','AssessmentNext','OpicGoal','Orientation','OrientationMeta','OrientationGuide','AutoTranscribe','AutoGuide','SamplePrompt','OrientationBack','SampleListen','SampleMic','BeginExam','Adjustment','AdjustmentTime','Question','QuestionNumber','QuestionType','Progress','Phase','Countdown','TimeLimits','ReadingLimitRow','ReadingLimit','PrepLimit','AnswerLimit','Prompt','Picture','Information','Listen','Advance','Skip','PracticeReview','PracticeTitle','PracticeAIStatus','PracticeContent','Retry','PracticeNext','Review','Summary','ReviewGoal','AIStatus','AnalyzeAll','TranscribeAll','ToggleAll','BatchStatus','FocusSummary','Recordings','Restart','Finish','Status'];
  const ui=Object.fromEntries(names.map(id=>[id,get(id)])),data=StudioSpeakingExam;
  const OPIC_TOTAL=40*60,OPIC_SUGGESTED_SECONDS=120,OPIC_FIRST_SESSION=7;
  let exam='opic',mode='exam',questions=[],index=0,results=[],owner='',phase='setup',session=0,timer=null,overallTimer=null,deadline=0,expired=false,recorder=null,speech=null,surveyIndex=0,answers=[],level=0,goal='',plan=null,adjusted=false,listens=[],speechTimeout=null;
@@ -17,7 +17,7 @@
   const focused=!isPractice()&&['question','adjustment'].includes(screen);
   panel.classList.toggle('speaking-exam-active',focused);panel.dataset.exam=exam;
   ui.Title.textContent=focused?(exam==='opic'?'OPIc':'TOEIC Speaking')+' · 실전 모의고사':'Speaking Simulation';
-  ui.Exit.textContent=isPractice()?'연습 종료':'시험 종료';ui.Exit.hidden=screen==='setup';phase=screen;
+  ui.Exit.textContent=isPractice()?'연습 종료':'시험 종료';ui.Exit.hidden=['setup','review'].includes(screen);phase=screen;
  }
  function status(message=''){ui.Status.textContent=message;}
  function clearTimer(){if(timer!==null)clearInterval(timer);timer=null;}
@@ -483,7 +483,8 @@
   ++session;ui.PracticeContent.replaceChildren();advanceQuestion();
  };
  ui.Exit.onclick=()=>{if(confirm('연습을 종료하면 현재 녹음과 결과가 삭제됩니다. 종료할까요?'))cleanup();};
- ui.Restart.onclick=()=>{if(confirm('현재 녹음과 결과를 삭제하고 새 연습을 시작할까요?'))cleanup();};
+ ui.Restart.onclick=()=>{if(ownsSession()&&phase==='review'&&confirm('현재 녹음과 결과를 삭제하고 새 모의고사를 시작할까요?')){cleanup();ui.Start.focus();}};
+ ui.Finish.onclick=()=>{if(ownsSession()&&phase==='review'&&confirm('현재 녹음과 결과를 삭제하고 연습을 끝낼까요?')){cleanup();activateMyLessonTab('journey',true);}};
  window.addEventListener('pagehide',cleanup);
  document.addEventListener('visibilitychange',()=>{
   if(!document.hidden){if(phase==='interrupted'&&ownsSession())renderQuestion();return;}

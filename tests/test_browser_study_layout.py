@@ -51,6 +51,16 @@ class ResponsiveStudyLayout(unittest.TestCase):
           };
           function make(tag,cls,text){const el=document.createElement(tag);if(cls)el.className=cls;if(text!==undefined)el.textContent=text;return el}
           function suspendInlineStudy(){}
+          function activateMyLessonTab(tab,focus=false){
+            const speaking=tab==='speaking';
+            document.getElementById('speakingSimulationPanel').classList.toggle('hidden',!speaking);
+            document.getElementById('journeyPanel').classList.toggle('hidden',speaking);
+            for(const [id,selected] of [['speakingSimulationTab',speaking],['journeyTab',!speaking]]){
+              const el=document.getElementById(id);el.setAttribute('aria-selected',String(selected));el.tabIndex=selected?0:-1;
+              if(selected&&focus)el.focus();
+            }
+            window.studioSpeakingSimulation.sync();
+          }
           Object.defineProperty(navigator,'mediaDevices',{value:{getUserMedia:async()=>({getTracks:()=>[{stop(){stopped++}}]})}});
           window.MediaRecorder=class {
             constructor(){this.state='inactive';this.mimeType='audio/webm'}
@@ -249,7 +259,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(practice.locator('textarea')).to_have_value('I visit the cafe every Friday.')
                 practice.get_by_role('button',name='AI 추천 답변',exact=True).click()
                 expect(practice.get_by_role('heading',name='AI 교정 답변',exact=True)).to_be_visible()
-                expect(practice.get_by_role('heading',name='AI 추천 답변 · 150점',exact=True)).to_be_visible()
+                expect(practice.get_by_role('heading',name='AI 추천 답변 · 160점',exact=True)).to_be_visible()
                 expect(practice.locator('.speaking-suggested-answer')).to_contain_text('after work')
                 page.locator('#speakingRetry').click()
                 expect(page.locator('#speakingQuestionNumber')).to_have_text('1 / 11')
@@ -269,6 +279,21 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(page.locator('#speakingSummary')).to_have_text('1 / 11문항 녹음 완료')
                 expect(page.locator('#speakingRecordings .speaking-suggested-answer')).to_have_count(1)
                 expect(page.locator('#speakingAnalyzeAll')).to_be_disabled()
+                expect(page.locator('#speakingRestart')).to_have_text('새 모의고사')
+                expect(page.locator('#speakingFinish')).to_have_text('연습 끝내기')
+                expect(page.locator('#speakingExit')).to_be_hidden()
+                page.once('dialog', lambda dialog: dialog.dismiss())
+                page.locator('#speakingFinish').click()
+                expect(page.locator('#speakingReview')).to_be_visible()
+                expect(page.locator('#speakingRecordings audio')).to_have_count(1)
+                page.once('dialog', lambda dialog: dialog.accept())
+                page.locator('#speakingFinish').click()
+                expect(page.locator('#speakingSimulationPanel')).to_be_hidden()
+                expect(page.locator('#journeyPanel')).to_be_visible()
+                expect(page.locator('#journeyTab')).to_be_focused()
+                expect(page.locator('#speakingRecordings audio')).to_have_count(0)
+                page.evaluate("activateMyLessonTab('speaking')")
+                expect(page.locator('#speakingSetup')).to_be_visible()
                 # Declining automatic transfer must not prevent practice or send audio.
                 page.evaluate("student={id:'consent-test'};allowSpeaking=false;window.studioSpeakingSimulation.sync()")
                 page.locator('#speakingTossGoal').select_option('150')
@@ -284,6 +309,20 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(practice.locator('textarea')).to_have_value('')
                 expect(practice.get_by_role('button',name='텍스트 변환',exact=True)).to_be_enabled()
                 self.assertEqual(page.evaluate('sent.length'),before)
+                page.locator('#speakingPracticeNext').click()
+                for _ in range(10):
+                    page.locator('#speakingSkip').click()
+                expect(page.locator('#speakingReview')).to_be_visible()
+                page.once('dialog', lambda dialog: dialog.dismiss())
+                page.locator('#speakingRestart').click()
+                expect(page.locator('#speakingReview')).to_be_visible()
+                expect(page.locator('#speakingRecordings audio')).to_have_count(1)
+                page.once('dialog', lambda dialog: dialog.accept())
+                page.locator('#speakingRestart').click()
+                expect(page.locator('#speakingSetup')).to_be_visible()
+                expect(page.locator('#speakingStart')).to_be_focused()
+                expect(page.locator('#speakingRecordings audio')).to_have_count(0)
+                expect(page.locator('#speakingSimulationPanel')).to_be_visible()
             finally:
                 browser.close()
 
