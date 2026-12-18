@@ -1335,6 +1335,7 @@ button.insight-search-row{display:grid;text-align:left;justify-content:start;wid
  [data-study-icon="volume"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%209v6h4l5%204V5L7%209H3zm12%200a4%204%200%200%201%200%206m2-9a8%208%200%200%201%200%2012%22%2F%3E%3C%2Fsvg%3E")}
  [data-study-icon="text-size"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%2019l5-13%205%2013M5%2014h6m3-4h7m-3.5%200v9%22%2F%3E%3C%2Fsvg%3E")}
  [data-study-icon="voice"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M9%203a3%203%200%200%201%206%200v9a3%203%200%200%201-6%200zM5%2010v2a7%207%200%200%200%2014%200v-2M12%2019v3m-4%200h8%22%2F%3E%3C%2Fsvg%3E")}
+ [data-study-icon="voice-select"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M8%203a4%204%200%201%201%200%208%204%204%200%200%201%200-8zM2%2021v-2a5%205%200%200%201%205-5h2a5%205%200%200%201%205%205v2M15%208a3%203%200%200%201%200%206M18%205a7%207%200%200%201%200%2012%22%2F%3E%3C%2Fsvg%3E")}
  [data-study-icon="timer"],[data-action-icon="timer"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M10%202h4m-2%200v3m6%202%202-2M12%206a8%208%200%201%200%200%2016%208%208%200%200%200%200-16zm0%204v4l3%202%22%2F%3E%3C%2Fsvg%3E")}
  [data-study-icon="repeat"],[data-action-icon="repeat"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M17%202l4%204-4%204M3%2012V9a3%203%200%200%201%203-3h15M7%2022l-4-4%204-4m14-2v3a3%203%200%200%201-3%203H3%22%2F%3E%3C%2Fsvg%3E")}
  [data-study-icon="repeat-off"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M17%202l4%204-4%204M3%2012V9a3%203%200%200%201%203-3h15M7%2022l-4-4%204-4m14-2v3a3%203%200%200%201-3%203H3M3%203l18%2018%22%2F%3E%3C%2Fsvg%3E")}
@@ -1368,7 +1369,7 @@ button.insight-search-row{display:grid;text-align:left;justify-content:start;wid
  }
  #teacherReaderPage .reader-dock-settings[open]>.reader-settings-panel{
   display:flex;flex-wrap:wrap;position:absolute;z-index:30;left:var(--study-panel-left,0px);right:auto;top:var(--study-panel-top,calc(100% + 3px));
-  width:min(500px,100%);max-width:min(calc(100% - var(--study-panel-left,0px)),500px);max-height:min(48dvh,280px);overflow:auto;overscroll-behavior:contain
+  width:min(500px,var(--study-panel-max-width,calc(100vw - 16px)));max-width:var(--study-panel-max-width,calc(100vw - 16px));max-height:min(48dvh,280px);overflow:auto;overscroll-behavior:contain
  }
  #teacherReaderPage .reader-settings-panel .reader-settings-preferences{display:flex;flex:1 1 100%;min-width:0;flex-wrap:wrap;align-items:center;gap:4px}
  #teacherReaderPage .reader-settings-panel .reader-setting-field{flex:0 0 auto;min-width:0;margin:0;padding:0;border:0;background:transparent}
@@ -1395,6 +1396,11 @@ button.insight-search-row{display:grid;text-align:left;justify-content:start;wid
  #teacherReaderPage .reader-sentence-navigation button[data-study-icon]{box-sizing:border-box;width:44px;min-width:44px;height:44px;min-height:44px;padding:4px;flex:0 0 44px;margin:0}
  #teacherReaderPage .document-reader-dock .reader-progress{align-items:center;min-width:0;gap:4px}
  #teacherReaderPage .document-reader-dock .reader-visible-status{grid-column:1/-1;flex:1 1 100%;margin:0;font-size:12px}
+ /* Library-first home: keep upload feedback visible without empty playback or paper. */
+ #teacherReaderPage.reader-empty:has(#readerLibrary[open]:not([hidden])) .reader-hero{display:flex;flex-wrap:wrap;justify-content:space-between}
+ #teacherReaderPage.reader-empty:has(#readerLibrary[open]:not([hidden])) :is(.reader-body,.document-reader-dock .reader-toolbar,.document-reader-dock .reader-progress){display:none}
+ #teacherReaderPage.reader-empty:has(#readerLibrary[open]:not([hidden])) :is(.reader-workspace,.document-reader-dock):not(:has(.reader-visible-status:not(:empty))){display:none}
+ #teacherReaderPage.reader-file-drop-active.reader-empty #readerLibrary{outline:2px dashed var(--studio-ui-accent,#9781c1);outline-offset:-3px}
  #teacherReaderPage .document-reader-dock.study-single-row{
   display:grid;grid-template-columns:max-content minmax(0,1fr);align-items:center;gap:4px
  }
@@ -1502,11 +1508,11 @@ button.insight-search-row{display:grid;text-align:left;justify-content:start;wid
  #teacherReaderPage .document-reader-dock.study-single-row .reader-progress input{min-width:20px;width:100%;flex:1 1 20px}
  /* At 320px the transport must not overflow or bury Stop in Settings.
     Keep 44px height; let the square controls narrow slightly if needed. */
- #teacherReaderPage .document-reader-dock.study-single-row:not(:has(.reader-dock-settings[open])){grid-template-columns:minmax(0,1fr) 26px;padding-inline:2px;gap:2px}
- #teacherReaderPage .document-reader-dock.study-single-row:not(:has(.reader-dock-settings[open])) .reader-toolbar,
- #teacherReaderPage .document-reader-dock.study-single-row:not(:has(.reader-dock-settings[open])) .reader-transport{gap:2px;min-width:0}
- #teacherReaderPage .document-reader-dock.study-single-row:not(:has(.reader-dock-settings[open])) .reader-transport{flex:1 1 0}
- #teacherReaderPage .document-reader-dock.study-single-row:not(:has(.reader-dock-settings[open])) .reader-transport button:not([hidden]){flex:1 1 44px;width:44px;max-width:44px;min-width:0;min-inline-size:0;inline-size:44px;padding-inline:2px!important}
+ #teacherReaderPage .document-reader-dock.study-single-row{grid-template-columns:minmax(0,1fr) 26px;padding-inline:2px;gap:2px}
+ #teacherReaderPage .document-reader-dock.study-single-row .reader-toolbar,
+ #teacherReaderPage .document-reader-dock.study-single-row .reader-transport{gap:2px;min-width:0}
+ #teacherReaderPage .document-reader-dock.study-single-row .reader-transport{flex:1 1 0}
+ #teacherReaderPage .document-reader-dock.study-single-row .reader-transport button:not([hidden]){flex:1 1 44px;width:44px;max-width:44px;min-width:0;min-inline-size:0;inline-size:44px;padding-inline:2px!important}
  .study-read-dock.study-single-row:not(.study-mini-dock):not(:has(.reader-dock-settings[open])){grid-template-columns:minmax(0,1fr) minmax(120px,1fr);padding-inline:2px;gap:2px}
  .study-read-dock.study-single-row:not(:has(.reader-dock-settings[open])) .reader-dock-row{gap:2px}
  .study-read-dock.study-single-row:not(:has(.reader-dock-settings[open])) .reader-dock-row .learning-actions{flex:1 1 0;gap:2px}
@@ -2167,6 +2173,77 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
 #teacherReaderPage :is(button[data-study-icon][aria-expanded=true],button[data-study-icon][aria-pressed=true],details[open]>summary[data-study-icon]):not(:disabled):not([data-color]),
 #teacherReaderPage #readerSavedAnnotations[aria-expanded=true]:not(:disabled){
  background:var(--studio-lavender-surface,#eee8fa)!important;color:var(--studio-lavender-ink,#463360)!important;border-color:var(--studio-ui-accent,#9781c1)!important;box-shadow:inset 0 0 0 1px var(--studio-ui-accent,#9781c1)
+}
+</style>
+
+<style id="reader-semantic-action-colors">
+/* Color supports recognition, not selection: outlined idle controls use dark
+   semantic inks, while pressed/open, playing and disabled states stay intact.
+   In forced-colors mode defer to the user's system palette. */
+@media screen and (forced-colors:none){
+ #teacherReaderPage{
+  --reader-ink-play:#4f8e00;
+  --reader-ink-play-text:#498300;
+  --reader-ink-view:#56416e;
+  --reader-ink-document:#1465d0;
+  --reader-ink-annotate:#79521d;
+  --reader-ink-stop:#91452f;
+  --reader-ink-save:#008579;
+ }
+ #teacherReaderPage :is(button[data-study-icon],button.speech-control-icon,button.speech-skip):not(:disabled,[aria-pressed=true],[aria-expanded=true],[data-playback-state=playing],[data-playback-state=loading]):is(.reader-play,.speech-skip,[data-study-icon="skip-back"],[data-study-icon="skip-forward"],[data-study-icon="repeat"],[data-study-icon="repeat-off"],[data-study-icon="history-position"],[data-study-icon="target"],[data-study-icon="shadowing"]){color:var(--reader-ink-play)}
+ #teacherReaderPage :is(button[data-study-icon],button.speech-control-icon,button.speech-skip):not(:disabled,[aria-pressed=true],[aria-expanded=true],[data-playback-state=playing],[data-playback-state=loading]):is([data-speech-action="stop"],.reader-stop){color:var(--reader-ink-stop)}
+ #teacherReaderPage :is(button[data-study-icon],button.speech-control-icon,button.speech-skip):not(:disabled,[aria-pressed=true],[aria-expanded=true],[data-playback-state=playing],[data-playback-state=loading]):is([data-study-icon="document"],[data-study-icon="text-view"],[data-study-icon="panel-expand"],[data-study-icon="panel-collapse"],[data-study-icon="type"]){color:var(--reader-ink-view)}
+ #teacherReaderPage :is(button[data-study-icon],button.speech-control-icon,button.speech-skip):not(:disabled,[aria-pressed=true],[aria-expanded=true],[data-playback-state=playing],[data-playback-state=loading]):is([data-study-icon="library"],[data-study-icon="upload"],[data-study-icon="clipboard"],[data-study-icon="search"],[data-study-icon="download"],[data-study-icon="expand"],[data-study-icon="focus"]){color:var(--reader-ink-document)}
+ #teacherReaderPage :is(button[data-study-icon],button.speech-control-icon,button.speech-skip):not(:disabled,[aria-pressed=true],[aria-expanded=true],[data-playback-state=playing],[data-playback-state=loading]):is([data-study-icon="sticky-note"],[data-study-icon="notes-highlights"],[data-study-icon="bookmark"]){color:var(--reader-ink-annotate)}
+ #teacherReaderPage :is(button[data-study-icon],button.speech-control-icon,button.speech-skip):not(:disabled,[aria-pressed=true],[aria-expanded=true],[data-playback-state=playing],[data-playback-state=loading])[data-study-icon="save"]{color:var(--reader-ink-save)}
+ #teacherReaderPage details:not([open])>summary[data-study-icon]:is([data-study-icon="settings"],[data-study-icon="tools"],[data-study-icon="gauge"],[data-study-icon="volume"],[data-study-icon="text-size"],[data-study-icon="voice"],[data-study-icon="voice-select"],[data-study-icon="timer"]){color:var(--reader-ink-document)}
+ /* The lime icon ink is high-contrast for icons; text and active playback use
+    the slightly darker ink so the labels/white play glyph remain legible. */
+ #teacherReaderPage .reader-transport button.speech-skip:not(:disabled){color:var(--reader-ink-play-text)}
+ #teacherReaderPage .document-reader-dock .reader-transport button.speech-control-icon[data-playback-state=playing]:not(:disabled){background:var(--reader-ink-play-text);border-color:var(--reader-ink-play-text);color:#fff}
+ /* Bright annotation glyphs retain their dark outlines; button selection still
+    uses the existing aria-pressed/expanded background and border. */
+ #teacherReaderPage button[data-study-icon="sticky-note"]{--reader-annotation-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20stroke%3D%22%236b520b%22%20stroke-width%3D%221.6%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20fill%3D%22%23ffe43b%22%20d%3D%22M5%203.5h14A2.5%202.5%200%200%201%2021.5%206v10a2.5%202.5%200%200%201-2.5%202.5h-9l-5%203v-3A2.5%202.5%200%200%201%202.5%2016V6A2.5%202.5%200%200%201%205%203.5Z%22%2F%3E%3Cpath%20fill%3D%22none%22%20d%3D%22M6.5%208h11M6.5%2012h11M6.5%2015.5h7%22%2F%3E%3C%2Fsvg%3E")}
+ #teacherReaderPage button[data-study-icon="bookmark"]{--reader-annotation-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20stroke%3D%22%236b520b%22%20stroke-width%3D%221.6%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20fill%3D%22%23ffe43b%22%20d%3D%22M6%203h12v18l-6-4-6%204z%22%2F%3E%3C%2Fsvg%3E")}
+ #teacherReaderPage button[data-study-icon="notes-highlights"]{--reader-annotation-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20stroke%3D%22%236b520b%22%20stroke-width%3D%221.6%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Crect%20fill%3D%22%23ffe43b%22%20x%3D%222.5%22%20y%3D%223.5%22%20width%3D%2215.5%22%20height%3D%224%22%20rx%3D%221%22%2F%3E%3Cpath%20fill%3D%22none%22%20d%3D%22M3%2010h10M3%2014h6M3%2018h6%22%2F%3E%3Cpath%20fill%3D%22%23ffe43b%22%20d%3D%22M13%2011h8v7h-3l-3%203v-3h-2z%22%2F%3E%3Cpath%20fill%3D%22none%22%20d%3D%22M15.5%2014.5h3%22%2F%3E%3C%2Fsvg%3E")}
+ #teacherReaderPage button:is([data-study-icon="sticky-note"],[data-study-icon="bookmark"],[data-study-icon="notes-highlights"]):not(:disabled)::before{background:var(--reader-annotation-icon) center/contain no-repeat;mask:none;-webkit-mask:none}
+ #teacherReaderPage button[data-study-icon="sticky-note"]:disabled::before{filter:grayscale(1);opacity:.65}
+ #teacherReaderPage :is(.reader-hero,.reader-workspace) :is(button,summary):focus-visible{outline:2px solid var(--reader-ink-document);outline-offset:2px}
+}
+</style>
+
+<style id="reader-shadow-compact-controls">
+@media screen{
+ #teacherReaderPage .reader-shadow-compact{min-width:0;padding:6px;gap:4px}
+ #teacherReaderPage .reader-shadow-compact .learning-feedback:empty,
+ #teacherReaderPage .reader-shadow-compact .message:empty{display:none}
+ #teacherReaderPage .reader-shadow-dock{position:relative;overflow:visible;padding:4px;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:4px}
+ #teacherReaderPage .reader-shadow-dock.study-single-row{grid-template-columns:minmax(0,1fr)}
+ #teacherReaderPage .reader-shadow-dock>.reader-dock-row{display:flex;grid-column:1/-1;flex-wrap:wrap;align-items:center;gap:4px;min-width:0}
+ #teacherReaderPage .reader-shadow-dock .shadow-segment-compact:not([hidden]){flex:none;gap:3px;flex-wrap:nowrap;margin:0}
+ #teacherReaderPage .reader-shadow-dock .shadow-segment-compact button{min-width:44px;width:44px;min-height:44px;padding:4px;font-size:20px}
+ #teacherReaderPage .reader-shadow-dock .shadow-segment-compact .tiny{min-width:42px;text-align:center;white-space:nowrap}
+ #teacherReaderPage .reader-shadow-dock .learning-actions{display:flex;flex:1 1 auto;flex-wrap:wrap;align-items:center;gap:4px;min-width:0;margin:0}
+ #teacherReaderPage .reader-shadow-dock.study-single-row .learning-actions :is(button.speech-control-text,button.practice-record):not([hidden]){width:auto;inline-size:auto;min-inline-size:44px;flex:0 0 auto;padding:4px 8px!important}
+ #teacherReaderPage .reader-shadow-dock .speech-control-label{display:inline!important}
+ #teacherReaderPage .reader-shadow-dock :is(.reader-dock-settings,.reader-dock-settings[open]){flex:0 0 auto;order:0;padding:0;margin:0;border:0;background:transparent;max-height:none;overflow:visible;align-self:center}
+ #teacherReaderPage .reader-shadow-dock .reader-dock-settings>summary{min-height:44px;width:44px;border:1px solid var(--studio-ui-control-border);border-radius:8px;background:#fff}
+ #teacherReaderPage .reader-shadow-dock .reader-settings-panel{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:6px;width:min(340px,var(--study-panel-max-width,calc(100vw - 16px)));max-width:var(--study-panel-max-width,calc(100vw - 16px));max-height:min(48dvh,300px)}
+ #teacherReaderPage .reader-shadow-dock .reader-settings-panel>label:has(select[aria-label="영어 음성"]),#teacherReaderPage .reader-shadow-dock .reader-settings-panel>label.check,#teacherReaderPage .reader-shadow-dock .reader-settings-panel>.reader-shadow-mode-hint{grid-column:1/-1}
+ #teacherReaderPage .reader-shadow-dock .reader-settings-panel label:not(.speech-word-mode){min-width:0;margin:0;font-size:13px;gap:3px}
+ #teacherReaderPage .reader-shadow-dock .reader-settings-panel label.check{display:flex;align-items:center;gap:5px}
+ #teacherReaderPage .reader-shadow-dock .reader-settings-panel select{width:100%;min-width:0;max-width:100%;height:36px;margin:0}
+ #teacherReaderPage .reader-shadow-dock .reader-shadow-mode-hint{margin:0;font-size:12px;color:var(--studio-ui-muted)}
+ #teacherReaderPage .reader-shadow-dock>.diary-seek{grid-column:1/-1;flex-wrap:nowrap;min-width:0;margin:0;gap:6px}
+ #teacherReaderPage .reader-shadow-dock>.diary-seek>span{position:static;inline-size:auto;block-size:auto;clip-path:none;overflow:visible;white-space:nowrap;font-size:12px}
+ #teacherReaderPage .reader-shadow-dock .reader-shadow-recording-results:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:5px;grid-column:1/-1}
+ #teacherReaderPage .reader-shadow-dock .reader-shadow-recording-results audio{width:100%;max-width:100%;min-width:0;height:36px;margin:0}
+ #teacherReaderPage .reader-shadow-dock .reader-shadow-recording-notice{grid-column:1/-1;margin:0;font-size:12px}
+ #teacherReaderPage .reader-shadow-dock .reader-shadow-recording-results button{min-height:44px;width:auto;margin:0}
+ #teacherReaderPage .reader-shadow-dock button.practice-record:not(:disabled)[data-recording=false]{color:#a32620}
+ #teacherReaderPage .reader-shadow-dock button.practice-record:not(:disabled)[data-recording=false]::before{content:"";display:inline-block;width:16px;height:16px;min-width:16px;min-height:16px;background:currentColor;border:0;border-radius:0;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Crect x='9' y='2' width='6' height='13' rx='3'/%3E%3Cpath d='M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8'/%3E%3C/svg%3E") center/contain no-repeat}
+ #teacherReaderPage .reader-shadow-dock button.speech-control-icon[data-speech-action=play]:not(:disabled,[data-playback-state=playing],[data-playback-state=loading]){color:var(--reader-ink-play,#4f8e00)}
+ @media(max-width:420px){#teacherReaderPage .reader-shadow-dock .learning-actions{flex:1 1 100%;order:2}#teacherReaderPage .reader-shadow-dock .reader-dock-settings{margin-left:auto}#teacherReaderPage .reader-shadow-dock .reader-shadow-recording-results:not([hidden]){grid-template-columns:minmax(0,1fr)}}
 }
 </style>
 

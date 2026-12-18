@@ -1264,8 +1264,14 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             dock.locator('summary[data-study-icon="volume"]').click()
                             expect(dock.locator('input[aria-label="속도"]')).to_be_hidden()
                             expect(dock.locator('input[aria-label="볼륨"]')).to_be_visible()
-                            self.assertTrue(dock.evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
+                            # The dropdown intentionally may overhang the dock to stay
+                            # aligned to its trigger. It must never overflow the viewport
+                            # or enlarge the toolbar even with a nested setting open.
+                            page.wait_for_function("""()=>{const p=document.querySelector('.reader-settings-panel').getBoundingClientRect(),t=document.querySelector('.reader-dock-settings>summary').getBoundingClientRect();return p.left>=7&&p.right<=document.documentElement.clientWidth-7&&Math.abs(p.top-t.bottom-3)<=3}""")
+                            self.assertTrue(page.evaluate('document.documentElement.scrollWidth<=document.documentElement.clientWidth+2'))
+                            self.assertAlmostEqual(dock.bounding_box()['height'],closed_height,delta=2)
                             dock.locator('.reader-dock-settings > summary').click()
+                            self.assertTrue(dock.evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
                             # Real Reader closes its nested fields on parent close.
                             dock.locator('.reader-setting-field[open]').evaluate_all('nodes=>nodes.forEach(n=>n.open=false)')
                         page.evaluate('''()=>{const dock=document.querySelector('.document-reader-dock');const bar=document.querySelector('.reader-paper-tools');bar.append(document.createElement('button'));dock.append(bar);dock.classList.add('reader-landscape-toolbar')}''')

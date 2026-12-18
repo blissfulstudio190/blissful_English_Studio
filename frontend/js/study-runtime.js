@@ -59,9 +59,11 @@ function wrapStudyEditingToolbar(bar){
  details.append(make('summary','','편집 도구'));bar.before(details);details.append(bar);
  return studyEditingDisclosure(details);
 }
+// Stable Reader control identity; other shared playback surfaces keep their existing labels.
+const studyVoiceFieldSelector='select#readerVoice,select[aria-label="영어 음성"],select[aria-label="음성"]';
 // Keep the actual controls, their values, event listeners and original DOM positions.
 function studyAudioFields(row){
- const selector='[aria-label="음성"],[aria-label="영어 음성"],[aria-label="속도"],[aria-label="재생 속도"],[aria-label="볼륨"],[aria-label="음량"]';
+ const selector=studyVoiceFieldSelector+', [aria-label="속도"],[aria-label="재생 속도"],[aria-label="볼륨"],[aria-label="음량"]';
  return [...row.children].filter(el=>el.matches('label')&&el.querySelector(selector)).map(el=>{
   const anchor=document.createComment('study audio field');
   el.before(anchor);
@@ -92,7 +94,7 @@ function syncCompactStudyDock(dock){
   compactStudyFields.set(dock,state);
  }
  const mode=studyLayoutMode(dock);
- const reader=dock.matches('.document-reader-dock,.study-read-dock');
+ const reader=dock.matches('.document-reader-dock,.study-read-dock,.reader-shadow-dock');
  const compact=reader||mode!=='normal',single=reader||mode==='focus'||shallowStudyMedia.matches;
  const fields=studySettingsHost(settings);
  dock.classList.toggle('study-compact-dock',compact);
@@ -169,7 +171,7 @@ function makeStudyMini(source){
  }
  const speed=[...source.querySelectorAll('select,input[type=range]')].find(el=>/속도|speed/i.test((el.getAttribute('aria-label')||'')+' '+(el.closest('label')?.textContent||'')+' '+el.id));
  if(speed){const label=make('label','','속도');settings.append(label);proxy(speed,label)}
- const voice=source.querySelector('select[aria-label="영어 음성"],select[aria-label="음성"]');if(voice){const label=make('label','','음성');settings.append(label);proxy(voice,label)}
+ const voice=source.querySelector(studyVoiceFieldSelector);if(voice){const label=make('label','','음성');settings.append(label);proxy(voice,label)}
  for(const skip of source.querySelectorAll('.diary-seek button'))proxy(skip,actions);
  const returnPosition=source.querySelector('.reader-return-position');if(returnPosition)proxy(returnPosition,settings);
  const followPosition=source.querySelector('.reader-follow-position')||(source.classList.contains('document-reader-dock')?source.closest('#teacherReaderPage')?.querySelector('.reader-follow-position'):null);
@@ -249,32 +251,35 @@ function refreshStudyDock(){
 function queueStudyDockRefresh(){if(!studyDockQueued){studyDockQueued=true;requestAnimationFrame(refreshStudyDock)}}
 // Keep popover tools beside the disclosure which opened them, clamped to
 // the actual containing toolbar instead of the opposite end of the page.
-function anchorStudyDisclosure(details,panel){
+function anchorStudyDisclosure(details,panel,{viewport=false}={}){
  let queued=false;
  function place(){
   queued=false;
   if(!details.open||!details.isConnected||!panel.offsetParent)return;
   const trigger=details.querySelector(':scope > summary').getBoundingClientRect();
   const host=panel.offsetParent,box=host.getBoundingClientRect();
-  // Measure at the full host width before clamping. A newly expanded range
-  // field can widen the panel; never leave it beyond the toolbar's right edge.
-  panel.style.setProperty('--study-panel-left','0px');
+  const originX=box.left+host.clientLeft,originY=box.top+host.clientTop;
+  const gutter=8,viewportWidth=document.documentElement.clientWidth;
+  // Reader playback settings may overhang the dock, but never the viewport.
+  // Document tools retain their existing toolbar-contained positioning.
+  if(viewport)panel.style.setProperty('--study-panel-max-width',Math.max(0,viewportWidth-2*gutter)+'px');
+  else panel.style.setProperty('--study-panel-left','0px');
   const width=panel.getBoundingClientRect().width;
-  const left=Math.max(0,Math.min(trigger.left-box.left-host.clientLeft,host.clientWidth-width));
-  const top=trigger.bottom-box.top-host.clientTop+3;
+  const left=viewport?Math.max(gutter,Math.min(trigger.left,viewportWidth-gutter-width))-originX:Math.max(0,Math.min(trigger.left-originX,host.clientWidth-width));
+  const top=trigger.bottom-originY+3;
   panel.style.setProperty('--study-panel-left',left+'px');
   panel.style.setProperty('--study-panel-top',top+'px');
  }
  function schedule(){if(details.open&&!queued){queued=true;requestAnimationFrame(place)}}
  details.addEventListener('toggle',place,true);
- if(typeof ResizeObserver==='function'){const observer=new ResizeObserver(schedule);observer.observe(panel);}
+ if(typeof ResizeObserver==='function'){const observer=new ResizeObserver(schedule);observer.observe(panel);observer.observe(details.querySelector(':scope > summary'));}
  window.addEventListener('resize',schedule,{passive:true});
 }
 function studyDockSettings(dock,host=dock.querySelector('.reader-dock-row,.reader-toolbar')||dock){
  let settings=dock.querySelector('.reader-dock-settings');
  if(!settings){
   settings=make('details','reader-dock-settings');settings.append(studyIcon(make('summary','','재생 설정'),'chevron-down','재생 설정'));
-  if(dock.classList.contains('document-reader-dock')){const panel=make('div','reader-settings-panel');settings.append(panel);anchorStudyDisclosure(settings,panel)}
+  if(dock.matches('.document-reader-dock,.reader-shadow-dock')){const panel=make('div','reader-settings-panel'+(dock.classList.contains('reader-shadow-dock')?' reader-shadow-settings-panel':''));settings.append(panel);anchorStudyDisclosure(settings,panel,{viewport:true})}
   host.append(settings);
  }
  return settings;
