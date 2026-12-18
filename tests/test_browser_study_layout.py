@@ -45,7 +45,10 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 self.assertEqual(page.locator('#headerCommunity .header-community-menu').evaluate('e=>getComputedStyle(e).backgroundColor'),'rgba(255, 255, 255, 0.94)')
                 self.assertNotEqual(page.locator('#homeNav .studio-banner-art').evaluate('e=>getComputedStyle(e).display'),'none')
                 self.assertEqual(page.locator('#homeNav .studio-compact-wordmark').evaluate('e=>getComputedStyle(e).display'),'none')
-                self.assertAlmostEqual(page.locator('#account').bounding_box()['width'],1440,delta=2)
+                self.assertAlmostEqual(page.locator('#account').bounding_box()['width'],1280,delta=2)
+                home_width=page.locator('#account .home-calendar').bounding_box()['width']
+                welcome_width=page.locator('#account #guestAccessCard').bounding_box()['width']
+                self.assertAlmostEqual(home_width/(home_width+welcome_width),.72,delta=.02)
                 page.evaluate("""() => {
                     document.body.dataset.studioSessionRole='student';
                     document.body.className='studio-member-nav';
@@ -78,7 +81,10 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 show('student')
                 box=page.locator('#student').bounding_box()
                 page_width=page.locator('main.wrap').evaluate('e=>e.clientWidth-parseFloat(getComputedStyle(e).paddingLeft)-parseFloat(getComputedStyle(e).paddingRight)')
-                self.assertAlmostEqual(box['width'],page_width,delta=2)
+                self.assertAlmostEqual(box['width'],min(1280,page_width),delta=2)
+                picker=page.locator('#student .booking-picker').bounding_box()['width']
+                summary=page.locator('#student .booking-summary').bounding_box()['width']
+                self.assertAlmostEqual(picker/(picker+summary),.60,delta=.02)
                 self.assertGreater(box['width'],790)
                 self.assertAlmostEqual(banner.bounding_box()['x'],box['x'],delta=2)
                 self.assertEqual(page.locator('#homeNav .studio-banner-art').evaluate('e=>getComputedStyle(e).display'),'none')
@@ -104,23 +110,29 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.evaluate("selectProfilePane('history',false)")
                 self.assertEqual(page.locator('#profile .profile-menu').evaluate('e=>getComputedStyle(e).display'),'grid')
                 self.assertEqual(page.locator('#profile .profile-menu').evaluate('e=>getComputedStyle(e).gridTemplateColumns.split(" ").length'),3)
+                menu_buttons=page.locator('#profile .profile-menu > button:visible')
+                expect(menu_buttons).to_have_count(6)
+                menu_rows=menu_buttons.evaluate_all("es=>es.map(e=>Math.round(e.getBoundingClientRect().top))")
+                self.assertEqual(len(set(menu_rows)),2)
+                self.assertEqual([menu_rows.count(y) for y in sorted(set(menu_rows))],[3,3])
                 # Real profile pass rendering: matching color palette and equal ticket geometry.
                 learning = (ROOT / 'frontend/js/learning-tools.js').read_text()
                 painter = learning[learning.index('const progressExpiryLabel='):learning.index('function paginateLessonNotes(')]
                 page.add_script_tag(content="""
-                    let visualPassOwner=null,visualPassPage=1;
                     const passOrders=[{duration:100,status:'paid',amount:1,quantity:4,remaining:1.5,created:3,expires_at:1},
                       {duration:50,status:'paid',amount:1,quantity:4,remaining:4,created:2,expires_at:1},
-                      {duration:25,status:'paid',amount:1,quantity:4,remaining:2,created:1,expires_at:1}];
+                      {duration:25,status:'paid',amount:1,quantity:4,remaining:2,created:1,expires_at:1},
+                      {duration:25,status:'paid',amount:1,quantity:4,remaining:0,created:0,expires_at:1}];
                     function make(tag,cls='',txt=''){const el=document.createElement(tag);el.className=cls;el.textContent=txt;return el}
                     function balance(n){return passOrders.find(r=>r.duration===n).remaining}
                     function activePass(){return true}
                     function expiryMillis(){return Date.now()+86400000}
-                    function lessonPager(el,page,total,change){if(total>1){const b=make('button','','Next');b.onclick=()=>change(page===1?2:1);el.append(b)}}
                 """ + painter)
                 page.evaluate("renderProgressPasses()")
                 pass_blocks=page.locator('#progressPasses .pass-block')
-                self.assertEqual(pass_blocks.count(),8)
+                self.assertEqual(pass_blocks.count(),12)
+                expect(page.locator('#progressPasses .journey-bundle')).to_have_count(3)
+                expect(page.locator('#progressPasses .journey-pager')).to_have_count(0)
                 self.assertTrue(page.locator('#progressPasses').evaluate("""e=>{
                     const card=e.closest('.profile-pass-summary'),cs=getComputedStyle(card);
                     const width=card.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight);
@@ -134,7 +146,6 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 self.assertEqual(page.locator('.pass-block--100:not(.partial):not(.unavailable)').evaluate("e=>getComputedStyle(e).backgroundColor"),'rgb(220, 234, 250)')
                 self.assertIn('rgb(220, 234, 250)',page.locator('.pass-block--100.partial').evaluate("e=>getComputedStyle(e).backgroundImage"))
                 self.assertEqual(page.locator('.pass-block--50').first.evaluate("e=>getComputedStyle(e).backgroundColor"),'rgb(220, 239, 232)')
-                page.locator('#progressPasses .journey-pager button').click()
                 self.assertEqual(page.locator('.pass-block--25:not(.unavailable)').first.evaluate("e=>getComputedStyle(e).backgroundColor"),'rgb(255, 245, 223)')
                 self.assertEqual(page.locator('.pass-block--25.unavailable').count(),2)
                 show('myLessons')

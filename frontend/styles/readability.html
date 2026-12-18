@@ -792,7 +792,7 @@
 #passHistoryCard .journey-pass-cell{display:flex;flex-direction:column;justify-content:center;align-items:center;min-width:0;border:1px solid var(--pass-border);border-radius:8px;background:var(--pass-fill);color:var(--pass-ink);padding:6px;text-align:center}
 #passHistoryCard .journey-pass-cell b{font-size:18px;color:inherit}
 #passHistoryCard .journey-pass-cell span{font-size:12px;color:inherit}
-#passHistoryCard .journey-bundles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#passHistoryCard .journey-bundles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:8px}
 #passHistoryCard .journey-bundle{min-width:0;border:1px solid var(--studio-surface-border);border-radius:8px;padding:10px}
 #passHistoryCard .journey-bundle-head{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;font-size:14px;gap:4px 8px;margin:0}
 #passHistoryCard .journey-bundle>p.tiny{margin:4px 0 0;line-height:1.35}
@@ -1909,7 +1909,8 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
 <style id="studio-compact-learning-summary">
 @media screen{
  /* Student destinations remain visible: three learning columns on desktop, two on mobile. */
- main.wrap :is(#myLessons:not(:has(#speakingSimulationPanel.speaking-exam-active:not(.hidden))),#profile) :is(#myLessonTabs,.profile-menu):not(.hidden):not([hidden]){
+ main.wrap #myLessons:not(:has(#speakingSimulationPanel.speaking-exam-active:not(.hidden))) #myLessonTabs:not(.hidden):not([hidden]),
+ main.wrap #profile .profile-menu:not(.hidden):not([hidden]){
   display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;grid-auto-flow:row!important;gap:6px!important;padding:0!important;margin:0 0 6px!important;min-width:0;overflow:visible!important;align-items:stretch
  }
  main.wrap :is(#myLessons,#profile) :is(#myLessonTabs,.profile-menu):not(.hidden,[hidden])>button:not(.hidden):not([hidden]){

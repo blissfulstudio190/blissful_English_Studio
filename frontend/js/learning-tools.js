@@ -1144,15 +1144,15 @@ $('#mobileTrialShortcut').onclick=()=>$('#guestTrialOpen').click();$('#homePrice
 function downloadLessonCalendar(r){const stamp=(d,t)=>d.replace(/-/g,'')+'T'+t.replace(/:/g,'')+'00';const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Blissful English Studio//Lesson//EN','CALSCALE:GREGORIAN','BEGIN:VEVENT','UID:'+r.id+'@blissful-studio','DTSTAMP:'+new Date().toISOString().replace(/[-:]/g,'').replace(/\.\d{3}Z$/,'Z'),'DTSTART:'+new Date(r.date+'T'+r.start+':00+09:00').toISOString().replace(/[-:]/g,'').replace(/\.\d{3}Z$/,'Z'),'DTEND:'+new Date(r.date+'T'+r.end+':00+09:00').toISOString().replace(/[-:]/g,'').replace(/\.\d{3}Z$/,'Z'),'SUMMARY:Blissful English Studio - English lesson','LOCATION:'+(r.lesson_mode==='online'&&validMeetUrl(r.meeting_url)?r.meeting_url:lessonModeLabel(r)),'END:VEVENT','END:VCALENDAR'];const u=URL.createObjectURL(new Blob([lines.join('\r\n')+'\r\n'],{type:'text/calendar;charset=utf-8'}));const a=document.createElement('a');a.href=u;a.download='blissful-lesson-'+r.date+'.ics';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1000)}
 function openGoogleLessonCalendar(r){const iso=t=>new Date(r.date+'T'+t+':00+09:00').toISOString().replace(/[-:]/g,'').replace(/\.\d{3}Z$/,'Z');const p=new URLSearchParams({action:'TEMPLATE',text:'Blissful English Studio · English lesson',dates:iso(r.start)+'/'+iso(r.end),ctz:'Asia/Seoul',location:r.lesson_mode==='online'&&validMeetUrl(r.meeting_url)?r.meeting_url:lessonModeLabel(r)});window.open('https://calendar.google.com/calendar/render?'+p.toString(),'_blank','noopener,noreferrer')}
 let journeyNextPage=1,journeyOwner=null,journeyFuture=[],bookingPage=1,bookingOwner=null;
-let visualPassPage=1,visualPassOwner=null,notesPage=1,notesOwner=null;
+let notesPage=1,notesOwner=null;
 const progressExpiryLabel=r=>{if(r.expires_at==null||!Number.isFinite(expiryMillis(r)))return '유효기간 정보 없음';const f=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});const d=Object.fromEntries(f.formatToParts(new Date(expiryMillis(r))).map(x=>[x.type,x.value]));return `유효기간: ${d.year}년 ${d.month}월 ${d.day}일 ${d.hour}:${d.minute}`};
 function renderProgressPasses(){
  const e=$('#progressPasses');if(!e)return;e.replaceChildren();
- if(visualPassOwner!==student?.id){visualPassOwner=student?.id;visualPassPage=1}
  const durations=student?[25,50,100].filter(n=>passOrders.some(r=>Number(r.duration)===n&&['paid','demo'].includes(r.status)&&Number(r.amount)>0)||balance(n)>0):[];
  if(!durations.length){e.append(make('p','tiny','보유 수강권이 없습니다.'));return}
  const fmtCount=n=>Number(n).toLocaleString('en-US',{maximumFractionDigits:2});
- const orders=passOrders.filter(r=>durations.includes(Number(r.duration))&&['paid','demo'].includes(r.status)&&(Number(r.amount)>0||activePass(r)&&Number(r.remaining)>0)&&Number(r.quantity)>0).sort((a,b)=>Number(activePass(b)&&Number(b.remaining)>0)-Number(activePass(a)&&Number(a.remaining)>0)||Number(b.created)-Number(a.created));
+ // This summary lists usable bundles only; completed or expired purchases remain in charge history.
+ const orders=passOrders.filter(r=>durations.includes(Number(r.duration))&&activePass(r)&&Number(r.remaining)>0&&Number(r.quantity)>0).sort((a,b)=>Number(a.duration)-Number(b.duration)||expiryMillis(a)-expiryMillis(b)||Number(a.created)-Number(b.created));
  const remainingOf=r=>activePass(r)?Math.min(Number(r.quantity),Math.max(0,Number(r.remaining))):0;
  // Show totals only when the bundles alone would not express the complete balance.
  const sameBalance=orders.length===1&&durations.length===1&&Number(orders[0].duration)===durations[0]&&Math.abs(Number(balance(durations[0]))-remainingOf(orders[0]))<1e-8;
@@ -1161,10 +1161,9 @@ function renderProgressPasses(){
   for(const n of durations){const cell=make('div','journey-pass-cell');cell.dataset.duration=String(n);cell.append(make('b','',fmtCount(balance(n))+'회'),make('span','',n+'분 수강권'));totals.append(cell)}
   e.append(totals);
  }
- if(!orders.length)return;
- const total=Math.max(1,Math.ceil(orders.length/2));visualPassPage=Math.max(1,Math.min(visualPassPage,total));
+ if(!orders.length){e.append(make('p','tiny','사용 가능한 수강권이 없습니다.'));return}
  const grid=make('div','journey-bundles');
- for(const r of orders.slice((visualPassPage-1)*2,visualPassPage*2)){
+ for(const r of orders){
   const n=Number(r.duration),qty=Number(r.quantity),remaining=remainingOf(r),expired=expiryMillis(r)<Date.now(),card=make('div','journey-bundle'),head=make('div','journey-bundle-head'),blocks=make('div','pass-blocks');
   head.append(make('b','',n+'분 수강권'),make('span','tiny','잔여 '+fmtCount(remaining)+' / '+fmtCount(qty)+'회'));
   blocks.setAttribute('role','list');blocks.setAttribute('aria-label',n+'분 수강권');
@@ -1176,7 +1175,7 @@ function renderProgressPasses(){
   }
   card.append(head,blocks,make('p','tiny',expired?'유효기간 만료':progressExpiryLabel(r)));grid.append(card);
  }
- const visual=make('div','journey-visual-area');visual.append(grid);const nav=make('div','journey-pager');visual.append(nav);lessonPager(nav,visualPassPage,total,p=>{visualPassPage=p;renderProgressPasses()});e.append(visual);
+ const visual=make('div','journey-visual-area');visual.append(grid);e.append(visual);
 }
 function paginateLessonNotes(){
  const el=$('#studentRecords'),nav=$('#lessonNotesPager'),select=$('#lessonNotesYear'),rows=Array.from(el.children).filter(r=>r.classList.contains('admin-row'));
