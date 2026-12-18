@@ -21,12 +21,12 @@ from studio_request_context import auth, body, error, review_request
 from studio_web import app
 
 
-def pronunciation_recording():
+def pronunciation_recording(x=None):
     try:
-        x=body()
+        if x is None: x=body()
         if x.get('consent') is not True: return None, error('음성 전송에 동의해 주세요.',403)
         mode=x.get('mode','scripted')
-        if mode not in ('scripted','speaking'): return None, error('발음 평가 유형을 확인해 주세요.')
+        if mode not in ('scripted','speaking','speaking-read-aloud'): return None, error('발음 평가 유형을 확인해 주세요.')
         reference=None if mode=='speaking' else studio_text(x,'reference',500)
         if reference is not None and (not re.search(r'[A-Za-z]',reference) or re.search(r'[가-힣]',reference)): return None, error('영어 문장만 평가할 수 있습니다.')
         encoded=x.get('audio','')
@@ -66,14 +66,14 @@ def reserve_assessment(c, owner, reference, audio):
     return (digest, token), None
 
 
-def request_assessment(reference, audio):
-    params={'ReferenceText':reference,'GradingSystem':'HundredMark','Granularity':'Phoneme','PhonemeAlphabet':'IPA','Dimension':'Comprehensive','EnableMiscue':True,'EnableProsodyAssessment':False}
+def request_assessment(reference, audio, *, partial=False):
+    params={'ReferenceText':reference,'GradingSystem':'HundredMark','Granularity':'Phoneme','PhonemeAlphabet':'IPA','Dimension':'Comprehensive','EnableMiscue':not partial,'EnableProsodyAssessment':False}
     req=Request('https://'+speech_service.SPEECH_REGION+'.stt.speech.microsoft.com/speech/recognition/conversation/cognitiveservices/v1?language=en-US&format=detailed',data=audio,headers={'Ocp-Apim-Subscription-Key':speech_service.SPEECH_KEY,'Content-Type':'audio/wav; codecs=audio/pcm; samplerate=16000','Pronunciation-Assessment':base64.b64encode(json.dumps(params).encode()).decode(),'Accept':'application/json'},method='POST')
     try:
         with urlopen(req,timeout=25) as response: result=json.loads(response.read(2000000))
         best=result.get('NBest',[])
         if result.get('RecognitionStatus')!='Success' or not best: return error('음성을 인식하지 못했습니다. 다시 녹음해 주세요.',422)
-        feedback = assessment_feedback(best[0])
+        feedback = assessment_feedback(best[0], partial=partial)
         if feedback is None:
             return error('발음 점수를 받지 못했습니다.',502)
         return jsonify(feedback)
@@ -122,15 +122,18 @@ def register_routes(app):
             owner='teacher' if teacher else a['id']
             if request.method=='GET': return jsonify(enabled=bool(speech_service.SPEECH_READY and speech_service.pronunciation_allowed()),processing_location=speech_service.speech_processing_location())
             if not speech_service.SPEECH_READY or not speech_service.pronunciation_allowed(): return error('발음 평가 서비스 준비 중입니다.',503)
-            recording, failure = pronunciation_recording()
+            payload=body()
+            recording, failure = pronunciation_recording(payload)
             if failure:
                 return failure
-            if recording[0] is None and (teacher or not a or a['guest_trial']): return error('Member sign-in required.',403)
+            if payload.get('mode') in ('speaking','speaking-read-aloud') and (teacher or not a or a['guest_trial']): return error('Member sign-in required.',403)
             claim, failure = reserve_assessment(c, owner, *recording)
             if failure:
                 return failure
         try:
-            return request_unscripted_assessment(recording[1]) if recording[0] is None else request_assessment(*recording)
+            if recording[0] is None: return request_unscripted_assessment(recording[1])
+            if payload.get('mode')=='speaking-read-aloud': return request_assessment(*recording, partial=True)
+            return request_assessment(*recording)
         finally:
             with context.db() as c:
                 c.execute('DELETE FROM assessment_requests WHERE digest=? AND token=?', claim)

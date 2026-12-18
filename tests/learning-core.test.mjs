@@ -604,7 +604,7 @@ test('static teacher editors mount once, only for an authenticated teacher', () 
 const examSource = readFileSync(new URL('../frontend/js/speaking-exam-data.js', import.meta.url), 'utf8');
 const speakingExam = vm.runInNewContext(examSource + '\n;StudioSpeakingExam');
 test('TOEIC Speaking original mock has all 11 tasks and the standard task timers', () => {
-  const questions = speakingExam.build('toss');
+  const questions = speakingExam.build('toss',undefined,undefined,()=>0);
   assert.equal(questions.length, 11);
   assert.deepEqual(Array.from(questions, q => [q.prep, q.answer]),
     [[45,45],[45,45],[45,30],[45,30],[3,15],[3,15],[3,30],[3,15],[3,15],[3,30],[45,60]]);
@@ -614,8 +614,50 @@ test('TOEIC Speaking original mock has all 11 tasks and the standard task timers
   assert.equal(questions.filter(q => q.information).length, 3);
   assert.ok(questions.every(q => q.prompt && q.hint));
 });
+test('TOSS cycles through twenty original picture assets, two distinct per session', () => {
+  let history=[], previous=[], all=new Set();
+  for(let run=0;run<10;run++){
+    const result=speakingExam.buildToss(history,()=>0);
+    const pair=Array.from(result.questions.filter(q=>q.picture),q=>q.picture);
+    assert.equal(new Set(pair).size,2);
+    for(const key of pair){
+      assert.ok(!all.has(key));all.add(key);
+      const visual=speakingExam.pictureDetails({picture:key});
+      assert.ok(visual.context&&visual.example);
+      assert.ok(visual.example.split(/\s+/).length<=65);
+      const bytes=readFileSync(new URL('..'+visual.src,import.meta.url));
+      assert.equal(bytes.subarray(8,12).toString(),'WEBP');
+      assert.ok(bytes.length<300000);
+    }
+    history=result.history;previous=pair;
+  }
+  assert.equal(all.size,20);
+  const next=speakingExam.buildToss(history,()=>0);
+  for(const q of next.questions.filter(q=>q.picture))assert.ok(!previous.includes(q.picture));
+  assert.equal(next.history.length,2);
+  assert.equal(speakingExam.buildToss(['unknown','office','office'],()=>0).history.length,3);
+  assert.equal(speakingExam.buildToss(null,()=>0).history.length,2);
+});
+test('pronunciation payload separates original read-aloud text and free responses',()=>{
+  const questions=speakingExam.build('toss',undefined,undefined,()=>0);
+  const read=speakingExam.pronunciationRequest(questions[0],'audio');
+  assert.equal(read.mode,'speaking-read-aloud');
+  assert.equal(read.reference,questions[0].prompt);
+  assert.equal(read.consent,true);
+  const free=speakingExam.pronunciationRequest(questions[2],'audio');
+  assert.equal(free.mode,'speaking');
+  assert.ok(!Object.hasOwn(free,'reference'));
+});
+test('summary returns at most three actionable priorities, counting each question once',()=>{
+  const a={category:'grammar',note:'관사를 확인하세요.'},b={category:'detail',note:'예시를 추가하세요.'};
+  const result=speakingExam.summarizeFeedback([[a,a,b],[a,{category:'organization',note:'핵심부터 말하세요.'}],[{category:'task',note:'모든 요구에 답하세요.'}]]);
+  assert.equal(result.length,3);
+  assert.equal(result[0].category,'grammar');
+  assert.equal(result[0].count,2);
+  assert.equal(result[0].note,a.note);
+});
 test('TOSS picture questions use the matching original visual, observed context and 30-second example', () => {
-  const questions=speakingExam.build('toss');
+  const questions=speakingExam.build('toss',undefined,undefined,()=>0);
   const office=speakingExam.pictureDetails(questions[2]),cafe=speakingExam.pictureDetails(questions[3]);
   assert.equal(office.src,'/static/toss-picture-03.webp');
   assert.equal(cafe.src,'/static/toss-picture-04.webp');

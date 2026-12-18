@@ -246,10 +246,10 @@ class LaunchReadiness(unittest.TestCase):
         with patch.multiple('studio_speech_service',SPEECH_READY=True,SPEECH_REGION='test',pronunciation_allowed=lambda:True), \
                 patch.multiple('studio_pronunciation_routes',learning_intro_active=lambda day:False), \
                 patch('studio_pronunciation_routes.request_unscripted_assessment',side_effect=unscripted) as assess, \
-                patch('studio_pronunciation_routes.request_assessment') as scripted:
+                patch('studio_pronunciation_routes.request_assessment',side_effect=lambda *args,**kwargs:jsonify(metrics={'accuracy':86,'fluency':76,'completeness':None},words=[],tips=[])) as scripted:
             with s.db() as c:
                 c.execute('CREATE TABLE IF NOT EXISTS speech_daily(owner TEXT, day TEXT, uses INTEGER NOT NULL, PRIMARY KEY(owner,day))')
-                c.execute('INSERT INTO speech_daily VALUES(?,?,4)',('student_a',s.now().date().isoformat()))
+                c.execute('INSERT INTO speech_daily VALUES(?,?,3)',('student_a',s.now().date().isoformat()))
             try:
                 self.assertEqual(self.post(member,path,dict(payload,consent=False)).status_code,403)
                 self.assertEqual(self.post(member,path,dict(payload,mode='unknown')).status_code,400)
@@ -259,9 +259,13 @@ class LaunchReadiness(unittest.TestCase):
                 self.assertEqual(response.status_code,200)
                 self.assertEqual(response.get_json()['metrics']['accuracy'],87)
                 self.assertIsNone(response.get_json()['metrics']['completeness'])
+                self.assertEqual(self.post(member,path,dict(payload,mode='speaking-read-aloud')).status_code,400)
+                reading=dict(payload,mode='speaking-read-aloud',reference='Read this original passage.')
+                self.assertEqual(self.post(member,path,dict(reading,consent=False)).status_code,403)
+                self.assertEqual(self.post(member,path,reading).status_code,200)
+                scripted.assert_called_once_with(reading['reference'],wav.getvalue(),partial=True)
                 self.assertEqual(self.post(member,path,payload).status_code,429)
                 assess.assert_called_once()
-                scripted.assert_not_called()
                 with s.db() as c:
                     self.assertEqual(c.execute('SELECT count(*) FROM assessment_requests').fetchone()[0],0)
             finally:

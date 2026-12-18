@@ -26,6 +26,10 @@ class LearningCoreTests(unittest.TestCase):
         self.assertNotIn('원문', ' '.join(result['tips']))
         self.assertIsNone(assessment_feedback({'FluencyScore':80},unscripted=True))
         self.assertEqual(assessment_feedback(best)['metrics']['completeness'],20)
+        partial=assessment_feedback(best,partial=True)
+        self.assertIsNone(partial['metrics']['completeness'])
+        self.assertEqual([w['word'] for w in partial['words']],['think'])
+        self.assertNotIn('완성도', ' '.join(partial['tips']))
 
     def test_speech_config_validates_options_and_escapes_ssml(self):
         options=tts_options({'voice':'aria','age':'adult','tone':'natural'})

@@ -72,12 +72,12 @@ const StudioSpeakingExam = (() => {
   ['3:00 PM', 'Closing discussion', 'Room B']
  ];
  const q = (type,prompt,prep,answer,extra={})=>({type,prompt,prep,answer,...extra});
- function toss(){
+ function toss(pictureKeys){
   return [
    q('Read aloud','Good morning, everyone. The community library will reopen on Monday after a two-week renovation. Visitors can now use the new study rooms and enjoy a larger reading area. Please check our website for updated opening hours and information about upcoming events.',45,45,{listen:'Read the text aloud.',hint:'Pause at punctuation and keep a steady, clear pace.'}),
    q('Read aloud','Are you looking for a comfortable place to meet your colleagues? Our conference center offers spacious rooms, wireless internet, and a variety of refreshments. Contact our events team to discuss the best package for your next meeting or workshop.',45,45,{listen:'Read the text aloud.',hint:'Group related words and stress key information.'}),
-   q('Describe a picture','Describe what you see in this picture.',45,30,{picture:'office',hint:'Start with the setting, then describe the people, their actions and nearby objects.'}),
-   q('Describe a picture','Describe what you see in this picture.',45,30,{picture:'cafe',hint:'Use present continuous verbs and location expressions.'}),
+   q('Describe a picture','Describe what you see in this picture.',45,30,{picture:pictureKeys[0],hint:'Start with the setting, then describe the people, their actions and nearby objects.'}),
+   q('Describe a picture','Describe what you see in this picture.',45,30,{picture:pictureKeys[1],hint:'Use present continuous verbs and location expressions.'}),
    q('Respond to questions','How often do you visit a café, and when do you usually go?',3,15,{hint:'Answer both parts directly.'}),
    q('Respond to questions','What is the most important thing you look for when choosing a café?',3,15,{hint:'Give one clear preference and a reason.'}),
    q('Respond to questions','Would you prefer to meet a friend at a café or in a park? Explain your choice.',3,30,{hint:'State your choice, then give specific reasons or an example.'}),
@@ -115,7 +115,7 @@ const StudioSpeakingExam = (() => {
    opicItem('Opinion',advanced?'Many everyday services are becoming digital. Discuss the benefits and challenges this creates for different groups of people.':beginner?'What is one thing you like to do with your phone? Explain why.':'What is one everyday service that has become easier to use because of technology? Why?','Give a position supported by concrete examples.')
   ];
  }
- function build(exam,answers,level,random){if(exam==='toss')return toss();const plan=opicPlan(answers,level,random);return [...opicFirst(plan),...opicSecond(plan)];}
+ function build(exam,answers,level,random){if(exam==='toss')return buildToss([],random).questions;const plan=opicPlan(answers,level,random);return [...opicFirst(plan),...opicSecond(plan)];}
  // Keep each original photograph and its observed facts together. No extra
  // image-analysis request or assumptions about the people are needed.
  const pictures=Object.freeze({
@@ -128,9 +128,58 @@ const StudioSpeakingExam = (() => {
    src:'/static/toss-picture-04.webp',
    context:'A café with five adults. Behind the counter, a barista hands a cup and saucer to a standing customer with a backpack. In the foreground, a woman reads a book at the left table and a man uses a laptop at the right table. Near the window on the left, another man sits holding a cup. Cups, wooden tables, chairs, a pastry display and plants are visible.',
    example:'This picture was taken in a café. A barista is handing a cup to a customer at the counter. In the foreground, a woman is reading a book, and a man is using a laptop. Another customer is sitting by the window. There are pastries on display.'
-  })
+  }),
+  "supermarket":Object.freeze({src:"/static/toss-pictures/supermarket.webp",context:"A supermarket produce section. A woman examines a red apple, a man pushes a shopping cart, and a worker in a green apron arranges vegetables.",example:"This picture shows a supermarket. A woman is looking at an apple. Behind her, a man is pushing a shopping cart with groceries. On the right, a worker is arranging vegetables. There are many fruits and vegetables on display."}),
+  "library":Object.freeze({src:"/static/toss-pictures/library.webp",context:"A library with tall bookshelves. A woman reaches toward a shelf while holding a book. A man reads at a table beside a lamp and stacked books, and another woman carries books.",example:"This picture was taken in a library. On the left, a woman is reaching for a book. A man is reading at a wooden table. Another woman is carrying a stack of books. There are bookshelves and large windows in the background."}),
+  "train-station":Object.freeze({src:"/static/toss-pictures/train-station.webp",context:"A station platform next to a train. Two travelers face each other with wheeled suitcases. A man looks at his phone near a pillar, and another traveler walks past benches.",example:"This picture shows a train station. Two people are standing next to their suitcases near a train. A man is looking at his phone beside a pillar. A woman is walking along the platform, and there are seats behind her."}),
+  "park":Object.freeze({src:"/static/toss-pictures/park.webp",context:"A sunny park with grassy areas and trees. A woman reads on a bench, two people walk along a path, and a cyclist rides nearby.",example:"This picture was taken in a park. A woman is sitting on a bench and reading a book. Two people are walking along a path, and a cyclist is riding nearby. There are many trees and grassy areas around them."}),
+  "restaurant":Object.freeze({src:"/static/toss-pictures/restaurant.webp",context:"A restaurant with diners seated at wooden tables. A server holds a plate beside two diners, and another man pours water into a glass. Plates, glasses and flowers are on the tables.",example:"This picture shows a restaurant. A server is bringing a plate of food to two customers. In the background, a man is pouring water into a glass. There are glasses, plates and flowers on the tables, and other people are sitting nearby."}),
+  "hotel":Object.freeze({src:"/static/toss-pictures/hotel.webp",context:"A hotel lobby with a reception counter. A traveler with a wheeled suitcase speaks to a receptionist. A suited man stands nearby, and a woman sits on a sofa looking at a phone.",example:"This picture was taken in a hotel lobby. A man with a suitcase is talking to a receptionist at the counter. Another man is standing nearby in a suit. On the left, a woman is sitting on a sofa and looking at her phone."}),
+  "airport":Object.freeze({src:"/static/toss-pictures/airport.webp",context:"An airport terminal with large windows and luggage. A seated man looks at his phone, a woman beside him reads, and a standing traveler looks toward the windows.",example:"This picture shows an airport terminal. Two people are sitting together. The man is using his phone and the woman is reading. They have suitcases beside them. Another man is standing near the large windows, and a traveler is walking in the background."}),
+  "classroom":Object.freeze({src:"/static/toss-pictures/classroom.webp",context:"An adult classroom. A teacher stands in front of a whiteboard. One learner raises a hand, and other learners sit at tables with notebooks.",example:"This picture shows a classroom. A teacher is standing next to a whiteboard and holding a marker. One student is raising his hand, while other students are writing at their desks. A bookshelf and a plant are visible in the background."}),
+  "gym":Object.freeze({src:"/static/toss-pictures/gym.webp",context:"A gym with exercise machines, free weights and a blue mat. A woman holds dumbbells, another woman stretches on the mat, and a man walks on a treadmill.",example:"This picture was taken in a gym. On the left, a woman is holding dumbbells. Another woman is stretching on a blue mat. On the right, a man is exercising on a treadmill. There are several exercise machines and fitness balls in the room."}),
+  "bike-shop":Object.freeze({src:"/static/toss-pictures/bike-shop.webp",context:"A bicycle repair shop. A man works on a raised bicycle, a woman holds a helmet nearby, and another person stands with a bicycle. Tools and bicycles fill the background.",example:"This picture shows a bicycle shop. A man is working on a bicycle that is attached to a stand. A woman beside him is holding a helmet. Another person is standing near a bicycle in the background. Many tools are hanging on the wall."}),
+  "market":Object.freeze({src:"/static/toss-pictures/market.webp",context:"An outdoor produce market under tents. A vendor arranges carrots, a shopper holds a piece of produce beside a woven bag, and a man carries a green bag.",example:"This picture was taken at an outdoor market. A vendor is arranging vegetables. A woman is looking at some produce and carrying a basket. A man is walking beside her with a green bag. Many colorful vegetables and flowers are displayed on the stall."}),
+  "museum":Object.freeze({src:"/static/toss-pictures/museum.webp",context:"A museum gallery with framed paintings. Two visitors stand in front of a large landscape painting, a woman stands beside the wall, and another visitor reads a leaflet on a bench.",example:"This picture shows an art gallery. Two people are looking at a large painting on the wall. A woman is standing to their left, and another woman is sitting on a bench reading a leaflet. There are several other artworks in the background."}),
+  "kitchen":Object.freeze({src:"/static/toss-pictures/kitchen.webp",context:"A commercial kitchen. A cook mixes ingredients in a metal bowl, another cook cuts vegetables, and a third carries a tray behind them.",example:"This picture shows a kitchen. On the left, a cook is mixing ingredients in a bowl. Another cook is cutting vegetables on a counter. A third person is holding a tray in the background. There are many vegetables and cooking utensils on the work surface."}),
+  "bookstore":Object.freeze({src:"/static/toss-pictures/bookstore.webp",context:"A bookstore with wooden shelves. A woman reads a book beside a display table, a man reaches toward a shelf, and a woman behind the counter handles books.",example:"This picture was taken in a bookstore. A woman is reading a book beside a table covered with books. A man is browsing the shelves in the background. On the right, another woman is arranging books at the counter. The shop has large wooden bookshelves."}),
+  "flower-shop":Object.freeze({src:"/static/toss-pictures/flower-shop.webp",context:"A flower shop with colorful blooms and wrapping paper. A florist arranges a bouquet at a counter while a customer gestures toward it. Another worker holds sunflowers behind them.",example:"This picture shows a flower shop. A woman in an apron is arranging a bouquet on the counter. A customer is pointing toward the flowers. In the background, a man is holding some sunflowers. There are many flowers and rolls of wrapping paper around the shop."}),
+  "waiting-room":Object.freeze({src:"/static/toss-pictures/waiting-room.webp",context:"A waiting area with chairs and a reception desk. A seated man reads a magazine, a woman looks at her phone, and a standing man speaks with a receptionist.",example:"This picture shows a waiting room. A man is sitting on a chair and reading a magazine. A woman next to him is using her phone. In the background, another man is talking to a receptionist. There is a small table with a plant in front."}),
+  "warehouse":Object.freeze({src:"/static/toss-pictures/warehouse.webp",context:"A warehouse with shelves of cardboard boxes. Workers in bright safety vests pack boxes and use packing tape. A third worker pushes a cart carrying boxes.",example:"This picture was taken in a warehouse. Two workers are packing boxes at a table. One is handling packing material and the other is using tape. In the background, another worker is pushing a cart with boxes. Large shelves are filled with cardboard boxes."}),
+  "picnic":Object.freeze({src:"/static/toss-pictures/picnic.webp",context:"A picnic table under trees. A man handles a picnic basket, a woman pours a drink from a clear pitcher, and another woman sits holding food.",example:"This picture shows people having a picnic in a park. A man is putting a basket on the table, and a woman is pouring a drink from a pitcher. Another woman is sitting nearby with food in her hands. Trees and grass surround the picnic table."})
  });
- const pictureDetails=question=>pictures[question.picture]||null;
+ // Pure rotation: sample without replacement and avoid the preceding pair when a cycle resets.
+ function buildToss(history=[],random=Math.random){
+  const keys=Object.keys(pictures);
+  let seen=Array.isArray(history)?[...new Set(history.filter(key=>Object.hasOwn(pictures,key)))]:[];
+  const previous=seen.slice(-2),selected=[];let restarted=false;
+  while(selected.length<2){
+   let available=keys.filter(key=>!seen.includes(key)&&!selected.includes(key)&&(!restarted||!previous.includes(key)));
+   if(!available.length){seen=[];restarted=true;available=keys.filter(key=>!previous.includes(key)&&!selected.includes(key));}
+   const key=available[Math.min(available.length-1,Math.max(0,Math.floor(random()*available.length)))];
+   selected.push(key);seen.push(key);
+  }
+  return {questions:toss(selected),history:seen};
+ }
+ const pictureDetails=question=>Object.hasOwn(pictures,question.picture)?pictures[question.picture]:null;
+ const readAloud=question=>question.type==='Read aloud';
+ function pronunciationRequest(question,audio){
+  return {mode:readAloud(question)?'speaking-read-aloud':'speaking',audio,consent:true,...(readAloud(question)?{reference:question.prompt}:{})};
+ }
+ const categoryLabels=Object.freeze({task:'문제 요구사항',grammar:'문법',vocabulary:'어휘·표현',organization:'답변 구성',detail:'구체적인 근거',transcript_match:'지문 일치'});
+ function summarizeFeedback(groups){
+  const counts=new Map();
+  for(const points of groups){
+   const seen=new Set();
+   for(const point of points){
+    if(!Object.hasOwn(categoryLabels,point.category)||seen.has(point.category))continue;
+    seen.add(point.category);
+    const entry=counts.get(point.category)||{category:point.category,count:0,note:point.note};
+    entry.count++;counts.set(point.category,entry);
+   }
+  }
+  return [...counts.values()].sort((a,b)=>b.count-a.count||Object.keys(categoryLabels).indexOf(a.category)-Object.keys(categoryLabels).indexOf(b.category)).slice(0,3);
+ }
  function taskContext(question){
   if(pictureDetails(question))return pictureDetails(question).context;
   if(question.information)return information.map(row=>row.join(' | ')).join('\n');
@@ -138,5 +187,5 @@ const StudioSpeakingExam = (() => {
  }
  function clock(seconds){const s=Math.max(0,Math.ceil(seconds));return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');}
  const voiceProfiles=Object.freeze({opic:Object.freeze({voice:'jenny',tone:'opic-interview'}),toss:Object.freeze({voice:'male',tone:'toss-instructions'})});
- return Object.freeze({build,clock,information,survey,assessment,goals,goalOption,surveyTopics,opicPlan,opicFirst,opicSecond,pictureDetails,taskContext,voiceProfiles});
+ return Object.freeze({build,buildToss,readAloud,pronunciationRequest,categoryLabels,summarizeFeedback,clock,information,survey,assessment,goals,goalOption,surveyTopics,opicPlan,opicFirst,opicSecond,pictureDetails,taskContext,voiceProfiles});
 })();

@@ -11,6 +11,17 @@
  const ownsSession=()=>active()&&String(student.id)===owner;
  const current=token=>token===session&&ownsSession();
  const question=()=>questions[index];
+ // Only photo identifiers are retained, scoped to this account on this browser.
+ const photoHistory=new Map();
+ function tossQuestions(account){
+  const key='studio-speaking-picture-history:v1:'+account;
+  let history=photoHistory.get(account)||[];
+  try{const saved=localStorage.getItem(key);if(saved!==null)history=JSON.parse(saved);}catch{}
+  const selection=data.buildToss(history);
+  photoHistory.set(account,selection.history);
+  try{localStorage.setItem(key,JSON.stringify(selection.history));}catch{}
+  return selection.questions;
+ }
  const isPractice=()=>mode==='practice';
  function show(screen){
   for(const name of ['Setup','Survey','Assessment','Orientation','Adjustment','Question','PracticeReview','Review'])ui[name].hidden=name.toLowerCase()!==screen;
@@ -125,7 +136,7 @@
    await prepareVoice(valid);if(!valid())return;
    autoTranscribe=await prepareAutoTranscription(valid);if(!valid())return;
    if(exam==='opic'){plan=data.opicPlan(answers,level);questions=[...data.opicFirst(plan),...data.opicSecond(plan)];adjusted=false;}
-   else questions=data.build(exam);
+   else questions=tossQuestions(owner);
    index=0;listens=[];suspendInlineStudy();
    if(voiceApproved){
     status('첫 질문 음성 준비 중…');
@@ -270,16 +281,6 @@
   })();
  }
  function goalLabel(){return exam==='opic'?goal:goal+'점';}
- const categoryLabels={task:'문제 요구사항',grammar:'문법',vocabulary:'어휘·표현',organization:'답변 구성',detail:'구체적인 근거',transcript_match:'지문 일치'};
- function summarizeFeedback(controllers){
-  const counts=new Map();
-  for(const controller of controllers){
-   for(const category of new Set(controller.categories)){
-    if(Object.hasOwn(categoryLabels,category))counts.set(category,(counts.get(category)||0)+1);
-   }
-  }
-  return [...counts].filter(([,count])=>count>1).sort((a,b)=>b[1]-a[1]||Object.keys(categoryLabels).indexOf(a[0])-Object.keys(categoryLabels).indexOf(b[0])).slice(0,3);
- }
  function pronunciationAvailable(){
   if(!pronunciationCapability)pronunciationCapability=api('studio/pronunciation').then(r=>r.enabled===true).catch(()=>false);
   return pronunciationCapability;
@@ -361,17 +362,18 @@
   function renderPronunciation(){
    if(!result.pronunciation)return;
    renderPronunciationFeedback(pronunciationFeedback,result.pronunciation);
-   pronunciationFeedback.append(make('p','tiny','녹음 앞부분 최대 30초 중 인식된 구간의 자동 평가입니다. 공식 시험 등급이 아닙니다.'));
+   const context=data.readAloud(q)?'낭독 원문 기준 · 전체 지문은 평가하지 않습니다.':'자유 답변 기준 · 인식된 구간의 발음과 유창성을 평가합니다.';
+   pronunciationFeedback.append(make('p','tiny','녹음 앞부분 최대 30초 · '+context+' 공식 시험 등급이 아닙니다.'));
   }
   async function assessPronunciation(){
    if(!still()||busy||locked()||!pronunciationEnabled||result.pronunciation)return;
    busy=true;paint();
    try{
-    if(!await requestStudyNotice('speakingPronunciation',{preferRemember:true,current:still})||!still())return;
+    if(!await requestStudyNotice(data.readAloud(q)?'shadowing':'speakingPronunciation',{preferRemember:true,current:still})||!still())return;
     pronunciationMessage.textContent='발음 분석 중…';
     const audio=await speakingPronunciationWav(result.blob);
     if(!still())return;
-    const response=await api('studio/pronunciation',{mode:'speaking',audio,consent:true});
+    const response=await api('studio/pronunciation',data.pronunciationRequest(q,audio));
     if(!still())return;
     if(typeof response.metrics?.accuracy!=='number'||!Number.isFinite(response.metrics.accuracy)||!Array.isArray(response.tips))throw Error('발음 평가 결과를 확인할 수 없습니다.');
     result.pronunciation=response;renderPronunciation();pronunciationMessage.textContent='';
@@ -382,7 +384,7 @@
   actions.append(transcribe,suggest);item.append(audio,transcriptLabel,actions,message,feedback);
   if(pronunciation){
    actions.append(pronunciation);item.append(pronunciationMessage,pronunciationFeedback);
-   pronunciation.title='녹음 앞부분 최대 30초의 인식 구간 평가';pronunciation.onclick=()=>void assessPronunciation();
+   pronunciation.title=data.readAloud(q)?'낭독 원문 기준 발음 평가 · 최대 30초':'자유 답변 발음 평가 · 최대 30초';pronunciation.onclick=()=>void assessPronunciation();
    renderPronunciation();
    pronunciationAvailable().then(available=>{if(!still())return;pronunciationEnabled=available;if(!available&&!result.pronunciation)pronunciationMessage.textContent='발음 평가 서비스가 아직 활성화되지 않았습니다.';paint();});
   }
@@ -391,7 +393,7 @@
    if(needsAuto()){result.autoSkipped=true;message.textContent='자동 변환이 중단되었습니다. 필요하면 다시 시도하세요.';paint();}
   }
   return {paint,run,needsAuto,skipAuto,get busy(){return busy},get complete(){return !!complete()},get transcriptReady(){return !!result.transcriptReady},
-   get categories(){return complete()?result.suggestion.diagnostics.map(p=>p.category):[]}};
+   get diagnostics(){return complete()?result.suggestion.diagnostics:[]}};
  }
  function checkAI(statusElement,valid,update){
   statusElement.textContent='AI 이용 가능 여부 확인 중…';
@@ -424,11 +426,11 @@
   const items=()=>Array.from(ui.Recordings.querySelectorAll('details'));
   const updateToggle=()=>{ui.ToggleAll.textContent=items().every(item=>item.open)?'전체 접기':'전체 펼치기';};
   function updateSummary(){
-   const summary=summarizeFeedback(controllers);
+   const summary=data.summarizeFeedback(controllers.map(c=>c.diagnostics));
    ui.FocusSummary.replaceChildren();ui.FocusSummary.hidden=!summary.length;
    if(!summary.length)return;
    ui.FocusSummary.append(make('h4','','집중 연습 포인트'));
-   const list=make('ul');for(const [category,count] of summary)list.append(make('li','',categoryLabels[category]+' · '+count+'문항'));ui.FocusSummary.append(list);
+   const list=make('ul');for(const {category,count,note} of summary){const item=make('li','',data.categoryLabels[category]+' · '+count+'문항');if(note)item.append(make('div','',note));list.append(item);}ui.FocusSummary.append(list);
   }
   function updateBatch(){
    const locked=!enabled||batch||controllers.some(c=>c.busy);

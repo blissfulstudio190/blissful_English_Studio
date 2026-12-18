@@ -101,13 +101,13 @@ def practice_advice(words):
     return [', '.join(names)+' — '+advice for advice,names in groups.items()]
 
 
-def assessment_feedback(best, *, unscripted=False):
+def assessment_feedback(best, *, unscripted=False, partial=False):
     scores = best.get('PronunciationAssessment', best)
     metrics={label:score(scores.get(key)) for label,key in [('accuracy','AccuracyScore'),('fluency','FluencyScore'),('completeness','CompletenessScore')]}
     if metrics['accuracy'] is None:
         return None
     words = flagged_words(best.get('Words', []))
-    if unscripted:
+    if unscripted or partial:
         metrics['completeness'] = None
         words = [word for word in words if word['issue'] not in ('Omission', 'Insertion')]
     tips = practice_advice(words)

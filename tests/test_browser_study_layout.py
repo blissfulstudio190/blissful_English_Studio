@@ -38,7 +38,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
               feedback:['시간을 구체적으로 말해 보세요.','이유를 추가하세요.'],
               diagnostics:[{category:'grammar',before:'the cafe',after:'a cafe',note:'관사를 확인하세요.'},{category:'detail',before:'',after:'',note:'이유를 추가하세요.'}]};
           }
-          async function requestStudyNotice(kind){notices.push(kind);return kind==='speakingPronunciation'?allowPronunciation:kind!=='speaking'||allowSpeaking;}
+          async function requestStudyNotice(kind){notices.push(kind);return ['speakingPronunciation','shadowing'].includes(kind)?allowPronunciation:kind!=='speaking'||allowSpeaking;}
           async function speakingPronunciationWav(blob){return 'bounded-audio';}
           async function* speakingRecordingWavs(blob){
             if(!recordings.has(blob))recordings.set(blob,++recordingCount);
@@ -78,12 +78,15 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.clock.install()
                 page.route('https://preview.invalid/static/toss-picture-*.webp', lambda route:
                     route.fulfill(path=str(ROOT / 'static' / route.request.url.rsplit('/', 1)[-1])))
+                page.route('https://preview.invalid/static/toss-pictures/*.webp', lambda route:
+                    route.fulfill(path=str(ROOT / 'static/toss-pictures' / route.request.url.rsplit('/', 1)[-1])))
                 page.set_content('<base href="https://preview.invalid/">' + styles + '<main class="wrap">' + pages.read_text() + '</main>')
                 page.evaluate("""() => {
                   for(const id of ['myLessons','myLessonTabs','speakingSimulationTab','speakingSimulationPanel'])
                     document.getElementById(id).classList.remove('hidden');
                   document.getElementById('journeyPanel').classList.add('hidden');
                 }""")
+                page.evaluate('Math.random=()=>0')
                 page.add_script_tag(content=fixture+recorder+pronunciation_renderer+data+simulation)
                 self.assertEqual(page.locator('[data-speaking-mode]').evaluate_all('els=>els.map(el=>el.dataset.speakingMode)'), ['practice','exam'])
                 page.locator('[data-speaking-exam=toss]').click()
@@ -179,6 +182,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 self.assertTrue(page.evaluate("sent.some(x=>x.action==='suggest'&&x.context.includes('five adults'))"))
                 expect(page.locator('#speakingFocusSummary')).to_contain_text('문법 · 11문항')
                 expect(page.locator('#speakingFocusSummary')).to_contain_text('구체적인 근거 · 11문항')
+                expect(page.locator('#speakingFocusSummary')).to_contain_text('관사를 확인하세요.')
                 self.assertEqual(page.evaluate('sent.length'),24)
                 page.locator('#speakingToggleAll').click()
                 self.assertEqual(page.locator('#speakingRecordings details[open]').count(),0)
@@ -242,7 +246,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 self.assertEqual(page.evaluate('stopped'),13)
                 # Practice answers can be analyzed and retried immediately, without exposing
                 # these controls during the real simulation or repeating existing AI feedback.
-                page.evaluate("currentStudioView='myLessons';window.studioSpeakingSimulation.sync()")
+                page.evaluate("student={id:'fake-student'};currentStudioView='myLessons';window.studioSpeakingSimulation.sync()")
                 page.locator('[data-speaking-mode=practice]').click()
                 page.locator('[data-speaking-exam=toss]').click()
                 page.locator('#speakingTossGoal').select_option('160')
@@ -263,10 +267,10 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(practice.locator('textarea')).to_have_value('I visit the cafe every Friday.')
                 pronunciation = practice.get_by_role('button',name='발음 피드백',exact=True)
                 expect(pronunciation).to_be_enabled()
-                before_pronunciation=page.evaluate("sent.filter(x=>x.mode==='speaking').length")
+                before_pronunciation=page.evaluate("sent.filter(x=>x.mode==='speaking-read-aloud').length")
                 pronunciation.click()
                 expect(pronunciation).to_be_enabled()
-                self.assertEqual(page.evaluate("sent.filter(x=>x.mode==='speaking').length"),before_pronunciation)
+                self.assertEqual(page.evaluate("sent.filter(x=>x.mode==='speaking-read-aloud').length"),before_pronunciation)
                 page.evaluate('allowPronunciation=true')
                 pronunciation.click()
                 expect(practice.locator('.speaking-pronunciation-feedback')).to_contain_text('발음 정확도')
@@ -274,7 +278,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(practice.locator('.speaking-pronunciation-feedback')).to_contain_text('최대 30초')
                 expect(practice.locator('.speaking-pronunciation-feedback')).not_to_contain_text('완성도')
                 expect(pronunciation).to_be_disabled()
-                self.assertEqual(page.evaluate("sent.filter(x=>x.mode==='speaking').at(-1)"),{'mode':'speaking','audio':'bounded-audio','consent':True})
+                self.assertEqual(page.evaluate("sent.filter(x=>x.mode==='speaking-read-aloud').at(-1)"),{'mode':'speaking-read-aloud','audio':'bounded-audio','consent':True,'reference':page.evaluate("StudioSpeakingExam.build('toss')[0].prompt")})
+                self.assertIn('shadowing',page.evaluate('notices'))
                 practice.get_by_role('button',name='AI 추천 답변',exact=True).click()
                 expect(practice.get_by_role('heading',name='AI 교정 답변',exact=True)).to_be_visible()
                 expect(practice.get_by_role('heading',name='AI 추천 답변 · 160점',exact=True)).to_be_visible()
@@ -293,7 +298,10 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 practice.get_by_role('button',name='AI 추천 답변',exact=True).click()
                 expect(practice.locator('.speaking-suggested-answer')).to_be_visible()
                 page.locator('#speakingPracticeNext').click()
-                for _ in range(10):
+                for number in range(2,12):
+                    if number in (3,4):
+                        expected_photo='supermarket' if number==3 else 'library'
+                        expect(page.locator('#speakingPicture')).to_have_attribute('src',f'/static/toss-pictures/{expected_photo}.webp')
                     page.locator('#speakingSkip').click()
                 expect(page.locator('#speakingSummary')).to_have_text('1 / 11문항 녹음 완료')
                 expect(page.locator('#speakingRecordings .speaking-suggested-answer')).to_have_count(1)
