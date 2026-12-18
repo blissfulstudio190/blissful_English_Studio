@@ -179,8 +179,8 @@
  function blessingTabs(active,leave){
   const tabs=node('nav','','blessing-subnav');tabs.setAttribute('aria-label','일기 메뉴');
   const diary=b(journalTitles.diary,()=>leave(()=>active==='community'?view('studentJournalPage',false,{journalPane:'diary'}):editor(today)));
-  const archive=b(journalTitles.archive,()=>leave(()=>active==='community'?view('studentJournalPage',false,{journalPane:'archive'}):journal()));archive.append(node('span','일기 모음','blessing-archive-label'));
-  const community=b(journalTitles.community,()=>{if(active!=='community')leave(()=>view('sevenBeatitudes',false,{blessingFromLearning:true}))});community.append(node('span','공개 게시판','blessing-archive-label'));
+  const archive=b(journalTitles.archive,()=>leave(()=>active==='community'?view('studentJournalPage',false,{journalPane:'archive'}):journal()));archive.append(node('span','일기 모음','blessing-archive-label'));archive.setAttribute('aria-label',journalTitles.archive+' 일기 모음');
+  const community=b(journalTitles.community,()=>{if(active!=='community')leave(()=>view('sevenBeatitudes',false,{blessingFromLearning:true}))});community.append(node('span','공개 게시판','blessing-archive-label'));community.setAttribute('aria-label',journalTitles.community+' 공개 게시판');
   for(const [key,button] of [['diary',diary],['archive',archive],['community',community]]){button.setAttribute('aria-current',key===active?'page':'false');tabs.append(button)}
   return tabs;
  }

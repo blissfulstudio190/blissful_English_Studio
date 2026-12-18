@@ -28,8 +28,8 @@ class BrowserDiary(unittest.TestCase):
         styles+=''.join('<style>'+m+'</style>' for m in re.findall(r"node\('style',`([\s\S]*?)`\)",diary))
         markup="""<main class="wrap"><section id="studentJournalPage" class="diary-compact-dialog">
             <div class="month diary-editor-heading"><h2>Counting My Blessings</h2><button class="secondary journal-menu" aria-label="메뉴">☰</button><button class="secondary" aria-pressed="false" aria-label="집중 모드">⛶</button><button class="secondary journal-back-button" aria-label="My Learning으로 돌아가기">←</button></div>
-            <div class="diary-date-row"><input type="date" value="2026-12-18"><button class="secondary">새 일기</button><label class="check"><input type="checkbox"><span>자유 주제</span></label><select><option>기분 선택</option></select>
-            <div class="journal-media-tools"><button class="secondary">사진 추가</button><button class="secondary">음악 추가</button><button class="secondary">꾸미기</button></div></div>
+            <div class="diary-date-row"><input type="date" value="2026-12-18"><button class="secondary">새 일기</button><label class="check"><input type="checkbox"><span>자유 주제</span></label></div>
+            <div class="journal-media-tools"><select><option>기분 선택</option></select><button class="secondary">사진 추가</button><button class="secondary">음악 추가</button><button class="secondary">꾸미기</button></div>
             <label class="diary-title-field">Title (Topic)<input type="text"></label>
             <div class="diary-rich-wrap"><div class="diary-writing-heading"><h3>Before Edit</h3>
             <details class="journal-format study-edit-disclosure"><summary data-study-icon="tools" aria-label="편집 도구">편집 도구</summary><div class="diary-rich-toolbar"><button>B</button><button>I</button><select aria-label="글꼴"><option>Arial</option></select></div></details>
@@ -2899,14 +2899,16 @@ class BrowserDiary(unittest.TestCase):
                 expect(editor).to_have_count(0)
                 expect(page.get_by_text('일기 모음',exact=True)).to_be_visible()
                 expect(page.locator('#studentJournalPage').get_by_role('heading',name='7 Days of Beatitudes',exact=True)).to_be_visible()
-                expect(page.get_by_text('2026-12-15 - A happy moment',exact=True)).to_be_visible()
-                page.get_by_role('button',name='일기 검색',exact=True).first.click()
+                expect(page.locator('.journal-row').filter(has_text='A happy moment').locator('.journal-entry-date')).to_have_text('2026-12-15')
+                expect(page.locator('.journal-row').get_by_text('A happy moment',exact=True)).to_be_visible()
+                expect(page.get_by_role('searchbox',name='일기 검색 (상단)')).to_be_visible()
                 page.get_by_role('searchbox',name='일기 검색 (상단)').fill('not found')
                 expect(page.get_by_text('검색 결과가 없어요.',exact=True)).to_be_visible()
                 page.get_by_role('button',name='일기 검색',exact=True).last.click()
                 expect(page.get_by_role('searchbox',name='일기 검색 (하단)')).to_have_value('not found')
                 page.get_by_role('searchbox',name='일기 검색 (하단)').fill('happy')
-                expect(page.get_by_text('2026-12-15 - A happy moment',exact=True)).to_be_visible()
+                expect(page.locator('.journal-row').filter(has_text='A happy moment').locator('.journal-entry-date')).to_have_text('2026-12-15')
+                expect(page.locator('.journal-row').get_by_text('A happy moment',exact=True)).to_be_visible()
                 page.get_by_role('button',name='새 일기',exact=True).click()
                 expect(editor).to_have_text('')
                 page.get_by_role('textbox',name='Title (Topic)').fill('Evening journal')
@@ -3020,8 +3022,8 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('.journal-row')).to_have_count(2)
                 page.get_by_role('button',name='갤러리').click()
                 expect(page.locator('.journal-gallery img')).to_have_count(2)
-                page.get_by_role('button',name='일기 검색',exact=True).first.click()
                 search=page.get_by_label('일기 검색 (상단)')
+                expect(search).to_be_visible()
                 search.fill('기쁨 2026-12-15')
                 expect(page.locator('.journal-row')).to_have_count(1)
                 search.fill('')
@@ -3032,7 +3034,7 @@ class BrowserDiary(unittest.TestCase):
                 # Reload the mock server response, just as when returning after a correction.
                 page.evaluate("studentJournal.close(); view('studentJournalPage')")
                 page.get_by_text('일기 모음',exact=True).click()
-                page.get_by_text('2026-12-15 - A happy moment',exact=True).click()
+                page.locator('.journal-row').get_by_text('A happy moment',exact=True).click()
                 expect(editor).to_have_text('I has another book. ')
                 page.locator('.journal-lesson summary').click()
                 page.get_by_role('button',name='비교',exact=True).click()
