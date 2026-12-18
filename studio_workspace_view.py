@@ -13,7 +13,7 @@ def studio_workspace():
         a=context.student(c); teacher=auth()
         if not a and not teacher: return error('Sign in first.',401)
         excluded=('message','wait','daily_marketing','note_question','review_gift','lesson_material','customer_enquiry','direct_message','pdf_study')
-        excluded+=('mistake','teacher_enrollment_history','learning_task')
+        excluded+=('mistake','teacher_enrollment_history','learning_task','student_homework','learning_position')
         excluded+=('vocab','scrap','lesson_annotation') if teacher else ('teacher_lesson_note','learning_goal','teacher_profile_note','teacher_level_history')
         items=studio_read(c,owner=None if teacher else a['id'],exclude_kinds=excluded)
         context.expire(c)

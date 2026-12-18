@@ -957,6 +957,75 @@ class LaunchReadiness(unittest.TestCase):
                 c.execute("DELETE FROM studio_items WHERE id='review-test'")
                 c.execute("UPDATE reader_library_policy SET student_limit=30,teacher_limit=200 WHERE id=1")
 
+    def test_homework_is_private_until_completed_and_grows_garden_once(self):
+        studio = self.studio
+        member, other, teacher = self.member(), self.member('student_b'), self.teacher()
+        path = '/api/learning/homework'
+        note = 'homework-response-regression'
+        try:
+            with studio.db() as c:
+                studio.studio_save(c, 'note', 'student_a', dict(title='Homework',hw_today='Write three sentences',text='Teacher original'), note)
+                before=c.execute("SELECT COUNT(*) FROM learning_garden WHERE owner='student_a' AND activity='homework'").fetchone()[0]
+            payload=dict(note_id=note,action='save',text='Draft response')
+            self.assertEqual(self.post(other,path,payload).status_code,404)
+            self.assertEqual(self.post(teacher,path,payload).status_code,403)
+            self.assertEqual(member.get(path+'?note_id='+note).json['status'],'not_started')
+            draft=self.post(member,path,dict(payload,expected_updated=None))
+            self.assertEqual(draft.status_code,200)
+            self.assertEqual(draft.json['status'],'in_progress')
+            self.assertEqual(self.post(member,path,dict(payload,expected_updated=None)).status_code,409)
+            self.assertEqual(member.get(path+'?note_id='+note).json['text'],'Draft response')
+            self.assertEqual(teacher.get(path+'?note_id='+note).json['text'],'')
+            self.assertEqual(self.post(member,path,dict(payload,action='complete',text=' ')).status_code,400)
+            completed=self.post(member,path,dict(payload,action='complete',text='My finished assignment'))
+            self.assertEqual(completed.status_code,200,completed.json)
+            self.assertTrue(completed.json['completed'])
+            self.assertTrue(completed.json['awarded'])
+            self.assertEqual(teacher.get(path+'?note_id='+note).json['text'],'My finished assignment')
+            self.assertEqual(completed.json['status'],'completed')
+            revision=self.post(member,path,dict(payload,text='New private revision',expected_updated=completed.json['updated']))
+            self.assertEqual(revision.status_code,200)
+            self.assertEqual(teacher.get(path+'?note_id='+note).json['text'],'My finished assignment')
+            again=self.post(member,path,dict(payload,action='complete',text='Updated work',expected_updated=revision.json['updated']))
+            self.assertFalse(again.json['awarded'])
+            self.assertTrue(again.json['completed'])
+            self.assertEqual(other.get(path+'?note_id='+note).status_code,404)
+            self.assertEqual(member.get('/api/learning/overview').json['homework']['note_id'],note)
+            self.assertTrue(member.get('/api/learning/overview').json['homework']['completed'])
+            with studio.db() as c:
+                self.assertEqual(c.execute("SELECT COUNT(*) FROM learning_garden WHERE owner='student_a' AND activity='homework'").fetchone()[0],before+1)
+                self.assertEqual(c.execute("SELECT json_extract(payload,'$.hw_today') FROM studio_items WHERE id=?",(note,)).fetchone()[0],'Write three sentences')
+        finally:
+            import hashlib
+            digest=hashlib.sha256(('homework:'+note).encode()).hexdigest()
+            with studio.db() as c:
+                c.execute("DELETE FROM learning_garden WHERE owner='student_a' AND activity='homework' AND item_hash=?",(digest,))
+                c.execute("DELETE FROM studio_items WHERE id=? OR (kind='student_homework' AND json_extract(payload,'$.note_id')=?)",(note,note))
+
+    def test_reading_position_is_scoped_and_persists_offsets(self):
+        studio=self.studio
+        member,other,teacher=self.member(),self.member('student_b'),self.teacher()
+        ident='position-test-material'
+        path='/api/learning/position'
+        payload=dict(kind='material',id=ident,part='text',offset=8,fingerprint='abcdef01:24')
+        try:
+            with studio.db() as c:
+                studio.studio_save(c,'lesson_material','student_a',{'title':'Position test','text':'Sample original passage.'},ident)
+            self.assertEqual(self.post(other,path,payload).status_code,404)
+            self.assertEqual(self.post(teacher,path,payload).status_code,403)
+            result=self.post(member,path,payload)
+            self.assertEqual(result.status_code,200,result.json)
+            query=path+'?kind=material&id='+ident
+            self.assertEqual(member.get(query+'&part=text').json['position']['offset'],8)
+            self.assertEqual(other.get(query).status_code,404)
+            self.assertEqual(self.post(member,path,dict(payload,offset=12)).status_code,200)
+            self.assertEqual(member.get(query).json['position']['offset'],12)
+            self.assertEqual(self.post(member,path,dict(payload,offset=-1)).status_code,400)
+            self.assertEqual(member.get('/api/learning/overview').json['last_material_read'],ident)
+        finally:
+            with studio.db() as c:
+                c.execute("DELETE FROM studio_items WHERE id=? OR (kind='learning_position' AND json_extract(payload,'$.source_id')=?)",(ident,ident))
+
     def test_learning_tasks_are_private_persistent_and_reversible(self):
         path='/api/learning/tasks'
         member=self.member(); other=self.member('student_b'); teacher=self.teacher()

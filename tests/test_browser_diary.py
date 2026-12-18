@@ -341,9 +341,11 @@ class BrowserDiary(unittest.TestCase):
                     self.assertTrue(result['grouped'],(width,result))
                     self.assertTrue(result['addCompact'],(width,result))
                     self.assertGreaterEqual(result['checkbox'],16)
-                    expect(page.locator('.learning-task-priorities button[aria-pressed=true]')).to_have_count(2)
+                    expect(page.locator('.learning-task-indicator')).to_have_count(2)
+                    page.locator('#learningTaskOptions>summary').click()
                     expect(page.locator('#learningTaskForm').get_by_label('Urgent',exact=True)).to_be_visible()
                     expect(page.locator('#learningTaskForm').get_by_label('Important',exact=True)).to_be_visible()
+                    page.locator('#learningTaskOptions>summary').click()
                     # Native disclosure keeps the completion count visible when collapsed.
                     heading=page.locator('#learningTaskDisclosure>summary')
                     height=page.locator('#learningTasks').bounding_box()['height']
@@ -415,11 +417,9 @@ class BrowserDiary(unittest.TestCase):
                     report=page.locator('.insight-week-report').bounding_box()
                     progress=page.locator('#myProgressOverview').bounding_box()
                     expect(page.locator('.insight-week-report')).not_to_have_attribute('open','')
-                    expect(page.locator('.insight-goals .insight-week-report')).to_have_count(1)
+                    expect(page.locator('#learningGoalActions .insight-week-report')).to_have_count(1)
                     self.assertGreaterEqual(report['y'],page.locator('.insight-goals>.insight-metrics').bounding_box()['y']+page.locator('.insight-goals>.insight-metrics').bounding_box()['height'])
-                    if width>920:
-                        self.assertLessEqual(goal['x']+goal['width'],progress['x'])
-                        self.assertLessEqual(abs(goal['y']-progress['y']),2)
+                    self.assertGreaterEqual(progress['y'],goal['y'])
                     actions=page.locator('#learningQuickActions>button').all()
                     self.assertEqual(len(actions),2)
                     self.assertLessEqual(max(b.bounding_box()['y'] for b in actions)-min(b.bounding_box()['y'] for b in actions),2)

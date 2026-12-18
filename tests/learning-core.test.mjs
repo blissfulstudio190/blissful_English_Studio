@@ -839,3 +839,23 @@ test('speaking pronunciation only encodes the first 30 seconds and rejects empty
   duration=12;assert.equal(await encode({}),'encoded');assert.deepEqual(rendered[1],[0,192000]);
   duration=.01;await assert.rejects(encode({}),/녹음이 너무 짧습니다/);
 });
+
+const autosave=vm.runInNewContext(readFileSync(new URL('../frontend/js/studio-autosave.js',import.meta.url),'utf8')+';StudioAutosave',{setTimeout,clearTimeout});
+test('autosave serializes rapid edits and preserves a failed draft for retry',async()=>{
+ let value='first', release, calls=[],fail=false;
+ const runner=autosave.create({initial:'',snapshot:()=>value,write:async v=>{calls.push(v);if(fail)throw Error('network');if(v==='first')await new Promise(r=>release=r)}});
+ const a=runner.flush();value='second';const b=runner.settle();release();
+ assert.equal(await a,true);assert.equal(await b,true);assert.deepEqual(calls,['first','second']);
+ value='third';fail=true;assert.equal(await runner.flush(),false);assert.equal(runner.dirty(),true);
+ fail=false;assert.equal(await runner.settle(),true);assert.equal(runner.dirty(),false);runner.dispose();
+});
+const positions=vm.runInNewContext(readFileSync(new URL('../frontend/js/studio-reading-position.js',import.meta.url),'utf8')+';StudioReadingPosition',{});
+test('reading position restores matching content only and records first boundary',async()=>{
+ const text='First passage';const writes=[];let restored=-1;
+ const source={kind:'material',id:'1',part:'text'};
+ const p=positions.create({text,source,read:async()=>({offset:6,fingerprint:positions.fingerprint(text)}),write:async v=>writes.push(v),valid:()=>true,onRestore:v=>restored=v});
+ await new Promise(setImmediate);assert.equal(restored,6);assert.equal(p.start(),6);
+ p.update(0);await p.flush();assert.equal(writes[0].offset,0);
+ const q=positions.create({text,source,read:async()=>({offset:5,fingerprint:'old'}),write:async v=>writes.push(v),valid:()=>true,onRestore:()=>assert.fail('stale content')});
+ await new Promise(setImmediate);assert.equal(q.start(),0);q.update(0);await q.flush();assert.equal(writes.length,2);
+});

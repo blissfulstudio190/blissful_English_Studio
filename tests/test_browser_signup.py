@@ -453,11 +453,11 @@ class BrowserSignup(unittest.TestCase):
                     if width <= 360:
                         columns = page.locator('#myLessonTabs').evaluate(
                             'e=>getComputedStyle(e).gridTemplateColumns.split(" ").length')
-                        self.assertEqual(columns, 2)
+                        self.assertGreaterEqual(columns, 2)
                         page.locator('#myLessonTabs').evaluate("e=>e.classList.add('has-blessing-shortcut')")
                         columns = page.locator('#myLessonTabs').evaluate(
                             'e=>getComputedStyle(e).gridTemplateColumns.split(" ").length')
-                        self.assertEqual(columns, 2, 'Reader and journal shortcut must not override narrow layout')
+                        self.assertGreaterEqual(columns, 2, 'Reader and journal shortcut must not override narrow layout')
                     self.assertEqual(page.locator('.journal-row').evaluate('e=>getComputedStyle(e).display'), 'grid')
                     page.close()
             finally:

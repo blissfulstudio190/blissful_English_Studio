@@ -53,10 +53,10 @@ def table_exists(c,name):
 
 def recent_week(c,owner,current,*,journal=False):
     today=current.date(); start=today-timedelta(days=6)
-    days={ (start+timedelta(days=i)).isoformat():dict(read=0,listen=0,shadow=0,lessons=0,minutes=0,**({'write':0} if journal else {})) for i in range(7)}
+    days={ (start+timedelta(days=i)).isoformat():dict(read=0,listen=0,shadow=0,homework=0,lessons=0,minutes=0,**({'write':0} if journal else {})) for i in range(7)}
     for row in c.execute("""SELECT day,activity,COUNT(*) n FROM learning_garden WHERE owner=?
         AND day BETWEEN ? AND ? GROUP BY day,activity""",(owner,start.isoformat(),today.isoformat())):
-        if row['activity'] in ('read','listen','shadow'):days[row['day']][row['activity']]=row['n']
+        if row['activity'] in ('read','listen','shadow','homework'):days[row['day']][row['activity']]=row['n']
     for row in c.execute("""SELECT date,COUNT(*) n,COALESCE(SUM(duration),0) minutes FROM bookings
         WHERE student_id=? AND status IN ('paid','demo') AND date BETWEEN ? AND ?
         AND (date<? OR end<=?) GROUP BY date""",(owner,start.isoformat(),today.isoformat(),today.isoformat(),current.strftime('%H:%M'))):

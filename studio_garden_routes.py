@@ -51,6 +51,22 @@ def queue_garden_growth(c,owner,before,after):
     return c.execute('INSERT OR IGNORE INTO content_notification_events VALUES(?,?,?,?,?)',(key,'garden_growth_notice',owner,obj,time.time())).rowcount==1
 
 
+def award_garden_activity(c, owner, day, activity, item_hash, *, once=False):
+    """Award a validated activity inside the caller's write transaction."""
+    if once and c.execute("SELECT 1 FROM learning_garden WHERE owner=? AND activity=? AND item_hash=?",
+                          (owner, activity, item_hash)).fetchone():
+        return False
+    used = c.execute('SELECT COUNT(*) FROM learning_garden WHERE owner=? AND day=?', (owner, day)).fetchone()[0]
+    if used >= GARDEN_LIMIT:
+        return False
+    before = garden_level_progress(c, owner)
+    awarded = c.execute('INSERT OR IGNORE INTO learning_garden(owner,day,activity,item_hash,created) VALUES(?,?,?,?,?)',
+                        (owner, day, activity, item_hash, time.time())).rowcount == 1
+    if awarded:
+        queue_garden_growth(c, owner, before, garden_level_progress(c, owner))
+    return awarded
+
+
 def register_routes(app):
     @app.route('/api/studio/garden',methods=['GET','POST'])
     def learning_garden():
@@ -60,16 +76,12 @@ def register_routes(app):
             if not a or a['guest_trial'] or auth(): return error('Member sign-in required.',403)
             owner=a['id']; day=context.now().date().isoformat(); awarded=False
             c.execute('BEGIN IMMEDIATE')
-            before=garden_level_progress(c,owner)
             if request.method=='POST':
                 x=body(); activity=x.get('activity'); item=x.get('item_hash')
                 if activity not in ('read','listen','shadow') or not isinstance(item,str) or not re.fullmatch(r'[a-f0-9]{64}',item): return error('Invalid learning activity.')
-                used=c.execute('SELECT COUNT(*) FROM learning_garden WHERE owner=? AND day=?',(owner,day)).fetchone()[0]
-                if used<GARDEN_LIMIT:
-                    awarded=c.execute('INSERT OR IGNORE INTO learning_garden(owner,day,activity,item_hash,created) VALUES(?,?,?,?,?)',(owner,day,activity,item,time.time())).rowcount==1
+                awarded=award_garden_activity(c,owner,day,activity,item)
             counts={r['activity']:r['n'] for r in c.execute('SELECT activity,COUNT(*) n FROM learning_garden WHERE owner=? GROUP BY activity',(owner,))}
             used=c.execute('SELECT COUNT(*) FROM learning_garden WHERE owner=? AND day=?',(owner,day)).fetchone()[0]
             growth=garden_level_progress(c,owner)
-            if awarded: queue_garden_growth(c,owner,before,growth)
             c.commit()
             return jsonify(points=sum(counts.values()),counts=counts,today=used,limit=GARDEN_LIMIT,awarded=awarded,**growth)
