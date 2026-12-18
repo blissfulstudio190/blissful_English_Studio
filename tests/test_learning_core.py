@@ -109,5 +109,54 @@ class LearningCoreTests(unittest.TestCase):
                 parse_proofreading_response(response)
 
 
+class SpeakingFeedbackTests(unittest.TestCase):
+    def fields(self, exam='opic', goal='IH', task='Routine'):
+        from studio_speaking_feedback import suggestion_fields
+        return suggestion_fields(dict(exam=exam, goal=goal, task=task,
+            question='What do you do on weekends?', context='', transcript='I go park.',
+            answer_seconds=120 if exam=='opic' else 30))
+
+    def test_goal_specific_payload_and_no_student_metadata(self):
+        from studio_speaking_feedback import suggestion_payload
+        low = suggestion_payload(self.fields(goal='IM1'), 'test')
+        high = suggestion_payload(self.fields(goal='AL'), 'test')
+        self.assertNotEqual(json.loads(low['input'])['target_guidance'], json.loads(high['input'])['target_guidance'])
+        self.assertEqual(json.loads(high['input'])['transcript'], 'I go park.')
+        self.assertFalse(high['store'])
+        self.assertNotIn('owner', json.loads(high['input']))
+        self.assertIn('Do not predict', high['instructions'])
+        with self.assertRaises(ValueError):
+            self.fields(exam='toss',goal='155')
+
+    def test_feedback_is_bounded_and_read_aloud_answer_is_unchanged(self):
+        from studio_speaking_feedback import parse_suggestion
+        fields=self.fields(exam='toss',goal='150',task='Read aloud')
+        def response(points):
+            return {'status':'completed','output':[{'type':'message','content':[
+                {'type':'output_text','text':json.dumps({'suggested_answer':'Changed text','feedback':points})}]}]}
+        self.assertEqual(parse_suggestion(response(['핵심 교정']),fields)['suggested_answer'],fields['question'])
+        self.assertRaises(ValueError,parse_suggestion,response(['x']*4),fields)
+
+    def test_validated_audio_is_bounded_and_daily_usage_is_private(self):
+        import base64, sqlite3
+        from studio_speaking_feedback import validated_recording, reserve_usage, PERSONAL_DAILY_LIMIT
+        buf=BytesIO()
+        with wave.open(buf,'wb') as w:
+            w.setparams((1,2,16000,0,'NONE','not compressed'))
+            w.writeframes(b'\x00'*3200)
+        raw=buf.getvalue()
+        self.assertEqual(validated_recording(base64.b64encode(raw).decode()),raw)
+        with self.assertRaises(ValueError):
+            validated_recording(base64.b64encode(b'not wav').decode())
+        with sqlite3.connect(':memory:',isolation_level=None) as c:
+            for _ in range(PERSONAL_DAILY_LIMIT):
+                self.assertTrue(reserve_usage(c,'test-owner','2026-12-18','transcribe'))
+            self.assertFalse(reserve_usage(c,'test-owner','2026-12-18','transcribe'))
+            self.assertTrue(reserve_usage(c,'test-owner','2026-12-18','suggest'))
+            self.assertTrue(reserve_usage(c,'another-owner','2026-12-18','transcribe'))
+            self.assertTrue(reserve_usage(c,'test-owner','2026-12-19','transcribe'))
+            self.assertEqual([r[1] for r in c.execute('PRAGMA table_info(speaking_ai_daily)')],['owner','day','action','uses'])
+
+
 if __name__ == '__main__':
     unittest.main()

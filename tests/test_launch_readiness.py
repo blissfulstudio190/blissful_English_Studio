@@ -50,6 +50,43 @@ class LaunchReadiness(unittest.TestCase):
     def post(self, client, path, data):
         return client.post(path, json=data, headers={'X-Booking-Request':'1'})
 
+    def test_speaking_feedback_requires_member_approval_and_consent(self):
+        import base64
+        from io import BytesIO
+        import wave
+        path = '/api/studio/speaking-feedback'
+        student = self.member()
+        buf = BytesIO()
+        with wave.open(buf, 'wb') as w:
+            w.setparams((1, 2, 16000, 0, 'NONE', 'not compressed'))
+            w.writeframes(b'\x00' * 3200)
+        audio = base64.b64encode(buf.getvalue()).decode()
+        with patch.dict(os.environ, {'SPEAKING_AI_APPROVED': '0', 'OPENAI_API_KEY': 'test-only'}):
+            self.assertFalse(student.get(path).json['enabled'])
+            self.assertEqual(self.post(student, path, {'action': 'transcribe', 'consent': True, 'audio': audio}).status_code, 503)
+        with patch.dict(os.environ, {'SPEAKING_AI_APPROVED': '1', 'OPENAI_API_KEY': 'test-only'}), \
+             patch('studio_speaking_routes.transcribe', return_value={'transcript':'I went to the park.'}) as stt, \
+             patch('studio_speaking_routes.suggest', return_value={'suggested_answer':'I went to the park after lunch.', 'feedback':['시간을 구체적으로 설명해 보세요.']}) as feedback:
+            self.assertEqual(self.studio.app.test_client().get(path).status_code, 403)
+            self.assertEqual(self.teacher().get(path).status_code, 403)
+            self.assertTrue(student.get(path).json['enabled'])
+            self.assertEqual(self.post(student, path, {'action':'transcribe','audio':audio}).status_code, 403)
+            self.assertEqual(self.post(student, path, {'action':'transcribe','consent':True,'audio':'bad'}).status_code, 400)
+            stt.assert_not_called()
+            response = self.post(student, path, {'action':'transcribe','consent':True,'audio':audio})
+            self.assertEqual(response.json['transcript'], 'I went to the park.')
+            self.assertIn('no-store', response.headers['Cache-Control'])
+            stt.assert_called_once_with(buf.getvalue())
+            invalid = dict(action='suggest', consent=True, exam='toss', goal='155', task='Respond to questions',
+                           question='Where do you go?', transcript='I go park.', answer_seconds=15)
+            self.assertEqual(self.post(student, path, invalid).status_code, 400)
+            feedback.assert_not_called()
+            response = self.post(student, path, {**invalid, 'goal':'150'})
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(feedback.call_args.args[0]['goal'], '150')
+            self.assertEqual(feedback.call_args.args[0]['transcript'], 'I go park.')
+            self.assertEqual(len(response.json['feedback']), 1)
+
     def test_teacher_student_preview_bootstraps_only_the_sample_account(self):
         import json
         import re

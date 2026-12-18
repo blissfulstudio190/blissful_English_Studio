@@ -472,16 +472,23 @@ test('TOEIC Speaking original mock has all 11 tasks and the standard task timers
   assert.equal(questions.filter(q => q.information).length, 3);
   assert.ok(questions.every(q => q.prompt && q.hint));
 });
-test('OPIc original practice has 15 questions and topic/difficulty choices', () => {
-  const home = speakingExam.build('opic','home','basic');
-  const travel = speakingExam.build('opic','travel','advanced');
-  assert.equal(home.length, 15);
-  assert.equal(travel.length, 15);
-  assert.notEqual(home[1].prompt, travel[1].prompt);
-  assert.equal(home[0].answer, 60);
-  assert.equal(travel[0].answer, 90);
-  assert.notEqual(home[14].prompt, travel[14].prompt);
-  assert.ok(home.some(q => q.type.startsWith('Role-play')));
-  assert.equal(speakingExam.clock(90), '01:30');
+test('OPIc survey responses choose relevant topics and self-assessment changes difficulty, not target grade', () => {
+  const home = [[],[],[0],[3],[2],[],[3]];
+  const travel = [[],[],[1],[0],[0],[1],[0]];
+  const low = speakingExam.build('opic',home,1,()=>0.8);
+  const high = speakingExam.build('opic',travel,6,()=>0.8);
+  assert.equal(speakingExam.survey.length, 7);
+  assert.equal(speakingExam.assessment.length, 6);
+  assert.equal(low.length, 12);
+  assert.equal(high.length, 15);
+  assert.notDeepEqual(Array.from(low.slice(1,10), q => q.prompt), Array.from(high.slice(1,10), q => q.prompt));
+  assert.notEqual(low[3].prompt, high[3].prompt);
+  assert.notEqual(low.at(-1).prompt, high.at(-1).prompt);
+  assert.equal(low[0].prep, 0);
+  assert.ok(low.some(q => q.type.startsWith('Role-play')));
+  assert.ok(speakingExam.goals.opic.includes('IH'));
+  assert.equal(speakingExam.goals.toss.at(-1),'200');
+  assert.equal(speakingExam.clock(2400), '40:00');
   assert.equal(speakingExam.clock(0), '00:00');
+  assert.match(speakingExam.taskContext(speakingExam.build('toss')[7]), /9:00 AM/);
 });

@@ -1306,7 +1306,18 @@ dialog.pdf-inline-note-editor[open]{position:fixed;inset:auto;margin:0;width:min
  .speaking-choice button{min-width:0;display:grid;gap:4px;text-align:left;padding:12px;white-space:normal}
  .speaking-choice button[aria-pressed=true]{background:var(--studio-lavender-surface,#eee8fa);color:var(--studio-lavender-ink,#463360);border-color:var(--studio-ui-accent,#9781c1)}
  .speaking-choice span{font-size:13px;font-weight:400}
- #speakingQuestion,#speakingReview{margin-top:16px}
+ #speakingSurvey,#speakingAssessment,#speakingOrientation,#speakingQuestion,#speakingReview{margin-top:16px}
+ .speaking-fieldset{border:0;padding:0;margin:12px 0;min-width:0}
+ .speaking-fieldset legend{font-size:16px;line-height:1.6;margin:0 0 9px}
+ .speaking-options{display:grid;gap:6px}
+ .speaking-option{display:flex;align-items:center;gap:9px;border:1px solid var(--line,#ddd);border-radius:7px;padding:8px;min-height:42px;line-height:1.5}
+ .speaking-option input{width:auto;flex:none;margin:0}
+ .speaking-simulation select{width:100%}
+ .speaking-review-item textarea{width:100%;min-width:0;resize:vertical;line-height:1.6}
+ .speaking-ai-feedback{border-top:1px solid var(--line,#ddd);margin-top:10px;padding-top:8px}
+ .speaking-ai-feedback:empty{display:none}
+ .speaking-ai-feedback .speaking-model-answer{font-size:17px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+ .speaking-ai-feedback li{margin-bottom:6px;line-height:1.6}
  #speakingProgress{display:block;width:100%;height:6px;accent-color:var(--studio-ui-accent,#9781c1);margin:8px 0 12px}
  .speaking-clock{background:#f2f4ef;border-radius:8px;padding:10px 12px}
  #speakingCountdown{font-size:24px;font-variant-numeric:tabular-nums}

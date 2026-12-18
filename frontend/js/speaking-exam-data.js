@@ -1,11 +1,48 @@
 /* Original practice questions, not official or reproduced exam items. */
 const StudioSpeakingExam = (() => {
- const topicQuestions = {
+ const topics = {
   home: ['Describe the place where you live. Which part do you like most?', 'What do you usually do at home after a busy day?', 'Tell me about a memorable change you made to your home.'],
   travel: ['Describe a place you enjoy visiting. What makes it special?', 'How do you usually prepare for a trip?', 'Tell me about a trip that did not go as planned.'],
   hobbies: ['Describe a hobby you enjoy. What do you need to do it?', 'When and where do you usually spend time on your hobby?', 'Tell me about a memorable experience related to your hobby.'],
-  work: ['Describe your usual work or study environment.', 'Walk me through a typical work or study day.', 'Tell me about a challenge you faced while working or studying.']
+  work: ['Describe your usual work environment.', 'Walk me through a typical work day.', 'Tell me about a challenge you faced at work.'],
+  study: ['Describe the place where you usually study.', 'How do you organize a typical study session?', 'Tell me about a time you learned something difficult.'],
+  movies: ['What types of movies or shows do you enjoy watching?', 'When and where do you usually watch movies?', 'Tell me about a movie that surprised you.'],
+  music: ['What kind of music do you enjoy listening to?', 'When do you normally listen to music?', 'Tell me about a memorable experience involving music.'],
+  parks: ['Describe a park or outdoor place that you enjoy.', 'What do you usually do when you spend time outdoors?', 'Tell me about an unexpected event that happened outdoors.'],
+  shopping: ['Describe a shop or shopping area that you like.', 'How do you usually decide what to buy?', 'Tell me about a memorable shopping experience.'],
+  meals: ['Describe a kind of food or restaurant you enjoy.', 'How do you usually choose what to eat?', 'Tell me about an especially memorable meal.'],
+  exercise: ['Describe an exercise or sport that you enjoy.', 'How do you usually prepare for exercise?', 'Tell me about a time you tried a new exercise or activity.'],
+  swimming: ['Describe the place where you swim or do water activities.', 'What is your usual routine when you go swimming?', 'Tell me about a memorable experience in or near the water.'],
+  reading: ['Describe the kinds of books or articles you enjoy.', 'When and where do you usually read?', 'Tell me about a book or article that changed your perspective.'],
+  friends: ['Describe a person you often spend time with.', 'What activities do you usually do with friends or family?', 'Tell me about a memorable gathering with people you know.'],
+  staycation: ['Describe what a relaxing holiday at home looks like for you.', 'What do you usually do when you have a few days off?', 'Tell me about a holiday at home that was memorable.']
  };
+ const option=(label,topic)=>({label,topic});
+ const survey=[
+  {title:'현재 어떤 일을 하고 있나요?',options:[option('회사 또는 사업체에서 근무','work'),option('재택 근무 또는 프리랜서','work'),option('교육 분야 근무','work'),option('현재 일을 하지 않음',null)]},
+  {title:'현재 공부하는 과정이 있나요?',options:[option('학교나 대학에서 공부','study'),option('직업 교육 또는 자격증 공부','study'),option('개인적으로 공부','study'),option('현재 공부하지 않음',null)]},
+  {title:'어떤 형태의 거주지에서 생활하나요?',options:[option('개인 주택 또는 아파트에서 혼자','home'),option('가족과 함께','home'),option('친구 또는 룸메이트와 함께','home'),option('기숙사 또는 공동 주거 공간','home')]},
+  {title:'여가 시간에 주로 무엇을 하나요?',multiple:true,options:[option('영화나 드라마 보기','movies'),option('공원 산책','parks'),option('쇼핑하기','shopping'),option('카페나 식당 방문','meals'),option('친구나 가족 만나기','friends'),option('해당 없음',null)]},
+  {title:'즐기는 취미가 있나요?',multiple:true,options:[option('음악 감상','music'),option('독서','reading'),option('요리하기','meals'),option('창작 활동이나 기타 취미','hobbies'),option('해당 없음',null)]},
+  {title:'평소 어떤 운동을 하나요?',multiple:true,options:[option('걷기 또는 조깅','exercise'),option('헬스 또는 스포츠','exercise'),option('수영','swimming'),option('야외 활동','parks'),option('운동하지 않음',null)]},
+  {title:'휴가나 쉬는 날에는 무엇을 하나요?',multiple:true,options:[option('국내 여행','travel'),option('해외 여행','travel'),option('친구나 가족 방문','friends'),option('집에서 휴식','staycation'),option('해당 없음',null)]}
+ ];
+ const assessment=[
+  '익숙한 단어나 매우 짧은 표현으로 기본적인 의미를 전달할 수 있다.',
+  '간단한 질문에 짧은 문장으로 답할 수 있지만 긴 설명은 어렵다.',
+  '일상적인 상황에서 여러 문장을 사용해 경험이나 습관을 설명할 수 있다.',
+  '익숙한 주제에 대해 구체적인 이유와 예시를 포함해 말할 수 있다.',
+  '과거와 현재를 비교하고 예상치 못한 문제를 설명하거나 해결할 수 있다.',
+  '다양한 주제에 대해 논리적인 의견을 제시하고 복잡한 상황을 자세히 논의할 수 있다.'
+ ];
+ const goals={opic:['NL','NM','NH','IL','IM1','IM2','IM3','IH','AL'],toss:Array.from({length:21},(_,i)=>String(i*10))};
+ function surveyTopics(answers,random=Math.random){
+  const selected=new Set();
+  survey.forEach((group,i)=>{for(const idx of answers[i]||[]){const topic=group.options[idx]?.topic;if(topic)selected.add(topic)}});
+  const pool=[...selected];for(const fallback of ['home','friends','staycation'])if(pool.length<3&&!pool.includes(fallback))pool.push(fallback);
+  for(let i=pool.length-1;i>0;i--){const j=Math.floor(random()*(i+1));[pool[i],pool[j]]=[pool[j],pool[i]];}
+  return pool.slice(0,3);
+ }
  const information = [
   ['9:00 AM', 'Welcome and registration', 'Lobby'],
   ['9:30 AM', 'Customer Service Basics', 'Room A'],
@@ -30,29 +67,33 @@ const StudioSpeakingExam = (() => {
    q('Express an opinion','Do you agree or disagree that employees should have the option to work from home at least one day a week? Support your opinion with reasons and examples.',45,60,{hint:'State your position, give two reasons with examples, and conclude.'})
   ];
  }
- function opic(topic='home',level='basic'){
-  const advanced=level==='advanced', questions=topicQuestions[topic]||topicQuestions.home;
-  const answer=advanced?90:60, prep=10;
-  const item=(type,prompt,hint)=>q(type,prompt,prep,answer,{hint});
+ function opic(answers=[],level=3,random=Math.random){
+  const difficulty=Math.min(6,Math.max(1,Number(level)||3)),advanced=difficulty>=5,beginner=difficulty<=2;
+  const item=(type,prompt,hint)=>q(type,prompt,0,0,{hint});
+  const chosen=surveyTopics(answers,random).slice(0,beginner?2:3);
+  const extension=[' Give a short answer.',' Include one simple detail.','',' Explain why it was important to you.',' Explain how you dealt with any difficulty.',' Explain what you learned and how it changed your perspective.'][difficulty-1];
+  const cluster=chosen.flatMap(topic=>[
+   item('Description',topics[topic][0],'Explain the setting and give specific details.'),
+   item('Routine',topics[topic][1],'Describe your usual sequence and frequency.'),
+   item('Past experience',topics[topic][2]+extension,advanced?'Narrate the event in detail, explain the problem and what happened next.':'Explain when, what happened and how you felt.')
+  ]);
   return [
    item('Introduction','Tell me a little about yourself and what your days are like.','Introduce yourself naturally; add a few details.'),
-   item('Description',questions[0],'Explain the setting and give specific details.'),
-   item('Routine',questions[1],'Describe your usual sequence and frequency.'),
-   item('Past experience',questions[2],'Explain when, what happened and how you felt.'),
-   item('Description','Describe a neighborhood or public place you frequently visit.','Use specific details that help the listener picture the place.'),
-   item('Routine','What do you normally do when you have an unexpected afternoon free?','Give a simple sequence with reasons.'),
-   item('Past experience','Tell me about a time when a plan with a friend had to change.','Use past tense and describe how you handled it.'),
-   item('Description','Tell me about the kind of food you enjoy and where you like to eat it.','Give a preference, a description and a reason.'),
-   item('Routine','How do you decide what to eat when you are very busy?','Explain your usual decision-making process.'),
-   item('Past experience','Describe an especially memorable meal you have had.','Set the scene, narrate the event and explain why it mattered.'),
+   ...cluster,
    item('Role-play: ask questions','Imagine you are calling a language school to ask about a course. Ask three or four questions about the classes.','Ask about the schedule, level, location or fee.'),
    item('Role-play: solve a problem','You booked a class, but you cannot attend at the scheduled time. Explain the situation and offer two possible alternatives.','Explain the problem, apologize politely and suggest options.'),
    item('Related experience','Tell me about a time you had to arrange a new time for an appointment.','Describe the problem, action and outcome.'),
    item('Comparison',advanced?'Compare how people in your community spend their free time now with how they did several years ago. Why has this changed?':'Compare how you spent your free time in the past with how you spend it now.','Compare two time periods with examples.'),
-   item('Opinion',advanced?'Many everyday services are becoming digital. Discuss the benefits and challenges this creates for different groups of people.':'What is one everyday service that has become easier to use because of technology? Why?','Give a position supported by concrete examples.')
+   item('Opinion',advanced?'Many everyday services are becoming digital. Discuss the benefits and challenges this creates for different groups of people.':beginner?'What is one thing you like to do with your phone? Explain why.':'What is one everyday service that has become easier to use because of technology? Why?','Give a position supported by concrete examples.')
   ];
  }
- function build(exam,topic,level){return exam==='toss'?toss():opic(topic,level);}
+ function build(exam,answers,level,random){return exam==='toss'?toss():opic(answers,level,random);}
+ function taskContext(question){
+  if(question.picture==='office')return 'The picture shows three people in an office meeting: one woman points at a whiteboard with a chart. Two colleagues sit at a table with an open laptop and notebooks.';
+  if(question.picture==='cafe')return 'The picture shows a café counter: a staff member hands a takeaway coffee to a customer with a backpack; another customer waits behind him. There are pastries, plants and tables.';
+  if(question.information)return information.map(row=>row.join(' | ')).join('\n');
+  return '';
+ }
  function clock(seconds){const s=Math.max(0,Math.ceil(seconds));return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');}
- return Object.freeze({build,clock,information});
+ return Object.freeze({build,clock,information,survey,assessment,goals,surveyTopics,taskContext});
 })();

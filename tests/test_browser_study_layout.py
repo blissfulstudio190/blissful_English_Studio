@@ -23,7 +23,10 @@ class ResponsiveStudyLayout(unittest.TestCase):
         simulation = (ROOT / 'frontend/js/speaking-simulation.js').read_text()
         fixture = """
           let student={id:'fake-student'},admin=false,config={review:false},publicPage=false,
-              currentStudioView='myLessons',stopped=0;
+              currentStudioView='myLessons',stopped=0,sent=[];
+          async function api(path,data){if(data){sent.push(data);if(data.action==='transcribe')return {transcript:'I visit the cafe every Friday.'};return {suggested_answer:'I visit a cafe every Friday after work.',feedback:['시간을 구체적으로 말해 보세요.','이유를 추가하세요.']};}return {enabled:true};}
+          async function requestStudyNotice(){return true;}
+          async function recordingWav(){return 'test-audio';}
           function make(tag,cls,text){const el=document.createElement(tag);if(cls)el.className=cls;if(text!==undefined)el.textContent=text;return el}
           function suspendInlineStudy(){}
           Object.defineProperty(navigator,'mediaDevices',{value:{getUserMedia:async()=>({getTracks:()=>[{stop(){stopped++}}]})}});
@@ -45,7 +48,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 }""")
                 page.add_script_tag(content=fixture+recorder+data+simulation)
                 page.locator('[data-speaking-exam=toss]').click()
-                expect(page.locator('#speakingOpicOptions')).to_be_hidden()
+                expect(page.locator('#speakingTossGoalRow')).to_be_visible()
+                page.locator('#speakingTossGoal').select_option('150')
                 page.locator('#speakingStart').click()
                 expect(page.locator('#speakingQuestionNumber')).to_have_text('1 / 11')
                 page.locator('#speakingAdvance').click()
@@ -63,16 +67,32 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     page.locator('#speakingSkip').click()
                 expect(page.locator('#speakingSummary')).to_have_text('1 / 11문항 녹음 완료')
                 self.assertEqual(page.locator('#speakingRecordings audio').count(),1)
+                page.locator('#speakingRecordings details').first.locator('summary').click()
+                page.get_by_role('button',name='Transcribe',exact=True).click()
+                expect(page.locator('#speakingRecordings textarea')).to_have_value('I visit the cafe every Friday.')
+                page.get_by_role('button',name='AI Suggested Answer',exact=True).click()
+                expect(page.locator('.speaking-model-answer')).to_contain_text('after work')
+                self.assertEqual(page.locator('.speaking-ai-feedback li').count(),2)
+                self.assertEqual(page.evaluate("sent[1].goal"),'150')
                 page.evaluate("student={id:'different-student'};window.studioSpeakingSimulation.sync()")
                 expect(page.locator('#speakingSetup')).to_be_visible()
                 self.assertEqual(page.locator('#speakingRecordings audio').count(),0)
                 self.assertEqual(page.evaluate('stopped'),1)
                 page.locator('[data-speaking-exam=opic]').click()
                 page.locator('#speakingStart').click()
+                expect(page.locator('#speakingSurveyCount')).to_have_text('1 / 7')
+                for _ in range(7):
+                    page.locator('#speakingSurveyOptions input').first.check()
+                    page.locator('#speakingSurveyNext').click()
+                expect(page.locator('#speakingAssessment')).to_be_visible()
+                page.locator('#speakingAssessmentOptions input').nth(4).check()
+                page.locator('#speakingOpicGoal').select_option('IH')
+                page.locator('#speakingAssessmentNext').click()
+                expect(page.locator('#speakingOrientation')).to_be_visible()
+                page.locator('#speakingBeginExam').click()
                 expect(page.locator('#speakingQuestionNumber')).to_have_text('1 / 15')
                 page.locator('#speakingAdvance').click()
-                page.locator('#speakingAdvance').click()
-                expect(page.locator('#speakingPhase')).to_have_text('답변 중')
+                expect(page.locator('#speakingPhase')).to_contain_text('답변 중')
                 page.evaluate("currentStudioView='profile';window.studioSpeakingSimulation.sync()")
                 expect(page.locator('#speakingSetup')).to_be_visible()
                 self.assertEqual(page.evaluate('stopped'),2)
