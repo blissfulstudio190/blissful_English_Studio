@@ -893,6 +893,9 @@ class StudioStructure(unittest.TestCase):
         self.assertLess(checkout.index('id="purchaseAccept"'),checkout.index('id="orderTotal"'))
         self.assertLess(checkout.index('id="orderTotal"'),checkout.index('id="checkoutPay"'))
         self.assertLess(checkout.index('class="refund-summary"'),checkout.index('id="purchaseAccept"'))
+        self.assertIn('<details class="refund-summary" id="checkoutPolicyDetails"><summary>서비스 이용기간 및 환불·교환 규정</summary>',checkout)
+        self.assertLess(checkout.index('</details>'),checkout.index('id="purchaseAccept"'))
+        self.assertIn("$('#checkoutPolicyDetails').open=false;",page)
         self.assertNotIn('예약 가능 시간 미리보기 ·',page)
 
     def test_compact_booking_followup(self):

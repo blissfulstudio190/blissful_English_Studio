@@ -143,6 +143,11 @@ body:has(#account:not(.hidden)) footer #footerContact:empty{display:none}
 #checkout h2{font-size:16px;margin:0 0 8px}
 #checkout .rule{margin:12px 0}
 #checkout .refund-summary{margin:12px 0 0;padding:10px 0 0;font-size:13px;line-height:1.6;overflow-wrap:anywhere;color:var(--studio-ui-muted,#4b5563)}
+#checkout .refund-summary>summary{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px;cursor:pointer;list-style:none;font-size:16px;font-weight:600;line-height:1.4;color:var(--studio-ui-ink,#1f2937)}
+#checkout .refund-summary>summary::-webkit-details-marker{display:none}
+#checkout .refund-summary>summary::after{content:"";width:8px;height:8px;border-inline-end:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);margin:0 4px 4px 0;flex:none}
+#checkout .refund-summary[open]>summary::after{transform:rotate(225deg);margin:4px 4px 0 0}
+#checkout .refund-summary>summary:focus-visible{outline:2px solid var(--studio-ui-accent,#605079);outline-offset:2px}
 #checkout .refund-summary p{margin:5px 0}
 #checkout .check{margin:10px 0;font-size:13px}
 #checkout #bankCheckout label{font-size:14px}

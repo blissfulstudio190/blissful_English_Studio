@@ -748,6 +748,7 @@ function beginPassCheckout(item){
  saveStoredCart();
  $('#bankDepositor').value=student.name||'';
  $('#bankCopyStatus').textContent='';resetCashReceiptChoice();$('#purchaseAccept').checked=false;$('#checkoutError').textContent='';
+ $('#checkoutPolicyDetails').open=false;
  if(!item.bankTest){window.blissfulAnalytics?.send('cart_added');window.blissfulAnalytics?.send('checkout_started');}
  view('checkout');
 }
