@@ -1791,7 +1791,7 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
 <style id="studio-compact-learning-summary">
 @media screen{
  /* Compact, fully visible navigation; wrapping is preferable to a hidden horizontal strip. */
- main.wrap #myLessons:not(:has(#speakingSimulationPanel.speaking-exam-active:not(.hidden))) #myLessonTabs:not(.hidden):not([hidden]){
+ main.wrap #myLessons:not(:has(#speakingSimulationPanel.speaking-exam-active:not(.hidden))) #myLessonTabs:not([data-adaptive-nav]):not(.hidden):not([hidden]){
   display:flex!important;flex-wrap:wrap!important;gap:3px!important;padding:0!important;margin:0 0 6px!important;
   overflow:visible!important;align-items:stretch;justify-content:flex-start
  }
@@ -1839,7 +1839,7 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
 
 <style id="studio-learning-visible-tabs">
 @media screen and (max-width:600px){
- main.wrap #myLessons:not(:has(#speakingSimulationPanel.speaking-exam-active:not(.hidden))) #myLessonTabs:not(.hidden):not([hidden]){
+ main.wrap #myLessons:not(:has(#speakingSimulationPanel.speaking-exam-active:not(.hidden))) #myLessonTabs:not([data-adaptive-nav]):not(.hidden):not([hidden]){
   display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:2px!important;overflow:visible!important;
  }
  main.wrap #myLessons #myLessonTabs:not(.hidden)>button:not(.hidden):not([hidden]){
@@ -1943,4 +1943,12 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  .insight-search-group .insight-search-row{justify-content:flex-start;text-align:start;min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
 }
 @media screen and (max-width:760px),(pointer:coarse){#todayLearningList .today-learning-row button{min-height:44px!important}}
+</style>
+
+<style id="studio-responsive-touch-navigation">
+@media screen and (max-width:900px),(pointer:coarse){
+ main.wrap #myLessons #myLessonTabs:not(.hidden)>button:not(.hidden):not([hidden]),
+ body[data-studio-session-role]>header>nav#studioHeaderNav.header-nav :is(.nav-left,.nav-right,.header-student-session)>button.link:not(.hidden):not([hidden]),
+ body[data-studio-session-role]>header>nav#studioHeaderNav.header-nav #headerCommunity>summary{min-height:44px!important}
+}
 </style>

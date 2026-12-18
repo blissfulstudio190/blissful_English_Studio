@@ -58,7 +58,7 @@ def register_routes(app):
                     rows = studio_read(c, 'learning_position', owner, limit=1, payload_match=('$.key', key))
                     payload = rows[0] if rows else None
                 else:
-                    row = c.execute("""SELECT payload FROM studio_items WHERE owner=? AND kind='learning_position' 
+                    row = c.execute("""SELECT payload FROM studio_items WHERE owner=? AND kind='learning_position'
                         AND json_extract(payload,'$.source_kind')=? AND json_extract(payload,'$.source_id')=?
                         ORDER BY json_extract(payload,'$.updated') DESC LIMIT 1""", (owner, kind, ident)).fetchone()
                     if row:

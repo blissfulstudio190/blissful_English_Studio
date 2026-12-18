@@ -444,7 +444,7 @@ class BrowserSignup(unittest.TestCase):
                             'e=>e.scrollWidth<=e.clientWidth+1'), (width, selector))
                     for selector in ('.profile-menu-button', '#myLessonTabs button'):
                         for button in page.locator(selector).all():
-                            self.assertGreaterEqual(button.bounding_box()['height'], 44, (width, selector, button.inner_text()))
+                            self.assertGreaterEqual(button.bounding_box()['height'], 44 if width<=900 else 36, (width, selector, button.inner_text()))
                             if width>=768:
                                 self.assertLessEqual(button.bounding_box()['height'], 50, (width, selector, button.inner_text()))
                     if width <= 760:

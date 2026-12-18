@@ -250,7 +250,7 @@ function mountLessonHomework(parent,n,{teacher=false,homework=false}={}){
             }
             field.addEventListener('input',()=>{autosave.schedule();paint()});
             window.addEventListener('online',()=>{if(valid()&&autosave.dirty())void autosave.flush()},{signal:(()=>{const controller=new AbortController();dialog?.addEventListener('close',()=>controller.abort(),{once:true});return controller.signal})()});
-            if(dialog){dialog._homeworkAutosave={dirty:autosave.dirty,settle:()=>submitting?Promise.resolve(false):autosave.settle(),dispose:autosave.dispose};}
+            if(dialog){dialog._homeworkAutosave={dirty:autosave.dirty,busy:()=>submitting,settle:autosave.settle,dispose:autosave.dispose};}
             busy=false;paint();
             if(homework&&section.open){section.scrollIntoView({block:'nearest'});field.focus({preventScroll:true});}
         }catch(e){if(valid()){status.textContent=e.message;const retry=button('다시 시도','secondary',()=>{retry.remove();void load()});content.append(retry)}}

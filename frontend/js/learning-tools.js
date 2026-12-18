@@ -279,7 +279,7 @@ async function refreshLearningOverview(){
  const status=$('#learningOverviewStatus');status.textContent='학습 현황 불러오는 중…';
  try{const d=await api('learning/overview');if(!current())return;
   const resume=$('#continueReader'),journal=$('#continueJournal');
-  const target=d.latest_document?['문서 이어읽기',()=>view('teacherReaderPage',false,{resumeReader:true})]:(d.last_material_read||d.recent_material)?['수업 자료 이어읽기',()=>openMaterials('',d.last_material_read||d.recent_material.id)]:(d.last_journal_read||d.recent_journal)?['일기 이어읽기',()=>view('studentJournalPage',false,{journalPane:'entry:'+(d.last_journal_read||d.recent_journal.id)})]:null;
+  const target=d.latest_document?['문서 이어읽기',()=>view('teacherReaderPage',false,{resumeReader:true})]:(d.last_material_read||d.recent_material)?['수업 자료 이어읽기',()=>openMaterials('',d.last_material_read||d.recent_material.id)]:(d.last_journal_read||d.recent_journal)?['일기 이어읽기',()=>view('studentJournalPage',false,{journalPane:'resume-entry:'+(d.last_journal_read||d.recent_journal.id)})]:null;
   resume.hidden=!target;resume.textContent=target?.[0]||'문서 이어읽기';resume.title=resume.textContent;resume.setAttribute('aria-label',resume.textContent);resume.onclick=()=>{if(identity===qaIdentity()&&target)target[1]()};
   journal.hidden=!d.recent_journal;
   paintLearningTasks(d.tasks||[]);window.StudioLearningInsights?.paint(d);const list=$('#todayLearningList'),progress=$('#myProgressList');
@@ -569,7 +569,7 @@ function openVocabularySaveDialog(expression,onSaved){
   try{const x={expression:expr.value.trim(),meaning:meaning.value.trim()};if(!x.expression)throw Error('영어 표현을 입력해 주세요.');let result;
    if(local){const rows=extraRows();if(rows.filter(r=>r.kind==='vocab'&&r.owner===student.id).length>=300)throw Error('최대 300개까지 저장할 수 있습니다.');extraPut(rows,'vocab',student.id,x)}
    else result=await api('studio/action',{action:'vocab_add',...x});
-   if(owner!==qaIdentity()||!d.open)return;status.textContent=result?.already_saved?'이미 단어장에 저장되어 있습니다.':'단어장에 저장했습니다.';onSaved?.();save.hidden=true;form.append(button('계속 읽기','secondary',()=>d.close()),button('단어장 열기','primary',()=>{d.close();const parent=document.querySelector('#lessonNoteDialog[open]');parent?.close();view('myLessons',false,{learningTab:'vocab'})}));
+   if(owner!==qaIdentity()||!d.open)return;status.textContent=result?.already_saved?'이미 단어장에 저장되어 있습니다.':'단어장에 저장했습니다.';onSaved?.();save.hidden=true;form.append(button('계속 읽기','secondary',()=>d.close()),button('단어장 열기','primary',async()=>{d.close();const parent=document.querySelector('#lessonNoteDialog[open]');if(parent){await closeLessonNoteWithHomework();if(parent.open)return}view('myLessons',false,{learningTab:'vocab'})}));
   }catch(err){if(d.open)status.textContent=err.message}finally{save.disabled=false}};
  d.append(form);document.body.append(d);d.addEventListener('close',()=>d.remove(),{once:true});d.showModal();meaning.focus()
 }

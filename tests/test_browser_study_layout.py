@@ -478,6 +478,23 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 expect(toggle).to_be_hidden()
                         self.assertGreaterEqual(counts[-1],counts[0])
                         self.assertGreaterEqual(counts[2],counts[0])
+                        page.set_viewport_size({'width':320,'height':740})
+                        page.evaluate("()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
+                        tabs=page.locator('#myLessonTabs')
+                        self.assertEqual(tabs.evaluate('e=>getComputedStyle(e).display'),'flex')
+                        self.assertTrue(tabs.evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
+                        hidden_tabs=tabs.locator('button[data-adaptive-overflow]')
+                        self.assertGreater(hidden_tabs.count(),0)
+                        chosen=hidden_tabs.first.get_attribute('id')
+                        page.evaluate("""id=>{const el=document.getElementById(id);el.onclick=()=>{
+                          for(const item of document.querySelectorAll('#myLessonTabs > button[role=tab]'))item.setAttribute('aria-selected',String(item===el));
+                          el.dataset.testActivated='true';
+                        }}""",chosen)
+                        tabs.locator('.studio-adaptive-trigger').click()
+                        tabs.locator('.studio-adaptive-menu > [data-overflow-source="'+chosen+'"]').click()
+                        expect(page.locator('#'+chosen)).to_have_attribute('data-test-activated','true')
+                        if page.locator('#'+chosen).get_attribute('role')=='tab':
+                            expect(page.locator('#'+chosen)).to_be_visible()
                         page.close()
             finally:
                 browser.close()
