@@ -1018,7 +1018,7 @@ function renderProgressPasses(){
  const sameBalance=orders.length===1&&durations.length===1&&Number(orders[0].duration)===durations[0]&&Math.abs(Number(balance(durations[0]))-remainingOf(orders[0]))<1e-8;
  if(!sameBalance){
   const totals=make('div','journey-pass-totals');
-  for(const n of durations){const cell=make('div','journey-pass-cell');cell.append(make('b','',fmtCount(balance(n))+'회'),make('span','',n+'분 수강권'));totals.append(cell)}
+  for(const n of durations){const cell=make('div','journey-pass-cell');cell.dataset.duration=String(n);cell.append(make('b','',fmtCount(balance(n))+'회'),make('span','',n+'분 수강권'));totals.append(cell)}
   e.append(totals);
  }
  if(!orders.length)return;
@@ -1027,9 +1027,11 @@ function renderProgressPasses(){
  for(const r of orders.slice((visualPassPage-1)*2,visualPassPage*2)){
   const n=Number(r.duration),qty=Number(r.quantity),remaining=remainingOf(r),expired=expiryMillis(r)<Date.now(),card=make('div','journey-bundle'),head=make('div','journey-bundle-head'),blocks=make('div','pass-blocks');
   head.append(make('b','',n+'분 수강권'),make('span','tiny','잔여 '+fmtCount(remaining)+' / '+fmtCount(qty)+'회'));
+  blocks.setAttribute('role','list');blocks.setAttribute('aria-label',n+'분 수강권');
   for(let i=0;i<Math.ceil(qty);i++){
-   const available=Math.max(0,Math.min(1,remaining-i)),block=make('span','pass-block pass-block--'+n+(available===0?' unavailable':''),available>0&&available<1?fmtCount(available)+'회':'');
-   if(available>0&&available<1){const color=({25:'#fff5df',50:'#dcefe8',100:'#e7dcf6'})[n];block.style.background='linear-gradient(to right,'+color+' '+(available*100)+'%,#eeebf0 '+(available*100)+'%)'}
+   const available=Math.max(0,Math.min(1,remaining-i)),block=make('span','pass-block pass-block--'+n+(available===0?' unavailable':available<1?' partial':''),available===1?n+'분':available>0?fmtCount(available)+'회':'');
+   if(available>0&&available<1)block.style.setProperty('--pass-available',(available*100)+'%');
+   block.setAttribute('role','listitem');
    block.setAttribute('aria-label',n+'분 수강권 '+(available>0?'잔여 '+fmtCount(available)+'회':expired?'만료':'차감 또는 사용 불가'));blocks.append(block);
   }
   card.append(head,blocks,make('p','tiny',expired?'유효기간 만료':progressExpiryLabel(r)));grid.append(card);

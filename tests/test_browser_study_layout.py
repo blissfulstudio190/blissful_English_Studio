@@ -31,11 +31,11 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page = browser.new_page(viewport={'width':1920,'height':1000})
                 page.set_content(styles + '<body class="studio-visitor-nav" data-studio-session-role="guest">'
                                  + header + '<main class="wrap" id="studioMain">' + pages + '</main></body>')
-                # Public banner is below the navigation in both DOM and visual order.
+                # Public navigation overlays the top of the banner without hiding its main artwork.
                 nav = page.locator('#studioHeaderNav')
                 banner = page.locator('#homeNav')
-                self.assertLessEqual(nav.bounding_box()['y'] + nav.bounding_box()['height'],
-                                     banner.bounding_box()['y'] + 1)
+                self.assertAlmostEqual(nav.bounding_box()['y'],banner.bounding_box()['y'],delta=2)
+                self.assertLess(nav.bounding_box()['height'],banner.bounding_box()['height'])
                 page.evaluate("""() => {
                     document.body.dataset.studioSessionRole='student';
                     document.body.className='studio-member-nav';
@@ -56,21 +56,53 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     page.evaluate("""id => {for (const s of document.querySelectorAll('main.wrap > section'))
                         s.classList.toggle('hidden',s.id!==id);}""", id)
                     page.evaluate("()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
-                for id, limit in (('myLessons',1100),('student',1280),('profile',1100),('cart',790)):
+                for id, limit in (('myLessons',1000),('student',1000),('profile',1000),('cart',1000)):
                     show(id)
                     box=page.locator('#'+id).bounding_box()
                     self.assertAlmostEqual(box['width'],limit,delta=2,msg=str((id,box)))
                     available=page.evaluate('document.documentElement.clientWidth')
                     self.assertAlmostEqual(box['x'],available-box['x']-box['width'],delta=2,msg=str((id,box,available)))
+                    self.assertAlmostEqual(banner.bounding_box()['x'],box['x'],delta=2)
                 show('myLessons')
                 tiles=page.locator('#myLessonTabs > button:not(.studio-adaptive-trigger):visible')
                 self.assertGreaterEqual(tiles.count(),6)
                 self.assertTrue(tiles.evaluate_all("""es=>es.every(e=>getComputedStyle(e).flexDirection==='column'
                      && e.getBoundingClientRect().height>=68 && parseFloat(getComputedStyle(e).borderTopWidth)>0)"""))
+                # Real dashboard pass rendering: matching color palette and equal ticket geometry.
+                learning = (ROOT / 'frontend/js/learning-tools.js').read_text()
+                painter = learning[learning.index('const progressExpiryLabel='):learning.index('function paginateLessonNotes(')]
+                page.add_script_tag(content="""
+                    let visualPassOwner=null,visualPassPage=1;
+                    const passOrders=[{duration:100,status:'paid',amount:1,quantity:4,remaining:1.5,created:3,expires_at:1},
+                      {duration:50,status:'paid',amount:1,quantity:4,remaining:4,created:2,expires_at:1},
+                      {duration:25,status:'paid',amount:1,quantity:4,remaining:2,created:1,expires_at:1}];
+                    function make(tag,cls='',txt=''){const el=document.createElement(tag);el.className=cls;el.textContent=txt;return el}
+                    function balance(n){return passOrders.find(r=>r.duration===n).remaining}
+                    function activePass(){return true}
+                    function expiryMillis(){return Date.now()+86400000}
+                    function lessonPager(el,page,total,change){if(total>1){const b=make('button','','Next');b.onclick=()=>change(page===1?2:1);el.append(b)}}
+                """ + painter)
+                page.evaluate("renderProgressPasses()")
+                pass_blocks=page.locator('#progressPasses .pass-block')
+                self.assertEqual(pass_blocks.count(),8)
+                self.assertTrue(pass_blocks.evaluate_all("""es=>es.every(e=>Math.abs(e.getBoundingClientRect().width-es[0].getBoundingClientRect().width)<1 && e.getBoundingClientRect().height>=30)"""))
+                self.assertEqual(page.locator('.pass-block--100:not(.partial):not(.unavailable)').evaluate("e=>getComputedStyle(e).backgroundColor"),'rgb(220, 234, 250)')
+                self.assertIn('rgb(220, 234, 250)',page.locator('.pass-block--100.partial').evaluate("e=>getComputedStyle(e).backgroundImage"))
+                self.assertEqual(page.locator('.pass-block--50').first.evaluate("e=>getComputedStyle(e).backgroundColor"),'rgb(220, 239, 232)')
+                page.locator('#progressPasses .journey-pager button').click()
+                self.assertEqual(page.locator('.pass-block--25:not(.unavailable)').first.evaluate("e=>getComputedStyle(e).backgroundColor"),'rgb(255, 245, 223)')
+                self.assertEqual(page.locator('.pass-block--25.unavailable').count(),2)
+                self.assertEqual(page.locator('#journeyPanel').evaluate("e=>getComputedStyle(e).animationName"),'studio-learning-section-enter')
+                page.emulate_media(reduced_motion='reduce')
+                self.assertEqual(page.locator('#journeyPanel').evaluate("e=>getComputedStyle(e).animationName"),'none')
+                page.emulate_media(reduced_motion='no-preference')
                 show('profile')
                 page.locator('#notificationJump').click()
                 expect(page.locator('#notificationJump')).to_have_attribute('aria-pressed','true')
                 expect(page.locator('#notificationCard')).to_be_visible()
+                notice_box=page.locator('#notificationCard').bounding_box()
+                profile_box=page.locator('#profile').bounding_box()
+                self.assertAlmostEqual(notice_box['width'],profile_box['width'],delta=2)
                 page.set_viewport_size({'width':390,'height':844})
                 page.evaluate("()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
                 expect(page.locator('#notificationJump')).to_be_visible()
@@ -91,7 +123,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     self.assertGreaterEqual(editor['width'],150)
                     self.assertGreaterEqual(send['height'],44)
                     self.assertLessEqual(send['x']+send['width'],panel['x']+panel['width'])
-                    self.assertLessEqual(panel['width'],901)
+                    profile_box=page.locator('#profile').bounding_box()
+                    self.assertAlmostEqual(panel['width'],profile_box['width'],delta=2)
+                    self.assertAlmostEqual(panel['x'],profile_box['x'],delta=2)
                 page.evaluate("student.guest_trial=true; renderNotificationSettings()")
                 expect(page.locator('#notificationJump')).to_be_hidden()
                 expect(page.locator('#notificationCard')).to_be_hidden()

@@ -130,21 +130,19 @@
    unconstrained and preserve narrower transactional/form layouts. */
 @media screen {
  :root{
-  --studio-page-standard:1100px;
-  --studio-page-booking:1280px;
-  --studio-page-feed:900px;
+  --studio-page-standard:1000px;
+  --studio-page-gutter:clamp(12px,2.2vw,40px);
   --studio-page-wide:1440px;
-  --studio-page-transaction:790px;
  }
- main.wrap{box-sizing:border-box;width:100%;max-width:none;min-width:0;padding-inline:clamp(12px,2.2vw,40px)}
+ body{--studio-active-page-max:var(--studio-page-standard)}
+ body:has(main.wrap>:is(#teacher,#accountingPage,#moderator,#dailyModerator,#extras,#adminAllNotesPage,#adminMaterialsPage,#teacherMessagesPage):not(.hidden,[hidden])){--studio-active-page-max:var(--studio-page-wide)}
+ body:has(main.wrap>#teacherReaderPage:not(.hidden,[hidden])){--studio-active-page-max:100vw}
+ main.wrap{box-sizing:border-box;width:100%;max-width:none;min-width:0;padding-inline:var(--studio-page-gutter)}
  main.wrap>section{min-width:0;box-sizing:border-box}
  main.wrap>:is(#account,#about,#myLessons,#studentMaterialsPage,#profile,#student,#sevenBeatitudes,#dailyBeatitudes,#board,#teacher,#accountingPage,#moderator,#dailyModerator,#extras,#reviews,#adminAllNotesPage,#adminMaterialsPage,#teacherMessagesPage,#teacherReaderPage,#teacherProfile,#studentJournalPage,#passes,#cart,#checkout,#guestTrialPage,#authPage){
   width:100%;max-width:var(--studio-page-max,var(--studio-page-standard));margin-inline:auto;
  }
- main.wrap>:is(#student,#account){--studio-page-max:var(--studio-page-booking)}
- main.wrap>:is(#sevenBeatitudes,#dailyBeatitudes,#board,#reviews,#studentJournalPage){--studio-page-max:var(--studio-page-feed)}
  main.wrap>:is(#teacher,#accountingPage,#moderator,#dailyModerator,#extras,#adminAllNotesPage,#adminMaterialsPage,#teacherMessagesPage){--studio-page-max:var(--studio-page-wide)}
- main.wrap>:is(#cart,#checkout){--studio-page-max:var(--studio-page-transaction)}
  main.wrap>#teacherReaderPage{--studio-page-max:none}
  #passes .pass-purchase-layout{width:100%;max-width:100%;margin-inline:auto}
  #guestTrialPage>.guest-trial-form{max-width:900px}
@@ -160,7 +158,8 @@
  #about .teacher-copy{max-inline-size:80ch}
 }
 @media screen and (max-width:760px), screen and (orientation:landscape) and (max-height:540px) and (max-width:1100px){
- main.wrap{padding-inline:12px}
+ :root{--studio-page-gutter:12px}
+ main.wrap{padding-inline:var(--studio-page-gutter)}
  #guestTrialPage>.guest-trial-form,#authPage:has(#newName:not(.hidden))>.auth-page{max-width:100%}
 }
 </style>
