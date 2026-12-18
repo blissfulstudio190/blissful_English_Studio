@@ -24,9 +24,24 @@ class ResponsiveStudyLayout(unittest.TestCase):
         fixture = """
           let student={id:'fake-student'},admin=false,config={review:false},publicPage=false,
               currentStudioView='myLessons',stopped=0,sent=[],spoken=[],notices=[],allowSpeaking=true;
-          async function api(path,data){if(data){sent.push(data);if(data.action==='transcribe')return {transcript:'I visit the cafe every Friday.'};return {suggested_answer:'I visit a cafe every Friday after work.',feedback:['시간을 구체적으로 말해 보세요.','이유를 추가하세요.']};}return {enabled:true};}
+          const recordings=new WeakMap();let recordingCount=0;
+          async function api(path,data){
+            if(!data)return {enabled:true};
+            sent.push(data);
+            if(data.action==='transcribe'){
+              if(data.audio==='1-2'&&!failed){failed=true;throw Error('Test interruption');}
+              return {transcript:data.audio==='1-2'?'It is relaxing.':'I visit the cafe every Friday.'};
+            }
+            return {corrected_answer:'I visit a cafe every Friday.',suggested_answer:'I visit a cafe every Friday after work.',
+              feedback:['시간을 구체적으로 말해 보세요.','이유를 추가하세요.'],
+              diagnostics:[{category:'grammar',before:'the cafe',after:'a cafe',note:'관사를 확인하세요.'},{category:'detail',before:'',after:'',note:'이유를 추가하세요.'}]};
+          }
           async function requestStudyNotice(kind){notices.push(kind);return kind!=='speaking'||allowSpeaking;}
-          async function* speakingRecordingWavs(){yield {audio:'test-audio',part:1,total:1};}
+          async function* speakingRecordingWavs(blob){
+            if(!recordings.has(blob))recordings.set(blob,++recordingCount);
+            const id=recordings.get(blob),total=id===1?2:1;
+            for(let n=1;n<=total;n++)yield {audio:id+'-'+n,part:n,total};
+          }
           async function requestAzureAudio(text,voice,age,tone){spoken.push({text,voice,age,tone});return new Blob(['speech']);}
           window.Audio=class {
             constructor(src){this.src=src;}
@@ -55,6 +70,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                   document.getElementById('journeyPanel').classList.add('hidden');
                 }""")
                 page.add_script_tag(content=fixture+recorder+data+simulation)
+                self.assertEqual(page.locator('[data-speaking-mode]').evaluate_all('els=>els.map(el=>el.dataset.speakingMode)'), ['practice','exam'])
                 page.locator('[data-speaking-exam=toss]').click()
                 expect(page.locator('#speakingTossGoalRow')).to_be_visible()
                 expect(page.locator('#speakingTossGoal option[value="150"]')).to_contain_text('IH')
@@ -86,25 +102,41 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 for number,prep,answer,reading in (
                         (3,45,30,0),(4,45,30,0),(5,3,15,0),(6,3,15,0),(7,3,30,0),
                         (8,3,15,45),(9,3,15,0),(10,3,30,0),(11,45,60,0)):
+                    self.assertEqual(page.evaluate('sent.length'),0)
                     timed_question(number,prep,answer,reading)
                 self.assertEqual(page.evaluate("spoken.find(x=>x.text.includes('Could you tell me')).text.split('Could you tell me').length"),3)
                 self.assertTrue(page.evaluate("spoken.every(x=>x.voice==='male'&&x.tone==='professional')"))
                 self.assertEqual(page.evaluate("notices.slice(0,2)"),['listening','speaking'])
                 expect(page.locator('#speakingSummary')).to_have_text('11 / 11문항 녹음 완료')
-                expect(page.locator('#speakingBatchStatus')).to_have_text('11문항 자동 텍스트 변환 완료')
-                self.assertEqual(page.evaluate("sent.filter(x=>x.action==='transcribe').length"),11)
                 self.assertEqual(page.locator('#speakingRecordings audio').count(),11)
                 first = page.locator('#speakingRecordings details').first
+                expect(page.locator('#speakingBatchStatus')).to_contain_text('0/11 완료')
                 expect(first.locator('textarea')).to_have_value('I visit the cafe every Friday.')
-                expect(first.locator('button').filter(has_text='텍스트 변환')).to_be_hidden()
+                expect(first.get_by_text('Test interruption',exact=False)).to_be_visible()
+                expect(first.get_by_role('button',name='AI Suggested Answer',exact=True)).to_be_disabled()
+                self.assertEqual(page.evaluate('sent.map(x=>x.audio)'),['1-1','1-2'])
+                page.locator('#speakingTranscribeAll').click()
+                expect(page.locator('#speakingBatchStatus')).to_have_text('11문항 음성 변환 완료')
+                expect(first.locator('textarea')).to_have_value('I visit the cafe every Friday. It is relaxing.')
+                self.assertEqual(page.evaluate("sent.filter(x=>x.audio==='1-1').length"),1)
+                self.assertEqual(page.evaluate("sent.filter(x=>x.audio==='1-2').length"),2)
                 first.get_by_role('button',name='AI Suggested Answer',exact=True).click()
-                expect(first.locator('.speaking-model-answer')).to_contain_text('after work')
+                expect(first.locator('.speaking-corrected-answer')).to_contain_text('I visit a cafe')
+                expect(first.locator('.speaking-suggested-answer')).to_contain_text('after work')
                 self.assertEqual(first.locator('.speaking-ai-feedback li').count(),2)
                 self.assertEqual(page.evaluate("sent.find(x=>x.action==='suggest').goal"),'150')
+                expect(first.get_by_role('button',name='AI Suggested Answer',exact=True)).to_be_disabled()
+                first.locator('textarea').fill('Changed.')
+                expect(first.locator('.speaking-suggested-answer')).to_have_count(0)
+                first.locator('textarea').fill('I visit the cafe every Friday. It is relaxing.')
+                expect(first.locator('.speaking-suggested-answer')).to_be_visible()
+                expect(first.get_by_role('button',name='AI Suggested Answer',exact=True)).to_be_disabled()
                 page.locator('#speakingAnalyzeAll').click()
                 expect(page.locator('#speakingBatchStatus')).to_have_text('11문항 AI 피드백 완료')
-                self.assertEqual(page.locator('#speakingRecordings .speaking-model-answer').count(),11)
-                self.assertEqual(page.evaluate('sent.length'),22)
+                self.assertEqual(page.locator('#speakingRecordings .speaking-suggested-answer').count(),11)
+                expect(page.locator('#speakingFocusSummary')).to_contain_text('문법 · 11문항')
+                expect(page.locator('#speakingFocusSummary')).to_contain_text('구체적인 근거 · 11문항')
+                self.assertEqual(page.evaluate('sent.length'),24)
                 page.locator('#speakingToggleAll').click()
                 self.assertEqual(page.locator('#speakingRecordings details[open]').count(),0)
                 page.locator('#speakingToggleAll').click()
@@ -168,7 +200,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 practice=page.locator('#speakingPracticeContent')
                 expect(practice.locator('textarea')).to_have_value('I visit the cafe every Friday.')
                 practice.get_by_role('button',name='AI Suggested Answer',exact=True).click()
-                expect(practice.locator('.speaking-model-answer')).to_contain_text('after work')
+                expect(practice.locator('.speaking-suggested-answer')).to_contain_text('after work')
                 page.locator('#speakingRetry').click()
                 expect(page.locator('#speakingQuestionNumber')).to_have_text('1 / 11')
                 self.assertEqual(practice.locator('audio').count(),0)
@@ -180,12 +212,12 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(page.locator('#speakingPracticeReview')).to_be_visible()
                 expect(practice.locator('textarea')).to_have_value('I visit the cafe every Friday.')
                 practice.get_by_role('button',name='AI Suggested Answer',exact=True).click()
-                expect(practice.locator('.speaking-model-answer')).to_be_visible()
+                expect(practice.locator('.speaking-suggested-answer')).to_be_visible()
                 page.locator('#speakingPracticeNext').click()
                 for _ in range(10):
                     page.locator('#speakingSkip').click()
                 expect(page.locator('#speakingSummary')).to_have_text('1 / 11문항 녹음 완료')
-                expect(page.locator('#speakingRecordings .speaking-model-answer')).to_have_count(1)
+                expect(page.locator('#speakingRecordings .speaking-suggested-answer')).to_have_count(1)
                 expect(page.locator('#speakingAnalyzeAll')).to_be_disabled()
                 # Declining automatic transfer must not prevent practice or send audio.
                 page.evaluate("student={id:'consent-test'};allowSpeaking=false;window.studioSpeakingSimulation.sync()")

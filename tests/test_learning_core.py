@@ -194,13 +194,40 @@ class SpeakingFeedbackTests(unittest.TestCase):
         fields=self.fields(exam='toss',goal='150',task='Read aloud')
         def response(points):
             return {'status':'completed','output':[{'type':'message','content':[
-                {'type':'output_text','text':json.dumps({'suggested_answer':'Changed text','feedback':points})}]}]}
-        self.assertEqual(parse_suggestion(response(['핵심 교정']),fields)['suggested_answer'],fields['question'])
-        self.assertRaises(ValueError,parse_suggestion,response(['x']*4),fields)
+                {'type':'output_text','text':json.dumps({'corrected_answer':'Changed text','suggested_answer':'Expanded text','feedback':points})}]}]}
+        point={'category':'transcript_match','before':'','after':'','note':'핵심 교정'}
+        parsed=parse_suggestion(response([point]),fields)
+        self.assertEqual(parsed['suggested_answer'],fields['question'])
+        self.assertEqual(parsed['corrected_answer'],fields['question'])
+        self.assertRaises(ValueError,parse_suggestion,response([point]*4),fields)
+
+    def test_corrected_and_target_answers_with_verified_evidence(self):
+        from studio_speaking_feedback import parse_suggestion, suggestion_payload
+        fields=self.fields()
+        payload=suggestion_payload(fields,'test')
+        self.assertEqual(payload['text']['format']['schema']['required'],
+                         ['corrected_answer','suggested_answer','feedback'])
+        self.assertIn('never expand it with details',payload['instructions'])
+        self.assertIn('bracketed prompts',payload['instructions'])
+        valid={'category':'grammar','before':'go park','after':'go to the park','note':'전치사를 사용하세요.'}
+        fabricated={**valid,'before':'I run in the park'}
+        unsupported={**valid,'after':'I go to the beach'}
+        def response(points):
+            return {'status':'completed','output':[{'type':'message','content':[
+                {'type':'output_text','text':json.dumps({'corrected_answer':'I go to the park.',
+                   'suggested_answer':'I go to the park. [add your own detail]','feedback':points})}]}]}
+        result=parse_suggestion(response([valid,fabricated,unsupported]),fields)
+        self.assertEqual(result['corrected_answer'],'I go to the park.')
+        self.assertIn('[add your own detail]',result['suggested_answer'])
+        self.assertEqual(result['diagnostics'],[valid])
+        self.assertEqual(result['feedback'],[valid['note']])
+        for invalid in [fabricated,unsupported,{**valid,'category':'pronunciation'},{**valid,'after':''}]:
+            with self.subTest(invalid=invalid),self.assertRaises(ValueError):
+                parse_suggestion(response([invalid]),fields)
 
     def test_validated_audio_is_bounded_and_daily_usage_is_private(self):
         import base64, sqlite3
-        from studio_speaking_feedback import validated_recording, reserve_usage, PERSONAL_DAILY_LIMIT
+        from studio_speaking_feedback import validated_recording, reserve_usage, PERSONAL_DAILY_LIMITS, STUDIO_DAILY_LIMIT
         buf=BytesIO()
         with wave.open(buf,'wb') as w:
             w.setparams((1,2,16000,0,'NONE','not compressed'))
@@ -210,11 +237,16 @@ class SpeakingFeedbackTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validated_recording(base64.b64encode(b'not wav').decode())
         with sqlite3.connect(':memory:',isolation_level=None) as c:
-            for _ in range(PERSONAL_DAILY_LIMIT):
+            for _ in range(PERSONAL_DAILY_LIMITS['transcribe']):
                 self.assertTrue(reserve_usage(c,'test-owner','2026-12-18','transcribe'))
             self.assertFalse(reserve_usage(c,'test-owner','2026-12-18','transcribe'))
             self.assertTrue(reserve_usage(c,'test-owner','2026-12-18','suggest'))
-            self.assertTrue(reserve_usage(c,'another-owner','2026-12-18','transcribe'))
+            for _ in range(PERSONAL_DAILY_LIMITS['suggest']-1):
+                self.assertTrue(reserve_usage(c,'test-owner','2026-12-18','suggest'))
+            self.assertFalse(reserve_usage(c,'test-owner','2026-12-18','suggest'))
+            for n in range(STUDIO_DAILY_LIMIT-PERSONAL_DAILY_LIMITS['transcribe']):
+                self.assertTrue(reserve_usage(c,'other-'+str(n),'2026-12-18','transcribe'))
+            self.assertFalse(reserve_usage(c,'new-owner','2026-12-18','transcribe'))
             self.assertTrue(reserve_usage(c,'test-owner','2026-12-19','transcribe'))
             self.assertEqual([r[1] for r in c.execute('PRAGMA table_info(speaking_ai_daily)')],['owner','day','action','uses'])
 

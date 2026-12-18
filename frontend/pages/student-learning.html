@@ -7,8 +7,8 @@
         <button type="button" class="secondary" data-speaking-exam="toss" aria-pressed="false"><strong>TOEIC Speaking</strong><span>11문항 · 약 20분</span></button>
       </div>
       <div class="speaking-mode" role="group" aria-label="모의고사 모드">
-        <button type="button" class="secondary" data-speaking-mode="exam" aria-pressed="true"><strong>실전 모의고사</strong><span>시험 종료 후 전체 피드백</span></button>
         <button type="button" class="secondary" data-speaking-mode="practice" aria-pressed="false"><strong>연습 모의고사</strong><span>문항별 피드백 · 재도전</span></button>
+        <button type="button" class="secondary" data-speaking-mode="exam" aria-pressed="true"><strong>실전 모의고사</strong><span>시험 종료 후 전체 피드백</span></button>
       </div>
       <label id="speakingTossGoalRow" hidden>목표 점수<select id="speakingTossGoal" aria-label="TOEIC Speaking 목표 점수"></select></label>
       <p class="tiny">자체 제작 연습 문제이며 공식 시험 및 점수가 아닙니다. 녹음과 결과는 현재 화면에서만 보관됩니다.</p>
@@ -66,8 +66,9 @@
     <div id="speakingReview" hidden>
       <h3>답변 및 피드백</h3><p id="speakingSummary" role="status"></p><p id="speakingReviewGoal" class="tiny"></p><p id="speakingAIStatus" class="tiny" role="status"></p>
       <p class="tiny">변환된 답변을 확인·수정하고 목표 등급에 맞춘 개선 답변과 핵심 피드백을 요청하세요. 공식 성적이나 발음 점수를 산출하지 않습니다.</p>
-      <div class="board-actions speaking-actions"><button type="button" class="primary" id="speakingAnalyzeAll" disabled>전체 AI 피드백</button><button type="button" class="secondary" id="speakingToggleAll">전체 펼치기</button></div>
+      <div class="board-actions speaking-actions"><button type="button" class="primary" id="speakingAnalyzeAll" disabled>전체 AI 피드백</button><button type="button" class="secondary" id="speakingTranscribeAll" hidden disabled>전체 음성 변환</button><button type="button" class="secondary" id="speakingToggleAll">전체 펼치기</button></div>
       <p class="tiny" id="speakingBatchStatus" role="status"></p>
+      <div id="speakingFocusSummary" class="speaking-ai-feedback" hidden></div>
       <div id="speakingRecordings"></div>
       <button type="button" class="primary" id="speakingRestart">새 모의고사</button>
     </div>
