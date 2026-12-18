@@ -1884,6 +1884,80 @@ class LaunchReadiness(unittest.TestCase):
             self.assertIn('<section id="account">',home)
             self.assertNotIn('<section class="hidden" id="board">',home)
 
+    def test_favbread_search_routes_are_public_text_only_and_revoke_immediately(self):
+        from studio_diary_community import post_key
+        from studio_diary_search import SEARCH_POLICY
+        import studio_request_context as context
+        from xml.etree import ElementTree as ET
+
+        day = context.now().date().isoformat()
+        # Isolate journal fixtures from all other launch tests.
+        with tempfile.TemporaryDirectory() as root, patch('studio_settings.DB', str(Path(root)/'search.sqlite3')):
+            import studio_schema
+            from studio_workspace_schema import init_workspace
+            studio_schema.init_schema(str(Path(root)/'search.sqlite3'))
+            init_workspace(str(Path(root)/'search.sqlite3'))
+            with context.db() as c:
+                c.execute("""INSERT INTO students(id,name,email,password_hash,created,verified)
+                             VALUES('student_a','Secret legal name','private@example.invalid','unused',0,1)""")
+            client = self.studio.app.test_client()
+            member = self.member()
+            key = post_key('student_a', day)
+            path = '/public/journal/'+key
+            def urls():
+                return {node.text for node in ET.fromstring(client.get('/sitemap.xml').data)
+                        .findall('.//{*}loc')}
+            self.assertNotIn(self.studio.seo_origin()+path, urls())  # no journal schema yet
+            self.assertEqual(client.get(path).status_code, 404)
+            def change(**kwargs):
+                return self.post(member, '/api/student/diary', dict(day=day, **kwargs))
+            draft = change(action='save', original='Private before-edit text.', title='<script>alert(1)</script>')
+            self.assertEqual(draft.status_code, 200, draft.get_json())
+            stamp = draft.json['item']['updated']
+            with context.db() as c:
+                c.execute("UPDATE private_diary SET corrected=?,feedback=? WHERE owner=? AND day=?",
+                          ('Public after-edit <b>text</b>.','Private feedback.','student_a',day))
+            def publish(visibility='public', policy=SEARCH_POLICY):
+                return change(action='publish', visibility=visibility,
+                              updated=stamp, share_consent=True, search_policy=policy)
+            self.assertEqual(publish(policy=None).status_code, 200)
+            self.assertEqual(client.get(path).status_code, 404)
+            self.assertNotIn(self.studio.seo_origin()+path, urls())
+            self.assertEqual(publish().status_code, 200)
+            response = client.get(path, headers={'Host':'untrusted.example'})
+            self.assertEqual(response.status_code, 200)
+            html = response.get_data(as_text=True)
+            self.assertIn('Public after-edit &lt;b&gt;text&lt;/b&gt;.', html)
+            self.assertIn('&lt;script&gt;alert(1)&lt;/script&gt;', html)
+            for private in ('Private before-edit text.', 'Private feedback.', 'private@example.invalid',
+                            'Secret legal name', '<script>alert(1)</script>', 'untrusted.example'):
+                self.assertNotIn(private, html)
+            self.assertIn('name="robots" content="index, follow', html)
+            self.assertNotIn('X-Robots-Tag', response.headers)
+            self.assertIn('no-store', response.headers['Cache-Control'])
+            self.assertIn(self.studio.seo_origin()+path, urls())
+            self.assertIn(self.studio.seo_origin()+path, html)
+            self.assertNotIn('Disallow: /public/', client.get('/robots.txt').text)
+            self.assertIn('noindex', client.get('/policy/privacy').headers['X-Robots-Tag'])
+            self.assertEqual(client.get('/public/journal/not-a-key').status_code, 404)
+            with patch('studio_settings.REVIEW_MODE', True):
+                self.assertEqual(client.get(path).status_code, 404)
+                self.assertNotIn(self.studio.seo_origin()+path, urls())
+            for visibility in ('teacher_only', 'private'):
+                self.assertEqual(publish(visibility).status_code, 200)
+                blocked = client.get(path)
+                self.assertEqual(blocked.status_code, 404)
+                self.assertIn('noindex', blocked.headers['X-Robots-Tag'])
+                self.assertNotIn(self.studio.seo_origin()+path, urls())
+                self.assertEqual(publish().status_code, 200)
+            self.assertEqual(self.post(member, '/api/diary/community/delete', {'post':key}).status_code, 200)
+            self.assertEqual(client.get(path).status_code, 404)
+            self.assertNotIn(self.studio.seo_origin()+path, urls())
+            self.assertEqual(publish().status_code, 200)
+            self.assertEqual(change(action='delete').status_code, 200)
+            self.assertEqual(client.get(path).status_code, 404)
+            self.assertNotIn(self.studio.seo_origin()+path, urls())
+
     def test_home_shortcut_brand_assets(self):
         import io
         from PIL import Image

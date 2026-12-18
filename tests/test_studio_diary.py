@@ -54,6 +54,36 @@ class DiaryTests(unittest.TestCase):
         return self.post(owner, action='publish', day=day, visibility=visibility,
                          share_consent=consent, updated=item['updated'])
 
+    def test_search_publication_requires_current_explicit_public_choice(self):
+        from studio_diary_search import SEARCH_POLICY, search_publications
+
+        day = '2026-12-15'
+        item = self.post(action='save', day=day, original='Shared text.').json['item']
+        args = dict(action='publish', day=day, visibility='public', share_consent=True,
+                    updated=item['updated'])
+        self.assertEqual(self.post(**args).status_code, 200)
+        feed = self.client.get('/api/diary/community').json['items'][0]
+        self.assertNotIn('search_path', feed)
+        with self.db() as c:
+            self.assertEqual(search_publications(c, day), [])
+        self.assertEqual(self.post(**dict(args, search_policy=SEARCH_POLICY,
+                                          share_consent=False)).status_code, 403)
+        self.assertEqual(self.post(**dict(args, search_policy=SEARCH_POLICY)).status_code, 200)
+        feed = self.client.get('/api/diary/community').json['items'][0]
+        self.assertEqual(feed['search_path'], '/public/journal/'+feed['post_key'])
+        with self.db() as c:
+            self.assertEqual(len(search_publications(c, day)), 1)
+        self.assertEqual(self.post(**dict(args, visibility='teacher_only',
+                                         search_policy=SEARCH_POLICY)).status_code, 200)
+        with self.db() as c:
+            self.assertEqual(search_publications(c, day), [])
+            self.assertEqual(c.execute('SELECT COUNT(*) FROM diary_search_publications').fetchone()[0], 0)
+        self.assertEqual(self.post(**dict(args, search_policy=SEARCH_POLICY)).status_code, 200)
+        self.assertEqual(self.post(action='save', day=day, original='Changed private draft.').status_code, 200)
+        with self.db() as c:
+            self.assertEqual(search_publications(c, day), [])
+            self.assertEqual(c.execute('SELECT COUNT(*) FROM diary_search_publications').fetchone()[0], 0)
+
     def test_matching_text_does_not_replace_entry_feedback_on_topic_change(self):
         day = '2026-12-15'
         self.post(action='save', original='Same.')
