@@ -27,7 +27,7 @@ class BrowserDiary(unittest.TestCase):
         diary=(ROOT/'frontend/js/student-diary.js').read_text(encoding='utf-8')
         styles+=''.join('<style>'+m+'</style>' for m in re.findall(r"node\('style',`([\s\S]*?)`\)",diary))
         markup="""<main class="wrap"><section id="studentJournalPage" class="diary-compact-dialog">
-            <div class="month diary-editor-heading"><h2>Counting My Blessings</h2><button class="secondary journal-menu">메뉴</button><button class="secondary" aria-pressed="false">⛶</button><button class="secondary">My Learning으로 돌아가기</button></div>
+            <div class="month diary-editor-heading"><h2>Counting My Blessings</h2><button class="secondary journal-menu" aria-label="메뉴">☰</button><button class="secondary" aria-pressed="false" aria-label="집중 모드">⛶</button><button class="secondary journal-back-button" aria-label="My Learning으로 돌아가기">←</button></div>
             <div class="diary-date-row"><input type="date" value="2026-12-18"><button class="secondary">새 일기</button><label class="check"><input type="checkbox"><span>자유 주제</span></label><select><option>기분 선택</option></select>
             <div class="journal-media-tools"><button class="secondary">사진 추가</button><button class="secondary">음악 추가</button><button class="secondary">꾸미기</button></div></div>
             <label class="diary-title-field">Title (Topic)<input type="text"></label>
@@ -414,10 +414,12 @@ class BrowserDiary(unittest.TestCase):
                     goal=page.locator('.insight-goals').bounding_box()
                     report=page.locator('.insight-week-report').bounding_box()
                     progress=page.locator('#myProgressOverview').bounding_box()
+                    expect(page.locator('.insight-week-report')).not_to_have_attribute('open','')
+                    expect(page.locator('.insight-goals .insight-week-report')).to_have_count(1)
+                    self.assertGreaterEqual(report['y'],page.locator('.insight-goals>.insight-metrics').bounding_box()['y']+page.locator('.insight-goals>.insight-metrics').bounding_box()['height'])
                     if width>920:
-                        self.assertLessEqual(goal['x']+goal['width'],report['x'])
-                        self.assertLessEqual(report['x']+report['width'],progress['x'])
-                        self.assertLessEqual(max(goal['y'],report['y'],progress['y'])-min(goal['y'],report['y'],progress['y']),2)
+                        self.assertLessEqual(goal['x']+goal['width'],progress['x'])
+                        self.assertLessEqual(abs(goal['y']-progress['y']),2)
                     actions=page.locator('#learningQuickActions>button').all()
                     self.assertEqual(len(actions),2)
                     self.assertLessEqual(max(b.bounding_box()['y'] for b in actions)-min(b.bounding_box()['y'] for b in actions),2)
@@ -2081,7 +2083,7 @@ class BrowserDiary(unittest.TestCase):
                 page.add_script_tag(content=(ROOT/'frontend/js/journal-card.js').read_text())
                 page.add_script_tag(content=study_layout_helpers())
                 page.add_script_tag(content=(ROOT/'frontend/js/student-diary.js').read_text())
-                page.get_by_role('button',name='Counting My Blessings',exact=True).click()
+                page.get_by_role('button',name='My Journal',exact=True).click()
                 expect(page.locator('section#studentJournalPage')).to_be_visible()
                 expect(page.locator('#myLessons')).to_be_hidden()
                 self.assertEqual(page.locator('dialog[aria-label="My Journal"]').count(),0)
@@ -2348,7 +2350,7 @@ class BrowserDiary(unittest.TestCase):
                 page.get_by_role('button',name='집중 모드 끝내기',exact=True).click()
                 self.assertEqual(page.evaluate("items.find(i=>i.custom_title==='A happy moment').feedback"),'Use have.')
                 page.evaluate("owner='';student=null;document.getElementById('studentReaderOpen').hidden=true")
-                expect(page.get_by_role('button',name='Counting My Blessings',exact=True)).to_be_hidden()
+                expect(page.get_by_role('button',name='My Journal',exact=True)).to_be_hidden()
                 expect(editor).to_have_count(0)
                 self.assertEqual(errors,[])
             finally:

@@ -315,7 +315,7 @@ test('shared action icons preserve labels and skip existing and authored control
     ['오답노트 · 3','mistakes'], ['Urgent','urgent'], ['Important','star'],
     ['예약 확인','calendar'], ['수강권 충전','ticket'], ['저장','save'], ['삭제','trash'],
     ['이메일 보내기','mail'], ['Reader','book'], ['Shadowing','mic'], ['결제하기','wallet'],
-    ['+ Add student','plus'],
+    ['+ Add student','plus'], ['My Journal','note'], ['My Notebook','vocab'], ['새 일기','plus'], ['공개 범위 · 게시','send'],
   ];
   const controls = cases.map(([text]) => button(text));
   const excluded = [button('저장',{svg:true}),button('Reader',{study:true}),button('저장',{excluded:true})];

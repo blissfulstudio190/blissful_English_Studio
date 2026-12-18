@@ -259,7 +259,7 @@ $('#adminChangeForm').onsubmit=async e=>{e.preventDefault();const r=adminChangeT
 let vocabPage=1,vocabOwner=null,vocabItems=[];
 function canViewMyNotes(){return !!student?.id&&!admin&&!student?.guest_trial}
 function canUseVocabulary(){return canViewMyNotes()&&!config.review}
-const myLessonTabsConfig=[['journey','journeyTab','journeyPanel'],['lessons','lessonNotesOpen','lessonNotesTabPanel'],['materials','learningInboxOpen','studentMaterialsPage'],['vocab','vocabTab','notesPanel'],['speaking','speakingSimulationTab','speakingSimulationPanel']];
+const myLessonTabsConfig=[['journey','journeyTab','journeyPanel'],['vocab','vocabTab','notesPanel'],['lessons','lessonNotesOpen','lessonNotesTabPanel'],['materials','learningInboxOpen','studentMaterialsPage'],['speaking','speakingSimulationTab','speakingSimulationPanel']];
 function selectMyLessonTab(tab,focus=false){if(tab!=='vocab')suspendInlineStudy();
  const allowed=canViewMyNotes(),materialsAllowed=allowed&&!config.review&&!publicPage,active=allowed&&myLessonTabsConfig.some(([key])=>key===tab)&&(!['materials','speaking'].includes(tab)||materialsAllowed)?tab:'journey';
  if(allowed&&active!=='materials')rememberNavigationChoice('learning',active);

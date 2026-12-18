@@ -19,6 +19,14 @@ class StudioStructure(unittest.TestCase):
         self.assertNotIn('새 자료가 등록되면 이곳에서 확인할 수 있어요.',tools)
         self.assertIn("box.dataset.noticeState=kind==='error'?'error':'info'",tools)
         self.assertIn("if(!r){p.replaceChildren();return}",tools)
+        tabs=page[page.index('id="myLessonTabs"'):page.index('id="journeyPanel"')]
+        order=['journeyTab','vocabTab','lessonNotesOpen','learningInboxOpen','studentReaderOpen','speakingSimulationTab']
+        self.assertEqual(sorted(order,key=lambda name:tabs.index('id="'+name+'"')),order)
+        self.assertIn('<span>My Notebook</span>',tabs)
+        journal=(ROOT/'frontend/js/student-diary.js').read_text()
+        self.assertIn("label.textContent='My Journal'",journal)
+        self.assertIn('journeyTab.after(entry)',journal)
+
 
     def test_media_budget_rejects_excess_work_and_releases_after_error(self):
         from studio_media_budget import WorkBudget

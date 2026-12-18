@@ -2,7 +2,7 @@
 (function(){
  const journalTitles=Object.freeze({diary:'Counting My Blessings',archive:'7 Days of Beatitudes',community:'Favbread'});
  const entry=document.createElement('button');
- entry.type='button';entry.className='secondary compact-action hidden';entry.hidden=true;entry.textContent=journalTitles.diary;
+ entry.type='button';entry.className='secondary compact-action hidden';entry.hidden=true;entry.textContent='My Journal';
  const reader=document.getElementById('studentReaderOpen');
  if(!reader)return;
  const journeyTab=document.getElementById('journeyTab'),lessonTabs=document.getElementById('myLessonTabs');
@@ -10,7 +10,7 @@
   entry.id='todayBlessingOpen';entry.className='hidden';entry.setAttribute('aria-controls','studentJournalPage');
   const art=document.createElementNS('http://www.w3.org/2000/svg','svg');art.setAttribute('viewBox','0 0 24 24');art.setAttribute('aria-hidden','true');art.setAttribute('fill','none');art.setAttribute('stroke','currentColor');art.setAttribute('stroke-width','1.6');art.setAttribute('stroke-linecap','round');art.setAttribute('stroke-linejoin','round');
   const sprout=document.createElementNS('http://www.w3.org/2000/svg','path');sprout.setAttribute('d','M12 21V11M12 14C5 14 3 10 3 5c6 0 9 3 9 9Zm0-3c0-5 3-8 9-8 0 5-3 8-9 8Z');art.append(sprout);
-  const label=document.createElement('span');label.textContent=journalTitles.diary;entry.replaceChildren(art,label);
+  const label=document.createElement('span');label.textContent='My Journal';entry.replaceChildren(art,label);
   journeyTab.after(entry);
  }else reader.after(entry);
  const canParticipate=id=>id==='teacher'||id.startsWith('student:');
@@ -185,8 +185,11 @@
   return tabs;
  }
  function journalMenu(){
-  const menu=b('메뉴',()=>menu.setAttribute('aria-expanded',String(dialog.classList.toggle('journal-menu-open'))),'secondary journal-menu');
-  menu.setAttribute('aria-expanded','false');
+  const menu=b('',()=>paint(dialog.classList.toggle('journal-menu-open')),'secondary journal-menu');
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg'),path=document.createElementNS(svg.namespaceURI,'path');
+  svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','1.8');svg.setAttribute('stroke-linecap','round');svg.append(path);menu.append(svg);
+  function paint(open){const label=open?'메뉴 닫기':'메뉴';menu.setAttribute('aria-label',label);menu.title=label;menu.setAttribute('aria-expanded',String(open));path.setAttribute('d',open?'M6 6l12 12M18 6L6 18':'M4 6h16M4 12h16M4 18h16')}
+  paint(false);
   return menu;
  }
  function journalBackButton(action=closePage){
@@ -307,14 +310,14 @@
   free.type='checkbox';free.checked=!!row?.free_topic;freeLabel.append(free,node('span','자유 주제'));
   nav.append(date,newButton,freeLabel);dialog.append(nav);
   const topicBox=node('div','','card diary-topic-box');topicBox.setAttribute('aria-label','오늘의 글쓰기 주제');topicBox.append(node('p','주제를 불러오는 중…','tiny'));dialog.append(topicBox);
-  let prompt='';
+  let prompt='',hasTopic=null;
   function showPrompt(){
-   topicBox.hidden=free.checked;
+   topicBox.hidden=free.checked||hasTopic===false;
    titleField.placeholder=free.checked?'Free writing':prompt||'제목을 입력해 주세요';
   }
   free.onchange=()=>{showPrompt();changed()};
   studioJsonRequest('student/diary/topic?day='+encodeURIComponent(day),undefined,undefined,{noStore:true}).then(({topic:t})=>{
-   if(!current(e))return;prompt=t?.topic||'';showPrompt();if(!t){topicBox.classList.add('diary-topic-empty');topicBox.replaceChildren(node('p','등록된 주제 없음 · 자유롭게 작성하세요.','tiny'));return}topicBox.replaceChildren(node('h3',t.topic));if(t.hint)topicBox.append(node('p',t.hint,'tiny'));const example=node('div');renderIllustrated(example,t.example,t.image_url,t.image_position,'오늘의 주제 사진');topicBox.append(example);
+   if(!current(e))return;prompt=t?.topic||'';hasTopic=Boolean(t);showPrompt();if(!t){topicBox.replaceChildren();return}topicBox.replaceChildren(node('h3',t.topic));if(t.hint)topicBox.append(node('p',t.hint,'tiny'));const example=node('div');renderIllustrated(example,t.example,t.image_url,t.image_position,'오늘의 주제 사진');topicBox.append(example);
   }).catch(()=>{if(current(e))topicBox.replaceChildren(node('p','주제를 불러오지 못했어요. 자유롭게 일기를 작성해 주세요.','tiny'))});
   const titleField=node('input');titleField.type='text';titleField.maxLength=200;titleField.value=row?.custom_title||'';titleField.setAttribute('aria-label','Title (Topic)');const titleLabel=node('label','Title (Topic)','diary-title-field');titleLabel.append(titleField);showPrompt();
   const input=node('textarea');input.rows=4;input.maxLength=JOURNAL_MAX_CHARS;input.value=row?.original||'';input.placeholder='';input.setAttribute('aria-label','영어 일기');

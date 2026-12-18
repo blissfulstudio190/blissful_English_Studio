@@ -12,15 +12,11 @@
  const heading=(parent,text,icon)=>{const title=node('h3','',text);if(icon)title.dataset.actionIcon=icon;parent.append(title)};
  const clear=()=>{generation++;host.replaceChildren();host.hidden=true;quick.replaceChildren();quick.hidden=true};
  function weekPanel(week,studentMode){
-  const totals=[['학습한 날',week.total.active_days+'일'],['수업 시간',week.total.minutes+'분']];
-  const activities=[['읽기',week.total.read+'회'],['듣기',week.total.listen+'회'],['따라 읽기',week.total.shadow+'회'],...(studentMode?[['일기',week.total.write+'편']]:[])];
-  const details=node('details','insight-detail'),summary=node('summary','',studentMode?'자세히 보기':'최근 7일 학습 리포트');
+  const details=node('details',studentMode?'insight-detail insight-week-report':'insight-detail'),summary=node('summary','','최근 7일 학습 리포트');
   summary.dataset.actionIcon='report';details.append(summary);
-  addMetrics(details,studentMode?activities:[...totals,...activities]);
+  addMetrics(details,[['학습한 날',week.total.active_days+'일'],['수업 시간',week.total.minutes+'분'],['읽기',week.total.read+'회'],['듣기',week.total.listen+'회'],['따라 읽기',week.total.shadow+'회'],...(studentMode?[['일기',week.total.write+'편']]:[])]);
   const table=node('div','insight-days');for(const d of week.days){const row=node('div','insight-day');row.append(node('span','',d.date.slice(5)),node('span','',d.lessons?d.minutes+'분 수업':'—'),node('span','',d.read+' 읽기 · '+d.listen+' 듣기 · '+d.shadow+' 쉐도잉'+(studentMode?' · '+d.write+' 일기':'')));table.append(row)}details.append(table);
-  details.append(node('p','tiny','수업 시간과 학습 정원에 기록된 활동 횟수입니다. 실제 개인 학습 시간을 추정하지 않습니다.'));
-  if(!studentMode)return details;
-  const report=node('section','insight-week-report');heading(report,'최근 7일 학습 리포트','report');addMetrics(report,totals);report.append(details);return report;
+  details.append(node('p','tiny','수업 시간과 학습 정원에 기록된 활동 횟수입니다. 실제 개인 학습 시간을 추정하지 않습니다.'));return details;
  }
  function nextCard(data){
   const box=node('section','insight-next');const next=data.next_lesson;
@@ -46,7 +42,7 @@
   for(const key of ['read','listen','write']){const label=node('label','',labels[key]),input=node('input');input.type='number';input.min='0';input.max='10';input.step='1';input.required=true;input.value=goals[key];fields[key]=input;label.append(input);form.append(label)}
   const save=node('button','primary','저장');save.type='submit';form.append(save);
   form.onsubmit=async e=>{e.preventDefault();if(!current()||save.disabled)return;save.disabled=true;try{const r=await api('learning/goals',Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,Number(v.value)])));if(!current())return;goals=r.goals;progress();msg.textContent='저장했습니다.'}catch(e){if(current())msg.textContent=e.message}finally{save.disabled=false}};
-  details.append(form,msg);goalsBox.append(details);host.append(goalsBox,weekPanel(d.week,true));
+  details.append(form,msg);goalsBox.append(details,weekPanel(d.week,true));host.append(goalsBox);
   quick.append(button('단어장 복습 · '+d.vocab_due,'primary',review),button('통합 검색','secondary',search));
   quick.hidden=false;
  }

@@ -456,15 +456,15 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             page.evaluate('view=>window.StudioCompactNavigation.sync(view)',active_view)
                             expect(page.locator('#'+primary[0])).to_have_attribute('aria-current','page')
                             expect(page.locator('#'+primary[0])).to_have_css('background-color','rgb(238, 232, 245)')
-                            expect(toggle).to_have_text('메뉴')
+                            expect(toggle).to_have_attribute('aria-label','메뉴')
                             page.evaluate('view=>window.StudioCompactNavigation.sync(view)',secondary_view)
                             expect(page.locator('#'+secondary_id)).to_have_attribute('aria-current','page')
                             expect(page.locator('#'+primary[0])).not_to_have_attribute('aria-current','page')
                             expect(toggle).to_have_attribute('data-current-section','')
-                            expect(toggle).to_contain_text('메뉴 · ')
+                            expect(toggle).to_have_attribute('aria-label',re.compile('메뉴 · '))
                             expect(toggle).to_have_css('background-color','rgb(238, 232, 245)')
                             page.evaluate("window.StudioCompactNavigation.sync('sevenBeatitudes')")
-                            expect(toggle).to_have_text('메뉴 · Favbread')
+                            expect(toggle).to_have_attribute('aria-label','메뉴 · Favbread')
                             expect(page.locator('#sevenBeatitudesNav')).to_have_attribute('aria-current','page')
                             for ident in primary:
                                 expect(page.locator('#'+ident)).to_be_visible()
@@ -473,7 +473,10 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             expect(page.locator('#headerCommunity')).to_be_hidden()
                             self.assertTrue(page.locator('#studioHeaderNav').evaluate(
                                 'el=>el.scrollWidth<=el.clientWidth+2'))
-                            self.assertGreaterEqual(page.locator('#journeyTab').bounding_box()['height'],52)
+                            primary_y = [page.locator('#'+ident).bounding_box()['y'] for ident in primary] + [toggle.bounding_box()['y']]
+                            self.assertLessEqual(max(primary_y)-min(primary_y), 5)
+                            self.assertEqual(toggle.inner_text().strip(),'')
+                            self.assertGreaterEqual(page.locator('#journeyTab').bounding_box()['height'],44)
                             toggle.click()
                             expect(toggle).to_have_attribute('aria-expanded','true')
                             for ident in primary + secondary:
@@ -487,7 +490,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             page.keyboard.press('Escape')
                             expect(toggle).to_be_focused()
                             expect(toggle).to_have_attribute('aria-expanded','false')
-                            expect(toggle).to_have_text('메뉴 · Favbread')
+                            expect(toggle).to_have_attribute('aria-label','메뉴 · Favbread')
                             self.assertEqual(page.evaluate('''() => {
                                 const observer=new MutationObserver(()=>{});
                                 observer.observe(document.getElementById('studioHeaderNav'),{subtree:true,attributes:true,childList:true});
@@ -502,7 +505,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             expect(page.locator('#'+ident)).to_be_visible()
                         page.set_viewport_size({'width':390,'height':844})
                         expect(toggle).to_have_attribute('aria-expanded','false')
-                        expect(toggle).to_have_text('메뉴 · Favbread')
+                        expect(toggle).to_have_attribute('aria-label','메뉴 · Favbread')
                         page.close()
             finally:
                 browser.close()

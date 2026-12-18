@@ -2,7 +2,7 @@
 (()=>{
  const nav=document.getElementById('studioHeaderNav'),toggle=document.getElementById('studioHeaderMenuToggle');
  if(!nav||!toggle)return;
- const links=[...nav.querySelectorAll('button.link')],label=toggle.querySelector('span');
+ const links=[...nav.querySelectorAll('button.link')],path=toggle.querySelector('svg path');
  const primary={
   student:['studentNav','bookNav','profileNav'],
   teacher:['adminCalendarNav','extraNav','teacherReaderNav'],
@@ -22,7 +22,10 @@
   const currentLabel=secondary?current.querySelector('.header-menu-label')?.textContent.trim():'';
   toggle.toggleAttribute('data-current-section',Boolean(secondary));
   const text=expanded?'메뉴 닫기':currentLabel?'메뉴 · '+currentLabel:'메뉴';
-  if(label.textContent!==text)label.textContent=text;
+  if(toggle.getAttribute('aria-label')!==text)toggle.setAttribute('aria-label',text);
+  if(toggle.title!==text)toggle.title=text;
+  const shape=expanded?'M6 6l12 12M18 6L6 18':'M4 6h16M4 12h16M4 18h16';
+  if(path.getAttribute('d')!==shape)path.setAttribute('d',shape);
  }
  function setExpanded(expanded){
   toggle.setAttribute('aria-expanded',String(expanded));
