@@ -191,13 +191,20 @@ function paintLearningTasks(items=[]){
  for(const item of items.slice().sort((a,b)=>Number(a.done)-Number(b.done)||Number(!!b.urgent)-Number(!!a.urgent)||Number(!!b.important)-Number(!!a.important))){
   const row=make('div','learning-task-row'),label=make('label','learning-task-label'),check=make('input'),text=make('span','',item.text);check.type='checkbox';check.checked=item.done;label.append(check,text);row.classList.toggle('done',item.done);
   check.onchange=async()=>{const done=check.checked;check.disabled=true;if(!await changeLearningTask({action:'check',id:item.id,done})){check.checked=!done;check.disabled=false}};
-  const edit=button('수정','secondary compact-action',()=>{const next=prompt('학습 할 일 수정',item.text);if(next?.trim())void changeLearningTask({action:'edit',id:item.id,text:next})});
-  const remove=button('삭제','secondary compact-action',()=>void changeLearningTask({action:'delete',id:item.id}));const actions=make('div','learning-task-actions'),priorities=make('div','learning-task-priorities');
-  for(const [key,name] of [['urgent','Urgent'],['important','Important']]){
-   const toggle=button(name,'secondary compact-action',async()=>{toggle.disabled=true;if(!await changeLearningTask({action:'priority',id:item.id,[key]:!item[key]}))toggle.disabled=false});
-   toggle.dataset.taskPriority=key;toggle.setAttribute('aria-pressed',String(!!item[key]));priorities.append(toggle);
+  const priorities=make('div','learning-task-priorities');
+  for(const [key,name,icon] of [['urgent','Urgent','urgent'],['important','Important','star']]){
+   const toggle=button('','secondary compact-action learning-task-icon',async()=>{toggle.disabled=true;if(!await changeLearningTask({action:'priority',id:item.id,[key]:!item[key]}))toggle.disabled=false});
+   const glyph=make('span');glyph.dataset.actionIcon=icon;glyph.setAttribute('aria-hidden','true');toggle.append(glyph);
+   toggle.dataset.taskPriority=key;toggle.title=name;toggle.setAttribute('aria-label',name);toggle.setAttribute('aria-pressed',String(!!item[key]));priorities.append(toggle);
   }
-  actions.append(edit,remove);row.append(label,priorities,actions);list.append(row);
+  const actions=make('details','learning-task-actions'),trigger=make('summary','learning-task-icon','⋯'),menu=make('div','learning-task-menu');
+  actions.setAttribute('name','learning-task-actions');trigger.setAttribute('aria-label','할 일 메뉴');trigger.title='할 일 메뉴';
+  const close=()=>{actions.open=false;trigger.focus()};
+  const edit=button('수정','secondary compact-action',()=>{close();const next=prompt('학습 할 일 수정',item.text);if(next?.trim())void changeLearningTask({action:'edit',id:item.id,text:next})});
+  const remove=button('삭제','secondary compact-action',()=>{close();void changeLearningTask({action:'delete',id:item.id})});
+  actions.addEventListener('focusout',e=>{if(!actions.contains(e.relatedTarget))actions.open=false});
+  actions.addEventListener('keydown',e=>{if(e.key==='Escape'&&actions.open){e.preventDefault();close()}});
+  menu.append(edit,remove);actions.append(trigger,menu);row.append(label,priorities,actions);list.append(row);
  }
  $('#learningTasks').hidden=false;
 }
