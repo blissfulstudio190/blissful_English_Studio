@@ -17,6 +17,8 @@ on:
       - 'static/index.html'
       - 'studio_learning_rules.py'
       - 'studio_correction.py'
+      - 'studio_vocab_practice.py'
+      - 'tests/test_vocab_practice.py'
       - 'studio_ai_budget.py'
       - 'tests/learning-core.test.mjs'
       - 'studio_pronunciation.py'
@@ -68,6 +70,8 @@ on:
       - 'static/index.html'
       - 'studio_learning_rules.py'
       - 'studio_correction.py'
+      - 'studio_vocab_practice.py'
+      - 'tests/test_vocab_practice.py'
       - 'studio_ai_budget.py'
       - 'tests/learning-core.test.mjs'
       - 'studio_pronunciation.py'
@@ -115,6 +119,7 @@ jobs:
       - run: pip install Flask playwright 'Pillow>=13.0,<14'
       - run: python -m py_compile studio_diary.py app.py
       - run: python -m unittest discover -s tests -p test_studio_diary.py -v
+      - run: python -m unittest discover -s tests -p test_vocab_practice.py -v
       - run: python -m playwright install --with-deps chromium
       - run: python -m unittest discover -s tests -p test_browser_diary.py -v
       - run: python -m playwright install --with-deps webkit

@@ -321,10 +321,10 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
             c.commit()
         return True
 
-    def request_correction(original, today):
+    def request_correction(original, today, *, target_expression=None):
         # Reuse the previously configured Content Studio proofreading key,
         # model and Responses API. Never send student identity or metadata.
-        payload = proofreading_payload(original, os.environ.get('OPENAI_PROOFREAD_MODEL', '').strip() or 'gpt-4.1-mini')
+        payload = proofreading_payload(original, os.environ.get('OPENAI_PROOFREAD_MODEL', '').strip() or 'gpt-4.1-mini', target_expression=target_expression)
         req = Request('https://api.openai.com/v1/responses',data=json.dumps(payload).encode(),
             headers={'Authorization':'Bearer '+os.environ['OPENAI_API_KEY'],'Content-Type':'application/json'},method='POST')
         # One retry only for a potentially transient upstream rejection.
@@ -468,3 +468,9 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
             if error is not None:
                 return error
         return complete_correction(owner, day, today, original, token)
+
+    # The writing workspace uses the same reservation, provider, cost ledger and
+    # failure policy without creating diary entries or enabling diary AI.
+    from studio_vocab_practice import register_vocab_practice
+    register_vocab_practice(app, db, member_id, now, reply, schema,
+                            reserve_correction, request_correction, correction_failure)

@@ -1510,3 +1510,79 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 self.assertLess(result['error'],.005)
             finally:
                 browser.close()
+
+
+class VocabularyPracticeLayout(unittest.TestCase):
+    def test_vocab_writing_and_progress_periods(self):
+        source = (ROOT / 'frontend/js/learning-tools.js').read_text()
+        writing = source[source.index('function attachVocabWriting('):
+                         source.index("let vocabularyReviewFilter='all'")]
+        progress = source[source.index("let progressOwner=''"):
+                          source.index('async function refreshLearningOverview()')]
+        shell = (ROOT / 'static/index.html').read_text()
+        styles = ''.join((ROOT / path).read_text() for path in re.findall(
+            r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', shell))
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
+            try:
+                page = browser.new_page(viewport={'width':900,'height':1000})
+                page.set_content(styles + '''<main class="wrap"><section id="myLessons"><div id="notesPanel"><div id="entry" class="notebook-vocab-entry">
+                    <div id="actions" class="notebook-entry-actions"></div></div></div>
+                    <div id="studentProgress"><select id="myProgressPeriod"><option value="all">All Time</option>
+                    <option value="year">This Year</option><option value="month">This Month</option></select>
+                    <div id="myProgressMonth"></div><div id="myProgressList"></div></div></section></main>''')
+                page.add_script_tag(content="""
+                    const $=s=>document.querySelector(s);
+                    const local=false, qaIdentity=()=> 'student';
+                    function make(tag,cls='',txt=''){const el=document.createElement(tag);el.className=cls;el.textContent=txt;return el}
+                    function button(text,cls,fn){const el=make('button',cls,text);el.onclick=fn;return el}
+                    let calls=[],practice={original:'',corrected:'',feedback:'',revision:0},candidates=[],mistakes=[],spoken='';
+                    async function api(path,data){
+                        calls.push(data?.action||'read');
+                        if(data?.action==='correct'){
+                            if(!data.consent)throw new Error('missing consent');
+                            practice={original:data.original,corrected:'I made progress.',feedback:'Use past tense.',revision:1};
+                            candidates=[{key:'a',before:'I make progress.',after:'I made progress.',saved:false}];
+                        }
+                        if(data?.action==='save_mistakes'){
+                            candidates[0].saved=true;mistakes=[{before:'I make progress.',after:'I made progress.'}];
+                        }
+                        return structuredClone({practice,ai_enabled:true,candidates,mistakes,saved:mistakes.length});
+                    }
+                    const requestStudyNotice=async()=>true,openPractice=(title,text)=>spoken=text;
+                    const openMyMistakes=async()=>{};
+                """ + writing + progress + """
+                    attachVocabWriting($('#entry'),$('#actions'),{id:'test'},()=>true);
+                    progressSnapshot={day:'2026-12-19',month:'2026-12',periods:{
+                        all:{days:20,lessons:10,journals:8},year:{days:12,lessons:6,journals:4},month:{days:3,lessons:2,journals:1}}};
+                    paintProgress();
+                """)
+                self.assertEqual(page.evaluate('calls.length'),0)
+                page.get_by_role('button',name='오답노트',exact=True).click()
+                expect(page.locator('.vocab-linked-mistakes')).to_contain_text('연결된 오답 없음')
+                page.get_by_role('button',name='영작하기',exact=True).click()
+                field=page.locator('.vocab-writing-panel textarea')
+                expect(field).to_be_enabled()
+                field.fill('I make progress.')
+                page.get_by_role('button',name='AI Correction',exact=True).click()
+                expect(page.locator('.vocab-writing-result')).to_contain_text('I made progress.')
+                page.locator('.vocab-writing-result input[type=checkbox]').check()
+                page.get_by_role('button',name='선택한 오답 저장').click()
+                expect(page.locator('.vocab-linked-mistakes')).to_contain_text('연결된 오답 1개')
+                page.locator('.vocab-writing-result').get_by_role('button',name='Shadowing').click()
+                self.assertEqual(page.evaluate('spoken'),'I made progress.')
+                expect(page.locator('#myProgressList')).to_contain_text('20일')
+                page.locator('#myProgressPeriod').select_option('year')
+                expect(page.locator('#myProgressList')).to_contain_text('12일')
+                page.locator('#myProgressPeriod').select_option('month')
+                expect(page.locator('#myProgressList')).to_contain_text('3일')
+                page.evaluate("progressSnapshot={day:'2026-12-19',month:'2026-12',periods:{month:{days:3,lessons:2,journals:null}}};progressPeriod='all';paintProgress()")
+                expect(page.locator('#myProgressList')).to_contain_text('비공개')
+                expect(page.locator('#myProgressPeriod')).to_have_value('month')
+                self.assertTrue(page.locator('#myProgressPeriod option[value=all]').is_disabled())
+                for width in (900,375):
+                    page.set_viewport_size({'width':width,'height':1000})
+                    self.assertTrue(page.locator('#entry').evaluate(
+                        'e=>e.scrollWidth<=e.clientWidth+2'))
+            finally:
+                browser.close()

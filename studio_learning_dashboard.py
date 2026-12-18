@@ -14,7 +14,7 @@ from studio_homework_tasks import accepted_homework
 from studio_learning_position import latest_reading_position
 from studio_student_homework import homework_record, homework_status
 from studio_learning_record_routes import private_json, register_routes as register_learning_record_routes
-from studio_learning_progress import journal_summary, monthly_progress
+from studio_learning_progress import journal_summary, progress_periods
 from studio_notebook import notebook_items
 from studio_request_context import error, teacher_required
 
@@ -52,6 +52,7 @@ def register_routes(app):
             mistakes=studio_read(c,'mistake',owner)
             vocab=c.execute("SELECT COUNT(*) FROM studio_items WHERE owner=? AND kind='vocab'",(owner,)).fetchone()[0]
             latest=c.execute("SELECT name,position_page FROM reader_library WHERE owner=? AND (expires IS NULL OR expires>?) ORDER BY accessed DESC LIMIT 1",(owner,current.timestamp())).fetchone()
+            periods=progress_periods(c,owner,current)
             return private_json(dict(day=day,month=month,insights=student_insights(c,owner,current),tasks=learning_tasks(c,owner,day),topic=topic,journal_done=day in journals,
                 homework={'text':homework['homework'],'date':homework['date'],'note_id':homework['id'],'booking':homework['booking'],'completed':bool((homework_saved or {}).get('completed_at')),'status':homework_status(homework_saved),'accepted':bool(accepted_homework(c,owner,homework['id']))} if homework else None,
                 latest_document={'name':latest['name'],'page':latest['position_page']+1} if latest else None,
@@ -61,4 +62,4 @@ def register_routes(app):
                 recent_material={'id':recent_material['id'],'title':recent_material.get('title','Lesson Material')} if recent_material else None,
                 expiring_count=len(reader_library_expiring(c,owner,current.timestamp())),
                 vocabulary=vocab,mistakes_due=sum(mistake_review.mistake_review_day(r)<=day for r in mistakes if not r.get('mastered')),
-                progress=monthly_progress(c,owner,current,journals)))
+                progress=periods['month'],progress_periods=periods))

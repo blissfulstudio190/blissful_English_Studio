@@ -428,7 +428,7 @@ function paintSpeechPlaybackButton(control,state,{play='읽어주기',resume='�
  const caption=control.querySelector('.speech-control-label');if(caption)caption.textContent=state==='loading'?'음성 준비 중':label;
 }
 let learningOverviewSequence=0;
-function clearLearningOverview(){learningOverviewSequence++;for(const id of ['continueReader','continueJournal'])$('#'+id).hidden=true;window.StudioLearningInsights?.clear();for(const id of ['todayLearning','myProgressOverview','learningTasks'])$('#'+id).hidden=true;$('#learningTaskList').replaceChildren();$('#learningTaskText').value='';$('#learningTaskUrgent').checked=$('#learningTaskImportant').checked=false;$('#learningTaskDeadline').value='';$('#learningTaskCategory').value='';$('#learningTaskRepeat').checked=$('#learningTaskAuto').checked=false;syncTaskOptions('');$('#learningTaskDeadlineControl').open=false;$('#learningTaskDeadlineControl').classList.remove('has-date');$('#learningTaskDeadlineDialog').close();$('#learningTaskStatus').textContent='';$('#todayLearningList').replaceChildren();$('#myProgressList').replaceChildren();$('#myProgressMonth').textContent='';$('#learningOverviewStatus').textContent=''}
+function clearLearningOverview(){learningOverviewSequence++;progressSnapshot=null;for(const id of ['continueReader','continueJournal'])$('#'+id).hidden=true;window.StudioLearningInsights?.clear();for(const id of ['todayLearning','myProgressOverview','learningTasks'])$('#'+id).hidden=true;$('#learningTaskList').replaceChildren();$('#learningTaskText').value='';$('#learningTaskUrgent').checked=$('#learningTaskImportant').checked=false;$('#learningTaskDeadline').value='';$('#learningTaskCategory').value='';$('#learningTaskRepeat').checked=$('#learningTaskAuto').checked=false;syncTaskOptions('');$('#learningTaskDeadlineControl').open=false;$('#learningTaskDeadlineControl').classList.remove('has-date');$('#learningTaskDeadlineDialog').close();$('#learningTaskStatus').textContent='';$('#todayLearningList').replaceChildren();$('#myProgressList').replaceChildren();$('#myProgressMonth').textContent='';$('#learningOverviewStatus').textContent=''}
 const homeworkGoalNames={read:'Reading',listen:'Listening',shadow:'Shadowing',write:'Writing'};
 function homeworkAcceptControl(noteId, accepted=false){
  const host=make('div','homework-accept-control'),status=make('span','tiny'),identity=qaIdentity();
@@ -528,6 +528,20 @@ $('#learningTaskForm').onsubmit=async e=>{
   field.value='';urgent.checked=important.checked=false;deadline.value='';$('#learningTaskCategory').value='';$('#learningTaskRepeat').checked=$('#learningTaskAuto').checked=false;syncTaskOptions('');$('#learningTaskDeadlineControl').open=false;$('#learningTaskDeadlineControl').classList.remove('has-date');
  }
 };
+let progressOwner='',progressPeriod='all',progressSnapshot=null;
+function paintProgress(){
+ const selector=$('#myProgressPeriod'),host=$('#myProgressList'),caption=$('#myProgressMonth');
+ if(!progressSnapshot||!selector||!host||!caption)return;
+ for(const option of selector.options)option.disabled=!progressSnapshot.periods[option.value];
+ if(!progressSnapshot.periods[progressPeriod])progressPeriod='month';
+ const values=progressSnapshot.periods[progressPeriod];if(!values)return;
+ selector.value=progressPeriod;host.replaceChildren();
+ for(const [title,value] of [['학습일',values.days+'일'],['완료 수업',values.lessons+'회'],['작성 일기',values.journals==null?'비공개':values.journals+'편']]){
+  const row=make('div','monthly-progress-metric');row.append(make('span','',title),make('strong','',value));host.append(row)
+ }
+ caption.textContent=progressPeriod==='all'?'계정에 기록된 전체 학습 성과':progressPeriod==='year'?progressSnapshot.day.slice(0,4)+'년':progressSnapshot.month;
+}
+$('#myProgressPeriod')?.addEventListener('change',()=>{const selected=$('#myProgressPeriod').value;if(['all','year','month'].includes(selected)){progressPeriod=selected;paintProgress()}});
 async function refreshLearningOverview(){
  clearLearningOverview();const seq=learningOverviewSequence,identity=qaIdentity();
  if(!canUseVocabulary()||local||(window.studioStudentPreview&&!window.studioSelectedStudentPreview))return;
@@ -538,7 +552,7 @@ async function refreshLearningOverview(){
   const target=d.latest_document?['문서 이어읽기',()=>view('teacherReaderPage',false,{resumeReader:true})]:(d.last_material_read||d.recent_material)?['수업 자료 이어읽기',()=>openMaterials('',d.last_material_read||d.recent_material.id)]:(d.last_journal_read||d.recent_journal)?['일기 이어읽기',()=>view('studentJournalPage',false,{journalPane:'resume-entry:'+(d.last_journal_read||d.recent_journal.id)})]:null;
   resume.hidden=!target;resume.textContent=target?.[0]||'문서 이어읽기';resume.title=resume.textContent;resume.setAttribute('aria-label',resume.textContent);resume.onclick=()=>{if(identity===qaIdentity()&&target)target[1]()};
   journal.hidden=!d.recent_journal;
-  paintLearningTasks(d.tasks||[]);window.StudioLearningInsights?.paint(d);const list=$('#todayLearningList'),progress=$('#myProgressList');
+  paintLearningTasks(d.tasks||[]);window.StudioLearningInsights?.paint(d);const list=$('#todayLearningList');
   const task=(title,detail,fn,icon,action='열기',actionIcon='folder',tone='reference',homeworkState='')=>{const row=make('div','admin-row today-learning-row'),info=make('div'),label=make('strong','today-learning-label',title);row.dataset.learningTone=tone;if(icon)label.dataset.actionIcon=icon;info.append(label);if(homeworkState){const badge=make('span','homework-state',({not_started:'시작 전',in_progress:'작성 중',completed:'완료'})[homeworkState]||'');badge.dataset.homeworkState=homeworkState;info.append(badge)}info.append(make('p','tiny',detail));const open=button(action,'secondary compact-action',fn);open.dataset.actionIcon=actionIcon;row.append(info,open);list.append(row)};
   if(d.topic)task('오늘의 일기 주제',d.topic+(d.journal_done?' · 작성 기록 있음':''),()=>view('studentJournalPage',false,{journalPane:'new'}),'note','일기 쓰기','edit','journal');
   if(d.homework?.text?.trim()){task('최근 숙제',d.homework.text,()=>showLessonNote(d.homework.booking,d.homework.date,{noteId:d.homework.note_id,homework:true}),'todo',d.homework.completed?'숙제 보기':'숙제하기','edit','homework',d.homework.status);list.lastElementChild.append(homeworkAcceptControl(d.homework.note_id,d.homework.accepted));}
@@ -546,8 +560,8 @@ async function refreshLearningOverview(){
   if(d.expiring_count)task('Reader 문서 만료 예정','7일 이내 '+d.expiring_count+'개',()=>{view('teacherReaderPage');const lib=$('#readerLibrary');if(!lib.open)$('#readerLibraryOpen').click()},'folder');
 
   if(!list.children.length)list.append(make('p','tiny','오늘 표시할 학습 항목이 아직 없어요.'));
-  $('#myProgressMonth').textContent=d.month;
-  for(const [title,value] of [['학습일',d.progress.days+'일'],['완료 수업',d.progress.lessons+'회'],['일기',d.progress.journals==null?'비공개':d.progress.journals+'편']]){const row=make('div','monthly-progress-metric');row.append(make('span','',title),make('strong','',value));progress.append(row)}
+  if(progressOwner!==identity){progressOwner=identity;progressPeriod='all'}
+  progressSnapshot={periods:d.progress_periods||{month:d.progress},day:d.day,month:d.month};paintProgress();
   $('#todayLearning').hidden=false;$('#myProgressOverview').hidden=false;status.textContent='';
  }catch(e){if(current())status.textContent=e.message}
 }
@@ -557,9 +571,9 @@ async function openMyMistakes(onlyId=''){
  const current=()=>epoch===learningEpoch&&identity===qaIdentity();
  const status=make('p','tiny','불러오는 중…'),list=make('div');host.append(status,list);
  async function paint(){try{const data=await api('learning/mistakes');if(!current())return;list.replaceChildren();const results=onlyId?data.items.filter(x=>x.id===onlyId):data.items;status.textContent=results.length+' / '+data.limit+' · 나의 복습 표현';
-  for(const r of results.slice().sort((a,b)=>Number(!!a.mastered)-Number(!!b.mastered)||String(a.next_review).localeCompare(String(b.next_review)))){const row=make('section','card'),actions=make('div','board-actions');row.append(make('p','tiny','Counting My Blessings · '+r.source_day+' · '+(r.mastered?'복습 완료':'다음 복습 '+r.next_review)),make('p','','Before · '+r.before),make('p','','After · '+r.after),make('p','',r.explanation));
+  for(const r of results.slice().sort((a,b)=>Number(!!a.mastered)-Number(!!b.mastered)||String(a.next_review).localeCompare(String(b.next_review)))){const row=make('section','card'),actions=make('div','board-actions');row.append(make('p','tiny',(r.source_kind==='vocab'?'영작 연습':'Counting My Blessings')+' · '+r.source_day+' · '+(r.mastered?'복습 완료':'다음 복습 '+r.next_review)),make('p','','Before · '+r.before),make('p','','After · '+r.after),make('p','',r.explanation));
    actions.append(button('표현 저장','secondary',async()=>{try{if(r.after.length>200)throw Error('단어장은 200자 이하의 표현을 저장할 수 있어요. 이 문장은 오답노트에서 복습할 수 있습니다.');const saved=await api('studio/action',{action:'vocab_add',expression:r.after,meaning:(r.explanation||'').slice(0,1000)});if(current())status.textContent=saved.already_saved?'이미 저장된 표현입니다.':'단어장에 저장했어요.'}catch(e){if(current())status.textContent=e.message}}),button('Reader','secondary',()=>openReadAloud('오답노트',r.after)),button('Shadowing','secondary',()=>openPractice('오답노트',r.after,[],false,true,null,null,true)),button('삭제','secondary',async()=>{try{await api('learning/mistakes',{action:'delete',id:r.id});if(current())await paint()}catch(e){if(current())status.textContent=e.message}}));if(!r.mastered&&r.next_review<=data.today){for(const [label,remembered] of [['다시 연습',false],['기억했어요',true]])actions.append(button(label,'secondary',async()=>{try{await api('learning/mistakes',{action:'review',id:r.id,remembered});if(current())await paint();if(currentStudioView==='myLessons')void refreshLearningOverview()}catch(e){if(current())status.textContent=e.message}}))}row.append(actions);list.append(row)}
-  if(!results.length)list.append(make('p','tiny','아직 저장된 복습 항목이 없어요. Counting My Blessings의 Learning Points에서 저장할 수 있어요.'));
+  if(!results.length)list.append(make('p','tiny','아직 저장된 복습 항목이 없어요. 일기 또는 영작 연습에서 교정 항목을 저장할 수 있어요.'));
   pageStudentCards(list,5);
  }catch(e){if(current())status.textContent=e.message}}
  await paint();
@@ -934,6 +948,126 @@ function syncLearningNav(){window.studioSpeakingSimulation?.sync();if(!canUseVoc
 for(const id of ['studentLogout','teacherLogout'])$('#'+id).addEventListener('click',()=>{if(learningDialog.open)learningDialog.close();stopPractice()});
 
 $('#quickPracticeForm').onsubmit=e=>{e.preventDefault();if(!canUseVocabulary())return;const text=$('#quickPracticeText').value.trim();if(text)openPractice('따라 말하기 연습',text)};
+/* One owner-scoped writing controller per visible expression. No network
+   requests or paid correction until the learner explicitly opens a control. */
+function attachVocabWriting(entry,actions,r,allowed){
+ if(local||window.studioStudentPreview)return;
+ const identity=qaIdentity(),current=()=>entry.isConnected&&allowed()&&identity===qaIdentity();
+ const panel=make('section','vocab-writing-panel'),linked=make('section','vocab-linked-mistakes');
+ panel.hidden=linked.hidden=true;
+ const status=make('p','message'),field=make('textarea'),result=make('div','vocab-writing-result');
+ status.setAttribute('role','status');field.maxLength=500;field.rows=3;field.placeholder='이 표현을 사용해 영어 문장을 만들어 보세요.';
+ const label=make('label','','My Sentence');label.append(field);
+ const controls=make('div','notebook-entry-actions');
+ let data=null,loadPromise=null,busy=false,conflict=false;
+ const path='learning/vocab-practice',read=()=>api(path+'?'+new URLSearchParams({id:r.id}));
+ const write=(action,fields={})=>api(path,{id:r.id,action,revision:data.practice.revision,...fields});
+ const show=()=>{panel.hidden=false;writing.setAttribute('aria-expanded','true')};
+ const linkedStatus=make('p','tiny');linkedStatus.setAttribute('role','status');
+ const linkedList=make('div','vocab-linked-list');linked.append(linkedStatus,linkedList);
+ function updateControls(){
+  field.disabled=busy||!data||conflict;
+  save.disabled=busy||!data||conflict||field.value.trim()===data.practice.original;
+  shadowDraft.disabled=busy||!data||!field.value.trim();
+  correction.disabled=busy||conflict||!!data&&!data.ai_enabled;
+  if(data&&!data.ai_enabled)correction.title='현재 AI 교정 기능을 이용할 수 없습니다.';
+ }
+ function paintLinked(items){
+  linkedList.replaceChildren();linkedStatus.textContent=items.length?'연결된 오답 '+items.length+'개':'연결된 오답 없음';
+  for(const item of items){
+   const row=make('div','vocab-linked-row'),after=make('p','',item.after);
+   row.append(make('p','tiny','Before · '+item.before),after,
+    button('Shadowing','secondary',()=>{if(current())openPractice('오답노트',item.after,[],false,true,null,null,true)}));
+   linkedList.append(row);
+  }
+  if(items.length)linkedList.append(button('전체 오답노트','secondary',()=>{if(current())void openMyMistakes()}));
+ }
+ function paintResult(){
+  result.replaceChildren();const practice=data?.practice;
+  if(!practice?.corrected||field.value.trim()!==practice.original)return;
+  const after=make('p','vocab-corrected-text',practice.corrected),feedback=make('p','vocab-correction-feedback',practice.feedback);
+  result.append(make('strong','','After Edit'),after,feedback,
+    button('Shadowing','secondary',()=>{if(current())openPractice('영작 · Shadowing',practice.corrected,[],false,true,null,null,true)}));
+  const candidates=data.candidates||[];
+  if(!candidates.length)return;
+  const selection=make('div','vocab-mistake-selection'),checked=new Set();
+  const add=button('선택한 오답 저장','secondary',async()=>{
+   if(!current()||busy||!checked.size)return;
+   busy=true;updateControls();add.disabled=true;
+   try{
+    const next=await write('save_mistakes',{keys:[...checked]});if(!current())return;
+    data=next;paintResult();paintLinked(data.mistakes);
+    status.textContent=next.saved?'오답노트에 저장했어요.':data.candidates.some(x=>!x.saved)?'오답노트 저장 한도를 확인해 주세요.':'이미 저장된 오답입니다.';
+   }catch(e){if(current())status.textContent=e.message}
+   finally{busy=false;if(current())updateControls()}
+  });
+  add.disabled=true;
+  for(const candidate of candidates){
+   const item=make('label','vocab-mistake-choice'),check=make('input');check.type='checkbox';check.disabled=!!candidate.saved;
+   check.checked=!!candidate.saved;check.onchange=()=>{if(check.checked)checked.add(candidate.key);else checked.delete(candidate.key);add.disabled=!checked.size||busy};
+   item.append(check,make('span','',candidate.before+' → '+candidate.after+(candidate.saved?' · 저장됨':'')));selection.append(item);
+  }
+  selection.append(add);result.append(selection);
+ }
+ function apply(next){data=next;field.value=data.practice.original;paintResult();paintLinked(data.mistakes||[]);updateControls()}
+ async function ensure(){
+  if(data)return true;
+  if(!loadPromise)loadPromise=(async()=>{
+   status.textContent='불러오는 중…';field.disabled=true;
+   try{const next=await read();if(!current())return false;apply(next);status.textContent=data.ai_enabled?'':'AI 교정은 운영 승인 후 이용할 수 있어요.';return true}
+   catch(e){if(current())status.textContent=e.message;return false}
+   finally{loadPromise=null;if(current())updateControls()}
+  })();
+  return loadPromise;
+ }
+ async function submit(action){
+  if(!current()||busy||conflict||!await ensure()||!current()||busy)return;
+  const original=field.value.trim();
+  if(action==='correct'&&!original){status.textContent='영어 문장을 먼저 입력해 주세요.';field.focus();return}
+  if(action==='correct'&&!data.ai_enabled)return;
+  busy=true;updateControls();
+  try{
+   if(action==='correct'&&!await requestStudyNotice('vocabCorrection',{current}))return;
+   if(!current())return;
+   status.textContent=action==='correct'?'교정 중…':'저장 중…';
+   const next=await write(action,{original,...(action==='correct'?{consent:true}:{})});
+   if(!current())return;
+   apply(next);status.textContent=action==='correct'?'교정이 완료되었어요.':'문장을 저장했어요.';
+  }catch(e){
+   if(!current())return;
+   status.textContent=e.message;
+   // The server may have committed the draft before a provider failure.
+   // Recover its revision only when it is the same draft; never overwrite
+   // a different tab's edit with an automatic retry.
+   try{const latest=await read();if(!current())return;
+    if(latest.practice.original===original){apply(latest)}
+    else if(latest.practice.revision!==data.practice.revision){conflict=true;status.textContent='다른 화면에서 문장이 변경되었어요. 입력한 문장을 복사한 뒤 다시 열어 주세요.'}
+   }catch{}
+  }finally{busy=false;if(current())updateControls()}
+ }
+ const writing=button('영작하기','secondary',async()=>{
+  if(!current())return;
+  if(!panel.hidden){panel.hidden=true;writing.setAttribute('aria-expanded','false');return}
+  show();if(await ensure()&&current())field.focus()
+ });
+ writing.setAttribute('aria-expanded','false');
+ const correction=button('AI Correction','primary',async()=>{if(!current()||busy)return;show();await submit('correct')});
+ const mistakes=button('오답노트','secondary',async()=>{
+  if(!current())return;
+  linked.hidden=!linked.hidden;mistakes.setAttribute('aria-expanded',String(!linked.hidden));if(linked.hidden)return;
+  linkedStatus.textContent='불러오는 중…';
+  try{const next=await read();if(!current()||linked.hidden)return;paintLinked(next.mistakes)}
+  catch(e){if(current())linkedStatus.textContent=e.message}
+ });
+ mistakes.setAttribute('aria-expanded','false');
+ const save=button('문장 저장','secondary',()=>void submit('save'));
+ const shadowDraft=button('Shadowing','secondary',()=>{if(current()&&field.value.trim())openPractice('영작 · Shadowing',field.value.trim(),[],false,true,null,null,true)});
+ field.oninput=()=>{paintResult();updateControls();status.textContent=''};
+ shadowDraft.disabled=true;save.disabled=true;
+ controls.append(save,shadowDraft);panel.append(label,controls,status,result);entry.append(panel,linked);
+ actions.append(writing,correction,mistakes);
+}
+
 let vocabularyReviewFilter='all';
 function renderVocabulary(){
  const list=$('#vocabList'),nav=$('#vocabPager'),owner=student?.id;
@@ -955,8 +1089,16 @@ function renderVocabulary(){
   // action, rather than mounting two expanded players for every saved word.
   if(allowed()){
    actions.append(button('Reader','secondary',()=>{if(allowed())openReadAloud(r.expression,r.expression)}),
-    button('Shadowing','secondary',()=>{if(allowed())openPractice(r.expression,r.expression,[r.meaning],false,true,null,r)}));
-   const review=button(r.mastered?'To Review':'Mastered','secondary',async()=>{if(!allowed()||review.disabled)return;review.disabled=true;try{await updateNotebookItem(owner,r,'vocab_review',{mastered:!r.mastered});if(allowed())await loadVocabulary()}catch(e){$('#vocabStatus').textContent=e.message}finally{review.disabled=false}});review.setAttribute('aria-pressed',String(!!r.mastered));actions.append(review);
+    button('Shadowing','secondary',()=>{if(allowed())openPractice(r.expression,r.expression,[r.meaning],false,true,null,r,true)}));
+   const heading=make('div','vocab-entry-heading'),mastered=make('label','vocab-mastered-check'),review=make('input');
+   review.type='checkbox';review.checked=!!r.mastered;mastered.append(review,make('span','','Mastered'));
+   const title=entry.querySelector('b');title.replaceWith(heading);heading.append(title,mastered);
+   review.onchange=async()=>{if(!allowed()||review.disabled)return;const checked=review.checked;review.disabled=true;
+    try{await updateNotebookItem(owner,r,'vocab_review',{mastered:checked});if(!allowed())return;r.mastered=checked;entry.classList.toggle('vocab-mastered',checked);
+     if(vocabularyReviewFilter!=='all')renderVocabulary();else $('#vocabCount').textContent=filtered.length+'개 · '+vocabItems.filter(x=>!x.mastered).length+' To Review';
+     if(currentStudioView==='myLessons'&&!local)void refreshLearningOverview();
+    }catch(e){review.checked=!!r.mastered;$('#vocabStatus').textContent=e.message}finally{review.disabled=false}};
+   attachVocabWriting(entry,actions,r,allowed);
   }
   const edit=make('details'),expression=make('input'),meaning=make('textarea');
   expression.value=r.expression;expression.maxLength=200;expression.required=true;expression.setAttribute('aria-label','영어 표현 편집');

@@ -105,3 +105,7 @@ Latest navigation: waiting-list form and entries live in My lessons, referral co
 Student profile uses a compact two-column desktop layout. Student navigation no longer contains My studio; teacher-only Student management remains. Anonymous visitors may submit reviews without registration. Guest reviews start pending, are rate-limited in the server, and require teacher approval. Public guest reviews are labelled unverified. For public deployment use a shared rate limiter or CAPTCHA for additional spam protection, and finalize privacy/terms.
 
 Upcoming reservations and the waiting list share a two-column desktop grid on Book a lesson, stacking on narrow screens.
+
+### Optional notebook writing correction
+
+Expression writing and saved drafts work without an AI key. AI Correction requires an explicitly approved workflow: set `VOCAB_AI_APPROVED=1` and the existing server-side `OPENAI_API_KEY` only after confirming provider budget and reviewing the privacy notice. It uses the existing `OPENAI_PROOFREAD_MODEL`, per-member/studio proofreading limits, retry and usage ledger; it does not enable journal AI. No provider request is made until a member explicitly requests correction and agrees to processing. Disable the flag to stop new requests without deleting saved drafts or corrections. All Time / This Year / This Month aggregate owner-scoped learning records using the studio clock.
