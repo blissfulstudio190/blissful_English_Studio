@@ -89,7 +89,7 @@
    paint(0);
    pager.append(previous,count,next);
    const card=node('div','','journal-shared-card'),fullText=node('details');
-   fullText.append(node('summary','본문 읽기'),reading);
+   fullText.open=reading.dataset.readingOpened==='true';fullText.append(node('summary','본문 읽기'),reading);
    card.append(canvas,pager,fullText);
    parent.append(card);
   }
@@ -1020,7 +1020,7 @@
   if(filters===refresh.parentElement)filters.replaceChildren(dateLabel,resetDate,refresh);else filters.replaceChildren(dateLabel,resetDate);
   dateFilter.addEventListener('change',()=>loadCommunity());
   const soundtrack=journalFeedMusic(feed,b,()=>currentStudioView==='sevenBeatitudes'&&!community.classList.contains('hidden'));
-  const clearFeed=()=>{disposeInlineStudy(feed);soundtrack.clear();communityEpoch++;loading=false;pageNumber=1;seenPosts.clear();feed.replaceChildren();topic.replaceChildren();topic.hidden=true;more.hidden=true;status.textContent=''};
+  const clearFeed=()=>{if(typeof disposeInlineStudy==='function')disposeInlineStudy(feed);soundtrack.clear();communityEpoch++;loading=false;pageNumber=1;seenPosts.clear();feed.replaceChildren();topic.replaceChildren();topic.hidden=true;more.hidden=true;status.textContent=''};
   function syncCommunity(){const id=qaIdentity();if(id!==communityIdentity){clearFeed();communityIdentity=id}if(learningCommunityOwner&&(!eligible()||learningCommunityOwner!==id))setLearningContext(false)}
   function addComments(card,item){
    const section=node('div','','diary-comments'),heading=node('p','댓글','tiny'),list=node('div'),message=node('p','','tiny');message.setAttribute('role','status');
@@ -1071,8 +1071,8 @@
      renderSharedEntry(body,item);
      card.append(heading,body);
      const reading=body.querySelector('.journal-shared-text');
-     if(reading&&String(item.corrected||'').trim()&&(canUseVocabulary()||qaIdentity()==='teacher')){
-      card.append(visibleReaderToggle(item.topic_title||'Reader',item.corrected,[reading],()=>{const details=reading.closest('details');if(details)details.open=true}));
+     if(reading&&String(item.corrected||'').trim()&&typeof visibleReaderToggle==='function'&&(canUseVocabulary()||qaIdentity()==='teacher')){
+      card.append(visibleReaderToggle(item.topic_title||'Reader',item.corrected,[reading],()=>{reading.dataset.readingOpened='true';const details=reading.closest('details');if(details)details.open=true}));
      }
      addComments(card,item);feed.append(card);
      soundtrack.add(card,heading,item.music);
