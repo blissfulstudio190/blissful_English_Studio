@@ -251,7 +251,7 @@ function openReadAloud(title,text,inlineParent=null,richSource=null,options={}){
  const follow=createStudyReadingFollow({target:()=>activeTarget,enabled:()=>current()&&['playing','paused'].includes(readingState),onChange:()=>paintFollow()});
  const back=button('읽던 위치로 가기','secondary reader-follow-position',()=>{
   if(!current()||!activeTarget)return;
-  follow.resume();studyScrollTarget(activeTarget,studyFollowPane(studyFollowElement(activeTarget)),{force:true});
+  follow.returnToTarget();
  });
  studyIcon(back,'target','읽던 위치로 가기');back.hidden=true;
  function paintFollow(){const hidden=follow.following||!studyFollowElement(activeTarget)?.getClientRects().length||readingState==='idle';if(back.hidden!==hidden)back.hidden=hidden}

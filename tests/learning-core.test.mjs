@@ -260,6 +260,41 @@ test('landscape PDF follows and returns via the page when the inner pane has no 
  assert.equal(api.studyReadingTargetVisible(word,pane),true);
 });
 
+test('live highlight return scrolls both nested and outer panes and only resumes on success',()=>{
+ const body={},box=(top,left,width,height)=>({top,left,width,height,right:left+width,bottom:top+height});
+ const calls=[];
+ const scrollTo=function(options){
+  calls.push(options.behavior);
+  this.scrollTop=options.top;this.scrollLeft=options.left;
+ };
+ const root={scrollTop:0,scrollLeft:0,scrollHeight:1400,clientHeight:400,scrollWidth:600,clientWidth:600,scrollTo};
+ const pane={nodeType:1,isConnected:true,parentElement:body,scrollTop:0,scrollLeft:0,scrollHeight:1200,clientHeight:600,scrollWidth:440,clientWidth:440,clientTop:0,clientLeft:0,overflow:'auto',scrollTo,
+  getBoundingClientRect:()=>box(48-root.scrollTop,0,440,600)};
+ const word={nodeType:1,isConnected:true,parentElement:pane};
+ const range={startContainer:{parentElement:word},getClientRects:()=>[box(1228-root.scrollTop-pane.scrollTop,20,80,16)]};
+ const blocker={contains:()=>false,getClientRects:()=>[{}],getBoundingClientRect:()=>box(0,0,600,400),position:'fixed'};
+ let blocked=false;
+ const api=vm.runInNewContext(studySource+'\n;({studyReadingTargetVisible,createStudyReadingFollow})',{
+  window:{visualViewport:{offsetTop:0,offsetLeft:0,width:600,height:400}},innerHeight:400,innerWidth:600,
+  document:{body,documentElement:root,scrollingElement:root,querySelectorAll:()=>blocked?[blocker]:[]},
+  getComputedStyle:node=>({overflowY:node.overflow||'visible',overflowX:node.overflow||'visible',position:node.position||'static'}),
+  setTimeout:()=>1,clearTimeout:()=>{}
+ });
+ const follow=api.createStudyReadingFollow({target:()=>range,pane:()=>pane,enabled:()=>true});
+ follow.detach();
+ assert.equal(api.studyReadingTargetVisible(range,pane),false);
+ assert.equal(follow.returnToTarget(),true);
+ assert.ok(pane.scrollTop>0&&root.scrollTop>0);
+ assert.ok(calls.length>=2&&calls.every(behavior=>behavior==='instant'));
+ assert.equal(follow.following,true);
+ blocked=true;follow.detach();
+ assert.equal(follow.returnToTarget(),false);
+ assert.equal(follow.following,false);
+ blocked=false;
+ assert.equal(follow.returnToTarget(),true);
+ assert.equal(api.studyReadingTargetVisible(range,pane),true);
+});
+
 test('shared action icons preserve labels and skip existing and authored controls', () => {
   const source = readFileSync(new URL('../frontend/js/workspace-ui.js', import.meta.url), 'utf8');
   const script = source.slice(source.indexOf('// Shared text + icon action vocabulary.'));

@@ -112,10 +112,14 @@ function studyReadingScrollDelta(bounds,rect,overlays,vertical,horizontal,{margi
 function studyReadingGeometry(target,pane=null){
  const element=studyFollowElement(target);if(!element?.isConnected)return null;
  pane=pane||studyFollowPane(element);
- const bounds=studyReadingBounds(pane),first=target.nodeType===1?null:target.getClientRects?.()?.[0];
- const {top,bottom,left,right,width,height}=first||target.getBoundingClientRect(),rect={top,bottom,left,right,width,height};
+ const bounds=studyReadingBounds(pane),rect=studyTargetRect(target);
  if(!rect.width||!rect.height||bounds.bottom<=bounds.top||bounds.right<=bounds.left)return null;
  return {pane,bounds,rect,overlays:studyReadingOverlays(element)};
+}
+function studyTargetRect(target){
+ const first=target.nodeType===1?null:target.getClientRects?.()?.[0];
+ const {top,bottom,left,right,width,height}=first||target.getBoundingClientRect();
+ return {top,bottom,left,right,width,height};
 }
 function studyReadingTargetVisible(target,pane=null){
  const geometry=studyReadingGeometry(target,pane);if(!geometry)return false;
@@ -123,7 +127,15 @@ function studyReadingTargetVisible(target,pane=null){
  return rect.top>=bounds.top-1&&rect.bottom<=bounds.bottom+1&&rect.left>=bounds.left-1&&rect.right<=bounds.right+1&&
   !overlays.some(o=>o.left<rect.right&&o.right>rect.left&&o.top<rect.bottom&&o.bottom>rect.top);
 }
-function studyScrollTarget(target,pane=null,{margin=12,force=false}={}){
+function studyScrollInstant(pane,dx,dy){
+ if(!dx&&!dy)return false;
+ const left=pane.scrollLeft+dx,top=pane.scrollTop+dy;
+ // A global smooth-scroll style must not delay a spoken-word jump.
+ if(pane.scrollTo)pane.scrollTo({left,top,behavior:'instant'});
+ else{pane.scrollLeft=left;pane.scrollTop=top}
+ return true;
+}
+function studyScrollWithinReadingPane(target,pane,{margin,force}){
  const element=studyFollowElement(target);if(!element?.isConnected)return false;
  // Landscape's original document can grow with the page: its PDF pane has
  // overflow:auto but no vertical scroll range. Resolve each real scroll axis
@@ -142,13 +154,48 @@ function studyScrollTarget(target,pane=null,{margin=12,force=false}={}){
  // scrolls vertically. Compute horizontal bounds for that distinct scroller.
  const xBounds=studyReadingBounds(horizontalPane);
  const dx=studyHorizontalScrollDelta(xBounds,geometry.rect,rangeX(horizontalPane));
- if(dx){horizontalPane.scrollLeft+=dx;geometry=studyReadingGeometry(target,verticalPane)||geometry}
+ if(dx){studyScrollInstant(horizontalPane,dx,0);geometry=studyReadingGeometry(target,verticalPane)||geometry}
  const {bounds,rect,overlays}=geometry;
  // Returning to an unloaded PDF page uses its top edge, not its entire height.
  if(force&&rect.height>bounds.bottom-bounds.top){rect.height=Math.min(16,bounds.bottom-bounds.top);rect.bottom=rect.top+rect.height}
  const {dy}=studyReadingScrollDelta(bounds,rect,overlays,rangeY(verticalPane),{min:0,max:0},{margin,force});
- if(dy)verticalPane.scrollTop+=dy;
+ if(dy)studyScrollInstant(verticalPane,0,dy);
  return !!(dy||dx);
+}
+// A nested scroll pane may be partly outside the viewport, making its word
+// impossible to reveal by changing its own scrollTop alone. Reveal the word
+// in each actual scrolling ancestor, from the document surface to the page.
+// Use the precise range geometry for authored text, not its entire paragraph.
+function studyRevealReadingAncestors(target){
+ const element=studyFollowElement(target);if(!element?.isConnected)return false;
+ const root=document.scrollingElement||document.documentElement,ancestors=[];
+ for(let node=element;node&&node!==document.body&&node!==root;node=node.parentElement){
+  const style=getComputedStyle(node);
+  const x=node.scrollWidth>node.clientWidth+1&&/^(auto|scroll|overlay)$/.test(style.overflowX);
+  const y=node.scrollHeight>node.clientHeight+1&&/^(auto|scroll|overlay)$/.test(style.overflowY);
+  if(x||y)ancestors.push({node,x,y});
+ }
+ ancestors.push({node:root,x:true,y:true});
+ let moved=false;
+ for(const {node,x,y} of ancestors){
+  const rect=studyTargetRect(target);
+  if(!rect.width||!rect.height)break;
+  const box=node===root?studyReadingBounds(root):node.getBoundingClientRect();
+  const bounds=node===root?box:{top:box.top+node.clientTop,left:box.left+node.clientLeft,bottom:box.top+node.clientTop+node.clientHeight,right:box.left+node.clientLeft+node.clientWidth};
+  const vertical=y?studyScrollRange(node.scrollTop,node.scrollHeight,node.clientHeight):{min:0,max:0};
+  const horizontal=x?studyScrollRange(node.scrollLeft,node.scrollWidth,node.clientWidth):{min:0,max:0};
+  const {dx,dy}=studyReadingScrollDelta(bounds,rect,node===root?studyReadingOverlays(element):[],vertical,horizontal,{force:true});
+  moved=studyScrollInstant(node,dx,dy)||moved;
+ }
+ return moved;
+}
+function studyScrollTarget(target,pane=null,{margin=12,force=false}={}){
+ let moved=studyScrollWithinReadingPane(target,pane,{margin,force});
+ if(force&&studyFollowElement(target)?.isConnected&&!studyReadingTargetVisible(target,pane)){
+  moved=studyRevealReadingAncestors(target)||moved;
+  if(!studyReadingTargetVisible(target,pane))moved=studyScrollWithinReadingPane(target,pane,{margin,force})||moved;
+ }
+ return moved;
 }
 // A gesture temporarily suspends following. Once scrolling settles, resume only
 // when the actual current word is visible, not merely a saved page or offset.
@@ -163,7 +210,18 @@ function createStudyReadingFollow({target,pane=()=>null,enabled,onChange=()=>{}}
  }
  function scrolled(){if(following||!enabled())return;lastScroll=Date.now();clearTimer();timer=setTimeout(()=>{timer=null;check()},settle+16)}
  function detach(){if(!enabled())return;set(false);scrolled()}
- return {get following(){return following},detach,scrolled,check,resume};
+ function returnToTarget(){
+  if(!enabled())return false;
+  const word=target(),surface=pane();
+  studyScrollTarget(word,surface,{force:true});
+  if(!studyReadingTargetVisible(word,surface))return false;
+  resume();
+  // Hiding the return button can change the dock and reading viewport.
+  if(!studyReadingTargetVisible(word,surface))studyScrollTarget(word,surface,{force:true});
+  if(!studyReadingTargetVisible(word,surface)){detach();return false}
+  return true;
+ }
+ return {get following(){return following},detach,scrolled,check,resume,returnToTarget};
 }
 // The handlers are shared by standalone and embedded readers; programmatic
 // follow scrolls never detach the reader. Only input gestures do.

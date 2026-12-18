@@ -143,7 +143,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         window.word=words[1];
                         window.follow=createStudyReadingFollow({target:()=>word,pane:()=>pane,enabled:()=>true,onChange:()=>{back.hidden=follow.following}});
                         bindStudyFollowGestures(document,follow,{pane:()=>pane,capture:true});
-                        back.onclick=()=>{follow.resume();studyScrollTarget(word,pane,{force:true})};
+                        back.onclick=()=>follow.returnToTarget();
                         window.advance=()=>{word=words[2];if(follow.check())studyScrollTarget(word,pane)};
                         """)
                         self.assertTrue(page.evaluate('pane.scrollHeight===pane.clientHeight'))
@@ -172,6 +172,52 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         page.evaluate('window.scrollTo(0,0);studyScrollTarget(word,pane,{force:true})')
                         page.wait_for_function('studyReadingTargetVisible(word,pane)')
                         self.assertGreater(page.evaluate('pane.scrollTop'),400)
+                    finally:
+                        browser.close()
+
+    def test_return_to_live_highlight_across_nested_and_outer_scroll(self):
+        source = (ROOT / 'frontend/js/study-source.js').read_text()
+        with sync_playwright() as p:
+            for engine in os.environ.get('STUDY_ENGINES', 'chromium').split(','):
+                with self.subTest(engine=engine):
+                    browser = getattr(p, engine).launch(headless=True)
+                    try:
+                        page = browser.new_page(viewport={'width':600,'height':400})
+                        page.set_content("""<style>
+                        html,#pane {scroll-behavior:smooth}
+                        body {margin:0}
+                        .reader-control-dock {position:sticky;top:0;height:48px;background:white;z-index:4}
+                        #pane {height:600px;width:440px;overflow:auto;position:relative}
+                        .spacer {height:1160px}
+                        .reader-settings-panel {position:fixed;inset:0;background:white;z-index:5}
+                        </style><div class="reader-control-dock"><button id="return">읽던 위치로 가기</button></div>
+                        <div id="pane"><div class="spacer"></div><p id="word">Current highlighted word.</p></div>
+                        <div style="height:600px"></div><div class="reader-settings-panel" hidden></div>""")
+                        page.add_script_tag(content=source+"""
+                        window.pane=document.querySelector('#pane');
+                        const word=document.querySelector('#word'),back=document.querySelector('#return');
+                        window.range=document.createRange();range.setStart(word.firstChild,8);range.setEnd(word.firstChild,19);
+                        window.follow=createStudyReadingFollow({target:()=>range,pane:()=>pane,enabled:()=>true,onChange:()=>{back.hidden=follow.following}});
+                        follow.detach();
+                        back.onclick=()=>follow.returnToTarget();
+                        """)
+                        self.assertFalse(page.evaluate('studyReadingTargetVisible(range,pane)'))
+                        # The word cannot enter the viewport through inner scrolling alone.
+                        self.assertGreater(page.evaluate('range.getBoundingClientRect().bottom-(pane.scrollHeight-pane.clientHeight)'),400)
+                        page.locator('#return').click()
+                        # Smooth CSS is deliberately present; a return must still be immediate.
+                        self.assertTrue(page.evaluate('studyReadingTargetVisible(range,pane)'))
+                        self.assertGreater(page.evaluate('pane.scrollTop'),0)
+                        self.assertGreater(page.evaluate('document.scrollingElement.scrollTop'),0)
+                        expect(page.locator('#return')).to_be_hidden()
+                        # When an obstructing panel prevents a successful return, keep the action available.
+                        page.evaluate("""()=>{document.querySelector('.reader-settings-panel').hidden=false;follow.detach();
+                            document.querySelector('#return').click()}""")
+                        self.assertFalse(page.evaluate('follow.following'))
+                        expect(page.locator('#return')).to_be_visible()
+                        page.evaluate("""()=>{document.querySelector('.reader-settings-panel').hidden=true;
+                            document.querySelector('#return').click()}""")
+                        self.assertTrue(page.evaluate('follow.following&&studyReadingTargetVisible(range,pane)'))
                     finally:
                         browser.close()
 

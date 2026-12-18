@@ -660,6 +660,7 @@ class BrowserDiary(unittest.TestCase):
 
                     page.locator('#readerBackToReading').click()
                     expect(page.locator('#readerBackToReading')).to_be_hidden()
+                    page.wait_for_function("studyReadingTargetVisible(document.querySelector('#readerPaper .speech-word-active'),document.querySelector('#readerPaper'))")
                     self.assertLess(page.locator('#readerPaper').evaluate('el=>el.scrollTop'),100)
                     # Manual return to the actual highlighted word resumes follow without a click.
                     paper=page.locator('#readerPaper')

@@ -6,7 +6,7 @@
  let sidebarBeforeFocus=false,sidebarCompact=null,desktopSidebarHidden=false,previousReadingPosition=null,seekGesture=false;const backToReading=$r('readerBackToReading');
  let currentPaper=paper,player=null,pages=[],progressBounds=[],wordCounts=[],pageIndex=0,position=0,atPageStart=true,base=0,activeSpeechPlan=null,pendingVisualSeek=null,words=[],active=null,selected=null,file=null,fileTitle='',epoch=0,importEpoch=0,busy=false,initialized=false,playingState='idle',pending=false;
  const allowed=()=>!!qaIdentity(),visible=()=>allowed()&&currentStudioView==='teacherReaderPage',member=()=>qaIdentity().startsWith('student:');
- const follow=createStudyReadingFollow({target:()=>pdfPane.hidden?active:activeOriginal,pane:()=>pdfPane.hidden?paper:pdfPane,enabled:()=>visible()&&['playing','paused'].includes(playingState),onChange:()=>{paintFollow();readerViewport=captureReaderViewport()}});
+ const follow=createStudyReadingFollow({target:()=>pdfPane.hidden?(active||studyWordAt(words,position,true)?.span):activeOriginal,pane:()=>pdfPane.hidden?paper:pdfPane,enabled:()=>visible()&&['playing','paused'].includes(playingState),onChange:()=>{paintFollow();readerViewport=captureReaderViewport()}});
  let pageNotes=[],editRich='',placement='',bookmarks=[],outlineLoaded='',outlineEpoch=0,documentExpires=null,bookmarkBusy=false,repeatEnabled=false,repeatSpan=null,abRange=null,sleepUntil=0,sleepTimer=null;
  let owner='',usageEpoch=0,quota=null,documentId=null,libraryRows=[],libraryEpoch=0,libraryActionEpoch=0,libraryBusy=false,lastPosition='',positionRequested='',positionSaveAt=0,positionQueue=Promise.resolve(),restoreOriginalScroll=false,selectedText='',selectedRange=null,selectedHighlightRanges=[],annotations=[],annotationBusy=false;
  const shadowHost=$r('readerShadowPanel'),shadowToggle=$r('readerShadowToggle');
@@ -602,7 +602,7 @@
      if(figure!==pdfActive){const rect=figure.getBoundingClientRect(),pane=pdfPane.getBoundingClientRect();if(rect.top>pane.bottom+240||rect.bottom<pane.top-240){delete figure.dataset.queued;originalObserver?.observe(figure);continue}}
      const layout=await api('reader/library/'+encodeURIComponent(id)+'/layout?page='+n);
      if(key!==pdfKey||identity!==qaIdentity()||!figure.isConnected)continue;
-     const viewport=figure!==pdfActive||!follow.following?captureReaderViewport():null;
+     const viewport=figure!==pdfActive||(!follow.following&&!restoreOriginalScroll)?captureReaderViewport():null;
      if(layout.blocks)drawWordOriginal(figure.querySelector('.reader-original-content'),layout.blocks);else drawPdfOriginal(figure,layout,n);
      if(viewport)restoreReaderViewport(viewport);else readerViewport=captureReaderViewport();
     }catch(e){
@@ -787,7 +787,7 @@
   }
   if(window.CSS?.highlights&&typeof Highlight!=='undefined')for(const [color,items] of ranges)CSS.highlights.set('reader-mark-'+color,new Highlight(...items));
  }
- function paintOriginalMarks(){const p=page(),plan=pdfSpeechPlans.get(p),at=p?p.sourceOffset+(atPageStart&&plan?.reordered?plan.sourceAt(0):position):-1;const entries=originalWords.get(p?.page)||[];let lo=0,hi=entries.length;while(lo<hi){const mid=(lo+hi)>>1;if(Number(entries[mid].dataset.originalOffset)<=at)lo=mid+1;else hi=mid}const candidate=entries[lo-1],activeWord=candidate&&at<Number(candidate.dataset.originalOffset)+candidate.textContent.length?candidate:null;if(activeWord===activeOriginal&&!restoreOriginalScroll)return;activeOriginal?.classList.remove('speech-original-active');activeOriginal=activeWord;activeWord?.classList.add('speech-original-active');if(activeWord&&restoreOriginalScroll&&!pdfPane.hidden){restoreOriginalScroll=false;centerReadingWord(activeWord,pdfPane)}else if(activeWord&&playingState==='playing'&&!pdfPane.hidden&&follow.check())studyScrollTarget(activeWord,pdfPane)}
+ function paintOriginalMarks(){const p=page(),plan=pdfSpeechPlans.get(p),at=p?p.sourceOffset+(atPageStart&&plan?.reordered?plan.sourceAt(0):position):-1;const entries=originalWords.get(p?.page)||[];let lo=0,hi=entries.length;while(lo<hi){const mid=(lo+hi)>>1;if(Number(entries[mid].dataset.originalOffset)<=at)lo=mid+1;else hi=mid}const candidate=entries[lo-1],activeWord=candidate&&at<Number(candidate.dataset.originalOffset)+candidate.textContent.length?candidate:null;if(activeWord===activeOriginal&&!restoreOriginalScroll)return;activeOriginal?.classList.remove('speech-original-active');activeOriginal=activeWord;activeWord?.classList.add('speech-original-active');if(activeWord&&restoreOriginalScroll&&!pdfPane.hidden){restoreOriginalScroll=false;if(!follow.following&&['playing','paused'].includes(playingState))follow.returnToTarget();else centerReadingWord(activeWord,pdfPane)}else if(activeWord&&playingState==='playing'&&!pdfPane.hidden&&follow.check())studyScrollTarget(activeWord,pdfPane)}
  function paintFollow(){const reading=['playing','paused'].includes(playingState);root.classList.toggle('reader-playback-active',reading);const hidden=follow.following||!reading;if(backToReading.hidden!==hidden)backToReading.hidden=hidden}
  function centerReadingWord(target,pane){studyScrollTarget(target,pane,{force:true})}
  for(const pane of [paper,pdfPane])pane.tabIndex=0;
@@ -795,15 +795,12 @@
  bindStudyFollowGestures(document,follow,{pane:()=>pdfPane.hidden?paper:pdfPane,capture:true,onDetach:()=>{if(visible())restoreOriginalScroll=false}});
  backToReading.onclick=()=>{
   if(!visible()||!['playing','paused'].includes(playingState))return;
-  follow.resume();paintFollow();
-  if(!pdfPane.hidden){
+  if(!follow.returnToTarget()&&!pdfPane.hidden&&!activeOriginal?.isConnected){
    // Next word geometry may still be loading. Center it when available instead
    // of treating a jump to its page placeholder as the final destination.
-   restoreOriginalScroll=!activeOriginal?.isConnected;
-   centerReadingWord(activeOriginal||pdfActive,pdfPane);
+   restoreOriginalScroll=true;
+   centerReadingWord(pdfActive,pdfPane);
    if(pdfActive)queueOriginal(pdfActive,pdfKey);
-  }else{
-   centerReadingWord(active||studyWordAt(words,position,true)?.span||selected||currentPaper,paper);
   }
   // Do not restore a detached pre-jump resize anchor after the toolbar reflows.
   readerViewport=captureReaderViewport();
