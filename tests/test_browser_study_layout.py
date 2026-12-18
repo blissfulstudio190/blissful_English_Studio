@@ -1155,17 +1155,20 @@ class ResponsiveStudyLayout(unittest.TestCase):
     def test_reader_progress_avoids_redundant_dom_mutation(self):
         reader = (ROOT/'frontend/js/teacher-reader.js').read_text()
         painter = reader[reader.index(' function paintPosition(){'):reader.index(' function seekDocument(')]
+        bookmarks = reader[reader.index(' function bookmarkLocation(){'):reader.index(' function resetReaderNavigation(){')]
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True)
             try:
                 page = browser.new_page()
-                page.set_content('<input id="p" type="range" min="0" max="1000"><span id="readerProgressText"></span><span id="readerSavedPosition"></span>')
+                page.set_content('<input id="p" type="range" min="0" max="1000"><span id="readerProgressText"></span><span id="readerSavedPosition"></span><button id="readerBookmark"></button>')
                 page.add_script_tag(content="""const $r=id=>document.getElementById(id),
-                progress=$r('p'),page=()=>({label:'1',text:'x'.repeat(100000)}),
+                progress=$r('p'),page=()=>({label:'1',page:1,sourceOffset:0,text:'x'.repeat(100000)}),
+                bookmarkButton=$r('readerBookmark'),documentId='fixture',bookmarks=[{page:1,offset:5000}],bookmarkBusy=false,busy=false,
+                studyIcon=(node,kind,label)=>{node.dataset.studyIcon=kind;node.title=label;node.setAttribute('aria-label',label)},
                 progressBounds=[{start:0,end:1}],pdfSpeechPlans=new Map(),
                 pageIndex=0,wordCounts=[{tail:0,words:10000}],speed={value:'1'},atPageStart=false;
                 let position=0;
-                """+painter)
+                """+bookmarks+painter)
                 measured = page.evaluate("""()=>{
                     const observer=new MutationObserver(()=>{});
                     observer.observe(document.body,{subtree:true,attributes:true,childList:true});

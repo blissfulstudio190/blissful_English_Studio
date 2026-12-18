@@ -646,7 +646,7 @@ class BrowserDiary(unittest.TestCase):
           {id:'pdf-fixture',name:'Reading.pdf',filename:'Reading.pdf',created:100,accessed:300,expires:null,size:100,position_page:1,position_offset:pdfPages[1].text.indexOf('Second'),favorite:false},
           {id:'doc-fixture',name:'Favorite.docx',filename:'Favorite.docx',created:110,accessed:200,expires:null,size:100,position_page:0,position_offset:0,favorite:true}
         ];
-        const positionCalls=[],exportCalls=[];
+        const positionCalls=[],exportCalls=[],outlineCalls=[];let bookmarkFixture=[],outlineFixture=[{title:'Chapter 1',page:1,level:0},{title:'Chapter 2',page:2,level:0}];
         function pdfLayout(n){
           const canvas=document.createElement('canvas');canvas.width=600;canvas.height=800;
           const ctx=canvas.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,600,800);ctx.fillStyle='black';ctx.font='20px Arial';
@@ -666,6 +666,9 @@ class BrowserDiary(unittest.TestCase):
         let delayPdfLayout=false,heldLayout=null;
         async function api(path,data,method,options={}){
           if((path==='admin/reader/document'||path==='student/reader/document')&&data.name.endsWith('.pdf')){annotationFixture=[];pageNoteFixture=[];readingAreaFixture={'1':{bounds:null,skips:[{x:.85,y:.9,w:.1,h:.05}]}};editTokens.clear();return {id:'pdf-fixture',name:data.name,pages:pdfPages,position_page:0,position_offset:0,annotations:[],reading_areas:structuredClone(readingAreaFixture)}};
+          if(path==='reader/library/pdf-fixture/outline'){outlineCalls.push(path);return {items:structuredClone(outlineFixture)}}
+          if(path==='reader/library'&&data?.action==='bookmark'){const item={id:'bookmark-'+bookmarkFixture.length,page:data.page,offset:data.offset,title:'Saved word'};bookmarkFixture.push(item);return {bookmarks:structuredClone(bookmarkFixture)}}
+          if(path==='reader/library'&&data?.action==='delete_bookmark'){bookmarkFixture=bookmarkFixture.filter(b=>b.id!==data.bookmark_id);return {bookmarks:structuredClone(bookmarkFixture)}}
           if(path.startsWith('reader/library/pdf-fixture/layout')){
             const n=Number(path.split('=').at(-1));
             if(delayPdfLayout){delayPdfLayout=false;return new Promise(resolve=>{heldLayout={signal:options.signal,resolve:()=>resolve(pdfLayout(n))}})}
@@ -759,6 +762,8 @@ class BrowserDiary(unittest.TestCase):
                             self.assertTrue(page.locator(selector).evaluate('el=>el.scrollWidth<=el.clientWidth+2'),selector)
                     upload_button=page.locator('#readerUploadOpen')
                     expect(upload_button).to_have_attribute('title','새 문서 열기')
+                    expect(page.locator('.reader-information')).to_have_count(0)
+                    expect(page.locator('#readerBookmark')).to_be_hidden()
                     expect(upload_button).to_have_css('background-color','rgb(255, 255, 255)')
                     # Drop routes one local file through the same import/validation path.
                     page.evaluate("""()=>{
@@ -773,7 +778,30 @@ class BrowserDiary(unittest.TestCase):
                     expect(page.locator('#readerTitle')).to_have_text('Dropped.pdf')
                     expect(page.locator('#teacherReaderPage')).not_to_have_class(re.compile('reader-file-drop-active'))
                     expect(upload_button).to_be_enabled()
+                    # A saved PDF exposes its actual outline above personal bookmarks;
+                    # the bookmark is a direct, location-specific toggle.
+                    outline=page.locator('#readerOutline')
+                    bookmarks=page.locator('#readerBookmarks')
+                    bookmark=page.locator('#readerBookmark')
+                    expect(outline).to_have_attribute('open','')
+                    expect(outline).not_to_have_attribute('hidden','')
+                    expect(outline.locator('button').first).to_have_text('Chapter 1 · 1쪽')
+                    expect(bookmarks).not_to_have_attribute('open','')
+                    self.assertTrue(outline.evaluate("el=>el.nextElementSibling.id==='readerBookmarks'&&el.nextElementSibling.nextElementSibling.id==='readerPageNavigation'"))
+                    expect(bookmark).to_be_visible()
+                    self.assertTrue(bookmark.evaluate("el=>el.nextElementSibling.matches('.reader-mobile-tools')"))
+                    expect(bookmark).to_have_attribute('aria-pressed','false')
+                    bookmark.click()
+                    expect(bookmark).to_have_attribute('aria-pressed','true')
+                    expect(bookmark).to_have_attribute('title','책갈피 해제')
+                    expect(bookmarks).to_contain_text('Saved word')
+                    bookmark.click()
+                    expect(bookmark).to_have_attribute('aria-pressed','false')
+                    expect(bookmark).to_have_attribute('title','책갈피 추가')
+                    expect(bookmarks).to_contain_text('저장된 책갈피가 없습니다.')
+                    self.assertEqual(page.evaluate('outlineCalls.length'),1)
                     page.locator('#readerClear').click()
+                    page.evaluate('outlineFixture=[]')
                     expect(page.locator('#teacherReaderPage')).to_have_class(re.compile('reader-empty'))
                     page.locator('#readerPasteToggle').click()
                     passage='Read this. Read this. Another sentence.'
@@ -790,6 +818,28 @@ class BrowserDiary(unittest.TestCase):
                     boxes=[page.locator(s).bounding_box() for s in ('.reader-page-title','#readerTransport .reader-play','#readerUploadOpen')]
                     self.assertLessEqual(max(b['y']+b['height']/2 for b in boxes)-min(b['y']+b['height']/2 for b in boxes),5)
                     self.assertGreaterEqual(page.locator('#readerProgress').bounding_box()['width'],100)
+                    # Sentence navigation is never hidden in playback settings.
+                    sentence_nav=page.locator('.document-reader-dock .reader-sentence-navigation')
+                    expect(sentence_nav.get_by_role('button',name='이전 문장',exact=True)).to_be_visible()
+                    expect(sentence_nav.get_by_role('button',name='다음 문장',exact=True)).to_be_visible()
+                    settings=page.locator('.document-reader-dock .reader-dock-settings')
+                    settings.locator(':scope > summary').click()
+                    panel=settings.locator('.reader-settings-panel')
+                    a=panel.get_by_role('button',name='반복 시작점 지정',exact=True)
+                    b=panel.get_by_role('button',name='반복 종료점 지정',exact=True)
+                    expect(a).to_have_attribute('title','A · 구간 반복 시작점 지정')
+                    expect(b).to_have_attribute('title','B · 구간 반복 종료점 지정 (A 이후)')
+                    expect(a).to_have_attribute('aria-pressed','false')
+                    expect(b).to_be_disabled()
+                    expect(b).to_have_css('background-color','rgb(255, 255, 255)')
+                    expect(panel.locator('.reader-sentence-controls').get_by_role('button',name='문장 반복',exact=True)).to_be_visible()
+                    self.assertAlmostEqual(a.bounding_box()['y'],panel.locator('#readerPreviousPosition').bounding_box()['y'],delta=5)
+                    sleep=panel.locator('.reader-sleep-field')
+                    expect(sleep.locator('.reader-setting-value')).to_have_text('꺼짐')
+                    sleep.locator(':scope > summary').click()
+                    self.assertLessEqual(sleep.locator('select').bounding_box()['width'],140)
+                    sleep.locator(':scope > summary').click()
+                    settings.locator(':scope > summary').click()
                     page.get_by_role('button',name='집중 모드',exact=True).click()
                     expect(page.locator('.reader-workspace > .document-reader-dock')).to_have_count(1)
                     expect(page.locator('.reader-hero')).to_be_hidden()
@@ -809,6 +859,22 @@ class BrowserDiary(unittest.TestCase):
                     page.get_by_role('button',name='10초 앞으로').click()
                     self.assertGreater(int(page.locator('#readerProgress').input_value()),int(start))
                     page.get_by_role('button',name='10초 뒤로').click()
+                    self.assertEqual(page.locator('#readerProgress').input_value(),start)
+                    self.assertEqual(page.evaluate('heard.length'),length)
+                    sentence_nav.get_by_role('button',name='다음 문장',exact=True).click()
+                    self.assertGreater(int(page.locator('#readerProgress').input_value()),int(start))
+                    sentence_nav.get_by_role('button',name='이전 문장',exact=True).click()
+                    self.assertEqual(page.locator('#readerProgress').input_value(),start)
+                    self.assertEqual(page.evaluate('heard.length'),length)
+                    # Sentence jumps intentionally set the previous-position action.
+                    # Consume it and return silently to the beginning before the independent undo scenario.
+                    settings.locator(':scope > summary').click()
+                    previous_location=page.locator('#readerPreviousPosition')
+                    expect(previous_location).to_be_enabled()
+                    previous_location.click()
+                    expect(previous_location).to_be_disabled()
+                    settings.locator(':scope > summary').click()
+                    page.get_by_role('button',name='10초 뒤로',exact=True).click()
                     self.assertEqual(page.locator('#readerProgress').input_value(),start)
                     self.assertEqual(page.evaluate('heard.length'),length)
                     # Keep the single sidebar control beside the sidebar, never in playback settings.
@@ -842,7 +908,10 @@ class BrowserDiary(unittest.TestCase):
                         expect(page.locator('.document-reader-dock')).to_have_class(re.compile('study-single-row'))
                         expect(page.locator('#readerProgress')).to_be_visible()
                         expect(page.locator('.reader-page-toggle')).to_be_visible()
-                        self.assertLessEqual(page.locator('.document-reader-dock').bounding_box()['height'],60)
+                        # Two compact rows preserve 44px navigation targets at 320px.
+                        self.assertLessEqual(page.locator('.document-reader-dock').bounding_box()['height'],115)
+                        expect(sentence_nav.get_by_role('button',name='이전 문장',exact=True)).to_be_visible()
+                        expect(sentence_nav.get_by_role('button',name='다음 문장',exact=True)).to_be_visible()
                         for selector in ('.reader-hero','.reader-document-actions','.document-reader-dock','.reader-toolbar'):
                             self.assertTrue(page.locator(selector).evaluate('el=>el.scrollWidth<=el.clientWidth+2'),selector)
                         page.set_viewport_size({'width':width,'height':820})
@@ -1196,6 +1265,7 @@ class BrowserDiary(unittest.TestCase):
                     chooser.value.set_files({'name':'Fixture.pdf','mimeType':'application/pdf','buffer':b'%PDF-synthetic'})
                     beta=page.locator('#readerPdfImages [data-page="1"] .reader-pdf-word').filter(has_text='Beta')
                     expect(beta).to_be_visible()
+                    expect(page.locator('#readerOutline')).to_be_hidden()
                     # Shadowing temporarily uses extracted text but must restore the original view.
                     original_pane=page.locator('#readerPdfPane')
                     source_toggle=page.locator('#readerPdfToggle')
@@ -1296,11 +1366,14 @@ class BrowserDiary(unittest.TestCase):
                     expect(document_tools).to_have_attribute('open','')
                     preview_button.click()
                     expect(overlay.locator('.reader-area-skip')).to_have_count(0)
-                    sticky=page.get_by_role('button',name='Sticky Note',exact=True)
+                    sticky=page.locator('#teacherReaderPage button[data-study-icon="sticky-note"]')
+                    expect(sticky).to_be_visible()
                     expect(sticky).to_have_attribute('data-study-icon','sticky-note')
                     self.assertTrue(sticky.evaluate("""e=>{const css=getComputedStyle(e,'::before');return css.maskImage==='none'&&decodeURIComponent(css.backgroundImage).includes('#ffdf4d')}"""))
                     sticky.click()
                     expect(sticky).to_have_attribute('aria-pressed','true')
+                    expect(page.locator('#readerStatus')).to_have_text('메모를 놓을 위치를 선택하세요.')
+                    expect(document_tools).not_to_have_attribute('open','')
                     overlay.click(position={'x':20,'y':20},force=True)
                     page.get_by_role('textbox',name='Sticky Note 내용').fill('Page memo')
                     page.get_by_role('button',name='저장',exact=True).click()
@@ -1500,6 +1573,8 @@ class BrowserDiary(unittest.TestCase):
                     page.evaluate("window.scrollTo(0,0);window.teacherReader.stop();window.teacherReader.clear();local=false;positionCalls.length=0")
                     page.locator('#readerLibraryOpen').click()
                     expect(page.locator('.reader-library-row')).to_have_count(2)
+                    expect(page.locator('#readerLibraryPolicy')).to_contain_text('비공개')
+                    expect(page.locator('#readerLibraryPolicy')).to_contain_text('180일간' if role.startswith('student:') else '무기한')
                     expect(page.locator('.reader-library-name').first).to_contain_text('Reading.pdf')
                     pdf_badge=page.locator('.reader-library-type[data-file-type="pdf"]')
                     doc_badge=page.locator('.reader-library-type[data-file-type="docx"]')
