@@ -487,11 +487,11 @@ class BrowserDiary(unittest.TestCase):
         async function learningApi(path,data){calls.push({path,data});if(path!=='pronunciation')throw Error('Unexpected provider');return data?{metrics:{accuracy:90},tips:[]}:{enabled:true}}
         const confirmPronunciationTransfer=async()=>true,recordingWav=async()=> 'fake-wav';
         const gardenCredit=()=>{},renderPronunciationFeedback=(el)=>el.textContent='피드백 완료';
-        function createSelectableSpeech(opts){if(opts.prefetchAzure)readerOptions=opts;let state='idle';return {
+        function createSelectableSpeech(opts){if(opts.nativeReader)readerOptions=opts;let state='idle';return {
             start(t){heard.push(t);state='playing';opts.onState(state);opts.onWord?.(0);return Promise.resolve()},
             stop(){state='idle';opts.onState(state);opts.onWord?.(null)},
-            pause(){state='paused';opts.onState(state)},resume(){if(opts.prefetchAzure)readerResumes++;state='playing';opts.onState(state)},
-            seekText(offset){if(opts.prefetchAzure&&offset===seekableOffset){opts.onWord?.(offset);return true}return false},
+            pause(){state='paused';opts.onState(state)},resume(){if(opts.nativeReader)readerResumes++;state='playing';opts.onState(state)},
+            seekText(offset){if(opts.nativeReader&&offset===seekableOffset){opts.onWord?.(offset);return true}return false},
             skip(){},seek(){},get state(){return state}
         }}
         Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{getUserMedia:async()=>{
@@ -1111,6 +1111,30 @@ class BrowserDiary(unittest.TestCase):
                     page.evaluate('heldLayout.resolve()')
                     page.wait_for_function("document.querySelector('#readerPdfImages .reader-original-word')!==null")
                     expect(page.locator('#readerPdfImages .reader-pdf-word')).to_have_count(0)
+                    # One utterance can cross an original PDF page without
+                    # losing source offsets, or repeating the consumed prefix.
+                    page.evaluate("""() => {
+                      window.teacherReader.clear();
+                      pdfPages.splice(0,pdfPages.length,
+                        {page:1,source:'embedded',text:'The different kinds of\\nshares are shown'},
+                        {page:2,source:'embedded',text:'separately on the page. Another sentence.'});
+                      document.querySelector('#readerAuto').checked=true;
+                    }""")
+                    page.evaluate("window.teacherReader.importFile(new File(['fixture'],'Bridge.pdf',{type:'application/pdf'}))")
+                    page_one=page.locator('#readerPdfImages [data-page="1"]')
+                    page_two=page.locator('#readerPdfImages [data-page="2"]')
+                    expect(page_one.locator('.reader-pdf-word').first).to_be_visible()
+                    page_two.scroll_into_view_if_needed()
+                    expect(page_two.locator('.reader-pdf-word').first).to_be_visible()
+                    page_one.scroll_into_view_if_needed()
+                    page.locator('#readerTransport [data-speech-action=play]').click()
+                    page.wait_for_function("heard.at(-1)==='The different kinds of shares are shown separately on the page.'")
+                    page.evaluate("readerOptions.onWord(heard.at(-1).indexOf('separately'))")
+                    expect(page.locator('#readerPageText')).to_have_text('2 / 2')
+                    expect(page_two.locator('.speech-original-active')).to_have_text('separately')
+                    page.evaluate("readerOptions.onState('idle');readerOptions.onComplete()")
+                    page.wait_for_function("heard.at(-1)==='Another sentence.'")
+                    stop_reader()
                     page.close()
             finally:
                 browser.close()
@@ -1755,7 +1779,7 @@ class BrowserDiary(unittest.TestCase):
                   function qaIdentity(){return owner}
                   function createPracticeSpeech(){return {stop(){},get state(){return 'idle'}}}
                   async function azureReadingConsent(){return true}
-                  function speechSlices(t,...limits){return t==='First page. Tail.'?[{text:'First page.',start:0},{text:'Tail.',start:12}]:StudioSpeechEngine.speechSlices(t,...limits)}
+                  function naturalSpeechSlices(t,...limits){return t==='First page. Tail.'?[{text:'First page.',start:0},{text:'Tail.',start:12}]:StudioSpeechEngine.naturalSpeechSlices(t,...limits)}
                   async function requestTimedAzureAudio(t,v){requests.push([t,v]);return new Promise(resolve=>setTimeout(()=>resolve({blob:new Blob([t]),words:[{offset:0,time:0},{offset:6,time:3}]}),100))}
                   window.Audio=class{constructor(){this.duration=60;this.currentTime=0;this.paused=true;clips.push(this)}play(){this.paused=false;plays.push(clips.indexOf(this));return Promise.resolve()}pause(){this.paused=true}removeAttribute(){}}
                 """+code)
@@ -1769,7 +1793,8 @@ class BrowserDiary(unittest.TestCase):
                 self.assertEqual(page.evaluate('requests.length'),1)
                 page.evaluate("clips[0].currentTime=28;clips[0].ontimeupdate();clips[0].ontimeupdate()")
                 page.wait_for_function('requests.length===2')
-                self.assertEqual(page.evaluate('requests.at(-1)'),['Second page.','ava'])
+                self.assertEqual(page.evaluate('requests.at(-1)'),['Tail.','ava'])
+                page.wait_for_timeout(150)
                 page.evaluate("clips[0].currentTime=40;clips[0].ontimeupdate();clips[0].ontimeupdate()")
                 page.wait_for_function('requests.length===3')
                 page.wait_for_timeout(180)
@@ -1779,7 +1804,7 @@ class BrowserDiary(unittest.TestCase):
                 page.evaluate("clips[1].onended()")
                 page.wait_for_function('plays.length===3')
                 self.assertEqual(page.evaluate('clips[2].currentTime'),0)
-                self.assertEqual(page.evaluate('requests'),[['First page.','ava'],['Second page.','ava'],['Tail.','ava']])
+                self.assertEqual(page.evaluate('requests'),[['First page.','ava'],['Tail.','ava'],['Second page.','ava']])
                 self.assertEqual(page.evaluate('player.state'),'playing')
                 page.evaluate('player.stop()')
                 self.assertEqual(page.evaluate('player.state'),'idle')
@@ -1806,7 +1831,7 @@ class BrowserDiary(unittest.TestCase):
                   function createPracticeSpeech(opts){let state='idle';return {start(t){heard.push(t);state='playing';opts.onWord(0)},stop(){state='idle'},pause(){state='paused'},get state(){return state}}}
                   async function learningApi(){return {enabled:true}}
                   async function azureReadingConsent(){return true}
-                  function speechSlices(t){return [{text:'First',start:0},{text:'Second',start:8}]}
+                  function naturalSpeechSlices(t){return [{text:'First',start:0},{text:'Second',start:8}]}
                   async function requestTimedAzureAudio(t){requests.push(t);if(t==='Second')throw Error('provider failure');return {blob:new Blob(['audio']),words:[]}}
                   window.Audio=class{play(){queueMicrotask(()=>this.onended?.());return Promise.resolve()}pause(){}removeAttribute(){}get paused(){return true}}
                 """+code)
@@ -2364,7 +2389,7 @@ class BrowserDiary(unittest.TestCase):
                         page.context.add_cookies([{'name':cookie.key,'value':cookie.value,'url':origin}])
                     page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
                     page.goto(origin,wait_until='domcontentloaded')
-                    page.wait_for_function("typeof view==='function' && student?.id==='journalist'" if author else "typeof view==='function'")
+                    page.wait_for_function("typeof view==='function' && student?.id==='journalist'" if author else "!!window.studioHomeCalendar")
                     return page
 
                 page=open_page(author=True)
@@ -2428,7 +2453,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('#sevenBeatitudesFeed .feed-music')).to_contain_text(song['title'])
 
                 guest=open_page()
-                guest.evaluate("view('sevenBeatitudes')")
+                guest.locator('#sevenBeatitudesNav').evaluate('button=>button.click()')
                 post=guest.locator('.diary-feed-post')
                 expect(post.locator('.journal-shared-text')).to_be_visible()
                 expect(post.locator('canvas')).to_have_count(0)

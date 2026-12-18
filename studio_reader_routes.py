@@ -14,7 +14,8 @@ from studio_documents import (
 from studio_reader_edits import EDIT_ACTIONS, apply_reader_edit
 from studio_reader_thumbnails import ReaderThumbnailCache
 from studio_reader_bookmarks import update_bookmarks
-from studio_reader_library import organize_reader_document, change_reading_area
+from studio_reader_library import organize_reader_document
+from studio_reader_reading_area import change_reading_area
 from studio_reader_edit import save_study_copy
 from studio_documents import pdf_document_outline
 from studio_pdf_layout import pdf_page_layout

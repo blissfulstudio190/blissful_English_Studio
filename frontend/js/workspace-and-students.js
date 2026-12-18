@@ -274,6 +274,7 @@ function selectMyLessonTab(tab,focus=false){if(tab!=='vocab')suspendInlineStudy(
  panel.classList.remove('hidden');
  for(const [key,tabId,panelId] of myLessonTabsConfig){const selected=active===key,el=$('#'+tabId);$('#'+panelId).classList.toggle('hidden',!selected);el.setAttribute('aria-selected',String(selected));el.tabIndex=selected?0:-1;if(selected&&focus)el.focus();}
  window.studioSpeakingSimulation?.sync();
+ if(active==='speaking')ensureSpeakingScripts();
  syncMobileNav();
 }
 function activateMyLessonTab(tab,focus=false){if(!canViewMyNotes()||(tab==='speaking'&&(config.review||publicPage)))return;if(tab==='materials'){if(config.review||publicPage)return;openMaterials().catch(e=>$('#studentMaterialsList').textContent=e.message);if(focus)$('#learningInboxOpen').focus();return;}

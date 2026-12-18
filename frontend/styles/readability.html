@@ -193,14 +193,14 @@
 <style id="homepage-refined-trial-typography">
 /* Homepage text elements only. Preserve the existing card and button styling. */
 @media screen{
- #account #guestIntro h1{font-size:clamp(23px,2.2vw,25px)!important}
+ #account #guestIntro h2{font-size:clamp(23px,2.2vw,25px)!important}
  #account #guestIntro>p.tiny,#account #guestIntro .trial-links .link{font-size:13px!important;line-height:1.45}
  #account #homeSlotTitle{
   font-family:"Noto Sans KR","Malgun Gothic",Arial,sans-serif!important;
   font-size:16px!important;font-weight:400!important;font-synthesis:none!important;
   letter-spacing:0;line-height:1.4;color:#1f2937
  }
- #account #guestIntro .trial-offer h2{
+ #account #guestIntro .trial-offer h3{
   font-family:"Noto Sans KR","Malgun Gothic",Arial,sans-serif!important;
   font-size:16px!important;font-weight:400!important;font-synthesis:none!important;
   letter-spacing:0;line-height:1.45;color:#1f2937
@@ -223,6 +223,7 @@
    Do not restyle cards, form labels, navigation buttons, authored text or printed documents. */
 @media screen{
  main.wrap h1:not(:is(.rich-editor *,.rich-render *,.diary-rich-editor *,.study-certificate *,.receipt-preview-body *)),
+ #account #guestIntro>h2,
  main.wrap :is(.teacher-page-heading,.payment-page-heading,.pass-purchase-heading,.journal-heading,.community-page-heading,.student-directory-heading,.student-management-header,.calendar-main>.month) :is(h1,h2):not(:is(.rich-editor *,.rich-render *,.diary-rich-editor *)),
  #about :is(#studioPrices,#studioLessons,#studioFaq,#studioDirections)>h2,
  #extras #withdrawnStudentsPane>h2,
@@ -1567,4 +1568,12 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  .speaking-choice button,.speaking-mode button{padding:9px}
 }
 
+</style>
+
+<style id="studio-keyboard-skip">
+@media screen{
+ .studio-skip-link:not(:focus){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+ .studio-skip-link:focus{position:fixed;top:8px;left:8px;z-index:2147483640;padding:10px 16px;color:#fff;background:#563579;border-radius:8px;outline:3px solid #fff;outline-offset:2px}
+}
+@media print{.studio-skip-link{display:none}}
 </style>

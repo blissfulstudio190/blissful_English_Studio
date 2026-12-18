@@ -52,7 +52,7 @@ test('pause, resume and stale callbacks preserve playback state', () => {
 
 // Read the actual shared source helper in isolation, with no DOM or speech provider.
 const studySource = readFileSync(new URL('../frontend/js/study-source.js', import.meta.url), 'utf8');
-const study = vm.runInNewContext(source+'\n'+studySource+'\n;({documentShadowRanges,visiblePartOffset,englishChunks,studyWordAt,mappedSpeechHighlighter,pdfSelectionBands,pdfReaderSpeechPlan,pdfReadingAreaPlan,pdfNotePlacement,studyClearReadingBand,studyReadingScrollDelta})', {setInterval,clearInterval});
+const study = vm.runInNewContext(source+'\n'+studySource+'\n;({documentShadowRanges,visiblePartOffset,englishChunks,studyWordAt,mappedSpeechHighlighter,pdfSelectionBands,pdfReaderSpeechPlan,normalizePdfSpeechPlan,pdfPageSentenceBridge,pdfReadingAreaPlan,pdfNotePlacement,studyClearReadingBand,studyReadingScrollDelta})', {setInterval,clearInterval});
 test('document shadowing preserves repeated sentences and their original offsets', () => {
   const text = '😀 First sentence.  First sentence.\n한글 안내\nSecond sentence.';
   const parts = Array.from(study.documentShadowRanges(text),p=>[p.text,p.start]);
@@ -661,7 +661,7 @@ test('member booking calendar reuses formatters and reads date availability once
 
 test('static teacher editors mount once, only for an authenticated teacher', () => {
   const source=readFileSync(new URL('../frontend/js/messages-and-startup.js',import.meta.url),'utf8');
-  const booking=readFileSync(new URL('../frontend/js/booking-and-account.js',import.meta.url),'utf8');
+  const booking=readFileSync(new URL('../frontend/js/account-navigation.js',import.meta.url),'utf8');
   const init=source.slice(source.indexOf('let teacherEditorsReady='),source.indexOf('function initializePublicPage()'));
   const forms=Object.fromEntries(['noteForm','calendarNoteForm','boardForm','dailyAdminForm','inlineNoteForm','materialNoteForm'].map(id=>[id,{id,editor:null,hint:false,video:false,
     querySelector(s){return s==='.rich-editor'?this.editor:s==='.spelling-help'?this.hint:null}}]));
@@ -908,6 +908,29 @@ test('PDF save retries only transient failures and keeps the same caller payload
  let current=true;n=0;assert.equal(await retry(async()=>{n++;throw Error('network')},()=>current,async()=>{current=false}),null);assert.equal(n,1);
 });
 
+test('shared PDF pruning preserves active and nearby pages and releases farthest first', () => {
+  const source=readFileSync(new URL('../frontend/js/study-runtime.js',import.meta.url),'utf8');
+  const prune=vm.runInNewContext(source.slice(source.indexOf('function pruneDistantPdfPages'))+'\n;pruneDistantPdfPages');
+  const pane={clientHeight:500,getBoundingClientRect:()=>({top:0,bottom:500})};
+  const pages=Array.from({length:10},(_,i)=>({i,getBoundingClientRect:()=>({top:i*700,bottom:i*700+650})}));
+  const released=[];
+  prune(pane,pages,pages[9],()=>true,node=>released.push(node.i),6);
+  assert.deepEqual(released,[8,7,6,5]);
+});
+
+test('light homepage schedules calendar after paint and uses Korean midnight independently of host timezone',async()=>{
+ const source=readFileSync(new URL('../frontend/js/home-calendar.js',import.meta.url),'utf8');
+ class FixedDate extends Date {constructor(...args){super(...(args.length?args:['2026-12-31T15:01:00Z']))}}
+ const element=tag=>({tag,children:[],attrs:{},classList:{contains:()=>false,remove(){},add(){}},append(...children){this.children.push(...children)},replaceChildren(...children){this.children=children},setAttribute(k,v){this.attrs[k]=v}});
+ const ids=Object.fromEntries(['homeCalendar','homeMonth','homePrev','homeNext','homeSlots','homeSlotHint','homeSlotTitle','studioSchedule','account'].map(id=>[id,element(id)]));
+ ids.studioSchedule.textContent='{}';const frames=[],calls=[];
+ vm.runInNewContext(source,{Date:FixedDate,window:{},location:{protocol:'https:',pathname:'/'},fetch:async url=>{calls.push(url);return {ok:true,json:async()=>({slots:[]})}},document:{body:{dataset:{lightHome:'',studioSessionRole:'guest'}},getElementById:id=>ids[id],createElement:element,createDocumentFragment:()=>element('fragment')},requestAnimationFrame:fn=>frames.push(fn),console});
+ assert.equal(calls.length,0);frames.shift()();assert.equal(calls.length,0);frames.shift()();
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.match(calls[0],/date=2027-01-01/);assert.equal(ids.homeMonth.textContent,'January 2027');
+ assert.match(ids.homeSlotTitle.textContent,/1월 1일/);
+});
+
 test('Reader word navigation only continues an already playing session', () => {
  const code=readFileSync(new URL('../frontend/js/teacher-reader.js',import.meta.url),'utf8');
  const run=vm.runInNewContext(code.slice(code.indexOf(' function seekLoadedWord('),code.indexOf(' let skipControls='))+
@@ -950,7 +973,7 @@ test('Azure stop invalidates deferred consent, audio and ended callbacks; pause 
   document:{dispatchEvent(){}},Event,AbortController,URL,Audio,
   window:{},student:null,config:{},qaIdentity:()=> 'teacher',
   createPracticeSpeech:()=>({stop(){},get state(){return 'idle'}}),
-  speechSlices:engine.speechSlices,
+  speechSlices:engine.speechSlices,naturalSpeechSlices:engine.naturalSpeechSlices,
   azureReadingConsent:()=>new Promise(resolve=>consents.push(resolve)),
   requestTimedAzureAudio:text=>new Promise(resolve=>requests.push({text,resolve})),
   requestAnimationFrame:()=>1,cancelAnimationFrame(){},
@@ -1009,7 +1032,7 @@ function playbackFixture(options={},fixture={}){
   localStorage:{getItem:k=>fixture.storage?.get(k)??null,setItem:(k,v)=>fixture.storage?.set(k,v)},
   student:null,config:{},qaIdentity:fixture.identity||(()=> 'teacher'),window:{speechSynthesis:{}},
   createPracticeSpeech:opts=>({start(t){devices.push(t);opts.onState('playing');opts.onWord(0)},stop(){},pause(){opts.onState('paused')},resume(){opts.onState('playing')}}),
-  azureReadingConsent:async()=>true,speechSlices:engine.speechSlices,
+  azureReadingConsent:async()=>true,speechSlices:engine.speechSlices,naturalSpeechSlices:engine.naturalSpeechSlices,
   requestTimedAzureAudio:(text,voice,signal)=>new Promise((resolve,reject)=>requests.push({text,voice,signal,resolve,reject})),
   requestAnimationFrame:()=>1,cancelAnimationFrame(){},
  });
@@ -1097,4 +1120,53 @@ test('TTS transport forwards an explicit cancellation signal while retaining a t
  const controller=new AbortController();await request('Hello','ava',{wordTiming:true,signal:controller.signal});
  assert.equal(body.word_timing,true);assert.equal(signal.aborted,false);
  controller.abort();assert.equal(signal.aborted,true);
+});
+
+
+test('natural speech uses sentence boundaries, avoids orphan tails and retains exact offsets',()=>{
+ const sentence='The preference shareholders receive a dividend. ';
+ const text='Mr. Smith reads about shares. '+sentence.repeat(30)+'Final word.';
+ const chunks=Array.from(engine.naturalSpeechSlices(text));
+ assert.ok(chunks.length>1);
+ for(const part of chunks){assert.ok(part.text.length<=1200);assert.equal(text.slice(part.start,part.start+part.text.length),part.text);assert.match(part.text,/[.!?]$/)}
+ assert.ok(chunks.every(p=>p.text.split(/\s+/).length>2));
+ const long='x '.repeat(603)+'end';
+ const forced=Array.from(engine.naturalSpeechSlices(long));
+ assert.ok(forced.every(p=>p.text.length<=1200&&p.text.split(/\s+/).length>2));
+ assert.equal(forced.map(p=>p.text).join(' '),long.trim());
+ const quick=engine.naturalSpeechSlices('A complete sentence. '+sentence.repeat(20),320);
+ assert.match(quick[0].text,/\.$/);
+});
+test('PDF visual wraps and split hyphens normalize while preserving paragraphs, labels and UTF-16 positions',()=>{
+ const source='😀 The share-\nholders own\nshares.\n\nA new paragraph.\n(a) Another item.';
+ const identity={text:source,sourceAt:n=>n,spokenAt:n=>n,reordered:false};
+ const plan=study.normalizePdfSpeechPlan(identity);
+ assert.equal(plan.text,'😀 The share-holders own shares.\n\nA new paragraph.\n(a) Another item.');
+ for(const word of ['holders','own','shares.','new','Another']){
+  const raw=source.indexOf(word),spoken=plan.text.indexOf(word);
+  assert.equal(plan.sourceAt(spoken),raw);assert.equal(plan.spokenAt(raw),spoken);
+ }
+ const lines='One line\nAnother paragraph';
+ const geometry=[{start:4,end:8,top:.1,bottom:.12},{start:9,end:16,top:.18,bottom:.20}];
+ const para=study.normalizePdfSpeechPlan({text:lines,sourceAt:n=>n,spokenAt:n=>n,reordered:false},geometry);
+ assert.equal(para.text,'One line\n\nAnother paragraph');
+});
+test('PDF page bridge joins only a bounded clear sentence continuation',()=>{
+ const next='separately in the Balance Sheet. The next sentence remains.';
+ const b=study.pdfPageSentenceBridge('The different kinds of shares are shown',next);
+ assert.equal(b.prefix,'separately in the Balance Sheet.');
+ assert.equal(next.slice(b.end),'The next sentence remains.');
+ assert.equal(study.pdfPageSentenceBridge('A finished sentence.',next),null);
+ assert.equal(study.pdfPageSentenceBridge('A fragment','A heading. Another sentence.'),null);
+ assert.equal(study.pdfPageSentenceBridge('A fragment','(a) first item. Next item.'),null);
+});
+test('prefetched next-page audio is transferred once, without a duplicate request at page end',async()=>{
+ let f,advanced=false;const page='Next page with a complete sentence.';
+ f=playbackFixture({prefetchAzure:true,nextPageText:()=>advanced?null:page,onComplete:lease=>{advanced=true;return f.player.start(page,lease)}});
+ await f.player.start('First page.');f.resolve(f.requests[0]);await f.flush();
+ assert.equal(f.requests.length,2);assert.equal(f.requests[1].text,page);
+ f.resolve(f.requests[1]);await f.flush();
+ f.clips[0].onended();await f.flush();
+ assert.equal(f.requests.length,2);assert.equal(f.plays.length,2);
+ assert.equal(f.player.state,'playing');f.player.stop();
 });

@@ -1,0 +1,165 @@
+"""Compose the guest homepage from existing shell fragments, without private screens."""
+from functools import lru_cache
+import gzip
+import hashlib
+import re
+from html.parser import HTMLParser
+from urllib.parse import quote
+
+from studio_page import ROOT, compose_studio_page, public_page_shell
+
+STYLE = re.compile(r'<style\b[^>]*>(.*?)</style>', re.S)
+# CSS delimiters outside strings/comments. Keep functional selector arguments
+# intact and do not discard rules containing escaped identifiers.
+TOKEN = re.compile(r'/\*.*?\*/|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|[{}();,\[\]]', re.S)
+ID = re.compile(r'#([a-zA-Z_][\w-]*)')
+CLASS = re.compile(r'\.([a-zA-Z_][\w-]*)')
+
+
+class HomeIds(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.ids = set()
+        self.classes = set()
+
+    def handle_starttag(self, _tag, attrs):
+        self.ids.update(value for key, value in attrs if key == 'id' and value)
+        for key, value in attrs:
+            if key == 'class' and value:
+                self.classes.update(value.split())
+
+
+def selector_parts(selector):
+    """Split only top-level selector lists; ignore optional/negated arguments."""
+    parts, start, depth = [], 0, 0
+    for m in TOKEN.finditer(selector):
+        token = m.group()
+        if token in ('(', '['):
+            depth += 1
+        elif token in (')', ']'):
+            depth -= 1
+        elif token == ',' and depth == 0:
+            parts.append(selector[start:m.start()])
+            start = m.end()
+    return parts + [selector[start:]]
+
+
+def required_tokens(selector):
+    if '\\' in selector:
+        return set(), set()
+    plain, cursor, depth = [], 0, 0
+    for m in TOKEN.finditer(selector):
+        if depth == 0:
+            plain.append(selector[cursor:m.start()])
+        token = m.group()
+        if token in ('(', '['):
+            depth += 1
+        elif token in (')', ']'):
+            depth -= 1
+        cursor = m.end()
+    if depth == 0:
+        plain.append(selector[cursor:])
+    text = ' '.join(plain)
+    return set(ID.findall(text)), set(CLASS.findall(text))
+
+
+def home_css(css, ids, classes=None):
+    """Remove only selectors requiring IDs absent from the shared guest shell.
+
+    Preserve cascade ordering, generic rules, functional pseudos, non-group
+    at-rules and all responsive media. No client-side CSS rewriting.
+    """
+    def applicable(selector):
+        required_ids, required_classes = required_tokens(selector)
+        return required_ids <= ids and (classes is None or required_classes <= classes)
+
+    parts, cursor, head, depth = [], 0, None, 0
+    for m in TOKEN.finditer(css):
+        token = m.group()
+        if token == '{':
+            if depth == 0:
+                head = m.start()
+            depth += 1
+        elif token == '}' and depth:
+            depth -= 1
+            if depth:
+                continue
+            prelude, body = css[cursor:head], css[head+1:m.start()]
+            clean = re.sub(r'/\*.*?\*/', '', prelude, flags=re.S).strip()
+            if clean.startswith(('@media', '@supports', '@container', '@layer')):
+                parts.append(prelude+'{'+home_css(body, ids, classes)+'}')
+            elif clean.startswith('@') or not clean:
+                parts.append(prelude+'{'+body+'}')
+            else:
+                keep = [s for s in selector_parts(prelude) if applicable(s)]
+                if keep:
+                    parts.append(','.join(keep)+'{'+body+'}')
+            cursor = m.end()
+        elif token == ';' and depth == 0:
+            parts.append(css[cursor:m.end()])
+            cursor = m.end()
+    return ''.join(parts)+css[cursor:]
+
+
+def fingerprint(body):
+    raw = body.encode('utf-8')
+    return hashlib.sha256(raw).hexdigest(), raw, gzip.compress(raw, compresslevel=5, mtime=0)
+
+
+@lru_cache(maxsize=1)
+def home_assets():
+    source = (ROOT / 'static/index.html').read_text(encoding='utf-8')
+    head, rest = source.split('</head>', 1)
+    before, after = rest.split('<main class="wrap" id="studioMain" tabindex="-1">', 1)
+    footer = after.split('</main>', 1)[1].split('</footer>', 1)[0]+'</footer>'
+    markup = before+'<main class="wrap" id="studioMain" tabindex="-1"><!-- STUDIO_INCLUDE:frontend/pages/home.html --></main>'+footer
+    markup = compose_studio_page(ROOT, markup)
+    # The shared header contains private destinations hidden by the role
+    # controller. They cannot be used by this guest shell, so omit them entirely.
+    private_nav = ('boardNav','studentNav','bookNav','profileNav','extraNav',
+        'adminCalendarNav','accountingNav','teacherMessagesNav','adminModeratorNav',
+        'adminDailyModeratorNav','teacherReaderNav','teacherJournalNav',
+        'teacherProfileNav','teacherLogout','studentLogout')
+    for nav_id in private_nav:
+        markup = re.sub(r'<button\b(?=[^>]*\bid="'+nav_id+r'")[^>]*>.*?</button>', '', markup, count=1, flags=re.S)
+    markup = re.sub(r'<div id="siteNoticeBar" hidden>.*?</div>', '', markup, count=1, flags=re.S)
+    markup = markup.replace('height="240" src="/static/top-banner.webp" width="2048"',
+        'height="205" src="/static/top-banner.webp" width="2048" srcset="/static/top-banner-1024.webp 1024w, /static/top-banner-1536.webp 1536w, /static/top-banner.webp 2048w" sizes="100vw"')
+    markup = markup.replace('<img src="/blissful-footer-wordmark.png"', '<picture><source type="image/webp" srcset="/blissful-footer-wordmark.webp"><img src="/blissful-footer-wordmark.png"')
+    markup = markup.replace('width="180" loading="lazy" decoding="async"></button>', 'width="180" height="69" loading="lazy" decoding="async"></picture></button>', 1)
+    markup = markup.replace('<body>', '<body data-light-home data-studio-session-role="guest" class="studio-visitor-nav">', 1)
+    # Preserve role-specific header behavior without initializing private forms.
+    markup = markup.replace('class="link hidden" id="guestTrialNav" type="button" hidden', 'class="link" id="guestTrialNav" type="button"')
+    markup = markup.replace('class="primary hidden" id="mobileTrialShortcut"', 'class="primary" id="mobileTrialShortcut"')
+    parser = HomeIds()
+    parser.feed(markup)
+    full_head = compose_studio_page(ROOT, head)
+    styles = '\n'.join(STYLE.findall(full_head))
+    script_source = compose_studio_page(ROOT, '\n;\n'.join(
+        '<!-- STUDIO_INCLUDE:frontend/js/'+name+' -->'
+        for name in ('public-home.js', 'home-calendar.js', 'compact-navigation.js')))
+    # Include every possible class token referenced by the guest code, even
+    # tokens also used as ordinary JS variables. Dynamic classes are retained.
+    classes = parser.classes | set(re.findall(r'[a-zA-Z_][\w-]*', script_source))
+    css = fingerprint(home_css(styles, parser.ids, classes))
+    script = fingerprint(script_source)
+    full_head = STYLE.sub('', full_head)
+    full_head = full_head.replace('as="image" href="/static/top-banner.webp" fetchpriority="high"',
+        'as="image" imagesrcset="/static/top-banner-1024.webp 1024w, /static/top-banner-1536.webp 1536w, /static/top-banner.webp 2048w" imagesizes="100vw" fetchpriority="high"')
+    full_head = full_head.replace('&amp;family=Nanum+Gothic:wght@400;700', '').replace('Noto+Sans+KR:wght@400;500;600;700', 'Noto+Sans+KR:wght@400..700')
+    full_head = full_head.replace('<script src="/analytics-client.js"></script>',
+        '<script defer src="/analytics-client.js"></script>')
+    public_chars = ''.join(sorted(set(re.findall(r'[가-힣ㄱ-ㅎㅏ-ㅣ]', markup+script_source+full_head)) | set(chr(n) for n in range(32,127)) | set('·‹›₩…–—×✕✓')))
+    full_head = full_head.replace('display=swap"', 'display=swap&amp;text='+quote(public_chars, safe='')+'"')
+    full_head += '<link rel="stylesheet" href="/studio-assets/home-'+css[0]+'.css">'
+    full_head += '<link rel="preload" as="script" href="/studio-assets/home-'+script[0]+'.js">'
+    page = full_head+'</head>'+markup+'<script src="/studio-assets/home-'+script[0]+'.js" defer></script></body></html>'
+    return page, css, script
+
+
+def home_template():
+    return home_assets()[0]
+
+
+def guest_home(day, fields):
+    return public_page_shell(day, fields, True, template=home_template)

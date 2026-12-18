@@ -16,6 +16,7 @@ function practiceUnits(text,examples,paragraphMode){if(!paragraphMode)return [..
 // A cancellable queue: on browsers without word boundary events, resume at the current short segment.
 // Keep the spoken text and the original display text in the same UTF-16 coordinate system.
 function speechSlices(...args){return StudioSpeechEngine.speechSlices(...args)}
+function naturalSpeechSlices(...args){return StudioSpeechEngine.naturalSpeechSlices(...args)}
 // First word ending after a UTF-16 offset. Seeking in whitespace moves
 // forward, while highlighting must leave the gap unpainted.
 function studyWordAt(words,pos,seek=false){
@@ -488,6 +489,43 @@ function pdfReaderSpeechPlan(text,words){
   return run?run.from+Math.max(0,pos-run.start):spoken.length;
  }
  return {text:spoken,sourceAt,spokenAt,reordered:true};
+}
+
+// Strip visual wraps only in the spoken PDF view, never in the saved text.
+ // Every UTF-16 unit is mapped through the existing visual/source plan.
+function normalizePdfSpeechPlan(plan,geometry=[]){
+ const text=plan.text,ordered=[...geometry].sort((a,b)=>a.start-b.start);
+ const byStart=new Map(ordered.map(w=>[w.start,w])),byEnd=new Map(ordered.map(w=>[w.end,w]));
+ const offsets=[];let spoken='',last=0;
+ const append=(value,from)=>{spoken+=value;for(let i=0;i<value.length;i++)offsets.push(from+i)};
+ for(const m of text.matchAll(/[ \t]*(?:\r?\n[ \t]*)+|\u00ad/gu)){
+  const at=m.index,end=at+m[0].length;append(text.slice(last,at),last);last=end;
+  if(m[0]==='\u00ad')continue;
+  const before=text.slice(0,at),after=text.slice(end);
+  const prev=byEnd.get(plan.sourceAt(Math.max(0,at-1))+1),next=byStart.get(plan.sourceAt(end));
+  const gap=prev&&next?next.top-prev.bottom:0,height=prev&&next?Math.max(prev.bottom-prev.top,next.bottom-next.top):0;
+  const paragraph=/\n[^\S\n]*\n/.test(m[0])||height>0&&gap>height*1.35;
+  const list=/^\s*(?:[•▪*]|\([a-z\d]+\)|\d+[.)])\s+/i.test(after);
+  if(!paragraph&&!list&&/[-\u00ad]$/.test(before)&&/^\p{Ll}/u.test(after))continue;
+  spoken+=paragraph?'\n\n':list?'\n':' ';offsets.push(at);if(paragraph)offsets.push(at);
+ }
+ append(text.slice(last),last);
+ if(spoken===text)return plan;
+ return {text:spoken,reordered:plan.reordered||spoken.length!==text.length||offsets.some((v,i)=>i!==v),
+  sourceAt:pos=>plan.sourceAt(pos>=spoken.length?text.length:offsets[Math.max(0,Math.floor(pos))]??text.length),
+  spokenAt:pos=>{const target=plan.spokenAt(pos);let lo=0,hi=offsets.length;while(lo<hi){const mid=(lo+hi)>>1;if(offsets[mid]<target)lo=mid+1;else hi=mid}return lo}};
+}
+
+// A bounded continuation is joined only when the next page clearly starts
+// mid-sentence. Never speculate across headings, missing pages or list items.
+function pdfPageSentenceBridge(current,next){
+ const tail=String(current||'').trimEnd(),head=String(next||'');
+ if(!tail||/[.!?…:;"'”’\])}]$/u.test(tail)||!/^\s*\p{Ll}/u.test(head))return null;
+ const first=head.match(/^[\s\S]*?[.!?…](?:["'”’\])}]*)?(?=\s|$)/u);
+ if(!first||first[0].length>400)return null;
+ let end=first[0].length;while(end<head.length&&/\s/u.test(head[end]))end++;
+ if(end>=head.length)return null; // leave a normal continuation for the next session
+ return {prefix:head.slice(0,first[0].length),end};
 }
 
 // Reading-area exclusions are based solely on user-chosen rectangles.

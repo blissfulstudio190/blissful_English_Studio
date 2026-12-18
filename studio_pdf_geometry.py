@@ -50,7 +50,7 @@ def embedded_page_boxes(raw, page_numbers):
     """Get existing selectable geometry without rendering or re-running OCR."""
     import pypdfium2 as pdfium
     from studio_documents import PDF_RENDER_LOCK
-    from studio_pdf_layout import bitmap_converter, embedded_words
+    from studio_pdf_text_geometry import bitmap_converter, embedded_words
     if not page_numbers: return {}
     if not PDF_RENDER_LOCK.acquire(timeout=2):
         raise RuntimeError('PDF viewer busy. Retry shortly.')

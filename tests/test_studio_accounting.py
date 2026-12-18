@@ -149,6 +149,41 @@ class AccountingTest(unittest.TestCase):
         self.assertEqual(self.c.execute("SELECT status FROM pass_orders WHERE id='rejected'").fetchone()[0],'bank_rejected')
         self.assertEqual(self.c.execute("SELECT COUNT(*) FROM accounting_payment_adjustments WHERE action='exclude'").fetchone()[0],2)
 
+    def test_adjustable_payment_matches_report_and_limits_queries(self):
+        stamp = self.now.timestamp()
+        for ident, amount, live in [('active',190000,1),('legacy',190000,None),
+                                    ('excluded',100000,1),('test',1,1),('demo',190000,0)]:
+            self.c.execute("INSERT INTO pass_orders VALUES (?,'s',50,4,2,?,'paid',?,?,'payment','card','')",
+                           (ident,amount,stamp,stamp+86400))
+            if live is not None:
+                self.c.execute("INSERT INTO accounting_payments VALUES (?,?,'Card',?)",(ident,stamp,live))
+        self.c.execute("INSERT INTO pass_refund_events VALUES ('active','complete',20000,?,NULL,1)",(stamp,))
+        self.c.execute("INSERT INTO pass_refund_events VALUES ('active','hold',20000,?,'paid',2)",(stamp,))
+        for key, action, amount in [('purchase:active','edit',180000),('refund:1','edit',15000),
+                                    ('purchase:excluded','exclude',100000)]:
+            self.c.execute("""INSERT INTO accounting_payment_adjustments
+                (payment_id,action,day,amount,method,reason,created) VALUES
+                (?,?, '2026-12-13',?,'Cash','fixture',?)""",(key,action,amount,stamp))
+        expected = {p['id']:p for p in a.snapshot(self.c,'0001-01-01','9999-12-31',self.now)['payments']}
+        self.assertEqual(set(expected), {'purchase:active','purchase:legacy','refund:1'})
+        for key in (*expected,'purchase:excluded','purchase:test','purchase:demo',
+                    'purchase:absent','refund:01','refund:2','refund:9999999999999999999','invalid'):
+            statements = []
+            self.c.set_trace_callback(statements.append)
+            try:
+                result = a.adjustable_payment(self.c,key,self.now)
+            finally:
+                self.c.set_trace_callback(None)
+            self.assertEqual(result, expected.get(key), key)
+            self.assertLessEqual(len(statements),3)
+            self.assertFalse(any('FROM bookings' in sql or 'FROM accounting_entries' in sql for sql in statements))
+        # A second adjustment reads the prior effective value, not the historical amount.
+        from studio_accounting_routes import record_payment_adjustment
+        self.assertTrue(record_payment_adjustment(self.c,dict(id='refund:1'), 'exclude_payment', self.now))
+        self.assertIsNone(a.adjustable_payment(self.c,'refund:1',self.now))
+        self.assertFalse(record_payment_adjustment(self.c,dict(id='refund:1'), 'exclude_payment', self.now))
+        self.assertEqual(self.c.execute("SELECT amount FROM accounting_payment_adjustments WHERE payment_id='refund:1' ORDER BY id DESC LIMIT 1").fetchone()[0],15000)
+
     def test_scoped_transactions_match_full_ledger_without_booking_scan(self):
         stamp=self.now.timestamp()
         self.c.execute("INSERT INTO students VALUES ('other','Other')")

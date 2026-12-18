@@ -28,7 +28,7 @@ function learningOpen(title,mode){stopPractice();learningEpoch++;learningMode=mo
 $('#learningToolsClose').onclick=()=>learningDialog.close();learningDialog.addEventListener('close',()=>{learningEpoch++;stopPractice();learningBody.replaceChildren()});
 function learningField(form,label,name,tag,max){const l=make('label','',label),e=make(tag);e.name=name;e.required=true;e.maxLength=max;if(tag==='textarea')e.rows=5;l.append(e);form.append(l);return e}
 function learningForm(parent,fields,submit,handler){const f=make('form','learning-form'),entries={};for(const [label,name,tag,max] of fields)entries[name]=learningField(f,label,name,tag,max);const b=make('button','primary',submit),status=make('p','message');b.type='submit';f.append(b,status);parent.append(f);f.onsubmit=async e=>{e.preventDefault();b.disabled=true;status.textContent='';try{await handler(Object.fromEntries(Object.entries(entries).map(([k,v])=>[k,v.value.trim()])),status,f)}catch(err){status.textContent=err.message}finally{b.disabled=false}};return f}
-async function learningApi(path,data){if(local)throw Error('실제 서버에 로그인 후 이용해 주세요.');try{return await studioJsonRequest('studio/'+path,data,undefined,{noStore:true})}catch(e){if(e.httpStatus===404)throw Error('서버에 최신 학습 기능이 배포되었는지 확인해 주세요 (HTTP 404).');throw e}}
+async function learningApi(path,data,options={}){if(local)throw Error('실제 서버에 로그인 후 이용해 주세요.');try{return await studioJsonRequest('studio/'+path,data,undefined,{noStore:true,...options})}catch(e){if(e.httpStatus===404)throw Error('서버에 최신 학습 기능이 배포되었는지 확인해 주세요 (HTTP 404).');throw e}}
 async function decodeStudyRecording(blob,options){const C=window.AudioContext||window.webkitAudioContext;if(!C||!window.OfflineAudioContext)throw Error('이 브라우저에서는 음성 변환을 지원하지 않습니다.');const ctx=options?new C(options):new C();try{return await ctx.decodeAudioData(await blob.arrayBuffer())}finally{await ctx.close()}}
 function studyWavBase64(buffer){const samples=buffer.getChannelData(0),out=new ArrayBuffer(44+samples.length*2),v=new DataView(out);function str(at,s){for(let i=0;i<s.length;i++)v.setUint8(at+i,s.charCodeAt(i))}str(0,'RIFF');v.setUint32(4,out.byteLength-8,true);str(8,'WAVE');str(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,16000,true);v.setUint32(28,32000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);str(36,'data');v.setUint32(40,samples.length*2,true);for(let i=0;i<samples.length;i++){const n=Math.max(-1,Math.min(1,samples[i]));v.setInt16(44+i*2,n<0?n*32768:n*32767,true)}const bytes=new Uint8Array(out);let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(binary)}
 async function renderRecordingWav(decoded,offset,frames){const off=new OfflineAudioContext(1,frames,16000),src=off.createBufferSource();src.buffer=decoded;src.connect(off.destination);src.start(0,offset/16000);return studyWavBase64(await off.startRendering())}
@@ -207,10 +207,8 @@ function createSelectableSpeech(opts,voice,speed,volume,status){
   setState('paused');word(cursor);status.textContent=(message||'음성을 재생할 수 없습니다.')+' · 재생 버튼을 눌러 읽던 위치에서 다시 시작하세요.';
  }
  function speechParts(text,quickStart=false,offset=0){
-  const remaining=text.slice(offset);let chunks;
-  if(opts.onProgress&&remaining.length<=1200)chunks=remaining.trim()?[{text:remaining,start:0}]:[];
-  else if(!quickStart)chunks=speechSlices(remaining,1100,160);
-  else{const first=speechSlices(remaining,320,45)[0];if(!first)return [];const end=first.start+first.text.length;chunks=[first,...speechSlices(remaining.slice(end),1100,160).map(part=>({...part,start:part.start+end}))]}
+  const remaining=text.slice(offset);
+  const chunks=naturalSpeechSlices(remaining,quickStart?320:1100);
   return chunks.map(part=>({...part,start:part.start+offset}));
  }
  function bufferAudio(part,token,nextIndex,page){
@@ -222,8 +220,8 @@ function createSelectableSpeech(opts,voice,speed,volume,status){
  function prefetchNext(token,clip){
   if(!opts.prefetchAzure||!valid(token)||state!=='playing'||clip!==media)return;
   const remaining=(clip.duration-clip.currentTime)/(Number(clip.playbackRate)||1),nextIndex=index+1,following=parts[nextIndex];
-  if(following&&!prefetched&&Number.isFinite(remaining)&&remaining<=24)prefetched=bufferAudio(following,token,nextIndex,false);
-  if(!pagePrefetched&&(!following||(nextIndex===parts.length-1&&Number.isFinite(remaining)&&remaining<=35))){
+  if(following&&!prefetched&&(!Number.isFinite(remaining)||remaining<=45))prefetched=bufferAudio(following,token,nextIndex,false);
+  if(!pagePrefetched&&(!following||(nextIndex===parts.length-1&&prefetched?.ready&&Number.isFinite(remaining)&&remaining<=45))){
    const nextPage=opts.nextPageText?.(),first=nextPage?.trim()?speechParts(nextPage)[0]:null;
    if(first)pagePrefetched=bufferAudio(first,token,0,true);
   }
@@ -270,7 +268,7 @@ function createSelectableSpeech(opts,voice,speed,volume,status){
   return clip;
  }
  async function playClip(clip,token){
-  try{await clip.play();if(valid(token)&&clip===media&&playingIntent()){if(!clip.native)setState('playing');beginTick()}}
+  try{await clip.play();if(valid(token)&&clip===media&&playingIntent()){if(!clip.native)setState('playing');beginTick();prefetchNext(token,clip)}}
   catch(e){if(valid(token)&&clip===media&&playingIntent()){if(e.name==='NotAllowedError'){cancelSpeculation();setState('paused');clip.pause();status.textContent='재생 버튼을 눌러 계속 읽어 주세요.'}else recover(token,e.message)}}
  }
  async function next(token,prepareOnly=false){
@@ -497,7 +495,7 @@ function openReadAloud(title,text,inlineParent=null,richSource=null,options={}){
   else if(!followEvents){followEvents=new AbortController();bindStudyFollowGestures(document,follow,{pane:()=>studyFollowPane(studyFollowElement(activeTarget)),capture:true,signal:followEvents.signal})}
   paintFollow();
   paintSpeechPlaybackButton(play,state);play.disabled=!supported;stop.disabled=state==='idle';wordMode.disabled=state!=='idle'}paint('idle');
- if(supported)player=createSelectableSpeech({allowDeviceFallback:false,onProgress:seekControl?.update,synth:window.speechSynthesis||{cancel(){}},createUtterance:t=>new SpeechSynthesisUtterance(t),configure:u=>{const lang=(u.text.match(/[가-힣]/g)||[]).length>(u.text.match(/[A-Za-z]/g)||[]).length?'ko-KR':'en-US';const all=speechSynthesis.getVoices();u.voice=all.find(v=>v.voiceURI===voice.value)||all.find(v=>v.lang===lang&&v.localService)||all.find(v=>v.lang===lang)||null;u.lang=u.voice?.lang||lang;u.rate=Number(speed.value);u.volume=Number(volume.value)/100;},onState:paint,onWord:pos=>{if(!current())return;if(!highlight.show(pos)){activeTarget=null;paintFollow()}},wordMode:()=>wordMode.checked,onNoBoundary:()=>{if(current())status.textContent='이 음성은 단어 위치를 제공하지 않습니다. 정지 후 단어별 동기화 모드를 선택해 다시 재생해 주세요.'},onError:()=>{if(current())status.textContent='음성 재생에 실패했습니다. 다른 음성을 선택해 주세요.'}},voice,speed,volume,status);else status.textContent='이 브라우저에서는 읽어주기를 지원하지 않습니다.';seekControl?.bind(player);
+ if(supported)player=createSelectableSpeech({allowDeviceFallback:false,prefetchAzure:true,onProgress:seekControl?.update,synth:window.speechSynthesis||{cancel(){}},createUtterance:t=>new SpeechSynthesisUtterance(t),configure:u=>{const lang=(u.text.match(/[가-힣]/g)||[]).length>(u.text.match(/[A-Za-z]/g)||[]).length?'ko-KR':'en-US';const all=speechSynthesis.getVoices();u.voice=all.find(v=>v.voiceURI===voice.value)||all.find(v=>v.lang===lang&&v.localService)||all.find(v=>v.lang===lang)||null;u.lang=u.voice?.lang||lang;u.rate=Number(speed.value);u.volume=Number(volume.value)/100;},onState:paint,onWord:pos=>{if(!current())return;if(!highlight.show(pos)){activeTarget=null;paintFollow()}},wordMode:()=>wordMode.checked,onNoBoundary:()=>{if(current())status.textContent='이 음성은 단어 위치를 제공하지 않습니다. 정지 후 단어별 동기화 모드를 선택해 다시 재생해 주세요.'},onError:()=>{if(current())status.textContent='음성 재생에 실패했습니다. 다른 음성을 선택해 주세요.'}},voice,speed,volume,status);else status.textContent='이 브라우저에서는 읽어주기를 지원하지 않습니다.';seekControl?.bind(player);
  const control={suspend(){player?.stop();resetFollowing();highlight.clear();status.textContent='';undockReader(dock)},dispose(){dead=true;undockReader(dock);player?.dispose?player.dispose():player?.stop();resetFollowing();highlight.clear();releaseVoiceOptions()}};if(inline)registerInlineStudy(panel,control);else activePractice=control;
 }
 // Mount the same Reader against visible content, with a lazy toggle for feed cards.

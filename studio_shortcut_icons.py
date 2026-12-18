@@ -41,6 +41,16 @@ def studio_footer_wordmark_png():
     return out.getvalue()
 
 
+@lru_cache(maxsize=1)
+def studio_footer_wordmark_webp():
+    logo = studio_wordmark_image()
+    width = 360
+    height = max(1, round(logo.height * width / logo.width))
+    out = BytesIO()
+    logo.resize((width, height), Image.Resampling.LANCZOS).save(out, format='WEBP', method=6, quality=88)
+    return out.getvalue()
+
+
 @lru_cache(maxsize=4)
 def studio_shortcut_png(size,maskable=False):
     logo=studio_wordmark_image()
@@ -123,6 +133,10 @@ def studio_favicon_bytes(png):
 
 
 def register_routes(app):
+    @app.get('/blissful-footer-wordmark.webp')
+    def studio_footer_wordmark_mobile():
+        return Response(studio_footer_wordmark_webp(), mimetype='image/webp')
+
     @app.get('/blissful-footer-wordmark.png')
     def studio_footer_wordmark():
         return Response(studio_footer_wordmark_png(),mimetype='image/png')

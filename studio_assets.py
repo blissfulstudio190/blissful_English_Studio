@@ -21,11 +21,13 @@ def startup_assets():
     scripts = re.findall(r'<script>((?:<!-- STUDIO_INCLUDE:frontend/js/[a-z0-9.-]+ -->)+)</script>', template)
     main = next(script for script in scripts if 'frontend/js/speech-engine.js' in script)
     accounting = '<!-- STUDIO_INCLUDE:frontend/js/accounting.js -->'
+    speaking = ['<!-- STUDIO_INCLUDE:frontend/js/' + name + ' -->'
+                for name in ('speaking-question-bank.js', 'speaking-exam-data.js', 'speaking-simulation.js')]
     # Collect journal dependencies with the lazy study bundle, even when the
     # standalone template loads them before the Reader scripts.
     study = ['<!-- STUDIO_INCLUDE:frontend/js/' + name + ' -->'
              for name in ('teacher-reader.js', 'journal-tools.js', 'journal-audio.js', 'journal-music.js', 'journal-card.js', 'student-diary.js')]
-    if main.count(accounting) != 1:
+    if any(main.count(code) != 1 for code in [accounting, *speaking]):
         raise ValueError('Unexpected studio script layout')
     template = template.replace('<script>' + main + '</script>', CORE, 1)
     for code in study:
@@ -34,8 +36,12 @@ def startup_assets():
             raise ValueError('Unexpected study script layout')
         template = template.replace(tag, STUDY if code == study[0] else '', 1)
     assets = {}
-    for group, source in [('core', main.replace(accounting, '')), ('accounting', accounting),
-                          ('study', '\n;\n'.join(study))]:
+    core = main.replace(accounting, '')
+    for code in speaking:
+        core = core.replace(code, '')
+    groups = {'core': core, 'accounting': accounting,
+              'study': '\n;\n'.join(study), 'speaking': '\n;\n'.join(speaking)}
+    for group, source in groups.items():
         body = compose_studio_page(ROOT, source).encode('utf-8')
         digest = hashlib.sha256(body).hexdigest()
         assets[group] = (digest, body, gzip.compress(body, compresslevel=5, mtime=0))
@@ -54,7 +60,7 @@ def public_scripts():
 def script_tags(role):
     urls = {group: f'/studio-assets/{group}-{digest}.js'
             for group, (digest, _, _) in public_scripts().items()}
-    core = f'<script id="studioCore" src="{urls["core"]}" data-study="{urls["study"]}" data-accounting="{urls["accounting"]}"></script>'
+    core = f'<script id="studioCore" src="{urls["core"]}" data-study="{urls["study"]}" data-accounting="{urls["accounting"]}" data-speaking="{urls["speaking"]}"></script>'
     if role == 'teacher':
         core += f'<script src="{urls["accounting"]}"></script>'
     study = f'<script src="{urls["study"]}"></script>' if role != 'guest' else ''
