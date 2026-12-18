@@ -127,7 +127,7 @@ function preferredLearningTab(){
 function selectProfilePane(pane,refreshHistory=true){
  const profile=$('#profile');if(!['history','certificates','messages','personal','notifications','voice','reservations','bookingHistory'].includes(pane))return;
  rememberNavigationChoice('profile',pane);const previous=profile.dataset.activePane;profile.dataset.activePane=pane;placeReservationCard(pane==='reservations'?'profile':'booking');if(['reservations','bookingHistory'].includes(pane)&&student&&!admin){loadHistory().catch(e=>{$('#bookingEventList').textContent=e.message;$('#upcomingRecords').textContent=e.message;});}
- const group=['reservations','bookingHistory'].includes(pane)?'reservations':['personal','notifications','voice'].includes(pane)?'settings':pane;
+ const group=['reservations','bookingHistory'].includes(pane)?'reservations':['personal','voice'].includes(pane)?'settings':pane;
  for(const button of profile.querySelectorAll('[data-profile-pane]'))button.setAttribute('aria-pressed',String(button.dataset.profileGroup?button.dataset.profileGroup===group:button.dataset.profilePane===pane));
  for(const submenu of profile.querySelectorAll('[data-profile-submenu]'))submenu.hidden=submenu.dataset.profileSubmenu!==group;
  if(previous==='certificates'&&pane!=='certificates'){certificateGeneration++;clearCertificatePreview();}

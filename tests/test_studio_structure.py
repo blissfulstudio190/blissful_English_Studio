@@ -564,11 +564,16 @@ class StudioStructure(unittest.TestCase):
         private_source = page.split('const studentPrivateViews=new Set([',1)[1].split(']);',1)[0]
         self.assertIn('studentJournalPage', re.findall(r"'([^']+)'", private_source))
         menu=page.split('<nav class="profile-menu"',1)[1].split('</nav>',1)[0]
-        self.assertEqual(re.findall(r'data-profile-pane="([^"]+)"',menu),['history','reservations','certificates','messages','personal'])
+        self.assertEqual(re.findall(r'data-profile-pane="([^"]+)"',menu),['history','reservations','certificates','messages','notifications','personal'])
         for pane in ('bookingHistory','notifications','voice'):
             self.assertIn('data-profile-pane="'+pane+'"',page)
         self.assertIn('data-profile-submenu="reservations"',page)
         self.assertIn('data-profile-submenu="settings"',page)
+        self.assertIn('data-profile-group="notifications" data-profile-pane="notifications"',menu)
+        self.assertIn('id="notificationJump" hidden',menu)
+        settings_menu=page.split('data-profile-submenu="settings"',1)[1].split('</nav>',1)[0]
+        self.assertNotIn('data-profile-pane="notifications"',settings_menu)
+        self.assertIn("allowed=!!student&&!admin&&!student.guest_trial",page)
         self.assertIn('id="profilePhotoEdit"',page)
         self.assertIn("String(person?.english_first_name||'').trim()",page)
         self.assertIn("fallbackAvatar(el,studentAvatarName(student))",page)

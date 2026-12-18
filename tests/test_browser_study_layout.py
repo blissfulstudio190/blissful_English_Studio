@@ -11,6 +11,94 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ResponsiveStudyLayout(unittest.TestCase):
+    def test_centered_sections_dashboard_cards_and_notification_menu(self):
+        shell = (ROOT / 'static/index.html').read_text()
+        styles = ''.join((ROOT / path).read_text() for path in re.findall(
+            r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', shell))
+        header = re.search(r'<header>.*?</header>', shell, re.S).group(0)
+        pages = ''.join((ROOT / 'frontend/pages' / name).read_text() for name in
+                        ('home.html','student-learning.html','student-booking.html',
+                         'student-profile.html','cart.html','teacher-reader.html'))
+        controller = (ROOT / 'frontend/js/compact-navigation.js').read_text()
+        prefs = (ROOT / 'frontend/js/preferences-and-pwa.js').read_text()
+        prefs = prefs[prefs.index('const notificationKinds='):prefs.index('// Presentation/capability')]
+        navigation = (ROOT / 'frontend/js/account-navigation.js').read_text()
+        select_pane = navigation[navigation.index('function selectProfilePane('):
+                                 navigation.index("$('#profilePhotoEdit').onclick")]
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
+            try:
+                page = browser.new_page(viewport={'width':1920,'height':1000})
+                page.set_content(styles + '<body class="studio-visitor-nav" data-studio-session-role="guest">'
+                                 + header + '<main class="wrap" id="studioMain">' + pages + '</main></body>')
+                # Public banner is below the navigation in both DOM and visual order.
+                nav = page.locator('#studioHeaderNav')
+                banner = page.locator('#homeNav')
+                self.assertLessEqual(nav.bounding_box()['y'] + nav.bounding_box()['height'],
+                                     banner.bounding_box()['y'] + 1)
+                page.evaluate("""() => {
+                    document.body.dataset.studioSessionRole='student';
+                    document.body.className='studio-member-nav';
+                    for (const id of ['myLessonTabs','learningInboxOpen','studentReaderOpen','speakingSimulationTab']) {
+                        const el=document.getElementById(id);el.hidden=false;el.classList.remove('hidden');
+                    }
+                }""")
+                page.add_script_tag(content=controller)
+                page.add_script_tag(content="""
+                    const $=s=>document.querySelector(s);
+                    let student={id:'fictional',guest_trial:false},admin=false,local=false,
+                        config={review:false,notificationsEnabled:false,pushEnabled:false};
+                    function rememberNavigationChoice(){}
+                    function placeReservationCard(){}
+                """ + prefs + select_pane)
+                page.evaluate("renderNotificationSettings()")
+                def show(id):
+                    page.evaluate("""id => {for (const s of document.querySelectorAll('main.wrap > section'))
+                        s.classList.toggle('hidden',s.id!==id);}""", id)
+                    page.evaluate("()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
+                for id, limit in (('myLessons',1100),('student',1280),('profile',1100),('cart',790)):
+                    show(id)
+                    box=page.locator('#'+id).bounding_box()
+                    self.assertAlmostEqual(box['width'],limit,delta=2,msg=str((id,box)))
+                    self.assertAlmostEqual(box['x'],1920-box['x']-box['width'],delta=2)
+                show('myLessons')
+                tiles=page.locator('#myLessonTabs > button:not(.studio-adaptive-trigger):visible')
+                self.assertGreaterEqual(tiles.count(),6)
+                self.assertTrue(tiles.evaluate_all("""es=>es.every(e=>getComputedStyle(e).flexDirection==='column'
+                     && e.getBoundingClientRect().height>=68 && parseFloat(getComputedStyle(e).borderTopWidth)>0)"""))
+                show('profile')
+                page.locator('#notificationJump').click()
+                expect(page.locator('#notificationJump')).to_have_attribute('aria-pressed','true')
+                expect(page.locator('#notificationCard')).to_be_visible()
+                page.set_viewport_size({'width':390,'height':844})
+                page.evaluate("()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
+                expect(page.locator('#notificationJump')).to_be_visible()
+                for id in ('myLessons','student','profile','cart'):
+                    show(id)
+                    box=page.locator('#'+id).bounding_box()
+                    self.assertLessEqual(box['x']+box['width'],390+1)
+                    self.assertAlmostEqual(box['x'],390-box['x']-box['width'],delta=2)
+                show('profile')
+                page.evaluate("selectProfilePane('messages'); document.getElementById('profileDirectPanel').hidden=false; document.getElementById('profileDirectForm').hidden=false")
+                for width in (390,1920):
+                    page.set_viewport_size({'width':width,'height':900})
+                    panel=page.locator('#profileDirectPanel').bounding_box()
+                    editor=page.locator('#profileDirectForm textarea').bounding_box()
+                    send=page.locator('#profileDirectForm button').bounding_box()
+                    self.assertGreater(editor['width'],send['width'])
+                    self.assertGreaterEqual(editor['width'],150)
+                    self.assertGreaterEqual(send['height'],44)
+                    self.assertLessEqual(send['x']+send['width'],panel['x']+panel['width'])
+                    self.assertLessEqual(panel['width'],901)
+                page.evaluate("student.guest_trial=true; renderNotificationSettings()")
+                expect(page.locator('#notificationJump')).to_be_hidden()
+                expect(page.locator('#notificationCard')).to_be_hidden()
+                page.set_viewport_size({'width':1920,'height':1000})
+                show('teacherReaderPage')
+                self.assertGreater(page.locator('#teacherReaderPage').bounding_box()['width'],1440)
+            finally:
+                browser.close()
+
     def test_speaking_simulation_recordings_are_private_and_responsive(self):
         pages = ROOT / 'frontend/pages/student-learning.html'
         shell = (ROOT / 'static/index.html').read_text()
