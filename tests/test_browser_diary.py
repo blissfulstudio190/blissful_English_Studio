@@ -1297,7 +1297,7 @@ class BrowserDiary(unittest.TestCase):
                 page.set_content(styles+'<main class="wrap"><div id="material"></div></main>')
                 page.add_script_tag(content="""const make=(tag,cls='',txt='')=>{const e=document.createElement(tag);e.className=cls;e.textContent=txt;return e};
                 const button=(t,c,fn)=>{const e=make('button',c,t);e.type='button';e.onclick=fn;return e};
-                const qaIdentity=()=> 'student:fixture';const disposeInlineStudy=()=>{};const openReadAloud=()=>{};
+                const qaIdentity=()=> 'student:fixture';const disposeInlineStudy=()=>{};const openReadAloud=()=>{};let playbackSuspensions=0;const suspendInlineStudy=()=>{playbackSuspensions++};
                 const canvas=document.createElement('canvas');canvas.width=600;canvas.height=800;
                 const c=canvas.getContext('2d');c.fillStyle='white';c.fillRect(0,0,600,800);c.fillStyle='black';c.font='20px Arial';c.fillText('Text',60,130);
                 const image=canvas.toDataURL('image/jpeg').split(',')[1];let renders=0,saves=0;const state={};
@@ -1311,6 +1311,7 @@ class BrowserDiary(unittest.TestCase):
                 sheet=page.locator('.pdf-study-page')
                 expect(sheet.locator('.pdf-word')).to_be_visible()
                 page.get_by_role('button',name='Typewriter').click()
+                self.assertEqual(page.evaluate('playbackSuspensions'),1)
                 sheet.click(position={'x':10,'y':12})
                 editor=page.locator('.pdf-typewriter-editor')
                 expect(editor).to_be_visible()

@@ -6,14 +6,13 @@ are preserved. No application import or circular dependency.
 import base64
 import json
 import time
-from collections import OrderedDict
-from threading import Lock
 from flask import jsonify, request, session
 from studio_documents import (
     READER_FILE_MAX, reader_library_policy, reader_library_prune,
     reader_library_list, reader_library_limit, reader_library_expiring,
 )
 from studio_reader_edits import EDIT_ACTIONS, apply_reader_edit
+from studio_reader_thumbnails import ReaderThumbnailCache
 from studio_reader_bookmarks import update_bookmarks
 from studio_reader_library import organize_reader_document, change_reading_area
 from studio_reader_edit import save_study_copy
@@ -104,7 +103,7 @@ def register_reader_library_routes(app, *, db, auth, review_request, body, error
             response=jsonify(**reader_library_policy(c));response.headers['Cache-Control']='private, no-store';return response
 
     busy=lambda: error('Document viewer busy. Retry shortly.',503)
-    thumbnail_cache, thumbnail_lock = OrderedDict(), Lock()
+    thumbnails = ReaderThumbnailCache()
 
     @app.route('/api/reader/library',methods=['GET','POST'])
     @reader_payload.limit(busy)
@@ -136,34 +135,10 @@ def register_reader_library_routes(app, *, db, auth, review_request, body, error
         owner=reader_library_owner()
         if not owner: return error('Sign in first.',403)
         try:
-            with db() as c:
-                stamp=time.time()
-                row=c.execute('SELECT filename,digest FROM reader_library WHERE owner=? AND id=? AND (expires IS NULL OR expires>?)',(owner,ident,stamp)).fetchone()
-                if not row: return error('Document not found.',404)
-                key=(owner,ident,row['digest'])
-                with thumbnail_lock:
-                    preview=thumbnail_cache.pop(key,None)
-                    if preview is not None and preview[0]>stamp:
-                        thumbnail_cache[key]=preview
-                        response=jsonify(**preview[1])
-                        response.headers['Cache-Control']='private, no-store'
-                        return response
-                field='raw' if row['filename'].lower().endswith('.pdf') else 'pages'
-                content=c.execute('SELECT '+field+' FROM reader_library WHERE owner=? AND id=? AND digest=? AND (expires IS NULL OR expires>?)',(owner,ident,row['digest'],stamp)).fetchone()
-                if not content: return error('Document not found.',404)
-            if field=='raw':
-                from studio_pdf_layout import pdf_first_page_thumbnail
-                result=dict(image=pdf_first_page_thumbnail(content['raw']))
-            else:
-                pages=json.loads(content['pages'])
-                result=dict(text=pages[0]['text'][:700] if pages else '')
-            with thumbnail_lock:
-                thumbnail_cache[key]=(stamp+900,result)
-                while len(thumbnail_cache)>128:
-                    thumbnail_cache.popitem(last=False)
-            response=jsonify(**result)
-            response.headers['Cache-Control']='private, no-store'
+            response = jsonify(**thumbnails.preview(db, owner, ident, time.time()))
+            response.headers['Cache-Control'] = 'private, no-store'
             return response
+        except LookupError: return error('Document not found.',404)
         except RuntimeError: return error('Document viewer busy. Retry shortly.',503)
         except (ValueError,TypeError): return error('Preview unavailable.',400)
 
