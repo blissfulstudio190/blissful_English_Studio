@@ -11,6 +11,51 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ResponsiveStudyLayout(unittest.TestCase):
+    def test_studio_introduction_has_a_wider_responsive_shell(self):
+        shell = (ROOT / 'static/index.html').read_text()
+        styles = ''.join((ROOT / path).read_text() for path in re.findall(
+            r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', shell))
+        introduction = (ROOT / 'frontend/pages/studio-introduction.html').read_text()
+        controller = (ROOT / 'frontend/js/compact-navigation.js').read_text()
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
+            try:
+                page = browser.new_page(viewport={'width':1920,'height':1000})
+                page.set_content(styles + '<body data-studio-session-role="student">'
+                                 + '<main class="wrap">' + introduction
+                                 + '<section id="profile" class="hidden"></section></main></body>')
+                page.locator('#about').evaluate('e=>e.classList.remove("hidden")')
+                page.add_script_tag(content=controller)
+                about = page.locator('#about')
+                tabbar = about.locator('.about-tabbar')
+                for width in (1920,1440,1344,1100,1050,850,390,320):
+                    with self.subTest(width=width):
+                        page.set_viewport_size({'width':width,'height':900})
+                        page.evaluate("()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
+                        available = page.locator('main.wrap').evaluate(
+                            'e=>e.clientWidth-parseFloat(getComputedStyle(e).paddingLeft)-parseFloat(getComputedStyle(e).paddingRight)')
+                        bounds = about.bounding_box()
+                        self.assertAlmostEqual(bounds['width'], min(1280,available), delta=2)
+                        self.assertAlmostEqual(bounds['x'], (page.evaluate('document.documentElement.clientWidth')-bounds['width'])/2, delta=2)
+                        intro = about.locator('.teacher-intro').bounding_box()
+                        info = about.locator('#aboutInformation').bounding_box()
+                        if width > 1050:
+                            self.assertAlmostEqual(intro['width']/(intro['width']+info['width']), .55, delta=.01)
+                            self.assertAlmostEqual(info['x']-intro['x']-intro['width'],24,delta=2)
+                            self.assertAlmostEqual(intro['y'],info['y'],delta=2)
+                        else:
+                            self.assertGreaterEqual(info['y'],intro['y']+intro['height'])
+                        self.assertTrue(tabbar.evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
+                        self.assertTrue(about.evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
+                        if width >= 1440:
+                            self.assertEqual(tabbar.locator('button[role=tab]:visible').count(),4)
+                            self.assertEqual(tabbar.locator('.studio-adaptive-trigger:visible').count(),0)
+                page.set_viewport_size({'width':1920,'height':1000})
+                page.evaluate("()=>{document.getElementById('about').classList.add('hidden');document.getElementById('profile').classList.remove('hidden')}")
+                self.assertAlmostEqual(page.locator('#profile').bounding_box()['width'],790,delta=2)
+            finally:
+                browser.close()
+
     def test_profile_menu_is_three_by_two_on_desktop_and_two_by_three_on_mobile(self):
         shell = (ROOT / 'static/index.html').read_text()
         styles = ''.join((ROOT / path).read_text() for path in re.findall(
