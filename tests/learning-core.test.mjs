@@ -681,7 +681,7 @@ test('static teacher editors mount once, only for an authenticated teacher', () 
   assert.match(booking,/if\(role==='teacher'\)\{window\.blissfulAnalytics\?\.excludeTeacher\(\);initializeTeacherEditors\(\);\}/);
 });
 
-const examSource = readFileSync(new URL('../frontend/js/speaking-exam-data.js', import.meta.url), 'utf8');
+const examSource = ['speaking-question-bank.js','speaking-exam-data.js'].map(file=>readFileSync(new URL('../frontend/js/'+file,import.meta.url),'utf8')).join('\n');
 const speakingExam = vm.runInNewContext(examSource + '\n;StudioSpeakingExam');
 test('TOEIC Speaking original mock has all 11 tasks and the standard task timers', () => {
   const questions = speakingExam.build('toss',undefined,undefined,()=>0);
@@ -870,4 +870,40 @@ test('OPIc topic prompts and roleplay scenarios vary without changing test struc
  assert.notEqual(second[3].prompt,speakingExam.opicSecond(b)[3].prompt);
  assert.equal(first[0].type,'Introduction');
  assert.equal(speakingExam.opicSecond(b,-2).length,5);
+});
+
+
+test('recent speaking task groups rotate without breaking mock timing or linked information',()=>{
+ const history=[];let photos=[];
+ for(let run=0;run<3;run++){
+  const result=speakingExam.buildToss(photos,()=>0,history);photos=result.history;
+  assert.ok(speakingExam.validateMock('toss',result.questions));
+  const keys=[...new Set(result.questions.map(q=>q.bankKey).filter(key=>!key.startsWith('toss:picture:')))];
+  assert.ok(keys.every(key=>!history.includes(key)));history.push(...keys);
+ }
+ const answers=[[],[],[0],[0],[0],[],[]],first=speakingExam.opicPlan(answers,3,()=>0,[]);
+ const questions=[...speakingExam.opicFirst(first),...speakingExam.opicSecond(first)];
+ const recent=questions.map(q=>q.bankKey).filter(Boolean),next=speakingExam.opicPlan(answers,3,()=>0,recent);
+ const variants=[...speakingExam.opicFirst(next),...speakingExam.opicSecond(next)];
+ assert.ok(speakingExam.validateMock('opic',variants,3));
+ assert.ok(variants.slice(1).every(q=>!recent.includes(q.bankKey)));
+ for(let level=1;level<=6;level++)for(let adj=-1;adj<=1;adj++){
+  const plan=speakingExam.opicPlan(answers,level,()=>0.42);
+  assert.ok(speakingExam.validateMock('opic',[...speakingExam.opicFirst(plan),...speakingExam.opicSecond(plan,adj)],level+adj));
+ }
+ const malformed=speakingExam.buildToss([],()=>0).questions;malformed[0].answer=60;assert.equal(speakingExam.validateMock('toss',malformed),false);
+});
+test('weak task trends require repeated observed issues across sessions',()=>{
+ const sessions=[{items:[{type:'Description',categories:['grammar']},{type:'Description',categories:[]},{type:'Opinion',categories:['detail']}]},{items:[{type:'Description',categories:['detail']},{type:'Opinion',categories:[]}]}];
+ const trends=speakingExam.weakTaskTrends(sessions);
+ assert.equal(trends.length,1);assert.equal(trends[0].type,'Description');assert.equal(trends[0].issues,2);assert.equal(trends[0].assessed,3);
+});
+test('PDF save retries only transient failures and keeps the same caller payload',async()=>{
+ const source=readFileSync(new URL('../frontend/js/study-source.js',import.meta.url),'utf8');
+ const retry=vm.runInNewContext(source+';retryStudySave');
+ const token={mutation_id:'same'},requests=[];let n=0;
+ const response=await retry(async()=>{requests.push(token);if(++n<3)throw Error('network');return {ok:true}},()=>true,async()=>{});
+ assert.ok(response.ok);assert.equal(requests.length,3);assert.ok(requests.every(x=>x===token));
+ n=0;await assert.rejects(retry(async()=>{n++;throw Object.assign(Error('conflict'),{httpStatus:400})},()=>true,async()=>{}),/conflict/);assert.equal(n,1);
+ let current=true;n=0;assert.equal(await retry(async()=>{n++;throw Error('network')},()=>current,async()=>{current=false}),null);assert.equal(n,1);
 });

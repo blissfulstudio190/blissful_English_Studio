@@ -32,6 +32,19 @@ def page_note_payload(data):
         if not valid_rectangle(x,y,width,height):
             raise ValueError('Invalid page note rectangle.')
         value.update(width=width,height=height)
+    if kind=='type':
+        fonts=('sans','serif','mono')
+        colors=('black','blue','green','red','purple')
+        if 'font_family' in data:
+            if data['font_family'] not in fonts: raise ValueError('Invalid typewriter font.')
+            value['font_family']=data['font_family']
+        if 'font_size' in data:
+            size=data['font_size']
+            if type(size) is not int or not 8<=size<=36: raise ValueError('Invalid typewriter size.')
+            value['font_size']=size
+        if 'font_color' in data:
+            if data['font_color'] not in colors: raise ValueError('Invalid typewriter color.')
+            value['font_color']=data['font_color']
     return value
 
 

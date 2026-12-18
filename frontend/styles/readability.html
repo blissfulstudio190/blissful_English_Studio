@@ -906,7 +906,8 @@ button.insight-search-row{display:grid;text-align:left;justify-content:start;wid
 .reader-area-tools summary{cursor:pointer;padding:5px 8px;border:1px solid var(--studio-ui-control-border);border-radius:7px;font-size:13px}
 .reader-area-tools[open] .study-tool-group{display:flex;flex-wrap:wrap;gap:5px;padding:5px 0}
 .reader-area-rect{position:absolute;pointer-events:none;z-index:10;box-sizing:border-box}
-.reader-area-bounds{border:2px solid #507c62;box-shadow:0 0 0 9999px #8883}
+.reader-area-bounds{border:2px solid #507c62}
+.reader-area-outside{background:#6b728052}
 .reader-area-skip{background:#7775;border:1px dashed #444}
 .reader-area-draft{border:2px dashed #655087;background:#d9c4f44d}
 .reader-area-drawing .reader-pdf-overlay,.reader-area-drawing .reader-pdf-word{touch-action:none;cursor:crosshair;user-select:none}
@@ -915,8 +916,8 @@ button.insight-search-row{display:grid;text-align:left;justify-content:start;wid
 .reader-library-excerpt{align-self:start;font-size:4px;line-height:1.25;white-space:pre-wrap;overflow:hidden;padding:4px;color:#333;overflow-wrap:anywhere}
 .pdf-typewriter-editor{position:absolute;z-index:12;pointer-events:auto;box-sizing:border-box;min-width:0;max-width:100%;color:#214061}
 .pdf-typewriter-editor textarea{display:block;box-sizing:border-box;min-height:1.3em;max-height:40cqw;resize:none;width:100%;padding:0;margin:0;background:#ffffffd9;border:0;border-bottom:1px dashed #655087;color:inherit;line-height:1.3;font-size:clamp(12px,1.9cqw,30px);user-select:text;cursor:text;overflow:auto}
-.pdf-typewriter-actions{display:flex;gap:3px;flex-wrap:wrap;background:#fff;position:relative;width:max-content;max-width:100%}
-.pdf-typewriter-actions button{font-size:11px;min-height:24px;padding:2px 5px}
+.pdf-typewriter-actions{display:flex;gap:3px;flex-wrap:wrap;background:#fff;position:relative;width:max-content;max-width:min(260px,70cqw)}
+.pdf-typewriter-actions :is(button,select){font-size:11px;min-height:27px;padding:2px 4px;margin:0;width:auto;max-width:100%}
 .pdf-typewriter-status:not(:empty){display:block;background:white;color:#a33131;font-size:12px}
 #teacherReaderPage.reader-highlighting :is(.reader-paper,.reader-original-word,.reader-pdf-overlay){cursor:crosshair;touch-action:none}
 
@@ -1079,6 +1080,9 @@ button.insight-search-row{display:grid;text-align:left;justify-content:start;wid
  [data-study-icon="tools"],[data-action-icon="tools"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M4%206h16M4%2012h16M4%2018h16M8%204v4M16%2010v4M10%2016v4%22%2F%3E%3C%2Fsvg%3E")}
  [data-study-icon="settings"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M12%208a4%204%200%201%200%200%208%204%204%200%200%200%200-8zM12%202v3m0%2014v3M2%2012h3m14%200h3M5%205l2%202m10%2010%202%202M5%2019l2-2M17%207l2-2%22%2F%3E%3C%2Fsvg%3E")}
  [data-study-icon="float"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%204h18v16H3zM9%2010h9v7H9z%22%2F%3E%3C%2Fsvg%3E")}
+ [data-study-icon="redo"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M15%205l6%206-6%206M21%2011H9a5%205%200%200%200-5%205v3%22%2F%3E%3C%2Fsvg%3E")}
+ [data-study-icon="history-position"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%2012a9%209%200%201%201%203%206.7M3%204v8h8m1-5v5l4%202%22%2F%3E%3C%2Fsvg%3E")}
+ [data-study-icon="area-preview"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%203h18v18H3zM7%207h10v10H7zm-4%200%204-4m10%2018%204-4%22%2F%3E%3C%2Fsvg%3E")}
  [data-study-icon="undo"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M9%205%203%2011l6%206M3%2011h12a5%205%200%200%201%205%205v3%22%2F%3E%3C%2Fsvg%3E")}
  [data-study-icon="target"],[data-action-icon="target"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M12%202v4m0%2012v4M2%2012h4m12%200h4M12%205a7%207%200%201%200%200%2014%207%207%200%200%200%200-14zM12%2010v4m-2-2h4%22%2F%3E%3C%2Fsvg%3E")}
  [data-study-icon="menu"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M4%206h16M4%2012h16M4%2018h16%22%2F%3E%3C%2Fsvg%3E")}
@@ -1442,6 +1446,22 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
 }
 </style>
 
+<style id="reader-adaptive-toolbar-style">
+@media screen{
+ #teacherReaderPage .reader-paper-tools.reader-adaptive-tools{position:relative;display:flex;align-items:center;flex-wrap:nowrap;gap:4px;z-index:5}
+ #teacherReaderPage .reader-adaptive-tools #readerSourceLabel{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden;white-space:nowrap}
+ #teacherReaderPage .reader-quick-tools:not([hidden]){flex:1 1 0;min-width:0;display:flex;flex-wrap:nowrap;gap:4px;overflow:hidden;align-items:center;padding:2px 0}
+ #teacherReaderPage .reader-quick-tools button[data-study-icon]:not([hidden]){box-sizing:border-box;width:44px!important;min-width:44px!important;height:44px!important;min-height:44px!important;flex:0 0 44px;padding:3px!important}
+ #teacherReaderPage .reader-quick-tools .reader-highlight-tools{flex:0 0 198px;max-width:198px;flex-wrap:nowrap}
+ #teacherReaderPage .reader-quick-tools #readerHighlightColor{box-sizing:border-box;flex-wrap:nowrap;max-width:198px;padding:2px 3px;gap:3px}
+ #teacherReaderPage .reader-adaptive-tools .reader-mobile-tools[open]>.reader-mobile-tool-fields{position:absolute;left:var(--study-panel-left,0px);right:auto;top:var(--study-panel-top,calc(100% + 3px));z-index:10;width:min(100%,550px);max-height:min(45dvh,340px);overflow:auto;display:flex;flex-wrap:wrap;gap:4px;align-items:center;padding:6px;background:var(--studio-toolbar-bg,#fff);border:1px solid var(--studio-reading-border,#ddd);border-radius:8px}
+ #teacherReaderPage .reader-adaptive-tools .reader-mobile-tools{flex:0 0 auto}
+ #teacherReaderPage .reader-adaptive-tools .reader-mobile-tool-fields #readerSelectionActions:not([hidden]){display:flex;flex-wrap:wrap}
+ .reader-edit-history{display:flex;gap:4px}
+ .reader-edit-history:empty{display:none}
+ .pdf-study-page.pdf-mark-mode .pdf-word{touch-action:none;cursor:crosshair;user-select:none}
+}
+</style>
 <style id="speaking-simulation-style">
 @media screen{
  .speaking-simulation{max-width:850px;margin:0 auto;padding:16px;min-width:0}
@@ -1528,4 +1548,5 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  .speaking-question-actions{gap:6px}
  .speaking-choice button,.speaking-mode button{padding:9px}
 }
+
 </style>

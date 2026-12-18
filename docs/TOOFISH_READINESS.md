@@ -28,3 +28,9 @@ Verification status: new tests and workflow are proposed in this change. Record 
 - Offline tests cover request privacy, unchanged output schema, Unicode, paragraph preservation, length limits, and malformed/incomplete responses. No live provider calls are necessary.
 - Existing SQLite persistence remains in Blissful; a future independent Toofish PostgreSQL implementation must not reuse studio data or auth. Pronunciation normalization, mobile API versioning and native playback remain outstanding.
 - Verification: changes and tests committed for CI; record observed results before merging.
+
+## Reader annotation and speaking practice maintenance (PR #344)
+- Reader and Lesson Materials share PDF coordinate/zoom, Typewriter formatting, semantic icon and retry helpers. Reader annotation edits use owner-scoped transactional, bounded idempotency receipts and conflict-checked inverse deltas; session undo/redo is bounded. Lesson Materials uses its existing revision persistence and page-scoped history.
+- Reading exclusions remain manually configured; preview shades the excluded area without modifying the source. Thumbnail cache is process-local and expires, with ownership/expiry checked before access. Adaptive toolbar moves existing controls instead of cloning them.
+- Question content is separate from exam orchestration; selection records bounded recent question-group IDs per account/browser. Weak-task trends retain only opt-in feedback category summaries locally, not recordings, transcripts or survey answers; mandatory introductions may repeat. These trends are practice indicators, not official exam grades.
+- Verify offline contracts, PDF export, Chromium desktop/mobile geometry and CI. Physical Apple Pencil and iOS hardware are not available in this environment; pointer handling is designed for mouse/touch/pen, not claimed as real-device certification. No production data or provider calls.

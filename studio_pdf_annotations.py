@@ -7,6 +7,8 @@ import textwrap
 from studio_pdf_geometry import pdf_note_rect, visual_page, visual_point, visual_rect, visual_size
 
 COLORS = {'yellow': 'f8df66', 'green': '93d69a', 'pink': 'ee9ab9', 'blue': '88bce8'}
+TYPE_COLORS = {'black':'202124','blue':'214061','green':'315f42','red':'922f39','purple':'655087'}
+TYPE_FONTS = {'sans':'Helvetica','serif':'Times-Roman','mono':'Courier'}
 
 
 def pdf_dict(**values):
@@ -14,10 +16,10 @@ def pdf_dict(**values):
     return DictionaryObject({NameObject('/'+k): v for k,v in values.items()})
 
 
-def appearance_font(writer, unicode_text):
+def appearance_font(writer, unicode_text, family):
     from pypdf.generic import NameObject as N, NumberObject as I, TextStringObject as S, ArrayObject as A
     if not unicode_text:
-        return writer._add_object(pdf_dict(Type=N('/Font'),Subtype=N('/Type1'),BaseFont=N('/Helvetica'),Encoding=N('/WinAnsiEncoding')))
+        return writer._add_object(pdf_dict(Type=N('/Font'),Subtype=N('/Type1'),BaseFont=N('/'+TYPE_FONTS.get(family,'Helvetica')),Encoding=N('/WinAnsiEncoding')))
     # PDF standard Korean CID font mapping. A viewer can substitute a CJK font;
     # annotation Contents independently preserves the exact Unicode string.
     name=N('/HYSMyeongJo-Medium')
@@ -44,20 +46,21 @@ def wrapped_text(text, width, height, size, unicode_text):
     return size, lines
 
 
-def type_appearance(writer, annotation, text, w, h, rotation, font_size, fonts):
+def type_appearance(writer, annotation, text, w, h, rotation, font_size, fonts, family, color):
     from pypdf.generic import NameObject as N, ArrayObject as A, FloatObject as F, DecodedStreamObject, TextStringObject
     try:
         text.encode('cp1252')
         unicode_text=False
     except UnicodeEncodeError:
         unicode_text=True
-    key=unicode_text
+    key=(unicode_text, family if not unicode_text else None)
     if key not in fonts:
-        fonts[key]=appearance_font(writer,unicode_text)
+        fonts[key]=appearance_font(writer,unicode_text,family)
     font=fonts[key]
     size, lines = wrapped_text(text, w, h, font_size, unicode_text)
     enc='utf-16-be' if unicode_text else 'cp1252'
-    commands=[f'BT /F1 {size:.3f} Tf 0.13 0.25 0.38 rg 1 0 0 1 0 {h-size:.3f} Tm {size*1.2:.3f} TL']
+    rgb=' '.join(f'{int(color[i:i+2],16)/255:.4f}' for i in (0,2,4))
+    commands=[f'BT /F1 {size:.3f} Tf {rgb} rg 1 0 0 1 0 {h-size:.3f} Tm {size*1.2:.3f} TL']
     for i,line in enumerate(lines):
         if i: commands.append('T*')
         commands.append('<'+line.encode(enc,errors='replace').hex()+'> Tj')
@@ -68,7 +71,7 @@ def type_appearance(writer, annotation, text, w, h, rotation, font_size, fonts):
     stream.update(pdf_dict(Type=N('/XObject'),Subtype=N('/Form'),BBox=A([F(0),F(0),F(w),F(h)]),
                            Matrix=A([F(x) for x in matrix]),Resources=pdf_dict(Font=pdf_dict(F1=font))))
     annotation[N('/AP')]=pdf_dict(N=writer._add_object(stream))
-    annotation[N('/DA')]=TextStringObject(f'/Helv {size:.3f} Tf 0.13 0.25 0.38 rg')
+    annotation[N('/DA')]=TextStringObject(f'/Helv {size:.3f} Tf {rgb} rg')
 
 
 def add_page_note(writer, index, note, fonts):
@@ -82,9 +85,11 @@ def add_page_note(writer, index, note, fonts):
         annotation=Text(rect=rect,text=note['text'],open=False)
         annotation[N('/Name')]=N('/Comment')
     else:
-        annotation=FreeText(rect=rect,text=note['text'],font_size=f'{pw*.019:.2f}pt',font_color='214061',
+        size=pw*note.get('font_size',11.4)/600
+        family=note.get('font_family','sans');color=TYPE_COLORS.get(note.get('font_color','blue'),'214061')
+        annotation=FreeText(rect=rect,text=note['text'],font_size=f'{size:.2f}pt',font_color=color,
                             border_color=None,background_color=None)
-        type_appearance(writer,annotation,note['text'],w*pw,h*ph,geometry[-1],pw*.019,fonts)
+        type_appearance(writer,annotation,note['text'],w*pw,h*ph,geometry[-1],size,fonts,family,color)
     annotation[N('/F')]=I(4) if note['kind']=='type' else I(0)
     writer.add_annotation(index,annotation)
 

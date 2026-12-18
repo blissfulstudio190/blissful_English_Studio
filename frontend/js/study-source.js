@@ -522,18 +522,67 @@ function pdfReadingAreaPlan(text,words,area){
 // Page-position annotations use visual, normalized coordinates across both
 // PDF viewers. A coarse occupancy map finds nearby space without scanning
 // every word for every candidate position. Exact bounds are checked first.
+const pdfTypeFonts={sans:'Arial, sans-serif',serif:'Georgia, serif',mono:'ui-monospace, monospace'};
+const pdfTypeColors={black:'#202124',blue:'#214061',green:'#315f42',red:'#922f39',purple:'#655087'};
+function pdfTypeStyle(note){
+ return {font_family:Object.hasOwn(pdfTypeFonts,note.font_family)?note.font_family:'sans',
+  font_size:Number.isInteger(note.font_size)&&note.font_size>=8&&note.font_size<=36?note.font_size:12,
+  font_color:Object.hasOwn(pdfTypeColors,note.font_color)?note.font_color:'blue'};
+}
+function paintPdfTypeStyle(node,note){
+ const style=pdfTypeStyle(note);node.style.fontFamily=pdfTypeFonts[style.font_family];node.style.color=pdfTypeColors[style.font_color];
+ node.style.fontSize='clamp(5px,'+(style.font_size/6)+'cqw,60px)';
+}
 function pdfNoteExtent(note,aspect){
  const safeAspect=Math.max(.05,Math.min(20,Number(aspect)||.75));
  if(note.width&&note.height)return {w:note.width,h:note.height};
  if(note.kind!=='type')return {w:.035,h:Math.min(.1,.035*safeAspect)};
- const advance=t=>Array.from(t).reduce((n,c)=>n+(/[\u1100-\uffff]/.test(c)?1:.65),0)*.019;
+ const font=pdfTypeStyle(note),ratio=font.font_size/600;
+ const advance=t=>Array.from(t).reduce((n,c)=>n+(/[\u1100-\uffff]/.test(c)?1:font.font_family==='mono'?.68:.65),0)*ratio;
  const raw=String(note.text||'').split('\n'),w=Math.min(.46,Math.max(.08,...raw.map(line=>advance(line)+.01)));
  const lines=raw.reduce((n,line)=>n+Math.max(1,Math.ceil(advance(line)/Math.max(.01,w-.01))),0);
- return {w,h:Math.max(.023*safeAspect,lines*.025*safeAspect)};
+ return {w,h:Math.max(ratio*1.25*safeAspect,lines*ratio*1.4*safeAspect)};
 }
 function pdfOccupiedRects(words,notes,aspect){
  return [...words,...notes.map(n=>({...pdfNoteExtent(n,aspect),x:n.x,y:n.y}))]
   .filter(b=>[b.x,b.y,b.w,b.h].every(Number.isFinite)&&b.w>0&&b.h>0);
+}
+// Shared visual coordinates, zoom and bounded retries used by both PDF surfaces.
+function createStudyToolOverflow({host,items,enabled}){
+ const entries=items.map(({node,width})=>{const anchor=document.createComment('study-overflow');node.before(anchor);return {node,width,anchor}});
+ let scheduled=false;
+ function paint(){
+  scheduled=false;const active=enabled();host.hidden=!active;
+  let remaining=active?host.clientWidth:0,previous=null;
+  for(const {node,width,anchor} of entries){
+   const fits=active&&!node.hidden&&remaining>=width+(previous?4:0);
+   if(fits){
+    if(previous?previous.nextElementSibling!==node:host.firstElementChild!==node)host.insertBefore(node,previous?previous.nextSibling:host.firstChild);
+    remaining-=width+(previous?4:0);previous=node;
+   }else if(node.parentNode!==anchor.parentNode||anchor.nextSibling!==node)anchor.after(node);
+  }
+ }
+ function refresh(){if(!scheduled){scheduled=true;requestAnimationFrame(paint)}}
+ new ResizeObserver(refresh).observe(host);
+ return {refresh};
+}
+const pdfEditIcons=Object.freeze({highlight:'highlight',erase:'eraser',sticky:'note',typewriter:'type',export:'save',undo:'undo',redo:'redo',previousPosition:'history-position',preview:'area-preview',original:'document',saved:'annotations',zoomIn:'plus',zoomOut:'minus'});
+function pdfEditIcon(node,action,label){return studyIcon(node,pdfEditIcons[action],label)}
+function pdfNormalizedPoint(surface,event){
+ const r=surface.getBoundingClientRect();
+ return {x:pdfClamp((event.clientX-r.left)/Math.max(1,r.width),1),y:pdfClamp((event.clientY-r.top)/Math.max(1,r.height),1)};
+}
+function pdfZoomPercent(value,min=50,max=250){return Math.max(min,Math.min(max,Math.round(value)))}
+function studyMutationId(){return Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('')}
+async function retryStudySave(send,valid=()=>true,wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))){
+ for(let attempt=0;attempt<3;attempt++){
+  if(!valid())return null;
+  try{return await send()}
+  catch(e){
+   if(attempt===2||!valid()||e?.name==='AbortError'||e?.httpStatus&&![408,429,500,502,503,504].includes(e.httpStatus))throw e;
+   await wait(attempt===0?350:900);
+  }
+ }
 }
 function pdfClamp(value,limit){return Math.max(0,Math.min(limit,Number(value)||0))}
 function pdfOccupancySums(occupied,cols,rows,pad){
@@ -577,16 +626,19 @@ function pdfPageNoteMarker(note,surface,onEdit){
  const typed=note.kind==='type',mark=button(typed?note.text:'✎','pdf-annotation-marker '+(typed?'pdf-annotation-type':'pdf-annotation-sticky'),onEdit);
  mark.style.left=Math.max(0,Math.min(note.x,1-w))*100+'%';mark.style.top=Math.max(0,Math.min(note.y,1-h))*100+'%';
  mark.style.width=Math.min(1,w)*100+'%';mark.style.height=Math.min(1,h)*100+'%';
+ if(typed)paintPdfTypeStyle(mark,note);
  mark.title=note.text;mark.setAttribute('aria-label',(typed?'입력한 글자: ':'Sticky Note: ')+note.text);
  return mark;
 }
+const pdfNotePainted=new WeakMap();
 function paintPdfPageNotes(surface,notes,onEdit){
+ const signature=JSON.stringify(notes);if(pdfNotePainted.get(surface)===signature&&surface.querySelectorAll('.pdf-annotation-marker').length===notes.length)return;pdfNotePainted.set(surface,signature);
  surface.querySelectorAll('.pdf-annotation-marker').forEach(marker=>marker.remove());
  for(const [index,note] of notes.entries())surface.append(pdfPageNoteMarker(note,surface,()=>onEdit(note,index)));
 }
 // A single in-page editor follows the PDF's normalized coordinates, not the
 // viewport. Sticky notes retain their separate dialog.
-function openPdfTypewriter({note,surface,words,otherNotes,isCurrent,onOpen,onSave,onDelete,errorMessage}){
+function openPdfTypewriter({note,surface,words,otherNotes,isCurrent,onOpen,onReady,onClose,onSave,onDelete,errorMessage}){
  if(!surface?.isConnected||!isCurrent())return;
  const existing=document.querySelector('.pdf-typewriter-editor');
  if(existing){existing.querySelector('textarea')?.focus();return}
@@ -596,10 +648,16 @@ function openPdfTypewriter({note,surface,words,otherNotes,isCurrent,onOpen,onSav
  const width=Math.max(.12,Math.min(.46,Math.max(initial.w,.20)));
  editor.style.left=pdfClamp(note.x,1-width)*100+'%';editor.style.top=pdfClamp(note.y,1-initial.h)*100+'%';editor.style.width=width*100+'%';
  field.value=note.text||'';field.maxLength=1000;field.rows=1;
+ const initialStyle=pdfTypeStyle(note),style={...initialStyle};
+ function styleSelect(key,label,choices){const select=make('select');select.setAttribute('aria-label',label);for(const [value,text] of choices)select.append(new Option(text,value));select.value=String(style[key]);select.onchange=()=>{style[key]=key==='font_size'?Number(select.value):select.value;paintPdfTypeStyle(field,style);resize()};return select}
+ const font=styleSelect('font_family','글꼴',[['sans','Sans'],['serif','Serif'],['mono','Mono']]);
+ const size=styleSelect('font_size','글자 크기',[...new Set([8,10,12,14,16,18,20,24,28,32,36,style.font_size])].sort((a,b)=>a-b).map(n=>[n,String(n)]));
+ const color=styleSelect('font_color','글자 색상',[['black','검정'],['blue','파랑'],['green','초록'],['red','빨강'],['purple','보라']]);
+ paintPdfTypeStyle(field,style);
  field.setAttribute('aria-label','PDF에 직접 글자 입력');field.spellcheck=true;message.setAttribute('role','status');
  let busy=false,closed=false;
- const close=()=>{if(closed)return;closed=true;observer.disconnect();document.removeEventListener('pointerdown',outside,true);editor.remove()};
- const setBusy=value=>{busy=value;field.readOnly=value;for(const b of actions.querySelectorAll('button'))b.disabled=value};
+ const close=()=>{if(closed)return;closed=true;observer.disconnect();document.removeEventListener('pointerdown',outside,true);editor.remove();onClose?.()};
+ const setBusy=value=>{busy=value;field.readOnly=value;for(const b of actions.querySelectorAll('button,select'))b.disabled=value};
  const resize=()=>{field.style.height='0px';field.style.height=Math.max(field.scrollHeight,18)+'px'};
  async function persist(operation){
   if(closed||busy)return;if(!isCurrent()){close();return}setBusy(true);
@@ -610,13 +668,13 @@ function openPdfTypewriter({note,surface,words,otherNotes,isCurrent,onOpen,onSav
  function commit(){
   if(closed||busy)return;
   const value=field.value.trim();
-  if(!value||value===String(note.text||'').trim()){close();return}
-  const position=pdfNotePlacement({...note,text:value},words(),aspect,otherNotes());
+  if(!value||value===String(note.text||'').trim()&&JSON.stringify(style)===JSON.stringify(initialStyle)){close();return}
+  const position=pdfNotePlacement({...note,text:value,...style},words(),aspect,otherNotes());
   if(!position){message.textContent='원문을 가리지 않을 공간이 없습니다. 내용을 줄여 주세요.';return}
   void persist(()=>onSave(position));
  }
  const save=button('저장','secondary',commit),cancel=button('취소','secondary',close);
- actions.append(save,cancel);if(onDelete)actions.append(button('삭제','danger',()=>persist(onDelete)));
+ actions.append(font,size,color,save,cancel);if(onDelete)actions.append(button('삭제','danger',()=>persist(onDelete)));
  editor.append(field,actions,message);surface.append(editor);
  const observer=new MutationObserver(()=>{if(!editor.isConnected||!isCurrent())close()});
  observer.observe(document.body,{childList:true,subtree:true});
@@ -630,13 +688,13 @@ function openPdfTypewriter({note,surface,words,otherNotes,isCurrent,onOpen,onSav
  editor.addEventListener('focusout',e=>{if(!editor.contains(e.relatedTarget))commit()});
  // Keep PDF drag selection, playback and placement from processing editor gestures.
  for(const event of ['pointerdown','pointerup','click'])editor.addEventListener(event,e=>e.stopPropagation());
- field.focus({preventScroll:true});resize();
+ field.focus({preventScroll:true});resize();onReady?.();
 }
-function openPdfAnnotationEditor({note,surface,words,otherNotes,isCurrent,onOpen,onSave,onDelete,errorMessage}){
+function openPdfAnnotationEditor({note,surface,words,otherNotes,isCurrent,onOpen,onReady,onClose,onSave,onDelete,errorMessage}){
  if(!isCurrent())return;
  const existing=document.querySelector('.pdf-annotation-editor[open]');
  if(existing){existing.querySelector('textarea')?.focus();return}
- if(note.kind==='type'){openPdfTypewriter({note,surface,words,otherNotes,isCurrent,onOpen,onSave,onDelete,errorMessage});return}
+ if(note.kind==='type'){openPdfTypewriter({note,surface,words,otherNotes,isCurrent,onOpen,onReady,onClose,onSave,onDelete,errorMessage});return}
  const inline=document.querySelector('.pdf-typewriter-editor');if(inline){inline.querySelector('textarea')?.focus();return}
  onOpen?.();
  const dialog=make('dialog','reader-edit-dialog pdf-annotation-editor');
@@ -657,7 +715,7 @@ function openPdfAnnotationEditor({note,surface,words,otherNotes,isCurrent,onOpen
  form.append(title,text,actions,status);dialog.append(form);document.body.append(dialog);
  const observer=new MutationObserver(()=>{if(dialog.open&&!isCurrent())dialog.close()});
  observer.observe(document.body,{childList:true,subtree:true});
- dialog.addEventListener('close',()=>{observer.disconnect();dialog.remove()},{once:true});
+ dialog.addEventListener('close',()=>{observer.disconnect();dialog.remove();onClose?.()},{once:true});
  form.onsubmit=e=>{
   e.preventDefault();if(busy||!dialog.open||!isCurrent())return;
   const value=text.value.trim();if(!value)return;
@@ -666,7 +724,7 @@ function openPdfAnnotationEditor({note,surface,words,otherNotes,isCurrent,onOpen
   void persist(()=>onSave(position));
  };
  dialog.showModal();
- text.focus();
+ text.focus();onReady?.();
 }
 function pdfAnnotationDownload(result){
  const bytes=Uint8Array.from(atob(result.data),c=>c.charCodeAt(0)),url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'})),link=document.createElement('a');

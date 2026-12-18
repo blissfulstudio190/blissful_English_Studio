@@ -83,6 +83,26 @@ class BrowserDiary(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_pdf_shared_pointer_coordinates_and_toolbar_overflow(self):
+        source=(ROOT/'frontend/js/study-source.js').read_text(encoding='utf-8')
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                page=browser.new_page(viewport={'width':390,'height':844})
+                page.set_content('<div id="surface" style="width:200px;height:400px"></div><div id="quick" style="width:90px;display:flex"></div><div id="menu"><button id="a">A</button><button id="b">B</button><button id="c">C</button></div>')
+                page.add_script_tag(content=source)
+                page.evaluate("""()=>{window.points=[];const surface=document.querySelector('#surface');surface.addEventListener('pointerdown',e=>points.push([e.pointerType,pdfNormalizedPoint(surface,e)]));for(const pointerType of ['mouse','touch','pen']){const r=surface.getBoundingClientRect();surface.dispatchEvent(new PointerEvent('pointerdown',{pointerType,clientX:r.left+50,clientY:r.top+200}))}
+                window.overflow=createStudyToolOverflow({host:document.querySelector('#quick'),items:[...document.querySelectorAll('#menu button')].map(node=>({node,width:44})),enabled:()=>true});window.overflow.refresh();}""")
+                self.assertEqual(page.evaluate('points'),[[kind,{'x':.25,'y':.5}] for kind in ('mouse','touch','pen')])
+                page.wait_for_function("document.querySelector('#quick').children.length===1")
+                page.evaluate("document.querySelector('#quick').style.width='150px'")
+                page.wait_for_function("document.querySelector('#quick').children.length===3")
+                page.evaluate("document.querySelector('#quick').style.width='40px'")
+                page.wait_for_function("document.querySelector('#menu').children.length===3")
+                self.assertEqual(page.locator('#menu button').evaluate_all('els=>els.map(e=>e.id)'),['a','b','c'])
+            finally:
+                browser.close()
+
     def test_reader_speed_labels_do_not_wrap(self):
         import re
         source=(ROOT/'static/index.html').read_text(encoding='utf-8')
@@ -386,7 +406,7 @@ class BrowserDiary(unittest.TestCase):
         function fillStudyVoices(select){select.replaceChildren(new Option('Google US English','device:google'))}
         function speechWordMode(panel){const el=make('input');el.type='checkbox';panel.append(el);return el}
         const calls=[],heard=[];let tracks=0;
-        let annotationFixture=[],pageNoteFixture=[],readerOptions=null;
+        let annotationFixture=[],pageNoteFixture=[],readerOptions=null,readingAreaFixture={},failedEditOnce=false,editTokens=new Map(),nextEditId=0;
         const pdfPages=[{page:1,text:'Alpha Beta Gamma.',source:'embedded'},{page:2,text:'First sentence.\\n1. Second item.',source:'embedded'},{page:3,text:'(5) (a) (b)\\nClosing section.\\nTop paragraph.\\nFirst body.\\nSecond body.',source:'embedded'}];
         const savedDocs=[
           {id:'pdf-fixture',name:'Reading.pdf',filename:'Reading.pdf',created:100,accessed:300,expires:null,size:100,position_page:1,position_offset:pdfPages[1].text.indexOf('Second'),favorite:false},
@@ -411,13 +431,13 @@ class BrowserDiary(unittest.TestCase):
         }
         let delayPdfLayout=false,heldLayout=null;
         async function api(path,data,method,options={}){
-          if((path==='admin/reader/document'||path==='student/reader/document')&&data.name.endsWith('.pdf')){annotationFixture=[];return {id:'pdf-fixture',name:data.name,pages:pdfPages,position_page:0,position_offset:0,annotations:[]}};
+          if((path==='admin/reader/document'||path==='student/reader/document')&&data.name.endsWith('.pdf')){annotationFixture=[];pageNoteFixture=[];readingAreaFixture={};editTokens.clear();return {id:'pdf-fixture',name:data.name,pages:pdfPages,position_page:0,position_offset:0,annotations:[]}};
           if(path.startsWith('reader/library/pdf-fixture/layout')){
             const n=Number(path.split('=').at(-1));
             if(delayPdfLayout){delayPdfLayout=false;return new Promise(resolve=>{heldLayout={signal:options.signal,resolve:()=>resolve(pdfLayout(n))}})}
             return pdfLayout(n);
           }
-          if(path==='admin/reader/document'||path==='student/reader/document'){annotationFixture=[{id:'legacy',page:1,start:6,end:10,quote:'Beta',color:'yellow',note:'Private note',note_color:'purple'}];return {id:'doc-fixture',name:'Fixture.docx',pages:[{page:1,text:'Alpha Beta Gamma.',source:'embedded'}],position_page:0,position_offset:0,annotations:annotationFixture}};
+          if(path==='admin/reader/document'||path==='student/reader/document'){annotationFixture=[{id:'legacy',page:1,start:6,end:10,quote:'Beta',color:'yellow',note:'Private note',note_color:'purple'}];return {id:'doc-fixture',name:'Fixture.docx',pages:[{page:1,text:'Alpha Beta Gamma.',source:'embedded'}],position_page:0,position_offset:0,annotations:structuredClone(annotationFixture)}};
           if(path.startsWith('reader/library/doc-fixture/layout'))return {blocks:[{kind:'paragraph',text:'Alpha Beta Gamma.'}]};
           if(path==='reader/library'&&!data)return {items:savedDocs.map(r=>({...r})),limit:30,expiring:[]};
           if(path==='reader/library'&&data?.action==='open'){
@@ -429,11 +449,39 @@ class BrowserDiary(unittest.TestCase):
             if(row){row.position_page=data.page;row.position_offset=data.offset}
             return {ok:true};
           }
-          if(path==='reader/library'&&data?.action==='annotate'){const existing=annotationFixture.find(a=>a.page===data.page&&a.start===data.start&&a.end===data.end);if(existing&&!('note' in data))existing.color=data.color;else annotationFixture.push({...data,id:String(annotationFixture.length+1),quote:(data.id==='pdf-fixture'?pdfPages[data.page-1].text:'Alpha Beta Gamma.').slice(data.start,data.end)});return {annotations:annotationFixture}}
-          if(path==='reader/library'&&data?.action==='annotate_ranges'){for(const span of data.ranges)await api(path,{...span,id:data.id,action:'annotate',color:data.color});return {annotations:annotationFixture}}
-          if(path==='reader/library'&&data?.action==='page_note'){const old=pageNoteFixture.find(n=>n.id===data.note_id);if(old)Object.assign(old,data);else pageNoteFixture.push({...data,id:'note-'+pageNoteFixture.length});return {page_notes:pageNoteFixture}}
-          if(path==='reader/library'&&data?.action==='delete_page_note'){pageNoteFixture=pageNoteFixture.filter(n=>n.id!==data.note_id);return {page_notes:pageNoteFixture}}
-          if(path==='reader/library'&&data?.action==='edit_annotation'){Object.assign(annotationFixture.find(a=>a.id===data.annotation_id),{note:data.note,note_color:data.note_color});return {annotations:annotationFixture}}
+          if(path==='reader/library'&&data?.action==='reading_area'){
+            const key=data.scope==='all'?'all':String(data.page);readingAreaFixture[key]=structuredClone(data.area);return {reading_areas:structuredClone(readingAreaFixture)};
+          }
+          if(path==='reader/library'&&['annotate','annotate_ranges','edit_annotation','delete_annotation','page_note','delete_page_note','restore_edit'].includes(data?.action)){
+            const action=data.action,group=action==='restore_edit'?data.group:action.includes('page_note')?'page_notes':'annotations',items=group==='annotations'?annotationFixture:pageNoteFixture;
+            const clean=a=>a?Object.fromEntries(Object.entries(a).filter(([key])=>key!=='quote')):null;
+            if(editTokens.has(data.mutation_id))return structuredClone(editTokens.get(data.mutation_id));
+            const before=structuredClone(items);
+            function add(span,color){
+              const prior=items.find(a=>a.page===span.page&&a.start===span.start&&a.end===span.end);
+              if(prior){prior.color=color;return}
+              items.push({id:String(++nextEditId),page:span.page,start:span.start,end:span.end,color,note:'',note_color:'black',quote:(data.id==='pdf-fixture'?pdfPages[span.page-1].text:'Alpha Beta Gamma.').slice(span.start,span.end)})
+            }
+            if(action==='annotate')add(data,data.color);
+            else if(action==='annotate_ranges'){for(const span of data.ranges)add(span,data.color)}
+            else if(action==='page_note'){
+              const keys=['page','kind','text','x','y','width','height','font_family','font_color','font_size'],note=Object.fromEntries(keys.filter(key=>data[key]!==undefined).map(key=>[key,data[key]]));
+              const old=items.find(n=>n.id===data.note_id);if(old)Object.assign(old,note);else items.push({...note,id:'note-'+(++nextEditId)});
+            }else if(action==='delete_page_note'||action==='delete_annotation'){const at=items.findIndex(n=>n.id===(data.note_id||data.annotation_id));if(at>=0)items.splice(at,1)}
+            else if(action==='edit_annotation')Object.assign(items.find(a=>a.id===data.annotation_id),{note:data.note,note_color:data.note_color});
+            else if(action==='restore_edit'){
+              for(const {before,after} of data.changes){
+                const at=items.findIndex(a=>a.id===(before||after).id);
+                if(at>=0)items.splice(at,1);
+                if(after)items.push({...after,...(group==='annotations'?{quote:(data.id==='pdf-fixture'?pdfPages[after.page-1].text:'Alpha Beta Gamma.').slice(after.start,after.end)}:{})});
+              }
+            }
+            const old=new Map(before.map(a=>[a.id,clean(a)])),now=new Map(items.map(a=>[a.id,clean(a)]));
+            const changes=[...new Set([...old.keys(),...now.keys()])].map(id=>({before:old.get(id)||null,after:now.get(id)||null})).filter(d=>JSON.stringify(d.before)!==JSON.stringify(d.after));
+            const reply=structuredClone({[group]:items,group,changes});editTokens.set(data.mutation_id,reply);
+            if(failedEditOnce){failedEditOnce=false;throw Error('Synthetic connection interrupted after saving')}
+            return reply;
+          }
           throw Error('Unexpected real API: '+path)
         }
         async function learningApi(path,data){calls.push({path,data});if(path!=='pronunciation')throw Error('Unexpected provider');return data?{metrics:{accuracy:90},tips:[]}:{enabled:true}}
@@ -754,6 +802,13 @@ class BrowserDiary(unittest.TestCase):
                     set_tools(False)
                     self.assertEqual(page.evaluate('annotationFixture.at(-1).start'),6)
                     self.assertEqual(page.evaluate('annotationFixture[0].color'),'green')
+                    set_tools(True)
+                    page.get_by_role('button',name='실행 취소',exact=True).click()
+                    expect(original).to_have_attribute('data-color','yellow')
+                    set_tools(True)
+                    page.get_by_role('button',name='다시 실행',exact=True).click()
+                    expect(original).to_have_attribute('data-color','green')
+                    set_tools(False)
                     marker=page.locator('#readerPdfImages .reader-note-marker').first
                     expect(marker).to_be_visible()
                     marker.hover()
@@ -799,10 +854,24 @@ class BrowserDiary(unittest.TestCase):
                     expect(editor.locator('textarea')).to_be_visible()
                     self.assertTrue(editor.evaluate("e=>!!e.closest('.reader-pdf-overlay')&&!e.closest('dialog')"))
                     editor.get_by_role('textbox',name='PDF에 직접 글자 입력').fill('My typed text')
+                    editor.get_by_role('combobox',name='글꼴').select_option('serif')
+                    editor.get_by_role('combobox',name='글자 크기').select_option('18')
+                    editor.get_by_role('combobox',name='글자 색상').select_option('red')
+                    expect(page.locator('#readerTransport [data-speech-action=play]')).to_be_disabled()
+                    page.evaluate('failedEditOnce=true')
                     editor.get_by_role('button',name='저장',exact=True).click()
                     typed_marker=page.get_by_role('button',name='입력한 글자: My typed text')
                     expect(typed_marker).to_be_visible()
                     self.assertEqual(typed_marker.evaluate('e=>getComputedStyle(e).backgroundColor'),'rgba(0, 0, 0, 0)')
+                    self.assertEqual(typed_marker.evaluate('e=>getComputedStyle(e).color'),'rgb(146, 47, 57)')
+                    self.assertEqual(page.evaluate('pageNoteFixture.length'),1)
+                    set_tools(True)
+                    page.get_by_role('button',name='실행 취소',exact=True).click()
+                    expect(typed_marker).to_have_count(0)
+                    set_tools(True)
+                    page.get_by_role('button',name='다시 실행',exact=True).click()
+                    expect(typed_marker).to_be_visible()
+                    set_tools(False)
                     page.evaluate("""()=>{const words=document.querySelectorAll('#readerPdfImages [data-page="1"] .reader-pdf-word'),r=document.createRange();r.setStart(words[0].firstChild,0);r.setEnd(words[2].firstChild,3);getSelection().removeAllRanges();getSelection().addRange(r)}""")
                     before_count=page.evaluate('heard.length')
                     beta.click()

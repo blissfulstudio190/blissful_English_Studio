@@ -20,7 +20,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
         recorder = learning[learning.index('function startRecordingClock('):
                             learning.index('function paintRecordButton(')]
         pronunciation_renderer = learning[learning.index('function pronunciationBand('):learning.index('function confirmPronunciationTransfer(')]
-        data = (ROOT / 'frontend/js/speaking-exam-data.js').read_text()
+        data = '\n'.join((ROOT / 'frontend/js'/name).read_text() for name in ('speaking-question-bank.js','speaking-exam-data.js'))
         simulation = (ROOT / 'frontend/js/speaking-simulation.js').read_text()
         fixture = """
           let student={id:'fake-student'},admin=false,config={review:false},publicPage=false,

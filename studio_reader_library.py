@@ -30,6 +30,8 @@ def reader_library_init(c):
         c.execute("ALTER TABLE reader_library ADD COLUMN page_notes TEXT NOT NULL DEFAULT '[]'")
     if 'reading_areas' not in columns:
         c.execute("ALTER TABLE reader_library ADD COLUMN reading_areas TEXT NOT NULL DEFAULT '{}'")
+    if 'edit_receipts' not in columns:
+        c.execute("ALTER TABLE reader_library ADD COLUMN edit_receipts TEXT NOT NULL DEFAULT '[]'")
     if 'edit_rich' not in columns:
         c.execute("ALTER TABLE reader_library ADD COLUMN edit_rich TEXT NOT NULL DEFAULT ''")
     c.execute("CREATE INDEX IF NOT EXISTS reader_library_expiry ON reader_library(expires)")

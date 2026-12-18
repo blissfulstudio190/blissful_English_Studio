@@ -6,13 +6,14 @@ are preserved. No application import or circular dependency.
 import base64
 import json
 import time
+from collections import OrderedDict
+from threading import Lock
 from flask import jsonify, request, session
 from studio_documents import (
     READER_FILE_MAX, reader_library_policy, reader_library_prune,
     reader_library_list, reader_library_limit, reader_library_expiring,
 )
-from studio_reader_annotations import change_reader_annotation
-from studio_pdf_notes import change_page_note
+from studio_reader_edits import EDIT_ACTIONS, apply_reader_edit
 from studio_reader_bookmarks import update_bookmarks
 from studio_reader_library import organize_reader_document, change_reading_area
 from studio_reader_edit import save_study_copy
@@ -47,12 +48,8 @@ def apply_library_action(c, owner, ident, x, stamp):
         areas=change_reading_area(row,x)
         c.execute('UPDATE reader_library SET reading_areas=? WHERE id=? AND owner=?',(json.dumps(areas),*key))
         return dict(reading_areas=areas)
-    if action in ('page_note','delete_page_note'):
-        row=c.execute('SELECT filename,pages,page_notes FROM reader_library WHERE id=? AND owner=?',key).fetchone()
-        if not row or not row['filename'].lower().endswith('.pdf'):raise LookupError('PDF not found.')
-        notes=change_page_note(row,x,action)
-        c.execute('UPDATE reader_library SET page_notes=? WHERE id=? AND owner=?',(json.dumps(notes,ensure_ascii=False),*key))
-        return dict(page_notes=notes)
+    if action in EDIT_ACTIONS:
+        return apply_reader_edit(c, key, x)
     if action=='save_edit':
         return save_study_copy(c,owner,ident,x,stamp)
     if action in ('bookmark','delete_bookmark'):
@@ -61,14 +58,6 @@ def apply_library_action(c, owner, ident, x, stamp):
         bookmarks=update_bookmarks(row,action,x)
         c.execute('UPDATE reader_library SET bookmarks=? WHERE id=? AND owner=?',(json.dumps(bookmarks,ensure_ascii=False),*key))
         return dict(bookmarks=bookmarks)
-    if action in ('annotate', 'annotate_ranges', 'edit_annotation', 'delete_annotation'):
-        row = c.execute('SELECT pages,annotations FROM reader_library WHERE id=? AND owner=?', key).fetchone()
-        if not row:
-            raise LookupError('Document not found.')
-        annotations = change_reader_annotation(row, x, action)
-        c.execute('UPDATE reader_library SET annotations=? WHERE id=? AND owner=?',
-                  (json.dumps(annotations, ensure_ascii=False), *key))
-        return dict(annotations=annotations)
     if not c.execute('SELECT 1 FROM reader_library WHERE id=? AND owner=?', key).fetchone():
         raise LookupError('Document not found.')
     update_library_metadata(c, key, action, x, stamp)
@@ -115,6 +104,7 @@ def register_reader_library_routes(app, *, db, auth, review_request, body, error
             response=jsonify(**reader_library_policy(c));response.headers['Cache-Control']='private, no-store';return response
 
     busy=lambda: error('Document viewer busy. Retry shortly.',503)
+    thumbnail_cache, thumbnail_lock = OrderedDict(), Lock()
 
     @app.route('/api/reader/library',methods=['GET','POST'])
     @reader_payload.limit(busy)
@@ -145,18 +135,33 @@ def register_reader_library_routes(app, *, db, auth, review_request, body, error
     def reader_document_thumbnail(ident):
         owner=reader_library_owner()
         if not owner: return error('Sign in first.',403)
-        with db() as c:
-            row=c.execute('SELECT raw,filename,pages FROM reader_library WHERE owner=? AND id=? AND (expires IS NULL OR expires>?)',(owner,ident,time.time())).fetchone()
-        if not row: return error('Document not found.',404)
         try:
-            if row['filename'].lower().endswith('.pdf'):
+            with db() as c:
+                stamp=time.time()
+                row=c.execute('SELECT filename,digest FROM reader_library WHERE owner=? AND id=? AND (expires IS NULL OR expires>?)',(owner,ident,stamp)).fetchone()
+                if not row: return error('Document not found.',404)
+                key=(owner,ident,row['digest'])
+                with thumbnail_lock:
+                    preview=thumbnail_cache.pop(key,None)
+                    if preview is not None and preview[0]>stamp:
+                        thumbnail_cache[key]=preview
+                        response=jsonify(**preview[1])
+                        response.headers['Cache-Control']='private, no-store'
+                        return response
+                field='raw' if row['filename'].lower().endswith('.pdf') else 'pages'
+                content=c.execute('SELECT '+field+' FROM reader_library WHERE owner=? AND id=? AND digest=? AND (expires IS NULL OR expires>?)',(owner,ident,row['digest'],stamp)).fetchone()
+                if not content: return error('Document not found.',404)
+            if field=='raw':
                 from studio_pdf_layout import pdf_first_page_thumbnail
-                response=jsonify(image=pdf_first_page_thumbnail(row['raw']))
+                result=dict(image=pdf_first_page_thumbnail(content['raw']))
             else:
-                # Word pagination depends on fonts and layout engine. Show a
-                # bounded first-section excerpt rather than claiming a facsimile.
-                pages=json.loads(row['pages'])
-                response=jsonify(text=pages[0]['text'][:700] if pages else '')
+                pages=json.loads(content['pages'])
+                result=dict(text=pages[0]['text'][:700] if pages else '')
+            with thumbnail_lock:
+                thumbnail_cache[key]=(stamp+900,result)
+                while len(thumbnail_cache)>128:
+                    thumbnail_cache.popitem(last=False)
+            response=jsonify(**result)
             response.headers['Cache-Control']='private, no-store'
             return response
         except RuntimeError: return error('Document viewer busy. Retry shortly.',503)

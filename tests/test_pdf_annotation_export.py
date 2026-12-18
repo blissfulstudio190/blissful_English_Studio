@@ -98,6 +98,16 @@ class PdfAnnotationExport(unittest.TestCase):
                 self.assertGreater(min(image.size),100)
             embedded.assert_not_called()
 
+    def test_typewriter_format_is_exported_in_a_native_appearance(self):
+        raw=sample_pdf()
+        note=dict(page=1,kind='type',x=.2,y=.5,width=.5,height=.1,text='Styled',font_family='serif',font_size=24,font_color='red')
+        output,_=build_annotated_pdf(raw,[note])
+        annotation=PdfReader(io.BytesIO(output)).pages[0]['/Annots'][0].get_object()
+        appearance=annotation['/AP']['/N'].get_object()
+        self.assertEqual(appearance['/Resources']['/Font']['/F1']['/BaseFont'],'/Times-Roman')
+        self.assertIn(b'12.000 Tf',appearance.get_data())
+        self.assertIn(b'0.5725 0.1843 0.2235 rg',appearance.get_data())
+
     def test_extent_validation(self):
         base = dict(x=.2,y=.3,width=.1,height=.1,kind='type',text='Note')
         self.assertEqual(page_note_payload(base),base)

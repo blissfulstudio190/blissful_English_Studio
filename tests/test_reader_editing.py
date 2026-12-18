@@ -76,6 +76,39 @@ class ReaderEdits(unittest.TestCase):
             self.assertEqual(c.execute('SELECT raw FROM reader_library WHERE id=?',(ident,)).fetchone()['raw'],b'%PDF-test')
         finally:c.close()
 
+    def test_edits_are_idempotent_and_undo_redo_are_owner_scoped_and_conflict_safe(self):
+        c=sqlite3.connect(':memory:');c.row_factory=sqlite3.Row
+        try:
+            c.execute('CREATE TABLE students(id TEXT PRIMARY KEY)');reader_library_init(c)
+            ident=reader_library_store(c,'a','sample.pdf',b'%PDF-test',[{'page':1,'text':'Alpha Beta Gamma.'}],1)
+            def act(action,token,**fields):
+                return apply_library_action(c,'a',ident,dict(action=action,mutation_id=token*32,**fields),2)
+            payload=dict(page=1,start=6,end=10,color='pink')
+            first=act('annotate','1',**payload)
+            again=act('annotate','1',**payload)
+            self.assertEqual(first,again);self.assertEqual(len(again['annotations']),1)
+            with self.assertRaises(ValueError):act('annotate','1',**dict(payload,color='green'))
+            flip=lambda result:[dict(before=d['after'],after=d['before']) for d in result['changes']]
+            put=act('page_note','2',page=1,kind='type',x=.1,y=.2,text='Typed',font_family='serif',font_color='red',font_size=18)
+            change=put['changes'];self.assertEqual(put['page_notes'][0]['font_size'],18)
+            with self.assertRaises(LookupError):
+                apply_library_action(c,'b',ident,dict(action='restore_edit',group='page_notes',changes=flip(put)),2)
+            removed=act('restore_edit','3',group='page_notes',changes=flip(put))
+            self.assertEqual(removed['page_notes'],[])
+            self.assertEqual(act('restore_edit','3',group='page_notes',changes=flip(put)),removed)
+            restored=act('restore_edit','4',group='page_notes',changes=change)
+            self.assertEqual(restored['page_notes'],put['page_notes'])
+            edit=act('annotate','5',**dict(payload,color='blue'))
+            self.assertEqual(len(edit['annotations']),1)
+            with self.assertRaises(ValueError):act('restore_edit','6',group='annotations',changes=flip(first))
+            undo=act('restore_edit','7',group='annotations',changes=flip(edit))
+            self.assertEqual(undo['annotations'][0]['color'],'pink')
+            self.assertEqual(act('restore_edit','8',group='annotations',changes=edit['changes'])['annotations'][0]['color'],'blue')
+            for bad in ({'font_family':'url(x)'},{'font_size':999},{'font_color':'#00ff00'}):
+                with self.assertRaises(ValueError):page_note_payload(dict(x=.2,y=.2,text='bad',kind='type',**bad))
+            self.assertEqual(c.execute('SELECT raw FROM reader_library WHERE id=?',(ident,)).fetchone()['raw'],b'%PDF-test')
+        finally:c.close()
+
     def test_thumbnail_is_owner_scoped_private_and_does_not_change_read_location(self):
         import time
         from flask import Flask, jsonify, request
@@ -98,10 +131,13 @@ class ReaderEdits(unittest.TestCase):
                 response=client.get(url)
                 self.assertEqual(response.status_code,200)
                 self.assertEqual(response.get_json(),{'image':'thumbnail-fixture'})
+                self.assertEqual(client.get(url).get_json(),response.get_json())
                 self.assertEqual(response.headers['Cache-Control'],'private, no-store')
                 self.assertEqual(c.execute('SELECT accessed FROM reader_library WHERE id=?',(ident,)).fetchone()['accessed'],stamp)
                 owner[0]='b';self.assertEqual(client.get(url).status_code,404)
                 owner[0]=None;self.assertEqual(client.get(url).status_code,403)
+                owner[0]='a';c.execute('UPDATE reader_library SET expires=? WHERE id=?',(stamp-1,ident));c.commit()
+                self.assertEqual(client.get(url).status_code,404)
                 render.assert_called_once_with(raw)
         finally:c.close()
 
