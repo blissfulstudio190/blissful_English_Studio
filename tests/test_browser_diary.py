@@ -361,6 +361,56 @@ class BrowserDiary(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_learning_dashboard_width_and_responsive_columns(self):
+        import re
+        from studio_page import load_studio_page
+        styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',load_studio_page()))
+        markup=(ROOT/'frontend/pages/student-learning.html').read_text()
+        start=markup.index('<div id="journeyPanel"')
+        end=markup.index('<div id="notesPanel"',start)
+        tools=(ROOT/'frontend/js/learning-tools.js').read_text()
+        painter=tools[tools.index('function paintLearningTasks('):tools.index('async function changeLearningTask(')]
+        insights=(ROOT/'frontend/js/learning-insights.js').read_text()
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                for width,height in ((320,820),(390,844),(844,390),(1024,768),(1366,900),(1920,1080)):
+                    page=browser.new_page(viewport={'width':width,'height':height})
+                    page.set_content(styles+'<main class="wrap"><section id="myLessons">'+markup[start:end]+'</section></main>')
+                    page.add_script_tag(content="""
+                        const $=s=>document.querySelector(s),canUseVocabulary=()=>true,qaIdentity=()=>'student:fixture';
+                        const currentStudioView='myLessons';
+                        function make(t,c='',text=''){const e=document.createElement(t);e.className=c;e.textContent=text;return e}
+                        function button(t,c,fn){const e=make('button',c,t);e.type='button';e.onclick=fn;return e}
+                    """+painter+insights+"""
+                        paintLearningTasks([{id:'one',text:'Read chapter 6',urgent:true},{id:'two',text:'Long task '+ 'word'.repeat(45),important:true},{id:'three',text:'Review vocabulary',done:true}]);
+                        StudioLearningInsights.paint({insights:{goals:{read:1,listen:1,write:1},today_counts:{read:0,listen:0,write:1},vocab_due:2,week:{total:{},days:[]}}});
+                    """)
+                    result=page.evaluate("""()=>{
+                        const r=s=>document.querySelector(s).getBoundingClientRect();
+                        const card=r('#studentProgress'),tasks=r('#learningTasks'),side=r('.learning-dashboard-side');
+                        return {card:card.width,tasks:tasks.width,side:side.width,sideX:side.left,taskRight:tasks.right,sideY:side.top,taskY:tasks.top,taskBottom:tasks.bottom,
+                            fits:document.documentElement.scrollWidth<=innerWidth+1&&document.querySelector('#learningTaskList').scrollWidth<=document.querySelector('#learningTaskList').clientWidth+1};
+                    }""")
+                    self.assertTrue(result['fits'],(width,result))
+                    self.assertLessEqual(result['card'],1201)
+                    if width>920:
+                        self.assertGreaterEqual(result['sideX'],result['taskRight']+8,(width,result))
+                        self.assertLessEqual(abs(result['sideY']-result['taskY']),2,(width,result))
+                        self.assertLess(result['tasks'],result['card']*.6,(width,result))
+                    else:
+                        self.assertGreaterEqual(result['sideY'],result['taskBottom']+6,(width,result))
+                    expect(page.locator('#studentProgress .journey-next-head')).to_have_count(1)
+                    expect(page.locator('#learningInsights .insight-next')).to_have_count(0)
+                    expect(page.locator('.insight-goals')).to_be_visible()
+                    page.locator('#learningTaskDisclosure>summary').click()
+                    expect(page.locator('#learningTaskCount')).to_have_text('1 / 3 완료')
+                    expect(page.locator('#learningTaskForm')).to_be_hidden()
+                    expect(page.locator('.insight-goals')).to_be_visible()
+                    page.close()
+            finally:
+                browser.close()
+
     def test_document_reader_shadowing_reuses_source_and_releases_microphone(self):
         import re
         source=(ROOT/'static/index.html').read_text(encoding='utf-8')
