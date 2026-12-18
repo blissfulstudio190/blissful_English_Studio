@@ -1096,6 +1096,7 @@ class BrowserDiary(unittest.TestCase):
                         self.assertLess(mini.bounding_box()['height'],150)
                     mini.get_by_label('플로팅 플레이어 설정').click()
                     expect(mini.locator('.mini-settings select')).to_be_visible()
+                    expect(mini.locator('.mini-settings select')).to_have_attribute('aria-label','읽기 음성')
                     mini.get_by_label('플로팅 플레이어 설정').click()
                     # Closing stops playback and suppression survives inline play.
                     page.locator('.study-mini-dock .reader-unpin').click()

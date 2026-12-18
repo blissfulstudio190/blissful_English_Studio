@@ -59,9 +59,11 @@ function wrapStudyEditingToolbar(bar){
  details.append(make('summary','','편집 도구'));bar.before(details);details.append(bar);
  return studyEditingDisclosure(details);
 }
+// Stable Reader control identity; other shared playback surfaces keep their existing labels.
+const studyVoiceFieldSelector='select#readerVoice,select[aria-label="영어 음성"],select[aria-label="음성"]';
 // Keep the actual controls, their values, event listeners and original DOM positions.
 function studyAudioFields(row){
- const selector='[aria-label="음성"],[aria-label="영어 음성"],[aria-label="속도"],[aria-label="재생 속도"],[aria-label="볼륨"],[aria-label="음량"]';
+ const selector=studyVoiceFieldSelector+', [aria-label="속도"],[aria-label="재생 속도"],[aria-label="볼륨"],[aria-label="음량"]';
  return [...row.children].filter(el=>el.matches('label')&&el.querySelector(selector)).map(el=>{
   const anchor=document.createComment('study audio field');
   el.before(anchor);
@@ -169,7 +171,7 @@ function makeStudyMini(source){
  }
  const speed=[...source.querySelectorAll('select,input[type=range]')].find(el=>/속도|speed/i.test((el.getAttribute('aria-label')||'')+' '+(el.closest('label')?.textContent||'')+' '+el.id));
  if(speed){const label=make('label','','속도');settings.append(label);proxy(speed,label)}
- const voice=source.querySelector('select[aria-label="영어 음성"],select[aria-label="음성"]');if(voice){const label=make('label','','음성');settings.append(label);proxy(voice,label)}
+ const voice=source.querySelector(studyVoiceFieldSelector);if(voice){const label=make('label','','음성');settings.append(label);proxy(voice,label)}
  for(const skip of source.querySelectorAll('.diary-seek button'))proxy(skip,actions);
  const returnPosition=source.querySelector('.reader-return-position');if(returnPosition)proxy(returnPosition,settings);
  const followPosition=source.querySelector('.reader-follow-position')||(source.classList.contains('document-reader-dock')?source.closest('#teacherReaderPage')?.querySelector('.reader-follow-position'):null);
