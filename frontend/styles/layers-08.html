@@ -241,7 +241,6 @@ body.compact-admin-nav>header>nav.header-nav #teacherMessagesNav.link:not(.hidde
 body.compact-admin-nav>header>nav.header-nav #teacherReaderNav.link:not(.hidden){order:6!important}
 body.compact-admin-nav>header>nav.header-nav #teacherProfileNav.link:not(.hidden){order:7!important}
 body.compact-admin-nav>header>nav.header-nav #teacherLogout.link:not(.hidden){order:8!important}
-body.compact-admin-nav>header>nav.header-nav button.link[aria-current="page"]{background:var(--studio-lavender-surface)!important;border-color:var(--studio-ui-accent)!important;color:var(--studio-lavender-ink)!important}
 .admin-community-tabs:not([hidden]){display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
 .admin-community-tabs button{flex:1 1 110px;margin:0;min-height:36px;color:#66517e;background:#fff;border:1px solid #ded1ec;border-radius:8px}
 .admin-community-tabs button[aria-current="page"]{background:#d9cbe8;border-color:#aa91c3;color:#59416f}
@@ -541,7 +540,7 @@ body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav #headerCom
 #reviewPerksDialog p,#reviewPerksDialog li{line-height:1.55;font-size:13px}
 #reviews .card{padding:12px;margin:8px 0}
 #reviews .card h2{font-size:18px;margin:0 0 6px}
-button.compact-action,.bank-depositor-edit button{min-height:32px!important;height:auto!important;padding:5px 10px!important;font-size:12px!important;line-height:1.25!important;max-width:100%;white-space:normal;box-shadow:none!important}
+button.compact-action,.bank-depositor-edit button{min-height:var(--studio-compact-action-min-height,32px)!important;height:auto!important;padding:5px 10px!important;font-size:12px!important;line-height:1.25!important;max-width:100%;white-space:normal;box-shadow:none!important}
 .bank-depositor-edit{display:flex!important;justify-content:center;align-items:center;gap:7px;margin:8px 0!important}
 #calendarSubscriptionDialog{width:min(92vw,480px);padding:16px}
 #calendarSubscriptionDialog .board-actions{display:flex;flex-wrap:wrap;gap:6px}
@@ -756,12 +755,10 @@ button.compact-action,.bank-depositor-edit button{min-height:32px!important;heig
 
 <style id="community-matched-feed-layout">
 #dailyBeatitudes #dailyFeed{min-width:0}
-#dailyBeatitudes #dailyFeed #dailyCategory{width:150px!important}
 #dailyBeatitudes #dailyFeed #dailyCount[hidden]{display:none!important}
 #dailyBeatitudes #dailyFeed #dailyPager:empty{display:none}
 #dailyBeatitudes #dailyFeed .daily-grid:has(>p.sub:only-child){display:block}
 #dailyBeatitudes #dailyFeed .daily-grid>p.sub:only-child{margin:0}
-@media(max-width:560px){#dailyBeatitudes #dailyFeed #dailyCategory{width:100%!important}}
 </style>
 
 <style id="about-price-action-spacing">

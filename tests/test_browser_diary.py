@@ -1459,11 +1459,12 @@ class BrowserDiary(unittest.TestCase):
                             {post_key:'mine',day:'2026-12-15',corrected:'My public text',display_name:'Alice',can_delete:true},
                             {post_key:'theirs',day:'2026-12-15',corrected:'Other public text',display_name:'Bob',can_delete:false}
                         ];
-                        window.communityDeletes=[];
+                        window.communityDeletes=[];window.failCommunityDelete=true;
                         window.fetch=async (url,options)=>{
                             if(url.includes('/community/delete')){
                                 const body=JSON.parse(options.body);
                                 window.communityDeletes.push(body.post);
+                                if(window.failCommunityDelete)return {ok:false,status:500,json:async()=>({error:'삭제 요청 실패'})};
                                 window.communityRows=window.communityRows.filter(row=>row.post_key!==body.post);
                                 return {ok:true,json:async()=>({ok:true})};
                             }
@@ -1476,11 +1477,21 @@ class BrowserDiary(unittest.TestCase):
                     expect(cards).to_have_count(2)
                     expect(cards.filter(has_text='My public text').get_by_role('button',name='게시글 삭제')).to_be_visible()
                     expect(cards.filter(has_text='Other public text').get_by_role('button',name='게시글 삭제')).to_have_count(0)
+                    mine=cards.filter(has_text='My public text')
+                    delete=mine.get_by_role('button',name='게시글 삭제')
                     page.once('dialog',lambda dialog:dialog.accept())
-                    cards.filter(has_text='My public text').get_by_role('button',name='게시글 삭제').click()
+                    delete.click()
+                    expect(mine.locator('.community-delete-error')).to_have_text('삭제 요청 실패')
+                    expect(mine.locator('.community-delete-error')).to_be_visible()
+                    expect(cards.filter(has_text='Other public text').locator('.community-delete-error')).to_have_count(0)
+                    expect(cards).to_have_count(2)
+                    expect(delete).to_be_enabled()
+                    page.evaluate('window.failCommunityDelete=false')
+                    page.once('dialog',lambda dialog:dialog.accept())
+                    delete.click()
                     expect(cards).to_have_count(1)
                     expect(cards.first).to_contain_text('Other public text')
-                    self.assertEqual(page.evaluate('window.communityDeletes'),['mine'])
+                    self.assertEqual(page.evaluate('window.communityDeletes'),['mine','mine'])
                     page.close()
             finally:
                 browser.close()

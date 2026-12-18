@@ -1062,15 +1062,15 @@
    }
    queueMicrotask(()=>requestComments());
   }
-  function publicPostDelete(card,item){
+  function publicPostDelete(card,item,feedback){
    const identity=qaIdentity(),active=()=>card.isConnected&&identity===qaIdentity()&&currentStudioView==='sevenBeatitudes';
    const remove=b('게시글 삭제',async()=>{
     if(!active()||remove.disabled||!confirm('공개 게시글을 삭제할까요? 개인 일기는 나만 보기로 보관됩니다.'))return;
-    remove.disabled=true;
+    remove.disabled=true;feedback.textContent='';
     try{
      await studioJsonRequest('diary/community/delete',{post:item.post_key},undefined,{failureMessage:'게시글을 삭제하지 못했습니다.'});
      if(active())await loadCommunity();
-    }catch(err){if(active())status.textContent=err.message}
+    }catch(err){if(active())feedback.textContent=err.message||'게시글을 삭제하지 못했습니다.'}
     finally{remove.disabled=false}
    },'secondary diary-feed-delete');
    return remove;
@@ -1091,7 +1091,10 @@
      heading.append(node('h3',item.topic_title||possessive+' Daily Beatitude'),node('p',possessive+' Daily Beatitude · '+dateLabel,'tiny'));
      const body=node('div','','diary-feed-body');
      renderSharedEntry(body,item);
-     if(item.can_delete){const top=node('div','','diary-feed-top');top.append(heading,publicPostDelete(card,item));card.append(top,body)}else card.append(heading,body);
+     if(item.can_delete){
+      const top=node('div','','diary-feed-top'),feedback=node('p','','community-delete-error');feedback.setAttribute('role','alert');
+      top.append(heading,publicPostDelete(card,item,feedback));card.append(top,feedback,body);
+     }else card.append(heading,body);
      const reading=body.querySelector('.journal-shared-text');
      if(reading&&String(item.corrected||'').trim()&&typeof visibleReaderToggle==='function'&&(canUseVocabulary()||qaIdentity()==='teacher')){
       card.append(visibleReaderToggle(item.topic_title||'Reader',item.corrected,[reading],()=>{reading.dataset.readingOpened='true';const details=reading.closest('details');if(details)details.open=true}));

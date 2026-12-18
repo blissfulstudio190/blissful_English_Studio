@@ -795,10 +795,7 @@ function syncAdminNavigation(){
  // The legacy board link duplicates Toofish. Preserve the hidden compatibility target, not a fourth menu item.
  $('#boardNav').classList.add('hidden');$('#boardNav').hidden=true;
  for(const nav of document.querySelectorAll('.admin-community-tabs'))nav.hidden=!teacher;
- const active={teacher:'adminCalendarNav',extras:'extraNav',adminAllNotesPage:'extraNav',adminMaterialsPage:'extraNav',accountingPage:'accountingNav',teacherMessagesPage:'teacherMessagesNav',sevenBeatitudes:'sevenBeatitudesNav',dailyBeatitudes:'dailyNav',reviews:'reviewNav',teacherReaderPage:'teacherReaderNav',studentJournalPage:'teacherJournalNav',teacherProfile:'teacherProfileNav'}[currentStudioView];
- for(const id of ['adminCalendarNav','extraNav','accountingNav','teacherMessagesNav','boardNav','sevenBeatitudesNav','dailyNav','reviewNav','teacherReaderNav','teacherJournalNav','teacherProfileNav']){
-  const b=$('#'+id);if(teacher&&id===active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
- }
+ window.StudioCompactNavigation?.sync(currentStudioView);
 }
 document.querySelectorAll('[data-admin-community]').forEach(b=>b.addEventListener('click',()=>{if(admin&&!student&&!config.review)view(b.dataset.adminCommunity)}));
 function syncSessionActions(){

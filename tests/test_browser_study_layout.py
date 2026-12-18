@@ -104,10 +104,26 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         }""", list(primary + secondary))
                         page.add_script_tag(content=controller)
                         toggle = page.locator('#studioHeaderMenuToggle')
+                        active_view = {'student':'myLessons','teacher':'teacher','guest':'about'}[role]
+                        secondary_view = {'student':'passes','teacher':'accountingPage','guest':'guestTrialPage'}[role]
+                        secondary_id = {'student':'passNav','teacher':'accountingNav','guest':'guestTrialNav'}[role]
                         for width,height in ((320,740),(390,844),(844,360)):
                             page.set_viewport_size({'width':width,'height':height})
                             expect(toggle).to_be_visible()
                             expect(toggle).to_have_attribute('aria-expanded','false')
+                            page.evaluate('view=>window.StudioCompactNavigation.sync(view)',active_view)
+                            expect(page.locator('#'+primary[0])).to_have_attribute('aria-current','page')
+                            expect(page.locator('#'+primary[0])).to_have_css('background-color','rgb(238, 232, 245)')
+                            expect(toggle).to_have_text('메뉴')
+                            page.evaluate('view=>window.StudioCompactNavigation.sync(view)',secondary_view)
+                            expect(page.locator('#'+secondary_id)).to_have_attribute('aria-current','page')
+                            expect(page.locator('#'+primary[0])).not_to_have_attribute('aria-current','page')
+                            expect(toggle).to_have_attribute('data-current-section','')
+                            expect(toggle).to_contain_text('메뉴 · ')
+                            expect(toggle).to_have_css('background-color','rgb(238, 232, 245)')
+                            page.evaluate("window.StudioCompactNavigation.sync('sevenBeatitudes')")
+                            expect(toggle).to_have_text('메뉴 · Favbread')
+                            expect(page.locator('#sevenBeatitudesNav')).to_have_attribute('aria-current','page')
                             for ident in primary:
                                 expect(page.locator('#'+ident)).to_be_visible()
                             for ident in secondary:
@@ -121,16 +137,23 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             for ident in primary + secondary:
                                 expect(page.locator('#'+ident)).to_be_visible()
                             expect(page.locator('#headerCommunity')).to_be_visible()
+                            expect(page.locator('#headerCommunity > summary')).to_have_css('background-color','rgb(238, 232, 245)')
                             page.locator('#headerCommunity > summary').click()
                             expect(page.locator('#boardNav')).to_be_hidden()
                             for ident in ('dailyNav','sevenBeatitudesNav','reviewNav'):
                                 expect(page.locator('#'+ident)).to_be_visible()
                             page.keyboard.press('Escape')
                             expect(toggle).to_have_attribute('aria-expanded','false')
+                            expect(toggle).to_have_text('메뉴 · Favbread')
+                        toggle.click()
                         page.set_viewport_size({'width':1280,'height':800})
                         expect(toggle).to_be_hidden()
+                        expect(toggle).to_have_attribute('aria-expanded','false')
                         for ident in primary + secondary:
                             expect(page.locator('#'+ident)).to_be_visible()
+                        page.set_viewport_size({'width':390,'height':844})
+                        expect(toggle).to_have_attribute('aria-expanded','false')
+                        expect(toggle).to_have_text('메뉴 · Favbread')
                         page.close()
             finally:
                 browser.close()
@@ -482,6 +505,17 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(important).to_have_css('background-color', 'rgb(255, 241, 206)')
                 urgent.click()
                 expect(urgent).to_have_css('background-color', 'rgb(252, 232, 232)')
+                # Completed tasks keep their priority flags but use a neutral surface.
+                done = page.locator('.learning-task-label input')
+                done.check()
+                expect(urgent).to_have_attribute('aria-pressed', 'true')
+                expect(important).to_have_attribute('aria-pressed', 'true')
+                expect(urgent).to_have_css('background-color', 'rgb(241, 243, 245)')
+                expect(important).to_have_css('background-color', 'rgb(241, 243, 245)')
+                expect(page.locator('.learning-task-label span')).to_have_css('text-decoration-line', 'line-through')
+                done.uncheck()
+                expect(urgent).to_have_css('background-color', 'rgb(252, 232, 232)')
+                expect(important).to_have_css('background-color', 'rgb(255, 241, 206)')
                 for name, accent, surface in (
                     ('Urgent', 'rgb(161, 38, 53)', 'rgb(252, 232, 232)'),
                     ('Important', 'rgb(128, 80, 0)', 'rgb(255, 241, 206)'),
@@ -497,6 +531,53 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     page.set_viewport_size({'width': width, 'height': height})
                     self.assertTrue(page.locator('#learningTasks').evaluate(
                         'el=>el.scrollWidth<=el.clientWidth+2'))
+                    if width != 1280:
+                        for control in page.locator(
+                            '#learningTaskText,#learningTaskForm>button,.learning-task-flag,'
+                            '.learning-task-label,.learning-task-actions button,.learning-task-priorities button'
+                        ).all():
+                            box=control.bounding_box()
+                            self.assertGreaterEqual(box['height'],44,(width,control.inner_text()))
+                            self.assertGreaterEqual(box['width'],44,(width,control.inner_text()))
+            finally:
+                browser.close()
+
+    def test_daily_delete_failure_is_local_and_retryable(self):
+        source = (ROOT / 'frontend/js/beatitudes.js').read_text()
+        delete_action = source[source.index('function dailyDeleteButton('):source.index('function dailyPostCard(')]
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            try:
+                page = browser.new_page()
+                page.set_content('<article id="post"></article><article id="other"></article>'
+                                 '<form id="dailyAdminForm"><input name="id"></form><dialog id="dailyPostPopup"></dialog>')
+                page.add_script_tag(content="""
+                    const $=selector=>document.querySelector(selector);
+                    function make(tag,cls='',text=''){const el=document.createElement(tag);el.className=cls;el.textContent=text;return el}
+                    function button(text,cls,click){const el=make('button',cls,text);el.type='button';el.onclick=click;return el}
+                    let local=false,dailyPopupId=null,failed=true,requests=[],reloads=[];
+                    const communityOwner=()=> 'teacher',canManagePosts=()=>true;
+                    async function api(path,data){requests.push(data.id);if(failed)throw Error('삭제 요청 실패');return {ok:true}}
+                    const loadDaily=async()=>reloads.push('feed'),loadDailyAdmin=async()=>reloads.push('admin');
+                    """ + delete_action + """$('#post').append(dailyDeleteButton({id:'one'}));
+                    $('#other').append(dailyDeleteButton({id:'two'},true));""")
+                delete = page.locator('#post button')
+                page.once('dialog', lambda dialog:dialog.accept())
+                delete.click()
+                expect(page.locator('#post [role=alert]')).to_have_text('삭제 요청 실패')
+                expect(page.locator('#other [role=alert]')).to_have_text('')
+                expect(delete).to_be_enabled()
+                self.assertEqual(page.evaluate('reloads'),[])
+                page.evaluate('failed=false')
+                page.once('dialog', lambda dialog:dialog.accept())
+                delete.click()
+                expect(page.locator('#post [role=alert]')).to_have_text('')
+                expect(delete).to_be_enabled()
+                self.assertEqual(page.evaluate('requests'),['one','one'])
+                self.assertEqual(page.evaluate('reloads'),['feed'])
+                page.once('dialog', lambda dialog:dialog.accept())
+                page.locator('#other button').click()
+                self.assertEqual(page.evaluate('reloads'),['feed','admin'])
             finally:
                 browser.close()
 
