@@ -307,7 +307,9 @@ class BrowserSignup(unittest.TestCase):
     def test_composed_page_controls_fit_four_viewports(self):
         """Check actual initial markup of every top-level screen without loading providers."""
         import re
-        from studio_page import load_studio_page
+        from studio_page import ROOT, load_studio_page
+        ui=(ROOT/'frontend/js/workspace-ui.js').read_text(encoding='utf-8')
+        icons=ui[ui.index('// Shared text + icon action vocabulary.'):]
         html=re.sub(r'<script\b[^>]*>[\s\S]*?</script>','',load_studio_page(),flags=re.I)
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
@@ -316,6 +318,8 @@ class BrowserSignup(unittest.TestCase):
                     page=browser.new_page(viewport={'width':width,'height':820})
                     page.route('**/*',lambda route:route.abort())
                     page.set_content(html,wait_until='domcontentloaded')
+                    page.add_script_tag(content=icons)
+                    page.evaluate('document.querySelectorAll("details").forEach(d=>d.open=true)')
                     result=page.evaluate("""()=>{
                         const sections=[...document.querySelector('main.wrap').children].filter(e=>e.tagName==='SECTION'&&e.id),issues=[];
                         let checked=0;
@@ -328,6 +332,12 @@ class BrowserSignup(unittest.TestCase):
                                 const r=e.getBoundingClientRect();
                                 if(r.width<2||r.height<2)continue;
                                 if(r.left<-1||r.right>innerWidth+1||(e.tagName==='BUTTON'&&e.clientWidth>0&&e.scrollWidth>e.clientWidth+3))issues.push([s.id,e.id||e.textContent.trim().slice(0,40)]);
+                                if(e.matches('#profilePhotoEdit,#dailyAdminRefresh,#aboutTrialStart,.acct-tabs button')){
+                                    const range=document.createRange();
+                                    range.selectNodeContents(e);
+                                    const lines=[...range.getClientRects()].filter(r=>r.width>0);
+                                    if(lines.length && lines.at(-1).top-lines[0].top>5)issues.push([s.id,e.id||e.textContent,'wrapped']);
+                                }
                             }
                         }
                         return {checked,issues};

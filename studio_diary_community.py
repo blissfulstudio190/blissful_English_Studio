@@ -2,6 +2,7 @@
 import hashlib
 import re
 from flask import request
+from studio_diary_design import read_published_card
 from studio_diary_schema import ensure_diary_schema as schema
 from studio_journal_tracks import music_clip
 
@@ -63,6 +64,7 @@ def register_diary_community(app, db, diary_owner, teacher_allowed, teacher_disp
                 CASE WHEN style.share_music=1 THEN style.track END AS music_id,
                 CASE WHEN style.share_music=1 THEN style.clip_start END AS music_start,
                 CASE WHEN style.share_music=1 THEN style.clip_length END AS music_length,
+                style.published_card,
                 COALESCE(NULLIF(dt.title,''),CASE WHEN style.free_topic THEN 'Free writing' ELSE t.topic END) AS topic_title,
                 image.position AS image_position
                 FROM diary_sharing s JOIN private_diary d ON d.owner=s.owner AND d.day=s.day
@@ -84,6 +86,9 @@ def register_diary_community(app, db, diary_owner, teacher_allowed, teacher_disp
                 clip=music_clip(item.pop('music_id'),item.pop('music_start'),item.pop('music_length'))
                 if clip:
                     item['music']=clip
+                card = read_published_card(item.pop('published_card'))
+                if card:
+                    item['card_design'] = card
                 item['post_key']=post_key(owner,item['day'])
                 position = item.pop('image_position')
                 if position is not None:

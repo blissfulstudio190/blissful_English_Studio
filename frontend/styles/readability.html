@@ -6,6 +6,22 @@
 }
 @media screen{
  /* Shared components use existing semantic classes so legacy feature code stays intact. */
+ :where(header,main.wrap,dialog,footer) :is(button,summary,h1,h2,h3){
+  word-break:keep-all;overflow-wrap:anywhere;text-wrap:balance
+ }
+ #dailyAdminCard>.month{flex-wrap:wrap;gap:8px}
+ #dailyAdminRefresh{flex:none}
+ #accountingPage .acct-tabs{gap:6px}
+ #accountingPage .acct-tabs button{font-size:14px;line-height:1.4}
+ @media(max-width:960px){
+  #accountingPage .acct-tabs{grid-template-columns:repeat(3,minmax(0,1fr))}
+ }
+ @media(max-width:500px){
+  #accountingPage .acct-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}
+ }
+ @media(max-width:479px){
+  .header-community-menu{left:auto;right:0}
+ }
  :is(main.wrap,dialog) :is(button.secondary,button.compact-action):not(:is(.active,.selected,.danger,.acct-delete-entry,.reader-library-star,.speech-control-icon,.practice-record,.speech-feedback-action,[aria-pressed=true],[aria-selected=true],[aria-current=true],.calendar *,.receipt-preview-body *,.study-certificate *,.pass-card *,.pass-tile *)){
   color:var(--studio-ui-secondary);border-color:var(--studio-ui-control-border)
  }
@@ -85,7 +101,9 @@
  #studentJournalPage .journal-heading h2{font-size:22px;line-height:1.35}
  #studentJournalPage .journal-heading-actions{gap:8px}
  #studentJournalPage .journal-heading-actions :is(button,select){font-size:13px!important;min-height:36px!important}
- .journal-switch,.music-filters{display:flex;gap:5px;overflow:auto;padding:4px 0 8px}
+ :is(.journal-switch,.music-filters){display:flex;padding:4px 0 8px}
+ .journal-switch{gap:5px;overflow:auto}
+ .music-filters{flex-wrap:wrap;overflow:visible;gap:6px}
  .journal-switch button,.music-filters button{white-space:nowrap;flex:0 0 auto;width:auto;min-height:38px;border-radius:18px}
  .journal-switch button[aria-pressed=true],.music-filters button[aria-pressed=true]{background:#624886;color:white}
  .journal-music .music-star{color:#6b508c;font-size:22px;background:transparent;border:0;box-shadow:none;padding:4px;width:34px}
@@ -93,7 +111,7 @@
  .music-cover[data-track=acoustic]{background:radial-gradient(circle,#552d18 20%,#e8b866 21% 42%,#a05835 43%)}
  .music-cover[data-track=grace]{background:radial-gradient(ellipse at 50% 95%,#fff8c4 20%,#da95a5 45%,#726191 85%)}
  .music-sheet .music-list{max-height:48dvh;overflow:auto;overscroll-behavior:contain}
- .music-filters button{border:none;background:#f3f1f7;color:#453c54;padding:6px 12px;font-size:14px}
+ .music-filters button{border:none;background:#f3f1f7;color:#453c54;padding:6px 12px;font-size:14px;margin:0}
  .music-volume{display:flex;align-items:center;gap:10px;font-size:14px;white-space:nowrap}
  .music-volume input{flex:1;min-width:55px}
  .music-volume output{width:4ch}
@@ -109,18 +127,15 @@
  .journal-gallery{grid-template-columns:repeat(auto-fill,minmax(min(146px,45%),1fr))}
  .journal-gallery .journal-row{grid-template-columns:minmax(0,1fr)}
  .journal-gallery .journal-copy{width:100%}
- .journal-diff,.journal-audience{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.8;padding:10px 0}
+ .journal-diff{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.8;padding:10px 0}
  .journal-diff del{background:#ffe5e5;color:#893638}
  .journal-diff del+ins{margin-inline-start:.25em}
  .journal-diff ins{background:#d7efe1;color:#154f28}
- .journal-audience{max-height:45dvh;overflow:auto;width:100%}
- .journal-audience p{text-align:left}
  .journal-format summary,.journal-more summary,.journal-lesson summary,#studentJournalPage summary{padding:8px 0;cursor:pointer;font-size:14px;font-weight:600}
  .journal-lesson{margin-top:14px}
  .diary-save-status{margin-right:auto}
  .diary-save-status:not(:empty){color:#365b47}
  .journal-menu{display:none}
- #studentJournalPage .diary-date-row select{width:auto;min-height:38px}
  #studentJournalPage .journal-crop[hidden],#studentJournalPage [hidden]{display:none}
  main.wrap #studentJournalPage.writing-focus>:not(.month,.diary-title-field,.diary-rich-wrap,.diary-study-actions),
  #studentJournalPage.writing-focus .month>:not([aria-pressed]),#studentJournalPage.writing-focus .journal-more,
@@ -564,7 +579,7 @@
  #about #aboutInformation #studioPrices .validity-line{font-size:12px}
  #about #aboutInformation #studioPrices .about-trial-offer{padding:10px 12px}
  #about #aboutInformation #studioPrices .about-price-actions{gap:6px;margin-top:10px}
- #about #aboutInformation #studioPrices .about-price-actions>button{flex:1 1 120px;min-width:0}
+ #about #aboutInformation #studioPrices .about-price-actions>button{flex:1 0 max-content;min-width:0}
  #about #aboutInformation #studioPrices .about-trial-offer p{font-size:14px}
 }
 
@@ -906,7 +921,7 @@ dialog.pdf-inline-note-editor[open]{position:fixed;inset:auto;margin:0;width:min
  #studentJournalPage.diary-compact-dialog .diary-rich-toolbar input[type=color]{
   width:44px!important;height:44px!important
  }
- main.wrap #studentJournalPage.diary-compact-dialog :is(.diary-study-actions,.diary-publish-row,.diary-publish-panel) button{
+ main.wrap #studentJournalPage.diary-compact-dialog .diary-study-actions button{
   min-height:44px!important;height:auto!important;font-size:14px!important;white-space:normal
  }
  #studentJournalPage.diary-compact-dialog .diary-rich-editor{padding:10px 12px}

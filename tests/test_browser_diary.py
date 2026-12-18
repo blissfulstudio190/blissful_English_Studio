@@ -1,5 +1,7 @@
 """Browser verification of the actual diary JS, with isolated simulated services."""
 import unittest
+from contextlib import contextmanager
+from unittest.mock import patch
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 
@@ -18,6 +20,69 @@ def study_layout_helpers():
 
 
 class BrowserDiary(unittest.TestCase):
+    def test_journal_editor_controls_align_without_overflow(self):
+        import re
+        source=(ROOT/'static/index.html').read_text(encoding='utf-8')
+        styles=''.join((ROOT/path).read_text(encoding='utf-8') for path in re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',source))
+        diary=(ROOT/'frontend/js/student-diary.js').read_text(encoding='utf-8')
+        styles+=''.join('<style>'+m+'</style>' for m in re.findall(r"node\('style',`([\s\S]*?)`\)",diary))
+        markup="""<main class="wrap"><section id="studentJournalPage" class="diary-compact-dialog">
+            <div class="month diary-editor-heading"><h2>Counting My Blessings</h2><button class="secondary journal-menu">메뉴</button><button class="secondary" aria-pressed="false">⛶</button><button class="secondary">My Learning으로 돌아가기</button></div>
+            <div class="diary-date-row"><input type="date" value="2026-12-18"><button class="secondary">새 일기</button><label class="check"><input type="checkbox"><span>자유 주제</span></label><select><option>기분 선택</option></select></div>
+            <div class="journal-media-tools"><button class="secondary">사진 추가</button><button class="secondary">음악 추가</button><button class="secondary">꾸미기</button></div>
+            <label class="diary-title-field">Title (Topic)<input type="text"></label>
+            <div class="journal-music"><dialog class="music-sheet"><div class="music-heading"><button class="music-cancel">취소</button><h3>음악 선택</h3><button class="music-confirm" hidden>완료</button></div><input type="search" placeholder="Search songs or artists"><div class="music-filters"></div></dialog></div></section></main>"""
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                for width,height in ((320,800),(390,800),(667,375),(768,800),(844,390),(1440,800)):
+                    page=browser.new_page(viewport={'width':width,'height':height})
+                    page.set_content(styles+markup)
+                    result=page.evaluate("""width=>{
+                        const errors=[],box=e=>e.getBoundingClientRect(),mid=r=>(r.top+r.bottom)/2;
+                        const checkbox=document.querySelector('.diary-date-row input[type=checkbox]');
+                        const c=box(checkbox),label=box(checkbox.parentElement),text=box(checkbox.nextElementSibling);
+                        if(c.height>20||c.width>20)errors.push('oversized checkbox');
+                        if(Math.abs(mid(c)-mid(text))>2)errors.push('checkbox label misaligned');
+                        if(width<=760&&label.height<43)errors.push('small checkbox touch target');
+                        for(const row of document.querySelectorAll('.diary-editor-heading,.diary-date-row,.journal-media-tools')){
+                            const outer=box(row),children=[...row.children].filter(e=>e.getClientRects().length);
+                            if(row.scrollWidth>row.clientWidth+2)errors.push('row overflow');
+                            for(const child of children){
+                                const r=box(child);
+                                if(r.left<outer.left-1||r.right>outer.right+1)errors.push('child overflow');
+                                if(width>=768&&Math.abs(mid(r)-mid(outer))>2)errors.push('desktop vertical misalignment');
+                            }
+                        }
+                        if(width>=768&&box(document.querySelector('.journal-media-tools button')).width>180)errors.push('stretched media button');
+                        return errors;
+                    }""",width)
+                    self.assertEqual(result,[],f'Viewport {width}: {result}')
+                    music_errors=page.evaluate("""width=>{
+                        const sheet=document.querySelector('.music-sheet'),filters=sheet.querySelector('.music-filters');
+                        for(const label of ['All','K-Pop','Pop','Studio','Favorites','Recent','Jazz','Bossa Nova','Lo-fi','Classical','Happy','Calm','Rainy','Acoustic','Worship']){
+                            const button=document.createElement('button');button.className='music-length';button.textContent=label;filters.append(button);
+                        }
+                        sheet.showModal();
+                        const box=e=>e.getBoundingClientRect(),outer=box(filters),errors=[];
+                        const chips=[...filters.children];
+                        if(filters.scrollWidth>filters.clientWidth+2)errors.push('horizontal music overflow');
+                        if(getComputedStyle(filters).flexWrap!=='wrap')errors.push('music filters do not wrap');
+                        if(new Set(chips.map(c=>Math.round(box(c).top))).size<2)errors.push('no music filter wrapping');
+                        for(const chip of chips){
+                            const r=box(chip);
+                            if(r.left<outer.left-1||r.right>outer.right+1)errors.push('music chip outside row');
+                            if(width<=760&&r.height<43)errors.push('small music chip touch target');
+                        }
+                        if(getComputedStyle(sheet.querySelector('.music-cancel')).whiteSpace!=='nowrap')errors.push('cancel label wraps');
+                        if(box(sheet).height>innerHeight+1)errors.push('dialog exceeds viewport height');
+                        return errors;
+                    }""",width)
+                    self.assertEqual(music_errors,[],f'Music viewport {width}x{height}: {music_errors}')
+                    page.close()
+            finally:
+                browser.close()
+
     def test_reader_speed_labels_do_not_wrap(self):
         import re
         source=(ROOT/'static/index.html').read_text(encoding='utf-8')
@@ -1286,6 +1351,21 @@ class BrowserDiary(unittest.TestCase):
                 page.locator('button').first.click()
                 page.evaluate('player.clear()')
                 self.assertTrue(page.evaluate('state()[0][2]'))
+                # Expanding the first player leaves a different post at the centre.
+                # Resizing the feed must not close the player the reader just chose.
+                page.route('https://embed.music.apple.com/**',lambda route:route.abort())
+                page.evaluate("""()=>{
+                    const [song,silent]=document.querySelectorAll('article');
+                    song.style.height='auto';
+                    player.add(song,song,{track:'apple:12345678'});
+                    player.add(silent,silent,null);
+                }""")
+                page.locator('article').first.locator('button').last.click()
+                page.evaluate("""()=>new Promise(done=>requestAnimationFrame(()=>
+                    requestAnimationFrame(()=>requestAnimationFrame(done))))""")
+                expect(page.locator('iframe')).to_be_visible()
+                page.evaluate('player.clear()')
+                expect(page.locator('iframe')).to_have_count(0)
             finally:
                 browser.close()
 
@@ -1635,7 +1715,7 @@ class BrowserDiary(unittest.TestCase):
                 page.set_content('<section id="myLessons"><button id="studentReaderOpen">Reader</button></section><style>.hidden{display:none}</style>')
                 page.add_script_tag(content="""
                     let local=false, student={id:'alice'},config={review:false},currentStudioView='myLessons';
-                    let owner='student:alice',items=[],practiceCalls=[],requests=[],aiConsentPrompts=0;
+                    let owner='student:alice',items=[],practiceCalls=[],requests=[],musicQueries=[],aiConsentPrompts=0;
                     const consentStorage=new Map();
                     Object.defineProperty(window,'localStorage',{configurable:true,value:{getItem:key=>consentStorage.get(key)??null,setItem:(key,value)=>consentStorage.set(key,value),removeItem:key=>consentStorage.delete(key)}});
                     function view(id){if(currentStudioView==='studentJournalPage'&&id!==currentStudioView&&window.studentJournal?.beforeLeave(()=>view(id)))return;if(currentStudioView==='studentJournalPage'&&id!==currentStudioView)window.studentJournal?.close();currentStudioView=id;document.getElementById('myLessons').classList.toggle('hidden',id!=='myLessons');const journal=document.getElementById('studentJournalPage');journal?.classList.toggle('hidden',id!=='studentJournalPage');if(id==='studentJournalPage')window.studentJournal?.open()}
@@ -1646,7 +1726,7 @@ class BrowserDiary(unittest.TestCase):
                     window.fetch=async(url,opts={})=>{
                       const d=opts.body?JSON.parse(opts.body):null;
                       requests.push(d);
-                      if(url.includes('/api/diary/music?'))return {ok:true,json:async()=>({items:url.includes('Vivaldi')?[]:[{title:'Pop Test',artist:'Demo',track:'apple:12345678'}]})};
+                      if(url.includes('/api/diary/music?')){musicQueries.push(url);return {ok:true,json:async()=>({items:url.includes('Vivaldi')?[]:[{title:'Pop Test',artist:'Demo',track:'apple:12345678'}]})}};
                       if(url.includes('/api/student/diary/recordings'))return {ok:true,json:async()=>({items:[]})};
                       if(url.includes('/api/student/diary/topic'))return {ok:true,json:async()=>({topic:{day:'2026-12-15',source:'teacher',topic:'What made you smile today?',hint:'오늘 미소 지은 일',example:'I met a friend today.'}})};
                       let item=d&&items.find(x=>x.entry_id===(d.entry_id||d.day));
@@ -1805,6 +1885,11 @@ class BrowserDiary(unittest.TestCase):
                 expect(sheet).to_be_visible()
                 expect(sheet.locator('input[type=file]')).to_have_count(0)
                 page.route('https://embed.music.apple.com/**',lambda route:route.fulfill(body='<p>Player</p>',content_type='text/html'))
+                for label, query in (('K-Pop','chart=kr'),('Pop','chart=us'),('Jazz','q=Jazz'),('Bossa Nova','q=Bossa+Nova'),('Lo-fi','q=Lo-fi')):
+                    sheet.get_by_role('button',name=label,exact=True).click()
+                    page.wait_for_function('q=>musicQueries.at(-1)?.includes(q)',arg=query)
+                    expect(sheet.get_by_role('button',name=label,exact=True)).to_have_attribute('aria-pressed','true')
+                    expect(sheet.get_by_role('button',name='Pop Test 선택')).to_be_visible()
                 sheet.get_by_role('button',name='Pop Test 선택').click()
                 expect(sheet.locator('iframe')).to_have_attribute('src','https://embed.music.apple.com/us/song/12345678')
                 expect(sheet.get_by_label('음악 시작 지점')).to_be_hidden()
@@ -1818,9 +1903,9 @@ class BrowserDiary(unittest.TestCase):
                 expect(sheet.get_by_role('searchbox')).to_have_value('Vivaldi')
                 sheet.get_by_role('button',name='Studio',exact=True).click()
                 sheet.get_by_role('button',name='Morning Light 즐겨찾기').click()
-                sheet.get_by_role('button',name='즐겨찾기',exact=True).click()
+                sheet.get_by_role('button',name='Favorites',exact=True).click()
                 expect(sheet.locator('.journal-track:visible')).to_have_count(1)
-                sheet.get_by_role('button',name='전체',exact=True).click()
+                sheet.get_by_role('button',name='All',exact=True).click()
                 sheet.get_by_role('searchbox').fill('아침')
                 expect(sheet.locator('.journal-track:visible')).to_have_count(1)
                 sheet.get_by_role('button',name='Morning Light 선택').click()
@@ -1916,24 +2001,132 @@ class BrowserDiary(unittest.TestCase):
             finally:
                 browser.close()
 
-    def test_teacher_future_lesson_note_save_and_exit(self):
-        # Real server and 390px viewport: the editor's focus must not move the
-        # save button away during the initial click, and repeat saves update it.
+    @contextmanager
+    def studio_server(self):
         import os
         import tempfile
         import threading
-        import time
-        from datetime import timedelta
-        from unittest.mock import patch
         from werkzeug.serving import make_server
         with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {
             'PLAYWRIGHT_BROWSERS_PATH': os.environ.get('PLAYWRIGHT_BROWSERS_PATH',''),
-            'BOOKING_DB': str(Path(tmp)/'note-browser.sqlite3'),
+            'BOOKING_DB': str(Path(tmp)/'browser.sqlite3'),
             'PUBLIC_DEPLOYMENT':'0','STAGING_MODE':'0','REVIEW_MODE':'0','RENDER':'false',
             'ADMIN_KEY':'local-browser-only-password',
             'SESSION_SECRET':'local-browser-only-session-secret-1234',
         }, clear=True):
             import app as studio
+
+            # app can already be imported by a different browser case.
+            database=os.environ['BOOKING_DB']
+            self.enterContext(patch.object(studio.settings,'DB',database))
+            studio.init_schema(database)
+            studio.init_workspace(database)
+            studio.install_teacher_notice_triggers(database)
+            server=make_server('127.0.0.1',0,studio.app,threaded=True)
+            thread=threading.Thread(target=server.serve_forever,daemon=True)
+            thread.start()
+            origin=f'http://127.0.0.1:{server.server_port}'
+
+            try:
+                yield studio,origin
+            finally:
+                server.shutdown()
+                thread.join(timeout=5)
+                server.server_close()
+
+    def test_public_journal_with_apple_music_and_card(self):
+        import time
+        song=dict(track='apple:12345678',title='Fly Me to the Moon',artist='Frank Sinatra',art='')
+        with self.studio_server() as (studio,origin), patch('studio_journal_music._catalog',return_value=[song]), sync_playwright() as pw:
+            with studio.db() as c:
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                          ('journalist','Student','author@example.org','','unused',time.time(),1,studio.POLICY_VERSION))
+            client=studio.app.test_client()
+            with client.session_transaction() as session:
+                session.update(student_id='journalist',student_version=0,review_scope=False)
+            cookie=client.get_cookie(studio.app.config['SESSION_COOKIE_NAME'])
+            with pw.chromium.launch(headless=True,args=['--no-sandbox']) as browser:
+                def open_page(author=False):
+                    page=browser.new_page(viewport={'width':390,'height':850},service_workers='block')
+                    if author:
+                        page.context.add_cookies([{'name':cookie.key,'value':cookie.value,'url':origin}])
+                    page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
+                    page.goto(origin,wait_until='domcontentloaded')
+                    page.wait_for_function("typeof view==='function' && student?.id==='journalist'" if author else "typeof view==='function'")
+                    return page
+
+                page=open_page(author=True)
+                page.evaluate("view('studentJournalPage')")
+                button=lambda label:page.get_by_role('button',name=label,exact=True)
+                page.get_by_role('textbox',name='영어 일기').fill('A walk in the garden. '*25)
+                button('꾸미기').click()
+                button('Botanical').click()
+                button('음악 추가').click()
+                sheet=page.locator('.music-sheet')
+                # Integrated path: discover a song through the new genre filter,
+                # then publish the selected card and opt-in song from the same editor.
+                with page.expect_response(lambda r:'/api/diary/music?' in r.url and 'q=Jazz' in r.url and r.ok):
+                    sheet.get_by_role('button',name='Jazz',exact=True).click()
+                expect(sheet.get_by_role('button',name='Jazz',exact=True)).to_have_attribute('aria-pressed','true')
+                sheet.get_by_role('button',name=song['title']+' 선택',exact=True).click()
+                for width in (320,460,1366):
+                    page.set_viewport_size({'width':width,'height':850})
+                    self.assertTrue(sheet.locator('.music-heading button').evaluate_all("""buttons=>
+                        buttons.length===2&&buttons.every(b=>{
+                            const r=document.createRange();r.selectNodeContents(b);
+                            return b.scrollWidth<=b.clientWidth+1 && r.getClientRects().length===1;
+                        })"""),width)
+                sheet.locator('.music-confirm').click()
+                button('공개 범위 · 게시').click()
+                button('전체 공개').click()
+                panel=page.locator('.diary-publish-panel')
+                card=panel.locator('canvas')
+                expect(card).to_be_visible()
+                self.assertGreater(panel.bounding_box()['width'],750)
+                panel.get_by_role('button',name='다음 카드').click()
+                expect(panel.locator('.journal-card-pager span')).to_contain_text('2 /')
+                page.set_viewport_size({'width':320,'height':850})
+                self.assertTrue(panel.evaluate("p=>p.scrollWidth<=p.clientWidth && p.getBoundingClientRect().right<=innerWidth"))
+                consent=panel.get_by_role('checkbox')
+                expect(consent).not_to_be_checked()
+                button('음악 없이 게시').click()
+                expect(page.locator('.journal-published')).to_contain_text('전체 공개로 게시했어요.')
+                public=studio.app.test_client().get('/api/diary/community').json['items'][0]
+                self.assertNotIn('music',public)
+                self.assertEqual(public['card_design']['layout'],'botanical')
+                page.locator('.journal-row').click()
+                button('공개 범위 · 게시').click()
+                expect(button('전체 공개')).to_have_attribute('aria-pressed','true')
+                expect(consent).not_to_be_checked()
+                consent.check()
+                page.locator('#sevenBeatitudes input[type=date]').evaluate("e=>e.value='2020-01-01'")
+                button('음악과 함께 게시').click()
+                expect(page.locator('.journal-published')).to_contain_text('음악과 함께 게시했어요.')
+                button('게시판에서 보기').click()
+                expect(page.locator('#sevenBeatitudesFeed .feed-music')).to_contain_text(song['title'])
+
+                guest=open_page()
+                guest.evaluate("view('sevenBeatitudes')")
+                post=guest.locator('.diary-feed-post')
+                expect(post.locator('canvas')).to_be_visible()
+                guest.set_viewport_size({'width':1366,'height':900})
+                self.assertLessEqual(post.bounding_box()['width'],760)
+                bounds=post.locator('canvas').bounding_box()
+                self.assertAlmostEqual(bounds['x']+bounds['width']/2,683,delta=12)
+                expect(post.locator('iframe')).to_have_count(0)
+                play=post.locator('.feed-music')
+                expect(play).to_contain_text(song['title'])
+                play.click()
+                expect(post.locator('iframe')).to_have_attribute('src','https://embed.music.apple.com/us/song/12345678')
+                play.click()
+                expect(post.locator('iframe')).to_have_count(0)
+
+    def test_teacher_future_lesson_note_save_and_exit(self):
+        # Real server and 390px viewport: the editor's focus must not move the
+        # save button away during the initial click, and repeat saves update it.
+        import time
+        from datetime import timedelta
+        with self.studio_server() as (studio,origin):
             with studio.db() as c:
                 c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
                           ('note-fixture','Fixture Student','fixture@example.org','','unused',time.time(),1,studio.POLICY_VERSION))
@@ -1942,67 +2135,59 @@ class BrowserDiary(unittest.TestCase):
             with client.session_transaction() as session:
                 session['teacher']=True
             cookie=client.get_cookie(studio.app.config['SESSION_COOKIE_NAME'])
-            server=make_server('127.0.0.1',0,studio.app,threaded=True)
-            thread=threading.Thread(target=server.serve_forever,daemon=True)
-            thread.start()
-            origin=f'http://127.0.0.1:{server.server_port}'
             day=(studio.now().date()+timedelta(days=30)).isoformat()
             later=(studio.now().date()+timedelta(days=33)).isoformat()
-            try:
-                with patch('studio_account_mail.deliver_email', return_value=True) as delivery, patch('studio_settings.MAIL_FROM', 'studio@example.org'), sync_playwright() as p:
-                    browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
-                    try:
-                        page=browser.new_page(viewport={'width':390,'height':850})
-                        page.context.add_cookies([{'name':cookie.key,'value':cookie.value,'url':origin}])
-                        page.route('**/*',lambda route:route.continue_() if route.request.url.startswith(origin+'/') else route.abort())
-                        page.goto(origin+'/',wait_until='domcontentloaded')
-                        page.wait_for_function("window.teacherReader && typeof openAllStudentNotes==='function' && admin")
-                        # Grouped overview keeps future/past historical notes and booking status
-                        # behavior while excluding other students and expired pending bookings.
-                        grouping=page.evaluate("""([future,past])=>{
-                            const data={students:[{id:'note-fixture',name:'Fixture Student'}],items:[
-                                {kind:'note',owner:'note-fixture',booking:'hf',historical:true,lesson_date:future},
-                                {kind:'note',owner:'note-fixture',booking:'hp',historical:true,lesson_date:past},
-                                {kind:'note',owner:'other',booking:'private',historical:true,lesson_date:future}
-                            ]};
-                            const booking=(id,date,status,owner='note-fixture')=>({id,date,start:'09:00',end:'10:00',status,student_id:owner});
-                            const rows=lessonOverviewRows(data,[
-                                booking('paid-future',future,'paid'),booking('past-demo',past,'demo'),
-                                booking('expired-pending',past,'pending'),booking('future-cancelled',future,'cancelled'),
-                                booking('other-future',future,'paid','other')
-                            ],'note-fixture');
-                            return Object.fromEntries(Object.entries(rows).map(([key,value])=>[key,value.map(r=>r.id)]));
-                        }""",[day,(studio.now().date()-timedelta(days=30)).isoformat()])
-                        self.assertEqual(grouping,{'upcoming':['hf','paid-future'],'completed':['future-cancelled','past-demo','hp']})
-                        page.evaluate("openAllStudentNotes('note-fixture',true)")
-                        f=page.locator('#inlineNoteForm')
-                        expect(f).to_be_visible()
-                        f.locator('[name=lesson_date]').fill(day)
-                        f.locator('[name=title]').fill('Future note')
-                        f.locator('.rich-editor').fill('Original lesson.')
-                        f.get_by_role('button',name='Save',exact=True).click()
-                        expect(f.locator('#inlineNoteStatus')).to_have_text('Saved')
-                        expect(f).to_be_visible()
-                        expect(page.locator('#adminAllNotesList')).to_contain_text('Future note')
-                        f.locator('[name=lesson_date]').fill(later)
-                        f.locator('.rich-editor').fill('Edited lesson.')
-                        f.get_by_role('button',name='Save',exact=True).click()
-                        expect(page.locator('#adminAllNotesList')).to_contain_text(later)
-                        f.locator('[data-note-email]').click()
-                        expect(f.locator('[data-email-status]')).to_contain_text('Email accepted')
-                        self.assertEqual(delivery.call_count,1)
-                        f.get_by_role('button',name='Save and exit',exact=True).click()
-                        expect(f).to_be_hidden()
-                        expect(page.locator('#adminNotePreview')).to_contain_text('Edited lesson.')
-                        with studio.db() as c:
-                            rows=studio.studio_read(c,'note','note-fixture')
-                            self.assertEqual(len(rows),1)
-                            self.assertEqual((rows[0]['text'],rows[0]['lesson_date']),('Edited lesson.',later))
-                    finally:
-                        browser.close()
-            finally:
-                server.shutdown()
-                thread.join(timeout=5)
+            with patch('studio_account_mail.deliver_email', return_value=True) as delivery, patch('studio_settings.MAIL_FROM', 'studio@example.org'), sync_playwright() as p:
+                browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+                try:
+                    page=browser.new_page(viewport={'width':390,'height':850})
+                    page.context.add_cookies([{'name':cookie.key,'value':cookie.value,'url':origin}])
+                    page.route('**/*',lambda route:route.continue_() if route.request.url.startswith(origin+'/') else route.abort())
+                    page.goto(origin+'/',wait_until='domcontentloaded')
+                    page.wait_for_function("window.teacherReader && typeof openAllStudentNotes==='function' && admin")
+                    # Grouped overview keeps future/past historical notes and booking status
+                    # behavior while excluding other students and expired pending bookings.
+                    grouping=page.evaluate("""([future,past])=>{
+                        const data={students:[{id:'note-fixture',name:'Fixture Student'}],items:[
+                            {kind:'note',owner:'note-fixture',booking:'hf',historical:true,lesson_date:future},
+                            {kind:'note',owner:'note-fixture',booking:'hp',historical:true,lesson_date:past},
+                            {kind:'note',owner:'other',booking:'private',historical:true,lesson_date:future}
+                        ]};
+                        const booking=(id,date,status,owner='note-fixture')=>({id,date,start:'09:00',end:'10:00',status,student_id:owner});
+                        const rows=lessonOverviewRows(data,[
+                            booking('paid-future',future,'paid'),booking('past-demo',past,'demo'),
+                            booking('expired-pending',past,'pending'),booking('future-cancelled',future,'cancelled'),
+                            booking('other-future',future,'paid','other')
+                        ],'note-fixture');
+                        return Object.fromEntries(Object.entries(rows).map(([key,value])=>[key,value.map(r=>r.id)]));
+                    }""",[day,(studio.now().date()-timedelta(days=30)).isoformat()])
+                    self.assertEqual(grouping,{'upcoming':['hf','paid-future'],'completed':['future-cancelled','past-demo','hp']})
+                    page.evaluate("openAllStudentNotes('note-fixture',true)")
+                    f=page.locator('#inlineNoteForm')
+                    expect(f).to_be_visible()
+                    f.locator('[name=lesson_date]').fill(day)
+                    f.locator('[name=title]').fill('Future note')
+                    f.locator('.rich-editor').fill('Original lesson.')
+                    f.get_by_role('button',name='Save',exact=True).click()
+                    expect(f.locator('#inlineNoteStatus')).to_have_text('Saved')
+                    expect(f).to_be_visible()
+                    expect(page.locator('#adminAllNotesList')).to_contain_text('Future note')
+                    f.locator('[name=lesson_date]').fill(later)
+                    f.locator('.rich-editor').fill('Edited lesson.')
+                    f.get_by_role('button',name='Save',exact=True).click()
+                    expect(page.locator('#adminAllNotesList')).to_contain_text(later)
+                    f.locator('[data-note-email]').click()
+                    expect(f.locator('[data-email-status]')).to_contain_text('Email accepted')
+                    self.assertEqual(delivery.call_count,1)
+                    f.get_by_role('button',name='Save and exit',exact=True).click()
+                    expect(f).to_be_hidden()
+                    expect(page.locator('#adminNotePreview')).to_contain_text('Edited lesson.')
+                    with studio.db() as c:
+                        rows=studio.studio_read(c,'note','note-fixture')
+                        self.assertEqual(len(rows),1)
+                        self.assertEqual((rows[0]['text'],rows[0]['lesson_date']),('Edited lesson.',later))
+                finally:
+                    browser.close()
 
     def test_shared_note_fields_preserve_legacy_drafts_and_scope_materials(self):
         with sync_playwright() as p:

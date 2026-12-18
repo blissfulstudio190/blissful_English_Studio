@@ -266,7 +266,6 @@ body[data-studio-session-role="teacher"]>header>nav.header-nav #teacherLogout .h
 #profile>.profile-grid.card>.profile-top-menu>.profile-menu{width:100%;min-width:0}
 #profile .profile-menu .profile-menu-button span{word-break:keep-all;overflow-wrap:normal}
 #profile:not([data-active-pane=voice]) .profile-details #profileSpeechSettings:not([hidden]){display:none!important}
-@media(max-width:600px){#profile>.profile-grid.card>.profile-top-menu{grid-template-columns:66px minmax(0,1fr)}}
 
 #profile .profile-grid.card{display:grid!important;grid-template-columns:minmax(0,1fr)!important;grid-template-rows:auto!important;gap:12px!important;align-items:start!important}
 #profile .profile-grid.card>*{grid-column:1/-1!important;grid-row:auto!important;min-width:0}
@@ -292,7 +291,7 @@ body[data-studio-session-role="teacher"]>header>nav.header-nav #teacherLogout .h
 #profile:not([data-active-pane=notifications]) #notificationCard{display:none!important}
 
 @media(max-width:600px){
- #profile .profile-top-menu{grid-template-columns:66px minmax(0,1fr);gap:8px}
+ #profile>.profile-grid.card>.profile-top-menu{grid-template-columns:max-content minmax(0,1fr);gap:8px}
  #profile .profile-photo-compact .profile-avatar{width:56px!important;height:56px!important}
  #profile .profile-menu{grid-template-columns:repeat(3,minmax(0,1fr));gap:3px}
  #profile .profile-menu .profile-menu-button{font-size:11px!important;height:49px!important;min-height:49px!important;max-height:49px!important;gap:3px}
@@ -768,10 +767,11 @@ button.compact-action,.bank-depositor-edit button{min-height:32px!important;heig
 #about #aboutInformation .about-price-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px;margin:8px 0 0}
 #about #aboutInformation .about-price-actions>button{box-sizing:border-box;flex:0 1 auto;width:auto;max-width:100%;min-width:112px;min-height:40px;margin:0!important;padding:8px 14px;font-size:14px;line-height:1.4;border-radius:8px;white-space:normal}
 #about #aboutInformation .about-price-actions>button:is([hidden],.hidden){display:none!important}
-@media(max-width:560px){#about #aboutInformation .about-price-actions>button{flex:1 1 0;min-width:0}#about #aboutInformation .about-trial-offer{padding:10px 12px}}
+@media(max-width:560px){#about #aboutInformation .about-trial-offer{padding:10px 12px}}
 </style>
 
 <style id="launch-guest-spacing">
+ #account #guestIntro .trial-account-actions #heroRegister{flex-direction:row}
 #account #guestIntro .trial-account-actions #heroRegister,#account #guestIntro .trial-account-actions #heroSignIn{display:flex!important;align-items:center;justify-content:center;min-height:40px!important;line-height:1.35;padding:8px!important;text-align:center}
 #about .teacher-intro>.hero{margin:0 0 10px!important;padding:0!important}
 #about .teacher-intro .teacher-layout{display:grid!important;grid-template-columns:minmax(0, min(40%,320px)) minmax(0,1fr)!important;grid-template-rows:auto!important;align-items:start!important;gap:clamp(12px,2vw,24px)!important;min-width:0}

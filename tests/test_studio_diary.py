@@ -138,6 +138,71 @@ class DiaryTests(unittest.TestCase):
         self.assertNotIn('music', feed()[0])
         self.assertEqual(self.get().json['items'][0]['design']['start'], 12)
 
+    def test_only_reviewed_card_and_song_reach_the_public_board(self):
+        card = dict(layout='botanical', font='serif', ratio='post', photo='fill',
+                    align='left', zoom=120, x=0, y=100)
+        song = dict(track='apple:12345678')
+        design = dict(card, mood='rainy', **song)
+        entry = self.post(action='save', original='My garden.', design=design).json['item']
+
+        def publish(appearance, scope='public', music=None):
+            return self.post(action='publish', visibility=scope, share_consent=True,
+                             updated=entry['updated'], card_design=appearance, music=music)
+
+        def feed():
+            return self.client.get('/api/diary/community').json['items']
+
+        for invalid in (design, dict(card, mood='happy'), dict(card, **song), dict(card, x=False), 'bad'):
+            self.assertEqual(publish(invalid).status_code, 400)
+        self.assertEqual(publish(card, 'teacher_only').status_code, 400)
+        self.assertEqual(publish(dict(card, font='monospace')).status_code, 409)
+        self.assertEqual(feed(), [])
+        self.assertEqual(publish(card, music=song).status_code, 200)
+        shared = feed()[0]
+        self.assertEqual(shared['card_design'], card)
+        self.assertEqual(shared['music'], song)
+        for private in ('published_card', 'mood', 'design', 'feedback'):
+            self.assertNotIn(private, shared)
+
+        # An autosave in another tab is not consent to change the public card.
+        self.post(action='design', design=dict(design, layout='letter'))
+        self.assertEqual(publish(card, music=song).status_code, 409)
+        self.assertEqual(feed()[0], shared)
+        self.post(action='design', design=dict(design, track='morning'))
+        self.assertNotIn('music', feed()[0])
+        self.assertEqual(feed()[0]['card_design'], card)
+        self.publish(visibility='teacher_only')
+        self.assertEqual(feed(), [])
+        self.publish()  # Legacy clients do not opt into a public card.
+        self.assertNotIn('card_design', feed()[0])
+        self.assertNotIn('music', feed()[0])
+        self.assertEqual(self.get().json['items'][0]['design']['mood'], 'rainy')
+
+    def test_adding_music_resurfaces_a_post_but_repeat_confirmation_does_not(self):
+        clip = dict(track='morning', start=2, length=10)
+        card = dict(layout='paper', font='serif', ratio='square', photo='fit')
+        entry = self.post(action='save', original='Older.', design=dict(card, **clip)).json['item']
+        self.post('bob', action='save', original='Newer.')
+        self.publish('bob')
+
+        def publish(music=None):
+            response = self.post(action='publish', visibility='public', share_consent=True,
+                                 updated=entry['updated'], card_design=card, music=music)
+            self.assertEqual(response.status_code, 200)
+
+        def first():
+            return self.client.get('/api/diary/community').json['items'][0]
+
+        publish()
+        with self.db() as c:
+            c.execute("UPDATE diary_sharing SET shared_at='2026-12-14' WHERE owner='alice'")
+            c.execute("UPDATE diary_sharing SET shared_at='2026-12-15' WHERE owner='bob'")
+        publish()
+        self.assertEqual(first()['corrected'], 'Newer.')
+        publish(clip)
+        self.assertEqual(first()['corrected'], 'Older.')
+        self.assertEqual(first()['music'], clip)
+
     def test_private_card_preserves_legacy_versions_feedback_and_sharing(self):
         day = '2026-12-15'
         design = dict(layout='letter', font='serif', ratio='square', photo='fit', track='grace', start=3, length=10,
