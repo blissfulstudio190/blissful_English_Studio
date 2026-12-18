@@ -102,7 +102,7 @@ class BrowserDiary(unittest.TestCase):
                         dock.className='reader-inline-controls reader-control-dock document-reader-dock';
                         toolbar.before(dock);dock.append(toolbar,root.querySelector('.reader-progress'));
                         root.querySelector('#readerVoice').add(new Option('Ava · Female · US · Multilingual','azure:ava'));
-                        root.querySelector('#readerTransport').innerHTML='<button>Play</button><button>Pause</button><button>Stop</button>';
+                        root.querySelector('#readerTransport').innerHTML='<button>Play/Pause</button><button>Stop</button>';
                         dock.insertAdjacentHTML('afterend','<div class="reader-control-dock study-mini-dock reader-dock-active"><div class="mini-settings"><label>속도<input type="range"></label><label>음성<select><option>Ava · Female · US · Multilingual</option></select></label></div></div>');
                     }""")
                     result=page.evaluate("""() => {
@@ -212,7 +212,7 @@ class BrowserDiary(unittest.TestCase):
                     page.set_content(styles+"""<main class="wrap"><div class="reader-control-dock shadow-control-dock">
                     <div class="reader-dock-row"><div class="learning-actions">
                     <button class="secondary speech-control-icon" data-speech-action="play">▶</button>
-                    <button class="secondary speech-control-icon" data-speech-action="pause" disabled>Ⅱ</button>
+                    <button class="secondary speech-control-icon" data-speech-action="stop" disabled>■</button>
                     <button class="secondary practice-record diary-record-icon" aria-label="녹음"></button>
                     </div><label>속도<select><option>1×</option></select></label>
                     <label>음성<select aria-label="영어 음성"><option>Google US English (preferred)</option></select></label>
@@ -222,10 +222,10 @@ class BrowserDiary(unittest.TestCase):
                     <button class="secondary speech-skip">−10s</button><button class="secondary speech-skip">+10s</button></div>
                     </div></main>""")
                     result=page.evaluate("""()=>{
-                        const dock=document.querySelector('.reader-control-dock'),play=dock.querySelector('[data-speech-action=play]'),pause=dock.querySelector('[data-speech-action=pause]'),record=dock.querySelector('.practice-record');
+                        const dock=document.querySelector('.reader-control-dock'),play=dock.querySelector('[data-speech-action=play]'),stop=dock.querySelector('[data-speech-action=stop]'),record=dock.querySelector('.practice-record');
                         const css=e=>getComputedStyle(e);
-                        const colors=[play,pause,record].map(e=>css(e).backgroundColor);
-                        return {different:new Set(colors).size===3,playInk:css(play).color,disabledOpacity:css(pause).opacity,
+                        const colors=[play,stop,record].map(e=>css(e).backgroundColor);
+                        return {different:new Set(colors).size===3,playInk:css(play).color,disabledOpacity:css(stop).opacity,
                           skip:[...dock.querySelectorAll('.speech-skip')].every(e=>css(e).whiteSpace==='nowrap'&&e.scrollWidth<=e.clientWidth+1),
                           fits:dock.scrollWidth<=dock.clientWidth+1};
                     }""")
@@ -369,7 +369,7 @@ class BrowserDiary(unittest.TestCase):
         learning=(ROOT/'frontend/js/learning-tools.js').read_text(encoding='utf-8')
         fragments=[
             learning[:learning.index('let gardenOwner=')],
-            learning[learning.index('function createStudyAudioSettings('):learning.index('function createSelectableSpeech(')],
+            learning[learning.index('const studyPlaybackRateMemory='):learning.index('function createSelectableSpeech(')],
             learning[learning.index('function speechControlIcon('):learning.index('let learningOverviewSequence=')],
             learning[learning.index('function startRecordingClock('):learning.index('function pronunciationBand(')],
             learning[learning.index('function openPractice('):learning.index('let studentMaterialEpoch=')],
@@ -386,7 +386,7 @@ class BrowserDiary(unittest.TestCase):
         function fillStudyVoices(select){select.replaceChildren(new Option('Google US English','device:google'))}
         function speechWordMode(panel){const el=make('input');el.type='checkbox';panel.append(el);return el}
         const calls=[],heard=[];let tracks=0;
-        let annotationFixture=[],pageNoteFixture=[],readerOptions=null;
+        let annotationFixture=[],pageNoteFixture=[],readerOptions=null,seekableOffset=null,readerResumes=0;
         const pdfPages=[{page:1,text:'Alpha Beta Gamma.',source:'embedded'},{page:2,text:'First sentence.\\n1. Second item.',source:'embedded'},{page:3,text:'(5) (a) (b)\\nClosing section.\\nTop paragraph.\\nFirst body.\\nSecond body.',source:'embedded'}];
         const savedDocs=[
           {id:'pdf-fixture',name:'Reading.pdf',filename:'Reading.pdf',created:100,accessed:300,expires:null,size:100,position_page:1,position_offset:pdfPages[1].text.indexOf('Second'),favorite:false},
@@ -442,7 +442,8 @@ class BrowserDiary(unittest.TestCase):
         function createSelectableSpeech(opts){if(opts.prefetchAzure)readerOptions=opts;let state='idle';return {
             start(t){heard.push(t);state='playing';opts.onState(state);opts.onWord?.(0);return Promise.resolve()},
             stop(){state='idle';opts.onState(state);opts.onWord?.(null)},
-            pause(){state='paused';opts.onState(state)},resume(){state='playing';opts.onState(state)},
+            pause(){state='paused';opts.onState(state)},resume(){if(opts.prefetchAzure)readerResumes++;state='playing';opts.onState(state)},
+            seekText(offset){if(opts.prefetchAzure&&offset===seekableOffset){opts.onWord?.(offset);return true}return false},
             skip(){},seek(){},get state(){return state}
         }}
         Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{getUserMedia:async()=>{
@@ -519,6 +520,9 @@ class BrowserDiary(unittest.TestCase):
                     for selector in ('.reader-inline-controls','.reader-toolbar','#readerTransport'):
                         self.assertTrue(page.locator(selector).evaluate('el=>el.scrollWidth<=el.clientWidth+2'),selector)
                     expect(page.locator('#readerTransport [data-speech-action="play"]')).to_be_visible()
+                    expect(page.locator('#readerTransport .reader-play')).to_have_count(1)
+                    expect(page.locator('#readerTransport [data-speech-action=stop]')).to_be_visible()
+                    expect(page.locator('#readerTransport [data-playback-state]')).to_have_count(1)
                     expect(page.get_by_label('10초 뒤로',exact=True)).to_be_visible()
                     expect(page.get_by_label('10초 앞으로',exact=True)).to_be_visible()
                     expect(page.locator('#readerProgress')).to_be_visible()
@@ -584,9 +588,11 @@ class BrowserDiary(unittest.TestCase):
                     # One undo restores the exact pre-jump position without playing.
                     restore=page.locator('#readerPreviousPosition')
                     expect(restore).to_be_disabled()
+                    count=page.evaluate('heard.length')
                     page.locator('#readerPaper span[data-offset="11"]').click()
                     expect(restore).to_be_enabled()
-                    count=page.evaluate('heard.length')
+                    self.assertEqual(page.evaluate('heard.length'),count)
+                    expect(page.locator('#readerPaper .reader-selected')).to_have_text('Read')
                     settings=page.locator('.document-reader-dock .reader-dock-settings')
                     expect(restore).to_be_hidden()
                     settings.locator(':scope > summary').click()
@@ -707,13 +713,9 @@ class BrowserDiary(unittest.TestCase):
                         if document_tools.is_visible() and document_tools.evaluate('el=>el.open')!=opened:
                             document_tools.locator(':scope > summary').click()
                     def stop_reader():
-                        control=page.locator('.document-reader-dock [data-speech-action=stop]')
-                        opened=not control.is_visible()
-                        if opened:
-                            settings.locator(':scope > summary').click()
+                        control=page.locator('#readerTransport [data-speech-action=stop]')
+                        expect(control).to_be_visible()
                         control.click()
-                        if opened:
-                            settings.locator(':scope > summary').click()
                     def pick_page(index):
                         sidebar=page.locator('#readerPageSidebar')
                         opened=not sidebar.is_visible()
@@ -724,8 +726,8 @@ class BrowserDiary(unittest.TestCase):
                         self.assertTrue(page.evaluate("firstPageButton===document.querySelector('#readerPages button')"))
                         if opened:
                             page.locator('.reader-page-toggle').click()
-                    # Clicking a word plays from that offset; a saved original document
-                    # exposes private annotation actions above the reading surface.
+                    # Clicking a word during active playback continues from that offset;
+                    # opening a different original document resets playback.
                     page.locator('#readerPaper span[data-offset="8"]').first.click()
                     self.assertTrue(page.evaluate("heard.at(-1).startsWith('line.')"))
                     page.locator('#readerUpload').set_input_files({'name':'Fixture.docx','mimeType':'application/vnd.openxmlformats-officedocument.wordprocessingml.document','buffer':b'synthetic'})
@@ -733,8 +735,31 @@ class BrowserDiary(unittest.TestCase):
                     expect(original).to_be_visible()
                     expect(page.locator('#readerSelectionHighlight')).to_be_enabled()
                     expect(page.locator('#readerSelectionNote')).to_have_count(0)
+                    count=page.evaluate('heard.length')
                     original.click()
+                    self.assertEqual(page.evaluate('heard.length'),count)
+                    expect(original).to_have_class(re.compile('speech-original-active'))
+                    page.locator('#readerTransport [data-speech-action=play]').click()
                     self.assertEqual(page.evaluate('heard.at(-1)'),'Beta Gamma.')
+                    # Paused selection outside a loaded clip stays silent until Play.
+                    expect(page.locator('#readerTransport .reader-play')).to_have_attribute('data-playback-state','playing')
+                    page.locator('#readerTransport [data-speech-action=pause]').click()
+                    expect(page.locator('#readerTransport .reader-play')).to_have_attribute('data-playback-state','paused')
+                    count=page.evaluate('heard.length')
+                    page.locator('#readerPdfImages .reader-original-word').filter(has_text='Alpha').click()
+                    self.assertEqual(page.evaluate('heard.length'),count)
+                    page.locator('#readerTransport [data-speech-action=play]').click()
+                    self.assertEqual(page.evaluate('heard.at(-1)'),'Alpha Beta Gamma.')
+                    # A paused seek within the loaded clip must not call resume.
+                    page.evaluate('seekableOffset=6')
+                    page.locator('#readerTransport [data-speech-action=pause]').click()
+                    original.click()
+                    self.assertEqual(page.evaluate('readerResumes'),0)
+                    self.assertEqual(page.evaluate('heard.length'),count+1)
+                    expect(page.locator('#readerTransport [data-speech-action=play]')).to_have_attribute('aria-label','이어서 재생')
+                    page.locator('#readerTransport [data-speech-action=play]').click()
+                    self.assertEqual(page.evaluate('readerResumes'),1)
+                    page.evaluate('seekableOffset=null')
                     set_tools(True)
                     page.locator('#readerHighlightColor label[data-color="green"]').click()
                     page.locator('#readerSelectionHighlight').click()
@@ -794,6 +819,9 @@ class BrowserDiary(unittest.TestCase):
                     page.evaluate("""()=>{const words=document.querySelectorAll('#readerPdfImages [data-page="1"] .reader-pdf-word'),r=document.createRange();r.setStart(words[0].firstChild,0);r.setEnd(words[2].firstChild,3);getSelection().removeAllRanges();getSelection().addRange(r)}""")
                     before_count=page.evaluate('heard.length')
                     beta.click()
+                    self.assertEqual(page.evaluate('heard.length'),before_count)
+                    expect(beta).to_have_class(re.compile('speech-original-active'))
+                    page.locator('#readerTransport [data-speech-action=play]').click()
                     self.assertEqual(page.evaluate('heard.length'),before_count+1)
                     self.assertEqual(page.evaluate('heard.at(-1)'),'Beta Gamma.')
                     alpha=page.locator('#readerPdfImages [data-page="1"] .reader-pdf-word').filter(has_text='Alpha')
@@ -820,6 +848,7 @@ class BrowserDiary(unittest.TestCase):
                     expect(band).to_have_attribute('data-color','pink')
                     self.assertGreater(band.bounding_box()['width'],beta.bounding_box()['width']*2)
                     beta.click()
+                    page.locator('#readerTransport [data-speech-action=play]').click()
                     page.evaluate("readerOptions.onState('idle');readerOptions.onComplete()")
                     expect(page.locator('#readerPageText')).to_have_text('2 / 3')
                     expect(page.locator('#readerProgressText')).to_have_text('33%')
@@ -910,7 +939,10 @@ class BrowserDiary(unittest.TestCase):
                     page.locator('#readerZoomFit').click()
                     set_tools(False)
                     expect(beta).to_be_visible()
+                    count=page.evaluate('heard.length')
                     beta.click()
+                    self.assertEqual(page.evaluate('heard.length'),count)
+                    page.locator('#readerTransport [data-speech-action=play]').click()
                     self.assertEqual(page.evaluate('heard.at(-1)'),'Beta Gamma.')
                     for test_width in [320,390,768,1024,1440]:
                         page.set_viewport_size({'width':test_width,'height':820})
@@ -1585,7 +1617,7 @@ class BrowserDiary(unittest.TestCase):
                 page=browser.new_page()
                 page.set_content('<select id="voice"><option value="azure:female2">Azure</option></select><input id="speed" value="1"><input id="volume" value="80"><p id="status"></p>')
                 learning=(ROOT/'frontend/js/learning-tools.js').read_text()
-                code=learning[learning.index('function createSelectableSpeech('):learning.index('function speechControlIcon(')]
+                code=learning[learning.index('const studyPlaybackRateMemory='):learning.index('function speechControlIcon(')]
                 page.add_script_tag(content="""
                   let student={id:'alice'},config={},heard=[],requests=[];
                   function qaIdentity(){return 'student:alice'}
@@ -1607,7 +1639,7 @@ class BrowserDiary(unittest.TestCase):
                 page=browser.new_page()
                 page.set_content('<select id="voice"><option value="azure:ava">Azure</option></select><input id="speed" value="1"><input id="volume" value="80"><p id="status"></p>')
                 learning=(ROOT/'frontend/js/learning-tools.js').read_text()
-                code=learning[learning.index('function createSelectableSpeech('):learning.index('function speechControlIcon(')]
+                code=learning[learning.index('const studyPlaybackRateMemory='):learning.index('function speechControlIcon(')]
                 page.add_script_tag(content=(ROOT/'frontend/js/speech-engine.js').read_text()+"""
                   let student={id:'alice'},config={},requests=[],clips=[],plays=[],owner='student:alice',following='Second page.';
                   function qaIdentity(){return owner}
@@ -1656,7 +1688,7 @@ class BrowserDiary(unittest.TestCase):
                 page=browser.new_page()
                 page.set_content('<select id="voice"><option value="azure:female2">Azure</option></select><input id="speed" value="1"><input id="volume" value="80"><p id="status"></p>')
                 learning=(ROOT/'frontend/js/learning-tools.js').read_text()
-                code=learning[learning.index('function createSelectableSpeech('):learning.index('function speechControlIcon(')]
+                code=learning[learning.index('const studyPlaybackRateMemory='):learning.index('function speechControlIcon(')]
                 page.add_script_tag(content="""
                   let student={id:'alice'},config={},heard=[],requests=[],positions=[];
                   function qaIdentity(){return 'student:alice'}
@@ -1767,7 +1799,7 @@ class BrowserDiary(unittest.TestCase):
                 page.set_content('<div id="toolbar"></div>')
                 learning=(ROOT/'frontend/js/learning-tools.js').read_text()
                 page.add_script_tag(content="""const make=(tag,cls='',txt='')=>{const el=document.createElement(tag);el.className=cls;el.textContent=txt;return el};let sought=null;""")
-                page.add_script_tag(content=learning[learning.index('function createStudyAudioSettings('):learning.index('function createSelectableSpeech(')])
+                page.add_script_tag(content=learning[learning.index('const studyPlaybackRateMemory='):learning.index('function createSelectableSpeech(')])
                 page.evaluate("window.seekControl=diarySeekControl(document.querySelector('#toolbar'));window.skips=[];seekControl.bind({state:'playing',seek(n){sought=n},skip(n){skips.push(n)}})")
                 page.get_by_role('button',name='10초 뒤로').click()
                 page.get_by_role('button',name='10초 앞으로').click()
@@ -2477,11 +2509,11 @@ class BrowserDiary(unittest.TestCase):
                     Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{getUserMedia:async()=>({getTracks:()=>[{stop(){}}]})}});
                     window.MediaRecorder=class{constructor(){this.state='inactive';this.mimeType='audio/webm'}start(){this.state='recording'}stop(){this.state='inactive';this.ondataavailable({data:new Blob(['sample audio'])});this.onstop()}};
                 """)
-                page.add_script_tag(content=learning[learning.index('function createStudyAudioSettings('):learning.index('function createSelectableSpeech(')])
+                page.add_script_tag(content=learning[learning.index('const studyPlaybackRateMemory='):learning.index('function createSelectableSpeech(')])
                 page.add_script_tag(content='let floatingReader=null;'+(ROOT/'frontend/js/study-runtime.js').read_text(encoding='utf-8').split('let floatingReader=null;',1)[1])
                 page.add_script_tag(content="async function confirmPronunciationTransfer(){return true}")
                 page.add_script_tag(content=study_source_from('function visibleSpeechHighlighter('))
-                page.add_script_tag(content=practice)
+                page.add_script_tag(content=learning[learning.index('function speechPlaybackRunning('):learning.index('let learningOverviewSequence=')]+practice)
                 page.evaluate("openPractice('My Journal','Hello world.',[],false,true,document.querySelector('#study'),null,true,'2026-12-15')")
                 feedback=page.get_by_role('button',name='발음 피드백',exact=True)
                 shadow=page.get_by_role('checkbox',name='음성을 들으며 동시에 따라 말하기 (이어폰 권장)')

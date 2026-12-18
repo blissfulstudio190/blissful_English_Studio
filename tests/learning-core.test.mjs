@@ -839,3 +839,194 @@ test('speaking pronunciation only encodes the first 30 seconds and rejects empty
   duration=12;assert.equal(await encode({}),'encoded');assert.deepEqual(rendered[1],[0,192000]);
   duration=.01;await assert.rejects(encode({}),/녹음이 너무 짧습니다/);
 });
+
+test('Reader word navigation only continues an already playing session', () => {
+ const code=readFileSync(new URL('../frontend/js/teacher-reader.js',import.meta.url),'utf8');
+ const run=vm.runInNewContext(code.slice(code.indexOf(' function seekLoadedWord('),code.indexOf(' let skipControls='))+
+ `\nfunction stop(){playingState='idle';calls.push('stop')}
+ function go(){playingState='idle';calls.push('go')}
+ ;({state,index,start,seekable,singleWord=true})=>{
+   playingState=state;pageIndex=0;calls.length=0;player.seekText=()=>seekable;
+   const restart=moveWordPosition(index,start,{singleWord});
+   return {restart,state:playingState,calls:[...calls]};
+ }`,{
+  // Read/write the existing state just as the document Reader does.
+  playingState:'idle',pageIndex:0,abRange:null,activeSpeechPlan:null,base:0,calls:[],
+  player:{resume(){throw Error('selection must not resume audio')}},
+  isStudyPlaybackActive:s=>['playing','paused'].includes(s),
+  follow:{resume(){}},paintFollow(){},rememberReadingPosition(){},clearAB(){},
+  setPosition(){},
+ });
+ for(const state of ['idle','paused','playing']){
+   for(const index of [0,1]){
+     for(const seekable of [false,true]){
+       const result=run({state,index,start:6,seekable});
+       assert.equal(result.restart,state==='playing'&&!(index===0&&seekable),JSON.stringify({state,index,seekable}));
+     }
+   }
+ }
+ assert.equal(run({state:'playing',index:0,start:6,seekable:true,singleWord:false}).restart,false);
+});
+
+test('Azure stop invalidates deferred consent, audio and ended callbacks; pause never auto-advances', async () => {
+ const code=readFileSync(new URL('../frontend/js/learning-tools.js',import.meta.url),'utf8');
+ const requests=[],clips=[],plays=[],consents=[],states=[];
+ let completed=0;
+ class Audio {
+  constructor(){this.duration=10;this.currentTime=0;this.paused=true;clips.push(this)}
+  async play(){this.paused=false;plays.push(this)}
+  pause(){this.paused=true}
+  removeAttribute(){}
+ }
+ const context={
+  document:{dispatchEvent(){}},Event,AbortController,URL,Audio,
+  window:{},student:null,config:{},qaIdentity:()=> 'teacher',
+  createPracticeSpeech:()=>({stop(){},get state(){return 'idle'}}),
+  speechSlices:engine.speechSlices,
+  azureReadingConsent:()=>new Promise(resolve=>consents.push(resolve)),
+  requestTimedAzureAudio:text=>new Promise(resolve=>requests.push({text,resolve})),
+  requestAnimationFrame:()=>1,cancelAnimationFrame(){},
+ };
+ const create=vm.runInNewContext(code.slice(code.indexOf('const studyPlaybackRateMemory='),code.indexOf('function speechControlIcon('))+';createSelectableSpeech',context);
+ const input=value=>({value,addEventListener(){}});
+ const player=create({onState:s=>states.push(s),onWord(){},onComplete(){completed++}},input('azure:ava'),input('1'),input('80'),{textContent:''});
+ const flush=async()=>{for(let i=0;i<10;i++)await Promise.resolve()};
+ const data={blob:new Blob(['synthetic']),words:[{offset:0,time:0},{offset:6,time:3}]};
+ // A consent resolution after Stop must never even request audio.
+ let start=player.start('First stale consent');
+ player.stop();consents.shift()(true);await start;
+ assert.equal(requests.length,0);
+ // A delayed response after Stop must never construct or start a clip.
+ start=player.start('Second stale audio');consents.shift()(true);await start;
+ assert.equal(requests.length,1);
+ player.stop();requests.shift().resolve(data);await flush();
+ assert.equal(clips.length,0);
+ assert.equal(player.state,'idle');
+ // One real start, then Pause: even a queued media end cannot auto-advance.
+ start=player.start('Active page');consents.shift()(true);await start;
+ requests.shift().resolve(data);await flush();
+ assert.equal(plays.length,1);
+ const ended=clips[0].onended;
+ player.pause();ended();
+ assert.equal(player.state,'paused');
+ assert.equal(completed,0);
+ assert.equal(plays.length,1);
+ // Explicit resume may complete the finished page normally.
+ player.resume();
+ assert.equal(completed,1);
+ assert.equal(player.state,'idle');
+ start=player.start('New page');consents.shift()(true);await start;
+ requests.shift().resolve(data);await flush();
+ assert.equal(plays.length,2);
+ const lateEnd=clips[1].onended;
+ player.stop();lateEnd();
+ assert.equal(completed,1);
+ assert.equal(player.state,'idle');
+ assert.equal(plays.length,2);
+});
+
+// Exercise the actual shared Reader controller without a browser, network, or
+// paid voice provider. All five learning surfaces use this same controller.
+function playbackFixture(options={},fixture={}){
+ const code=readFileSync(new URL('../frontend/js/learning-tools.js',import.meta.url),'utf8');
+ const requests=[],clips=[],states=[],positions=[],plays=[],devices=[];
+ class Audio{
+  constructor(){this.duration=60;this.currentTime=0;this.paused=true;clips.push(this)}
+  async play(){this.paused=false;plays.push(this)}
+  pause(){this.paused=true}
+  removeAttribute(){}
+ }
+ const create=vm.runInNewContext(code.slice(code.indexOf('const studyPlaybackRateMemory='),code.indexOf('function speechControlIcon('))+';createSelectableSpeech',{
+  document:new EventTarget(),Event,AbortController,URL,Audio,
+  localStorage:{getItem:k=>fixture.storage?.get(k)??null,setItem:(k,v)=>fixture.storage?.set(k,v)},
+  student:null,config:{},qaIdentity:fixture.identity||(()=> 'teacher'),window:{speechSynthesis:{}},
+  createPracticeSpeech:opts=>({start(t){devices.push(t);opts.onState('playing');opts.onWord(0)},stop(){},pause(){opts.onState('paused')},resume(){opts.onState('playing')}}),
+  azureReadingConsent:async()=>true,speechSlices:engine.speechSlices,
+  requestTimedAzureAudio:(text,voice,signal)=>new Promise((resolve,reject)=>requests.push({text,voice,signal,resolve,reject})),
+  requestAnimationFrame:()=>1,cancelAnimationFrame(){},
+ });
+ const input=value=>Object.assign(new EventTarget(),{value});
+ const voice=input('azure:ava'),speed=input('1'),volume=input('80'),status={textContent:''};
+ const player=create({...options,onState:s=>states.push(s),onWord:pos=>positions.push(pos)},voice,speed,volume,status);
+ const flush=async()=>{for(let i=0;i<20;i++)await Promise.resolve()};
+ const resolve=(request,words=[{offset:0,time:0},{offset:6,time:3}])=>request.resolve({blob:new Blob(['synthetic']),words});
+ const change=(control,value)=>{control.value=value;control.dispatchEvent(new Event('change'))};
+ return {player,voice,speed,status,requests,clips,states,positions,plays,devices,flush,resolve,change,create,input};
+}
+
+test('shared Reader preserves the source word on voice and speed changes and explicitly resumes after a network error',async()=>{
+ const f=playbackFixture(),{player,requests,clips,states,positions,devices,voice,speed,flush,resolve,change}=f;
+ change(voice,'azure:ava');assert.equal(requests.length,0);
+ const start=player.start('Alpha Beta Gamma.');
+ assert.equal(player.state,'loading');await start;assert.equal(requests.length,1);
+ resolve(requests[0]);await flush();assert.equal(player.state,'playing');
+ clips[0].currentTime=3;clips[0].ontimeupdate();assert.equal(player.position,6);
+ change(speed,'1.5');assert.equal(clips[0].playbackRate,1.5);assert.equal(clips[0].currentTime,3);assert.equal(requests.length,1);
+ change(voice,'azure:jenny');assert.equal(player.state,'loading');await flush();
+ assert.deepEqual([requests[1].text,requests[1].voice],['Beta Gamma.','jenny']);assert.equal(player.position,6);
+ resolve(requests[1],[{offset:0,time:0},{offset:5,time:3}]);await flush();
+ assert.equal(player.state,'playing');assert.equal(positions.at(-1),6);
+ clips[1].currentTime=3;clips[1].ontimeupdate();assert.equal(player.position,11);
+ clips[1].onerror();assert.equal(player.state,'paused');assert.equal(player.position,11);
+ assert.match(f.status.textContent,/읽던 위치/);assert.equal(requests.length,2);assert.deepEqual(devices,[]);
+ player.resume();await flush();assert.equal(requests[2].text,'Gamma.');
+ resolve(requests[2],[{offset:0,time:0}]);await flush();assert.equal(player.state,'playing');assert.equal(player.position,11);
+ player.pause();change(voice,'azure:andrew');await flush();
+ assert.equal(player.state,'paused');assert.equal(requests.length,3);assert.equal(player.position,11);
+ player.resume();await flush();assert.equal(requests[3].text,'Gamma.');assert.equal(requests[3].voice,'andrew');
+ player.stop();assert.equal(requests[3].signal.aborted,true);resolve(requests[3]);await flush();assert.equal(player.state,'idle');
+ assert.ok(states.includes('loading'));assert.ok(states.includes('paused'));assert.ok(states.includes('playing'));
+});
+
+test('pause and stop abort foreground Azure requests and unused prefetched chunks without late audio',async()=>{
+ const f=playbackFixture({prefetchAzure:true,nextPageText:()=> 'Next page.'}),{player,requests,clips,plays,flush,resolve}=f;
+ await player.start('Alpha Beta Gamma.');assert.equal(player.state,'loading');
+ player.pause();assert.equal(player.state,'paused');assert.equal(requests[0].signal.aborted,true);
+ resolve(requests[0]);await flush();assert.equal(plays.length,0);
+ player.resume();await flush();assert.equal(requests[1].text,'Alpha Beta Gamma.');
+ resolve(requests[1]);await flush();assert.equal(plays.length,1);
+ clips[0].ontimeupdate();assert.equal(requests[2].text,'Next page.');
+ player.cancelPagePrefetch();assert.equal(requests[2].signal.aborted,true);
+ player.stop();resolve(requests[2]);await flush();assert.equal(plays.length,1);
+ const long='Alpha Beta Gamma. '.repeat(100);
+ await player.start(long);resolve(requests[3]);await flush();
+ clips[1].currentTime=50;clips[1].ontimeupdate();
+ assert.ok(requests.length>=5);const speculative=requests.slice(4);
+ player.pause();assert.ok(speculative.every(r=>r.signal.aborted));speculative.forEach(r=>resolve(r));await flush();
+ assert.equal(player.state,'paused');assert.equal(plays.length,2);
+ player.resume();await flush();assert.equal(plays.length,3);player.stop();
+});
+
+test('Reader speed stays at 1.2 across mounted surfaces, reloads and account switches',async()=>{
+ const storage=new Map();let account='student:alice';
+ const fixture={storage,identity:()=>account},f=playbackFixture({},fixture);
+ const otherSpeed=f.input('1'),other=f.create({onState(){},onWord(){}},f.input('azure:ava'),otherSpeed,f.input('80'),{textContent:''});
+ f.change(f.speed,'1.2');
+ assert.equal(otherSpeed.value,'1.2');assert.equal(storage.get('blissful-reading-rate-v1:student:alice'),'1.2');
+ await other.start('Second page.');f.resolve(f.requests.shift());await f.flush();
+ assert.equal(f.clips.at(-1).playbackRate,1.2);
+ other.pause();other.resume();await f.flush();assert.equal(f.clips.at(-1).playbackRate,1.2);
+ other.stop();assert.equal(otherSpeed.value,'1.2');other.dispose();
+ const reloaded=playbackFixture({},fixture);assert.equal(reloaded.speed.value,'1.2');
+ account='student:bob';const bob=playbackFixture({},fixture);assert.equal(bob.speed.value,'1');
+ bob.change(bob.speed,'1.5');assert.equal(storage.get('blissful-reading-rate-v1:student:alice'),'1.2');assert.equal(storage.get('blissful-reading-rate-v1:student:bob'),'1.5');
+ account='student:alice';assert.equal(playbackFixture({},fixture).speed.value,'1.2');
+});
+test('an Azure network failure during initial loading preserves the selected voice and never automatically retries',async()=>{
+ const f=playbackFixture(),{player,requests,voice,flush,resolve}=f;
+ await player.start('Alpha Beta.');requests[0].reject(Error('Offline'));await flush();
+ assert.equal(player.state,'paused');assert.equal(player.position,0);assert.equal(requests.length,1);assert.equal(voice.value,'azure:ava');
+ player.resume();await flush();assert.equal(requests.length,2);assert.equal(requests[1].voice,'ava');assert.equal(requests[1].text,'Alpha Beta.');
+ resolve(requests[1]);await flush();assert.equal(player.state,'playing');player.stop();
+});
+
+test('TTS transport forwards an explicit cancellation signal while retaining a timeout',async()=>{
+ const code=readFileSync(new URL('../frontend/js/learning-tools.js',import.meta.url),'utf8');
+ let signal,body;
+ const request=vm.runInNewContext(code.slice(code.indexOf('async function requestAzureSpeech('),code.indexOf('async function requestAzureAudio('))+';requestAzureSpeech',{
+  AbortController,AbortSignal,fetch:async(url,options)=>{signal=options.signal;body=JSON.parse(options.body);return {ok:true}}
+ });
+ const controller=new AbortController();await request('Hello','ava',{wordTiming:true,signal:controller.signal});
+ assert.equal(body.word_timing,true);assert.equal(signal.aborted,false);
+ controller.abort();assert.equal(signal.aborted,true);
+});
