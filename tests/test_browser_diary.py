@@ -465,6 +465,8 @@ class BrowserDiary(unittest.TestCase):
                     actions=page.locator('#learningQuickActions>button').all()
                     self.assertEqual(len(actions),2)
                     controls=page.locator('.learning-action-row button:visible').all()
+                    self.assertEqual([b.evaluate('e=>getComputedStyle(e).fontWeight') for b in controls],['500']*len(controls))
+                    self.assertEqual([b.get_attribute('data-action-icon') for b in controls],['book','edit','repeat','search'])
                     boxes=[b.bounding_box() for b in controls]
                     self.assertTrue(all(b['height']>=44 for b in boxes),(width,boxes))
                     self.assertLessEqual(max(b['height'] for b in boxes)-min(b['height'] for b in boxes),2)
