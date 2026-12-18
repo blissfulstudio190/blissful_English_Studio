@@ -116,13 +116,27 @@ const StudioSpeakingExam = (() => {
   ];
  }
  function build(exam,answers,level,random){if(exam==='toss')return toss();const plan=opicPlan(answers,level,random);return [...opicFirst(plan),...opicSecond(plan)];}
+ // Keep each original photograph and its observed facts together. No extra
+ // image-analysis request or assumptions about the people are needed.
+ const pictures=Object.freeze({
+  office:Object.freeze({
+   src:'/static/toss-picture-03.webp',
+   context:'An office meeting room with four adults. A man stands by a whiteboard, holding a marker and gesturing with one hand. Three colleagues sit around a wooden table: a woman on the left writes in a notebook, a man in the middle looks at an open laptop, and a woman on the right holds papers. A white mug, notebooks, a water bottle, a plant and stationery are on the table. A clock and window are in the background.',
+   example:'This picture shows an office meeting. A man is standing next to a whiteboard and gesturing. Three people are sitting around a table. A woman is taking notes, a man is looking at a laptop, and another woman is holding papers. There are several office supplies on the table.'
+  }),
+  cafe:Object.freeze({
+   src:'/static/toss-picture-04.webp',
+   context:'A café with five adults. Behind the counter, a barista hands a cup and saucer to a standing customer with a backpack. In the foreground, a woman reads a book at the left table and a man uses a laptop at the right table. Near the window on the left, another man sits holding a cup. Cups, wooden tables, chairs, a pastry display and plants are visible.',
+   example:'This picture was taken in a café. A barista is handing a cup to a customer at the counter. In the foreground, a woman is reading a book, and a man is using a laptop. Another customer is sitting by the window. There are pastries on display.'
+  })
+ });
+ const pictureDetails=question=>pictures[question.picture]||null;
  function taskContext(question){
-  if(question.picture==='office')return 'The picture shows three people in an office meeting: one woman points at a whiteboard with a chart. Two colleagues sit at a table with an open laptop and notebooks.';
-  if(question.picture==='cafe')return 'The picture shows a café counter: a staff member hands a takeaway coffee to a customer with a backpack; another customer waits behind him. There are pastries, plants and tables.';
+  if(pictureDetails(question))return pictureDetails(question).context;
   if(question.information)return information.map(row=>row.join(' | ')).join('\n');
   return '';
  }
  function clock(seconds){const s=Math.max(0,Math.ceil(seconds));return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');}
  const voiceProfiles=Object.freeze({opic:Object.freeze({voice:'jenny',tone:'opic-interview'}),toss:Object.freeze({voice:'male',tone:'toss-instructions'})});
- return Object.freeze({build,clock,information,survey,assessment,goals,goalOption,surveyTopics,opicPlan,opicFirst,opicSecond,taskContext,voiceProfiles});
+ return Object.freeze({build,clock,information,survey,assessment,goals,goalOption,surveyTopics,opicPlan,opicFirst,opicSecond,pictureDetails,taskContext,voiceProfiles});
 })();

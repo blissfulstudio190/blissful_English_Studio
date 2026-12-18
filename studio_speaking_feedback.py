@@ -136,6 +136,7 @@ def suggestion_payload(fields, model):
         'Use the task_guidance for task completion and the target_guidance for language and discourse development; task requirements and available evidence take precedence over complexity. '
         'Do not invent personal experiences, opinions or factual details about the student; if necessary use [add your own detail]. '
         'For picture or schedule prompts, use only details supplied in context. '
+        'For Describe a picture, the suggested_answer may add confirmed visible details from the supplied scene description, including details the student missed. Address factual mismatches in feedback rather than reinforcing them; never infer identities, emotions or unseen actions. '
         'Keep the answer realistic within answer_seconds of speaking, allowing a reasonable speaking pace. '
         'For Read aloud, return the original question passage as the answer and compare transcript omissions or substitutions; do not rewrite the passage. '
         'The transcript is not audio: do not infer pronunciation, accent, actual fluency, intonation, or a score. '

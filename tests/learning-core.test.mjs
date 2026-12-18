@@ -472,6 +472,26 @@ test('TOEIC Speaking original mock has all 11 tasks and the standard task timers
   assert.equal(questions.filter(q => q.information).length, 3);
   assert.ok(questions.every(q => q.prompt && q.hint));
 });
+test('TOSS picture questions use the matching original visual, observed context and 30-second example', () => {
+  const questions=speakingExam.build('toss');
+  const office=speakingExam.pictureDetails(questions[2]),cafe=speakingExam.pictureDetails(questions[3]);
+  assert.equal(office.src,'/static/toss-picture-03.webp');
+  assert.equal(cafe.src,'/static/toss-picture-04.webp');
+  assert.match(office.context,/four adults/);
+  assert.match(office.context,/woman on the left writes/);
+  assert.match(cafe.context,/five adults/);
+  assert.match(cafe.context,/woman reads a book/);
+  assert.equal(speakingExam.taskContext(questions[2]),office.context);
+  assert.equal(speakingExam.taskContext(questions[3]),cafe.context);
+  assert.equal(speakingExam.pictureDetails(questions[0]),null);
+  for(const visual of [office,cafe]){
+    const bytes=readFileSync(new URL('..'+visual.src,import.meta.url));
+    assert.equal(bytes.subarray(0,4).toString(),'RIFF');
+    assert.equal(bytes.subarray(8,12).toString(),'WEBP');
+    assert.ok(bytes.length<250000);
+    assert.ok(visual.example.split(/\s+/).length<=55);
+  }
+});
 test('OPIc survey responses choose relevant topics and self-assessment changes difficulty, not target grade', () => {
   const home = [[],[],[0],[3],[2],[],[3]];
   const travel = [[],[],[1],[0],[0],[1],[0]];

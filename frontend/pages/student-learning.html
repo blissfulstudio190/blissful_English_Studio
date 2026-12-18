@@ -49,11 +49,16 @@
         <div class="speaking-progress speaking-question-heading"><div><span id="speakingQuestionType"></span><strong id="speakingQuestionNumber" aria-label="현재 문항"></strong></div></div>
         <div class="speaking-clock"><span id="speakingPhase" role="status"></span><strong id="speakingCountdown" aria-label="남은 시간">00:00</strong></div>
       </div>
+      <div id="speakingTimeLimits" class="speaking-time-limits" role="group" aria-label="문항별 시간 제한" hidden>
+        <span id="speakingReadingLimitRow" hidden>자료 확인 <strong id="speakingReadingLimit"></strong></span>
+        <span>준비 <strong id="speakingPrepLimit"></strong></span>
+        <span>답변 <strong id="speakingAnswerLimit"></strong></span>
+      </div>
       <progress id="speakingProgress" value="0" max="15" aria-label="문항 진행"></progress>
       <div class="speaking-task">
         <p id="speakingPrompt" class="speaking-prompt" lang="en"></p>
         <div class="speaking-interview"><div class="speaking-interview-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div><strong lang="en">Listen and respond</strong><span>질문을 듣고 답변하세요.</span></div>
-        <div id="speakingPicture" hidden role="img" aria-label="사진 묘사 연습 이미지"></div>
+        <img id="speakingPicture" class="speaking-picture" hidden alt="사진 묘사 연습 이미지">
         <div id="speakingInformation" hidden lang="en"></div>
       </div>
       <div class="board-actions speaking-actions speaking-question-actions">

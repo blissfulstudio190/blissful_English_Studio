@@ -2,7 +2,7 @@
 (() => {
  const get=id=>document.getElementById('speaking'+id),panel=get('SimulationPanel');
  if(!panel)return;
- const names=['Title','Setup','TossGoalRow','TossGoal','Start','Exit','Survey','SurveyCount','SurveyProgress','SurveyTitle','SurveyOptions','SurveyBack','SurveyNext','Assessment','AssessmentOptions','AssessmentBack','AssessmentNext','OpicGoal','Orientation','OrientationMeta','OrientationGuide','AutoTranscribe','AutoGuide','SamplePrompt','OrientationBack','SampleListen','SampleMic','BeginExam','Adjustment','AdjustmentTime','Question','QuestionNumber','QuestionType','Progress','Phase','Countdown','Prompt','Picture','Information','Listen','Advance','Skip','PracticeReview','PracticeTitle','PracticeAIStatus','PracticeContent','Retry','PracticeNext','Review','Summary','ReviewGoal','AIStatus','AnalyzeAll','TranscribeAll','ToggleAll','BatchStatus','FocusSummary','Recordings','Restart','Status'];
+ const names=['Title','Setup','TossGoalRow','TossGoal','Start','Exit','Survey','SurveyCount','SurveyProgress','SurveyTitle','SurveyOptions','SurveyBack','SurveyNext','Assessment','AssessmentOptions','AssessmentBack','AssessmentNext','OpicGoal','Orientation','OrientationMeta','OrientationGuide','AutoTranscribe','AutoGuide','SamplePrompt','OrientationBack','SampleListen','SampleMic','BeginExam','Adjustment','AdjustmentTime','Question','QuestionNumber','QuestionType','Progress','Phase','Countdown','TimeLimits','ReadingLimitRow','ReadingLimit','PrepLimit','AnswerLimit','Prompt','Picture','Information','Listen','Advance','Skip','PracticeReview','PracticeTitle','PracticeAIStatus','PracticeContent','Retry','PracticeNext','Review','Summary','ReviewGoal','AIStatus','AnalyzeAll','TranscribeAll','ToggleAll','BatchStatus','FocusSummary','Recordings','Restart','Status'];
  const ui=Object.fromEntries(names.map(id=>[id,get(id)])),data=StudioSpeakingExam;
  const OPIC_TOTAL=40*60,OPIC_SUGGESTED_SECONDS=120,OPIC_FIRST_SESSION=7;
  let exam='opic',mode='exam',questions=[],index=0,results=[],owner='',phase='setup',session=0,timer=null,overallTimer=null,deadline=0,expired=false,recorder=null,speech=null,surveyIndex=0,answers=[],level=0,goal='',plan=null,adjusted=false,listens=[],speechTimeout=null;
@@ -167,10 +167,30 @@
   for(const row of data.information){const tr=make('tr');for(const value of row)tr.append(make('td','',value));body.append(tr);}
   table.append(head,body);ui.Information.append(title,table);
  }
+ function renderTimeLimits(q){
+  ui.TimeLimits.hidden=exam!=='toss';
+  if(ui.TimeLimits.hidden)return;
+  ui.ReadingLimitRow.hidden=!q.reading;
+  ui.ReadingLimit.textContent=q.reading?q.reading+'초':'';
+  ui.PrepLimit.textContent=q.prep+'초';ui.AnswerLimit.textContent=q.answer+'초';
+ }
+ function renderPicture(q){
+  const picture=data.pictureDetails(q);
+  ui.Picture.hidden=!picture;
+  if(picture)ui.Picture.src=picture.src;else ui.Picture.removeAttribute('src');
+ }
+ function appendPictureReview(item,q){
+  const picture=data.pictureDetails(q);if(!picture)return;
+  const photo=make('img','speaking-picture');photo.src=picture.src;photo.alt='사진 묘사 연습 이미지';photo.loading='lazy';
+  const example=make('p','speaking-picture-example',picture.example);example.lang='en';example.hidden=true;
+  const toggle=make('button','secondary compact-action','예시 답변 보기');toggle.type='button';toggle.setAttribute('aria-expanded','false');
+  toggle.onclick=()=>{example.hidden=!example.hidden;toggle.textContent=example.hidden?'예시 답변 보기':'예시 답변 접기';toggle.setAttribute('aria-expanded',String(!example.hidden));};
+  item.append(photo,toggle,example);
+ }
  function renderQuestion(){
   const q=question();if(!q||expired){review();return;}
   show('question');phase='ready';status();ui.QuestionNumber.textContent=(index+1)+' / '+questions.length;ui.QuestionType.textContent=exam==='opic'?(index<OPIC_FIRST_SESSION?'1st Session':'2nd Session'):q.type;
-  ui.Progress.max=questions.length;ui.Progress.value=index;ui.Prompt.textContent=q.prompt;ui.Prompt.hidden=exam==='opic'&&!isPractice()&&speechAvailable();ui.Picture.hidden=!q.picture;ui.Picture.dataset.scene=q.picture||'';
+  ui.Progress.max=questions.length;ui.Progress.value=index;ui.Prompt.textContent=q.prompt;ui.Prompt.hidden=exam==='opic'&&!isPractice()&&speechAvailable();renderPicture(q);renderTimeLimits(q);
   renderInformation(q.information);ui.Phase.textContent=exam==='opic'?(isPractice()?'문항 연습':'전체 남은 시간 · 문제 듣기'):'문항 준비';ui.Countdown.textContent=exam==='opic'&&isPractice()?'—':data.clock(exam==='opic'?remaining():q.reading||q.prep);
   ui.Listen.hidden=exam==='toss'&&!isPractice();ui.Listen.textContent=isPractice()?'문제 듣기':'문제 듣기 ('+(listens[index]||0)+'/2)';ui.Listen.disabled=!speechAvailable()||!isPractice()&&(listens[index]||0)>=2;
   ui.Advance.hidden=exam==='toss'&&!isPractice();ui.Advance.disabled=false;ui.Advance.textContent=exam==='toss'?'준비 시작':'답변 시작';ui.Skip.hidden=exam==='toss'&&!isPractice();ui.Skip.disabled=false;
@@ -350,7 +370,7 @@
   const q=question(),token=session,result=results[index],item=make('div','speaking-review-item');
   ui.PracticeTitle.textContent=(index+1)+'번 · '+q.type;
   ui.PracticeNext.textContent=index===questions.length-1?'전체 결과 보기':'다음 문항';
-  item.append(make('p','',q.prompt),make('p','tiny',q.hint));ui.PracticeContent.append(item);
+  item.append(make('p','',q.prompt),make('p','tiny',q.hint));appendPictureReview(item,q);ui.PracticeContent.append(item);
   let enabled=false,controller=null,checked=false;
   const valid=()=>current(token)&&phase==='practicereview'&&item.isConnected;
   const update=()=>{ui.Retry.disabled=ui.PracticeNext.disabled=!!controller?.busy||autoTranscribe&&!checked;};
@@ -385,7 +405,7 @@
   questions.forEach((q,i)=>{
    const item=make('details','speaking-review-item'),summary=make('summary','',(i+1)+'. '+q.type+(results[i]?' · 녹음 있음':' · 미응답'));
    item.open=!!results[i];item.ontoggle=()=>{if(valid())updateToggle();};
-   item.append(summary,make('p','',q.prompt),make('p','tiny',q.hint));ui.Recordings.append(item);
+   item.append(summary,make('p','',q.prompt),make('p','tiny',q.hint));appendPictureReview(item,q);ui.Recordings.append(item);
    if(results[i])controllers.push(addAnalysis(item,q,i,results[i],token,()=>enabled,{locked:()=>batch,changed:updateBatch}));
   });
   ui.ToggleAll.onclick=()=>{const open=!items().every(item=>item.open);for(const item of items())item.open=open;updateToggle();};

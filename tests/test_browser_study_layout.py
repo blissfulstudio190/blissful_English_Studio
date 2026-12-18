@@ -63,7 +63,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
             try:
                 page = browser.new_page(viewport={'width':390,'height':844})
                 page.clock.install()
-                page.set_content(styles + '<main class="wrap">' + pages.read_text() + '</main>')
+                page.route('https://preview.invalid/static/toss-picture-*.webp', lambda route:
+                    route.fulfill(path=str(ROOT / 'static' / route.request.url.rsplit('/', 1)[-1])))
+                page.set_content('<base href="https://preview.invalid/">' + styles + '<main class="wrap">' + pages.read_text() + '</main>')
                 page.evaluate("""() => {
                   for(const id of ['myLessons','myLessonTabs','speakingSimulationTab','speakingSimulationPanel'])
                     document.getElementById(id).classList.remove('hidden');
@@ -81,14 +83,26 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(page.locator('#speakingQuestionNumber')).to_have_text('1 / 11')
                 def timed_question(number, prep, answer, reading=0):
                     expect(page.locator('#speakingQuestionNumber')).to_have_text(f'{number} / 11')
+                    expect(page.locator('#speakingTimeLimits')).to_be_visible()
+                    expect(page.locator('#speakingPrepLimit')).to_have_text(f'{prep}초')
+                    expect(page.locator('#speakingAnswerLimit')).to_have_text(f'{answer}초')
+                    if number in (3,4):
+                        expect(page.locator('#speakingPicture')).to_have_attribute('src',f'/static/toss-picture-{number:02}.webp')
+                        expect(page.locator('#speakingPicture')).to_have_js_property('naturalWidth',1200)
+                        expect(page.locator('.speaking-picture-example')).to_have_count(0)
                     if reading:
+                        expect(page.locator('#speakingReadingLimitRow')).to_be_visible()
+                        expect(page.locator('#speakingReadingLimit')).to_have_text(f'{reading}초')
                         expect(page.locator('#speakingPhase')).to_have_text('자료 읽기')
                         expect(page.locator('#speakingPrompt')).to_be_hidden()
                         page.clock.fast_forward(reading*1000+50)
+                    else:
+                        expect(page.locator('#speakingReadingLimitRow')).to_be_hidden()
                     expect(page.locator('#speakingPhase')).to_have_text('준비 시간')
                     expect(page.locator('#speakingAdvance')).to_be_hidden()
                     page.clock.fast_forward(prep*1000+50)
                     expect(page.locator('#speakingPhase')).to_have_text('답변 중')
+                    expect(page.locator('#speakingAnswerLimit')).to_have_text(f'{answer}초')
                     page.clock.fast_forward(answer*1000+50)
                     page.clock.run_for(100)
                 timed_question(1,45,45)
@@ -135,6 +149,14 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.locator('#speakingAnalyzeAll').click()
                 expect(page.locator('#speakingBatchStatus')).to_have_text('11문항 AI 피드백 완료')
                 self.assertEqual(page.locator('#speakingRecordings .speaking-suggested-answer').count(),11)
+                for number,phrase in ((3,'whiteboard'),(4,'a café')):
+                    reviewed=page.locator('#speakingRecordings details').nth(number-1)
+                    expect(reviewed.locator('img.speaking-picture')).to_have_attribute('src',f'/static/toss-picture-{number:02}.webp')
+                    expect(reviewed.locator('.speaking-picture-example')).to_be_hidden()
+                    reviewed.get_by_role('button',name='예시 답변 보기').click()
+                    expect(reviewed.locator('.speaking-picture-example')).to_contain_text(phrase)
+                self.assertTrue(page.evaluate("sent.some(x=>x.action==='suggest'&&x.context.includes('four adults'))"))
+                self.assertTrue(page.evaluate("sent.some(x=>x.action==='suggest'&&x.context.includes('five adults'))"))
                 expect(page.locator('#speakingFocusSummary')).to_contain_text('문법 · 11문항')
                 expect(page.locator('#speakingFocusSummary')).to_contain_text('구체적인 근거 · 11문항')
                 self.assertEqual(page.evaluate('sent.length'),24)
@@ -160,6 +182,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(page.locator('#speakingOrientation')).to_be_visible()
                 page.locator('#speakingBeginExam').click()
                 expect(page.locator('#speakingQuestionNumber')).to_have_text('1 / 15')
+                expect(page.locator('#speakingTimeLimits')).to_be_hidden()
                 expect(page.locator('#speakingPrompt')).to_be_hidden()
                 expect(page.locator('#speakingPrompt')).to_have_text('To begin, please introduce yourself.')
                 self.assertEqual(page.evaluate("spoken.find(x=>x.text.includes('introduce yourself')).voice"),'jenny')

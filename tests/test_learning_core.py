@@ -216,6 +216,17 @@ class SpeakingFeedbackTests(unittest.TestCase):
         self.assertNotIn(untrusted, task_guidance('opic', untrusted))
         self.assertEqual(json.loads(suggestion_payload(self.fields(task=untrusted), 'test')['input'])['task'], untrusted)
 
+    def test_picture_suggestions_add_only_observed_scene_details(self):
+        from studio_speaking_feedback import suggestion_payload
+        fields=self.fields('toss','160','Describe a picture')
+        fields['context']='A woman reads a book. A barista hands a cup to a customer.'
+        payload=suggestion_payload(fields,'test')
+        self.assertEqual(json.loads(payload['input'])['context'],fields['context'])
+        self.assertIn('may add confirmed visible details',payload['instructions'])
+        self.assertIn('Address factual mismatches in feedback',payload['instructions'])
+        self.assertIn('never infer identities, emotions or unseen actions',payload['instructions'])
+        self.assertIn('meaning-preserving corrections',payload['instructions'])
+
     def test_feedback_is_bounded_and_read_aloud_answer_is_unchanged(self):
         from studio_speaking_feedback import parse_suggestion
         fields=self.fields(exam='toss',goal='150',task='Read aloud')
