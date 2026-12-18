@@ -28,3 +28,7 @@ Extend the existing `workspace-ui.js` action vocabulary for recognized button la
 
 ### Reader dock layout
 Document Reader and inline read-aloud surfaces (journal, materials, lesson notes, and community entries) share a compact one-row transport: play/pause, 10-second seek, progress and settings. Secondary actions retain their original controls in the settings disclosure. Focus mode resets all positional offsets, reserves space above the document, and never turns the inline dock into an overlay. The optional separate floating player retains explicit opt-in. The document Reader alone collapses the site header behind its accessible menu by default; other pages retain their own navigation. Desktop normal mode uses the exposed viewport for the document while respecting existing scroll/zoom and annotation state.
+
+### Visual review for UI changes
+
+When a change alters the visible interface, always provide a visual preview for the owner to review, ideally desktop and mobile screenshots of the actual changed markup and styles or an interactive HTML preview using synthetic data. Include the preview with the handoff; identify which views are verified and which use fixture data. Never use private student data or claim a mockup has been rendered in production.
