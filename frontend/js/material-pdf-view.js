@@ -18,6 +18,7 @@ async function renderPdfStudy(r,parent,bytes){
   const fraction=visualRestore/10000;visualRestore=null;
   const pane=studyFollowPane(sheet);
   if(pane!==document.scrollingElement&&pane.scrollHeight>pane.clientHeight){
+   pane.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
    studyScrollInstant(pane,0,sheet.getBoundingClientRect().top+fraction*sheet.getBoundingClientRect().height-studyReadingBounds(pane).top);
   }else{
    const rect=sheet.getBoundingClientRect();

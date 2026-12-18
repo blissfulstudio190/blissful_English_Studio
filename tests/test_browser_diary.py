@@ -1382,51 +1382,94 @@ class BrowserDiary(unittest.TestCase):
         # Real wheel events, both a nested scroll surface and the outer document.
         script=(ROOT/'frontend/js/study-source.js').read_text()+'\n'+(ROOT/'frontend/js/studio-reading-position.js').read_text()
         with sync_playwright() as p:
-            for engine in (p.chromium,):
-                browser=engine.launch(headless=True,args=['--no-sandbox'])
-                try:
-                    for nested in (True,False):
-                        page=browser.new_page(viewport={'width':390,'height':620})
-                        style='height:250px;overflow:auto' if nested else ''
-                        page.set_content('<style>body{margin:0}p{margin:0;padding:8px;line-height:30px}</style><div id="pane" style="'+style+'"><article></article></div>')
-                        page.add_script_tag(content=script)
-                        page.evaluate("""() => {
-                            const root=document.querySelector('article');
-                            for(let i=0;i<60;i++){const el=document.createElement('p');el.textContent='Passage '+i+' 😀 repeated phrase';root.append(el)}
-                            window.writes=[];window.playbacks=0;
-                            const text=root.innerText.trim(),source={kind:'journal',id:'fixture',part:'original'};
-                            window.mount=(saved=null)=>{
-                                const anchors=StudioReadingPosition.textAnchor(text,[root]);
-                                const position=StudioReadingPosition.create({text,source,read:async()=>saved,
-                                    write:async value=>writes.push(value),valid:()=>true,onRestore:anchors.restore});
-                                const tracking=StudioReadingPosition.trackManual({roots:()=>[root],active:()=>true,
-                                    locate:anchors.locate,save:position.update,onGesture:position.ignoreRestore,flush:position.flush});
-                                window.reader={position,anchors,tracking};
-                            };
-                            mount();
-                        }""")
-                        scroller='#pane' if nested else 'html'
-                        page.evaluate("(selector)=>document.querySelector(selector).scrollTop=100",scroller)
-                        page.wait_for_timeout(220)
-                        self.assertEqual(page.evaluate('writes.length'),0)
-                        page.mouse.move(150,150)
-                        page.mouse.wheel(0,720)
-                        page.wait_for_function('writes.length>0 && writes.at(-1).offset>0')
-                        saved=page.evaluate('writes.at(-1)')
-                        page.evaluate("""selector=>{
-                            reader.tracking.dispose();reader.anchors.dispose();
-                            document.querySelector(selector).scrollTop=0;
-                        }""",scroller)
-                        write_count=page.evaluate('writes.length')
-                        page.evaluate('saved=>mount(saved)',saved)
-                        page.wait_for_function('reader.position.offset>0')
-                        page.wait_for_function(f"document.querySelector('{scroller}').scrollTop>300")
-                        page.wait_for_timeout(220)
-                        self.assertEqual(page.evaluate('playbacks'),0)
-                        self.assertEqual(page.evaluate('writes.length'),write_count)
-                        page.close()
-                finally:
-                    browser.close()
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                for nested in (True,False):
+                    page=browser.new_page(viewport={'width':390,'height':620})
+                    style='height:250px;overflow:auto' if nested else ''
+                    page.set_content('<!doctype html><style>body{margin:0}p{margin:0;padding:8px;line-height:30px}</style><div id="pane" style="'+style+'"><article></article></div>')
+                    page.add_script_tag(content=script)
+                    page.evaluate("""() => {
+                        const root=document.querySelector('article');
+                        for(let i=0;i<60;i++){const el=document.createElement('p');el.textContent='Passage '+i+' 😀 repeated phrase';root.append(el)}
+                        window.writes=[];window.playbacks=0;
+                        const text=root.innerText.trim(),source={kind:'journal',id:'fixture',part:'original'};
+                        window.mount=(saved=null)=>{
+                            const anchors=StudioReadingPosition.textAnchor(text,[root]);
+                            const position=StudioReadingPosition.create({text,source,read:async()=>saved,
+                                write:async value=>writes.push(value),valid:()=>true,onRestore:anchors.restore});
+                            const tracking=StudioReadingPosition.trackManual({roots:()=>[root],active:()=>true,
+                                locate:anchors.locate,save:position.update,onGesture:position.ignoreRestore,flush:position.flush});
+                            window.reader={position,anchors,tracking};
+                        };
+                        mount();
+                    }""")
+                    scroller='#pane' if nested else 'html'
+                    page.evaluate("(selector)=>document.querySelector(selector).scrollTop=100",scroller)
+                    page.wait_for_timeout(220)
+                    self.assertEqual(page.evaluate('writes.length'),0)
+                    page.mouse.move(150,150)
+                    page.mouse.wheel(0,720)
+                    page.wait_for_function('writes.length>0 && writes.at(-1).offset>0')
+                    saved=page.evaluate('writes.at(-1)')
+                    page.evaluate("""selector=>{
+                        reader.tracking.dispose();reader.anchors.dispose();
+                        document.querySelector(selector).scrollTop=0;
+                    }""",scroller)
+                    write_count=page.evaluate('writes.length')
+                    page.evaluate('saved=>mount(saved)',saved)
+                    page.wait_for_function('reader.position.offset>0')
+                    page.wait_for_function(f"document.querySelector('{scroller}').scrollTop>300")
+                    page.wait_for_timeout(220)
+                    self.assertEqual(page.evaluate('playbacks'),0)
+                    self.assertEqual(page.evaluate('writes.length'),write_count)
+                    page.close()
+            finally:
+                browser.close()
+
+    def test_pdf_manual_viewport_survives_reopening_scan_without_audio(self):
+        import re
+        from studio_page import load_studio_page
+        styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',load_studio_page()))
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                page=browser.new_page(viewport={'width':390,'height':820})
+                page.set_content('<!doctype html>'+styles+'<main class="wrap"><div id="material"></div></main>')
+                page.add_script_tag(content="""
+                    const make=(t,c='',txt='')=>{const e=document.createElement(t);e.className=c;e.textContent=txt;return e};
+                    const button=(t,c,fn)=>{const e=make('button',c,t);e.type='button';e.onclick=fn;return e};
+                    const qaIdentity=()=> 'student:fixture',disposeInlineStudy=()=>{};
+                    const openReadAloud=()=>{throw Error('Scan-only PDF must not need audio')};
+                    const local=false,config={review:false};let saved=null,writes=0;
+                    const canvas=document.createElement('canvas');canvas.width=600;canvas.height=800;
+                    canvas.getContext('2d').fillRect(0,0,600,800);
+                    const image=canvas.toDataURL('image/jpeg').split(',')[1];
+                    async function learningApi(path){const n=Number(new URL('https://example.test/'+path).searchParams.get('page'));
+                        return {page:n,count:3,width:600,height:800,image,revision:'fixture',source:'scan',words:[],marks:[],notes:[]}}
+                    async function api(path,payload){if(payload){saved=payload;writes++;return {position:saved}}return {position:saved}}
+                    const material={id:'pdf',title:'Scan practice',attachment:{data:'synthetic-scan-fixture'}};
+                """)
+                for script in ('study-source.js','studio-autosave.js','studio-reading-position.js'):
+                    page.add_script_tag(content=(ROOT/'frontend/js'/script).read_text())
+                page.add_script_tag(content=study_layout_helpers())
+                page.add_script_tag(content=(ROOT/'frontend/js/material-pdf-view.js').read_text())
+                page.evaluate("renderPdfStudy(material,document.querySelector('#material'),new Uint8Array())")
+                page.get_by_role('button',name='연속 보기',exact=True).click()
+                scroller=page.locator('.pdf-study-continuous-scroll')
+                expect(scroller).to_be_visible()
+                scroller.hover()
+                page.mouse.wheel(0,560)
+                page.wait_for_function("saved && saved.part.startsWith('pdf-view:') && saved.part!=='pdf-view:1'")
+                saved=page.evaluate('saved')
+                self.assertGreaterEqual(saved['offset'],0)
+                self.assertLessEqual(saved['offset'],10000)
+                page.evaluate("""async()=>{document.querySelector('#material').replaceChildren();
+                    await renderPdfStudy(material,document.querySelector('#material'),new Uint8Array())}""")
+                expect(page.locator('.pdf-study-toolbar')).to_contain_text(saved['part'].split(':')[-1]+' / 3')
+                self.assertEqual(page.evaluate('saved.part'),saved['part'])
+            finally:
+                browser.close()
 
     def test_shadow_record_button_label_never_wraps_in_compact_dock(self):
         import re
