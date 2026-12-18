@@ -64,6 +64,74 @@ class ResponsiveStudyLayout(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_compact_role_navigation_preserves_all_destinations(self):
+        source = (ROOT / 'static/index.html').read_text()
+        styles = ''.join((ROOT / path).read_text() for path in re.findall(
+            r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', source))
+        nav = re.search(r'<nav aria-label="Main navigation".*?</nav>', source, re.S).group(0)
+        learning = (ROOT / 'frontend/pages/student-learning.html').read_text()
+        controller = (ROOT / 'frontend/js/workspace-ui.js').read_text().split(
+            '// Mobile navigation retains', 1)[1]
+        roles = (
+            ('student', 'studio-member-nav',
+             ('studentNav','bookNav','profileNav'),
+             ('aboutNav','passNav','studentLogout')),
+            ('teacher', 'teacher-workspace',
+             ('adminCalendarNav','extraNav','teacherReaderNav'),
+             ('aboutNav','teacherJournalNav','accountingNav','teacherMessagesNav',
+              'teacherProfileNav','teacherLogout')),
+            ('guest', 'studio-visitor-nav',
+             ('aboutNav','passNav','headerStudentSignIn'), ('guestTrialNav',)),
+        )
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            try:
+                for role, classes, primary, secondary in roles:
+                    with self.subTest(role=role):
+                        page = browser.new_page(viewport={'width':390,'height':844})
+                        page.set_content(styles + f'<body class="{classes}" data-studio-session-role="{role}">'
+                                         + '<header>' + nav + '</header><main class="wrap">'
+                                         + learning + '</main></body>')
+                        page.evaluate("""ids => {
+                            for (const el of document.querySelectorAll('nav.header-nav button.link')) {
+                                if (el.closest('#headerCommunity')) continue;
+                                el.hidden=!ids.includes(el.id);
+                                el.classList.toggle('hidden',el.hidden);
+                            }
+                            for (const id of ['myLessons','myLessonTabs','learningInboxOpen','studentReaderOpen']) {
+                                const el=document.getElementById(id);
+                                el.hidden=false;el.classList.remove('hidden');
+                            }
+                        }""", list(primary + secondary))
+                        page.add_script_tag(content='// Mobile navigation retains' + controller)
+                        toggle = page.locator('#studioHeaderMenuToggle')
+                        for width,height in ((320,740),(390,844),(844,360)):
+                            page.set_viewport_size({'width':width,'height':height})
+                            expect(toggle).to_be_visible()
+                            expect(toggle).to_have_attribute('aria-expanded','false')
+                            for ident in primary:
+                                expect(page.locator('#'+ident)).to_be_visible()
+                            for ident in secondary:
+                                expect(page.locator('#'+ident)).to_be_hidden()
+                            expect(page.locator('#headerCommunity')).to_be_hidden()
+                            self.assertTrue(page.locator('#studioHeaderNav').evaluate(
+                                'el=>el.scrollWidth<=el.clientWidth+2'))
+                            self.assertGreaterEqual(page.locator('#journeyTab').bounding_box()['height'],44)
+                            toggle.click()
+                            expect(toggle).to_have_attribute('aria-expanded','true')
+                            for ident in primary + secondary:
+                                expect(page.locator('#'+ident)).to_be_visible()
+                            expect(page.locator('#headerCommunity')).to_be_visible()
+                            page.keyboard.press('Escape')
+                            expect(toggle).to_have_attribute('aria-expanded','false')
+                        page.set_viewport_size({'width':1280,'height':800})
+                        expect(toggle).to_be_hidden()
+                        for ident in primary + secondary:
+                            expect(page.locator('#'+ident)).to_be_visible()
+                        page.close()
+            finally:
+                browser.close()
+
     def test_reader_public_labels_are_consistent(self):
         pages = ROOT / 'frontend/pages'
         with sync_playwright() as p:

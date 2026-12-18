@@ -33,7 +33,8 @@ REVIEW_DB=str(Path(DB).with_name('toss-review.sqlite3'))
 BANK_REQUESTED=os.environ.get('BANK_TRANSFER_ENABLED')=='1'
 BANK_ACCOUNT={key:os.environ.get(env,'').strip() for key,env in [('bank','BANK_TRANSFER_BANK'),('account','BANK_TRANSFER_ACCOUNT'),('holder','BANK_TRANSFER_HOLDER')]}
 BANK_ENABLED=BANK_REQUESTED and PUBLIC and not STAGING and not REVIEW_MODE and all(BANK_ACCOUNT.values())
-REVIEW_ENABLED=(REVIEW_MODE or BANK_ENABLED) and bool(REVIEW_PASSWORD)
+# The payment-provider reviewer entry is retired. Keep staging isolation and legacy data intact.
+REVIEW_ENABLED=False
 REVIEW_CHECKOUT=REVIEW_ENABLED and bool(REVIEW_CLIENT and REVIEW_SECRET)
 
 if REVIEW_ENABLED and (len(REVIEW_PASSWORD)<16 or len(REVIEW_PASSWORD)>128 or REVIEW_PASSWORD in (ADMIN,STAGING_KEY)): raise RuntimeError('Set a separate REVIEW_LOGIN_PASSWORD of 16–128 characters.')
