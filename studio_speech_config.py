@@ -10,15 +10,40 @@ TTS_VOICES={'female': 'en-US-AvaMultilingualNeural', 'female2': 'en-US-EmmaMulti
 TTS_MALE=('male', 'male2', 'guy', 'davis', 'tony', 'ryan', 'liam')
 TTS_AGES={'young':(8,4),'adult':(0,0),'mature':(-8,-5)}
 TTS_TONES={'natural':(0,0),'warm':(-3,-6),'bright':(5,8),'calm':(-4,-12),'professional':(-2,-3),'storytelling':(3,-8)}
+# Original test-style presets. Distinct cache keys keep existing Reader audio
+# and every other tone unchanged. Only the supported adult voice may use each.
+EXAM_TONES = {'opic-interview': 'jenny', 'toss-instructions': 'male'}
 def tts_options(x):
     voice=x.get('voice','female2'); age=x.get('age','adult'); tone=x.get('tone','natural')
-    if voice not in TTS_VOICES or age not in TTS_AGES or tone not in TTS_TONES: raise ValueError('Invalid voice settings.')
+    if voice not in TTS_VOICES or age not in TTS_AGES or tone not in TTS_TONES and tone not in EXAM_TONES:
+        raise ValueError('Invalid voice settings.')
+    if tone in EXAM_TONES and (voice != EXAM_TONES[tone] or age != 'adult'):
+        raise ValueError('Invalid exam voice settings.')
     return voice,age,tone
 
+def exam_ssml(text, voice, tone):
+    # Chat style is supported by Jenny. Keep Andrew's default pitch and
+    # expression instead of flattening it with a generic prosody preset.
+    if tone == 'opic-interview':
+        content = ('<mstts:express-as style="chat" styledegree="0.65">'
+                   '<prosody rate="-1%">' + escape(text) + '</prosody></mstts:express-as>')
+    else:
+        # Question 10 is deliberately presented twice; the line boundary
+        # inserts a short examiner-like pause without synthesizing filler.
+        content = '<prosody rate="-2%">' + '<break time="650ms"/>'.join(
+            escape(line.strip()) for line in text.splitlines() if line.strip()) + '</prosody>'
+    return ('<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" '
+            'xmlns:mstts="https://www.w3.org/2001/mstts" xml:lang="en-US">'
+            f'<voice name="{TTS_VOICES[voice]}">{content}</voice></speak>')
+
+
 def tts_ssml(text,options):
-    voice,age,tone=options; p,r=TTS_AGES[age]; p2,r2=TTS_TONES[tone]
+    voice,age,tone=options
     # Strip invalid XML controls; escape user text rather than accepting arbitrary SSML.
     text=re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f]', '',text)
+    if tone in EXAM_TONES:
+        return exam_ssml(text, voice, tone)
+    p,r=TTS_AGES[age]; p2,r2=TTS_TONES[tone]
     selected=TTS_VOICES[voice]
     # English-only neural voices cannot reliably speak Korean. Use a standard
     # Korean voice of the corresponding gender for Hangul spans, preserving English.

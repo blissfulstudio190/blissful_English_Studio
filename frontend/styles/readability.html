@@ -1420,3 +1420,91 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  main.wrap #studentJournalPage .journal-archive-heading .journal-heading-actions{grid-template-columns:44px minmax(0,1fr) max-content 44px 44px}
 }
 </style>
+
+<style id="speaking-simulation-style">
+@media screen{
+ .speaking-simulation{max-width:850px;margin:0 auto;padding:16px;min-width:0}
+ .speaking-heading,.speaking-progress,.speaking-clock{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+ .speaking-heading h2{margin:0}
+ .speaking-choice,.speaking-mode{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:16px 0}
+ .speaking-choice button,.speaking-mode button{min-width:0;display:grid;gap:4px;text-align:left;padding:12px;white-space:normal}
+ .speaking-choice button[aria-pressed=true],.speaking-mode button[aria-pressed=true]{background:var(--studio-lavender-surface,#eee8fa);color:var(--studio-lavender-ink,#463360);border-color:var(--studio-ui-accent,#9781c1)}
+ .speaking-choice span,.speaking-mode span{font-size:13px;font-weight:400}
+ #speakingSurvey,#speakingAssessment,#speakingOrientation,#speakingAdjustment,#speakingQuestion,#speakingPracticeReview,#speakingReview{margin-top:16px}
+ .speaking-fieldset{border:0;padding:0;margin:12px 0;min-width:0}
+ .speaking-fieldset legend{font-size:16px;line-height:1.6;margin:0 0 9px}
+ .speaking-options{display:grid;gap:6px}
+ .speaking-option{display:flex;align-items:center;gap:9px;border:1px solid var(--line,#ddd);border-radius:7px;padding:8px;min-height:42px;line-height:1.5}
+ .speaking-option input{width:auto;flex:none;margin:0}
+ .speaking-simulation select{width:100%;min-width:0;max-width:100%}
+ .speaking-review-item textarea{width:100%;min-width:0;resize:vertical;line-height:1.6}
+ .speaking-ai-feedback{border-top:1px solid var(--line,#ddd);margin-top:10px;padding-top:8px}
+ .speaking-ai-feedback:empty{display:none}
+ .speaking-ai-feedback .speaking-model-answer{font-size:17px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+ .speaking-ai-feedback li{margin-bottom:6px;line-height:1.6}
+ #speakingProgress{display:block;width:100%;height:6px;accent-color:var(--studio-ui-accent,#9781c1);margin:8px 0 12px}
+ .speaking-clock{background:#f2f4ef;border-radius:8px;padding:10px 12px}
+ #speakingCountdown{font-size:24px;font-variant-numeric:tabular-nums}
+ .speaking-prompt{font:400 20px/1.65 Georgia,serif;margin:16px 0;overflow-wrap:anywhere}
+ .speaking-picture{display:block;width:100%;max-width:600px;height:auto;object-fit:contain;margin:8px auto 12px;border-radius:8px}
+ .speaking-review-item .speaking-picture{max-width:480px}
+ .speaking-picture-example{line-height:1.65;white-space:normal;margin:8px 0}
+ .speaking-time-limits{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin:8px 0;font-size:13px;line-height:1.4;color:var(--muted,#626866)}
+ .speaking-time-limits span{white-space:nowrap}
+ .speaking-time-limits strong{font-variant-numeric:tabular-nums;color:var(--ink,#344636);margin-left:2px}
+ .speaking-time-limits[hidden],.speaking-time-limits [hidden]{display:none}
+ #speakingInformation{overflow-x:auto;margin:12px 0}
+ #speakingInformation table{width:100%;border-collapse:collapse;font-size:14px;text-align:left}
+ #speakingInformation :is(th,td){border-bottom:1px solid #dce0d8;padding:8px 5px}
+ .speaking-actions{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}
+ .speaking-actions button{width:auto;min-height:40px}
+ .speaking-review-item{border-top:1px solid #dce0d8;padding:10px 0}
+ .speaking-review-item summary{cursor:pointer;line-height:1.5}
+ .speaking-review-item audio{max-width:100%;width:100%}
+ .speaking-exam-top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:center}
+ .speaking-question-heading>div{display:grid;gap:4px;min-width:0}
+ #speakingQuestionType{font-size:13px;overflow-wrap:anywhere}
+ #speakingQuestionNumber{font-size:23px;font-variant-numeric:tabular-nums}
+ .speaking-task{border:1px solid var(--line,#dce0d8);border-radius:12px;min-height:180px;padding:clamp(14px,3vw,28px);display:grid;align-content:center;min-width:0;background:var(--card,#fff)}
+ .speaking-task .speaking-prompt{margin:0}
+ .speaking-interview{display:none}
+ .speaking-exam-active[data-exam=opic] #speakingPrompt[hidden]+.speaking-interview{display:grid;justify-items:center;text-align:center;gap:8px;padding:20px 0}
+ .speaking-interview strong{font-size:21px;font-weight:600}
+ .speaking-interview span{font-size:14px;color:var(--muted,#626866)}
+ .speaking-interview-mark{width:94px;height:94px;border-radius:50%;display:flex;align-items:center;justify-content:center;gap:5px;color:var(--studio-lavender-ink,#463360);background:var(--studio-lavender-surface,#eee8fa);margin-bottom:8px}
+ .speaking-interview-mark i{width:5px;height:18px;border-radius:6px;background:currentColor}
+ .speaking-interview-mark i:nth-child(2n){height:31px}.speaking-interview-mark i:nth-child(3){height:42px}
+ .speaking-question-actions{justify-content:flex-end;margin-bottom:0;border-top:1px solid var(--line,#ddd);padding-top:12px}
+ .speaking-question-actions #speakingListen:not([hidden]){margin-right:auto}
+ .speaking-question-actions:not(:has(button:not([hidden]))){display:none}
+ #speakingQuestion[data-recording] #speakingPhase::before{content:'';display:inline-block;width:9px;height:9px;border-radius:50%;background:#b43e41;margin-right:6px;vertical-align:1px}
+ .speaking-exam-active .speaking-simulation{max-width:1000px}
+ .speaking-exam-active .speaking-heading{padding-bottom:12px;border-bottom:1px solid var(--line,#ddd)}
+ .speaking-exam-active .speaking-task{min-height:clamp(200px,36vh,340px)}
+ .speaking-exam-active #speakingAdjustment .speaking-options{gap:10px;margin:16px 0}
+ .speaking-exam-active #speakingAdjustment .speaking-options button{min-height:52px;text-align:left}
+ #myLessons:has(#speakingSimulationPanel.speaking-exam-active:not(.hidden))>.hero,
+ #myLessons:has(#speakingSimulationPanel.speaking-exam-active:not(.hidden))>#myLessonTabs{display:none!important}
+ .speaking-simulation [hidden]{display:none}
+}
+@media screen and (min-width:761px) and (min-height:541px){
+ #myLessons #myLessonTabs:not(.hidden):has(#speakingSimulationTab:not(.hidden)){grid-template-columns:repeat(5,minmax(0,1fr))!important}
+ #myLessons #myLessonTabs:not(.hidden):has(#speakingSimulationTab:not(.hidden)):has(#studentReaderOpen:not(.hidden):not([hidden])),
+ #myLessons #myLessonTabs.has-blessing-shortcut:not(.hidden):has(#speakingSimulationTab:not(.hidden)){grid-template-columns:repeat(6,minmax(0,1fr))!important}
+ #myLessons #myLessonTabs.has-blessing-shortcut:not(.hidden):has(#speakingSimulationTab:not(.hidden)):has(#studentReaderOpen:not(.hidden):not([hidden])){grid-template-columns:repeat(7,minmax(0,1fr))!important}
+}
+@media screen and (max-height:540px) and (orientation:landscape){
+ #speakingQuestion .speaking-picture{max-height:42vh}
+}
+@media screen and (max-width:480px){
+ .speaking-simulation{padding:12px}
+ .speaking-prompt{font-size:18px}
+ .speaking-exam-top{gap:8px;grid-template-columns:minmax(0,1fr) auto}
+ .speaking-clock{padding:8px;gap:4px;display:grid;justify-items:end;text-align:right}
+ #speakingCountdown{font-size:21px}
+ #speakingPhase{font-size:12px;max-width:138px}
+ .speaking-exam-active .speaking-task{min-height:220px}
+ .speaking-question-actions{gap:6px}
+ .speaking-choice button,.speaking-mode button{padding:9px}
+}
+</style>

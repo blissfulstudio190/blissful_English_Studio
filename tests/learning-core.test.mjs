@@ -680,3 +680,162 @@ test('static teacher editors mount once, only for an authenticated teacher', () 
   assert.deepEqual(hints,['board']);
   assert.match(booking,/if\(role==='teacher'\)\{window\.blissfulAnalytics\?\.excludeTeacher\(\);initializeTeacherEditors\(\);\}/);
 });
+
+const examSource = readFileSync(new URL('../frontend/js/speaking-exam-data.js', import.meta.url), 'utf8');
+const speakingExam = vm.runInNewContext(examSource + '\n;StudioSpeakingExam');
+test('TOEIC Speaking original mock has all 11 tasks and the standard task timers', () => {
+  const questions = speakingExam.build('toss',undefined,undefined,()=>0);
+  assert.equal(questions.length, 11);
+  assert.deepEqual(Array.from(questions, q => [q.prep, q.answer]),
+    [[45,45],[45,45],[45,30],[45,30],[3,15],[3,15],[3,30],[3,15],[3,15],[3,30],[45,60]]);
+  assert.deepEqual(Array.from(questions.filter(q => q.picture), q => q.picture), ['office','cafe']);
+  assert.equal(questions[7].reading, 45);
+  assert.equal(questions[9].repeat, 2);
+  assert.equal(questions.filter(q => q.information).length, 3);
+  assert.ok(questions.every(q => q.prompt && q.hint));
+});
+test('TOSS cycles through twenty original picture assets, two distinct per session', () => {
+  let history=[], previous=[], all=new Set();
+  for(let run=0;run<10;run++){
+    const result=speakingExam.buildToss(history,()=>0);
+    const pair=Array.from(result.questions.filter(q=>q.picture),q=>q.picture);
+    assert.equal(new Set(pair).size,2);
+    for(const key of pair){
+      assert.ok(!all.has(key));all.add(key);
+      const visual=speakingExam.pictureDetails({picture:key});
+      assert.ok(visual.context&&visual.example);
+      assert.ok(visual.example.split(/\s+/).length<=65);
+      const bytes=readFileSync(new URL('..'+visual.src,import.meta.url));
+      assert.equal(bytes.subarray(8,12).toString(),'WEBP');
+      assert.ok(bytes.length<300000);
+    }
+    history=result.history;previous=pair;
+  }
+  assert.equal(all.size,20);
+  const next=speakingExam.buildToss(history,()=>0);
+  for(const q of next.questions.filter(q=>q.picture))assert.ok(!previous.includes(q.picture));
+  assert.equal(next.history.length,2);
+  assert.equal(speakingExam.buildToss(['unknown','office','office'],()=>0).history.length,3);
+  assert.equal(speakingExam.buildToss(null,()=>0).history.length,2);
+});
+test('pronunciation payload separates original read-aloud text and free responses',()=>{
+  const questions=speakingExam.build('toss',undefined,undefined,()=>0);
+  const read=speakingExam.pronunciationRequest(questions[0],'audio');
+  assert.equal(read.mode,'speaking-read-aloud');
+  assert.equal(read.reference,questions[0].prompt);
+  assert.equal(read.consent,true);
+  const free=speakingExam.pronunciationRequest(questions[2],'audio');
+  assert.equal(free.mode,'speaking');
+  assert.ok(!Object.hasOwn(free,'reference'));
+});
+test('summary returns at most three actionable priorities, counting each question once',()=>{
+  const a={category:'grammar',note:'관사를 확인하세요.'},b={category:'detail',note:'예시를 추가하세요.'};
+  const result=speakingExam.summarizeFeedback([[a,a,b],[a,{category:'organization',note:'핵심부터 말하세요.'}],[{category:'task',note:'모든 요구에 답하세요.'}]]);
+  assert.equal(result.length,3);
+  assert.equal(result[0].category,'grammar');
+  assert.equal(result[0].count,2);
+  assert.equal(result[0].note,a.note);
+});
+test('TOSS picture questions use the matching original visual, observed context and 30-second example', () => {
+  const questions=speakingExam.build('toss',undefined,undefined,()=>0);
+  const office=speakingExam.pictureDetails(questions[2]),cafe=speakingExam.pictureDetails(questions[3]);
+  assert.equal(office.src,'/static/toss-picture-03.webp');
+  assert.equal(cafe.src,'/static/toss-picture-04.webp');
+  assert.match(office.context,/four adults/);
+  assert.match(office.context,/woman on the left writes/);
+  assert.match(cafe.context,/five adults/);
+  assert.match(cafe.context,/woman reads a book/);
+  assert.equal(speakingExam.taskContext(questions[2]),office.context);
+  assert.equal(speakingExam.taskContext(questions[3]),cafe.context);
+  assert.equal(speakingExam.pictureDetails(questions[0]),null);
+  for(const visual of [office,cafe]){
+    const bytes=readFileSync(new URL('..'+visual.src,import.meta.url));
+    assert.equal(bytes.subarray(0,4).toString(),'RIFF');
+    assert.equal(bytes.subarray(8,12).toString(),'WEBP');
+    assert.ok(bytes.length<250000);
+    assert.ok(visual.example.split(/\s+/).length<=55);
+  }
+});
+test('OPIc survey responses choose relevant topics and self-assessment changes difficulty, not target grade', () => {
+  const home = [[],[],[0],[3],[2],[],[3]];
+  const travel = [[],[],[1],[0],[0],[1],[0]];
+  const low = speakingExam.build('opic',home,1,()=>0.8);
+  const high = speakingExam.build('opic',travel,6,()=>0.8);
+  assert.equal(speakingExam.survey.length, 7);
+  assert.equal(speakingExam.assessment.length, 6);
+  assert.equal(low.length, 12);
+  assert.equal(high.length, 15);
+  assert.notDeepEqual(Array.from(low.slice(1,10), q => q.prompt), Array.from(high.slice(1,10), q => q.prompt));
+  assert.notEqual(low[3].prompt, high[3].prompt);
+  assert.notEqual(low.at(-1).prompt, high.at(-1).prompt);
+  assert.equal(low[0].prep, 0);
+  assert.ok(low.some(q => q.type.startsWith('Role-play')));
+  assert.ok(speakingExam.goals.opic.includes('IH'));
+  assert.equal(speakingExam.goals.toss.at(-1),'200');
+  assert.equal(speakingExam.clock(2400), '40:00');
+  assert.equal(speakingExam.clock(0), '00:00');
+  assert.match(speakingExam.taskContext(speakingExam.build('toss')[7]), /9:00 AM/);
+});
+
+test('OPIc second assessment selects the remaining original prompts without replacing the first seven', () => {
+  const plan=speakingExam.opicPlan([[],[],[0],[0],[2],[],[0]],3,()=>0.8);
+  const first=speakingExam.opicFirst(plan);
+  assert.equal(first.length,7);
+  assert.deepEqual(Array.from(first,q=>q.type),['Introduction','Description','Routine','Past experience','Description','Routine','Past experience']);
+  assert.equal(speakingExam.opicSecond(plan,-1).length,5);
+  assert.equal(speakingExam.opicSecond(plan,0).length,8);
+  assert.equal(speakingExam.opicSecond(plan,1).length,8);
+  const high=speakingExam.opicPlan([],5,()=>0.5);
+  assert.notEqual(speakingExam.opicSecond(high,-1).at(-1).prompt,speakingExam.opicSecond(high,1).at(-1).prompt);
+  assert.ok(first.every(q=>q.prep===0&&q.answer===0));
+});
+test('each goal has a concise description and Korea TOEIC scores map to the published bands', () => {
+  for(const goal of speakingExam.goals.opic)assert.match(speakingExam.goalOption('opic',goal),new RegExp('^'+goal+' · .+'));
+  const expected=['NL/NM','NL/NM','NL/NM','NL/NM','NL/NM','NL/NM','NH','NH','NH','IL','IL','IM1','IM2','IM3','IH','IH','AL','AL','AM','AM','AH'];
+  assert.deepEqual(Array.from(speakingExam.goals.toss,v=>speakingExam.goalOption('toss',v).split(' ')[1]),expected);
+});
+
+test('long speaking answers are encoded in bounded sequential chunks and cancel on identity change', async () => {
+  const source=readFileSync(new URL('../frontend/js/learning-tools.js',import.meta.url),'utf8');
+  const start=source.indexOf('async function* speakingRecordingWavs(');
+  const end=source.indexOf('\n}',start)+2;
+  const calls=[];let active=true;
+  const stream=vm.runInNewContext(source.slice(start,end)+';speakingRecordingWavs',{
+    decodeStudyRecording:async()=>({duration:241}),
+    renderRecordingWav:async(_decoded,offset,length)=>{calls.push([offset,length]);return 'wave-'+offset;}
+  });
+  const chunks=[];
+  for await(const chunk of stream({},()=>active))chunks.push(chunk);
+  assert.equal(chunks.length,3);
+  assert.ok(calls.every(([,frames])=>frames<=120*16000));
+  assert.equal(calls.reduce((sum,[,frames])=>sum+frames,0),241*16000);
+  assert.equal(calls[1][0],calls[0][1]);
+  calls.length=0;
+  for await(const chunk of stream({},()=>active)){assert.equal(chunk.part,1);active=false;}
+  assert.equal(calls.length,1);
+});
+
+test('OPIc always begins with a self introduction and the two exams have distinct exam-style Azure voice presets', () => {
+  for(let level=1;level<=6;level++){
+    const items=speakingExam.build('opic',[],level,()=>0.5);
+    assert.equal(items[0].type,'Introduction');
+    assert.match(items[0].prompt,/introduce yourself/i);
+  }
+  assert.equal(speakingExam.voiceProfiles.opic.voice,'jenny');
+  assert.equal(speakingExam.voiceProfiles.toss.voice,'male');
+  assert.equal(speakingExam.voiceProfiles.opic.tone,'opic-interview');
+  assert.equal(speakingExam.voiceProfiles.toss.tone,'toss-instructions');
+});
+
+
+test('speaking pronunciation only encodes the first 30 seconds and rejects empty audio',async()=>{
+  const source=readFileSync(new URL('../frontend/js/learning-tools.js',import.meta.url),'utf8');
+  const start=source.indexOf('async function speakingPronunciationWav('),end=source.indexOf('async function* speakingRecordingWavs(',start);
+  let duration=121,rendered=[];
+  const encode=vm.runInNewContext(source.slice(start,end)+';speakingPronunciationWav',{
+    decodeStudyRecording:async()=>({duration}),renderRecordingWav:async(_decoded,offset,frames)=>{rendered.push([offset,frames]);return 'encoded';}
+  });
+  assert.equal(await encode({}),'encoded');assert.deepEqual(rendered,[[0,480000]]);
+  duration=12;assert.equal(await encode({}),'encoded');assert.deepEqual(rendered[1],[0,192000]);
+  duration=.01;await assert.rejects(encode({}),/녹음이 너무 짧습니다/);
+});

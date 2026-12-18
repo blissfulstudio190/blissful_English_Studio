@@ -117,6 +117,8 @@ def register_routes(app):
             c.execute('DELETE FROM studio_items WHERE owner=?',(ident,))
             c.execute('CREATE TABLE IF NOT EXISTS speech_daily(owner TEXT, day TEXT, uses INTEGER NOT NULL, PRIMARY KEY(owner,day))')
             c.execute('DELETE FROM speech_daily WHERE owner=?',(ident,))
+            if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='speaking_ai_daily'").fetchone():
+                c.execute('DELETE FROM speaking_ai_daily WHERE owner=?',(ident,))
             c.execute('DELETE FROM learning_garden WHERE owner=?',(ident,))
             c.execute('DELETE FROM learning_garden_cycles WHERE owner=?',(ident,))
             for item in studio_read(c,'referral'):

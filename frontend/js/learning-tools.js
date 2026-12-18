@@ -29,7 +29,27 @@ $('#learningToolsClose').onclick=()=>learningDialog.close();learningDialog.addEv
 function learningField(form,label,name,tag,max){const l=make('label','',label),e=make(tag);e.name=name;e.required=true;e.maxLength=max;if(tag==='textarea')e.rows=5;l.append(e);form.append(l);return e}
 function learningForm(parent,fields,submit,handler){const f=make('form','learning-form'),entries={};for(const [label,name,tag,max] of fields)entries[name]=learningField(f,label,name,tag,max);const b=make('button','primary',submit),status=make('p','message');b.type='submit';f.append(b,status);parent.append(f);f.onsubmit=async e=>{e.preventDefault();b.disabled=true;status.textContent='';try{await handler(Object.fromEntries(Object.entries(entries).map(([k,v])=>[k,v.value.trim()])),status,f)}catch(err){status.textContent=err.message}finally{b.disabled=false}};return f}
 async function learningApi(path,data){if(local)throw Error('실제 서버에 로그인 후 이용해 주세요.');try{return await studioJsonRequest('studio/'+path,data,undefined,{noStore:true})}catch(e){if(e.httpStatus===404)throw Error('서버에 최신 학습 기능이 배포되었는지 확인해 주세요 (HTTP 404).');throw e}}
-async function recordingWav(blob){const C=window.AudioContext||window.webkitAudioContext;if(!C||!window.OfflineAudioContext)throw Error('이 브라우저에서는 발음 평가용 음성 변환을 지원하지 않습니다.');const ctx=new C();let decoded;try{decoded=await ctx.decodeAudioData(await blob.arrayBuffer())}finally{await ctx.close()}if(decoded.duration>30.05)throw Error('30초 이하로 녹음해 주세요.');const len=Math.min(480000,Math.round(decoded.duration*16000)),off=new OfflineAudioContext(1,len,16000),src=off.createBufferSource();src.buffer=decoded;src.connect(off.destination);src.start();const buffer=await off.startRendering(),samples=buffer.getChannelData(0),out=new ArrayBuffer(44+samples.length*2),v=new DataView(out);function str(at,s){for(let i=0;i<s.length;i++)v.setUint8(at+i,s.charCodeAt(i))}str(0,'RIFF');v.setUint32(4,out.byteLength-8,true);str(8,'WAVE');str(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,16000,true);v.setUint32(28,32000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);str(36,'data');v.setUint32(40,samples.length*2,true);for(let i=0;i<samples.length;i++){const n=Math.max(-1,Math.min(1,samples[i]));v.setInt16(44+i*2,n<0?n*32768:n*32767,true)}const bytes=new Uint8Array(out);let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(binary)}
+async function decodeStudyRecording(blob,options){const C=window.AudioContext||window.webkitAudioContext;if(!C||!window.OfflineAudioContext)throw Error('이 브라우저에서는 음성 변환을 지원하지 않습니다.');const ctx=options?new C(options):new C();try{return await ctx.decodeAudioData(await blob.arrayBuffer())}finally{await ctx.close()}}
+function studyWavBase64(buffer){const samples=buffer.getChannelData(0),out=new ArrayBuffer(44+samples.length*2),v=new DataView(out);function str(at,s){for(let i=0;i<s.length;i++)v.setUint8(at+i,s.charCodeAt(i))}str(0,'RIFF');v.setUint32(4,out.byteLength-8,true);str(8,'WAVE');str(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,16000,true);v.setUint32(28,32000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);str(36,'data');v.setUint32(40,samples.length*2,true);for(let i=0;i<samples.length;i++){const n=Math.max(-1,Math.min(1,samples[i]));v.setInt16(44+i*2,n<0?n*32768:n*32767,true)}const bytes=new Uint8Array(out);let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(binary)}
+async function renderRecordingWav(decoded,offset,frames){const off=new OfflineAudioContext(1,frames,16000),src=off.createBufferSource();src.buffer=decoded;src.connect(off.destination);src.start(0,offset/16000);return studyWavBase64(await off.startRendering())}
+async function recordingWav(blob,maxSeconds=30){if(![30,120].includes(maxSeconds))throw Error('Unsupported audio duration.');const decoded=await decodeStudyRecording(blob);if(decoded.duration>maxSeconds+(maxSeconds===30?.05:.3))throw Error(maxSeconds+'초 이하로 녹음해 주세요.');return renderRecordingWav(decoded,0,Math.min(maxSeconds*16000,Math.round(decoded.duration*16000)))}
+// Assess only the first bounded clip; do not transfer the rest of a long answer.
+async function speakingPronunciationWav(blob){
+ const decoded=await decodeStudyRecording(blob,{sampleRate:16000});
+ const frames=Math.min(480000,Math.round(decoded.duration*16000));
+ if(frames<1600)throw Error('녹음이 너무 짧습니다. 다시 녹음해 주세요.');
+ return renderRecordingWav(decoded,0,frames);
+}
+async function* speakingRecordingWavs(blob,current=()=>true){
+ const decoded=await decodeStudyRecording(blob,{sampleRate:16000});
+ if(decoded.duration>2400.5)throw Error('40분 이하의 녹음만 변환할 수 있습니다.');
+ const frames=Math.round(decoded.duration*16000),total=Math.max(1,Math.ceil(frames/(120*16000))),size=Math.ceil(frames/total);
+ for(let offset=0,part=1;offset<frames&&current();offset+=size,part++){
+  const audio=await renderRecordingWav(decoded,offset,Math.min(size,frames-offset));
+  if(!current())return;
+  yield {audio,part,total};
+ }
+}
 function speechWordMode(parent){const label=make('label','speech-word-mode'),check=make('input');check.type='checkbox';label.append(check,document.createTextNode('단어별 동기화 모드 (기기 음성)'));parent.append(label);label.classList.toggle('hidden',!!student&&!student.guest_trial&&!config.review);return check;}
 function createPracticeSpeech(options){return StudioSpeechEngine.createPracticeSpeech(options)}
 const AZURE_ENGLISH_VOICES=[["female", "Ava · Female · US · Multilingual"], ["female2", "Emma · Female · US · Multilingual"], ["aria", "Aria · Female · US"], ["jenny", "Jenny · Female · US"], ["sara", "Sara · Female · US"], ["ana", "Ana · Girl / child · US"], ["male", "Andrew · Male · US · Multilingual"], ["male2", "Brian · Male · US · Multilingual"], ["guy", "Guy · Male · US"], ["davis", "Davis · Male · US"], ["tony", "Tony · Male · US"], ["sonia", "Sonia · Female · UK"], ["ryan", "Ryan · Male · UK"], ["clara", "Clara · Female · Canada"], ["liam", "Liam · Male · Canada"]];
@@ -88,6 +108,7 @@ function renderStudyNoticeSettings(section){
  root.append(make('p','tiny','AI 교정은 현재 비활성화 상태입니다.'));
  const status=make('p','tiny');status.setAttribute('role','status');
  for(const [kind,policy] of Object.entries(StudioStudyNotices.policies)){
+  if(kind==='speaking'&&!owner.startsWith('student:'))continue;
   const label=make('label','check study-notice-option'),check=make('input');check.type='checkbox';check.checked=StudioStudyNotices.remembered(kind,owner);label.append(check,make('span','',policy.label+' · 앞으로 표시하지 않기'));
   check.onchange=async()=>{if(studyNoticeOwner()!==owner)return;if(!check.checked){StudioStudyNotices.clear(kind,owner);status.textContent='안내를 다시 표시합니다.';return}check.disabled=true;try{await requestStudyNotice(kind,{preferRemember:true,settings:true,current:()=>studyNoticeOwner()===owner&&root.isConnected});if(studyNoticeOwner()===owner){check.checked=StudioStudyNotices.remembered(kind,owner);status.textContent=check.checked?'이 브라우저에 저장했습니다.':'변경하지 않았습니다.'}}finally{check.disabled=false}};
   root.append(label);
@@ -304,10 +325,10 @@ function visibleReaderToggle(title,text,roots,prepare=()=>{}){
 }
 function readAloudButton(title,text){if(qaIdentity()==='teacher'){const wrap=make('div','teacher-direct-read');openReadAloud(title,text,wrap,null,{float:true});wrap.querySelector('.read-aloud-passage')?.classList.add('hidden');return wrap}return button('▶ 읽어주기','secondary',()=>openReadAloud(title,text))}
 
-function startRecordingClock(status){const started=performance.now();const update=()=>{const s=Math.min(30,Math.floor((performance.now()-started)/1000));status.textContent='녹음 중 · 00:'+String(s).padStart(2,'0')+' / 00:30';};update();return setInterval(update,200);}
+function startRecordingClock(status,seconds=30){const started=performance.now();const format=s=>String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');const update=()=>{const s=Math.min(seconds,Math.floor((performance.now()-started)/1000));status.textContent='녹음 중 · '+format(s)+' / '+format(seconds);};update();return setInterval(update,200);}
 // Each practice surface owns one capture. Late permission grants and delayed
 // stop events must never touch a replacement recording or another owner's UI.
-function createStudyRecorder(status){
+function createStudyRecorder(status,{durationMs=29000,clockSeconds=30,onError}={}){
  let active=null;
  function release(session){
   if(active===session)active=null;
@@ -335,6 +356,7 @@ function createStudyRecorder(status){
    prepare();
    const chunks=[],recorder=session.recorder=new MediaRecorder(session.stream);
    recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+   if(onError)recorder.onerror=()=>{if(active!==session)return;release(session);onError();};
    recorder.onstop=()=>{
     if(active!==session)return;
     release(session);
@@ -342,8 +364,8 @@ function createStudyRecorder(status){
    };
    const started=Date.now();
    recorder.start();
-   session.clock=startRecordingClock(status);
-   session.timer=setTimeout(()=>{if(active===session)stop()},29000);
+   session.clock=startRecordingClock(status,clockSeconds);
+   session.timer=setTimeout(()=>{if(active===session)stop()},durationMs);
    return true;
   }catch(error){
    const current=active===session;
@@ -553,7 +575,7 @@ async function openContact(){
  if(member||teacher)try{await refresh()}catch(err){list.textContent=err.message}
 }
 $('#contactCenterOpen').onclick=openContact;$('#learningInboxOpen').onclick=()=>activateMyLessonTab('materials');
-function syncLearningNav(){if(!canUseVocabulary())clearLearningOverview();if(gardenOwner&&gardenOwner!==qaIdentity()){gardenOwner='';gardenRequest++;$('#learningGarden').classList.add('hidden')}$('#contactCenterOpen').hidden=!!config.review;const allowed=!!student&&!student.guest_trial&&!admin&&!config.review&&!publicPage;$('#learningInboxOpen').classList.toggle('hidden',!allowed);$('#quickPracticeForm').classList.toggle('hidden',!allowed);if(!allowed)$('#quickPracticeForm').reset();if(learningDialog.open&&!['contact','readaloud'].includes(learningMode)&&!allowed&&!admin)learningDialog.close()}
+function syncLearningNav(){window.studioSpeakingSimulation?.sync();if(!canUseVocabulary())clearLearningOverview();if(gardenOwner&&gardenOwner!==qaIdentity()){gardenOwner='';gardenRequest++;$('#learningGarden').classList.add('hidden')}$('#contactCenterOpen').hidden=!!config.review;const allowed=!!student&&!student.guest_trial&&!admin&&!config.review&&!publicPage;$('#learningInboxOpen').classList.toggle('hidden',!allowed);$('#quickPracticeForm').classList.toggle('hidden',!allowed);if(!allowed)$('#quickPracticeForm').reset();if(learningDialog.open&&!['contact','readaloud'].includes(learningMode)&&!allowed&&!admin)learningDialog.close()}
 for(const id of ['studentLogout','teacherLogout'])$('#'+id).addEventListener('click',()=>{if(learningDialog.open)learningDialog.close();stopPractice()});
 
 $('#quickPracticeForm').onsubmit=e=>{e.preventDefault();if(!canUseVocabulary())return;const text=$('#quickPracticeText').value.trim();if(text)openPractice('따라 말하기 연습',text)};

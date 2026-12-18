@@ -2429,7 +2429,7 @@ class BrowserDiary(unittest.TestCase):
                     Object.defineProperty(window,'localStorage',{configurable:true,value:{getItem:key=>consentStorage.get(key)??null,setItem:(key,value)=>consentStorage.set(key,value),removeItem:key=>consentStorage.delete(key)}});
                 """)
                 page.add_script_tag(content=(ROOT/'frontend/js/study-notices.js').read_text(encoding='utf-8'))
-                for kind in ('listening','shadowing','correction'):
+                for kind in ('listening','shadowing','correction','speaking','speakingPronunciation'):
                     page.evaluate("(kind)=>{window.result=StudioStudyNotices.request(kind,{owner:'student:alice',settings:true})}",kind)
                     expect(page.locator('dialog')).to_be_visible()
                     page.get_by_role('button',name='취소').click()

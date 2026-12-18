@@ -50,6 +50,43 @@ class LaunchReadiness(unittest.TestCase):
     def post(self, client, path, data):
         return client.post(path, json=data, headers={'X-Booking-Request':'1'})
 
+    def test_speaking_feedback_requires_member_approval_and_consent(self):
+        import base64
+        from io import BytesIO
+        import wave
+        path = '/api/studio/speaking-feedback'
+        student = self.member()
+        buf = BytesIO()
+        with wave.open(buf, 'wb') as w:
+            w.setparams((1, 2, 16000, 0, 'NONE', 'not compressed'))
+            w.writeframes(b'\x00' * 3200)
+        audio = base64.b64encode(buf.getvalue()).decode()
+        with patch.dict(os.environ, {'SPEAKING_AI_APPROVED': '0', 'OPENAI_API_KEY': 'test-only'}):
+            self.assertFalse(student.get(path).json['enabled'])
+            self.assertEqual(self.post(student, path, {'action': 'transcribe', 'consent': True, 'audio': audio}).status_code, 503)
+        with patch.dict(os.environ, {'SPEAKING_AI_APPROVED': '1', 'OPENAI_API_KEY': 'test-only'}), \
+             patch('studio_speaking_routes.transcribe', return_value={'transcript':'I went to the park.'}) as stt, \
+             patch('studio_speaking_routes.suggest', return_value={'suggested_answer':'I went to the park after lunch.', 'feedback':['시간을 구체적으로 설명해 보세요.']}) as feedback:
+            self.assertEqual(self.studio.app.test_client().get(path).status_code, 403)
+            self.assertEqual(self.teacher().get(path).status_code, 403)
+            self.assertTrue(student.get(path).json['enabled'])
+            self.assertEqual(self.post(student, path, {'action':'transcribe','audio':audio}).status_code, 403)
+            self.assertEqual(self.post(student, path, {'action':'transcribe','consent':True,'audio':'bad'}).status_code, 400)
+            stt.assert_not_called()
+            response = self.post(student, path, {'action':'transcribe','consent':True,'audio':audio})
+            self.assertEqual(response.json['transcript'], 'I went to the park.')
+            self.assertIn('no-store', response.headers['Cache-Control'])
+            stt.assert_called_once_with(buf.getvalue())
+            invalid = dict(action='suggest', consent=True, exam='toss', goal='155', task='Respond to questions',
+                           question='Where do you go?', transcript='I go park.', answer_seconds=15)
+            self.assertEqual(self.post(student, path, invalid).status_code, 400)
+            feedback.assert_not_called()
+            response = self.post(student, path, {**invalid, 'goal':'150'})
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(feedback.call_args.args[0]['goal'], '150')
+            self.assertEqual(feedback.call_args.args[0]['transcript'], 'I go park.')
+            self.assertEqual(len(response.json['feedback']), 1)
+
     def test_teacher_student_preview_bootstraps_only_the_sample_account(self):
         import json
         import re
@@ -186,6 +223,51 @@ class LaunchReadiness(unittest.TestCase):
                 with s.db() as c:
                     self.assertEqual(c.execute("SELECT uses FROM speech_daily WHERE owner='student_a'").fetchone()[0], 5)
                     self.assertEqual(c.execute('SELECT count(*) FROM assessment_requests').fetchone()[0], 0)
+            finally:
+                with s.db() as c:
+                    c.execute("DELETE FROM speech_daily WHERE owner='student_a'")
+
+    def test_speaking_pronunciation_separate_mode_consent_and_shared_quota(self):
+        import base64
+        import io
+        import wave
+        from flask import jsonify
+        s = self.studio
+        member = self.member()
+        path = '/api/studio/pronunciation'
+        wav = io.BytesIO()
+        with wave.open(wav,'wb') as writer:
+            writer.setparams((1,2,16000,0,'NONE','not compressed'))
+            writer.writeframes(bytes(3200))
+        payload = dict(mode='speaking',audio=base64.b64encode(wav.getvalue()).decode(),consent=True)
+        def unscripted(audio):
+            self.assertEqual(audio,wav.getvalue())
+            return jsonify(metrics={'accuracy':87,'fluency':76,'completeness':None},words=[],tips=[])
+        with patch.multiple('studio_speech_service',SPEECH_READY=True,SPEECH_REGION='test',pronunciation_allowed=lambda:True), \
+                patch.multiple('studio_pronunciation_routes',learning_intro_active=lambda day:False), \
+                patch('studio_pronunciation_routes.request_unscripted_assessment',side_effect=unscripted) as assess, \
+                patch('studio_pronunciation_routes.request_assessment',side_effect=lambda *args,**kwargs:jsonify(metrics={'accuracy':86,'fluency':76,'completeness':None},words=[],tips=[])) as scripted:
+            with s.db() as c:
+                c.execute('CREATE TABLE IF NOT EXISTS speech_daily(owner TEXT, day TEXT, uses INTEGER NOT NULL, PRIMARY KEY(owner,day))')
+                c.execute('INSERT INTO speech_daily VALUES(?,?,3)',('student_a',s.now().date().isoformat()))
+            try:
+                self.assertEqual(self.post(member,path,dict(payload,consent=False)).status_code,403)
+                self.assertEqual(self.post(member,path,dict(payload,mode='unknown')).status_code,400)
+                self.assertEqual(self.post(member,path,dict(payload,audio='bad')).status_code,400)
+                assess.assert_not_called()
+                response=self.post(member,path,payload)
+                self.assertEqual(response.status_code,200)
+                self.assertEqual(response.get_json()['metrics']['accuracy'],87)
+                self.assertIsNone(response.get_json()['metrics']['completeness'])
+                self.assertEqual(self.post(member,path,dict(payload,mode='speaking-read-aloud')).status_code,400)
+                reading=dict(payload,mode='speaking-read-aloud',reference='Read this original passage.')
+                self.assertEqual(self.post(member,path,dict(reading,consent=False)).status_code,403)
+                self.assertEqual(self.post(member,path,reading).status_code,200)
+                scripted.assert_called_once_with(reading['reference'],wav.getvalue(),partial=True)
+                self.assertEqual(self.post(member,path,payload).status_code,429)
+                assess.assert_called_once()
+                with s.db() as c:
+                    self.assertEqual(c.execute('SELECT count(*) FROM assessment_requests').fetchone()[0],0)
             finally:
                 with s.db() as c:
                     c.execute("DELETE FROM speech_daily WHERE owner='student_a'")

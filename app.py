@@ -52,6 +52,7 @@ import studio_pass_checkout as pass_checkout
 import studio_pass_orders as pass_orders
 import studio_payment_results as payment_results
 import studio_pronunciation_routes as pronunciation_routes
+import studio_speaking_routes as speaking_routes
 import studio_public_config as public_config
 import studio_push_delivery as push_delivery
 import studio_reader_uploads as reader_uploads
@@ -241,6 +242,7 @@ register_reader_library_routes(
 )
 tts_routes.register_routes(app)
 pronunciation_routes.register_routes(app)
+speaking_routes.register_routes(app)
 calendar_sync.register_routes(app)
 app.after_request(calendar_sync.calendar_sync_after_booking)
 social_media.register_routes(app)
