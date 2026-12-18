@@ -51,8 +51,13 @@ test('the Play graphic and both introduction pages share the banner and headline
   assert.ok(artwork.includes('../../static/top-banner.webp'));
   assert.ok(artwork.includes('../assets/icon.png'));
   assert.equal(config.icon, './assets/icon.png');
-  for (const html of [artwork, ...['home', 'studio-introduction'].map(name =>
-    file('../frontend/pages/' + name + '.html').toString())]) {
+  const about = file('../frontend/pages/studio-introduction.html').toString();
+  const home = file('../frontend/pages/home.html').toString();
+  for (const html of [artwork, about]) {
     assert.ok(html.includes('<h1>영어로 소통하는 즐거움</h1>'));
   }
+  // The compact booking-first homepage uses its calendar as the main heading,
+  // retaining the exact studio tagline in the introduction's subordinate heading.
+  assert.match(home, /<h1 id="homeCalendarTitle">[\s\S]*?<span>예약 가능 시간<\/span><\/h1>/);
+  assert.match(home, /id="guestIntro"><h2>영어로 소통하는 즐거움<\/h2>/);
 });
