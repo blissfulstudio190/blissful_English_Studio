@@ -9,6 +9,8 @@ import shutil
 import subprocess
 import sys
 
+from studio_media_budget import media_worker
+
 LOG = logging.getLogger(__name__)
 MAX_WORDS = 12000
 
@@ -40,6 +42,11 @@ def _cli_rows(output):
 
 def recognize_words(image):
     """Return (normalized words, source). Never transmit the image externally."""
+    with media_worker.lease(timeout=0.15) as acquired:
+        return _recognize_words(image) if acquired else ([], "ocr_unavailable")
+
+
+def _recognize_words(image):
     buf = io.BytesIO()
     image.save(buf, format="PNG")
     payload = buf.getvalue()

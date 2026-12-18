@@ -18,6 +18,8 @@ def core_tables(c):
     c.execute("CREATE TRIGGER IF NOT EXISTS student_invitation_deleted AFTER DELETE ON students BEGIN DELETE FROM student_invitations WHERE student_id=OLD.id; END")
     if 'student_id' not in [r['name'] for r in c.execute('PRAGMA table_info(bookings)')]: c.execute('ALTER TABLE bookings ADD COLUMN student_id TEXT')
     c.execute('CREATE INDEX IF NOT EXISTS by_student ON bookings(student_id)')
+    c.execute('CREATE INDEX IF NOT EXISTS bookings_student_schedule ON bookings(student_id,date,start)')
+    c.execute("CREATE INDEX IF NOT EXISTS bookings_pending_expiry ON bookings(expires) WHERE status='pending'")
     c.execute('CREATE TABLE IF NOT EXISTS student_calendar_subscriptions(owner TEXT PRIMARY KEY, nonce TEXT UNIQUE NOT NULL, last_fetched REAL)')
     if 'last_fetched' not in {r['name'] for r in c.execute('PRAGMA table_info(student_calendar_subscriptions)')}:
         c.execute('ALTER TABLE student_calendar_subscriptions ADD COLUMN last_fetched REAL')

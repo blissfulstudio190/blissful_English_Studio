@@ -32,6 +32,7 @@ def reader_library_init(c):
         c.execute("ALTER TABLE reader_library ADD COLUMN edit_rich TEXT NOT NULL DEFAULT ''")
     c.execute("CREATE INDEX IF NOT EXISTS reader_library_expiry ON reader_library(expires)")
     c.execute("CREATE INDEX IF NOT EXISTS reader_library_owner_expiry ON reader_library(owner,expires)")
+    c.execute("CREATE INDEX IF NOT EXISTS reader_library_owner_order ON reader_library(owner,favorite DESC,accessed DESC)")
     c.execute("CREATE TABLE IF NOT EXISTS reader_library_policy(id INTEGER PRIMARY KEY CHECK(id=1),student_limit INTEGER NOT NULL,teacher_limit INTEGER NOT NULL)")
     c.execute("INSERT OR IGNORE INTO reader_library_policy VALUES(1,?,?)",(READER_STUDENT_LIMIT,READER_TEACHER_LIMIT))
     c.execute("""CREATE TRIGGER IF NOT EXISTS reader_library_student_deleted

@@ -8,6 +8,32 @@ from studio_markup import clean_rich
 from studio_documents import teacher_reader_document
 
 class StudioStructure(unittest.TestCase):
+    def test_media_budget_rejects_excess_work_and_releases_after_error(self):
+        from studio_media_budget import WorkBudget
+        budget=WorkBudget(1)
+        with self.assertRaises(ValueError):
+            with budget.lease() as acquired:
+                self.assertTrue(acquired)
+                with budget.lease() as second:
+                    self.assertFalse(second)
+                raise ValueError('fixture')
+        with budget.lease() as acquired:
+            self.assertTrue(acquired)
+
+    def test_reader_and_pending_booking_indexes_support_query_plans(self):
+        import sqlite3
+        from studio_schema_members import core_tables
+        c=sqlite3.connect(':memory:')
+        c.row_factory=sqlite3.Row
+        try:
+            core_tables(c)
+            reader=c.execute("EXPLAIN QUERY PLAN SELECT id FROM reader_library WHERE owner=? ORDER BY favorite DESC,accessed DESC",('fixture',)).fetchall()
+            self.assertIn('reader_library_owner_order',str([r[3] for r in reader]))
+            expiry=c.execute("EXPLAIN QUERY PLAN SELECT id FROM bookings WHERE status='pending' AND expires<=?",(100,)).fetchall()
+            self.assertIn('bookings_pending_expiry',str([r[3] for r in expiry]))
+        finally:
+            c.close()
+
     def test_rich_formatting_keeps_styles_and_bounds_image_decoding(self):
         import base64
         from io import BytesIO

@@ -1019,9 +1019,9 @@
   const resetDate=b('전체 보기',()=>{dateFilter.value='';loadCommunity()});
   if(filters===refresh.parentElement)filters.replaceChildren(dateLabel,resetDate,refresh);else filters.replaceChildren(dateLabel,resetDate);
   dateFilter.addEventListener('change',()=>loadCommunity());
-  const soundtrack=journalFeedMusic(feed,b,()=>currentStudioView==='sevenBeatitudes'&&!community.classList.contains('hidden'));filters.append(soundtrack.toggle);
+  const soundtrack=journalFeedMusic(feed,b,()=>currentStudioView==='sevenBeatitudes'&&!community.classList.contains('hidden'),journalSoundPreferences(qaIdentity));filters.append(soundtrack.toggle,soundtrack.volume);
   const clearFeed=()=>{if(typeof disposeInlineStudy==='function')disposeInlineStudy(feed);soundtrack.clear();communityEpoch++;loading=false;pageNumber=1;seenPosts.clear();feed.replaceChildren();topic.replaceChildren();topic.hidden=true;more.hidden=true;status.textContent=''};
-  function syncCommunity(){const id=qaIdentity();if(id!==communityIdentity){clearFeed();communityIdentity=id}if(learningCommunityOwner&&(!eligible()||learningCommunityOwner!==id))setLearningContext(false)}
+  function syncCommunity(){const id=qaIdentity();if(id!==communityIdentity){clearFeed();communityIdentity=id;soundtrack.restore()}if(learningCommunityOwner&&(!eligible()||learningCommunityOwner!==id))setLearningContext(false)}
   function addComments(card,item){
    const section=node('div','','diary-comments'),heading=node('p','댓글','tiny'),list=node('div'),message=node('p','','tiny');message.setAttribute('role','status');
    const toggle=b('댓글 더 보기',()=>{expanded=!expanded;render()});toggle.hidden=true;toggle.setAttribute('aria-expanded','false');

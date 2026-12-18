@@ -109,7 +109,8 @@ def register_routes(app):
             backup_bytes=sum(p.stat().st_size for p in database_backups.backup_files(database_backups.backup_directory()))
             with context.db(settings.DB) as c:
                 checks=collect_health_checks(c,context.now(),latest,dict(bank_sync) if bank_sync else None,warning)
-            response=jsonify(checks=checks,checked_at=time.time(),bankapi_sync=dict(bank_sync) if bank_sync else None,bankapi_auto_enabled=checkout_policy.bank_auto_enabled(),disk={'total_bytes':usage.total,'used_bytes':usage.used,'free_bytes':usage.free,'used_percent':used_percent,'warning':warning,'database_bytes':db_bytes,'backup_bytes':backup_bytes},incidents=incidents,incident_count=incident_count,integrity=integrity,unresolved_payments=unresolved,failed_notifications=failed,latest_backup=latest,backup_configured=database_backups.backup_enabled(),backup_stale=not latest or time.time()-latest>36*3600)
+                journal_mode=c.execute('PRAGMA journal_mode').fetchone()[0]
+            response=jsonify(database_journal_mode=journal_mode,checks=checks,checked_at=time.time(),bankapi_sync=dict(bank_sync) if bank_sync else None,bankapi_auto_enabled=checkout_policy.bank_auto_enabled(),disk={'total_bytes':usage.total,'used_bytes':usage.used,'free_bytes':usage.free,'used_percent':used_percent,'warning':warning,'database_bytes':db_bytes,'backup_bytes':backup_bytes},incidents=incidents,incident_count=incident_count,integrity=integrity,unresolved_payments=unresolved,failed_notifications=failed,latest_backup=latest,backup_configured=database_backups.backup_enabled(),backup_stale=not latest or time.time()-latest>36*3600)
             response.headers['Cache-Control']='private, no-store'
             return response
         except (sqlite3.Error,OSError,ValueError):

@@ -112,13 +112,21 @@ class SpeechCache:
             path.unlink(missing_ok=True)
 
 
+from studio_media_budget import media_worker
+
+
 def compress_speech(raw):
+    with media_worker.lease() as acquired:
+        return _compress_speech(raw) if acquired else (raw, 'audio/wav')
+
+
+def _compress_speech(raw):
     try:
         import imageio_ffmpeg
         result = subprocess.run(
             [imageio_ffmpeg.get_ffmpeg_exe(), '-hide_banner', '-loglevel', 'error',
-             '-f', 'wav', '-i', 'pipe:0', '-map_metadata', '-1', '-ac', '1',
-             '-codec:a', 'libmp3lame', '-b:a', '48k', '-f', 'mp3', 'pipe:1'],
+             '-threads', '1', '-f', 'wav', '-i', 'pipe:0', '-map_metadata', '-1', '-ac', '1',
+             '-threads', '1', '-codec:a', 'libmp3lame', '-b:a', '48k', '-f', 'mp3', 'pipe:1'],
             input=raw, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=15, check=True)
         if result.stdout and len(result.stdout) < len(raw):
             return result.stdout, 'audio/mpeg'

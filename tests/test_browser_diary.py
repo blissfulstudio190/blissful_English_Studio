@@ -1318,7 +1318,7 @@ class BrowserDiary(unittest.TestCase):
             try:
                 page=browser.new_page(viewport={'width':390,'height':700})
                 page.set_content('<style>article{height:700px}</style><main></main>')
-                page.add_script_tag(content=(ROOT/'frontend/js/journal-music.js').read_text())
+                page.add_script_tag(content=(ROOT/'frontend/js/journal-audio.js').read_text()+'\n'+(ROOT/'frontend/js/journal-music.js').read_text())
                 page.evaluate("""()=>{
                   const feed=document.querySelector('main');
                   const b=(text,fn)=>{const el=document.createElement('button');el.onclick=fn;return el};
@@ -1410,7 +1410,7 @@ class BrowserDiary(unittest.TestCase):
                     transport=(ROOT/'frontend/js/booking-and-account.js').read_text()
                     page.add_script_tag(content=transport[transport.index('async function studioJsonRequest('):transport.index('function button(')])
                     page.add_script_tag(content=(ROOT/'frontend/js/study-notices.js').read_text())
-                    page.add_script_tag(content=(ROOT/'frontend/js/journal-music.js').read_text())
+                    page.add_script_tag(content=(ROOT/'frontend/js/journal-audio.js').read_text()+'\n'+(ROOT/'frontend/js/journal-music.js').read_text())
                     page.add_script_tag(content=study_layout_helpers())
                     page.add_script_tag(content=(ROOT/'frontend/js/student-diary.js').read_text())
                     nav=page.locator('#sevenBeatitudes .blessing-community-navigation')
@@ -1662,7 +1662,7 @@ class BrowserDiary(unittest.TestCase):
                 page=browser.new_page(viewport={'width':320,'height':700})
                 page.set_content(styles+'<main class="wrap"><section id="studentJournalPage"></section></main>')
                 page.add_script_tag(content=(ROOT/'frontend/js/journal-tools.js').read_text())
-                page.add_script_tag(content=(ROOT/'frontend/js/journal-music.js').read_text())
+                page.add_script_tag(content=(ROOT/'frontend/js/journal-audio.js').read_text()+'\n'+(ROOT/'frontend/js/journal-music.js').read_text())
                 page.add_script_tag(content=(ROOT/'frontend/js/journal-card.js').read_text())
                 page.evaluate("""() => {
                   const node=(tag,text='',cls='')=>{const el=document.createElement(tag);el.textContent=text;el.className=cls;return el};
@@ -1771,7 +1771,7 @@ class BrowserDiary(unittest.TestCase):
                 page.add_script_tag(content=transport[transport.index('async function studioJsonRequest('):transport.index('function button(')])
                 page.add_script_tag(content=(ROOT/'frontend/js/study-notices.js').read_text())
                 page.add_script_tag(content=(ROOT/'frontend/js/journal-tools.js').read_text())
-                page.add_script_tag(content=(ROOT/'frontend/js/journal-music.js').read_text())
+                page.add_script_tag(content=(ROOT/'frontend/js/journal-audio.js').read_text()+'\n'+(ROOT/'frontend/js/journal-music.js').read_text())
                 page.add_script_tag(content=(ROOT/'frontend/js/journal-card.js').read_text())
                 page.add_script_tag(content=study_layout_helpers())
                 page.add_script_tag(content=(ROOT/'frontend/js/student-diary.js').read_text())

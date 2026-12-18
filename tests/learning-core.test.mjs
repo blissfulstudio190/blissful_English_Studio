@@ -355,10 +355,21 @@ test('inline PDF playback highlights and scrolls original word geometry, includi
 });
 
 test('music clip pointer keeps the grab position and clamps start at both track ends',()=>{
- const code=readFileSync(new URL('../frontend/js/journal-music.js',import.meta.url),'utf8');
+ const code=readFileSync(new URL('../frontend/js/journal-audio.js',import.meta.url),'utf8')+'\n'+readFileSync(new URL('../frontend/js/journal-music.js',import.meta.url),'utf8');
  const {journalClipStart,journalClipPointerStart}=vm.runInNewContext(code+'\n;({journalClipStart,journalClipPointerStart})');
  assert.equal(journalClipPointerStart(45,10,0.5,2.5),20);
  assert.equal(journalClipPointerStart(45,10,0,5),0);
  assert.equal(journalClipPointerStart(45,10,1,5),35);
  assert.equal(journalClipStart(15,15,10),0);
+});
+
+test('shared audio utilities use real RMS and keep sound preferences scoped',()=>{
+ const code=readFileSync(new URL('../frontend/js/journal-audio.js',import.meta.url),'utf8');
+ const data=new Map();
+ const {journalWaveRms,journalSoundPreferences}=vm.runInNewContext(code+'\n;({journalWaveRms,journalSoundPreferences})',{localStorage:{getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v)}});
+ assert.equal(journalWaveRms([0,0,1,1],2),'0f');
+ assert.equal(journalWaveRms([0,0],2),'00');
+ let owner='alice';const prefs=journalSoundPreferences(()=>owner);
+ prefs.set('volume',70);assert.equal(prefs.get('volume',40),70);
+ owner='bob';assert.equal(prefs.get('volume',40),40);
 });
