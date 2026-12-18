@@ -172,9 +172,17 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(page.locator('#speakingPhase')).to_contain_text('답변 중')
                 page.locator('#speakingAdvance').click()
                 page.clock.run_for(100)
-                for _ in range(6):
+                for number in range(2, 8):
+                    expect(page.locator('#speakingQuestionNumber')).to_have_text(f'{number} / 15')
+                    expect(page.locator('#speakingQuestionType')).to_have_text('1st Session')
+                    expect(page.locator('#speakingAdjustment')).to_be_hidden()
+                    expect(page.locator('#speakingSkip')).to_have_text('다음')
+                    expect(page.locator('#speakingSimulationPanel')).to_have_class(re.compile('speaking-exam-active'))
+                    expect(page.locator('#myLessonTabs')).to_be_hidden()
+                    expect(page.locator('.speaking-interview')).to_be_visible()
                     page.locator('#speakingSkip').click()
                 expect(page.locator('#speakingAdjustment')).to_be_visible()
+                expect(page.locator('#speakingAdjustment')).to_contain_text('1차 7문항')
                 page.locator('[data-speaking-adjustment="-1"]').click()
                 expect(page.locator('#speakingQuestionNumber')).to_have_text('8 / 12')
                 expect(page.locator('#speakingQuestionType')).to_have_text('2nd Session')
