@@ -617,6 +617,21 @@ class BrowserSignup(unittest.TestCase):
                 for width,height in ((320,740),(390,844),(844,360),(1366,900),(1920,900)):
                     page.set_viewport_size({'width':width,'height':height})
                     boxes=[page.locator('#'+name).bounding_box() for name in ('passes','checkout')]
+                    # Measure each screen independently as in actual navigation. One screen may
+                    # need a vertical scrollbar while the other does not.
+                    switched=[]
+                    for name,other in (('passes','checkout'),('checkout','passes')):
+                        page.evaluate("([name,other])=>{document.getElementById(name).classList.remove('hidden');document.getElementById(other).classList.add('hidden')}",[name,other])
+                        section_box=page.locator('#'+name).bounding_box()
+                        card_selector='#passPurchaseCard' if name=='passes' else '.checkout-product'
+                        card_box=page.locator('#'+name+' '+card_selector).bounding_box()
+                        self.assertAlmostEqual(section_box['width'],card_box['width'],delta=1)
+                        self.assertAlmostEqual(section_box['x'],card_box['x'],delta=1)
+                        self.assertEqual(page.evaluate("getComputedStyle(document.documentElement).scrollbarGutter"),'stable')
+                        switched.append(section_box)
+                    self.assertAlmostEqual(switched[0]['width'],switched[1]['width'],delta=1)
+                    self.assertAlmostEqual(switched[0]['x'],switched[1]['x'],delta=1)
+                    page.evaluate("document.getElementById('passes').classList.remove('hidden')")
                     for box in boxes:
                         self.assertAlmostEqual(box['x'],boxes[0]['x'],delta=1)
                         self.assertAlmostEqual(box['width'],boxes[0]['width'],delta=1)

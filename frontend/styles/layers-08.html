@@ -304,7 +304,7 @@ body[data-studio-session-role="teacher"]>header>nav.header-nav #teacherLogout .h
 }
 
 /* Keep viewport width stable when switching between short and long student panels. */
-html:has(#profile:not(.hidden)),html:has(#myLessons:not(.hidden)){scrollbar-gutter:stable}
+html:has(:is(#profile,#myLessons,#passes,#checkout):not(.hidden)){scrollbar-gutter:stable}
 </style>
 <style id="study-certificates-style">
 #certificateDialog{width:min(92vw,740px);max-height:90vh;overflow:auto}
