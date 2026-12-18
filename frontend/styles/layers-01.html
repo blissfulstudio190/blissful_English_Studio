@@ -205,8 +205,8 @@ body>header>.header-nav{position:absolute;right:8px;bottom:6px;}
 #bookingPassCard{margin:0 0 18px} #bookingPassCard .pass-grid{margin-top:12px}
 #student .slot.no-credit{cursor:pointer} #student .slot.no-credit:hover,#student .slot.no-credit:focus-visible{background:#b94d5d!important;border-color:#b94d5d!important;color:white!important} #student .slot.no-credit.active{background:#fbe9ec!important;border-color:#b94d5d!important;color:#963b4b!important} #student .slot.no-credit.active:hover{color:white!important;background:#b94d5d!important}
 #pay.buy-first{background:#795ca7;color:white;cursor:pointer} #pay.buy-first:hover:not(:disabled),#pay.buy-first:focus-visible{background:#563784!important;color:white!important}
-.bundle-visuals{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:16px 0}.bundle-option{background:#fff;border:1px solid #dfd3ec;border-radius:12px;padding:13px;text-align:left;color:#352b48;cursor:pointer;min-width:0;transition:background .18s,border-color .18s}.bundle-option:hover:not(:disabled){background:#f6effc;border-color:#795ca7}.bundle-option.active{background:#f6effc;border-color:#795ca7;box-shadow:0 0 0 1px #795ca7}.bundle-option:disabled{cursor:default;opacity:.65}.bundle-option strong,.bundle-option .bundle-price{display:block}.bundle-option .bundle-price{font-weight:400;color:#65458c;font-size:17px;margin-top:8px}.bundle-option .pass-blocks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));max-width:263px;gap:5px;margin:10px 0}.bundle-option .pass-blocks .pass-block{width:100%;min-width:0}.bundle-option .pass-block{width:clamp(42px,5vw,62px);height:34px;min-height:34px;font-size:11px;padding:3px}.bundle-option.trial-option{grid-column:1/-1}.bundle-option .tiny{margin-top:5px}.bundle-choice-native{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-@media(max-width:550px){.bundle-visuals{grid-template-columns:1fr}.bundle-option .pass-block{width:52px}}
+.bundle-visuals{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:16px 0}.bundle-option{background:#fff;border:1px solid #dfd3ec;border-radius:12px;padding:13px;text-align:left;color:#352b48;cursor:pointer;min-width:0;transition:background .18s,border-color .18s}.bundle-option:hover:not(:disabled){background:#f6effc;border-color:#795ca7}.bundle-option.active{background:#f6effc;border-color:#795ca7;box-shadow:0 0 0 1px #795ca7}.bundle-option:disabled{cursor:default;opacity:.65}.bundle-option strong,.bundle-option .bundle-price{display:block}.bundle-option .bundle-price{font-weight:400;color:#65458c;font-size:17px;margin-top:8px}.bundle-option.trial-option{grid-column:1/-1}.bundle-option .tiny{margin-top:5px}.bundle-choice-native{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media(max-width:550px){.bundle-visuals{grid-template-columns:1fr}}
 
 /* Booking display refinements */
 #student #passBalances .zero-pass{font-family:var(--studio-font);font-weight:400;letter-spacing:-.5px}
@@ -248,11 +248,7 @@ body>header>.header-nav{position:absolute;right:8px;bottom:6px;}
 #student .choice[class*="duration-"].active{box-shadow:inset 0 0 0 1px var(--lesson-ink);border-color:var(--lesson-ink)}
 #student .choice[class*="duration-"]:hover,#student .choice[class*="duration-"]:focus-visible{background:var(--lesson-hover);border-color:var(--lesson-ink)}
 #student .choice.no-credit:hover,#student .choice.no-credit:focus-visible{background:#b94d5d;color:#fff;border-color:#b94d5d;box-shadow:inset 0 0 0 1px #b94d5d}
-.bundle-option .pass-block{transition:background .18s,border-color .18s,color .18s}
-.bundle-option:hover:not(:disabled) .pass-block--25,.bundle-option:focus-visible .pass-block--25{background:#f2e2bc;border-color:#d4bc86;color:#685633}
-.bundle-option:hover:not(:disabled) .pass-block--50,.bundle-option:focus-visible .pass-block--50{background:#bfe2d3;border-color:#85bda5;color:#285c4a}
-.bundle-option:hover:not(:disabled) .pass-block--100,.bundle-option:focus-visible .pass-block--100{background:#e6c1cf;border-color:#c48ba0;color:#783e50}
-.bundle-option.trial-option:hover:not(:disabled) .pass-block--50,.bundle-option.trial-option:focus-visible .pass-block--50{background:#edf3c9;border-color:#cbd88a;color:#53652c}
+
 .bundle-option:has(.pass-block--25):hover:not(:disabled){background:#fffcf5;border-color:#d4bc86}
 .bundle-option:has(.pass-block--50):hover:not(:disabled){background:#f3faf6;border-color:#85bda5}
 .bundle-option:has(.pass-block--100):hover:not(:disabled){background:#fbf3f5;border-color:#c48ba0}
@@ -272,29 +268,23 @@ body>header>#viewToggle{font:inherit;font-size:13px;font-weight:400;padding:6px 
 #homeSlots button.preview-time:hover,#homeSlots button.preview-time:focus-visible{background:#b94d5d;border-color:#b94d5d;color:#fff}
 #homeSlotHint.login-required{color:#a03a4c;font-weight:400}
 
-/* Uniform pass borders, blue 100-minute palette, and identical hover/selection. */
+/* Uniform pass borders and blue 100-minute palette. */
 .pass-block{border-width:2px;font-weight:400}
 .pass-block--25{border-color:#cbb483}
 .pass-block--50{border-color:#85bda5}
 .pass-block--100{background:#dceafa;color:#315c87;border-color:#9ab9dc}
 #student .choice.duration-100{--lesson-bg:#dceafa;--lesson-ink:#315c87;--lesson-edge:#9ab9dc;--lesson-hover:#b9d4f2}
-.bundle-option:is(.active,:hover:not(:disabled),:focus-visible) .pass-block--25{background:#f2e2bc;border-color:#d4bc86;color:#685633}
-.bundle-option:is(.active,:hover:not(:disabled),:focus-visible) .pass-block--50{background:#bfe2d3;border-color:#85bda5;color:#285c4a}
-.bundle-option:is(.active,:hover:not(:disabled),:focus-visible) .pass-block--100{background:#b9d4f2;border-color:#729fcf;color:#315c87}
 .bundle-option:has(.pass-block--25):is(.active,:hover:not(:disabled),:focus-visible){background:#fffcf5;border-color:#d4bc86;box-shadow:0 0 0 1px #d4bc86}
 .bundle-option:has(.pass-block--50):is(.active,:hover:not(:disabled),:focus-visible){background:#f3faf6;border-color:#85bda5;box-shadow:0 0 0 1px #85bda5}
 .bundle-option:has(.pass-block--100):is(.active,:hover:not(:disabled),:focus-visible){background:#eff6ff;border-color:#729fcf;box-shadow:0 0 0 1px #729fcf}
 .bundle-option.trial-option:is(.active,:hover:not(:disabled),:focus-visible){background:#fafbe9;border-color:#cbd88a;box-shadow:0 0 0 1px #cbd88a}
-.bundle-option.trial-option:is(.active,:hover:not(:disabled),:focus-visible) .pass-block--50{background:#edf3c9;border-color:#cbd88a;color:#53652c}
 body>header>#viewToggle,body>header>.header-nav button.link{font:650 13px/1.55 var(--studio-font);padding:6px 10px;border-width:1px;border-style:solid;box-sizing:border-box;border-radius:8px;white-space:nowrap}
 @media(max-width:700px){body>header>#viewToggle,body>header>.header-nav button.link{font-size:11px;padding:4px 6px}}
 #slotHint.pass-required{color:#a03a4c;font-weight:400}
 
 /* Trial is a duration dropdown option, with an orange purchase card. */
 #bundleVisuals .trial-option{grid-column:1/-1;background:#fffaf4;border-color:#e4c39e}
-#bundleVisuals .trial-option .pass-block--50{background:#ffdab5;border-color:#e8a668;color:#8b4919}
 #bundleVisuals .trial-option:is(.active,:hover:not(:disabled),:focus-visible){background:#fff0df;border-color:#d88942;box-shadow:0 0 0 1px #d88942}
-#bundleVisuals .trial-option:is(.active,:hover:not(:disabled),:focus-visible) .pass-block--50{background:#ffc58e;border-color:#d88942;color:#783b10}
 #bundleVisuals .trial-option .bundle-price{color:#94511c}
 
 /* Guest calendar and unavailable-credit calendar feedback. */
@@ -410,12 +400,9 @@ button:not(:disabled):not(.global-banner):is(:hover,:focus-visible){filter:brigh
 .visual-pass-eyebrow{font:600 10px/1.4 var(--studio-font);letter-spacing:1.5px;margin-bottom:5px;opacity:.85}
 .visual-pass-description h3{font-size:19px;line-height:1.45;margin:0;color:inherit}
 .visual-pass-price{font-size:21px;white-space:nowrap;color:inherit}
-.visual-pass-item .visual-pass-blocks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;max-width:420px;margin:15px 0 12px}
-.visual-pass-item .visual-pass-blocks .pass-block{width:100%;height:60px;min-height:60px;font-family:var(--studio-font);font-size:15px;border-radius:9px}
 .visual-pass-item .visual-pass-blocks small{font:500 9px/1.2 var(--studio-font);letter-spacing:.4px}
-.visual-pass-item--trial .visual-pass-blocks .pass-block{background:#ffdab5;border-color:#e8a668;color:#8b4919}
 .visual-pass-meta{display:flex;gap:6px 15px;flex-wrap:wrap;font-size:12px;line-height:1.5}
-@media(max-width:480px){.checkout-line.visual-pass-item{padding:13px 12px}.visual-pass-description h3{font-size:17px}.visual-pass-price{font-size:18px}.visual-pass-item .visual-pass-blocks{gap:5px}.visual-pass-item .visual-pass-blocks .pass-block{height:49px;min-height:49px;font-size:13px}.visual-pass-item .visual-pass-blocks small{font-size:7px;letter-spacing:0}}
+@media(max-width:480px){.checkout-line.visual-pass-item{padding:13px 12px}.visual-pass-description h3{font-size:17px}.visual-pass-price{font-size:18px}.visual-pass-item .visual-pass-blocks small{font-size:7px;letter-spacing:0}}
 
 
 /* Compact balances on the greeting line; existing booking and purchase logic is unchanged. */

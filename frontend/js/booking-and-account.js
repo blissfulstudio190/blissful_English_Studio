@@ -357,7 +357,29 @@ function renderCheckoutExistingBankOrder(){
  if(!local){const change=button('기존 주문 삭제','secondary',async()=>{change.disabled=true;await deletePendingBankOrder(order);if(currentStudioView==='checkout')renderCheckoutExistingBankOrder();});change.disabled=bundleBusy||bankCancelBusy;actions.append(change);}
  const refresh=button('상태 새로고침','link',async()=>{refresh.disabled=true;try{await loadPasses()}catch(e){$('#checkoutError').textContent=e.message||'주문 상태를 확인하지 못했습니다.'}finally{refresh.disabled=false;}});actions.append(refresh);box.append(actions);
 }
-function syncPaymentAvailability(){const enabled=paymentsEnabled();$('#cashReceiptFields').classList.toggle('hidden',!config.cashReceiptEnabled||!bankSelected());$('#bankCheckout').classList.toggle('hidden',!bankEnabled()&&!cardRequestEnabled());const choice=$('#paymentChoice');choice.querySelector('[value="bank"]').disabled=!bankEnabled();choice.querySelector('[value="card"]').disabled=!cardRequestEnabled();choice.querySelector('[value="toss"]').disabled=!tossEnabled()||!!cartItem?.bankTest;if(cartItem?.bankTest&&bankEnabled())choice.value='bank';else if(choice.selectedOptions[0]?.disabled)choice.value=bankEnabled()?'bank':cardRequestEnabled()?'card':'toss';$('#cardCheckoutGuide').hidden=!cardSelected();$('#bankCheckoutFields').classList.toggle('hidden',!bankSelected());for(const el of document.querySelectorAll('#bankCheckoutFields .bank-account-display,#bankCheckoutFields .bank-amount-row'))el.classList.toggle('hidden',bankAutoEnabled());$('#bankAccountInfo').textContent=bankEnabled()?[config.bankAccount.bank,config.bankAccount.account,'예금주 '+config.bankAccount.holder].join(' · '):'';$('#paymentChoiceLabel').classList.toggle('hidden',!!cartItem?.bankTest);$('#bankPendingNotice').textContent='주문을 먼저 접수하시면 입금 계좌와 금액을 안내해 드립니다.';$('#bankPendingNotice').classList.toggle('hidden',!bankEnabled()||(!bankAutoEnabled()&&tossEnabled()));const help=$('#bankCheckoutHelp');if(help)help.textContent='실제 송금할 입금자명을 입력하고 주문을 접수해 주세요.';$('#bankAmount').textContent=fmt(cartItem?itemPrice(cartItem):0);$('#copyBankAccount').disabled=!bankEnabled();$('#copyBankAmount').disabled=!cartItem;$('#checkoutPay').textContent=cardSelected()?'카드결제 주문 접수하기':bankSelected()?'주문 접수하기':(config.test?'테스트 결제하기 ':'결제하기 ')+fmt(cartItem?itemPrice(cartItem):0);$('#buyBundle').disabled=bundleBusy;$('#checkoutPay').disabled=!enabled||bundleBusy||!cartItem;$('#checkoutUnavailable').classList.toggle('hidden',enabled);$('#checkoutBack').disabled=bundleBusy;$('#paymentUnavailable').classList.toggle('hidden',enabled);$('#homeTrial').disabled=!hasBookableTrial();$('#homeTrial').title='';renderCheckoutExistingBankOrder();}
+function syncPaymentAvailability(){
+ const enabled=paymentsEnabled(),choice=$('#paymentChoice');
+ choice.querySelector('[value="bank"]').disabled=!bankEnabled();
+ choice.querySelector('[value="card"]').disabled=!cardRequestEnabled();
+ choice.querySelector('[value="toss"]').disabled=!tossEnabled()||!!cartItem?.bankTest;
+ if(cartItem?.bankTest)choice.value='bank';
+ else if(!choice.selectedOptions[0]||choice.selectedOptions[0].disabled)choice.value=defaultCheckoutPaymentMethod();
+ const bank=bankSelected(),card=cardSelected();
+ $('#cashReceiptFields').classList.toggle('hidden',!config.cashReceiptEnabled||!bank);
+ $('#bankCheckout').classList.toggle('hidden',!bankEnabled()&&!cardRequestEnabled());
+ $('#cardCheckoutGuide').hidden=!card;$('#bankCheckoutFields').classList.toggle('hidden',!bank);
+ for(const el of document.querySelectorAll('#bankCheckoutFields .bank-account-display,#bankCheckoutFields .bank-amount-row'))el.classList.toggle('hidden',bankAutoEnabled());
+ $('#bankAccountInfo').textContent=bankEnabled()?[config.bankAccount.bank,config.bankAccount.account,'예금주 '+config.bankAccount.holder].join(' · '):'';
+ $('#paymentChoiceLabel').classList.toggle('hidden',!!cartItem?.bankTest);
+ $('#bankPendingNotice').textContent='주문을 먼저 접수하시면 입금 계좌와 금액을 안내해 드립니다.';
+ $('#bankPendingNotice').classList.toggle('hidden',!bankEnabled()||(!bankAutoEnabled()&&tossEnabled()));
+ const help=$('#bankCheckoutHelp');if(help)help.textContent='실제 송금할 입금자명을 입력하고 주문을 접수해 주세요.';
+ $('#bankAmount').textContent=fmt(cartItem?itemPrice(cartItem):0);$('#copyBankAccount').disabled=!bankEnabled();$('#copyBankAmount').disabled=!cartItem;
+ $('#checkoutPay').textContent=card?'카드결제 주문 접수하기':bank?'주문 접수하기':(config.test?'테스트 결제하기 ':'결제하기 ')+fmt(cartItem?itemPrice(cartItem):0);
+ $('#buyBundle').disabled=bundleBusy;$('#checkoutPay').disabled=!enabled||bundleBusy||!cartItem;
+ $('#checkoutUnavailable').classList.toggle('hidden',enabled);$('#checkoutBack').disabled=bundleBusy;$('#paymentUnavailable').classList.toggle('hidden',enabled);
+ $('#homeTrial').disabled=!hasBookableTrial();$('#homeTrial').title='';renderCheckoutExistingBankOrder();
+}
 $('#paymentChoice').onchange=syncPaymentAvailability;
 async function copyBankValue(value){const status=$('#bankCopyStatus');try{await navigator.clipboard.writeText(String(value));status.textContent='복사했습니다.';}catch(e){status.textContent='자동 복사가 되지 않았습니다. 표시된 정보를 직접 복사해 주세요.';}}
 $('#copyBankAccount').onclick=()=>{if(bankEnabled())copyBankValue(config.bankAccount.account)};$('#copyBankAmount').onclick=()=>{if(cartItem&&bankSelected())copyBankValue(itemPrice(cartItem))};
@@ -492,8 +514,8 @@ let refundTarget=null,refundAction=null;
 function openPassRefund(r,action){if(!admin||student)return;refundTarget=r;refundAction=action;let f=$('#passRefundForm');f.reset();$('#passRefundStatus').textContent='';$('#passRefundHeading').textContent=({hold:'환불 처리 시작',complete:'환불 완료 기록',release:'환불 보류 해제',revoke:'수강권 회수'})[action];$('#passRefundOrder').textContent=r.duration+'분 × '+r.quantity+'회 · 남은 '+r.remaining+'회 · '+fmt(r.amount);$('#passRefundHint').textContent=(local?'데모: 실제 결제 및 환불 없음. ':'')+({hold:'보류 중에는 이 수강권을 예약에 사용할 수 없습니다. 연결된 예정·진행 중 수업은 먼저 정리해 주세요. 토스에서 실제 환불을 별도로 처리해야 합니다.',complete:'토스에서 확인한 실제 환불 금액을 기록합니다. 참고용 미사용분 비례 금액: '+fmt(Math.round(r.amount*r.remaining/r.quantity))+'. 법정 기준 및 계약 내용을 확인해 주세요. 이 버튼은 금액을 송금하지 않습니다.',release:'토스에서 환불되지 않은 것이 확인된 경우에만 해제하세요.',revoke:'남은 수강권을 회수합니다. 실제 수납 금액의 환불은 별도로 처리해야 하며, 이 작업은 송금하지 않습니다.'})[action];let complete=action==='complete',verify=complete||action==='release';$('#passRefundAmountFields').classList.toggle('hidden',!complete);f.elements.amount.required=complete;f.elements.amount.max=r.amount;f.elements.reference.required=complete;$('#passRefundVerify').classList.toggle('hidden',!verify);f.elements.verified.required=verify;$('#passRefundVerifyText').textContent=complete?(local?'데모 환불 확인':'토스에서 실제 환불 완료 확인'):(local?'데모 환불 미진행 확인':'토스에서 환불 미진행 확인');if(r.payment_method==='bank'){ $('#passRefundHint').textContent=({hold:'수강권을 보류합니다. 연결된 예약을 먼저 정리하고 실제 계좌이체 환불은 은행에서 별도로 처리해 주세요.',complete:'은행에서 실제 환불한 금액과 거래 확인번호를 기록합니다. 이 버튼은 송금하지 않습니다.',release:'은행 거래내역에서 환불되지 않았음을 확인한 경우에만 해제하세요.'})[action]||$('#passRefundHint').textContent;$('#passRefundVerifyText').textContent=complete?'은행 환불 완료 확인':'은행 환불 미진행 확인';}$('#passRefundDialog').showModal()}
 function localPassRefund(x){const rows=allOrders(),r=rows.find(o=>o.id===x.id);if(!r)throw Error('수강권을 찾을 수 없습니다.');if(['hold','revoke'].includes(x.action)){if(!['paid','demo'].includes(r.status))throw Error('처리할 수 없는 상태입니다.');if(load().some(b=>b.student_id===r.student_id&&['paid','demo','pending','processing','review'].includes(b.status)&&new Date(b.date+'T'+b.end+':00+09:00').getTime()>Date.now()&&(b.pass_allocations||[[b.pass_order,1]]).some(a=>a[0]===r.id)))throw Error('연결된 예정·진행 중 예약을 먼저 정리해 주세요.');if(x.action==='hold'&&r.amount>0){r.refund_prior=r.status;r.status='refund_pending'}else if(x.action==='revoke'&&r.amount===0&&r.remaining>0){r.status='revoked';r.remaining=0}else throw Error('수강권 유형을 확인해 주세요.')}else{if(r.status!=='refund_pending'||!x.verified)throw Error('환불 확인이 필요합니다.');if(x.action==='complete'){if(!Number.isInteger(x.amount)||x.amount<=0||x.amount>r.amount||!x.reference)throw Error('환불 금액 및 참조번호를 확인하세요.');r.status='refunded';r.refunded_amount=x.amount;r.remaining=0}else r.status=r.refund_prior||'demo'}saveOrders(rows)}
 $('#passRefundClose').onclick=()=>$('#passRefundDialog').close();$('#passRefundForm').onsubmit=async e=>{e.preventDefault();if(!admin||student||!refundTarget)return;const f=e.target,b=$('#passRefundSubmit');const x={id:refundTarget.id,action:refundAction,reason:f.elements.reason.value.trim(),amount:Number(f.elements.amount.value),reference:f.elements.reference.value.trim(),verified:f.elements.verified.checked};b.disabled=true;try{if(local)localPassRefund(x);else await api('admin/pass-refund',x);$('#passRefundDialog').close();await refresh()}catch(err){$('#passRefundStatus').textContent=err.message}finally{b.disabled=false}};
-$('#cashReceiptType').onchange=()=>{const kind=$('#cashReceiptType').value;$('#cashReceiptNumberLabel').classList.toggle('hidden',kind==='none');$('#cashReceiptNumberText').textContent=kind==='corporate'?'사업자등록번호':'휴대폰 번호 또는 현금영수증 카드 번호';$('#cashReceiptNumber').value='';};
-function resetCashReceiptChoice(){$('#cashReceiptType').value='none';$('#cashReceiptType').onchange();}
+$('#cashReceiptType').onchange=()=>{const choice=$('#cashReceiptType'),kind=choice.value;$('#cashReceiptSelection').textContent=choice.selectedOptions[0]?.textContent||'신청하지 않음';$('#cashReceiptNumberLabel').classList.toggle('hidden',kind==='none');$('#cashReceiptNumberText').textContent=kind==='corporate'?'사업자등록번호':'휴대폰 번호 또는 현금영수증 카드 번호';$('#cashReceiptNumber').value='';};
+function resetCashReceiptChoice(){$('#cashReceiptType').value='none';$('#cashReceiptType').onchange();$('#cashReceiptFields').open=false;}
 function bundleDurationMinutes(){return $('#bundleDuration').value==='trial'?50:Number($('#bundleDuration').value)}
 function bundleTotal(){let trial=$('#bundleDuration').value==='trial',quantity=$('#bundleQuantity');if(trial)quantity.value='1';else if(![4,8].includes(+quantity.value))quantity.value='4';let q=+quantity.value,n=bundleDurationMinutes();$('#bundleTotal').textContent=fmt(itemPrice({n,q}));$('#bundleValidity').textContent='부가세 포함 · '+(trial?'결제 완료일':'실제 첫 수업일')+'로부터 '+bundleExpiryWeeks[q]+'주간 유효';renderBundleOptions()}
 function renderDurationChoices(){
@@ -545,9 +567,11 @@ function validCheckoutSelection(item){
   (!student.guest_trial||(item.n===50&&item.q===1))&&
   (student.guest_trial||item.q!==1||student.phone_verified||config.review));
 }
+function defaultCheckoutPaymentMethod(){return cartItem?.bankTest?'bank':cardRequestEnabled()?'card':bankEnabled()?'bank':'toss';}
 function restoreCheckoutSelection(item){
  if(!validCheckoutSelection(item))return false;
  cartItem={n:item.n,q:item.q,bankTest:item.bankTest===true};
+ $('#paymentChoice').value=defaultCheckoutPaymentMethod();
  $('#purchaseAccept').checked=false;$('#bankDepositor').value=student.name||'';return true;
 }
 function restoreStoredCart(){cartItem=null;try{const x=JSON.parse(sessionStorage.getItem(sessionStorageKey('cart'))||'null');if(!student||!x||x.owner!==student.id||!Number.isFinite(x.at)||Date.now()-x.at>86400000||x.at>Date.now()||!restoreCheckoutSelection(x)){clearStoredCart();return false}return true}catch{clearStoredCart();return false}}
@@ -745,6 +769,7 @@ function renderCheckout(){
 function beginPassCheckout(item){
  if(!validCheckoutSelection(item)||bundleBusy)return;
  cartItem=item;
+ $('#paymentChoice').value=defaultCheckoutPaymentMethod();
  saveStoredCart();
  $('#bankDepositor').value=student.name||'';
  $('#bankCopyStatus').textContent='';resetCashReceiptChoice();$('#purchaseAccept').checked=false;$('#checkoutError').textContent='';

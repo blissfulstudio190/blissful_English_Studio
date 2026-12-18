@@ -588,14 +588,22 @@ class BrowserSignup(unittest.TestCase):
         summary=js[js.index('function itemPrice('):js.index('function renderCheckout(')]
         direct=js[js.index('function renderCheckout('):js.index('async function closePaymentWindow(')]
         restoration=js[js.index('function validCheckoutSelection('):js.index('async function checkStudentSession(')]
+        cash_receipt=js[js.index("$('#cashReceiptType').onchange="):js.index('function bundleDurationMinutes()')]
+        payment_sync=js[js.index('function syncPaymentAvailability()'):js.index('async function copyBankValue(')]
         flow_harness="""
-        let student={id:7,name:'Sample',email:'sample@example.test',phone_verified:true,bank_test_allowed:true}, config={review:false,test:false},cartItem=null,bundleBusy=false;
-        let lastView='',stored=null,receiptResets=0;
+        let student={id:7,name:'Sample',email:'sample@example.test',phone_verified:true,bank_test_allowed:true}, config={review:false,test:false,cashReceiptEnabled:true,bankAccount:{bank:"Test",account:"000",holder:"Sample"}},cartItem=null,bundleBusy=false;
+        let lastView='',stored=null,supportsCard=true,supportsBank=true;
         function saveStoredCart(){stored=JSON.stringify(cartItem)}
         function clearStoredCart(){stored=null}
-        function resetCashReceiptChoice(){receiptResets++}
-        function syncPaymentAvailability(){}
-        function bankEnabled(){return true}
+        function bankEnabled(){return supportsBank}
+        function cardRequestEnabled(){return supportsCard&&!cartItem?.bankTest}
+        function tossEnabled(){return false}
+        function paymentsEnabled(){return cartItem?.bankTest?bankEnabled():bankEnabled()||cardRequestEnabled()}
+        function cardSelected(){return cardRequestEnabled()&&$('#paymentChoice').value==='card'}
+        function bankSelected(){return bankEnabled()&&(cartItem?.bankTest||$('#paymentChoice').value==='bank'||!cardSelected())}
+        function bankAutoEnabled(){return false}
+        function hasBookableTrial(){return false}
+        function renderCheckoutExistingBankOrder(){}
         function regularPurchased(){return false}
         function trialAlreadyPurchased(){return false}
         function view(id){lastView=id;if(id==='checkout')renderCheckout()}
@@ -612,8 +620,8 @@ class BrowserSignup(unittest.TestCase):
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:
                 page=browser.new_page()
-                page.set_content(styles+'<main class="wrap">'+sections+'</main>')
-                page.add_script_tag(content=harness+purchase+summary+flow_harness+restoration+direct+'bundleTotal();')
+                page.set_content(styles+'<button id="homeTrial" hidden></button><main class="wrap">'+sections+'</main>')
+                page.add_script_tag(content=harness+purchase+summary+flow_harness+cash_receipt+restoration+payment_sync+direct+'bundleTotal();')
                 for width,height in ((320,740),(390,844),(844,360),(1366,900),(1920,900)):
                     page.set_viewport_size({'width':width,'height':height})
                     boxes=[page.locator('#'+name).bounding_box() for name in ('passes','checkout')]
@@ -662,20 +670,44 @@ class BrowserSignup(unittest.TestCase):
                         self.assertEqual(choices.last.get_attribute('aria-pressed'),'true')
                         self.assertEqual(choices.first.get_attribute('aria-pressed'),'false')
                         self.assertEqual(choices.last.evaluate('e=>getComputedStyle(e).backgroundColor'),'rgb(255, 255, 255)')
-                        selected_ticket_color={'25':'rgb(242, 226, 188)','50':'rgb(191, 226, 211)','100':'rgb(185, 212, 242)'}[duration]
+                        selected_ticket_color={'25':'rgb(255, 245, 223)','50':'rgb(220, 239, 232)','100':'rgb(220, 234, 250)'}[duration]
                         page.wait_for_function('([c])=>getComputedStyle(document.querySelector(".bundle-option[aria-pressed=true] .pass-block")).backgroundColor===c',arg=[selected_ticket_color])
                     page.evaluate("""duration=>itemLine($('#orderItem'),{n:duration==='trial'?50:Number(duration),q:duration==='trial'?1:8})""",duration)
                     self.assertEqual(page.locator('#orderItem .visual-pass-item').evaluate('e=>getComputedStyle(e).backgroundColor'),surface)
                     self.assertEqual(page.locator('#orderItem .pass-block').count(),1 if duration=='trial' else 8)
+                    chosen=choices.last.locator('.pass-block').first
+                    checkout_ticket=page.locator('#orderItem .pass-block').first
+                    for prop in ('backgroundColor','borderColor','borderRadius','fontSize','height'):
+                        self.assertEqual(chosen.evaluate('(e,p)=>getComputedStyle(e)[p]',prop),checkout_ticket.evaluate('(e,p)=>getComputedStyle(e)[p]',prop),(duration,prop))
+                    self.assertAlmostEqual(chosen.bounding_box()['width'],checkout_ticket.bounding_box()['width'],delta=1)
                 page.locator('.bundle-duration-choice[data-duration="100"]').click()
                 page.locator('.bundle-option[data-quantity="8"]').click()
-                page.evaluate("$('#purchaseAccept').checked=true;$('#checkoutPolicyDetails').open=true")
+                page.evaluate("$('#purchaseAccept').checked=true;$('#checkoutPolicyDetails').open=true;$('#cashReceiptFields').open=true;$('#cashReceiptType').value='personal';$('#cashReceiptType').onchange();$('#paymentChoice').value='bank'")
                 page.locator('#buyBundle').click()
                 self.assertEqual(page.evaluate('lastView'),'checkout')
                 self.assertEqual(page.locator('#orderTotal').inner_text(),'₩700,000')
                 self.assertEqual(page.locator('#orderItem .pass-block').count(),8)
                 self.assertFalse(page.locator('#purchaseAccept').is_checked())
                 self.assertFalse(page.locator('#checkoutPolicyDetails').evaluate('e=>e.open'))
+                self.assertEqual(page.locator('#paymentChoice').input_value(),'card')
+                self.assertFalse(page.locator('#cashReceiptFields').evaluate('e=>e.open'))
+                self.assertEqual(page.locator('#cashReceiptSelection').inner_text(),'신청하지 않음')
+                self.assertTrue(page.locator('#cardCheckoutGuide').is_visible())
+                self.assertFalse(page.locator('#cashReceiptFields').is_visible())
+                page.locator('#paymentChoice').select_option('bank')
+                self.assertFalse(page.locator('#cardCheckoutGuide').is_visible())
+                self.assertTrue(page.locator('#cashReceiptFields').is_visible())
+                self.assertFalse(page.locator('#cashReceiptFields').evaluate('e=>e.open'))
+                page.locator('#cashReceiptFields summary').click()
+                page.locator('#cashReceiptType').select_option('corporate')
+                self.assertEqual(page.locator('#cashReceiptSelection').inner_text(),'지출증빙용')
+                self.assertTrue(page.locator('#cashReceiptNumber').is_visible())
+                page.locator('#cashReceiptFields summary').click()
+                self.assertFalse(page.locator('#cashReceiptNumber').is_visible())
+                page.locator('#paymentChoice').select_option('card')
+                self.assertEqual(page.evaluate("supportsCard=false;defaultCheckoutPaymentMethod()"),'bank')
+                self.assertEqual(page.evaluate("supportsBank=false;defaultCheckoutPaymentMethod()"),'toss')
+                page.evaluate("supportsCard=true;supportsBank=true")
                 self.assertEqual(page.evaluate("JSON.parse(stored)"),{'n':100,'q':8})
                 page.locator('#checkoutBack').click()
                 self.assertEqual(page.evaluate('lastView'),'passes')
@@ -684,6 +716,7 @@ class BrowserSignup(unittest.TestCase):
                 page.locator('#buyBankTestPass').click()
                 self.assertEqual(page.evaluate('lastView'),'checkout')
                 self.assertEqual(page.locator('#orderTotal').inner_text(),'₩1')
+                self.assertEqual(page.locator('#paymentChoice').input_value(),'bank')
                 self.assertTrue(page.evaluate("restoreCheckoutSelection({n:25,q:4,bankTest:true})"))
                 self.assertEqual(page.evaluate('cartItem.bankTest'),True)
                 self.assertFalse(page.evaluate("student.bank_test_allowed=false;validCheckoutSelection({n:25,q:4,bankTest:true})"))
@@ -1265,6 +1298,13 @@ class BrowserSignup(unittest.TestCase):
                             self.assertFalse(disclosure.evaluate('e=>e.open'))
                             self.assertFalse(policy_text.is_visible())
                             self.assertTrue(consent.is_visible())
+                            receipt=page.locator('#cashReceiptFields')
+                            self.assertFalse(receipt.evaluate('e=>e.open'))
+                            self.assertFalse(receipt.locator('select').is_visible())
+                            receipt.locator('summary').click()
+                            self.assertTrue(receipt.locator('select').is_visible())
+                            receipt.locator('summary').click()
+                            self.assertFalse(receipt.locator('select').is_visible())
                             disclosure.locator('summary').click()
                             self.assertTrue(disclosure.evaluate('e=>e.open'))
                             self.assertTrue(policy_text.is_visible())
@@ -1302,8 +1342,8 @@ class BrowserSignup(unittest.TestCase):
                     document.querySelector('#bundleTotal').textContent='₩190,000';
                     document.querySelector('#bundleValidity').textContent='부가세 포함 · 결제 완료일로부터 6주간 유효';
                     document.querySelector('#bundleVisuals').innerHTML=[4,8].map(n=>
-                        '<button class="bundle-option"><strong>50분 · '+n+'회권</strong><div class="pass-blocks">'+
-                        '<span class="pass-block">50 min</span>'.repeat(n)+'</div><span class="bundle-price">₩190,000</span><span class="tiny">유효기간 6주 · 회당 ₩47,500</span></button>').join('');
+                        '<button class="bundle-option"><strong>50분 · '+n+'회권</strong><div class="pass-blocks visual-pass-blocks">'+
+                        '<span class="pass-block pass-block--50">50분</span>'.repeat(n)+'</div><span class="bundle-price">₩190,000</span><span class="tiny">유효기간 6주 · 회당 ₩47,500</span></button>').join('');
                 }""")
                 for width in (320,360,390,580,780):
                     with self.subTest(width=width):
@@ -1318,7 +1358,7 @@ class BrowserSignup(unittest.TestCase):
                         # The restored eight individual passes wrap into four rows on the smallest phones.
                         # Keep all the tiles and a full-size submit action instead of enforcing the former
                         # compact two-row card height at widths that cannot accommodate it.
-                        self.assertLessEqual(buy['y']+buy['height']-card['y'],440 if width<=360 else 350)
+                        self.assertLessEqual(buy['y']+buy['height']-card['y'],500 if width<=550 else 350)
                         self.assertLessEqual(buy['y']+buy['height'],640)
                         self.assertTrue(page.evaluate('document.documentElement.scrollWidth<=document.documentElement.clientWidth+1'))
             finally:
