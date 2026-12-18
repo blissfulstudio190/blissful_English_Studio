@@ -1548,12 +1548,12 @@ class BrowserDiary(unittest.TestCase):
                     page.locator('#readerTransport [data-speech-action=play]').click()
                     self.assertEqual(page.evaluate('heard.at(-1)'),'item.')
                     # The stored position is not the backward limit of playback.
-                    page.get_by_role('button',name='10초 뒤로').click()
+                    page.locator('#readerTransport').get_by_role('button',name='10초 뒤로',exact=True).click()
                     expect(page.locator('#readerPageText')).to_have_text('1 / 3')
                     page.wait_for_function("heard.at(-1)==='Alpha Beta Gamma.'")
                     expect(page.locator('#readerPdfImages .speech-original-active')).to_have_text('Alpha')
                     before_count=page.evaluate('heard.length')
-                    page.get_by_role('button',name='10초 뒤로').click()
+                    page.locator('#readerTransport').get_by_role('button',name='10초 뒤로',exact=True).click()
                     self.assertEqual(page.evaluate('heard.length'),before_count)
                     # A paused boundary seek also moves earlier, but never starts audio.
                     pick_page(1)
@@ -1561,7 +1561,7 @@ class BrowserDiary(unittest.TestCase):
                     page.wait_for_function("heard.at(-1).startsWith('First sentence.')")
                     page.locator('#readerTransport [data-speech-action=play]').click()
                     before_count=page.evaluate('heard.length')
-                    page.get_by_role('button',name='10초 뒤로').click()
+                    page.locator('#readerTransport').get_by_role('button',name='10초 뒤로',exact=True).click()
                     expect(page.locator('#readerPageText')).to_have_text('1 / 3')
                     self.assertEqual(page.evaluate('heard.length'),before_count)
                     # A delayed layout request must not block a new document or paint stale PDF words.
