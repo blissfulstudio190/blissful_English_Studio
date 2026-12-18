@@ -2786,14 +2786,14 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('#studentJournalPage').get_by_role('heading',name='Counting My Blessings',exact=True)).to_be_visible()
                 expect(page.locator('.diary-rich-toolbar')).to_be_hidden()
                 heading=page.locator('.diary-writing-heading')
-                expect(heading.get_by_role('heading',name='Before Edit')).to_be_visible()
+                expect(heading.get_by_role('heading',name='Writing')).to_be_visible()
                 self.assertTrue(heading.evaluate('''el=>{
                     const h=el.querySelector('h3').getBoundingClientRect(),
                           t=el.querySelector('summary').getBoundingClientRect();
                     return Math.abs((h.top+h.bottom)-(t.top+t.bottom))<=4
                        && h.right<=t.left;
                 }'''))
-                expect(page.locator('.diary-date-row .journal-media-tools')).to_be_visible()
+                expect(page.locator('#studentJournalPage > .journal-media-tools')).to_be_visible()
                 page.locator('.journal-format summary').click()
                 expect(page.locator('.diary-rich-toolbar')).to_be_visible()
                 modes=page.locator('.journal-lesson .journal-switch')
@@ -2871,7 +2871,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.get_by_role('button',name='AI 교정')).to_be_disabled()
                 expect(page.get_by_role('button',name='AI 전송 동의 철회')).to_be_visible()
                 expect(editor).to_have_text('I has a book.')
-                expect(page.get_by_role('heading',name='Before Edit')).to_be_visible()
+                expect(page.get_by_role('heading',name='Writing')).to_be_visible()
                 expect(page.get_by_role('heading',name='After Edit')).to_be_hidden()
                 expect(page.get_by_role('button',name='Dictation',exact=True)).to_have_count(0)
                 modes.get_by_text('Shadowing').click()

@@ -391,7 +391,8 @@ class StudioStructure(unittest.TestCase):
         page=load_studio_page()
         self.assertIn('placeholder="Karen에게 메시지를 보내세요"',page)
         self.assertIn('aria-label="Karen과의 개인 메시지"',page)
-        self.assertIn("(mine?'나':'Karen')",page)
+        self.assertIn("renderDirectConversation(list,rows,'student')",page)
+        self.assertIn('direct-date-separator',page)
         self.assertIn("['teacher_only','Karen만']",page)
         self.assertIn('Karen에게 질문하기',page)
         for path in ('student-profile.html','student-learning.html','pass-purchase.html'):
