@@ -47,9 +47,29 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             self.assertGreaterEqual(info['y'],intro['y']+intro['height'])
                         self.assertTrue(tabbar.evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
                         self.assertTrue(about.evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
-                        if width >= 1440:
-                            self.assertEqual(tabbar.locator('button[role=tab]:visible').count(),4)
+                        visible_tabs = tabbar.locator('button[role=tab]:visible')
+                        if width >= 1344:
+                            self.assertEqual(visible_tabs.count(),4)
                             self.assertEqual(tabbar.locator('.studio-adaptive-trigger:visible').count(),0)
+                        if visible_tabs.count() == 4:
+                            geometry = tabbar.evaluate("""e=>{
+                                const bounds=e.getBoundingClientRect(),style=getComputedStyle(e);
+                                const buttons=[...e.querySelectorAll(':scope > button[role=tab]')];
+                                return {
+                                    left:bounds.left+parseFloat(style.borderLeftWidth)+parseFloat(style.paddingLeft),
+                                    right:bounds.right-parseFloat(style.borderRightWidth)-parseFloat(style.paddingRight),
+                                    gap:parseFloat(style.columnGap),
+                                    items:buttons.map(b=>{const r=b.getBoundingClientRect();return {left:r.left,right:r.right,width:r.width,height:r.height}})
+                                };
+                            }""")
+                            items=geometry['items']
+                            for item in items:
+                                self.assertAlmostEqual(item['width'],items[0]['width'],delta=1)
+                                self.assertAlmostEqual(item['height'],items[0]['height'],delta=1)
+                            self.assertAlmostEqual(items[0]['left'],geometry['left'],delta=2)
+                            self.assertAlmostEqual(items[-1]['right'],geometry['right'],delta=2)
+                            for a,b in zip(items,items[1:]):
+                                self.assertAlmostEqual(b['left']-a['right'],geometry['gap'],delta=1)
                 page.set_viewport_size({'width':1920,'height':1000})
                 page.evaluate("()=>{document.getElementById('about').classList.add('hidden');document.getElementById('profile').classList.remove('hidden')}")
                 self.assertAlmostEqual(page.locator('#profile').bounding_box()['width'],790,delta=2)
