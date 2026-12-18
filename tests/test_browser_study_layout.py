@@ -70,8 +70,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
             r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', source))
         nav = re.search(r'<nav aria-label="Main navigation".*?</nav>', source, re.S).group(0)
         learning = (ROOT / 'frontend/pages/student-learning.html').read_text()
-        controller = (ROOT / 'frontend/js/workspace-ui.js').read_text().split(
-            '// Mobile navigation retains', 1)[1]
+        controller = (ROOT / 'frontend/js/compact-navigation.js').read_text()
         roles = (
             ('student', 'studio-member-nav',
              ('studentNav','bookNav','profileNav'),
@@ -103,7 +102,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 el.hidden=false;el.classList.remove('hidden');
                             }
                         }""", list(primary + secondary))
-                        page.add_script_tag(content='// Mobile navigation retains' + controller)
+                        page.add_script_tag(content=controller)
                         toggle = page.locator('#studioHeaderMenuToggle')
                         for width,height in ((320,740),(390,844),(844,360)):
                             page.set_viewport_size({'width':width,'height':height})
