@@ -157,15 +157,16 @@ function mountLessonAnnotation(card,root,n,saved){if(!root||!n.id)return;const o
  for(const [label,action,icon] of [['형광펜',()=>change('highlight'),'highlight'],['밑줄',()=>change('underline'),'type'],['표시 지우기',()=>change('remove'),'eraser'],['사전',lookup,'search'],['단어장에 추가',createNote,'vocab']]){const b=studyIcon(button(label,'secondary',action),icon);b.addEventListener('pointerdown',e=>{const r=lessonSelection(root);if(r)lessonSelections.set(root,r);if(e.pointerType==='mouse')e.preventDefault()});toolbar.append(b)}root.before(toolbar);wrapStudyEditingToolbar(toolbar);root.after(status);paintLessonAnnotations(root,original,marks)
 }
 
-function mountLessonNoteSpeech(parent,n,label){
-    const text=[n.hw_previous,n.text,n.hw_today].filter(Boolean).join('\n\n').trim();
+function mountLessonNoteSpeech(parent,n,label,body){
+    const liveSource=[...body.querySelectorAll('[data-lesson-speech]')];
+    const text=liveSource.map(root=>root.innerText||root.textContent).filter(Boolean).join('\n\n').trim();
     if(!text)return;
     const section=make('details','lesson-note-speech');section.append(make('summary','','Reading & Shadowing · 읽기 및 따라 말하기'));
     const tools=make('div');section.append(tools);parent.append(section);
     section.addEventListener('toggle',()=>{
         if(!section.open){disposeInlineStudy(tools);tools.replaceChildren();return}
         if(!section.isConnected||!canUseVocabulary()||tools.childElementCount)return;
-        openReadAloud(label,text,tools,null,{seek:true});
+        openReadAloud(label,text,tools,null,{seek:true,liveSource});
         const english=scrapEnglish(text);
         if(english)openPractice(label,english,[],false,true,tools,null,false,null,{seek:true});
     });
@@ -176,7 +177,7 @@ function renderStudentLessonEdit(parent,n,saved,editable=false){
     let current=saved;
     const paint=()=>{
         disposeInlineStudy(content);content.replaceChildren();status.textContent='';
-        if(current){if(current.updated)content.append(make('p','tiny','학생 수정 · '+qaTimestamp(current.updated)));const body=make('div','extra-text');renderLessonBody(body,current);content.append(body);if(editable)mountLessonNoteSpeech(content,current,'Student edit');}
+        if(current){if(current.updated)content.append(make('p','tiny','학생 수정 · '+qaTimestamp(current.updated)));const body=make('div','extra-text');renderLessonBody(body,current);content.append(body);if(editable)mountLessonNoteSpeech(content,current,'Student edit',body);}
         else content.append(make('p','tiny','아직 학생이 편집한 내용이 없습니다.'));
         if(editable)content.append(button(current?'편집본 수정':'수업일지 편집','secondary',edit));
     };
@@ -192,7 +193,7 @@ function renderStudentLessonEdit(parent,n,saved,editable=false){
     }
     paint();
 }
-function noteWithQuestions(n,fallback,annotation,studentEdit){const card=make('div','card extra-item');card.append(make('div','lesson-auto-heading',n.student_name&&n.lesson_date?defaultNoteTitle(n.student_name,n.lesson_date):fallback));if(n.title&&n.title!==card.firstChild.textContent)card.append(make('div','lesson-topic',n.title));card.append(make('h3','','Teacher’s original · 선생님 원본'));const body=make('div','extra-text');renderLessonBody(body,n);card.append(body);if(canUseVocabulary()){mountLessonAnnotation(card,body.querySelector('.lesson-note-main'),n,annotation);mountLessonNoteSpeech(card,n,'Lesson Note');}if(n.attachment){card.append(attachButton(n.attachment,'lesson_note'));if(/\.(pdf|docx|txt)$/i.test(n.attachment.name))card.append(materialReaderButton(n.attachment))}if(canUseVocabulary()&&n.text?.trim())card.append(studyTextReaderButton(n.title,n.text));if(canUseVocabulary())renderStudentLessonEdit(card,n,studentEdit,true);if(qaAllowed())card.append(questionButton(n));return card}
+function noteWithQuestions(n,fallback,annotation,studentEdit){const card=make('div','card extra-item');card.append(make('div','lesson-auto-heading',n.student_name&&n.lesson_date?defaultNoteTitle(n.student_name,n.lesson_date):fallback));if(n.title&&n.title!==card.firstChild.textContent)card.append(make('div','lesson-topic',n.title));card.append(make('h3','','Teacher’s original · 선생님 원본'));const body=make('div','extra-text');renderLessonBody(body,n);card.append(body);if(canUseVocabulary()){mountLessonAnnotation(card,body.querySelector('.lesson-note-main'),n,annotation);mountLessonNoteSpeech(card,n,'Lesson Note',body);}if(n.attachment){card.append(attachButton(n.attachment,'lesson_note'));if(/\.(pdf|docx|txt)$/i.test(n.attachment.name))card.append(materialReaderButton(n.attachment))}if(canUseVocabulary()&&n.text?.trim())card.append(studyTextReaderButton(n.title,n.text));if(canUseVocabulary())renderStudentLessonEdit(card,n,studentEdit,true);if(qaAllowed())card.append(questionButton(n));return card}
 $('#teacherMessagesNav').onclick=openQuestionInbox;$('#qaBack').onclick=openQuestionInbox;$('#qaClose').onclick=()=>$('#noteQuestionDialog').close();$('#qaRefresh').onclick=()=>qaMode==='inbox'?openQuestionInbox():qaNoteId&&openQuestionConversation(qaNoteId,true);$('#noteQuestionDialog').addEventListener('close',()=>{qaEpoch++;qaMode='';qaNoteId=null;$('#qaForm').reset();$('#qaMessages').replaceChildren();$('#qaNoteContent').replaceChildren();$('#qaAttachment').replaceChildren();$('#qaInboxList').replaceChildren();refreshQuestionBadge()});
 $('#qaForm').onsubmit=async e=>{e.preventDefault();const id=qaNoteId,identity=qaIdentity(),epoch=qaEpoch,text=e.target.elements.text.value.trim();if(!id||!identity||!text)return;$('#qaSend').disabled=true;try{await qaRequest('note-conversation',{action:'send',note_id:id,text});if(epoch!==qaEpoch||identity!==qaIdentity())return;e.target.reset();await openQuestionConversation(id);$('#qaStatus').classList.add('qa-success');$('#qaStatus').textContent=identity==='teacher'?'답변을 보냈습니다.':'선생님께 질문을 보냈습니다.'}catch(err){if(epoch===qaEpoch){$('#qaStatus').textContent=err.message;$('#qaSend').disabled=false}}};
 
