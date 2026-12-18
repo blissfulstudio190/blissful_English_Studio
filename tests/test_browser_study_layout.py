@@ -73,7 +73,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 self.assertEqual(page.locator('#myLessons #progressPasses').count(),0)
                 show('profile')
                 page.evaluate("selectProfilePane('history',false)")
-                self.assertEqual(page.locator('#profile .profile-menu').evaluate('e=>getComputedStyle(e).gridTemplateColumns.split(\" \").length'),2)
+                self.assertEqual(page.locator('#profile .profile-menu').evaluate('e=>getComputedStyle(e).display'),'grid')
+                self.assertEqual(page.locator('#profile .profile-menu').evaluate('e=>getComputedStyle(e).gridTemplateColumns.split(" ").length'),2)
                 # Real profile pass rendering: matching color palette and equal ticket geometry.
                 learning = (ROOT / 'frontend/js/learning-tools.js').read_text()
                 painter = learning[learning.index('const progressExpiryLabel='):learning.index('function paginateLessonNotes(')]

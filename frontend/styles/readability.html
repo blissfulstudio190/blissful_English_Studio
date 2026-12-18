@@ -1914,9 +1914,8 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
 <style id="studio-compact-learning-summary">
 @media screen{
  /* Student destinations are visible, equally sized two-column dashboard cards. */
- main.wrap #myLessons:not(:has(#speakingSimulationPanel.speaking-exam-active:not(.hidden))) #myLessonTabs:not(.hidden,[hidden]),
- main.wrap #profile .profile-menu:not(.hidden,[hidden]){
-  display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:6px!important;padding:0!important;margin:0 0 6px!important;min-width:0;overflow:visible!important;align-items:stretch
+ main.wrap :is(#myLessons:not(:has(#speakingSimulationPanel.speaking-exam-active:not(.hidden))),#profile) :is(#myLessonTabs,.profile-menu):not(.hidden):not([hidden]){
+  display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;grid-auto-flow:row!important;gap:6px!important;padding:0!important;margin:0 0 6px!important;min-width:0;overflow:visible!important;align-items:stretch
  }
  main.wrap :is(#myLessons,#profile) :is(#myLessonTabs,.profile-menu):not(.hidden,[hidden])>button:not(.hidden):not([hidden]){
   display:flex!important;width:100%!important;min-width:0!important;min-height:48px!important;height:auto!important;max-height:none!important;
