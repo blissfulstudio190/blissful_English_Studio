@@ -521,6 +521,7 @@ class BrowserDiary(unittest.TestCase):
                         self.assertTrue(page.locator(selector).evaluate('el=>el.scrollWidth<=el.clientWidth+2'),selector)
                     expect(page.locator('#readerTransport [data-speech-action="play"]')).to_be_visible()
                     expect(page.locator('#readerTransport .reader-play')).to_have_count(1)
+                    expect(page.locator('#readerTransport [data-speech-action=stop]')).to_be_visible()
                     expect(page.locator('#readerTransport [data-playback-state]')).to_have_count(1)
                     expect(page.get_by_label('10초 뒤로',exact=True)).to_be_visible()
                     expect(page.get_by_label('10초 앞으로',exact=True)).to_be_visible()
@@ -712,13 +713,9 @@ class BrowserDiary(unittest.TestCase):
                         if document_tools.is_visible() and document_tools.evaluate('el=>el.open')!=opened:
                             document_tools.locator(':scope > summary').click()
                     def stop_reader():
-                        control=page.locator('.document-reader-dock [data-speech-action=stop]')
-                        opened=not control.is_visible()
-                        if opened:
-                            settings.locator(':scope > summary').click()
+                        control=page.locator('#readerTransport [data-speech-action=stop]')
+                        expect(control).to_be_visible()
                         control.click()
-                        if opened:
-                            settings.locator(':scope > summary').click()
                     def pick_page(index):
                         sidebar=page.locator('#readerPageSidebar')
                         opened=not sidebar.is_visible()

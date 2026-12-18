@@ -1045,6 +1045,13 @@ dialog.pdf-inline-note-editor[open]{position:fixed;inset:auto;margin:0;width:min
  .study-single-row .diary-seek{flex-wrap:nowrap;min-width:0;gap:3px;justify-content:flex-start}
  .study-single-row .diary-seek input{min-width:24px;flex:1 1 24px}
  .study-single-row .diary-seek .speech-skip:first-of-type{order:-1}
+ /* Keep Stop beside Play/Pause. A recording toolbar has an extra primary
+    action; give its progress a second row on the narrowest portrait screens. */
+ @media(max-width:380px){
+  .reader-control-dock.shadow-control-dock.study-single-row:not(.study-mini-dock):not(:has(.reader-dock-settings[open])){grid-template-columns:minmax(0,1fr)}
+  .reader-control-dock.shadow-control-dock.study-single-row>.reader-dock-row,
+  .reader-control-dock.shadow-control-dock.study-single-row>.diary-seek{grid-column:1/-1}
+ }
  .reader-control-dock.study-single-row :is(.learning-actions,.reader-transport,.diary-seek) button:not([hidden]){
   min-inline-size:44px;min-block-size:44px;inline-size:44px;flex:0 0 44px;padding:2px!important
  }

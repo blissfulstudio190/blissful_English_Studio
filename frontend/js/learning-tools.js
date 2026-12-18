@@ -584,7 +584,7 @@ function openParallelReading(title,text){
  const legacy=toolbar(true),actions=legacy.querySelector('.learning-actions'),controls=legacy.querySelector('.learning-controls');
  chooser.onchange=()=>{selectedRow=rows[Number(chooser.value)]||null;selectedRow?.mark();paint()};
  dockListen=speechControlIcon('play','듣기',()=>selectedRow?.listen.click(),true);dockRecord=button('녹음','secondary',()=>selectedRow?.record.click());dockFeedback=button('Feedback','secondary',()=>selectedRow?.assess.click());dockAudio=button('녹음 듣기','secondary',()=>{const audio=selectedRow?.audio;if(!audio||audio.hidden)return;if(audio.paused)audio.play().catch(()=>{});else audio.pause();paint()});for(const b of [dockListen,dockRecord,dockFeedback,dockAudio])b.disabled=true;
- for(const b of [dockAudio,dockFeedback,...actions.querySelectorAll('[data-speech-action]')])b.dataset.studySecondary='';studyIcon(dockRecord,'mic','녹음');actions.prepend(dockListen);actions.append(dockRecord,dockAudio,dockFeedback);
+ for(const b of [dockAudio,dockFeedback])b.dataset.studySecondary='';studyIcon(dockRecord,'mic','녹음');actions.prepend(dockListen);actions.append(dockRecord,dockAudio,dockFeedback);
  dock=buildStudyDock('Shadowing',actions,speed.parentElement,[controls,wordMode.parentElement],[chooser,speechStatus]);dock.classList.add('shadow-control-dock');dock.dataset.studyTitle='Shadowing · '+title;seekControl=diarySeekControl(dock);seekControl.bind(player);panel.append(dock);offerStudyDock(dock);
  function chooseRow(entry){dockReader(dock);selectedRow=entry;chooser.value=String(rows.indexOf(entry));paint()}
  const paragraphs=String(text||'').split(/\r?\n\s*\r?\n|\r?\n/).map(p=>p.trim()).filter(Boolean);

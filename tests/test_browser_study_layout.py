@@ -776,12 +776,13 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 dock.get_by_role('button',name='이어 듣기').click()
                                 expect(dock.get_by_role('button',name='일시정지')).to_have_attribute('data-playback-state','playing')
                                 dock.get_by_role('button',name='일시정지').click()
-                                # Compact layout intentionally moves Stop into the settings disclosure.
-                                dock.locator('.reader-dock-settings summary').click()
-                                expect(dock.get_by_role('button',name='정지',exact=True)).to_be_visible()
+                                # Stop is essential transport; it must stay beside Play/Pause even in focus mode.
+                                expect(dock.locator('.learning-actions').get_by_role('button',name='정지',exact=True)).to_be_visible()
                                 dock.get_by_role('button',name='정지',exact=True).click()
                                 expect(dock.get_by_role('button',name='재생',exact=True)).to_have_attribute('data-playback-state','stopped')
+                                dock.locator('.reader-dock-settings summary').click()
                                 expect(dock.get_by_label('음성')).to_be_visible()
+                                expect(dock.locator('.reader-dock-settings [data-speech-action=stop]')).to_have_count(0)
                                 self.assertTrue(dock.get_by_label('음성').evaluate('el=>el===window.sourceVoice'))
                                 dock.locator('.reader-dock-settings summary').click()
                         page.locator('#surface').evaluate('e=>e.classList.remove("writing-focus")')

@@ -71,7 +71,7 @@ function studyAudioFields(row){
 // Retain the original nodes so settings, keyboard focus and floating playback
 // always control the same session. Anchors restore exact desktop order.
 function studySecondaryFields(dock){
- const controls=dock.querySelectorAll('[data-study-secondary],.study-dock-toggle,.reader-return-position,.reader-transport [data-speech-action="stop"],.learning-actions [data-speech-action="stop"]');
+ const controls=dock.querySelectorAll('[data-study-secondary]:not([data-speech-action="stop"]),.study-dock-toggle,.reader-return-position');
  return [...controls].filter(el=>!el.closest('.reader-dock-settings')).map(el=>{
   const anchor=document.createComment('study secondary control');
   el.before(anchor);return {el,anchor};
