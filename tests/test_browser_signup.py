@@ -563,7 +563,7 @@ class BrowserSignup(unittest.TestCase):
                 page=browser.new_page()
                 page.set_content(styles+"""
                     <main class="wrap">
-                      <section id="checkout" class="payment-flow"><div class="hero payment-page-heading"><div><h1>주문서</h1></div><div class="checkout-actions checkout-action-dock"><button class="primary">결제하기</button></div></div><div class="checkout-grid"><div class="card checkout-card checkout-product">상품</div><div class="card checkout-card checkout-payment">결제</div></div></section>
+                      <section id="checkout" class="payment-flow"><div class="hero payment-page-heading"><div><h1>주문서</h1></div><div class="checkout-actions"><button class="secondary">수강권 변경</button></div></div><div class="checkout-grid"><div class="card checkout-card checkout-product">상품</div><div class="card checkout-card checkout-payment">결제</div></div></section>
                       <section id="passes" class="payment-flow"><div class="pass-purchase-layout"><div class="hero payment-page-heading pass-purchase-heading"><div><h1>수강권 충전</h1></div></div><div class="card checkout-card" id="passPurchaseCard">수강권</div></div></section>
                     </main>
                 """)
@@ -1196,7 +1196,7 @@ class BrowserSignup(unittest.TestCase):
             finally:
                 browser.close()
 
-    def test_checkout_actions_visible_without_scroll(self):
+    def test_checkout_submit_follows_consent_and_is_reachable(self):
         import re
         from studio_page import load_studio_page
         source=load_studio_page()
@@ -1211,7 +1211,7 @@ class BrowserSignup(unittest.TestCase):
             try:
                 page=browser.new_page()
                 for width,height in ((320,568),(390,640),(768,600),(1366,650),(1493,820),(1920,600)):
-                    for name,selector in (('checkout','#checkoutPay'),):
+                    for name,selector in (('checkout','#checkoutBack'),):
                         with self.subTest(width=width,height=height,page=name):
                             page.set_viewport_size({'width':width,'height':height})
                             page.set_content(styles+header+'<main class="wrap">'+sections[name]+'</main>')
@@ -1238,6 +1238,24 @@ class BrowserSignup(unittest.TestCase):
                             self.assertLessEqual(rect['y']+rect['height'],height)
                             self.assertTrue(action.evaluate("e=>e.contains(document.elementFromPoint(e.getBoundingClientRect().x+e.offsetWidth/2,e.getBoundingClientRect().y+e.offsetHeight/2))"))
                             self.assertEqual(page.evaluate('window.scrollY'),0)
+                            self.assertEqual(heading.locator('button').count(),1)
+                            self.assertEqual(heading.locator('#checkoutPay').count(),0)
+                            pay=page.locator('#checkoutPay')
+                            total=page.locator('#orderTotal')
+                            consent=page.locator('label.check').filter(has=page.locator('#purchaseAccept'))
+                            self.assertEqual(pay.count(),1)
+                            self.assertGreaterEqual(total.bounding_box()['y'], consent.bounding_box()['y']+consent.bounding_box()['height']-1)
+                            self.assertGreaterEqual(pay.bounding_box()['y'], total.bounding_box()['y']+total.bounding_box()['height']-1)
+                            self.assertGreaterEqual(pay.bounding_box()['height'],44)
+                            self.assertAlmostEqual(pay.bounding_box()['width'],page.locator('.checkout-submit').bounding_box()['width'],delta=1)
+                            self.assertEqual(page.evaluate('document.documentElement.scrollWidth'),width)
+                            pay.scroll_into_view_if_needed()
+                            pay_rect=pay.bounding_box()
+                            self.assertGreaterEqual(pay_rect['x'],0)
+                            self.assertGreaterEqual(pay_rect['y'],0)
+                            self.assertLessEqual(pay_rect['x']+pay_rect['width'],width+1)
+                            self.assertLessEqual(pay_rect['y']+pay_rect['height'],height)
+                            self.assertTrue(pay.evaluate("e=>e.contains(document.elementFromPoint(e.getBoundingClientRect().x+e.offsetWidth/2,e.getBoundingClientRect().y+e.offsetHeight/2))"))
             finally:
                 browser.close()
 
@@ -1270,7 +1288,11 @@ class BrowserSignup(unittest.TestCase):
                         self.assertLessEqual(card['x']+card['width'],width+1)
                         self.assertLessEqual(buy['x']+buy['width'],width+1)
                         self.assertGreaterEqual(buy['y']+buy['height'],options['y']+options['height'])
-                        self.assertLessEqual(buy['y']+buy['height']-card['y'],350)
+                        # The restored eight individual passes wrap into four rows on the smallest phones.
+                        # Keep all the tiles and a full-size submit action instead of enforcing the former
+                        # compact two-row card height at widths that cannot accommodate it.
+                        self.assertLessEqual(buy['y']+buy['height']-card['y'],440 if width<=360 else 350)
+                        self.assertLessEqual(buy['y']+buy['height'],640)
                         self.assertEqual(page.evaluate('document.documentElement.scrollWidth'),width)
             finally:
                 browser.close()

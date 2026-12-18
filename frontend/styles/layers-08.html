@@ -811,7 +811,11 @@ button.compact-action,.bank-depositor-edit button{min-height:var(--studio-compac
 :is(#checkout,#passes) .visual-pass-blocks small{display:none}
 :is(#checkout,#passes) .visual-pass-meta{font-size:13px;gap:4px 10px}
 :is(#checkout,#passes) .summary{padding:6px 0;margin:0}
-#checkout #checkoutError{flex:1 0 100%;margin:0;overflow-wrap:anywhere;text-align:right}
+#checkout .checkout-submit{display:grid;gap:8px;margin:12px 0 0;padding:12px 0 0;border-top:1px solid var(--studio-ui-line,#dedbe3);min-width:0}
+#checkout .checkout-submit .summary{align-items:center;flex-wrap:wrap;gap:4px 12px}
+#checkout .checkout-submit .total{font-size:22px;white-space:nowrap}
+#checkout .checkout-submit #checkoutPay{box-sizing:border-box;width:100%;max-width:none;min-height:44px;margin:0;padding:10px 14px;white-space:normal}
+#checkout #checkoutError{margin:0;overflow-wrap:anywhere;text-align:left}
 #checkout #checkoutError:empty{display:none}
 #passes .pass-purchase-layout{gap:0}
 @media(max-width:760px){

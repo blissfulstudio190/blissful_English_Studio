@@ -885,7 +885,14 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('range-no-credit',page)
         self.assertIn('function cashReceiptHelp()',page)
         self.assertIn('충전 내역',page)
-        self.assertIn('checkout-action-dock',page)
+        checkout=(ROOT/'frontend/pages/checkout.html').read_text(encoding='utf-8')
+        self.assertIn('class="checkout-submit"',checkout)
+        self.assertEqual(checkout.count('id="checkoutPay"'),1)
+        self.assertEqual(checkout.count('id="orderTotal"'),1)
+        self.assertLess(checkout.index('id="checkoutBack"'),checkout.index('id="orderItem"'))
+        self.assertLess(checkout.index('id="purchaseAccept"'),checkout.index('id="orderTotal"'))
+        self.assertLess(checkout.index('id="orderTotal"'),checkout.index('id="checkoutPay"'))
+        self.assertLess(checkout.index('class="refund-summary"'),checkout.index('id="purchaseAccept"'))
         self.assertNotIn('예약 가능 시간 미리보기 ·',page)
 
     def test_compact_booking_followup(self):
