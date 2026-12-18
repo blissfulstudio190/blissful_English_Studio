@@ -1089,6 +1089,8 @@ class BrowserDiary(unittest.TestCase):
                     expect(page.locator('#readerPaper')).to_be_hidden()
                     expect(page.locator('#readerPdfPane')).to_be_hidden()
                     self.assertEqual(page.locator('#readerAnnotations').evaluate('e=>getComputedStyle(e).overflowY'),'visible')
+                    expect(annotation_button).to_have_attribute('aria-expanded','true')
+                    page.wait_for_function("color=>getComputedStyle(document.getElementById('readerSavedAnnotations')).backgroundColor!==color",arg=closed_color,timeout=1000)
                     self.assertNotEqual(annotation_button.evaluate('el=>getComputedStyle(el).backgroundColor'),closed_color)
                     expect(page.locator('#readerAnnotationList')).to_contain_text('Private note')
                     expect(page.locator('#readerSavedAnnotations')).to_have_attribute('aria-expanded','true')
