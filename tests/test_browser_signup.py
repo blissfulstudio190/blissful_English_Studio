@@ -609,6 +609,12 @@ class BrowserSignup(unittest.TestCase):
                         self.assertAlmostEqual(box['width'],boxes[0]['width'],delta=1)
                         self.assertLessEqual(box['width'],790)
                     self.assertEqual(page.evaluate('document.documentElement.scrollWidth'),width)
+                    for qty in (4,8):
+                        tiles=page.locator(f'.bundle-option[data-quantity="{qty}"] .pass-block')
+                        self.assertEqual(tiles.count(),qty)
+                        for tile in tiles.all():
+                            self.assertTrue(tile.is_visible(),(width,qty))
+                            self.assertGreater(tile.bounding_box()['width'],20)
                 for duration,surface in (('25','rgb(255, 253, 246)'),('50','rgb(245, 251, 248)'),('100','rgb(244, 248, 255)'),('trial','rgb(255, 248, 241)')):
                     page.locator(f'.bundle-duration-choice[data-duration="{duration}"]').click()
                     choices=page.locator('.bundle-option')
@@ -616,12 +622,18 @@ class BrowserSignup(unittest.TestCase):
                     for choice in choices.all():
                         self.assertEqual(choice.get_attribute('data-duration'),duration)
                         self.assertEqual(choice.evaluate('e=>getComputedStyle(e).backgroundColor'),surface)
+                        qty=int(choice.get_attribute('data-quantity'))
+                        n='50' if duration=='trial' else duration
+                        tickets=choice.locator(f'.pass-block--{n}')
+                        self.assertEqual(tickets.count(),qty)
+                        self.assertEqual(tickets.all_inner_texts(),[n+'분']*qty)
                     if duration!='trial':
                         choices.last.click()
                         self.assertEqual(choices.last.get_attribute('aria-pressed'),'true')
                         self.assertEqual(choices.first.get_attribute('aria-pressed'),'false')
                     page.evaluate("""duration=>itemLine($('#cartItem'),{n:duration==='trial'?50:Number(duration),q:duration==='trial'?1:8})""",duration)
                     self.assertEqual(page.locator('#cartItem .visual-pass-item').evaluate('e=>getComputedStyle(e).backgroundColor'),surface)
+                    self.assertEqual(page.locator('#cartItem .pass-block').count(),1 if duration=='trial' else 8)
             finally:
                 browser.close()
 

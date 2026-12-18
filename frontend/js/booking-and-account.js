@@ -523,7 +523,7 @@ function renderBundleOptions(){
   b.disabled=locked;b.dataset.quantity=String(qty);b.dataset.duration=trial?'trial':String(n);b.setAttribute('aria-pressed',String(q===qty));
   const heading=make('span','bundle-option-heading');heading.append(make('strong','',trial?'체험 수업 · 50분':qty+'회권'));
   if(q===qty){const check=make('span','bundle-selected-icon');check.dataset.actionIcon='check';check.setAttribute('aria-hidden','true');heading.append(check)}
-  b.append(heading,make('span','bundle-price',fmt(price)),make('span','tiny',trial?'휴대폰 번호당 1회 구매 가능':'회당 '+fmt(price/qty)),make('span','tiny','유효기간 '+bundleExpiryWeeks[qty]+'주'));el.append(b);
+  b.append(heading,make('span','bundle-price',fmt(price)),visualPassBlocks(d,qty,trial,true),make('span','tiny',trial?'휴대폰 번호당 1회 구매 가능':'회당 '+fmt(price/qty)),make('span','tiny','유효기간 '+bundleExpiryWeeks[qty]+'주'));el.append(b);
   if(focused===String(qty)&&!b.disabled)b.focus({preventScroll:true});
  }
 }
@@ -698,6 +698,19 @@ document.addEventListener('visibilitychange',refreshVisiblePaymentStatus);
 window.addEventListener('focus',refreshVisiblePaymentStatus);
 function itemPrice(item){return item.bankTest?1:item.q===1?24000:bundlePrices[item.n][item.q]}
 function itemName(item){return item.bankTest?'1원 테스트 수강권 ('+item.n+'분 × '+item.q+'회)':item.q===1?'50분 체험 수업':item.n+'분 영어회화 '+item.q+'회권'}
+function visualPassBlocks(n,q,trial,decorative=false){
+ const blocks=make(decorative?'span':'div','pass-blocks visual-pass-blocks');
+ if(decorative)blocks.setAttribute('aria-hidden','true');
+ else{blocks.setAttribute('role','list');blocks.setAttribute('aria-label',n+'분 수강권 '+q+'장');}
+ for(let i=0;i<q;i++){
+  const ticket=make(decorative?'span':'div','pass-block pass-block--'+n);
+  if(!decorative){ticket.setAttribute('role','listitem');ticket.setAttribute('aria-label',n+'분 수강권 '+(i+1)+'번');}
+  ticket.append(make('span','',n+'분'));
+  if(!decorative)ticket.append(make('small','',trial?'체험':'수강권'));
+  blocks.append(ticket);
+ }
+ return blocks;
+}
 function itemLine(target,item){
  target.replaceChildren();
  if(!item){target.append(make('p','sub','장바구니가 비어 있습니다.'));return;}
@@ -705,8 +718,7 @@ function itemLine(target,item){
  const row=make('div','checkout-line visual-pass-item visual-pass-item--'+theme),top=make('div','visual-pass-heading'),desc=make('div','visual-pass-description');
  desc.append(make('div','visual-pass-eyebrow',trial?'체험 수업':'수강권'),make('h3','',itemName(item)));
  top.append(desc,make('b','visual-pass-price',fmt(itemPrice(item))));
- const blocks=make('div','pass-blocks visual-pass-blocks');blocks.setAttribute('role','list');blocks.setAttribute('aria-label',n+'분 수강권 '+q+'장');
- for(let i=0;i<q;i++){const ticket=make('div','pass-block pass-block--'+n);ticket.setAttribute('role','listitem');ticket.setAttribute('aria-label',n+'분 수강권 '+(i+1)+'번');ticket.append(make('span','',n+'분'),make('small','',trial?'체험':'수강권'));blocks.append(ticket);}
+ const blocks=visualPassBlocks(n,q,trial);
  const details=make('div','visual-pass-meta');details.append(make('span','','수강권 '+q+'회'),make('span','',item.bankTest?'실제 수업 예약 불가':'유효기간 '+bundleExpiryWeeks[q]+'주'),make('span','','수량 1세트'));
  row.append(top,blocks,details);target.append(row);
 }
