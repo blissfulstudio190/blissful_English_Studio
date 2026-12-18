@@ -407,6 +407,9 @@ class BrowserDiary(unittest.TestCase):
                     expect(page.locator('#learningTaskCount')).to_have_text('1 / 3 완료')
                     expect(page.locator('#learningTaskForm')).to_be_hidden()
                     expect(page.locator('.insight-goals')).to_be_visible()
+                    # Account types without private tasks still use the available dashboard width.
+                    page.locator('#learningTasks').evaluate('e=>e.hidden=true')
+                    self.assertTrue(page.evaluate("""()=>Math.abs(document.querySelector('.learning-dashboard-grid').getBoundingClientRect().width-document.querySelector('.learning-dashboard-side').getBoundingClientRect().width)<2"""))
                     page.close()
             finally:
                 browser.close()
