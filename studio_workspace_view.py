@@ -5,6 +5,7 @@ import studio_request_context as context
 from studio_board import attach_daily_sources
 from studio_items import studio_read
 from studio_lesson_note_store import attach_note_metadata
+from studio_learning_insights import mastered_vocab_ids
 from studio_request_context import auth, error
 
 
@@ -12,10 +13,15 @@ def studio_workspace():
     with context.db() as c:
         a=context.student(c); teacher=auth()
         if not a and not teacher: return error('Sign in first.',401)
-        excluded=('message','wait','daily_marketing','note_question','review_gift','lesson_material','customer_enquiry','direct_message','pdf_study')
+        excluded=('message','wait','daily_marketing','note_question','review_gift','lesson_material','customer_enquiry','direct_message','pdf_study','teacher_material_template')
         excluded+=('mistake','teacher_enrollment_history','learning_task','student_homework','learning_position')
         excluded+=('vocab','scrap','lesson_annotation') if teacher else ('teacher_lesson_note','learning_goal','teacher_profile_note','teacher_level_history')
         items=studio_read(c,owner=None if teacher else a['id'],exclude_kinds=excluded)
+        if not teacher and any(row['kind'] == 'vocab' for row in items):
+            mastered = mastered_vocab_ids(c, a['id'])
+            for row in items:
+                if row['kind'] == 'vocab':
+                    row['mastered'] = row['id'] in mastered
         context.expire(c)
         attach_note_metadata(c, [row for row in items if row['kind'] == 'note'])
         attach_daily_sources(c, [row for row in items if row['kind'] == 'scrap'])

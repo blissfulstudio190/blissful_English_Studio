@@ -9,13 +9,15 @@ import re
 
 from flask import jsonify, request
 
-GOAL_FIELDS=('read','listen','write')
+GOAL_FIELDS=('read','listen','write','shadow')
 REVIEW_INTERVALS=(1,3,7,14,30)
 
 
 def init_learning_insights(c):
     c.execute("""CREATE TABLE IF NOT EXISTS student_daily_goals(
         owner TEXT PRIMARY KEY, read INTEGER NOT NULL, listen INTEGER NOT NULL, write INTEGER NOT NULL)""")
+    if 'shadow' not in {row[1] for row in c.execute('PRAGMA table_info(student_daily_goals)')}:
+        c.execute('ALTER TABLE student_daily_goals ADD COLUMN shadow INTEGER NOT NULL DEFAULT 1')
     c.execute("""CREATE TABLE IF NOT EXISTS vocab_review_schedule(
         item_id TEXT PRIMARY KEY, stage INTEGER NOT NULL, next_review TEXT NOT NULL, last_review TEXT NOT NULL)""")
     c.execute("""CREATE TRIGGER IF NOT EXISTS daily_goals_student_deleted
@@ -26,15 +28,17 @@ def init_learning_insights(c):
 
 
 def daily_goals(c,owner):
-    row=c.execute('SELECT read,listen,write FROM student_daily_goals WHERE owner=?',(owner,)).fetchone()
+    row=c.execute('SELECT read,listen,write,shadow FROM student_daily_goals WHERE owner=?',(owner,)).fetchone()
     return dict(row) if row else {key:1 for key in GOAL_FIELDS}
 
 
 def save_goals(c,owner,values):
+    if isinstance(values, dict) and 'shadow' not in values:
+        values = dict(values, shadow=daily_goals(c, owner)['shadow'])
     if not isinstance(values,dict) or any(type(values.get(k)) is not int or not 0<=values[k]<=10 for k in GOAL_FIELDS):
         raise ValueError('각 목표는 0–10회로 설정해 주세요.')
-    c.execute("""INSERT INTO student_daily_goals VALUES(?,?,?,?) ON CONFLICT(owner)
-        DO UPDATE SET read=excluded.read,listen=excluded.listen,write=excluded.write""",
+    c.execute("""INSERT INTO student_daily_goals(owner,read,listen,write,shadow) VALUES(?,?,?,?,?) ON CONFLICT(owner)
+        DO UPDATE SET read=excluded.read,listen=excluded.listen,write=excluded.write,shadow=excluded.shadow""",
         (owner,*(values[k] for k in GOAL_FIELDS)))
     return daily_goals(c,owner)
 
@@ -84,6 +88,24 @@ def vocab_review_due(c,owner,day,*,items=False):
         value=json.loads(row['payload'])
         rows.append(dict(id=row['id'],expression=value.get('expression',''),meaning=value.get('meaning',''),stage=row['stage']))
     return dict(due=count,items=rows)
+
+
+def mastered_vocab_ids(c,owner):
+    return {r[0] for r in c.execute("""SELECT v.item_id FROM vocab_review_schedule v
+        JOIN studio_items i ON i.id=v.item_id WHERE i.owner=? AND i.kind='vocab' AND v.stage>=?""",
+        (owner,len(REVIEW_INTERVALS)))}
+
+
+def set_vocab_mastered(c,owner,ident,mastered,today):
+    if not c.execute("SELECT 1 FROM studio_items WHERE id=? AND owner=? AND kind='vocab'",(ident,owner)).fetchone():
+        raise LookupError('Notebook item not found.')
+    if mastered:
+        day=today.isoformat()
+        c.execute("""INSERT INTO vocab_review_schedule VALUES(?,?,?,?) ON CONFLICT(item_id)
+            DO UPDATE SET stage=excluded.stage,next_review=excluded.next_review,last_review=excluded.last_review""",
+            (ident,len(REVIEW_INTERVALS),day,day))
+    else:
+        c.execute("DELETE FROM vocab_review_schedule WHERE item_id=?",(ident,))
 
 
 def review_vocab(c,owner,data,today):

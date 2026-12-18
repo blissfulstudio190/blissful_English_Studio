@@ -774,11 +774,17 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(self.post(member,path,dict(action='scrap_update',id=scrap['id'],memo='my memo')).status_code,200)
             with studio.db() as db:
                 row=next(r for r in studio.studio_read(db,'vocab','student_a') if r['id']==vocab['id'])
-                self.assertTrue(row['mastered'])
+                from studio_learning_insights import mastered_vocab_ids
+                self.assertIn(vocab['id'], mastered_vocab_ids(db,'student_a'))
                 self.assertEqual(row['source_id'],material)
                 row=next(r for r in studio.studio_read(db,'scrap','student_a') if r['id']==scrap['id'])
                 self.assertEqual(row['memo'],'my memo')
                 self.assertEqual(row['text'],excerpt)
+            def current_vocab():
+                return next(r for r in member.get('/api/studio/workspace').json['items'] if r['id']==vocab['id'])
+            self.assertTrue(current_vocab()['mastered'])
+            self.assertEqual(self.post(member,path,dict(action='vocab_review',id=vocab['id'],mastered=False)).status_code,200)
+            self.assertFalse(current_vocab()['mastered'])
         finally:
             with studio.db() as db:
                 db.execute("DELETE FROM studio_items WHERE id=? OR json_extract(payload,'$.expression')=? OR json_extract(payload,'$.text')=?",(material,expression,excerpt))
@@ -1071,6 +1077,120 @@ class LaunchReadiness(unittest.TestCase):
         finally:
             with studio.db() as c:
                 c.execute("DELETE FROM studio_items WHERE id=? OR (kind='learning_position' AND json_extract(payload,'$.source_id')=?)",(ident,ident))
+
+    def test_new_date_note_draft_is_private_until_published(self):
+        s = self.studio
+        teacher, member = self.teacher(), self.member()
+        path = '/api/admin/lesson-note-draft'
+        key = dict(owner='student_a',booking='new-date-note')
+        note = None
+        try:
+            draft=dict(title='Private new note fixture',text='Unpublished',lesson_date='2026-12-01',hw_goal='shadow')
+            saved=self.post(teacher,path,dict(key,action='save',expected=0,draft=draft))
+            self.assertEqual(saved.status_code,200,saved.json)
+            self.assertEqual(self.post(member,path,dict(key,action='get')).status_code,403)
+            self.assertNotIn('Private new note fixture',member.get('/api/studio/workspace').get_data(as_text=True))
+            fetched=self.post(teacher,path,dict(key,action='get')).json['draft']
+            self.assertEqual(fetched['lesson_date'],'2026-12-01')
+            self.assertEqual(fetched['hw_goal'],'shadow')
+            self.assertIsNone(self.post(teacher,path,dict(key,owner='student_b',action='get')).json['draft'])
+            published=self.post(teacher,'/api/studio/action',dict(draft,action='historical_note',owner='student_a',draft_booking='new-date-note'))
+            self.assertEqual(published.status_code,200,published.json)
+            note=published.json['note_id']
+            self.assertIsNone(self.post(teacher,path,dict(key,action='get')).json['draft'])
+            self.assertIn('Private new note fixture',member.get('/api/studio/workspace').get_data(as_text=True))
+        finally:
+            with s.db() as c:
+                c.execute("DELETE FROM lesson_note_drafts WHERE booking='new-date-note' AND owner='student_a'")
+                if note:c.execute("DELETE FROM studio_items WHERE id=?",(note,))
+
+    def test_homework_accept_is_explicit_idempotent_and_owner_scoped(self):
+        s = self.studio
+        teacher, member, other = self.teacher(), self.member(), self.member('student_b')
+        tasks, homework = '/api/learning/tasks', '/api/learning/homework'
+        note = 'opt-in-homework-fixture'
+        try:
+            with s.db() as c:
+                s.studio_save(c, 'note', 'student_a',
+                    dict(title='Shadowing task', hw_today='Practice chapter four',
+                         hw_goal='shadow', hw_deadline='2099-03-01'), note)
+            def linked(client):
+                return [x for x in client.get(tasks).json['items'] if x.get('note_id') == note]
+            self.assertEqual(linked(member), [])
+            accept = dict(action='accept_homework', note_id=note)
+            self.assertEqual(self.post(other,tasks,accept).status_code,404)
+            self.assertEqual(self.post(teacher,tasks,accept).status_code,403)
+            self.assertEqual(self.post(member,tasks,accept).status_code,200)
+            self.assertEqual(self.post(member,tasks,accept).status_code,200)
+            item, = linked(member)
+            self.assertEqual(item['goal'],'shadow')
+            self.assertEqual(item['deadline'],'2099-03-01')
+            self.assertEqual(linked(other),[])
+            self.assertTrue(member.get(homework+'?note_id='+note).json['accepted'])
+            self.assertNotIn('accepted',teacher.get(homework+'?note_id='+note).json)
+            self.assertEqual(self.post(member,tasks,dict(action='check',id=item['id'],done=True)).status_code,200)
+            self.assertFalse(member.get(homework+'?note_id='+note).json['completed'])
+            self.assertEqual(self.post(member,tasks,dict(action='check',id=item['id'],done=False)).status_code,200)
+            self.assertEqual(self.post(member,homework,dict(action='complete',note_id=note,text='Done')).status_code,200)
+            self.assertTrue(linked(member)[0]['done'])
+            self.assertEqual(self.post(member,tasks,dict(action='delete',id=item['id'])).status_code,200)
+            self.assertFalse(member.get(homework+'?note_id='+note).json['accepted'])
+            self.assertTrue(member.get(homework+'?note_id='+note).json['completed'])
+        finally:
+            import hashlib
+            digest=hashlib.sha256(('homework:'+note).encode()).hexdigest()
+            with s.db() as c:
+                c.execute("DELETE FROM studio_items WHERE id=? OR json_extract(payload,'$.note_id')=?", (note,note))
+                c.execute("DELETE FROM learning_garden WHERE owner='student_a' AND item_hash=?", (digest,))
+
+    def test_teacher_material_library_assign_snapshot_and_note_attachment(self):
+        s = self.studio
+        teacher, member, other = self.teacher(), self.member(), self.member('student_b')
+        path = '/api/admin/material-library'
+        template = None
+        note = None
+        try:
+            self.assertEqual(member.get(path).status_code,403)
+            self.assertEqual(self.post(member,path,dict(action='save',text='Bad')).status_code,403)
+            import base64
+            attachment=dict(name='test.txt',data=base64.b64encode(b'Original material').decode())
+            created=self.post(teacher,path,dict(action='save',title='Library regression',text='Material text',
+                                              tags='Business, Intermediate',attachment=attachment))
+            self.assertEqual(created.status_code,200,created.json)
+            template=created.json['id']
+            self.assertEqual(teacher.get(path+'?q=Intermediate').json['items'][0]['id'],template)
+            self.assertNotIn(template,teacher.get('/api/studio/workspace').get_data(as_text=True))
+            self.assertNotIn(template,member.get('/api/studio/workspace').get_data(as_text=True))
+            assignment=dict(action='assign',ids=[template],owners=['student_a','student_b'])
+            self.assertEqual(self.post(member,path,assignment).status_code,403)
+            self.assertEqual(self.post(teacher,path,dict(assignment,owners=['student_a','missing'])).status_code,404)
+            self.assertEqual(self.post(teacher,path,assignment).json['assigned'],2)
+            self.assertEqual(self.post(teacher,path,assignment).json['assigned'],0)
+            def delivered(client):
+                return next(r for r in client.get('/api/studio/materials?q=Library+regression').json['items'] if r['title']=='Library regression')
+            a,b=delivered(member),delivered(other)
+            self.assertNotEqual(a['id'],b['id'])
+            self.assertEqual(member.get('/api/studio/materials?id='+b['id']).status_code,404)
+            attached=self.post(teacher,'/api/studio/action',dict(action='historical_note',owner='student_a',
+                lesson_date='2026-12-01',title='Library note regression',text='Note',library_material_id=template,
+                hw_today='Practice',hw_goal='shadow',hw_deadline='2027-01-01'))
+            self.assertEqual(attached.status_code,200,attached.json)
+            note=attached.json['note_id']
+            self.assertEqual(self.post(teacher,path,dict(action='save',id=template,title='Updated template',text='Updated')).status_code,200)
+            self.assertEqual(member.get('/api/studio/materials?id='+a['id']).json['item']['text'],'Material text')
+            published=next(x for x in member.get('/api/studio/workspace').json['items'] if x['id']==note)
+            self.assertEqual(published['attachment'],attachment)
+            self.assertEqual(published['hw_goal'],'shadow')
+            self.assertEqual(self.post(teacher,path,dict(action='archive',id=template,value=True)).status_code,200)
+            self.assertEqual(self.post(teacher,path,assignment).status_code,400)
+            self.assertEqual(member.get('/api/studio/materials?id='+a['id']).status_code,200)
+            self.assertEqual(teacher.get(path+'?archived=1').json['items'][0]['id'],template)
+        finally:
+            with s.db() as c:
+                if template:
+                    c.execute("DELETE FROM studio_items WHERE id=? OR json_extract(payload,'$.library_id')=?", (template,template))
+                if note:
+                    c.execute("DELETE FROM studio_items WHERE id=?", (note,))
 
     def test_learning_tasks_are_private_persistent_and_reversible(self):
         path='/api/learning/tasks'

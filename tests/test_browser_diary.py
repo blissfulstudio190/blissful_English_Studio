@@ -480,6 +480,31 @@ class BrowserDiary(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_homework_accept_control_is_explicit_and_disables_repeat_click(self):
+        tools=(ROOT/'frontend/js/learning-tools.js').read_text()
+        control=tools[tools.index('const homeworkGoalNames='):tools.index('let learningTaskBusy=')]
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                page=browser.new_page(viewport={'width':390,'height':844})
+                page.set_content('<main></main>')
+                page.add_script_tag(content="""
+                    const qaIdentity=()=>'student:fixture',currentStudioView='myLessons';
+                    const calls=[];
+                    function make(t,c='',text=''){const e=document.createElement(t);e.className=c;e.textContent=text;return e}
+                    function button(t,c,fn){const e=make('button',c,t);e.type='button';e.onclick=fn;return e}
+                    async function api(path,data){calls.push({path,data});return {items:[{id:'task',note_id:'note',goal:'shadow'}]}}
+                    function paintLearningTasks(items){window.items=items}
+                """+control+"""document.querySelector('main').append(homeworkAcceptControl('note',false));""")
+                self.assertEqual(page.evaluate('calls.length'),0)
+                page.get_by_role('button',name='Accept · To-do List').click()
+                expect(page.get_by_text('Added to My To-do List')).to_be_visible()
+                self.assertEqual(page.evaluate('calls'),[{'path':'learning/tasks','data':{'action':'accept_homework','note_id':'note'}}])
+                self.assertEqual(page.evaluate('window.items[0].goal'),'shadow')
+                expect(page.get_by_role('button',name='Accept · To-do List')).to_be_hidden()
+            finally:
+                browser.close()
+
     def test_learning_tasks_fold_after_five_and_keep_priority_order(self):
         import re
         from studio_page import load_studio_page
@@ -2938,6 +2963,13 @@ class BrowserDiary(unittest.TestCase):
                     f.locator('[name=lesson_date]').fill(day)
                     f.locator('[name=title]').fill('Future note')
                     f.locator('.rich-editor').fill('Original lesson.')
+                    f.locator('textarea[name=hw_today]').fill('Practice the passage')
+                    f.locator('.homework-note-options summary').click()
+                    f.locator('[name=hw_goal]').select_option('shadow')
+                    f.get_by_role('button',name='Student preview').click()
+                    expect(page.locator('#lessonStudentPreview')).to_contain_text('Practice the passage')
+                    expect(page.locator('#lessonStudentPreview')).to_contain_text('Shadowing')
+                    page.locator('#lessonStudentPreview').get_by_role('button',name='Close').click()
                     f.get_by_role('button',name='Save',exact=True).click()
                     expect(f.locator('#inlineNoteStatus')).to_have_text('Saved')
                     expect(f).to_be_visible()

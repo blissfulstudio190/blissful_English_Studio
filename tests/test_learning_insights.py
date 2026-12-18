@@ -55,7 +55,7 @@ class LearningInsightsTests(unittest.TestCase):
     def test_insights_goal_privacy_and_week(self):
         d=student_insights(self.c,'a',self.now)
         self.assertEqual(d['next_lesson']['id'],'next')
-        self.assertEqual(d['today_counts'],{'read':1,'listen':1,'write':2})
+        self.assertEqual(d['today_counts'],{'read':1,'listen':1,'write':2,'shadow':0})
         self.assertEqual(d['week']['total']['minutes'],50)
         self.assertEqual(d['vocab_due'],1)
         self.assertEqual(self.call('goals','').status_code,403)
@@ -63,6 +63,9 @@ class LearningInsightsTests(unittest.TestCase):
         self.assertEqual(self.call('goals',data={'read':2,'listen':0,'write':3}).status_code,200)
         self.assertEqual(self.call('goals','b').json['goals']['read'],1)
         self.assertEqual(self.call('goals').json['goals']['read'],2)
+        self.assertEqual(self.call('goals').json['goals']['shadow'],1)
+        self.assertEqual(self.call('goals',data={'read':2,'listen':0,'write':3,'shadow':4}).json['goals']['shadow'],4)
+        self.assertEqual(self.call('goals',data={'read':2,'listen':0,'write':3}).json['goals']['shadow'],4)
         teacher=teacher_insights(self.c,'a',self.now)
         self.assertNotIn('write',teacher['week']['total'])
         self.assertNotIn('goals',teacher)

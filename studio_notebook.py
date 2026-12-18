@@ -4,6 +4,8 @@ import time
 
 from studio_board import scrap_snapshot
 from studio_items import StudioActionError, decode_item, studio_save, studio_text
+from studio_learning_insights import set_vocab_mastered
+from studio_request_context import now
 
 
 NOTEBOOK_ACTIONS = ('scrap_add', 'daily_scrap_add', 'scrap_delete', 'vocab_add', 'vocab_update', 'vocab_delete',
@@ -141,7 +143,10 @@ def update_notebook(db, owner, action, data, *, restricted, review_scope):
             raise StudioActionError('Member sign-in required.', 403)
         if type(data.get('mastered')) is not bool:
             raise ValueError('Invalid review status.')
-        update_saved_item(db, owner, 'vocab', data, {'mastered': data['mastered']})
+        try:
+            set_vocab_mastered(db, owner, studio_text(data, 'id', 100), data['mastered'], now().date())
+        except LookupError as exc:
+            raise StudioActionError(str(exc), 404) from exc
     elif action == 'vocab_delete':
         db.execute("DELETE FROM studio_items WHERE kind='vocab' AND id=? AND owner=?", (studio_text(data,'id',100),owner))
     elif restricted:

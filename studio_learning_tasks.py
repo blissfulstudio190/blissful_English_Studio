@@ -4,10 +4,12 @@ from datetime import date
 from flask import jsonify, request
 from studio_items import studio_read, studio_save, studio_text
 from studio_request_context import now
+from studio_homework_tasks import accept_homework
 
 TASK_KIND = 'learning_task'
 TASK_LIMIT = 100
 TASK_CATEGORIES = ('', 'read', 'listen', 'shadow', 'write')
+
 
 
 def task_priority(item):
@@ -45,6 +47,8 @@ def update_task_settings(c, owner, item, payload, ident=None):
     automatic = payload.get('auto_activity', item.get('auto_activity', False))
     if type(repeat) is not bool or type(automatic) is not bool:
         raise ValueError('반복 및 자동 완료 설정을 확인해 주세요.')
+    if item.get('note_id') and (repeat or automatic):
+        raise ValueError('숙제는 제출 또는 직접 완료할 수 있습니다.')
     if repeat and item.get('deadline'):
         raise ValueError('매일 반복과 마감일은 함께 설정할 수 없습니다.')
     if automatic and (not repeat or not category):
@@ -116,7 +120,7 @@ def learning_tasks(c, owner, day=None):
     rows = studio_read(c, TASK_KIND, owner, limit=TASK_LIMIT)
     activities = activity_types_today(c, owner, day) if any(r.get('auto_activity') for r in rows) else set()
     return [dict(id=r['id'], text=r['text'], done=effective_task_done(r, day, activities), deadline=r.get('deadline'),
-                 expired=r.get('expired') is True, category=r.get('category', ''),
+                 expired=r.get('expired') is True, note_id=r.get('note_id'), goal=r.get('goal'), category=r.get('category', ''),
                  repeat_daily=r.get('repeat_daily') is True, auto_activity=r.get('auto_activity') is True,
                  **task_priority(r)) for r in rows]
 
@@ -124,6 +128,8 @@ def learning_tasks(c, owner, day=None):
 def apply_task_change(c, owner, payload, day=None):
     day = day or now().date().isoformat()
     action = payload.get('action')
+    if action == 'accept_homework':
+        return accept_homework(c, owner, payload, TASK_LIMIT, update_task_deadline)
     if action == 'add':
         text = studio_text(payload, 'text', 300)
         count = c.execute('SELECT COUNT(*) FROM studio_items WHERE kind=? AND owner=?',

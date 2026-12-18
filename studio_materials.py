@@ -52,6 +52,8 @@ def save_learning_material(c, owner, x):
     lesson_date, lesson_start = material_lesson_link(c, owner, lesson_id, old)
     payload = dict(title=title,text=text,rich=rich,attachment=attachment,updated=time.time(),
                    lesson_id=lesson_id,lesson_date=lesson_date,lesson_start=lesson_start)
+    if old and old.get('library_id'):
+        payload['library_id'] = old['library_id']
     ident = studio_save(c,'lesson_material',owner,payload,ident or None)
     if not old:
         notice_visibility.queue_content_notification(c,'material_notice',ident,owner=owner)
