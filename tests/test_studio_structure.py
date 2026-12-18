@@ -10,10 +10,12 @@ from studio_documents import teacher_reader_document
 class StudioStructure(unittest.TestCase):
     def test_learning_material_empty_and_mistakes_navigation(self):
         page=(ROOT/'frontend/pages/student-learning.html').read_text()
-        notes=page[page.index('id="vocabCard"'):page.index('id="scrapCard"')]
+        notes=page[page.index('class="notebook-navigation"'):page.index('id="scrapCard"')]
         self.assertEqual(page.count('id="myMistakesOpen"'),1)
         self.assertIn('id="myMistakesOpen"',notes)
-        self.assertGreater(notes.index('id="myMistakesOpen"'),notes.index('id="vocabPager"'))
+        self.assertIn('aria-controls="vocabCard"',notes)
+        self.assertIn('aria-controls="scrapCard"',notes)
+        self.assertIn('aria-haspopup="dialog"',notes)
         tools=(ROOT/'frontend/js/learning-tools.js').read_text()
         self.assertNotIn('선택한 수업 자료가 없어요.',tools)
         self.assertNotIn('새 자료가 등록되면 이곳에서 확인할 수 있어요.',tools)

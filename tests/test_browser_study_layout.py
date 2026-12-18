@@ -409,6 +409,38 @@ class ResponsiveStudyLayout(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_notebook_navigation_and_booking_dock_are_responsive(self):
+        shell=(ROOT/'static/index.html').read_text()
+        styles=''.join((ROOT/path).read_text() for path in re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',shell))
+        learning=(ROOT/'frontend/pages/student-learning.html').read_text()
+        booking=(ROOT/'frontend/pages/student-booking.html').read_text()
+        source=(ROOT/'frontend/js/learning-tools.js').read_text()
+        controller=source[source.index('function selectNotebookPane('):source.index('function openReadAloud(')]
+        fixture="const $=s=>document.querySelector(s);let activeInlineStudy=null;function suspendInlineStudy(){};"
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True)
+            try:
+                page=browser.new_page()
+                page.set_content(styles+'<body><main class="wrap">'+learning+booking+'</main></body>')
+                page.evaluate("""()=>{for(const id of ['myLessons','notesPanel','student'])document.getElementById(id).classList.remove('hidden')}""")
+                page.add_script_tag(content=fixture+controller)
+                for width,height in ((320,740),(390,844),(844,360),(1280,800)):
+                    page.set_viewport_size({'width':width,'height':height})
+                    nav=page.locator('.notebook-navigation')
+                    expect(nav.locator('[data-notebook-pane="vocab"]')).to_have_attribute('aria-pressed','true')
+                    expect(page.locator('#vocabCard')).to_be_visible()
+                    expect(page.locator('#scrapCard')).to_be_hidden()
+                    nav.locator('[data-notebook-pane="scrap"]').click()
+                    expect(page.locator('#scrapCard')).to_be_visible()
+                    expect(page.locator('#vocabCard')).to_be_hidden()
+                    expect(nav.locator('[data-notebook-pane="scrap"]')).to_have_attribute('aria-pressed','true')
+                    nav.locator('[data-notebook-pane="vocab"]').click()
+                    self.assertTrue(nav.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
+                    self.assertEqual(page.locator('.booking-action-dock').evaluate('e=>getComputedStyle(e).position'),'static')
+                    self.assertTrue(page.locator('.booking-action-dock').evaluate("""e=>e.getBoundingClientRect().top>=document.getElementById('weeklyBooking').getBoundingClientRect().bottom"""))
+            finally:
+                browser.close()
+
     def test_compact_role_navigation_preserves_all_destinations(self):
         source = (ROOT / 'static/index.html').read_text()
         styles = ''.join((ROOT / path).read_text() for path in re.findall(
@@ -477,6 +509,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 expect(tabs.locator('.studio-adaptive-trigger')).to_be_hidden()
                             self.assertTrue(result['fits'],(role,width,result))
                             self.assertTrue(result['oneLine'],(role,width,result))
+                            if role!='guest' and width<=390:
+                                self.assertLessEqual(result['shown'],1,(role,width,result))
                             if role=='student':
                                 logo=page.locator('.global-banner').bounding_box()
                                 menu=page.locator('#studioHeaderNav').bounding_box()

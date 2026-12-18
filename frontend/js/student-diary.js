@@ -250,7 +250,7 @@
    if(!filtered.length){list.append(node('p',terms.length?'검색 결과가 없어요.':month.value?'선택한 월에 저장된 일기가 없어요.':'아직 저장된 일기가 없어요.','tiny'));return}
    for(const item of filtered.slice(page*6,page*6+6)){
     const row=b('',()=>{if(current(e))editor(item.day,entryKey(item))},'journal-row'),left=node('span','','journal-copy');
-    const topic=node('span',item.day+' - '+(item.topic_title||journalTitles.diary),'journal-topic');topic.title=topic.textContent;left.append(topic,node('span',item.corrected||item.original,'journal-preview'));
+    const topic=node('span','','journal-topic');topic.append(node('time',item.day,'journal-entry-date'),node('span',item.topic_title||journalTitles.diary,'journal-entry-topic'));topic.firstChild.dateTime=item.day;topic.title=topic.textContent;left.append(topic,node('span',item.corrected||item.original,'journal-preview'));
     const vis=node('span',({public:'전체 공개',teacher_only:'선생님만',private:'나만 보기'})[item.visibility]||'나만 보기','journal-visibility');
     if(mode==='gallery')row.append(journalThumbnail(node,item));
     if(item.design?.mood)left.append(node('span',journalMoods[item.design.mood],'tiny'));
@@ -399,7 +399,12 @@
    version=id;
    picture.root.hidden=id!=='original';
    corrected.hidden=id!=='corrected';comparison.hidden=id!=='compare';
-   if(id==='compare'&&!comparison.childElementCount)comparison.replaceChildren(node('p','삭제한 표현은 취소선, 추가한 표현은 밑줄로 표시해요.','tiny'),journalDiff(node,row.original,row.corrected));
+   if(id==='compare'&&!comparison.childElementCount){
+    const originalPane=node('section','','journal-compare-original'),changedPane=node('section','','journal-compare-changes');
+    originalPane.append(node('h3','Before Edit'),node('p',row.original,'journal-compare-text'));
+    changedPane.append(node('h3','After Edit · 변경 사항'),node('p','삭제한 표현은 취소선, 추가한 표현은 밑줄로 표시해요.','tiny'),journalDiff(node,row.original,row.corrected));
+    comparison.replaceChildren(originalPane,changedPane);
+   }
    for(const button of versions.children)button.setAttribute('aria-pressed',String(button.dataset.version===id));
    if(typeof suspendInlineStudy==='function')suspendInlineStudy();
    mountStudy(id!=='original');
@@ -1062,8 +1067,8 @@
    function render(){
     heading.textContent='댓글'+(comments.length?' · '+comments.length:'');list.replaceChildren();
     for(const comment of (expanded?comments:comments.slice(0,3))){
-     const entry=node('div','','learning-feedback'),actions=node('div','','board-actions');
-     entry.append(node('p',comment.display_name,'tiny'),node('p',comment.text));
+     const entry=node('div','','learning-feedback diary-comment-row'),actions=node('div','','board-actions diary-comment-actions');
+     const copy=node('div','','diary-comment-copy');copy.append(node('strong',comment.display_name,'diary-comment-author'),node('p',comment.text));entry.append(copy);
      if(canParticipate(owner)){
       const like=b((comment.liked?'♥':'♡')+(comment.likes?' '+comment.likes:''),()=>requestComments({action:'like',id:comment.id,liked:!comment.liked}));
       like.setAttribute('aria-label',comment.liked?'좋아요 취소':'댓글 좋아요');like.setAttribute('aria-pressed',String(comment.liked));actions.append(like);

@@ -2055,7 +2055,7 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  .homework-state,[data-homework-state]{font-size:11px;font-weight:600;white-space:nowrap;color:#525860}
  #todayLearningList .homework-state{margin-inline-start:6px}
  [data-homework-state=in_progress]{color:#87631d}
- [data-homework-state=completed]{color:#376744}
+ [data-homework-state=completed]{color:#315f91}
  .insight-search-group{display:grid;gap:4px;padding-block:6px;border-top:1px solid var(--studio-surface-border)}
  .insight-search-group h3{font-size:14px;margin:0;font-weight:600}
  .insight-search-group .insight-search-row{justify-content:flex-start;text-align:start;min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
@@ -2092,10 +2092,10 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
     Overflow destinations move to the existing menu instead. */
  body[data-studio-session-role]>header>nav#studioHeaderNav.header-nav[data-adaptive-nav] :is(.nav-left,.nav-right,.header-student-session)>button.link:not([data-header-icon-only]):not(.hidden):not([hidden]),
  body[data-studio-session-role]>header>nav#studioHeaderNav.header-nav[data-adaptive-nav] #headerCommunity:not(.hidden):not([hidden]){
-  flex:0 0 auto!important;width:max-content!important;min-width:max-content!important;max-width:none!important
+  flex:0 0 auto!important;width:max-content!important;min-width:max-content!important;max-width:none!important;inline-size:max-content!important;min-inline-size:max-content!important;max-inline-size:none!important
  }
  body[data-studio-session-role]>header>nav#studioHeaderNav.header-nav[data-adaptive-nav] :is(button.link:not([data-header-icon-only]),#headerCommunity>summary)>.header-menu-label{
-  flex:0 0 auto!important;min-width:max-content!important;max-width:none!important;white-space:nowrap!important;overflow-wrap:normal!important
+  flex:0 0 auto!important;width:max-content!important;min-width:max-content!important;max-width:none!important;white-space:nowrap!important;overflow-wrap:normal!important;text-overflow:clip!important
  }
 
 }
@@ -2144,5 +2144,62 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #teacherReaderPage.reader-focus-mode:not(.hidden){padding:2px;gap:0}
  #teacherReaderPage.reader-focus-mode .reader-workspace{padding:2px;gap:0}
  #teacherReaderPage.reader-focus-mode .reader-landscape-toolbar{margin-bottom:2px;gap:2px;padding:2px}
+}
+</style>
+
+
+<style id="studio-learning-page-refinements">
+/* Local page layouts only: keep the approved shared typography, widths and controls. */
+@media screen{
+ #notesPanel .notebook-navigation{display:flex;flex-wrap:nowrap;gap:6px;align-items:stretch;margin:0 0 8px}
+ #notesPanel .notebook-navigation>button{flex:1 1 0;min-width:0;white-space:nowrap;justify-content:center;min-height:44px}
+ #notesPanel .notebook-navigation>button[aria-pressed=true]{background:var(--studio-lavender-surface,#eee8fa);color:var(--studio-lavender-ink,#463360);border-color:var(--studio-ui-accent,#9781c1)}
+ #notesPanel .notebook-privacy{margin:0 0 10px}
+ #notesPanel .notes-columns{display:grid;grid-template-columns:minmax(0,1fr)!important;gap:0}
+ #notesPanel .notes-columns>.card[hidden]{display:none!important}
+ #notesPanel .notes-columns>.card{min-width:0;max-width:100%;height:auto;max-height:none;overflow:visible}
+ #notesPanel .notebook-vocab-entry> b{display:block;font-size:1.1rem;font-weight:700;color:var(--ink);overflow-wrap:anywhere}
+ #notesPanel .notebook-vocab-entry>.extra-text{margin:4px 0 8px;color:#46514f}
+ #notesPanel .notebook-entry-actions{display:flex;align-items:flex-start;gap:8px;justify-content:space-between;margin-top:6px}
+ #notesPanel .notebook-entry-actions>details{flex:1;min-width:0;margin:0}
+ #notesPanel .notebook-entry-actions>details>summary{cursor:pointer;padding:10px 4px;min-height:44px;box-sizing:border-box;font-weight:600}
+ #notesPanel .notebook-entry-actions>button{flex:none;margin:0}
+ #studentJournalPage .journal-topic{display:flex;align-items:baseline;gap:8px;min-width:0}
+ #studentJournalPage .journal-entry-date{flex:none;font-variant-numeric:tabular-nums;color:#59636c;font-weight:500}
+ #studentJournalPage .journal-entry-topic{min-width:0;font-weight:700;color:var(--ink);overflow:hidden;text-overflow:ellipsis}
+ #studentJournalPage .journal-preview{margin-top:3px;color:#46514f}
+ #studentJournalPage .journal-comparison:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+ #studentJournalPage .journal-comparison>section{min-width:0;padding:12px;border:1px solid var(--studio-surface-border,#d5d5d5);border-radius:8px;background:#fff;overflow-wrap:anywhere}
+ #studentJournalPage .journal-comparison>section>h3{margin:0 0 8px;font-weight:700}
+ #studentJournalPage .journal-compare-text{white-space:pre-wrap;line-height:1.65;overflow-wrap:anywhere}
+ #studentJournalPage .journal-compare-changes .journal-diff{margin:8px 0 0}
+ :is(#studentMaterialsPage,#adminMaterialsPage,#adminAllNotesPage)>[data-learning-list-toggle]{display:inline-flex;align-items:center;margin:0 0 6px}
+ :is(#studentMaterialsPage,#adminMaterialsPage,#adminAllNotesPage) .teacher-list-row{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:start;white-space:normal;overflow-wrap:anywhere;min-width:0}
+ :is(#studentMaterialsPage,#adminMaterialsPage,#adminAllNotesPage) .teacher-list-row>span{font-weight:650}
+ :is(#studentMaterialsPage,#adminMaterialsPage,#adminAllNotesPage) .material-lesson-date{font-weight:500;font-variant-numeric:tabular-nums;color:#58616a}
+ #sevenBeatitudesFeed .diary-comment-row{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;padding:7px 0!important;background:transparent;border:0;border-bottom:1px solid var(--studio-surface-border,#ddd);border-radius:0;margin:0}
+ #sevenBeatitudesFeed .diary-comment-copy{flex:1;min-width:0;overflow-wrap:anywhere}
+ #sevenBeatitudesFeed .diary-comment-author{display:block;font-size:.9rem;font-weight:650;color:#343d46}
+ #sevenBeatitudesFeed .diary-comment-copy>p{margin:3px 0 0}
+ #sevenBeatitudesFeed .diary-comment-actions{display:flex;flex:0 0 auto;align-items:center;gap:4px;flex-wrap:nowrap;margin:0}
+ #sevenBeatitudesFeed .diary-comment-actions>button{width:auto;min-width:44px;margin:0}
+ #speakingSimulationPanel #speakingFocusSummary{border:1px solid var(--studio-surface-border,#ddd);border-radius:8px;padding:12px;background:#f7f6fb}
+ #speakingSimulationPanel .speaking-focus-list{list-style:none;margin:8px 0;padding:0;display:grid;gap:6px}
+ #speakingSimulationPanel .speaking-focus-item{border-bottom:1px solid var(--studio-surface-border,#ddd);padding:8px 0;overflow-wrap:anywhere}
+ #speakingSimulationPanel .speaking-focus-item:last-child{border-bottom:0}
+ #speakingSimulationPanel .speaking-focus-category{display:block;font-weight:700;color:#44365e}
+ #speakingSimulationPanel .speaking-focus-note{margin-top:4px;color:#41464b;line-height:1.45}
+ #student .booking-action-dock{position:static;inset:auto;width:auto;max-width:none;display:flex;align-items:center;gap:8px;margin-top:10px;padding:0;border:0;background:transparent;box-shadow:none}
+ #student .booking-action-dock>button{min-height:44px!important}
+ #student .booking-summary .summary strong,#student .booking-summary .summary b{font-variant-numeric:tabular-nums}
+ #teacherReaderPage:has(#readerShadowPanel:not([hidden])) .reader-paper .reader-selected{background:transparent;color:inherit}
+}
+@media screen and (max-width:760px){
+ #studentJournalPage .journal-comparison:not([hidden]){grid-template-columns:minmax(0,1fr)}
+ #studentJournalPage .journal-compare-original{display:none}
+ #studentJournalPage .journal-topic{flex-wrap:wrap;gap:2px 6px}
+ #studentMaterialsPage:not(.learning-list-collapsed) .student-material-list,
+ #adminMaterialsPage:not(.learning-list-collapsed) .teacher-list-pane,
+ #adminAllNotesPage:not(.learning-list-collapsed) .teacher-list-pane{max-height:none!important;height:auto;overflow:visible!important}
 }
 </style>
