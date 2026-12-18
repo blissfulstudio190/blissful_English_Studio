@@ -107,7 +107,6 @@ class DiaryTests(unittest.TestCase):
         self.assertEqual(self.client.get('/api/diary/community').json['items'][0]['music'],clip)
 
     def test_open_music_verifies_original_license_before_save_and_public_playback(self):
-        import studio_open_music as music
         route='/api/diary/open-music'
         headers={'X-Test-Member':'alice'}
         track='open:12345678-1234-4321-8765-123456789abc'
@@ -123,12 +122,12 @@ class DiaryTests(unittest.TestCase):
         self.assertEqual(self.client.get(route+'?q=jazz').status_code,403)
         self.assertEqual(self.client.get(route+'?ids=https://example.org').status_code,400)
         self.assertEqual(self.post(action='save',original='Hello.',design=design).status_code,400)
-        with patch('studio_open_music._fetch',return_value={'results':[row,dict(row,license='by-nc'),dict(row,url='https://evil.example/x')]}):
+        with patch('studio_open_music_provider._fetch',return_value={'results':[row,dict(row,license='by-nc'),dict(row,url='https://evil.example/x')]}):
             candidates=self.client.get(route+'?q=jazz',headers=headers).json['items']
         self.assertEqual(len(candidates),1)
         self.assertNotIn('media',candidates[0])
         self.assertEqual(self.client.get(route+'?ids='+track).json['items'],[])
-        with patch('studio_open_music._fetch',side_effect=[row,info]):
+        with patch('studio_open_music_provider._fetch',side_effect=[row,info]):
             result=self.client.post(route+'/verify',json={'track':track},headers=headers)
         self.assertEqual(result.status_code,200)
         item=result.json['item']
@@ -144,7 +143,7 @@ class DiaryTests(unittest.TestCase):
         self.assertEqual(self.client.get(route+'?ids='+track).json['items'],[item])
         wrong=json.loads(json.dumps(info))
         wrong['query']['pages'][0]['imageinfo'][0]['extmetadata']['LicenseUrl']['value']='https://creativecommons.org/licenses/by-nc/4.0/'
-        with patch('studio_open_music._fetch',side_effect=[row,wrong]):
+        with patch('studio_open_music_provider._fetch',side_effect=[row,wrong]):
             self.assertEqual(self.client.post(route+'/verify',json={'track':track},headers=headers).status_code,422)
         self.assertEqual(self.client.get(route+'?ids='+track).json['items'],[])
         self.assertEqual(self.post(action='design',design=design).status_code,400)
