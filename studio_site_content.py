@@ -22,13 +22,21 @@ KOREAN_POLICY_DRAFTS = {'privacy': '1. 개인정보 처리 목적 및 항목\n�
 REFUND_REVIEW_TEXT = KOREAN_POLICY_DRAFTS['refund']
 
 
+ANALYTICS_PRIVACY_DISCLOSURE = '\n\n[선택 방문 통계 — Google Analytics 4]\n이용자가 방문 통계를 허용하는 경우에만 Google Analytics를 사용합니다. 방문·유입 경로, 기기 및 브라우저 정보, 쿠키 식별자, 페이지·학습 화면 유형, 활성 상태에 기반한 참여 시간, 공개 게시판 검색 주제, 자료 유형별 다운로드 및 가입·예약·구매 단계 통계를 분석합니다. 이름, 연락처, 개인 학습 내용, 원본 검색어·파일명, 결제 인증정보는 통계 이벤트에 포함하지 않습니다. Google 서비스 이용 시 통계 데이터가 국외에서 처리될 수 있습니다. 통계를 거부해도 회원가입·예약·수업 이용에 제한이 없으며, 홈페이지 하단 방문 통계 설정에서 허용을 철회할 수 있습니다. Google의 데이터 처리 안내: https://policies.google.com/privacy'
+
+
 def policy_text(name):
-    p=settings.POLICY_DIR/(name+'.txt')
-    text=p.read_text(encoding='utf-8') if settings.PUBLIC and settings.POLICY_APPROVED and p.is_file() else KOREAN_POLICY_DRAFTS[name]
-    if name=='privacy' and settings.PUBLIC and settings.POLICY_APPROVED:
+    path=settings.POLICY_DIR/(name+'.txt')
+    approved=settings.PUBLIC and settings.POLICY_APPROVED
+    text=path.read_text(encoding='utf-8') if approved and path.is_file() else KOREAN_POLICY_DRAFTS[name]
+    if name!='privacy':
+        return text
+    if approved:
         text=text.replace('[AZURE_SPEECH_LOCATION]',speech_service.speech_processing_location())
-    if settings.CORE_LAUNCH: return text
-    return text+'\n\n[선택 방문 통계 — Google Analytics 4]\n이용자가 방문 통계를 허용하는 경우에만 Google Analytics를 사용합니다. 방문·유입 경로, 기기 및 브라우저 정보, 쿠키 식별자, 페이지 유형, 공개 게시판 검색 주제, 자료 유형별 다운로드 및 예약·구매 통계를 분석합니다. 이름, 연락처, 개인 학습 내용, 원본 검색어·파일명, 결제 인증정보는 통계 이벤트에 포함하지 않습니다. Google 서비스 이용 시 통계 데이터가 국외에서 처리될 수 있습니다. 통계를 거부해도 회원가입·예약·수업 이용에 제한이 없으며, 홈페이지 하단 방문 통계 설정에서 허용을 철회할 수 있습니다. Google의 데이터 처리 안내: https://policies.google.com/privacy' if name=='privacy' else text
+    if settings.CORE_LAUNCH:
+        return text
+    text=text.replace('선택 방문 통계 기능은 초기 운영에서 중지합니다.','선택 방문 통계는 별도로 허용한 경우에만 사용합니다.')
+    return text+ANALYTICS_PRIVACY_DISCLOSURE
 
 
 def seo_json(value):
