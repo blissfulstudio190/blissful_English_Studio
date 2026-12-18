@@ -1,6 +1,7 @@
 """Install workspace tables and teacher event triggers on the explicitly selected database."""
 import studio_request_context as context
 from studio_learning_insights import init_learning_insights
+from studio_vocab_practice import init_vocab_practice
 
 
 # Extended studio workspace. All writes are checked against the authenticated account.
@@ -10,6 +11,7 @@ def init_workspace(database):
     c.execute('CREATE INDEX IF NOT EXISTS studio_items_owner ON studio_items(kind,owner)')
     c.execute('CREATE INDEX IF NOT EXISTS studio_items_owner_created ON studio_items(owner,created DESC)')
     init_learning_insights(c)
+    init_vocab_practice(c)
     c.execute('CREATE TABLE IF NOT EXISTS account_invite_attempts(recipient_hash TEXT NOT NULL,created REAL NOT NULL)')
     c.execute('CREATE INDEX IF NOT EXISTS account_invite_attempts_created ON account_invite_attempts(created)')
     c.execute('CREATE TABLE IF NOT EXISTS post_thanks(post_key TEXT NOT NULL,student_id TEXT NOT NULL,PRIMARY KEY(post_key,student_id))')

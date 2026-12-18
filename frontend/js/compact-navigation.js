@@ -122,21 +122,13 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
  sync(typeof currentStudioView==='string'?currentStudioView:'account');
 })();
 
-(()=>{
- const tabs=document.getElementById('myLessonTabs');
- if(!tabs)return;
- const trigger=document.createElement('button');trigger.type='button';trigger.className='secondary';trigger.textContent='⋯';trigger.setAttribute('aria-label','학습 메뉴 더보기');trigger.title='학습 메뉴 더보기';tabs.append(trigger);
- window.StudioLearningNavigation=installStudioAdaptiveNavigation(tabs,trigger,{sources:()=>[...tabs.querySelectorAll(':scope > button:not(.studio-adaptive-trigger)')],active:el=>el.getAttribute('aria-selected')==='true'});
-})();
-
-
 // Reuse the same measured strip for the secondary workspace menus, including
 // journal navigation mounted after sign-in. Only actual navigation groups opt in.
 (()=>{
  const selector='.student-management-tabs,.acct-tabs,.about-tabbar,.blessing-subnav,.admin-community-tabs,.withdraw-tabs';
  const installed=new Map();
  function mount(root){
-  if(installed.has(root)||root.hasAttribute('data-adaptive-nav'))return;
+  if(root.matches('#profile .profile-menu,#student .booking-tab-menu')||installed.has(root)||root.hasAttribute('data-adaptive-nav'))return;
   const buttons=root.querySelectorAll(':scope > button');if(buttons.length<2)return;
   const more=document.createElement('button');more.type='button';more.className='secondary';more.textContent='⋯';more.setAttribute('aria-label','더보기');more.title='더보기';root.append(more);
   const strip=installStudioAdaptiveNavigation(root,more,{sources:()=>[...root.querySelectorAll(':scope > button:not(.studio-adaptive-trigger)')],active:el=>el.matches('[aria-selected="true"],[aria-current="page"],[aria-pressed="true"],.active,.selected')});installed.set(root,{strip,more});

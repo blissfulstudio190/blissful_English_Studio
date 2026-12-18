@@ -1,5 +1,14 @@
-"""Monthly learning progress and journal summary for the student dashboard."""
+"""Owner-scoped aggregate progress; calendar boundaries use the studio clock."""
 from collections import Counter
+
+
+def journal_days(c, owner, day, start='0000-01-01'):
+    if not c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='private_diary'").fetchone():
+        return []
+    return [row['day'] for row in c.execute(
+        """SELECT substr(day,1,10) AS day FROM private_diary
+           WHERE owner=? AND day>=? AND day<? AND TRIM(original)<>''""",
+        (owner, start, day+'~\uffff'))]
 
 
 def journal_summary(c, owner, day):
@@ -11,31 +20,59 @@ def journal_summary(c, owner, day):
         topic = row['topic'] if row else None
     if 'private_diary' not in tables:
         return topic, [], None
-    month = day[:7]
-    dates = [row['day'] for row in c.execute(
-        "SELECT substr(day,1,10) AS day FROM private_diary WHERE owner=? AND day LIKE ? AND TRIM(original)<>''",
-        (owner, month + '-%'))]
+    dates = journal_days(c, owner, day, day[:7]+'-01')
     latest = c.execute(
         "SELECT day FROM private_diary WHERE owner=? AND TRIM(original)<>'' ORDER BY updated DESC LIMIT 1",
         (owner,)).fetchone()
     return topic, dates, dict(id=latest['day']) if latest else None
 
 
-def monthly_progress(c, owner, current, journals):
-    """Count only completed lessons and recorded activity within the local month."""
+def progress_periods(c, owner, current, *, journals=None, start='0000-01-01'):
+    """Aggregate each source once; count a calendar day once across sources.
+
+    All Time is all historical records assigned to the account (including
+    explicitly transferred learning records), not an estimate of past activity.
+    Only completed lessons and activity through the current local day count.
+    """
     day = current.date().isoformat()
-    month = day[:7]
-    lessons = list(c.execute(
-        """SELECT date,duration FROM bookings WHERE student_id=? AND status IN ('paid','demo')
-           AND date LIKE ? AND (date<? OR (date=? AND end<=?))""",
-        (owner, month + '-%', day, day, current.strftime('%H:%M'))))
-    activities = list(c.execute(
-        "SELECT day,activity,COUNT(*) n FROM learning_garden WHERE owner=? AND day LIKE ? GROUP BY day,activity",
-        (owner, month + '-%')))
-    counts = Counter()
-    for row in activities:
-        counts[row['activity']] += row['n']
-    days = set(journals) | {row['date'] for row in lessons} | {row['day'] for row in activities}
-    return dict(lessons=len(lessons), minutes=sum(row['duration'] or 0 for row in lessons),
-                journals=len(journals), days=len(days),
-                **{kind: counts[kind] for kind in ('read', 'listen', 'shadow')})
+    month, year = day[:7]+'-01', day[:4]+'-01'
+    daily = {}
+    def record(when, key, count):
+        if start <= when <= day:
+            daily.setdefault(when, Counter())[key] += count
+
+    for row in c.execute(
+        """SELECT date,COUNT(*) lessons,COALESCE(SUM(duration),0) minutes
+           FROM bookings WHERE student_id=? AND status IN ('paid','demo') AND date>=?
+           AND (date<? OR (date=? AND end<=?)) GROUP BY date""",
+        (owner, start, day, day, current.strftime('%H:%M'))):
+        record(row['date'], 'lessons', row['lessons'])
+        record(row['date'], 'minutes', row['minutes'])
+    for row in c.execute(
+        """SELECT day,activity,COUNT(*) n FROM learning_garden
+           WHERE owner=? AND day>=? AND day<=? GROUP BY day,activity""", (owner, start, day)):
+        if row['activity'] in ('read', 'listen', 'shadow'):
+            record(row['day'], row['activity'], row['n'])
+        else:
+            # Existing activity days (e.g. other recorded garden activity) still count.
+            record(row['day'], 'other', row['n'])
+    for when in (journal_days(c, owner, day, start) if journals is None else journals):
+        record(when, 'journals', 1)
+    periods = {}
+    for name, lower in (('all','0000-01-01'), ('year',year), ('month',month)):
+        counts = Counter()
+        days = 0
+        for when, values in daily.items():
+            if when >= lower:
+                counts.update(values)
+                days += 1
+        periods[name] = dict(lessons=counts['lessons'], minutes=counts['minutes'],
+                             journals=counts['journals'], days=days,
+                             **{kind: counts[kind] for kind in ('read','listen','shadow')})
+    return periods
+
+
+def monthly_progress(c, owner, current, journals):
+    """Compatibility for callers that supply the month’s journal dates."""
+    return progress_periods(c, owner, current, journals=journals,
+                            start=current.date().isoformat()[:7]+'-01')['month']

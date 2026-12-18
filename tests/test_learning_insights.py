@@ -6,7 +6,7 @@ from datetime import datetime
 from flask import Flask, jsonify, request
 from studio_diary_schema import ensure_diary_schema
 from studio_learning_insights import init_learning_insights, register_learning_insights, teacher_insights, student_insights
-from studio_learning_progress import journal_summary, monthly_progress
+from studio_learning_progress import journal_summary, monthly_progress, progress_periods
 from studio_reader_library import reader_library_init, reader_library_store, reader_library_list, organize_reader_document
 
 class LearningInsightsTests(unittest.TestCase):
@@ -108,6 +108,21 @@ class LearningInsightsTests(unittest.TestCase):
         self.c.execute('DROP TABLE private_diary')
         self.c.execute('DROP TABLE diary_topics')
         self.assertEqual(journal_summary(self.c, 'a', '2026-12-17'), (None, [], None))
+
+    def test_progress_periods_are_owner_scoped_and_count_distinct_days(self):
+        self.c.executescript("""
+          INSERT INTO bookings VALUES('previous-year','a','2025-12-20','12:00','12:50',50,'paid'),
+            ('previous-month','a','2026-11-10','12:00','12:50',50,'paid'),
+            ('future','a','2027-01-01','12:00','12:50',50,'paid');
+          INSERT INTO learning_garden VALUES('a','2026-11-10','shadow','same-day'),
+            ('a','2027-01-01','read','future'),('b','2025-10-01','read','not-owner');
+        """)
+        values=progress_periods(self.c,'a',self.now)
+        self.assertEqual((values['all']['days'],values['year']['days'],values['month']['days']),(4,3,2))
+        self.assertEqual((values['all']['lessons'],values['year']['lessons'],values['month']['lessons']),(3,2,1))
+        self.assertEqual(values['all']['journals'],2)
+        self.assertEqual(values['all']['shadow'],1)
+        self.assertEqual(values['all']['read'],1)
 
     def test_search_is_private_and_bounded(self):
         result=self.call('search?q=hello')

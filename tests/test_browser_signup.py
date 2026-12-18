@@ -413,7 +413,7 @@ class BrowserSignup(unittest.TestCase):
                 page=browser.new_page()
                 page.set_content(menu+heading)
                 page.add_script_tag(content="let student=null;const $=s=>document.querySelector(s);"+helper)
-                for name,expected in (('Karen',"Karen's Learning"),('Alex',"Alex's Learning"),('','My Learning')):
+                for name,expected in (('Karen','My Learning'),('Alex','My Learning'),('','My Learning')):
                     page.evaluate("name=>{student={english_first_name:name};syncLearningPageTitle();syncLearningPageTitle();}",name)
                     self.assertEqual(page.locator('#historyGreetingText').inner_text(),expected)
                     self.assertEqual(page.locator('#historyGreeting svg').count(),1)
@@ -575,6 +575,43 @@ class BrowserSignup(unittest.TestCase):
                         self.assertEqual(title.evaluate('e=>getComputedStyle(e).position'),'static',ident)
                         self.assertEqual(title.locator('h1').evaluate('e=>getComputedStyle(e).fontSize'),'28px' if width<=700 else '36px',ident)
                         self.assertLessEqual(page.locator('#'+ident).evaluate('e=>e.scrollWidth-e.clientWidth'),1,ident)
+            finally:
+                browser.close()
+
+    def test_teacher_workspace_width_alignment_and_message_layout(self):
+        import re
+        from studio_page import load_studio_page
+        root = Path(__file__).resolve().parents[1]
+        styles = ''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>', load_studio_page()))
+        pages = ('student-management','teacher-accounting','teacher-profile','teacher-messages',
+                 'teacher-lesson-notes','teacher-materials')
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                page = browser.new_page(viewport={'width':1920,'height':1000})
+                for width in (1920,1366,390):
+                    page.set_viewport_size({'width':width,'height':900})
+                    widths = []
+                    for name in pages:
+                        markup = (root/'frontend/pages'/f'{name}.html').read_text()
+                        markup = markup.replace('class="hidden"', 'class=""', 1)
+                        # The messages fragment has its class after the id.
+                        page.set_content(styles+'<body class="teacher-workspace"><main class="wrap">'+markup+'</main></body>')
+                        section = page.locator('main.wrap>section').first
+                        box = section.bounding_box()
+                        self.assertIsNotNone(box,name)
+                        widths.append(box['width'])
+                        self.assertLessEqual(box['width'],1201,name)
+                        self.assertGreaterEqual(box['x'],0,name)
+                        self.assertLessEqual(box['x']+box['width'],width+1,name)
+                        if name == 'teacher-profile':
+                            heading = section.locator('h1')
+                            self.assertGreaterEqual(float(heading.evaluate('(el)=>parseFloat(getComputedStyle(el).fontSize)')),25)
+                            self.assertLessEqual(page.locator('#teacherProfileSpeechVoice').bounding_box()['width'],361)
+                        if name == 'teacher-messages' and width > 760:
+                            self.assertGreaterEqual(page.locator('.teacher-split').bounding_box()['height'],520)
+                            self.assertLessEqual(page.locator('.teacher-list-pane').bounding_box()['width'],301)
+                    self.assertLessEqual(max(widths)-min(widths),2)
             finally:
                 browser.close()
 
@@ -748,7 +785,9 @@ class BrowserSignup(unittest.TestCase):
                     document.querySelector('#profileDirectPanel').hidden=false;
                     document.querySelector('#profileDirectForm').hidden=false;
                     document.querySelector('#profileDirectMessages').innerHTML='<p class="tiny profile-message-empty">아직 메시지가 없습니다.</p>';
+                    // Mirror renderNotificationSettings for an eligible, signed-in student.
                     document.querySelector('#notificationJump').hidden=false;
+                    document.querySelector('#notificationCard').hidden=false;
                 }""")
                 for width,height in ((320,740),(390,844),(844,360),(1920,900)):
                     page.set_viewport_size({'width':width,'height':height})
@@ -762,7 +801,7 @@ class BrowserSignup(unittest.TestCase):
                     menu=page.locator('#profile .profile-menu')
                     self.assertEqual(menu.evaluate('e=>getComputedStyle(e).display'),'grid')
                     self.assertEqual(menu.locator('button[aria-pressed=true]').get_attribute('data-profile-pane'),'messages')
-                    self.assertEqual(menu.locator('button:visible').count(),5)
+                    self.assertEqual(menu.locator('button:visible').count(),6)
                     for tile in menu.locator('button').all():
                         self.assertGreaterEqual(tile.bounding_box()['height'],44)
                     self.assertLess(page.locator('#profileDirectMessages').bounding_box()['height'],140)
@@ -776,9 +815,10 @@ class BrowserSignup(unittest.TestCase):
                     self.assertLessEqual(field['x']+field['width'],send['x'])
                     self.assertLessEqual(send['x']+send['width'],form['x']+form['width']+1)
                     self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'),width)
-                page.locator('#profile .profile-menu [data-profile-group=settings]').click()
+                page.locator('#notificationJump').click()
                 self.assertTrue(page.locator('#notificationJump').is_visible())
-                self.assertEqual(page.locator('#profile .profile-menu button[aria-pressed=true]').get_attribute('data-profile-group'),'settings')
+                self.assertEqual(page.locator('#profile .profile-menu button[aria-pressed=true]').get_attribute('data-profile-group'),'notifications')
+                self.assertTrue(page.locator('#notificationCard').is_visible())
             finally:
                 browser.close()
 

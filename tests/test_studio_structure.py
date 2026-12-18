@@ -22,9 +22,16 @@ class StudioStructure(unittest.TestCase):
         self.assertIn("box.dataset.noticeState=kind==='error'?'error':'info'",tools)
         self.assertIn("if(!r){p.replaceChildren();return}",tools)
         tabs=page[page.index('id="myLessonTabs"'):page.index('id="journeyPanel"')]
-        order=['journeyTab','vocabTab','lessonNotesOpen','learningInboxOpen','studentReaderOpen','speakingSimulationTab']
+        order=['journeyTab','vocabTab','lessonNotesOpen','studentReaderOpen','speakingSimulationTab']
         self.assertEqual(sorted(order,key=lambda name:tabs.index('id="'+name+'"')),order)
         self.assertIn('<span>My Notebook</span>',tabs)
+        self.assertIn('<span>Overview</span>',tabs)
+        self.assertIn('<span>My Lessons</span>',tabs)
+        self.assertNotIn('id="learningInboxOpen"',tabs)
+        self.assertEqual(len(re.findall(r'<button id="[^"]+"',tabs)),5)
+        lesson_tabs=page[page.index('id="lessonWorkspaceTabs"'):page.index('id="lessonNotesTabPanel"')]
+        self.assertIn('id="lessonNotesSubTab"',lesson_tabs)
+        self.assertIn('id="learningInboxOpen"',lesson_tabs)
         journal=(ROOT/'frontend/js/student-diary.js').read_text()
         self.assertIn("label.textContent='My Journal'",journal)
         self.assertIn('journeyTab.after(entry)',journal)
@@ -554,7 +561,7 @@ class StudioStructure(unittest.TestCase):
         for target in ('sevenBeatitudes', 'dailyBeatitudes', 'reviews'):
             self.assertEqual(page.count('data-admin-community="' + target + '"'), 3)
         self.assertIn("if(admin&&!student&&!config.review)view(b.dataset.adminCommunity)", page)
-        self.assertIn('id="teacherIdentityCard"><summary data-action-icon="user">Profile</summary>', page)
+        self.assertIn('id="teacherIdentityCard"><summary data-action-icon="user">프로필</summary>', page)
         self.assertIn('id="teacherCalendarSyncCard"><summary data-action-icon="calendar">Google Calendar</summary>', page)
         self.assertIn('id="orderTotal"', page)
         self.assertNotIn('id="orderPrice"', page)
@@ -587,11 +594,16 @@ class StudioStructure(unittest.TestCase):
         private_source = page.split('const studentPrivateViews=new Set([',1)[1].split(']);',1)[0]
         self.assertIn('studentJournalPage', re.findall(r"'([^']+)'", private_source))
         menu=page.split('<nav class="profile-menu"',1)[1].split('</nav>',1)[0]
-        self.assertEqual(re.findall(r'data-profile-pane="([^"]+)"',menu),['history','reservations','certificates','messages','personal'])
+        self.assertEqual(re.findall(r'data-profile-pane="([^"]+)"',menu),['history','reservations','certificates','messages','notifications','personal'])
         for pane in ('bookingHistory','notifications','voice'):
             self.assertIn('data-profile-pane="'+pane+'"',page)
         self.assertIn('data-profile-submenu="reservations"',page)
         self.assertIn('data-profile-submenu="settings"',page)
+        self.assertIn('data-profile-group="notifications" data-profile-pane="notifications"',menu)
+        self.assertIn('id="notificationJump" hidden',menu)
+        settings_menu=page.split('data-profile-submenu="settings"',1)[1].split('</nav>',1)[0]
+        self.assertNotIn('data-profile-pane="notifications"',settings_menu)
+        self.assertIn("allowed=!!student&&!admin&&!student.guest_trial",page)
         self.assertIn('id="profilePhotoEdit"',page)
         self.assertIn("String(person?.english_first_name||'').trim()",page)
         self.assertIn("fallbackAvatar(el,studentAvatarName(student))",page)
