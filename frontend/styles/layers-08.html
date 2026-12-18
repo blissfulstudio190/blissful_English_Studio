@@ -139,11 +139,27 @@ body:has(#account:not(.hidden)) footer #footerContact:empty{display:none}
 
 
 <style id="compact-order-payment">
-#checkout .checkout-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.9fr);gap:12px;align-items:start;margin:0}
+#checkout .checkout-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-items:start;margin:0}
 #checkout h2{font-size:16px;margin:0 0 8px}
 #checkout .rule{margin:12px 0}
 #checkout .refund-summary{margin:12px 0 0;padding:10px 0 0;font-size:13px;line-height:1.6;overflow-wrap:anywhere;color:var(--studio-ui-muted,#4b5563)}
+#checkout .checkout-disclosure>summary{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px;cursor:pointer;list-style:none;font-size:16px;font-weight:600;line-height:1.4;color:var(--studio-ui-ink,#1f2937)}
+#checkout .checkout-disclosure>summary::-webkit-details-marker{display:none}
+#checkout .checkout-disclosure>summary::after{content:"";width:8px;height:8px;border-inline-end:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);margin:0 4px 4px 0;flex:none}
+#checkout .checkout-disclosure[open]>summary::after{transform:rotate(225deg);margin:4px 4px 0 0}
+#checkout .checkout-disclosure>summary:focus-visible{outline:2px solid var(--studio-ui-accent,#605079);outline-offset:2px}
 #checkout .refund-summary p{margin:5px 0}
+#checkout #cashReceiptFields{margin:8px 0;border-top:1px solid var(--studio-surface-border,#dedbe3);border-bottom:1px solid var(--studio-surface-border,#dedbe3)}
+#checkout #cashReceiptSelection{margin-inline-start:auto;color:var(--studio-ui-muted,#4b5563);font-size:13px;font-weight:400;text-align:right}
+#checkout #cashReceiptFields[open]{padding-bottom:10px}
+#checkout .card-checkout-guide{margin:8px 0 0;padding:12px 14px;border:1px solid var(--studio-surface-border,#dedbe3);border-radius:9px;background:var(--studio-lavender-surface,#f5f2fa);color:var(--studio-ui-ink,#1f2937);font-size:14px;line-height:1.5}
+#checkout .card-checkout-guide ol{padding-inline-start:20px;margin:0;display:grid;gap:10px}
+#checkout .card-checkout-guide li>strong{font-weight:600}
+#checkout .card-checkout-guide .card-checkout-contacts{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:4px;overflow-wrap:anywhere}
+#checkout .card-checkout-guide .card-checkout-contacts b{font-weight:600;color:var(--studio-ui-accent,#605079)}
+#checkout .card-checkout-guide .tiny{margin:3px 0 0!important}
+#checkout .card-checkout-guide .card-checkout-note{border-top:1px solid var(--studio-surface-border,#dedbe3);padding-top:8px;margin-top:10px!important}
+
 #checkout .check{margin:10px 0;font-size:13px}
 #checkout #bankCheckout label{font-size:14px}
 #checkout .bank-account-display{font-size:14px;font-weight:600;background:#edf3ec;color:#384e3d;padding:10px;border-radius:8px;overflow-wrap:anywhere;margin:6px 0}
@@ -176,8 +192,6 @@ body:has(#account:not(.hidden)) footer #footerContact:empty{display:none}
 #passPurchaseCard .bundle-visuals{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0;min-width:0}
 #passPurchaseCard .bundle-option{box-sizing:border-box;width:100%;min-width:0;min-height:0;padding:9px;text-align:left;white-space:normal;overflow-wrap:anywhere}
 #passPurchaseCard .bundle-option strong{font-size:13px;line-height:1.3}
-#passPurchaseCard .bundle-option .pass-blocks{gap:4px;margin:5px 0}
-#passPurchaseCard .bundle-option .pass-block{height:24px;min-height:24px;min-width:0}
 #passPurchaseCard .bundle-option .bundle-price{margin:3px 0 0;font-size:15px}
 #passPurchaseCard .bundle-option .tiny{display:block;font-size:13px;line-height:1.5;margin-top:3px}
 #passPurchaseCard .pass-purchase-action{min-width:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:2px 10px;align-items:center}
@@ -190,13 +204,12 @@ body:has(#account:not(.hidden)) footer #footerContact:empty{display:none}
 #passPurchaseCard :is(#resumeBankOrder,#buyBankTestPass):not([hidden]){max-width:100%;min-height:34px;padding:5px 9px;margin:6px 0 0;white-space:normal}
 #passPurchaseCard .pass-cancellation-notice{margin-top:12px}
 @media(max-width:780px){
- #passPurchaseCard .bundle-option .pass-blocks{display:none}
  #passPurchaseCard .bundle-option{padding:8px}
  #passPurchaseCard .pass-purchase-action .total{font-size:16px}
  #passPurchaseCard #buyBundle{font-size:13px}
  #passPurchaseCard .pass-cancellation-rows>div{grid-template-columns:minmax(0,1fr);gap:1px}
- body:has(:is(#passes,#cart,#checkout):not(.hidden)) footer .footer-bottom-row{height:auto;text-align:left}
- body:has(:is(#passes,#cart,#checkout):not(.hidden)) footer .footer-bottom-row>button#contactCenterOpen:not([hidden]):not(.hidden){position:static!important;margin:6px 0!important}
+ body:has(:is(#passes,#checkout):not(.hidden)) footer .footer-bottom-row{height:auto;text-align:left}
+ body:has(:is(#passes,#checkout):not(.hidden)) footer .footer-bottom-row>button#contactCenterOpen:not([hidden]):not(.hidden){position:static!important;margin:6px 0!important}
 }
 @media(max-width:360px){
  #passPurchaseCard{padding:10px}
@@ -301,7 +314,7 @@ body[data-studio-session-role="teacher"]>header>nav.header-nav #teacherLogout .h
 }
 
 /* Keep viewport width stable when switching between short and long student panels. */
-html:has(#profile:not(.hidden)),html:has(#myLessons:not(.hidden)){scrollbar-gutter:stable}
+html:has(:is(#profile,#myLessons,#passes,#checkout):not(.hidden)){scrollbar-gutter:stable}
 </style>
 <style id="study-certificates-style">
 #certificateDialog{width:min(92vw,740px);max-height:90vh;overflow:auto}
@@ -728,7 +741,6 @@ button.compact-action,.bank-depositor-edit button{min-height:var(--studio-compac
 @media(max-width:360px){#orderReceived .bank-received-details,#orderReceived .bank-received-summary{padding:6px 8px}#orderReceived .bank-received-row{gap:5px 8px;font-size:13px}#orderReceived .bank-depositor-edit{gap:5px}}
 </style>
 
-<style id="cart-bank-transfer-guide">#cart .cart-bank-guide{background:#f3edf9;border-radius:8px;color:#594765;text-align:left}#cart .cart-bank-guide.hidden{display:none!important}</style>
 
 <style id="bank-received-live-status">
 #orderReceived .bank-received-top-growth{margin:0 auto 5px!important}
@@ -795,31 +807,37 @@ button.compact-action,.bank-depositor-edit button{min-height:var(--studio-compac
 
 <style id="payment-actions-at-top">
 /* One transaction shell and title row, outside white content cards. */
-:is(#cart,#checkout,#passes) .payment-page-heading{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px 12px;position:static;background:transparent;border:0;border-radius:0;box-shadow:none;padding:0!important;margin:0 0 var(--payment-heading-gap,12px)!important;min-width:0;min-height:0;height:auto;box-sizing:border-box}
-:is(#cart,#checkout,#passes) .payment-page-heading>div:first-child{min-width:0;min-height:0;height:auto;flex:none}
-:is(#cart,#checkout,#passes) .payment-page-heading h1{margin:0!important;line-height:1.35;letter-spacing:0;color:var(--studio-ui-ink,#1f2937)}
-:is(#cart,#checkout,#passes) .checkout-card{box-sizing:border-box;width:100%;max-width:none;min-width:0;margin:0;padding:clamp(12px,1.6vw,20px)}
-:is(#cart,#checkout,#passes) .checkout-actions{position:static;inset:auto;width:auto;max-width:100%;min-width:0;display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:6px;margin:0!important;padding:0!important;background:transparent;border:0;box-shadow:none;flex:none;min-height:0;height:auto}
-:is(#cart,#checkout,#passes) .checkout-actions button{box-sizing:border-box;margin:0!important;width:auto;min-width:0;min-height:40px;padding:7px 12px;font-size:14px;line-height:1.4}
-:is(#cart,#checkout,#passes) .checkout-actions .primary{flex:1 1 auto;max-width:220px;white-space:normal}
-:is(#cart,#checkout,#passes) .visual-pass-item{padding:10px 12px;margin:0 0 8px}
-:is(#cart,#checkout,#passes) .visual-pass-heading h3{font-size:18px;margin:2px 0}
-:is(#cart,#checkout,#passes) .visual-pass-blocks{margin:7px 0;gap:5px}
-:is(#cart,#checkout,#passes) .visual-pass-blocks .pass-block{height:37px;min-height:37px;padding:3px 4px;font-size:13px}
-:is(#cart,#checkout,#passes) .visual-pass-blocks small{display:none}
-:is(#cart,#checkout,#passes) .visual-pass-meta{font-size:13px;gap:4px 10px}
-:is(#cart,#checkout,#passes) .summary{padding:6px 0;margin:0}
-#checkout #checkoutError{flex:1 0 100%;margin:0;overflow-wrap:anywhere;text-align:right}
+:is(#checkout,#passes) .payment-page-heading{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px 12px;position:static;background:transparent;border:0;border-radius:0;box-shadow:none;padding:0!important;margin:0 0 var(--payment-heading-gap,12px)!important;min-width:0;min-height:0;height:auto;box-sizing:border-box}
+:is(#checkout,#passes) .payment-page-heading>div:first-child{min-width:0;min-height:0;height:auto;flex:none}
+:is(#checkout,#passes) .payment-page-heading h1{margin:0!important;line-height:1.35;letter-spacing:0;color:var(--studio-ui-ink,#1f2937)}
+:is(#checkout,#passes) .checkout-card{box-sizing:border-box;width:100%;max-width:none;min-width:0;margin:0;padding:clamp(12px,1.6vw,20px)}
+:is(#checkout,#passes) .checkout-actions{position:static;inset:auto;width:auto;max-width:100%;min-width:0;display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:6px;margin:0!important;padding:0!important;background:transparent;border:0;box-shadow:none;flex:none;min-height:0;height:auto}
+:is(#checkout,#passes) .checkout-actions button{box-sizing:border-box;margin:0!important;width:auto;min-width:0;min-height:40px;padding:7px 12px;font-size:14px;line-height:1.4}
+:is(#checkout,#passes) .checkout-actions .primary{flex:1 1 auto;max-width:220px;white-space:normal}
+:is(#checkout,#passes) .visual-pass-item{padding:10px 12px;margin:0 0 8px}
+:is(#checkout,#passes) .visual-pass-heading h3{font-size:18px;margin:2px 0}
+:is(#checkout,#passes) .visual-pass-blocks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:100%;max-width:344px;margin:7px 0;gap:5px;min-width:0}
+:is(#checkout,#passes) .visual-pass-blocks .pass-block{width:100%;height:37px;min-height:37px;min-width:0;padding:3px 2px;font-size:13px;border-radius:9px;white-space:nowrap;font-family:var(--studio-font)}
+:is(#checkout,#passes) .visual-pass-blocks .pass-block--25{background:#fff5df;color:#685633;border-color:#cbb483}
+:is(#checkout,#passes) .visual-pass-blocks .pass-block--50{background:#dcefe8;color:#285c4a;border-color:#85bda5}
+:is(#checkout,#passes) .visual-pass-blocks .pass-block--100{background:#dceafa;color:#315c87;border-color:#9ab9dc}
+:is(#checkout,#passes) :is(.trial-option,.visual-pass-item--trial) .visual-pass-blocks .pass-block--50{background:#ffdab5;color:#8b4919;border-color:#e8a668}
+@media(max-width:550px){#passes .visual-pass-blocks{grid-template-columns:repeat(2,minmax(0,1fr));max-width:170px}}
+:is(#checkout,#passes) .visual-pass-blocks small{display:none}
+:is(#checkout,#passes) .visual-pass-meta{font-size:13px;gap:4px 10px}
+:is(#checkout,#passes) .summary{padding:6px 0;margin:0}
+#checkout .checkout-submit{display:grid;gap:8px;margin:12px 0 0;padding:12px 0 0;border-top:1px solid var(--studio-ui-line,#dedbe3);min-width:0}
+#checkout .checkout-submit .summary{align-items:center;flex-wrap:wrap;gap:4px 12px}
+#checkout .checkout-submit .total{font-size:22px;white-space:nowrap}
+#checkout .checkout-submit #checkoutPay{box-sizing:border-box;width:100%;max-width:none;min-height:44px;margin:0;padding:10px 14px;white-space:normal}
+#checkout #checkoutError{margin:0;overflow-wrap:anywhere;text-align:left}
 #checkout #checkoutError:empty{display:none}
-#cart .cart-bank-guide{padding:8px 10px;margin:8px 0 0;font-size:13px;line-height:1.6}
-#cart{--payment-heading-gap:4px}
-#cart .checkout-card{padding-top:12px}
 #passes .pass-purchase-layout{gap:0}
 @media(max-width:760px){
- :is(#cart,#checkout,#passes) .payment-page-heading{grid-template-columns:minmax(0,1fr);gap:8px;margin-bottom:var(--payment-heading-gap,8px)!important}
- :is(#cart,#checkout,#passes) .checkout-actions{justify-content:flex-start;width:100%}
- :is(#cart,#checkout,#passes) .checkout-actions .primary{max-width:none}
- :is(#cart,#checkout,#passes) .checkout-actions button{min-height:44px;padding:8px 10px}
+ :is(#checkout,#passes) .payment-page-heading{grid-template-columns:minmax(0,1fr);gap:8px;margin-bottom:var(--payment-heading-gap,8px)!important}
+ :is(#checkout,#passes) .checkout-actions{justify-content:flex-start;width:100%}
+ :is(#checkout,#passes) .checkout-actions .primary{max-width:none}
+ :is(#checkout,#passes) .checkout-actions button{min-height:44px;padding:8px 10px}
 }
 </style>
 

@@ -16,7 +16,7 @@
  const canParticipate=id=>id==='teacher'||id.startsWith('student:');
  const isTeacher=()=>qaIdentity()==='teacher';
  const eligible=()=>!local&&canParticipate(qaIdentity())&&!student?.guest_trial&&!config.review;
- const visibilityOptions=()=>[['private',isTeacher()?'비공개':'나만 보기'],...(!isTeacher()?[['teacher_only','선생님만']]:[]),['public','전체 공개']];
+ const visibilityOptions=()=>[['private',isTeacher()?'비공개':'나만 보기'],...(!isTeacher()?[['teacher_only','Karen만']]:[]),['public','전체 공개']];
  const returnLabel=()=>isTeacher()?'Teacher calendar로 돌아가기':'My Learning으로 돌아가기';
  const teacherEntry=document.getElementById('teacherJournalNav');if(teacherEntry)teacherEntry.onclick=()=>{if(isTeacher()&&eligible())view('studentJournalPage')};
  // Version the notice and isolate consent by the signed-in account.
@@ -251,7 +251,7 @@
    for(const item of filtered.slice(page*6,page*6+6)){
     const row=b('',()=>{if(current(e))editor(item.day,entryKey(item))},'journal-row'),left=node('span','','journal-copy');
     const topic=node('span','','journal-topic');topic.append(node('time',item.day,'journal-entry-date'),document.createTextNode(' - '),node('span',item.topic_title||journalTitles.diary,'journal-entry-topic'));topic.firstChild.dateTime=item.day;topic.title=topic.textContent;left.append(topic,node('span',item.corrected||item.original,'journal-preview'));
-    const vis=node('span',({public:'전체 공개',teacher_only:'선생님만',private:'나만 보기'})[item.visibility]||'나만 보기','journal-visibility');
+    const vis=node('span',({public:'전체 공개',teacher_only:'Karen만',private:'나만 보기'})[item.visibility]||'나만 보기','journal-visibility');
     if(mode==='gallery')row.append(journalThumbnail(node,item));
     if(item.design?.mood)left.append(node('span',journalMoods[item.design.mood],'tiny'));
     row.append(left,vis);list.append(row);
@@ -363,7 +363,7 @@
    const design=publicDesign();
    visibilityNote.textContent={
     private:'나만 볼 수 있어요. 이미 공유한 일기는 게시판에서 내려갑니다.',
-    teacher_only:'선생님만 글과 사진을 볼 수 있어요.',
+    teacher_only:'Karen만 글과 사진을 볼 수 있어요.',
     public:design?'글, 사진, 카드 디자인과 표시 이름이 모든 방문자에게 공개돼요.':'글, 사진과 표시 이름이 모든 방문자에게 공개돼요.'
    }[scope];
    privacy.hidden=audience.hidden=scope==='private';
@@ -380,7 +380,7 @@
    renderSharedEntry(previewContent,{...row,card_design:publicDesign(),corrected:row.corrected?.trim()?row.corrected:row.original});
    if(scope==='teacher_only'&&row.corrected?.trim()){
     const original=node('details');
-    original.append(node('summary','선생님에게 보이는 원문'),node('p',row.original));previewContent.append(original);
+    original.append(node('summary','Karen에게 보이는 원문'),node('p',row.original));previewContent.append(original);
    }
   }
   const picture=diaryRichPicture(input,row,()=>changed(),()=>current(e));
@@ -608,7 +608,7 @@
   const del=b('삭제',()=>{if(!confirm('이 일기를 삭제할까요?'))return;run(async()=>{await call({action:'delete',day,entry_id:entryId});if(!current(e))return;items=items.filter(x=>entryKey(x)!==entryId);dirty=false;journal()})});
   const retryDraft=b('초안 다시 저장',()=>{if(!busy&&!autoInFlight&&current(e))void autosave()},'secondary');retryDraft.hidden=true;
   const revokeAiConsent=b('AI 전송 동의 철회',()=>{if(busy||!current(e))return;if(forgetAiConsent()){status.textContent='AI 전송 동의를 철회했어요. 다음 교정 시 다시 동의를 받습니다.';paint()}else status.textContent='동의 기록을 지우지 못했어요.'},'secondary tiny');
-  function paint(){if(busy)return;const words=picture.text.trim().match(/[^\s]+/gu)||[];wordCount.textContent=words.length+' '+(words.length===1?'word':'words');visibilityState.textContent=({private:'나만 보기',teacher_only:'선생님만',public:'전체 공개'})[row?.visibility||'private'];retryDraft.hidden=!saveFailed||!dirty;retryDraft.disabled=!!autoInFlight||!picture.text.trim()||picture.text.length>JOURNAL_MAX_CHARS;revokeAiConsent.hidden=false;revokeAiConsent.disabled=!hasAiConsent();saveDraft.disabled=publish.disabled=!picture.text.trim()||picture.text.length>JOURNAL_MAX_CHARS;correct.disabled=true;versions.hidden=feedback.hidden=!row?.corrected||draftChanged();
+  function paint(){if(busy)return;const words=picture.text.trim().match(/[^\s]+/gu)||[];wordCount.textContent=words.length+' '+(words.length===1?'word':'words');visibilityState.textContent=({private:'나만 보기',teacher_only:'Karen만',public:'전체 공개'})[row?.visibility||'private'];retryDraft.hidden=!saveFailed||!dirty;retryDraft.disabled=!!autoInFlight||!picture.text.trim()||picture.text.length>JOURNAL_MAX_CHARS;revokeAiConsent.hidden=false;revokeAiConsent.disabled=!hasAiConsent();saveDraft.disabled=publish.disabled=!picture.text.trim()||picture.text.length>JOURNAL_MAX_CHARS;correct.disabled=true;versions.hidden=feedback.hidden=!row?.corrected||draftChanged();
    if(versions.hidden)version='original';
    corrected.hidden=version!=='corrected';comparison.hidden=version!=='compare';
    for(const button of versions.children)button.setAttribute('aria-pressed',String(button.dataset.version===version));
@@ -637,7 +637,7 @@
  const dashboard=document.getElementById('dashboard'),teacherPage=document.getElementById('teacher');
  if(dashboard&&teacherPage){
   const openTopics=b('일기 주제 관리',()=>topicDialog.showModal());dashboard.prepend(openTopics);
-  const sharedDialog=node('dialog');sharedDialog.className='diary-compact-dialog';sharedDialog.style.width='min(620px, 94vw)';sharedDialog.setAttribute('aria-label','선생님에게 공유된 일기');document.body.append(sharedDialog);
+  const sharedDialog=node('dialog');sharedDialog.className='diary-compact-dialog';sharedDialog.style.width='min(620px, 94vw)';sharedDialog.setAttribute('aria-label','Karen에게 공유된 일기');document.body.append(sharedDialog);
   const openShared=b('공유받은 일기',async()=>{sharedDialog.replaceChildren(node('h2','공유받은 일기'),b('닫기',()=>sharedDialog.close()));sharedDialog.showModal();const list=node('div');list.textContent='불러오는 중…';sharedDialog.append(list);try{const d=await studioJsonRequest('admin/diary/shared',undefined,undefined,{noStore:true,failureMessage:'공유된 일기를 불러오지 못했어요.'});if(!sharedDialog.open||qaIdentity()!=='teacher')return;list.replaceChildren();if(!d.items.length)list.append(node('p','공유받은 일기가 없어요.','tiny'));for(const item of d.items){const card=node('article','','card');card.append(node('h3',item.topic_title||journalTitles.diary),node('p',item.display_name+' · '+item.day,'tiny'));const body=node('div','','teacher-journal-version');body.append(node('h4',item.corrected?.trim()?'After Edit · 교정문':'Before Edit · 원문'));const text=node('div');renderIllustrated(text,item.corrected?.trim()?item.corrected:item.original,item.image_url,item.image_position,'일기 사진');body.append(text);card.append(body);if(item.corrected?.trim()){const original=node('details','','teacher-journal-version');const originalText=node('p',item.original);originalText.style.whiteSpace='pre-wrap';original.append(node('summary','Before Edit · 원문 보기'),originalText);card.append(original)}list.append(card)}}catch(err){if(sharedDialog.open)list.textContent=err.message}});dashboard.prepend(openShared);
   const sharedGuard=new MutationObserver(()=>{if(sharedDialog.open&&(dashboard.classList.contains('hidden')||teacherPage.classList.contains('hidden')||qaIdentity()!=='teacher'))sharedDialog.close()});sharedGuard.observe(dashboard,{attributes:true,attributeFilter:['class','hidden']});sharedGuard.observe(teacherPage,{attributes:true,attributeFilter:['class','hidden']});sharedDialog.addEventListener('close',()=>sharedDialog.replaceChildren());
   const topicDialog=document.createElement('dialog');topicDialog.setAttribute('aria-label','일기 주제 관리');topicDialog.classList.add('diary-compact-dialog');topicDialog.style.width='min(620px, 94vw)';document.body.append(topicDialog);

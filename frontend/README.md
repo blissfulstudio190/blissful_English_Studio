@@ -19,7 +19,7 @@
 - Validate shared modules in the disposable test database and browser workflows; never use production student data for testing. Document remaining limitations rather than treating a passing test suite as proof of exhaustive refactoring.
 
 ### Transaction and study UI
-- Cart, checkout and pass purchase share the transaction heading and card rules in `payment-actions-at-top` and the same page width. Page-level headings sit outside content cards. Preserve the existing section ID/hidden-markup contract used by direct routing.
+- Pass purchase opens checkout directly. Both share the transaction heading, card rules in `payment-actions-at-top`, and the same page width with stable scrollbar gutters on both routes. Page-level headings sit outside content cards; checkout keeps only the change-pass action in its title row and places the final total and submit button after policy consent. Detailed refund rules and cash receipt fields are collapsed by default, independently of the always-visible consent checkbox. Card requests are the default when available; bank-only test passes remain bank-only. Both transaction views share the same visual ticket dimensions and palette. Legacy cart URLs still resolve to checkout and the existing session-storage key preserves pending selections across reloads and policy returns.
 - `createStudyAudioSettings`, `bindStudyVoiceOptions`, and `confirmPronunciationTransfer` are the shared learning controls; keep privacy consent and identity-specific cleanup intact. Use the shared caption token for readable secondary UI text; preserve authored text and printable receipt layouts.
 - Remove exact duplicate CSS only when selector, declarations and conditional context match; preserve intentional responsive and state-specific overrides.
 

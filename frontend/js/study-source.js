@@ -604,7 +604,7 @@ function createStudyToolOverflow({host,items,enabled}){
  new ResizeObserver(refresh).observe(host);
  return {refresh};
 }
-const pdfEditIcons=Object.freeze({highlight:'highlight',erase:'eraser',sticky:'note',typewriter:'type',export:'save',undo:'undo',redo:'redo',previousPosition:'history-position',preview:'area-preview',original:'document',saved:'annotations',zoomIn:'plus',zoomOut:'minus'});
+const pdfEditIcons=Object.freeze({highlight:'highlight',erase:'eraser',sticky:'sticky-note',typewriter:'type',export:'save',undo:'undo',redo:'redo',previousPosition:'history-position',preview:'area-preview',original:'document',saved:'annotations',zoomIn:'plus',zoomOut:'minus'});
 function pdfEditIcon(node,action,label){return studyIcon(node,pdfEditIcons[action],label)}
 function pdfNormalizedPoint(surface,event){
  const r=surface.getBoundingClientRect();
