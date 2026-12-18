@@ -36,7 +36,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 banner = page.locator('#homeNav')
                 nb,bb=nav.bounding_box(),banner.bounding_box()
                 self.assertAlmostEqual(nb['y'],bb['y']+bb['height'],delta=2)
-                self.assertLessEqual(nb['height'],60)
+                self.assertLessEqual(nb['height'],48)
                 self.assertEqual(nav.evaluate('e=>getComputedStyle(e).backgroundColor'),'rgb(250, 245, 238)')
                 self.assertEqual(nav.evaluate('e=>getComputedStyle(e).justifyContent'),'center')
                 for selector in ('#aboutNav','#headerCommunity>summary','#headerStudentSignIn'):
@@ -45,6 +45,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 self.assertEqual(page.locator('#headerCommunity .header-community-menu').evaluate('e=>getComputedStyle(e).backgroundColor'),'rgba(255, 255, 255, 0.94)')
                 self.assertNotEqual(page.locator('#homeNav .studio-banner-art').evaluate('e=>getComputedStyle(e).display'),'none')
                 self.assertEqual(page.locator('#homeNav .studio-compact-wordmark').evaluate('e=>getComputedStyle(e).display'),'none')
+                self.assertAlmostEqual(page.locator('#account').bounding_box()['width'],1440,delta=2)
                 page.evaluate("""() => {
                     document.body.dataset.studioSessionRole='student';
                     document.body.className='studio-member-nav';

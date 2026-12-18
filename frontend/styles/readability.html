@@ -382,7 +382,8 @@
  #account .home-calendar .calendar{gap:5px!important}
  #account .home-calendar .day{height:clamp(36px,4.8vh,44px)!important;min-height:36px!important}
  #account .home-calendar .dow{padding:5px 0!important}
- #account .home-calendar .home-times .slots{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:7px!important}
+ #account .home-calendar .home-times .slots{grid-template-columns:repeat(auto-fit,minmax(min(100%,84px),1fr))!important;gap:6px!important;min-width:0;overflow-x:hidden}
+ #account #homeSlots>button{min-width:0!important;width:100%!important;max-width:100%!important;white-space:nowrap;font-size:clamp(12px,1.2vw,15px)!important}
  #account .home-calendar .home-times .slots .preview-time{min-height:34px!important;font-weight:400!important;display:flex;align-items:center;justify-content:center;box-sizing:border-box}
  #account .home-calendar #homeBook{min-height:42px;margin:0 0 8px!important}
 }
@@ -2256,7 +2257,7 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>.global-banner{grid-column:1;grid-row:2;z-index:0;box-sizing:border-box;height:clamp(85px,10vw,240px)!important;padding:0!important;background:#faf5ee!important;pointer-events:auto}
  body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>.global-banner>img.studio-compact-wordmark{display:none!important}
  body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>.global-banner>img.studio-banner-art{display:block!important}
- body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>nav#studioHeaderNav.header-nav{grid-column:1;grid-row:3;align-self:start;position:relative;z-index:2;width:100%!important;max-width:none!important;justify-content:center!important;margin:0!important;padding:6px 12px!important;background:#faf5ee!important;border:0!important;box-shadow:none!important}
+ body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>nav#studioHeaderNav.header-nav{grid-column:1;grid-row:3;align-self:start;position:relative;z-index:2;width:100%!important;max-width:none!important;justify-content:center!important;margin:0!important;padding:2px 12px!important;background:#faf5ee!important;border:0!important;box-shadow:none!important}
  body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>nav#studioHeaderNav.header-nav :is(.nav-left,.nav-right,.header-student-session){display:contents!important}
  body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>nav#studioHeaderNav.header-nav #headerCommunity{background:transparent!important;box-shadow:none!important}
  body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>nav#studioHeaderNav.header-nav :is(.nav-left,.nav-right,.header-student-session)>button.link,
@@ -2266,6 +2267,9 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>nav#studioHeaderNav.header-nav #headerCommunity[open]>summary{background:rgba(238,231,247,.92)!important;color:var(--studio-ui-ink)!important}
  body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>nav#studioHeaderNav.header-nav :is(.header-community-menu,.studio-adaptive-menu){background:rgba(255,255,255,.94)!important;backdrop-filter:blur(4px);border-color:rgba(112,94,130,.28)!important}
  body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>nav#studioHeaderNav.header-nav .header-community-menu>button.link:not(:is(:hover,:focus-visible,[aria-current="page"])){background:transparent!important;color:var(--studio-ui-ink)!important}
+}
+@media screen and (min-width:701px) and (pointer:fine){
+ body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>nav#studioHeaderNav.header-nav{--studio-menu-height:40px}
 }
 @media screen and (max-width:700px){
  body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>.global-banner{height:clamp(85px,14vw,112px)!important}
