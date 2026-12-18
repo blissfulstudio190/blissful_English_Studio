@@ -479,6 +479,10 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             self.assertGreaterEqual(page.locator('#journeyTab').bounding_box()['height'],44)
                             toggle.click()
                             expect(toggle).to_have_attribute('aria-expanded','true')
+                            expect(toggle).to_have_attribute('aria-label','메뉴 닫기')
+                            for icon_only in page.locator('#studioHeaderNav button[data-header-icon-only]:visible').all():
+                                self.assertLessEqual(icon_only.bounding_box()['width'],44)
+                                self.assertEqual(icon_only.locator('.header-menu-label').evaluate('e=>getComputedStyle(e).clipPath'),'inset(50%)')
                             for ident in primary + secondary:
                                 expect(page.locator('#'+ident)).to_be_visible()
                             expect(page.locator('#headerCommunity')).to_be_visible()

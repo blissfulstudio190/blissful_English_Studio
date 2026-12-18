@@ -1732,3 +1732,23 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  body[data-studio-session-role]>header>nav#studioHeaderNav.header-nav button[data-compact-primary] .header-menu-label{max-width:100%;overflow-wrap:anywhere;line-height:1.15}
 }
 </style>
+
+<style id="studio-icon-only-header-actions">
+@media screen{
+ body[data-studio-session-role]>header>nav#studioHeaderNav.header-nav button.link[data-header-icon-only]:not(.hidden):not([hidden]){
+  position:relative!important;flex:0 0 36px!important;width:36px!important;min-width:36px!important;max-width:36px!important;
+  height:36px!important;min-height:36px!important;padding:0!important;gap:0!important;align-items:center!important;justify-content:center!important
+ }
+ /* Keep real text for assistive technology and the sign-out pending state. */
+ body[data-studio-session-role]>header>nav#studioHeaderNav.header-nav button.link[data-header-icon-only] .header-menu-label{
+  position:absolute!important;clip:rect(0,0,0,0)!important;clip-path:inset(50%)!important;
+  width:1px!important;height:1px!important;overflow:hidden!important;white-space:nowrap!important;padding:0!important;margin:0!important;border:0!important
+ }
+ body[data-studio-session-role]>header>nav#studioHeaderNav.header-nav button.link[data-header-icon-only] .header-menu-icon{width:18px;height:18px;flex:0 0 18px}
+}
+@media screen and (max-width:600px){
+ body[data-studio-session-role]>header>nav#studioHeaderNav.header-nav button.link[data-header-icon-only]:not(.hidden):not([hidden]){
+  height:44px!important;min-height:44px!important
+ }
+}
+</style>
