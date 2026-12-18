@@ -1203,6 +1203,8 @@ dialog.pdf-inline-note-editor[open]{position:fixed;inset:auto;margin:0;width:min
 }
 @media screen and (orientation:landscape) and (max-height:540px) and (max-width:1100px){
  #teacherReaderPage:not(.reader-focus-mode) .document-reader-dock{position:relative;inset:auto}
+ /* Keep the compact return-to-word action reachable when the document scrolls the page. */
+ #teacherReaderPage.reader-playback-active:not(.reader-focus-mode) .document-reader-dock.reader-landscape-toolbar{position:sticky;top:0;z-index:22}
  #teacherReaderPage .document-reader-dock.reader-landscape-toolbar{grid-template-columns:max-content minmax(0,1fr) max-content;gap:4px;padding:2px;margin-bottom:3px}
  #teacherReaderPage .reader-landscape-toolbar>.reader-toolbar{grid-column:1;grid-row:1}
  #teacherReaderPage .reader-landscape-toolbar>.reader-progress{grid-column:2;grid-row:1}
