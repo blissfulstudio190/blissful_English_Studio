@@ -475,7 +475,7 @@ async function startStudioWithEntry(){
  if(!sessionReady||student||admin||publicPage||config.review||currentStudioView!=='account')return;
  if(['reviewNav','guestTrialOpen','guestTrialNav','mobileTrialShortcut','guestRecover','homePrices','homeFaq','contactCenterOpen'].includes(guestHomeEntry)){
   const url=new URL(location.href);url.searchParams.delete('entry');history.replaceState(history.state,'',url);
-  document.getElementById(guestHomeEntry)?.click();
+  document.getElementById(guestHomeEntry==='guestTrialNav'?'guestTrialOpen':guestHomeEntry)?.click();
  }
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>startStudioWithEntry().catch(reportStudioStartupFailure),{once:true});else startStudioWithEntry().catch(reportStudioStartupFailure);

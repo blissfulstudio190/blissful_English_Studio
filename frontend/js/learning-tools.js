@@ -442,7 +442,7 @@ function paintLearningTasks(items=[]){
  const completed=doneCount+expiredCount?group('learning-task-completed',(expiredCount?(doneCount?'Completed & Expired':'Expired'):'Completed')+' ('+(doneCount+expiredCount)+')',showCompleted):null;
  let pendingIndex=0;
  for(const item of sorted){
-  const row=make('div','learning-task-row'),label=make('label','learning-task-label'),check=make('input'),text=make('span','',item.text);check.type='checkbox';check.checked=!!item.done;label.append(check,text);row.classList.toggle('done',!!item.done);
+  const row=make('div','learning-task-row'),label=make('label','learning-task-label'),check=make('input'),text=make('span','',item.text);check.type='checkbox';check.checked=!!item.done;label.append(check,text);row.classList.toggle('done',!!item.done);label.classList.toggle('task-long-text',String(item.text||'').length>36);
   row.dataset.taskTone=item.expired?'expired':item.done?'complete':item.urgent?'urgent':item.important?'important':'normal';
   if(item.deadline){
    const overdue=!archived(item)&&item.deadline<today(),due=make('small','learning-task-deadline',item.deadline+(item.expired?' · Expired':item.done?' · Completed':overdue?' · Overdue':''));
@@ -510,7 +510,7 @@ async function refreshLearningOverview(){
   paintLearningTasks(d.tasks||[]);window.StudioLearningInsights?.paint(d);const list=$('#todayLearningList'),progress=$('#myProgressList');
   const task=(title,detail,fn,icon,action='열기',actionIcon='folder',tone='reference',homeworkState='')=>{const row=make('div','admin-row today-learning-row'),info=make('div'),label=make('strong','today-learning-label',title);row.dataset.learningTone=tone;if(icon)label.dataset.actionIcon=icon;info.append(label);if(homeworkState){const badge=make('span','homework-state',({not_started:'시작 전',in_progress:'작성 중',completed:'완료'})[homeworkState]||'');badge.dataset.homeworkState=homeworkState;info.append(badge)}info.append(make('p','tiny',detail));const open=button(action,'secondary compact-action',fn);open.dataset.actionIcon=actionIcon;row.append(info,open);list.append(row)};
   if(d.topic)task('오늘의 일기 주제',d.topic+(d.journal_done?' · 작성 기록 있음':''),()=>view('studentJournalPage',false,{journalPane:'new'}),'note','일기 쓰기','edit','journal');
-  if(d.homework)task('최근 숙제',d.homework.text,()=>showLessonNote(d.homework.booking,d.homework.date,{noteId:d.homework.note_id,homework:true}),'todo',d.homework.completed?'숙제 보기':'숙제하기','edit','homework',d.homework.status);
+  if(d.homework?.text?.trim())task('최근 숙제',d.homework.text,()=>showLessonNote(d.homework.booking,d.homework.date,{noteId:d.homework.note_id,homework:true}),'todo',d.homework.completed?'숙제 보기':'숙제하기','edit','homework',d.homework.status);
   if(d.recent_note?.booking)task('최근 수업 노트',d.recent_note.title,()=>showLessonNote(d.recent_note.booking,d.recent_note.date),'note');
   if(d.expiring_count)task('Reader 문서 만료 예정','7일 이내 '+d.expiring_count+'개',()=>{view('teacherReaderPage');const lib=$('#readerLibrary');if(!lib.open)$('#readerLibraryOpen').click()},'folder');
 
@@ -879,7 +879,36 @@ function openGoogleLessonCalendar(r){const iso=t=>new Date(r.date+'T'+t+':00+09:
 let journeyNextPage=1,journeyOwner=null,journeyFuture=[],bookingPage=1,bookingOwner=null;
 let visualPassPage=1,visualPassOwner=null,notesPage=1,notesOwner=null;
 const progressExpiryLabel=r=>{if(r.expires_at==null||!Number.isFinite(expiryMillis(r)))return '유효기간 정보 없음';const f=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});const d=Object.fromEntries(f.formatToParts(new Date(expiryMillis(r))).map(x=>[x.type,x.value]));return `유효기간: ${d.year}년 ${d.month}월 ${d.day}일 ${d.hour}:${d.minute}`};
-function renderProgressPasses(){const e=$('#progressPasses');if(!e)return;e.replaceChildren();if(visualPassOwner!==student?.id){visualPassOwner=student?.id;visualPassPage=1}const durations=student?[25,50,100].filter(n=>passOrders.some(r=>Number(r.duration)===n&&['paid','demo'].includes(r.status)&&Number(r.amount)>0)||balance(n)>0):[];if(!durations.length){e.append(make('p','tiny','보유 수강권이 없습니다.'));return}const fmtCount=n=>Number(n).toLocaleString('en-US',{maximumFractionDigits:2});const totals=make('div','journey-pass-totals');totals.append(make('div','journey-count-heading','남은 회차'));for(const n of durations){const cell=make('div','journey-pass-cell');cell.append(make('b','',fmtCount(balance(n))+'회'),make('span','',n+'분 수강권'));totals.append(cell)}const orders=passOrders.filter(r=>durations.includes(Number(r.duration))&&['paid','demo'].includes(r.status)&&(Number(r.amount)>0||activePass(r)&&Number(r.remaining)>0)&&Number(r.quantity)>0).sort((a,b)=>Number(activePass(b)&&Number(b.remaining)>0)-Number(activePass(a)&&Number(a.remaining)>0)||Number(b.created)-Number(a.created));const total=Math.max(1,Math.ceil(orders.length/2));visualPassPage=Math.max(1,Math.min(visualPassPage,total));const grid=make('div','journey-bundles');for(const r of orders.slice((visualPassPage-1)*2,visualPassPage*2)){const n=Number(r.duration),qty=Number(r.quantity),remaining=activePass(r)?Math.min(qty,Math.max(0,Number(r.remaining))):0,expired=expiryMillis(r)<Date.now(),card=make('div','journey-bundle'),head=make('div','journey-bundle-head'),blocks=make('div','pass-blocks');head.append(make('b','',n+'분 · '+fmtCount(qty)+'회권'),make('span','tiny','잔여 '+fmtCount(remaining)+' / '+fmtCount(qty)+'회'));for(let i=0;i<Math.ceil(qty);i++){const available=Math.max(0,Math.min(1,remaining-i)),capacity=Math.min(1,qty-i),block=make('span','pass-block pass-block--'+n+(available===0?' unavailable':''),available>0&&available<1?fmtCount(available)+'회':n+' min');if(available>0&&available<1){const color=({25:'#fff5df',50:'#dcefe8',100:'#e7dcf6'})[n];block.style.background='linear-gradient(to right,'+color+' '+(available*100)+'%,#eeebf0 '+(available*100)+'%)'}block.setAttribute('aria-label',n+'분 수강권 '+(available>0?'잔여 '+fmtCount(available)+'회':expired?'만료':'차감 또는 사용 불가'));blocks.append(block)}card.append(head,blocks,make('p','tiny',expired?'유효기간 만료':progressExpiryLabel(r)));grid.append(card)}const visual=make('div','journey-visual-area');visual.append(grid);const nav=make('div','journey-pager');visual.append(nav);lessonPager(nav,visualPassPage,total,p=>{visualPassPage=p;renderProgressPasses()});e.append(visual,totals)}
+function renderProgressPasses(){
+ const e=$('#progressPasses');if(!e)return;e.replaceChildren();
+ if(visualPassOwner!==student?.id){visualPassOwner=student?.id;visualPassPage=1}
+ const durations=student?[25,50,100].filter(n=>passOrders.some(r=>Number(r.duration)===n&&['paid','demo'].includes(r.status)&&Number(r.amount)>0)||balance(n)>0):[];
+ if(!durations.length){e.append(make('p','tiny','보유 수강권이 없습니다.'));return}
+ const fmtCount=n=>Number(n).toLocaleString('en-US',{maximumFractionDigits:2});
+ const orders=passOrders.filter(r=>durations.includes(Number(r.duration))&&['paid','demo'].includes(r.status)&&(Number(r.amount)>0||activePass(r)&&Number(r.remaining)>0)&&Number(r.quantity)>0).sort((a,b)=>Number(activePass(b)&&Number(b.remaining)>0)-Number(activePass(a)&&Number(a.remaining)>0)||Number(b.created)-Number(a.created));
+ const remainingOf=r=>activePass(r)?Math.min(Number(r.quantity),Math.max(0,Number(r.remaining))):0;
+ // Show totals only when the bundles alone would not express the complete balance.
+ const sameBalance=orders.length===1&&durations.length===1&&Number(orders[0].duration)===durations[0]&&Math.abs(Number(balance(durations[0]))-remainingOf(orders[0]))<1e-8;
+ if(!sameBalance){
+  const totals=make('div','journey-pass-totals');
+  for(const n of durations){const cell=make('div','journey-pass-cell');cell.append(make('b','',fmtCount(balance(n))+'회'),make('span','',n+'분 수강권'));totals.append(cell)}
+  e.append(totals);
+ }
+ if(!orders.length)return;
+ const total=Math.max(1,Math.ceil(orders.length/2));visualPassPage=Math.max(1,Math.min(visualPassPage,total));
+ const grid=make('div','journey-bundles');
+ for(const r of orders.slice((visualPassPage-1)*2,visualPassPage*2)){
+  const n=Number(r.duration),qty=Number(r.quantity),remaining=remainingOf(r),expired=expiryMillis(r)<Date.now(),card=make('div','journey-bundle'),head=make('div','journey-bundle-head'),blocks=make('div','pass-blocks');
+  head.append(make('b','',n+'분 수강권'),make('span','tiny','잔여 '+fmtCount(remaining)+' / '+fmtCount(qty)+'회'));
+  for(let i=0;i<Math.ceil(qty);i++){
+   const available=Math.max(0,Math.min(1,remaining-i)),block=make('span','pass-block pass-block--'+n+(available===0?' unavailable':''),available>0&&available<1?fmtCount(available)+'회':'');
+   if(available>0&&available<1){const color=({25:'#fff5df',50:'#dcefe8',100:'#e7dcf6'})[n];block.style.background='linear-gradient(to right,'+color+' '+(available*100)+'%,#eeebf0 '+(available*100)+'%)'}
+   block.setAttribute('aria-label',n+'분 수강권 '+(available>0?'잔여 '+fmtCount(available)+'회':expired?'만료':'차감 또는 사용 불가'));blocks.append(block);
+  }
+  card.append(head,blocks,make('p','tiny',expired?'유효기간 만료':progressExpiryLabel(r)));grid.append(card);
+ }
+ const visual=make('div','journey-visual-area');visual.append(grid);const nav=make('div','journey-pager');visual.append(nav);lessonPager(nav,visualPassPage,total,p=>{visualPassPage=p;renderProgressPasses()});e.append(visual);
+}
 function paginateLessonNotes(){
  const el=$('#studentRecords'),nav=$('#lessonNotesPager'),select=$('#lessonNotesYear'),rows=Array.from(el.children).filter(r=>r.classList.contains('admin-row'));
  if(notesOwner!==student?.id){notesOwner=student?.id;notesPage=1;select.value='recent';$('#lessonNoteSearch').value=''}

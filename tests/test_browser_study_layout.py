@@ -413,7 +413,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
         source = (ROOT / 'static/index.html').read_text()
         styles = ''.join((ROOT / path).read_text() for path in re.findall(
             r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', source))
-        nav = re.search(r'<nav aria-label="Main navigation".*?</nav>', source, re.S).group(0)
+        header = re.search(r'<header>.*?</header>', source, re.S).group(0)
+        self.assertNotIn('id="guestTrialNav"',header)
         learning = (ROOT / 'frontend/pages/student-learning.html').read_text()
         controller = (ROOT / 'frontend/js/compact-navigation.js').read_text()
         roles = (
@@ -425,7 +426,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
              ('aboutNav','teacherJournalNav','accountingNav','teacherMessagesNav',
               'teacherProfileNav','teacherLogout')),
             ('guest', 'studio-visitor-nav',
-             ('aboutNav','passNav','headerStudentSignIn'), ('guestTrialNav',)),
+             ('aboutNav','headerStudentSignIn'), ('passNav',)),
         )
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True)
@@ -434,7 +435,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     with self.subTest(role=role):
                         page = browser.new_page(viewport={'width':390,'height':844})
                         page.set_content(styles + f'<body class="{classes}" data-studio-session-role="{role}">'
-                                         + '<header>' + nav + '</header><main class="wrap">'
+                                         + header + '<main class="wrap">'
                                          + learning + '</main></body>')
                         page.evaluate("""ids => {
                             for (const el of document.querySelectorAll('nav.header-nav button.link')) {
@@ -450,8 +451,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         page.add_script_tag(content=controller)
                         toggle = page.locator('#studioHeaderMenuToggle')
                         active_view = {'student':'myLessons','teacher':'teacher','guest':'about'}[role]
-                        secondary_view = {'student':'passes','teacher':'accountingPage','guest':'guestTrialPage'}[role]
-                        secondary_id = {'student':'passNav','teacher':'accountingNav','guest':'guestTrialNav'}[role]
+                        secondary_view = {'student':'passes','teacher':'accountingPage','guest':'passes'}[role]
+                        secondary_id = {'student':'passNav','teacher':'accountingNav','guest':'passNav'}[role]
                         counts=[]
                         tab_counts=[]
                         page.evaluate("view=>window.StudioCompactNavigation.sync(view)",secondary_view)
@@ -476,6 +477,13 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 expect(tabs.locator('.studio-adaptive-trigger')).to_be_hidden()
                             self.assertTrue(result['fits'],(role,width,result))
                             self.assertTrue(result['oneLine'],(role,width,result))
+                            if role=='student':
+                                logo=page.locator('.global-banner').bounding_box()
+                                menu=page.locator('#studioHeaderNav').bounding_box()
+                                self.assertAlmostEqual(logo['y']+logo['height']/2,menu['y']+menu['height']/2,delta=3)
+                                self.assertGreaterEqual(menu['x'],logo['x']+logo['width']-1)
+                            heights=page.locator('#studioHeaderNav :is(.nav-left,.nav-right,.header-student-session)>button.link:visible,#headerCommunity:visible').evaluate_all('es=>es.map(e=>e.getBoundingClientRect().height)')
+                            self.assertTrue(all(abs(h-44)<=2 for h in heights),(role,width,heights))
                             self.assertEqual(result['shown']+len(result['over']),result['total'])
                             if result['over']:
                                 expect(toggle).to_be_visible()

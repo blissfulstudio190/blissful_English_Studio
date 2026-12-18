@@ -37,7 +37,7 @@
  assign('dailyNav',()=>route('daily-beatitudes'));
  assign('sevenBeatitudesNav',()=>route('seven-days-beatitudes'));
  assign('reviewNav',()=>route('reviews'));
- for(const id of ['guestTrialOpen','guestTrialNav','mobileTrialShortcut','guestRecover','homePrices','homeFaq','contactCenterOpen'])
+ for(const id of ['guestTrialOpen','mobileTrialShortcut','guestRecover','homePrices','homeFaq','contactCenterOpen'])
   assign(id,()=>entry(id));
  assign('homeBook',notice);
  assign('installApp',()=>{const hint=$('installHint');hint.textContent='휴대폰 브라우저의 메뉴(⋮) 또는 공유 버튼에서 ‘홈 화면에 추가’를 선택해 주세요.';hint.classList.remove('hidden');});
