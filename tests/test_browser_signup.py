@@ -413,7 +413,7 @@ class BrowserSignup(unittest.TestCase):
                 page=browser.new_page()
                 page.set_content(menu+heading)
                 page.add_script_tag(content="let student=null;const $=s=>document.querySelector(s);"+helper)
-                for name,expected in (('Karen',"Karen's Learning"),('Alex',"Alex's Learning"),('','My Learning')):
+                for name,expected in (('Karen','My Learning'),('Alex','My Learning'),('','My Learning')):
                     page.evaluate("name=>{student={english_first_name:name};syncLearningPageTitle();syncLearningPageTitle();}",name)
                     self.assertEqual(page.locator('#historyGreetingText').inner_text(),expected)
                     self.assertEqual(page.locator('#historyGreeting svg').count(),1)

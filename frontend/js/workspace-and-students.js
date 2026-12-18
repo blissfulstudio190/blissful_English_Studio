@@ -270,20 +270,24 @@ $('#adminChangeForm').onsubmit=async e=>{e.preventDefault();const r=adminChangeT
 let vocabPage=1,vocabOwner=null,vocabItems=[];
 function canViewMyNotes(){return !!student?.id&&!admin&&!student?.guest_trial}
 function canUseVocabulary(){return canViewMyNotes()&&!config.review}
-const myLessonTabsConfig=[['journey','journeyTab','journeyPanel'],['vocab','vocabTab','notesPanel'],['lessons','lessonNotesOpen','lessonNotesTabPanel'],['materials','learningInboxOpen','studentMaterialsPage'],['speaking','speakingSimulationTab','speakingSimulationPanel']];
+const myLessonTabsConfig=[['journey','journeyTab','journeyPanel'],['vocab','vocabTab','notesPanel'],['lessons','lessonNotesOpen','lessonWorkspace'],['speaking','speakingSimulationTab','speakingSimulationPanel']];
+const lessonWorkspaceTabsConfig=[['lessons','lessonNotesSubTab','lessonNotesTabPanel'],['materials','learningInboxOpen','studentMaterialsPage']];
 function selectMyLessonTab(tab,focus=false){if(tab!=='vocab')suspendInlineStudy();
- const allowed=canViewMyNotes(),materialsAllowed=allowed&&!config.review&&!publicPage,active=allowed&&myLessonTabsConfig.some(([key])=>key===tab)&&(!['materials','speaking'].includes(tab)||materialsAllowed)?tab:'journey';
+ const allowed=canViewMyNotes(),materialsAllowed=allowed&&!config.review&&!publicPage,active=allowed&&(tab==='materials'||myLessonTabsConfig.some(([key])=>key===tab))&&(!['materials','speaking'].includes(tab)||materialsAllowed)?tab:'journey';
  if(allowed&&active!=='materials')rememberNavigationChoice('learning',active);
  window.blissfulAnalytics?.learningTab(active);
  $('#myLessonTabs').classList.toggle('hidden',!allowed);
  $('#learningInboxOpen').classList.toggle('hidden',!materialsAllowed);
+ $('#lessonWorkspaceTabs').classList.toggle('hidden',!materialsAllowed);
  $('#speakingSimulationTab').classList.toggle('hidden',!materialsAllowed);
  $('#vocabForm').querySelectorAll('input,textarea,button').forEach(el=>el.disabled=!!config.review);
  $('#notesReviewHint').classList.toggle('hidden',!config.review);
  const panel=$('#lessonNotesPanel'),journey=$('#journeyPanel'),target=student?.guest_trial?journey:$('#lessonNotesTabPanel');if(panel.parentElement!==target)target.append(panel);
  const quick=$('#quickPracticeForm'),notesCard=$('#vocabCard');if(quick.parentElement!==notesCard)notesCard.insertBefore(quick,$('#notesReviewHint'));
  panel.classList.remove('hidden');
- for(const [key,tabId,panelId] of myLessonTabsConfig){const selected=active===key,el=$('#'+tabId);$('#'+panelId).classList.toggle('hidden',!selected);el.setAttribute('aria-selected',String(selected));el.tabIndex=selected?0:-1;if(selected&&focus)el.focus();}
+ const group=active==='materials'?'lessons':active;
+ for(const [key,tabId,panelId] of myLessonTabsConfig){const selected=group===key,el=$('#'+tabId);$('#'+panelId).classList.toggle('hidden',!selected);el.setAttribute('aria-selected',String(selected));el.tabIndex=selected?0:-1;if(selected&&focus)el.focus();}
+ for(const [key,tabId,panelId] of lessonWorkspaceTabsConfig){const selected=active===key,el=$('#'+tabId);$('#'+panelId).classList.toggle('hidden',!selected);el.setAttribute('aria-selected',String(selected));el.tabIndex=selected?0:-1;}
  window.studioSpeakingSimulation?.sync();
  if(active==='speaking')ensureSpeakingScripts();
  syncMobileNav();
@@ -299,7 +303,14 @@ function activateMyLessonTab(tab,focus=false){if(!canViewMyNotes()||(tab==='spea
 $('#journeyTab').onclick=()=>activateMyLessonTab('journey');
 $('#vocabTab').onclick=()=>activateMyLessonTab('vocab');
 $('#speakingSimulationTab').onclick=()=>activateMyLessonTab('speaking');
-$('#myLessonTabs').addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes(e.key)||!canViewMyNotes())return;const tabs=myLessonTabsConfig.filter(([,id])=>!$('#'+id).classList.contains('hidden'));const current=tabs.findIndex(([,id])=>id===e.target.id);if(current<0)return;e.preventDefault();const next=e.key==='Home'?0:e.key==='End'?tabs.length-1:(current+(['ArrowLeft','ArrowUp'].includes(e.key)?-1:1)+tabs.length)%tabs.length;activateMyLessonTab(tabs[next][0],true);});
+function bindLearningTabKeys(root,config,activate){
+ root.addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes(e.key)||!canViewMyNotes())return;
+  const tabs=config.filter(([,id])=>!$('#'+id).classList.contains('hidden'));const current=tabs.findIndex(([,id])=>id===e.target.id);if(current<0)return;e.preventDefault();
+  const next=e.key==='Home'?0:e.key==='End'?tabs.length-1:(current+(['ArrowLeft','ArrowUp'].includes(e.key)?-1:1)+tabs.length)%tabs.length;activate(tabs[next]);});
+}
+bindLearningTabKeys($('#myLessonTabs'),myLessonTabsConfig,([tab])=>activateMyLessonTab(tab,true));
+bindLearningTabKeys($('#lessonWorkspaceTabs'),lessonWorkspaceTabsConfig,([tab,id])=>{activateMyLessonTab(tab);$('#'+id).focus();});
+$('#lessonNotesSubTab').onclick=()=>activateMyLessonTab('lessons');
 
 $('#reviewPerksOpen').onclick=()=>$('#reviewPerksDialog').showModal();
 $('#reviewPerksClose').onclick=()=>$('#reviewPerksDialog').close();

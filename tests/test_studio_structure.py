@@ -22,9 +22,16 @@ class StudioStructure(unittest.TestCase):
         self.assertIn("box.dataset.noticeState=kind==='error'?'error':'info'",tools)
         self.assertIn("if(!r){p.replaceChildren();return}",tools)
         tabs=page[page.index('id="myLessonTabs"'):page.index('id="journeyPanel"')]
-        order=['journeyTab','vocabTab','lessonNotesOpen','learningInboxOpen','studentReaderOpen','speakingSimulationTab']
+        order=['journeyTab','vocabTab','lessonNotesOpen','studentReaderOpen','speakingSimulationTab']
         self.assertEqual(sorted(order,key=lambda name:tabs.index('id="'+name+'"')),order)
         self.assertIn('<span>My Notebook</span>',tabs)
+        self.assertIn('<span>Overview</span>',tabs)
+        self.assertIn('<span>My Lessons</span>',tabs)
+        self.assertNotIn('id="learningInboxOpen"',tabs)
+        self.assertEqual(len(re.findall(r'<button id="[^"]+"',tabs)),5)
+        lesson_tabs=page[page.index('id="lessonWorkspaceTabs"'):page.index('id="lessonNotesTabPanel"')]
+        self.assertIn('id="lessonNotesSubTab"',lesson_tabs)
+        self.assertIn('id="learningInboxOpen"',lesson_tabs)
         journal=(ROOT/'frontend/js/student-diary.js').read_text()
         self.assertIn("label.textContent='My Journal'",journal)
         self.assertIn('journeyTab.after(entry)',journal)

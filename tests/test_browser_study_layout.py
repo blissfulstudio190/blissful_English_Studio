@@ -31,17 +31,23 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page = browser.new_page(viewport={'width':1920,'height':1000})
                 page.set_content(styles + '<body class="studio-visitor-nav" data-studio-session-role="guest">'
                                  + header + '<main class="wrap" id="studioMain">' + pages + '</main></body>')
-                # Public navigation overlays the top of the banner without hiding its main artwork.
+                # Public navigation overlays the bottom of the banner without hiding its main artwork.
                 nav = page.locator('#studioHeaderNav')
                 banner = page.locator('#homeNav')
-                self.assertAlmostEqual(nav.bounding_box()['y'],banner.bounding_box()['y'],delta=2)
-                self.assertLess(nav.bounding_box()['height'],banner.bounding_box()['height'])
+                nb,bb=nav.bounding_box(),banner.bounding_box()
+                self.assertAlmostEqual(nb['y']+nb['height'],bb['y']+bb['height'],delta=2)
+                self.assertLess(nb['height'],bb['height'])
+                for selector in ('#aboutNav','#headerCommunity>summary','#headerStudentSignIn'):
+                    self.assertEqual(page.locator(selector).evaluate('e=>getComputedStyle(e).backgroundColor'),'rgba(255, 252, 247, 0.42)')
+                self.assertEqual(page.locator('#headerCommunity').evaluate('e=>getComputedStyle(e).backgroundColor'),'rgba(0, 0, 0, 0)')
                 page.evaluate("""() => {
                     document.body.dataset.studioSessionRole='student';
                     document.body.className='studio-member-nav';
                     for (const id of ['myLessonTabs','learningInboxOpen','studentReaderOpen','speakingSimulationTab']) {
                         const el=document.getElementById(id);el.hidden=false;el.classList.remove('hidden');
                     }
+                    const journal=document.createElement('button');journal.id='todayBlessingOpen';journal.innerText='My Journal';
+                    document.getElementById('journeyTab').after(journal);
                 }""")
                 page.add_script_tag(content=controller)
                 page.add_script_tag(content="""
@@ -65,11 +71,11 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     self.assertAlmostEqual(banner.bounding_box()['x'],box['x'],delta=2)
                 show('myLessons')
                 tiles=page.locator('#myLessonTabs > button:not(.studio-adaptive-trigger):visible')
-                self.assertGreaterEqual(tiles.count(),6)
+                self.assertEqual(tiles.count(),6)
                 tile_geometry=tiles.evaluate_all("""es=>es.map(e=>({id:e.id,direction:getComputedStyle(e).flexDirection,
                     height:e.getBoundingClientRect().height,border:parseFloat(getComputedStyle(e).borderTopWidth)}))""")
                 self.assertTrue(all(t['direction']=='row' and t['height']>=48 and t['border']>0 for t in tile_geometry),tile_geometry)
-                self.assertEqual(page.locator('#myLessonTabs').evaluate('e=>getComputedStyle(e).gridTemplateColumns.split(" ").length'),2)
+                self.assertEqual(page.locator('#myLessonTabs').evaluate('e=>getComputedStyle(e).gridTemplateColumns.split(" ").length'),3)
                 self.assertEqual(page.locator('#myLessons #progressPasses').count(),0)
                 show('profile')
                 page.evaluate("selectProfilePane('history',false)")
@@ -149,6 +155,54 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.set_viewport_size({'width':1920,'height':1000})
                 show('teacherReaderPage')
                 self.assertGreater(page.locator('#teacherReaderPage').bounding_box()['width'],1440)
+            finally:
+                browser.close()
+
+    def test_lesson_workspace_subtabs_preserve_routes_and_eligibility(self):
+        markup=(ROOT/'frontend/pages/student-learning.html').read_text()
+        workspace=(ROOT/'frontend/js/workspace-and-students.js').read_text()
+        core=workspace[workspace.index('function canViewMyNotes()'):workspace.index("$('#reviewPerksOpen').onclick")]
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
+            try:
+                page=browser.new_page()
+                page.set_content('<main>'+markup+'<div id="lessonNotesPanel">Sample lesson note</div></main><style>.hidden{display:none!important}</style>')
+                page.add_script_tag(content="""
+                    const $=s=>document.querySelector(s);
+                    let student={id:'sample',guest_trial:false},admin=false,config={review:false},
+                        publicPage=false,local=true,currentStudioView='myLessons',materialOpens=0;
+                    function suspendInlineStudy(){}
+                    function rememberNavigationChoice(){}
+                    function syncMobileNav(){}
+                    function ensureSpeakingScripts(){}
+                    async function loadHistory(){}
+                    async function loadVocabulary(){}
+                    async function openMaterials(){materialOpens++;currentStudioView='studentMaterialsPage';selectMyLessonTab('materials')}
+                    function view(id,replace,options){currentStudioView=id;selectMyLessonTab(options.learningTab,options.focusTab)}
+                """+core+"\n$('#lessonNotesOpen').onclick=()=>activateMyLessonTab('lessons');$('#learningInboxOpen').onclick=()=>activateMyLessonTab('materials');")
+                page.evaluate("$('#myLessons').classList.remove('hidden');selectMyLessonTab('journey')")
+                expect(page.locator('#lessonWorkspace')).to_be_hidden()
+                page.locator('#lessonNotesOpen').click()
+                expect(page.locator('#lessonNotesOpen')).to_have_attribute('aria-selected','true')
+                expect(page.locator('#lessonNotesSubTab')).to_have_attribute('aria-selected','true')
+                expect(page.locator('#lessonNotesTabPanel')).to_be_visible()
+                page.locator('#learningInboxOpen').click()
+                expect(page.locator('#lessonNotesOpen')).to_have_attribute('aria-selected','true')
+                expect(page.locator('#learningInboxOpen')).to_have_attribute('aria-selected','true')
+                expect(page.locator('#studentMaterialsPage')).to_be_visible()
+                expect(page.locator('#lessonNotesTabPanel')).to_be_hidden()
+                self.assertEqual(page.evaluate('materialOpens'),1)
+                page.locator('#lessonNotesSubTab').click()
+                expect(page.locator('#lessonNotesTabPanel')).to_be_visible()
+                expect(page.locator('#studentMaterialsPage')).to_be_hidden()
+                page.locator('#journeyTab').click()
+                expect(page.locator('#lessonWorkspace')).to_be_hidden()
+                page.evaluate("config.review=true;selectMyLessonTab('lessons')")
+                expect(page.locator('#lessonNotesTabPanel')).to_be_visible()
+                expect(page.locator('#learningInboxOpen')).to_be_hidden()
+                page.evaluate("student.guest_trial=true;selectMyLessonTab('lessons')")
+                expect(page.locator('#myLessonTabs')).to_be_hidden()
+                expect(page.locator('#lessonWorkspace')).to_be_hidden()
             finally:
                 browser.close()
 
@@ -646,7 +700,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             expect(tabs.locator('button[aria-selected=true]')).to_be_visible()
                             tab_counts.append(tabs.locator('button:not(.studio-adaptive-trigger):visible').count())
                             self.assertTrue(tabs.evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
-                            self.assertEqual(tabs.evaluate('e=>getComputedStyle(e).gridTemplateColumns.split(" ").length'),2)
+                            self.assertEqual(tabs.evaluate('e=>getComputedStyle(e).gridTemplateColumns.split(" ").length'),3 if width>=650 else 2)
                             expect(tabs.locator('.studio-adaptive-trigger')).to_have_count(0)
                             self.assertTrue(result['fits'],(role,width,result))
                             self.assertTrue(result['oneLine'],(role,width,result))
