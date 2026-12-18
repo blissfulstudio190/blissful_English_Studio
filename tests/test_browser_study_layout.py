@@ -450,6 +450,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         secondary_view = {'student':'passes','teacher':'accountingPage','guest':'guestTrialPage'}[role]
                         secondary_id = {'student':'passNav','teacher':'accountingNav','guest':'guestTrialNav'}[role]
                         counts=[]
+                        tab_counts=[]
                         page.evaluate("view=>window.StudioCompactNavigation.sync(view)",secondary_view)
                         for width,height in ((320,740),(390,844),(844,360),(1024,768),(1280,800)):
                             page.set_viewport_size({'width':width,'height':height})
@@ -464,6 +465,12 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 return {shown:shown.length,over:over.map(e=>e.id),total:sources.length,oneLine:Math.max(...tops)-Math.min(...tops)<=5,fits:el.scrollWidth<=el.clientWidth+2};
                             }""")
                             counts.append(result['shown'])
+                            tabs=page.locator('#myLessonTabs')
+                            expect(tabs.locator('button[aria-selected=true]')).to_be_visible()
+                            tab_counts.append(tabs.locator('button:not(.studio-adaptive-trigger):visible').count())
+                            self.assertTrue(tabs.evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
+                            if width>=1280:
+                                expect(tabs.locator('.studio-adaptive-trigger')).to_be_hidden()
                             self.assertTrue(result['fits'],(role,width,result))
                             self.assertTrue(result['oneLine'],(role,width,result))
                             self.assertEqual(result['shown']+len(result['over']),result['total'])
@@ -479,6 +486,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 expect(toggle).to_be_hidden()
                         self.assertGreaterEqual(counts[-1],counts[0])
                         self.assertGreaterEqual(counts[2],counts[0])
+                        self.assertGreater(tab_counts[-1],tab_counts[0])
+                        self.assertGreaterEqual(tab_counts[1],2)
                         page.set_viewport_size({'width':320,'height':740})
                         page.evaluate("()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
                         tabs=page.locator('#myLessonTabs')

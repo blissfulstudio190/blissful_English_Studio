@@ -853,7 +853,12 @@ class StudioStructure(unittest.TestCase):
     def test_compact_booking_followup(self):
         page=load_studio_page()
         self.assertNotIn('id="progressNextCount"',page)
-        self.assertLess(page.index('id="learningGarden"'),page.index('id="progressNext"'))
+        self.assertLess(page.index('id="progressNext"'),page.index('id="learningGarden"'))
+        self.assertLess(page.index('id="learningGarden"'),page.index('id="learningInsights"'))
+        self.assertLess(page.index('id="todayLearning"'),page.index('id="continueLearningActions"'))
+        self.assertLess(page.index('id="learningQuickActions"'),page.index('id="learningTasks"'))
+        self.assertNotIn('id="progressMinutes"',page)
+        self.assertNotIn('id="progressBookedMinutes"',page)
         self.assertNotIn("button('인쇄','secondary',()=>printOrder(r.id))",page)
         self.assertNotIn('id="receiptEvidenceHelp"',page)
         self.assertIn("pay.disabled=slotWatchMode||!student||!valid||busy||need||!start",page)
