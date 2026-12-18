@@ -31,11 +31,13 @@ function studyWordAt(words,pos,seek=false){
 // Shared reading-viewport geometry. A word is visible only within the
 // scrolling surface, clipped ancestors, visual viewport and playback chrome.
 function studyFollowElement(target){return target?.nodeType===1?target:target?.startContainer?.parentElement}
-function studyFollowPane(element){
- for(let node=element;node&&node!==document.body;node=node.parentElement){
-  if(node.scrollHeight>node.clientHeight+1&&/^(auto|scroll|overlay)$/.test(getComputedStyle(node).overflowY))return node;
+function studyFollowPane(element,axis='Y'){
+ const root=document.scrollingElement||document.documentElement;
+ for(let node=element;node&&node!==document.body&&node!==root;node=node.parentElement){
+  const vertical=axis==='Y',extent=vertical?node.scrollHeight:node.scrollWidth,viewport=vertical?node.clientHeight:node.clientWidth;
+  if(extent>viewport+1&&/^(auto|scroll|overlay)$/.test(getComputedStyle(node)['overflow'+axis]))return node;
  }
- return document.scrollingElement||document.documentElement;
+ return root;
 }
 function studyReadingBounds(pane){
  const viewport=window.visualViewport;
@@ -88,16 +90,16 @@ function studyReadingOverlays(element){
 function studyScrollRange(position,extent,viewport){
  return {min:-position,max:Math.max(0,extent-viewport-position)};
 }
-function studyReadingScrollDelta(bounds,rect,overlays,vertical,horizontal,{margin=12,force=false}={}){
- const width=bounds.right-bounds.left;
+function studyHorizontalScrollDelta(bounds,rect,horizontal){
+ if(rect.left>=bounds.left&&rect.right<=bounds.right)return 0;
  const clamp=(value,range)=>Math.max(range.min,Math.min(range.max,value));
- let dx=0;
- if(rect.left<bounds.left||rect.right>bounds.right){
-  const desired=rect.left-bounds.left-width*.2;
-  dx=clamp(desired,horizontal);
-  const fitting={min:Math.max(horizontal.min,rect.right-bounds.right),max:Math.min(horizontal.max,rect.left-bounds.left)};
-  if(fitting.min<=fitting.max)dx=clamp(dx,fitting);
- }
+ const desired=rect.left-bounds.left-(bounds.right-bounds.left)*.2;
+ const fitting={min:Math.max(horizontal.min,rect.right-bounds.right),max:Math.min(horizontal.max,rect.left-bounds.left)};
+ return fitting.min<=fitting.max?clamp(desired,fitting):clamp(desired,horizontal);
+}
+function studyReadingScrollDelta(bounds,rect,overlays,vertical,horizontal,{margin=12,force=false}={}){
+ const clamp=(value,range)=>Math.max(range.min,Math.min(range.max,value));
+ const dx=studyHorizontalScrollDelta(bounds,rect,horizontal);
  // Test overlays at the word's destination rather than its offscreen position.
  const projected={...rect,left:rect.left-dx,right:rect.right-dx};
  const band=studyClearReadingBand(bounds,projected,overlays,vertical);
@@ -122,19 +124,30 @@ function studyReadingTargetVisible(target,pane=null){
   !overlays.some(o=>o.left<rect.right&&o.right>rect.left&&o.top<rect.bottom&&o.bottom>rect.top);
 }
 function studyScrollTarget(target,pane=null,{margin=12,force=false}={}){
- let geometry=studyReadingGeometry(target,pane);
- // A regular-mode document pane may itself be outside the browser viewport.
- if(force&&studyFollowElement(target)?.isConnected&&pane?.isConnected&&pane!==document.scrollingElement&&
+ const element=studyFollowElement(target);if(!element?.isConnected)return false;
+ // Landscape's original document can grow with the page: its PDF pane has
+ // overflow:auto but no vertical scroll range. Resolve each real scroll axis
+ // at the time of the word event, rather than assuming a fixed inner pane.
+ const surface=pane||element,verticalPane=studyFollowPane(surface),horizontalPane=studyFollowPane(surface,'X');
+ let geometry=studyReadingGeometry(target,verticalPane);
+ if(verticalPane!==document.scrollingElement&&
     (!geometry||geometry.bounds.bottom-geometry.bounds.top<Math.min(24,geometry.rect.height+8))){
-  pane.scrollIntoView({block:'nearest',inline:'nearest'});geometry=studyReadingGeometry(target,pane);
+  verticalPane.scrollIntoView?.({block:'nearest',inline:'nearest',behavior:'instant'});
+  geometry=studyReadingGeometry(target,verticalPane);
  }
  if(!geometry)return false;
- const {pane:scroller,bounds,rect,overlays}=geometry;
+ const rangeY=scroller=>studyScrollRange(scroller.scrollTop,scroller.scrollHeight,scroller.clientHeight);
+ const rangeX=scroller=>studyScrollRange(scroller.scrollLeft,scroller.scrollWidth,scroller.clientWidth);
+ // Zoomed PDFs can scroll horizontally inside the pane while the page itself
+ // scrolls vertically. Compute horizontal bounds for that distinct scroller.
+ const xBounds=studyReadingBounds(horizontalPane);
+ const dx=studyHorizontalScrollDelta(xBounds,geometry.rect,rangeX(horizontalPane));
+ if(dx){horizontalPane.scrollLeft+=dx;geometry=studyReadingGeometry(target,verticalPane)||geometry}
+ const {bounds,rect,overlays}=geometry;
  // Returning to an unloaded PDF page uses its top edge, not its entire height.
- if(force&&rect.height>bounds.bottom-bounds.top){rect.height=Math.min(24,bounds.bottom-bounds.top);rect.bottom=rect.top+rect.height}
- const {dx,dy}=studyReadingScrollDelta(bounds,rect,overlays,studyScrollRange(scroller.scrollTop,scroller.scrollHeight,scroller.clientHeight),studyScrollRange(scroller.scrollLeft,scroller.scrollWidth,scroller.clientWidth),{margin,force});
- if(dy)scroller.scrollTop+=dy;
- if(dx)scroller.scrollLeft+=dx;
+ if(force&&rect.height>bounds.bottom-bounds.top){rect.height=Math.min(16,bounds.bottom-bounds.top);rect.bottom=rect.top+rect.height}
+ const {dy}=studyReadingScrollDelta(bounds,rect,overlays,rangeY(verticalPane),{min:0,max:0},{margin,force});
+ if(dy)verticalPane.scrollTop+=dy;
  return !!(dy||dx);
 }
 // A gesture temporarily suspends following. Once scrolling settles, resume only
@@ -157,11 +170,12 @@ function createStudyReadingFollow({target,pane=()=>null,enabled,onChange=()=>{}}
 function bindStudyFollowGestures(surface,follow,{pane=()=>surface,onDetach=()=>{},capture=false,signal}={}){
  const options={passive:true,capture,...(signal?{signal}:{})};
  const detach=()=>{onDetach();follow.detach()};
- surface.addEventListener('wheel',detach,options);
- surface.addEventListener('touchmove',detach,options);
+ const detachScroll=e=>{if(!e.target?.closest?.('input,select,button,summary,.reader-setting-field,.reader-dock-settings,.reader-mobile-tools'))detach()};
+ surface.addEventListener('wheel',detachScroll,options);
+ surface.addEventListener('touchmove',detachScroll,options);
  surface.addEventListener('scroll',follow.scrolled,options);
  surface.addEventListener('pointerdown',e=>{
-  const scroller=pane();if(!scroller||scroller===document.scrollingElement)return;
+  const requested=pane(),scroller=studyFollowPane(requested);if(e.pointerType==='touch'||!scroller||scroller===document.scrollingElement)return;
   const b=scroller.getBoundingClientRect();
   if(e.clientX>=b.right-24&&e.clientX<=b.right&&e.clientY>=b.top&&e.clientY<=b.bottom||
      scroller.scrollWidth>scroller.clientWidth+1&&e.clientY>=b.bottom-24&&e.clientY<=b.bottom&&e.clientX>=b.left&&e.clientX<=b.right)detach();
