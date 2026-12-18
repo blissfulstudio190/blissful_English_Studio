@@ -2851,8 +2851,9 @@ class BrowserDiary(unittest.TestCase):
                 card=panel.locator('canvas')
                 expect(card).to_be_visible()
                 self.assertLessEqual(panel.bounding_box()['width'],820)
-                self.assertLessEqual(page.locator('#studentJournalPage').bounding_box()['width'],820)
                 box=page.locator('#studentJournalPage').bounding_box()
+                # The journal uses the common 1000px student shell; the publish panel remains compact.
+                self.assertAlmostEqual(box['width'],1000,delta=2)
                 self.assertAlmostEqual(box['x']+box['width']/2,683,delta=12)
                 panel.get_by_role('button',name='다음 카드').click()
                 expect(panel.locator('.journal-card-pager span')).to_contain_text('2 /')
