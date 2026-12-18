@@ -10,7 +10,7 @@ ROOT=Path(__file__).resolve().parents[1]
 def study_source_from(marker):
     source=(ROOT/'frontend/js/study-source.js').read_text(encoding='utf-8')
     start=source.index(marker)
-    geometry=source[source.index('function studyFollowElement('):source.index('function speechHighlighter(')]
+    geometry=source[source.index('function studyWordAt('):source.index('function speechHighlighter(')]
     return (geometry if start>=source.index('function speechHighlighter(') else '')+source[start:]
 
 
@@ -393,9 +393,14 @@ class BrowserDiary(unittest.TestCase):
 
           return {width:600,height:800,image:canvas.toDataURL('image/jpeg').split(',')[1],words};
         }
-        async function api(path,data){
+        let delayPdfLayout=false,heldLayout=null;
+        async function api(path,data,method,options={}){
           if((path==='admin/reader/document'||path==='student/reader/document')&&data.name.endsWith('.pdf')){annotationFixture=[];return {id:'pdf-fixture',name:data.name,pages:pdfPages,position_page:0,position_offset:0,annotations:[]}};
-          if(path.startsWith('reader/library/pdf-fixture/layout'))return pdfLayout(Number(path.split('=').at(-1)));
+          if(path.startsWith('reader/library/pdf-fixture/layout')){
+            const n=Number(path.split('=').at(-1));
+            if(delayPdfLayout){delayPdfLayout=false;return new Promise(resolve=>{heldLayout={signal:options.signal,resolve:()=>resolve(pdfLayout(n))}})}
+            return pdfLayout(n);
+          }
           if(path==='admin/reader/document'||path==='student/reader/document'){annotationFixture=[{id:'legacy',page:1,start:6,end:10,quote:'Beta',color:'yellow',note:'Private note',note_color:'purple'}];return {id:'doc-fixture',name:'Fixture.docx',pages:[{page:1,text:'Alpha Beta Gamma.',source:'embedded'}],position_page:0,position_offset:0,annotations:annotationFixture}};
           if(path.startsWith('reader/library/doc-fixture/layout'))return {blocks:[{kind:'paragraph',text:'Alpha Beta Gamma.'}]};
           if(path==='reader/library'&&!data)return {items:savedDocs.map(r=>({...r})),limit:30,expiring:[]};
@@ -660,6 +665,7 @@ class BrowserDiary(unittest.TestCase):
 
                     page.locator('#readerBackToReading').click()
                     expect(page.locator('#readerBackToReading')).to_be_hidden()
+                    page.wait_for_function("studyReadingTargetVisible(document.querySelector('#readerPaper .speech-word-active'),document.querySelector('#readerPaper'))")
                     self.assertLess(page.locator('#readerPaper').evaluate('el=>el.scrollTop'),100)
                     # Manual return to the actual highlighted word resumes follow without a click.
                     paper=page.locator('#readerPaper')
@@ -697,7 +703,9 @@ class BrowserDiary(unittest.TestCase):
                         opened=not sidebar.is_visible()
                         if opened:
                             page.locator('.reader-page-toggle').click()
+                        page.evaluate("window.firstPageButton=document.querySelector('#readerPages button')")
                         page.locator('#readerPages button').nth(index).click()
+                        self.assertTrue(page.evaluate("firstPageButton===document.querySelector('#readerPages button')"))
                         if opened:
                             page.locator('.reader-page-toggle').click()
                     # Clicking a word plays from that offset; a saved original document
@@ -937,6 +945,16 @@ class BrowserDiary(unittest.TestCase):
                     expect(page.locator('#readerPdfImages .speech-original-active')).to_have_text('item.')
                     page.locator('#readerTransport [data-speech-action=play]').click()
                     self.assertEqual(page.evaluate('heard.at(-1)'),'item.')
+                    # A delayed layout request must not block a new document or paint stale PDF words.
+                    page.evaluate("window.teacherReader.clear();delayPdfLayout=true")
+                    page.evaluate("window.teacherReader.importFile(new File(['fixture'],'Slow.pdf',{type:'application/pdf'}))")
+                    page.wait_for_function('heldLayout!==null')
+                    page.evaluate("window.teacherReader.importFile(new File(['fixture'],'Fresh.docx',{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}))")
+                    expect(page.locator('#readerPdfImages .reader-original-word').filter(has_text='Beta')).to_be_visible()
+                    self.assertTrue(page.evaluate('heldLayout.signal.aborted'))
+                    page.evaluate('heldLayout.resolve()')
+                    page.wait_for_function("document.querySelector('#readerPdfImages .reader-original-word')!==null")
+                    expect(page.locator('#readerPdfImages .reader-pdf-word')).to_have_count(0)
                     page.close()
             finally:
                 browser.close()
@@ -1088,6 +1106,46 @@ class BrowserDiary(unittest.TestCase):
                     return {word,intact,cleared,tailWord};
                 }""")
                 self.assertEqual(result,{'word':'world.','intact':True,'cleared':True,'tailWord':'Next'})
+            finally:
+                browser.close()
+
+    def test_live_highlight_reuses_index_and_invalidates_on_edits(self):
+        helper=study_source_from('function visibleSpeechHighlighter(')
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                page=browser.new_page()
+                page.set_content('<div id="front">😀 Hello <b>world</b>. Hello world.</div><div id="tail" hidden>Tail.</div>')
+                page.add_script_tag(content=helper)
+                result=page.evaluate('''() => {
+                    const front=document.querySelector('#front'),tail=document.querySelector('#tail'),text=front.textContent;
+                    let scans=0,scrolls=0;
+                    const walker=document.createTreeWalker.bind(document);
+                    document.createTreeWalker=(...args)=>{scans++;return walker(...args)};
+                    const reader=visibleSpeechHighlighter([front,tail],text,()=>scrolls++);
+                    const first=reader.show(0).toString();
+                    const secondOffset=text.lastIndexOf('Hello');
+                    const repeated=reader.show(0,'Hello world.',secondOffset);
+                    const correctOccurrence=repeated.startContainer===front.lastChild;
+                    const oldScrolls=scrolls;
+                    for(let i=0;i<1000;i++)reader.show(0,'Hello world.',secondOffset);
+                    const stable={scans,duplicateScrolls:scrolls-oldScrolls};
+                    front.querySelector('b').textContent='changed';
+                    const editRejected=reader.show(0)===null;
+                    front.querySelector('b').textContent='world';
+                    const restored=reader.show(9)?.toString();
+                    tail.hidden=false;
+                    const hiddenChanged=reader.show(0)===null;
+                    tail.hidden=true;
+                    const visibleAgain=reader.show(0)?.toString();
+                    const other=visibleSpeechHighlighter([front],text,()=>{});
+                    other.show(3);reader.clear();
+                    const otherPreserved=CSS.highlights.has('studio-reading-active');
+                    other.clear();
+                    return {first,correctOccurrence,stable,editRejected,restored,hiddenChanged,visibleAgain,otherPreserved,cleared:!CSS.highlights.has('studio-reading-active')};
+                }''')
+                self.assertEqual(result,{'first':'😀','correctOccurrence':True,'stable':{'scans':1,'duplicateScrolls':0},
+                    'editRejected':True,'restored':'world.','hiddenChanged':True,'visibleAgain':'😀','otherPreserved':True,'cleared':True})
             finally:
                 browser.close()
 

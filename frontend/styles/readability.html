@@ -749,7 +749,7 @@
   .reader-control-dock .reader-dock-settings select{width:100%;max-width:100%;min-width:0;min-height:38px;font-size:14px}
   .reader-control-dock .diary-seek{gap:4px}
   .reader-control-dock .diary-seek input{flex-basis:90px}
-  .reader-control-dock .study-dock-toggle{margin:0;min-height:36px;padding:3px 6px;font-size:12px}
+  .reader-control-dock .study-dock-toggle{margin:0;padding:3px 6px;font-size:12px}
  }
 }
 /* One white learning panel; dividers establish hierarchy without nested cards. */
@@ -1009,7 +1009,7 @@ dialog.pdf-inline-note-editor[open]{position:fixed;inset:auto;margin:0;width:min
  #teacherReaderPage .reader-inline-controls.study-compact-dock .reader-toolbar .study-dock-toggle{margin:0}
  #teacherReaderPage .reader-inline-controls.study-compact-dock .reader-progress{flex:1 1 120px;min-width:90px;gap:4px;margin:0;padding:0;flex-wrap:nowrap}
  #teacherReaderPage .reader-inline-controls.study-compact-dock .reader-progress input{flex:1 1 30px;min-width:24px}
- #teacherReaderPage .reader-paper-tools:has(.reader-mobile-tools:not([hidden])){gap:4px;padding:3px;align-items:center}
+ #teacherReaderPage .reader-paper-tools:has(.reader-mobile-tools:not([hidden])){padding:3px}
  #teacherReaderPage .reader-paper-tools:has(.reader-mobile-tools:not([hidden])) #readerSourceLabel{flex:1 1 auto;min-width:0;margin:0;font-size:12px}
  #teacherReaderPage .reader-mobile-tools:not([hidden]){flex:0 0 auto}
  #teacherReaderPage .reader-mobile-tools[open]{flex:1 1 100%;max-height:32dvh;overflow:auto}
@@ -1304,9 +1304,8 @@ dialog.pdf-inline-note-editor[open]{position:fixed;inset:auto;margin:0;width:min
 }
 @media screen and (max-width:419px) and (orientation:portrait){
  #teacherReaderPage:not(.reader-focus-mode) .reader-hero:has(.reader-mobile-menu[data-study-icon]){grid-template-columns:minmax(0,1fr) auto;gap:var(--reader-dock-gap)}
- #teacherReaderPage:not(.reader-focus-mode) .reader-hero:has(.reader-mobile-menu[data-study-icon]) .reader-page-title{grid-column:1;grid-row:1}
- #teacherReaderPage:not(.reader-focus-mode) .reader-hero:has(.reader-mobile-menu[data-study-icon]) .reader-mobile-menu{grid-column:2;grid-row:1}
- #teacherReaderPage:not(.reader-focus-mode) .reader-hero:has(.reader-mobile-menu[data-study-icon]) .reader-document-actions{grid-column:1/-1;grid-row:2;gap:var(--reader-control-gap)}
+ #teacherReaderPage:not(.reader-focus-mode) .reader-hero:has(.reader-mobile-menu[data-study-icon]) .reader-mobile-menu{grid-column:2}
+ #teacherReaderPage:not(.reader-focus-mode) .reader-hero:has(.reader-mobile-menu[data-study-icon]) .reader-document-actions{grid-column:1/-1;grid-row:2}
 }
 @media screen and (max-width:359px) and (orientation:portrait){
  #teacherReaderPage .document-reader-dock.study-single-row .reader-progress #readerProgressText{position:absolute;inline-size:1px;block-size:1px;clip-path:inset(50%);overflow:hidden}

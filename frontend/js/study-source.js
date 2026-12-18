@@ -31,11 +31,24 @@ function studyWordAt(words,pos,seek=false){
 // Shared reading-viewport geometry. A word is visible only within the
 // scrolling surface, clipped ancestors, visual viewport and playback chrome.
 function studyFollowElement(target){return target?.nodeType===1?target:target?.startContainer?.parentElement}
+function isStudyPlaybackActive(state){return state==='playing'||state==='paused'}
+function studyScrollableAxes(node){
+ const style=getComputedStyle(node),scrollable=/^(auto|scroll|overlay)$/;
+ return {x:node.scrollWidth>node.clientWidth+1&&scrollable.test(style.overflowX),y:node.scrollHeight>node.clientHeight+1&&scrollable.test(style.overflowY)};
+}
+function studyFollowPanes(element){
+ const root=document.scrollingElement||document.documentElement;let x=null,y=null;
+ for(let node=element;node&&node!==document.body&&node!==root&&(!x||!y);node=node.parentElement){
+  const axes=studyScrollableAxes(node);
+  if(!x&&axes.x)x=node;
+  if(!y&&axes.y)y=node;
+ }
+ return {x:x||root,y:y||root};
+}
 function studyFollowPane(element,axis='Y'){
  const root=document.scrollingElement||document.documentElement;
  for(let node=element;node&&node!==document.body&&node!==root;node=node.parentElement){
-  const vertical=axis==='Y',extent=vertical?node.scrollHeight:node.scrollWidth,viewport=vertical?node.clientHeight:node.clientWidth;
-  if(extent>viewport+1&&/^(auto|scroll|overlay)$/.test(getComputedStyle(node)['overflow'+axis]))return node;
+  if(studyScrollableAxes(node)[axis==='Y'?'y':'x'])return node;
  }
  return root;
 }
@@ -90,6 +103,9 @@ function studyReadingOverlays(element){
 function studyScrollRange(position,extent,viewport){
  return {min:-position,max:Math.max(0,extent-viewport-position)};
 }
+function studyPaneScrollRange(pane,axis){
+ return axis==='x'?studyScrollRange(pane.scrollLeft,pane.scrollWidth,pane.clientWidth):studyScrollRange(pane.scrollTop,pane.scrollHeight,pane.clientHeight);
+}
 function studyHorizontalScrollDelta(bounds,rect,horizontal){
  if(rect.left>=bounds.left&&rect.right<=bounds.right)return 0;
  const clamp=(value,range)=>Math.max(range.min,Math.min(range.max,value));
@@ -112,10 +128,14 @@ function studyReadingScrollDelta(bounds,rect,overlays,vertical,horizontal,{margi
 function studyReadingGeometry(target,pane=null){
  const element=studyFollowElement(target);if(!element?.isConnected)return null;
  pane=pane||studyFollowPane(element);
- const bounds=studyReadingBounds(pane),first=target.nodeType===1?null:target.getClientRects?.()?.[0];
- const {top,bottom,left,right,width,height}=first||target.getBoundingClientRect(),rect={top,bottom,left,right,width,height};
+ const bounds=studyReadingBounds(pane),rect=studyTargetRect(target);
  if(!rect.width||!rect.height||bounds.bottom<=bounds.top||bounds.right<=bounds.left)return null;
  return {pane,bounds,rect,overlays:studyReadingOverlays(element)};
+}
+function studyTargetRect(target){
+ const first=target.nodeType===1?null:target.getClientRects?.()?.[0];
+ const {top,bottom,left,right,width,height}=first||target.getBoundingClientRect();
+ return {top,bottom,left,right,width,height};
 }
 function studyReadingTargetVisible(target,pane=null){
  const geometry=studyReadingGeometry(target,pane);if(!geometry)return false;
@@ -123,12 +143,20 @@ function studyReadingTargetVisible(target,pane=null){
  return rect.top>=bounds.top-1&&rect.bottom<=bounds.bottom+1&&rect.left>=bounds.left-1&&rect.right<=bounds.right+1&&
   !overlays.some(o=>o.left<rect.right&&o.right>rect.left&&o.top<rect.bottom&&o.bottom>rect.top);
 }
-function studyScrollTarget(target,pane=null,{margin=12,force=false}={}){
+function studyScrollInstant(pane,dx,dy){
+ if(!dx&&!dy)return false;
+ const left=pane.scrollLeft+dx,top=pane.scrollTop+dy;
+ // A global smooth-scroll style must not delay a spoken-word jump.
+ if(pane.scrollTo)pane.scrollTo({left,top,behavior:'instant'});
+ else{pane.scrollLeft=left;pane.scrollTop=top}
+ return true;
+}
+function studyScrollWithinReadingPane(target,pane,{margin,force}){
  const element=studyFollowElement(target);if(!element?.isConnected)return false;
  // Landscape's original document can grow with the page: its PDF pane has
  // overflow:auto but no vertical scroll range. Resolve each real scroll axis
  // at the time of the word event, rather than assuming a fixed inner pane.
- const surface=pane||element,verticalPane=studyFollowPane(surface),horizontalPane=studyFollowPane(surface,'X');
+ const {y:verticalPane,x:horizontalPane}=studyFollowPanes(pane||element);
  let geometry=studyReadingGeometry(target,verticalPane);
  if(verticalPane!==document.scrollingElement&&
     (!geometry||geometry.bounds.bottom-geometry.bounds.top<Math.min(24,geometry.rect.height+8))){
@@ -136,19 +164,50 @@ function studyScrollTarget(target,pane=null,{margin=12,force=false}={}){
   geometry=studyReadingGeometry(target,verticalPane);
  }
  if(!geometry)return false;
- const rangeY=scroller=>studyScrollRange(scroller.scrollTop,scroller.scrollHeight,scroller.clientHeight);
- const rangeX=scroller=>studyScrollRange(scroller.scrollLeft,scroller.scrollWidth,scroller.clientWidth);
  // Zoomed PDFs can scroll horizontally inside the pane while the page itself
  // scrolls vertically. Compute horizontal bounds for that distinct scroller.
- const xBounds=studyReadingBounds(horizontalPane);
- const dx=studyHorizontalScrollDelta(xBounds,geometry.rect,rangeX(horizontalPane));
- if(dx){horizontalPane.scrollLeft+=dx;geometry=studyReadingGeometry(target,verticalPane)||geometry}
+ const xBounds=horizontalPane===verticalPane?geometry.bounds:studyReadingBounds(horizontalPane);
+ const dx=studyHorizontalScrollDelta(xBounds,geometry.rect,studyPaneScrollRange(horizontalPane,'x'));
+ if(dx){studyScrollInstant(horizontalPane,dx,0);geometry=studyReadingGeometry(target,verticalPane)||geometry}
  const {bounds,rect,overlays}=geometry;
  // Returning to an unloaded PDF page uses its top edge, not its entire height.
  if(force&&rect.height>bounds.bottom-bounds.top){rect.height=Math.min(16,bounds.bottom-bounds.top);rect.bottom=rect.top+rect.height}
- const {dy}=studyReadingScrollDelta(bounds,rect,overlays,rangeY(verticalPane),{min:0,max:0},{margin,force});
- if(dy)verticalPane.scrollTop+=dy;
+ const {dy}=studyReadingScrollDelta(bounds,rect,overlays,studyPaneScrollRange(verticalPane,'y'),{min:0,max:0},{margin,force});
+ if(dy)studyScrollInstant(verticalPane,0,dy);
  return !!(dy||dx);
+}
+// A nested scroll pane may be partly outside the viewport, making its word
+// impossible to reveal by changing its own scrollTop alone. Reveal the word
+// in each actual scrolling ancestor, from the document surface to the page.
+// Use the precise range geometry for authored text, not its entire paragraph.
+function studyRevealReadingAncestors(target){
+ const element=studyFollowElement(target);if(!element?.isConnected)return false;
+ const root=document.scrollingElement||document.documentElement,ancestors=[];
+ for(let node=element;node&&node!==document.body&&node!==root;node=node.parentElement){
+  const {x,y}=studyScrollableAxes(node);
+  if(x||y)ancestors.push({node,x,y});
+ }
+ ancestors.push({node:root,x:true,y:true});
+ let moved=false;
+ for(const {node,x,y} of ancestors){
+  const rect=studyTargetRect(target);
+  if(!rect.width||!rect.height)break;
+  const box=node===root?studyReadingBounds(root):node.getBoundingClientRect();
+  const bounds=node===root?box:{top:box.top+node.clientTop,left:box.left+node.clientLeft,bottom:box.top+node.clientTop+node.clientHeight,right:box.left+node.clientLeft+node.clientWidth};
+  const vertical=y?studyPaneScrollRange(node,'y'):{min:0,max:0};
+  const horizontal=x?studyPaneScrollRange(node,'x'):{min:0,max:0};
+  const {dx,dy}=studyReadingScrollDelta(bounds,rect,node===root?studyReadingOverlays(element):[],vertical,horizontal,{force:true});
+  moved=studyScrollInstant(node,dx,dy)||moved;
+ }
+ return moved;
+}
+function studyScrollTarget(target,pane=null,{margin=12,force=false}={}){
+ let moved=studyScrollWithinReadingPane(target,pane,{margin,force});
+ if(force&&studyFollowElement(target)?.isConnected&&!studyReadingTargetVisible(target,pane)){
+  moved=studyRevealReadingAncestors(target)||moved;
+  if(!studyReadingTargetVisible(target,pane))moved=studyScrollWithinReadingPane(target,pane,{margin,force})||moved;
+ }
+ return moved;
 }
 // A gesture temporarily suspends following. Once scrolling settles, resume only
 // when the actual current word is visible, not merely a saved page or offset.
@@ -163,18 +222,30 @@ function createStudyReadingFollow({target,pane=()=>null,enabled,onChange=()=>{}}
  }
  function scrolled(){if(following||!enabled())return;lastScroll=Date.now();clearTimer();timer=setTimeout(()=>{timer=null;check()},settle+16)}
  function detach(){if(!enabled())return;set(false);scrolled()}
- return {get following(){return following},detach,scrolled,check,resume};
+ function returnToTarget(){
+  if(!enabled())return false;
+  const word=target(),surface=pane();
+  studyScrollTarget(word,surface,{force:true});
+  if(!studyReadingTargetVisible(word,surface))return false;
+  resume();
+  // Hiding the return button can change the dock and reading viewport.
+  if(!studyReadingTargetVisible(word,surface))studyScrollTarget(word,surface,{force:true});
+  if(!studyReadingTargetVisible(word,surface)){detach();return false}
+  return true;
+ }
+ return {get following(){return following},detach,scrolled,check,resume,returnToTarget,cancelPendingCheck:clearTimer};
 }
 // The handlers are shared by standalone and embedded readers; programmatic
 // follow scrolls never detach the reader. Only input gestures do.
-function bindStudyFollowGestures(surface,follow,{pane=()=>surface,onDetach=()=>{},capture=false,signal}={}){
+function bindStudyFollowGestures(surface,follow,{pane=()=>surface,onDetach=()=>{},active=()=>true,capture=false,signal}={}){
  const options={passive:true,capture,...(signal?{signal}:{})};
- const detach=()=>{onDetach();follow.detach()};
+ const detach=()=>{if(active()){onDetach();follow.detach()}};
  const detachScroll=e=>{if(!e.target?.closest?.('input,select,button,summary,.reader-setting-field,.reader-dock-settings,.reader-mobile-tools'))detach()};
  surface.addEventListener('wheel',detachScroll,options);
  surface.addEventListener('touchmove',detachScroll,options);
- surface.addEventListener('scroll',follow.scrolled,options);
+ surface.addEventListener('scroll',()=>{if(active())follow.scrolled()},options);
  surface.addEventListener('pointerdown',e=>{
+  if(!active())return;
   const requested=pane(),scroller=studyFollowPane(requested);if(e.pointerType==='touch'||!scroller||scroller===document.scrollingElement)return;
   const b=scroller.getBoundingClientRect();
   if(e.clientX>=b.right-24&&e.clientX<=b.right&&e.clientY>=b.top&&e.clientY<=b.bottom||
@@ -185,44 +256,113 @@ function bindStudyFollowGestures(surface,follow,{pane=()=>surface,onDetach=()=>{
   if(['ArrowUp','ArrowDown','PageUp','PageDown','Home','End',' '].includes(e.key))detach();
  },{capture,...(signal?{signal}:{})});
 }
+// All span-backed Readers own one active word and keep their UTF-16 offsets.
+function studySpanHighlight(words,cssClass,scroll){
+ let active=null;
+ function clear(){active?.classList.remove(cssClass);active=null}
+ function show(pos){
+  const span=pos==null?null:studyWordAt(words,pos)?.span;
+  if(span===active)return active;
+  clear();
+  if(span){active=span;span.classList.add(cssClass);scroll(span)}
+  return active;
+ }
+ return {clear,show};
+}
 function speechHighlighter(element,scroll=studyScrollTarget){
- const text=element.textContent||'',words=[],fragment=document.createDocumentFragment();let at=0,active=null;
+ const text=element.textContent||'',words=[],fragment=document.createDocumentFragment();let at=0;
  for(const m of text.matchAll(/[\p{L}\p{N}\p{M}]+(?:['’\-][\p{L}\p{N}\p{M}]+)*/gu)){
-  fragment.append(document.createTextNode(text.slice(at,m.index)));const span=document.createElement('span');span.textContent=m[0];fragment.append(span);words.push({start:m.index,end:m.index+m[0].length,span});at=m.index+m[0].length;
+  fragment.append(document.createTextNode(text.slice(at,m.index)));const span=document.createElement('span');span.textContent=m[0];span.dataset.studySpokenWord='';fragment.append(span);words.push({start:m.index,end:m.index+m[0].length,span});at=m.index+m[0].length;
  }
  fragment.append(document.createTextNode(text.slice(at)));element.replaceChildren(fragment);
- function clear(){active?.classList.remove('speech-word-active');active=null;}
- return {clear,show(pos){if(pos==null){clear();return;}const word=studyWordAt(words,pos);if(!word){clear();return;}if(active===word.span)return;clear();active=word.span;active.classList.add('speech-word-active');scroll(active);}};
+ return studySpanHighlight(words,'speech-word-active',scroll);
 }
-function richSpeechHighlighter(element,scroll=studyScrollTarget){const nodes=[];const walker=document.createTreeWalker(element,NodeFilter.SHOW_TEXT);while(walker.nextNode()){const n=walker.currentNode;if(n.parentElement?.closest('script,style,button,iframe,video,audio,[hidden]')||!n.nodeValue.trim())continue;nodes.push(n)}let text='',words=[],active=null;for(const node of nodes){const original=node.nodeValue;if(text&&!/\s$/.test(text)&&!/^\s/.test(original))text+=' ';const base=text.length;text+=original;const frag=document.createDocumentFragment();let at=0;for(const m of original.matchAll(/[\p{L}\p{N}\p{M}]+(?:['’\-][\p{L}\p{N}\p{M}]+)*/gu)){frag.append(document.createTextNode(original.slice(at,m.index)));const span=make('span','',m[0]);frag.append(span);words.push({start:base+m.index,end:base+m.index+m[0].length,span});at=m.index+m[0].length}frag.append(document.createTextNode(original.slice(at)));node.replaceWith(frag)}function clear(){active?.classList.remove('speech-word-active');active=null}return {text,clear,show(pos){if(pos==null){clear();return}const w=studyWordAt(words,pos);if(w?.span===active)return;clear();if(w){active=w.span;active.classList.add('speech-word-active');scroll(active)}}}}
+function richSpeechHighlighter(element,scroll=studyScrollTarget){
+ const nodes=[],walker=document.createTreeWalker(element,NodeFilter.SHOW_TEXT);
+ while(walker.nextNode()){
+  const n=walker.currentNode;
+  if(!n.parentElement?.closest('script,style,button,iframe,video,audio,[hidden]')&&n.nodeValue.trim())nodes.push(n);
+ }
+ let text='';const words=[];
+ for(const node of nodes){
+  const original=node.nodeValue;
+  if(text&&!/\s$/.test(text)&&!/^\s/.test(original))text+=' ';
+  const base=text.length; text+=original;
+  const frag=document.createDocumentFragment();let at=0;
+  for(const m of original.matchAll(/[\p{L}\p{N}\p{M}]+(?:['’\-][\p{L}\p{N}\p{M}]+)*/gu)){
+   frag.append(document.createTextNode(original.slice(at,m.index)));
+   const span=make('span','',m[0]);span.dataset.studySpokenWord='';frag.append(span);
+   words.push({start:base+m.index,end:base+m.index+m[0].length,span});at=m.index+m[0].length;
+  }
+  frag.append(document.createTextNode(original.slice(at)));node.replaceWith(frag);
+ }
+ return {text,...studySpanHighlight(words,'speech-word-active',scroll)};
+}
 // PDF overlays already expose word geometry; paint those words without duplicating the passage.
 function mappedSpeechHighlighter(elements,scroll=studyScrollTarget){
- let offset=0,active=null;
- const words=elements.map(span=>{const start=offset,end=start+span.textContent.length;offset=end+1;return {start,end,span}});
- function clear(){active?.classList.remove('speech-original-active');active=null}
- return {clear,show(pos){const word=pos==null?null:studyWordAt(words,pos);if(word?.span===active)return;clear();if(word){active=word.span;active.classList.add('speech-original-active');scroll(active)}}};
+ let offset=0;
+ const words=elements.map(span=>{if(span.dataset)span.dataset.studySpokenWord='';const start=offset,end=start+span.textContent.length;offset=end+1;return {start,end,span}});
+ return studySpanHighlight(words,'speech-original-active',scroll);
 }
-// Paint live authored text without inserting spans or changing the saved HTML/selection.
+// Paint live authored text without inserting spans or changing saved HTML/selection.
+// Cache source word offsets and immutable DOM text runs during a playback session.
 function visibleSpeechHighlighter(roots,sourceText,scroll=studyScrollTarget){
- const name='studio-reading-active',text=String(sourceText||'');
- const compact=value=>String(value).replace(/\s/gu,'');
- const source=compact(text);
- function clear(){window.CSS?.highlights?.delete(name)}
+ const name='studio-reading-active',text=String(sourceText||''),source=text.replace(/\s/gu,'');
+ const index=createVisibleSpeechIndex(roots);
+ let partCache=null,painted=null,active=null,validatedIndex=null,matchesSource=false;
+ function clearPaint(){
+  if(painted&&window.CSS?.highlights?.get(name)===painted)window.CSS.highlights.delete(name);
+  painted=null;active=null;
+ }
+ function clear(){clearPaint();index.clear();partCache=null;validatedIndex=null;matchesSource=false}
  function show(pos,part=text,partStart=null){
-  clear();if(pos==null||!window.CSS?.highlights||typeof Highlight==='undefined')return;
-  const value=String(part),partOffset=visiblePartOffset(text,value,partStart);
-  if(partOffset<0)return;
-  const word=[...value.matchAll(/[^\s]+/gu)].find(m=>m.index<=pos&&pos<m.index+m[0].length);
-  if(!word)return;
-  const start=partOffset+compact(value.slice(0,word.index)).length,end=start+compact(word[0]).length;
-  const {actual,positions}=visibleSpeechPositions(roots);
-  if(actual!==source)return;
-  const range=visibleSpeechRange(positions,start,end);
-  if(!range)return;
-  CSS.highlights.set(name,new Highlight(range));
-  scroll(range);
+  if(pos==null||!window.CSS?.highlights||typeof Highlight==='undefined'){clear();return null}
+  const value=String(part);
+  if(!partCache||partCache.value!==value||partCache.partStart!==partStart){
+   const offset=value===text&&(partStart===null||partStart===0)?0:visiblePartOffset(text,value,partStart);
+   partCache={value,partStart,offset,words:offset<0?[]:visibleSpeechWordOffsets(value,offset)};
+  }
+  const word=studyWordAt(partCache.words,pos);
+  if(!word){clearPaint();return null}
+  const current=index.read();
+  if(current!==validatedIndex){validatedIndex=current;matchesSource=current.actual===source}
+  if(!matchesSource){clearPaint();return null}
+  if(active?.word===word&&active.index===current&&CSS.highlights.get(name)===painted)return active.range;
+  const range=visibleSpeechRange(current.positions,word.compactStart,word.compactEnd);
+  if(!range){clearPaint();return null}
+  clearPaint();painted=new Highlight(range);active={word,index:current,range};
+  CSS.highlights.set(name,painted);scroll(range);return range;
  }
  return {text,show,clear};
+}
+function visibleSpeechWordOffsets(value,offset=0){
+ const words=[];
+ for(const m of value.matchAll(/[^\s]+/gu)){
+  const end=offset+m[0].length;
+  words.push({start:m.index,end:m.index+m[0].length,compactStart:offset,compactEnd:end});offset=end;
+ }
+ return words;
+}
+function createVisibleSpeechIndex(roots){
+ let cache=null,observer=null,states=[];
+ function clear(){observer?.disconnect();observer=null;cache=null;states=[]}
+ function read(){
+  const next=roots.map(root=>({root,visible:visibleSpeechRootState(root),parent:root?.parentElement}));
+  const changed=states.length!==next.length||next.some((state,i)=>state.root!==states[i]?.root||state.visible!==states[i]?.visible||state.parent!==states[i]?.parent);
+  if(changed){clear();states=next}
+  if(observer?.takeRecords().length)cache=null;
+  if(typeof MutationObserver==='undefined')return visibleSpeechPositions(roots);
+  if(!observer){
+   observer=new MutationObserver(()=>{cache=null});
+   // Source edits and visibility/tab changes invalidate synchronously through
+   // takeRecords(), even when an edit and a boundary event share a task.
+   for(const {root} of states)if(root){
+    observer.observe(root,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['hidden','class']});
+   }
+  }
+  return cache||(cache=visibleSpeechPositions(roots));
+ }
+ return {read,clear};
 }
 // Shared accessible navigation for shadowing; never duplicates the passage.
 function shadowSegmentNavigation(label,count=0){
@@ -235,21 +375,29 @@ function shadowSegmentNavigation(label,count=0){
  Object.defineProperties(nav,{value:{get:()=>String(index),set:v=>{index=Math.max(0,Math.min(count-1,Number(v)||0));paint()}},disabled:{get:()=>locked,set:v=>{locked=!!v;paint()}}});
  nav.setCount=n=>{count=n;index=Math.max(0,Math.min(index,count-1));paint()};paint();return nav;
 }
+function visibleSpeechRootState(root){return !!root?.isConnected&&!root.hidden&&!root.closest('[hidden],.hidden')}
 function visibleSpeechPositions(roots){
- const positions=[];let actual='';
+ const positions=[],chunks=[];let offset=0;
  for(const root of roots){
-  if(!root?.isConnected||root.hidden||root.closest('[hidden],.hidden'))continue;
+  if(!visibleSpeechRootState(root))continue;
   const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
   while(walker.nextNode()){
    const n=walker.currentNode;if(n.parentElement?.closest('[hidden],script,style,button,audio,video'))continue;
-   for(let i=0;i<n.length;i++){if(!/\s/u.test(n.data[i])){actual+=n.data[i];positions.push([n,i])}}
+   for(const m of n.data.matchAll(/[^\s]+/gu)){
+    const end=offset+m[0].length;
+    positions.push({node:n,local:m.index,start:offset,end});chunks.push(m[0]);offset=end;
+   }
   }
  }
- return {actual,positions};
+ return {actual:chunks.join(''),positions};
 }
 function visibleSpeechRange(positions,start,end){
- if(start<0||end<=start||!positions[start]||!positions[end-1])return null;
- const first=positions[start],last=positions[end-1],range=document.createRange();range.setStart(first[0],first[1]);range.setEnd(last[0],last[1]+1);return range;
+ if(start<0||end<=start)return null;
+ const first=studyWordAt(positions,start),last=studyWordAt(positions,end-1);
+ if(!first?.node.isConnected||!last?.node.isConnected)return null;
+ const range=document.createRange();
+ range.setStart(first.node,first.local+start-first.start);range.setEnd(last.node,last.local+end-last.start);
+ return range;
 }
 function visiblePartOffset(source,part,partStart=null){
  const compact=value=>String(value).replace(/\s/gu,'');
@@ -265,8 +413,12 @@ function markShadowSource(roots,part,sourceText=null,partStart=null){
  const start=sourceText===null?actual.indexOf(value):visiblePartOffset(String(sourceText),String(part),partStart);
  const range=visibleSpeechRange(positions,start,start+value.length);
  if(!range)return;
- CSS.highlights.set('studio-reading-active',new Highlight(range));
- scrollStudyRange(range);
+ const highlight=new Highlight(range);CSS.highlights.set('studio-reading-active',highlight);
+ scrollStudyRange(range);return highlight;
+}
+
+function clearMarkedShadow(highlight){
+ if(highlight&&window.CSS?.highlights?.get('studio-reading-active')===highlight)CSS.highlights.delete('studio-reading-active');
 }
 
 // Group by printed baselines, not PDF text-stream newlines. Coordinates are page-relative.

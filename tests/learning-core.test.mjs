@@ -260,6 +260,41 @@ test('landscape PDF follows and returns via the page when the inner pane has no 
  assert.equal(api.studyReadingTargetVisible(word,pane),true);
 });
 
+test('live highlight return scrolls both nested and outer panes and only resumes on success',()=>{
+ const body={},box=(top,left,width,height)=>({top,left,width,height,right:left+width,bottom:top+height});
+ const calls=[];
+ const scrollTo=function(options){
+  calls.push(options.behavior);
+  this.scrollTop=options.top;this.scrollLeft=options.left;
+ };
+ const root={scrollTop:0,scrollLeft:0,scrollHeight:1400,clientHeight:400,scrollWidth:600,clientWidth:600,scrollTo};
+ const pane={nodeType:1,isConnected:true,parentElement:body,scrollTop:0,scrollLeft:0,scrollHeight:1200,clientHeight:600,scrollWidth:440,clientWidth:440,clientTop:0,clientLeft:0,overflow:'auto',scrollTo,
+  getBoundingClientRect:()=>box(48-root.scrollTop,0,440,600)};
+ const word={nodeType:1,isConnected:true,parentElement:pane};
+ const range={startContainer:{parentElement:word},getClientRects:()=>[box(1228-root.scrollTop-pane.scrollTop,20,80,16)]};
+ const blocker={contains:()=>false,getClientRects:()=>[{}],getBoundingClientRect:()=>box(0,0,600,400),position:'fixed'};
+ let blocked=false;
+ const api=vm.runInNewContext(studySource+'\n;({studyReadingTargetVisible,createStudyReadingFollow})',{
+  window:{visualViewport:{offsetTop:0,offsetLeft:0,width:600,height:400}},innerHeight:400,innerWidth:600,
+  document:{body,documentElement:root,scrollingElement:root,querySelectorAll:()=>blocked?[blocker]:[]},
+  getComputedStyle:node=>({overflowY:node.overflow||'visible',overflowX:node.overflow||'visible',position:node.position||'static'}),
+  setTimeout:()=>1,clearTimeout:()=>{}
+ });
+ const follow=api.createStudyReadingFollow({target:()=>range,pane:()=>pane,enabled:()=>true});
+ follow.detach();
+ assert.equal(api.studyReadingTargetVisible(range,pane),false);
+ assert.equal(follow.returnToTarget(),true);
+ assert.ok(pane.scrollTop>0&&root.scrollTop>0);
+ assert.ok(calls.length>=2&&calls.every(behavior=>behavior==='instant'));
+ assert.equal(follow.following,true);
+ blocked=true;follow.detach();
+ assert.equal(follow.returnToTarget(),false);
+ assert.equal(follow.following,false);
+ blocked=false;
+ assert.equal(follow.returnToTarget(),true);
+ assert.equal(api.studyReadingTargetVisible(range,pane),true);
+});
+
 test('shared action icons preserve labels and skip existing and authored controls', () => {
   const source = readFileSync(new URL('../frontend/js/workspace-ui.js', import.meta.url), 'utf8');
   const script = source.slice(source.indexOf('// Shared text + icon action vocabulary.'));
@@ -457,6 +492,51 @@ test('explicit status severity preserves genuine errors and ignores normal summa
   assert.equal(classify(element('error'),'오류 없음 · 연결 실패'),true);
   assert.equal(classify(element(undefined),'연결 실패'),true);
   assert.equal(classify(element(undefined,'alert'),'Unknown problem'),true);
+});
+
+test('visible speech offsets use compact UTF-16 runs, including repeated words',()=>{
+ const source=readFileSync(new URL('../frontend/js/study-source.js',import.meta.url),'utf8');
+ const {visibleSpeechWordOffsets,studyWordAt}=vm.runInNewContext(source+'\n;({visibleSpeechWordOffsets,studyWordAt})');
+ const words=visibleSpeechWordOffsets('😀  hello hello',12);
+ assert.deepEqual(Array.from(words,w=>[w.start,w.end,w.compactStart,w.compactEnd]),[[0,2,12,14],[4,9,14,19],[10,15,19,24]]);
+ assert.equal(studyWordAt(words,2),undefined);
+ assert.equal(studyWordAt(words,10),words[2]);
+});
+
+test('JSON transport cancels stale layout reads without normalising abort into an error',async()=>{
+ const source=readFileSync(new URL('../frontend/js/booking-and-account.js',import.meta.url),'utf8');
+ const transport=source.slice(source.indexOf('async function studioJsonRequest('),source.indexOf('function button('));
+ let requests=0;
+ const api=vm.runInNewContext(transport+'\n;studioJsonRequest',{
+  window:{},AbortController,DOMException,setTimeout,clearTimeout,student:null,
+  fetch:async(path,{signal})=>{
+   requests++;
+   if(path.endsWith('/normal'))return {ok:true,json:async()=>({ok:true})};
+   return new Promise((_,reject)=>signal.addEventListener('abort',()=>reject(new DOMException('Cancelled','AbortError')),{once:true}));
+  }
+ });
+ const controller=new AbortController();
+ const cancelled=api('reader/library/fixture/layout',undefined,'GET',{signal:controller.signal});
+ controller.abort();
+ await assert.rejects(cancelled,{name:'AbortError'});
+ await assert.rejects(api('reader/library/fixture/layout',undefined,'GET',{signal:controller.signal}),{name:'AbortError'});
+ assert.equal(requests,1);
+ assert.equal((await api('normal')).ok,true);
+});
+
+test('floating player polling stops while hidden and is disposed exactly once',()=>{
+ const source=readFileSync(new URL('../frontend/js/study-runtime.js',import.meta.url),'utf8');
+ const timers=new Map();let count=0,sequence=0,visible=true,listener=null;
+ const doc={hidden:false,addEventListener(type,fn){assert.equal(type,'visibilitychange');listener=fn},removeEventListener(type,fn){assert.equal(listener,fn);listener=null}};
+ const start=vm.runInNewContext(source.slice(source.indexOf('function startStudyMiniSync('),source.indexOf('function undockReader('))+'\n;startStudyMiniSync',{
+  document:doc,setInterval:fn=>{timers.set(++sequence,fn);return sequence},clearInterval:id=>timers.delete(id)
+ });
+ const dispose=start(()=>count++,()=>visible);
+ assert.equal(count,1);assert.equal(timers.size,1);
+ doc.hidden=true;listener();assert.equal(timers.size,0);
+ doc.hidden=false;listener();assert.equal(timers.size,1);assert.equal(count,2);
+ visible=false;[...timers.values()][0]();assert.equal(timers.size,0);
+ dispose();assert.equal(listener,null);
 });
 
 test('Reader captures the same visible anchor with a single geometry read and safely handles jumps', () => {

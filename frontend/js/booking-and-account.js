@@ -76,20 +76,23 @@ return studioJsonRequest(path,data,method,{sessionCheck:true,bookingMessage:true
 async function studioJsonRequest(path,data,method,options={}){
 if(window.studioStudentPreview)return window.studioPreviewRequest(path,data,method);
 const verb=method||(data?'POST':'GET'),isRead=verb.toUpperCase()==='GET',startup=isRead&&['config','student/me'].includes(path);
-const attempts=startup?2:1;
+const attempts=startup?2:1,external=options.signal;
 for(let attempt=0;attempt<attempts;attempt++){
+ if(external?.aborted)throw new DOMException('Request cancelled','AbortError');
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),startup?5000:isRead?60000:120000);
+ const cancel=()=>controller.abort();external?.addEventListener('abort',cancel,{once:true});
  try{
   let res=await fetch('/api/'+path,{method:verb,headers:{'Content-Type':'application/json','X-Booking-Request':'1'},signal:controller.signal,credentials:'same-origin',...(options.keepalive?{keepalive:true}:{}),...(options.noStore||isRead&&['config','policies','student/me','student/passes'].includes(path)?{cache:'no-store'}:{}),...(data?{body:JSON.stringify(data)}:{})});
   if(startup&&attempt+1<attempts&&[408,500,502,503,504].includes(res.status)){await new Promise(resolve=>setTimeout(resolve,700));continue}
   let obj;try{obj=await res.json()}catch(e){if(controller.signal.aborted)throw e;let err=Error('서버 응답을 읽을 수 없습니다 (HTTP '+res.status+'). '+(isRead?'잠시 후 다시 시도해 주세요.':'다시 요청하기 전에 처리 내역을 확인해 주세요.'));err.httpStatus=res.status;throw err}
   if(!res.ok){let err=Error(obj?.error||options.failureMessage||'요청을 처리하지 못했습니다.');err.response=obj;err.httpStatus=res.status;if(options.sessionCheck&&student&&![ 'student/me','student/login','student/register','student/logout'].includes(path)&&[401,403].includes(res.status))checkStudentSession();throw err}return obj
  }catch(e){
+  if(external?.aborted)throw new DOMException('Request cancelled','AbortError');
   const network=controller.signal.aborted||e instanceof TypeError;
   if(network&&attempt+1<attempts){await new Promise(resolve=>setTimeout(resolve,700));continue}
   if(network)throw Error(isRead?'서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.':options.bookingMessage?'응답을 확인하지 못했습니다. 중복 결제나 예약을 방지하려면 처리 내역을 확인한 후 다시 시도해 주세요.':'응답을 확인하지 못했습니다. 저장 또는 처리 내역을 확인한 후 다시 시도해 주세요.');
   throw e
- }finally{clearTimeout(timer)}
+ }finally{clearTimeout(timer);external?.removeEventListener('abort',cancel)}
 }
 }
 function button(text,cls,fn){let b=document.createElement('button');b.type='button';b.className=cls;b.textContent=text;b.onclick=fn;return b}function renderDur(){let el=$('#durations');el.replaceChildren();const options=lessonDurations();if(!options.includes(duration)){duration=options[0];start='';}const unavailable=!editing&&balance(duration)<1;$('#noBookingPass').classList.add('hidden');options.forEach(n=>{let b=button('','choice duration-'+n+(!editing&&balance(n)<1?' no-credit':'')+(n===duration?' active':''),()=>{duration=n;start='';renderDur();renderSlots();summary();$('#bookingCalendarMessage').textContent='';$('#bookingCalendarMessage').classList.add('hidden')});b.append(make('b','',n+'분'));b.setAttribute('aria-label',n+'분'+(!editing&&balance(n)<1?' · 사용 가능한 수강권 없음':''));b.setAttribute('aria-pressed',String(n===duration));el.append(b)});renderCal();$('#bookingCalendarMessage').textContent='';$('#bookingCalendarMessage').classList.add('hidden')}
