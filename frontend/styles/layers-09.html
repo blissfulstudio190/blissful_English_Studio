@@ -130,7 +130,7 @@
    unconstrained and preserve narrower transactional/form layouts. */
 @media screen {
  :root{
-  --studio-page-standard:1000px;
+  --studio-page-standard:790px;
   --studio-page-gutter:clamp(12px,2.2vw,40px);
   --studio-page-wide:1440px;
  }
@@ -156,6 +156,11 @@
 
  #studentJournalPage .diary-study-flow{min-width:0}
  #about .teacher-copy{max-inline-size:80ch}
+}
+@media screen and (min-width:761px){
+ /* A 790px booking shell cannot fit calendar, times, and confirmation in three columns. */
+ #student .date-time-grid{grid-template-columns:minmax(0,1fr)}
+ #student .date-time-grid .slots{grid-template-columns:repeat(3,minmax(0,1fr));max-height:130px}
 }
 @media screen and (max-width:760px), screen and (orientation:landscape) and (max-height:540px) and (max-width:1100px){
  :root{--studio-page-gutter:12px}

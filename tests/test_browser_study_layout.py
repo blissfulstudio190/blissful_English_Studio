@@ -56,7 +56,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     page.evaluate("""id => {for (const s of document.querySelectorAll('main.wrap > section'))
                         s.classList.toggle('hidden',s.id!==id);}""", id)
                     page.evaluate("()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
-                for id, limit in (('myLessons',1000),('student',1000),('profile',1000),('cart',1000)):
+                for id, limit in (('myLessons',790),('student',790),('profile',790),('cart',790)):
                     show(id)
                     box=page.locator('#'+id).bounding_box()
                     self.assertAlmostEqual(box['width'],limit,delta=2,msg=str((id,box)))
