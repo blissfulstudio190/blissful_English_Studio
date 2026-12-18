@@ -17,11 +17,10 @@
   const table=node('div','insight-days');for(const d of week.days){const row=node('div','insight-day');row.append(node('span','',d.date.slice(5)),node('span','',d.lessons?d.minutes+'분 수업':'—'),node('span','',d.read+' 읽기 · '+d.listen+' 듣기 · '+d.shadow+' 쉐도잉'+(studentMode?' · '+d.write+' 일기':'')));table.append(row)}details.append(table);
   details.append(node('p','tiny','수업 시간과 학습 정원에 기록된 활동 횟수입니다. 실제 개인 학습 시간을 추정하지 않습니다.'));return details;
  }
- function nextCard(data,teacher=false){
+ function nextCard(data){
   const box=node('section','insight-next');const next=data.next_lesson;
   heading(box,'다음 수업','calendar');
   if(next){box.append(node('strong','',next.date+' · '+next.start+'–'+next.end),node('span','tiny',next.duration+'분'));
-   if(!teacher)box.append(button('예약 확인','secondary',()=>$('#bookNav').click()));
   }else box.append(node('p','tiny','예정된 수업이 없습니다.'));
   return box;
  }
@@ -29,7 +28,7 @@
   clear();const d=data?.insights;if(!d||!canUseVocabulary())return;
   const identity=qaIdentity(),version=generation,current=()=>version===generation&&identity===qaIdentity()&&currentStudioView==='myLessons';
   host.hidden=false;
-  const top=node('div','insight-top');top.append(nextCard(d));
+  const top=node('div','insight-top');
   const goalsBox=node('section','insight-goals');heading(goalsBox,'오늘의 학습 목표','target');const counts=node('div','insight-metrics');goalsBox.append(counts);
   let goals={...d.goals};
   const progress=()=>{counts.replaceChildren();for(const key of ['read','listen','write']){
@@ -92,7 +91,7 @@
  }
  function teacherSummary(parent,data,owner){
   if(!data.insights||qaIdentity()!=='teacher')return;
-  const d=data.insights,box=node('section','insight-teacher');heading(box,'수업 준비','todo');box.append(nextCard(d,true),weekPanel(d.week,false));
+  const d=data.insights,box=node('section','insight-teacher');heading(box,'수업 준비','todo');box.append(nextCard(d),weekPanel(d.week,false));
   if(d.last_note){const n=d.last_note,section=node('section','insight-next');heading(section,'최근 수업 일지','note');section.append(node('strong','',(n.date||'')+' · '+(n.title||'수업 일지')));if(n.materials)section.append(node('p','','교재: '+n.materials));if(n.homework)section.append(node('p','','숙제: '+n.homework));box.append(section)}
   const notes=data.items.filter(r=>r.kind==='vocab'&&r.expression).slice(0,10);
   if(notes.length){const build=button('저장 표현 복습 자료 만들기','secondary',()=>{
