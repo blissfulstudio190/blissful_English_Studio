@@ -766,6 +766,7 @@ class BrowserDiary(unittest.TestCase):
                     expect(page.locator('.reader-information')).to_have_count(0)
                     expect(page.locator('#readerBookmark')).to_be_hidden()
                     expect(upload_button).to_have_css('background-color','rgb(255, 255, 255)')
+                    expect(upload_button).to_have_css('color','rgb(40, 91, 115)')
                     # Drop routes one local file through the same import/validation path.
                     page.evaluate("""()=>{
                         const data=new DataTransfer();data.items.add(new File(['%PDF-synthetic'],'Dropped.pdf',{type:'application/pdf'}));
@@ -882,6 +883,9 @@ class BrowserDiary(unittest.TestCase):
                         self.assertTrue(control.evaluate("""button=>{const b=button.getBoundingClientRect(),s=button.querySelector('svg').getBoundingClientRect();return Math.abs((b.left+b.right)-(s.left+s.right))<=2&&Math.abs((b.top+b.bottom)-(s.top+s.bottom))<=2}"""))
                     page.mouse.move(0,0)
                     expect(transport.locator('.reader-play')).to_have_css('background-color','rgb(255, 255, 255)')
+                    expect(transport.locator('.reader-play')).to_have_css('color','rgb(54, 91, 64)')
+                    expect(page.locator('#readerProgress')).to_be_visible()
+                    expect(page.locator('#readerLibraryOpen')).to_have_css('color','rgb(40, 91, 115)')
                     # Stopped transport navigates without triggering speech.
                     length=page.evaluate('heard.length')
                     start=page.locator('#readerProgress').input_value()

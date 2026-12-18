@@ -2169,6 +2169,30 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
 }
 </style>
 
+<style id="reader-semantic-action-colors">
+/* Color supports recognition, not selection: outlined idle controls use dark
+   semantic inks, while pressed/open, playing and disabled states stay intact.
+   In forced-colors mode defer to the user's system palette. */
+@media screen and (forced-colors:none){
+ #teacherReaderPage{
+  --reader-ink-play:#365b40;
+  --reader-ink-view:#56416e;
+  --reader-ink-document:#285b73;
+  --reader-ink-annotate:#79521d;
+  --reader-ink-stop:#91452f;
+  --reader-ink-save:#28635b;
+ }
+ #teacherReaderPage :is(button[data-study-icon],button.speech-control-icon,button.speech-skip):not(:disabled,[aria-pressed=true],[aria-expanded=true],[data-playback-state=playing],[data-playback-state=loading]):is(.reader-play,.speech-skip,[data-study-icon="skip-back"],[data-study-icon="skip-forward"],[data-study-icon="repeat"],[data-study-icon="repeat-off"],[data-study-icon="history-position"],[data-study-icon="target"],[data-study-icon="shadowing"]){color:var(--reader-ink-play)}
+ #teacherReaderPage :is(button[data-study-icon],button.speech-control-icon,button.speech-skip):not(:disabled,[aria-pressed=true],[aria-expanded=true],[data-playback-state=playing],[data-playback-state=loading]):is([data-speech-action="stop"],.reader-stop){color:var(--reader-ink-stop)}
+ #teacherReaderPage :is(button[data-study-icon],button.speech-control-icon,button.speech-skip):not(:disabled,[aria-pressed=true],[aria-expanded=true],[data-playback-state=playing],[data-playback-state=loading]):is([data-study-icon="document"],[data-study-icon="text-view"],[data-study-icon="panel-expand"],[data-study-icon="panel-collapse"],[data-study-icon="type"]){color:var(--reader-ink-view)}
+ #teacherReaderPage :is(button[data-study-icon],button.speech-control-icon,button.speech-skip):not(:disabled,[aria-pressed=true],[aria-expanded=true],[data-playback-state=playing],[data-playback-state=loading]):is([data-study-icon="library"],[data-study-icon="upload"],[data-study-icon="clipboard"],[data-study-icon="search"],[data-study-icon="download"],[data-study-icon="expand"],[data-study-icon="focus"]){color:var(--reader-ink-document)}
+ #teacherReaderPage :is(button[data-study-icon],button.speech-control-icon,button.speech-skip):not(:disabled,[aria-pressed=true],[aria-expanded=true],[data-playback-state=playing],[data-playback-state=loading]):is([data-study-icon="sticky-note"],[data-study-icon="notes-highlights"],[data-study-icon="bookmark"]){color:var(--reader-ink-annotate)}
+ #teacherReaderPage :is(button[data-study-icon],button.speech-control-icon,button.speech-skip):not(:disabled,[aria-pressed=true],[aria-expanded=true],[data-playback-state=playing],[data-playback-state=loading])[data-study-icon="save"]{color:var(--reader-ink-save)}
+ #teacherReaderPage details:not([open])>summary[data-study-icon]:is([data-study-icon="settings"],[data-study-icon="tools"],[data-study-icon="gauge"],[data-study-icon="volume"],[data-study-icon="text-size"],[data-study-icon="voice"],[data-study-icon="timer"]){color:var(--reader-ink-document)}
+ #teacherReaderPage :is(.reader-hero,.reader-workspace) :is(button,summary):focus-visible{outline:2px solid var(--reader-ink-document);outline-offset:2px}
+}
+</style>
+
 <style id="reader-single-content-viewport">
 /* Portrait Focus Mode keeps the page toggle directly above the document.
    Implicit auto rows split the remaining grid height between the toggle
