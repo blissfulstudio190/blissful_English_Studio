@@ -11,6 +11,65 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ResponsiveStudyLayout(unittest.TestCase):
+    def test_profile_menu_is_three_by_two_on_desktop_and_two_by_three_on_mobile(self):
+        shell = (ROOT / 'static/index.html').read_text()
+        styles = ''.join((ROOT / path).read_text() for path in re.findall(
+            r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', shell))
+        profile = (ROOT / 'frontend/pages/student-profile.html').read_text()
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
+            try:
+                page = browser.new_page(viewport={'width':1280,'height':900})
+                page.set_content(styles + '<body class="studio-member-nav" data-studio-session-role="student">'
+                                 + '<main class="wrap" id="studioMain">' + profile + '</main></body>')
+                page.evaluate("""() => {
+                    document.getElementById('profile').classList.remove('hidden');
+                    document.getElementById('notificationJump').hidden=false;
+                }""")
+                menu=page.locator('#profileMainMenu')
+                buttons=menu.locator(':scope > button:visible')
+                for width,columns in ((1920,3),(1280,3),(820,3),(650,3),(649,2),(390,2)):
+                    with self.subTest(width=width):
+                        page.set_viewport_size({'width':width,'height':900})
+                        expect(buttons).to_have_count(6)
+                        self.assertEqual(menu.evaluate('e=>getComputedStyle(e).display'),'grid')
+                        self.assertEqual(menu.evaluate('e=>getComputedStyle(e).gridTemplateColumns.split(" ").length'),columns)
+                        ys=buttons.evaluate_all('es=>es.map(e=>Math.round(e.getBoundingClientRect().top))')
+                        self.assertEqual([ys.count(y) for y in sorted(set(ys))],[columns]*(6//columns))
+            finally:
+                browser.close()
+
+    def test_teacher_workspace_navigation_uses_brand_fonts(self):
+        shell = (ROOT / 'static/index.html').read_text()
+        styles = ''.join((ROOT / path).read_text() for path in re.findall(
+            r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', shell))
+        menu = ('<body class="teacher-workspace teacher-compact-workspace">'
+                '<aside id="teacherWorkspaceSideNav" class="teacher-workspace-nav">'
+                '<details class="teacher-workspace-nav-details" open><summary>Teacher Workspace</summary>'
+                '<nav class="teacher-workspace-nav-items">'
+                '<button class="secondary" aria-current="page">수강생</button>'
+                '<button class="secondary">Lesson Notes</button>'
+                '<button class="secondary">Lesson Materials</button>'
+                '</nav></details></aside><main id="studioMain" class="wrap">'
+                '<button id="outsideNav" class="secondary">Other action</button></main></body>')
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
+            try:
+                page = browser.new_page()
+                for width in (1440, 390):
+                    page.set_viewport_size({'width': width, 'height': 900})
+                    page.set_content(styles + menu)
+                    for item in page.locator('#teacherWorkspaceSideNav :is(summary,button)').all():
+                        fonts = item.evaluate('e=>getComputedStyle(e).fontFamily')
+                        self.assertIn('Studio Georgia Latin', fonts)
+                        self.assertIn('Gowun Dodum', fonts)
+                    outside = page.locator('#outsideNav').evaluate('e=>getComputedStyle(e).fontFamily')
+                    self.assertNotIn('Studio Georgia Latin', outside)
+                    selected = page.locator('#teacherWorkspaceSideNav [aria-current=page]')
+                    self.assertEqual(selected.evaluate('e=>getComputedStyle(e).backgroundColor'), 'rgb(233, 224, 242)')
+            finally:
+                browser.close()
+
     def test_centered_sections_dashboard_cards_and_notification_menu(self):
         shell = (ROOT / 'static/index.html').read_text()
         styles = ''.join((ROOT / path).read_text() for path in re.findall(
