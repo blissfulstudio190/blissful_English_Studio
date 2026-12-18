@@ -350,7 +350,9 @@ class BrowserDiary(unittest.TestCase):
                     self.assertLess(page.locator('#learningTasks').bounding_box()['height'],height)
                     heading.click()
                     expect(page.locator('#learningTaskForm')).to_be_visible()
-                    # A short task fits a single compact row at every width.
+                    # Completed rows are archived out of the active list and remain compact when opened.
+                    expect(page.locator('.learning-task-row:visible')).to_have_count(1)
+                    page.locator('.learning-task-completed>summary').click()
                     self.assertLessEqual(page.locator('.learning-task-row').last.bounding_box()['height'],50)
                     trigger=page.get_by_label('할 일 메뉴',exact=True).first
                     trigger.click()
@@ -434,24 +436,26 @@ class BrowserDiary(unittest.TestCase):
                         function make(t,c='',text=''){const e=document.createElement(t);e.className=c;e.textContent=text;return e}
                         function button(t,c,fn){const e=make('button',c,t);e.type='button';e.onclick=fn;return e}
                         let items=[{id:'1',text:'Done task',done:true},{id:'2',text:'Other task'},{id:'3',text:'Other task 2'},{id:'4',text:'Other task 3'},
-                            {id:'5',text:'Other task 4'},{id:'6',text:'Important task',important:true},{id:'7',text:'Urgent task',urgent:true}];
+                            {id:'5',text:'Other task 4'},{id:'6',text:'Important task',important:true},{id:'7',text:'Urgent task',urgent:true},{id:'8',text:'Other task 5'}];
                         async function changeLearningTask(data){Object.assign(items.find(t=>t.id===data.id),data);paintLearningTasks(items);return true}
                     """+painter+"paintLearningTasks(items);")
                     expect(page.locator('#learningTaskList>.learning-task-row')).to_have_count(5)
                     expect(page.locator('.learning-task-row:visible')).to_have_count(5)
                     expect(page.locator('.learning-task-row:visible').first).to_contain_text('Urgent task')
                     expect(page.locator('.learning-task-row:visible').nth(1)).to_contain_text('Important task')
-                    expect(page.locator('#learningTaskCount')).to_have_text('1 / 7 완료')
-                    more=page.locator('.learning-task-overflow-heading')
+                    expect(page.locator('#learningTaskCount')).to_have_text('1 / 8 완료')
+                    more=page.locator('.learning-task-overflow>summary')
                     expect(more).to_have_text('나머지 2개')
                     more.click()
                     expect(page.locator('.learning-task-row:visible')).to_have_count(7)
-                    page.locator('.learning-task-overflow .learning-task-label input').first.check()
+                    expect(page.locator('.learning-task-completed .learning-task-row')).to_have_count(1)
+                    page.locator('.learning-task-overflow .learning-task-label input').first.click()
                     expect(page.locator('.learning-task-overflow')).to_have_attribute('open','')
-                    expect(page.locator('#learningTaskCount')).to_have_text('2 / 7 완료')
+                    expect(page.locator('#learningTaskCount')).to_have_text('2 / 8 완료')
+                    expect(page.locator('.learning-task-completed .learning-task-row')).to_have_count(2)
                     more.click()
                     expect(page.locator('.learning-task-row:visible')).to_have_count(5)
-                    page.evaluate('paintLearningTasks(items.slice(0,5))')
+                    page.evaluate('paintLearningTasks(items.filter(t=>!t.done).slice(0,5))')
                     expect(page.locator('.learning-task-overflow')).to_have_count(0)
                     expect(page.locator('.learning-task-row:visible')).to_have_count(5)
                     page.close()
@@ -481,10 +485,13 @@ class BrowserDiary(unittest.TestCase):
                         {id:'3',text:'Manual task',done:true},{id:'4',text:'Automatic task',done:true,auto_completed:true,deadline:'2026-12-16'}];
                     async function changeLearningTask(data){Object.assign(items.find(t=>t.id===data.id),data);paintLearningTasks(items);return true}
                 """+painter+"paintLearningTasks(items);")
-                for tone,color in [('urgent','rgb(255, 243, 242)'),('important','rgb(255, 247, 227)'),('complete','rgb(238, 245, 236)'),('auto','rgb(240, 241, 243)')]:
+                expect(page.locator('.learning-task-row:visible')).to_have_count(2)
+                expect(page.locator('#learningTaskCount')).to_have_text('1 / 4 완료 · 1 만료')
+                page.locator('.learning-task-completed>summary').click()
+                for tone,color in [('urgent','rgb(255, 243, 242)'),('important','rgb(255, 247, 227)'),('complete','rgb(237, 244, 255)'),('auto','rgb(240, 241, 243)')]:
                     expect(page.locator('[data-task-tone="'+tone+'"]')).to_have_css('background-color',color)
                 expect(page.locator('[data-task-tone="urgent"] .learning-task-deadline')).to_contain_text('기한 초과')
-                expect(page.locator('[data-task-tone="auto"] .learning-task-deadline')).to_contain_text('자동 완료')
+                expect(page.locator('[data-task-tone="auto"] .learning-task-deadline')).to_contain_text('기한 만료')
                 page.locator('#learningTaskDeadlineControl>summary').click()
                 expect(page.locator('#learningTaskDeadline')).to_be_visible()
                 page.locator('#learningTaskDeadline').fill('2026-12-22')
