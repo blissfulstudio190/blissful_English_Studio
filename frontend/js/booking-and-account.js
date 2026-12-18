@@ -520,7 +520,7 @@ function renderBundleOptions(){
  for(const qty of (trial?[1]:[4,8])){
   const d=trial?50:n,price=trial?24000:bundlePrices[d][qty];
   const b=button('','bundle-option'+(q===qty?' active':'')+(trial?' trial-option':''),()=>{$('#bundleQuantity').value=String(qty);bundleTotal()});
-  b.disabled=locked;b.dataset.quantity=String(qty);b.setAttribute('aria-pressed',String(q===qty));
+  b.disabled=locked;b.dataset.quantity=String(qty);b.dataset.duration=trial?'trial':String(n);b.setAttribute('aria-pressed',String(q===qty));
   const heading=make('span','bundle-option-heading');heading.append(make('strong','',trial?'체험 수업 · 50분':qty+'회권'));
   if(q===qty){const check=make('span','bundle-selected-icon');check.dataset.actionIcon='check';check.setAttribute('aria-hidden','true');heading.append(check)}
   b.append(heading,make('span','bundle-price',fmt(price)),make('span','tiny',trial?'휴대폰 번호당 1회 구매 가능':'회당 '+fmt(price/qty)),make('span','tiny','유효기간 '+bundleExpiryWeeks[qty]+'주'));el.append(b);

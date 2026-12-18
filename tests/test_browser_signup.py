@@ -579,6 +579,81 @@ class BrowserSignup(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_pass_purchase_width_and_duration_palette(self):
+        import re
+        from studio_page import load_studio_page
+        root=Path(__file__).resolve().parents[1]
+        styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',load_studio_page()))
+        js=(root/'frontend/js/booking-and-account.js').read_text()
+        purchase=js[js.index('function bundleDurationMinutes()'):js.index('let cartItem=null')]
+        cart=js[js.index('function itemPrice('):js.index('function renderCart(')]
+        sections=''.join((root/'frontend/pages'/name).read_text().replace('class="hidden" id=', 'id=', 1)
+                         for name in ('pass-purchase.html','cart.html','checkout.html'))
+        harness="""const $=s=>document.querySelector(s);
+        const bundlePrices={25:{4:100000,8:192000},50:{4:190000,8:370000},100:{4:360000,8:700000}};
+        const bundleExpiryWeeks={1:3,4:6,8:10},fmt=n=>'₩'+n.toLocaleString('en-US');
+        function make(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e}
+        function button(text,cls,fn){const b=make('button',cls,text);b.type='button';b.onclick=fn;return b}
+        """
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                page=browser.new_page()
+                page.set_content(styles+'<main class="wrap">'+sections+'</main>')
+                page.add_script_tag(content=harness+purchase+cart+'bundleTotal();')
+                for width,height in ((320,740),(390,844),(844,360),(1366,900),(1920,900)):
+                    page.set_viewport_size({'width':width,'height':height})
+                    boxes=[page.locator('#'+name).bounding_box() for name in ('passes','cart','checkout')]
+                    for box in boxes:
+                        self.assertAlmostEqual(box['x'],boxes[0]['x'],delta=1)
+                        self.assertAlmostEqual(box['width'],boxes[0]['width'],delta=1)
+                        self.assertLessEqual(box['width'],790)
+                    self.assertEqual(page.evaluate('document.documentElement.scrollWidth'),width)
+                for duration,surface in (('25','rgb(255, 253, 246)'),('50','rgb(245, 251, 248)'),('100','rgb(244, 248, 255)'),('trial','rgb(255, 248, 241)')):
+                    page.locator(f'.bundle-duration-choice[data-duration="{duration}"]').click()
+                    choices=page.locator('.bundle-option')
+                    self.assertEqual(choices.count(),1 if duration=='trial' else 2)
+                    for choice in choices.all():
+                        self.assertEqual(choice.get_attribute('data-duration'),duration)
+                        self.assertEqual(choice.evaluate('e=>getComputedStyle(e).backgroundColor'),surface)
+                    if duration!='trial':
+                        choices.last.click()
+                        self.assertEqual(choices.last.get_attribute('aria-pressed'),'true')
+                        self.assertEqual(choices.first.get_attribute('aria-pressed'),'false')
+                    page.evaluate("""duration=>itemLine($('#cartItem'),{n:duration==='trial'?50:Number(duration),q:duration==='trial'?1:8})""",duration)
+                    self.assertEqual(page.locator('#cartItem .visual-pass-item').evaluate('e=>getComputedStyle(e).backgroundColor'),surface)
+            finally:
+                browser.close()
+
+    def test_private_message_composer_fits_profile(self):
+        import re
+        from studio_page import load_studio_page
+        root=Path(__file__).resolve().parents[1]
+        styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',load_studio_page()))
+        profile=(root/'frontend/pages/student-profile.html').read_text().replace(
+            'class="hidden" id="profile"', 'id="profile" data-active-pane="messages"',1)
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                page=browser.new_page()
+                page.set_content(styles+'<main class="wrap">'+profile+'</main>')
+                page.evaluate("""() => {
+                    document.querySelector('#profileDirectPanel').hidden=false;
+                    document.querySelector('#profileDirectForm').hidden=false;
+                }""")
+                for width,height in ((320,740),(390,844),(844,360),(1920,900)):
+                    page.set_viewport_size({'width':width,'height':height})
+                    form=page.locator('#profileDirectForm').bounding_box()
+                    field=page.locator('#profileDirectForm textarea').bounding_box()
+                    send=page.locator('#profileDirectForm button').bounding_box()
+                    self.assertGreater(field['width'],send['width'])
+                    self.assertGreaterEqual(send['height'],44)
+                    self.assertLessEqual(field['x']+field['width'],send['x'])
+                    self.assertLessEqual(send['x']+send['width'],form['x']+form['width']+1)
+                    self.assertEqual(page.evaluate('document.documentElement.scrollWidth'),width)
+            finally:
+                browser.close()
+
     def test_sitewide_page_title_typography(self):
         import re
         from studio_page import load_studio_page

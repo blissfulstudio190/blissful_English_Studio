@@ -402,10 +402,10 @@ button:not(:disabled):not(.global-banner):is(:hover,:focus-visible){filter:brigh
 
 /* Visual lesson-pass cards in both cart and order summary. */
 .checkout-line.visual-pass-item{display:block;border:1px solid var(--ticket-edge);background:var(--ticket-surface);border-radius:15px;padding:18px 20px;margin:8px 0 18px;color:var(--ticket-ink);min-width:0}
-.visual-pass-item--25{--ticket-edge:#dbc89e;--ticket-surface:#fffdf6;--ticket-ink:#685633}
-.visual-pass-item--50{--ticket-edge:#b6dbcc;--ticket-surface:#f5fbf8;--ticket-ink:#285c4a}
-.visual-pass-item--100{--ticket-edge:#9ab9dc;--ticket-surface:#f4f8ff;--ticket-ink:#315c87}
-.visual-pass-item--trial{--ticket-edge:#e8a668;--ticket-surface:#fff8f1;--ticket-ink:#8b4919}
+:is(.visual-pass-item--25,.bundle-duration-choice[data-duration="25"],.bundle-option[data-duration="25"]){--ticket-edge:#dbc89e;--ticket-surface:#fffdf6;--ticket-ink:#685633}
+:is(.visual-pass-item--50,.bundle-duration-choice[data-duration="50"],.bundle-option[data-duration="50"]){--ticket-edge:#b6dbcc;--ticket-surface:#f5fbf8;--ticket-ink:#285c4a}
+:is(.visual-pass-item--100,.bundle-duration-choice[data-duration="100"],.bundle-option[data-duration="100"]){--ticket-edge:#9ab9dc;--ticket-surface:#f4f8ff;--ticket-ink:#315c87}
+:is(.visual-pass-item--trial,.bundle-duration-choice[data-duration="trial"],.bundle-option[data-duration="trial"]){--ticket-edge:#e8a668;--ticket-surface:#fff8f1;--ticket-ink:#8b4919}
 .visual-pass-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .visual-pass-eyebrow{font:600 10px/1.4 var(--studio-font);letter-spacing:1.5px;margin-bottom:5px;opacity:.85}
 .visual-pass-description h3{font-size:19px;line-height:1.45;margin:0;color:inherit}
