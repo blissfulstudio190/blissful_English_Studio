@@ -234,7 +234,7 @@ class BrowserDiary(unittest.TestCase):
                     page=browser.new_page(viewport={'width':width,'height':800})
                     page.set_content(styles+"""<main class="wrap"><div class="reader-control-dock shadow-control-dock">
                     <div class="reader-dock-row"><div class="learning-actions">
-                    <button class="secondary speech-control-icon" data-speech-action="play">▶</button>
+                    <button class="secondary speech-control-icon" data-speech-action="play" data-playback-state="stopped">▶</button>
                     <button class="secondary speech-control-icon" data-speech-action="stop" disabled>■</button>
                     <button class="secondary practice-record diary-record-icon" aria-label="녹음"></button>
                     </div><label>속도<select><option>1×</option></select></label>
@@ -253,7 +253,15 @@ class BrowserDiary(unittest.TestCase):
                           fits:dock.scrollWidth<=dock.clientWidth+1};
                     }""")
                     self.assertTrue(result['different'],(width,result))
-                    self.assertEqual(result['playInk'],'rgb(255, 255, 255)')
+                    self.assertEqual(result['playInk'],'rgb(52, 64, 84)')
+                    play=page.locator('[data-playback-state="stopped"]')
+                    expect(play).to_have_css('background-color','rgb(255, 255, 255)')
+                    play.evaluate("e=>{e.dataset.speechAction='pause';e.dataset.playbackState='playing'}")
+                    playing=page.locator('[data-playback-state="playing"]')
+                    expect(playing).to_have_css('background-color','rgb(54, 91, 64)')
+                    expect(playing).to_have_css('color','rgb(255, 255, 255)')
+                    playing.evaluate("e=>{e.dataset.speechAction='play';e.dataset.playbackState='paused'}")
+                    expect(page.locator('[data-playback-state="paused"]')).to_have_css('background-color','rgb(255, 255, 255)')
                     self.assertEqual(result['disabledOpacity'],'1')
                     self.assertTrue(result['skip'],(width,result))
                     self.assertTrue(result['fits'],(width,result))
@@ -758,6 +766,7 @@ class BrowserDiary(unittest.TestCase):
                     for action in ('play','stop'):
                         control=transport.locator(f'[data-speech-action="{action}"]')
                         self.assertTrue(control.evaluate("""button=>{const b=button.getBoundingClientRect(),s=button.querySelector('svg').getBoundingClientRect();return Math.abs((b.left+b.right)-(s.left+s.right))<=2&&Math.abs((b.top+b.bottom)-(s.top+s.bottom))<=2}"""))
+                    page.mouse.move(0,0)
                     expect(transport.locator('.reader-play')).to_have_css('background-color','rgb(255, 255, 255)')
                     # Stopped transport navigates without triggering speech.
                     length=page.evaluate('heard.length')
@@ -1155,6 +1164,12 @@ class BrowserDiary(unittest.TestCase):
                     # Shadowing temporarily uses extracted text but must restore the original view.
                     original_pane=page.locator('#readerPdfPane')
                     source_toggle=page.locator('#readerPdfToggle')
+                    def assert_original_mode(active):
+                        expect(source_toggle).to_have_attribute('aria-label','원본 보기')
+                        expect(source_toggle).to_have_attribute('title','원본 보기')
+                        expect(source_toggle).to_have_text('원본 보기')
+                        expect(source_toggle).to_have_attribute('aria-pressed',str(active).lower())
+                    assert_original_mode(True)
                     def shadow_round_trip(was_original):
                         set_tools(True)
                         toggle.click()
@@ -1163,7 +1178,7 @@ class BrowserDiary(unittest.TestCase):
                         set_tools(True)
                         toggle.click()
                         expect(panel).to_be_hidden()
-                        expect(source_toggle).to_have_attribute('aria-pressed',str(was_original).lower())
+                        assert_original_mode(was_original)
                         if was_original:
                             expect(original_pane).to_be_visible()
                             expect(beta).to_be_visible()
@@ -1174,9 +1189,11 @@ class BrowserDiary(unittest.TestCase):
                     shadow_round_trip(True)
                     set_tools(True)
                     source_toggle.click()
+                    assert_original_mode(False)
                     shadow_round_trip(False)
                     set_tools(True)
                     source_toggle.click()
+                    assert_original_mode(True)
                     set_tools(False)
                     expect(beta).to_be_visible()
                     count=page.evaluate('heard.length')
