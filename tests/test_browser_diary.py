@@ -2235,8 +2235,17 @@ class BrowserDiary(unittest.TestCase):
                 owner_post.get_by_role('button',name='게시글 수정').click()
                 expect(page.get_by_role('textbox',name='영어 일기')).to_contain_text('A walk in the garden.')
                 page.get_by_role('textbox',name='Title (Topic)').fill('Updated garden journal')
-                button('공개 범위 · 게시').click()
-                expect(button('전체 공개')).to_have_attribute('aria-pressed','true')
+                # Both save and publish stay above Reader rather than requiring a jump
+                # across the study widgets. Exercise publishing a dirty title directly.
+                publish=button('공개 범위 · 게시')
+                expect(publish).to_be_visible()
+                self.assertTrue(publish.evaluate("el=>el.closest('.diary-study-actions')!==null"))
+                publish.click()
+                try:
+                    expect(button('전체 공개')).to_have_attribute('aria-pressed','true')
+                except AssertionError as err:
+                    self.fail(str(err)+'; journal status: '+page.locator('.diary-save-status').inner_text()+
+                              '; publish panel hidden: '+str(page.locator('.diary-publish-panel').is_hidden()))
                 button('음악 없이 게시').click()
                 expect(page.locator('.diary-feed-post')).to_contain_text('Updated garden journal')
                 self.assertEqual(len(client.get('/api/student/diary').json['items']),1)

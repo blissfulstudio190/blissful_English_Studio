@@ -525,7 +525,7 @@
    audience.open=false;
    visLabel.hidden=false;publish.setAttribute('aria-expanded','true');updateVisibility();
    visLabel.scrollIntoView({block:'start'});
-  }),'primary');
+  }),'primary diary-publish-button');
   publish.setAttribute('aria-expanded','false');
   const confirmPublish=b('확인',()=>run(async()=>{
    if(dirty||!row){
@@ -602,8 +602,8 @@
    dirty=isDirty();card.refresh();paint();status.textContent='';if(picture.text.length>JOURNAL_MAX_CHARS)status.textContent='일기는 최대 2,000자까지 저장할 수 있어요.';scheduleSave()}input.oninput=changed;titleField.oninput=changed;
   const more=node('details','','journal-more');
   more.append(node('summary','더 보기'),correct,revokeAiConsent,del);
-  actions.append(status,saveDraft,retryDraft,more);const publishRow=node('div','','diary-publish-row');publishRow.append(publish);dialog.append(picture.media,mediaTools,picture.message,card.music.panel,card.panel,
-   titleLabel,versions,before,picture.root,corrected,comparison,actions,feedback,lesson,publishRow,visLabel);
+  actions.append(status,saveDraft,retryDraft,more,publish);dialog.append(picture.media,mediaTools,picture.message,card.music.panel,card.panel,
+   titleLabel,versions,before,picture.root,corrected,comparison,actions,visLabel,feedback,lesson);
   if(row)status.textContent='저장됨';
   paint();
  }
@@ -682,8 +682,6 @@
  .diary-compact-dialog input,.diary-compact-dialog select{padding:6px 8px}
  .diary-compact-dialog img{max-height:200px!important}
  .diary-compact-dialog p:empty{display:none}
- .diary-publish-row{display:flex;justify-content:center;margin:14px auto 0}
- .diary-publish-row button{width:auto;min-height:44px;padding:8px 20px}
  .diary-publish-panel:not([hidden]){
   box-sizing:border-box;display:grid;grid-template-columns:minmax(0,1fr);gap:16px;
   width:min(100%,820px);margin:10px auto;padding:clamp(12px,2vw,18px);border-radius:12px;
