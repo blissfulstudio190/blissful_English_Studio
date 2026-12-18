@@ -86,6 +86,26 @@ class BrowserDiary(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_pdf_shared_pointer_coordinates_and_toolbar_overflow(self):
+        source=(ROOT/'frontend/js/study-source.js').read_text(encoding='utf-8')
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                page=browser.new_page(viewport={'width':390,'height':844})
+                page.set_content('<div id="surface" style="width:200px;height:400px"></div><div id="quick" style="width:90px;display:flex"></div><div id="menu"><button id="a">A</button><button id="b">B</button><button id="c">C</button></div>')
+                page.add_script_tag(content=source)
+                page.evaluate("""()=>{window.points=[];const surface=document.querySelector('#surface');surface.addEventListener('pointerdown',e=>points.push([e.pointerType,pdfNormalizedPoint(surface,e)]));for(const pointerType of ['mouse','touch','pen']){const r=surface.getBoundingClientRect();surface.dispatchEvent(new PointerEvent('pointerdown',{pointerType,clientX:r.left+50,clientY:r.top+200}))}
+                window.overflow=createStudyToolOverflow({host:document.querySelector('#quick'),items:[...document.querySelectorAll('#menu button')].map(node=>({node,width:44})),enabled:()=>true});window.overflow.refresh();}""")
+                self.assertEqual(page.evaluate('points'),[[kind,{'x':.25,'y':.5}] for kind in ('mouse','touch','pen')])
+                page.wait_for_function("document.querySelector('#quick').children.length===1")
+                page.evaluate("document.querySelector('#quick').style.width='150px'")
+                page.wait_for_function("document.querySelector('#quick').children.length===3")
+                page.evaluate("document.querySelector('#quick').style.width='40px'")
+                page.wait_for_function("document.querySelector('#menu').children.length===3")
+                self.assertEqual(page.locator('#menu button').evaluate_all('els=>els.map(e=>e.id)'),['a','b','c'])
+            finally:
+                browser.close()
+
     def test_reader_speed_labels_do_not_wrap(self):
         import re
         source=(ROOT/'static/index.html').read_text(encoding='utf-8')
@@ -567,7 +587,7 @@ class BrowserDiary(unittest.TestCase):
         function fillStudyVoices(select){select.replaceChildren(new Option('Google US English','device:google'))}
         function speechWordMode(panel){const el=make('input');el.type='checkbox';panel.append(el);return el}
         const calls=[],heard=[];let tracks=0;
-        let annotationFixture=[],pageNoteFixture=[],readerOptions=null,seekableOffset=null,readerResumes=0;
+        let annotationFixture=[],pageNoteFixture=[],readerOptions=null,readingAreaFixture={},failedEditOnce=false,editTokens=new Map(),nextEditId=0,seekableOffset=null,readerResumes=0;
         const pdfPages=[{page:1,text:'Alpha Beta Gamma.',source:'embedded'},{page:2,text:'First sentence.\\n1. Second item.',source:'embedded'},{page:3,text:'(5) (a) (b)\\nClosing section.\\nTop paragraph.\\nFirst body.\\nSecond body.',source:'embedded'}];
         const savedDocs=[
           {id:'pdf-fixture',name:'Reading.pdf',filename:'Reading.pdf',created:100,accessed:300,expires:null,size:100,position_page:1,position_offset:pdfPages[1].text.indexOf('Second'),favorite:false},
@@ -592,13 +612,13 @@ class BrowserDiary(unittest.TestCase):
         }
         let delayPdfLayout=false,heldLayout=null;
         async function api(path,data,method,options={}){
-          if((path==='admin/reader/document'||path==='student/reader/document')&&data.name.endsWith('.pdf')){annotationFixture=[];return {id:'pdf-fixture',name:data.name,pages:pdfPages,position_page:0,position_offset:0,annotations:[]}};
+          if((path==='admin/reader/document'||path==='student/reader/document')&&data.name.endsWith('.pdf')){annotationFixture=[];pageNoteFixture=[];readingAreaFixture={'1':{bounds:null,skips:[{x:.85,y:.9,w:.1,h:.05}]}};editTokens.clear();return {id:'pdf-fixture',name:data.name,pages:pdfPages,position_page:0,position_offset:0,annotations:[],reading_areas:structuredClone(readingAreaFixture)}};
           if(path.startsWith('reader/library/pdf-fixture/layout')){
             const n=Number(path.split('=').at(-1));
             if(delayPdfLayout){delayPdfLayout=false;return new Promise(resolve=>{heldLayout={signal:options.signal,resolve:()=>resolve(pdfLayout(n))}})}
             return pdfLayout(n);
           }
-          if(path==='admin/reader/document'||path==='student/reader/document'){annotationFixture=[{id:'legacy',page:1,start:6,end:10,quote:'Beta',color:'yellow',note:'Private note',note_color:'purple'}];return {id:'doc-fixture',name:'Fixture.docx',pages:[{page:1,text:'Alpha Beta Gamma.',source:'embedded'}],position_page:0,position_offset:0,annotations:annotationFixture}};
+          if(path==='admin/reader/document'||path==='student/reader/document'){annotationFixture=[{id:'legacy',page:1,start:6,end:10,quote:'Beta',color:'yellow',note:'Private note',note_color:'purple'}];return {id:'doc-fixture',name:'Fixture.docx',pages:[{page:1,text:'Alpha Beta Gamma.',source:'embedded'}],position_page:0,position_offset:0,annotations:structuredClone(annotationFixture)}};
           if(path.startsWith('reader/library/doc-fixture/layout'))return {blocks:[{kind:'paragraph',text:'Alpha Beta Gamma.'}]};
           if(path==='reader/library'&&!data)return {items:savedDocs.map(r=>({...r})),limit:30,expiring:[]};
           if(path==='reader/library'&&data?.action==='open'){
@@ -610,21 +630,49 @@ class BrowserDiary(unittest.TestCase):
             if(row){row.position_page=data.page;row.position_offset=data.offset}
             return {ok:true};
           }
-          if(path==='reader/library'&&data?.action==='annotate'){const existing=annotationFixture.find(a=>a.page===data.page&&a.start===data.start&&a.end===data.end);if(existing&&!('note' in data))existing.color=data.color;else annotationFixture.push({...data,id:String(annotationFixture.length+1),quote:(data.id==='pdf-fixture'?pdfPages[data.page-1].text:'Alpha Beta Gamma.').slice(data.start,data.end)});return {annotations:annotationFixture}}
-          if(path==='reader/library'&&data?.action==='annotate_ranges'){for(const span of data.ranges)await api(path,{...span,id:data.id,action:'annotate',color:data.color});return {annotations:annotationFixture}}
-          if(path==='reader/library'&&data?.action==='page_note'){const old=pageNoteFixture.find(n=>n.id===data.note_id);if(old)Object.assign(old,data);else pageNoteFixture.push({...data,id:'note-'+pageNoteFixture.length});return {page_notes:pageNoteFixture}}
-          if(path==='reader/library'&&data?.action==='delete_page_note'){pageNoteFixture=pageNoteFixture.filter(n=>n.id!==data.note_id);return {page_notes:pageNoteFixture}}
-          if(path==='reader/library'&&data?.action==='edit_annotation'){Object.assign(annotationFixture.find(a=>a.id===data.annotation_id),{note:data.note,note_color:data.note_color});return {annotations:annotationFixture}}
+          if(path==='reader/library'&&data?.action==='reading_area'){
+            const key=data.scope==='all'?'all':String(data.page);readingAreaFixture[key]=structuredClone(data.area);return {reading_areas:structuredClone(readingAreaFixture)};
+          }
+          if(path==='reader/library'&&['annotate','annotate_ranges','edit_annotation','delete_annotation','page_note','delete_page_note','restore_edit'].includes(data?.action)){
+            const action=data.action,group=action==='restore_edit'?data.group:action.includes('page_note')?'page_notes':'annotations',items=group==='annotations'?annotationFixture:pageNoteFixture;
+            const clean=a=>a?Object.fromEntries(Object.entries(a).filter(([key])=>key!=='quote')):null;
+            if(editTokens.has(data.mutation_id))return structuredClone(editTokens.get(data.mutation_id));
+            const before=structuredClone(items);
+            function add(span,color){
+              const prior=items.find(a=>a.page===span.page&&a.start===span.start&&a.end===span.end);
+              if(prior){prior.color=color;return}
+              items.push({id:String(++nextEditId),page:span.page,start:span.start,end:span.end,color,note:'',note_color:'black',quote:(data.id==='pdf-fixture'?pdfPages[span.page-1].text:'Alpha Beta Gamma.').slice(span.start,span.end)})
+            }
+            if(action==='annotate')add(data,data.color);
+            else if(action==='annotate_ranges'){for(const span of data.ranges)add(span,data.color)}
+            else if(action==='page_note'){
+              const keys=['page','kind','text','x','y','width','height','font_family','font_color','font_size'],note=Object.fromEntries(keys.filter(key=>data[key]!==undefined).map(key=>[key,data[key]]));
+              const old=items.find(n=>n.id===data.note_id);if(old)Object.assign(old,note);else items.push({...note,id:'note-'+(++nextEditId)});
+            }else if(action==='delete_page_note'||action==='delete_annotation'){const at=items.findIndex(n=>n.id===(data.note_id||data.annotation_id));if(at>=0)items.splice(at,1)}
+            else if(action==='edit_annotation')Object.assign(items.find(a=>a.id===data.annotation_id),{note:data.note,note_color:data.note_color});
+            else if(action==='restore_edit'){
+              for(const {before,after} of data.changes){
+                const at=items.findIndex(a=>a.id===(before||after).id);
+                if(at>=0)items.splice(at,1);
+                if(after)items.push({...after,...(group==='annotations'?{quote:(data.id==='pdf-fixture'?pdfPages[after.page-1].text:'Alpha Beta Gamma.').slice(after.start,after.end)}:{})});
+              }
+            }
+            const old=new Map(before.map(a=>[a.id,clean(a)])),now=new Map(items.map(a=>[a.id,clean(a)]));
+            const changes=[...new Set([...old.keys(),...now.keys()])].map(id=>({before:old.get(id)||null,after:now.get(id)||null})).filter(d=>JSON.stringify(d.before)!==JSON.stringify(d.after));
+            const reply=structuredClone({[group]:items,group,changes});editTokens.set(data.mutation_id,reply);
+            if(failedEditOnce){failedEditOnce=false;throw Error('Synthetic connection interrupted after saving')}
+            return reply;
+          }
           throw Error('Unexpected real API: '+path)
         }
         async function learningApi(path,data){calls.push({path,data});if(path!=='pronunciation')throw Error('Unexpected provider');return data?{metrics:{accuracy:90},tips:[]}:{enabled:true}}
         const confirmPronunciationTransfer=async()=>true,recordingWav=async()=> 'fake-wav';
         const gardenCredit=()=>{},renderPronunciationFeedback=(el)=>el.textContent='피드백 완료';
-        function createSelectableSpeech(opts){if(opts.prefetchAzure)readerOptions=opts;let state='idle';return {
+        function createSelectableSpeech(opts){if(opts.nativeReader)readerOptions=opts;let state='idle';return {
             start(t){heard.push(t);state='playing';opts.onState(state);opts.onWord?.(0);return Promise.resolve()},
             stop(){state='idle';opts.onState(state);opts.onWord?.(null)},
-            pause(){state='paused';opts.onState(state)},resume(){if(opts.prefetchAzure)readerResumes++;state='playing';opts.onState(state)},
-            seekText(offset){if(opts.prefetchAzure&&offset===seekableOffset){opts.onWord?.(offset);return true}return false},
+            pause(){state='paused';opts.onState(state)},resume(){if(opts.nativeReader)readerResumes++;state='playing';opts.onState(state)},
+            seekText(offset){if(opts.nativeReader&&offset===seekableOffset){opts.onWord?.(offset);return true}return false},
             skip(){},seek(){},get state(){return state}
         }}
         Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{getUserMedia:async()=>{
@@ -914,8 +962,12 @@ class BrowserDiary(unittest.TestCase):
                     page.locator('#readerUpload').set_input_files({'name':'Fixture.docx','mimeType':'application/vnd.openxmlformats-officedocument.wordprocessingml.document','buffer':b'synthetic'})
                     original=page.locator('#readerPdfImages .reader-original-word').filter(has_text='Beta')
                     expect(original).to_be_visible()
-                    expect(page.locator('#readerSelectionHighlight')).to_be_enabled()
+                    expect(page.locator('#readerHighlightColor button[data-color=green]')).to_be_enabled()
+                    expect(page.locator('#readerSelectionHighlight')).to_have_count(0)
                     expect(page.locator('#readerSelectionNote')).to_have_count(0)
+                    self.assertEqual(page.locator('#readerPdfToggle').get_attribute('data-study-icon'),'document')
+                    self.assertEqual(page.locator('#readerSavedAnnotations').get_attribute('data-study-icon'),'annotations')
+                    self.assertEqual(page.locator('#readerShadowToggle').get_attribute('data-study-icon'),'shadowing')
                     count=page.evaluate('heard.length')
                     original.click()
                     self.assertEqual(page.evaluate('heard.length'),count)
@@ -942,12 +994,39 @@ class BrowserDiary(unittest.TestCase):
                     self.assertEqual(page.evaluate('readerResumes'),1)
                     page.evaluate('seekableOffset=null')
                     set_tools(True)
-                    page.locator('#readerHighlightColor label[data-color="green"]').click()
-                    page.locator('#readerSelectionHighlight').click()
-                    set_tools(False)
+                    green=page.locator('#readerHighlightColor button[data-color=green]')
+                    # Highlight while already reading: no stop, restart or cursor seek.
+                    reading_progress=page.locator('#readerProgress').input_value()
+                    green.click()
+                    expect(green).to_have_attribute('aria-pressed','true')
+                    self.assertFalse(document_tools.evaluate('el=>el.open'))
+                    expect(page.locator('#readerTransport [data-speech-action=pause]')).to_be_enabled()
+                    count=page.evaluate('heard.length')
+                    original.click()
                     expect(original).to_have_class(re.compile('reader-original-mark'))
+                    expect(original).to_have_attribute('data-color','green')
+                    self.assertEqual(page.evaluate('heard.length'),count)
+                    self.assertEqual(page.locator('#readerProgress').input_value(),reading_progress)
+                    expect(page.locator('#readerTransport [data-speech-action=pause]')).to_be_enabled()
+                    # Transport remains available even if the mark mode is still active.
+                    page.locator('#readerTransport [data-speech-action=pause]').click()
+                    expect(page.locator('#readerTransport [data-speech-action=play]')).to_be_enabled()
+                    page.locator('#readerTransport [data-speech-action=play]').click()
+                    expect(page.locator('#readerTransport [data-speech-action=pause]')).to_be_enabled()
+                    self.assertEqual(page.evaluate('heard.length'),count)
+                    set_tools(True)
+                    green.click()
+                    expect(green).to_have_attribute('aria-pressed','false')
+                    set_tools(False)
                     self.assertEqual(page.evaluate('annotationFixture.at(-1).start'),6)
                     self.assertEqual(page.evaluate('annotationFixture[0].color'),'green')
+                    set_tools(True)
+                    page.get_by_role('button',name='실행 취소',exact=True).click()
+                    expect(original).to_have_attribute('data-color','yellow')
+                    set_tools(True)
+                    page.get_by_role('button',name='다시 실행',exact=True).click()
+                    expect(original).to_have_attribute('data-color','green')
+                    set_tools(False)
                     marker=page.locator('#readerPdfImages .reader-note-marker').first
                     expect(marker).to_be_visible()
                     marker.hover()
@@ -976,8 +1055,19 @@ class BrowserDiary(unittest.TestCase):
                     expect(beta).to_be_visible()
                     count=page.evaluate('heard.length')
                     set_tools(True)
-                    page.get_by_role('button',name='Sticky Note').click()
                     overlay=page.locator('#readerPdfImages [data-page="1"] .reader-pdf-overlay')
+                    expect(overlay.locator('.reader-area-skip')).to_have_count(0)
+                    area_settings=page.locator('.reader-area-tools > summary')
+                    area_settings.click()
+                    preview_button=page.get_by_role('button',name='제외 영역 보기',exact=True)
+                    preview_button.click()
+                    expect(preview_button).to_have_attribute('aria-pressed','true')
+                    expect(overlay.locator('.reader-area-skip')).to_have_count(1)
+                    preview_button.click()
+                    expect(preview_button).to_have_attribute('aria-pressed','false')
+                    expect(overlay.locator('.reader-area-skip')).to_have_count(0)
+                    area_settings.click()
+                    page.get_by_role('button',name='Sticky Note').click()
                     overlay.click(position={'x':20,'y':20},force=True)
                     page.get_by_role('textbox',name='Sticky Note 내용').fill('Page memo')
                     page.get_by_role('button',name='저장',exact=True).click()
@@ -989,14 +1079,28 @@ class BrowserDiary(unittest.TestCase):
                     set_tools(True)
                     page.get_by_role('button',name='Typewriter').click()
                     overlay.click(position={'x':20,'y':20},force=True)
-                    editor=page.locator('.pdf-annotation-editor[open]')
+                    editor=page.locator('.pdf-typewriter-editor')
                     expect(editor.locator('textarea')).to_be_visible()
-                    self.assertTrue(editor.evaluate("e=>e.classList.contains('pdf-inline-note-editor')&&!e.matches(':modal')"))
-                    editor.get_by_role('textbox',name='입력할 글자').fill('My typed text')
+                    self.assertTrue(editor.evaluate("e=>!!e.closest('.reader-pdf-overlay')&&!e.closest('dialog')"))
+                    editor.get_by_role('textbox',name='PDF에 직접 글자 입력').fill('My typed text')
+                    editor.get_by_role('combobox',name='글꼴').select_option('serif')
+                    editor.get_by_role('combobox',name='글자 크기').select_option('18')
+                    editor.get_by_role('combobox',name='글자 색상').select_option('red')
+                    expect(page.locator('#readerTransport [data-speech-action=play]')).to_be_disabled()
+                    page.evaluate('failedEditOnce=true')
                     editor.get_by_role('button',name='저장',exact=True).click()
                     typed_marker=page.get_by_role('button',name='입력한 글자: My typed text')
                     expect(typed_marker).to_be_visible()
                     self.assertEqual(typed_marker.evaluate('e=>getComputedStyle(e).backgroundColor'),'rgba(0, 0, 0, 0)')
+                    self.assertEqual(typed_marker.evaluate('e=>getComputedStyle(e).color'),'rgb(146, 47, 57)')
+                    self.assertEqual(page.evaluate('pageNoteFixture.length'),1)
+                    set_tools(True)
+                    page.get_by_role('button',name='실행 취소',exact=True).click()
+                    expect(typed_marker).to_have_count(0)
+                    set_tools(True)
+                    page.get_by_role('button',name='다시 실행',exact=True).click()
+                    expect(typed_marker).to_be_visible()
+                    set_tools(False)
                     page.evaluate("""()=>{const words=document.querySelectorAll('#readerPdfImages [data-page="1"] .reader-pdf-word'),r=document.createRange();r.setStart(words[0].firstChild,0);r.setEnd(words[2].firstChild,3);getSelection().removeAllRanges();getSelection().addRange(r)}""")
                     before_count=page.evaluate('heard.length')
                     beta.click()
@@ -1021,32 +1125,47 @@ class BrowserDiary(unittest.TestCase):
                     page.evaluate("""()=>{const words=document.querySelectorAll('#readerPdfImages [data-page="1"] .reader-pdf-word'),r=document.createRange();r.setStart(words[0].firstChild,0);r.setEnd(words[2].firstChild,words[2].textContent.length);getSelection().removeAllRanges();getSelection().addRange(r)}""")
                     page.locator('#readerPdfImages [data-page="1"]').evaluate("el=>{el.dispatchEvent(new PointerEvent('pointerdown',{pointerId:1,isPrimary:true,button:0,bubbles:true,clientX:0,clientY:0}));el.dispatchEvent(new PointerEvent('pointerup',{pointerId:1,isPrimary:true,button:0,bubbles:true,clientX:20,clientY:20}))}")
                     set_tools(True)
-                    page.locator('#readerHighlightColor label[data-color="pink"]').click()
-                    page.locator('#readerSelectionHighlight').click()
-                    set_tools(False)
+                    color_button=page.locator('#readerHighlightColor button[data-color="pink"]')
+                    color_button.click()
+                    expect(color_button).to_have_attribute('aria-pressed','true')
                     band=page.locator('#readerPdfImages [data-page="1"] .reader-pdf-mark-band')
                     expect(band).to_have_count(1)
                     expect(band).to_have_attribute('data-color','pink')
                     self.assertGreater(band.bounding_box()['width'],beta.bounding_box()['width']*2)
-                    beta.click()
-                    page.locator('#readerTransport [data-speech-action=play]').click()
+                    # A normal selection and saving it must preserve the active playback;
+                    # reaching the end while Highlight is on still advances to the next page.
+                    expect(page.locator('#readerTransport [data-speech-action=pause]')).to_be_enabled()
+                    self.assertEqual(page.evaluate('heard.length'),before_count+1)
                     page.evaluate("readerOptions.onState('idle');readerOptions.onComplete()")
                     expect(page.locator('#readerPageText')).to_have_text('2 / 3')
                     expect(page.locator('#readerProgressText')).to_have_text('33%')
                     self.assertEqual(page.evaluate('heard.at(-1)'),'First sentence.\n1. Second item.')
+                    expect(page.locator('#readerTransport [data-speech-action=pause]')).to_be_enabled()
+                    set_tools(True)
+                    color_button.click()
+                    expect(color_button).to_have_attribute('aria-pressed','false')
+                    set_tools(False)
                     stop_reader()
                     second=page.locator('#readerPdfImages [data-page="2"]')
                     expect(second.locator('.reader-pdf-word').first).to_be_visible()
                     second.evaluate("""el=>{const words=el.querySelectorAll('.reader-pdf-word'),r=document.createRange();r.setStart(words[0].firstChild,0);r.setEnd(words[words.length-1].firstChild,words[words.length-1].textContent.length);getSelection().removeAllRanges();getSelection().addRange(r);el.dispatchEvent(new PointerEvent('pointerdown',{pointerId:1,isPrimary:true,button:0,bubbles:true}));el.dispatchEvent(new PointerEvent('pointerup',{pointerId:1,isPrimary:true,button:0,bubbles:true,clientX:20}))}""")
                     set_tools(True)
-                    page.locator('#readerHighlightColor label[data-color="blue"]').click()
-                    page.locator('#readerSelectionHighlight').click()
+                    color_button=page.locator('#readerHighlightColor button[data-color="blue"]')
+                    color_button.click()
+                    expect(color_button).to_have_attribute('aria-pressed','true')
+                    set_tools(True)
+                    color_button.click()
+                    expect(color_button).to_have_attribute('aria-pressed','false')
                     set_tools(False)
                     expect(second.locator('.reader-pdf-mark-band[data-color="blue"]')).to_have_count(2)
                     page.locator('#readerPdfImages').evaluate("""el=>{const a=el.querySelectorAll('[data-page="1"] .reader-pdf-word'),b=el.querySelectorAll('[data-page="2"] .reader-pdf-word'),r=document.createRange();r.setStart(a[a.length-1].firstChild,0);r.setEnd(b[0].firstChild,b[0].textContent.length);getSelection().removeAllRanges();getSelection().addRange(r);el.dispatchEvent(new PointerEvent('pointerdown',{pointerId:1,isPrimary:true,button:0,bubbles:true}));el.dispatchEvent(new PointerEvent('pointerup',{pointerId:1,isPrimary:true,button:0,bubbles:true,clientX:20}))}""")
                     set_tools(True)
-                    page.locator('#readerHighlightColor label[data-color="green"]').click()
-                    page.locator('#readerSelectionHighlight').click()
+                    color_button=page.locator('#readerHighlightColor button[data-color="green"]')
+                    color_button.click()
+                    expect(color_button).to_have_attribute('aria-pressed','true')
+                    set_tools(True)
+                    color_button.click()
+                    expect(color_button).to_have_attribute('aria-pressed','false')
                     set_tools(False)
                     page.wait_for_function("annotationFixture.some(a=>a.page===1&&a.color==='green')&&annotationFixture.some(a=>a.page===2&&a.color==='green')")
                     # Whole-document seeking should change physical page, not
@@ -1099,8 +1218,12 @@ class BrowserDiary(unittest.TestCase):
                     third.evaluate("""el=>{const words=el.querySelectorAll('.reader-pdf-word'),r=document.createRange();r.setStart(words[0].firstChild,0);r.setEnd(words[4].firstChild,words[4].textContent.length);getSelection().removeAllRanges();getSelection().addRange(r);el.dispatchEvent(new PointerEvent('pointerdown',{pointerId:1,isPrimary:true,button:0,bubbles:true}));el.dispatchEvent(new PointerEvent('pointerup',{pointerId:1,isPrimary:true,button:0,bubbles:true,clientX:20}))}""")
                     expect(third.locator('.reader-pdf-selection-band')).to_have_count(2)
                     set_tools(True)
-                    page.locator('#readerHighlightColor label[data-color="yellow"]').click()
-                    page.locator('#readerSelectionHighlight').click()
+                    color_button=page.locator('#readerHighlightColor button[data-color="yellow"]')
+                    color_button.click()
+                    expect(color_button).to_have_attribute('aria-pressed','true')
+                    set_tools(True)
+                    color_button.click()
+                    expect(color_button).to_have_attribute('aria-pressed','false')
                     set_tools(False)
                     expect(third.locator('.reader-pdf-mark-band[data-color="yellow"]')).to_have_count(2)
                     self.assertFalse(page.evaluate("annotationFixture.some(a=>a.page===3&&a.quote.includes('(5)'))"))
@@ -1184,6 +1307,30 @@ class BrowserDiary(unittest.TestCase):
                     page.evaluate('heldLayout.resolve()')
                     page.wait_for_function("document.querySelector('#readerPdfImages .reader-original-word')!==null")
                     expect(page.locator('#readerPdfImages .reader-pdf-word')).to_have_count(0)
+                    # One utterance can cross an original PDF page without
+                    # losing source offsets, or repeating the consumed prefix.
+                    page.evaluate("""() => {
+                      window.teacherReader.clear();
+                      pdfPages.splice(0,pdfPages.length,
+                        {page:1,source:'embedded',text:'The different kinds of\\nshares are shown'},
+                        {page:2,source:'embedded',text:'separately on the page. Another sentence.'});
+                      document.querySelector('#readerAuto').checked=true;
+                    }""")
+                    page.evaluate("window.teacherReader.importFile(new File(['fixture'],'Bridge.pdf',{type:'application/pdf'}))")
+                    page_one=page.locator('#readerPdfImages [data-page="1"]')
+                    page_two=page.locator('#readerPdfImages [data-page="2"]')
+                    expect(page_one.locator('.reader-pdf-word').first).to_be_visible()
+                    page_two.scroll_into_view_if_needed()
+                    expect(page_two.locator('.reader-pdf-word').first).to_be_visible()
+                    page_one.scroll_into_view_if_needed()
+                    page.locator('#readerTransport [data-speech-action=play]').click()
+                    page.wait_for_function("heard.at(-1)==='The different kinds of shares are shown separately on the page.'")
+                    page.evaluate("readerOptions.onWord(heard.at(-1).indexOf('separately'))")
+                    expect(page.locator('#readerPageText')).to_have_text('2 / 2')
+                    expect(page_two.locator('.speech-original-active')).to_have_text('separately')
+                    page.evaluate("readerOptions.onState('idle');readerOptions.onComplete()")
+                    page.wait_for_function("heard.at(-1)==='Another sentence.'")
+                    stop_reader()
                     page.close()
             finally:
                 browser.close()
@@ -1506,7 +1653,7 @@ class BrowserDiary(unittest.TestCase):
                 page.set_content(styles+'<main class="wrap"><div id="material"></div></main>')
                 page.add_script_tag(content="""const make=(tag,cls='',txt='')=>{const e=document.createElement(tag);e.className=cls;e.textContent=txt;return e};
                 const button=(t,c,fn)=>{const e=make('button',c,t);e.type='button';e.onclick=fn;return e};
-                const qaIdentity=()=> 'student:fixture';const disposeInlineStudy=()=>{};const openReadAloud=()=>{};
+                const qaIdentity=()=> 'student:fixture';const disposeInlineStudy=()=>{};const openReadAloud=()=>{};let playbackSuspensions=0;const suspendInlineStudy=()=>{playbackSuspensions++};
                 const canvas=document.createElement('canvas');canvas.width=600;canvas.height=800;
                 const c=canvas.getContext('2d');c.fillStyle='white';c.fillRect(0,0,600,800);c.fillStyle='black';c.font='20px Arial';c.fillText('Text',60,130);
                 const image=canvas.toDataURL('image/jpeg').split(',')[1];let renders=0,saves=0;const state={};
@@ -1520,10 +1667,12 @@ class BrowserDiary(unittest.TestCase):
                 sheet=page.locator('.pdf-study-page')
                 expect(sheet.locator('.pdf-word')).to_be_visible()
                 page.get_by_role('button',name='Typewriter').click()
+                self.assertEqual(page.evaluate('playbackSuspensions'),1)
                 sheet.click(position={'x':10,'y':12})
-                editor=page.locator('.pdf-annotation-editor[open]')
+                editor=page.locator('.pdf-typewriter-editor')
                 expect(editor).to_be_visible()
-                editor.get_by_role('textbox',name='입력할 글자').fill('Margin note')
+                self.assertTrue(editor.evaluate("e=>!!e.closest('.pdf-study-page')&&!e.closest('dialog')"))
+                editor.get_by_role('textbox',name='PDF에 직접 글자 입력').fill('Margin note')
                 editor.get_by_role('button',name='저장',exact=True).click()
                 marker=page.get_by_role('button',name='입력한 글자: Margin note')
                 expect(marker).to_be_visible()
@@ -1555,6 +1704,11 @@ class BrowserDiary(unittest.TestCase):
                 expect(continuous).to_be_hidden()
                 expect(page.locator('.pdf-study-toolbar')).to_contain_text('2 / 2')
                 self.assertEqual(page.evaluate('({renders,saves})'),{'renders':2,'saves':2})
+                suspensions=page.evaluate('playbackSuspensions')
+                page.get_by_role('button',name='Highlight',exact=True).click()
+                page.locator('.pdf-study-page .pdf-word').click()
+                page.wait_for_function('saves===3')
+                self.assertEqual(page.evaluate('playbackSuspensions'),suspensions)
 
                 page.close()
             finally:
@@ -1925,7 +2079,7 @@ class BrowserDiary(unittest.TestCase):
                   function qaIdentity(){return owner}
                   function createPracticeSpeech(){return {stop(){},get state(){return 'idle'}}}
                   async function azureReadingConsent(){return true}
-                  function speechSlices(t,...limits){return t==='First page. Tail.'?[{text:'First page.',start:0},{text:'Tail.',start:12}]:StudioSpeechEngine.speechSlices(t,...limits)}
+                  function naturalSpeechSlices(t,...limits){return t==='First page. Tail.'?[{text:'First page.',start:0},{text:'Tail.',start:12}]:StudioSpeechEngine.naturalSpeechSlices(t,...limits)}
                   async function requestTimedAzureAudio(t,v){requests.push([t,v]);return new Promise(resolve=>setTimeout(()=>resolve({blob:new Blob([t]),words:[{offset:0,time:0},{offset:6,time:3}]}),100))}
                   window.Audio=class{constructor(){this.duration=60;this.currentTime=0;this.paused=true;clips.push(this)}play(){this.paused=false;plays.push(clips.indexOf(this));return Promise.resolve()}pause(){this.paused=true}removeAttribute(){}}
                 """+code)
@@ -1939,7 +2093,8 @@ class BrowserDiary(unittest.TestCase):
                 self.assertEqual(page.evaluate('requests.length'),1)
                 page.evaluate("clips[0].currentTime=28;clips[0].ontimeupdate();clips[0].ontimeupdate()")
                 page.wait_for_function('requests.length===2')
-                self.assertEqual(page.evaluate('requests.at(-1)'),['Second page.','ava'])
+                self.assertEqual(page.evaluate('requests.at(-1)'),['Tail.','ava'])
+                page.wait_for_timeout(150)
                 page.evaluate("clips[0].currentTime=40;clips[0].ontimeupdate();clips[0].ontimeupdate()")
                 page.wait_for_function('requests.length===3')
                 page.wait_for_timeout(180)
@@ -1949,7 +2104,7 @@ class BrowserDiary(unittest.TestCase):
                 page.evaluate("clips[1].onended()")
                 page.wait_for_function('plays.length===3')
                 self.assertEqual(page.evaluate('clips[2].currentTime'),0)
-                self.assertEqual(page.evaluate('requests'),[['First page.','ava'],['Second page.','ava'],['Tail.','ava']])
+                self.assertEqual(page.evaluate('requests'),[['First page.','ava'],['Tail.','ava'],['Second page.','ava']])
                 self.assertEqual(page.evaluate('player.state'),'playing')
                 page.evaluate('player.stop()')
                 self.assertEqual(page.evaluate('player.state'),'idle')
@@ -1976,7 +2131,7 @@ class BrowserDiary(unittest.TestCase):
                   function createPracticeSpeech(opts){let state='idle';return {start(t){heard.push(t);state='playing';opts.onWord(0)},stop(){state='idle'},pause(){state='paused'},get state(){return state}}}
                   async function learningApi(){return {enabled:true}}
                   async function azureReadingConsent(){return true}
-                  function speechSlices(t){return [{text:'First',start:0},{text:'Second',start:8}]}
+                  function naturalSpeechSlices(t){return [{text:'First',start:0},{text:'Second',start:8}]}
                   async function requestTimedAzureAudio(t){requests.push(t);if(t==='Second')throw Error('provider failure');return {blob:new Blob(['audio']),words:[]}}
                   window.Audio=class{play(){queueMicrotask(()=>this.onended?.());return Promise.resolve()}pause(){}removeAttribute(){}get paused(){return true}}
                 """+code)

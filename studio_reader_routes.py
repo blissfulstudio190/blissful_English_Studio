@@ -11,10 +11,11 @@ from studio_documents import (
     READER_FILE_MAX, reader_library_policy, reader_library_prune,
     reader_library_list, reader_library_limit, reader_library_expiring,
 )
-from studio_reader_annotations import change_reader_annotation
-from studio_pdf_notes import change_page_note
+from studio_reader_edits import EDIT_ACTIONS, apply_reader_edit
+from studio_reader_thumbnails import ReaderThumbnailCache
 from studio_reader_bookmarks import update_bookmarks
 from studio_reader_library import organize_reader_document
+from studio_reader_reading_area import change_reading_area
 from studio_reader_edit import save_study_copy
 from studio_documents import pdf_document_outline
 from studio_pdf_layout import pdf_page_layout
@@ -27,7 +28,7 @@ def apply_library_action(c, owner, ident, x, stamp):
     key = (ident, owner)
     if action in ('open','download'):
         metadata_only = action == 'open' and x.get('metadata_only') is True
-        fields = 'name,filename,pages,position_page,position_offset,annotations,bookmarks,expires,folder,tags,page_notes,edit_rich'
+        fields = 'name,filename,pages,position_page,position_offset,annotations,bookmarks,expires,folder,tags,page_notes,edit_rich,reading_areas'
         row = c.execute('SELECT '+fields+('' if metadata_only else ',raw')+' FROM reader_library WHERE id=? AND owner=?', key).fetchone()
         if not row:
             raise LookupError('Document not found.')
@@ -36,16 +37,19 @@ def apply_library_action(c, owner, ident, x, stamp):
         result = dict(id=ident, name=row['name'], filename=row['filename'],
                     pages=json.loads(row['pages']),
                     position_page=row['position_page'], position_offset=row['position_offset'],
-                    annotations=json.loads(row['annotations']), bookmarks=json.loads(row['bookmarks']), expires=row['expires'], folder=row['folder'], tags=json.loads(row['tags']),page_notes=json.loads(row['page_notes']),edit_rich=row['edit_rich'])
+                    annotations=json.loads(row['annotations']), bookmarks=json.loads(row['bookmarks']), expires=row['expires'], folder=row['folder'], tags=json.loads(row['tags']),page_notes=json.loads(row['page_notes']),edit_rich=row['edit_rich'],reading_areas=json.loads(row['reading_areas']))
         if not metadata_only:
             result['data'] = base64.b64encode(row['raw']).decode('ascii')
         return result
-    if action in ('page_note','delete_page_note'):
-        row=c.execute('SELECT filename,pages,page_notes FROM reader_library WHERE id=? AND owner=?',key).fetchone()
-        if not row or not row['filename'].lower().endswith('.pdf'):raise LookupError('PDF not found.')
-        notes=change_page_note(row,x,action)
-        c.execute('UPDATE reader_library SET page_notes=? WHERE id=? AND owner=?',(json.dumps(notes,ensure_ascii=False),*key))
-        return dict(page_notes=notes)
+    if action=='reading_area':
+        row=c.execute('SELECT filename,pages,reading_areas FROM reader_library WHERE id=? AND owner=?',key).fetchone()
+        if not row or not row['filename'].lower().endswith('.pdf'):
+            raise LookupError('PDF not found.')
+        areas=change_reading_area(row,x)
+        c.execute('UPDATE reader_library SET reading_areas=? WHERE id=? AND owner=?',(json.dumps(areas),*key))
+        return dict(reading_areas=areas)
+    if action in EDIT_ACTIONS:
+        return apply_reader_edit(c, key, x)
     if action=='save_edit':
         return save_study_copy(c,owner,ident,x,stamp)
     if action in ('bookmark','delete_bookmark'):
@@ -54,14 +58,6 @@ def apply_library_action(c, owner, ident, x, stamp):
         bookmarks=update_bookmarks(row,action,x)
         c.execute('UPDATE reader_library SET bookmarks=? WHERE id=? AND owner=?',(json.dumps(bookmarks,ensure_ascii=False),*key))
         return dict(bookmarks=bookmarks)
-    if action in ('annotate', 'annotate_ranges', 'edit_annotation', 'delete_annotation'):
-        row = c.execute('SELECT pages,annotations FROM reader_library WHERE id=? AND owner=?', key).fetchone()
-        if not row:
-            raise LookupError('Document not found.')
-        annotations = change_reader_annotation(row, x, action)
-        c.execute('UPDATE reader_library SET annotations=? WHERE id=? AND owner=?',
-                  (json.dumps(annotations, ensure_ascii=False), *key))
-        return dict(annotations=annotations)
     if not c.execute('SELECT 1 FROM reader_library WHERE id=? AND owner=?', key).fetchone():
         raise LookupError('Document not found.')
     update_library_metadata(c, key, action, x, stamp)
@@ -108,6 +104,7 @@ def register_reader_library_routes(app, *, db, auth, review_request, body, error
             response=jsonify(**reader_library_policy(c));response.headers['Cache-Control']='private, no-store';return response
 
     busy=lambda: error('Document viewer busy. Retry shortly.',503)
+    thumbnails = ReaderThumbnailCache()
 
     @app.route('/api/reader/library',methods=['GET','POST'])
     @reader_payload.limit(busy)
@@ -132,6 +129,19 @@ def register_reader_library_routes(app, *, db, auth, review_request, body, error
         except LookupError as exc: return error(str(exc),404)
         except (ValueError,TypeError) as exc: return error(str(exc),400)
 
+
+    @app.get('/api/reader/library/<ident>/thumbnail')
+    @reader_payload.limit(busy)
+    def reader_document_thumbnail(ident):
+        owner=reader_library_owner()
+        if not owner: return error('Sign in first.',403)
+        try:
+            response = jsonify(**thumbnails.preview(db, owner, ident, time.time()))
+            response.headers['Cache-Control'] = 'private, no-store'
+            return response
+        except LookupError: return error('Document not found.',404)
+        except RuntimeError: return error('Document viewer busy. Retry shortly.',503)
+        except (ValueError,TypeError): return error('Preview unavailable.',400)
 
     @app.get('/api/reader/library/<ident>/outline')
     @reader_payload.limit(busy)

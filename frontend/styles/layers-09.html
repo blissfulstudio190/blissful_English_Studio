@@ -212,13 +212,10 @@
  #teacherReaderPage .reader-library-menu-actions button{width:auto;margin:0;min-height:40px}
  #teacherReaderPage .reader-library-empty{padding:14px 4px;color:#545963}
  #teacherReaderPage #readerHighlightColor{display:flex;align-items:center;gap:4px;min-width:0;max-width:none;min-height:40px;margin:0;padding:2px 4px;border:1px solid var(--studio-surface-border);border-radius:8px}
- #teacherReaderPage .reader-highlight-palette label{position:relative;display:grid;place-items:center;width:36px;height:36px;margin:0;cursor:pointer}
- #teacherReaderPage .reader-highlight-palette input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
- #teacherReaderPage .reader-highlight-palette span{display:block;width:24px;height:24px;border:1px solid #92939a;border-radius:50%;background:var(--reader-mark-color,#f8e36d99);pointer-events:none}
- #teacherReaderPage .reader-highlight-palette input:checked+span{outline:2px solid #514365;outline-offset:2px}
- #teacherReaderPage .reader-highlight-palette input:focus-visible+span{outline:3px solid #42395b;outline-offset:3px}
- #teacherReaderPage .reader-highlight-palette:disabled label{opacity:.55;cursor:not-allowed}
- #teacherReaderPage .reader-highlight-palette:disabled input{cursor:not-allowed}
+ #teacherReaderPage .reader-highlight-palette button[data-color]{display:grid;place-items:center;width:36px;height:36px;min-width:36px;margin:0;padding:5px;background:var(--reader-mark-color);border:1px solid #92939a;color:#40374c;box-shadow:none}
+ #teacherReaderPage .reader-highlight-palette button[aria-pressed="true"]{outline:2px solid #514365;outline-offset:1px}
+ #teacherReaderPage .reader-highlight-palette button:focus-visible{outline:3px solid #42395b;outline-offset:2px}
+ #teacherReaderPage .reader-highlight-palette:disabled button{opacity:.55;cursor:not-allowed}
  @media(max-width:540px){#teacherReaderPage .reader-library-row{gap:4px}#teacherReaderPage .reader-library-document{gap:2px 6px}#teacherReaderPage .reader-library-type{min-width:38px;font-size:10px}#teacherReaderPage .reader-library-meta{font-size:12px}}
 
  #teacherReaderPage .reader-paper-tools button,#teacherReaderPage .reader-progress .study-dock-toggle{box-sizing:border-box;flex:0 0 auto;width:auto;min-height:34px;height:auto;margin:0;padding:4px 8px;font-size:13px;white-space:nowrap}

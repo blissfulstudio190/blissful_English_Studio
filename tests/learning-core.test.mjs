@@ -52,7 +52,7 @@ test('pause, resume and stale callbacks preserve playback state', () => {
 
 // Read the actual shared source helper in isolation, with no DOM or speech provider.
 const studySource = readFileSync(new URL('../frontend/js/study-source.js', import.meta.url), 'utf8');
-const study = vm.runInNewContext(source+'\n'+studySource+'\n;({documentShadowRanges,visiblePartOffset,englishChunks,studyWordAt,mappedSpeechHighlighter,pdfSelectionBands,pdfReaderSpeechPlan,pdfNotePlacement,studyClearReadingBand,studyReadingScrollDelta})', {setInterval,clearInterval});
+const study = vm.runInNewContext(source+'\n'+studySource+'\n;({documentShadowRanges,visiblePartOffset,englishChunks,studyWordAt,mappedSpeechHighlighter,pdfSelectionBands,pdfReaderSpeechPlan,normalizePdfSpeechPlan,pdfPageSentenceBridge,pdfReadingAreaPlan,pdfNotePlacement,studyClearReadingBand,studyReadingScrollDelta})', {setInterval,clearInterval});
 test('document shadowing preserves repeated sentences and their original offsets', () => {
   const text = '😀 First sentence.  First sentence.\n한글 안내\nSecond sentence.';
   const parts = Array.from(study.documentShadowRanges(text),p=>[p.text,p.start]);
@@ -681,7 +681,7 @@ test('static teacher editors mount once, only for an authenticated teacher', () 
   assert.match(booking,/if\(role==='teacher'\)\{window\.blissfulAnalytics\?\.excludeTeacher\(\);initializeTeacherEditors\(\);\}/);
 });
 
-const examSource = readFileSync(new URL('../frontend/js/speaking-exam-data.js', import.meta.url), 'utf8');
+const examSource = ['speaking-question-bank.js','speaking-exam-data.js'].map(file=>readFileSync(new URL('../frontend/js/'+file,import.meta.url),'utf8')).join('\n');
 const speakingExam = vm.runInNewContext(examSource + '\n;StudioSpeakingExam');
 test('TOEIC Speaking original mock has all 11 tasks and the standard task timers', () => {
   const questions = speakingExam.build('toss',undefined,undefined,()=>0);
@@ -840,6 +840,74 @@ test('speaking pronunciation only encodes the first 30 seconds and rejects empty
   duration=.01;await assert.rejects(encode({}),/녹음이 너무 짧습니다/);
 });
 
+
+test('manual PDF reading regions preserve source offsets and omit only selected geometry',()=>{
+ const text='HEADER body one two FOOTER';
+ const words=[['HEADER',0,.05],['body',7,.30],['one',12,.30],['two',16,.45],['FOOTER',20,.92]].map(([value,start,top],i)=>({start,end:start+value.length,left:i===2?.32:.1,right:i===2?.48:.25,top,bottom:top+.03}));
+ const all=study.pdfReadingAreaPlan(text,words,{bounds:null,skips:[]});
+ assert.equal(all.text,text);
+ const plan=study.pdfReadingAreaPlan(text,words,{bounds:{x:0,y:.2,w:1,h:.6},skips:[{x:.3,y:.2,w:.2,h:.3}]});
+ assert.equal(plan.text,'body two');
+ assert.equal(plan.sourceAt(0),7);assert.equal(plan.sourceAt(5),16);
+ assert.equal(plan.spokenAt(16),5);
+ assert.equal(study.pdfReadingAreaPlan(text,words,{bounds:{x:.8,y:.8,w:.1,h:.1},skips:[]}).text,'');
+});
+
+test('new TOSS libraries vary non-photo tasks while keeping one consistent information source',()=>{
+ const zero=speakingExam.buildToss([],()=>0).questions,other=speakingExam.buildToss([],()=>.99).questions;
+ for(const i of [0,1,4,5,6,7,8,9,10])assert.notEqual(zero[i].prompt,other[i].prompt);
+ assert.notEqual(other[0].prompt,other[1].prompt);
+ for(const q of other.slice(7,10))assert.equal(speakingExam.taskContext(q),other[7].informationSet.rows.map(row=>row.join(' | ')).join('\n'));
+ assert.match(other[7].informationSet.title,/Community center/);
+});
+
+test('OPIc topic prompts and roleplay scenarios vary without changing test structure',()=>{
+ const answers=[[],[],[0],[0,1],[0,1],[0],[0]];
+ const a=speakingExam.opicPlan(answers,4,()=>0),b=speakingExam.opicPlan(answers,4,()=>.99);
+ const first=speakingExam.opicFirst(a),second=speakingExam.opicSecond(a);
+ assert.equal(first.length,7);assert.equal(second.length,8);
+ assert.notDeepEqual(Array.from(first.slice(1),q=>q.prompt),Array.from(speakingExam.opicFirst(b).slice(1),q=>q.prompt));
+ assert.notEqual(second[3].prompt,speakingExam.opicSecond(b)[3].prompt);
+ assert.equal(first[0].type,'Introduction');
+ assert.equal(speakingExam.opicSecond(b,-2).length,5);
+});
+
+
+test('recent speaking task groups rotate without breaking mock timing or linked information',()=>{
+ const history=[];let photos=[];
+ for(let run=0;run<3;run++){
+  const result=speakingExam.buildToss(photos,()=>0,history);photos=result.history;
+  assert.ok(speakingExam.validateMock('toss',result.questions));
+  const keys=[...new Set(result.questions.map(q=>q.bankKey).filter(key=>!key.startsWith('toss:picture:')))];
+  assert.ok(keys.every(key=>!history.includes(key)));history.push(...keys);
+ }
+ const answers=[[],[],[0],[0],[0],[],[]],first=speakingExam.opicPlan(answers,3,()=>0,[]);
+ const questions=[...speakingExam.opicFirst(first),...speakingExam.opicSecond(first)];
+ const recent=questions.map(q=>q.bankKey).filter(Boolean),next=speakingExam.opicPlan(answers,3,()=>0,recent);
+ const variants=[...speakingExam.opicFirst(next),...speakingExam.opicSecond(next)];
+ assert.ok(speakingExam.validateMock('opic',variants,3));
+ assert.ok(variants.slice(1).every(q=>!recent.includes(q.bankKey)));
+ for(let level=1;level<=6;level++)for(let adj=-1;adj<=1;adj++){
+  const plan=speakingExam.opicPlan(answers,level,()=>0.42);
+  assert.ok(speakingExam.validateMock('opic',[...speakingExam.opicFirst(plan),...speakingExam.opicSecond(plan,adj)],level+adj));
+ }
+ const malformed=speakingExam.buildToss([],()=>0).questions;malformed[0].answer=60;assert.equal(speakingExam.validateMock('toss',malformed),false);
+});
+test('weak task trends require repeated observed issues across sessions',()=>{
+ const sessions=[{items:[{type:'Description',categories:['grammar']},{type:'Description',categories:[]},{type:'Opinion',categories:['detail']}]},{items:[{type:'Description',categories:['detail']},{type:'Opinion',categories:[]}]}];
+ const trends=speakingExam.weakTaskTrends(sessions);
+ assert.equal(trends.length,1);assert.equal(trends[0].type,'Description');assert.equal(trends[0].issues,2);assert.equal(trends[0].assessed,3);
+});
+test('PDF save retries only transient failures and keeps the same caller payload',async()=>{
+ const source=readFileSync(new URL('../frontend/js/study-source.js',import.meta.url),'utf8');
+ const retry=vm.runInNewContext(source+';retryStudySave');
+ const token={mutation_id:'same'},requests=[];let n=0;
+ const response=await retry(async()=>{requests.push(token);if(++n<3)throw Error('network');return {ok:true}},()=>true,async()=>{});
+ assert.ok(response.ok);assert.equal(requests.length,3);assert.ok(requests.every(x=>x===token));
+ n=0;await assert.rejects(retry(async()=>{n++;throw Object.assign(Error('conflict'),{httpStatus:400})},()=>true,async()=>{}),/conflict/);assert.equal(n,1);
+ let current=true;n=0;assert.equal(await retry(async()=>{n++;throw Error('network')},()=>current,async()=>{current=false}),null);assert.equal(n,1);
+});
+
 const autosave=vm.runInNewContext(readFileSync(new URL('../frontend/js/studio-autosave.js',import.meta.url),'utf8')+';StudioAutosave',{setTimeout,clearTimeout});
 test('autosave serializes rapid edits and preserves a failed draft for retry',async()=>{
  let value='first', release, calls=[],fail=false;
@@ -925,7 +993,7 @@ test('Azure stop invalidates deferred consent, audio and ended callbacks; pause 
   document:{dispatchEvent(){}},Event,AbortController,URL,Audio,
   window:{},student:null,config:{},qaIdentity:()=> 'teacher',
   createPracticeSpeech:()=>({stop(){},get state(){return 'idle'}}),
-  speechSlices:engine.speechSlices,
+  speechSlices:engine.speechSlices,naturalSpeechSlices:engine.naturalSpeechSlices,
   azureReadingConsent:()=>new Promise(resolve=>consents.push(resolve)),
   requestTimedAzureAudio:text=>new Promise(resolve=>requests.push({text,resolve})),
   requestAnimationFrame:()=>1,cancelAnimationFrame(){},
@@ -979,12 +1047,14 @@ function playbackFixture(options={},fixture={}){
   pause(){this.paused=true}
   removeAttribute(){}
  }
+ const browserWindow=Object.assign(new EventTarget(),{speechSynthesis:{}});
  const create=vm.runInNewContext(code.slice(code.indexOf('const studyPlaybackRateMemory='),code.indexOf('function speechControlIcon('))+';createSelectableSpeech',{
   document:new EventTarget(),Event,AbortController,URL,Audio,
-  localStorage:{getItem:k=>fixture.storage?.get(k)??null,setItem:(k,v)=>fixture.storage?.set(k,v)},
-  student:null,config:{},qaIdentity:fixture.identity||(()=> 'teacher'),window:{speechSynthesis:{}},
+  localStorage:{getItem:k=>fixture.storage?.get(k)??null,setItem:(k,v)=>{if(fixture.storageBlocked?.())throw Error('Storage blocked');fixture.storage?.set(k,v)}},
+  sessionStorage:{getItem:k=>fixture.session?.get(k)??null,setItem:(k,v)=>fixture.session?.set(k,v),removeItem:k=>fixture.session?.delete(k)},
+  student:null,config:{},qaIdentity:fixture.identity||(()=> 'teacher'),window:browserWindow,
   createPracticeSpeech:opts=>({start(t){devices.push(t);opts.onState('playing');opts.onWord(0)},stop(){},pause(){opts.onState('paused')},resume(){opts.onState('playing')}}),
-  azureReadingConsent:async()=>true,speechSlices:engine.speechSlices,
+  azureReadingConsent:async()=>true,speechSlices:engine.speechSlices,naturalSpeechSlices:engine.naturalSpeechSlices,
   requestTimedAzureAudio:(text,voice,signal)=>new Promise((resolve,reject)=>requests.push({text,voice,signal,resolve,reject})),
   requestAnimationFrame:()=>1,cancelAnimationFrame(){},
  });
@@ -994,7 +1064,7 @@ function playbackFixture(options={},fixture={}){
  const flush=async()=>{for(let i=0;i<20;i++)await Promise.resolve()};
  const resolve=(request,words=[{offset:0,time:0},{offset:6,time:3}])=>request.resolve({blob:new Blob(['synthetic']),words});
  const change=(control,value)=>{control.value=value;control.dispatchEvent(new Event('change'))};
- return {player,voice,speed,status,requests,clips,states,positions,plays,devices,flush,resolve,change,create,input};
+ return {player,voice,speed,status,requests,clips,states,positions,plays,devices,flush,resolve,change,create,input,browserWindow};
 }
 
 test('shared Reader preserves the source word on voice and speed changes and explicitly resumes after a network error',async()=>{
@@ -1055,6 +1125,28 @@ test('Reader speed stays at 1.2 across mounted surfaces, reloads and account swi
  bob.change(bob.speed,'1.5');assert.equal(storage.get('blissful-reading-rate-v1:student:alice'),'1.2');assert.equal(storage.get('blissful-reading-rate-v1:student:bob'),'1.5');
  account='student:alice';assert.equal(playbackFixture({},fixture).speed.value,'1.2');
 });
+test('a failed persistent storage write cannot reset a custom Reader speed on play or reopen',async()=>{
+ const key='blissful-reading-rate-v1:teacher',storage=new Map([[key,'1']]),session=new Map();
+ let blocked=true;
+ const fixture={storage,session,storageBlocked:()=>blocked},f=playbackFixture({},fixture);
+ const otherSpeed=f.input('1'),other=f.create({onState(){},onWord(){}},f.input('azure:ava'),otherSpeed,f.input('80'),{textContent:''});
+ f.change(f.speed,'1.35');assert.equal(storage.get(key),'1');assert.equal(session.get(key),'1.35');
+ assert.equal(otherSpeed.value,'1.35');await f.player.start('First page.');f.resolve(f.requests[0]);await f.flush();
+ assert.equal(f.clips[0].playbackRate,1.35);f.player.stop();
+ const reopened=playbackFixture({},fixture);assert.equal(reopened.speed.value,'1.35');
+ // Once storage is writable again, an explicit change clears the fallback.
+ blocked=false;reopened.change(reopened.speed,'1.2');assert.equal(storage.get(key),'1.2');assert.equal(session.has(key),false);
+ assert.equal(playbackFixture({},fixture).speed.value,'1.2');other.dispose();
+});
+test('valid cross-tab speed changes synchronize without resetting on storage deletion',()=>{
+ const key='blissful-reading-rate-v1:teacher',storage=new Map([[key,'1.2']]),f=playbackFixture({}, {storage});
+ const changeStorage=(newValue)=>f.browserWindow.dispatchEvent(Object.assign(new Event('storage'),{key,newValue}));
+ storage.delete(key);changeStorage(null);
+ assert.equal(f.speed.value,'1.2');
+ storage.set(key,'1.45');changeStorage('1.45');assert.equal(f.speed.value,'1.45');
+ const later=f.input('1'),player=f.create({onState(){},onWord(){}},f.input('azure:ava'),later,f.input('80'),{textContent:''});
+ assert.equal(later.value,'1.45');player.dispose();
+});
 test('an Azure network failure during initial loading preserves the selected voice and never automatically retries',async()=>{
  const f=playbackFixture(),{player,requests,voice,flush,resolve}=f;
  await player.start('Alpha Beta.');requests[0].reject(Error('Offline'));await flush();
@@ -1072,6 +1164,60 @@ test('TTS transport forwards an explicit cancellation signal while retaining a t
  const controller=new AbortController();await request('Hello','ava',{wordTiming:true,signal:controller.signal});
  assert.equal(body.word_timing,true);assert.equal(signal.aborted,false);
  controller.abort();assert.equal(signal.aborted,true);
+});
+
+
+test('natural speech uses sentence boundaries, avoids orphan tails and retains exact offsets',()=>{
+ const sentence='The preference shareholders receive a dividend. ';
+ const text='Mr. Smith reads about shares. '+sentence.repeat(30)+'Final word.';
+ const chunks=Array.from(engine.naturalSpeechSlices(text));
+ assert.ok(chunks.length>1);
+ for(const part of chunks){assert.ok(part.text.length<=1200);assert.equal(text.slice(part.start,part.start+part.text.length),part.text);assert.match(part.text,/[.!?]$/)}
+ assert.ok(chunks.every(p=>p.text.split(/\s+/).length>2));
+ const long='x '.repeat(603)+'end';
+ const forced=Array.from(engine.naturalSpeechSlices(long));
+ assert.ok(forced.every(p=>p.text.length<=1200&&p.text.split(/\s+/).length>2));
+ assert.equal(forced.map(p=>p.text).join(' '),long.trim());
+ const quick=engine.naturalSpeechSlices('A complete sentence. '+sentence.repeat(20),320);
+ assert.match(quick[0].text,/\.$/);
+ const unpunctuated=engine.naturalSpeechSlices('Word '.repeat(150),320);
+ assert.ok(unpunctuated.length>1);assert.ok(unpunctuated[0].text.length<=320);
+ assert.equal(Array.from(unpunctuated,p=>p.text).join(' '),'Word '.repeat(150).trim());
+});
+test('PDF visual wraps and split hyphens normalize while preserving paragraphs, labels and UTF-16 positions',()=>{
+ const source='😀 The share-\nholders own\nshares.\n\nA new paragraph.\n(a) Another item.';
+ const identity={text:source,sourceAt:n=>n,spokenAt:n=>n,reordered:false};
+ const plan=study.normalizePdfSpeechPlan(identity);
+ assert.equal(plan.text,'😀 The share-holders own shares.\n\nA new paragraph.\n(a) Another item.');
+ for(const word of ['holders','own','shares.','new','Another']){
+  const raw=source.indexOf(word),spoken=plan.text.indexOf(word);
+  assert.equal(plan.sourceAt(spoken),raw);assert.equal(plan.spokenAt(raw),spoken);
+ }
+ const lines='One line\nAnother paragraph';
+ const geometry=[{start:4,end:8,top:.1,bottom:.12},{start:9,end:16,top:.18,bottom:.20}];
+ const para=study.normalizePdfSpeechPlan({text:lines,sourceAt:n=>n,spokenAt:n=>n,reordered:false},geometry);
+ assert.equal(para.text,'One line\n\nAnother paragraph');
+});
+test('PDF page bridge joins only a bounded clear sentence continuation',()=>{
+ const next='separately in the Balance Sheet. The next sentence remains.';
+ const b=study.pdfPageSentenceBridge('The different kinds of shares are shown',next);
+ assert.equal(b.prefix,'separately in the Balance Sheet.');
+ assert.equal(next.slice(b.end),'The next sentence remains.');
+ assert.equal(study.pdfPageSentenceBridge('A finished sentence.',next),null);
+ assert.equal(study.pdfPageSentenceBridge('A fragment','A heading. Another sentence.'),null);
+ assert.equal(study.pdfPageSentenceBridge('A fragment','(a) first item. Next item.'),null);
+});
+test('prefetched next-page audio is transferred once, without a duplicate request at page end',async()=>{
+ let f,advanced=false;const page='Next page with a complete sentence.';
+ f=playbackFixture({prefetchAzure:true,nextPageText:()=>advanced?null:page,onComplete:lease=>{advanced=true;return f.player.start(page,lease)}});
+ await f.player.start('First page.');f.resolve(f.requests[0]);await f.flush();
+ assert.equal(f.requests.length,2);assert.equal(f.requests[1].text,page);
+ f.change(f.speed,'1.35');assert.equal(f.clips[0].playbackRate,1.35);
+ f.resolve(f.requests[1]);await f.flush();
+ f.clips[0].onended();await f.flush();
+ assert.equal(f.requests.length,2);assert.equal(f.plays.length,2);
+ assert.equal(f.player.state,'playing');assert.equal(f.clips[1].playbackRate,1.35);f.player.stop();
+ assert.equal(f.speed.value,'1.35');
 });
 
 test('saved inline reading offset starts shared playback at the original source coordinates',async()=>{

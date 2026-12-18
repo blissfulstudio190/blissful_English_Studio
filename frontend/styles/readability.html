@@ -648,6 +648,7 @@
 #teacherReaderPage #readerSavedPosition{font-size:12px;overflow-wrap:anywhere}
 #teacherReaderPage #readerAnnotations:not([hidden]){flex:none;max-height:180px;overflow:auto;padding:6px 10px;margin:0;border-bottom:1px solid var(--studio-reading-border,#ddd)}
 #teacherReaderPage :is(.reader-annotation-mark,.reader-original-mark,.reader-pdf-mark-band){--reader-mark-color:#f8e36d99}
+#teacherReaderPage [data-color=yellow]{--reader-mark-color:#f8e36d99}
 #teacherReaderPage [data-color=green]{--reader-mark-color:#a7d99aaa}
 #teacherReaderPage [data-color=pink]{--reader-mark-color:#f4a6c3aa}
 #teacherReaderPage [data-color=blue]{--reader-mark-color:#9fceeeaa}
@@ -737,7 +738,6 @@
  #teacherReaderPage .reader-progress input,#teacherReaderPage .reader-toolbar input[type=range]{accent-color:var(--studio-ui-play)}
  #teacherReaderPage .reader-page-list button{color:var(--studio-ui-secondary)}
  #teacherReaderPage .reader-page-list button[aria-current=true]{color:var(--studio-lavender-ink);border-color:var(--studio-ui-accent);border-inline-start:4px solid var(--studio-ui-accent)}
- #teacherReaderPage .reader-view-actions #readerSelectionHighlight:not(:disabled){background:#fff3be;border-color:#9c7a29;color:#594719}
  #teacherReaderPage .reader-view-actions #readerShadowToggle[aria-expanded=true]{background:var(--studio-sage-surface);border-color:var(--studio-ui-play);color:var(--studio-ui-play)}
  #teacherReaderPage .reader-pdf-selection-band{display:block;z-index:0}
  @media(max-width:760px){
@@ -985,7 +985,25 @@ button.insight-search-row{display:grid;text-align:left;justify-content:start;wid
 :is(#teacherReaderPage .reader-pdf-overlay,.pdf-study-page) button.pdf-annotation-type{background:transparent;border:0;border-radius:0;color:#214061;white-space:pre-wrap;overflow-wrap:anywhere;font-size:clamp(5px,1.9cqw,30px)}
 :is(#teacherReaderPage .reader-pdf-overlay,.pdf-study-page) button.pdf-annotation-sticky{display:grid;place-items:center;background:#fff3b4;border:1px solid #9c7a29;color:#654c08;border-radius:3px;font-size:clamp(8px,2.6cqw,24px)}
 :is(#teacherReaderPage .reader-pdf-overlay,.pdf-study-page) button.pdf-annotation-marker:focus-visible{outline:2px solid #655087;outline-offset:2px}
-dialog.pdf-inline-note-editor[open]{position:fixed;inset:auto;margin:0;width:min(300px,calc(100vw - 16px));max-height:calc(100dvh - 16px);z-index:2000;padding:10px;background:white;border:1px solid var(--studio-ui-control-border);border-radius:8px;box-shadow:0 6px 20px #0003;box-sizing:border-box}
+.reader-area-tools{margin:0}
+.reader-area-tools summary{cursor:pointer;padding:5px 8px;border:1px solid var(--studio-ui-control-border);border-radius:7px;font-size:13px}
+.reader-area-tools[open] .study-tool-group{display:flex;flex-wrap:wrap;gap:5px;padding:5px 0}
+.reader-area-rect{position:absolute;pointer-events:none;z-index:10;box-sizing:border-box}
+.reader-area-bounds{border:2px solid #507c62}
+.reader-area-outside{background:#6b728052}
+.reader-area-skip{background:#7775;border:1px dashed #444}
+.reader-area-draft{border:2px dashed #655087;background:#d9c4f44d}
+.reader-area-drawing .reader-pdf-overlay,.reader-area-drawing .reader-pdf-word{touch-action:none;cursor:crosshair;user-select:none}
+.reader-library-thumbnail{grid-row:span 3;display:grid;place-items:center;width:52px;height:68px;background:#fff;overflow:hidden;border:1px solid #d6d6df;border-radius:4px}
+.reader-library-thumbnail img{display:block;width:100%;height:100%;object-fit:contain}
+.reader-library-excerpt{align-self:start;font-size:4px;line-height:1.25;white-space:pre-wrap;overflow:hidden;padding:4px;color:#333;overflow-wrap:anywhere}
+.pdf-typewriter-editor{position:absolute;z-index:12;pointer-events:auto;box-sizing:border-box;min-width:0;max-width:100%;color:#214061}
+.pdf-typewriter-editor textarea{display:block;box-sizing:border-box;min-height:1.3em;max-height:40cqw;resize:none;width:100%;padding:0;margin:0;background:#ffffffd9;border:0;border-bottom:1px dashed #655087;color:inherit;line-height:1.3;font-size:clamp(12px,1.9cqw,30px);user-select:text;cursor:text;overflow:auto}
+.pdf-typewriter-actions{display:flex;gap:3px;flex-wrap:wrap;background:#fff;position:relative;width:max-content;max-width:min(260px,70cqw)}
+.pdf-typewriter-actions :is(button,select){font-size:11px;min-height:27px;padding:2px 4px;margin:0;width:auto;max-width:100%}
+.pdf-typewriter-status:not(:empty){display:block;background:white;color:#a33131;font-size:12px}
+#teacherReaderPage.reader-highlighting :is(.reader-paper,.reader-original-word,.reader-pdf-overlay){cursor:crosshair;touch-action:none}
+
 .pdf-annotation-editor :is(h2,h3){font-size:16px;margin:0}
 .pdf-annotation-editor textarea{width:100%;min-height:72px;margin:0;box-sizing:border-box}
 .pdf-annotation-editor .message:empty,.pdf-annotation-editor .tiny:empty{display:none}
@@ -1150,6 +1168,9 @@ dialog.pdf-inline-note-editor[open]{position:fixed;inset:auto;margin:0;width:min
  [data-study-icon="tools"],[data-action-icon="tools"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M4%206h16M4%2012h16M4%2018h16M8%204v4M16%2010v4M10%2016v4%22%2F%3E%3C%2Fsvg%3E")}
  [data-study-icon="settings"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M12%208a4%204%200%201%200%200%208%204%204%200%200%200%200-8zM12%202v3m0%2014v3M2%2012h3m14%200h3M5%205l2%202m10%2010%202%202M5%2019l2-2M17%207l2-2%22%2F%3E%3C%2Fsvg%3E")}
  [data-study-icon="float"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%204h18v16H3zM9%2010h9v7H9z%22%2F%3E%3C%2Fsvg%3E")}
+ [data-study-icon="redo"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M15%205l6%206-6%206M21%2011H9a5%205%200%200%200-5%205v3%22%2F%3E%3C%2Fsvg%3E")}
+ [data-study-icon="history-position"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%2012a9%209%200%201%201%203%206.7M3%204v8h8m1-5v5l4%202%22%2F%3E%3C%2Fsvg%3E")}
+ [data-study-icon="area-preview"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%203h18v18H3zM7%207h10v10H7zm-4%200%204-4m10%2018%204-4%22%2F%3E%3C%2Fsvg%3E")}
  [data-study-icon="undo"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M9%205%203%2011l6%206M3%2011h12a5%205%200%200%201%205%205v3%22%2F%3E%3C%2Fsvg%3E")}
  [data-study-icon="target"],[data-action-icon="target"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M12%202v4m0%2012v4M2%2012h4m12%200h4M12%205a7%207%200%201%200%200%2014%207%207%200%200%200%200-14zM12%2010v4m-2-2h4%22%2F%3E%3C%2Fsvg%3E")}
  [data-study-icon="menu"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M4%206h16M4%2012h16M4%2018h16%22%2F%3E%3C%2Fsvg%3E")}
@@ -1158,6 +1179,10 @@ dialog.pdf-inline-note-editor[open]{position:fixed;inset:auto;margin:0;width:min
  [data-study-icon="pages"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%204h18v16H3zM9%204v16%22%2F%3E%3C%2Fsvg%3E")}
  [data-study-icon="bookmark"],[data-action-icon="bookmark"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M6%203h12v18l-6-4-6%204z%22%2F%3E%3C%2Fsvg%3E")}
  [data-study-icon="search"],[data-action-icon="search"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M10%203a7%207%200%201%200%200%2014%207%207%200%200%200%200-14zM15%2015l6%206%22%2F%3E%3C%2Fsvg%3E")}
+ [data-study-icon="document"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M6%203h9l3%203v15H6zM14%203v5h4M9%2012h6M9%2016h6%22%2F%3E%3C%2Fsvg%3E")}
+ [data-study-icon="annotations"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M5%205h14v14H5zM8%209h8M8%2013h8M8%2016h5%22%2F%3E%3C%2Fsvg%3E")}
+ [data-study-icon="shadowing"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M4%2013v-2a8%208%200%200%201%2016%200v2M4%2012h3v7H4a2%202%200%200%201-2-2v-3a2%202%200%200%201%202-2ZM20%2012h-3v7h3a2%202%200%200%200%202-2v-3a2%202%200%200%200-2-2ZM9%2011l2%202%204-4%22%2F%3E%3C%2Fsvg%3E")}
+ [data-study-icon="selection-mic"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Crect%20x%3D%229%22%20y%3D%225%22%20width%3D%226%22%20height%3D%229%22%20rx%3D%223%22%2F%3E%3Cpath%20d%3D%22M6.5%2011.5V13a5.5%205.5%200%200%200%2011%200v-1.5M12%2018.5V21M9%2021h6M3%208V3h5M16%203h5v5M21%2016v5h-3M6%2021H3v-5%22%2F%3E%3C%2Fsvg%3E")}
  [data-study-icon="highlight"],[data-action-icon="highlight"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22m4%2016%2011-11%204%204L8%2020H4zM3%2022h12%22%2F%3E%3C%2Fsvg%3E")}
  [data-study-icon="mic"],[data-action-icon="mic"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M9%204a3%203%200%200%201%206%200v8a3%203%200%200%201-6%200zM5%2010v2a7%207%200%200%200%2014%200v-2M12%2019v3m-4%200h8%22%2F%3E%3C%2Fsvg%3E")}
  [data-study-icon="vocab"],[data-action-icon="vocab"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%204h8a3%203%200%200%201%203%203v13a3%203%200%200%200-3-3H3zM17%204h4v13h-4M18%208v6m-3-3h6%22%2F%3E%3C%2Fsvg%3E")}
@@ -1521,6 +1546,22 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
 }
 </style>
 
+<style id="reader-adaptive-toolbar-style">
+@media screen{
+ #teacherReaderPage .reader-paper-tools.reader-adaptive-tools{position:relative;display:flex;align-items:center;flex-wrap:nowrap;gap:4px;z-index:5}
+ #teacherReaderPage .reader-adaptive-tools #readerSourceLabel{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden;white-space:nowrap}
+ #teacherReaderPage .reader-quick-tools:not([hidden]){flex:1 1 0;min-width:0;display:flex;flex-wrap:nowrap;gap:4px;overflow:hidden;align-items:center;padding:2px 0}
+ #teacherReaderPage .reader-quick-tools button[data-study-icon]:not([hidden]){box-sizing:border-box;width:44px!important;min-width:44px!important;height:44px!important;min-height:44px!important;flex:0 0 44px;padding:3px!important}
+ #teacherReaderPage .reader-quick-tools .reader-highlight-tools{flex:0 0 198px;max-width:198px;flex-wrap:nowrap}
+ #teacherReaderPage .reader-quick-tools #readerHighlightColor{box-sizing:border-box;flex-wrap:nowrap;max-width:198px;padding:2px 3px;gap:3px}
+ #teacherReaderPage .reader-adaptive-tools .reader-mobile-tools[open]>.reader-mobile-tool-fields{position:absolute;left:var(--study-panel-left,0px);right:auto;top:var(--study-panel-top,calc(100% + 3px));z-index:10;width:min(100%,550px);max-height:min(45dvh,340px);overflow:auto;display:flex;flex-wrap:wrap;gap:4px;align-items:center;padding:6px;background:var(--studio-toolbar-bg,#fff);border:1px solid var(--studio-reading-border,#ddd);border-radius:8px}
+ #teacherReaderPage .reader-adaptive-tools .reader-mobile-tools{flex:0 0 auto}
+ #teacherReaderPage .reader-adaptive-tools .reader-mobile-tool-fields #readerSelectionActions:not([hidden]){display:flex;flex-wrap:wrap}
+ .reader-edit-history{display:flex;gap:4px}
+ .reader-edit-history:empty{display:none}
+ .pdf-study-page.pdf-mark-mode .pdf-word{touch-action:none;cursor:crosshair;user-select:none}
+}
+</style>
 <style id="speaking-simulation-style">
 @media screen{
  .speaking-simulation{max-width:850px;margin:0 auto;padding:16px;min-width:0}
@@ -1607,6 +1648,7 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  .speaking-question-actions{gap:6px}
  .speaking-choice button,.speaking-mode button{padding:9px}
 }
+
 </style>
 
 

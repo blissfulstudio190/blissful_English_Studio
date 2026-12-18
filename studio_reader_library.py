@@ -17,19 +17,13 @@ def reader_library_init(c):
         accessed REAL NOT NULL,expires REAL,position_page INTEGER NOT NULL DEFAULT 0,
         position_offset INTEGER NOT NULL DEFAULT 0,favorite INTEGER NOT NULL DEFAULT 0,
         UNIQUE(owner,digest))""")
-    if 'annotations' not in {r[1] for r in c.execute('PRAGMA table_info(reader_library)')}:
-        c.execute("ALTER TABLE reader_library ADD COLUMN annotations TEXT NOT NULL DEFAULT '[]'")
-    if 'bookmarks' not in {r[1] for r in c.execute('PRAGMA table_info(reader_library)')}:
-        c.execute("ALTER TABLE reader_library ADD COLUMN bookmarks TEXT NOT NULL DEFAULT '[]'")
-    columns={r[1] for r in c.execute('PRAGMA table_info(reader_library)')}
-    if 'folder' not in columns:
-        c.execute("ALTER TABLE reader_library ADD COLUMN folder TEXT NOT NULL DEFAULT ''")
-    if 'tags' not in columns:
-        c.execute("ALTER TABLE reader_library ADD COLUMN tags TEXT NOT NULL DEFAULT '[]'")
-    if 'page_notes' not in columns:
-        c.execute("ALTER TABLE reader_library ADD COLUMN page_notes TEXT NOT NULL DEFAULT '[]'")
-    if 'edit_rich' not in columns:
-        c.execute("ALTER TABLE reader_library ADD COLUMN edit_rich TEXT NOT NULL DEFAULT ''")
+    columns = {r[1] for r in c.execute('PRAGMA table_info(reader_library)')}
+    defaults = dict(annotations='[]', bookmarks='[]', folder='', tags='[]',
+                    page_notes='[]', reading_areas='{}', edit_receipts='[]', edit_rich='')
+    # Fixed, internal column names and defaults; no user-supplied SQL.
+    for column, default in defaults.items():
+        if column not in columns:
+            c.execute(f"ALTER TABLE reader_library ADD COLUMN {column} TEXT NOT NULL DEFAULT '{default}'")
     c.execute("CREATE INDEX IF NOT EXISTS reader_library_expiry ON reader_library(expires)")
     c.execute("CREATE INDEX IF NOT EXISTS reader_library_owner_expiry ON reader_library(owner,expires)")
     c.execute("CREATE INDEX IF NOT EXISTS reader_library_owner_order ON reader_library(owner,favorite DESC,accessed DESC)")

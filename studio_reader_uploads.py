@@ -67,7 +67,7 @@ def private_reader_upload_response(**data):
 def cached_reader_upload(library_owner, digest, raw_size, scan_page):
     with context.db() as c:
         reader_library_prune(c,time.time())
-        saved=c.execute('SELECT id,name,pages,position_page,position_offset,annotations,bookmarks,expires,page_notes,edit_rich FROM reader_library WHERE owner=? AND digest=?',(library_owner,digest)).fetchone()
+        saved=c.execute('SELECT id,name,pages,position_page,position_offset,annotations,bookmarks,expires,page_notes,edit_rich,reading_areas FROM reader_library WHERE owner=? AND digest=?',(library_owner,digest)).fetchone()
         if saved:
             cached=json.loads(saved['pages'])
             selected=cached if scan_page is None else [p for p in cached if p['page']==scan_page and p['text'].strip()]
@@ -76,7 +76,7 @@ def cached_reader_upload(library_owner, digest, raw_size, scan_page):
                     pages=selected,id=saved['id'],name=saved['name'],position_page=saved['position_page'],
                     position_offset=saved['position_offset'],annotations=json.loads(saved['annotations']),
                     bookmarks=json.loads(saved['bookmarks']),expires=saved['expires'],
-                    page_notes=json.loads(saved['page_notes']),edit_rich=saved['edit_rich'])
+                    page_notes=json.loads(saved['page_notes']),edit_rich=saved['edit_rich'],reading_areas=json.loads(saved['reading_areas']))
         elif scan_page is None and not reader_library_has_capacity(c,library_owner,raw_size):
             return error('Saved documents limit reached. Delete an old document first.',409)
     return None

@@ -5,7 +5,7 @@ from pypdf import PdfReader, PdfWriter
 from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 from studio_pdf_export import build_annotated_pdf
 from studio_pdf_geometry import visual_page, visual_rect
-from studio_pdf_layout import pdf_page_layout
+from studio_pdf_layout import pdf_page_layout, pdf_first_page_thumbnail
 from studio_pdf_notes import page_note_payload
 
 
@@ -86,6 +86,27 @@ class PdfAnnotationExport(unittest.TestCase):
             self.assertEqual(page['source'], 'scan')
             self.assertFalse(page['words'])
             ocr.assert_not_called()
+
+    def test_first_page_thumbnail_is_small_and_does_not_render_word_layout(self):
+        import base64
+        from PIL import Image
+        with patch('studio_pdf_layout.embedded_words') as embedded:
+            data=pdf_first_page_thumbnail(sample_pdf())
+            with Image.open(io.BytesIO(base64.b64decode(data))) as image:
+                self.assertEqual(image.format,'JPEG')
+                self.assertLessEqual(max(image.size),220)
+                self.assertGreater(min(image.size),100)
+            embedded.assert_not_called()
+
+    def test_typewriter_format_is_exported_in_a_native_appearance(self):
+        raw=sample_pdf()
+        note=dict(page=1,kind='type',x=.2,y=.5,width=.5,height=.1,text='Styled',font_family='serif',font_size=24,font_color='red')
+        output,_=build_annotated_pdf(raw,[note])
+        annotation=PdfReader(io.BytesIO(output)).pages[0]['/Annots'][0].get_object()
+        appearance=annotation['/AP']['/N'].get_object()
+        self.assertEqual(appearance['/Resources']['/Font']['/F1']['/BaseFont'],'/Times-Roman')
+        self.assertIn(b'12.000 Tf',appearance.get_data())
+        self.assertIn(b'0.5725 0.1843 0.2235 rg',appearance.get_data())
 
     def test_extent_validation(self):
         base = dict(x=.2,y=.3,width=.1,height=.1,kind='type',text='Note')

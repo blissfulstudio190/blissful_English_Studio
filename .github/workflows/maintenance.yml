@@ -23,6 +23,14 @@ jobs:
         run: |
           set -euo pipefail
           if [[ -n "$PR_BASE_SHA" && -n "$PR_HEAD_SHA" ]]; then
+            # A merge parent or a longer PR can place the comparison revisions
+            # outside the shallow checkout. Fetch only the required history.
+            if ! git cat-file -e "$PR_BASE_SHA^{commit}" 2>/dev/null; then
+              git fetch --no-tags --depth=1 origin "$PR_BASE_SHA"
+            fi
+            if ! git rev-parse --verify "$PR_HEAD_SHA^" >/dev/null 2>&1; then
+              git fetch --no-tags --depth=2 origin "$PR_HEAD_SHA"
+            fi
             python scripts/measure-quality.py --compare-ref "$PR_BASE_SHA" | tee -a "$GITHUB_STEP_SUMMARY"
             echo "Comparison with previous PR head:" | tee -a "$GITHUB_STEP_SUMMARY"
             python scripts/measure-quality.py --compare-ref "$PR_HEAD_SHA^" | tee -a "$GITHUB_STEP_SUMMARY"
