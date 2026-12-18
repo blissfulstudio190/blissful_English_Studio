@@ -43,9 +43,16 @@
    const rec=panel(host);rec.entries.set(el,msg);render(rec);
   }
  }
- function isError(el,msg){return !!msg&&!benign.test(msg)&&(el.getAttribute('role')==='alert'||el.classList.contains('comment-error')||el.id==='error'||fail.test(msg))}
+ function isError(el,msg){
+  if(!msg)return false;
+  // Structured status messages own their severity; unrelated legacy messages keep their fallback.
+  const state=el.dataset.noticeState;
+  if(state==='error')return true;
+  if(state==='info'||state==='success')return false;
+  return !benign.test(msg)&&(el.getAttribute('role')==='alert'||el.classList.contains('comment-error')||el.id==='error'||fail.test(msg));
+ }
  function schedule(){if(scheduled)return;scheduled=true;requestAnimationFrame(check)}
  const observer=new MutationObserver(records=>{if(records.some(r=>!(r.target.nodeType===1?r.target:r.target.parentElement)?.closest('.studio-visible-error')))schedule()});
- observer.observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['hidden','class','open','aria-hidden','role']});
+ observer.observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['hidden','class','open','aria-hidden','role','data-notice-state']});
  window.addEventListener('pageshow',schedule);schedule();
 })();

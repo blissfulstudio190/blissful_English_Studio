@@ -11,6 +11,59 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ResponsiveStudyLayout(unittest.TestCase):
+    def test_profile_status_and_mobile_controls(self):
+        source = (ROOT / 'static/index.html').read_text()
+        styles = ''.join((ROOT / path).read_text() for path in re.findall(
+            r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', source))
+        profile = (ROOT / 'frontend/pages/teacher-profile.html').read_text()
+        profile = profile.replace('class="hidden" id="teacherProfile"', 'id="teacherProfile"', 1)
+        nav = re.search(r'<nav aria-label="Main navigation".*?</nav>', source, re.S).group(0)
+        footer = re.search(r'<footer.*?</footer>', source, re.S).group(0)
+        notices = (ROOT / 'frontend/js/shared-notifications.js').read_text()
+        calendar = (ROOT / 'frontend/js/workspace-ui.js').read_text().split('// Shared text + icon', 1)[0]
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            try:
+                page = browser.new_page(viewport={'width':390, 'height':844})
+                page.set_content(styles + '<body class="teacher-workspace" data-studio-session-role="teacher">'
+                                 + '<header>' + nav + '</header><main class="wrap">' + profile
+                                 + '</main>' + footer + '</body>')
+                page.evaluate("""() => {
+                    for (const id of ['adminCalendarNav','extraNav','accountingNav','teacherMessagesNav',
+                                      'teacherReaderNav','teacherProfileNav','teacherLogout']) {
+                        const e=document.getElementById(id);
+                        e.hidden=false;e.classList.remove('hidden');
+                    }
+                    document.getElementById('teacherCalendarSyncCard').open=true;
+                }""")
+                page.add_script_tag(content="""var admin=true,student=null,currentStudioView='teacherProfile';
+                    var response={enabled:true,configured:true,pending:0,failed:0,last_synced:0,error:'',reason:''};
+                    var api=async()=>response;
+                    """ + notices + calendar)
+                page.locator('#teacherCalendarCheck').click()
+                status = page.locator('#teacherCalendarSyncStatus')
+                expect(status).to_have_attribute('data-notice-state','info')
+                expect(status).to_contain_text('오류 0건')
+                expect(page.locator('.studio-visible-error')).to_be_hidden()
+                page.evaluate("response={...response,pending:1,failed:1,error:'Google authorization failed HTTP 401'}")
+                page.locator('#teacherCalendarCheck').click()
+                expect(status).to_have_attribute('data-notice-state','error')
+                expect(page.locator('.studio-visible-error')).to_contain_text('오류 1건')
+                page.evaluate("response={...response,pending:0,failed:0,error:''}")
+                page.locator('#teacherCalendarCheck').click()
+                expect(status).to_have_attribute('data-notice-state','info')
+                expect(page.locator('.studio-visible-error')).to_be_hidden()
+                for width,height in ((320,740),(390,844),(844,360),(1280,800)):
+                    page.set_viewport_size({'width':width,'height':height})
+                    self.assertEqual(page.locator('#contactCenterOpen').evaluate(
+                        'el=>getComputedStyle(el).position'),'static')
+                    self.assertTrue(page.locator('nav.header-nav').evaluate(
+                        'el=>el.scrollWidth<=el.clientWidth+2'))
+                    expect(page.locator('#teacherProfileNav')).to_be_visible()
+                    expect(page.locator('#teacherLogout')).to_be_visible()
+            finally:
+                browser.close()
+
     def test_reader_public_labels_are_consistent(self):
         pages = ROOT / 'frontend/pages'
         with sync_playwright() as p:

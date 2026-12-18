@@ -48,6 +48,11 @@ footer .footer-bottom-row>button#contactCenterOpen:hover{background:#d8c6ed!impo
 @media(min-width:781px){footer .footer-bottom-row>button#contactCenterOpen:not([hidden]):not(.hidden){bottom:8px}}
 body:has(footer #contactCenterOpen:not([hidden])) footer{padding-bottom:64px}
 body.mobile-menu-active:has(footer #contactCenterOpen:not([hidden])) footer{padding-bottom:64px}
+/* Profile settings contain interactive controls down to the bottom; support stays in normal flow here. */
+body:has(:is(#teacherProfile,#profile):not(.hidden):not([hidden])) footer .footer-bottom-row{height:auto}
+body:has(:is(#teacherProfile,#profile):not(.hidden):not([hidden])) footer .footer-bottom-row>button#contactCenterOpen:not([hidden]):not(.hidden){position:static!important;margin:6px 0!important}
+body:has(:is(#teacherProfile,#profile):not(.hidden):not([hidden])) footer{padding-bottom:24px}
+body.mobile-menu-active:has(:is(#teacherProfile,#profile):not(.hidden):not([hidden])) footer{padding-bottom:64px}
 footer :is(#contactCenterOpen,#installApp,.business-name-admin):focus-visible{outline:2px solid #795ca7;outline-offset:2px}
 @media(max-width:760px){
  footer .footer-business-row{grid-template-columns:minmax(0,1fr);gap:2px;align-items:start}

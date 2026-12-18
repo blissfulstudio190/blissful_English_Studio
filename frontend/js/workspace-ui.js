@@ -1,4 +1,29 @@
-(()=>{const status=document.getElementById('teacherCalendarSyncStatus');if(!status)return;const b=document.getElementById('teacherCalendarRetry'),card=document.getElementById('teacherCalendarSyncCard');let busy=false;async function check(sync=false){if(!admin||student||busy)return;busy=true;b.disabled=true;try{if(sync){status.textContent='일정 동기화 중…';await api('admin/calendar/sync',{});}const r=await api('admin/calendar/status');if(!admin||student)return;const when=r.last_synced?new Date(r.last_synced*1000).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})+' KST':'아직 없음';const errors=r.error?.startsWith('Google authorization failed')?'Google 인증 갱신 필요'+(r.error.match(/HTTP [0-9]+/)?.[0]?' · '+r.error.match(/HTTP [0-9]+/)[0]:''):r.error||'';status.textContent=(r.enabled?'자동 연동 사용 중':r.configured?'연동 비활성화':'Google 인증 미설정')+' · 미반영 '+r.pending+'건 · 오류 '+r.failed+'건 · 마지막 반영 '+when+(errors?' · '+errors:'')+(r.reason?' · '+r.reason:'');}catch(e){status.textContent=e.message}finally{busy=false;b.disabled=false}}document.getElementById('teacherCalendarCheck').onclick=()=>check();b.onclick=()=>check(true);card?.addEventListener('toggle',()=>{if(card.open)check()});document.getElementById('teacherProfileNav')?.addEventListener('click',()=>check());setInterval(()=>{if(card?.open&&currentStudioView==='teacherProfile')check()},60000);})();
+(()=>{
+ const status=document.getElementById('teacherCalendarSyncStatus');
+ if(!status)return;
+ const retry=document.getElementById('teacherCalendarRetry'),card=document.getElementById('teacherCalendarSyncCard');
+ let busy=false;
+ const setStatus=(message,state='info')=>{status.dataset.noticeState=state;status.textContent=message};
+ async function check(sync=false){
+  if(!admin||student||busy)return;
+  busy=true;retry.disabled=true;
+  try{
+   if(sync){setStatus('일정 동기화 중…');await api('admin/calendar/sync',{});}
+   const r=await api('admin/calendar/status');
+   if(!admin||student)return;
+   const when=r.last_synced?new Date(r.last_synced*1000).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})+' KST':'아직 없음';
+   const errors=r.error?.startsWith('Google authorization failed')?'Google 인증 갱신 필요'+(r.error.match(/HTTP [0-9]+/)?.[0]?' · '+r.error.match(/HTTP [0-9]+/)[0]:''):r.error||'';
+   const state=r.enabled?'자동 연동 사용 중':r.configured?'연동 비활성화':'Google 인증 미설정';
+   setStatus(state+' · 미반영 '+r.pending+'건 · 오류 '+r.failed+'건 · 마지막 반영 '+when+(errors?' · '+errors:'')+(r.reason?' · '+r.reason:''),Number(r.failed)>0||errors?'error':'info');
+  }catch(e){if(admin&&!student)setStatus(e.message||'연동 상태 확인 실패','error')}
+  finally{busy=false;retry.disabled=false}
+ }
+ document.getElementById('teacherCalendarCheck').onclick=()=>check();
+ retry.onclick=()=>check(true);
+ card?.addEventListener('toggle',()=>{if(card.open)check()});
+ document.getElementById('teacherProfileNav')?.addEventListener('click',()=>check());
+ setInterval(()=>{if(card?.open&&currentStudioView==='teacherProfile')check()},60000);
+})();
 // Shared text + icon action vocabulary. Preserve the visible text, accessible
 // name, existing SVG controls, and application-specific event handlers.
 (()=>{
