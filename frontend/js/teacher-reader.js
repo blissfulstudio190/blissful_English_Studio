@@ -70,8 +70,10 @@
  function bookmarkLocation(){const p=page();return p?{page:p.page,offset:p.sourceOffset+Math.floor(position)}:null}
  function currentBookmark(){const location=bookmarkLocation();return location&&bookmarks.find(b=>b.page===location.page&&b.offset===location.offset)}
  function paintBookmarkButton(){
-  bookmarkButton.hidden=!documentId;bookmarkButton.disabled=!documentId||!page()||bookmarkBusy||busy;
-  const pressed=!!currentBookmark(),label=pressed?'책갈피 해제':'책갈피 추가';
+  const hidden=!documentId,disabled=hidden||!page()||bookmarkBusy||busy;
+  if(bookmarkButton.hidden!==hidden)bookmarkButton.hidden=hidden;
+  if(bookmarkButton.disabled!==disabled)bookmarkButton.disabled=disabled;
+  const pressed=!hidden&&!!currentBookmark(),label=pressed?'책갈피 해제':'책갈피 추가';
   if(bookmarkButton.getAttribute('aria-pressed')!==String(pressed))bookmarkButton.setAttribute('aria-pressed',String(pressed));
   if(bookmarkButton.title!==label)studyIcon(bookmarkButton,'bookmark',label);
  }
