@@ -456,7 +456,7 @@ class BrowserDiary(unittest.TestCase):
                         function button(t,c,fn){const e=make('button',c,t);e.type='button';e.onclick=fn;return e}
                         let items=[{id:'1',text:'Done task',done:true},{id:'2',text:'Other task'},{id:'3',text:'Other task 2'},{id:'4',text:'Other task 3'},
                             {id:'5',text:'Other task 4'},{id:'6',text:'Important task',important:true},{id:'7',text:'Urgent task',urgent:true},{id:'8',text:'Other task 5'}];
-                        async function changeLearningTask(data){Object.assign(items.find(t=>t.id===data.id),data);paintLearningTasks(items);return true}
+                        async function changeLearningTask(data){const item=items.find(t=>t.id===data.id);Object.assign(item,data);if(data.action==='reopen'){item.done=false;item.expired=false}paintLearningTasks(items);return true}
                     """+painter+"paintLearningTasks(items);")
                     expect(page.locator('#learningTaskList>.learning-task-row')).to_have_count(5)
                     expect(page.locator('.learning-task-row:visible')).to_have_count(5)
@@ -501,16 +501,25 @@ class BrowserDiary(unittest.TestCase):
                     function button(t,c,fn){const e=make('button',c,t);e.type='button';e.onclick=fn;return e}
                     let items=[{id:'1',text:'Urgent task',urgent:true,deadline:'2026-12-17'},
                         {id:'2',text:'Important task',important:true,deadline:'2026-12-19'},
-                        {id:'3',text:'Manual task',done:true},{id:'4',text:'Automatic task',done:true,auto_completed:true,deadline:'2026-12-16'}];
-                    async function changeLearningTask(data){Object.assign(items.find(t=>t.id===data.id),data);paintLearningTasks(items);return true}
+                        {id:'3',text:'Manual task',done:true},{id:'4',text:'Expired task',done:false,expired:true,deadline:'2026-12-16'}];
+                    async function changeLearningTask(data){const item=items.find(t=>t.id===data.id);Object.assign(item,data);if(data.action==='reopen'){item.done=false;item.expired=false}paintLearningTasks(items);return true}
                 """+painter+"paintLearningTasks(items);")
                 expect(page.locator('.learning-task-row:visible')).to_have_count(2)
-                expect(page.locator('#learningTaskCount')).to_have_text('1 / 4 Completed · 1 Expired')
+                expect(page.locator('#learningTaskCount')).to_have_text('1 / 3 Completed · 1 Expired')
                 page.locator('.learning-task-completed>summary').click()
-                for tone,color in [('urgent','rgb(255, 243, 242)'),('important','rgb(255, 247, 227)'),('complete','rgb(237, 244, 255)'),('auto','rgb(240, 241, 243)')]:
+                for tone,color in [('urgent','rgb(255, 243, 242)'),('important','rgb(255, 247, 227)'),('complete','rgb(237, 244, 255)'),('expired','rgb(240, 241, 243)')]:
                     expect(page.locator('[data-task-tone="'+tone+'"]')).to_have_css('background-color',color)
                 expect(page.locator('[data-task-tone="urgent"] .learning-task-deadline')).to_contain_text('Overdue')
-                expect(page.locator('[data-task-tone="auto"] .learning-task-deadline')).to_contain_text('Expired')
+                expect(page.locator('[data-task-tone="expired"] .learning-task-deadline')).to_contain_text('Expired')
+                archived=page.locator('[data-task-tone="expired"]')
+                expect(archived.locator('input[type=checkbox]')).not_to_be_checked()
+                expect(archived.locator('.learning-task-label span')).to_have_css('text-decoration-line','none')
+                expect(page.locator('[data-task-tone="complete"] input[type=checkbox]')).to_be_checked()
+                archived.get_by_label('할 일 메뉴').click()
+                archived.get_by_role('button',name='Reopen').click()
+                expect(page.locator('[data-task-tone="expired"]')).to_have_count(0)
+                expect(page.locator('#learningTaskCount')).to_have_text('1 / 4 Completed')
+
                 page.locator('#learningTaskOptions>summary').click()
                 page.locator('#learningTaskDeadlineControl>summary').click()
                 expect(page.locator('#learningTaskDeadline')).to_be_visible()
@@ -1368,6 +1377,56 @@ class BrowserDiary(unittest.TestCase):
                     'editRejected':True,'restored':'world.','hiddenChanged':True,'visibleAgain':'😀','otherPreserved':True,'cleared':True})
             finally:
                 browser.close()
+
+    def test_manual_reading_position_tracks_gesture_and_restores_without_playback(self):
+        # Real wheel events, both a nested scroll surface and the outer document.
+        script=(ROOT/'frontend/js/study-source.js').read_text()+'\n'+(ROOT/'frontend/js/studio-reading-position.js').read_text()
+        with sync_playwright() as p:
+            for engine in (p.chromium,):
+                browser=engine.launch(headless=True,args=['--no-sandbox'])
+                try:
+                    for nested in (True,False):
+                        page=browser.new_page(viewport={'width':390,'height':620})
+                        style='height:250px;overflow:auto' if nested else ''
+                        page.set_content('<style>body{margin:0}p{margin:0;padding:8px;line-height:30px}</style><div id="pane" style="'+style+'"><article></article></div>')
+                        page.add_script_tag(content=script)
+                        page.evaluate("""() => {
+                            const root=document.querySelector('article');
+                            for(let i=0;i<60;i++){const el=document.createElement('p');el.textContent='Passage '+i+' 😀 repeated phrase';root.append(el)}
+                            window.writes=[];window.playbacks=0;
+                            const text=root.innerText.trim(),source={kind:'journal',id:'fixture',part:'original'};
+                            window.mount=(saved=null)=>{
+                                const anchors=StudioReadingPosition.textAnchor(text,[root]);
+                                const position=StudioReadingPosition.create({text,source,read:async()=>saved,
+                                    write:async value=>writes.push(value),valid:()=>true,onRestore:anchors.restore});
+                                const tracking=StudioReadingPosition.trackManual({roots:()=>[root],active:()=>true,
+                                    locate:anchors.locate,save:position.update,onGesture:position.ignoreRestore,flush:position.flush});
+                                window.reader={position,anchors,tracking};
+                            };
+                            mount();
+                        }""")
+                        scroller='#pane' if nested else 'html'
+                        page.evaluate("(selector)=>document.querySelector(selector).scrollTop=100",scroller)
+                        page.wait_for_timeout(220)
+                        self.assertEqual(page.evaluate('writes.length'),0)
+                        page.mouse.move(150,150)
+                        page.mouse.wheel(0,720)
+                        page.wait_for_function('writes.length>0 && writes.at(-1).offset>0')
+                        saved=page.evaluate('writes.at(-1)')
+                        page.evaluate("""selector=>{
+                            reader.tracking.dispose();reader.anchors.dispose();
+                            document.querySelector(selector).scrollTop=0;
+                        }""",scroller)
+                        write_count=page.evaluate('writes.length')
+                        page.evaluate('saved=>mount(saved)',saved)
+                        page.wait_for_function('reader.position.offset>0')
+                        page.wait_for_function(f"document.querySelector('{scroller}').scrollTop>300")
+                        page.wait_for_timeout(220)
+                        self.assertEqual(page.evaluate('playbacks'),0)
+                        self.assertEqual(page.evaluate('writes.length'),write_count)
+                        page.close()
+                finally:
+                    browser.close()
 
     def test_shadow_record_button_label_never_wraps_in_compact_dock(self):
         import re

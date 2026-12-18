@@ -31,13 +31,30 @@ def update_task_deadline(item, payload):
     value = value or None
     if value != item.get('deadline'):
         item.pop('auto_completion_hold', None)
+        item['expired'] = False
     item['deadline'] = value
 
 
-def complete_expired_tasks(c, owner, day):
-    """Persist automatic completion once, preserving urgent and important tasks."""
+def normalize_legacy_expiry(c, owner):
+    # Earlier writers represented expiry as an automatic completion. Convert only
+    # the requesting owner's legacy records without changing manual completions.
+    if not c.execute("""SELECT 1 FROM studio_items WHERE kind=? AND owner=?
+        AND json_extract(payload,'$.auto_completed')=1 LIMIT 1""", (TASK_KIND, owner)).fetchone():
+        return
+    c.execute("""UPDATE studio_items
+        SET payload=json_remove(json_set(payload,'$.done',json('false'),
+                '$.expired',json(CASE WHEN json_extract(payload,'$.urgent')=1 OR json_extract(payload,'$.important')=1
+                    THEN 'false' ELSE 'true' END)),'$.auto_completed')
+        WHERE kind=? AND owner=? AND json_extract(payload,'$.auto_completed')=1
+        """, (TASK_KIND, owner))
+
+
+def archive_expired_tasks(c, owner, day):
+    """Persist expiry independently from completion; priority tasks stay active."""
+    normalize_legacy_expiry(c, owner)
     criteria = """
         kind=? AND owner=? AND COALESCE(json_extract(payload,'$.done'),0)=0
+        AND COALESCE(json_extract(payload,'$.expired'),0)=0
         AND COALESCE(json_extract(payload,'$.urgent'),0)=0
         AND COALESCE(json_extract(payload,'$.important'),0)=0
         AND json_extract(payload,'$.deadline') < ?
@@ -46,14 +63,14 @@ def complete_expired_tasks(c, owner, day):
     """
     args = (TASK_KIND, owner, day)
     if c.execute('SELECT 1 FROM studio_items WHERE ' + criteria + ' LIMIT 1', args).fetchone():
-        c.execute("UPDATE studio_items SET payload=json_set(payload,'$.done',json('true'),'$.auto_completed',json('true')) WHERE " + criteria, args)
+        c.execute("UPDATE studio_items SET payload=json_set(payload,'$.expired',json('true')) WHERE " + criteria, args)
 
 
 def learning_tasks(c, owner, day=None):
     day = day or now().date().isoformat()
-    complete_expired_tasks(c, owner, day)
+    archive_expired_tasks(c, owner, day)
     return [dict(id=r['id'], text=r['text'], done=r['done'], deadline=r.get('deadline'),
-                 auto_completed=r.get('auto_completed') is True, **task_priority(r))
+                 expired=r.get('expired') is True, **task_priority(r))
             for r in studio_read(c, TASK_KIND, owner, limit=TASK_LIMIT)]
 
 
@@ -66,12 +83,13 @@ def apply_task_change(c, owner, payload, day=None):
                           (TASK_KIND, owner)).fetchone()[0]
         if count >= TASK_LIMIT:
             raise ValueError('할 일은 최대 100개까지 저장할 수 있어요.')
-        item = dict(text=text, done=False, urgent=False, important=False)
+        item = dict(text=text, done=False, expired=False, urgent=False, important=False)
         update_task_priority(item, payload)
         update_task_deadline(item, payload)
         studio_save(c, TASK_KIND, owner, item)
         return
     ident = studio_text(payload, 'id', 100)
+    normalize_legacy_expiry(c, owner)
     row = c.execute('SELECT payload FROM studio_items WHERE kind=? AND owner=? AND id=?',
                     (TASK_KIND, owner, ident)).fetchone()
     if not row:
@@ -80,11 +98,12 @@ def apply_task_change(c, owner, payload, day=None):
         c.execute('DELETE FROM studio_items WHERE kind=? AND owner=? AND id=?', (TASK_KIND, owner, ident))
         return
     item = json.loads(row['payload'])
-    if action == 'check':
-        if type(payload.get('done')) is not bool:
+    if action in ('check', 'reopen'):
+        if action == 'check' and type(payload.get('done')) is not bool:
             raise ValueError('Invalid completion state.')
-        item['done'] = payload['done']
-        item['auto_completed'] = False
+        item['done'] = action == 'check' and payload['done']
+        item['expired'] = False
+        item.pop('auto_completed', None)
         # A deliberate reopen must remain reversible.
         if not item['done'] and item.get('deadline') and item['deadline'] < day:
             item['auto_completion_hold'] = item['deadline']
@@ -102,6 +121,8 @@ def apply_task_change(c, owner, payload, day=None):
         update_task_priority(item, payload)
     else:
         raise ValueError('Invalid action.')
+    if item.get('urgent') or item.get('important'):
+        item['expired'] = False
     studio_save(c, TASK_KIND, owner, item, ident)
 
 

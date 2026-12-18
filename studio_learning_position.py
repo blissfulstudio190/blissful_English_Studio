@@ -33,7 +33,7 @@ def position_key(source):
 
 
 def valid_part(part):
-    return not part or bool(re.fullmatch(r'(text|docx|attachment|original|corrected|pdf:[1-9][0-9]{0,5})', part))
+    return not part or bool(re.fullmatch(r'(text|docx|attachment|original|corrected|pdf(?:-view)?:[1-9][0-9]{0,5})', part))
 
 
 def read_position(c, owner, source):
@@ -54,6 +54,8 @@ def save_position(c, owner, source, data, now):
     fingerprint = studio_text(data, 'fingerprint', 32)
     if not part or type(offset) is not int or not 0 <= offset <= 2_000_000 or not re.fullmatch(r'[0-9a-f]{8}:[0-9]{1,8}', fingerprint):
         raise ValueError('Invalid reading position.')
+    if part.startswith('pdf-view:') and (kind != 'material' or offset > 10000):
+        raise ValueError('Invalid PDF viewport position.')
     key = position_key(source)
     c.execute('BEGIN IMMEDIATE')
     prior = read_position(c, owner, source)

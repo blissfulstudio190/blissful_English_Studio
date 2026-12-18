@@ -397,23 +397,24 @@ function clearLearningOverview(){learningOverviewSequence++;for(const id of ['co
 let learningTaskBusy=false;
 function paintLearningTasks(items=[]){
  const list=$('#learningTaskList'),expanded=!!list.querySelector('.learning-task-overflow')?.open,showCompleted=!!list.querySelector('.learning-task-completed')?.open;
- const doneCount=items.filter(x=>x.done).length,expiredCount=items.filter(x=>x.done&&x.auto_completed).length,pendingCount=items.length-doneCount,limit=5;
- list.replaceChildren();$('#learningTaskCount').textContent=expiredCount?(doneCount-expiredCount)+' / '+items.length+' Completed · '+expiredCount+' Expired':doneCount+' / '+items.length+' Completed';
- const sorted=items.slice().sort((a,b)=>Number(!!a.done)-Number(!!b.done)||Number(!!b.urgent)-Number(!!a.urgent)||Number(!!b.important)-Number(!!a.important)||(a.deadline||'9999-12-31').localeCompare(b.deadline||'9999-12-31'));
+ const archived=x=>!!(x.done||x.expired);
+ const doneCount=items.filter(x=>x.done).length,expiredCount=items.filter(x=>x.expired).length,pendingCount=items.length-doneCount-expiredCount,limit=5;
+ list.replaceChildren();$('#learningTaskCount').textContent=expiredCount?doneCount+' / '+(items.length-expiredCount)+' Completed · '+expiredCount+' Expired':doneCount+' / '+items.length+' Completed';
+ const sorted=items.slice().sort((a,b)=>Number(archived(a))-Number(archived(b))||Number(!!b.urgent)-Number(!!a.urgent)||Number(!!b.important)-Number(!!a.important)||(a.deadline||'9999-12-31').localeCompare(b.deadline||'9999-12-31'));
  const group=(cls,text,open)=>{
   const details=make('details',cls),summary=make('summary','learning-task-overflow-heading'),label=make('span','',text),chevron=make('span','learning-task-chevron');
   chevron.setAttribute('aria-hidden','true');summary.append(label,chevron);details.append(summary);details.open=open;return details;
  };
  const overflow=pendingCount>limit?group('learning-task-overflow','나머지 '+(pendingCount-limit)+'개',expanded):null;
- const completed=doneCount?group('learning-task-completed',(expiredCount?'Completed & Expired':'Completed')+' ('+doneCount+')',showCompleted):null;
+ const completed=doneCount+expiredCount?group('learning-task-completed',(expiredCount?(doneCount?'Completed & Expired':'Expired'):'Completed')+' ('+(doneCount+expiredCount)+')',showCompleted):null;
  let pendingIndex=0;
  for(const item of sorted){
   const row=make('div','learning-task-row'),label=make('label','learning-task-label'),check=make('input'),text=make('span','',item.text);check.type='checkbox';check.checked=!!item.done;label.append(check,text);row.classList.toggle('done',!!item.done);
-  row.dataset.taskTone=item.done?(item.auto_completed?'auto':'complete'):item.urgent?'urgent':item.important?'important':'normal';
+  row.dataset.taskTone=item.expired?'expired':item.done?'complete':item.urgent?'urgent':item.important?'important':'normal';
   if(item.deadline){
-   const overdue=!item.done&&item.deadline<today(),due=make('small','learning-task-deadline',item.deadline+(item.auto_completed?' · Expired':item.done?' · Completed':overdue?' · Overdue':''));
+   const overdue=!archived(item)&&item.deadline<today(),due=make('small','learning-task-deadline',item.deadline+(item.expired?' · Expired':item.done?' · Completed':overdue?' · Overdue':''));
    due.classList.toggle('overdue',overdue);label.append(due);
-  }else if(item.done)label.append(make('small','learning-task-deadline',item.auto_completed?'Expired':'Completed'));
+  }else if(archived(item))label.append(make('small','learning-task-deadline',item.expired?'Expired':'Completed'));
   check.onchange=async()=>{const done=check.checked;check.disabled=true;if(!await changeLearningTask({action:'check',id:item.id,done})){check.checked=!done;check.disabled=false}};
   const priorities=make('div','learning-task-indicators');
   const actions=make('details','learning-task-actions'),trigger=make('summary','learning-task-icon','⋯'),menu=make('div','learning-task-menu');
@@ -429,8 +430,9 @@ function paintLearningTasks(items=[]){
   actions.addEventListener('focusout',e=>{if(!actions.contains(e.relatedTarget))actions.open=false});
   actions.addEventListener('keydown',e=>{if(e.key==='Escape'&&actions.open){e.preventDefault();close()}});
   const deadline=button(item.deadline?'마감일 변경':'마감일 설정','secondary compact-action',()=>{close();openLearningTaskDeadline(item)});
+  if(item.expired)menu.append(button('Reopen','secondary compact-action',()=>{close();void changeLearningTask({action:'reopen',id:item.id})}));
   menu.append(edit,deadline,remove);actions.append(trigger,menu);row.append(label);if(priorities.childElementCount)row.append(priorities);row.append(actions);
-  (item.done?completed:pendingIndex++<limit?list:overflow).append(row);
+  (archived(item)?completed:pendingIndex++<limit?list:overflow).append(row);
  }
  if(overflow)list.append(overflow);
  if(completed)list.append(completed);
@@ -517,9 +519,20 @@ function openReadAloud(title,text,inlineParent=null,richSource=null,options={}){
  function scrollWord(target){activeTarget=target;paintFollow();if(follow.check())studyScrollTarget(target)}
  const highlight=wordSource?mappedSpeechHighlighter(wordSource,scrollWord):liveSource?visibleSpeechHighlighter(liveSource,text,scrollWord):richSource?richSpeechHighlighter(source,scrollWord):speechHighlighter(source,scrollWord),supported=true;if(richSource&&!liveSource)text=highlight.text||text;
  const resumeSource=!local&&!config.review&&identity.startsWith('student:')&&!window.studioStudentPreview?options.resumeSource:null;
+ const anchors=resumeSource&&liveSource?.length?StudioReadingPosition.textAnchor(text,liveSource):null;
  const position=StudioReadingPosition.create({text,source:resumeSource,valid:()=>identity===qaIdentity(),
    read:async source=>(await api('learning/position?'+new URLSearchParams(source))).position,
-   write:source=>api('learning/position',source),onRestore:offset=>{if(current()&&offset){highlight.show(offset);status.textContent='이전 읽기 위치 복원됨';}}});
+   write:source=>api('learning/position',source,undefined,{keepalive:true}),onRestore:async offset=>{
+    if(!current()||!offset)return;
+    // A material can have text and an attachment. Only its most recent part
+    // may move the viewport; each part still retains its own playback offset.
+    const latest=await api('learning/position?'+new URLSearchParams({kind:resumeSource.kind,id:resumeSource.id})).then(r=>r.position).catch(()=>null);
+    if(!current()||position.interacted||position.offset!==offset||readingState!=='idle'||latest?.part!==resumeSource.part)return;
+    if(anchors)anchors.restore(offset);else highlight.show(offset);
+    status.textContent='이전 읽기 위치 복원됨';
+   }});
+ const manual=anchors?StudioReadingPosition.trackManual({roots:()=>liveSource,active:()=>current()&&readingState==='idle',
+   locate:anchors.locate,save:position.update,onGesture:position.ignoreRestore,flush:position.flush}):null;
  const play=speechControlIcon('play','읽어주기',()=>{if(!current()||!player)return;if(!speechPlaybackRunning(player.state)&&inline&&!activateInlineStudy(panel))return;toggleSpeechPlayback(player,()=>{status.textContent='';player.start(text,null,{offset:position.start()})})},true),stop=speechControlIcon('stop','정지',()=>{player?.stop();status.textContent=''});actions.append(play,stop,back);
  const dock=buildStudyDock('Reader',actions,speed.parentElement,[wordMode.closest('label')||wordMode]);
  dock.dataset.studyTitle='Reader · '+title;
@@ -533,14 +546,14 @@ function openReadAloud(title,text,inlineParent=null,richSource=null,options={}){
  controls.remove();
  seekControl=diarySeekControl(dock,actions);dock.append(status);panel.classList.add('reader-panel');if(source.parentNode===panel)source.before(dock);else panel.append(dock);offerStudyDock(dock);
  function paint(state){
-  readingState=state;
+  readingState=state;options.onPlaybackState?.(state);
   if(state==='idle'||state==='paused')void position.flush();
   if(state==='idle')resetFollowing()
   else if(!followEvents){followEvents=new AbortController();bindStudyFollowGestures(document,follow,{pane:()=>studyFollowPane(studyFollowElement(activeTarget)),capture:true,signal:followEvents.signal})}
   paintFollow();
   paintSpeechPlaybackButton(play,state);play.disabled=!supported;stop.disabled=state==='idle';wordMode.disabled=state!=='idle'}paint('idle');
  if(supported)player=createSelectableSpeech({allowDeviceFallback:false,onProgress:seekControl?.update,synth:window.speechSynthesis||{cancel(){}},createUtterance:t=>new SpeechSynthesisUtterance(t),configure:u=>{const lang=(u.text.match(/[가-힣]/g)||[]).length>(u.text.match(/[A-Za-z]/g)||[]).length?'ko-KR':'en-US';const all=speechSynthesis.getVoices();u.voice=all.find(v=>v.voiceURI===voice.value)||all.find(v=>v.lang===lang&&v.localService)||all.find(v=>v.lang===lang)||null;u.lang=u.voice?.lang||lang;u.rate=Number(speed.value);u.volume=Number(volume.value)/100;},onState:paint,onWord:pos=>{if(!current())return;if(pos!==null&&pos!==undefined)position.update(pos);if(!highlight.show(pos)){activeTarget=null;paintFollow()}},wordMode:()=>wordMode.checked,onNoBoundary:()=>{if(current())status.textContent='이 음성은 단어 위치를 제공하지 않습니다. 정지 후 단어별 동기화 모드를 선택해 다시 재생해 주세요.'},onError:()=>{if(current())status.textContent='음성 재생에 실패했습니다. 다른 음성을 선택해 주세요.'}},voice,speed,volume,status);else status.textContent='이 브라우저에서는 읽어주기를 지원하지 않습니다.';seekControl?.bind(player);
- const control={suspend(){void position.flush();player?.stop();resetFollowing();highlight.clear();status.textContent='';undockReader(dock)},dispose(){void position.flush();dead=true;undockReader(dock);player?.dispose?player.dispose():player?.stop();resetFollowing();highlight.clear();releaseVoiceOptions()}};if(inline)registerInlineStudy(panel,control);else activePractice=control;
+ const control={suspend(){void position.flush();player?.stop();resetFollowing();highlight.clear();status.textContent='';undockReader(dock)},dispose(){manual?.dispose();anchors?.dispose();void position.flush();dead=true;undockReader(dock);player?.dispose?player.dispose():player?.stop();resetFollowing();highlight.clear();releaseVoiceOptions()}};if(inline)registerInlineStudy(panel,control);else activePractice=control;
 }
 // Mount the same Reader against visible content, with a lazy toggle for feed cards.
 function visibleReaderToggle(title,text,roots,prepare=()=>{}){
