@@ -306,13 +306,13 @@
 
 <style id="student-reader-peer-menu">
 @media screen{
- #myLessons #myLessonTabs:not(.hidden):has(#studentReaderOpen:not(.hidden):not([hidden])){grid-template-columns:repeat(5,minmax(0,1fr))!important}
- #myLessons #myLessonTabs.has-blessing-shortcut:not(.hidden):has(#studentReaderOpen:not(.hidden):not([hidden])){grid-template-columns:repeat(6,minmax(0,1fr))!important}
+
+
  #myLessons #myLessonTabs #studentReaderOpen[hidden]{display:none!important}
 }
 @media screen and (max-width:600px){
  #myLessons #myLessonTabs:not(.hidden):has(#studentReaderOpen:not(.hidden):not([hidden])),
-#myLessons #myLessonTabs.has-blessing-shortcut:not(.hidden):has(#studentReaderOpen:not(.hidden):not([hidden])){grid-template-columns:repeat(3,minmax(0,1fr))!important}
+
 }
 
 </style>
@@ -1691,10 +1691,10 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  .speaking-simulation [hidden]{display:none}
 }
 @media screen and (min-width:761px) and (min-height:541px){
- #myLessons #myLessonTabs:not(.hidden):has(#speakingSimulationTab:not(.hidden)){grid-template-columns:repeat(5,minmax(0,1fr))!important}
+
  #myLessons #myLessonTabs:not(.hidden):has(#speakingSimulationTab:not(.hidden)):has(#studentReaderOpen:not(.hidden):not([hidden])),
- #myLessons #myLessonTabs.has-blessing-shortcut:not(.hidden):has(#speakingSimulationTab:not(.hidden)){grid-template-columns:repeat(6,minmax(0,1fr))!important}
- #myLessons #myLessonTabs.has-blessing-shortcut:not(.hidden):has(#speakingSimulationTab:not(.hidden)):has(#studentReaderOpen:not(.hidden):not([hidden])){grid-template-columns:repeat(7,minmax(0,1fr))!important}
+
+
 }
 @media screen and (max-height:540px) and (orientation:landscape){
  #speakingQuestion .speaking-picture{max-height:42vh}
