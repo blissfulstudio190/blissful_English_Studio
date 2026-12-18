@@ -1124,7 +1124,7 @@
   tool.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse')e.preventDefault()});
   tool.onclick=()=>{
    const color=tool.dataset.color,enable=highlightMode!==color;
-   if(enable){setAreaMode('');setPlacement('');stop()}
+   if(enable){setAreaMode('');setPlacement('');stop();documentTools.open=false}
    setHighlightMode(enable?color:'');
    if(enable&&window.getSelection()?.rangeCount&&!window.getSelection().isCollapsed){
     selectedHighlightRanges=[];
