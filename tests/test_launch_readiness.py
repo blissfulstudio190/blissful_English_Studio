@@ -104,6 +104,41 @@ class LaunchReadiness(unittest.TestCase):
         self.assertEqual(preview['config']['clientKey'], '')
         self.assertIn("connect-src 'none'", response.headers['Content-Security-Policy'])
 
+    def test_selected_student_preview_is_teacher_only_and_owner_scoped(self):
+        import json
+        import re
+
+        path = '/teacher/student-preview'
+        options = '/api/admin/student-preview-options'
+        self.assertEqual(self.member().get(options).status_code, 403)
+        self.assertEqual(self.member().get(path+'?student_id=student_b').status_code, 403)
+        teacher = self.teacher()
+        names = teacher.get(options)
+        self.assertEqual(names.status_code, 200)
+        self.assertIn('no-store', names.headers['Cache-Control'])
+        self.assertIn('student_a', {r['id'] for r in names.json['students']})
+        self.assertNotIn('password_hash', names.json['students'][0])
+        self.assertEqual(teacher.get(path+'?student_id=missing').status_code, 404)
+        response = teacher.get(path+'?student_id=student_a')
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('no-store', response.headers['Cache-Control'])
+        self.assertIn("connect-src 'none'", response.headers['Content-Security-Policy'])
+        self.assertIn("sandbox allow-scripts", response.headers['Content-Security-Policy'])
+        preview = json.loads(re.search(r'<script type="application/json" id="studioBootstrap">(.*?)</script>',
+                                       response.get_data(as_text=True)).group(1))
+        self.assertEqual(preview['me']['student']['id'], 'student_a')
+        snapshot = preview['preview']
+        self.assertTrue(any(r['id']=='student_a-note' for r in snapshot['notes']))
+        self.assertTrue(any(r['id']=='student_a-material' for r in snapshot['materials']))
+        self.assertTrue(all(r['owner']=='student_a' for r in snapshot['notes']+snapshot['materials']))
+        serialized = json.dumps(snapshot)
+        for private in ('student_b secret','private teacher note','student_a message','student_a-vocab'):
+            self.assertNotIn(private, serialized)
+        self.assertIsNone(snapshot['overview']['progress']['journals'])
+        self.assertEqual(snapshot['overview']['tasks'], [])
+        self.assertEqual(teacher.get('/api/student/me').json['teacher'], True)
+        self.assertIsNone(teacher.get('/api/student/me').json['student'])
+
     def test_dispatch_claims_survive_uncertain_delivery_and_respect_channel_limits(self):
         s = self.studio
         key = 'synthetic-dispatch-only'

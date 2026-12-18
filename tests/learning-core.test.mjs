@@ -1230,3 +1230,41 @@ test('saved inline reading offset starts shared playback at the original source 
  change(voice,'azure:jenny');await flush();assert.equal(requests[1].text,'Gamma.');
  player.stop();assert.equal(requests[1].signal.aborted,true);
 });
+
+test('selected student preview serves only its snapshot and rejects writes', async () => {
+ const boot={config:{},me:{student:{id:'synthetic-a',name:'Sample A'}},
+   preview:{orders:[{id:'a-order'}],records:[{id:'a-booking'}],
+     notes:[{id:'a-note'}],materials:[{id:'a-material',title:'Lesson A'}],
+     garden:{points:3},overview:{progress:{journals:null}}}};
+ const win={},document={getElementById:()=>({textContent:JSON.stringify(boot)}),addEventListener(){}};
+ vm.runInNewContext(readFileSync(new URL('../frontend/js/student-preview-runtime.js',import.meta.url),'utf8'),
+   {window:win,document,URLSearchParams,history:{},Intl,Date});
+ const read=win.studioPreviewRequest;
+ assert.equal(win.studioSelectedStudentPreview,true);
+ assert.equal((await read('student/passes')).orders[0].id,'a-order');
+ assert.equal((await read('student/history')).records[0].id,'a-booking');
+ assert.equal((await read('studio/workspace')).items[0].id,'a-note');
+ assert.equal((await read('studio/materials?q=Lesson')).items[0].id,'a-material');
+ assert.equal((await read('studio/materials?id=a-material')).item.id,'a-material');
+ assert.equal((await read('studio/materials?q=unrelated')).total,0);
+ assert.equal((await read('student/diary')).items.length,0);
+ assert.equal((await read('learning/overview')).progress.journals,null);
+ await assert.rejects(read('studio/materials?id=other-owner'));
+ for(const route of ['student/diary','student/booking','student/passes','studio/workspace','studio/garden','studio/notification-center']){
+   await assert.rejects(read(route,{action:'save'},'POST'),/미리보기/);
+ }
+});
+
+test('Azure boundary delegates only the remaining backward seconds and original clip offset',async()=>{
+ const boundary=[];const f=playbackFixture({onBackwardBoundary:(seconds,offset)=>{boundary.push([seconds,offset]);return true}});
+ await f.player.start('Alpha Beta Gamma.',null,{offset:6});f.resolve(f.requests[0]);await f.flush();
+ f.clips[0].currentTime=12;f.player.skip(-10);assert.equal(f.clips[0].currentTime,2);assert.equal(boundary.length,0);
+ f.player.skip(-10);assert.deepEqual(boundary,[[-8,6]]);
+ f.player.pause();f.clips[0].currentTime=4;f.player.skip(-10);assert.deepEqual(boundary.at(-1),[-6,6]);assert.equal(f.player.state,'paused');f.player.stop();
+ const ordinary=playbackFixture();await ordinary.player.start('Alpha Beta Gamma.');ordinary.resolve(ordinary.requests[0]);await ordinary.flush();ordinary.clips[0].currentTime=3;ordinary.player.skip(-10);assert.equal(ordinary.clips[0].currentTime,0);ordinary.player.stop();
+});
+
+test('device backward boundary can delegate before the first utterance while paused',()=>{
+ const boundary=[],queued=[];const player=engine.createPracticeSpeech({synth:{cancel(){},speak(u){queued.push(u)}},createUtterance:text=>({text}),configure:u=>{u.rate=1},onState(){},onError(){},onBackwardBoundary:seconds=>{boundary.push(seconds);return true}});
+ player.start('Saved position.');player.pause();player.skip(-10);assert.deepEqual(boundary,[-10]);assert.equal(player.state,'paused');assert.equal(queued.length,1);player.stop();
+});

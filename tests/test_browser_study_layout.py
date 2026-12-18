@@ -77,7 +77,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
         header = re.search(r'<header>.*?</header>', shell, re.S).group(0)
         pages = ''.join((ROOT / 'frontend/pages' / name).read_text() for name in
                         ('home.html','student-learning.html','student-booking.html',
-                         'student-profile.html','cart.html','teacher-reader.html'))
+                         'student-profile.html','checkout.html','teacher-reader.html'))
         controller = (ROOT / 'frontend/js/compact-navigation.js').read_text()
         prefs = (ROOT / 'frontend/js/preferences-and-pwa.js').read_text()
         prefs = prefs[prefs.index('const notificationKinds='):prefs.index('// Presentation/capability')]
@@ -135,7 +135,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     page.evaluate("""id => {for (const s of document.querySelectorAll('main.wrap > section'))
                         s.classList.toggle('hidden',s.id!==id);}""", id)
                     page.evaluate("()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
-                for id, limit in (('myLessons',790),('profile',790),('cart',790)):
+                for id, limit in (('myLessons',790),('profile',790),('checkout',790)):
                     show(id)
                     box=page.locator('#'+id).bounding_box()
                     self.assertAlmostEqual(box['width'],limit,delta=2,msg=str((id,box)))
@@ -236,7 +236,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.set_viewport_size({'width':390,'height':844})
                 page.evaluate("()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
                 expect(page.locator('#notificationJump')).to_be_visible()
-                for id in ('myLessons','student','profile','cart'):
+                for id in ('myLessons','student','profile','checkout'):
                     show(id)
                     box=page.locator('#'+id).bounding_box()
                     available=page.evaluate('document.documentElement.clientWidth')
@@ -1456,17 +1456,20 @@ class ResponsiveStudyLayout(unittest.TestCase):
     def test_reader_progress_avoids_redundant_dom_mutation(self):
         reader = (ROOT/'frontend/js/teacher-reader.js').read_text()
         painter = reader[reader.index(' function paintPosition(){'):reader.index(' function seekDocument(')]
+        bookmarks = reader[reader.index(' function bookmarkLocation(){'):reader.index(' function resetReaderNavigation(){')]
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True)
             try:
                 page = browser.new_page()
-                page.set_content('<input id="p" type="range" min="0" max="1000"><span id="readerProgressText"></span><span id="readerSavedPosition"></span>')
+                page.set_content('<input id="p" type="range" min="0" max="1000"><span id="readerProgressText"></span><span id="readerSavedPosition"></span><button id="readerBookmark"></button>')
                 page.add_script_tag(content="""const $r=id=>document.getElementById(id),
-                progress=$r('p'),page=()=>({label:'1',text:'x'.repeat(100000)}),
+                progress=$r('p'),page=()=>({label:'1',page:1,sourceOffset:0,text:'x'.repeat(100000)}),
+                bookmarkButton=$r('readerBookmark'),documentId='fixture',bookmarks=[{page:1,offset:5000}],bookmarkBusy=false,busy=false,
+                studyIcon=(node,kind,label)=>{node.dataset.studyIcon=kind;node.title=label;node.setAttribute('aria-label',label)},
                 progressBounds=[{start:0,end:1}],pdfSpeechPlans=new Map(),
                 pageIndex=0,wordCounts=[{tail:0,words:10000}],speed={value:'1'},atPageStart=false;
                 let position=0;
-                """+painter)
+                """+bookmarks+painter)
                 measured = page.evaluate("""()=>{
                     const observer=new MutationObserver(()=>{});
                     observer.observe(document.body,{subtree:true,attributes:true,childList:true});
@@ -1523,11 +1526,11 @@ class VocabularyPracticeLayout(unittest.TestCase):
             browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
             try:
                 page = browser.new_page(viewport={'width':900,'height':1000})
-                page.set_content(styles + '''<main id="myLessons"><div id="entry" class="notebook-vocab-entry">
-                    <div id="actions" class="notebook-entry-actions"></div></div>
-                    <select id="myProgressPeriod"><option value="all">All Time</option>
+                page.set_content(styles + '''<main class="wrap"><section id="myLessons"><div id="notesPanel"><div id="entry" class="notebook-vocab-entry">
+                    <div id="actions" class="notebook-entry-actions"></div></div></div>
+                    <div id="studentProgress"><select id="myProgressPeriod"><option value="all">All Time</option>
                     <option value="year">This Year</option><option value="month">This Month</option></select>
-                    <div id="myProgressMonth"></div><div id="myProgressList"></div></main>''')
+                    <div id="myProgressMonth"></div><div id="myProgressList"></div></div></section></main>''')
                 page.add_script_tag(content="""
                     const $=s=>document.querySelector(s);
                     const local=false, qaIdentity=()=> 'student';
@@ -1573,6 +1576,10 @@ class VocabularyPracticeLayout(unittest.TestCase):
                 expect(page.locator('#myProgressList')).to_contain_text('12일')
                 page.locator('#myProgressPeriod').select_option('month')
                 expect(page.locator('#myProgressList')).to_contain_text('3일')
+                page.evaluate("progressSnapshot={day:'2026-12-19',month:'2026-12',periods:{month:{days:3,lessons:2,journals:null}}};progressPeriod='all';paintProgress()")
+                expect(page.locator('#myProgressList')).to_contain_text('비공개')
+                expect(page.locator('#myProgressPeriod')).to_have_value('month')
+                self.assertTrue(page.locator('#myProgressPeriod option[value=all]').is_disabled())
                 for width in (900,375):
                     page.set_viewport_size({'width':width,'height':1000})
                     self.assertTrue(page.locator('#entry').evaluate(
