@@ -501,3 +501,80 @@ test('home calendar uses first-available response without making a second slot r
   assert.equal(days.find(b=>b.textContent==='12').attrs['aria-pressed'],'true');
   assert.match(days.find(b=>b.textContent==='12').attrs['aria-label'],/^12 · 2026-12-12/);
 });
+
+test('initial guest home calendar hands off its pending lookup without a duplicate request', async () => {
+  const source=readFileSync(new URL('../frontend/js/home-calendar.js',import.meta.url),'utf8');
+  class FixedDate extends Date { constructor(...args){super(...(args.length?args:['2026-12-10T06:00:00Z']))} }
+  const element=tag=>({tag,children:[],attrs:{},classList:{contains:()=>false,remove(){},add(){}},append(...children){this.children.push(...children)},replaceChildren(...children){this.children=children},setAttribute(k,v){this.attrs[k]=v}});
+  const ids=Object.fromEntries(['homeCalendar','homeMonth','homePrev','homeNext','homeSlots','homeSlotHint','homeSlotTitle','studioSchedule','account'].map(id=>[id,element(id)]));
+  ids.studioSchedule.textContent='{}';
+  const window={},body={dataset:{}},selected=[],calls=[],notices=[],memberClicks=[];
+  let resolveInitial;
+  const fetch=url=>{calls.push(url);return new Promise(resolve=>{resolveInitial=resolve})};
+  const location={protocol:'https:',pathname:'/'};
+  vm.runInNewContext(source,{Date:FixedDate,window,location,fetch,document:{body,getElementById:id=>ids[id],createElement:element,createDocumentFragment:()=>element('fragment')},console});
+  assert.equal(calls.length,1);
+  body.dataset.studioSessionRole='guest';
+  const options={isGuest:()=>body.dataset.studioSessionRole==='guest',onSelect:d=>selected.push(d),dateLabel:()=> 'Availability',
+    onGuestNotice:()=>notices.push('guest'),onMemberSlot:(d,t)=>memberClicks.push([d,t]),getSlots:async(d,first)=>{calls.push([d,first]);return {date:d,slots:['14:00']}}};
+  assert.equal(window.studioHomeCalendar.connect(options),true);
+  resolveInitial({ok:true,json:async()=>({date:'2026-12-12',slots:['13:00']})});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(calls.length,1);
+  assert.equal(selected.at(-1),'2026-12-12');
+  assert.equal(ids.homeSlots.children[0].tag,'button');
+  ids.homeSlots.children[0].onclick();
+  assert.deepEqual(notices,['guest']);
+  // A later visit, including a changed identity, must refresh rather than use
+  // the initial public snapshot.
+  body.dataset.studioSessionRole='student';
+  assert.equal(window.studioHomeCalendar.connect(options),false);
+  window.studioHomeCalendar.reset();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(calls.at(-1),['2026-12-10',true]);
+  ids.homeSlots.children[0].onclick();
+  assert.deepEqual(memberClicks,[['2026-12-10','14:00']]);
+});
+
+test('guest handoff upgrades already-rendered slots and keeps the selected date', async () => {
+  const source=readFileSync(new URL('../frontend/js/home-calendar.js',import.meta.url),'utf8');
+  class FixedDate extends Date { constructor(...args){super(...(args.length?args:['2026-12-10T06:00:00Z']))} }
+  const element=tag=>({tag,children:[],attrs:{},classList:{contains:()=>false,remove(){},add(){}},append(...children){this.children.push(...children)},replaceChildren(...children){this.children=children},setAttribute(k,v){this.attrs[k]=v}});
+  const ids=Object.fromEntries(['homeCalendar','homeMonth','homePrev','homeNext','homeSlots','homeSlotHint','homeSlotTitle','studioSchedule','account'].map(id=>[id,element(id)]));
+  ids.studioSchedule.textContent='{}';
+  const window={},body={dataset:{}},calls=[],selected=[],notices=[];
+  vm.runInNewContext(source,{Date:FixedDate,window,location:{protocol:'https:',pathname:'/'},
+    fetch:async url=>{calls.push(url);return {ok:true,json:async()=>({date:'2026-12-12',slots:['13:00']})}},
+    document:{body,getElementById:id=>ids[id],createElement:element,createDocumentFragment:()=>element('fragment')},console});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(ids.homeSlots.children[0].tag,'span');
+  body.dataset.studioSessionRole='guest';
+  assert.equal(window.studioHomeCalendar.connect({onSelect:d=>selected.push(d),onGuestNotice:()=>notices.push('guest')}),true);
+  assert.deepEqual(selected,['2026-12-12']);
+  assert.equal(calls.length,1);
+  assert.equal(ids.homeSlots.children[0].tag,'button');
+  ids.homeSlots.children[0].onclick();
+  assert.deepEqual(notices,['guest']);
+});
+
+test('member booking calendar reuses formatters and reads date availability once per cell', () => {
+  const source=readFileSync(new URL('../frontend/js/booking-and-account.js',import.meta.url),'utf8');
+  const dateHelpers=source.slice(source.indexOf('const bookingSeoulDayFormatter='),source.indexOf('function load(){'));
+  const renderer=source.slice(source.indexOf('function renderCal(){'),source.indexOf('let slotWatchMode='));
+  class FixedDate extends Date { constructor(...args){super(...(args.length?args:['2026-12-10T06:00:00Z']))} }
+  const counts={formatters:0,availability:0,renders:0};
+  const element=()=>({children:[],append(...children){this.children.push(...children)},replaceChildren(...children){this.children=children;counts.renders++},setAttribute(){}});
+  const els=Object.fromEntries(['calendar','month','prev','next'].map(id=>[id,element()]));
+  function DateTimeFormat(...args){counts.formatters++;return new Intl.DateTimeFormat(...args)}
+  const ctx=vm.createContext({Date:FixedDate,Intl:{DateTimeFormat},year:2026,month:11,selected:'2026-12-10',document:{createElement:element,createDocumentFragment:element},
+    $:s=>els[s.slice(1)],button:(_label,cls)=>({...element(),className:cls}),dateAvailability:()=>{counts.availability++;return 'Availability'},markCalendarArea(){}});
+  vm.runInContext(dateHelpers+'\n'+renderer+'\nrenderCal();renderCal()',ctx);
+  assert.equal(counts.formatters,2);
+  assert.equal(counts.availability,62);
+  assert.equal(counts.renders,2);
+  const days=els.calendar.children[0].children.filter(x=>x.className?.startsWith('day'));
+  assert.equal(days.length,31);
+  assert.equal(days[8].disabled,true);
+  assert.match(days[9].className,/active today/);
+  assert.equal(days[9].disabled,false);
+});
