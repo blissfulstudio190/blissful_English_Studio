@@ -1912,6 +1912,16 @@ class BrowserDiary(unittest.TestCase):
                 sheet.get_by_role('button',name='5초',exact=True).click()
                 sheet.get_by_label('음악 시작 지점').press('ArrowRight')
                 expect(sheet.locator('output')).to_have_text(['0:01 – 0:06','40%'])
+                # Drag inside the selection instead of jumping to a native range thumb.
+                waveform=sheet.locator('.music-wave').bounding_box()
+                start=waveform['x']+waveform['width']*3/15
+                middle=waveform['y']+waveform['height']/2
+                page.mouse.move(start,middle)
+                page.mouse.down()
+                page.mouse.move(start+waveform['width']*3/15,middle,steps=5)
+                page.mouse.up()
+                expect(sheet.get_by_label('음악 시작 지점')).to_have_value('4')
+                expect(sheet.locator('output').first).to_have_text('0:04 – 0:09')
                 sheet.get_by_role('button',name='완료').click()
                 page.get_by_role('button',name='음악 변경').click()
                 sheet.get_by_role('button',name='Moonlight 선택').click()
