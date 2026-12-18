@@ -427,7 +427,7 @@ class BrowserDiary(unittest.TestCase):
                     else:
                         self.assertAlmostEqual(result['tasks'],result['side'],delta=2)
                         self.assertGreaterEqual(result['taskY'],result['dailyBottom']-1)
-                    expect(page.locator('.journey-top-grid #progressPasses')).to_have_count(1)
+                    expect(page.locator('.journey-top-grid #progressPasses')).to_have_count(0)
                     expect(page.locator('#studentProgress .journey-time-stack')).to_have_count(0)
                     expect(page.locator('#studentProgress .journey-next-head')).to_have_count(1)
                     expect(page.locator('#learningInsights .insight-next')).to_have_count(0)
@@ -441,15 +441,14 @@ class BrowserDiary(unittest.TestCase):
                     page.locator('#learningGarden').evaluate("e=>e.classList.remove('hidden')")
                     garden=page.locator('#learningGarden').bounding_box()
                     lesson=page.locator('.journey-top-grid .progress-next').bounding_box()
-                    passes=page.locator('.journey-top-grid>.journey-grid').bounding_box()
                     reports=page.locator('.learning-study-grid').bounding_box()
                     if width>=650:
                         self.assertAlmostEqual(garden['y'],lesson['y'],delta=2)
-                        self.assertAlmostEqual(passes['y'],reports['y'],delta=2)
-                        self.assertAlmostEqual(passes['width'],reports['width'],delta=2)
+                        self.assertGreaterEqual(reports['y'],max(garden['y']+garden['height'],lesson['y']+lesson['height'])-1)
+                        self.assertAlmostEqual(reports['width'],result['side'],delta=2)
                     else:
                         self.assertGreaterEqual(garden['y'],lesson['y']+lesson['height']-1)
-                        self.assertGreaterEqual(reports['y'],passes['y']+passes['height']-1)
+                        self.assertGreaterEqual(reports['y'],garden['y']+garden['height']-1)
 
                     actions=page.locator('#learningQuickActions>button').all()
                     self.assertEqual(len(actions),2)

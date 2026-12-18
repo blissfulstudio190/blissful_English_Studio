@@ -66,9 +66,14 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 show('myLessons')
                 tiles=page.locator('#myLessonTabs > button:not(.studio-adaptive-trigger):visible')
                 self.assertGreaterEqual(tiles.count(),6)
-                self.assertTrue(tiles.evaluate_all("""es=>es.every(e=>getComputedStyle(e).flexDirection==='column'
-                     && e.getBoundingClientRect().height>=68 && parseFloat(getComputedStyle(e).borderTopWidth)>0)"""))
-                # Real dashboard pass rendering: matching color palette and equal ticket geometry.
+                self.assertTrue(tiles.evaluate_all("""es=>es.every(e=>getComputedStyle(e).flexDirection==='row'
+                     && e.getBoundingClientRect().height>=48 && parseFloat(getComputedStyle(e).borderTopWidth)>0)"""))
+                self.assertEqual(page.locator('#myLessonTabs').evaluate('e=>getComputedStyle(e).gridTemplateColumns.split(" ").length'),2)
+                self.assertEqual(page.locator('#myLessons #progressPasses').count(),0)
+                show('profile')
+                page.evaluate("selectProfilePane('history',false)")
+                self.assertEqual(page.locator('#profile .profile-menu').evaluate('e=>getComputedStyle(e).gridTemplateColumns.split(\" \").length'),2)
+                # Real profile pass rendering: matching color palette and equal ticket geometry.
                 learning = (ROOT / 'frontend/js/learning-tools.js').read_text()
                 painter = learning[learning.index('const progressExpiryLabel='):learning.index('function paginateLessonNotes(')]
                 page.add_script_tag(content="""
@@ -85,6 +90,15 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.evaluate("renderProgressPasses()")
                 pass_blocks=page.locator('#progressPasses .pass-block')
                 self.assertEqual(pass_blocks.count(),8)
+                self.assertTrue(page.locator('#progressPasses').evaluate("""e=>{
+                    const card=e.closest('.profile-pass-summary'),cs=getComputedStyle(card);
+                    const width=card.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight);
+                    return Math.abs(e.getBoundingClientRect().width-width)<2;
+                }"""))
+                self.assertTrue(page.locator('.journey-pass-totals .journey-pass-cell').evaluate_all("""es=>{
+                    const rects=es.map(e=>e.getBoundingClientRect());
+                    return es.length===3 && rects.every(r=>Math.abs(r.top-rects[0].top)<1 && Math.abs(r.width-rects[0].width)<1);
+                }"""))
                 self.assertTrue(pass_blocks.evaluate_all("""es=>es.every(e=>Math.abs(e.getBoundingClientRect().width-es[0].getBoundingClientRect().width)<1 && e.getBoundingClientRect().height>=30)"""))
                 self.assertEqual(page.locator('.pass-block--100:not(.partial):not(.unavailable)').evaluate("e=>getComputedStyle(e).backgroundColor"),'rgb(220, 234, 250)')
                 self.assertIn('rgb(220, 234, 250)',page.locator('.pass-block--100.partial').evaluate("e=>getComputedStyle(e).backgroundImage"))
@@ -92,6 +106,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.locator('#progressPasses .journey-pager button').click()
                 self.assertEqual(page.locator('.pass-block--25:not(.unavailable)').first.evaluate("e=>getComputedStyle(e).backgroundColor"),'rgb(255, 245, 223)')
                 self.assertEqual(page.locator('.pass-block--25.unavailable').count(),2)
+                show('myLessons')
                 self.assertEqual(page.locator('#journeyPanel').evaluate("e=>getComputedStyle(e).animationName"),'studio-learning-section-enter')
                 page.emulate_media(reduced_motion='reduce')
                 self.assertEqual(page.locator('#journeyPanel').evaluate("e=>getComputedStyle(e).animationName"),'none')
@@ -629,8 +644,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             expect(tabs.locator('button[aria-selected=true]')).to_be_visible()
                             tab_counts.append(tabs.locator('button:not(.studio-adaptive-trigger):visible').count())
                             self.assertTrue(tabs.evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
-                            if width>=1280:
-                                expect(tabs.locator('.studio-adaptive-trigger')).to_be_hidden()
+                            self.assertEqual(tabs.evaluate('e=>getComputedStyle(e).gridTemplateColumns.split(" ").length'),2)
+                            expect(tabs.locator('.studio-adaptive-trigger')).to_have_count(0)
                             self.assertTrue(result['fits'],(role,width,result))
                             self.assertTrue(result['oneLine'],(role,width,result))
                             if role!='guest' and width<=390:
@@ -660,28 +675,23 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 expect(toggle).to_be_hidden()
                         self.assertGreaterEqual(counts[-1],counts[0])
                         self.assertGreaterEqual(counts[2],counts[0])
-                        self.assertGreater(tab_counts[-1],tab_counts[0])
-                        self.assertGreaterEqual(tab_counts[1],2)
+                        self.assertTrue(all(n==tab_counts[0] for n in tab_counts))
+                        self.assertGreaterEqual(tab_counts[0],2)
                         page.set_viewport_size({'width':320,'height':740})
                         page.evaluate("()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
                         tabs=page.locator('#myLessonTabs')
-                        self.assertEqual(tabs.evaluate('e=>getComputedStyle(e).display'),'flex')
-                        page.wait_for_function("()=>document.getElementById('myLessonTabs').scrollWidth<=document.getElementById('myLessonTabs').clientWidth+2")
+                        self.assertEqual(tabs.evaluate('e=>getComputedStyle(e).display'),'grid')
                         self.assertTrue(tabs.evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
                         expect(tabs.locator('button[aria-selected=true]')).to_be_visible()
-                        self.assertGreaterEqual(tabs.locator('button:not(.studio-adaptive-trigger):visible').count(),1)
-                        hidden_tabs=tabs.locator('button[data-adaptive-overflow]')
-                        self.assertGreater(hidden_tabs.count(),0)
-                        chosen=hidden_tabs.first.get_attribute('id')
+                        expect(tabs.locator('button[data-adaptive-overflow]')).to_have_count(0)
+                        chosen=tabs.locator('button[role=tab]:visible').last.get_attribute('id')
                         page.evaluate("""id=>{const el=document.getElementById(id);el.onclick=()=>{
                           for(const item of document.querySelectorAll('#myLessonTabs > button[role=tab]'))item.setAttribute('aria-selected',String(item===el));
                           el.dataset.testActivated='true';
                         }}""",chosen)
-                        tabs.locator('.studio-adaptive-trigger').click()
-                        tabs.locator('.studio-adaptive-menu > [data-overflow-source="'+chosen+'"]').click()
+                        page.locator('#'+chosen).click()
                         expect(page.locator('#'+chosen)).to_have_attribute('data-test-activated','true')
-                        if page.locator('#'+chosen).get_attribute('role')=='tab':
-                            expect(page.locator('#'+chosen)).to_be_visible()
+                        expect(page.locator('#'+chosen)).to_be_visible()
                         page.close()
             finally:
                 browser.close()
