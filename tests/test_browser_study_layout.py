@@ -60,7 +60,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     show(id)
                     box=page.locator('#'+id).bounding_box()
                     self.assertAlmostEqual(box['width'],limit,delta=2,msg=str((id,box)))
-                    self.assertAlmostEqual(box['x'],1920-box['x']-box['width'],delta=2)
+                    available=page.evaluate('document.documentElement.clientWidth')
+                    self.assertAlmostEqual(box['x'],available-box['x']-box['width'],delta=2,msg=str((id,box,available)))
                 show('myLessons')
                 tiles=page.locator('#myLessonTabs > button:not(.studio-adaptive-trigger):visible')
                 self.assertGreaterEqual(tiles.count(),6)
@@ -76,8 +77,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 for id in ('myLessons','student','profile','cart'):
                     show(id)
                     box=page.locator('#'+id).bounding_box()
-                    self.assertLessEqual(box['x']+box['width'],390+1)
-                    self.assertAlmostEqual(box['x'],390-box['x']-box['width'],delta=2)
+                    available=page.evaluate('document.documentElement.clientWidth')
+                    self.assertLessEqual(box['x']+box['width'],available+1)
+                    self.assertAlmostEqual(box['x'],available-box['x']-box['width'],delta=2,msg=str((id,box,available)))
                 show('profile')
                 page.evaluate("selectProfilePane('messages'); document.getElementById('profileDirectPanel').hidden=false; document.getElementById('profileDirectForm').hidden=false")
                 for width in (390,1920):
