@@ -769,8 +769,11 @@
 #studentProgress .learning-study-grid :is(#learningInsights,#myProgressOverview){margin:0;padding:0;border:0;min-width:0}
 #studentProgress .learning-study-grid #myProgressOverview{padding-inline-start:12px;border-inline-start:1px solid var(--studio-surface-border)}
 #studentProgress #todayLearning{margin:10px 0 6px;padding:8px 0 4px}
-#learningQuickActions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch;gap:6px;margin:6px 0 10px}
+#learningQuickActions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;gap:6px;margin:6px 0 10px}
 #learningQuickActions[hidden]{display:none!important}
+#vocabCard .vocab-mistakes-actions{display:flex;justify-content:flex-start;flex-wrap:wrap;gap:6px;margin-top:10px;padding-top:8px;border-top:1px solid var(--studio-surface-border)}
+#vocabCard #myMistakesOpen{width:auto;max-width:100%;min-height:44px;margin:0 0 4px}
+#studentMaterialPreview:empty{display:none!important}
 #learningQuickActions>button{min-width:0;min-height:44px;width:100%;margin:0;padding:5px 6px;white-space:normal;overflow-wrap:anywhere;font-size:13px;line-height:1.3}
 @media(max-width:920px){
  .learning-study-grid{grid-template-columns:minmax(0,1fr);gap:8px}

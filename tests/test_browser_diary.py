@@ -419,7 +419,7 @@ class BrowserDiary(unittest.TestCase):
                         self.assertLessEqual(report['x']+report['width'],progress['x'])
                         self.assertLessEqual(max(goal['y'],report['y'],progress['y'])-min(goal['y'],report['y'],progress['y']),2)
                     actions=page.locator('#learningQuickActions>button').all()
-                    self.assertEqual(len(actions),3)
+                    self.assertEqual(len(actions),2)
                     self.assertLessEqual(max(b.bounding_box()['y'] for b in actions)-min(b.bounding_box()['y'] for b in actions),2)
                     self.assertGreaterEqual(actions[0].bounding_box()['y'],page.locator('#todayLearning').bounding_box()['y']+page.locator('#todayLearning').bounding_box()['height'])
                     page.locator('#learningTaskDisclosure>summary').click()
@@ -1539,6 +1539,12 @@ class BrowserDiary(unittest.TestCase):
                   <p id="hiddenError" role="alert" hidden>Hidden private error</p>
                 </main>""")
                 page.add_script_tag(content=script)
+                content=(ROOT/'frontend/js/learning-tools.js').read_text(encoding='utf-8')
+                helper=content[content.index('function learningContentState('):content.index('async function refreshStudentMaterials(')]
+                page.add_script_tag(content="""function make(tag,cls='',txt=''){const el=document.createElement(tag);el.className=cls;el.textContent=txt;return el}"""+helper)
+                page.evaluate("""()=>document.querySelector('main').prepend(learningContentState('empty','자료 없음','자료를 선택해 주세요.'))""")
+                expect(page.locator('.studio-content-state')).to_have_attribute('data-notice-state','info')
+                expect(page.locator('.studio-visible-error:visible')).to_have_count(0)
                 page.evaluate("""()=>{document.querySelector('#testError').textContent='저장 실패';document.querySelector('#secondError').textContent='저장 실패'}""")
                 toast=page.locator('.studio-visible-error')
                 expect(toast).to_be_visible()

@@ -8,6 +8,18 @@ from studio_markup import clean_rich
 from studio_documents import teacher_reader_document
 
 class StudioStructure(unittest.TestCase):
+    def test_learning_material_empty_and_mistakes_navigation(self):
+        page=(ROOT/'frontend/pages/student-learning.html').read_text()
+        notes=page[page.index('id="vocabCard"'):page.index('id="scrapCard"')]
+        self.assertEqual(page.count('id="myMistakesOpen"'),1)
+        self.assertIn('id="myMistakesOpen"',notes)
+        self.assertGreater(notes.index('id="myMistakesOpen"'),notes.index('id="vocabPager"'))
+        tools=(ROOT/'frontend/js/learning-tools.js').read_text()
+        self.assertNotIn('선택한 수업 자료가 없어요.',tools)
+        self.assertNotIn('새 자료가 등록되면 이곳에서 확인할 수 있어요.',tools)
+        self.assertIn("box.dataset.noticeState=kind==='error'?'error':'info'",tools)
+        self.assertIn("if(!r){p.replaceChildren();return}",tools)
+
     def test_media_budget_rejects_excess_work_and_releases_after_error(self):
         from studio_media_budget import WorkBudget
         budget=WorkBudget(1)

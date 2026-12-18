@@ -47,7 +47,7 @@
   const save=node('button','primary','저장');save.type='submit';form.append(save);
   form.onsubmit=async e=>{e.preventDefault();if(!current()||save.disabled)return;save.disabled=true;try{const r=await api('learning/goals',Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,Number(v.value)])));if(!current())return;goals=r.goals;progress();msg.textContent='저장했습니다.'}catch(e){if(current())msg.textContent=e.message}finally{save.disabled=false}};
   details.append(form,msg);goalsBox.append(details);host.append(goalsBox,weekPanel(d.week,true));
-  quick.append(button('단어장 복습 · '+d.vocab_due,'primary',review),button('오답노트 · '+(data.mistakes_due||0),'secondary',()=>openMyMistakes()),button('통합 검색','secondary',search));
+  quick.append(button('단어장 복습 · '+d.vocab_due,'primary',review),button('통합 검색','secondary',search));
   quick.hidden=false;
  }
  function search(){
