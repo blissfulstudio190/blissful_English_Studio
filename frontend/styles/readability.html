@@ -1186,7 +1186,6 @@ button.insight-search-row{display:grid;text-align:left;justify-content:start;wid
  .reader-control-dock.study-single-row:not(.study-mini-dock):not(:has(.reader-dock-settings[open])){
   display:grid;grid-template-columns:max-content minmax(0,1fr);align-items:center;gap:4px;min-width:0;max-width:100%;box-sizing:border-box
  }
- #teacherReaderPage .reader-inline-controls.study-single-row:not(:has(.reader-dock-settings[open])){display:grid;grid-template-columns:max-content minmax(0,1fr);align-items:center}
  .reader-control-dock.study-single-row:not(.study-mini-dock)>:not(.reader-toolbar,.reader-dock-row,.reader-progress,.diary-seek){grid-column:1/-1;min-width:0;max-width:100%}
  #teacherReaderPage .reader-inline-controls.study-single-row .reader-toolbar{padding:0;margin:0}
  #teacherReaderPage .reader-inline-controls.study-single-row:not(:has(.reader-dock-settings[open])) .reader-toolbar{flex-wrap:nowrap;min-width:0;gap:3px}
@@ -1660,6 +1659,7 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #teacherReaderPage .reader-quick-tools #readerShadowToggle:not(:first-child):not(.reader-view-modes + #readerShadowToggle){margin-inline-start:6px}
  #teacherReaderPage .reader-mobile-tool-fields :is(.reader-ordered-annotations,.reader-ordered-document){display:flex;flex-wrap:wrap;gap:4px;align-items:center;max-width:100%}
  #teacherReaderPage .reader-mobile-tool-fields .reader-ordered-document{margin-inline-start:6px}
+ #teacherReaderPage .reader-mobile-tool-fields :is(.reader-ordered-annotations,.reader-ordered-document):not(:has(>:not([hidden]))){display:none}
  #teacherReaderPage .reader-quick-tools .reader-highlight-tools{flex:0 0 198px;max-width:198px;flex-wrap:nowrap}
  #teacherReaderPage .reader-quick-tools #readerHighlightColor{box-sizing:border-box;flex-wrap:nowrap;max-width:198px;padding:2px 3px;gap:3px}
  #teacherReaderPage .reader-adaptive-tools .reader-mobile-tools[open]>.reader-mobile-tool-fields{position:absolute;left:var(--study-panel-left,0px);right:auto;top:var(--study-panel-top,calc(100% + 3px));z-index:10;width:min(100%,550px);max-height:min(45dvh,340px);overflow:auto;display:flex;flex-wrap:wrap;gap:4px;align-items:center;padding:6px;background:var(--studio-toolbar-bg,#fff);border:1px solid var(--studio-reading-border,#ddd);border-radius:8px}
@@ -2273,12 +2273,10 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
 </style>
 
 <style id="reader-single-content-viewport">
-/* Portrait Focus Mode keeps the page toggle directly above the document.
-   Implicit auto rows split the remaining grid height between the toggle
-   and the reader; size the toggle to its content and give the document
-   the rest. The normal workspace retains its existing layout. */
+/* Portrait Focus Mode keeps the sidebar toggle beside the document tools
+   and gives the document the entire remaining grid height. */
 @media screen and (max-width:760px) and (orientation:portrait){
- #teacherReaderPage.reader-focus-mode:not(.reader-empty) .reader-body.reader-pages-hidden{grid-template-rows:max-content minmax(0,1fr);align-items:stretch}
+ #teacherReaderPage.reader-focus-mode:not(.reader-empty) .reader-body.reader-pages-hidden{grid-template-rows:minmax(0,1fr);align-items:stretch}
 }
 @media screen and (orientation:landscape) and (max-height:540px) and (max-width:1100px){
  #teacherReaderPage.reader-focus-mode:not(.reader-empty) .reader-body.reader-pages-hidden{grid-template-columns:44px minmax(0,1fr);grid-template-rows:minmax(0,1fr);align-items:stretch}
