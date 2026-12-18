@@ -350,11 +350,33 @@ const manual=make('details','studio-option');manual.append(make('summary','','�
 try{const cfg=await api('admin/post-social/options',{id:p.id,page});if(!d.open)return;for(const [k,row] of Object.entries(rows)){const info=cfg.channels[k];row.check.disabled=!cfg.publishing_allowed||!info?.configured||info.kind===null||!!info.submitted;row.status.textContent=info?.submitted?'이미 접수 / 확인 중':!info?.configured?'Buffer 미연결':info.kind===null?'필요한 미디어 없음':info.kind==='video'?'MP4 영상':info.kind==='image'?'이미지':'텍스트';}message.textContent=cfg.publishing_allowed?'발행할 채널을 선택하세요.':'발행 비활성화 · '+(cfg.publishing_blockers||[]).join(' / ');update()}catch(e){if(d.open)message.textContent=e.message}}
 {for(const [label,init] of [
  ['board editor',()=>installInlineEditor('boardForm','boardPosts','inlineBoardEditor',['boardError','boardStatus'])],
- ['daily editor',()=>installInlineEditor('dailyAdminForm','dailyCount','inlineDailyEditor',['dailyAdminStatus'])],
- ['board social controls',()=>installRegularPostControls($('#boardForm'))],
- ['daily social controls',()=>installRegularPostControls($('#dailyAdminForm'))],
- ['board hint',()=>{const toolbar=$('#boardForm .rich-toolbar');if(toolbar)toolbar.before(make('p','tiny','YouTube, Instagram 또는 TikTok 공개 게시물 URL을 본문에 넣으면 목록에서 재생할 수 있습니다.'));}]
+ ['daily editor',()=>installInlineEditor('dailyAdminForm','dailyCount','inlineDailyEditor',['dailyAdminStatus'])]
  ]){try{init()}catch(e){console.error('Optional '+label+' initialization failed',e)}}
+}
+
+// The six static note/post editors are teacher-only. Construct them once
+// after role verification, not while every guest or student opens the site.
+let teacherEditorsReady=false;
+function initializeTeacherEditors(){
+ if(teacherEditorsReady||!admin||student)return;
+ for(const [id,name,spelling] of [
+  ['noteForm','text',true],['calendarNoteForm','text',true],
+  ['boardForm','content',true],['dailyAdminForm','content',true],
+  ['inlineNoteForm','text',false],['materialNoteForm','text',false]
+ ]){
+  const form=$('#'+id);
+  if(!form.querySelector('.rich-editor'))installRich(id,name);
+  const editor=form.querySelector('.rich-editor');
+  if(spelling&&!form.querySelector('.spelling-help'))editor.before(spellingHelp.cloneNode(true));
+ }
+ for(const [id,registry] of [['boardForm','inlineBoardEditor'],['dailyAdminForm','inlineDailyEditor']]){
+  const form=$('#'+id);
+  if(!regularVideoFields(form))installRegularPostControls(form);
+  markPostEditorClean(registry);
+ }
+ const toolbar=$('#boardForm .rich-toolbar');
+ if(toolbar)toolbar.before(make('p','tiny','YouTube, Instagram 또는 TikTok 공개 게시물 URL을 본문에 넣으면 목록에서 재생할 수 있습니다.'));
+ teacherEditorsReady=true;
 }
 
 function initializePublicPage(){

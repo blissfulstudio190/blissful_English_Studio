@@ -835,7 +835,7 @@ function syncSessionActions(){
  if(bookingSuccessOwner&&student?.id!==bookingSuccessOwner)clearBookingSuccess();
  if(passOrdersOwner!==student?.id||admin){manualPaymentReceipts=[];studentManualTransactions=[];$('#studentManualTransactions')?.replaceChildren();$('#studentManualReceipts')?.replaceChildren();const manual=$('#manualReceiptDialog');if(manual?.open&&!admin)manual.close();const viewReceipt=$('#manualReceiptViewDialog');if(viewReceipt?.open)viewReceipt.close();}
  const role=student?'student':admin?'teacher':'guest';
- if(role==='teacher')window.blissfulAnalytics?.excludeTeacher();
+ if(role==='teacher'){window.blissfulAnalytics?.excludeTeacher();initializeTeacherEditors();}
  for(const [id,visible] of [['headerStudentSignIn',role==='guest'],['studentLogout',role==='student'],['teacherLogout',role==='teacher'],['teacherJournalNav',role==='teacher'&&!config.review]]){
   const control=$('#'+id);control.hidden=!visible;control.classList.toggle('hidden',!visible);
  }

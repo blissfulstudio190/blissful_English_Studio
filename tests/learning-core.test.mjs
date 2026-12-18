@@ -578,3 +578,25 @@ test('member booking calendar reuses formatters and reads date availability once
   assert.match(days[9].className,/active today/);
   assert.equal(days[9].disabled,false);
 });
+
+test('static teacher editors mount once, only for an authenticated teacher', () => {
+  const source=readFileSync(new URL('../frontend/js/messages-and-startup.js',import.meta.url),'utf8');
+  const booking=readFileSync(new URL('../frontend/js/booking-and-account.js',import.meta.url),'utf8');
+  const init=source.slice(source.indexOf('let teacherEditorsReady='),source.indexOf('function initializePublicPage()'));
+  const forms=Object.fromEntries(['noteForm','calendarNoteForm','boardForm','dailyAdminForm','inlineNoteForm','materialNoteForm'].map(id=>[id,{id,editor:null,hint:false,video:false,
+    querySelector(s){return s==='.rich-editor'?this.editor:s==='.spelling-help'?this.hint:null}}]));
+  const installed=[],social=[],clean=[],hints=[];
+  const ctx=vm.createContext({admin:false,student:null,$:s=>s==='#boardForm .rich-toolbar'?{before:()=>hints.push('board')}:forms[s.slice(1)],
+    installRich(id,name){installed.push([id,name]);const f=forms[id];f.editor={before:()=>{f.hint=true}}},
+    spellingHelp:{cloneNode:()=>({})},regularVideoFields:f=>f.video,installRegularPostControls:f=>{f.video=true;social.push(f.id)},
+    markPostEditorClean:id=>clean.push(id),make:()=>({})});
+  vm.runInContext(init+'\ninitializeTeacherEditors();student={id:"student"};initializeTeacherEditors()',ctx);
+  assert.equal(installed.length,0);
+  vm.runInContext('student=null;admin=true;initializeTeacherEditors();initializeTeacherEditors()',ctx);
+  assert.equal(installed.length,6);
+  assert.equal(Object.values(forms).filter(f=>f.hint).length,4);
+  assert.deepEqual(social,['boardForm','dailyAdminForm']);
+  assert.deepEqual(clean,['inlineBoardEditor','inlineDailyEditor']);
+  assert.deepEqual(hints,['board']);
+  assert.match(booking,/if\(role==='teacher'\)\{window\.blissfulAnalytics\?\.excludeTeacher\(\);initializeTeacherEditors\(\);\}/);
+});
