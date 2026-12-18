@@ -126,7 +126,7 @@
   sleepChoice.value=String(minutes);sleepField.refresh();player?.setDeadline?.(sleepUntil);
   if(sleepUntil)sleepTimer=setTimeout(sleepEnd,Math.max(0,sleepUntil-Date.now()));
  }
- 
+
  function sentenceRanges(text){
   return typeof Intl.Segmenter==='function'?Array.from(new Intl.Segmenter('en',{granularity:'sentence'}).segment(text),p=>({start:p.index,end:p.index+p.segment.length})):Array.from(text.matchAll(/[^.!?]+[.!?]*/g),m=>({start:m.index,end:m.index+m[0].length}));
  }

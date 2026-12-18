@@ -79,7 +79,7 @@ function createProfileVoiceSettings(prefix,teacherMode){
 const studentVoiceSettings=createProfileVoiceSettings('profile',false),teacherVoiceSettings=createProfileVoiceSettings('teacherProfile',true);
 function renderProfileVoice(){studentVoiceSettings.render()}
 function stopProfileVoice(){studentVoiceSettings.stop()}
-function renderTeacherProfileVoice(){teacherVoiceSettings.render()}
+function renderTeacherProfileVoice(){teacherVoiceSettings.render();if(qaIdentity()==='teacher'&&currentStudioView==='teacherProfile')void window.loadTeacherPreviewOptions?.()}
 function stopTeacherProfileVoice(){teacherVoiceSettings.stop()}
 async function requestAzureSpeech(text,voice,{age='adult',tone='natural',wordTiming=false,signal:cancelSignal}={}){
  const payload={text,voice,age,tone,consent:true};if(wordTiming)payload.word_timing=true;
@@ -106,17 +106,15 @@ function requestStudyNotice(kind,options={}){
 function azureReadingConsent(){return requestStudyNotice('listening')}
 function resetAzureReadingConsent(){StudioStudyNotices.clear('listening',studyNoticeOwner());const status=$('#profileVoiceStatus');if(status){status.dataset.noticeState='info';status.textContent='음성 전송 안내를 다시 표시합니다.';}renderStudyNoticeSettings($('#profileSpeechSettings'));}
 function renderStudyNoticeSettings(section){
- if(!section)return;let root=section.querySelector('[data-study-notice-preferences]');
+ if(!section)return;const teacher=section.id==='teacherProfileSpeechSettings';if(teacher)section=$('#teacherStudyNoticeSettings')||section;let root=section.querySelector('[data-study-notice-preferences]');
  if(!root){root=make('div','study-notice-preferences');root.dataset.studyNoticePreferences='';section.append(root)}
  const owner=studyNoticeOwner();root.hidden=!owner;root.replaceChildren();if(!owner)return;
- root.append(make('h4','','학습 팝업 설정'),make('p','tiny','최초 동의 필요 · 이 브라우저에 저장 · 체크 해제 시 다시 표시'));
+ if(!teacher)root.append(make('h4','','학습 팝업 설정'));root.append(make('p','tiny','최초 동의 필요 · 이 브라우저에 저장 · 체크 해제 시 다시 표시'));
  root.append(make('p','tiny','AI 교정은 현재 비활성화 상태입니다.'));
  const status=make('p','tiny');status.setAttribute('role','status');
  for(const [kind,policy] of Object.entries(StudioStudyNotices.policies)){
   if(kind==='speaking'&&!owner.startsWith('student:'))continue;
   const label=make('label','check study-notice-option'),check=make('input');check.type='checkbox';check.checked=StudioStudyNotices.remembered(kind,owner);label.append(check,make('span','',policy.label+' · 앞으로 표시하지 않기'));
-  const typeLabel=({read:'Reading',listen:'Listening',shadow:'Shadowing',write:'Journal'})[item.category];
-  if(typeLabel||item.repeat_daily)label.append(make('small','learning-task-meta',[typeLabel,item.repeat_daily?'매일 반복':'',item.auto_activity?'자동 완료':''].filter(Boolean).join(' · ')));
   check.onchange=async()=>{if(studyNoticeOwner()!==owner)return;if(!check.checked){StudioStudyNotices.clear(kind,owner);status.textContent='안내를 다시 표시합니다.';return}check.disabled=true;try{await requestStudyNotice(kind,{preferRemember:true,settings:true,current:()=>studyNoticeOwner()===owner&&root.isConnected});if(studyNoticeOwner()===owner){check.checked=StudioStudyNotices.remembered(kind,owner);status.textContent=check.checked?'이 브라우저에 저장했습니다.':'변경하지 않았습니다.'}}finally{check.disabled=false}};
   root.append(label);
  }
@@ -532,7 +530,7 @@ $('#learningTaskForm').onsubmit=async e=>{
 };
 async function refreshLearningOverview(){
  clearLearningOverview();const seq=learningOverviewSequence,identity=qaIdentity();
- if(!canUseVocabulary()||local||window.studioStudentPreview)return;
+ if(!canUseVocabulary()||local||(window.studioStudentPreview&&!window.studioSelectedStudentPreview))return;
  const current=()=>seq===learningOverviewSequence&&identity===qaIdentity()&&currentStudioView==='myLessons';
  const status=$('#learningOverviewStatus');status.textContent='학습 현황 불러오는 중…';
  try{const d=await api('learning/overview');if(!current())return;
@@ -549,7 +547,7 @@ async function refreshLearningOverview(){
 
   if(!list.children.length)list.append(make('p','tiny','오늘 표시할 학습 항목이 아직 없어요.'));
   $('#myProgressMonth').textContent=d.month;
-  for(const [title,value] of [['학습일',d.progress.days+'일'],['완료 수업',d.progress.lessons+'회'],['일기',d.progress.journals+'편']]){const row=make('div','monthly-progress-metric');row.append(make('span','',title),make('strong','',value));progress.append(row)}
+  for(const [title,value] of [['학습일',d.progress.days+'일'],['완료 수업',d.progress.lessons+'회'],['일기',d.progress.journals==null?'비공개':d.progress.journals+'편']]){const row=make('div','monthly-progress-metric');row.append(make('span','',title),make('strong','',value));progress.append(row)}
   $('#todayLearning').hidden=false;$('#myProgressOverview').hidden=false;status.textContent='';
  }catch(e){if(current())status.textContent=e.message}
 }
@@ -1006,37 +1004,38 @@ $('#mobileTrialShortcut').onclick=()=>$('#guestTrialOpen').click();$('#homePrice
 function downloadLessonCalendar(r){const stamp=(d,t)=>d.replace(/-/g,'')+'T'+t.replace(/:/g,'')+'00';const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Blissful English Studio//Lesson//EN','CALSCALE:GREGORIAN','BEGIN:VEVENT','UID:'+r.id+'@blissful-studio','DTSTAMP:'+new Date().toISOString().replace(/[-:]/g,'').replace(/\.\d{3}Z$/,'Z'),'DTSTART:'+new Date(r.date+'T'+r.start+':00+09:00').toISOString().replace(/[-:]/g,'').replace(/\.\d{3}Z$/,'Z'),'DTEND:'+new Date(r.date+'T'+r.end+':00+09:00').toISOString().replace(/[-:]/g,'').replace(/\.\d{3}Z$/,'Z'),'SUMMARY:Blissful English Studio - English lesson','LOCATION:'+(r.lesson_mode==='online'&&validMeetUrl(r.meeting_url)?r.meeting_url:lessonModeLabel(r)),'END:VEVENT','END:VCALENDAR'];const u=URL.createObjectURL(new Blob([lines.join('\r\n')+'\r\n'],{type:'text/calendar;charset=utf-8'}));const a=document.createElement('a');a.href=u;a.download='blissful-lesson-'+r.date+'.ics';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1000)}
 function openGoogleLessonCalendar(r){const iso=t=>new Date(r.date+'T'+t+':00+09:00').toISOString().replace(/[-:]/g,'').replace(/\.\d{3}Z$/,'Z');const p=new URLSearchParams({action:'TEMPLATE',text:'Blissful English Studio · English lesson',dates:iso(r.start)+'/'+iso(r.end),ctz:'Asia/Seoul',location:r.lesson_mode==='online'&&validMeetUrl(r.meeting_url)?r.meeting_url:lessonModeLabel(r)});window.open('https://calendar.google.com/calendar/render?'+p.toString(),'_blank','noopener,noreferrer')}
 let journeyNextPage=1,journeyOwner=null,journeyFuture=[],bookingPage=1,bookingOwner=null;
-let visualPassPage=1,visualPassOwner=null,notesPage=1,notesOwner=null;
+let notesPage=1,notesOwner=null;
 const progressExpiryLabel=r=>{if(r.expires_at==null||!Number.isFinite(expiryMillis(r)))return '유효기간 정보 없음';const f=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});const d=Object.fromEntries(f.formatToParts(new Date(expiryMillis(r))).map(x=>[x.type,x.value]));return `유효기간: ${d.year}년 ${d.month}월 ${d.day}일 ${d.hour}:${d.minute}`};
 function renderProgressPasses(){
  const e=$('#progressPasses');if(!e)return;e.replaceChildren();
- if(visualPassOwner!==student?.id){visualPassOwner=student?.id;visualPassPage=1}
  const durations=student?[25,50,100].filter(n=>passOrders.some(r=>Number(r.duration)===n&&['paid','demo'].includes(r.status)&&Number(r.amount)>0)||balance(n)>0):[];
  if(!durations.length){e.append(make('p','tiny','보유 수강권이 없습니다.'));return}
  const fmtCount=n=>Number(n).toLocaleString('en-US',{maximumFractionDigits:2});
- const orders=passOrders.filter(r=>durations.includes(Number(r.duration))&&['paid','demo'].includes(r.status)&&(Number(r.amount)>0||activePass(r)&&Number(r.remaining)>0)&&Number(r.quantity)>0).sort((a,b)=>Number(activePass(b)&&Number(b.remaining)>0)-Number(activePass(a)&&Number(a.remaining)>0)||Number(b.created)-Number(a.created));
+ // This summary lists usable bundles only; completed or expired purchases remain in charge history.
+ const orders=passOrders.filter(r=>durations.includes(Number(r.duration))&&activePass(r)&&Number(r.remaining)>0&&Number(r.quantity)>0).sort((a,b)=>Number(a.duration)-Number(b.duration)||expiryMillis(a)-expiryMillis(b)||Number(a.created)-Number(b.created));
  const remainingOf=r=>activePass(r)?Math.min(Number(r.quantity),Math.max(0,Number(r.remaining))):0;
  // Show totals only when the bundles alone would not express the complete balance.
  const sameBalance=orders.length===1&&durations.length===1&&Number(orders[0].duration)===durations[0]&&Math.abs(Number(balance(durations[0]))-remainingOf(orders[0]))<1e-8;
  if(!sameBalance){
   const totals=make('div','journey-pass-totals');
-  for(const n of durations){const cell=make('div','journey-pass-cell');cell.append(make('b','',fmtCount(balance(n))+'회'),make('span','',n+'분 수강권'));totals.append(cell)}
+  for(const n of durations){const cell=make('div','journey-pass-cell');cell.dataset.duration=String(n);cell.append(make('b','',fmtCount(balance(n))+'회'),make('span','',n+'분 수강권'));totals.append(cell)}
   e.append(totals);
  }
- if(!orders.length)return;
- const total=Math.max(1,Math.ceil(orders.length/2));visualPassPage=Math.max(1,Math.min(visualPassPage,total));
+ if(!orders.length){e.append(make('p','tiny','사용 가능한 수강권이 없습니다.'));return}
  const grid=make('div','journey-bundles');
- for(const r of orders.slice((visualPassPage-1)*2,visualPassPage*2)){
+ for(const r of orders){
   const n=Number(r.duration),qty=Number(r.quantity),remaining=remainingOf(r),expired=expiryMillis(r)<Date.now(),card=make('div','journey-bundle'),head=make('div','journey-bundle-head'),blocks=make('div','pass-blocks');
   head.append(make('b','',n+'분 수강권'),make('span','tiny','잔여 '+fmtCount(remaining)+' / '+fmtCount(qty)+'회'));
+  blocks.setAttribute('role','list');blocks.setAttribute('aria-label',n+'분 수강권');
   for(let i=0;i<Math.ceil(qty);i++){
-   const available=Math.max(0,Math.min(1,remaining-i)),block=make('span','pass-block pass-block--'+n+(available===0?' unavailable':''),available>0&&available<1?fmtCount(available)+'회':'');
-   if(available>0&&available<1){const color=({25:'#fff5df',50:'#dcefe8',100:'#e7dcf6'})[n];block.style.background='linear-gradient(to right,'+color+' '+(available*100)+'%,#eeebf0 '+(available*100)+'%)'}
+   const available=Math.max(0,Math.min(1,remaining-i)),block=make('span','pass-block pass-block--'+n+(available===0?' unavailable':available<1?' partial':''),available===1?n+'분':available>0?fmtCount(available)+'회':'');
+   if(available>0&&available<1)block.style.setProperty('--pass-available',(available*100)+'%');
+   block.setAttribute('role','listitem');
    block.setAttribute('aria-label',n+'분 수강권 '+(available>0?'잔여 '+fmtCount(available)+'회':expired?'만료':'차감 또는 사용 불가'));blocks.append(block);
   }
   card.append(head,blocks,make('p','tiny',expired?'유효기간 만료':progressExpiryLabel(r)));grid.append(card);
  }
- const visual=make('div','journey-visual-area');visual.append(grid);const nav=make('div','journey-pager');visual.append(nav);lessonPager(nav,visualPassPage,total,p=>{visualPassPage=p;renderProgressPasses()});e.append(visual);
+ const visual=make('div','journey-visual-area');visual.append(grid);e.append(visual);
 }
 function paginateLessonNotes(){
  const el=$('#studentRecords'),nav=$('#lessonNotesPager'),select=$('#lessonNotesYear'),rows=Array.from(el.children).filter(r=>r.classList.contains('admin-row'));
@@ -1070,7 +1069,7 @@ function renderJourneyFuture(){
  const date=make('strong','journey-next-when',studentDateLabel(r.date)+' · '+r.start+'–'+r.end),meta=make('span','journey-next-meta',loc+' · '+status),tag=make('span','journey-next-tag',days===0?'오늘':days>0?'D-'+days:'진행 중');
  row.append(date,meta,tag);list.append(row);
 }
-function renderStudentProgress(completed,future){$('#studentProgress').classList.toggle('hidden',!!student?.guest_trial);renderProgressPasses();if(journeyOwner!==student?.id){journeyOwner=student?.id;journeyNextPage=1}journeyFuture=future;renderJourneyFuture()}
+function renderStudentProgress(completed,future){$('#studentProgress').classList.toggle('hidden',!!student?.guest_trial);if(journeyOwner!==student?.id){journeyOwner=student?.id;journeyNextPage=1}journeyFuture=future;renderJourneyFuture()}
 function studentDateLabel(d){return new Intl.DateTimeFormat('ko-KR',{month:'long',day:'numeric',weekday:'short',timeZone:'Asia/Seoul'}).format(new Date(d+'T12:00:00+09:00'))}
 function studentTimeRange(start,end){const label=t=>{const [h,m]=t.split(':').map(Number);return (h<12?'오전 ':'오후 ')+(h%12||12)+':'+String(m).padStart(2,'0')};return label(start)+'–'+label(end)}
 function studentBookingLimit(days){const d=new Date(today()+'T12:00:00Z');if(days===null){const day=d.getUTCDate();d.setUTCDate(1);d.setUTCMonth(d.getUTCMonth()+1);const last=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,0)).getUTCDate();d.setUTCDate(Math.min(day,last))}else d.setUTCDate(d.getUTCDate()+days);return d.toISOString().slice(0,10)}

@@ -11,6 +11,312 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ResponsiveStudyLayout(unittest.TestCase):
+    def test_profile_menu_is_three_by_two_on_desktop_and_two_by_three_on_mobile(self):
+        shell = (ROOT / 'static/index.html').read_text()
+        styles = ''.join((ROOT / path).read_text() for path in re.findall(
+            r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', shell))
+        profile = (ROOT / 'frontend/pages/student-profile.html').read_text()
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
+            try:
+                page = browser.new_page(viewport={'width':1280,'height':900})
+                page.set_content(styles + '<body class="studio-member-nav" data-studio-session-role="student">'
+                                 + '<main class="wrap" id="studioMain">' + profile + '</main></body>')
+                page.evaluate("""() => {
+                    document.getElementById('profile').classList.remove('hidden');
+                    document.getElementById('notificationJump').hidden=false;
+                }""")
+                menu=page.locator('#profileMainMenu')
+                buttons=menu.locator(':scope > button:visible')
+                for width,columns in ((1920,3),(1280,3),(820,3),(650,3),(649,2),(390,2)):
+                    with self.subTest(width=width):
+                        page.set_viewport_size({'width':width,'height':900})
+                        expect(buttons).to_have_count(6)
+                        self.assertEqual(menu.evaluate('e=>getComputedStyle(e).display'),'grid')
+                        self.assertEqual(menu.evaluate('e=>getComputedStyle(e).gridTemplateColumns.split(" ").length'),columns)
+                        ys=buttons.evaluate_all('es=>es.map(e=>Math.round(e.getBoundingClientRect().top))')
+                        self.assertEqual([ys.count(y) for y in sorted(set(ys))],[columns]*(6//columns))
+            finally:
+                browser.close()
+
+    def test_teacher_workspace_navigation_uses_brand_fonts(self):
+        shell = (ROOT / 'static/index.html').read_text()
+        styles = ''.join((ROOT / path).read_text() for path in re.findall(
+            r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', shell))
+        menu = ('<body class="teacher-workspace teacher-compact-workspace">'
+                '<aside id="teacherWorkspaceSideNav" class="teacher-workspace-nav">'
+                '<details class="teacher-workspace-nav-details" open><summary>Teacher Workspace</summary>'
+                '<nav class="teacher-workspace-nav-items">'
+                '<button class="secondary" aria-current="page">수강생</button>'
+                '<button class="secondary">Lesson Notes</button>'
+                '<button class="secondary">Lesson Materials</button>'
+                '</nav></details></aside><main id="studioMain" class="wrap">'
+                '<button id="outsideNav" class="secondary">Other action</button></main></body>')
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
+            try:
+                page = browser.new_page()
+                for width in (1440, 390):
+                    page.set_viewport_size({'width': width, 'height': 900})
+                    page.set_content(styles + menu)
+                    for item in page.locator('#teacherWorkspaceSideNav :is(summary,button)').all():
+                        fonts = item.evaluate('e=>getComputedStyle(e).fontFamily')
+                        self.assertIn('Studio Georgia Latin', fonts)
+                        self.assertIn('Gowun Dodum', fonts)
+                    outside = page.locator('#outsideNav').evaluate('e=>getComputedStyle(e).fontFamily')
+                    self.assertNotIn('Studio Georgia Latin', outside)
+                    selected = page.locator('#teacherWorkspaceSideNav [aria-current=page]')
+                    self.assertEqual(selected.evaluate('e=>getComputedStyle(e).backgroundColor'), 'rgb(233, 224, 242)')
+            finally:
+                browser.close()
+
+    def test_centered_sections_dashboard_cards_and_notification_menu(self):
+        shell = (ROOT / 'static/index.html').read_text()
+        styles = ''.join((ROOT / path).read_text() for path in re.findall(
+            r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', shell))
+        header = re.search(r'<header>.*?</header>', shell, re.S).group(0)
+        pages = ''.join((ROOT / 'frontend/pages' / name).read_text() for name in
+                        ('home.html','student-learning.html','student-booking.html',
+                         'student-profile.html','checkout.html','teacher-reader.html'))
+        controller = (ROOT / 'frontend/js/compact-navigation.js').read_text()
+        prefs = (ROOT / 'frontend/js/preferences-and-pwa.js').read_text()
+        prefs = prefs[prefs.index('const notificationKinds='):prefs.index('// Presentation/capability')]
+        navigation = (ROOT / 'frontend/js/account-navigation.js').read_text()
+        select_pane = navigation[navigation.index('function selectProfilePane('):
+                                 navigation.index("$('#profilePhotoEdit').onclick")]
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
+            try:
+                page = browser.new_page(viewport={'width':1920,'height':1000})
+                page.set_content(styles + '<body class="studio-visitor-nav" data-studio-session-role="guest">'
+                                 + header + '<main class="wrap" id="studioMain">' + pages + '</main></body>')
+                # Public navigation is centered in one compact ivory row beneath the intact artwork.
+                nav = page.locator('#studioHeaderNav')
+                banner = page.locator('#homeNav')
+                nb,bb=nav.bounding_box(),banner.bounding_box()
+                self.assertAlmostEqual(nb['y'],bb['y']+bb['height'],delta=2)
+                self.assertLessEqual(nb['height'],48)
+                self.assertEqual(nav.evaluate('e=>getComputedStyle(e).backgroundColor'),'rgb(250, 245, 238)')
+                self.assertEqual(nav.evaluate('e=>getComputedStyle(e).justifyContent'),'center')
+                for selector in ('#aboutNav','#headerCommunity>summary','#headerStudentSignIn'):
+                    self.assertEqual(page.locator(selector).evaluate('e=>getComputedStyle(e).backgroundColor'),'rgba(255, 255, 255, 0.94)')
+                self.assertEqual(page.locator('#headerCommunity').evaluate('e=>getComputedStyle(e).backgroundColor'),'rgba(0, 0, 0, 0)')
+                self.assertEqual(page.locator('#headerCommunity .header-community-menu').evaluate('e=>getComputedStyle(e).backgroundColor'),'rgba(255, 255, 255, 0.94)')
+                self.assertNotEqual(page.locator('#homeNav .studio-banner-art').evaluate('e=>getComputedStyle(e).display'),'none')
+                self.assertEqual(page.locator('#homeNav .studio-compact-wordmark').evaluate('e=>getComputedStyle(e).display'),'none')
+                self.assertAlmostEqual(page.locator('#account').bounding_box()['width'],1280,delta=2)
+                home_width=page.locator('#account .home-calendar').bounding_box()['width']
+                welcome_width=page.locator('#account #guestAccessCard').bounding_box()['width']
+                self.assertAlmostEqual(home_width/(home_width+welcome_width),.72,delta=.02)
+                page.set_viewport_size({'width':1344,'height':900})
+                account_box=page.locator('#account').bounding_box()
+                self.assertAlmostEqual(account_box['width'],1344*.88,delta=2)
+                self.assertAlmostEqual(account_box['x'],(1344-account_box['width'])/2,delta=2)
+                page.set_viewport_size({'width':1920,'height':1000})
+                page.evaluate("""() => {
+                    document.body.dataset.studioSessionRole='student';
+                    document.body.className='studio-member-nav';
+                    for (const id of ['myLessonTabs','learningInboxOpen','studentReaderOpen','speakingSimulationTab']) {
+                        const el=document.getElementById(id);el.hidden=false;el.classList.remove('hidden');
+                    }
+                    const journal=document.createElement('button');journal.id='todayBlessingOpen';journal.innerText='My Journal';
+                    document.getElementById('journeyTab').after(journal);
+                }""")
+                page.add_script_tag(content=controller)
+                page.add_script_tag(content="""
+                    const $=s=>document.querySelector(s);
+                    let student={id:'fictional',guest_trial:false},admin=false,local=false,
+                        config={review:false,notificationsEnabled:false,pushEnabled:false};
+                    function rememberNavigationChoice(){}
+                    function placeReservationCard(){}
+                """ + prefs + select_pane)
+                page.evaluate("renderNotificationSettings()")
+                def show(id):
+                    page.evaluate("""id => {for (const s of document.querySelectorAll('main.wrap > section'))
+                        s.classList.toggle('hidden',s.id!==id);}""", id)
+                    page.evaluate("()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
+                for id, limit in (('myLessons',790),('profile',790),('checkout',790)):
+                    show(id)
+                    box=page.locator('#'+id).bounding_box()
+                    self.assertAlmostEqual(box['width'],limit,delta=2,msg=str((id,box)))
+                    available=page.evaluate('document.documentElement.clientWidth')
+                    self.assertAlmostEqual(box['x'],available-box['x']-box['width'],delta=2,msg=str((id,box,available)))
+                    self.assertAlmostEqual(banner.bounding_box()['x'],box['x'],delta=2)
+                show('student')
+                box=page.locator('#student').bounding_box()
+                page_width=page.locator('main.wrap').evaluate('e=>e.clientWidth-parseFloat(getComputedStyle(e).paddingLeft)-parseFloat(getComputedStyle(e).paddingRight)')
+                self.assertAlmostEqual(box['width'],min(1280,page_width),delta=2)
+                picker=page.locator('#student .booking-picker').bounding_box()['width']
+                summary=page.locator('#student .booking-summary').bounding_box()['width']
+                self.assertAlmostEqual(picker/(picker+summary),.60,delta=.02)
+                self.assertEqual(page.locator('body > header').evaluate('e=>getComputedStyle(e).backgroundColor'),'rgb(250, 245, 238)')
+                self.assertEqual(banner.evaluate('e=>getComputedStyle(e).backgroundColor'),'rgba(0, 0, 0, 0)')
+                page.set_viewport_size({'width':1344,'height':900})
+                booking_box=page.locator('#student').bounding_box()
+                self.assertAlmostEqual(booking_box['width'],1344*.88,delta=2)
+                self.assertAlmostEqual(booking_box['x'],(1344-booking_box['width'])/2,delta=2)
+                self.assertAlmostEqual(banner.bounding_box()['x'],booking_box['x'],delta=2)
+                page.set_viewport_size({'width':1920,'height':1000})
+                box=page.locator('#student').bounding_box()
+                self.assertGreater(box['width'],790)
+                self.assertAlmostEqual(banner.bounding_box()['x'],box['x'],delta=2)
+                self.assertEqual(page.locator('#homeNav .studio-banner-art').evaluate('e=>getComputedStyle(e).display'),'none')
+                self.assertNotEqual(page.locator('#homeNav .studio-compact-wordmark').evaluate('e=>getComputedStyle(e).display'),'none')
+                booking=page.locator('#student .booking-tab-menu')
+                expect(booking.locator('button[data-booking-pane]')).to_have_count(2)
+                expect(booking.locator('.studio-adaptive-trigger')).to_have_count(0)
+                for pane in ('new','upcoming'):
+                    page.evaluate("pane=>{const el=document.getElementById('student');el.dataset.bookingPane=pane;for(const b of el.querySelectorAll('.booking-tab-menu button'))b.setAttribute('aria-pressed',String(b.dataset.bookingPane===pane))}",pane)
+                    self.assertEqual(booking.locator('button[data-booking-pane]:visible').count(),2)
+                    expect(booking.locator(f'button[data-booking-pane={pane}]')).to_have_attribute('aria-pressed','true')
+                page.evaluate("document.getElementById('student').dataset.bookingPane='new'")
+                self.assertEqual(page.locator('#student .date-time-grid').evaluate('e=>getComputedStyle(e).gridTemplateColumns.split(" ").length'),2)
+                show('myLessons')
+                tiles=page.locator('#myLessonTabs > button:not(.studio-adaptive-trigger):visible')
+                self.assertEqual(tiles.count(),6)
+                tile_geometry=tiles.evaluate_all("""es=>es.map(e=>({id:e.id,direction:getComputedStyle(e).flexDirection,
+                    height:e.getBoundingClientRect().height,border:parseFloat(getComputedStyle(e).borderTopWidth)}))""")
+                self.assertTrue(all(t['direction']=='row' and t['height']>=48 and t['border']>0 for t in tile_geometry),tile_geometry)
+                self.assertEqual(page.locator('#myLessonTabs').evaluate('e=>getComputedStyle(e).gridTemplateColumns.split(" ").length'),3)
+                self.assertEqual(page.locator('#myLessons #progressPasses').count(),0)
+                show('profile')
+                page.evaluate("selectProfilePane('history',false)")
+                self.assertEqual(page.locator('#profile .profile-menu').evaluate('e=>getComputedStyle(e).display'),'grid')
+                self.assertEqual(page.locator('#profile .profile-menu').evaluate('e=>getComputedStyle(e).gridTemplateColumns.split(" ").length'),3)
+                menu_buttons=page.locator('#profile .profile-menu > button:visible')
+                expect(menu_buttons).to_have_count(6)
+                menu_rows=menu_buttons.evaluate_all("es=>es.map(e=>Math.round(e.getBoundingClientRect().top))")
+                self.assertEqual(len(set(menu_rows)),2)
+                self.assertEqual([menu_rows.count(y) for y in sorted(set(menu_rows))],[3,3])
+                # Real profile pass rendering: matching color palette and equal ticket geometry.
+                learning = (ROOT / 'frontend/js/learning-tools.js').read_text()
+                painter = learning[learning.index('const progressExpiryLabel='):learning.index('function paginateLessonNotes(')]
+                page.add_script_tag(content="""
+                    const passOrders=[{duration:100,status:'paid',amount:1,quantity:4,remaining:1.5,created:3,expires_at:1},
+                      {duration:50,status:'paid',amount:1,quantity:4,remaining:4,created:2,expires_at:1},
+                      {duration:25,status:'paid',amount:1,quantity:4,remaining:2,created:1,expires_at:1},
+                      {duration:25,status:'paid',amount:1,quantity:4,remaining:0,created:0,expires_at:1}];
+                    function make(tag,cls='',txt=''){const el=document.createElement(tag);el.className=cls;el.textContent=txt;return el}
+                    function balance(n){return passOrders.find(r=>r.duration===n).remaining}
+                    function activePass(){return true}
+                    function expiryMillis(){return Date.now()+86400000}
+                """ + painter)
+                page.evaluate("renderProgressPasses()")
+                pass_blocks=page.locator('#progressPasses .pass-block')
+                self.assertEqual(pass_blocks.count(),12)
+                expect(page.locator('#progressPasses .journey-bundle')).to_have_count(3)
+                expect(page.locator('#progressPasses .journey-pager')).to_have_count(0)
+                self.assertTrue(page.locator('#progressPasses').evaluate("""e=>{
+                    const card=e.closest('.profile-pass-summary'),cs=getComputedStyle(card);
+                    const width=card.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight);
+                    return Math.abs(e.getBoundingClientRect().width-width)<2;
+                }"""))
+                self.assertTrue(page.locator('.journey-pass-totals .journey-pass-cell').evaluate_all("""es=>{
+                    const rects=es.map(e=>e.getBoundingClientRect());
+                    return es.length===3 && rects.every(r=>Math.abs(r.top-rects[0].top)<1 && Math.abs(r.width-rects[0].width)<1);
+                }"""))
+                self.assertTrue(pass_blocks.evaluate_all("""es=>es.every(e=>Math.abs(e.getBoundingClientRect().width-es[0].getBoundingClientRect().width)<1 && e.getBoundingClientRect().height>=30)"""))
+                self.assertEqual(page.locator('.pass-block--100:not(.partial):not(.unavailable)').evaluate("e=>getComputedStyle(e).backgroundColor"),'rgb(220, 234, 250)')
+                self.assertIn('rgb(220, 234, 250)',page.locator('.pass-block--100.partial').evaluate("e=>getComputedStyle(e).backgroundImage"))
+                self.assertEqual(page.locator('.pass-block--50').first.evaluate("e=>getComputedStyle(e).backgroundColor"),'rgb(220, 239, 232)')
+                self.assertEqual(page.locator('.pass-block--25:not(.unavailable)').first.evaluate("e=>getComputedStyle(e).backgroundColor"),'rgb(255, 245, 223)')
+                self.assertEqual(page.locator('.pass-block--25.unavailable').count(),2)
+                show('myLessons')
+                self.assertEqual(page.locator('#journeyPanel').evaluate("e=>getComputedStyle(e).animationName"),'studio-learning-section-enter')
+                page.emulate_media(reduced_motion='reduce')
+                self.assertEqual(page.locator('#journeyPanel').evaluate("e=>getComputedStyle(e).animationName"),'none')
+                page.emulate_media(reduced_motion='no-preference')
+                show('profile')
+                page.locator('#notificationJump').click()
+                expect(page.locator('#notificationJump')).to_have_attribute('aria-pressed','true')
+                expect(page.locator('#notificationCard')).to_be_visible()
+                notice_box=page.locator('#notificationCard').bounding_box()
+                profile_box=page.locator('#profile').bounding_box()
+                self.assertAlmostEqual(notice_box['width'],profile_box['width'],delta=2)
+                page.set_viewport_size({'width':390,'height':844})
+                page.evaluate("()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
+                expect(page.locator('#notificationJump')).to_be_visible()
+                for id in ('myLessons','student','profile','checkout'):
+                    show(id)
+                    box=page.locator('#'+id).bounding_box()
+                    available=page.evaluate('document.documentElement.clientWidth')
+                    self.assertLessEqual(box['x']+box['width'],available+1)
+                    self.assertAlmostEqual(box['x'],available-box['x']-box['width'],delta=2,msg=str((id,box,available)))
+                    if id=='student':
+                        expect(page.locator('#student .booking-tab-menu .studio-adaptive-trigger')).to_have_count(0)
+                        self.assertEqual(page.locator('#student .booking-tab-menu button[data-booking-pane]:visible').count(),2)
+                show('profile')
+                self.assertEqual(page.locator('#profile .profile-menu').evaluate('e=>getComputedStyle(e).gridTemplateColumns.split(" ").length'),2)
+                page.evaluate("selectProfilePane('messages'); document.getElementById('profileDirectPanel').hidden=false; document.getElementById('profileDirectForm').hidden=false")
+                for width in (390,1920):
+                    page.set_viewport_size({'width':width,'height':900})
+                    panel=page.locator('#profileDirectPanel').bounding_box()
+                    editor=page.locator('#profileDirectForm textarea').bounding_box()
+                    send=page.locator('#profileDirectForm button').bounding_box()
+                    self.assertGreater(editor['width'],send['width'])
+                    self.assertGreaterEqual(editor['width'],150)
+                    self.assertGreaterEqual(send['height'],44)
+                    self.assertLessEqual(send['x']+send['width'],panel['x']+panel['width'])
+                    profile_box=page.locator('#profile').bounding_box()
+                    self.assertAlmostEqual(panel['width'],profile_box['width'],delta=2)
+                    self.assertAlmostEqual(panel['x'],profile_box['x'],delta=2)
+                page.evaluate("student.guest_trial=true; renderNotificationSettings()")
+                expect(page.locator('#notificationJump')).to_be_hidden()
+                expect(page.locator('#notificationCard')).to_be_hidden()
+                page.set_viewport_size({'width':1920,'height':1000})
+                show('teacherReaderPage')
+                self.assertGreater(page.locator('#teacherReaderPage').bounding_box()['width'],1440)
+            finally:
+                browser.close()
+
+    def test_lesson_workspace_subtabs_preserve_routes_and_eligibility(self):
+        markup=(ROOT/'frontend/pages/student-learning.html').read_text()
+        workspace=(ROOT/'frontend/js/workspace-and-students.js').read_text()
+        core=workspace[workspace.index('function canViewMyNotes()'):workspace.index("$('#reviewPerksOpen').onclick")]
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
+            try:
+                page=browser.new_page()
+                page.set_content('<main>'+markup+'<div id="lessonNotesPanel">Sample lesson note</div></main><style>.hidden{display:none!important}</style>')
+                page.add_script_tag(content="""
+                    const $=s=>document.querySelector(s);
+                    let student={id:'sample',guest_trial:false},admin=false,config={review:false},
+                        publicPage=false,local=true,currentStudioView='myLessons',materialOpens=0;
+                    function suspendInlineStudy(){}
+                    function rememberNavigationChoice(){}
+                    function syncMobileNav(){}
+                    function ensureSpeakingScripts(){}
+                    async function loadHistory(){}
+                    async function loadVocabulary(){}
+                    async function openMaterials(){materialOpens++;currentStudioView='studentMaterialsPage';selectMyLessonTab('materials')}
+                    function view(id,replace,options){currentStudioView=id;selectMyLessonTab(options.learningTab,options.focusTab)}
+                """+core+"\n$('#lessonNotesOpen').onclick=()=>activateMyLessonTab('lessons');$('#learningInboxOpen').onclick=()=>activateMyLessonTab('materials');")
+                page.evaluate("$('#myLessons').classList.remove('hidden');selectMyLessonTab('journey')")
+                expect(page.locator('#lessonWorkspace')).to_be_hidden()
+                page.locator('#lessonNotesOpen').click()
+                expect(page.locator('#lessonNotesOpen')).to_have_attribute('aria-selected','true')
+                expect(page.locator('#lessonNotesSubTab')).to_have_attribute('aria-selected','true')
+                expect(page.locator('#lessonNotesTabPanel')).to_be_visible()
+                page.locator('#learningInboxOpen').click()
+                expect(page.locator('#lessonNotesOpen')).to_have_attribute('aria-selected','true')
+                expect(page.locator('#learningInboxOpen')).to_have_attribute('aria-selected','true')
+                expect(page.locator('#studentMaterialsPage')).to_be_visible()
+                expect(page.locator('#lessonNotesTabPanel')).to_be_hidden()
+                self.assertEqual(page.evaluate('materialOpens'),1)
+                page.locator('#lessonNotesSubTab').click()
+                expect(page.locator('#lessonNotesTabPanel')).to_be_visible()
+                expect(page.locator('#studentMaterialsPage')).to_be_hidden()
+                page.locator('#journeyTab').click()
+                expect(page.locator('#lessonWorkspace')).to_be_hidden()
+                page.evaluate("config.review=true;selectMyLessonTab('lessons')")
+                expect(page.locator('#lessonNotesTabPanel')).to_be_visible()
+                expect(page.locator('#learningInboxOpen')).to_be_hidden()
+                page.evaluate("student.guest_trial=true;selectMyLessonTab('lessons')")
+                expect(page.locator('#myLessonTabs')).to_be_hidden()
+                expect(page.locator('#lessonWorkspace')).to_be_hidden()
+            finally:
+                browser.close()
+
     def test_speaking_simulation_recordings_are_private_and_responsive(self):
         pages = ROOT / 'frontend/pages/student-learning.html'
         shell = (ROOT / 'static/index.html').read_text()
@@ -505,8 +811,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             expect(tabs.locator('button[aria-selected=true]')).to_be_visible()
                             tab_counts.append(tabs.locator('button:not(.studio-adaptive-trigger):visible').count())
                             self.assertTrue(tabs.evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
-                            if width>=1280:
-                                expect(tabs.locator('.studio-adaptive-trigger')).to_be_hidden()
+                            self.assertEqual(tabs.evaluate('e=>getComputedStyle(e).gridTemplateColumns.split(" ").length'),3 if width>=650 else 2)
+                            expect(tabs.locator('.studio-adaptive-trigger')).to_have_count(0)
                             self.assertTrue(result['fits'],(role,width,result))
                             self.assertTrue(result['oneLine'],(role,width,result))
                             if role!='guest' and width<=390:
@@ -536,28 +842,23 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 expect(toggle).to_be_hidden()
                         self.assertGreaterEqual(counts[-1],counts[0])
                         self.assertGreaterEqual(counts[2],counts[0])
-                        self.assertGreater(tab_counts[-1],tab_counts[0])
-                        self.assertGreaterEqual(tab_counts[1],2)
+                        self.assertTrue(all(n==tab_counts[0] for n in tab_counts))
+                        self.assertGreaterEqual(tab_counts[0],2)
                         page.set_viewport_size({'width':320,'height':740})
                         page.evaluate("()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
                         tabs=page.locator('#myLessonTabs')
-                        self.assertEqual(tabs.evaluate('e=>getComputedStyle(e).display'),'flex')
-                        page.wait_for_function("()=>document.getElementById('myLessonTabs').scrollWidth<=document.getElementById('myLessonTabs').clientWidth+2")
+                        self.assertEqual(tabs.evaluate('e=>getComputedStyle(e).display'),'grid')
                         self.assertTrue(tabs.evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
                         expect(tabs.locator('button[aria-selected=true]')).to_be_visible()
-                        self.assertGreaterEqual(tabs.locator('button:not(.studio-adaptive-trigger):visible').count(),1)
-                        hidden_tabs=tabs.locator('button[data-adaptive-overflow]')
-                        self.assertGreater(hidden_tabs.count(),0)
-                        chosen=hidden_tabs.first.get_attribute('id')
+                        expect(tabs.locator('button[data-adaptive-overflow]')).to_have_count(0)
+                        chosen=tabs.locator('button[role=tab]:visible').last.get_attribute('id')
                         page.evaluate("""id=>{const el=document.getElementById(id);el.onclick=()=>{
                           for(const item of document.querySelectorAll('#myLessonTabs > button[role=tab]'))item.setAttribute('aria-selected',String(item===el));
                           el.dataset.testActivated='true';
                         }}""",chosen)
-                        tabs.locator('.studio-adaptive-trigger').click()
-                        tabs.locator('.studio-adaptive-menu > [data-overflow-source="'+chosen+'"]').click()
+                        page.locator('#'+chosen).click()
                         expect(page.locator('#'+chosen)).to_have_attribute('data-test-activated','true')
-                        if page.locator('#'+chosen).get_attribute('role')=='tab':
-                            expect(page.locator('#'+chosen)).to_be_visible()
+                        expect(page.locator('#'+chosen)).to_be_visible()
                         page.close()
             finally:
                 browser.close()

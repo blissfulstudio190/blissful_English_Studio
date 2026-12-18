@@ -1,8 +1,9 @@
-/* Standalone sandbox fixture. No production request is ever made from this runtime. */
+/* Sandboxed student preview. Data is an authorized read-only snapshot or synthetic fixture. */
 (function(){
  window.studioStudentPreview=true;
  const boot=JSON.parse(document.getElementById('studioBootstrap').textContent);
- const me=boot.me,owner=me.student.id,ts=Date.now()/1000;
+ const me=boot.me,owner=me.student.id,ts=Date.now()/1000,snapshot=boot.preview;
+ window.studioSelectedStudentPreview=!!snapshot;
  const dateAt=offset=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(new Date(Date.now()+offset*86400000));
  const today=dateAt(0),order={id:'sample-order',display_number:'SAMPLE-001',student_id:owner,duration:50,quantity:4,remaining:3,amount:190000,status:'paid',created:ts-604800,paid_at:ts-604800,expires_at:ts+3024000,payment_method:'bank',payment_detail:'Bank transfer',payment_live:1};
  const completed={id:'sample-lesson-1',student_id:owner,date:dateAt(-3),start:'14:00',end:'14:50',duration:50,amount:47500,focus:'Daily conversation',status:'paid',pass_order:order.id,lesson_mode:'in_person',lesson_location:'샘플 수업 장소',meeting_url:''};
@@ -21,8 +22,15 @@
    if(target.matches('a[href]')&&(target.getAttribute('href')||'').startsWith('#'))return;
    e.preventDefault();e.stopImmediatePropagation();
  },true);
+ document.addEventListener('DOMContentLoaded',()=>{
+   if(!snapshot)return;
+   const bar=document.createElement('div');bar.className='student-preview-banner';
+   bar.textContent='학생 화면 · '+me.student.name+' · 읽기 전용 (개인 기록 및 첨부 파일 제외)';
+   document.body.prepend(bar);
+ },{once:true});
  window.studioPreviewRequest=async(path,data,method)=>{
    const [key,query='']=String(path).split('?'),q=new URLSearchParams(query),write=(method||(data?'POST':'GET')).toUpperCase()!=='GET';
+   if(snapshot&&write)return unavailable();
    if(key==='student/diary'&&write){
      const day=data.day||today,entry_id=data.entry_id||day;let item=entries.find(x=>x.entry_id===entry_id);
      if(data.action==='save'){item={day,entry_id,original:data.original,corrected:'',feedback:'',updated:new Date().toISOString(),visibility:'private',custom_title:data.title||'',topic_title:data.title||topic.topic,rich:data.rich||null,recording_count:0};entries=[item,...entries.filter(x=>x.entry_id!==entry_id)];return copy({ok:true,item})}
@@ -35,12 +43,19 @@
    switch(key){
     case 'config':return copy(boot.config);
     case 'student/me':return copy(me);
-    case 'student/passes':return copy({orders:[order],manual_receipts:[],bank_test_allowed:false});
-    case 'student/history':return copy({records:[upcoming,completed],events:[]});
-    case 'slots':{const day=q.get('date')||today;return {date:day,slots:['12:00','14:00','15:00','17:00','19:00']}}
-    case 'studio/workspace':return copy({items:notes,students:[],adjustments:[],code:'SAMPLE'});
-    case 'studio/garden':return {points:24,growth_points:24,level:'unassessed',master_count:0,today:2,limit:10,counts:{read:1,listen:1,shadow:0}};
-    case 'studio/materials':return {items:[],page:1,pages:1,total:0};
+    case 'student/passes':return copy({orders:snapshot?snapshot.orders:[order],manual_receipts:[],bank_test_allowed:false});
+    case 'student/history':return copy({records:snapshot?snapshot.records:[upcoming,completed],events:[]});
+    case 'slots':{const day=q.get('date')||today;return {date:day,slots:snapshot?[]:['12:00','14:00','15:00','17:00','19:00']}}
+    case 'studio/workspace':return copy({items:snapshot?snapshot.notes:notes,students:[],adjustments:[],code:snapshot?'':'SAMPLE'});
+    case 'studio/garden':if(snapshot)return copy(snapshot.garden);return {points:24,growth_points:24,level:'unassessed',master_count:0,today:2,limit:10,counts:{read:1,listen:1,shadow:0}};
+    case 'studio/materials':{
+      const rows=snapshot?.materials||[],id=q.get('id');
+      if(id){const item=rows.find(r=>r.id===id);if(!item)return unavailable();return copy({item,annotations:[],student_notes:[]})}
+      const query=(q.get('q')||'').toLowerCase().trim(),lesson=q.get('lesson'),filtered=rows.filter(r=>(!lesson||r.lesson_id===lesson)&&[r.title,r.text,r.lesson_date].join(' ').toLowerCase().includes(query));
+      const pages=Math.max(1,Math.ceil(filtered.length/10)),target=filtered.findIndex(r=>r.id===q.get('target')),page=target>=0?Math.floor(target/10)+1:Math.min(pages,Math.max(1,Number(q.get('page'))||1));
+      return copy({items:filtered.slice((page-1)*10,page*10),page,pages,total:filtered.length});
+    }
+    case 'learning/overview':return snapshot?copy(snapshot.overview):unavailable();
     case 'student/diary':return copy({items:entries,today,ai_enabled:false});
     case 'student/diary/topic':return copy({topic:{...topic,day:q.get('day')||today}});
     case 'student/diary/recordings':return {items:[]};
@@ -49,10 +64,10 @@
     case 'board':case 'daily-beatitudes':return {posts:[]};
     case 'studio/reviews':return {items:[]};
     case 'studio/lesson-reviews':return {items:[],options:[],reviews:[]};
-    case 'student/certificates':return {today,orders:[{id:order.id,start:dateAt(-7),end:dateAt(35),duration:50,quantity:4}]};
+    case 'student/certificates':return {today,orders:snapshot?[]:[{id:order.id,start:dateAt(-7),end:dateAt(35),duration:50,quantity:4}]};
     case 'student/reader/usage':return {voice_enabled:false,document_enabled:false,introductory_unlimited:false,voice_limit:0,voice_remaining:0,document_limit:0,document_remaining:0};
     case 'studio/pronunciation':return {enabled:false};
-    case 'student/speech-voice':return {voice:''};
+    case 'student/speech-voice':return {voice:snapshot?me.student.speech_voice||'':''};
     case 'studio/direct-messages':case 'studio/direct-message':case 'studio/contact':return {items:[],messages:[],unread:0,threads:[]};
     default:return unavailable();
    }
