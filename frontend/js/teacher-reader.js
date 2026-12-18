@@ -427,7 +427,9 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
    while(word-remaining<0&&index>0){remaining-=word+1;index--;plan=speechPlan(pages[index]);tokens=[...plan.text.matchAll(/\S+/g)].map(m=>m.index);word=Math.max(0,tokens.length-1)}
   }
   const destination=Math.max(0,word+direction*remaining),offset=plan.sourceAt(tokens[destination]??plan.text.length);
-  if(!rememberReadingPosition(index,offset))return;
+  // Transport skips are intentional navigation, not accidental document
+  // jumps. Keep the previous-position action for explicit source jumps.
+  if(index===pageIndex&&offset===position)return;
   if(index!==pageIndex)go(index,false,false);
   setPosition(offset,true);if(!pdfPane.hidden)centerReadingWord(activeOriginal||pdfActive,pdfPane);
   void savePosition();
