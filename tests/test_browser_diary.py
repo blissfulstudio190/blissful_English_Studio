@@ -2254,7 +2254,7 @@ class BrowserDiary(unittest.TestCase):
                         page.context.add_cookies([{'name':cookie.key,'value':cookie.value,'url':origin}])
                     page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
                     page.goto(origin,wait_until='domcontentloaded')
-                    page.wait_for_function("typeof view==='function' && student?.id==='journalist'" if author else "typeof view==='function'")
+                    page.wait_for_function("typeof view==='function' && student?.id==='journalist'" if author else "!!window.studioHomeCalendar")
                     return page
 
                 page=open_page(author=True)
@@ -2318,7 +2318,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('#sevenBeatitudesFeed .feed-music')).to_contain_text(song['title'])
 
                 guest=open_page()
-                guest.evaluate("view('sevenBeatitudes')")
+                guest.locator('#sevenBeatitudesNav').evaluate('button=>button.click()')
                 post=guest.locator('.diary-feed-post')
                 expect(post.locator('.journal-shared-text')).to_be_visible()
                 expect(post.locator('canvas')).to_have_count(0)

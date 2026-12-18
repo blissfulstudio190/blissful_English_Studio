@@ -333,7 +333,7 @@ class BrowserSignup(unittest.TestCase):
         import re
         from studio_page import load_studio_page
         root=Path(__file__).resolve().parents[1]
-        nav=(root/'frontend/js/booking-and-account.js').read_text(encoding='utf-8')
+        nav=(root/'frontend/js/account-navigation.js').read_text(encoding='utf-8')
         history=(root/'frontend/js/sms-verification.js').read_text(encoding='utf-8')
         helper=nav[nav.index('function syncLearningPageTitle(){'):nav.index('let referralViewOwner=null;')]
         refresh=history[history.index('async function loadHistory(){'):history.index("let past=$('#studentRecords')",history.index('async function loadHistory(){'))]
@@ -1085,6 +1085,30 @@ class BrowserSignup(unittest.TestCase):
                         requests.append(route.request.post_data_json)
                         route.fulfill(json={'ok':True})
                     page.route('**/api/student/signup-email',signup_email)
+                    # The canonical homepage must work without the complete app.
+                    page.goto(origin+'/', wait_until='load')
+                    page.locator('#homeCalendar .day').first.wait_for()
+                    self.assertEqual(page.locator('script[src*="/studio-assets/core-"]').count(),0)
+                    self.assertEqual(page.locator('#teacherReaderPage').count(),0)
+                    cell=page.locator('#homeCalendar button[data-home-date]:enabled').first
+                    cell.wait_for()
+                    cell.evaluate('element=>window.initialCalendarCell=element')
+                    cell.click()
+                    page.wait_for_function("window.initialCalendarCell?.isConnected && window.initialCalendarCell.getAttribute('aria-pressed')==='true'")
+                    page.locator('#homeBook').click()
+                    self.assertIn('로그인 후 이용할 수 있어요.',page.locator('#guestPassMessage').inner_text())
+                    for width in (320, 390, 844):
+                        page.set_viewport_size({'width':width,'height':850})
+                        self.assertTrue(page.locator('#homeCalendar').is_visible())
+                        self.assertTrue(page.evaluate('document.documentElement.scrollWidth<=innerWidth+2'),width)
+                    page.locator('#heroRegister').click()
+                    page.wait_for_url('**/?page=signup')
+                    page.locator('#studentForm input[name=email]').wait_for()
+                    # Guest trial entry goes through the original application handler.
+                    page.goto(origin+'/',wait_until='load')
+                    page.locator('#guestTrialOpen').evaluate('button=>button.click()')
+                    page.locator('#guestTrialPage').wait_for(state='visible')
+                    self.assertEqual(page.locator('script[src*="/studio-assets/core-"]').count(),1)
                     # Guests intentionally do not load the study bundle. An element
                     # with id=sevenBeatitudes must not masquerade as its controller.
                     page.goto(origin+'/?page=home',wait_until='load')
@@ -1093,6 +1117,12 @@ class BrowserSignup(unittest.TestCase):
                     self.assertFalse(page.locator('#homeStartupStatus').is_visible(),errors)
                     self.assertFalse(any('Studio startup failed' in error for error in errors),errors)
                     self.assertEqual(page.evaluate('typeof window.studioSevenBeatitudes'),'undefined')
+                    skip=page.locator('.studio-skip-link')
+                    skip.focus()
+                    self.assertTrue(skip.evaluate("e=>e.getBoundingClientRect().width>1 && document.activeElement===e"))
+                    skip.press('Enter')
+                    page.wait_for_function("document.activeElement?.id==='studioMain'")
+
                     # Opening the public feed must load the shared journal code on demand.
                     page.route('**/api/diary/community?*',lambda route:route.fulfill(json={'items':[
                         {'post_key':'sample','day':'2026-12-15','corrected':'Music.',
@@ -1139,6 +1169,33 @@ class BrowserSignup(unittest.TestCase):
                             await Promise.all([ensureStudioScripts(identity),ensureStudioScripts(identity)]);
                         }""")
                         self.assertTrue(page.evaluate("!!window.teacherReader && !!window.studentJournal"))
+                        self.assertEqual(page.locator('script[src^="/studio-assets/speaking-"]').count(),0)
+                        attempts=[]
+                        def speaking_asset(route):
+                            attempts.append(route.request.url)
+                            if len(attempts)==1: route.abort()
+                            else: route.continue_()
+                        page.route('**/studio-assets/speaking-*.js',speaking_asset)
+                        page.evaluate('''() => {
+                          student={id:'synthetic-student',guest_trial:false};admin=false;
+                          currentStudioView='myLessons';
+                          document.getElementById('myLessons').classList.remove('hidden');
+                          selectMyLessonTab('speaking');
+                          ensureSpeakingScripts();
+                        }''')
+                        page.locator('#speakingStatus button').wait_for(state='visible')
+                        self.assertFalse(page.locator('#speakingSetup').is_visible())
+                        self.assertEqual(len(attempts),1)
+                        page.locator('#speakingStatus button').click()
+                        page.wait_for_function('!!window.studioSpeakingSimulation')
+                        page.locator('#speakingSetup').wait_for(state='visible')
+                        page.locator('[data-speaking-exam="toss"]').click()
+                        self.assertGreater(page.locator('#speakingTossGoal option').count(),1)
+                        page.evaluate("selectMyLessonTab('journey');selectMyLessonTab('speaking');ensureSpeakingScripts()")
+                        self.assertEqual(len(attempts),2)
+                        self.assertEqual(page.locator('script[src^="/studio-assets/speaking-"]').count(),1)
+                        page.evaluate("student=null;currentStudioView='authPage';window.studioSpeakingSimulation.sync()")
+
                         self.assertEqual(page.evaluate("typeof loadAccounting"), 'undefined')
                         page.evaluate("ensureStudioScripts({teacher:true})")
                         self.assertEqual(page.evaluate("typeof loadAccounting"), 'function')

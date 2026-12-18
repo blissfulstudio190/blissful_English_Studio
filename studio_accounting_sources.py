@@ -7,8 +7,16 @@ def order_source(row):
     return 'live' if row['live']==1 else 'legacy'
 
 
-def ledger_orders(c, student_owner):
+def ledger_orders(c, student_owner, *, order_id=None):
     """Read the order evidence once for both pass balances and signed cash events."""
+    filters, args = [], []
+    if student_owner is not None:
+        filters.append("p.student_id=?")
+        args.append(student_owner)
+    if order_id is not None:
+        filters.append("p.id=?")
+        args.append(order_id)
+    where = " WHERE " + " AND ".join(filters) if filters else ""
     orders=[dict(r) for r in c.execute("""SELECT p.id,p.student_id,p.duration,p.quantity,p.remaining,p.amount,p.status,p.created,p.expires_at,
       CASE WHEN COALESCE(p.paymentKey,'')<>'' OR (p.payment_method='bank' AND COALESCE(p.bank_reference,'')<>'') THEN 1 ELSE 0 END has_payment,
       a.paid_at,a.method,a.live,
@@ -16,8 +24,7 @@ def ledger_orders(c, student_owner):
       (SELECT COALESCE(SUM(amount),0) FROM pass_refund_events f WHERE f.order_id=p.id AND f.action='complete') refunded,
       (SELECT name FROM students s WHERE s.id=p.student_id) student_name
       FROM pass_orders p LEFT JOIN accounting_payments a ON a.order_id=p.id""" +
-      (" WHERE p.student_id=?" if student_owner is not None else "") + " ORDER BY p.created DESC",
-      (student_owner,) if student_owner is not None else ())]
+      where + " ORDER BY p.created DESC", args)]
     for order in orders:
         order['source'] = order_source(order)
     return orders

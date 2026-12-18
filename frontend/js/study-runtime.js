@@ -323,3 +323,17 @@ function buildStudyDock(title,actions,speedLabel,settingsNodes,extras=[]){
  dock.setAttribute('role','region');dock.setAttribute('aria-label',title+' playback controls');dock.dataset.studyTitle=title;
  settings.append(studyIcon(make('summary','','재생 설정'),'chevron-down','재생 설정'),...settingsNodes);row.append(name,actions);if(speedLabel)row.append(speedLabel);row.append(settings);dock.append(row,...extras);return dock;
 }
+
+
+// Keep the current/nearby PDF pages; discard decoded images and large overlays
+// only well outside the viewport. Callers preserve the page's aspect ratio.
+function pruneDistantPdfPages(pane, figures, protectedPage, isRendered, release, limit=6){
+ const rendered=Array.from(figures).filter(isRendered);
+ if(rendered.length<=limit)return;
+ const view=pane.getBoundingClientRect(),margin=Math.max(pane.clientHeight*2,600);
+ const candidates=rendered.filter(node=>node!==protectedPage).map(node=>{
+  const rect=node.getBoundingClientRect();
+  return {node,distance:Math.max(view.top-rect.bottom,rect.top-view.bottom,0)};
+ }).filter(item=>item.distance>margin).sort((a,b)=>b.distance-a.distance);
+ for(const item of candidates.slice(0,Math.max(0,rendered.length-limit)))release(item.node);
+}

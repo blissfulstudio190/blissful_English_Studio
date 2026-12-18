@@ -23,6 +23,40 @@ def student_transactions(c,owner,current):
     return snapshot(c,'0001-01-01','9999-12-31',current,student_owner=owner)
 
 
+def adjustable_payment(c, ident, current):
+    """Project only the requested active ledger payment under the caller's write lock.
+
+    Preserve exactly the same test/legacy/excluded filters and adjusted values as
+    the full report, without scanning all students, bookings, expenses or passes.
+    """
+    kind, _, key = ident.partition(':')
+    if kind == 'purchase' and key:
+        order_id, refund = key, None
+    elif kind == 'refund' and key.isascii() and key.isdecimal() and len(key) <= 19:
+        refund = c.execute(
+            "SELECT id,order_id,amount,created FROM pass_refund_events WHERE id=? AND action='complete'",
+            (key,)).fetchone()
+        if not refund or str(refund['id']) != key:
+            return None
+        order_id = refund['order_id']
+    else:
+        return None
+    orders = ledger_orders(c, None, order_id=order_id)
+    if not orders:
+        return None
+    order = orders[0]
+    stamp, amount = (refund['created'], -refund['amount']) if refund is not None else (
+        order['paid_at'] or order['created'], order['amount'])
+    change = c.execute(
+        "SELECT * FROM accounting_payment_adjustments WHERE payment_id=? ORDER BY id DESC LIMIT 1",
+        (ident,)).fetchone()
+    adjustments = {ident: dict(change)} if change else {}
+    payments, _, _, _ = project_payments(
+        [(ident, kind, order, stamp, amount)], adjustments,
+        '0001-01-01', '9999-12-31', current, None)
+    return payments[0] if payments else None
+
+
 def monthly_cash_flow(payments, entries):
     """Report the signed cash balance and its four chart categories for the same months."""
     flow = {}

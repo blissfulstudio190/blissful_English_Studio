@@ -8,6 +8,80 @@ from flask import Response, jsonify, request
 import studio_accounting as accounting
 
 
+def record_payment_adjustment(c, data, action, current):
+    ident = accounting.field(data, 'id', 150, True)
+    payment = accounting.adjustable_payment(c, ident, current)
+    if payment is None:
+        return False
+    reason = accounting.field(data, 'reason', 500, False) or 'Teacher accounting adjustment'
+    if action == 'adjust_payment':
+        day = accounting.field(data, 'day', 10, True)
+        if date.fromisoformat(day).isoformat() != day or day > current.date().isoformat():
+            raise ValueError('Choose a valid date up to today.')
+        amount = accounting.money(data.get('amount'), 'amount', 0)
+        method = accounting.field(data, 'method', 40, True)
+        if method not in accounting.METHODS:
+            raise ValueError('Invalid payment method.')
+    else:
+        day, amount, method = payment['day'], abs(payment['amount']), payment['method']
+    c.execute("""INSERT INTO accounting_payment_adjustments
+                 (payment_id,action,day,amount,method,reason,created) VALUES(?,?,?,?,?,?,?)""",
+              (ident, {'adjust_payment':'edit','exclude_payment':'exclude'}[action],
+               day, amount, method, reason, current.timestamp()))
+    return True
+
+
+class LedgerActionError(Exception):
+    def __init__(self, message, status):
+        super().__init__(message)
+        self.status = status
+
+
+def validated_entry(c, data, current):
+    entry = accounting.entry(data, current.date())
+    if entry['student_id'] and not c.execute(
+            'SELECT 1 FROM students WHERE id=?', (entry['student_id'],)).fetchone():
+        raise LedgerActionError('Student not found.', 404)
+    return entry
+
+
+def insert_manual_entry(c, data, current):
+    entry = validated_entry(c, data, current)
+    accounting.insert(c, 'acct_'+secrets.token_hex(16), entry, current.timestamp())
+
+
+def replace_manual_entry(c, data, action, current):
+    ident = accounting.field(data, 'id', 100, True)
+    prior = c.execute("SELECT * FROM accounting_entries WHERE id=? AND voided IS NULL", (ident,)).fetchone()
+    if not prior or (action == 'edit_refund' and prior['kind'] != 'refund'):
+        raise LedgerActionError('Entry not found.', 404)
+    entry = validated_entry(c, dict(data,kind=prior['kind'],
+                                   student_id=data.get('student_id',prior['student_id'])),current)
+    if not entry['receipt'] and prior['receipt']:
+        for key in ('receipt','receipt_name','receipt_type'):
+            entry[key] = prior[key]
+    c.execute("UPDATE accounting_entries SET voided=?,void_reason='superseded' WHERE id=?",
+              (current.timestamp(), ident))
+    accounting.insert(c,'acct_'+secrets.token_hex(16),entry,current.timestamp(),prior['template_id'])
+
+
+def repeat_manual_expense(c, data, current):
+    ident = accounting.field(data, 'id', 100, True)
+    prior = c.execute(
+        "SELECT * FROM accounting_entries WHERE id=? AND kind='expense' AND recurring=1 AND voided IS NULL",
+        (ident,)).fetchone()
+    if not prior:
+        raise LedgerActionError('Recurring expense not found.', 404)
+    if prior['day'][:7] >= current.strftime('%Y-%m'):
+        raise LedgerActionError('Repeat an earlier month only.', 409)
+    entry = accounting.entry(dict(kind='expense', day=data.get('day'),category=prior['category'],
+                                  description=prior['description'],amount=prior['amount'],vat=prior['vat'],
+                                  method=prior['method']),current.date())
+    if entry['day'][:7] != current.strftime('%Y-%m'):
+        raise LedgerActionError('Choose a date this month.', 400)
+    accounting.insert(c,'acct_'+secrets.token_hex(16),entry,current.timestamp(),ident)
+
+
 def register_accounting_routes(app, *, connect, auth, error, body, now):
     """Register the same URLs and endpoint names; inject the live app dependencies."""
     @app.get('/api/admin/accounting')
@@ -64,45 +138,18 @@ def register_accounting_routes(app, *, connect, auth, error, body, now):
                     ident=accounting.field(x,'id',100,True)
                     if not accounting.archive_unpaid_order(c,ident,current): return error('Only unpaid rejected or cancelled orders can be archived once.',409)
                 elif action in ('adjust_payment','exclude_payment'):
-                    ident=accounting.field(x,'id',150,True)
-                    report=accounting.snapshot(c,'0001-01-01','9999-12-31',current)
-                    p=next((p for p in report['payments'] if p['id']==ident),None)
-                    if not p: return error('Payment entry not found.',404)
-                    reason=accounting.field(x,'reason',500,False) or 'Teacher accounting adjustment'
-                    if action=='adjust_payment':
-                        day=accounting.field(x,'day',10,True)
-                        if date.fromisoformat(day).isoformat()!=day or day>current.date().isoformat(): raise ValueError('Choose a valid date up to today.')
-                        amount=accounting.money(x.get('amount'),'amount',0)
-                        method=accounting.field(x,'method',40,True)
-                        if method not in accounting.METHODS: raise ValueError('Invalid payment method.')
-                    else:
-                        day=p['day']; amount=abs(p['amount']); method=p['method']
-                    c.execute("INSERT INTO accounting_payment_adjustments(payment_id,action,day,amount,method,reason,created) VALUES(?,?,?,?,?,?,?)",(ident,{'adjust_payment':'edit','exclude_payment':'exclude'}[action],day,amount,method,reason,current.timestamp()))
+                    if not record_payment_adjustment(c,x,action,current):
+                        return error('Payment entry not found.',404)
                 elif action in ('edit_refund','edit_entry'):
-                    ident=accounting.field(x,'id',100,True)
-                    prior=c.execute("SELECT * FROM accounting_entries WHERE id=? AND voided IS NULL",(ident,)).fetchone()
-                    if not prior or (action=='edit_refund' and prior['kind']!='refund'): return error('Entry not found.',404)
-                    data=accounting.entry(dict(x,kind=prior['kind'],student_id=x.get('student_id',prior['student_id'])),current.date())
-                    if data['student_id'] and not c.execute('SELECT 1 FROM students WHERE id=?',(data['student_id'],)).fetchone(): return error('Student not found.',404)
-                    if not data['receipt'] and prior['receipt']:
-                        for k in ('receipt','receipt_name','receipt_type'): data[k]=prior[k]
-                    c.execute("UPDATE accounting_entries SET voided=?,void_reason='superseded' WHERE id=?",(current.timestamp(),ident))
-                    accounting.insert(c,'acct_'+secrets.token_hex(16),data,current.timestamp(),prior['template_id'])
+                    replace_manual_entry(c,x,action,current)
                 elif action=='repeat':
-                    ident=accounting.field(x,'id',100,True)
-                    r=c.execute("SELECT * FROM accounting_entries WHERE id=? AND kind='expense' AND recurring=1 AND voided IS NULL",(ident,)).fetchone()
-                    if not r: return error('Recurring expense not found.',404)
-                    if r['day'][:7]>=current.strftime('%Y-%m'): return error('Repeat an earlier month only.',409)
-                    data=accounting.entry(dict(kind='expense',day=x.get('day'),category=r['category'],description=r['description'],amount=r['amount'],vat=r['vat'],method=r['method']),current.date())
-                    if data['day'][:7]!=current.strftime('%Y-%m'): return error('Choose a date this month.',400)
-                    accounting.insert(c,'acct_'+secrets.token_hex(16),data,current.timestamp(),ident)
+                    repeat_manual_expense(c,x,current)
                 elif action=='add':
-                    data=accounting.entry(x,current.date())
-                    if data['student_id'] and not c.execute('SELECT 1 FROM students WHERE id=?',(data['student_id'],)).fetchone(): return error('Student not found.',404)
-                    accounting.insert(c,'acct_'+secrets.token_hex(16),data,current.timestamp())
+                    insert_manual_entry(c,x,current)
                 else: return error('Invalid action.',400)
                 c.commit()
             return jsonify(ok=True)
+        except LedgerActionError as exc: return error(str(exc),exc.status)
         except sqlite3.IntegrityError: return error('This settlement reference or monthly repeat already exists.',409)
         except (ValueError,TypeError) as exc: return error(str(exc),400)
 
