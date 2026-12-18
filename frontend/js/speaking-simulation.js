@@ -201,14 +201,14 @@
   const tick=()=>{if(!current(token)){cleanup();return;}const left=Math.max(0,(until-performance.now())/1000);ui.Countdown.textContent=data.clock(left);if(left===0){clearTimer();done();}};
   timer=setInterval(tick,100);tick();
  }
- function beginPreparation(){const q=question();phase='prepare';ui.Phase.textContent='준비 시간';ui.Advance.hidden=!isPractice();ui.Advance.disabled=false;ui.Advance.textContent='답변 시작';countdown(q.prep,record);}
+ function beginPreparation(){const q=question();phase='prepare';ui.Skip.hidden=true;ui.Phase.textContent='준비 시간';ui.Advance.hidden=!isPractice();ui.Advance.disabled=false;ui.Advance.textContent='답변 시작';countdown(q.prep,record);}
  function playTossPrompt(){
-  const q=question();clearTimer();phase='listening';ui.Prompt.hidden=false;ui.Phase.textContent='문제 듣기';ui.Countdown.textContent=data.clock(q.prep);ui.Advance.disabled=true;ui.Listen.hidden=true;
+  const q=question();clearTimer();phase='listening';ui.Skip.hidden=true;ui.Prompt.hidden=false;ui.Phase.textContent='문제 듣기';ui.Countdown.textContent=data.clock(q.prep);ui.Advance.disabled=true;ui.Listen.hidden=true;
   speak(voiceText(q),ui.Listen,beginPreparation);
  }
  function beginTossQuestion(){
   const q=question();
-  if(q.reading){phase='reading';ui.Prompt.hidden=!isPractice();ui.Phase.textContent='자료 읽기';ui.Advance.textContent='준비 시작';countdown(q.reading,playTossPrompt);}else playTossPrompt();
+  if(q.reading){phase='reading';ui.Skip.hidden=true;ui.Prompt.hidden=!isPractice();ui.Phase.textContent='자료 읽기';ui.Advance.textContent='준비 시작';countdown(q.reading,playTossPrompt);}else playTossPrompt();
  }
  function listenOpic(){
   if(phase!=='ready'||!speechAvailable()||(listens[index]||0)>=2)return;
@@ -231,7 +231,7 @@
   clearTimer();stopSpeech();const q=question(),token=session;
   const limit=exam==='opic'?remaining():q.answer;
   if(limit<=0){expired=true;review();return;}
-  phase='permission';ui.Phase.textContent='마이크 준비 중';ui.Listen.hidden=true;ui.Advance.hidden=exam==='toss'&&!isPractice();ui.Advance.disabled=true;ui.Skip.hidden=exam==='toss'&&!isPractice();ui.Skip.disabled=true;
+  phase='permission';ui.Phase.textContent='마이크 준비 중';ui.Listen.hidden=true;ui.Advance.hidden=exam==='toss'&&!isPractice();ui.Advance.disabled=true;ui.Skip.hidden=true;ui.Skip.disabled=true;
   if(exam==='toss')ui.Countdown.textContent=data.clock(limit);
   recorder=createStudyRecorder(ui.Status,{durationMs:limit*1000,clockSeconds:limit,onError:()=>{if(current(token))captureFailed('녹음을 사용할 수 없습니다. 다시 시도해 주세요.');}});
   try{
@@ -240,7 +240,7 @@
    });
    if(!current(token)||expired)return;
    if(!started){captureFailed('마이크를 시작할 수 없습니다.');return;}
-   phase='recording';ui.Question.dataset.recording='true';ui.Phase.textContent=exam==='opic'&&!isPractice()?'전체 남은 시간 · 답변 중':'답변 중';ui.Advance.textContent=exam==='opic'&&!isPractice()?'다음':'답변 완료';ui.Advance.disabled=exam==='toss'&&!isPractice();if(exam==='opic'&&!isPractice())ui.Skip.hidden=true;
+   phase='recording';ui.Question.dataset.recording='true';ui.Phase.textContent=exam==='opic'&&!isPractice()?'전체 남은 시간 · 답변 중':'답변 중';ui.Advance.textContent=exam==='opic'&&!isPractice()?'다음':'녹음 완료';ui.Advance.disabled=exam==='toss'&&!isPractice();
    if(exam==='toss')countdown(limit,finishRecording);prefetchNextVoice();
   }catch{if(current(token))captureFailed('마이크 권한 또는 브라우저의 녹음 지원을 확인해 주세요.');}
  }
