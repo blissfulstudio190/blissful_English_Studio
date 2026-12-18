@@ -2175,12 +2175,13 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
    In forced-colors mode defer to the user's system palette. */
 @media screen and (forced-colors:none){
  #teacherReaderPage{
-  --reader-ink-play:#365b40;
+  --reader-ink-play:#4f8e00;
+  --reader-ink-play-text:#498300;
   --reader-ink-view:#56416e;
-  --reader-ink-document:#285b73;
+  --reader-ink-document:#1465d0;
   --reader-ink-annotate:#79521d;
   --reader-ink-stop:#91452f;
-  --reader-ink-save:#28635b;
+  --reader-ink-save:#008579;
  }
  #teacherReaderPage :is(button[data-study-icon],button.speech-control-icon,button.speech-skip):not(:disabled,[aria-pressed=true],[aria-expanded=true],[data-playback-state=playing],[data-playback-state=loading]):is(.reader-play,.speech-skip,[data-study-icon="skip-back"],[data-study-icon="skip-forward"],[data-study-icon="repeat"],[data-study-icon="repeat-off"],[data-study-icon="history-position"],[data-study-icon="target"],[data-study-icon="shadowing"]){color:var(--reader-ink-play)}
  #teacherReaderPage :is(button[data-study-icon],button.speech-control-icon,button.speech-skip):not(:disabled,[aria-pressed=true],[aria-expanded=true],[data-playback-state=playing],[data-playback-state=loading]):is([data-speech-action="stop"],.reader-stop){color:var(--reader-ink-stop)}
@@ -2189,6 +2190,17 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #teacherReaderPage :is(button[data-study-icon],button.speech-control-icon,button.speech-skip):not(:disabled,[aria-pressed=true],[aria-expanded=true],[data-playback-state=playing],[data-playback-state=loading]):is([data-study-icon="sticky-note"],[data-study-icon="notes-highlights"],[data-study-icon="bookmark"]){color:var(--reader-ink-annotate)}
  #teacherReaderPage :is(button[data-study-icon],button.speech-control-icon,button.speech-skip):not(:disabled,[aria-pressed=true],[aria-expanded=true],[data-playback-state=playing],[data-playback-state=loading])[data-study-icon="save"]{color:var(--reader-ink-save)}
  #teacherReaderPage details:not([open])>summary[data-study-icon]:is([data-study-icon="settings"],[data-study-icon="tools"],[data-study-icon="gauge"],[data-study-icon="volume"],[data-study-icon="text-size"],[data-study-icon="voice"],[data-study-icon="timer"]){color:var(--reader-ink-document)}
+ /* The lime icon ink is high-contrast for icons; text and active playback use
+    the slightly darker ink so the labels/white play glyph remain legible. */
+ #teacherReaderPage .reader-transport button.speech-skip:not(:disabled){color:var(--reader-ink-play-text)}
+ #teacherReaderPage .document-reader-dock .reader-transport button.speech-control-icon[data-playback-state=playing]:not(:disabled){background:var(--reader-ink-play-text);border-color:var(--reader-ink-play-text);color:#fff}
+ /* Bright annotation glyphs retain their dark outlines; button selection still
+    uses the existing aria-pressed/expanded background and border. */
+ #teacherReaderPage button[data-study-icon="sticky-note"]{--reader-annotation-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20stroke%3D%22%236b520b%22%20stroke-width%3D%221.6%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20fill%3D%22%23ffe43b%22%20d%3D%22M5%203.5h14A2.5%202.5%200%200%201%2021.5%206v10a2.5%202.5%200%200%201-2.5%202.5h-9l-5%203v-3A2.5%202.5%200%200%201%202.5%2016V6A2.5%202.5%200%200%201%205%203.5Z%22%2F%3E%3Cpath%20fill%3D%22none%22%20d%3D%22M6.5%208h11M6.5%2012h11M6.5%2015.5h7%22%2F%3E%3C%2Fsvg%3E")}
+ #teacherReaderPage button[data-study-icon="bookmark"]{--reader-annotation-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20stroke%3D%22%236b520b%22%20stroke-width%3D%221.6%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20fill%3D%22%23ffe43b%22%20d%3D%22M6%203h12v18l-6-4-6%204z%22%2F%3E%3C%2Fsvg%3E")}
+ #teacherReaderPage button[data-study-icon="notes-highlights"]{--reader-annotation-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20stroke%3D%22%236b520b%22%20stroke-width%3D%221.6%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Crect%20fill%3D%22%23ffe43b%22%20x%3D%222.5%22%20y%3D%223.5%22%20width%3D%2215.5%22%20height%3D%224%22%20rx%3D%221%22%2F%3E%3Cpath%20fill%3D%22none%22%20d%3D%22M3%2010h10M3%2014h6M3%2018h6%22%2F%3E%3Cpath%20fill%3D%22%23ffe43b%22%20d%3D%22M13%2011h8v7h-3l-3%203v-3h-2z%22%2F%3E%3Cpath%20fill%3D%22none%22%20d%3D%22M15.5%2014.5h3%22%2F%3E%3C%2Fsvg%3E")}
+ #teacherReaderPage button:is([data-study-icon="sticky-note"],[data-study-icon="bookmark"],[data-study-icon="notes-highlights"]):not(:disabled)::before{background:var(--reader-annotation-icon) center/contain no-repeat;mask:none;-webkit-mask:none}
+ #teacherReaderPage button[data-study-icon="sticky-note"]:disabled::before{filter:grayscale(1);opacity:.65}
  #teacherReaderPage :is(.reader-hero,.reader-workspace) :is(button,summary):focus-visible{outline:2px solid var(--reader-ink-document);outline-offset:2px}
 }
 </style>
