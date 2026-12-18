@@ -72,45 +72,102 @@ const StudioSpeakingExam = (() => {
   ['3:00 PM', 'Closing discussion', 'Room B']
  ];
  const q = (type,prompt,prep,answer,extra={})=>({type,prompt,prep,answer,...extra});
- function toss(pictureKeys){
+ const pick=(items,random)=>items[Math.max(0,Math.min(items.length-1,Math.floor(random()*items.length)))];
+ const readPassages=[
+  'Good morning, everyone. The community library will reopen on Monday after a two-week renovation. Visitors can now use the new study rooms and enjoy a larger reading area. Please check our website for updated opening hours and information about upcoming events.',
+  'Are you looking for a comfortable place to meet your colleagues? Our conference center offers spacious rooms, wireless internet, and a variety of refreshments. Contact our events team to discuss the best package for your next meeting or workshop.',
+  'Attention, passengers. Due to maintenance work, the express train will depart from platform six instead of platform four this afternoon. Please follow the signs to the new platform and have your tickets ready before boarding. We apologize for any inconvenience.',
+  'The Riverside Farmers Market welcomes local growers every Saturday morning. This month, shoppers can also attend free cooking demonstrations and learn how to prepare seasonal vegetables. Bring your own shopping bag and arrive early for the widest selection.',
+  'Thank you for joining our neighborhood photography tour. We will start at the visitor center and walk along the waterfront. Please wear comfortable shoes, bring drinking water, and let your guide know if you need to stop along the way.',
+  'Our company is introducing a new online reservation system next week. Employees will be able to reserve meeting rooms, check available equipment, and cancel bookings from their phones. A short training video will be available on the staff website.'
+ ];
+ const responseClusters=[
+  ['How often do you visit a café, and when do you usually go?','What is the most important thing you look for when choosing a café?','Would you prefer to meet a friend at a café or in a park? Explain your choice.'],
+  ['How do you usually get to work or school, and how long does it take?','What would make your daily commute more comfortable?','Would you prefer to live close to work or have a larger home farther away? Explain your choice.'],
+  ['When did you last shop online, and what did you buy?','What matters most to you when choosing an online store?','Do you prefer buying clothes online or in a physical store? Explain why.'],
+  ['How often do you exercise, and where do you usually exercise?','What helps you stay motivated to exercise?','Would you recommend exercising alone or with a partner? Explain your answer.'],
+  ['How often do you visit a library, and what do you do there?','What service would you like a local library to offer?','Would you prefer to read printed books or electronic books? Give reasons.'],
+  ['How often do you travel for a short break, and who do you go with?','What is most important when choosing a place to stay?','Would you prefer to plan a trip yourself or join a guided tour? Explain why.']
+ ];
+ const infoSets=[
+  {title:'Staff development day',rows:information,prompts:['What time does registration begin, and where does it take place?','I heard the email writing session is in Room B. Is that correct?','Could you tell me about all the sessions taking place in Room A?'],hints:['Registration starts at 9:00 AM in the lobby.','No. It takes place in Room A at 1:30 PM.','Mention Customer Service Basics at 9:30 AM and Effective Email Writing at 1:30 PM.']},
+  {title:'Saturday arts festival',rows:[['9:00 AM','Volunteer check-in','Main hall'],['10:00 AM','Watercolor workshop','Studio 1'],['11:30 AM','Pottery demonstration','Studio 2'],['1:00 PM','Lunch break','Courtyard'],['2:00 PM','Portrait drawing','Studio 1'],['4:00 PM','Closing concert','Main hall']],prompts:['When and where should volunteers check in?','Is the pottery demonstration scheduled for Studio 1?','Which two workshops can I attend in Studio 1?'],hints:['9:00 AM in the main hall.','No, it is at 11:30 AM in Studio 2.','Watercolor at 10:00 AM and portrait drawing at 2:00 PM.']},
+  {title:'Customer conference',rows:[['9:00 AM','Registration','Reception'],['9:45 AM','Product update','Hall A'],['11:15 AM','Software demonstration','Hall B'],['12:30 PM','Lunch','Terrace'],['2:15 PM','Customer panel','Hall A'],['3:45 PM','Networking','Reception']],prompts:['When and where does registration take place?','Does the software demonstration begin at 11:45 AM?','What events will be held in Hall A?'],hints:['9:00 AM at reception.','No, it begins at 11:15 AM in Hall B.','Product update at 9:45 AM and customer panel at 2:15 PM.']},
+  {title:'Community center open day',rows:[['9:00 AM','Welcome desk opens','Entrance'],['10:30 AM','Beginner yoga','Room 3'],['11:45 AM','Cooking class','Kitchen'],['1:00 PM','Lunch break','Garden'],['2:30 PM','Dance class','Room 3'],['4:00 PM','Community discussion','Meeting room']],prompts:['What time does the welcome desk open, and where is it?','I heard the cooking class starts at noon. Is that right?','What activities are available in Room 3?'],hints:['9:00 AM at the entrance.','No, it starts at 11:45 AM in the kitchen.','Beginner yoga at 10:30 AM and dance at 2:30 PM.']}
+ ];
+ const opinions=[
+  'Do you agree or disagree that employees should have the option to work from home at least one day a week? Support your opinion with reasons and examples.',
+  'Do you think public transportation should be free for everyone? Give reasons and examples to support your opinion.',
+  'Some people believe that a small team is more effective than a large team. Do you agree or disagree? Explain your position.',
+  'Which is more important when choosing a job: opportunities to learn or a high salary? Support your choice.',
+  'Do you agree or disagree that companies should give employees paid time for volunteering? Give specific reasons and examples.',
+  'Should schools offer more practical skills classes instead of some traditional academic subjects? Explain your opinion.'
+ ];
+ function toss(pictureKeys,random){
+  const first=pick(readPassages,random),second=pick(readPassages.filter(text=>text!==first),random);
+  const conversation=pick(responseClusters,random),info=pick(infoSets,random);
   return [
-   q('Read aloud','Good morning, everyone. The community library will reopen on Monday after a two-week renovation. Visitors can now use the new study rooms and enjoy a larger reading area. Please check our website for updated opening hours and information about upcoming events.',45,45,{listen:'Read the text aloud.',hint:'Pause at punctuation and keep a steady, clear pace.'}),
-   q('Read aloud','Are you looking for a comfortable place to meet your colleagues? Our conference center offers spacious rooms, wireless internet, and a variety of refreshments. Contact our events team to discuss the best package for your next meeting or workshop.',45,45,{listen:'Read the text aloud.',hint:'Group related words and stress key information.'}),
-   q('Describe a picture','Describe what you see in this picture.',45,30,{picture:pictureKeys[0],hint:'Start with the setting, then describe the people, their actions and nearby objects.'}),
-   q('Describe a picture','Describe what you see in this picture.',45,30,{picture:pictureKeys[1],hint:'Use present continuous verbs and location expressions.'}),
-   q('Respond to questions','How often do you visit a café, and when do you usually go?',3,15,{hint:'Answer both parts directly.'}),
-   q('Respond to questions','What is the most important thing you look for when choosing a café?',3,15,{hint:'Give one clear preference and a reason.'}),
-   q('Respond to questions','Would you prefer to meet a friend at a café or in a park? Explain your choice.',3,30,{hint:'State your choice, then give specific reasons or an example.'}),
-   q('Use provided information','What time does registration begin, and where does it take place?',3,15,{information:true,reading:45,hint:'Registration starts at 9:00 AM in the lobby.'}),
-   q('Use provided information','I heard the email writing session is in Room B. Is that correct?',3,15,{information:true,hint:'No. It takes place in Room A at 1:30 PM.'}),
-   q('Use provided information','Could you tell me about all the sessions taking place in Room A?',3,30,{information:true,repeat:2,hint:'Mention Customer Service Basics at 9:30 AM and Effective Email Writing at 1:30 PM.'}),
-   q('Express an opinion','Do you agree or disagree that employees should have the option to work from home at least one day a week? Support your opinion with reasons and examples.',45,60,{hint:'State your position, give two reasons with examples, and conclude.'})
+   ...[first,second].map(prompt=>q('Read aloud',prompt,45,45,{listen:'Read the text aloud.',hint:'Group related words and stress key information.'})),
+   ...pictureKeys.map(picture=>q('Describe a picture','Describe what you see in this picture.',45,30,{picture,hint:'Describe the setting, people, actions and nearby objects.'})),
+   ...conversation.map((prompt,i)=>q('Respond to questions',prompt,3,i===2?30:15,{hint:i===2?'State your choice and give specific reasons.':'Answer directly and give a relevant detail.'})),
+   ...info.prompts.map((prompt,i)=>q('Use provided information',prompt,3,i===2?30:15,{information:true,informationSet:info,...(i===0?{reading:45}:i===2?{repeat:2}:{}),hint:info.hints[i]})),
+   q('Express an opinion',pick(opinions,random),45,60,{hint:'State your position, give reasons with examples, and conclude.'})
   ];
  }
  const difficultyLevel=level=>Math.min(6,Math.max(1,Number(level)||3));
  const opicItem=(type,prompt,hint)=>q(type,prompt,0,0,{hint});
- const opicPlan=(answers=[],level=3,random=Math.random)=>({topics:surveyTopics(answers,random),level:difficultyLevel(level)});
- function topicCluster(topic,level){
+ const alternateTopics={
+  home:['Describe your favorite room at home and the things you keep there.','What household chores do you do on a normal weekend?','Tell me about a time something broke at home and how you handled it.'],
+  travel:['Describe a destination you would recommend to a first-time visitor.','What do you normally pack and arrange before leaving?','Tell me about a time you discovered an unexpected place while traveling.'],
+  hobbies:['Describe a creative activity or pastime you have tried.','How do you fit your hobbies into a busy week?','Tell me about the first time you tried your favorite hobby.'],
+  work:['Describe the people and equipment in your workspace.','How do you prepare for meetings or important tasks?','Tell me about an occasion when you helped solve a problem at work.'],
+  study:['Describe a course or subject you find interesting.','How do you review what you have learned?','Tell me about an assignment or exam that took a lot of effort.'],
+  movies:['Describe a theater or a place where you like watching films.','How do you choose what to watch?','Tell me about a film you watched with somebody else.'],
+  music:['Describe an artist or style of music you especially enjoy.','How do you discover and organize new music?','Tell me about a concert, performance or special musical memory.'],
+  parks:['Describe the facilities and scenery of a park you know well.','What do you bring when you plan to spend time outdoors?','Tell me about a day when the weather affected your outdoor plans.'],
+  shopping:['Describe a store you would recommend and what it sells.','How do you compare products and prices?','Tell me about returning or exchanging a purchase.'],
+  meals:['Describe a dish you would recommend to a visitor.','What is your usual routine when preparing or ordering meals?','Tell me about a meal you shared on a special occasion.'],
+  exercise:['Describe a place where people exercise in your neighborhood.','How do you organize an exercise session?','Tell me about a time your exercise routine changed.'],
+  swimming:['Describe a swimming pool or beach you know.','How do you prepare before getting into the water?','Tell me about a time you learned or improved a swimming skill.'],
+  reading:['Describe a place where you can read comfortably.','How do you choose your next book or article?','Tell me about a time you recommended something you read.'],
+  friends:['Describe a friend or family member with whom you share an interest.','How do you stay in touch when people are busy?','Tell me about a time you made plans to celebrate something together.'],
+  staycation:['Describe a comfortable place to relax near home.','How do you decide what to do on a day off?','Tell me about a stay-at-home holiday that turned out differently than expected.']
+ };
+ const scenarios=[
+  ['a language school','a course','a class','school','schedule, level, location or fee'],
+  ['a hotel','a room reservation','a room','hotel','room type, check-in, price or services'],
+  ['a recreation center','a group activity','an activity','center','schedule, equipment, membership or fee'],
+  ['a repair shop','a repair appointment','an appointment','shop','available times, cost, duration or warranty'],
+  ['a travel agency','a weekend trip','a tour','agency','destination, departure, transport or price'],
+  ['a community center','a cooking workshop','a workshop','center','ingredients, experience level, schedule or fee']
+ ];
+ const opicPlan=(answers=[],level=3,random=Math.random)=>{
+  const selected=surveyTopics(answers,random);
+  return {topics:selected,level:difficultyLevel(level),variants:selected.map(()=>pick([0,1],random)),scenario:pick(scenarios,random),extraVariant:pick([0,1],random)};
+ };
+ function topicCluster(topic,level,variant=0){
+  const prompts=variant?alternateTopics[topic]:topics[topic];
   const extension=[' Give a short answer.',' Include one simple detail.','',' Explain why it was important to you.',' Explain how you dealt with any difficulty.',' Explain what you learned and how it changed your perspective.'][level-1];
   return [
-   opicItem('Description',topics[topic][0],'Explain the setting and give specific details.'),
-   opicItem('Routine',topics[topic][1],'Describe your usual sequence and frequency.'),
-   opicItem('Past experience',topics[topic][2]+extension,level>=5?'Narrate the event in detail, explain the problem and what happened next.':'Explain when, what happened and how you felt.')
+   opicItem('Description',prompts[0],'Explain the setting and give specific details.'),
+   opicItem('Routine',prompts[1],'Describe your usual sequence and frequency.'),
+   opicItem('Past experience',prompts[2]+extension,level>=5?'Narrate the event in detail, explain the problem and what happened next.':'Explain when, what happened and how you felt.')
   ];
  }
  function opicFirst(plan){
   return [opicItem('Introduction','To begin, please introduce yourself.','Introduce yourself naturally; add a few details.'),
-   ...plan.topics.slice(0,2).flatMap(topic=>topicCluster(topic,plan.level))];
+   ...plan.topics.slice(0,2).flatMap((topic,i)=>topicCluster(topic,plan.level,plan.variants?.[i]))];
  }
  function opicSecond(plan,adjustment=0){
   const level=difficultyLevel(plan.level+adjustment),advanced=level>=5,beginner=level<=2;
+  const [place,service,reservation,provider,details]=plan.scenario||scenarios[0];
   // The real test personalizes question selection. This original mock uses two
   // survey-topic sets before re-assessment and a further set at higher levels.
   return [
-   ...(beginner?[]:topicCluster(plan.topics[2],level)),
-   opicItem('Role-play: ask questions','Imagine you are calling a language school to ask about a course. Ask three or four questions about the classes.','Ask about the schedule, level, location or fee.'),
-   opicItem('Role-play: solve a problem',beginner?'You booked a class, but you cannot attend. Explain why and ask for a different time.':advanced?'You booked a class, but you have a conflicting appointment and the school has few openings. Explain the situation, offer alternatives and ask about another arrangement.':'You booked a class, but you cannot attend at the scheduled time. Explain the situation and offer two possible alternatives.','Explain the problem, apologize politely and suggest options.'),
-   opicItem('Related experience','Tell me about a time you had to arrange a new time for an appointment.','Describe the problem, action and outcome.'),
+   ...(beginner?[]:topicCluster(plan.topics[2],level,plan.variants?.[2])),
+   opicItem('Role-play: ask questions','Imagine you are calling '+place+' to ask about '+service+'. Ask three or four questions.','Ask about '+details+'.'),
+   opicItem('Role-play: solve a problem',beginner?'You booked '+reservation+', but your plans changed. Explain why and ask for another arrangement.':advanced?'You booked '+reservation+', but have a conflict and the '+provider+' has limited availability. Explain the situation, offer alternatives and negotiate another arrangement.':'You booked '+reservation+', but cannot make the scheduled time. Explain the situation and offer two possible alternatives.','Explain the problem, apologize politely and suggest options.'),
+   opicItem('Related experience',plan.extraVariant?'Tell me about a time you contacted a business to change a reservation or request.':'Tell me about a time you had to arrange a new time for an appointment.','Describe the problem, action and outcome.'),
    opicItem('Comparison',advanced?'Compare how people in your community spend their free time now with how they did several years ago. Why has this changed?':beginner?'What did you enjoy doing when you were younger, and what do you enjoy doing now?':'Compare how you spent your free time in the past with how you spend it now.','Compare two time periods with examples.'),
    opicItem('Opinion',advanced?'Many everyday services are becoming digital. Discuss the benefits and challenges this creates for different groups of people.':beginner?'What is one thing you like to do with your phone? Explain why.':'What is one everyday service that has become easier to use because of technology? Why?','Give a position supported by concrete examples.')
   ];
@@ -159,7 +216,7 @@ const StudioSpeakingExam = (() => {
    const key=available[Math.min(available.length-1,Math.max(0,Math.floor(random()*available.length)))];
    selected.push(key);seen.push(key);
   }
-  return {questions:toss(selected),history:seen};
+  return {questions:toss(selected,random),history:seen};
  }
  const pictureDetails=question=>Object.hasOwn(pictures,question.picture)?pictures[question.picture]:null;
  const readAloud=question=>question.type==='Read aloud';
@@ -182,7 +239,7 @@ const StudioSpeakingExam = (() => {
  }
  function taskContext(question){
   if(pictureDetails(question))return pictureDetails(question).context;
-  if(question.information)return information.map(row=>row.join(' | ')).join('\n');
+  if(question.information)return (question.informationSet?.rows||information).map(row=>row.join(' | ')).join('\n');
   return '';
  }
  function clock(seconds){const s=Math.max(0,Math.ceil(seconds));return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');}

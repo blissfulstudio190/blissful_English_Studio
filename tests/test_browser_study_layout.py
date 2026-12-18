@@ -541,6 +541,51 @@ class ResponsiveStudyLayout(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_pdf_typewriter_edits_in_original_page_and_highlighter_buttons_are_distinct(self):
+        source=(ROOT/'frontend/js/study-source.js').read_text()
+        styles=''.join((ROOT/'frontend/styles'/name).read_text() for name in
+                       ('layers-09.html','readability.html'))
+        markup=(ROOT/'frontend/pages/teacher-reader.html').read_text()
+        palette=re.search(r'<fieldset id="readerHighlightColor".*?</fieldset>',markup,re.S).group(0)
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
+            try:
+                page=browser.new_page(viewport={'width':390,'height':844})
+                page.set_content(styles+"""<main id="teacherReaderPage"><div id="surface" class="reader-pdf-overlay"
+                style="position:relative;width:320px;height:440px;border:1px solid #ddd"><span>Original document</span></div>
+                <button id="outside">Outside</button>"""+palette+'</main>')
+                page.add_script_tag(content="""
+                  function make(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e}
+                  function button(text,cls,click){const b=make('button',cls,text);b.type='button';b.onclick=click;return b}
+                  const saved=[];const surface=document.querySelector('#surface');surface.pdfAspect=320/440;
+                  function edit(note){openPdfAnnotationEditor({note,surface,words:()=>[],otherNotes:()=>[],isCurrent:()=>true,onSave:async n=>{saved.push(n);return true}})}
+                """+source)
+                page.evaluate("""()=>{const p=document.querySelector('#readerHighlightColor');p.disabled=false;
+                p.querySelectorAll('button').forEach(b=>b.dataset.studyIcon='highlight');edit({kind:'type',x:.2,y:.3})}""")
+                field=page.get_by_role('textbox',name='PDF에 직접 글자 입력')
+                expect(field).to_be_focused()
+                expect(page.locator('dialog.pdf-annotation-editor')).to_have_count(0)
+                self.assertTrue(field.evaluate("e=>e.closest('#surface')!==null"))
+                rect=page.locator('#surface').bounding_box();box=field.bounding_box()
+                self.assertAlmostEqual(box['x']-rect['x'],rect['width']*.2,delta=3)
+                self.assertAlmostEqual(box['y']-rect['y'],rect['height']*.3,delta=3)
+                field.fill('Inline annotation')
+                page.locator('#outside').click()
+                expect(field).to_have_count(0)
+                self.assertEqual(page.evaluate('saved[0].text'),'Inline annotation')
+                page.evaluate('edit(saved[0])')
+                expect(field).to_have_value('Inline annotation')
+                field.fill('Not saved');field.press('Escape')
+                expect(field).to_have_count(0);self.assertEqual(page.evaluate('saved.length'),1)
+                palette=page.locator('#readerHighlightColor button')
+                expect(palette).to_have_count(4)
+                colors=palette.evaluate_all('els=>els.map(e=>getComputedStyle(e).backgroundColor)')
+                self.assertEqual(len(set(colors)),4)
+                for width in (320,390,1280):
+                    page.set_viewport_size({'width':width,'height':844})
+                    self.assertTrue(page.locator('#readerHighlightColor').evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
+            finally:browser.close()
+
     def test_reader_public_labels_are_consistent(self):
         pages = ROOT / 'frontend/pages'
         with sync_playwright() as p:

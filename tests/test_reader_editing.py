@@ -56,4 +56,48 @@ class ReaderEdits(unittest.TestCase):
             self.assertEqual(apply_library_action(c,'a',pdf,{'action':'open'},4)['page_notes'],notes)
         finally:c.close()
 
+    def test_reading_regions_are_manual_private_persisted_and_resettable(self):
+        c=sqlite3.connect(':memory:');c.row_factory=sqlite3.Row
+        try:
+            c.execute('CREATE TABLE students(id TEXT PRIMARY KEY)');reader_library_init(c)
+            ident=reader_library_store(c,'a','sample.pdf',b'%PDF-test',[{'page':1,'text':'body'},{'page':2,'text':'body 2'}],1)
+            area={'bounds':{'x':0.1,'y':0.1,'w':0.8,'h':0.8},'skips':[{'x':0.2,'y':0.2,'w':0.1,'h':0.1}]}
+            action={'action':'reading_area','scope':'all','page':1,'area':area}
+            with self.assertRaises(LookupError):apply_library_action(c,'b',ident,action,2)
+            self.assertEqual(apply_library_action(c,'a',ident,action,2)['reading_areas'],{'all':area})
+            saved=apply_library_action(c,'a',ident,{'action':'open','metadata_only':True},3)
+            self.assertEqual(saved['reading_areas'],{'all':area})
+            reset={'bounds':None,'skips':[]}
+            changed=apply_library_action(c,'a',ident,dict(action,scope='page',page=2,area=reset),4)
+            self.assertEqual(changed['reading_areas'],{'all':area,'2':reset})
+            with self.assertRaises(ValueError):apply_library_action(c,'a',ident,dict(action,scope='page',page=3),4)
+            with self.assertRaises(ValueError):apply_library_action(c,'a',ident,dict(action,area={'bounds':{'x':0.9,'y':0,'w':0.8,'h':1}}),4)
+            self.assertEqual(apply_library_action(c,'a',ident,dict(action,area=reset),5)['reading_areas'],{})
+            self.assertEqual(c.execute('SELECT raw FROM reader_library WHERE id=?',(ident,)).fetchone()['raw'],b'%PDF-test')
+        finally:c.close()
+
+    def test_thumbnail_is_owner_scoped_private_and_does_not_change_read_location(self):
+        import time
+        from flask import Flask, jsonify, request
+        from pypdf import PdfWriter
+        from studio_reader_routes import register_reader_library_routes
+        c=sqlite3.connect(':memory:');c.row_factory=sqlite3.Row
+        try:
+            c.execute('CREATE TABLE students(id TEXT PRIMARY KEY)');reader_library_init(c)
+            writer=PdfWriter();writer.add_blank_page(width=300,height=400);raw=io.BytesIO();writer.write(raw)
+            stamp=time.time()
+            ident=reader_library_store(c,'a','sample.pdf',raw.getvalue(),[{'page':1,'text':''}],stamp);c.commit()
+            owner=['a'];app=Flask(__name__)
+            register_reader_library_routes(app,db=lambda:c,auth=lambda:False,review_request=lambda:False,
+                body=lambda:request.get_json(),error=lambda msg,status=400:(jsonify(error=msg),status),
+                reader_library_owner=lambda:owner[0])
+            client=app.test_client();url='/api/reader/library/'+ident+'/thumbnail'
+            response=client.get(url)
+            self.assertEqual(response.status_code,200)
+            self.assertIn('image',response.get_json());self.assertEqual(response.headers['Cache-Control'],'private, no-store')
+            self.assertEqual(c.execute('SELECT accessed FROM reader_library WHERE id=?',(ident,)).fetchone()['accessed'],stamp)
+            owner[0]='b';self.assertEqual(client.get(url).status_code,404)
+            owner[0]=None;self.assertEqual(client.get(url).status_code,403)
+        finally:c.close()
+
 if __name__=='__main__':unittest.main()

@@ -52,7 +52,7 @@ test('pause, resume and stale callbacks preserve playback state', () => {
 
 // Read the actual shared source helper in isolation, with no DOM or speech provider.
 const studySource = readFileSync(new URL('../frontend/js/study-source.js', import.meta.url), 'utf8');
-const study = vm.runInNewContext(source+'\n'+studySource+'\n;({documentShadowRanges,visiblePartOffset,englishChunks,studyWordAt,mappedSpeechHighlighter,pdfSelectionBands,pdfReaderSpeechPlan,pdfNotePlacement,studyClearReadingBand,studyReadingScrollDelta})', {setInterval,clearInterval});
+const study = vm.runInNewContext(source+'\n'+studySource+'\n;({documentShadowRanges,visiblePartOffset,englishChunks,studyWordAt,mappedSpeechHighlighter,pdfSelectionBands,pdfReaderSpeechPlan,pdfReadingAreaPlan,pdfNotePlacement,studyClearReadingBand,studyReadingScrollDelta})', {setInterval,clearInterval});
 test('document shadowing preserves repeated sentences and their original offsets', () => {
   const text = '😀 First sentence.  First sentence.\n한글 안내\nSecond sentence.';
   const parts = Array.from(study.documentShadowRanges(text),p=>[p.text,p.start]);
@@ -838,4 +838,36 @@ test('speaking pronunciation only encodes the first 30 seconds and rejects empty
   assert.equal(await encode({}),'encoded');assert.deepEqual(rendered,[[0,480000]]);
   duration=12;assert.equal(await encode({}),'encoded');assert.deepEqual(rendered[1],[0,192000]);
   duration=.01;await assert.rejects(encode({}),/녹음이 너무 짧습니다/);
+});
+
+
+test('manual PDF reading regions preserve source offsets and omit only selected geometry',()=>{
+ const text='HEADER body one two FOOTER';
+ const words=[['HEADER',0,.05],['body',7,.30],['one',12,.30],['two',16,.45],['FOOTER',20,.92]].map(([value,start,top],i)=>({start,end:start+value.length,left:i===2?.32:.1,right:i===2?.48:.25,top,bottom:top+.03}));
+ const all=study.pdfReadingAreaPlan(text,words,{bounds:null,skips:[]});
+ assert.equal(all.text,text);
+ const plan=study.pdfReadingAreaPlan(text,words,{bounds:{x:0,y:.2,w:1,h:.6},skips:[{x:.3,y:.2,w:.2,h:.3}]});
+ assert.equal(plan.text,'body two');
+ assert.equal(plan.sourceAt(0),7);assert.equal(plan.sourceAt(5),16);
+ assert.equal(plan.spokenAt(16),5);
+ assert.equal(study.pdfReadingAreaPlan(text,words,{bounds:{x:.8,y:.8,w:.1,h:.1},skips:[]}).text,'');
+});
+
+test('new TOSS libraries vary non-photo tasks while keeping one consistent information source',()=>{
+ const zero=speakingExam.buildToss([],()=>0).questions,other=speakingExam.buildToss([],()=>.99).questions;
+ for(const i of [0,1,4,5,6,7,8,9,10])assert.notEqual(zero[i].prompt,other[i].prompt);
+ assert.notEqual(other[0].prompt,other[1].prompt);
+ for(const q of other.slice(7,10))assert.equal(speakingExam.taskContext(q),other[7].informationSet.rows.map(row=>row.join(' | ')).join('\n'));
+ assert.match(other[7].informationSet.title,/Community center/);
+});
+
+test('OPIc topic prompts and roleplay scenarios vary without changing test structure',()=>{
+ const answers=[[],[],[0],[0,1],[0,1],[0],[0]];
+ const a=speakingExam.opicPlan(answers,4,()=>0),b=speakingExam.opicPlan(answers,4,()=>.99);
+ const first=speakingExam.opicFirst(a),second=speakingExam.opicSecond(a);
+ assert.equal(first.length,7);assert.equal(second.length,8);
+ assert.notDeepEqual(Array.from(first.slice(1),q=>q.prompt),Array.from(speakingExam.opicFirst(b).slice(1),q=>q.prompt));
+ assert.notEqual(second[3].prompt,speakingExam.opicSecond(b)[3].prompt);
+ assert.equal(first[0].type,'Introduction');
+ assert.equal(speakingExam.opicSecond(b,-2).length,5);
 });

@@ -123,3 +123,26 @@ def pdf_page_layout(raw, page, *, ocr=True):
                                     words=words[:12000], source=source)
     finally:
         PDF_RENDER_LOCK.release()
+
+
+def pdf_first_page_thumbnail(raw):
+    """Small, non-OCR thumbnail; never build full selectable word geometry."""
+    if not PDF_RENDER_LOCK.acquire(timeout=2):
+        raise RuntimeError('PDF viewer busy. Retry shortly.')
+    try:
+        import pypdfium2 as pdfium
+        with closing(pdfium.PdfDocument(raw)) as doc:
+            if not len(doc):
+                raise ValueError('Empty PDF.')
+            with closing(doc[0]) as page:
+                w,h=page.get_size()
+                if not 0<w<=20000 or not 0<h<=20000:
+                    raise ValueError('Unsupported page dimensions.')
+                with closing(page.render(scale=min(1,220/max(w,h)))) as bitmap:
+                    with bitmap.to_pil().convert('RGB') as image:
+                        image.thumbnail((220,220))
+                        output=BytesIO()
+                        image.save(output,format='JPEG',quality=75)
+                        return base64.b64encode(output.getvalue()).decode('ascii')
+    finally:
+        PDF_RENDER_LOCK.release()
