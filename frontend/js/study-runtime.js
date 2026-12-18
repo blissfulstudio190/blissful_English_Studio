@@ -256,6 +256,9 @@ function anchorStudyDisclosure(details,panel){
   if(!details.open||!details.isConnected||!panel.offsetParent)return;
   const trigger=details.querySelector(':scope > summary').getBoundingClientRect();
   const host=panel.offsetParent,box=host.getBoundingClientRect();
+  // Measure at the full host width before clamping. A newly expanded range
+  // field can widen the panel; never leave it beyond the toolbar's right edge.
+  panel.style.setProperty('--study-panel-left','0px');
   const width=panel.getBoundingClientRect().width;
   const left=Math.max(0,Math.min(trigger.left-box.left-host.clientLeft,host.clientWidth-width));
   const top=trigger.bottom-box.top-host.clientTop+3;
@@ -263,7 +266,8 @@ function anchorStudyDisclosure(details,panel){
   panel.style.setProperty('--study-panel-top',top+'px');
  }
  function schedule(){if(details.open&&!queued){queued=true;requestAnimationFrame(place)}}
- details.addEventListener('toggle',schedule);
+ details.addEventListener('toggle',place,true);
+ if(typeof ResizeObserver==='function'){const observer=new ResizeObserver(schedule);observer.observe(panel);}
  window.addEventListener('resize',schedule,{passive:true});
 }
 function studyDockSettings(dock,host=dock.querySelector('.reader-dock-row,.reader-toolbar')||dock){
