@@ -318,6 +318,43 @@ class BrowserDiary(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_accessible_journal_practice_source_is_compact_and_scalable(self):
+        import re
+        from studio_page import load_studio_page
+        styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',load_studio_page()))
+        runtime=(ROOT/'frontend/js/study-runtime.js').read_text()
+        helper=runtime[runtime.index('function studyReadingSizeControl('):runtime.index('// Portrait width,')]
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                for width,height in ((320,800),(390,844),(768,1024),(1366,900)):
+                    page=browser.new_page(viewport={'width':width,'height':height})
+                    page.set_content(styles+"""<main class="wrap"><section id="studentJournalPage" class="diary-compact-dialog">
+                    <div class="diary-editor-heading"><h2>Counting My Blessings</h2></div>
+                    <div class="journal-practice-workspace"><details class="journal-lesson" open><summary>Listen &amp; Practice</summary>
+                    <div class="journal-switch"><button>Reader</button><button>Shadowing</button></div>
+                    <div class="diary-study-flow"><section class="diary-reading-section">
+                    <div class="learning-practice diary-speech-compact"><div class="reader-control-dock"><div class="reader-dock-row"><div class="learning-actions"><button class="speech-control-icon">▶</button></div></div></div>
+                    <div class="journal-practice-source"><div class="diary-rich-editor">Hello.</div></div></div></section></div></details></div></section></main>""")
+                    page.add_script_tag(content="""const qaIdentity=()=>'student:fixture';const storage=new Map();Object.defineProperty(window,'localStorage',{configurable:true,value:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)}});"""+helper+"""const root=document.querySelector('.diary-rich-editor');const size=studyReadingSizeControl(()=>[root]);document.querySelector('.journal-switch').append(size.element);size.refresh();""")
+                    title=page.locator('.diary-editor-heading h2')
+                    self.assertEqual(title.evaluate("e=>getComputedStyle(e).fontWeight"),'400')
+                    editor=page.locator('.diary-rich-editor')
+                    self.assertEqual(editor.evaluate("e=>getComputedStyle(e).fontSize"),'22px')
+                    self.assertLess(editor.bounding_box()['height'],100)
+                    dock=page.locator('.reader-control-dock').bounding_box()
+                    self.assertGreaterEqual(editor.bounding_box()['y'],dock['y']+dock['height']-1)
+                    self.assertLessEqual(editor.bounding_box()['y']-dock['y']-dock['height'],12)
+                    self.assertGreaterEqual(page.locator('.speech-control-icon').bounding_box()['height'],44)
+                    page.get_by_label('읽기 글자 크기').select_option('96')
+                    self.assertEqual(editor.evaluate("e=>getComputedStyle(e).fontSize"),'96px')
+                    page.evaluate("size.refresh()")
+                    self.assertEqual(page.get_by_label('읽기 글자 크기').input_value(),'96')
+                    self.assertTrue(page.evaluate("document.documentElement.scrollWidth<=innerWidth+2"))
+                    page.close()
+            finally:
+                browser.close()
+
     def test_landscape_mobile_shared_reading_surfaces(self):
         import re
         source=(ROOT/'static/index.html').read_text(encoding='utf-8')
@@ -655,7 +692,7 @@ class BrowserDiary(unittest.TestCase):
             learning[:learning.index('let gardenOwner=')],
             learning[learning.index('const studyPlaybackRateMemory='):learning.index('function createSelectableSpeech(')],
             learning[learning.index('function speechControlIcon('):learning.index('let learningOverviewSequence=')],
-            learning[learning.index('function startRecordingClock('):learning.index('function pronunciationBand(')],
+            learning[learning.index('function startRecordingClock('):learning.index('function confirmPronunciationTransfer(')],
             learning[learning.index('function openPractice('):learning.index('let studentMaterialEpoch=')],
         ]
         # Synthetic media, identity, speech player and consent; actual Reader, inline practice,
@@ -752,9 +789,9 @@ class BrowserDiary(unittest.TestCase):
           }
           throw Error('Unexpected real API: '+path)
         }
-        async function learningApi(path,data){calls.push({path,data});if(path!=='pronunciation')throw Error('Unexpected provider');return data?{metrics:{accuracy:90},tips:[]}:{enabled:true}}
+        async function learningApi(path,data){calls.push({path,data});if(path!=='pronunciation')throw Error('Unexpected provider');return data?{metrics:{accuracy:90,fluency:72,completeness:50},words:[{word:'Read',issue:'Omission'},{word:'extra',issue:'Insertion'},{word:'this',issue:'Mispronunciation'}],tips:['Read — 빠진 단어로 감지됐습니다.','extra — 원문에 없는 단어로 감지됐습니다.','this — 발음 연습이 필요합니다.']}:{enabled:true}}
         const confirmPronunciationTransfer=async()=>true,recordingWav=async()=> 'fake-wav';
-        const gardenCredit=()=>{},renderPronunciationFeedback=(el)=>el.textContent='피드백 완료';
+        const gardenCredit=()=>{};
         function createSelectableSpeech(opts){if(opts.nativeReader)readerOptions=opts;let state='idle';return {
             start(t){heard.push(t);state='playing';opts.onState(state);opts.onWord?.(0);return Promise.resolve()},
             stop(){state='idle';opts.onState(state);opts.onWord?.(null)},
@@ -1126,9 +1163,44 @@ class BrowserDiary(unittest.TestCase):
                     expect(panel.locator('.reader-shadow-recording-notice')).to_have_text('임시 녹음 · 구간 이동 또는 닫기 시 삭제')
                     expect(panel.locator('.reader-shadow-recording-notice')).to_be_visible()
                     panel.get_by_role('button',name='발음 피드백',exact=True).click()
-                    expect(panel.get_by_text('피드백 완료')).to_be_visible()
+                    drawer=page.locator('#readerPronunciationDrawer')
+                    expect(drawer).to_be_visible()
+                    expect(drawer).not_to_have_attribute('open','')
+                    # Explicit result disclosure on compact layouts, outside the recording controls.
+                    expect(panel.locator('.pronunciation-results')).to_have_count(0)
+                    panel.get_by_role('button',name='결과 보기',exact=True).click()
+                    expect(drawer).to_have_attribute('open','')
+                    expect(drawer.locator('.pronunciation-kind').first).to_have_text('누락된 단어')
+                    expect(drawer.get_by_text('추가된 단어')).to_be_visible()
                     self.assertEqual(page.evaluate("calls.filter(x=>x.data).at(-1).data.reference"),'Read this.')
+                    # The exact recorded occurrence is marked; an insertion never highlights source text.
+                    self.assertEqual(page.evaluate("Array.from(CSS.highlights.get('studio-pronunciation-omitted'))[0].startContainer.dataset.offset"),'11')
+                    drawer.get_by_role('button',name='Read',exact=True).click()
+                    self.assertEqual(page.evaluate("Array.from(CSS.highlights.get('studio-pronunciation-current'))[0].startContainer.dataset.offset"),'11')
+                    drawer.get_by_role('button',name='extra',exact=True).click()
+                    self.assertFalse(page.evaluate("CSS.highlights.has('studio-pronunciation-current')"))
+                    drawer.get_by_role('button',name='선택 단어 듣기').click()
+                    self.assertEqual(page.evaluate("heard.at(-1)"),'extra')
+                    panel.get_by_role('button',name='정지',exact=True).click()
+                    self.assertEqual(page.locator('#readerPaper').inner_html(),before)
+                    if width>760:
+                        page.set_viewport_size({'width':1440,'height':820})
+                        expect(drawer).to_have_attribute('open','')
+                        paper_box=page.locator('#readerPaper').bounding_box()
+                        feedback_box=drawer.bounding_box()
+                        self.assertAlmostEqual(paper_box['y'],feedback_box['y'],delta=3)
+                        self.assertGreaterEqual(feedback_box['x'],paper_box['x']+paper_box['width']-2)
+                        self.assertGreater(paper_box['width'],500)
+                        focus.click()
+                        expect(drawer).not_to_have_attribute('open','')
+                        page.get_by_role('button',name='집중 모드 종료',exact=True).click()
+                        expect(drawer).to_have_attribute('open','')
+                        page.set_viewport_size({'width':width,'height':820})
+                    overflow=page.evaluate("""()=>({viewport:innerWidth,scroll:document.documentElement.scrollWidth,offenders:[...document.querySelectorAll('#teacherReaderPage *')].filter(e=>{const b=e.getBoundingClientRect();return b.width>0&&b.right>innerWidth+2&&getComputedStyle(e).visibility!=='hidden'}).slice(0,12).map(e=>[e.id,String(e.className),Math.round(e.getBoundingClientRect().right)])})""")
+                    self.assertLessEqual(overflow['scroll'],overflow['viewport']+2,overflow)
                     panel.get_by_role('button',name='다음 연습 구간').click()
+                    expect(drawer).to_be_hidden()
+                    self.assertFalse(page.evaluate("CSS.highlights.has('studio-pronunciation-omitted')"))
                     expect(panel.locator('audio')).to_be_hidden()
                     expect(panel.locator('.reader-shadow-recording-notice')).to_be_hidden()
                     expect(panel.get_by_role('button',name='발음 피드백',exact=True)).to_be_hidden()
@@ -2884,13 +2956,31 @@ class BrowserDiary(unittest.TestCase):
                 self.assertEqual(page.locator('.blessing-subnav>button[data-action-icon]').evaluate_all("els=>els.map(e=>e.dataset.actionIcon)"),['edit','book','message'])
                 page.locator('.journal-format summary').click()
                 expect(page.locator('.diary-rich-toolbar')).to_be_visible()
-                modes=page.locator('.journal-lesson .journal-switch')
+                modes=page.locator('.journal-lesson>.journal-switch')
                 expect(modes).to_be_hidden()
-                page.locator('.journal-lesson summary').click()
+                page.get_by_role('button',name='Listen & Practice').click()
                 expect(modes).to_be_visible()
                 expect(page.locator('.diary-shadowing-section')).to_be_hidden()
+                # Move the existing source, not a duplicated copy of the journal.
+                expect(page.locator('.diary-reading-section .journal-practice-source .diary-rich-editor').first).to_be_visible()
+                read_size=page.get_by_label('읽기 글자 크기',exact=True)
+                self.assertEqual(read_size.input_value(),'22')
+                read_size.select_option('96')
+                self.assertEqual(editor.evaluate("e=>e.style.getPropertyValue('--study-reading-size')"),'96px')
+                read_size.select_option('22')
+                page.locator('.journal-lesson>summary').click()
+                expect(page.locator('.journal-practice-workspace>.journal-practice-source .diary-rich-editor').first).to_be_visible()
+                self.assertFalse(editor.evaluate("e=>e.classList.contains('studio-readable-source')"))
+                page.get_by_role('button',name='Listen & Practice').click()
+                expect(modes).to_be_visible()
                 modes.get_by_text('Shadowing').click()
                 expect(page.locator('.diary-shadowing-section .diary-saved-recordings')).to_be_visible()
+                expect(page.locator('.diary-shadowing-section .journal-practice-source .diary-rich-editor').first).to_be_visible()
+                page.get_by_role('button',name='연습 집중 모드',exact=True).click()
+                self.assertTrue(page.locator('#studentJournalPage').evaluate("e=>e.classList.contains('practice-focus')"))
+                expect(page.locator('.diary-shadowing-section .journal-practice-source .diary-rich-editor').first).to_be_visible()
+                page.get_by_role('button',name='연습 집중 모드 끝내기',exact=True).click()
+                self.assertFalse(page.locator('#studentJournalPage').evaluate("e=>e.classList.contains('practice-focus')"))
                 expect(page.get_by_text('지난 녹음 (0)',exact=True)).to_be_visible()
                 expect(page.get_by_role('button',name='저장된 녹음 목록')).to_be_disabled()
                 expect(page.get_by_role('heading',name='Learning Points')).not_to_be_visible()
@@ -3124,7 +3214,7 @@ class BrowserDiary(unittest.TestCase):
                 page.get_by_text('일기 모음',exact=True).click()
                 page.locator('.journal-row').get_by_text('A happy moment',exact=True).click()
                 expect(editor).to_have_text('I has another book. ')
-                page.locator('.journal-lesson summary').click()
+                page.get_by_role('button',name='Listen & Practice').click()
                 page.get_by_role('button',name='비교',exact=True).click()
                 expect(page.locator('.journal-diff del').first).to_have_text('has')
                 expect(page.locator('.journal-diff ins').first).to_have_text('have')
@@ -3465,10 +3555,11 @@ class BrowserDiary(unittest.TestCase):
                 page.add_script_tag(content=study_source_from('function visibleSpeechHighlighter('))
                 page.add_script_tag(content=learning[learning.index('function speechPlaybackRunning('):learning.index('let learningOverviewSequence=')]+practice)
                 page.evaluate("openPractice('My Journal','Hello world.',[],false,true,document.querySelector('#study'),null,true,'2026-12-15')")
-                feedback=page.get_by_role('button',name='발음 피드백',exact=True)
-                shadow=page.get_by_role('checkbox',name='음성을 들으며 동시에 따라 말하기 (이어폰 권장)')
+                feedback=page.get_by_role('button',name='발음 피드백',exact=True,include_hidden=True)
+                shadow=page.get_by_role('checkbox',name='음성을 들으며 동시에 따라 말하기 (이어폰 권장)',include_hidden=True)
                 expect(shadow).not_to_be_checked()
                 expect(feedback).to_be_disabled()
+                expect(page.locator('.journal-practice-results')).not_to_have_attribute('open','')
                 page.locator('#study').get_by_role('button',name='녹음',exact=True).click()
                 expect(page.locator('#study').get_by_role('button',name='녹음 종료',exact=True)).to_be_visible()
                 self.assertEqual(page.evaluate('speechStarts'),0)
@@ -3482,7 +3573,9 @@ class BrowserDiary(unittest.TestCase):
                 self.assertEqual(page.evaluate('attempts'),2)
                 page.locator('#study').get_by_role('button',name='듣기',exact=True).click()
                 self.assertEqual(page.evaluate('speechStarts'),1)
+                page.locator('.shadow-control-dock .reader-dock-settings>summary').click()
                 shadow.check()
+                page.locator('.shadow-control-dock .reader-dock-settings>summary').click()
                 page.locator('#study').get_by_role('button',name='녹음',exact=True).click()
                 expect(page.locator('#study').get_by_role('button',name='녹음 종료',exact=True)).to_be_visible()
                 self.assertEqual(page.evaluate('speechStarts'),2)
