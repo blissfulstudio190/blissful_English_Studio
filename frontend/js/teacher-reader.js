@@ -500,7 +500,10 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
  }
   let skipControls=null;const play=speechControlIcon('play','재생',()=>{if(pending&&playingState==='idle'){stop();report('');return}if(speechPlaybackRunning(playingState)){player?.pause();if(pending&&playingState==='paused'){epoch++;pending=false;paintButtons()}void savePosition();return}void begin()}),stopButton=speechControlIcon('stop','정지',()=>{stop();void savePosition();report('재생을 정지했습니다.')}),previous=button('←','secondary',()=>jumpToPage(pageIndex-1)),next=button('→','secondary',()=>jumpToPage(pageIndex+1));play.classList.add('reader-play');previous.title='이전 페이지';next.title='다음 페이지';previous.setAttribute('aria-label',previous.title);next.setAttribute('aria-label',next.title);studyIcon(previous,'left','이전 페이지');studyIcon(next,'right','다음 페이지');for(const b of [previous,next])b.dataset.studySecondary='';$r('readerTransport').append(previous,play,stopButton,next);skipControls=speechSkipControls($r('readerTransport'),()=>player,{idleSeek:seekIdleReader,canIdleSeek:canIdleReaderSeek});
   const transport=$r('readerTransport');transport.setAttribute('role','group');transport.setAttribute('aria-label','재생');const [skipBack,skipForward]=transport.querySelectorAll('.speech-skip');
-  transport.insertBefore(prevSentence,skipBack);skipForward.after(nextSentence);
+  // Keep time seek and sentence navigation as adjacent, distinct pairs.
+  skipBack.classList.add('reader-transport-group-start');
+  prevSentence.classList.add('reader-transport-group-start');
+  skipForward.after(prevSentence,nextSentence);
   // Existing previous/next page controls still move into Settings via the shared dock.
   skipControls.update();
  function onReaderWord(pos){if(!visible())return;if(pos==null){clearActive();return;}bridgeWord(pos);selected?.classList.remove('reader-selected');selected=null;atPageStart=false;position=activeSpeechPlan?.sourceAt(base+pos)??base+pos;paintPosition();mark(position,true);paintOriginalMarks();checkpointPosition()}

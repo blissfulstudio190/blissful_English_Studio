@@ -848,7 +848,7 @@ class BrowserDiary(unittest.TestCase):
                     self.assertGreaterEqual(page.locator('#readerProgress').bounding_box()['width'],100)
                     # Sentence navigation is never hidden in playback settings.
                     sentence_nav=transport
-                    expected_icons=['play','stop','skip-back','10초 뒤로','10초 앞으로','skip-forward']
+                    expected_icons=['play','stop','10초 뒤로','10초 앞으로','skip-back','skip-forward']
                     for layout_width in (1440,1024,760,390,320):
                         page.set_viewport_size({'width':layout_width,'height':900})
                         if layout_width<=760:
@@ -859,6 +859,12 @@ class BrowserDiary(unittest.TestCase):
                                 expect(page.locator('.reader-paper-tools')).to_be_hidden()
                                 expand.click()
                         self.assertEqual(transport.locator(':scope > button:visible').evaluate_all("els=>els.map(e=>e.dataset.speechAction||e.dataset.studyIcon||e.getAttribute('aria-label'))"),expected_icons)
+                        self.assertEqual(transport.locator('.reader-transport-group-start').evaluate_all("els=>els.map(e=>e.dataset.studyIcon||e.getAttribute('aria-label'))"),['10초 뒤로','skip-back'])
+                        controls=transport.locator(':scope > button:visible').evaluate_all("els=>els.map(e=>e.getBoundingClientRect().toJSON())")
+                        self.assertGreater(controls[2]['x']-controls[1]['right'],controls[3]['x']-controls[2]['right'])
+                        self.assertGreater(controls[4]['x']-controls[3]['right'],controls[5]['x']-controls[4]['right'])
+                        settings_button=page.locator('.document-reader-dock .reader-dock-settings>summary')
+                        self.assertGreaterEqual(settings_button.bounding_box()['x'],controls[5]['right']-1)
                         self.assertTrue(page.locator('.document-reader-dock').evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
                     page.set_viewport_size({'width':1440,'height':900})
                     expect(sentence_nav.get_by_role('button',name='이전 문장',exact=True)).to_be_visible()
@@ -941,7 +947,10 @@ class BrowserDiary(unittest.TestCase):
                         self.assertTrue(control.evaluate("""button=>{const b=button.getBoundingClientRect(),s=button.querySelector('svg').getBoundingClientRect();return Math.abs((b.left+b.right)-(s.left+s.right))<=2&&Math.abs((b.top+b.bottom)-(s.top+s.bottom))<=2}"""))
                     page.mouse.move(0,0)
                     expect(transport.locator('.reader-play')).to_have_css('background-color','rgb(255, 255, 255)')
-                    expect(transport.locator('.reader-play')).to_have_css('color','rgb(66, 72, 66)')
+                    for label in ('재생','10초 뒤로','10초 앞으로','이전 문장','다음 문장'):
+                        expect(transport.get_by_role('button',name=label,exact=True)).to_have_css('color','rgb(36, 59, 83)')
+                    expect(page.locator('.document-reader-dock .reader-dock-settings>summary')).to_have_css('color','rgb(36, 59, 83)')
+                    expect(page.locator('#readerProgress')).to_have_css('accent-color','rgb(36, 59, 83)')
                     expect(page.locator('#readerProgress')).to_be_visible()
                     expect(page.locator('#readerLibraryOpen')).to_have_css('color','rgb(20, 101, 208)')
                     # Stopped transport navigates without triggering speech.
@@ -1138,7 +1147,7 @@ class BrowserDiary(unittest.TestCase):
                     # The floating player is off until explicitly enabled; compact mode keeps its toggle in settings.
                     page.locator('#readerTransport [data-speech-action=play]').click()
                     page.mouse.move(0,0)
-                    expect(page.locator('#readerTransport .reader-play')).to_have_css('background-color','rgb(67, 91, 72)')
+                    expect(page.locator('#readerTransport .reader-play')).to_have_css('background-color','rgb(36, 59, 83)')
                     expect(page.locator('.study-mini-dock')).to_have_count(0)
                     settings=page.locator('.document-reader-dock .reader-dock-settings')
                     expect(settings.locator('#readerVolume')).to_be_hidden()
@@ -2627,6 +2636,9 @@ class BrowserDiary(unittest.TestCase):
                 self.assertIn('device:microsoft',result['values'])
                 self.assertEqual(page.evaluate("()=>{testVoices.pop();return preferredDeviceVoice('device:google').voiceURI}"),'google-uk')
                 self.assertEqual(page.evaluate("()=>{admin=true;student=null;teacherSpeechVoice='device:microsoft';return defaultReadingVoice()}"),'device:microsoft')
+                self.assertEqual(page.evaluate("()=>{teacherSpeechVoice='';return defaultReadingVoice()}"),'azure:female2')
+                self.assertEqual(page.evaluate("()=>{admin=false;student={};return defaultReadingVoice()}"),'azure:female2')
+                self.assertEqual(page.evaluate("()=>{student.speech_voice='device:google';return defaultReadingVoice()}"),'device:google')
                 self.assertEqual(result['microsoft'],'jenny')
                 self.assertIn('jenny',result['values'])
                 self.assertNotIn('david',result['values'])

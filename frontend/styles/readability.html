@@ -1508,6 +1508,7 @@ button.insight-search-row{display:grid;text-align:left;justify-content:start;wid
  }
  #teacherReaderPage .document-reader-dock.study-single-row .reader-toolbar,
  #teacherReaderPage .document-reader-dock.study-single-row .reader-transport{gap:var(--reader-dock-gap)}
+ #teacherReaderPage .document-reader-dock #readerTransport>.reader-transport-group-start{margin-inline-start:4px}
  #teacherReaderPage .document-reader-dock.study-single-row .reader-progress{gap:var(--reader-dock-gap)}
  #teacherReaderPage .reader-main .reader-paper-tools{padding:4px;gap:var(--reader-control-gap)}
  /* Explicit inline playback is always in normal layout flow. Only the separate,
@@ -1553,6 +1554,7 @@ button.insight-search-row{display:grid;text-align:left;justify-content:start;wid
  #teacherReaderPage:not(.reader-empty) .reader-body.reader-pages-hidden .reader-paper-tools{padding-inline-start:54px;min-height:48px}
 }
 @media screen and (max-width:359px) and (orientation:portrait){
+ #teacherReaderPage .document-reader-dock #readerTransport>.reader-transport-group-start{margin-inline-start:2px}
  #teacherReaderPage .document-reader-dock.study-single-row .reader-progress #readerProgressText{position:absolute;inline-size:1px;block-size:1px;clip-path:inset(50%);overflow:hidden}
  #teacherReaderPage .document-reader-dock.study-single-row .reader-progress input{min-width:20px;width:100%;flex:1 1 20px}
  /* At 320px keep the seven actions together; preserve 44px height and
@@ -2236,22 +2238,23 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
    In forced-colors mode defer to the user's system palette. */
 @media screen and (forced-colors:none){
  #teacherReaderPage{
-  --reader-ink-play:#4f8e00;
+  --reader-ink-shadowing:#4f8e00;
   --reader-ink-charcoal:#424842;
-  --reader-ink-playing:#435b48;
+  --reader-ink-playback:#243b53;
   --reader-ink-document:#1465d0;
   --reader-ink-annotate:#79521d;
  }
- #teacherReaderPage :is(button[data-study-icon],button.speech-control-icon,button.speech-skip):not(:disabled,[aria-pressed=true],[aria-expanded=true],[data-playback-state=playing],[data-playback-state=loading]):is(.reader-play,.speech-skip,[data-study-icon="skip-back"],[data-study-icon="skip-forward"],[data-study-icon="repeat"],[data-study-icon="repeat-off"],[data-study-icon="history-position"],[data-study-icon="target"]){color:var(--reader-ink-charcoal)}
- #teacherReaderPage button[data-study-icon="shadowing"]:not(:disabled,[aria-expanded=true],[aria-pressed=true]){color:var(--reader-ink-play)}
- #teacherReaderPage :is(button[data-study-icon],button.speech-control-icon,button.speech-skip):not(:disabled,[aria-pressed=true],[aria-expanded=true],[data-playback-state=playing],[data-playback-state=loading]):is([data-speech-action="stop"],.reader-stop){color:var(--reader-ink-charcoal)}
+ #teacherReaderPage :is(.document-reader-dock,.reader-shadow-dock) :is(button.speech-control-icon,button.speech-skip,button[data-study-icon]):not(:disabled,[aria-pressed=true],[aria-expanded=true],[data-playback-state=playing],[data-playback-state=loading]){color:var(--reader-ink-playback)}
+ #teacherReaderPage button[data-study-icon="shadowing"]:not(:disabled,[aria-expanded=true],[aria-pressed=true]){color:var(--reader-ink-shadowing)}
  #teacherReaderPage :is(button[data-study-icon],button.speech-control-icon,button.speech-skip):not(:disabled,[aria-pressed=true],[aria-expanded=true],[data-playback-state=playing],[data-playback-state=loading]):is([data-study-icon="document"],[data-study-icon="text-view"],[data-study-icon="panel-expand"],[data-study-icon="panel-collapse"],[data-study-icon="type"]){color:var(--reader-ink-charcoal)}
  #teacherReaderPage :is(button[data-study-icon],button.speech-control-icon,button.speech-skip):not(:disabled,[aria-pressed=true],[aria-expanded=true],[data-playback-state=playing],[data-playback-state=loading]):is([data-study-icon="library"],[data-study-icon="upload"],[data-study-icon="search"],[data-study-icon="download"],[data-study-icon="save"]){color:var(--reader-ink-document)}
  #teacherReaderPage :is(button[data-study-icon],button.speech-control-icon,button.speech-skip):not(:disabled,[aria-pressed=true],[aria-expanded=true],[data-playback-state=playing],[data-playback-state=loading]):is([data-study-icon="sticky-note"],[data-study-icon="notes-highlights"],[data-study-icon="bookmark"]){color:var(--reader-ink-annotate)}
- #teacherReaderPage details:not([open])>summary[data-study-icon]:is([data-study-icon="gauge"],[data-study-icon="volume"],[data-study-icon="text-size"],[data-study-icon="voice"],[data-study-icon="voice-select"],[data-study-icon="timer"]){color:var(--reader-ink-document)}
- #teacherReaderPage details:not([open])>summary[data-study-icon]:is([data-study-icon="settings"],[data-study-icon="tools"]){color:var(--reader-ink-charcoal)}
- #teacherReaderPage .reader-transport button.speech-skip:not(:disabled){color:var(--reader-ink-charcoal)}
- #teacherReaderPage .document-reader-dock .reader-transport button.speech-control-icon[data-playback-state=playing]:not(:disabled){background:var(--reader-ink-playing);border-color:var(--reader-ink-playing);color:#fff}
+ #teacherReaderPage :is(.document-reader-dock,.reader-shadow-dock) details:not([open])>summary[data-study-icon]{color:var(--reader-ink-playback)}
+ #teacherReaderPage details:not([open])>summary[data-study-icon="tools"]{color:var(--reader-ink-charcoal)}
+ #teacherReaderPage :is(.document-reader-dock,.reader-shadow-dock) button.speech-control-icon[data-playback-state=playing]:not(:disabled){background:var(--reader-ink-playback);border-color:var(--reader-ink-playback);color:#fff}
+ #teacherReaderPage :is(.document-reader-dock,.reader-shadow-dock) button.speech-control-icon[data-playback-state=playing]:not(:disabled):hover{background:#1a2e43}
+ #teacherReaderPage :is(.document-reader-dock,.reader-shadow-dock) button.speech-control-icon[data-playback-state=loading]:not(:disabled){color:var(--reader-ink-playback)}
+ #teacherReaderPage :is(.document-reader-dock,.reader-shadow-dock) input[type=range]{accent-color:var(--reader-ink-playback)}
  /* Bright annotation glyphs retain their dark outlines; button selection still
     uses the existing aria-pressed/expanded background and border. */
  #teacherReaderPage button[data-study-icon="sticky-note"]{--reader-annotation-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20stroke%3D%22%236b520b%22%20stroke-width%3D%221.6%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20fill%3D%22%23ffe43b%22%20d%3D%22M5%203.5h14A2.5%202.5%200%200%201%2021.5%206v10a2.5%202.5%200%200%201-2.5%202.5h-9l-5%203v-3A2.5%202.5%200%200%201%202.5%2016V6A2.5%202.5%200%200%201%205%203.5Z%22%2F%3E%3Cpath%20fill%3D%22none%22%20d%3D%22M6.5%208h11M6.5%2012h11M6.5%2015.5h7%22%2F%3E%3C%2Fsvg%3E")}
@@ -2293,7 +2296,6 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #teacherReaderPage .reader-shadow-dock .reader-shadow-recording-results button{min-height:44px;width:auto;margin:0}
  #teacherReaderPage .reader-shadow-dock button.practice-record:not(:disabled)[data-recording=false]{color:#a32620}
  #teacherReaderPage .reader-shadow-dock button.practice-record:not(:disabled)[data-recording=false]::before{content:"";display:inline-block;width:16px;height:16px;min-width:16px;min-height:16px;background:currentColor;border:0;border-radius:0;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Crect x='9' y='2' width='6' height='13' rx='3'/%3E%3Cpath d='M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8'/%3E%3C/svg%3E") center/contain no-repeat}
- #teacherReaderPage .reader-shadow-dock button.speech-control-icon[data-speech-action=play]:not(:disabled,[data-playback-state=playing],[data-playback-state=loading]){color:var(--reader-ink-play,#4f8e00)}
  @media(max-width:420px){#teacherReaderPage .reader-shadow-dock .learning-actions{flex:1 1 100%;order:2}#teacherReaderPage .reader-shadow-dock .reader-dock-settings{margin-left:auto}#teacherReaderPage .reader-shadow-dock .reader-shadow-recording-results:not([hidden]){grid-template-columns:minmax(0,1fr)}}
 }
 </style>
