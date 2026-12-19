@@ -25,7 +25,7 @@
  function forgetAiConsent(){return StudioStudyNotices.clear('correction',qaIdentity())}
  const dialog=document.createElement('section');dialog.id='studentJournalPage';dialog.className='hidden';dialog.setAttribute('aria-label','일기');
  (document.querySelector('main.wrap')||reader.closest('section')?.parentElement||document.body).append(dialog);
- let epoch=0,identity='',items=[],today='',dirty=false,cancelAutosave=()=>{},leaveEditor=null;
+ let epoch=0,identity='',items=[],today='',aiAvailable=false,dirty=false,cancelAutosave=()=>{},leaveEditor=null;
  const entryKey=item=>item.entry_id||item.day;
  const journalOrder=(a,b)=>b.day.localeCompare(a.day)||String(b.updated||'').localeCompare(String(a.updated||''))||entryKey(b).localeCompare(entryKey(a));
  const newEntryKey=day=>day+'~'+Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('');
@@ -34,7 +34,7 @@
  const node=(tag,text='',cls='')=>{const el=document.createElement(tag);el.textContent=text;if(cls)el.className=cls;return el};
  const b=(text,fn,cls='secondary')=>{const el=node('button',text,cls);el.type='button';el.onclick=fn;return el};
  function stop(){dialog.classList.remove('writing-focus','journal-menu-open');cancelAutosave();cancelAutosave=()=>{};leaveEditor=null;if(typeof disposeInlineStudy==='function')disposeInlineStudy(dialog);window.speechSynthesis?.cancel();for(const audio of dialog.querySelectorAll('audio')){audio.pause();audio.removeAttribute('src');audio.load()}}
- function clear(){epoch++;stop();dialog.replaceChildren();items=[];dirty=false}
+ function clear(){epoch++;stop();dialog.replaceChildren();items=[];aiAvailable=false;dirty=false}
  function activePage(){return currentStudioView==='studentJournalPage'&&!dialog.classList.contains('hidden')}
  function current(e){return e===epoch&&activePage()&&eligible()&&identity===qaIdentity()}
  async function call(data){return studioJsonRequest('student/diary',data,undefined,{noStore:true,failureMessage:'일기를 불러오지 못했습니다.'})}
@@ -51,7 +51,7 @@
   return true;
  }
  window.addEventListener('beforeunload',e=>{if(dirty&&activePage()){e.preventDefault();e.returnValue=''}});
- async function openPage(pane='diary'){if(!eligible()||!activePage()||identity===qaIdentity())return;clear();identity=qaIdentity();const e=epoch;dialog.append(node('p','불러오는 중…'));try{const data=await call();if(!current(e))return;items=data.items;today=data.today;if(typeof pane==='string'&&(pane.startsWith('entry:')||pane.startsWith('community-entry:')||pane.startsWith('resume-entry:'))){const fromCommunity=pane.startsWith('community-entry:'),key=pane.slice(pane.indexOf(':')+1);const found=items.find(r=>entryKey(r)===key);if(found)editor(found.day,entryKey(found),fromCommunity,pane.startsWith('resume-entry:'));else journal()}else if(pane==='archive')journal();else if(pane==='new')newJournal();else if(pane==='resume'){const recent=items.slice().sort((a,b)=>String(b.updated||b.day).localeCompare(String(a.updated||a.day)))[0];editor(recent?.day||today,recent?entryKey(recent):undefined)}else editor(today)}catch(err){if(current(e)){dialog.replaceChildren(node('p',err.message),b('다시 시도',()=>{identity='';openPage(pane)}),b(returnLabel(),closePage))}}}
+ async function openPage(pane='diary'){if(!eligible()||!activePage()||identity===qaIdentity())return;clear();identity=qaIdentity();const e=epoch;dialog.append(node('p','불러오는 중…'));try{const data=await call();if(!current(e))return;items=data.items;today=data.today;aiAvailable=data.ai_enabled===true;if(typeof pane==='string'&&(pane.startsWith('entry:')||pane.startsWith('community-entry:')||pane.startsWith('resume-entry:'))){const fromCommunity=pane.startsWith('community-entry:'),key=pane.slice(pane.indexOf(':')+1);const found=items.find(r=>entryKey(r)===key);if(found)editor(found.day,entryKey(found),fromCommunity,pane.startsWith('resume-entry:'));else journal()}else if(pane==='archive')journal();else if(pane==='new')newJournal();else if(pane==='resume'){const recent=items.slice().sort((a,b)=>String(b.updated||b.day).localeCompare(String(a.updated||a.day)))[0];editor(recent?.day||today,recent?entryKey(recent):undefined)}else editor(today)}catch(err){if(current(e)){dialog.replaceChildren(node('p',err.message),b('다시 시도',()=>{identity='';openPage(pane)}),b(returnLabel(),closePage))}}}
  window.studentJournal={open:openPage,sync,beforeLeave,close(){clear();identity='';dialog.classList.add('hidden')}};
  entry.onclick=()=>{if(eligible())view('studentJournalPage')};
  function appendPicture(parent,src,alt='첨부 사진'){
@@ -579,7 +579,24 @@
    if(dirty||!row){if(!await persist())return;}
    if(current(e))status.textContent='저장되었습니다.';
   }),'secondary compact-action');
-  const correct=node('button','AI 교정','secondary diary-ai-correction');correct.type='button';correct.disabled=true;correct.title='현재 AI 교정은 비활성화되어 있습니다.';
+  const correct=b('AI 교정',()=>run(async()=>{
+   if(!aiAvailable||!eligible()||!picture.text.trim()||picture.text.length>JOURNAL_MAX_CHARS)return;
+   // Consent is account-scoped and requested before any fresh provider call.
+   // Saving and displaying an existing cached correction require no transfer.
+   if((dirty||!row)&&!await persist())return;
+   if(!current(e))return;
+   if(!row.corrected){
+    const consent=await StudioStudyNotices.request('correction',{owner:qaIdentity(),current:()=>current(e)});
+    if(!consent||!current(e))return;
+    status.textContent='AI 교정 중…';
+    const result=await call({action:'correct',day,entry_id:entryId,consent:true});
+    if(!current(e))return;
+    if(typeof result.corrected!=='string'||!result.corrected.trim()||typeof result.feedback!=='string')throw Error('교정 결과를 확인하지 못했어요.');
+    row={...row,corrected:result.corrected,feedback:result.feedback};
+    rememberEntry(row);showCorrection();card.refresh();
+   }
+   switchVersion('corrected');status.textContent='AI 교정 완료';
+  }),'secondary diary-ai-correction');
   let mountedText=null,mountedMode='',recordingsSection=null;
   function mountStudy(useCorrected){
    const text=String(useCorrected?row.corrected:picture.text).trim();
@@ -609,7 +626,7 @@
   const del=b('삭제',()=>{if(!confirm('이 일기를 삭제할까요?'))return;run(async()=>{await call({action:'delete',day,entry_id:entryId});if(!current(e))return;items=items.filter(x=>entryKey(x)!==entryId);dirty=false;journal()})});
   const retryDraft=b('초안 다시 저장',()=>{if(!busy&&!autoInFlight&&current(e))void autosave()},'secondary');retryDraft.hidden=true;
   const revokeAiConsent=b('AI 전송 동의 철회',()=>{if(busy||!current(e))return;if(forgetAiConsent()){status.textContent='AI 전송 동의를 철회했어요. 다음 교정 시 다시 동의를 받습니다.';paint()}else status.textContent='동의 기록을 지우지 못했어요.'},'secondary tiny');
-  function paint(){if(busy)return;const words=picture.text.trim().match(/[^\s]+/gu)||[];wordCount.textContent=words.length+' '+(words.length===1?'word':'words');visibilityState.textContent=({private:'나만 보기',teacher_only:'Karen만',public:'전체 공개'})[row?.visibility||'private'];retryDraft.hidden=!saveFailed||!dirty;retryDraft.disabled=!!autoInFlight||!picture.text.trim()||picture.text.length>JOURNAL_MAX_CHARS;revokeAiConsent.hidden=false;revokeAiConsent.disabled=!hasAiConsent();saveDraft.disabled=publish.disabled=!picture.text.trim()||picture.text.length>JOURNAL_MAX_CHARS;correct.disabled=true;versions.hidden=feedback.hidden=!row?.corrected||draftChanged();
+  function paint(){if(busy)return;const words=picture.text.trim().match(/[^\s]+/gu)||[];wordCount.textContent=words.length+' '+(words.length===1?'word':'words');visibilityState.textContent=({private:'나만 보기',teacher_only:'Karen만',public:'전체 공개'})[row?.visibility||'private'];retryDraft.hidden=!saveFailed||!dirty;retryDraft.disabled=!!autoInFlight||!picture.text.trim()||picture.text.length>JOURNAL_MAX_CHARS;revokeAiConsent.hidden=false;revokeAiConsent.disabled=!hasAiConsent();saveDraft.disabled=publish.disabled=!picture.text.trim()||picture.text.length>JOURNAL_MAX_CHARS;correct.disabled=!aiAvailable||!picture.text.trim()||picture.text.length>JOURNAL_MAX_CHARS;correct.title=aiAvailable?'':'AI 교정 서비스가 설정되지 않았습니다.';versions.hidden=feedback.hidden=!row?.corrected||draftChanged();
    picture.root.querySelector('.diary-writing-heading h3').textContent=versions.hidden?'Writing':'Before Edit';if(versions.hidden)version='original';
    corrected.hidden=version!=='corrected';comparison.hidden=version!=='compare';
    for(const button of versions.children)button.setAttribute('aria-pressed',String(button.dataset.version===version));
