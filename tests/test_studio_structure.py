@@ -37,13 +37,25 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('journeyTab.after(entry)',journal)
 
 
-    def test_homepage_heading_hierarchy_and_student_tool_summary(self):
+    def test_homepage_heading_hierarchy_and_compact_guest_actions(self):
         from studio_page import ROOT
         home = (ROOT / 'frontend/pages/home.html').read_text()
         self.assertEqual(home.count('<h1'),1)
         self.assertIn('<h2>영어로 소통하는 즐거움</h2>',home)
         self.assertIn('<h3>50분 1:1 체험 수업</h3>',home)
-        self.assertIn('수강생 전용 Reader · Shadowing · My Journal',home)
+        self.assertNotIn('수강생 전용 Reader · Shadowing · My Journal',home)
+        self.assertIn('영등포구청역 · 방배동 · 온라인',home)
+        self.assertIn('id="guestTrialOpen" type="button">체험 수업 예약하기',home)
+        self.assertIn('class="link" id="heroRegister"',home)
+        for action in ('guestRecover','homePrices','homeFaq'):
+            self.assertIn('id="'+action+'"',home)
+        about=(ROOT/'frontend/pages/studio-introduction.html').read_text()
+        self.assertNotIn('class="about-trial-offer"',about)
+        self.assertIn('id="aboutTrialStart"',about)
+        trial=(ROOT/'frontend/pages/trial.html').read_text()
+        self.assertIn('회원·비회원 모두 구매 가능',trial)
+        self.assertIn('정규 수강권 충전 전 휴대폰 번호당 1회 구매',trial)
+        self.assertIn('결제일로부터 3주간 유효',trial)
         shell = (ROOT / 'static/index.html').read_text()
         self.assertIn('<a class="studio-skip-link" href="#studioMain">',shell)
         self.assertIn('<main class="wrap" id="studioMain" tabindex="-1">',shell)
@@ -626,7 +638,7 @@ class StudioStructure(unittest.TestCase):
 
     def test_login_navigation_does_not_wait_for_session(self):
         page=load_studio_page()
-        self.assertIn('<a class="secondary" id="heroSignIn" href="/?page=login"',page)
+        self.assertIn('<a class="link" id="heroSignIn" href="/?page=login"',page)
         self.assertIn("if(local||publicPage){e.preventDefault();openStudentAuth(false);}",page)
         self.assertIn("if(!local&&['loginPage','signupPage'].includes(id))",page)
         self.assertIn("if(location.pathname!==u.pathname||location.search!==u.search)location.assign(u.href)",page)
@@ -887,7 +899,9 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('body:has(#account:not(.hidden)) main.wrap{padding-top:clamp(12px,1.4vh,18px)!important;padding-bottom:2px!important}',css)
         self.assertIn('#account>.hero.home-availability-hero{margin-bottom:7px}',css)
         self.assertIn('#account>.hero.home-availability-hero #homeCalendarTitle{font-size:clamp(23px,2.25vw,32px)!important',css)
-        self.assertIn('#account #guestIntro #guestTrialOpen:not(.hidden){margin:3px 0 0!important;min-height:36px',css)
+        refined=page.split('<style id="homepage-refined-trial-typography">',1)[1].split('</style>',1)[0]
+        self.assertIn('min-height:44px',refined)
+        self.assertIn('#account #guestIntro #guestTrialOpen:not(.hidden)',refined)
         self.assertIn('footer .footer-home-brand{margin:0 auto!important;min-height:0}',css)
         self.assertIn('height:clamp(28px,3.8vh,34px)!important',css)
         self.assertIn('footer .footer-business-row{margin-top:3px;padding-top:4px}',css)

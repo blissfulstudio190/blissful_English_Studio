@@ -191,28 +191,39 @@
 </style>
 
 <style id="homepage-refined-trial-typography">
-/* Homepage text elements only. Preserve the existing card and button styling. */
+/* Guest homepage card: compact conversion-focused hierarchy, existing actions. */
 @media screen{
- #account #guestIntro h2{font-size:clamp(23px,2.2vw,25px)!important}
- #account #guestIntro>p.tiny,#account #guestIntro .trial-links .link{font-size:13px!important;line-height:1.45}
+ #account #guestAccessCard{padding:14px 16px!important}
+ #account #guestIntro>h2{font-family:"Gowun Dodum","Noto Sans KR","Malgun Gothic",sans-serif!important;font-size:clamp(23px,2.2vw,25px)!important;font-weight:400!important;font-synthesis:none!important;margin:0 0 5px!important;line-height:1.3}
+ #account #guestIntro>p.tiny{font-family:"Gowun Dodum","Noto Sans KR","Malgun Gothic",sans-serif!important;font-size:14px!important;line-height:1.5;margin:0 0 10px!important;color:var(--studio-ui-muted,#626564);word-break:keep-all}
+ #account #guestIntro .trial-offer{padding:12px 10px;margin:0 0 4px;background:#faf7ed!important}
+ #account #guestIntro .trial-account-actions{display:flex;align-items:center;justify-content:center;gap:8px;margin:0}
+ #account #guestIntro .trial-account-actions::before{content:"";order:1;width:1px;height:16px;flex:none;background:var(--line,#ded5e6)}
+ #account #guestIntro .trial-account-actions #heroSignIn{order:2}
+ #account #guestIntro .trial-account-actions :is(#heroRegister,#heroSignIn){display:inline-flex!important;align-items:center;justify-content:center;width:auto!important;height:auto;min-width:44px;min-height:44px!important;padding:6px 10px!important;margin:0!important;border:0!important;background:transparent!important;box-shadow:none!important;color:#635174!important;font-family:"Gowun Dodum","Noto Sans KR","Malgun Gothic",sans-serif!important;font-size:15px!important;font-weight:400!important;text-decoration:none;line-height:1.4;white-space:nowrap}
+ #account #guestIntro .trial-links{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:0 8px;border-top:1px solid var(--line,#ded5e6);padding-top:2px;margin:0}
+ #account #guestIntro .trial-links .link{min-height:44px!important;min-width:44px;padding:4px 3px!important;color:#635174!important;font-family:"Gowun Dodum","Noto Sans KR","Malgun Gothic",sans-serif!important;font-size:13px!important;font-weight:400!important;line-height:1.45;white-space:nowrap}
+ #account #guestIntro :is(#heroRegister,#heroSignIn,.trial-links .link):hover{text-decoration:underline;text-underline-offset:3px}
+ #account #guestIntro :is(#heroRegister,#heroSignIn,.trial-links .link):focus-visible{outline:2px solid #795ca7;outline-offset:2px;border-radius:4px}
  #account #homeSlotTitle{
   font-family:"Noto Sans KR","Malgun Gothic",Arial,sans-serif!important;
   font-size:16px!important;font-weight:400!important;font-synthesis:none!important;
   letter-spacing:0;line-height:1.4;color:#1f2937
  }
  #account #guestIntro .trial-offer h3{
-  font-family:"Noto Sans KR","Malgun Gothic",Arial,sans-serif!important;
+  font-family:"Gowun Dodum","Noto Sans KR","Malgun Gothic",sans-serif!important;
   font-size:16px!important;font-weight:400!important;font-synthesis:none!important;
   letter-spacing:0;line-height:1.45;color:#1f2937
  }
  #account #guestIntro .trial-offer .trial-price{
   font-family:"Studio Georgia Latin",Georgia,"Noto Sans KR",serif!important;
-  font-size:21px!important;font-weight:400!important;font-synthesis:none!important;
+  font-size:26px!important;font-weight:400!important;font-synthesis:none!important;
   font-variant-numeric:lining-nums tabular-nums;letter-spacing:-.025em;color:#655087
  }
  #account #guestIntro #guestTrialOpen:not(.hidden){
   font-family:"Gowun Dodum","Noto Sans KR","Malgun Gothic",sans-serif!important;
-  font-size:14px!important;font-weight:400!important;font-synthesis:none!important;letter-spacing:.015em
+  font-size:16px!important;font-weight:400!important;font-synthesis:none!important;letter-spacing:.015em;
+  background:#b7c5af!important;color:#354b35!important;border-color:#aabda2!important;min-height:44px!important;margin:8px 0 0!important;padding:8px 10px!important;line-height:1.35
  }
 }
 
@@ -223,7 +234,6 @@
    Do not restyle cards, form labels, navigation buttons, authored text or printed documents. */
 @media screen{
  main.wrap h1:not(:is(.rich-editor *,.rich-render *,.diary-rich-editor *,.study-certificate *,.receipt-preview-body *)),
- #account #guestIntro>h2,
  main.wrap :is(.teacher-page-heading,.payment-page-heading,.pass-purchase-heading,.journal-heading,.community-page-heading,.student-directory-heading,.student-management-header,.calendar-main>.month) :is(h1,h2):not(:is(.rich-editor *,.rich-render *,.diary-rich-editor *)),
  #about :is(#studioPrices,#studioLessons,#studioFaq,#studioDirections)>h2,
  #extras #withdrawnStudentsPane>h2,
@@ -519,6 +529,7 @@
 </style>
 
 <style id="studio-teacher-greeting-font">
+#about .teacher-intro>.hero h1,#about .studio-about-copy,#about .studio-about-copy p,#about #studioLessons :is(h2,p){font-family:"Gowun Dodum","Noto Sans KR","Malgun Gothic",sans-serif!important;font-weight:400!important;font-synthesis:none!important}
 #about .teacher-copy h2.studio-teacher-greeting{font-family:"Gowun Dodum","Noto Sans KR","Malgun Gothic",sans-serif!important;font-weight:400!important;font-synthesis:none!important}
 #about .teacher-copy h2.studio-teacher-greeting .teacher-name{font-family:Georgia,"Times New Roman","Liberation Serif",serif!important;font-weight:400!important;font-synthesis:none!important}
 

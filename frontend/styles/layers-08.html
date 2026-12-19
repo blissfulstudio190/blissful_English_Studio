@@ -1,13 +1,4 @@
-<style id="about-credentials-subtle">#about .teacher-copy .teacher-credentials.teacher-credentials-subtle{display:flex;flex-wrap:wrap;gap:3px 12px;margin:10px 0 0;overflow:visible}#about .teacher-copy .teacher-credentials.teacher-credentials-subtle span{background:transparent;border:0;border-radius:0;color:var(--muted);padding:0;font-size:11px;line-height:1.5;white-space:normal;flex:0 1 auto}</style><style id="mobile-guest-actions-alignment">
-@media(max-width:760px){
-  #account #guestIntro .trial-account-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0 0;align-items:stretch;justify-items:stretch}
-  #account #guestIntro .trial-account-actions #heroRegister,#account #guestIntro .trial-account-actions #heroSignIn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;width:100%!important;min-width:0;min-height:54px;height:100%;box-sizing:border-box;margin:0!important;padding:8px 6px!important;text-align:center;font-size:13px!important;line-height:1.3;white-space:normal}
-  #account #guestIntro #heroRegister span,#account #guestIntro #heroSignIn .hero-login-ko{display:block;font-size:12px}
-  #account #guestIntro #heroSignIn .hero-login-separator{display:none}
-  #account #guestIntro .trial-links{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:2px 14px;margin-top:8px}
-  #account #guestIntro .trial-links button{min-height:36px;padding:4px 2px;white-space:nowrap}
-}
-</style>
+<style id="about-credentials-subtle">#about .teacher-copy .teacher-credentials.teacher-credentials-subtle{display:flex;flex-wrap:wrap;gap:3px 12px;margin:10px 0 0;overflow:visible}#about .teacher-copy .teacher-credentials.teacher-credentials-subtle span{background:transparent;border:0;border-radius:0;color:var(--muted);padding:0;font-size:11px;line-height:1.5;white-space:normal;flex:0 1 auto}</style>
 <style id="compact-footer-wordmark">
 footer .footer-home-brand{display:flex;justify-content:center;align-items:center;margin:0 auto 2px}
 footer #footerHomeNav{display:inline-flex;justify-content:center;align-items:center;background:transparent;border:0;padding:0;margin:0;cursor:pointer;min-height:0;max-width:100%}
@@ -94,7 +85,6 @@ body:has(#account:not(.hidden)) main.wrap{padding-top:clamp(12px,1.4vh,18px)!imp
 #account #homeCalendarTitle .availability-title-icon{width:.78em;height:.78em;flex:none;color:inherit}
 #account .welcome-layout{margin-bottom:0!important}
 #account .home-calendar-grid>div:first-child>p.tiny:last-child{margin-top:4px!important;margin-bottom:0}
-#account #guestIntro .trial-links{margin-top:3px;gap:3px 10px}
 body:has(#account:not(.hidden)) footer .footer-home-brand{margin-bottom:0}
 body:has(#account:not(.hidden)) footer .footer-business-row{margin-top:3px;padding-top:4px}
 body:has(#account:not(.hidden)) footer #footerContact:empty{display:none}
@@ -107,15 +97,6 @@ body:has(#account:not(.hidden)) footer #footerContact:empty{display:none}
  #account #homeBook{margin-bottom:4px;padding:5px 4px!important}
  #account .home-times #homeSlotTitle{margin:3px 0 4px}
  #account .home-times .slots button{padding:4px 3px!important;min-height:28px!important}
- #account #guestAccessCard{padding:9px 12px!important}
- #account #guestIntro h2{margin:1px 0!important;font-size:21px!important;line-height:1.2}
- #account #guestIntro>p.tiny{margin:3px 0!important;line-height:1.3}
- #account #guestIntro .trial-offer{padding:5px 8px;margin:4px 0}
- #account #guestIntro .trial-offer p{margin:0;line-height:1.2}
- #account #guestIntro #guestTrialOpen:not(.hidden){margin:3px 0 0!important;min-height:36px;padding:5px 5px!important;line-height:1.25}
- #account .trial-account-actions{margin-top:3px;gap:5px}
- #account #guestIntro .trial-account-actions button{min-height:36px;padding:4px 3px!important;line-height:1.15;font-size:13px!important;margin:0!important;width:100%!important}
- #account #guestIntro .trial-links button{min-height:24px;padding:2px 0;line-height:1.2}
  body:has(#account:not(.hidden)) footer{padding-top:0!important;padding-bottom:12px!important}
  body:has(#account:not(.hidden)) footer #footerHomeNav img{width:150px;max-width:65vw;height:auto}
  body:has(#account:not(.hidden)) footer .footer-home-brand{margin:0 auto!important;min-height:0}
@@ -124,9 +105,7 @@ body:has(#account:not(.hidden)) footer #footerContact:empty{display:none}
 }
 @media(max-width:1000px){
  body:has(#account:not(.hidden)) main.wrap{padding-bottom:3px!important}
- #account .welcome-layout>.home-calendar,
-#account #guestAccessCard{padding:10px!important}
- #account #guestIntro .trial-offer{margin:5px 0}
+ #account .welcome-layout>.home-calendar{padding:10px!important}
 }
 @media(max-width:780px){
  /* Reserve space only for controls that are actually visible. */
@@ -790,8 +769,6 @@ button.compact-action,.bank-depositor-edit button{min-height:var(--studio-compac
 </style>
 
 <style id="launch-guest-spacing">
- #account #guestIntro .trial-account-actions #heroRegister{flex-direction:row}
-#account #guestIntro .trial-account-actions #heroRegister,#account #guestIntro .trial-account-actions #heroSignIn{display:flex!important;align-items:center;justify-content:center;min-height:40px!important;line-height:1.35;padding:8px!important;text-align:center}
 #about .teacher-intro>.hero{margin:0 0 10px!important;padding:0!important}
 #about .teacher-intro .teacher-layout{display:grid!important;grid-template-columns:minmax(0, min(40%,320px)) minmax(0,1fr)!important;grid-template-rows:auto!important;align-items:start!important;gap:clamp(12px,2vw,24px)!important;min-width:0}
 #about .teacher-intro .teacher-layout>.teacher-portrait{width:100%!important;max-width:320px!important;margin:0!important;justify-self:start!important}
