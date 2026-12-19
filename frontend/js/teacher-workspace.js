@@ -139,7 +139,11 @@ async function openTeacherMaterialLibrary({owner='',lesson='',form=null}={}){
  dialog.addEventListener('close',()=>{clearTimeout(timer);listSeq++;detailSeq++;dialog.remove()},{once:true});
  function renderActions(){
   actions.replaceChildren();
-  if(!form){const assign=button('Assign selected ('+chosen.size+')','primary',()=>assignment());assign.disabled=!chosen.size||busy;actions.append(assign);}
+  if(!form){
+   const assign=button('Assign selected ('+chosen.size+')','primary',()=>assignment());
+   const remove=button('Delete selected ('+chosen.size+')','danger',()=>deleteMaterials([...chosen]));
+   assign.disabled=!chosen.size||busy;remove.disabled=!chosen.size||busy||chosen.size>20;actions.append(assign,remove);
+  }
  }
  async function refresh(){
   const token=++listSeq;try{
@@ -158,6 +162,18 @@ async function openTeacherMaterialLibrary({owner='',lesson='',form=null}={}){
   }catch(e){if(valid()&&token===listSeq)status.textContent=e.message}
  }
  async function mutate(data){return api('admin/material-library',data)}
+ async function deleteMaterials(ids){
+  if(form||!valid()||busy||!ids.length||!guard())return;
+  if(!confirm('Permanently delete '+ids.length+' material(s) from the library? Already assigned materials and saved lesson notes will be kept.'))return;
+  busy=true;renderActions();
+  try{
+   const result=await mutate({action:'delete',ids});if(!valid())return;
+   for(const id of ids)chosen.delete(id);
+   selected='';dirty=false;detailSeq++;detail.replaceChildren();
+   await refresh();if(valid())status.textContent=result.deleted+' material(s) deleted from library.';
+  }catch(e){if(valid())status.textContent=e.message}
+  finally{busy=false;if(valid())renderActions()}
+ }
  async function preview(id){
   if(busy||!guard())return;dirty=false;selected=id;for(const b of rows.querySelectorAll('[data-material-id]')){const current=b.dataset.materialId===id;b.classList.toggle('selected',current);if(current)b.setAttribute('aria-current','true');else b.removeAttribute('aria-current')}const token=++detailSeq;detail.textContent='Loading…';
   try{
@@ -169,6 +185,7 @@ async function openTeacherMaterialLibrary({owner='',lesson='',form=null}={}){
    for(const [label,action,value] of [[r.favorite?'Remove favorite':'Favorite','favorite',!r.favorite],[r.archived?'Restore':'Archive','archive',!r.archived],['Duplicate','duplicate',null]]){
     controls.append(button(label,'secondary',async()=>{if(busy)return;busy=true;try{const d=await mutate({action,id,value});if(!valid())return;chosen.delete(id);busy=false;await preview(d.id);await refresh()}catch(e){if(valid())status.textContent=e.message}finally{busy=false}}));
    }
+   if(!form)controls.append(button('Delete','danger',()=>deleteMaterials([id])));
    if(form&&!r.archived)controls.prepend(button('Use in lesson note','primary',()=>{if(!form.isConnected||!valid())return;setNoteLibrarySelection(form,r);dialog.close()}));
    body.before(controls);
   }catch(e){if(valid()&&token===detailSeq)detail.textContent=e.message}

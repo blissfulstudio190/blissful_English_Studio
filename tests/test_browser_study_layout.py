@@ -34,7 +34,13 @@ class ResponsiveStudyLayout(unittest.TestCase):
           {id:'material-1',title:'Inside Out Novel Ch 5',filename:'Inside Out Novel Ch 5.pdf',tags:'Reading',text:'Chapter five.',attachment:{name:'Inside Out Novel Ch 5.pdf'}},
           {id:'material-2',title:'Long filename and title — '+('SampleDocument'.repeat(8)),filename:'SampleDocument'.repeat(10)+'.pdf',tags:'Intermediate',text:'Synthetic material',attachment:{name:'SampleDocument'.repeat(10)+'.pdf'}}
         ];
-        async function api(path){
+        window.deleteCalls=[];
+        async function api(path,data){
+          if(data?.action==='delete'){
+            window.deleteCalls.push(data.ids);
+            for(const id of data.ids){const i=fixtures.findIndex(r=>r.id===id);if(i!==-1)fixtures.splice(i,1)}
+            return {deleted:data.ids.length};
+          }
           const q=new URLSearchParams(path.split('?')[1]||'');
           if(q.has('id'))return {item:fixtures.find(r=>r.id===q.get('id'))};
           return {page:1,pages:1,items:q.get('archived')==='1'?fixtures.slice(0,1):fixtures};
@@ -56,8 +62,10 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(detail.locator('h3')).to_have_text('Inside Out Novel Ch 5')
                 expect(detail.get_by_role('button',name='리더에서 열기')).to_be_visible()
                 expect(dialog.get_by_role('button',name='Assign selected (0)')).to_be_disabled()
+                expect(dialog.get_by_role('button',name='Delete selected (0)')).to_be_disabled()
                 rows.locator('input[type=checkbox]').first.check()
                 expect(dialog.get_by_role('button',name='Assign selected (1)')).to_be_enabled()
+                expect(dialog.get_by_role('button',name='Delete selected (1)')).to_be_enabled()
                 for cards in (False,True):
                     if cards:
                         dialog.get_by_role('button',name='Cards',exact=True).click()
@@ -82,7 +90,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 self.assertGreaterEqual(right['x'],left['x']+left['width']-1)
                             else:
                                 self.assertGreaterEqual(right['y'],left['y']+left['height']-1)
-                            for name in ('New material','Assign selected (1)'):
+                            for name in ('New material','Assign selected (1)','Delete selected (1)'):
                                 box=dialog.get_by_role('button',name=name,exact=True).bounding_box()
                                 self.assertGreaterEqual(box['height'],44)
                                 self.assertLess(box['width'],dialog.bounding_box()['width']-30)
@@ -93,6 +101,24 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(dialog.get_by_role('button',name='Assign selected (0)')).to_be_disabled()
                 row=rows.locator('.teacher-library-row')
                 self.assertAlmostEqual(row.locator('button').bounding_box()['width'],row.bounding_box()['width'],delta=2)
+                dialog.get_by_role('combobox',name='Material filter').select_option('all')
+                expect(rows.locator('.teacher-library-row')).to_have_count(2)
+                rows.get_by_role('checkbox',name='Select Inside Out Novel Ch 5',exact=True).check()
+                delete=dialog.get_by_role('button',name='Delete selected (1)',exact=True)
+                page.once('dialog',lambda alert: alert.dismiss())
+                delete.click()
+                self.assertEqual(page.evaluate('window.deleteCalls'),[])
+                expect(rows.locator('.teacher-library-row')).to_have_count(2)
+                page.once('dialog',lambda alert: alert.accept())
+                delete.click()
+                expect(rows.locator('.teacher-library-row')).to_have_count(1)
+                expect(dialog.get_by_role('button',name='Delete selected (0)')).to_be_disabled()
+                expect(dialog.get_by_role('status')).to_have_text('1 material(s) deleted from library.')
+                rows.locator('[data-material-id="material-2"]').click()
+                page.once('dialog',lambda alert: alert.accept())
+                detail.get_by_role('button',name='Delete',exact=True).click()
+                expect(rows.locator('.teacher-library-row')).to_have_count(0)
+                self.assertEqual(page.evaluate('window.deleteCalls'),[['material-1'],['material-2']])
             finally:
                 browser.close()
 
