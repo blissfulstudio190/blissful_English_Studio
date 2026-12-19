@@ -713,7 +713,7 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
   const menu=make('details','reader-library-menu'),summary=make('summary','','⋯'),actions=make('div','reader-library-menu-actions');
   summary.setAttribute('aria-label',r.name+' 관리');summary.title='문서 관리';
   actions.append(button('이름 변경','secondary',()=>{const name=prompt('문서 이름',r.name);if(name?.trim()&&name!==r.name)libraryAction('rename',r,{name})}),button('폴더 · 태그 수정','secondary',()=>{const folder=prompt('폴더 이름 (선택)',r.folder||'');if(folder===null)return;const tags=prompt('태그 (쉼표로 구분, 최대 8개)',(r.tags||[]).join(', '));if(tags===null)return;void libraryAction('organize',r,{folder,tags:tags.split(',').map(t=>t.trim()).filter(Boolean)})}),button(/\.pdf$/i.test(r.filename||r.name)?'원본 다운로드':'다운로드','secondary',()=>downloadSaved(r)),...(/\.pdf$/i.test(r.filename||r.name)?[button('주석 PDF 다운로드','secondary',()=>downloadSaved(r,true))]:[]),button('삭제','danger',()=>{if(confirm('“'+r.name+'” 문서를 삭제할까요?'))libraryAction('delete',r)}));
-  menu.append(summary,actions);return menu;
+  menu.append(summary);if(r.expires)menu.append(make('p','reader-library-management-meta','만료일 '+formatLibraryDate(r.expires)));menu.append(actions);return menu;
  }
  function paintLibraryThumbnail(node,preview){
   if(preview.image){const img=make('img');img.alt='첫 페이지 미리보기';img.src='data:image/jpeg;base64,'+preview.image;node.replaceChildren(img)}
@@ -738,7 +738,7 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
   libraryThumbObserver=new IntersectionObserver(entries=>{
    for(const entry of entries)if(entry.isIntersecting){libraryThumbObserver.unobserve(entry.target);libraryThumbQueue.push({node:entry.target,id:entry.target.dataset.documentId,identity:qaIdentity()})}
    void drainLibraryThumbnails();
-  },{root:libraryList,rootMargin:'80px'});
+  },{root:null,rootMargin:'80px'});
   for(const node of libraryList.querySelectorAll('[data-document-id]')){
    const cached=libraryThumbCache.get(node.dataset.documentId);if(cached)paintLibraryThumbnail(node,cached);else libraryThumbObserver.observe(node);
   }
@@ -748,8 +748,13 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
   const title=make('span','reader-library-name',r.name),type=make('span','reader-library-type',(r.filename||r.name).split('.').at(-1).toUpperCase());
   const extension=type.textContent.toLowerCase();type.dataset.fileType=['pdf','docx','txt'].includes(extension)?extension:'other';
   const hasPosition=r.position_page>0||r.position_offset>0;
-  const meta=make('span','reader-library-meta','최근 읽기 '+formatLibraryDate(r.accessed)+' · '+(hasPosition?'이어서 읽기 · 구간 '+(r.position_page+1):'처음부터 읽기')+(r.expires?' · 만료 '+formatLibraryDate(r.expires):''));
-  const thumb=make('span','reader-library-thumbnail');thumb.dataset.documentId=r.id;thumb.append(type);name.append(thumb,title,meta);if(r.folder||r.tags?.length)name.append(make('span','reader-library-tags',[r.folder,...(r.tags||[]).map(t=>'#'+t)].filter(Boolean).join(' · ')));name.title=r.name+' 열기';
+  const meta=make('span','reader-library-meta','최근 읽기 '+formatLibraryDate(r.accessed)+(hasPosition?' · 구간 '+(r.position_page+1):''));
+  const thumb=make('span','reader-library-thumbnail');thumb.dataset.documentId=r.id;thumb.append(type);
+  const copy=make('span','reader-library-copy');copy.append(title,meta);
+  if(r.folder||r.tags?.length)copy.append(make('span','reader-library-tags',[r.folder,...(r.tags||[]).map(t=>'#'+t)].filter(Boolean).join(' · ')));
+  if(r.expires&&r.expires-Date.now()/1000<=7*86400)copy.append(make('span','reader-library-expiring','만료일 '+formatLibraryDate(r.expires)));
+  const actionLabel=hasPosition?'이어서 읽기':'읽기';
+  name.append(thumb,copy,make('span','reader-library-open-label',actionLabel));name.title=r.name+' '+actionLabel;
   if(r.id===documentId){row.dataset.current='true';title.append(make('span','reader-library-current',' 열려 있음'))}
   const favorite=button(r.favorite?'★':'☆','secondary reader-library-star',()=>libraryAction('favorite',r,{favorite:!r.favorite}));
   favorite.setAttribute('aria-label',r.name+(r.favorite?' 즐겨찾기 해제':' 즐겨찾기 추가'));favorite.setAttribute('aria-pressed',String(!!r.favorite));favorite.title=r.favorite?'즐겨찾기 해제':'즐겨찾기 추가';

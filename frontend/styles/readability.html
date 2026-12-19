@@ -1,8 +1,8 @@
 <style id="studio-accessible-interface">
 /* Shared readability tokens. Screen-only; never alter receipt/certificate print layouts. */
 :root{
- --studio-ui-ink:#1f2937;--studio-ui-muted:#4b5563;--studio-ui-accent:#655087;
- --studio-ui-focus:#71559a;--studio-ui-control-border:#aeb6c0;--studio-ui-secondary:#344054;--studio-ui-disabled:#65707d;--studio-ui-play:#365b40;--studio-ui-record:#963b3b;--studio-ui-control:38px;--studio-ui-body:15px;--studio-ui-caption:13px;
+ --studio-ui-ink:#1f2937;--studio-ui-muted:#404b57;--studio-ui-accent:#655087;
+ --studio-ui-focus:#71559a;--studio-ui-control-border:#aeb6c0;--studio-ui-secondary:#344054;--studio-ui-disabled:#65707d;--studio-ui-play:#365b40;--studio-ui-record:#963b3b;--studio-ui-control:44px;--studio-ui-body:17px;--studio-ui-caption:16px;--studio-ui-control-font:16px;--studio-ui-section-title:22px;
 }
 @media screen{
  /* Shared components use existing semantic classes so legacy feature code stays intact. */
@@ -30,7 +30,7 @@
  }
 
  :is(main.wrap,dialog) :where(.primary,.secondary,.danger,.choice,.slot,.compact-action){
-  font-family:var(--studio-ui-font,Arial,sans-serif);font-size:14px;line-height:1.35;border-radius:8px;min-height:var(--studio-ui-control);padding:7px 12px;white-space:normal;overflow-wrap:anywhere
+  font-family:var(--studio-ui-font,Arial,sans-serif);font-size:var(--studio-ui-control-font);line-height:1.35;border-radius:8px;min-height:var(--studio-ui-control);padding:7px 12px;white-space:normal;overflow-wrap:anywhere
  }
  :is(main.wrap,dialog) :where(.primary){background:var(--studio-ui-accent);color:#fff;border:1px solid var(--studio-ui-accent)}
  :is(main.wrap,dialog) :where(.secondary,.compact-action){background:#fff;color:var(--studio-ui-secondary);border:1px solid var(--studio-ui-control-border)}
@@ -42,7 +42,7 @@
  :is(main.wrap,dialog) :where(textarea){resize:vertical}
  :is(main.wrap,dialog) :where(.check){gap:8px;align-items:start}
  :is(main.wrap,dialog) :where(.check input){accent-color:var(--studio-ui-accent)}
- :is(main.wrap,dialog) :where(.check span){font-size:13px;line-height:1.5}
+ :is(main.wrap,dialog) :where(.check span){font-size:var(--studio-ui-caption);line-height:1.5}
  :is(main.wrap,dialog) :where(.card,.board-post,.daily-post,.diary-feed-post,.extra-item):not(:where(.garden-card,.student-progress,.progress-next,.withdrawal-card,.pass-card,.pass-tile,.trial-offer,.bank-received-feedback,.notice,.success,.error,.warning,.active,.selected,.pinned,.receipt-preview-body *,.study-certificate *)){background:var(--studio-surface);border:1px solid var(--studio-surface-border);border-radius:var(--studio-card-radius,10px);padding:var(--studio-card-pad);min-width:0}
  :is(main.wrap,dialog) :where(.list-filters,.booking-history-filters,.daily-filters,.board-compact-filters,.acct-toolbar,.teacher-msg-toolbar,.beatitudes-filter-toolbar){display:flex;align-items:end;flex-wrap:wrap;min-width:0}
  :is(main.wrap,dialog) :where(.list-filters,.booking-history-filters,.daily-filters,.board-compact-filters,.acct-toolbar,.teacher-msg-toolbar,.beatitudes-filter-toolbar)>*{min-width:0}
@@ -57,16 +57,16 @@
  :is(main.wrap,dialog) :where(.learning-passage,.material-reading-text,.lesson-note-main,.read-aloud-passage,.learning-selected-passage,.diary-corrected-card,.lesson-hw-text){font-size:18px;line-height:1.8;color:var(--studio-ui-ink);overflow-wrap:anywhere;text-align:left}
  :is(main.wrap,dialog) :where(.learning-passage,.material-reading-text,.lesson-note-main,.diary-corrected-card)>p{max-inline-size:80ch}
  :is(main.wrap,dialog) :where(.learning-passage,.material-reading-text,.lesson-note-main,.diary-corrected-card) img{max-width:100%;height:auto}
- main.wrap,dialog{font-size:var(--studio-ui-body);line-height:1.55}
+ main.wrap,dialog{font-size:var(--studio-ui-body);line-height:1.6}
  :is(main.wrap,dialog) :is(.tiny,.sub,label):not(:is(.rich-editor *,.rich-render *,.diary-rich-editor *,.study-certificate *,.receipt-preview-body *,.pass-block *,.calendar *)){
-  font-size:13px;line-height:1.5
+  font-size:var(--studio-ui-caption);line-height:1.5
  }
  /* Muted help text must not override the primary form-label color. */
  :is(main.wrap,dialog) :is(.tiny,.sub):not(:is(label,.rich-editor *,.rich-render *,.diary-rich-editor *,.study-certificate *,.receipt-preview-body *,.pass-block *,.calendar *)){
   color:var(--studio-ui-muted)
  }
  :is(main.wrap,dialog) :is(input:not([type]),input[type=text],input[type=email],input[type=password],input[type=tel],input[type=search],input[type=number],textarea,select):not(:is(.rich-toolbar *,.diary-rich-toolbar *,.reader-toolbar *,.calendar *,.study-certificate *,.receipt-preview-body *)){
-  font-size:15px;line-height:1.45;min-width:0;box-sizing:border-box
+  font-size:var(--studio-ui-control-font);line-height:1.45;min-width:0;box-sizing:border-box
  }
  :is(main.wrap,dialog,header,footer) :is(button,a,input,select,textarea,[contenteditable=true]):focus-visible{outline:2px solid var(--studio-ui-focus)!important;outline-offset:2px}
  #account #guestTrialOpen:not(.hidden){color:#304631!important;background:#b5c5ae!important;border-color:#91a88b!important}
@@ -94,8 +94,8 @@
  }
  :is(#accountingPage,#extras) :is(.acct-toolbar,.student-management-tabs){gap:8px}
  :is(#accountingPage,#extras,#teacherMessagesPage,#profile,#myLessons,#student) :is(.list-filters,.booking-history-filters,.acct-toolbar,.teacher-msg-toolbar){flex-wrap:wrap;min-width:0}
- :is(#accountingPage,#extras,#teacherMessagesPage,#profile,#myLessons,#student) :is(.list-filters,.booking-history-filters,.acct-toolbar,.teacher-msg-toolbar) label{font-size:13px!important;line-height:1.45}
- :is(#accountingPage,#extras,#teacherMessagesPage,#profile,#myLessons,#student) :is(.list-filters,.booking-history-filters,.acct-toolbar,.teacher-msg-toolbar) :is(select,input){font-size:14px!important}
+ :is(#accountingPage,#extras,#teacherMessagesPage,#profile,#myLessons,#student) :is(.list-filters,.booking-history-filters,.acct-toolbar,.teacher-msg-toolbar) label{font-size:16px!important;line-height:1.45}
+ :is(#accountingPage,#extras,#teacherMessagesPage,#profile,#myLessons,#student) :is(.list-filters,.booking-history-filters,.acct-toolbar,.teacher-msg-toolbar) :is(select,input){font-size:16px!important}
  main.wrap #studentJournalPage.diary-compact-dialog{width:100%;max-width:var(--studio-page-standard,790px);margin:0 auto;padding:0!important;box-sizing:border-box}
  #studentJournalPage .journal-heading{gap:8px;margin:0 0 8px}
  #studentJournalPage .journal-heading h2{font-size:22px;line-height:1.35}
@@ -337,7 +337,7 @@
   display:flex!important;flex-direction:row;justify-content:center;align-items:center;gap:6px!important;
   width:100%!important;inline-size:100%!important;max-width:100%;min-width:0!important;
   min-height:44px!important;height:auto!important;margin:0!important;padding:6px 8px!important;
-  text-align:center;font-size:15px!important;font-weight:500!important;line-height:1.35;
+  text-align:center;font-size:16px!important;font-weight:500!important;line-height:1.35;
   white-space:normal!important;overflow-wrap:anywhere;box-sizing:border-box;
   border:0!important;border-radius:8px;background:transparent!important;color:#3b433e!important;
   box-shadow:none!important
@@ -356,7 +356,7 @@
 @media screen and (max-width:760px){
  main.wrap :is(#studentJournalPage,#sevenBeatitudes) nav.blessing-subnav{gap:4px!important;margin-bottom:12px!important}
  main.wrap :is(#studentJournalPage,#sevenBeatitudes) nav.blessing-subnav>button:not([hidden]){
-  flex-direction:column;gap:3px!important;padding:6px 3px!important;font-size:13px!important
+  flex-direction:column;gap:3px!important;padding:6px 3px!important;font-size:14px!important
  }
 }
 </style>
@@ -1112,7 +1112,7 @@ button.insight-search-row{display:grid;text-align:left;justify-content:start;wid
   min-height:44px;white-space:normal;overflow-wrap:anywhere
  }
  :is(#studentMaterialPreview,#adminMaterialPreview,#adminNotePreview,#lessonNoteBody) :is(.material-reading-text,.lesson-note-main,.lesson-hw-text){
-  font-size:17px;line-height:1.75
+  font-size:var(--study-reading-size,20px);line-height:1.75
  }
  :is(#studentMaterialPreview,#adminMaterialPreview,#adminNotePreview,#lessonNoteBody) :is(.material-dictionary,.lesson-annotation-toolbar,.pdf-study-toolbar){
   position:static;gap:6px;min-width:0
@@ -1148,7 +1148,7 @@ button.insight-search-row{display:grid;text-align:left;justify-content:start;wid
  #studentJournalPage.diary-compact-dialog .journal-heading-actions{margin-left:0;justify-content:flex-start}
  #studentJournalPage.diary-compact-dialog .journal-row{padding:10px 8px}
  :is(#dailyBeatitudes,#sevenBeatitudes,#board) :is(.daily-text,.board-content,.diary-feed-body),#dailyPostPopupBody .daily-text{
-  font-size:16px!important;line-height:1.75!important;overflow-wrap:anywhere
+  font-size:18px!important;line-height:1.75!important;overflow-wrap:anywhere
  }
  :is(#dailyBeatitudes,#sevenBeatitudes,#board) :is(.daily-post,.diary-feed-post,.board-post) :is(img,video){max-width:100%;height:auto}
  :is(#dailyBeatitudes,#sevenBeatitudes,#board,#dailyPostPopup) :is(.comment-form,.diary-comments) textarea{
@@ -1818,7 +1818,7 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  }
  body>header>nav#studioHeaderNav.header-nav :is(.nav-left,.nav-right,.header-student-session)>button.link:not(.hidden):not([hidden]),
  body>header>nav#studioHeaderNav.header-nav #headerCommunity>summary{
-  padding:var(--studio-menu-padding)!important;gap:5px!important;font-size:13px!important;
+  padding:var(--studio-menu-padding)!important;gap:5px!important;font-size:15px!important;
   line-height:1.3!important;min-height:var(--studio-menu-height)!important
  }
  body>header>nav#studioHeaderNav.header-nav #headerCommunity>summary{height:auto!important;box-sizing:border-box}
@@ -3199,5 +3199,114 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  main.wrap #studentJournalPage.writing-focus:not(.practice-focus)>.journal-learning-points:not([hidden]){display:grid!important}
  #studentJournalPage.practice-focus .diary-writing-heading{min-width:0}
  ::highlight(journal-correction){background-color:#f9dfd3;color:#63362f;text-decoration:underline wavy #ab5541}
+}
+</style>
+
+<style id="studio-readable-interface-baseline">
+/* Owner-approved readable defaults for adults: screen UI only. Do not scale
+   document canvases, annotations, user-authored formatting, or print. */
+@media screen{
+ body,main.wrap,dialog{font-size:var(--studio-ui-body);line-height:1.6}
+ :is(main.wrap,dialog) :is(.tiny,.sub,small,.muted,.form-hint,.field-hint,.board-meta,.comment-error,.message,.notice,.success,[role=alert]):not(:is(
+  .rich-editor *,.rich-render *,.diary-rich-editor *,.studio-readable-source *,.reader-paper *,.reader-page-sheet *,.reader-pdf-overlay *,.receipt-preview-body *,.study-certificate *,.calendar *,.pass-block *,.reader-toolbar *,.reader-control-dock *,.reader-shadow-dock *,.rich-toolbar *,.diary-rich-toolbar *)){
+  font-size:var(--studio-ui-caption);line-height:1.5;overflow-wrap:anywhere
+ }
+ :is(main.wrap,dialog) :is(.tiny,.sub,.muted,.form-hint,.field-hint,.board-meta):not(:is(
+  .rich-editor *,.rich-render *,.diary-rich-editor *,.studio-readable-source *,.reader-paper *,.reader-page-sheet *,.reader-pdf-overlay *,.receipt-preview-body *,.study-certificate *,.calendar *,.pass-block *,.reader-control-dock *,.reader-toolbar *,.reader-shadow-dock *,.rich-toolbar *,.diary-rich-toolbar *)){
+  color:var(--studio-ui-muted)
+ }
+ /* Native form text stays readable and can wrap with its parent. Compact
+    playback and annotation tools own their explicit control geometry. */
+ :is(main.wrap,dialog) :is(label,legend):not(:is(.rich-editor *,.rich-render *,.diary-rich-editor *,.studio-readable-source *,.receipt-preview-body *,.study-certificate *,.calendar *,.pass-block *,.reader-toolbar *,.reader-control-dock *,.reader-shadow-dock *,.rich-toolbar *,.diary-rich-toolbar *,.reader-paper-tools *,.reader-settings-panel *,.reader-tool-group *)){
+  font-size:var(--studio-ui-caption);line-height:1.5;overflow-wrap:anywhere
+ }
+ :is(main.wrap,dialog) :is(input:not([type]),input[type=text],input[type=email],input[type=tel],input[type=password],input[type=search],input[type=number],input[type=date],input[type=month],input[type=time],select,textarea):not(:is(
+  .rich-toolbar *,.diary-rich-toolbar *,.reader-toolbar *,.reader-control-dock *,.reader-shadow-dock *,.reader-settings-panel *,.reader-paper-tools *,.reader-tool-group *,.receipt-preview-body *,.study-certificate *,.calendar *,.rich-editor *,.rich-render *,.diary-rich-editor *,.reader-pdf-overlay *)){
+  font-size:var(--studio-ui-control-font);line-height:1.45;max-width:100%;box-sizing:border-box
+ }
+ :is(main.wrap,dialog) :is(button.primary,button.secondary,button.danger,button.compact-action):not(:is(
+  [data-study-icon],[data-header-icon-only],[aria-label],.studio-adaptive-trigger,.calendar *,.receipt-preview-body *,.study-certificate *,.pass-block *,.reader-toolbar *,.reader-control-dock *,.reader-shadow-dock *,.reader-settings-panel *,.reader-paper-tools *,.reader-tool-group *,.rich-toolbar *,.diary-rich-toolbar *,.rich-editor *,.rich-render *,.diary-rich-editor *)){
+  font-size:var(--studio-ui-control-font);line-height:1.35;white-space:normal;overflow-wrap:anywhere
+ }
+ :is(main.wrap,dialog) :is(.card,.fields,.list-filters,.board-actions,.admin-row,.table-scroll,.teacher-list-row,.daily-filters,.booking-history-filters){min-width:0}
+ :is(main.wrap,dialog) :is(.card,.month,.section-heading,.card-heading)>:is(h2,h3):not(:is(.rich-editor *,.rich-render *,.diary-rich-editor *,.studio-readable-source *,.receipt-preview-body *,.study-certificate *,.calendar *)){
+  font-size:20px;line-height:1.35;overflow-wrap:anywhere
+ }
+ /* Full-size learner and teacher navigation; at the smallest widths the
+    existing adaptive menu / fixed grid handles wrapping, never shrinking. */
+ body>header>nav#studioHeaderNav.header-nav :is(button.link,#headerCommunity>summary):not([data-header-icon-only]):not([hidden]){
+  font-size:15px!important;line-height:1.35
+ }
+ .studio-adaptive-menu :is(button,summary):not([data-header-icon-only]){font-size:16px!important;line-height:1.4}
+ main.wrap :is(#myLessons,#profile,#extras,#accountingPage,#student,#about,#dailyBeatitudes,#sevenBeatitudes,#reviews)
+ :is(#myLessonTabs,.profile-menu,.student-management-tabs,.acct-tabs,.about-tabbar,.admin-community-tabs,.withdraw-tabs)>button:not([hidden]):not(.hidden):not(.studio-adaptive-trigger){
+  font-size:15px!important;line-height:1.35!important
+ }
+ .teacher-workspace-nav-items button{font-size:15px!important;line-height:1.4;white-space:normal}
+ #studentJournalPage .journal-editor-meta .diary-ai-correction,
+ #studentJournalPage .journal-save-controls :is(button,select),
+ #studentJournalPage .journal-learning-points .journal-issue-explanation{font-size:16px!important}
+ /* Preserve custom reading-size controls; the default text-only surfaces are
+    generous compared with surrounding chrome. No generated text is changed. */
+ main.wrap :is(.daily-text,.board-content,.diary-feed-body,.comment-text,.diary-comment-text,.diary-comment-content):not(:is(.studio-readable-source,.studio-readable-source *,.rich-render *,.rich-editor *)){
+  font-size:18px;line-height:1.75;color:var(--studio-ui-ink);overflow-wrap:anywhere
+ }
+ main.wrap :is(.lesson-note-main,.material-reading-text,.learning-passage,.read-aloud-passage,.learning-selected-passage,.lesson-hw-text):not(:is(.studio-readable-source,.studio-readable-source *,.rich-render *,.rich-editor *)){
+  font-size:var(--study-reading-size,20px);line-height:1.75;color:var(--studio-ui-ink)
+ }
+ #profile :is(.profile-details label,.profile-identity>strong,#publicIdHint),#studentProgress :is(.journey-next-meta,.journey-next-when,.today-learning-label,.progress-summary-head>h3),#todayLearningList .today-learning-row p,
+ :is(#adminAllNotesPage,#adminMaterialsPage,#extras,#accountingPage,#teacherMessagesPage,#teacherProfile) :is(.tiny,.sub,.teacher-list-meta,.teacher-library-meta),
+ :is(#myLessons,#studentMaterialsPage,#studentJournalPage,#sevenBeatitudes,#dailyBeatitudes) :is(.tiny,.sub,.reader-library-tags):not(:is(.reader-toolbar *,.reader-control-dock *,.reader-shadow-dock *,.diary-rich-toolbar *,.rich-toolbar *,.studio-readable-source *,.diary-rich-editor *,.rich-editor *,.rich-render *)){
+  font-size:16px!important;line-height:1.5
+ }
+ #studentProgress .journey-next-when,#todayLearningList .today-learning-label{font-size:17px;font-weight:600;white-space:normal}
+ #student :is(.slot,.preview-time,.booking-tab-menu .profile-menu-button),#accountingPage .acct-tabs button{font-size:16px;line-height:1.4}
+ #student :is(.slot,.preview-time){min-height:44px}
+ #profile #profilePhotoEdit{font-size:15px!important}
+ #notesPanel :is(.vocab-mastered-check,.vocab-correction-feedback,.notebook-entry-actions>button){font-size:16px!important;line-height:1.45}
+ #notesPanel .notebook-vocab-entry>b{font-size:20px;font-weight:500}
+ #profile .profile-photo-row :is(label,input,.tiny){font-size:16px!important}
+ #studentJournalPage .journal-editor-meta .diary-save-status{font-size:16px!important}
+ :is(main.wrap,dialog) :is(table):not(:is(.calendar,.calendar *,.receipt-preview-body *,.study-certificate *)){font-size:16px;line-height:1.5}
+ footer :is(.business-footer dl,.business-footer h2,.policyLinks a){font-size:15px!important;line-height:1.55}
+ /* Empty states and policy information are still readable, not made invisible. */
+ #teacherReaderPage #readerLibrary{width:100%;max-width:var(--studio-page-wide,1200px);margin-inline:auto;box-sizing:border-box}
+ #teacherReaderPage #readerLibrary>summary{font-family:var(--studio-display-font,"Gowun Dodum",sans-serif);font-size:24px;font-weight:400;line-height:1.4}
+ #teacherReaderPage #readerLibrary :is(#readerLibraryPolicy,#readerLibraryUsage,#readerLibraryExpiry,#readerLibraryStatus){font-size:16px;line-height:1.5}
+ #teacherReaderPage #readerLibraryExpiry{color:#8c3b30;font-weight:600}
+ #teacherReaderPage .reader-library-filters{gap:8px 12px}
+ #teacherReaderPage .reader-library-filters label{font-size:16px;line-height:1.4;min-width:0;max-width:100%}
+ #teacherReaderPage .reader-library-filters :is(input[type=search],select){font-size:16px;min-height:44px;max-width:100%}
+ #teacherReaderPage .reader-library-favorite-filter input{width:18px;height:18px;flex:none;accent-color:var(--studio-ui-accent)}
+ #teacherReaderPage #readerLibraryList{max-height:none;overflow:visible}
+ #teacherReaderPage .reader-library-row{grid-template-columns:minmax(0,1fr) 44px 44px;gap:8px;padding:8px 6px;align-items:center;min-width:0}
+ #teacherReaderPage .reader-library-document{grid-template-columns:52px minmax(0,1fr) auto;gap:8px 12px;min-height:76px;padding:6px;text-align:start}
+ #teacherReaderPage .reader-library-thumbnail{grid-row:auto;width:52px;height:68px}
+ #teacherReaderPage .reader-library-copy{display:grid;min-width:0;gap:3px;align-content:center}
+ #teacherReaderPage .reader-library-name{font-size:20px;line-height:1.4;color:#263039;font-weight:500;overflow-wrap:anywhere}
+ #teacherReaderPage :is(.reader-library-meta,.reader-library-tags,.reader-library-management-meta){font-size:16px;line-height:1.5;color:#404b57;overflow-wrap:anywhere}
+ #teacherReaderPage .reader-library-management-meta{grid-column:1/-1;margin:6px 0;text-align:start}
+ #teacherReaderPage .reader-library-expiring{font-size:16px;line-height:1.4;color:#8c3b30}
+ #teacherReaderPage .reader-library-open-label{display:inline-flex;justify-content:center;align-items:center;min-height:44px;padding:6px 10px;border-radius:7px;background:#e3ebdd;color:#344d37;font-size:16px;line-height:1.35;text-align:center;white-space:nowrap;font-weight:600}
+ #teacherReaderPage .reader-library-document:hover .reader-library-open-label{background:#d0e0c8}
+ #teacherReaderPage :is(.reader-library-star,.reader-library-menu>summary){width:44px;min-width:44px;min-height:44px}
+ #teacherReaderPage .reader-library-menu[open]>summary{width:44px}
+ #teacherReaderPage .reader-library-menu-actions button{font-size:16px;min-height:44px}
+ #teacherReaderPage .reader-library-current{font-size:14px;white-space:normal}
+ /* A tiny type badge or thumbnail is only a supplemental cue: name remains text. */
+ #teacherReaderPage .reader-library-type{font-size:12px;grid-row:auto}
+}
+@media screen and (max-width:760px){
+ main.wrap :is(#myLessons,#profile,#extras,#accountingPage,#student,#about,#dailyBeatitudes,#sevenBeatitudes,#reviews)
+ :is(#myLessonTabs,.profile-menu,.student-management-tabs,.acct-tabs,.about-tabbar,.admin-community-tabs,.withdraw-tabs)>button:not([hidden]):not(.hidden):not(.studio-adaptive-trigger){font-size:14px!important}
+ #teacherReaderPage .reader-library-filters>label{flex:1 1 140px;max-width:100%;min-width:0}
+ #teacherReaderPage .reader-library-filters>.reader-library-search{flex-basis:100%;max-width:none}
+ #teacherReaderPage .reader-library-row{grid-template-columns:minmax(0,1fr) 44px 44px;gap:5px;padding:8px 4px}
+ #teacherReaderPage .reader-library-document{grid-template-columns:40px minmax(0,1fr);gap:4px 8px;padding:4px}
+ #teacherReaderPage .reader-library-thumbnail{grid-row:1/3;width:40px;height:55px;align-self:start}
+ #teacherReaderPage .reader-library-type{min-width:0;width:100%;padding:3px 1px}
+ #teacherReaderPage .reader-library-open-label{grid-column:2;justify-self:start;min-height:34px;padding:4px 8px;white-space:normal}
+ #teacherReaderPage .reader-library-name{font-size:18px}
+ #teacherReaderPage .reader-library-meta,#teacherReaderPage .reader-library-tags{font-size:16px}
 }
 </style>

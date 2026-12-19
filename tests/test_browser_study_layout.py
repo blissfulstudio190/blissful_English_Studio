@@ -11,6 +11,63 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ResponsiveStudyLayout(unittest.TestCase):
+
+    def test_adult_readability_shared_baseline(self):
+        shell=(ROOT/'static/index.html').read_text()
+        styles=''.join((ROOT/path).read_text() for path in re.findall(
+            r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',shell))
+        # A representative cross-workspace fixture with real styling semantics:
+        # personal and teacher forms, content, document list, and original text.
+        markup="""<main class="wrap">
+          <section id="account"><div class="card">
+            <h2>로그인</h2><p id="normalCopy">영어로 소통하는 즐거움</p>
+            <label id="formLabel">이메일<input id="normalInput" type="email"></label>
+            <p id="helperCopy" class="tiny">입력한 이메일을 확인해 주세요.</p>
+            <button id="formAction" class="primary">로그인</button>
+          </div></section>
+          <section id="myLessons"><div class="card">
+            <h2>Lesson Materials</h2><div class="material-reading-text" id="materialCopy">Today is a beautiful day.</div>
+            <p class="sub" id="studentInfo">오늘의 과제</p>
+          </div></section>
+          <section id="profile"><div class="card profile-details">
+            <label id="profileLabel">전화번호<input type="tel"></label>
+          </div></section>
+          <section id="adminAllNotesPage"><div class="card">
+            <h2>수업 노트</h2><p id="teacherInfo" class="tiny">최근 수업 2026-12-19</p><button class="secondary">저장</button>
+          </div></section>
+          <section id="sevenBeatitudes"><div class="card">
+            <div class="diary-feed-body" id="communityCopy">A moment of gratitude.</div>
+          </div></section>
+          <section id="teacherReaderPage"><details id="readerLibrary" class="card" open>
+            <summary>내 문서함</summary><div id="readerLibraryList"><div class="reader-library-row">
+              <button class="reader-library-document"><span class="reader-library-thumbnail">PDF</span>
+                <span class="reader-library-copy"><span class="reader-library-name">A long document name.pdf</span>
+                  <span class="reader-library-meta">최근 읽기 2026-12-19 · 구간 6</span></span>
+                <span class="reader-library-open-label">이어서 읽기</span></button>
+              <button class="secondary reader-library-star" aria-label="즐겨찾기">☆</button>
+              <details class="reader-library-menu"><summary aria-label="문서 관리">⋯</summary></details>
+            </div></div></details></section>
+          <div class="rich-render"><span id="authored" style="font-size:12px">User formatted text</span></div>
+        </main>"""
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True)
+            try:
+                for width in (320,390,768,1440):
+                    page=browser.new_page(viewport={'width':width,'height':900})
+                    page.set_content(styles+markup)
+                    for selector,size in {'#normalCopy':17,'#formLabel':16,'#normalInput':16,'#helperCopy':16,
+                                          '#formAction':16,'#studentInfo':16,'#profileLabel':16,'#teacherInfo':16,
+                                          '#materialCopy':20,'#communityCopy':18,'.reader-library-name':18,
+                                          '.reader-library-meta':16,'.reader-library-open-label':16}.items():
+                        self.assertGreaterEqual(page.locator(selector).evaluate('e=>parseFloat(getComputedStyle(e).fontSize)'),size,(width,selector))
+                    self.assertEqual(page.locator('#authored').evaluate('e=>getComputedStyle(e).fontSize'),'12px')
+                    self.assertGreaterEqual(page.locator('#formAction').bounding_box()['height'],44)
+                    self.assertEqual(page.locator('#readerLibraryList').evaluate('e=>getComputedStyle(e).overflowY'),'visible')
+                    for selector in ('#readerLibrary','.reader-library-row','.reader-library-document'):
+                        self.assertTrue(page.locator(selector).evaluate('e=>e.scrollWidth<=e.clientWidth+1'),(width,selector))
+                    page.close()
+            finally:browser.close()
+
     def test_teacher_lesson_note_picker_date_and_student_views(self):
         shell=(ROOT/'static/index.html').read_text()
         styles=''.join((ROOT/path).read_text() for path in re.findall(
