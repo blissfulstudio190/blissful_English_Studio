@@ -1705,3 +1705,40 @@ class VocabularyPracticeLayout(unittest.TestCase):
                 expect(dialog).not_to_be_visible()
             finally:
                 browser.close()
+
+
+    def test_guest_home_card_and_korean_introduction_typography(self):
+        shell = (ROOT / 'static/index.html').read_text()
+        styles = ''.join((ROOT / path).read_text() for path in re.findall(
+            r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', shell))
+        pages = ''.join((ROOT / 'frontend/pages' / name).read_text()
+                        for name in ('home.html', 'studio-introduction.html', 'trial.html'))
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
+            try:
+                page = browser.new_page()
+                page.set_content(styles + '<main class="wrap">' + pages + '</main>')
+                card = page.locator('#guestAccessCard')
+                for width in (1280, 390, 320):
+                    with self.subTest(width=width):
+                        page.set_viewport_size({'width': width, 'height': 900})
+                        self.assertTrue(card.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
+                        for ident in ('guestTrialOpen','heroRegister','heroSignIn','guestRecover','homePrices','homeFaq'):
+                            action=card.locator('#'+ident)
+                            expect(action).to_be_visible()
+                            self.assertGreaterEqual(action.bounding_box()['height'], 44)
+                        for ident in ('heroRegister','heroSignIn'):
+                            link=card.locator('#'+ident)
+                            self.assertEqual(link.evaluate('e=>getComputedStyle(e).borderTopWidth'),'0px')
+                            self.assertEqual(link.evaluate('e=>getComputedStyle(e).backgroundColor'),'rgba(0, 0, 0, 0)')
+                        self.assertIn('Gowun Dodum', card.locator('h2').evaluate('e=>getComputedStyle(e).fontFamily'))
+                        self.assertIn('Georgia', card.locator('.trial-price').evaluate('e=>getComputedStyle(e).fontFamily'))
+                page.locator('#account').evaluate('e=>e.classList.add("hidden")')
+                page.locator('#about').evaluate('e=>e.classList.remove("hidden")')
+                expect(page.locator('#about .about-trial-offer')).to_have_count(0)
+                expect(page.locator('#aboutTrialStart')).to_be_visible()
+                for selector in ('#about .teacher-intro .hero h1', '#about .studio-about-copy p', '#studioLessons p'):
+                    for item in page.locator(selector).all():
+                        self.assertIn('Gowun Dodum', item.evaluate('e=>getComputedStyle(e).fontFamily'))
+            finally:
+                browser.close()
