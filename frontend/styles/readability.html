@@ -2682,3 +2682,25 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #studentProgress #myProgressList{gap:6px 16px}
 }
 </style>
+
+<style id="reader-mobile-collapsible-toolbar">
+@media screen and (max-width:760px){
+ #teacherReaderPage #readerMobileExpand:not([hidden]){box-sizing:border-box;width:44px!important;min-width:44px!important;height:44px!important;min-height:44px!important;flex:0 0 44px;padding:4px!important}
+ #teacherReaderPage #readerMobileExpand[aria-expanded=true]::before{transform:rotate(180deg)}
+ #teacherReaderPage.reader-mobile-collapsed:not(.reader-focus-mode) .reader-hero:has(>.reader-grouped-dock){flex-wrap:nowrap;gap:4px;align-items:start;margin-bottom:4px}
+ #teacherReaderPage.reader-mobile-collapsed .reader-hero:has(>.reader-grouped-dock)>.reader-page-title{flex:0 0 auto;min-height:44px;align-items:center;display:flex;margin:0}
+ #teacherReaderPage.reader-mobile-collapsed .reader-page-title span{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden;white-space:nowrap}
+ #teacherReaderPage.reader-mobile-collapsed .reader-hero>.reader-grouped-dock.study-single-row{display:grid;flex:1 1 0;grid-template-columns:max-content minmax(24px,1fr) max-content max-content;gap:4px;align-items:center;min-width:0}
+ #teacherReaderPage.reader-mobile-collapsed .reader-grouped-dock.study-single-row>.reader-toolbar{grid-column:1;grid-row:1;display:flex;flex-wrap:nowrap;gap:0;width:auto;min-width:0}
+ #teacherReaderPage.reader-mobile-collapsed .reader-toolbar #readerTransport{display:flex;flex-wrap:nowrap;gap:4px}
+ #teacherReaderPage.reader-mobile-collapsed .reader-toolbar>:not(#readerTransport),
+ #teacherReaderPage.reader-mobile-collapsed #readerTransport>button:not(.reader-play,[data-speech-action="stop"]),
+ #teacherReaderPage.reader-mobile-collapsed :is(#studentReaderBack,#readerUploadOpen,#readerPasteToggle,.reader-paper-tools,.reader-page-toggle,.reader-sidebar){display:none!important}
+ #teacherReaderPage.reader-mobile-collapsed .reader-hero>.reader-grouped-dock.study-single-row>.reader-progress{grid-column:2;grid-row:1;min-width:0;max-width:100%}
+ #teacherReaderPage.reader-mobile-collapsed .reader-grouped-dock>.reader-document-actions{grid-column:3;grid-row:1;flex-wrap:nowrap;margin:0}
+ #teacherReaderPage.reader-mobile-collapsed #readerMobileExpand{grid-column:4;grid-row:1}
+ #teacherReaderPage.reader-mobile-collapsed .reader-grouped-dock>.reader-visible-status:not(:empty){grid-column:1/-1;grid-row:2;margin:0}
+ #teacherReaderPage.reader-mobile-collapsed .reader-body{grid-template-columns:minmax(0,1fr)}
+ #teacherReaderPage.reader-mobile-collapsed .reader-body>.reader-main{grid-column:1!important;grid-row:1!important;min-width:0}
+}
+</style>
