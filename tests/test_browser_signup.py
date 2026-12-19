@@ -1560,5 +1560,68 @@ class BrowserSignup(unittest.TestCase):
                 server.shutdown()
                 thread.join(timeout=5)
 
+    def test_social_auth_responsive_signup_and_return(self):
+        """Only the issuer is simulated. Serve the full registration UI from Flask."""
+        from urllib.parse import parse_qs, urlsplit
+        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, {
+            'PLAYWRIGHT_BROWSERS_PATH': os.environ.get('PLAYWRIGHT_BROWSERS_PATH', ''),
+            'BOOKING_DB':str(Path(temp)/'social.sqlite3'),
+            **{provider+'_LOGIN_CLIENT_'+key:'test-only-'+key
+               for provider in ('GOOGLE','KAKAO','NAVER') for key in ('ID','SECRET')}
+        },clear=True):
+            import app as studio
+            server=make_server('127.0.0.1',0,studio.app,threaded=True)
+            origin=f'http://127.0.0.1:{server.server_port}'
+            def fake_issuer(url,**_):
+                if 'token' in url:
+                    return {'access_token':'test-only'}
+                return {'sub':'synthetic-google','email':'signup.demo@gmail.com','email_verified':True}
+            def route(r):
+                if r.request.url.startswith(origin+'/'):
+                    return r.continue_()
+                if r.request.url.startswith('https://accounts.google.com/'):
+                    q=parse_qs(urlsplit(r.request.url).query)
+                    callback=origin+urlsplit(q['redirect_uri'][0]).path+'?state='+q['state'][0]+'&code=test'
+                    return r.fulfill(content_type='text/html',body='<script>location.replace("'+callback+'")</script>')
+                return r.abort()
+            with patch.multiple(studio.settings,DB=os.environ['BOOKING_DB'],PUBLIC=True,
+                                BASE_URL=origin.replace('http:','https:'),SIGNUP_PHONE_VERIFICATION_REQUIRED=False), \
+                 patch.object(studio.social_auth,'read_json',side_effect=fake_issuer):
+                studio.init_schema(studio.settings.DB)
+                studio.init_workspace(studio.settings.DB)
+                thread=threading.Thread(target=server.serve_forever,daemon=True)
+                thread.start()
+                try:
+                    with sync_playwright() as p:
+                        browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+                        page=browser.new_page()
+                        page.route('**/*',route)
+                        page.goto(origin+'/?page=signup')
+                        page.wait_for_selector('[data-social=google]')
+                        self.assertEqual(page.locator('#socialButtons button:visible').count(),3)
+                        self.assertTrue(page.locator('#studentPassword').is_visible())
+                        for w,h in [(1366,900),(820,1024),(390,844),(844,390),(320,665)]:
+                            page.set_viewport_size({'width':w,'height':h})
+                            page.evaluate("document.documentElement.style.fontSize=innerWidth===320?'130%':''")
+                            self.assertTrue(page.evaluate("""()=>document.documentElement.scrollWidth<=innerWidth+1
+                                && [...document.querySelectorAll('#socialButtons button')].every(b=>
+                                 b.offsetHeight>=44 && b.scrollWidth<=b.clientWidth+1
+                                 && b.getBoundingClientRect().right<=innerWidth)"""))
+                        page.click('[data-social=google]')
+                        page.wait_for_selector('#socialVerifiedEmail')
+                        self.assertEqual(page.inner_text('#socialVerifiedEmail'),'signup.demo@gmail.com')
+                        self.assertTrue(page.locator('#studentPassword').is_disabled())
+                        self.assertFalse(page.locator('#signupPasswordConfirmLabel').is_visible())
+                        self.assertTrue(page.locator('#studentForm [name=consent]').evaluate('x=>x.required&&!x.checked'))
+                        page.click('#socialCancel')
+                        page.wait_for_selector('#studentPassword')
+                        self.assertTrue(page.locator('#studentPassword').evaluate('x=>x.required&&!x.disabled'))
+                        self.assertTrue(page.locator('#studentEmail').is_editable())
+                        browser.close()
+                finally:
+                    server.shutdown()
+                    thread.join(timeout=5)
+                    server.server_close()
+
 if __name__=='__main__':
     unittest.main()

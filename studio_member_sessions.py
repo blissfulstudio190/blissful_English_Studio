@@ -9,6 +9,7 @@ import studio_public_config as public_config
 import studio_request_context as context
 import studio_settings as settings
 import studio_site_content as site_content
+import studio_social_auth as social_auth
 from studio_native_push import detach_native_push
 from studio_notification_state import push_endpoint_valid
 from studio_page import select_initial_studio_view
@@ -17,6 +18,24 @@ from studio_request_context import auth, body, error, review_request, set_studen
 from studio_security import password_matches
 from studio_sessions import REMEMBER_SECONDS
 from studio_web import app
+
+
+def sign_in(c, account, remember):
+    """Called in a transaction after the selected credential is verified."""
+    ident, version = account['id'], account['session_version']
+    token = deadline = None
+    if remember:
+        token = secrets.token_urlsafe(32)
+        deadline = int(time.time()) + REMEMBER_SECONDS
+        c.execute('DELETE FROM student_remember_sessions WHERE expires<=? OR (student_id=? AND version<>?)',
+                  (time.time(), ident, version))
+        c.execute('INSERT INTO student_remember_sessions VALUES(?,?,?,?)',
+                  (hashlib.sha256(token.encode()).hexdigest(), ident, version, deadline))
+    set_student(ident, version, permanent=remember, remember_token=token, remember_until=deadline)
+    current = context.student(c)
+    if not current:
+        raise sqlite3.DatabaseError('Session snapshot unavailable')
+    return current
 
 
 def student_login():
@@ -28,7 +47,6 @@ def student_login():
         if not password_matches(password,r['password_hash']): return error('비밀번호가 올바르지 않습니다.',401)
         if not r['verified']: return error('Please select Create account first and verify your email before signing in.',403)
         remember=x.get('remember_login') is True and not review_request() and not session.get('review_scope') and not settings.STAGING and not settings.REVIEW_MODE and r['id']!=settings.REVIEW_ID
-        token=deadline=None
         previous_session=dict(session)
         try:
             # Only remembered logins need a write transaction. Do not hold a
@@ -38,16 +56,7 @@ def student_login():
             if not current or not current['verified'] or current['password_hash']!=r['password_hash'] or current['session_version']!=r['session_version']:
                 c.rollback()
                 return error('계정 정보가 변경되었습니다. 다시 로그인해 주세요.',409)
-            if remember:
-                token=secrets.token_urlsafe(32); deadline=int(time.time())+REMEMBER_SECONDS
-                c.execute('DELETE FROM student_remember_sessions WHERE expires<=? OR (student_id=? AND version<>?)',(time.time(),r['id'],r['session_version']))
-                c.execute('INSERT INTO student_remember_sessions VALUES(?,?,?,?)',(hashlib.sha256(token.encode()).hexdigest(),r['id'],r['session_version'],deadline))
-            set_student(r['id'],r['session_version'],permanent=remember,remember_token=token,remember_until=deadline)
-            account=context.student(c)
-            if not account:
-                c.rollback()
-                session.clear();session.update(previous_session)
-                return error('로그인 상태를 확인하지 못했습니다. 다시 로그인해 주세요.',503)
+            account=sign_in(c,r,remember)
             c.commit()
         except sqlite3.Error:
             c.rollback()
@@ -100,6 +109,9 @@ def studio_session_snapshot():
         if auth():
             with context.db(timeout=3) as c:
                 return {'student':None,'teacher':True,'teacher_speech_voice':teacher_reading_voice(c)}
+        pending = social_auth.public_pending()
+        if pending:
+            return {'student':None,'teacher':False,'social':pending}
         return {'student':None,'teacher':False}
     with context.db(timeout=3) as c:
         r=context.student(c)

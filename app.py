@@ -68,6 +68,7 @@ import studio_settings as settings
 import studio_shared_recordings as shared_recordings
 import studio_shortcut_icons as shortcut_icons
 import studio_signup_email as email_verification
+import studio_social_auth as social_auth
 import studio_social_media as social_media
 import studio_social_publishing as social_publishing
 import studio_student_preview as student_preview
@@ -171,6 +172,7 @@ member_phone.register_routes(app)
 member_names.register_routes(app)
 member_signup.register_routes(app)
 member_sessions.register_routes(app)
+social_auth.register_routes(app, member_sessions.sign_in)
 member_profile.register_routes(app)
 booking_history.register_routes(app)
 teacher_profile.register_routes(app)

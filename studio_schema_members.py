@@ -95,6 +95,15 @@ def member_tokens(c):
     c.execute('CREATE INDEX IF NOT EXISTS token_owner ON account_tokens(student_id,purpose)')
     c.execute('CREATE TABLE IF NOT EXISTS referral_codes(student_id TEXT PRIMARY KEY, code TEXT NOT NULL UNIQUE)')
     c.execute('CREATE TABLE IF NOT EXISTS signup_tokens(digest TEXT PRIMARY KEY, email TEXT NOT NULL, expires REAL NOT NULL, issued REAL NOT NULL, verified INTEGER NOT NULL DEFAULT 0)')
+    c.execute("""CREATE TABLE IF NOT EXISTS student_social_accounts(
+        provider TEXT NOT NULL, subject TEXT NOT NULL, student_id TEXT NOT NULL,
+        PRIMARY KEY(provider,subject), UNIQUE(student_id,provider))""")
+    c.execute("""CREATE TABLE IF NOT EXISTS student_social_flows(
+        digest TEXT PRIMARY KEY, provider TEXT NOT NULL, expires REAL NOT NULL,
+        target TEXT NOT NULL, remember INTEGER NOT NULL DEFAULT 0,
+        subject TEXT, email TEXT, verified INTEGER NOT NULL DEFAULT 0,
+        code_hash TEXT, sent REAL, attempts INTEGER NOT NULL DEFAULT 0)""")
+    c.execute('CREATE INDEX IF NOT EXISTS social_expiry ON student_social_flows(expires)')
     signup_cols={r['name'] for r in c.execute('PRAGMA table_info(signup_tokens)')}
     if 'code_digest' not in signup_cols: c.execute('ALTER TABLE signup_tokens ADD COLUMN code_digest TEXT')
     if 'code_attempts' not in signup_cols: c.execute('ALTER TABLE signup_tokens ADD COLUMN code_attempts INTEGER NOT NULL DEFAULT 0')

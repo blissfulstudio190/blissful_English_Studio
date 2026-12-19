@@ -3686,6 +3686,145 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(member.get(period).status_code,400)
 
 
+    def social_browser(self, provider='google', **options):
+        from urllib.parse import parse_qs, urlsplit
+        s=self.studio
+        env={f'{provider.upper()}_LOGIN_CLIENT_{k}':'synthetic-'+k for k in ('ID','SECRET')}
+        self.enterContext(patch.dict(os.environ,env))
+        self.enterContext(patch.multiple(s.settings, PUBLIC=True, BASE_URL='https://localhost',
+                                        MAIL_FROM='test@example.com', SIGNUP_PHONE_VERIFICATION_REQUIRED=False))
+        self.enterContext(patch.dict(s.settings.ATTEMPTS,clear=True))
+        client=s.app.test_client()
+        path=f'/api/student/social/{provider}/'
+        response=self.post(client,path+'start',options)
+        self.assertEqual(response.status_code,200)
+        self.assertNotIn('synthetic-SECRET',response.get_data(as_text=True))
+        q=parse_qs(urlsplit(response.json['url']).query)
+        self.assertEqual(q['redirect_uri'],['https://localhost'+path+'callback'])
+        if provider=='google':
+            self.assertEqual(q['scope'],['openid email'])
+            self.assertEqual(q['code_challenge_method'],['S256'])
+        return client,path+'callback?code=synthetic&state='+q['state'][0]
+
+    def social_result(self, client, path, profile):
+        with patch('studio_social_auth.read_json', side_effect=[{'access_token':'temporary'},profile]) as fetch:
+            response=client.get(path)
+            self.assertEqual(fetch.call_count,2)
+            self.assertEqual(fetch.call_args.kwargs['bearer'],'temporary')
+            self.assertEqual(response.status_code,302)
+            self.assertNotIn('temporary',str(response.headers))
+            self.assertEqual(response.headers['Cache-Control'],'no-store')
+            return response.location
+
+    def test_social_callback_state_is_single_use_and_bound_to_browser_and_provider(self):
+        s=self.studio
+        self.assertNotIn('google',s.app.test_client().get('/api/config').json['socialProviders'])
+        client,path=self.social_browser(target='https://outside.example',remember_login=True)
+        with patch('studio_social_auth.read_json') as provider:
+            for browser,url in [(s.app.test_client(),path),(client,path+'wrong'),(client,path.replace('/google/','/naver/'))]:
+                self.assertIn('failed',browser.get(url).location)
+            self.assertIn('cancelled',client.get(path+'&error=access_denied').location)
+            self.assertIn('failed',client.get(path).location)
+            provider.assert_not_called()
+        self.assertNotIn('google',self.teacher().get('/api/config').json['socialProviders'])
+        self.assertEqual(self.post(self.teacher(),'/api/student/social/google/start',{}).status_code,404)
+        with patch.object(s.settings,'STAGING',True):
+            self.assertEqual(s.social_auth.credentials('google')[0],'synthetic-ID')
+            with s.app.test_request_context('/'):
+                self.assertEqual(s.social_auth.available(),[])
+        client,path=self.social_browser()
+        with s.db() as c:
+            c.execute('UPDATE student_social_flows SET expires=0 WHERE subject IS NULL')
+        with patch('studio_social_auth.read_json') as provider:
+            self.assertIn('failed',client.get(path).location)
+            provider.assert_not_called()
+
+    def test_social_same_verified_email_preserves_account_and_stable_subject(self):
+        s=self.studio
+        with s.db() as c:
+            c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,session_version) VALUES(?,?,?,?,?,?,?,?)',
+                      ('social-returning','Member','returning@gmail.com','',s.password_hash('Demo-password81!'),time.time(),1,4))
+            s.studio_save(c,'note','social-returning',{'text':'original'},'social-keep')
+        client,path=self.social_browser(target='my-lessons',remember_login=True)
+        profile={'sub':'returning','email':'Returning@GMAIL.com','email_verified':True}
+        self.assertEqual(self.social_result(client,path,profile),'/?page=my-lessons')
+        with client.session_transaction() as sess:
+            self.assertEqual(sess['student_id'],'social-returning')
+            self.assertEqual(sess['student_version'],4)
+            self.assertIn('remember_token',sess)
+        with s.db() as c:
+            self.assertEqual(c.execute("SELECT COUNT(*) FROM students WHERE email='returning@gmail.com'").fetchone()[0],1)
+            self.assertEqual(c.execute("SELECT owner FROM studio_items WHERE id='social-keep'").fetchone()[0],'social-returning')
+        another,path=self.social_browser(target='//outside.example')
+        self.assertEqual(self.social_result(another,path,dict(profile,email='other@gmail.com')),'/?page=booking')
+        self.assertEqual(another.get('/api/student/me').json['student']['id'],'social-returning')
+        conflict,path=self.social_browser()
+        self.assertIn('failed',self.social_result(conflict,path,dict(profile,sub='different')))
+        self.assertIsNone(conflict.get('/api/student/me').json['student'])
+        self.assertEqual(self.post(client,'/api/student/social/unlink',{'provider':'google','password':'wrong'}).status_code,403)
+        self.assertTrue(self.post(client,'/api/student/social/unlink',{'provider':'google','password':'Demo-password81!'}).json['ok'])
+        self.assertIsNone(another.get('/api/student/me').json['student'])
+
+    def test_social_first_signup_consent_email_and_phone_are_still_enforced(self):
+        s=self.studio
+        client,path=self.social_browser('kakao')
+        profile={'id':102938,'kakao_account':{'email':'studio-test@kakao.com','is_email_valid':True,'is_email_verified':True}}
+        self.assertIn('signup',self.social_result(client,path,profile))
+        proof=client.get('/api/student/me').json['social']
+        self.assertTrue(proof['verified'])
+        reg=dict(email=proof['email'],name='테스트',english_first_name='Riley',english_last_name='Hamilton',
+                 birth_date='1990-01-01',phone='01047954321',consent='on',policy_version=s.POLICY_VERSION,social_ticket=proof['ticket'])
+        def register(**extra):
+            return self.post(client,'/api/student/register',{**reg,**extra})
+        self.assertEqual(register(consent='').json['field'],'consent')
+        self.assertEqual(register(email='unrelated@example.com').json['field'],'email_verification')
+        self.assertEqual(register(social_ticket='fake').status_code,409)
+        with patch.object(s.settings,'SIGNUP_PHONE_VERIFICATION_REQUIRED',True):
+            self.assertEqual(register().json['field'],'code')
+        member=register().json['student']
+        self.assertEqual(member['email'],reg['email'])
+        self.assertTrue(client.get('/api/student/social/accounts').json['needsPassword'])
+        self.assertNotIn('password_hash',member)
+        with s.db() as c:
+            self.assertEqual(c.execute('SELECT COUNT(*) FROM student_social_flows WHERE digest=?',(proof['ticket'],)).fetchone()[0],0)
+            c.execute("UPDATE students SET password_hash=? WHERE id=?",(s.password_hash('Synthetic-test84!'),member['id']))
+        self.assertEqual(self.post(client,'/api/student/withdraw',dict(password='Synthetic-test84!',confirm=True)).status_code,200)
+        with s.db() as c:
+            self.assertFalse(c.execute('SELECT 1 FROM student_social_accounts WHERE student_id=?',(member['id'],)).fetchone())
+
+    def test_social_unverified_match_needs_fresh_mail_code_first_then_auto_links(self):
+        import re
+        s=self.studio
+        address='social-match@example.com'
+        with s.db() as c:
+            c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified) VALUES(?,?,?,?,?,?,1)',
+                      ('social-email','Test',address,'','unused',time.time()))
+        for name,profile in [('naver',{'resultcode':'00','response':{'id':'a','email':address}}),
+                            ('google',{'sub':'b','email':address,'email_verified':True}),
+                            ('kakao',{'id':77,'kakao_account':{'email':address,'is_email_verified':False}})]:
+            client,path=self.social_browser(name)
+            self.assertIn('signup',self.social_result(client,path,profile))
+            me=client.get('/api/student/me').json
+            self.assertIsNone(me['student'])
+            self.assertFalse(me['social']['verified'])
+            endpoint='/api/student/social/email'
+            body={'ticket':me['social']['ticket'],'email':address}
+            with patch('studio_account_mail.deliver_email',return_value=True) as deliver:
+                self.assertTrue(self.post(client,endpoint,body).json['ok'])
+                code=re.search(r'[0-9]{6}',deliver.call_args.args[0].get_content()).group()
+                self.assertEqual(self.post(client,endpoint,body).status_code,429)
+            wrong=str((int(code)+1)%1000000).zfill(6)
+            self.assertEqual(self.post(client,endpoint,dict(body,code=wrong)).status_code,400)
+            self.assertEqual(self.post(s.app.test_client(),endpoint,dict(body,code=code)).status_code,409)
+            self.assertEqual(self.post(client,endpoint,dict(body,code=code)).json['target'],'booking')
+            self.assertEqual(client.get('/api/student/me').json['student']['id'],'social-email')
+            self.assertEqual(self.post(client,endpoint,dict(body,code=code)).status_code,409)
+        self.assertEqual(set(client.get('/api/student/social/accounts').json['providers']),{'google','naver','kakao'})
+        returning,path=self.social_browser('naver')
+        self.assertEqual(self.social_result(returning,path,{'resultcode':'00','response':{'id':'a'}}),'/?page=booking')
+        self.assertEqual(returning.get('/api/student/me').json['student']['id'],'social-email')
+
+
 if __name__ == '__main__':
     unittest.main()
 

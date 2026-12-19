@@ -11,6 +11,7 @@ import studio_member_phone as member_phone
 import studio_request_context as context
 import studio_settings as settings
 import studio_signup_email as email_verification
+import studio_social_auth as social_auth
 from studio_notification_state import NOTIFICATION_KINDS
 from studio_request_context import body, error, review_request, set_student
 from studio_security import new_password_error, password_hash, validate_english_name
@@ -35,8 +36,10 @@ def register_routes(app):
             return invalid('name','이름을 1자 이상 100자 이하로 입력해 주세요.')
         if len(phone)>40:
             return invalid('phone','휴대폰 번호를 확인해 주세요.')
-        problem=new_password_error(password,email=email,username=x.get('english_first_name',''))
-        if problem: return invalid('password',problem)
+        social = 'social_ticket' in x
+        if not social:
+            problem=new_password_error(password,email=email,username=x.get('english_first_name',''))
+            if problem: return invalid('password',problem)
         birthday=x.get('birth_date')
         if birthday is None or birthday=='': return invalid('birth_date','생년월일은 필수 입력 항목입니다.')
         try:
@@ -52,7 +55,8 @@ def register_routes(app):
         try: english_first=validate_english_name(x.get('english_first_name'))
         except ValueError: return invalid('english_first_name','영문 이름(First name)을 올바르게 입력해 주세요.')
         ident=secrets.token_hex(16)
-        hashed=password_hash(password)
+        # Not a password hash. The existing reset-by-email flow can set one later.
+        hashed='social-only' if social else password_hash(password)
         previous_session=dict(session)
         try:
             with context.db() as c:
@@ -79,6 +83,8 @@ def register_routes(app):
                     c.execute("INSERT OR IGNORE INTO teacher_notice_events VALUES(?,?,?,?,?)",('signup:'+ident,'signup',ident,'',time.time()))
                 else:
                     c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version,consented_at,english_last_name,english_first_name,english_middle_initial,birth_date) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',(ident,name,email,phone,hashed,context.now().timestamp(),1,settings.POLICY_VERSION,time.time(),english_last,english_first,middle,birthday))
+                if social:
+                    social_auth.attach(c, ident, email, x['social_ticket'])
                 # Transactional payment/issuance and upcoming lesson reminders are on by default for new members.
                 # Do not overwrite existing members' saved notification choices.
                 c.execute("UPDATE students SET booking_reminder_email=1,payment_notice_email=1,email_notifications=1 WHERE id=?",(ident,))
