@@ -1,7 +1,31 @@
 // Shared original-document rendering and continuous PDF navigation.
 async function renderPdfStudy(r,parent,bytes){
  const identity=qaIdentity(),box=make('div','pdf-study'),bar=make('div','pdf-study-toolbar'),status=make('p','tiny pdf-study-status'),scroll=make('div','pdf-study-scroll'),sheet=make('div','pdf-study-page'),study=make('div','pdf-study-reading'),pageLabel=make('span','tiny');let current=1,data=null,epoch=0,selected=new Set(),noteMode=false,overlayKind='note',busy=false,drag=null,markMode=null,pageWords=[],undo=[],redo=[];const pageCache=new Map();
- box.append(bar,status,scroll,study);scroll.append(sheet);parent.append(box);
+ const transcript=make('details','pdf-study-text'),recognized=make('div','material-reading-text');
+ transcript.hidden=true;transcript.append(make('summary','','인식된 텍스트'),recognized);
+ box.append(bar,status,study,scroll,transcript);scroll.append(sheet);parent.append(box);
+ let firstView=true,spokenPage=null;
+ function resetReading(){
+  spokenPage=null;disposeInlineStudy(study);study.replaceChildren();readingState='idle';
+  transcript.hidden=true;recognized.textContent='';
+ }
+ function readPage(node,n){
+  if(spokenPage===node)return;
+  resetReading();
+  if(!node)return;
+  spokenPage=node;
+  const words=[...node.querySelectorAll('.pdf-word')],text=words.map(w=>w.textContent).join(' ');
+  if(!text)return;
+  recognized.textContent=text;transcript.hidden=false;
+  openReadAloud(r.title+' · '+n+'쪽',text,study,null,{
+   wordSource:words,resumeSource:{kind:'material',id:r.id,part:'pdf:'+n},
+   onPlaybackState:state=>{
+    if(spokenPage!==node)return;
+    readingState=state;
+    if(state==='idle')queueMicrotask(()=>{if(valid()&&spokenPage===node)continuousViewer.syncReading()});
+   }
+  });
+ }
  const valid=()=>box.isConnected&&identity===qaIdentity();
  const persistent=identity.startsWith('student:')&&!local&&!config.review&&!window.studioStudentPreview&&!!r.attachment?.data;
  const viewFingerprint=persistent?StudioReadingPosition.fingerprint(r.attachment.data):'';
@@ -29,21 +53,21 @@ async function renderPdfStudy(r,parent,bytes){
  const prev=button('‹','secondary',()=>navigate(-1)),next=button('›','secondary',()=>navigate(1)),zoomOut=button('−','secondary',()=>zoom(scale-.2)),zoomIn=button('+','secondary',()=>zoom(scale+.2)),zoomFit=button('100%','secondary',()=>zoom(1));let scale=1;
  zoomFit.setAttribute('aria-label','PDF 화면 맞춤');zoomFit.title='화면 맞춤';
  function zoom(value){
-  const anchor=captureStudyAnchor(scroll,[sheet]);
+  const anchor=captureStudyAnchor(scroll,continuousViewer.active()?continuousViewer.pages():[sheet]);
   scale=pdfZoomPercent(value*100,80,240)/100;
-  sheet.style.width=(scale*100)+'%';zoomFit.textContent=Math.round(scale*100)+'%';
+  sheet.style.width=(scale*100)+'%';continuousViewer.setWidth(sheet.style.width);zoomFit.textContent=Math.round(scale*100)+'%';
   zoomOut.disabled=scale<=.8;zoomIn.disabled=scale>=2.4;
   restoreStudyAnchor(scroll,anchor,true);
  }
  const highlight=button('Highlight','secondary',()=>chooseMark(true)),erase=button('표시 지우기','secondary',()=>chooseMark(false)),note=button('Sticky Note','secondary',()=>choosePlacement('note'));
  const lookup=button('사전','secondary',()=>{const q=selectionText();if(q)materialDictionaryPopup(q.slice(0,120));else status.textContent='단어를 먼저 선택하세요.'});
  const retry=button('다시 불러오기','secondary',()=>load());retry.hidden=true;const ocr=button('OCR 스캔','secondary',()=>load(true));const typeText=button('Typewriter','secondary',()=>choosePlacement('type'));const addVocab=button('단어장에 추가','secondary',()=>{const t=selectionText();if(t&&t.length<=200)openVocabularySaveDialog(t,null,notebookOrigin('material',r.id,current));else status.textContent='200자 이하의 표현을 선택해 주세요.'}),addScrap=button('스크랩','secondary',()=>{const t=selectionText();if(t&&t.length<=4000)openScrapSaveDialog(t,null,notebookOrigin('material',r.id,current));else status.textContent='4,000자 이하의 문구를 선택해 주세요.'});const exportPdf=button('PDF 저장','primary',async()=>{if(!valid()||!data||busy)return;exportPdf.disabled=true;try{const result=await learningApi(path()+'&export=1');if(valid()){pdfAnnotationDownload(result);if(result.warnings)status.textContent='일부 하이라이트의 원문 위치를 확인하지 못했습니다.'}}catch(e){if(valid())status.textContent=e.message}finally{exportPdf.disabled=false}});
- const continuousToggle=button('연속 보기','secondary',()=>continuousViewer.toggle());continuousToggle.setAttribute('aria-pressed','false');continuousToggle.disabled=true;studyIcon(continuousToggle,'pages','연속 보기');
+ const continuousToggle=button('연속 보기','secondary',()=>{status.textContent='';continuousViewer.toggle()});continuousToggle.disabled=true;studyIcon(continuousToggle,'pages','연속 보기');
  const pageGroup=make('div','study-tool-group'),zoomGroup=make('div','study-tool-group'),markGroup=make('div','study-tool-group'),noteGroup=make('div','study-tool-group'),learnGroup=make('div','study-tool-group');
  pageGroup.append(prev,pageLabel,next);zoomGroup.append(zoomOut,zoomFit,zoomIn);markGroup.append(highlight,erase);noteGroup.append(typeText,note);learnGroup.append(lookup,addVocab,addScrap);for(const [el,icon,label] of [[prev,'left','이전 페이지'],[next,'right','다음 페이지'],[lookup,'search'],[addVocab,'vocab'],[ocr,'scan']])studyIcon(el,icon,label);for(const [el,key,label] of [[zoomOut,'zoomOut','축소'],[zoomIn,'zoomIn','확대'],[highlight,'highlight'],[erase,'erase'],[typeText,'typewriter'],[note,'sticky'],[exportPdf,'export']])pdfEditIcon(el,key,label);
  const undoButton=pdfEditIcon(button('실행 취소','secondary',()=>void replay(false)),'undo'),redoButton=pdfEditIcon(button('다시 실행','secondary',()=>void replay(true)),'redo');markGroup.append(undoButton,redoButton);
  const editTools=make('details','study-advanced-tools study-pdf-edit-tools');editTools.open=true;
- const editFields=make('div','study-edit-fields');editFields.append(zoomGroup,markGroup,noteGroup,exportPdf,learnGroup,ocr);editTools.append(make('summary','','편집 도구'),editFields);bar.append(pageGroup,continuousToggle,editTools,retry);studyEditingDisclosure(editTools);
+ const editFields=make('div','study-edit-fields');editFields.append(markGroup,noteGroup,exportPdf,learnGroup,ocr);editTools.append(make('summary','','편집 도구'),editFields);bar.append(pageGroup,zoomGroup,continuousToggle,editTools,retry);studyEditingDisclosure(editTools);
  // Keep page editing and its write operations independent of continuous viewing.
  function cachePage(n,d){
   pageCache.delete(n);pageCache.set(n,d);
@@ -51,10 +75,11 @@ async function renderPdfStudy(r,parent,bytes){
   return d;
  }
  const continuousViewer=createMaterialContinuousPdf({
-  scroll,sheet,study,editTools,toggle:continuousToggle,pageLabel,prev,next,valid,
+  scroll,sheet,editTools,toggle:continuousToggle,pageLabel,prev,next,valid,
+  readPage,resetReading,reading:()=>readingState!=='idle'?spokenPage:null,
   currentPage:()=>current,getData:()=>data,isBusy:()=>busy,
   fetchPage:async (n,signal)=>pageCache.get(n)||cachePage(n,await learningApi(path(n),undefined,{signal})),
-  editPage:n=>{current=n;void load()},onNavigate:n=>saveViewport(n,0)
+  editPage:(n,offset)=>{current=n;visualRestore=offset;void load()},onNavigate:n=>saveViewport(n,0)
  });
  function navigate(delta){
   if(!data||busy)return;
@@ -149,7 +174,37 @@ async function renderPdfStudy(r,parent,bytes){
  sheet.addEventListener('pointercancel',()=>{drag=null;selected.clear();showSelection()});
  sheet.addEventListener('pointerleave',()=>{if(drag?.mark===null)drag=null});
  box.addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.target.closest('textarea,select,input'))clearMode()});
- async function load(forceOcr=false){const token=++epoch;data=null;pageWords=[];continuousToggle.disabled=true;selected.clear();clearMode();undo=[];redo=[];paintHistory();disposeInlineStudy(study);study.replaceChildren();sheet.replaceChildren();prev.disabled=next.disabled=highlight.disabled=erase.disabled=note.disabled=lookup.disabled=ocr.disabled=typeText.disabled=exportPdf.disabled=true;retry.hidden=true;status.textContent=forceOcr?'OCR 스캔 중…':'PDF 불러오는 중…';try{const d=!forceOcr&&pageCache.has(current)?pageCache.get(current):await learningApi(path()+(forceOcr?'&ocr=1':''));if(!valid()||epoch!==token)return;cachePage(current,d);data=d;continuousToggle.disabled=false;sheet.pdfAspect=d.width/d.height;highlight.disabled=erase.disabled=lookup.disabled=!d.words.length;note.disabled=false;typeText.disabled=false;ocr.disabled=false;exportPdf.disabled=false;pageLabel.textContent=current+' / '+d.count;prev.disabled=current<=1;next.disabled=current>=d.count;const img=make('img');img.alt='PDF '+current+'쪽';img.src='data:image/jpeg;base64,'+d.image;img.width=d.width;img.height=d.height;const fragment=document.createDocumentFragment();fragment.append(img);for(const [i,w] of d.words.entries()){const el=make('span','pdf-word',w.text);el.dataset.index=i;el.style.cssText='left:'+w.x*100+'%;top:'+w.y*100+'%;width:'+w.w*100+'%;height:'+w.h*100+'%;font-size:'+Math.max(1,w.h*d.height)+'px';fragment.append(el);pageWords.push(el)}sheet.append(fragment);showSelection();drawNotes();paintHistory();status.textContent=d.source==='ocr_unavailable'?'OCR을 실행하지 못했습니다. 다시 시도해 주세요. 메모와 텍스트 입력은 가능합니다.':['none','scan'].includes(d.source)?'스캔 이미지 · 필요하면 OCR을 실행하세요.':d.source==='ocr'?'OCR 인식 텍스트 · 일부 오류가 있을 수 있습니다.':'';const text=d.words.map(w=>w.text).join(' ');if(text){const details=make('details','pdf-study-text'),content=make('div','material-reading-text',text);details.open=true;details.append(make('summary','','인식된 텍스트 · Azure 읽어주기'),content);study.append(details);openReadAloud(r.title+' · '+current+'쪽',text,details,null,{wordSource:pageWords,resumeSource:{kind:'material',id:r.id,part:'pdf:'+current},onPlaybackState:state=>{readingState=state}})}scroll.scrollTop=0;restoreViewport()}catch(e){if(!valid()||epoch!==token)return;status.textContent='편집 모드를 불러오지 못했습니다. '+e.message;retry.hidden=false;ocr.disabled=false;sheet.replaceChildren();if(studentMaterialURL)URL.revokeObjectURL(studentMaterialURL);const url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));studentMaterialURL=url;const iframe=make('iframe','material-file-preview');iframe.title=r.title;iframe.src=url+'#navpanes=0&zoom=page-width';sheet.append(iframe)}}
+ async function load(forceOcr=false){
+  const token=++epoch;
+  data=null;pageWords=[];continuousToggle.disabled=true;selected.clear();clearMode();undo=[];redo=[];paintHistory();
+  resetReading();sheet.replaceChildren();
+  prev.disabled=next.disabled=highlight.disabled=erase.disabled=note.disabled=lookup.disabled=ocr.disabled=typeText.disabled=exportPdf.disabled=true;
+  retry.hidden=true;status.textContent=forceOcr?'OCR 스캔 중…':'PDF 불러오는 중…';
+  try{
+   const d=!forceOcr&&pageCache.has(current)?pageCache.get(current):await learningApi(path()+(forceOcr?'&ocr=1':''));
+   if(!valid()||epoch!==token)return;
+   cachePage(current,d);data=d;continuousToggle.disabled=false;
+   pageLabel.textContent=current+' / '+d.count;prev.disabled=current<=1;next.disabled=current>=d.count;
+   highlight.disabled=erase.disabled=lookup.disabled=!d.words.length;
+   note.disabled=typeText.disabled=ocr.disabled=exportPdf.disabled=false;
+   continuousToggle.hidden=d.count<=1;
+   const readFirst=firstView&&d.count>1;firstView=false;
+   if(readFirst){
+    status.textContent='';
+    continuousViewer.open(visualRestore);visualRestore=null;return;
+   }
+   pageWords=paintMaterialOriginal(sheet,d,current);
+   showSelection();drawNotes();paintHistory();
+   status.textContent=d.source==='ocr_unavailable'?'OCR을 실행하지 못했습니다. 다시 시도해 주세요. 메모와 텍스트 입력은 가능합니다.':['none','scan'].includes(d.source)?'스캔 이미지 · 필요하면 OCR을 실행하세요.':d.source==='ocr'?'OCR 인식 텍스트 · 일부 오류가 있을 수 있습니다.':'';
+   readPage(sheet,current);scroll.scrollTop=0;restoreViewport();
+  }catch(e){
+   if(!valid()||epoch!==token)return;
+   status.textContent='편집 모드를 불러오지 못했습니다. '+e.message;retry.hidden=false;ocr.disabled=false;sheet.replaceChildren();
+   if(studentMaterialURL)URL.revokeObjectURL(studentMaterialURL);
+   const url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));studentMaterialURL=url;
+   const iframe=make('iframe','material-file-preview');iframe.title=r.title;iframe.src=url+'#navpanes=0&zoom=page-width';sheet.append(iframe);
+  }
+ }
  if(persistent){try{
   const saved=(await api('learning/position?'+new URLSearchParams({kind:'material',id:r.id}))).position;
   if(valid()&&/^pdf:[1-9][0-9]*$/.test(saved?.part||''))current=Number(saved.part.slice(4));
@@ -162,39 +217,55 @@ async function renderPdfStudy(r,parent,bytes){
 }
 
 
+// Both views point speech highlights at the actual page, independent of the transcript.
+function paintMaterialOriginal(node,d,n){
+ const img=make('img'),fragment=document.createDocumentFragment(),marks=new Set(d.marks);
+ img.alt='PDF '+n+'쪽';img.decoding='async';img.width=d.width;img.height=d.height;img.src='data:image/jpeg;base64,'+d.image;
+ fragment.append(img);
+ const words=d.words.map((w,i)=>{
+  const el=make('span','pdf-word',w.text);el.dataset.index=i;
+  if(marks.has(i))el.classList.add('marked');
+  Object.assign(el.style,{left:w.x*100+'%',top:w.y*100+'%',width:w.w*100+'%',height:w.h*100+'%',fontSize:Math.max(1,w.h*d.height)+'px'});
+  fragment.append(el);return el;
+ });
+ node.pdfAspect=d.width/d.height;node.replaceChildren(fragment);return words;
+}
+
 // Original-page continuous viewing shares cached layout data, but never writes
 // annotations. It owns its observer, scroll anchor and bounded fetch queue.
-function createMaterialContinuousPdf({scroll,sheet,study,editTools,toggle,pageLabel,prev,next,valid,currentPage,getData,isBusy,fetchPage,editPage,onNavigate=()=>{}}){
+function createMaterialContinuousPdf({scroll,sheet,readPage,resetReading,reading,editTools,toggle,pageLabel,prev,next,valid,currentPage,getData,isBusy,fetchPage,editPage,onNavigate=()=>{}}){
  const continuous=make('div','pdf-study-continuous');continuous.hidden=true;scroll.append(continuous);
  let observer=null,generation=0,pageNumber=1,anchor=null,editAnchor=null,loading=false,queue=[],lastWidth=0,trimTimer=0,activeFetch=null;
  const active=()=>!continuous.hidden;
+ function syncReading(){
+  if(!active()||reading()||!valid())return;
+  const node=continuous.children[pageNumber-1];
+  readPage(node?.querySelector('img')?node:null,pageNumber);
+ }
  function paintLocation(n){
+  const changed=n!==pageNumber;
   const d=getData();if(!d)return;
   pageNumber=n;pageLabel.textContent=n+' / '+d.count;prev.disabled=n<=1;next.disabled=n>=d.count;
+  if(changed)syncReading();
  }
- function scrollToPage(n){
+ function scrollToPage(n,offset=0){
   const node=continuous.children[n-1];if(!node)return;
-  scroll.scrollTop+=node.getBoundingClientRect().top-scroll.getBoundingClientRect().top;
+  const rect=node.getBoundingClientRect();
+  scroll.scrollTop+=rect.top+rect.height*offset/10000-scroll.getBoundingClientRect().top;
   paintLocation(n);anchor=captureStudyAnchor(scroll,continuous.children,anchor);
  }
  function drawPage(node,d,n){
-  const snapshot=captureStudyAnchor(scroll,continuous.children),img=make('img');
-  img.alt='PDF '+n+'쪽';img.decoding='async';img.width=d.width;img.height=d.height;img.src='data:image/jpeg;base64,'+d.image;
-  const fragment=document.createDocumentFragment();fragment.append(img);
-  for(const i of d.marks||[]){
-   const w=d.words[i];if(!w)continue;
-   const mark=make('span','pdf-word marked');mark.setAttribute('aria-hidden','true');
-   Object.assign(mark.style,{left:w.x*100+'%',top:w.y*100+'%',width:w.w*100+'%',height:w.h*100+'%'});fragment.append(mark);
-  }
-  node.pdfAspect=d.width/d.height;node.replaceChildren(fragment);node.style.aspectRatio='auto';
+  const snapshot=captureStudyAnchor(scroll,continuous.children);
+  paintMaterialOriginal(node,d,n);node.style.aspectRatio='auto';
   node.classList.remove('pdf-study-page-pending');
   paintPdfPageNotes(node,d.notes||[],()=>close(n));restoreStudyAnchor(scroll,snapshot);
+  if(n===pageNumber)syncReading();
  }
  function scheduleTrim(){
   clearTimeout(trimTimer);trimTimer=setTimeout(()=>{
    if(!valid()||!active())return;
    pruneDistantPdfPages(scroll,continuous.children,continuous.children[pageNumber-1],
-    node=>!node.classList.contains('pdf-study-page-pending')&&!!node.querySelector('img'),node=>{
+    node=>node!==reading()&&!node.classList.contains('pdf-study-page-pending')&&!!node.querySelector('img'),node=>{
      node.style.aspectRatio=String(node.pdfAspect||.75);
      node.replaceChildren(make('span','tiny',node.dataset.page+'쪽'));node.classList.add('pdf-study-page-pending');
      delete node.dataset.queued;observer?.observe(node);
@@ -231,11 +302,11 @@ function createMaterialContinuousPdf({scroll,sheet,study,editTools,toggle,pageLa
   }finally{loading=false}
  }
  function paintMode(on){
-  continuous.hidden=!on;sheet.hidden=study.hidden=editTools.hidden=on;
+  continuous.hidden=!on;sheet.hidden=editTools.hidden=on;
   scroll.classList.toggle('pdf-study-continuous-scroll',on);
   toggle.textContent=on?'페이지 편집':'연속 보기';
   studyIcon(toggle,on?'edit':'pages',on?'현재 페이지 편집':'연속 보기');
-  toggle.setAttribute('aria-pressed',String(on));
+  if(!on)editTools.open=true;
  }
  function createPages(d){
   const fragment=document.createDocumentFragment(),fraction=d.width/d.height||.75;
@@ -252,15 +323,19 @@ function createMaterialContinuousPdf({scroll,sheet,study,editTools,toggle,pageLa
   },{root:scroll,rootMargin:'160px'});
   observer=instance;for(const node of continuous.children)instance.observe(node);
  }
- function open(){
-  const d=getData();if(!d||isBusy())return;
-  const token=++generation;disposeInlineStudy(study);paintMode(true);
-  createPages(d);scrollToPage(currentPage());lastWidth=scroll.clientWidth;observePages(token);
+ function open(offset=null){
+  const d=getData();if(!d||isBusy()||active())return;
+  const token=++generation,n=currentPage(),y=offset??Math.max(0,(captureStudyAnchor(scroll,[sheet])?.y||0)*10000);
+  resetReading();paintMode(true);createPages(d);pageNumber=n;
+  sheet.replaceChildren();
+  const node=continuous.children[n-1];node.dataset.queued='true';
+  drawPage(node,d,n);scrollToPage(n,y);lastWidth=scroll.clientWidth;observePages(token);
  }
  function close(n){
   if(!active()||isBusy())return;
-  generation++;clearTimeout(trimTimer);activeFetch?.controller.abort();observer?.disconnect();queue=[];anchor=null;continuous.replaceChildren();
-  paintMode(false);editPage(n);
+  const offset=anchor?.index===n-1&&anchor.y>0?Math.min(10000,Math.round(anchor.y*10000)):null;
+  resetReading();generation++;clearTimeout(trimTimer);activeFetch?.controller.abort();observer?.disconnect();queue=[];anchor=null;continuous.replaceChildren();
+  paintMode(false);editPage(n,offset);
  }
  scroll.addEventListener('scroll',()=>{
   const d=getData();if(!d||lastWidth!==scroll.clientWidth)return;
@@ -277,10 +352,10 @@ function createMaterialContinuousPdf({scroll,sheet,study,editTools,toggle,pageLa
  });
  resize.observe(scroll);
  return {
-  active,
+  active,open,syncReading,pages:()=>continuous.children,setWidth:width=>{continuous.style.width=width},
   toggle(){if(active())close(pageNumber);else open()},
   viewportPage(){const snapshot=captureStudyAnchor(scroll,continuous.children,anchor);return snapshot?{page:Number(snapshot.node.dataset.page),node:snapshot.node}:null},
-  move(delta){const n=pageNumber+delta;if(n>=1&&n<=(getData()?.count||0)){scrollToPage(n);onNavigate(n)}}
+  move(delta){const n=pageNumber+delta;if(n>=1&&n<=(getData()?.count||0)){resetReading();scrollToPage(n);onNavigate(n)}}
  };
 }
 

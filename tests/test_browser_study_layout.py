@@ -12,6 +12,125 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class ResponsiveStudyLayout(unittest.TestCase):
 
+    def test_continuous_material_reader_and_saved_notebook_feedback(self):
+        """Use the production DOM, player mapping and full cascade, with no external services."""
+        from studio_page import load_studio_page
+        html = load_studio_page()
+        self.assertNotRegex(html, r'(?:Karen도|해당 학생과 Karen만)\s*(?:학습 지도를 위해 )?(?:확인할|볼) 수 있습니다')
+        def serve(route):
+            request = route.request
+            if request.resource_type == 'document':
+                return route.fulfill(content_type='text/html; charset=utf-8', body=html)
+            if request.url.endswith('/api/student/me'):
+                return route.fulfill(json={'student': {'id': 'fixture', 'name': 'Test'}})
+            if request.url.startswith('https://studio.test/api/'):
+                return route.fulfill(json=dict(items=[], slots=[], voices=[], records=[]))
+            return route.abort()
+
+        with sync_playwright() as p:
+            for engine in os.environ.get('STUDY_ENGINES', 'chromium').split(','):
+                browser = getattr(p, engine).launch(headless=True)
+                try:
+                    page = browser.new_page(viewport=dict(width=390, height=844))
+                    page.set_default_timeout(6000)
+                    errors = []
+                    page.on('pageerror', lambda exc: errors.append(str(exc)))
+                    page.route('**/*', serve)
+                    page.goto('https://studio.test/')
+                    page.wait_for_function('sessionReady')
+                    page.evaluate("""async()=>{
+                        const canvas=document.createElement('canvas');canvas.width=600;canvas.height=800;
+                        const ctx=canvas.getContext('2d');ctx.font='24px sans-serif';
+                        const item={id:'pdf',title:'Test',text:'',attachment:{name:'Sample.pdf',data:'YWJj'}};
+                        learningApi=async path=>{
+                          if(path.startsWith('materials?id='))return {item};
+                          if(path.startsWith('materials?'))return {items:[item],page:1,pages:1};
+                          const n=Number(new URL('https://studio.test/'+path).searchParams.get('page'));
+                          ctx.fillStyle='white';ctx.fillRect(0,0,600,800);ctx.fillStyle='black';
+                          ctx.fillText('Hello '+n,60,130);
+                          return {page:n,count:9,width:600,height:800,image:canvas.toDataURL('image/jpeg').split(',')[1],
+                            revision:'demo',source:'embedded',marks:[],notes:[],words:[{text:'Hello '+n,x:.1,y:.13,w:.2,h:.04}]};
+                        };
+                        window.spoken=[];
+                        createSelectableSpeech=opts=>({
+                          state:'idle',
+                          start(text){spoken.push(text);this.state='playing';opts.onState(this.state);opts.onWord(0)},
+                          stop(){this.state='idle';opts.onWord(null);opts.onState(this.state)}
+                        });
+                        await openMaterials('','pdf');
+                    }""")
+                    pdf = page.locator('.pdf-study')
+                    scroller = pdf.locator('.pdf-study-continuous-scroll')
+                    expect(scroller).to_be_visible()
+                    expect(pdf.locator('.study-pdf-edit-tools')).to_be_hidden()
+                    transcript = pdf.locator('.pdf-study-text')
+                    body = transcript.locator('.material-reading-text')
+                    expect(body).to_be_hidden()
+                    expect(pdf.locator('.pdf-study-reading .reader-control-dock')).to_have_count(1)
+                    for width, height in ((320,740), (390,844), (844,390), (768,1000), (1366,900)):
+                        with self.subTest(engine=engine, width=width):
+                            page.set_viewport_size(dict(width=width, height=height))
+                            pdf.evaluate("el=>window.scrollBy(0,el.getBoundingClientRect().top-72)")
+                            controls = pdf.locator('.pdf-study-toolbar button:visible,.pdf-study-reading button:visible,.reader-dock-settings>summary')
+                            self.assertEqual(controls.evaluate_all("""nodes=>nodes.filter(el=>{
+                              const r=el.getBoundingClientRect();
+                              return r.width<39||r.height<39||r.left<0||r.right>innerWidth+1||
+                                (el.scrollWidth>el.clientWidth+3 && !el.dataset.studyIcon)
+                            }).map(el=>el.title||el.innerText)"""), [])
+                            self.assertTrue(pdf.evaluate("el=>el.scrollWidth<=el.clientWidth+2"))
+                            self.assertTrue(scroller.evaluate('el=>el.scrollWidth<=el.clientWidth+2'))
+                    page.set_viewport_size(dict(width=390, height=844))
+                    scroller.evaluate('el=>el.scrollTop=el.querySelector("figure").offsetHeight+25')
+                    expect(pdf.locator('.pdf-study-toolbar')).to_contain_text('2 / 9')
+                    expect(body).to_have_text('Hello 2')
+                    expect(body).to_be_hidden()
+                    self.assertEqual(page.evaluate('spoken'), [])
+                    pdf.get_by_role('button', name='읽어주기', exact=True).click()
+                    highlighted = scroller.locator('[data-page="2"] .speech-original-active')
+                    expect(highlighted).to_be_visible()
+                    transcript.locator('summary').click()
+                    expect(body).to_be_visible()
+                    transcript.locator('summary').click()
+                    expect(body).to_be_hidden()
+                    expect(highlighted).to_be_visible()
+                    self.assertEqual(page.evaluate('spoken'), ['Hello 2'])
+                    pdf.get_by_role('button', name='정지', exact=True).click()
+                    expect(highlighted).to_have_count(0)
+                    page.evaluate("""()=>{
+                        window.mode='error';window.saves=0;
+                        api=async path=>{
+                            if(path!=='studio/action')return {items:[]};
+                            saves++;if(mode==='error')throw Error('저장 실패');
+                            return {already_saved:mode==='duplicate'};
+                        };
+                        openVocabularySaveDialog('A morning walk');
+                    }""")
+                    dialog = page.locator('.notebook-save-dialog')
+                    notice = dialog.locator('[role=status]')
+                    save = dialog.locator('button[type=submit]')
+                    dialog.locator('textarea').fill('아침 산책')
+                    save.click()
+                    expect(notice).to_have_css('color', 'rgb(157, 63, 54)')
+                    expect(dialog.locator('textarea')).to_have_value('아침 산책')
+                    page.evaluate("mode='ok'")
+                    save.click()
+                    expect(notice).to_have_text('저장했습니다.')
+                    expect(notice).to_have_css('color', 'rgb(30, 78, 146)')
+                    expect(dialog.locator('.studio-visible-error')).to_be_hidden()
+                    dialog.locator('form').evaluate('f=>f.requestSubmit()')
+                    self.assertEqual(page.evaluate('saves'), 2)
+                    for width, height in ((320,740),(844,390),(1366,900)):
+                        page.set_viewport_size(dict(width=width, height=height))
+                        self.assertTrue(dialog.evaluate("d=>d.scrollWidth<=d.clientWidth+2 && d.getBoundingClientRect().right<=innerWidth"))
+                    dialog.get_by_role('button', name='계속 읽기').click()
+                    page.evaluate("()=>{mode='duplicate';openScrapSaveDialog('A morning walk')}")
+                    save.click()
+                    expect(notice).to_have_text('이미 저장되어 있습니다.')
+                    expect(notice).to_have_css('color', 'rgb(64, 75, 87)')
+                    self.assertEqual(errors, [])
+                finally:
+                    browser.close()
+
     def test_populated_journal_playback_menus(self):
         """Exercise both real docks in the composed page, including late diary CSS."""
         from studio_page import load_studio_page
@@ -773,6 +892,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     function rememberNavigationChoice(){}
                     function placeReservationCard(){}
                 """ + prefs + select_pane)
+                page.add_script_tag(path=ROOT / "frontend/js/shared-notifications.js")
                 page.evaluate("renderNotificationSettings()")
                 def show(id):
                     page.evaluate("""id => {for (const s of document.querySelectorAll('main.wrap > section'))
@@ -2256,6 +2376,7 @@ class VocabularyPracticeLayout(unittest.TestCase):
                     <option value="months_6">Last 6 Months</option><option value="months_12">Last 1 Year</option>
                     <option value="all">All Time</option><option value="month" hidden disabled>This Month</option></select>
                     <div id="myProgressDetails" hidden></div><div id="myProgressList"></div></div></section></main>''')
+                page.add_script_tag(path=ROOT / "frontend/js/shared-notifications.js")
                 page.add_script_tag(content="""
                     const $=s=>document.querySelector(s);
                     const local=false, qaIdentity=()=> 'student';

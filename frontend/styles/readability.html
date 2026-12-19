@@ -1,7 +1,7 @@
 <style id="studio-accessible-interface">
 /* Shared readability tokens. Screen-only; never alter receipt/certificate print layouts. */
 :root{
- --studio-ui-ink:#1f2937;--studio-ui-muted:#404b57;--studio-ui-accent:#655087;
+ --studio-ui-success:#1e4e92;--studio-ui-error:#9d3f36;--studio-ui-ink:#1f2937;--studio-ui-muted:#404b57;--studio-ui-accent:#655087;
  --studio-ui-focus:#71559a;--studio-ui-control-border:#aeb6c0;--studio-ui-secondary:#344054;--studio-ui-disabled:#65707d;--studio-ui-play:#365b40;--studio-ui-record:#963b3b;--studio-ui-control:44px;--studio-ui-body:17px;--studio-ui-caption:16px;--studio-ui-control-font:16px;--studio-ui-section-title:22px;
 }
 @media screen{
@@ -133,7 +133,6 @@
  .journal-format summary,.journal-more summary,.journal-lesson summary,#studentJournalPage summary{padding:8px 0;cursor:pointer;font-size:14px;font-weight:600}
  .journal-lesson{margin-top:14px}
  .diary-save-status{margin-right:auto}
- .diary-save-status:not(:empty){color:#365b47}
  .journal-menu{display:none}
  #studentJournalPage .journal-crop[hidden],#studentJournalPage [hidden]{display:none}
  main.wrap #studentJournalPage.writing-focus>:not(.month,.diary-title-field,.journal-practice-workspace,.diary-rich-wrap,.diary-study-actions),
@@ -618,9 +617,10 @@
  main.wrap #studentJournalPage.writing-focus .diary-publish-button{display:none!important}
  #studentJournalPage .diary-study-actions .diary-ai-correction:disabled{background:#f3f4f6;color:#6b7280;opacity:1;cursor:not-allowed}
 
- :is(#profileVoiceStatus,#teacherProfileVoiceStatus,#teacherCalendarSyncStatus)[data-notice-state="info"],
- :is(#profileVoiceStatus,#teacherProfileVoiceStatus)[data-notice-state="success"]{color:var(--studio-ui-ink,#1f2937)}
- :is(#profileVoiceStatus,#teacherProfileVoiceStatus,#teacherCalendarSyncStatus)[data-notice-state="error"]{color:#9d3f36}
+ :is(#profileVoiceStatus,#teacherProfileVoiceStatus,#teacherCalendarSyncStatus,.message,[role=status])[data-notice-state=info]{color:var(--studio-ui-muted)}
+ #teacherReaderPage #readerStatus[data-notice-state=success],
+ :is(#profileVoiceStatus,#teacherProfileVoiceStatus,.message,[role=status])[data-notice-state=success]{color:var(--studio-ui-success)}
+ :is(#profileVoiceStatus,#teacherProfileVoiceStatus,#teacherCalendarSyncStatus,.message,[role=status])[data-notice-state=error]{color:var(--studio-ui-error)}
  #teacherProfileSpeechSettings>h3{margin:0 0 8px}
  #teacherProfileVoiceStatus{margin:6px 0 0;overflow-wrap:anywhere}
  #teacherProfileVoiceStatus:empty{display:none}
@@ -1051,7 +1051,34 @@ button.insight-search-row{display:grid;text-align:left;justify-content:start;wid
 .pdf-study-toolbar .study-tool-group{flex:0 1 auto}
 #teacherReaderPage .reader-original-content.reader-pdf-placeholder{aspect-ratio:3/4;min-height:250px}
 .reader-pdf-overlay,.pdf-study-page{container-type:inline-size}
-.pdf-study-scroll.pdf-study-continuous-scroll{max-height:70dvh;min-height:min(180px,45dvh);overflow:auto}
+ .pdf-study-toolbar .study-pdf-edit-tools[hidden],.pdf-study-toolbar button[hidden],.pdf-study-status:empty,.pdf-study-reading:empty{display:none!important}
+ .pdf-study-toolbar .study-tool-group>.tiny{white-space:nowrap;font-variant-numeric:tabular-nums}
+ .pdf-study-toolbar .study-tool-group>button:not([data-study-icon]){padding-inline:6px}
+ #studentMaterialPreview .pdf-study{min-width:0;container:material-pdf / inline-size}
+ #studentMaterialPreview .pdf-study-reading{position:relative;z-index:3}
+ #studentMaterialPreview .pdf-study-reading>.inline-study{
+  container:journal-player / inline-size;min-width:0;padding:0;margin:0 0 4px;border:none;overflow:visible;gap:0
+ }
+ #studentMaterialPreview .pdf-study-reading .reader-control-dock{margin:0;min-width:0;overflow:visible}
+ #studentMaterialPreview .pdf-study-text>summary{display:flex;align-items:center;min-height:44px;gap:8px}
+ #studentMaterialPreview .pdf-study-text>summary::before{content:"";width:8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(-45deg);margin-inline:5px}
+ #studentMaterialPreview .pdf-study-text[open]>summary::before{transform:rotate(45deg)}
+ #studentMaterialPreview .pdf-study-text>.material-reading-text{overflow:visible;max-height:none;overflow-wrap:anywhere}
+ @media(max-width:600px){
+  #studentMaterialPreview .pdf-study{margin-inline:-8px}
+ }
+ body:has(#studentMaterialsPage:not(.hidden) .pdf-study) footer .footer-bottom-row>button#contactCenterOpen:not([hidden]):not(.hidden){position:static!important;margin:6px 0!important}
+ #studentMaterialPreview .pdf-study-toolbar,#studentMaterialPreview .pdf-study-toolbar .study-tool-group{gap:4px}
+ #studentMaterialPreview .pdf-study-reading .learning-actions>button:not([hidden]){min-height:44px!important}
+ #studentMaterialPreview .pdf-study-toolbar button:not([hidden]){min-block-size:44px!important}
+ #studentMaterialPreview .pdf-study-scroll[hidden],#studentMaterialPreview .pdf-study-page[hidden]{display:none}
+ @container material-pdf (max-width:313px){
+  #studentMaterialPreview .pdf-study-toolbar{justify-content:space-between;gap:4px}
+  #studentMaterialPreview .pdf-study-toolbar>.study-tool-group{gap:4px}
+  #studentMaterialPreview .pdf-study-toolbar>.study-tool-group:nth-child(2){order:1}
+  #studentMaterialPreview .pdf-study-toolbar>.study-pdf-edit-tools{order:2}
+ }
+ .pdf-study-scroll.pdf-study-continuous-scroll{max-height:70dvh;min-height:min(180px,45dvh);overflow:auto;overscroll-behavior-y:auto}
 .pdf-study-continuous:not([hidden]){display:grid;gap:8px;background:#eee;min-width:0}
 .pdf-study-continuous-page{margin:0;max-width:100%;width:100%;background:white}
 .pdf-study-page-pending{display:grid;place-items:center;min-height:100px;color:var(--studio-ui-muted)}
@@ -2325,7 +2352,6 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #notesPanel .notebook-navigation{display:flex;flex-wrap:nowrap;gap:6px;align-items:stretch;margin:0 0 8px}
  #notesPanel .notebook-navigation>button{flex:0 1 auto;min-width:0;white-space:nowrap;justify-content:center;min-height:44px}
  #notesPanel .notebook-navigation>button[aria-pressed=true]{background:var(--studio-lavender-surface,#eee8fa);color:var(--studio-lavender-ink,#463360);border-color:var(--studio-ui-accent,#9781c1)}
- #notesPanel .notebook-privacy{margin:0 0 10px}
  #notesPanel .notes-columns{display:grid;grid-template-columns:minmax(0,1fr)!important;gap:0}
  #notesPanel .notes-columns>.card[hidden]{display:none!important}
  #notesPanel .notes-columns>.card{min-width:0;max-width:100%;height:auto;max-height:none;overflow:visible}
@@ -2498,6 +2524,8 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #studentMaterialsList .teacher-list-row[aria-current=true]{border-color:var(--studio-ui-accent,#9781c1);background:var(--studio-lavender-surface,#eee8fa)}
  #studentMaterialPreview .material-top-heading{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
  #studentMaterialPreview .material-top-heading h3{flex:1 1 auto;min-width:0;margin:0}
+ .notebook-save-dialog .message:empty{display:none}
+ .notebook-save-dialog .message{margin:0;line-height:1.5}
  .notebook-save-dialog textarea{width:100%;max-width:100%;box-sizing:border-box}
  @media(max-width:600px){#studentJournalPage .diary-rich-editor:not(.diary-rich-tail){min-height:180px}#notesPanel .notebook-entry-actions{gap:4px}#notesPanel .notebook-entry-actions>button{min-height:44px}}
 </style>
@@ -2539,7 +2567,7 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #teacherMaterialLibraryDialog>.month>h2{flex:1 1 auto}
  #teacherMaterialLibraryDialog>.month>button{flex:0 0 auto;width:auto!important;min-height:44px;margin:0}
  #teacherMaterialLibraryDialogBody>.message:empty{display:none}
- #teacherMaterialLibraryDialogBody>.message[data-state=success]{color:var(--studio-ui-play,#365b40)}
+ #teacherMaterialLibraryDialogBody>.message[data-state=success]{color:var(--studio-ui-success)}
  #teacherMaterialLibraryDialog .teacher-library-actions{justify-content:flex-end}
  #teacherMaterialLibraryDialog .teacher-library-assignment :is(.teacher-library-assignment-head,.teacher-library-assignment-footer)>button{width:auto!important;flex:0 0 auto;min-height:44px;margin:0}
  .teacher-library-assignment-footer{display:flex;justify-content:flex-end;margin:10px 0 0;gap:8px;align-items:center}
@@ -3092,66 +3120,66 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
   display:flex;flex-wrap:wrap;min-width:0;max-width:100%;box-sizing:border-box
  }
  #studentJournalPage .journal-lesson .diary-playback-toolbar>.diary-seek{flex:1 1 190px;max-width:100%;min-width:0}
- #studentJournalPage .journal-lesson .journal-playback:not(.study-mini-dock){
+ :is(#studentJournalPage .journal-lesson,#studentMaterialPreview .pdf-study-reading) .journal-playback:not(.study-mini-dock){
   display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"actions seek menu";
   align-items:center;gap:6px 10px!important;padding:0;border:0;min-width:0;max-width:100%;box-sizing:border-box
  }
- #studentJournalPage .journal-lesson .journal-playback.shadow-control-dock{
+ :is(#studentJournalPage .journal-lesson,#studentMaterialPreview .pdf-study-reading) .journal-playback.shadow-control-dock{
   grid-template-columns:auto auto minmax(0,1fr) auto;grid-template-areas:"segment actions seek menu"
  }
- #studentJournalPage .journal-playback>.reader-dock-row{display:contents}
- #studentJournalPage .journal-playback .shadow-segment-navigation{grid-area:segment;gap:3px;flex-wrap:nowrap}
- #studentJournalPage .journal-playback .shadow-segment-navigation button{min-width:44px;min-height:44px;padding:4px;font-size:20px}
- #studentJournalPage .journal-playback .learning-actions{grid-area:actions;flex-wrap:wrap!important;gap:6px!important;max-width:100%}
- #studentJournalPage .journal-playback .learning-actions .speech-skip{flex:0 0 44px!important}
- #studentJournalPage .journal-playback>.diary-seek{grid-area:seek;gap:6px;flex-wrap:nowrap}
- #studentJournalPage .journal-lesson .reader-control-dock>.diary-seek input[type=range]{flex:1 1 0;min-width:24px;width:auto!important}
- #studentJournalPage .journal-playback>.message{grid-column:1/-1}
- #studentJournalPage .journal-playback .reader-dock-settings{
+ :is(#studentJournalPage,#studentMaterialPreview) .journal-playback>.reader-dock-row{display:contents}
+ :is(#studentJournalPage,#studentMaterialPreview) .journal-playback .shadow-segment-navigation{grid-area:segment;gap:3px;flex-wrap:nowrap}
+ :is(#studentJournalPage,#studentMaterialPreview) .journal-playback .shadow-segment-navigation button{min-width:44px;min-height:44px;padding:4px;font-size:20px}
+ :is(#studentJournalPage,#studentMaterialPreview) .journal-playback .learning-actions{grid-area:actions;flex-wrap:wrap!important;gap:6px!important;max-width:100%}
+ :is(#studentJournalPage,#studentMaterialPreview) .journal-playback .learning-actions .speech-skip{flex:0 0 44px!important}
+ :is(#studentJournalPage,#studentMaterialPreview) .journal-playback>.diary-seek{grid-area:seek;gap:6px;flex-wrap:nowrap}
+ :is(#studentJournalPage .journal-lesson,#studentMaterialPreview .pdf-study-reading) .reader-control-dock>.diary-seek input[type=range]{flex:1 1 0;min-width:24px;width:auto!important}
+ :is(#studentJournalPage,#studentMaterialPreview) .journal-playback>.message{grid-column:1/-1}
+ :is(#studentJournalPage,#studentMaterialPreview) .journal-playback .reader-dock-settings{
   grid-area:menu;justify-self:end;position:relative;order:0;padding:0;margin:0;border:0;background:transparent;
   max-height:none;overflow:visible;line-height:1.35
  }
- #studentJournalPage .journal-lesson .reader-dock-settings>summary[data-study-icon]{
+ :is(#studentJournalPage .journal-lesson,#studentMaterialPreview .pdf-study-reading) .reader-dock-settings>summary[data-study-icon]{
   min-inline-size:44px!important;min-block-size:44px!important;inline-size:auto!important;max-inline-size:none!important;
   padding:6px 9px!important;gap:5px;cursor:pointer
  }
- #studentJournalPage .journal-playback .reader-dock-settings>summary span{font-size:15px;line-height:1.4}
- #studentJournalPage .journal-playback .reader-dock-settings[open]>summary{background:var(--studio-surface-selected,#f3eef9);color:var(--studio-ui-accent)}
- #studentJournalPage .journal-playback .reader-dock-settings:not([open])>.reader-settings-panel{display:none}
- #studentJournalPage .journal-playback .reader-settings-panel{
+ :is(#studentJournalPage,#studentMaterialPreview) .journal-playback .reader-dock-settings>summary span{font-size:15px;line-height:1.4}
+ :is(#studentJournalPage,#studentMaterialPreview) .journal-playback .reader-dock-settings[open]>summary{background:var(--studio-surface-selected,#f3eef9);color:var(--studio-ui-accent)}
+ :is(#studentJournalPage,#studentMaterialPreview) .journal-playback .reader-dock-settings:not([open])>.reader-settings-panel{display:none}
+ :is(#studentJournalPage,#studentMaterialPreview) .journal-playback .reader-settings-panel{
   position:absolute;right:0;top:calc(100% + 5px);z-index:30;box-sizing:border-box;
   width:min(360px,100cqi - 12px);max-height:var(--available-height,calc(100dvh - 72px));overflow:auto;overscroll-behavior:contain;
   padding:12px;border:1px solid var(--studio-ui-control-border);border-radius:10px;
   background:#fff;box-shadow:0 6px 20px #282b3226
  }
- #studentJournalPage .journal-playback .reader-settings-panel.above{top:auto;bottom:calc(100% + 5px)}
- #studentJournalPage .journal-playback .reader-dock-settings[open]>.reader-settings-panel{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
- #studentJournalPage .journal-playback .reader-settings-panel label:not(.check,.speech-word-mode){
+ :is(#studentJournalPage,#studentMaterialPreview) .journal-playback .reader-settings-panel.above{top:auto;bottom:calc(100% + 5px)}
+ :is(#studentJournalPage,#studentMaterialPreview) .journal-playback .reader-dock-settings[open]>.reader-settings-panel{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+ :is(#studentJournalPage,#studentMaterialPreview) .journal-playback .reader-settings-panel label:not(.check,.speech-word-mode){
   display:flex;gap:8px;align-items:center;min-width:0;margin:0;font-size:16px!important;white-space:nowrap
  }
- #studentJournalPage .journal-playback .reader-settings-panel :is(select,input[type=range]){flex:1 1 0;width:0;min-width:0;min-height:44px;margin:0;font-size:16px;text-overflow:ellipsis}
- #studentJournalPage .journal-playback .reader-settings-panel label.check{display:flex;white-space:normal;align-items:center;min-height:44px;font-size:15px!important}
- #studentJournalPage .journal-playback .reader-settings-panel .study-dock-toggle[data-study-icon]{
+ :is(#studentJournalPage,#studentMaterialPreview) .journal-playback .reader-settings-panel :is(select,input[type=range]){flex:1 1 0;width:0;min-width:0;min-height:44px;margin:0;font-size:16px;text-overflow:ellipsis}
+ :is(#studentJournalPage,#studentMaterialPreview) .journal-playback .reader-settings-panel label.check{display:flex;white-space:normal;align-items:center;min-height:44px;font-size:15px!important}
+ :is(#studentJournalPage,#studentMaterialPreview) .journal-playback .reader-settings-panel .study-dock-toggle[data-study-icon]{
   inline-size:auto!important;max-inline-size:100%!important;gap:6px;font-size:15px!important;min-height:44px!important
  }
  @container journal-player (max-width:570px){
-  #studentJournalPage .journal-lesson .journal-playback.shadow-control-dock{
+  :is(#studentJournalPage .journal-lesson,#studentMaterialPreview .pdf-study-reading) .journal-playback.shadow-control-dock{
    grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"segment actions menu" "seek seek seek"
   }
  }
  @container journal-player (max-width:440px){
-  #studentJournalPage .journal-lesson .journal-playback:not(.study-mini-dock){
+  :is(#studentJournalPage .journal-lesson,#studentMaterialPreview .pdf-study-reading) .journal-playback:not(.study-mini-dock){
    grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"actions menu" "seek seek";gap:4px 6px!important
   }
-  #studentJournalPage .journal-lesson .journal-playback.shadow-control-dock{grid-template-areas:"actions menu" "segment seek";grid-template-columns:auto minmax(0,1fr)}
-  #studentJournalPage .journal-playback .reader-dock-settings>summary[data-study-icon]{padding:5px!important;gap:3px}
-  #studentJournalPage .journal-playback .reader-dock-settings>summary .journal-playback-prefix{display:none}
-  #studentJournalPage .journal-playback .reader-dock-settings>summary::before{width:22px;height:22px}
-  #studentJournalPage .journal-playback .shadow-segment-navigation .tiny{white-space:nowrap}
+  :is(#studentJournalPage .journal-lesson,#studentMaterialPreview .pdf-study-reading) .journal-playback.shadow-control-dock{grid-template-areas:"actions menu" "segment seek";grid-template-columns:auto minmax(0,1fr)}
+  :is(#studentJournalPage,#studentMaterialPreview) .journal-playback .reader-dock-settings>summary[data-study-icon]{padding:5px!important;gap:3px}
+  :is(#studentJournalPage,#studentMaterialPreview) .journal-playback .reader-dock-settings>summary .journal-playback-prefix{display:none}
+  :is(#studentJournalPage,#studentMaterialPreview) .journal-playback .reader-dock-settings>summary::before{width:22px;height:22px}
+  :is(#studentJournalPage,#studentMaterialPreview) .journal-playback .shadow-segment-navigation .tiny{white-space:nowrap}
  }
  @container journal-player (max-width:280px){
-  #studentJournalPage .journal-playback .reader-dock-settings>summary span{display:none}
-  #studentJournalPage .journal-lesson .journal-playback.shadow-control-dock{grid-template-areas:"actions menu" "segment segment" "seek seek";grid-template-columns:minmax(0,1fr) auto}
+  :is(#studentJournalPage,#studentMaterialPreview) .journal-playback .reader-dock-settings>summary span{display:none}
+  :is(#studentJournalPage .journal-lesson,#studentMaterialPreview .pdf-study-reading) .journal-playback.shadow-control-dock{grid-template-areas:"actions menu" "segment segment" "seek seek";grid-template-columns:minmax(0,1fr) auto}
  }
  main.wrap #studentJournalPage .journal-lesson>.journal-switch>button.journal-practice-focus[data-study-icon]{
   flex:0 0 auto!important;inline-size:auto!important;min-inline-size:44px!important;max-inline-size:100%!important;

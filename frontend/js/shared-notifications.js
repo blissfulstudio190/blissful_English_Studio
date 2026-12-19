@@ -1,3 +1,10 @@
+// Set severity and copy together, including on retry and reset. The same state
+// drives inline color and the accessible error summary below.
+function setStudioNotice(el,text='',state='info'){
+ el.dataset.noticeState=state;
+ el.textContent=text;
+}
+
 // Shared error presentation; existing inline messages and request handling remain authoritative.
 (function(){
  const selector='[role="alert"],[aria-invalid="true"][data-error],.message,.comment-error,[role="status"],#error,#readerStatus';
