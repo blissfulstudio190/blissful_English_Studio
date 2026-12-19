@@ -17,7 +17,6 @@ function syncCertificateKind(){
  $('#certificateSubjectDetailLabel').classList.toggle('hidden',!custom);
  $('#certificateSubjectDetail').disabled=!custom||!certificateEligible;
  $('#certificatePreview').disabled=!certificateEligible||local||!!config.review||!student||admin||!$('#certificateStart').value||!$('#certificateEnd').value||$('#certificateStart').value>$('#certificateEnd').value||(custom&&!$('#certificateSubjectDetail').value.trim());
- $('#certificateHint').textContent=$('#certificateAttendance').checked?'출석·결석 횟수, 총 수강시간 및 출석률을 포함합니다.':'수강 등록 사실만 확인하며 출석 여부는 증명하지 않습니다.';
 }
 async function loadCertificates(){
  const generation=++certificateGeneration,owner=student?.id;certificateEligible=false;
