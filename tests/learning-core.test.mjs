@@ -424,7 +424,7 @@ test('teacher material assignment has its own screen, preserves failed selection
   await vm.runInNewContext(script+';openTeacherMaterialLibrary()',context);
   await new Promise(resolve=>setImmediate(resolve));
   const [toolbar,grid,actions,assignment,status]=dialog.children[1].children;
-  const row=grid.children[0].children[0].children[0],check=row.children[0];check.checked=true;check.onchange();
+  const row=grid.children[0].children[0].children[0],check=row.querySelector('input');check.checked=true;check.onchange();
   assert.equal(actions.hidden,false);await actions.children[0].onclick();
   assert.equal(dialog.children[0].children[0].textContent,'Assign materials');
   assert.equal(grid.hidden,true);assert.equal(toolbar.hidden,true);assert.equal(assignment.hidden,false);

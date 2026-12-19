@@ -3127,11 +3127,14 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
 
 <style id="reader-expanded-mobile-width">
 @media screen and (max-width:760px) {
- /* Expanded controls wrap instead of making the whole Reader wider than the screen. */
+ /* Two compact rows: keep transport together while allowing the progress slider to shrink. */
  #teacherReaderPage:not(.reader-focus-mode) :is(.reader-hero,.reader-grouped-dock,.reader-workspace,.reader-body,.reader-main,.reader-shadow-panel){box-sizing:border-box;min-width:0;max-width:100%}
- #teacherReaderPage:not(.reader-mobile-collapsed,.reader-focus-mode) .reader-hero>.reader-grouped-dock.study-single-row>.reader-toolbar{flex:1 1 100%;flex-wrap:wrap;min-width:0;width:100%;max-width:100%}
- #teacherReaderPage:not(.reader-mobile-collapsed,.reader-focus-mode) .reader-toolbar>#readerTransport{min-width:0;max-width:100%;flex-wrap:wrap}
- #teacherReaderPage:not(.reader-mobile-collapsed,.reader-focus-mode) .reader-body:not(.reader-pages-hidden){grid-template-columns:minmax(0,1fr) 44px}
+ #teacherReaderPage:not(.reader-mobile-collapsed,.reader-focus-mode) .reader-hero>.reader-grouped-dock.study-single-row>.reader-toolbar{flex:1 1 100%;flex-wrap:nowrap;min-width:0;width:100%;max-width:100%}
+ #teacherReaderPage:not(.reader-mobile-collapsed,.reader-focus-mode) .reader-toolbar>#readerTransport{flex:1 1 0;min-width:0;max-width:100%;flex-wrap:nowrap}
+ #teacherReaderPage:not(.reader-mobile-collapsed,.reader-focus-mode) .reader-hero>.reader-grouped-dock.study-single-row{column-gap:4px}
+ #teacherReaderPage:not(.reader-mobile-collapsed,.reader-focus-mode) .reader-hero>.reader-grouped-dock.study-single-row>.reader-progress{flex:1 1 28px;min-width:28px}
+ #teacherReaderPage:not(.reader-mobile-collapsed,.reader-focus-mode) .reader-grouped-dock>.reader-document-actions{flex-wrap:nowrap}
+ #teacherReaderPage:not(.reader-mobile-collapsed,.reader-focus-mode,.reader-empty) .reader-body:not(.reader-pages-hidden){grid-template-columns:minmax(0,1fr) 44px}
 }
 @media screen{
  #teacherReaderPage .reader-shadow-dock .reader-dock-settings:not([open])>.reader-shadow-settings-panel{display:none}
