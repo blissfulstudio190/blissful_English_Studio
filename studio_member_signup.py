@@ -79,7 +79,6 @@ def register_routes(app):
                     c.execute("INSERT OR IGNORE INTO teacher_notice_events VALUES(?,?,?,?,?)",('signup:'+ident,'signup',ident,'',time.time()))
                 else:
                     c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version,consented_at,english_last_name,english_first_name,english_middle_initial,birth_date) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',(ident,name,email,phone,hashed,context.now().timestamp(),1,settings.POLICY_VERSION,time.time(),english_last,english_first,middle,birthday))
-                c.execute("UPDATE students SET speech_voice='device:google' WHERE id=?",(ident,))
                 # Transactional payment/issuance and upcoming lesson reminders are on by default for new members.
                 # Do not overwrite existing members' saved notification choices.
                 c.execute("UPDATE students SET booking_reminder_email=1,payment_notice_email=1,email_notifications=1 WHERE id=?",(ident,))

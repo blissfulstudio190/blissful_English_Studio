@@ -1,6 +1,7 @@
 """Operations, community, booking audit and notification tables."""
 from studio_native_push import native_push_init
 from studio_notification_state import TEACHER_NOTICE_LABELS, init_dismissals
+from studio_speech_config import DEFAULT_READING_VOICE
 
 
 def operations_and_trial(c):
@@ -51,9 +52,15 @@ def teacher_notifications(c):
     c.execute("CREATE TABLE IF NOT EXISTS teacher_identity(id INTEGER PRIMARY KEY CHECK(id=1),username TEXT NOT NULL DEFAULT 'Blissful',avatar TEXT)")
     if 'note_template' not in {r['name'] for r in c.execute('PRAGMA table_info(teacher_identity)')}:
         c.execute("ALTER TABLE teacher_identity ADD COLUMN note_template TEXT NOT NULL DEFAULT ''")
-    if 'speech_voice' not in {r['name'] for r in c.execute('PRAGMA table_info(teacher_identity)')}:
-        c.execute("ALTER TABLE teacher_identity ADD COLUMN speech_voice TEXT NOT NULL DEFAULT 'device:google'")
-    c.execute("INSERT OR IGNORE INTO teacher_identity(id,username) VALUES(1,'Blissful')")
+    cols={r['name'] for r in c.execute('PRAGMA table_info(teacher_identity)')}
+    if 'speech_voice' not in cols:
+        c.execute(f"ALTER TABLE teacher_identity ADD COLUMN speech_voice TEXT NOT NULL DEFAULT '{DEFAULT_READING_VOICE}'")
+    c.execute("INSERT OR IGNORE INTO teacher_identity(id,username,speech_voice) VALUES(1,'Blissful',?)",(DEFAULT_READING_VOICE,))
+    # The studio owner requested Emma in place of the previous Google default.
+    # Apply once; any later Google or other voice selection persists.
+    if 'speech_voice_default_v3' not in cols:
+        c.execute("ALTER TABLE teacher_identity ADD COLUMN speech_voice_default_v3 INTEGER NOT NULL DEFAULT 1")
+        c.execute("UPDATE teacher_identity SET speech_voice=? WHERE id=1 AND speech_voice='device:google'",(DEFAULT_READING_VOICE,))
     # Migrate the legacy default without overwriting a subsequently customized username.
     c.execute("UPDATE teacher_identity SET username='Blissful' WHERE id=1 AND username='teacher' AND NOT EXISTS (SELECT 1 FROM students WHERE username='Blissful' COLLATE NOCASE)")
     c.execute('CREATE INDEX IF NOT EXISTS push_owner ON push_subscriptions(student_id)')

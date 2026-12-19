@@ -7,6 +7,7 @@ import wave
 
 # Standard and multilingual voices (no premium HD). Age labels are approximate prosody presets.
 TTS_VOICES={'female': 'en-US-AvaMultilingualNeural', 'female2': 'en-US-EmmaMultilingualNeural', 'aria': 'en-US-AriaNeural', 'jenny': 'en-US-JennyNeural', 'sara': 'en-US-SaraNeural', 'ana': 'en-US-AnaNeural', 'male': 'en-US-AndrewMultilingualNeural', 'male2': 'en-US-BrianMultilingualNeural', 'guy': 'en-US-GuyNeural', 'davis': 'en-US-DavisNeural', 'tony': 'en-US-TonyNeural', 'sonia': 'en-GB-SoniaNeural', 'ryan': 'en-GB-RyanNeural', 'clara': 'en-CA-ClaraNeural', 'liam': 'en-CA-LiamNeural'}
+DEFAULT_READING_VOICE = 'female2'
 TTS_MALE=('male', 'male2', 'guy', 'davis', 'tony', 'ryan', 'liam')
 TTS_AGES={'young':(8,4),'adult':(0,0),'mature':(-8,-5)}
 TTS_TONES={'natural':(0,0),'warm':(-3,-6),'bright':(5,8),'calm':(-4,-12),'professional':(-2,-3),'storytelling':(3,-8)}
@@ -14,7 +15,7 @@ TTS_TONES={'natural':(0,0),'warm':(-3,-6),'bright':(5,8),'calm':(-4,-12),'profes
 # and every other tone unchanged. Only the supported adult voice may use each.
 EXAM_TONES = {'opic-interview': 'jenny', 'toss-instructions': 'male'}
 def tts_options(x):
-    voice=x.get('voice','female2'); age=x.get('age','adult'); tone=x.get('tone','natural')
+    voice=x.get('voice',DEFAULT_READING_VOICE); age=x.get('age','adult'); tone=x.get('tone','natural')
     if voice not in TTS_VOICES or age not in TTS_AGES or tone not in TTS_TONES and tone not in EXAM_TONES:
         raise ValueError('Invalid voice settings.')
     if tone in EXAM_TONES and (voice != EXAM_TONES[tone] or age != 'adult'):

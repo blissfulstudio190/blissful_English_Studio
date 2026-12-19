@@ -105,6 +105,10 @@ class BrowserDiary(unittest.TestCase):
                 page.evaluate("document.querySelector('#quick').style.width='40px'")
                 page.wait_for_function("document.querySelector('#menu').children.length===3")
                 self.assertEqual(page.locator('#menu button').evaluate_all('els=>els.map(e=>e.id)'),['a','b','c'])
+                page.evaluate("""()=>{document.body.insertAdjacentHTML('beforeend','<div id="quick2" style="width:150px;display:flex"></div><div id="menu2"><button id="wide">Wide</button><button id="small">Small</button></div>'); const nodes=[...document.querySelectorAll('#menu2 button')];window.secondOverflow=createStudyToolOverflow({host:document.querySelector('#quick2'),items:nodes.map((node,i)=>({node,width:i?44:198})),enabled:()=>true});window.secondOverflow.refresh();}""")
+                page.evaluate("()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))")
+                self.assertEqual(page.locator('#quick2 > button').count(),0)
+                self.assertEqual(page.locator('#menu2 button').evaluate_all('els=>els.map(e=>e.id)'),['wide','small'])
             finally:
                 browser.close()
 
@@ -803,6 +807,17 @@ class BrowserDiary(unittest.TestCase):
                     expect(page.locator('#readerTitle')).to_have_text('Dropped.pdf')
                     expect(page.locator('#teacherReaderPage')).not_to_have_class(re.compile('reader-file-drop-active'))
                     expect(upload_button).to_be_enabled()
+                    if width<=760:
+                        expand=page.locator('#readerMobileExpand')
+                        expect(expand).to_be_visible()
+                        expect(expand).to_have_attribute('aria-expanded','false')
+                        expect(page.locator('.reader-paper-tools')).to_be_hidden()
+                        expect(page.locator('#readerProgress')).to_be_visible()
+                        expect(page.locator('#readerLibraryOpen')).to_be_visible()
+                        expect(page.locator('#readerTransport > button:visible')).to_have_count(2)
+                        self.assertTrue(page.locator('.document-reader-dock').evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
+                        expand.click()
+                        expect(expand).to_have_attribute('aria-expanded','true')
                     # A saved PDF exposes its actual outline above personal bookmarks;
                     # the bookmark is a direct, location-specific toggle.
                     outline=page.locator('#readerOutline')
@@ -814,7 +829,7 @@ class BrowserDiary(unittest.TestCase):
                     expect(bookmarks).not_to_have_attribute('open','')
                     self.assertTrue(outline.evaluate("el=>el.nextElementSibling.id==='readerBookmarks'&&el.nextElementSibling.nextElementSibling.id==='readerPageNavigation'"))
                     expect(bookmark).to_be_visible()
-                    self.assertTrue(bookmark.evaluate("e=>decodeURIComponent(getComputedStyle(e,'::before').backgroundImage).includes('#ffe43b')"))
+                    self.assertTrue(bookmark.evaluate("e=>decodeURIComponent(getComputedStyle(e,'::before').backgroundImage).includes('#f3df91')"))
                     self.assertTrue(bookmark.evaluate("el=>el.nextElementSibling.matches('.reader-mobile-tools')"))
                     expect(bookmark).to_have_attribute('aria-pressed','false')
                     bookmark.click()
@@ -826,7 +841,7 @@ class BrowserDiary(unittest.TestCase):
                     expect(bookmark).to_have_attribute('title','책갈피 추가')
                     expect(bookmarks).to_contain_text('저장된 책갈피가 없습니다.')
                     self.assertEqual(page.evaluate('outlineCalls.length'),1)
-                    page.locator('#readerClear').click()
+                    page.locator('#readerLibraryOpen').click()
                     page.evaluate('outlineFixture=[]')
                     expect(page.locator('#teacherReaderPage')).to_have_class(re.compile('reader-empty'))
                     expect(page.locator('#readerLibrary')).to_be_visible()
@@ -838,8 +853,8 @@ class BrowserDiary(unittest.TestCase):
                     expect(toggle).to_be_enabled()
                     expect(page.locator('#readerLibrary')).to_be_hidden()
                     transport=page.locator('#readerTransport')
-                    # The very same dock becomes part of the wide header, then
-                    # returns to the workspace in narrow and focus layouts.
+                    # The loaded dock retains its order in the header at every normal width;
+                    # only explicit focus moves it into the workspace.
                     page.evaluate("window.originalReaderDock=document.querySelector('.document-reader-dock')")
                     page.set_viewport_size({'width':1440,'height':900})
                     expect(page.locator('.reader-hero > .document-reader-dock')).to_have_count(1)
@@ -848,9 +863,43 @@ class BrowserDiary(unittest.TestCase):
                     self.assertLessEqual(max(b['y']+b['height']/2 for b in boxes)-min(b['y']+b['height']/2 for b in boxes),5)
                     self.assertGreaterEqual(page.locator('#readerProgress').bounding_box()['width'],100)
                     # Sentence navigation is never hidden in playback settings.
-                    sentence_nav=page.locator('.document-reader-dock .reader-sentence-navigation')
+                    sentence_nav=transport
+                    expected_icons=['play','stop','10초 뒤로','10초 앞으로','skip-back','skip-forward']
+                    for layout_width in (1440,1024,760,390,320):
+                        page.set_viewport_size({'width':layout_width,'height':900})
+                        if layout_width<=760:
+                            expand=page.locator('#readerMobileExpand')
+                            expect(expand).to_be_visible()
+                            if expand.get_attribute('aria-expanded')=='false':
+                                expect(transport.locator(':scope > button:visible')).to_have_count(2)
+                                expect(page.locator('.reader-paper-tools')).to_be_hidden()
+                                expand.click()
+                        self.assertEqual(transport.locator(':scope > button:visible').evaluate_all("els=>els.map(e=>e.dataset.speechAction||e.dataset.studyIcon||e.getAttribute('aria-label'))"),expected_icons)
+                        self.assertEqual(transport.locator('.reader-transport-group-start').evaluate_all("els=>els.map(e=>e.dataset.studyIcon||e.getAttribute('aria-label'))"),['10초 뒤로','skip-back'])
+                        controls=transport.locator(':scope > button:visible').evaluate_all("els=>els.map(e=>e.getBoundingClientRect().toJSON())")
+                        self.assertGreater(controls[2]['x']-controls[1]['right'],controls[3]['x']-controls[2]['right'])
+                        self.assertGreater(controls[4]['x']-controls[3]['right'],controls[5]['x']-controls[4]['right'])
+                        settings_button=page.locator('.document-reader-dock .reader-dock-settings>summary')
+                        self.assertGreaterEqual(settings_button.bounding_box()['x'],controls[5]['right']-1)
+                        self.assertTrue(page.locator('.document-reader-dock').evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
+                    page.set_viewport_size({'width':1440,'height':900})
                     expect(sentence_nav.get_by_role('button',name='이전 문장',exact=True)).to_be_visible()
                     expect(sentence_nav.get_by_role('button',name='다음 문장',exact=True)).to_be_visible()
+                    page.set_viewport_size({'width':320,'height':900})
+                    expand=page.locator('#readerMobileExpand')
+                    expand.click()
+                    expect(expand).to_have_attribute('aria-expanded','false')
+                    expect(page.locator('.reader-paper-tools')).to_be_hidden()
+                    expect(transport.locator(':scope > button:visible')).to_have_count(2)
+                    self.assertTrue(page.locator('.document-reader-dock').evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
+                    expand.click()
+                    page.set_viewport_size({'width':1440,'height':900})
+                    # Header/sidebar placement is synchronized by media listeners and
+                    # ResizeObserver. Sample the settled desktop geometry, not a
+                    # transient frame from the preceding 320px viewport.
+                    expect(page.locator('#teacherReaderPage')).to_have_class(re.compile('reader-wide-header'))
+                    expect(page.locator('#readerMobileExpand')).to_be_hidden()
+                    page.evaluate("()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))")
                     settings=page.locator('.document-reader-dock .reader-dock-settings')
                     trigger=settings.locator(':scope > summary')
                     panel=settings.locator('.reader-settings-panel')
@@ -860,13 +909,17 @@ class BrowserDiary(unittest.TestCase):
                     paper_before=paper.bounding_box()
                     trigger_before=trigger.bounding_box()
                     dock_before=page.locator('.document-reader-dock').bounding_box()
+                    reader_geometry="""()=>({scrollY,viewport:innerWidth,root:document.querySelector('#teacherReaderPage').className,rects:Object.fromEntries(['.reader-hero','.document-reader-dock','.reader-toolbar','.reader-dock-settings','.reader-dock-settings>summary','.reader-settings-panel','.reader-workspace','.reader-paper-tools','#readerPaper'].map(selector=>{const el=document.querySelector(selector),r=el.getBoundingClientRect(),s=getComputedStyle(el);return [selector,{x:r.x,y:r.y,w:r.width,h:r.height,display:s.display,position:s.position}]}))})"""
+                    geometry_before=page.evaluate(reader_geometry)
                     trigger.click()
                     expect(panel).to_be_visible()
                     page.wait_for_function("""()=>{const p=document.querySelector('.reader-settings-panel').getBoundingClientRect(),t=document.querySelector('.reader-dock-settings>summary').getBoundingClientRect();return Math.abs(p.left-t.left)<=2&&Math.abs(p.top-t.bottom-3)<=2}""")
                     self.assertLessEqual(panel.bounding_box()['width'],500)
-                    self.assertAlmostEqual(paper.bounding_box()['y'],paper_before['y'],delta=2)
-                    self.assertAlmostEqual(trigger.bounding_box()['x'],trigger_before['x'],delta=2)
-                    self.assertAlmostEqual(page.locator('.document-reader-dock').bounding_box()['height'],dock_before['height'],delta=2)
+                    geometry_after=page.evaluate(reader_geometry)
+                    diagnostic=f"Reader settings geometry: before={geometry_before}, after={geometry_after}"
+                    self.assertAlmostEqual(paper.bounding_box()['y'],paper_before['y'],delta=2,msg=diagnostic)
+                    self.assertAlmostEqual(trigger.bounding_box()['x'],trigger_before['x'],delta=2,msg=diagnostic)
+                    self.assertAlmostEqual(page.locator('.document-reader-dock').bounding_box()['height'],dock_before['height'],delta=2,msg=diagnostic)
                     a=panel.get_by_role('button',name='반복 시작점 지정',exact=True)
                     b=panel.get_by_role('button',name='반복 종료점 지정',exact=True)
                     expect(a).to_have_attribute('title','A · 구간 반복 시작점 지정')
@@ -883,7 +936,10 @@ class BrowserDiary(unittest.TestCase):
                     sleep.locator(':scope > summary').click()
                     trigger.click()
                     page.set_viewport_size({'width':320,'height':820})
-                    expect(page.locator('.reader-workspace > .document-reader-dock')).to_have_count(1)
+                    expect(page.locator('.reader-hero > .document-reader-dock')).to_have_count(1)
+                    expect(page.locator('#readerMobileExpand')).to_be_visible()
+                    expect(page.locator('#teacherReaderPage')).not_to_have_class(re.compile('reader-wide-header'))
+                    page.evaluate("()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))")
                     paper_before=paper.bounding_box()
                     trigger_before=trigger.bounding_box()
                     trigger.click()
@@ -900,14 +956,17 @@ class BrowserDiary(unittest.TestCase):
                     page.get_by_role('button',name='집중 모드 종료',exact=True).click()
                     expect(page.locator('.reader-hero > .document-reader-dock')).to_have_count(1)
                     page.set_viewport_size({'width':width,'height':820})
-                    expect(page.locator('.reader-workspace > .document-reader-dock')).to_have_count(1)
+                    expect(page.locator('.reader-hero > .document-reader-dock')).to_have_count(1)
                     self.assertTrue(page.evaluate("originalReaderDock===document.querySelector('.document-reader-dock')"))
                     for action in ('play','stop'):
                         control=transport.locator(f'[data-speech-action="{action}"]')
                         self.assertTrue(control.evaluate("""button=>{const b=button.getBoundingClientRect(),s=button.querySelector('svg').getBoundingClientRect();return Math.abs((b.left+b.right)-(s.left+s.right))<=2&&Math.abs((b.top+b.bottom)-(s.top+s.bottom))<=2}"""))
                     page.mouse.move(0,0)
                     expect(transport.locator('.reader-play')).to_have_css('background-color','rgb(255, 255, 255)')
-                    expect(transport.locator('.reader-play')).to_have_css('color','rgb(38, 60, 96)')
+                    for label in ('재생','10초 뒤로','10초 앞으로','이전 문장','다음 문장'):
+                        expect(transport.get_by_role('button',name=label,exact=True)).to_have_css('color','rgb(36, 59, 83)')
+                    expect(page.locator('.document-reader-dock .reader-dock-settings>summary')).to_have_css('color','rgb(36, 59, 83)')
+                    expect(page.locator('#readerProgress')).to_have_css('accent-color','rgb(36, 59, 83)')
                     expect(page.locator('#readerProgress')).to_be_visible()
                     expect(page.locator('#readerLibraryOpen')).to_have_css('color','rgb(20, 101, 208)')
                     # Stopped transport navigates without triggering speech.
@@ -1138,7 +1197,7 @@ class BrowserDiary(unittest.TestCase):
                     # The floating player is off until explicitly enabled; compact mode keeps its toggle in settings.
                     page.locator('#readerTransport [data-speech-action=play]').click()
                     page.mouse.move(0,0)
-                    expect(page.locator('#readerTransport .reader-play')).to_have_css('background-color','rgb(38, 60, 96)')
+                    expect(page.locator('#readerTransport .reader-play')).to_have_css('background-color','rgb(36, 59, 83)')
                     expect(page.locator('.study-mini-dock')).to_have_count(0)
                     settings=page.locator('.document-reader-dock .reader-dock-settings')
                     expect(settings.locator('#readerVolume')).to_be_hidden()
@@ -1683,7 +1742,7 @@ class BrowserDiary(unittest.TestCase):
                     # floating player suppression does not affect it.
                     page.evaluate("""()=>{const extra=document.createElement('div');extra.style.height='700px';document.body.append(extra);const el=document.querySelector('.reader-inline-controls');window.scrollTo(0,el.getBoundingClientRect().top+scrollY+90)}""")
                     page.wait_for_function("document.querySelector('#readerTransport').getBoundingClientRect().top>=-1&&document.querySelector('#readerTransport').getBoundingClientRect().bottom<=innerHeight")
-                    self.assertEqual(page.locator('.reader-inline-controls').evaluate('el=>getComputedStyle(el).position'),'sticky')
+                    self.assertEqual(page.locator('.reader-hero').evaluate('el=>getComputedStyle(el).position'),'sticky')
                     page.evaluate("window.scrollTo(0,0);window.teacherReader.stop();window.teacherReader.clear();local=false;positionCalls.length=0")
                     page.locator('#readerLibraryOpen').click()
                     expect(page.locator('.reader-library-row')).to_have_count(2)
@@ -2627,6 +2686,9 @@ class BrowserDiary(unittest.TestCase):
                 self.assertIn('device:microsoft',result['values'])
                 self.assertEqual(page.evaluate("()=>{testVoices.pop();return preferredDeviceVoice('device:google').voiceURI}"),'google-uk')
                 self.assertEqual(page.evaluate("()=>{admin=true;student=null;teacherSpeechVoice='device:microsoft';return defaultReadingVoice()}"),'device:microsoft')
+                self.assertEqual(page.evaluate("()=>{teacherSpeechVoice='';return defaultReadingVoice()}"),'azure:female2')
+                self.assertEqual(page.evaluate("()=>{admin=false;student={};return defaultReadingVoice()}"),'azure:female2')
+                self.assertEqual(page.evaluate("()=>{student.speech_voice='device:google';return defaultReadingVoice()}"),'device:google')
                 self.assertEqual(result['microsoft'],'jenny')
                 self.assertIn('jenny',result['values'])
                 self.assertNotIn('david',result['values'])
