@@ -2521,6 +2521,20 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  .today-learning-row>.homework-accept-control{flex-basis:100%}
  .note-library-picker{gap:6px}
  #teacherStudentPicker{max-width:min(560px,calc(100vw - 24px))}
+ #teacherStudentPickerBody:has(.teacher-note-picker-tabs){display:grid;gap:12px;min-width:0}
+ #teacherStudentPicker :is(.teacher-note-picker-tabs,.teacher-note-picker-date){display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0}
+ #teacherStudentPicker :is(.teacher-note-picker-tabs,.teacher-note-picker-date,.teacher-note-picker-lesson)>button{width:auto!important;min-width:0;max-width:100%;min-height:44px;margin:0;padding:6px 10px;white-space:nowrap;font-weight:500}
+ #teacherStudentPicker .teacher-note-picker-tabs>button[aria-pressed=true]{color:var(--studio-lavender-ink);background:var(--studio-lavender-surface);border-color:var(--studio-ui-accent)}
+ #teacherStudentPicker .teacher-note-picker-date>input{flex:1 1 132px;width:auto;min-width:0;max-width:100%;min-height:44px;margin:0}
+ #teacherStudentPickerBody>input[type=search]{min-width:0;margin:0}
+ #teacherStudentPicker .teacher-note-picker-lessons{display:grid;gap:0;min-width:0;max-height:48dvh;overflow:auto}
+ #teacherStudentPicker :is(.teacher-note-picker-date,.teacher-note-picker-lessons,.teacher-picker-students)[hidden]{display:none!important}
+ #teacherStudentPicker .teacher-note-picker-lesson{display:grid;grid-template-columns:minmax(68px,94px) minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 0;min-width:0;border-bottom:1px solid var(--studio-surface-border)}
+ #teacherStudentPicker .teacher-note-picker-lesson:last-child{border-bottom:0}
+ #teacherStudentPicker .teacher-note-picker-time{font-size:13px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+ #teacherStudentPicker .teacher-note-picker-person{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}
+ #teacherStudentPicker .teacher-note-picker-person>strong{font-weight:600}
+ #teacherStudentPicker .teacher-note-written{font-size:12px;color:#43634a}
 }
 @media screen and (min-width:1350px){
  body.teacher-compact-workspace #teacherWorkspaceSideNav{position:fixed;left:16px;top:var(--teacher-nav-top,140px);width:190px;max-height:calc(100dvh - var(--teacher-nav-top,140px) - 16px);overflow:auto;z-index:5;padding:0}

@@ -235,15 +235,84 @@ function setNoteLibrarySelection(form,r){
 }
 $('#adminMaterialsHeading').closest('.teacher-page-heading').append(button('Material Library','secondary',()=>openTeacherMaterialLibrary({owner:materialPageOwner})));
 
+// Build a single date index from booked lessons and previously saved notes.
+// Use the existing note editor/preview instead of duplicating its persistence.
+function teacherLessonPickerRows(data,bookings){
+ const roster=new Map(data.students.filter(s=>!String(s.id).startsWith('trialguest_')).map(s=>[s.id,s]));
+ const key=(owner,booking)=>JSON.stringify([owner,booking]);
+ const notes=new Map(data.items.filter(n=>n.kind==='note'&&roster.has(n.owner)&&n.booking).map(n=>[key(n.owner,n.booking),n]));
+ const rows=[];
+ for(const booking of bookings){
+  const student=roster.get(booking.student_id);
+  if(!student||!booking.date)continue;
+  const noteKey=key(student.id,booking.id),note=notes.get(noteKey);
+  if(!note&&!['paid','demo'].includes(booking.status))continue;
+  rows.push({student,booking,note,date:booking.date,start:booking.start||'',end:booking.end||''});
+  notes.delete(noteKey);
+ }
+ for(const note of notes.values()){
+  if(!note.lesson_date)continue;
+  rows.push({student:roster.get(note.owner),booking:null,note,date:note.lesson_date,start:note.lesson_start||'',end:''});
+ }
+ return rows.sort((a,b)=>a.date.localeCompare(b.date)||a.start.localeCompare(b.start)||a.student.name.localeCompare(b.student.name));
+}
+async function openTeacherPickedLesson(row){
+ if(qaIdentity()!=='teacher')return;
+ if(!row.note){await openCalendarNote(row.booking);return}
+ await openAllStudentNotes(row.student.id);
+ if(qaIdentity()!=='teacher'||allNotesOwner!==row.student.id||currentStudioView!=='adminAllNotesPage')return;
+ if(allNoteRows.some(n=>n.booking===row.note.booking)){
+  selectedNoteKey=row.note.booking;paintAllStudentNotes();collapseLearningListOnMobile('adminAllNotesPage');
+ }
+}
+function mountTeacherLessonPicker(d,host,data,bookings){
+ const lessons=teacherLessonPickerRows(data,bookings),tabs=make('div','teacher-note-picker-tabs'),byDate=button('날짜별','secondary',()=>changeView('date')),byStudent=button('학생별','secondary',()=>changeView('student'));
+ const datebar=make('div','teacher-note-picker-date'),date=make('input'),q=make('input'),list=make('div','teacher-note-picker-lessons'),students=make('div','teacher-picker-students');
+ date.type='date';date.value=today();date.setAttribute('aria-label','수업 날짜');
+ q.type='search';q.placeholder='학생 이름 검색';q.setAttribute('aria-label','Search students');
+ function moveDate(direction){
+  const current=new Date((date.value||today())+'T12:00:00Z');current.setUTCDate(current.getUTCDate()+direction);date.value=current.toISOString().slice(0,10);paintLessons();
+ }
+ const prev=button('‹','secondary',()=>moveDate(-1)),next=button('›','secondary',()=>moveDate(1)),todayButton=button('오늘','secondary',()=>{date.value=today();paintLessons()});
+ prev.setAttribute('aria-label','이전 날짜');next.setAttribute('aria-label','다음 날짜');
+ datebar.append(prev,date,next,todayButton);tabs.append(byDate,byStudent);host.replaceChildren(tabs,datebar,q,list,students);
+ function paintLessons(){
+  list.replaceChildren();const rows=lessons.filter(r=>r.date===date.value&&matchesSearch(q.value,r.student.name,teacherStudentName(r.student,data.students)));
+  for(const row of rows){
+   const entry=make('div','teacher-note-picker-lesson'),time=make('span','teacher-note-picker-time',row.start+(row.end?'–'+row.end:'')||(row.note?'시간 미기록':'')),info=make('div','teacher-note-picker-person');
+   info.append(make('strong','',teacherStudentName(row.student,data.students)),make('span',row.note?'teacher-note-written':'tiny',row.note?'작성 완료':'미작성'));
+   const open=button(row.note?'일지 보기':'일지 작성',row.note?'secondary':'primary',()=>{d.close();void openTeacherPickedLesson(row)});
+   entry.append(time,info,open);list.append(entry);
+  }
+  if(!rows.length)list.append(make('p','tiny','해당 날짜의 수업이 없습니다.'));
+ }
+ function paintStudents(){
+  students.replaceChildren();
+  for(const s of data.students.filter(s=>!String(s.id).startsWith('trialguest_')&&matchesSearch(q.value,s.name,s.email)).slice(0,100))
+   students.append(button(teacherStudentName(s,data.students),'secondary',()=>{d.close();void openAllStudentNotes(s.id)}));
+  if(!students.children.length)students.append(make('p','tiny','No matching students.'));
+ }
+ function changeView(mode){
+  const calendar=mode==='date';
+  byDate.setAttribute('aria-pressed',String(calendar));byStudent.setAttribute('aria-pressed',String(!calendar));byDate.classList.toggle('selected',calendar);byStudent.classList.toggle('selected',!calendar);
+  datebar.hidden=list.hidden=!calendar;students.hidden=calendar;
+  if(calendar)paintLessons();else paintStudents();
+ }
+ date.onchange=()=>{if(!date.value)date.value=today();paintLessons()};q.oninput=()=>{if(datebar.hidden)paintStudents();else paintLessons()};
+ changeView('date');
+}
 async function openTeacherStudentPicker(target){
  if(qaIdentity()!=='teacher')return;
+ if(document.getElementById('teacherStudentPicker')?.open)return;
  const d=managementDialog('teacherStudentPicker',target==='notes'?'Lesson Notes':target==='booking'?'수업 예약':'수강생'),host=d.querySelector('[id$="Body"]');
  d.addEventListener('close',()=>d.remove(),{once:true});d.showModal();host.textContent='Loading…';
  try{
-  const data=await workspace();if(!d.open||qaIdentity()!=='teacher')return;
+  const [data,bookings]=await Promise.all([workspace(),target==='notes'?(local?Promise.resolve(load()):api('admin/records').then(x=>x.records)):Promise.resolve([])]);
+  if(!d.open||qaIdentity()!=='teacher')return;
+  if(target==='notes'){mountTeacherLessonPicker(d,host,data,bookings);return}
   const q=make('input'),list=make('div','teacher-picker-students');q.type='search';q.placeholder='Search students';q.setAttribute('aria-label','Search students');host.replaceChildren(q,list);
   function paint(){list.replaceChildren();for(const s of data.students.filter(s=>!String(s.id).startsWith('trialguest_')&&matchesSearch(q.value,s.name,s.email)).slice(0,100)){
-    const b=button(teacherStudentName(s,data.students),'secondary',()=>{d.close();if(target==='notes')void openAllStudentNotes(s.id);else if(target==='materials')void openTeacherMaterials(s.id);else{view('extras',false,{studentOwner:s.id});if(target==='booking')selectStudentManagementTab('manual')}});
+    const b=button(teacherStudentName(s,data.students),'secondary',()=>{d.close();if(target==='materials')void openTeacherMaterials(s.id);else{view('extras',false,{studentOwner:s.id});if(target==='booking')selectStudentManagementTab('manual')}});
     list.append(b)
    }if(!list.children.length)list.append(make('p','tiny','No matching students.'))}
   q.oninput=paint;paint();q.focus();

@@ -11,6 +11,90 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ResponsiveStudyLayout(unittest.TestCase):
+    def test_teacher_lesson_note_picker_date_and_student_views(self):
+        shell=(ROOT/'static/index.html').read_text()
+        styles=''.join((ROOT/path).read_text() for path in re.findall(
+            r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',shell))
+        source=(ROOT/'frontend/js/teacher-workspace.js').read_text()
+        picker=source[source.index('function teacherLessonPickerRows('):
+                      source.index('function syncTeacherWorkspaceNav(')]
+        management=(ROOT/'frontend/js/lesson-management.js').read_text()
+        management=management[management.index('function managementDialog('):
+                              management.index('const inviteStudentDialog=managementDialog(')]
+        harness="""
+        const local=false,admin=true,student=null;
+        function qaIdentity(){return 'teacher'}
+        function today(){return '2026-12-19'}
+        function make(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e}
+        function button(text,cls,fn){const b=make('button',cls,text);b.type='button';b.onclick=fn;return b}
+        function matchesSearch(q,...values){return values.join(' ').toLowerCase().includes(q.toLowerCase())}
+        function teacherStudentName(s){return s.name}
+        const data={students:[{id:'a',name:'Student A'},{id:'b',name:'Student B'}],items:[
+         {kind:'note',owner:'a',booking:'first',lesson_date:'2026-12-19',lesson_start:'10:00'},
+         {kind:'note',owner:'b',booking:'historic',historical:true,lesson_date:'2026-12-18',lesson_start:'09:00'}]};
+        const records=[
+         {id:'second',student_id:'a',date:'2026-12-19',start:'12:00',end:'12:50',status:'paid'},
+         {id:'first',student_id:'a',date:'2026-12-19',start:'10:00',end:'10:50',status:'paid'},
+         {id:'cancelled',student_id:'b',date:'2026-12-19',start:'11:00',end:'11:50',status:'cancelled'},
+         {id:'tomorrow',student_id:'b',date:'2026-12-20',start:'14:00',end:'14:50',status:'paid'}];
+        async function workspace(){return data}
+        async function api(){return {records}}
+        let allNotesOwner='',currentStudioView='',allNoteRows=[],selectedNoteKey='';
+        window.opened=[];
+        async function openCalendarNote(r){window.opened.push(['edit',r.id])}
+        async function openAllStudentNotes(owner){allNotesOwner=owner;currentStudioView='adminAllNotesPage';allNoteRows=data.items.filter(n=>n.owner===owner);window.opened.push(['student',owner])}
+        function paintAllStudentNotes(){window.opened.push(['preview',selectedNoteKey])}
+        function collapseLearningListOnMobile(){}
+        """
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
+            try:
+                page=browser.new_page(viewport={'width':1024,'height':800})
+                page.set_content(styles+'<body data-studio-session-role="teacher"><main class="wrap"></main></body>')
+                page.add_script_tag(content=harness+management+picker)
+                page.evaluate("()=>openTeacherStudentPicker('notes')")
+                dialog=page.locator('#teacherStudentPicker')
+                lessons=dialog.locator('.teacher-note-picker-lesson')
+                expect(dialog.get_by_role('button',name='날짜별')).to_have_attribute('aria-pressed','true')
+                expect(dialog.locator('input[type=date]')).to_have_value('2026-12-19')
+                expect(lessons).to_have_count(2)
+                expect(lessons.nth(0)).to_contain_text('10:00–10:50')
+                expect(lessons.nth(0)).to_contain_text('작성 완료')
+                expect(lessons.nth(1)).to_contain_text('12:00–12:50')
+                expect(lessons.nth(1)).to_contain_text('미작성')
+                for width in (1024,390,320):
+                    page.set_viewport_size({'width':width,'height':800})
+                    self.assertTrue(dialog.evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
+                    for row in lessons.all():
+                        self.assertTrue(row.evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
+                dialog.get_by_role('button',name='이전 날짜').click()
+                expect(lessons).to_have_count(1)
+                expect(lessons.first).to_contain_text('Student B')
+                expect(lessons.first).to_contain_text('작성 완료')
+                dialog.get_by_role('button',name='오늘',exact=True).click()
+                expect(lessons).to_have_count(2)
+                dialog.get_by_role('button',name='다음 날짜').click()
+                expect(lessons).to_have_count(1)
+                expect(lessons.first).to_contain_text('14:00–14:50')
+                dialog.get_by_role('button',name='학생별').click()
+                expect(dialog.locator('input[type=date]')).to_be_hidden()
+                expect(dialog.get_by_role('button',name='Student A')).to_be_visible()
+                expect(dialog.get_by_role('button',name='Student B')).to_be_visible()
+                dialog.get_by_role('searchbox',name='Search students').fill('Student A')
+                expect(dialog.get_by_role('button',name='Student B')).to_have_count(0)
+                dialog.get_by_role('button',name='날짜별').click()
+                dialog.get_by_role('button',name='오늘',exact=True).click()
+                expect(lessons).to_have_count(2)
+                lessons.first.get_by_role('button',name='일지 보기').click()
+                expect(dialog).to_have_count(0)
+                self.assertEqual(page.evaluate('window.opened'),[['student','a'],['preview','first']])
+                page.evaluate("()=>openTeacherStudentPicker('notes')")
+                expect(lessons).to_have_count(2)
+                lessons.nth(1).get_by_role('button',name='일지 작성').click()
+                self.assertEqual(page.evaluate('window.opened.at(-1)'),['edit','second'])
+            finally:
+                browser.close()
+
     def test_teacher_material_library_rows_and_controls_fit_on_desktop_and_mobile(self):
         shell = (ROOT / 'static/index.html').read_text()
         styles = ''.join((ROOT / path).read_text() for path in re.findall(
