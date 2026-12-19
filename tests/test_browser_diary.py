@@ -428,19 +428,19 @@ class BrowserDiary(unittest.TestCase):
                     result=page.evaluate("""()=>{
                         const r=s=>document.querySelector(s).getBoundingClientRect();
                         const card=r('#studentProgress'),tasks=r('#learningTasks'),side=r('.learning-dashboard-side'),daily=r('.learning-daily');
-                        return {card:card.width,shell:r('#myLessons').width,tasks:tasks.width,side:side.width,sideX:side.left,taskRight:tasks.right,sideY:side.top,taskY:tasks.top,taskBottom:tasks.bottom,taskX:tasks.left,dailyX:daily.left,dailyRight:daily.right,dailyY:daily.top,dailyBottom:daily.bottom,
+                        return {card:card.width,shell:r('#myLessons').width,tasks:tasks.width,side:side.width,sideX:side.left,taskRight:tasks.right,sideBottom:side.bottom,taskY:tasks.top,taskBottom:tasks.bottom,taskX:tasks.left,dailyX:daily.left,dailyRight:daily.right,dailyY:daily.top,dailyBottom:daily.bottom,
                             fits:document.documentElement.scrollWidth<=innerWidth+1&&document.querySelector('#learningTaskList').scrollWidth<=document.querySelector('#learningTaskList').clientWidth+1};
                     }""")
                     self.assertTrue(result['fits'],(width,result))
                     self.assertAlmostEqual(result['card'],result['shell'],delta=2)
-                    self.assertGreater(result['taskY'],result['sideY'],(width,result))
-                    if width>=650:
-                        self.assertAlmostEqual(result['taskY'],result['dailyY'],delta=2)
-                        self.assertGreaterEqual(result['taskX'],result['dailyRight']-1)
-                        self.assertAlmostEqual(result['taskRight'],result['sideX']+result['side'],delta=2)
-                    else:
-                        self.assertAlmostEqual(result['tasks'],result['side'],delta=2)
-                        self.assertGreaterEqual(result['taskY'],result['dailyBottom']-1)
+                    # Tasks span the dashboard immediately after progress, at every viewport size.
+                    self.assertAlmostEqual(result['tasks'],result['side'],delta=2)
+                    self.assertAlmostEqual(result['taskX'],result['sideX'],delta=2)
+                    self.assertAlmostEqual(result['taskRight'],result['sideX']+result['side'],delta=2)
+                    self.assertGreaterEqual(result['taskY'],result['sideBottom']-1,(width,result))
+                    self.assertGreaterEqual(result['dailyY'],result['taskBottom']-1,(width,result))
+                    self.assertAlmostEqual(result['dailyX'],result['sideX'],delta=2)
+                    self.assertAlmostEqual(result['dailyRight'],result['taskRight'],delta=2)
                     expect(page.locator('.journey-top-grid #progressPasses')).to_have_count(0)
                     expect(page.locator('#studentProgress .journey-time-stack')).to_have_count(0)
                     expect(page.locator('#studentProgress .journey-next-head')).to_have_count(1)
@@ -496,16 +496,19 @@ class BrowserDiary(unittest.TestCase):
                     expect(page.locator('#continueReader')).to_be_hidden()
                     page.locator('#continueReader').evaluate('e=>e.hidden=false')
                     self.assertGreaterEqual(actions[0].bounding_box()['y'],page.locator('#todayLearning').bounding_box()['y']+page.locator('#todayLearning').bounding_box()['height'])
-                    if width<650:
-                        self.assertGreaterEqual(page.locator('#learningTasks').bounding_box()['y'],max(b.bounding_box()['y']+b.bounding_box()['height'] for b in actions))
-                    else:
-                        self.assertAlmostEqual(page.locator('#learningTasks').bounding_box()['y'],page.locator('.learning-daily').bounding_box()['y'],delta=2)
+                    task_box=page.locator('#learningTasks').bounding_box()
+                    daily_box=page.locator('.learning-daily').bounding_box()
+                    self.assertGreaterEqual(daily_box['y'],task_box['y']+task_box['height']-1)
+                    self.assertAlmostEqual(daily_box['width'],task_box['width'],delta=2)
+                    self.assertGreaterEqual(min(b.bounding_box()['y'] for b in actions),task_box['y']+task_box['height']-1)
                     page.locator('#learningTaskDisclosure>summary').click()
                     expect(page.locator('#learningTaskCount')).to_have_text('1 / 3 Completed')
                     expect(page.locator('#learningTaskForm')).to_be_hidden()
+                    self.assertAlmostEqual(page.locator('#learningTasks').bounding_box()['width'],task_box['width'],delta=2)
                     expect(page.locator('.insight-goals')).to_have_count(0)
                     # Account types without private tasks still use the available dashboard width.
                     page.locator('#learningTasks').evaluate('e=>e.hidden=true')
+                    self.assertAlmostEqual(page.locator('.learning-daily').bounding_box()['width'],task_box['width'],delta=2)
                     self.assertTrue(page.evaluate("""()=>Math.abs(document.querySelector('.learning-dashboard-grid').getBoundingClientRect().width-document.querySelector('.learning-dashboard-side').getBoundingClientRect().width)<2"""))
                     page.close()
             finally:
