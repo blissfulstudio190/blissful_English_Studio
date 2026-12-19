@@ -96,9 +96,8 @@
  :is(#accountingPage,#extras,#teacherMessagesPage,#profile,#myLessons,#student) :is(.list-filters,.booking-history-filters,.acct-toolbar,.teacher-msg-toolbar){flex-wrap:wrap;min-width:0}
  :is(#accountingPage,#extras,#teacherMessagesPage,#profile,#myLessons,#student) :is(.list-filters,.booking-history-filters,.acct-toolbar,.teacher-msg-toolbar) label{font-size:16px!important;line-height:1.45}
  :is(#accountingPage,#extras,#teacherMessagesPage,#profile,#myLessons,#student) :is(.list-filters,.booking-history-filters,.acct-toolbar,.teacher-msg-toolbar) :is(select,input){font-size:16px!important}
- main.wrap #studentJournalPage.diary-compact-dialog{width:100%;max-width:var(--studio-page-standard,790px);margin:0 auto;padding:0!important;box-sizing:border-box}
+ main.wrap #studentJournalPage.diary-compact-dialog{padding:0!important;margin-block:0}
  #studentJournalPage .journal-heading{gap:8px;margin:0 0 8px}
- #studentJournalPage .journal-heading h2{font-size:22px;line-height:1.35}
  #studentJournalPage .journal-heading-actions{gap:8px}
  #studentJournalPage .journal-heading-actions :is(button,select){font-size:13px!important;min-height:36px!important}
  :is(.journal-switch,.music-filters){display:flex;padding:4px 0 8px}
@@ -326,11 +325,19 @@
 
 <style id="blessing-shared-navigation-spacing">
 @media screen{
+ /* One title scale for the editor, archive and Favbread, including its nested label. */
+ main.wrap #studentJournalPage.diary-compact-dialog :is(.diary-editor-heading,.journal-archive-heading)>h2,
+ main.wrap #sevenBeatitudes>.hero .community-page-heading>h1{
+  min-width:0;margin:0!important;font-family:var(--studio-display-font,Georgia,serif)!important;
+  font-size:clamp(22px,2.2vw,28px)!important;font-weight:400!important;line-height:1.25!important;
+  font-synthesis:none!important;letter-spacing:normal;overflow-wrap:anywhere
+ }
+ main.wrap #sevenBeatitudes>.hero .community-page-heading>h1>span{font:inherit!important}
  /* These three destinations are peers: keep them visible and equally wide.
     Do not apply the max-content/overflow menu styling used by larger navs. */
  main.wrap :is(#studentJournalPage,#sevenBeatitudes) nav.blessing-subnav{
-  display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch;
-  width:100%;min-width:0;gap:6px!important;margin:0 0 12px!important;
+  display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;place-items:stretch;
+  width:100%!important;min-width:0;gap:6px!important;margin:0 0 12px!important;
   padding:0 0 6px;border-bottom:1px solid #dce3d7;box-sizing:border-box
  }
  main.wrap :is(#studentJournalPage,#sevenBeatitudes) nav.blessing-subnav>button:not([hidden]){
@@ -351,7 +358,6 @@
  main.wrap :is(#studentJournalPage,#sevenBeatitudes) nav.blessing-subnav>button[data-action-icon]::before{margin:0;flex:none}
  main.wrap :is(#studentJournalPage,#sevenBeatitudes) nav.blessing-subnav .blessing-archive-label{display:none}
  #sevenBeatitudes .blessing-community-navigation[hidden]{display:none!important}
- #sevenBeatitudes .blessing-learning-back{display:block;width:auto;margin:0 0 6px auto}
 }
 @media screen and (max-width:760px){
  main.wrap :is(#studentJournalPage,#sevenBeatitudes) nav.blessing-subnav{gap:4px!important;margin-bottom:12px!important}
@@ -366,7 +372,7 @@
  #myLessons .hero .learning-page-title{display:flex;align-items:center;gap:.32em;font-weight:400!important}
  #myLessons .learning-page-title .learning-page-title-icon{width:.78em;height:.78em;flex:none;color:inherit}
  #myLessons .learning-page-title>span{font-family:inherit!important;font-weight:inherit!important}
- #sevenBeatitudes #sevenBeatitudesBoard{min-width:0}
+ #sevenBeatitudes #sevenBeatitudesBoard{min-width:0;max-width:760px;margin-inline:auto}
  main.wrap #sevenBeatitudes #sevenBeatitudesBoard .beatitudes-filter-toolbar{
   display:flex!important;align-items:center!important;flex-wrap:wrap;gap:8px 10px!important;
   margin:6px 0 12px!important;padding:7px 9px!important;
@@ -1643,11 +1649,11 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #sevenBeatitudesFeed .diary-feed-delete{color:#a12635;border-color:#d3a0a5}
  .community-delete-error{flex:1 0 100%;min-width:0;max-width:100%;margin:4px 0;color:#a12635;font-size:13px;line-height:1.45;overflow-wrap:anywhere}
  .community-delete-error:empty{display:none}
- main.wrap :is(#studentJournalPage,#sevenBeatitudes) button.journal-back-button{
+ main.wrap #studentJournalPage button.journal-back-button{
   display:inline-flex!important;align-items:center;justify-content:center;box-sizing:border-box;
   width:44px!important;min-width:44px!important;height:44px!important;min-height:44px!important;padding:0!important;
  }
- main.wrap :is(#studentJournalPage,#sevenBeatitudes) .journal-back-button svg{width:19px;height:19px;flex:none}
+ main.wrap #studentJournalPage .journal-back-button svg{width:19px;height:19px;flex:none}
  main.wrap #studentJournalPage .journal-switch{gap:4px!important;padding:2px 0 5px!important}
  main.wrap #studentJournalPage .journal-switch>button{min-height:44px!important;padding:4px 10px!important;font-size:12px!important;line-height:1.25}
  main.wrap #studentJournalPage .journal-bottom-bar{margin:0!important;padding:0!important}
@@ -1663,21 +1669,19 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  main.wrap #dailyFeed .daily-filters>label:has(input[type=search]){grid-column:1/-1}
  main.wrap #dailyFeed .daily-filters :is(select,input[type=search]){display:block;width:100%!important;max-width:100%!important;min-width:0!important;min-height:44px!important;margin:0!important;box-sizing:border-box}
  main.wrap #studentJournalPage .journal-archive-heading{display:grid;grid-template-columns:minmax(0,1fr);gap:5px!important;margin-bottom:5px!important}
- main.wrap #studentJournalPage .journal-archive-heading h2{margin:0!important;line-height:1.25}
  main.wrap #studentJournalPage .journal-archive-heading .journal-heading-actions{
-  display:grid;grid-template-columns:44px minmax(70px,1fr) max-content 44px 44px;
+  display:flex;flex-wrap:nowrap;
   gap:4px!important;margin:0!important;align-items:center!important;width:100%;
  }
  main.wrap #studentJournalPage .journal-archive-heading .journal-heading-actions>:is(button,select){
-  box-sizing:border-box;min-height:44px!important;height:44px!important;width:100%!important;min-width:0!important;
-  font-size:12px!important;margin:0!important;padding:4px 5px!important;white-space:nowrap;
+  box-sizing:border-box;min-height:44px!important;height:44px!important;width:auto!important;min-width:0!important;
+  font-size:14px!important;margin:0!important;padding:4px 5px!important;white-space:nowrap;flex:none
  }
- main.wrap #studentJournalPage .journal-archive-heading .journal-heading-actions>:is(.journal-search-toggle,.journal-back-button){padding:0!important}
- main.wrap #studentJournalPage .journal-archive-heading .journal-heading-actions>.journal-menu{padding:2px!important}
+ main.wrap #studentJournalPage .journal-archive-heading .journal-heading-actions>select{flex:1 1 0}
+ main.wrap #studentJournalPage .journal-archive-heading .journal-heading-actions>:is(.journal-search-toggle,.journal-back-button,.journal-menu){
+  flex:0 0 44px;justify-content:center;align-items:center;padding:0!important
+ }
  main.wrap #studentJournalPage .journal-bottom-bar .journal-search-toggle{min-height:44px!important;min-width:44px!important}
-}
-@media screen and (max-width:330px){
- main.wrap #studentJournalPage .journal-archive-heading .journal-heading-actions{grid-template-columns:44px minmax(0,1fr) max-content 44px 44px}
 }
 </style>
 
@@ -1919,7 +1923,6 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
   flex:0 0 36px!important;width:36px!important;min-width:36px!important;height:36px!important;min-height:36px!important;padding:0!important
  }
  main.wrap #studentJournalPage .diary-editor-heading{flex-wrap:nowrap!important;gap:4px!important;margin:4px 0!important;padding:0!important}
- main.wrap #studentJournalPage .diary-editor-heading h2{flex:1 1 auto!important;min-width:0;font-size:clamp(16px,2vw,21px)!important;line-height:1.2;margin:0!important;overflow-wrap:normal}
  main.wrap #studentJournalPage .diary-editor-heading>button{
   flex:0 0 36px!important;width:36px!important;min-width:36px!important;max-width:36px!important;height:36px!important;min-height:36px!important;padding:0!important;margin:0!important;
   align-items:center;justify-content:center;border-radius:7px!important
@@ -2843,7 +2846,7 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #studentJournalPage:not(.writing-focus){--journal-section-space:12px}
  #studentJournalPage .journal-heading{margin-bottom:12px!important}
  main.wrap #studentJournalPage.diary-compact-dialog .diary-editor-heading{display:flex;flex-wrap:wrap!important;align-items:center;gap:6px!important;margin:0 0 6px!important}
- main.wrap #studentJournalPage.diary-compact-dialog .diary-editor-heading h2{flex:1 1 128px!important;min-width:0;font-family:var(--studio-display-font)!important;font-size:clamp(20px,2.2vw,28px)!important;font-weight:400!important;font-synthesis:none!important;line-height:1.25}
+ main.wrap #studentJournalPage.diary-compact-dialog .diary-editor-heading h2{flex:1 1 128px!important}
  main.wrap #studentJournalPage.diary-compact-dialog .diary-editor-heading>.diary-date-row{display:flex!important;align-items:center;flex-wrap:wrap;flex:0 0 auto;gap:6px!important;margin:0!important;min-width:0;max-width:100%}
  main.wrap #studentJournalPage.diary-compact-dialog .diary-editor-heading>.diary-date-row>:is(input,button){min-height:44px!important;width:auto!important;max-width:100%;min-width:0;margin:0!important;padding:6px 9px!important;font-size:13px!important}
  main.wrap #studentJournalPage.diary-compact-dialog.writing-focus :is(.diary-editor-heading>.diary-date-row,.journal-media-tools,.blessing-subnav){display:none!important}
@@ -3117,7 +3120,7 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #studentJournalPage.practice-focus .diary-saved-recordings{display:none!important}
  #studentJournalPage .journal-practice-workspace .journal-practice-source .diary-rich-editor:not(.studio-readable-source){line-height:1.7!important}
  /* Georgia display typography is regular, not bold. */
- main.wrap #studentJournalPage.diary-compact-dialog :is(.diary-editor-heading h2,.journal-entry-topic,.diary-title-field input),
+ main.wrap #studentJournalPage.diary-compact-dialog :is(.journal-entry-topic,.diary-title-field input),
  #myLessons :is(#lessonNotesPanel .history-heading h2,#studentMaterialsPage .teacher-page-heading h2){font-weight:400!important;font-synthesis:none!important}
  :is(#studentJournalPage,#sevenBeatitudes) :is(.journal-entry-date,.journal-visibility,.journal-word-count,.journal-current-visibility){font-size:14px!important;color:var(--studio-ui-muted)!important}
  main.wrap #studentJournalPage.diary-compact-dialog :is(.journal-media-tools,.diary-editor-heading>.diary-date-row)>:is(input,select,button,.check){font-size:15px!important}
