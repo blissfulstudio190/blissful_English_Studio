@@ -3432,6 +3432,133 @@ class BrowserDiary(unittest.TestCase):
                 thread.join(timeout=5)
                 server.server_close()
 
+    def test_student_source_first_workspace(self):
+        """Composed app, disposable account, real DOM and no external providers."""
+        import os
+        import re
+        import time
+        engine=os.environ.get('STUDENT_UX_ENGINE','chromium')
+        screenshots=os.environ.get('STUDENT_UX_SCREENSHOTS')
+        with self.studio_server() as (studio,origin), sync_playwright() as pw:
+            with studio.db() as c:
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                          ('learner','Sample Learner','sample@example.invalid','','unused',time.time(),1,studio.POLICY_VERSION))
+                for i in range(12):
+                    studio.studio_save(c,'vocab','learner',dict(expression=f'Take a moment {i+1}',meaning='잠시 시간을 내다 · Take a moment to appreciate the day.'),f'vocab-{i}')
+                for i,day in enumerate(('2026-12-19','2026-12-19','2026-12-12')):
+                    studio.studio_save(c,'lesson_material','learner',dict(title=('Everyday English: Travel','Everyday English: Work','Everyday English: Weather')[i],text='Today is a good day to learn something new.\n\nTake a moment to appreciate what you have. Practice these expressions in your own words.',lesson_date=day,lesson_start='10:00',updated=time.time()),f'material-{i}')
+                studio.studio_save(c,'scrap','learner',dict(title='A moment of gratitude',text='A moment of gratitude. '*35,source_kind='manual',source_type='excerpt'),'sample-scrap')
+            client=studio.app.test_client()
+            with client.session_transaction() as session:
+                session.update(student_id='learner',student_version=0,review_scope=False)
+            cookie=client.get_cookie(studio.app.config['SESSION_COOKIE_NAME'])
+            with getattr(pw,engine).launch(headless=True) as browser:
+                page=browser.new_page(viewport={'width':1366,'height':900},service_workers='block')
+                page.context.add_cookies([{'name':cookie.key,'value':cookie.value,'url':origin}])
+                page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
+                errors=[]
+                page.on('pageerror',lambda error:errors.append(str(error)))
+                page.goto(origin,wait_until='domcontentloaded')
+                page.wait_for_function("typeof view==='function' && student?.id==='learner'")
+                def capture(name,selector):
+                    if not screenshots:return
+                    dest=Path(screenshots);dest.mkdir(parents=True,exist_ok=True)
+                    page.evaluate('window.scrollTo(0,0)')
+                    # Screenshot the real page, including navigation.
+                    page.screenshot(path=str(dest/(name+'.png')),full_page=False,animations='disabled')
+                def geometry(selector):
+                    for width,height in ((320,740),(390,844),(844,390),(768,1000),(1366,900)):
+                        page.set_viewport_size({'width':width,'height':height})
+                        overflow=page.locator(selector).evaluate('''e=>{const b=e.getBoundingClientRect();return {width:e.clientWidth,scroll:e.scrollWidth,outside:[...e.querySelectorAll('*')].filter(x=>x.getClientRects().length&&x.getBoundingClientRect().right>b.right+2).slice(0,20).map(x=>[x.tagName,x.id,x.className?.baseVal||x.className,x.type,x.getAttribute('aria-label'),x.parentElement.className,Math.round(x.getBoundingClientRect().right),Math.round(b.right)])}}''')
+                        if overflow['scroll']>overflow['width']+2:capture(f'overflow-{width}',selector)
+                        self.assertLessEqual(overflow['scroll'],overflow['width']+2,(width,selector,overflow))
+                        self.assertTrue(page.evaluate('document.documentElement.scrollWidth<=innerWidth+2'),(width,selector))
+                    page.set_viewport_size({'width':1366,'height':900})
+                page.evaluate("view('myLessons',false,{learningTab:'vocab'})")
+                expect(page.locator('.notebook-vocab-entry')).to_have_count(10)
+                capture('notebook-desktop','#notesPanel')
+                page.get_by_role('button',name='To Review',exact=True).click()
+                page.get_by_role('button',name='뜻 가리기',exact=True).click()
+                first=page.locator('.notebook-vocab-entry').first
+                expect(first.locator('.extra-text')).to_be_hidden()
+                first.get_by_role('button',name='뜻 보기',exact=True).click()
+                expect(first.locator('.extra-text')).to_be_visible()
+                page.get_by_role('button',name='영어 가리기',exact=True).click()
+                expect(first.locator('.vocab-entry-heading>b')).to_be_hidden()
+                first.get_by_role('button',name='영어 표현 보기',exact=True).click()
+                expect(first.locator('.vocab-entry-heading>b')).to_be_visible()
+                geometry('#notesPanel')
+                page.set_viewport_size({'width':390,'height':844});capture('notebook-mobile','#notesPanel')
+                page.locator('[data-notebook-pane=scrap]').click()
+                scrap=page.locator('#scrapList .saved-post').first
+                expect(scrap.locator('.community-text-preview')).to_have_count(1)
+                scrap.get_by_role('button',name='더 보기',exact=True).click()
+                expect(scrap.locator('.community-text-preview')).to_have_count(0)
+                scrap.get_by_role('button',name='접기',exact=True).click()
+                expect(scrap.locator('.community-text-preview')).to_have_count(1)
+                capture('scraps-mobile','#scrapList')
+                page.set_viewport_size({'width':1366,'height':900})
+                page.evaluate("openMaterials()")
+                expect(page.locator('#studentMaterialsList .material-month-heading')).to_have_count(2)
+                expect(page.locator('#studentMaterialPreview .material-reading-text')).to_be_visible()
+                self.assertTrue(page.locator('#studentMaterialPreview').evaluate("e=>e.querySelector('.source-study-material').compareDocumentPosition(e.querySelector('.material-reading-text'))&Node.DOCUMENT_POSITION_FOLLOWING"))
+                page.locator('#studentMaterialsSearch').fill('Work')
+                expect(page.locator('#studentMaterialsList .teacher-list-row')).to_have_count(1)
+                expect(page.locator('#studentMaterialPreview h3').first).to_have_text('Everyday English: Work')
+                page.evaluate("view('myLessons',false,{learningTab:'vocab'})")
+                page.evaluate("openMaterials()")
+                expect(page.locator('#studentMaterialsSearch')).to_have_value('Work')
+                expect(page.locator('#studentMaterialPreview h3').first).to_have_text('Everyday English: Work')
+                page.locator('#studentMaterialsSearch').fill('')
+                expect(page.locator('#studentMaterialsList .teacher-list-row')).to_have_count(3)
+                geometry('#studentMaterialsPage')
+                capture('materials-desktop','#studentMaterialsPage')
+                page.set_viewport_size({'width':390,'height':844})
+                page.locator('#studentMaterialsList .teacher-list-row').first.click()
+                expect(page.locator('#studentMaterialsPage')).to_have_class(re.compile(r'learning-list-collapsed'))
+                capture('materials-mobile','#studentMaterialsPage')
+                page.set_viewport_size({'width':1366,'height':900})
+                page.evaluate("view('studentJournalPage')")
+                editor=page.get_by_role('textbox',name='영어 일기',exact=True)
+                expect(editor).to_be_visible()
+                editor.fill('Today, I took a moment to appreciate the small things in life. '*8)
+                page.get_by_label('공개 범위',exact=True).select_option('private')
+                page.get_by_role('button',name='저장',exact=True).click()
+                capture('journal-desktop','#studentJournalPage')
+                # Cursor bookmark restoration is session-local and never saves text separately.
+                editor.evaluate("""e=>{e.focus();const r=document.createRange();r.setStart(e.firstChild,10);r.collapse(true);const s=getSelection();s.removeAllRanges();s.addRange(r);e.dispatchEvent(new KeyboardEvent('keyup'))}""")
+                page.evaluate("view('myLessons')")
+                page.wait_for_function("currentStudioView==='myLessons'")
+                page.evaluate("view('studentJournalPage',false,{journalPane:'resume'})")
+                expect(editor).to_be_visible()
+                page.wait_for_function("getSelection()?.anchorOffset===10 && getSelection()?.anchorNode?.parentElement?.closest('.diary-rich-editor')")
+                page.set_viewport_size({'width':390,'height':844});capture('journal-mobile','#studentJournalPage')
+                page.get_by_label('공개 범위',exact=True).select_option('public')
+                page.get_by_role('button',name='게시하기',exact=True).click()
+                expect(page.locator('.journal-published')).to_contain_text('전체 공개')
+                page.evaluate("view('sevenBeatitudes',false,{blessingFromLearning:true})")
+                post=page.locator('#sevenBeatitudesFeed .diary-feed-post').first
+                expect(post).to_be_visible()
+                expect(post.locator('.community-text-preview')).to_have_count(1)
+                post.get_by_role('button',name='Reader',exact=True).click()
+                expect(post.locator('.community-text-preview')).to_have_count(0)
+                expect(post.locator('.source-study-player .read-inline')).to_be_visible()
+                post.get_by_role('button',name='Shadowing',exact=True).click()
+                expect(post.locator('.source-study-player .read-inline')).to_have_count(0)
+                post.get_by_role('button',name='접기',exact=True).click()
+                expect(post.locator('.source-study-player')).to_be_empty()
+                capture('board-mobile','#sevenBeatitudesFeed')
+                page.set_viewport_size({'width':1366,'height':900});capture('board-desktop','#sevenBeatitudesFeed')
+                page.evaluate("view('teacherReaderPage')")
+                expect(page.locator('#readerPasteToggle')).to_be_visible()
+                page.locator('#readerPasteToggle').click()
+                page.locator('#readerText').fill('Take a moment to read carefully.\n\nPractice at your own pace. '*10)
+                page.locator('#readerLoadText').click()
+                expect(page.locator('#readerPaper')).to_be_visible()
+                capture('reader-desktop','#teacherReaderPage')
+                page.set_viewport_size({'width':390,'height':844});capture('reader-mobile','#teacherReaderPage')
+                self.assertEqual(errors,[])
+
     def test_public_journal_with_apple_music_and_card(self):
         import time
         song=dict(track='apple:12345678',title='Fly Me to the Moon',artist='Frank Sinatra',art='')

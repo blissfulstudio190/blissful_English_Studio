@@ -3327,3 +3327,75 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #teacherReaderPage .reader-library-meta,#teacherReaderPage .reader-library-tags{font-size:16px}
 }
 </style>
+
+<style id="studio-student-source-workspace">
+/* Shared learning content rhythm. Outer shell widths and explicit exceptions
+   remain entirely in the existing responsive width layer. */
+@media screen{
+ .source-study-tools,.source-study-material,.source-study-player{min-width:0;max-width:100%}
+ .source-study-actions,.source-study-material,.notebook-review-filter{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}
+ .source-study-actions>button,.source-study-material>button,.study-text-expand{flex:0 0 auto;width:auto!important;min-height:44px;max-width:100%;margin:0!important}
+ .source-study-actions>button[aria-expanded=true]{background:var(--studio-lavender-surface,#eee8fa);border-color:var(--studio-ui-accent,#9781c1);color:var(--studio-lavender-ink,#463360)}
+ .source-study-player{container-type:inline-size}
+ .source-study-player:empty{display:none}
+ .source-study-material>.source-study-tools{flex:1 1 100%}
+ .source-study-player :is(.diary-seek,.reader-dock-row){max-width:100%;min-width:0;flex-wrap:wrap;box-sizing:border-box}
+ .source-study-player .diary-seek input[type=range]{min-width:24px;max-width:100%;flex:1 1 0;width:auto!important;box-sizing:border-box;margin-inline:0}
+ .source-study-player>.learning-practice{margin:4px 0;padding:4px 0;box-shadow:none;border:0;min-width:0}
+ .source-study-material{margin:6px 0}
+ #myLessons #studentMaterialsPage:not(.learning-list-collapsed) .student-material-list{max-height:none;height:auto;overflow:visible}
+ #studentMaterialsPage .material-month-heading{font-size:16px;font-weight:400;margin:12px 0 4px;color:var(--studio-ui-muted)}
+ #studentMaterialsPage .teacher-list-row{display:flex;flex-direction:row;align-items:center;justify-content:flex-start;flex-wrap:wrap;gap:4px 8px;min-height:44px;padding:8px 10px;text-align:start}
+ #studentMaterialsPage .material-list-title{font-size:17px;line-height:1.45;flex:1 1 112px;min-width:0;overflow-wrap:anywhere}
+ #studentMaterialsPage .material-file-type{flex:none}
+ #studentMaterialPreview .material-top-heading{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;margin-bottom:8px}
+ #studentMaterialPreview .material-top-heading h3{margin:0;min-width:0;flex:1 1 160px;font-family:var(--studio-display-font);font-weight:400;overflow-wrap:anywhere}
+ :is(#notesPanel,#sevenBeatitudesFeed) .community-text-preview{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:6;overflow:hidden}
+ #notesPanel .notebook-creation-actions{display:flex;flex-wrap:wrap;align-items:flex-start;gap:6px;margin-bottom:8px}
+ #notesPanel .notebook-creation-actions>details{flex:0 0 auto;margin:0;min-width:0;max-width:100%;padding:0 9px;border:1px solid var(--studio-ui-control-border);border-radius:8px}
+ #notesPanel .notebook-creation-actions>details[open]{flex:1 1 100%;padding-bottom:9px}
+ #notesPanel .notebook-creation-actions>details>summary{min-height:44px;display:flex;align-items:center;gap:5px;font-size:16px;font-weight:400;padding:4px 0;cursor:pointer}
+ #notesPanel .notebook-creation-actions>details>summary::after{content:"▾";margin-left:3px}
+ #notesPanel .notebook-creation-actions>details[open]>summary::after{content:"▴"}
+ #notesPanel .notebook-practice-disclosure:has(#quickPracticeForm.hidden){display:none}
+ #notesPanel #vocabStatus:empty{display:none}
+ #notesPanel #vocabCard .list-filters{padding:6px 0;border:0;box-shadow:none;margin:0}
+ #notesPanel .notebook-vocab-entry{padding:10px 4px}
+ #notesPanel .vocab-entry-heading{gap:6px 8px}
+ #notesPanel .vocab-entry-heading>b{font-family:Georgia,serif!important;font-size:20px;font-weight:400!important;line-height:1.45;flex:1 1 160px;min-width:0}
+ #notesPanel .vocab-pronunciation{min-height:44px;width:auto!important;max-width:100%;margin:0!important;flex:0 0 auto}
+ #notesPanel .vocab-entry-heading .vocab-mastered-check{flex:0 0 auto;min-height:44px;margin:0;display:flex;align-items:center;gap:5px}
+ #notesPanel .vocab-mastered .vocab-entry-heading>b{color:#385a83}
+ #notesPanel :is(#vocabRecallControls,.vocab-entry-heading>b,.vocab-pronunciation,.extra-text)[hidden]{display:none!important}
+ #notesPanel .vocab-management{flex:0 1 auto;max-width:100%;min-width:0;margin:0}
+ #notesPanel .vocab-management[open]{flex:1 1 100%}
+ #notesPanel .vocab-management>summary{min-height:44px;display:flex;align-items:center;font-size:16px;cursor:pointer}
+ #notesPanel .vocab-management>summary::before{content:'▸';margin-right:6px}
+ #notesPanel .vocab-management[open]>summary::before{content:'▾'}
+ #notesPanel .vocab-reveal{min-height:44px;width:auto!important;max-width:100%;margin:4px 0}
+ :is(.mistake-before,.mistake-after){padding:6px 10px;border-radius:6px;overflow-wrap:anywhere;margin:6px 0}
+ .mistake-before{background:#f7eeea}.mistake-after{background:#edf3e9}
+ .mistake-expression{font:400 20px/1.55 Georgia,serif;margin:2px 0}
+ .mistake-learning-point{font-size:17px;overflow-wrap:anywhere}
+ #sevenBeatitudesFeed .diary-feed-post{padding:12px!important}
+ #sevenBeatitudesFeed :is(.diary-feed-heading,.diary-feed-body,.diary-comment-copy){min-width:0;overflow-wrap:anywhere}
+ #sevenBeatitudesFeed .diary-feed-heading h3{font-family:var(--studio-display-font);font-weight:400;line-height:1.45;margin:6px 0}
+ #sevenBeatitudesFeed .diary-comment-composer{flex-wrap:wrap;gap:6px}
+ #sevenBeatitudesFeed .diary-comment-composer textarea{flex:1 1 140px!important;min-width:0;min-height:44px}
+ #sevenBeatitudesFeed .diary-comment-composer button{flex:0 0 auto;min-height:44px;max-width:100%}
+ #studentJournalPage .diary-rich-editor{scroll-margin-block:72px 20vh}
+ #studentJournalPage .diary-rich-editor:focus{scroll-margin-bottom:25dvh}
+}
+@container (max-width:560px){
+ .source-study-player .reader-control-dock.study-single-row:not(.study-mini-dock):not(:has(.reader-dock-settings[open])){grid-template-columns:minmax(0,1fr)}
+ .source-study-player .reader-control-dock.study-single-row>.diary-seek,
+ .source-study-player .reader-control-dock.study-single-row>.reader-dock-row{grid-column:1/-1;min-width:0;max-width:100%;flex-wrap:wrap}
+}
+@media screen and (max-width:760px),screen and (max-height:520px) and (orientation:landscape){
+ #studentMaterialPreview .material-top-heading{align-items:center}
+ #notesPanel .vocab-entry-heading>b{flex:1 0 100%}
+ #notesPanel .vocab-entry-heading>.vocab-mastered-check{margin-left:auto}
+ #notesPanel .notebook-review-filter>button,.source-study-actions>button{font-size:16px;white-space:normal}
+ #sevenBeatitudesFeed .diary-feed-post{padding:10px!important}
+}
+</style>

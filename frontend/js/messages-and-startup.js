@@ -161,8 +161,8 @@ function mountLessonNoteSpeech(parent,n,label,body){
     const liveSource=[...body.querySelectorAll('[data-lesson-speech]')];
     const text=liveSource.map(root=>root.innerText||root.textContent).filter(Boolean).join('\n\n').trim();
     if(!text)return;
-    const section=make('details','lesson-note-speech');section.append(make('summary','','Reading & Shadowing · 읽기 및 따라 말하기'));
-    const tools=make('div');section.append(tools);parent.append(section);
+    const section=make('details','lesson-note-speech');section.append(make('summary','','Listen & Practice'));
+    const tools=make('div');section.append(tools);body.before(section);
     section.addEventListener('toggle',()=>{
         if(!section.open){disposeInlineStudy(tools);tools.replaceChildren();return}
         if(!section.isConnected||!canUseVocabulary()||tools.childElementCount)return;
@@ -170,6 +170,7 @@ function mountLessonNoteSpeech(parent,n,label,body){
         const english=scrapEnglish(text);
         if(english)openPractice(label,english,[],false,true,tools,null,false,null,{seek:true});
     });
+
 }
 function renderStudentLessonEdit(parent,n,saved,editable=false){
     const section=make('section','card student-lesson-edit'),content=make('div'),status=make('p','message');

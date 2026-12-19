@@ -283,7 +283,6 @@ function selectMyLessonTab(tab,focus=false){if(tab!=='vocab')suspendInlineStudy(
  $('#vocabForm').querySelectorAll('input,textarea,button').forEach(el=>el.disabled=!!config.review);
  $('#notesReviewHint').classList.toggle('hidden',!config.review);
  const panel=$('#lessonNotesPanel'),journey=$('#journeyPanel'),target=student?.guest_trial?journey:$('#lessonNotesTabPanel');if(panel.parentElement!==target)target.append(panel);
- const quick=$('#quickPracticeForm'),notesCard=$('#vocabCard');if(quick.parentElement!==notesCard)notesCard.insertBefore(quick,$('#notesReviewHint'));
  panel.classList.remove('hidden');
  const group=active==='materials'?'lessons':active;
  for(const [key,tabId,panelId] of myLessonTabsConfig){const selected=group===key,el=$('#'+tabId);$('#'+panelId).classList.toggle('hidden',!selected);el.setAttribute('aria-selected',String(selected));el.tabIndex=selected?0:-1;if(selected&&focus)el.focus();}
