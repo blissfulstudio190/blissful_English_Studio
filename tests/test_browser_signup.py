@@ -449,7 +449,7 @@ class BrowserSignup(unittest.TestCase):
                                 const r=e.getBoundingClientRect();
                                 if(r.width<2||r.height<2)continue;
                                 if(r.left<-1||r.right>innerWidth+1||(e.tagName==='BUTTON'&&e.clientWidth>0&&e.scrollWidth>e.clientWidth+3))issues.push([s.id,e.id||e.textContent.trim().slice(0,40)]);
-                                if(e.matches('#profilePhotoEdit,#dailyAdminRefresh,#aboutTrialStart,.acct-tabs button')){
+                                if(e.matches('#profilePhotoEdit,#aboutTrialStart,.acct-tabs button')){
                                     const range=document.createRange();
                                     range.selectNodeContents(e);
                                     const lines=[...range.getClientRects()].filter(r=>r.width>0);
