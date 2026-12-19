@@ -1549,7 +1549,7 @@ button.insight-search-row{display:grid;text-align:left;justify-content:start;wid
  #teacherReaderPage.reader-focus-mode .document-reader-dock.study-single-row>.reader-progress{grid-column:1/-1}
  #teacherReaderPage:not(.reader-empty) .reader-body.reader-pages-hidden{position:relative;grid-template-columns:minmax(0,1fr)}
  #teacherReaderPage:not(.reader-empty) .reader-body.reader-pages-hidden>.reader-main{grid-column:1;grid-row:1}
- #teacherReaderPage:not(.reader-empty) .reader-body.reader-pages-hidden>.reader-page-toggle{position:absolute;inset:4px auto auto 4px;z-index:6}
+ #teacherReaderPage:not(.reader-empty) .reader-body.reader-pages-hidden>.reader-page-toggle{position:absolute;grid-column:1;grid-row:1;inset:4px auto auto 4px;z-index:6}
  #teacherReaderPage:not(.reader-empty) .reader-body.reader-pages-hidden .reader-paper-tools{padding-inline-start:54px;min-height:48px}
 }
 @media screen and (max-width:359px) and (orientation:portrait){
@@ -3137,6 +3137,6 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #teacherReaderPage:not(.reader-mobile-collapsed,.reader-focus-mode,.reader-empty) .reader-body:not(.reader-pages-hidden){grid-template-columns:minmax(0,1fr) 44px}
 }
 @media screen{
- #teacherReaderPage .reader-shadow-dock .reader-dock-settings:not([open])>.reader-shadow-settings-panel{display:none}
+ #teacherReaderPage :is(.document-reader-dock,.reader-shadow-dock) .reader-dock-settings:not([open])>.reader-settings-panel{display:none}
 }
 </style>

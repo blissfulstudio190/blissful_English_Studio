@@ -1196,6 +1196,9 @@ class BrowserDiary(unittest.TestCase):
                         page.get_by_role('button',name='집중 모드 종료',exact=True).click()
                         expect(drawer).to_have_attribute('open','')
                         page.set_viewport_size({'width':width,'height':820})
+                    if width<=760:
+                        page_toggle=page.locator('.reader-page-toggle')
+                        self.assertLessEqual(page_toggle.bounding_box()['x']+page_toggle.bounding_box()['width'],width+2)
                     overflow=page.evaluate("""()=>({viewport:innerWidth,scroll:document.documentElement.scrollWidth,offenders:[...document.querySelectorAll('#teacherReaderPage *')].filter(e=>{const b=e.getBoundingClientRect();return b.width>0&&b.right>innerWidth+2&&getComputedStyle(e).visibility!=='hidden'}).slice(0,12).map(e=>[e.id,String(e.className),Math.round(e.getBoundingClientRect().right)])})""")
                     self.assertLessEqual(overflow['scroll'],overflow['viewport']+2,overflow)
                     panel.get_by_role('button',name='다음 연습 구간').click()
