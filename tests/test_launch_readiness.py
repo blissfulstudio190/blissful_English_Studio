@@ -1276,6 +1276,7 @@ class LaunchReadiness(unittest.TestCase):
                 self.assertEqual(self.post(member,path,dict(action='check',id=ident,done=done)).status_code,200)
                 current=next(x for x in self.member().get('/api/learning/overview').json['tasks'] if x['id']==ident)
                 self.assertIs(current['done'],done)
+                self.assertEqual(bool(current['completed_at']),done)
                 self.assertTrue(current['urgent'] and current['important'])
             edited=self.post(member,path,dict(action='edit',id=ident,text='Read chapter 3'))
             changed=next(x for x in edited.json['items'] if x['id']==ident)

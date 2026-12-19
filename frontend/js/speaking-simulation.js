@@ -4,6 +4,8 @@
  if(!panel)return;
  const names=['Title','Setup','TossGoalRow','TossGoal','Start','Exit','Survey','SurveyCount','SurveyProgress','SurveyTitle','SurveyOptions','SurveyBack','SurveyNext','Assessment','AssessmentOptions','AssessmentBack','AssessmentNext','OpicGoal','Orientation','OrientationMeta','OrientationGuide','AutoTranscribe','AutoGuide','SamplePrompt','OrientationBack','SampleListen','SampleMic','BeginExam','Adjustment','AdjustmentTime','Question','QuestionNumber','QuestionType','Progress','Phase','Countdown','TimeLimits','ReadingLimitRow','ReadingLimit','PrepLimit','AnswerLimit','Prompt','Picture','Information','Listen','Advance','Skip','PracticeReview','PracticeTitle','PracticeAIStatus','PracticeContent','Retry','PracticeNext','Review','Summary','ReviewGoal','AIStatus','AnalyzeAll','TranscribeAll','ToggleAll','BatchStatus','FocusSummary','Recordings','Restart','Finish','Status'];
  const ui=Object.fromEntries(names.map(id=>[id,get(id)])),data=StudioSpeakingExam;
+ const readingSize=typeof studyReadingSizeControl==='function'?studyReadingSizeControl(()=>[ui.Prompt,ui.SamplePrompt,...panel.querySelectorAll('.speaking-model-answer,.speaking-review-prompt')].filter(Boolean)):null;
+ if(readingSize){readingSize.element.classList.add('speaking-reading-size');readingSize.element.hidden=true;panel.querySelector('.speaking-heading')?.insertBefore(readingSize.element,ui.Exit)}
  const OPIC_TOTAL=40*60,OPIC_SUGGESTED_SECONDS=120,OPIC_FIRST_SESSION=7;
  let exam='opic',mode='exam',questions=[],index=0,results=[],owner='',phase='setup',session=0,timer=null,overallTimer=null,deadline=0,expired=false,recorder=null,speech=null,surveyIndex=0,answers=[],level=0,goal='',plan=null,adjusted=false,listens=[],speechTimeout=null;
  let autoTranscribe=false,voiceApproved=null,voicePending=null,voiceCache=new Map(),speechRun=0,speechUrl=null,speechButton=null,speechLabel='',pronunciationCapability=null;
@@ -43,7 +45,7 @@
   const focused=!isPractice()&&['question','adjustment'].includes(screen);
   panel.classList.toggle('speaking-exam-active',focused);panel.dataset.exam=exam;
   ui.Title.textContent=focused?(exam==='opic'?'OPIc':'TOEIC Speaking')+' · 실전 모의고사':'Speaking Simulation';
-  ui.Exit.textContent=isPractice()?'연습 종료':'시험 종료';ui.Exit.hidden=['setup','review'].includes(screen);phase=screen;
+  ui.Exit.textContent=isPractice()?'연습 종료':'시험 종료';ui.Exit.hidden=['setup','review'].includes(screen);phase=screen;if(readingSize){readingSize.element.hidden=!['orientation','question','review','practicereview'].includes(screen);if(!readingSize.element.hidden)readingSize.refresh();else readingSize.clear()}
  }
  function status(message=''){ui.Status.textContent=message;}
  function clearTimer(){if(timer!==null)clearInterval(timer);timer=null;}
@@ -323,7 +325,7 @@
     const li=make('li');if(point.before&&point.after)li.append(make('span','speaking-evidence',point.before+' → '+point.after));
     li.append(make('div','',point.note));list.append(li);
    }
-   feedback.append(list);
+   feedback.append(list);readingSize?.refresh();
   }
   const needsAuto=()=>autoTranscribe&&!result.transcriptReady&&!result.transcribeAttempted&&!result.autoSkipped;
   const paint=()=>{
@@ -425,7 +427,7 @@
   const q=question(),token=session,result=results[index],item=make('div','speaking-review-item');
   ui.PracticeTitle.textContent=(index+1)+'번 · '+q.type;
   ui.PracticeNext.textContent=index===questions.length-1?'전체 결과 보기':'다음 문항';
-  item.append(make('p','',q.prompt),make('p','tiny',q.hint));appendPictureReview(item,q);ui.PracticeContent.append(item);
+  item.append(make('p','speaking-review-prompt',q.prompt),make('p','tiny',q.hint));appendPictureReview(item,q);ui.PracticeContent.append(item);readingSize?.refresh();
   let enabled=false,controller=null,checked=false;
   const valid=()=>current(token)&&phase==='practicereview'&&item.isConnected;
   const update=()=>{ui.Retry.disabled=ui.PracticeNext.disabled=!!controller?.busy||autoTranscribe&&!checked;};
@@ -467,9 +469,10 @@
   questions.forEach((q,i)=>{
    const item=make('details','speaking-review-item'),summary=make('summary','',(i+1)+'. '+q.type+(results[i]?' · 녹음 있음':' · 미응답'));
    item.open=!!results[i];item.ontoggle=()=>{if(valid())updateToggle();};
-   item.append(summary,make('p','',q.prompt),make('p','tiny',q.hint));appendPictureReview(item,q);ui.Recordings.append(item);
+   item.append(summary,make('p','speaking-review-prompt',q.prompt),make('p','tiny',q.hint));appendPictureReview(item,q);ui.Recordings.append(item);
    if(results[i])controllers.push(addAnalysis(item,q,i,results[i],token,()=>enabled,{locked:()=>batch,changed:updateBatch}));
   });
+  readingSize?.refresh();
   ui.ToggleAll.onclick=()=>{const open=!items().every(item=>item.open);for(const item of items())item.open=open;updateToggle();};
   ui.AnalyzeAll.hidden=!completed;updateToggle();updateBatch();
   async function runBatch(action,automatic=false){

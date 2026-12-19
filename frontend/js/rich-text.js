@@ -11,8 +11,33 @@ function richSelection(editors,enabled=()=>true){
  let editor=editors[0],range=null;
  function select(ed){if(editors.includes(ed)){editor=ed;if(range&&(!ed.contains(range.startContainer)||!ed.contains(range.endContainer)))range=null}}
  function save(){const sel=getSelection();if(!sel?.rangeCount)return;const r=sel.getRangeAt(0);for(const ed of editors)if(ed.contains(r.startContainer)&&ed.contains(r.endContainer)){editor=ed;range=r.cloneRange();break}}
- function restore(){if(!enabled())return false;if(!editor.isConnected||editor.hidden){editor=editors[0];range=null}if(!editor.isConnected)return false;editor.focus();const sel=getSelection();if(!sel)return false;if(!range||!editor.contains(range.startContainer)||!editor.contains(range.endContainer)){range=document.createRange();range.selectNodeContents(editor);range.collapse(false)}sel.removeAllRanges();sel.addRange(range);return true}
- return {save,restore,select,get range(){return range},clear(){range=null;editor=editors[0]}};
+ function restore(){
+  if(!enabled())return false;
+  if(!editor.isConnected||editor.hidden){editor=editors[0];range=null}
+  if(!editor.isConnected)return false;
+  // Focusing a contenteditable can synchronously fire its selection listeners.
+  // Preserve the intended range before focus instead of restoring the new default caret.
+  const target=editor;
+  let next=range?.cloneRange();
+  if(!next||!target.contains(next.startContainer)||!target.contains(next.endContainer)){
+   next=document.createRange();next.selectNodeContents(target);next.collapse(false);
+  }
+  target.focus({preventScroll:true});
+  const sel=getSelection();if(!sel||!target.isConnected||!target.contains(next.startContainer)||!target.contains(next.endContainer))return false;
+  editor=target;range=next;sel.removeAllRanges();sel.addRange(next);return true
+ }
+ function bookmark(){
+  save();if(!range||!editor.contains(range.startContainer)||!editor.contains(range.endContainer))return null;
+  const path=node=>{const result=[];while(node!==editor){const parent=node.parentNode;if(!parent)return null;result.unshift(Array.prototype.indexOf.call(parent.childNodes,node));node=parent}return result};
+  return {editor:editors.indexOf(editor),start:path(range.startContainer),end:path(range.endContainer),startOffset:range.startOffset,endOffset:range.endOffset,textLength:editor.textContent.length};
+ }
+ function restoreBookmark(mark){
+  const ed=editors[mark?.editor];if(!ed||ed.hidden||!ed.isConnected||ed.textContent.length!==mark.textLength)return false;
+  const resolve=path=>Array.isArray(path)?path.reduce((n,i)=>n?.childNodes[i],ed):null;
+  const start=resolve(mark.start),end=resolve(mark.end);if(!start||!end)return false;
+  try{const next=document.createRange();next.setStart(start,mark.startOffset);next.setEnd(end,mark.endOffset);editor=ed;range=next;return true}catch{return false}
+ }
+ return {save,restore,select,bookmark,restoreBookmark,get range(){return range},clear(){range=null;editor=editors[0]}};
 }
 function richValue(f){const ed=f.querySelector('.rich-editor');if(!ed)return null;const html=sanitizedRichHtml(ed.innerHTML);if(html.length>1500000)throw Error('본문 이미지 용량을 줄여 주세요 (최대 1.5 MB).');return html}
 const noteRichForms=new Set(['noteForm','calendarNoteForm','inlineNoteForm','historicalNoteForm']);
