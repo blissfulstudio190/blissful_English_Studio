@@ -40,9 +40,9 @@ footer .footer-bottom-row>button#contactCenterOpen:hover{background:#d8c6ed!impo
 body:has(footer #contactCenterOpen:not([hidden])) footer{padding-bottom:64px}
 body.mobile-menu-active:has(footer #contactCenterOpen:not([hidden])) footer{padding-bottom:64px}
 /* Keep support below the final interactive row on settings and teaching pages. */
-body:has(:is(#teacherProfile,#profile,#teacherNotesPage,#teacherLibraryPage,#adminAllNotesPage,#adminMaterialsPage,#accountingPage,#teacherMessagesPage):not(.hidden):not([hidden])) footer .footer-bottom-row{height:auto}
-body:has(:is(#teacherProfile,#profile,#teacherNotesPage,#teacherLibraryPage,#adminAllNotesPage,#adminMaterialsPage,#accountingPage,#teacherMessagesPage):not(.hidden):not([hidden])) footer .footer-bottom-row>button#contactCenterOpen:not([hidden]):not(.hidden){position:static!important;margin:6px 0!important}
-body:has(:is(#teacherProfile,#profile,#teacherNotesPage,#teacherLibraryPage,#adminAllNotesPage,#adminMaterialsPage,#accountingPage,#teacherMessagesPage):not(.hidden):not([hidden])) footer{padding-bottom:24px}
+body:has(:is(#teacherProfile,#profile,#studentNotePage,#teacherNotesPage,#teacherLibraryPage,#adminAllNotesPage,#adminMaterialsPage,#accountingPage,#teacherMessagesPage):not(.hidden):not([hidden])) footer .footer-bottom-row{height:auto}
+body:has(:is(#teacherProfile,#profile,#studentNotePage,#teacherNotesPage,#teacherLibraryPage,#adminAllNotesPage,#adminMaterialsPage,#accountingPage,#teacherMessagesPage):not(.hidden):not([hidden])) footer .footer-bottom-row>button#contactCenterOpen:not([hidden]):not(.hidden){position:static!important;margin:6px 0!important}
+body:has(:is(#teacherProfile,#profile,#studentNotePage,#teacherNotesPage,#teacherLibraryPage,#adminAllNotesPage,#adminMaterialsPage,#accountingPage,#teacherMessagesPage):not(.hidden):not([hidden])) footer{padding-bottom:24px}
 body.mobile-menu-active:has(:is(#teacherProfile,#profile):not(.hidden):not([hidden])) footer{padding-bottom:64px}
 footer :is(#contactCenterOpen,#installApp,.business-name-admin):focus-visible{outline:2px solid #795ca7;outline-offset:2px}
 @media(max-width:760px){
@@ -1062,7 +1062,7 @@ body :is(.rich-editor,.rich-render,.diary-rich-editor) :is(i,em){font-style:ital
 :is(main,dialog) :is(.rich-toolbar,.lesson-annotation-toolbar){background-color:var(--studio-toolbar-bg);border-color:var(--studio-reading-border)}
 #myLessons .lesson-note-inline{background-color:var(--studio-reading-surface);border-color:var(--studio-reading-border);color:var(--studio-reading-ink)}
 :is(#studentMaterialsPage,#adminAllNotesPage,#adminMaterialsPage) :is(.student-material-preview,.teacher-detail-pane,.teacher-list-pane,.student-material-list){background-color:var(--studio-reading-surface);border-color:var(--studio-reading-border)}
-:is(#lessonNoteDialog,#lessonNotesListDialog,#learningToolsDialog,#noteQuestionDialog,dialog.expandable-note-dialog){background-color:var(--studio-reading-surface);color:var(--studio-reading-ink)}
+:is(#learningToolsDialog,#noteQuestionDialog,dialog.expandable-note-dialog){background-color:var(--studio-reading-surface);color:var(--studio-reading-ink)}
 #teacherReaderPage .reader-workspace{background-color:var(--studio-reading-surface);border-color:var(--studio-reading-border)}
 #teacherReaderPage :is(.reader-toolbar,.reader-paper-tools){background-color:var(--studio-toolbar-bg);border-color:var(--studio-reading-border)}
 #teacherReaderPage .reader-paper{background-color:var(--studio-reader-bg);color:var(--studio-reading-ink)}

@@ -17,11 +17,52 @@ async function loadExtras(){const epoch=++studentDirectoryEpoch;if(admin){const 
 let items=data.items.filter(r=>!isTeacher||r.owner===extraOwner);for(let k of (isTeacher?['note','referral']:['note'])){let h=make('h3','',({message:'Private messages · 1:1 문의',note:'Lesson notes · 수업 일지',wait:'Waiting list · 예약 대기',referral:'Referral rewards · 친구 추천',review:'Reviews · 수강 후기'})[k]);el.append(h);let list=items.filter(r=>r.kind===k);if(!list.length)el.append(make('p','tiny','No entries yet.'));for(let r of list){let card=extraCard(k==='message'?r.sender+' · '+boardDate(r.created):k==='note'?'Lesson note':k==='wait'?r.date+' · '+r.start+' · '+r.duration+' min':k==='referral'?'Referral · '+r.state:'★'.repeat(r.rating)+' · '+r.state,r.text|| (k==='wait'?(r.available?'Available now — reserve before someone else does.':'Waiting for opening; refresh to check.') :k==='referral'?(r.state==='approved'?'Reward granted':'Awaiting qualifying lesson and teacher approval'):'') ,r.attachment);if(k==='wait'&&!isTeacher){if(r.available)card.append(button('Book this time','secondary',()=>{resetEdit();duration=r.duration;selected=r.date;start=r.start;let d=selected.split('-').map(Number);year=d[0];month=d[1]-1;renderDur();renderCal();view('student')}));card.append(button('Withdraw','danger',async()=>{await extraAction({action:'withdraw',id:r.id});await loadExtras()}))}if(k==='referral'&&isTeacher&&r.state==='pending')card.append(button('Approve free 50-min pass','secondary',async()=>{try{await extraAction({action:'reward',owner:r.owner,id:r.id});await loadExtras()}catch(e){alert(e.message)}}));if(k==='review'&&isTeacher)for(let state of ['approved','rejected'])card.append(button(state==='approved'?'Publish':'Hide','secondary',async()=>{await extraAction({action:'moderate',owner:r.owner,id:r.id,state});await loadExtras()}));el.append(card)}}if(isTeacher){el.append(make('h3','','Pass adjustment log'));for(let r of data.adjustments.filter(r=>r.student_id===extraOwner||r.owner===extraOwner))el.append(extraCard(`${r.delta>0?'+':''}${r.delta} · ${r.duration} min`,r.reason))}}
 function defaultNoteTitle(name,date){const raw=String(date||'').slice(0,10),match=/^(\d{4})-(\d{2})-(\d{2})$/.exec(raw),months=['January','February','March','April','May','June','July','August','September','October','November','December'];const formatted=match&&months[Number(match[2])-1]?months[Number(match[2])-1]+' '+Number(match[3])+', '+match[1]:raw;return (name||'Student')+(formatted?' · '+formatted:'')}
 function fillNoteEditor(){let n=extraData?.items.find(r=>r.kind==='note'&&r.owner===extraOwner&&r.booking===$('#noteBooking').value);const f=$('#noteForm'),name=extraData?.students.find(r=>r.id===extraOwner)?.name,date=$('#noteBooking').selectedOptions[0]?.textContent||'';detachNoteDraft(f);f.elements.title.value=n?.title||defaultNoteTitle(name,date);setRichEditor(f,n?.text||'',n?.rich);fillLessonFields(f,n,extraData,extraOwner,$('#noteBooking').value,name,date,extraLessonBookings);$('#noteAttachmentStatus').textContent=n?.attachment?'Existing attachment: '+n.attachment.name+' (retained unless replaced)':'';setLessonNoteEmailTarget(f,()=>n?{owner:n.owner,booking:n.booking}:null);f.querySelector('[data-note-list]').onclick=()=>openAllStudentNotes(extraOwner);beginNoteDraft(f,extraOwner,$('#noteBooking').value);}
-async function closeLessonNoteWithHomework(){const dialog=$('#lessonNoteDialog'),writer=dialog._homeworkAutosave;if(writer?.busy?.())return;if(writer?.dirty()&&!await writer.settle()&&!confirm('숙제가 저장되지 않았습니다. 닫을까요?'))return;if(dialog.open)dialog.close()}
-$('#lessonNoteDialog').addEventListener('cancel',event=>{const dialog=event.currentTarget;if(dialog._homeworkAutosave?.dirty()||dialog._homeworkAutosave?.busy?.()){event.preventDefault();void closeLessonNoteWithHomework()}});
-window.addEventListener('beforeunload',event=>{if($('#lessonNoteDialog')?._homeworkAutosave?.dirty()||$('#lessonNoteDialog')?._homeworkAutosave?.busy?.()){event.preventDefault();event.returnValue=''}});
-let lessonPopupEpoch=0;async function showLessonNote(id,lessonDate='',options={}){if(!canViewMyNotes())return;const owner=student.id,seq=++lessonPopupEpoch,dialog=$('#lessonNoteDialog'),el=$('#lessonNoteBody');disposeInlineStudy(el);el.textContent='수업일지를 불러오는 중입니다.';if(!dialog.open)dialog.showModal();try{const data=await workspace();if(seq!==lessonPopupEpoch||student?.id!==owner||!canViewMyNotes()||!dialog.open)return;const r=data.items.find(x=>x.kind==='note'&&x.owner===owner&&(options.noteId?x.id===options.noteId:x.booking===id));el.replaceChildren();if(!r)el.append(make('p','tiny','아직 등록된 수업일지가 없습니다.'));else el.append(noteWithQuestions({...r,student_name:r.student_name||student.name,lesson_date:r.lesson_date||lessonDate},'Teacher’s notes',data.items.find(x=>x.kind==='lesson_annotation'&&x.note_id===r.id&&x.owner===owner),data.items.find(x=>x.kind==='student_lesson_note_edit'&&x.note_id===r.id&&x.owner===owner),options))}catch(e){if(seq===lessonPopupEpoch&&student?.id===owner&&dialog.open)el.textContent=e.message}}
-$('#extraNav').onclick=()=>view('extras');$('#extraRefresh').onclick=()=>loadExtras().catch(e=>setStudioNotice($('#extraStatus'),e.message,'error'));$('#extraStudent').onchange=()=>{extraOwner=$('#extraStudent').value;loadExtras()};$('#noteBooking').onchange=fillNoteEditor;$('#noteClose').onclick=closeLessonNoteWithHomework;
+// Note identifiers stay in the signed-in page. A cold link opens the list.
+let activeStudentNote=null;
+function clearStudentNote(){
+ const note=activeStudentNote;
+ if(!note)return;
+ activeStudentNote=null;
+ note.writer?.dispose();
+ const body=$('#lessonNoteBody');disposeInlineStudy(body);body.replaceChildren();
+}
+async function finishStudentHomework(){
+ const note=activeStudentNote,writer=note?.writer;
+ if(!writer?.pending())return true;
+ if(note.leaving||writer.busy())return false;
+ note.leaving=true;
+ try{
+  const saved=await writer.settle();
+  if(activeStudentNote!==note||!canViewMyNotes()||student.id!==note.owner)return false;
+  if(!saved){
+   if(!confirm('숙제가 저장되지 않았습니다. 닫을까요?'))return false;
+   writer.dispose();note.writer=null;
+  }
+  return true;
+ }finally{note.leaving=false}
+}
+window.addEventListener('beforeunload',event=>{
+ if(activeStudentNote?.writer?.pending()){event.preventDefault();event.returnValue=''}
+});
+function showLessonNote(id,lessonDate='',options={}){
+ if(!canViewMyNotes())return;
+ view('studentNotePage',false,{lesson:{id,lessonDate,options}});
+}
+async function loadStudentNote({id,lessonDate,options}){
+ const owner=student.id,note=activeStudentNote={owner,url:location.href},el=$('#lessonNoteBody');
+ const current=()=>note===activeStudentNote&&student?.id===owner&&canViewMyNotes();
+ el.textContent='수업일지를 불러오는 중입니다.';
+ try{
+  const data=await workspace();
+  if(!current())return;
+  const r=data.items.find(x=>x.kind==='note'&&x.owner===owner&&(options.noteId?x.id===options.noteId:x.booking===id));
+  if(!r){el.textContent='아직 등록된 수업일지가 없습니다.';return}
+  const related=kind=>data.items.find(x=>x.kind===kind&&x.note_id===r.id&&x.owner===owner);
+  el.replaceChildren(noteWithQuestions({...r,student_name:r.student_name||student.name,lesson_date:r.lesson_date||lessonDate},
+   'Teacher’s notes',related('lesson_annotation'),related('student_lesson_note_edit'),options));
+ }catch(error){if(current())el.textContent=error.message}
+}
+$('#extraNav').onclick=()=>view('extras');$('#extraRefresh').onclick=()=>loadExtras().catch(e=>setStudioNotice($('#extraStatus'),e.message,'error'));$('#extraStudent').onchange=()=>{extraOwner=$('#extraStudent').value;loadExtras()};$('#noteBooking').onchange=fillNoteEditor;$('#noteClose').onclick=()=>view('myLessons',false,{learningTab:'lessons'});
 for(let [id,act] of [['noteForm','note'],['manualForm','manual'],['adjustForm','adjust']])wireExtraForm(id,act,loadExtras);
 wireExtraForm('referralForm','referral',loadStudentTools);
 async function loadStudentTools(){if(!student||admin)return;const owner=student.id,data=await workspace();if(student?.id!==owner||admin)return;$('#refCode').textContent=data.code||'';let f=$('#referralEntries');f.replaceChildren();const rows=data.items.filter(r=>r.owner===owner&&r.kind==='referral');if(!rows.length)f.append(make('p','tiny','No referral submitted yet.'));for(const r of rows)f.append(extraCard('Referral · '+r.state,r.state==='approved'?'Reward granted':'Awaiting qualifying lesson and teacher approval'));}

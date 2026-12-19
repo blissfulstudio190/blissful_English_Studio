@@ -115,6 +115,73 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 finally:
                     browser.close()
 
+    def test_student_note_detail_is_a_page_and_keeps_homework_on_save_failure(self):
+        from urllib.parse import urlsplit
+        from studio_page import load_studio_page
+        html = load_studio_page()
+        person = dict(id='learner', name='Example')
+        lesson = dict(id='session-id', student_id=person['id'], date='2025-05-14',
+                      start='11:00', end='11:50', duration=50, amount=47500, status='paid')
+        note = dict(id='private-note-id', owner=person['id'], kind='note', booking=lesson['id'],
+                    title='A reading lesson', text='A short passage.', lesson_date=lesson['date'],
+                    hw_today='Describe a book.')
+        responses = {
+            '/api/student/me': dict(student=person),
+            '/api/student/history': dict(records=[lesson], events=[]),
+            '/api/studio/workspace': dict(items=[note], students=[]),
+            '/api/learning/homework': dict(accepted=True, text='', completed=False, updated=1),
+            '/api/config': {}
+        }
+        writes = []
+        def serve(route):
+            request = route.request
+            path = urlsplit(request.url).path
+            if request.resource_type == 'document':
+                return route.fulfill(content_type='text/html; charset=utf-8', body=html)
+            if path == '/api/learning/homework' and request.method == 'POST':
+                writes.append(request.post_data_json)
+                if reject:
+                    return route.fulfill(status=409, json={'error': 'Draft conflict'})
+                return route.fulfill(json=dict(updated=2, completed=False))
+            if path.startswith('/api/'):
+                return route.fulfill(json=responses.get(path, dict(items=[], records=[], slots=[], voices=[])))
+            return route.abort()
+
+        with sync_playwright() as p:
+            for engine in os.environ.get('STUDY_ENGINES', 'chromium').split(','):
+                browser = getattr(p, engine).launch(headless=True)
+                try:
+                    reject = True
+                    page = browser.new_page(viewport=dict(width=390, height=844), service_workers='block')
+                    page.set_default_timeout(6000)
+                    page.route('**/*', serve)
+                    errors = []
+                    page.on('pageerror', lambda exc: errors.append(str(exc)))
+                    page.goto('https://studio.test/?page=my-lessons&tab=lessons')
+                    link = page.locator('.lesson-note-link')
+                    link.click()
+                    expect(page.locator('#studentNotePage')).to_be_visible()
+                    expect(page.locator('#lessonNoteBody .lesson-auto-heading')).to_have_count(1)
+                    expect(page.locator('dialog[open]')).to_have_count(0)
+                    self.assertNotIn(note['id'], page.url)
+                    self.assertNotIn(lesson['id'], page.url)
+                    page.locator('#lessonNoteBody .lesson-homework summary').click()
+                    answer = page.locator('.lesson-homework-form textarea')
+                    answer.fill('I enjoyed the ending.')
+                    page.once('dialog', lambda dialog: dialog.dismiss())
+                    page.locator('#noteClose').click()
+                    page.wait_for_function('activeStudentNote && !activeStudentNote.leaving')
+                    expect(answer).to_have_value('I enjoyed the ending.')
+                    self.assertEqual(writes[-1]['note_id'], note['id'])
+                    reject = False
+                    page.go_back()
+                    expect(link).to_be_visible()
+                    self.assertEqual(writes[-1]['text'], 'I enjoyed the ending.')
+                    expect(page.locator('#lessonNoteBody')).to_be_empty()
+                    self.assertEqual(errors, [])
+                finally:
+                    browser.close()
+
     def test_continuous_material_reader_and_saved_notebook_feedback(self):
         """Use the production DOM, player mapping and full cascade, with no external services."""
         from studio_page import load_studio_page
@@ -1166,7 +1233,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
             browser=p.chromium.launch(headless=True,executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
             try:
                 page=browser.new_page()
-                page.set_content('<main>'+markup+'<div id="lessonNotesPanel">Sample lesson note</div></main><style>.hidden{display:none!important}</style>')
+                page.set_content('<main>'+markup+'</main><style>.hidden{display:none!important}</style>')
                 page.add_script_tag(content="""
                     const $=s=>document.querySelector(s);
                     let student={id:'sample',guest_trial:false},admin=false,config={review:false},

@@ -1153,14 +1153,11 @@ button.insight-search-row{display:grid;text-align:left;justify-content:start;wid
  :is(#studentMaterialPreview,#adminMaterialPreview,#adminNotePreview,#lessonNoteBody) :is(.material-dictionary,.lesson-annotation-toolbar,.pdf-study-toolbar) button:not(.pdf-annotation-marker){
   min-height:44px!important;max-width:100%;white-space:normal
  }
- :is(#lessonNoteDialog,#lessonNotesListDialog)[open]{
-  width:calc(100vw - 12px)!important;max-width:calc(100vw - 12px)!important;max-height:calc(100dvh - 16px);padding:10px
- }
- :is(#inlineNoteForm,#materialNoteForm,#lessonNoteDialog,#lessonNotesListDialog) :is(input:not([type=checkbox]):not([type=radio]):not([type=color]),textarea,select){
+ :is(#inlineNoteForm,#materialNoteForm,#studentNotePage,#lessonNotesPanel) :is(input:not([type=checkbox]):not([type=radio]):not([type=color]),textarea,select){
   box-sizing:border-box;max-width:100%;min-width:0;font-size:16px!important
  }
  :is(#inlineNoteForm,#materialNoteForm) .fields{grid-template-columns:minmax(0,1fr)}
- :is(#lessonNoteDialog,#lessonNotesListDialog) .lesson-note-popup{min-height:44px}
+ #lessonNotesPanel .lesson-note-link{min-height:44px;white-space:normal;overflow-wrap:anywhere;text-align:left}
  #studentJournalPage.diary-compact-dialog .diary-rich-toolbar :is(button,select){
   min-height:44px!important;height:auto!important;max-width:100%;font-size:14px!important
  }
@@ -2612,7 +2609,10 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  .today-learning-row>.homework-accept-control{flex-basis:100%}
  .note-library-picker{gap:6px}
  #teacherStudentPicker{max-width:min(560px,calc(100vw - 24px))}
- #teacherNotesPage>.teacher-page-heading,#teacherLibraryPage>.teacher-page-heading{min-height:44px}
+ :is(#teacherNotesPage,#studentNotePage,#teacherLibraryPage)>.teacher-page-heading{min-height:44px}
+ #studentNotePage>.teacher-page-heading>button{width:auto!important;margin:0;min-height:44px;flex:0 0 auto}
+ #studentNotePage .teacher-page-heading>h2{margin:0;overflow-wrap:anywhere}
+ #studentNotePage :is(.lesson-topic,.lesson-auto-heading,.lesson-hw-label){font-size:16px;line-height:1.5;overflow-wrap:anywhere}
  #accountingPage>.teacher-page-heading>#acctAdd{width:auto!important;min-height:44px;flex:0 0 auto}
  @media(max-width:420px){
   #teacherLibraryPage>.teacher-page-heading>.teacher-library-new{font-size:0!important;width:44px!important;height:44px;padding:0!important}
@@ -2688,10 +2688,10 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
 <style id="teacher-shared-workspace-layout">
 /* Shared teacher shell; preserves full-width calendar, Reader/Focus Mode, and print. */
 @media screen{
- :is(#extras,#accountingPage,#teacherMessagesPage,#teacherProfile,#teacherNotesPage,#teacherLibraryPage,#adminAllNotesPage,#adminMaterialsPage,#moderator,#dailyModerator){--teacher-section-gap:16px;--teacher-settings-width:960px}
- main.wrap>:is(#extras,#accountingPage,#teacherMessagesPage,#teacherProfile,#teacherNotesPage,#teacherLibraryPage,#adminAllNotesPage,#adminMaterialsPage)>.teacher-page-heading,
+ :is(#extras,#accountingPage,#teacherMessagesPage,#teacherProfile,#teacherNotesPage,#teacherLibraryPage,#studentNotePage,#adminAllNotesPage,#adminMaterialsPage,#moderator,#dailyModerator){--teacher-section-gap:16px;--teacher-settings-width:960px}
+ main.wrap>:is(#extras,#accountingPage,#teacherMessagesPage,#teacherProfile,#teacherNotesPage,#teacherLibraryPage,#studentNotePage,#adminAllNotesPage,#adminMaterialsPage)>.teacher-page-heading,
  main.wrap>#extras>.hero{margin-block:0 var(--teacher-section-gap);align-items:center;gap:8px}
- main.wrap>:is(#extras,#accountingPage,#teacherMessagesPage,#teacherProfile,#teacherNotesPage,#teacherLibraryPage,#adminAllNotesPage,#adminMaterialsPage)>.teacher-page-heading>:is(h1,h2),
+ main.wrap>:is(#extras,#accountingPage,#teacherMessagesPage,#teacherProfile,#teacherNotesPage,#teacherLibraryPage,#studentNotePage,#adminAllNotesPage,#adminMaterialsPage)>.teacher-page-heading>:is(h1,h2),
  main.wrap>#extras>.hero h1{flex:1 1 auto;min-width:0;font-size:clamp(25px,2.4vw,30px)!important;line-height:1.3;font-family:var(--studio-display-font)!important}
  :is(#acctAdd,#addPrivateStudent,#directTeacherOpen,#adminAddPast,#adminNewMaterial,#teacherStudentPreviewOpen){background:#e6dff0!important;color:#514164!important;border-color:#cbbdde!important}
  .teacher-calendar-toolbar{flex-wrap:wrap;gap:8px}
