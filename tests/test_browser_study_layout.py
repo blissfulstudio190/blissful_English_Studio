@@ -222,10 +222,62 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         fonts = item.evaluate('e=>getComputedStyle(e).fontFamily')
                         self.assertIn('Studio Georgia Latin', fonts)
                         self.assertIn('Gowun Dodum', fonts)
+                        self.assertEqual(item.evaluate('e=>getComputedStyle(e).fontWeight'),'400')
+                        self.assertEqual(item.evaluate('e=>getComputedStyle(e).fontSynthesis'),'none')
                     outside = page.locator('#outsideNav').evaluate('e=>getComputedStyle(e).fontFamily')
                     self.assertNotIn('Studio Georgia Latin', outside)
                     selected = page.locator('#teacherWorkspaceSideNav [aria-current=page]')
                     self.assertEqual(selected.evaluate('e=>getComputedStyle(e).backgroundColor'), 'rgb(233, 224, 242)')
+            finally:
+                browser.close()
+
+    def test_material_library_assignment_switches_screen_and_returns_after_success(self):
+        shell=(ROOT/'static/index.html').read_text()
+        styles=''.join((ROOT/path).read_text() for path in re.findall(
+            r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',shell))
+        source=(ROOT/'frontend/js/teacher-workspace.js').read_text()
+        library=source[source.index('async function openTeacherMaterialLibrary('):source.index('function setNoteLibrarySelection(')]
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
+            try:
+                for width in (1100,390,320):
+                    with self.subTest(width=width):
+                        page=browser.new_page(viewport={'width':width,'height':840})
+                        page.set_content(styles+'<main class="wrap"></main>')
+                        page.add_script_tag(content="""
+                            const qaIdentity=()=> 'teacher',local=false,config={},materialPageOwner='different';
+                            const make=(tag,cls='',text='')=>{const el=document.createElement(tag);el.className=cls;el.textContent=text;return el};
+                            const button=(label,cls,callback)=>{const el=make('button',cls,label);el.type='button';el.onclick=callback;return el};
+                            const managementDialog=(id,title)=>{const d=make('dialog');d.id=id;const head=make('div','month'),h=make('h2','',title),body=make('div');body.id=id+'Body';head.append(h,button('Close','secondary',()=>d.close()));d.append(head,body);document.body.append(d);return d};
+                            const workspace=async()=>({students:[{id:'student',name:'Sample student'},{id:'other',name:'Another student'}]});
+                            const matchesSearch=(q,s)=>s.toLowerCase().includes(q.toLowerCase()),teacherStudentName=s=>s.name,lessonPager=()=>{};
+                            let attempts=0;
+                            async function api(path,data){if(data?.action==='assign'){attempts++;if(attempts===1)throw Error('Request failed');return {assigned:1}}return {page:1,pages:1,items:[{id:'material',title:'Sample material with a long title',filename:'sample.pdf'}]}}
+                        """+library+"openTeacherMaterialLibrary()")
+                        expect(page.locator('.teacher-library-row')).to_be_visible()
+                        expect(page.locator('.teacher-library-actions')).not_to_be_visible()
+                        check=page.locator('.teacher-library-row input')
+                        self.assertLessEqual(check.bounding_box()['width'],20)
+                        self.assertGreater(page.locator('.teacher-library-row button').bounding_box()['width'],130)
+                        check.check()
+                        page.get_by_role('button',name='Assign selected (1)').click()
+                        expect(page.locator('.teacher-library-layout')).not_to_be_visible()
+                        expect(page.locator('.teacher-library-toolbar')).not_to_be_visible()
+                        expect(page.locator('.teacher-library-assignment')).to_be_visible()
+                        expect(page.locator('#teacherMaterialLibraryDialog h2')).to_have_text('Assign materials')
+                        page.get_by_label('Sample student',exact=True).check()
+                        page.get_by_role('button',name='Assign to 1 student',exact=True).click()
+                        expect(page.locator('#teacherMaterialLibraryDialogBody>.message')).to_have_text('Request failed')
+                        expect(page.get_by_label('Sample student',exact=True)).to_be_checked()
+                        page.get_by_role('button',name='Assign to 1 student',exact=True).click()
+                        expect(page.locator('.teacher-library-assignment')).not_to_be_visible()
+                        expect(page.locator('.teacher-library-layout')).to_be_visible()
+                        expect(page.locator('#teacherMaterialLibraryDialog h2')).to_have_text('Lesson Materials Library')
+                        expect(page.locator('#teacherMaterialLibraryDialogBody>.message')).to_have_text('1 material assigned.')
+                        expect(check).not_to_be_checked()
+                        expect(page.locator('.teacher-library-actions')).not_to_be_visible()
+                        self.assertTrue(page.locator('#teacherMaterialLibraryDialog').evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
+                        page.close()
             finally:
                 browser.close()
 
@@ -1598,7 +1650,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.add_script_tag(content=action_script)
                 for selector,icon,label in [
                     ('#booking','calendar','수업 예약하기'),('#search','search','통합 검색'),
-                    ('#vocab','vocab','단어장 복습 · 0'),('#mistakes','mistakes','오답노트 · 3'),
+                    ('#vocab','repeat','단어장 복습 · 0'),('#mistakes','mistakes','오답노트 · 3'),
                     ('#urgent','urgent','Urgent'),('#important','star','Important'),
                 ]:
                     expect(page.locator(selector)).to_have_attribute('data-action-icon',icon)
@@ -1692,7 +1744,7 @@ class VocabularyPracticeLayout(unittest.TestCase):
         source = (ROOT / 'frontend/js/learning-tools.js').read_text()
         writing = source[source.index('function attachVocabWriting('):
                          source.index("let vocabularyReviewFilter='all'")]
-        progress = source[source.index("let progressOwner=''"):
+        progress = source[source.index('const progressPeriods='):
                           source.index('async function refreshLearningOverview()')]
         shell = (ROOT / 'static/index.html').read_text()
         styles = ''.join((ROOT / path).read_text() for path in re.findall(
@@ -1703,9 +1755,11 @@ class VocabularyPracticeLayout(unittest.TestCase):
                 page = browser.new_page(viewport={'width':900,'height':1000})
                 page.set_content(styles + '''<main class="wrap"><section id="myLessons"><div id="notesPanel"><div id="entry" class="notebook-vocab-entry">
                     <div id="actions" class="notebook-entry-actions"></div></div></div>
-                    <div id="studentProgress"><select id="myProgressPeriod"><option value="all">All Time</option>
-                    <option value="year">This Year</option><option value="month">This Month</option></select>
-                    <div id="myProgressMonth"></div><div id="myProgressList"></div></div></section></main>''')
+                    <div id="studentProgress"><select id="myProgressPeriod"><option value="week">Last 7 Days</option>
+                    <option value="months_1">Last 1 Month</option><option value="months_3">Last 3 Months</option>
+                    <option value="months_6">Last 6 Months</option><option value="months_12">Last 1 Year</option>
+                    <option value="all">All Time</option><option value="month" hidden disabled>This Month</option></select>
+                    <div id="myProgressDetails" hidden></div><div id="myProgressList"></div></div></section></main>''')
                 page.add_script_tag(content="""
                     const $=s=>document.querySelector(s);
                     const local=false, qaIdentity=()=> 'student';
@@ -1729,7 +1783,7 @@ class VocabularyPracticeLayout(unittest.TestCase):
                 """ + writing + progress + """
                     attachVocabWriting($('#entry'),$('#actions'),{id:'test'},()=>true);
                     progressSnapshot={day:'2026-12-19',month:'2026-12',periods:{
-                        all:{days:20,lessons:10,journals:8},year:{days:12,lessons:6,journals:4},month:{days:3,lessons:2,journals:1}}};
+                        week:{days:3,lessons:2,journals:1},months_1:{days:6,lessons:3,journals:2},months_3:{days:9,lessons:4,journals:3},months_6:{days:12,lessons:6,journals:4},months_12:{days:16,lessons:8,journals:6},all:{days:20,lessons:10,journals:8},month:{days:4,lessons:2,journals:1}}};
                     paintProgress();
                 """)
                 self.assertEqual(page.evaluate('calls.length'),0)
@@ -1746,11 +1800,11 @@ class VocabularyPracticeLayout(unittest.TestCase):
                 expect(page.locator('.vocab-linked-mistakes')).to_contain_text('연결된 오답 1개')
                 page.locator('.vocab-writing-result').get_by_role('button',name='Shadowing').click()
                 self.assertEqual(page.evaluate('spoken'),'I made progress.')
-                expect(page.locator('#myProgressList')).to_contain_text('20일')
-                page.locator('#myProgressPeriod').select_option('year')
-                expect(page.locator('#myProgressList')).to_contain_text('12일')
-                page.locator('#myProgressPeriod').select_option('month')
+                expect(page.locator('#myProgressPeriod')).to_have_value('week')
                 expect(page.locator('#myProgressList')).to_contain_text('3일')
+                for period, days in [('months_1',6),('months_3',9),('months_6',12),('months_12',16),('all',20),('week',3)]:
+                    page.locator('#myProgressPeriod').select_option(period)
+                    expect(page.locator('#myProgressList')).to_contain_text(f'{days}일')
                 page.evaluate("progressSnapshot={day:'2026-12-19',month:'2026-12',periods:{month:{days:3,lessons:2,journals:null}}};progressPeriod='all';paintProgress()")
                 expect(page.locator('#myProgressList')).to_contain_text('비공개')
                 expect(page.locator('#myProgressPeriod')).to_have_value('month')

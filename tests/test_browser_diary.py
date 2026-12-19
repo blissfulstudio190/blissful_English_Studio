@@ -406,6 +406,8 @@ class BrowserDiary(unittest.TestCase):
         tools=(ROOT/'frontend/js/learning-tools.js').read_text()
         painter=tools[tools.index('function paintLearningTasks('):tools.index('async function changeLearningTask(')]
         insights=(ROOT/'frontend/js/learning-insights.js').read_text()
+        progress=tools[tools.index('const progressPeriods='):tools.index('async function refreshLearningOverview()')]
+        icons=(ROOT/'frontend/js/workspace-ui.js').read_text().split('// Shared text + icon action vocabulary.',1)[1]
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:
@@ -417,9 +419,11 @@ class BrowserDiary(unittest.TestCase):
                         const currentStudioView='myLessons';
                         function make(t,c='',text=''){const e=document.createElement(t);e.className=c;e.textContent=text;return e}
                         function button(t,c,fn){const e=make('button',c,t);e.type='button';e.onclick=fn;return e}
-                    """+painter+insights+"""
+                    """+painter+insights+progress+'// Shared text + icon action vocabulary.'+icons+"""
                         paintLearningTasks([{id:'one',text:'Read chapter 6',urgent:true},{id:'two',text:'Long task '+ 'word'.repeat(45),important:true},{id:'three',text:'Review vocabulary',done:true}]);
-                        StudioLearningInsights.paint({insights:{goals:{read:1,listen:1,write:1},today_counts:{read:0,listen:0,write:1},vocab_due:2,week:{total:{},days:[]}}});
+                        StudioLearningInsights.paint({insights:{goals:{read:1,listen:1,write:1},today_counts:{read:0,listen:0,write:1},vocab_due:2,week:{total:{minutes:50,read:1,listen:1,shadow:0},days:[]}}});
+                        progressSnapshot={periods:{week:{days:1,lessons:1,journals:1},all:{days:8,lessons:5,journals:6}}};
+                        $('#myProgressOverview').hidden=false;paintProgress();
                     """)
                     result=page.evaluate("""()=>{
                         const r=s=>document.querySelector(s).getBoundingClientRect();
@@ -443,14 +447,25 @@ class BrowserDiary(unittest.TestCase):
                     expect(page.locator('#learningInsights .insight-next')).to_have_count(0)
                     expect(page.locator('.insight-goals')).to_have_count(0)
                     expect(page.locator('.insight-week-report')).to_be_visible()
-                    page.locator('#myProgressOverview').evaluate('e=>e.hidden=false')
                     page.locator('#todayLearning').evaluate('e=>e.hidden=false')
-                    expect(page.locator('#myProgressOverview > summary')).to_have_text('My Progress')
-                    expect(page.locator('#myProgressOverview')).not_to_have_attribute('open','')
-                    page.locator('#myProgressOverview > summary').click()
-                    self.assertEqual(page.locator('#myProgressList').evaluate('e=>getComputedStyle(e).display'),'flex')
-                    page.locator('#myProgressOverview > summary').click()
+                    expect(page.locator('#myProgressTitle')).to_have_text('My Progress')
+                    self.assertEqual(page.locator('#myProgressList').evaluate('e=>getComputedStyle(e).display'),'grid')
+                    tiles=page.locator('#myProgressList .monthly-progress-metric').all()
+                    self.assertEqual(len(tiles),3)
+                    tile_boxes=[tile.bounding_box() for tile in tiles]
+                    self.assertLess(max(b['y'] for b in tile_boxes)-min(b['y'] for b in tile_boxes),2)
+                    title_box=page.locator('#myProgressTitle').bounding_box()
+                    period_box=page.locator('#myProgressPeriod').bounding_box()
+                    self.assertGreaterEqual(period_box['x'],title_box['x']+title_box['width']-1)
                     expect(page.locator('.insight-week-report')).not_to_have_attribute('open','')
+                    page.locator('.insight-week-report>summary').click()
+                    expect(page.locator('.insight-week-report')).to_have_attribute('open','')
+                    page.locator('.insight-week-report>summary').click()
+                    page.locator('#myProgressPeriod').select_option('all')
+                    expect(page.locator('.insight-week-report')).not_to_be_visible()
+                    expect(page.locator('#myProgressList')).to_contain_text('8일')
+                    page.locator('#myProgressPeriod').select_option('week')
+                    expect(page.locator('.insight-week-report')).to_be_visible()
                     expect(page.locator('#learningGoalActions .insight-week-report')).to_have_count(1)
                     page.locator('#learningGarden').evaluate("e=>e.classList.remove('hidden')")
                     garden=page.locator('#learningGarden').bounding_box()
@@ -469,6 +484,7 @@ class BrowserDiary(unittest.TestCase):
                     controls=page.locator('.learning-action-row button:visible').all()
                     self.assertEqual([b.evaluate('e=>getComputedStyle(e).fontWeight') for b in controls],['500']*len(controls))
                     self.assertEqual([b.get_attribute('data-action-icon') for b in controls],['book','edit','repeat','search'])
+                    self.assertTrue(all(b.evaluate("e=>getComputedStyle(e,'::before').content !== 'none' && getComputedStyle(e,'::before').maskImage !== 'none'") for b in controls))
                     boxes=[b.bounding_box() for b in controls]
                     self.assertTrue(all(b['height']>=44 for b in boxes),(width,boxes))
                     self.assertLessEqual(max(b['height'] for b in boxes)-min(b['height'] for b in boxes),2)

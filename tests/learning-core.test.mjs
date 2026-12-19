@@ -311,7 +311,7 @@ test('shared action icons preserve labels and skip existing and authored control
     removeAttribute(name) {if (name === 'data-action-icon') delete this.dataset.actionIcon},
   });
   const cases = [
-    ['수업 예약하기','calendar'], ['통합 검색','search'], ['단어장 복습 · 0','vocab'],
+    ['수업 예약하기','calendar'], ['통합 검색','search'], ['단어장 복습 · 0','repeat'], ['문서 이어읽기','book'], ['일기 이어읽기','book'], ['수업 자료 이어읽기','book'], ['일기 이어쓰기','edit'], ['내 학습 검색','search'],
     ['오답노트 · 3','mistakes'], ['Urgent','urgent'], ['Important','star'],
     ['예약 확인','calendar'], ['수강권 충전','ticket'], ['저장','save'], ['삭제','trash'],
     ['이메일 보내기','mail'], ['Reader','book'], ['Shadowing','mic'], ['결제하기','wallet'],
@@ -371,6 +371,72 @@ test('shared action icons preserve labels and skip existing and authored control
   assert.equal(added.dataset.actionIcon,'mistakes');
   assert.deepEqual(Array.from(observedOptions.attributeFilter),['data-study-icon','data-speech-action','data-icon','contenteditable']);
   assert.ok(!observedOptions.attributeFilter.includes('data-action-icon'));
+});
+
+test('progress selector uses rolling periods, gates weekly details and retains legacy privacy', () => {
+  const source=readFileSync(new URL('../frontend/js/learning-tools.js',import.meta.url),'utf8');
+  const script=source.slice(source.indexOf('const progressPeriods='),source.indexOf('async function refreshLearningOverview()'));
+  const make=(tag,cls='',textContent='')=>({tag,cls,textContent,children:[],append(...children){this.children.push(...children)},replaceChildren(){this.children=[]}});
+  const selector={value:'',options:['week','months_1','months_3','months_6','months_12','all','month'].map(value=>({value})),addEventListener(_event,fn){this.change=fn}};
+  const host=make('div'),details={childElementCount:1,hidden:true};
+  const api=vm.runInNewContext(script+`;({setSnapshot(periods){progressSnapshot={periods};paintProgress()},choose(period){selector.value=period;selector.change()}})`,{$:key=>({'#myProgressPeriod':selector,'#myProgressList':host,'#myProgressDetails':details}[key]),selector,make});
+  const periods=Object.fromEntries(selector.options.map((option,index)=>[option.value,{days:index+1,lessons:index,journals:index}]));
+  api.setSnapshot(periods);
+  assert.equal(selector.value,'week');
+  assert.equal(details.hidden,false);
+  assert.equal(selector.options.at(-1).hidden,true);
+  for(const [index,key] of ['week','months_1','months_3','months_6','months_12','all'].entries()){
+    api.choose(key);
+    assert.equal(host.children[0].children[1].textContent,(index+1)+'일');
+    assert.equal(details.hidden,key!=='week');
+    assert.equal(host.children.length,3);
+  }
+  api.setSnapshot({month:{days:1,lessons:0,journals:null}});
+  assert.equal(selector.value,'month');
+  assert.equal(host.children[2].children[1].textContent,'비공개');
+  assert.equal(details.hidden,true);
+  assert.equal(selector.options[0].disabled,true);
+});
+
+test('teacher material assignment has its own screen, preserves failed selections and returns after success', async () => {
+  const source=readFileSync(new URL('../frontend/js/teacher-workspace.js',import.meta.url),'utf8');
+  const script=source.slice(source.indexOf('async function openTeacherMaterialLibrary('),source.indexOf('function setNoteLibrarySelection('));
+  const make=(tag,cls='',textContent='')=>{
+    const el={tag,cls,textContent,children:[],dataset:{},hidden:false,disabled:false,open:false,
+      append(...children){for(const child of children){if(child&&typeof child==='object')child.parent=this;this.children.push(child)}},replaceChildren(...children){this.children=[];this.append(...children);this.textContent=''},
+      get firstElementChild(){return this.children[0]},get lastElementChild(){return this.children.at(-1)},
+      insertBefore(child,before){this.children.splice(this.children.indexOf(before),0,child)},
+      setAttribute(){},addEventListener(){},focus(){},remove(){if(this.parent)this.parent.children=this.parent.children.filter(child=>child!==this)},showModal(){this.open=true},close(){this.open=false},
+      classList:{add(){},toggle(){}},
+      querySelectorAll(selector){return this.children.flatMap(child=>typeof child==='object'?[...(child.tag===selector?[child]:[]),...child.querySelectorAll(selector)]:[])},
+      querySelector(selector){return selector==='[id$="Body"]'?this.children[1]:this.querySelectorAll(selector)[0]},
+    };return el;
+  };
+  const button=(label,cls,onclick)=>Object.assign(make('button',cls,label),{onclick});
+  let dialog,attempts=0,payloads=[];
+  function managementDialog(_id,title){dialog=make('dialog');const head=make('div');head.append(make('h2','',title),button('Close','secondary',()=>dialog.close()));dialog.append(head,make('div'));return dialog}
+  const listing={page:1,pages:1,items:[{id:'material-one',title:'Sample material',filename:'sample.pdf'}]};
+  function api(path,data){
+    if(data?.action==='assign'){attempts++;payloads.push(data);return attempts===1?Promise.reject(Error('Retry available')):Promise.resolve({assigned:1})}
+    return Promise.resolve(listing);
+  }
+  const context={make,button,managementDialog,api,qaIdentity:()=> 'teacher',local:false,config:{review:false},document:{getElementById:()=>dialog,createTextNode:s=>s},Option:function(label,value){return {label,value}},URLSearchParams,workspace:async()=>({students:[{id:'student',name:'Sample student'}]}),matchesSearch:()=>true,teacherStudentName:s=>s.name,lessonPager(){},materialPageOwner:'other',clearTimeout,setTimeout};
+  await vm.runInNewContext(script+';openTeacherMaterialLibrary()',context);
+  await new Promise(resolve=>setImmediate(resolve));
+  const [toolbar,grid,actions,assignment,status]=dialog.children[1].children;
+  const row=grid.children[0].children[0].children[0],check=row.children[0];check.checked=true;check.onchange();
+  assert.equal(actions.hidden,false);await actions.children[0].onclick();
+  assert.equal(dialog.children[0].children[0].textContent,'Assign materials');
+  assert.equal(grid.hidden,true);assert.equal(toolbar.hidden,true);assert.equal(assignment.hidden,false);
+  const studentCheck=assignment.children[2].children[0].children[0],send=assignment.children[3].children[0];
+  assert.equal(send.disabled,true);studentCheck.checked=true;studentCheck.onchange();
+  await send.onclick();
+  assert.equal(attempts,1);assert.equal(assignment.hidden,false);assert.equal(studentCheck.checked,true);assert.equal(send.disabled,false);assert.equal(status.textContent,'Retry available');
+  await send.onclick();
+  assert.equal(attempts,2);assert.equal(assignment.hidden,true);assert.equal(toolbar.hidden,false);assert.equal(grid.hidden,false);assert.equal(actions.hidden,true);
+  assert.equal(dialog.children[0].children[0].textContent,'Lesson Materials Library');
+  assert.equal(status.dataset.state,'success');assert.equal(status.textContent,'1 material assigned.');
+  assert.deepEqual(Array.from(payloads[0].ids),['material-one']);assert.deepEqual(Array.from(payloads[1].owners),['student']);
 });
 
 test('inline PDF playback highlights and scrolls original word geometry, including repeated words',()=>{
