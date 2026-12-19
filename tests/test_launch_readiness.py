@@ -2321,7 +2321,7 @@ class LaunchReadiness(unittest.TestCase):
             with patch('studio_settings.REVIEW_MODE', True):
                 self.assertEqual(client.get(path).status_code, 404)
                 self.assertNotIn(self.studio.seo_origin()+path, urls())
-            for visibility in ('teacher_only', 'private'):
+            for visibility in ('member_only', 'private'):
                 self.assertEqual(publish(visibility).status_code, 200)
                 blocked = client.get(path)
                 self.assertEqual(blocked.status_code, 404)

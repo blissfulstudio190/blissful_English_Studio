@@ -2593,6 +2593,8 @@ class BrowserDiary(unittest.TestCase):
                     expect(nav).to_be_hidden()
                     page.evaluate("window.studioSevenBeatitudes.setLearningContext(true)")
                     expect(nav).to_be_visible()
+                    expect(nav.locator('button')).to_have_count(3)
+                    expect(nav.locator('.journal-back-button')).to_have_count(0)
                     expect(nav.locator('.blessing-subnav > button')).to_have_count(3)
                     tabs=nav.locator('.blessing-subnav')
                     # Real shared navigation is mounted but must not turn these
@@ -3144,6 +3146,7 @@ class BrowserDiary(unittest.TestCase):
                 self.assertEqual(page.evaluate('items[0].visibility'),'private')
                 scope=page.get_by_label('공개 범위',exact=True)
                 scope.select_option('public')
+                expect(page.locator('.diary-publish-panel')).to_contain_text('비회원도')
                 expect(page.get_by_role('button',name='게시하기',exact=True)).to_be_enabled()
                 expect(page.locator('.diary-publish-panel')).not_to_contain_text('먼저 AI 교정')
                 self.assertFalse(page.evaluate("requests.some(x=>x?.action==='publish')"))
@@ -3218,9 +3221,12 @@ class BrowserDiary(unittest.TestCase):
                 editor.fill('I has another book. ')
                 page.evaluate("StudioStudyNotices.clear('correction',qaIdentity())")
                 self.assertFalse(page.evaluate("StudioStudyNotices.remembered('correction',qaIdentity())"))
-                scope.select_option('teacher_only')
-                page.get_by_role('button',name='공유하기',exact=True).click()
-                expect(page.locator('.journal-list')).to_contain_text('Karen만')
+                self.assertEqual(scope.locator('option').all_text_contents(),['나만 보기','회원만 공개','전체 공개'])
+                scope.select_option('member_only')
+                expect(page.locator('.diary-publish-panel')).to_contain_text('로그인한 회원만')
+                page.get_by_role('button',name='게시하기',exact=True).click()
+                expect(page.locator('.journal-list')).to_contain_text('회원만 공개')
+                self.assertTrue(page.evaluate("requests.some(x=>x?.visibility==='member_only'&&x.share_consent&&!x.search_policy)"))
                 expect(editor).to_have_count(0)
                 expect(page.get_by_text('일기 모음',exact=True)).to_be_visible()
                 expect(page.locator('#studentJournalPage').get_by_role('heading',name='7 Days of Beatitudes',exact=True)).to_be_visible()
@@ -3341,9 +3347,10 @@ class BrowserDiary(unittest.TestCase):
                 consent=page.get_by_label('음악도 함께 공개 · Morning Light')
                 expect(consent).not_to_be_checked()
                 consent.check()
-                scope.select_option('teacher_only')
-                expect(consent).to_be_hidden()
+                scope.select_option('member_only')
+                expect(consent).not_to_be_checked()
                 scope.select_option('private')
+                expect(consent).to_be_hidden()
                 page.get_by_role('button',name='음악 제거').click()
                 page.wait_for_function("!items[0].design.track")
                 self.assertEqual(page.evaluate('new Set(items.map(x=>x.entry_id)).size'),2)
@@ -3431,6 +3438,56 @@ class BrowserDiary(unittest.TestCase):
                 server.shutdown()
                 thread.join(timeout=5)
                 server.server_close()
+
+    def test_journal_tabs_and_titles_match_in_the_running_app(self):
+        import time
+        with self.studio_server() as (studio,origin), sync_playwright() as pw:
+            with studio.db() as c:
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                          ('writer','Student','writer@example.org','','unused',time.time(),1,studio.POLICY_VERSION))
+            with pw.chromium.launch(headless=True) as browser:
+                for teacher in (False,True):
+                    client=studio.app.test_client()
+                    with client.session_transaction() as session:
+                        if teacher:
+                            session.update(teacher=True,review_scope=False)
+                        else:
+                            session.update(student_id='writer',student_version=0,review_scope=False)
+                    cookie=client.get_cookie(studio.app.config['SESSION_COOKIE_NAME'])
+                    page=browser.new_page(service_workers='block')
+                    page.context.add_cookies([dict(name=cookie.key,value=cookie.value,url=origin)])
+                    page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
+                    page.goto(origin,wait_until='domcontentloaded')
+                    page.wait_for_function("id=>!!window.studentJournal && qaIdentity()===id",arg='teacher' if teacher else 'student:writer')
+                    page.evaluate("view('studentJournalPage')")
+                    tabs=page.locator('.blessing-subnav:visible')
+                    measurements={}
+                    for i,selector in enumerate(('.diary-editor-heading h2','.journal-archive-heading h2','#sevenBeatitudes .community-page-heading h1')):
+                        if i:
+                            tabs.locator('button').nth(i).click()
+                        title=page.locator(selector)
+                        expect(title).to_be_visible()
+                        expect(tabs.locator('button')).to_have_count(3)
+                        expect(tabs.locator('button').nth(i)).to_have_attribute('aria-current','page')
+                        if i==0:
+                            scope=page.get_by_label('공개 범위',exact=True)
+                            self.assertEqual(scope.locator('option').all_text_contents(),['나만 보기','회원만 공개','전체 공개'])
+                            expect(scope).to_have_value('private')
+                        if i==2:
+                            expect(page.locator('#sevenBeatitudes .journal-back-button')).to_have_count(0)
+                            expect(page.locator('#sevenBeatitudes .admin-community-tabs')).to_be_hidden()
+                        for w,h in ((1366,900),(844,390),(390,844),(320,740)):
+                            page.set_viewport_size(dict(width=w,height=h))
+                            widths=tabs.locator('button').evaluate_all("buttons=>buttons.map(b=>b.getBoundingClientRect().width)")
+                            self.assertLessEqual(max(widths)-min(widths),1)
+                            self.assertTrue(tabs.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
+                            style=title.evaluate("""e=>{
+                                const cs=getComputedStyle(e.querySelector('span')||e);
+                                return [cs.fontFamily,cs.fontSize,cs.fontWeight,cs.lineHeight];
+                            }""")
+                            self.assertEqual(style[2],'400')
+                            self.assertEqual((style,widths),measurements.setdefault(w,(style,widths)),(teacher,i,w))
+                    page.close()
 
     def test_public_journal_with_apple_music_and_card(self):
         import time

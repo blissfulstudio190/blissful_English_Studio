@@ -1,23 +1,29 @@
-"""Public diary and teacher-shared projections; never return private feedback."""
+"""Audience-filtered journal feeds and legacy direct shares, excluding private feedback."""
 import hashlib
 import re
 from flask import request
 import studio_settings as settings
 from studio_diary_design import read_published_card
 from studio_diary_schema import ensure_diary_schema as schema
-from studio_diary_sharing import set_visibility
+from studio_diary_sharing import MEMBER_POST, set_visibility
 from studio_journal_tracks import music_clip
 
 
 TEACHER_DIARY_OWNER = "__studio_teacher_private_diary__"
 SEARCH_POLICY = "public-search-v1"
 # One visibility filter for feed, individual access, and search projections.
-PUBLIC_DIARY_FILTER = """(u.id IS NOT NULL OR d.owner=?) AND substr(d.day,1,10)<=?
-    AND length(trim(d.original))>0 AND s.visibility='public'"""
+_ELIGIBLE_POST = """(u.id IS NOT NULL OR d.owner=?) AND substr(d.day,1,10)<=?
+    AND length(trim(d.original))>0"""
+PUBLIC_DIARY_FILTER = _ELIGIBLE_POST + " AND s.visibility='public'"
+_MEMBER_FEED_FILTER = _ELIGIBLE_POST + f" AND (s.visibility='public' OR ({MEMBER_POST}))"
 PUBLIC_DIARY_TEXT = """CASE WHEN EXISTS(SELECT 1 FROM diary_manual_publications m
     WHERE m.owner=d.owner AND m.day=d.day) THEN d.original
     WHEN length(trim(d.corrected))>0 THEN d.corrected ELSE d.original END"""
 PUBLIC_DIARY_TITLE = "COALESCE(NULLIF(dt.title,''),CASE WHEN style.free_topic THEN 'Free writing' ELSE t.topic END)"
+
+
+def feed_filter(viewer):
+    return _MEMBER_FEED_FILTER if viewer else PUBLIC_DIARY_FILTER
 
 
 def journal_search_available():
@@ -51,11 +57,11 @@ def diary_display_names(c, teacher_display_name, teacher_owner):
 def post_key(owner, day):
     return hashlib.sha256(('diary-post:'+owner+':'+day).encode()).hexdigest()
 
-def visible_post(c, key, today, teacher_owner, owner=None):
+def visible_post(c, key, today, teacher_owner, *, viewer, owner=None):
     rows=c.execute(f"""SELECT d.owner,d.day,s.visibility FROM private_diary d
         JOIN diary_sharing s ON d.owner=s.owner AND d.day=s.day
         LEFT JOIN students u ON u.id=d.owner
-        WHERE {PUBLIC_DIARY_FILTER} AND (? IS NULL OR d.owner=?)""",
+        WHERE {feed_filter(viewer)} AND (? IS NULL OR d.owner=?)""",
         (teacher_owner,today,owner,owner))
     return next((r for r in rows if post_key(r['owner'],r['day'])==key),None)
 
@@ -92,7 +98,7 @@ def register_diary_community(app, db, diary_owner, teacher_allowed, teacher_disp
                 LEFT JOIN diary_titles dt ON dt.owner=d.owner AND dt.day=d.day
                 LEFT JOIN diary_search_publications search ON search.owner=d.owner AND search.day=d.day AND search.policy_revision=?
                 LEFT JOIN diary_images image ON image.scope='student' AND image.owner=d.owner AND image.day=d.day
-                WHERE {PUBLIC_DIARY_FILTER} AND (?='' OR substr(d.day,1,10)=?)
+                WHERE {feed_filter(viewer)} AND (?='' OR substr(d.day,1,10)=?)
                 ORDER BY s.shared_at DESC,d.day DESC,s.owner LIMIT 21 OFFSET ?""",
                 (SEARCH_POLICY,teacher_owner,today,day,day,(int(page)-1)*20)).fetchall()
             labels=diary_display_names(c, teacher_display_name, teacher_owner)
@@ -112,7 +118,7 @@ def register_diary_community(app, db, diary_owner, teacher_allowed, teacher_disp
                     item['card_design'] = card
                 item['post_key']=post_key(owner,item['day'])
                 search_key=item.pop('search_post_key')
-                if search_key==item['post_key'] and journal_search_available():
+                if item['visibility']=='public' and search_key==item['post_key'] and journal_search_available():
                     item['search_path']='/public/journal/'+search_key
                 position = item.pop('image_position')
                 if position is not None:
@@ -137,7 +143,7 @@ def register_diary_community(app, db, diary_owner, teacher_allowed, teacher_disp
         with db() as c:
             schema(c)
             c.execute('BEGIN IMMEDIATE')
-            post=visible_post(c,key,now().date().isoformat(),teacher_owner,owner)
+            post=visible_post(c,key,now().date().isoformat(),teacher_owner,viewer=owner,owner=owner)
             if not post:
                 return reply(404,error='삭제할 게시글이 없습니다.')
             set_visibility(c,owner,post['day'],'private',False,now)
