@@ -907,7 +907,7 @@ class BrowserDiary(unittest.TestCase):
                         self.assertTrue(control.evaluate("""button=>{const b=button.getBoundingClientRect(),s=button.querySelector('svg').getBoundingClientRect();return Math.abs((b.left+b.right)-(s.left+s.right))<=2&&Math.abs((b.top+b.bottom)-(s.top+s.bottom))<=2}"""))
                     page.mouse.move(0,0)
                     expect(transport.locator('.reader-play')).to_have_css('background-color','rgb(255, 255, 255)')
-                    expect(transport.locator('.reader-play')).to_have_css('color','rgb(79, 142, 0)')
+                    expect(transport.locator('.reader-play')).to_have_css('color','rgb(38, 60, 96)')
                     expect(page.locator('#readerProgress')).to_be_visible()
                     expect(page.locator('#readerLibraryOpen')).to_have_css('color','rgb(20, 101, 208)')
                     # Stopped transport navigates without triggering speech.
@@ -1138,7 +1138,7 @@ class BrowserDiary(unittest.TestCase):
                     # The floating player is off until explicitly enabled; compact mode keeps its toggle in settings.
                     page.locator('#readerTransport [data-speech-action=play]').click()
                     page.mouse.move(0,0)
-                    expect(page.locator('#readerTransport .reader-play')).to_have_css('background-color','rgb(73, 131, 0)')
+                    expect(page.locator('#readerTransport .reader-play')).to_have_css('background-color','rgb(38, 60, 96)')
                     expect(page.locator('.study-mini-dock')).to_have_count(0)
                     settings=page.locator('.document-reader-dock .reader-dock-settings')
                     expect(settings.locator('#readerVolume')).to_be_hidden()

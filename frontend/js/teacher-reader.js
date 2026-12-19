@@ -21,6 +21,7 @@
  function setPronunciationOpen(open){
   const anchor=captureReaderViewport();pronunciationDrawer.open=open;restoreReaderViewport(anchor);
  }
+ pronunciationSummary.addEventListener('click',event=>{event.preventDefault();setPronunciationOpen(!pronunciationDrawer.open)});
  pronunciationWide.addEventListener('change',()=>{if(!pronunciationDrawer.hidden)setPronunciationOpen(pronunciationWide.matches&&!root.classList.contains('reader-focus-mode'))});
  function normalizedPronunciationWord(text){return String(text||'').normalize('NFKC').toLowerCase().replace(/’/g,"'").replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu,'')}
  function pronunciationRanges(word,unit){

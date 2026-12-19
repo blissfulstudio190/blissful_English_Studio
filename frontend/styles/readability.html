@@ -2209,8 +2209,7 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #teacherReaderPage :is(button[data-study-icon],button.speech-control-icon,button.speech-skip):not(:disabled,[aria-pressed=true],[aria-expanded=true],[data-playback-state=playing],[data-playback-state=loading]):is([data-study-icon="sticky-note"],[data-study-icon="notes-highlights"],[data-study-icon="bookmark"]){color:var(--reader-ink-annotate)}
  #teacherReaderPage :is(button[data-study-icon],button.speech-control-icon,button.speech-skip):not(:disabled,[aria-pressed=true],[aria-expanded=true],[data-playback-state=playing],[data-playback-state=loading])[data-study-icon="save"]{color:var(--reader-ink-save)}
  #teacherReaderPage details:not([open])>summary[data-study-icon]:is([data-study-icon="settings"],[data-study-icon="tools"],[data-study-icon="gauge"],[data-study-icon="volume"],[data-study-icon="text-size"],[data-study-icon="voice"],[data-study-icon="voice-select"],[data-study-icon="timer"]){color:var(--reader-ink-document)}
- /* The navy icon ink is high-contrast for icons; text and active playback use
-    the slightly darker ink so the labels/white play glyph remain legible. */
+ /* Navy playback ink preserves contrast for labels and the active white play glyph. */
  #teacherReaderPage .reader-transport button.speech-skip:not(:disabled){color:var(--reader-ink-play-text)}
  #teacherReaderPage .document-reader-dock .reader-transport button.speech-control-icon[data-playback-state=playing]:not(:disabled){background:var(--reader-ink-play-text);border-color:var(--reader-ink-play-text);color:#fff}
  /* Bright annotation glyphs retain their dark outlines; button selection still
@@ -2254,7 +2253,7 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #teacherReaderPage .reader-shadow-dock .reader-shadow-recording-results button{min-height:44px;width:auto;margin:0}
  #teacherReaderPage .reader-shadow-dock button.practice-record:not(:disabled)[data-recording=false]{color:#a32620}
  #teacherReaderPage .reader-shadow-dock button.practice-record:not(:disabled)[data-recording=false]::before{content:"";display:inline-block;width:16px;height:16px;min-width:16px;min-height:16px;background:currentColor;border:0;border-radius:0;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Crect x='9' y='2' width='6' height='13' rx='3'/%3E%3Cpath d='M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8'/%3E%3C/svg%3E") center/contain no-repeat}
- #teacherReaderPage .reader-shadow-dock button.speech-control-icon[data-speech-action=play]:not(:disabled,[data-playback-state=playing],[data-playback-state=loading]){color:var(--reader-ink-play,#4f8e00)}
+ #teacherReaderPage .reader-shadow-dock button.speech-control-icon[data-speech-action=play]:not(:disabled,[data-playback-state=playing],[data-playback-state=loading]){color:var(--reader-ink-play,#263c60)}
  @media(max-width:420px){#teacherReaderPage .reader-shadow-dock .learning-actions{flex:1 1 100%;order:2}#teacherReaderPage .reader-shadow-dock .reader-dock-settings{margin-left:auto}#teacherReaderPage .reader-shadow-dock .reader-shadow-recording-results:not([hidden]){grid-template-columns:minmax(0,1fr)}}
 }
 </style>
