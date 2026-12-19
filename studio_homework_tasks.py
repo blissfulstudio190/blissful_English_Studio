@@ -29,10 +29,12 @@ def accept_homework(c, owner, data, limit, set_deadline):
         raise ValueError('할 일은 최대 100개까지 저장할 수 있어요.')
     assignment = row['assignment'].strip()
     text = assignment if len(assignment) <= 300 else assignment[:299] + '…'
-    completed = c.execute("""SELECT 1 FROM studio_items WHERE kind='student_homework'
+    completed = c.execute("""SELECT json_extract(payload,'$.completed_at') completed_at FROM studio_items WHERE kind='student_homework'
         AND owner=? AND json_extract(payload,'$.note_id')=? AND json_extract(payload,'$.completed_at') IS NOT NULL""",
         (owner, note_id)).fetchone()
     item = dict(text=text, note_id=note_id, done=bool(completed), expired=False, urgent=False, important=False)
+    if completed:
+        item['completed_at'] = completed['completed_at']
     if row['goal'] in HOMEWORK_GOALS:
         item['goal'] = row['goal']
     if row['deadline']:
@@ -40,9 +42,10 @@ def accept_homework(c, owner, data, limit, set_deadline):
     studio_save(c, TASK_KIND, owner, item)
 
 
-def complete_accepted_homework(c, owner, note_id):
+def complete_accepted_homework(c, owner, note_id, completed_at):
     """Submitting actual homework may finish an accepted task, never create one."""
     c.execute("""UPDATE studio_items SET payload=json_remove(
-        json_set(payload,'$.done',json('true'),'$.expired',json('false')),
+        json_set(payload,'$.done',json('true'),'$.expired',json('false'),
+            '$.completed_at',CASE WHEN json_extract(payload,'$.done')=1 THEN COALESCE(json_extract(payload,'$.completed_at'),?) ELSE ? END),
         '$.auto_completion_hold') WHERE kind=? AND owner=? AND json_extract(payload,'$.note_id')=?""",
-        (TASK_KIND, owner, note_id))
+        (completed_at, completed_at, TASK_KIND, owner, note_id))

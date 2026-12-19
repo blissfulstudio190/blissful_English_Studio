@@ -59,6 +59,6 @@ def save_homework(c, owner, note_id, prior, data, now):
                    completed_at=timestamp if first_completion else completed_at)
     studio_save(c, 'student_homework', owner, payload, prior.get('id'))
     if action == 'complete':
-        complete_accepted_homework(c, owner, note_id)
+        complete_accepted_homework(c, owner, note_id, timestamp)
     awarded = award_homework(c, owner, note_id, now.date().isoformat()) if first_completion else False
     return dict(public_response(payload), awarded=awarded)

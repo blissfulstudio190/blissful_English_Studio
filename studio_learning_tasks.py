@@ -95,6 +95,7 @@ def learning_tasks(c, owner, day=None):
     return [dict(id=r['id'], text=r['text'], done=effective_task_done(r, day, activities), deadline=r.get('deadline'),
                  expired=r.get('expired') is True, note_id=r.get('note_id'), goal=r.get('goal'), category=r.get('category', ''),
                  repeat_daily=r.get('repeat_daily') is True, auto_activity=r.get('auto_activity') is True,
+                 completed_at=(r.get('completed_at') if not r.get('repeat_daily') or r.get('completion_day') == day else None),
                  **task_priority(r)) for r in rows]
 
 
@@ -102,7 +103,12 @@ def update_task_completion(item, payload, day):
     action = payload.get('action')
     if action == 'check' and type(payload.get('done')) is not bool:
         raise ValueError('Invalid completion state.')
+    was_done = bool(item.get('done')) and (not item.get('repeat_daily') or item.get('completion_day') == day)
     item['done'] = action == 'check' and payload['done']
+    if item['done'] and (not was_done or not item.get('completed_at')):
+        item['completed_at'] = now().isoformat()
+    elif not item['done']:
+        item.pop('completed_at', None)
     item['expired'] = False
     if item.get('repeat_daily'):
         item['completion_day'] = day
