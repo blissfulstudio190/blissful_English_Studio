@@ -124,12 +124,12 @@ async function openTeacherMaterialLibrary({owner='',lesson='',form=null}={}){
  const dialog=managementDialog('teacherMaterialLibraryDialog','Lesson Materials Library'),host=dialog.querySelector('[id$="Body"]');
  dialog.classList.add('teacher-library-dialog');
  const identity=qaIdentity(),valid=()=>dialog.open&&identity===qaIdentity();
- const toolbar=make('div','board-actions teacher-library-toolbar'),search=make('input'),scope=make('select'),status=make('p','message');
+ const toolbar=make('div','teacher-library-toolbar'),search=make('input'),scope=make('select'),status=make('p','message');
  search.type='search';search.placeholder='Search title, content, filename, tags';search.setAttribute('aria-label','Search material library');
  for(const [value,label] of [['all','All materials'],['favorites','Favorites'],['archived','Archived']])scope.append(new Option(label,value));
  scope.setAttribute('aria-label','Material filter');
- const rows=make('div','teacher-library-rows'),detail=make('div','teacher-library-detail'),pager=make('div','journey-pager'),chosen=new Set(),actions=make('div','board-actions');
- const grid=make('div','teacher-library-layout'),list=make('div');list.append(rows,pager);grid.append(list,detail);
+ const rows=make('div','teacher-library-rows'),detail=make('div','teacher-library-detail'),pager=make('div','journey-pager'),chosen=new Set(),actions=make('div','teacher-library-actions');
+ const grid=make('div','teacher-library-layout'),list=make('div','teacher-library-list');list.append(rows,pager);grid.append(list,detail);
  status.setAttribute('role','status');const fresh=button('New material','primary',()=>editor());const toggle=button('Cards','secondary',()=>{const cards=rows.classList.toggle('teacher-library-cards');toggle.textContent=cards?'List':'Cards';toggle.setAttribute('aria-pressed',String(cards))});toggle.setAttribute('aria-pressed','false');toolbar.append(search,scope,toggle,fresh);host.append(toolbar,actions,grid,status);
  let page=1,listSeq=0,detailSeq=0,selected='',timer,dirty=false,busy=false,roster=[];
  const guard=()=>!dirty||confirm('Discard unsaved material edits?');
@@ -147,11 +147,11 @@ async function openTeacherMaterialLibrary({owner='',lesson='',form=null}={}){
    const data=await api('admin/material-library?'+q);if(!valid()||token!==listSeq)return;
    rows.replaceChildren();page=data.page;renderActions();
    for(const r of data.items){
-    const row=make('div','teacher-library-row'),check=make('input');check.type='checkbox';check.checked=chosen.has(r.id);check.hidden=!!form||scope.value==='archived';check.setAttribute('aria-label','Select '+r.title);check.onchange=()=>{check.checked?chosen.add(r.id):chosen.delete(r.id);renderActions()};
-    const open=button('','teacher-list-row',()=>preview(r.id));
+    const row=make('div','teacher-library-row'),selection=make('label','teacher-library-select'),check=make('input');check.type='checkbox';check.checked=chosen.has(r.id);selection.hidden=!!form||scope.value==='archived';check.setAttribute('aria-label','Select '+r.title);check.onchange=()=>{check.checked?chosen.add(r.id):chosen.delete(r.id);renderActions()};selection.append(check);
+    const open=button('','teacher-list-row',()=>preview(r.id));open.dataset.materialId=r.id;
     if(r.filename){const file=make('span','teacher-library-file',(r.filename.split('.').pop()||'FILE').toUpperCase());file.setAttribute('aria-hidden','true');open.append(file)}
     open.append(make('strong','',r.title),make('small','tiny',[r.tags,r.filename].filter(Boolean).join(' · ')));
-    open.classList.toggle('selected',r.id===selected);row.append(check,open);rows.append(row);
+    open.classList.toggle('selected',r.id===selected);if(r.id===selected)open.setAttribute('aria-current','true');row.append(selection,open);rows.append(row);
    }
    if(!data.items.length)rows.append(make('p','tiny','No matching materials.'));
    lessonPager(pager,page,data.pages,p=>{page=p;void refresh()},true);
@@ -159,18 +159,18 @@ async function openTeacherMaterialLibrary({owner='',lesson='',form=null}={}){
  }
  async function mutate(data){return api('admin/material-library',data)}
  async function preview(id){
-  if(busy||!guard())return;dirty=false;selected=id;const token=++detailSeq;detail.textContent='Loading…';
+  if(busy||!guard())return;dirty=false;selected=id;for(const b of rows.querySelectorAll('[data-material-id]')){const current=b.dataset.materialId===id;b.classList.toggle('selected',current);if(current)b.setAttribute('aria-current','true');else b.removeAttribute('aria-current')}const token=++detailSeq;detail.textContent='Loading…';
   try{
    const result=await api('admin/material-library?id='+encodeURIComponent(id));if(!valid()||token!==detailSeq)return;
    const r={...result.item,id};detail.replaceChildren(make('h3','',r.title));if(r.tags)detail.append(make('p','tiny',r.tags));
    const body=make('div','extra-text');renderRich(body,r.text,r.rich);detail.append(body);
-   if(r.attachment){const file=make('div','board-actions');file.append(attachButton(r.attachment,'lesson_material'));if(/\.(pdf|docx|txt)$/i.test(r.attachment.name)){const reader=materialReaderButton(r.attachment),open=reader.onclick;reader.onclick=e=>{if(!guard())return;open(e);dialog.close()};file.append(reader)}detail.append(file)}
-   const controls=make('div','board-actions');controls.append(button('Edit','secondary',()=>editor(r)));
+   if(r.attachment){const file=make('div','teacher-library-attachment-actions');file.append(attachButton(r.attachment,'lesson_material'));if(/\.(pdf|docx|txt)$/i.test(r.attachment.name)){const reader=materialReaderButton(r.attachment),open=reader.onclick;reader.onclick=e=>{if(!guard())return;open(e);dialog.close()};file.append(reader)}detail.append(file)}
+   const controls=make('div','teacher-library-detail-actions');controls.append(button('Edit','secondary',()=>editor(r)));
    for(const [label,action,value] of [[r.favorite?'Remove favorite':'Favorite','favorite',!r.favorite],[r.archived?'Restore':'Archive','archive',!r.archived],['Duplicate','duplicate',null]]){
     controls.append(button(label,'secondary',async()=>{if(busy)return;busy=true;try{const d=await mutate({action,id,value});if(!valid())return;chosen.delete(id);busy=false;await preview(d.id);await refresh()}catch(e){if(valid())status.textContent=e.message}finally{busy=false}}));
    }
    if(form&&!r.archived)controls.prepend(button('Use in lesson note','primary',()=>{if(!form.isConnected||!valid())return;setNoteLibrarySelection(form,r);dialog.close()}));
-   detail.prepend(controls);
+   body.before(controls);
   }catch(e){if(valid()&&token===detailSeq)detail.textContent=e.message}
  }
  function editor(r=null){
