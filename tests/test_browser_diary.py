@@ -2508,6 +2508,7 @@ class BrowserDiary(unittest.TestCase):
                     removeAttribute(){}
                   };
                   window.state=()=>players.map(a=>[a.dataset.track,a.currentTime,a.paused]);
+                  window.emitTimeUpdate=()=>players[0].ontimeupdate();
                   window.soundPrefs={enabled:false,volume:40};
                   window.player=journalFeedMusic(feed,b,()=>true,{
                     get:(key,fallback)=>soundPrefs[key]??fallback,set:(key,value)=>{soundPrefs[key]=value}
@@ -2530,6 +2531,9 @@ class BrowserDiary(unittest.TestCase):
                 self.assertTrue(page.evaluate('state()[0][2]'))
                 page.locator('button').first.click()
                 page.evaluate('player.clear()')
+                # Changing the date discards the post before the browser sends its final timeupdate.
+                page.evaluate('emitTimeUpdate()')
+                self.assertIsNone(page.evaluate('state()[0][0]'))
                 self.assertTrue(page.evaluate('state()[0][2]'))
                 # Expanding the first player leaves a different post at the centre.
                 # Resizing the feed must not close the player the reader just chose.
