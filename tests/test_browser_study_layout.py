@@ -12,6 +12,110 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class ResponsiveStudyLayout(unittest.TestCase):
 
+    def test_populated_journal_playback_menus(self):
+        """Exercise both real docks in the composed page, including late diary CSS."""
+        from studio_page import load_studio_page
+        text = 'This morning I went for a walk. ' * 16
+        diary = dict(today='2026-12-19', items=[dict(
+            entry_id='example', day='2026-12-19', original=text, corrected=text,
+            visibility='private', custom_title='A morning walk', free_topic=True)])
+        responses = {'/api/student/me': {'student': {'id': 'fixture', 'name': 'Test'}},
+                     '/api/student/diary': diary}
+
+        def serve(route):
+            request = route.request
+            if request.resource_type == 'document':
+                return route.fulfill(content_type='text/html; charset=utf-8', body=load_studio_page())
+            if request.url.startswith('https://studio.test/api/'):
+                path = request.url.removeprefix('https://studio.test').split('?')[0]
+                return route.fulfill(json=responses.get(path, dict(items=[], slots=[], voices=[], records=[])))
+            return route.abort()
+
+        geometry = """el => {
+          const dock = el.closest('.reader-control-dock'), trigger = el.getBoundingClientRect();
+          const source = dock.nextElementSibling.getBoundingClientRect();
+          const icon = getComputedStyle(el,'::before');
+          const panel = el.parentElement.querySelector('.reader-settings-panel');
+          const problems = [];
+          if (trigger.width < 44 || trigger.height < 44 || parseFloat(icon.width) < 18 ||
+              !el.contains(document.elementFromPoint(trigger.left+10,trigger.top+20))) problems.push('trigger');
+          for (const node of dock.querySelectorAll('summary,button,.reader-settings-panel,.reader-dock-row,.diary-seek')) {
+            const box=node.getBoundingClientRect();
+            if (!box.width || !node.checkVisibility()) continue;
+            if (node.scrollWidth>node.clientWidth+2 || box.left<0 || box.right>innerWidth+1)
+              problems.push([node.className || node.tagName,node.scrollWidth,node.clientWidth]);
+          }
+          if (source.top-dock.getBoundingClientRect().bottom > 12) problems.push('excess gap');
+          if (el.parentElement.open) {
+            const box=panel.getBoundingClientRect();
+            if (box.bottom>innerHeight+1 || box.top<0 ||
+                (box.top<trigger.bottom && box.bottom>trigger.top)) problems.push('settings outside viewport or overlapping trigger');
+          }
+          return {problems, source:source.top, trigger:trigger.top, height:dock.getBoundingClientRect().height};
+        }"""
+        with sync_playwright() as p:
+            for engine in os.environ.get('STUDY_ENGINES', 'chromium').split(','):
+                browser = getattr(p, engine).launch(headless=True)
+                try:
+                    page = browser.new_page()
+                    page.route('**/*', serve)
+                    page.goto('https://studio.test/')
+                    page.wait_for_function('sessionReady')
+                    page.evaluate("view('studentJournalPage',false,{journalPane:'entry:example'})")
+                    lesson = page.locator('.journal-lesson')
+                    launch = page.locator('.journal-practice-toggle')
+                    launch.click()
+                    toolbar = lesson.locator(':scope > .journal-switch')
+                    for width, height in ((1440, 900), (320, 740), (390, 844), (844, 390), (640, 450)):
+                        page.set_viewport_size(dict(width=width, height=height))
+                        toolbar.get_by_label('읽기 글자 크기').select_option('96' if width==320 else '22')
+                        for mode in ('Reader','Shadowing'):
+                            with self.subTest(engine=engine, width=width, mode=mode):
+                                toolbar.locator(f'button[data-practice="{mode}"]').click()
+                                focus = toolbar.locator('.journal-practice-focus')
+                                if height < 500:
+                                    focus.click()
+                                else:
+                                    lesson.evaluate("e=>window.scrollBy(0,e.getBoundingClientRect().top-90)")
+                                dock = lesson.locator('.reader-control-dock:visible')
+                                trigger = dock.locator('.reader-dock-settings>summary')
+                                menu = dock.locator('.reader-settings-panel')
+                                expect(menu).to_be_hidden()
+                                before = trigger.evaluate(geometry)
+                                self.assertEqual(before['problems'], [])
+                                trigger.click()
+                                expect(menu).to_be_visible()
+                                expect(menu.get_by_label('영어 음성')).to_be_visible()
+                                page.wait_for_function("document.querySelector('.journal-playback .reader-dock-settings[open] .reader-settings-panel')?.style.getPropertyValue('--available-height')")
+                                after = trigger.evaluate(geometry)
+                                self.assertEqual(after['problems'], [])
+                                for key in ('source','trigger','height'):
+                                    self.assertAlmostEqual(before[key],after[key],delta=1)
+                                self.assertTrue(lesson.evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
+                                if width == 1440:
+                                    self.assertLessEqual(after['height'], 60)
+                                    menu.get_by_label('영어 음성').focus()
+                                    page.keyboard.press('Escape')
+                                else:
+                                    trigger.press('Escape')
+                                expect(menu).to_be_hidden()
+                                expect(trigger).to_be_focused()
+                                trigger.press('Enter')
+                                expect(menu).to_be_visible()
+                                if width == 390:
+                                    toolbar.locator('[aria-pressed=true][data-practice]').click()
+                                else:
+                                    trigger.click()
+                                expect(menu).to_be_hidden()
+                                if height < 500:
+                                    expect(focus).to_have_attribute('aria-pressed','true')
+                                    focus.click()
+                    lesson.locator(':scope > summary').click()
+                    expect(launch).to_be_visible()
+                    expect(page.locator('.journal-practice-source .diary-rich-editor').first).to_have_text(text.strip())
+                finally:
+                    browser.close()
+
     def test_adult_readability_shared_baseline(self):
         shell=(ROOT/'static/index.html').read_text()
         styles=''.join((ROOT/path).read_text() for path in re.findall(

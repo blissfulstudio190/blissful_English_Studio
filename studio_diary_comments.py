@@ -1,4 +1,4 @@
-"""Public diary discussion; validate each mutation against its visible post and author."""
+"""Journal discussion with post and comment audience checks."""
 import re
 import uuid
 from flask import request
@@ -64,9 +64,8 @@ def register_diary_comments(app, db, diary_owner, teacher_allowed, teacher_displ
             return reply(403,error='회원 로그인 후 이용해 주세요.')
         with db() as c:
             schema(c)
-            if request.method=='POST':
-                c.execute('BEGIN IMMEDIATE')
-            post=visible_post(c,key,now().date().isoformat(),teacher_owner)
+            c.execute('BEGIN IMMEDIATE' if request.method=='POST' else 'BEGIN')
+            post=visible_post(c,key,now().date().isoformat(),teacher_owner,viewer=author)
             if not post:
                 return reply(404,error='게시글을 볼 수 없습니다.')
             owner,day=post['owner'],post['day']
@@ -81,8 +80,10 @@ def register_diary_comments(app, db, diary_owner, teacher_allowed, teacher_displ
             for row in c.execute("""SELECT dc.id,dc.author,dc.text,dc.created,
                 (SELECT COUNT(*) FROM diary_comment_likes l WHERE l.comment_id=dc.id) AS likes,
                 EXISTS(SELECT 1 FROM diary_comment_likes l WHERE l.comment_id=dc.id AND l.owner=?) AS liked
-                FROM diary_comments dc WHERE dc.post_owner=? AND dc.day=? ORDER BY dc.created DESC,dc.id DESC""",
-                (author or '',owner,day)):
+                FROM diary_comments dc WHERE dc.post_owner=? AND dc.day=?
+                AND (? OR NOT EXISTS(SELECT 1 FROM diary_member_comments mc WHERE mc.comment_id=dc.id))
+                ORDER BY dc.created DESC,dc.id DESC""",
+                (author or '',owner,day,bool(author))):
                 comments.append(dict(id=row['id'],display_name=labels.get(row['author'],'Student'),
                     text=row['text'],created=row['created'],likes=row['likes'],liked=bool(row['liked']),
                     can_delete=bool(teacher or author==row['author'])))

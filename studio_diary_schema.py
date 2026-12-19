@@ -75,6 +75,17 @@ def ensure_diary_schema(c):
         owner TEXT NOT NULL, day TEXT NOT NULL,
         visibility TEXT NOT NULL CHECK(visibility IN ('member_only','public')),
         shared_at TEXT NOT NULL, PRIMARY KEY(owner,day))""")
+    # The old member_only rows were treated as private. Only new, explicit
+    # publications get this marker, so an upgrade cannot revive an old post.
+    c.execute("""CREATE TABLE IF NOT EXISTS diary_member_publications (
+        owner TEXT NOT NULL, day TEXT NOT NULL, PRIMARY KEY(owner,day))""")
+    c.execute("""CREATE TRIGGER IF NOT EXISTS diary_member_unshared
+        AFTER DELETE ON diary_sharing BEGIN
+        DELETE FROM diary_member_publications WHERE owner=OLD.owner AND day=OLD.day;
+        END""")
+    # A later change to public must not broaden a commenter's audience.
+    c.execute("""CREATE TABLE IF NOT EXISTS diary_member_comments (
+        comment_id TEXT PRIMARY KEY)""")
     # Explicit student-authored publication; legacy posts retain their chosen text.
     c.execute("""CREATE TABLE IF NOT EXISTS diary_manual_publications (
         owner TEXT NOT NULL, day TEXT NOT NULL, PRIMARY KEY(owner,day))""")
@@ -135,6 +146,15 @@ def ensure_diary_schema(c):
         id TEXT PRIMARY KEY, post_owner TEXT NOT NULL, day TEXT NOT NULL,
         author TEXT NOT NULL, text TEXT NOT NULL, created TEXT NOT NULL)""")
     c.execute("CREATE INDEX IF NOT EXISTS diary_comments_post ON diary_comments(post_owner,day,created)")
+    c.execute("""CREATE TRIGGER IF NOT EXISTS diary_member_comment_created
+        AFTER INSERT ON diary_comments WHEN EXISTS (
+            SELECT 1 FROM diary_sharing WHERE owner=NEW.post_owner
+            AND day=NEW.day AND visibility='member_only')
+        BEGIN INSERT INTO diary_member_comments VALUES(NEW.id); END""")
+    c.execute("""CREATE TRIGGER IF NOT EXISTS diary_member_comment_deleted
+        AFTER DELETE ON diary_comments BEGIN
+        DELETE FROM diary_member_comments WHERE comment_id=OLD.id;
+        END""")
     c.execute("""CREATE TABLE IF NOT EXISTS diary_comment_likes (
         comment_id TEXT NOT NULL, owner TEXT NOT NULL, PRIMARY KEY(comment_id,owner))""")
     c.execute("""CREATE TRIGGER IF NOT EXISTS diary_comment_likes_deleted

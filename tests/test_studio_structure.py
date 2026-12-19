@@ -439,7 +439,8 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('aria-label="Karen과의 개인 메시지"',page)
         self.assertIn("renderDirectConversation(list,rows,'student')",page)
         self.assertIn('direct-date-separator',page)
-        self.assertIn("['teacher_only','Karen만']",page)
+        self.assertIn("member_only:'회원만 공개'",page)
+        self.assertNotIn("Karen만",(ROOT/"frontend/js/student-diary.js").read_text())
         self.assertIn('Karen에게 질문하기',page)
         for path in ('student-profile.html','student-learning.html','pass-purchase.html'):
             self.assertNotIn('선생님',(ROOT/'frontend/pages'/path).read_text(encoding='utf-8'))

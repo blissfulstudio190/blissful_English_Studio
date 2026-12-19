@@ -1,4 +1,4 @@
-"""Private diaries with explicit teacher or public sharing."""
+"""Private diaries with explicit member or public sharing."""
 import json
 import os
 import re
@@ -12,7 +12,7 @@ from studio_journal_music import register_music_catalog
 from studio_open_music import register_open_music, valid_open_clip
 from studio_diary_design import public_card, valid_design, store_design
 from studio_diary_entries import journal_entries
-from studio_diary_sharing import set_visibility, unpublish
+from studio_diary_sharing import FEED_SCOPES, set_visibility, unpublish
 from studio_journal_tracks import music_clip, valid_music
 from studio_diary_media import clean_diary_rich, save_presentation
 from studio_diary_images import image_from_payload, image_position
@@ -102,9 +102,9 @@ def publication_media_error(c, owner, day, visibility, card, clip):
     """Design autosaves can change the preview without changing the text revision."""
     if card is None and clip is None:
         return None
-    if card is not None and (visibility != 'public' or card != public_card(card)):
+    if card is not None and (visibility not in FEED_SCOPES or card != public_card(card)):
         return 400, '공개할 카드 디자인을 확인해 주세요.'
-    if clip is not None and (visibility != 'public' or not valid_music(clip) or not valid_open_clip(c, clip)):
+    if clip is not None and (visibility not in FEED_SCOPES or not valid_music(clip) or not valid_open_clip(c, clip)):
         return 400, '공개할 음악을 확인해 주세요.'
     stored = c.execute("""SELECT layout,font,ratio,photo,alignment AS align,zoom,
         crop_x AS x,crop_y AS y,track,clip_start,clip_length FROM diary_designs
@@ -192,9 +192,11 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
         key=request.args.get('post','')
         if not re.fullmatch(r'[0-9a-f]{64}',key):
             return reply(404,error='이미지가 없습니다.')
+        viewer = diary_owner()
         with db() as c:
             schema(c)
-            post=visible_post(c,key,now().date().isoformat(),TEACHER_DIARY_OWNER)
+            c.execute('BEGIN')
+            post=visible_post(c,key,now().date().isoformat(),TEACHER_DIARY_OWNER,viewer=viewer)
             if not post:
                 return reply(404,error='이미지가 없습니다.')
             return image_response(c,'student',post['owner'],post['day'])
@@ -213,8 +215,7 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
 
     def publish_diary(c, owner, day, data):
         visibility=data.get('visibility')
-        allowed_visibility=('private','public') if owner==TEACHER_DIARY_OWNER else ('private','teacher_only','public')
-        if visibility not in allowed_visibility:
+        if visibility != 'private' and visibility not in FEED_SCOPES:
             return reply(400,error='공개 범위를 확인해 주세요.')
         entry=c.execute('SELECT original,corrected,updated FROM private_diary WHERE owner=? AND day=?',(owner,day)).fetchone()
         if not entry:
@@ -230,11 +231,12 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
             status, message = error
             return reply(status, error=message)
         set_visibility(c, owner, day, visibility, clip is not None, now, card)
-        if visibility == 'public':
+        if visibility in FEED_SCOPES:
             if data.get('manual_review') is True:
                 c.execute('INSERT OR IGNORE INTO diary_manual_publications VALUES(?,?)', (owner,day))
             else:
                 c.execute('DELETE FROM diary_manual_publications WHERE owner=? AND day=?', (owner,day))
+        if visibility == 'public':
             record_search_publication(c, owner, day, data.get('search_policy'), now().isoformat())
         c.commit()
         return reply(ok=True,visibility=visibility)
