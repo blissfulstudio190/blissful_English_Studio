@@ -872,6 +872,12 @@ class BrowserDiary(unittest.TestCase):
                     self.assertTrue(page.locator('.document-reader-dock').evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
                     expand.click()
                     page.set_viewport_size({'width':1440,'height':900})
+                    # Header/sidebar placement is synchronized by media listeners and
+                    # ResizeObserver. Sample the settled desktop geometry, not a
+                    # transient frame from the preceding 320px viewport.
+                    expect(page.locator('#teacherReaderPage')).to_have_class(re.compile('reader-wide-header'))
+                    expect(page.locator('#readerMobileExpand')).to_be_hidden()
+                    page.evaluate("()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))")
                     settings=page.locator('.document-reader-dock .reader-dock-settings')
                     trigger=settings.locator(':scope > summary')
                     panel=settings.locator('.reader-settings-panel')
@@ -881,13 +887,17 @@ class BrowserDiary(unittest.TestCase):
                     paper_before=paper.bounding_box()
                     trigger_before=trigger.bounding_box()
                     dock_before=page.locator('.document-reader-dock').bounding_box()
+                    reader_geometry="""()=>({scrollY,viewport:innerWidth,root:document.querySelector('#teacherReaderPage').className,rects:Object.fromEntries(['.reader-hero','.document-reader-dock','.reader-toolbar','.reader-dock-settings','.reader-dock-settings>summary','.reader-settings-panel','.reader-workspace','.reader-paper-tools','#readerPaper'].map(selector=>{const el=document.querySelector(selector),r=el.getBoundingClientRect(),s=getComputedStyle(el);return [selector,{x:r.x,y:r.y,w:r.width,h:r.height,display:s.display,position:s.position}]}))})"""
+                    geometry_before=page.evaluate(reader_geometry)
                     trigger.click()
                     expect(panel).to_be_visible()
                     page.wait_for_function("""()=>{const p=document.querySelector('.reader-settings-panel').getBoundingClientRect(),t=document.querySelector('.reader-dock-settings>summary').getBoundingClientRect();return Math.abs(p.left-t.left)<=2&&Math.abs(p.top-t.bottom-3)<=2}""")
                     self.assertLessEqual(panel.bounding_box()['width'],500)
-                    self.assertAlmostEqual(paper.bounding_box()['y'],paper_before['y'],delta=2)
-                    self.assertAlmostEqual(trigger.bounding_box()['x'],trigger_before['x'],delta=2)
-                    self.assertAlmostEqual(page.locator('.document-reader-dock').bounding_box()['height'],dock_before['height'],delta=2)
+                    geometry_after=page.evaluate(reader_geometry)
+                    diagnostic=f"Reader settings geometry: before={geometry_before}, after={geometry_after}"
+                    self.assertAlmostEqual(paper.bounding_box()['y'],paper_before['y'],delta=2,msg=diagnostic)
+                    self.assertAlmostEqual(trigger.bounding_box()['x'],trigger_before['x'],delta=2,msg=diagnostic)
+                    self.assertAlmostEqual(page.locator('.document-reader-dock').bounding_box()['height'],dock_before['height'],delta=2,msg=diagnostic)
                     a=panel.get_by_role('button',name='반복 시작점 지정',exact=True)
                     b=panel.get_by_role('button',name='반복 종료점 지정',exact=True)
                     expect(a).to_have_attribute('title','A · 구간 반복 시작점 지정')
@@ -905,6 +915,9 @@ class BrowserDiary(unittest.TestCase):
                     trigger.click()
                     page.set_viewport_size({'width':320,'height':820})
                     expect(page.locator('.reader-hero > .document-reader-dock')).to_have_count(1)
+                    expect(page.locator('#readerMobileExpand')).to_be_visible()
+                    expect(page.locator('#teacherReaderPage')).not_to_have_class(re.compile('reader-wide-header'))
+                    page.evaluate("()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))")
                     paper_before=paper.bounding_box()
                     trigger_before=trigger.bounding_box()
                     trigger.click()
