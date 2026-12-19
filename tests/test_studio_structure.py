@@ -399,9 +399,15 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('<div class="hero"><div class="community-page-heading">',daily)
         self.assertLess(daily.index('Toofish</span>'),daily.index('id="dailyFeed"'))
         self.assertIn('<div class="month"><h2>게시글</h2>',daily)
-        self.assertIn('id="dailyRefresh"',daily)
+        self.assertIn("$('#dailyFeed > .month').append(top)",page)
         self.assertIn('id="dailyCount" aria-live="polite" hidden',daily)
-        self.assertIn("$('#dailyRefresh').onclick=()=>loadDaily()",page)
+        self.assertIn("if(id==='dailyBeatitudes')loadDaily()",page)
+        self.assertIn("if(id==='sevenBeatitudes')openCommunityFeed()",page)
+        for button_id in ('dailyRefresh','adminBoardRefresh','dailyAdminRefresh','sevenBeatitudesRefresh',
+                          'boardRefresh','studentRefresh','studentMaterialsRefresh','upcomingRefresh',
+                          'refresh','extraRefresh','accountingRefresh'):
+            self.assertNotIn(f'id="{button_id}"',page)
+            self.assertNotIn(f"$('#{button_id}').onclick",page)
 
     def test_about_price_actions_grouped(self):
         page=load_studio_page()

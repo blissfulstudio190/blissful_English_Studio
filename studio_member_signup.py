@@ -11,9 +11,23 @@ import studio_member_phone as member_phone
 import studio_request_context as context
 import studio_settings as settings
 import studio_signup_email as email_verification
+import studio_social_links as social_links
 from studio_notification_state import NOTIFICATION_KINDS
 from studio_request_context import body, error, review_request, set_student
 from studio_security import new_password_error, password_hash, validate_english_name
+
+
+def birth_date_error(birthday):
+    """Keep the same required, canonical date for email and social signups."""
+    if birthday is None or birthday == '':
+        return '생년월일은 필수 입력 항목입니다.'
+    try:
+        born = date.fromisoformat(birthday)
+        if born.isoformat() == birthday and born.year >= 1900 and born <= context.now().date():
+            return ''
+    except (ValueError, TypeError):
+        pass
+    return '올바른 생년월일을 입력해 주세요.'
 
 
 def register_routes(app):
@@ -35,15 +49,16 @@ def register_routes(app):
             return invalid('name','이름을 1자 이상 100자 이하로 입력해 주세요.')
         if len(phone)>40:
             return invalid('phone','휴대폰 번호를 확인해 주세요.')
-        problem=new_password_error(password,email=email,username=x.get('english_first_name',''))
-        if problem: return invalid('password',problem)
+        # A ticket selects the signup path, never an authenticated identity.
+        # Check its browser proof and mailbox in the same transaction as the
+        # insert or invitation claim. A mismatch rolls back all three writes.
+        social = 'social_ticket' in x
+        if not social:
+            problem=new_password_error(password,email=email,username=x.get('english_first_name',''))
+            if problem: return invalid('password',problem)
         birthday=x.get('birth_date')
-        if birthday is None or birthday=='': return invalid('birth_date','생년월일은 필수 입력 항목입니다.')
-        try:
-            if not isinstance(birthday,str): raise ValueError('Invalid birth date.')
-            born=date.fromisoformat(birthday)
-            if born.isoformat()!=birthday or born.year<1900 or born>context.now().date(): raise ValueError('Invalid birth date.')
-        except (ValueError,TypeError): return invalid('birth_date','올바른 생년월일을 입력해 주세요.')
+        problem=birth_date_error(birthday)
+        if problem: return invalid('birth_date',problem)
         try:
             phone=member_phone.trial_phone(phone)
         except (ValueError,TypeError): return invalid('phone','한국 휴대폰 번호(010)를 확인해 주세요.')
@@ -52,7 +67,8 @@ def register_routes(app):
         try: english_first=validate_english_name(x.get('english_first_name'))
         except ValueError: return invalid('english_first_name','영문 이름(First name)을 올바르게 입력해 주세요.')
         ident=secrets.token_hex(16)
-        hashed=password_hash(password)
+        # Not a password hash. The existing reset-by-email flow can set one later.
+        hashed=social_links.PASSWORD_UNSET if social else password_hash(password)
         previous_session=dict(session)
         try:
             with context.db() as c:
@@ -79,6 +95,8 @@ def register_routes(app):
                     c.execute("INSERT OR IGNORE INTO teacher_notice_events VALUES(?,?,?,?,?)",('signup:'+ident,'signup',ident,'',time.time()))
                 else:
                     c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version,consented_at,english_last_name,english_first_name,english_middle_initial,birth_date) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',(ident,name,email,phone,hashed,context.now().timestamp(),1,settings.POLICY_VERSION,time.time(),english_last,english_first,middle,birthday))
+                if social:
+                    social_links.attach(c, ident, email, x['social_ticket'])
                 # Transactional payment/issuance and upcoming lesson reminders are on by default for new members.
                 # Do not overwrite existing members' saved notification choices.
                 c.execute("UPDATE students SET booking_reminder_email=1,payment_notice_email=1,email_notifications=1 WHERE id=?",(ident,))

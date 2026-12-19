@@ -3,6 +3,7 @@ from flask import jsonify
 import studio_checkout_policy as checkout_policy
 import studio_push_delivery as push_delivery
 import studio_settings as settings
+import studio_social_providers as social_providers
 import studio_site_content as site_content
 import studio_speech_service as speech_service
 from studio_native_push import native_push_ready
@@ -29,6 +30,7 @@ def config():
     push = push_delivery.push_ready()
     return jsonify(
         speechProcessingLocation=speech_service.speech_processing_location(),
+        socialProviders=social_providers.available(),
         signupPhoneVerificationRequired=settings.SIGNUP_PHONE_VERIFICATION_REQUIRED,
         guestTrialEnabled=bool((settings.GUEST_TRIAL_NO_SMS_ENABLED or settings.GUEST_TRIAL_ENABLED) and settings.PUBLIC and (not settings.STAGING) and (not settings.REVIEW_MODE)),
         guestTrialPhoneVerificationRequired=not settings.GUEST_TRIAL_NO_SMS_ENABLED,

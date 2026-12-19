@@ -62,7 +62,7 @@ async function loadStudentNote({id,lessonDate,options}){
    'Teacher’s notes',related('lesson_annotation'),related('student_lesson_note_edit'),options));
  }catch(error){if(current())el.textContent=error.message}
 }
-$('#extraNav').onclick=()=>view('extras');$('#extraRefresh').onclick=()=>loadExtras().catch(e=>setStudioNotice($('#extraStatus'),e.message,'error'));$('#extraStudent').onchange=()=>{extraOwner=$('#extraStudent').value;loadExtras()};$('#noteBooking').onchange=fillNoteEditor;$('#noteClose').onclick=()=>view('myLessons',false,{learningTab:'lessons'});
+$('#extraNav').onclick=()=>view('extras');$('#extraStudent').onchange=()=>{extraOwner=$('#extraStudent').value;loadExtras()};$('#noteBooking').onchange=fillNoteEditor;$('#noteClose').onclick=()=>view('myLessons',false,{learningTab:'lessons'});
 for(let [id,act] of [['noteForm','note'],['manualForm','manual'],['adjustForm','adjust']])wireExtraForm(id,act,loadExtras);
 wireExtraForm('referralForm','referral',loadStudentTools);
 async function loadStudentTools(){if(!student||admin)return;const owner=student.id,data=await workspace();if(student?.id!==owner||admin)return;$('#refCode').textContent=data.code||'';let f=$('#referralEntries');f.replaceChildren();const rows=data.items.filter(r=>r.owner===owner&&r.kind==='referral');if(!rows.length)f.append(make('p','tiny','No referral submitted yet.'));for(const r of rows)f.append(extraCard('Referral · '+r.state,r.state==='approved'?'Reward granted':'Awaiting qualifying lesson and teacher approval'));}

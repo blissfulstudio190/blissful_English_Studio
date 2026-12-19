@@ -1840,13 +1840,12 @@ class ResponsiveStudyLayout(unittest.TestCase):
         styles += ''.join('<style>'+m+'</style>' for m in re.findall(r"node\('style',`([\s\S]*?)`\)",diary))
         daily = (ROOT / 'frontend/pages/daily-beatitudes.html').read_text().replace(
             'class="hidden" id="dailyBeatitudes"', 'id="dailyBeatitudes"',1)
-        daily = daily.replace('<button class="secondary" id="dailyRefresh"',
-            '<div id="dailyTopActions"><button>＋ 새 게시글 작성</button></div><button class="secondary" id="dailyRefresh"',1)
+        daily = daily.replace('<h2>게시글</h2>',
+            '<h2>게시글</h2><div id="dailyTopActions"><button>＋ 새 게시글 작성</button></div>',1)
         archive = """<section id="studentJournalPage" class="diary-compact-dialog">
           <div class="journal-heading journal-archive-heading"><h2>7 Days of Beatitudes</h2>
-            <div class="journal-heading-actions"><button class="journal-search-toggle" aria-label="일기 검색">⌕</button>
-              <select class="journal-month-filter"><option>전체 기간</option></select><button>새 일기</button>
-              <button class="journal-back-button" aria-label="Teacher calendar로 돌아가기">←</button><button class="journal-menu">메뉴</button>
+            <div class="journal-heading-actions">
+              <select class="journal-month-filter"><option>전체 기간</option></select><button class="primary">새 일기</button>
             </div></div></section>"""
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True)
