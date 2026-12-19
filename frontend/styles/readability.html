@@ -3153,3 +3153,58 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #teacherReaderPage :is(.document-reader-dock,.reader-shadow-dock) .reader-dock-settings:not([open])>.reader-settings-panel{display:none}
 }
 </style>
+
+<style id="journal-inline-review-workspace">
+@media screen {
+ #studentJournalPage .journal-practice-source>.diary-writing-heading{display:flex!important;align-items:center;justify-content:flex-end;gap:6px!important;margin:0 0 5px!important;flex-wrap:wrap;min-width:0}
+ #studentJournalPage .journal-practice-source>.diary-writing-heading>[hidden]{display:none!important}
+ #studentJournalPage .journal-practice-source .diary-writing-heading h3{margin-right:auto!important;font-weight:400}
+ #studentJournalPage .diary-writing-heading>.journal-switch:not([hidden]){display:flex;flex:0 1 auto;gap:4px!important;flex-wrap:wrap;margin:0 auto 0 0!important;width:auto!important;min-width:0;order:0}
+ #studentJournalPage .diary-writing-heading>.journal-switch>button{width:auto!important;min-height:44px!important;flex:0 0 auto!important;padding:6px 10px!important;font-size:15px!important}
+ #studentJournalPage .diary-writing-heading .journal-format[open]{display:contents}
+ #studentJournalPage .diary-writing-heading .journal-format>summary{font-size:15px!important;flex:0 0 auto!important;gap:5px;white-space:nowrap;width:auto!important;min-height:44px!important;padding:6px 10px!important;margin:0!important}
+ #studentJournalPage .diary-writing-heading .journal-format[open]>summary{order:2;margin:0!important}
+ #studentJournalPage .diary-rich-toolbar{order:3;flex:1 0 100%;display:flex;align-items:center;gap:6px!important;flex-wrap:wrap;padding:6px!important;margin:0!important}
+ #studentJournalPage .diary-rich-toolbar .study-tool-group{gap:4px!important;flex:0 1 auto}
+ #studentJournalPage .diary-rich-toolbar :is(button,select){font-size:16px!important;min-height:44px!important;min-width:44px!important;height:auto!important}
+ #studentJournalPage .diary-rich-toolbar select{max-width:145px}
+ #studentJournalPage .diary-rich-toolbar .diary-color-tool{gap:3px!important}
+ #studentJournalPage .diary-rich-toolbar input[type=color]{min-height:44px!important;width:30px!important}
+ #studentJournalPage .diary-rich-editor{font-family:Georgia,"Gowun Dodum",serif!important;font-size:var(--study-reading-size,22px)!important;font-weight:400!important;line-height:1.7!important;font-synthesis:none}
+ #studentJournalPage .journal-editor-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+ #studentJournalPage .journal-editor-meta .diary-ai-correction{min-height:44px;margin-left:auto;color:#624886;background:#f2edf7;border:1px solid #bdaece;font-size:15px}
+ #studentJournalPage .journal-editor-meta .diary-ai-correction:disabled{opacity:.65;cursor:not-allowed}
+ #studentJournalPage .journal-learning-points:not([hidden]){display:grid;gap:6px;padding:12px;border:1px solid #cbd4c6;border-radius:10px;background:#fff;margin:8px 0}
+ #studentJournalPage .journal-learning-points h3{font:400 21px/1.4 Georgia,serif;margin:0!important}
+ #studentJournalPage .journal-issue{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;border-top:1px solid #e0e5df;padding:12px 0;min-width:0;scroll-margin-top:80px}
+ #studentJournalPage .journal-issue-active{background:#faf5ed;box-shadow:inset 3px 0 #a85c47;padding-inline:8px}
+ #studentJournalPage .journal-issue-label{flex-basis:100%;color:#8b4938;font-size:15px}
+ #studentJournalPage .journal-issue-resolved .journal-issue-label{color:#3f624a}
+ #studentJournalPage .journal-issue-change{flex-basis:100%;display:flex;align-items:baseline;flex-wrap:wrap;gap:8px;overflow-wrap:anywhere;font:400 22px/1.5 Georgia,serif}
+ #studentJournalPage .journal-issue-change del{color:#994638}
+ #studentJournalPage .journal-issue-change ins{color:#3d6047;text-decoration:none;background:#e9f1e6;padding-inline:3px;border-radius:3px}
+ #studentJournalPage .journal-issue-explanation{flex-basis:100%;font-family:"Gowun Dodum",system-ui,sans-serif;font-size:16px;line-height:1.6;white-space:pre-wrap;margin:0!important}
+ #studentJournalPage .journal-issue :is(.journal-issue-locate,.journal-issue-save){font-size:15px;min-height:44px;width:auto!important;margin:0!important}
+ #studentJournalPage .journal-optional-corrections>summary{font-size:16px;color:#555d56;min-height:44px}
+ #studentJournalPage .journal-inline-publish:not([hidden]){background:transparent;box-shadow:none;padding:6px 0;margin:4px 0;gap:4px;max-width:100%;width:100%}
+ #studentJournalPage .journal-save-controls{display:flex;align-items:center;justify-content:flex-end;gap:6px;flex-wrap:wrap;margin-left:auto;min-width:0}
+ #studentJournalPage .journal-save-controls select{min-height:44px;width:auto!important;max-width:100%;font-size:15px!important}
+ #studentJournalPage .journal-save-controls button{min-height:44px!important}
+ #studentJournalPage .diary-study-actions .journal-delete-action{color:#934b47;background:transparent;border-color:transparent;margin-right:auto!important}
+ #studentJournalPage .journal-photo-gallery{padding:8px;border:1px solid #d9ded6;border-radius:8px;margin:6px 0}
+ #studentJournalPage .journal-photo-gallery-heading{display:flex;align-items:center;justify-content:space-between;gap:6px}
+ #studentJournalPage .journal-photo-gallery button{position:static!important;min-height:44px}
+ #studentJournalPage .journal-photo-thumbnails{display:grid;grid-template-columns:repeat(auto-fill,minmax(90px,1fr));gap:6px}
+ #studentJournalPage .journal-photo-thumbnails button{padding:3px!important;aspect-ratio:1;width:100%!important;min-width:0;overflow:hidden}
+ #studentJournalPage .journal-photo-thumbnails button img{width:100%;height:100%;object-fit:cover;margin:0!important}
+ #studentJournalPage .journal-photo>div:not(.journal-photo-gallery)>img{max-width:100%;object-fit:contain}
+ #studentJournalPage .journal-photo>button{min-height:44px}
+ #studentJournalPage .journal-photo-gallery[hidden],#studentJournalPage .journal-photo[hidden],#studentJournalPage .journal-learning-points[hidden]{display:none!important}
+ #studentJournalPage .journal-lesson .journal-practice-source>.diary-writing-heading:has(.journal-switch:not([hidden])){display:flex!important}
+ #studentJournalPage .journal-lesson .journal-practice-source>.diary-writing-heading:not(:has(.journal-switch:not([hidden]))):not(:has(.journal-format[open])){display:none!important}
+ main.wrap #studentJournalPage.writing-focus:not(.practice-focus)>.journal-editor-meta{display:flex!important}
+ main.wrap #studentJournalPage.writing-focus:not(.practice-focus)>.journal-learning-points:not([hidden]){display:grid!important}
+ #studentJournalPage.practice-focus .diary-writing-heading{min-width:0}
+ ::highlight(journal-correction){background-color:#f9dfd3;color:#63362f;text-decoration:underline wavy #ab5541}
+}
+</style>

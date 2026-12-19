@@ -231,6 +231,10 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
             return reply(status, error=message)
         set_visibility(c, owner, day, visibility, clip is not None, now, card)
         if visibility == 'public':
+            if data.get('manual_review') is True:
+                c.execute('INSERT OR IGNORE INTO diary_manual_publications VALUES(?,?)', (owner,day))
+            else:
+                c.execute('DELETE FROM diary_manual_publications WHERE owner=? AND day=?', (owner,day))
             record_search_publication(c, owner, day, data.get('search_policy'), now().isoformat())
         c.commit()
         return reply(ok=True,visibility=visibility)
@@ -377,7 +381,7 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
             return reply(502,error='현재 AI 교정 서비스가 일시적으로 응답하지 못하고 있어요. 사용 횟수는 차감되지 않았습니다. 잠시 후 다시 시도해 주세요.',code='diary_provider_busy')
         return reply(502,error='문장 교정에 실패했어요. 사용 횟수는 차감되지 않았습니다. 다시 시도해 주세요.')
 
-    def complete_correction(owner, day, today, original, token):
+    def complete_correction(owner, day, today, original, token, manual_review=False):
         try:
             corrected, feedback = request_correction(original, today)
         except (OSError, ValueError, KeyError, IndexError, TypeError) as exc:
@@ -393,10 +397,16 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
                 c.commit()
                 return reply(409,error='일기가 변경되었습니다. 다시 시도해 주세요.')
             remember_correction(c,owner,day,original,corrected,feedback,now().isoformat())
-            if owner!=TEACHER_DIARY_OWNER:
-                save_important_mistakes(c,owner,day,original,corrected,feedback)
-            c.execute('UPDATE diary_sharing SET shared_at=? WHERE owner=? AND day=?',
-                      (now().isoformat(),owner,day))
+            if manual_review:
+                # The review is private advice, not authorization to replace public writing.
+                c.execute('''INSERT OR IGNORE INTO diary_manual_publications
+                    SELECT owner,day FROM diary_sharing WHERE owner=? AND day=?''', (owner,day))
+            else:
+                if owner!=TEACHER_DIARY_OWNER:
+                    save_important_mistakes(c,owner,day,original,corrected,feedback)
+                c.execute('UPDATE diary_sharing SET shared_at=? WHERE owner=? AND day=?',
+                          (now().isoformat(),owner,day))
+
             c.commit()
         return reply(corrected=corrected,feedback=feedback)
 
@@ -469,7 +479,7 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
             original, token, error = prepare_correction(c, owner, day, today, data)
             if error is not None:
                 return error
-        return complete_correction(owner, day, today, original, token)
+        return complete_correction(owner, day, today, original, token, data.get('manual_review') is True)
 
     # The writing workspace uses the same reservation, provider, cost ledger and
     # failure policy without creating diary entries or enabling diary AI.

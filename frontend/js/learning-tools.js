@@ -112,11 +112,10 @@ function renderStudyNoticeSettings(section){
  if(!root){root=make('div','study-notice-preferences');root.dataset.studyNoticePreferences='';section.append(root)}
  const owner=studyNoticeOwner();root.hidden=!owner;root.replaceChildren();if(!owner)return;
  if(!teacher)root.append(make('h4','','학습 팝업 설정'));root.append(make('p','tiny','최초 동의 필요 · 이 브라우저에 저장 · 체크 해제 시 다시 표시'));
- root.append(make('p','tiny','AI 교정은 현재 비활성화 상태입니다.'));
  const status=make('p','tiny');status.setAttribute('role','status');
  for(const [kind,policy] of Object.entries(StudioStudyNotices.policies)){
   if(kind==='speaking'&&!owner.startsWith('student:'))continue;
-  const label=make('label','check study-notice-option'),check=make('input');check.type='checkbox';check.checked=StudioStudyNotices.remembered(kind,owner);label.append(check,make('span','',policy.label+' · 앞으로 표시하지 않기'));
+  const label=make('label','check study-notice-option'),check=make('input');check.type='checkbox';check.checked=StudioStudyNotices.remembered(kind,owner);label.append(check,make('span','',kind==='correction'?'일기 AI 교정 동의 기억하기':policy.label+' · 앞으로 표시하지 않기'));
   check.onchange=async()=>{if(studyNoticeOwner()!==owner)return;if(!check.checked){StudioStudyNotices.clear(kind,owner);status.textContent='안내를 다시 표시합니다.';return}check.disabled=true;try{await requestStudyNotice(kind,{preferRemember:true,settings:true,current:()=>studyNoticeOwner()===owner&&root.isConnected});if(studyNoticeOwner()===owner){check.checked=StudioStudyNotices.remembered(kind,owner);status.textContent=check.checked?'이 브라우저에 저장했습니다.':'변경하지 않았습니다.'}}finally{check.disabled=false}};
   root.append(label);
  }
