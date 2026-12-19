@@ -1586,7 +1586,7 @@ class BrowserSignup(unittest.TestCase):
                 return r.abort()
             with patch.multiple(studio.settings,DB=os.environ['BOOKING_DB'],PUBLIC=True,
                                 BASE_URL=origin.replace('http:','https:'),SIGNUP_PHONE_VERIFICATION_REQUIRED=False), \
-                 patch.object(studio.social_auth,'read_json',side_effect=fake_issuer):
+                 patch.object(studio.social_auth.providers,'read_json',side_effect=fake_issuer):
                 studio.init_schema(studio.settings.DB)
                 studio.init_workspace(studio.settings.DB)
                 thread=threading.Thread(target=server.serve_forever,daemon=True)

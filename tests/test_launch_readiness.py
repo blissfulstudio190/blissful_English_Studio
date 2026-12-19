@@ -3707,7 +3707,7 @@ class LaunchReadiness(unittest.TestCase):
         return client,path+'callback?code=synthetic&state='+q['state'][0]
 
     def social_result(self, client, path, profile):
-        with patch('studio_social_auth.read_json', side_effect=[{'access_token':'temporary'},profile]) as fetch:
+        with patch('studio_social_providers.read_json', side_effect=[{'access_token':'temporary'},profile]) as fetch:
             response=client.get(path)
             self.assertEqual(fetch.call_count,2)
             self.assertEqual(fetch.call_args.kwargs['bearer'],'temporary')
@@ -3720,7 +3720,7 @@ class LaunchReadiness(unittest.TestCase):
         s=self.studio
         self.assertNotIn('google',s.app.test_client().get('/api/config').json['socialProviders'])
         client,path=self.social_browser(target='https://outside.example',remember_login=True)
-        with patch('studio_social_auth.read_json') as provider:
+        with patch('studio_social_providers.read_json') as provider:
             for browser,url in [(s.app.test_client(),path),(client,path+'wrong'),(client,path.replace('/google/','/naver/'))]:
                 self.assertIn('failed',browser.get(url).location)
             self.assertIn('cancelled',client.get(path+'&error=access_denied').location)
@@ -3729,13 +3729,13 @@ class LaunchReadiness(unittest.TestCase):
         self.assertNotIn('google',self.teacher().get('/api/config').json['socialProviders'])
         self.assertEqual(self.post(self.teacher(),'/api/student/social/google/start',{}).status_code,404)
         with patch.object(s.settings,'STAGING',True):
-            self.assertEqual(s.social_auth.credentials('google')[0],'synthetic-ID')
+            self.assertEqual(s.social_auth.providers.credentials('google')[0],'synthetic-ID')
             with s.app.test_request_context('/'):
-                self.assertEqual(s.social_auth.available(),[])
+                self.assertEqual(s.social_auth.providers.available(),[])
         client,path=self.social_browser()
         with s.db() as c:
             c.execute('UPDATE student_social_flows SET expires=0 WHERE subject IS NULL')
-        with patch('studio_social_auth.read_json') as provider:
+        with patch('studio_social_providers.read_json') as provider:
             self.assertIn('failed',client.get(path).location)
             provider.assert_not_called()
 
