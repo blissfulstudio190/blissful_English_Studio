@@ -437,7 +437,9 @@ function journalFeedMusic(feed,b,active,preferences={get:(_name,fallback)=>fallb
  audio.preload='none';audio.volume=0.4;const fade=journalAudioFade(audio);
  const volume=document.createElement('input');volume.type='range';volume.min=0;volume.max=100;volume.value=preferences.get('volume',40);volume.setAttribute('aria-label','게시판 음악 음량');volume.className='feed-sound-volume';volume.hidden=true;
  const targetVolume=()=>Number(volume.value)/100;
- volume.oninput=()=>{if(audio.dataset.track===current?.clip.track&&!audio.paused){fade.cancel();audio.volume=targetVolume()}};volume.onchange=()=>preferences.set('volume',Number(volume.value));
+ // Clearing a filtered feed can queue one last timeupdate after both tracks are gone.
+ const playingClip=()=>current&&audio.dataset.track===current.clip.track?current.clip:null;
+ volume.oninput=()=>{if(playingClip()&&!audio.paused){fade.cancel();audio.volume=targetVolume()}};volume.onchange=()=>preferences.set('volume',Number(volume.value));
  let enabled=false,current=null,frame=0;
  const toggle=b('음악 켜기',()=>{if(enabled)mute(true);else if(active()){document.dispatchEvent(new Event('studio:journal-playback'));enable(true);update()}});toggle.classList.add('feed-sound-toggle');toggle.setAttribute('aria-pressed','false');
  function paintSound(){toggle.textContent=enabled?'음악 끄기':'음악 켜기';toggle.setAttribute('aria-pressed',String(enabled));volume.hidden=!enabled}
@@ -523,7 +525,7 @@ function journalFeedMusic(feed,b,active,preferences={get:(_name,fallback)=>fallb
   // A silent post wins the same way as a musical post.
   select(best);
  }
- audio.ontimeupdate=()=>{if(audio.dataset.track===current?.clip.track)loopJournalClip(audio,current.clip)};
+ audio.ontimeupdate=()=>{const clip=playingClip();if(clip)loopJournalClip(audio,clip)};
  audio.onended=()=>{
   const post=current;
   if(post&&audio.dataset.track===post.clip.track&&enabled&&active()&&!document.hidden)playJournalClip(audio,post.clip).catch(()=>{if(current===post)mute()});
