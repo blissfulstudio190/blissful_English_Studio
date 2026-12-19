@@ -523,3 +523,51 @@
  .study-mini-dock.reader-dock-active .mini-transport button{max-width:100%;min-height:36px;padding:3px 5px;font-size:12px}
 }
 </style>
+
+<style id="student-social-auth">
+#studentAuthCard [id^=social][hidden],#socialSettings[hidden],#socialSettings [hidden],#socialButtons button[hidden],#studentForm[hidden]{display:none!important}
+#studentAuthCard:has(#socialChoices:not([hidden]),#socialPending:not([hidden])) :is(#authSubtitle,#emailHelp){display:none}
+#socialChoices{margin:14px 0 10px;container-type:inline-size}
+#socialButtons{display:grid;gap:8px;grid-template-columns:minmax(0,1fr)}
+@container (min-width:39rem){#socialButtons{grid-template-columns:repeat(auto-fit,minmax(12rem,1fr))}}
+#studentAuthCard #socialButtons button{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-width:0;min-height:46px;height:auto;line-height:1.4;padding:10px 14px;border:1px solid transparent;border-radius:10px;font:500 1rem/1.4 var(--studio-font,sans-serif);box-shadow:none;white-space:normal;word-break:keep-all}
+#socialButtons svg{width:21px;height:21px;flex-shrink:0}
+#studentAuthCard #socialButtons [data-social=kakao]{background:#fee500;color:#191919}
+#studentAuthCard #socialButtons [data-social=naver]{background:#03a94d;color:#fff}
+#studentAuthCard #socialButtons [data-social=google]{background:white;color:#1f1f1f;border-color:#747775}
+#socialButtons button:hover{filter:brightness(.97)}
+#socialButtons button:focus-visible{outline:3px solid #57417a;outline-offset:2px}
+.social-divider,#socialPending,#socialLinked>div,#socialCodeRow{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 12px}
+.social-divider{margin-top:12px;color:#574e65;font-size:.94rem}
+.social-divider:before,.social-divider:after{content:"";height:1px;flex:1;background:var(--line,#ded8e6)}
+#socialPending{margin:8px 0 12px;color:#4f4067}
+#socialVerify{max-width:28rem;margin:0 auto}
+#socialCodeRow{margin:12px 0 4px;align-items:end}
+#socialCodeRow label{flex:1 1 10rem;min-width:0}
+#socialVerify input,#socialUnlink input{min-width:0;width:100%;box-sizing:border-box;font-size:1rem;min-height:44px}
+#socialVerify button,#socialPending button,#socialSettings button{min-height:42px;white-space:normal}
+#socialSubmit{width:100%}
+#socialStatus,#socialSettingsStatus{color:#48385d;overflow-wrap:anywhere}
+#socialStatus[role=alert],#socialSettingsStatus[role=alert]{color:#95283f}
+#profile:not([data-active-pane=personal]) #socialSettings{display:none!important}
+#socialSettings{min-width:0;margin-top:12px}
+#socialLinked>div{border-bottom:1px solid var(--line,#ded8e6);min-height:44px}
+#socialUnlink{margin-top:10px;max-width:28rem}
+
+#authPage #studentAuthCard .fields label,#authPage #studentAuthCard .fields input,#authPage #studentAuthCard #forgotPassword{font-size:1rem!important}
+#authPage #studentAuthCard .fields input:not([type=checkbox]){min-height:42px}
+#authPage #studentAuthCard :is(#passwordHint,#signupExistingCode,#signupSend,#signupPhoneSend,.student-login-preferences p){font-size:.9375rem!important;line-height:1.45}
+#authPage #studentAuthCard #studentForm #registerConsent:not(.hidden){margin-top:10px}
+#authPage #studentAuthCard #studentForm .social-email-verified>div{flex-wrap:wrap}
+#socialVerifiedEmail{overflow-wrap:anywhere;max-width:100%;font-size:1rem}
+#authPage #studentEmail[hidden]{display:none!important}
+#authPage:has(#socialVerify:not([hidden]))>.auth-page{max-width:490px}
+#socialVerify p.tiny,#socialStatus{margin:12px 0;line-height:1.5}
+#studentAuthCard #socialButtons [data-social=naver] span{font-family:Arial,"Noto Sans KR",sans-serif;font-size:max(19px,1rem);font-weight:700}
+#studentAuthCard #socialButtons [data-social=naver] svg{width:max(25px,1.35rem);height:max(25px,1.35rem)}
+#authPage #studentAuthCard #signupEmailTools:has(#signupEmailCode:disabled):has(#signupExistingCode.hidden):has(#signupHint:empty){display:none}
+#authPage #studentAuthCard #forgotPassword{min-height:40px}
+@media(max-width:480px){
+ #authPage #studentAuthCard #newEnglishNames>.fields{grid-template-columns:minmax(0,1fr)}
+}
+</style>
