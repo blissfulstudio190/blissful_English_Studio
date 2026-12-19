@@ -105,7 +105,11 @@ class BrowserDiary(unittest.TestCase):
         <button aria-pressed="true">Reader</button><button aria-pressed="false">Shadowing</button>
         <label class="study-reading-size">Aa<select aria-label="읽기 글자 크기"><option>22px</option><option>96px</option></select></label>
         <button class="secondary journal-practice-focus" data-study-icon="maximize" aria-label="전체화면">전체화면</button>
-        </div><div class="diary-study-flow"><div class="diary-reading-section"><div class="journal-practice-source"><p>Hello!</p></div></div></div>
+        </div><div class="diary-study-flow"><div class="diary-shadowing-section"><div class="diary-playback-toolbar reader-control-dock shadow-control-dock study-single-row">
+        <div class="reader-dock-row"><span>1 / 2</span><div class="learning-actions"><button class="diary-record-icon">●</button><button class="speech-control-icon">■</button><button class="speech-control-icon">▶</button></div>
+        <details class="reader-dock-settings"><summary data-study-icon="settings" aria-label="쉐도잉 재생 설정">재생 설정</summary></details></div>
+        <div class="diary-seek"><input type="range"><span>0:00 / 0:00</span><button class="speech-skip">−10s</button><button class="speech-skip">+10s</button></div></div>
+        <div class="journal-practice-source"><p>Hello!</p></div></div></div>
         </details></div></section></main>"""
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
@@ -127,6 +131,11 @@ class BrowserDiary(unittest.TestCase):
                                 expect(page.locator('.diary-editor-heading')).to_be_hidden()
                             self.assertTrue(row.evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
                             self.assertTrue(row.evaluate("""e=>{const r=e.getBoundingClientRect();return [...e.children].every(c=>{const b=c.getBoundingClientRect();return b.left>=r.left-1&&b.right<=r.right+1})}"""))
+                            dock=page.locator('.diary-playback-toolbar')
+                            self.assertTrue(dock.evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
+                            settings=dock.get_by_label('쉐도잉 재생 설정')
+                            expect(settings).to_have_css('font-size','0px')
+                            self.assertTrue(settings.evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
                             target=row.locator('.journal-practice-focus')
                             self.assertGreaterEqual(target.bounding_box()['height'],44)
                             self.assertTrue(target.evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
@@ -2999,7 +3008,7 @@ class BrowserDiary(unittest.TestCase):
                       if(d?.action==='publish'){item.visibility=d.visibility;return {ok:true,json:async()=>({ok:true})};}
                       if(d?.action==='correct'){
                          if(!aiAvailable)return {ok:false,status:503,json:async()=>({error:'AI 교정 서비스 준비 중입니다.'})};
-                         if(failCorrection)return {ok:false,status:502,json:async()=>({error:'잠시 후 다시 시도해 주세요.'})};
+                         if(failCorrection)return {ok:false,status:503,json:async()=>({error:'잠시 후 다시 시도해 주세요.'})};
                          if(!d.consent||d.updated!==item.updated)return {ok:false,status:409,json:async()=>({error:'일기가 변경되었습니다.'})};
                          item.corrected='I have a book.';item.feedback='[필수 교정] has → have\\nI와 함께 have를 써요.\\nExample: I have a pen.';
                          return {ok:true,json:async()=>({corrected:item.corrected,feedback:item.feedback})};
@@ -3176,7 +3185,10 @@ class BrowserDiary(unittest.TestCase):
                 expect(editor).to_have_text('I has a book.')
                 expect(page.locator('.journal-issue-change')).to_have_text('has→have')
                 expect(page.locator('.journal-learning-points')).to_be_visible()
-                expect(correct).to_be_disabled()
+                expect(correct).to_be_hidden()
+                page.get_by_role('button',name='교정 결과 보기',exact=True).click()
+                expect(page.locator('.diary-corrected-card')).to_be_visible()
+                expect(consent_dialog).to_have_count(0)
                 self.assertEqual(page.evaluate("requests.filter(x=>x?.action==='correct').length"),2)
                 correction=page.evaluate("requests.filter(x=>x?.action==='correct').at(-1)")
                 self.assertEqual(correction['entry_id'],page.evaluate('items[0].entry_id'))
@@ -3370,10 +3382,15 @@ class BrowserDiary(unittest.TestCase):
                 # A disabled backend must never trigger a provider call or consent prompt.
                 page.evaluate("aiAvailable=false;studentJournal.close();view('studentJournalPage')")
                 expect(editor).to_be_visible()
-                expect(page.get_by_role('button',name='AI 교정',exact=True)).to_be_disabled()
+                expect(page.locator('.diary-ai-correction').first).to_be_disabled()
                 page.get_by_role('button',name='새 일기',exact=True).click()
                 editor.fill('A fresh private entry.')
-                expect(page.get_by_role('button',name='AI 교정',exact=True)).to_be_disabled()
+                expect(correct).to_be_disabled()
+                page.evaluate('aiAvailable=true')
+                page.get_by_role('button',name='AI 교정 상태 다시 확인').click()
+                expect(correct).to_be_enabled()
+                expect(editor).to_have_text('A fresh private entry.')
+                expect(consent_dialog).to_have_count(0)
                 self.assertEqual(page.evaluate("requests.filter(x=>x?.action==='correct').length"),2)
                 page.evaluate("owner='';student=null;document.getElementById('studentReaderOpen').hidden=true")
                 expect(page.get_by_role('button',name='My Journal',exact=True)).to_be_hidden()
