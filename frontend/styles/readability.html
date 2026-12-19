@@ -191,28 +191,39 @@
 </style>
 
 <style id="homepage-refined-trial-typography">
-/* Homepage text elements only. Preserve the existing card and button styling. */
+/* Guest homepage card: compact conversion-focused hierarchy, existing actions. */
 @media screen{
- #account #guestIntro h2{font-size:clamp(23px,2.2vw,25px)!important}
- #account #guestIntro>p.tiny,#account #guestIntro .trial-links .link{font-size:13px!important;line-height:1.45}
+ #account #guestAccessCard{padding:14px 16px!important}
+ #account #guestIntro>h2{font-family:"Gowun Dodum","Noto Sans KR","Malgun Gothic",sans-serif!important;font-size:clamp(23px,2.2vw,25px)!important;font-weight:400!important;font-synthesis:none!important;margin:0 0 5px!important;line-height:1.3}
+ #account #guestIntro>p.tiny{font-family:"Gowun Dodum","Noto Sans KR","Malgun Gothic",sans-serif!important;font-size:14px!important;line-height:1.5;margin:0 0 10px!important;color:var(--studio-ui-muted,#626564);word-break:keep-all}
+ #account #guestIntro .trial-offer{padding:12px 10px;margin:0 0 4px;background:#faf7ed!important}
+ #account #guestIntro .trial-account-actions{display:flex;align-items:center;justify-content:center;gap:8px;margin:0}
+ #account #guestIntro .trial-account-actions::before{content:"";order:1;width:1px;height:16px;flex:none;background:var(--line,#ded5e6)}
+ #account #guestIntro .trial-account-actions #heroSignIn{order:2}
+ #account #guestIntro .trial-account-actions :is(#heroRegister,#heroSignIn){display:inline-flex!important;align-items:center;justify-content:center;width:auto!important;height:auto;min-width:44px;min-height:44px!important;padding:6px 10px!important;margin:0!important;border:0!important;background:transparent!important;box-shadow:none!important;color:#635174!important;font-family:"Gowun Dodum","Noto Sans KR","Malgun Gothic",sans-serif!important;font-size:15px!important;font-weight:400!important;text-decoration:none;line-height:1.4;white-space:nowrap}
+ #account #guestIntro .trial-links{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:0 8px;border-top:1px solid var(--line,#ded5e6);padding-top:2px;margin:0}
+ #account #guestIntro .trial-links .link{min-height:44px!important;min-width:44px;padding:4px 3px!important;color:#635174!important;font-family:"Gowun Dodum","Noto Sans KR","Malgun Gothic",sans-serif!important;font-size:13px!important;font-weight:400!important;line-height:1.45;white-space:nowrap}
+ #account #guestIntro :is(#heroRegister,#heroSignIn,.trial-links .link):hover{text-decoration:underline;text-underline-offset:3px}
+ #account #guestIntro :is(#heroRegister,#heroSignIn,.trial-links .link):focus-visible{outline:2px solid #795ca7;outline-offset:2px;border-radius:4px}
  #account #homeSlotTitle{
   font-family:"Noto Sans KR","Malgun Gothic",Arial,sans-serif!important;
   font-size:16px!important;font-weight:400!important;font-synthesis:none!important;
   letter-spacing:0;line-height:1.4;color:#1f2937
  }
  #account #guestIntro .trial-offer h3{
-  font-family:"Noto Sans KR","Malgun Gothic",Arial,sans-serif!important;
+  font-family:"Gowun Dodum","Noto Sans KR","Malgun Gothic",sans-serif!important;
   font-size:16px!important;font-weight:400!important;font-synthesis:none!important;
   letter-spacing:0;line-height:1.45;color:#1f2937
  }
  #account #guestIntro .trial-offer .trial-price{
   font-family:"Studio Georgia Latin",Georgia,"Noto Sans KR",serif!important;
-  font-size:21px!important;font-weight:400!important;font-synthesis:none!important;
+  font-size:26px!important;font-weight:400!important;font-synthesis:none!important;
   font-variant-numeric:lining-nums tabular-nums;letter-spacing:-.025em;color:#655087
  }
  #account #guestIntro #guestTrialOpen:not(.hidden){
   font-family:"Gowun Dodum","Noto Sans KR","Malgun Gothic",sans-serif!important;
-  font-size:14px!important;font-weight:400!important;font-synthesis:none!important;letter-spacing:.015em
+  font-size:16px!important;font-weight:400!important;font-synthesis:none!important;letter-spacing:.015em;
+  background:#b7c5af!important;color:#354b35!important;border-color:#aabda2!important;min-height:44px!important;margin:8px 0 0!important;padding:8px 10px!important;line-height:1.35
  }
 }
 
@@ -223,7 +234,6 @@
    Do not restyle cards, form labels, navigation buttons, authored text or printed documents. */
 @media screen{
  main.wrap h1:not(:is(.rich-editor *,.rich-render *,.diary-rich-editor *,.study-certificate *,.receipt-preview-body *)),
- #account #guestIntro>h2,
  main.wrap :is(.teacher-page-heading,.payment-page-heading,.pass-purchase-heading,.journal-heading,.community-page-heading,.student-directory-heading,.student-management-header,.calendar-main>.month) :is(h1,h2):not(:is(.rich-editor *,.rich-render *,.diary-rich-editor *)),
  #about :is(#studioPrices,#studioLessons,#studioFaq,#studioDirections)>h2,
  #extras #withdrawnStudentsPane>h2,
@@ -519,6 +529,7 @@
 </style>
 
 <style id="studio-teacher-greeting-font">
+#about .teacher-intro>.hero h1,#about .studio-about-copy,#about .studio-about-copy p,#about #studioLessons :is(h2,p){font-family:"Gowun Dodum","Noto Sans KR","Malgun Gothic",sans-serif!important;font-weight:400!important;font-synthesis:none!important}
 #about .teacher-copy h2.studio-teacher-greeting{font-family:"Gowun Dodum","Noto Sans KR","Malgun Gothic",sans-serif!important;font-weight:400!important;font-synthesis:none!important}
 #about .teacher-copy h2.studio-teacher-greeting .teacher-name{font-family:Georgia,"Times New Roman","Liberation Serif",serif!important;font-weight:400!important;font-synthesis:none!important}
 
@@ -809,7 +820,7 @@
 @media(min-width:650px){#studentProgress .learning-work-grid:has(#learningTasks:not([hidden])):has(.learning-daily :is(#todayLearning:not([hidden]),#continueLearningActions>button:not([hidden]),#learningQuickActions:not([hidden]))){grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch}}
 #studentProgress .learning-action-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;gap:6px;margin-top:8px;min-width:0}
 #studentProgress .learning-action-row :is(#continueLearningActions,#learningQuickActions){display:contents;margin:0}
-#studentProgress .learning-action-row :is(#continueLearningActions,#learningQuickActions)>button:not([hidden]){box-sizing:border-box;min-height:54px!important;height:auto!important;width:100%!important;min-width:0!important;margin:0!important;padding:8px 10px!important;font-size:15px!important;line-height:1.3!important;justify-content:flex-start!important;text-align:start;border:1px solid var(--studio-surface-border)!important;border-radius:9px;background:var(--studio-surface-subtle,#f1f0f3)!important;color:var(--studio-ui-ink)!important;white-space:normal;overflow-wrap:anywhere}
+#studentProgress .learning-action-row :is(#continueLearningActions,#learningQuickActions)>button:not([hidden]){box-sizing:border-box;min-height:54px!important;height:auto!important;width:100%!important;min-width:0!important;margin:0!important;padding:8px 10px!important;font-size:15px!important;font-weight:500!important;line-height:1.3!important;justify-content:flex-start!important;text-align:start;border:1px solid var(--studio-surface-border)!important;border-radius:9px;background:var(--studio-surface-subtle,#f1f0f3)!important;color:var(--studio-ui-ink)!important;white-space:normal;overflow-wrap:anywhere}
 #studentProgress .learning-action-row :is(#continueLearningActions,#learningQuickActions)>button:not([hidden]):hover{background:var(--studio-surface-subtle,#f1f0f3)!important}
 #studentProgress .learning-action-row #learningQuickActions[hidden],#studentProgress .learning-action-row :is(#continueLearningActions,#learningQuickActions)>button[hidden]{display:none!important}
 #studentProgress .learning-action-row #continueLearningActions:not(:has(>button:not([hidden]))){display:none}
@@ -1188,7 +1199,7 @@ button.insight-search-row{display:grid;text-align:left;justify-content:start;wid
  }
  .reader-control-dock.study-single-row:not(.study-mini-dock)>:not(.reader-toolbar,.reader-dock-row,.reader-progress,.diary-seek){grid-column:1/-1;min-width:0;max-width:100%}
  #teacherReaderPage .reader-inline-controls.study-single-row .reader-toolbar{padding:0;margin:0}
- #teacherReaderPage .reader-inline-controls.study-single-row:not(:has(.reader-dock-settings[open])) .reader-toolbar{flex-wrap:nowrap;min-width:0;gap:3px}
+ #teacherReaderPage .reader-inline-controls.study-single-row .reader-toolbar{flex-wrap:nowrap;min-width:0;gap:4px}
  #teacherReaderPage .reader-inline-controls.study-single-row .reader-progress{min-width:0;font-size:12px}
  #teacherReaderPage .reader-inline-controls.study-single-row .reader-progress input{min-width:24px}
  #teacherReaderPage .reader-inline-controls.study-single-row #readerPageText,
@@ -1358,8 +1369,22 @@ button.insight-search-row{display:grid;text-align:left;justify-content:start;wid
  #teacherReaderPage .document-reader-dock .reader-dock-settings[open]{
   flex:0 0 auto;order:0;padding:0;margin:0;border:0;background:transparent;max-height:none;overflow:visible;align-self:center
  }
- #teacherReaderPage .document-reader-dock .reader-dock-settings>summary{
+ /* Keep the disclosure's footprint identical while open and closed. The panel
+    is positioned out of flow; native details content must not add a line box. */
+ #teacherReaderPage .document-reader-dock .reader-dock-settings,
+ #teacherReaderPage .document-reader-dock .reader-dock-settings[open]{
+  display:block;box-sizing:border-box;width:var(--reader-gear-width,44px);height:44px;
+  flex:0 0 var(--reader-gear-width,44px);min-width:var(--reader-gear-width,44px);min-height:44px;line-height:0
+ }
+ #teacherReaderPage .document-reader-dock .reader-dock-settings>summary[data-study-icon]{
+  display:flex!important;box-sizing:border-box;height:44px!important;min-height:44px!important;max-height:44px!important;
+  width:var(--reader-gear-width,44px)!important;min-width:var(--reader-gear-width,44px)!important;
+  margin:0!important;padding:4px!important;align-items:center;justify-content:center;
   border:1px solid var(--studio-ui-control-border);border-radius:8px;background:#fff
+ }
+ #teacherReaderPage .reader-dock-settings .reader-settings-panel{line-height:1.5}
+ @media screen and (max-width:359px) and (orientation:portrait){
+  #teacherReaderPage .document-reader-dock .reader-dock-settings{--reader-gear-width:40px}
  }
  #teacherReaderPage .reader-settings-panel,
  #teacherReaderPage .reader-mobile-tool-fields{
@@ -2680,6 +2705,155 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #studentProgress .progress-period-select{display:flex;align-items:center;gap:6px;margin:2px 0 8px}
  #studentProgress .progress-period-select>select{width:auto;min-height:44px;font-size:13px;margin:0}
  #studentProgress #myProgressList{gap:6px 16px}
+}
+</style>
+
+<style id="studio-student-workspace-spacing">
+@media screen {
+ :is(#myLessons,#profile,#studentJournalPage,#sevenBeatitudes){--workspace-section-gap:20px;--workspace-card-gap:12px;--workspace-card-padding:16px}
+ main.wrap #myLessons>.hero{margin-bottom:var(--workspace-section-gap)!important}
+ main.wrap #myLessons #myLessonTabs:not(.hidden,[hidden]){gap:8px!important;margin-bottom:var(--workspace-section-gap)!important}
+ #studentProgress .journey-top-grid,#studentProgress .learning-work-grid{gap:var(--workspace-card-gap)!important}
+ #studentProgress .learning-dashboard-grid,#studentProgress .learning-dashboard-side{gap:var(--workspace-card-gap)!important}
+ #studentProgress .journey-top-grid .progress-next,#studentProgress .garden-card{padding:var(--workspace-card-padding)!important}
+ #studentProgress #learningGoalActions{min-height:0!important;padding:8px 12px!important}
+ #studentProgress .learning-task-row{display:grid;grid-template-columns:minmax(0,1fr);padding:6px 8px;gap:2px}
+ #studentProgress .learning-task-row .learning-task-label{width:100%;grid-template-columns:18px minmax(0,1fr)}
+ #studentProgress .learning-task-label .learning-task-deadline{grid-column:2;white-space:normal}
+ #studentProgress .learning-task-label span{overflow-wrap:anywhere}
+ #studentProgress .learning-task-row .learning-task-actions{justify-self:end}
+ #studentProgress .progress-next:has(#progressNext>p):has(#progressNext>button) .journey-calendar-icon{display:none!important}
+ #studentProgress .progress-next:has(#progressNext>p):has(#progressNext>button){grid-template-columns:minmax(0,1fr)}
+ #profile>.profile-grid.card{gap:var(--workspace-section-gap)!important}
+ #profile>.profile-grid.card>.profile-top-menu{gap:12px}
+ #profile .profile-photo-compact .profile-avatar{width:56px!important;height:56px!important}
+ main.wrap #profile #profileMainMenu.profile-menu:not(.hidden,[hidden]){gap:8px!important}
+ #profile .profile-submenu,#myLessons #lessonWorkspaceTabs:not(.hidden){gap:8px}
+ #profile :is(.profile-history-notifications,#profileReservationSlot,#profileBookingHistorySlot)>:is(.card,#passHistoryCard){padding:var(--workspace-card-padding)!important}
+ #profile #passHistoryCard .journey-pass-totals{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+ #passHistoryCard .topup-history-row{display:block!important;padding:10px 12px!important;margin:6px 0!important}
+ #passHistoryCard .purchase-detail{min-width:0;width:100%}
+ #passHistoryCard .purchase-summary{display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;list-style:none;min-height:44px}
+ #passHistoryCard .purchase-summary::-webkit-details-marker{display:none}
+ #passHistoryCard .purchase-summary::after{content:"⌄";flex:none;color:var(--studio-ui-muted)}
+ #passHistoryCard .purchase-detail[open]>.purchase-summary::after{content:"⌃"}
+ #passHistoryCard :is(.purchase-identity,.purchase-payment){display:flex;flex-direction:column;gap:3px;min-width:0}
+ #passHistoryCard .purchase-payment{text-align:right;align-items:flex-end}
+ #profile #passHistoryCard .purchase-payment .topup-history-price{font-size:16px!important}
+ #passHistoryCard .purchase-identity .history-date{font-size:13px;color:var(--studio-ui-muted)}
+ #passHistoryCard .purchase-detail[open]>.topup-history-info{padding-top:10px;margin-top:8px;border-top:1px solid var(--studio-surface-border)}
+ #passHistoryCard .topup-history-row[data-order-status=bank_rejected] :is(.pill,.topup-history-price),
+ #passHistoryCard .topup-history-row[data-order-status=card_cancelled] :is(.pill,.topup-history-price){color:#58616a;background:#f2f2f2}
+ #passHistoryCard .topup-history-row[data-order-status=refunded] .pill{background:#e3eaf5;color:#385b86}
+ #passHistoryCard .history-actions{margin-top:6px;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px}
+ #profile .profile-details:has(.studio-settings-section){display:grid;gap:12px;background:transparent;padding:0}
+ #profile .studio-settings-section{padding:16px;border:1px solid var(--studio-surface-border);border-radius:10px;background:white;min-width:0}
+ #profile .studio-settings-section h3{margin:0 0 12px;font-size:18px;font-weight:600}
+ #profile .studio-settings-section .studio-account-heading{margin-top:16px;padding-top:14px;border-top:1px solid var(--studio-surface-border)}
+ #profile :is(.studio-settings-section,#profileCertificates) label{font-size:14px!important}
+ #profile :is(.studio-settings-section,#profileCertificates) :is(input:not([type=checkbox]),select){min-height:44px!important;height:auto!important;font-size:14px!important}
+ #profile #profileEmailPassword[hidden]{display:none!important}
+ #profile .public-id-box .fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;width:100%}
+ #profile .public-id-box.studio-settings-section{display:block!important}
+ #profile .public-id-box #savePublicId{display:block;min-height:44px;width:auto!important;margin:10px 0 0 auto!important}
+ #profile:not([data-active-pane=personal]) .profile-details>.public-id-box{display:none!important}
+ .studio-form-actions{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:12px}
+ .studio-form-actions>:is(p,div){flex:1 1 180px;margin:0}
+ .studio-form-actions button{flex:none;width:auto!important;min-height:44px;margin:0 0 0 auto!important}
+ #profile :is(#profileSave,#certificatePreview,#notificationSave){width:auto!important;max-width:100%;min-height:44px}
+ #profile #profileCertificates .fields>.full{grid-column:1/-1}
+ #profile .withdrawal-card{padding:12px 16px!important;margin-top:12px!important}
+  #profile #withdrawDetails{margin-top:0!important}
+ #profile #withdrawDetails>summary{min-height:44px;display:flex;align-items:center;cursor:pointer}
+ .studio-booking-policy{border-top:1px solid var(--studio-surface-border);margin-top:14px;padding-top:8px;font-size:14px;line-height:1.65}
+ .studio-booking-policy summary{cursor:pointer;color:var(--studio-ui-muted);min-height:44px;padding-top:9px;box-sizing:border-box}
+ .studio-empty-state{display:grid;justify-items:center;text-align:center;gap:12px;padding:20px 12px;color:var(--studio-ui-muted)}
+ .studio-empty-state>p{margin:0}
+ .studio-empty-state>button{width:auto!important;margin:0!important}
+ :is(#profileDirectMessages,#directMessages) .direct-date-separator{text-align:center;color:var(--studio-ui-muted);font-size:12px;padding:8px}
+ :is(#profileDirectMessages,#directMessages) .direct-message-row{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0;width:100%;margin:3px 0}
+ :is(#profileDirectMessages,#directMessages) .direct-message-row.mine{align-items:flex-end}
+ :is(#profileDirectMessages,#directMessages) .direct-message-row>.direct-bubble{width:fit-content;max-width:75%;min-width:0;margin:0!important;padding:8px 12px;border-radius:12px;background:#f0edf5;color:#29272b}
+ :is(#profileDirectMessages,#directMessages) .direct-message-row.mine>.direct-bubble{background:#e5ecdf;color:#273326}
+ :is(#profileDirectMessages,#directMessages) .direct-bubble>p{white-space:pre-wrap;margin:0!important;overflow-wrap:anywhere}
+ :is(#profileDirectMessages,#directMessages) .direct-message-meta{font-size:11px!important;line-height:1.35;white-space:normal;max-width:75%;text-align:start}
+ :is(#profileDirectMessages,#directMessages) .direct-message-row.mine>.direct-message-meta{text-align:end}
+ #profile>.profile-grid.card>#profileDirectPanel{width:100%;max-width:700px;justify-self:center;margin-inline:auto}
+ #profileDirectMessages:has(.direct-message-row){min-height:min(320px,48dvh)}
+ #profile #profileDirectPanel #profileDirectRefresh{min-height:40px;height:40px;min-width:40px;width:40px;padding:0!important}
+ #profileDirectForm button{width:auto!important;min-width:44px}
+ #profileDirectForm textarea{min-height:44px!important}
+ #myLessons :is(#lessonNotesPanel>.card,#studentMaterialsPage){border:1px solid var(--studio-surface-border);border-radius:12px;background:white;padding:16px!important;min-width:0}
+ #myLessons :is(#lessonNotesPanel .history-heading h2,#studentMaterialsPage .teacher-page-heading h2){font-size:20px!important;font-weight:600;font-family:var(--studio-display-font)!important;margin:0!important}
+ #myLessons #studentMaterialsPage .teacher-page-heading{margin:0 0 12px;align-items:center;gap:8px}
+ #myLessons #studentMaterialsPage .student-material-list{padding:0!important;border:0;box-shadow:none}
+ #myLessons #studentMaterialsPage .student-material-list input{min-height:44px}
+ #myLessons #studentMaterialsPage.material-empty .student-material-grid{display:block!important}
+ #myLessons #studentMaterialsPage.material-empty :is(#studentMaterialPreview,[data-learning-list-toggle]){display:none!important}
+ #myLessons #studentMaterialsPage.material-empty .student-material-list{max-width:none;width:100%}
+ #studentJournalPage:not(.writing-focus){--journal-section-space:24px}
+ :is(#studentJournalPage,#sevenBeatitudes) .blessing-subnav{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch;gap:8px!important;margin-bottom:16px!important}
+ :is(#studentJournalPage,#sevenBeatitudes) .blessing-subnav>button{height:auto!important;min-height:44px!important;width:100%!important;white-space:normal!important;font-size:13px!important;text-align:center;justify-content:center}
+ :is(#studentJournalPage,#sevenBeatitudes) .blessing-archive-label{display:none}
+ #studentJournalPage .journal-heading{margin-bottom:12px!important}
+ main.wrap :is(#studentJournalPage,#sevenBeatitudes) .blessing-subnav{gap:8px!important;margin-bottom:24px!important}
+ main.wrap :is(#studentJournalPage,#sevenBeatitudes) .blessing-subnav>button:not([hidden]){flex-direction:row;gap:6px!important;font-weight:500!important;min-height:44px!important;padding:6px 8px!important}
+ main.wrap :is(#studentJournalPage,#sevenBeatitudes) .blessing-subnav>button[aria-current=page]{font-weight:600!important}
+ main.wrap :is(#studentJournalPage,#sevenBeatitudes) .blessing-subnav>button[data-action-icon]::before{margin:0}
+ main.wrap #studentJournalPage.diary-compact-dialog .diary-editor-heading{display:flex;flex-wrap:wrap!important;align-items:center;gap:6px!important;margin:0 0 6px!important}
+ main.wrap #studentJournalPage.diary-compact-dialog .diary-editor-heading h2{flex:1 1 128px!important;min-width:0;font-family:var(--studio-display-font)!important;font-size:clamp(18px,2.2vw,24px)!important;line-height:1.25}
+ main.wrap #studentJournalPage.diary-compact-dialog .diary-editor-heading>.diary-date-row{display:flex!important;align-items:center;flex-wrap:wrap;flex:0 0 auto;gap:6px!important;margin:0!important;min-width:0;max-width:100%}
+ main.wrap #studentJournalPage.diary-compact-dialog .diary-editor-heading>.diary-date-row>:is(input,button){min-height:44px!important;width:auto!important;max-width:100%;min-width:0;margin:0!important;padding:6px 9px!important;font-size:13px!important}
+ main.wrap #studentJournalPage.diary-compact-dialog.writing-focus :is(.diary-editor-heading>.diary-date-row,.journal-media-tools,.blessing-subnav){display:none!important}
+ main.wrap #studentJournalPage.diary-compact-dialog .journal-media-tools{display:flex!important;align-items:center;flex-wrap:wrap;gap:4px 8px;margin:0 0 12px;padding:4px 0;border-bottom:1px solid var(--studio-surface-border)}
+ main.wrap #studentJournalPage.diary-compact-dialog .journal-media-tools>:is(select,button,.check){width:auto!important;max-width:100%;min-height:44px!important;margin:0!important;align-self:center;font-size:13px!important;font-weight:500!important}
+ main.wrap #studentJournalPage.diary-compact-dialog .journal-media-tools>button{display:inline-flex;gap:5px!important;padding:6px 8px!important;border:1px solid transparent!important;border-radius:7px!important;background:transparent!important;color:var(--studio-ui-ink)!important;box-shadow:none!important}
+ main.wrap #studentJournalPage.diary-compact-dialog .journal-media-tools>button:is(:hover,[aria-expanded=true]){background:var(--studio-surface-subtle,#f1f0f3)!important}
+ main.wrap #studentJournalPage.diary-compact-dialog .journal-media-tools>button svg{width:17px;height:17px;flex:none}
+ main.wrap #studentJournalPage.diary-compact-dialog .journal-media-tools>.check{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;padding:0 4px}
+ main.wrap #studentJournalPage.diary-compact-dialog .journal-media-tools>.check>input{width:16px;height:16px;min-height:0;flex:none;margin:0;padding:0;accent-color:var(--studio-ui-accent)}
+ main.wrap #studentJournalPage.diary-compact-dialog .diary-title-field{margin:12px 0 8px!important}
+ main.wrap #studentJournalPage.diary-compact-dialog .diary-title-field input{font-family:Georgia,"Gowun Dodum",serif!important;font-size:22px!important;min-height:44px!important;padding:8px 4px!important;border:0!important;border-bottom:1px solid var(--studio-surface-border)!important;border-radius:0!important;background:transparent!important;box-shadow:none!important}
+ main.wrap #studentJournalPage.diary-compact-dialog .diary-title-field input:focus{outline:2px solid var(--studio-ui-accent);outline-offset:2px}
+ main.wrap #studentJournalPage.diary-compact-dialog .diary-writing-heading{align-items:center;justify-content:space-between;gap:6px!important;margin:8px 0!important}
+ #studentJournalPage .diary-writing-heading h3{font-size:15px!important}
+ main.wrap #studentJournalPage.diary-compact-dialog:not(.writing-focus) .diary-rich-editor:not(.diary-rich-tail){min-height:clamp(260px,42dvh,460px);padding:16px 18px!important}
+ main.wrap #studentJournalPage.diary-compact-dialog .diary-writing-heading .journal-format:not([open]){flex:0 0 auto}
+ main.wrap #studentJournalPage.diary-compact-dialog .diary-writing-heading .journal-format>summary{min-height:44px!important}
+ #studentJournalPage .journal-search{width:100%!important;min-height:44px!important;max-width:none!important;margin:0 0 8px!important}
+ #studentJournalPage .journal-list:not(.journal-gallery) .journal-row{display:grid!important;grid-template-columns:minmax(80px,auto) minmax(0,1fr) auto;gap:4px 12px;padding:12px 4px!important;margin:0!important;border:0!important;border-bottom:1px solid var(--studio-surface-border)!important;border-radius:0!important;background:transparent!important;box-shadow:none!important}
+ #studentJournalPage .journal-entry-date{font-size:12px;color:var(--studio-ui-muted);font-variant-numeric:tabular-nums}
+ #studentJournalPage .journal-entry-topic{font-family:Georgia,"Gowun Dodum",serif;font-size:17px!important;font-weight:600;white-space:normal!important;overflow-wrap:anywhere}
+ #studentJournalPage .journal-preview{font-size:14px!important;line-height:1.55;color:var(--studio-ui-muted)}
+ #studentJournalPage .journal-visibility{font-size:12px!important;white-space:normal}
+ #sevenBeatitudes #sevenBeatitudesBoard{padding:0!important;border:0!important;box-shadow:none!important;background:transparent}
+ #sevenBeatitudes #sevenBeatitudesBoard>.month{justify-content:flex-end;margin:0}
+ #sevenBeatitudes #sevenBeatitudesFilters{padding:8px!important;background:transparent!important;border:0!important}
+ #sevenBeatitudes #sevenBeatitudesFeed{gap:12px}
+ #sevenBeatitudesFeed .diary-feed-post{padding:16px!important}
+ #sevenBeatitudesFeed .journal-shared-text{font-family:Georgia,"Gowun Dodum",serif!important;font-size:18px!important;line-height:1.75!important;max-width:none}
+ #sevenBeatitudesFeed .diary-feed-actions>button{padding:6px 9px!important;min-height:44px!important}
+}
+@media screen and (max-width:760px){
+ main.wrap #studentJournalPage.diary-compact-dialog .diary-editor-heading>.diary-date-row{flex:1 0 100%;width:100%}
+ main.wrap #studentJournalPage.diary-compact-dialog .diary-editor-heading>button{min-height:44px!important;min-width:44px!important;width:44px!important;max-width:44px!important;flex-basis:44px!important}
+ #profile #profileDirectPanel #profileDirectRefresh{min-height:44px;height:44px;min-width:44px;width:44px}
+}
+@media screen and (pointer:coarse){
+ #profile #profileDirectPanel #profileDirectRefresh{min-height:44px;height:44px;min-width:44px;width:44px}
+}
+@media screen and (max-width:600px){
+ main.wrap :is(#studentJournalPage,#sevenBeatitudes) .blessing-subnav{margin-bottom:24px!important;gap:6px!important}
+ main.wrap :is(#studentJournalPage,#sevenBeatitudes) .blessing-subnav>button:not([hidden]){flex-direction:column;gap:3px!important;font-size:12px!important;padding:6px 3px!important}
+ :is(#myLessons,#profile,#studentJournalPage,#sevenBeatitudes){--workspace-section-gap:16px;--workspace-card-padding:12px}
+ #profile .studio-settings-section .fields{grid-template-columns:minmax(0,1fr)!important}
+ #profile .public-id-box .fields{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ #profile #passHistoryCard .journey-pass-cell{min-width:0;padding:8px 3px}
+ #studentJournalPage .journal-list:not(.journal-gallery) .journal-row{grid-template-columns:minmax(0,1fr) auto}
+ #studentJournalPage .journal-list:not(.journal-gallery) .journal-entry-date{grid-column:1}
+ #studentJournalPage .journal-list:not(.journal-gallery) .journal-copy{grid-column:1/-1;grid-row:2}
+ #studentJournalPage .journal-list:not(.journal-gallery) .journal-visibility{grid-column:2;grid-row:1}
+ #myLessons :is(#lessonNotesPanel>.card,#studentMaterialsPage){padding:12px!important}
 }
 </style>
 

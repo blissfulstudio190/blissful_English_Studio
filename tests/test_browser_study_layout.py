@@ -11,6 +11,100 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ResponsiveStudyLayout(unittest.TestCase):
+    def test_teacher_direct_messages_mobile_directory_and_conversation(self):
+        shell = (ROOT / 'static/index.html').read_text()
+        styles = ''.join((ROOT / path).read_text() for path in re.findall(
+            r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', shell))
+        dialog = re.search(r'<dialog id="directDialog".*?</dialog>', shell, re.S).group()
+        controller = (ROOT / 'frontend/js/supplementary-03.js').read_text()
+        fixtures = """
+        <button id="directTeacherOpen">Open messages</button>
+        <button id="studentLogout"></button><button id="teacherLogout"></button>
+        <div id="profileDirectPanel" hidden><div id="profileDirectMessages"></div>
+        <form id="profileDirectForm"><textarea name="text"></textarea><button>Send</button></form>
+        <p id="profileDirectStatus"></p><button id="profileDirectRefresh"></button></div>
+        """
+        stub = """
+        const $=selector=>document.querySelector(selector);
+        const make=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e};
+        const button=(text,cls,click)=>{const b=make('button',cls,text);b.type='button';b.onclick=click;return b};
+        const qaIdentity=()=>window.testRole||'teacher',local=false,orderDate=()=>'',syncSiteNotices=()=>{};
+        const currentStudioView='teacherMessagesPage',openProfile=()=>{},selectProfilePane=()=>{};
+        const people=[{id:'a',name:'Sample A',username:'sample-a',unread:2},{id:'b',name:'Sample B',username:'sample-b',unread:0}];
+        const rows={a:[{id:'incoming',sender:'student',text:'Hello teacher',created:1766100000,teacher_read:false},
+                       {id:'outgoing',sender:'teacher',text:'Hello student',created:1766100010,student_read:false}],b:[]};
+        window.requests=[];
+        const api=async (path,data)=>{
+          if(data){window.requests.push(data);
+            if(data.action==='read'){rows[data.owner].forEach(m=>{if(data.ids.includes(m.id))m.teacher_read=true});return {ok:true}}
+            if(data.action==='send'){rows[data.owner].push({id:'sent-'+rows[data.owner].length,sender:'teacher',text:data.text,created:1766100030});return {ok:true}}
+          }
+          if(!path.includes('?owner='))return {students:people};
+          return {messages:rows[new URLSearchParams(path.split('?')[1]).get('owner')]||[]};
+        };
+        """
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
+            try:
+                page = browser.new_page(viewport={'width':390, 'height':844}, is_mobile=True, has_touch=True)
+                page.set_content('<meta name="viewport" content="width=device-width, initial-scale=1">' + styles + fixtures + dialog)
+                page.add_script_tag(content=stub + '\n' + controller)
+                page.locator('#directTeacherOpen').click()
+                expect(page.locator('#directStudents .direct-student-row')).to_have_count(2)
+                expect(page.locator('#directDirectory')).to_be_visible()
+                expect(page.locator('#directDialog .direct-main')).not_to_be_visible()
+                expect(page.locator('#directStudents .direct-unread')).to_have_text('2')
+                page.locator('#directSearch').fill('sample-a')
+                expect(page.locator('#directStudents .direct-student-row')).to_have_count(1)
+                page.locator('#directStudents .direct-student-row').click()
+                expect(page.locator('#directHeadingText')).to_have_text('Sample A')
+                expect(page.locator('#directDirectory')).not_to_be_visible()
+                expect(page.locator('#directForm')).to_be_visible()
+                expect(page.locator('#directBack')).to_be_visible()
+                expect(page.locator('#directMessages .direct-date-separator')).to_have_count(1)
+                expect(page.locator('#directMessages .direct-message-row.mine')).to_have_count(1)
+                for width,height in ((390,844),(320,640),(390,440)):
+                    page.set_viewport_size({'width':width,'height':height})
+                    page.evaluate('()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))')
+                    bounds=page.locator('#directDialog').bounding_box()
+                    form=page.locator('#directForm').bounding_box()
+                    controls=page.locator('#directForm button').bounding_box()
+                    self.assertAlmostEqual(bounds['width'],width,delta=2)
+                    self.assertLessEqual(form['y']+form['height'],height+2)
+                    self.assertGreaterEqual(controls['height'],44)
+                    self.assertTrue(page.locator('#directMessages').evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
+                    self.assertGreater(page.locator('#directMessages').bounding_box()['height'],0)
+                page.locator('#directForm textarea').fill('Draft for A')
+                page.locator('#directBack').click()
+                expect(page.locator('#directDirectory')).to_be_visible()
+                expect(page.locator('#directStudents .direct-unread')).to_have_count(0)
+                page.locator('#directSearch').fill('')
+                page.locator('#directStudents [data-owner="b"]').click()
+                expect(page.locator('#directForm textarea')).to_have_value('')
+                page.locator('#directForm textarea').fill('Reply to B')
+                page.locator('#directForm button').click()
+                expect(page.locator('#directMessages .direct-bubble')).to_have_text('Reply to B')
+                self.assertEqual(page.evaluate('requests.filter(r=>r.action==="send")'), [{'owner':'b','action':'send','text':'Reply to B'}])
+                page.locator('#directBack').click()
+                page.locator('#directStudents [data-owner="a"]').click()
+                expect(page.locator('#directForm textarea')).to_have_value('Draft for A')
+                page.set_viewport_size({'width':1280,'height':900})
+                expect(page.locator('#directDirectory')).to_be_visible()
+                expect(page.locator('#directRecipient')).to_have_text('Sample A')
+                expect(page.locator('#directHeadingText')).to_have_text('Private Messages')
+                expect(page.locator('#directBack')).not_to_be_visible()
+                self.assertLessEqual(page.locator('#directDialog').bounding_box()['width'],840)
+                expect(page.locator('#directForm')).to_be_visible()
+                page.locator('#directClose').click()
+                expect(page.locator('#directDialog')).not_to_be_visible()
+                page.evaluate("()=>window.openDirectMessage('b')")
+                expect(page.locator('#directRecipient')).to_have_text('Sample B')
+                expect(page.locator('#directForm textarea')).to_have_value('')
+                page.keyboard.press('Escape')
+                expect(page.locator('#directDialog')).not_to_be_visible()
+            finally:
+                browser.close()
+
     def test_studio_introduction_has_a_wider_responsive_shell(self):
         shell = (ROOT / 'static/index.html').read_text()
         styles = ''.join((ROOT / path).read_text() for path in re.findall(
@@ -323,8 +417,18 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     self.assertGreaterEqual(send['height'],44)
                     self.assertLessEqual(send['x']+send['width'],panel['x']+panel['width'])
                     profile_box=page.locator('#profile').bounding_box()
-                    self.assertAlmostEqual(panel['width'],profile_box['width'],delta=2)
-                    self.assertAlmostEqual(panel['x'],profile_box['x'],delta=2)
+                    self.assertAlmostEqual(panel['width'],min(700,profile_box['width']),delta=2)
+                    self.assertAlmostEqual(panel['x']+panel['width']/2,profile_box['x']+profile_box['width']/2,delta=2)
+                    page.locator('#profileDirectMessages').evaluate('''e=>{e.innerHTML='<div class="direct-message-row"><div class="direct-bubble"><p>Hello!</p></div><span class="direct-message-meta">9:00</span></div><div class="direct-message-row mine"><div class="direct-bubble mine"><p>A short reply.</p></div><span class="direct-message-meta">9:01 · 읽음</span></div>'}''')
+                    for mine in (False,True):
+                        row=page.locator('.direct-message-row.mine' if mine else '.direct-message-row:not(.mine)')
+                        bubble=row.locator('.direct-bubble').bounding_box()
+                        meta=row.locator('.direct-message-meta').bounding_box()
+                        bounds=row.bounding_box()
+                        self.assertLessEqual(bubble['width'],bounds['width']*.75+1)
+                        self.assertGreaterEqual(meta['y'],bubble['y']+bubble['height']-1)
+                        self.assertAlmostEqual(bubble['x']+bubble['width'] if mine else bubble['x'],bounds['x']+bounds['width'] if mine else bounds['x'],delta=2)
+                    self.assertGreaterEqual(page.locator('#profileDirectMessages').bounding_box()['height'],319)
                 page.evaluate("student.guest_trial=true; renderNotificationSettings()")
                 expect(page.locator('#notificationJump')).to_be_hidden()
                 expect(page.locator('#notificationCard')).to_be_hidden()
@@ -1703,5 +1807,42 @@ class VocabularyPracticeLayout(unittest.TestCase):
                 page.locator('#reviewPerksOpen').click()
                 page.keyboard.press('Escape')
                 expect(dialog).not_to_be_visible()
+            finally:
+                browser.close()
+
+
+    def test_guest_home_card_and_korean_introduction_typography(self):
+        shell = (ROOT / 'static/index.html').read_text()
+        styles = ''.join((ROOT / path).read_text() for path in re.findall(
+            r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', shell))
+        pages = ''.join((ROOT / 'frontend/pages' / name).read_text()
+                        for name in ('home.html', 'studio-introduction.html', 'trial.html'))
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
+            try:
+                page = browser.new_page()
+                page.set_content(styles + '<main class="wrap">' + pages + '</main>')
+                card = page.locator('#guestAccessCard')
+                for width in (1280, 390, 320):
+                    with self.subTest(width=width):
+                        page.set_viewport_size({'width': width, 'height': 900})
+                        self.assertTrue(card.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
+                        for ident in ('guestTrialOpen','heroRegister','heroSignIn','guestRecover','homePrices','homeFaq'):
+                            action=card.locator('#'+ident)
+                            expect(action).to_be_visible()
+                            self.assertGreaterEqual(action.bounding_box()['height'], 44)
+                        for ident in ('heroRegister','heroSignIn'):
+                            link=card.locator('#'+ident)
+                            self.assertEqual(link.evaluate('e=>getComputedStyle(e).borderTopWidth'),'0px')
+                            self.assertEqual(link.evaluate('e=>getComputedStyle(e).backgroundColor'),'rgba(0, 0, 0, 0)')
+                        self.assertIn('Gowun Dodum', card.locator('h2').evaluate('e=>getComputedStyle(e).fontFamily'))
+                        self.assertIn('Georgia', card.locator('.trial-price').evaluate('e=>getComputedStyle(e).fontFamily'))
+                page.locator('#account').evaluate('e=>e.classList.add("hidden")')
+                page.locator('#about').evaluate('e=>e.classList.remove("hidden")')
+                expect(page.locator('#about .about-trial-offer')).to_have_count(0)
+                expect(page.locator('#aboutTrialStart')).to_be_visible()
+                for selector in ('#about .teacher-intro .hero h1', '#about .studio-about-copy p', '#studioLessons p'):
+                    for item in page.locator(selector).all():
+                        self.assertIn('Gowun Dodum', item.evaluate('e=>getComputedStyle(e).fontFamily'))
             finally:
                 browser.close()
