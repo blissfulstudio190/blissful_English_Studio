@@ -1739,6 +1739,70 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 browser.close()
 
 
+    def test_teacher_student_detail_mobile_tabs_fit_and_survive_resize(self):
+        shell=(ROOT/'static/index.html').read_text()
+        styles=''.join((ROOT/path).read_text() for path in re.findall(
+            r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',shell))
+        markup=(ROOT/'frontend/pages/student-management.html').read_text()
+        navigation=(ROOT/'frontend/js/compact-navigation.js').read_text()
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
+            try:
+                page=browser.new_page(viewport={'width':1024,'height':900})
+                page.set_content(styles+'<body data-studio-session-role="teacher"><main class="wrap">'+markup+'</main></body>')
+                page.evaluate("""()=>{
+                    const root=document.getElementById('extras');
+                    root.classList.remove('hidden');root.dataset.studentManagement='overview';
+                    document.getElementById('adminStudentDirectory').classList.add('hidden');
+                    document.getElementById('adminSelectedStudent').classList.remove('hidden');
+                    document.getElementById('studentManagementName').textContent='Sample Student';
+                    document.getElementById('studentManagementAvatar').textContent='S';
+                    document.getElementById('adminStudentDetails').innerHTML='<div class="student-identity-grid"><div class="student-identity-info"><div class="admin-student-info"><p class="student-info-line">sample-student-long-test-id-12345678901234567890</p></div></div><div class="student-assessment-inline"><label class="student-level-inline">Level<select><option>A long assessment level label</option></select></label><label class="student-goal-inline">Goal<textarea>Sample goal</textarea></label></div></div><div class="admin-details-grid"><section class="card" data-student-pane="overview">Student information</section><section class="card" data-student-pane="learning">Learning activity</section></div>';
+                    document.getElementById('extraTeacherForms').closest('.card').hidden=true;
+                    for(const button of root.querySelectorAll('[data-student-tab]'))button.onclick=()=>{
+                        root.dataset.studentManagement=button.dataset.studentTab;
+                        for(const b of root.querySelectorAll('[data-student-tab]'))b.setAttribute('aria-pressed',String(b===button));
+                    };
+                }""")
+                page.add_script_tag(content=navigation)
+                tabs=page.locator('#extras .student-management-tabs')
+                for width in (1024,320,360,390,430,640,760,1024,390):
+                    with self.subTest(width=width):
+                        page.set_viewport_size({'width':width,'height':900})
+                        page.evaluate("()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(r))))")
+                        self.assertTrue(page.evaluate('document.documentElement.scrollWidth<=innerWidth+1'))
+                        self.assertTrue(tabs.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
+                        if width<=760:
+                            expect(tabs.locator('[data-student-tab]:visible')).to_have_count(6)
+                            expect(tabs.locator('[data-adaptive-overflow]')).to_have_count(0)
+                            expect(tabs.locator('.studio-adaptive-trigger')).to_be_hidden()
+                            self.assertEqual(tabs.evaluate('e=>getComputedStyle(e).display'),'grid')
+                            boxes=[b.bounding_box() for b in tabs.locator('[data-student-tab]').all()]
+                            self.assertEqual(len({round(b['y']) for b in boxes}),2)
+                            for i,b in enumerate(boxes):
+                                self.assertGreaterEqual(b['height'],44)
+                                self.assertGreaterEqual(b['x'],0)
+                                self.assertLessEqual(b['x']+b['width'],width+1)
+                                if i%3:
+                                    self.assertAlmostEqual(b['y'],boxes[i-1]['y'],delta=1)
+                                    self.assertGreaterEqual(b['x'],boxes[i-1]['x']+boxes[i-1]['width']-1)
+                            expect(page.locator('#adminStudentDetails select')).to_be_visible()
+                            expect(page.locator('#adminStudentDetails textarea')).to_be_visible()
+                            for control in page.locator('#adminStudentDetails :is(select,textarea)').all():
+                                b=control.bounding_box()
+                                self.assertGreaterEqual(b['x'],0)
+                                self.assertLessEqual(b['x']+b['width'],width+1)
+                            tabs.locator('[data-student-tab="learning"]').click()
+                            expect(tabs.locator('[data-student-tab="learning"]')).to_have_attribute('aria-pressed','true')
+                            expect(page.locator('[data-student-pane="learning"]')).to_be_visible()
+                            tabs.locator('[data-student-tab="overview"]').click()
+                        else:
+                            self.assertEqual(tabs.evaluate('e=>getComputedStyle(e).display'),'flex')
+                            expect(tabs.locator('[data-student-tab="overview"]')).to_be_visible()
+            finally:
+                browser.close()
+
+
 class VocabularyPracticeLayout(unittest.TestCase):
     def test_vocab_writing_and_progress_periods(self):
         source = (ROOT / 'frontend/js/learning-tools.js').read_text()

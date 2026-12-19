@@ -76,3 +76,5 @@ Use 20px between student dashboard sections (16px on narrow screens) and 12px be
 
 ### Teacher material library assignment
 Select materials in the library list; the content-sized assignment action appears only when there is a selection. Assignment replaces the list and toolbar with a dedicated searchable student-selection step. Back returns to the library without sending. A failed request keeps the selected materials and students; a successful or already-assigned result clears the selection, returns to the refreshed library, and shows a concise non-blocking status. Retain independent delivery snapshots and the server's duplicate prevention. The list uses explicit checkbox sizing and safe minimum widths; preview and edit retain their existing controls.
+
+- Teacher Students: under 761px, the selected student's six original tabs use a fixed 3-by-2 grid beneath the name/avatar instead of measured overflow navigation. The desktop strip, tab actions, and permissions are unchanged. Detail forms remain inside the viewport without global clipping.
