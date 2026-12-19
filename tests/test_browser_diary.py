@@ -2819,7 +2819,7 @@ class BrowserDiary(unittest.TestCase):
                 page.set_content('<section id="myLessons"><button id="studentReaderOpen">Reader</button></section><style>.hidden{display:none}</style>')
                 page.add_script_tag(content="""
                     let local=false, student={id:'alice'},config={review:false},currentStudioView='myLessons';
-                    let owner='student:alice',items=[],practiceCalls=[],requests=[],musicQueries=[],aiConsentPrompts=0;
+                    let owner='student:alice',items=[],practiceCalls=[],requests=[],musicQueries=[],aiConsentPrompts=0,diaryAiEnabled=true;
                     const consentStorage=new Map();
                     Object.defineProperty(window,'localStorage',{configurable:true,value:{getItem:key=>consentStorage.get(key)??null,setItem:(key,value)=>consentStorage.set(key,value),removeItem:key=>consentStorage.delete(key)}});
                     function view(id){if(currentStudioView==='studentJournalPage'&&id!==currentStudioView&&window.studentJournal?.beforeLeave(()=>view(id)))return;if(currentStudioView==='studentJournalPage'&&id!==currentStudioView)window.studentJournal?.close();currentStudioView=id;document.getElementById('myLessons').classList.toggle('hidden',id!=='myLessons');const journal=document.getElementById('studentJournalPage');journal?.classList.toggle('hidden',id!=='studentJournalPage');if(id==='studentJournalPage')window.studentJournal?.open()}
@@ -2839,9 +2839,9 @@ class BrowserDiary(unittest.TestCase):
                       if(d?.action==='design'){item.design=d.design;return {ok:true,json:async()=>({design:d.design})}}
                       if(d?.action==='preview')return {ok:true,json:async()=>({display_name:'Alice'})};
                       if(d?.action==='publish'){item.visibility=d.visibility;return {ok:true,json:async()=>({ok:true})};}
-                      if(d?.action==='correct'){item.corrected='I have a book.';item.feedback='have를 사용해요.';}
+                      if(d?.action==='correct'){item.corrected='I have a book.';item.feedback='have를 사용해요.';return {ok:true,json:async()=>({corrected:item.corrected,feedback:item.feedback})};}
                       if(d?.action==='delete')items=items.filter(x=>x!==item);
-                      return {ok:true,json:async()=>({items,item,today:'2026-12-15',ai_enabled:true})};
+                      return {ok:true,json:async()=>({items,item,today:'2026-12-15',ai_enabled:diaryAiEnabled})};
                     };
                     window.confirm=message=>{if(message.includes('OpenAI'))aiConsentPrompts++;return true};
                 """)
@@ -2953,7 +2953,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('.diary-publish-panel')).not_to_contain_text('먼저 AI 교정')
                 page.get_by_role('button',name='취소',exact=True).click()
                 page.locator('.journal-more summary').click()
-                expect(page.get_by_role('button',name='AI 교정')).to_be_disabled()
+                expect(page.get_by_role('button',name='AI 교정')).to_be_enabled()
                 expect(page.get_by_role('button',name='AI 전송 동의 철회')).to_be_visible()
                 expect(editor).to_have_text('I has a book.')
                 expect(page.get_by_role('heading',name='Writing')).to_be_visible()
@@ -3134,6 +3134,41 @@ class BrowserDiary(unittest.TestCase):
                 expect(editor).to_have_text('I has another book. ')
                 page.get_by_role('button',name='집중 모드 끝내기',exact=True).click()
                 self.assertEqual(page.evaluate("items.find(i=>i.custom_title==='A happy moment').feedback"),'Use have.')
+                # A fresh entry requires consent, sends only its stable ID, and
+                # renders the server's corrected text without overwriting the original.
+                page.get_by_role('button',name='새 일기',exact=True).click()
+                page.locator('.journal-more summary').click()
+                correct=page.get_by_role('button',name='AI 교정',exact=True)
+                expect(correct).to_be_disabled()
+                editor.fill('I has a book.')
+                expect(correct).to_be_enabled()
+                correct.click()
+                notice=page.locator('dialog.azure-reading-consent')
+                expect(notice).to_be_visible()
+                notice.get_by_role('button',name='취소',exact=True).click()
+                expect(notice).to_have_count(0)
+                self.assertEqual(page.evaluate("requests.filter(x=>x?.action==='correct').length"),0)
+                correct.click()
+                expect(notice).to_be_visible()
+                notice.get_by_role('checkbox').check()
+                notice.get_by_role('button',name='동의하기',exact=True).click()
+                expect(page.locator('.diary-corrected-card')).to_contain_text('I have a book.')
+                expect(page.get_by_text('AI 교정 완료',exact=True)).to_be_visible()
+                sent=page.evaluate("requests.filter(x=>x?.action==='correct').at(-1)")
+                self.assertEqual(set(sent),{'action','day','entry_id','consent'})
+                self.assertTrue(sent['consent'])
+                page.get_by_role('button',name='원문',exact=True).click()
+                expect(editor).to_have_text('I has a book.')
+                page.get_by_role('button',name='AI 전송 동의 철회').click()
+                expect(page.get_by_role('button',name='AI 전송 동의 철회')).to_be_disabled()
+                self.assertEqual(page.evaluate("items.find(x=>x.entry_id==="+repr(sent['entry_id'])+").original"),'I has a book.')
+                # The server's disabled capability still prevents requests.
+                page.evaluate("diaryAiEnabled=false;view('myLessons')")
+                expect(page.locator("#myLessons")).to_be_visible()
+                page.get_by_role("button",name="My Journal",exact=True).click()
+                expect(editor).to_be_visible()
+                page.locator('.journal-more summary').click()
+                expect(correct).to_be_disabled()
                 page.evaluate("owner='';student=null;document.getElementById('studentReaderOpen').hidden=true")
                 expect(page.get_by_role('button',name='My Journal',exact=True)).to_be_hidden()
                 expect(editor).to_have_count(0)
