@@ -30,9 +30,10 @@ class BrowserDiary(unittest.TestCase):
             <div class="month diary-editor-heading"><h2>Counting My Blessings</h2><button class="secondary journal-menu" aria-label="메뉴">☰</button><button class="secondary" aria-pressed="false" aria-label="집중 모드">⛶</button><button class="secondary journal-back-button" aria-label="My Learning으로 돌아가기">←</button><div class="diary-date-row"><input type="date" value="2026-12-18"><button class="secondary">새 일기</button></div></div>
             <div class="journal-media-tools"><label class="check"><input type="checkbox"><span>자유 주제</span></label><select><option>기분 선택</option></select><button class="secondary">사진 추가</button><button class="secondary">음악 추가</button><button class="secondary">꾸미기</button></div>
             <label class="diary-title-field">Title (Topic)<input type="text"></label>
-            <div class="diary-rich-wrap"><div class="diary-writing-heading"><h3>Before Edit</h3>
-            <details class="journal-format study-edit-disclosure"><summary data-study-icon="tools" aria-label="편집 도구">편집 도구</summary><div class="diary-rich-toolbar"><button>B</button><button>I</button><select aria-label="글꼴"><option>Arial</option></select></div></details>
-            </div><div class="diary-rich-editor" contenteditable="true" aria-label="영어 일기"></div></div>
+            <div class="journal-practice-workspace"><div class="journal-practice-source"><div class="diary-writing-heading">
+            <div class="journal-switch"><button data-version="original">원문</button><button data-version="corrected">교정문</button><button data-version="compare">비교</button></div><h3 hidden>Writing</h3>
+            <details class="journal-format study-edit-disclosure"><summary data-study-icon="tools" aria-label="편집 도구">편집</summary><div class="diary-rich-toolbar"><button>B</button><button>I</button><select aria-label="글꼴"><option>Georgia</option></select></div></details>
+            <button class="secondary journal-practice-toggle" data-action-icon="book">Listen &amp; Practice</button></div><div class="diary-rich-wrap"><div class="diary-rich-editor" contenteditable="true" aria-label="영어 일기"></div></div></div></div>
             <div class="journal-music"><dialog class="music-sheet"><div class="music-heading"><button class="music-cancel">취소</button><h3>음악 선택</h3><button class="music-confirm" hidden>완료</button></div><input type="search" placeholder="Search songs or artists"><div class="music-filters"></div></dialog></div></section></main>"""
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
@@ -49,7 +50,7 @@ class BrowserDiary(unittest.TestCase):
                         if(width<=760&&label.height<43)errors.push('small checkbox touch target');
                         for(const row of document.querySelectorAll('.diary-editor-heading,.diary-date-row,.journal-media-tools,.diary-writing-heading')){
                             const outer=box(row),children=[...row.children].filter(e=>e.getClientRects().length);
-                            if(row.scrollWidth>row.clientWidth+2)errors.push('row overflow');
+                            if(row.scrollWidth>row.clientWidth+2)errors.push('row overflow: '+row.className+' '+row.scrollWidth+'/'+row.clientWidth);
                             for(const child of children){
                                 const r=box(child);
                                 if(r.left<outer.left-1||r.right>outer.right+1)errors.push('child overflow');
@@ -63,6 +64,9 @@ class BrowserDiary(unittest.TestCase):
                         return errors;
                     }""",width)
                     self.assertEqual(result,[],f'Viewport {width}: {result}')
+                    page.locator('.journal-format summary').click()
+                    self.assertTrue(page.locator('.diary-rich-toolbar').evaluate("e=>e.scrollWidth<=e.clientWidth+1"),f'Opened editor toolbar at {width}px')
+                    page.locator('.journal-format summary').click()
                     music_errors=page.evaluate("""width=>{
                         const sheet=document.querySelector('.music-sheet'),filters=sheet.querySelector('.music-filters');
                         for(const label of ['All','K-Pop','Pop','Studio','Favorites','Recent','Jazz','Bossa Nova','Lo-fi','Classical','Happy','Calm','Rainy','Acoustic','Worship']){
@@ -3044,7 +3048,7 @@ class BrowserDiary(unittest.TestCase):
                 self.assertEqual(page.get_by_label('글꼴',exact=True).input_value(),'Georgia')
                 self.assertTrue(editor.evaluate("e=>getComputedStyle(e).fontFamily.startsWith('Georgia')"))
                 self.assertEqual(editor.evaluate('e=>getComputedStyle(e).fontSize'),'22px')
-                self.assertEqual(page.get_by_label('글자 크기',exact=True).input_value(),'4')
+                self.assertEqual(page.get_by_label('글자 크기',exact=True).input_value(),'default')
                 self.assertGreaterEqual(editor.bounding_box()['height'],150)
                 self.assertEqual(editor.evaluate('e=>getComputedStyle(e).color'),'rgb(31, 41, 55)')
                 self.assertEqual(page.locator('.diary-title-field').evaluate('e=>getComputedStyle(e).display'),'grid')
@@ -3164,10 +3168,10 @@ class BrowserDiary(unittest.TestCase):
                 page.get_by_role('button',name='저장',exact=True).click()
                 expect(page.get_by_text('저장되었습니다.',exact=True)).to_be_visible()
                 self.assertEqual(page.evaluate('items[0].original'),'I has another book.')
-                self.assertEqual(page.evaluate("consentStorage.get('ai_journal_openai_consent_v1:student:alice')"),'true')
+                self.assertTrue(page.evaluate("StudioStudyNotices.remembered('correction',qaIdentity())"))
                 editor.fill('I has another book. ')
                 page.evaluate("StudioStudyNotices.clear('correction',qaIdentity())")
-                self.assertIsNone(page.evaluate("consentStorage.get('ai_journal_openai_consent_v1:student:alice')??null"))
+                self.assertFalse(page.evaluate("StudioStudyNotices.remembered('correction',qaIdentity())"))
                 scope.select_option('teacher_only')
                 page.get_by_role('button',name='공유하기',exact=True).click()
                 expect(page.locator('.journal-list')).to_contain_text('Karen만')

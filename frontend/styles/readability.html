@@ -3156,13 +3156,13 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
 
 <style id="journal-inline-review-workspace">
 @media screen {
- #studentJournalPage .journal-practice-source>.diary-writing-heading{display:flex!important;align-items:center;justify-content:flex-end;gap:6px!important;margin:0 0 5px!important;flex-wrap:wrap;min-width:0}
+ #studentJournalPage .journal-practice-source>.diary-writing-heading{display:flex!important;align-items:center;justify-content:flex-end;gap:6px!important;margin:0 0 5px!important;flex-wrap:wrap;min-width:0;max-width:100%;box-sizing:border-box}
  #studentJournalPage .journal-practice-source>.diary-writing-heading>[hidden]{display:none!important}
  #studentJournalPage .journal-practice-source .diary-writing-heading h3{margin-right:auto!important;font-weight:400}
  #studentJournalPage .diary-writing-heading>.journal-switch:not([hidden]){display:flex;flex:0 1 auto;gap:4px!important;flex-wrap:wrap;margin:0 auto 0 0!important;width:auto!important;min-width:0;order:0}
  #studentJournalPage .diary-writing-heading>.journal-switch>button{width:auto!important;min-height:44px!important;flex:0 0 auto!important;padding:6px 10px!important;font-size:15px!important}
  #studentJournalPage .diary-writing-heading .journal-format[open]{display:contents}
- #studentJournalPage .diary-writing-heading .journal-format>summary{font-size:15px!important;flex:0 0 auto!important;gap:5px;white-space:nowrap;width:auto!important;min-height:44px!important;padding:6px 10px!important;margin:0!important}
+ #studentJournalPage .diary-writing-heading .journal-format>summary{font-size:15px!important;flex:0 0 auto!important;gap:5px;white-space:nowrap;width:auto!important;inline-size:auto!important;min-inline-size:44px!important;max-inline-size:100%!important;min-height:44px!important;padding:6px 10px!important;margin:0!important}
  #studentJournalPage .diary-writing-heading .journal-format[open]>summary{order:2;margin:0!important}
  #studentJournalPage .diary-rich-toolbar{order:3;flex:1 0 100%;display:flex;align-items:center;gap:6px!important;flex-wrap:wrap;padding:6px!important;margin:0!important}
  #studentJournalPage .diary-rich-toolbar .study-tool-group{gap:4px!important;flex:0 1 auto}
@@ -3198,7 +3198,8 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #studentJournalPage .journal-photo-thumbnails button{padding:3px!important;aspect-ratio:1;width:100%!important;min-width:0;overflow:hidden}
  #studentJournalPage .journal-photo-thumbnails button img{width:100%;height:100%;object-fit:cover;margin:0!important}
  #studentJournalPage .journal-photo>div:not(.journal-photo-gallery)>img{max-width:100%;object-fit:contain}
- #studentJournalPage .journal-photo>button{min-height:44px}
+ #studentJournalPage .journal-photo-preview{position:relative}
+ #studentJournalPage .journal-photo-preview>button{position:absolute!important;inset:8px 8px auto auto;min-height:44px}
  #studentJournalPage .journal-photo-gallery[hidden],#studentJournalPage .journal-photo[hidden],#studentJournalPage .journal-learning-points[hidden]{display:none!important}
  #studentJournalPage .journal-lesson .journal-practice-source>.diary-writing-heading:has(.journal-switch:not([hidden])){display:flex!important}
  #studentJournalPage .journal-lesson .journal-practice-source>.diary-writing-heading:not(:has(.journal-switch:not([hidden]))):not(:has(.journal-format[open])){display:none!important}

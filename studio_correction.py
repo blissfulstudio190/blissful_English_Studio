@@ -20,14 +20,14 @@ def proofreading_payload(original, model, *, target_expression=None):
             'one-to-one English teacher speaking to an adult beginner. Use everyday Korean '
             'and short sentences; avoid jargon such as uncountable noun, tense agreement, '
             'or transitive verb unless immediately explained in plain words. '
-            'Choose up to four concise, useful changes, prioritizing actual grammar, spelling and word-choice errors. Mark at most two substantial, recurring or meaning-changing errors as [필수 교정]. Mark optional stylistic changes as [표현 제안]. Never mark valid English as an error. '
+            'Choose up to four useful changes, prioritizing actual grammar and word-choice errors. Mark at most two substantial, recurring or meaning-changing errors as [필수 교정]. Mark optional stylistic changes as [표현 제안]. Never mark valid English as an error. '
             'For each, use this plain-text format with blank lines between items: '
             'Start the first line with [필수 교정] or [표현 제안], followed by the exact original phrase → exact corrected phrase, newline, why the change helps in simple '
             'Korean, newline, a short new English example with its natural Korean meaning. '
             'Explain the actual difference in meaning or usage, not just that it is more '
             'natural. Distinguish necessary corrections from optional stylistic alternatives; '
             'do not call valid English wrong. Do not add a score, grade, Markdown markup '
-            'or generic praise. If no changes are needed, return the original and briefly explain '
+            'or generic praise. If no changes are needed, return the original and explain '
             'in simple Korean what is already working well.'
         ),
         input=original,

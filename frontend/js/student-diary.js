@@ -142,7 +142,7 @@
   }
   function tool(label,aria,fn){const btn=b(label,fn);btn.title=aria;btn.setAttribute('aria-label',aria);btn.onmousedown=e=>{saveSelection();e.preventDefault()};bar.append(btn);return btn}
   const fontGroup=node('div','','study-tool-group');bar.append(fontGroup);const font=node('select');font.setAttribute('aria-label','글꼴');font.title='글꼴';for(const name of richFonts.slice(0,7))font.add(new Option(name,name));font.value='Georgia';font.onmousedown=saveSelection;font.onchange=()=>command('fontName',font.value);fontGroup.append(font);
-  const size=node('select');size.setAttribute('aria-label','글자 크기');size.title='글자 크기';richSizes.forEach((n,i)=>size.add(new Option(n+'px',String(i+1))));size.value='4';size.onmousedown=saveSelection;size.onchange=()=>command('fontSize',size.value);fontGroup.append(size);
+  const size=node('select');size.setAttribute('aria-label','글자 크기');size.title='글자 크기';size.add(new Option('기본 22px','default'));size.options[0].disabled=true;richSizes.forEach((n,i)=>size.add(new Option(n+'px',String(i+1))));size.value='default';size.onmousedown=saveSelection;size.onchange=()=>{if(size.value!=='default')command('fontSize',size.value)};fontGroup.append(size);
   const formatGroup=node('div','','study-tool-group');bar.append(formatGroup);
   formatGroup.append(tool('B','굵게',()=>command('bold')),tool('I','기울임',()=>command('italic')),tool('U','밑줄',()=>command('underline')));
   const [boldButton,italicButton,underlineButton]=formatGroup.children;boldButton.style.fontWeight='bold';italicButton.style.fontStyle='italic';underlineButton.style.textDecoration='underline';
@@ -166,9 +166,9 @@
    legacy=false;tail.replaceChildren();
   }
   const remove=b('사진 삭제',()=>{generation++;combine();source='';value='';gallery.hidden=true;thumbs.replaceChildren();paint();sync()});
-  media.append(gallery,preview,remove);
+  preview.className='journal-photo-preview';media.append(gallery,preview);
   function paint(){
-   preview.replaceChildren();appendPicture(preview,source);
+   preview.replaceChildren();appendPicture(preview,source);preview.append(remove);
    media.hidden=!source&&gallery.hidden;preview.hidden=remove.hidden=!source;tail.hidden=!legacy;
    journalMediaLabel(choose,'photo',source?'사진 교체':'사진 추가');
   }
@@ -342,7 +342,7 @@
   const titleField=node('input');titleField.type='text';titleField.maxLength=200;titleField.value=row?.custom_title||'';titleField.setAttribute('aria-label','Title (Topic)');const titleLabel=node('label','','diary-title-field');titleLabel.append(titleField);showPrompt();
   const input=node('textarea');input.rows=4;input.maxLength=JOURNAL_MAX_CHARS;input.value=row?.original||'';input.placeholder='';input.setAttribute('aria-label','영어 일기');
   const scopes=visibilityOptions();
-  let scope=scopes.some(([value])=>value===row?.visibility)?row.visibility:'private',displayName='',consentedClip='';
+  let scope=scopes.some(([value])=>value===row?.visibility)?row.visibility:'private',displayName='',consentedClip='',nameRequest=null;
   const visLabel=node('section','','diary-publish-panel journal-inline-publish'),settings=node('div','','diary-publish-settings');
   const scopeOptions=node('select'),visibilityNote=node('p');
   visLabel.setAttribute('aria-label','공개 설정');
@@ -361,8 +361,8 @@
   visLabel.append(settings);
 
   function publicDesign(){
-   const design=card.dirty?card.design():row?.design;
-   if(scope!=='public'||!design)return;
+   if(scope!=='public')return;
+   const design=card.dirty?card.design():row?.design;if(!design)return;
    const fields=['layout','font','ratio','photo','align','zoom','x','y'];
    return Object.fromEntries(fields.filter(key=>key in design).map(key=>[key,design[key]]));
   }
@@ -371,8 +371,12 @@
   }
   async function loadDisplayName(){
    if(displayName||!current(e))return;
-   try{const result=await call({action:'preview',day,entry_id:entryId});if(current(e)){displayName=result.display_name;publishError.textContent='';if(audience.open)paintPreview()}}
-   catch{if(current(e))publishError.textContent='표시 이름을 확인하지 못했어요. 다시 시도해 주세요.'}
+   if(nameRequest)return nameRequest;
+   nameRequest=(async()=>{
+    try{const result=await call({action:'preview',day,entry_id:entryId});if(current(e)){if(!result.display_name)throw Error('Missing display name');displayName=result.display_name;publishError.textContent='';if(audience.open)paintPreview()}}
+    catch{if(current(e))publishError.textContent='표시 이름을 확인하지 못했어요. 다시 시도해 주세요.'}
+   })();
+   try{await nameRequest}finally{nameRequest=null}
   }
   function updateVisibility(){
    scopeOptions.value=scope;updatePublishAction();
@@ -384,7 +388,7 @@
     includeMusic.setAttribute('aria-label','음악도 함께 공개 · '+track.title);
    }
    const design=publicDesign();
-   visibilityNote.textContent=scope==='private'?'':scope==='teacher_only'?'Karen에게 글과 사진을 공유합니다.':design?'글, 사진, 카드 디자인과 표시 이름이 모든 방문자에게 공개됩니다.':'글, 사진과 표시 이름이 모든 방문자에게 공개됩니다.';
+   visibilityNote.textContent=scope==='private'?'':scope==='teacher_only'?'Karen에게 직접 작성한 글과 사진을 공유합니다.':design?'직접 작성한 글, 사진, 카드 디자인과 표시 이름이 모든 방문자에게 공개됩니다.':'직접 작성한 글, 사진과 표시 이름이 모든 방문자에게 공개됩니다.';
    privacy.hidden=audience.hidden=scope==='private';
    privacy.textContent='기분, 녹음과 학습 피드백은 공유되지 않아요.';
    visLabel.hidden=scope==='private';
@@ -435,6 +439,17 @@
   // Highlight ranges are a view-only overlay. Never write markers into saved rich HTML.
   const issueRanges=new Map();
   const cssHighlights=typeof Highlight==='function'&&window.CSS?.highlights;
+  function phraseOffsets(text,phrase){
+   if(!phrase)return [];
+   const offsets=[];const word=c=>!!c&&/[\p{L}\p{N}_]/u.test(c);
+   let offset=0;
+   while((offset=text.indexOf(phrase,offset))!==-1){
+    const end=offset+phrase.length;
+    if(!(word(phrase[0])&&word(text[offset-1]))&&!(word(phrase.at(-1))&&word(text[end])))offsets.push(offset);
+    offset=end;
+   }
+   return offsets;
+  }
   function rangesFor(phrase){
    const ranges=[];
    if(!phrase)return ranges;
@@ -443,11 +458,10 @@
     if(root.hidden)continue;
     const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT),parts=[];let text='',piece;
     while((piece=walker.nextNode())){parts.push({piece,start:text.length});text+=piece.data}
-    let offset=0;
-    while((offset=text.indexOf(phrase,offset))!==-1){
+    if(!phraseOffsets(root.innerText,phrase).length)continue;
+    for(const offset of phraseOffsets(text,phrase)){
      const end=offset+phrase.length,a=parts.findLast(p=>p.start<=offset),z=parts.findLast(p=>p.start<end);
      if(a&&z){const range=document.createRange();range.setStart(a.piece,offset-a.start);range.setEnd(z.piece,end-z.start);ranges.push(range)}
-     offset=end;
     }
    }
    return ranges;
@@ -457,9 +471,9 @@
    const highlights=[];
    for(const item of review?.issues||[]){
     const ranges=rangesFor(item.before);issueRanges.set(item,ranges);
-    const resolved=!picture.text.includes(item.before);
+    const resolved=!phraseOffsets(picture.text,item.before).length;
     item.card.classList.toggle('journal-issue-resolved',resolved);
-    item.state.textContent=resolved?(picture.text.includes(item.after)?'직접 수정함':'원문 변경됨'):item.priority?'중요 교정':'표현 제안';
+    item.state.textContent=resolved?(phraseOffsets(picture.text,item.after).length?'직접 수정함':'원문 변경됨'):item.priority?'중요 교정':'표현 제안';
     item.locate.disabled=resolved||!ranges.length;
     if(item.priority&&!resolved)highlights.push(...ranges);
     if(item.save)item.save.disabled=!!item.saved||row?.original!==review.original||!row?.corrected;
@@ -494,7 +508,7 @@
     const [line,...notes]=block.trim().split('\n'),match=line.match(/^\[(필수 교정|표현 제안)\]\s*(.*?)\s*→\s*(.+)$/);
     if(!match)return [];
     const before=match[2].replace(/^["“]|["”]$/g,'').trim(),after=match[3].replace(/^["“]|["”]$/g,'').trim();
-    if(!before||!after||before===after||!data.original.includes(before)||!data.corrected.includes(after))return [];
+    if(!before||!after||before===after||!phraseOffsets(data.original,before).length||!phraseOffsets(data.corrected,after).length)return [];
     return [{before,after,notes:notes.join('\n'),priority:match[1]==='필수 교정'}];
    });
    const required=parse.filter(x=>x.priority).slice(0,3),optional=parse.filter(x=>!x.priority);
