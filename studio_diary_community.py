@@ -14,7 +14,9 @@ SEARCH_POLICY = "public-search-v1"
 # One visibility filter for feed, individual access, and search projections.
 PUBLIC_DIARY_FILTER = """(u.id IS NOT NULL OR d.owner=?) AND substr(d.day,1,10)<=?
     AND length(trim(d.original))>0 AND s.visibility='public'"""
-PUBLIC_DIARY_TEXT = "CASE WHEN length(trim(d.corrected))>0 THEN d.corrected ELSE d.original END"
+PUBLIC_DIARY_TEXT = """CASE WHEN EXISTS(SELECT 1 FROM diary_manual_publications m
+    WHERE m.owner=d.owner AND m.day=d.day) THEN d.original
+    WHEN length(trim(d.corrected))>0 THEN d.corrected ELSE d.original END"""
 PUBLIC_DIARY_TITLE = "COALESCE(NULLIF(dt.title,''),CASE WHEN style.free_topic THEN 'Free writing' ELSE t.topic END)"
 
 
@@ -63,7 +65,7 @@ def register_diary_community(app, db, diary_owner, teacher_allowed, teacher_disp
 
     @app.get('/api/diary/community')
     def diary_community():
-        # Publish the explicitly shared text, preferring the corrected version when available. Never expose private feedback or a separate original.
+        # Publish the explicitly shared text, retaining legacy corrected posts and explicitly authored publications. Never expose private feedback or a separate original.
         today=now().date().isoformat()
         page=request.args.get('page','1')
         if not page.isdecimal() or len(page)>4 or not 1<=int(page)<=1000:

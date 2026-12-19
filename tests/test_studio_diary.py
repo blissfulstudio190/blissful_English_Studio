@@ -84,6 +84,35 @@ class DiaryTests(unittest.TestCase):
             self.assertEqual(search_publications(c, day), [])
             self.assertEqual(c.execute('SELECT COUNT(*) FROM diary_search_publications').fetchone()[0], 0)
 
+    def test_manual_review_keeps_public_text_student_authored(self):
+        from studio_diary_search import SEARCH_POLICY, search_publications
+        day = '2026-12-15'
+        draft = self.post(action='save', original='I has a book.').json['item']
+        args = dict(action='publish', day=day, visibility='public', share_consent=True,
+                    updated=draft['updated'], search_policy=SEARCH_POLICY)
+        self.assertEqual(self.post(**args).status_code, 200)
+        result = {'status':'completed','output':[{'type':'message','content':[
+            {'type':'output_text','text':json.dumps({'corrected':'I have a book.','feedback':'[필수 교정] has → have'})}]}]}
+        with patch.dict(os.environ, {'DIARY_AI_APPROVED':'1','OPENAI_API_KEY':'test-key'}), \
+                patch('studio_diary.urlopen', return_value=BytesIO(json.dumps(result).encode())):
+            self.assertEqual(self.post(action='correct', consent=True, manual_review=True,
+                                       updated=draft['updated']).status_code, 200)
+        row = self.get().json['items'][0]
+        self.assertEqual((row['original'], row['corrected']), ('I has a book.', 'I have a book.'))
+        shared = self.client.get('/api/diary/community').json['items'][0]
+        self.assertEqual(shared['corrected'], 'I has a book.')
+        with self.db() as c:
+            self.assertEqual(search_publications(c, day, shared['post_key'])[0]['content'], 'I has a book.')
+        # A new explicit publication uses the student's saved original; unsharing cleans the marker.
+        self.assertEqual(self.post(**dict(args, manual_review=True)).status_code, 200)
+        self.assertEqual(self.client.get('/api/diary/community').json['items'][0]['corrected'], 'I has a book.')
+        self.post(action='publish', visibility='private', day=day, manual_review=True)
+        with self.db() as c:
+            self.assertEqual(c.execute('SELECT COUNT(*) FROM diary_manual_publications').fetchone()[0], 0)
+        # The existing legacy API contract still supports previously selected corrected content.
+        self.assertEqual(self.post(**args).status_code, 200)
+        self.assertEqual(self.client.get('/api/diary/community').json['items'][0]['corrected'], 'I have a book.')
+
     def test_matching_text_does_not_replace_entry_feedback_on_topic_change(self):
         day = '2026-12-15'
         self.post(action='save', original='Same.')

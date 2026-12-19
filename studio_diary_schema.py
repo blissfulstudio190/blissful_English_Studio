@@ -75,6 +75,13 @@ def ensure_diary_schema(c):
         owner TEXT NOT NULL, day TEXT NOT NULL,
         visibility TEXT NOT NULL CHECK(visibility IN ('member_only','public')),
         shared_at TEXT NOT NULL, PRIMARY KEY(owner,day))""")
+    # Explicit student-authored publication; legacy posts retain their chosen text.
+    c.execute("""CREATE TABLE IF NOT EXISTS diary_manual_publications (
+        owner TEXT NOT NULL, day TEXT NOT NULL, PRIMARY KEY(owner,day))""")
+    c.execute("""CREATE TRIGGER IF NOT EXISTS diary_manual_publication_unshared
+        AFTER DELETE ON diary_sharing BEGIN
+        DELETE FROM diary_manual_publications WHERE owner=OLD.owner AND day=OLD.day;
+        END""")
     # Legacy public posts stay in the feed but are never silently opted into search.
     c.execute("""CREATE TABLE IF NOT EXISTS diary_search_publications (
         owner TEXT NOT NULL, day TEXT NOT NULL, post_key TEXT NOT NULL UNIQUE,

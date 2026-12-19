@@ -23,7 +23,10 @@ def search_publications(c, today, key=None):
     args = (TEACHER_DIARY_OWNER, today, SEARCH_POLICY)
     details = ''
     if key is not None:
-        fields += f", substr(d.day,1,10) AS day, {PUBLIC_DIARY_TEXT} AS content, {PUBLIC_DIARY_TITLE} AS title"
+        # Search is read-only; older databases may not have initialized the new table yet.
+        manual_table = c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='diary_manual_publications'").fetchone()
+        text = PUBLIC_DIARY_TEXT if manual_table else "CASE WHEN length(trim(d.corrected))>0 THEN d.corrected ELSE d.original END"
+        fields += f", substr(d.day,1,10) AS day, {text} AS content, {PUBLIC_DIARY_TITLE} AS title"
         args += (key,)
         details = """LEFT JOIN diary_topics t ON t.day=substr(d.day,1,10)
             LEFT JOIN diary_designs style ON style.owner=d.owner AND style.day=d.day

@@ -21,8 +21,6 @@
  const teacherEntry=document.getElementById('teacherJournalNav');if(teacherEntry)teacherEntry.onclick=()=>{if(isTeacher()&&eligible())view('studentJournalPage')};
  // Version the notice and isolate consent by the signed-in account.
  const JOURNAL_MAX_CHARS=2000;
- function hasAiConsent(){return eligible()&&StudioStudyNotices.remembered('correction',qaIdentity())}
- function forgetAiConsent(){return StudioStudyNotices.clear('correction',qaIdentity())}
  const dialog=document.createElement('section');dialog.id='studentJournalPage';dialog.className='hidden';dialog.setAttribute('aria-label','일기');
  (document.querySelector('main.wrap')||reader.closest('section')?.parentElement||document.body).append(dialog);
  let epoch=0,identity='',items=[],today='',aiAvailable=false,dirty=false,cancelAutosave=()=>{},leaveEditor=null,practiceHeaderObserver=null;
@@ -33,7 +31,7 @@
  function rememberEntry(row){items=items.filter(x=>entryKey(x)!==entryKey(row));items.push(row)}
  const node=(tag,text='',cls='')=>{const el=document.createElement(tag);el.textContent=text;if(cls)el.className=cls;return el};
  const b=(text,fn,cls='secondary')=>{const el=node('button',text,cls);el.type='button';el.onclick=fn;return el};
- function stop(){practiceHeaderObserver?.disconnect();practiceHeaderObserver=null;dialog.classList.remove('writing-focus','practice-focus','journal-menu-open');cancelAutosave();cancelAutosave=()=>{};leaveEditor=null;if(typeof disposeInlineStudy==='function')disposeInlineStudy(dialog);window.speechSynthesis?.cancel();for(const audio of dialog.querySelectorAll('audio')){audio.pause();audio.removeAttribute('src');audio.load()}}
+ function stop(){window.CSS?.highlights?.delete('journal-correction');practiceHeaderObserver?.disconnect();practiceHeaderObserver=null;dialog.onkeydown=null;dialog.classList.remove('writing-focus','practice-focus','journal-menu-open');cancelAutosave();cancelAutosave=()=>{};leaveEditor=null;if(typeof disposeInlineStudy==='function')disposeInlineStudy(dialog);window.speechSynthesis?.cancel();for(const audio of dialog.querySelectorAll('audio')){audio.pause();audio.removeAttribute('src');audio.load()}}
  function clear(){epoch++;stop();dialog.replaceChildren();items=[];aiAvailable=false;dirty=false}
  function activePage(){return currentStudioView==='studentJournalPage'&&!dialog.classList.contains('hidden')}
  function current(e){return e===epoch&&activePage()&&eligible()&&identity===qaIdentity()}
@@ -143,8 +141,8 @@
    ed.addEventListener('drop',e=>e.preventDefault());
   }
   function tool(label,aria,fn){const btn=b(label,fn);btn.title=aria;btn.setAttribute('aria-label',aria);btn.onmousedown=e=>{saveSelection();e.preventDefault()};bar.append(btn);return btn}
-  const fontGroup=node('div','','study-tool-group');bar.append(fontGroup);const font=node('select');font.setAttribute('aria-label','글꼴');font.title='글꼴';for(const name of richFonts.slice(0,7))font.add(new Option(name,name));font.value='Arial';font.onmousedown=saveSelection;font.onchange=()=>command('fontName',font.value);fontGroup.append(font);
-  const size=node('select');size.setAttribute('aria-label','글자 크기');size.title='글자 크기';richSizes.forEach((n,i)=>size.add(new Option(n+'px',String(i+1))));size.value='4';size.onmousedown=saveSelection;size.onchange=()=>command('fontSize',size.value);fontGroup.append(size);
+  const fontGroup=node('div','','study-tool-group');bar.append(fontGroup);const font=node('select');font.setAttribute('aria-label','글꼴');font.title='글꼴';for(const name of richFonts.slice(0,7))font.add(new Option(name,name));font.value='Georgia';font.onmousedown=saveSelection;font.onchange=()=>command('fontName',font.value);fontGroup.append(font);
+  const size=node('select');size.setAttribute('aria-label','글자 크기');size.title='글자 크기';size.add(new Option('기본 22px','default'));size.options[0].disabled=true;richSizes.forEach((n,i)=>size.add(new Option(n+'px',String(i+1))));size.value='default';size.onmousedown=saveSelection;size.onchange=()=>{if(size.value!=='default')command('fontSize',size.value)};fontGroup.append(size);
   const formatGroup=node('div','','study-tool-group');bar.append(formatGroup);
   formatGroup.append(tool('B','굵게',()=>command('bold')),tool('I','기울임',()=>command('italic')),tool('U','밑줄',()=>command('underline')));
   const [boldButton,italicButton,underlineButton]=formatGroup.children;boldButton.style.fontWeight='bold';italicButton.style.fontStyle='italic';underlineButton.style.textDecoration='underline';
@@ -152,8 +150,14 @@
    const wrap=node('label','','diary-color-tool'),color=node('input');wrap.title=label;color.type='color';color.value=initial;color.setAttribute('aria-label',label);color.onmousedown=saveSelection;color.onchange=()=>command(cmd,color.value);
    const apply=tool(cmd==='foreColor'?'A':'▰',label+' 적용',()=>command(cmd,color.value));wrap.append(apply,color);bar.append(wrap);
   }
-  tool('↶','실행 취소',()=>command('undo'));tool('↷','다시 실행',()=>command('redo'));
+  const undoGroup=node('div','','study-tool-group diary-undo-group');undoGroup.append(tool('↶','실행 취소',()=>command('undo')),tool('↷','다시 실행',()=>command('redo')));bar.append(undoGroup);
   const choose=b('사진 추가',()=>file.click()),media=node('div','','journal-photo');
+  const gallery=node('div','','journal-photo-gallery'),thumbs=node('div','','journal-photo-thumbnails'),galleryHead=node('div','','journal-photo-gallery-heading');
+  galleryHead.append(node('span','첨부할 사진 선택'),b('닫기',()=>{gallery.hidden=true;thumbs.replaceChildren();paint()}));
+  gallery.append(galleryHead,thumbs);gallery.hidden=true;file.multiple=true;
+  function attachPhoto(src){combine();source=src;value=src.split(',')[1];message.textContent='';gallery.hidden=true;thumbs.replaceChildren();paint();sync()}
+  function readPhoto(f){return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=reject;reader.readAsDataURL(f)})}
+
   function combine(){
    if(legacy&&plain(tail)){
     if(plain(front))front.append(node('br'));
@@ -161,20 +165,34 @@
    }
    legacy=false;tail.replaceChildren();
   }
-  const remove=b('사진 삭제',()=>{generation++;combine();source='';value='';paint();sync()});
-  media.append(preview,remove);
+  const remove=b('사진 삭제',()=>{generation++;combine();source='';value='';gallery.hidden=true;thumbs.replaceChildren();paint();sync()});
+  preview.className='journal-photo-preview';media.append(gallery,preview);
   function paint(){
-   preview.replaceChildren();appendPicture(preview,source);
-   media.hidden=!source;tail.hidden=!legacy;
+   preview.replaceChildren();appendPicture(preview,source);preview.append(remove);
+   media.hidden=!source&&gallery.hidden;preview.hidden=remove.hidden=!source;tail.hidden=!legacy;
    journalMediaLabel(choose,'photo',source?'사진 교체':'사진 추가');
   }
-  file.onchange=()=>{const f=file.files?.[0];file.value='';if(!f)return;const token=++generation;if(f.size>2*1024*1024||!['image/jpeg','image/png','image/webp'].includes(f.type)){message.textContent='JPG, PNG, WebP 사진을 2MB 이하로 첨부해 주세요.';return}const reader=new FileReader();reader.onload=()=>{if(token!==generation||!active()||disabled)return;combine();source=String(reader.result);value=source.split(',')[1];message.textContent='';paint();sync();front.focus()};reader.onerror=()=>{if(active())message.textContent='사진을 읽지 못했어요.'};reader.readAsDataURL(f)};
+  file.onchange=async()=>{
+   const files=Array.from(file.files||[]);file.value='';if(!files.length)return;
+   const token=++generation,valid=files.filter(f=>f.size<=2*1024*1024&&['image/jpeg','image/png','image/webp'].includes(f.type)).slice(0,8);
+   if(!valid.length){message.textContent='JPG, PNG, WebP 사진을 2MB 이하로 첨부해 주세요.';return}
+   try{
+    const results=await Promise.allSettled(valid.map(readPhoto));
+    if(token!==generation||!active()||disabled)return;
+    const images=results.flatMap((r,i)=>r.status==='fulfilled'?[{src:r.value,name:valid[i].name}]:[]);
+    if(!images.length){message.textContent='사진을 읽지 못했어요.';return}
+    if(files.length===1){attachPhoto(images[0].src);return}
+    thumbs.replaceChildren();
+    images.forEach(({src,name},i)=>{const button=b('',()=>attachPhoto(src),'secondary journal-photo-thumbnail');button.setAttribute('aria-label','사진 '+(i+1)+' 선택: '+name);appendPicture(button,src);thumbs.append(button)});
+    gallery.hidden=false;paint();if(images.length!==files.length)message.textContent='첨부 가능한 사진만 표시합니다 (최대 8장 미리보기).';
+   }catch{if(active()&&token===generation)message.textContent='사진을 읽지 못했어요.'}
+  };
   const formatting=node('details','','journal-format');
   formatting.append(node('summary','Aa  글자 서식'),bar);
   const heading=node('div','','diary-writing-heading');
-  heading.append(node('h3',row?.corrected?.trim()?'Before Edit':'Writing'),formatting);
-  root.append(heading,front,tail,file,input);studyEditingDisclosure(formatting);paint();
-  return {root,media,choose,message,get image(){return preview.querySelector('img')},get readingRoots(){return [front,tail]},get value(){return value},get position(){return source?(legacy?row.image_position:0):-1},get text(){return text()},get rich(){return format()},get formatDirty(){return JSON.stringify(format())!==acknowledged},get hasImage(){return !!source},acknowledge(sent,rich){if(value===sent)value=undefined;if(rich)acknowledged=JSON.stringify(rich)},disable(flag){disabled=flag;for(const ed of [front,tail])ed.contentEditable=String(!flag);for(const el of bar.querySelectorAll('button,input,select'))el.disabled=flag;choose.disabled=remove.disabled=file.disabled=flag;if(flag)generation++}};
+  heading.append(node('h3','Writing'),formatting);
+  root.append(front,tail,file,input);studyEditingDisclosure(formatting);formatting.querySelector('summary').textContent='편집';paint();
+  return {root,heading,formatting,media,choose,message,get image(){return preview.querySelector('img')},get readingRoots(){return [front,tail]},get value(){return value},get position(){return source?(legacy?row.image_position:0):-1},get text(){return text()},get rich(){return format()},get formatDirty(){return JSON.stringify(format())!==acknowledged},get hasImage(){return !!source},acknowledge(sent,rich){if(value===sent)value=undefined;if(rich)acknowledged=JSON.stringify(rich)},disable(flag){disabled=flag;for(const ed of [front,tail])ed.contentEditable=String(!flag);for(const el of [...bar.querySelectorAll('button,input,select'),...gallery.querySelectorAll('button')])el.disabled=flag;choose.disabled=remove.disabled=file.disabled=flag;if(flag)generation++}};
  }
  function blessingTabs(active,leave){
   const tabs=node('nav','','blessing-subnav');tabs.setAttribute('aria-label','일기 메뉴');
@@ -251,7 +269,7 @@
    for(const item of filtered.slice(page*6,page*6+6)){
     const row=b('',()=>{if(current(e))editor(item.day,entryKey(item))},'journal-row'),left=node('span','','journal-copy');
     const date=node('time',item.day,'journal-entry-date');date.dateTime=item.day;
-    const topic=node('span',item.topic_title||journalTitles.diary,'journal-topic journal-entry-topic');topic.title=topic.textContent;left.append(topic,node('span',item.corrected||item.original,'journal-preview'));
+    const topic=node('span',item.topic_title||journalTitles.diary,'journal-topic journal-entry-topic');topic.title=topic.textContent;left.append(topic,node('span',item.original,'journal-preview'));
     const vis=node('span',({public:'전체 공개',teacher_only:'Karen만',private:'나만 보기'})[item.visibility]||'나만 보기','journal-visibility');
     if(mode==='gallery')row.append(journalThumbnail(node,item));
     if(item.design?.mood)left.append(node('span',journalMoods[item.design.mood],'tiny'));
@@ -324,66 +342,66 @@
   const titleField=node('input');titleField.type='text';titleField.maxLength=200;titleField.value=row?.custom_title||'';titleField.setAttribute('aria-label','Title (Topic)');const titleLabel=node('label','','diary-title-field');titleLabel.append(titleField);showPrompt();
   const input=node('textarea');input.rows=4;input.maxLength=JOURNAL_MAX_CHARS;input.value=row?.original||'';input.placeholder='';input.setAttribute('aria-label','영어 일기');
   const scopes=visibilityOptions();
-  let scope='private',displayName='';
-  const visLabel=node('section','','diary-publish-panel'),settings=node('div','','diary-publish-settings');
-  const scopeOptions=node('div','','diary-scope-options'),visibilityNote=node('p');
-  visLabel.hidden=true;visLabel.setAttribute('aria-label','일기 게시');
-  scopeOptions.setAttribute('role','group');scopeOptions.setAttribute('aria-label','공개 범위 선택');
-  for(const [value,label] of scopes){
-   const option=b(label,()=>{scope=value;updateVisibility()});
-   option.dataset.scope=value;
-   scopeOptions.append(option);
-  }
+  let scope=scopes.some(([value])=>value===row?.visibility)?row.visibility:'private',displayName='',consentedClip='',nameRequest=null;
+  const visLabel=node('section','','diary-publish-panel journal-inline-publish'),settings=node('div','','diary-publish-settings');
+  const scopeOptions=node('select'),visibilityNote=node('p');
+  visLabel.setAttribute('aria-label','공개 설정');
+  scopeOptions.setAttribute('aria-label','공개 범위');
+  for(const [value,label] of scopes)scopeOptions.add(new Option(label,value));
+  scopeOptions.value=scope;
+  scopeOptions.onchange=()=>{scope=scopeOptions.value;updateVisibility();paint();if(scope!=='private')void loadDisplayName()};
   const musicConsent=node('label','','diary-music-consent'),includeMusic=node('input'),musicLabel=node('span');
   includeMusic.type='checkbox';musicConsent.append(includeMusic,musicLabel);
-  includeMusic.onchange=updatePublishAction;
+  includeMusic.onchange=()=>{consentedClip=includeMusic.checked?JSON.stringify(card.music.selection):'';updatePublishAction()};
   const audience=node('details','','journal-audience'),previewContent=node('div','','journal-audience-content'),privacy=node('p','','tiny');
   audience.append(node('summary','공개 미리보기'),previewContent);audience.addEventListener('toggle',()=>{if(audience.open&&!previewContent.childElementCount)paintPreview()});
   const publishError=node('p','','message');
   publishError.setAttribute('role','alert');
-  settings.append(node('h3','공개 범위'),scopeOptions,visibilityNote,musicConsent,privacy);
+  settings.append(visibilityNote,musicConsent,privacy);
   visLabel.append(settings);
 
   function publicDesign(){
-   if(scope!=='public'||!row?.design)return;
+   if(scope!=='public')return;
+   const design=card.dirty?card.design():row?.design;if(!design)return;
    const fields=['layout','font','ratio','photo','align','zoom','x','y'];
-   return Object.fromEntries(fields.filter(key=>key in row.design).map(key=>[key,row.design[key]]));
+   return Object.fromEntries(fields.filter(key=>key in design).map(key=>[key,design[key]]));
   }
   function updatePublishAction(){
-   confirmPublish.textContent=musicConsent.hidden?'확인':includeMusic.checked?'음악과 함께 게시':'음악 없이 게시';
+   publish.textContent=scope==='private'?'저장':scope==='teacher_only'?'공유하기':'게시하기';
+  }
+  async function loadDisplayName(){
+   if(displayName||!current(e))return;
+   if(nameRequest)return nameRequest;
+   nameRequest=(async()=>{
+    try{const result=await call({action:'preview',day,entry_id:entryId});if(current(e)){if(!result.display_name)throw Error('Missing display name');displayName=result.display_name;publishError.textContent='';if(audience.open)paintPreview()}}
+    catch{if(current(e))publishError.textContent='표시 이름을 확인하지 못했어요. 다시 시도해 주세요.'}
+   })();
+   try{await nameRequest}finally{nameRequest=null}
   }
   function updateVisibility(){
-   for(const button of scopeOptions.children)button.setAttribute('aria-pressed',String(button.dataset.scope===scope));
-   confirmPublish.disabled=scope!=='private'&&!displayName;
+   scopeOptions.value=scope;updatePublishAction();
    const track=journalSong(card.music.selection.track);
    musicConsent.hidden=scope!=='public'||!track;
+   if(includeMusic.checked&&consentedClip!==JSON.stringify(card.music.selection))includeMusic.checked=false;
    if(track){
     musicLabel.replaceChildren(node('strong','음악도 함께 공개'),node('span',track.title));
     includeMusic.setAttribute('aria-label','음악도 함께 공개 · '+track.title);
    }
-   updatePublishAction();
    const design=publicDesign();
-   visibilityNote.textContent={
-    private:'나만 볼 수 있어요. 이미 공유한 일기는 게시판에서 내려갑니다.',
-    teacher_only:'Karen만 글과 사진을 볼 수 있어요.',
-    public:design?'글, 사진, 카드 디자인과 표시 이름이 모든 방문자에게 공개돼요.':'글, 사진과 표시 이름이 모든 방문자에게 공개돼요.'
-   }[scope];
+   visibilityNote.textContent=scope==='private'?'':scope==='teacher_only'?'Karen에게 직접 작성한 글과 사진을 공유합니다.':design?'직접 작성한 글, 사진, 카드 디자인과 표시 이름이 모든 방문자에게 공개됩니다.':'직접 작성한 글, 사진과 표시 이름이 모든 방문자에게 공개됩니다.';
    privacy.hidden=audience.hidden=scope==='private';
    privacy.textContent='기분, 녹음과 학습 피드백은 공유되지 않아요.';
-   previewContent.replaceChildren();
+   visLabel.hidden=scope==='private';
    if(audience.open&&!audience.hidden)paintPreview();
   }
   function paintPreview(){
-   if(!current(e)||audience.hidden||!row||!audience.open)return;
+   if(!current(e)||audience.hidden||!audience.open)return;
    previewContent.replaceChildren();
+   if(!displayName){void loadDisplayName();return}
    const meta=node('div','','journal-preview-heading');
-   meta.append(node('strong',row.topic_title||journalTitles.diary),node('span',displayName+' · '+day,'tiny'));
+   meta.append(node('strong',titleField.value.trim()||row?.topic_title||journalTitles.diary),node('span',displayName+' · '+day,'tiny'));
    previewContent.append(meta);
-   renderSharedEntry(previewContent,{...row,card_design:publicDesign(),corrected:row.corrected?.trim()?row.corrected:row.original});
-   if(scope==='teacher_only'&&row.corrected?.trim()){
-    const original=node('details');
-    original.append(node('summary','Karen에게 보이는 원문'),node('p',row.original));previewContent.append(original);
-   }
+   renderSharedEntry(previewContent,{...row,original:picture.text,corrected:picture.text,image_url:picture.image?.src,image_position:picture.position,card_design:publicDesign()});
   }
   const picture=diaryRichPicture(input,row,()=>changed(),()=>current(e));
   const card=journalCard({node,b,day,maxChars:JOURNAL_MAX_CHARS,initial:row?.design,changed,active:()=>current(e),
@@ -396,12 +414,12 @@
   const wordCount=node('span','','tiny journal-word-count'),visibilityState=node('span','','tiny journal-current-visibility');
   const editorMeta=node('div','','journal-editor-meta');editorMeta.append(wordCount,visibilityState);
   const corrected=node('div','','learning-passage diary-corrected-card');corrected.append(node('h3','After Edit'));const correctedText=node('div');corrected.append(correctedText);
-  const feedback=node('details','','learning-feedback');feedback.append(node('summary','Learning Points'));const explanation=node('p');explanation.style.whiteSpace='pre-wrap';feedback.append(explanation);
+  const feedback=node('section','','learning-feedback journal-learning-points');feedback.append(node('h3','Learning Points'));feedback.hidden=true;
   const versions=node('div','','journal-switch'),comparison=node('div','','journal-comparison');
   let version='original';
   function switchVersion(id){
    version=id;
-   picture.root.hidden=id!=='original';
+   picture.root.hidden=id!=='original';picture.formatting.hidden=id!=='original';
    corrected.hidden=id!=='corrected';comparison.hidden=id!=='compare';
    if(id==='compare'&&!comparison.childElementCount){
     const originalPane=node('section','','journal-compare-original'),changedPane=node('section','','journal-compare-changes');
@@ -411,28 +429,114 @@
    }
    for(const button of versions.children)button.setAttribute('aria-pressed',String(button.dataset.version===id));
    if(typeof suspendInlineStudy==='function')suspendInlineStudy();
-   mountStudy(id!=='original');placePracticeSource();
+   mountStudy(id!=='original');placePracticeSource();refreshReview();
   }
   for(const [id,label] of [['original','원문'],['corrected','교정문'],['compare','비교']]){
    const button=b(label,()=>switchVersion(id));
    button.dataset.version=id;versions.append(button);
   }
-  let feedbackGeneration=0;
+  let feedbackGeneration=0,review=null;
+  // Highlight ranges are a view-only overlay. Never write markers into saved rich HTML.
+  const issueRanges=new Map();
+  const cssHighlights=typeof Highlight==='function'&&window.CSS?.highlights;
+  function phraseOffsets(text,phrase){
+   if(!phrase)return [];
+   const offsets=[];const word=c=>!!c&&/[\p{L}\p{N}_]/u.test(c);
+   let offset=0;
+   while((offset=text.indexOf(phrase,offset))!==-1){
+    const end=offset+phrase.length;
+    if(!(word(phrase[0])&&word(text[offset-1]))&&!(word(phrase.at(-1))&&word(text[end])))offsets.push(offset);
+    offset=end;
+   }
+   return offsets;
+  }
+  function rangesFor(phrase){
+   const ranges=[];
+   if(!phrase)return ranges;
+   if(version!=='original')return ranges;
+   for(const root of picture.readingRoots){
+    if(root.hidden)continue;
+    const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT),parts=[];let text='',piece;
+    while((piece=walker.nextNode())){parts.push({piece,start:text.length});text+=piece.data}
+    if(!phraseOffsets(root.innerText,phrase).length)continue;
+    for(const offset of phraseOffsets(text,phrase)){
+     const end=offset+phrase.length,a=parts.findLast(p=>p.start<=offset),z=parts.findLast(p=>p.start<end);
+     if(a&&z){const range=document.createRange();range.setStart(a.piece,offset-a.start);range.setEnd(z.piece,end-z.start);ranges.push(range)}
+    }
+   }
+   return ranges;
+  }
+  function refreshReview(){
+   issueRanges.clear();
+   const highlights=[];
+   for(const item of review?.issues||[]){
+    const ranges=rangesFor(item.before);issueRanges.set(item,ranges);
+    const resolved=!phraseOffsets(picture.text,item.before).length;
+    item.card.classList.toggle('journal-issue-resolved',resolved);
+    item.state.textContent=resolved?(phraseOffsets(picture.text,item.after).length?'직접 수정함':'원문 변경됨'):item.priority?'중요 교정':'표현 제안';
+    item.locate.disabled=resolved||!ranges.length;
+    if(item.priority&&!resolved)highlights.push(...ranges);
+    if(item.save)item.save.disabled=!!item.saved||row?.original!==review.original||!row?.corrected;
+   }
+   if(cssHighlights){if(highlights.length)cssHighlights.set('journal-correction',new Highlight(...highlights));else cssHighlights.delete('journal-correction')}
+  }
+  function focusIssue(item,select){
+   for(const issue of review?.issues||[])issue.card.classList.toggle('journal-issue-active',issue===item);
+   if(select){
+    if(version!=='original')switchVersion('original');
+    const range=issueRanges.get(item)?.[0];if(!range)return;
+    range.startContainer.parentElement.closest('[contenteditable]').focus({preventScroll:true});
+    const selection=getSelection();selection.removeAllRanges();selection.addRange(range);range.startContainer.parentElement.scrollIntoView({block:'nearest'});
+   }else item.card.scrollIntoView({block:'nearest'});
+  }
+  for(const root of picture.readingRoots)root.addEventListener('click',event=>{
+   if(!review||version!=='original'||lesson.open)return;
+   const caret=document.caretPositionFromPoint?.(event.clientX,event.clientY)||document.caretRangeFromPoint?.(event.clientX,event.clientY);
+   const target=caret?.offsetNode||caret?.startContainer,offset=caret?.offset??caret?.startOffset;
+   if(!target)return;
+   for(const [item,ranges] of issueRanges)if(ranges.some(range=>range.isPointInRange(target,offset))){focusIssue(item,false);break}
+  });
   function showCorrection(){
    comparison.replaceChildren();
-   const generation=++feedbackGeneration;
    renderIllustrated(correctedText,row?.corrected||'',row?.image_url,row?.image_position,'일기 사진');
-   explanation.textContent=row?.feedback||'';
-   feedback.replaceChildren(feedback.firstChild,explanation);
-   if(!row?.corrected||isTeacher())return;
-   const choices=node('div','','board-actions'),message=node('p','','tiny');feedback.append(choices,message);
-   studioJsonRequest('learning/mistakes?day='+encodeURIComponent(day)+'&entry_id='+encodeURIComponent(entryId),undefined,undefined,{noStore:true}).then(data=>{
-    if(generation!==feedbackGeneration||!current(e)||!data.candidates?.length)return;
-    const fields=[];choices.classList.remove('board-actions');const title=node('h4','오답노트');title.dataset.actionIcon='mistakes';choices.append(title);
-    for(const item of data.candidates){const label=node('label','','check'),check=node('input');check.type='checkbox';check.checked=item.saved;label.append(check,node('span',item.before+' → '+item.after+(item.priority?' · 중요':' · 선택 복습')));choices.append(label);fields.push({check,item})}
-    const save=b('선택한 항목 저장',async()=>{if(!current(e)||dirty)return;save.disabled=true;try{const keys=fields.filter(x=>x.check.checked).map(x=>x.item.key);const result=await studioJsonRequest('learning/mistakes',{action:'save',day,entry_id:entryId,keys});if(current(e))message.textContent=result.saved?'복습 목록에 '+result.saved+'개를 저장했어요.':'이미 저장되었거나 새로 저장할 항목이 없어요.'}catch(err){if(current(e))message.textContent=err.message}finally{save.disabled=false}});
-    choices.append(save);message.textContent='중요한 오류는 최대 2개 자동 저장돼요. 원하는 항목을 추가로 선택할 수 있어요.';
-   }).catch(err=>{if(current(e))message.textContent=err.message});
+   if(!row?.corrected){refreshReview();return}
+   if(review?.original===row.original&&review.corrected===row.corrected&&review.feedback===row.feedback){refreshReview();return}
+   const generation=++feedbackGeneration;
+   const data={original:row.original,corrected:row.corrected,feedback:row.feedback||'',issues:[]};review=data;
+   feedback.replaceChildren(node('h3','Learning Points'));
+   const parse=data.feedback.split(/\n\s*\n/).flatMap(block=>{
+    const [line,...notes]=block.trim().split('\n'),match=line.match(/^\[(필수 교정|표현 제안)\]\s*(.*?)\s*→\s*(.+)$/);
+    if(!match)return [];
+    const before=match[2].replace(/^["“]|["”]$/g,'').trim(),after=match[3].replace(/^["“]|["”]$/g,'').trim();
+    if(!before||!after||before===after||!phraseOffsets(data.original,before).length||!phraseOffsets(data.corrected,after).length)return [];
+    return [{before,after,notes:notes.join('\n'),priority:match[1]==='필수 교정'}];
+   });
+   const required=parse.filter(x=>x.priority).slice(0,3),optional=parse.filter(x=>!x.priority);
+   const extra=node('details','','journal-optional-corrections');extra.append(node('summary','추가 표현 제안 ('+optional.length+')'));
+   for(const item of [...required,...optional]){
+    item.card=node('article','','journal-issue');
+    item.state=node('span','','journal-issue-label');
+    const change=node('div','','journal-issue-change');change.append(node('del',item.before),node('span','→'),node('ins',item.after));
+    const reason=node('p',item.notes,'journal-issue-explanation');item.locate=b('원문에서 확인',()=>focusIssue(item,true),'secondary journal-issue-locate');
+    item.card.append(item.state,change,reason,item.locate);data.issues.push(item);
+    (item.priority?feedback:extra).append(item.card);
+   }
+   if(!data.issues.length){const note=node('p',data.feedback||'확인할 주요 교정 사항이 없어요.','journal-issue-explanation');feedback.append(note)}
+   if(optional.length)feedback.append(extra);
+   feedback.hidden=false;refreshReview();
+   if(isTeacher()||!data.issues.length)return;
+   studioJsonRequest('learning/mistakes?day='+encodeURIComponent(day)+'&entry_id='+encodeURIComponent(entryId),undefined,undefined,{noStore:true}).then(result=>{
+    if(generation!==feedbackGeneration||!current(e)||review!==data)return;
+    for(const item of data.issues){
+     const candidate=result.candidates?.find(x=>x.before===item.before&&x.after===item.after);if(!candidate)continue;
+     item.saved=candidate.saved;
+     const save=b(item.saved?'오답노트 저장됨':'오답노트에 추가',async()=>{if(!current(e)||row?.original!==data.original||!row.corrected)return;save.disabled=true;
+      try{await studioJsonRequest('learning/mistakes',{action:'save',day,entry_id:entryId,keys:[candidate.key]});if(current(e)){item.saved=true;save.textContent='오답노트 저장됨'}}
+      catch(err){if(current(e))status.textContent=err.message}finally{refreshReview()}
+     },'secondary journal-issue-save');item.save=save;item.card.append(save);
+    }
+    refreshReview();
+   }).catch(()=>{});
   }
   showCorrection();
   const actions=node('div','','board-actions diary-study-actions'),studyActions=node('div','','diary-study-flow');
@@ -441,24 +545,31 @@
   const readingSize=studyReadingSizeControl(()=>[...picture.readingRoots,correctedText,...comparison.querySelectorAll('.journal-compare-text,.journal-diff')],{label:'읽기 글자 크기'});
   workspace.append(lesson,practiceSource);
   const pageHeader=document.querySelector('body > header');
-  function syncPracticeHeader(){const height=(pageHeader?.getBoundingClientRect().height||0)+'px';if(workspace.style.getPropertyValue('--journal-sticky-top')!==height)workspace.style.setProperty('--journal-sticky-top',height)}
-  if(pageHeader&&typeof ResizeObserver==='function'){practiceHeaderObserver=new ResizeObserver(syncPracticeHeader);practiceHeaderObserver.observe(pageHeader)}
-  const practiceFocus=b('연습 집중 모드',()=>{
-   const on=!dialog.classList.contains('practice-focus');dialog.classList.toggle('practice-focus',on);dialog.classList.toggle('writing-focus',on);
-   paintStudyFocusButton(practiceFocus,on,'연습 집중 모드','연습 집중 모드 끝내기');syncPracticeHeader();
-  },'secondary journal-practice-focus');
-  paintStudyFocusButton(practiceFocus,false,'연습 집중 모드','연습 집중 모드 끝내기');
+  function syncPracticeHeader(){const header=dialog.classList.contains('practice-focus')?playerModes:pageHeader;const height=(header?.getBoundingClientRect().height||0)+'px';if(workspace.style.getPropertyValue('--journal-sticky-top')!==height)workspace.style.setProperty('--journal-sticky-top',height)}
+  if(typeof ResizeObserver==='function'){practiceHeaderObserver=new ResizeObserver(syncPracticeHeader);if(pageHeader)practiceHeaderObserver.observe(pageHeader);practiceHeaderObserver.observe(playerModes)}
+  let practiceReturnScroll=0;
+  function setPracticeFullscreen(on){
+   if(on===dialog.classList.contains('practice-focus'))return;
+   if(on)practiceReturnScroll=window.scrollY;
+   dialog.classList.toggle('practice-focus',on);dialog.classList.toggle('writing-focus',on);
+   paintStudyFocusButton(practiceFocus,on,'전체화면','전체화면 종료');syncPracticeHeader();
+   if(on)dialog.scrollTop=0;
+   else requestAnimationFrame(()=>{if(current(e)&&!dialog.classList.contains('practice-focus'))window.scrollTo(0,practiceReturnScroll)});
+  }
+  const practiceFocus=b('전체화면',()=>setPracticeFullscreen(!dialog.classList.contains('practice-focus')),'secondary journal-practice-focus');
+  paintStudyFocusButton(practiceFocus,false,'전체화면','전체화면 종료');
+  dialog.onkeydown=event=>{
+   if(event.key==='Escape'&&dialog.classList.contains('practice-focus')&&!event.defaultPrevented&&!document.querySelector('dialog[open]')&&!event.target.closest('select,input,textarea,[contenteditable=true]')){
+    event.preventDefault();setPracticeFullscreen(false);practiceFocus.focus({preventScroll:true});
+   }
+  };
   const practiceToggle=b('Listen & Practice',()=>{lesson.hidden=false;lesson.open=true;mountStudy(version!=='original');placePracticeSource();lesson.querySelector('summary').focus({preventScroll:true})},'secondary journal-practice-toggle');
   practiceToggle.dataset.actionIcon='book';practiceToggle.setAttribute('aria-expanded','false');
-  picture.root.querySelector('.diary-writing-heading').append(practiceToggle);
+  picture.heading.append(practiceToggle);
   function placePracticeSource(){
    const active=lesson.open?studyActions.querySelector('[data-practice="'+practice+'"]'):null;
    const hideToggle=lesson.open||dialog.classList.contains('writing-focus');if(lesson.hidden===lesson.open)lesson.hidden=!lesson.open;if(practiceToggle.hidden!==hideToggle)practiceToggle.hidden=hideToggle;if(practiceToggle.getAttribute('aria-expanded')!==String(lesson.open))practiceToggle.setAttribute('aria-expanded',String(lesson.open));
-   if(!lesson.open){
-    const entryHost=version==='original'?picture.root.querySelector('.diary-writing-heading'):practiceSource;
-    if(practiceToggle.parentElement!==entryHost){if(entryHost===practiceSource)entryHost.prepend(practiceToggle);else entryHost.append(practiceToggle)}
-   }
-   if(!lesson.open&&dialog.classList.contains('practice-focus')){dialog.classList.remove('practice-focus','writing-focus');paintStudyFocusButton(practiceFocus,false,'연습 집중 모드','연습 집중 모드 끝내기');practiceToggle.hidden=false}
+   if(!lesson.open&&dialog.classList.contains('practice-focus')){setPracticeFullscreen(false);practiceToggle.hidden=false}
    syncPracticeHeader();
    if(active){
     const dock=active.querySelector('.reader-control-dock');
@@ -495,7 +606,7 @@
   function setBusy(flag){
    busy=flag;
    for(const group of [actions,lesson,visLabel])group.inert=flag;
-   for(const field of [publish,titleField,input,date,newButton,free,focus,...versions.children])field.disabled=flag;
+   for(const field of [publish,scopeOptions,correct,savedCorrection,checkCorrection,titleField,input,date,newButton,free,focus,...versions.children])field.disabled=flag;
    picture.disable(flag);card.disable(flag);
   }
   async function run(fn){
@@ -563,62 +674,35 @@
   function scheduleSave(){cancelTimer();if(current(e)&&dirty&&!busy&&picture.text.trim()&&picture.text.length<=JOURNAL_MAX_CHARS)autoTimer.schedule(autosave)}
   async function leave(next){if(busy||!current(e))return false;cancelTimer();if(autoInFlight)await autoInFlight;if(!current(e))return false;if(dirty)await autosave();if(!current(e))return false;if(dirty&&!confirm('저장되지 않은 변경사항이 있어요. 이 화면을 나갈까요?')){scheduleSave();return false}next();return true}
   leaveEditor=leave;
-  const publish=b('공개 범위 · 게시',()=>run(async()=>{
-   if(!visLabel.hidden){visLabel.scrollIntoView({block:'start'});return}
+  const publish=b('저장',()=>run(async()=>{
+   if(!picture.text.trim()||picture.text.length>JOURNAL_MAX_CHARS)return;
    if((dirty||!row)&&!await persist())return;
-   displayName='';publishError.textContent='';
-   try{
-    const result=await call({action:'preview',day,entry_id:entryId});
-    if(!current(e))return;
-    displayName=result.display_name;
-   }catch(err){
-    if(!current(e))return;
-    publishError.textContent='표시 이름을 확인할 수 없어요. 나만 보기로 변경하거나 다시 시도해 주세요.';
-   }
-   includeMusic.checked=!!row.share_music;
-   scope=fromCommunity?'public':scopes.some(([value])=>value===row.visibility)?row.visibility:'private';
-   audience.open=false;
-   visLabel.hidden=false;publish.setAttribute('aria-expanded','true');updateVisibility();
-   visLabel.scrollIntoView({block:'start'});
-  }),'primary diary-publish-button');
-  // Preserve the pointer target while an active editor loses focus and autosaves.
-  publish.addEventListener('mousedown',event=>event.preventDefault());
-  publish.setAttribute('aria-expanded','false');
-  const confirmPublish=b('확인',()=>run(async()=>{
-   if(dirty||!row){
-    publishError.textContent='일기가 변경되었어요. 저장 후 공개 범위를 다시 확인해 주세요.';
-    return;
+   if(!current(e))return;
+   if(scope==='private'&&row.visibility==='private'){status.textContent='저장되었습니다.';return}
+   if(scope!=='private'){
+    await loadDisplayName();if(!current(e)||!displayName)return;
    }
    const music=scope==='public'&&includeMusic.checked&&card.music.selection.track?card.music.selection:undefined;
    try{
-    await call({action:'publish',day,entry_id:entryId,music,card_design:publicDesign(),
+    await call({action:'publish',day,entry_id:entryId,music,card_design:publicDesign(),manual_review:true,
      visibility:scope,share_consent:scope!=='private',search_policy:scope==='public'?'public-search-v1':undefined,updated:row.updated});
-   }catch(err){
-    if(current(e))publishError.textContent=err.message;
-    return;
-   }
+   }catch(err){if(current(e))publishError.textContent=err.message;throw err}
    if(!current(e))return;
-   row={...row,visibility:scope,share_music:!!music};
-   rememberEntry(row);dirty=false;
+   row={...row,visibility:scope,share_music:!!music};rememberEntry(row);dirty=false;
+   if(scope==='private'){status.textContent='저장되었습니다.';return}
    journal();
    if(fromCommunity&&scope==='public'){window.studioSevenBeatitudes.openLatest();return}
    if(scope==='public'){
-    const result=node('div','','journal-published');
-    const notice=node('p',music?'음악과 함께 게시했어요.':'전체 공개로 게시했어요.');
-    notice.setAttribute('role','status');
-    result.append(notice,b('게시판에서 보기',()=>window.studioSevenBeatitudes.openLatest()));
+    const result=node('div','','journal-published'),notice=node('p',music?'음악과 함께 게시했어요.':'전체 공개로 게시했어요.');
+    notice.setAttribute('role','status');result.append(notice,b('게시판에서 보기',()=>window.studioSevenBeatitudes.openLatest()));
     dialog.querySelector('.journal-heading').after(result);
    }
    window.scrollTo(0,0);
-  }),'primary');
-  const publishActions=node('div','','diary-publish-actions');
-  publishActions.append(b('취소',()=>{visLabel.hidden=true;publish.setAttribute('aria-expanded','false');publish.focus()}),confirmPublish);
-  visLabel.append(publishError,publishActions,audience);
-  const saveDraft=b('저장',()=>run(async()=>{
-   if(!picture.text.trim()||picture.text.length>JOURNAL_MAX_CHARS)return;
-   if(dirty||!row){if(!await persist())return;}
-   if(current(e))status.textContent='저장되었습니다.';
-  }),'secondary compact-action');
+  }),'primary diary-publish-button');
+  publish.addEventListener('mousedown',event=>event.preventDefault());
+  visLabel.append(publishError,audience);
+  includeMusic.checked=!!row?.share_music;consentedClip=includeMusic.checked?JSON.stringify(card.music.selection):'';
+  updateVisibility();if(scope!=='private')void loadDisplayName();
   function canCorrect(){
    const text=picture.text;
    return aiAvailable&&!picture.root.hidden&&!!text.trim()&&text.length<=JOURNAL_MAX_CHARS&&(!row?.corrected||text!==row.original);
@@ -632,23 +716,33 @@
     const consent=await StudioStudyNotices.request('correction',{owner:identity,current:()=>current(e)});
     if(!consent||!current(e))return;
     status.textContent='AI 교정 중…';
-    let result;
-    try{
-     result=await call({action:'correct',day,entry_id:entryId,consent:true,updated:row.updated});
-    }catch(err){
-     if(current(e)&&err.httpStatus===503)aiAvailable=false;
-     throw err;
-    }
+    // A temporary 503 does not revoke the server's availability flag.
+    const result=await call({action:'correct',day,entry_id:entryId,consent:true,manual_review:true,updated:row.updated});
     if(!current(e))return;
     if(typeof result.corrected!=='string'||!result.corrected.trim()||typeof result.feedback!=='string')throw Error('교정 결과를 확인하지 못했어요. 다시 시도해 주세요.');
     row={...row,corrected:result.corrected,feedback:result.feedback};rememberEntry(row);
    }
-   showCorrection();card.refresh();switchVersion('corrected');
+   showCorrection();card.refresh();switchVersion('original');
    status.textContent='AI 교정이 완료되었습니다.';
   }),'secondary diary-ai-correction');
+  const savedCorrection=b('교정 결과 보기',()=>{
+   if(busy||!row?.corrected||picture.text!==row.original)return;
+   switchVersion('corrected');
+   corrected.scrollIntoView({block:'center'});
+  },'secondary diary-ai-correction');
+  const checkCorrection=b('AI 교정 상태 다시 확인',()=>run(async()=>{
+   const data=await call();
+   if(!current(e))return;
+   aiAvailable=data.ai_enabled===true;
+   status.textContent=aiAvailable?'AI 교정을 사용할 수 있어요.':'현재 AI 교정을 사용할 수 없어요.';
+  }));
   function paintCorrection(){
+   const saved=!!row?.corrected&&picture.text===row.original;
+   savedCorrection.hidden=!saved;
+   correct.hidden=saved;
    correct.disabled=!canCorrect();
-   correct.title=!aiAvailable?'AI 교정 서비스 준비 중입니다.':row?.corrected&&(picture.root.hidden||picture.text===row.original)?'이미 교정된 일기입니다.':'';
+   correct.title=!aiAvailable?'현재 AI 교정을 사용할 수 없어요.':'';
+   checkCorrection.hidden=aiAvailable||saved||!picture.text.trim()||!!window.studioStudentPreview;
   }
   let mountedText=null,mountedMode='',recordingsSection=null;
   function mountStudy(useCorrected){
@@ -684,27 +778,30 @@
   function attachRecordings(shadow){if(recordingsSection)shadow.append(recordingsSection);else recordingsSection=savedRecordings(day,entryId,e,shadow,row?.recording_count||0)}
   const del=b('삭제',()=>{if(!confirm('이 일기를 삭제할까요?'))return;run(async()=>{await call({action:'delete',day,entry_id:entryId});if(!current(e))return;items=items.filter(x=>entryKey(x)!==entryId);dirty=false;journal()})});
   const retryDraft=b('초안 다시 저장',()=>{if(!busy&&!autoInFlight&&current(e))void autosave()},'secondary');retryDraft.hidden=true;
-  const revokeAiConsent=b('AI 전송 동의 철회',()=>{if(busy||!current(e))return;if(forgetAiConsent()){status.textContent='AI 전송 동의를 철회했어요. 다음 교정 시 다시 동의를 받습니다.';paint()}else status.textContent='동의 기록을 지우지 못했어요.'},'secondary tiny');
-  function paint(){if(busy)return;const words=picture.text.trim().match(/[^\s]+/gu)||[];wordCount.textContent=words.length+' '+(words.length===1?'word':'words');visibilityState.textContent=({private:'나만 보기',teacher_only:'Karen만',public:'전체 공개'})[row?.visibility||'private'];retryDraft.hidden=!saveFailed||!dirty;retryDraft.disabled=!!autoInFlight||!picture.text.trim()||picture.text.length>JOURNAL_MAX_CHARS;revokeAiConsent.hidden=false;revokeAiConsent.disabled=!hasAiConsent();saveDraft.disabled=publish.disabled=!picture.text.trim()||picture.text.length>JOURNAL_MAX_CHARS;paintCorrection();versions.hidden=feedback.hidden=!row?.corrected||draftChanged();
-   picture.root.querySelector('.diary-writing-heading h3').textContent=versions.hidden?'Writing':'Before Edit';if(versions.hidden)version='original';
-   corrected.hidden=version!=='corrected';comparison.hidden=version!=='compare';
+  function paint(){if(busy)return;
+   const words=picture.text.trim().match(/[^\s]+/gu)||[];wordCount.textContent=words.length+' '+(words.length===1?'word':'words');
+   visibilityState.hidden=scope===(row?.visibility||'private');visibilityState.textContent='현재: '+({private:'나만 보기',teacher_only:'Karen만',public:'전체 공개'})[row?.visibility||'private'];
+   retryDraft.hidden=!saveFailed||!dirty;retryDraft.disabled=!!autoInFlight||!picture.text.trim()||picture.text.length>JOURNAL_MAX_CHARS;
+   publish.disabled=!picture.text.trim()||picture.text.length>JOURNAL_MAX_CHARS;versions.hidden=!row?.corrected||draftChanged();
+   picture.heading.querySelector('h3').hidden=!versions.hidden;if(versions.hidden)version='original';picture.formatting.hidden=version!=='original';
+   picture.root.hidden=version!=='original';corrected.hidden=version!=='corrected';comparison.hidden=version!=='compare';paintCorrection();
    for(const button of versions.children)button.setAttribute('aria-pressed',String(button.dataset.version===version));
-   mountStudy(version!=='original');placePracticeSource();del.disabled=!row}
+   feedback.hidden=!review;refreshReview();mountStudy(version!=='original');placePracticeSource();del.disabled=!row;
+  }
   function changed(){
-   if(!visLabel.hidden){visLabel.hidden=true;publish.setAttribute('aria-expanded','false')}
+   updateVisibility();
    if(version!=='original'&&draftChanged())switchVersion('original');
    dirty=isDirty();card.refresh();paint();status.textContent='';if(picture.text.length>JOURNAL_MAX_CHARS)status.textContent='일기는 최대 2,000자까지 저장할 수 있어요.';scheduleSave()}input.oninput=changed;titleField.oninput=changed;
-  const more=node('details','','journal-more');
   const notebookTools=typeof notebookSelectionTools==='function'&&canUseVocabulary()?notebookSelectionTools([...picture.readingRoots,correctedText],()=>({source_kind:'journal',...(row?{source_id:entryId}:{})})):null;
-  more.append(node('summary','더 보기'),correct,revokeAiConsent,del);
-  actions.append(saveDraft,retryDraft,more,publish);dialog.append(picture.media,picture.message,card.music.panel,card.panel,
-   titleLabel,workspace,editorMeta);
-  practiceSource.append(versions,picture.root,corrected,comparison);
-  // Keep the primary actions immediately after the editor. Optional selection
-  // tools and asynchronously changing feedback must not move the Publish target.
-  dialog.append(actions,status,visLabel);
+  del.classList.add('journal-delete-action');
+  const footer=node('div','','journal-save-controls');footer.append(scopeOptions,publish);
+  actions.append(del,retryDraft,footer);
+  editorMeta.append(checkCorrection,correct,savedCorrection);
+  dialog.append(picture.media,picture.message,card.music.panel,card.panel,titleLabel,workspace,editorMeta,feedback);
+  picture.heading.prepend(versions);
+  practiceSource.append(picture.heading,picture.root,corrected,comparison);
+  dialog.append(visLabel,actions,status);
   if(notebookTools)dialog.append(notebookTools);
-  dialog.append(feedback);
   if(row)status.textContent='저장됨';
   paint();
   if(resumeReading&&row?.corrected){
@@ -826,9 +923,6 @@
  .journal-card-pager[hidden]{display:none}
  .diary-scope-options button[aria-pressed='true']{background:#e3ebdd!important;color:#52664c!important;border:1px solid #829479!important}
  .diary-publish-panel[hidden]{display:none!important}
- .blessing-subnav{display:grid;grid-template-columns:1fr 1.45fr 1.25fr;gap:4px;margin:0 0 6px}
- .diary-compact-dialog .blessing-subnav button{min-width:0;width:100%;padding:5px 3px!important;min-height:36px;font-size:12px!important;font-weight:400;line-height:1.25;white-space:normal;margin:0!important}
- .blessing-subnav button[aria-current='page']{background:#e3ebdd!important;color:#65765d!important}
  .blessing-archive-label{display:block;font-size:10px;line-height:1.2;color:#71866a}
  .journal-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px;margin:0 0 3px}
  .journal-heading h2{font-size:1.15rem;font-weight:400;margin:0!important}
@@ -925,7 +1019,6 @@
  .diary-compact-dialog[id='studentJournalPage'] .diary-speech-compact .learning-actions{justify-content:flex-start!important}
  .diary-compact-dialog[id='studentJournalPage'] .diary-speech-compact .learning-actions.diary-recording-actions{justify-content:flex-end!important}
  .diary-compact-dialog[id='studentJournalPage'] .diary-title-field{margin:2px 0!important}
- .diary-compact-dialog[id='studentJournalPage'] .blessing-subnav{margin-bottom:3px}
  .diary-compact-dialog .diary-rich-wrap{display:grid;gap:3px;min-width:0}
  .diary-compact-dialog .diary-rich-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:3px;margin:0;padding:3px 4px;border:1px solid #ddd7df;border-radius:7px;background:#faf9f5}
  .diary-compact-dialog .diary-rich-toolbar button,.diary-compact-dialog .diary-rich-toolbar select{width:auto!important;min-width:0!important;min-height:30px!important;height:30px!important;margin:0!important;padding:3px 6px!important;font-size:12px!important;line-height:1.2!important;box-shadow:none!important}

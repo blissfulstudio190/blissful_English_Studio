@@ -129,10 +129,10 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
  sync(typeof currentStudioView==='string'?currentStudioView:'account');
 })();
 
-// Reuse the same measured strip for the secondary workspace menus, including
-// journal navigation mounted after sign-in. Only actual navigation groups opt in.
+// Reuse the measured strip for larger secondary workspace menus. The three
+// journal destinations use a fixed equal-width grid and never overflow.
 (()=>{
- const selector='.student-management-tabs,.acct-tabs,.about-tabbar,.blessing-subnav,.admin-community-tabs,.withdraw-tabs';
+ const selector='.student-management-tabs,.acct-tabs,.about-tabbar,.admin-community-tabs,.withdraw-tabs';
  const installed=new Map();
  function mount(root){
   if(root.matches('#profile .profile-menu,#student .booking-tab-menu')||installed.has(root)||root.hasAttribute('data-adaptive-nav'))return;
