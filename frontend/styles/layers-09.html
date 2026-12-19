@@ -126,8 +126,8 @@
 
 
 <style id="studio-responsive-page-widths">
-/* Center ordinary content in the available workspace; keep document Reader
-   unconstrained and preserve narrower transactional/form layouts. */
+/* Pass purchase defines the shared student and teacher column. Only the
+   listed wide workspaces override it. Keep form and print constraints local. */
 @media screen {
  :root{
   --studio-page-standard:790px;
@@ -138,16 +138,15 @@
   --studio-page-booking:min(1280px,88vw);
  }
  body{--studio-active-page-max:var(--studio-page-standard)}
- body:has(main.wrap>:is(#accountingPage,#moderator,#dailyModerator,#extras,#adminAllNotesPage,#adminMaterialsPage,#teacherMessagesPage,#teacherProfile):not(.hidden,[hidden])){--studio-active-page-max:var(--studio-page-wide)}
+ body:has(main.wrap>:is(#extras,#accountingPage):not(.hidden,[hidden])){--studio-active-page-max:var(--studio-page-wide)}
  body:has(main.wrap>#teacher:not(.hidden,[hidden])){--studio-active-page-max:var(--studio-calendar-max)}
  body:has(main.wrap>:is(#student,#account):not(.hidden,[hidden])){--studio-active-page-max:var(--studio-page-booking)}
  body:has(main.wrap>#teacherReaderPage:not(.hidden,[hidden])){--studio-active-page-max:100vw}
  main.wrap{box-sizing:border-box;width:100%;max-width:none;min-width:0;padding-inline:var(--studio-page-gutter)}
- main.wrap>section{min-width:0;box-sizing:border-box}
- main.wrap>:is(#account,#about,#myLessons,#studentMaterialsPage,#profile,#student,#sevenBeatitudes,#dailyBeatitudes,#board,#teacher,#accountingPage,#moderator,#dailyModerator,#extras,#reviews,#adminAllNotesPage,#adminMaterialsPage,#teacherMessagesPage,#teacherReaderPage,#teacherProfile,#studentJournalPage,#passes,#checkout,#guestTrialPage,#authPage){
-  width:100%;max-width:var(--studio-page-max,var(--studio-page-standard));margin-inline:auto;
+ main.wrap>section[id],main.wrap#studioMain>section[id]{
+  min-width:0;box-sizing:border-box;width:100%;max-width:var(--studio-page-max,var(--studio-page-standard));margin-inline:auto;
  }
- main.wrap>:is(#accountingPage,#moderator,#dailyModerator,#extras,#adminAllNotesPage,#adminMaterialsPage,#teacherMessagesPage,#teacherProfile){--studio-page-max:var(--studio-page-wide)}
+ main.wrap>:is(#extras,#accountingPage){--studio-page-max:var(--studio-page-wide)}
  main.wrap>#about{--studio-page-max:var(--studio-page-introduction)}
  main.wrap>#teacher{--studio-page-max:var(--studio-calendar-max)}
  main.wrap>#teacherReaderPage{--studio-page-max:none}
