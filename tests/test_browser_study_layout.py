@@ -11,6 +11,201 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ResponsiveStudyLayout(unittest.TestCase):
+    def test_teacher_lesson_note_picker_date_and_student_views(self):
+        shell=(ROOT/'static/index.html').read_text()
+        styles=''.join((ROOT/path).read_text() for path in re.findall(
+            r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',shell))
+        source=(ROOT/'frontend/js/teacher-workspace.js').read_text()
+        picker=source[source.index('function teacherLessonPickerRows('):
+                      source.index('function syncTeacherWorkspaceNav(')]
+        management=(ROOT/'frontend/js/lesson-management.js').read_text()
+        management=management[management.index('function managementDialog('):
+                              management.index('const inviteStudentDialog=managementDialog(')]
+        harness="""
+        const local=false,admin=true,student=null;
+        function qaIdentity(){return 'teacher'}
+        function today(){return '2026-12-19'}
+        function make(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e}
+        function button(text,cls,fn){const b=make('button',cls,text);b.type='button';b.onclick=fn;return b}
+        function matchesSearch(q,...values){return values.join(' ').toLowerCase().includes(q.toLowerCase())}
+        function teacherStudentName(s){return s.name}
+        const data={students:[{id:'a',name:'Student A'},{id:'b',name:'Student B'}],items:[
+         {kind:'note',owner:'a',booking:'first',lesson_date:'2026-12-19',lesson_start:'10:00'},
+         {kind:'note',owner:'b',booking:'historic',historical:true,lesson_date:'2026-12-18',lesson_start:'09:00'}]};
+        const records=[
+         {id:'second',student_id:'a',date:'2026-12-19',start:'12:00',end:'12:50',status:'paid'},
+         {id:'first',student_id:'a',date:'2026-12-19',start:'10:00',end:'10:50',status:'paid'},
+         {id:'cancelled',student_id:'b',date:'2026-12-19',start:'11:00',end:'11:50',status:'cancelled'},
+         {id:'tomorrow',student_id:'b',date:'2026-12-20',start:'14:00',end:'14:50',status:'paid'}];
+        async function workspace(){return data}
+        async function api(){return {records}}
+        let allNotesOwner='',currentStudioView='',allNoteRows=[],selectedNoteKey='';
+        window.opened=[];
+        async function openCalendarNote(r){window.opened.push(['edit',r.id])}
+        async function openAllStudentNotes(owner){allNotesOwner=owner;currentStudioView='adminAllNotesPage';allNoteRows=data.items.filter(n=>n.owner===owner);window.opened.push(['student',owner])}
+        function paintAllStudentNotes(){window.opened.push(['preview',selectedNoteKey])}
+        function collapseLearningListOnMobile(){}
+        """
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
+            try:
+                page=browser.new_page(viewport={'width':1024,'height':800})
+                page.set_content(styles+'<body data-studio-session-role="teacher"><main class="wrap"></main></body>')
+                page.add_script_tag(content=harness+management+picker)
+                page.evaluate("()=>openTeacherStudentPicker('notes')")
+                dialog=page.locator('#teacherStudentPicker')
+                lessons=dialog.locator('.teacher-note-picker-lesson')
+                expect(dialog.get_by_role('button',name='날짜별')).to_have_attribute('aria-pressed','true')
+                expect(dialog.locator('input[type=date]')).to_have_value('2026-12-19')
+                expect(lessons).to_have_count(2)
+                expect(lessons.nth(0)).to_contain_text('10:00–10:50')
+                expect(lessons.nth(0)).to_contain_text('작성 완료')
+                expect(lessons.nth(1)).to_contain_text('12:00–12:50')
+                expect(lessons.nth(1)).to_contain_text('미작성')
+                for width in (1024,390,320):
+                    page.set_viewport_size({'width':width,'height':800})
+                    self.assertTrue(dialog.evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
+                    for row in lessons.all():
+                        self.assertTrue(row.evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
+                dialog.get_by_role('button',name='이전 날짜').click()
+                expect(lessons).to_have_count(1)
+                expect(lessons.first).to_contain_text('Student B')
+                expect(lessons.first).to_contain_text('작성 완료')
+                dialog.get_by_role('button',name='오늘',exact=True).click()
+                expect(lessons).to_have_count(2)
+                dialog.get_by_role('button',name='다음 날짜').click()
+                expect(lessons).to_have_count(1)
+                expect(lessons.first).to_contain_text('14:00–14:50')
+                dialog.get_by_role('button',name='학생별').click()
+                expect(dialog.locator('input[type=date]')).to_be_hidden()
+                expect(dialog.get_by_role('button',name='Student A')).to_be_visible()
+                expect(dialog.get_by_role('button',name='Student B')).to_be_visible()
+                dialog.get_by_role('searchbox',name='Search students').fill('Student A')
+                expect(dialog.get_by_role('button',name='Student B')).to_have_count(0)
+                dialog.get_by_role('button',name='날짜별').click()
+                dialog.get_by_role('button',name='오늘',exact=True).click()
+                expect(lessons).to_have_count(2)
+                lessons.first.get_by_role('button',name='일지 보기').click()
+                expect(dialog).to_have_count(0)
+                self.assertEqual(page.evaluate('window.opened'),[['student','a'],['preview','first']])
+                page.evaluate("()=>openTeacherStudentPicker('notes')")
+                expect(lessons).to_have_count(2)
+                lessons.nth(1).get_by_role('button',name='일지 작성').click()
+                self.assertEqual(page.evaluate('window.opened.at(-1)'),['edit','second'])
+            finally:
+                browser.close()
+
+    def test_teacher_material_library_rows_and_controls_fit_on_desktop_and_mobile(self):
+        shell = (ROOT / 'static/index.html').read_text()
+        styles = ''.join((ROOT / path).read_text() for path in re.findall(
+            r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', shell))
+        source = (ROOT / 'frontend/js/teacher-workspace.js').read_text()
+        library = source[source.index('async function openTeacherMaterialLibrary('):
+                         source.index('function setNoteLibrarySelection(')]
+        management = (ROOT / 'frontend/js/lesson-management.js').read_text()
+        management = management[management.index('function managementDialog('):
+                                management.index('const inviteStudentDialog=managementDialog(')]
+        harness = """
+        const local=false,config={review:false};
+        function qaIdentity(){return 'teacher'}
+        function make(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e}
+        function button(text,cls,fn){const b=make('button',cls,text);b.type='button';b.onclick=fn;return b}
+        function lessonPager(el){el.replaceChildren()}
+        function renderRich(el,text){el.classList.add('rich-render');el.textContent=text||''}
+        function attachButton(a){return button('Download '+a.name,'secondary',()=>{})}
+        function materialReaderButton(a){return button('리더에서 열기','secondary',()=>{})}
+        const fixtures=[
+          {id:'material-1',title:'Inside Out Novel Ch 5',filename:'Inside Out Novel Ch 5.pdf',tags:'Reading',text:'Chapter five.',attachment:{name:'Inside Out Novel Ch 5.pdf'}},
+          {id:'material-2',title:'Long filename and title — '+('SampleDocument'.repeat(8)),filename:'SampleDocument'.repeat(10)+'.pdf',tags:'Intermediate',text:'Synthetic material',attachment:{name:'SampleDocument'.repeat(10)+'.pdf'}}
+        ];
+        window.deleteCalls=[];
+        async function api(path,data){
+          if(data?.action==='delete'){
+            window.deleteCalls.push(data.ids);
+            for(const id of data.ids){const i=fixtures.findIndex(r=>r.id===id);if(i!==-1)fixtures.splice(i,1)}
+            return {deleted:data.ids.length};
+          }
+          const q=new URLSearchParams(path.split('?')[1]||'');
+          if(q.has('id'))return {item:fixtures.find(r=>r.id===q.get('id'))};
+          return {page:1,pages:1,items:q.get('archived')==='1'?fixtures.slice(0,1):fixtures};
+        }
+        """
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
+            try:
+                page = browser.new_page(viewport={'width':1440,'height':900})
+                page.set_content(styles+'<body data-studio-session-role="teacher"><main class="wrap"></main></body>')
+                page.add_script_tag(content=harness+management+library)
+                page.evaluate('()=>openTeacherMaterialLibrary()')
+                dialog=page.locator('#teacherMaterialLibraryDialog')
+                rows=dialog.locator('.teacher-library-rows')
+                detail=dialog.locator('.teacher-library-detail')
+                expect(rows.locator('.teacher-library-row')).to_have_count(2)
+                rows.locator('[data-material-id="material-1"]').click()
+                expect(rows.locator('[data-material-id="material-1"]')).to_have_attribute('aria-current','true')
+                expect(detail.locator('h3')).to_have_text('Inside Out Novel Ch 5')
+                expect(detail.get_by_role('button',name='리더에서 열기')).to_be_visible()
+                expect(dialog.get_by_role('button',name='Assign selected (0)')).to_have_count(0)
+                expect(dialog.get_by_role('button',name='Delete selected (0)')).to_have_count(0)
+                rows.locator('input[type=checkbox]').first.check()
+                expect(dialog.get_by_role('button',name='Assign selected (1)')).to_be_enabled()
+                expect(dialog.get_by_role('button',name='Delete selected (1)')).to_be_enabled()
+                for cards in (False,True):
+                    if cards:
+                        dialog.get_by_role('button',name='Cards',exact=True).click()
+                    for width in (1440,1024,760,390,320):
+                        with self.subTest(cards=cards,width=width):
+                            page.set_viewport_size({'width':width,'height':900})
+                            page.evaluate('()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))')
+                            self.assertTrue(dialog.evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
+                            self.assertTrue(rows.evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
+                            self.assertTrue(detail.evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
+                            for row in rows.locator('.teacher-library-row').all():
+                                bounds=row.bounding_box()
+                                checkbox=row.locator('input[type=checkbox]').bounding_box()
+                                item=row.locator('button').bounding_box()
+                                self.assertAlmostEqual(checkbox['width'],18,delta=1)
+                                self.assertGreaterEqual(item['width'],max(100,bounds['width']-65))
+                                self.assertGreaterEqual(item['x'],checkbox['x']+checkbox['width'])
+                                self.assertLessEqual(item['x']+item['width'],bounds['x']+bounds['width']+1)
+                            left=rows.bounding_box()
+                            right=detail.bounding_box()
+                            if width>660:
+                                self.assertGreaterEqual(right['x'],left['x']+left['width']-1)
+                            else:
+                                self.assertGreaterEqual(right['y'],left['y']+left['height']-1)
+                            for name in ('New material','Assign selected (1)','Delete selected (1)'):
+                                box=dialog.get_by_role('button',name=name,exact=True).bounding_box()
+                                self.assertGreaterEqual(box['height'],44)
+                                self.assertLess(box['width'],dialog.bounding_box()['width']-30)
+                dialog.get_by_role('button',name='List',exact=True).click()
+                dialog.get_by_role('combobox',name='Material filter').select_option('archived')
+                expect(rows.locator('.teacher-library-row')).to_have_count(1)
+                expect(rows.locator('.teacher-library-select')).to_be_hidden()
+                expect(dialog.get_by_role('button',name='Assign selected (0)')).to_have_count(0)
+                row=rows.locator('.teacher-library-row')
+                self.assertAlmostEqual(row.locator('button').bounding_box()['width'],row.bounding_box()['width'],delta=2)
+                dialog.get_by_role('combobox',name='Material filter').select_option('all')
+                expect(rows.locator('.teacher-library-row')).to_have_count(2)
+                rows.get_by_role('checkbox',name='Select Inside Out Novel Ch 5',exact=True).check()
+                delete=dialog.get_by_role('button',name='Delete selected (1)',exact=True)
+                page.once('dialog',lambda alert: alert.dismiss())
+                delete.click()
+                self.assertEqual(page.evaluate('window.deleteCalls'),[])
+                expect(rows.locator('.teacher-library-row')).to_have_count(2)
+                page.once('dialog',lambda alert: alert.accept())
+                delete.click()
+                expect(rows.locator('.teacher-library-row')).to_have_count(1)
+                expect(dialog.get_by_role('button',name='Delete selected (0)')).to_have_count(0)
+                expect(dialog.get_by_role('status')).to_have_text('1 material(s) deleted from library.')
+                rows.locator('[data-material-id="material-2"]').click()
+                page.once('dialog',lambda alert: alert.accept())
+                detail.get_by_role('button',name='Delete',exact=True).click()
+                expect(rows.locator('.teacher-library-row')).to_have_count(0)
+                self.assertEqual(page.evaluate('window.deleteCalls'),[['material-1'],['material-2']])
+            finally:
+                browser.close()
+
     def test_teacher_direct_messages_mobile_directory_and_conversation(self):
         shell = (ROOT / 'static/index.html').read_text()
         styles = ''.join((ROOT / path).read_text() for path in re.findall(
