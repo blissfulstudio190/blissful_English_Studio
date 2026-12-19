@@ -619,24 +619,37 @@
    if(dirty||!row){if(!await persist())return;}
    if(current(e))status.textContent='저장되었습니다.';
   }),'secondary compact-action');
+  function canCorrect(){
+   const text=picture.text;
+   return aiAvailable&&!picture.root.hidden&&!!text.trim()&&text.length<=JOURNAL_MAX_CHARS&&(!row?.corrected||text!==row.original);
+  }
   const correct=b('AI 교정',()=>run(async()=>{
-   if(!aiAvailable||!eligible()||!picture.text.trim()||picture.text.length>JOURNAL_MAX_CHARS)return;
-   // Consent is account-scoped and requested before any fresh provider call.
-   // Saving and displaying an existing cached correction require no transfer.
+   if(!canCorrect())return;
+   // Serialize correction behind autosave and use the saved owner-scoped entry.
    if((dirty||!row)&&!await persist())return;
    if(!current(e))return;
-   if(!row.corrected){
-    const consent=await StudioStudyNotices.request('correction',{owner:qaIdentity(),current:()=>current(e)});
+   if(!row?.corrected){
+    const consent=await StudioStudyNotices.request('correction',{owner:identity,current:()=>current(e)});
     if(!consent||!current(e))return;
     status.textContent='AI 교정 중…';
-    const result=await call({action:'correct',day,entry_id:entryId,consent:true});
+    let result;
+    try{
+     result=await call({action:'correct',day,entry_id:entryId,consent:true,updated:row.updated});
+    }catch(err){
+     if(current(e)&&err.httpStatus===503)aiAvailable=false;
+     throw err;
+    }
     if(!current(e))return;
-    if(typeof result.corrected!=='string'||!result.corrected.trim()||typeof result.feedback!=='string')throw Error('교정 결과를 확인하지 못했어요.');
-    row={...row,corrected:result.corrected,feedback:result.feedback};
-    rememberEntry(row);showCorrection();card.refresh();
+    if(typeof result.corrected!=='string'||!result.corrected.trim()||typeof result.feedback!=='string')throw Error('교정 결과를 확인하지 못했어요. 다시 시도해 주세요.');
+    row={...row,corrected:result.corrected,feedback:result.feedback};rememberEntry(row);
    }
-   switchVersion('corrected');status.textContent='AI 교정 완료';
+   showCorrection();card.refresh();switchVersion('corrected');
+   status.textContent='AI 교정이 완료되었습니다.';
   }),'secondary diary-ai-correction');
+  function paintCorrection(){
+   correct.disabled=!canCorrect();
+   correct.title=!aiAvailable?'AI 교정 서비스 준비 중입니다.':row?.corrected&&(picture.root.hidden||picture.text===row.original)?'이미 교정된 일기입니다.':'';
+  }
   let mountedText=null,mountedMode='',recordingsSection=null;
   function mountStudy(useCorrected){
    const text=String(useCorrected?row.corrected:picture.text).trim();
@@ -672,7 +685,7 @@
   const del=b('삭제',()=>{if(!confirm('이 일기를 삭제할까요?'))return;run(async()=>{await call({action:'delete',day,entry_id:entryId});if(!current(e))return;items=items.filter(x=>entryKey(x)!==entryId);dirty=false;journal()})});
   const retryDraft=b('초안 다시 저장',()=>{if(!busy&&!autoInFlight&&current(e))void autosave()},'secondary');retryDraft.hidden=true;
   const revokeAiConsent=b('AI 전송 동의 철회',()=>{if(busy||!current(e))return;if(forgetAiConsent()){status.textContent='AI 전송 동의를 철회했어요. 다음 교정 시 다시 동의를 받습니다.';paint()}else status.textContent='동의 기록을 지우지 못했어요.'},'secondary tiny');
-  function paint(){if(busy)return;const words=picture.text.trim().match(/[^\s]+/gu)||[];wordCount.textContent=words.length+' '+(words.length===1?'word':'words');visibilityState.textContent=({private:'나만 보기',teacher_only:'Karen만',public:'전체 공개'})[row?.visibility||'private'];retryDraft.hidden=!saveFailed||!dirty;retryDraft.disabled=!!autoInFlight||!picture.text.trim()||picture.text.length>JOURNAL_MAX_CHARS;revokeAiConsent.hidden=false;revokeAiConsent.disabled=!hasAiConsent();saveDraft.disabled=publish.disabled=!picture.text.trim()||picture.text.length>JOURNAL_MAX_CHARS;correct.disabled=!aiAvailable||!picture.text.trim()||picture.text.length>JOURNAL_MAX_CHARS;correct.title=aiAvailable?'':'AI 교정 서비스가 설정되지 않았습니다.';versions.hidden=feedback.hidden=!row?.corrected||draftChanged();
+  function paint(){if(busy)return;const words=picture.text.trim().match(/[^\s]+/gu)||[];wordCount.textContent=words.length+' '+(words.length===1?'word':'words');visibilityState.textContent=({private:'나만 보기',teacher_only:'Karen만',public:'전체 공개'})[row?.visibility||'private'];retryDraft.hidden=!saveFailed||!dirty;retryDraft.disabled=!!autoInFlight||!picture.text.trim()||picture.text.length>JOURNAL_MAX_CHARS;revokeAiConsent.hidden=false;revokeAiConsent.disabled=!hasAiConsent();saveDraft.disabled=publish.disabled=!picture.text.trim()||picture.text.length>JOURNAL_MAX_CHARS;paintCorrection();versions.hidden=feedback.hidden=!row?.corrected||draftChanged();
    picture.root.querySelector('.diary-writing-heading h3').textContent=versions.hidden?'Writing':'Before Edit';if(versions.hidden)version='original';
    corrected.hidden=version!=='corrected';comparison.hidden=version!=='compare';
    for(const button of versions.children)button.setAttribute('aria-pressed',String(button.dataset.version===version));
