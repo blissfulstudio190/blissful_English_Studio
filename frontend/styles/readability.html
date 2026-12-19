@@ -2953,6 +2953,9 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
 <style id="accessible-reading-workspace">
 @media screen{
  :root{--studio-reading-size:22px;--studio-reading-leading:1.7;--studio-reading-navy:#243b58;--studio-learning-control:44px}
+ :is(#myLessons,#studentJournalPage,#studentMaterialsPage,#adminMaterialsPage,#adminAllNotesPage,#teacherReaderPage){font-size:16px;line-height:1.55}
+ :is(#notesPanel,#studentMaterialsPage,#lessonNotesPanel) :is(.lesson-note-main,.material-reading-text,.lesson-hw-text,.notebook-entry-copy){overflow-wrap:anywhere;line-height:1.7}
+ 
  :is(main.wrap,dialog) :is(.material-reading-text,.lesson-note-main,.lesson-hw-text,.read-aloud-passage,.learning-selected-passage,.journal-shared-text,.notebook-entry-text){
   font-size:var(--studio-reading-size);line-height:var(--studio-reading-leading);color:var(--studio-ui-ink);overflow-wrap:anywhere
  }
@@ -2990,7 +2993,16 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #studentJournalPage .journal-lesson .journal-practice-results audio{width:100%;max-width:100%}
  #studentJournalPage .journal-lesson .diary-saved-recordings{margin:4px 0!important}
  #studentJournalPage .journal-lesson .diary-speech-compact>h3{display:none}
- #studentJournalPage.writing-focus .journal-practice-workspace>.journal-lesson{display:none!important}
+ #studentJournalPage.writing-focus:not(.practice-focus) .journal-practice-workspace>.journal-lesson{display:none!important}
+ #studentJournalPage .journal-lesson .journal-practice-source .diary-writing-heading:not(:has(.journal-format[open])){display:none!important}
+ #studentJournalPage .journal-practice-focus{min-width:44px!important;width:44px!important;min-height:44px!important;padding:0!important;font-size:0!important}
+ #studentJournalPage .journal-practice-focus::before{width:20px;height:20px}
+ main.wrap #studentJournalPage.diary-compact-dialog.practice-focus{max-width:min(1100px,100%)!important}
+ main.wrap #studentJournalPage.practice-focus>:is(.diary-editor-heading,.diary-study-actions,.diary-title-field){display:none!important}
+ #studentJournalPage.practice-focus .journal-lesson>summary{display:none!important}
+ #studentJournalPage.practice-focus .journal-lesson .reader-control-dock{top:0}
+ #studentJournalPage.practice-focus .journal-practice-results:not([open]){display:none!important}
+ #studentJournalPage.practice-focus .diary-saved-recordings{display:none!important}
  #studentJournalPage .journal-practice-workspace .journal-practice-source .diary-rich-editor:not(.studio-readable-source){line-height:1.7!important}
  /* Georgia display typography is regular, not bold. */
  main.wrap #studentJournalPage.diary-compact-dialog :is(.diary-editor-heading h2,.journal-entry-topic,.diary-title-field input),
