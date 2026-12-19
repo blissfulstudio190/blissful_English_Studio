@@ -461,6 +461,8 @@ class StudioStructure(unittest.TestCase):
         self.assertNotIn('Karen의 답변이 도착했어요', page)
         self.assertNotIn('class="tiny notebook-privacy"', page)
         self.assertNotIn('학생 본인과 담당 강사만 볼 수 있습니다.', page)
+        self.assertIn('<h3>비공개 질문과 답변</h3>', page)
+        self.assertNotIn('내 프로필에 저장된 음성 사용', page)
         self.assertNotIn('저장한 표현과 메모는 담당 강사도 확인할 수 있습니다.', page)
         self.assertIn('이 녹음을 담당 강사에게 공유할까요?', page)
         self.assertIn('공유한 녹음만 담당 강사가 확인할 수 있습니다.', page)
