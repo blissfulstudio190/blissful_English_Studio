@@ -222,6 +222,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         fonts = item.evaluate('e=>getComputedStyle(e).fontFamily')
                         self.assertIn('Studio Georgia Latin', fonts)
                         self.assertIn('Gowun Dodum', fonts)
+                        self.assertEqual(item.evaluate('e=>getComputedStyle(e).fontWeight'),'400')
+                        self.assertEqual(item.evaluate('e=>getComputedStyle(e).fontSynthesis'),'none')
                     outside = page.locator('#outsideNav').evaluate('e=>getComputedStyle(e).fontFamily')
                     self.assertNotIn('Studio Georgia Latin', outside)
                     selected = page.locator('#teacherWorkspaceSideNav [aria-current=page]')
@@ -1692,7 +1694,7 @@ class VocabularyPracticeLayout(unittest.TestCase):
         source = (ROOT / 'frontend/js/learning-tools.js').read_text()
         writing = source[source.index('function attachVocabWriting('):
                          source.index("let vocabularyReviewFilter='all'")]
-        progress = source[source.index("let progressOwner=''"):
+        progress = source[source.index('const progressPeriods='):
                           source.index('async function refreshLearningOverview()')]
         shell = (ROOT / 'static/index.html').read_text()
         styles = ''.join((ROOT / path).read_text() for path in re.findall(
@@ -1703,9 +1705,11 @@ class VocabularyPracticeLayout(unittest.TestCase):
                 page = browser.new_page(viewport={'width':900,'height':1000})
                 page.set_content(styles + '''<main class="wrap"><section id="myLessons"><div id="notesPanel"><div id="entry" class="notebook-vocab-entry">
                     <div id="actions" class="notebook-entry-actions"></div></div></div>
-                    <div id="studentProgress"><select id="myProgressPeriod"><option value="all">All Time</option>
-                    <option value="year">This Year</option><option value="month">This Month</option></select>
-                    <div id="myProgressMonth"></div><div id="myProgressList"></div></div></section></main>''')
+                    <div id="studentProgress"><select id="myProgressPeriod"><option value="week">Last 7 Days</option>
+                    <option value="months_1">Last 1 Month</option><option value="months_3">Last 3 Months</option>
+                    <option value="months_6">Last 6 Months</option><option value="months_12">Last 1 Year</option>
+                    <option value="all">All Time</option><option value="month" hidden disabled>This Month</option></select>
+                    <div id="myProgressDetails" hidden></div><div id="myProgressList"></div></div></section></main>''')
                 page.add_script_tag(content="""
                     const $=s=>document.querySelector(s);
                     const local=false, qaIdentity=()=> 'student';
@@ -1729,7 +1733,7 @@ class VocabularyPracticeLayout(unittest.TestCase):
                 """ + writing + progress + """
                     attachVocabWriting($('#entry'),$('#actions'),{id:'test'},()=>true);
                     progressSnapshot={day:'2026-12-19',month:'2026-12',periods:{
-                        all:{days:20,lessons:10,journals:8},year:{days:12,lessons:6,journals:4},month:{days:3,lessons:2,journals:1}}};
+                        week:{days:3,lessons:2,journals:1},months_1:{days:6,lessons:3,journals:2},months_3:{days:9,lessons:4,journals:3},months_6:{days:12,lessons:6,journals:4},months_12:{days:16,lessons:8,journals:6},all:{days:20,lessons:10,journals:8},month:{days:4,lessons:2,journals:1}}};
                     paintProgress();
                 """)
                 self.assertEqual(page.evaluate('calls.length'),0)
@@ -1746,11 +1750,11 @@ class VocabularyPracticeLayout(unittest.TestCase):
                 expect(page.locator('.vocab-linked-mistakes')).to_contain_text('연결된 오답 1개')
                 page.locator('.vocab-writing-result').get_by_role('button',name='Shadowing').click()
                 self.assertEqual(page.evaluate('spoken'),'I made progress.')
-                expect(page.locator('#myProgressList')).to_contain_text('20일')
-                page.locator('#myProgressPeriod').select_option('year')
-                expect(page.locator('#myProgressList')).to_contain_text('12일')
-                page.locator('#myProgressPeriod').select_option('month')
+                expect(page.locator('#myProgressPeriod')).to_have_value('week')
                 expect(page.locator('#myProgressList')).to_contain_text('3일')
+                for period, days in [('months_1',6),('months_3',9),('months_6',12),('months_12',16),('all',20),('week',3)]:
+                    page.locator('#myProgressPeriod').select_option(period)
+                    expect(page.locator('#myProgressList')).to_contain_text(f'{days}일')
                 page.evaluate("progressSnapshot={day:'2026-12-19',month:'2026-12',periods:{month:{days:3,lessons:2,journals:null}}};progressPeriod='all';paintProgress()")
                 expect(page.locator('#myProgressList')).to_contain_text('비공개')
                 expect(page.locator('#myProgressPeriod')).to_have_value('month')

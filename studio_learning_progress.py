@@ -1,5 +1,7 @@
 """Owner-scoped aggregate progress; calendar boundaries use the studio clock."""
 from collections import Counter
+from calendar import monthrange
+from datetime import timedelta
 
 
 def journal_days(c, owner, day, start='0000-01-01'):
@@ -25,6 +27,14 @@ def journal_summary(c, owner, day):
         "SELECT day FROM private_diary WHERE owner=? AND TRIM(original)<>'' ORDER BY updated DESC LIMIT 1",
         (owner,)).fetchone()
     return topic, dates, dict(id=latest['day']) if latest else None
+
+
+def rolling_month_start(today, months):
+    """Inclusive start for the previous N calendar months through today."""
+    year, month = divmod(today.year * 12 + today.month - 1 - months, 12)
+    anchor = today.replace(year=year, month=month+1,
+                           day=min(today.day, monthrange(year, month+1)[1]))
+    return (anchor+timedelta(days=1)).isoformat()
 
 
 def progress_periods(c, owner, current, *, journals=None, start='0000-01-01'):
@@ -59,7 +69,12 @@ def progress_periods(c, owner, current, *, journals=None, start='0000-01-01'):
     for when in (journal_days(c, owner, day, start) if journals is None else journals):
         record(when, 'journals', 1)
     periods = {}
-    for name, lower in (('all','0000-01-01'), ('year',year), ('month',month)):
+    today = current.date()
+    bounds = {'all': '0000-01-01', 'year': year, 'month': month,
+              'week': (today-timedelta(days=6)).isoformat()}
+    bounds.update({f'months_{months}': rolling_month_start(today, months)
+                   for months in (1, 3, 6, 12)})
+    for name, lower in bounds.items():
         counts = Counter()
         days = 0
         for when, values in daily.items():

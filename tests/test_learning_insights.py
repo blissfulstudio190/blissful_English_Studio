@@ -2,11 +2,11 @@ import json
 import sqlite3
 import unittest
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import date, datetime
 from flask import Flask, jsonify, request
 from studio_diary_schema import ensure_diary_schema
 from studio_learning_insights import init_learning_insights, register_learning_insights, teacher_insights, student_insights
-from studio_learning_progress import journal_summary, monthly_progress, progress_periods
+from studio_learning_progress import journal_summary, monthly_progress, progress_periods, rolling_month_start
 from studio_reader_library import reader_library_init, reader_library_store, reader_library_list, organize_reader_document
 
 class LearningInsightsTests(unittest.TestCase):
@@ -123,6 +123,18 @@ class LearningInsightsTests(unittest.TestCase):
         self.assertEqual(values['all']['journals'],2)
         self.assertEqual(values['all']['shadow'],1)
         self.assertEqual(values['all']['read'],1)
+        self.assertEqual([values[k]['days'] for k in ('week','months_1','months_3','months_6','months_12','all')],[2,2,3,3,4,4])
+        self.assertEqual([values[k]['lessons'] for k in ('week','months_1','months_3','months_6','months_12','all')],[1,1,2,2,3,3])
+
+    def test_rolling_month_boundaries_clamp_month_end_and_leap_year(self):
+        self.assertEqual(rolling_month_start(date(2026,12,17),1),'2026-11-18')
+        self.assertEqual(rolling_month_start(date(2026,3,31),1),'2026-03-01')
+        self.assertEqual(rolling_month_start(date(2024,2,29),12),'2023-03-01')
+        self.c.execute("INSERT INTO learning_garden VALUES('a','2026-12-10','read','before-week'),('a','2026-12-11','read','first-week'),('a','2026-11-17','read','before-month'),('a','2026-11-18','read','first-month')")
+        values=progress_periods(self.c,'a',self.now)
+        self.assertEqual(values['week']['read'],2)
+        self.assertEqual(values['months_1']['read'],4)
+        self.assertEqual(values['months_3']['read'],5)
 
     def test_search_is_private_and_bounded(self):
         result=self.call('search?q=hello')

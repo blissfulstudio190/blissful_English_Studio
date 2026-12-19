@@ -1,18 +1,18 @@
 // Existing learning routes and study dialogs remain authoritative.
 // No private search results are stored in browser persistence.
 (function(){
- const host=document.getElementById('learningInsights'),quick=document.getElementById('learningQuickActions'),actions=document.getElementById('learningGoalActions');
+ const host=document.getElementById('learningInsights'),quick=document.getElementById('learningQuickActions'),actions=document.getElementById('myProgressDetails');
  if(!host||!quick||!actions)return;
  const kindLabels={note:'수업 일지',lesson_material:'수업 자료',journal:'일기',vocab:'단어장',document:'문서함'};
  const node=(tag,cls='',value='')=>make(tag,cls,value);
  const metric=(label,value)=>{const item=node('div','insight-metric');item.append(node('span','tiny',label),node('strong','',String(value)));return item};
  const addMetrics=(parent,values)=>{const grid=node('div','insight-metrics');for(const [key,value] of values)grid.append(metric(key,value));parent.append(grid)};
  const heading=(parent,text,icon)=>{const title=node('h3','',text);if(icon)title.dataset.actionIcon=icon;parent.append(title)};
- const clear=()=>{host.replaceChildren();actions.querySelectorAll(':scope > .insight-detail').forEach(el=>el.remove());host.hidden=true;quick.replaceChildren();quick.hidden=true};
+ const clear=()=>{host.replaceChildren();actions.replaceChildren();actions.hidden=true;host.hidden=true;quick.replaceChildren();quick.hidden=true};
  function weekPanel(week,studentMode){
   const details=node('details',studentMode?'insight-detail insight-week-report':'insight-detail'),summary=node('summary','','최근 7일 학습 리포트');
-  summary.dataset.actionIcon='report';if(studentMode){summary.textContent='7일 리포트';summary.title='최근 7일 학습 리포트';summary.setAttribute('aria-label','최근 7일 학습 리포트')}details.append(summary);
-  addMetrics(details,[['학습한 날',week.total.active_days+'일'],['수업 시간',week.total.minutes+'분'],['읽기',week.total.read+'회'],['듣기',week.total.listen+'회'],['따라 읽기',week.total.shadow+'회'],...(week.total.homework?[['숙제',week.total.homework+'회']]:[]),...(studentMode?[['일기',week.total.write+'편']]:[])]);
+  summary.dataset.actionIcon='report';if(studentMode){summary.textContent='세부 내역';summary.title='최근 7일 학습 리포트';summary.setAttribute('aria-label','최근 7일 학습 세부 내역')}details.append(summary);
+  addMetrics(details,[...(!studentMode?[['학습한 날',week.total.active_days+'일']]:[]),['수업 시간',week.total.minutes+'분'],['읽기',week.total.read+'회'],['듣기',week.total.listen+'회'],['따라 읽기',week.total.shadow+'회'],...(week.total.homework?[['숙제',week.total.homework+'회']]:[])]);
   const table=node('div','insight-days');for(const d of week.days){const row=node('div','insight-day');row.append(node('span','',d.date.slice(5)),node('span','',d.lessons?d.minutes+'분 수업':'—'),node('span','',d.read+' 읽기 · '+d.listen+' 듣기 · '+d.shadow+' 쉐도잉'+(d.homework?' · '+d.homework+' 숙제':'')+(studentMode?' · '+d.write+' 일기':'')));table.append(row)}details.append(table);
   details.append(node('p','tiny','수업 시간과 학습 정원에 기록된 활동 횟수입니다. 실제 개인 학습 시간을 추정하지 않습니다.'));return details;
  }
@@ -26,7 +26,7 @@
  function paint(data){
   clear();const d=data?.insights;if(!d||!canUseVocabulary())return;
   // The separate daily-goals editor is retired; tasks are the single planning surface.
-  actions.prepend(weekPanel(d.week,true));
+  if(d.week)actions.append(weekPanel(d.week,true));
   const reviewButton=button('단어장 복습 · '+d.vocab_due,'secondary',review),searchButton=button('내 학습 검색','secondary',search);
   reviewButton.dataset.actionIcon='repeat';searchButton.dataset.actionIcon='search';quick.append(reviewButton,searchButton);
   quick.hidden=false;
