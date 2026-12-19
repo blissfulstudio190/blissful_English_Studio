@@ -445,8 +445,26 @@ class StudioStructure(unittest.TestCase):
         for path in ('student-profile.html','student-learning.html','pass-purchase.html'):
             self.assertNotIn('선생님',(ROOT/'frontend/pages'/path).read_text(encoding='utf-8'))
         from studio_notice_visibility import CONTENT_NOTIFICATION_TEXT
-        for notice in ('direct_message_notice','lesson_reply_notice'):
-            self.assertIn('Karen',CONTENT_NOTIFICATION_TEXT[notice][0])
+        expected = {'direct_message_notice':'새 개인 메시지가 도착했어요',
+                    'lesson_reply_notice':'수업 일지 질문에 답변이 도착했어요'}
+        for notice, title in expected.items():
+            self.assertEqual(title, CONTENT_NOTIFICATION_TEXT[notice][0])
+        feed = (ROOT/'studio_notice_feed.py').read_text(encoding='utf-8')
+        for notice in expected:
+            self.assertIn(f"notice_visibility.CONTENT_NOTIFICATION_TEXT['{notice}'][0]", feed)
+        self.assertIn(expected['lesson_reply_notice'], page)
+        self.assertNotIn('Karen도', page)
+        self.assertNotIn('Karen만 볼 수 있습니다', page)
+        self.assertNotIn('Karen이 추천 보상을 승인하면', page)
+        self.assertNotIn('예: Karen P', page)
+        self.assertNotIn('담당 강사 Karen만', page)
+        self.assertNotIn('Karen의 답변이 도착했어요', page)
+        self.assertNotIn('class="tiny notebook-privacy"', page)
+        self.assertIn('학생 본인과 담당 강사만 볼 수 있습니다.', page)
+        self.assertIn('저장한 표현과 메모는 담당 강사도 확인할 수 있습니다.', page)
+        self.assertIn('이 녹음을 담당 강사에게 공유할까요?', page)
+        self.assertIn('공유한 녹음만 담당 강사가 확인할 수 있습니다.', page)
+        self.assertIn('담당 강사만 열람할 수 있도록 1년간 보관합니다.', page)
         self.assertIn('아직 메시지가 없습니다.',page)
         self.assertNotIn('form.hidden=!rows.length',page)
         self.assertIn('id="certificatePreview" disabled>미리보기</button>',page)

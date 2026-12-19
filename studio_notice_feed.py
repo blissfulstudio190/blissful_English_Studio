@@ -24,7 +24,7 @@ def append_questions(c, rows, teacher, owner, names):
         if teacher and row['owner'] not in names:
             continue
         title = row['title'] or 'Lesson notes'
-        rows.append(dict(id='qa:' + row['id'], title='새로운 수업 일지 질문' if teacher else 'Karen의 답변이 도착했어요',
+        rows.append(dict(id='qa:' + row['id'], title='새로운 수업 일지 질문' if teacher else notice_visibility.CONTENT_NOTIFICATION_TEXT['lesson_reply_notice'][0],
                          detail=(names[row['owner']] + ' · ' + title) if teacher else title,
                          created=row['created'], read=bool(row['teacher_read' if teacher else 'student_read']),
                          target='note', note_id=row['note_id']))
@@ -103,7 +103,7 @@ def append_direct_messages(c, rows, teacher, owner, names, reads):
     for m in studio_read(c,'direct_message',None if teacher else owner,limit=300):
         if m.get('sender')!=('student' if teacher else 'teacher') or (teacher and m['owner'] not in names): continue
         key='dm:'+m['id']
-        rows.append(dict(id=key,title='새 개인 메시지',detail=names.get(m['owner'],'수강생') if teacher else '개인 메시지에서 확인해 주세요.',created=m['created'],read=key in reads or bool(m.get('teacher_read' if teacher else 'student_read')),target='direct_message',note_id=m['owner'] if teacher else ''))
+        rows.append(dict(id=key,title='새 개인 메시지' if teacher else notice_visibility.CONTENT_NOTIFICATION_TEXT['direct_message_notice'][0],detail=names.get(m['owner'],'수강생') if teacher else '개인 메시지에서 확인해 주세요.',created=m['created'],read=key in reads or bool(m.get('teacher_read' if teacher else 'student_read')),target='direct_message',note_id=m['owner'] if teacher else ''))
 
 
 def append_teacher_events(c, rows, names, reads):
