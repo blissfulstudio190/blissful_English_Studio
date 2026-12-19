@@ -386,6 +386,44 @@
 }
 </style>
 
+<style id="teacher-students-mobile-fit">
+/* Keep the selected-student view inside the viewport; never conceal content
+   with global overflow clipping. The desktop measured strip is unchanged. */
+@media screen and (max-width:760px){
+ main.wrap>#extras{min-width:0;max-width:100%;box-sizing:border-box}
+ main.wrap>#extras #extraTeacher{width:100%;min-width:0;max-width:100%;grid-template-columns:minmax(0,1fr)!important;box-sizing:border-box}
+ main.wrap>#extras #adminSelectedStudent,
+ main.wrap>#extras #adminSelectedStudent>:is(.student-directory-back,.student-management-header,.card),
+ main.wrap>#extras #adminStudentDetails :is(.student-identity-grid,.student-identity-info,.student-assessment-inline,.student-level-inline,.student-goal-inline,.admin-details-grid,.admin-details-grid>.card){
+  min-width:0;max-width:100%;box-sizing:border-box;overflow-wrap:anywhere
+ }
+ main.wrap>#extras #adminSelectedStudent .student-management-header{display:grid;grid-template-columns:48px minmax(0,1fr);align-items:center;gap:8px;width:100%}
+ main.wrap>#extras #adminSelectedStudent .student-management-menu-row{display:contents}
+ main.wrap>#extras #adminSelectedStudent #studentManagementName{grid-column:2;grid-row:1;min-width:0;max-width:100%;margin:0;overflow-wrap:anywhere}
+ main.wrap>#extras #adminSelectedStudent #studentManagementAvatar{grid-column:1;grid-row:1;width:44px;height:44px;margin:0}
+ main.wrap>#extras #adminSelectedStudent .student-management-tabs{
+  grid-column:1/-1;grid-row:2;display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch!important;
+  gap:4px!important;width:100%;min-width:0;max-width:100%;margin:0 0 8px!important;box-sizing:border-box
+ }
+ main.wrap>#extras #adminSelectedStudent .student-management-tabs>button[data-student-tab]:not([hidden]):not(.hidden){
+  display:flex!important;flex-direction:column!important;align-items:center;justify-content:center;gap:3px!important;
+  width:100%!important;min-width:0!important;max-width:100%!important;min-height:54px!important;height:auto!important;
+  max-height:none!important;margin:0!important;padding:5px 3px!important;box-sizing:border-box;
+  white-space:normal!important;overflow-wrap:anywhere;font-size:12px!important;line-height:1.25!important
+ }
+ main.wrap>#extras #adminSelectedStudent .student-management-tabs>button[data-student-tab]>span{min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere;word-break:keep-all;text-align:center}
+ main.wrap>#extras #adminSelectedStudent .student-management-tabs>button[data-student-tab]>svg{width:18px;height:18px;flex:none}
+ main.wrap>#extras #adminSelectedStudent .student-management-tabs>:is(.studio-adaptive-trigger,.studio-adaptive-menu){display:none!important}
+ main.wrap>#extras #adminSelectedStudent .student-directory-back button{max-width:100%;min-height:44px;white-space:normal;overflow-wrap:anywhere;text-align:start}
+ main.wrap>#extras #adminStudentDetails .student-assessment-inline{grid-template-columns:minmax(0,1fr)!important}
+ main.wrap>#extras #adminSelectedStudent :is(select,textarea,input:not([type=checkbox],[type=radio],[type=submit],[type=button])){
+  min-width:0!important;max-width:100%!important;box-sizing:border-box
+ }
+ main.wrap>#extras #adminStudentDetails :is(.student-level-inline,.student-goal-inline) :is(select,textarea){width:100%!important}
+}
+</style>
+
+
 <style id="studio-health-diagnostic-list">
 @media screen{
  #systemStatusPanel .studio-health-checks{display:grid;gap:0;margin:8px 0 12px;border:1px solid #d1d5db;border-radius:8px;background:#fff;padding:4px 10px}
