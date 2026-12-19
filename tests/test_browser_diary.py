@@ -2952,7 +2952,7 @@ class BrowserDiary(unittest.TestCase):
                 self.assertEqual(page.locator('.blessing-subnav>button[data-action-icon]').evaluate_all("els=>els.map(e=>e.dataset.actionIcon)"),['edit','book','message'])
                 page.locator('.journal-format summary').click()
                 expect(page.locator('.diary-rich-toolbar')).to_be_visible()
-                modes=page.locator('.journal-lesson .journal-switch')
+                modes=page.locator('.journal-lesson>.journal-switch')
                 expect(modes).to_be_hidden()
                 page.get_by_role('button',name='Listen & Practice').click()
                 expect(modes).to_be_visible()

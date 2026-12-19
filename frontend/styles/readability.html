@@ -2823,7 +2823,7 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  main.wrap #studentJournalPage.diary-compact-dialog .diary-editor-heading>.diary-date-row{display:flex!important;align-items:center;flex-wrap:wrap;flex:0 0 auto;gap:6px!important;margin:0!important;min-width:0;max-width:100%}
  main.wrap #studentJournalPage.diary-compact-dialog .diary-editor-heading>.diary-date-row>:is(input,button){min-height:44px!important;width:auto!important;max-width:100%;min-width:0;margin:0!important;padding:6px 9px!important;font-size:13px!important}
  main.wrap #studentJournalPage.diary-compact-dialog.writing-focus :is(.diary-editor-heading>.diary-date-row,.journal-media-tools,.blessing-subnav){display:none!important}
- main.wrap #studentJournalPage.diary-compact-dialog .journal-media-tools{display:flex!important;align-items:center;flex-wrap:wrap;gap:4px 8px;margin:0 0 4px;padding:0 0 4px;border-bottom:1px solid var(--studio-surface-border)}
+ main.wrap #studentJournalPage.diary-compact-dialog .journal-media-tools{display:flex!important;align-items:center;flex-wrap:wrap;gap:4px 8px;margin:0 0 4px;padding:2px 0;border-bottom:1px solid var(--studio-surface-border)}
  main.wrap #studentJournalPage.diary-compact-dialog .journal-media-tools>:is(select,button,.check){width:auto!important;max-width:100%;min-height:44px!important;margin:0!important;align-self:center;font-size:13px!important;font-weight:500!important}
  main.wrap #studentJournalPage.diary-compact-dialog .journal-media-tools>button{display:inline-flex;gap:5px!important;padding:6px 8px!important;border:1px solid transparent!important;border-radius:7px!important;background:transparent!important;color:var(--studio-ui-ink)!important;box-shadow:none!important}
  main.wrap #studentJournalPage.diary-compact-dialog .journal-media-tools>button:is(:hover,[aria-expanded=true]){background:var(--studio-surface-subtle,#f1f0f3)!important}
@@ -2952,7 +2952,7 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
 
 <style id="accessible-reading-workspace">
 @media screen{
- :root{--studio-reading-size:22px;--studio-reading-leading:1.7;--studio-reading-navy:#243b58;--studio-learning-control:44px}
+ :root{--studio-reading-size:22px;--studio-reading-leading:1.7;--studio-reading-navy:#243b53;--studio-learning-control:44px}
  :is(#myLessons,#studentJournalPage,#studentMaterialsPage,#adminMaterialsPage,#adminAllNotesPage,#teacherReaderPage){font-size:16px;line-height:1.55}
  :is(#notesPanel,#studentMaterialsPage,#lessonNotesPanel) :is(.lesson-note-main,.material-reading-text,.lesson-hw-text,.notebook-entry-copy){overflow-wrap:anywhere;line-height:1.7}
  
@@ -2975,9 +2975,9 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #studentJournalPage .diary-writing-heading>.journal-practice-toggle{order:1}
  #studentJournalPage .diary-writing-heading .journal-format[open]{order:3}
  #studentJournalPage .journal-lesson>summary{padding:8px 0!important;min-height:44px;font-size:16px!important;line-height:1.4}
- #studentJournalPage .journal-lesson .journal-switch{margin:0 0 4px!important;display:flex;flex-wrap:wrap;gap:6px!important;align-items:center;justify-content:flex-start}
- #studentJournalPage .journal-lesson .journal-switch>.study-reading-size{margin-left:auto!important}
- #studentJournalPage .journal-lesson .journal-switch>button{min-height:44px!important;font-size:15px!important;padding:6px 10px!important}
+ #studentJournalPage .journal-lesson>.journal-switch{margin:0 0 4px!important;display:flex;flex-wrap:wrap;gap:6px!important;align-items:center;justify-content:flex-start}
+ #studentJournalPage .journal-lesson>.journal-switch>.study-reading-size{margin-left:auto!important}
+ #studentJournalPage .journal-lesson>.journal-switch>button{min-height:44px!important;font-size:15px!important;padding:6px 10px!important}
  #studentJournalPage .journal-lesson .diary-study-flow{margin:0!important;gap:0!important}
  #studentJournalPage .journal-lesson .diary-study-flow>:is(.diary-reading-section,.diary-shadowing-section){padding:4px!important}
  #studentJournalPage .journal-lesson .diary-speech-compact{padding:0!important;gap:4px!important;overflow:visible}
@@ -3027,7 +3027,7 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  .reader-control-dock .reader-dock-row:has(>.study-reading-size){flex-wrap:wrap!important;min-width:0}
  
  @media(max-width:650px){
-  #studentJournalPage .journal-lesson .journal-switch>.study-reading-size{margin-left:0!important}
+  #studentJournalPage .journal-lesson>.journal-switch>.study-reading-size{margin-left:0!important}
   #studentJournalPage .journal-lesson .reader-control-dock :is(.reader-dock-row,.diary-playback-toolbar){min-width:0;width:100%}
   #studentJournalPage .journal-lesson .reader-control-dock{top:var(--journal-sticky-top,58px)}
  }

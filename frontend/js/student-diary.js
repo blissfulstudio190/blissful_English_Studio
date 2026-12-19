@@ -441,7 +441,7 @@
   const readingSize=studyReadingSizeControl(()=>[...picture.readingRoots,correctedText,...comparison.querySelectorAll('.journal-compare-text,.journal-diff')],{label:'읽기 글자 크기'});
   workspace.append(lesson,practiceSource);
   const pageHeader=document.querySelector('body > header');
-  function syncPracticeHeader(){workspace.style.setProperty('--journal-sticky-top',(pageHeader?.getBoundingClientRect().height||0)+'px')}
+  function syncPracticeHeader(){const height=(pageHeader?.getBoundingClientRect().height||0)+'px';if(workspace.style.getPropertyValue('--journal-sticky-top')!==height)workspace.style.setProperty('--journal-sticky-top',height)}
   if(pageHeader&&typeof ResizeObserver==='function'){practiceHeaderObserver=new ResizeObserver(syncPracticeHeader);practiceHeaderObserver.observe(pageHeader)}
   const practiceFocus=b('연습 집중 모드',()=>{
    const on=!dialog.classList.contains('practice-focus');dialog.classList.toggle('practice-focus',on);dialog.classList.toggle('writing-focus',on);
@@ -453,7 +453,7 @@
   picture.root.querySelector('.diary-writing-heading').append(practiceToggle);
   function placePracticeSource(){
    const active=lesson.open?studyActions.querySelector('[data-practice="'+practice+'"]'):null;
-   lesson.hidden=!lesson.open;practiceToggle.hidden=lesson.open||dialog.classList.contains('writing-focus');practiceToggle.setAttribute('aria-expanded',String(lesson.open));
+   const hideToggle=lesson.open||dialog.classList.contains('writing-focus');if(lesson.hidden===lesson.open)lesson.hidden=!lesson.open;if(practiceToggle.hidden!==hideToggle)practiceToggle.hidden=hideToggle;if(practiceToggle.getAttribute('aria-expanded')!==String(lesson.open))practiceToggle.setAttribute('aria-expanded',String(lesson.open));
    if(!lesson.open){
     const entryHost=version==='original'?picture.root.querySelector('.diary-writing-heading'):practiceSource;
     if(practiceToggle.parentElement!==entryHost){if(entryHost===practiceSource)entryHost.prepend(practiceToggle);else entryHost.append(practiceToggle)}
@@ -581,6 +581,8 @@
    visLabel.hidden=false;publish.setAttribute('aria-expanded','true');updateVisibility();
    visLabel.scrollIntoView({block:'start'});
   }),'primary diary-publish-button');
+  // Preserve the pointer target while an active editor loses focus and autosaves.
+  publish.addEventListener('mousedown',event=>event.preventDefault());
   publish.setAttribute('aria-expanded','false');
   const confirmPublish=b('확인',()=>run(async()=>{
    if(dirty||!row){
