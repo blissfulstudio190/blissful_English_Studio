@@ -6,11 +6,11 @@ function materialDraftSnapshot(){const f=$('#materialNoteForm');return JSON.stri
 function materialDraftDirty(){return materialEditing&&materialDraftBaseline!==materialDraftSnapshot()}
 function leaveMaterialEditor(){if(qaIdentity()!=='teacher')return true;if(materialSaveBusy){$('#materialSaveStatus').textContent='저장이 완료될 때까지 기다려 주세요.';return false}if(!materialEditing)return true;if(materialDraftDirty()&&!confirm('저장하지 않은 수업 자료 변경사항을 버릴까요?'))return false;materialEditing=false;materialDraftBaseline=null;return true}
 window.addEventListener('beforeunload',e=>{if(qaIdentity()==='teacher'&&materialEditing&&(materialSaveBusy||materialDraftDirty())){e.preventDefault();e.returnValue=''}});
-function clearTeacherWorkspace(page){if(page==='adminAllNotesPage'){$('#adminAllNotesPage').classList.remove('note-editor-focus');allNotesEpoch++;allNotesOwner=null;allNoteRows=[];allNoteBookings=[];allNotesData=null;inlineNoteTarget=null;selectedNoteKey='';$('#adminAllNotesList').replaceChildren();$('#adminNotePreview').replaceChildren();detachNoteDraft($('#inlineNoteForm'));$('#inlineNoteForm').reset();$('#inlineNoteForm').classList.add('hidden');}else if(page==='adminMaterialsPage'){materialPageEpoch++;materialDetailEpoch++;materialListPage=1;materialListPages=1;clearTimeout(materialSearchTimer);materialPageOwner='';materialPageRows=[];materialPageNotes=[];materialPageLessons=[];materialPageSelected='';materialEditing=false;materialDraftBaseline=null;materialEditVersion++;unlockMaterialForm();materialSaveBusy=false;$('#adminMaterialsList').replaceChildren();$('#adminMaterialPreview').replaceChildren();$('#materialNoteForm').reset();$('#materialNoteForm').classList.add('hidden');}}
+function clearTeacherWorkspace(page){if(page==='adminAllNotesPage'){resetNoteWritingLayout();allNotesEpoch++;allNotesOwner=null;allNoteRows=[];allNoteBookings=[];allNotesData=null;inlineNoteTarget=null;selectedNoteKey='';$('#adminAllNotesList').replaceChildren();$('#adminNotePreview').replaceChildren();detachNoteDraft($('#inlineNoteForm'));$('#inlineNoteForm').reset();$('#inlineNoteForm').classList.add('hidden');}else if(page==='adminMaterialsPage'){materialPageEpoch++;materialDetailEpoch++;materialListPage=1;materialListPages=1;clearTimeout(materialSearchTimer);materialPageOwner='';materialPageRows=[];materialPageNotes=[];materialPageLessons=[];materialPageSelected='';materialEditing=false;materialDraftBaseline=null;materialEditVersion++;unlockMaterialForm();materialSaveBusy=false;$('#adminMaterialsList').replaceChildren();$('#adminMaterialPreview').replaceChildren();$('#materialNoteForm').reset();$('#materialNoteForm').classList.add('hidden');}}
 function returnToSelectedStudent(owner){if(!admin||!owner)return;view('extras',false,{studentOwner:owner})}
 // Teacher-only editors are initialized after the authenticated role is established.
 $('#teacherProfileNav').onclick=()=>view('teacherProfile');$('#teacherReaderNav').onclick=()=>view('teacherReaderPage');
-$('#adminAddPast').onclick=()=>editInlineNote();$('#inlineNoteCancel').onclick=()=>{detachNoteDraft($('#inlineNoteForm'));inlineNoteTarget=null;$('#inlineNoteForm').classList.add('hidden');paintAllStudentNotes()};
+$('#adminAddPast').onclick=()=>editInlineNote();$('#inlineNoteCancel').onclick=()=>{resetNoteWritingLayout();detachNoteDraft($('#inlineNoteForm'));inlineNoteTarget=null;$('#inlineNoteForm').classList.add('hidden');paintAllStudentNotes()};
 $('#inlineNoteForm').onsubmit=async e=>{
  e.preventDefault();
  const f=e.target,t=inlineNoteTarget,status=$('#inlineNoteStatus'),exit=e.submitter?.value==='exit';
@@ -30,7 +30,7 @@ $('#inlineNoteForm').onsubmit=async e=>{
   selectedNoteKey=key;
   f.elements.attachment.value='';
   $('#inlineNoteAttachment').textContent=t.n.attachment?'Existing attachment: '+t.n.attachment.name:'';
-  if(exit){inlineNoteTarget=null;f.classList.add('hidden')}
+  if(exit){resetNoteWritingLayout();inlineNoteTarget=null;f.classList.add('hidden')}
   else{status.textContent='Saved';beginNoteDraft(f,t.owner,key)}
   await renderAllStudentNotes();
  }catch(err){resumeNoteDraft(f);if(t===inlineNoteTarget)status.textContent=err.message}
