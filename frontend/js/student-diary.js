@@ -362,6 +362,13 @@
   };
   const musicConsent=node('label','','diary-music-consent'),includeMusic=node('input'),musicLabel=node('span');
   includeMusic.type='checkbox';musicConsent.append(includeMusic,musicLabel);
+  // Native focus can scroll the page between pointer-down and pointer-up on narrow
+  // screens, losing the checkbox click. Keep the native click/keyboard toggle.
+  includeMusic.addEventListener('mousedown',event=>{
+   if(event.button!==0)return;
+   event.preventDefault();
+  });
+  includeMusic.addEventListener('click',()=>includeMusic.focus({preventScroll:true}));
   includeMusic.onchange=()=>{consentedClip=includeMusic.checked?JSON.stringify(card.music.selection):'';updatePublishAction()};
   const audience=node('details','','journal-audience'),previewContent=node('div','','journal-audience-content'),privacy=node('p','','tiny');
   audience.append(node('summary','공개 미리보기'),previewContent);audience.addEventListener('toggle',()=>{if(audience.open&&!previewContent.childElementCount)paintPreview()});

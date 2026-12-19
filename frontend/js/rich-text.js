@@ -11,7 +11,21 @@ function richSelection(editors,enabled=()=>true){
  let editor=editors[0],range=null;
  function select(ed){if(editors.includes(ed)){editor=ed;if(range&&(!ed.contains(range.startContainer)||!ed.contains(range.endContainer)))range=null}}
  function save(){const sel=getSelection();if(!sel?.rangeCount)return;const r=sel.getRangeAt(0);for(const ed of editors)if(ed.contains(r.startContainer)&&ed.contains(r.endContainer)){editor=ed;range=r.cloneRange();break}}
- function restore(){if(!enabled())return false;if(!editor.isConnected||editor.hidden){editor=editors[0];range=null}if(!editor.isConnected)return false;editor.focus();const sel=getSelection();if(!sel)return false;if(!range||!editor.contains(range.startContainer)||!editor.contains(range.endContainer)){range=document.createRange();range.selectNodeContents(editor);range.collapse(false)}sel.removeAllRanges();sel.addRange(range);return true}
+ function restore(){
+  if(!enabled())return false;
+  if(!editor.isConnected||editor.hidden){editor=editors[0];range=null}
+  if(!editor.isConnected)return false;
+  // Focusing a contenteditable can synchronously fire its selection listeners.
+  // Preserve the intended range before focus instead of restoring the new default caret.
+  const target=editor;
+  let next=range?.cloneRange();
+  if(!next||!target.contains(next.startContainer)||!target.contains(next.endContainer)){
+   next=document.createRange();next.selectNodeContents(target);next.collapse(false);
+  }
+  target.focus({preventScroll:true});
+  const sel=getSelection();if(!sel||!target.isConnected||!target.contains(next.startContainer)||!target.contains(next.endContainer))return false;
+  editor=target;range=next;sel.removeAllRanges();sel.addRange(next);return true
+ }
  function bookmark(){
   save();if(!range||!editor.contains(range.startContainer)||!editor.contains(range.endContainer))return null;
   const path=node=>{const result=[];while(node!==editor){const parent=node.parentNode;if(!parent)return null;result.unshift(Array.prototype.indexOf.call(parent.childNodes,node));node=parent}return result};

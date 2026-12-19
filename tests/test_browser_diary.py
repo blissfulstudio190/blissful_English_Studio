@@ -748,7 +748,7 @@ class BrowserDiary(unittest.TestCase):
             learning[learning.index('const studyPlaybackRateMemory='):learning.index('function createSelectableSpeech(')],
             learning[learning.index('function speechControlIcon('):learning.index('let learningOverviewSequence=')],
             learning[learning.index('function startRecordingClock('):learning.index('function confirmPronunciationTransfer(')],
-            learning[learning.index('function openPractice('):learning.index('let studentMaterialEpoch=')],
+            learning[learning.index('function openPractice('):learning.index('let studentMaterialListOwner=')],
         ]
         # Synthetic media, identity, speech player and consent; actual Reader, inline practice,
         # lifecycle, dock, segmentation and DOM highlighting. Never access a real microphone or provider.
@@ -3707,6 +3707,12 @@ class BrowserDiary(unittest.TestCase):
                 expect(scope).to_have_value('public')
                 expect(consent).not_to_be_checked()
                 consent.check()
+                expect(consent).to_be_checked()
+                expect(consent).to_be_focused()
+                consent.press('Space')
+                expect(consent).not_to_be_checked()
+                consent.press('Space')
+                expect(consent).to_be_checked()
                 page.locator('#sevenBeatitudes input[type=date]').evaluate("e=>e.value='2020-01-01'")
                 button('게시하기').click()
                 expect(page.locator('.journal-published')).to_contain_text('음악과 함께 게시했어요.')
@@ -3879,7 +3885,7 @@ class BrowserDiary(unittest.TestCase):
 
     def test_feedback_available_when_readiness_check_fails(self):
         learning=(ROOT/'frontend/js/learning-tools.js').read_text()
-        practice=learning[learning.index('function createStudyRecorder('):learning.index('function paintRecordButton(')] + learning[learning.index('function openPractice('):learning.index('\nlet studentMaterialEpoch')]
+        practice=learning[learning.index('function createStudyRecorder('):learning.index('function paintRecordButton(')] + learning[learning.index('function openPractice('):learning.index('\nlet studentMaterialListOwner=')]
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:
