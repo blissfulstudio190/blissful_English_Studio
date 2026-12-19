@@ -112,7 +112,7 @@ function syncCompactStudyDock(dock){
   compactStudyFields.set(dock,state);
  }
  const mode=studyLayoutMode(dock);
- const reader=dock.matches('.document-reader-dock,.study-read-dock,.reader-shadow-dock');
+ const reader=dock.matches('.document-reader-dock,.study-read-dock,.reader-shadow-dock,.journal-playback');
  const compact=reader||mode!=='normal',single=reader||mode==='focus'||shallowStudyMedia.matches;
  const fields=studySettingsHost(settings);
  dock.classList.toggle('study-compact-dock',compact);
@@ -316,11 +316,56 @@ function studySettingsField(host,field,kind,label,readValue){
  details.addEventListener('toggle',()=>{if(details.open)for(const sibling of host.querySelectorAll(':scope > .reader-setting-field[open]'))if(sibling!==details)sibling.open=false});
  return {details,refresh};
 }
+// The journal mounts both players next to the same source. Keep their native
+// disclosures in the toolbar and move only the settings fields out of flow.
+function prepareJournalPlayback(dock,settings){
+ dock.classList.add('journal-playback');
+ const summary=settings.querySelector('summary'),panel=make('div','reader-settings-panel');
+ summary.dataset.studyIcon='chevron-down';
+ const label=make('span','','설정');
+ label.prepend(make('span','journal-playback-prefix','재생 '));
+ summary.replaceChildren(label);
+ panel.append(...settings.querySelectorAll(':scope > :not(summary)'));
+ settings.append(panel);
+ // Keep the trigger outside the scrolling area, including in shallow landscape.
+ let events;
+ function fit(){
+  if(!settings.open)return;
+  if(!summary.getClientRects().length){settings.open=false;return}
+  const rect=summary.getBoundingClientRect();
+  const inset=parseFloat(getComputedStyle(dock).getPropertyValue('--journal-sticky-top'))||0;
+  const below=innerHeight-rect.bottom-12,above=rect.top-inset-12;
+  const flip=below<panel.scrollHeight+2&&above>below;
+  panel.classList.toggle('above',flip);
+  panel.style.setProperty('--available-height',Math.max(0,flip?above:below)+'px');
+ }
+ function dismiss(event){if(!settings.contains(event.target))settings.open=false}
+ settings.addEventListener('toggle',()=>{
+  events?.abort();
+  if(!settings.open)return;
+  events=new AbortController();
+  const {signal}=events;
+  document.addEventListener('pointerdown',dismiss,{signal,capture:true});
+  document.addEventListener('focusin',dismiss,{signal,capture:true});
+  window.addEventListener('resize',fit,{signal,passive:true});
+  document.addEventListener('scroll',event=>{if(!panel.contains(event.target))fit()},{signal,capture:true,passive:true});
+  if(typeof ResizeObserver==='function'){
+   const observer=new ResizeObserver(fit);observer.observe(dock);observer.observe(panel);
+   signal.addEventListener('abort',()=>observer.disconnect(),{once:true});
+  }
+  fit();
+ });
+ settings.addEventListener('keydown',event=>{
+  if(event.key!=='Escape'||!settings.open||event.defaultPrevented)return;
+  event.preventDefault();settings.open=false;summary.focus({preventScroll:true});
+ });
+}
 function offerStudyDock(dock){
  if(!dock)return;
  if(!offeredStudyDocks.has(dock)){
   const settings=studyDockSettings(dock),toggle=button('플로팅 플레이어 켜기','secondary study-dock-toggle',()=>{if(floatingReader===dock&&!studyDockSuppressed)closeStudyDock(dock);else dockReader(dock,true)});
   toggle.setAttribute('aria-pressed','false');studyIcon(toggle,'float');
+  if(dock.closest('.journal-lesson'))prepareJournalPlayback(dock,settings);
   settings.before(toggle);syncCompactStudyDock(dock);
   dock.addEventListener('click',e=>{const target=e.target.closest('.learning-actions button,.reader-transport button,.reader-dock-settings [data-speech-action],.reader-dock-settings [data-study-secondary]');if(target&&!target.disabled&&dock.isConnected&&visibleStudyDocks().includes(dock))dockReader(dock)});
  }
@@ -349,9 +394,12 @@ const studyDockVisibilityObserver=new MutationObserver(records=>{
 studyDockVisibilityObserver.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['hidden','class','open']});
 window.visualViewport?.addEventListener('resize',()=>{if(floatingMini)playbackDockPositions.get(floatingMini)?.reclamp()});
 function buildStudyDock(title,actions,speedLabel,settingsNodes,extras=[]){
- const dock=make('div','reader-control-dock'+(title==='Reader'?' study-read-dock':'')),row=make('div','reader-dock-row'),settings=make('details','reader-dock-settings'),name=make('span','reader-dock-title',title);
+ const dock=make('div','reader-control-dock'+(title==='Reader'?' study-read-dock':'')),row=make('div','reader-dock-row'),name=make('span','reader-dock-title',title);
  dock.setAttribute('role','region');dock.setAttribute('aria-label',title+' playback controls');dock.dataset.studyTitle=title;
- settings.append(studyIcon(make('summary','','재생 설정'),'chevron-down','재생 설정'),...settingsNodes);row.append(name,actions);if(speedLabel)row.append(speedLabel);row.append(settings);dock.append(row,...extras);return dock;
+ row.append(name,actions);if(speedLabel)row.append(speedLabel);
+ dock.append(row,...extras);
+ studySettingsHost(studyDockSettings(dock,row)).append(...settingsNodes);
+ return dock;
 }
 
 
