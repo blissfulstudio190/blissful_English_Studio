@@ -12,6 +12,176 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class ResponsiveStudyLayout(unittest.TestCase):
 
+    def test_teacher_pages_follow_pass_width_and_preserve_note(self):
+        """Open the actual routes with synthetic data, including a nested material selection."""
+        from datetime import datetime
+        from urllib.parse import urlsplit
+        from zoneinfo import ZoneInfo
+        from studio_page import load_studio_page
+
+        html = load_studio_page()
+        day = datetime.now(ZoneInfo('Asia/Seoul')).date().isoformat()
+        person = dict(id='example-owner', name='Example', enrollment_status='active')
+        record = dict(id='example-booking', student_id=person['id'], name=person['name'],
+                      start='13:00', end='13:50', date=day, duration=50, status='paid')
+        session = dict(student=person)
+        data = {
+            '/api/student/me': session,
+            '/api/config': {},
+            '/api/studio/workspace': dict(students=[person], items=[]),
+            '/api/admin/records': dict(records=[record]),
+            '/api/admin/lesson-note-draft': dict(version=0, history=[]),
+            '/api/admin/material-library': dict(items=[dict(id='sample', title='Travel')], page=1, pages=1)
+        }
+
+        def serve(route):
+            request = route.request
+            path = urlsplit(request.url).path
+            if request.resource_type == 'document':
+                return route.fulfill(content_type='text/html; charset=utf-8', body=html)
+            if path.startswith('/api/'):
+                return route.fulfill(json=data.get(path, dict(items=[], records=[], voices=[], slots=[])))
+            return route.abort()
+
+        with sync_playwright() as p:
+            for engine in os.environ.get('STUDY_ENGINES', 'chromium').split(','):
+                browser = getattr(p, engine).launch(headless=True)
+                try:
+                    page = browser.new_page(timezone_id='Asia/Seoul', service_workers='block')
+                    page.set_default_timeout(6000)
+                    errors = []
+                    page.on('pageerror', lambda exc: errors.append(str(exc)))
+                    page.route('**/*', serve)
+
+                    def measure(selector):
+                        bounds = []
+                        for width, height in ((320,740), (390,844), (768,1024), (844,390), (1440,900)):
+                            page.set_viewport_size(dict(width=width, height=height))
+                            box = page.locator(selector).bounding_box()
+                            self.assertIsNotNone(box, (selector, width))
+                            bounds.append((round(box['x']), round(box['width'])))
+                            self.assertTrue(page.evaluate('document.documentElement.scrollWidth<=innerWidth+1'),
+                                            (selector, width))
+                        self.assertEqual(bounds[-1][1], 790)
+                        return bounds
+
+                    session.update(student=person, teacher=False)
+                    page.goto('https://studio.test/?page=passes')
+                    expect(page.locator('#passes')).to_be_visible()
+                    reference = measure('#passes')
+                    for private in ('teacherNotesPage', 'teacherLibraryPage'):
+                        page.evaluate('id=>view(id)', private)
+                        expect(page.locator('#'+private)).to_be_hidden()
+
+                    session.update(student=None, teacher=True)
+                    page.goto('https://studio.test/?page=teacher-lesson-notes')
+                    expect(page.locator('.teacher-note-picker-lesson')).to_be_visible()
+                    self.assertEqual(measure('#teacherNotesPage'), reference)
+                    page.get_by_role('button', name='일지 작성', exact=True).click()
+                    editor = page.locator('#inlineNoteForm .rich-editor')
+                    editor.fill('Keep the draft')
+                    self.assertNotIn(person['id'], page.url)
+                    self.assertNotIn(record['id'], page.url)
+                    page.get_by_role('button', name='Choose from Material Library').click()
+                    expect(page.locator('.teacher-library-row')).to_be_visible()
+                    expect(page.locator('dialog[open]')).to_have_count(0)
+                    expect(editor).to_be_hidden()
+                    page.get_by_role('button', name='‹ Lesson Notes', exact=True).click()
+                    expect(editor).to_be_visible()
+                    expect(editor).to_have_text('Keep the draft')
+                    page.go_back()
+                    expect(page.locator('.teacher-note-picker-lesson')).to_be_visible()
+                    page.locator('[data-nav-view="teacherLibraryPage"]').click()
+                    expect(page.locator('.teacher-library-row')).to_be_visible()
+                    self.assertIn('page=teacher-lesson-materials', page.url)
+                    self.assertEqual(measure('#teacherLibraryPage'), reference)
+                    expect(page.locator('dialog[open]')).to_have_count(0)
+                    page.get_by_role('button', name='New material', exact=True).click()
+                    title = page.locator('#teacherLibraryNoteForm [name=title]')
+                    title.fill('Unsaved')
+                    page.once('dialog', lambda dialog: dialog.dismiss())
+                    page.evaluate("view('teacherNotesPage')")
+                    expect(title).to_have_value('Unsaved')
+                    page.evaluate("()=>{window.accountLoads=0;loadAccounting=async()=>{window.accountLoads++}}")
+                    page.once('dialog', lambda dialog: dialog.accept())
+                    page.evaluate("view('accountingPage')")
+                    self.assertGreater(page.locator('#accountingPage').bounding_box()['width'], 790)
+                    expect(page.locator('#accountingRefresh')).to_have_count(0)
+                    self.assertEqual(page.evaluate('accountLoads'), 1)
+                    page.locator('#acctPeriod').select_option('quarter')
+                    page.locator('#accountingMonth').dispatch_event('change')
+                    self.assertEqual(page.evaluate('accountLoads'), 3)
+                    self.assertEqual(errors, [])
+                finally:
+                    browser.close()
+
+    def test_student_note_detail_is_a_page_and_keeps_homework_on_save_failure(self):
+        from urllib.parse import urlsplit
+        from studio_page import load_studio_page
+        html = load_studio_page()
+        person = dict(id='learner', name='Example')
+        lesson = dict(id='session-id', student_id=person['id'], date='2025-05-14',
+                      start='11:00', end='11:50', duration=50, amount=47500, status='paid')
+        note = dict(id='private-note-id', owner=person['id'], kind='note', booking=lesson['id'],
+                    title='A reading lesson', text='A short passage.', lesson_date=lesson['date'],
+                    hw_today='Describe a book.')
+        responses = {
+            '/api/student/me': dict(student=person),
+            '/api/student/history': dict(records=[lesson], events=[]),
+            '/api/studio/workspace': dict(items=[note], students=[]),
+            '/api/learning/homework': dict(accepted=True, text='', completed=False, updated=1),
+            '/api/config': {}
+        }
+        writes = []
+        def serve(route):
+            request = route.request
+            path = urlsplit(request.url).path
+            if request.resource_type == 'document':
+                return route.fulfill(content_type='text/html; charset=utf-8', body=html)
+            if path == '/api/learning/homework' and request.method == 'POST':
+                writes.append(request.post_data_json)
+                if reject:
+                    return route.fulfill(status=409, json={'error': 'Draft conflict'})
+                return route.fulfill(json=dict(updated=2, completed=False))
+            if path.startswith('/api/'):
+                return route.fulfill(json=responses.get(path, dict(items=[], records=[], slots=[], voices=[])))
+            return route.abort()
+
+        with sync_playwright() as p:
+            for engine in os.environ.get('STUDY_ENGINES', 'chromium').split(','):
+                browser = getattr(p, engine).launch(headless=True)
+                try:
+                    reject = True
+                    page = browser.new_page(viewport=dict(width=390, height=844), service_workers='block')
+                    page.set_default_timeout(6000)
+                    page.route('**/*', serve)
+                    errors = []
+                    page.on('pageerror', lambda exc: errors.append(str(exc)))
+                    page.goto('https://studio.test/?page=my-lessons&tab=lessons')
+                    link = page.locator('.lesson-note-link')
+                    link.click()
+                    expect(page.locator('#studentNotePage')).to_be_visible()
+                    expect(page.locator('#lessonNoteBody .lesson-auto-heading')).to_have_count(1)
+                    expect(page.locator('dialog[open]')).to_have_count(0)
+                    self.assertNotIn(note['id'], page.url)
+                    self.assertNotIn(lesson['id'], page.url)
+                    page.locator('#lessonNoteBody .lesson-homework summary').click()
+                    answer = page.locator('.lesson-homework-form textarea')
+                    answer.fill('I enjoyed the ending.')
+                    page.once('dialog', lambda dialog: dialog.dismiss())
+                    page.locator('#noteClose').click()
+                    page.wait_for_function('activeStudentNote && !activeStudentNote.leaving')
+                    expect(answer).to_have_value('I enjoyed the ending.')
+                    self.assertEqual(writes[-1]['note_id'], note['id'])
+                    reject = False
+                    page.go_back()
+                    expect(link).to_be_visible()
+                    self.assertEqual(writes[-1]['text'], 'I enjoyed the ending.')
+                    expect(page.locator('#lessonNoteBody')).to_be_empty()
+                    self.assertEqual(errors, [])
+                finally:
+                    browser.close()
+
     def test_continuous_material_reader_and_saved_notebook_feedback(self):
         """Use the production DOM, player mapping and full cascade, with no external services."""
         from studio_page import load_studio_page
@@ -132,7 +302,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     # Exercise every named region under the composed style cascade.
                     for region in ('profileVoiceStatus','teacherProfileVoiceStatus','teacherIdentityStatus',
                                    'publicIdStatus','vocabStatus','reviewStatus','qaStatus','teacherMessageStatus',
-                                   'teacherMessageReplyStatus','calendarNoteStatus','inlineNoteStatus',
+                                   'teacherMessageReplyStatus','inlineNoteStatus',
                                    'slotWatchStatus','siteNoticeStatus','materialSaveStatus','dailyAdminStatus',
                                    'notificationStatus','boardStatus','calendarSubscriptionStatus'):
                         colors = page.evaluate("""id=>{
@@ -313,9 +483,6 @@ class ResponsiveStudyLayout(unittest.TestCase):
         source=(ROOT/'frontend/js/teacher-workspace.js').read_text()
         picker=source[source.index('function teacherLessonPickerRows('):
                       source.index('function syncTeacherWorkspaceNav(')]
-        management=(ROOT/'frontend/js/lesson-management.js').read_text()
-        management=management[management.index('function managementDialog('):
-                              management.index('const inviteStudentDialog=managementDialog(')]
         harness="""
         const local=false,admin=true,student=null;
         function qaIdentity(){return 'teacher'}
@@ -334,10 +501,11 @@ class ResponsiveStudyLayout(unittest.TestCase):
          {id:'tomorrow',student_id:'b',date:'2026-12-20',start:'14:00',end:'14:50',status:'paid'}];
         async function workspace(){return data}
         async function api(){return {records}}
-        let allNotesOwner='',currentStudioView='',allNoteRows=[],selectedNoteKey='';
+        const $=s=>document.querySelector(s);
+        let allNotesOwner='',currentStudioView='teacherNotesPage',allNoteRows=[],selectedNoteKey='';
         window.opened=[];
         async function openCalendarNote(r){window.opened.push(['edit',r.id])}
-        async function openAllStudentNotes(owner){allNotesOwner=owner;currentStudioView='adminAllNotesPage';allNoteRows=data.items.filter(n=>n.owner===owner);window.opened.push(['student',owner])}
+        async function openAllStudentNotes(owner){$('#teacherNotesBody').replaceChildren();allNotesOwner=owner;currentStudioView='adminAllNotesPage';allNoteRows=data.items.filter(n=>n.owner===owner);window.opened.push(['student',owner])}
         function paintAllStudentNotes(){window.opened.push(['preview',selectedNoteKey])}
         function collapseLearningListOnMobile(){}
         """
@@ -345,13 +513,14 @@ class ResponsiveStudyLayout(unittest.TestCase):
             browser=p.chromium.launch(headless=True,executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
             try:
                 page=browser.new_page(viewport={'width':1024,'height':800})
-                page.set_content(styles+'<body data-studio-session-role="teacher"><main class="wrap"></main></body>')
-                page.add_script_tag(content=harness+management+picker)
-                page.evaluate("()=>openTeacherStudentPicker('notes')")
-                dialog=page.locator('#teacherStudentPicker')
-                lessons=dialog.locator('.teacher-note-picker-lesson')
-                expect(dialog.get_by_role('button',name='날짜별')).to_have_attribute('aria-pressed','true')
-                expect(dialog.locator('input[type=date]')).to_have_value('2026-12-19')
+                page.set_content(styles+'<body data-studio-session-role="teacher"><main class="wrap"><section id="teacherNotesPage"><div id="teacherNotesBody"></div></section></main></body>')
+                page.add_script_tag(content=harness+picker)
+                page.evaluate("()=>(currentStudioView='teacherNotesPage',loadTeacherNotesPage())")
+                panel=page.locator('#teacherNotesPage')
+                expect(page.locator('dialog[open]')).to_have_count(0)
+                lessons=panel.locator('.teacher-note-picker-lesson')
+                expect(panel.get_by_role('button',name='날짜별')).to_have_attribute('aria-pressed','true')
+                expect(panel.locator('input[type=date]')).to_have_value('2026-12-19')
                 expect(lessons).to_have_count(2)
                 expect(lessons.nth(0)).to_contain_text('10:00–10:50')
                 expect(lessons.nth(0)).to_contain_text('작성 완료')
@@ -359,31 +528,31 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(lessons.nth(1)).to_contain_text('미작성')
                 for width in (1024,390,320):
                     page.set_viewport_size({'width':width,'height':800})
-                    self.assertTrue(dialog.evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
+                    self.assertTrue(panel.evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
                     for row in lessons.all():
                         self.assertTrue(row.evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
-                dialog.get_by_role('button',name='이전 날짜').click()
+                panel.get_by_role('button',name='이전 날짜').click()
                 expect(lessons).to_have_count(1)
                 expect(lessons.first).to_contain_text('Student B')
                 expect(lessons.first).to_contain_text('작성 완료')
-                dialog.get_by_role('button',name='오늘',exact=True).click()
+                panel.get_by_role('button',name='오늘',exact=True).click()
                 expect(lessons).to_have_count(2)
-                dialog.get_by_role('button',name='다음 날짜').click()
+                panel.get_by_role('button',name='다음 날짜').click()
                 expect(lessons).to_have_count(1)
                 expect(lessons.first).to_contain_text('14:00–14:50')
-                dialog.get_by_role('button',name='학생별').click()
-                expect(dialog.locator('input[type=date]')).to_be_hidden()
-                expect(dialog.get_by_role('button',name='Student A')).to_be_visible()
-                expect(dialog.get_by_role('button',name='Student B')).to_be_visible()
-                dialog.get_by_role('searchbox',name='Search students').fill('Student A')
-                expect(dialog.get_by_role('button',name='Student B')).to_have_count(0)
-                dialog.get_by_role('button',name='날짜별').click()
-                dialog.get_by_role('button',name='오늘',exact=True).click()
+                panel.get_by_role('button',name='학생별').click()
+                expect(panel.locator('input[type=date]')).to_be_hidden()
+                expect(panel.get_by_role('button',name='Student A')).to_be_visible()
+                expect(panel.get_by_role('button',name='Student B')).to_be_visible()
+                panel.get_by_role('searchbox',name='Search students').fill('Student A')
+                expect(panel.get_by_role('button',name='Student B')).to_have_count(0)
+                panel.get_by_role('button',name='날짜별').click()
+                panel.get_by_role('button',name='오늘',exact=True).click()
                 expect(lessons).to_have_count(2)
                 lessons.first.get_by_role('button',name='일지 보기').click()
-                expect(dialog).to_have_count(0)
+                expect(lessons).to_have_count(0)
                 self.assertEqual(page.evaluate('window.opened'),[['student','a'],['preview','first']])
-                page.evaluate("()=>openTeacherStudentPicker('notes')")
+                page.evaluate("()=>(currentStudioView='teacherNotesPage',loadTeacherNotesPage())")
                 expect(lessons).to_have_count(2)
                 lessons.nth(1).get_by_role('button',name='일지 작성').click()
                 self.assertEqual(page.evaluate('window.opened.at(-1)'),['edit','second'])
@@ -395,13 +564,10 @@ class ResponsiveStudyLayout(unittest.TestCase):
         styles = ''.join((ROOT / path).read_text() for path in re.findall(
             r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', shell))
         source = (ROOT / 'frontend/js/teacher-workspace.js').read_text()
-        library = source[source.index('async function openTeacherMaterialLibrary('):
+        library = source[source.index('function mountTeacherLibrary('):
                          source.index('function setNoteLibrarySelection(')]
-        management = (ROOT / 'frontend/js/lesson-management.js').read_text()
-        management = management[management.index('function managementDialog('):
-                                management.index('const inviteStudentDialog=managementDialog(')]
         harness = """
-        const local=false,config={review:false};
+        let activeLibrary;const local=false,config={review:false};
         function qaIdentity(){return 'teacher'}
         function make(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e}
         function button(text,cls,fn){const b=make('button',cls,text);b.type='button';b.onclick=fn;return b}
@@ -429,30 +595,31 @@ class ResponsiveStudyLayout(unittest.TestCase):
             browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
             try:
                 page = browser.new_page(viewport={'width':1440,'height':900})
-                page.set_content(styles+'<body data-studio-session-role="teacher"><main class="wrap"></main></body>')
-                page.add_script_tag(content=harness+management+library)
-                page.evaluate('()=>openTeacherMaterialLibrary()')
-                dialog=page.locator('#teacherMaterialLibraryDialog')
-                rows=dialog.locator('.teacher-library-rows')
-                detail=dialog.locator('.teacher-library-detail')
+                page.set_content(styles+'<body data-studio-session-role="teacher"><main class="wrap" id="studioMain"><section class="teacher-library" id="teacherLibraryPage"></section></main></body>')
+                page.add_script_tag(content=harness+library)
+                page.evaluate('()=>mountTeacherLibrary(document.querySelector(\'#teacherLibraryPage\'))')
+                expect(page.locator('dialog[open]')).to_have_count(0)
+                panel=page.locator('#teacherLibraryPage')
+                rows=panel.locator('.teacher-library-rows')
+                detail=panel.locator('.teacher-library-detail')
                 expect(rows.locator('.teacher-library-row')).to_have_count(2)
                 rows.locator('[data-material-id="material-1"]').click()
                 expect(rows.locator('[data-material-id="material-1"]')).to_have_attribute('aria-current','true')
                 expect(detail.locator('h3')).to_have_text('Inside Out Novel Ch 5')
                 expect(detail.get_by_role('button',name='리더에서 열기')).to_be_visible()
-                expect(dialog.get_by_role('button',name='Assign selected (0)')).to_have_count(0)
-                expect(dialog.get_by_role('button',name='Delete selected (0)')).to_have_count(0)
+                expect(panel.get_by_role('button',name='Assign selected (0)')).to_have_count(0)
+                expect(panel.get_by_role('button',name='Delete selected (0)')).to_have_count(0)
                 rows.locator('input[type=checkbox]').first.check()
-                expect(dialog.get_by_role('button',name='Assign selected (1)')).to_be_enabled()
-                expect(dialog.get_by_role('button',name='Delete selected (1)')).to_be_enabled()
+                expect(panel.get_by_role('button',name='Assign selected (1)')).to_be_enabled()
+                expect(panel.get_by_role('button',name='Delete selected (1)')).to_be_enabled()
                 for cards in (False,True):
                     if cards:
-                        dialog.get_by_role('button',name='Cards',exact=True).click()
+                        panel.get_by_role('button',name='Cards',exact=True).click()
                     for width in (1440,1024,760,390,320):
                         with self.subTest(cards=cards,width=width):
                             page.set_viewport_size({'width':width,'height':900})
                             page.evaluate('()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))')
-                            self.assertTrue(dialog.evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
+                            self.assertTrue(panel.evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
                             self.assertTrue(rows.evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
                             self.assertTrue(detail.evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
                             for row in rows.locator('.teacher-library-row').all():
@@ -470,20 +637,20 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             else:
                                 self.assertGreaterEqual(right['y'],left['y']+left['height']-1)
                             for name in ('New material','Assign selected (1)','Delete selected (1)'):
-                                box=dialog.get_by_role('button',name=name,exact=True).bounding_box()
+                                box=panel.get_by_role('button',name=name,exact=True).bounding_box()
                                 self.assertGreaterEqual(box['height'],44)
-                                self.assertLess(box['width'],dialog.bounding_box()['width']-30)
-                dialog.get_by_role('button',name='List',exact=True).click()
-                dialog.get_by_role('combobox',name='Material filter').select_option('archived')
+                                self.assertLess(box['width'],panel.bounding_box()['width']-30)
+                panel.get_by_role('button',name='List',exact=True).click()
+                panel.get_by_role('combobox',name='Material filter').select_option('archived')
                 expect(rows.locator('.teacher-library-row')).to_have_count(1)
                 expect(rows.locator('.teacher-library-select')).to_be_hidden()
-                expect(dialog.get_by_role('button',name='Assign selected (0)')).to_have_count(0)
+                expect(panel.get_by_role('button',name='Assign selected (0)')).to_have_count(0)
                 row=rows.locator('.teacher-library-row')
                 self.assertAlmostEqual(row.locator('button').bounding_box()['width'],row.bounding_box()['width'],delta=2)
-                dialog.get_by_role('combobox',name='Material filter').select_option('all')
+                panel.get_by_role('combobox',name='Material filter').select_option('all')
                 expect(rows.locator('.teacher-library-row')).to_have_count(2)
                 rows.get_by_role('checkbox',name='Select Inside Out Novel Ch 5',exact=True).check()
-                delete=dialog.get_by_role('button',name='Delete selected (1)',exact=True)
+                delete=panel.get_by_role('button',name='Delete selected (1)',exact=True)
                 page.once('dialog',lambda alert: alert.dismiss())
                 delete.click()
                 self.assertEqual(page.evaluate('window.deleteCalls'),[])
@@ -491,8 +658,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.once('dialog',lambda alert: alert.accept())
                 delete.click()
                 expect(rows.locator('.teacher-library-row')).to_have_count(1)
-                expect(dialog.get_by_role('button',name='Delete selected (0)')).to_have_count(0)
-                expect(dialog.get_by_role('status')).to_have_text('1 material(s) deleted from library.')
+                expect(panel.get_by_role('button',name='Delete selected (0)')).to_have_count(0)
+                expect(panel.get_by_role('status')).to_have_text('1 material(s) deleted from library.')
                 rows.locator('[data-material-id="material-2"]').click()
                 page.once('dialog',lambda alert: alert.accept())
                 detail.get_by_role('button',name='Delete',exact=True).click()
@@ -570,10 +737,11 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     page.set_viewport_size({'width':width,'height':800})
                     page.evaluate('window.scrollTo(0,0)')
                     self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'),width+1)
-                    self.assertGreater(ed.bounding_box()['width'],width*.75)
+                    self.assertAlmostEqual(page.locator('#adminAllNotesPage').bounding_box()['width'],min(790,page.evaluate('document.documentElement.clientWidth')-24),delta=2)
+                    self.assertGreater(ed.bounding_box()['width'],min(790,width)*.75)
                     self.assertGreater(ed.bounding_box()['height'],300)
                     self.assertEqual(f.locator('.note-writing-toolbar').evaluate('el=>getComputedStyle(el).position'),'sticky')
-                    self.assertEqual(f.locator('.lesson-note-actions').evaluate('el=>getComputedStyle(el).position'),'sticky')
+                    self.assertEqual(f.locator('.lesson-note-actions').evaluate('el=>getComputedStyle(el).position'),'sticky' if width>660 else 'static')
             finally:
                 browser.close()
 
@@ -802,24 +970,24 @@ class ResponsiveStudyLayout(unittest.TestCase):
         styles=''.join((ROOT/path).read_text() for path in re.findall(
             r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',shell))
         source=(ROOT/'frontend/js/teacher-workspace.js').read_text()
-        library=source[source.index('async function openTeacherMaterialLibrary('):source.index('function setNoteLibrarySelection(')]
+        library=source[source.index('function mountTeacherLibrary('):source.index('function setNoteLibrarySelection(')]
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
             try:
                 for width in (1100,390,320):
                     with self.subTest(width=width):
                         page=browser.new_page(viewport={'width':width,'height':840})
-                        page.set_content(styles+'<main class="wrap"></main>')
+                        page.set_content(styles+'<main class="wrap" id="studioMain"><section class="teacher-library" id="teacherLibraryPage"></section></main>')
                         page.add_script_tag(content="""
-                            const qaIdentity=()=> 'teacher',local=false,config={},materialPageOwner='different';
+                            let activeLibrary;const qaIdentity=()=> 'teacher',local=false,config={},materialPageOwner='different';
                             const make=(tag,cls='',text='')=>{const el=document.createElement(tag);el.className=cls;el.textContent=text;return el};
                             const button=(label,cls,callback)=>{const el=make('button',cls,label);el.type='button';el.onclick=callback;return el};
-                            const managementDialog=(id,title)=>{const d=make('dialog');d.id=id;const head=make('div','month'),h=make('h2','',title),body=make('div');body.id=id+'Body';head.append(h,button('Close','secondary',()=>d.close()));d.append(head,body);document.body.append(d);return d};
+
                             const workspace=async()=>({students:[{id:'student',name:'Sample student'},{id:'other',name:'Another student'}]});
                             const matchesSearch=(q,s)=>s.toLowerCase().includes(q.toLowerCase()),teacherStudentName=s=>s.name,lessonPager=()=>{};
                             let attempts=0;
                             async function api(path,data){if(data?.action==='assign'){attempts++;if(attempts===1)throw Error('Request failed');return {assigned:1}}return {page:1,pages:1,items:[{id:'material',title:'Sample material with a long title',filename:'sample.pdf'}]}}
-                        """+library+"openTeacherMaterialLibrary()")
+                        """+library+"mountTeacherLibrary(document.querySelector(\'#teacherLibraryPage\'))")
                         expect(page.locator('.teacher-library-row')).to_be_visible()
                         expect(page.locator('.teacher-library-actions')).not_to_be_visible()
                         check=page.locator('.teacher-library-row input')
@@ -830,19 +998,19 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         expect(page.locator('.teacher-library-layout')).not_to_be_visible()
                         expect(page.locator('.teacher-library-toolbar')).not_to_be_visible()
                         expect(page.locator('.teacher-library-assignment')).to_be_visible()
-                        expect(page.locator('#teacherMaterialLibraryDialog h2')).to_have_text('Assign materials')
+                        expect(page.locator('#teacherLibraryPage h2')).to_have_text('Assign materials')
                         page.get_by_label('Sample student',exact=True).check()
                         page.get_by_role('button',name='Assign to 1 student',exact=True).click()
-                        expect(page.locator('#teacherMaterialLibraryDialogBody>.message')).to_have_text('Request failed')
+                        expect(page.locator('#teacherLibraryPage .teacher-library-body>.message')).to_have_text('Request failed')
                         expect(page.get_by_label('Sample student',exact=True)).to_be_checked()
                         page.get_by_role('button',name='Assign to 1 student',exact=True).click()
                         expect(page.locator('.teacher-library-assignment')).not_to_be_visible()
                         expect(page.locator('.teacher-library-layout')).to_be_visible()
-                        expect(page.locator('#teacherMaterialLibraryDialog h2')).to_have_text('Lesson Materials Library')
-                        expect(page.locator('#teacherMaterialLibraryDialogBody>.message')).to_have_text('1 material assigned.')
+                        expect(page.locator('#teacherLibraryPage h2')).to_have_text('Lesson Materials')
+                        expect(page.locator('#teacherLibraryPage .teacher-library-body>.message')).to_have_text('1 material assigned.')
                         expect(check).not_to_be_checked()
                         expect(page.locator('.teacher-library-actions')).not_to_be_visible()
-                        self.assertTrue(page.locator('#teacherMaterialLibraryDialog').evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
+                        self.assertTrue(page.locator('#teacherLibraryPage').evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
                         page.close()
             finally:
                 browser.close()
@@ -1065,7 +1233,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
             browser=p.chromium.launch(headless=True,executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
             try:
                 page=browser.new_page()
-                page.set_content('<main>'+markup+'<div id="lessonNotesPanel">Sample lesson note</div></main><style>.hidden{display:none!important}</style>')
+                page.set_content('<main>'+markup+'</main><style>.hidden{display:none!important}</style>')
                 page.add_script_tag(content="""
                     const $=s=>document.querySelector(s);
                     let student={id:'sample',guest_trial:false},admin=false,config={review:false},

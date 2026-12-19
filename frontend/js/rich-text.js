@@ -40,7 +40,7 @@ function richSelection(editors,enabled=()=>true){
  return {save,restore,select,bookmark,restoreBookmark,get range(){return range},clear(){range=null;editor=editors[0]}};
 }
 function richValue(f){const ed=f.querySelector('.rich-editor');if(!ed)return null;const html=sanitizedRichHtml(ed.innerHTML);if(html.length>1500000)throw Error('본문 이미지 용량을 줄여 주세요 (최대 1.5 MB).');return html}
-const noteRichForms=new Set(['noteForm','calendarNoteForm','inlineNoteForm','historicalNoteForm']);
+const noteRichForms=new Set(['noteForm','inlineNoteForm']);
 const noteFontSizes=[12,16,18,24,32,40,48,60,72,96,120,144];
 function installRich(id,name){
  const f=$('#'+id),ta=f.elements[name],ed=make('div','rich-editor'),bar=make('div','rich-toolbar'),lesson=noteRichForms.has(id);
@@ -76,7 +76,7 @@ function installRich(id,name){
   const sizes=make('select');sizes.setAttribute('aria-label','글씨 크기');sizes.classList.add('note-font-preset');
   for(const n of noteFontSizes)sizes.add(new Option(n+' px',String(n)));
   const custom=make('input');custom.type='text';custom.inputMode='numeric';custom.maxLength=3;custom.className='note-font-custom';custom.setAttribute('aria-label','Custom font size (px)');custom.title='Custom font size: 8–144 px';
-  sizes.value=custom.value='16';
+  sizes.value=custom.defaultValue='16';sizes.selectedOptions[0].defaultSelected=true;
   function applySize(value){
    if(!/^\d{1,3}$/.test(value)||Number(value)<8||Number(value)>144){custom.value=String(requestedSize);return;}
    if(!selection.restore())return;
@@ -102,9 +102,9 @@ function installRich(id,name){
   for(const [i,n] of richSizes.entries())sizes.add(new Option(n+' px',String(i+1)));
   sizes.value='3';sizes.onmousedown=saveSelection;sizes.onchange=()=>command('fontSize',sizes.value);bar.append(sizes);
  }
- const color=make('input');color.type='color';color.value='#332b3e';color.setAttribute('aria-label','글자 색상');color.onmousedown=saveSelection;color.onchange=()=>command('foreColor',color.value);bar.append(color);
+ const color=make('input');color.type='color';color.defaultValue='#332b3e';color.setAttribute('aria-label','글자 색상');color.onmousedown=saveSelection;color.onchange=()=>command('foreColor',color.value);bar.append(color);
  if(lesson||id==='materialNoteForm'){
-  const highlight=make('input');highlight.type='color';highlight.value='#fff1a8';highlight.setAttribute('aria-label','Highlight · 형광펜 색상');
+  const highlight=make('input');highlight.type='color';highlight.defaultValue='#fff1a8';highlight.setAttribute('aria-label','Highlight · 형광펜 색상');
   const apply=tool('Highlight','hiliteColor','Highlight',highlight.value);
   apply.onclick=()=>command('hiliteColor',highlight.value);highlight.onmousedown=saveSelection;highlight.onchange=()=>command('hiliteColor',highlight.value);bar.append(highlight);
  }
@@ -112,7 +112,7 @@ function installRich(id,name){
  if(lesson){
   const zoom=make('select','note-editor-zoom');zoom.setAttribute('aria-label','Editor zoom');zoom.title='Editor zoom (not saved in lesson content)';
   for(const n of [75,100,125,150,175,200])zoom.add(new Option(n+'% view',String(n)));
-  zoom.value='100';zoom.onchange=()=>{ed.style.setProperty('--note-editor-zoom',String(Number(zoom.value)/100));};
+  zoom.value='100';zoom.selectedOptions[0].defaultSelected=true;zoom.onchange=()=>{for(const opt of zoom.options)opt.defaultSelected=opt.value===zoom.value;ed.style.setProperty('--note-editor-zoom',String(Number(zoom.value)/100));};
   bar.append(zoom);
   bar.classList.add('note-writing-toolbar');bar.setAttribute('role','group');bar.setAttribute('aria-label','Text formatting');
   f.addEventListener('reset',()=>{requestedSize=16;bar.querySelector('.note-font-custom').value='16';bar.querySelector('.note-font-preset').value='16';});

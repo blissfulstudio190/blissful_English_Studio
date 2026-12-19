@@ -583,7 +583,7 @@ class BrowserSignup(unittest.TestCase):
         from studio_page import load_studio_page
         root = Path(__file__).resolve().parents[1]
         styles = ''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>', load_studio_page()))
-        pages = ('student-management','teacher-accounting','teacher-profile','teacher-messages',
+        pages = ('pass-purchase','student-management','teacher-accounting','teacher-profile','teacher-messages',
                  'teacher-lesson-notes','teacher-materials')
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True,args=['--no-sandbox'])
@@ -591,7 +591,7 @@ class BrowserSignup(unittest.TestCase):
                 page = browser.new_page(viewport={'width':1920,'height':1000})
                 for width in (1920,1366,390):
                     page.set_viewport_size({'width':width,'height':900})
-                    widths = []
+                    widths = {}
                     for name in pages:
                         markup = (root/'frontend/pages'/f'{name}.html').read_text()
                         markup = markup.replace('class="hidden"', 'class=""', 1)
@@ -600,7 +600,7 @@ class BrowserSignup(unittest.TestCase):
                         section = page.locator('main.wrap>section').first
                         box = section.bounding_box()
                         self.assertIsNotNone(box,name)
-                        widths.append(box['width'])
+                        widths[name] = box['width']
                         self.assertLessEqual(box['width'],1201,name)
                         self.assertGreaterEqual(box['x'],0,name)
                         self.assertLessEqual(box['x']+box['width'],width+1,name)
@@ -611,7 +611,15 @@ class BrowserSignup(unittest.TestCase):
                         if name == 'teacher-messages' and width > 760:
                             self.assertGreaterEqual(page.locator('.teacher-split').bounding_box()['height'],520)
                             self.assertLessEqual(page.locator('.teacher-list-pane').bounding_box()['width'],301)
-                    self.assertLessEqual(max(widths)-min(widths),2)
+                    for name, measured in widths.items():
+                        if name in ('student-management', 'teacher-accounting'):
+                            self.assertAlmostEqual(measured, widths['student-management'], delta=1)
+                            if width >= 1366:
+                                self.assertAlmostEqual(measured, 1200, delta=1, msg=name)
+                        else:
+                            self.assertAlmostEqual(measured, widths['pass-purchase'], delta=1, msg=name)
+                            if width >= 1366:
+                                self.assertAlmostEqual(measured, 790, delta=1, msg=name)
             finally:
                 browser.close()
 

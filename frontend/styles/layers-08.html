@@ -39,10 +39,10 @@ footer .footer-bottom-row>button#contactCenterOpen:hover{background:#d8c6ed!impo
 @media(min-width:781px){footer .footer-bottom-row>button#contactCenterOpen:not([hidden]):not(.hidden){bottom:8px}}
 body:has(footer #contactCenterOpen:not([hidden])) footer{padding-bottom:64px}
 body.mobile-menu-active:has(footer #contactCenterOpen:not([hidden])) footer{padding-bottom:64px}
-/* Profile settings contain interactive controls down to the bottom; support stays in normal flow here. */
-body:has(:is(#teacherProfile,#profile):not(.hidden):not([hidden])) footer .footer-bottom-row{height:auto}
-body:has(:is(#teacherProfile,#profile):not(.hidden):not([hidden])) footer .footer-bottom-row>button#contactCenterOpen:not([hidden]):not(.hidden){position:static!important;margin:6px 0!important}
-body:has(:is(#teacherProfile,#profile):not(.hidden):not([hidden])) footer{padding-bottom:24px}
+/* Keep support below the final interactive row on settings and teaching pages. */
+body:has(:is(#teacherProfile,#profile,#studentNotePage,#teacherNotesPage,#teacherLibraryPage,#adminAllNotesPage,#adminMaterialsPage,#accountingPage,#teacherMessagesPage):not(.hidden):not([hidden])) footer .footer-bottom-row{height:auto}
+body:has(:is(#teacherProfile,#profile,#studentNotePage,#teacherNotesPage,#teacherLibraryPage,#adminAllNotesPage,#adminMaterialsPage,#accountingPage,#teacherMessagesPage):not(.hidden):not([hidden])) footer .footer-bottom-row>button#contactCenterOpen:not([hidden]):not(.hidden){position:static!important;margin:6px 0!important}
+body:has(:is(#teacherProfile,#profile,#studentNotePage,#teacherNotesPage,#teacherLibraryPage,#adminAllNotesPage,#adminMaterialsPage,#accountingPage,#teacherMessagesPage):not(.hidden):not([hidden])) footer{padding-bottom:24px}
 body.mobile-menu-active:has(:is(#teacherProfile,#profile):not(.hidden):not([hidden])) footer{padding-bottom:64px}
 footer :is(#contactCenterOpen,#installApp,.business-name-admin):focus-visible{outline:2px solid #795ca7;outline-offset:2px}
 @media(max-width:760px){
@@ -160,7 +160,7 @@ body:has(#account:not(.hidden)) footer #footerContact:empty{display:none}
 
 
 <style id="compact-pass-purchase">
-#passes,#passes .pass-purchase-layout,#passPurchaseCard{box-sizing:border-box;width:100%;min-width:0;max-width:100%}
+#passes .pass-purchase-layout,#passPurchaseCard{box-sizing:border-box;width:100%;min-width:0;max-width:100%}
 #passes .pass-purchase-layout{max-width:none;margin-inline:0}
 #passPurchaseCard{padding:clamp(12px,2.4vw,22px);overflow-wrap:anywhere}
 #passPurchaseCard>.sub{margin:0 0 10px!important;font-size:13px;line-height:1.5}
@@ -293,7 +293,7 @@ body[data-studio-session-role="teacher"]>header>nav.header-nav #teacherLogout .h
 }
 
 /* Keep viewport width stable when switching between short and long student panels. */
-html:has(:is(#profile,#myLessons,#passes,#checkout):not(.hidden)){scrollbar-gutter:stable}
+html:has(main.wrap>section[id]:not(.hidden,[hidden],.writing-focus,.note-editor-focus,#teacher,#accountingPage,#extras,#student,#account,#about,#teacherReaderPage)){scrollbar-gutter:stable}
 </style>
 <style id="study-certificates-style">
 #certificateDialog{width:min(92vw,740px);max-height:90vh;overflow:auto}
@@ -927,8 +927,8 @@ button.compact-action,.bank-depositor-edit button{min-height:var(--studio-compac
 
 
 <style id="teacher-note-editor-expansion">
-:is(#noteForm,#calendarNoteForm,#inlineNoteForm,#historicalNoteForm) .rich-editor{box-sizing:border-box;width:100%;min-height:clamp(330px,48dvh,580px)!important;max-height:none!important;resize:vertical;overflow:auto}
-:is(#noteForm,#calendarNoteForm,#historicalNoteForm) .private-note-source[hidden]{display:none!important}
+:is(#noteForm,#inlineNoteForm) .rich-editor{box-sizing:border-box;width:100%;min-height:clamp(330px,48dvh,580px)!important;max-height:none!important;resize:vertical;overflow:auto}
+:is(#noteForm,#inlineNoteForm) .private-note-source[hidden]{display:none!important}
 .teacher-private-editor:has([data-open-private-note]){padding:9px 12px;margin-top:12px}
 .teacher-private-editor [data-open-private-note]{min-height:38px}
 dialog.expandable-note-dialog{box-sizing:border-box;width:min(900px,calc(100% - 24px));max-width:calc(100% - 24px);max-height:calc(100dvh - 24px);overflow:auto}
@@ -937,7 +937,7 @@ dialog.expandable-note-dialog>.month h2{flex:1;min-width:0}
 dialog.expandable-note-dialog textarea{width:100%;box-sizing:border-box;min-height:clamp(240px,45dvh,520px)!important;resize:vertical}
 dialog.expandable-note-dialog.note-fullscreen{width:100vw!important;max-width:100vw!important;height:100dvh!important;max-height:100dvh!important;inset:0!important;margin:0!important;border-radius:0!important;padding:clamp(12px,2vw,28px)!important}
 dialog.expandable-note-dialog.note-fullscreen textarea{min-height:calc(100dvh - 220px)!important}
-@media(max-width:600px){:is(#noteForm,#calendarNoteForm,#inlineNoteForm,#historicalNoteForm) .rich-editor{min-height:340px!important}dialog.expandable-note-dialog>.month h2{flex-basis:100%}}
+@media(max-width:600px){:is(#noteForm,#inlineNoteForm) .rich-editor{min-height:340px!important}dialog.expandable-note-dialog>.month h2{flex-basis:100%}}
 </style>
 
 <style id="learning-legible-typography">
@@ -1062,7 +1062,7 @@ body :is(.rich-editor,.rich-render,.diary-rich-editor) :is(i,em){font-style:ital
 :is(main,dialog) :is(.rich-toolbar,.lesson-annotation-toolbar){background-color:var(--studio-toolbar-bg);border-color:var(--studio-reading-border)}
 #myLessons .lesson-note-inline{background-color:var(--studio-reading-surface);border-color:var(--studio-reading-border);color:var(--studio-reading-ink)}
 :is(#studentMaterialsPage,#adminAllNotesPage,#adminMaterialsPage) :is(.student-material-preview,.teacher-detail-pane,.teacher-list-pane,.student-material-list){background-color:var(--studio-reading-surface);border-color:var(--studio-reading-border)}
-:is(#lessonNoteDialog,#lessonNotesListDialog,#learningToolsDialog,#noteQuestionDialog,dialog.expandable-note-dialog){background-color:var(--studio-reading-surface);color:var(--studio-reading-ink)}
+:is(#learningToolsDialog,#noteQuestionDialog,dialog.expandable-note-dialog){background-color:var(--studio-reading-surface);color:var(--studio-reading-ink)}
 #teacherReaderPage .reader-workspace{background-color:var(--studio-reading-surface);border-color:var(--studio-reading-border)}
 #teacherReaderPage :is(.reader-toolbar,.reader-paper-tools){background-color:var(--studio-toolbar-bg);border-color:var(--studio-reading-border)}
 #teacherReaderPage .reader-paper{background-color:var(--studio-reader-bg);color:var(--studio-reading-ink)}
