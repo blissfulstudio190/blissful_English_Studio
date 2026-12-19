@@ -84,6 +84,7 @@ def _form(reference, name, phone, duration, quantity, amount, *, test=False):
     label = '체험 수강권' if quantity == 1 else '1:1 영어 수강권'
     prefix = '[테스트] ' if test else ''
     return jsonify(orderId=reference, name=name, phone=phone, amount=str(amount),
+                   formattedAmount=f'{amount:,}',
                    item=f'{prefix}{label} {duration}분 × {quantity}회', test=test)
 
 

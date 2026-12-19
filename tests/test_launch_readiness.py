@@ -2706,10 +2706,12 @@ class LaunchReadiness(unittest.TestCase):
                     c.execute('DELETE FROM students WHERE id=?', (owner,))
 
     def test_galaxy_all_seven_card_invoices(self):
-        cases = [(25,4,100000), (25,8,192000), (50,4,190000), (50,8,370000),
-                 (100,4,360000), (100,8,700000), (50,1,24000)]
+        cases = [(25,4,100000,'100,000'), (25,8,192000,'192,000'),
+                 (50,4,190000,'190,000'), (50,8,370000,'370,000'),
+                 (100,4,360000,'360,000'), (100,8,700000,'700,000'),
+                 (50,1,24000,'24,000')]
         with self.galaxy_checkout() as (buy, invoice, cancel, connection):
-            for minutes, count, price in cases:
+            for minutes, count, price, formatted in cases:
                 with self.subTest(minutes=minutes, count=count, price=price):
                     connection.reset_mock()
                     practice = invoice(f'TEST{minutes}x{count}')
@@ -2718,6 +2720,7 @@ class LaunchReadiness(unittest.TestCase):
                     self.assertEqual(practice.json['name'], '테스트')
                     self.assertEqual(practice.json['phone'], '010')
                     self.assertEqual(practice.json['amount'], str(price))
+                    self.assertEqual(practice.json['formattedAmount'], formatted)
                     order = buy(minutes, count, amount=1, name='ignored', phone='ignored')
                     self.assertEqual(order.status_code, 200, order.json)
                     self.assertEqual(order.json['amount'], price)
@@ -2735,7 +2738,7 @@ class LaunchReadiness(unittest.TestCase):
                     self.assertEqual(res.headers['Cache-Control'], 'no-store')
                     label = '체험 수강권' if count == 1 else '1:1 영어 수강권'
                     self.assertEqual(res.json, dict(name='모의 주문', phone='01000000000', amount=str(price),
-                        item=f'{label} {minutes}분 × {count}회', orderId=ref, test=False))
+                        formattedAmount=formatted, item=f'{label} {minutes}분 × {count}회', orderId=ref, test=False))
                     self.assertEqual(practice.json['item'], '[테스트] '+res.json['item'])
                     with self.studio.db() as c:
                         row = c.execute('SELECT status, remaining FROM pass_orders WHERE id=?',(order.json['id'],)).fetchone()
