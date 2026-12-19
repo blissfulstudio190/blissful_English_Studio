@@ -16,7 +16,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
         """Use the production DOM, player mapping and full cascade, with no external services."""
         from studio_page import load_studio_page
         html = load_studio_page()
-        self.assertNotRegex(html, r'(?:Karen도|해당 학생과 Karen만)\s*(?:학습 지도를 위해 )?(?:확인할|볼) 수 있습니다')
+        self.assertNotRegex(html, r'(?:Karen도|해당 학생과 Karen만|저장한 표현과 메모는 담당 강사도)\s*(?:학습 지도를 위해 )?(?:확인할|볼) 수 있습니다')
         def serve(route):
             request = route.request
             if request.resource_type == 'document':
@@ -127,6 +127,21 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     save.click()
                     expect(notice).to_have_text('이미 저장되어 있습니다.')
                     expect(notice).to_have_css('color', 'rgb(64, 75, 87)')
+                    dialog.get_by_role('button', name='계속 읽기').click()
+                    # Profile speech formerly inherited purple at every severity.
+                    # Exercise every named region under the composed style cascade.
+                    for region in ('profileVoiceStatus','teacherProfileVoiceStatus','teacherIdentityStatus',
+                                   'publicIdStatus','vocabStatus','reviewStatus','qaStatus','teacherMessageStatus',
+                                   'teacherMessageReplyStatus','calendarNoteStatus','inlineNoteStatus',
+                                   'slotWatchStatus','siteNoticeStatus','materialSaveStatus','dailyAdminStatus',
+                                   'notificationStatus','boardStatus','calendarSubscriptionStatus'):
+                        colors = page.evaluate("""id=>{
+                            const el=document.getElementById(id);
+                            return ['success','error','info'].map(state=>{
+                              setStudioNotice(el,'Sample',state);return getComputedStyle(el).color
+                            });
+                        }""",region)
+                        self.assertEqual(colors,['rgb(30, 78, 146)','rgb(157, 63, 54)','rgb(64, 75, 87)'],region)
                     self.assertEqual(errors, [])
                 finally:
                     browser.close()
