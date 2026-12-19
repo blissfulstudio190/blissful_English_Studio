@@ -18,6 +18,7 @@ from flask import jsonify, redirect, request, session
 import studio_account_mail as mail
 import studio_request_context as context
 import studio_settings as settings
+import studio_social_links as links
 import studio_social_providers as providers
 from studio_security import password_matches
 from studio_social_providers import digest
@@ -28,48 +29,13 @@ FLOW_TTL = 600
 GRANT_TTL = 1800
 
 
-def pending(c):
-    # The ticket visible in the form prevents tabs from submitting each
-    # other's signup. The signed session proof is required independently.
-    proof = session.get('social_proof')
-    if not proof:
-        return None
-    row = c.execute('SELECT * FROM student_social_flows WHERE digest=? AND subject IS NOT NULL AND expires>?',
-                    (digest(proof), time.time())).fetchone()
-    return row if row and row['provider'] in providers.available() else None
-
-
-def public_pending():
-    if not session.get('social_proof'):
-        return None
-    with context.db() as c:
-        row = pending(c)
-        if row:
-            return dict(provider=row['provider'], email=row['email'], ticket=row['digest'],
-                        target=row['target'], verified=bool(row['verified']), sent=bool(row['sent']))
-    return None
-
-
-def attach(c, student_id, email, ticket):
-    """Consume a browser-bound proof only inside a verified signup transaction."""
-    row = pending(c)
-    if not row or row['digest'] != ticket or not row['verified'] or row['email'] != email:
-        raise ValueError('간편 로그인 인증이 만료되었어요. 다시 시도해 주세요.')
-    link(c, row['provider'], row['subject'], student_id)
-    c.execute('DELETE FROM student_social_flows WHERE digest=?', (row['digest'],))
-
-
-def link(c, provider, subject, student_id):
-    """Insert only. Both unique constraints are intentional.
-
-    Another student cannot claim an existing subject. A second subject
-    from this provider cannot silently replace an existing login method.
-    """
-    try:
-        c.execute('INSERT INTO student_social_accounts(provider,subject,student_id) VALUES(?,?,?)',
-                  (provider, subject, student_id))
-    except sqlite3.IntegrityError:
-        raise ValueError('이미 연결된 계정이 있어요. 기존 로그인 방법을 이용해 주세요.') from None
+def clear_signup(c):
+    # An interrupted registration may also have an email proof. Remove the
+    # matching grant only, so another browser's challenge is unaffected.
+    old = session.pop('signup_proof', None)
+    if old:
+        c.execute('DELETE FROM signup_tokens WHERE digest=?', (mail.signup_digest(old),))
+    session.pop('signup_link_digest', None)
 
 
 def clear_flow(c):
@@ -95,10 +61,7 @@ def start(provider):
     with context.db() as c:
         c.execute('BEGIN IMMEDIATE')
         clear_flow(c)
-        old = session.pop('signup_proof', None)
-        if old:
-            c.execute('DELETE FROM signup_tokens WHERE digest=?', (mail.signup_digest(old),))
-        session.pop('signup_link_digest', None)
+        clear_signup(c)
         c.execute('DELETE FROM student_social_flows WHERE expires<=?', (time.time(),))
         c.execute('''INSERT INTO student_social_flows(digest,provider,expires,target,remember)
                      VALUES(?,?,?,?,?)''', (digest(proof), provider, time.time()+FLOW_TTL, target,
@@ -138,7 +101,7 @@ def finish(provider, sign_in):
         # Look up the original subject first. Email changes at the provider
         # must never transfer an established login to a different student.
         if linked:
-            login(c, linked, row, sign_in)
+            links.login(c, linked, row, sign_in)
             c.commit()
             return redirect('/?page=' + row['target'])
         # No existing mapping. Rotate the proof so a replay of the original
@@ -148,44 +111,11 @@ def finish(provider, sign_in):
                      VALUES(?,?,?,?,?,?,?)""", (digest(grant), provider, time.time()+GRANT_TTL,
                                                  row['target'], row['remember'], subject, email))
         session['social_proof'] = grant
-        if verified and complete(c, pending(c), email, sign_in):
+        if verified and links.complete(c, links.pending(c), email, sign_in):
             c.commit()
             return redirect('/?page=' + row['target'])
         c.commit()
     return redirect('/?page=signup&social=continue')
-
-
-def login(c, member, flow, sign_in):
-    if (not member['verified'] or member['id'] == settings.REVIEW_ID or member['id'].startswith('trialguest_')
-            or member['email'].endswith(('@invite.blissful.invalid', '@guest.blissful.invalid'))):
-        raise ValueError('로그인할 수 없는 계정입니다.')
-    sign_in(c, member, bool(flow['remember']))
-
-
-def complete(c, flow, email, sign_in):
-    """Called only after issuer-hosted email verification or a fresh Studio mailbox code."""
-    matches = c.execute("""SELECT id,email,verified,session_version FROM students
-                           WHERE email=? COLLATE NOCASE LIMIT 2""", (email,)).fetchall()
-    if len(matches) > 1:
-        raise ValueError('계정 확인을 위해 스튜디오에 문의해 주세요.')
-    # Recheck the mailbox inside the same write transaction as the link and
-    # session creation. Leave passes, bookings and learning rows untouched.
-    if matches:
-        member = matches[0]
-        link(c, flow['provider'], flow['subject'], member['id'])
-        c.execute('DELETE FROM student_social_flows WHERE digest=?', (flow['digest'],))
-        login(c, member, flow, sign_in)
-        return True
-    # Reuse signup's existing verified-email grant. No student record until
-    # profile, current consent, phone policy and any invitation all pass.
-    signup = secrets.token_urlsafe(32)
-    c.execute("""UPDATE student_social_flows SET email=?, verified=1, code_hash=NULL, sent=NULL
-                 WHERE digest=?""", (email, flow['digest']))
-    c.execute('INSERT INTO signup_tokens(digest,email,expires,issued,verified) VALUES(?,?,?,?,1)',
-              (mail.signup_digest(signup), email, flow['expires'], time.time()))
-    session['signup_proof'] = signup
-    session.pop('signup_link_digest', None)
-    return False
 
 
 def verify_code(c, flow, email, code, now, sign_in):
@@ -202,7 +132,7 @@ def verify_code(c, flow, email, code, now, sign_in):
         c.execute('UPDATE student_social_flows SET attempts=attempts+1 WHERE digest=?', (key,))
         c.commit()
         return context.error('인증번호가 올바르지 않습니다.')
-    logged_in = complete(c, flow, email, sign_in)
+    logged_in = links.complete(c, flow, email, sign_in)
     c.commit()
     return jsonify(verified=True, email=email, target=flow['target'] if logged_in else None)
 
@@ -217,7 +147,7 @@ def confirm_email(sign_in):
     now = time.time()
     with context.db() as c:
         c.execute('BEGIN IMMEDIATE')
-        flow = pending(c)
+        flow = links.pending(c)
         if not flow or flow['verified'] or flow['digest'] != data.get('ticket'):
             return context.error('간편 로그인을 다시 시작해 주세요.', 409)
         key = flow['digest']
@@ -263,11 +193,9 @@ def register_routes(app, sign_in):
     def social_cancel():
         with context.db() as c:
             c.execute('BEGIN IMMEDIATE')
-            row = pending(c)
+            row = links.pending(c)
             if row and row['verified']:
-                old = session.pop('signup_proof', None)
-                if old:
-                    c.execute('DELETE FROM signup_tokens WHERE digest=?', (mail.signup_digest(old),))
+                clear_signup(c)
             clear_flow(c)
             c.commit()
         return jsonify(ok=True)
@@ -293,7 +221,7 @@ def register_routes(app, sign_in):
             linked = [r['provider'] for r in c.execute(
                 'SELECT provider FROM student_social_accounts WHERE student_id=?', (member['id'],))]
             account = c.execute('SELECT password_hash FROM students WHERE id=?', (member['id'],)).fetchone()
-            return jsonify(providers=linked, needsPassword=account['password_hash']=='social-only')
+            return jsonify(providers=linked, needsPassword=account['password_hash']==links.PASSWORD_UNSET)
 
     @app.post('/api/student/social/unlink')
     def social_unlink():

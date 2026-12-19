@@ -95,6 +95,10 @@ def member_tokens(c):
     c.execute('CREATE INDEX IF NOT EXISTS token_owner ON account_tokens(student_id,purpose)')
     c.execute('CREATE TABLE IF NOT EXISTS referral_codes(student_id TEXT PRIMARY KEY, code TEXT NOT NULL UNIQUE)')
     c.execute('CREATE TABLE IF NOT EXISTS signup_tokens(digest TEXT PRIMARY KEY, email TEXT NOT NULL, expires REAL NOT NULL, issued REAL NOT NULL, verified INTEGER NOT NULL DEFAULT 0)')
+    # Each issuer subject has one owner. A member can connect one identity
+    # per issuer, while a new issuer can link to the same student ID.
+    # SQLite foreign keys are not enabled here, so withdrawal deletes the
+    # mapping explicitly alongside remembered sessions.
     c.execute("""CREATE TABLE IF NOT EXISTS student_social_accounts(
         provider TEXT NOT NULL, subject TEXT NOT NULL, student_id TEXT NOT NULL,
         PRIMARY KEY(provider,subject), UNIQUE(student_id,provider))""")

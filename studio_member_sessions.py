@@ -9,7 +9,7 @@ import studio_public_config as public_config
 import studio_request_context as context
 import studio_settings as settings
 import studio_site_content as site_content
-import studio_social_auth as social_auth
+import studio_social_links as social_links
 from studio_native_push import detach_native_push
 from studio_notification_state import push_endpoint_valid
 from studio_page import select_initial_studio_view
@@ -21,7 +21,12 @@ from studio_web import app
 
 
 def sign_in(c, account, remember):
-    """Called in a transaction after the selected credential is verified."""
+    """Establish a student session for either verified credential.
+
+    Both sign-in paths recheck the student in their transaction. The same
+    version and fixed expiry must apply to password and provider sessions.
+    On failure the caller rolls back and restores the previous Flask cookie.
+    """
     ident, version = account['id'], account['session_version']
     token = deadline = None
     if remember:
@@ -109,7 +114,7 @@ def studio_session_snapshot():
         if auth():
             with context.db(timeout=3) as c:
                 return {'student':None,'teacher':True,'teacher_speech_voice':teacher_reading_voice(c)}
-        pending = social_auth.public_pending()
+        pending = social_links.public_pending()
         if pending:
             return {'student':None,'teacher':False,'social':pending}
         return {'student':None,'teacher':False}
