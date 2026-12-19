@@ -4,6 +4,7 @@ import time
 
 from flask import jsonify
 
+import studio_card_invoices as card_invoices
 import studio_cash_receipts as cash_receipts
 import studio_checkout_policy as checkout_policy
 import studio_member_phone as member_phone
@@ -104,7 +105,10 @@ def create_pass_order(c, current, method, n, q, amount, depositor, receipt_choic
         cash_receipts.remember(c,ident,receipt_choice)
     if card: c.execute("UPDATE pass_orders SET payment_method='card' WHERE id=?",(ident,))
     c.execute('INSERT INTO purchase_consents VALUES(?,?,?)',(ident,settings.POLICY_VERSION,time.time()));c.commit()
-    return jsonify(id=ident,amount=amount,status=status,customerKey=cust,payment_method=method,created=created,**({'bankAccount':settings.BANK_ACCOUNT,'bank_auto':1,'bank_depositor':depositor} if bank else {}))
+    response = jsonify(id=ident,amount=amount,status=status,customerKey=cust,payment_method=method,created=created,**({'bankAccount':settings.BANK_ACCOUNT,'bank_auto':1,'bank_depositor':depositor} if bank else {}))
+    if card:
+        card_invoices.schedule_alert(response, ident, current, n, q, amount)
+    return response
 
 
 def bank_name_conflict(c, owner, amount, name, created, exclude=None):
@@ -163,3 +167,4 @@ def purchase():
 
 def register_routes(app):
     app.post('/api/passes/purchase')(purchase)
+    app.get('/api/macrodroid/invoice')(card_invoices.invoice_details)
