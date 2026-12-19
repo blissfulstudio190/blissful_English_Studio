@@ -2545,9 +2545,6 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  .teacher-library-cards .teacher-library-row{align-items:flex-start;border:1px solid var(--line);border-radius:9px;padding:8px}
  .teacher-library-cards .teacher-library-row>button{display:grid;gap:5px;padding:5px;border:0;align-content:start}
  .teacher-library-cards .teacher-library-file{min-height:48px;background:#eee8f5}
- #adminAllNotesPage.note-editor-focus>.teacher-split{display:block}
- #adminAllNotesPage.note-editor-focus .teacher-list-pane{display:none!important}
- #adminAllNotesPage.note-editor-focus .teacher-detail-pane{width:auto;max-width:none}
 }
 </style>
 
@@ -2832,5 +2829,65 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #studentJournalPage .journal-list:not(.journal-gallery) .journal-copy{grid-column:1/-1;grid-row:2}
  #studentJournalPage .journal-list:not(.journal-gallery) .journal-visibility{grid-column:2;grid-row:1}
  #myLessons :is(#lessonNotesPanel>.card,#studentMaterialsPage){padding:12px!important}
+}
+</style>
+
+<style id="teacher-note-writing-workspace">
+/* Lesson-note writing: compact context, persistent controls and independent view zoom. */
+@media screen {
+ #adminAllNotesPage:not(.note-writing-active) :is([data-inline-focus],[data-note-workspace-toggle]){display:none}
+ #adminAllNotesPage:is(.learning-list-collapsed,.note-editor-focus)>.teacher-split{grid-template-columns:minmax(0,1fr)}
+ #adminAllNotesPage:is(.learning-list-collapsed,.note-editor-focus) .teacher-list-pane{display:none!important}
+ body:has(#adminAllNotesPage.note-writing-active:not(.hidden)) #adminAllNotesPage{max-width:none}
+ body:has(#adminAllNotesPage.note-writing-active:not(.hidden):is(.note-nav-collapsed,.note-editor-focus)) #teacherWorkspaceSideNav{display:none!important}
+ body:has(#adminAllNotesPage.note-writing-active:not(.hidden):is(.note-nav-collapsed,.note-editor-focus)) #studioMain{width:100%!important;max-width:none!important;margin-inline:auto!important;padding-inline:clamp(10px,2vw,28px)}
+ body:has(#adminAllNotesPage.note-editor-focus:not(.hidden)) > :is(header,footer){display:none!important}
+ body:has(#adminAllNotesPage.note-editor-focus:not(.hidden)) #studioMain{padding-top:8px!important}
+ #adminAllNotesPage.note-editor-focus .teacher-page-heading>:is(#adminAllNotesClose,#adminAddPast,[data-learning-list-toggle],[data-note-workspace-toggle]){display:none!important}
+ #adminAllNotesPage.note-writing-active .teacher-page-heading{gap:6px;margin-bottom:10px}
+ #adminAllNotesPage.note-writing-active .teacher-page-heading h2{font-size:clamp(18px,2vw,24px);min-width:0;flex:1 1 220px}
+ #adminAllNotesPage.note-writing-active .teacher-detail-pane{width:100%;max-width:none;min-width:0;overflow:visible;padding:clamp(10px,1.1vw,18px)}
+ #adminAllNotesPage.note-writing-active #adminNotePreview:empty{display:none}
+ #inlineNoteForm:not(.hidden){display:grid;gap:8px;min-width:0}
+ #inlineNoteForm .note-writing-section,#inlineNoteForm .note-compact-context{min-width:0;margin:0;padding:0 10px;border:1px solid var(--line);border-radius:8px}
+ #inlineNoteForm .note-writing-section{background:var(--studio-ui-card,#fff)}
+ #inlineNoteForm .note-compact-context{display:block;background:#f8f6fb}
+ #inlineNoteForm .note-writing-section>summary,#inlineNoteForm .note-compact-context>summary{cursor:pointer;min-height:38px;padding:8px 0;font-size:14px;font-weight:600;overflow-wrap:anywhere}
+ #inlineNoteForm .note-writing-section>summary>span{margin-inline-start:8px;color:var(--studio-ui-muted,#60636d);font-weight:400}
+ #inlineNoteForm .note-writing-section[open],#inlineNoteForm .note-compact-context[open]{padding-bottom:10px}
+ #inlineNoteForm .note-student-context-body{display:flex;align-items:center;justify-content:space-between;gap:10px}
+ #inlineNoteForm .note-student-meta{min-width:0}
+ #inlineNoteForm .note-writing-section label{margin:4px 0}
+ #inlineNoteForm .note-lesson-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:8px;align-items:end}
+ #inlineNoteForm .note-lesson-fields:has(#inlinePastFields.hidden){grid-template-columns:minmax(0,1fr)}
+ #inlineNoteForm .note-lesson-fields #inlinePastFields{gap:8px}
+ #inlineNoteForm .note-main-writing{min-width:0;margin:6px 0}
+ #inlineNoteForm .note-writing-toolbar{position:sticky;top:var(--teacher-nav-top,80px);z-index:4;background:var(--studio-ui-card,#fff);padding:6px 0;margin:4px 0;gap:5px;border-bottom:1px solid var(--line);min-width:0}
+ #adminAllNotesPage.note-editor-focus .teacher-page-heading{position:sticky;top:0;z-index:6;height:56px;box-sizing:border-box;background:var(--studio-ui-card,#fff);padding:6px 0;flex-wrap:nowrap}
+ #adminAllNotesPage.note-editor-focus .teacher-page-heading h2{flex:1 1 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ #adminAllNotesPage.note-editor-focus #inlineNoteForm .note-writing-toolbar{top:56px}
+ #inlineNoteForm .spelling-help{display:none}
+ :is(#noteForm,#calendarNoteForm,#inlineNoteForm,#historicalNoteForm) .note-writing-toolbar{gap:5px;align-items:center;flex-wrap:wrap}
+ :is(#noteForm,#calendarNoteForm,#inlineNoteForm,#historicalNoteForm) .note-writing-toolbar :is(button,select,input:not([type=file])){width:auto!important;min-width:0;max-width:100%;min-height:34px;padding:5px 8px!important;margin:0;font-size:14px!important}
+ :is(#noteForm,#calendarNoteForm,#inlineNoteForm,#historicalNoteForm) .note-writing-toolbar input.note-font-custom{width:58px!important;text-align:center}
+ :is(#noteForm,#calendarNoteForm,#inlineNoteForm,#historicalNoteForm) .note-writing-toolbar input[type=color]{width:36px!important;height:34px;padding:4px!important}
+ :is(#noteForm,#calendarNoteForm,#inlineNoteForm,#historicalNoteForm) .rich-editor{zoom:var(--note-editor-zoom,1);overflow-wrap:anywhere}
+ #inlineNoteForm .rich-editor{box-sizing:border-box;max-width:100%;width:100%;min-height:calc(max(300px,55dvh) / var(--note-editor-zoom,1))!important;max-height:none!important;resize:vertical;padding:14px;scroll-margin-top:145px;scroll-margin-bottom:110px}
+ #inlineNoteForm .lesson-note-actions{position:sticky;bottom:0;z-index:5;background:var(--studio-ui-card,#fff);padding:8px 0;gap:6px;border-top:1px solid var(--line);justify-content:flex-start;align-items:center}
+ #inlineNoteForm .lesson-note-actions>button{flex:0 0 auto;min-height:38px;font-size:14px;padding:6px 10px}
+ #inlineNoteForm .lesson-note-actions>button[type=submit]{order:2}
+ #inlineNoteForm .lesson-note-actions>button[type=submit].primary{margin-inline-start:auto}
+ #inlineNoteForm #inlineNoteStatus{margin:0;order:1}
+ #inlineNoteForm #inlineNoteStatus:empty{display:none}
+ #inlineNoteForm .note-draft-panel{margin:0;padding:4px 0;gap:6px}
+}
+@media screen and (max-width:660px){
+ #inlineNoteForm .note-lesson-fields{grid-template-columns:minmax(0,1fr)}
+ #adminAllNotesPage.note-writing-active:not(.note-editor-focus) .teacher-page-heading h2{flex-basis:100%}
+ #inlineNoteForm .note-writing-toolbar{gap:4px}
+ #inlineNoteForm .note-writing-toolbar :is(button,select,input:not([type=file])){min-height:44px}
+ #inlineNoteForm .lesson-note-actions>button{min-height:44px;flex:0 1 auto}
+ #inlineNoteForm .lesson-note-actions>button[type=submit]{flex:0 0 auto}
+ #inlineNoteForm .lesson-note-actions>button[type=submit].primary{margin-inline-start:auto}
 }
 </style>

@@ -3281,6 +3281,7 @@ class BrowserDiary(unittest.TestCase):
                     f.locator('[name=lesson_date]').fill(day)
                     f.locator('[name=title]').fill('Future note')
                     f.locator('.rich-editor').fill('Original lesson.')
+                    f.locator('[data-note-details=today] > summary').click()
                     f.locator('textarea[name=hw_today]').fill('Practice the passage')
                     f.locator('.homework-note-options summary').click()
                     f.locator('[name=hw_goal]').select_option('shadow')

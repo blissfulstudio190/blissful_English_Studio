@@ -8,7 +8,7 @@ from PIL import Image
 HEX_COLOR = r'#[0-9a-fA-F]{3,6}'
 COLOR = re.compile(HEX_COLOR + r'|rgb\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*\)')
 STYLE_VALUES = {
-    'font-size': re.compile(r'(?:[8-9]|[1-4][0-9]|50)px|small|medium|large|x-large|xx-large'),
+    'font-size': re.compile(r'(?:[8-9]|[1-9][0-9]|1[0-3][0-9]|14[0-4])px|small|medium|large|x-large|xx-large'),
     'color': COLOR, 'background-color': COLOR,
     'font-weight': re.compile(r'bold|normal|400|700'), 'font-style': re.compile(r'italic|normal'),
 }

@@ -11,6 +11,82 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ResponsiveStudyLayout(unittest.TestCase):
+    def test_lesson_note_writing_workspace_and_large_fonts(self):
+        shell = (ROOT / 'static/index.html').read_text()
+        styles = ''.join((ROOT / path).read_text() for path in re.findall(
+            r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', shell))
+        markup = (ROOT / 'frontend/pages/teacher-lesson-notes.html').read_text()
+        rich = (ROOT / 'frontend/js/rich-text.js').read_text().split('// Static teacher forms')[0]
+        # Load only the real editor and layout primitives, without authenticated APIs.
+        rich = rich[:rich.index('function installRich(')] + rich[rich.index('function installRich('):rich.index('\n}', rich.index('function installRich('))+2]
+        controller = (ROOT / 'frontend/js/lesson-management.js').read_text()
+        layout = controller[controller.index('function setNoteWritingFocus('):controller.index('let noteContextSerial=')]
+        list_controls = controller[controller.index('function setLearningListCollapsed('):controller.index('function collapseLearningListOnMobile(')]
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True, args=['--no-sandbox'])
+            try:
+                page = browser.new_page(viewport={'width': 1440, 'height': 900})
+                page.set_content(styles + '<body class="teacher-compact-workspace"><header>Header</header>'
+                                 '<aside id="teacherWorkspaceSideNav">Workspace</aside><main class="wrap" id="studioMain">'
+                                 + markup.replace('class="hidden"', '') + '</main><footer>Footer</footer></body>')
+                page.add_script_tag(content="""
+                    const $=s=>document.querySelector(s);
+                    function make(tag,cls='',text=''){const el=document.createElement(tag);el.className=cls;el.textContent=text;return el}
+                    function button(label,cls,action){const b=make('button',cls,label);b.type='button';b.onclick=action;return b}
+                    function studyIcon(){}
+                    function wrapStudyEditingToolbar(){}
+                    const page=$('#adminAllNotesPage'),toggle=button('Hide notes','secondary',()=>setLearningListCollapsed(page,!page.classList.contains('learning-list-collapsed')));
+                    toggle.dataset.learningListToggle='1';toggle.dataset.expandLabel='Show notes';toggle.dataset.collapseLabel='Hide notes';page.querySelector('.teacher-page-heading').append(toggle);
+                """ + list_controls + layout + rich + """
+                    installRich('inlineNoteForm','text');
+                    const form=$('#inlineNoteForm');form.elements.title.value='Sample lesson';form.elements.teaching_materials.value='Sample book';
+                    resetNoteWritingLayout(true,false);
+                """)
+                f = page.locator('#inlineNoteForm')
+                expect(page.locator('#teacherWorkspaceSideNav')).to_be_hidden()
+                expect(page.locator('.teacher-list-pane')).to_be_hidden()
+                self.assertFalse(f.locator('[data-note-details=materials]').evaluate('(el)=>el.open'))
+                expect(f.locator('[data-note-summary=materials]')).to_have_text('Sample book')
+                page.get_by_role('button',name='Show workspace').click()
+                expect(page.locator('#teacherWorkspaceSideNav')).to_be_visible()
+                page.get_by_role('button',name='Show notes').click()
+                expect(page.locator('.teacher-list-pane')).to_be_visible()
+                page.get_by_role('button',name='Focus mode',exact=True).click()
+                expect(page.locator('header')).to_be_hidden()
+                expect(page.locator('#teacherWorkspaceSideNav')).to_be_hidden()
+                expect(page.locator('.teacher-list-pane')).to_be_hidden()
+                ed=f.locator('.rich-editor')
+                ed.fill('Large lesson text')
+                ed.press('Control+a')
+                f.get_by_label('글씨 크기',exact=True).select_option('144')
+                self.assertIn('144px',page.evaluate("richValue(document.querySelector('#inlineNoteForm'))"))
+                # Zoom changes the view, not the saved HTML.
+                before=page.evaluate("richValue(document.querySelector('#inlineNoteForm'))")
+                f.get_by_label('Editor zoom',exact=True).select_option('150')
+                self.assertEqual(page.evaluate("richValue(document.querySelector('#inlineNoteForm'))"),before)
+                self.assertEqual(ed.evaluate('el=>getComputedStyle(el).zoom'),'1.5')
+                ed.press('End')
+                f.get_by_label('글씨 크기',exact=True).select_option('72')
+                ed.press('Space')
+                ed.press('A')
+                self.assertIn('72px',page.evaluate("richValue(document.querySelector('#inlineNoteForm'))"))
+                f.get_by_label('Editor zoom',exact=True).select_option('100')
+                page.get_by_role('button',name='Exit focus mode').click()
+                expect(page.locator('header')).to_be_visible()
+                expect(page.locator('#teacherWorkspaceSideNav')).to_be_visible()
+                expect(page.locator('.teacher-list-pane')).to_be_visible()
+                page.evaluate('resetNoteWritingLayout(true,false)')
+                for width in (1440,390,320):
+                    page.set_viewport_size({'width':width,'height':800})
+                    page.evaluate('window.scrollTo(0,0)')
+                    self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'),width+1)
+                    self.assertGreater(ed.bounding_box()['width'],width*.75)
+                    self.assertGreater(ed.bounding_box()['height'],300)
+                    self.assertEqual(f.locator('.note-writing-toolbar').evaluate('el=>getComputedStyle(el).position'),'sticky')
+                    self.assertEqual(f.locator('.lesson-note-actions').evaluate('el=>getComputedStyle(el).position'),'sticky')
+            finally:
+                browser.close()
+
     def test_teacher_direct_messages_mobile_directory_and_conversation(self):
         shell = (ROOT / 'static/index.html').read_text()
         styles = ''.join((ROOT / path).read_text() for path in re.findall(
