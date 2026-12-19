@@ -2569,12 +2569,37 @@ class BrowserDiary(unittest.TestCase):
                     page.add_script_tag(content=(ROOT/'frontend/js/study-notices.js').read_text())
                     page.add_script_tag(content=(ROOT/'frontend/js/journal-audio.js').read_text()+'\n'+(ROOT/'frontend/js/journal-music.js').read_text())
                     page.add_script_tag(content=study_layout_helpers())
+                    page.add_script_tag(content=(ROOT/'frontend/js/compact-navigation.js').read_text())
                     page.add_script_tag(content=(ROOT/'frontend/js/studio-autosave.js').read_text()+'\n'+(ROOT/'frontend/js/student-diary.js').read_text())
                     nav=page.locator('#sevenBeatitudes .blessing-community-navigation')
                     expect(nav).to_be_hidden()
                     page.evaluate("window.studioSevenBeatitudes.setLearningContext(true)")
                     expect(nav).to_be_visible()
                     expect(nav.locator('.blessing-subnav > button')).to_have_count(3)
+                    tabs=nav.locator('.blessing-subnav')
+                    # Real shared navigation is mounted but must not turn these
+                    # three peer destinations into intrinsic-width overflow tabs.
+                    page.wait_for_timeout(80)
+                    self.assertIsNone(tabs.get_attribute('data-adaptive-nav'))
+                    geometry=tabs.evaluate("""e=>{
+                        const r=e.getBoundingClientRect(),buttons=[...e.querySelectorAll(':scope > button')],boxes=buttons.map(b=>b.getBoundingClientRect());
+                        return {display:getComputedStyle(e).display,widths:boxes.map(b=>b.width),heights:boxes.map(b=>b.height),
+                            left:boxes[0].left-r.left,right:r.right-boxes[2].right,
+                            overflow:buttons.some(b=>b.scrollWidth>b.clientWidth+1)||e.scrollWidth>e.clientWidth+1,
+                            borders:buttons.map(b=>getComputedStyle(b).borderTopWidth),
+                            backgrounds:buttons.map(b=>getComputedStyle(b).backgroundColor)};
+                    }""")
+                    self.assertEqual(geometry['display'],'grid',width)
+                    self.assertLessEqual(max(geometry['widths'])-min(geometry['widths']),1,width)
+                    self.assertLessEqual(max(geometry['heights'])-min(geometry['heights']),1,width)
+                    self.assertGreaterEqual(min(geometry['heights']),44,width)
+                    self.assertLessEqual(abs(geometry['left']),1,width)
+                    self.assertLessEqual(abs(geometry['right']),1,width)
+                    self.assertFalse(geometry['overflow'],width)
+                    self.assertEqual(geometry['borders'],['0px']*3,width)
+                    self.assertEqual(geometry['backgrounds'][:2],['rgba(0, 0, 0, 0)']*2,width)
+                    self.assertEqual(geometry['backgrounds'][2],'rgb(227, 235, 221)',width)
+
                     expect(nav.get_by_role('button',name='Favbread 공개 게시판')).to_have_attribute('aria-current','page')
                     nav.get_by_role('button',name='7 Days of Beatitudes 일기 모음').click()
                     self.assertEqual(page.evaluate("window.blessingRoutes.at(-1)"),{'id':'studentJournalPage','options':{'journalPane':'archive'}})

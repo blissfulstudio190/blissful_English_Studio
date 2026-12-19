@@ -913,9 +913,6 @@
  .journal-card-pager[hidden]{display:none}
  .diary-scope-options button[aria-pressed='true']{background:#e3ebdd!important;color:#52664c!important;border:1px solid #829479!important}
  .diary-publish-panel[hidden]{display:none!important}
- .blessing-subnav{display:grid;grid-template-columns:1fr 1.45fr 1.25fr;gap:4px;margin:0 0 6px}
- .diary-compact-dialog .blessing-subnav button{min-width:0;width:100%;padding:5px 3px!important;min-height:36px;font-size:12px!important;font-weight:400;line-height:1.25;white-space:normal;margin:0!important}
- .blessing-subnav button[aria-current='page']{background:#e3ebdd!important;color:#65765d!important}
  .blessing-archive-label{display:block;font-size:10px;line-height:1.2;color:#71866a}
  .journal-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px;margin:0 0 3px}
  .journal-heading h2{font-size:1.15rem;font-weight:400;margin:0!important}
@@ -1012,7 +1009,6 @@
  .diary-compact-dialog[id='studentJournalPage'] .diary-speech-compact .learning-actions{justify-content:flex-start!important}
  .diary-compact-dialog[id='studentJournalPage'] .diary-speech-compact .learning-actions.diary-recording-actions{justify-content:flex-end!important}
  .diary-compact-dialog[id='studentJournalPage'] .diary-title-field{margin:2px 0!important}
- .diary-compact-dialog[id='studentJournalPage'] .blessing-subnav{margin-bottom:3px}
  .diary-compact-dialog .diary-rich-wrap{display:grid;gap:3px;min-width:0}
  .diary-compact-dialog .diary-rich-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:3px;margin:0;padding:3px 4px;border:1px solid #ddd7df;border-radius:7px;background:#faf9f5}
  .diary-compact-dialog .diary-rich-toolbar button,.diary-compact-dialog .diary-rich-toolbar select{width:auto!important;min-width:0!important;min-height:30px!important;height:30px!important;margin:0!important;padding:3px 6px!important;font-size:12px!important;line-height:1.2!important;box-shadow:none!important}
