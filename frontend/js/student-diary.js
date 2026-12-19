@@ -984,7 +984,7 @@
  .diary-speech-compact [hidden],.diary-speech-compact .hidden,.diary-speech-compact .message:empty,.diary-speech-compact .learning-feedback:empty{display:none!important}
  .diary-study-flow .diary-speech-compact{gap:2px!important;align-content:start}
  .diary-study-flow .diary-speech-compact h3{font-size:15px;line-height:1.3;text-align:center}
- .diary-study-flow .diary-speech-compact .learning-actions{justify-content:center!important;gap:0!important}
+ .diary-study-flow .diary-speech-compact .learning-actions{justify-content:center!important;gap:6px!important}
  .diary-study-flow .diary-speech-compact .learning-actions .speech-control-icon,.diary-study-flow .diary-record-icon{flex:0 0 40px!important;width:40px!important;height:40px!important;min-width:40px!important;min-height:40px!important;max-width:40px!important;padding:0!important;display:inline-flex!important;align-items:center;justify-content:center;background:transparent!important;border:0!important;box-shadow:none!important}
  .diary-study-flow .diary-record-icon{font-size:0!important;line-height:0!important;color:#71866a!important}
  .diary-study-flow .diary-record-icon::before{content:'';display:block;width:24px;height:24px;background:currentColor;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Crect x='9' y='2' width='6' height='12' rx='3'/%3E%3Cpath d='M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M9 22h6'/%3E%3C/svg%3E") center/contain no-repeat}
@@ -995,9 +995,6 @@
  .diary-study-flow .diary-playback-toolbar{display:flex;align-items:center;justify-content:center;gap:3px;flex-wrap:wrap;min-width:0}
  .diary-study-flow .diary-playback-toolbar .learning-actions{flex:0 0 auto;flex-wrap:nowrap!important;width:auto!important}
  .diary-study-flow .diary-playback-toolbar .learning-controls,.diary-study-flow .diary-playback-toolbar .read-aloud-settings{flex:0 1 auto;flex-wrap:nowrap!important;width:auto!important;gap:3px!important}
- .diary-study-flow .diary-playback-toolbar label:has(input[type=range]),.diary-study-flow .diary-playback-toolbar label:has(select){font-size:0!important;gap:0!important}
- .diary-study-flow .diary-playback-toolbar input[type=range]{width:48px!important;min-width:28px}
- .diary-study-flow .diary-playback-toolbar select{font-size:12px!important}
  @media(max-width:600px){.diary-study-flow:not([hidden]){gap:6px}.diary-study-flow .diary-shadowing-section{padding-left:6px}.diary-study-flow .diary-playback-toolbar{gap:0;row-gap:1px}}
  .diary-study-flow .diary-speech-compact .diary-recording-actions{gap:4px!important}
  .diary-study-flow .diary-speech-compact .diary-recording-actions button{min-height:30px!important;padding:3px 7px!important}
@@ -1142,8 +1139,7 @@
  #studentJournalPage.diary-compact-dialog .diary-study-actions{gap:8px!important;margin:6px 0!important}
  #studentJournalPage.diary-compact-dialog .diary-study-actions button{min-height:36px!important;padding:6px 12px!important;font-size:13px!important}
  #studentJournalPage .diary-study-flow:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr)!important;gap:10px!important;width:100%;max-width:none;margin:5px 0!important}
- #studentJournalPage .diary-study-flow > :is(.diary-reading-section,.diary-shadowing-section){box-sizing:border-box;width:100%;min-width:0;margin:0!important;padding:9px 12px!important;border:1px solid;border-radius:10px}
- #studentJournalPage .diary-study-flow > :is(.diary-reading-section,.diary-shadowing-section){background:var(--studio-surface,#fff);border-color:var(--studio-surface-border,#d1d5db)}
+ #studentJournalPage .diary-study-flow > :is(.diary-reading-section,.diary-shadowing-section){box-sizing:border-box;width:100%;min-width:0;margin:0!important;border:1px solid var(--studio-surface-border,#d1d5db);border-radius:10px;background:var(--studio-surface,#fff)}
  #studentJournalPage .diary-study-flow > .diary-shadowing-section::before{display:none!important}
  #studentJournalPage .diary-study-flow > section .diary-speech-compact{padding:0!important;gap:5px!important}
  #studentJournalPage .diary-study-flow > section .diary-speech-compact > h3{text-align:left;font-size:16px;line-height:1.4;margin:0 0 2px!important}
@@ -1158,7 +1154,6 @@
   #studentJournalPage .diary-rich-editor{min-height:150px;padding:12px;font-size:18px}
   #studentJournalPage .diary-rich-tail{min-height:72px}
   #studentJournalPage .diary-study-flow:not([hidden]){gap:8px!important}
-  #studentJournalPage .diary-study-flow > :is(.diary-reading-section,.diary-shadowing-section){padding:7px 8px!important}
   #studentJournalPage .diary-playback-toolbar :is(.learning-controls,.read-aloud-settings){flex-wrap:wrap!important}
  }
  `);document.head.append(compactStyle);
