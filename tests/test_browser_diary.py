@@ -2819,7 +2819,7 @@ class BrowserDiary(unittest.TestCase):
                 page.set_content('<section id="myLessons"><button id="studentReaderOpen">Reader</button></section><style>.hidden{display:none}</style>')
                 page.add_script_tag(content="""
                     let local=false, student={id:'alice'},config={review:false},currentStudioView='myLessons';
-                    let owner='student:alice',items=[],practiceCalls=[],requests=[],musicQueries=[],aiConsentPrompts=0;
+                    let owner='student:alice',items=[],practiceCalls=[],requests=[],musicQueries=[],aiConsentPrompts=0,aiAvailable=true,failCorrection=false;
                     const consentStorage=new Map();
                     Object.defineProperty(window,'localStorage',{configurable:true,value:{getItem:key=>consentStorage.get(key)??null,setItem:(key,value)=>consentStorage.set(key,value),removeItem:key=>consentStorage.delete(key)}});
                     function view(id){if(currentStudioView==='studentJournalPage'&&id!==currentStudioView&&window.studentJournal?.beforeLeave(()=>view(id)))return;if(currentStudioView==='studentJournalPage'&&id!==currentStudioView)window.studentJournal?.close();currentStudioView=id;document.getElementById('myLessons').classList.toggle('hidden',id!=='myLessons');const journal=document.getElementById('studentJournalPage');journal?.classList.toggle('hidden',id!=='studentJournalPage');if(id==='studentJournalPage')window.studentJournal?.open()}
@@ -2839,9 +2839,15 @@ class BrowserDiary(unittest.TestCase):
                       if(d?.action==='design'){item.design=d.design;return {ok:true,json:async()=>({design:d.design})}}
                       if(d?.action==='preview')return {ok:true,json:async()=>({display_name:'Alice'})};
                       if(d?.action==='publish'){item.visibility=d.visibility;return {ok:true,json:async()=>({ok:true})};}
-                      if(d?.action==='correct'){item.corrected='I have a book.';item.feedback='have를 사용해요.';}
+                      if(d?.action==='correct'){
+                         if(!aiAvailable)return {ok:false,status:503,json:async()=>({error:'AI 교정 서비스 준비 중입니다.'})};
+                         if(failCorrection)return {ok:false,status:502,json:async()=>({error:'잠시 후 다시 시도해 주세요.'})};
+                         if(!d.consent||d.updated!==item.updated)return {ok:false,status:409,json:async()=>({error:'일기가 변경되었습니다.'})};
+                         item.corrected='I have a book.';item.feedback='have를 사용해요.';
+                         return {ok:true,json:async()=>({corrected:item.corrected,feedback:item.feedback})};
+                       }
                       if(d?.action==='delete')items=items.filter(x=>x!==item);
-                      return {ok:true,json:async()=>({items,item,today:'2026-12-15',ai_enabled:true})};
+                      return {ok:true,json:async()=>({items,item,today:'2026-12-15',ai_enabled:aiAvailable})};
                     };
                     window.confirm=message=>{if(message.includes('OpenAI'))aiConsentPrompts++;return true};
                 """)
@@ -2953,8 +2959,8 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('.diary-publish-panel')).not_to_contain_text('먼저 AI 교정')
                 page.get_by_role('button',name='취소',exact=True).click()
                 page.locator('.journal-more summary').click()
-                expect(page.get_by_role('button',name='AI 교정')).to_be_disabled()
-                expect(page.get_by_role('button',name='AI 전송 동의 철회')).to_be_visible()
+                expect(page.get_by_role('button',name='AI 교정',exact=True)).to_be_enabled()
+                expect(page.get_by_role('button',name='AI 전송 동의 철회')).to_be_disabled()
                 expect(editor).to_have_text('I has a book.')
                 expect(page.get_by_role('heading',name='Writing')).to_be_visible()
                 expect(page.get_by_role('heading',name='After Edit')).to_be_hidden()
@@ -2965,7 +2971,40 @@ class BrowserDiary(unittest.TestCase):
                 self.assertEqual(page.evaluate('practiceCalls.at(-1)[4]'),True)
                 self.assertEqual(page.evaluate('practiceCalls.at(-1)[7]'),True)
                 self.assertEqual(page.evaluate('aiConsentPrompts'),0)
+                correct=page.get_by_role('button',name='AI 교정',exact=True)
+                consent_dialog=page.locator('dialog.azure-reading-consent')
+                self.assertEqual(page.evaluate("requests.filter(x=>x?.action==='correct').length"),0)
+                correct.click()
+                expect(consent_dialog).to_be_visible()
+                consent_dialog.get_by_role('button',name='취소',exact=True).click()
+                expect(consent_dialog).to_have_count(0)
+                self.assertEqual(page.evaluate("requests.filter(x=>x?.action==='correct').length"),0)
+                # Failed provider calls keep the draft and allow another explicit request.
+                page.evaluate("failCorrection=true")
+                correct.click()
+                consent_dialog.get_by_role('button',name='동의하기',exact=True).click()
+                expect(page.locator('.diary-save-status')).to_have_text('잠시 후 다시 시도해 주세요.')
+                expect(editor).to_have_text('I has a book.')
+                expect(correct).to_be_enabled()
+                page.evaluate("failCorrection=false")
+                correct.click()
+                consent_dialog.get_by_label('앞으로 표시하지 않기 (이 브라우저)').check()
+                consent_dialog.get_by_role('button',name='동의하기',exact=True).click()
+                expect(page.locator('.diary-save-status')).to_have_text('AI 교정이 완료되었습니다.')
+                expect(page.locator('.diary-corrected-card')).to_contain_text('I have a book.')
+                expect(editor).to_be_hidden()
+                expect(correct).to_be_disabled()
+                self.assertEqual(page.evaluate("requests.filter(x=>x?.action==='correct').length"),2)
+                correction=page.evaluate("requests.filter(x=>x?.action==='correct').at(-1)")
+                self.assertEqual(correction['entry_id'],page.evaluate('items[0].entry_id'))
+                self.assertTrue(correction['consent'])
+                self.assertEqual(correction['updated'],page.evaluate('items[0].updated'))
+                self.assertEqual(page.evaluate('items[0].original'),'I has a book.')
+                self.assertEqual(page.evaluate('items[0].visibility'),'private')
+                page.get_by_role('button',name='원문',exact=True).click()
+                expect(editor).to_have_text('I has a book.')
                 editor.fill('I has another book.')
+                expect(correct).to_be_enabled()
                 expect(page.get_by_text('자동 저장됨',exact=True)).to_be_visible()
                 plain_save=page.evaluate("requests.filter(x=>x?.action==='save').at(-1)")
                 self.assertNotIn('image',plain_save)
@@ -2973,7 +3012,7 @@ class BrowserDiary(unittest.TestCase):
                 page.get_by_role('button',name='저장',exact=True).click()
                 expect(page.get_by_text('저장되었습니다.',exact=True)).to_be_visible()
                 self.assertEqual(page.evaluate('items[0].original'),'I has another book.')
-                page.evaluate("consentStorage.set('ai_journal_openai_consent_v1:student%3Aalice','true')")
+                self.assertEqual(page.evaluate("consentStorage.get('ai_journal_openai_consent_v1:student%3Aalice')"),'true')
                 editor.fill('I has another book. ')
                 page.get_by_role('button',name='AI 전송 동의 철회').click()
                 self.assertIsNone(page.evaluate("consentStorage.get('ai_journal_openai_consent_v1:student%3Aalice')??null"))
@@ -3134,6 +3173,16 @@ class BrowserDiary(unittest.TestCase):
                 expect(editor).to_have_text('I has another book. ')
                 page.get_by_role('button',name='집중 모드 끝내기',exact=True).click()
                 self.assertEqual(page.evaluate("items.find(i=>i.custom_title==='A happy moment').feedback"),'Use have.')
+                # A disabled backend must never trigger a provider call or consent prompt.
+                page.evaluate("aiAvailable=false;studentJournal.close();view('studentJournalPage')")
+                expect(editor).to_be_visible()
+                page.locator('.journal-more summary').click()
+                expect(page.get_by_role('button',name='AI 교정',exact=True)).to_be_disabled()
+                page.get_by_role('button',name='새 일기',exact=True).click()
+                editor.fill('A fresh private entry.')
+                page.locator('.journal-more summary').click()
+                expect(page.get_by_role('button',name='AI 교정',exact=True)).to_be_disabled()
+                self.assertEqual(page.evaluate("requests.filter(x=>x?.action==='correct').length"),2)
                 page.evaluate("owner='';student=null;document.getElementById('studentReaderOpen').hidden=true")
                 expect(page.get_by_role('button',name='My Journal',exact=True)).to_be_hidden()
                 expect(editor).to_have_count(0)

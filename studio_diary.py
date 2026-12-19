@@ -429,9 +429,11 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
             return None, None, reply(503, error='AI 교정 서비스 준비 중입니다.')
         if data.get('consent') is not True:
             return None, None, reply(403, error='AI 문장 전송에 동의해 주세요.')
-        row = c.execute('SELECT original,corrected,feedback FROM private_diary WHERE owner=? AND day=?', (owner,day)).fetchone()
+        row = c.execute('SELECT original,corrected,feedback,updated FROM private_diary WHERE owner=? AND day=?', (owner,day)).fetchone()
         if not row:
             return None, None, reply(404, error='먼저 일기를 저장해 주세요.')
+        if 'updated' in data and data['updated'] != row['updated']:
+            return None, None, reply(409, error='일기가 다른 화면에서 변경되었습니다. 다시 열어 주세요.')
         if row['corrected']:
             return None, None, reply(corrected=row['corrected'], feedback=row['feedback'])
         original = row['original']
