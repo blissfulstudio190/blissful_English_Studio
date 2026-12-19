@@ -445,6 +445,23 @@ class DiaryTests(unittest.TestCase):
         self.assertFalse(self.get().json['ai_enabled'])
         self.assertEqual(self.post(action='correct',consent=True).status_code,503)
 
+    def test_stale_saved_revision_cannot_request_correction(self):
+        item = self.post(action='save', original='I has a book.').json['item']
+        with self.db() as c:
+            c.execute("UPDATE private_diary SET original=?,updated=? WHERE owner='alice' AND day=?",
+                      ('A different draft.', '2026-12-15T12:01:00', item['day']))
+        with patch.dict(os.environ, {'DIARY_AI_APPROVED':'1','OPENAI_API_KEY':'fixture'}), \
+                patch('studio_diary.urlopen') as send:
+            self.assertTrue(self.get().json['ai_enabled'])
+            response = self.post(action='correct', day=item['day'], entry_id=item['entry_id'],
+                                 consent=True, updated=item['updated'])
+            self.assertEqual(response.status_code, 409)
+            send.assert_not_called()
+        self.assertEqual(self.get().json['items'][0]['original'], 'A different draft.')
+        with self.db() as c:
+            self.assertEqual(c.execute('SELECT COUNT(*) FROM diary_ai_usage').fetchone()[0], 0)
+            self.assertEqual(c.execute('SELECT COUNT(*) FROM diary_correction_requests').fetchone()[0], 0)
+
     def test_reuses_proofread_settings_and_preserves_original(self):
         self.post(action='save', original='I has a book.')
         result = {'status':'completed','output':[{'type':'message','content':[

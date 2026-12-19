@@ -69,7 +69,9 @@ def copy_sent_material(c, data):
     if not row:
         raise LookupError('Material not found.')
     source = json.loads(row['payload'])
-    if source.get('library_id'):
+    if source.get('library_id') and c.execute(
+            'SELECT 1 FROM studio_items WHERE id=? AND kind=? AND owner=?',
+            (source['library_id'], KIND, OWNER)).fetchone():
         return source['library_id']
     source_id = studio_text(data, 'id', 100)
     existing = c.execute("SELECT id FROM studio_items WHERE kind=? AND owner=? AND json_extract(payload,'$.source_id')=?",
@@ -129,6 +131,21 @@ def assign_templates(c, data):
     return count
 
 
+def delete_templates(c, data):
+    ids = data.get('ids', [data.get('id')])
+    if not isinstance(ids, list) or not 1 <= len(ids) <= 20:
+        raise ValueError('Choose up to 20 materials.')
+    if any(not isinstance(ident, str) or not 1 <= len(ident) <= 100 for ident in ids):
+        raise ValueError('Invalid selection.')
+    ids = list(dict.fromkeys(ids))
+    # Validate the entire selection first; never delete deliveries or lesson notes.
+    for ident in ids:
+        item(c, ident)
+    c.executemany('DELETE FROM studio_items WHERE id=? AND kind=? AND owner=?',
+                  [(ident, KIND, OWNER) for ident in ids])
+    return len(ids)
+
+
 def mutate(c, data):
     action = data.get('action')
     if action == 'save':
@@ -137,6 +154,8 @@ def mutate(c, data):
         return dict(id=copy_sent_material(c, data))
     if action == 'assign':
         return dict(assigned=assign_templates(c, data))
+    if action == 'delete':
+        return dict(deleted=delete_templates(c, data))
     ident = studio_text(data, 'id', 100)
     saved = item(c, ident)
     if action == 'duplicate':

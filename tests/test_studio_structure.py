@@ -104,6 +104,13 @@ class StudioStructure(unittest.TestCase):
         self.assertEqual(html.count('<img '),6)
         self.assertTrue(html.startswith('<font face="Georgia" size="3" color="#abc" style="font-style:italic">A</font>'))
 
+    def test_lesson_note_large_font_sizes_are_sanitized(self):
+        for size in (8, 16, 48, 60, 72, 96, 120, 144):
+            self.assertIn(f'font-size:{size}px', clean_rich(f'<span style="font-size:{size}px">Lesson</span>'))
+        for size in ('7px', '145px', '1000px', '10em', 'calc(100px)', '144px!important'):
+            self.assertNotIn('font-size', clean_rich(f'<span style="font-size:{size}">Lesson</span>'))
+        self.assertIn('size="7"', clean_rich('<font size="7">Legacy</font>'))
+
     def test_korean_notification_settings_keep_all_preference_keys(self):
         from collections import Counter
         from studio_notification_state import TEACHER_NOTICE_LABELS, NEW_NOTIFICATION_KINDS
@@ -977,7 +984,8 @@ class StudioStructure(unittest.TestCase):
         self.assertLess(page.index('id="progressNext"'),page.index('id="learningGarden"'))
         self.assertLess(page.index('id="learningGarden"'),page.index('id="learningInsights"'))
         self.assertLess(page.index('id="todayLearning"'),page.index('id="continueLearningActions"'))
-        self.assertLess(page.index('id="learningQuickActions"'),page.index('id="learningTasks"'))
+        self.assertLess(page.index('id="myProgressOverview"'),page.index('id="learningTasks"'))
+        self.assertLess(page.index('id="learningTasks"'),page.index('id="todayLearning"'))
         self.assertNotIn('id="progressMinutes"',page)
         self.assertNotIn('id="progressBookedMinutes"',page)
         self.assertNotIn("button('인쇄','secondary',()=>printOrder(r.id))",page)

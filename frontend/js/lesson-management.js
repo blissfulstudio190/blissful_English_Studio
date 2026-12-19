@@ -56,12 +56,57 @@ function previousHomeworkSource(data,bookings,owner,booking,nowMs=Date.now(),dra
  const r=earlier[0],n=notes.get(r.id);
  return {value:typeof n.hw_today==='string'?n.hw_today:'',date:r.date,start:r.historical?r.recordedStart:r.start};
 }
+// Focus mode temporarily hides chrome; the two independent panel choices survive its exit.
+function setNoteWritingFocus(active){
+ const page=$('#adminAllNotesPage'),toggle=page.querySelector('[data-inline-focus]');
+ page.classList.toggle('note-editor-focus',active);
+ toggle.textContent=active?'Exit focus mode':'Focus mode';
+ toggle.setAttribute('aria-pressed',String(active));
+ studyIcon(toggle,active?'minimize':'maximize');
+}
+function setNoteWorkspaceCollapsed(collapsed){
+ const page=$('#adminAllNotesPage'),toggle=page.querySelector('[data-note-workspace-toggle]');
+ page.classList.toggle('note-nav-collapsed',collapsed);
+ toggle.textContent=collapsed?'Show workspace':'Hide workspace';
+ toggle.setAttribute('aria-expanded',String(!collapsed));
+}
+function syncNoteWritingSummaries(f){
+ if(f?.id!=='inlineNoteForm')return;
+ const value=name=>f.elements[name]?.value.trim()||'';
+ f.querySelector('[data-note-summary="lesson"]').textContent=[value('title'),value('lesson_date'),value('lesson_start')].filter(Boolean).join(' · ');
+ f.querySelector('[data-note-summary="materials"]').textContent=value('teaching_materials');
+}
+function resetNoteWritingLayout(editing=false,newNote=false){
+ const page=$('#adminAllNotesPage'),f=$('#inlineNoteForm');
+ setNoteWritingFocus(false);
+ setNoteWorkspaceCollapsed(editing);
+ setLearningListCollapsed(page,editing);
+ page.classList.toggle('note-writing-active',editing);
+ if(editing){
+  for(const section of f.querySelectorAll('[data-note-details]')){
+   const key=section.dataset.noteDetails;
+   section.open=(key==='lesson'&&newNote)||(key==='materials'&&!f.elements.teaching_materials.value.trim());
+  }
+  syncNoteWritingSummaries(f);
+ }
+}
+function installNoteWritingLayout(){
+ const page=$('#adminAllNotesPage'),f=$('#inlineNoteForm');
+ studyIcon(page.querySelector('[data-inline-focus]'),'maximize');
+ page.querySelector('[data-inline-focus]').onclick=()=>setNoteWritingFocus(!page.classList.contains('note-editor-focus'));
+ page.querySelector('[data-note-workspace-toggle]').onclick=()=>setNoteWorkspaceCollapsed(!page.classList.contains('note-nav-collapsed'));
+ f.addEventListener('input',()=>syncNoteWritingSummaries(f));
+ f.addEventListener('change',()=>syncNoteWritingSummaries(f));
+ f.addEventListener('invalid',event=>{const section=event.target.closest('[data-note-details]');if(section)section.open=true},true);
+}
+installNoteWritingLayout();
+
 let noteContextSerial=0;
 function showNoteStudentContext(f,data,owner){
  if(!admin||student||!f||!owner)return;
  const person=data?.students?.find(s=>s.id===owner);if(!person)return;
- let box=f.querySelector('.note-student-context');if(!box){box=make('section','note-student-context');f.prepend(box)}
- const seq=String(++noteContextSerial);box.dataset.seq=seq;const meta=make('div','note-student-meta'),level=currentStudentLevel(data,owner),art=make('div','note-context-plant');meta.append(make('h3','',teacherStudentName(person,data.students)),make('p','tiny','Date of Birth · '+studentBirthAge(person.birth_date)));const line=make('div','level-summary');line.append(make('span','tiny','Level'),levelChip(level),make('span','tiny',levelName(level)));meta.append(line,make('p','tiny','Teacher only'));art.textContent='Loading plant…';box.replaceChildren(meta,art);
+ const compact=f.id==='inlineNoteForm';let box=f.querySelector('.note-student-context');if(!box){box=make(compact?'details':'section','note-student-context'+(compact?' note-compact-context':''));f.prepend(box)}
+ const seq=String(++noteContextSerial);box.dataset.seq=seq;const meta=make('div','note-student-meta'),level=currentStudentLevel(data,owner),art=make('div','note-context-plant');meta.append(make('h3','',teacherStudentName(person,data.students)),make('p','tiny','Date of Birth · '+studentBirthAge(person.birth_date)));const line=make('div','level-summary');line.append(make('span','tiny','Level'),levelChip(level),make('span','tiny',levelName(level)));meta.append(line,make('p','tiny','Teacher only'));art.textContent='Loading plant…';if(compact){const summary=make('summary','','Student profile · '+teacherStudentName(person,data.students)),body=make('div','note-student-context-body');body.append(meta,art);box.replaceChildren(summary,body);box.open=false}else box.replaceChildren(meta,art);
  teacherStudentLearning(owner,true).then(d=>{if(!admin||student||box.dataset.seq!==seq||!box.isConnected)return;const g=d.garden,state=StudioGardenArt.growth(g.level,g.growth_points,g.master_count,g.locked_level);let svg=StudioGardenArt.plant(state.stage,state.n,state.master,'student:'+owner);svg=svg.replace(/id="(garden[\w-]+)"/g,(_,id)=>'id="note'+seq+id+'"').replace(/url\(#(garden[\w-]+)\)/g,(_,id)=>'url(#note'+seq+id+')');const image=make('div');image.innerHTML=svg;art.replaceChildren(image,make('p','tiny',state.phase+' · '+state.n+'/100'))}).catch(()=>{if(box.dataset.seq===seq&&box.isConnected)art.textContent='Could not load plant.'});
 }
 function clearNoteStudentContexts(){document.querySelectorAll('.note-student-context').forEach(x=>{x.dataset.seq='';x.remove()});}
@@ -89,11 +134,10 @@ function enhanceTeacherNoteForm(f,n,data,owner,booking,bookings=[]){
   const body=make('div','lesson-context-copy');body.append(make('strong','',prior.title||'Lesson Note'));if(prior.teaching_materials)body.append(make('p','tiny',prior.teaching_materials));
   const text=make('div','extra-text');renderRich(text,prior.text,prior.rich);body.append(text);
   if(prior.hw_today)body.append(homeworkBlock('Previous homework',prior.hw_today));
-  body.append(button('Reuse lesson content','secondary',()=>{if(f.elements.text.value.trim()&&!confirm('Replace current lesson content with the previous lesson?'))return;setRichEditor(f,prior.text,prior.rich);if(!f.elements.teaching_materials.value)f.elements.teaching_materials.value=prior.teaching_materials||'';f.dispatchEvent(new Event('input',{bubbles:true}));}));context.append(body);f.elements.title.closest('label').before(context);
+  body.append(button('Reuse lesson content','secondary',()=>{if(f.elements.text.value.trim()&&!confirm('Replace current lesson content with the previous lesson?'))return;setRichEditor(f,prior.text,prior.rich);if(!f.elements.teaching_materials.value)f.elements.teaching_materials.value=prior.teaching_materials||'';f.dispatchEvent(new Event('input',{bubbles:true}));}));context.append(body);if(f.id==='inlineNoteForm')f.elements.hw_previous.closest('label').before(context);else f.elements.title.closest('label').before(context);
  }
  if(f.id==='inlineNoteForm'){
   f.querySelector('[data-inline-private]')?.remove();if(booking&&n){const privateNote=(data.items||[]).find(x=>x.kind==='teacher_lesson_note'&&x.owner===owner&&x.booking===booking);const privateButton=button('Private note','secondary',()=>openPrivateLessonMemo({id:booking,student_id:owner,date:n.lesson_date,name:n.student_name||''},privateNote));privateButton.dataset.inlinePrivate='';f.querySelector('.lesson-note-actions').append(privateButton)}
-  if(!f.querySelector('[data-inline-focus]')){const toggle=button('Focus mode','secondary',()=>{const page=$('#adminAllNotesPage'),active=page.classList.toggle('note-editor-focus');toggle.textContent=active?'Exit focus mode':'Focus mode';toggle.setAttribute('aria-pressed',String(active))});toggle.dataset.inlineFocus='';toggle.setAttribute('aria-pressed','false');f.querySelector('.lesson-note-actions').prepend(toggle)}
  }
  if(!f.querySelector('[data-preview-note]')){
   const preview=button('Student preview','secondary',()=>{
@@ -327,6 +371,6 @@ for(const [pageId,listClass,showLabel,hideLabel] of [
  toggle.type='button';toggle.dataset.learningListToggle='1';toggle.dataset.expandLabel=showLabel;toggle.dataset.collapseLabel=hideLabel;
  toggle.setAttribute('aria-controls',pane.id);
  // Keep the disclosure directly adjacent to the list/detail workspace.
- if(pageId==='studentMaterialsPage')heading.append(toggle);else pane.parentElement.before(toggle);
+ if(pageId==='studentMaterialsPage'||pageId==='adminAllNotesPage')heading.append(toggle);else pane.parentElement.before(toggle);
  setLearningListCollapsed(page,page.classList.contains('learning-list-collapsed'));
 }

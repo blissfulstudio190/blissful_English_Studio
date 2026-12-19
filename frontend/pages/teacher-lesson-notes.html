@@ -1,1 +1,56 @@
-<section class="hidden" id="adminAllNotesPage"><div class="teacher-page-heading"><h2 id="adminAllNotesHeading" data-action-icon="note">All Lesson Notes</h2><button id="adminAllNotesClose" type="button" class="secondary">‹ Student Management</button><button id="adminAddPast" type="button" class="primary">Add date note</button></div><div class="teacher-split"><aside class="card teacher-list-pane"><input type="search" id="adminAllNotesSearch" placeholder="Search title, content or date" aria-label="Search lesson notes"><p class="tiny" id="adminAllNotesCount"></p><div id="adminAllNotesList"></div></aside><article class="card teacher-detail-pane"><div id="adminNotePreview"></div><form id="inlineNoteForm" class="hidden"><div class="fields" id="inlinePastFields"><label>Lesson date<input name="lesson_date" type="date" min="1900-01-01"></label><label>Lesson time<input name="lesson_start" type="time"></label></div><label>Lesson title<input name="title" maxlength="160"></label><label>교재 (Teaching Materials)<input name="teaching_materials" maxlength="500" placeholder="교재명, 챕터, 페이지 (선택)" autocomplete="off" data-note-materials></label><label>HW from previous class · 이전 숙제 및 확인 기록<textarea name="hw_previous" rows="3" maxlength="4000"></textarea></label><label>Notes &amp; feedback<textarea name="text" rows="10" maxlength="8000"></textarea></label><label>HW from today's class · 이번 숙제<textarea name="hw_today" rows="3" maxlength="4000"></textarea></label><label>첨부 파일 (최대 2 MB)<input name="attachment" type="file" accept=".pdf,.png,.jpg,.jpeg,.txt,.docx,.xlsx,.pptx"></label><p id="inlineNoteAttachment" class="tiny"></p><div class="board-actions lesson-note-actions"><button class="primary" type="submit">Save</button><button class="secondary" type="submit" value="exit">Save &amp; Exit</button><button class="secondary" type="button" data-note-email disabled>Send email</button><button id="inlineNoteCancel" class="secondary" type="button">All Lesson Notes</button></div><p id="inlineNoteStatus" class="message" role="status"></p></form></article></div></section>
+<section class="hidden" id="adminAllNotesPage">
+  <div class="teacher-page-heading">
+    <h2 id="adminAllNotesHeading" data-action-icon="note">All Lesson Notes</h2>
+    <button id="adminAllNotesClose" type="button" class="secondary">‹ Student Management</button>
+    <button id="adminAddPast" type="button" class="primary">Add date note</button>
+    <button type="button" class="secondary compact-action" data-note-workspace-toggle aria-expanded="true" aria-controls="teacherWorkspaceSideNav">Hide workspace</button>
+    <button type="button" class="secondary compact-action" data-inline-focus aria-pressed="false">Focus mode</button>
+  </div>
+  <div class="teacher-split">
+    <aside class="card teacher-list-pane">
+      <input type="search" id="adminAllNotesSearch" placeholder="Search title, content or date" aria-label="Search lesson notes">
+      <p class="tiny" id="adminAllNotesCount"></p>
+      <div id="adminAllNotesList"></div>
+    </aside>
+    <article class="card teacher-detail-pane">
+      <div id="adminNotePreview"></div>
+      <form id="inlineNoteForm" class="hidden">
+        <details class="note-writing-section" data-note-details="lesson">
+          <summary>Lesson details <span data-note-summary="lesson"></span></summary>
+          <div class="note-lesson-fields">
+            <div class="fields" id="inlinePastFields">
+              <label>Lesson date<input name="lesson_date" type="date" min="1900-01-01"></label>
+              <label>Lesson time<input name="lesson_start" type="time"></label>
+            </div>
+            <label>Lesson title<input name="title" maxlength="160"></label>
+          </div>
+        </details>
+        <details class="note-writing-section" data-note-details="materials">
+          <summary>교재 (Teaching Materials) <span data-note-summary="materials"></span></summary>
+          <label>교재명<input name="teaching_materials" maxlength="500" placeholder="교재명, 챕터, 페이지 (선택)" autocomplete="off" data-note-materials></label>
+        </details>
+        <details class="note-writing-section" data-note-details="previous">
+          <summary>HW from previous class · 이전 숙제 및 확인 기록</summary>
+          <label>이전 숙제<textarea name="hw_previous" rows="3" maxlength="4000"></textarea></label>
+        </details>
+        <label class="note-main-writing">Notes &amp; feedback<textarea name="text" rows="10" maxlength="8000"></textarea></label>
+        <details class="note-writing-section" data-note-details="today">
+          <summary>HW from today's class · 이번 숙제</summary>
+          <label>이번 숙제<textarea name="hw_today" rows="3" maxlength="4000"></textarea></label>
+        </details>
+        <details class="note-writing-section" data-note-details="attachment">
+          <summary>첨부 파일 (최대 2 MB)</summary>
+          <label>첨부 파일<input name="attachment" type="file" accept=".pdf,.png,.jpg,.jpeg,.txt,.docx,.xlsx,.pptx"></label>
+          <p id="inlineNoteAttachment" class="tiny"></p>
+        </details>
+        <div class="board-actions lesson-note-actions">
+          <p id="inlineNoteStatus" class="message" role="status"></p>
+          <button class="primary" type="submit">Save</button>
+          <button class="secondary" type="submit" value="exit">Save &amp; Exit</button>
+          <button class="secondary" type="button" data-note-email disabled>Send email</button>
+          <button id="inlineNoteCancel" class="secondary" type="button">All Lesson Notes</button>
+        </div>
+      </form>
+    </article>
+  </div>
+</section>

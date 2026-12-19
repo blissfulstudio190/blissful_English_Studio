@@ -1184,6 +1184,8 @@ class LaunchReadiness(unittest.TestCase):
         path = '/api/admin/material-library'
         template = None
         note = None
+        duplicate = None
+        copied = None
         try:
             self.assertEqual(member.get(path).status_code,403)
             self.assertEqual(self.post(member,path,dict(action='save',text='Bad')).status_code,403)
@@ -1220,12 +1222,33 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(self.post(teacher,path,assignment).status_code,400)
             self.assertEqual(member.get('/api/studio/materials?id='+a['id']).status_code,200)
             self.assertEqual(teacher.get(path+'?archived=1').json['items'][0]['id'],template)
+            self.assertEqual(self.post(member,path,dict(action='delete',ids=[template])).status_code,403)
+            self.assertEqual(self.post(teacher,path,dict(action='delete',ids=[])).status_code,400)
+            self.assertEqual(self.post(teacher,path,dict(action='delete',ids=[template,a['id']])).status_code,404)
+            self.assertEqual(teacher.get(path+'?id='+template).status_code,200)
+            duplicate=self.post(teacher,path,dict(action='duplicate',id=template)).json['id']
+            self.assertEqual(self.post(teacher,path,dict(action='delete',ids=[template,duplicate,template])).json['deleted'],2)
+            self.assertEqual(teacher.get(path+'?id='+template).status_code,404)
+            self.assertEqual(teacher.get(path+'?id='+duplicate).status_code,404)
+            self.assertNotIn(template,[r['id'] for r in teacher.get(path+'?archived=1').json['items']])
+            self.assertEqual(self.post(teacher,path,assignment).status_code,404)
+            self.assertEqual(member.get('/api/studio/materials?id='+a['id']).json['item']['text'],'Material text')
+            self.assertEqual(other.get('/api/studio/materials?id='+b['id']).json['item']['attachment'],attachment)
+            published=next(x for x in member.get('/api/studio/workspace').json['items'] if x['id']==note)
+            self.assertEqual(published['attachment'],attachment)
+            copied=self.post(teacher,path,dict(action='copy_sent',owner='student_a',id=a['id'])).json['id']
+            self.assertNotEqual(copied,template)
+            self.assertEqual(teacher.get(path+'?id='+copied).json['item']['title'],'Library regression')
+            self.assertEqual(self.post(teacher,path,dict(action='copy_sent',owner='student_a',id=a['id'])).json['id'],copied)
+            self.assertEqual(self.post(teacher,path,dict(action='delete',id=copied)).json['deleted'],1)
         finally:
             with s.db() as c:
                 if template:
                     c.execute("DELETE FROM studio_items WHERE id=? OR json_extract(payload,'$.library_id')=?", (template,template))
                 if note:
                     c.execute("DELETE FROM studio_items WHERE id=?", (note,))
+                if duplicate or copied:
+                    c.execute("DELETE FROM studio_items WHERE id IN (?,?)", (duplicate,copied))
 
     def test_learning_tasks_are_private_persistent_and_reversible(self):
         path='/api/learning/tasks'

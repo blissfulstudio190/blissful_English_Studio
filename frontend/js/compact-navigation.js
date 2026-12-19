@@ -1,6 +1,6 @@
 // Responsive, role-aware navigation. Keep the real destinations mounted and expose
 // only overflowing destinations through a compact menu, with their original actions.
-function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority=()=>false,maxVisible=()=>Infinity}){
+function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority=()=>false,maxVisible=()=>Infinity,fixedGrid=()=>false}){
  const menu=document.createElement('div');menu.className='studio-adaptive-menu';menu.hidden=true;
  root.append(menu);root.setAttribute('data-adaptive-nav','');
  trigger.classList.add('studio-adaptive-trigger');trigger.setAttribute('aria-expanded','false');
@@ -32,6 +32,13 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
  function layout(){
   frame=0;if(!root.clientWidth||root.hidden||root.classList.contains('hidden'))return;
   const all=sources(),items=all.filter(el=>!el.hidden&&!el.classList.contains('hidden'));
+  // A fixed mobile workspace grid keeps every destination on-screen. Do not
+  // perform the max-content measuring pass in this mode: it can widen the page.
+  if(fixedGrid()){
+   all.forEach(el=>el.removeAttribute('data-adaptive-overflow'));
+   overflow=[];layoutKey='';close();trigger.setAttribute('data-adaptive-unused','');
+   trigger.removeAttribute('data-current-section');root.removeAttribute('data-adaptive-measuring');return;
+  }
   const style=getComputedStyle(root);
   const available=root.clientWidth-parseFloat(style.paddingLeft||0)-parseFloat(style.paddingRight||0);
   const gap=parseFloat(style.columnGap)||4;
@@ -131,7 +138,7 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
   if(root.matches('#profile .profile-menu,#student .booking-tab-menu')||installed.has(root)||root.hasAttribute('data-adaptive-nav'))return;
   const buttons=root.querySelectorAll(':scope > button');if(buttons.length<2)return;
   const more=document.createElement('button');more.type='button';more.className='secondary';more.textContent='⋯';more.setAttribute('aria-label','더보기');more.title='더보기';root.append(more);
-  const strip=installStudioAdaptiveNavigation(root,more,{sources:()=>[...root.querySelectorAll(':scope > button:not(.studio-adaptive-trigger)')],active:el=>el.matches('[aria-selected="true"],[aria-current="page"],[aria-pressed="true"],.active,.selected')});installed.set(root,{strip,more});
+  const strip=installStudioAdaptiveNavigation(root,more,{sources:()=>[...root.querySelectorAll(':scope > button:not(.studio-adaptive-trigger)')],active:el=>el.matches('[aria-selected="true"],[aria-current="page"],[aria-pressed="true"],.active,.selected'),fixedGrid:()=>root.matches('#extras .student-management-tabs')&&window.matchMedia('(max-width: 760px)').matches});installed.set(root,{strip,more});
  }
  function scan(node){if(node.nodeType!==1||!node.isConnected)return;if(node.matches(selector))mount(node);node.querySelectorAll(selector).forEach(mount)}
  scan(document.body);
