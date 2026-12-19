@@ -167,7 +167,10 @@ function makeStudyMini(source){
  }
  for(const el of source.querySelectorAll('.learning-actions button,.reader-transport button,.reader-dock-settings [data-study-secondary],.reader-dock-settings [data-speech-action]')){
   if(el.closest('.diary-recording-actions')||el.matches('.reader-drag-handle,.reader-reset-position,.reader-unpin,.reader-minimize'))continue;
-  proxy(el,actions);
+  // Reader's secondary page jumps remain available in the mini Settings.
+  // Sentence navigation now lives beside the time skips; keep its six primary
+  // actions on one compact row instead of allowing secondary jumps to wrap it.
+  proxy(el,source.classList.contains('document-reader-dock')&&el.hasAttribute('data-study-secondary')?settings:actions);
  }
  const speed=[...source.querySelectorAll('select,input[type=range]')].find(el=>/속도|speed/i.test((el.getAttribute('aria-label')||'')+' '+(el.closest('label')?.textContent||'')+' '+el.id));
  if(speed){const label=make('label','','속도');settings.append(label);proxy(speed,label)}

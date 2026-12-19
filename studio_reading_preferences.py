@@ -1,10 +1,11 @@
 """Private teacher and member reading voice preferences."""
 from flask import jsonify, request, session
+from studio_speech_config import DEFAULT_READING_VOICE
 
 
 def teacher_reading_voice(c):
     row=c.execute('SELECT speech_voice FROM teacher_identity WHERE id=1').fetchone()
-    return row['speech_voice'] if row else 'device:google'
+    return row['speech_voice'] if row and row['speech_voice'] else DEFAULT_READING_VOICE
 
 
 def valid_reading_voice(choice, voices):

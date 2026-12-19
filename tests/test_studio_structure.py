@@ -298,8 +298,35 @@ class StudioStructure(unittest.TestCase):
         self.assertIn("createProfileVoiceSettings('teacherProfile',true)",page)
         self.assertIn("createProfileVoiceSettings('profile',false)",page)
         self.assertIn("api('admin/speech-voice',{voice:choice})",page)
-        self.assertIn("teacherSpeechVoice=admin?(me.teacher_speech_voice",page)
+        self.assertIn("teacherSpeechVoice=admin?readingVoicePreference(me.teacher_speech_voice)",page)
         self.assertIn("renderTeacherProfileVoice();loadTeacherQaPrefs()",page)
+
+    def test_emma_default_preserves_existing_reading_voice_preferences(self):
+        import sqlite3
+        from studio_schema_members import member_profile
+        from studio_schema_events import teacher_notifications
+        from studio_speech_config import DEFAULT_READING_VOICE, TTS_VOICES
+        self.assertEqual(TTS_VOICES[DEFAULT_READING_VOICE], 'en-US-EmmaMultilingualNeural')
+        with sqlite3.connect(':memory:') as c:
+            c.row_factory=sqlite3.Row
+            c.execute("CREATE TABLE students(id TEXT PRIMARY KEY, speech_voice TEXT NOT NULL DEFAULT 'device:google')")
+            c.execute("INSERT INTO students VALUES('existing-google','device:google'),('existing-aria','aria'),('existing-emma','female2')")
+            c.execute("CREATE TRIGGER students_google_voice_default AFTER INSERT ON students WHEN NEW.speech_voice='female2' BEGIN UPDATE students SET speech_voice='device:google' WHERE id=NEW.id; END")
+            c.execute("CREATE TABLE teacher_identity(id INTEGER PRIMARY KEY, username TEXT, speech_voice TEXT NOT NULL DEFAULT 'device:google')")
+            c.execute("INSERT INTO teacher_identity VALUES(1,'Blissful','device:google')")
+            c.execute("ALTER TABLE students ADD COLUMN username TEXT")
+            member_profile(c)
+            teacher_notifications(c)
+            self.assertEqual(c.execute("SELECT speech_voice FROM teacher_identity WHERE id=1").fetchone()[0], DEFAULT_READING_VOICE)
+            c.execute("INSERT INTO students(id) VALUES('new-member')")
+            self.assertEqual(c.execute("SELECT speech_voice FROM students WHERE id='new-member'").fetchone()[0], DEFAULT_READING_VOICE)
+            c.execute("UPDATE students SET speech_voice='device:microsoft' WHERE id='new-member'")
+            c.execute("UPDATE teacher_identity SET speech_voice='device:google' WHERE id=1")
+            member_profile(c)
+            teacher_notifications(c)
+            self.assertEqual(dict(c.execute("SELECT id,speech_voice FROM students").fetchall()),
+                             {'existing-google':'device:google','existing-aria':'aria','existing-emma':'female2','new-member':'device:microsoft'})
+            self.assertEqual(c.execute("SELECT speech_voice FROM teacher_identity WHERE id=1").fetchone()[0], 'device:google')
 
     def test_page_fragments_keep_unique_navigation_targets(self):
         from html.parser import HTMLParser
