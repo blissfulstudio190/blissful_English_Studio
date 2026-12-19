@@ -1,5 +1,31 @@
 
-(()=>{let owner='',people=[],epoch=0,role='';const d=$('#directDialog'),f=$('#directForm'),status=$('#directStatus');const valid=()=>d.open&&role===qaIdentity();const req=(suffix='',data)=>api('studio/direct-messages'+suffix,data);
+(()=>{
+let owner='',people=[],epoch=0,session=0,role='';
+const d=$('#directDialog'),f=$('#directForm'),status=$('#directStatus'),messages=$('#directMessages'),students=$('#directStudents'),search=$('#directSearch'),back=$('#directBack'),heading=$('#directHeading'),recipient=$('#directRecipient'),teacherSend=f.querySelector('button'),teacherComposer=f.elements.text;
+const mobile=window.matchMedia('(max-width:760px)'),drafts=new Map(),sending=new Map();
+const valid=()=>d.open&&role==='teacher'&&role===qaIdentity();
+const req=(suffix='',data)=>api('studio/direct-messages'+suffix,data);
+function syncDirectViewport(){
+ if(!d.open)return;
+ const viewport=window.visualViewport;
+ if(mobile.matches&&viewport){d.style.setProperty('--direct-viewport-height',viewport.height+'px');d.style.setProperty('--direct-viewport-top',viewport.offsetTop+'px')}
+ else{d.style.removeProperty('--direct-viewport-height');d.style.removeProperty('--direct-viewport-top')}
+ const person=people.find(p=>p.id===owner);
+ $('#directHeadingText').textContent=mobile.matches&&person?person.name:'Private Messages';
+}
+mobile.addEventListener('change',syncDirectViewport);
+function resizeTeacherComposer(){
+ teacherComposer.style.height='auto';
+ teacherComposer.style.height=Math.max(44,Math.min(teacherComposer.scrollHeight+2,120))+'px';
+}
+teacherComposer.addEventListener('input',resizeTeacherComposer);
+function syncTeacherSend(){
+ const busy=sending.has(owner);
+ teacherSend.disabled=busy;
+ teacherComposer.readOnly=busy;
+}
+function saveDraft(){if(owner)drafts.set(owner,teacherComposer.value)}
+
 // One conversation renderer. Dates are grouped in KST; no message text is interpolated as HTML.
 function renderDirectConversation(target,rows,self){
  const dayFormat=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'long',day:'numeric'});
@@ -17,9 +43,69 @@ function renderDirectConversation(target,rows,self){
   target.append(item);lastSender=m.sender;lastTime=time;
  });
 }
-function directory(){const q=$('#directSearch').value.toLowerCase();$('#directStudents').replaceChildren();for(const p of people.filter(p=>(p.name+' '+p.username+' '+p.id).toLowerCase().includes(q))){const b=button(p.name+(p.unread?' ('+p.unread+')':''),'secondary',()=>{owner=p.id;f.reset();load()});$('#directStudents').append(b)}}
-async function load(){const e=++epoch,selected=owner;f.hidden=true;$('#directMessages').replaceChildren();status.textContent='';try{const data=await req(role==='teacher'?'?owner='+encodeURIComponent(selected):'');if(!valid()||e!==epoch)return;const rows=data.messages||[];renderDirectConversation($('#directMessages'),rows,role==='teacher'?'teacher':'student');if(!rows.length)$('#directMessages').append(make('p','tiny',role==='teacher'?'Start a conversation.':'아직 메시지가 없습니다.'));f.hidden=false;$('#directMessages').scrollTop=$('#directMessages').scrollHeight;const field=role==='teacher'?'teacher_read':'student_read',ids=rows.filter(m=>!m[field]).map(m=>m.id);if(ids.length)await req('',{owner:selected,action:'read',ids});}catch(err){if(valid()&&e===epoch)status.textContent=err.message}}
-async function open(initialOwner=''){role=qaIdentity();if(!role)return;if(role.startsWith('student:')){if(d.open)d.close();openProfile();selectProfilePane('messages');return;}owner='';people=[];f.reset();f.hidden=true;$('#directMessages').replaceChildren();$('#directStudents').replaceChildren();status.textContent='';$('#directDirectory').hidden=role!=='teacher';$('#directHeadingText').textContent=role==='teacher'?'Private Messages':'개인 메시지';$('#directClose').textContent=role==='teacher'?'Close':'닫기';f.elements.text.placeholder=role==='teacher'?'Message':'메시지를 입력하세요';f.querySelector('button').textContent=role==='teacher'?'Send':'보내기';d.showModal();if(local){status.textContent=role==='teacher'?'Private messages require the live server.':'실제 웹사이트에서 메시지를 이용할 수 있습니다.';return}if(role==='teacher'){try{const data=await req();if(valid()){people=data.students||[];directory();if(typeof initialOwner==='string'&&people.some(p=>p.id===initialOwner)){owner=initialOwner;await load()}else $('#directMessages').textContent='Select a student.'}}catch(err){if(valid())status.textContent=err.message}}else load()}
+function directory(){
+ const q=search.value.trim().toLowerCase();students.replaceChildren();
+ for(const person of people.filter(p=>(p.name+' '+p.username+' '+p.id).toLowerCase().includes(q))){
+  const b=button('', 'secondary direct-student-row',()=>selectStudent(person.id));
+  b.dataset.owner=person.id;if(person.id===owner)b.setAttribute('aria-current','true');
+  const avatar=make('span','direct-student-avatar',String(person.name||'?').trim().charAt(0)||'?');avatar.setAttribute('aria-hidden','true');
+  b.append(avatar,make('span','direct-student-name',person.name));
+  if(person.unread){const badge=make('span','direct-unread',String(person.unread));badge.setAttribute('aria-label',person.unread+' unread messages');b.append(badge)}
+  const chevron=make('span','direct-chevron','›');chevron.setAttribute('aria-hidden','true');b.append(chevron);students.append(b);
+ }
+ if(!students.children.length)students.append(make('p','tiny direct-list-empty',q?'No matching students.':'No students.'));
+}
+function setConversation(person){
+ d.dataset.conversation=String(!!person);recipient.hidden=!person;recipient.textContent=person?.name||'';
+ syncDirectViewport();
+}
+function selectStudent(id){
+ if(!valid())return;const person=people.find(p=>p.id===id);if(!person)return;
+ saveDraft();owner=id;teacherComposer.value=drafts.get(id)||'';setConversation(person);directory();syncTeacherSend();
+ if(mobile.matches)heading.focus({preventScroll:true});
+ load();
+}
+function showDirectory(){
+ if(!valid())return;const previous=owner;saveDraft();owner='';epoch++;setConversation(null);f.hidden=true;teacherComposer.value='';status.textContent='';
+ messages.replaceChildren(make('p','tiny direct-empty','Select a student.'));
+ directory();const row=[...students.querySelectorAll('button')].find(b=>b.dataset.owner===previous);
+ (row||search).focus({preventScroll:true});
+}
+async function load(){
+ const e=++epoch,selected=owner;
+ if(!valid()||!selected)return;
+ f.hidden=true;messages.replaceChildren();status.textContent='Loading…';
+ try{
+  const data=await req('?owner='+encodeURIComponent(selected));if(!valid()||e!==epoch)return;
+  const rows=data.messages||[];renderDirectConversation(messages,rows,'teacher');
+  if(!rows.length)messages.append(make('p','tiny direct-empty','Start a conversation.'));
+  f.hidden=false;syncTeacherSend();resizeTeacherComposer();messages.scrollTop=messages.scrollHeight;status.textContent='';
+  const ids=rows.filter(m=>m.sender==='student'&&!m.teacher_read).map(m=>m.id);
+  if(ids.length){
+   await req('',{owner:selected,action:'read',ids});
+   if(valid()&&e===epoch){const person=people.find(p=>p.id===selected);if(person)person.unread=0;directory();syncSiteNotices();}
+  }
+ }catch(err){if(valid()&&e===epoch)status.textContent=err.message}
+}
+async function open(initialOwner=''){
+ const identity=qaIdentity();if(!identity)return;
+ if(identity.startsWith('student:')){if(d.open)d.close();openProfile();selectProfilePane('messages');return;}
+ if(identity!=='teacher')return;
+ if(d.open){if(initialOwner)selectStudent(initialOwner);return;}
+ role=identity;const current=++session;epoch++;owner='';people=[];drafts.clear();sending.clear();
+ f.reset();f.hidden=true;teacherComposer.style.height='';syncTeacherSend();
+ search.value='';messages.replaceChildren(make('p','tiny direct-empty','Select a student.'));students.replaceChildren();status.textContent='';
+ setConversation(null);d.showModal();syncDirectViewport();
+ window.visualViewport?.addEventListener('resize',syncDirectViewport);
+ window.visualViewport?.addEventListener('scroll',syncDirectViewport);
+ if(local){status.textContent='Private messages require the live server.';return}
+ status.textContent='Loading…';
+ try{
+  const data=await req();if(!valid()||current!==session)return;
+  people=data.students||[];status.textContent='';directory();
+  if(typeof initialOwner==='string'&&people.some(p=>p.id===initialOwner))selectStudent(initialOwner);
+ }catch(err){if(valid()&&current===session)status.textContent=err.message}
+}
 // The student conversation lives in My Profile; the teacher directory remains a dialog.
 const panel=$('#profileDirectPanel'),list=$('#profileDirectMessages'),form=$('#profileDirectForm'),note=$('#profileDirectStatus'),refresh=$('#profileDirectRefresh'),send=form.querySelector('button');
 let profileEpoch=0,profileOwner='',profileSending=false;
@@ -58,6 +144,33 @@ form.onsubmit=async e=>{
 };
 window.clearProfileDirectMessages=clearProfileMessages;window.loadProfileDirectMessages=loadProfileMessages;
 for(const id of ['studentLogout','teacherLogout'])$('#'+id).addEventListener('click',clearProfileMessages);
-window.openDirectMessage=open;$('#directTeacherOpen').onclick=()=>open();$('#directClose').onclick=()=>d.close();$('#directSearch').oninput=directory;d.addEventListener('close',()=>{epoch++;role='';owner='';people=[];f.reset();$('#directMessages').replaceChildren();$('#directStudents').replaceChildren()});
-f.onsubmit=async e=>{e.preventDefault();if(!valid())return;const selected=owner,identity=role,send=f.querySelector('button'),value=f.elements.text.value.trim();if(!value)return;send.disabled=true;try{await req('',{owner:selected,action:'send',text:value});if(valid()&&role===identity&&owner===selected){f.reset();await load()}}catch(err){if(valid())status.textContent=err.message}finally{send.disabled=false}};
+window.openDirectMessage=open;
+$('#directTeacherOpen').onclick=()=>open();
+$('#directClose').onclick=()=>d.close();
+back.onclick=showDirectory;
+search.oninput=directory;
+d.addEventListener('close',()=>{
+ if(d.open)return;
+ session++;epoch++;role='';owner='';people=[];drafts.clear();sending.clear();f.reset();f.hidden=true;teacherComposer.style.height='';syncTeacherSend();
+ messages.replaceChildren();students.replaceChildren();status.textContent='';d.dataset.conversation='false';
+ window.visualViewport?.removeEventListener('resize',syncDirectViewport);
+ window.visualViewport?.removeEventListener('scroll',syncDirectViewport);
+ d.style.removeProperty('--direct-viewport-height');d.style.removeProperty('--direct-viewport-top');
+});
+$('#teacherLogout').addEventListener('click',()=>{if(d.open)d.close()});
+f.onsubmit=async e=>{
+ e.preventDefault();const selected=owner,current=session,value=teacherComposer.value.trim();
+ if(!valid()||!selected||f.hidden||!value||sending.has(selected))return;
+ saveDraft();sending.set(selected,true);syncTeacherSend();status.textContent='';
+ try{
+  await req('',{owner:selected,action:'send',text:value});
+  if(!valid()||current!==session)return;
+  drafts.delete(selected);
+  if(owner===selected){teacherComposer.value='';await load()}
+ }catch(err){
+  if(valid()&&current===session&&owner===selected)status.textContent=err.message;
+ }finally{
+  if(valid()&&current===session){sending.delete(selected);syncTeacherSend()}
+ }
+};
 })();
