@@ -85,7 +85,7 @@
  const fontSize=$r('readerFont');fontSize.setAttribute('aria-label','글자 크기');
  const speedField=studySettingsField(playbackPreferences,speed.closest('label'),'gauge','속도',()=>Number(speed.value).toFixed(2).replace(/0+$/,'').replace(/\.$/,'')+'×');
  const volumeField=studySettingsField(playbackPreferences,volume.closest('label'),'volume','볼륨',()=>volume.value+'%');
- const fontField=studySettingsField(toolbar,fontSize.closest('label'),'text-size','글자 크기',()=>fontSize.value+'px');fontField.details.classList.add('reader-direct-font');playerDisclosure.before(fontField.details);
+ const fontField=studySettingsField(playbackPreferences,fontSize.closest('label'),'text-size','글자 크기',()=>fontSize.value+'px');
  studySettingsField(playbackPreferences,voice.closest('label'),'voice-select','읽기 음성 선택');
  playerDisclosure.addEventListener('toggle',()=>{if(!playerDisclosure.open)for(const field of playerSettings.querySelectorAll('.reader-setting-field[open]'))field.open=false});
  const returnPosition=button('이전 읽기 위치','secondary reader-return-position',restorePreviousPosition);
@@ -288,6 +288,12 @@
   }
   controls.classList.toggle('reader-grouped-dock',inHeader);
   root.classList.toggle('reader-wide-header',inHeader&&root.clientWidth>=1100);
+  // Keep one real size control, without expanding the compact playback dock.
+  const directFont=inHeader&&root.clientWidth>=1280;
+  const fontDetails=fontField.details;
+  if(directFont&&fontDetails.parentElement!==toolbar){fontDetails.open=false;playerDisclosure.before(fontDetails);}
+  else if(!directFont&&fontDetails.parentElement!==playbackPreferences){fontDetails.open=false;playbackPreferences.prepend(fontDetails);}
+  fontDetails.classList.toggle('reader-direct-font',directFont);
  }
  function syncMobileControls(){
   const mobile=compactStudyMedia.matches&&!shallowStudyMedia.matches&&studyLayoutMode(root)!=='focus'&&pages.length>0;
