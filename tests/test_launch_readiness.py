@@ -3,6 +3,7 @@ import os
 import tempfile
 import time
 import unittest
+from contextlib import contextmanager
 from pathlib import Path
 from unittest.mock import patch
 
@@ -2659,6 +2660,170 @@ class LaunchReadiness(unittest.TestCase):
                         c.execute('DELETE FROM accounting_payments WHERE order_id=?',(ident,))
                         c.execute('DELETE FROM purchase_consents WHERE order_id=?',(ident,))
                         c.execute('DELETE FROM pass_orders WHERE id=?',(ident,))
+
+    @contextmanager
+    def galaxy_checkout(self):
+        import secrets
+        owner = 'galaxy_fixture'
+        token = secrets.token_hex(32)
+        base = 'https://trigger.macrodroid.com/mock-device/blissfulorder'
+        phone = '+821000000000'
+        with self.studio.db() as c:
+            c.execute("""INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version,phone_verified)
+                         VALUES(?,?,?,?,?,?,?,?,1)""", (owner,'모의 주문','galaxy@example.invalid',phone,
+                                                       'unused',time.time(),1,self.studio.POLICY_VERSION))
+            c.execute('INSERT INTO trial_guest_phones VALUES(?,?)', (phone,owner))
+        with patch.multiple('studio_settings', PUBLIC=True, STAGING=False, REVIEW_MODE=False), \
+                patch.dict(os.environ, MACRODROID_WEBHOOK_URL=base, MACRODROID_INVOICE_TOKEN=token), \
+                patch('studio_card_invoices.http.client.HTTPSConnection') as connection:
+            connection.return_value.getresponse.return_value.__enter__.return_value.status = 200
+            member = self.member(owner)
+            device = self.studio.app.test_client()
+
+            def purchase(duration=50, quantity=4, **extras):
+                data = dict(duration=duration, quantity=quantity, method='card',
+                            accept=True, policy_version=self.studio.POLICY_VERSION)
+                response = self.post(member, '/api/passes/purchase', {**data, **extras})
+                response.get_data()
+                response.close()  # WSGI closes the iterator after checkout has completed.
+                return response
+
+            def invoice(ref, credential=token):
+                return device.get('/api/macrodroid/invoice',
+                                  headers={'Authorization':'Bearer '+credential, 'X-Order-Id':ref})
+
+            def cancel(ident):
+                res = self.post(member, '/api/student/card-order/delete', {'id':ident})
+                self.assertEqual(res.status_code, 200, res.json)
+
+            try:
+                yield purchase, invoice, cancel, connection
+            finally:
+                with self.studio.db() as c:
+                    c.execute('DELETE FROM purchase_consents WHERE order_id IN (SELECT id FROM pass_orders WHERE student_id=?)', (owner,))
+                    c.execute('DELETE FROM pass_orders WHERE student_id=?', (owner,))
+                    c.execute('DELETE FROM trial_guest_phones WHERE student_id=?', (owner,))
+                    c.execute('DELETE FROM students WHERE id=?', (owner,))
+
+    def test_galaxy_all_seven_card_invoices(self):
+        cases = [(25,4,100000), (25,8,192000), (50,4,190000), (50,8,370000),
+                 (100,4,360000), (100,8,700000), (50,1,24000)]
+        with self.galaxy_checkout() as (buy, invoice, cancel, connection):
+            for minutes, count, price in cases:
+                with self.subTest(minutes=minutes, count=count, price=price):
+                    connection.reset_mock()
+                    practice = invoice(f'TEST{minutes}x{count}')
+                    self.assertEqual(practice.status_code, 200, practice.json)
+                    self.assertTrue(practice.json['test'])
+                    self.assertEqual(practice.json['name'], '테스트')
+                    self.assertEqual(practice.json['phone'], '010')
+                    self.assertEqual(practice.json['amount'], str(price))
+                    order = buy(minutes, count, amount=1, name='ignored', phone='ignored')
+                    self.assertEqual(order.status_code, 200, order.json)
+                    self.assertEqual(order.json['amount'], price)
+                    self.assertEqual(buy(minutes, count).json['id'], order.json['id'])
+                    connection.assert_called_once_with('trigger.macrodroid.com', timeout=3)
+                    send = connection.return_value.request
+                    send.assert_called_once()
+                    ref = send.call_args.args[1].split('=')[-1]
+                    self.assertRegex(ref, '^[0-9a-f]{32}$')
+                    send.assert_called_with('GET', '/mock-device/blissfulorder?orderId='+ref)
+                    self.assertNotIn(ref, order.get_data(as_text=True))
+                    self.assertNotEqual(ref, order.json['id'].removeprefix('card_'))
+                    res = invoice(ref)
+                    self.assertEqual(res.status_code, 200, res.json)
+                    self.assertEqual(res.headers['Cache-Control'], 'no-store')
+                    label = '체험 수강권' if count == 1 else '1:1 영어 수강권'
+                    self.assertEqual(res.json, dict(name='모의 주문', phone='01000000000', amount=str(price),
+                        item=f'{label} {minutes}분 × {count}회', orderId=ref, test=False))
+                    self.assertEqual(practice.json['item'], '[테스트] '+res.json['item'])
+                    with self.studio.db() as c:
+                        row = c.execute('SELECT status, remaining FROM pass_orders WHERE id=?',(order.json['id'],)).fetchone()
+                        self.assertEqual(tuple(row), ('card_pending',0))
+                    cancel(order.json['id'])
+                    self.assertEqual(invoice(ref).status_code, 404)
+
+    def test_galaxy_protects_contacts_and_ambiguous_taps(self):
+        with self.galaxy_checkout() as (buy, invoice, cancel, connection):
+            rehearsal = invoice('TEST003')
+            self.assertTrue(rehearsal.json['test'])
+            self.assertEqual(rehearsal.json['phone'], '010')
+            self.assertEqual(invoice('TEST003', 'wrong').status_code, 401)
+            self.assertEqual(invoice('TEST25x1').status_code, 400)
+            order = buy()
+            ref = connection.return_value.request.call_args.args[1].split('=')[-1]
+            self.assertEqual(self.teacher().get('/api/macrodroid/invoice?orderId='+ref).status_code,401)
+            self.assertEqual(invoice(ref,'wrong').status_code,401)
+            self.assertEqual(invoice(order.json['id']).status_code,400)
+            self.assertEqual(invoice('0'*32).status_code,404)
+            with patch('studio_settings.REVIEW_MODE', True):
+                self.assertEqual(invoice(ref).status_code,404)
+            another = buy(100,8)
+            second = connection.return_value.request.call_args.args[1].split('=')[-1]
+            self.assertNotEqual(ref,second)
+            for alias in (ref, second):
+                result = invoice(alias)
+                self.assertEqual(result.status_code,409)
+                self.assertNotIn('phone',result.json)
+            cancel(another.json['id'])
+            self.assertEqual(invoice(second).status_code,404)
+            self.assertEqual(invoice(ref).status_code,200)
+            with patch('studio_card_invoices.time.time',return_value=time.time()+1801):
+                self.assertEqual(invoice(ref).status_code,404)
+            with self.studio.db() as c:
+                c.execute("UPDATE students SET name='변경' WHERE id='galaxy_fixture'")
+                self.assertEqual(invoice(ref).status_code,404)
+                c.execute("UPDATE students SET name='모의 주문' WHERE id='galaxy_fixture'")
+                c.execute("UPDATE pass_orders SET status='paid' WHERE id=?",(order.json['id'],))
+                self.assertEqual(invoice(ref).status_code,404)
+
+    def test_galaxy_skips_bank_and_rejects_unusable_contacts(self):
+        with self.galaxy_checkout() as (buy, invoice, cancel, connection):
+            with patch('studio_checkout_policy.bank_enabled',return_value=True):
+                bank = buy(method='bank', depositor='모의 주문', order_before_transfer=True)
+                self.assertEqual(bank.json['status'],'bank_pending')
+                connection.assert_not_called()
+            for phone in ('010-0000-0000', '', '010'):
+                with self.studio.db() as c:
+                    c.execute("UPDATE students SET phone=? WHERE id='galaxy_fixture'",(phone,))
+                order = buy()
+                ref = connection.return_value.request.call_args.args[1].split('=')[-1]
+                result = invoice(ref)
+                if phone == '010-0000-0000':
+                    self.assertEqual(result.json['phone'],'01000000000')
+                else:
+                    self.assertEqual(result.status_code,422)
+                    self.assertNotIn('name',result.json)
+                cancel(order.json['id'])
+
+    def test_galaxy_disabled_and_delivery_failure_preserve_checkout(self):
+        with self.galaxy_checkout() as (buy, invoice, cancel, connection):
+            base = os.environ['MACRODROID_WEBHOOK_URL']
+            for url in ('', base+'?orderId=TEST003', base.replace('https:', 'http:'),
+                        base.replace('.com/', '.com.invalid/'), base.replace('.com/', '.com@invalid/')):
+                with patch.dict(os.environ, MACRODROID_WEBHOOK_URL=url):
+                    cancel(buy().json['id'])
+                    self.assertEqual(invoice('TEST003').status_code,404)
+            for token in ('','short',base):
+                with patch.dict(os.environ, MACRODROID_INVOICE_TOKEN=token):
+                    cancel(buy().json['id'])
+                    self.assertEqual(invoice('TEST003').status_code,404)
+            self.assertEqual(buy(25,1).status_code,400)
+            self.assertEqual(buy(50,4,accept=False).status_code,403)
+            connection.assert_not_called()
+            connection.return_value.request.side_effect = TimeoutError(base)
+            with self.assertLogs('studio_card_invoices',level='WARNING') as captured:
+                result = buy()
+            self.assertNotIn(base, str(captured.output))
+            self.assertEqual(result.json['status'],'card_pending')
+            self.assertEqual(buy().json['id'], result.json['id'])
+            connection.assert_called_once()
+            cancel(result.json['id'])
+            connection.return_value.request.side_effect = None
+            connection.return_value.getresponse.return_value.__enter__.return_value.status = 302
+            with self.assertLogs('studio_card_invoices',level='WARNING'):
+                self.assertEqual(buy().json['status'],'card_pending')
+            self.assertEqual(connection.return_value.request.call_count,2)
 
     def test_separate_card_request_and_cancelled_bank_reorder(self):
         s=self.studio
