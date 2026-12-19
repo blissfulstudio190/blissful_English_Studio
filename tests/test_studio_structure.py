@@ -403,7 +403,8 @@ class StudioStructure(unittest.TestCase):
         page=load_studio_page()
         self.assertIn('placeholder="Karen에게 메시지를 보내세요"',page)
         self.assertIn('aria-label="Karen과의 개인 메시지"',page)
-        self.assertIn("(mine?'나':'Karen')",page)
+        self.assertIn("renderDirectConversation(list,rows,'student')",page)
+        self.assertIn('direct-date-separator',page)
         self.assertIn("['teacher_only','Karen만']",page)
         self.assertIn('Karen에게 질문하기',page)
         for path in ('student-profile.html','student-learning.html','pass-purchase.html'):
@@ -415,6 +416,16 @@ class StudioStructure(unittest.TestCase):
         self.assertNotIn('form.hidden=!rows.length',page)
         self.assertIn('id="certificatePreview" disabled>미리보기</button>',page)
         self.assertNotIn('>서류 미리보기</button>',page)
+
+    def test_certificate_form_has_no_redundant_explanations(self):
+        page=load_studio_page()
+        form=page.split('id="profileCertificates"',1)[1].split('</section>',1)[0]
+        self.assertNotIn('회사 수강료 지원 신청에 필요한 증빙서류',form)
+        self.assertNotIn('certificateHint',page)
+        self.assertIn('id="certificateAttendance"',form)
+        self.assertIn('id="certificateStatus" role="status"',form)
+        self.assertIn('발급 가능한 수강권이 없습니다.',page)
+        self.assertIn('본 서류는 출석 여부를 증명하지 않습니다.',page)
 
     def test_bank_payment_confirmation_layout(self):
         page=load_studio_page()

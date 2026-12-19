@@ -327,6 +327,6 @@ for(const [pageId,listClass,showLabel,hideLabel] of [
  toggle.type='button';toggle.dataset.learningListToggle='1';toggle.dataset.expandLabel=showLabel;toggle.dataset.collapseLabel=hideLabel;
  toggle.setAttribute('aria-controls',pane.id);
  // Keep the disclosure directly adjacent to the list/detail workspace.
- pane.parentElement.before(toggle);
+ if(pageId==='studentMaterialsPage')heading.append(toggle);else pane.parentElement.before(toggle);
  setLearningListCollapsed(page,page.classList.contains('learning-list-collapsed'));
 }
