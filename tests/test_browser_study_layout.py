@@ -1650,7 +1650,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.add_script_tag(content=action_script)
                 for selector,icon,label in [
                     ('#booking','calendar','수업 예약하기'),('#search','search','통합 검색'),
-                    ('#vocab','vocab','단어장 복습 · 0'),('#mistakes','mistakes','오답노트 · 3'),
+                    ('#vocab','repeat','단어장 복습 · 0'),('#mistakes','mistakes','오답노트 · 3'),
                     ('#urgent','urgent','Urgent'),('#important','star','Important'),
                 ]:
                     expect(page.locator(selector)).to_have_attribute('data-action-icon',icon)
