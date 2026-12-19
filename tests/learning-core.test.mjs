@@ -398,6 +398,47 @@ test('progress selector uses rolling periods, gates weekly details and retains l
   assert.equal(selector.options[0].disabled,true);
 });
 
+test('teacher material assignment has its own screen, preserves failed selections and returns after success', async () => {
+  const source=readFileSync(new URL('../frontend/js/teacher-workspace.js',import.meta.url),'utf8');
+  const script=source.slice(source.indexOf('async function openTeacherMaterialLibrary('),source.indexOf('function setNoteLibrarySelection('));
+  const make=(tag,cls='',textContent='')=>{
+    const el={tag,cls,textContent,children:[],dataset:{},hidden:false,disabled:false,open:false,
+      append(...children){for(const child of children){if(child&&typeof child==='object')child.parent=this;this.children.push(child)}},replaceChildren(...children){this.children=[];this.append(...children);this.textContent=''},
+      get firstElementChild(){return this.children[0]},get lastElementChild(){return this.children.at(-1)},
+      insertBefore(child,before){this.children.splice(this.children.indexOf(before),0,child)},
+      setAttribute(){},addEventListener(){},focus(){},remove(){if(this.parent)this.parent.children=this.parent.children.filter(child=>child!==this)},showModal(){this.open=true},close(){this.open=false},
+      classList:{add(){},toggle(){}},
+      querySelectorAll(selector){return this.children.flatMap(child=>typeof child==='object'?[...(child.tag===selector?[child]:[]),...child.querySelectorAll(selector)]:[])},
+      querySelector(selector){return selector==='[id$="Body"]'?this.children[1]:this.querySelectorAll(selector)[0]},
+    };return el;
+  };
+  const button=(label,cls,onclick)=>Object.assign(make('button',cls,label),{onclick});
+  let dialog,attempts=0,payloads=[];
+  function managementDialog(_id,title){dialog=make('dialog');const head=make('div');head.append(make('h2','',title),button('Close','secondary',()=>dialog.close()));dialog.append(head,make('div'));return dialog}
+  const listing={page:1,pages:1,items:[{id:'material-one',title:'Sample material',filename:'sample.pdf'}]};
+  function api(path,data){
+    if(data?.action==='assign'){attempts++;payloads.push(data);return attempts===1?Promise.reject(Error('Retry available')):Promise.resolve({assigned:1})}
+    return Promise.resolve(listing);
+  }
+  const context={make,button,managementDialog,api,qaIdentity:()=> 'teacher',local:false,config:{review:false},document:{getElementById:()=>dialog,createTextNode:s=>s},Option:function(label,value){return {label,value}},URLSearchParams,workspace:async()=>({students:[{id:'student',name:'Sample student'}]}),matchesSearch:()=>true,teacherStudentName:s=>s.name,lessonPager(){},materialPageOwner:'other',clearTimeout,setTimeout};
+  await vm.runInNewContext(script+';openTeacherMaterialLibrary()',context);
+  await new Promise(resolve=>setImmediate(resolve));
+  const [toolbar,grid,actions,assignment,status]=dialog.children[1].children;
+  const row=grid.children[0].children[0].children[0],check=row.children[0];check.checked=true;check.onchange();
+  assert.equal(actions.hidden,false);await actions.children[0].onclick();
+  assert.equal(dialog.children[0].children[0].textContent,'Assign materials');
+  assert.equal(grid.hidden,true);assert.equal(toolbar.hidden,true);assert.equal(assignment.hidden,false);
+  const studentCheck=assignment.children[2].children[0].children[0],send=assignment.children[3].children[0];
+  assert.equal(send.disabled,true);studentCheck.checked=true;studentCheck.onchange();
+  await send.onclick();
+  assert.equal(attempts,1);assert.equal(assignment.hidden,false);assert.equal(studentCheck.checked,true);assert.equal(send.disabled,false);assert.equal(status.textContent,'Retry available');
+  await send.onclick();
+  assert.equal(attempts,2);assert.equal(assignment.hidden,true);assert.equal(toolbar.hidden,false);assert.equal(grid.hidden,false);assert.equal(actions.hidden,true);
+  assert.equal(dialog.children[0].children[0].textContent,'Lesson Materials Library');
+  assert.equal(status.dataset.state,'success');assert.equal(status.textContent,'1 material assigned.');
+  assert.deepEqual(Array.from(payloads[0].ids),['material-one']);assert.deepEqual(Array.from(payloads[1].owners),['student']);
+});
+
 test('inline PDF playback highlights and scrolls original word geometry, including repeated words',()=>{
  const words=['one','two','one'].map(textContent=>{
   const classes=new Set();

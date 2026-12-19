@@ -2480,19 +2480,37 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  .teacher-workspace-nav-items{display:flex;gap:6px;flex-wrap:wrap;padding-block:8px 0}
  .teacher-workspace-nav-items button{width:auto;min-width:0;text-align:left}
  .teacher-workspace-nav-items button[aria-current=page]{background:#e9e0f2;color:#50386c;border-color:#cdbddb}
- .teacher-library-dialog{width:min(1100px,calc(100vw - 24px));max-width:100%;max-height:92dvh}
+ #teacherMaterialLibraryDialog{width:min(1100px,calc(100vw - 24px))!important;max-width:calc(100vw - 24px)!important;max-height:92dvh;box-sizing:border-box}
+ #teacherMaterialLibraryDialog [hidden]{display:none!important}
+ #teacherMaterialLibraryDialog>.month{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+ #teacherMaterialLibraryDialog>.month>h2{flex:1 1 auto;min-width:0;margin:0}
+ #teacherMaterialLibraryDialog>.month>button{flex:0 0 auto;width:auto!important;min-height:44px;margin:0}
+ #teacherMaterialLibraryDialogBody{min-width:0}
+ #teacherMaterialLibraryDialogBody>.message:empty{display:none}
+ #teacherMaterialLibraryDialogBody>.message[data-state=success]{color:var(--studio-ui-play,#365b40)}
  .teacher-library-toolbar{align-items:center;flex-wrap:wrap;gap:8px}
  .teacher-library-toolbar input{flex:1 1 230px;min-width:0}
- .teacher-library-toolbar select{width:auto;max-width:100%}
- .teacher-library-layout{display:grid;grid-template-columns:minmax(200px, .8fr) minmax(0,1.8fr);gap:12px;margin-top:8px}
+ .teacher-library-toolbar select{width:auto;max-width:100%;flex:0 0 auto}
+ #teacherMaterialLibraryDialog .teacher-library-toolbar>button,#teacherMaterialLibraryDialog .teacher-library-actions>button,#teacherMaterialLibraryDialog .teacher-library-assignment :is(.teacher-library-assignment-head,.teacher-library-assignment-footer)>button{width:auto!important;flex:0 0 auto;min-height:44px;margin:0}
+ .teacher-library-actions,.teacher-library-assignment-footer{display:flex;justify-content:flex-end;margin:10px 0 0;gap:8px;align-items:center}
+ .teacher-library-assignment{display:grid;gap:12px;min-width:0}
+ .teacher-library-assignment-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+ .teacher-library-assignment-head>strong{font-size:14px;font-weight:500}
+ .teacher-library-assignment>input{min-width:0;margin:0}
+ .teacher-library-layout{display:grid;grid-template-columns:minmax(200px, .8fr) minmax(0,1.8fr);gap:12px;margin-top:8px;min-width:0}
+ .teacher-library-layout:not(:has(.teacher-library-detail:not(:empty))){grid-template-columns:minmax(0,1fr)}
+ .teacher-library-list{min-width:0}
+ .teacher-library-detail:empty{display:none}
  .teacher-library-rows,.teacher-library-detail,.teacher-library-students,.teacher-picker-students{display:grid;gap:6px;min-width:0;align-content:start}
  .teacher-library-row{display:flex;align-items:center;gap:8px;min-width:0}
- .teacher-library-row>button{flex:1;min-width:0;text-align:left;overflow-wrap:anywhere}
+ #teacherMaterialLibraryDialog .teacher-library-row>input[type=checkbox],#teacherMaterialLibraryDialog .teacher-library-students input[type=checkbox]{flex:0 0 18px;width:18px!important;min-width:18px!important;height:18px;min-height:0!important;margin:0;padding:0;accent-color:var(--studio-ui-accent,#655087)}
+ #teacherMaterialLibraryDialog .teacher-library-row>button{flex:1 1 0;width:auto!important;min-width:0;text-align:left;overflow-wrap:anywhere}
  .teacher-library-row>button small{display:block}
  .teacher-library-detail form{display:grid;gap:8px}
  .teacher-library-detail .extra-text,.previous-lesson-context .extra-text{overflow-wrap:anywhere;max-width:100%}
  .teacher-library-detail img,.lesson-context-copy img{max-width:100%;height:auto}
- .teacher-library-students{grid-template-columns:repeat(auto-fit,minmax(155px,1fr));max-height:42dvh;overflow:auto}
+ .teacher-library-students{grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr));max-height:42dvh;overflow:auto}
+ #teacherMaterialLibraryDialog .teacher-library-students>label{display:flex;align-items:center;gap:8px;min-width:0;min-height:44px;margin:0;padding:5px 6px;overflow-wrap:anywhere}
  .teacher-picker-students{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
  .previous-lesson-context,.homework-note-options{padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#f9f8f6;margin-block:5px}
  .previous-lesson-context>summary,.homework-note-options>summary{cursor:pointer;font-weight:600}
@@ -2523,7 +2541,7 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
 <style id="teacher-workspace-library-view">
 @media screen{
  .teacher-library-file{display:inline-grid;place-items:center;min-width:37px;min-height:24px;padding:2px 5px;border-radius:6px;background:#eee8f5;color:#513a70;font-size:11px;font-weight:600}
- .teacher-library-cards{grid-template-columns:repeat(auto-fit,minmax(155px,1fr))}
+ .teacher-library-cards{grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr))}
  .teacher-library-cards .teacher-library-row{align-items:flex-start;border:1px solid var(--line);border-radius:9px;padding:8px}
  .teacher-library-cards .teacher-library-row>button{display:grid;gap:5px;padding:5px;border:0;align-content:start}
  .teacher-library-cards .teacher-library-file{min-height:48px;background:#eee8f5}

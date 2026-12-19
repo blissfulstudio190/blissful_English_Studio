@@ -231,6 +231,56 @@ class ResponsiveStudyLayout(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_material_library_assignment_switches_screen_and_returns_after_success(self):
+        shell=(ROOT/'static/index.html').read_text()
+        styles=''.join((ROOT/path).read_text() for path in re.findall(
+            r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',shell))
+        source=(ROOT/'frontend/js/teacher-workspace.js').read_text()
+        library=source[source.index('async function openTeacherMaterialLibrary('):source.index('function setNoteLibrarySelection(')]
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
+            try:
+                for width in (1100,390,320):
+                    with self.subTest(width=width):
+                        page=browser.new_page(viewport={'width':width,'height':840})
+                        page.set_content(styles+'<main class="wrap"></main>')
+                        page.add_script_tag(content="""
+                            const qaIdentity=()=> 'teacher',local=false,config={},materialPageOwner='different';
+                            const make=(tag,cls='',text='')=>{const el=document.createElement(tag);el.className=cls;el.textContent=text;return el};
+                            const button=(label,cls,callback)=>{const el=make('button',cls,label);el.type='button';el.onclick=callback;return el};
+                            const managementDialog=(id,title)=>{const d=make('dialog');d.id=id;const head=make('div','month'),h=make('h2','',title),body=make('div');body.id=id+'Body';head.append(h,button('Close','secondary',()=>d.close()));d.append(head,body);document.body.append(d);return d};
+                            const workspace=async()=>({students:[{id:'student',name:'Sample student'},{id:'other',name:'Another student'}]});
+                            const matchesSearch=(q,s)=>s.toLowerCase().includes(q.toLowerCase()),teacherStudentName=s=>s.name,lessonPager=()=>{};
+                            let attempts=0;
+                            async function api(path,data){if(data?.action==='assign'){attempts++;if(attempts===1)throw Error('Request failed');return {assigned:1}}return {page:1,pages:1,items:[{id:'material',title:'Sample material with a long title',filename:'sample.pdf'}]}}
+                        """+library+"openTeacherMaterialLibrary()")
+                        expect(page.locator('.teacher-library-row')).to_be_visible()
+                        expect(page.locator('.teacher-library-actions')).not_to_be_visible()
+                        check=page.locator('.teacher-library-row input')
+                        self.assertLessEqual(check.bounding_box()['width'],20)
+                        self.assertGreater(page.locator('.teacher-library-row button').bounding_box()['width'],130)
+                        check.check()
+                        page.get_by_role('button',name='Assign selected (1)').click()
+                        expect(page.locator('.teacher-library-layout')).not_to_be_visible()
+                        expect(page.locator('.teacher-library-toolbar')).not_to_be_visible()
+                        expect(page.locator('.teacher-library-assignment')).to_be_visible()
+                        expect(page.locator('#teacherMaterialLibraryDialog h2')).to_have_text('Assign materials')
+                        page.get_by_label('Sample student',exact=True).check()
+                        page.get_by_role('button',name='Assign to 1 student',exact=True).click()
+                        expect(page.locator('#teacherMaterialLibraryDialogBody>.message')).to_have_text('Request failed')
+                        expect(page.get_by_label('Sample student',exact=True)).to_be_checked()
+                        page.get_by_role('button',name='Assign to 1 student',exact=True).click()
+                        expect(page.locator('.teacher-library-assignment')).not_to_be_visible()
+                        expect(page.locator('.teacher-library-layout')).to_be_visible()
+                        expect(page.locator('#teacherMaterialLibraryDialog h2')).to_have_text('Lesson Materials Library')
+                        expect(page.locator('#teacherMaterialLibraryDialogBody>.message')).to_have_text('1 material assigned.')
+                        expect(check).not_to_be_checked()
+                        expect(page.locator('.teacher-library-actions')).not_to_be_visible()
+                        self.assertTrue(page.locator('#teacherMaterialLibraryDialog').evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
+                        page.close()
+            finally:
+                browser.close()
+
     def test_centered_sections_dashboard_cards_and_notification_menu(self):
         shell = (ROOT / 'static/index.html').read_text()
         styles = ''.join((ROOT / path).read_text() for path in re.findall(
