@@ -316,9 +316,9 @@ function studySettingsField(host,field,kind,label,readValue){
  details.addEventListener('toggle',()=>{if(details.open)for(const sibling of host.querySelectorAll(':scope > .reader-setting-field[open]'))if(sibling!==details)sibling.open=false});
  return {details,refresh};
 }
-// The journal mounts both players next to the same source. Keep their native
+// Journal and PDF players sit beside their sources. Keep native
 // disclosures in the toolbar and move only the settings fields out of flow.
-function prepareJournalPlayback(dock,settings){
+function prepareSourcePlayback(dock,settings){
  dock.classList.add('journal-playback');
  const summary=settings.querySelector('summary'),panel=make('div','reader-settings-panel');
  summary.dataset.studyIcon='chevron-down';
@@ -365,7 +365,7 @@ function offerStudyDock(dock){
  if(!offeredStudyDocks.has(dock)){
   const settings=studyDockSettings(dock),toggle=button('플로팅 플레이어 켜기','secondary study-dock-toggle',()=>{if(floatingReader===dock&&!studyDockSuppressed)closeStudyDock(dock);else dockReader(dock,true)});
   toggle.setAttribute('aria-pressed','false');studyIcon(toggle,'float');
-  if(dock.closest('.journal-lesson'))prepareJournalPlayback(dock,settings);
+  if(dock.closest('.journal-lesson,.pdf-study-reading'))prepareSourcePlayback(dock,settings);
   settings.before(toggle);syncCompactStudyDock(dock);
   dock.addEventListener('click',e=>{const target=e.target.closest('.learning-actions button,.reader-transport button,.reader-dock-settings [data-speech-action],.reader-dock-settings [data-study-secondary]');if(target&&!target.disabled&&dock.isConnected&&visibleStudyDocks().includes(dock))dockReader(dock)});
  }

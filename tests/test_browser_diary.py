@@ -748,7 +748,7 @@ class BrowserDiary(unittest.TestCase):
             learning[learning.index('const studyPlaybackRateMemory='):learning.index('function createSelectableSpeech(')],
             learning[learning.index('function speechControlIcon('):learning.index('let learningOverviewSequence=')],
             learning[learning.index('function startRecordingClock('):learning.index('function confirmPronunciationTransfer(')],
-            learning[learning.index('function openPractice('):learning.index('let studentMaterialEpoch=')],
+            learning[learning.index('function openPractice('):learning.index('function releaseMaterialPreview(')],
         ]
         # Synthetic media, identity, speech player and consent; actual Reader, inline practice,
         # lifecycle, dock, segmentation and DOM highlighting. Never access a real microphone or provider.
@@ -2226,7 +2226,7 @@ class BrowserDiary(unittest.TestCase):
                 page.add_script_tag(content=study_layout_helpers())
                 page.add_script_tag(content=(ROOT/'frontend/js/material-pdf-view.js').read_text())
                 page.evaluate("renderPdfStudy(material,document.querySelector('#material'),new Uint8Array())")
-                page.get_by_role('button',name='연속 보기',exact=True).click()
+                # A scan is readable immediately with no mode switch or OCR call.
                 scroller=page.locator('.pdf-study-continuous-scroll')
                 expect(scroller).to_be_visible()
                 scroller.hover()
@@ -2288,7 +2288,12 @@ class BrowserDiary(unittest.TestCase):
                 page.add_script_tag(content=study_layout_helpers())
                 page.add_script_tag(content="const local=true; const config={review:false};\n"+viewer)
                 page.evaluate("renderPdfStudy({id:'pdf',title:'Practice'},document.querySelector('#material'),new Uint8Array())")
-                sheet=page.locator('.pdf-study-page')
+                expect(page.locator('.pdf-study-continuous [data-page="1"] .pdf-word')).to_be_visible()
+                # The second visible page is prefetched once. Editing reuses both snapshots.
+                expect(page.locator('.pdf-study-continuous [data-page="2"] img')).to_be_visible()
+                self.assertEqual(page.evaluate('({renders,saves})'),{'renders':2,'saves':0})
+                page.get_by_role('button',name='현재 페이지 편집',exact=True).click()
+                sheet=page.locator('.pdf-study-scroll > .pdf-study-page')
                 expect(sheet.locator('.pdf-word')).to_be_visible()
                 page.get_by_role('button',name='Typewriter').click()
                 self.assertEqual(page.evaluate('playbackSuspensions'),1)
@@ -2300,7 +2305,7 @@ class BrowserDiary(unittest.TestCase):
                 editor.get_by_role('button',name='저장',exact=True).click()
                 marker=page.get_by_role('button',name='입력한 글자: Margin note')
                 expect(marker).to_be_visible()
-                self.assertEqual(page.evaluate('({renders,saves})'),{'renders':1,'saves':1})
+                self.assertEqual(page.evaluate('({renders,saves})'),{'renders':2,'saves':1})
                 self.assertEqual(marker.evaluate('e=>getComputedStyle(e).backgroundColor'),'rgba(0, 0, 0, 0)')
                 page.get_by_role('button',name='다음 페이지',exact=True).click()
                 expect(page.locator('.pdf-study-toolbar')).to_contain_text('2 / 2')
@@ -2588,7 +2593,7 @@ class BrowserDiary(unittest.TestCase):
                     page.add_script_tag(content=(ROOT/'frontend/js/journal-audio.js').read_text()+'\n'+(ROOT/'frontend/js/journal-music.js').read_text())
                     page.add_script_tag(content=study_layout_helpers())
                     page.add_script_tag(content=(ROOT/'frontend/js/compact-navigation.js').read_text())
-                    page.add_script_tag(content=(ROOT/'frontend/js/studio-autosave.js').read_text()+'\n'+(ROOT/'frontend/js/student-diary.js').read_text())
+                    page.add_script_tag(content=(ROOT/'frontend/js/studio-autosave.js').read_text()+'\n'+(ROOT/'frontend/js/shared-notifications.js').read_text()+'\n'+(ROOT/'frontend/js/student-diary.js').read_text())
                     nav=page.locator('#sevenBeatitudes .blessing-community-navigation')
                     expect(nav).to_be_hidden()
                     page.evaluate("window.studioSevenBeatitudes.setLearningContext(true)")
@@ -3033,7 +3038,7 @@ class BrowserDiary(unittest.TestCase):
                 page.add_script_tag(content=(ROOT/'frontend/js/journal-audio.js').read_text()+'\n'+(ROOT/'frontend/js/journal-music.js').read_text())
                 page.add_script_tag(content=(ROOT/'frontend/js/journal-card.js').read_text())
                 page.add_script_tag(content=study_layout_helpers())
-                page.add_script_tag(content=(ROOT/'frontend/js/studio-autosave.js').read_text()+'\n'+(ROOT/'frontend/js/student-diary.js').read_text())
+                page.add_script_tag(content=(ROOT/'frontend/js/studio-autosave.js').read_text()+'\n'+(ROOT/'frontend/js/shared-notifications.js').read_text()+'\n'+(ROOT/'frontend/js/student-diary.js').read_text())
                 scoped=(ROOT/'frontend/styles/readability.html').read_text().split('<style id="journal-inline-review-workspace">',1)[1].split('</style>',1)[0]
                 page.add_style_tag(content=scoped)
                 page.get_by_role('button',name='My Journal',exact=True).click()
@@ -3736,7 +3741,7 @@ class BrowserDiary(unittest.TestCase):
 
     def test_feedback_available_when_readiness_check_fails(self):
         learning=(ROOT/'frontend/js/learning-tools.js').read_text()
-        practice=learning[learning.index('function createStudyRecorder('):learning.index('function paintRecordButton(')] + learning[learning.index('function openPractice('):learning.index('\nlet studentMaterialEpoch')]
+        practice=learning[learning.index('function createStudyRecorder('):learning.index('function paintRecordButton(')] + learning[learning.index('function openPractice('):learning.index('function releaseMaterialPreview(')]
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:

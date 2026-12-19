@@ -658,6 +658,7 @@ class BrowserSignup(unittest.TestCase):
             try:
                 page=browser.new_page()
                 page.set_content(styles+'<button id="homeTrial" hidden></button><main class="wrap">'+sections+'</main>')
+                page.add_script_tag(path=root / 'frontend/js/shared-notifications.js')
                 page.add_script_tag(content=harness+purchase+summary+flow_harness+cash_receipt+restoration+payment_sync+direct+'bundleTotal();')
                 for width,height in ((320,740),(390,844),(844,360),(1366,900),(1920,900)):
                     page.set_viewport_size({'width':width,'height':height})

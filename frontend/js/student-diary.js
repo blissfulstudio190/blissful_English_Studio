@@ -540,7 +540,7 @@
      item.saved=candidate.saved;
      const save=b(item.saved?'오답노트 저장됨':'오답노트에 추가',async()=>{if(!current(e)||row?.original!==data.original||!row.corrected)return;save.disabled=true;
       try{await studioJsonRequest('learning/mistakes',{action:'save',day,entry_id:entryId,keys:[candidate.key]});if(current(e)){item.saved=true;save.textContent='오답노트 저장됨'}}
-      catch(err){if(current(e))status.textContent=err.message}finally{refreshReview()}
+      catch(err){if(current(e))setStudioNotice(status,err.message,'error')}finally{refreshReview()}
      },'secondary journal-issue-save');item.save=save;item.card.append(save);
     }
     refreshReview();
@@ -623,7 +623,7 @@
    try{
     if(autoInFlight)await autoInFlight;
     if(current(e))await fn();
-   }catch(err){if(current(e))status.textContent=err.message}
+   }catch(err){if(current(e))setStudioNotice(status,err.message,'error')}
    finally{if(current(e)){setBusy(false);paint();if(dirty)scheduleSave()}}
   }
   function snapshot(){
@@ -674,9 +674,9 @@
   async function autosave(){
    cancelTimer();if(autoInFlight)return autoInFlight;
    if(!current(e)||!dirty||busy||!picture.text.trim()||picture.text.length>JOURNAL_MAX_CHARS)return false;
-   status.textContent='저장 중…';retryDraft.disabled=true;
+   setStudioNotice(status,'저장 중…','info');retryDraft.disabled=true;
    let ok=false;
-   autoInFlight=(async()=>{try{ok=await persist();if(ok&&current(e))status.textContent=dirty?'':'자동 저장됨';return ok}catch(err){if(current(e))status.textContent='자동 저장 실패 · '+err.message;return false}})();
+   autoInFlight=(async()=>{try{ok=await persist();if(ok&&current(e))setStudioNotice(status,dirty?'':'자동 저장됨','success');return ok}catch(err){if(current(e))setStudioNotice(status,'자동 저장 실패 · '+err.message,'error');return false}})();
    try{return await autoInFlight}finally{autoInFlight=null;if(current(e)){paint();if(ok&&dirty&&!busy)scheduleSave()}}
   }
   function scheduleSave(){cancelTimer();if(current(e)&&dirty&&!busy&&picture.text.trim()&&picture.text.length<=JOURNAL_MAX_CHARS)autoTimer.schedule(autosave)}
@@ -686,7 +686,7 @@
    if(!picture.text.trim()||picture.text.length>JOURNAL_MAX_CHARS)return;
    if((dirty||!row)&&!await persist())return;
    if(!current(e))return;
-   if(scope==='private'&&row.visibility==='private'){status.textContent='저장되었습니다.';return}
+   if(scope==='private'&&row.visibility==='private'){setStudioNotice(status,'저장되었습니다.','success');return}
    if(scope!=='private'){
     await loadDisplayName();if(!current(e)||!displayName)return;
    }
@@ -697,7 +697,7 @@
    }catch(err){if(current(e))publishError.textContent=err.message;throw err}
    if(!current(e))return;
    row={...row,visibility:scope,share_music:!!music};rememberEntry(row);dirty=false;
-   if(scope==='private'){status.textContent='저장되었습니다.';return}
+   if(scope==='private'){setStudioNotice(status,'저장되었습니다.','success');return}
    journal();
    if(fromCommunity){window.studioSevenBeatitudes.openLatest();return}
    const result=node('div','','journal-published'),notice=node('p',music?'음악과 함께 게시했어요.':visibilityLabel(scope)+'로 게시했어요.');
@@ -721,7 +721,7 @@
    if(!row?.corrected){
     const consent=await StudioStudyNotices.request('correction',{owner:identity,current:()=>current(e)});
     if(!consent||!current(e))return;
-    status.textContent='AI 교정 중…';
+    setStudioNotice(status,'AI 교정 중…','info');
     // A temporary 503 does not revoke the server's availability flag.
     const result=await call({action:'correct',day,entry_id:entryId,consent:true,manual_review:true,updated:row.updated});
     if(!current(e))return;
@@ -729,7 +729,7 @@
     row={...row,corrected:result.corrected,feedback:result.feedback};rememberEntry(row);
    }
    showCorrection();card.refresh();switchVersion('original');
-   status.textContent='AI 교정이 완료되었습니다.';
+   setStudioNotice(status,'AI 교정이 완료되었습니다.','success');
   }),'secondary diary-ai-correction');
   const savedCorrection=b('교정 결과 보기',()=>{
    if(busy||!row?.corrected||picture.text!==row.original)return;
@@ -740,7 +740,7 @@
    const data=await call();
    if(!current(e))return;
    aiAvailable=data.ai_enabled===true;
-   status.textContent=aiAvailable?'AI 교정을 사용할 수 있어요.':'현재 AI 교정을 사용할 수 없어요.';
+   setStudioNotice(status,aiAvailable?'AI 교정을 사용할 수 있어요.':'현재 AI 교정을 사용할 수 없어요.',aiAvailable?'info':'error');
   }));
   function paintCorrection(){
    const saved=!!row?.corrected&&picture.text===row.original;
@@ -798,7 +798,7 @@
   function changed(){
    updateVisibility();
    if(version!=='original'&&draftChanged())switchVersion('original');
-   dirty=isDirty();card.refresh();paint();status.textContent='';if(picture.text.length>JOURNAL_MAX_CHARS)status.textContent='일기는 최대 2,000자까지 저장할 수 있어요.';scheduleSave()}input.oninput=changed;titleField.oninput=changed;
+   dirty=isDirty();card.refresh();paint();setStudioNotice(status);if(picture.text.length>JOURNAL_MAX_CHARS)setStudioNotice(status,'일기는 최대 2,000자까지 저장할 수 있어요.','error');scheduleSave()}input.oninput=changed;titleField.oninput=changed;
   const notebookTools=typeof notebookSelectionTools==='function'&&canUseVocabulary()?notebookSelectionTools([...picture.readingRoots,correctedText],()=>({source_kind:'journal',...(row?{source_id:entryId}:{})})):null;
   del.classList.add('journal-delete-action');
   const footer=node('div','','journal-save-controls');footer.append(scopeOptions,publish);
@@ -809,7 +809,7 @@
   practiceSource.append(picture.heading,picture.root,corrected,comparison);
   dialog.append(visLabel,actions,status);
   if(notebookTools)dialog.append(notebookTools);
-  if(row)status.textContent='저장됨';
+  if(row)setStudioNotice(status,'저장됨','success');
   paint();
   if(resumeReading&&row?.corrected){
    studioJsonRequest('learning/position?'+new URLSearchParams({kind:'journal',id:entryId}),undefined,undefined,{noStore:true})
