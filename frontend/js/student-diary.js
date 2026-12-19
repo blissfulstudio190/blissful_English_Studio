@@ -293,11 +293,12 @@
    const on=dialog.classList.toggle('writing-focus');
    paintStudyFocusButton(focus,on,'집중 모드','집중 모드 끝내기');
    if(on){
+    lesson.open=false;placePracticeSource();
     switchVersion('original');card.music.pause();
     if(typeof suspendInlineStudy==='function')suspendInlineStudy();
     picture.readingRoots[0].focus();
    }
-   window.scrollTo(0,0);
+   placePracticeSource();window.scrollTo(0,0);
   });
   const menu=journalMenu();
   paintStudyFocusButton(focus,false);
@@ -410,7 +411,7 @@
    }
    for(const button of versions.children)button.setAttribute('aria-pressed',String(button.dataset.version===id));
    if(typeof suspendInlineStudy==='function')suspendInlineStudy();
-   mountStudy(id!=='original');
+   mountStudy(id!=='original');placePracticeSource();
   }
   for(const [id,label] of [['original','원문'],['corrected','교정문'],['compare','비교']]){
    const button=b(label,()=>switchVersion(id));
@@ -436,17 +437,45 @@
   showCorrection();
   const actions=node('div','','board-actions diary-study-actions'),studyActions=node('div','','diary-study-flow');
   const lesson=node('details','','journal-lesson'),playerModes=node('div','','journal-switch');
+  const workspace=node('div','','journal-practice-workspace'),practiceSource=node('div','','journal-practice-source');
+  const readingSize=studyReadingSizeControl(()=>[...picture.readingRoots,correctedText,...comparison.querySelectorAll('.journal-compare-text,.journal-diff')],{label:'읽기 글자 크기'});
+  workspace.append(lesson,practiceSource);
+  const practiceToggle=b('Listen & Practice',()=>{lesson.hidden=false;lesson.open=true;mountStudy(version!=='original');placePracticeSource();lesson.querySelector('summary').focus({preventScroll:true})},'secondary journal-practice-toggle');
+  practiceToggle.dataset.actionIcon='book';practiceToggle.setAttribute('aria-expanded','false');
+  picture.root.querySelector('.diary-writing-heading').append(practiceToggle);
+  function placePracticeSource(){
+   const active=lesson.open?studyActions.querySelector('[data-practice="'+practice+'"]'):null;
+   lesson.hidden=!lesson.open;practiceToggle.hidden=lesson.open||dialog.classList.contains('writing-focus');practiceToggle.setAttribute('aria-expanded',String(lesson.open));
+   if(!lesson.open){
+    const entryHost=version==='original'?picture.root.querySelector('.diary-writing-heading'):practiceSource;
+    if(practiceToggle.parentElement!==entryHost){if(entryHost===practiceSource)entryHost.prepend(practiceToggle);else entryHost.append(practiceToggle)}
+   }
+   const header=document.querySelector('body > header');workspace.style.setProperty('--journal-sticky-top',(header?.getBoundingClientRect().height||0)+'px');
+   if(active){
+    const dock=active.querySelector('.reader-control-dock');
+    if(dock){if(dock.nextElementSibling!==practiceSource)dock.after(practiceSource)}
+    else if(practiceSource.parentElement!==active)active.insertBefore(practiceSource,active.querySelector('.diary-saved-recordings'));
+    readingSize.refresh();
+   }else{
+    if(practiceSource.parentElement!==workspace)workspace.append(practiceSource);
+    readingSize.clear();
+   }
+  }
   lesson.open=!!resumeReading;
   lesson.append(node('summary','Listen & Practice'));
-  lesson.addEventListener('toggle',()=>{if(!current(e))return;if(lesson.open)mountStudy(version!=='original');else if(typeof suspendInlineStudy==='function')suspendInlineStudy()});
+  lesson.addEventListener('toggle',()=>{if(!current(e))return;if(lesson.open){mountStudy(version!=='original');placePracticeSource()}else{const restoreFocus=document.activeElement===lesson.querySelector('summary');if(typeof suspendInlineStudy==='function')suspendInlineStudy();placePracticeSource();if(restoreFocus&&!practiceToggle.hidden)practiceToggle.focus({preventScroll:true})}});
   let practice='Reader';
   function showPractice(name){
    if(name!==practice&&typeof suspendInlineStudy==='function')suspendInlineStudy();
    practice=name;
-   for(const button of playerModes.children)button.setAttribute('aria-pressed',String(button.textContent===name));
+   for(const button of playerModes.querySelectorAll('button'))button.setAttribute('aria-pressed',String(button.dataset.practice===name));
    for(const section of studyActions.children)section.hidden=section.dataset.practice!==name;
+   placePracticeSource();
   }
-  for(const name of ['Reader','Shadowing'])playerModes.append(b(name,()=>showPractice(name)));
+  for(const [name,icon] of [['Reader','book'],['Shadowing','mic']]){
+   const option=b(name,()=>showPractice(name));option.dataset.practice=name;option.dataset.actionIcon=icon;playerModes.append(option);
+  }
+  playerModes.append(readingSize.element);
   lesson.append(playerModes,studyActions);
   studyActions.addEventListener('click',event=>{
    if(event.target.closest('.learning-actions button'))card.music.pause();
@@ -587,8 +616,14 @@
    studyActions.hidden=false;
    if(!lesson.open)return;
    if(mountedText===text&&mountedMode===mode)return;
-   disposeInlineStudy(studyActions);studyActions.replaceChildren();mountedText=text;mountedMode=mode;
-   const reading=node('section','','diary-reading-section'),shadow=node('section','','diary-shadowing-section');reading.dataset.practice='Reader';shadow.dataset.practice='Shadowing';studyActions.append(reading,shadow);showPractice(practice);
+   const focused=document.activeElement,selection=window.getSelection(),selected=selection?.rangeCount?selection.getRangeAt(0):null;
+   const caret=selected&&practiceSource.contains(selected.startContainer)&&practiceSource.contains(selected.endContainer)?[selected.startContainer,selected.startOffset,selected.endContainer,selected.endOffset]:null;
+   function finishMount(){
+    showPractice(practice);
+    if(practiceSource.contains(focused)){focused.focus({preventScroll:true});if(caret&&practiceSource.contains(caret[0])&&practiceSource.contains(caret[2])){try{const range=document.createRange();range.setStart(caret[0],caret[1]);range.setEnd(caret[2],caret[3]);selection.removeAllRanges();selection.addRange(range)}catch{}}}
+   }
+   workspace.append(practiceSource);disposeInlineStudy(studyActions);studyActions.replaceChildren();mountedText=text;mountedMode=mode;
+   const reading=node('section','','diary-reading-section'),shadow=node('section','','diary-shadowing-section');reading.dataset.practice='Reader';shadow.dataset.practice='Shadowing';studyActions.append(reading,shadow);
    if(!text){
     for(const [section,label,icons] of [[reading,'Reader',['play','stop']],[shadow,'Shadowing',['record','stop','play']]]){
      const panel=node('div','','learning-practice inline-study diary-speech-compact');panel.append(node('h3',label));
@@ -597,13 +632,13 @@
      toolbar.append(controls);panel.append(toolbar);section.append(panel);
     }
     const results=node('div','','learning-actions diary-recording-actions');for(const label of ['녹음 저장','발음 피드백']){const control=b(label,()=>{});control.disabled=true;results.append(control)}shadow.firstChild.append(results);
-    const feedback=node('div','','learning-feedback');feedback.append(node('h3','Feedback'),node('p','일기를 작성하면 듣기와 녹음 연습을 할 수 있어요.','tiny'));shadow.firstChild.append(feedback);attachRecordings(shadow);
+    const feedback=node('div','','learning-feedback');feedback.append(node('h3','Feedback'),node('p','일기를 작성하면 듣기와 녹음 연습을 할 수 있어요.','tiny'));shadow.firstChild.append(feedback);attachRecordings(shadow);finishMount();
     return;
    }
    const liveSource=version==='compare'?[...comparison.querySelectorAll('.journal-diff > :not(del)')]:
     useCorrected?[correctedText]:picture.readingRoots;
-   openReadAloud(journalTitles.diary+' · Reader · '+day,text,reading,useCorrected?correctedText:null,{liveSource,diaryReader:true,resumeSource:{kind:'journal',id:entryId,part:useCorrected?'corrected':'original'}});
-   openPractice(journalTitles.diary+' · Shadowing · '+day,text,[],false,true,shadow,null,true,day,{liveSource,diaryEntryId:entryId});attachRecordings(shadow);
+   openReadAloud(journalTitles.diary+' · Reader · '+day,text,reading,useCorrected?correctedText:null,{liveSource,diaryReader:true,externalReadingSize:true,resumeSource:{kind:'journal',id:entryId,part:useCorrected?'corrected':'original'}});
+   openPractice(journalTitles.diary+' · Shadowing · '+day,text,[],false,true,shadow,null,true,day,{liveSource,diaryEntryId:entryId,externalReadingSize:true});attachRecordings(shadow);finishMount();
   }
   function attachRecordings(shadow){if(recordingsSection)shadow.append(recordingsSection);else recordingsSection=savedRecordings(day,entryId,e,shadow,row?.recording_count||0)}
   const del=b('삭제',()=>{if(!confirm('이 일기를 삭제할까요?'))return;run(async()=>{await call({action:'delete',day,entry_id:entryId});if(!current(e))return;items=items.filter(x=>entryKey(x)!==entryId);dirty=false;journal()})});
@@ -613,7 +648,7 @@
    picture.root.querySelector('.diary-writing-heading h3').textContent=versions.hidden?'Writing':'Before Edit';if(versions.hidden)version='original';
    corrected.hidden=version!=='corrected';comparison.hidden=version!=='compare';
    for(const button of versions.children)button.setAttribute('aria-pressed',String(button.dataset.version===version));
-   mountStudy(version!=='original');del.disabled=!row}
+   mountStudy(version!=='original');placePracticeSource();del.disabled=!row}
   function changed(){
    if(!visLabel.hidden){visLabel.hidden=true;publish.setAttribute('aria-expanded','false')}
    if(version!=='original'&&draftChanged())switchVersion('original');
@@ -622,12 +657,13 @@
   const notebookTools=typeof notebookSelectionTools==='function'&&canUseVocabulary()?notebookSelectionTools([...picture.readingRoots,correctedText],()=>({source_kind:'journal',...(row?{source_id:entryId}:{})})):null;
   more.append(node('summary','더 보기'),correct,revokeAiConsent,del);
   actions.append(saveDraft,retryDraft,more,publish);dialog.append(picture.media,picture.message,card.music.panel,card.panel,
-   titleLabel,versions,picture.root,corrected,comparison,editorMeta);
+   titleLabel,workspace,editorMeta);
+  practiceSource.append(versions,picture.root,corrected,comparison);
   // Keep the primary actions immediately after the editor. Optional selection
   // tools and asynchronously changing feedback must not move the Publish target.
   dialog.append(actions,status,visLabel);
   if(notebookTools)dialog.append(notebookTools);
-  dialog.append(feedback,lesson);
+  dialog.append(feedback);
   if(row)status.textContent='저장됨';
   paint();
   if(resumeReading&&row?.corrected){

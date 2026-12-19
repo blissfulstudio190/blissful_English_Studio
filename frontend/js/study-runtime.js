@@ -7,7 +7,25 @@ let floatingMini=null,miniCleanup=null,miniPosition=null;
 const playbackDockPositions=new WeakMap();
 let studyDockQueued=false,studyDockSuppressed=true,studyDockOwner='';
 const offeredStudyDocks=new WeakSet();
-// Shared responsive study layout: portrait width, shallow landscape and focus mode.
+// Shared responsive study layout:
+// View-only typography, independent of saved rich text. Account-scoped local
+// preference is shared by inline reading surfaces; no content or API writes.
+function studyReadingSizeControl(roots,{label='읽기 글자 크기'}={}){
+ const values=[16,18,20,22,24,28,32,34,36,40,48,56,64,72,80,96],key=()=> 'studio:reading-size-v1:'+qaIdentity();
+ const element=document.createElement('label'),select=document.createElement('select');element.className='study-reading-size';element.textContent='Aa';
+ element.title=label;select.setAttribute('aria-label',label);
+ for(const size of values){const option=new Option(size+'px',String(size));select.append(option)}
+ element.append(select);
+ let targets=[];
+ function clear(){for(const root of targets){root.classList.remove('studio-readable-source');root.style.removeProperty('--study-reading-size')}targets=[]}
+ function apply(){clear();targets=[...new Set((roots()||[]).filter(Boolean))];for(const root of targets){root.classList.add('studio-readable-source');root.style.setProperty('--study-reading-size',select.value+'px')}}
+ function refresh(){let value='22';try{value=localStorage.getItem(key())||value}catch{}select.value=values.includes(Number(value))?value:'22';apply()}
+ select.addEventListener('change',()=>{try{localStorage.setItem(key(),select.value)}catch{}apply()});
+ // Do not apply to the journal's editing surface until practice is opened.
+ select.value='22';
+ return {element,refresh,clear};
+}
+// Portrait width, shallow landscape and focus mode.
 const shallowStudyMedia=matchMedia('(orientation:landscape) and (max-height:540px) and (max-width:1100px)');
 const compactStudyMedia=matchMedia('(max-width:760px), '+shallowStudyMedia.media);
 const compactStudyFields=new WeakMap(),studyDisclosureState=new WeakMap();
