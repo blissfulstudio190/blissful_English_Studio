@@ -606,7 +606,7 @@
   function setBusy(flag){
    busy=flag;
    for(const group of [actions,lesson,visLabel])group.inert=flag;
-   for(const field of [publish,scopeOptions,correct,titleField,input,date,newButton,free,focus,...versions.children])field.disabled=flag;
+   for(const field of [publish,scopeOptions,correct,savedCorrection,checkCorrection,titleField,input,date,newButton,free,focus,...versions.children])field.disabled=flag;
    picture.disable(flag);card.disable(flag);
   }
   async function run(fn){
@@ -716,13 +716,8 @@
     const consent=await StudioStudyNotices.request('correction',{owner:identity,current:()=>current(e)});
     if(!consent||!current(e))return;
     status.textContent='AI 교정 중…';
-    let result;
-    try{
-     result=await call({action:'correct',day,entry_id:entryId,consent:true,manual_review:true,updated:row.updated});
-    }catch(err){
-     if(current(e)&&err.httpStatus===503)aiAvailable=false;
-     throw err;
-    }
+    // A temporary 503 does not revoke the server's availability flag.
+    const result=await call({action:'correct',day,entry_id:entryId,consent:true,manual_review:true,updated:row.updated});
     if(!current(e))return;
     if(typeof result.corrected!=='string'||!result.corrected.trim()||typeof result.feedback!=='string')throw Error('교정 결과를 확인하지 못했어요. 다시 시도해 주세요.');
     row={...row,corrected:result.corrected,feedback:result.feedback};rememberEntry(row);
@@ -730,9 +725,24 @@
    showCorrection();card.refresh();switchVersion('original');
    status.textContent='AI 교정이 완료되었습니다.';
   }),'secondary diary-ai-correction');
+  const savedCorrection=b('교정 결과 보기',()=>{
+   if(busy||!row?.corrected||picture.text!==row.original)return;
+   switchVersion('corrected');
+   corrected.scrollIntoView({block:'center'});
+  },'secondary diary-ai-correction');
+  const checkCorrection=b('AI 교정 상태 다시 확인',()=>run(async()=>{
+   const data=await call();
+   if(!current(e))return;
+   aiAvailable=data.ai_enabled===true;
+   status.textContent=aiAvailable?'AI 교정을 사용할 수 있어요.':'현재 AI 교정을 사용할 수 없어요.';
+  }));
   function paintCorrection(){
+   const saved=!!row?.corrected&&picture.text===row.original;
+   savedCorrection.hidden=!saved;
+   correct.hidden=saved;
    correct.disabled=!canCorrect();
-   correct.title=!aiAvailable?'AI 교정 서비스 준비 중입니다.':row?.corrected&&(picture.root.hidden||picture.text===row.original)?'이미 교정된 일기입니다.':'';
+   correct.title=!aiAvailable?'현재 AI 교정을 사용할 수 없어요.':'';
+   checkCorrection.hidden=aiAvailable||saved||!picture.text.trim()||!!window.studioStudentPreview;
   }
   let mountedText=null,mountedMode='',recordingsSection=null;
   function mountStudy(useCorrected){
@@ -772,9 +782,9 @@
    const words=picture.text.trim().match(/[^\s]+/gu)||[];wordCount.textContent=words.length+' '+(words.length===1?'word':'words');
    visibilityState.hidden=scope===(row?.visibility||'private');visibilityState.textContent='현재: '+({private:'나만 보기',teacher_only:'Karen만',public:'전체 공개'})[row?.visibility||'private'];
    retryDraft.hidden=!saveFailed||!dirty;retryDraft.disabled=!!autoInFlight||!picture.text.trim()||picture.text.length>JOURNAL_MAX_CHARS;
-   publish.disabled=!picture.text.trim()||picture.text.length>JOURNAL_MAX_CHARS;paintCorrection();versions.hidden=!row?.corrected||draftChanged();
+   publish.disabled=!picture.text.trim()||picture.text.length>JOURNAL_MAX_CHARS;versions.hidden=!row?.corrected||draftChanged();
    picture.heading.querySelector('h3').hidden=!versions.hidden;if(versions.hidden)version='original';picture.formatting.hidden=version!=='original';
-   picture.root.hidden=version!=='original';corrected.hidden=version!=='corrected';comparison.hidden=version!=='compare';
+   picture.root.hidden=version!=='original';corrected.hidden=version!=='corrected';comparison.hidden=version!=='compare';paintCorrection();
    for(const button of versions.children)button.setAttribute('aria-pressed',String(button.dataset.version===version));
    feedback.hidden=!review;refreshReview();mountStudy(version!=='original');placePracticeSource();del.disabled=!row;
   }
@@ -786,7 +796,7 @@
   del.classList.add('journal-delete-action');
   const footer=node('div','','journal-save-controls');footer.append(scopeOptions,publish);
   actions.append(del,retryDraft,footer);
-  editorMeta.append(correct);
+  editorMeta.append(checkCorrection,correct,savedCorrection);
   dialog.append(picture.media,picture.message,card.music.panel,card.panel,titleLabel,workspace,editorMeta,feedback);
   picture.heading.prepend(versions);
   practiceSource.append(picture.heading,picture.root,corrected,comparison);
