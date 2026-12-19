@@ -3085,12 +3085,25 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #studentJournalPage .journal-lesson .diary-speech-compact>h3{display:none}
  #studentJournalPage.writing-focus:not(.practice-focus) .journal-practice-workspace>.journal-lesson{display:none!important}
  #studentJournalPage .journal-lesson .journal-practice-source .diary-writing-heading:not(:has(.journal-format[open])){display:none!important}
- #studentJournalPage .journal-practice-focus{min-width:44px!important;width:44px!important;min-height:44px!important;padding:0!important;font-size:0!important}
+ /* The practice toolbar wraps instead of producing a horizontal scrollbar. */
+ main.wrap #studentJournalPage .journal-lesson>.journal-switch{overflow:visible;flex-wrap:wrap;max-width:100%;box-sizing:border-box}
+ main.wrap #studentJournalPage .journal-lesson>.journal-switch>button.journal-practice-focus[data-study-icon]{
+  flex:0 0 auto!important;inline-size:auto!important;min-inline-size:44px!important;max-inline-size:100%!important;
+  width:auto!important;min-width:44px!important;max-width:100%!important;min-height:44px!important;
+  padding:6px 10px!important;gap:6px;font-size:14px!important;line-height:1.25!important;border-radius:8px;white-space:nowrap!important
+ }
  #studentJournalPage .journal-practice-focus::before{width:20px;height:20px}
- main.wrap #studentJournalPage.diary-compact-dialog.practice-focus{max-width:min(1100px,100%)!important}
+ /* Viewport fullscreen works on desktop and iPhone without native fullscreen permission. */
+ body:has(#studentJournalPage.practice-focus:not(.hidden)){overflow:hidden}
+ main.wrap #studentJournalPage.diary-compact-dialog.practice-focus:not(.hidden){
+  position:fixed;inset:0;z-index:1000;box-sizing:border-box;width:100%!important;max-width:none!important;
+  height:100%;max-height:none!important;margin:0!important;padding:max(8px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left))!important;
+  overflow:auto!important;overscroll-behavior:contain;background:var(--studio-surface,#fff)!important;
+ }
  main.wrap #studentJournalPage.practice-focus>:is(.diary-editor-heading,.diary-study-actions,.diary-title-field){display:none!important}
  #studentJournalPage.practice-focus .journal-lesson>summary{display:none!important}
- #studentJournalPage.practice-focus .journal-lesson .reader-control-dock{top:0}
+ #studentJournalPage.practice-focus .journal-lesson>.journal-switch{position:sticky;top:0;z-index:13;background:var(--studio-surface,#fff)}
+ #studentJournalPage.practice-focus .journal-lesson .reader-control-dock{top:var(--journal-sticky-top,0px)}
  #studentJournalPage.practice-focus .journal-practice-results:not([open]){display:none!important}
  #studentJournalPage.practice-focus .diary-saved-recordings{display:none!important}
  #studentJournalPage .journal-practice-workspace .journal-practice-source .diary-rich-editor:not(.studio-readable-source){line-height:1.7!important}

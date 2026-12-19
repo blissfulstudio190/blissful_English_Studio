@@ -88,6 +88,48 @@ class BrowserDiary(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_journal_practice_fullscreen_fills_viewport_and_controls_wrap(self):
+        import re
+        shell=(ROOT/'static/index.html').read_text(encoding='utf-8')
+        styles=''.join((ROOT/path).read_text(encoding='utf-8') for path in re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',shell))
+        diary=(ROOT/'frontend/js/student-diary.js').read_text(encoding='utf-8')
+        styles+=''.join('<style>'+m+'</style>' for m in re.findall(r"node\('style',`([\s\S]*?)`\)",diary))
+        markup="""<main class="wrap"><section id="studentJournalPage" class="diary-compact-dialog">
+        <div class="diary-editor-heading">Counting My Blessings</div>
+        <div class="journal-practice-workspace"><details class="journal-lesson" open><summary>Listen &amp; Practice</summary>
+        <div class="journal-switch">
+        <button aria-pressed="true">Reader</button><button aria-pressed="false">Shadowing</button>
+        <label class="study-reading-size">Aa<select aria-label="읽기 글자 크기"><option>22px</option><option>96px</option></select></label>
+        <button class="secondary journal-practice-focus" data-study-icon="maximize" aria-label="전체화면">전체화면</button>
+        </div><div class="diary-study-flow"><div class="diary-reading-section"><div class="journal-practice-source"><p>Hello!</p></div></div></div>
+        </details></div></section></main>"""
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                for width,height in ((320,740),(390,844),(1440,900)):
+                    with self.subTest(width=width):
+                        page=browser.new_page(viewport={'width':width,'height':height})
+                        page.set_content(styles+markup)
+                        row=page.locator('.journal-lesson>.journal-switch')
+                        button=row.get_by_role('button',name='전체화면',exact=True)
+                        expect(button).to_be_visible()
+                        for active in (False,True):
+                            if active:
+                                page.locator('#studentJournalPage').evaluate("e=>e.classList.add('practice-focus','writing-focus')")
+                                button.evaluate("e=>{e.textContent='전체화면 종료';e.setAttribute('aria-label','전체화면 종료');e.dataset.studyIcon='minimize'}")
+                                bounds=page.locator('#studentJournalPage').bounding_box()
+                                for key,value in (('x',0),('y',0),('width',width),('height',height)):
+                                    self.assertAlmostEqual(bounds[key],value,delta=2)
+                                expect(page.locator('.diary-editor-heading')).to_be_hidden()
+                            self.assertTrue(row.evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
+                            self.assertTrue(row.evaluate("""e=>{const r=e.getBoundingClientRect();return [...e.children].every(c=>{const b=c.getBoundingClientRect();return b.left>=r.left-1&&b.right<=r.right+1})}"""))
+                            target=row.locator('.journal-practice-focus')
+                            self.assertGreaterEqual(target.bounding_box()['height'],44)
+                            self.assertTrue(target.evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
+                        page.close()
+            finally:
+                browser.close()
+
     def test_pdf_shared_pointer_coordinates_and_toolbar_overflow(self):
         source=(ROOT/'frontend/js/study-source.js').read_text(encoding='utf-8')
         with sync_playwright() as p:
@@ -2985,10 +3027,13 @@ class BrowserDiary(unittest.TestCase):
                 modes.get_by_text('Shadowing').click()
                 expect(page.locator('.diary-shadowing-section .diary-saved-recordings')).to_be_visible()
                 expect(page.locator('.diary-shadowing-section .journal-practice-source .diary-rich-editor').first).to_be_visible()
-                page.get_by_role('button',name='연습 집중 모드',exact=True).click()
+                page.get_by_role('button',name='전체화면',exact=True).click()
                 self.assertTrue(page.locator('#studentJournalPage').evaluate("e=>e.classList.contains('practice-focus')"))
                 expect(page.locator('.diary-shadowing-section .journal-practice-source .diary-rich-editor').first).to_be_visible()
-                page.get_by_role('button',name='연습 집중 모드 끝내기',exact=True).click()
+                page.get_by_role('button',name='전체화면 종료',exact=True).click()
+                self.assertFalse(page.locator('#studentJournalPage').evaluate("e=>e.classList.contains('practice-focus')"))
+                page.get_by_role('button',name='전체화면',exact=True).click()
+                page.keyboard.press('Escape')
                 self.assertFalse(page.locator('#studentJournalPage').evaluate("e=>e.classList.contains('practice-focus')"))
                 expect(page.get_by_text('지난 녹음 (0)',exact=True)).to_be_visible()
                 expect(page.get_by_role('button',name='저장된 녹음 목록')).to_be_disabled()
