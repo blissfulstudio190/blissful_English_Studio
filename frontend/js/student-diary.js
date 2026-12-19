@@ -244,7 +244,7 @@
   month.className='journal-month-filter';month.hidden=!items.length;
   headingActions.append(month,b('새 일기',()=>newJournal(),'primary'));
   const list=node('div','','journal-list'),pager=node('div','','board-actions'),search=node('input');
-  search.type='search';search.className='journal-search';search.placeholder='내용, 주제, 기분, 날짜 검색';
+  search.type='search';search.className='journal-search';search.placeholder='일기 검색';search.title='내용, 주제, 기분, 날짜 검색';
   search.setAttribute('aria-label','일기 검색');search.autocomplete='off';search.maxLength=200;
   const tools=node('div','','journal-archive-tools'),modes=node('div','','journal-modes'),summary=node('div','','journal-summary'),calendar=node('div');
   modes.setAttribute('role','group');modes.setAttribute('aria-label','일기 보기 방식');

@@ -3669,6 +3669,7 @@ class BrowserDiary(unittest.TestCase):
                     page.route('**/api/student/diary',lambda r:r.fulfill(json=dict(
                         today='2026-12-19',ai_enabled=False,items=[dict(day='2026-12-18',original='A calm morning.',
                         topic_title='Morning',visibility='private',corrected='')])))
+                    page.route('**/api/diary/community/comments?*',lambda r:r.fulfill(json=dict(comments=[])))
                     page.route('**/api/diary/community?*',lambda r:r.fulfill(json=dict(
                         items=[dict(post_key='sample',day='2026-12-18',display_name='Student',
                                     corrected='A calm morning.',music=dict(track='morning',start=0,length=5))],has_more=False)))
@@ -3727,6 +3728,20 @@ class BrowserDiary(unittest.TestCase):
                             self.assertEqual(position,geometry.setdefault(w,position),(teacher,i,w,layout))
                             if i and w>760:
                                 self.assertAlmostEqual(layout['content'],geometry.setdefault(('body',w),layout['content']),delta=1)
+                        # At 320px, larger type must wrap without hiding tab labels or splitting the ISO date.
+                        page.evaluate("document.documentElement.style.setProperty('font-size','200%','important')")
+                        overflow=tabs.evaluate("""nav=>{
+                            const root=nav.closest('section');
+                            return [root,nav,...nav.querySelectorAll('button'),...root.querySelectorAll('.journal-date-picker input')]
+                              .filter(e=>e.scrollWidth>e.clientWidth+2||e.scrollHeight>e.clientHeight+2).map(e=>e.tagName);
+                        }""")
+                        self.assertEqual(overflow,[],(teacher,i,overflow))
+                        if i==0:
+                            self.assertTrue(page.locator('.journal-date-picker>span:visible').evaluate("""e=>{
+                                const text=document.createRange();text.selectNodeContents(e);
+                                return text.getClientRects().length===1;
+                            }"""))
+                        page.evaluate("document.documentElement.style.removeProperty('font-size')")
                         if i==2 and not teacher:
                             card=page.locator('.diary-feed-post')
                             scrap=card.get_by_role('button',name='스크랩',exact=True)
