@@ -12,6 +12,50 @@
  let highlightMode='',markingGesture=false,pendingUserSelection=false,readingAreas={},areaMode='',areaBusy=false,areaPreview=false,editUndo=[],editRedo=[],pendingEdit=null,editGeneration=0,quickToolbar=null;
  const libraryThumbCache=new Map();let libraryThumbObserver=null,libraryThumbQueue=[],libraryThumbLoading=false;
  const shadowHost=$r('readerShadowPanel'),shadowToggle=$r('readerShadowToggle');let shadowViewBefore=null;
+ // Keep results outside the shadowing controls so the source never moves below them.
+ const pronunciationDrawer=make('details','reader-pronunciation-drawer'),pronunciationSummary=make('summary','reader-pronunciation-summary','발음 피드백'),pronunciationCount=make('span','tiny'),pronunciationBody=make('div','reader-pronunciation-body');
+ pronunciationDrawer.id='readerPronunciationDrawer';pronunciationDrawer.hidden=true;pronunciationSummary.append(pronunciationCount);pronunciationDrawer.append(pronunciationSummary,pronunciationBody);paper.after(pronunciationDrawer);
+ const pronunciationWide=matchMedia('(min-width:1101px)');let pronunciationBeforeFocus=null;
+ const pronunciationMarks=['studio-pronunciation-omitted','studio-pronunciation-practice','studio-pronunciation-current'];
+ function clearPronunciationMarks(){for(const key of pronunciationMarks)window.CSS?.highlights?.delete(key)}
+ function setPronunciationOpen(open){
+  const anchor=captureReaderViewport();pronunciationDrawer.open=open;restoreReaderViewport(anchor);
+ }
+ pronunciationWide.addEventListener('change',()=>{if(!pronunciationDrawer.hidden)setPronunciationOpen(pronunciationWide.matches&&!root.classList.contains('reader-focus-mode'))});
+ function normalizedPronunciationWord(text){return String(text||'').normalize('NFKC').toLowerCase().replace(/’/g,"'").replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu,'')}
+ function pronunciationRanges(word,unit){
+  if(!unit||typeof unit.start!=='number'||!word)return [];
+  const key=normalizedPronunciationWord(word);
+  return words.filter(w=>key&&w.start>=unit.start&&w.end<=unit.start+unit.text.length&&w.span.isConnected&&currentPaper.contains(w.span)&&normalizedPronunciationWord(w.span.textContent)===key).map(w=>{const range=document.createRange();range.selectNodeContents(w.span);return range});
+ }
+ function paintPronunciationMarks(data,unit){
+  clearPronunciationMarks();
+  if(!window.CSS?.highlights||typeof Highlight==='undefined')return;
+  const omitted=[],practice=[];
+  for(const word of data.words||[]){
+   if(word.issue==='Insertion')continue;
+   (word.issue==='Omission'?omitted:practice).push(...pronunciationRanges(word.word,unit));
+  }
+  if(omitted.length)CSS.highlights.set(pronunciationMarks[0],new Highlight(...omitted));
+  if(practice.length)CSS.highlights.set(pronunciationMarks[1],new Highlight(...practice));
+ }
+ function locatePronunciationWord(word,kind,unit){
+  window.CSS?.highlights?.delete(pronunciationMarks[2]);
+  if(kind==='inserted')return;
+  const ranges=pronunciationRanges(word,unit);if(!ranges.length)return;
+  if(window.CSS?.highlights&&typeof Highlight!=='undefined')CSS.highlights.set(pronunciationMarks[2],new Highlight(...ranges));
+  scrollStudyRange(ranges[0]);
+ }
+ function resetPronunciationDrawer(){clearPronunciationMarks();pronunciationDrawer.hidden=true;pronunciationDrawer.open=false;pronunciationCount.textContent=''}
+ function revealPronunciationDrawer(){
+  if(pronunciationDrawer.hidden)return;setPronunciationOpen(true);
+  if(!pronunciationWide.matches||root.classList.contains('reader-focus-mode'))pronunciationDrawer.scrollIntoView({block:'nearest',behavior:'auto'});
+ }
+ function showPronunciationDrawer(data,unit){
+  pronunciationCount.textContent=data.tips?.length?' · 개선 팁 '+data.tips.length+'개':'';
+  pronunciationDrawer.hidden=false;setPronunciationOpen(pronunciationWide.matches&&!root.classList.contains('reader-focus-mode'));paintPronunciationMarks(data,unit);
+ }
+
  const library=$r('readerLibrary'),libraryList=$r('readerLibraryList'),libraryStatus=$r('readerLibraryStatus');
  function syncIdentity(){const identity=qaIdentity();if(owner!==identity){owner=identity;usageEpoch++;libraryEpoch++;quota=null;documentId=null;lastPosition='';positionRequested='';libraryRows=[];libraryThumbCache.clear();libraryThumbObserver?.disconnect();libraryThumbQueue=[];libraryActionEpoch++;libraryBusy=false;libraryList.replaceChildren();libraryStatus.textContent='';$r('readerLibraryUsage').textContent='';$r('readerLibrarySearch').value='';$r('readerLibraryFavorites').checked=false;$r('readerLibrarySort').value='recent';libraryFolder.value='';libraryFileType.value='';setLibraryOpen(false);$r('readerLibraryExpiry').hidden=true;$r('readerLibraryExpiry').textContent='';clear();voice.replaceChildren();$r('studentReaderQuota').textContent='';voiceQuota.textContent='';voiceQuota.hidden=true;}const studentMode=member();$r('continueLearningActions').hidden=!studentMode||!!student?.guest_trial||!!config.review;$r('studentReaderOpen').hidden=!studentMode;$r('studentReaderOpen').classList.toggle('hidden',!studentMode);$r('studentReaderBack').hidden=!studentMode;$r('studentReaderQuota').hidden=true;voiceQuota.hidden=true;}
  async function refreshUsage(){
@@ -165,8 +209,14 @@
   const anchor=captureReaderViewport();
   if(on){
    sidebarBeforeFocus=body.classList.contains('reader-pages-hidden');
+   pronunciationBeforeFocus=pronunciationDrawer.hidden?null:pronunciationDrawer.open;
+   pronunciationDrawer.open=false;
    setSidebarHidden(true);
-  }else setSidebarHidden(sidebarBeforeFocus);
+  }else{
+   setSidebarHidden(sidebarBeforeFocus);
+   if(!pronunciationDrawer.hidden)pronunciationDrawer.open=pronunciationBeforeFocus??pronunciationWide.matches;
+   pronunciationBeforeFocus=null;
+  }
   root.classList.toggle('reader-focus-mode',on);
   paintStudyFocusButton(focus,on);
   syncCompactReader();
@@ -318,7 +368,7 @@
  function stop(keepFollow=false){activeSpeechPlan=null;pageBridge=null;if(!keepFollow)follow.resume();else follow.cancelPendingCheck();epoch++;const wasPending=pending;pending=false;if(wasPending||playingState!=='idle'||player?.state!=='idle')player?.stop();clearActive();playingState='idle';paintFollow();paintButtons();}
  function closeShadow(restoreDock=false,repaint=true){
   if(shadowHost.hidden)return;
-  disposeInlineStudy(shadowHost);shadowHost.replaceChildren();shadowHost.hidden=true;
+  disposeInlineStudy(shadowHost);shadowHost.replaceChildren();shadowHost.hidden=true;resetPronunciationDrawer();pronunciationBody.replaceChildren();
   shadowToggle.textContent='쉐도잉';studyIcon(shadowToggle,'shadowing','쉐도잉');shadowToggle.setAttribute('aria-expanded','false');
   const before=shadowViewBefore;shadowViewBefore=null;
   if(before){const changed=pdfVisible!==before.original;pdfVisible=before.original;if(repaint&&changed){paintPdf();resumeOriginalRequests();if(before.viewport&&before.documentId===documentId&&before.page===page())restoreReaderViewport(before.viewport)}}
@@ -332,7 +382,7 @@
   window.getSelection()?.removeAllRanges();selectedText='';selectedRange=null;selectedHighlightRanges=[];pendingUserSelection=false;$r('readerSelectionActions').hidden=true;report('');
   shadowHost.hidden=false;documentTools.open=false;shadowToggle.textContent='쉐도잉 닫기';studyIcon(shadowToggle,'shadowing','쉐도잉 닫기');shadowToggle.setAttribute('aria-expanded','true');
   const currentPage=page(),identity=qaIdentity();
-  const panel=openPractice(fileTitle+' · '+currentPage.label,text,[],false,true,shadowHost,null,true,null,{liveSource:[currentPaper],sourceRanges:parts,seek:true,isCurrent:()=>visible()&&page()===currentPage&&identity===qaIdentity()});
+  const panel=openPractice(fileTitle+' · '+currentPage.label,text,[],false,true,shadowHost,null,true,null,{liveSource:[currentPaper],sourceRanges:parts,seek:true,feedbackView:{host:pronunciationBody,drawer:pronunciationDrawer,reveal:revealPronunciationDrawer,reset:resetPronunciationDrawer,show:showPronunciationDrawer,locate:locatePronunciationWord,clearMarks:clearPronunciationMarks,save:member()?word=>openVocabularySaveDialog(word,()=>report('단어장에 저장했습니다.'),readerNotebookOrigin()):null},isCurrent:()=>visible()&&page()===currentPage&&identity===qaIdentity()});
   const dock=panel?.querySelector('.shadow-control-dock');if(dock&&activateInlineStudy(panel))dockReader(dock);
  }
  shadowToggle.onclick=()=>shadowHost.hidden?openShadow():closeShadow(true);

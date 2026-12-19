@@ -648,7 +648,7 @@ class BrowserDiary(unittest.TestCase):
             learning[:learning.index('let gardenOwner=')],
             learning[learning.index('const studyPlaybackRateMemory='):learning.index('function createSelectableSpeech(')],
             learning[learning.index('function speechControlIcon('):learning.index('let learningOverviewSequence=')],
-            learning[learning.index('function startRecordingClock('):learning.index('function pronunciationBand(')],
+            learning[learning.index('function startRecordingClock('):learning.index('function confirmPronunciationTransfer(')],
             learning[learning.index('function openPractice('):learning.index('let studentMaterialEpoch=')],
         ]
         # Synthetic media, identity, speech player and consent; actual Reader, inline practice,
@@ -745,9 +745,9 @@ class BrowserDiary(unittest.TestCase):
           }
           throw Error('Unexpected real API: '+path)
         }
-        async function learningApi(path,data){calls.push({path,data});if(path!=='pronunciation')throw Error('Unexpected provider');return data?{metrics:{accuracy:90},tips:[]}:{enabled:true}}
+        async function learningApi(path,data){calls.push({path,data});if(path!=='pronunciation')throw Error('Unexpected provider');return data?{metrics:{accuracy:90,fluency:72,completeness:50},words:[{word:'Read',issue:'Omission'},{word:'extra',issue:'Insertion'},{word:'this',issue:'Mispronunciation'}],tips:['Read — 빠진 단어로 감지됐습니다.','extra — 원문에 없는 단어로 감지됐습니다.','this — 발음 연습이 필요합니다.']}:{enabled:true}}
         const confirmPronunciationTransfer=async()=>true,recordingWav=async()=> 'fake-wav';
-        const gardenCredit=()=>{},renderPronunciationFeedback=(el)=>el.textContent='피드백 완료';
+        const gardenCredit=()=>{};
         function createSelectableSpeech(opts){if(opts.nativeReader)readerOptions=opts;let state='idle';return {
             start(t){heard.push(t);state='playing';opts.onState(state);opts.onWord?.(0);return Promise.resolve()},
             stop(){state='idle';opts.onState(state);opts.onWord?.(null)},
@@ -1064,9 +1064,43 @@ class BrowserDiary(unittest.TestCase):
                     expect(panel.locator('.reader-shadow-recording-notice')).to_have_text('임시 녹음 · 구간 이동 또는 닫기 시 삭제')
                     expect(panel.locator('.reader-shadow-recording-notice')).to_be_visible()
                     panel.get_by_role('button',name='발음 피드백',exact=True).click()
-                    expect(panel.get_by_text('피드백 완료')).to_be_visible()
+                    drawer=page.locator('#readerPronunciationDrawer')
+                    expect(drawer).to_be_visible()
+                    expect(drawer).not_to_have_attribute('open','')
+                    # Explicit result disclosure on compact layouts, outside the recording controls.
+                    expect(panel.locator('.pronunciation-results')).to_have_count(0)
+                    panel.get_by_role('button',name='결과 보기',exact=True).click()
+                    expect(drawer).to_have_attribute('open','')
+                    expect(drawer.locator('.pronunciation-kind').first).to_have_text('누락된 단어')
+                    expect(drawer.get_by_text('추가된 단어')).to_be_visible()
                     self.assertEqual(page.evaluate("calls.filter(x=>x.data).at(-1).data.reference"),'Read this.')
+                    # The exact recorded occurrence is marked; an insertion never highlights source text.
+                    self.assertEqual(page.evaluate("Array.from(CSS.highlights.get('studio-pronunciation-omitted'))[0].startContainer.dataset.offset"),'11')
+                    drawer.get_by_role('button',name='Read',exact=True).click()
+                    self.assertEqual(page.evaluate("Array.from(CSS.highlights.get('studio-pronunciation-current'))[0].startContainer.dataset.offset"),'11')
+                    drawer.get_by_role('button',name='extra',exact=True).click()
+                    self.assertFalse(page.evaluate("CSS.highlights.has('studio-pronunciation-current')"))
+                    drawer.get_by_role('button',name='선택 단어 듣기').click()
+                    self.assertEqual(page.evaluate("heard.at(-1)"),'extra')
+                    panel.get_by_role('button',name='정지',exact=True).click()
+                    self.assertEqual(page.locator('#readerPaper').inner_html(),before)
+                    if width>760:
+                        page.set_viewport_size({'width':1440,'height':820})
+                        expect(drawer).to_have_attribute('open','')
+                        paper_box=page.locator('#readerPaper').bounding_box()
+                        feedback_box=drawer.bounding_box()
+                        self.assertAlmostEqual(paper_box['y'],feedback_box['y'],delta=3)
+                        self.assertGreaterEqual(feedback_box['x'],paper_box['x']+paper_box['width']-2)
+                        self.assertGreater(paper_box['width'],500)
+                        focus.click()
+                        expect(drawer).not_to_have_attribute('open','')
+                        page.get_by_role('button',name='집중 모드 종료',exact=True).click()
+                        expect(drawer).to_have_attribute('open','')
+                        page.set_viewport_size({'width':width,'height':820})
+                    self.assertTrue(page.evaluate('document.documentElement.scrollWidth<=innerWidth+2'))
                     panel.get_by_role('button',name='다음 연습 구간').click()
+                    expect(drawer).to_be_hidden()
+                    self.assertFalse(page.evaluate("CSS.highlights.has('studio-pronunciation-omitted')"))
                     expect(panel.locator('audio')).to_be_hidden()
                     expect(panel.locator('.reader-shadow-recording-notice')).to_be_hidden()
                     expect(panel.get_by_role('button',name='발음 피드백',exact=True)).to_be_hidden()

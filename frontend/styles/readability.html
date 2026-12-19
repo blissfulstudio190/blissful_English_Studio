@@ -2194,8 +2194,8 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
    In forced-colors mode defer to the user's system palette. */
 @media screen and (forced-colors:none){
  #teacherReaderPage{
-  --reader-ink-play:#4f8e00;
-  --reader-ink-play-text:#498300;
+  --reader-ink-play:#263c60;
+  --reader-ink-play-text:#263c60;
   --reader-ink-view:#56416e;
   --reader-ink-document:#1465d0;
   --reader-ink-annotate:#79521d;
@@ -2209,7 +2209,7 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #teacherReaderPage :is(button[data-study-icon],button.speech-control-icon,button.speech-skip):not(:disabled,[aria-pressed=true],[aria-expanded=true],[data-playback-state=playing],[data-playback-state=loading]):is([data-study-icon="sticky-note"],[data-study-icon="notes-highlights"],[data-study-icon="bookmark"]){color:var(--reader-ink-annotate)}
  #teacherReaderPage :is(button[data-study-icon],button.speech-control-icon,button.speech-skip):not(:disabled,[aria-pressed=true],[aria-expanded=true],[data-playback-state=playing],[data-playback-state=loading])[data-study-icon="save"]{color:var(--reader-ink-save)}
  #teacherReaderPage details:not([open])>summary[data-study-icon]:is([data-study-icon="settings"],[data-study-icon="tools"],[data-study-icon="gauge"],[data-study-icon="volume"],[data-study-icon="text-size"],[data-study-icon="voice"],[data-study-icon="voice-select"],[data-study-icon="timer"]){color:var(--reader-ink-document)}
- /* The lime icon ink is high-contrast for icons; text and active playback use
+ /* The navy icon ink is high-contrast for icons; text and active playback use
     the slightly darker ink so the labels/white play glyph remain legible. */
  #teacherReaderPage .reader-transport button.speech-skip:not(:disabled){color:var(--reader-ink-play-text)}
  #teacherReaderPage .document-reader-dock .reader-transport button.speech-control-icon[data-playback-state=playing]:not(:disabled){background:var(--reader-ink-play-text);border-color:var(--reader-ink-play-text);color:#fff}
@@ -2832,5 +2832,58 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #studentJournalPage .journal-list:not(.journal-gallery) .journal-copy{grid-column:1/-1;grid-row:2}
  #studentJournalPage .journal-list:not(.journal-gallery) .journal-visibility{grid-column:2;grid-row:1}
  #myLessons :is(#lessonNotesPanel>.card,#studentMaterialsPage){padding:12px!important}
+}
+</style>
+
+<style id="reader-pronunciation-workspace">
+/* Keep the current document as the primary reading surface. Results remain
+   session-only, with a separate disclosure and a bounded reading-height panel. */
+@media screen{
+ #teacherReaderPage .reader-pronunciation-drawer{min-width:0;margin:0;border-top:1px solid var(--studio-surface-border,#d1d5db);background:#fff;color:var(--studio-ui-ink,#1f2937);overflow:hidden}
+ #teacherReaderPage .reader-pronunciation-summary{display:flex;align-items:center;gap:6px;cursor:pointer;min-height:44px;padding:8px 12px;list-style:none;font-weight:600}
+ #teacherReaderPage .reader-pronunciation-summary::-webkit-details-marker{display:none}
+ #teacherReaderPage .reader-pronunciation-summary::after{content:'›';font-size:20px;line-height:1;margin-left:auto;color:#56416e;transform:rotate(90deg)}
+ #teacherReaderPage .reader-pronunciation-drawer[open]>.reader-pronunciation-summary::after{transform:rotate(-90deg)}
+ #teacherReaderPage .reader-pronunciation-summary .tiny{font-weight:400}
+ #teacherReaderPage .reader-pronunciation-body{min-width:0;max-height:32dvh;overflow:auto;overscroll-behavior:contain;padding:0 12px 10px}
+ #teacherReaderPage .reader-pronunciation-body .learning-feedback{border:0;background:transparent;box-shadow:none;padding:0;margin:0;min-width:0}
+ #teacherReaderPage .reader-pronunciation-body .pronunciation-results{gap:8px;line-height:1.45}
+ #teacherReaderPage .reader-pronunciation-body .pronunciation-summary{grid-template-columns:minmax(0,1fr);gap:3px}
+ #teacherReaderPage .reader-pronunciation-body .pronunciation-comment{display:flex;flex-direction:row;justify-content:space-between;align-items:center;gap:6px;padding:6px 8px;border:0;border-radius:5px;min-width:0}
+ #teacherReaderPage .reader-pronunciation-body .pronunciation-label{font-size:13px}
+ #teacherReaderPage .reader-pronunciation-body .pronunciation-band{font-size:13px;font-weight:600;text-align:right}
+ #teacherReaderPage .reader-pronunciation-body .pronunciation-tip{gap:4px;padding:8px 0;border:0;border-bottom:1px solid var(--line,#e5e7eb);border-radius:0;background:transparent}
+ #teacherReaderPage .reader-pronunciation-body .pronunciation-tip-words{display:flex;align-items:center;flex-wrap:wrap;gap:4px}
+ #teacherReaderPage .reader-pronunciation-body .pronunciation-kind{display:inline-block;justify-self:start;font-size:12px;line-height:1.25;border-radius:4px;padding:3px 6px;background:#e9e6f1;color:#56416e}
+ #teacherReaderPage .reader-pronunciation-body [data-kind="omitted"]>.pronunciation-kind{background:#f8e1e2;color:#842d35}
+ #teacherReaderPage .reader-pronunciation-body [data-kind="inserted"]>.pronunciation-kind{background:#faefd4;color:#75521d}
+ #teacherReaderPage .reader-pronunciation-body .pronunciation-word{display:inline-flex;align-items:center;justify-content:center;width:auto!important;max-width:100%;min-width:0;min-height:30px;padding:3px 7px!important;margin:0;border:1px solid #d6d1e0;border-radius:5px;background:#fff;color:#263c60;font-size:14px;font-weight:600;white-space:normal;overflow-wrap:anywhere}
+ #teacherReaderPage .reader-pronunciation-body .pronunciation-word[aria-pressed="true"]{background:#ece7f4;border-color:#8065a6;color:#493668}
+ #teacherReaderPage .reader-pronunciation-body .pronunciation-word-tools:not([hidden]){display:flex;flex-wrap:wrap;align-items:center;gap:4px;padding:5px 0;border-bottom:1px solid var(--line,#e5e7eb);position:sticky;top:0;z-index:1;background:#fff}
+ #teacherReaderPage .pronunciation-word-tools .pronunciation-selected-word{min-width:0;overflow-wrap:anywhere;margin-right:auto}
+ #teacherReaderPage .pronunciation-word-tools button:not(:disabled){color:#263c60;width:auto!important;min-height:34px;min-width:34px;margin:0;padding:4px 7px!important}
+ #teacherReaderPage .reader-pronunciation-body .pronunciation-tip-advice{font-size:13px;line-height:1.55;color:#374151}
+ #teacherReaderPage .reader-pronunciation-body .pronunciation-details{padding-top:5px}
+ #teacherReaderPage .reader-shadow-dock .reader-shadow-recording-results:not([hidden]){display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+ #teacherReaderPage .reader-shadow-dock .reader-shadow-recording-results audio{flex:0 1 320px;width:min(320px,100%);max-width:100%;min-width:0;height:36px}
+ #teacherReaderPage .reader-shadow-dock .reader-shadow-recording-notice{font-size:12px;flex:0 1 auto;margin:0}
+ #teacherReaderPage .reader-shadow-panel:not([hidden]){padding:4px}
+ #teacherReaderPage .reader-shadow-dock{padding:3px}
+ #teacherReaderPage .reader-paper::highlight(studio-pronunciation-omitted){text-decoration:underline wavy #ad343c;color:#842d35}
+ #teacherReaderPage .reader-paper::highlight(studio-pronunciation-practice){text-decoration:underline dotted #365c91;color:#263c60}
+ #teacherReaderPage .reader-paper::highlight(studio-pronunciation-current){background:#f6dba0;color:#20232a;text-decoration:underline #77521a}
+ #teacherReaderPage.reader-focus-mode .reader-pronunciation-drawer{flex:0 0 auto}
+ #teacherReaderPage.reader-focus-mode .reader-pronunciation-body{max-height:26dvh}
+}
+@media screen and (min-width:1101px){
+ #teacherReaderPage:not(.reader-focus-mode) .reader-main:has(>.reader-pronunciation-drawer[open]:not([hidden])){display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,340px);align-items:start}
+ #teacherReaderPage:not(.reader-focus-mode) .reader-main:has(>.reader-pronunciation-drawer[open]:not([hidden]))>*{grid-column:1/-1}
+ #teacherReaderPage:not(.reader-focus-mode) .reader-main:has(>.reader-pronunciation-drawer[open]:not([hidden]))>:is(#readerPaper,#readerPdfPane){grid-column:1;min-width:0}
+ #teacherReaderPage:not(.reader-focus-mode) .reader-main:has(>.reader-pronunciation-drawer[open]:not([hidden]))>.reader-pronunciation-drawer{grid-column:2;border-top:0;border-left:1px solid var(--studio-surface-border,#d1d5db);align-self:start;max-width:100%;min-width:0}
+ #teacherReaderPage:not(.reader-focus-mode) .reader-main:has(>.reader-pronunciation-drawer[open]:not([hidden])) .reader-pronunciation-body{max-height:calc(clamp(260px,100dvh - var(--reader-reserved-height,290px),1000px) - 44px)}
+}
+@media screen and (max-width:1100px){
+ #teacherReaderPage:not(.reader-focus-mode,.reader-empty) .reader-main:has(>.reader-pronunciation-drawer:not([hidden])) #readerPaper{height:clamp(220px,calc(100dvh - var(--reader-reserved-height,290px) - 104px),760px)}
+ #teacherReaderPage .reader-pronunciation-body .pronunciation-word{min-height:44px}
 }
 </style>
