@@ -236,7 +236,7 @@
   const header=node('div','',editing?'journal-heading month diary-editor-heading':'journal-heading journal-archive-heading');
   const actions=node('div','',editing?'journal-heading-actions diary-date-row':'journal-heading-actions');
   const heading=node('div','','community-page-heading');
-  heading.append(node('h2',journalTitles[pane]),node('span',editing?'영어로 하루를 기록하는 공간':'일기 모음','community-intro'));
+  heading.append(node('h2',journalTitles[pane]),node('span',editing?'일상과 생각을 영어로':'일기 모음','community-intro'));
   header.append(heading,actions);
   dialog.append(blessingTabs(pane,leave),header);
   return {header,actions};
