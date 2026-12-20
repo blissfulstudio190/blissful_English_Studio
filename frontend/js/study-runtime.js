@@ -133,6 +133,16 @@ function syncCompactStudyDock(dock){
   if(follow)follow.before(followAnchor);
   state={fields:studyAudioFields(settings.closest('.reader-dock-row')||settings.parentElement),secondary:studySecondaryFields(dock),follow,followAnchor,compact:false,single:false};
   compactStudyFields.set(dock,state);
+  // Reuse the same audio fields across layout changes. The document Reader,
+  // Journal and PDF docks already have their own anchored settings panels.
+  if(!settings.querySelector(':scope > .reader-settings-panel')&&
+     dock.closest('.source-study-player,.lesson-note-speech,.source-study-material,.material-docx-preview,.teacher-material-study')){
+   const panel=make('div','reader-settings-panel');
+   panel.append(...settings.querySelectorAll(':scope > :not(summary)'));
+   settings.classList.add('study-settings-dropdown');
+   settings.append(panel);
+   bindStudioDropdown(settings,panel);
+  }
  }
  const mode=studyLayoutMode(dock);
  const reader=dock.matches('.document-reader-dock,.study-read-dock,.reader-shadow-dock,.journal-playback');

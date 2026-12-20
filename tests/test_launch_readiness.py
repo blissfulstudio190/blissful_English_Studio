@@ -2187,6 +2187,177 @@ class LaunchReadiness(unittest.TestCase):
         self.assertIn('no-store',response.headers['Cache-Control'])
         self.assertEqual(self.post(self.teacher(),'/api/admin/reader/document',dict(payload,name='lesson.exe')).status_code,400)
 
+    def test_reader_paste_title_is_private_and_preserved_on_duplicate_save(self):
+        import base64
+        member=self.member()
+        upload='/api/student/reader/document'
+        library='/api/reader/library'
+        payload=dict(name='lesson.txt',title='  연습 / Day 1  ',save=True,folder='연습',
+                     data=base64.b64encode(b'Hello from the Reader').decode())
+        self.assertEqual(self.post(member,library,dict(action='create_folder',folder='연습')).status_code,200)
+        self.addCleanup(self.post,member,library,dict(action='delete_folder',folder='연습'))
+        response=self.post(member,upload,payload)
+        self.assertEqual(response.status_code,200,response.json)
+        ident=response.json['id']
+        try:
+            self.assertEqual((response.json['name'],response.json['folder']),('연습 / Day 1','연습'))
+            opened=self.post(member,library,dict(action='open',id=ident)).json
+            self.assertEqual(opened['folder'],'연습')
+            self.assertEqual((opened['name'],opened['filename'],opened['data']),
+                             ('연습 / Day 1','lesson.txt',payload['data']))
+            rename=dict(action='rename',id=ident,name='  복습  ')
+            self.assertEqual(self.post(self.member('student_b'),library,rename).status_code,404)
+            self.assertEqual(self.post(member,library,rename).status_code,200)
+            mark=dict(action='annotate',id=ident,page=1,start=0,end=5,color='green')
+            notes=self.post(member,library,mark).json['annotations']
+            self.assertEqual(self.post(member,library,dict(action='position',id=ident,page=0,offset=6)).status_code,200)
+            duplicate=self.post(member,upload,dict(payload,title='Different title',folder='삭제한 폴더')).json
+            self.assertEqual((duplicate['id'],duplicate['name'],duplicate['folder']),(ident,'복습','연습'))
+            self.assertEqual(duplicate['annotations'],notes)
+            self.assertEqual(duplicate['position_offset'],6)
+        finally:
+            self.post(member,library,dict(action='delete',id=ident))
+
+    def test_reader_upload_folder_is_owner_scoped_and_checked_again_after_extraction(self):
+        path='/api/reader/library'
+        upload='/api/student/reader/document'
+        a,b=self.member(),self.member('student_b')
+        payload=dict(name='handout.txt',save=True,data='SGFuZG91dA==',folder='Handouts')
+        self.assertEqual(self.post(a,path,dict(action='create_folder',folder='Handouts')).status_code,200)
+        self.addCleanup(self.post,a,path,dict(action='delete_folder',folder='Handouts'))
+        with patch('studio_reader_uploads.reserve_reader_document') as quota:
+            for client,folder in [(b,'Handouts'),(a,None),(a,' '),(a,[])]:
+                rejected=self.post(client,upload,dict(payload,folder=folder))
+                self.assertEqual(rejected.status_code,400)
+                self.assertIn('폴더',rejected.json['error'])
+            quota.assert_not_called()
+        before=a.get(path).json['items']
+        def rename_during_extraction(*args):
+            self.post(a,path,dict(action='rename_folder',folder='Handouts',name='Notes'))
+            return [dict(page=1,text='Handout',source='text')]
+        self.addCleanup(self.post,a,path,dict(action='delete_folder',folder='Notes'))
+        with patch('studio_reader_uploads.teacher_reader_document',side_effect=rename_during_extraction):
+            self.assertEqual(self.post(a,upload,payload).status_code,400)
+        self.assertEqual(a.get(path).json['items'],before)
+        saved=self.post(a,upload,dict(payload,folder='Notes')).json
+        self.addCleanup(self.post,a,path,dict(action='delete',id=saved['id']))
+        self.assertEqual(saved['folder'],'Notes')
+        self.assertEqual(self.post(a,path,dict(action='open',id=saved['id'])).json['data'],payload['data'])
+
+    def test_reader_folder_schema_keeps_legacy_documents_and_cleans_up_deleted_students(self):
+        import sqlite3
+        from studio_reader_library import (create_reader_folder, reader_library_folders,
+                                           reader_library_init, reader_library_store)
+        c=sqlite3.connect(':memory:')
+        self.addCleanup(c.close)
+        c.row_factory=sqlite3.Row
+        c.executescript("CREATE TABLE students(id TEXT PRIMARY KEY); INSERT INTO students VALUES('a');")
+        reader_library_init(c)
+        c.execute('DROP TRIGGER reader_library_folders_student_deleted')
+        c.execute('DROP TABLE reader_library_folders')
+        reader_library_store(c,'a','old.txt',b'legacy',[],time.time())
+        c.execute("UPDATE reader_library SET folder='예전 폴더',position_offset=2")
+        before=c.execute('SELECT * FROM reader_library').fetchone()
+        reader_library_init(c)
+        c.execute('UPDATE reader_library_policy SET student_limit=1')
+        create_reader_folder(c,'a','새 폴더')
+        reader_library_init(c)
+        self.assertEqual(c.execute('SELECT * FROM reader_library').fetchone(),before)
+        self.assertCountEqual(reader_library_folders(c,'a'),['예전 폴더','새 폴더'])
+        with self.assertRaises(ValueError):
+            create_reader_folder(c,'a','추가 폴더')
+        create_reader_folder(c,'teacher','새 폴더')
+        c.execute("DELETE FROM students WHERE id='a'")
+        self.assertEqual(reader_library_folders(c,'a'),[])
+        self.assertEqual(reader_library_folders(c,'teacher'),['새 폴더'])
+        with self.assertRaises(LookupError):
+            create_reader_folder(c,'a','stale')
+
+    def test_reader_empty_folders_are_private_and_reject_duplicates_and_stale_requests(self):
+        path='/api/reader/library'
+        a,b=self.member(),self.member('student_b')
+        create=dict(action='create_folder',folder='  Unit 3  ')
+        rename=dict(action='rename_folder',folder='Unit 3',name='복습')
+        delete=dict(action='delete_folder',folder='Unit 3')
+        self.assertEqual(self.post(self.studio.app.test_client(),path,create).status_code,403)
+        try:
+            response=self.post(a,path,create)
+            self.assertEqual(response.status_code,200,response.json)
+            self.assertIn('no-store',response.headers['Cache-Control'])
+            self.assertIn('Unit 3',a.get(path).json['folders'])
+            self.assertNotIn('Unit 3',b.get(path).json['folders'])
+            for name in ('   ',None,12,'a'*65,'a\nb','Unit 3',' unit 3 '):
+                self.assertEqual(self.post(a,path,dict(create,folder=name)).status_code,400)
+            self.assertEqual(self.post(b,path,rename).status_code,404)
+            self.assertEqual(self.post(b,path,delete).status_code,404)
+            self.assertEqual(self.post(b,path,create).status_code,200)
+            self.assertIn('복습',self.post(a,path,rename).json['folders'])
+            self.assertEqual(self.post(a,path,delete).status_code,404)
+            self.assertIn('Unit 3',b.get(path).json['folders'])
+        finally:
+            self.post(a,path,delete)
+            self.post(a,path,dict(delete,folder='복습'))
+            self.post(b,path,delete)
+
+    def test_reader_folder_moves_and_delete_keep_other_metadata_and_originals(self):
+        from studio_reader_library import reader_library_store
+        path='/api/reader/library'
+        a,b=self.member(),self.member('student_b')
+        with self.studio.db() as c:
+            ids=[reader_library_store(c,owner,'folder.txt',raw,[],time.time())
+                 for owner,raw in [('student_a',b'one'),('student_a',b'two'),('student_b',b'one')]]
+        def opened(client,ident):
+            return self.post(client,path,dict(action='open',id=ident)).json
+        def move(client,ident,folder,**options):
+            return self.post(client,path,dict(action='organize',id=ident,folder=folder,**options)).status_code
+        try:
+            for client,ident in zip((a,a,b),ids):
+                self.assertEqual(move(client,ident,'Legacy',tags=['English']),200)
+            self.assertIn('Legacy',a.get(path).json['folders'])
+            self.assertEqual(self.post(a,path,dict(action='create_folder',folder='Legacy')).status_code,400)
+            self.assertEqual(move(b,ids[0],'Private',require_existing_folder=False),404)
+            self.assertNotIn('Private',b.get(path).json['folders'])
+            self.assertEqual(move(a,ids[0],'New',require_existing_folder=False,tags=['']),400)
+            self.assertNotIn('New',a.get(path).json['folders'])
+            self.assertEqual(move(a,ids[0],'New',require_existing_folder=False,previous_folder='Legacy'),200)
+            self.assertEqual(move(a,ids[0],'',previous_folder='Legacy'),404)
+            self.assertEqual(move(a,ids[0],'',previous_folder='New'),200)
+            self.assertIn('New',a.get(path).json['folders'])
+            self.assertEqual(move(a,ids[0],'Legacy',require_existing_folder=True),200)
+            self.post(a,path,dict(action='position',id=ids[0],page=0,offset=2))
+            before=[opened(a,ident) for ident in ids[:2]]
+            self.assertEqual(before[0]['tags'],['English'])
+            rename=dict(action='rename_folder',folder='Legacy',name='New')
+            self.assertEqual(self.post(a,path,rename).status_code,400)
+            self.assertEqual(self.post(a,path,dict(rename,name='Review')).status_code,200)
+            self.assertEqual(move(a,ids[0],'Legacy',require_existing_folder=True),404)
+            self.assertEqual([opened(a,i)['folder'] for i in ids[:2]],['Review','Review'])
+            self.assertEqual(self.post(a,path,dict(action='delete_folder',folder='Review')).status_code,200)
+            self.assertEqual([opened(a,i) for i in ids[:2]],[dict(item,folder='') for item in before])
+            self.assertEqual(opened(b,ids[2])['folder'],'Legacy')
+        finally:
+            for client,ident in zip((a,a,b),ids):
+                self.post(client,path,dict(action='delete',id=ident))
+            self.post(a,path,dict(action='delete_folder',folder='New'))
+
+    def test_reader_invalid_title_rejected_before_saving_and_ordinary_upload_unchanged(self):
+        teacher=self.teacher()
+        upload='/api/admin/reader/document'
+        library='/api/reader/library'
+        payload=dict(name='ordinary.txt',save=True,data='VGVzdCBwYXN0ZQ==')
+        for title in ('  ', 'a'*256, 123):
+            self.assertEqual(self.post(teacher,upload,dict(payload,title=title)).status_code,400)
+        response=self.post(teacher,upload,payload)
+        self.assertEqual(response.status_code,200,response.json)
+        ident=response.json['id']
+        try:
+            self.assertNotIn('name',response.json)
+            self.assertEqual(response.json['folder'],'')
+            opened=self.post(teacher,library,dict(action='open',id=ident)).json
+            self.assertEqual((opened['name'],opened['filename']),('ordinary.txt','ordinary.txt'))
+        finally:
+            self.post(teacher,library,dict(action='delete',id=ident))
+
     def test_teacher_reader_docx_paragraph_order(self):
         import io
         from zipfile import ZipFile

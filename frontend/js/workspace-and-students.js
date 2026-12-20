@@ -405,9 +405,10 @@ window.addEventListener('beforeunload',e=>{if([...pendingNoteDrafts].some(s=>s.p
 function openPrivateStudentDialog(owner=null){
     if(!admin||student||local)return;
     const d=document.createElement('dialog'), f=document.createElement('form');
-    d.setAttribute('aria-label',owner?'Link account':'Add student');
-    f.append(make('h2','',owner?'Link account':'Add student'));
-    f.append(make('p','tiny',owner?'가입 전에는 이메일을 연결하고, 이미 가입한 회원은 본인 확인 후 기존 기록을 병합할 수 있습니다.':'학생은 로그인할 수 없으며 선생님만 기록을 관리합니다. 초대 이메일은 보내지 않습니다.'));
+    const title=owner?'Link account':'Add student',heading=make('div','studio-heading-caption');
+    d.setAttribute('aria-label',title);
+    heading.append(make('h2','',title),make('p','tiny',owner?'가입 전에는 이메일을 연결하고, 이미 가입한 회원은 본인 확인 후 기존 기록을 병합할 수 있습니다.':'학생은 로그인할 수 없으며 선생님만 기록을 관리합니다. 초대 이메일은 보내지 않습니다.'));
+    f.append(heading);
     function field(label,name,type,value,required=false){const l=make('label','',label),i=document.createElement('input');i.name=name;i.type=type;i.value=value||'';i.required=required;i.maxLength=name==='name'?100:name==='phone'?40:200;l.append(i);f.append(l);return i;}
     const name=owner?null:field('Name','name','text','',true);
     const email=field(owner?'Student email (optional)':'Signup email (optional)','email','email',owner?.email);

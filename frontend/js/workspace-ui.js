@@ -28,6 +28,7 @@
 // name, existing SVG controls, and application-specific event handlers.
 (()=>{
  const groups=[
+  ['folder',/^폴더로 이동$/],
   ['mistakes',/^(?:오답노트|my mistakes)(?:\s*·\s*\d+)?$/i],
   ['repeat',/^단어장 복습(?:\s*·\s*\d+)?$/i],
   ['vocab',/^(?:단어장(?: 복습|에 추가)?|나의 단어장|my notebook|saved expressions|뜻 확인)(?:\s*·\s*\d+)?$/i],
@@ -46,7 +47,7 @@
   ['clipboard',/^(?:텍스트 붙여넣기|붙여넣기|paste(?: text)?)$/i],
   ['repeat',/^(?:다시 연습|복습하기)$/i],
   ['save',/^(?:save(?: and exit| private note| changes| entry| profile| reviewed snapshot)?|save private note · 비공개 메모 save|저장(?:하기| 후 닫기| 및 종료)?|초안(?: 다시)? 저장|선택한 항목 저장|.*(?:메모|설정|수정 내용|기록|프로필|사진|표현|이름|개인정보|알림|항목) 저장(?:하기)?)$/i],
-  ['edit',/^(?:edit|수정(?:하기)?|편집(?:하기)?|.* (?:수정|편집)|사진 변경|일기 이어쓰기|edit transactions)$/i],
+  ['edit',/^(?:edit|수정(?:하기)?|편집(?:하기)?|.* (?:수정|편집)|사진 변경|제목 변경|일기 이어쓰기|edit transactions)$/i],
   ['trash',/^(?:delete|remove|삭제(?:하기)?|비우기|.* 삭제|remove photo)$/i],
   ['plus',/^(?:\+?\s*add(?: date note| new| student| entry)?|\+ invite student|\+ new material|추가(?:하기)?|새로 만들기|새 일기|.* 추가)$/i],
   ['close',/^(?:close|cancel(?: edit)?|닫기(?: ✕)?|취소|게시 취소)$/i],
