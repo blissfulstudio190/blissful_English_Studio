@@ -466,6 +466,9 @@ class StudioStructure(unittest.TestCase):
             self.assertNotRegex(content,r'학생|\b(?:Teacher|Student)s?\b',path)
         self.assertIn('발급 기관 · Issuer',page)
         self.assertIn('회원 로그인',page)
+        self.assertIn("editable?'My Edits · 내 편집본'",page)
+        self.assertIn("review?'Student Notes · 학생 노트':'My Notes · 내 노트'",page)
+        self.assertNotIn('teacher approval',page)
         self.assertIn('학생 관리 메뉴',page)
         for path in ('policies/privacy.txt','policies/terms.txt','static/account-deletion.html',
                      'studio_site_content.py','studio_search_pages.py','studio_notification_events.py',

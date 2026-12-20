@@ -174,12 +174,12 @@ function mountLessonNoteSpeech(parent,n,label,body){
 }
 function renderStudentLessonEdit(parent,n,saved,editable=false){
     const section=make('section','card student-lesson-edit'),content=make('div'),status=make('p','message');
-    section.append(make('h3','','Student edit · 학생 편집본'),content,status);parent.append(section);
+    section.append(make('h3','',editable?'My Edits · 내 편집본':'Student edit · 학생 편집본'),content,status);parent.append(section);
     let current=saved;
     const paint=()=>{
         disposeInlineStudy(content);content.replaceChildren();setStudioNotice(status);
-        if(current){if(current.updated)content.append(make('p','tiny','학생 수정 · '+qaTimestamp(current.updated)));const body=make('div','extra-text');renderLessonBody(body,current);content.append(body);if(editable)mountLessonNoteSpeech(content,current,'Student edit',body);}
-        else content.append(make('p','tiny','아직 학생이 편집한 내용이 없습니다.'));
+        if(current){if(current.updated)content.append(make('p','tiny','수정 · '+qaTimestamp(current.updated)));const body=make('div','extra-text');renderLessonBody(body,current);content.append(body);if(editable)mountLessonNoteSpeech(content,current,'My Edits',body);}
+        else content.append(make('p','tiny','아직 편집한 내용이 없습니다.'));
         if(editable)content.append(button(current?'편집본 수정':'수업일지 편집','secondary',edit));
     };
     function edit(){
