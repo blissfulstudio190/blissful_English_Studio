@@ -10,6 +10,18 @@ _ACTIVE = "('offered','claimed','sending')"
 _MAX_ATTEMPTS = 3
 
 
+def can_cancel(state):
+    return state in ('queued', 'offered', 'claimed', 'failed', 'stopped')
+
+
+def student_checkout_fields(state):
+    """Students need payment instructions and controls, never device progress."""
+    if not state:
+        return {}
+    return {'invoice_auto': True, 'can_cancel_card': can_cancel(state),
+            'watch_payment': state in ('queued', 'offered', 'claimed', 'sending')}
+
+
 def install(c):
     c.execute("""CREATE TABLE IF NOT EXISTS card_invoice_jobs(
         order_id TEXT PRIMARY KEY, binding TEXT NOT NULL UNIQUE, created REAL NOT NULL,

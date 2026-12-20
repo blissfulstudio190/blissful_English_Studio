@@ -3,6 +3,7 @@ from datetime import datetime, timedelta
 
 from flask import jsonify, request
 
+import studio_invoice_queue as invoice_queue
 import studio_request_context as context
 import studio_settings as settings
 from studio_passes import allocations_valid
@@ -45,7 +46,12 @@ def cancellable(r):
 
 
 def order_rows(c,ident):
-    return [dict(r) for r in c.execute("SELECT j.state invoice_state,p.id,p.display_number,p.duration,p.quantity,p.remaining,p.amount,p.status,p.created,p.expires_at,p.validity_weeks,p.validity_start_at,p.payment_method,p.bank_depositor,p.bank_auto,p.bank_cancel_requested_at,(SELECT paid_at FROM accounting_payments a WHERE a.order_id=p.id) AS paid_at,(SELECT method FROM accounting_payments a WHERE a.order_id=p.id) AS payment_detail,(SELECT live FROM accounting_payments a WHERE a.order_id=p.id) AS payment_live,(SELECT amount FROM pass_refund_events f WHERE f.order_id=p.id AND f.action='complete' ORDER BY f.id DESC LIMIT 1) AS refunded_amount FROM pass_orders p LEFT JOIN card_invoice_jobs j ON j.order_id=p.id WHERE p.student_id=? ORDER BY p.created DESC",(ident,))]
+    orders = [dict(r) for r in c.execute("SELECT j.state invoice_state,p.id,p.display_number,p.duration,p.quantity,p.remaining,p.amount,p.status,p.created,p.expires_at,p.validity_weeks,p.validity_start_at,p.payment_method,p.bank_depositor,p.bank_auto,p.bank_cancel_requested_at,(SELECT paid_at FROM accounting_payments a WHERE a.order_id=p.id) AS paid_at,(SELECT method FROM accounting_payments a WHERE a.order_id=p.id) AS payment_detail,(SELECT live FROM accounting_payments a WHERE a.order_id=p.id) AS payment_live,(SELECT amount FROM pass_refund_events f WHERE f.order_id=p.id AND f.action='complete' ORDER BY f.id DESC LIMIT 1) AS refunded_amount FROM pass_orders p LEFT JOIN card_invoice_jobs j ON j.order_id=p.id WHERE p.student_id=? ORDER BY p.created DESC",(ident,))]
+    for order in orders:
+        state = order.pop('invoice_state')
+        if order['status'] == 'card_pending':
+            order.update(invoice_queue.student_checkout_fields(state))
+    return orders
 
 
 def checked_lesson_mode(value):

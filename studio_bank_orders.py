@@ -7,6 +7,7 @@ from flask import jsonify, request
 import studio_cash_receipts as cash_receipts
 import studio_checkout_policy as checkout_policy
 import studio_pass_checkout as pass_checkout
+import studio_invoice_queue as invoice_queue
 import studio_request_context as context
 import studio_settings as settings
 from studio_bank_matching import bank_display_name, bank_match_name, bank_name_keys
@@ -86,8 +87,8 @@ def register_routes(app):
             # This transaction and the device's one-shot send grant serialize on SQLite.
             job=c.execute("SELECT state FROM card_invoice_jobs WHERE order_id=?",(ident,)).fetchone()
             if job:
-                if job['state'] not in ('queued','offered','claimed','failed','stopped'):
-                    return error('청구서 발송이 시작되어 주문을 취소할 수 없습니다. 변경은 스튜디오에 문의해 주세요.',409)
+                if not invoice_queue.can_cancel(job['state']):
+                    return error('지금은 주문을 취소할 수 없습니다. 변경은 스튜디오에 문의해 주세요.',409)
                 c.execute("UPDATE card_invoice_jobs SET state='stopped',deadline=0 WHERE order_id=?",(ident,))
             c.execute("UPDATE pass_orders SET status='card_cancelled',remaining=0 WHERE id=?",(ident,))
             c.commit()

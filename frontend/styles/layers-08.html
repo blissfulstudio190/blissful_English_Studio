@@ -121,7 +121,7 @@ body:has(#account:not(.hidden)) footer #footerContact:empty{display:none}
 #checkout .checkout-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-items:start;margin:0}
 #checkout h2{font-size:16px;margin:0 0 8px}
 #checkout .rule{margin:12px 0}
-#checkout .refund-summary{margin:12px 0 0;padding:10px 0 0;font-size:13px;line-height:1.6;overflow-wrap:anywhere;color:var(--studio-ui-muted,#4b5563)}
+#checkout .refund-summary{width:100%;max-width:none;margin:8px 0 0;padding:0;font-size:max(15px,.9375rem);line-height:1.6;overflow-wrap:anywhere;color:var(--studio-ui-muted,#4b5563)}
 #checkout .checkout-disclosure>summary{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px;cursor:pointer;list-style:none;font-size:16px;font-weight:600;line-height:1.4;color:var(--studio-ui-ink,#1f2937)}
 #checkout .checkout-disclosure>summary::-webkit-details-marker{display:none}
 #checkout .checkout-disclosure>summary::after{content:"";width:8px;height:8px;border-inline-end:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);margin:0 4px 4px 0;flex:none}
@@ -131,14 +131,25 @@ body:has(#account:not(.hidden)) footer #footerContact:empty{display:none}
 #checkout #cashReceiptFields{margin:8px 0;border-top:1px solid var(--studio-surface-border,#dedbe3);border-bottom:1px solid var(--studio-surface-border,#dedbe3)}
 #checkout #cashReceiptSelection{margin-inline-start:auto;color:var(--studio-ui-muted,#4b5563);font-size:13px;font-weight:400;text-align:right}
 #checkout #cashReceiptFields[open]{padding-bottom:10px}
-#checkout .card-checkout-guide{margin:8px 0 0;padding:12px 14px;border:1px solid var(--studio-surface-border,#dedbe3);border-radius:9px;background:var(--studio-lavender-surface,#f5f2fa);color:var(--studio-ui-ink,#1f2937);font-size:14px;line-height:1.5}
+#checkout .card-checkout-guide{min-width:0;margin:8px 0 0;padding:8px 12px;border:1px solid var(--studio-surface-border,#dedbe3);border-radius:9px;background:var(--studio-lavender-surface,#f5f2fa);color:var(--studio-ui-ink,#1f2937);font-size:14px;line-height:1.5}
 #checkout .card-checkout-guide ol{padding-inline-start:20px;margin:0;display:grid;gap:10px}
 #checkout .card-checkout-guide li>strong{font-weight:600}
 #checkout .card-checkout-guide .card-checkout-contacts{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:4px;overflow-wrap:anywhere}
 #checkout .card-checkout-guide .card-checkout-contacts b{font-weight:600;color:var(--studio-ui-accent,#605079)}
 #checkout .card-checkout-guide .tiny{margin:3px 0 0!important}
 
-#checkout .check{margin:10px 0;font-size:13px}
+#checkout #invoiceRecipient{font-size:max(15px,.9375rem);font-weight:500;font-variant-numeric:tabular-nums}
+#checkout #invoiceDelivery,#orderReceived .bank-card-payment-guide{display:grid;gap:3px}
+#checkout #invoiceDelivery[hidden]{display:none}
+:is(#checkout #invoiceDelivery,#orderReceived .bank-card-payment-guide) .card-instructions{margin:0;color:var(--studio-ui-ink,#1f2937);font-size:max(16px,1rem);line-height:1.5;word-break:keep-all;overflow-wrap:anywhere;text-wrap:pretty}
+:is(#checkout,#orderReceived) .card-instructions strong{font-weight:600;color:#514064}
+@media(min-width:900px){
+ #checkout #bankCheckout:has(#invoiceDelivery:not([hidden])){display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);align-items:center;gap:12px}
+ #checkout #bankCheckout:has(#invoiceDelivery:not([hidden])) :is(#paymentChoiceLabel,#cardCheckoutGuide){min-width:0;margin:0}
+}
+#checkout .check{margin:0;min-height:40px;align-items:center;gap:8px}
+#checkout .check>input{margin:0;width:18px;height:18px}
+#checkout .check>span{font-size:max(15px,.9375rem);line-height:1.45;word-break:keep-all;overflow-wrap:anywhere}
 #checkout #bankCheckout label{font-size:14px}
 #checkout .bank-account-display{font-size:14px;font-weight:600;background:#edf3ec;color:#384e3d;padding:10px;border-radius:8px;overflow-wrap:anywhere;margin:6px 0}
 #checkout #bankPendingNotice{line-height:1.5;margin:6px 0}
@@ -713,8 +724,7 @@ button.compact-action,.bank-depositor-edit button{min-height:var(--studio-compac
 #orderReceived .bank-depositor-edit{display:grid;grid-template-columns:minmax(62px,.65fr) minmax(0,1.35fr) auto;align-items:center;gap:5px 10px;padding:7px 0 2px;border-top:1px solid #e8e1ed;margin:6px 0 0;text-align:left}
 #orderReceived .bank-depositor-edit button{width:auto}
 #orderReceived .bank-card-payment-guide{margin:8px 0 10px;padding:10px 12px;border:1px solid #ded5e6;border-radius:8px;background:#f8f6fb;text-align:left;line-height:1.55;overflow-wrap:anywhere}
-#orderReceived .bank-card-payment-guide h2{font-size:15px;margin:0 0 4px;color:#514064}
-#orderReceived .bank-card-payment-guide p{font-size:13px;margin:0}
+#orderReceived .bank-card-payment-guide p{font-size:max(16px,1rem);margin:0;word-break:keep-all}
 #orderReceived .bank-received-note{font-size:12px;line-height:1.6;text-align:left;margin:8px 0;color:#665575}
 #orderReceived .bank-received-refresh{display:block;width:100%;min-height:44px;margin:10px 0 6px!important;padding:9px 12px;font-size:14px}
 #orderReceived .bank-received-refresh.primary{background:#7962a3;color:#fff;border:1px solid #7962a3}
@@ -820,8 +830,8 @@ button.compact-action,.bank-depositor-edit button{min-height:var(--studio-compac
 :is(#checkout,#passes) .visual-pass-blocks small{display:none}
 :is(#checkout,#passes) .visual-pass-meta{font-size:13px;gap:4px 10px}
 :is(#checkout,#passes) .summary{padding:6px 0;margin:0}
-#checkout .checkout-submit{display:grid;gap:8px;margin:12px 0 0;padding:12px 0 0;border-top:1px solid var(--studio-ui-line,#dedbe3);min-width:0}
-#checkout .checkout-submit .summary{align-items:center;flex-wrap:wrap;gap:4px 12px}
+#checkout .checkout-submit{display:grid;gap:6px;margin:4px 0 0;padding:8px 0 0;border-top:1px solid var(--studio-ui-line,#dedbe3);min-width:0}
+#checkout .checkout-submit .summary{padding:0;margin:0;align-items:center;flex-wrap:wrap;gap:4px 12px}
 #checkout .checkout-submit .total{font-size:22px;white-space:nowrap}
 #checkout .checkout-submit #checkoutPay{box-sizing:border-box;width:100%;max-width:none;min-height:44px;margin:0;padding:10px 14px;white-space:normal}
 #checkout #checkoutError{margin:0;overflow-wrap:anywhere;text-align:left}

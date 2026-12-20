@@ -9,6 +9,7 @@ import studio_cash_receipts as cash_receipts
 import studio_checkout_policy as checkout_policy
 import studio_member_phone as member_phone
 import studio_order_numbers as order_numbers
+import studio_invoice_queue as invoice_queue
 import studio_request_context as context
 import studio_settings as settings
 from studio_bank_matching import (
@@ -80,7 +81,7 @@ def place_order(c, current, x, method, n, q, test_pass, depositor):
         if existing_card:
             job = c.execute('SELECT state FROM card_invoice_jobs WHERE order_id=?', (existing_card['id'],)).fetchone()
             return jsonify(id=existing_card['id'], amount=amount, status='card_pending', payment_method='card',
-                           created=existing_card['created'], invoice_state=job['state'] if job else None)
+                           created=existing_card['created'], **invoice_queue.student_checkout_fields(job['state'] if job else None))
         if card_invoices.automatic():
             try:
                 member_phone.trial_phone(current['phone'])
@@ -118,7 +119,7 @@ def create_pass_order(c, current, method, n, q, amount, depositor, receipt_choic
     c.execute('INSERT INTO purchase_consents VALUES(?,?,?)',(ident,settings.POLICY_VERSION,time.time()));c.commit()
     extra = {'bankAccount': settings.BANK_ACCOUNT, 'bank_auto': 1} if bank else {}
     if card and on_close and card_invoices.automatic():
-        extra['invoice_state'] = 'queued'
+        extra.update(invoice_queue.student_checkout_fields('queued'))
     response = jsonify(id=ident, amount=amount, status=status, customerKey=cust, payment_method=method,
                        created=created, **extra)
     if on_close:

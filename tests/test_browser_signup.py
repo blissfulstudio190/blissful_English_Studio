@@ -742,7 +742,29 @@ class BrowserSignup(unittest.TestCase):
                 page.evaluate("config.cardInvoiceAuto=true;student.phone='+821000000123';syncPaymentAvailability()")
                 self.assertNotIn('blissful_English',page.locator('#cardCheckoutGuide').inner_text())
                 self.assertIn('010-****-0123',page.locator('#invoiceRecipient').inner_text())
-                self.assertEqual(page.locator('#checkoutPay').inner_text(),'청구서 받기')
+                self.assertEqual(page.locator('#checkoutPay').inner_text(),'주문하기')
+                self.assertIn('카카오톡이나 문자로 받은 결제선생 청구서',page.locator('#invoiceInstructions').inner_text())
+                for scale in (100,130):
+                    page.evaluate("n=>document.documentElement.style.fontSize=n+'%'",scale)
+                    for expanded in (False,True):
+                        page.locator('#checkoutPolicyDetails').evaluate('(e,v)=>e.open=v',expanded)
+                        details,cta,total,method,guide=[page.locator(selector).bounding_box() for selector in (
+                            '#checkoutPolicyDetails','#checkoutPay','#checkout .checkout-submit .summary',
+                            '#paymentChoice','#cardCheckoutGuide')]
+                        self.assertAlmostEqual(details['width'],cta['width'],delta=1)
+                        self.assertAlmostEqual(details['x'],cta['x'],delta=1)
+                        self.assertGreaterEqual(cta['height'],44)
+                        self.assertAlmostEqual(cta['y']-total['y']-total['height'],6,delta=1)
+                        self.assertGreaterEqual(details['y'],guide['y']+guide['height']-1)
+                        if width>=900:
+                            self.assertGreaterEqual(guide['x'],method['x']+method['width']-1)
+                        else:
+                            self.assertGreaterEqual(guide['y'],method['y']+method['height']-1)
+                        self.assertTrue(page.locator('#checkout .checkout-payment').evaluate(
+                            'e=>e.scrollWidth<=e.clientWidth+1'),(width,scale,expanded))
+                        self.assertTrue(page.locator('#invoiceInstructions').evaluate(
+                            'e=>parseFloat(getComputedStyle(e).fontSize)>=16'))
+                page.evaluate("document.documentElement.style.fontSize='';$('#checkoutPolicyDetails').open=false")
                 self.assertTrue(page.locator('#checkoutPay').is_enabled())
                 page.evaluate("student.phone='';syncPaymentAvailability()")
                 self.assertTrue(page.locator('#checkoutPay').is_disabled())
@@ -1152,7 +1174,8 @@ class BrowserSignup(unittest.TestCase):
         from studio_page import ROOT, load_studio_page
         js=(ROOT/'frontend/js/booking-and-account.js').read_text()
         styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',load_studio_page()))
-        component=js[js.index('function invoiceLabel('):js.index('function bankIssueDialog(')]
+        component=js[js.index('function showCardInstructions('):js.index('function syncCardDelivery(')]
+        component+=js[js.index('function invoiceLabel('):js.index('function bankIssueDialog(')]
         component+=js[js.index('function canCancelCardOrder('):js.index('async function deleteCardOrder(')]
         helpers="""const student={},local=false,admin=false,config={},fmt=n=>'₩'+n.toLocaleString('en-US');
         function orderDate(){return '2026년 12월 20일'}
@@ -1168,17 +1191,19 @@ class BrowserSignup(unittest.TestCase):
                 page.add_script_tag(content=helpers+component)
                 for width,height in ((1366,900),(390,844),(844,390),(320,730)):
                     page.set_viewport_size({'width':width,'height':height})
-                    for state in ('queued','offered','claimed','sending','review','sent','failed'):
+                    for state in ('queued','offered','claimed','sending','review','sent','failed','stopped'):
                         page.evaluate("""state=>{
                             const r={id:'sample',payment_method:'card',status:'card_pending',amount:370000,
-                              quantity:8,duration:50,invoice_state:state};
+                              quantity:8,duration:50,invoice_auto:true,invoice_state:state,
+                              can_cancel_card:['queued','offered','claimed','failed','stopped'].includes(state)};
                             const el=document.getElementById('orderReceived');el.replaceChildren();
                             renderCardOrderReceived(el,make('div','card bank-received-card'),r);
                             renderOrders(document.getElementById('purchaseHistory'),[r]);
                         }""",state)
                         for selector in ('#orderReceived','#purchaseHistory'):
                             section=page.locator(selector)
-                            eligible=selector=='#purchaseHistory' and state in ('queued','offered','claimed','failed')
+                            eligible=selector=='#purchaseHistory' and state in ('queued','offered','claimed','failed','stopped')
+                            self.assertNotRegex(section.text_content(),r'발송|확인 필요|확인 중|실패|결과 확인|관리자|청구서 대기')
                             self.assertEqual(section.get_by_text('주문 취소',exact=True).count(),int(eligible))
                             self.assertNotIn('blissful_English',section.inner_text())
                         self.assertTrue(page.locator('.bank-received-card').evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
@@ -1201,11 +1226,11 @@ class BrowserSignup(unittest.TestCase):
                         guide=page.locator('#orderReceived .bank-card-payment-guide')
                         self.assertNotIn('계좌이체',guide.inner_text())
                         self.assertNotIn('중복 결제',guide.inner_text())
-                        if state in ('queued','offered','claimed','sending'):
-                            self.assertEqual(guide.locator('h2').inner_text(),'청구서 발송중')
-                        if state=='sent':
-                            self.assertIn('청구서 발송 완료',page.locator('#orderReceived').inner_text())
-                            self.assertIn('카드결제 대기',page.locator('#purchaseHistory').inner_text())
+                        self.assertEqual(guide.text_content(),'카카오톡이나 문자로 받은 결제선생 청구서에서 카드로 결제해 주세요.')
+                        self.assertIn('카드결제 대기',page.locator('#purchaseHistory').inner_text())
+                        label=page.evaluate('state=>invoiceLabel({invoice_state:state})',state)
+                        self.assertEqual(label,{'sent':'청구서 발송 완료','review':'청구서 발송 확인 필요',
+                                                'failed':'청구서 발송 실패','stopped':'청구서 발송 중단'}.get(state,'청구서 발송중'))
             finally:
                 browser.close()
 

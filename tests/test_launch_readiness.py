@@ -2749,7 +2749,9 @@ class LaunchReadiness(unittest.TestCase):
         import studio_card_invoices as invoices
         with self.galaxy_queue() as q:
             a = q.buy().json
-            self.assertEqual(a['invoice_state'], 'queued')
+            self.assertEqual(q.row(a['id'])['state'], 'queued')
+            self.assertNotIn('invoice_state',a)
+            self.assertTrue(a['invoice_auto'] and a['can_cancel_card'])
             self.assertEqual(q.buy().json['id'], a['id'])
             b = q.buy(100,8).json
             with ThreadPoolExecutor(3) as pool:
@@ -2779,7 +2781,10 @@ class LaunchReadiness(unittest.TestCase):
             ref2 = q.tick()
             self.assertNotEqual(ref,ref2)
             self.assertEqual(q.event('claim',ref2).json['formattedAmount'],'700,000')
-            self.assertEqual(q.buy().json['invoice_state'],'sent')
+            repeated=q.buy().json
+            self.assertNotIn('invoice_state',repeated)
+            self.assertTrue(repeated['invoice_auto'])
+            self.assertFalse(repeated['can_cancel_card'])
             orders = self.teacher().get('/api/admin/passes').json['orders']
             r = next(x for x in orders if x['id']==a['id'])
             self.assertEqual((r['invoice_state'],r['status'],r['remaining']), ('sent','card_pending',0))
@@ -2787,8 +2792,8 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(q.notices(),[])
             member = self.member('galaxy_fixture')
             own = next(x for x in member.get('/api/student/passes').json['orders'] if x['id']==a['id'])
-            self.assertEqual(own['invoice_state'],'sent')
-            self.assertFalse({'claim','binding','delivery','invoice_attempts'} & set(own))
+            self.assertFalse(own['can_cancel_card'])
+            self.assertFalse({'claim','binding','delivery','invoice_attempts','invoice_state','invoice_sent_at'} & set(own))
             self.assertNotIn(claim,str(orders))
             self.assertNotIn(ref,str(orders))
 
@@ -2801,7 +2806,11 @@ class LaunchReadiness(unittest.TestCase):
             def blocked():
                 denied=self.post(self.member('galaxy_fixture'),'/api/student/card-order/delete',{'id':ident})
                 self.assertEqual(denied.status_code,409)
-                self.assertEqual(q.buy().json['id'],ident)
+                self.assertNotIn('발송',str(denied.json))
+                repeated=q.buy().json
+                self.assertEqual(repeated['id'],ident)
+                self.assertFalse(repeated['can_cancel_card'])
+                self.assertNotIn('invoice_state',repeated)
             blocked()
             q.expire(ident)
             q.tick()
@@ -2833,6 +2842,11 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(q.row(a)['attempts'],3)
             self.assertEqual(q.row(a)['state'],'failed')
             self.assertEqual(q.row(b)['state'],'offered')
+            own=self.member('galaxy_fixture').get('/api/student/passes').json['orders']
+            self.assertFalse(any('invoice_state' in row for row in own))
+            self.assertTrue(next(row for row in own if row['id']==a)['can_cancel_card'])
+            teacher=self.teacher().get('/api/admin/passes').json['orders']
+            self.assertEqual(next(row for row in teacher if row['id']==a)['invoice_state'],'failed')
             self.assertEqual(len(q.notices()),1)
             self.assertIn('자동 발송',q.notices()[0]['detail'])
 
