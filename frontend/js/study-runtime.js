@@ -131,6 +131,8 @@ function syncCompactStudyDock(dock){
  if(compact!==state.compact){state.compact=compact;moveStudyFields(state.fields,fields,compact)}
  if(single!==state.single){
   state.single=single;moveStudyFields(state.secondary,fields,single);
+  const preferences=fields.querySelector('.reader-settings-preferences'),floating=fields.querySelector('.study-dock-toggle');
+  if(single&&preferences&&floating)preferences.after(floating);
   if(state.follow){
    if(single)dock.closest('#teacherReaderPage').querySelector('.reader-paper-tools').append(state.follow);
    else state.followAnchor.after(state.follow);
@@ -195,21 +197,23 @@ function makeStudyMini(source){
  }
  for(const el of source.querySelectorAll('.learning-actions button,.reader-transport button,.reader-dock-settings [data-study-secondary],.reader-dock-settings [data-speech-action]')){
   if(el.closest('.diary-recording-actions')||el.matches('.reader-drag-handle,.reader-reset-position,.reader-unpin,.reader-minimize'))continue;
-  // Reader's secondary page jumps remain available in the mini Settings.
-  // Sentence navigation now lives beside the time skips; keep its six primary
-  // actions on one compact row instead of allowing secondary jumps to wrap it.
   proxy(el,source.classList.contains('document-reader-dock')&&el.hasAttribute('data-study-secondary')?settings:actions);
  }
  const speed=[...source.querySelectorAll('select,input[type=range]')].find(el=>/속도|speed/i.test((el.getAttribute('aria-label')||'')+' '+(el.closest('label')?.textContent||'')+' '+el.id));
  if(speed){const label=make('label','','속도');settings.append(label);proxy(speed,label)}
  const voice=source.querySelector(studyVoiceFieldSelector);if(voice){const label=make('label','','음성');settings.append(label);proxy(voice,label)}
  for(const skip of source.querySelectorAll('.diary-seek button'))proxy(skip,actions);
+ // The page controls live on the document toolbar, which can move outside the dock.
+ if(source.classList.contains('document-reader-dock')){
+  const nav=source.closest('#teacherReaderPage')?.querySelector('.reader-page-stepper:not([hidden])');
+  if(nav)for(const control of nav.querySelectorAll('button'))proxy(control,settings);
+ }
  const returnPosition=source.querySelector('.reader-return-position');if(returnPosition)proxy(returnPosition,settings);
  const followPosition=source.querySelector('.reader-follow-position')||(source.classList.contains('document-reader-dock')?source.closest('#teacherReaderPage')?.querySelector('.reader-follow-position'):null);
  if(followPosition&&!pairs.some(([el])=>el===followPosition))proxy(followPosition,actions);
  const seek=source.querySelector('.diary-seek input,.reader-progress input');
  if(seek)proxy(seek,progress);
- const clock=source.querySelector('.diary-seek span,.reader-progress span'),time=make('span','mini-clock');if(clock)progress.append(time);
+ const clock=source.querySelector('.diary-seek span,.reader-progress > span'),time=make('span','mini-clock');if(clock)progress.append(time);
  settingsToggle.hidden=!settings.childElementCount;
  const audio=source.querySelector('audio');let audioButton=null;
  if(audio){audioButton=button('녹음 듣기','secondary',()=>{if(audio.paused){const p=audio.play();p?.catch(()=>{})}else audio.pause();sync()});actions.append(audioButton)}
