@@ -1,6 +1,6 @@
 /* Private student diary: reuse the existing speech, recording and feedback tools. */
 (function(){
- const journalTitles=Object.freeze({diary:'Counting My Blessings',archive:'7 Days of Beatitudes',community:'Favbread'});
+ const journalTitles=Object.freeze({diary:'My Blessings',archive:'7 Days of Beatitudes',community:'Favbread'});
  const entry=document.createElement('button');
  entry.type='button';entry.className='secondary compact-action hidden';entry.hidden=true;entry.textContent='My Journal';
  const reader=document.getElementById('studentReaderOpen');
@@ -196,7 +196,7 @@
  }
  function blessingTabs(active,leave){
   const tabs=node('nav','','blessing-subnav');tabs.setAttribute('aria-label','일기 메뉴');
-  for(const [key,label,icon] of [['diary','일기 쓰기','edit'],['archive','내 일기장','book'],['community','나눔 게시판','message']]){
+  for(const [key,label,icon] of [['diary','일기 쓰기','edit'],['archive','내 일기장','book'],['community','공유 일기장','message']]){
    const button=b('',()=>{
     if(active===key)return;
     leave(()=>{
@@ -228,7 +228,9 @@
   const editing=pane==='diary';
   const header=node('div','',editing?'journal-heading month diary-editor-heading':'journal-heading journal-archive-heading');
   const actions=node('div','',editing?'journal-heading-actions diary-date-row':'journal-heading-actions');
-  header.append(node('h2',journalTitles[pane]),actions);
+  const heading=node('div','','community-page-heading');
+  heading.append(node('h2',journalTitles[pane]),node('span',editing?'영어로 하루를 기록하는 공간':'일기 모음','community-intro'));
+  header.append(heading,actions);
   dialog.append(blessingTabs(pane,leave),header);
   return {header,actions};
  }
@@ -336,7 +338,7 @@
   const newButton=b('새 일기',()=>leave(()=>newJournal(day)),'primary');
   const free=node('input'),freeLabel=node('label','','check');
   free.type='checkbox';free.checked=!!row?.free_topic;freeLabel.append(free,node('span','자유 주제'));
-  header.querySelector('h2').after(focus);nav.append(dayField.wrapper,newButton);
+  nav.before(focus);nav.append(dayField.wrapper,newButton);
   const topicBox=node('div','','card diary-topic-box');topicBox.setAttribute('aria-label','오늘의 글쓰기 주제');topicBox.hidden=true;dialog.append(topicBox);
   let prompt='',hasTopic=null;
   function showPrompt(){

@@ -4,7 +4,7 @@ The shared screen-only component layer is `frontend/styles/readability.html`, lo
 
 | Component | Shared contract |
 | --- | --- |
-| Typography | UI sans-serif, dark charcoal, 17px body, 16px secondary/form labels, 16px text controls, 18–20px reading passages (respect the existing per-surface reading-size preference). Decorative/public headings retain their existing identity. |
+| Typography | UI sans-serif, dark charcoal, 17px body, 16px secondary/form labels, 16px text controls, 18–20px reading passages (respect the existing per-surface reading-size preference). Screen page titles use --studio-page-title-size (1.75rem, 1.5rem at 700px and below) at regular weight. Retain the existing scales for card headings, user content and print. |
 | Buttons | primary = lavender fill; secondary/compact-action = neutral ink and outline; danger = red; disabled = neutral gray. Preserve selected, payment, pass and calendar states. |
 | Forms | fields, full, check, native labels and input controls; responsive grids and readable contrast. |
 | Headers | teacher-page-heading, payment-page-heading; compact title and grouped actions. Teacher calendar, community, introduction and student headings retain their approved exceptions; student pass purchase uses management styling. |

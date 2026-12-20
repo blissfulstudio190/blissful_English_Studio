@@ -741,6 +741,14 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(page.locator('header')).to_be_hidden()
                 expect(page.locator('#teacherWorkspaceSideNav')).to_be_hidden()
                 expect(page.locator('.teacher-list-pane')).to_be_hidden()
+                heading=page.locator('#adminAllNotesHeading')
+                heading.evaluate("el=>el.textContent='Student name · All lesson notes'")
+                for width in (320,390,1440):
+                    page.set_viewport_size({'width':width,'height':900})
+                    expect(heading).to_have_css('font-size','24px' if width<=700 else '28px')
+                    self.assertTrue(heading.evaluate('el=>el.scrollWidth<=el.clientWidth+1 && el.scrollHeight<=el.clientHeight+1'))
+                    height=heading.evaluate('el=>el.parentElement.offsetHeight')
+                    expect(f.locator('.note-writing-toolbar')).to_have_css('top',str(height)+'px')
                 ed=f.locator('.rich-editor')
                 ed.fill('Large lesson text')
                 ed.press('Control+a')
@@ -2209,7 +2217,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
         daily = daily.replace('<h2>게시글</h2>',
             '<h2>게시글</h2><div id="dailyTopActions"><button>＋ 새 게시글 작성</button></div>',1)
         archive = """<section id="studentJournalPage" class="diary-compact-dialog">
-          <div class="journal-heading journal-archive-heading"><h2>7 Days of Beatitudes</h2>
+          <div class="journal-heading journal-archive-heading">
+            <div class="community-page-heading"><h2>7 Days of Beatitudes</h2><span class="community-intro">일기 모음</span></div>
             <div class="journal-heading-actions">
               <select class="journal-month-filter"><option>전체 기간</option></select><button class="primary">새 일기</button>
             </div></div></section>"""

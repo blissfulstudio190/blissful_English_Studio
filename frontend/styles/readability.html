@@ -84,7 +84,7 @@
  }
  :is(#accountingPage,#extras,#teacherProfile,#teacherMessagesPage,#adminAllNotesPage,#adminMaterialsPage)>.teacher-page-heading :is(h1,h2),
  body.teacher-workspace :is(#extras,#teacherProfile)>.hero h1{
-  font-family:var(--studio-display-font,"Gowun Dodum","Noto Sans KR",sans-serif)!important;font-size:clamp(25px,2.4vw,30px)!important;font-weight:400!important;font-synthesis:none!important;line-height:1.3;letter-spacing:0;margin:0!important;color:var(--studio-ui-ink)
+  font-family:var(--studio-display-font,"Gowun Dodum","Noto Sans KR",sans-serif)!important;font-weight:400!important;font-synthesis:none!important;line-height:1.3;letter-spacing:0;margin:0!important;color:var(--studio-ui-ink)
  }
  body.teacher-workspace :is(#extras,#teacherProfile)>.hero .eyebrow{display:none!important}
  :is(#accountingPage,#extras,#teacherMessagesPage,#adminAllNotesPage,#adminMaterialsPage)>.teacher-page-heading button,
@@ -138,9 +138,8 @@
  #studentJournalPage .journal-crop[hidden],#studentJournalPage [hidden]{display:none}
  main.wrap #studentJournalPage.writing-focus>:not(.month,.diary-title-field,.journal-music,.journal-practice-workspace,.diary-rich-wrap,.diary-study-actions),
  #studentJournalPage.writing-focus .month>:not([aria-pressed]),#studentJournalPage.writing-focus .journal-more,
- body:has(#studentJournalPage.writing-focus:not(.hidden))>:is(header,footer,#mobileNav,#contactCenterOpen){display:none!important}
+ body:has(main.wrap>#studentJournalPage.writing-focus:not(.hidden,[hidden]))>:is(header,footer,#mobileNav,#contactCenterOpen){display:none!important}
  main.wrap #studentJournalPage.diary-compact-dialog.writing-focus{max-width:760px}
- #studentJournalPage.writing-focus .diary-rich-editor{min-height:60dvh}
  @media(max-width:680px){
   #studentJournalPage .month{flex-wrap:wrap}
   .journal-templates{grid-template-columns:repeat(3,minmax(0,1fr))}
@@ -228,6 +227,18 @@
 /* Page-level titles only. The Latin-only Georgia face leaves Korean glyphs to Gowun Dodum.
    Do not restyle cards, form labels, navigation buttons, authored text or printed documents. */
 @media screen{
+ :root{--studio-page-title-size:1.75rem}
+ @media(max-width:700px){:root{--studio-page-title-size:1.5rem}}
+ /* Only the page heading changes size. Embedded panels keep their section hierarchy. */
+ main.wrap>section .hero h1,
+ main.wrap>section>.teacher-page-heading :is(h1,h2),
+ main.wrap .teacher-library>.teacher-page-heading>h2,
+ main.wrap :is(.reader-hero,.community-page-heading,.pass-purchase-heading,.payment-page-heading) h1,
+ main.wrap #studentJournalPage .journal-heading h2,
+ main.wrap #orderReceived .bank-received-card>h1,
+ main.wrap #authPage #authHeading{
+  font-size:var(--studio-page-title-size)!important
+ }
  main.wrap h1:not(:is(.rich-editor *,.rich-render *,.diary-rich-editor *,.study-certificate *,.receipt-preview-body *)),
  main.wrap :is(.teacher-page-heading,.payment-page-heading,.pass-purchase-heading,.journal-heading,.community-page-heading,.student-directory-heading,.student-management-header,.calendar-main>.month) :is(h1,h2):not(:is(.rich-editor *,.rich-render *,.diary-rich-editor *)),
  #about :is(#studioPrices,#studioLessons,#studioFaq,#studioDirections)>h2,
@@ -356,20 +367,14 @@
   display:flex;align-items:center;flex-wrap:wrap;min-width:0;gap:var(--journal-gap)!important;
   min-height:var(--journal-control);margin:0 0 var(--journal-section-space)!important;padding:0!important
  }
- main.wrap #studentJournalPage.diary-compact-dialog :is(.diary-editor-heading,.journal-archive-heading)>h2,
- main.wrap #sevenBeatitudes>.hero .community-page-heading>h1{
-  flex:1 1 auto;min-width:0;margin:0!important;font-family:var(--studio-display-font,Georgia,serif)!important;
-  font-size:clamp(1.5rem,4vw,2.125rem)!important;font-weight:400!important;line-height:1.22!important;
-  font-synthesis:none!important;letter-spacing:normal;overflow-wrap:anywhere;text-wrap:balance
+ main.wrap #studentJournalPage .journal-heading>.community-page-heading{flex:1 1 0}
+ main.wrap :is(#studentJournalPage,#sevenBeatitudes)>.journal-heading .community-page-heading>:is(h1,h2){
+  flex:0 1 auto;max-width:100%;min-width:0;margin:0!important;line-height:1.15!important;
+  letter-spacing:normal;overflow-wrap:anywhere;text-wrap:balance
  }
  main.wrap #sevenBeatitudes>.hero.journal-heading{flex-direction:row!important;justify-content:flex-start!important;align-items:center!important}
  main.wrap #sevenBeatitudes>.hero.journal-heading .community-page-heading{
-  width:100%;flex-direction:row;align-items:center!important;justify-content:flex-start!important;column-gap:12px!important
- }
- main.wrap #sevenBeatitudes>.hero .community-page-heading>h1{flex:0 0 auto;max-width:100%}
- main.wrap #sevenBeatitudes>.hero .community-page-heading>.community-intro{
-  flex:1 1 9rem;min-width:0;color:#535d52;font:400 max(15px,.9375rem)/1.35 var(--journal-font);
-  word-break:keep-all;overflow-wrap:anywhere;text-wrap:balance;text-align:left
+  width:100%;justify-content:flex-start!important
  }
  main.wrap #sevenBeatitudes>.hero .community-page-heading>h1>span{font:inherit!important}
  body:has(:is(#studentJournalPage,#sevenBeatitudes):not(.hidden)) footer .footer-bottom-row>button#contactCenterOpen:not([hidden]):not(.hidden){position:static!important}
@@ -446,19 +451,17 @@
  .blessing-subnav .journal-tab-name{display:none}
  .blessing-subnav .journal-tab-label{font-size:var(--journal-ui)!important;letter-spacing:-.01em;text-wrap:balance}
  main.wrap #studentJournalPage .journal-heading-actions{flex:1 0 100%}
- main.wrap #studentJournalPage.diary-compact-dialog .journal-heading>h2{flex-basis:0}
- main.wrap #studentJournalPage.diary-compact-dialog .journal-heading>h2,main.wrap #sevenBeatitudes>.hero .community-page-heading>h1{min-height:var(--journal-control);display:flex;align-items:center}
+ main.wrap :is(#studentJournalPage,#sevenBeatitudes)>.journal-heading>.community-page-heading{min-height:var(--journal-control);flex-basis:100%}
  main.wrap #studentJournalPage.diary-compact-dialog .journal-heading{row-gap:var(--journal-section-space)!important}
  main.wrap #studentJournalPage.diary-compact-dialog .diary-editor-heading{container:journal-heading / inline-size}
- main.wrap #studentJournalPage.diary-compact-dialog .diary-editor-heading>h2{flex-basis:100%}
  main.wrap #studentJournalPage.diary-compact-dialog .diary-editor-heading>.diary-date-row{flex:1 1 8.5rem}
- main.wrap #studentJournalPage.diary-compact-dialog .journal-heading .journal-date-picker{flex:1 1 8rem}
+ main.wrap #studentJournalPage.diary-compact-dialog .journal-heading .journal-date-picker{flex:1 1 7.875rem}
  main.wrap #studentJournalPage .journal-heading-actions>:is(.journal-date-picker,select){flex:1 1 9rem}
  main.wrap #studentJournalPage .journal-search{flex-basis:100%}
  /* Give an enlarged date its own line without leaving a row for just the focus icon. */
  @container journal-heading (width < 12rem){
   main.wrap #studentJournalPage.diary-compact-dialog:not(.writing-focus) .diary-editor-heading>.diary-date-row{display:contents!important}
-  main.wrap #studentJournalPage.diary-compact-dialog .diary-editor-heading>h2{order:-2}
+  main.wrap #studentJournalPage.diary-compact-dialog .diary-editor-heading>.community-page-heading{order:-2}
   main.wrap #studentJournalPage.diary-compact-dialog .journal-heading .journal-date-picker{order:-1;flex-basis:100%}
   main.wrap #studentJournalPage .diary-date-row>button.primary{flex:auto}
  }
@@ -539,25 +542,6 @@
  #guestTrialForm .guest-trial-consent-row{grid-column:1/-1}
  #guestTrialForm .guest-trial-consent-row>label{flex:0 1 auto;width:auto;min-width:0}
  #guestTrialForm #guestTrialHelp{font-size:12px;line-height:1.45}
-}
-
-</style>
-
-<style id="student-primary-tab-title-size">
-/* Use the existing My Learning / My Profile title scale for both transaction tabs. */
-@media screen{
- main.wrap #student .booking-hero #bookingGreeting,
- main.wrap #passes .pass-purchase-heading h1,
- main.wrap #checkout .payment-page-heading h1,
- main.wrap #myLessons>.hero #historyGreeting,
- main.wrap #profile .hero h1{font-size:36px!important}
-}
-@media screen and (max-width:700px){
- main.wrap #student .booking-hero #bookingGreeting,
- main.wrap #passes .pass-purchase-heading h1,
- main.wrap #checkout .payment-page-heading h1,
- main.wrap #myLessons>.hero #historyGreeting,
- main.wrap #profile .hero h1{font-size:28px!important}
 }
 
 </style>
@@ -1269,7 +1253,6 @@ button.insight-search-row{display:grid;text-align:left;justify-content:start;wid
  }
  #studentJournalPage.diary-compact-dialog .diary-rich-editor{padding:10px 12px}
  #studentJournalPage.diary-compact-dialog:not(.writing-focus) .diary-rich-editor:not(.diary-rich-tail){min-height:180px}
- #studentJournalPage.diary-compact-dialog.writing-focus .diary-rich-editor:not(.diary-rich-tail){min-height:60dvh}
  #studentJournalPage :is(.journal-format,.journal-more,.journal-lesson)>summary{
   box-sizing:border-box;min-height:44px;line-height:1.5;display:list-item;padding:11px 0
  }
@@ -1432,7 +1415,6 @@ button.insight-search-row{display:grid;text-align:left;justify-content:start;wid
  .study-mini-dock.reader-dock-active{max-height:48dvh;overflow:auto}
  .pdf-study-scroll:not(.pdf-study-continuous-scroll){max-height:none}
  #studentJournalPage .diary-rich-editor{min-height:160px}
- #studentJournalPage.writing-focus .diary-rich-editor{min-height:60dvh}
  :is(#studentMaterialsPage,#adminMaterialsPage,#adminAllNotesPage) :is(.student-material-list,.teacher-list-pane){max-height:45dvh;overflow:auto}
  #dailyPostPopup[open] #dailyPostPopupBody{overflow:auto!important;min-height:0}
  #dailyPostPopupBody>.daily-post:is(.popup-has-media,.popup-has-comments){display:flex!important;flex-direction:column;align-items:stretch;max-height:none!important;height:auto!important;overflow:visible!important}
@@ -1773,7 +1755,6 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  main.wrap #dailyFeed #inlineDailyEditor:not([open]){display:none!important}
  main.wrap #dailyFeed #inlineDailyEditor[open]{margin:8px 0!important}
  main.wrap #dailyBeatitudes>.hero{margin-bottom:8px!important;padding-bottom:0!important;min-height:0}
- main.wrap :is(#dailyBeatitudes,#sevenBeatitudes) .community-page-heading{gap:4px}
  main.wrap :is(#dailyBeatitudes,#sevenBeatitudes) .community-page-heading .community-intro{margin:0!important}
  main.wrap :is(#dailyBeatitudes,#sevenBeatitudes,#reviews) .admin-community-tabs:not([hidden]){gap:5px;margin-bottom:8px}
  main.wrap :is(#dailyBeatitudes,#sevenBeatitudes,#reviews) .admin-community-tabs>button{min-height:44px!important;padding:4px 6px!important;font-size:13px!important}
@@ -2907,7 +2888,7 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  main.wrap>:is(#extras,#accountingPage,#teacherMessagesPage,#teacherProfile,#teacherNotesPage,#teacherLibraryPage,#studentNotePage,#adminAllNotesPage,#adminMaterialsPage)>.teacher-page-heading,
  main.wrap>#extras>.hero{margin-block:0 var(--teacher-section-gap);align-items:center;gap:8px}
  main.wrap>:is(#extras,#accountingPage,#teacherMessagesPage,#teacherProfile,#teacherNotesPage,#teacherLibraryPage,#studentNotePage,#adminAllNotesPage,#adminMaterialsPage)>.teacher-page-heading>:is(h1,h2),
- main.wrap>#extras>.hero h1{flex:1 1 auto;min-width:0;font-size:clamp(25px,2.4vw,30px)!important;line-height:1.3;font-family:var(--studio-display-font)!important}
+ main.wrap>#extras>.hero h1{flex:1 1 auto;min-width:0;line-height:1.3;font-family:var(--studio-display-font)!important}
  :is(#acctAdd,#addPrivateStudent,#directTeacherOpen,#adminAddPast,#adminNewMaterial,#teacherStudentPreviewOpen){background:#e6dff0!important;color:#514164!important;border-color:#cbbdde!important}
  .teacher-calendar-toolbar{flex-wrap:wrap;gap:8px}
  .teacher-calendar-toolbar h2{flex:1 1 auto}
@@ -3110,6 +3091,7 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  main.wrap #studentJournalPage.diary-compact-dialog .diary-writing-heading{align-items:center;justify-content:space-between;gap:6px!important;margin:0!important}
  #studentJournalPage .diary-writing-heading h3{font-size:15px!important}
  main.wrap #studentJournalPage.diary-compact-dialog:not(.writing-focus) .diary-rich-editor:not(.diary-rich-tail){min-height:clamp(260px,42dvh,460px);padding:16px 18px!important}
+ main.wrap #studentJournalPage.diary-compact-dialog.writing-focus:not(.practice-focus) .diary-rich-editor:not(.diary-rich-tail){min-height:max(260px,60dvh)}
  main.wrap #studentJournalPage.diary-compact-dialog .diary-writing-heading .journal-format:not([open]){flex:0 0 auto}
  main.wrap #studentJournalPage.diary-compact-dialog .diary-writing-heading .journal-format>summary{min-height:44px!important}
  #studentJournalPage .journal-list:not(.journal-gallery) .journal-row{display:grid!important;grid-template-columns:minmax(80px,auto) minmax(0,1fr) auto;gap:4px 12px;padding:12px 0!important;margin:0!important;border:0!important;border-bottom:1px solid var(--studio-surface-border)!important;border-radius:0!important;background:transparent!important;box-shadow:none!important}
@@ -3182,7 +3164,7 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  body:has(#adminAllNotesPage.note-editor-focus:not(.hidden)) #studioMain{padding-top:8px!important}
  #adminAllNotesPage.note-editor-focus .teacher-page-heading>:is(#adminAllNotesClose,#adminAddPast,[data-learning-list-toggle],[data-note-workspace-toggle]){display:none!important}
  #adminAllNotesPage.note-writing-active .teacher-page-heading{gap:6px;margin-bottom:10px;justify-content:flex-start}
- #adminAllNotesPage.note-writing-active .teacher-page-heading h2{font-size:clamp(19px,2vw,24px)!important;min-width:0;flex:1 1 220px}
+ #adminAllNotesPage.note-writing-active .teacher-page-heading h2{min-width:0;flex:1 1 220px}
  #adminAllNotesPage.note-writing-active .teacher-page-heading button{min-height:44px}
  #adminAllNotesPage.note-writing-active .teacher-detail-pane{width:100%;max-width:none;min-width:0;overflow:visible;padding:clamp(10px,1.1vw,18px)}
  #adminAllNotesPage.note-writing-active #adminNotePreview:empty{display:none}
@@ -3201,9 +3183,9 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #inlineNoteForm .note-lesson-fields #inlinePastFields{gap:8px}
  #inlineNoteForm .note-main-writing{min-width:0;margin:6px 0}
  #inlineNoteForm .note-writing-toolbar{position:sticky;top:var(--teacher-nav-top,80px);z-index:4;background:var(--studio-ui-card,#fff);padding:6px 0;margin:4px 0;gap:5px;border-bottom:1px solid var(--line);min-width:0}
- #adminAllNotesPage.note-editor-focus .teacher-page-heading{position:sticky;top:0;z-index:6;height:56px;box-sizing:border-box;background:var(--studio-ui-card,#fff);padding:6px 0;flex-wrap:nowrap}
- #adminAllNotesPage.note-editor-focus .teacher-page-heading h2{flex:1 1 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
- #adminAllNotesPage.note-editor-focus #inlineNoteForm .note-writing-toolbar{top:56px}
+ #adminAllNotesPage.note-editor-focus>.teacher-page-heading{position:sticky;top:0;z-index:6;min-height:56px;box-sizing:border-box;background:var(--studio-ui-card,#fff);padding:6px 0;flex-wrap:nowrap}
+ #adminAllNotesPage.note-editor-focus>.teacher-page-heading h2{flex:1 1 0;white-space:normal;overflow-wrap:anywhere}
+ #adminAllNotesPage.note-editor-focus #inlineNoteForm .note-writing-toolbar{top:var(--note-heading-height,56px)}
  #inlineNoteForm .spelling-help{display:none}
  :is(#noteForm,#inlineNoteForm) .note-writing-toolbar{gap:5px;align-items:center;flex-wrap:wrap}
  :is(#noteForm,#inlineNoteForm) .note-writing-toolbar :is(button:not([data-study-icon]),select,input:not([type=file])){width:auto!important;min-width:0;max-width:100%;min-height:34px;padding:5px 8px!important;margin:0;font-size:14px!important}

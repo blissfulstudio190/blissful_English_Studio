@@ -38,7 +38,7 @@
   ['cart',/^(?:장바구니(?: 담기)?|계속 쇼핑|구매하기|← 장바구니|₩1 장바구니 담기)$/i],
   ['wallet',/^(?:결제하기|transactions|expenses|tax|payments & refunds|apply adjustment|(?:\+ )?(?:manual sale|manual refund|settlement|expense))$/i],
   ['book',/^(?:reader|읽기|이어 읽기|최근 문서 이어 읽기|(?:문서|수업 자료|일기) 이어읽기|continue learning|7 days of beatitudes(?:\s*일기 모음)?)$/i],
-  ['note',/^(?:최근 일기 이어 쓰기|all lesson notes|lesson notes|수업 일지|저장 표현 복습 자료 만들기|나의 수업 노트|my journal|counting my blessings|공유받은 일기|일기 주제 관리)$/i],
+  ['note',/^(?:최근 일기 이어 쓰기|all lesson notes|lesson notes|수업 일지|저장 표현 복습 자료 만들기|나의 수업 노트|my journal|my blessings|공유받은 일기|일기 주제 관리)$/i],
   ['folder',/^(?:수업 자료|lesson materials|내 문서함|저장 목록)$/i],
   ['mic',/^(?:shadowing|쉐도잉|따라 읽기|선택 구간 쉐도잉|듣기 · 녹음 · 피드백)$/i],
   ['repeat',/^(?:다시 연습|복습하기)$/i],
