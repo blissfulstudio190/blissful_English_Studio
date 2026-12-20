@@ -1,7 +1,7 @@
 // Responsive, role-aware navigation. Keep the real destinations mounted and expose
 // only overflowing destinations through a compact menu, with their original actions.
 function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority=()=>false,pinPrimary=()=>false,maxVisible=()=>Infinity,fixedGrid=()=>false,onOpen=()=>{}}){
- const menu=document.createElement('div');menu.className='studio-adaptive-menu';menu.hidden=true;
+ const menu=make('div','studio-adaptive-menu');menu.hidden=true;
  root.append(menu);root.setAttribute('data-adaptive-nav','');
  trigger.classList.add('studio-adaptive-trigger');trigger.setAttribute('aria-expanded','false');
  const baseLabel=trigger.getAttribute('aria-label')||'더보기';
@@ -164,11 +164,9 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
   if(profile){
 
    const shortcuts=profileShortcuts.map(([pane,label,d])=>{
-    const item=document.createElement('button');
-    item.type='button';item.className='link studio-adaptive-item';
+    const item=button('','link studio-adaptive-item',()=>visitPane(pane));
     item.dataset.shortcut=pane;
     item.innerHTML='<svg class="header-menu-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="'+d+'"/></svg><span class="header-menu-label">'+label+'</span>';
-    item.addEventListener('click',()=>visitPane(pane));
     return item;
    });
    menu.prepend(...shortcuts);
@@ -334,7 +332,7 @@ for(const panel of document.querySelectorAll('details > [data-studio-dropdown]')
  function mount(root){
   if(root.matches('#profile .profile-menu,#student .booking-tab-menu')||installed.has(root)||root.hasAttribute('data-adaptive-nav'))return;
   const buttons=root.querySelectorAll(':scope > button');if(buttons.length<2)return;
-  const more=document.createElement('button');more.type='button';more.className='secondary';more.textContent='⋯';more.setAttribute('aria-label','더보기');more.title='더보기';root.append(more);
+  const more=button('⋯','secondary');more.setAttribute('aria-label','더보기');more.title='더보기';root.append(more);
   const strip=installStudioAdaptiveNavigation(root,more,{sources:()=>[...root.querySelectorAll(':scope > button:not(.studio-adaptive-trigger)')],active:el=>el.matches('[aria-selected="true"],[aria-current="page"],[aria-pressed="true"],.active,.selected'),fixedGrid:()=>root.matches('#extras .student-management-tabs')&&window.matchMedia('(max-width: 760px)').matches});installed.set(root,{strip,more});
  }
  function scan(node){if(node.nodeType!==1||!node.isConnected)return;if(node.matches(selector))mount(node);node.querySelectorAll(selector).forEach(mount)}

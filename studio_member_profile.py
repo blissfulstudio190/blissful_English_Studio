@@ -1,11 +1,9 @@
-import base64
-import re
+from studio_profile_photo import normalize_profile_photo
+from studio_contact_fields import valid_email_syntax, member_contact
 import secrets
 import sqlite3
 import time
-from io import BytesIO
 
-from PIL import Image
 from flask import jsonify, request, session
 
 import studio_account_mail as account_mail
@@ -30,8 +28,8 @@ def prune_withdrawn(c):
 def register_routes(app):
     @app.post('/api/student/profile')
     def update_profile():
-        x=body(); name=str(x.get('name','')).strip(); email=str(x.get('email','')).strip().lower(); phone=str(x.get('phone','')).strip()
-        if not name or len(name)>100 or len(email)>200 or not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',email) or len(phone)>40: return error('Check your contact details.')
+        x=body(); name,email,phone=member_contact(x)
+        if not name or len(name)>100 or len(email)>200 or not valid_email_syntax(email) or len(phone)>40: return error('Check your contact details.')
         try:
             with context.db() as c:
                 account=context.student(c)
@@ -146,13 +144,7 @@ def register_routes(app):
             if not account: return error('Please sign in.',401)
             if photo is not None:
                 try:
-                    prefix='data:image/jpeg;base64,'
-                    if not isinstance(photo,str) or not photo.startswith(prefix) or len(photo)>150000: raise ValueError()
-                    raw=base64.b64decode(photo[len(prefix):],validate=True)
-                    with Image.open(BytesIO(raw)) as im:
-                        if im.format!='JPEG' or im.size!=(256,256): raise ValueError()
-                        out=BytesIO(); im.convert('RGB').save(out,format='JPEG',quality=85)
-                    photo=prefix+base64.b64encode(out.getvalue()).decode('ascii')
+                    photo=normalize_profile_photo(photo)
                 except Exception: return error('Invalid profile photo.')
             c.execute('UPDATE students SET avatar=? WHERE id=?',(photo,account['id']))
             return jsonify(student=dict(context.student(c)))

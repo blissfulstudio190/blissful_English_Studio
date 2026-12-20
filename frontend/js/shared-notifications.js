@@ -21,20 +21,19 @@ function setStudioNotice(el,text='',state='info'){
  function owner(){try{return typeof qaIdentity==='function'?qaIdentity():''}catch{return ''}}
  function panel(host){
   if(notices.has(host))return notices.get(host);
-  const el=document.createElement('aside');el.className='studio-visible-error';el.hidden=true;el.setAttribute('aria-label','오류 알림');
-  const heading=document.createElement('div');heading.className='studio-error-heading';
-  const title=document.createElement('span');title.textContent='확인이 필요해요';
-  const close=document.createElement('button');close.type='button';close.textContent='닫기';close.setAttribute('aria-label','오류 알림 닫기');
-  const body=document.createElement('div');body.setAttribute('role','alert');body.setAttribute('aria-atomic','true');
+  const el=make('aside','studio-visible-error');el.hidden=true;el.setAttribute('aria-label','오류 알림');
+  const heading=make('div','studio-error-heading'),title=make('span','','확인이 필요해요');
+  const body=make('div');body.setAttribute('role','alert');body.setAttribute('aria-atomic','true');
   const record={el,body,entries:new Map()};
-  close.onclick=()=>{record.entries.clear();render(record)};
+  const close=button('닫기','',()=>{record.entries.clear();render(record)});
+  close.setAttribute('aria-label','오류 알림 닫기');
   heading.append(title,close);el.append(heading,body);if(host===document.body)(document.querySelector('main.wrap')||host).prepend(el);else host.prepend(el);notices.set(host,record);return record;
  }
  function render(record){
   const messages=[...new Set(record.entries.values())].slice(-4);
   if(record.last===messages.join('\n'))return;
   record.last=messages.join('\n');record.body.replaceChildren();
-  for(const message of messages){const p=document.createElement('p');p.className='studio-error-text';p.textContent=message;record.body.append(p)}
+  for(const message of messages)record.body.append(make('p','studio-error-text',message));
   record.el.hidden=!messages.length;
  }
  function check(){

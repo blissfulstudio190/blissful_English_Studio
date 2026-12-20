@@ -1,4 +1,5 @@
 """Notification policy and account-scoped persistence, without Flask or providers."""
+from studio_contact_fields import valid_email_syntax
 import base64
 import json
 import os
@@ -28,7 +29,7 @@ def b64_size(value,n):
 
 def teacher_question_email():
     value=os.environ.get('TEACHER_QUESTION_EMAIL','').strip()
-    return value if re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',value) else ''
+    return value if valid_email_syntax(value) else ''
 
 
 def teacher_event_title(event):

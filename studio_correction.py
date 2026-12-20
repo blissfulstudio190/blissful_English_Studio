@@ -3,6 +3,7 @@
 No network, credentials, database, Flask, budget or identity dependencies.
 The calling product owns consent, usage limits, retries and persistence.
 """
+from studio_ai_response import response_text
 import json
 from studio_learning_rules import validate_correction_result
 
@@ -52,10 +53,7 @@ def parse_proofreading_response(result):
     if not isinstance(result, dict) or result.get('status') != 'completed':
         raise ValueError('Incomplete proofreading response')
     try:
-        output = ''.join(part['text'] for item in result.get('output', [])
-                         if item.get('type') == 'message'
-                         for part in item.get('content', [])
-                         if part.get('type') == 'output_text')
+        output = response_text(result)
         parsed = json.loads(output)
         return validate_correction_result(parsed['corrected'], parsed['feedback'])
     except (AttributeError, KeyError, TypeError) as exc:

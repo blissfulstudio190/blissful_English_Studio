@@ -57,6 +57,10 @@ def parse_date(s):
     return d
 
 
+def booking_start(r):
+    return datetime.fromisoformat(r['date']+'T'+r['start']).replace(tzinfo=settings.KST)
+
+
 def lesson_location_text(r):
     if r['lesson_mode']=='online': return '온라인 · Google Meet'
     return '서초 대면 수업' if r['lesson_location']=='bangbae' else '영등포 대면 수업'
@@ -68,6 +72,12 @@ def overlaps(c,d,a,b,exclude=""):
 
 def slots(c,d,n,exclude="",lead=5):
     return available_slots(c, d, n, exclude, now() + timedelta(hours=lead))
+
+
+def optional_post_object():
+    """Return an object for JSON POSTs and an empty object for read requests."""
+    data = request.get_json(silent=True) if request.method == 'POST' else {}
+    return data if isinstance(data, dict) else None
 
 
 def body():
@@ -97,15 +107,24 @@ def student(c):
     return _validated_student(c, r)
 
 
-def learning_member_id():
+def teacher_or_member(c, *, auth_check=None, member_lookup=None):
+    """Resolve a teacher or active non-guest member; callers enforce resource permissions."""
+    teacher = (auth_check or auth)()
+    member = None if teacher else (member_lookup or student)(c)
+    return teacher, member if member and not member['guest_trial'] else None
+
+
+def learning_member_id(c=None):
     """Resolve an active member without loading a booking or billing profile."""
     if auth() or review_request() or session.get('review_scope') or not session.get('student_id'):
         return None
-    with db() as c:
-        row = c.execute("""SELECT id,email,session_version,verified FROM students
-            WHERE id=? AND substr(id,1,11)<>'trialguest_'""", (session['student_id'],)).fetchone()
-        member = _validated_student(c, row)
-        return member['id'] if member else None
+    if c is None:
+        with db() as connection:
+            return learning_member_id(connection)
+    row = c.execute("""SELECT id,email,session_version,verified FROM students
+        WHERE id=? AND substr(id,1,11)<>'trialguest_'""", (session['student_id'],)).fetchone()
+    member = _validated_student(c, row)
+    return member['id'] if member else None
 
 
 def _validated_student(c, r):

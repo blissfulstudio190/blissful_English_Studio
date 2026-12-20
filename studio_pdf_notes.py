@@ -17,6 +17,16 @@ def valid_rectangle(x,y,width,height):
             and x+width<=1.000001 and y+height<=1.000001)
 
 
+def normalized_rectangle(box, error_message):
+    """Return the shared bounded rectangle without accepting bool/nonfinite coordinates."""
+    if not isinstance(box,dict):
+        raise ValueError(error_message)
+    x,y,w,h=(box.get(k) for k in ('x','y','w','h'))
+    if not valid_rectangle(x,y,w,h):
+        raise ValueError(error_message)
+    return dict(x=x,y=y,w=w,h=h)
+
+
 def page_note_payload(data):
     """Shared normalized page-coordinate annotation for lesson PDFs and Reader."""
     if not isinstance(data,dict):
@@ -52,14 +62,7 @@ def pdf_mark_boxes(boxes):
     """Optional, bounded page geometry for OCR and material highlight exports."""
     if not isinstance(boxes,list) or len(boxes)>5000:
         raise ValueError('Invalid highlight boxes.')
-    clean=[]
-    for box in boxes:
-        if not isinstance(box,dict): raise ValueError('Invalid highlight box.')
-        x,y,w,h=(box.get(k) for k in ('x','y','w','h'))
-        if not valid_rectangle(x,y,w,h):
-            raise ValueError('Invalid highlight box.')
-        clean.append(dict(x=x,y=y,w=w,h=h))
-    return clean
+    return [normalized_rectangle(box,'Invalid highlight box.') for box in boxes]
 
 
 def change_page_note(row,data,action):

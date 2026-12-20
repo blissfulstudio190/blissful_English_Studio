@@ -33,3 +33,20 @@ function seoulDateTimeLabel(millis,{padded=false}={}){
  const {year,month,day,hour,minute}=Object.fromEntries(seoulMinuteFormatter.formatToParts(date).map(({type,value})=>[type,value]));
  return `${year}년 ${padded?month:Number(month)}월 ${padded?day:Number(day)}일 ${hour}:${minute}`;
 }
+
+// Conversations retain their own display conventions (grouped date/time in
+// lesson messages; compact date and time for friend chat). Both use Seoul time.
+let conversationDayFormatter, conversationTimeFormatter, conversationShortFormatter;
+function seoulConversationDay(created){
+ const millis=studioTimestampMillis(created);
+ if(!Number.isFinite(millis)||millis<=0)return '';
+ conversationDayFormatter??=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'long',day:'numeric'});
+ return conversationDayFormatter.format(millis);
+}
+function seoulConversationTime(created,shortDate=false){
+ const millis=studioTimestampMillis(created);
+ if(!Number.isFinite(millis)||millis<=0)return '';
+ conversationTimeFormatter??=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',hour:'numeric',minute:'2-digit'});
+ conversationShortFormatter??=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
+ return (shortDate?conversationShortFormatter:conversationTimeFormatter).format(millis);
+}

@@ -236,7 +236,7 @@ function addNoteFullscreen(dialog){
   const expanded=dialog.classList.toggle('note-fullscreen');
   paintStudyFocusButton(toggle,expanded,'Full screen','Restore size');
  });
- toggle.type='button';toggle.dataset.noteFullscreen='1';paintStudyFocusButton(toggle,false,'Full screen','Restore size');
+ toggle.dataset.noteFullscreen='1';paintStudyFocusButton(toggle,false,'Full screen','Restore size');
  close.before(toggle);dialog.classList.add('expandable-note-dialog');
  dialog.addEventListener('close',()=>{dialog.classList.remove('note-fullscreen');paintStudyFocusButton(toggle,false,'Full screen','Restore size')});
 }
@@ -264,9 +264,9 @@ function installPrivateNotePopup(form){
    try{await existing.onclick();if(privateDraftSource!==target||!privateDraftDialog.open)return;if(source.value===(form.dataset.privateSaved||''))privateDraftDialog.close();else status.textContent=form.querySelector('[data-private-status]')?.textContent||'Could not save private note.'}finally{save.disabled=false}
   });
   if(!form.querySelector('[data-save-private]'))save.textContent='Apply to lesson draft';
-  save.type='button';body.replaceChildren(make('p','tiny','학생에게 공개되지 않습니다.'),field,save,status);privateDraftDialog.showModal();field.focus();
+  body.replaceChildren(make('p','tiny','학생에게 공개되지 않습니다.'),field,save,status);privateDraftDialog.showModal();field.focus();
  });
- opener.type='button';opener.dataset.openPrivateNote='1';source.hidden=true;source.classList.add('private-note-source');source.after(opener);
+ opener.dataset.openPrivateNote='1';source.hidden=true;source.classList.add('private-note-source');source.after(opener);
 }
 privateDraftDialog.addEventListener('close',()=>{privateDraftSource=null;privateDraftDialog.querySelector('[id$="Body"]').replaceChildren()});
 $('#teacherLogout').addEventListener('click',()=>{if(privateDraftDialog.open)privateDraftDialog.close();privateDraftSource=null;privateDraftDialog.querySelector('[id$="Body"]').replaceChildren()});
@@ -356,7 +356,7 @@ for(const [pageId,listClass,showLabel,hideLabel] of [
  if(!pane||!heading||heading.querySelector('[data-learning-list-toggle]'))continue;
  pane.id=pane.id||pageId+'ListPane';
  const toggle=button(hideLabel,'secondary compact-action',()=>setLearningListCollapsed(page,!page.classList.contains('learning-list-collapsed')));
- toggle.type='button';toggle.dataset.learningListToggle='1';toggle.dataset.expandLabel=showLabel;toggle.dataset.collapseLabel=hideLabel;
+ toggle.dataset.learningListToggle='1';toggle.dataset.expandLabel=showLabel;toggle.dataset.collapseLabel=hideLabel;
  toggle.setAttribute('aria-controls',pane.id);
  // Keep the disclosure directly adjacent to the list/detail workspace.
  if(pageId==='studentMaterialsPage'||pageId==='adminAllNotesPage')heading.append(toggle);else pane.parentElement.before(toggle);

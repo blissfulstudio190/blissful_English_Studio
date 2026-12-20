@@ -1,4 +1,4 @@
-import re
+from studio_contact_fields import valid_email_syntax, member_contact
 import secrets
 import sqlite3
 import time
@@ -38,8 +38,8 @@ def register_routes(app):
             # Record only the rejected field, never signup values or credentials.
             app.logger.info('Signup validation rejected field=%s',field)
             return jsonify(error=message,field=field),status
-        x=body(); name=str(x.get('name','')).strip(); email=str(x.get('email','')).strip().lower(); phone=str(x.get('phone','')).strip(); password=x.get('password')
-        if email.endswith(('@guest.blissful.invalid','@invite.blissful.invalid')) or len(email)>200 or not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',email):
+        x=body(); name,email,phone=member_contact(x); password=x.get('password')
+        if email.endswith(('@guest.blissful.invalid','@invite.blissful.invalid')) or len(email)>200 or not valid_email_syntax(email):
             return invalid('email','올바른 이메일 주소를 입력해 주세요.')
         if x.get('consent')!='on':
             return invalid('consent','개인정보 처리방침과 이용약관을 확인하고 동의해 주세요.')

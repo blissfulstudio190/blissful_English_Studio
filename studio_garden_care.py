@@ -29,7 +29,6 @@ def water_schema(c):
 
 
 def care(c, owner, today, visitor):
-    water_schema(c)
     last = c.execute('SELECT MAX(day) FROM learning_garden WHERE owner=? AND day<=?',
                      (owner, today)).fetchone()[0]
     days = (date.fromisoformat(today)-date.fromisoformat(last)).days if last else 0

@@ -89,6 +89,12 @@ def register_routes(app):
             response.headers['X-Robots-Tag']='noindex, nofollow'
         return response
 
+    @app.get('/static/banner-crop.webp')
+    @app.get('/static/studio-banner.webp')
+    def legacy_banner_alias():
+        # Identical historic artwork; preserve both public URLs and cache behavior.
+        return app.send_static_file('banner-wide.webp')
+
     @app.get('/static/index.html')
     def assembled_static_index():
         response=Response(member_sessions.add_studio_bootstrap(site_content.studio_page_with_business()),mimetype='text/html')

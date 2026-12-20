@@ -161,22 +161,17 @@ const studentSocial = (() => {
    const list=$('#socialLinked');
    list.replaceChildren();
    for(const id of info.providers){
-    const row=document.createElement('div');
-    row.textContent=names[id];
+    const row=make('div','',names[id]);
     if(!info.needsPassword){
-     const button=document.createElement('button');
-     button.type='button';
-     button.className='link';
-     button.textContent='연결 해제';
-     button.setAttribute('aria-label',names[id]+' 연결 해제');
-     button.onclick=()=>{
+     const disconnect=button('연결 해제','link',()=>{
       closeUnlink();
       unlink.hidden=false;
       unlink.dataset.provider=id;
       unlink.querySelector('[type=submit]').textContent=names[id]+' 연결 해제';
       unlink.querySelector('input').focus();
-     };
-     row.append(button);
+     });
+     disconnect.setAttribute('aria-label',names[id]+' 연결 해제');
+     row.append(disconnect);
     }
     list.append(row);
    }

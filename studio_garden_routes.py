@@ -1,28 +1,14 @@
 import re
 import time
 
-from flask import jsonify, request
+from flask import request
 
 import studio_request_context as context
 import studio_settings as settings
-from studio_items import studio_read
-from studio_learning_rules import garden_growth_state
-from studio_garden_care import care, garden_order
-from studio_request_context import auth, body, error, review_request
-
-
-GARDEN_LIMIT=12
-
-
-def garden_level_progress(c,owner):
-    latest=next(iter(studio_read(c,'teacher_level_history',owner,limit=1)),None)
-    level=(latest or {}).get('level','unassessed')
-    total=c.execute('SELECT COUNT(*) FROM learning_garden WHERE owner=?',(owner,)).fetchone()[0]
-    old=c.execute('SELECT completed FROM learning_garden_cycles WHERE owner=?',(owner,)).fetchone()
-    result=garden_growth_state(level,total,old['completed'] if old else 0)
-    if result['master_count'] and (not old or result['master_count']>old['completed']):
-        c.execute('INSERT INTO learning_garden_cycles(owner,completed) VALUES(?,?) ON CONFLICT(owner) DO UPDATE SET completed=MAX(completed,excluded.completed)',(owner,result['master_count']))
-    return result
+from studio_garden_progress import GARDEN_LIMIT, garden_progress, garden_level_progress
+from studio_garden_care import care
+from studio_http import private_json
+from studio_request_context import body, error, review_request
 
 
 GARDEN_MILESTONE_TEXT={5:'작은 새싹이 돋았어요!',15:'새로운 잎이 자랐어요!',35:'꽃봉오리가 생겼어요!',43:'꽃이 피기 시작했어요!',51:'꽃이 활짝 피었어요!',60:'씨앗이 생기기 시작했어요!',70:'씨앗이 점점 커지고 있어요!',80:'씨앗이 여물고 있어요!',90:'씨앗이 다 여물었어요!',100:'새로운 씨앗을 심었어요!'}
@@ -73,17 +59,15 @@ def register_routes(app):
     def learning_garden():
         if review_request(): return error('Unavailable in review mode.',403)
         with context.db() as c:
-            a=context.student(c)
-            if not a or a['guest_trial'] or auth(): return error('Member sign-in required.',403)
-            owner=a['id']; day=context.now().date().isoformat(); awarded=False
             c.execute('BEGIN IMMEDIATE')
+            owner=context.learning_member_id(c)
+            if not owner: return error('Member sign-in required.',403)
+            day=context.now().date().isoformat(); awarded=False
             if request.method=='POST':
                 x=body(); activity=x.get('activity'); item=x.get('item_hash')
                 if activity not in ('read','listen','shadow') or not isinstance(item,str) or not re.fullmatch(r'[a-f0-9]{64}',item): return error('Invalid learning activity.')
                 awarded=award_garden_activity(c,owner,day,activity,item)
-            counts={r['activity']:r['n'] for r in c.execute('SELECT activity,COUNT(*) n FROM learning_garden WHERE owner=? GROUP BY activity',(owner,))}
-            used=c.execute('SELECT COUNT(*) FROM learning_garden WHERE owner=? AND day=?',(owner,day)).fetchone()[0]
-            growth=garden_level_progress(c,owner)
-            growth.update(care(c,owner,day,owner), variety_order=garden_order(c,owner))
+            progress=garden_progress(c,owner,day,persist=True)
+            progress.update(care(c,owner,day,owner))
             c.commit()
-            return jsonify(points=sum(counts.values()),counts=counts,today=used,limit=GARDEN_LIMIT,awarded=awarded,**growth)
+            return private_json(awarded=awarded,**progress)

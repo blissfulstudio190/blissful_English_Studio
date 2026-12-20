@@ -31,7 +31,10 @@ class StudioStructure(unittest.TestCase):
         for token in ('navigator.clipboard.writeText(', 'function prepareAvatar(', 'function smsPhoneKey(',
                       'function downloadStudioBlob(', 'function bindStudioDropdown(',
                       'function seoulDayKey(', 'function studentDateLabel(', 'function seoulTimestamp(',
-                      'function studioTimestampMillis(', 'function seoulDateTimeLabel('):
+                      'function studioTimestampMillis(', 'function seoulDateTimeLabel(',
+                      'function studioMonthGrid(', 'function renderBookingMonth(', 'function setStudioCalendarDay(',
+                      'function newTabLink(', "target='_blank'", "rel='noopener noreferrer'",
+                      "['Sun','Mon','Tue','Wed','Thu','Fri','Sat']"):
             self.assertEqual(page.count(token),1,token)
         self.assertIn('bindStudioDropdown(settings,panel,{dock})',page)
         self.assertIn('copyBankValue(order.amount,copyStatus)',page)
@@ -486,7 +489,13 @@ class StudioStructure(unittest.TestCase):
         self.assertIn("location.origin+'/payment/success'", page)
         self.assertGreater(len(page), len(source))
         from studio_pass_catalog import render_pass_values
-        expected=INCLUDE.sub(lambda m: (ROOT / m.group(1)).read_text(encoding='utf-8'), source)
+        expected=source
+        # Independent expansion checks nested reusable markup without substituting
+        # the production composer for the test's reference implementation.
+        for _ in range(8):
+            if not INCLUDE.search(expected): break
+            expected=INCLUDE.sub(lambda m: (ROOT / m.group(1)).read_text(encoding='utf-8'), expected)
+        self.assertNotIn('STUDIO_INCLUDE:',expected)
         self.assertEqual(page, render_pass_values(expected))
         self.assertNotIn('{{pass:',page)
 
@@ -866,7 +875,7 @@ class StudioStructure(unittest.TestCase):
         page = load_studio_page()
         embedded = re.search(r'<script type="application/json" id="studioSchedule">(.*?)</script>',page,re.S)
         self.assertEqual(json.loads(embedded.group(1)), SCHEDULE)
-        self.assertIn('markHoliday(b,d)',page)
+        self.assertIn('markHoliday(b,date)',page)
         self.assertNotIn('label.append(calendarAreaTag(date))',page)
         self.assertNotIn("b.classList.add('lesson-area-day')",page)
         self.assertIn('markHoliday(label,date)',page)
@@ -919,9 +928,8 @@ class StudioStructure(unittest.TestCase):
         self.assertNotIn('>고객센터<',contact)
         self.assertIn('position:var(--support-placement,fixed)!important;z-index:45',page)
         self.assertIn('--support-placement:static;--support-row:auto',page)
-        self.assertIn("trigger.className='business-name-admin'",page)
-        self.assertIn("trigger.textContent='Blissful Studio'",page)
-        self.assertIn("trigger.onclick=openBusinessAdminLogin",page)
+        self.assertIn("trigger=button('Blissful Studio','business-name-admin',openBusinessAdminLogin)",page)
+        self.assertIn("trigger.setAttribute('aria-label','Blissful Studio · 관리자 로그인')",page)
         self.assertIn("location.assign('/admin-login')",page)
         self.assertIn("adminLoginIntent=location.pathname==='/admin-login'",page)
         self.assertIn("function openBusinessAdminLogin(){if(admin||config.review||publicPage?.review)return;",page)
@@ -1055,11 +1063,16 @@ class StudioStructure(unittest.TestCase):
         self.assertIn("if(home&&!home.classList.contains('hidden')){",page)
         self.assertIn("requestAnimationFrame(()=>requestAnimationFrame(()=>{if(seq===0)reset()}))",page)
         self.assertIn("}else reset();",page)
-        self.assertIn("heading.textContent=monthLabel(month);grid.replaceChildren(fragment)",page)
+        self.assertIn("heading.textContent=monthLabel(month)",page)
+        self.assertIn("grid.replaceChildren(studioMonthGrid(first.getUTCFullYear(),first.getUTCMonth()",page)
+        self.assertLess(page.index('function studioMonthGrid('),page.index('// Public calendar has its own script scope'))
 
     def test_guest_date_browsing_preserves_slot_preview_before_booking_choice(self):
         page=load_studio_page()
-        self.assertEqual(page.count('b.onclick=()=>selectDate(b,d)'),2)
+        # The cached first month and newly rendered months share the same day action.
+        self.assertEqual(page.count('b.onclick=()=>selectDate(b,d)'),1)
+        self.assertIn('for(const [b,d] of existing)paintDay(b,d)',page)
+        self.assertIn("paintDay(button(String(day),'day'),d)",page)
         select=page.split('function selectDate(button,d){',1)[1].split('}',1)[0]
         self.assertIn('if(button.disabled)return;',select)
         self.assertIn('chosen=d;',select)
@@ -1140,7 +1153,7 @@ class StudioStructure(unittest.TestCase):
         self.assertIn("if(missing)purchasePassNotice()",page)
         self.assertIn('즐거운 영어의 시작, 수강권을 준비해 주세요.',page)
         self.assertIn('영어로 더 많은 이야기를 나눠요! 수강권을 충전해 주세요.',page)
-        self.assertIn('if(guest())requestBooking();else callbacks.onMemberSlot?.(slotDate,t)',page)
+        self.assertRegex(page,r'if\(guest\(\)\)requestBooking\(\);\s*else callbacks\.onMemberSlot\?\.\(slotDate,t\)')
         self.assertIn('if(!student){window.studioHomeCalendar.requestBooking();return}',page)
         self.assertIn('await openPassManager();if(student&&!admin&&!editing)purchasePassNotice()',page)
 

@@ -98,6 +98,50 @@ class LaunchReadiness(unittest.TestCase):
         call(a,'scope',audience='private')
         call(guest,'visit',one,403)
 
+    def test_garden_projection_shared_and_public_visit_read_only(self):
+        from studio_garden_progress import garden_progress
+        from studio_garden_care import appearance
+        from studio_student_preview_data import selected_snapshot
+        from studio_request_context import now
+        owner = 'shared_garden_fixture'
+        day = now().date().isoformat()
+        studio = self.studio
+        try:
+            with studio.db() as c:
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                          (owner,owner,owner+'@example.invalid','','unused',time.time(),1,studio.POLICY_VERSION))
+                studio.studio_save(c,'teacher_level_history',owner,{'level':'C2'})
+                c.executemany('INSERT INTO learning_garden(owner,day,activity,item_hash,created) VALUES(?,?,?,?,?)',
+                              [(owner,'2025-01-%02d'%(i//12+1),'read',format(i,'064x'),time.time()) for i in range(105)])
+                expected = garden_progress(c, owner, day)
+                self.assertEqual(selected_snapshot(c,owner)['garden'], expected)
+                self.assertEqual((expected['master_count'],expected['growth_points']), (1,5))
+                self.assertIsNone(c.execute('SELECT completed FROM learning_garden_cycles WHERE owner=?',(owner,)).fetchone())
+            member = self.member(owner)
+            teacher_garden = self.teacher().get('/api/admin/student-learning?view=garden&owner='+owner).json['garden']
+            self.assertEqual(teacher_garden,{k:v for k,v in expected.items() if k not in ('today','limit')})
+            profile = self.post(member,'/api/friends',{'action':'scope','audience':'public'}).json
+            guest = self.studio.app.test_client()
+            rendered = self.post(guest,'/api/friends',{'action':'visit','code':profile['code']})
+            self.assertEqual(rendered.status_code,200)
+            self.assertIn('no-store',rendered.headers['Cache-Control'])
+            public = appearance(expected, expected['variety_order'])
+            self.assertEqual({key:rendered.json[key] for key in public},public)
+            for key in ('level','growth_points','counts','points','master_count','locked_level','variety_order'):
+                self.assertNotIn(key,rendered.json)
+            with studio.db() as c:
+                self.assertIsNone(c.execute('SELECT completed FROM learning_garden_cycles WHERE owner=?',(owner,)).fetchone())
+            owner_response = member.get('/api/studio/garden').json
+            self.assertEqual({k:owner_response[k] for k in expected},expected)
+            with studio.db() as c:
+                self.assertEqual(c.execute('SELECT completed FROM learning_garden_cycles WHERE owner=?',(owner,)).fetchone()[0],1)
+            self.assertEqual(guest.get('/api/studio/garden').status_code,403)
+        finally:
+            with studio.db() as c:
+                for table in ('learning_garden','learning_garden_cycles','studio_items'):
+                    c.execute('DELETE FROM '+table+' WHERE owner=?',(owner,))
+                c.execute('DELETE FROM students WHERE id=?',(owner,))
+
     def test_garden_palette_preserves_current_and_collected_plants(self):
         import sqlite3
         from studio_garden_care import PALETTE_CHANGE, appearance, garden_order
@@ -119,10 +163,11 @@ class LaunchReadiness(unittest.TestCase):
 
     def test_garden_wilt_is_visual_only(self):
         import sqlite3
-        from studio_garden_care import care
+        from studio_garden_care import care, water_schema
         c=sqlite3.connect(':memory:')
         self.addCleanup(c.close)
         c.execute('CREATE TABLE learning_garden(owner,day)')
+        water_schema(c)
         c.execute("INSERT INTO learning_garden VALUES('a','2026-12-01')")
         for day,expected in [('03',0),('04',1),('08',2)]:
             self.assertEqual(care(c,'a','2026-12-'+day,'b')['wilt'],expected)
@@ -4766,6 +4811,17 @@ class LaunchReadiness(unittest.TestCase):
         login=client.get('/?page=login').get_data(as_text=True)
         self.assertIn('<section id="authPage">',login)
         self.assertIn('<h1 id="authHeading">로그인</h1>',login)
+
+    def test_legacy_banner_urls_reuse_canonical_asset(self):
+        client=self.studio.app.test_client()
+        responses=[client.get('/static/'+name) for name in ('banner-wide.webp','banner-crop.webp','studio-banner.webp')]
+        try:
+            self.assertTrue(all(r.status_code==200 for r in responses))
+            self.assertTrue(all(r.mimetype=='image/webp' for r in responses))
+            self.assertEqual(responses[0].data,responses[1].data)
+            self.assertEqual(responses[0].data,responses[2].data)
+        finally:
+            for response in responses: response.close()
 
     def test_home_calendar_server_current_month(self):
         from datetime import datetime

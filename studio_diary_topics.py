@@ -1,4 +1,6 @@
 """Teacher-managed private topic drafts and approved daily prompts."""
+from studio_ai_response import response_text
+from studio_request_context import optional_post_object
 import json
 import os
 from datetime import date, timedelta
@@ -77,8 +79,7 @@ def recommend_topics(db, today, day, open_url):
     with db() as c:
         record_openai_usage(c,today,payload['model'],result)
     if result.get('status')!='completed': raise ValueError('Incomplete recommendations')
-    output=''.join(part['text'] for item in result.get('output',[]) if item.get('type')=='message'
-        for part in item.get('content',[]) if part.get('type')=='output_text')
+    output=response_text(result)
     topics=json.loads(output)['topics']
     if not isinstance(topics,list) or len(topics)!=7: raise ValueError('Expected seven topics')
     cleaned=[clean_topic(item) for item in topics]
@@ -165,8 +166,8 @@ def register_diary_topics(app, db, diary_owner, teacher_allowed, now, reply, val
         if not teacher_allowed():
             return reply(403,error='관리자 로그인 후 이용해 주세요.')
         today = now().date().isoformat()
-        data = request.get_json(silent=True) if request.method=='POST' else {}
-        if not isinstance(data,dict):
+        data = optional_post_object()
+        if data is None:
             return reply(400,error='잘못된 요청입니다.')
         day = data.get('day',request.args.get('day',today))
         if not valid_day(day):

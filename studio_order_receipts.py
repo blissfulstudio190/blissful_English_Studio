@@ -13,6 +13,11 @@ import studio_site_content as site_content
 from studio_request_context import body, error, review_request, teacher_required
 
 
+def receipt_issuer_json():
+    """Snapshot the same public issuer for each newly issued receipt."""
+    return json.dumps([r for r in site_content.public_business_details() if r['label'] in ('상호명','사업자등록번호','전화번호','사업장 주소','이메일')]+[{'label':'카카오톡','value':'blissful_English'},{'label':'인스타그램','value':'@blissful_studio_190'}],ensure_ascii=False)
+
+
 def manual_receipt_rows(c, owner, include_voided=False):
     sql="SELECT id,buyer,paid_on,item,amount,method,issued_at,issuer,voided_at,order_id,order_number FROM manual_payment_receipts WHERE student_id=?"
     if not include_voided: sql+=" AND order_id IS NULL"
@@ -66,7 +71,7 @@ def register_routes(app):
                     ident=prior['id']
                 else:
                     ident='MR-'+context.now().strftime('%Y%m%d')+'-'+secrets.token_hex(6).upper()
-                    issuer=json.dumps([r for r in site_content.public_business_details() if r['label'] in ('상호명','사업자등록번호','전화번호','사업장 주소','이메일')]+[{'label':'카카오톡','value':'blissful_English'},{'label':'인스타그램','value':'@blissful_studio_190'}],ensure_ascii=False)
+                    issuer=receipt_issuer_json()
                     c.execute('INSERT INTO manual_payment_receipts(id,student_id,buyer,paid_on,item,amount,method,issued_at,issuer,request_id) VALUES(?,?,?,?,?,?,?,?,?,?)',(ident,owner,buyer.strip(),paid,item.strip(),amount,method,time.time(),issuer,request_id))
                 c.commit()
                 return jsonify(ok=True,id=ident,receipts=manual_receipt_rows(c,owner,True))
@@ -97,7 +102,7 @@ def register_routes(app):
                     item=('1원 결제 테스트 수강권 · 실제 수업 예약 불가' if order['amount']==1 else '영어 수업')+' '+str(order['duration'])+'분 × '+str(order['quantity'])+'회'
                     rid='PR-'+stamp.strftime('%Y%m%d')+'-'+secrets.token_hex(6).upper()
                     display=order['display_number'] or ('BES-'+ident[-12:].upper() if re.fullmatch(r'(?:bank|bundle)_[a-fA-F0-9]{32}',ident) else ident)
-                    issuer=json.dumps([r for r in site_content.public_business_details() if r['label'] in ('상호명','사업자등록번호','전화번호','사업장 주소','이메일')]+[{'label':'카카오톡','value':'blissful_English'},{'label':'인스타그램','value':'@blissful_studio_190'}],ensure_ascii=False)
+                    issuer=receipt_issuer_json()
                     c.execute("""INSERT INTO manual_payment_receipts(id,student_id,buyer,paid_on,item,amount,method,issued_at,issuer,request_id,order_id,order_number)
                     VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",(rid,account['id'],account['name'],day,item,order['amount'],method,stamp.timestamp(),issuer,'order-receipt:'+rid,ident,display))
                     row=c.execute('SELECT * FROM manual_payment_receipts WHERE id=?',(rid,)).fetchone()

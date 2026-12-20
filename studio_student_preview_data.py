@@ -1,12 +1,9 @@
 """Owner-scoped student preview projections; no changes, credentials or private content."""
 from studio_request_context import now
 from studio_booking_slots import order_rows
-from studio_items import studio_read
 from studio_lesson_note_store import attach_note_metadata
 from studio_learning_progress import monthly_progress
-from studio_learning_rules import garden_growth_state
-from studio_garden_care import garden_order
-from studio_garden_routes import GARDEN_LIMIT
+from studio_garden_progress import garden_progress
 
 # Only activated real accounts. Private-only/staged invitations and trial guests
 # cannot be impersonated; no session state or student credentials are used.
@@ -59,16 +56,11 @@ def selected_snapshot(c, owner):
     records = [dict(r) for r in c.execute(
         'SELECT id,date,start,end,duration,amount,focus,status,pass_order,lesson_mode,lesson_location '
         'FROM bookings WHERE student_id=? ORDER BY date DESC,start DESC LIMIT 500',(owner,))]
-    counts = {r['activity']:r['n'] for r in c.execute(
-        'SELECT activity,COUNT(*) n FROM learning_garden WHERE owner=? GROUP BY activity',(owner,))}
-    level = next(iter(studio_read(c,'teacher_level_history',owner,limit=1)),{}).get('level','unassessed')
-    old = c.execute('SELECT completed FROM learning_garden_cycles WHERE owner=?',(owner,)).fetchone()
-    growth = garden_growth_state(level,sum(counts.values()),old['completed'] if old else 0)
     current = now(); day = current.date().isoformat()
-    used = c.execute('SELECT COUNT(*) FROM learning_garden WHERE owner=? AND day=?',(owner,day)).fetchone()[0]
+    garden = garden_progress(c,owner,day)
     progress = monthly_progress(c,owner,current,[])
     progress['journals'] = None
     return dict(student=profile,notes=notes,materials=materials,orders=orders,records=records,
-                garden=dict(growth,points=sum(counts.values()),counts=counts,today=used,limit=GARDEN_LIMIT,variety_order=garden_order(c,owner)),
+                garden=garden,
                 overview=dict(day=day,month=day[:7],progress=progress,tasks=[],insights=None,
                               recent_note=None,recent_material=None))

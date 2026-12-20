@@ -1,4 +1,5 @@
 import hmac
+from studio_contact_fields import valid_email_syntax
 import math
 import re
 import secrets
@@ -15,7 +16,7 @@ from studio_security import password_hash
 
 
 def guest_trial_application_error(email,focus):
-    if len(email)>200 or email.endswith('.invalid') or not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',email): return '올바른 이메일 주소를 입력해 주세요.'
+    if len(email)>200 or email.endswith('.invalid') or not valid_email_syntax(email): return '올바른 이메일 주소를 입력해 주세요.'
     if len(focus)>80: return '원하는 수업 내용을 80자 이내로 입력해 주세요.'
     return None
 

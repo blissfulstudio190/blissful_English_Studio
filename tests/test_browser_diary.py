@@ -766,7 +766,7 @@ class BrowserDiary(unittest.TestCase):
                 page.add_script_tag(content="""
                     const $=s=>document.querySelector(s);
                     let owner='student:example26',qaIdentity=()=>owner;
-                    function make(tag,cls,text){let e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e}
+                    """+UI_CONTROLS+"""
                     let sample={points:1555,growth_points:55,master_count:15,today:3,level:'C2',counts:{read:1555}};
                     let learningApi=async()=>sample;
                 """+art+controls+';refreshGarden();')
@@ -1119,7 +1119,7 @@ class BrowserDiary(unittest.TestCase):
             try:
                 page=browser.new_page(viewport={'width':390,'height':844})
                 page.set_content(styles+'<main id="studioMain" class="wrap">'+tasks+'</main>')
-                navigation=(ROOT/'frontend/js/compact-navigation.js').read_text()
+                navigation=UI_CONTROLS+(ROOT/'frontend/js/compact-navigation.js').read_text()
                 page.add_script_tag(content=navigation.split('// STUDIO_WORKSPACE_TABS')[1].split('// End shared disclosure helper')[0])
                 page.add_script_tag(content="""
                     const $=s=>document.querySelector(s),today=()=> '2026-12-18';
@@ -1302,7 +1302,7 @@ class BrowserDiary(unittest.TestCase):
                 for role,width in [('teacher',1000),('student:fixture',390)]:
                     page=browser.new_page(viewport={'width':width,'height':820})
                     page.set_content(styles+'<main class="wrap">'+markup+extra+'</main>')
-                    dropdown=(ROOT/'frontend/js/compact-navigation.js').read_text(encoding='utf-8').split('// STUDIO_WORKSPACE_TABS')[1].split('// End shared disclosure helper')[0]
+                    dropdown=UI_CONTROLS+(ROOT/'frontend/js/compact-navigation.js').read_text(encoding='utf-8').split('// STUDIO_WORKSPACE_TABS')[1].split('// End shared disclosure helper')[0]
                     page.add_script_tag(path=ROOT/'frontend/js/studio-browser.js')
                     page.add_script_tag(content=harness+dropdown+(ROOT/'frontend/js/speech-engine.js').read_text(encoding='utf-8')+(ROOT/'frontend/js/study-source.js').read_text(encoding='utf-8')+(ROOT/'frontend/js/study-runtime.js').read_text(encoding='utf-8')+'\n'.join(fragments)+(ROOT/'frontend/js/teacher-reader.js').read_text(encoding='utf-8'))
                     page.evaluate("""role=>{owner=role;student=role==='teacher'?null:{id:'fixture'};admin=!student;window.teacherReader.open()}""",role)
@@ -3154,7 +3154,7 @@ class BrowserDiary(unittest.TestCase):
         source=(ROOT/'static/index.html').read_text(encoding='utf-8')
         layers=re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',source)
         styles=''.join((ROOT/path).read_text(encoding='utf-8') for path in layers)
-        script=(ROOT/'frontend/js/shared-notifications.js').read_text(encoding='utf-8')
+        script=UI_CONTROLS+(ROOT/'frontend/js/shared-notifications.js').read_text(encoding='utf-8')
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:
@@ -3193,7 +3193,7 @@ class BrowserDiary(unittest.TestCase):
             try:
                 page=browser.new_page(viewport={'width':390,'height':700})
                 page.set_content('<style>article{height:700px}</style><main></main>')
-                page.add_script_tag(content=(ROOT/'frontend/js/journal-audio.js').read_text()+'\n'+(ROOT/'frontend/js/journal-music.js').read_text())
+                page.add_script_tag(content=UI_CONTROLS+(ROOT/'frontend/js/journal-audio.js').read_text()+'\n'+(ROOT/'frontend/js/journal-music.js').read_text())
                 page.evaluate("""()=>{
                   const feed=document.querySelector('main');
                   const b=(text,fn)=>{const el=document.createElement('button');el.onclick=fn;return el};
@@ -4023,7 +4023,7 @@ class BrowserDiary(unittest.TestCase):
         with sync_playwright() as pw, pw.chromium.launch(headless=True) as browser:
             page=browser.new_page(viewport={'width':320,'height':700})
             page.set_content('<main id="studentJournalPage"></main>')
-            for name in ('journal-tools','journal-audio','journal-music','journal-card'):
+            for name in ('ui-controls','journal-tools','journal-audio','journal-music','journal-card'):
                 page.add_script_tag(content=(ROOT/('frontend/js/'+name+'.js')).read_text())
             page.add_script_tag(content=journal_dropdown_script())
             page.evaluate("""() => {
@@ -5473,6 +5473,17 @@ class BrowserDiary(unittest.TestCase):
             btn(b,'뒤로').click()
             b.get_by_label('정원 공개 범위').select_option('public')
             expect(btn(b,'정원 링크 복사')).to_be_visible()
+            b.evaluate('''Object.defineProperty(navigator, 'clipboard', {value:{
+                writeText:async value=>{window.copied=value}
+            }})''')
+            btn(b,'내 코드 복사').click()
+            expect(b.locator('.friend-sheet [role=status]')).to_have_text('복사했어요.')
+            self.assertEqual(b.evaluate('window.copied'),code)
+            b.evaluate("()=>{navigator.clipboard.writeText=async()=>{throw Error('denied')}}")
+            btn(b,'정원 링크 복사').click()
+            fallback=b.locator('.friend-sheet input[readonly]')
+            expect(fallback).to_have_value(origin+'/?page=home#garden='+code)
+            self.assertTrue(fallback.evaluate('e=>e.selectionStart===0 && e.selectionEnd===e.value.length'))
             btn(a,'닫기').click()
             a.evaluate("view('sevenBeatitudes')")
             a.locator('#sevenBeatitudesFilters').get_by_text('친구',exact=True).click(timeout=7000)
@@ -5705,7 +5716,7 @@ class BrowserDiary(unittest.TestCase):
         with sync_playwright() as pw, pw.chromium.launch(headless=True,args=['--no-sandbox']) as browser:
             page=browser.new_page()
             page.set_content('<main></main>')
-            for file in ('journal-tools','journal-card','journal-audio','journal-music'):
+            for file in ('ui-controls','journal-tools','journal-card','journal-audio','journal-music'):
                 page.add_script_tag(path=ROOT/'frontend/js'/(file+'.js'))
             requests=[]
             def media(route):
@@ -6122,7 +6133,7 @@ class BrowserDiary(unittest.TestCase):
                     const consentStorage=new Map();
                     Object.defineProperty(window,'localStorage',{configurable:true,value:{getItem:key=>consentStorage.get(key)??null,setItem:(key,value)=>consentStorage.set(key,value),removeItem:key=>consentStorage.delete(key)}});
                 """)
-                page.add_script_tag(content=(ROOT/'frontend/js/study-notices.js').read_text(encoding='utf-8'))
+                page.add_script_tag(content=UI_CONTROLS+(ROOT/'frontend/js/study-notices.js').read_text(encoding='utf-8'))
                 for kind in ('listening','shadowing','correction','speaking','speakingPronunciation'):
                     page.evaluate("(kind)=>{window.result=StudioStudyNotices.request(kind,{owner:'student:alice',settings:true})}",kind)
                     expect(page.locator('dialog')).to_be_visible()

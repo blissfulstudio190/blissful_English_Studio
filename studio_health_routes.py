@@ -51,15 +51,22 @@ def collect_health_checks(c, current, latest, bank_sync, disk_warning):
         disk_warning=disk_warning)
 
 
+def backup_disk_snapshot(*, rounded=False):
+    files=database_backups.backup_files(database_backups.backup_directory())
+    latest=max((p.stat().st_mtime for p in files if p.name.startswith('blissful-daily-')),default=None)
+    usage=shutil.disk_usage(Path(settings.DB).resolve().parent)
+    percent=100*usage.used/usage.total if usage.total else None
+    if rounded and percent is not None: percent=round(percent,1)
+    value=percent if percent is not None else 0
+    warning='critical' if value>=95 else 'high' if value>=85 else 'watch' if value>=70 else 'normal'
+    return latest,usage,percent,warning,files
+
+
 def refresh_operational_alerts(current):
     # Reuse authenticated scheduled jobs, never block payment or booking writes.
     if not settings.PUBLIC or settings.STAGING or settings.REVIEW_MODE: return
     try:
-        files=[p for p in database_backups.backup_files(database_backups.backup_directory()) if p.name.startswith('blissful-daily-')]
-        latest=max((p.stat().st_mtime for p in files),default=None)
-        usage=shutil.disk_usage(Path(settings.DB).resolve().parent)
-        percent=100*usage.used/usage.total if usage.total else 0
-        warning='critical' if percent>=95 else 'high' if percent>=85 else 'watch' if percent>=70 else 'normal'
+        latest,_,_,warning,_=backup_disk_snapshot()
         with context.db(settings.DB,timeout=1) as c:
             bank=c.execute('SELECT checked,mode FROM bankapi_sync_state WHERE id=1').fetchone()
             checks=collect_health_checks(c,current,latest,dict(bank) if bank else None,warning)
@@ -100,13 +107,9 @@ def register_routes(app):
                 bank_sync=c.execute('SELECT checked,mode,received,candidates,issued FROM bankapi_sync_state WHERE id=1').fetchone()
                 unresolved=c.execute("SELECT COUNT(*) FROM pass_orders WHERE status IN ('processing','review')").fetchone()[0]
                 failed=c.execute("SELECT COUNT(*) FROM notification_log WHERE state='failed_or_uncertain' AND claimed>=?",(time.time()-86400,)).fetchone()[0] if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='notification_log'").fetchone() else None
-            files=[p for p in database_backups.backup_files(database_backups.backup_directory()) if p.name.startswith('blissful-daily-')]
-            latest=max((p.stat().st_mtime for p in files),default=None)
-            usage=shutil.disk_usage(Path(settings.DB).resolve().parent)
-            used_percent=round(100*usage.used/usage.total,1) if usage.total else None
-            warning='critical' if used_percent is not None and used_percent>=95 else 'high' if used_percent is not None and used_percent>=85 else 'watch' if used_percent is not None and used_percent>=70 else 'normal'
+            latest,usage,used_percent,warning,files=backup_disk_snapshot(rounded=True)
             db_bytes=Path(settings.DB).stat().st_size
-            backup_bytes=sum(p.stat().st_size for p in database_backups.backup_files(database_backups.backup_directory()))
+            backup_bytes=sum(p.stat().st_size for p in files)
             with context.db(settings.DB) as c:
                 checks=collect_health_checks(c,context.now(),latest,dict(bank_sync) if bank_sync else None,warning)
                 journal_mode=c.execute('PRAGMA journal_mode').fetchone()[0]

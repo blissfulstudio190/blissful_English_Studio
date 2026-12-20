@@ -1,5 +1,5 @@
 import re
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 from flask import jsonify, request
 
@@ -38,11 +38,11 @@ def get_slots():
 
 
 def changeable(r):
-    return bool(r['pass_order'] and r['status'] in ('paid','demo') and datetime.fromisoformat(r['date']+'T'+r['start']).replace(tzinfo=settings.KST)-context.now()>=timedelta(hours=48))
+    return bool(r['pass_order'] and r['status'] in ('paid','demo') and context.booking_start(r)-context.now()>=timedelta(hours=48))
 
 
 def cancellable(r):
-    return bool(r and r['pass_order'] and r['status'] in ('paid','demo') and datetime.fromisoformat(r['date']+'T'+r['start']).replace(tzinfo=settings.KST)>context.now())
+    return bool(r and r['pass_order'] and r['status'] in ('paid','demo') and context.booking_start(r)>context.now())
 
 
 def order_rows(c,ident):
@@ -68,7 +68,7 @@ def checked_meet_url(value):
 
 
 def admin_changeable(r):
-    return bool(r and r['student_id'] and r['duration'] in settings.VALID_DURATIONS and r['status'] in ('paid','demo') and datetime.fromisoformat(r['date']+'T'+r['start']).replace(tzinfo=settings.KST)>context.now())
+    return bool(r and r['student_id'] and r['duration'] in settings.VALID_DURATIONS and r['status'] in ('paid','demo') and context.booking_start(r)>context.now())
 
 
 def register_routes(app):

@@ -5,11 +5,11 @@ network requests terminate here. Only an opaque subject and mailbox claims
 may reach the account-linking code. No credential belongs in the app's JSON
 responses, a redirect query or an exception logged by the caller.
 """
+from studio_contact_fields import valid_email_syntax
 import base64
 import hashlib
 import json
 import os
-import re
 import secrets
 from urllib.parse import urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
@@ -100,7 +100,7 @@ def email_address(value):
     aliases or different domains into the same account.
     """
     email = value.strip().lower() if isinstance(value, str) else ''
-    if len(email) > 200 or not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+', email) or email.endswith('.invalid'):
+    if len(email) > 200 or not valid_email_syntax(email) or email.endswith('.invalid'):
         return ''
     return email
 

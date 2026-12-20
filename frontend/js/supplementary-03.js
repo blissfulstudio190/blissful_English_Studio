@@ -28,13 +28,11 @@ function saveDraft(){if(owner)drafts.set(owner,teacherComposer.value)}
 
 // One conversation renderer. Dates are grouped in KST; no message text is interpolated as HTML.
 function renderDirectConversation(target,rows,self){
- const dayFormat=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'long',day:'numeric'});
- const timeFormat=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',hour:'numeric',minute:'2-digit'});
  const timestamp=m=>{const n=Number(m.created);return Number.isFinite(n)&&n>0?studioTimestampMillis(n):0};
  let lastDay='',lastSender='',lastTime='';const lastMine=rows.reduce((last,m,i)=>m.sender===self?i:last,-1);
  rows.forEach((m,i)=>{
-  const created=timestamp(m),stamp=created?new Date(created):null;
-  const day=stamp?dayFormat.format(stamp):'',time=stamp?timeFormat.format(stamp):orderDate(m),mine=m.sender===self;
+  const created=timestamp(m);
+  const day=created?seoulConversationDay(m.created):'',time=created?seoulConversationTime(m.created):orderDate(m),mine=m.sender===self;
   if(day&&day!==lastDay){target.append(make('div','direct-date-separator',day));lastSender='';lastTime='';lastDay=day}
   const item=make('div','direct-message-row'+(mine?' mine':'')),bubble=make('div','direct-bubble'+(mine?' mine':''));
   bubble.append(make('p','',m.text));item.append(bubble);

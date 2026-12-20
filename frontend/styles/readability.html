@@ -1773,7 +1773,6 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  body>header>nav#studioHeaderNav.header-nav{
   gap:4px!important;padding:4px 6px!important;justify-content:flex-start!important;align-items:center!important;
  }
- body>header>nav#studioHeaderNav.header-nav :is(.nav-left,.nav-right,.header-student-session){display:contents!important}
  body>header>nav#studioHeaderNav.header-nav #studioHeaderMenuToggle:not([hidden]){
   display:inline-flex;align-items:center;justify-content:center;gap:5px;order:100;
   box-sizing:border-box;min-height:var(--studio-ui-control);max-width:100%;padding:4px 8px;margin:0;
@@ -4462,14 +4461,14 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
 
  dialog:is(.studio-compact-dialog,.notebook-save-dialog,.pdf-dictionary-dialog) {
   box-sizing:border-box;
-  width:min(var(--studio-dialog-limit,560px),calc(100% - 32px));
-  max-height:calc(min(100%,100dvh) - 32px);
+  width:min(var(--studio-dialog-limit,560px),calc(100% - var(--studio-dialog-gutter,32px)));
+  max-height:calc(min(100%,100dvh) - var(--studio-dialog-height-gutter,32px));
   padding:16px;
   overflow:auto;
   overflow-wrap:anywhere;
  }
  dialog:is(.studio-compact-dialog,.notebook-save-dialog,.pdf-dictionary-dialog)::backdrop {
-  background:rgb(40 36 53 / 30%);
+  background:var(--studio-dialog-backdrop,rgb(40 36 53 / 30%));
  }
  dialog.studio-compact-dialog > .month {
   display:flex;align-items:center;justify-content:space-between;
