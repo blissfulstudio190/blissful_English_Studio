@@ -1,6 +1,8 @@
 # Studio shared design system
 
-The shared screen-only component layer is `frontend/styles/readability.html`, loaded after the legacy style fragments. Use the existing semantic classes rather than introducing new page-specific visual variants.
+Use `frontend/styles/design-tokens.html` for common type, color, surface, spacing and touch target defaults. Keep the general 8px control gap separate from the 6px compact menu gap and the student header's 12px destination gap. The teacher header uses a compact fallback when the student header variable is absent. Leave page widths, breakpoints, local state and print overrides with their components.
+
+The notification panel is owned by `frontend/styles/notification-center.html`. The card paints its own state once. The open button and the icon actions are sibling targets, and the detail preserves line breaks. The shared screen-only component layer is `frontend/styles/readability.html`, loaded after the legacy style fragments. Use the existing semantic classes rather than introducing new page-specific visual variants.
 
 | Component | Shared contract |
 | --- | --- |
@@ -12,7 +14,7 @@ The shared screen-only component layer is `frontend/styles/readability.html`, lo
 | Navigation | header-nav, profile-navigation, tablists and existing ARIA selected/current states. |
 | Cards | card, board-post, daily-post, diary-feed-post, extra-item; semantic pass/status/pinned variants remain distinct. |
 | Filters | list-filters, acct-toolbar, board-compact-filters, daily-filters and teacher-msg-toolbar. |
-| Dialogs | native dialog, viewport bounds, keyboard focus; dedicated fullscreen and print behaviors preserved. |
+| Dialogs | Use native dialogs with keyboard focus. Add `studio-compact-dialog` for short forms and confirmations, capped at 560px with 16px viewport gutters. Keep dedicated reading, fullscreen and print layouts. |
 | Notifications | shared-notifications.js presents recognized visible inline errors in a persistent dismissible viewport panel; inline validation remains authoritative. No automatic retries or server changes. |
 | Page backgrounds | Soft warm ivory `#FCFBF9` around content, with white writing and reading areas, exam questions, message fields, dropdowns and dialogs. Sage filter strips and pale lavender or sage profile fields separate controls. Focus uses a white field with a purple outline. Preserve banner artwork, reading themes, templates and print. |
 | Reading surfaces | white content, dark sage playback, red microphone/recording, neutral pause/stop/skip, lavender available feedback; compact settings contain volume and explicit opt-in floating player. User-authored formatting remains editable. |
@@ -60,6 +62,8 @@ Use 수강권 충전 (the pass purchase page) as the width reference for both st
 Public and student navigation starts 12px from the viewport edge. Keep 10px above and below the controls, 12px between destinations, and 6px between the bell and menu on the right. Only the bell and menu are circular. Destination buttons keep their 8px corner radius even in icon-only mode. The public desktop artwork sits above the row. On internal student pages and on compact screens, the wordmark starts on the left of the row. Hide the five student labels together when space is limited, while retaining accessible names and 44px target height. My Learning has six visible destinations in three desktop columns and two mobile columns; its heading is My Learning and its status destination is Overview. My Lessons groups lesson notes and lesson materials into a secondary tablist. Individual student notes, including homework links, open as pages. Settle pending homework before navigating away and preserve the draft when a save fails and the student cancels navigation. My Progress is a single compact card with its period selector in the title row, three equally sized study-day, completed-lesson and diary-entry metrics, and the existing seven-day report details available only when Last 7 Days is selected. Keep the Today’s Learning quick action icons visible even after the shared label observer processes dynamic text.
 
 My Profile keeps the entire avatar interactive with a camera badge and an accessible name. The desktop row continues with 구매내역, 수강내역, 예약, 메시지 and 설정, in order, with 4px gaps. On phones show the first three labels and 메뉴. The dropdown sits 2px below its trigger, fits its contents, and has no outer padding or row gaps. Maintain 44px targets, Escape dismissal and keyboard focus. Keep notifications within 설정 → 개인정보 above 회원탈퇴 for eligible accounts. 수강내역 shows past lessons and gives access to certificates. A lesson ending does not establish attendance.
+
+My Learning and My Profile share `frontend/styles/student-navigation.html`. Keep 8px from the heading block to the menu, 4px between buttons, 6px before a visible submenu and 8px from its divider to the first content row. Learning keeps 48px main buttons and 44px minimum subtabs. The lesson filter and materials heading align with both edges of the menu. Let the month filter wrap only when it no longer fits. Keep the guest trial notes inside Overview.
 
 Learning destinations keep their existing navigation with a 180ms opacity-only entry transition, disabled under reduced-motion preferences. My Profile’s purchase history (not the learning dashboard) shows same-size ticket blocks using ivory (25), green (50), blue (100), with gray consumed passes and proportional partial fills.
 

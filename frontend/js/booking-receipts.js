@@ -54,7 +54,7 @@ async function viewOrderReceipt(id){
   el.append(canvas);el.classList.add('receipt-rendered');
  }catch(e){if(epoch===receiptPreviewEpoch&&student?.id===owner&&!admin)alert(e.message||'영수증을 불러오지 못했습니다.');console.warn('Receipt preview rendering failed',e);}
 }
-function receiptFilename(order){const name=[student?.english_first_name,student?.english_last_name].filter(Boolean).join('').replace(/[^\p{L}\p{N}'-]/gu,'')||'Member';const stamp=Number(order?.paid_at||order?.created);let day=today();if(Number.isFinite(stamp)&&stamp>0){const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(stamp<1e12?stamp*1000:stamp)).map(x=>[x.type,x.value]));day=p.year+'-'+p.month+'-'+p.day;}return name+'-'+day+'-receipt.pdf';}
+function receiptFilename(order){const name=[student?.english_first_name,student?.english_last_name].filter(Boolean).join('').replace(/[^\p{L}\p{N}'-]/gu,'')||'Member';const stamp=Number(order?.paid_at||order?.created);const day=Number.isFinite(stamp)&&stamp>0?seoulDayKey(stamp<1e12?stamp*1000:stamp):today();return name+'-'+day+'-receipt.pdf';}
 function buildManualReceipt(r,el,preview=false){
  initReceiptBody(el,'영수증 · Payment Receipt',fmt(r.amount));
  appendReceiptVat(el,r.amount);
@@ -107,7 +107,7 @@ function renderStudentManualReceipts(){
 }
 function openManualReceiptManager(owner){
  if(!admin||student||local||config.review||!owner?.id)return;
- let d=$('#manualReceiptDialog');if(!d){d=make('dialog');d.id='manualReceiptDialog';d.setAttribute('aria-labelledby','manualReceiptHeading');document.body.append(d)}
+ const d=studioFormDialog('manualReceiptDialog','manualReceiptHeading');
  d.replaceChildren();const head=make('div','month'),heading=make('h2','','영수증 발행 및 보관 내역');heading.id='manualReceiptHeading';
  const caption=make('div','studio-heading-caption');
  caption.append(heading,make('p','tiny','수납 확인용 영수증입니다. 수강권을 지급하거나 매출을 중복 기록하지 않으며 국세청 현금영수증은 별도입니다.'));
@@ -125,7 +125,7 @@ function openManualReceiptManager(owner){
  const methodLabel=make('label','','결제수단'),method=make('select');for(const m of ['계좌이체','카드결제','현금','기타'])method.append(new Option(m,m));methodLabel.append(method);f.append(methodLabel);
  const confirmLabel=make('label','check'),confirmBox=make('input');confirmBox.type='checkbox';confirmBox.required=true;confirmLabel.append(confirmBox,document.createTextNode('실제 수납된 금액과 내용을 확인했습니다.'));f.append(confirmLabel);
  const status=make('p','message');status.setAttribute('role','status');const preview=make('article','receipt-preview-body');preview.hidden=true;
- const actions=make('div','board-actions'),issue=make('button','primary','영수증 발행');issue.type='submit';
+ const actions=make('div','board-actions'),issue=submitButton('영수증 발행');
  let requestId=crypto.randomUUID();const identity=qaIdentity(),valid=()=>d.open&&admin&&!student&&qaIdentity()===identity&&d.contains(f);
  const value=()=>({owner:owner.id,buyer:fields.buyer.value.trim(),paid_on:paid.value,item:itemChoice.value==='custom'?customItem.value.trim():itemChoice.value,amount:Number(amount.value),method:method.value,confirmed:confirmBox.checked,request_id:requestId});
  const previewButton=button('미리보기','secondary',()=>{if(!fields.buyer.reportValidity()||!paid.reportValidity()||!itemChoice.reportValidity()||(!customItem.disabled&&!customItem.reportValidity())||!amount.reportValidity())return;buildManualReceipt(value(),preview,true);preview.hidden=false;void showManualReceiptCanvas(preview)});

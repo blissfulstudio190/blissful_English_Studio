@@ -659,7 +659,7 @@ test('visible speech offsets use compact UTF-16 runs, including repeated words',
 
 test('JSON transport cancels stale layout reads without normalising abort into an error',async()=>{
  const source=readFileSync(new URL('../frontend/js/booking-and-account.js',import.meta.url),'utf8');
- const transport=source.slice(source.indexOf('async function studioJsonRequest('),source.indexOf('function button('));
+ const transport=source.slice(source.indexOf('async function studioJsonRequest('),source.indexOf('function renderDur('));
  let requests=0;
  const api=vm.runInNewContext(transport+'\n;studioJsonRequest',{
   window:{},AbortController,DOMException,setTimeout,clearTimeout,student:null,
@@ -1423,4 +1423,38 @@ test('Azure boundary delegates only the remaining backward seconds and original 
 test('device backward boundary can delegate before the first utterance while paused',()=>{
  const boundary=[],queued=[];const player=engine.createPracticeSpeech({synth:{cancel(){},speak(u){queued.push(u)}},createUtterance:text=>({text}),configure:u=>{u.rate=1},onState(){},onError(){},onBackwardBoundary:seconds=>{boundary.push(seconds);return true}});
  player.start('Saved position.');player.pause();player.skip(-10);assert.deepEqual(boundary,[-10]);assert.equal(player.state,'paused');assert.equal(queued.length,1);player.stop();
+});
+
+test('Seoul day and board month change together at Korean midnight', () => {
+  const core=readFileSync(new URL('../frontend/js/booking-and-account.js',import.meta.url),'utf8');
+  const board=readFileSync(new URL('../frontend/js/boards-and-checkout.js',import.meta.url),'utf8');
+  const fmt=core.slice(core.indexOf('const bookingSeoulDayFormatter='),core.indexOf('const bookingPrettyDayFormatter='));
+  const month=board.split('\n').find(line=>line.startsWith('function boardMonthKey('));
+  const {seoulDayKey,boardMonthKey}=vm.runInNewContext(fmt+month+'\n({seoulDayKey,boardMonthKey})');
+  for(const [utc,key] of [['2026-12-31T14:59:59Z','2026-12-31'],['2026-12-31T15:00:00Z','2027-01-01'],['2028-02-28T15:00:00Z','2028-02-29']]){
+    const ms=Date.parse(utc);
+    assert.equal(seoulDayKey(ms),key);
+    assert.equal(boardMonthKey(ms/1000),key.slice(0,7));
+  }
+  assert.equal(boardMonthKey('bad-date'),'');
+});
+
+test('journal feedback marks only edited words, letters and punctuation at UTF-16 offsets',()=>{
+ const code=readFileSync(new URL('../frontend/js/journal-tools.js',import.meta.url),'utf8');
+ const diff=vm.runInNewContext(code+'\n;journalDiff');
+ for(const [before,after,red,green] of [
+  ['hello i am fine thank you','Hello, I am fine, thank you.',['h','i'],['H',',','I',',','.']],
+  ['🌿 I has a book.','🌿 I have a book.',['has'],['have']],
+  ['It was a goood day!','It was a good day!',['o'],[]],
+  ['We saw two cats','We saw two cats.',[],['.']],
+  ['We saw two cat.','We saw two cats.',[],['s']],
+  ['I read a book.','I read a good book.',[],['good']],
+  ['I really really like it.','I really like it.',['really'],[]],
+  ['I dont know.','I don’t know.',[],['’']],
+  ['I went home.\nIt was quiet.','I went home.\nIt was quiet.',[],[]]
+ ]){
+  const {removed,added}=diff(before,after);
+  assert.deepEqual(Array.from(removed,r=>before.slice(r.start,r.end)),red,before);
+  assert.deepEqual(Array.from(added,r=>after.slice(r.start,r.end)),green,after);
+ }
 });

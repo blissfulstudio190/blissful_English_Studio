@@ -4,6 +4,7 @@ import wave
 
 from flask import Response, jsonify, request, session
 
+from studio_http import PRIVATE_CACHE
 import studio_request_context as context
 import studio_settings as settings
 import studio_speech_service as speech_service
@@ -60,7 +61,7 @@ def register_routes(app):
             text=studio_text(x,'text',1200); options=tts_options(x)
             if not teacher and options[0]=='ana': return error('다른 음성을 선택해 주세요.',400)
             (raw,words,mime), cached=cached_speech(owner,teacher,text,options)
-            headers={'Cache-Control':'private, no-store','X-Speech-Cache':'hit' if cached else 'miss'}
+            headers={'Cache-Control':PRIVATE_CACHE,'X-Speech-Cache':'hit' if cached else 'miss'}
             if x.get('word_timing') is True:
                 response=jsonify(audio=base64.b64encode(raw).decode('ascii'),words=words,mime=mime,cached=cached)
                 response.headers.update(headers)

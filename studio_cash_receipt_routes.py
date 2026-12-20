@@ -1,5 +1,6 @@
 from flask import jsonify
 
+from studio_http import private_json
 import studio_cash_receipts as cash_receipts
 import studio_checkout_policy as checkout_policy
 import studio_request_context as context
@@ -74,4 +75,4 @@ def register_routes(app):
             try: url=cash_receipts.document(c,ident)
             except Exception: url=None
             if not url: return error('현금영수증 발급 상태를 확인해 주세요.',409)
-            response=jsonify(url=url);response.headers['Cache-Control']='private, no-store';return response
+            return private_json(url=url)

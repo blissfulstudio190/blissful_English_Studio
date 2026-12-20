@@ -3,6 +3,7 @@ from pathlib import Path
 
 from flask import Response, abort, request
 
+from studio_http import PRIVATE_CACHE, private_response
 import studio_request_context as context
 import studio_settings as settings
 from studio_request_context import auth
@@ -22,7 +23,7 @@ def analytics_enabled():
 
 def analytics_response(body, mimetype):
     # These endpoints depend on the current visitor's session and exclusion flag.
-    return Response(body, mimetype=mimetype, headers={'Cache-Control':'private, no-store', 'Vary':'Cookie'})
+    return Response(body, mimetype=mimetype, headers={'Cache-Control':PRIVATE_CACHE, 'Vary':'Cookie'})
 
 
 def analytics_client():
@@ -44,7 +45,7 @@ def persist_manual_exclusion(response):
     if (request.method == 'GET' and request.args.get('analytics') == 'off'
             and response.mimetype == 'text/html' and analytics_enabled()):
         response.set_cookie(EXCLUSION_COOKIE, '1', max_age=31536000, secure=True, samesite='Lax')
-        response.headers['Cache-Control'] = 'private, no-store'
+        private_response(response)
         response.vary.add('Cookie')
     return response
 

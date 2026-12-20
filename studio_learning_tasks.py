@@ -1,7 +1,8 @@
 """Private member checklist, stored using the existing owner-scoped item store."""
 import json
 from datetime import date
-from flask import jsonify, request
+from flask import request
+from studio_http import private_json
 from studio_items import studio_read, studio_save, studio_text
 from studio_request_context import now
 from studio_homework_tasks import accept_homework
@@ -183,9 +184,8 @@ def register_learning_task_routes(app, *, db, member_id, body, error):
                 if request.method == 'POST':
                     c.execute('BEGIN IMMEDIATE')
                     apply_task_change(c, owner, body(), day)
-                response = jsonify(items=learning_tasks(c, owner, day), limit=TASK_LIMIT)
+                response = private_json(items=learning_tasks(c, owner, day), limit=TASK_LIMIT)
                 c.commit()
-                response.headers['Cache-Control'] = 'private, no-store'
                 return response
         except LookupError as exc:
             return error(str(exc), 404)

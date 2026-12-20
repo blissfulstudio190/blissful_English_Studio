@@ -150,6 +150,23 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(feedback.call_args.args[0]['transcript'], 'I go park.')
             self.assertEqual(len(response.json['feedback']), 1)
 
+    def test_shared_private_http_responses(self):
+        from flask import Response
+        from studio_http import private_json, private_response
+        with self.studio.app.app_context():
+            for response in [private_json({'items': []}), private_json(items=[])]:
+                self.assertEqual(response.get_json(), {'items': []})
+                self.assertEqual(response.headers['Cache-Control'], 'private, no-store')
+            stream=Response(iter([b'first', b'second']), status=206, mimetype='audio/wav',
+                            headers={'Content-Range': 'bytes 0-10/20', 'Vary': 'Cookie'})
+            self.assertIs(private_response(stream), stream)
+            self.assertTrue(stream.is_streamed)
+            self.assertEqual(stream.status_code, 206)
+            self.assertEqual(stream.headers['Content-Range'], 'bytes 0-10/20')
+            self.assertEqual(stream.headers['Vary'], 'Cookie')
+            self.assertEqual(stream.headers['Cache-Control'], 'private, no-store')
+            self.assertEqual(stream.get_data(), b'firstsecond')
+
     def test_teacher_student_preview_bootstraps_only_the_sample_account(self):
         import json
         import re

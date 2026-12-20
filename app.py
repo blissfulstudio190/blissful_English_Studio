@@ -134,6 +134,7 @@ from studio_speech_service import (
     tts_reserve,
 )
 from studio_web import app
+from studio_http import private_json
 from studio_workspace_schema import init_workspace, install_teacher_notice_triggers
 
 
@@ -236,7 +237,7 @@ register_reader_library_routes(
 tts_routes.register_routes(app)
 pronunciation_routes.register_routes(app)
 speaking_routes.register_routes(app)
-instructor_routes.register_instructors(app, context, speaking_routes.no_store)
+instructor_routes.register_instructors(app, context, private_json)
 calendar_sync.register_routes(app)
 app.after_request(calendar_sync.calendar_sync_after_booking)
 social_media.register_routes(app)
