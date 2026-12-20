@@ -2,7 +2,7 @@
 import json
 import time
 
-from flask import jsonify
+from studio_http import private_json
 from studio_items import studio_text
 from studio_lesson_notes import lesson_note_materials, teacher_note_allowed
 from studio_lesson_note_options import homework_options, library_selection, draft_lesson_date
@@ -51,12 +51,6 @@ def save_draft(c, owner, booking, x, current, latest, error):
     return c.execute('SELECT id,payload,updated FROM lesson_note_drafts WHERE id=?',(current,)).fetchone(), None
 
 
-def private_response(**data):
-    response = jsonify(**data)
-    response.headers['Cache-Control'] = 'private, no-store'
-    return response
-
-
 def draft_version(c, owner, booking, x, error):
     revision = x.get('version')
     if type(revision) is not int:
@@ -68,7 +62,7 @@ def draft_version(c, owner, booking, x, error):
     if not row:
         return error('초안 기록이 없습니다.',404)
     c.commit()
-    return private_response(version=row['id'],draft=json.loads(row['payload']),updated=row['updated'])
+    return private_json(version=row['id'],draft=json.loads(row['payload']),updated=row['updated'])
 
 
 def draft_response(c, owner, booking, x, action, error):
@@ -87,7 +81,7 @@ def draft_response(c, owner, booking, x, action, error):
         (owner, booking)
     )]
     c.commit()
-    return private_response(version=current, draft=json.loads(latest['payload']) if latest else None,
+    return private_json(version=current, draft=json.loads(latest['payload']) if latest else None,
                             history=history)
 
 

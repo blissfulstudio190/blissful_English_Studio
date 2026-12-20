@@ -5,8 +5,9 @@ import secrets
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-from flask import jsonify, request
+from flask import request
 
+from studio_http import private_json
 from studio_question_routes import register_bank
 from studio_speaking_plan_routes import register_plan
 from studio_speaking_results import register_results
@@ -61,16 +62,10 @@ def suggest(fields, day):
     return parse_estimate(result, fields) if estimate else parse_suggestion(result, fields)
 
 
-def no_store(data):
-    response = jsonify(data)
-    response.headers['Cache-Control'] = 'private, no-store'
-    return response
-
-
 def register_routes(app):
-    register_results(app, context, no_store)
-    register_plan(app, context, no_store)
-    register_bank(app, context, no_store, enabled, provider_request, reserve_usage, record_openai_usage)
+    register_results(app, context, private_json)
+    register_plan(app, context, private_json)
+    register_bank(app, context, private_json, enabled, provider_request, reserve_usage, record_openai_usage)
 
     # Both modes share rotation. The session determines ownership; the supplied
     # account is only a guard against a stale tab following a login change.
@@ -91,7 +86,7 @@ def register_routes(app):
                 return context.error('출제 기록 형식을 확인해 주세요.')
             keys = merge_history(c, student['id'], exam, seed, pending)
             today = context.now()
-            return no_store({'keys': keys, 'edition': max(0, (today.year - 2027)*12 + today.month)})
+            return private_json({'keys': keys, 'edition': max(0, (today.year - 2027)*12 + today.month)})
 
     @app.route('/api/studio/speaking-feedback', methods=['GET', 'POST'])
     def speaking_feedback():
@@ -102,7 +97,7 @@ def register_routes(app):
             if not student or student['guest_trial'] or context.auth():
                 return context.error('회원 로그인 후 이용해 주세요.', 403)
             if request.method == 'GET':
-                return no_store({'enabled': enabled()})
+                return private_json({'enabled': enabled()})
             if not enabled():
                 return context.error('AI 분석 서비스가 아직 활성화되지 않았습니다.', 503)
             try:
@@ -126,7 +121,7 @@ def register_routes(app):
                 return context.error('오늘 AI 분석 이용 한도에 도달했습니다. 내일 다시 이용해 주세요.', 429)
         try:
             result = transcribe(parameters) if action == 'transcribe' else suggest(parameters, day)
-            return no_store(result)
+            return private_json(result)
         except HTTPError as error:
             if error.code == 402:
                 with context.db() as c:

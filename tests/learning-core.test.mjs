@@ -1424,3 +1424,17 @@ test('device backward boundary can delegate before the first utterance while pau
  const boundary=[],queued=[];const player=engine.createPracticeSpeech({synth:{cancel(){},speak(u){queued.push(u)}},createUtterance:text=>({text}),configure:u=>{u.rate=1},onState(){},onError(){},onBackwardBoundary:seconds=>{boundary.push(seconds);return true}});
  player.start('Saved position.');player.pause();player.skip(-10);assert.deepEqual(boundary,[-10]);assert.equal(player.state,'paused');assert.equal(queued.length,1);player.stop();
 });
+
+test('Seoul day and board month change together at Korean midnight', () => {
+  const core=readFileSync(new URL('../frontend/js/booking-and-account.js',import.meta.url),'utf8');
+  const board=readFileSync(new URL('../frontend/js/boards-and-checkout.js',import.meta.url),'utf8');
+  const fmt=core.slice(core.indexOf('const bookingSeoulDayFormatter='),core.indexOf('const bookingPrettyDayFormatter='));
+  const month=board.split('\n').find(line=>line.startsWith('function boardMonthKey('));
+  const {seoulDayKey,boardMonthKey}=vm.runInNewContext(fmt+month+'\n({seoulDayKey,boardMonthKey})');
+  for(const [utc,key] of [['2026-12-31T14:59:59Z','2026-12-31'],['2026-12-31T15:00:00Z','2027-01-01'],['2028-02-28T15:00:00Z','2028-02-29']]){
+    const ms=Date.parse(utc);
+    assert.equal(seoulDayKey(ms),key);
+    assert.equal(boardMonthKey(ms/1000),key.slice(0,7));
+  }
+  assert.equal(boardMonthKey('bad-date'),'');
+});

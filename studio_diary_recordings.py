@@ -4,6 +4,7 @@ import uuid
 import wave
 from io import BytesIO
 from flask import request, Response
+from studio_http import PRIVATE_CACHE
 from studio_diary_schema import ensure_diary_schema as schema
 
 
@@ -85,4 +86,4 @@ def register_diary_recordings(app, db, diary_owner, now, reply, diary_entry_key)
             row=c.execute('SELECT audio FROM diary_recordings WHERE owner=? AND id=?',(owner,request.args.get('id',''))).fetchone()
             if not row:
                 return reply(404,error='녹음을 찾을 수 없습니다.')
-            return Response(row['audio'],mimetype='audio/wav',headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'})
+            return Response(row['audio'],mimetype='audio/wav',headers={'Cache-Control':PRIVATE_CACHE,'X-Content-Type-Options':'nosniff'})

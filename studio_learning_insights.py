@@ -7,7 +7,8 @@ from datetime import timedelta
 import json
 import re
 
-from flask import jsonify, request
+from flask import request
+from studio_http import private_json
 from studio_vocab_review import init_vocab_review, review_vocab, vocab_review_due
 
 GOAL_FIELDS=('read','listen','write','shadow')
@@ -149,8 +150,8 @@ def register_learning_insights(app,*,db,member_id,body,error,now):
         try:
             with db() as c:
                 values=save_goals(c,owner,body()) if request.method=='POST' else daily_goals(c,owner)
-                c.commit();response=jsonify(goals=values)
-                response.headers['Cache-Control']='private, no-store';return response
+                c.commit()
+                return private_json(goals=values)
         except (ValueError,TypeError) as exc:return error(str(exc),400)
 
     @app.route('/api/learning/vocab-review',methods=['GET','POST'])
@@ -162,8 +163,7 @@ def register_learning_insights(app,*,db,member_id,body,error,now):
                 today=now().date()
                 if request.method=='POST':
                     c.execute('BEGIN IMMEDIATE');review_vocab(c,owner,body(),today);c.commit()
-                response=jsonify(**vocab_review_due(c,owner,today.isoformat(),items=True))
-                response.headers['Cache-Control']='private, no-store';return response
+                return private_json(**vocab_review_due(c,owner,today.isoformat(),items=True))
         except LookupError as exc:return error(str(exc),404)
         except RuntimeError as exc:return error(str(exc),409)
         except (ValueError,TypeError) as exc:return error(str(exc),400)
@@ -173,6 +173,6 @@ def register_learning_insights(app,*,db,member_id,body,error,now):
         owner=member_id()
         if not owner:return error('Member sign-in required.',403)
         try:
-            with db() as c:response=jsonify(items=search_learning(c,owner,request.args.get('q',''),now().timestamp()))
-            response.headers['Cache-Control']='private, no-store';return response
+            with db() as c:
+                return private_json(items=search_learning(c,owner,request.args.get('q',''),now().timestamp()))
         except ValueError as exc:return error(str(exc),400)

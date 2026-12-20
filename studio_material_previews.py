@@ -3,6 +3,7 @@ import json
 
 from flask import jsonify, request, session
 
+from studio_http import private_json
 import studio_request_context as context
 from studio_documents import READER_FILE_MAX
 from studio_docx import preview_blocks
@@ -19,11 +20,10 @@ from studio_web import app
 def render_material_pdf(document,saved,entries):
     try:
         if entries is not None:
-            response=jsonify(**material_pdf_export(document,entries))
+            return private_json(**material_pdf_export(document,entries))
         else:
             layout=pdf_page_layout(document.raw,document.page,ocr=request.args.get('ocr')=='1' or bool(saved.get('marks')))
-            response=jsonify(**layout,revision=document.revision,marks=saved.get('marks',[]),notes=saved.get('notes',[]))
-        response.headers['Cache-Control']='private, no-store';return response
+            return private_json(**layout,revision=document.revision,marks=saved.get('marks',[]),notes=saved.get('notes',[]))
     except LookupError: return error('Page not found.',404)
     except RuntimeError: return error('PDF viewer busy. Retry shortly.',503)
     except Exception:
@@ -70,8 +70,6 @@ def register_routes(app):
                 raw = base64.b64decode(attachment['data'], validate=True)
                 if len(raw) > READER_FILE_MAX:
                     raise ValueError('Too large')
-                response = jsonify(blocks=preview_blocks(raw))
-                response.headers['Cache-Control'] = 'private, no-store'
-                return response
+                return private_json(blocks=preview_blocks(raw))
             except Exception:
                 return error('Word 문서를 미리 볼 수 없습니다. 원본을 다운로드해 주세요.',422)

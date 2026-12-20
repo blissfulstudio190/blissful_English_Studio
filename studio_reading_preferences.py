@@ -1,5 +1,6 @@
 """Private teacher and member reading voice preferences."""
 from flask import jsonify, request, session
+from studio_http import private_json
 from studio_speech_config import DEFAULT_READING_VOICE
 
 
@@ -21,9 +22,7 @@ def register_reading_preference_routes(app, *, connect, auth, review_request, st
                 choice=body().get('voice')
                 if not valid_reading_voice(choice,voices()): return error('Invalid voice.',400)
                 c.execute('UPDATE teacher_identity SET speech_voice=? WHERE id=1',(choice,))
-            response=jsonify(voice=teacher_reading_voice(c))
-            response.headers['Cache-Control']='private, no-store'
-            return response
+            return private_json(voice=teacher_reading_voice(c))
 
     @app.post('/api/student/speech-voice')
     def student_speech_voice():

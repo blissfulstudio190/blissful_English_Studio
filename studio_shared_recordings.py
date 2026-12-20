@@ -5,6 +5,7 @@ from io import BytesIO
 
 from flask import jsonify, request, session
 
+from studio_http import private_json, private_response
 import studio_request_context as context
 from studio_items import studio_text
 from studio_request_context import auth, body, error, review_request
@@ -27,10 +28,10 @@ def register_routes(app):
                     if not r: return error('Recording not found.',404)
                     from flask import send_file
                     response=send_file(BytesIO(r['audio']),mimetype='audio/wav',conditional=True,download_name='student-recording.wav',max_age=0)
-                    response.headers['Cache-Control']='private, no-store';response.headers['X-Content-Type-Options']='nosniff'
+                    private_response(response);response.headers['X-Content-Type-Options']='nosniff'
                     return response
                 r=c.execute('SELECT reference,duration,created FROM student_shared_recordings WHERE item_id=?',(item_id,)).fetchone()
-                response=jsonify(recording=dict(r) if r else None);response.headers['Cache-Control']='private, no-store';return response
+                return private_json(recording=dict(r) if r else None)
             try: x=body()
             except ValueError: return error('Invalid request.')
             if x.get('action')=='delete':

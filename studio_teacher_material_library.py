@@ -2,8 +2,9 @@
 import json
 import time
 
-from flask import jsonify, request
+from flask import request
 
+from studio_http import private_json
 import studio_request_context as context
 from studio_items import studio_attachment, studio_save, studio_text
 from studio_markup import clean_rich
@@ -183,9 +184,7 @@ def register_routes(app):
                     result = dict(item=item(c, request.args['id']))
                 else:
                     result = list_items(c, request.args)
-                response = jsonify(**result)
-                response.headers['Cache-Control'] = 'private, no-store'
-                return response
+                return private_json(**result)
         except LookupError as exc:
             return context.error(str(exc), 404)
         except (ValueError, TypeError, KeyError):
