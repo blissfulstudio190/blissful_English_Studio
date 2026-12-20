@@ -100,3 +100,51 @@ class InstructorScope(unittest.TestCase):
         rows[2]['transcript']=''
         with self.assertRaises(ValueError):
             full_mock(dict(exam='toss',items=rows))
+
+    def test_private_recording_requires_current_lead_and_roster(self):
+        import base64
+        import io
+        import wave
+        stream = io.BytesIO()
+        with wave.open(stream, 'wb') as audio:
+            audio.setparams((1, 2, 16000, 0, 'NONE', 'NONE'))
+            audio.writeframes(bytes(32000))
+        raw = stream.getvalue()
+        key = 'opic:topic:home:1#1'
+        answer = dict(id=key, question='Tell me about your routine.', transcript='private transcript',
+                      corrected='private correction', suggested='private suggestion', feedback='private feedback',
+                      mime='audio/wav', audio=base64.b64encode(raw).decode())
+        payload = dict(action='save', archive=True, account='a', attempt='private-1', exam='opic',
+                       mode='practice', goal='IH', seconds=1, words=2, distinct=2, fillers=0,
+                       wpm=120, pauses=0, samples=1, audioSamples=1, answers=[answer],
+                       tasks=[dict(task='Routine', id=key, recorded=True, assessed=True, issues=['grammar'])])
+        path = '/api/studio/speaking-answers?owner=a&attempt=private-1'
+        play = path + '&audio=0'
+        self.assertEqual(self.student.post(self.results, json=dict(payload,archive=False)).status_code,400)
+        saved = self.student.post(self.results, json=payload)
+        self.assertTrue(saved.json['rows'][0]['archived'])
+        self.assertNotIn('private transcript', saved.text)
+        self.assertEqual(self.student.get(path).json['answers'][0]['transcript'], 'private transcript')
+        self.assertEqual(self.student.get(play).data, raw)
+        self.assertEqual(self.student.get(path.replace('owner=a','owner=b')).status_code,403)
+        for client in (self.admin, self.teacher):
+            self.assertEqual(client.get(path).status_code,403)
+            self.assertEqual(client.get(play).status_code,403)
+        assignment = dict(login='reader',action='assign',owners=['a'],lead=True)
+        self.assertEqual(self.admin.post(self.manage,json=assignment).status_code,200)
+        self.assertTrue(self.teacher.get(self.route+'?owner=a').json['reviewAnswers'])
+        self.assertEqual(self.teacher.get(path).json['answers'][0]['corrected'],'private correction')
+        self.assertEqual(self.teacher.get(play,headers={'Range':'bytes=0-3'}).data, b'RIFF')
+        self.assertIn('no-store',self.teacher.get(play).headers['Cache-Control'])
+        self.assertNotIn('private transcript',self.admin.get(self.results+'?owner=a').text)
+        broken = dict(payload,answers=[dict(answer,audio='bad')])
+        self.assertEqual(self.student.post(self.results,json=broken).status_code,400)
+        self.assertEqual(self.teacher.get(play).data,raw)
+        self.admin.post(self.manage,json=dict(assignment,owners=[]))
+        self.assertEqual(self.teacher.get(play).status_code,403)
+        self.admin.post(self.manage,json=dict(assignment,lead=False))
+        self.assertEqual(self.teacher.get(path).status_code,403)
+        self.admin.post(self.manage,json=assignment)
+        self.student.post(self.results,json=dict(account='a',action='delete',attempt='private-1'))
+        self.assertEqual(self.teacher.get(play).status_code,404)
+        self.assertFalse(self.student.get(path).json['answers'])

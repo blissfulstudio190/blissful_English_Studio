@@ -94,7 +94,8 @@ def teaching(db, data, context, reply, pass_mode):
             if data.get('action') != 'note':
                 return context.error('허용되지 않는 요청입니다.',403)
             add_note(db,owner,target['name'],data)
-        return reply(lessons(db,owner,context.now().timestamp(),pass_mode()))
+        detail = lessons(db,owner,context.now().timestamp(),pass_mode())
+        return reply(dict(detail, reviewAnswers=accounts.lead(db) == login))
 
 
 def register_instructors(app, context, reply, pass_mode=production_passes):

@@ -15,6 +15,23 @@ def install(db):
         login TEXT NOT NULL REFERENCES instructors(login) ON DELETE CASCADE,
         owner TEXT NOT NULL REFERENCES students(id) ON DELETE CASCADE,
         PRIMARY KEY(login,owner))""")
+    # The administrator explicitly designates one lead account. A display
+    # name, username or an ordinary instructor assignment never grants access.
+    db.execute('''CREATE TABLE IF NOT EXISTS speaking_lead(
+        singleton INTEGER PRIMARY KEY CHECK(singleton=1),
+        login TEXT NOT NULL REFERENCES instructors(login) ON DELETE CASCADE)''')
+
+
+def lead(db):
+    row = db.execute('SELECT login FROM speaking_lead WHERE singleton=1').fetchone()
+    return row[0] if row else None
+
+
+def designate(db, login, enabled):
+    if enabled:
+        db.execute('INSERT OR REPLACE INTO speaking_lead VALUES(1,?)', (login,))
+    else:
+        db.execute('DELETE FROM speaking_lead WHERE login=?', (login,))
 
 
 def directory(db):
@@ -24,7 +41,7 @@ def directory(db):
     for login, owner in db.execute('SELECT login,owner FROM instructor_roster'):
         roster.setdefault(login, []).append(owner)
     accounts = db.execute('SELECT login,enabled FROM instructors ORDER BY login')
-    return dict(students=[dict(id=k, name=v) for k,v in people],
+    return dict(lead=lead(db), students=[dict(id=k, name=v) for k,v in people],
                 accounts=[dict(login=k, enabled=bool(v), owners=roster.get(k, [])) for k,v in accounts])
 
 
@@ -55,6 +72,15 @@ def credential(data, login):
     return password_hash(password)
 
 
+def apply_review_role(db, login, action, data):
+    # Ordinary roster edits leave the role alone unless the admin actually
+    # changed the control. A disabled reviewer must be explicitly reappointed.
+    if action in ('create', 'assign') and 'lead' in data:
+        designate(db, login, data['lead'] is True)
+    if action == 'disable':
+        designate(db, login, False)
+
+
 def manage(db, data):
     login = login_name(data)
     action = data.get('action')
@@ -73,6 +99,7 @@ def manage(db, data):
             db.execute("UPDATE instructors SET enabled=0,version=version+1,ticket='' WHERE login=?", (login,))
         else:
             raise ValueError('계정 상태와 아이디를 확인해 주세요.')
+        apply_review_role(db, login, action, data)
     return directory(db)
 
 

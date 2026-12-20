@@ -430,13 +430,18 @@ function speakingProgress(owner,teacher=false){
  let version=0;
  function paint(rows){
   body.replaceChildren();
-  if(!rows.length){body.append(make('p','tiny',teacher?'저장된 결과가 없습니다.':'시험 종료 후 결과 요약을 저장하면 여기에 표시됩니다.'));return;}
+  if(!rows.length){body.append(make('p','tiny',teacher?'저장된 결과가 없습니다.':'시험 종료 후 결과를 저장하면 여기에 표시됩니다.'));return;}
   for(const exam of ['opic','toss']){
    const history=rows.filter(row=>row.exam===exam);
    if(!history.length)continue;
    const name=exam==='opic'?'OPIc':'TOEIC Speaking';
    const bands=history.filter(r=>r.band).slice(0,5).reverse().map(r=>r.band);
    body.append(make('h4','',name));
+   const comparisons=make('div');
+   body.append(comparisons);
+   if(history.length>1)import('/static/speaking-review.js').then(view=>{
+    if(valid()&&comparisons.isConnected)view.compare(comparisons,history);
+   }).catch(()=>{comparisons.textContent='비교 화면을 불러올 수 없습니다.';});
    if(bands.length)body.append(make('p','','답변 내용 기준 예상 범위 · '+bands.join(' → ')),make('p','tiny','공식 점수가 아니며 발음과 억양은 반영하지 않습니다.'));
    const groups=new Map(),grammar={article:'관사',tense:'시제',agreement:'주어와 동사의 일치',preposition:'전치사',plural:'단수·복수'};
    const recent=history.slice(0,5);
@@ -463,7 +468,7 @@ function speakingProgress(owner,teacher=false){
     .map(list=>list.filter(t=>t.issues.includes('grammar')).length+'/'+list.length);
    if(trend.length)body.append(make('p','','문법 지적 문항 / 분석 문항 · '+trend.join(' → ')));
    for(const r of history){
-    const row=make('details','insight-detail'),date=new Date(r.created*1000).toLocaleDateString('ko-KR',{timeZone:'Asia/Seoul'});
+    const row=make('details','insight-detail'),date=new Date(r.created*1000).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false});
     const n=r.tasks.filter(t=>t.recorded).length;
     row.append(make('summary','',date+' · '+(r.mode==='practice'?'연습':'실전')+' · '+n+'/'+r.tasks.length+'문항'+(r.band?' · '+r.band:'')));
     row.append(make('p','','목표 '+r.goal+' · 문항당 평균 녹음 '+Math.round(r.seconds/Math.max(1,n))+'초'));
@@ -473,8 +478,14 @@ function speakingProgress(owner,teacher=false){
     for(const point of points)row.append(make('p','',point));
     if(!teacher){
      const tools=make('div','board-actions');
+     if(r.archived){
+      const answers=make('div');row.append(answers);
+      import('/static/speaking-review.js').then(view=>{
+       if(valid()&&answers.isConnected)view.answerView(answers,owner,r,valid);
+      }).catch(()=>{answers.textContent='답변을 불러올 수 없습니다.';});
+     }else row.append(make('p','tiny','요약만 저장된 기록입니다.'));
      tools.append(button('삭제','secondary',()=>{
-      if(valid()&&confirm('이 요약을 삭제하면 수업 기록 화면에서도 사라집니다. 삭제할까요?'))void load({action:'delete',attempt:r.attempt,account:owner});
+      if(valid()&&confirm('이 결과와 저장한 녹음, 답변, 피드백을 삭제할까요? 수업 기록에서도 사라집니다.'))void load({action:'delete',attempt:r.attempt,account:owner});
      }));
      row.append(tools);
     }

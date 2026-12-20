@@ -27,6 +27,8 @@
   picker.value=selected;
   picker.onchange=()=>{
    const account=directory.accounts.find(a=>a.login===picker.value);
+   by('lead').checked=!!account&&directory.lead===account.login;
+   by('lead').defaultChecked=by('lead').checked;
    by('newName').hidden=!!account;manage.elements.login.disabled=!!account;
    manage.elements.password.value='';
    for(const b of manage.querySelectorAll('button'))b.hidden=account?b.value==='create'||(!account.enabled&&b.value==='disable'):b.value!=='create';
@@ -46,7 +48,13 @@
   if(!action)return;
   const data={action,login:by('account').value||manage.elements.login.value.trim()};
   if(['create','reset'].includes(action))data.password=manage.elements.password.value;
-  if(['create','assign'].includes(action))data.owners=new FormData(manage).getAll('owners');
+  if(['create','assign'].includes(action)){
+   data.owners=new FormData(manage).getAll('owners');
+   if(by('lead').checked!==by('lead').defaultChecked){
+    data.lead=by('lead').checked;
+    if(data.lead&&!confirm(data.login+' 계정에 담당 학생의 모의고사 원본 접근 권한을 부여할까요?'))return;
+   }
+  }
   if(['disable','reset'].includes(action)&&!confirm('현재 수업용 로그인이 종료됩니다. 계속할까요?'))return;
   e.submitter.disabled=true;
   try{
@@ -108,11 +116,24 @@
    }
   }
   const box=group('모의고사 결과 · '+detail.rows.length);
+  const review=import('/static/speaking-review.js').catch(()=>null);
+  for(const exam of ['opic','toss']){
+   const history=detail.rows.filter(r=>r.exam===exam);
+   if(history.length<2)continue;
+   const compare=node('div');compare.append(node('h2',exam==='opic'?'OPIc':'TOEIC Speaking'));box.append(compare);
+   review.then(view=>{if(seq===epoch&&compare.isConnected)view?.compare(compare,history);});
+  }
   for(const r of detail.rows){
    const item=node('article');
    item.append(node('h2',new Date(r.created*1000).toLocaleDateString('ko-KR')+' · '+(r.exam==='opic'?'OPIc':'TOEIC Speaking')+' · 목표 '+r.goal));
    if(r.band)item.append(node('p','텍스트 기준 예상 범위 · '+r.band+' (비공식)'));
    item.append(node('p','녹음 '+r.tasks.filter(t=>t.recorded).length+'/'+r.tasks.length+'문항'));
+   if(detail.reviewAnswers&&r.archived)review.then(view=>{
+    if(seq===epoch&&item.isConnected){
+     if(view)view.answerView(item,owner,r,()=>seq===epoch&&item.isConnected);
+     else item.append(node('p','답변을 불러올 수 없습니다.'));
+    }
+   });
    for(const t of r.tasks)if(t.issues.length)item.append(node('p',t.task+' · '+t.issues.join(', ')));
    box.append(item);
   }

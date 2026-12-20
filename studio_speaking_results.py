@@ -2,6 +2,9 @@
 import json
 import re
 
+import studio_speaking_archive as archive
+from studio_speaking_review import register_review
+
 TASKS = {
     'opic': ('Introduction', 'Description', 'Routine', 'Past experience',
              'Role-play: ask questions', 'Role-play: solve a problem', 'Related experience',
@@ -81,10 +84,13 @@ def ensure_table(c):
 
 def list_results(c, owner):
     ensure_table(c)
-    sql = 'SELECT attempt,created,summary FROM speaking_results WHERE owner=?'
+    archive.install(c)
+    sql = '''SELECT attempt,created,summary,EXISTS(
+        SELECT 1 FROM speaking_answers a WHERE a.owner=r.owner AND a.attempt=r.attempt)
+        FROM speaking_results r WHERE owner=?'''
     rows = c.execute(sql + ' ORDER BY created DESC, rowid DESC LIMIT 60', (owner,))
-    return [dict(json.loads(data), attempt=attempt, created=created)
-            for attempt, created, data in rows]
+    return [dict(json.loads(data), attempt=attempt, created=created, archived=bool(saved))
+            for attempt, created, data, saved in rows]
 
 
 def update_result(c, owner, data, created):
@@ -93,13 +99,22 @@ def update_result(c, owner, data, created):
     attempt = data.get('attempt')
     if not isinstance(attempt, str) or not re.fullmatch('[a-z0-9-]{8,72}', attempt):
         raise ValueError('Invalid session')
+    archive.install(c)
+    # Decode media before taking the write lock. No raw content is
+    # interpolated into the summary returned by list_results.
+    if action == 'save':
+        result = summary(data)
+        answers = archive.prepare(data, result)
     with c:
         c.execute('BEGIN IMMEDIATE')
         if action == 'save':
-            payload = json.dumps(summary(data), ensure_ascii=False)
+            payload = json.dumps(result, ensure_ascii=False)
+            # Keep the original timestamp and replace the corresponding
+            # answer set when the learner saves newly generated feedback.
             c.execute("""INSERT INTO speaking_results(owner,attempt,created,summary) VALUES(?,?,?,?)
                          ON CONFLICT(owner,attempt) DO UPDATE SET summary=excluded.summary""",
                       (owner, attempt, created, payload))
+            archive.replace(c, owner, attempt, answers)
             c.execute("""DELETE FROM speaking_results WHERE owner=? AND rowid NOT IN (
                 SELECT rowid FROM speaking_results WHERE owner=? ORDER BY created DESC,rowid DESC LIMIT 60)""",
                       (owner, owner))
@@ -109,6 +124,8 @@ def update_result(c, owner, data, created):
 
 
 def register_results(app, context, reply):
+    register_review(app, context, reply)
+
     @app.route('/api/studio/speaking-results', methods=['GET', 'POST'])
     def speaking_results():
         from flask import request
@@ -128,10 +145,13 @@ def register_results(app, context, reply):
                     result['library'] = bank(c, context.now())
                 return reply(result)
             try:
+                # The application default is 5 MiB. Only authenticated learners
+                # can submit a full session with up to 48 MiB of encoded audio.
+                request.max_content_length = 66 * 1024 * 1024
                 data = context.body()
                 if data.get('account') != owner:
                     return context.error('로그인을 확인해 주세요.', 403)
                 rows = update_result(c, owner, data, int(context.now().timestamp()))
                 return reply({'account': owner, 'rows': rows})
-            except (ValueError, TypeError):
+            except (ValueError, TypeError, AttributeError):
                 return context.error('결과를 확인해 주세요.')

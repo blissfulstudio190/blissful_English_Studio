@@ -1,0 +1,53 @@
+"""Read the learner's own exam or the assigned lead instructor's copy on demand."""
+from io import BytesIO
+import json
+
+from flask import request, send_file, session
+
+import studio_instructors as accounts
+
+
+def permitted(db, context, owner):
+    if context.auth() or context.review_request() or session.get('review_scope'):
+        return False
+    if session.get('instructor'):
+        # Validate the ticket, current role and current assignment for every
+        # recording, including media range requests after the page was opened.
+        login = accounts.principal(db)
+        return bool(login and accounts.lead(db) == login and db.execute(
+            'SELECT 1 FROM instructor_roster WHERE login=? AND owner=?',
+            (login, owner)).fetchone())
+    student = context.student(db)
+    return bool(student and not student['guest_trial'] and str(student['id']) == owner)
+
+
+def playback(db, key, position):
+    row = db.execute("""SELECT mime, recording FROM speaking_answers
+                        WHERE owner=? AND attempt=? AND position=?""",
+                     (*key, position)).fetchone()
+    if not row or not row[1]:
+        return None
+    response = send_file(BytesIO(row[1]), mimetype=row[0], conditional=True, etag=False)
+    response.headers['Cache-Control'] = 'private, no-store'
+    response.headers['X-Content-Type-Options'] = 'nosniff'
+    response.headers['Content-Security-Policy'] = "default-src 'none'; sandbox"
+    return response
+
+
+def register_review(app, context, reply):
+    @app.get('/api/studio/speaking-answers')
+    def read_answers():
+        key = (request.args.get('owner'), request.args.get('attempt'))
+        with context.db() as db, db:
+            db.execute('BEGIN')
+            if not permitted(db, context, key[0]):
+                return context.error('조회 권한이 없습니다.', 403)
+            # The caller already has the summary. Load only the selected attempt.
+            if not db.execute("SELECT 1 FROM sqlite_master WHERE name='speaking_answers'").fetchone():
+                return context.error('저장된 답변이 없습니다.', 404)
+            if 'audio' in request.args:
+                response = playback(db, key, request.args.get('audio', type=int))
+                return response or context.error('녹음이 없습니다.', 404)
+            rows = db.execute("""SELECT details, mime FROM speaking_answers
+                                 WHERE owner=? AND attempt=? ORDER BY position""", key)
+            return reply(dict(answers=[dict(json.loads(raw), recorded=bool(mime)) for raw, mime in rows]))
