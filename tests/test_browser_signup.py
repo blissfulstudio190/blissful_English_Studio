@@ -6,9 +6,12 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 from werkzeug.serving import make_server
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 UI_CONTROLS = (Path(__file__).resolve().parents[1] / 'frontend/js/ui-controls.js').read_text()
+
+
+STUDIO_DATES = (Path(__file__).resolve().parents[1] / 'frontend/js/studio-dates.js').read_text()
 
 
 class BrowserSignup(unittest.TestCase):
@@ -361,7 +364,7 @@ class BrowserSignup(unittest.TestCase):
 
     def test_pass_expiry_session_recovery_without_reason(self):
         source=(Path(__file__).resolve().parents[1]/'frontend/js/booking-and-account.js').read_text(encoding='utf-8')
-        helper=source[source.index('const bookingSeoulDayFormatter='):source.index('const bookingPrettyDayFormatter=')]
+        helper=STUDIO_DATES
         helper+=source[source.index('function passExpiryDate(r)'):source.index('let refundTarget=null')]
         harness="""let admin=true,student=null,config={},local=false,currentStudioView='';
         const $=s=>document.querySelector(s);
@@ -697,11 +700,12 @@ class BrowserSignup(unittest.TestCase):
         function trialAlreadyPurchased(){return false}
         function view(id){lastView=id;if(id==='checkout')renderCheckout()}
         """
-        sections=''.join((root/'frontend/pages'/name).read_text().replace('class="hidden" id=', 'id=', 1)
-                         for name in ('pass-purchase.html','checkout.html'))
+        from studio_pass_catalog import render_pass_values
+        sections=render_pass_values(''.join((root/'frontend/pages'/name).read_text().replace('class="hidden" id=', 'id=', 1)
+                         for name in ('pass-purchase.html','checkout.html')))
         harness="""const $=s=>document.querySelector(s);
-        const bundlePrices={25:{4:100000,8:192000},50:{4:190000,8:370000},100:{4:360000,8:700000}};
-        const bundleExpiryWeeks={1:3,4:6,8:10},fmt=n=>'₩'+n.toLocaleString('en-US');
+        const {bundlePrices,bundleExpiryWeeks,trialPrice}=JSON.parse(document.getElementById('studioPassCatalog').textContent);
+        const fmt=n=>'₩'+n.toLocaleString('en-US');
         function make(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e}
         function button(text,cls,fn){const b=make('button',cls,text);b.type='button';b.onclick=fn;return b}
         """
@@ -923,7 +927,7 @@ class BrowserSignup(unittest.TestCase):
         navigation=(root/'frontend/js/account-navigation.js').read_text()
         navigation=navigation[navigation.index('function selectProfilePane('):navigation.index("$('#profilePhotoEdit').onclick")]
         dialog=re.search(r'<dialog id="directDialog".*?</dialog>',load_studio_page(),re.S).group()
-        controller=(root/'frontend/js/supplementary-03.js').read_text()
+        controller=STUDIO_DATES+(root/'frontend/js/supplementary-03.js').read_text()
         controls='<button id="directTeacherOpen" hidden></button><button id="studentLogout" hidden></button><button id="teacherLogout" hidden></button>'
         harness="""
         const $=s=>document.querySelector(s),student={id:'demo'},admin=false,local=false;
@@ -1246,7 +1250,7 @@ class BrowserSignup(unittest.TestCase):
         success=booking[booking.index('let bookingSuccessOwner=null;'):booking.index('function showReceipt(text)')]
         learning=(ROOT/'frontend/js/learning-tools.js').read_text(encoding='utf-8')
         feature=learning[learning.index('function openJourneyReservations()'):learning.index('function renderStudentProgress')]
-        labels=learning[learning.index('function studentDateLabel(d)'):learning.index('function studentBookingLimit(days)')]
+        labels=STUDIO_DATES+learning[learning.index('function studentTimeRange('):learning.index('function studentBookingLimit(days)')]
         stub="""
         const $=s=>document.querySelector(s);
         function make(tag,cls='',text=''){let el=document.createElement(tag);el.className=cls;el.textContent=text;return el}
@@ -1349,7 +1353,7 @@ class BrowserSignup(unittest.TestCase):
         component=js[js.index('function showCardInstructions('):js.index('function syncCardDelivery(')]
         component+=js[js.index('function invoiceLabel('):js.index('async function openBankIssueOrder(')]
         component+=js[js.index('function canCancelCardOrder('):js.index('function renderBankOrderReceived(')]
-        helpers="""let student={id:'s'},admin=false,receivedBankOrder=null;
+        helpers=STUDIO_DATES+"""let student={id:'s'},admin=false,receivedBankOrder=null;
         const local=false,config={},fmt=n=>'₩'+n.toLocaleString('en-US');
         function receiptDisplayNumber(r){return r.id}
         function expiryMillis(){return Date.now()+10000}
@@ -1372,7 +1376,7 @@ class BrowserSignup(unittest.TestCase):
                 filters.set_content(styles+'<main id="profile"><div class="profile-history-notifications">'+card+
                                     '</main><div id="guestHistorySlot"></div><a id="purchaseHistoryLink"></a><div id="passes"></div>')
                 history_js=js[js.index('let historyPage='):js.index("$('#purchaseHistoryLink').onclick")]
-                filters.add_script_tag(content=helpers+component+"""
+                filters.add_script_tag(content=UI_CONTROLS+helpers+component+"""
                     const $=s=>document.querySelector(s);
                     function renderStudentManualReceipts(){}
                     function renderStudentManualTransactions(){}
@@ -1718,13 +1722,54 @@ class BrowserSignup(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_shared_copy_avatar_and_phone_helpers(self):
+        from studio_page import ROOT
+        js=ROOT/'frontend/js'
+        booking=(js/'booking-and-account.js').read_text()
+        phone=(js/'sms-verification.js').read_text()
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                page=browser.new_page()
+                page.set_content('<div id="bankCopyStatus"></div><span id="receiptStatus"></span>')
+                for filename in ('studio-browser.js','shared-notifications.js'):
+                    page.add_script_tag(path=js/filename)
+                page.add_script_tag(content="const $=s=>document.querySelector(s);"+
+                    booking[booking.index('async function copyBankValue('):booking.index("$('#copyBankAccount').onclick")]+
+                    next(line for line in phone.splitlines() if line.startswith('function smsPhoneKey(')))
+                result=page.evaluate("""async()=>{
+                    const copied=[];
+                    Object.defineProperty(navigator,'clipboard',{value:{writeText:async value=>copied.push(value)}});
+                    await copyBankValue(190000);
+                    await copyBankValue('000-123',$('#receiptStatus'));
+                    const status=$('#receiptStatus').textContent;
+                    navigator.clipboard.writeText=async()=>{throw Error('denied')};
+                    await copyBankValue('000-123',$('#receiptStatus'));
+                    const src=document.createElement('canvas');src.width=520;src.height=240;
+                    const ctx=src.getContext('2d');ctx.fillStyle='green';ctx.fillRect(140,0,240,240);
+                    const photo=await new Promise(done=>src.toBlob(done,'image/png'));
+                    const sizes=[];
+                    for(const quality of [.85,.82]){
+                        const img=new Image();img.src=await prepareAvatar(photo,{quality});await img.decode();
+                        sizes.push([img.width,img.height,img.src.startsWith('data:image/jpeg;')]);
+                    }
+                    const bad=await prepareAvatar(new Blob(['x'],{type:'text/plain'})).then(()=>false,()=>true);
+                    return [copied,$('#bankCopyStatus').textContent,status,$('#receiptStatus').textContent,
+                            smsPhoneKey('+82 10-1234-5678'),sizes,bad];
+                }""")
+                self.assertEqual(result[:3],[['190000','000-123'],'복사했습니다.','복사했습니다.'])
+                self.assertIn('직접 복사',result[3])
+                self.assertEqual(result[4:],['01012345678',[[256,256,True],[256,256,True]],True])
+            finally:
+                browser.close()
+
     def test_receipt_preview_matches_one_page_a4_pdf(self):
         import base64
         import pypdfium2 as pdfium
         from studio_page import ROOT
         source=(ROOT/'frontend/js/booking-and-account.js').read_text(encoding='utf-8')
         source=source.replace('// Receipt presentation and export live in booking-receipts.js.',(ROOT/'frontend/js/booking-receipts.js').read_text(encoding='utf-8'))
-        receipt=source[source.index('const bookingSeoulDayFormatter='):source.index('const bookingPrettyDayFormatter=')]
+        receipt=STUDIO_DATES
         receipt+='function receiptOrderDate('+source.split('function receiptOrderDate(',1)[1].split('function requestTestCashReceipt(',1)[0]
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
@@ -1739,6 +1784,7 @@ class BrowserSignup(unittest.TestCase):
                     window.passOrders=[{id:'example-order',status:'paid',payment_live:1,amount:190000,duration:50,quantity:4,payment_method:'bank',created:1797292800}];
                     window.local=true;window.fmt=n=>'₩'+n.toLocaleString('en-US');window.today=()=> '2026-12-15';
                 }""")
+                page.add_script_tag(path=ROOT / 'frontend/js/studio-browser.js')
                 page.add_script_tag(content=receipt)
                 page.evaluate("viewOrderReceipt('example-order')")
                 self.assertEqual(page.locator('#receiptPreviewBody .receipt-notice').text_content(),'위 금액을 정히 영수하였습니다.')
@@ -2134,14 +2180,47 @@ class BrowserSignup(unittest.TestCase):
 
 
 class ProfileHistory(unittest.TestCase):
+    def test_compact_orders_and_pager_controls(self):
+        source=(Path(__file__).resolve().parents[1]/'frontend/js/workspace-and-students.js').read_text()
+        orders=source[source.index('function renderCompactStudentPurchases('):source.index('function resetStudentDirectory(')]
+        with sync_playwright() as pw, pw.chromium.launch() as browser:
+            page=browser.new_page(viewport={'width':390,'height':844})
+            page.set_content('<form><div id="orders"></div><div id="pages"></div></form>')
+            page.add_script_tag(content=UI_CONTROLS+orders+"""
+              const orderRequestLabel=()=>'',fmt=String,orderDate=r=>r.id;
+              function renderOrders(host,rows,admin){host.textContent=rows[0].id+' '+admin}
+              renderCompactStudentPurchases(document.querySelector('#orders'),
+                Array.from({length:11},(_,i)=>({id:'row-'+i,created:11-i,status:'paid',amount:i,duration:50,remaining:1,quantity:4})));
+            """)
+            rows=page.locator('.student-compact-order')
+            nav=page.locator('.student-compact-pager')
+            expect(rows).to_have_count(5)
+            expect(nav.locator('button').first).to_be_disabled()
+            nav.locator('button').last.click()
+            expect(rows.first).to_contain_text('row-5')
+            nav.locator('button').last.click()
+            expect(rows).to_have_count(1)
+            expect(nav.locator('button').last).to_be_disabled()
+            rows.get_by_role('button',name='상세').click()
+            expect(rows.locator('.student-compact-order-detail')).to_have_text('row-10 true')
+            nav.locator('button').first.click()
+            expect(nav.locator('span')).to_have_text('2 / 3')
+            for mode,labels in [('english',['‹ Previous','Next ›']),('journal',['이전','다음']),
+                                ('compact',['‹','›']),('count',['‹ 이전','다음 ›'])]:
+                page.evaluate("mode=>studioPager(document.querySelector('#pages'),{page:2,total:3},n=>window.target=n,mode)",mode)
+                buttons=page.locator('#pages button')
+                expect(buttons).to_have_text(labels)
+                buttons.last.click()
+                self.assertEqual(page.evaluate('window.target'),3)
+            expect(page.locator('form button:not([type=button])')).to_have_count(0)
+
     def test_history_filters_paging_and_account_change(self):
         js = Path(__file__).resolve().parents[1] / 'frontend/js'
         source = (js / 'booking-and-account.js').read_text()
-        helpers = [source[source.index('const bookingSeoulDayFormatter='):source.index('function load(){')],
+        helpers = [STUDIO_DATES, source[source.index('const bookingPrettyDayFormatter='):source.index('function load(){')],
                    UI_CONTROLS,
                    source[source.index('function profileHistoryRow('):source.index('function available(')]]
-        for file, name in [('learning-tools', 'lessonPager'),
-                           ('learning-tools', 'studentDateLabel'), ('boards-and-checkout', 'boardMonthKey'),
+        for file, name in [('boards-and-checkout', 'boardMonthKey'),
                            ('workspace-and-students', 'lessonHasEnded')]:
             helpers.append(next(line for line in (js / (file + '.js')).read_text().splitlines()
                                 if line.startswith('function ' + name + '(')))

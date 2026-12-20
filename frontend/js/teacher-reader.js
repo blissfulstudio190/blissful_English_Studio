@@ -1012,7 +1012,7 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
    result=annotated?await api('reader/library/'+encodeURIComponent(r.id)+'/export'):await api('reader/library',{action:'download',id:r.id});
    if(identity!==qaIdentity()||!visible())return;
    if(annotated){pdfAnnotationDownload(result);if(result.warnings)report('일부 하이라이트의 원문 위치를 확인할 수 없었습니다. 저장된 주석은 유지됩니다.');}
-   else{const url=URL.createObjectURL(fileFromSaved(result)),link=make('a');link.href=url;link.download=result.filename;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+   else downloadStudioBlob(fileFromSaved(result),result.filename);
   }catch(e){if(identity===qaIdentity()&&visible()){if(library.open)libraryStatus.textContent=e.message;else report(e.message)}}
  }
  function closeLibraryMenu(){const menu=libraryList.querySelector('.reader-library-menu[open]');if(menu)menu.open=false}

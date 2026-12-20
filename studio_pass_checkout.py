@@ -51,8 +51,8 @@ def trial_order_check(c, current, method):
         if denied is not None:
             return denied
     if c.execute("SELECT 1 FROM pass_orders WHERE student_id=? AND quantity IN (4,8) AND amount>1 AND status IN ('paid','demo','processing','review','refund_pending','refunded')",(current['id'],)).fetchone(): return error('체험 수강권은 처음 수강할 때 정규 수강권을 구매하기 전에만 이용할 수 있습니다.',409)
-    if c.execute("SELECT 1 FROM bookings WHERE student_id=? AND status IN ('paid','demo') AND (pass_order IS NULL OR pass_order NOT IN (SELECT id FROM pass_orders WHERE student_id=? AND quantity=1 AND amount=24000))",(current['id'],current['id'])).fetchone(): return error('체험 수강권은 처음 수강할 때만 이용할 수 있습니다.',409)
-    existing=c.execute("SELECT * FROM pass_orders WHERE student_id=? AND quantity=1 AND amount=24000 AND status IN ('pending','bank_pending','card_pending','processing','review','paid','demo','refund_pending','refunded')",(current['id'],)).fetchone()
+    if c.execute("SELECT 1 FROM bookings WHERE student_id=? AND status IN ('paid','demo') AND (pass_order IS NULL OR pass_order NOT IN (SELECT id FROM pass_orders WHERE student_id=? AND quantity=1 AND amount=?))",(current['id'],current['id'],settings.TRIAL_PRICE)).fetchone(): return error('체험 수강권은 처음 수강할 때만 이용할 수 있습니다.',409)
+    existing=c.execute("SELECT * FROM pass_orders WHERE student_id=? AND quantity=1 AND amount=? AND status IN ('pending','bank_pending','card_pending','processing','review','paid','demo','refund_pending','refunded')",(current['id'],settings.TRIAL_PRICE)).fetchone()
     if existing:
         c.rollback()
         if method == "toss" and existing['status']=='pending': return jsonify(id=existing['id'],amount=existing['amount'],status='pending',customerKey=existing['customerKey'])

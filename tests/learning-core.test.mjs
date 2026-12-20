@@ -5,8 +5,45 @@ import vm from 'node:vm';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
+const studioDates = readFileSync(new URL('../frontend/js/studio-dates.js', import.meta.url),'utf8');
 const source = readFileSync(new URL('../frontend/js/speech-engine.js', import.meta.url), 'utf8');
 const engine = vm.runInNewContext(source + '\n;StudioSpeechEngine', { setInterval, clearInterval });
+
+const uiControls=readFileSync(new URL('../frontend/js/ui-controls.js',import.meta.url),'utf8');
+
+test('shared list pages keep original rows, page sizes and filter boundaries',()=>{
+ const {studioListPage,studioPageNumbers}=vm.runInNewContext(uiControls+'\n;({studioListPage,studioPageNumbers})');
+ for(const size of [2,3,4,5,6,8,10,20]){
+  const rows=Object.freeze(Array.from({length:2*size+1},(_,id)=>({id})));
+  const last=studioListPage(rows,99,size);
+  assert.equal(last.page,3);
+  assert.equal(last.total,3);
+  assert.equal(last.start,2*size);
+  assert.equal(last.end,rows.length);
+  assert.equal(last.items[0],rows.at(-1));
+  assert.equal(studioListPage(rows.slice(0,size),last.page,size).page,1);
+  assert.equal(studioListPage([],0,size).total,1);
+  assert.deepEqual(studioListPage(rows,'2',size).items,rows.slice(size,2*size));
+ }
+ assert.throws(()=>studioListPage([],1,0),/page size/);
+ assert.deepEqual([...studioPageNumbers(1,4)],[1,2,3,4]);
+ assert.deepEqual([...studioPageNumbers(6,14)],[1,4,5,6,7,8,14]);
+ assert.deepEqual([...studioPageNumbers(6,14,true)],[1,5,6,7,14]);
+ assert.deepEqual([...studioPageNumbers(14,14,true)],[1,13,14]);
+});
+
+test('journal cards and original text use one comparison for a complete entry',()=>{
+ const review=vm.runInNewContext(readFileSync(new URL('../frontend/js/journal-tools.js',import.meta.url),'utf8')+'\n;journalReview');
+ const original='hello i am fine',corrected='Hello, I am fine.';
+ const whole=review({original,corrected,feedback:'[필수 교정] '+original+' → '+corrected+'\nKeep the case.\n\n[표현 제안] missing → fine'});
+ assert.equal(whole.issues.length,1);
+ assert.equal(whole.issues[0].changes,whole.diff);
+ assert.equal(whole.issues[0].notes,'Keep the case.');
+ const repeated=review({original:'She has one. I has two.',corrected:'She has one. I have two.',feedback:'[표현 제안] has → have'});
+ assert.equal(repeated.issues[0],repeated.optional[0]);
+ assert.deepEqual([...repeated.issues[0].occurrences],[1]);
+ assert.equal(review({original,corrected}).issues.length,0);
+});
 
 test('word-mode slices preserve the original UTF-16 positions', () => {
   const text = '😀  hello world';
@@ -423,7 +460,7 @@ test('teacher material assignment has its own screen, preserves failed selection
     if(data?.action==='assign'){attempts++;payloads.push(data);return attempts===1?Promise.reject(Error('Retry available')):Promise.resolve({assigned:1})}
     return Promise.resolve(listing);
   }
-  const context={make,button,panel,location:{href:"https://studio.test/"},api,qaIdentity:()=> 'teacher',local:false,config:{review:false},document:{createTextNode:s=>s},Option:function(label,value){return {label,value}},URLSearchParams,workspace:async()=>({students:[{id:'student',name:'Sample student'}]}),matchesSearch:()=>true,teacherStudentName:s=>s.name,lessonPager(){},materialPageOwner:'other',clearTimeout,setTimeout};
+  const context={make,button,panel,location:{href:"https://studio.test/"},api,qaIdentity:()=> 'teacher',local:false,config:{review:false},document:{createTextNode:s=>s},Option:function(label,value){return {label,value}},URLSearchParams,workspace:async()=>({students:[{id:'student',name:'Sample student'}]}),matchesSearch:()=>true,teacherStudentName:s=>s.name,studioPager(){},materialPageOwner:'other',clearTimeout,setTimeout};
   await vm.runInNewContext('let activeLibrary;'+script+';mountTeacherLibrary(panel)',context);
   await new Promise(resolve=>setImmediate(resolve));
   const [toolbar,grid,actions,assignment,status]=panel.children[1].children;
@@ -823,7 +860,7 @@ test('guest handoff upgrades already-rendered slots and keeps the selected date'
 
 test('member booking calendar reuses formatters and reads date availability once per cell', () => {
   const source=readFileSync(new URL('../frontend/js/booking-and-account.js',import.meta.url),'utf8');
-  const dateHelpers=source.slice(source.indexOf('const bookingSeoulDayFormatter='),source.indexOf('function load(){'));
+  const dateHelpers=studioDates+source.slice(source.indexOf('const bookingPrettyDayFormatter='),source.indexOf('function load(){'));
   const renderer=source.slice(source.indexOf('function renderCal(){'),source.indexOf('let slotWatchMode='));
   class FixedDate extends Date { constructor(...args){super(...(args.length?args:['2026-12-10T06:00:00Z']))} }
   const counts={formatters:0,availability:0,renders:0};
@@ -1423,7 +1460,7 @@ test('selected student preview serves only its snapshot and rejects writes', asy
      notes:[{id:'a-note'}],materials:[{id:'a-material',title:'Lesson A'}],
      garden:{points:3},overview:{progress:{journals:null}}}};
  const win={},document={getElementById:()=>({textContent:JSON.stringify(boot)}),addEventListener(){}};
- vm.runInNewContext(readFileSync(new URL('../frontend/js/student-preview-runtime.js',import.meta.url),'utf8'),
+ vm.runInNewContext(uiControls+'\n'+readFileSync(new URL('../frontend/js/student-preview-runtime.js',import.meta.url),'utf8'),
    {window:win,document,URLSearchParams,history:{},Intl,Date});
  const read=win.studioPreviewRequest;
  assert.equal(win.studioSelectedStudentPreview,true);
@@ -1455,12 +1492,46 @@ test('device backward boundary can delegate before the first utterance while pau
  player.start('Saved position.');player.pause();player.skip(-10);assert.deepEqual(boundary,[-10]);assert.equal(player.state,'paused');assert.equal(queued.length,1);player.stop();
 });
 
+test('member directory uses the Seoul date at a birthday boundary',()=>{
+  const directory=readFileSync(new URL('../frontend/js/workspace-and-students.js',import.meta.url),'utf8');
+  const joined=directory.split('\n').find(line=>line.startsWith('function studentJoinedDate('));
+  const age=directory.slice(directory.indexOf('function studentBirthAge(')).split('\nfunction ')[0];
+  class FixedDate extends Date { constructor(...args){super(...(args.length?args:['2026-12-31T15:01:00Z']))} }
+  const api=vm.runInNewContext(studioDates+joined+'\n'+age+'\n({studentBirthAge,studentJoinedDate})',{Date:FixedDate});
+  const ms=Date.parse('2026-12-31T15:01:00Z');
+  assert.equal(api.studentJoinedDate(ms),'2027-01-01');
+  assert.equal(api.studentJoinedDate(ms/1000),'2027-01-01');
+  assert.equal(api.studentBirthAge('2000-01-01'),'2000-01-01 (27세)');
+  assert.equal(api.studentBirthAge('2000-01-02'),'2000-01-02 (26세)');
+  assert.equal(api.studentBirthAge('2001-02-29'),'—');
+});
+
+test('pass expiry and receipts use the same Seoul minute for seconds and milliseconds', () => {
+  const read=name=>readFileSync(new URL('../frontend/js/'+name+'.js',import.meta.url),'utf8');
+  const booking=read('booking-and-account'),learning=read('learning-tools'),receipts=read('booking-receipts');
+  const code=studioDates+booking.slice(booking.indexOf('const expiryMillis='),booking.indexOf('function allOrders('))
+    +learning.slice(learning.indexOf('const progressExpiryLabel='),learning.indexOf('function renderProgressPasses('))
+    +receipts.slice(receipts.indexOf('function receiptOrderDate('),receipts.indexOf('function receiptDisplayNumber('));
+  const {expiryLabel,progressExpiryLabel,receiptOrderDate,studentDateLabel,seoulTimestamp}=vm.runInNewContext(
+    code+'\n({expiryLabel,progressExpiryLabel,receiptOrderDate,studentDateLabel,seoulTimestamp})');
+  const ms=Date.parse('2026-12-31T15:04:00Z');
+  for(const t of [ms,ms/1000,String(ms/1000)]){
+    assert.equal(expiryLabel({expires_at:t}),'2027년 1월 1일 00:04');
+    assert.equal(progressExpiryLabel({expires_at:t}),'유효기간: 2027년 1월 1일 00:04');
+    assert.equal(receiptOrderDate({created:t}),'2027년 01월 01일 00:04');
+  }
+  assert.equal(expiryLabel({expires_at:null,validity_weeks:6}),'첫 수업일부터 6주 (미개시)');
+  assert.equal(progressExpiryLabel({expires_at:null}),'유효기간 정보 없음');
+  assert.equal(receiptOrderDate({created:0}),'기록 없음');
+  assert.equal(receiptOrderDate({created:'unknown'}),'기록 없음');
+  assert.match(studentDateLabel('2027-01-01'),/1월 1일/);
+  assert.equal(seoulTimestamp(ms/1000),new Date(ms).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}));
+});
+
 test('Seoul day and board month change together at Korean midnight', () => {
-  const core=readFileSync(new URL('../frontend/js/booking-and-account.js',import.meta.url),'utf8');
   const board=readFileSync(new URL('../frontend/js/boards-and-checkout.js',import.meta.url),'utf8');
-  const fmt=core.slice(core.indexOf('const bookingSeoulDayFormatter='),core.indexOf('const bookingPrettyDayFormatter='));
   const month=board.split('\n').find(line=>line.startsWith('function boardMonthKey('));
-  const {seoulDayKey,boardMonthKey}=vm.runInNewContext(fmt+month+'\n({seoulDayKey,boardMonthKey})');
+  const {seoulDayKey,boardMonthKey}=vm.runInNewContext(studioDates+month+'\n({seoulDayKey,boardMonthKey})');
   for(const [utc,key] of [['2026-12-31T14:59:59Z','2026-12-31'],['2026-12-31T15:00:00Z','2027-01-01'],['2028-02-28T15:00:00Z','2028-02-29']]){
     const ms=Date.parse(utc);
     assert.equal(seoulDayKey(ms),key);
@@ -1487,4 +1558,54 @@ test('journal feedback marks only edited words, letters and punctuation at UTF-1
   assert.deepEqual(Array.from(removed,r=>before.slice(r.start,r.end)),red,before);
   assert.deepEqual(Array.from(added,r=>after.slice(r.start,r.end)),green,after);
  }
+});
+
+test('a draft queue serializes revisions and drains the newest pending note only',async()=>{
+ let draft='A',release,version=0,active=0;
+ const seen=[];
+ const q=autosave.createQueue({pending:()=>draft!==null,drain:true,async write(){
+  assert.equal(++active,1);
+  const value=draft;draft=null;seen.push([version,value]);
+  if(!version)await new Promise(resolve=>release=resolve);
+  ++version;--active;
+ }});
+ const first=q.flush();
+ draft='B';q.schedule();draft='C';q.schedule();
+ const leaving=q.settle();
+ assert.equal(q.flight,first);
+ release();
+ assert.equal(await leaving,true);
+ assert.deepEqual(seen,[[0,'A'],[1,'C']]);
+ assert.equal(q.flight,null);
+});
+
+test('a failed note remains available for retry and cancelled editors do not write',async()=>{
+ let dirty=true,valid=true,calls=0;
+ const q=autosave.createQueue({delay:1,valid:()=>valid,pending:()=>dirty,async write(){
+  if(++calls===1)throw Error('offline');
+  dirty=false;
+ }});
+ await assert.rejects(q.settle(),/offline/);
+ assert.equal(q.flight,null);
+ assert.equal(dirty,true);
+ await q.settle();
+ dirty=true;q.schedule();q.cancel();
+ await new Promise(resolve=>setTimeout(resolve,10));
+ valid=false;
+ assert.equal(await q.flush(),false);
+ assert.equal(calls,2);
+});
+
+test('an edit reverting to the initial value while saving is not lost on leave',async()=>{
+ let value='edited',release;
+ const seen=[];
+ const editor=autosave.create({initial:'original',snapshot:()=>value,async write(text){
+  seen.push(text);
+  if(seen.length===1)await new Promise(resolve=>release=resolve);
+ }});
+ const first=editor.flush();
+ value='original';editor.schedule();
+ const leaving=editor.settle();release();
+ await first;assert.equal(await leaving,true);
+ assert.deepEqual(seen,['edited','original']);editor.dispose();
 });

@@ -1,29 +1,64 @@
-// Domain-specific stores retain their own validation, versions and permissions.
-// One debounced, serial save runner prevents racing writes and stale timers.
+// One timer and at most one write per editor. Domains own the payload,
+// permissions, revision checks and acknowledgement of the exact saved draft.
 (function(root){
- function createTimer(delay=900){
-  let timer=null;
-  const cancel=()=>{if(timer!==null)clearTimeout(timer);timer=null};
-  return {cancel,schedule(fn){cancel();timer=setTimeout(()=>{timer=null;fn()},delay)}};
- }
- function create({delay=900,valid=()=>true,snapshot,write,initial,onState=()=>{}}){
-  const timer=createTimer(delay);
-  let saved=initial,flight=null,failed=false,disposed=false;
-  const dirty=()=>snapshot()!==saved;
-  const state=()=>({dirty:dirty(),saving:!!flight,failed});
-  function paint(){if(!disposed&&valid())onState(state())}
-  function schedule(){if(disposed||!valid())return;paint();if(dirty())timer.schedule(()=>void flush());else timer.cancel()}
-  async function flush(){
-   timer.cancel();
-   if(disposed||!valid())return false;
-   if(flight){await flight;if(failed)return false;return dirty()?flush():true}
-   if(!dirty())return true;
-   const value=snapshot();failed=false;
-   flight=(async()=>{try{await write(value);saved=value;return true}catch(e){failed=true;if(valid())onState({...state(),error:e});return false}})();
-   paint();let ok;try{ok=await flight;return ok}finally{flight=null;paint();if(ok&&dirty()&&valid()&&!disposed)schedule()}
+ function createQueue({delay=900,pending,write,valid=()=>true,drain=false,onIdle=()=>{}}){
+  let timer=null,flight=null;
+  function cancel(){if(timer!==null)clearTimeout(timer);timer=null}
+  function schedule(){
+   cancel();
+   if(valid()&&pending())timer=setTimeout(()=>{void flush().catch(()=>{})},delay);
   }
-  async function settle(){while(dirty()&&valid()&&!disposed){if(!await flush())return false}return !dirty()}
-  return {schedule,flush,settle,dirty,state,acknowledge(value){saved=value;failed=false;paint()},cancel:timer.cancel,dispose(){disposed=true;timer.cancel()}};
+  function flush(){
+   cancel();
+   if(flight)return flight;
+   if(!valid()||!pending())return Promise.resolve(false);
+   let ok=false;
+   async function run(){
+    do{
+     if(await write()===false)return false;
+    }while(drain&&valid()&&pending());
+    return true;
+   }
+   flight=run().then(result=>{ok=result;return result}).finally(()=>{
+    flight=null;
+    if(valid()){
+     onIdle(ok);
+     if(ok&&pending())schedule();
+    }
+   });
+   return flight;
+  }
+  async function settle(){
+   cancel();
+   while(flight||(valid()&&pending())){
+    if(!await flush())return false;
+   }
+   return !pending();
+  }
+  return {schedule,flush,settle,cancel,get flight(){return flight}};
  }
- root.StudioAutosave=Object.freeze({createTimer,create});
+
+ function create({delay=900,valid=()=>true,snapshot,write,initial,onState=()=>{}}){
+  let saved=initial,failed=false,disposed=false;
+  const dirty=()=>snapshot()!==saved;
+  const current=()=>!disposed&&valid();
+  const state=()=>({dirty:dirty(),saving:!!queue.flight,failed});
+  function paint(){if(current())onState(state())}
+  const queue=createQueue({delay,valid:current,pending:dirty,onIdle:paint,async write(){
+   const value=snapshot();failed=false;
+   try{await write(value);saved=value;return true}
+   catch(error){failed=true;if(current())onState({...state(),error});return false}
+  }});
+  function schedule(){paint();queue.schedule()}
+  async function flush(){
+   if(!current())return false;
+   if(queue.flight&&!await queue.flight)return false;
+   if(!current())return false;
+   if(!dirty())return true;
+   const result=queue.flush();paint();return result;
+  }
+  async function settle(){while(current()&&(queue.flight||dirty())){if(!await flush())return false}return !dirty()}
+  return {schedule,flush,settle,dirty,state,acknowledge(value){saved=value;failed=false;paint()},cancel:queue.cancel,dispose(){disposed=true;queue.cancel()}};
+ }
+ root.StudioAutosave=Object.freeze({createQueue,create});
 })(typeof globalThis!=='undefined'?globalThis:window);

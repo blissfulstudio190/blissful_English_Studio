@@ -30,7 +30,7 @@ function saveDraft(){if(owner)drafts.set(owner,teacherComposer.value)}
 function renderDirectConversation(target,rows,self){
  const dayFormat=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'long',day:'numeric'});
  const timeFormat=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',hour:'numeric',minute:'2-digit'});
- const timestamp=m=>{const n=Number(m.created);return Number.isFinite(n)&&n>0?(n<1e12?n*1000:n):0};
+ const timestamp=m=>{const n=Number(m.created);return Number.isFinite(n)&&n>0?studioTimestampMillis(n):0};
  let lastDay='',lastSender='',lastTime='';const lastMine=rows.reduce((last,m,i)=>m.sender===self?i:last,-1);
  rows.forEach((m,i)=>{
   const created=timestamp(m),stamp=created?new Date(created):null;

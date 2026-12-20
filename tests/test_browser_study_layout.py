@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 UI_CONTROLS = (ROOT / 'frontend/js/ui-controls.js').read_text()
+STUDIO_DATES = (ROOT / 'frontend/js/studio-dates.js').read_text()
 
 
 class ResponsiveStudyLayout(unittest.TestCase):
@@ -1140,7 +1141,6 @@ class ResponsiveStudyLayout(unittest.TestCase):
         let activeLibrary;const local=false,config={review:false};
         function qaIdentity(){return 'teacher'}
         """ + UI_CONTROLS + """
-        function lessonPager(el){el.replaceChildren()}
         function renderRich(el,text){el.classList.add('rich-render');el.textContent=text||''}
         function attachButton(a){return button('Download '+a.name,'secondary',()=>{})}
         function materialReaderButton(a){return button('리더에서 열기','secondary',()=>{})}
@@ -1326,7 +1326,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
         styles = ''.join((ROOT / path).read_text() for path in re.findall(
             r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', shell))
         dialog = re.search(r'<dialog id="directDialog".*?</dialog>', shell, re.S).group()
-        controller = (ROOT / 'frontend/js/supplementary-03.js').read_text()
+        controller = STUDIO_DATES + (ROOT / 'frontend/js/supplementary-03.js').read_text()
         fixtures = """
         <button id="directTeacherOpen">Open messages</button>
         <button id="studentLogout"></button><button id="teacherLogout"></button>
@@ -1801,7 +1801,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             """ + UI_CONTROLS + """
 
                             const workspace=async()=>({students:[{id:'student',name:'Sample student'},{id:'other',name:'Another student'}]});
-                            const matchesSearch=(q,s)=>s.toLowerCase().includes(q.toLowerCase()),teacherStudentName=s=>s.name,lessonPager=()=>{};
+                            const matchesSearch=(q,s)=>s.toLowerCase().includes(q.toLowerCase()),teacherStudentName=s=>s.name;
                             let attempts=0;
                             async function api(path,data){if(data?.action==='assign'){attempts++;if(attempts===1)throw Error('Request failed');return {assigned:1}}return {page:1,pages:1,items:[{id:'material',title:'Sample material with a long title',filename:'sample.pdf'}]}}
                         """+library+"mountTeacherLibrary(document.querySelector(\'#teacherLibraryPage\'))")
@@ -2131,7 +2131,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 self.assertEqual(len(set(menu_rows)),1)
                 # Real profile pass rendering: matching color palette and equal ticket geometry.
                 learning = (ROOT / 'frontend/js/learning-tools.js').read_text()
-                painter = learning[learning.index('const progressExpiryLabel='):learning.index('function paginateLessonNotes(')]
+                painter = STUDIO_DATES + learning[learning.index('const progressExpiryLabel='):learning.index('function paginateLessonNotes(')]
                 page.add_script_tag(content="""
                     const passOrders=[{duration:100,status:'paid',amount:1,quantity:4,remaining:1.5,created:3,expires_at:1},
                       {duration:50,status:'paid',amount:1,quantity:4,remaining:4,created:2,expires_at:1},
@@ -2877,7 +2877,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
         nav = re.search(r'<nav aria-label="Main navigation".*?</nav>', source, re.S).group(0)
         footer = re.search(r'<footer.*?</footer>', source, re.S).group(0)
         notices = (ROOT / 'frontend/js/shared-notifications.js').read_text()
-        calendar = (ROOT / 'frontend/js/workspace-ui.js').read_text().split('// Shared text + icon', 1)[0]
+        calendar = STUDIO_DATES + (ROOT / 'frontend/js/workspace-ui.js').read_text().split('// Shared text + icon', 1)[0]
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True)
             try:

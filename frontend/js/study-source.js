@@ -826,6 +826,6 @@ function openPdfAnnotationEditor({note,surface,words,otherNotes,isCurrent,onOpen
  text.focus({preventScroll:true});onReady?.();
 }
 function pdfAnnotationDownload(result){
- const bytes=Uint8Array.from(atob(result.data),c=>c.charCodeAt(0)),url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'})),link=document.createElement('a');
- link.href=url;link.download=result.filename;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ const bytes=Uint8Array.from(atob(result.data),c=>c.charCodeAt(0));
+ downloadStudioBlob(new Blob([bytes],{type:'application/pdf'}),result.filename);
 }

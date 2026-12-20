@@ -11,7 +11,7 @@
    if(sync){setStatus('일정 동기화 중…');await api('admin/calendar/sync',{});}
    const r=await api('admin/calendar/status');
    if(!admin||student)return;
-   const when=r.last_synced?new Date(r.last_synced*1000).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})+' KST':'아직 없음';
+   const when=r.last_synced?seoulTimestamp(r.last_synced)+' KST':'아직 없음';
    const errors=r.error?.startsWith('Google authorization failed')?'Google 인증 갱신 필요'+(r.error.match(/HTTP [0-9]+/)?.[0]?' · '+r.error.match(/HTTP [0-9]+/)[0]:''):r.error||'';
    const state=r.enabled?'자동 연동 사용 중':r.configured?'연동 비활성화':'Google 인증 미설정';
    setStatus(state+' · 미반영 '+r.pending+'건 · 오류 '+r.failed+'건 · 마지막 반영 '+when+(errors?' · '+errors:'')+(r.reason?' · '+r.reason:''),Number(r.failed)>0||errors?'error':'info');

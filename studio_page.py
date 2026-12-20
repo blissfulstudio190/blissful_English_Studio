@@ -5,6 +5,7 @@ from html import escape
 from pathlib import Path
 import re
 
+from studio_pass_catalog import render_pass_values
 from studio_schedule import SCHEDULE
 
 ROOT = Path(__file__).resolve().parent
@@ -24,7 +25,8 @@ def compose_studio_page(root: Path, template=None) -> str:
         if not path.is_relative_to(source_root) or path.suffix not in ALLOWED_SUFFIXES:
             raise ValueError(f'Invalid studio fragment: {relative}')
         try:
-            return path.read_text(encoding='utf-8')
+            source = path.read_text(encoding='utf-8')
+            return render_pass_values(source) if '{{pass:' in source else source
         except OSError as exc:
             raise ValueError(f'Unable to load studio fragment: {relative}') from exc
 

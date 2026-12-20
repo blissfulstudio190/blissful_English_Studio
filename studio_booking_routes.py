@@ -40,7 +40,7 @@ def book():
             try:
                 for day in dates:
                     alloc=debit_pass(c,account['id'],n,status,lesson_end(day,s,n))
-                    if n==50 and all(c.execute('SELECT 1 FROM pass_orders WHERE id=? AND quantity=1 AND duration=50 AND amount=24000',(oid,)).fetchone() for oid,_ in alloc): trial_count+=1
+                    if n==50 and all(c.execute('SELECT 1 FROM pass_orders WHERE id=? AND quantity=1 AND duration=50 AND amount=?',(oid,settings.TRIAL_PRICE)).fetchone() for oid,_ in alloc): trial_count+=1
                     ident='lesson_'+secrets.token_hex(16)
                     c.execute('INSERT INTO bookings(id,date,start,end,duration,amount,name,email,phone,focus,status,created,student_id,pass_order,pass_allocations,lesson_mode,lesson_location) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',(ident,str(day),s,hm(t+n),n,0,account['name'],account['guest_contact_email'] or account['email'],account['phone'],focus or (account['guest_focus'] or ''),status,ts,account['id'],alloc[0][0],json.dumps(alloc),mode,locations[day]))
                     ids.append(ident)

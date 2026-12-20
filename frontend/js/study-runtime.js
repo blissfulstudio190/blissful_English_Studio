@@ -405,38 +405,7 @@ function prepareSourcePlayback(dock,settings){
  summary.replaceChildren(label);
  panel.append(...settings.querySelectorAll(':scope > :not(summary)'));
  settings.append(panel);
- // Keep the trigger outside the scrolling area, including in shallow landscape.
- let events;
- function fit(){
-  if(!settings.open)return;
-  if(!summary.getClientRects().length){settings.open=false;return}
-  const rect=summary.getBoundingClientRect();
-  const inset=parseFloat(getComputedStyle(dock).getPropertyValue('--journal-sticky-top'))||0;
-  const below=innerHeight-rect.bottom-12,above=rect.top-inset-12;
-  const flip=below<panel.scrollHeight+2&&above>below;
-  panel.classList.toggle('above',flip);
-  panel.style.setProperty('--available-height',Math.max(0,flip?above:below)+'px');
- }
- function dismiss(event){if(!settings.contains(event.target))settings.open=false}
- settings.addEventListener('toggle',()=>{
-  events?.abort();
-  if(!settings.open)return;
-  events=new AbortController();
-  const {signal}=events;
-  document.addEventListener('pointerdown',dismiss,{signal,capture:true});
-  document.addEventListener('focusin',dismiss,{signal,capture:true});
-  window.addEventListener('resize',fit,{signal,passive:true});
-  document.addEventListener('scroll',event=>{if(!panel.contains(event.target))fit()},{signal,capture:true,passive:true});
-  if(typeof ResizeObserver==='function'){
-   const observer=new ResizeObserver(fit);observer.observe(dock);observer.observe(panel);
-   signal.addEventListener('abort',()=>observer.disconnect(),{once:true});
-  }
-  fit();
- });
- settings.addEventListener('keydown',event=>{
-  if(event.key!=='Escape'||!settings.open||event.defaultPrevented)return;
-  event.preventDefault();settings.open=false;summary.focus({preventScroll:true});
- });
+ bindStudioDropdown(settings,panel,{dock});
 }
 function offerStudyDock(dock){
  if(!dock)return;

@@ -420,7 +420,7 @@
   modes.setAttribute('role','group');modes.setAttribute('aria-label','일기 보기 방식');
   if(items.length){tools.append(search,modes,summary);dialog.append(tools)}
   dialog.append(list,pager);
-  let page=0,mode='list';
+  let page=1,mode='list';
   for(const [id,name] of [['list','목록'],['gallery','갤러리']]){
    const button=b(name,()=>{mode=id;reset()});
    button.dataset.mode=id;modes.append(button);
@@ -445,7 +445,9 @@
     return terms.every(term=>content.includes(term));
    }).sort(journalOrder);
    if(!filtered.length){list.append(node('p',terms.length?'검색 결과가 없어요.':month.value?'선택한 월에 저장된 일기가 없어요.':'아직 저장된 일기가 없어요.','tiny'));return}
-   for(const item of filtered.slice(page*6,page*6+6)){
+   const batch=studioListPage(filtered,page,6);
+   page=batch.page;
+   for(const item of batch.items){
     const row=b('',()=>{if(current(e))editor(item.day,entryKey(item))},'journal-row'),left=node('span','','journal-copy');
     const date=node('time',item.day,'journal-entry-date');date.dateTime=item.day;
     const topic=node('span',item.topic_title||journalTitles.diary,'journal-topic journal-entry-topic');topic.title=topic.textContent;left.append(topic,mode==='gallery'?journalOriginal(node,item):node('span',item.original,'journal-preview'));
@@ -459,9 +461,9 @@
     }else row.append(date,left,vis);
     list.append(row);
    }
-   if(filtered.length>6){const prev=b('이전',()=>{page--;paint()}),next=b('다음',()=>{page++;paint()});prev.disabled=page===0;next.disabled=(page+1)*6>=filtered.length;pager.append(prev,node('span',(page+1)+' / '+Math.ceil(filtered.length/6),'tiny'),next)}
+   studioPager(pager,batch,n=>{page=n;paint()},'journal');
   }
-  function reset(){page=0;paint()}
+  function reset(){page=1;paint()}
   month.onchange=reset;search.oninput=reset;paint();
  }
  function savedRecordings(day,entryId,e,parent,initialCount=0){
@@ -649,7 +651,7 @@
    corrected.hidden=id!=='corrected';comparison.hidden=id!=='compare';
    if(id==='compare'&&!comparison.childElementCount){
     const originalPane=node('section','','journal-compare-original'),changedPane=node('section','','journal-compare-changes');
-    const {removed,added}=review.diff??=journalDiff(row.original,row.corrected);
+    const {removed,added}=review.diff;
     originalPane.append(node('h3','Before Edit'),markedText(row.original,removed,'del','journal-diff'));
     changedPane.append(node('h3','After Edit'),markedText(row.corrected,added,'ins','journal-diff'));
     comparison.replaceChildren(originalPane,changedPane);
@@ -666,17 +668,6 @@
   // Highlight ranges are a view-only overlay. Never write markers into saved rich HTML.
   const issueRanges=new Map();
   const cssHighlights=typeof Highlight==='function'&&window.CSS?.highlights;
-  function phraseOffsets(text,phrase){
-   if(!phrase)return [];
-   const offsets=[];const word=c=>!!c&&/[\p{L}\p{N}_]/u.test(c);
-   let offset=0;
-   while((offset=text.indexOf(phrase,offset))!==-1){
-    const end=offset+phrase.length;
-    if(!(word(phrase[0])&&word(text[offset-1]))&&!(word(phrase.at(-1))&&word(text[end])))offsets.push(offset);
-    offset=end;
-   }
-   return offsets;
-  }
   function rangesFor({before:phrase,changes,occurrences}){
    const ranges=[];
    if(!phrase)return ranges;
@@ -686,8 +677,8 @@
     if(root.hidden)continue;
     const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT),parts=[];let text='',piece;
     while((piece=walker.nextNode())){parts.push({piece,start:text.length});text+=piece.data}
-    if(!phraseOffsets(root.innerText,phrase).length)continue;
-    for(const offset of phraseOffsets(text,phrase)){
+    if(!journalPhraseOffsets(root.innerText,phrase).length)continue;
+    for(const offset of journalPhraseOffsets(text,phrase)){
      if(occurrences&&!occurrences.has(occurrence++))continue;
      // Insertions have no incorrect source text. Locate the caret without painting a word.
      const caret=Math.min(phrase.length,changes.added[0]?.start??0);
@@ -702,12 +693,12 @@
   }
   function refreshReview(){
    issueRanges.clear();
-   const highlights=[];
+   const highlights=[],currentText=review?.issues.length?picture.text:'';
    for(const item of review?.issues||[]){
     const ranges=rangesFor(item);issueRanges.set(item,ranges);
-    const resolved=!phraseOffsets(picture.text,item.before).length;
+    const resolved=!journalPhraseOffsets(currentText,item.before).length;
     item.card.classList.toggle('journal-issue-resolved',resolved);
-    item.state.textContent=resolved?(phraseOffsets(picture.text,item.after).length?'직접 수정함':'원문 변경됨'):item.priority?'중요 교정':'표현 제안';
+    item.state.textContent=resolved?(journalPhraseOffsets(currentText,item.after).length?'직접 수정함':'원문 변경됨'):item.priority?'중요 교정':'표현 제안';
     item.locate.disabled=resolved||!ranges.length;
     if(item.priority&&!resolved)highlights.push(...ranges.filter(r=>!r.collapsed));
     if(item.save)item.save.disabled=!!item.saved||row?.original!==review.original||!row?.corrected;
@@ -736,35 +727,17 @@
    if(!row?.corrected){refreshReview();return}
    if(review?.original===row.original&&review.corrected===row.corrected&&review.feedback===row.feedback){refreshReview();return}
    const generation=++feedbackGeneration;
-   const data={original:row.original,corrected:row.corrected,feedback:row.feedback||'',issues:[]};review=data;
+   const data=journalReview(row);review=data;
+   const {optional,issues}=data;
    feedback.replaceChildren(node('h3','Learning Points'));
-   const parse=data.feedback.split(/\n\s*\n/).flatMap(block=>{
-    const [line,...notes]=block.trim().split('\n'),match=line.match(/^\[(필수 교정|표현 제안)\]\s*(.*?)\s*→\s*(.+)$/);
-    if(!match)return [];
-    const before=match[2].replace(/^["“]|["”]$/g,'').trim(),after=match[3].replace(/^["“]|["”]$/g,'').trim();
-    if(!before||!after||before===after||!phraseOffsets(data.original,before).length||!phraseOffsets(data.corrected,after).length)return [];
-    return [{before,after,notes:notes.join('\n'),priority:match[1]==='필수 교정'}];
-   });
-   const required=parse.filter(x=>x.priority).slice(0,3),optional=parse.filter(x=>!x.priority);
    const extra=node('details','','journal-optional-corrections');extra.append(node('summary','추가 표현 제안 ('+optional.length+')'));
-   for(const item of [...required,...optional]){
+   for(const item of issues){
     item.card=node('article','','journal-issue');
     item.state=node('span','','journal-issue-label');
-    item.changes=item.before===data.original&&item.after===data.corrected
-     ?(data.diff??=journalDiff(data.original,data.corrected)):journalDiff(item.before,item.after);
-    // A short quoted phrase can also occur unchanged elsewhere in the entry.
-    const matches=phraseOffsets(data.original,item.before);
-    if(matches.length>1&&item.changes.removed.length){
-     const {removed}=data.diff??=journalDiff(data.original,data.corrected);
-     item.occurrences=new Set();
-     matches.forEach((offset,i)=>{
-      if(removed.some(r=>r.start<offset+item.before.length&&r.end>offset))item.occurrences.add(i);
-     });
-    }
     const change=node('div','','journal-issue-change');
     change.append(markedText(item.before,item.changes.removed,'del'),node('span','→'),markedText(item.after,item.changes.added,'ins'));
     const reason=node('p',item.notes,'journal-issue-explanation');item.locate=b('원문에서 확인',()=>focusIssue(item,true),'secondary journal-issue-locate');
-    item.card.append(item.state,change,reason,item.locate);data.issues.push(item);
+    item.card.append(item.state,change,reason,item.locate);
     (item.priority?feedback:extra).append(item.card);
    }
    if(!data.issues.length){const note=node('p',data.feedback||'확인할 주요 교정 사항이 없어요.','journal-issue-explanation');feedback.append(note)}
@@ -848,9 +821,14 @@
   studyActions.addEventListener('click',event=>{
    if(event.target.closest('.learning-actions button'))decorations.music.pause();
   },true);
-  let busy=false,autoInFlight=null,saveFailed=false;
-  const autoTimer=StudioAutosave.createTimer(900);
-  const cancelTimer=()=>autoTimer.cancel();cancelAutosave=cancelTimer;
+  let busy=false,saveFailed=false;
+  const draftQueue=StudioAutosave.createQueue({
+   valid:()=>current(e),
+   pending:()=>dirty&&!busy&&!!picture.text.trim()&&picture.text.length<=JOURNAL_MAX_CHARS,
+   write:saveDraft,onIdle:()=>paint()
+  });
+  const {schedule:scheduleSave,cancel:cancelTimer,flush:autosave}=draftQueue;
+  cancelAutosave=cancelTimer;
   function setBusy(flag){
    busy=flag;
    for(const group of [actions,lesson,visLabel])group.inert=flag;
@@ -861,7 +839,7 @@
    if(busy||!current(e))return;
    setBusy(true);cancelTimer();
    try{
-    if(autoInFlight)await autoInFlight;
+    if(draftQueue.flight)await draftQueue.flight;
     if(current(e))await fn();
    }catch(err){if(current(e))setStudioNotice(status,err.message,'error')}
    finally{if(current(e)){setBusy(false);paint();if(dirty)scheduleSave()}}
@@ -911,16 +889,18 @@
 
    return true;
   }
-  async function autosave(){
-   cancelTimer();if(autoInFlight)return autoInFlight;
-   if(!current(e)||!dirty||busy||!picture.text.trim()||picture.text.length>JOURNAL_MAX_CHARS)return false;
+  async function saveDraft(){
    setStudioNotice(status,'저장 중…','info');retryDraft.disabled=true;
-   let ok=false;
-   autoInFlight=(async()=>{try{ok=await persist();if(ok&&current(e))setStudioNotice(status,dirty?'':'자동 저장됨','success');return ok}catch(err){if(current(e))setStudioNotice(status,'자동 저장 실패 · '+err.message,'error');return false}})();
-   try{return await autoInFlight}finally{autoInFlight=null;if(current(e)){paint();if(ok&&dirty&&!busy)scheduleSave()}}
+   try{
+    const ok=await persist();
+    if(ok&&current(e))setStudioNotice(status,dirty?'':'자동 저장됨','success');
+    return ok;
+   }catch(err){
+    if(current(e))setStudioNotice(status,'자동 저장 실패 · '+err.message,'error');
+    return false;
+   }
   }
-  function scheduleSave(){cancelTimer();if(current(e)&&dirty&&!busy&&picture.text.trim()&&picture.text.length<=JOURNAL_MAX_CHARS)autoTimer.schedule(autosave)}
-  async function leave(next){if(busy||!current(e))return false;cancelTimer();if(autoInFlight)await autoInFlight;if(!current(e))return false;if(dirty)await autosave();if(!current(e))return false;if(dirty&&!confirm('저장되지 않은 변경사항이 있어요. 이 화면을 나갈까요?')){scheduleSave();return false}next();return true}
+  async function leave(next){if(busy||!current(e))return false;cancelTimer();if(draftQueue.flight)await draftQueue.flight;if(!current(e))return false;if(dirty)await autosave();if(!current(e))return false;if(dirty&&!confirm('저장되지 않은 변경사항이 있어요. 이 화면을 나갈까요?')){scheduleSave();return false}next();return true}
   leaveEditor=leave;
   const publish=b('저장',()=>run(async()=>{
    if(!picture.text.trim()||picture.text.length>JOURNAL_MAX_CHARS)return;
@@ -1024,12 +1004,12 @@
   }
   function attachRecordings(shadow){if(recordingsSection)shadow.append(recordingsSection);else recordingsSection=savedRecordings(day,entryId,e,shadow,row?.recording_count||0)}
   const del=b('삭제',()=>{if(!confirm('이 일기를 삭제할까요?'))return;run(async()=>{await call({action:'delete',day,entry_id:entryId});if(!current(e))return;items=items.filter(x=>entryKey(x)!==entryId);journalCursors.delete(cursorKey);rememberCursor=()=>{};dirty=false;journal()})});
-  const retryDraft=b('초안 다시 저장',()=>{if(!busy&&!autoInFlight&&current(e))void autosave()},'secondary');retryDraft.hidden=true;
+  const retryDraft=b('초안 다시 저장',()=>{if(!busy&&!draftQueue.flight&&current(e))void autosave()},'secondary');retryDraft.hidden=true;
   function paint(){if(busy)return;
    const words=picture.text.trim().match(/[^\s]+/gu)||[];wordCount.textContent=words.length+' '+(words.length===1?'word':'words');
    visibilityState.hidden=scope===(row?.visibility||'private');
    visibilityState.textContent='현재: '+visibilityLabel(row?.visibility);
-   retryDraft.hidden=!saveFailed||!dirty;retryDraft.disabled=!!autoInFlight||!picture.text.trim()||picture.text.length>JOURNAL_MAX_CHARS;
+   retryDraft.hidden=!saveFailed||!dirty;retryDraft.disabled=!!draftQueue.flight||!picture.text.trim()||picture.text.length>JOURNAL_MAX_CHARS;
    publish.disabled=!picture.text.trim()||picture.text.length>JOURNAL_MAX_CHARS;versions.hidden=!row?.corrected||draftChanged();
    if(versions.hidden)version='original';picture.formatting.hidden=version!=='original';
    picture.root.hidden=version!=='original';picture.root.dataset.journalLayout=corrected.dataset.journalLayout=decorations.layout;corrected.hidden=version!=='corrected';comparison.hidden=version!=='compare';paintCorrection();
