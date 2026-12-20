@@ -1792,13 +1792,13 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             labels = [b for b in row if b['text']]
                             self.assertTrue(labels, row)
                             self.assertEqual([b['id'] for b in labels], ['studentNav','bookNav','passNav'], row)
-                            self.assertEqual({round(b['w']) for b in labels}, {96 if width<=760 else 140}, row)
+                            self.assertEqual({round(b['w']) for b in labels}, {44 if width<=760 else 140}, row)
                             self.assertEqual({b['clipped'] for b in labels}, {width<=760}, row)
                             if width>760:
                                 self.assertEqual({b['text'] for b in labels}, {f'{16*scale}px'}, row)
                             self.assertEqual(len({b['y'] for b in labels}), 1, row)
                             if scale == 1:
-                                self.assertEqual({b['h'] for b in labels}, {56 if width<=760 else 44}, row)
+                                self.assertEqual({b['h'] for b in labels}, {44}, row)
                             self.assertTrue(all(b['h']>=44 and b['icon']==(32 if width<=760 else 18*scale) and b['centered'] and
                                                 b['fits'] and (b['text'] or b['w']==b['h']) for b in row), row)
                             self.assertTrue(nav.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
@@ -1808,7 +1808,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             menu = nav.locator('.studio-adaptive-menu')
                             for dest in ('profileNav','studentLogout'):
                                 expect(menu.locator(f'[data-overflow-source="{dest}"]')).to_be_visible()
-                            expect(menu.locator('[data-shortcut]')).to_have_count(3)
+                            expect(menu.locator('[data-shortcut]')).to_have_count(2 if width<=760 else 3)
                             expect(menu.locator('summary')).to_have_count(0)
                             anchor = toggle.bounding_box()
                             panel = menu.bounding_box()
@@ -1841,10 +1841,18 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             expect(control).to_have_css('border-bottom-width', '1px')
                         logo = page.locator('#homeNav').bounding_box()
                         self.assertLessEqual(logo['x'], 16)
-                        start = logo['x'] if width <= 760 else logo['x'] + logo['width'] + 8
-                        self.assertAlmostEqual(boxes[0]['x'], start, delta=1)
-                        self.assertLessEqual(width - boxes[-1]['x'] - boxes[-1]['width'], 36)
-                        self.assertAlmostEqual(boxes[-1]['x'] - boxes[-2]['x'] - boxes[-2]['width'], 6, delta=1)
+                        if width <= 760:
+                            expect(page.locator('#studentMessageShortcut')).to_have_accessible_name('개인 메시지')
+                            boxes.insert(1, page.locator('#headerCommunity > summary').bounding_box())
+                            boxes.insert(4, page.locator('#studentMessageShortcut').bounding_box())
+                            self.assertEqual({(b['width'],b['height']) for b in boxes}, {(44,44)})
+                            self.assertLessEqual(max(b['y'] for b in boxes)-min(b['y'] for b in boxes),1)
+                            self.assertAlmostEqual(boxes[0]['x'],width-boxes[-1]['x']-44,delta=1)
+                        else:
+                            expect(page.locator('#studentMessageShortcut')).to_be_hidden()
+                            self.assertAlmostEqual(boxes[0]['x'], logo['x'] + logo['width'] + 8, delta=1)
+                            self.assertLessEqual(width - boxes[-1]['x'] - boxes[-1]['width'], 36)
+                            self.assertAlmostEqual(boxes[-1]['x'] - boxes[-2]['x'] - boxes[-2]['width'], 6, delta=1)
                         for i,box in enumerate(boxes):
                             self.assertGreaterEqual(box['height'],44)
                             self.assertLessEqual(box['x']+box['width'],width)
@@ -1852,7 +1860,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 self.assertTrue(box['x']>=other['x']+other['width'] or
                                                 box['y']+box['height']<=other['y'] or
                                                 box['y']>=other['y']+other['height'], (width,boxes))
-                        self.assertEqual({(x['width'],x['height']) for x in boxes[:3]}, {(96,56) if width<=760 else (140,44)}, boxes)
+                        self.assertEqual({(x['width'],x['height']) for x in boxes[:3]}, {(44,44) if width<=760 else (140,44)}, boxes)
                         self.assertEqual(len({x['y'] for x in boxes[:3]}), 1, boxes)
                     page.locator('#studioHeaderMenuToggle').click()
                     expect(nav.locator('[data-overflow-source="studentLogout"]')).to_be_visible()
@@ -1917,7 +1925,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             result=page.locator('#studioHeaderNav').evaluate("""el=>{
                                 const sources=[...el.querySelectorAll('.nav-left > button.link,.nav-right > button.link,.header-student-session > button.link,#headerCommunity')].filter(e=>!e.hidden&&!e.classList.contains('hidden'));
                                 const shown=sources.filter(e=>e.getClientRects().length),over=sources.filter(e=>e.hasAttribute('data-adaptive-overflow'));
-                                const tops=shown.filter(e=>!(document.body.dataset.studioSessionRole==='student'&&innerWidth<=760&&e.id==='headerCommunity')).map(e=>e.getBoundingClientRect().top);
+                                const tops=shown.map(e=>e.getBoundingClientRect().top);
                                 return {shown:shown.length,over:over.map(e=>e.id),total:sources.length,oneLine:Math.max(...tops)-Math.min(...tops)<=5,fits:el.scrollWidth<=el.clientWidth+2};
                             }""")
                             counts.append(result['shown'])
@@ -1939,11 +1947,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 expect(community_button).to_be_visible()
                                 expect(toggle).to_have_attribute('aria-label','My Profile 메뉴')
                                 community_box=community_button.bounding_box()
-                                if width<=760:
-                                    self.assertLessEqual(community_box['y']+community_box['height'],menu['y'])
-                                else:
-                                    self.assertGreater(community_box['x'],page.locator('#studentNav').bounding_box()['x'])
-                                    self.assertLess(community_box['x'],page.locator('#bookNav').bounding_box()['x'])
+                                self.assertGreater(community_box['x'],page.locator('#studentNav').bounding_box()['x'])
+                                self.assertLess(community_box['x'],page.locator('#bookNav').bounding_box()['x'])
                                 for dest in primary:
                                     expect(page.locator('#'+dest)).to_be_visible()
                                 self.assertTrue({'profileNav','studentLogout'}.issubset(result['over']))
@@ -1952,7 +1957,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 else:
                                     self.assertAlmostEqual(logo['y']+logo['height']/2,menu['y']+menu['height']/2,delta=3)
                                     self.assertGreaterEqual(menu['x'],logo['x']+logo['width']-1)
-                            heights=page.locator('#studioHeaderNav :is(.nav-left,.nav-right,.header-student-session)>button.link:visible,#headerCommunity:visible').evaluate_all('es=>es.filter(e=>!(document.body.dataset.studioSessionRole==="student"&&innerWidth<=760&&e.id==="headerCommunity")).map(e=>e.getBoundingClientRect().height)')
+                            heights=page.locator('#studioHeaderNav :is(.nav-left,.nav-right,.header-student-session)>button.link:visible,#headerCommunity:visible').evaluate_all('es=>es.map(e=>e.getBoundingClientRect().height)')
                             self.assertTrue(min(heights)>=44 and max(heights)-min(heights)<=1,(role,width,heights))
                             self.assertTrue(page.locator('#studioHeaderNav').evaluate("""nav=>[...nav.querySelectorAll('button.link:not([data-header-icon-only])')].filter(b=>b.getClientRects().length&&!b.closest('.studio-adaptive-menu,.header-community-menu')).every(b=>{
                                 const label=b.querySelector('.header-menu-label');if(!label)return true;
