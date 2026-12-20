@@ -3507,6 +3507,11 @@ class BrowserDiary(unittest.TestCase):
                       const d=opts.body?JSON.parse(opts.body):null;
                       requests.push(d);
                       if(url.includes('/api/diary/open-music')){errorsForMusic.push(url);throw Error('Unexpected catalog request')}
+                      if(url.includes('/api/diary/music?chart=trending'))return {ok:true,json:async()=>({
+                        dates:{kr:'2026-12-20',billboard:'2026-12-19'},
+                        items:Array.from({length:20},(_,i)=>({track:'apple:'+(8234500+i),
+                          title:(i%2?'Hot ':'KR ')+(1+Math.floor(i/2)),artist:'Example'}))
+                      })};
                       if(url.includes('/api/diary/music?')){musicQueries.push(url);return {ok:true,json:async()=>({items:url.includes('Vivaldi')?[]:[{title:'Pop Test',artist:'Demo',track:'apple:12345678'}]})}};
                       if(url.includes('/api/student/diary/recordings'))return {ok:true,json:async()=>({items:[]})};
                       if(url.includes('/api/student/diary/topic'))return {ok:true,json:async()=>({topic:{day:'2026-12-15',source:'teacher',topic:'What made you smile today?',hint:'오늘 미소 지은 일',example:'I met a friend today.'}})};
@@ -3767,6 +3772,29 @@ class BrowserDiary(unittest.TestCase):
                 expect(sheet).to_be_visible()
                 expect(sheet.locator('input[type=file]')).to_have_count(0)
                 page.route('https://embed.music.apple.com/**',lambda route:route.fulfill(body='<p>Player</p>',content_type='text/html'))
+                trends=sheet.locator('.music-trending')
+                expect(trends.locator('.journal-track:visible')).to_have_count(4)
+                expect(trends.locator('.music-copy strong:visible')).to_have_text([
+                    'KR 1','Hot 1','KR 2','Hot 2'])
+                trends.locator('.music-expand').click()
+                expect(trends.locator('.journal-track:visible')).to_have_count(20)
+                expect(trends).to_contain_text('Apple Music KR · 2026-12-20 / Billboard Hot 100 · 2026-12-19')
+                trends.locator('.music-expand').click()
+                apple_tab=sheet.get_by_role('button',name='Apple Music',exact=True)
+                apple_tab.click()
+                expect(sheet.locator('.journal-track .music-play')).to_have_count(0)
+                sheet.get_by_role('button',name='Piano',exact=True).click()
+                page.wait_for_function("musicQueries.at(-1)?.includes('q=Piano')")
+                expect(sheet.get_by_role('button',name='Pop Test 선택')).to_be_visible()
+                expect(sheet.locator('.journal-track')).to_have_count(1)
+                sheet.get_by_label('음악 가수').select_option(label='Taylor Swift')
+                page.wait_for_function("musicQueries.at(-1)?.includes('q=Taylor+Swift')")
+                sheet.get_by_role('searchbox').fill('Morning Light')
+                page.wait_for_function("musicQueries.at(-1)?.includes('q=Morning+Light')")
+                expect(apple_tab).to_have_attribute('aria-pressed','true')
+                expect(sheet.get_by_role('button',name='Morning Light 선택')).to_have_count(0)
+                expect(sheet.get_by_role('button',name='Pop Test 선택')).to_be_visible()
+                sheet.get_by_role('button',name='All',exact=True).click()
                 for label, query in (('K-Pop','chart=kr'),('Pop','chart=us'),('Jazz','q=Jazz'),('Bossa Nova','q=Bossa+Nova'),('Lo-fi','q=Lo-fi')):
                     genre=sheet.get_by_label('음악 장르')
                     genre.select_option(label=label)
@@ -3876,7 +3904,7 @@ class BrowserDiary(unittest.TestCase):
                 sheet.get_by_role('button',name='Moonlight 선택').click()
                 sheet.get_by_role('button',name='취소').click()
                 page.get_by_role('button',name='음악 변경').click()
-                expect(sheet.locator('.music-filters button')).to_have_text(['All','Studio','Favorites','Recent'])
+                expect(sheet.locator('.music-filters button')).to_have_text(['All','Apple Music','Studio','Favorites','Recent'])
                 expect(sheet.get_by_text('Studio 음원 보기',exact=True)).to_have_count(0)
                 sheet.get_by_role('button',name='Recent',exact=True).click()
                 expect(sheet.locator('.journal-track')).to_have_count(3)
@@ -4412,8 +4440,9 @@ class BrowserDiary(unittest.TestCase):
                 button('Botanical').click()
                 button('음악').click()
                 sheet=page.locator('.music-sheet')
+                expect(sheet.locator('.music-trending .journal-track:visible')).to_have_count(4)
                 tabs=sheet.locator('.music-filters button')
-                expect(tabs).to_have_text(['All','Studio','Favorites','Recent'])
+                expect(tabs).to_have_text(['All','Apple Music','Studio','Favorites','Recent'])
                 for width,height in ((320,640),(390,844),(844,390),(1366,850)):
                     page.set_viewport_size(dict(width=width,height=height))
                     self.assertTrue(tabs.evaluate_all("""buttons=>{
@@ -4426,8 +4455,8 @@ class BrowserDiary(unittest.TestCase):
                 page.set_viewport_size(dict(width=320,height=640))
                 page.evaluate("document.documentElement.style.fontSize='125%'")
                 self.assertTrue(tabs.evaluate_all("""buttons=>{
-                    const [a,b,c,d]=buttons.map(b=>b.getBoundingClientRect());
-                    return a.top===b.top && c.top===d.top && c.top>=a.bottom &&
+                    const [a,b,c,d,e]=buttons.map(b=>b.getBoundingClientRect());
+                    return a.top===b.top && b.top===c.top && d.top===e.top && d.top>=a.bottom &&
                         buttons.every(b=>b.scrollWidth<=b.clientWidth+1);
                 }"""))
                 page.evaluate("document.documentElement.style.removeProperty('font-size')")
@@ -4440,7 +4469,7 @@ class BrowserDiary(unittest.TestCase):
                 sheet.get_by_role('button',name=song['title']+' 선택',exact=True).click()
                 for width in (320,460,1366):
                     page.set_viewport_size({'width':width,'height':850})
-                    self.assertTrue(sheet.locator('.music-heading button').evaluate_all("""buttons=>
+                    self.assertTrue(sheet.locator('.music-heading button:visible').evaluate_all("""buttons=>
                         buttons.length===2&&buttons.every(b=>{
                             const r=document.createRange();r.selectNodeContents(b);
                             return b.scrollWidth<=b.clientWidth+1 && r.getClientRects().length===1;

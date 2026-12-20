@@ -236,6 +236,77 @@ class DiaryTests(unittest.TestCase):
                                    music=clip,updated=row['updated']).status_code,200)
         self.assertEqual(self.client.get('/api/diary/community').json['items'][0]['music'],clip)
 
+    def test_trending_requires_author_and_does_not_call_provider_on_read(self):
+        route = '/api/diary/music?chart=trending'
+        with patch('studio_diary_trending.fetch_json') as fetch:
+            self.assertEqual(self.client.get(route).status_code, 403)
+            response = self.client.get(route, headers={'X-Test-Member':'alice'})
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.headers['Cache-Control'], 'private, no-store')
+            data = response.json
+            self.assertEqual(len(data['items']), 20)
+            self.assertEqual([s['title'] for s in data['items'][:4]],
+                             ['Love Options','All I Want for Christmas Is You','Love is Blind','Last Christmas'])
+            self.assertEqual(set(data['dates']), {'kr', 'billboard'})
+            fetch.assert_not_called()
+
+    def test_trending_refresh_daily_weekly_duplicates_retry_and_restart(self):
+        from pathlib import Path
+        from unittest.mock import Mock
+        import studio_diary_trending as charts
+        from studio_journal_music import _songs
+        cache = Path(self.temp.name) / 'journal-charts.json'
+        def refresh(day, hour=9):
+            charts.refresh(cache, datetime(2026, 12, day, hour, tzinfo=charts._KST), catalog, _songs)
+        kr = [dict(kind='songs', id=str(76000+i), name=f'Track {i}', artistName='Singer') for i in range(25)]
+        hot = [dict(song=f'Track {i}', artist='Singer', this_week=i+1) for i in range(10)]
+        source = {'date':'2026-12-19','data':hot}
+        def provider(url):
+            if url == charts._HOT_100:
+                return source
+            self.assertEqual(url, charts._KR)
+            return {'feed':{'results':kr}}
+        def resolve(url):
+            from urllib.parse import parse_qs, urlsplit
+            title = parse_qs(urlsplit(url).query)['term'][0].removesuffix(' Singer')
+            i = int(title.split()[-1])
+            return [dict(title=title, artist='Cover', track='apple:11111'),
+                    dict(title=title, artist='Singer', track='apple:'+str(76000+i))]
+        catalog = Mock(side_effect=resolve)
+        with patch.object(charts, 'fetch_json', side_effect=provider) as fetch:
+            refresh(22)
+            self.assertEqual(fetch.call_count, 2)
+            self.assertEqual(charts.snapshot(cache)['dates'], {'kr':'2026-12-22','billboard':'2026-12-19'})
+            refresh(22, 19)
+            refresh(23, 8)
+            self.assertEqual(fetch.call_count, 2)
+            catalog.assert_not_called()
+            source['date'] = '2026-12-26'
+            refresh(23)
+            data = charts.snapshot(cache)
+            self.assertEqual(data['dates'], {'kr':'2026-12-23','billboard':'2026-12-26'})
+            self.assertEqual([s['track'] for s in data['items'][:4]],
+                             ['apple:76010','apple:76000','apple:76011','apple:76001'])
+            self.assertEqual(len({s['track'] for s in data['items']}), 20)
+            self.assertEqual(catalog.call_count, 10)
+            # An empty response cannot erase yesterday's chart, even across reads.
+            saved = kr[:]
+            kr.clear()
+            refresh(24)
+            self.assertEqual(charts.snapshot(cache), data)
+            kr.extend(saved)
+            refresh(24, 10)
+            self.assertEqual(charts.snapshot(cache), data)
+            refresh(24, 12)
+            self.assertEqual(charts.snapshot(cache)['dates']['kr'], '2026-12-24')
+            self.assertEqual(catalog.call_count, 10)
+            # Stale or malformed data on one side must not freeze both sides.
+            source['date'] = '2026-12-05'
+            refresh(25)
+            self.assertEqual(charts.snapshot(cache)['dates'], {'kr':'2026-12-25','billboard':'2026-12-26'})
+            cache.write_text('{bad json')
+            self.assertEqual(charts.snapshot(cache), charts.snapshot())
+
     def test_retired_music_catalog_is_unavailable_and_cannot_be_attached(self):
         from studio_journal_tracks import music_clip, valid_music
         route = '/api/diary/open-music'

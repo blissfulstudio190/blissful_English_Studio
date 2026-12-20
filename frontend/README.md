@@ -98,6 +98,14 @@ To rebuild these tracks, run `python scripts/import-journal-music.py` with FFmpe
 
 ### Apple Music discovery
 
+The Apple Music tab keeps song, genre and artist searches scoped to Apple. All also includes local matches. Studio searches its bundled tracks offline. The K-Pop and Pop shortcuts request the Korean and US regional Apple charts respectively. Each search or tab change invalidates older requests.
+
+Trending Now shows four songs on All and Apple Music. Expanding reveals up to twenty alternating Korean Apple Music and US Billboard Hot 100 songs, with independent source dates. The signed-in picker reads a shared snapshot once per opening. Studio and search remain usable during refresh. Saved music is independent of changes in ranking.
+
+On the public Render web service a daemon in studio_diary_trending.py checks every 15 minutes for due work. The daily window starts at 09:00 Asia/Seoul, with catch-up after downtime. The Korean source is Apple's most-played songs feed. The public [Hot 100 mirror](https://github.com/mhollingshead/billboard-hot-100) is checked daily for a newer weekly issue. Only matching titles and artists from Apple's catalog are accepted. An unchanged issue needs no new lookups. The worker sends no member data. A file lock prevents overlapping checks, and a temporary file is atomically renamed beside BOOKING_DB as .journal-charts.json. No DB schema change, new worker service or API key is required.
+
+Incomplete responses leave the previous source intact and retry after three hours. Check web logs for “Journal chart” and the dates in the expanded list if a source stalls. Without a usable cache the initial lists are from [Apple Music Korea](https://notabit.top/apple/kr/apple-most-played/2026-12-19/) and the [Billboard Hot 100](https://ca.billboard.com/charts/hot-100/2026-12-19). Local, staging and test instances use these samples without polling.
+
 The picker shows current US and Korean charts, artwork, and artist or song search through Apple’s public chart feeds and iTunes Search API. Search uses the US song catalog because Korean iTunes Store search can return empty results. Availability and preview length depend on the provider and region. The Studio endpoint sends only the typed music query, chart region, or numeric song IDs. Album artwork and the player load directly from Apple. A bounded per-process cache holds results for 15 minutes. The Studio tab remains available during provider outages and throttling.
 
 Only a numeric song reference prefixed with `apple:` can be saved for Apple songs. The API rejects external URLs and clip offsets for these references. The official player handles preview and playback. No Apple audio is fetched by the Studio server, mixed into video, or played as an automatic background clip. New providers that allow automatic playback or video synchronization require separate rights and integration.
