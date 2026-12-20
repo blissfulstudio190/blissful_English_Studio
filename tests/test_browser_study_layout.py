@@ -16,6 +16,119 @@ STUDIO_DATES = (ROOT / 'frontend/js/studio-dates.js').read_text()
 
 class ResponsiveStudyLayout(unittest.TestCase):
 
+    def test_sitewide_compact_action_groups(self):
+        """Measure populated student and teacher actions at actual viewport sizes."""
+        from urllib.parse import urlsplit
+        from studio_page import load_studio_page
+        from studio_shortcut_icons import studio_footer_wordmark_webp
+
+        person = dict(id='fictional', name='Example', enrollment_status='active')
+        html = load_studio_page()
+        session = dict(student=person, teacher=False)
+
+        def serve(route):
+            path = urlsplit(route.request.url).path
+            if route.request.resource_type == 'document':
+                return route.fulfill(content_type='text/html; charset=utf-8', body=html)
+            if path == '/blissful-footer-wordmark.webp':
+                return route.fulfill(content_type='image/webp', body=studio_footer_wordmark_webp())
+            if path == '/api/student/me':
+                return route.fulfill(json=session)
+            if path.startswith('/api/'):
+                return route.fulfill(json=dict(items=[], records=[], orders=[], students=[person],
+                                               events=[], slots=[], voices=[], threads=[]))
+            return route.abort()
+
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            try:
+                page = browser.new_page(service_workers='block', timezone_id='Asia/Seoul')
+                page.route('**/*', serve)
+
+                def measure(selector):
+                    return page.locator(selector).evaluate_all("""buttons=>buttons.map(b=>{
+                        const r=b.getBoundingClientRect(),s=getComputedStyle(b);
+                        return {x:r.x,y:r.y,w:r.width,h:r.height,pad:parseFloat(s.paddingLeft),
+                            fits:r.left>=0&&r.right<=innerWidth+1&&b.scrollWidth<=b.clientWidth+1};
+                    })""")
+
+                def same_row(selector, count):
+                    actual=measure(selector)
+                    self.assertEqual(len(actual),count,actual)
+                    self.assertTrue(all(b['fits'] and b['h']>=43.9 for b in actual),actual)
+                    self.assertLessEqual(max(b['y'] for b in actual)-min(b['y'] for b in actual),1,actual)
+                    return actual
+
+                for role, views in [('student', ('passes','myLessons')),
+                                    ('teacher', ('extras','teacherMessagesPage','teacher'))]:
+                    session.update(student=person if role=='student' else None,teacher=role=='teacher')
+                    page.goto('https://studio.test/')
+                    for view_id in views:
+                        page.evaluate('id=>view(id)',view_id)
+                        expect(page.locator('#'+view_id)).to_be_visible()
+                        if view_id=='passes':
+                            expect(page.locator('#bundleDurationChoices button')).to_have_count(4)
+                        if view_id=='teacher':
+                            expect(page.locator('#teacherTodayActions button')).to_have_count(3)
+                        if view_id=='extras':
+                            account=page.locator('#activeStudentsTab')
+                            withdrawals=page.locator('#withdrawnStudentsTab')
+                            expect(account).to_have_accessible_name('Account')
+                            expect(withdrawals).to_have_accessible_name('Withdrawals')
+                            expect(account).to_have_attribute('data-action-icon','user')
+                            expect(withdrawals).to_have_attribute('data-action-icon','user')
+                            withdrawals.click()
+                            expect(withdrawals).to_have_attribute('aria-pressed','true')
+                            expect(page.locator('#withdrawnStudentsPane h2')).to_have_text('Withdrawals')
+                            account.click()
+                            expect(account).to_have_attribute('aria-pressed','true')
+                        for width,height in ((320,740),(390,844),(844,390),(1440,900)):
+                            with self.subTest(view=view_id,width=width):
+                                page.set_viewport_size(dict(width=width,height=height))
+                                page.evaluate("()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
+                                if view_id=='passes':
+                                    boxes=same_row('#bundleDurationChoices button',4)
+                                    self.assertTrue(all(b['h']<=48 and b['pad']<=8 for b in boxes),boxes)
+                                    page.locator('.bundle-duration-choice[data-duration=trial]').click()
+                                    expect(page.locator('#bundleDuration')).to_have_value('trial')
+                                    expect(page.locator('#bundleDurationChoices button[aria-pressed=true]')).to_have_accessible_name('체험 수업 · 50분')
+                                    page.locator('.bundle-duration-choice[data-duration="50"]').click()
+                                elif view_id=='myLessons':
+                                    selector='#myLessonTabs button:visible'
+                                    boxes=same_row(selector,4 if width<=740 or height<=490 and width<=960 else 6)
+                                    self.assertTrue(all(b['h']<=48 for b in boxes),boxes)
+                                    expect(page.locator('#todayBlessingOpen')).to_have_accessible_name('My Journal')
+                                    expect(page.locator('#vocabTab')).to_have_accessible_name('My Notebook')
+                                elif view_id in ('extras','teacherMessagesPage'):
+                                    if view_id=='extras':
+                                        same_row('#adminStudentDirectory .withdraw-tabs button:visible',2)
+                                    selector=('#inviteStudentOpen,#addPrivateStudent' if view_id=='extras'
+                                              else '#directTeacherOpen,#teacherMessagesRefresh')
+                                    boxes=same_row(selector,2)
+                                    self.assertTrue(all(b['w']<=160 for b in boxes),boxes)
+                                else:
+                                    boxes=same_row('#teacherTodayActions button',3)
+                                    self.assertTrue(all(b['h']<=96 for b in boxes),boxes)
+                                self.assertTrue(page.evaluate('document.documentElement.scrollWidth<=innerWidth+1'))
+                                if os.environ.get('STUDY_SCREENSHOTS') and width==390:
+                                    page.locator('#'+view_id).screenshot(path=str(Path(os.environ['STUDY_SCREENSHOTS'])/f'compact-{view_id}.png'),animations='disabled')
+                        if view_id=='myLessons':
+                            page.evaluate("()=>document.getElementById('speakingSimulationTab').click()")
+                            expect(page.locator('#speakingSimulationPanel')).to_be_visible()
+                            for width in (320,390,1440):
+                                page.set_viewport_size(dict(width=width,height=900))
+                                for selector in ('.speaking-choice button','.speaking-mode button'):
+                                    boxes=same_row(selector,2)
+                                    self.assertTrue(all(b['pad']<=8 for b in boxes))
+                        # Enlarged text may need another row but must never overflow or clip.
+                        page.set_viewport_size(dict(width=390,height=844))
+                        page.evaluate("()=>document.documentElement.style.fontSize='32px'")
+                        page.evaluate("()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
+                        self.assertTrue(page.evaluate('document.documentElement.scrollWidth<=innerWidth+1'))
+                        page.evaluate("()=>document.documentElement.style.fontSize=''")
+            finally:
+                browser.close()
+
     def test_shared_native_controls_preserve_form_intent_and_modal_focus(self):
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
@@ -3297,9 +3410,10 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             self.assertAlmostEqual(row[0]['x'],12,delta=1)
                         self.assertAlmostEqual(row[0]['y']-(0 if metrics['wordmark'] else logo['bottom']),10,delta=1)
                         self.assertAlmostEqual(metrics['bottom']-row[-1]['y']-row[-1]['h'],10,delta=1)
+                        action_gap = 8 if width <= 540 else 12
                         for left, right in zip(labels, labels[1:]):
-                            self.assertAlmostEqual(right['x']-left['right'],12,delta=1,msg=str(row))
-                        self.assertGreaterEqual(row[-2]['x']-labels[-1]['right'],11, row)
+                            self.assertAlmostEqual(right['x']-left['right'],action_gap,delta=1,msg=str(row))
+                        self.assertGreaterEqual(row[-2]['x']-labels[-1]['right'],action_gap-1, row)
                         self.assertAlmostEqual(row[-1]['x']-row[-2]['right'],6,delta=1)
                         self.assertAlmostEqual(row[-1]['right'],metrics['width']-12,delta=1)
                         self.assertLessEqual(max(b['y'] for b in row)-min(b['y'] for b in row),1,row)
@@ -3313,7 +3427,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 self.assertAlmostEqual(button['faceW'],button['w'],delta=1,msg=str(button))
                         if icons_only:
                             available = metrics['width']-24-(logo['width']+12 if metrics['wordmark'] else 0)
-                            target = min(44, (available - 5*12 - 6)/7)
+                            target = min(44, (available - 5*action_gap - 6)/7)
                             for button in row:
                                 self.assertAlmostEqual(button['w'],target,delta=.2,msg=str(button))
                             self.assertTrue(all(16.5<=b['icon']<=22 for b in labels),row)
