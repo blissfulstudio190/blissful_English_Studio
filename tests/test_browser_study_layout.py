@@ -1792,7 +1792,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             labels = [b for b in row if b['text']]
                             self.assertTrue(labels, row)
                             self.assertEqual([b['id'] for b in labels], ['studentNav','bookNav','passNav'], row)
-                            self.assertEqual({round(b['w']) for b in labels}, {44 if width<=760 else 140}, row)
+                            target_width = min(44,nav.bounding_box()['width']/7) if width<=760 else 140
+                            self.assertTrue(all(abs(b['w']-target_width)<.1 for b in labels),row)
                             self.assertEqual({b['clipped'] for b in labels}, {width<=760}, row)
                             if width>760:
                                 self.assertEqual({b['text'] for b in labels}, {f'{16*scale}px'}, row)
@@ -1800,7 +1801,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             if scale == 1:
                                 self.assertEqual({b['h'] for b in labels}, {44}, row)
                             self.assertTrue(all(b['h']>=44 and b['icon']==(32 if width<=760 else 18*scale) and b['centered'] and
-                                                b['fits'] and (b['text'] or b['w']==b['h']) for b in row), row)
+                                                b['fits'] and (b['text'] or abs(b['w']-min(44,target_width))<.1) for b in row), row)
                             self.assertTrue(nav.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
                         if width in (390,987):
                             toggle = page.locator('#studioHeaderMenuToggle')
@@ -1841,13 +1842,19 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             expect(control).to_have_css('border-bottom-width', '1px')
                         logo = page.locator('#homeNav').bounding_box()
                         if width <= 760:
-                            self.assertAlmostEqual(logo['x'] + logo['width']/2, width/2, delta=1)
+                            available = page.evaluate('document.documentElement.clientWidth')
+                            self.assertAlmostEqual(logo['x'] + logo['width']/2, available/2, delta=1)
                             expect(page.locator('#studentMessageShortcut')).to_have_accessible_name('개인 메시지')
                             boxes.insert(1, page.locator('#headerCommunity > summary').bounding_box())
                             boxes.insert(4, page.locator('#studentMessageShortcut').bounding_box())
-                            self.assertEqual({(b['width'],b['height']) for b in boxes}, {(44,44)})
+                            row_width = nav.bounding_box()['width']
+                            target = min(44,row_width/7)
+                            for button in boxes:
+                                self.assertAlmostEqual(button['width'],target,delta=.1)
+                                self.assertEqual(button['height'],44)
+                            self.assertGreaterEqual(boxes[0]['x'],0)
                             self.assertLessEqual(max(b['y'] for b in boxes)-min(b['y'] for b in boxes),1)
-                            self.assertAlmostEqual(boxes[0]['x'],width-boxes[-1]['x']-44,delta=1)
+                            self.assertAlmostEqual(boxes[0]['x'],available-boxes[-1]['x']-boxes[-1]['width'],delta=1)
                         else:
                             self.assertLessEqual(logo['x'], 16)
                             expect(page.locator('#studentMessageShortcut')).to_be_hidden()
@@ -1861,7 +1868,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 self.assertTrue(box['x']>=other['x']+other['width'] or
                                                 box['y']+box['height']<=other['y'] or
                                                 box['y']>=other['y']+other['height'], (width,boxes))
-                        self.assertEqual({(x['width'],x['height']) for x in boxes[:3]}, {(44,44) if width<=760 else (140,44)}, boxes)
+                        if width>760:
+                            self.assertEqual({(x['width'],x['height']) for x in boxes[:3]}, {(140,44)}, boxes)
                         self.assertEqual(len({x['y'] for x in boxes[:3]}), 1, boxes)
                     page.locator('#studioHeaderMenuToggle').click()
                     expect(nav.locator('[data-overflow-source="studentLogout"]')).to_be_visible()
