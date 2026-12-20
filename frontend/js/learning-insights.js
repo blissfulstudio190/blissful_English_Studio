@@ -8,7 +8,8 @@
  const metric=(label,value)=>{const item=node('div','insight-metric');item.append(node('span','tiny',label),node('strong','',String(value)));return item};
  const addMetrics=(parent,values)=>{const grid=node('div','insight-metrics');for(const [key,value] of values)grid.append(metric(key,value));parent.append(grid)};
  const heading=(parent,text,icon)=>{const title=node('h3','',text);if(icon)title.dataset.actionIcon=icon;parent.append(title)};
- const clear=()=>{host.replaceChildren();actions.replaceChildren();actions.hidden=true;host.hidden=true;quick.replaceChildren();quick.hidden=true};
+ let savedExams;
+ const clear=()=>{savedExams?.remove();savedExams=null;host.replaceChildren();actions.replaceChildren();actions.hidden=true;host.hidden=true;quick.replaceChildren();quick.hidden=true};
  function weekPanel(week,studentMode){
   const details=node('details',studentMode?'insight-detail insight-week-report':'insight-detail'),summary=node('summary','','최근 7일 학습 리포트');
   summary.dataset.actionIcon='report';if(studentMode){summary.textContent='세부 내역';summary.title='최근 7일 학습 리포트';summary.setAttribute('aria-label','최근 7일 학습 세부 내역')}details.append(summary);
@@ -27,7 +28,10 @@
   clear();const d=data?.insights;if(!d||!canUseVocabulary())return;
   // The separate daily-goals editor is retired; tasks are the single planning surface.
   if(d.week)actions.append(weekPanel(d.week,true));
-  if(typeof speakingProgress==='function'&&!local&&student?.id&&!window.studioStudentPreview)actions.append(speakingProgress(student.id));
+  // Saved attempts span all periods. Keep them independent of the weekly report.
+  if(typeof speakingProgress==='function'&&!local&&student?.id&&!window.studioStudentPreview){
+   savedExams=speakingProgress(student.id);actions.after(savedExams);
+  }
   const reviewButton=button('단어장 복습 · '+d.vocab_due,'secondary',review),searchButton=button('내 학습 검색','secondary',search);
   reviewButton.dataset.actionIcon='repeat';searchButton.dataset.actionIcon='search';quick.append(reviewButton,searchButton);
   quick.hidden=false;
