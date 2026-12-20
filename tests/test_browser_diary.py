@@ -3494,9 +3494,27 @@ class BrowserDiary(unittest.TestCase):
                 search.fill('기쁨 2026-12-15')
                 expect(page.locator('.journal-row')).to_have_count(1)
                 search.fill('')
-                page.get_by_role('button',name='달력',exact=True).click()
-                page.get_by_role('button',name='2026-12-15 · 2편').click()
+                expect(page.locator('.journal-modes button')).to_have_text(['목록','갤러리'])
+                page.get_by_role('button',name='목록',exact=True).click()
+                page.get_by_label('일기 작성 연월').select_option('2026-12')
+                search.fill('2026-12-15')
                 expect(page.locator('.journal-row')).to_have_count(2)
+                search.fill('2026-12-14')
+                expect(page.locator('.journal-row')).to_have_count(0)
+                search.fill('')
+                css=(ROOT/'frontend/styles/readability.html').read_text(encoding='utf-8')
+                spacing=page.add_style_tag(content=css.split('<style id="studio-student-workspace-spacing">',1)[1].split('</style>',1)[0])
+                for width,height in ((1280,850),(844,390),(320,750),(390,800)):
+                    page.set_viewport_size({'width':width,'height':height})
+                    self.assertTrue(page.locator('.journal-row').evaluate_all("""rows=>rows.length===2&&rows.every(row=>{
+                        const box=sel=>row.querySelector(sel).getBoundingClientRect();
+                        const date=box('.journal-entry-date'),title=box('.journal-entry-topic'),
+                              preview=box('.journal-preview'),visibility=box('.journal-visibility');
+                        return Math.abs(date.top-visibility.top)<2 && date.right<=visibility.left &&
+                               Math.abs(date.left-title.left)<1 && Math.abs(date.left-preview.left)<1 &&
+                               title.top>=date.bottom && preview.top>=title.bottom;
+                    })"""),width)
+                spacing.evaluate('el=>el.remove()')
                 page.evaluate("Object.assign(items.find(i=>i.custom_title==='A happy moment'),{corrected:'I have another book.',feedback:'Use have.'})")
                 # Reload the mock server response, just as when returning after a correction.
                 page.evaluate("studentJournal.close(); view('studentJournalPage')")

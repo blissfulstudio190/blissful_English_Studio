@@ -116,9 +116,6 @@
  .journal-templates .journal-template{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;gap:5px;padding:4px;background:white;border:2px solid #e7e5ec;border-radius:12px;color:#372f48;font-size:13px;line-height:1.3}
  .journal-template[aria-pressed=true]{border-color:#64458f;background:#f0eafa}
  .journal-template img,.journal-gallery img{width:100%;min-width:0;border-radius:8px;object-fit:cover;aspect-ratio:1}
- .journal-calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;text-align:center}
- .journal-calendar button{padding:3px;min-height:45px;font-size:14px}
- .journal-calendar small{display:block;font-size:11px}
  .journal-gallery{grid-template-columns:repeat(auto-fill,minmax(min(146px,45%),1fr))}
  .journal-gallery .journal-row{grid-template-columns:minmax(0,1fr)}
  .journal-gallery .journal-copy{width:100%}
@@ -2969,7 +2966,10 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  main.wrap #studentJournalPage.diary-compact-dialog:not(.writing-focus) .diary-rich-editor:not(.diary-rich-tail){min-height:clamp(260px,42dvh,460px);padding:16px 18px!important}
  main.wrap #studentJournalPage.diary-compact-dialog .diary-writing-heading .journal-format:not([open]){flex:0 0 auto}
  main.wrap #studentJournalPage.diary-compact-dialog .diary-writing-heading .journal-format>summary{min-height:44px!important}
- #studentJournalPage .journal-list:not(.journal-gallery) .journal-row{display:grid!important;grid-template-columns:minmax(80px,auto) minmax(0,1fr) auto;gap:4px 12px;padding:12px 0!important;margin:0!important;border:0!important;border-bottom:1px solid var(--studio-surface-border)!important;border-radius:0!important;background:transparent!important;box-shadow:none!important}
+ #studentJournalPage .journal-list:not(.journal-gallery) .journal-row{display:grid!important;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:12px 0!important;margin:0!important;border:0!important;border-bottom:1px solid var(--studio-surface-border)!important;border-radius:0!important;background:transparent!important;box-shadow:none!important}
+ #studentJournalPage .journal-list:not(.journal-gallery) .journal-entry-date{grid-area:1/1;line-height:1.5}
+ #studentJournalPage .journal-list:not(.journal-gallery) .journal-visibility{grid-area:1/2;justify-self:end;margin:0}
+ #studentJournalPage .journal-list:not(.journal-gallery) .journal-copy{grid-column:1/-1;grid-row:2;width:100%;gap:3px}
  #studentJournalPage .journal-entry-date{font-size:max(15px,.9375rem)!important;color:var(--studio-ui-muted);font-variant-numeric:tabular-nums}
  #studentJournalPage .journal-entry-topic{font-family:var(--studio-display-font)!important;font-size:max(20px,1.25rem)!important;font-weight:400!important;font-synthesis:none;white-space:normal!important;overflow-wrap:anywhere}
  #studentJournalPage .journal-row .journal-preview{
@@ -2999,10 +2999,6 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #profile .studio-settings-section .fields{grid-template-columns:minmax(0,1fr)!important}
  #profile .public-id-box .fields{grid-template-columns:repeat(2,minmax(0,1fr))!important}
  #profile #passHistoryCard .journey-pass-cell{min-width:0;padding:8px 3px}
- #studentJournalPage .journal-list:not(.journal-gallery) .journal-row{grid-template-columns:minmax(0,1fr) auto}
- #studentJournalPage .journal-list:not(.journal-gallery) .journal-entry-date{grid-column:1}
- #studentJournalPage .journal-list:not(.journal-gallery) .journal-copy{grid-column:1/-1;grid-row:2}
- #studentJournalPage .journal-list:not(.journal-gallery) .journal-visibility{grid-column:2;grid-row:1}
  #myLessons :is(#lessonNotesPanel>.card,#studentMaterialsPage){padding:12px!important}
 }
 </style>

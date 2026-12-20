@@ -390,16 +390,14 @@
   const list=node('div','','journal-list'),pager=node('div','','board-actions'),search=node('input');
   search.type='search';search.className='journal-search';search.placeholder='일기 검색';search.title='내용, 주제, 기분, 날짜 검색';
   search.setAttribute('aria-label','일기 검색');search.autocomplete='off';search.maxLength=200;
-  const tools=node('div','','journal-archive-tools'),modes=node('div','','journal-modes'),summary=node('div','','journal-summary'),calendar=node('div');
+  const tools=node('div','','journal-archive-tools'),modes=node('div','','journal-modes'),summary=node('div','','journal-summary');
   modes.setAttribute('role','group');modes.setAttribute('aria-label','일기 보기 방식');
   if(items.length){tools.append(search,modes,summary);dialog.append(tools)}
-  dialog.append(calendar,list,pager);
-  let page=0,mode='list',dayFilter='';
-  for(const [id,name] of [['list','목록'],['gallery','갤러리'],['calendar','달력']]){
+  dialog.append(list,pager);
+  let page=0,mode='list';
+  for(const [id,name] of [['list','목록'],['gallery','갤러리']]){
    const button=b(name,()=>{
-    mode=id;page=0;dayFilter='';
-    if(mode==='calendar'&&!month.value)month.value=month.options[1]?.value||'';
-    paint();
+    mode=id;reset();
    });
    button.dataset.mode=id;modes.append(button);
   }
@@ -414,19 +412,14 @@
     summary.append(past);
    }
    list.classList.toggle('journal-gallery',mode==='gallery');
-   list.replaceChildren();pager.replaceChildren();calendar.replaceChildren();
+   list.replaceChildren();pager.replaceChildren();
    const terms=search.value.normalize('NFKC').toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
-   const matches=items.filter(x=>{
+   const filtered=items.filter(x=>{
     if(month.value&&!x.day.startsWith(month.value))return false;
     const content=[x.day,x.topic_title,x.custom_title,x.original,x.corrected,x.design?.mood,journalMoods[x.design?.mood]]
      .filter(Boolean).join(' ').normalize('NFKC').toLocaleLowerCase();
     return terms.every(term=>content.includes(term));
    }).sort(journalOrder);
-   if(mode==='calendar'){
-    calendar.append(journalCalendar(node,b,matches,selected,day=>{dayFilter=day;page=0;paint()}));
-    if(dayFilter)calendar.append(b(dayFilter+' ×',()=>{dayFilter='';page=0;paint()}));
-   }
-   const filtered=matches.filter(x=>!dayFilter||x.day===dayFilter);
    if(!filtered.length){list.append(node('p',terms.length?'검색 결과가 없어요.':month.value?'선택한 월에 저장된 일기가 없어요.':'아직 저장된 일기가 없어요.','tiny'));return}
    for(const item of filtered.slice(page*6,page*6+6)){
     const row=b('',()=>{if(current(e))editor(item.day,entryKey(item))},'journal-row'),left=node('span','','journal-copy');
@@ -439,8 +432,8 @@
    }
    if(filtered.length>6){const prev=b('이전',()=>{page--;paint()}),next=b('다음',()=>{page++;paint()});prev.disabled=page===0;next.disabled=(page+1)*6>=filtered.length;pager.append(prev,node('span',(page+1)+' / '+Math.ceil(filtered.length/6),'tiny'),next)}
   }
-  function reset(){page=0;dayFilter='';paint()}
-  month.onchange=()=>{if(!month.value&&mode==='calendar')mode='list';reset()};
+  function reset(){page=0;paint()}
+  month.onchange=reset;
   search.oninput=reset;paint();
  }
  function savedRecordings(day,entryId,e,parent,initialCount=0){

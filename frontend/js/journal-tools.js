@@ -44,23 +44,6 @@ function journalDiff(node,before,after){
  return out;
 }
 
-function journalCalendar(node,b,rows,month,choose){
- const grid=node('div','','journal-calendar');
- const [year,m]=month.split('-').map(Number);
- for(const day of '일월화수목금토')grid.append(node('span',day,'tiny'));
- const start=new Date(year,m-1,1).getDay();
- for(let i=0;i<start;i++)grid.append(node('span'));
- for(let n=1;n<=new Date(year,m,0).getDate();n++){
-  const day=month+'-'+String(n).padStart(2,'0'),entries=rows.filter(x=>x.day===day);
-  const cell=b(String(n),()=>choose(day));
-  cell.disabled=!entries.length;
-  cell.setAttribute('aria-label',day+' · '+entries.length+'편');
-  if(entries.length)cell.append(node('small',entries.length+'편'));
-  grid.append(cell);
- }
- return grid;
-}
-
 function journalSummary(node,items,month){
  const rows=items.filter(x=>x.day.startsWith(month));
  const days=new Set(rows.map(x=>x.day));
