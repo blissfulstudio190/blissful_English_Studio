@@ -1140,6 +1140,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 self.assertEqual(page.locator('#profile .profile-menu').evaluate('e=>getComputedStyle(e).gridTemplateColumns.split(" ").length'),3)
                 menu_buttons=page.locator('#profile .profile-menu > button:visible')
                 expect(menu_buttons).to_have_count(6)
+                expect(page.locator('#profileMainMenu > button[aria-pressed="true"]')).to_have_css('box-shadow', 'none')
                 menu_rows=menu_buttons.evaluate_all("es=>es.map(e=>Math.round(e.getBoundingClientRect().top))")
                 self.assertEqual(len(set(menu_rows)),2)
                 self.assertEqual([menu_rows.count(y) for y in sorted(set(menu_rows))],[3,3])
