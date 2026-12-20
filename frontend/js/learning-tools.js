@@ -1450,7 +1450,7 @@ function notebookOriginLine(r){
 function openNotebookSaveDialog(kind,text,onSaved,origin={}){
  const owner=qaIdentity(),vocab=kind==='vocab',limit=vocab?200:4000;
  if(!canUseVocabulary()||String(text||'').length>limit||window.studioStudentPreview)return;
- const d=make('dialog','lesson-create-note notebook-save-dialog'),form=make('form'),expr=make(vocab?'input':'textarea'),meaning=make('textarea'),status=make('p','message'),save=submitButton(vocab?'단어장에 저장':'스크랩 저장');
+ const d=make('dialog','lesson-create-note notebook-save-dialog'),form=make('form'),expr=make(vocab?'input':'textarea'),meaning=make('textarea'),status=make('p','message'),save=submitButton('저장');
  const l1=make('label','',vocab?'영어 표현':'저장할 문장'),l2=make('label','',vocab?'뜻 / 예문 (선택)':'개인 메모 (선택)');expr.value=String(text||'').trim();expr.maxLength=limit;expr.required=true;meaning.maxLength=1000;meaning.rows=3;l1.append(expr);l2.append(meaning);status.setAttribute('role','status');
  const cancel=button('취소','secondary',()=>d.close());
  form.append(make('h2','',vocab?'단어장에 추가':'스크랩에 추가'),l1,l2,status,save,cancel);
@@ -1476,6 +1476,8 @@ function openScrapSaveDialog(text,onSaved,origin={}){return openNotebookSaveDial
 // Route selection changes only to the passage containing both endpoints.
 // Weak keys let removed feed cards and editor fragments be collected.
 const notebookSources=new WeakMap();
+const SCRAP_ADD_LABEL='+스크랩';
+function scrapAddButton(onClick){return button(SCRAP_ADD_LABEL,'secondary',onClick)}
 let selectedNotebookTools=null;
 document.addEventListener('selectionchange',()=>{
  const selection=window.getSelection();
@@ -1525,7 +1527,7 @@ function notebookSelectionTools(roots,origin,{bookmarkHost,wholePost='',vocabula
   const bookmark=bind(scrapBookmark(),openScrapSaveDialog,4000,wholePost);
   const menu=bookmarkHost.querySelector(':scope > .diary-feed-actions');
   bookmarkHost.insertBefore(bookmark,menu);
- }else if(!vocabularyOnly)tools.append(bind(button('스크랩','secondary'),openScrapSaveDialog,4000));
+ }else if(!vocabularyOnly)tools.append(bind(scrapAddButton(),openScrapSaveDialog,4000));
  tools.append(status);return tools;
 }
 function showStudentMaterial(r,{targetPage=null}={}){releaseMaterialPreview();const p=$('#studentMaterialPreview');if(!r){p.replaceChildren();return}const heading=make('div','material-top-heading');if(r.lesson_date)heading.append(make('span','material-lesson-date',r.lesson_date));heading.append(make('h3','material-detail-title',r.title));if(r.lesson_id)heading.append(button('수업 일지','secondary',()=>showLessonNote(r.lesson_id,r.lesson_date||'')));p.append(heading);const body=make('div','learning-passage material-reading-text');renderRich(body,r.text,r.rich);if(body.textContent.trim()||body.querySelector('img'))p.append(body);const text=body.textContent.trim();if(text){mountMaterialPractice(r,r.title,body,'text');mountLessonAnnotation(p,body,{...r,material_id:r.id},(studentMaterialData.annotations||[]).find(a=>a.note_id===r.id))}if(r.attachment){
@@ -1926,6 +1928,7 @@ let lessonSearchOwner=null,lessonSearchIndex=new Map();
 function matchesSearch(query,...fields){const q=String(query||'').trim().toLocaleLowerCase();const hay=fields.filter(x=>x!=null).join(' ').toLocaleLowerCase();return !q||q.split(/\s+/).every(word=>hay.includes(word))}
 function filterSavedItems(items,id,searchId,predicate=()=>true){const select=$('#'+id),query=$('#'+searchId).value.trim();syncMonthOptions(select,items,'all','전체 · All');return items.filter(r=>predicate(r)&&(select.value==='all'||boardMonthKey(r.created)===select.value)&&matchesSearch(query,r.expression,r.meaning,r.title,r.text,r.category,r.memo,notebookSourceLabels[notebookSourceKind(r)]))}
 $('#vocabMonth').onchange=$('#vocabSearch').oninput=()=>{vocabPage=1;renderVocabulary()};
+$('#scrapAdd').textContent=SCRAP_ADD_LABEL;
 $('#scrapAdd').onclick=()=>openScrapSaveDialog('',()=>loadVocabulary());
 $('#scrapSource').onchange=$('#scrapMonth').onchange=$('#scrapSearch').oninput=()=>{scrapPage=1;renderScraps()};
 $('#lessonNoteSearch').oninput=()=>{notesPage=1;paginateLessonNotes()};
