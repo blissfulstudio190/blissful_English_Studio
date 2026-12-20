@@ -3784,6 +3784,21 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
    width:max-content!important;min-width:44px!important
   }
  }
+ /* Keep the student destinations visible when larger text no longer fits
+    beside the logo and notifications. The rem threshold follows text zoom. */
+ body[data-studio-session-role="student"]>header>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle){
+  container:student-nav / inline-size;
+  @container student-nav (width < 38rem){
+   & :is(#studentNav,#bookNav,#passNav,#profileNav,#headerCommunity):not(.hidden):not([hidden]),
+   & #headerCommunity:not(.hidden):not([hidden])>summary{
+    width:44px!important;height:44px!important;min-height:44px!important;align-self:center!important;padding:0!important;border-radius:50%!important
+   }
+   & :is(#studentNav,#bookNav,#passNav,#profileNav,#headerCommunity>summary)>.header-menu-label{
+    position:absolute!important;width:1px!important;height:1px!important;overflow:hidden;clip-path:inset(50%)
+   }
+   & #headerCommunity>summary .header-menu-caret{display:none!important}
+  }
+ }
 }
 @media screen and (max-width:760px), screen and (max-width:960px) and (max-height:500px) and (pointer:coarse){
  body:not([data-studio-session-role="teacher"])>header:has(#studioHeaderNav[data-adaptive-nav]):has(#homeNav){
