@@ -412,6 +412,18 @@ class DiaryTests(unittest.TestCase):
         self.assertEqual(first()['corrected'], 'Older.')
         self.assertEqual(first()['music'], clip)
 
+    def test_private_moods_round_trip_and_clear(self):
+        self.post(action='save',original='A walk by the river.')
+        appearance=dict(layout='botanical',font='serif',ratio='square',photo='fit')
+        for mood in ('happy','excited','proud','worship','hopeful','inspired','calm','acoustic','relaxed',
+                     'curious','thoughtful','nostalgic','tired','anxious','stressed','sad','lonely','angry','rainy'):
+            with self.subTest(mood=mood):
+                design=dict(appearance,mood=mood)
+                self.assertEqual(self.post(action='design',design=design).status_code,200)
+                self.assertEqual(self.get().json['items'][0]['design'],design)
+        self.assertEqual(self.post(action='design',design=appearance).status_code,200)
+        self.assertEqual(self.get().json['items'][0]['design'],appearance)
+
     def test_private_card_preserves_legacy_versions_feedback_and_sharing(self):
         day = '2026-12-15'
         design = dict(layout='letter', font='serif', ratio='square', photo='fit', track='grace', start=3, length=10,

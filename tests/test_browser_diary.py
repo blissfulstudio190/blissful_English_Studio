@@ -44,18 +44,19 @@ class BrowserDiary(unittest.TestCase):
                 page.add_script_tag(content=(ROOT/'frontend/js/journal-placement.js').read_text())
                 page.add_script_tag(content=rich[rich.index('const richFonts='):rich.index('function renderRich(')]+rich[rich.index('const richSizes='):rich.index('function richValue(')])
                 page.add_script_tag(content=journal_dropdown_script())
-                page.add_script_tag(content=card[:card.index('// A private projection')])
+                page.add_script_tag(content=card)
                 page.add_script_tag(content=(ROOT/'frontend/js/journal-tools.js').read_text())
                 page.add_script_tag(content="""const node=(tag,text='',cls='')=>{const el=document.createElement(tag);el.textContent=text;if(cls)el.className=cls;return el};
                   const b=(text,fn,cls='secondary')=>{const el=node('button',text,cls);el.type='button';el.onclick=fn;return el};
                   const studyEditingDisclosure=()=>{};let updates=0;"""+editor+"""
                   const pic=diaryRichPicture(node('textarea'),{original:'A lovely morning in the garden.'},()=>updates++,()=>true);
-                  const host=document.querySelector('main');host.append(pic.choose,pic.picker,pic.heading,pic.root,pic.media,pic.message);
+                  const host=document.querySelector('main');host.append(pic.choose,pic.picker.menu,pic.heading,pic.root,pic.media,pic.message);
                   pic.root.dataset.journalLayout='lavender';""")
                 self.assertEqual(errors,[])
                 editor_box=page.get_by_role('textbox',name='영어 일기')
                 editor_box.click()
                 page.evaluate("""()=>{const e=document.querySelector('.diary-rich-editor'),r=document.createRange();r.setStart(e.firstChild,9);r.collapse(true);getSelection().removeAllRanges();getSelection().addRange(r);e.dispatchEvent(new Event('keyup'))}""")
+                page.get_by_role('button',name='다꾸',exact=True).click()
                 page.get_by_role('button',name='스티커',exact=True).click()
                 page.get_by_role('button',name='움직임',exact=True).click()
                 page.get_by_role('button',name='폴짝 토끼',exact=True).click()
@@ -117,6 +118,7 @@ class BrowserDiary(unittest.TestCase):
                 page.evaluate('pic.setReadingMode(false)')
                 expect(image).to_be_visible()
                 image.click(force=True)
+                page.get_by_role('button',name='다꾸',exact=True).click()
                 page.get_by_role('button',name='스티커',exact=True).click()
                 for w,h in ((320,800),(390,800),(667,375),(1366,850)):
                     page.set_viewport_size({'width':w,'height':h})
@@ -153,8 +155,8 @@ class BrowserDiary(unittest.TestCase):
         diary=(ROOT/'frontend/js/student-diary.js').read_text(encoding='utf-8')
         styles+=''.join('<style>'+m+'</style>' for m in re.findall(r"node\('style',`([\s\S]*?)`\)",diary))
         markup="""<main class="wrap"><section id="studentJournalPage" class="diary-compact-dialog">
-            <div class="journal-heading month diary-editor-heading"><div class="community-page-heading"><h2>My Blessings</h2><span class="community-intro">일상과 생각을 영어로</span></div><button class="secondary" data-study-icon="maximize" aria-pressed="false" aria-label="집중 모드">⛶</button><div class="journal-heading-actions diary-date-row"><span class="journal-date-picker"><input type="date" value="2026-12-18"><span>2026-12-18</span></span><button class="primary">새 일기</button></div></div>
-            <div class="journal-media-tools"><label class="check"><input type="checkbox"><span>자유 주제</span></label><select><option>기분 선택</option></select><button class="secondary">사진</button><button class="secondary">음악</button><button class="secondary">다꾸</button></div>
+            <div class="journal-heading month diary-editor-heading"><div class="community-page-heading"><h2>My Blessings</h2><span class="community-intro">일상과 생각을 영어로</span></div><div class="journal-heading-actions diary-date-row"><span class="journal-date-picker"><input type="date" value="2026-12-18"><span>2026-12-18</span></span><button class="primary">새 일기</button></div><button class="secondary journal-writing-focus" data-study-icon="maximize" aria-pressed="false" aria-label="집중 모드">⛶</button></div>
+            <div class="journal-media-tools"><label class="check"><input type="checkbox"><span>자유 주제</span></label><details class="journal-picker journal-mood"><summary class="journal-media-action">🙂 Mood</summary></details><button class="secondary">사진</button><button class="secondary">음악</button><button class="secondary">다꾸</button></div>
             <div class="diary-title-field journal-song-line"><textarea rows="1" aria-label="Title (Topic)"></textarea><button class="journal-song" aria-pressed="false"><span>Last Tram</span><span aria-hidden="true"></span></button></div>
             <div class="journal-practice-workspace"><div class="journal-practice-source"><div class="diary-writing-heading">
             <div class="journal-switch"><button data-version="original">원문</button><button data-version="corrected">교정문</button><button data-version="compare">비교</button></div><h3 hidden>Writing</h3>
@@ -3510,80 +3512,28 @@ class BrowserDiary(unittest.TestCase):
             finally:
                 browser.close()
 
-    def test_card_pagination_photo_and_opt_in_share(self):
-        import re
-        shell=(ROOT/'static/index.html').read_text()
-        styles=''.join((ROOT/path).read_text() for path in re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',shell))
-        with sync_playwright() as p:
-            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
-            try:
-                page=browser.new_page(viewport={'width':320,'height':700})
-                page.set_content(styles+'<main class="wrap"><section id="studentJournalPage"></section></main>')
-                page.add_script_tag(content=(ROOT/'frontend/js/journal-tools.js').read_text())
-                page.add_script_tag(content=(ROOT/'frontend/js/journal-audio.js').read_text()+'\n'+(ROOT/'frontend/js/journal-music.js').read_text())
-                page.add_script_tag(content=journal_dropdown_script())
-                page.add_script_tag(content=(ROOT/'frontend/js/journal-card.js').read_text())
-                page.evaluate("""() => {
-                  const node=(tag,text='',cls='')=>{const el=document.createElement(tag);el.textContent=text;el.className=cls;return el};
-                  const b=(text,fn,cls='secondary')=>{const button=node('button',text,cls);button.onclick=fn;return button};
-                  const image=new Image();
-                  const sample=node('canvas');sample.width=240;sample.height=100;
-                  const ctx=sample.getContext('2d');ctx.fillStyle='red';ctx.fillRect(0,0,240,100);
-                  image.src=sample.toDataURL();
-                  window.shared=[];
-                  window.socialCopy=async text=>{window.copied=text;return true};
-                  navigator.canShare=()=>true;
-                  navigator.share=async({files})=>{shared.push(files[0].name);throw new DOMException('cancel','AbortError')};
-                  const state={original:'오늘의 기록 🌿'.repeat(100)+'THE END',corrected:'Only corrected.',image};
-                  const card=journalCard({node,b,day:'2026-12-15',maxChars:2000,read:()=>state,changed:()=>card.refresh(),active:()=>true});
-                  document.querySelector('section').append(card.toggle,card.panel);card.panel.open=true;
-                }""")
-                canvas=page.locator('canvas')
-                expect(page.locator('.journal-card-panel')).not_to_contain_text('동영상')
-                expect(page.locator('.journal-card-panel option[value="square"]')).to_have_text('정사각형')
-                share=page.get_by_role('button',name='SNS 공유')
-                expect(share).to_be_enabled()
-                self.assertTrue(page.locator('.journal-card-panel').evaluate('el=>el.scrollWidth<=el.clientWidth+1'))
-                self.assertEqual(canvas.evaluate("el=>el.getContext('2d').getImageData(540,300,1,1).data[1]"),0)
-                page.get_by_label('사진 배치').select_option('fill')
-                for _ in range(30):
-                    forward=page.get_by_role('button',name='다음 이미지')
-                    expect(share).to_be_enabled()
-                    if forward.is_disabled():
-                        break
-                    forward.click()
-                self.assertIn('THE END',canvas.get_attribute('aria-label'))
-                page.get_by_label('내보낼 글').select_option('corrected')
-                expect(canvas).to_have_attribute('aria-label','2026-12-15 · Only corrected.')
-                expect(page.locator('.journal-card-panel')).to_contain_text('Instagram이나 Facebook')
-                page.get_by_role('button',name='캡션 복사').click()
-                self.assertEqual(page.evaluate('copied'),'Only corrected.')
-                self.assertEqual(page.evaluate('shared'),[])
-                share.click()
-                self.assertEqual(page.evaluate('shared'),['journal-2026-12-15-1.png'])
-                expect(share).to_be_enabled()
-                page.evaluate("navigator.share=async payload=>{window.payloadKeys=Object.keys(payload)};void 0")
-                share.click()
-                self.assertEqual(page.evaluate('payloadKeys'),['files'])
-                page.evaluate("navigator.share=async()=>{throw new Error('blocked')};void 0")
-                share.click()
-                expect(page.get_by_role('status')).to_contain_text('PNG를 저장한 뒤')
-                page.evaluate("navigator.canShare=()=>{throw new Error('unsupported')};void 0")
-                page.get_by_label('내보낼 글').select_option('original')
-                expect(share).to_be_hidden()
-                expect(page.get_by_role('button',name='PNG 저장')).to_be_enabled()
-                expect(page.get_by_text('PNG를 저장한 뒤',exact=False)).to_be_visible()
-                # A stalled idle encoder must recover only the current page.
-                result=canvas.evaluate('''async canvas=>{
-                  canvas.toBlob=()=>{};
-                  const [old,current]=await Promise.all([
-                    journalPng(canvas,()=>true),journalPng(canvas,()=>false)
-                  ]);
-                  return [old===null,current.type,current.size>0];
-                }''')
-                self.assertEqual(result,[True,'image/png',True])
-            finally:
-                browser.close()
+    def test_journal_preserves_old_design_fields_and_can_clear_legacy_mood(self):
+        with sync_playwright() as pw, pw.chromium.launch(headless=True) as browser:
+            page=browser.new_page(viewport={'width':320,'height':700})
+            page.set_content('<main id="studentJournalPage"></main>')
+            for name in ('journal-tools','journal-audio','journal-music','journal-card'):
+                page.add_script_tag(content=(ROOT/('frontend/js/'+name+'.js')).read_text())
+            page.add_script_tag(content=journal_dropdown_script())
+            page.evaluate("""() => {
+              const node=(tag,text='',cls='')=>{const el=document.createElement(tag);el.textContent=text;el.className=cls;return el};
+              const b=(text,fn,cls='secondary')=>{const button=node('button',text,cls);button.onclick=fn;return button};
+              const picker=journalDecorationPicker(node,b,node('div'),()=>{});
+              const initial={layout:'paper',ratio:'portrait',font:'monospace',photo:'fill',align:'right',x:0,y:70,zoom:105,mood:'rainy'};
+              window.decor=journalDecorations({node,b,picker,initial,readText:()=>'',changed:()=>decor.refresh(),active:()=>true});
+              document.querySelector('main').append(decor.mood,decor.toggle);
+            }""")
+            self.assertFalse(page.evaluate('decor.dirty'))
+            page.get_by_role('button',name='Mood · 🌧️ Rainy').click()
+            page.get_by_role('button',name='🌧️ Rainy',exact=True).click()
+            self.assertTrue(page.evaluate('decor.dirty'))
+            page.get_by_role('button',name='다꾸').click()
+            page.get_by_role('button',name='Botanical').click()
+            self.assertEqual(page.evaluate('decor.design()'),dict(layout='botanical',ratio='portrait',font='monospace',photo='fill',align='right',x=0,y=70,zoom=105))
 
     def test_gallery_uses_original_rich_fragments_and_stored_photo_order(self):
         with sync_playwright() as pw, pw.chromium.launch(headless=True) as browser:
@@ -3645,7 +3595,7 @@ class BrowserDiary(unittest.TestCase):
                       if(d?.action==='preview')return {ok:true,json:async()=>({display_name:'Alice'})};
                       if(d?.action==='publish'){item.visibility=d.visibility;return {ok:true,json:async()=>({ok:true})};}
                       if(d?.action==='correct'){
-                         if(!aiAvailable)return {ok:false,status:503,json:async()=>({error:'AI 교정 서비스 준비 중입니다.'})};
+                         if(!aiAvailable)return {ok:false,status:503,json:async()=>({error:'AI 다듬기 서비스 준비 중입니다.'})};
                          if(failCorrection)return {ok:false,status:503,json:async()=>({error:'잠시 후 다시 시도해 주세요.'})};
                          if(!d.consent||d.updated!==item.updated)return {ok:false,status:409,json:async()=>({error:'일기가 변경되었습니다.'})};
                          item.corrected='I have a book.';item.feedback='[필수 교정] has → have\\nI와 함께 have를 써요.\\nExample: I have a pen.';
@@ -3791,10 +3741,10 @@ class BrowserDiary(unittest.TestCase):
                 scope.select_option('public')
                 expect(page.locator('.diary-publish-panel')).to_contain_text('비회원도')
                 expect(page.get_by_role('button',name='게시하기',exact=True)).to_be_enabled()
-                expect(page.locator('.diary-publish-panel')).not_to_contain_text('먼저 AI 교정')
+                expect(page.locator('.diary-publish-panel')).not_to_contain_text('먼저 AI 다듬기')
                 self.assertFalse(page.evaluate("requests.some(x=>x?.action==='publish')"))
                 scope.select_option('private')
-                expect(page.get_by_role('button',name='AI 교정',exact=True)).to_be_enabled()
+                expect(page.get_by_role('button',name='AI 다듬기',exact=True)).to_be_enabled()
                 expect(page.get_by_role('button',name='AI 전송 동의 철회')).to_have_count(0)
                 expect(editor).to_have_text('I has a book.')
                 expect(page.get_by_role('heading',name='Writing')).to_have_count(0)
@@ -3806,7 +3756,7 @@ class BrowserDiary(unittest.TestCase):
                 self.assertEqual(page.evaluate('practiceCalls.at(-1)[4]'),True)
                 self.assertEqual(page.evaluate('practiceCalls.at(-1)[7]'),True)
                 self.assertEqual(page.evaluate('aiConsentPrompts'),0)
-                correct=page.get_by_role('button',name='AI 교정',exact=True)
+                correct=page.get_by_role('button',name='AI 다듬기',exact=True)
                 consent_dialog=page.locator('dialog.azure-reading-consent')
                 self.assertEqual(page.evaluate("requests.filter(x=>x?.action==='correct').length"),0)
                 correct.click()
@@ -3825,14 +3775,14 @@ class BrowserDiary(unittest.TestCase):
                 correct.click()
                 consent_dialog.get_by_label('앞으로 표시하지 않기 (이 브라우저)').check()
                 consent_dialog.get_by_role('button',name='동의하기',exact=True).click()
-                expect(page.locator('.diary-save-status')).to_have_text('AI 교정이 완료되었습니다.')
+                expect(page.locator('.diary-save-status')).to_have_text('글을 다듬었어요.')
                 expect(page.locator('.diary-corrected-card')).to_contain_text('I have a book.')
                 expect(editor).to_be_visible()
                 expect(editor).to_have_text('I has a book.')
                 expect(page.locator('.journal-issue-change')).to_have_text('has→have')
                 expect(page.locator('.journal-learning-points')).to_be_visible()
                 expect(correct).to_be_hidden()
-                page.get_by_role('button',name='교정 결과 보기',exact=True).click()
+                page.get_by_role('button',name='다듬은 글',exact=True).click()
                 expect(page.locator('.diary-corrected-card')).to_be_visible()
                 expect(consent_dialog).to_have_count(0)
                 self.assertEqual(page.evaluate("requests.filter(x=>x?.action==='correct').length"),2)
@@ -3842,7 +3792,7 @@ class BrowserDiary(unittest.TestCase):
                 self.assertEqual(correction['updated'],page.evaluate('items[0].updated'))
                 self.assertEqual(page.evaluate('items[0].original'),'I has a book.')
                 self.assertEqual(page.evaluate('items[0].visibility'),'private')
-                page.get_by_role('button',name='원문',exact=True).click()
+                page.get_by_role('button',name='내가 쓴 글',exact=True).click()
                 expect(editor).to_have_text('I has a book.')
                 page.get_by_role('button',name='원문에서 확인',exact=True).click()
                 self.assertEqual(page.evaluate('getSelection().toString()'),'has')
@@ -4026,35 +3976,31 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('.journal-music > .music-row')).to_have_count(0)
                 expect(page.locator('.journal-music audio')).to_have_js_property('paused',True)
                 page.get_by_role('button',name='다꾸',exact=True).click()
-                expect(page.get_by_label('테두리',exact=True)).to_be_visible()
+                expect(page.get_by_role('button',name='테두리',exact=True)).to_be_visible()
                 expect(page.locator('.journal-border-option')).to_have_count(13)
                 expect(page.get_by_text('★ 현재 디자인 저장')).to_have_count(0)
-                expect(page.locator('.journal-card-panel canvas')).to_be_hidden()
+                expect(page.locator('.journal-card-panel, .journal-export-fields')).to_have_count(0)
                 page.get_by_role('button',name='Botanical',exact=True).click()
-                expect(page.locator('.journal-borders')).to_be_hidden()
+                expect(page.locator('.journal-decor-panel')).to_be_hidden()
                 expect(page.locator('.diary-rich-wrap')).to_have_attribute('data-journal-layout','botanical')
-                page.get_by_text('이미지 내보내기',exact=True).click()
-                page.get_by_label('이미지 비율').select_option('portrait')
-                page.get_by_label('오늘의 기분').select_option('happy')
+                expect(page.get_by_text('이미지 내보내기',exact=True)).to_have_count(0)
+                page.get_by_role('button',name='Mood',exact=True).click()
+                page.get_by_role('button',name='😊 Happy',exact=True).click()
                 editor.fill('My second journal today.')
                 expect(page.get_by_text('자동 저장됨',exact=True)).to_be_visible()
                 self.assertEqual(page.evaluate('items.length'),2)
                 self.assertTrue(page.evaluate('items[0].free_topic'))
                 self.assertEqual(page.evaluate('items[0].design.track'),'morning')
                 self.assertEqual(page.evaluate('items[0].design.layout'),'botanical')
-                canvas=page.locator('#studentJournalPage canvas')
-                expect(canvas).to_have_attribute('height','1920')
-                expect(canvas).to_have_attribute('aria-label', '2026-12-15 · Evening journal\n\nMy second journal today.')
-                expect(page.get_by_role('button',name='SNS 공유')).to_be_hidden()
-                with page.expect_download() as saved:
-                    page.get_by_role('button',name='PNG 저장').click()
-                self.assertEqual(saved.value.path().read_bytes()[:8],b'\x89PNG\r\n\x1a\n')
+                self.assertEqual(page.evaluate('items[0].design.mood'),'happy')
+                expect(page.locator('#studentJournalPage canvas')).to_have_count(0)
+                expect(page.get_by_role('button',name='PNG 저장')).to_have_count(0)
                 page.get_by_role('button',name='다꾸',exact=True).click()
                 page.get_by_role('button',name='Vintage Letter',exact=True).click()
                 page.wait_for_function("items[0].design.layout==='letter'")
                 self.assertEqual(page.evaluate("requests.filter(x=>x?.action==='design').at(-1).original===undefined"),True)
                 # Inserting a photo above the text must not split the active rich editor.
-                photo=saved.value.path().read_bytes()
+                photo=page.screenshot()
                 page.locator('.diary-rich-wrap input[type=file]').set_input_files([
                     {'name':'journal-a.png','mimeType':'image/png','buffer':photo},
                     {'name':'journal-b.png','mimeType':'image/png','buffer':photo}])
@@ -4114,13 +4060,13 @@ class BrowserDiary(unittest.TestCase):
                 page.locator('.journal-row').get_by_text('A happy moment',exact=True).click()
                 expect(editor).to_have_text('I has another book. ')
                 page.get_by_role('button',name='Listen & Practice').click()
-                page.get_by_role('button',name='비교',exact=True).click()
+                page.get_by_role('button',name='달라진 부분',exact=True).click()
                 expect(page.locator('.journal-diff del').first).to_have_text('has')
                 expect(page.locator('.journal-diff ins').first).to_have_text('have')
                 self.assertEqual(page.evaluate("practiceCalls.at(-1)[1]"),'I have another book.')
                 expect(page.get_by_role('heading',name='Learning Points')).to_be_visible()
                 expect(page.get_by_text('Use have.',exact=True)).to_be_visible()
-                page.get_by_role('button',name='교정문',exact=True).click()
+                page.get_by_role('button',name='다듬은 글',exact=True).click()
                 expect(editor).to_be_hidden()
                 page.get_by_role('button',name='집중 모드',exact=True).click()
                 expect(editor).to_have_text('I has another book. ')
@@ -4134,7 +4080,7 @@ class BrowserDiary(unittest.TestCase):
                 editor.fill('A fresh private entry.')
                 expect(correct).to_be_disabled()
                 page.evaluate('aiAvailable=true')
-                page.get_by_role('button',name='AI 교정 상태 다시 확인').click()
+                page.get_by_role('button',name='AI 다듬기 상태 다시 확인').click()
                 expect(correct).to_be_enabled()
                 expect(editor).to_have_text('A fresh private entry.')
                 expect(consent_dialog).to_have_count(0)
@@ -4400,30 +4346,40 @@ class BrowserDiary(unittest.TestCase):
                 editor=page.get_by_role('textbox',name='영어 일기')
                 paper=page.locator('.diary-rich-wrap')
                 open_editor()
-                expect(page.locator('.journal-attachments .journal-media-action')).to_have_text(['사진','음악','스티커','다꾸'])
+                expect(page.locator('.journal-attachments .journal-media-action')).to_have_text(['사진','음악','다꾸'])
                 for w,h,size in [(320,720,100),(390,844,100),(667,375,100),(768,1024,125),(1366,900,200),(1366,900,100)]:
                     page.set_viewport_size(dict(width=w,height=h))
                     page.evaluate("size=>document.documentElement.style.fontSize=size+'%'",size)
-                    for trigger,selector in [('다꾸','.journal-borders'),('스티커','.journal-sticker-panel')]:
+                    for trigger,selector in [('다꾸','.journal-decor-panel'),('Mood','.journal-mood-panel')]:
                         action=button(trigger)
                         action.scroll_into_view_if_needed()
                         before=editor.bounding_box()['y']
                         action.click()
                         panel=page.locator(selector)
                         expect(panel).to_be_visible()
+                        if trigger=='다꾸':
+                            expect(button('테두리')).to_have_attribute('aria-pressed','true')
+                            button('스티커').click()
+                            expect(button('움직임')).to_be_visible()
+                        else:
+                            expect(panel.locator('button:visible')).to_have_count(18)
                         self.assertAlmostEqual(editor.bounding_box()['y'],before,delta=1)
                         self.assertTrue(panel.evaluate("""p=>{
                             const rect=p.getBoundingClientRect();
                             return rect.left>=0 && rect.right<=innerWidth+1 && rect.bottom<=innerHeight+1
                                 && p.scrollWidth<=p.clientWidth+1 && getComputedStyle(p).padding==='1px'
                                 && document.documentElement.scrollWidth<=innerWidth+1
-                                && [...p.querySelectorAll('button')].every(b=>b.offsetHeight>=44 && b.scrollWidth<=b.clientWidth+1)
+                                && [...p.querySelectorAll('button:not([hidden])')].filter(b=>b.getClientRects().length).every(b=>b.offsetHeight>=44 && b.scrollWidth<=b.clientWidth+1)
                         }"""),(w,trigger))
                         page.keyboard.press('Escape')
                         expect(action).to_be_focused()
                         expect(panel).to_be_hidden()
                 button('다꾸').click()
                 button('Botanical').click()
+                button('Mood').click()
+                button('💭 Reflective').click()
+                expect(button('Mood · 💭 Reflective')).to_be_visible()
+                button('다꾸').click()
                 button('스티커').click()
                 button('움직임').click()
                 button('폴짝 토끼').click()
@@ -4438,16 +4394,38 @@ class BrowserDiary(unittest.TestCase):
                 page.keyboard.insert_text('I took the long way home. '*38)
                 expect(page.locator('.diary-save-status')).to_have_text('자동 저장됨')
                 expect(page.locator('.journal-inline-media-actions')).to_be_hidden()
+                for width in (320,390,667,844,1366):
+                    page.set_viewport_size(dict(width=width,height=850))
+                    self.assertTrue(page.locator('.diary-editor-heading').evaluate("""row=>{
+                        const bounds=e=>e.getBoundingClientRect();
+                        const focus=bounds(row.querySelector('.journal-writing-focus'));
+                        const date=bounds(row.querySelector('.journal-date-picker'));
+                        const add=bounds(row.querySelector('button.primary'));
+                        return Math.abs(focus.right-bounds(row).right)<1 && focus.left>=add.right && add.left>=date.right
+                            && Math.abs(focus.top-add.top)<1 && Math.abs(date.top-add.top)<1;
+                    }"""),width)
+                    self.assertTrue(page.locator('.diary-study-actions').evaluate("""row=>{
+                        const boxes=[...row.querySelectorAll('.journal-save-controls :is(button,select)')].map(e=>e.getBoundingClientRect());
+                        return boxes.every(r=>r.height>=44&&Math.abs(r.top-boxes[0].top)<1)
+                            && row.scrollWidth<=row.clientWidth+1 && document.documentElement.scrollWidth<=innerWidth+1;
+                    }"""),width)
                 button('다꾸').click()
                 button('Vintage Letter').click()
                 expect(page.locator('.diary-save-status')).to_have_text('자동 저장됨')
                 saved=client.get('/api/student/diary').json['items'][0]
                 self.assertEqual(saved['design']['layout'],'letter')
+                self.assertEqual(saved['design']['mood'],'thoughtful')
                 self.assertIn('data-journal-sticker="bounce"',saved['rich'][0])
                 self.assertEqual(saved['visibility'],'private')
                 open_editor()
                 expect(paper).to_have_attribute('data-journal-layout','letter')
                 expect(paper).to_have_css('border-top-style','double')
+                expect(button('Mood · 💭 Reflective')).to_be_visible()
+                button('Mood · 💭 Reflective').click()
+                button('💭 Reflective').click()
+                expect(button('Mood')).to_be_visible()
+                expect(page.locator('.diary-save-status')).to_have_text('자동 저장됨')
+                self.assertNotIn('mood',client.get('/api/student/diary').json['items'][0]['design'])
                 expect(sticker).to_have_count(1)
                 expect(editor).to_contain_text('I took the long way home.')
                 self.assertTrue(editor.evaluate("e=>e.clientHeight>=e.scrollHeight-1"))

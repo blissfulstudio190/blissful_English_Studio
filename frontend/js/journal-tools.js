@@ -13,7 +13,29 @@ function journalPreferences(){
   }
  };
 }
-const journalMoods={happy:'기쁨',calm:'평온',rainy:'비 오는 날',acoustic:'포근함',worship:'감사'};
+// Preserve search terms for older entries. Only English labels appear in the picker.
+const journalMoods={
+ happy:'😊 Happy',
+ excited:'🤩 Excited',
+ proud:'🏆 Proud',
+ worship:'🙏 Grateful',
+ hopeful:'🌱 Hopeful',
+ inspired:'💡 Inspired',
+ calm:'😌 Calm',
+ acoustic:'☕ Cozy',
+ relaxed:'🏝️ Relaxed',
+ curious:'🧐 Curious',
+ thoughtful:'💭 Reflective',
+ nostalgic:'📷 Nostalgic',
+ tired:'😴 Tired',
+ anxious:'😟 Anxious',
+ stressed:'😣 Stressed',
+ sad:'😢 Sad',
+ lonely:'🌙 Lonely',
+ angry:'😠 Angry',
+ rainy:'🌧️ Rainy',
+};
+const journalMoodAliases={happy:'기쁨',calm:'평온',rainy:'비 오는 날',acoustic:'포근함',worship:'감사'};
 function journalMood(text){
  for(const [key,pattern] of [
   ['worship',/pray|bless|thank|grateful|worship|감사|기도/i],
@@ -49,12 +71,6 @@ function journalSummary(node,items,month){
  const days=new Set(rows.map(x=>x.day));
  const words=rows.reduce((n,x)=>n+(x.original.match(/[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu)||[]).length,0);
  return node('p',month+'  ·  '+days.size+'일 작성  ·  '+rows.length+'편  ·  '+words.toLocaleString()+'단어','tiny');
-}
-
-function journalDownload(file){
- const link=document.createElement('a');
- link.href=URL.createObjectURL(file);link.download=file.name;
- link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
 }
 
 // The private archive and editor share the two original fragments around an optional photo.
