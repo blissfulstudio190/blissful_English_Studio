@@ -2456,9 +2456,7 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #profile .profile-submenu>button[aria-pressed=true]{background:var(--studio-lavender-surface);border-color:var(--studio-ui-accent);color:var(--studio-ui-accent)}
  #profile .profile-submenu svg{width:18px;height:18px;flex:none}
  #profile .profile-history-notifications #passHistoryCard{padding:12px!important}
- #profile #passHistoryCard .topup-history-row{margin:4px 0;padding:9px 12px;gap:5px 10px}
- #profile #passHistoryCard .topup-history-price{font-size:21px!important;font-weight:700!important}
- #profile #passHistoryCard .topup-history-title{font-size:15px!important;font-weight:600}
+
 }
 @media screen and (max-width:520px){
  main.wrap #profile .profile-top-menu>.profile-menu>button.profile-menu-button:not([hidden]){grid-column:auto;min-height:54px!important}
@@ -2866,21 +2864,6 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #profile .profile-submenu,#myLessons #lessonWorkspaceTabs:not(.hidden){gap:8px}
  #profile :is(.profile-history-notifications,#profileReservationSlot,#profileBookingHistorySlot)>:is(.card,#passHistoryCard){padding:var(--workspace-card-padding)!important}
  #profile #passHistoryCard .journey-pass-totals{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
- #passHistoryCard .topup-history-row{display:block!important;padding:10px 12px!important;margin:6px 0!important}
- #passHistoryCard .purchase-detail{min-width:0;width:100%}
- #passHistoryCard .purchase-summary{display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;list-style:none;min-height:44px}
- #passHistoryCard .purchase-summary::-webkit-details-marker{display:none}
- #passHistoryCard .purchase-summary::after{content:"⌄";flex:none;color:var(--studio-ui-muted)}
- #passHistoryCard .purchase-detail[open]>.purchase-summary::after{content:"⌃"}
- #passHistoryCard :is(.purchase-identity,.purchase-payment){display:flex;flex-direction:column;gap:3px;min-width:0}
- #passHistoryCard .purchase-payment{text-align:right;align-items:flex-end}
- #profile #passHistoryCard .purchase-payment .topup-history-price{font-size:16px!important}
- #passHistoryCard .purchase-identity .history-date{font-size:13px;color:var(--studio-ui-muted)}
- #passHistoryCard .purchase-detail[open]>.topup-history-info{padding-top:10px;margin-top:8px;border-top:1px solid var(--studio-surface-border)}
- #passHistoryCard .topup-history-row[data-order-status=bank_rejected] :is(.pill,.topup-history-price),
- #passHistoryCard .topup-history-row[data-order-status=card_cancelled] :is(.pill,.topup-history-price){color:#58616a;background:#f2f2f2}
- #passHistoryCard .topup-history-row[data-order-status=refunded] .pill{background:#e3eaf5;color:#385b86}
- #passHistoryCard .history-actions{margin-top:6px;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px}
  #profile .profile-details:has(.studio-settings-section){display:grid;gap:12px;background:transparent;padding:0}
  #profile .studio-settings-section{padding:16px;border:1px solid var(--studio-surface-border);border-radius:10px;background:white;min-width:0}
  #profile .studio-settings-section h3{margin:0 0 12px;font-size:18px;font-weight:600}

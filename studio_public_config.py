@@ -1,5 +1,6 @@
 from flask import jsonify
 
+import studio_card_invoices as card_invoices
 import studio_checkout_policy as checkout_policy
 import studio_push_delivery as push_delivery
 import studio_settings as settings
@@ -40,6 +41,7 @@ def config():
         clientKey=settings.CLIENT if checkout else '',
         checkoutEnabled=checkout,
         cardRequestEnabled=checkout_policy.card_request_enabled(),
+        cardInvoiceAuto=card_invoices.automatic(),
         bankTransferEnabled=bank,
         bankAutoEnabled=bank and checkout_policy.bank_auto_enabled(),
         cashReceiptEnabled=checkout_policy.cash_receipts_enabled(),

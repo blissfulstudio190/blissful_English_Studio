@@ -4,6 +4,7 @@ from datetime import date, datetime
 
 from flask import jsonify
 
+import studio_order_requests as order_requests
 import studio_cash_receipts as cash_receipts
 import studio_checkout_policy as checkout_policy
 import studio_notice_visibility as notice_visibility
@@ -80,6 +81,7 @@ def register_routes(app):
                         status=h['prior_status']
                 c.execute('UPDATE pass_orders SET status=?,remaining=? WHERE id=?',(status,0 if action in ('complete','revoke') else remaining,ident))
                 c.execute('INSERT INTO pass_refund_events(order_id,action,amount,remaining,reason,reference,created,prior_status) VALUES(?,?,?,?,?,?,?,?)',(ident,action,amount,remaining,reason,reference,time.time(),prior))
+                order_requests.finish_refund(c,ident,action)
                 if action=='complete' and h['prior_status']=='paid':
                     notice_visibility.queue_content_notification(c,'refund_notice',ident,owner=r['student_id'])
                     if r['payment_method']=='bank': cash_receipts.refund(c,ident,amount)

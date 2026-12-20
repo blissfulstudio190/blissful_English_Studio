@@ -1,4 +1,4 @@
-"""Opt-in Galaxy handoff for new card requests. No payment or invoice write access."""
+"""Opt-in Galaxy handoff for new card requests. Delivery receipts never change payment state."""
 import hmac
 import http.client
 import json
@@ -6,10 +6,12 @@ import logging
 import os
 import re
 import time
+import threading
 
 from flask import jsonify, request
 
 import studio_checkout_policy as checkout_policy
+import studio_invoice_queue as queue
 import studio_member_phone as member_phone
 import studio_request_context as context
 import studio_settings as settings
@@ -23,6 +25,10 @@ _LOG = logging.getLogger(__name__)
 def _configuration():
     if not checkout_policy.card_request_enabled():
         return None
+    return _device()
+
+
+def _device():
     url = os.environ.get('MACRODROID_WEBHOOK_URL', '').strip()
     token = os.environ.get('MACRODROID_INVOICE_TOKEN', '').strip()
     if not url or not token:
@@ -58,17 +64,76 @@ def _notify(path, reference):
         _LOG.warning('MacroDroid card alert failed. Check pending card orders manually.')
 
 
-def schedule_alert(response, order_id, student, duration, quantity, amount):
+_wake = threading.Event()
+
+
+def _queue_enabled():
+    return os.environ.get('MACRODROID_QUEUE_ENABLED') == '1'
+
+
+def automatic():
+    return _queue_enabled() and bool(_configuration())
+
+
+def prepare_alert(c, order_id, student, duration, quantity, amount, created):
     config = _configuration()
+    if not config:
+        return
+    path, _ = config
+    reference = _reference(order_id, student, duration, quantity, amount)
+    if _queue_enabled():
+        queue.enqueue(c, order_id, reference, created)
+        return _wake.set
+    return lambda: _notify(path, reference)
+
+
+def _tick():
+    if not (_queue_enabled() and settings.PUBLIC and not settings.STAGING and not settings.REVIEW_MODE):
+        return
+    config = _device()
     if config:
-        path, _ = config
-        reference = _reference(order_id, student, duration, quantity, amount)
-        response.call_on_close(lambda: _notify(path, reference))
+        queue.dispatch(settings.DB, time.time(), _eligible, lambda delivery: _notify(config[0], delivery))
+
+
+def _worker():
+    while True:
+        _wake.clear()
+        try:
+            _tick()
+        except Exception:
+            _LOG.warning('Invoice dispatch deferred. Check the queue and database.')
+        _wake.wait(5)
+
+
+def start_worker():
+    if (_queue_enabled() and settings.PUBLIC and not settings.STAGING and not settings.REVIEW_MODE
+            and _device()):
+        threading.Thread(target=_worker, name='card-invoices', daemon=True).start()
+
+
+def _order(c, order_id):
+    return c.execute("""SELECT p.id AS order_id, p.duration, p.quantity, p.amount, p.created,
+                               s.id, s.name, s.phone
+        FROM pass_orders p JOIN students s ON s.id=p.student_id
+        WHERE p.id=? AND p.status='card_pending' AND p.payment_method='card'
+          AND p.remaining=0 AND p.paymentKey IS NULL
+          AND NOT EXISTS (SELECT 1 FROM accounting_payments a WHERE a.order_id=p.id)""",
+                     (order_id,)).fetchone()
+
+
+def _eligible(c, job, now):
+    row = _order(c, job['order_id'])
+    if not row:
+        return 'stopped'
+    if not now - _WINDOW <= row['created'] <= now:
+        return 'failed'
+    expected = _reference(row['order_id'], row, row['duration'], row['quantity'], row['amount'])
+    if not hmac.compare_digest(expected, job['binding']) or not _contact(row):
+        return 'failed'
+    return 'valid'
 
 
 def _pending_orders():
-    # The phone currently shares one orderId across notifications. Fail closed
-    # when two fresh orders could compete for the same tap. Never pick the latest.
     now = time.time()
     with context.db() as c:
         return c.execute("""SELECT p.id AS order_id, p.duration, p.quantity, p.amount,
@@ -77,15 +142,17 @@ def _pending_orders():
             WHERE p.created BETWEEN ? AND ? AND p.status='card_pending'
               AND p.payment_method='card' AND p.remaining=0 AND p.paymentKey IS NULL
               AND NOT EXISTS (SELECT 1 FROM accounting_payments a WHERE a.order_id=p.id)
-            LIMIT 2""", (now - _WINDOW, now)).fetchall()
+              AND NOT EXISTS (SELECT 1 FROM card_invoice_jobs j WHERE j.order_id=p.id)""",
+                         (now - _WINDOW, now)).fetchall()
 
 
-def _form(reference, name, phone, duration, quantity, amount, *, test=False):
+def _form(reference, name, phone, duration, quantity, amount, *, test=False, claim=None):
     label = '체험 수강권' if quantity == 1 else '1:1 영어 수강권'
     prefix = '[테스트] ' if test else ''
     return jsonify(orderId=reference, name=name, phone=phone, amount=str(amount),
                    formattedAmount=f'{amount:,}',
-                   item=f'{prefix}{label} {duration}분 × {quantity}회', test=test)
+                   item=f'{prefix}{label} {duration}분 × {quantity}회', test=test,
+                   **({'claim':claim} if claim else {}))
 
 
 def _rehearsal(reference):
@@ -98,6 +165,16 @@ def _rehearsal(reference):
 
 
 def invoice_details():
+    return _handle(None)
+
+
+def device_event(event):
+    if event not in ('claim', 'authorize', 'sent', 'low', 'sufficient'):
+        return context.error('Not found.', 404)
+    return _handle(event)
+
+
+def _handle(event):
     config = _configuration()
     if not config:
         return context.error('Not found.', 404)
@@ -105,28 +182,74 @@ def invoice_details():
     if not hmac.compare_digest(auth.encode(), ('Bearer ' + config[1]).encode()):
         return context.error('Unauthorized.', 401)
     reference = request.headers.get('X-Order-Id', '')
-    if reference.startswith('TEST'):
+    # The direct macro sends both the trigger value and its local snapshot.
+    # Never silently substitute another order if they differ.
+    webhook = request.headers.get('X-Webhook-Order-Id')
+    if webhook is not None and webhook != reference:
+        return context.error('주문번호가 일치하지 않습니다.', 409)
+    if event and webhook is None:
+        return context.error('Missing webhook reference.', 400)
+    if reference.startswith('TEST') and event in (None, 'claim'):
         return _rehearsal(reference)
     if not re.fullmatch('[0-9a-f]{32}', reference):
         return context.error('Invalid order reference.', 400)
+    if event:
+        if not _queue_enabled():
+            return context.error('Queue inactive.', 409)
+        return _event(event, reference)
+    if _queue_enabled():
+        return context.error('Use the queue client.', 409)
     orders = _pending_orders()
-    if len(orders) > 1:
+    # Legacy notification taps still use a single shared order variable.
+    if webhook is None and len(orders) > 1:
         return context.error('주문이 여러 건입니다. 관리자 화면에서 개별 확인해 주세요.', 409)
-    if not orders:
-        return context.error('Order unavailable.', 404)
-    return _verified_form(reference, orders[0])
+    for row in orders:
+        expected = _reference(row['order_id'], row, row['duration'], row['quantity'], row['amount'])
+        if hmac.compare_digest(reference, expected):
+            return _verified_form(reference, row)
+    return context.error('Order unavailable.', 404)
 
 
-def _verified_form(reference, row):
-    duration, quantity, amount = row['duration'], row['quantity'], row['amount']
-    expected = _reference(row['order_id'], row, duration, quantity, amount)
-    if not hmac.compare_digest(reference, expected) or settings.BUNDLE_PRICES.get((duration, quantity)) != amount:
-        return context.error('Order unavailable.', 404)
+def _event(event, reference):
+    claim = request.headers.get('X-Invoice-Claim', '')
+    with context.db() as c:
+        # Capture the exact validated form under the same lock as the single-use claim.
+        selected = []
+        def validate(conn, job, now):
+            state = _eligible(conn, job, now)
+            if state == 'valid' and event == 'claim':
+                selected.append(_order(conn, job['order_id']))
+            return state
+        result = queue.transition(c, event, reference, claim, time.time(), validate)
+    if not result:
+        return context.error('Invoice unavailable.', 409)
+    if event == 'claim':
+        return _verified_form(reference, selected[0], claim=result)
+    if event == 'authorize':
+        # Exact one-time challenge echo. An old HTTP 200 alone never enables a tap.
+        return reference, 200, {'Content-Type':'text/plain'}
+    if event == 'sent':
+        _wake.set()
+        return 'recorded', 200, {'Content-Type':'text/plain'}
+    return jsonify(ok=True)
+
+
+def _contact(row):
+    if settings.BUNDLE_PRICES.get((row['duration'], row['quantity'])) != row['amount']:
+        return
     name = row['name'].strip()
     try:
         phone = '0' + member_phone.trial_phone(row['phone'])[3:]
     except ValueError:
-        return context.error('휴대폰 번호를 확인해 주세요.', 422)
-    if not name or not name.isprintable():
-        return context.error('이름을 확인해 주세요.', 422)
-    return _form(reference, name, phone, duration, quantity, amount)
+        return
+    if name and name.isprintable():
+        return name, phone
+
+
+def _verified_form(reference, row, claim=None):
+    if settings.BUNDLE_PRICES.get((row['duration'], row['quantity'])) != row['amount']:
+        return context.error('Order unavailable.', 404)
+    contact = _contact(row)
+    if not contact:
+        return context.error('이름과 휴대폰 번호를 확인해 주세요.', 422)
+    return _form(reference, *contact, row['duration'], row['quantity'], row['amount'], claim=claim)

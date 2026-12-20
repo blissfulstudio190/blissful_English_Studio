@@ -16,7 +16,7 @@ import studio_settings as settings
 from studio_items import studio_read
 from studio_native_push import native_push_devices, native_push_ready, send_native_push
 from studio_notification_state import (
-    NOTIFICATION_KINDS, TEACHER_NOTICE_LABELS, TEACHER_PUSH_OWNER, teacher_notice_prefs,
+    NOTIFICATION_KINDS, TEACHER_NOTICE_LABELS, teacher_event_title, TEACHER_PUSH_OWNER, teacher_notice_prefs,
     teacher_question_email,
 )
 from studio_request_context import error
@@ -89,7 +89,7 @@ def dispatch_teacher_events(c, tally, stamp, email):
         kind = event['kind']
         if kind not in TEACHER_NOTICE_LABELS:
             continue
-        title = 'AI 서비스 비용 알림' if event['id'].startswith('system_error:ai-budget:') else TEACHER_NOTICE_LABELS[kind]
+        title = teacher_event_title(event)
         deliver_channels(c, tally, 6, stamp, 'teacher-event:' + event['id'], TEACHER_PUSH_OWNER,
                          email if prefs.get(kind + '_email') else None, prefs.get(kind + '_push'),
                          title, content, teacher_path='/?page=admin', push_content=content)

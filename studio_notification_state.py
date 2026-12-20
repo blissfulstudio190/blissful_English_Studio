@@ -31,6 +31,16 @@ def teacher_question_email():
     return value if re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',value) else ''
 
 
+def teacher_event_title(event):
+    if event['id'].startswith('system_error:invoice:points:'):
+        return '쌤포인트 잔여량 확인'
+    if event['id'].startswith('system_error:invoice:'):
+        return '청구서 발송 확인 필요'
+    if event['id'].startswith('system_error:ai-budget:'):
+        return 'AI 서비스 비용 알림'
+    return TEACHER_NOTICE_LABELS[event['kind']]
+
+
 def teacher_notice_prefs(c):
     return {r['kind']+'_'+ch:bool(r[ch]) for r in c.execute('SELECT * FROM teacher_notice_preferences') for ch in TEACHER_CHANNELS}
 
