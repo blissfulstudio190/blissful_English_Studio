@@ -1221,13 +1221,13 @@
    }
    #sevenBeatitudesFeed .feed-music span:last-child{display:grid;place-items:center;flex:none}
    #sevenBeatitudesFeed .feed-music[aria-pressed] span:last-child:empty{
-    order:-1;width:24px;height:24px
+    order:-1;width:16px;height:16px
    }
    #sevenBeatitudesFeed .feed-music[aria-pressed=false] span:last-child:empty::before{
-    content:'';margin-inline-start:2px;border-block:10px solid transparent;border-inline-start:16px solid currentColor
+    content:'';margin-inline-start:2px;border-block:7px solid transparent;border-inline-start:11px solid currentColor
    }
    #sevenBeatitudesFeed .feed-music[aria-pressed=true] span:last-child:empty::before{
-    content:'';width:16px;height:16px;border-radius:2px;background:currentColor
+    content:'';width:11px;height:11px;border-radius:2px;background:currentColor
    }
    #sevenBeatitudesFeed .feed-music[aria-pressed]:hover span:first-child{text-decoration:underline;text-underline-offset:3px}
    #sevenBeatitudesFeed .feed-music:focus-visible{outline:3px solid #624886;outline-offset:2px}
@@ -1245,7 +1245,7 @@
    #sevenBeatitudesFeed .diary-feed-post:has(.feed-music) .diary-feed-body{margin-top:6px}
    #sevenBeatitudesFeed .diary-feed-post:has(.feed-music) .diary-feed-heading h3{margin:2px 0}
    #sevenBeatitudesFeed .diary-feed-heading:has(>.feed-music){
-    flex-flow:row wrap;align-items:center;gap:0 10px
+    flex-flow:row wrap;align-items:center;gap:0 24px
    }
    #sevenBeatitudesFeed .diary-feed-heading:has(>.feed-music)>:is(.diary-feed-author,.diary-feed-top){flex-basis:100%}
    #sevenBeatitudesFeed .diary-feed-post .diary-feed-heading:has(>.feed-apple){column-gap:4px;margin-bottom:0}

@@ -2864,12 +2864,13 @@ class BrowserDiary(unittest.TestCase):
                         const title=button.closest('article').querySelector('h3').getBoundingClientRect();
                         const box=button.getBoundingClientRect(),mid=r=>r.top+r.height/2;
                         const [name,icon]=Array.from(button.children,item=>item.getBoundingClientRect());
-                        return box.left>=title.right+6 && box.left<=title.right+16 && Math.abs(mid(title)-mid(box))<1 &&
-                            icon.right<=name.left && Math.abs(mid(name)-mid(icon))<1 && icon.width>=22 && icon.width<=24 &&
-                            icon.height>=22 && icon.height<=24 && box.height>=44 && box.height<=48 && box.width>=44 &&
+                        const triangle=getComputedStyle(button.lastElementChild,'::before');
+                        return Math.abs(box.left-title.right-24)<1 && Math.abs(mid(title)-mid(box))<1 &&
+                            icon.right<=name.left && Math.abs(mid(name)-mid(icon))<1 && icon.width===16 && icon.height===16 &&
+                            triangle.borderInlineStartWidth==='11px' && triangle.borderBlockStartWidth==='7px' &&
+                            triangle.borderBlockEndWidth==='7px' && box.height>=44 && box.height<=48 && box.width>=44 &&
                             getComputedStyle(button).backgroundColor==='rgba(0, 0, 0, 0)' &&
-                            getComputedStyle(button.lastElementChild,'::before').content!=='none' &&
-                            button.scrollWidth<=button.clientWidth+1;
+                            triangle.content!=='none' && button.scrollWidth<=button.clientWidth+1;
                     }"""),width)
                     self.assertLessEqual(cards.locator('.diary-feed-actions').bounding_box()['y']+44,row.bounding_box()['y']+1)
                     # At larger text sizes the whole control wraps, leaving the linked title uncut.
