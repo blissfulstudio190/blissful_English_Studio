@@ -98,7 +98,7 @@
   if(notes.length){const build=button('저장 표현 복습 자료 만들기','secondary',()=>{
     if(qaIdentity()!=='teacher'||extraOwner!==owner||!box.isConnected)return;
     const old=box.querySelector('.insight-worksheet');if(old){old.remove();return}
-    const sheet=node('section','insight-worksheet');heading(sheet,'복습 연습','repeat');const text=node('textarea');text.rows=10;text.value=notes.map((n,i)=>(i+1)+'. '+n.expression+'\n   뜻: '+(n.meaning||'직접 설명해 보세요.')+'\n   예문을 하나 작성해 보세요.').join('\n\n');text.setAttribute('aria-label','편집할 복습 자료');sheet.append(text,button('복사','secondary',async()=>{try{await navigator.clipboard.writeText(text.value);if(sheet.isConnected)status.textContent='복사했습니다.'}catch{status.textContent='내용을 선택하여 복사해 주세요.'}}));const status=node('p','tiny');sheet.append(status);box.append(sheet);
+    const sheet=node('section','insight-worksheet');heading(sheet,'복습 연습','repeat');const text=node('textarea');text.rows=10;text.value=notes.map((n,i)=>(i+1)+'. '+n.expression+'\n   뜻: '+(n.meaning||'직접 설명해 보세요.')+'\n   예문을 하나 작성해 보세요.').join('\n\n');text.setAttribute('aria-label','편집할 복습 자료');sheet.append(text,button('복사','secondary',async()=>{try{await copyStudioText(text.value);if(sheet.isConnected)status.textContent='복사했습니다.'}catch{status.textContent='내용을 선택하여 복사해 주세요.'}}));const status=node('p','tiny');sheet.append(status);box.append(sheet);
    });box.append(build)}
   parent.append(box);
  }

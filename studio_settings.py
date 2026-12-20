@@ -8,7 +8,10 @@ from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
 
-KST=ZoneInfo('Asia/Seoul'); PRICES={25:25000,50:47500,100:90000}; BUNDLE_PRICES={(25,4):100000,(25,8):192000,(50,4):190000,(50,8):370000,(100,4):360000,(100,8):700000,(50,1):24000}; VALID_DURATIONS={25,30,50,60,90,100,120}
+from studio_pass_catalog import BUNDLE_PRICES, PRICES, TRIAL_PRICE
+
+KST=ZoneInfo('Asia/Seoul')
+VALID_DURATIONS={25,30,50,60,90,100,120}
 DB=os.environ.get('BOOKING_DB',os.path.join(os.path.dirname(__file__),'bookings.sqlite3'))
 CLIENT=os.environ.get('TOSS_CLIENT_KEY',''); SECRET=os.environ.get('TOSS_SECRET_KEY','')
 DEMO=not(CLIENT and SECRET); ADMIN=os.environ.get('ADMIN_KEY','')

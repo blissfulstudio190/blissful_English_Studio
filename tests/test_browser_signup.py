@@ -697,11 +697,12 @@ class BrowserSignup(unittest.TestCase):
         function trialAlreadyPurchased(){return false}
         function view(id){lastView=id;if(id==='checkout')renderCheckout()}
         """
-        sections=''.join((root/'frontend/pages'/name).read_text().replace('class="hidden" id=', 'id=', 1)
-                         for name in ('pass-purchase.html','checkout.html'))
+        from studio_pass_catalog import render_pass_values
+        sections=render_pass_values(''.join((root/'frontend/pages'/name).read_text().replace('class="hidden" id=', 'id=', 1)
+                         for name in ('pass-purchase.html','checkout.html')))
         harness="""const $=s=>document.querySelector(s);
-        const bundlePrices={25:{4:100000,8:192000},50:{4:190000,8:370000},100:{4:360000,8:700000}};
-        const bundleExpiryWeeks={1:3,4:6,8:10},fmt=n=>'₩'+n.toLocaleString('en-US');
+        const {bundlePrices,bundleExpiryWeeks,trialPrice}=JSON.parse(document.getElementById('studioPassCatalog').textContent);
+        const fmt=n=>'₩'+n.toLocaleString('en-US');
         function make(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e}
         function button(text,cls,fn){const b=make('button',cls,text);b.type='button';b.onclick=fn;return b}
         """
@@ -1718,6 +1719,47 @@ class BrowserSignup(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_shared_copy_avatar_and_phone_helpers(self):
+        from studio_page import ROOT
+        js=ROOT/'frontend/js'
+        booking=(js/'booking-and-account.js').read_text()
+        phone=(js/'sms-verification.js').read_text()
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                page=browser.new_page()
+                page.set_content('<div id="bankCopyStatus"></div><span id="receiptStatus"></span>')
+                for filename in ('studio-browser.js','shared-notifications.js'):
+                    page.add_script_tag(path=js/filename)
+                page.add_script_tag(content="const $=s=>document.querySelector(s);"+
+                    booking[booking.index('async function copyBankValue('):booking.index("$('#copyBankAccount').onclick")]+
+                    next(line for line in phone.splitlines() if line.startswith('function smsPhoneKey(')))
+                result=page.evaluate("""async()=>{
+                    const copied=[];
+                    Object.defineProperty(navigator,'clipboard',{value:{writeText:async value=>copied.push(value)}});
+                    await copyBankValue(190000);
+                    await copyBankValue('000-123',$('#receiptStatus'));
+                    const status=$('#receiptStatus').textContent;
+                    navigator.clipboard.writeText=async()=>{throw Error('denied')};
+                    await copyBankValue('000-123',$('#receiptStatus'));
+                    const src=document.createElement('canvas');src.width=520;src.height=240;
+                    const ctx=src.getContext('2d');ctx.fillStyle='green';ctx.fillRect(140,0,240,240);
+                    const photo=await new Promise(done=>src.toBlob(done,'image/png'));
+                    const sizes=[];
+                    for(const quality of [.85,.82]){
+                        const img=new Image();img.src=await prepareAvatar(photo,{quality});await img.decode();
+                        sizes.push([img.width,img.height,img.src.startsWith('data:image/jpeg;')]);
+                    }
+                    const bad=await prepareAvatar(new Blob(['x'],{type:'text/plain'})).then(()=>false,()=>true);
+                    return [copied,$('#bankCopyStatus').textContent,status,$('#receiptStatus').textContent,
+                            smsPhoneKey('+82 10-1234-5678'),sizes,bad];
+                }""")
+                self.assertEqual(result[:3],[['190000','000-123'],'복사했습니다.','복사했습니다.'])
+                self.assertIn('직접 복사',result[3])
+                self.assertEqual(result[4:],['01012345678',[[256,256,True],[256,256,True]],True])
+            finally:
+                browser.close()
+
     def test_receipt_preview_matches_one_page_a4_pdf(self):
         import base64
         import pypdfium2 as pdfium
@@ -1739,6 +1781,7 @@ class BrowserSignup(unittest.TestCase):
                     window.passOrders=[{id:'example-order',status:'paid',payment_live:1,amount:190000,duration:50,quantity:4,payment_method:'bank',created:1797292800}];
                     window.local=true;window.fmt=n=>'₩'+n.toLocaleString('en-US');window.today=()=> '2026-12-15';
                 }""")
+                page.add_script_tag(path=ROOT / 'frontend/js/studio-browser.js')
                 page.add_script_tag(content=receipt)
                 page.evaluate("viewOrderReceipt('example-order')")
                 self.assertEqual(page.locator('#receiptPreviewBody .receipt-notice').text_content(),'위 금액을 정히 영수하였습니다.')

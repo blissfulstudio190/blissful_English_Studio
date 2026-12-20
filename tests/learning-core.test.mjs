@@ -1438,3 +1438,53 @@ test('Seoul day and board month change together at Korean midnight', () => {
   }
   assert.equal(boardMonthKey('bad-date'),'');
 });
+
+test('a draft queue serializes revisions and drains the newest pending note only',async()=>{
+ let draft='A',release,version=0,active=0;
+ const seen=[];
+ const q=autosave.createQueue({pending:()=>draft!==null,drain:true,async write(){
+  assert.equal(++active,1);
+  const value=draft;draft=null;seen.push([version,value]);
+  if(!version)await new Promise(resolve=>release=resolve);
+  ++version;--active;
+ }});
+ const first=q.flush();
+ draft='B';q.schedule();draft='C';q.schedule();
+ const leaving=q.settle();
+ assert.equal(q.flight,first);
+ release();
+ assert.equal(await leaving,true);
+ assert.deepEqual(seen,[[0,'A'],[1,'C']]);
+ assert.equal(q.flight,null);
+});
+
+test('a failed note remains available for retry and cancelled editors do not write',async()=>{
+ let dirty=true,valid=true,calls=0;
+ const q=autosave.createQueue({delay:1,valid:()=>valid,pending:()=>dirty,async write(){
+  if(++calls===1)throw Error('offline');
+  dirty=false;
+ }});
+ await assert.rejects(q.settle(),/offline/);
+ assert.equal(q.flight,null);
+ assert.equal(dirty,true);
+ await q.settle();
+ dirty=true;q.schedule();q.cancel();
+ await new Promise(resolve=>setTimeout(resolve,10));
+ valid=false;
+ assert.equal(await q.flush(),false);
+ assert.equal(calls,2);
+});
+
+test('an edit reverting to the initial value while saving is not lost on leave',async()=>{
+ let value='edited',release;
+ const seen=[];
+ const editor=autosave.create({initial:'original',snapshot:()=>value,async write(text){
+  seen.push(text);
+  if(seen.length===1)await new Promise(resolve=>release=resolve);
+ }});
+ const first=editor.flush();
+ value='original';editor.schedule();
+ const leaving=editor.settle();release();
+ await first;assert.equal(await leaving,true);
+ assert.deepEqual(seen,['edited','original']);editor.dispose();
+});

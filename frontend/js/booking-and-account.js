@@ -13,7 +13,8 @@ function publicNavigate(id){
  location.assign(q?(publicPage.loginBase+'?page='+q):'/');
 }
 
-const $=s=>document.querySelector(s), prices={25:25000,50:47500,100:90000}, bundlePrices={25:{4:100000,8:192000},50:{4:190000,8:370000},100:{4:360000,8:700000}}, grantExpiryWeeks={25:6,50:6,100:10}, bundleExpiryWeeks={1:3,4:6,8:10}, fmt=n=>'₩'+Number(n).toLocaleString('en-US'), local=location.protocol==='file:';let config={demo:true,checkoutEnabled:false},duration=50,selected='',start='',month,year,admin=false,student=null,registerMode=false,requestNo=0, busy=false,passOrders=[],editing=null,bundleBusy=false;
+const {prices,bundlePrices,grantExpiryWeeks,bundleExpiryWeeks,trialPrice}=JSON.parse(document.getElementById('studioPassCatalog').textContent);
+const $=s=>document.querySelector(s), fmt=n=>'₩'+Number(n).toLocaleString('en-US'), local=location.protocol==='file:';let config={demo:true,checkoutEnabled:false},duration=50,selected='',start='',month,year,admin=false,student=null,registerMode=false,requestNo=0, busy=false,passOrders=[],editing=null,bundleBusy=false;
 const previewStore=(()=>{try{const s=window.localStorage;s.setItem('__studio_probe','1');s.removeItem('__studio_probe');return s}catch{const m=new Map();return {getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,String(v)),removeItem:k=>m.delete(k)}}})();
 // Reuse locale formatters; constructing one for each calendar cell is expensive,
  // particularly on mobile. Format the current instant on every call (KST midnight stays correct).
@@ -501,7 +502,14 @@ $('#invoicePhone').onblur=e=>{
   syncPaymentAvailability();
  }
 };
-async function copyBankValue(value){const status=$('#bankCopyStatus');try{await navigator.clipboard.writeText(String(value));status.textContent='복사했습니다.';}catch(e){status.textContent='자동 복사가 되지 않았습니다. 표시된 정보를 직접 복사해 주세요.';}}
+async function copyBankValue(value,status=$('#bankCopyStatus')){
+ try{
+  await copyStudioText(value);
+  setStudioNotice(status,'복사했습니다.','success');
+ }catch{
+  setStudioNotice(status,'자동 복사가 되지 않았습니다. 표시된 정보를 직접 복사해 주세요.','info');
+ }
+}
 $('#copyBankAccount').onclick=()=>{if(bankEnabled())copyBankValue(config.bankAccount.account)};$('#copyBankAmount').onclick=()=>{if(cartItem&&bankSelected())copyBankValue(itemPrice(cartItem))};
 function renderPasses(){const pending=passOrdersOwner===student?.id&&student?passOrders.find(o=>o.payment_method==='bank'&&o.status==='bank_pending'&&Number(o.bank_auto)===1):null;const resume=$('#resumeBankOrder');if(resume){resume.hidden=!pending;resume.onclick=pending?()=>{rememberBankOrder(pending,{n:pending.duration,q:pending.quantity});view('orderReceived')}:null;}const test=$('#buyBankTestPass'),testOptions=$('#bankTestPassOptions');if(test&&testOptions){testOptions.hidden=!student?.bank_test_allowed||!!student?.guest_trial||!!admin;test.disabled=!bankEnabled()||bundleBusy;}syncPaymentAvailability();syncTrialAvailability();renderBalances($('#passBalances'));renderPurchaseHistory();bundleTotal()}
 
@@ -832,7 +840,7 @@ function renderBundleOptions(){
  const el=$('#bundleVisuals'),trial=$('#bundleDuration').value==='trial',n=bundleDurationMinutes(),q=+$('#bundleQuantity').value,locked=$('#bundleQuantity').disabled,focused=el.contains(document.activeElement)?document.activeElement.dataset.quantity:'';
  el.replaceChildren();
  for(const qty of (trial?[1]:[4,8])){
-  const d=trial?50:n,price=trial?24000:bundlePrices[d][qty];
+  const d=trial?50:n,price=itemPrice({n:d,q:qty});
   const b=button('','bundle-option'+(q===qty?' active':'')+(trial?' trial-option':''),()=>{$('#bundleQuantity').value=String(qty);bundleTotal()});
   b.disabled=locked;b.dataset.quantity=String(qty);b.dataset.duration=trial?'trial':String(n);b.setAttribute('aria-pressed',String(q===qty));
   const heading=make('span','bundle-option-heading');heading.append(make('strong','',trial?'체험 수업 · 50분':qty+'회권'));
@@ -998,7 +1006,13 @@ function renderBankOrderReceived(){
  else if(paid){const check=make('div','bank-received-check','✓');check.setAttribute('aria-hidden','true');card.append(check);}
  if(order&&Number(order.amount)===1)card.append(make('p','tiny','실제 1원 입금 테스트 · 실제 수업 예약에는 사용할 수 없습니다.'));card.append(make('h1','',pending?(cancelRequested?'주문 취소 요청이 접수되었습니다.':Number(order.bank_auto)===1?'입금 안내':'입금 확인 요청이 접수되었습니다.'):paid?'수강권 지급이 완료되었습니다.':order?'주문 상태를 확인해 주세요.':'충전 내역에서 주문 상태를 확인해 주세요.'));
 
- if(cancelRequested){card.append(make('p','sub','취소 요청을 확인하고 있습니다. 추가 입금하지 마세요. 이미 입금하셨다면 고객센터로 문의해 주세요.'));}else if(late){card.append(make('p','sub','입금 가능 시간이 지났습니다. 추가 입금하지 마시고 고객센터로 문의해 주세요. 이미 입금하셨다면 확인 후 안내해 드립니다.'));}else if(pending&&Number(order.bank_auto)===1&&!bankAutoEnabled()){card.append(make('p','sub','현재 자동 입금 확인이 지연되고 있습니다. 추가 입금하지 마시고 잠시 후 확인해 주세요.'));}else if(pending&&Number(order.bank_auto)===1){card.append(make('p','sub','아래 계좌로 주문 금액을 입금해 주세요. 입금 확인은 일반적으로 5~10분 이내에 완료됩니다. 입금이 확인되면 수강권이 자동 지급됩니다. 입금이 지연되거나 확인되지 않으면 고객센터에 문의해 주세요.'));const details=make('div','bank-received-details');if(config.bankAccount){for(const [label,value] of [['은행',config.bankAccount.bank],['계좌번호',config.bankAccount.account],['예금주',config.bankAccount.holder],['입금 금액',fmt(order.amount)]]){const line=make('div','receipt-line bank-received-row'+(label==='입금 금액'?' bank-received-amount':''));line.append(make('span','',label),make('b','',value));details.append(line)}const copies=make('div','bank-received-copy');copies.append(button('계좌번호 복사','secondary compact-action',async()=>{try{await navigator.clipboard.writeText(config.bankAccount.account);alert('계좌번호를 복사했습니다.')}catch(_){alert('계좌번호를 직접 복사해 주세요.')}}));copies.append(button('금액 복사','secondary compact-action',async()=>{try{await navigator.clipboard.writeText(String(order.amount));alert('금액을 복사했습니다.')}catch(_){alert('금액을 직접 복사해 주세요.')}}));details.append(copies);}card.append(details);}
+ if(cancelRequested){card.append(make('p','sub','취소 요청을 확인하고 있습니다. 추가 입금하지 마세요. 이미 입금하셨다면 고객센터로 문의해 주세요.'));}else if(late){card.append(make('p','sub','입금 가능 시간이 지났습니다. 추가 입금하지 마시고 고객센터로 문의해 주세요. 이미 입금하셨다면 확인 후 안내해 드립니다.'));}else if(pending&&Number(order.bank_auto)===1&&!bankAutoEnabled()){card.append(make('p','sub','현재 자동 입금 확인이 지연되고 있습니다. 추가 입금하지 마시고 잠시 후 확인해 주세요.'));}else if(pending&&Number(order.bank_auto)===1){card.append(make('p','sub','아래 계좌로 주문 금액을 입금해 주세요. 입금 확인은 일반적으로 5~10분 이내에 완료됩니다. 입금이 확인되면 수강권이 자동 지급됩니다. 입금이 지연되거나 확인되지 않으면 고객센터에 문의해 주세요.'));const details=make('div','bank-received-details');if(config.bankAccount){for(const [label,value] of [['은행',config.bankAccount.bank],['계좌번호',config.bankAccount.account],['예금주',config.bankAccount.holder],['입금 금액',fmt(order.amount)]]){const line=make('div','receipt-line bank-received-row'+(label==='입금 금액'?' bank-received-amount':''));line.append(make('span','',label),make('b','',value));details.append(line)}const copies=make('div','bank-received-copy'),copyStatus=make('span','tiny');
+  copyStatus.setAttribute('role','status');
+  const account=config.bankAccount.account;
+  copies.append(button('계좌번호 복사','secondary compact-action',()=>copyBankValue(account,copyStatus)),
+                button('금액 복사','secondary compact-action',()=>copyBankValue(order.amount,copyStatus)));
+  details.append(copies,copyStatus);
+ }card.append(details);}
  else if(pending){card.append(make('p','sub','기존 주문입니다. 추가 입금하지 마시고 고객센터에 문의해 주세요.'),make('p','sub',student.guest_trial?'수강권 지급 여부는 충전 내역에서 확인해 주세요.':'이메일 알림을 설정하신 경우 수강권 지급 완료 시 이메일로 안내해 드립니다.'),make('p','tiny','중복 입금하지 마세요.'));}
 
  if(pending&&!cancelRequested&&Number(order.bank_auto)===1&&!late&&!local){const editRow=make('div','receipt-line bank-depositor-edit');editRow.append(make('span','','입금자명'),make('b','',order.bank_depositor||'—'),button('입금자명 수정','secondary bank-depositor-action',()=>editBankDepositor(order)));(card.querySelector('.bank-received-details')||card).append(editRow);}
@@ -1057,7 +1071,7 @@ setInterval(pollStudentPaymentHistory,5000);
 function refreshVisiblePaymentStatus(){if(document.hidden)return;void pollBankOrderPayment();void pollStudentPaymentHistory();}
 document.addEventListener('visibilitychange',refreshVisiblePaymentStatus);
 window.addEventListener('focus',refreshVisiblePaymentStatus);
-function itemPrice(item){return item.bankTest?1:item.q===1?24000:bundlePrices[item.n][item.q]}
+function itemPrice(item){return item.bankTest?1:item.q===1?trialPrice:bundlePrices[item.n][item.q]}
 function itemName(item){return item.bankTest?'1원 테스트 수강권 ('+item.n+'분 × '+item.q+'회)':item.q===1?'50분 체험 수업':item.n+'분 영어회화 '+item.q+'회권'}
 function visualPassBlocks(n,q,trial,decorative=false){
  const blocks=make(decorative?'span':'div','pass-blocks visual-pass-blocks');

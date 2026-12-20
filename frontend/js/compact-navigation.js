@@ -227,13 +227,18 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
 // STUDIO_WORKSPACE_TABS
 // Keep native disclosure semantics and mount only the open panel above its row.
 let activeStudioDropdown=null;
-function bindStudioDropdown(details,panel,{align='end',enabled=()=>true}={}){
+function bindStudioDropdown(details,panel,{align='end',enabled=()=>true,dock=null}={}){
  const summary=details.querySelector(':scope > summary');
  let events=null;
  function cleanup(){
   if(!events)return;
   events.abort();events=null;
   if(activeStudioDropdown===close)activeStudioDropdown=null;
+  if(dock){
+   panel.classList.remove('above');
+   panel.style.removeProperty('--available-height');
+   return;
+  }
   if(panel.hidePopover&&panel.matches(':popover-open'))panel.hidePopover();
   panel.removeAttribute('popover');
   panel.classList.remove('studio-dropdown-panel');
@@ -245,23 +250,32 @@ function bindStudioDropdown(details,panel,{align='end',enabled=()=>true}={}){
  }
  function fit(){
   if(!events)return;
-  if(!details.open||!enabled()){cleanup();return}
+  if(!details.open||!details.isConnected||!enabled()){cleanup();return}
   const rect=summary.getBoundingClientRect(),gap=2,edge=6;
   if(!rect.width||rect.bottom<=0||rect.top>=innerHeight){close();return}
   // Viewport rectangles include CSS zoom. Fixed coordinates use the panel's CSS units.
   const scale=rect.width/summary.offsetWidth;
   const width=document.documentElement.clientWidth/scale,height=innerHeight/scale;
   const left=rect.left/scale,top=rect.top/scale,bottom=rect.bottom/scale;
+  // Source playback must remain anchored under its sticky toolbar. The other
+  // menus can also move to a side or use the browser's top layer.
+  const gapToEdge=dock?12:gap+edge;
+  const inset=dock?parseFloat(getComputedStyle(dock).getPropertyValue('--journal-sticky-top'))||0:0;
+  const below=height-bottom-gapToEdge,above=top-inset-gapToEdge,needed=panel.scrollHeight+2;
+  const flip=below<needed&&above>below,available=Math.max(0,flip?above:below)+'px';
+  if(dock){
+   panel.classList.toggle('above',flip);
+   panel.style.setProperty('--available-height',available);
+   return;
+  }
   panel.style.maxWidth=Math.max(0,width-2*edge)+'px';
-  const below=height-bottom-gap-edge,above=top-gap-edge,needed=panel.scrollHeight+2;
   const side=panel.offsetWidth+gap;
   if(Math.max(above,below)<needed&&(left>=side+edge||width-rect.right/scale>=side+edge)){
    panel.style.maxHeight=Math.max(0,height-2*edge)+'px';
    panel.style.left=(left>=side+edge?left-side:rect.right/scale+gap)+'px';
    panel.style.top=Math.max(edge,Math.min(top,height-edge-panel.offsetHeight))+'px';
   }else{
-   const flip=below<needed&&above>below;
-   panel.style.maxHeight=Math.max(0,flip?above:below)+'px';
+   panel.style.maxHeight=available;
    panel.style.top=(flip?top-gap-panel.offsetHeight:bottom+gap)+'px';
    const start=align==='start'?left:rect.right/scale-panel.offsetWidth;
    panel.style.left=Math.max(edge,Math.min(start,width-edge-panel.offsetWidth))+'px';
@@ -274,19 +288,27 @@ function bindStudioDropdown(details,panel,{align='end',enabled=()=>true}={}){
   activeStudioDropdown?.();activeStudioDropdown=close;
   events=new AbortController();
   const {signal}=events;
-  panel.classList.add('studio-dropdown-panel');
-  if(panel.showPopover){panel.setAttribute('popover','manual');panel.showPopover()}
+  if(!dock){
+   panel.classList.add('studio-dropdown-panel');
+   if(panel.showPopover){panel.setAttribute('popover','manual');panel.showPopover()}
+  }
   function dismiss(event){if(!details.contains(event.target))close()}
   document.addEventListener('pointerdown',dismiss,{signal,capture:true});
   document.addEventListener('focusin',dismiss,{signal,capture:true});
-  document.addEventListener('keydown',event=>{
+  function escape(event){
    if(event.key==='Escape'&&!event.defaultPrevented){event.preventDefault();close(true)}
-  },{signal});
+  }
+  // Handle Escape before a surrounding editor can leave fullscreen.
+  details.addEventListener('keydown',escape,{signal});
+  document.addEventListener('keydown',escape,{signal});
   window.addEventListener('resize',fit,{signal,passive:true});
   document.addEventListener('scroll',event=>{if(!panel.contains(event.target))fit()},{signal,capture:true,passive:true});
-  const observer=new ResizeObserver(fit);
-  observer.observe(panel);observer.observe(summary);
-  signal.addEventListener('abort',()=>observer.disconnect(),{once:true});
+  if(typeof ResizeObserver==='function'){
+   const observer=new ResizeObserver(fit);
+   observer.observe(panel);observer.observe(summary);
+   if(dock)observer.observe(dock);
+   signal.addEventListener('abort',()=>observer.disconnect(),{once:true});
+  }
   fit();
  }
  new MutationObserver(sync).observe(details,{attributes:true,attributeFilter:['open']});

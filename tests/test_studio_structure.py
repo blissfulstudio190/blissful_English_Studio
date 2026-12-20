@@ -8,6 +8,34 @@ from studio_markup import clean_rich
 from studio_documents import teacher_reader_document
 
 class StudioStructure(unittest.TestCase):
+    def test_pass_catalog_renders_the_checkout_and_every_public_offer(self):
+        import json
+        from studio_pass_catalog import BUNDLE_PRICES, BUNDLE_EXPIRY_WEEKS, GRANT_EXPIRY_WEEKS
+        from studio_public_home import home_assets
+        page=load_studio_page()
+        data=json.loads(re.search(r'<script type="application/json" id="studioPassCatalog">(.*?)</script>',page,re.S)[1])
+        self.assertEqual(data['trialPrice'], BUNDLE_PRICES[50,1])
+        self.assertEqual({int(n):w for n,w in data['grantExpiryWeeks'].items()}, GRANT_EXPIRY_WEEKS)
+        self.assertEqual(data['bundleExpiryWeeks'],{'1':3,'4':6,'8':10})
+        for n in (25,50,100):
+            for q,weeks in BUNDLE_EXPIRY_WEEKS.items():
+                self.assertEqual(data['bundlePrices'][str(n)][str(q)],BUNDLE_PRICES[n,q])
+                self.assertIn(f'{q}회권 {weeks}주',page)
+            self.assertIn(f'<td>{n}분</td><td>{BUNDLE_PRICES[n,4]:,}원</td><td>{BUNDLE_PRICES[n,8]:,}원</td>',page)
+        self.assertIn('정규 4회권은 6주, 8회권은 10주',page)
+        self.assertIn('50분 체험 수업 · 24,000원',str(home_assets()))
+        self.assertNotIn('{{pass:',str(home_assets()))
+
+    def test_browser_operations_have_one_implementation(self):
+        page=load_studio_page()
+        for token in ('navigator.clipboard.writeText(', 'function prepareAvatar(', 'function smsPhoneKey(',
+                      'function downloadStudioBlob(', 'function bindStudioDropdown('):
+            self.assertEqual(page.count(token),1,token)
+        self.assertIn('bindStudioDropdown(settings,panel,{dock})',page)
+        self.assertIn('copyBankValue(order.amount,copyStatus)',page)
+        self.assertIn('prepareAvatar(f.elements.photo.files[0],{quality:.82})',page)
+        self.assertEqual(page.count('StudioAutosave.createQueue('),2)
+
     def test_learning_material_empty_and_mistakes_navigation(self):
         page=(ROOT/'frontend/pages/student-learning.html').read_text()
         notes=page[page.index('class="notebook-navigation"'):page.index('id="scrapCard"')]
@@ -59,7 +87,8 @@ class StudioStructure(unittest.TestCase):
         about=(ROOT/'frontend/pages/studio-introduction.html').read_text()
         self.assertNotIn('class="about-trial-offer"',about)
         self.assertIn('id="aboutTrialStart"',about)
-        trial=(ROOT/'frontend/pages/trial.html').read_text()
+        from studio_pass_catalog import render_pass_values
+        trial=render_pass_values((ROOT/'frontend/pages/trial.html').read_text())
         self.assertIn('회원·비회원 모두 구매 가능',trial)
         self.assertIn('정규 수강권 충전 전 휴대폰 번호당 1회 구매',trial)
         self.assertIn('결제일로부터 3주간 유효',trial)
@@ -454,7 +483,10 @@ class StudioStructure(unittest.TestCase):
         self.assertIn("fetch('/api/'+path", page)
         self.assertIn("location.origin+'/payment/success'", page)
         self.assertGreater(len(page), len(source))
-        self.assertEqual(page, INCLUDE.sub(lambda m: (ROOT / m.group(1)).read_text(encoding='utf-8'), source))
+        from studio_pass_catalog import render_pass_values
+        expected=INCLUDE.sub(lambda m: (ROOT / m.group(1)).read_text(encoding='utf-8'), source)
+        self.assertEqual(page, render_pass_values(expected))
+        self.assertNotIn('{{pass:',page)
 
     def test_student_message_composer_and_preview_label(self):
         page=load_studio_page()

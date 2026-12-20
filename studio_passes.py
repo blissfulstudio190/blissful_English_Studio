@@ -8,9 +8,9 @@ import time
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
+from studio_pass_catalog import BUNDLE_EXPIRY_WEEKS, GRANT_EXPIRY_WEEKS, TRIAL_WEEKS
+
 KST = ZoneInfo('Asia/Seoul')
-GRANT_EXPIRY_WEEKS = {25: 6, 50: 6, 100: 10}
-BUNDLE_EXPIRY_WEEKS = {4: 6, 8: 10}
 
 def install_paid_pass_window(c):
     """Only new payment records activate the cap. Never backfill earlier purchases."""
@@ -30,7 +30,7 @@ def install_paid_pass_window(c):
 
 def expiry_at(n,issued=None,trial=False,quantity=None):
     if n not in GRANT_EXPIRY_WEEKS: return None
-    weeks=3 if trial else BUNDLE_EXPIRY_WEEKS[quantity] if quantity is not None else GRANT_EXPIRY_WEEKS[n]
+    weeks=TRIAL_WEEKS if trial else BUNDLE_EXPIRY_WEEKS[quantity] if quantity is not None else GRANT_EXPIRY_WEEKS[n]
     return (time.time() if issued is None else issued)+weeks*7*86400
 
 def issued_pass_validity(n,amount,quantity,issued=None):

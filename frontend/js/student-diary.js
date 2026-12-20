@@ -819,9 +819,14 @@
   studyActions.addEventListener('click',event=>{
    if(event.target.closest('.learning-actions button'))decorations.music.pause();
   },true);
-  let busy=false,autoInFlight=null,saveFailed=false;
-  const autoTimer=StudioAutosave.createTimer(900);
-  const cancelTimer=()=>autoTimer.cancel();cancelAutosave=cancelTimer;
+  let busy=false,saveFailed=false;
+  const draftQueue=StudioAutosave.createQueue({
+   valid:()=>current(e),
+   pending:()=>dirty&&!busy&&!!picture.text.trim()&&picture.text.length<=JOURNAL_MAX_CHARS,
+   write:saveDraft,onIdle:()=>paint()
+  });
+  const {schedule:scheduleSave,cancel:cancelTimer,flush:autosave}=draftQueue;
+  cancelAutosave=cancelTimer;
   function setBusy(flag){
    busy=flag;
    for(const group of [actions,lesson,visLabel])group.inert=flag;
@@ -832,7 +837,7 @@
    if(busy||!current(e))return;
    setBusy(true);cancelTimer();
    try{
-    if(autoInFlight)await autoInFlight;
+    if(draftQueue.flight)await draftQueue.flight;
     if(current(e))await fn();
    }catch(err){if(current(e))setStudioNotice(status,err.message,'error')}
    finally{if(current(e)){setBusy(false);paint();if(dirty)scheduleSave()}}
@@ -882,16 +887,18 @@
 
    return true;
   }
-  async function autosave(){
-   cancelTimer();if(autoInFlight)return autoInFlight;
-   if(!current(e)||!dirty||busy||!picture.text.trim()||picture.text.length>JOURNAL_MAX_CHARS)return false;
+  async function saveDraft(){
    setStudioNotice(status,'저장 중…','info');retryDraft.disabled=true;
-   let ok=false;
-   autoInFlight=(async()=>{try{ok=await persist();if(ok&&current(e))setStudioNotice(status,dirty?'':'자동 저장됨','success');return ok}catch(err){if(current(e))setStudioNotice(status,'자동 저장 실패 · '+err.message,'error');return false}})();
-   try{return await autoInFlight}finally{autoInFlight=null;if(current(e)){paint();if(ok&&dirty&&!busy)scheduleSave()}}
+   try{
+    const ok=await persist();
+    if(ok&&current(e))setStudioNotice(status,dirty?'':'자동 저장됨','success');
+    return ok;
+   }catch(err){
+    if(current(e))setStudioNotice(status,'자동 저장 실패 · '+err.message,'error');
+    return false;
+   }
   }
-  function scheduleSave(){cancelTimer();if(current(e)&&dirty&&!busy&&picture.text.trim()&&picture.text.length<=JOURNAL_MAX_CHARS)autoTimer.schedule(autosave)}
-  async function leave(next){if(busy||!current(e))return false;cancelTimer();if(autoInFlight)await autoInFlight;if(!current(e))return false;if(dirty)await autosave();if(!current(e))return false;if(dirty&&!confirm('저장되지 않은 변경사항이 있어요. 이 화면을 나갈까요?')){scheduleSave();return false}next();return true}
+  async function leave(next){if(busy||!current(e))return false;cancelTimer();if(draftQueue.flight)await draftQueue.flight;if(!current(e))return false;if(dirty)await autosave();if(!current(e))return false;if(dirty&&!confirm('저장되지 않은 변경사항이 있어요. 이 화면을 나갈까요?')){scheduleSave();return false}next();return true}
   leaveEditor=leave;
   const publish=b('저장',()=>run(async()=>{
    if(!picture.text.trim()||picture.text.length>JOURNAL_MAX_CHARS)return;
@@ -995,12 +1002,12 @@
   }
   function attachRecordings(shadow){if(recordingsSection)shadow.append(recordingsSection);else recordingsSection=savedRecordings(day,entryId,e,shadow,row?.recording_count||0)}
   const del=b('삭제',()=>{if(!confirm('이 일기를 삭제할까요?'))return;run(async()=>{await call({action:'delete',day,entry_id:entryId});if(!current(e))return;items=items.filter(x=>entryKey(x)!==entryId);journalCursors.delete(cursorKey);rememberCursor=()=>{};dirty=false;journal()})});
-  const retryDraft=b('초안 다시 저장',()=>{if(!busy&&!autoInFlight&&current(e))void autosave()},'secondary');retryDraft.hidden=true;
+  const retryDraft=b('초안 다시 저장',()=>{if(!busy&&!draftQueue.flight&&current(e))void autosave()},'secondary');retryDraft.hidden=true;
   function paint(){if(busy)return;
    const words=picture.text.trim().match(/[^\s]+/gu)||[];wordCount.textContent=words.length+' '+(words.length===1?'word':'words');
    visibilityState.hidden=scope===(row?.visibility||'private');
    visibilityState.textContent='현재: '+visibilityLabel(row?.visibility);
-   retryDraft.hidden=!saveFailed||!dirty;retryDraft.disabled=!!autoInFlight||!picture.text.trim()||picture.text.length>JOURNAL_MAX_CHARS;
+   retryDraft.hidden=!saveFailed||!dirty;retryDraft.disabled=!!draftQueue.flight||!picture.text.trim()||picture.text.length>JOURNAL_MAX_CHARS;
    publish.disabled=!picture.text.trim()||picture.text.length>JOURNAL_MAX_CHARS;versions.hidden=!row?.corrected||draftChanged();
    if(versions.hidden)version='original';picture.formatting.hidden=version!=='original';
    picture.root.hidden=version!=='original';picture.root.dataset.journalLayout=corrected.dataset.journalLayout=decorations.layout;corrected.hidden=version!=='corrected';comparison.hidden=version!=='compare';paintCorrection();
