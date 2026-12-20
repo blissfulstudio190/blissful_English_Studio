@@ -2338,9 +2338,16 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  body[data-studio-session-role="student"]>header>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle){
   flex-wrap:nowrap!important;justify-content:center!important;
   & :is(.nav-left,.nav-right,.header-student-session)>button.link[data-compact-primary]:not(.hidden):not([hidden]){
-   width:96px!important;min-height:56px!important;flex-direction:column!important;gap:3px!important;padding:4px 0!important;
-   & .header-menu-label{display:grid;place-items:center;flex:1 1 auto}
-   &#studentNav .header-menu-label{font-family:'Studio Georgia Latin','Gowun Dodum',Georgia,'Times New Roman',serif!important;letter-spacing:-.04em!important}
+   position:relative;width:96px!important;min-height:56px!important;padding:4px 0!important;justify-content:center!important;align-items:center!important;
+   /* Keep the current role-specific label as the accessible name. */
+   & .header-menu-label{
+    position:absolute!important;inset:auto!important;width:1px!important;height:1px!important;min-width:0!important;
+    overflow:hidden!important;clip-path:inset(50%);white-space:nowrap!important;padding:0!important;margin:0!important
+   }
+   & .header-menu-icon{width:32px!important;height:32px!important;flex:0 0 32px!important}
+  }
+  & :is(#headerCommunity>summary,#studioHeaderMenuToggle) .header-menu-icon{
+   width:32px!important;height:32px!important;flex:0 0 32px!important
   }
   @media (max-width:380px){
    & #studioHeaderMenuToggle:not([data-adaptive-unused]){position:absolute;left:6px;bottom:calc(100% + 4px);margin:0!important}
@@ -3660,6 +3667,10 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #studioHeaderNav #headerCommunity>.header-community-menu{overflow:auto;box-sizing:border-box;max-width:calc(100vw - 12px)}
  body[data-studio-session-role="student"]>header{
   --student-edge:12px;
+  @media(max-width:760px){
+   & #siteNoticeBell svg{width:32px!important;height:32px!important;flex:none}
+   & #siteNoticeBell{padding:0!important}
+  }
   & #studioHeaderMenuToggle[aria-expanded="true"]::after{transform:rotate(225deg)!important}
   &>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle){
    & #studentNav{order:-1!important}
