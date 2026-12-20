@@ -500,16 +500,16 @@ test('shared garden art preserves all growth stages and seeded artwork', () => {
   const art = vm.runInNewContext(source + '\n;StudioGardenArt');
   assert.ok(Object.isFrozen(art));
   const samples = [
-    [0,0,"student:fixture",0,"a12bf445adb4ece0ab6242a0571bece89b0862610972abc8ff11d78f26101eef"],
-    [0,1,"student:fixture",0,"38a6ffd8e19a8e9be6816e8b22b61ef8b4e7b6a21331bafc77a73953a9f9febd"],
-    [7,0,"student:fixture",1,"8b89bafed895472d8aa6caaad41af0a08d9dbb847544ed470536fc8948b4217a"],
-    [20,0,"student:fixture",2,"e0b29964aa206f567c765d525afca2942f62fbe7dbd101855bb26f134595c755"],
-    [35,0,"student:fixture",3,"25de6351a0487be330c44625dd81e89220a1f3310e99bf116ea87ff53072a66d"],
-    [50,0,"student:fixture",3,"836adbd7bee50b5a191d9713017079faf21befc7f9d645f529a1072c28d68502"],
-    [59,0,"student:fixture",3,"3fbea7cf06a4b1235d66d624249b5ab05cf5162136f218bedd329cd3f79fca3c"],
-    [65,0,"student:fixture",4,"165fd422daeaf62d8ffaed84ea1c845c56f3f2931830183fe66606b0d0af0f45"],
-    [85,0,"teacher",4,"b67d8bfd58c00fcf846b2c827d1bdf608523004bd6175897edf01e7f5e569d22"],
-    [99,0,"한글",4,"4f8b5459c49e1568981af5580c9a8a2d9595ea716a4ee0f1d324d1ace4cd7203"],
+    [0,0,"student:fixture",0,"5fb9426ffff159f6b950476b59b90caf31bc51c7940b2910343194257cbb079d"],
+    [0,1,"student:fixture",0,"5fb9426ffff159f6b950476b59b90caf31bc51c7940b2910343194257cbb079d"],
+    [7,0,"student:fixture",1,"98a3c8e25e5f348f7fa16f3bf732b9d5418a7e801b5f883a0ef736462c769ada"],
+    [20,0,"student:fixture",2,"a97eb51585ece2d5eeba58213b4a619ec80d04d025eb8c15b2cff343b0240cfd"],
+    [35,0,"student:fixture",3,"74cb5e24f405b8cfe8205dfea037de31f6dd8c0be4d722aa44df6e5d4295c1cf"],
+    [50,0,"student:fixture",3,"ff1cc7f71a11737d8acc9176a262b2dcfa86bef5456da8516473e8d8fd1921db"],
+    [59,0,"student:fixture",3,"f716a3bbf8ff80faf14ca2db20069ae1606caec714cccc07c7714fc57495c01e"],
+    [65,0,"student:fixture",4,"203f58ca18b3b9de36fca5fc29304b39a6334cbca03f91932b1a86b2a4c8ae64"],
+    [85,0,"teacher",4,"eeb84902a4f259ec11bca8943aceb981f5ff4e15d6aa80fd0945a6db504dfcc9"],
+    [99,0,"한글",4,"40766621e2cd2c20f26b4c0fc1bf86a1aa1e5b46e4b518b26e9d5b685b334ce3"],
   ];
   for(const [points,master,seed,stage,expected] of samples){
     const state = art.growth('A1',points,master,null,seed);
@@ -548,7 +548,15 @@ test('Garden cycles through 19 species, five leaves, bloom and fruit or dry seed
       const svg = art.plant(g.stage,n,cycle,owner,'cycle'+cycle+'n'+n);
       assert.equal(g.plant.key,plant.key);
       assert.doesNotMatch(svg,/NaN|undefined|student:fixture/);
-      assert.match(svg,/href="\/blissful-bookmark-icon.png"/);
+      assert.doesNotMatch(svg,/garden-mark|favicon|blissful-bookmark-icon/);
+      assert.match(svg,/class="garden-pot"/);
+      assert.match(svg,/class="garden-watercolor"/);
+      const expected=n<43?['seed','sprout','leaves','bud'][g.stage]:plant.key+(n<60?'-bloom':'-ripe');
+      assert.ok(svg.includes('/static/garden/'+expected+'.webp'));
+      if(n<43){
+        assert.ok(!svg.includes(plant.key+'-'));
+        assert.equal(readFileSync(new URL('../static/garden/'+expected+'.webp',import.meta.url)).toString('ascii',8,12),'WEBP');
+      }
       assert.match(svg,/class="garden-crown"/);
       const local = new Set();
       for(const [,id] of svg.matchAll(/ id="([^"]+)"/g)){

@@ -932,18 +932,20 @@
 .garden-picture{position:relative;min-width:0;align-self:center}
 .note-student-context:not(.note-compact-context),#inlineNoteForm .note-student-context-body{flex-wrap:wrap}
 .note-student-context .note-student-meta{flex:1 1 7rem}
-.garden-illustration>svg{display:block;width:100%;height:auto;overflow:visible}
-.garden-pair>.garden-picture{width:100%;max-width:132px}
-.garden-picture>button.garden-favicon{
- position:absolute!important;left:50%!important;top:84.7%!important;transform:translate(-50%,-50%)!important;
- width:44px!important;min-width:44px!important;max-width:44px!important;height:44px!important;min-height:44px!important;
- padding:0!important;margin:0!important;box-shadow:none!important;border:0!important;border-radius:50%!important;
- cursor:pointer;background:transparent!important;display:block!important;-webkit-tap-highlight-color:transparent
+.garden-picture .garden-illustration>svg.garden-watercolor{
+ display:block!important;width:100%!important;height:auto!important;max-width:none!important;
+ max-height:none!important;aspect-ratio:1;overflow:visible;pointer-events:none
 }
-.garden-picture:has(.garden-watercolor)>button.garden-favicon{top:81.2%!important}
-.garden-picture>button.garden-favicon:focus-visible{outline:2px solid #694788!important;outline-offset:-3px}
-.garden-picture:has(.garden-favicon:is(:hover,:focus-visible,[aria-expanded=true])) .garden-mark{filter:drop-shadow(0 0 3px #764198)}
-.garden-crown{transform-origin:50% 69%;transform-box:view-box}
+.garden-pair>.garden-picture{width:100%;max-width:132px}
+.garden-picture>button.garden-illustration{
+ display:block!important;width:100%!important;min-width:44px!important;height:auto!important;min-height:44px!important;
+ padding:0!important;margin:0!important;box-shadow:none!important;border:0!important;border-radius:8px!important;
+ cursor:pointer;background:transparent!important;transform:none!important;-webkit-tap-highlight-color:transparent
+}
+.garden-picture>button.garden-illustration:focus-visible{outline:2px solid #694788!important;outline-offset:-1px}
+.garden-label>label.garden-name{display:block;margin:0;padding:0;cursor:pointer;line-height:1.35}
+.garden-label>label.garden-name:hover{text-decoration:underline;text-underline-offset:.18em}
+.garden-crown{transform-origin:50% 75.34%;transform-box:view-box}
 @keyframes garden-breeze{
  0%,100%{transform:rotate(0deg)}
  27%{transform:rotate(-3.5deg)}
@@ -951,7 +953,10 @@
  81%{transform:rotate(-.9deg)}
 }
 @media (prefers-reduced-motion:no-preference){
- .garden-crown:hover,.garden-crown:active{animation:garden-breeze 1.45s ease-in-out}
+ .garden-illustration:is(.garden-sway,:focus-visible) .garden-crown{animation:garden-breeze 1.45s ease-in-out}
+}
+@media (prefers-reduced-motion:no-preference) and (hover:hover){
+ .garden-illustration:hover .garden-crown{animation:garden-breeze 1.45s ease-in-out}
 }
 .teacher-garden-card{margin:10px 0}
 .teacher-garden-card .garden-main{grid-template-columns:min(32%,124px) minmax(0,1fr)}

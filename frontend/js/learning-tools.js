@@ -17,34 +17,44 @@ function gardenLabel(plant,id){
  const korean=make('span','',plant.koMeaning);
  korean.lang='ko';
  meaning.append(korean);
- box.append(make('div','garden-name',plant.name),meaning);
+ const name=make('label','garden-name',plant.name);
+ name.htmlFor=id+'Plant';
+ box.append(name,meaning);
  return box;
 }
-// Both views of a collected plant control the same meaning. The visible mark
-// stays small on the porcelain while the transparent hit area is at least 44px.
-function gardenPicture(host,svg,label,description){
+// The illustration and its name activate a single native control. A collected
+// flower and its mature form share the same English / Korean disclosure.
+function gardenPicture(host,svg,label,description,mature=false){
  host.classList.add('garden-picture');
- const picture=make('div','garden-illustration');
- picture.setAttribute('role','img');
- picture.setAttribute('aria-label',description);
- picture.innerHTML=svg;
- if(host.firstChild)host.firstChild.replaceWith(picture);
- else host.append(picture);
  const meaning=label?.querySelector('.garden-meaning');
- let button=host.querySelector('button');
- if(!meaning){button?.remove();return}
- if(!button){
-  button=make('button','garden-favicon');
-  button.type='button';
-  host.append(button);
+ const tag=meaning?'button':'div';
+ let picture=host.firstElementChild;
+ if(picture?.localName!==tag){
+  picture=make(tag,'garden-illustration');
+  // A touch press can end before a hover animation is painted.
+  picture.onpointerup=event=>{
+   if(event.pointerType==='touch'&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+    picture.classList.add('garden-sway');
+   }
+  };
+  picture.onanimationend=picture.onanimationcancel=()=>picture.classList.remove('garden-sway');
+  host.replaceChildren(picture);
  }
- button.setAttribute('aria-controls',meaning.id);
- button.setAttribute('aria-expanded',String(!meaning.hidden));
- button.title=description+' · Flower meaning / 꽃말';
- button.setAttribute('aria-label',button.title);
- button.onclick=()=>{
+ picture.innerHTML=svg;
+ if(!meaning){
+  picture.setAttribute('role','img');
+  picture.setAttribute('aria-label',description);
+  return;
+ }
+ picture.type='button';
+ picture.id=meaning.id+(mature?'Mature':'Plant');
+ picture.setAttribute('aria-controls',meaning.id);
+ picture.setAttribute('aria-expanded',String(!meaning.hidden));
+ picture.title=description+' · Flower meaning / 꽃말';
+ picture.setAttribute('aria-label',picture.title);
+ picture.onclick=()=>{
   meaning.hidden=!meaning.hidden;
-  for(const control of host.parentElement.querySelectorAll('.garden-favicon')){
+  for(const control of host.parentElement.querySelectorAll('button.garden-illustration')){
    if(control.getAttribute('aria-controls')===meaning.id)control.setAttribute('aria-expanded',String(!meaning.hidden));
   }
  };
@@ -77,7 +87,7 @@ function gardenSpecimen(owner,cycle){
  for(const ripe of [false,true]){
   const view=make('div'),phase=ripe?(v.fruit?' in fruit':' in seed'):' in bloom';
   const svg=StudioGardenArt.plant(ripe?4:3,ripe?99:57,cycle,owner,(ripe?'ripe':'bloom')+cycle);
-  gardenPicture(view,svg,label,v.name+phase);
+  gardenPicture(view,svg,label,v.name+phase,ripe);
   pair.append(view);
  }
  item.append(pair,label);
