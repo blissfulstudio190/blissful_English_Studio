@@ -438,7 +438,7 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
   if(initial.length)Object.assign(selection,{start:initial.start,length:initial.length});
  }
  const panel=node('div','','journal-music'),audio=node('audio'),sheet=node('dialog','','music-sheet');
- const toggle=b('음악 추가',open),credit=node('div','','journal-song-credit'),notice=node('p','','tiny');
+ const toggle=b('음악',open),credit=node('div','','journal-song-credit'),notice=node('p','','tiny');
  const heading=node('div','','music-heading'),title=node('h3','음악 선택');
  const cancel=b('취소',()=>sheet.close(),'music-cancel'), done=b('완료',()=>commit(draft),'music-confirm');
  const search=node('input'),list=node('div','','music-list'),empty=node('p','검색 결과가 없어요.','tiny');
@@ -756,7 +756,7 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
  },'journal-song');
  function paintAttached(){
   const id=selection.track;
-  journalMediaLabel(toggle,'music',id?'음악 변경':'음악 추가');
+  journalMediaLabel(toggle,'music',id?'음악 변경':'음악');
   const apple=isAppleSong(id);
   attachedApple.hidden=!apple;
   showApple(attachedApple,apple&&!sheet.open?id:null);

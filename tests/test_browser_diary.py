@@ -84,7 +84,7 @@ class BrowserDiary(unittest.TestCase):
                     }"""))
                 page.set_viewport_size({'width':390,'height':800})
                 with page.expect_file_chooser() as chooser:
-                    page.get_by_role('button',name='사진 추가',exact=True).click()
+                    page.get_by_role('button',name='사진',exact=True).click()
                 chooser.value.set_files({'name':'garden.png','mimeType':'image/png','buffer':picture_png})
                 image=editor_box.locator('[data-journal-photo]')
                 expect(image).to_have_count(1)
@@ -146,7 +146,7 @@ class BrowserDiary(unittest.TestCase):
         styles+=''.join('<style>'+m+'</style>' for m in re.findall(r"node\('style',`([\s\S]*?)`\)",diary))
         markup="""<main class="wrap"><section id="studentJournalPage" class="diary-compact-dialog">
             <div class="journal-heading month diary-editor-heading"><h2>Counting My Blessings</h2><button class="secondary" data-study-icon="maximize" aria-pressed="false" aria-label="집중 모드">⛶</button><div class="journal-heading-actions diary-date-row"><span class="journal-date-picker"><input type="date" value="2026-12-18"><span>2026-12-18</span></span><button class="primary">새 일기</button></div></div>
-            <div class="journal-media-tools"><label class="check"><input type="checkbox"><span>자유 주제</span></label><select><option>기분 선택</option></select><button class="secondary">사진 추가</button><button class="secondary">음악 추가</button><button class="secondary">다꾸</button></div>
+            <div class="journal-media-tools"><label class="check"><input type="checkbox"><span>자유 주제</span></label><select><option>기분 선택</option></select><button class="secondary">사진</button><button class="secondary">음악</button><button class="secondary">다꾸</button></div>
             <div class="diary-title-field journal-song-line"><textarea rows="1" aria-label="Title (Topic)"></textarea><button class="journal-song" aria-pressed="false"><span>Last Tram</span><span aria-hidden="true"></span></button></div>
             <div class="journal-practice-workspace"><div class="journal-practice-source"><div class="diary-writing-heading">
             <div class="journal-switch"><button data-version="original">원문</button><button data-version="corrected">교정문</button><button data-version="compare">비교</button></div><h3 hidden>Writing</h3>
@@ -3829,7 +3829,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('.diary-topic-box')).to_be_hidden()
                 expect(page.get_by_label('디자인',exact=True)).to_be_hidden()
                 self.assertTrue(page.locator('.journal-media-tools').evaluate("el=>el.getBoundingClientRect().bottom<=document.querySelector('.diary-rich-editor').getBoundingClientRect().top"))
-                page.get_by_role('button',name='음악 추가').click()
+                page.get_by_role('button',name='음악').click()
                 expect(page.locator('.journal-music audio')).to_have_js_property('paused',True)
                 sheet=page.get_by_role('dialog',name='음악 선택')
                 expect(sheet).to_be_visible()
@@ -4467,7 +4467,7 @@ class BrowserDiary(unittest.TestCase):
                 page.get_by_role('textbox',name='영어 일기').fill('A walk in the garden. '*25)
                 button('다꾸').click()
                 button('Botanical').click()
-                button('음악 추가').click()
+                button('음악').click()
                 sheet=page.locator('.music-sheet')
                 # Integrated path: discover a song through the new genre filter,
                 # then publish the selected card and opt-in song from the same editor.

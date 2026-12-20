@@ -167,7 +167,7 @@
   }
   const undoGroup=node('div','','study-tool-group diary-undo-group');undoGroup.append(tool('↶','실행 취소',()=>command('undo')),tool('↷','다시 실행',()=>command('redo')));bar.append(undoGroup);
   let inlineUpload=false,selectedMedia=null;
-  const choose=b('사진 추가',()=>{saveSelection();inlineUpload=true;file.click()}),media=node('div','','journal-photo');
+  const choose=b('사진',()=>{saveSelection();inlineUpload=true;file.click()}),media=node('div','','journal-photo');
   choose.onmousedown=saveSelection;
   const decor=node('div','','journal-sticker-panel');decor.hidden=true;
   const picker=b('스티커',()=>{decor.hidden=!decor.hidden;picker.setAttribute('aria-expanded',String(!decor.hidden))});
@@ -292,7 +292,7 @@
   function paint(){
    preview.replaceChildren();appendPicture(preview,source);preview.append(replaceLegacy,remove);
    media.hidden=!source&&gallery.hidden;preview.hidden=remove.hidden=!source;tail.hidden=!legacy;
-   journalMediaLabel(choose,'photo','사진 추가');
+   journalMediaLabel(choose,'photo','사진');
   }
   file.onchange=async()=>{
    const files=Array.from(file.files||[]);file.value='';if(!files.length)return;
