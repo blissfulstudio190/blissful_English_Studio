@@ -4,6 +4,7 @@ import secrets
 import time
 import unicodedata
 import sqlite3
+from datetime import date
 
 from flask import request
 from studio_http import private_json
@@ -30,7 +31,7 @@ def schema(c):
     if 'garden_name_key' not in columns:
         c.execute('ALTER TABLE friend_profiles ADD COLUMN garden_name_key TEXT')
     c.execute('CREATE UNIQUE INDEX IF NOT EXISTS friend_garden_name ON friend_profiles(garden_name_key)')
-    for row in c.execute('SELECT owner FROM friend_profiles WHERE garden_name_key IS NULL').fetchall():
+    for row in c.execute('SELECT owner FROM friend_profiles WHERE garden_name_key IS NULL ORDER BY owner').fetchall():
         assign_default_name(c, row['owner'])
     c.execute("""CREATE TABLE IF NOT EXISTS friend_pairs(
         a TEXT, b TEXT, sender TEXT, state TEXT, thread TEXT UNIQUE, changed REAL,
@@ -60,16 +61,54 @@ def normalize_garden_name(value):
     return name, name.casefold()
 
 
+def english_initial(value):
+    if not isinstance(value, str):
+        return ''
+    normalized = unicodedata.normalize('NFKD', value.strip()).upper()
+    return normalized[0] if normalized and 'A' <= normalized[0] <= 'Z' else ''
+
+
+def birthday_suffixes(value):
+    # Only derive the requested partial digits, never the full birthday or age.
+    try:
+        if not isinstance(value, str) or not re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}', value):
+            raise ValueError
+        birthday = date.fromisoformat(value)
+    except ValueError:
+        md = f'{secrets.randbelow(100):02d}'
+        return md, f'{secrets.randbelow(10)}{md}'
+    md = f'{birthday.month:02d}'[0] + f'{birthday.day:02d}'[-1]
+    return md, f'{birthday.year % 10}{md}'
+
+
 def assign_default_name(c, owner):
-    # Independent of legal name, display name and legacy private link token.
-    while True:
-        name = 'Garden-' + secrets.token_hex(3).upper()
+    def reserve(name):
         try:
-            c.execute('UPDATE friend_profiles SET garden_name=?,garden_name_key=? WHERE owner=?',
+            c.execute('UPDATE friend_profiles SET garden_name=?,garden_name_key=? WHERE owner=? AND garden_name_key IS NULL',
                       (name, name.casefold(), owner))
-            return
+            return True
         except sqlite3.IntegrityError:
-            continue
+            return False
+
+    # Use only the registered English first/last initials, never the legal name.
+    member = c.execute('SELECT english_first_name,english_last_name FROM students WHERE id=?', (owner,)).fetchone()
+    first = english_initial(member['english_first_name']) if member else ''
+    last = english_initial(member['english_last_name']) if member else ''
+    if first and last:
+        base = first + last + '-Garden'
+        if reserve(base):
+            return
+        birth = c.execute('SELECT birth_date FROM students WHERE id=?', (owner,)).fetchone()
+        md, ymd = birthday_suffixes(birth['birth_date'] if birth else None)
+        if reserve(f'{base}-{md}') or reserve(f'{base}-{ymd}'):
+            return
+        # Further collisions retain the requested three digits and add a counter.
+        for n in range(1, 10000):
+            if reserve(f'{base}-{ymd}{n}'):
+                return
+    # No complete English name (or exceptionally exhausted collision namespace).
+    while not reserve('Garden-' + secrets.token_hex(3).upper()):
+        pass
 
 
 def profile(c, owner):

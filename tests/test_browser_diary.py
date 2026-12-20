@@ -5502,15 +5502,14 @@ class BrowserDiary(unittest.TestCase):
                 self.assertEqual(errors,[])
 
     def test_friend_garden_and_conversation(self):
-        import re
         import os
         import time
         preview_path=os.environ.get('FRIEND_DISCOVERY_PREVIEW')
         with self.studio_server() as (studio,origin), sync_playwright() as pw, pw.chromium.launch() as browser:
             def member(key):
                 with studio.db() as c:
-                    c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version,english_first_name) VALUES(?,?,?,?,?,?,?,?,?)',
-                              (key,key,key+'@example.org','','unused',time.time(),1,studio.POLICY_VERSION,key))
+                    c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version,english_first_name,english_last_name) VALUES(?,?,?,?,?,?,?,?,?,?)',
+                              (key,key,key+'@example.org','','unused',time.time(),1,studio.POLICY_VERSION,key,'Brown' if key=='May' else 'Green'))
                 client=studio.app.test_client()
                 with client.session_transaction() as sess:
                     sess.update(student_id=key,student_version=0,review_scope=False)
@@ -5531,7 +5530,8 @@ class BrowserDiary(unittest.TestCase):
             expect(a.get_by_label('정원 공개 범위')).to_have_value('friends')
             field=a.get_by_placeholder('정원 이름',exact=True)
             name=b.get_by_label('내 정원 이름',exact=True)
-            expect(name).to_have_value(re.compile(r'^Garden-[A-F0-9]{6}$'))
+            expect(name).to_have_value('MB-Garden')
+            expect(b.locator('#learningGarden .garden-heading>span')).to_have_text('MB-Garden')
             name.fill('May Garden')
             btn(b,'저장').click()
             expect(name).to_have_value('May Garden')
