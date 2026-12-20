@@ -30,4 +30,5 @@ def appearance(growth):
     n = growth['growth_points']
     # Only the visual phase is shared, never the actual score or assessment.
     return dict(phase=max(i for i in (0,5,15,35,43,51,60,70,80,90) if n >= i),
-                new_seed=bool(growth['master_count'] and n < 5))
+                new_seed=bool(growth['master_count'] and n < 5),
+                variety_offset=growth['master_count'] % 19)

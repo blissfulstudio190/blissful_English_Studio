@@ -25,12 +25,12 @@ def garden_level_progress(c,owner):
     return result
 
 
-GARDEN_MILESTONE_TEXT={5:'작은 새싹이 돋았어요!',15:'새로운 잎이 자랐어요!',35:'꽃봉오리가 생겼어요!',43:'꽃이 피기 시작했어요!',51:'꽃이 활짝 피었어요!',60:'첫 열매가 맺혔어요!',70:'열매가 점점 커지고 있어요!',80:'열매가 익어가고 있어요!',90:'열매가 탐스럽게 익었어요!',100:'Master · 새로운 씨앗이 생겼어요!'}
+GARDEN_MILESTONE_TEXT={5:'작은 새싹이 돋았어요!',15:'새로운 잎이 자랐어요!',35:'꽃봉오리가 생겼어요!',43:'꽃이 피기 시작했어요!',51:'꽃이 활짝 피었어요!',60:'씨앗이 생기기 시작했어요!',70:'씨앗이 점점 커지고 있어요!',80:'씨앗이 여물고 있어요!',90:'씨앗이 다 여물었어요!',100:'새로운 씨앗을 심었어요!'}
 
 
 def garden_notice_text(obj):
-    cycle,threshold=map(int,obj.split('-'))
-    return GARDEN_MILESTONE_TEXT[threshold],('Master '+str(cycle+1)+'회 · ' if threshold==100 else '')+'나의 학습 정원에서 확인해 보세요.'
+    _,threshold=map(int,obj.split('-'))
+    return GARDEN_MILESTONE_TEXT[threshold],'Garden에서 확인해 보세요.'
 
 
 def queue_garden_growth(c,owner,before,after):

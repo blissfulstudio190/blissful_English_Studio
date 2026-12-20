@@ -25,7 +25,7 @@ window.studioFriends=(()=>{
  @media(max-width:359px){dialog.friend-sheet{padding:12px}.friend-sheet .person button{padding-inline:7px}}
  .friend-sheet small{display:block;color:#51655b;font-size:14px}
  .friend-sheet .garden-visit{text-align:center;padding:12px;background:linear-gradient(#eff5ed,#f9f5e8);border-radius:16px}
- .garden-visit svg{width:min(180px,52vw);max-height:36dvh;display:block;margin:auto}
+ .garden-visit>svg{width:min(180px,52vw);max-height:36dvh;display:block;margin:auto}
  .friend-sheet .thread{display:flex;flex-direction:column;gap:8px;overflow:auto;max-height:48dvh;padding:4px}
  .friend-sheet .bubble{max-width:82%;align-self:flex-start;border-radius:14px 14px 14px 3px;padding:9px 12px;background:#f0ecf6;white-space:pre-wrap}
  .friend-sheet .mine{align-self:flex-end;border-radius:14px 14px 3px 14px;background:#dfeee3}
@@ -69,8 +69,9 @@ window.studioFriends=(()=>{
  const visit=(key,back=open)=>load('정원','visit',{code:key},d=>garden(d,key,back),back);
  function garden(d,key,back){
   header.querySelector('strong').textContent=d.mine?'내 정원':d.name+'의 정원';
-  const box=el('div','','garden-visit'),g=StudioGardenArt.growth('',d.phase,d.new_seed?1:0);
-  box.innerHTML=StudioGardenArt.plant(g.stage,g.n,g.master,d.seed,d.wilt).replaceAll('id="garden','id="visitGarden').replaceAll('url(#garden','url(#visitGarden');
+  const box=el('div','','garden-visit');
+  const g=StudioGardenArt.growth('',d.phase,d.variety_offset||(d.new_seed?19:0),null,d.seed);
+  box.innerHTML=StudioGardenArt.plant(g.stage,g.n,g.cycle,d.seed,'visit',d.wilt);
   box.append(el('strong',g.phase+' · '+['생기 가득','조금 시들었어요','시들었어요'][d.wilt]),el('small','오늘 받은 물 '+d.drops+'회'));
   body.replaceChildren(box);
   if(d.can_water){

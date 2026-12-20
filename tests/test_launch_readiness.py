@@ -88,7 +88,7 @@ class LaunchReadiness(unittest.TestCase):
         call(guest,'visit',one,403)
         call(a,'scope',audience='public')
         public=call(guest,'visit',one)
-        self.assertEqual(set(public),{'seed','name','phase','new_seed','wilt','drops','mine','watered','can_water'})
+        self.assertEqual(set(public),{'seed','name','phase','new_seed','variety_offset','wilt','drops','mine','watered','can_water'})
         self.assertFalse(public['can_water'])
         call(guest,'water',one,403)
         call(a,'block',two)
@@ -1194,6 +1194,41 @@ class LaunchReadiness(unittest.TestCase):
         finally:
             with self.studio.db() as c:
                 c.execute("DELETE FROM studio_items WHERE id LIKE 'legacy-mistake-%'")
+
+    def test_garden_completion_passes_seed_to_next_plant_and_retains_history(self):
+        owner='garden_fixture'
+        studio=self.studio
+        path='/api/studio/garden'
+        try:
+            with studio.db() as c:
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                          (owner,owner,owner+'@example.invalid','','unused',time.time(),1,studio.POLICY_VERSION))
+                studio.studio_save(c,'teacher_level_history',owner,{'level':'C2'})
+                c.executemany('INSERT INTO learning_garden(owner,day,activity,item_hash,created) VALUES(?,?,?,?,?)',
+                              [(owner,'2025-01-%02d'%(i//12+1),'read',format(i,'064x'),time.time()) for i in range(99)])
+            client=self.member(owner)
+            self.assertEqual(client.get(path).json['growth_points'],99)
+            activity={'activity':'listen','item_hash':'a'*64}
+            seed=self.post(client,path,activity).json
+            self.assertTrue(seed['awarded'])
+            self.assertEqual((seed['points'],seed['master_count'],seed['growth_points']),(100,1,0))
+            self.assertFalse(self.post(client,path,activity).json['awarded'])
+            growth=self.post(client,path,{'activity':'shadow','item_hash':'b'*64}).json
+            self.assertEqual((growth['master_count'],growth['growth_points']),(1,1))
+            self.assertEqual(client.get(path).json['master_count'],1)
+            teacher_path='/api/admin/student-learning?view=garden&owner='+owner
+            self.assertEqual(self.teacher().get(teacher_path).json['garden']['master_count'],1)
+            self.assertIn(self.member().get(teacher_path).status_code,(401,403))
+            with studio.db() as c:
+                rows=c.execute("SELECT object_id FROM content_notification_events WHERE kind='garden_growth_notice' AND student_id=?",(owner,))
+                self.assertEqual([r[0] for r in rows],['0-100'])
+        finally:
+            with studio.db() as c:
+                c.execute('DELETE FROM content_notification_events WHERE student_id=?',(owner,))
+                for table in ('learning_garden','learning_garden_cycles','studio_items'):
+                    c.execute('DELETE FROM '+table+' WHERE owner=?',(owner,))
+                c.execute('DELETE FROM students WHERE id=?',(owner,))
+
 
     def test_homework_is_private_until_completed_and_grows_garden_once(self):
         studio = self.studio
