@@ -820,8 +820,8 @@ async function openMyMistakes(onlyId=''){
  filters.append(reviewButton,archiveButton,stageFilter);filters.hidden=true;
  status.setAttribute('role','status');host.append(filters,status,list);
  function switchList(next){
-  if(!current()||archive===next)return;
-  archive=next;stage='all';stageFilter.value=stage;
+  if(!current()||(archive===next&&!onlyId))return;
+  onlyId='';archive=next;stage='all';stageFilter.value=stage;
   void paint();
  }
  async function paint(){
