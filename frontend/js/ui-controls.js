@@ -14,6 +14,22 @@ function button(text,cls,fn){
  return action;
 }
 
+// Shared icon-only overflow action for buttons and native disclosure summaries.
+// The same graphic rotates on compact screens; keep the control's original
+// event handlers and a readable accessible name even when there is no text.
+function studioMoreControl(control,label,title=label){
+ const ns='http://www.w3.org/2000/svg',icon=document.createElementNS(ns,'svg');
+ icon.setAttribute('viewBox','0 0 18 18');icon.setAttribute('aria-hidden','true');icon.setAttribute('focusable','false');
+ icon.classList.add('studio-more-icon');
+ for(const x of [3,9,15]){
+  const dot=document.createElementNS(ns,'circle');
+  dot.setAttribute('cx',String(x));dot.setAttribute('cy','9');dot.setAttribute('r','1.6');dot.setAttribute('fill','currentColor');icon.append(dot)
+ }
+ control.setAttribute('data-studio-more','');control.setAttribute('aria-label',label);control.title=title;
+ control.replaceChildren(icon);
+ return control;
+}
+
 // STUDIO_APP_CONTROLS
 // Callers choose and validate the destination. Preview links receive their URL later.
 function newTabLink(url,text,cls='secondary'){

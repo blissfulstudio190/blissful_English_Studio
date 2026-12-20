@@ -679,6 +679,11 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             page.evaluate("zoom => document.body.style.zoom = zoom", zoom)
                         triggers = page.locator('.reader-library-menu > summary')
                         expect(triggers).to_have_count(2)
+                        for trigger in triggers.all():
+                            expect(trigger).to_have_attribute('data-studio-more','')
+                            expect(trigger.locator('svg.studio-more-icon circle')).to_have_count(3)
+                            expected_rotation = 'matrix(0, 1, -1, 0, 0, 0)' if width <= 760 or height <= 540 else 'none'
+                            expect(trigger.locator('svg.studio-more-icon')).to_have_css('transform',expected_rotation)
                         panel = page.locator('.reader-library-menu > .reader-library-menu-actions').first
                         controls = page.locator('.reader-library-row, .reader-library-document, .reader-library-menu > summary')
                         rects = 'els => els.map(el => el.getBoundingClientRect().toJSON())'
@@ -2327,6 +2332,99 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.set_viewport_size({'width':1920,'height':1000})
                 show('teacherReaderPage')
                 self.assertGreater(page.locator('#teacherReaderPage').bounding_box()['width'],1440)
+            finally:
+                browser.close()
+
+    def test_mobile_overflow_controls_share_vertical_icon_and_touch_target(self):
+        shell = (ROOT / 'static/index.html').read_text()
+        styles = ''.join((ROOT / path).read_text() for path in re.findall(
+            r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', shell))
+        markup = """<main class="wrap"><section id="about"><div class="about-tabbar" style="width:100px">
+          <button aria-selected="true">Long A</button><button>Long destination B</button><button>Long destination C</button>
+        </div></section><section id="teacherReaderPage"><div class="reader-library-row">
+          <button class="reader-library-document">Example.pdf</button><button class="reader-library-star">☆</button>
+          <details class="reader-library-menu"><summary id="libraryMore"></summary><button>Rename</button></details>
+        </div><button id="readerReadingMore" class="secondary"></button></section></main>
+        <dialog open id="learningToolsDialog"><div class="notebook-mistake-actions"><button>Practice</button>
+          <details class="notebook-mistake-menu"><summary id="mistakeMore"></summary><button>Edit</button></details></div></dialog>
+        <dialog open class="friend-sheet" id="studioFriendsDialog"><div class="person friend-line">
+          <strong>Example</strong><button id="friendMore"></button></div></dialog>"""
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
+            try:
+                page = browser.new_page(viewport={'width':390,'height':844}, reduced_motion='reduce')
+                page.set_content(styles+markup)
+                # Use the production helper for the populated native controls and
+                # the actual adaptive-navigation controller for the secondary tabs.
+                page.add_script_tag(content=UI_CONTROLS+"""
+                  for(const id of ['libraryMore','readerReadingMore','mistakeMore','friendMore'])
+                    studioMoreControl(document.getElementById(id),id+' options');
+                  document.getElementById('friendMore').onclick=e=>e.currentTarget.dataset.clicked='yes';
+                """+(ROOT/'frontend/js/compact-navigation.js').read_text())
+                for width,height,compact in ((320,640,True),(390,844,True),(844,390,True),(1440,900,False)):
+                    with self.subTest(width=width,height=height):
+                        page.set_viewport_size({'width':width,'height':height})
+                        page.evaluate("()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
+                        controls = page.locator('[data-studio-more]:visible')
+                        expect(controls).to_have_count(5)
+                        for control in controls.all():
+                            icon = control.locator('svg.studio-more-icon')
+                            expect(icon).to_have_count(1)
+                            expect(icon.locator('circle')).to_have_count(3)
+                            expect(icon).to_have_attribute('aria-hidden','true')
+                            self.assertTrue(control.get_attribute('aria-label'))
+                            self.assertEqual(control.inner_text(),'')
+                            self.assertEqual(icon.evaluate('e=>getComputedStyle(e).transform'),
+                                             'matrix(0, 1, -1, 0, 0, 0)' if compact else 'none')
+                            if compact:
+                                size = control.bounding_box()
+                                self.assertAlmostEqual(size['width'],44,delta=1)
+                                self.assertAlmostEqual(size['height'],44,delta=1)
+                                self.assertAlmostEqual(icon.bounding_box()['width'],15,delta=1)
+                        for control_id in ('libraryMore','mistakeMore'):
+                            control = page.locator('#'+control_id)
+                            control.evaluate('e=>e.click()')
+                            self.assertTrue(control.evaluate('e=>e.parentElement.open'))
+                            control.evaluate('e=>e.click()')
+                            self.assertFalse(control.evaluate('e=>e.parentElement.open'))
+                        page.locator('#friendMore').evaluate('e=>e.click()')
+                        expect(page.locator('#friendMore')).to_have_attribute('data-clicked','yes')
+                        more = page.locator('.studio-adaptive-trigger')
+                        more.evaluate('e=>e.click()')
+                        expect(page.locator('.studio-adaptive-menu')).to_be_visible()
+                        more.evaluate('e=>e.click()')
+                        expect(page.locator('.studio-adaptive-menu')).to_be_hidden()
+            finally:
+                browser.close()
+
+    def test_friend_management_uses_real_shared_more_action(self):
+        shell = (ROOT / 'static/index.html').read_text()
+        styles = ''.join((ROOT / path).read_text() for path in re.findall(
+            r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', shell))
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
+            try:
+                page = browser.new_page(viewport={'width':320,'height':640}, reduced_motion='reduce')
+                page.set_content(styles+'<main class="wrap"><div id="learningGarden"></div></main>')
+                page.add_script_tag(content=UI_CONTROLS+"""
+                  function qaIdentity(){return 'example'}
+                  function setStudioNotice(node,text=''){node.textContent=text}
+                  async function studioJsonRequest(){return {code:'example',audience:'private',people:[
+                    {name:'Example Friend',code:'example-friend',state:'friends',visit:true}
+                  ]}}
+                """+(ROOT/'frontend/js/friends.js').read_text())
+                page.evaluate('studioFriends.open()')
+                row = page.locator('.friend-sheet .person')
+                more = row.get_by_role('button',name='Example Friend 관리')
+                expect(more).to_be_visible()
+                expect(more.locator('svg.studio-more-icon')).to_have_css('transform','matrix(0, 1, -1, 0, 0, 0)')
+                self.assertAlmostEqual(more.bounding_box()['width'],44,delta=1)
+                self.assertAlmostEqual(more.bounding_box()['height'],44,delta=1)
+                more.click()
+                expect(more).to_have_count(0)
+                expect(row.get_by_role('button',name='친구 해제')).to_be_visible()
+                expect(row.get_by_role('button',name='차단',exact=True)).to_be_visible()
+                self.assertTrue(row.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
             finally:
                 browser.close()
 

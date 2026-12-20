@@ -335,7 +335,7 @@ for(const panel of document.querySelectorAll('details > [data-studio-dropdown]')
  function mount(root){
   if(root.matches('#profile .profile-menu,#student .booking-tab-menu')||installed.has(root)||root.hasAttribute('data-adaptive-nav'))return;
   const buttons=root.querySelectorAll(':scope > button');if(buttons.length<2)return;
-  const more=button('⋯','secondary');more.setAttribute('aria-label','더보기');more.title='더보기';root.append(more);
+  const more=studioMoreControl(button('','secondary'),'더보기');root.append(more);
   const strip=installStudioAdaptiveNavigation(root,more,{sources:()=>[...root.querySelectorAll(':scope > button:not(.studio-adaptive-trigger)')],active:el=>el.matches('[aria-selected="true"],[aria-current="page"],[aria-pressed="true"],.active,.selected'),fixedGrid:()=>root.matches('#extras .student-management-tabs')
    ?window.matchMedia('(max-width: 760px)').matches
    :root.hasAttribute('data-adaptive-justify')&&root.clientWidth>=100&&window.matchMedia('(max-width: 760px), (orientation: landscape) and (max-height: 540px) and (max-width: 1100px)').matches});installed.set(root,{strip,more});

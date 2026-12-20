@@ -60,8 +60,8 @@ window.studioFriends=(()=>{
   if(p.visit)row.append(asyncButton('정원',()=>visit(p.code)));
   if(p.state==='blocked')action('차단 해제','unblock');
   else{
-   const more=asyncButton('⋯',()=>{more.remove();if(p.state==='friends')action('친구 해제','remove');action('차단','block')});
-   more.setAttribute('aria-label',p.name+' 관리');row.append(more)
+   const more=studioMoreControl(asyncButton('',()=>{more.remove();if(p.state==='friends')action('친구 해제','remove');action('차단','block')}),p.name+' 관리');
+   row.append(more)
   }
   return row
  }

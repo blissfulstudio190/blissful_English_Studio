@@ -850,8 +850,7 @@ async function openMyMistakes(onlyId=''){
     const answer=row.querySelector('.mistake-after .mistake-expression');
     const practice=notebookPractice('오답노트',answer);
     const actions=make('div','board-actions notebook-mistake-actions');
-    const menu=make('details','notebook-mistake-menu'),summary=make('summary','','⋯'),options=make('div','notebook-mistake-options');
-    summary.setAttribute('aria-label','오답노트 더보기');summary.title='더보기';
+    const menu=make('details','notebook-mistake-menu'),summary=studioMoreControl(make('summary'),'오답노트 더보기','더보기'),options=make('div','notebook-mistake-options');
     menu.append(summary,options);
     const closeMenu=bindStudioDropdown(menu,options);
     function action(label,callback,style='secondary'){
