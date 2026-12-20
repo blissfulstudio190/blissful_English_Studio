@@ -1842,6 +1842,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     expect(page.locator('#passes')).to_be_visible()
                     for width,height in [(320,740),(390,844),(761,390),(844,390),(1280,800),(1920,1080)]:
                         page.set_viewport_size(dict(width=width,height=height))
+                        page.evaluate("()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
                         boxes = [page.locator('#'+k).bounding_box() for k in
                                  ('studentNav','bookNav','passNav','siteNoticeBell','studioHeaderMenuToggle')]
                         for selector in ('#siteNoticeBell','#studioHeaderMenuToggle','#studentNav','#bookNav','#passNav','#headerCommunity > summary'):
@@ -1851,8 +1852,10 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             expect(control).to_have_css('border-bottom-width', '1px')
                         logo = page.locator('#homeNav').bounding_box()
                         if width <= 760:
-                            available = page.evaluate('document.documentElement.clientWidth')
-                            self.assertAlmostEqual(logo['x'] + logo['width']/2, available/2, delta=1)
+                            # Compare to the rendered header, excluding any reserved browser gutter.
+                            header_box = page.locator('body > header').bounding_box()
+                            center = header_box['x'] + header_box['width']/2
+                            self.assertAlmostEqual(logo['x'] + logo['width']/2, center, delta=1)
                             expect(page.locator('#studentMessageShortcut')).to_have_accessible_name('개인 메시지')
                             boxes.insert(1, page.locator('#headerCommunity > summary').bounding_box())
                             boxes.insert(4, page.locator('#studentMessageShortcut').bounding_box())
@@ -1863,7 +1866,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 self.assertEqual(button['height'],44)
                             self.assertGreaterEqual(boxes[0]['x'],0)
                             self.assertLessEqual(max(b['y'] for b in boxes)-min(b['y'] for b in boxes),1)
-                            self.assertAlmostEqual(boxes[0]['x'],available-boxes[-1]['x']-boxes[-1]['width'],delta=1)
+                            self.assertAlmostEqual((boxes[0]['x']+boxes[-1]['x']+boxes[-1]['width'])/2,center,delta=1)
                         else:
                             self.assertLessEqual(logo['x'], 16)
                             expect(page.locator('#studentMessageShortcut')).to_be_hidden()
