@@ -587,11 +587,7 @@
 
 <style id="teacher-notice-read-controls">
 #siteNoticeFilter[hidden]{display:none!important}
-#siteNoticeFilter{width:auto;min-width:92px;padding:5px 8px;min-height:34px;font-size:13px}
-.site-notice-item{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:7px;margin:0 0 5px}
-.site-notice-item>.site-notice-row{min-width:0;margin:0;width:100%}
-.site-notice-actions{display:flex;flex-direction:column;align-items:stretch;gap:4px}
-.site-notice-actions>button.secondary{width:auto;min-height:36px;padding:5px 8px;font-size:12px;white-space:nowrap;margin:0}
+#siteNoticeFilter{width:auto}
 #siteNoticeDialog .notice-tools{flex-wrap:wrap;gap:6px}
 
 </style>
@@ -3886,36 +3882,71 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  :is(#extras,#about) [data-adaptive-nav]>.studio-adaptive-menu button{height:auto!important;max-height:none!important;flex-direction:row}
  #studioHeaderNav .studio-adaptive-menu>[data-overflow-source$="Logout"]:not(:first-child){margin-top:0!important}
  #studioHeaderNav .studio-adaptive-menu>[data-overflow-source$="Logout"]:not(:first-child)::before{inset:0 var(--studio-menu-item-x,5px) auto}
- /* Separate independent actions without adding space between lines inside a notice. */
- #siteNoticeDialog{padding:4px;border-radius:10px;max-width:calc(100% - 16px)}
+ /* The open and dismiss buttons share a card, but keep separate hit targets. */
+ #siteNoticeDialog{padding:4px;border-radius:10px;width:min(480px,calc(100% - 16px));max-width:calc(100% - 16px)}
  #siteNoticeDialog[open]{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--studio-menu-gap)}
- #siteNoticeDialog :is(.notice-heading,.notice-tools,#siteNoticeList,.site-notice-item,.site-notice-actions,#siteNoticePager){
+ #siteNoticeDialog :is(.notice-heading,.notice-tools,#siteNoticeList,.site-notice-item,#siteNoticePager){
   margin:0;gap:var(--studio-menu-gap)
  }
- #siteNoticeDialog :is(.notice-heading,.notice-tools){padding-inline-start:var(--studio-menu-item-x)}
+ #siteNoticeDialog :is(.notice-heading,.notice-tools){padding-inline-start:10px}
  #siteNoticeDialog .notice-tools{justify-content:flex-end;container-type:inline-size}
- #siteNoticeDialog #siteNoticeSummary{flex:1 1 5em;line-height:1.35;word-break:keep-all;text-wrap:balance}
+ #siteNoticeDialog #siteNoticeSummary{flex:1 1 5em;font-size:1rem;line-height:1.35;word-break:keep-all;text-wrap:balance}
  /* Keep both bulk actions beside the filter when space allows. */
- @container (width < 22rem){
+ @container (width < 25rem){
   #siteNoticeDialog #siteNoticeSummary:has(+#siteNoticeFilter:not([hidden])){flex-basis:100%}
  }
  #siteNoticeList>p.tiny{margin:0;padding:2px var(--studio-menu-item-x,5px)}
- #siteNoticeDialog :is(.notice-heading,.notice-tools,.site-notice-actions,.journey-pager) button,
+ #siteNoticeDialog :is(.notice-heading,.notice-tools,.journey-pager) button,
  #siteNoticeDialog #siteNoticeFilter{
   min-height:var(--studio-ui-control);min-width:var(--studio-ui-control);padding:2px var(--studio-menu-item-x);margin:0
  }
- #siteNoticeDialog :is(.notice-heading,.notice-tools,.site-notice-actions) button{font-size:.875rem;white-space:normal;max-width:100%}
+ #siteNoticeDialog :is(.notice-heading,.notice-tools) button{font-size:1rem;white-space:normal;max-width:100%}
+ #siteNoticeDialog :is(#siteNoticeTitle,button.secondary){
+  font-family:var(--studio-display-font)!important;font-weight:400!important;font-synthesis:none!important
+ }
+ #siteNoticeDialog #siteNoticeTitle{font-size:1.375rem}
+ #siteNoticeDialog #siteNoticeFilter{font-size:1rem;max-width:100%}
+ #siteNoticeDialog #siteNoticePager:empty{display:none}
  #siteNoticePager button[aria-current=page]{border-color:var(--studio-ui-accent);background:var(--studio-lavender-surface);color:var(--studio-lavender-ink)}
  #siteNoticeDialog button[data-action-icon]::before{margin-inline-end:var(--studio-menu-icon-gap,4px)}
- @supports (grid-template-columns:subgrid){
-  #siteNoticeList{grid-template-columns:minmax(0,1fr) fit-content(42%)}
-  #siteNoticeList>*{grid-column:1/-1}
-  #siteNoticeList .site-notice-item{grid-template-columns:subgrid}
+ #siteNoticeList{grid-template-columns:minmax(0,1fr);container-type:inline-size}
+ #siteNoticeList .site-notice-item{
+  display:grid;grid-template-columns:minmax(0,1fr) var(--studio-ui-control);align-items:start;
+  background:#fff;border:1px solid #dedbe4;border-radius:10px
  }
- #siteNoticeDialog .site-notice-row{min-height:44px;padding:2px var(--studio-menu-item-x,5px);gap:0;align-self:stretch;align-content:center}
- #siteNoticeDialog .notice-line{gap:var(--studio-menu-icon-gap);font-size:var(--studio-ui-caption)}
- #siteNoticeDialog .notice-detail{font-size:.875rem}
- #siteNoticeList .site-notice-row :is(.tiny,.notice-detail){padding-inline-start:calc(8px + var(--studio-menu-icon-gap,4px))}
+ #siteNoticeList .site-notice-item.unread{background:#f5f1fa;border-color:#c6b6db}
+ #siteNoticeList .site-notice-item:has(.site-notice-row:hover){background:#f8f6fb}
+ #siteNoticeList .site-notice-row{
+  display:grid;align-content:start;gap:3px;min-width:0;min-height:var(--studio-ui-control);margin:0;padding:9px 0 9px 10px;
+  background:transparent;border:0;color:var(--studio-ui-ink);text-wrap:wrap;align-self:stretch
+ }
+ #siteNoticeList .notice-line{display:flow-root;line-height:1.4;font-size:1.125rem;color:#493864}
+ #siteNoticeList .notice-title{--studio-font:var(--studio-display-font)}
+ #siteNoticeList .unread .notice-title::before{
+  content:"";display:inline-block;width:7px;height:7px;margin-right:6px;vertical-align:.15em;border-radius:50%;background:var(--studio-ui-accent)
+ }
+ #siteNoticeList .notice-time{
+  float:right;margin-inline-start:8px;font:400 1rem/1.575 var(--studio-ui-font);font-variant-numeric:tabular-nums;
+  text-align:right;color:#5c636d;white-space:normal;word-break:normal
+ }
+ #siteNoticeList .site-notice-row :is(.tiny,.notice-detail){
+  display:block;margin:0;padding:0;font-size:1.0625rem;line-height:1.5;word-break:keep-all;text-wrap:pretty
+ }
+ #siteNoticeList .site-notice-row .notice-detail:empty{display:none}
+ /* Keep a useful line length at large text sizes. */
+ @container (width < 16rem){
+  #siteNoticeList .notice-time{float:none;display:block;margin:0;text-wrap:balance;line-height:1.35}
+  #siteNoticeList .site-notice-row{padding-top:3px}
+ }
+ #siteNoticeList .site-notice-actions{display:grid;gap:var(--studio-menu-gap)}
+ #siteNoticeDialog button.site-notice-icon{
+  display:grid;place-items:center;width:var(--studio-ui-control);height:var(--studio-ui-control);padding:0;
+  color:#545b65;background:transparent;border:0;border-radius:8px
+ }
+ #siteNoticeDialog .site-notice-icon [data-action-icon]::before{display:block;width:24px;height:24px;margin:0}
+ #siteNoticeDialog button.site-notice-icon:is(:hover,:focus-visible):enabled{background:#eeecf2;color:var(--studio-ui-ink)}
+ #siteNoticeDialog .site-notice-icon:disabled{color:var(--studio-ui-disabled)}
+ #siteNoticeDialog .site-notice-icon:focus-visible{outline:2px solid var(--studio-ui-focus)}
  body[data-studio-session-role] :is(#siteNoticeDialog,.studio-adaptive-menu,.header-community-menu) :is(button,summary,select):not([hidden]):focus-visible{outline-offset:-2px!important}
  .studio-dropdown-panel>button:focus-visible{outline-offset:-2px}
  /* Menus stay out of the row's layout, including in clipped cards and dialogs. */

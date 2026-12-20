@@ -1699,6 +1699,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
         notices = [dict(id=str(i), title='수업 시작 알림', detail='Lesson Notes', read=True,
                         created=1797731000) for i in range(13)]
 
+        dismissed = []
+
         def serve(route):
             path = urlsplit(route.request.url).path
             if route.request.resource_type == 'document':
@@ -1706,7 +1708,10 @@ class ResponsiveStudyLayout(unittest.TestCase):
             if path == '/api/student/me':
                 return route.fulfill(json=dict(student=None if teacher else student, teacher=teacher))
             if path == '/api/studio/notification-center':
-                return route.fulfill(json=dict(items=notices, unread=0))
+                payload = route.request.post_data_json or {}
+                if payload.get('action') == 'dismiss':
+                    dismissed.extend(payload['ids'])
+                return route.fulfill(json=dict(items=[r for r in notices if r['id'] not in dismissed], unread=0))
             if path.startswith('/api/'):
                 return route.fulfill(json=dict(items=[], records=[], slots=[], orders=[], voices=[]))
             return route.abort()
@@ -1717,6 +1722,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page = browser.new_page(service_workers='block')
                 page.route('**/*', serve)
                 for teacher in (False, True):
+                    dismissed.clear()
                     role = 'teacher' if teacher else 'student'
                     page.goto('https://studio.test/?page=' + ('admin' if teacher else 'passes'))
                     expect(page.locator('body')).to_have_attribute('data-studio-session-role', role)
@@ -1752,6 +1758,34 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                                 Math.max(b.left - a.right, a.left - b.right,
                                                          b.top - a.bottom, a.top - b.bottom) >= 5.9));
                                     }"""))
+                                    row = menu.locator('.site-notice-item').first
+                                    remove = row.get_by_role('button', name='수업 시작 알림 삭제', exact=True)
+                                    expect(remove).to_have_text('')
+                                    expect(remove.locator('[data-action-icon="close"]')).to_be_visible()
+                                    expect(menu.get_by_role('button', name='전체 삭제')).to_have_text('')
+                                    expect(row.locator('time')).to_have_text(re.compile(r'12[.]20 10:43$'))
+                                    self.assertTrue(row.evaluate("""card => {
+                                        const box = s => card.querySelector(s).getBoundingClientRect();
+                                        const frame = card.getBoundingClientRect(), title = box('.notice-title');
+                                        const time = box('time'), x = box('.site-notice-icon'), body = box('.notice-detail');
+                                        return title.top < time.bottom && time.top < title.bottom && time.right + 5 < x.left
+                                            && x.right <= frame.right && x.top >= frame.top && x.top < time.bottom
+                                            && body.top >= time.bottom - 1 && Math.abs(body.left - title.left) < 1
+                                            && parseFloat(getComputedStyle(card.querySelector('.notice-detail')).fontSize) >= 17;
+                                    }"""))
+                                    if width == 320:
+                                        page.evaluate("document.documentElement.style.fontSize = '200%'")
+                                        try:
+                                            self.assertTrue(row.evaluate("""r => [...r.querySelectorAll('*'),r].every(
+                                                e => !e.clientWidth || e.scrollWidth <= e.clientWidth + 1)"""))
+                                        finally:
+                                            page.evaluate("document.documentElement.style.removeProperty('font-size')")
+                                    if width == 390:
+                                        expect(remove).to_be_enabled()
+                                        remove.press('Enter')
+                                        expect(menu.locator('#siteNoticeStatus')).to_have_text('알림을 삭제했습니다.')
+                                        self.assertEqual(dismissed, ['0'])
+                                        expect(row.locator('.site-notice-row')).to_be_focused()
                                     menu.get_by_role('button', name='다음 페이지').click()
                                     expect(menu.locator('[aria-current="page"]')).to_have_text('2')
                                 page.keyboard.press('Escape')
