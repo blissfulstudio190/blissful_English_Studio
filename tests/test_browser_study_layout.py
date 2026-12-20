@@ -1071,9 +1071,16 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     self.assertGreaterEqual(contact[0],500)
                     self.assertEqual(contact[1:],['140px',500])
                     self.assertAlmostEqual(nav.bounding_box()['y'],banner.bounding_box()['y']+height,delta=1)
-                page.set_viewport_size({'width':390,'height':844})
-                self.assertIn('blissful-footer-wordmark.webp', art.evaluate('e=>getComputedStyle(e).content'))
-                self.assertEqual(art.evaluate('e=>getComputedStyle(e).objectFit'), 'contain')
+                # Rotate across both sides of the old 780px cutoff and back.
+                for width, height, expected in [(390,844,85),(568,320,64),(667,375,65.625),
+                                                (844,390,68.25),(932,430,72),(1100,540,72),(390,844,85)]:
+                    page.set_viewport_size({'width':width,'height':height})
+                    self.assertIn('blissful-footer-wordmark.webp', art.evaluate('e=>getComputedStyle(e).content'))
+                    self.assertEqual(art.evaluate('e=>getComputedStyle(e).objectFit'), 'contain')
+                    self.assertAlmostEqual(banner.bounding_box()['height'],expected,delta=.1)
+                    self.assertAlmostEqual(art.bounding_box()['height'],expected,delta=.1)
+                    self.assertAlmostEqual(nav.bounding_box()['y'],banner.bounding_box()['y']+expected,delta=1)
+                    self.assertEqual(banner.locator('.home-banner-edges').evaluate('e=>getComputedStyle(e).display'),'none')
                 page.set_viewport_size({'width':1344,'height':900})
                 self.assertIn('home-banner-1900x140.webp', art.evaluate('e=>getComputedStyle(e).content'))
                 self.assertEqual(banner.bounding_box()['height'],104)

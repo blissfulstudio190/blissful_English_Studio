@@ -4299,8 +4299,10 @@ class LaunchReadiness(unittest.TestCase):
         guest = self.studio.app.test_client()
         html = guest.get('/').get_data(as_text=True)
         self.assertLess(len(html.encode()), 60_000)
-        self.assertIn('media="(width > 780px)" srcset="/static/home-banner-1900x140.webp"', html)
-        self.assertIn('media="(width > 780px)" href="/static/home-banner-1900x140.webp"', html)
+        wide = '(width > 1100px), (width > 780px) and (height > 540px)'
+        self.assertIn(f'media="{wide}" srcset="/static/home-banner-1900x140.webp"', html)
+        self.assertIn(f'media="{wide}" href="/static/home-banner-1900x140.webp"', html)
+        self.assertIn('media="(max-width:780px), (max-width:1100px) and (max-height:540px)" href="/blissful-footer-wordmark.webp"', html)
         self.assertIn('id="homeCalendar"', html)
         self.assertIn('id="guestTrialOpen"', html)
         for unused in ('id="teacherReaderPage"', 'id="myLessons"', 'id="accountingPage"', 'id="studentJournalPage"', 'id="studioCore"'):
