@@ -572,7 +572,7 @@ function selectMyLessonTab(tab,focus=false){if(tab!=='vocab')suspendInlineStudy(
  const panel=$('#lessonNotesPanel'),journey=$('#journeyPanel'),target=student?.guest_trial?journey:$('#lessonNotesTabPanel');if(panel.parentElement!==target)target.append(panel);
  panel.classList.remove('hidden');
  const group=active==='materials'?'lessons':active;
- for(const [key,tabId,panelId] of myLessonTabsConfig){const selected=group===key,el=$('#'+tabId);$('#'+panelId).classList.toggle('hidden',!selected);el.setAttribute('aria-selected',String(selected));el.tabIndex=selected?0:-1;if(selected&&focus)el.focus();}
+ for(const [key,tabId,panelId] of myLessonTabsConfig){const selected=group===key,el=$('#'+tabId);$('#'+panelId).classList.toggle('hidden',!selected);el.setAttribute('aria-selected',String(selected));el.tabIndex=selected?0:-1;if(selected&&focus)(el.getClientRects().length?el:$('#learningMenuToggle'))?.focus();}
  for(const [key,tabId,panelId] of lessonWorkspaceTabsConfig){const selected=active===key,el=$('#'+tabId);$('#'+panelId).classList.toggle('hidden',!selected);el.setAttribute('aria-selected',String(selected));el.tabIndex=selected?0:-1;}
  window.studioSpeakingSimulation?.sync();
  if(active==='speaking')ensureSpeakingScripts();
@@ -591,7 +591,7 @@ $('#vocabTab').onclick=()=>activateMyLessonTab('vocab');
 $('#speakingSimulationTab').onclick=()=>activateMyLessonTab('speaking');
 function bindLearningTabKeys(root,config,activate){
  root.addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes(e.key)||!canViewMyNotes())return;
-  const tabs=config.filter(([,id])=>!$('#'+id).classList.contains('hidden'));const current=tabs.findIndex(([,id])=>id===e.target.id);if(current<0)return;e.preventDefault();
+  const tabs=config.filter(([,id])=>$('#'+id).getClientRects().length);const current=tabs.findIndex(([,id])=>id===e.target.id);if(current<0)return;e.preventDefault();
   const next=e.key==='Home'?0:e.key==='End'?tabs.length-1:(current+(['ArrowLeft','ArrowUp'].includes(e.key)?-1:1)+tabs.length)%tabs.length;activate(tabs[next]);});
 }
 bindLearningTabKeys($('#myLessonTabs'),myLessonTabsConfig,([tab])=>activateMyLessonTab(tab,true));

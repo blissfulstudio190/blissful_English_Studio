@@ -1117,7 +1117,7 @@ class BrowserSignup(unittest.TestCase):
           <section id="guestTrialPage" class="hidden"><input type="tel"></section>
           <section id="account" class="hidden"><input id="otherField" type="text"></section>
         </main>
-        <footer><div class="footer-bottom-row"><button id="contactCenterOpen" type="button">고객센터</button></div></footer>
+        <footer><div class="footer-bottom-row">'''+re.search(r'<button id="contactCenterOpen".*?</button>',load_studio_page())[0]+'''</div></footer>
         '''
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
@@ -1126,6 +1126,10 @@ class BrowserSignup(unittest.TestCase):
                     page=browser.new_page(viewport={'width':width,'height':640},has_touch=True)
                     page.set_content(styles+markup)
                     contact=page.locator('#contactCenterOpen')
+                    expect(contact).to_have_accessible_name('고객센터')
+                    expect(contact).to_have_text('')
+                    expect(contact.locator('svg')).to_be_visible()
+                    self.assertEqual(contact.evaluate('e=>[e.offsetWidth,e.offsetHeight]'),[44,44])
                     position=lambda:contact.evaluate('(el)=>getComputedStyle(el).position')
                     self.assertEqual(position(),'static')
                     page.locator('#signupName').focus()

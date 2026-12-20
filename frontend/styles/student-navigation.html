@@ -11,30 +11,28 @@
  }
  #myLessons>.hero{display:flow-root;margin-bottom:var(--studio-control-gap)}
  #myLessons #myLessonTabs:not(.hidden,[hidden]){
-  --studio-menu-gap:var(--student-tab-gap);
-  --studio-menu-height:48px;
-  --studio-menu-padding:var(--student-tab-padding);
-  display:grid;grid-template-columns:repeat(2,minmax(0,1fr))
+  display:grid;position:relative;z-index:3;grid-template-columns:repeat(6,minmax(0,1fr));
+  gap:var(--student-tab-gap);margin:0 0 var(--student-menu-after,var(--studio-control-gap));min-width:0
  }
  #myLessons:has(>#lessonWorkspace:not(.hidden)>#lessonWorkspaceTabs:not(.hidden)){
   --student-menu-after:var(--studio-menu-gap)
  }
  #myLessons #lessonWorkspaceTabs{margin:0 0 var(--studio-control-gap)}
- #myLessons #myLessonTabs>button:is(.hidden,[hidden]){display:none!important}
+ #myLessons #myLessonTabs button:is(.hidden,[hidden]){display:none!important}
 
  #profile #profilePhotoEditor :is(h3,button,button>span){
   font-family:var(--studio-display-font)!important;font-weight:400!important;font-synthesis:none!important
  }
  #profile #profileMainMenu button,#profile .profile-submenu>button,
- #myLessons :is(#myLessonTabs,#lessonWorkspaceTabs)>button {
+ #myLessons :is(#myLessonTabs,#lessonWorkspaceTabs) button {
   display:inline-flex;align-items:center;justify-content:center;gap:var(--studio-menu-button-gap);
   min-height:var(--studio-ui-control);min-width:0;height:auto;width:auto;padding:var(--student-tab-padding);margin:0;
   border-radius:var(--studio-control-radius);font-size:max(15px,.9375rem);line-height:1.35;
   word-break:keep-all;overflow-wrap:anywhere;white-space:normal;transform:none
  }
- #profile #profileMainMenu button span,#myLessons #myLessonTabs>button span{min-width:0}
+ #profile #profileMainMenu button span,#myLessons #myLessonTabs button span{min-width:0}
  #profile #profileMainMenu button svg,#profile .profile-submenu svg,
- #myLessons :is(#myLessonTabs,#lessonWorkspaceTabs)>button svg,
+ #myLessons :is(#myLessonTabs,#lessonWorkspaceTabs) button svg,
  #myLessons #lessonWorkspaceTabs>button[data-action-icon]::before{width:19px;height:19px;flex:none;margin:0}
  #profile #profileMainMenu [data-profile-pane=history] svg{width:22px;height:22px}
  #profile .profile-submenu,#myLessons #lessonWorkspaceTabs:not(.hidden){
@@ -45,7 +43,34 @@
   padding-inline:8px;border-radius:6px 6px 0 0
  }
 }
-@media screen and (min-width:650px) {
- #myLessons #myLessonTabs:not(.hidden,[hidden]){grid-template-columns:repeat(3,minmax(0,1fr))}
+@media screen {
+ :is(#profile #profileMainMenu #profileMenuToggle,#myLessons #myLessonTabs #learningMenuToggle){display:none}
+ :is(#profileMoreMenu,#learningMoreMenu){display:contents}
+}
+@media screen and (max-width:740px),screen and (max-width:960px) and (max-height:490px),
+ screen and (max-width:960px) and (orientation:landscape) and (pointer:coarse) {
+ #myLessons #myLessonTabs:not(.hidden,[hidden]){grid-template-columns:auto auto auto max-content}
+ #myLessons #myLessonTabs>button{gap:3px;padding:2px 4px;min-width:var(--studio-ui-control)}
+ :is(#profile #profileMainMenu #profileMenuToggle,#myLessons #myLessonTabs #learningMenuToggle){display:inline-flex;gap:1px}
+ :is(#profile #profileMenuToggle,#myLessons #learningMenuToggle) svg{width:16px}
+ :is(#profile #profileMenuToggle,#myLessons #learningMenuToggle)[aria-expanded=true] svg{transform:rotate(180deg)}
+ :is(#profileMoreMenu,#learningMoreMenu) {
+  display:none;position:absolute;inset-inline-end:0;top:calc(100% + 2px);z-index:1;
+  width:max-content;max-width:100%;max-height:calc(100dvh - 12px);overflow:auto;
+  padding:0;margin:0;border:1px solid var(--studio-nav-line);border-radius:8px;background:var(--studio-surface);
+  box-shadow:none
+ }
+ :is(#profileMenuToggle,#learningMenuToggle)[aria-expanded=true]+:is(#profileMoreMenu,#learningMoreMenu){display:grid;gap:0}
+ :is(#profile #profileMainMenu #profileMoreMenu,#myLessons #myLessonTabs #learningMoreMenu) button {
+  justify-content:flex-start;gap:5px;border:0;border-radius:0;padding:0 8px;outline-offset:-2px
+ }
+}
+@media screen and (max-width:445px){
+ #myLessons #myLessonTabs>button:not(#learningMenuToggle) svg{display:none}
+ #myLessons #myLessonTabs>button{padding-inline:2px}
+}
+@media screen and (max-width:350px){
+ #myLessons #myLessonTabs:not(.hidden,[hidden]){grid-template-columns:1.1fr .9fr 1.08fr 44px}
+ #myLessons #myLessonTabs #learningMenuToggle{flex-direction:column-reverse}
 }
 </style>
