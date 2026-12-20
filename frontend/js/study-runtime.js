@@ -417,7 +417,10 @@ function offerStudyDock(dock){
   const row=settings.parentElement,size=row.querySelector(':scope > .study-reading-size');
   if(size&&row.matches('.reader-dock-row')&&!dock.matches('.journal-playback')){
    const group=make('div','study-dock-end');
-   size.before(group);group.append(size,toggle,settings);
+   // Reading size belongs to the same native settings disclosure as voice
+   // and speed; keep the actual control and its account-local preference.
+   size.before(group);group.append(toggle,settings);
+   studySettingsHost(settings).append(size);
   }
   syncCompactStudyDock(dock);
   dock.addEventListener('click',e=>{const target=e.target.closest('.learning-actions button,.reader-transport button,.reader-dock-settings [data-speech-action],.reader-dock-settings [data-study-secondary]');if(target&&!target.disabled&&dock.isConnected&&visibleStudyDocks().includes(dock))dockReader(dock)});

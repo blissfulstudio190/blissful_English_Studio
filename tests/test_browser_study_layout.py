@@ -4334,6 +4334,111 @@ class ResponsiveStudyLayout(unittest.TestCase):
 
 
 class VocabularyPracticeLayout(unittest.TestCase):
+    def test_compact_notebook_preserves_mastery_and_shared_player(self):
+        from urllib.parse import urlsplit
+        from studio_page import load_studio_page
+
+        student = dict(id='learner', name='Example', enrollment_status='active')
+        word = dict(id='word-1', kind='vocab', owner=student['id'],
+                    expression='Hello I am happy today -', meaning='', created=int(time.time()),
+                    source_kind='journal', source_id='example-entry')
+        data = {
+            '/api/config': {},
+            '/api/student/me': dict(student=student, teacher=False),
+            '/api/studio/workspace': dict(students=[student], items=[word]),
+            '/api/studio/pronunciation': dict(enabled=True),
+        }
+
+        def serve(route):
+            path = urlsplit(route.request.url).path
+            if route.request.resource_type == 'document':
+                return route.fulfill(content_type='text/html; charset=utf-8', body=load_studio_page())
+            if path.startswith('/api/'):
+                return route.fulfill(json=data.get(path, dict(items=[], records=[], voices=[], slots=[], orders=[])))
+            return route.abort()
+
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
+            try:
+                page = browser.new_page(viewport=dict(width=390, height=844), service_workers='block')
+                page.set_default_timeout(6000)
+                page.route('**/*', serve)
+                page.goto('https://studio.test/?page=passes')
+                expect(page.locator('#passes')).to_be_visible()
+                page.evaluate("view('myLessons', false, {learningTab:'vocab'})")
+                card = page.locator('#vocabCard')
+                entry = card.locator('.notebook-vocab-entry')
+                expect(entry).to_be_visible()
+                heading = entry.locator('.vocab-entry-heading')
+                mastery = heading.get_by_role('checkbox', name='Mastered')
+                label = heading.locator('.vocab-mastered-check')
+                title = heading.locator('b')
+                player = entry.locator('.vocab-pronunciation > .source-study-player')
+                shadow = entry.locator('.vocab-pronunciation').get_by_role('button', name='Shadowing', exact=True)
+                listen = entry.locator('.vocab-pronunciation').get_by_role('button', name='Practice', exact=True)
+                expect(player).to_be_hidden()
+                expect(title).to_have_css('font-size', '22px')
+                expect(label).to_have_css('font-size', '16px')
+                expect(entry.get_by_role('button', name='원문 보기')).to_have_text('원문')
+                for width, height in ((320,740),(390,844),(844,390),(1440,900)):
+                    with self.subTest(width=width):
+                        page.set_viewport_size(dict(width=width,height=height))
+                        self.assertTrue(heading.evaluate("""e=>{
+                            const t=e.querySelector('b'),label=e.querySelector('.vocab-mastered-check'),s=label.querySelector('span');
+                            const a=t.getBoundingClientRect(),b=label.getBoundingClientRect();
+                            const range=document.createRange();range.selectNodeContents(s);
+                            return range.getClientRects().length===1 && b.height>=43 && a.right<=b.left+1
+                                && a.top<b.bottom && b.top<a.bottom && b.right<=e.getBoundingClientRect().right+1;
+                        }"""))
+                        self.assertTrue(card.locator('.list-filters').evaluate("""e=>{
+                            const labels=[...e.querySelectorAll(':scope > label')].map(n=>n.getBoundingClientRect());
+                            return labels.length===2 && Math.abs(labels[0].bottom-labels[1].bottom)<2;
+                        }"""))
+                        self.assertTrue(listen.evaluate("""e=>{
+                            const a=e.getBoundingClientRect(),b=e.nextElementSibling.getBoundingClientRect();
+                            return Math.abs(a.top-b.top)<2 && a.height>=43 && b.height>=43;
+                        }"""))
+                        expect(shadow).to_have_attribute('aria-pressed','false')
+                        shadow.click()
+                        expect(shadow).to_have_attribute('aria-pressed','true')
+                        expect(shadow).to_have_css('background-color','rgb(242, 242, 242)')
+                        expect(shadow).to_have_css('border-top-color','rgb(64, 64, 64)')
+                        expect(player.locator('.learning-practice')).to_have_css('border-top-width','0px')
+                        expect(player.locator('.learning-practice')).to_have_css('padding-top','0px')
+                        dock = player.locator('.reader-control-dock')
+                        settings = dock.locator('.reader-dock-settings')
+                        size = dock.get_by_label('읽기 글자 크기', exact=True)
+                        expect(size).to_be_hidden()
+                        self.assertTrue(dock.evaluate("e=>e.scrollWidth<=e.clientWidth+1"))
+                        settings.locator('summary').click()
+                        expect(size).to_be_visible()
+                        size.select_option('32')
+                        expect(title).to_have_css('font-size','32px')
+                        expect(label).to_have_css('font-size','16px')
+                        if width==390:
+                            size.select_option('96')
+                            expect(title).to_have_css('font-size','96px')
+                            expect(label).to_have_css('font-size','16px')
+                            self.assertTrue(heading.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
+                        size.select_option('22')
+                        settings.locator('summary').click()
+                        expect(size).to_be_hidden()
+                        if os.environ.get('STUDENT_UX_SCREENSHOTS') and width in (390,1440):
+                            dest=Path(os.environ['STUDENT_UX_SCREENSHOTS']);dest.mkdir(parents=True,exist_ok=True)
+                            card.screenshot(path=str(dest/f'notebook-{width}.png'),animations='disabled')
+                        shadow.click()
+                        expect(player).to_be_hidden()
+                mastery.check()
+                expect(mastery).to_be_checked()
+                expect(entry).to_have_class(re.compile('vocab-mastered'))
+                page.locator('[data-vocab-review=review]').click()
+                expect(entry).to_have_count(0)
+                page.locator('[data-vocab-review=mastered]').click()
+                expect(entry).to_be_visible()
+                page.close()
+            finally:
+                browser.close()
+
     def test_vocab_management_dropdown_preserves_row_and_draft(self):
         from urllib.parse import urlsplit
         from studio_page import load_studio_page
