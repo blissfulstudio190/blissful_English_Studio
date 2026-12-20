@@ -638,6 +638,28 @@ class BrowserDiary(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_journal_correction_marks_keep_the_passage_typeface(self):
+        import re
+        from studio_page import load_studio_page
+        styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',load_studio_page()))
+        with sync_playwright() as p, p.chromium.launch(headless=True) as browser:
+            page=browser.new_page(viewport={'width':390,'height':844})
+            page.set_content(styles+"""<main class="wrap"><section id="studentJournalPage">
+                <div class="journal-comparison">
+                    <section><h3>Before Edit</h3><span class="journal-diff studio-readable-source"><del>h</del>ello</span></section>
+                    <section><h3>After Edit</h3><span class="journal-diff studio-readable-source"><ins>H</ins>ello</span></section>
+                </div>
+                <section class="journal-learning-points"><h3>Learning Points</h3>
+                    <div class="journal-issue-change"><span><del>h</del>ello</span><span>→</span><span><ins>H</ins>ello</span></div>
+                </section></section></main>""")
+            for heading in page.locator('#studentJournalPage h3').all():
+                expect(heading).to_have_css('font-weight','400')
+                expect(heading).to_have_css('font-family',re.compile('Georgia'))
+            for mark in page.locator('#studentJournalPage :is(ins,del)').all():
+                family=mark.evaluate('el=>getComputedStyle(el.parentElement).fontFamily')
+                self.assertIn('Georgia',family)
+                expect(mark).to_have_css('font-family',family)
+
     def test_landscape_mobile_shared_reading_surfaces(self):
         import re
         source=(ROOT/'static/index.html').read_text(encoding='utf-8')
