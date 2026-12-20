@@ -3638,3 +3638,70 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #sevenBeatitudesFeed .diary-feed-post{padding:10px!important}
 }
 </style>
+
+<style id="student-header-destinations">
+@media screen{
+ /* Keep the top controls flat even when the browser supplies an outset button border. */
+ body[data-studio-session-role]>header :is(#siteNoticeBell,#studioHeaderNav.header-nav[data-adaptive-nav] #studioHeaderMenuToggle,#studioHeaderNav.header-nav[data-adaptive-nav] #headerCommunity>summary,#studioHeaderNav.header-nav[data-adaptive-nav] :is(.nav-left,.nav-right,.header-student-session)>button.link){
+  appearance:none!important;box-shadow:none!important;border-style:solid!important;border-width:1px!important
+ }
+ body[data-studio-session-role]>header #studioHeaderNav.header-nav[data-adaptive-nav] #studioHeaderMenuToggle:not([hidden]){
+  border-color:var(--studio-surface-border,#ded9e4)!important
+ }
+ body[data-studio-session-role]>header :is(#siteNoticeBell,#studioHeaderMenuToggle,#headerCommunity>summary,button.link):focus-visible{
+  outline:2px solid var(--studio-ui-accent,#67538a)!important;outline-offset:2px
+ }
+ body[data-studio-session-role]>header>nav#studioHeaderNav.header-nav[data-adaptive-nav] #headerCommunity>.header-community-menu>button.link:not([hidden]):not(.hidden){
+  border:0!important;box-shadow:none!important;min-height:44px!important;text-align:left;justify-content:flex-start!important
+ }
+ body[data-studio-session-role]>header>nav#studioHeaderNav.header-nav[data-adaptive-nav] #headerCommunity>.header-community-menu>button.link:is(:hover,:focus-visible){
+  background:var(--studio-lavender-surface)!important
+ }
+ #studioHeaderNav #headerCommunity>.header-community-menu{overflow:auto;box-sizing:border-box;max-width:calc(100vw - 12px)}
+ body[data-studio-session-role="student"]>header{
+  --student-edge:12px;
+  & #studioHeaderMenuToggle[aria-expanded="true"]::after{transform:rotate(225deg)!important}
+  &>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle){
+   & #studentNav{order:-1!important}
+   & #headerCommunity:not([hidden]):not(.hidden){
+    width:140px!important;min-width:0!important;flex:0 0 auto!important;order:0!important;align-self:stretch!important;
+    &>summary{box-sizing:border-box;height:100%!important;justify-content:center!important}
+   }
+   & #studioHeaderMenuToggle:not([data-adaptive-unused]){
+    border-radius:50%!important;position:relative;padding:0!important;overflow:visible!important;
+    & img:not([hidden]){display:block;position:absolute;inset:2px;width:calc(100% - 4px);height:calc(100% - 4px);object-fit:cover;border-radius:50%}
+    &::after{content:"";position:absolute;bottom:2px;right:2px;width:7px;height:7px;transform:rotate(45deg);border:solid currentColor;border-width:0 2px 2px 0;background:var(--studio-surface,#fff);outline:2px solid var(--studio-surface,#fff)}
+   }
+  }
+  @media(max-width:840px){
+   &>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle) #headerCommunity:not([hidden]):not(.hidden){
+    width:44px!important;height:44px!important;align-self:center!important;
+    &>summary{width:44px!important;height:44px!important;border-radius:50%!important;padding:0!important}
+    &>summary :is(.header-menu-label,.header-menu-caret){display:none!important}
+   }
+  }
+  @media(max-width:760px){
+   &>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle) #headerCommunity:not([hidden]):not(.hidden){
+    position:absolute;right:calc(2 * var(--student-tool-space,50px));bottom:calc(100% + 3px);z-index:4
+   }
+  }
+ }
+ body[data-studio-session-role="student"]:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden]))>header{
+  --student-tool-space:max(50px,calc(1.3rem + 16px));
+  &>#siteNoticeBar{position:relative!important;inset:auto!important;grid-column:1;grid-row:3;justify-self:end;align-self:center;z-index:3;margin:0 calc(var(--student-edge) + var(--student-tool-space)) 0 0!important}
+  & #siteNoticeBell{width:44px;height:44px}
+  &>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle){
+   justify-content:center!important;
+   & #studioHeaderMenuToggle:not([data-adaptive-unused]){position:absolute;left:auto;right:var(--student-edge);bottom:auto;margin:0!important;align-self:center}
+  }
+  @media(max-width:760px){
+   &>#siteNoticeBar{align-self:start;margin-top:3px!important}
+   &>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle){
+    padding:calc(var(--student-tool-space) + 2px) 4px 4px!important;
+    & #studioHeaderMenuToggle:not([data-adaptive-unused]){top:3px;bottom:auto}
+    & #headerCommunity:not([hidden]):not(.hidden){top:3px;bottom:auto;right:calc(var(--student-edge) + 2 * var(--student-tool-space))}
+   }
+  }
+ }
+}
+</style>
