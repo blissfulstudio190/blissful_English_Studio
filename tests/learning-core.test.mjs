@@ -432,6 +432,13 @@ test('progress selector uses rolling periods, gates weekly details and retains l
     assert.equal(host.children.length,6);
     assert.deepEqual(host.children.slice(3).map(t=>t.children[1].textContent),[index+'회',(index+3)+'회',(index+4)+'회']);
   }
+  selector.options.push({value:'today'});
+  api.setSnapshot({...periods,today:{days:1,lessons:0,journals:2,read:1,listen:3,shadow:0}});
+  api.choose('today');
+  assert.equal(selector.value,'today');
+  assert.equal(host.children[0].children[1].textContent,'1일');
+  assert.deepEqual(host.children.slice(3).map(t=>t.children[1].textContent),['1회','3회','0회']);
+  assert.equal(details.hidden,true);
   api.setSnapshot({month:{days:1,lessons:0,journals:null}});
   assert.equal(selector.value,'month');
   assert.equal(host.children[2].children[1].textContent,'비공개');
