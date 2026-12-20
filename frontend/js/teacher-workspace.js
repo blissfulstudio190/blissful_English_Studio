@@ -422,16 +422,35 @@ function syncTeacherWorkspaceNav(){
  const views=['teacher','extras','teacherNotesPage','teacherLibraryPage','adminAllNotesPage','adminMaterialsPage','teacherMessagesPage','teacherProfile','accountingPage'];
  const enabled=!!admin&&!student&&views.includes(currentStudioView)&&!config.review;
  document.body.classList.toggle('teacher-compact-workspace',enabled);
- if(!enabled){if(nav)nav.hidden=true;if(!admin){teacherNotesFilters=null;activeLibrary?.dispose();for(const id of ['teacherStudentPicker','lessonStudentPreview']){const d=$('#'+id);if(d?.open)d.close();}}return}
+ if(!enabled){
+  if(nav){
+   if(window.innerWidth<1350)nav.querySelector('details').open=false;
+   nav.hidden=true;
+  }
+  if(!admin){teacherNotesFilters=null;activeLibrary?.dispose();for(const id of ['teacherStudentPicker','lessonStudentPreview']){const d=$('#'+id);if(d?.open)d.close();}}
+  return;
+ }
  if(!nav){
   nav=make('aside','teacher-workspace-nav');nav.id='teacherWorkspaceSideNav';nav.setAttribute('aria-label','Teacher workspace navigation');
-  const disclosure=make('details','teacher-workspace-nav-details');disclosure.open=window.innerWidth>=1350;disclosure.append(make('summary','','Teacher Workspace'));const content=make('nav','teacher-workspace-nav-items');content.setAttribute('aria-label','Teaching');
+  const disclosure=make('details','teacher-workspace-nav-details'),content=make('nav','teacher-workspace-nav-items');
+  disclosure.append(make('summary','','Teacher Workspace'));content.setAttribute('aria-label','Teaching');
+  const rail=matchMedia('(min-width:1350px)');
+  // A desktop rail can stay open across destinations. A narrow dropdown only opens on request.
+  let railOpen=true;
+  disclosure.open=rail.matches;
+  disclosure.addEventListener('toggle',()=>{if(rail.matches)railOpen=disclosure.open});
+  rail.addEventListener('change',()=>{disclosure.open=rail.matches&&railOpen});
   for(const [key,label,icon,action] of [
    ['teacher','수업예약','calendar',()=>view('teacher')],['extras','수강생','user',()=>view('extras')],['teacherNotesPage','Lesson Notes','note',()=>view('teacherNotesPage')],
    ['teacherLibraryPage','Lesson Materials','folder',()=>openTeacherMaterialLibrary()],['teacherReaderPage','Reader','book',()=>view('teacherReaderPage')],
-   ['teacherMessagesPage','메시지','message',()=>$('#teacherMessagesNav').click()],['accountingPage','Accounting','wallet',()=>view('accountingPage')],['sevenBeatitudes','커뮤니티','community',()=>view('sevenBeatitudes')],['teacherProfile','설정','tools',()=>view('teacherProfile')]
-  ]){const b=button(label,'secondary',action);b.dataset.navView=key;b.dataset.actionIcon=icon;content.append(b)}
+   ['teacherMessagesPage','메시지','mail',()=>$('#teacherMessagesNav').click()],['accountingPage','Accounting','wallet',()=>view('accountingPage')],['sevenBeatitudes','커뮤니티','message',()=>view('sevenBeatitudes')],['teacherProfile','설정','tools',()=>view('teacherProfile')]
+  ]){
+   const b=button(label,'secondary',()=>{if(!rail.matches)disclosure.open=false;return action()});
+   const glyph=make('span');glyph.dataset.icon='';glyph.dataset.actionIcon=icon;glyph.setAttribute('aria-hidden','true');
+   b.dataset.navView=key;b.prepend(glyph);content.append(b);
+  }
   disclosure.append(content);nav.append(disclosure);main.parentNode.insertBefore(nav,main);
+  bindStudioDropdown(disclosure,content,{align:'start',enabled:()=>!rail.matches});
   const header=document.querySelector('body > header');if(header&&typeof ResizeObserver==='function'){const update=()=>document.body.style.setProperty('--teacher-nav-top',Math.ceil(header.getBoundingClientRect().height+12)+'px');new ResizeObserver(update).observe(header);update();}
  }
  const active=({adminAllNotesPage:'teacherNotesPage',adminMaterialsPage:'teacherLibraryPage'})[currentStudioView]||currentStudioView;
