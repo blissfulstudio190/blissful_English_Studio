@@ -16,12 +16,20 @@
  }
 
  /* Shared Studio button, playback state and recording attribution. */
+ #studentJournalPage .journal-song-editor,
  :is(#studentJournalPage,#sevenBeatitudesFeed) .journal-song{
   display:flex;align-items:center;gap:6px;box-sizing:border-box;
   flex:none;width:fit-content;max-width:42%;min-width:var(--studio-ui-control,44px);min-height:var(--studio-ui-control,44px);margin:0;padding:0 4px 0 0;border:0;border-radius:6px;
   font-size:max(16px,1rem);font-weight:400!important;line-height:1.35;background:transparent;color:#5d457c;box-shadow:none;text-align:left;white-space:normal
  }
- :is(#studentJournalPage,#sevenBeatitudesFeed) .journal-song span:first-child{
+ #studentJournalPage .journal-song-editor{max-width:100%;gap:0;padding:0}
+ #studentJournalPage .journal-song-editor>button{
+  min-height:var(--studio-ui-control,44px);margin:0;padding:0 4px;border:0;border-radius:6px;
+  font:inherit!important;background:transparent;color:inherit;box-shadow:none
+ }
+ #studentJournalPage .journal-song-editor>.journal-song{justify-content:flex-end;width:var(--studio-ui-control,44px);max-width:none}
+ #studentJournalPage .journal-song-editor>.journal-song-title{min-width:0;overflow-wrap:anywhere;white-space:normal;text-align:left}
+ #sevenBeatitudesFeed .journal-song span:first-child{
   display:block;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis
  }
  :is(#studentJournalPage,#sevenBeatitudesFeed) .journal-song span:last-child{display:grid;place-items:center;flex:none;max-width:100%;overflow-wrap:anywhere}
@@ -34,8 +42,9 @@
  :is(#studentJournalPage,#sevenBeatitudesFeed) .journal-song[aria-pressed=true] span:last-child:empty::before{
   content:'';width:var(--music-stop,11px);height:var(--music-stop,11px);border-radius:2px;background:currentColor
  }
- :is(#studentJournalPage,#sevenBeatitudesFeed) .journal-song:hover span:first-child{text-decoration:underline;text-underline-offset:3px}
- :is(#studentJournalPage,#sevenBeatitudesFeed) .journal-song:focus-visible{outline:3px solid #624886;outline-offset:2px}
+ #studentJournalPage .journal-song-title:hover,
+ #sevenBeatitudesFeed .journal-song:hover span:first-child{text-decoration:underline;text-underline-offset:3px}
+ :is(#studentJournalPage,#sevenBeatitudesFeed) :is(.journal-song,.journal-song-title):focus-visible{outline:3px solid #624886;outline-offset:2px}
 
  #sevenBeatitudesFeed .journal-song[aria-pressed] span:last-child:not(:empty){font-size:15px;word-break:keep-all;white-space:normal;flex-shrink:1}
  .music-credit{flex:1 0 100%;display:block;word-break:keep-all;overflow-wrap:anywhere;color:#554b5d;font-size:14px}
@@ -44,10 +53,11 @@
 
  /* The title and formatting stay together when the attachment wraps.
     Only a committed player can reserve space, never a preview in the picker. */
+ #studentJournalPage .journal-attachments .journal-media-action[hidden]{display:none!important}
  .journal-practice-heading>.journal-music{display:contents}
  #studentJournalPage .journal-practice-heading:has(>.journal-music>.journal-music-player){
   gap:4px var(--studio-control-gap,8px);
-  &>.diary-title-field{flex-basis:min(13rem,55%)}
+  &>.diary-title-field{flex-basis:min(13rem,46%)}
  }
  #studentJournalPage .journal-music>.journal-music-player{order:1;margin-inline-start:auto}
  .journal-practice-heading .journal-music>:is(.journal-song-credit,p){order:2;flex-basis:100%;min-width:0;text-align:end}
