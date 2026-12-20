@@ -1820,7 +1820,7 @@ class BrowserSignup(unittest.TestCase):
                         browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
                         page=browser.new_page()
                         page.route('**/*',route)
-                        page.goto(origin+'/?page=signup')
+                        page.goto(origin+'/?page=login')
                         page.wait_for_selector('[data-social=google]')
                         buttons = page.locator('#socialButtons button:visible')
                         self.assertEqual(buttons.all_inner_texts(), ['Google', '카카오', '네이버'])
@@ -1838,6 +1838,10 @@ class BrowserSignup(unittest.TestCase):
                                 && [...document.querySelectorAll('#socialButtons button')].every(b=>
                                  b.offsetHeight>=44 && b.scrollWidth<=b.clientWidth+1
                                  && b.getBoundingClientRect().right<=innerWidth)"""))
+                        page.goto(origin+'/?page=signup')
+                        page.wait_for_selector('[data-social=google]')
+                        self.assertEqual(buttons.first.get_attribute('aria-label'), 'Google로 가입하기')
+                        self.assertFalse(page.locator('.login-help summary').is_visible())
                         page.click('[data-social=google]')
                         page.wait_for_selector('#socialVerifiedEmail')
                         self.assertEqual(page.inner_text('#socialVerifiedEmail'),'signup.demo@gmail.com')
