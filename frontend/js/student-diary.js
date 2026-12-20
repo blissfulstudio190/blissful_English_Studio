@@ -493,7 +493,7 @@
   const free=node('input'),freeLabel=node('label','','check');
   free.type='checkbox';free.checked=!!row?.free_topic;freeLabel.append(free,node('span','자유 주제'));
   header.querySelector('h2').after(focus);nav.append(dayField.wrapper,newButton);
-  const topicBox=node('div','','card diary-topic-box');topicBox.setAttribute('aria-label','오늘의 글쓰기 주제');topicBox.hidden=true;dialog.append(topicBox);
+  const topicBox=node('details','','card diary-topic-box');topicBox.setAttribute('aria-label','오늘의 글쓰기 주제');topicBox.hidden=true;dialog.append(topicBox);
   let prompt='',hasTopic=null;
   function showPrompt(){
    topicBox.hidden=free.checked||hasTopic!==true;
@@ -501,7 +501,16 @@
   }
   free.onchange=()=>{showPrompt();changed()};
   studioJsonRequest('student/diary/topic?day='+encodeURIComponent(day),undefined,undefined,{noStore:true}).then(({topic:t})=>{
-   if(!current(e))return;prompt=t?.topic||'';hasTopic=Boolean(t);showPrompt();if(!t){topicBox.replaceChildren();return}topicBox.replaceChildren(node('h3',t.topic));if(t.hint)topicBox.append(node('p',t.hint,'tiny'));const example=node('div');renderIllustrated(example,t.example,t.image_url,t.image_position,'오늘의 주제 사진');topicBox.append(example);
+   if(!current(e))return;
+   prompt=t?.topic?.trim()||'';hasTopic=Boolean(prompt);showPrompt();
+   if(!hasTopic)return;
+   const summary=node('summary'),bulb=node('span','💡'),question=node('span',prompt,'journal-prompt');
+   bulb.setAttribute('aria-hidden','true');
+   summary.append(bulb,question);topicBox.append(summary);
+   if(t.hint)topicBox.append(node('p',t.hint,'tiny'));
+   const example=node('div');
+   renderIllustrated(example,t.example,t.image_url,t.image_position,'오늘의 주제 사진');
+   topicBox.append(example);
   }).catch(()=>{if(current(e)){hasTopic=false;showPrompt()}});
   const titleField=node('input');titleField.type='text';titleField.maxLength=200;titleField.value=row?.custom_title||'';titleField.setAttribute('aria-label','Title (Topic)');const titleLabel=node('label','','diary-title-field');titleLabel.append(titleField);showPrompt();
   const input=node('textarea');input.rows=4;input.maxLength=JOURNAL_MAX_CHARS;input.value=row?.original||'';input.placeholder='';input.setAttribute('aria-label','영어 일기');
@@ -1280,7 +1289,16 @@
  .diary-compact-dialog .diary-seek span{font-size:11px;white-space:nowrap;font-variant-numeric:tabular-nums}
 
  /* Journal page only: stronger contrast and comfortable writing, without enlarging archive or teacher dialogs. */
- #studentJournalPage.diary-compact-dialog .diary-topic-box{background:var(--studio-notice-bg,#f3f4f6);border:1px solid #d1d5db;box-shadow:none;border-radius:10px;padding:10px 12px!important;margin:6px 0 10px!important;color:#1f2937;line-height:1.6}
+ #studentJournalPage.diary-compact-dialog .diary-topic-box{background:var(--studio-notice-bg,#f3f4f6);border:1px solid #d1d5db;box-shadow:none;border-radius:10px;padding:0 12px!important;margin:6px 0 8px!important;color:#1f2937;line-height:1.6;min-width:0}
+ #studentJournalPage.writing-focus .diary-topic-box,#studentJournalPage .diary-topic-box[hidden]{display:none!important}
+ #studentJournalPage .diary-topic-box summary{display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer;list-style:none}
+ #studentJournalPage .diary-topic-box summary::-webkit-details-marker{display:none}
+ #studentJournalPage .diary-topic-box summary::after{content:'';width:9px;height:9px;flex:none;margin:0 4px 4px auto;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg)}
+ #studentJournalPage .diary-topic-box[open] summary::after{transform:rotate(225deg);margin-bottom:-4px}
+ #studentJournalPage .diary-topic-box .journal-prompt{font-family:var(--studio-display-font,Georgia,'Gowun Dodum',serif)!important;font-weight:400!important;font-size:1.125rem;line-height:1.4;font-synthesis:none;min-width:0;overflow-wrap:anywhere}
+ #studentJournalPage .diary-topic-box:not([open]) .journal-prompt{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ #studentJournalPage.diary-compact-dialog .diary-topic-box[open]{padding-bottom:8px!important}
+ #studentJournalPage.diary-compact-dialog .diary-topic-box:not([hidden]) ~ .diary-title-field input{margin-top:0!important}
  #studentJournalPage.diary-compact-dialog .diary-topic-box .tiny{color:#374151;font-size:14px;line-height:1.6}
  #studentJournalPage.diary-compact-dialog .diary-title-field{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;margin:8px 0!important;font-size:15px;color:#111827}
  #studentJournalPage.diary-compact-dialog .diary-title-field input{width:100%!important;min-height:42px;padding:8px 11px!important;border:1px solid #9ca3af;border-radius:8px;color:#111827;background:#fff;font-size:16px;line-height:1.5}
