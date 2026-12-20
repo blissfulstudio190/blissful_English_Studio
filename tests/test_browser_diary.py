@@ -821,7 +821,6 @@ class BrowserDiary(unittest.TestCase):
         function view(id){currentStudioView=id}
         function defaultReadingVoice(){return 'device:google'}
         function fillStudyVoices(select){select.replaceChildren(new Option('Google US English','device:google'))}
-        function speechWordMode(panel){const el=make('input');el.type='checkbox';panel.append(el);return el}
         const calls=[],heard=[];let tracks=0;
         let annotationFixture=[],pageNoteFixture=[],readerOptions=null,readingAreaFixture={},failedEditOnce=false,editTokens=new Map(),nextEditId=0,seekableOffset=null,readerResumes=0;
         const pdfPages=[{page:1,text:'Alpha Beta Gamma.',source:'embedded'},{page:2,text:'First sentence.\\n1. Second item.',source:'embedded'},{page:3,text:'(5) (a) (b)\\nClosing section.\\nTop paragraph.\\nFirst body.\\nSecond body.',source:'embedded'}];
@@ -978,6 +977,7 @@ class BrowserDiary(unittest.TestCase):
                         expand=page.locator('#readerMobileExpand')
                         expect(expand).to_be_visible()
                         expect(expand).to_have_attribute('aria-expanded','false')
+                        expect(page.locator('.reader-hero > #readerShadowToggle')).to_be_visible()
                         expect(page.locator('.reader-paper-tools')).to_be_hidden()
                         expect(page.locator('#readerProgress')).to_be_visible()
                         expect(page.locator('#readerLibraryOpen')).to_be_visible()
@@ -985,6 +985,35 @@ class BrowserDiary(unittest.TestCase):
                         self.assertTrue(page.locator('.document-reader-dock').evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
                         expand.click()
                         expect(expand).to_have_attribute('aria-expanded','true')
+                    expect(add_toggle).to_be_hidden()
+                    pager=page.locator('#teacherReaderPage .reader-page-stepper')
+                    expect(pager).to_be_visible()
+                    host='.reader-progress' if width<=390 else '.reader-paper-tools'
+                    self.assertTrue(pager.evaluate('(e, host)=>e.parentElement.matches(host)',host))
+                    self.assertLessEqual(pager.bounding_box()['x']+pager.bounding_box()['width'],width)
+                    prev_page=pager.get_by_role('button',name='이전 페이지',exact=True)
+                    next_page=pager.get_by_role('button',name='다음 페이지',exact=True)
+                    expect(prev_page).to_have_attribute('data-study-icon','page-previous')
+                    expect(next_page).to_have_attribute('data-study-icon','page-next')
+                    expect(prev_page).to_be_disabled()
+                    expect(pager.locator('#readerPageText')).to_have_text('1 / 3')
+                    next_page.click()
+                    expect(pager.locator('#readerPageText')).to_have_text('2 / 3')
+                    next_page.click()
+                    expect(next_page).to_be_disabled()
+                    prev_page.click()
+                    prev_page.click()
+                    expect(prev_page).to_be_disabled()
+                    if width<=390:
+                        # Exercise a long page counter with larger system text on a small phone.
+                        page.set_viewport_size({'width':320,'height':740})
+                        page.evaluate("""()=>{document.documentElement.style.fontSize='20px';document.querySelector('#readerPageText').textContent='100 / 350'}""")
+                        page.evaluate('()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)))')
+                        slider=page.locator('#readerProgress').bounding_box()
+                        self.assertGreaterEqual(slider['width'],48)
+                        self.assertLessEqual(slider['x']+slider['width'],page.locator('#readerLibraryOpen').bounding_box()['x'])
+                        page.evaluate("""()=>{document.documentElement.style.fontSize='';document.querySelector('#readerPageText').textContent='1 / 3'}""")
+                        page.set_viewport_size({'width':width,'height':820})
                     # A saved PDF exposes its actual outline above personal bookmarks;
                     # the bookmark is a direct, location-specific toggle.
                     outline=page.locator('#readerOutline')
@@ -997,7 +1026,7 @@ class BrowserDiary(unittest.TestCase):
                     self.assertTrue(outline.evaluate("el=>el.nextElementSibling.id==='readerBookmarks'&&el.nextElementSibling.nextElementSibling.id==='readerPageNavigation'"))
                     expect(bookmark).to_be_visible()
                     self.assertTrue(bookmark.evaluate("e=>decodeURIComponent(getComputedStyle(e,'::before').backgroundImage).includes('#f3df91')"))
-                    self.assertEqual(page.locator('.reader-file-actions button').evaluate_all('els=>els.map(e=>e.dataset.studyIcon)'),['bookmark','download','save'])
+                    self.assertEqual(page.locator('.reader-file-actions button').evaluate_all('els=>els.map(e=>e.dataset.studyIcon)'),['shadowing','bookmark','download','save'])
                     for w,h in [(1440,900),(761,900),(390,820),(320,820),(667,350),(844,360),(width,820)]:
                         page.set_viewport_size(dict(width=w,height=h))
                         page.evaluate("()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)))")
@@ -1007,17 +1036,17 @@ class BrowserDiary(unittest.TestCase):
                         expect(bar).to_be_visible()
                         boxes=bar.locator('.reader-file-actions button, .reader-mobile-tools > summary').evaluate_all(
                             'els=>els.map(e=>e.getBoundingClientRect().toJSON())')
-                        self.assertEqual([(b['width'],b['height']) for b in boxes],[(44,44)]*4,w)
+                        self.assertEqual([(b['width'],b['height']) for b in boxes],[(44,44)]*5,w)
                         self.assertEqual(len({round(b['top']) for b in boxes}),1,w)
                         # Landscape places the document actions beside playback instead of below it.
                         if not page.locator('.reader-landscape-toolbar').count():
                             header=page.locator('.reader-grouped-dock')
-                            end=header.locator('#readerLibraryOpen, #readerAddToggle, .reader-dock-settings > summary, #readerFocusToggle') if w>760 else header.locator('#readerLibraryOpen, #readerAddToggle, #readerMobileExpand')
+                            end=header.locator('#readerLibraryOpen, .reader-dock-settings > summary, #readerFocusToggle') if w>760 else header.locator('#readerLibraryOpen, #readerMobileExpand')
                             positions=end.evaluate_all('els=>els.filter(e=>e.offsetWidth).map(e=>e.getBoundingClientRect().left).sort((a,b)=>a-b)')
-                            self.assertEqual(len(positions),4 if w>760 else 3,w)
+                            self.assertEqual(len(positions),3 if w>760 else 2,w)
                             for x,box in zip(positions,boxes[-len(positions):]):
                                 self.assertAlmostEqual(x,box['left'],delta=1,msg=w)
-                        self.assertEqual([round(b['x']-a['right']) for a,b in zip(boxes,boxes[1:])],[6,6,6],w)
+                        self.assertEqual([round(b['x']-a['right']) for a,b in zip(boxes,boxes[1:])],[4 if w<=330 else 6]*4,w)
                         skips=page.locator('#readerTransport button.speech-skip:visible')
                         self.assertEqual(skips.count(),2,w)
                         self.assertTrue(skips.evaluate_all('els=>els.every(el=>el.scrollWidth<=el.clientWidth)'),w)
@@ -1048,6 +1077,8 @@ class BrowserDiary(unittest.TestCase):
                     page.locator('#readerLoadText').click()
                     expect(toggle).to_be_enabled()
                     expect(page.locator('#readerLibrary')).to_be_hidden()
+                    expect(add_toggle).to_be_hidden()
+                    expect(page.locator('.reader-page-stepper')).to_be_hidden()
                     transport=page.locator('#readerTransport')
                     # The loaded dock retains its order in the header at every normal width;
                     # only explicit focus moves it into the workspace.
@@ -1055,7 +1086,7 @@ class BrowserDiary(unittest.TestCase):
                     page.set_viewport_size({'width':1440,'height':900})
                     expect(page.locator('.reader-hero > .document-reader-dock')).to_have_count(1)
                     self.assertTrue(page.locator('.reader-hero').evaluate('el=>el.scrollWidth<=el.clientWidth+2'))
-                    boxes=[page.locator(s).bounding_box() for s in ('.reader-page-title','#readerTransport .reader-play','#readerAddToggle')]
+                    boxes=[page.locator(s).bounding_box() for s in ('.reader-page-title','#readerTransport .reader-play','#readerLibraryOpen')]
                     self.assertLessEqual(max(b['y']+b['height']/2 for b in boxes)-min(b['y']+b['height']/2 for b in boxes),5)
                     self.assertGreaterEqual(page.locator('#readerProgress').bounding_box()['width'],100)
                     # Sentence navigation is never hidden in playback settings.
@@ -1140,9 +1171,24 @@ class BrowserDiary(unittest.TestCase):
                     expect(panel.locator('.reader-sentence-controls').get_by_role('button',name='문장 반복',exact=True)).to_be_visible()
                     self.assertAlmostEqual(a.bounding_box()['y'],panel.locator('#readerPreviousPosition').bounding_box()['y'],delta=5)
                     sleep=panel.locator('.reader-sleep-field')
-                    expect(sleep.locator('.reader-setting-value')).to_have_text('꺼짐')
+                    expect(sleep.locator('.reader-setting-value')).to_be_hidden()
+                    expect(sleep.locator('summary')).to_have_accessible_name('취침 타이머 · 꺼짐')
+                    restore=panel.locator('#readerPreviousPosition')
+                    expect(restore).to_have_text('')
+                    expect(restore).to_have_accessible_name('이전 읽기 위치로 돌아가기')
+                    expect(restore).to_have_attribute('data-study-icon','history-position')
+                    self.assertEqual(restore.bounding_box()['width'],44)
+                    self.assertLessEqual(panel.bounding_box()['width'],240)
+                    self.assertLessEqual(panel.bounding_box()['height'],98)
+                    expect(panel.locator('.reader-page-stepper')).to_have_count(0)
                     sleep.locator(':scope > summary').click()
                     self.assertLessEqual(sleep.locator('select').bounding_box()['width'],140)
+                    sleep.locator('select').select_option('15')
+                    expect(sleep.locator('.reader-setting-value')).to_have_text('15분')
+                    expect(sleep.locator('.reader-setting-value')).to_be_visible()
+                    expect(sleep.locator('summary')).to_have_accessible_name('취침 타이머 · 15분 남음')
+                    sleep.locator('select').select_option('0')
+                    expect(sleep.locator('.reader-setting-value')).to_be_hidden()
                     sleep.locator(':scope > summary').click()
                     trigger.click()
                     page.set_viewport_size({'width':320,'height':820})
@@ -1226,7 +1272,7 @@ class BrowserDiary(unittest.TestCase):
                         expect(document_tools).not_to_have_attribute('open','')
                         expect(page.locator('#readerVoice')).to_be_hidden()
                         expect(page.locator('#readerSpeed')).to_be_hidden()
-                        expect(page.locator('#readerShadowToggle')).to_be_hidden()
+                        expect(page.locator('#readerShadowToggle')).to_be_visible()
                         self.assertLess(page.locator('.reader-inline-controls').bounding_box()['height'],180)
                         document_tools.locator(':scope > summary').click()
                     if width<=760:
@@ -1471,6 +1517,8 @@ class BrowserDiary(unittest.TestCase):
                     expect(panel).to_be_hidden()
                     self.assertEqual(panel.locator('audio').count(),0)
                     page.evaluate("currentStudioView='teacherReaderPage';window.teacherReader.open()")
+                    page.once('dialog',lambda d:d.accept())
+                    page.locator('#readerLibraryOpen').click()
                     add_toggle.click()
                     page.locator('#readerEntryOpen').click()
                     page.locator('#readerText').fill('Reading line.\n'*150)
@@ -1654,6 +1702,7 @@ class BrowserDiary(unittest.TestCase):
                     set_tools(False)
                     # PDF original: real image geometry and a stale selection must
                     # not require an extra click, nor lose the intended offset.
+                    page.locator('#readerLibraryOpen').click()
                     add_toggle.click()
                     expect(page.locator('#readerFolderNew')).to_be_hidden()
                     expect(upload_button).to_be_enabled()
@@ -1688,11 +1737,14 @@ class BrowserDiary(unittest.TestCase):
                         set_tools(True)
                         toggle.click()
                         expect(panel).to_be_visible()
+                        expect(toggle).to_have_attribute('aria-pressed','true')
+                        expect(panel.locator('input[type=checkbox]:visible')).to_have_count(0)
                         expect(original_pane).to_be_hidden()
                         assert_original_mode(False)
                         set_tools(True)
                         toggle.click()
                         expect(panel).to_be_hidden()
+                        expect(toggle).to_have_attribute('aria-pressed','false')
                         assert_original_mode(was_original)
                         if was_original:
                             expect(original_pane).to_be_visible()
@@ -1731,13 +1783,11 @@ class BrowserDiary(unittest.TestCase):
                         search_box=search.bounding_box()
                         x,y=round(search_box['x']),round(search_box['y']+search_box['height'])+2
                         # Four 44px controls with the same 2px gap on both axes.
-                        expected=[[x+46*c,y+46*r,44,44] for r in range(row_count) for c in range(4)]
+                        expected=[[x+46*c,y+46*r,44,44] for r in range(row_count) for c in range(4)][:-1]
                         self.assertCountEqual(boxes,expected)
                         self.assertAlmostEqual(search_box['width'],4*44+3*2,delta=1)
-                        shadow_box=document_tools.locator('#readerShadowToggle').bounding_box()
-                        self.assertAlmostEqual(shadow_box['x'],search.locator('button').bounding_box()['x'],delta=1)
-                        self.assertAlmostEqual(shadow_box['y'],y,delta=1)
-                        self.assertAlmostEqual(more.bounding_box()['x'],shadow_box['x'],delta=1)
+                        expect(document_tools.locator('#readerShadowToggle')).to_have_count(0)
+                        expect(page.locator('.reader-file-actions > #readerShadowToggle + #readerBookmark')).to_be_visible()
                         self.assertLess(y+46*(row_count-1),settings.bounding_box()['y'])
                     if width<=760:
                         assert_compact_tools(2)
@@ -1766,7 +1816,7 @@ class BrowserDiary(unittest.TestCase):
                     left,right=source_toggle.bounding_box(),size_button.bounding_box()
                     self.assertAlmostEqual(left['y']+left['height']/2,right['y']+right['height']/2,delta=2)
                     if width<=760:
-                        self.assertAlmostEqual(right['x'],search_box['x']+2*46,delta=1)
+                        self.assertAlmostEqual(right['x'],search_box['x']+46,delta=1)
                     else:
                         self.assertAlmostEqual(right['x']-left['x']-left['width'],6,delta=1)
                     choices=view_modes.locator('.reader-size-choices')
@@ -5152,7 +5202,6 @@ class BrowserDiary(unittest.TestCase):
                     const speechControlIcon=(icon,label,fn)=>{const b=button(label,'speech-control-icon',fn);b.setAttribute('aria-label',label);return b};
                     const practiceUnits=t=>[{text:t,label:t}],speechSegments=t=>[t];
                     const speechHighlighter=()=>({clear(){},show(){}});
-                    const speechWordMode=panel=>{const i=make('input');i.type='checkbox';panel.append(i);return i};
                     const fillStudyVoices=()=>{},defaultReadingVoice=()=>null;
                     let speechStarts=0;
                     const createSelectableSpeech=()=>({state:'idle',start(){speechStarts++},stop(){},pause(){},resume(){}});
