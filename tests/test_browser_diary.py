@@ -4394,19 +4394,28 @@ class BrowserDiary(unittest.TestCase):
                 page.keyboard.insert_text('I took the long way home. '*38)
                 expect(page.locator('.diary-save-status')).to_have_text('자동 저장됨')
                 expect(page.locator('.journal-inline-media-actions')).to_be_hidden()
-                for width in (320,390,667,844,1366):
+                # Exercise wider fallback text as well as the regular Korean font.
+                for width,spacing in ((320,0),(320,2),(390,0),(667,0),(844,0),(1366,0)):
                     page.set_viewport_size(dict(width=width,height=850))
-                    self.assertTrue(page.locator('.diary-editor-heading').evaluate("""row=>{
+                    page.locator('.diary-date-row button.primary').evaluate(
+                        "(b,n)=>b.style.setProperty('letter-spacing',n?n+'px':'','important')",spacing)
+                    geometry=page.locator('.diary-editor-heading').evaluate("""row=>{
                         const bounds=e=>e.getBoundingClientRect();
                         const focus=bounds(row.querySelector('.journal-writing-focus'));
                         const date=bounds(row.querySelector('.journal-date-picker'));
                         const add=bounds(row.querySelector('button.primary'));
-                        return Math.abs(focus.right-bounds(row).right)<1 && focus.left>=add.right && add.left>=date.right
-                            && Math.abs(focus.top-add.top)<1 && Math.abs(date.top-add.top)<1;
-                    }"""),width)
+                        return {right:bounds(row).right,focus,date,add};
+                    }""")
+                    focus,date,add=map(geometry.get,('focus','date','add'))
+                    self.assertLess(abs(focus['right']-geometry['right']),1,(width,geometry))
+                    self.assertGreaterEqual(focus['left'],add['right'],(width,geometry))
+                    self.assertGreaterEqual(add['left'],date['right'],(width,geometry))
+                    for field in (focus,date):
+                        self.assertLess(abs(field['top']-add['top']),1,(width,geometry))
                     self.assertTrue(page.locator('.diary-study-actions').evaluate("""row=>{
                         const boxes=[...row.querySelectorAll('.journal-save-controls :is(button,select)')].map(e=>e.getBoundingClientRect());
                         return boxes.every(r=>r.height>=44&&Math.abs(r.top-boxes[0].top)<1)
+                            && [...row.querySelectorAll('button')].filter(b=>b.offsetWidth).every(b=>b.scrollWidth<=b.clientWidth+1)
                             && row.scrollWidth<=row.clientWidth+1 && document.documentElement.scrollWidth<=innerWidth+1;
                     }"""),width)
                 button('다꾸').click()

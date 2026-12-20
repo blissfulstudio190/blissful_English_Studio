@@ -910,7 +910,7 @@
    switchVersion('corrected');
    corrected.scrollIntoView({block:'center'});
   },'secondary diary-ai-correction');
-  const checkCorrection=b('AI 다듬기 상태 다시 확인',()=>run(async()=>{
+  const checkCorrection=b('',()=>run(async()=>{
    const data=await call();
    if(!current(e))return;
    aiAvailable=data.ai_enabled===true;
@@ -994,7 +994,9 @@
   del.classList.add('journal-delete-action');
   const footer=node('div','','journal-save-controls');footer.append(del,scopeOptions,publish);
   actions.append(editorMeta,footer);
-  editorMeta.append(retryDraft,checkCorrection,correct,savedCorrection);
+  const correctionActions=node('div','','journal-correction-actions');
+  correctionActions.append(checkCorrection,correct,savedCorrection);
+  editorMeta.append(retryDraft,correctionActions);
   dialog.append(picture.media,picture.message,titleLine,decorations.music.panel,workspace);
   picture.heading.prepend(versions);
   practiceSource.append(picture.heading,picture.root,corrected,comparison);
@@ -1372,13 +1374,31 @@
  #studentJournalPage.diary-compact-dialog .diary-study-actions .journal-editor-meta{min-width:0;flex:1 1 auto;justify-content:flex-start;gap:6px 10px;margin:0}
  #studentJournalPage.diary-compact-dialog .journal-editor-meta .diary-save-status{margin:0;min-height:0;text-align:left;overflow-wrap:anywhere}
  #studentJournalPage.diary-compact-dialog .journal-editor-meta .diary-save-status:empty{display:none!important}
- #studentJournalPage.diary-compact-dialog .journal-editor-meta .diary-ai-correction{margin-inline-start:auto!important}
+ #studentJournalPage.diary-compact-dialog .journal-editor-meta .journal-correction-actions{display:flex;align-items:center;gap:4px;margin-inline-start:auto}
+ #studentJournalPage.diary-compact-dialog .journal-correction-actions:not(:has(button:not([hidden]))){display:none}
+ #studentJournalPage.diary-compact-dialog .journal-editor-meta button[data-study-icon=refresh]{min-width:44px!important;padding:0!important}
  #studentJournalPage.diary-compact-dialog .journal-save-controls{display:flex;align-items:center;gap:6px;flex-wrap:wrap;max-width:100%;justify-content:flex-end}
  #studentJournalPage.diary-compact-dialog .journal-save-controls .journal-delete-action{margin-right:0!important}
  main.wrap #studentJournalPage.diary-compact-dialog .diary-title-field textarea{padding-inline-start:0!important}
  main.wrap #studentJournalPage.diary-compact-dialog .journal-media-tools>.check{padding-left:0}
  main.wrap #studentJournalPage.diary-compact-dialog .diary-editor-heading>.journal-writing-focus{margin-left:auto!important}
  #studentJournalPage.diary-compact-dialog .journal-mood-options button{font-weight:400!important}
+ @media(max-width:390px){
+  /* Leave room for wider fallback fonts and a non-overlay scrollbar. */
+  main.wrap #studentJournalPage.diary-compact-dialog .diary-editor-heading{--journal-gap:4px}
+  main.wrap #studentJournalPage.diary-compact-dialog .diary-editor-heading>.diary-date-row>button.primary:not([hidden]),
+  main.wrap #studentJournalPage.diary-compact-dialog .diary-study-actions .journal-save-controls :is(button,select):not([hidden]){
+   padding-inline:5px!important;min-width:44px!important
+  }
+  main.wrap #studentJournalPage.diary-compact-dialog .journal-save-controls{gap:4px}
+  main.wrap #studentJournalPage.diary-compact-dialog .journal-editor-meta{column-gap:6px}
+  main.wrap #studentJournalPage.diary-compact-dialog .journal-correction-actions .diary-ai-correction{padding-inline:6px!important}
+ }
+ @container journal-heading (17rem <= width < 23rem){
+  main.wrap #studentJournalPage.diary-compact-dialog .diary-editor-heading>.diary-date-row{flex-wrap:nowrap}
+  main.wrap #studentJournalPage.diary-compact-dialog .diary-date-row>.journal-date-picker{flex:1 1 0}
+  main.wrap #studentJournalPage.diary-compact-dialog .diary-date-row>button.primary{flex:none}
+ }
  #studentJournalPage .diary-study-flow:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr)!important;gap:10px!important;width:100%;max-width:none;margin:5px 0!important}
  #studentJournalPage .diary-study-flow > :is(.diary-reading-section,.diary-shadowing-section){box-sizing:border-box;width:100%;min-width:0;margin:0!important;border:1px solid var(--studio-surface-border,#d1d5db);border-radius:10px;background:var(--studio-surface,#fff)}
  #studentJournalPage .diary-study-flow > .diary-shadowing-section::before{display:none!important}
