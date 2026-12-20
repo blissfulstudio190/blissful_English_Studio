@@ -1831,7 +1831,7 @@ function renderProgressPasses(){
  if(!durations.length){e.append(make('p','tiny','보유 수강권이 없습니다.'));return}
  const fmtCount=n=>Number(n).toLocaleString('en-US',{maximumFractionDigits:2});
  // This summary lists usable bundles only; completed or expired purchases remain in charge history.
- const orders=passOrders.filter(r=>durations.includes(Number(r.duration))&&activePass(r)&&Number(r.remaining)>0&&Number(r.quantity)>0).sort((a,b)=>Number(a.duration)-Number(b.duration)||expiryMillis(a)-expiryMillis(b)||Number(a.created)-Number(b.created));
+ const orders=studentPassOrders().filter(r=>durations.includes(Number(r.duration))&&activePass(r)&&Number(r.remaining)>0&&Number(r.quantity)>0).sort((a,b)=>Number(a.duration)-Number(b.duration)||expiryMillis(a)-expiryMillis(b)||Number(a.created)-Number(b.created));
  const remainingOf=r=>activePass(r)?Math.min(Number(r.quantity),Math.max(0,Number(r.remaining))):0;
  // Show totals only when the bundles alone would not express the complete balance.
  const sameBalance=orders.length===1&&durations.length===1&&Number(orders[0].duration)===durations[0]&&Math.abs(Number(balance(durations[0]))-remainingOf(orders[0]))<1e-8;
@@ -1861,7 +1861,7 @@ function paginateLessonNotes(){
  if(notesOwner!==student?.id){notesOwner=student?.id;notesPage=1;select.value='recent';$('#lessonNoteSearch').value=''}
  const old=select.value||'recent',monthOf=r=>/^\d{4}-(0[1-9]|1[0-2])-/.test(r.dataset.lessonDate||'')?r.dataset.lessonDate.slice(0,7):'unknown';
  const months=[...new Set(rows.map(monthOf))].sort((a,b)=>a==='unknown'?1:b==='unknown'?-1:b.localeCompare(a));
- select.replaceChildren(new Option('최신 6개','recent'));for(const m of months){const label=m==='unknown'?'날짜 미기록':new Intl.DateTimeFormat('ko-KR',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(m+'-01T00:00:00Z'));select.add(new Option(label,m))}select.value=months.includes(old)?old:'recent';
+ select.replaceChildren(new Option('최신 6개','recent'));for(const m of months){const label=m==='unknown'?'날짜 미기록':studioMonthLabel(m);select.add(new Option(label,m))}select.value=months.includes(old)?old:'recent';
  const query=$('#lessonNoteSearch').value.trim(),matched=rows.filter(r=>(select.value==='recent'||monthOf(r)===select.value)&&matchesSearch(query,r.dataset.lessonDate,r.querySelector('div')?.textContent,lessonSearchOwner===student?.id?lessonSearchIndex.get(r.dataset.bookingId):'')),filtered=select.value==='recent'&&!query?matched.slice(0,6):matched,batch=studioListPage(filtered,notesPage,6);
  notesPage=batch.page;const start=batch.start,visible=new Set(batch.items);
  $('#lessonNotesCount').textContent=select.value==='recent'&&!query&&rows.length?`최근 ${filtered.length}건 · 전체 ${rows.length}건`:filtered.length?`총 ${filtered.length}건 · ${start+1}–${batch.end}건`:'총 0건';

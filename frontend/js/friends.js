@@ -69,7 +69,12 @@ window.studioFriends=(()=>{
   return asyncButton(label,async()=>{
    const id=epoch;
    try{await copyStudioText(value);if(valid(id))setStudioNotice(status,'복사했어요.','success')}
-   catch{if(valid(id)){const input=make('input');input.value=value;input.readOnly=true;input.setAttribute('aria-label','복사할 내용');body.prepend(input);input.select()}}
+   catch{
+    if(!valid(id))return;
+    const input=body.querySelector('input[readonly]')||make('input');
+    input.value=value;input.readOnly=true;input.setAttribute('aria-label','복사할 내용');
+    body.prepend(input);input.select()
+   }
   })
  }
  function directory(d){

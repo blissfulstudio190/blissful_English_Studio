@@ -3,6 +3,7 @@ import time
 
 from flask import jsonify
 
+from studio_order_policy import UNPAID_CARD
 import studio_request_context as context
 from studio_request_context import body, error, teacher_required
 
@@ -54,14 +55,13 @@ def register_routes(app):
             c.execute('BEGIN IMMEDIATE')
             account=context.student(c)
             if not account: return error('로그인해 주세요.',401)
-            row=c.execute("""SELECT p.status,p.amount,p.payment_method,p.paymentKey,p.bank_reference,j.state,a.live,a.order_id payment
+            row=c.execute(f"""SELECT p.status,p.amount,({UNPAID_CARD}) AS unpaid,j.state,a.live
                            FROM pass_orders p LEFT JOIN card_invoice_jobs j ON j.order_id=p.id
                            LEFT JOIN accounting_payments a ON a.order_id=p.id
                            WHERE p.id=? AND p.student_id=?""",(ident,account['id'])).fetchone()
             if not row: return error('주문을 찾을 수 없습니다.',404)
             if kind=='cancel':
-                allowed=(row['status']=='card_pending' and row['payment_method']=='card'
-                         and not (row['payment'] or row['paymentKey'] or row['bank_reference']) and row['state'] in ('sent','sending','review'))
+                allowed = row['unpaid'] and row['state'] in ('sent','sending','review')
             else:
                 allowed=row['status']=='paid' and row['amount']>1 and row['live']==1
             if not allowed:
@@ -90,10 +90,8 @@ def register_routes(app):
             return error('요청을 확인해 주세요.')
         with context.db() as c:
             c.execute('BEGIN IMMEDIATE')
-            row=c.execute("""SELECT r.kind,r.state,p.status,p.payment_method,p.paymentKey,p.bank_reference,j.state invoice_state,
-                             a.order_id payment FROM pass_order_requests r
-                             JOIN pass_orders p ON p.id=r.order_id
-                             LEFT JOIN accounting_payments a ON a.order_id=p.id
+            row=c.execute(f"""SELECT r.kind,r.state,p.status,({UNPAID_CARD}) AS unpaid,j.state invoice_state
+                             FROM pass_order_requests r JOIN pass_orders p ON p.id=r.order_id
                              LEFT JOIN card_invoice_jobs j ON j.order_id=p.id
                              WHERE r.id=? AND r.order_id=?""",(number,ident)).fetchone()
             if not row: return error('요청을 찾을 수 없습니다.',404)
@@ -101,9 +99,7 @@ def register_routes(app):
             if action=='cancel':
                 if data.get('verified') is not True:
                     return error('미결제 상태와 결제선생 청구서 취소를 확인해 주세요.',409)
-                if (row['kind']!='cancel' or row['status']!='card_pending' or row['payment']
-                        or row['paymentKey'] or row['bank_reference']
-                        or row['payment_method']!='card' or row['invoice_state'] not in ('sent','review')):
+                if row['kind']!='cancel' or not row['unpaid'] or row['invoice_state'] not in ('sent','review'):
                     return error('결제와 청구서 상태를 먼저 확인해 주세요.',409)
                 # Retain order and device history. Never issue a refund, delete or resend.
                 c.execute("UPDATE pass_orders SET status='card_cancelled',remaining=0 WHERE id=?",(ident,))

@@ -5505,8 +5505,10 @@ class BrowserDiary(unittest.TestCase):
             expect(b.locator('.friend-sheet [role=status]')).to_have_text('복사했어요.')
             self.assertEqual(b.evaluate('window.copied'),code)
             b.evaluate("()=>{navigator.clipboard.writeText=async()=>{throw Error('denied')}}")
-            btn(b,'정원 링크 복사').click()
+            for _ in range(2):
+                btn(b,'정원 링크 복사').click()
             fallback=b.locator('.friend-sheet input[readonly]')
+            expect(fallback).to_have_count(1)
             expect(fallback).to_have_value(origin+'/?page=home#garden='+code)
             self.assertTrue(fallback.evaluate('e=>e.selectionStart===0 && e.selectionEnd===e.value.length'))
             btn(a,'닫기').click()

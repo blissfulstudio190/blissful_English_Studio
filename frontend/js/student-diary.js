@@ -409,7 +409,7 @@
   stop();const e=++epoch;dirty=false;dialog.replaceChildren();
   const {actions:headingActions}=journalHeading('archive',next=>next());
   const month=node('select');month.setAttribute('aria-label','일기 작성 연월');const all=node('option','전체 기간');all.value='';month.append(all);
-  for(const m of [...new Set(items.map(x=>x.day.slice(0,7)))].sort().reverse()){const o=node('option',new Intl.DateTimeFormat('ko-KR',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(m+'-01T00:00:00Z')));o.value=m;month.append(o)}
+  for(const m of [...new Set(items.map(x=>x.day.slice(0,7)))].sort().reverse()){const o=node('option',studioMonthLabel(m));o.value=m;month.append(o)}
   month.className='journal-month-filter';month.hidden=!items.length;
   headingActions.append(month,b('새 일기',()=>newJournal(),'primary'));
   const list=node('div','','journal-list'),pager=node('div','','board-actions'),search=node('input');

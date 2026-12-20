@@ -31,9 +31,8 @@ function initReceiptBody(el,title,amount,order=false){
  const total=make('div','receipt-line receipt-total');total.append(make('span','','총 결제금액'),make('b','',amount));el.append(total);
 }
 function appendReceiptField(el,label,value){const line=make('div','receipt-line');line.append(make('span','',label),make('b','',value));el.append(line)}
-function buildOrderReceipt(id,el){
- if(!student)return;let r=passOrders.find(o=>o.id===id);if(!r||!r.amount||!['demo','paid'].includes(r.status))return;
- let sample=r.status==='demo'||r.payment_live===0||(r.payment_live!==1&&(config.demo||config.test));
+function buildOrderReceipt(r,el,sample){
+ if(!r.amount||!['demo','paid'].includes(r.status))return;
  initReceiptBody(el,sample?'테스트 영수증 — 실제 결제 없음':'영수증 · Payment Receipt',sample?'₩0 (테스트)':fmt(r.amount),true);
  const business=Array.isArray(config.business)?config.business:[];
  appendReceiptVat(el,sample?0:r.amount);
@@ -43,13 +42,24 @@ function buildOrderReceipt(id,el){
  el.append(make('p','receipt-notice',sample?'테스트용이며 결제 증빙으로 사용할 수 없습니다.':Number(r.amount)===1?'실제 1원 결제 확인용 · 실제 수업 예약 불가':'위 금액을 정히 영수하였습니다.'));
  return true
 }
+function isSampleReceipt(r){
+ return r.status==='demo'||r.payment_live===0||(r.payment_live!==1&&(config.demo||config.test));
+}
 let previewOrderId=null,receiptPreviewEpoch=0;
-async function storedOrderReceipt(id,el,owner){const order=passOrders.find(o=>o.id===id);if(!order||student?.id!==owner||admin)return false;const sample=local||order.status==='demo'||order.payment_live===0||(order.payment_live!==1&&(config.demo||config.test));if(sample)return buildOrderReceipt(id,el);const out=await api('student/order-receipts',{id});if(student?.id!==owner||admin)return false;buildManualReceipt(out.receipt,el);return true;}
+async function storedOrderReceipt(order,el,owner){
+ if(!order||student?.id!==owner||admin)return false;
+ const sample=isSampleReceipt(order);
+ if(local||sample)return buildOrderReceipt(order,el,sample);
+ const out=await api('student/order-receipts',{id:order.id});
+ if(student?.id!==owner||admin)return false;
+ buildManualReceipt(out.receipt,el);
+ return true;
+}
 async function viewOrderReceipt(id){
  const el=$('#receiptPreviewBody'),dialog=$('#receiptPreviewDialog'),owner=student?.id;
  const epoch=++receiptPreviewEpoch;
  try{
-  const scratch=make('article','receipt-preview-body');if(!await storedOrderReceipt(id,scratch,owner)||epoch!==receiptPreviewEpoch||student?.id!==owner||admin)return;
+  const scratch=make('article','receipt-preview-body');if(!await storedOrderReceipt(studentOrderById(id),scratch,owner)||epoch!==receiptPreviewEpoch||student?.id!==owner||admin)return;
   el.replaceChildren(...scratch.childNodes);el.classList.remove('receipt-rendered','study-certificate');el.classList.add('compact-purchase-receipt');previewOrderId=id;
   if(!dialog.open)dialog.showModal();
   const canvas=await renderReceiptCanvas(el);
@@ -204,9 +214,10 @@ async function exportReceiptPDF(el,filename,owner){
 async function printOrder(id){
  const button=$('#printReceiptPreview');if(button.disabled||admin)return;
  const el=$('#printReceipt');
- const order=passOrders.find(o=>o.id===id),owner=student?.id,filename=receiptFilename(order);
+ const order=studentOrderById(id);if(!order)return;
+ const owner=student.id,filename=receiptFilename(order);
  button.disabled=true;
- try{if(await storedOrderReceipt(id,el,owner))await exportReceiptPDF(el,filename,owner);}
+ try{if(await storedOrderReceipt(order,el,owner))await exportReceiptPDF(el,filename,owner);}
  catch(e){if(student?.id===owner&&!admin)alert('영수증 PDF를 생성하지 못했습니다. 다시 시도해 주세요.');}
  finally{button.disabled=false;el.replaceChildren();el.classList.remove('compact-purchase-receipt');}
 }
