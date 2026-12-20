@@ -98,6 +98,25 @@ class LaunchReadiness(unittest.TestCase):
         call(a,'scope',audience='private')
         call(guest,'visit',one,403)
 
+    def test_garden_palette_preserves_current_and_collected_plants(self):
+        import sqlite3
+        from studio_garden_care import PALETTE_CHANGE, appearance, garden_order
+        with sqlite3.connect(':memory:') as c:
+            c.execute('CREATE TABLE learning_garden(owner,created)')
+            c.executemany("INSERT INTO learning_garden VALUES('old',?)",
+                          [(None,)] * 12 + [(PALETTE_CHANGE-1,)] * 1540)
+            prior = garden_order(c,'old')
+            self.assertEqual(prior[:16], list(range(16)))
+            self.assertEqual(prior[16],19)
+            self.assertEqual(sorted(prior),list(range(30)))
+            self.assertEqual(garden_order(c,'new')[:3],[0,19,1])
+            c.executemany("INSERT INTO learning_garden VALUES('old',?)",[(PALETTE_CHANGE,)]*120)
+            self.assertEqual(garden_order(c,'old'), prior)
+            for cycle in range(61):
+                public=appearance(dict(master_count=cycle,growth_points=87),prior)
+                self.assertEqual(public['variety_offset'],prior[cycle%30])
+                self.assertEqual(set(public),{'variety_offset','new_seed','phase'})
+
     def test_garden_wilt_is_visual_only(self):
         import sqlite3
         from studio_garden_care import care
@@ -2642,7 +2661,10 @@ class LaunchReadiness(unittest.TestCase):
         self.assertIn('href="/admin-login" class="business-name-admin"',footer)
         self.assertIn('>Blissful Studio</a>)',footer)
         self.assertLess(footer.index('class="policyLinks"'),footer.index('id="contactCenterOpen"'))
-        self.assertIn('<span>고객센터</span>',footer)
+        contact=footer.split('id="contactCenterOpen"',1)[1].split('</button>',1)[0]
+        self.assertIn('aria-label="고객센터"',contact)
+        self.assertIn('<svg',contact)
+        self.assertNotIn('>고객센터<',contact)
         self.assertIn('data-field="상호명"',footer)
         self.assertIn('<section class="business-footer" id="businessFooter"',footer)
         self.assertNotIn('Customer Contact Center',footer)

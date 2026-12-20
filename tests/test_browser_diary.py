@@ -752,7 +752,7 @@ class BrowserDiary(unittest.TestCase):
         body=body[body.index('<div id="journeyPanel"'):body.index('<div id="notesPanel"')]
         tools=(ROOT/'frontend/js/learning-tools.js').read_text()
         art=(ROOT/'frontend/js/garden-art.js').read_text()
-        controls=tools[tools.index('let gardenOwner='):tools.index('async function gardenCredit(')]
+        controls=tools[tools.index('let gardenOwner='):tools.index('async function gardenCredit(')]+tools[tools.index('function practiceMetrics('):tools.index('function progressMetric(')]
         teacher=(ROOT/'frontend/js/teacher-workspace.js').read_text()
         teacher=teacher[teacher.index('async function renderTeacherGarden('):teacher.index('async function openStudentLearning(')]
         with sync_playwright() as p:
@@ -932,7 +932,7 @@ class BrowserDiary(unittest.TestCase):
                     """+painter+insights+progress+'// Shared text + icon action vocabulary.'+icons+"""
                         paintLearningTasks([{id:'one',text:'Read chapter 6',urgent:true},{id:'two',text:'Long task '+ 'word'.repeat(45),important:true},{id:'three',text:'Review vocabulary',done:true}]);
                         StudioLearningInsights.paint({insights:{goals:{read:1,listen:1,write:1},today_counts:{read:0,listen:0,write:1},vocab_due:2,week:{total:{minutes:50,read:1,listen:1,shadow:0},days:[]}}});
-                        progressSnapshot={periods:{week:{days:1,lessons:1,journals:1},all:{days:8,lessons:5,journals:6}}};
+                        progressSnapshot={periods:{week:{days:1,lessons:1,journals:1,read:0,listen:7,shadow:11},all:{days:8,lessons:5,journals:6,read:3,listen:17,shadow:22}}};
                         $('#myProgressOverview').hidden=false;paintProgress();
                     """)
                     result=page.evaluate("""()=>{
@@ -961,9 +961,12 @@ class BrowserDiary(unittest.TestCase):
                     expect(page.locator('#myProgressTitle')).to_have_text('My Progress')
                     self.assertEqual(page.locator('#myProgressList').evaluate('e=>getComputedStyle(e).display'),'grid')
                     tiles=page.locator('#myProgressList .monthly-progress-metric').all()
-                    self.assertEqual(len(tiles),3)
-                    tile_boxes=[tile.bounding_box() for tile in tiles]
-                    self.assertLess(max(b['y'] for b in tile_boxes)-min(b['y'] for b in tile_boxes),2)
+                    self.assertEqual(len(tiles),6)
+                    for row in (tiles[:3],tiles[3:]):
+                        tile_boxes=[tile.bounding_box() for tile in row]
+                        self.assertLess(max(b['y'] for b in tile_boxes)-min(b['y'] for b in tile_boxes),2)
+                    self.assertEqual([t.text_content() for t in tiles[3:]],['Reading0회','Listening7회','Shadowing11회'])
+                    expect(page.locator('#learningGarden')).not_to_contain_text('Reading')
                     title_box=page.locator('#myProgressTitle').bounding_box()
                     period_box=page.locator('#myProgressPeriod').bounding_box()
                     self.assertGreaterEqual(period_box['x'],title_box['x']+title_box['width']-1)
@@ -974,6 +977,7 @@ class BrowserDiary(unittest.TestCase):
                     page.locator('#myProgressPeriod').select_option('all')
                     expect(page.locator('.insight-week-report')).not_to_be_visible()
                     expect(page.locator('#myProgressList')).to_contain_text('8일')
+                    expect(page.locator('#myProgressList')).to_contain_text('Shadowing22회')
                     page.locator('#myProgressPeriod').select_option('week')
                     expect(page.locator('.insight-week-report')).to_be_visible()
                     expect(page.locator('#learningGoalActions .insight-week-report')).to_have_count(1)

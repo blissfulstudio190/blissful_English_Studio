@@ -6,7 +6,7 @@ function disposeInlineStudy(root){for(const [panel,control] of inlineStudyPanels
 function registerInlineStudy(panel,control){const previous=inlineStudyPanels.get(panel);if(previous&&previous!==control){previous.dispose();if(activeInlineStudy===panel)activeInlineStudy=null}inlineStudyPanels.set(panel,control)}
 const inlineStudyObserver=new MutationObserver(records=>{if(records.some(r=>[...r.removedNodes].some(n=>n.nodeType===1)))disposeInlineStudy()});inlineStudyObserver.observe(document.body,{childList:true,subtree:true});
 
-let gardenOwner='',gardenRequest=0,gardenSeenMaster=null;
+let gardenOwner='',gardenOrder,gardenRequest=0,gardenSeenMaster=null;
 const gardenBatchSize=6;
 
 function gardenLabel(plant,id){
@@ -65,14 +65,14 @@ function gardenPicture(host,svg,label,description,mature=false){
   }
  };
 }
-function gardenCounts(d){
- const items=[['read','Reading'],['listen','Listening'],['shadow','Shadowing']];
- if(d.counts?.homework)items.push(['homework','Homework']);
- return items.map(([key,name])=>make('span','',name+' '+(d.counts?.[key]||0)));
+function gardenCounts({counts={}}){
+ const entries=practiceMetrics(counts,0);
+ if(counts.homework)entries.push(['Homework',counts.homework]);
+ return entries.map(([title,value])=>title+' '+value).join(' · ');
 }
 function gardenView(d,owner,scope){
- const g=StudioGardenArt.growth(d.level,d.growth_points,d.master_count,d.locked_level,owner);
- const art=StudioGardenArt.plant(g.stage,g.n,g.cycle,owner,scope,d.wilt);
+ const g=StudioGardenArt.growth(d.level,d.growth_points,d.master_count,d.locked_level,owner,d.variety_order);
+ const art=StudioGardenArt.plant(g.stage,g.n,g.cycle,owner,scope,d.wilt,d.variety_order);
  // Keep an open meaning when refreshing the current plant in place.
  function show(host,meaningId,currentLabel){
   const label=g.bloomed?(currentLabel||gardenLabel(g.plant,meaningId)):null;
@@ -94,12 +94,12 @@ function gardenLevel(g){
  return [level,g.lockedLevel?g.lockedLevel+' required':''].filter(Boolean).join(' · ');
 }
 function gardenSpecimen(owner,cycle){
- const v=StudioGardenArt.variety(owner,cycle);
+ const v=StudioGardenArt.variety(owner,cycle,gardenOrder);
  const item=make('div','garden-specimen'),pair=make('div','garden-pair');
  const label=gardenLabel(v,'gardenMeaning'+cycle);
  for(const ripe of [false,true]){
   const view=make('div'),phase=ripe?(v.fruit?' in fruit':' in seed'):' in bloom';
-  const svg=StudioGardenArt.plant(ripe?4:3,ripe?99:57,cycle,owner,(ripe?'ripe':'bloom')+cycle);
+  const svg=StudioGardenArt.plant(ripe?4:3,ripe?99:57,cycle,owner,(ripe?'ripe':'bloom')+cycle,0,gardenOrder);
   gardenPicture(view,svg,label,v.name+phase,ripe);
   pair.append(view);
  }
@@ -126,15 +126,17 @@ $('#gardenMore').onclick=()=>{
 };
 function resetGarden(owner=''){
  gardenOwner=owner;
+ gardenOrder=undefined;
  gardenSeenMaster=null;
  $('#learningGarden').classList.toggle('hidden',!owner);
- for(const sel of ['gardenArt','gardenStage','gardenProgress','gardenCounts','gardenLevel','gardenBloom','gardenList','gardenSource','gardenToggle']){
+ for(const sel of ['gardenArt','gardenStage','gardenProgress','gardenHomework','gardenLevel','gardenBloom','gardenList','gardenSource','gardenToggle']){
   $('#'+sel).replaceChildren();
  }
  $('#gardenMasterMessage').hidden=$('#gardenToggle').hidden=true;
  setGardenOpen(false);
 }
 function paintGarden(d){
+ gardenOrder=d.variety_order;
  const {g,show}=gardenView(d,gardenOwner,'garden');
  window.studioFriends?.mount(d);
  const newMaster=gardenSeenMaster!==null&&g.cycle>gardenSeenMaster;
@@ -149,13 +151,13 @@ function paintGarden(d){
  $('#gardenStage').textContent=g.goal;
  $('#gardenProgress').replaceChildren(gardenLeaves(g));
  $('#gardenLevel').textContent=gardenLevel(g);
- $('#gardenCounts').replaceChildren(...gardenCounts(d));
+ $('#gardenHomework').textContent=d.counts?.homework?'Homework '+d.counts.homework:'';
  const bloom=$('#gardenBloom');
  const label=show($('#gardenArt'),'gardenCurrentMeaning',bloom.firstElementChild);
  if(!label)bloom.replaceChildren();
  else if(!bloom.firstElementChild)bloom.append(label);
  $('#gardenSource').textContent=(g.master||newMaster)?
-  'Grown from a seed left by your '+StudioGardenArt.variety(gardenOwner,g.cycle-1).name+'.':'';
+  'Grown from a seed left by your '+StudioGardenArt.variety(gardenOwner,g.cycle-1,gardenOrder).name+'.':'';
  $('#gardenMasterMessage').hidden=!(g.master||newMaster);
  $('#learningGarden').classList.remove('hidden');
 }
@@ -732,6 +734,14 @@ $('#learningTaskForm').onsubmit=async e=>{
 };
 const progressPeriods=['week','months_1','months_3','months_6','months_12','all','month'];
 let progressOwner='',progressPeriod='week',progressSnapshot=null;
+function practiceMetrics(counts,missing=null){
+ return [['Reading',counts.read??missing],['Listening',counts.listen??missing],['Shadowing',counts.shadow??missing]];
+}
+function progressMetric(title,value){
+ const row=make('div','monthly-progress-metric');
+ row.append(make('span','',title),make('strong','',value));
+ return row;
+}
 function paintProgress(){
  const selector=$('#myProgressPeriod'),host=$('#myProgressList'),details=$('#myProgressDetails');
  if(!progressSnapshot||!selector||!host)return;
@@ -745,9 +755,9 @@ function paintProgress(){
  }
  const values=available[progressPeriod];if(!values)return;
  selector.value=progressPeriod;host.replaceChildren();
- for(const [title,value] of [['학습일',values.days+'일'],['완료 수업',values.lessons+'회'],['작성 일기',values.journals==null?'비공개':values.journals+'편']]){
-  const row=make('div','monthly-progress-metric');row.append(make('span','',title),make('strong','',value));host.append(row)
- }
+ const metrics=[['학습일',values.days+'일'],['완료 수업',values.lessons+'회'],['작성 일기',values.journals==null?'비공개':values.journals+'편']];
+ for(const [name,count] of practiceMetrics(values))metrics.push([name,count==null?'—':count+'회']);
+ for(const [title,value] of metrics)host.append(progressMetric(title,value));
  if(details)details.hidden=progressPeriod!=='week'||!details.childElementCount;
 }
 $('#myProgressPeriod')?.addEventListener('change',()=>{const selected=$('#myProgressPeriod').value;if(progressPeriods.includes(selected)){progressPeriod=selected;paintProgress()}});
@@ -759,8 +769,9 @@ function paintMistakeProgress(snapshot){
  box.id='mistakeProgress';
  header.append(make('strong','','오답 복습 · 오늘 기준'),button('오답노트','secondary',()=>void openMyMistakes()));
  for(const [key,label] of [['due','오늘 복습'],['waiting','다음 복습'],['completed','복습 완료']]){
-  const row=make('div','monthly-progress-metric');row.dataset.review=key;
-  row.append(make('span','',label),make('strong','',snapshot[key]+'개'));metrics.append(row);
+  const row=progressMetric(label,snapshot[key]+'개');
+  row.dataset.review=key;
+  metrics.append(row);
  }
  box.append(header,metrics);progress.append(box);
 }

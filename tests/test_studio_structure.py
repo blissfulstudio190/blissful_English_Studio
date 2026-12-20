@@ -913,7 +913,10 @@ class StudioStructure(unittest.TestCase):
         self.assertNotIn('id="viewToggle"',footer)
         self.assertLess(footer.index('id="businessFooter"'),footer.index('class="policyLinks"'))
         self.assertLess(footer.index('class="policyLinks"'),footer.index('id="contactCenterOpen"'))
-        self.assertIn('<span>고객센터</span>',footer)
+        contact=footer.split('id="contactCenterOpen"',1)[1].split('</button>',1)[0]
+        self.assertIn('aria-label="고객센터"',contact)
+        self.assertIn('<svg',contact)
+        self.assertNotIn('>고객센터<',contact)
         self.assertIn('position:var(--support-placement,fixed)!important;z-index:45',page)
         self.assertIn('--support-placement:static;--support-row:auto',page)
         self.assertIn("trigger.className='business-name-admin'",page)
