@@ -32,6 +32,7 @@
    const pending=data.recentKeys(readLocal(pendingKey));
    const seed=data.recentKeys(readLocal(key));
    const result=await api('studio/speaking-history',{exam:kind,account,seed,pending});
+   StudioSpeakingQuestionBank.releaseThrough(result.edition);
    if(!Array.isArray(result.keys))throw new Error('history unavailable');
    const remaining=data.recentKeys(readLocal(pendingKey)).filter(value=>!pending.includes(value));
    writeLocal(pendingKey,remaining);
@@ -564,7 +565,7 @@
   const actions=make('div','board-actions'),info=make('p','tiny'),notice=make('p','message'),estimate=make('p','');
   const save=make('button','secondary','결과 요약 저장'),rate=make('button','secondary','AI 예상 범위');
   save.type=rate.type='button';notice.setAttribute('role','status');
-  info.textContent='저장한 요약은 Karen도 볼 수 있습니다. 최근 60개만 보관하며 녹음과 답변 원문은 제외됩니다.';
+  info.textContent='저장한 요약은 Karen과 담당 강사가 확인합니다. 최근 60개만 보관하며 녹음과 답변 원문은 제외됩니다.';
   let band='',ratedText='',saving=false,rating=false,saved='';
   const evidence=()=>questions.map((q,i)=>({task:q.type,question:q.prompt,context:data.taskContext(q),transcript:results[i]?.transcript?.trim()||''}));
   function update(){

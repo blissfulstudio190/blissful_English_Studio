@@ -139,12 +139,30 @@ const topics = {
   'a slow morning|a home movie night|a nearby cafe|a day without screens|a relaxing evening|a home spa day|a weekend brunch|a puzzle|a favorite blanket|a local day trip|a board game|a rainy afternoon|a balcony garden'
  ];
  const themes=Object.keys(topics);
+ // Everyday actions tailored to each survey topic. The index pairs each action with its scene.
+ const routines=[
+ 'find a quiet moment at home|prepare breakfast|check your home before leaving|start your day at home|share household chores|put things away|relax after a long day|take care of household appliances|get ready for bed|run errands near home|choose furniture|air out your home|set the table for guests',
+ 'catch a train|explore a market on vacation|plan a scenic drive|find your way around a new city|pack for a trip|pass the time before a flight|learn about the history of a place|plan a day by the sea|check into a hotel|prepare for a hike|pick out souvenirs|buy a bus ticket|explore a city on foot',
+ 'organize your supplies|get started with a new hobby|make time for a project|set up your work area|meet people with similar interests|follow an online lesson|choose a handmade gift|look after your equipment|find activities near home|decide what to keep|practice a difficult skill|share something you made|find exhibits to visit',
+ 'plan your workday|prepare for a meeting|get to work|divide up tasks|spend your lunch break|learn a new skill at work|get ready for a video call|keep track of deadlines|prepare for a business trip|meet people at work events|schedule meetings|respond to requests|welcome a new colleague',
+ 'find a place to study|divide up group work|prepare for class|review your notes|study online|practice speaking a foreign language|prepare for an exam|check information for a project|study a new chapter|prepare for a study session|review vocabulary|check your mistakes|rehearse a presentation',
+ 'choose a film to watch|find local screenings|get tickets at the theater|find music from a movie|discuss movie characters|decide whether to keep watching a film|choose a film for a family gathering|find films about real events|prepare to watch a movie outdoors|learn about new releases|choose a comedy|get snacks before a film|discuss the ending without giving it away',
+ 'plan a night out at a concert|listen to music on the go|discover a new album|find live music nearby|watch music videos|choose music for exercise|spend time around street performers|learn to play a song|listen to radio programs|choose a song to sing|rediscover old songs|plan a festival visit|use music to unwind',
+ 'get to the park|pack for a picnic|choose a walking route|enjoy a garden in spring|spend time with family outdoors|watch wildlife|take breaks during a walk|prepare for a bike ride|cool off on a hot day|find outdoor performances|enjoy the changing seasons|spend an afternoon by the river|prepare for a nature walk',
+ 'pay for purchases|decide whether clothes fit|shop close to home|compare prices online|find what you need in a large store|look for discounts|choose a present|pick out clothes|check the condition of used goods|decide which reviews to trust|shop for groceries|find new products|track a delivery',
+ 'follow a recipe|make breakfast|choose street food|pack lunch|prepare for a holiday meal|clean up after cooking|choose a dish when eating out|decide on dessert|pick a snack|plan a meal for guests|adjust the flavor of a dish|learn new cooking skills|find local food when traveling',
+ 'warm up|plan a run|choose a fitness class|pack for the gym|organize exercise with a friend|stretch after a workout|practice with a team|shop for sports shoes|track your progress|plan a week of exercise|prepare for outdoor sports|exercise at home|prepare for a race',
+ 'get ready before entering the water|choose a lane|look after your goggles|practice between lessons|enter the water safely|prepare for a day at the beach|get ready to go home after a swim|improve your technique|check pool rules|watch swimming competitions|pack for the pool|protect yourself from the sun|control your breathing while swimming',
+ 'choose a new book|find a book at the library|prepare for a book discussion|keep track of characters|settle in for a long read|browse a bookstore|listen to books|look for clues in a story|learn more about an interesting person|make time for reading|organize digital books|decide which book reviews to read|talk about a book with friends',
+ 'choose where to meet|make plans in a group chat|celebrate birthdays|enjoy a hobby together|keep in touch with old friends|organize a day out|catch up over the phone|reconnect with people|decide where to eat together|spend time with friends nearby|mark special occasions|share photos with friends|plan a group trip',
+ 'spend a free morning|set up a movie night|choose a cafe nearby|take a break from your phone|unwind at home|make time for self-care|plan a weekend brunch|solve a puzzle|make your room comfortable|plan a short outing|choose a game to play|spend a rainy day indoors|look after plants'
+ ].map(row=>row.split('|'));
  const topicSets=Object.fromEntries(themes.map((topic,i)=>[topic,[
   topics[topic],alternateTopics[topic],...subjects[i].split('|').map((subject,j)=>[
    ['Describe','Give me a clear picture of','Tell me what stands out about'][j%3]+' '+subject+'. Include two specific details.',
-   ['When does '+subject+' usually come up in your daily life? Walk me through what you do.',
-    'How often do you spend time thinking about or planning for '+subject+'? Explain your routine.',
-    'What do you usually do when someone asks you about '+subject+'? Take me through a typical conversation.'][j%3],
+   ['How do you usually '+routines[i][j]+'? Walk me through the steps.',
+    'When you '+routines[i][j]+', what do you do first? What comes next?',
+    'Tell me how you normally '+routines[i][j]+'. What part of that routine matters most to you?'][j%3],
    'Tell me about '+['an unexpected change','a problem you solved','a pleasant surprise','a decision you made','a funny incident','a first experience','a memorable conversation'][j%7]+' involving '+subject+'. What happened?'
   ])
  ]]));
@@ -155,7 +173,7 @@ const topics = {
  const related=['Tell me about a time you had to arrange a new time for an appointment.','Tell me about a time you contacted a business to change a reservation or request.',
  ...'a lost receipt|an unexpected fee|a long waiting list|a late delivery|a helpful employee|an incorrect order|a broken machine|a misunderstanding over the phone|a last-minute invitation|a delayed train|bad weather during an outing|a forgotten password|an early closing time|a missing ticket|a refund request|a damaged package|a crowded venue|a language barrier|a special dietary request|a surprise upgrade|a payment problem|a confusing website|a lost bag|a missed call|a double booking|a change of address|an urgent repair|a sold-out event|a wrong turn|an unexpected guest'.split('|').map(x=>'Tell me about an experience involving '+x+'. What did you do and how did it turn out?')];
  const issues='public transport|neighborhood safety|home cooking|remote work|adult education|local tourism|public libraries|music streaming|outdoor sports|family celebrations|volunteer work|recycling|online privacy|housing costs|community gardens|street food|children’s play spaces|car sharing|public art|pet care|daily exercise|workplace training|language learning|small businesses|travel planning|news reporting|gift giving|grocery shopping|customer service|school lunches|live entertainment|local festivals|health education|weekend jobs|city parks|water conservation|digital payments|home deliveries|public beaches|road safety|school uniforms|museum admission|career advice|sports clubs|book publishing|urban farming|weather forecasts|bike rentals|night markets|working hours|childcare|historic buildings|food waste|social media|community events'.split('|');
- const comparisonPool=[...comparisons.flat(),...issues.map(x=>'How has '+(x.endsWith('s')?'the situation with ':'')+x+' changed since you were younger? Give an example from each period.')];
+ const comparisonPool=[...comparisons.flat(),...issues.map(x=>'Think about '+x+' when you were younger. What is different today? Give an example from each period.')];
  const opinionPool=[...opinionTopics.flat(),...issues.map(x=>'What is one change you would recommend in the area of '+x+'? Who would benefit and why?')];
  const scenes=[
   "A baker is kneading dough on a wooden counter. There are trays of bread behind him.",
@@ -297,7 +315,7 @@ Animal care|Feeding routines|Dog training|Grooming basics`.split('\n').map(row=>
    prompts:['When and where will the session on '+a.toLowerCase()+' begin?',
     'I was told that '+b.toLowerCase()+' would take place in '+room+'. Is that right?',
     'Could you tell me about both sessions in '+room+' at the '+name.toLowerCase()+' workshop?'],
-   hints:[a+' starts at '+rows[1][0]+' in '+room+'.','No. '+b+' takes place in '+other+'.',a+' at '+rows[1][0]+' and '+c+' at '+rows[3][0]+'.']});
+   hints:['The session on '+a.toLowerCase()+' starts at '+rows[1][0]+' in '+room+'.','No. The session on '+b.toLowerCase()+' takes place in '+other+'.',a+' at '+rows[1][0]+' and '+c+' at '+rows[3][0]+'.']});
   if(i<44){
    const subject=name.toLowerCase();
    responseClusters.push(['When did you last learn something about '+subject+', and where were you?',
@@ -327,6 +345,59 @@ Animal care|Feeding routines|Dog training|Grooming basics`.split('\n').map(row=>
   'Should schools devote more class time to discussing '+x+'? Explain your view.',
   'Which has a greater influence on attitudes toward '+x+', family or the media? Give examples.'
  ][i%4]));
+ // Release prewritten groups in KST. Append only: archived exposure keys stay stable.
+ const editions=[
+  ['a winter storage area|a snowy destination|an indoor craft|the first workday of the year|a winter course|a film set in winter|a holiday concert|a frozen lake|a winter sale|a hot soup|an indoor exercise class|a heated pool|a book of essays|a New Year gathering|a cozy reading spot',
+   'a ski school|a private lesson|equipment that was the wrong size|winter travel|seasonal jobs',
+   'Winter photography|Snowshoeing|Soup making|Home insulation','winter clothing donations|indoor community sports|shorter winter workdays'],
+  ['a favorite family photo|a family trip|a handmade card|an office celebration|a study partner|a romantic comedy|a love song|a park meeting spot|a gift for a relative|a meal for two|a partner workout|a swimming partner|a family memoir|a surprise party|a family game night',
+   'a chocolate shop|a tasting session|a gift that arrived too late|family communication|holiday discounts',
+   'Chocolate making|Card design|Family history|Portrait lighting','gifts at work|school reunions|family businesses'],
+  ['a study corner|a campus tour|a new skill|a first day at work|a school orientation|a campus movie|a student band|a campus green|a stationery shop|a school cafeteria|a sports club|a beginner pool|a school library|a new classmate|a quiet weekday',
+   'a driving school|a road lesson|conflicting class schedules|school technology|after-school clubs',
+   'First aid|Study planning|Campus radio|Academic writing','later school start times|group assignments|school sports funding'],
+  ['a sunny windowsill|a spring excursion|a nature sketch|a team picnic|an outdoor lesson|a nature film|an open-air concert|a flower trail|a plant shop|a spring vegetable|a woodland run|a lakeside swim|a travel journal|a spring outing|a rooftop terrace',
+   'a garden center|a planting demonstration|an outdoor event moved indoors|spring festivals|public tree planting',
+   'Wildflower walks|Composting at home|Landscape painting|Outdoor cooking','garden spaces at work|car-free weekends|wildlife protection'],
+  ['a family keepsake|a trip with parents|a family craft|a staff appreciation event|a favorite teacher|a family drama|a song you learned at school|a family picnic spot|a flower stall|a celebration cake|a charity walk|a family swim|a childhood book|a mentor|a family photo album',
+   'a portrait studio|a family photo session|a relative who needed special arrangements|family vacations|care for older relatives',
+   'Family portraits|Cake decoration|Oral history|Accessible travel','family leave|intergenerational learning|community care'],
+  ['a fan or air conditioner|a coastal walk|a summer project|a summer work schedule|a summer course|a summer blockbuster|a beach concert|a shaded trail|a swimwear shop|a cold noodle dish|an early morning run|a seaside pool|a summer reading list|a beach outing|a cool room on a hot day',
+   'a surf shop|a board rental|a beach closure|summer recreation|water conservation at home',
+   'Ocean science|Sunrise yoga|Paddle boarding|Cold desserts','public swimming lessons|summer school|beach cleanup programs']
+ ];
+ let released=0;
+ function releaseThrough(month){
+  if(!Number.isInteger(month))return;
+  while(released<Math.min(month,editions.length)){
+   const [themesList,role,events,debates]=editions[released++];
+   themesList.split('|').forEach((subject,i)=>topicSets[themes[i]].push([
+    'Describe '+subject+' in detail. What would someone notice first?',
+    'Think about '+subject+'. How does it fit into your routine at this time of year?',
+    'Recall a memorable experience involving '+subject+'. What happened first, and how did it end?'
+   ]));
+   const [place,item,incident,change,policy]=role.split('|');
+   scenarios.push([place,item,item,place.slice(2),'available dates, group size and fees']);
+   related.push('Tell me about a time you had to deal with '+incident+'. How did you handle it?');
+   comparisonPool.push('Compare '+change+' today with what you remember from ten years ago. What led to the changes?');
+   opinionPool.push('What do people in your community think about '+policy+'? Give your own view and explain it.');
+   const venues=['Main hall','Community room','East wing','Studio B'];
+   events.split('|').forEach((event,i)=>{
+    const room=venues[i],at=clock(540+i*30),end=clock(645+i*30);
+    infoSets.push({title:event+' open house',rows:[[at,'Introduction',room],[clock(585+i*30),'Group practice','Annex'],[end,'Questions and answers',room]],
+     prompts:['Where and when does the '+event.toLowerCase()+' introduction take place?',
+      'Is the group practice for '+event.toLowerCase()+' in '+room+'?',
+      'Which two activities are in '+room+' during the '+event.toLowerCase()+' open house?'],
+     hints:[room+' at '+at+'.','No, in the Annex.','Introduction at '+at+' and questions at '+end+'.']});
+    responseClusters.push(['How interested are you in '+event.toLowerCase()+', and why?',
+     'Where would you look for information on '+event.toLowerCase()+'?',
+     'Would you prefer to learn about '+event.toLowerCase()+' through videos or a class? Explain.']);
+    readPassages.push('Welcome to the '+event.toLowerCase()+' open house. The introductory talk will begin at '+at+' in the area marked '+room+'. Please collect your visitor badge at the entrance. A volunteer will show you the way to the annex for the group activity.');
+    if(i<2)readPassages.push('Thanks for calling the '+event.toLowerCase()+' program office. Our next course starts on Saturday, and registration closes at noon on Thursday. To reserve a place for a group, leave your contact details and the number of participants after the tone.');
+   });
+   for(const topic of debates.split('|'))opinions.push('Some people want more support for '+topic+'. Do you agree with them? Give specific reasons and an example.');
+  }
+ }
  Object.freeze(pictures);
- return Object.freeze({topicSets,related,comparisonPool,opinionPool,topics,alternateTopics,scenarios,information,readPassages,responseClusters,infoSets,opinions,pictures,comparisons,opinionTopics});
+ return Object.freeze({releaseThrough,topicSets,related,comparisonPool,opinionPool,topics,alternateTopics,scenarios,information,readPassages,responseClusters,infoSets,opinions,pictures,comparisons,opinionTopics});
 })();

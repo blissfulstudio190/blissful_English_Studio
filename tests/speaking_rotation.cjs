@@ -55,3 +55,20 @@ for(let i=0;i<30;i++){
  }
 }
 assert.equal(taken.length,90);
+for(const n of [5,10,15]){
+ const items=exam.buildToss().questions;
+ const practice=exam.quickPractice(items,n,['Use provided information']);
+ assert.equal(practice[0].type,'Use provided information');
+ assert.equal(practice.filter(x=>x.information).length,3);
+ assert.ok(practice.every(q=>items.includes(q)));
+}
+for(let month=0;month<=6;month++){
+ bank.releaseThrough(month);
+ bank.releaseThrough(month);
+ const spoken=Object.values(bank.topicSets).flat(2).concat(bank.related,bank.comparisonPool,bank.opinionPool);
+ assert.equal(unique(spoken)+bank.scenarios.length*2+1,900+month*50);
+ const written=[...bank.readPassages,...bank.responseClusters.flat(),...bank.infoSets.flatMap(s=>s.prompts),...bank.opinions];
+ assert.equal(unique(written)+100,550+month*33);
+ assert.ok([...spoken,...written].every(x=>typeof x==='string'&&!/undefined|null|\[object/.test(x)));
+}
+console.log('Six monthly editions, complete task groups and text integrity passed.');

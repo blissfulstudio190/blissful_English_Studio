@@ -139,6 +139,6 @@
    if(document.querySelector('[data-dirty]')&&!confirm('작성 중인 일지를 닫고 로그아웃할까요?'))return;
    try{await api('instructor/classroom',{action:'logout'});reset();say('로그아웃했습니다.');}catch(e){error(e);}
   };
-  classroom().catch(e=>{if(login.hidden)error(e);});
+  classroom().catch(e=>{if(login.hidden){reset();error(e);}});
  }
 })();

@@ -461,7 +461,7 @@ function speakingProgress(owner,teacher=false){
     if(!teacher){
      const tools=make('div','board-actions');
      tools.append(button('삭제','secondary',()=>{
-      if(valid()&&confirm('이 요약을 삭제하면 Karen의 수업 기록 화면에서도 사라집니다. 삭제할까요?'))void load({action:'delete',attempt:r.attempt,account:owner});
+      if(valid()&&confirm('이 요약을 삭제하면 수업 기록 화면에서도 사라집니다. 삭제할까요?'))void load({action:'delete',attempt:r.attempt,account:owner});
      }));
      row.append(tools);
     }

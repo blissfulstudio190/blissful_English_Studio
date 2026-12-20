@@ -73,3 +73,18 @@ class InstructorScope(unittest.TestCase):
         self.assertEqual(self.student.post(self.results,json=dict(payload,account='b')).status_code,403)
         self.student.post(self.results,json=dict(payload,action='delete'))
         self.assertEqual(self.admin.get(self.results+'?owner=a').json['rows'],[])
+
+    def test_full_mock_only(self):
+        from studio_speaking_estimate import full_mock, parse_estimate
+        from studio_speaking_results import TASKS
+        rows = [dict(task=task, question='Prompt', context='', transcript='Sample answer')
+                for task,n in zip(TASKS['toss'],(2,2,3,3,1)) for _ in range(n)]
+        valid = full_mock(dict(exam='toss',items=rows))
+        invalid = dict(output=[dict(content=[dict(type='output_text',text='{"band":"999"}')])])
+        with self.assertRaises(ValueError):
+            parse_estimate(invalid,valid)
+        with self.assertRaises(ValueError):
+            full_mock(dict(exam='toss',items=rows[:-1]))
+        rows[2]['transcript']=''
+        with self.assertRaises(ValueError):
+            full_mock(dict(exam='toss',items=rows))

@@ -86,7 +86,8 @@ def register_routes(app):
             if exam not in ('opic', 'toss') or not valid_history(exam, seed, pending):
                 return context.error('출제 기록 형식을 확인해 주세요.')
             keys = merge_history(c, student['id'], exam, seed, pending)
-            return no_store({'keys': keys})
+            today = context.now()
+            return no_store({'keys': keys, 'edition': max(0, (today.year - 2027)*12 + today.month)})
 
     @app.route('/api/studio/speaking-feedback', methods=['GET', 'POST'])
     def speaking_feedback():

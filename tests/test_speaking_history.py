@@ -1,4 +1,5 @@
 import sqlite3
+from datetime import datetime
 import unittest
 from contextlib import nullcontext
 from unittest.mock import patch
@@ -19,7 +20,7 @@ class SpeakingHistoryTest(unittest.TestCase):
         conn.execute("INSERT INTO students VALUES ('a'),('b')")
         self.identity = {'id': 'a', 'guest_trial': False}
         mocks = patch.multiple(routes.context, db=lambda: nullcontext(conn),
-                               auth=lambda: False, review_request=lambda: False,
+                               auth=lambda: False, review_request=lambda: False, now=lambda: datetime(2026,12,20),
                                student=lambda c: self.identity, body=lambda: request.json,
                                error=lambda message, status=400: (message, status))
         mocks.start()
