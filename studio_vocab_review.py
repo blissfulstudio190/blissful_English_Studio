@@ -1,6 +1,7 @@
 """One review schedule for spaced repetition and explicit mastery in My Notebook."""
 from datetime import timedelta
 import json
+from studio_review_periods import REVIEW_MONTH_SQL, review_cohorts, review_months
 
 REVIEW_INTERVALS = (1, 3, 7, 14, 30)
 
@@ -13,18 +14,36 @@ def init_vocab_review(c):
         DELETE FROM vocab_review_schedule WHERE item_id=OLD.id; END""")
 
 
-def vocab_review_due(c,owner,day,*,items=False):
-    args=(owner,len(REVIEW_INTERVALS),day)
-    where=""" FROM studio_items i LEFT JOIN vocab_review_schedule v ON v.item_id=i.id
-        WHERE i.owner=? AND i.kind='vocab' AND COALESCE(v.stage,0)<? AND COALESCE(v.next_review,'')<=?"""
-    count=c.execute('SELECT COUNT(*)'+where,args).fetchone()[0]
+# Historical vocabulary had five practice rounds. Legacy round 4 remains
+# Reconsolidate until reviewed; new round 3 advances directly to Remembered.
+VOCAB_STAGE_SQL = f"CASE WHEN COALESCE(v.stage,0)>={len(REVIEW_INTERVALS)} THEN 4 WHEN COALESCE(v.stage,0)>=3 THEN 3 ELSE COALESCE(v.stage,0) END"
+VOCAB_BASE_SQL = """ FROM studio_items i LEFT JOIN vocab_review_schedule v ON v.item_id=i.id
+        WHERE i.owner=? AND i.kind='vocab'"""
+
+
+def vocab_review_cohorts(c,owner):
+    return review_cohorts(c.execute('SELECT '+REVIEW_MONTH_SQL+','+VOCAB_STAGE_SQL+',COUNT(*)'+VOCAB_BASE_SQL+' GROUP BY 1,2',(owner,)))
+
+
+def vocab_review_due(c,owner,day,*,items=False,stage=None,offset=0,month='all'):
+    base = VOCAB_BASE_SQL
+    params = (owner,)
+    if month!='all':
+        base += ' AND ('+REVIEW_MONTH_SQL+')=?'
+        params += (month,)
+    due = " AND COALESCE(v.stage,0)<? AND COALESCE(v.next_review,'')<=?"
+    count = c.execute('SELECT COUNT(*)'+base+due,(*params,len(REVIEW_INTERVALS),day)).fetchone()[0]
     if not items:return count
+    cohorts = vocab_review_cohorts(c,owner)
+    stages = cohorts.get(month,[0]*5)
+    where,args = (base+due,(*params,len(REVIEW_INTERVALS),day)) if stage is None else (base+' AND ('+VOCAB_STAGE_SQL+')=?',(*params,stage))
     rows=[]
-    for row in c.execute('SELECT i.id, i.payload, COALESCE(v.stage,0) stage'+where+
-        ' ORDER BY COALESCE(v.next_review,\'\'),i.created,i.id LIMIT 20',args):
+    for row in c.execute("SELECT i.id,i.payload,COALESCE(v.stage,0) stage,COALESCE(v.next_review,'') next_review,"+VOCAB_STAGE_SQL+" review_stage"+where+
+        " ORDER BY COALESCE(v.next_review,''),i.created,i.id LIMIT 20 OFFSET ?",(*args,offset)):
         value=json.loads(row['payload'])
-        rows.append(dict(id=row['id'],expression=value.get('expression',''),meaning=value.get('meaning',''),stage=row['stage']))
-    return dict(due=count,items=rows)
+        rows.append(dict(id=row['id'],expression=value.get('expression',''),meaning=value.get('meaning',''),stage=row['stage'],
+                         review_stage=row['review_stage'],next_review=row['next_review'],due=row['stage']<len(REVIEW_INTERVALS) and row['next_review']<=day))
+    return dict(due=count,items=rows,stages=stages,total=count if stage is None else stages[stage],months=review_months(cohorts))
 
 
 def mastered_vocab_ids(c,owner):
@@ -55,7 +74,7 @@ def review_vocab(c,owner,data,today):
     if not row:raise LookupError('표현을 찾을 수 없습니다.')
     if row['stage']!=expected or row['stage']>=len(REVIEW_INTERVALS) or row['next_review']>today.isoformat():
         raise RuntimeError('이미 복습했거나 아직 복습 날짜가 되지 않았어요.')
-    stage=expected+1 if remembered else 0
+    stage=(len(REVIEW_INTERVALS) if expected>=3 else expected+1) if remembered else 0
     interval=REVIEW_INTERVALS[min(stage-1,len(REVIEW_INTERVALS)-1)] if remembered else 1
     c.execute("""INSERT INTO vocab_review_schedule VALUES(?,?,?,?) ON CONFLICT(item_id)
         DO UPDATE SET stage=excluded.stage,next_review=excluded.next_review,last_review=excluded.last_review""",

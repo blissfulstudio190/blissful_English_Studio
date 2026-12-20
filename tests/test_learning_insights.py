@@ -155,6 +155,51 @@ class LearningInsightsTests(unittest.TestCase):
         self.assertEqual(self.call(path,data={'id':'a-vocab','remembered':False,'stage':1}).json['due'],0)
         self.c.execute("DELETE FROM studio_items WHERE id='a-vocab'")
         self.assertEqual(self.c.execute('SELECT COUNT(*) FROM vocab_review_schedule').fetchone()[0],0)
+    def test_vocab_5r_counts_and_stage_filter_preserve_existing_rounds(self):
+        for index in range(6):
+            self.c.execute('INSERT INTO studio_items VALUES(?,?,?,?,?)', (f'stage-{index}','vocab','a',json.dumps({'expression':f'Expression {index}'}),1))
+            self.c.execute('INSERT INTO vocab_review_schedule VALUES(?,?,?,?)',(f'stage-{index}',index,'2099-01-01','2026-12-16'))
+        self.c.commit()
+        self.assertEqual(self.call('vocab-review').json['stages'],[2,1,1,2,1])
+        recon=self.call('vocab-review?stage=3').json
+        self.assertEqual(recon['total'],2)
+        self.assertEqual([r['stage'] for r in recon['items']],[3,4])
+        self.assertTrue(all(r['review_stage']==3 and not r['due'] for r in recon['items']))
+        done=self.call('vocab-review?stage=4').json
+        self.assertEqual(done['items'][0]['id'],'stage-5')
+        self.assertEqual(self.call('vocab-review?stage=3','b').json['items'],[])
+        self.assertEqual(self.call('vocab-review?stage=5').status_code,400)
+        self.assertEqual(self.call('vocab-review?stage=3&offset=20').json['items'],[])
+        # A newly successful Reconsolidate review reaches Remembered directly.
+        self.c.execute("UPDATE vocab_review_schedule SET next_review='2026-12-17' WHERE item_id='stage-3'")
+        self.c.commit()
+        self.assertEqual(self.call('vocab-review?stage=4',data={'id':'stage-3','stage':3,'remembered':True}).status_code,200)
+        self.assertEqual(self.c.execute("SELECT stage FROM vocab_review_schedule WHERE item_id='stage-3'").fetchone()[0],5)
+
+    def test_vocab_month_cohort_counts_filter_and_review(self):
+        nov=datetime.fromisoformat('2026-11-30T23:59:59+09:00').timestamp()
+        dec=datetime.fromisoformat('2026-12-01T00:00:00+09:00').timestamp()
+        for ident,owner,created,stage in [('nov-due','a',nov,0),('nov-wait','a',nov*1000,3),('dec-due','a',dec,1),('private-nov','b',nov,4)]:
+            self.c.execute('INSERT INTO studio_items VALUES(?,?,?,?,?)',(ident,'vocab',owner,json.dumps({'expression':ident}),created))
+            self.c.execute('INSERT INTO vocab_review_schedule VALUES(?,?,?,?)',(ident,stage,'2099-01-01' if stage>=3 else '2026-12-17','2026-12-16'))
+        self.c.commit()
+        path='vocab-review?month=2026-11'
+        before=self.call(path).json
+        self.assertEqual(before['stages'],[1,0,0,1,0])
+        self.assertEqual(before['months'],['2026-12','2026-11','1970-01'])
+        self.assertEqual(before['due'],1)
+        self.assertEqual([r['id'] for r in before['items']],['nov-due'])
+        self.assertEqual([r['id'] for r in self.call(path+'&stage=3').json['items']],['nov-wait'])
+        self.assertEqual(self.call(path+'&stage=3&offset=20').json['items'],[])
+        self.assertEqual(self.call(path,'b').json['stages'],[0,0,0,1,0])
+        self.assertEqual(self.call('vocab-review?month=2025-11').json['stages'],[0]*5)
+        self.assertEqual(self.call('vocab-review?month=2026-13').status_code,400)
+        self.assertEqual(self.call('vocab-review?month=2026-12').json['stages'],[0,1,0,0,0])
+        reviewed=self.call(path,data={'id':'nov-due','stage':0,'remembered':True}).json
+        self.assertEqual(reviewed['stages'],[0,1,0,1,0])
+        self.assertEqual(reviewed['due'],0)
+        self.assertEqual(self.c.execute("SELECT created FROM studio_items WHERE id='nov-due'").fetchone()[0],nov)
+
     def test_first_visit_without_journal_schema(self):
         self.c.execute('DROP TABLE private_diary')
         self.c.execute('DROP TABLE diary_titles')

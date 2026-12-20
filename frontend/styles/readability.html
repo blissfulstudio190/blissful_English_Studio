@@ -787,9 +787,6 @@
  #teacherReaderPage .reader-progress input,#teacherReaderPage .reader-toolbar input[type=range]{accent-color:var(--studio-ui-play)}
  #teacherReaderPage .reader-page-list button{color:var(--studio-ui-secondary)}
  #teacherReaderPage .reader-page-list button[aria-current=true]{color:var(--studio-lavender-ink);border-color:var(--studio-ui-accent);border-inline-start:4px solid var(--studio-ui-accent)}
- #teacherReaderPage #readerShadowToggle[aria-pressed=true]{
-  background-color:#e9e2f6!important;border-color:#60487d!important;box-shadow:inset 0 0 0 1px #60487d
- }
  #teacherReaderPage .reader-hero>#readerShadowToggle{flex:0 0 44px;inline-size:44px!important;block-size:44px!important;align-self:start;margin:0}
  #teacherReaderPage .reader-pdf-selection-band{display:block;z-index:0}
  @media(max-width:760px){
@@ -962,16 +959,8 @@
 #studentProgress .progress-summary-head>select{width:auto;max-width:54%;min-width:0;min-height:40px;font-size:13px;margin:0;flex:0 1 auto}
 #studentProgress #mistakeProgress{margin-top:8px;padding-top:6px;border-top:1px solid var(--studio-surface-border);min-width:0}
 #studentProgress #mistakeProgress .progress-summary-head{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin:0 0 5px;font-size:16px}
-#studentProgress #mistakeProgress button{min-height:var(--studio-ui-control);margin:0;width:auto;padding:5px 8px}
-#studentProgress #mistakeProgress .monthly-progress-metric[data-review=due]{--review-bg:#eee8f7;--review-ink:#523b76}
-#studentProgress #mistakeProgress .monthly-progress-metric[data-review=waiting]{--review-bg:#eaf2fc;--review-ink:#284d78}
-#studentProgress #mistakeProgress .monthly-progress-metric[data-review=completed]{--review-bg:#e6f0e5;--review-ink:#30583c}
-#studentProgress #mistakeProgress .monthly-progress-metric{background:var(--review-bg)}
-#studentProgress #mistakeProgress .monthly-progress-metric>:is(span,strong){color:var(--review-ink)}
-#studentProgress #mistakeProgress .monthly-progress-metric>span{font-size:14px;word-break:keep-all}
-#studentProgress #mistakeProgress .monthly-progress-metric[data-review=completed]>span{font-family:var(--studio-display-font);font-weight:400;font-synthesis:none;white-space:nowrap;overflow-wrap:normal}
-#studentProgress :is(#myProgressList,.mistake-progress-counts){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;max-width:100%}
-#studentProgress #mistakeProgress .mistake-progress-counts{grid-template-columns:repeat(2,minmax(0,1fr)) minmax(max-content,1fr)}
+#studentProgress #mistakeProgress .progress-summary-head>button{min-height:var(--studio-ui-control);margin:0;width:auto;padding:5px 8px}
+#studentProgress #myProgressList{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;max-width:100%}
 #studentProgress .monthly-progress-metric{display:grid;gap:2px;justify-items:center;align-content:center;min-width:0;text-align:center;background:var(--studio-surface-subtle,#f1f0f3);border-radius:8px;padding:8px 3px;font-family:"Gowun Dodum","Noto Sans KR",sans-serif}
 #studentProgress .monthly-progress-metric>span{font-size:13px;line-height:1.35;color:var(--studio-ui-muted);overflow-wrap:anywhere}
 #studentProgress .monthly-progress-metric>strong{font-size:23px;line-height:1.2;font-weight:700;font-variant-numeric:tabular-nums;color:var(--studio-ui-ink);overflow-wrap:anywhere}
@@ -2462,13 +2451,13 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
 
 <style id="expanded-controls">
 /* The existing accent tokens mark expanded button controls; do not alter sizing or spacing. */
-:is(main.wrap,dialog,header) :is(button[aria-expanded=true],details[open]>summary[data-study-icon]):not(:disabled){
+:is(main.wrap,dialog,header) :is(button[aria-expanded=true]:not(:where(.study-shadow-toggle,[data-study-icon="shadowing"])),details[open]>summary[data-study-icon]):not(:disabled){
  background:var(--studio-lavender-surface,#eee8fa);color:var(--studio-lavender-ink,#463360);border-color:var(--studio-ui-accent,#9781c1);box-shadow:inset 0 0 0 1px var(--studio-ui-accent,#9781c1)
 }
 /* Open and active Reader tools retain an immediate visible state in the toolbar
    or its overflow. Do not animate the state indication behind the disclosure. */
 #teacherReaderPage :is(button[aria-expanded],button[aria-pressed],details>summary[data-study-icon]){transition:none!important}
-#teacherReaderPage :is(button[data-study-icon][aria-expanded=true],button[data-study-icon][aria-pressed=true],details[open]>summary[data-study-icon]):not(:disabled):not([data-color]),
+#teacherReaderPage :is(button[data-study-icon][aria-expanded=true],button[data-study-icon][aria-pressed=true],details[open]>summary[data-study-icon]):not(:disabled):not([data-color],:where([data-study-icon="shadowing"])),
 #teacherReaderPage #readerSavedAnnotations[aria-expanded=true]:not(:disabled){
  background:var(--studio-lavender-surface,#eee8fa)!important;color:var(--studio-lavender-ink,#463360)!important;border-color:var(--studio-ui-accent,#9781c1)!important;box-shadow:inset 0 0 0 1px var(--studio-ui-accent,#9781c1)
 }
@@ -2738,8 +2727,6 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  #notesPanel .notebook-add-disclosure[open]{padding-bottom:12px}
  #notesPanel .notebook-review-filter{margin:8px 0}
  #notesPanel .notebook-vocab-entry{margin:0;padding:12px 4px;border:0;border-bottom:1px solid var(--studio-surface-border,#dedbd9);border-radius:0;background:transparent;box-shadow:none}
- #notesPanel .notebook-vocab-entry.vocab-mastered> b{color:#385a83}
- #notesPanel .notebook-vocab-entry.vocab-mastered [aria-pressed=true]{color:#385a83;background:#edf3fa;border-color:#a4b9d3}
  #notesPanel .notebook-source-line{margin:3px 0;color:var(--studio-sage-ink,#46634e)}
  #notesPanel .notebook-source-line button,.notebook-selection-tools button{min-height:var(--studio-ui-control);max-width:100%;margin:0}
  #notesPanel .saved-post{background:#fff;border:1px solid var(--studio-surface-border,#dedbd9);border-radius:11px;padding:12px;margin:8px 0}
@@ -3046,10 +3033,10 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
 </style>
 <style id="studio-expression-writing-and-periods">
 @media screen{
- #notesPanel .vocab-entry-heading{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
- #notesPanel .vocab-entry-heading>b{flex:1 1 160px;min-width:0;overflow-wrap:anywhere}
- #notesPanel .vocab-mastered-check{display:inline-flex;align-items:center;gap:6px;min-height:var(--studio-ui-control);margin:0;color:var(--studio-ui-muted);font-size:13px;cursor:pointer}
- #notesPanel .vocab-mastered-check>input{width:18px;height:18px;accent-color:var(--studio-ui-accent);margin:0}
+ #notesPanel .vocab-entry-heading{display:flex;align-items:center;gap:4px;flex:1 1 0;min-width:0;overflow-wrap:anywhere}
+ #notesPanel .vocab-pronunciation>.source-study-actions{flex-wrap:nowrap;align-items:flex-start}
+ .study-mode-switch{white-space:nowrap;min-height:var(--studio-ui-control);width:auto!important}
+ #notesPanel .vocab-entry-heading>b{flex:1 1 6ch;min-width:0;overflow-wrap:anywhere}
  #notesPanel .notebook-vocab-entry .notebook-entry-actions:not(.expression-writing-controls){display:flex!important;flex-wrap:wrap!important;align-items:center;gap:6px}
  #notesPanel .notebook-vocab-entry .notebook-entry-actions:not(.expression-writing-controls)>button{display:inline-flex!important;flex:0 0 auto!important;width:auto!important;min-width:0!important;max-width:100%!important;min-height:var(--studio-ui-control)!important;height:auto!important;padding:6px 10px!important;margin:0!important;font-size:16px!important;align-items:center;justify-content:center}
  :is(#notesPanel,#learningToolsDialog) :is(.vocab-writing-panel,.vocab-linked-mistakes)[hidden]{display:none!important}
@@ -3636,7 +3623,7 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  #studentProgress .journey-next-when,#todayLearningList .today-learning-label{font-size:17px;font-weight:600;white-space:normal}
  #student :is(.slot,.preview-time,.booking-tab-menu .profile-menu-button),#accountingPage .acct-tabs button{font-size:16px;line-height:1.4}
  #student :is(.slot,.preview-time){min-height:var(--studio-ui-control)}
- #notesPanel :is(.vocab-mastered-check,.vocab-correction-feedback,.notebook-entry-actions>button){font-size:16px!important;line-height:1.45}
+ #notesPanel :is(.vocab-correction-feedback,.notebook-entry-actions>button){font-size:16px!important;line-height:1.45}
  #notesPanel .notebook-vocab-entry>b{font:400 22px/1.7 Georgia,serif}
  #profile .profile-photo-row :is(label,input,.tiny){font-size:16px!important}
  #studentJournalPage .journal-editor-meta .diary-save-status{font-size:16px!important}
@@ -3961,9 +3948,9 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
   .speaking-interview strong{font-size:18px}
  }
 
- .source-study-actions,.notebook-review-filter{display:flex;flex-wrap:wrap;align-items:center;gap:6px var(--studio-control-gap)}
+ .source-study-actions{display:flex;flex-wrap:wrap;align-items:center;gap:4px var(--studio-control-gap)}
  .source-study-actions>button,.study-text-expand{flex:0 0 auto;width:auto!important;min-height:var(--studio-ui-control);max-width:100%;margin:0!important}
- .source-study-actions>button[aria-expanded=true]{background:var(--studio-lavender-surface,#eee8fa);border-color:var(--studio-ui-accent,#9781c1);color:var(--studio-lavender-ink,#463360)}
+ .source-study-actions>button[aria-expanded=true]:not(:where(.study-shadow-toggle)){background:var(--studio-lavender-surface,#eee8fa);border-color:var(--studio-ui-accent,#9781c1);color:var(--studio-lavender-ink,#463360)}
  .reader-control-dock .reader-dock-settings.study-settings-dropdown[open]{
   flex:0 1 auto;order:0;padding:0;border:0;background:transparent;max-height:none;overflow:visible
  }
@@ -3991,7 +3978,7 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  }
  .source-study-player{container-type:inline-size}
  .source-study-player:empty{display:none}
- .source-study-actions{justify-content:space-between;margin-block:4px;min-width:0}
+ .source-study-actions{justify-content:space-between;margin-block:2px;min-width:0}
  .source-study-actions>button.study-shadow-toggle{margin-inline-start:auto!important}
  :is(main.wrap,dialog) button.study-text-expand{
   display:inline-flex;align-items:center;justify-content:center;min-width:var(--studio-ui-control);
@@ -4001,7 +3988,12 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  :is(main.wrap,dialog) button.study-text-expand::before{display:none}
  .source-study-player :is(.diary-seek,.reader-dock-row){max-width:100%;min-width:0;flex-wrap:wrap;box-sizing:border-box}
  .source-study-player .diary-seek input[type=range]{min-width:24px;max-width:100%;flex:1 1 0;width:auto!important;box-sizing:border-box;margin-inline:0}
- .source-study-player>.learning-practice{margin:4px 0;padding:4px 0;box-shadow:none;border:0;min-width:0}
+ /* One playback surface on every inline passage, not a card within a card. */
+ :is(main,dialog) .source-study-player>.learning-practice:is(.read-inline,.shadow-inline){
+  margin:2px 0;padding:0;box-shadow:none;border:0;background:transparent;min-width:0
+ }
+ .source-study-player .reader-control-dock{margin-block:2px}
+ .source-study-player .reader-control-dock>.reader-dock-row{gap:4px}
  .source-study-material{margin:6px 0}
  #myLessons #studentMaterialsPage:not(.learning-list-collapsed) .student-material-list{max-height:none;height:auto;overflow:visible}
  #studentMaterialsPage .material-month-heading{font-size:16px;font-weight:400;margin:12px 0 4px;color:var(--studio-ui-muted)}
@@ -4019,20 +4011,26 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  #notesPanel .notebook-creation-actions>details[open]>summary::after{content:"▴"}
  #notesPanel .notebook-practice-disclosure:has(#quickPracticeForm.hidden){display:none}
  #notesPanel #vocabStatus:empty{display:none}
- #notesPanel #vocabCard .list-filters{padding:6px 0;border:0;box-shadow:none;margin:0}
- #notesPanel .notebook-vocab-entry{padding:10px 4px}
- #notesPanel .vocab-entry-heading{gap:6px 8px}
- #notesPanel .vocab-entry-heading>b{font-family:Georgia,serif!important;font-size:22px;font-weight:400!important;line-height:1.45;flex:1 1 160px;min-width:0}
+ #notesPanel #vocabCard .list-filters{padding:0;border:0;box-shadow:none;margin:0;background:transparent;gap:6px}
+ #notesPanel #vocabCard .list-filters>label{flex:1 1 100px;min-width:0}
+ #notesPanel #vocabCard .list-filters>.search-filter{flex:1.3 1 120px}
+ #notesPanel #vocabCard .list-filters :is(input,select){width:100%;min-width:0;max-width:100%;box-sizing:border-box}
+ #notesPanel .notebook-review-filter{gap:2px;margin:6px 0}
+ #notesPanel .notebook-review-filter>button{width:auto!important;flex:0 0 auto;white-space:nowrap;font-size:16px;min-height:var(--studio-ui-control);margin:0;padding:4px 8px}
+ #notesPanel #vocabCount{margin:4px 0}
+ #notesPanel #vocabList>.notebook-vocab-entry{padding:8px;margin:6px 0}
+ #notesPanel .vocab-entry-heading>b{font-family:Georgia,serif!important;font-size:22px;font-weight:400!important;line-height:1.45;min-height:var(--studio-ui-control);display:flex;align-items:center}
  #notesPanel .vocab-pronunciation{min-height:var(--studio-ui-control);width:auto!important;max-width:100%;margin:0!important;flex:0 0 auto}
- #notesPanel .vocab-entry-heading .vocab-mastered-check{flex:0 0 auto;min-height:var(--studio-ui-control);margin:0;display:flex;align-items:center;gap:5px}
- #notesPanel .vocab-mastered .vocab-entry-heading>b{color:#385a83}
- #notesPanel :is(#vocabRecallControls,.vocab-entry-heading>b,.vocab-pronunciation,.extra-text)[hidden]{display:none!important}
+ #notesPanel .notebook-vocab-entry>.extra-text:empty{display:none}
+ .notebook-source-line .notebook-origin-link{width:auto!important;padding:0 2px;background:transparent;border:0;box-shadow:none;color:var(--studio-ui-ink);text-decoration:underline;text-underline-offset:3px;white-space:nowrap}
+ .notebook-origin-separator{flex:none;color:var(--studio-ui-muted)}
+ #notesPanel :is(#vocabRecallControls,.vocab-entry-heading>b,.vocab-pronunciation,.extra-text,.study-shadow-toggle)[hidden]{display:none!important}
  #notesPanel .vocab-management{flex:0 1 auto;max-width:100%;min-width:0;margin:0}
  #notesPanel .vocab-expression-editor:not([hidden]){display:grid;grid-template-columns:1fr auto;gap:6px;margin-top:6px;justify-items:end}
  #notesPanel .vocab-expression-editor :is(input,textarea){grid-column:1/-1;width:100%;min-width:0;margin:0}
  #notesPanel .vocab-expression-editor button{width:auto;margin:0}
  #notesPanel .vocab-management[open]>summary{color:#513d6b;background:#ede8f5;border-color:var(--studio-ui-accent)}
- #notesPanel .vocab-management>summary{min-height:var(--studio-ui-control);display:flex;align-items:center;font-size:16px;cursor:pointer}
+ #notesPanel .vocab-management>summary{min-height:var(--studio-ui-control);display:flex;align-items:center;font-family:var(--studio-display-font);font-size:16px;font-weight:400;cursor:pointer;padding:2px 6px;white-space:nowrap}
  #notesPanel .vocab-management>summary::before{content:'▸';width:1em;margin-right:3px}
  #notesPanel .vocab-management[open]>summary::before{content:'▾'}
  #notesPanel .vocab-reveal{min-height:var(--studio-ui-control);width:auto!important;max-width:100%;margin:4px 0}
@@ -4055,9 +4053,7 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
 }
 @media screen and (max-width:760px),screen and (max-height:520px) and (orientation:landscape){
  #studentMaterialPreview .material-top-heading{align-items:center}
- #notesPanel .vocab-entry-heading>b{flex:1 0 100%}
- #notesPanel .vocab-entry-heading>.vocab-mastered-check{margin-left:auto}
- #notesPanel .notebook-review-filter>button,.source-study-actions>button{font-size:16px;white-space:normal}
+ .source-study-actions>button{font-size:16px;white-space:nowrap}
 }
 
 /* Shadowing uses the shared icon mask. Only the glyph changes, so the
@@ -4092,27 +4088,25 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
   font-size:var(--studio-ui-control-font);box-sizing:border-box;white-space:nowrap
  }
  button.study-practice-toggle::before{flex:none;width:26px;height:26px;margin:0}
- /* When both actions are available, distinguish Practice from the adjacent headphones. */
- button.study-practice-toggle[aria-expanded=false]:has(~.study-shadow-toggle)::before{display:none}
  button.study-practice-toggle[aria-expanded=true]::before{
   background:none!important;mask:none;-webkit-mask:none;width:10px;height:10px;margin:5px 4px 0;transform:rotate(45deg);
   border-top:2px solid currentColor;border-left:2px solid currentColor
  }
  @media (max-width:760px), (max-height:540px) and (orientation:landscape) and (max-width:960px){
   @layer studioIconSizing{
-   button.study-practice-toggle:not([hidden]):not(:has(~.study-shadow-toggle)){
+   button.study-practice-toggle:not([hidden]){
     width:var(--studio-ui-control)!important;min-width:var(--studio-ui-control)!important;height:var(--studio-ui-control)!important;padding:0!important;
     &>span{display:none}
     &::before{width:32px;height:32px}
    }
   }
  }
- button.study-shadow-toggle{position:relative}
- button.secondary.study-shadow-toggle[aria-pressed=true]{
-  background:#e4d9f6;color:#392750;border:2px solid var(--studio-ui-accent,#624886)
+ button:is(.study-shadow-toggle,[data-study-icon="shadowing"]){position:relative}
+ button:is(.study-shadow-toggle,[data-study-icon="shadowing"])[aria-pressed=true]:not(:disabled){
+  background:#f2f2f2;color:#404040;border-color:#404040;box-shadow:none
  }
- button.study-shadow-toggle[aria-pressed=true]::after{
-  content:"";position:absolute;inset:1px;border:1px solid currentColor;border-radius:inherit;pointer-events:none
+ button:is(.study-shadow-toggle,[data-study-icon="shadowing"])[aria-pressed=true]::after{
+  content:"";position:absolute;inset:0;border:1px solid currentColor;border-radius:inherit;pointer-events:none
  }
  /* Keep the selection outline outside the masked glyph. */
  button[data-study-icon="selection-mic"]{position:relative}
@@ -4284,8 +4278,7 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  .lesson-note-speech .study-read-dock.study-single-row>.reader-dock-row{display:flex!important;flex-wrap:wrap!important;min-width:0;max-width:100%}
  .lesson-note-speech .study-read-dock .reader-dock-row>.learning-actions{flex:0 1 auto!important;flex-wrap:wrap!important}
  #learningToolsDialog .mistake-review-tabs:not([hidden]){display:flex;gap:6px;align-items:center;flex-wrap:wrap}
- #learningToolsDialog .mistake-review-tabs :is(button,select){margin:0;padding:5px 10px;width:auto;min-height:var(--studio-ui-control)}
- #learningToolsDialog .mistake-review-tabs select{max-width:100%;min-width:0;font-family:var(--studio-display-font);font-weight:400;font-synthesis:none}
+ #learningToolsDialog .mistake-review-tabs button{margin:0;padding:5px 10px;width:auto;min-height:var(--studio-ui-control)}
  #learningToolsDialog .mistake-review-tabs+p:empty{margin:0}
  #learningToolsDialog .notebook-mistake-actions{display:flex;align-items:center;flex-wrap:nowrap;gap:4px;min-width:0}
  #learningToolsDialog .notebook-mistake-row{padding:8px;margin:0 0 6px;min-width:0}
@@ -4637,5 +4630,52 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  #adminStudentDirectory .student-directory-heading #adminStudentCount{grid-column:3;justify-self:end;margin:0!important}
  main.wrap :is(#teacherMessagesPage>.teacher-page-heading,#adminStudentDirectory .student-directory-heading)>button:first-of-type{grid-column:2}
  main.wrap :is(#teacherMessagesPage>.teacher-page-heading,#adminStudentDirectory .student-directory-heading)>button:last-of-type{grid-column:3}
+}
+</style>
+
+<style id="shared-five-r-review">
+@media screen {
+ .review-stage-wrap{container-type:inline-size;width:100%;min-width:0;margin:0}
+ .review-stage-grid{display:grid;grid-template-columns:repeat(2,minmax(max-content,1fr));grid-template-areas:"s0 s1" "s3 s2" "s4 .";gap:14px;width:max-content;max-width:100%;margin:0 auto;align-items:stretch}
+ .review-stage-grid>button.review-stage-button{
+  --stage-bg:#f3e2df;--stage-ink:#74413e;--stage-arrow:#84917f;
+  display:flex!important;align-items:center!important;justify-content:space-between!important;gap:8px!important;position:relative;box-sizing:border-box;
+  width:100%!important;min-width:max-content!important;max-width:none!important;height:44px!important;min-height:44px!important;
+  padding:4px 6px!important;margin:0!important;border:1px solid transparent!important;border-radius:5px!important;box-shadow:none!important;
+  background:var(--stage-bg)!important;color:var(--stage-ink)!important;font-family:var(--studio-display-font,Georgia,serif)!important;font-size:max(14px,.875rem)!important;font-weight:400!important;
+  white-space:nowrap!important;overflow:visible!important;line-height:1.2!important;
+ }
+ .review-stage-grid>button.review-stage-button>span{font:inherit!important;white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important}
+ .review-stage-count{font-variant-numeric:tabular-nums;text-align:right}
+ .review-stage-button[data-review-stage="0"]{grid-area:s0;--stage-direction:right}
+ .review-stage-grid>button[data-review-stage="1"]{grid-area:s1;--stage-bg:#f5ebd6;--stage-ink:#745a20}
+ .review-stage-grid>button[data-review-stage="2"]{grid-area:s2;--stage-bg:#ece5f4;--stage-ink:#654c86}
+ .review-stage-grid>button[data-review-stage="3"]{grid-area:s3;--stage-bg:#e2ebdc;--stage-ink:#476645}
+ .review-stage-grid>button[data-review-stage="4"]{grid-area:s4;--stage-bg:#dfeaf8;--stage-ink:#345d91}
+ .review-stage-grid>button.review-stage-button[aria-pressed=true]{border-color:var(--stage-ink)!important;outline:1px solid var(--stage-ink);outline-offset:-2px}
+ .review-stage-grid>button.review-stage-button:focus-visible{outline:2px solid var(--stage-ink);outline-offset:1px}
+ .review-stage-grid>button.review-stage-button[data-action-icon]::before{display:none!important}
+ .review-stage-grid>button.review-stage-button:not([data-review-stage="4"])::after{position:absolute;display:block;width:14px;height:14px;line-height:14px;font:14px/14px Georgia,serif;color:var(--stage-arrow);text-align:center;pointer-events:none;z-index:1}
+ .review-stage-button[data-review-stage="0"]::after{content:"→";left:100%;top:50%;transform:translateY(-50%)}
+ .review-stage-button[data-review-stage="1"]::after,.review-stage-button[data-review-stage="3"]::after{content:"↓";top:100%;left:50%;transform:translateX(-50%)}
+ .review-stage-button[data-review-stage="2"]::after{content:"←";right:100%;top:50%;transform:translateY(-50%)}
+ @container (min-width:34rem){
+  .review-stage-grid{grid-template-columns:repeat(3,minmax(max-content,1fr));grid-template-areas:"s0 s1 s2" ". s4 s3"}
+  .review-stage-button[data-review-stage="1"]::after{content:"→";left:100%;right:auto;top:50%;transform:translateY(-50%)}
+  .review-stage-button[data-review-stage="2"]::after{content:"↓";top:100%;left:50%;right:auto;transform:translateX(-50%)}
+  .review-stage-button[data-review-stage="3"]::after{content:"←";right:100%;left:auto;top:50%;transform:translateY(-50%)}
+ }
+ /* An extremely narrow content column or enlarged text must not split words or scroll sideways. */
+ @container (max-width:20rem){
+  .review-stage-grid{grid-template-columns:minmax(max-content,1fr);grid-template-areas:"s0" "s1" "s2" "s3" "s4"}
+  .review-stage-grid>button.review-stage-button:not([data-review-stage="4"])::after{content:"↓";top:100%;left:50%;right:auto;transform:translateX(-50%)}
+ }
+ .mistake-stage-tracker{margin:4px 0 0;min-width:0}
+ .review-period-controls{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;min-width:0;margin:0}
+ .review-period-controls[hidden]{display:none!important}
+ .review-period-controls>select{width:auto!important;min-width:0;max-width:100%;min-height:44px;box-sizing:border-box;margin:0!important;padding:4px 6px;font-size:max(14px,.875rem);white-space:nowrap}
+ #studentProgress #mistakeProgress .progress-summary-head>h3{font-family:Georgia,serif;font-weight:400;white-space:nowrap}
+ #mistakeProgress .progress-summary-head>.review-period-controls{flex:0 1 auto;margin-inline-start:auto}
+ .vocab-review-item+.vocab-review-item{border-top:1px solid var(--studio-surface-border);margin-top:8px;padding-top:8px}
 }
 </style>

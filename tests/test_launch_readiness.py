@@ -1179,7 +1179,7 @@ class LaunchReadiness(unittest.TestCase):
                 c.execute("UPDATE reader_library_policy SET student_limit=30,teacher_limit=200 WHERE id=1")
 
     @patch('studio_request_context.now')
-    def test_mistake_archive_and_three_review_dates(self, clock):
+    def test_mistake_archive_and_four_review_dates(self, clock):
         from datetime import datetime, timedelta
         from studio_mistake_review import save_mistakes
 
@@ -1194,12 +1194,13 @@ class LaunchReadiness(unittest.TestCase):
             clock.return_value = start + timedelta(days=offset)
             item, = member.get(path).json['items']
             self.assertIs(item['archived'], archived)
-            self.assertIs(item['mastered'], stage == 3)
+            self.assertIs(item['mastered'], stage == 4)
             self.assertEqual(item['review_stage'], stage)
             date = (start + timedelta(days=next_offset)).date().isoformat() if next_offset else ''
             self.assertEqual(item['next_review'], date)
             overview = member.get('/api/learning/overview').json
-            counts = dict(due=0, waiting=0, completed=0)
+            counts = dict(due=0, waiting=0, completed=0, stages=[0]*5)
+            counts['stages'][stage]=1
             counts[bucket] = 1
             self.assertEqual(overview['mistake_progress'], counts)
             self.assertEqual(overview['mistakes_due'], counts['due'])
@@ -1212,7 +1213,7 @@ class LaunchReadiness(unittest.TestCase):
             review = dict(action='review', id=ident, remembered=True)
             self.assertEqual(self.post(member, path, review).status_code, 409)
             self.assertEqual(other.get(path).json['items'], [])
-            self.assertEqual(other.get('/api/learning/overview').json['mistake_progress'], dict(due=0, waiting=0, completed=0))
+            self.assertEqual(other.get('/api/learning/overview').json['mistake_progress'], dict(due=0, waiting=0, completed=0, stages=[0]*5))
             check(1, 0, False, 1, 'due')
             self.assertEqual(self.post(other, path, review).status_code, 404)
             self.assertEqual(self.post(member, path, dict(review, remembered=1)).status_code, 400)
@@ -1230,13 +1231,47 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(self.post(member, path, review).status_code, 409)
             check(29, 2, True, 29, 'due')
             self.assertEqual(self.post(member, path, review).status_code, 200)
-            check(29, 3, True, None, 'completed')
-            check(45, 3, True, None, 'completed')
+            check(29, 3, True, 59, 'waiting')
+            check(58, 3, True, 59, 'waiting')
+            self.assertEqual(self.post(member, path, review).status_code, 409)
+            check(59, 3, True, 59, 'due')
+            self.assertEqual(self.post(member, path, review).status_code, 200)
+            check(59, 4, True, None, 'completed')
             self.assertEqual(self.post(member, path, dict(review, remembered=False)).status_code, 409)
         finally:
             with self.studio.db() as c:
                 c.execute("""DELETE FROM studio_items WHERE owner='student_a' AND kind='mistake'
                              AND json_extract(payload,'$.key')='archive-test'""")
+
+    def test_five_r_saved_month_cohorts_match_owner_scoped_lists(self):
+        from datetime import datetime
+        member,other=self.member(),self.member('student_b')
+        nov=datetime.fromisoformat('2026-11-30T23:59:59+09:00').timestamp()
+        dec=datetime.fromisoformat('2026-12-01T00:00:00+09:00').timestamp()
+        ids=[]
+        try:
+            with self.studio.db() as c:
+                for suffix,owner,created,stage in [('nov','student_a',nov,1),('nov-ms','student_a',nov*1000,4),('dec','student_a',dec,3),('other','student_b',nov,2)]:
+                    ident='cohort-mistake-'+suffix;ids.append(ident)
+                    self.studio.studio_save(c,'mistake',owner,dict(key=ident,before='I go',after='I went',source_day='2026-12-01',review_stage=stage,review_cycle=5,next_review='2099-01-01'),ident)
+                    c.execute('UPDATE studio_items SET created=? WHERE id=?',(created,ident))
+                    ident='cohort-vocab-'+suffix;ids.append(ident)
+                    self.studio.studio_save(c,'vocab',owner,dict(expression=ident),ident)
+                    c.execute('UPDATE studio_items SET created=? WHERE id=?',(created,ident))
+            path='/api/learning/mistakes?month=2026-11'
+            data=member.get(path).json
+            self.assertEqual(data['progress']['stages'],[0,1,0,0,1])
+            self.assertEqual({r['id'] for r in data['items']},{'cohort-mistake-nov','cohort-mistake-nov-ms'})
+            self.assertEqual(other.get(path).json['progress']['stages'],[0,0,1,0,0])
+            self.assertEqual(member.get('/api/learning/mistakes?month=2026-12').json['progress']['stages'][3],1)
+            self.assertEqual(member.get('/api/learning/mistakes?month=2026-13').status_code,400)
+            cohorts=member.get('/api/learning/overview').json['review_cohorts']
+            self.assertEqual(cohorts['mistake']['2026-11'],data['progress']['stages'])
+            self.assertEqual(cohorts['vocab']['2026-11'],member.get('/api/learning/vocab-review?month=2026-11').json['stages'])
+            self.assertEqual(cohorts['vocab']['2026-11'],[2,0,0,0,0])
+        finally:
+            with self.studio.db() as c:
+                c.executemany('DELETE FROM studio_items WHERE id=?',[(ident,) for ident in ids])
 
     def test_legacy_mistakes_keep_dates_and_archive_after_retry(self):
         from datetime import timedelta
@@ -1262,10 +1297,10 @@ class LaunchReadiness(unittest.TestCase):
                 item = items[f'legacy-mistake-{stage}']
                 self.assertIs(item['archived'], stage > 0)
                 self.assertIs(item['mastered'], stage >= 3)
-                self.assertEqual(item['review_stage'], min(stage, 3))
+                self.assertEqual(item['review_stage'], stage if stage<3 else 4)
                 self.assertEqual(item['next_review'], date if stage < 3 else '')
             overview = member.get('/api/learning/overview').json
-            self.assertEqual(overview['mistake_progress'], dict(due=2, waiting=1, completed=3))
+            self.assertEqual(overview['mistake_progress'], dict(due=2, waiting=1, completed=3, stages=[1,1,1,0,3]))
             self.assertEqual(overview['mistakes_due'], 2)
             self.assertEqual(stored(), before)
             for stage, expected in enumerate((200, 200, 409, 409, 409, 409)):
