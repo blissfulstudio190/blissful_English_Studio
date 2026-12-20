@@ -534,7 +534,7 @@
    renderIllustrated(example,t.example,t.image_url,t.image_position,'오늘의 주제 사진');
    topicBox.append(example);
   }).catch(()=>{if(current(e)){hasTopic=false;showPrompt()}});
-  const titleField=node('textarea'),titleLine=node('div','','diary-title-field journal-song-line');
+  const titleField=node('textarea'),titleLine=node('div','','diary-title-field');
   titleField.rows=1;titleField.maxLength=200;titleField.value=row?.custom_title||'';
   titleField.setAttribute('aria-label','Title (Topic)');
   titleField.onkeydown=event=>{if(event.key==='Enter'&&!event.isComposing)event.preventDefault()};
@@ -621,7 +621,6 @@
   const picture=diaryRichPicture(input,row,()=>changed(),()=>current(e));
   const decorations=journalDecorations({node,b,picker:picture.picker,initial:row?.design,changed,active:()=>current(e),
    readText:()=>picture.root.hidden?row.original:picture.text});
-  titleLine.append(decorations.music.attachedPlay,decorations.music.attachedApple);
   const mediaTools=node('div','','journal-media-tools');
   mediaTools.setAttribute('role','group');mediaTools.setAttribute('aria-label','일기 첨부 및 꾸미기');
   const attachments=node('div','','journal-attachments');
@@ -633,6 +632,16 @@
   const corrected=node('div','','learning-passage diary-corrected-card');corrected.append(node('h3','After Edit'));const correctedText=node('div');corrected.append(correctedText);
   const feedback=node('section','','learning-feedback journal-learning-points');feedback.append(node('h3','Learning Points'));feedback.hidden=true;
   const versions=node('div','','journal-switch'),comparison=node('div','','journal-comparison');
+  function markedText(text,ranges,tag,cls=''){
+   const line=node('span','',cls);
+   let pos=0;
+   for(const {start,end} of ranges){
+    line.append(text.slice(pos,start),node(tag,text.slice(start,end)));
+    pos=end;
+   }
+   line.append(text.slice(pos));
+   return line;
+  }
   let version='original';
   function switchVersion(id){
    version=id;
@@ -640,8 +649,9 @@
    corrected.hidden=id!=='corrected';comparison.hidden=id!=='compare';
    if(id==='compare'&&!comparison.childElementCount){
     const originalPane=node('section','','journal-compare-original'),changedPane=node('section','','journal-compare-changes');
-    originalPane.append(node('h3','Before Edit'),node('p',row.original,'journal-compare-text'));
-    changedPane.append(journalCaptionedHeading('After Edit · 변경 사항','삭제한 표현은 취소선, 추가한 표현은 밑줄로 표시해요.'),journalDiff(node,row.original,row.corrected));
+    const {removed,added}=review.diff??=journalDiff(row.original,row.corrected);
+    originalPane.append(node('h3','Before Edit'),markedText(row.original,removed,'del','journal-diff'));
+    changedPane.append(node('h3','After Edit'),markedText(row.corrected,added,'ins','journal-diff'));
     comparison.replaceChildren(originalPane,changedPane);
    }
    for(const button of versions.children)button.setAttribute('aria-pressed',String(button.dataset.version===id));
@@ -667,18 +677,25 @@
    }
    return offsets;
   }
-  function rangesFor(phrase){
+  function rangesFor({before:phrase,changes,occurrences}){
    const ranges=[];
    if(!phrase)return ranges;
    if(version!=='original')return ranges;
+   let occurrence=0;
    for(const root of picture.readingRoots){
     if(root.hidden)continue;
     const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT),parts=[];let text='',piece;
     while((piece=walker.nextNode())){parts.push({piece,start:text.length});text+=piece.data}
     if(!phraseOffsets(root.innerText,phrase).length)continue;
     for(const offset of phraseOffsets(text,phrase)){
-     const end=offset+phrase.length,a=parts.findLast(p=>p.start<=offset),z=parts.findLast(p=>p.start<end);
-     if(a&&z){const range=document.createRange();range.setStart(a.piece,offset-a.start);range.setEnd(z.piece,end-z.start);ranges.push(range)}
+     if(occurrences&&!occurrences.has(occurrence++))continue;
+     // Insertions have no incorrect source text. Locate the caret without painting a word.
+     const caret=Math.min(phrase.length,changes.added[0]?.start??0);
+     for(const part of changes.removed.length?changes.removed:[{start:caret,end:caret}]){
+      const start=offset+part.start,end=offset+part.end;
+      const a=parts.findLast(p=>p.start<=start),z=start===end?a:parts.findLast(p=>p.start<end);
+      if(a&&z){const range=document.createRange();range.setStart(a.piece,start-a.start);range.setEnd(z.piece,end-z.start);ranges.push(range)}
+     }
     }
    }
    return ranges;
@@ -687,12 +704,12 @@
    issueRanges.clear();
    const highlights=[];
    for(const item of review?.issues||[]){
-    const ranges=rangesFor(item.before);issueRanges.set(item,ranges);
+    const ranges=rangesFor(item);issueRanges.set(item,ranges);
     const resolved=!phraseOffsets(picture.text,item.before).length;
     item.card.classList.toggle('journal-issue-resolved',resolved);
     item.state.textContent=resolved?(phraseOffsets(picture.text,item.after).length?'직접 수정함':'원문 변경됨'):item.priority?'중요 교정':'표현 제안';
     item.locate.disabled=resolved||!ranges.length;
-    if(item.priority&&!resolved)highlights.push(...ranges);
+    if(item.priority&&!resolved)highlights.push(...ranges.filter(r=>!r.collapsed));
     if(item.save)item.save.disabled=!!item.saved||row?.original!==review.original||!row?.corrected;
    }
    if(cssHighlights){if(highlights.length)cssHighlights.set('journal-correction',new Highlight(...highlights));else cssHighlights.delete('journal-correction')}
@@ -733,7 +750,19 @@
    for(const item of [...required,...optional]){
     item.card=node('article','','journal-issue');
     item.state=node('span','','journal-issue-label');
-    const change=node('div','','journal-issue-change');change.append(node('del',item.before),node('span','→'),node('ins',item.after));
+    item.changes=item.before===data.original&&item.after===data.corrected
+     ?(data.diff??=journalDiff(data.original,data.corrected)):journalDiff(item.before,item.after);
+    // A short quoted phrase can also occur unchanged elsewhere in the entry.
+    const matches=phraseOffsets(data.original,item.before);
+    if(matches.length>1&&item.changes.removed.length){
+     const {removed}=data.diff??=journalDiff(data.original,data.corrected);
+     item.occurrences=new Set();
+     matches.forEach((offset,i)=>{
+      if(removed.some(r=>r.start<offset+item.before.length&&r.end>offset))item.occurrences.add(i);
+     });
+    }
+    const change=node('div','','journal-issue-change');
+    change.append(markedText(item.before,item.changes.removed,'del'),node('span','→'),markedText(item.after,item.changes.added,'ins'));
     const reason=node('p',item.notes,'journal-issue-explanation');item.locate=b('원문에서 확인',()=>focusIssue(item,true),'secondary journal-issue-locate');
     item.card.append(item.state,change,reason,item.locate);data.issues.push(item);
     (item.priority?feedback:extra).append(item.card);
@@ -759,7 +788,7 @@
   const actions=node('div','','board-actions diary-study-actions'),studyActions=node('div','','diary-study-flow');
   const lesson=node('section','','journal-lesson'),playerModes=node('div','','journal-switch');
   const workspace=node('div','','journal-practice-workspace'),practiceSource=node('div','','journal-practice-source');
-  const readingSize=studyReadingSizeControl(()=>[...picture.readingRoots,correctedText,...comparison.querySelectorAll('.journal-compare-text,.journal-diff')],{label:'읽기 글자 크기'});
+  const readingSize=studyReadingSizeControl(()=>[...picture.readingRoots,correctedText,...comparison.querySelectorAll('.journal-diff')],{label:'읽기 글자 크기'});
   lesson.id='journalPractice';lesson.hidden=!resumeReading;
   workspace.append(lesson,practiceSource);
   const pageHeader=document.querySelector('body > header');
@@ -782,7 +811,7 @@
    }
   };
   const practiceRoots=()=>version==='original'?picture.readingRoots:
-   version==='compare'?[...comparison.querySelectorAll('.journal-diff > :not(del)')]:[correctedText];
+   version==='compare'?[...comparison.querySelectorAll('.journal-compare-changes .journal-diff')]:[correctedText];
   const practiceControls=studyPracticeControls(lesson,practiceRoots,(mode,selected,previous)=>{
    if(previous&&typeof suspendInlineStudy==='function')suspendInlineStudy();
    lesson.hidden=!mode;
@@ -794,7 +823,7 @@
   practiceToggle.classList.add('journal-practice-toggle');
   shadowToggle.dataset.practice='Shadowing';
   const titleRow=node('div','','journal-practice-heading');
-  titleRow.append(titleLine,picture.formatting);
+  titleRow.append(titleLine,picture.formatting,decorations.music.panel);
   function placePracticeSource(){
    picture.setReadingMode(!lesson.hidden);
    const active=practiceControls.mode?studyActions.querySelector('[data-practice="'+practiceControls.mode+'"]'):null;
@@ -802,7 +831,7 @@
    if(lesson.hidden&&dialog.classList.contains('practice-focus'))setPracticeFullscreen(false);
    practiceToggle.hidden=dialog.classList.contains('writing-focus');
    if(!lesson.hidden&&picture.formatting.parentElement!==picture.heading)picture.heading.append(picture.formatting);
-   if(lesson.hidden&&picture.formatting.parentElement!==titleRow)titleRow.append(picture.formatting);
+   if(lesson.hidden&&picture.formatting.parentElement!==titleRow)titleRow.insertBefore(picture.formatting,decorations.music.panel);
    syncPracticeHeader();
    if(active){
     const dock=active.querySelector('.reader-control-dock');
@@ -825,8 +854,8 @@
   function setBusy(flag){
    busy=flag;
    for(const group of [actions,lesson,visLabel])group.inert=flag;
-   for(const field of [publish,scopeOptions,correct,savedCorrection,checkCorrection,titleField,decorations.music.attachedPlay,input,date,newButton,free,focus,...versions.children])field.disabled=flag;
-   decorations.music.attachedApple.inert=flag;picture.disable(flag);decorations.disable(flag);
+   for(const field of [publish,scopeOptions,correct,savedCorrection,checkCorrection,titleField,input,date,newButton,free,focus,...versions.children])field.disabled=flag;
+   picture.disable(flag);decorations.disable(flag);
   }
   async function run(fn){
    if(busy||!current(e))return;
@@ -1034,7 +1063,7 @@
   const correctionActions=node('div','','journal-correction-actions');
   correctionActions.append(checkCorrection,correct,savedCorrection,practiceToggle);
   editorMeta.append(retryDraft,correctionActions);
-  dialog.append(picture.media,picture.message,titleRow,decorations.music.panel,workspace);
+  dialog.append(picture.media,picture.message,titleRow,workspace);
   picture.heading.prepend(versions);
   practiceSource.append(picture.heading,picture.root,corrected,comparison);
   dialog.append(visLabel,actions,feedback);
@@ -1146,13 +1175,6 @@
  #studentJournalPage .diary-publish-actions button{min-width:84px}
  .diary-publish-panel .message:empty{display:none}
  .diary-publish-panel .message{color:#922c38}
- .diary-music-consent:not([hidden]){
-  display:grid;grid-template-columns:18px minmax(0,1fr);align-items:start;gap:10px;
-  padding:12px;margin:0;background:#f5f1fa;border-radius:10px;cursor:pointer;line-height:1.55;font-size:14px
- }
- .diary-music-consent input[type=checkbox]{width:18px;height:18px;margin:2px 0 0;padding:0;accent-color:#655087}
- .diary-music-consent strong{display:block;font-size:15px;margin-bottom:4px}
- .diary-music-consent span span{font-weight:400;word-break:normal}
  .journal-preview-heading,.journal-published{justify-content:space-between}
  .journal-published{margin:12px 0;padding:10px 14px;background:#eff5ec;border-radius:10px;color:#365b40}
  .journal-audience{border-top:1px solid #e2deea;padding-top:6px;word-break:normal}
@@ -1266,179 +1288,6 @@
  .journal-media-tools svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round}
  .journal-media-tools .tiny{flex-basis:100%;font-weight:400}
  .journal-media-tools .journal-media-action[aria-expanded=true]{background:#ede9f6;color:#493568;border-color:#9481b5}
- .journal-music .music-sheet{box-sizing:border-box;width:min(100%,510px);max-width:100%;max-height:90dvh;margin:auto;padding:16px;background:white;color:#252130;border:0;border-radius:22px;overflow:auto;overscroll-behavior:contain}
- /* Keep the whole 175px Apple document visible at a compact size. */
- .journal-apple-player{width:min(100%,272px);margin:0 auto}
- .journal-apple-player iframe{display:block;width:100%;zoom:.84;border:0;border-radius:12px}
- .journal-song-line>.journal-apple-player{
-  flex:none;box-sizing:border-box;width:176px;max-width:100%;height:97px;margin:0;background:#f7f7f9;border-radius:8px
- }
- .journal-song-line>.journal-apple-player iframe{zoom:.55}
- @media(max-width:360px){
-  .journal-song-line>.journal-apple-player{width:152px;height:84px}
-  .journal-song-line>.journal-apple-player iframe{zoom:.475}
- }
- #studentJournalPage.diary-compact-dialog .diary-title-field:has(>.journal-apple-player:not([hidden])){
-  display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:8px!important
- }
- .journal-music .music-sheet [hidden]{display:none!important}
- .journal-music .music-library{container-type:inline-size;display:flex;flex-direction:column;height:min(640px,calc(90dvh - 92px));min-height:0}
- .music-sheet .music-discovery{display:flex;min-width:0}
- .journal-music .music-discovery input[type=search]{min-width:0;min-height:44px;margin:0}
- .journal-music .music-sheet .music-filters{display:flex;flex-wrap:wrap;justify-content:space-between;gap:3px;padding:2px 0 0;border-bottom:1px solid var(--studio-nav-line)}
- .journal-music .music-sheet .music-filters button{
-  flex:0 0 auto;min-width:44px;min-height:44px;max-width:100%;white-space:nowrap;margin:0;
-  padding:0 4px;border-radius:0;font-size:max(14px,.94rem)
- }
- .journal-music .music-results{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:5px 0}
- .journal-music .music-sheet .music-list{max-height:none;overflow:visible}
- .music-sheet .music-facet,.music-sheet .music-quick,.music-sheet .music-trend-header{
-  display:flex;align-items:center;gap:5px;min-width:0;color:#50485d;font-size:max(14px,.9rem)
- }
- .music-sheet .music-facet>span{flex:none;font-weight:600;min-width:2.15em}
- .music-sheet .music-facet .music-options,.music-sheet .music-expand{
-  display:inline-flex;position:relative;align-items:center;justify-content:center;flex:none;width:auto;
-  min-height:44px;margin:0 0 0 auto;padding:0 2px;white-space:nowrap;cursor:pointer;
-  color:#60467c;background:none;border:0;box-shadow:none;font-size:max(14px,.9rem);font-weight:400
- }
- .music-options::after{content:'';width:7px;height:7px;margin:-3px 4px 0 8px;transform:rotate(45deg);border-right:2px solid;border-bottom:2px solid}
- .music-sheet .music-options select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;margin:0;padding:0;min-width:0;font-size:16px}
- .music-options:focus-within{outline:2px solid #8064a6;outline-offset:-2px;border-radius:8px}
- .music-sheet .music-quick .music-shortcut{
-  flex:0 1 auto;width:auto;min-height:44px;min-width:0;margin:0;line-height:1.3;white-space:normal;overflow-wrap:anywhere;
-  border:0;background:none;padding:6px 10px;position:relative;isolation:isolate;
-  font:inherit;box-shadow:none;color:#454150;--chip:#f4f2f7
- }
- .music-quick .music-shortcut::before{content:'';position:absolute;inset:5px 0;z-index:-1;border-radius:18px;background:var(--chip)}
- .music-sheet .music-artists .music-shortcut{--chip:#eef4ef;color:#375b48}
- .music-sheet .music-quick .music-shortcut[aria-pressed=true]{--chip:#604886;color:white}
- .music-sheet .music-artists .music-shortcut[aria-pressed=true]{--chip:#406451}
- .music-trend-header{border-top:1px solid #ece9ef;margin-top:5px}
- .music-trend-header strong,.music-section-title{font-size:max(16px,1rem);color:#322a40;font-weight:600}
- .music-trend-header time{font-size:max(13px,.82rem);color:#70687b}
- .music-section-title{display:block;padding:10px 0 4px}
- .music-trend-header{flex-wrap:wrap}
- .journal-music .music-sheet .music-note{display:grid;place-items:center;color:#64498a;font-size:22px;border:0;border-radius:50%;padding:0;background:#f4f2f7;box-shadow:none}
- .journal-music .music-sheet .music-note[aria-expanded=true]{color:white;background:#604886}
- .journal-music .music-sheet .music-more{width:100%;min-height:44px;margin:6px 0}
- .journal-music .music-sheet .journal-track{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px;padding:2px 0;border-bottom:1px solid #ece9ef;position:relative}
- .journal-music .journal-track :is(.music-credit,.journal-apple-player){grid-column:1/-1}
- .journal-music .music-sheet .journal-track :is(.music-play,.music-note,.music-star){width:44px;min-height:44px;margin:0}
- .journal-music .music-sheet .journal-track .music-star{position:relative;grid-area:1/2;justify-self:end;right:48px;color:#71677d}
- .journal-music .music-sheet .journal-track .music-star[aria-pressed=true]{color:#c2831b}
- .journal-music .journal-track .music-pick{grid-area:1/2;display:grid;grid-template-columns:minmax(0,1fr) 46px;gap:48px;min-height:54px;margin:0;padding:5px 0 5px 4px;white-space:normal}
- .journal-music .music-pick .music-copy strong{display:block;overflow:visible;font-weight:400}
- .journal-music .music-pick-action{color:#664a89;text-align:center;font-size:max(14px,.89rem);word-break:keep-all}
- .journal-music .music-pick-action::after{content:' ›'}
- .music-sheet .music-clip .music-copy{margin-bottom:8px}
- .music-sheet .music-clip .music-copy strong{display:block;overflow:visible;overflow-wrap:anywhere}
- .journal-music .music-sheet .music-heading{position:relative;display:flex;gap:4px;align-items:center;min-height:44px;margin-bottom:6px}
- .music-sheet .music-heading button{border:0;box-shadow:none;border-radius:12px;flex:none;width:auto;min-width:44px;min-height:44px;padding:4px 7px;white-space:nowrap;margin:0}
- .music-heading .music-confirm{order:3}
- .journal-music .music-heading .music-cancel{order:4;background:none;color:#463e54}
- .journal-music .music-heading:has(.music-confirm[hidden]) .music-cancel{font-size:0;padding:0}
- .music-heading:has(.music-confirm[hidden]) .music-cancel::before{content:'×';font-size:26px;line-height:1}
- .journal-music .music-heading h3{flex:1;min-width:0;margin:0 auto 0 0;font-family:var(--studio-display-font,"Gowun Dodum",sans-serif)!important;font-weight:400!important;font-size:20px;word-break:keep-all;color:#2e263b}
- .music-heading h3::before{content:'♫';color:#654d8a;padding-right:8px}
- .journal-music .music-heading .music-sound{background:none;color:#514561;padding:0}
- .music-heading .music-sound svg{width:21px;height:21px;vertical-align:middle;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
- .music-heading .music-sound[aria-expanded=true]{background:#f4f0f9}
- .journal-music .music-sheet .music-volume{position:absolute;z-index:3;top:55px;right:12px;max-width:calc(100% - 24px);padding:10px 14px;border:1px solid #e9e5ef;border-radius:14px;background:white;box-shadow:0 6px 24px #35224924}
- .music-sheet .music-volume input{min-width:0;width:125px;margin:0;min-height:32px;accent-color:#685089}
- @container (max-width:24rem){
-  .journal-music .music-sheet .music-filters [data-filter] span{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
-  .music-filters [data-filter=favorites]::before{content:'☆';font-size:21px}
-  .music-filters [data-filter=recent]::before{content:'◷';font-size:21px}
-  .music-sheet .music-facet,.music-sheet .music-quick{gap:3px}
-  .music-sheet .music-quick .music-shortcut{padding-inline:7px}
-  .music-sheet .music-quick .music-shortcut:nth-child(n+4){display:none}
-  .music-sheet .music-quick:has(.music-shortcut[aria-pressed=true]) .music-shortcut:nth-child(n+3){display:none}
- }
- @container (max-width:20rem){
-  .journal-music .music-sheet .music-filters button{padding-inline:0;font-size:max(14px,.875rem)}
-  .music-sheet .music-artists .music-shortcut:nth-child(n+3){display:none}
- }
- @container (max-width:17rem){
-  .journal-music .music-sheet .music-filters button{flex:1 0 auto}
-  .journal-music .music-sheet .music-filters button:is([data-filter=favorites],[data-filter=recent]){flex-basis:45%}
-  .music-sheet .music-quick .music-shortcut:nth-child(n+2){display:none}
-  .journal-music .music-pick-action::after{display:none}
-  .journal-music .music-sheet .journal-track .music-star{right:2.15rem}
-  .journal-music .journal-track .music-pick{grid-template-columns:minmax(0,1fr) 2.15rem}
- }
- @media(max-height:480px){
-  .journal-music .music-sheet{max-height:calc(100dvh - 10px);padding-block:4px}
-  .journal-music .music-library{height:calc(100dvh - 78px)}
- }
- .journal-music .music-heading .music-confirm{background:#664594;color:white;border:none;border-radius:16px}
- .music-heading .music-confirm:disabled{opacity:.45}
- .music-lengths button{border:0;border-radius:18px;background:#f4f2f7;color:#51485e;min-height:38px;font-size:14px}
- .music-sheet::backdrop{background:rgb(22 17 33 / .45)}
- .music-row,.music-pick,.music-lengths{display:flex;align-items:center;gap:10px}
- .music-sheet input[type=search]{width:100%;margin:0 0 10px;padding:11px 14px;background:#f3f2f6;border:0;border-radius:12px;font-size:16px}
- .journal-music .music-row[hidden],.music-sheet .music-clip[hidden]{display:none}
- .journal-music .music-row{padding:5px 0;min-width:0;flex-wrap:wrap}
- .journal-music .music-pick{flex:1;text-align:left;min-width:0;padding:6px;background:transparent;border:0;color:inherit;box-shadow:none}
- .journal-music .music-pick[aria-pressed=true],.music-lengths .music-length[aria-pressed=true]{background:#eee6fa;color:#50317e}
- .music-cover{width:46px;height:46px;border-radius:9px;flex:none;background:radial-gradient(circle at 65% 37%,#fff4b4 0 14%,transparent 15%),radial-gradient(ellipse 95% 55% at 15% 102%,#964d69 99%,transparent),linear-gradient(160deg,#ee8897,#ffce72 70%,#b86268 71%)}
- .music-cover[data-genre=jazz]{background:radial-gradient(circle at 32% 64%,#edbc70 0 18%,transparent 19%),linear-gradient(125deg,#382940 46%,#985063 47%)}
- .music-cover[data-genre=bossaNova]{background:radial-gradient(circle at 62% 31%,#fff6ca 0 14%,transparent 15%),linear-gradient(155deg,#ffb479 52%,#4caa9d 53%)}
- .music-cover[data-genre=lofi]{background:linear-gradient(50deg,#383965 28%,transparent 29%),linear-gradient(142deg,#785996,#efadc3)}
- .music-cover[data-genre=piano]{background:repeating-linear-gradient(125deg,#342b45 0 4px,#ede9fa 4px 12px)}
- .music-cover[data-genre=classical]{background:radial-gradient(ellipse at bottom right,#7f648e 47%,#f0c8af 48% 64%,#39395a 65%)}
- .music-cover[data-genre=acoustic]{background:radial-gradient(circle at 60% 50%,#583622 20%,#e4b878 21% 55%,#9d6034 56%)}
- .music-cover[data-genre=cafe]{background:radial-gradient(ellipse at 40% 60%,#926046 25%,#fff0d7 26% 38%,#90a895 39%)}
- .music-cover:is([data-track=blueink],[data-track=tangerine],[data-track=postcards],[data-track=glassriver],[data-track=starlit],[data-track=paperboat],[data-track=oatmilk]){filter:hue-rotate(55deg)}
- .music-cover[data-track=spring]{background:radial-gradient(ellipse at bottom left,#416648 34%,transparent 35%),linear-gradient(145deg,#ffdab0,#93b979)}
- .music-cover[data-track=winter]{background:linear-gradient(45deg,#e1ecf1 35%,transparent 36%),linear-gradient(140deg,#253f68,#a9cbdc)}
- .music-cover[data-track^=variation]{background:repeating-linear-gradient(120deg,#f1d6b1 0 5%,#5f3646 6% 12%)}
- .music-cover[data-track=variation25]{filter:hue-rotate(200deg)}
- .music-cover[data-track=breeze]{background:radial-gradient(ellipse 80% 49% at 77% 100%,#327770 98%,transparent),radial-gradient(ellipse 75% 60% at 9% 94%,#89bd94 98%,transparent),linear-gradient(#79ccde,#fcf8cc)}
- .music-cover[data-track=moonlight]{background:radial-gradient(circle at 66% 28%,#fff2ca 0 12%,transparent 13%),linear-gradient(35deg,#3b3168 35%,transparent 36%),linear-gradient(145deg,transparent 63%,#7567a3 64%),linear-gradient(#272752,#c69ad6)}
- .music-copy{display:grid;gap:2px;font-size:max(14px,.875rem);line-height:1.4;font-weight:400;color:#625d6b}
- .music-copy strong{color:#211e2a;font-size:max(16px,1rem);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
- .journal-music .music-play{flex:none;width:40px;height:40px;border-radius:50%;padding:0;background:#f4f2f7;border:0;color:#392758}
- .journal-music .music-play::before{content:'';display:inline-block;width:14px;height:16px;background:currentColor;clip-path:polygon(8% 0,100% 50%,8% 100%);vertical-align:middle}
- .journal-music .music-play[aria-pressed=true]::before{clip-path:polygon(0 0,35% 0,35% 100%,65% 100%,65% 0,100% 0,100% 100%,0 100%)}
- .journal-music .music-play[aria-busy=true]::before{box-sizing:border-box;width:18px;height:18px;clip-path:none;background:none;border:2px solid currentColor;border-right-color:transparent;border-radius:50%}
- @media(prefers-reduced-motion:no-preference){.journal-music .music-play[aria-busy=true]::before{animation:music-loading .75s linear infinite}}
- @keyframes music-loading{to{transform:rotate(360deg)}}
- .music-selected-actions:not([hidden]){display:flex;align-items:stretch;gap:6px;flex-wrap:wrap;margin:6px 0}
- .music-sheet .music-selected-actions .music-current-choice{flex:1 1 10em;min-width:0;min-height:44px;margin:0;overflow-wrap:anywhere}
- .journal-music .music-remove{flex:0 0 auto;min-height:44px;margin:0;padding:4px 10px;font-size:15px;background:transparent;color:#84433f;border:1px solid #d9c4c2;border-radius:10px}
- .journal-song-credit:empty,.journal-music>p:empty{display:none}
- .music-clip{text-align:center}
- .music-sheet p.tiny{line-height:1.6;word-break:keep-all;overflow-wrap:anywhere;margin:8px 0 0;text-align:left}
- .music-sheet .music-clip p.tiny{margin:8px 0 0}
- .music-sheet .music-back,.music-sheet .music-current-choice{background:#f3eff9;color:#55377c;border:none;box-shadow:none;min-height:42px;border-radius:12px;font-size:14px;width:100%;overflow-wrap:anywhere}
- .music-sheet .music-back{display:block;width:auto;background:transparent;padding:0}
- .music-current{display:grid;grid-template-columns:52px minmax(0,1fr) 48px;align-items:center;text-align:left;gap:10px;margin:4px 0 12px}
- .music-current .music-cover{width:52px;height:52px;border-radius:10px;object-fit:cover}
- .journal-music .music-current .music-copy strong{font-family:Georgia,"Gowun Dodum",serif;font-weight:400;font-size:max(18px,1.125rem)}
- .journal-music .music-current .music-play{width:48px;height:48px;background:#624886;color:white}
- .music-current .music-copy,.music-row .music-copy{min-width:0;overflow-wrap:anywhere}
- .music-bounds:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:8px auto;max-width:360px}
- .music-bounds input:focus-visible{outline:2px solid #684799;outline-offset:1px}
- .music-bounds label{display:flex;flex-wrap:wrap;align-items:center;gap:5px;min-width:0;font-size:16px;color:#453950}
- .music-sheet .music-bounds input{width:5em;max-width:100%;flex:1 1 4em;min-width:0;min-height:44px;padding:6px;margin:0;font-size:max(16px,1rem);text-align:center;box-sizing:border-box;border:1px solid #aa9bbd;border-radius:10px;background:#faf8fc;color:#392758;font-variant-numeric:tabular-nums}
- .music-lengths{justify-content:center;flex-wrap:wrap;gap:6px;margin-top:10px}
- .music-lengths .music-length{min-width:52px;min-height:44px}
- .music-clip .tiny:not([hidden]){display:block;margin-top:3px}
- .music-sheet .music-pick{border-radius:12px}
- .music-wave{position:relative;touch-action:none;height:60px;margin:14px 0 6px;isolation:isolate}
- .music-credit{flex:1 0 100%;display:block;word-break:keep-all;overflow-wrap:anywhere;color:#554b5d;font-size:14px}.music-credit:empty{display:none}.music-credit a{text-decoration:underline;color:#52388a}.music-bars{border-radius:6px;background:#eee7f4;display:flex;align-items:center;justify-content:space-between;height:100%;gap:1px}
- .music-bars i{flex:1;border-radius:3px;background:#937bb6}
- .music-wave .music-window{min-width:5px;position:absolute;top:0;bottom:0;border:3px solid #694696;border-inline-width:5px;border-radius:10px;background:#8360b51c;box-sizing:border-box}
- .music-wave .music-cursor{position:absolute;top:0;bottom:0;width:2px;background:#231734}
- .music-wave input[type=range]{position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;cursor:grab}
- .music-wave:focus-within{outline:2px solid #52388a;outline-offset:3px}
- .music-timeline{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#655c6c;font-size:12px;font-variant-numeric:tabular-nums}
- .music-clip output{font-size:14px;font-weight:600;color:#52388a;font-variant-numeric:tabular-nums}
- .journal-music p:empty{display:none}
- @media(max-width:540px){
-  .journal-music .music-sheet{margin:auto 0 0;border-radius:22px 22px 0 0;padding:12px 14px max(16px,env(safe-area-inset-bottom))}
-  .journal-music .music-library{height:min(700px,calc(90dvh - 88px))}
- }
  .diary-compact-dialog .diary-rich-editor p,.diary-compact-dialog .diary-rich-editor div{margin:0!important}
 
  .diary-compact-dialog[id='studentJournalPage'] .diary-topic-box{padding:8px 10px!important;margin:5px 0 6px!important;line-height:1.5}
@@ -1523,37 +1372,6 @@
   #studentJournalPage .diary-rich-tail{min-height:72px}
   #studentJournalPage .diary-study-flow:not([hidden]){gap:8px!important}
   #studentJournalPage .diary-playback-toolbar :is(.learning-controls,.read-aloud-settings){flex-wrap:wrap!important}
- }
-   :is(#studentJournalPage,#sevenBeatitudesFeed) .journal-song{
-    display:flex;align-items:center;gap:6px;box-sizing:border-box;
-    flex:none;width:fit-content;max-width:42%;min-width:44px;min-height:44px;margin:0;padding:0 4px 0 0;border:0;border-radius:6px;
-    font-size:max(16px,1rem);font-weight:400!important;line-height:1.35;background:transparent;color:#5d457c;box-shadow:none;text-align:left;white-space:normal
-   }
-   :is(#studentJournalPage,#sevenBeatitudesFeed) .journal-song span:first-child{
-    display:block;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis
-   }
-   :is(#studentJournalPage,#sevenBeatitudesFeed) .journal-song span:last-child{display:grid;place-items:center;flex:none;max-width:100%;overflow-wrap:anywhere}
-   :is(#studentJournalPage,#sevenBeatitudesFeed) .journal-song[aria-pressed] span:last-child:empty{
-    order:-1;width:16px;height:16px
-   }
-   :is(#studentJournalPage,#sevenBeatitudesFeed) .journal-song[aria-pressed=false] span:last-child:empty::before{
-    content:'';margin-inline-start:2px;border-block:7px solid transparent;border-inline-start:11px solid currentColor
-   }
-   :is(#studentJournalPage,#sevenBeatitudesFeed) .journal-song[aria-pressed=true] span:last-child:empty::before{
-    content:'';width:11px;height:11px;border-radius:2px;background:currentColor
-   }
-   :is(#studentJournalPage,#sevenBeatitudesFeed) .journal-song:hover span:first-child{text-decoration:underline;text-underline-offset:3px}
-   :is(#studentJournalPage,#sevenBeatitudesFeed) .journal-song:focus-visible{outline:3px solid #624886;outline-offset:2px}
-
- :is(#studentJournalPage,#sevenBeatitudesFeed) .journal-song[hidden]{display:none!important}
- #studentJournalPage .journal-song-line:has(>.journal-song:not([hidden])){
-  display:flex;align-items:flex-start;flex-wrap:nowrap;min-width:0;gap:8px
- }
- #sevenBeatitudesFeed .journal-song[aria-pressed] span:last-child:not(:empty){font-size:15px;word-break:keep-all;white-space:normal;flex-shrink:1}
- #studentJournalPage .diary-title-field .journal-song{margin-top:2px}
- #studentJournalPage .journal-song-line:has(>.journal-song:not([hidden])){gap:clamp(8px,100% - 304px,40px)!important;border-bottom:1px solid var(--studio-surface-border,#d1d5db)}
- #studentJournalPage.diary-compact-dialog .diary-title-field:has(>.journal-song:not([hidden])) textarea{
-  flex:0 1 auto;width:auto!important;min-width:0;max-width:100%;border-bottom:0!important;margin:0!important
  }
  #studentJournalPage .diary-title-field textarea{
   field-sizing:content;overflow-wrap:anywhere;white-space:pre-wrap;resize:none;box-sizing:border-box;word-break:normal
