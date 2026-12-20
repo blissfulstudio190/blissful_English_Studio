@@ -318,6 +318,26 @@ function localNoticeVisibility(identity,items,data){
 }
 async function siteNoticeApi(data){if(!local)return api('studio/notification-center',data);const identity=qaIdentity(),teacher=identity==='teacher';if(!identity)throw Error('먼저 로그인해 주세요.');let rows=extraRows();const notes=rows.filter(r=>r.kind==='note');const field=teacher?'teacher_read':'student_read';const wanted=new Set(data?.ids||[]);if(data&&!data.action){rows=rows.map(m=>m.kind==='note_question'&&wanted.has('qa:'+m.id)&&m.sender===(teacher?'student':'teacher')&&notes.some(n=>n.id===m.note_id&&n.owner===m.owner&&(teacher||n.owner===student?.id))?{...m,[field]:teacher?data.read!==false:true}:m);extraSave(rows)}const items=rows.filter(m=>m.kind==='note_question'&&m.sender===(teacher?'student':'teacher')&&(teacher||m.owner===student?.id)&&notes.some(n=>n.id===m.note_id&&n.owner===m.owner)).map(m=>{const n=notes.find(n=>n.id===m.note_id);return {id:'qa:'+m.id,title:teacher?'새로운 수업 일지 질문':'수업 일지 질문에 답변이 도착했어요',detail:(teacher?(localStudents().find(u=>u.id===m.owner)?.name||'Member')+' · ':'')+(n.title||'Lesson notes'),created:m.created,read:!!m[field],target:'note',note_id:m.note_id}}).sort((a,b)=>b.created-a.created);return localNoticeVisibility(identity,items,data)}
 function syncSiteNotices(){const identity=qaIdentity();$('#siteNoticeBar').hidden=!identity;if(siteNoticeIdentity!==identity){siteNoticeIdentity=identity;siteNoticeGeneration++;siteNoticeOpenPending=false;siteNoticeRows=[];siteNoticePage=1;siteNoticeFilter='all';$('#siteNoticeCount').hidden=true;$('#siteNoticeList').replaceChildren();if($('#siteNoticeDialog').open)$('#siteNoticeDialog').close();if($('#giftChoiceDialog').open)$('#giftChoiceDialog').close();giftChoiceTarget=null}if(identity)refreshSiteNotices()}
+function siteNoticeIcon(icon,label,action){
+ const control=button('','site-notice-icon',action),glyph=make('span');
+ control.setAttribute('aria-label',label);control.title=label;
+ glyph.dataset.actionIcon=icon;glyph.setAttribute('aria-hidden','true');
+ control.append(glyph);
+ return control;
+}
+const siteNoticeClock=new Intl.DateTimeFormat('ko-KR',{
+ timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'
+});
+function siteNoticeTime(created){
+ const date=new Date(Number(created)*1000),time=make('time','notice-time');
+ if(!Number.isFinite(date.getTime()))return time;
+ const {year,month,day,hour,minute}=Object.fromEntries(siteNoticeClock.formatToParts(date).map(p=>[p.type,p.value]));
+ const stamp=month+'.'+day+' '+hour+':'+minute;
+ time.dateTime=date.toISOString();
+ time.title=year+'.'+stamp;
+ time.textContent=year===today().slice(0,4)?stamp:time.title;
+ return time;
+}
 function paintSiteNotices(){
  const el=$('#siteNoticeList'),teacher=qaIdentity()==='teacher',unread=siteNoticeRows.filter(r=>!r.read).length;
  const filter=$('#siteNoticeFilter');filter.hidden=!teacher;filter.value=teacher?siteNoticeFilter:'all';
@@ -327,17 +347,23 @@ function paintSiteNotices(){
  el.replaceChildren();const total=Math.max(1,Math.ceil(rows.length/6));siteNoticePage=Math.min(siteNoticePage,total);
  if(!rows.length)el.append(make('p','tiny',teacher&&siteNoticeFilter==='unread'?'읽지 않은 알림이 없습니다.':'아직 알림이 없습니다.'));
  for(const r of rows.slice((siteNoticePage-1)*6,siteNoticePage*6)){
-  const b=button('','site-notice-row'+(r.read?'':' unread'),()=>openSiteNotice(r));const line=make('div','notice-line'),dot=make('span','notice-dot'+(r.read?' is-read':''));
-  dot.setAttribute('aria-hidden','true');line.append(dot,make('span','notice-title',r.title));b.append(line,make('div','notice-detail',r.detail),make('div','notice-time tiny',new Date(Number(r.created)*1000).toLocaleString('ko-KR',{year:'numeric',month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit',timeZone:'Asia/Seoul'})));
-  if(r.target==='gift_selection')b.append(make('div','tiny','선택 기한: '+giftDate(r.selection_expires)+' · 음료 선택하기 ›'));
-  const row=make('div','site-notice-item'),actions=make('div','site-notice-actions');
+  const row=make('div','site-notice-item'+(r.read?'':' unread'));
+  const b=button('','site-notice-row',()=>openSiteNotice(r));
+  const line=make('span','notice-line');
+  line.append(siteNoticeTime(r.created),make('span','notice-title',r.title));
+  b.append(line,make('span','notice-detail',r.detail));
+  if(r.target==='gift_selection')b.append(make('span','tiny','선택 기한: '+giftDate(r.selection_expires)+' · 음료 선택하기 ›'));
   const disabled=siteNoticeWrites>0||siteNoticeOpenPending;
+  const del=siteNoticeIcon('close',r.title+' 삭제',()=>dismissSiteNotices([r.id]));
+  del.title='알림 삭제';
+  del.disabled=disabled;
+  const actions=make('div','site-notice-actions');
+  actions.append(del);
   if(teacher){
    const label=r.read?'안 읽음 처리':'읽음 처리';
-   const read=button(label,'secondary',async()=>{if(qaIdentity()!=='teacher'||siteNoticeWrites||siteNoticeOpenPending)return;try{await markSiteNotices([r.id],!r.read);refreshQuestionBadge()}catch(e){setStudioNotice($('#siteNoticeStatus'),e.message,'error')}});
-   read.disabled=disabled;read.setAttribute('aria-label',r.title+' '+label);actions.append(read);
+   const read=siteNoticeIcon(r.read?'mail':'check',r.title+' '+label,async()=>{if(qaIdentity()!=='teacher'||siteNoticeWrites||siteNoticeOpenPending)return;try{await markSiteNotices([r.id],!r.read);refreshQuestionBadge()}catch(e){setStudioNotice($('#siteNoticeStatus'),e.message,'error')}});
+   read.disabled=disabled;actions.append(read);
   }
-  const del=button('삭제','secondary',()=>dismissSiteNotices([r.id]));del.disabled=disabled;del.setAttribute('aria-label',r.title+' 삭제');actions.append(del);
   row.append(b,actions);el.append(row);
  }
  lessonPager($('#siteNoticePager'),siteNoticePage,total,p=>{siteNoticePage=p;paintSiteNotices()},true);
@@ -349,10 +375,19 @@ function markSiteNotices(ids,read=true){return writeSiteNotices({ids,read})}
 async function dismissSiteNotices(ids,all=false){
  const identity=qaIdentity();if(!identity||siteNoticeWrites||siteNoticeOpenPending)return;
  if(all&&!confirm('모든 알림을 삭제할까요? 원본 기록은 유지됩니다.'))return;
+ const dialog=$('#siteNoticeDialog'),list=$('#siteNoticeList');
+ const index=[...list.children].indexOf(document.activeElement.closest('.site-notice-item'));
  try{await writeSiteNotices({ids,action:all?'dismiss_all':'dismiss'});if(identity===qaIdentity())setStudioNotice($('#siteNoticeStatus'),all?'모든 알림을 삭제했습니다.':'알림을 삭제했습니다.','success')}
  catch(e){if(identity===qaIdentity())setStudioNotice($('#siteNoticeStatus'),e.message,'error')}
+ finally{
+  // Repainting removes the focused button. Continue on a non-destructive target.
+  if(dialog.open&&identity===qaIdentity()&&document.activeElement===document.body&&(all||index>=0)){
+   const next=list.children[Math.min(index,list.children.length-1)];
+   (next?.querySelector('.site-notice-row')||$('#siteNoticeClose')).focus();
+  }
+ }
 }
-const siteNoticeDeleteAll=button('전체 삭제','secondary',()=>dismissSiteNotices([],true));siteNoticeDeleteAll.id='siteNoticeDeleteAll';siteNoticeDeleteAll.hidden=true;$('#siteNoticeReadAll').after(siteNoticeDeleteAll);
+const siteNoticeDeleteAll=siteNoticeIcon('trash','전체 삭제',()=>dismissSiteNotices([],true));siteNoticeDeleteAll.id='siteNoticeDeleteAll';siteNoticeDeleteAll.hidden=true;$('#siteNoticeReadAll').after(siteNoticeDeleteAll);
 async function openSiteNotice(row) {
  const identity = qaIdentity(), target = row.target;
  try {
