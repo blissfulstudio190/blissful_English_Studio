@@ -4938,8 +4938,9 @@ class BrowserDiary(unittest.TestCase):
                     self.assertEqual(launch.get_attribute('aria-controls'), shadow.get_attribute('aria-controls'))
                     self.assert_shadow_alignment(shadow)
                     self.assertTrue(bar.evaluate('''row=>{
-                        const [a,b]=[...row.children].map(e=>e.getBoundingClientRect());
-                        return Math.abs(a.y-b.y)<2 && a.right+7<=b.left && a.height>=44;
+                        const [a,b]=['.study-practice-toggle','.study-shadow-toggle'].map(s=>row.querySelector(s).getBoundingClientRect());
+                        const between=[...row.children].map(e=>e.getBoundingClientRect());
+                        return Math.abs(a.y-b.y)<2 && a.right+7<=b.left && a.height>=44 && between.every((x,i)=>!i||Math.abs(x.y-between[i-1].y)<2&&x.left>=between[i-1].right+3);
                     }'''))
                     launch.click()
                     expect(launch).to_have_attribute('aria-expanded','true')
@@ -5005,6 +5006,23 @@ class BrowserDiary(unittest.TestCase):
                 mistake=page.locator('.notebook-mistake-row').first
                 expect(mistake.locator('.mistake-after .mistake-expression')).to_have_css('font-size','22px')
                 expect(mistake.get_by_role('button',name='Reader',exact=True)).to_have_count(0)
+                writing=mistake.get_by_role('button',name='영작하기',exact=True)
+                expect(mistake.locator('.vocab-writing-panel')).to_be_hidden()
+                writing.click()
+                field=mistake.locator('.vocab-writing-panel textarea')
+                expect(field).to_be_enabled()
+                field.fill('I made a decision today.')
+                mistake.get_by_role('button',name='문장 저장',exact=True).click()
+                expect(mistake.locator('.vocab-writing-panel [role=status]')).to_contain_text('문장을 저장했어요.')
+                for vw,vh in [(320,740),(390,844),(844,390),(1366,900)]:
+                    page.set_viewport_size(dict(width=vw,height=vh))
+                    for selector in ('.expression-writing-actions','.expression-writing-controls','.notebook-mistake-actions'):
+                        self.assertTrue(mistake.locator(selector).evaluate('e=>{const b=[...e.children].filter(x=>x.getClientRects().length).map(x=>x.getBoundingClientRect());return e.scrollWidth<=e.clientWidth+1 && b.every(x=>Math.abs(x.top-b[0].top)<=2)}'),(vw,selector))
+                writing.click()
+                expect(mistake.locator('.vocab-writing-panel')).to_be_hidden()
+                writing.click()
+                expect(field).to_have_value('I made a decision today.')
+                writing.click()
                 check_practice(mistake)
                 mistake.locator('.mistake-after .mistake-expression').press('Enter')
                 consent=page.locator('dialog.azure-reading-consent[open]')
@@ -5029,7 +5047,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(mistake.locator('.shadow-inline')).to_be_visible()
                 expect(mistake.locator('.read-inline')).to_have_count(0)
                 mistake.get_by_role('button',name='Shadowing',exact=True).click()
-                expect(mistake.locator('.source-study-player')).to_be_empty()
+                expect(mistake.locator('.notebook-practice>.source-study-player')).to_be_empty()
                 actions=mistake.locator('.notebook-mistake-actions')
                 more=actions.locator('details.notebook-mistake-menu > summary')
                 options=actions.locator('.notebook-mistake-options')
