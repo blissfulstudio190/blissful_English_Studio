@@ -4299,6 +4299,8 @@ class LaunchReadiness(unittest.TestCase):
         guest = self.studio.app.test_client()
         html = guest.get('/').get_data(as_text=True)
         self.assertLess(len(html.encode()), 60_000)
+        self.assertIn('media="(width > 780px)" srcset="/static/home-banner-1900x140.webp"', html)
+        self.assertIn('media="(width > 780px)" href="/static/home-banner-1900x140.webp"', html)
         self.assertIn('id="homeCalendar"', html)
         self.assertIn('id="guestTrialOpen"', html)
         for unused in ('id="teacherReaderPage"', 'id="myLessons"', 'id="accountingPage"', 'id="studentJournalPage"', 'id="studioCore"'):

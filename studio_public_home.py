@@ -126,7 +126,7 @@ def home_assets():
     markup = markup.replace('height="240" src="/static/top-banner.webp" width="2048"',
         'height="205" src="/static/top-banner.webp" width="2048" srcset="/static/top-banner-1024.webp 1024w, /static/top-banner-1536.webp 1536w, /static/top-banner.webp 2048w" sizes="100vw"')
     # Let the preload scanner select one banner before the homepage CSS arrives.
-    wide_banner = 'media="(min-width:1600px)"'
+    wide_banner = 'media="(width > 780px)"'
     wide_src = '/static/home-banner-1900x140.webp'
     markup = re.sub(r'<img class="studio-banner-art"[^>]*>',
         rf'<picture><source {wide_banner} srcset="{wide_src}" width="1900" height="140">\g<0></picture>',
@@ -151,7 +151,7 @@ def home_assets():
     full_head = STYLE.sub('', full_head)
     full_head = full_head.replace('as="image" href="/static/top-banner.webp" fetchpriority="high"',
         f'as="image" {wide_banner} href="{wide_src}" fetchpriority="high"><link rel="preload" '
-        'as="image" media="(width < 1600px)" imagesrcset="/static/top-banner-1024.webp 1024w, /static/top-banner-1536.webp 1536w, /static/top-banner.webp 2048w" imagesizes="100vw" fetchpriority="high"')
+        'as="image" media="(max-width:780px)" imagesrcset="/static/top-banner-1024.webp 1024w, /static/top-banner-1536.webp 1536w, /static/top-banner.webp 2048w" imagesizes="100vw" fetchpriority="high"')
     full_head = full_head.replace('&amp;family=Nanum+Gothic:wght@400;700', '').replace('Noto+Sans+KR:wght@400;500;600;700', 'Noto+Sans+KR:wght@400..700')
     full_head = full_head.replace('<script src="/analytics-client.js"></script>',
         '<script defer src="/analytics-client.js"></script>')

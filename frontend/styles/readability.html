@@ -2553,16 +2553,30 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>.global-banner{grid-column:1;grid-row:2;z-index:0;box-sizing:border-box;height:clamp(85px,10vw,240px)!important;padding:0!important;background:#faf5ee!important;pointer-events:auto}
  body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>.global-banner>img.studio-compact-wordmark{display:none!important}
  body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>.global-banner>img.studio-banner-art{display:block!important}
- /* Home only. Preserve the full artwork on tablets and the original logo on phones. */
- body:has(#account:not(.hidden,[hidden]))>header>#homeNav{max-height:140px!important}
+ /* Size to the available content width, excluding the scrollbar. */
+ .home-banner-edges{display:none}
  body:has(#account:not(.hidden,[hidden]))>header>#homeNav img.studio-banner-art{object-fit:contain!important}
  @media(max-width:780px){
   body:has(#account:not(.hidden,[hidden]))>header>#homeNav img.studio-banner-art{content:url("/blissful-footer-wordmark.webp");box-sizing:border-box;padding:6px 0!important}
  }
- body[data-light-home]>header>#homeNav>picture{display:block;height:100%}
- @media(min-width:1600px){
-  body:has(#account:not(.hidden,[hidden]))>header>#homeNav{height:min(140px,calc(100vw * 140 / 1900))!important}
+ @media(width > 780px){
+  body:has(#account:not(.hidden,[hidden]))>header>#homeNav{
+   aspect-ratio:1900/140!important;height:auto!important;min-height:0!important;max-height:140px!important;
+   container:home-art / inline-size;
+  }
+  body:has(#account:not(.hidden,[hidden]))>header>#homeNav img.studio-banner-art{position:absolute;inset:0;min-height:0!important}
   body:not([data-light-home]):has(#account:not(.hidden,[hidden]))>header>#homeNav>img.studio-banner-art{content:url("/static/home-banner-1900x140.webp")}
+ }
+ /* Above native size, keep the central 320px logo and both outer illustrations
+    at 1:1. Stretch only the two background strips at x=520..790 and 1110..1400. */
+ @container home-art (width > 1900px){
+  #homeNav img.studio-banner-art{clip-path:inset(0 calc(50% - 160px))}
+  #homeNav>.home-banner-edges{display:flex;position:absolute;inset:0;gap:320px;pointer-events:none}
+  .home-banner-edges::before,.home-banner-edges::after{
+   content:"";flex:1;border-image-source:url("/static/home-banner-1900x140.webp");
+  }
+  .home-banner-edges::before{border-image-slice:0 1110 0 520 fill;border-image-width:0 0 0 520px}
+  .home-banner-edges::after{border-image-slice:0 500 0 1110 fill;border-image-width:0 500px 0 0}
  }
  body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>nav#studioHeaderNav.header-nav{grid-column:1;grid-row:3;align-self:start;position:relative;z-index:2;width:100%!important;max-width:none!important;justify-content:center!important;margin:0!important;padding:2px var(--studio-header-gutter)!important;background:#faf5ee!important;border:0!important;box-shadow:none!important}
  body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:has(main.wrap>:is(#account,#about,#authPage):not(.hidden,[hidden])))>header>nav#studioHeaderNav.header-nav :is(.nav-left,.nav-right,.header-student-session){display:contents!important}
