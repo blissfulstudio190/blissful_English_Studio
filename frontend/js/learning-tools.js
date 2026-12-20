@@ -867,7 +867,7 @@ async function openMyMistakes(onlyId=''){
      if(currentStudioView==='myLessons')void refreshLearningOverview();
     },'danger'));
     actions.append(menu);
-    row.append(practice,make('p','mistake-learning-point',r.explanation),actions);
+    row.append(practice,studioFeedbackNote(r.explanation,'mistake-learning-point'),actions);
     list.append(row);
    }
    if(!results.length)list.append(make('p','tiny',archive?'아직 보관한 표현이 없어요.':count?'복습할 표현이 없어요. 기억한 표현은 Archive에서 볼 수 있어요.':'아직 저장된 복습 항목이 없어요. 일기 또는 영작 연습에서 교정 항목을 저장할 수 있어요.'));
@@ -1168,11 +1168,14 @@ function renderPronunciationFeedback(feedback,data,previous,actions=null){
     if(shown.length<names.length)links.append(make('span','tiny','외 '+(names.length-shown.length)+'개'));row.append(links);
    }else row.append(make('p','pronunciation-tip-words',shown.join(' · ')+(shown.length<names.length?' 외 '+(names.length-shown.length)+'개':'')));
   }
-  row.append(make('p','pronunciation-tip-advice',advice));return row;
+  row.append(studioFeedbackNote(advice,'pronunciation-tip-advice'));return row;
  }
  if(tips.length){const focus=make('section','pronunciation-focus');focus.append(make('h4','','이번 연습의 핵심'));for(const tip of tips.slice(0,3))focus.append(tipRow(tip,true));feedback.append(focus);
-  const needsFull=tips.length>3||tips.slice(0,3).some(t=>t.includes(' — ')&&t.split(' — ')[0].split(',').length>4);
-  if(needsFull){const more=make('details','pronunciation-details');more.append(make('summary','','전체 개선 팁 보기 ('+tips.length+'개)'));for(const tip of tips)more.append(tipRow(tip,false));feedback.append(more)}
+  const remaining=[...tips.slice(0,3).flatMap(t=>{
+   const ix=t.indexOf(' — ');if(ix<0)return [];const names=t.slice(0,ix).split(',').map(x=>x.trim());
+   return names.length>4?[names.slice(4).join(', ')+t.slice(ix)]:[];
+  }),...tips.slice(3)];
+  if(remaining.length){const more=make('details','pronunciation-details');more.append(make('summary','','추가 개선 팁 ('+remaining.length+'개)'));for(const tip of remaining)more.append(tipRow(tip,false));feedback.append(more)}
  }
  if(detailList.children.length)feedback.append(details);
  feedback.append(make('p','tiny','자동 평가 결과는 실제 발음과 차이가 있을 수 있습니다.'));
@@ -1514,7 +1517,8 @@ function attachVocabWriting(entry,actions,r,allowed){
   group.stop(panel);
   result.replaceChildren();const practice=data?.practice;
   if(!practice?.corrected||field.value.trim()!==practice.original)return;
-  const after=make('p','vocab-corrected-text',practice.corrected),feedback=make('p','vocab-correction-feedback',practice.feedback);
+  const after=make('p','vocab-corrected-text',practice.corrected),feedback=make('div','vocab-correction-feedback');
+  for(const block of String(practice.feedback||'').split(/\n\s*\n/).filter(Boolean))feedback.append(studioFeedbackNote(block));
   result.append(make('strong','','After Edit'),after,writingPractice(after,'After Edit'),feedback);
   const candidates=data.candidates||[];
   if(!candidates.length)return;

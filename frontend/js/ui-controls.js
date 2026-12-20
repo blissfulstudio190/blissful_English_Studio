@@ -90,3 +90,14 @@ function studioPager(host,{page,total},onChange,mode='numbers'){
  }else host.append(make('span','tiny',page+' / '+total));
  host.append(next);
 }
+
+// Shared concise view for cached and newly returned learning feedback. Never
+// rewrite saved explanations; the rest remains available without another AI call.
+function studioFeedbackNote(text,cls=''){
+ const host=make('div','studio-feedback-note '+cls),value=String(text||'').trim();
+ const parts=typeof Intl.Segmenter==='function'?[...new Intl.Segmenter('ko',{granularity:'sentence'}).segment(value)].map(x=>x.segment):value.split(/(?<=[.!?])\s+|\n/);
+ const first=parts[0]?.trim()||'',rest=value.slice(value.indexOf(first)+first.length).trim();
+ if(value.length<=80||!rest){host.append(make('p','',value));return host}
+ host.append(make('p','',first));
+ const details=make('details');details.append(make('summary','','더 보기'),make('p','',rest));host.append(details);return host;
+}

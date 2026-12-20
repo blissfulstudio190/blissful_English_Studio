@@ -3101,12 +3101,10 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  #myLessons #studentMaterialsPage.material-empty .student-material-list{max-width:none;width:100%}
  main.wrap #studentJournalPage.diary-compact-dialog.writing-focus :is(.diary-editor-heading>.diary-date-row,.journal-media-tools,.blessing-subnav){display:none!important}
  main.wrap #studentJournalPage.diary-compact-dialog .journal-media-tools{display:flex!important;align-items:center;flex-wrap:wrap;gap:4px 8px;margin:0 0 4px;padding:0;border-bottom:1px solid var(--studio-surface-border)}
- main.wrap #studentJournalPage.diary-compact-dialog .journal-media-tools :is(select,.journal-media-action,.check){width:auto!important;max-width:100%;min-height:var(--studio-ui-control)!important;margin:0!important;align-self:center;font-size:13px!important;font-weight:500!important}
+ main.wrap #studentJournalPage.diary-compact-dialog .journal-media-tools :is(select,.journal-media-action){width:auto!important;max-width:100%;min-height:var(--studio-ui-control)!important;margin:0!important;align-self:center;font-size:13px!important;font-weight:500!important}
  main.wrap #studentJournalPage.diary-compact-dialog .journal-attachments .journal-media-action{display:inline-flex;align-items:center;justify-content:center;cursor:pointer;gap:4px!important;padding:2px 5px!important;border:1px solid transparent!important;border-radius:7px!important;background:transparent!important;color:var(--studio-ui-ink)!important;box-shadow:none!important}
  main.wrap #studentJournalPage.diary-compact-dialog .journal-attachments .journal-media-action:is(:hover,[aria-expanded=true]){background:var(--studio-surface-subtle,#f1f0f3)!important}
  main.wrap #studentJournalPage.diary-compact-dialog .journal-attachments .journal-media-action svg{width:17px;height:17px;flex:none}
- main.wrap #studentJournalPage.diary-compact-dialog .journal-media-tools>.check{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;padding:0 4px}
- main.wrap #studentJournalPage.diary-compact-dialog .journal-media-tools>.check>input{width:16px;height:16px;min-height:0;flex:none;margin:0;padding:0;accent-color:var(--studio-ui-accent)}
  main.wrap #studentJournalPage.diary-compact-dialog .diary-title-field{margin:4px 0 2px!important}
  main.wrap #studentJournalPage.diary-compact-dialog .diary-title-field textarea,
  #studentJournalPage :is(.journal-entry-topic,.journal-preview-heading>strong),
@@ -3423,7 +3421,7 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  /* Georgia display typography is regular, not bold. */
  #myLessons :is(#lessonNotesPanel .history-heading h2,#studentMaterialsPage .teacher-page-heading h2){font-weight:400!important;font-synthesis:none!important}
  :is(#studentJournalPage,#sevenBeatitudes) :is(.journal-entry-date,.journal-visibility,.journal-word-count,.journal-current-visibility){font-size:14px!important;color:var(--studio-ui-muted)!important}
- main.wrap #studentJournalPage.diary-compact-dialog .journal-media-tools :is(input,select,.journal-media-action,.check){font-size:15px!important}
+ main.wrap #studentJournalPage.diary-compact-dialog .journal-media-tools :is(input,select,.journal-media-action){font-size:15px!important}
  #studentJournalPage .diary-study-actions > button,#studentJournalPage .diary-rich-toolbar :is(button,select),#studentJournalPage .journal-lesson :is(.speech-control-icon,.diary-record-icon,.speech-skip,.diary-recordings-play,.diary-recording-actions button){
   min-height:var(--studio-ui-control)!important;height:auto!important;font-size:15px!important
  }
@@ -3505,7 +3503,7 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  #studentJournalPage .journal-editor-meta .diary-ai-correction:disabled{opacity:.65;cursor:not-allowed}
  #studentJournalPage .journal-learning-points:not([hidden]){display:grid;gap:6px;padding:12px;border:1px solid #cbd4c6;border-radius:10px;background:#fff;margin:8px 0}
  #studentJournalPage .journal-learning-points h3{font-size:21px;margin:0!important}
- #studentJournalPage .journal-issue{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;border-top:1px solid #e0e5df;padding:12px 0;min-width:0;scroll-margin-top:80px}
+ #studentJournalPage .journal-issue{display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px;border-top:1px solid #e0e5df;padding:8px 0;min-width:0;scroll-margin-top:80px}
  #studentJournalPage .journal-issue-active{background:#faf5ed;box-shadow:inset 3px 0 #a85c47;padding-inline:8px}
  #studentJournalPage .journal-issue-label{flex-basis:100%;color:#8b4938;font-size:15px}
  #studentJournalPage .journal-issue-resolved .journal-issue-label{color:#3f624a}
@@ -3514,7 +3512,15 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  #studentJournalPage :is(.journal-issue-change,.journal-diff) del{background:#ffe5e5;color:#893638;text-decoration:none}
  #studentJournalPage :is(.journal-issue-change,.journal-diff) ins{background:#d7efe1;color:#154f28;text-decoration:none}
  #studentJournalPage .journal-issue-explanation{flex-basis:100%;font-family:"Gowun Dodum",system-ui,sans-serif;font-size:16px;line-height:1.6;white-space:pre-wrap;margin:0!important}
- #studentJournalPage .journal-issue :is(.journal-issue-locate,.journal-issue-save){font-size:15px;min-height:var(--studio-ui-control);width:auto!important;margin:0!important}
+ #studentJournalPage .journal-issue .studio-feedback-actions{flex:1 0 100%}
+ .studio-feedback-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-width:0}
+ .studio-feedback-actions>button:has(.studio-feedback-label)::before{display:none!important}
+ .studio-feedback-actions>button{font-size:16px;min-height:var(--studio-ui-control);width:auto!important;max-width:100%;margin:0!important;white-space:nowrap!important;padding-inline:8px}
+ .studio-feedback-note{flex-basis:100%;min-width:0;overflow-wrap:anywhere}
+ .studio-feedback-note>p{margin:0!important;white-space:pre-wrap}
+ .studio-feedback-note details{margin-top:3px}
+ .studio-feedback-note details>summary{cursor:pointer;color:var(--studio-sage-ink,#40583b);min-height:44px;display:flex;align-items:center}
+ .studio-feedback-note details>p{white-space:pre-wrap;margin:2px 0 0}
  #studentJournalPage .journal-optional-corrections>summary{font-size:16px;color:#555d56;min-height:var(--studio-ui-control)}
  #studentJournalPage .journal-inline-publish:not([hidden]){background:transparent;box-shadow:none;padding:6px 0;margin:4px 0;gap:4px;max-width:100%;width:100%}
  #studentJournalPage .journal-save-controls{display:flex;align-items:center;justify-content:flex-end;gap:6px;flex-wrap:wrap;margin-left:auto;min-width:0}
@@ -4035,7 +4041,7 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
 /* Shadowing uses the shared icon mask. Only the glyph changes, so the
    pressed surface and the selected-passage outline stay visible. */
 @media screen{
- :is(button,summary):is([data-study-icon="shadowing"],[data-study-icon="selection-mic"],[data-action-icon="practice"]:not([type="submit"])){
+ :is(button,summary):is([data-study-icon="shadowing"],[data-study-icon="selection-mic"],[data-action-icon="practice"],.study-practice-toggle){
   --study-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg transform='scale(1 .88)'%3E%3Cpath d='M2 14v-2a10 10 0 0 1 20 0v2' fill='none' stroke='black' stroke-width='2.45'/%3E%3Cpath d='M.75 13a2 2 0 0 1 2-2H5a1.5 1.5 0 0 1 1.5 1.5v5A1.5 1.5 0 0 1 5 19H3.75a3 3 0 0 1-3-3Z M23.25 13a2 2 0 0 0-2-2H19a1.5 1.5 0 0 0-1.5 1.5v5A1.5 1.5 0 0 0 19 19h1.25a3 3 0 0 0 3-3Z'/%3E%3C/g%3E%3Cpath d='M6.8 18.55C8.9 18.1 9.7 14.5 12 16.55C14.3 14.5 15.1 18.1 17.2 18.55C15.1 18.95 13.7 18.25 12 18.85C10.3 18.25 8.9 18.95 6.8 18.55ZM6.85 18.95C9 19.7 10.4 19.15 12 19.7C13.6 19.15 15 19.7 17.15 18.95Q15.15 21.95 12 21.95Q8.85 21.95 6.85 18.95Z'/%3E%3Cpath d='M18.3 19.2l1.95-1.15M18.7 20.95H23M17.85 22.45l1.9.85' stroke='black' stroke-linecap='round' stroke-width='1.38'/%3E%3C/svg%3E");
   --shadowing-ink:#404040;
   &::before{color:var(--shadowing-ink)}
@@ -4046,12 +4052,10 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
    &[aria-pressed=true]{outline:2px solid Highlight;outline-offset:-4px}
   }
  }
- /* Keep the colour artwork on the separate Practice launcher. */
- :root{--practice-art:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cg%20transform%3D%22scale%281%20.88%29%22%3E%3Cpath%20d%3D%22M2%2014v-2a10%2010%200%200%201%2020%200v2%22%20stroke%3D%22%23203657%22%20stroke-width%3D%222.45%22%2F%3E%3Cpath%20d%3D%22M.75%2013a2%202%200%200%201%202-2H5a1.5%201.5%200%200%201%201.5%201.5v5A1.5%201.5%200%200%201%205%2019H3.75a3%203%200%200%201-3-3Z%20M23.25%2013a2%202%200%200%200-2-2H19a1.5%201.5%200%200%200-1.5%201.5v5A1.5%201.5%200%200%200%2019%2019h1.25a3%203%200%200%200%203-3Z%22%20fill%3D%22%23203657%22%20stroke%3D%22none%22%2F%3E%3C%2Fg%3E%3Cpath%20d%3D%22M7.65%2017.6Q9.8%2014.4%2012%2015.7Q14.2%2014.4%2016.35%2017.6Q15.45%2022.7%2012%2022.7Q8.55%2022.7%207.65%2017.6Z%22%20fill%3D%22%23D63342%22%20stroke%3D%22none%22%2F%3E%3Cpath%20d%3D%22M9.35%2017.9Q12%2016.2%2014.65%2017.9Q12%2024.1%209.35%2017.9Z%22%20fill%3D%22%23701932%22%20stroke%3D%22none%22%2F%3E%3Cpath%20d%3D%22M9.6%2017.8Q12%2016.1%2014.4%2017.8Q12%2018.55%209.6%2017.8%22%20fill%3D%22white%22%20stroke%3D%22none%22%2F%3E%3Cpath%20d%3D%22M18.3%2019.2l1.95-1.15M18.7%2020.95h4.3M17.85%2022.45l1.9.85%22%20stroke%3D%22%23E6AA00%22%20stroke-width%3D%221.38%22%2F%3E%3C%2Fsvg%3E")}
- button[type="submit"][data-action-icon="practice"]::before,
+ /* All practice entry points use the same closed-mouth monochrome mask. */
  button.study-practice-toggle::before{
-  content:"";display:inline-block;background:var(--practice-art) center/contain no-repeat!important;
-  -webkit-mask:none!important;mask:none!important
+  content:"";display:inline-block;background:currentColor;
+  -webkit-mask:var(--study-icon) center/contain no-repeat;mask:var(--study-icon) center/contain no-repeat
  }
  button.study-practice-toggle::before,
  button[data-action-icon="practice"]:not([data-study-icon])::before{
@@ -4069,7 +4073,7 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  /* When both actions are available, distinguish Practice from the adjacent headphones. */
  button.study-practice-toggle[aria-expanded=false]:has(+.study-shadow-toggle)::before{display:none}
  button.study-practice-toggle[aria-expanded=true]::before{
-  background:none!important;width:10px;height:10px;margin:5px 4px 0;transform:rotate(45deg);
+  background:none!important;mask:none;-webkit-mask:none;width:10px;height:10px;margin:5px 4px 0;transform:rotate(45deg);
   border-top:2px solid currentColor;border-left:2px solid currentColor
  }
  @media (max-width:760px), (max-height:540px) and (orientation:landscape) and (max-width:960px){

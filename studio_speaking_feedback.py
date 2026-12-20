@@ -3,6 +3,7 @@ import base64
 import json
 import wave
 from io import BytesIO
+from studio_learning_rules import AI_TIP_LIMIT, AI_TIP_STYLE
 
 # Original tutoring targets, informed by the ACTFL proficiency continuum.
 # The three IM steps are practice progressions, not calibrated scoring rules.
@@ -144,7 +145,7 @@ def suggestion_payload(fields, model):
         'Return corrected_answer (English): make only necessary grammar, word choice, and meaning-preserving corrections to the actual transcript; keep its length, facts, tone and complexity, and never expand it with details. '
         'Return suggested_answer (English): a natural target-level answer grounded in the same facts; use bracketed prompts for missing details. '
         'For Read aloud, both answers must be the original question passage exactly. '
-        'Return 1–3 short specific actionable feedback objects: category, before, after, note (Korean explanation). '
+        'Return short specific actionable feedback objects: category, before, after, note (Korean explanation). ' + AI_TIP_STYLE + ' '
         'For a precise wording correction, before must be an exact short substring of the transcript; after must be an exact short substring of one of the two answers. '
         'For missing details or structural guidance, leave before and after empty and explain the next step in note. Do not quote unsupported text in note. '
         'Choose task for task completion, grammar for language form, vocabulary for word choice, organization for coherence, detail for supporting information, transcript_match only for reading passage omissions or substitutions. '
@@ -159,7 +160,7 @@ def suggestion_payload(fields, model):
                          'schema': {'type': 'object', 'properties': {
                              'corrected_answer': {'type': 'string'},
                              'suggested_answer': {'type': 'string'},
-                             'feedback': {'type': 'array', 'minItems': 1, 'maxItems': 3,
+                             'feedback': {'type': 'array', 'minItems': 1, 'maxItems': AI_TIP_LIMIT,
                                           'items': {'type': 'object', 'additionalProperties': False,
                                                     'properties': {'category': {'type': 'string', 'enum': list(FEEDBACK_CATEGORIES)},
                                                                    'before': {'type': 'string'}, 'after': {'type': 'string'},
@@ -180,7 +181,7 @@ def parse_suggestion(result, fields):
         raise ValueError('Invalid speaking feedback') from exc
     if (not isinstance(corrected, str) or not corrected.strip() or len(corrected) > MAX_TRANSCRIPT
             or not isinstance(answer, str) or not answer.strip() or len(answer) > 4000
-            or not isinstance(points, list) or not 1 <= len(points) <= 3):
+            or not isinstance(points, list) or not 1 <= len(points) <= AI_TIP_LIMIT):
         raise ValueError('Invalid speaking feedback')
     if fields['exam'] == 'toss' and fields['task'] == 'Read aloud':
         corrected = answer = fields['question']

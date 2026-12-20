@@ -31,6 +31,33 @@ class LearningCoreTests(unittest.TestCase):
         self.assertEqual([w['word'] for w in partial['words']],['think'])
         self.assertNotIn('완성도', ' '.join(partial['tips']))
 
+    def test_concise_feedback_prioritizes_errors_without_changing_answer(self):
+        from studio_learning_rules import AI_TIP_STYLE, AI_TIP_LIMIT, prioritize_correction_feedback
+        from studio_speaking_feedback import suggestion_payload
+        optional = '[표현 제안] nice → pleasant\n다른 표현이에요.'
+        required = [f'[필수 교정] old{i} → new{i}\n짧은 교정 팁.' for i in range(4)]
+        original_feedback = '\n\n'.join([optional, required[0], required[0], *required[1:]])
+        corrected = 'New0. New1. New2. New3. Pleasant.'
+        response = {'status':'completed','output':[{'type':'message','content':[
+            {'type':'output_text','text':json.dumps(dict(corrected=corrected,feedback=original_feedback))}]}]}
+        corrected_result, feedback = parse_proofreading_response(response)
+        self.assertEqual(corrected_result, corrected)
+        self.assertEqual(feedback.split('\n\n'), required[:AI_TIP_LIMIT])
+        self.assertEqual(prioritize_correction_feedback('이미 자연스러워요.'), '이미 자연스러워요.')
+        self.assertIn(AI_TIP_STYLE, proofreading_payload('I go.', 'test')['instructions'])
+        self.assertIn(AI_TIP_STYLE, proofreading_payload('I go.', 'test', target_expression='go')['instructions'])
+        self.assertIn(AI_TIP_STYLE, suggestion_payload(SpeakingFeedbackTests().fields(), 'test')['instructions'])
+
+    def test_pronunciation_focus_uses_lowest_scores_and_short_actions(self):
+        best = {'AccuracyScore':60,'FluencyScore':90,'CompletenessScore':95,
+                'Words':[{'Word':word, 'AccuracyScore':score,
+                          'Phonemes':[{'Phoneme':sound,'AccuracyScore':score}]} for word,score,sound in
+                         [('fine',72,'f'),('think',20,'θ'),('red',30,'ɹ'),('light',40,'l'),('very',70,'v')]]}
+        result = assessment_feedback(best)
+        self.assertEqual([t.split(' — ')[0] for t in result['tips']], ['think','red','light'])
+        self.assertTrue(all(len(t.split(' — ')[1]) < 80 for t in result['tips']))
+        self.assertEqual(len(result['words']),5) # no loss of diagnostic word data
+
     def test_speech_config_validates_options_and_escapes_ssml(self):
         options=tts_options({'voice':'aria','age':'adult','tone':'natural'})
         self.assertFalse(plain_speech('Hello 안녕',options))

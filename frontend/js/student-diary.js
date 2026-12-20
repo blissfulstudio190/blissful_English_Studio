@@ -513,17 +513,20 @@
    else restoreDay();
   };
   const newButton=b('새 일기',()=>leave(()=>newJournal(day)),'primary');
-  const free=node('input'),freeLabel=node('label','','check');
-  free.type='checkbox';free.checked=!!row?.free_topic;freeLabel.append(free,node('span','자유 주제'));
   focus.classList.add('journal-writing-focus');
   nav.append(dayField.wrapper,newButton);nav.after(focus);
   const topicBox=node('details','','card diary-topic-box');topicBox.setAttribute('aria-label','오늘의 글쓰기 주제');topicBox.hidden=true;dialog.append(topicBox);
   let prompt='',hasTopic=null;
-  function showPrompt(){
-   topicBox.hidden=free.checked||hasTopic!==true;
-   titleField.placeholder=free.checked?'Free writing':prompt||'제목을 입력해 주세요';
+  // Custom titles imply free writing. Retain the existing mode for unchanged
+  // legacy entries, including a free-writing entry with no custom title.
+  function freeTopic(){
+   const title=titleField.value.trim();
+   return row&&title===(row.custom_title||'')?!!row.free_topic:!!title;
   }
-  free.onchange=()=>{showPrompt();changed()};
+  function showPrompt(){
+   topicBox.hidden=freeTopic()||hasTopic!==true;
+   titleField.placeholder=freeTopic()?'Free writing':prompt||'제목을 입력해 주세요';
+  }
   studioJsonRequest('student/diary/topic?day='+encodeURIComponent(day),undefined,undefined,{noStore:true}).then(({topic:t})=>{
    if(!current(e))return;
    prompt=t?.topic?.trim()||'';hasTopic=Boolean(prompt);showPrompt();
@@ -627,7 +630,7 @@
   mediaTools.setAttribute('role','group');mediaTools.setAttribute('aria-label','일기 첨부 및 꾸미기');
   const attachments=node('div','','journal-attachments');
   attachments.append(picture.choose,decorations.music.toggle,decorations.toggle);
-  mediaTools.append(freeLabel,decorations.mood,attachments);header.after(mediaTools);
+  mediaTools.append(decorations.mood,attachments);header.after(mediaTools);
   const status=node('p','','message diary-save-status');status.setAttribute('role','status');
   const wordCount=node('span','','tiny journal-word-count'),visibilityState=node('span','','tiny journal-current-visibility');
   const editorMeta=node('div','','journal-editor-meta');editorMeta.append(wordCount,status,visibilityState);
@@ -736,11 +739,12 @@
     item.state=node('span','','journal-issue-label');
     const change=node('div','','journal-issue-change');
     change.append(markedText(item.before,item.changes.removed,'del'),node('span','→'),markedText(item.after,item.changes.added,'ins'));
-    const reason=node('p',item.notes,'journal-issue-explanation');item.locate=b('원문에서 확인',()=>focusIssue(item,true),'secondary journal-issue-locate');
-    item.card.append(item.state,change,reason,item.locate);
+    const reason=studioFeedbackNote(item.notes,'journal-issue-explanation');item.locate=b('원문',()=>focusIssue(item,true),'secondary journal-issue-locate');
+    item.actions=node('div','','studio-feedback-actions');item.actions.append(item.locate);
+    item.card.append(item.state,change,reason,item.actions);
     (item.priority?feedback:extra).append(item.card);
    }
-   if(!data.issues.length){const note=node('p',data.feedback||'확인할 주요 교정 사항이 없어요.','journal-issue-explanation');feedback.append(note)}
+   if(!data.issues.length){const note=studioFeedbackNote(data.feedback||'확인할 주요 교정 사항이 없어요.','journal-issue-explanation');feedback.append(note)}
    if(optional.length)feedback.append(extra);
    feedback.hidden=false;refreshReview();
    if(isTeacher()||!data.issues.length)return;
@@ -749,10 +753,12 @@
     for(const item of data.issues){
      const candidate=result.candidates?.find(x=>x.before===item.before&&x.after===item.after);if(!candidate)continue;
      item.saved=candidate.saved;
-     const save=b(item.saved?'오답노트 저장됨':'오답노트에 추가',async()=>{if(!current(e)||row?.original!==data.original||!row.corrected)return;save.disabled=true;
-      try{await studioJsonRequest('learning/mistakes',{action:'save',day,entry_id:entryId,keys:[candidate.key]});if(current(e)){item.saved=true;save.textContent='오답노트 저장됨'}}
+     const save=b('오답노트',async()=>{if(!current(e)||row?.original!==data.original||!row.corrected)return;save.disabled=true;
+      try{await studioJsonRequest('learning/mistakes',{action:'save',day,entry_id:entryId,keys:[candidate.key]});if(current(e)){item.saved=true;paintSave()}}
       catch(err){if(current(e))setStudioNotice(status,err.message,'error')}finally{refreshReview()}
-     },'secondary journal-issue-save');item.save=save;item.card.append(save);
+     },'secondary journal-issue-save');
+     function paintSave(){const glyph=node('span','','studio-feedback-label');glyph.dataset.actionIcon=item.saved?'check':'plus';glyph.textContent='오답노트';save.replaceChildren(glyph);save.setAttribute('aria-label',item.saved?'오답노트 저장됨':'오답노트 추가')}
+     paintSave();item.save=save;item.actions.append(save);
     }
     refreshReview();
    }).catch(()=>{});
@@ -832,7 +838,7 @@
   function setBusy(flag){
    busy=flag;
    for(const group of [actions,lesson,visLabel])group.inert=flag;
-   for(const field of [publish,scopeOptions,correct,savedCorrection,checkCorrection,titleField,input,date,newButton,free,focus,...versions.children])field.disabled=flag;
+   for(const field of [publish,scopeOptions,correct,savedCorrection,checkCorrection,titleField,input,date,newButton,focus,...versions.children])field.disabled=flag;
    picture.disable(flag);decorations.disable(flag);
   }
   async function run(fn){
@@ -848,14 +854,14 @@
    const key={day,entry_id:entryId};
    if(decorations.dirty)key.design=decorations.design();
    if(row&&!draftChanged())return {...key,action:'design'};
-   return {...key,action:'save',free_topic:free.checked,title:titleField.value.trim(),
+   return {...key,action:'save',free_topic:freeTopic(),title:titleField.value.trim(),
     original:picture.text,rich:picture.rich,
     ...(picture.hasImage?{image_position:picture.position}:{}),
     ...(picture.value===undefined?{}:{image:picture.value})};
   }
   function isDirty(){return decorations.dirty||draftChanged()}
   function draftChanged(){
-   if(free.checked!==!!row?.free_topic||titleField.value.trim()!==(row?.custom_title||'')||picture.value!==undefined)return true;
+   if(titleField.value.trim()!==(row?.custom_title||'')||picture.value!==undefined)return true;
    if(picture.root.hidden)return false;
    return picture.formatDirty||picture.text!==(row?.original||'')||
     (picture.hasImage&&row?.image_position>=0&&picture.position!==row.image_position);
@@ -1034,7 +1040,7 @@
     titleField.value=titleField.value.replace(/\n/g,' ');
     titleField.setSelectionRange(caret,caret);
    }
-   changed();
+   showPrompt();changed();
   };
   const notebookTools=typeof notebookSelectionTools==='function'&&canUseVocabulary()?notebookSelectionTools([...picture.readingRoots,correctedText],()=>({source_kind:'journal',...(row?{source_id:entryId}:{})})):null;
   del.classList.add('journal-delete-action');
@@ -1312,11 +1318,11 @@
  #studentJournalPage.diary-compact-dialog .journal-editor-meta .diary-save-status:empty{display:none!important}
  #studentJournalPage.diary-compact-dialog .journal-editor-meta .journal-correction-actions{display:flex;align-items:center;gap:8px;margin-inline-start:auto}
  #studentJournalPage.diary-compact-dialog .journal-correction-actions:not(:has(button:not([hidden]))){display:none}
+ #studentJournalPage.diary-compact-dialog .journal-editor-meta .journal-correction-actions:not(:has(.diary-ai-correction:not([hidden]),button[data-study-icon=refresh]:not([hidden]))){margin-inline-start:0}
  #studentJournalPage.diary-compact-dialog .journal-editor-meta button[data-study-icon=refresh]{min-width:44px!important;padding:0!important}
  #studentJournalPage.diary-compact-dialog .journal-save-controls{display:flex;align-items:center;gap:6px;flex-wrap:wrap;max-width:100%;justify-content:flex-end}
  #studentJournalPage.diary-compact-dialog .journal-save-controls .journal-delete-action{margin-right:0!important}
  main.wrap #studentJournalPage.diary-compact-dialog .diary-title-field textarea{padding-inline-start:0!important}
- main.wrap #studentJournalPage.diary-compact-dialog .journal-media-tools>.check{padding-left:0}
  main.wrap #studentJournalPage.diary-compact-dialog .diary-editor-heading>.journal-writing-focus{margin-left:auto!important}
  #studentJournalPage.diary-compact-dialog .journal-mood-options button{font-weight:400!important}
  @media(max-width:390px){
