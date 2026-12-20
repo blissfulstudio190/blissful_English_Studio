@@ -2250,6 +2250,84 @@ class ResponsiveStudyLayout(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_learning_navigation_matches_profile_spacing(self):
+        shell = (ROOT / 'static/index.html').read_text()
+        styles = ''.join((ROOT / path).read_text() for path in re.findall(
+            r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', shell))
+        pages = ''.join((ROOT / 'frontend/pages' / file).read_text() for file in
+                        ('student-profile.html', 'student-learning.html'))
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
+            try:
+                page = browser.new_page(reduced_motion='reduce')
+                page.set_content(styles + '<body class="studio-member-nav" data-studio-session-role="student">'
+                                 + '<main class="wrap" id="studioMain">' + pages + '</main></body>')
+                page.evaluate("""() => {
+                    const $ = s => document.querySelector(s);
+                    $('#profile').dataset.activePane = 'bookingHistory';
+                    $('.profile-submenu[data-profile-submenu="reservations"]').hidden = false;
+                    $('#profileDisplayName').textContent = 'Alex';
+                    $('#journeyPanel').classList.add('hidden');
+                    const journal = $('#journeyTab').cloneNode(true);
+                    journal.id = 'todayBlessingOpen';
+                    journal.querySelector('span').textContent = 'My Journal';
+                    $('#journeyTab').after(journal);
+                    for (const el of document.querySelectorAll('#myLessonTabs>button')) {
+                        el.hidden = false;
+                        el.classList.remove('hidden');
+                        el.setAttribute('aria-selected', String(el.id === 'lessonNotesOpen'));
+                    }
+                    for (const id of ['profile','myLessons','myLessonTabs','lessonWorkspace','learningInboxOpen'])
+                        $('#'+id).classList.remove('hidden');
+                    $('#studentRecords').textContent = 'Weekend plans';
+                    $('#studentMaterialsList').textContent = 'Listening practice';
+                }""")
+                page.add_script_tag(content=(ROOT / 'frontend/js/workspace-ui.js').read_text())
+                for width, height in ((1366, 820), (320, 700), (390, 844), (844, 390), (768, 1024)):
+                    page.set_viewport_size({'width': width, 'height': height})
+                    for materials in (False, True):
+                        with self.subTest(width=width, materials=materials):
+                            result = page.evaluate("""materials => {
+                                const $ = s => document.querySelector(s);
+                                const box = s => $(s).getBoundingClientRect();
+                                const gap = (a, b) => Math.round(box(b).top - box(a).bottom);
+                                $('#lessonNotesTabPanel').classList.toggle('hidden', materials);
+                                $('#studentMaterialsPage').classList.toggle('hidden', !materials);
+                                $('#lessonNotesSubTab').setAttribute('aria-selected', String(!materials));
+                                $('#learningInboxOpen').setAttribute('aria-selected', String(materials));
+                                const first = materials ? '#studentMaterialsPage .teacher-page-heading' : '#lessonNotesCard .history-heading';
+                                const sub = '.profile-submenu:not([hidden])';
+                                const spacing = (hero, menu, top, tabs, content) => [
+                                    gap(hero, menu), getComputedStyle($(top)).gap,
+                                    menu === top ? gap(top, tabs) : parseFloat(getComputedStyle($(menu)).rowGap),
+                                    getComputedStyle($(tabs)).gap, gap(tabs, content)
+                                ];
+                                const nav = box('#myLessonTabs'), row = box(first);
+                                return {
+                                    profile: spacing('#profile .hero','.profile-top-menu','#profileMainMenu',sub,'.booking-history-filters'),
+                                    learning: spacing('#myLessons>.hero','#myLessonTabs','#myLessonTabs','#lessonWorkspaceTabs',first),
+                                    edges: Math.abs(nav.left-row.left)<1 && Math.abs(nav.right-row.right)<1,
+                                    active: getComputedStyle($('#lessonNotesOpen')).backgroundColor ===
+                                        getComputedStyle($('#profileMainMenu [aria-pressed=true]')).backgroundColor,
+                                    fits: [...document.querySelectorAll('#myLessonTabs>button,#lessonWorkspaceTabs>button')]
+                                        .every(b => b.clientWidth && b.scrollWidth <= b.clientWidth+1 && b.offsetHeight >= 44),
+                                    sameRow: materials || Math.abs(box('#lessonNotesCard h2').y + box('#lessonNotesCard h2').height/2
+                                        - box('#lessonNotesYear').y - box('#lessonNotesYear').height/2) < 2
+                                };
+                            }""", materials)
+                            self.assertEqual(result['learning'], result['profile'])
+                            self.assertEqual(result['learning'], [8, '4px', 6, '4px', 8])
+                            self.assertTrue(result['edges'] and result['fits'] and result['sameRow'] and result['active'], result)
+                page.set_viewport_size({'width': 320, 'height': 700})
+                page.evaluate("""() => {
+                    document.documentElement.style.fontSize = '200%';
+                    document.querySelector('#studentMaterialsPage').classList.add('hidden');
+                    document.querySelector('#lessonNotesTabPanel').classList.remove('hidden');
+                }""")
+                self.assertTrue(page.locator('#myLessons').evaluate('e => e.scrollWidth <= e.clientWidth + 1'))
+            finally:
+                browser.close()
+
     def test_lesson_workspace_subtabs_preserve_routes_and_eligibility(self):
         markup=(ROOT/'frontend/pages/student-learning.html').read_text()
         workspace=(ROOT/'frontend/js/workspace-and-students.js').read_text()

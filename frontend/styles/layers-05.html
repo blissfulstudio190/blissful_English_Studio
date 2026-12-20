@@ -31,14 +31,12 @@
 #studentProgress .journey-grid>.journey-pass-stat{grid-column:auto;align-self:start;min-width:0;gap:5px;padding:10px}
 #studentProgress .journey-grid>.journey-pass-stat>span{min-height:0;line-height:1.35}
 #studentProgress #progressPasses{flex:none;}
-#myLessonTabs{display:grid;gap:4px;padding:4px;margin:0 0 10px}
-#myLessonTabs button{min-width:0;min-height:36px;white-space:normal;overflow-wrap:anywhere;font-size:14px;line-height:1.25;padding:7px 5px;font-weight:400}
-#myLessonTabs.hidden,#journeyPanel.hidden,#lessonNotesPanel.hidden,#notesPanel.hidden{display:none!important}
+#journeyPanel.hidden,#lessonNotesPanel.hidden,#notesPanel.hidden{display:none!important}
 #notesPanel,#lessonNotesPanel{display:block;min-width:0}
 #lessonNotesPanel>.card,#notesPanel>.card{margin:0;min-width:0;padding:clamp(12px,2vw,20px)}
 #lessonNotesPanel .history-heading{align-items:center;gap:6px 10px;flex-wrap:wrap}
-#lessonNotesPanel .history-heading h2{flex:1;min-width:0;margin:0}
-#lessonNotesPanel .history-heading label{min-width:0;margin:0}
+#lessonNotesPanel .history-heading h2{flex:1 1 max-content;min-width:0;margin:0}
+#lessonNotesPanel .history-heading label{width:auto;min-width:0;margin:0}
 #lessonNotesPanel .history-heading select{width:auto;max-width:100%;min-width:0}
 #lessonNotesPanel #studentRecords{margin-top:8px!important}
 #notesPanel #vocabForm .fields{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
@@ -53,11 +51,10 @@
 #profile #notificationCard .notification-actions{display:flex;gap:6px;margin-top:8px;align-items:center;justify-content:flex-end;flex-wrap:wrap}
 #profile #notificationCard .notification-actions button{width:auto;min-width:0;margin:0;min-height:34px}
 #profile #notificationCard :is(#pushDeviceStatus,#notificationAvailability,#notificationStatus){margin:5px 0 0;line-height:1.35}
-@media(max-width:760px){#studentProgress .journey-grid{gap:8px}#studentProgress .journey-time-stack{gap:8px}#studentProgress .journey-time-stack .progress-stat{padding:8px;gap:4px}#studentProgress .journey-time-stack .journey-time-value{font-size:21px;padding:6px 3px}#myLessonTabs button{font-size:12px}#notesPanel #vocabForm .fields{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:760px){#studentProgress .journey-grid{gap:8px}#studentProgress .journey-time-stack{gap:8px}#studentProgress .journey-time-stack .progress-stat{padding:8px;gap:4px}#studentProgress .journey-time-stack .journey-time-value{font-size:21px;padding:6px 3px}#notesPanel #vocabForm .fields{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){#profile .profile-history-notifications>#notificationCard{padding:10px}}
 </style>
 <style id="lesson-annotations-board-grid">
-#myLessonTabs{grid-template-columns:repeat(2,minmax(0,1fr))!important}
 #journeyPanel #lessonNotesPanel{margin-top:10px;display:grid;gap:8px}
 #journeyPanel #quickPracticeForm{margin:0;padding:8px 12px;background:#f5f0fa;border-radius:9px}
 #studentProgress .journey-grid{align-items:start!important}#studentProgress .journey-time-stack{align-self:start!important;align-content:start!important;grid-auto-rows:max-content!important;height:auto!important}#studentProgress .journey-time-stack .progress-stat{height:auto!important;min-height:0!important;align-self:start!important}
@@ -213,10 +210,6 @@ body.studio-visitor-nav>header>nav.header-nav #headerStudentSignIn.link:not(.hid
 body.studio-member-nav.mobile-member>header>nav.header-nav :is(#studentNav,#bookNav,#profileNav).link:not(.hidden):not([hidden]),body.studio-visitor-nav.mobile-visitor>header>nav.header-nav :is(#passNav,#guestTrialNav,#headerStudentSignIn).link:not(.hidden):not([hidden]){display:inline-flex!important;visibility:visible!important}
 #learningInboxNav{display:none!important}
 #studentProgress>.progress-next{border-top:0!important;padding-top:0!important}
-#notesPanel .my-notes-shortcuts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0 0 10px;width:100%}
-#notesPanel .my-notes-shortcuts button{margin:0!important;min-width:0;width:100%;min-height:45px;white-space:normal;overflow-wrap:anywhere;font:inherit;background:#faf7fd;border:1px solid #ded0ef;color:var(--purple);border-radius:11px;padding:8px 6px}
-#notesPanel .my-notes-shortcuts button:hover{background:#eee3fa}
-#notesPanel .my-notes-shortcuts button:focus-visible{outline:2px solid var(--purple);outline-offset:2px}
 @media(max-width:780px){body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav>.nav-right{flex:1 1 100%!important;justify-content:flex-end!important}body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav .nav-right button.link:not(.hidden):not([hidden]){font-size:12px!important;padding:5px 7px!important}body.studio-visitor-nav #mobileNav:not([hidden]){display:flex!important;justify-content:center!important}}
 @media(max-width:380px){body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav .nav-right button.link:not(.hidden):not([hidden]){font-size:11px!important;padding:5px 4px!important}}
 body.studio-visitor-nav.mobile-visitor>header>nav.header-nav #aboutNav.link:not(.hidden):not([hidden]){display:inline-flex!important}

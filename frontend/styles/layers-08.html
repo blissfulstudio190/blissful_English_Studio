@@ -208,11 +208,7 @@ body:has(#account:not(.hidden)) footer #footerContact:empty{display:none}
 
 
 <style id="peer-lesson-tabs">
-#myLessonTabs:not(.hidden){display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:6px!important;padding:0!important;margin:0 0 12px!important;background:transparent!important;border:0!important;box-shadow:none!important;width:100%;min-width:0;align-items:stretch}
-#myLessonTabs button,#myLessonTabs button[aria-selected="true"]{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;box-sizing:border-box;width:100%!important;min-width:0!important;height:58px!important;min-height:58px!important;max-height:58px!important;margin:0!important;padding:6px 2px!important;background:transparent!important;border:0!important;color:var(--studio-ui-ink)!important;border-radius:9px!important;font-size:13px!important;font-weight:400!important;box-shadow:none!important;line-height:1.3;text-align:center;white-space:normal;transform:none!important}
-#myLessonTabs button.hidden{display:none!important}#myLessonTabs button svg{width:21px;height:21px;flex:none;color:inherit}#myLessonTabs button[aria-selected="true"]{background:var(--studio-lavender-surface)!important;color:var(--studio-lavender-ink)!important;border:0!important}#myLessonTabs button:not([aria-selected="true"]):hover{background:var(--studio-feedback-surface)!important;border:0!important;box-shadow:none!important;transform:none!important}#myLessonTabs button:focus-visible{outline:2px solid #79639e!important;outline-offset:2px!important}
 #myLessons #studentMaterialsPage.hidden,#lessonNotesTabPanel.hidden{display:none!important}#myLessons #studentMaterialsPage>.teacher-page-heading{margin-top:0}#myLessons #studentMaterialsBack.hidden{display:none!important}
-@media(max-width:600px){#myLessonTabs:not(.hidden){grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:3px!important}#myLessonTabs button,#myLessonTabs button[aria-selected="true"]{height:49px!important;min-height:49px!important;max-height:49px!important;font-size:11px!important;padding:6px 2px!important;gap:3px}#myLessonTabs button svg{width:19px;height:19px}}
 </style>
 
 <style id="all-views-compact-footer-gap">
@@ -263,7 +259,7 @@ body[data-studio-session-role="teacher"]>header>nav.header-nav #teacherLogout .h
 
 <style id="profile-horizontal-menu">
 /* Supersede the legacy multi-column profile layout for every selected pane. */
-#profile>.profile-grid.card{grid-template-columns:minmax(0,1fr)!important;grid-template-rows:none!important;grid-auto-rows:auto!important;grid-auto-flow:row!important;gap:8px!important;align-items:start!important}
+#profile>.profile-grid.card{grid-template-columns:minmax(0,1fr)!important;grid-template-rows:none!important;grid-auto-rows:auto!important;grid-auto-flow:row!important;gap:var(--studio-control-gap)!important;align-items:start!important}
 #profile>.profile-grid.card>:is(.hero,.profile-top-menu,.profile-details,#profileDirectPanel){grid-column:1/-1!important;grid-row:auto!important;width:100%;min-width:0;box-sizing:border-box}
 #profile>.profile-grid.card{display:grid!important}
 #profile>.profile-grid.card>*{grid-column:1/-1!important;grid-row:auto!important;min-width:0}
