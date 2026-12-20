@@ -278,7 +278,6 @@
  :is(#studentMaterialPreview,#adminMaterialPreview,#adminNotePreview,#lessonNoteBody,#notesPanel) :is(.material-reading-text,.lesson-note-main,.lesson-hw-text,.learning-passage,.read-aloud-passage,.learning-selected-passage){font-size:18px;line-height:1.8;overflow-wrap:anywhere;text-align:left}
  :is(#studentMaterialPreview,#adminMaterialPreview,#adminNotePreview,#lessonNoteBody) :is(.material-reading-text,.lesson-note-main,.lesson-hw-text)>p{max-inline-size:80ch;margin-block:0 0.75em}
  :is(#studentMaterialPreview,#adminMaterialPreview,#adminNotePreview,#lessonNoteBody) :is(.material-reading-text,.lesson-note-main,.lesson-hw-text) img{max-width:100%;height:auto}
- #learningToolsDialog[open]{width:min(1180px,calc(100vw - 24px));max-width:calc(100vw - 24px);box-sizing:border-box}
  #notesPanel .notes-columns{gap:10px!important}
  #notesPanel :is(#vocabList,#scrapList) :is(.extra-item,.saved-post){padding:12px;margin:7px 0;background:#fff;border:1px solid #d1d5db;border-radius:8px}
  #notesPanel :is(#vocabList,#scrapList) :is(.extra-item,.saved-post) h3{font-size:18px;line-height:1.45;color:var(--studio-ui-ink)}
@@ -307,13 +306,12 @@
  main.wrap :is(#myLessons,#profile,#extras,#accountingPage) :is(#myLessonTabs,.profile-menu,.student-management-tabs,.acct-tabs)>button:not([hidden]):not(.hidden){
   box-sizing:border-box;min-width:0;white-space:normal;overflow-wrap:anywhere;
  }
- #myLessons #myLessonTabs:not(.hidden)>button:not([hidden]):not(.hidden),
  #profile .profile-menu>.profile-menu-button:not([hidden]):not(.hidden),
  #extras .student-management-tabs>button:not([hidden]):not(.hidden){
   height:auto!important;min-height:52px!important;max-height:none!important;
   padding:7px 5px!important;line-height:1.35!important;
  }
- #myLessons #myLessonTabs>button>span,#profile .profile-menu>.profile-menu-button>span,
+ #profile .profile-menu>.profile-menu-button>span,
  #extras .student-management-tabs>button>span{min-width:0;max-width:100%;overflow-wrap:anywhere}
  #accountingPage .acct-tabs button{min-height:40px;line-height:1.35}
  #adminStudentDirectory .student-directory-heading{justify-content:flex-start;align-items:center;gap:6px 8px}
@@ -354,18 +352,12 @@
 @media screen and (max-width:480px){
  main.wrap #profile .profile-menu{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
  main.wrap #profile .profile-menu>.profile-menu-button:not([hidden]):not(.hidden),
- main.wrap #myLessons #myLessonTabs:not(.hidden)>button:not([hidden]):not(.hidden),
  main.wrap #extras .student-management-tabs>button:not([hidden]):not(.hidden){
   font-size:12px!important;min-height:54px!important;
  }
  #extras .student-management-menu-row .student-management-tabs{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
  #studentJournalPage .journal-list .journal-row{column-gap:8px}
  #studentJournalPage .journal-row .journal-visibility{font-size:12px}
-}
-@media screen and (max-width:360px){
- main.wrap #myLessons #myLessonTabs:not(.hidden),
- main.wrap #myLessons #myLessonTabs:not(.hidden):has(#studentReaderOpen:not(.hidden):not([hidden])),
-
 }
 </style>
 

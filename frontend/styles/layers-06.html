@@ -59,13 +59,6 @@ body.mobile-menu-active:is(.mobile-member,.mobile-visitor) #mobileNav:not([hidde
 </style>
 
 <style id="pastel-lesson-and-justified-navigation-final">
-:root{--lesson-sage:#dce8d7;--lesson-sage-border:#9caf95;--lesson-sage-ink:#526b4e;--lesson-ivory:#fffdf5}
-#myLessonTabs:not(.hidden){border-radius:12px!important;}
-
-
-#notesPanel .my-notes-shortcuts button:is(#learningInboxOpen,#lessonNotesOpen){background:var(--lesson-ivory)!important;color:var(--lesson-sage-ink)!important;border:1px solid var(--lesson-sage-border)!important;box-shadow:none!important;font-weight:400!important}
-#myLessonTabs button:hover,#notesPanel .my-notes-shortcuts button:is(#learningInboxOpen,#lessonNotesOpen):hover{background:#f0f3e7!important;border-color:#8da787!important;filter:none!important}
-#myLessonTabs button:focus-visible,#notesPanel .my-notes-shortcuts button:focus-visible{outline:2px solid #829d7b!important;outline-offset:2px!important}
 body>header>nav.header-nav,body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav{display:flex!important;flex-wrap:wrap!important;justify-content:space-between!important;align-items:stretch!important;gap:5px!important;width:100%!important;min-width:0!important;max-width:100%!important;padding:5px 8px!important;box-sizing:border-box!important}
 body>header>nav.header-nav>.nav-left,body>header>nav.header-nav>.nav-right{display:contents!important}
 body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav button.link:not(.hidden):not([hidden]),body>header>nav.header-nav button.link:not(.hidden):not([hidden]){flex:1 1 auto!important;min-width:0!important;max-width:100%!important;align-self:stretch!important;white-space:normal!important;overflow-wrap:anywhere!important;line-height:1.2!important;text-align:center!important;margin:0!important;padding:6px 9px!important;min-height:34px!important}
@@ -80,7 +73,7 @@ body>header>.global-banner img,body:has(#account:not(.hidden))>header>.global-ba
 @media(max-width:520px){#notesPanel .notes-columns{grid-template-columns:minmax(0,1fr)!important}}
 #profileSpeechSettings{margin:10px 0 0!important;padding:10px!important;border-radius:10px!important}#profileSpeechSettings h3{font-size:14px;margin:0 0 5px!important}.compact-voice-row{display:flex;align-items:end;flex-wrap:wrap;gap:5px}.compact-voice-row>label{flex:1 1 120px;min-width:0}.compact-voice-row select{padding:5px 7px!important;font-size:12px!important;margin-top:3px!important;min-height:30px!important}.compact-voice-row button,#profileSpeechSettings .voice-consent-reset{width:auto!important;padding:5px 8px!important;margin:0!important;min-height:30px!important;font-size:12px!important}.voice-consent-reset{font-size:11px!important;color:var(--muted)!important}#profileVoiceStatus:empty{display:none}#profileVoiceStatus{font-size:var(--studio-ui-caption,13px);margin:4px 0!important}
 
-.azure-reading-consent{max-width:min(420px,calc(100vw - 28px));padding:18px;border:1px solid var(--line);border-radius:14px;background:white;color:var(--ink)}.azure-reading-consent h3{margin:0 0 8px;font-size:16px}.azure-reading-consent p{font-size:14px}.azure-consent-check{display:flex;align-items:center;gap:7px;margin:12px 0}.azure-consent-check input{width:16px;margin:0}.azure-reading-consent .primary{width:auto;padding:8px 12px}.azure-reading-consent::backdrop{background:#382b4866}
+.azure-reading-consent h3{margin:0 0 8px;font-size:16px}.azure-reading-consent p{font-size:14px}.azure-consent-check{display:flex;align-items:center;gap:7px;margin:12px 0}.azure-consent-check input{width:16px;margin:0}.azure-reading-consent .primary{width:auto;padding:8px 12px}
 .daily-title-toggle{display:block;border:0;background:transparent;padding:0;text-align:left;color:inherit;font:inherit;max-width:100%;white-space:normal;overflow-wrap:anywhere;cursor:pointer}.daily-title-toggle:hover,.daily-title-toggle:focus-visible{color:var(--purple);text-decoration:underline}.daily-title-toggle::after{content:' ▾';font-size:.8em;color:var(--purple)}.daily-title-toggle[aria-expanded=true]::after{content:' ▴'}.daily-folded-content .daily-text,.daily-folded-content .daily-expression-toggle{cursor:pointer}.daily-expanded .daily-text{max-height:none!important;overflow:visible!important;display:block!important;-webkit-line-clamp:unset!important}.daily-expanded .post-content-layout{align-items:start}.daily-admin-unfold:not([hidden]){flex:1 1 100%;width:100%;grid-column:1/-1;background:#fff;padding:12px;border-radius:9px;border:1px solid var(--line);min-width:0}.daily-admin-unfold video{max-width:100%;width:360px;display:block;margin:auto}.daily-admin-unfold[hidden]{display:none!important}
 </style>
 <style id="daily-post-popup-final">
@@ -113,7 +106,6 @@ body>header>.global-banner img,body:has(#account:not(.hidden))>header>.global-ba
 @media(max-width:600px){#dailyPostPopup{width:100vw}#dailyPostPopupBody .post-link-column .media-thumb{padding:3px!important}#dailyPostPopupBody .post-link-column .media-frame-compact{width:100%!important;height:clamp(450px,82dvh,720px)!important}#dailyPostPopupBody .studio-card-figure{width:100%!important}}
 </style>
 <style id="pronunciation-and-lesson-lavender-final">
-#myLessonTabs button,#myLessonTabs button[aria-selected="true"]{border-color:#bba2d6!important;}
 .pronunciation-results{display:grid;gap:10px;min-width:0;color:#1f2937;line-height:1.6}
 .pronunciation-results h3,.pronunciation-results h4,.pronunciation-results p{margin:0}
 .pronunciation-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
@@ -132,7 +124,6 @@ body>header>.global-banner img,body:has(#account:not(.hidden))>header>.global-ba
 
 
 
-#myLessonTabs button:hover{background:#f5f5e9!important;border-color:#819b78!important}#myLessonTabs button:focus-visible{outline-color:#819b78!important}
 .student-learning-review .student-learning-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start;margin-top:10px}.student-learning-columns>section{min-width:0;background:#f9f6fc;border:1px solid #e3d9ed;border-radius:12px;padding:10px}.student-learning-columns>section>h3{padding-bottom:6px;border-bottom:1px solid #e3d9ed;font-weight:400;color:#685281}.student-learning-columns .extra-item{padding:10px!important;overflow-wrap:anywhere;min-width:0}.student-learning-columns .extra-item .extra-text{overflow-wrap:anywhere}.shared-recording-box{display:grid;gap:5px;background:#f1f5ed;border:1px solid #d6e2d0;border-radius:9px;padding:8px;margin:7px 0;color:#52694b;min-width:0}.shared-recording-box audio{display:block;width:100%;max-width:100%;height:36px}.shared-recording-box .secondary{font-size:12px;padding:5px 8px;align-self:start;justify-self:start}.shared-recording-box [hidden]{display:none!important}.shared-recording-box .tiny{overflow-wrap:anywhere}.shared-recording-box .message:empty{display:none}
 @media(max-width:620px){.student-learning-review .student-learning-columns{grid-template-columns:1fr}}
 </style>
@@ -155,9 +146,6 @@ body.mobile-menu-active:is(.mobile-member,.mobile-visitor) #mobileNav:not([hidde
 body.mobile-menu-active:is(.mobile-member,.mobile-visitor) #mobileNav:not([hidden]) button[data-mobile]:focus-visible:not([hidden]){outline:2px solid #795ca7!important;outline-offset:1px!important}
 </style>
 <style id="blissful-compact-board-and-popup-final">
-/* Preserve ivory inactive buttons and emphasize the selected learning tab. */
-#myLessonTabs button[aria-selected="true"]{border-color:#91a68a!important;}
-#myLessonTabs button[aria-selected="true"]:hover{background:#cfdfc6!important}
 body>header,body>header>.global-banner{background-color:#fff!important}body>header>nav.header-nav{background-color:#eee5f8!important}
 body>header>nav.header-nav button.link:not(.hidden):not([hidden]),body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav button.link:not(.hidden):not([hidden]){background:#fff!important;border-color:#e0d3ed!important;color:#66517e!important;box-shadow:none!important}
 body>header>nav.header-nav button.link:not(.hidden):not([hidden]):is(:hover,:focus-visible,:active),body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav button.link:not(.hidden):not([hidden]):is(:hover,:focus-visible,:active){background:#9578b7!important;border-color:#9578b7!important;color:#fff!important}
@@ -198,7 +186,6 @@ body>header>nav.header-nav button.link:not(.hidden):not([hidden]):is(:hover,:foc
 <style id="profile-minimal-white-notifications-final">
 #profile .profile-grid{display:grid!important;grid-template-columns:minmax(145px,.64fr) minmax(0,2.6fr) minmax(160px,.85fr)!important;gap:12px 16px!important;align-items:start!important;padding:14px!important}
 #profile .profile-grid>.hero{grid-column:1!important;grid-row:1!important;display:flex!important;flex-direction:column!important;align-items:flex-start!important;justify-content:flex-start!important;gap:8px!important;margin:0!important;}
-#profile .profile-grid>.hero h1{line-height:1.15!important;margin:4px 0!important}
 #profile .profile-grid>.profile-details{grid-column:2;grid-row:1;min-width:0}
 #profile .profile-grid>.profile-photo-row{grid-column:3;grid-row:1;display:flex!important;flex-direction:column!important;align-items:center!important;text-align:center!important;min-width:0;padding:10px!important;gap:6px!important;background:#faf8fb!important}
 #profile .profile-avatar{width:82px!important;height:82px!important;font-size:27px!important}

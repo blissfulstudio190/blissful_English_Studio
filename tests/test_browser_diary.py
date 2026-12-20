@@ -638,6 +638,28 @@ class BrowserDiary(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_journal_correction_marks_keep_the_passage_typeface(self):
+        import re
+        from studio_page import load_studio_page
+        styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',load_studio_page()))
+        with sync_playwright() as p, p.chromium.launch(headless=True) as browser:
+            page=browser.new_page(viewport={'width':390,'height':844})
+            page.set_content(styles+"""<main class="wrap"><section id="studentJournalPage">
+                <div class="journal-comparison">
+                    <section><h3>Before Edit</h3><span class="journal-diff studio-readable-source"><del>h</del>ello</span></section>
+                    <section><h3>After Edit</h3><span class="journal-diff studio-readable-source"><ins>H</ins>ello</span></section>
+                </div>
+                <section class="journal-learning-points"><h3>Learning Points</h3>
+                    <div class="journal-issue-change"><span><del>h</del>ello</span><span>→</span><span><ins>H</ins>ello</span></div>
+                </section></section></main>""")
+            for heading in page.locator('#studentJournalPage h3').all():
+                expect(heading).to_have_css('font-weight','400')
+                expect(heading).to_have_css('font-family',re.compile('Georgia'))
+            for mark in page.locator('#studentJournalPage :is(ins,del)').all():
+                family=mark.evaluate('el=>getComputedStyle(el.parentElement).fontFamily')
+                self.assertIn('Georgia',family)
+                expect(mark).to_have_css('font-family',family)
+
     def test_landscape_mobile_shared_reading_surfaces(self):
         import re
         source=(ROOT/'static/index.html').read_text(encoding='utf-8')
@@ -4237,6 +4259,8 @@ class BrowserDiary(unittest.TestCase):
                 expect(editor).to_be_visible()
                 expect(editor).to_have_text('I has a book.')
                 expect(page.locator('.journal-issue-change')).to_have_text('has→have')
+                expect(page.locator('.journal-issue-change del')).to_have_css('text-decoration-line','none')
+                expect(page.locator('.journal-issue-change del')).to_have_css('background-color','rgb(255, 229, 229)')
                 expect(page.locator('.journal-learning-points')).to_be_visible()
                 expect(correct).to_be_hidden()
                 page.get_by_role('button',name='다듬은 글',exact=True).click()
@@ -4552,6 +4576,9 @@ class BrowserDiary(unittest.TestCase):
                 page.get_by_role('button',name='Practice',exact=True).click()
                 page.get_by_role('button',name='달라진 부분',exact=True).click()
                 expect(page.locator('.journal-diff del').first).to_have_text('has')
+                expect(page.locator('.journal-diff del').first).to_have_css('text-decoration-line','none')
+                expect(page.locator('.journal-diff del').first).to_have_css('background-color','rgb(255, 229, 229)')
+                expect(page.locator('.journal-compare-changes')).not_to_contain_text('취소선')
                 expect(page.locator('.journal-diff ins').first).to_have_text('have')
                 self.assertEqual(page.evaluate("practiceCalls.at(-1)[1]"),'I have another book.')
                 expect(page.get_by_role('heading',name='Learning Points')).to_be_visible()
@@ -4562,6 +4589,51 @@ class BrowserDiary(unittest.TestCase):
                 expect(editor).to_have_text('I has another book. ')
                 page.get_by_role('button',name='집중 모드 끝내기',exact=True).click()
                 self.assertEqual(page.evaluate("items.find(i=>i.custom_title==='A happy moment').feedback"),'Use have.')
+                # A provider may quote a full sentence for just a few changed letters.
+                before='hello i am fine thank you'
+                after='Hello, I am fine, thank you.'
+                page.evaluate("""([original,corrected])=>{
+                    items=[{day:'2026-12-15',original,corrected,visibility:'private',
+                        feedback:'[필수 교정] '+original+' → '+corrected}];
+                    studentJournal.close();view('studentJournalPage')
+                }""",[before,after])
+                issue=page.locator('.journal-issue-change')
+                expect(issue).to_have_text(before+'→'+after)
+                expect(issue.locator('del')).to_have_text(['h','i'])
+                expect(issue.locator('ins')).to_have_text(['H',',','I',',','.'])
+                self.assertEqual(page.evaluate("Array.from(CSS.highlights.get('journal-correction'),r=>r.toString())"),['h','i'])
+                page.get_by_role('button',name='원문에서 확인',exact=True).click()
+                self.assertEqual(page.evaluate('getSelection().toString()'),'h')
+                expect(editor).to_have_text(before)
+                expect(editor.locator('del,ins')).to_have_count(0)
+                page.get_by_role('button',name='Practice',exact=True).click()
+                page.get_by_role('button',name='달라진 부분',exact=True).click()
+                expect(page.locator('.journal-compare-original .journal-diff')).to_have_text(before)
+                expect(page.locator('.journal-compare-changes .journal-diff')).to_have_text(after)
+                expect(page.locator('.journal-diff del')).to_have_text(['h','i'])
+                expect(page.locator('.journal-diff ins')).to_have_text(['H',',','I',',','.'])
+                self.assertEqual(page.evaluate('practiceCalls.at(-1).at(-1).liveSource.map(el=>el.textContent)'),[after])
+                # The shared Shadowing control accepts selections across edits in After Edit only.
+                shadow=modes.get_by_role('button',name='Shadowing',exact=True)
+                page.locator('.journal-compare-changes .journal-diff').evaluate("""line=>{
+                    const [capital,comma]=line.querySelectorAll('ins');
+                    getSelection().setBaseAndExtent(capital.firstChild,0,comma.firstChild,1);
+                }""")
+                shadow.click()
+                self.assertEqual(page.evaluate('practiceCalls.at(-1).at(-1).selectedText'),'Hello,')
+                shadow.click()
+                page.locator('.journal-compare-original .journal-diff').evaluate('line=>getSelection().selectAllChildren(line)')
+                shadow.click()
+                self.assertEqual(page.evaluate('practiceCalls.at(-1).at(-1).selectedText'),'')
+                self.assertEqual(page.evaluate('practiceCalls.at(-1)[1]'),after)
+                # Only the second occurrence is wrong, even if feedback quotes one word.
+                page.evaluate("""()=>{
+                    items=[{day:'2026-12-15',original:'She has a book. I has a pen.',
+                        corrected:'She has a book. I have a pen.',feedback:'[필수 교정] has → have',visibility:'private'}];
+                    studentJournal.close();view('studentJournalPage')
+                }""")
+                expect(issue).to_have_text('has→have')
+                self.assertEqual(page.evaluate("Array.from(CSS.highlights.get('journal-correction'),r=>r.startOffset)"),[18])
                 # A disabled backend must never trigger a provider call or consent prompt.
                 page.evaluate("aiAvailable=false;studentJournal.close();view('studentJournalPage')")
                 expect(editor).to_be_visible()
@@ -4614,6 +4686,95 @@ class BrowserDiary(unittest.TestCase):
                 server.shutdown()
                 thread.join(timeout=5)
                 server.server_close()
+
+    def test_learning_search_is_compact_and_reuses_dialog_safely(self):
+        """Use the real dashboard and search route. No production data or providers."""
+        import time
+        with self.studio_server() as (studio,origin), sync_playwright() as pw:
+            with studio.db() as c:
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                          ('search-user','Sample','search@example.invalid','','unused',time.time(),1,studio.POLICY_VERSION))
+                for i in range(8):
+                    studio.studio_save(c,'vocab','search-user',dict(expression=f'Take a moment {i}',meaning='잠시 시간을 내다'),f'v-{i}')
+                studio.studio_save(c,'scrap','search-user',dict(title='Take a walk',text='Take a walk by the river.'),'sample-scrap')
+                studio.studio_save(c,'lesson_material','search-user',dict(title='Take '+('x'*155),text='Example'),'sample-material')
+            client=studio.app.test_client()
+            with client.session_transaction() as session:
+                session.update(student_id='search-user',student_version=0,review_scope=False)
+            cookie=client.get_cookie(studio.app.config['SESSION_COOKIE_NAME'])
+            with pw.chromium.launch(headless=True) as browser:
+                page=browser.new_page(viewport=dict(width=1518,height=594),service_workers='block')
+                page.context.add_cookies([dict(name=cookie.key,value=cookie.value,url=origin)])
+                page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
+                page.goto(origin+'/?page=my-lessons',wait_until='domcontentloaded')
+                launch=page.get_by_role('button',name='내 학습 검색',exact=True)
+                dialog=page.get_by_role('dialog',name='나의 학습 검색')
+                field=dialog.get_by_role('searchbox',name='학습 검색어')
+                submit=dialog.get_by_role('button',name='검색',exact=True)
+                close=dialog.get_by_role('button',name='닫기',exact=True)
+                rows=dialog.locator('.insight-search-row')
+                launch.click()
+                expect(field).to_be_focused()
+                expect(dialog.locator('h2')).to_have_css('font-size','20px')
+                expect(dialog.locator('h2')).to_have_css('font-weight','400')
+                expect(field).to_have_css('font-size','16px')
+                self.assertEqual(dialog.bounding_box()['width'],560)
+                self.assertLessEqual(dialog.bounding_box()['height'],134)
+                before=field.bounding_box()
+                field.fill('take')
+                field.press('Enter')
+                expect(rows).to_have_count(10)
+                self.assertEqual(before,field.bounding_box())
+                for width,height in ((1920,950),(320,640),(390,844),(844,390),(640,360),(280,580)):
+                    page.set_viewport_size(dict(width=width,height=height))
+                    box=dialog.bounding_box()
+                    self.assertLessEqual(box['width'],min(560,width-32))
+                    self.assertGreaterEqual(box['x'],15)
+                    self.assertLessEqual(box['y']+box['height'],height-15)
+                    a,b=field.bounding_box(),submit.bounding_box()
+                    self.assertEqual(a['y'],b['y'])
+                    self.assertAlmostEqual(b['x']-a['x']-a['width'],8,delta=1)
+                    self.assertEqual(a['height'],44)
+                    for control in (submit,close):
+                        self.assertEqual(control.bounding_box()['width'],44)
+                        self.assertEqual(control.bounding_box()['height'],44)
+                        self.assertTrue(control.evaluate("e=>getComputedStyle(e,'::before').maskImage!=='none'"))
+                    self.assertTrue(dialog.evaluate("""e=>{
+                        const list=e.querySelector('.insight-search-results');
+                        return e.scrollWidth<=e.clientWidth+1 && e.scrollHeight<=e.clientHeight+1 &&
+                          list.scrollWidth<=list.clientWidth+1 && list.clientHeight>0;
+                    }"""),(width,height))
+                page.set_viewport_size(dict(width=1280,height=850))
+                page.evaluate("document.body.style.zoom='2'")
+                box=dialog.bounding_box()
+                self.assertLessEqual(box['y']+box['height'],850-31)
+                rows.last.scroll_into_view_if_needed()
+                expect(close).to_be_in_viewport()
+                expect(rows.last).to_be_in_viewport()
+                page.evaluate("document.body.style.zoom=''")
+                page.set_viewport_size(dict(width=390,height=844))
+                rows.last.scroll_into_view_if_needed()
+                expect(close).to_be_in_viewport()
+                field.fill('absent')
+                submit.click()
+                expect(dialog.get_by_role('status')).to_have_text('검색 결과가 없습니다.')
+                field.fill('')
+                field.press('Escape')
+                expect(launch).to_be_focused()
+                launch.click()
+                expect(field).to_have_value('')
+                expect(rows).to_have_count(0)
+                field.fill('take')
+                submit.click()
+                rows.filter(has_text='Take a walk').click()
+                expect(dialog).to_be_hidden()
+                expect(page.locator('#scrapList')).to_be_visible()
+                expect(page.locator('#scrapSearch')).to_have_value('Take a walk')
+                expect(page.locator('#scrapList')).to_contain_text('Take a walk')
+                page.set_viewport_size(dict(width=1366,height=768))
+                page.evaluate("openMyMistakes()")
+                expect(page.locator('#learningToolsDialog')).to_have_css('width','1180px')
+                page.locator('#learningToolsClose').click()
 
     def test_student_source_first_workspace(self):
         """Composed app, disposable account, real DOM and no external providers."""
@@ -4933,6 +5094,9 @@ class BrowserDiary(unittest.TestCase):
                 page.set_viewport_size({'width':390,'height':844})
                 page.locator('#studentMaterialsList .teacher-list-row').first.click()
                 expect(page.locator('#studentMaterialsPage')).to_have_class(re.compile(r'learning-list-collapsed'))
+                # The list collapses before its detail request finishes. Let the selected
+                # material render before replacing it with the attachment fixtures below.
+                expect(material.locator('.material-reading-text')).to_contain_text('a good day')
                 capture('materials-mobile','#studentMaterialsPage')
                 page.route('**/api/learning/position?kind=material&id=sample-*',lambda route:route.fulfill(json={'position':None}))
                 page.route('**/studio/materials/sample-docx/docx-preview*',lambda route:route.fulfill(

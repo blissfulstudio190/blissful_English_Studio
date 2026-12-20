@@ -568,7 +568,7 @@ class StudioStructure(unittest.TestCase):
         self.assertNotIn("button('기존 주문 삭제'",page)
         self.assertIn("if(id==='purchaseHistory'){rememberNavigationChoice('profile','history');",page)
         self.assertIn("api('student/bank-order/delete',{id:order.id})",page)
-        history=page.split('function renderOrders(',1)[1].split('function bankIssueDialog(',1)[0]
+        history=page.split('function renderOrders(',1)[1].split('async function openBankIssueOrder(',1)[0]
         for method in ('deletePendingBankOrder','deleteCardOrder'):
             self.assertIn("button('주문 취소','link',()=>"+method+"(r))",history)
             self.assertEqual(page.count(method+'('),2)  # definition plus one purchase-history action
@@ -668,7 +668,7 @@ class StudioStructure(unittest.TestCase):
         self.assertEqual(page.count('function requestTestCashReceipt(order)'),1)
         self.assertIn("()=>requestTestCashReceipt(r)",page)
         self.assertIn("api('student/test-cash-receipt'",page)
-        self.assertIn("d.id='testCashReceiptDialog'",page)
+        self.assertIn("studioFormDialog('testCashReceiptDialog','testCashReceiptTitle')",page)
         self.assertNotIn('confirm_not_issued:check.checked',page)
         self.assertNotIn('이 결제 건의 현금영수증이 홈택스 또는 페이싱크에서 이미 발급되지 않았음을 확인했습니다.',page)
 

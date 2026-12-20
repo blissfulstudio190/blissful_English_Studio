@@ -557,8 +557,7 @@ $('#closeReceiptPreview').onclick=()=>$('#receiptPreviewDialog').close();$('#pri
 const cashReceiptTimingGuide='현금영수증은 발행일 다음 날 오전 10시 이후 국세청 처리 결과를 확인할 수 있습니다. 처리 완료 후 충전 내역에서 PDF를 확인할 수 있으며, 처리 상황에 따라 지연될 수 있습니다.';
 function requestTestCashReceipt(order){
  if(!student||admin||!student.bank_test_allowed||!config.cashReceiptEnabled)return;
- const owner=student.id;let d=$('#testCashReceiptDialog');
- if(!d){d=make('dialog');d.id='testCashReceiptDialog';d.setAttribute('aria-labelledby','testCashReceiptTitle');document.body.append(d);}
+ const owner=student.id;const d=studioFormDialog('testCashReceiptDialog','testCashReceiptTitle');
  if(d.open)return;d.replaceChildren();
  const heading=make('h2','','현금영수증 발급');heading.id='testCashReceiptTitle';
  const f=make('form'),typeLabel=make('label','','발급 유형'),type=make('select'),numberLabel=make('label','','휴대폰 번호 또는 현금영수증 카드 번호'),input=make('input'),status=make('p','message');
@@ -571,7 +570,7 @@ function requestTestCashReceipt(order){
 }
 function openAdminCashReceipt(order){
  if(!admin||student||local||config.review)return;
- let d=$('#adminCashReceiptDialog');if(!d){d=make('dialog');d.id='adminCashReceiptDialog';d.setAttribute('aria-labelledby','adminCashReceiptTitle');document.body.append(d)}
+ const d=studioFormDialog('adminCashReceiptDialog','adminCashReceiptTitle');
  if(d.open)return;d.replaceChildren();
  const heading=make('h2','','현금영수증 수동 발행');heading.id='adminCashReceiptTitle';
  const f=make('form'),mode=make('select'),type=make('select'),num=make('input'),approval=make('input'),verify=make('input'),status=make('p','message');
@@ -682,7 +681,7 @@ function purchaseRow(title,amount,date,pill,actions,status){
  return row;
 }
 function showRefundHistory(r){
- const dialog=make('dialog','purchase-refund');
+ const dialog=make('dialog','purchase-refund studio-compact-dialog');
  dialog.setAttribute('aria-label','환불 내역');
  dialog.append(make('h2','','환불 내역'),make('p','',r.duration+'분 × '+r.quantity+'회'),
   make('p','','주문일 · '+orderDate(r)),make('p','','결제 금액 · '+fmt(r.amount)),
@@ -736,18 +735,13 @@ function renderOrders(el,orders,teacher=false){el.replaceChildren();if(!orders.l
  row.append(left,actions);
  el.append(row);
 })}
-function bankIssueDialog(){
- let d=$('#bankIssueDialog');if(d)return d;
- d=make('dialog');d.id='bankIssueDialog';d.setAttribute('aria-labelledby','bankIssueHeading');d.style.maxWidth='480px';
- document.body.append(d);return d;
-}
 async function openBankIssueOrder(id){
  if(!admin||student||local||config.review||currentStudioView!=='accountingPage')throw Error('관리자 로그인 후 이용해 주세요.');
  const identity=qaIdentity(),data=await api('admin/passes');
  if(identity!=='teacher'||qaIdentity()!==identity)return;
  const order=(data.orders||[]).find(o=>o.id===id&&o.payment_method==='bank');
  if(!order)throw Error('해당 주문을 찾을 수 없습니다.');
- const d=bankIssueDialog();d.replaceChildren();
+ const d=studioFormDialog('bankIssueDialog','bankIssueHeading');d.replaceChildren();
  const heading=make('h2','','입금 상태');heading.id='bankIssueHeading';
  const header=make('div','month');header.append(heading,button('닫기','secondary',()=>d.close()));d.append(header);
  for(const [label,value] of [['회원',order.student_display_name||order.name||'회원'],['수강권',order.duration+'분 × '+order.quantity+'회'],['입금자명',order.bank_depositor||'—'],['주문 금액',fmt(order.amount)],['주문 상태',({bank_pending:'입금 확인 중',paid:'지급 완료',bank_rejected:'입금 신청 취소',refunded:'환불 완료',refund_pending:'환불 처리 중'})[order.status]||order.status]]){
@@ -765,7 +759,7 @@ async function handleBankTransfer(r,action){
 function passExpiryDate(r){const ms=expiryMillis(r);return Number.isFinite(ms)?seoulDayKey(ms):''}
 function openPassExpiry(r){
  if(!admin||student||config.review||!['paid','demo'].includes(r.status)||Number(r.amount)===1)return;
- let dialog=$('#passExpiryDialog');if(!dialog){dialog=make('dialog');dialog.id='passExpiryDialog';dialog.setAttribute('aria-labelledby','passExpiryHeading');document.body.append(dialog)}
+ const dialog=studioFormDialog('passExpiryDialog','passExpiryHeading');
  dialog.replaceChildren();
  const heading=make('h2','','수강권 유효기간 변경');heading.id='passExpiryHeading';
  const f=make('form'),label=make('label','','새 만료일 (한국 시간)'),input=make('input');input.type='date';input.name='expires_on';input.required=true;input.value=passExpiryDate(r);label.append(input);
@@ -895,8 +889,7 @@ function ensureBankOrderReceived(){
 }
 function editBankDepositor(order){
  if(!student||admin||local||order.status!=='bank_pending')return;
- const owner=student.id;let d=$('#editBankDepositorDialog');
- if(!d){d=make('dialog');d.id='editBankDepositorDialog';d.setAttribute('aria-labelledby','editBankDepositorHeading');document.body.append(d);}
+ const owner=student.id;const d=studioFormDialog('editBankDepositorDialog','editBankDepositorHeading');
  if(d.open)return;d.replaceChildren();
  const heading=make('h2','','입금자명 수정');heading.id='editBankDepositorHeading';
  const f=make('form'),label=make('label','','실제 통장에 표시되는 입금자명'),input=make('input'),status=make('p','message');input.value=order.bank_depositor||'';input.maxLength=60;input.required=true;input.autocomplete='off';label.append(input);status.setAttribute('role','status');

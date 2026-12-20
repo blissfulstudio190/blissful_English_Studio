@@ -208,11 +208,7 @@ body:has(#account:not(.hidden)) footer #footerContact:empty{display:none}
 
 
 <style id="peer-lesson-tabs">
-#myLessonTabs:not(.hidden){display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:6px!important;padding:0!important;margin:0 0 12px!important;background:transparent!important;border:0!important;box-shadow:none!important;width:100%;min-width:0;align-items:stretch}
-#myLessonTabs button,#myLessonTabs button[aria-selected="true"]{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;box-sizing:border-box;width:100%!important;min-width:0!important;height:58px!important;min-height:58px!important;max-height:58px!important;margin:0!important;padding:6px 2px!important;background:transparent!important;border:0!important;color:var(--studio-ui-ink)!important;border-radius:9px!important;font-size:13px!important;font-weight:400!important;box-shadow:none!important;line-height:1.3;text-align:center;white-space:normal;transform:none!important}
-#myLessonTabs button.hidden{display:none!important}#myLessonTabs button svg{width:21px;height:21px;flex:none;color:inherit}#myLessonTabs button[aria-selected="true"]{background:var(--studio-lavender-surface)!important;color:var(--studio-lavender-ink)!important;border:0!important}#myLessonTabs button:not([aria-selected="true"]):hover{background:var(--studio-feedback-surface)!important;border:0!important;box-shadow:none!important;transform:none!important}#myLessonTabs button:focus-visible{outline:2px solid #79639e!important;outline-offset:2px!important}
 #myLessons #studentMaterialsPage.hidden,#lessonNotesTabPanel.hidden{display:none!important}#myLessons #studentMaterialsPage>.teacher-page-heading{margin-top:0}#myLessons #studentMaterialsBack.hidden{display:none!important}
-@media(max-width:600px){#myLessonTabs:not(.hidden){grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:3px!important}#myLessonTabs button,#myLessonTabs button[aria-selected="true"]{height:49px!important;min-height:49px!important;max-height:49px!important;font-size:11px!important;padding:6px 2px!important;gap:3px}#myLessonTabs button svg{width:19px;height:19px}}
 </style>
 
 <style id="all-views-compact-footer-gap">
@@ -263,7 +259,7 @@ body[data-studio-session-role="teacher"]>header>nav.header-nav #teacherLogout .h
 
 <style id="profile-horizontal-menu">
 /* Supersede the legacy multi-column profile layout for every selected pane. */
-#profile>.profile-grid.card{grid-template-columns:minmax(0,1fr)!important;grid-template-rows:none!important;grid-auto-rows:auto!important;grid-auto-flow:row!important;gap:8px!important;align-items:start!important}
+#profile>.profile-grid.card{grid-template-columns:minmax(0,1fr)!important;grid-template-rows:none!important;grid-auto-rows:auto!important;grid-auto-flow:row!important;gap:var(--studio-control-gap)!important;align-items:start!important}
 #profile>.profile-grid.card>:is(.hero,.profile-top-menu,.profile-details,#profileDirectPanel){grid-column:1/-1!important;grid-row:auto!important;width:100%;min-width:0;box-sizing:border-box}
 #profile>.profile-grid.card{display:grid!important}
 #profile>.profile-grid.card>*{grid-column:1/-1!important;grid-row:auto!important;min-width:0}
@@ -528,7 +524,6 @@ body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav #headerCom
 #reviews .card h2{font-size:18px;margin:0 0 6px}
 button.compact-action,.bank-depositor-edit button{min-height:var(--studio-compact-action-min-height,32px)!important;height:auto!important;padding:5px 10px!important;font-size:12px!important;line-height:1.25!important;max-width:100%;white-space:normal;box-shadow:none!important}
 .bank-depositor-edit{display:flex!important;justify-content:center;align-items:center;gap:7px;margin:8px 0!important}
-#calendarSubscriptionDialog{width:min(92vw,480px);padding:16px}
 #calendarSubscriptionDialog .board-actions{display:flex;flex-wrap:wrap;gap:6px}
 #receiptPreviewBody.compact-purchase-receipt,#printReceipt.compact-purchase-receipt{padding:18px 20px;font-size:13px;line-height:1.5}
 #receiptPreviewBody.compact-purchase-receipt h1,#printReceipt.compact-purchase-receipt h1{font-size:18px;margin:5px 0 15px}
@@ -832,8 +827,7 @@ button.compact-action,.bank-depositor-edit button{min-height:var(--studio-compac
  min-width:0;line-height:1.4;word-break:keep-all;overflow-wrap:anywhere;font-variant-numeric:tabular-nums
 }
 #passHistoryCard .purchase-summary>:is(.topup-history-price,.pill){justify-self:end;text-align:right;max-width:100%}
-.purchase-refund{width:min(90vw,24rem);border:0;border-radius:16px;padding:1.25rem;color:#413353}
-.purchase-refund::backdrop{background:#211b3366}
+.purchase-refund{border:0;border-radius:16px;color:#413353}
 .purchase-refund button{width:100%;min-height:var(--studio-ui-control)}
 #passHistoryCard .topup-history-title{font-size:max(17px,1.0625rem);color:#4c3c60;line-height:1.35}
 #passHistoryCard .topup-history-price{font-size:max(18px,1.125rem);color:#413353;line-height:1.35;margin:0}
@@ -1000,7 +994,7 @@ html{font-size:16px;text-rendering:optimizeLegibility}
 *,*::before,*::after{box-sizing:border-box}
 body{font-size:16px;line-height:1.65;color:var(--ink)}
 body :is(h1,.brand,.teacher-name):not(:is(.rich-editor *,.rich-render *,.diary-rich-editor *)){--studio-font:var(--studio-display-font)}
-body :is(h2,h3,h4,.card-title,.section-title):not(:is(.rich-editor *,.rich-render *,.diary-rich-editor *,.study-certificate *)){--studio-font:var(--studio-ui-font);font-family:var(--studio-ui-font)!important;font-weight:600!important;font-synthesis:weight!important;line-height:1.35;letter-spacing:-.015em}
+body :is(h2,h3,h4,.card-title,.section-title):not(:is(.rich-editor *,.rich-render *,.diary-rich-editor *,.study-certificate *,:where(dialog.studio-compact-dialog *))){--studio-font:var(--studio-ui-font);font-family:var(--studio-ui-font)!important;font-weight:600!important;font-synthesis:weight!important;line-height:1.35;letter-spacing:-.015em}
 body :is(input,textarea,select,button,[role=button],[role=tab]):not(:is(.rich-editor *,.rich-render *,.diary-rich-editor *)){--studio-font:var(--studio-ui-font);font-family:var(--studio-ui-font)!important}
 body :is(button,[role=button],[role=tab],input[type=submit]):not(:is(.rich-editor *,.rich-render *,.diary-rich-editor *,.global-banner,.arrow,.day,.slot,.diary-record-icon)){font-weight:600!important;font-synthesis:weight!important}
 body :is(input,textarea)::placeholder{font-family:var(--studio-ui-font)!important;color:#6b7280;opacity:1}
