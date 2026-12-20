@@ -861,32 +861,27 @@ button.compact-action,.bank-depositor-edit button{min-height:var(--studio-compac
 <style id="student-purchase-history">
 /* Measure the history card, which can be narrower than the viewport in both profile and guest views. */
 #passHistoryCard{container:purchase-history / inline-size}
+#passHistoryCard .history-heading{margin-bottom:8px;align-items:center}
+#passHistoryCard .history-heading label{width:auto;margin:0 0 0 auto}
+#passHistoryCard .history-heading select{min-width:6rem;min-height:44px}
 #passHistoryCard .topup-history-row{
  display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:8px 16px;
  min-width:0;padding:10px 12px;margin:0;border:1px solid var(--studio-surface-border,#e6dfeb);border-radius:10px;background:#fff
 }
 #passHistoryCard .topup-history-row+.topup-history-row{margin-top:8px}
-#passHistoryCard .purchase-detail{min-width:0}
 #passHistoryCard .purchase-summary{
- display:grid;grid-template-columns:minmax(0,1fr) auto 14px;gap:10px;align-items:center;cursor:pointer;
- min-height:44px;list-style:none;line-height:1.4;word-break:keep-all;overflow-wrap:anywhere
+ display:grid;grid-template-columns:minmax(0,1fr) fit-content(49%);gap:4px 8px;align-items:center;
+ min-width:0;line-height:1.4;word-break:keep-all;overflow-wrap:anywhere;font-variant-numeric:tabular-nums
 }
-#passHistoryCard .purchase-summary::-webkit-details-marker{display:none}
-#passHistoryCard .purchase-summary::after{
- content:"";justify-self:center;width:8px;height:8px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;
- color:var(--studio-ui-muted,#655e70);transform:translateY(-2px) rotate(45deg)
-}
-#passHistoryCard .purchase-detail[open]>.purchase-summary::after{transform:translateY(2px) rotate(225deg)}
-#passHistoryCard .purchase-summary:focus-visible{outline:2px solid var(--studio-ui-accent,#67528b);outline-offset:3px;border-radius:4px}
-#passHistoryCard :is(.purchase-identity,.purchase-payment,.topup-history-info){display:flex;flex-direction:column;gap:3px;min-width:0}
-#passHistoryCard .purchase-payment{align-items:flex-end;text-align:right;font-variant-numeric:tabular-nums}
+#passHistoryCard .purchase-summary>:is(.topup-history-price,.pill){justify-self:end;text-align:right;max-width:100%}
+.purchase-refund{width:min(90vw,24rem);border:0;border-radius:16px;padding:1.25rem;color:#413353}
+.purchase-refund::backdrop{background:#211b3366}
+.purchase-refund button{width:100%;min-height:44px}
 #passHistoryCard .topup-history-title{font-size:max(17px,1.0625rem);color:#4c3c60;line-height:1.35}
 #passHistoryCard .topup-history-price{font-size:max(18px,1.125rem);color:#413353;line-height:1.35;margin:0}
-#passHistoryCard .topup-history-row .history-date,
-#passHistoryCard .topup-history-info :is(.tiny,.order-request-note){font-size:max(14px,.875rem);line-height:1.45;margin:0;color:var(--studio-ui-muted,#585363)}
-#passHistoryCard .purchase-payment .pill{font-size:max(14px,.875rem);line-height:1.4;white-space:normal;word-break:keep-all;padding:2px 9px;margin:0}
-#passHistoryCard .purchase-detail[open]>.topup-history-info{padding-top:8px;margin-top:8px;border-top:1px solid var(--studio-surface-border,#e6dfeb)}
-#passHistoryCard .topup-history-row:is([data-order-status=bank_rejected],[data-order-status=card_cancelled]) :is(.pill,.topup-history-price){color:#58616a;background:#f2f2f2}
+#passHistoryCard .topup-history-row .history-date{font-size:max(14px,.875rem);line-height:1.45;margin:0;color:var(--studio-ui-muted,#585363)}
+#passHistoryCard .purchase-summary .pill{font-size:max(14px,.875rem);line-height:1.4;white-space:normal;word-break:keep-all;padding:2px 9px;margin:0}
+#passHistoryCard .topup-history-row:is([data-order-status=bank_rejected],[data-order-status=card_cancelled]) .pill{color:#58616a;background:#f2f2f2}
 #passHistoryCard .topup-history-row[data-order-status=refunded] .pill{background:#e3eaf5;color:#385b86}
 #passHistoryCard .topup-history-row>.history-actions{
  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:1fr;gap:8px;align-items:stretch;min-width:0;margin:0
@@ -898,24 +893,18 @@ button.compact-action,.bank-depositor-edit button{min-height:var(--studio-compac
  border-radius:9px;text-align:center;word-break:keep-all;overflow-wrap:anywhere;white-space:normal;text-wrap:balance
 }
 @container purchase-history (min-width:43rem){
- #passHistoryCard .topup-history-row:has(>.history-actions){grid-template-columns:minmax(0,1fr) 17.5rem}
- #passHistoryCard .topup-history-row:has(>.history-actions>:only-child){grid-template-columns:minmax(0,1fr) 8.5rem}
- #passHistoryCard .topup-history-row:not(:has(.purchase-detail[open]))>.history-actions{align-self:center}
+ #passHistoryCard .topup-history-row{grid-template-columns:minmax(0,1fr) 17.5rem}
+ #passHistoryCard .history-actions>:only-child{grid-column:1}
+ #passHistoryCard .topup-history-row>.history-actions{align-self:center}
 }
 @container purchase-history (max-width:25rem){
  #passHistoryCard .topup-history-row{padding:9px 10px}
- #passHistoryCard .purchase-summary{grid-template-columns:minmax(0,1fr) minmax(0,max-content) 12px;gap:7px}
- #passHistoryCard .purchase-payment .pill{padding-inline:6px}
+ #passHistoryCard .purchase-summary{column-gap:4px}
+ #passHistoryCard .purchase-summary .pill{padding-inline:5px}
 }
 @container purchase-history (max-width:16rem){
  #passHistoryCard .topup-history-row>.history-actions{grid-template-columns:minmax(0,1fr)}
- #passHistoryCard .purchase-summary{grid-template-columns:minmax(0,1fr) 14px;row-gap:4px}
- #passHistoryCard .purchase-summary::after{grid-column:2;grid-row:1/3}
- #passHistoryCard .purchase-payment{flex-direction:row;flex-wrap:wrap;align-items:center;gap:4px 8px;text-align:left}
 }
-#passHistoryCard .history-actions .bank-pending-link{background:#eee8f6;border:1px solid #dcd1eb;color:#66517d;cursor:pointer}
-#passHistoryCard .history-actions .bank-pending-link::after{content:' ›';margin-left:3px}
-#passHistoryCard .history-actions .bank-pending-link:hover,#passHistoryCard .history-actions .bank-pending-link:focus-visible{background:#ded2ec;border-color:#a18abb;color:#513968}
 </style>
 
 <style id="bank-depositor-and-cancel-actions">
