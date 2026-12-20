@@ -8,6 +8,29 @@ const playbackDockPositions=new WeakMap();
 let studyDockQueued=false,studyDockSuppressed=true,studyDockOwner='';
 const offeredStudyDocks=new WeakSet();
 // Shared responsive study layout:
+// Capture before a mouse click or touch moves focus away from the passage.
+// Keep the selection local to this control and consume it only once.
+function bindStudySelection(button,getRoots){
+ let pending='';
+ function read(){
+  const roots=getRoots().filter(root=>root?.isConnected);
+  const field=document.activeElement;
+  if(roots.includes(field)&&field.matches('textarea,input')){
+   return field.value.slice(field.selectionStart,field.selectionEnd).trim();
+  }
+  const selection=window.getSelection();
+  if(!selection?.rangeCount||selection.isCollapsed)return '';
+  const range=selection.getRangeAt(0);
+  return roots.some(root=>root.contains(range.startContainer)&&root.contains(range.endContainer))
+   ?selection.toString().trim():'';
+ }
+ const clear=()=>{pending=''};
+ button.addEventListener('pointerdown',event=>{pending=event.button===0?read():''});
+ button.addEventListener('pointercancel',clear);
+ button.addEventListener('keydown',clear);
+ button.addEventListener('click',()=>setTimeout(clear,0));
+ return ()=>{const text=pending||read();clear();return text};
+}
 // View-only typography, independent of saved rich text. Account-scoped local
 // preference is shared by inline reading surfaces; no content or API writes.
 function studyReadingSizeControl(roots,{label='읽기 글자 크기'}={}){

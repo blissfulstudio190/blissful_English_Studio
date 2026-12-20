@@ -397,14 +397,37 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     page.evaluate("view('studentJournalPage',false,{journalPane:'entry:example'})")
                     lesson = page.locator('.journal-lesson')
                     launch = page.locator('.journal-practice-toggle')
+                    expect(launch).to_have_accessible_name('Practice')
+                    for width, height in ((1440,900),(320,740),(390,844),(844,390)):
+                        page.set_viewport_size(dict(width=width, height=height))
+                        self.assertEqual(launch.locator('span').is_visible(), width == 1440)
+                        self.assertTrue(launch.evaluate('''b=>{
+                            const icon=getComputedStyle(b,'::before');
+                            return icon.backgroundImage.includes('svg') && parseFloat(icon.width)>=22 &&
+                                   b.offsetHeight>=44 && b.offsetWidth>=44 && b.getBoundingClientRect().right<=innerWidth;
+                        }'''))
                     launch.click()
                     toolbar = lesson.locator(':scope > .journal-switch')
+                    expect(toolbar.locator('button[data-practice="Reader"]')).to_have_count(0)
+                    shadow = toolbar.get_by_role('button',name='Shadowing',exact=True)
+                    expect(shadow).to_have_attribute('aria-pressed','false')
+                    idle_color = shadow.evaluate('e=>getComputedStyle(e).backgroundColor')
                     for width, height in ((1440, 900), (320, 740), (390, 844), (844, 390), (640, 450)):
                         page.set_viewport_size(dict(width=width, height=height))
                         toolbar.get_by_label('읽기 글자 크기').select_option('96' if width==320 else '22')
                         for mode in ('Reader','Shadowing'):
                             with self.subTest(engine=engine, width=width, mode=mode):
-                                toolbar.locator(f'button[data-practice="{mode}"]').click()
+                                pressed = 'true' if mode=='Shadowing' else 'false'
+                                if shadow.get_attribute('aria-pressed') != pressed:
+                                    shadow.click()
+                                expect(shadow).to_have_attribute('aria-pressed',pressed)
+                                page.mouse.move(1,1)
+                                if mode=='Shadowing':
+                                    expect(shadow).not_to_have_css('background-color',idle_color)
+                                    self.assertNotEqual(shadow.evaluate("e=>getComputedStyle(e,'::after').content"),'none')
+                                else:
+                                    expect(shadow).to_have_css('background-color',idle_color)
+                                expect(lesson.locator(f'section[data-practice="{mode}"] .journal-practice-source')).to_be_visible()
                                 focus = toolbar.locator('.journal-practice-focus')
                                 if height < 500:
                                     focus.click()
@@ -436,14 +459,16 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 trigger.press('Enter')
                                 expect(menu).to_be_visible()
                                 if width == 390:
-                                    toolbar.locator('[aria-pressed=true][data-practice]').click()
+                                    shadow.click()
+                                    expect(shadow).to_have_attribute('aria-pressed','false' if mode=='Shadowing' else 'true')
                                 else:
                                     trigger.click()
                                 expect(menu).to_be_hidden()
                                 if height < 500:
                                     expect(focus).to_have_attribute('aria-pressed','true')
                                     focus.click()
-                    lesson.locator(':scope > summary').click()
+                    launch.click()
+                    expect(lesson).to_be_hidden()
                     expect(launch).to_be_visible()
                     expect(page.locator('.journal-practice-source .diary-rich-editor').first).to_have_text(text.strip())
                 finally:
@@ -741,6 +766,14 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(page.locator('header')).to_be_hidden()
                 expect(page.locator('#teacherWorkspaceSideNav')).to_be_hidden()
                 expect(page.locator('.teacher-list-pane')).to_be_hidden()
+                heading=page.locator('#adminAllNotesHeading')
+                heading.evaluate("el=>el.textContent='Student name · All lesson notes'")
+                for width in (320,390,1440):
+                    page.set_viewport_size({'width':width,'height':900})
+                    expect(heading).to_have_css('font-size','24px' if width<=700 else '28px')
+                    self.assertTrue(heading.evaluate('el=>el.scrollWidth<=el.clientWidth+1 && el.scrollHeight<=el.clientHeight+1'))
+                    height=heading.evaluate('el=>el.parentElement.offsetHeight')
+                    expect(f.locator('.note-writing-toolbar')).to_have_css('top',str(height)+'px')
                 ed=f.locator('.rich-editor')
                 ed.fill('Large lesson text')
                 ed.press('Control+a')
@@ -1434,7 +1467,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 }""")
                 page.evaluate('Math.random=()=>0')
                 runtime=(ROOT / 'frontend/js/study-runtime.js').read_text()
-                size_helper=runtime[runtime.index('function studyReadingSizeControl('):runtime.index('// Portrait width,')]
+                size_helper=runtime[runtime.index('function bindStudySelection('):runtime.index('// Portrait width,')]
                 icons=(ROOT/'frontend/js/workspace-ui.js').read_text()
                 page.add_script_tag(content=icons[icons.index('// Shared text + icon action vocabulary.'):])
                 page.add_script_tag(content=fixture+"const qaIdentity=()=> 'student:fixture';"+size_helper+recorder+pronunciation_renderer+data+simulation)
@@ -1515,6 +1548,30 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(first.locator('textarea')).to_have_value('I visit the cafe every Friday. It is relaxing.')
                 self.assertEqual(page.evaluate("sent.filter(x=>x.audio==='1-1').length"),1)
                 self.assertEqual(page.evaluate("sent.filter(x=>x.audio==='1-2').length"),2)
+                def expect_shadowing(review,text=None):
+                    toggle=review.locator('button.study-shadow-toggle')
+                    state='false' if text is None else 'true'
+                    expect(toggle).to_have_attribute('aria-pressed',state)
+                    expect(toggle).to_have_attribute('aria-expanded',state)
+                    host=review.locator('.speaking-shadowing')
+                    if text is None:
+                        expect(host).to_be_hidden()
+                        expect(host).to_be_empty()
+                    else:
+                        expect(host).to_be_visible()
+                        expect(host).to_have_text(text)
+                def select_passage(passage,start,end):
+                    passage.evaluate("""(el, offsets) => {
+                        const node=el.firstChild;
+                        window.getSelection().setBaseAndExtent(node,offsets[0],node,offsets[1]);
+                    }""",[start,end])
+                answer_review=page.locator('#speakingRecordings > details').nth(2)
+                answer_toggle=answer_review.get_by_role('button',name='Shadowing',exact=True)
+                expect_shadowing(answer_review)
+                answer_toggle.click()
+                expect_shadowing(answer_review,'I visit the cafe every Friday.')
+                answer_toggle.click()
+                expect_shadowing(answer_review)
                 first.get_by_role('button',name='AI 다듬기',exact=True).click()
                 expect(first.get_by_role('heading',name='AI 교정 답변',exact=True)).to_be_visible()
                 expect(first.get_by_role('heading',name='AI 추천 답변 · 150점',exact=True)).to_be_visible()
@@ -1546,11 +1603,21 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(page.locator('#speakingFocusSummary')).to_contain_text('구체적인 근거 · 11문항')
                 expect(page.locator('#speakingFocusSummary')).to_contain_text('관사를 확인하세요.')
                 self.assertEqual(page.evaluate('sent.length'),24)
-                answer_review=page.locator('#speakingRecordings > details').nth(2)
-                answer_review.get_by_role('button',name='Shadowing',exact=True).click()
-                expect(answer_review.locator('.speaking-shadowing')).to_have_text('I visit a cafe every Friday after work.')
+                # A selection in another answer must not replace this answer's model text.
+                select_passage(first.locator('.speaking-corrected-answer'),8,14)
+                answer_toggle.click()
+                expect_shadowing(answer_review,'I visit a cafe every Friday after work.')
+                first.locator('textarea').evaluate('e=>{e.focus();e.setSelectionRange(8,16)}')
+                first.get_by_role('button',name='Shadowing',exact=True).click()
+                expect_shadowing(first,'the cafe')
+                expect_shadowing(answer_review)
+                select_passage(answer_review.locator('.speaking-suggested-answer'),28,38)
+                answer_toggle.click()
+                expect_shadowing(answer_review,'after work')
+                expect_shadowing(first)
+                self.assertEqual(page.evaluate('sent.length'),24)
                 page.locator('#speakingToggleAll').click()
-                expect(answer_review.locator('.speaking-shadowing')).to_be_empty()
+                expect_shadowing(answer_review)
                 self.assertEqual(page.locator('#speakingRecordings details[open]').count(),0)
                 page.locator('#speakingToggleAll').click()
                 self.assertEqual(page.locator('#speakingRecordings details[open]').count(),11)
@@ -1661,7 +1728,12 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(practice.locator('textarea')).to_be_editable()
                 expect(practice.locator('label').filter(has_text='My answer')).to_have_text('My answer')
                 shadow.click()
-                expect(practice.locator('.speaking-shadowing')).to_have_text(practice_prompt)
+                expect_shadowing(practice,practice_prompt)
+                shadow.click()
+                expect_shadowing(practice)
+                select_passage(practice.locator('.speaking-review-prompt'),0,12)
+                shadow.click()
+                expect_shadowing(practice,practice_prompt[:12].strip())
                 page.locator('#speakingRetry').click()
                 expect(page.locator('.speaking-shadowing:visible')).to_have_count(0)
                 expect(page.locator('#speakingQuestionNumber')).to_have_text('1 / 11')
@@ -2228,7 +2300,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
         daily = daily.replace('<h2>게시글</h2>',
             '<h2>게시글</h2><div id="dailyTopActions"><button>＋ 새 게시글 작성</button></div>',1)
         archive = """<section id="studentJournalPage" class="diary-compact-dialog">
-          <div class="journal-heading journal-archive-heading"><h2>7 Days of Beatitudes</h2>
+          <div class="journal-heading journal-archive-heading">
+            <div class="community-page-heading"><h2>7 Days of Beatitudes</h2><span class="community-intro">일기 모음</span></div>
             <div class="journal-heading-actions">
               <select class="journal-month-filter"><option>전체 기간</option></select><button class="primary">새 일기</button>
             </div></div></section>"""

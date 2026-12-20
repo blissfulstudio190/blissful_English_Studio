@@ -319,28 +319,33 @@
   if(pronunciation)pronunciation.type='button';
   const still=()=>current(token)&&phase===screen&&item.isConnected;
   const complete=()=>result.suggestion&&result.suggestionTranscript===transcript.value.trim();
-  const practiceButton=make('button','secondary','Shadowing'),practiceHost=make('div','speaking-shadowing');
+  const practiceButton=make('button','secondary study-shadow-toggle','Shadowing'),practiceHost=make('div','speaking-shadowing');
   practiceButton.type='button';
-  practiceButton.setAttribute('aria-expanded','false');
-  practiceHost.hidden=true;
+  const selectedText=bindStudySelection(practiceButton,()=>[
+   transcript,item.querySelector('.speaking-review-prompt'),...feedback.querySelectorAll('.speaking-model-answer')
+  ]);
+  function setPracticeOpen(open){
+   practiceHost.hidden=!open;
+   practiceButton.setAttribute('aria-expanded',String(open));
+   practiceButton.setAttribute('aria-pressed',String(open));
+  }
+  setPracticeOpen(false);
   const practiceText=()=>data.readAloud(q)?q.prompt:(complete()&&result.suggestion.suggested_answer.trim())||transcript.value.trim();
   function closePractice(){
    if(closeReviewPractice!==closePractice)return;
    closeReviewPractice=null;
    disposeInlineStudy(practiceHost);
    practiceHost.replaceChildren();
-   practiceHost.hidden=true;
-   practiceButton.setAttribute('aria-expanded','false');
+   setPracticeOpen(false);
   }
   practiceButton.onclick=()=>{
    if(closeReviewPractice===closePractice){closePractice();return}
-   const text=practiceText();
+   const text=selectedText()||practiceText();
    if(!still()||!text)return;
    closeReviewPractice?.();
    for(const player of panel.querySelectorAll('audio'))player.pause();
    closeReviewPractice=closePractice;
-   practiceHost.hidden=false;
-   practiceButton.setAttribute('aria-expanded','true');
+   setPracticeOpen(true);
    openPractice(q.type,text,[],false,true,practiceHost,null,true,null,{
     hideHeading:true,seek:true,isCurrent:()=>still()&&closeReviewPractice===closePractice
    });

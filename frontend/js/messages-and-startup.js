@@ -162,21 +162,21 @@ function mountLessonNoteSpeech(parent,n,label,body){
     const text=liveSource.map(root=>root.innerText||root.textContent).filter(Boolean).join('\n\n').trim();
     if(!text)return;
     const heading=parent.querySelector(':scope > .lesson-auto-heading')||parent.querySelector(':scope > .tiny');
-    const row=make('div','lesson-practice-heading'),toggle=make('button','secondary','Listen & Practice');
-    toggle.type='button';toggle.dataset.actionIcon='practice';toggle.title='Listen & Practice';
-    toggle.setAttribute('aria-expanded','false');
+    const row=make('div','lesson-practice-heading'),toggle=make('button','secondary study-practice-toggle');
+    toggle.type='button';toggle.title='Practice';toggle.setAttribute('aria-label','Practice');
+    toggle.append(make('span','','Practice'));toggle.setAttribute('aria-expanded','false');
     if(heading){heading.before(row);row.append(heading)}else body.before(row);
     row.append(toggle);
-    const tools=make('div','lesson-note-speech');tools.hidden=true;body.before(tools);
+    const english=scrapEnglish(text);
+    const tools=visibleReaderToggle(label,text,liveSource,()=>{},{
+        defaultReader:true,reader:{seek:true},shadowing:!!english,shadow:{text:english,seek:true}
+    });
+    tools.classList.add('lesson-note-speech');tools.hidden=true;body.before(tools);
     toggle.addEventListener('click',()=>{
         if(!toggle.isConnected||!canUseVocabulary())return;
         tools.hidden=!tools.hidden;toggle.setAttribute('aria-expanded',String(!tools.hidden));
-        if(tools.hidden){disposeInlineStudy(tools);tools.replaceChildren();return}
-        openReadAloud(label,text,tools,null,{seek:true,liveSource});
-        const english=scrapEnglish(text);
-        if(english)openPractice(label,english,[],false,true,tools,null,false,null,{seek:true});
+        if(tools.hidden)tools.closeReader();else tools.openReader();
     });
-
 }
 function renderStudentLessonEdit(parent,n,saved,editable=false){
     const section=make('section','card student-lesson-edit'),content=make('div'),status=make('p','message');
