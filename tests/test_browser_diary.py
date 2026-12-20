@@ -1184,7 +1184,7 @@ class BrowserDiary(unittest.TestCase):
             learning[learning.index('const studyPlaybackRateMemory='):learning.index('function createSelectableSpeech(')],
             learning[learning.index('function speechControlIcon('):learning.index('let learningOverviewSequence=')],
             learning[learning.index('function startRecordingClock('):learning.index('function confirmPronunciationTransfer(')],
-            learning[learning.index('function openPractice('):learning.index('let studentMaterialListOwner=')],
+            learning[learning.index('function openPractice('):learning.index('let studentMaterialOpenRequested=')],
         ]
         # Synthetic media, identity, speech player and consent; actual Reader, inline practice,
         # lifecycle, dock, segmentation and DOM highlighting. Never access a real microphone or provider.
@@ -5166,33 +5166,43 @@ class BrowserDiary(unittest.TestCase):
                 # material render before replacing it with the attachment fixtures below.
                 expect(material.locator('.material-reading-text')).to_contain_text('a good day')
                 capture('materials-mobile','#studentMaterialsPage')
-                page.route('**/api/learning/position?kind=material&id=sample-*',lambda route:route.fulfill(json={'position':None}))
-                page.route('**/studio/materials/sample-docx/docx-preview*',lambda route:route.fulfill(
-                    json={'blocks':[{'kind':'paragraph','text':'Start with a quiet morning.'}]}))
-                for ext in ('txt','docx'):
-                    page.evaluate('''ext=>showStudentMaterial({
-                        id:'sample-'+ext,title:'Sample',text:ext==='txt'?'Lesson introduction.':'',
-                        attachment:{name:'Sample.'+ext,data:btoa('Start with a quiet morning.')}
-                    })''',ext)
-                    attachment=material.locator('.source-study-material').last
-                    expect(material.locator('.material-reading-text').last).to_have_text('Start with a quiet morning.')
-                    expect(attachment.locator('.source-study-player')).to_be_empty()
-                    attachment.get_by_role('button',name='Practice',exact=True).click()
-                    expect(attachment.locator('.read-inline')).to_be_visible()
-                    expect(attachment.locator('.shadow-inline')).to_have_count(0)
-                    select_words(material.locator('.material-reading-text').last,'a quiet morning')
-                    toggle=attachment.get_by_role('button',name='Shadowing',exact=True)
-                    toggle.click()
-                    expect(toggle).to_have_attribute('aria-pressed','true')
-                    expect(attachment.locator('.shadow-inline .learning-passage')).to_have_text('a quiet morning')
-                    self.assert_shadow_alignment(toggle)
-                    expect(attachment.locator('.read-inline')).to_have_count(0)
-                    if ext=='txt':
-                        expect(material.locator('.source-study-material').first.locator('.source-study-player')).to_be_empty()
-                    toggle.click()
-                    expect(toggle).to_have_attribute('aria-pressed','false')
-                    expect(attachment.locator('.read-inline')).to_be_visible()
-                    expect(attachment.locator('.shadow-inline')).to_have_count(0)
+                # Real authenticated import: mixed material retains authored practice;
+                # file-only material opens the same Reader immediately. Use valid
+                # TXT/DOCX bytes, not a fake document-preview response.
+                import base64
+                from io import BytesIO
+                from zipfile import ZipFile
+                output=BytesIO()
+                with ZipFile(output,'w') as archive:
+                    archive.writestr('word/document.xml',
+                        '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Try a quiet afternoon.</w:t></w:r></w:p></w:body></w:document>')
+                fixtures=(('txt','Start with a quiet morning.',b'Start with a quiet morning.','Lesson introduction.'),
+                          ('docx','Try a quiet afternoon.',output.getvalue(),''))
+                with studio.db() as c:
+                    for ext,expected,raw,body in fixtures:
+                        studio.studio_save(c,'lesson_material','learner',dict(
+                            title='Sample '+ext.upper(),text=body,lesson_date='2026-12-20',
+                            lesson_start='10:00',updated=time.time(),
+                            attachment=dict(name='Sample.'+ext,data=base64.b64encode(raw).decode())), 'sample-'+ext)
+                for ext,expected,raw,body in fixtures:
+                    page.evaluate("openMaterials()")
+                    page.evaluate("setLearningListCollapsed(document.querySelector('#studentMaterialsPage'),false)")
+                    row=page.locator('#studentMaterialsList .teacher-list-row').filter(has_text='Sample '+ext.upper())
+                    expect(row).to_be_visible()
+                    row.click()
+                    if body:
+                        expect(material.locator('.material-reading-text')).to_have_text(body)
+                        expect(material.locator('.source-study-material')).to_have_count(1)
+                        check_practice(material.locator('.source-study-material'))
+                        expect(material.locator('.material-reading-text')).to_have_count(1)
+                        expect(material.locator('.pdf-study,.material-docx-preview,.teacher-attachment-study')).to_have_count(0)
+                        material.get_by_role('button',name='Sample.'+ext+' · Reader').click()
+                    expect(page.locator('#teacherReaderPage')).to_be_visible()
+                    expect(page.locator('#readerPaper')).to_contain_text(expected)
+                    expect(page.locator('#readerStatus')).to_contain_text('비공개로 저장되었습니다')
+                    expect(material.locator('.pdf-study,.material-docx-preview')).to_have_count(0)
+                page.evaluate("openMaterials()")
+                expect(material.locator('.lesson-document-open')).to_be_visible()
                 page.set_viewport_size({'width':1366,'height':900})
                 page.evaluate('''()=>{
                     const host=document.createElement('article'),body=document.createElement('div');
@@ -6202,7 +6212,7 @@ class BrowserDiary(unittest.TestCase):
 
     def test_feedback_available_when_readiness_check_fails(self):
         learning=(ROOT/'frontend/js/learning-tools.js').read_text()
-        practice=learning[learning.index('function createStudyRecorder('):learning.index('function paintRecordButton(')] + learning[learning.index('function openPractice('):learning.index('\nlet studentMaterialListOwner=')]
+        practice=learning[learning.index('function createStudyRecorder('):learning.index('function paintRecordButton(')] + learning[learning.index('function openPractice('):learning.index('\nlet studentMaterialOpenRequested=')]
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:
