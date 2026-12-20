@@ -381,6 +381,8 @@
   margin-bottom:var(--journal-section-space)!important;background:transparent;border:0
  }
  main.wrap #sevenBeatitudes .journal-sound{margin-left:auto!important}
+ /* Keep the same row break when the first tap reveals the volume slider. */
+ main.wrap #sevenBeatitudes .journal-sound:has(>button:not([hidden])){flex:1 1 9.75rem;justify-content:flex-end}
  main.wrap #sevenBeatitudes #sevenBeatitudesBoard .journal-sound[hidden]{display:none!important}
  main.wrap #studentJournalPage .journal-archive-tools{margin-bottom:var(--journal-section-space)!important}
  main.wrap :is(#studentJournalPage,#sevenBeatitudes) :is(.journal-heading-actions,.journal-archive-tools,.beatitudes-filter-toolbar) :is(input:not([type=range]),select,button):not([hidden]){
@@ -447,7 +449,6 @@
  main.wrap #studentJournalPage.diary-compact-dialog .journal-heading .journal-date-picker{flex:1 1 8rem}
  main.wrap #studentJournalPage .journal-heading-actions>:is(.journal-date-picker,select){flex:1 1 9rem}
  main.wrap #studentJournalPage .journal-search{flex-basis:100%}
- main.wrap #sevenBeatitudes .journal-sound{justify-content:flex-end}
  /* Give an enlarged date its own line without leaving a row for just the focus icon. */
  @container journal-heading (width < 12rem){
   main.wrap #studentJournalPage.diary-compact-dialog:not(.writing-focus) .diary-editor-heading>.diary-date-row{display:contents!important}
@@ -463,8 +464,9 @@
  main.wrap #studentJournalPage .journal-modes{width:100%}
  main.wrap #studentJournalPage .journal-modes>button{flex:1 1 0}
  main.wrap #sevenBeatitudes .journal-date-picker{flex:1 1 9rem}
- main.wrap #sevenBeatitudes .journal-sound:has(input:not([hidden])){flex-basis:100%}
- main.wrap #sevenBeatitudes .journal-sound input{flex:1;max-width:100%}
+ main.wrap #sevenBeatitudes .journal-date-picker:has(+button[hidden]){flex-basis:7.25rem}
+ main.wrap #sevenBeatitudes #sevenBeatitudesBoard .journal-date-picker:has(+button[hidden]) input:focus{padding-inline:3px!important}
+ main.wrap #sevenBeatitudes .journal-sound input{flex:1 1 0;min-width:0;margin-inline:0;max-width:100%}
 }
 </style>
 

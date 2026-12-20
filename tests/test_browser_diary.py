@@ -2916,6 +2916,23 @@ class BrowserDiary(unittest.TestCase):
                     self.assertLessEqual(title.bounding_box()['x']+title.bounding_box()['width'],box['x'])
                     self.assertGreaterEqual(credit.bounding_box()['y'],box['y']+box['height']-1)
                     self.assertTrue(cards.evaluate("el=>el.scrollWidth<=el.clientWidth+1"),width)
+                    # Showing the volume slider must not move the song out from under the pointer.
+                    if row.get_attribute('aria-pressed')=='true':
+                        row.click()
+                    slider=toolbar.get_by_role('slider',name='게시판 음악 음량')
+                    expect(slider).to_be_hidden()
+                    row.scroll_into_view_if_needed()
+                    y=row.bounding_box()['y']
+                    height=toolbar.bounding_box()['height']
+                    row.click()
+                    expect(row).to_have_attribute('aria-pressed','true')
+                    expect(slider).to_be_visible()
+                    self.assertGreaterEqual(slider.bounding_box()['width'],60,width)
+                    self.assertAlmostEqual(toolbar.bounding_box()['height'],height,delta=1,msg=width)
+                    self.assertAlmostEqual(row.bounding_box()['y'],y,delta=1,msg=width)
+                    row.click()
+                    expect(slider).to_be_hidden()
+                    self.assertAlmostEqual(row.bounding_box()['y'],y,delta=1,msg=width)
                     page.close()
             finally:
                 browser.close()
