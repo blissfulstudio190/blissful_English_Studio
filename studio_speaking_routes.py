@@ -68,6 +68,16 @@ HISTORY_KEY = re.compile(
 )
 
 
+def valid_history(exam, *groups):
+    for group in groups:
+        if not isinstance(group, list) or len(group) > 1024:
+            return False
+        for key in group:
+            if not isinstance(key, str) or not key.startswith(exam + ':') or not HISTORY_KEY.fullmatch(key):
+                return False
+    return True
+
+
 def register_routes(app):
     @app.post('/api/studio/speaking-history')
     def speaking_history():
@@ -82,12 +92,7 @@ def register_routes(app):
                 return context.error('로그인을 다시 확인해 주세요.', 403)
             exam = payload.get('exam')
             seed, pending = payload.get('seed', []), payload.get('pending', [])
-            if exam not in ('opic', 'toss') or not all(
-                isinstance(group, list) and len(group) <= 1024 and
-                all(isinstance(key, str) and key.startswith(exam + ':') and
-                    HISTORY_KEY.fullmatch(key) for key in group)
-                for group in (seed, pending)
-            ):
+            if exam not in ('opic', 'toss') or not valid_history(exam, seed, pending):
                 return context.error('출제 기록 형식을 확인해 주세요.')
             c.execute("""CREATE TABLE IF NOT EXISTS speaking_question_history (
                 student_id TEXT NOT NULL REFERENCES students(id) ON DELETE CASCADE,

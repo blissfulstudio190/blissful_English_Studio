@@ -99,13 +99,14 @@ const StudioSpeakingExam = (() => {
   const level=difficultyLevel(plan.level+adjustment),advanced=level>=5,beginner=level<=2,band=beginner?0:advanced?2:1;
   const [place,service,reservation,provider,details]=plan.scenario||scenarios[0],roleKey='opic:role:'+(plan.scenarioIndex??0);
   const compare=plan.comparisonVariants?.[band]??0,opinion=plan.opinionVariants?.[band]??0;
+  const challenge=advanced?' Consider a different viewpoint and support your answer with evidence.':beginner?' Give one simple example.':'';
   return [
    ...(beginner?[]:topicCluster(plan.topics[2],level,plan.variants?.[2])),
    opicItem('Role-play: ask questions','Imagine you are calling '+place+' to ask about '+service+'. Ask three or four questions.','Ask about '+details+'.',roleKey),
    opicItem('Role-play: solve a problem',beginner?'You booked '+reservation+', but your plans changed. Explain why and ask for another arrangement.':advanced?'You booked '+reservation+', but have a conflict and the '+provider+' has limited availability. Explain the situation, offer alternatives and negotiate another arrangement.':'You booked '+reservation+', but cannot make the scheduled time. Explain the situation and offer two possible alternatives.','Explain the problem, apologize politely and suggest options.',roleKey),
    opicItem('Related experience',related[plan.extraVariant??0],'Describe the problem, action and outcome.','opic:related:'+(plan.extraVariant??0)),
-   opicItem('Comparison',comparisonPool[compare.i],'Compare two time periods with examples.',compare.key),
-   opicItem('Opinion',opinionPool[opinion.i],'Give a position supported by concrete examples.',opinion.key)
+   opicItem('Comparison',comparisonPool[compare.i]+challenge,'Compare two time periods with examples.',compare.key),
+   opicItem('Opinion',opinionPool[opinion.i]+challenge,'Give a position supported by concrete examples.',opinion.key)
   ];
  }
  function build(exam,answers,level,random){if(exam==='toss')return buildToss([],random).questions;const plan=opicPlan(answers,level,random);return [...opicFirst(plan),...opicSecond(plan)];}
