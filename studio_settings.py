@@ -20,7 +20,6 @@ PUBLIC=os.environ.get('PUBLIC_DEPLOYMENT')=='1' or not DEMO
 STAGING=os.environ.get('STAGING_MODE')=='1' or (os.environ.get('RENDER')=='true' and not PUBLIC)
 STAGING_KEY=os.environ.get('STAGING_KEY','')
 REVIEW_MODE=os.environ.get('REVIEW_MODE')=='1'
-INQUIRY_LAUNCH=REVIEW_MODE and os.environ.get('PUBLIC_INQUIRY_LAUNCH')=='1'
 
 
 # Reviewer credentials and Toss sandbox keys are independent of normal staging.

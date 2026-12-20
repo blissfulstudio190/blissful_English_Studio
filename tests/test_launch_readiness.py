@@ -2425,18 +2425,8 @@ class LaunchReadiness(unittest.TestCase):
         from PIL import Image
         client=self.studio.app.test_client()
         with patch.multiple('studio_settings',REVIEW_MODE=True,STAGING=True,REVIEW_ENABLED=False):
-            root=client.get('/')
-            self.assertEqual(root.status_code,200)
-            self.assertIn('<title>'+self.studio.SEO_TITLE+'</title>',root.get_data(as_text=True))
-            for path in ('/home-screen','/?shortcut=1'):
-                response=client.get(path)
-                self.assertEqual(response.status_code,200)
-                page=response.get_data(as_text=True)
-                self.assertIn('<title>Blissful Studio</title>',page[:2048])
-                self.assertIn('href="/blissful-studio-icon-192.png"',page[:2048])
-                self.assertIn('noindex',response.headers.get('X-Robots-Tag',''))
-                self.assertIn('정식 오픈 준비 중입니다',page)
-                self.assertNotIn('id="adminLogin"',page)
+            for path in ('/', '/home-screen', '/?shortcut=1'):
+                self.assertEqual(client.get(path).status_code,404,path)
             for variant,size in [('180',180),('192',192),('512',512),('512-maskable',512)]:
                 response=client.get('/blissful-studio-icon-'+variant+'.png')
                 self.assertEqual(response.status_code,200)
@@ -2444,7 +2434,6 @@ class LaunchReadiness(unittest.TestCase):
                 with Image.open(io.BytesIO(response.data)) as image:
                     self.assertEqual(image.size,(size,size))
             self.assertEqual(client.get('/favicon.ico').status_code,200)
-            self.assertIn('href="/blissful-studio.webmanifest"',root.get_data(as_text=True))
             manifest=client.get('/blissful-studio.webmanifest')
             self.assertEqual(manifest.status_code,200)
             self.assertEqual(manifest.json['name'],'Blissful Studio')
@@ -2454,7 +2443,7 @@ class LaunchReadiness(unittest.TestCase):
                 old=client.get(url)
                 self.assertEqual(old.status_code,302)
                 self.assertEqual(old.headers['Location'],'/')
-                self.assertEqual(client.get(url,follow_redirects=True).status_code,200)
+                self.assertEqual(client.get(url,follow_redirects=True).status_code,404)
             for path in ('/studio?preview=1','/studio?page=login','/api/config','/service-worker.js','/manifest.webmanifest','/static/index.html','/blissful-studio-icon-invalid.png'):
                 self.assertEqual(client.get(path).status_code,401,path)
         with patch.multiple('studio_settings',REVIEW_MODE=False,STAGING=True):
@@ -2490,8 +2479,9 @@ class LaunchReadiness(unittest.TestCase):
         for staging,review in ((False,False),(True,True)):
             with patch.multiple('studio_settings',STAGING=staging,REVIEW_MODE=review,REVIEW_ENABLED=False):
                 root=client.get('/')
-                self.assertEqual(root.status_code,200)
-                self.assertIn('<link rel="icon" type="image/png" sizes="192x192" href="/blissful-bookmark-icon.png">',root.get_data(as_text=True)[:2048])
+                self.assertEqual(root.status_code,404 if review else 200)
+                if not review:
+                    self.assertIn('<link rel="icon" type="image/png" sizes="192x192" href="/blissful-bookmark-icon.png">',root.get_data(as_text=True)[:2048])
                 for path in ('/blissful-studio-icon-192.png','/blissful-studio-icon-512.png','/favicon.ico','/blissful-bookmark-icon.png'):
                     response=client.get(path)
                     self.assertEqual(response.status_code,200)
@@ -2554,11 +2544,19 @@ class LaunchReadiness(unittest.TestCase):
         with patch.multiple('studio_settings',REVIEW_MODE=True,STAGING=True,REVIEW_ENABLED=False):
             for path in ('/','/home-screen'):
                 response=client.get(path)
+                self.assertEqual(response.status_code,404)
+
+    def test_terms_class_size_in_public_and_draft_policies(self):
+        from pathlib import Path
+        client=self.studio.app.test_client()
+        for approved in (True,False):
+            with patch.multiple('studio_settings', PUBLIC=approved, POLICY_APPROVED=approved,
+                                POLICY_DIR=Path(__file__).resolve().parents[1]/'policies'):
+                response=client.get('/policy/terms')
                 self.assertEqual(response.status_code,200)
                 page=response.get_data(as_text=True)
-                self.assertIn('<meta name="description" content="'+expected+'">',page)
-                self.assertNotIn('TESOL Certificate',page)
-                self.assertIn('href="/public/about"',page)
+                self.assertIn('수업당 정원은 최대 8명입니다.',page)
+                self.assertNotIn('1:1',page)
 
     def test_one_won_bank_pass_restricted_and_not_bookable(self):
         s=self.studio

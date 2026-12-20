@@ -250,7 +250,7 @@ class StudioStructure(unittest.TestCase):
         import ast
         from pathlib import Path
         trees = [ast.parse((ROOT/file).read_text()) for file in ('studio_analytics.py','studio_review_pages.py')]
-        names={'GA_SOURCE','GA_SHARED_JS','GA_CLIENT_JS','GA_FRAME_JS','REVIEW_TYPOGRAPHY','REVIEW_HTML'}
+        names={'GA_SOURCE','GA_SHARED_JS','GA_CLIENT_JS','GA_FRAME_JS','REVIEW_TYPOGRAPHY'}
         assignments=[n for tree in trees for n in tree.body if isinstance(n,ast.Assign)
                      and len(n.targets)==1 and isinstance(n.targets[0],ast.Name) and n.targets[0].id in names]
         self.assertEqual({n.targets[0].id for n in assignments},names)
@@ -270,7 +270,7 @@ class StudioStructure(unittest.TestCase):
         self.assertEqual(result.returncode,0,result.stdout+result.stderr)
         style=namespace['REVIEW_TYPOGRAPHY']
         self.assertIn('id="blissful-unified-typography"',style)
-        self.assertEqual(namespace['REVIEW_HTML'].count(style),1)
+        self.assertNotIn('REVIEW_HTML', (ROOT/'studio_review_pages.py').read_text())
         policy=next(n for tree in trees for n in ast.walk(tree) if isinstance(n,ast.FunctionDef) and n.name=='review_policy')
         self.assertEqual(sum(isinstance(n,ast.Name) and n.id=='REVIEW_TYPOGRAPHY' for n in ast.walk(policy)),1)
 
