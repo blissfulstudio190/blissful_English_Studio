@@ -1397,46 +1397,49 @@ class BrowserSignup(unittest.TestCase):
         from studio_page import ROOT
         source=(ROOT/'frontend/js/preferences-and-pwa.js').read_text(encoding='utf-8')
         native_helper=source[source.index('function isStudioNativeApp()'):source.index('function pushBrowserIssue(')]
-        sync=native_helper+source[source.index('function syncMobileNav()'):source.index("$('#mobileNav').addEventListener")]
+        sync=native_helper+source[source.index('function syncMobileNav()'):source.index("window.addEventListener('appinstalled'")]
         styles=(ROOT/'frontend/styles/layers-06.html').read_text(encoding='utf-8')+(ROOT/'frontend/styles/layers-08.html').read_text(encoding='utf-8')
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:
                 page=browser.new_page(viewport={'width':390,'height':844})
-                page.set_content(styles+'<nav id="mobileNav" hidden>'+''.join(
-                    '<button data-mobile="'+key+'" hidden>'+key+'</button>'
-                    for key in ('home','book','lesson','notes','profile','login','about')
-                )+'</nav><button id="installApp"></button><div id="installHint"></div>')
+                shell=(ROOT/'static/index.html').read_text(encoding='utf-8')
+                header=shell[shell.index('<header>'):shell.index('</header>')+9]
+                page.set_content(styles+header+'<button id="installApp"></button><div id="installHint"></div>')
                 page.evaluate("""() => {
                     window.$=s=>document.querySelector(s);
                     window.student=null; window.admin=false; window.config={review:false};
                     window.publicPage=null; window.currentStudioView='account';
                 }""")
                 page.add_script_tag(content=sync)
-                for student,admin,review,view,expected in [
-                    (None,False,False,'about',['home']),
-                    (None,False,False,'loginPage',['home']),
-                    (None,False,False,'account',[]),
-                    ({'id':1},False,False,'account',[]),
-                    ({'id':1},False,False,'profile',[]),
-                    ({'id':1},False,False,'student',[]),
-                    ({'id':1},False,False,'passes',[]),
-                    ({'id':1},False,False,'cart',[]),
-                    ({'id':1},False,False,'checkout',[]),
-                    ({'id':1},False,False,'orderReceived',[]),
-                    ({'id':1,'guest_trial':True},False,False,'profile',[]),
-                    (None,True,False,'teacher',[]),
-                    (None,False,True,'about',[]),
-                    (None,False,False,'about',['home']),
+                for student,admin,review,view in [
+                    (None,False,False,'about'),
+                    (None,False,False,'loginPage'),
+                    (None,False,False,'signupPage'),
+                    (None,False,False,'account'),
+                    ({'id':1},False,False,'account'),
+                    ({'id':1},False,False,'profile'),
+                    ({'id':1},False,False,'student'),
+                    ({'id':1},False,False,'passes'),
+                    ({'id':1},False,False,'cart'),
+                    ({'id':1},False,False,'checkout'),
+                    ({'id':1},False,False,'orderReceived'),
+                    ({'id':1,'guest_trial':True},False,False,'profile'),
+                    (None,True,False,'teacher'),
+                    (None,False,True,'about'),
+                    (None,False,False,'about'),
                 ]:
                     with self.subTest(student=student,admin=admin,review=review,view=view):
                         page.evaluate("""([s,a,r,v])=>{
                             window.student=s; window.admin=a; window.config.review=r;
                             window.currentStudioView=v; syncMobileNav();
                         }""",[student,admin,review,view])
-                        self.assertEqual(page.locator('#mobileNav button:not([hidden])').all_text_contents(),expected)
-                        self.assertEqual(page.locator('#mobileNav').get_attribute('hidden') is None,bool(expected))
-                        self.assertEqual(page.locator('body').evaluate("b=>b.classList.contains('mobile-menu-active')"),bool(expected))
+                        classes=page.locator('body').evaluate("b=>[...b.classList]")
+                        self.assertNotIn('mobile-menu-active',classes)
+                        self.assertEqual('mobile-visitor' in classes,not (student or admin or review))
+                        self.assertEqual('mobile-member' in classes,bool(student and not student.get('guest_trial') and not admin and not review))
+                        self.assertEqual(page.locator('body').evaluate("b=>getComputedStyle(b).paddingBottom"),'0px')
+                        self.assertTrue(page.locator('#homeNav').is_visible())
                 # The native client must hide the duplicate install action without
                 # changing the actual browser's install affordance.
                 self.assertIsNone(page.locator('#installApp').get_attribute('hidden'))
@@ -1445,7 +1448,7 @@ class BrowserSignup(unittest.TestCase):
                     syncMobileNav();
                 }""")
                 self.assertIsNotNone(page.locator('#installApp').get_attribute('hidden'))
-                self.assertEqual(page.locator('#mobileNav button:not([hidden])').all_text_contents(),['home'])
+                self.assertTrue(page.locator('#homeNav').is_visible())
             finally:
                 browser.close()
 
