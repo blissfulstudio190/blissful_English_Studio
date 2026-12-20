@@ -2556,6 +2556,8 @@ class LaunchReadiness(unittest.TestCase):
                 self.assertEqual(response.status_code,200)
                 page=response.get_data(as_text=True)
                 self.assertIn('수업당 정원은 최대 8명입니다.',page)
+                self.assertIn('대면 또는 온라인으로 영어 수업을 제공합니다.',page)
+                self.assertNotIn('성인',page)
                 self.assertNotIn('1:1',page)
 
     def test_one_won_bank_pass_restricted_and_not_bookable(self):

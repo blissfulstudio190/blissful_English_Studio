@@ -37,12 +37,19 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('journeyTab.after(entry)',journal)
 
 
+    def test_non_seo_copy_avoids_age_and_one_to_one_labels(self):
+        for path in ('frontend/js/journal-card.js','frontend/js/workspace-and-students.js',
+                     'studio_tts_routes.py','preview.html'):
+            with self.subTest(path=path):
+                content=(ROOT/path).read_text()
+                self.assertNotRegex(content,r'성인|정사각형 1:1|1:1 문의|Book a lesson · 1:1')
+
     def test_homepage_heading_hierarchy_and_compact_guest_actions(self):
         from studio_page import ROOT
         home = (ROOT / 'frontend/pages/home.html').read_text()
         self.assertEqual(home.count('<h1'),1)
         self.assertIn('<h2>영어로 소통하는 즐거움</h2>',home)
-        self.assertIn('<h3>50분 1:1 체험 수업</h3>',home)
+        self.assertIn('<h3>50분 체험 수업</h3>',home)
         self.assertNotIn('수강생 전용 Reader · Shadowing · My Journal',home)
         self.assertIn('영등포구청역 · 방배동 · 온라인',home)
         self.assertIn('id="guestTrialOpen" type="button">체험 수업 예약하기',home)
