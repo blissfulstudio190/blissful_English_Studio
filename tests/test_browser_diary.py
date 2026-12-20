@@ -2809,6 +2809,29 @@ class BrowserDiary(unittest.TestCase):
                     expect(action).to_be_visible()
                     expect(cards.locator('iframe')).to_be_hidden()
                     self.assertAlmostEqual(cards.locator('.diary-feed-body').bounding_box()['y'],before,delta=1,msg=width)
+                    if width==320:
+                        # A long title must not push Play out of reach at 200% text.
+                        page.evaluate("""async()=>{
+                            document.documentElement.style.setProperty('font-size','200%','important');
+                            const track='apple:87654321';
+                            communityRows[0].music={track};
+                            window.fetch=async url=>({ok:true,json:async()=>({comments:[],has_more:false,
+                                items:url.includes('/music?')?[{track,title:'A Very Long Song Title '.repeat(5),
+                                artist:'Example Orchestra'}]:communityRows})});
+                            await studioSevenBeatitudes.load();
+                        }""")
+                        expect(row).to_contain_text('Example Orchestra')
+                        self.assertIn('Example Orchestra',row.get_attribute('aria-label'))
+                        expect(action).to_be_visible()
+                        self.assertLessEqual(row.bounding_box()['height'],150)
+                        self.assertTrue(row.evaluate("el=>el.scrollWidth<=el.clientWidth+1"))
+                        row.focus()
+                        row.press('Enter')
+                        expect(cards.locator('iframe')).to_be_visible()
+                        expect(row).to_be_focused()
+                        row.press('Space')
+                        expect(action).to_be_visible()
+                        expect(cards.locator('iframe')).to_be_hidden()
                     page.close()
             finally:
                 browser.close()

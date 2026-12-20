@@ -471,8 +471,9 @@ function journalFeedMusic(feed,b,active,preferences={get:(_name,fallback)=>fallb
    const expanded=!!post.player&&!post.player.hidden;
    post.button.setAttribute('aria-expanded',String(expanded));
    action.textContent=expanded?'접기':'Play';
-   post.button.title=expanded?'Apple Music 플레이어 접기':'Apple Music Play 버튼 보기';
-   post.button.setAttribute('aria-label',name==='Apple Music'?post.button.title:name+' · '+post.button.title);
+   const hint=expanded?'Apple Music 플레이어 접기':'Apple Music Play 버튼 보기';
+   post.button.title=name==='Apple Music'?hint:name+' · '+hint;
+   post.button.setAttribute('aria-label',post.button.title);
    action.setAttribute('aria-hidden','true');
   }else{
    post.button.setAttribute('aria-pressed',String(on));

@@ -1199,10 +1199,14 @@
    #sevenBeatitudesFeed .feed-music span:first-child{min-width:0;overflow-wrap:anywhere}
    #sevenBeatitudesFeed .feed-music span:last-child{flex:none;font-weight:600;text-decoration:underline;text-underline-offset:3px}
    #sevenBeatitudesFeed .feed-music[aria-pressed=true]{background:#5e4384;color:white}
-   #sevenBeatitudesFeed .feed-apple{gap:8px;padding:5px 6px 5px 10px}
+   #sevenBeatitudesFeed .feed-apple{flex-wrap:wrap;gap:4px 8px;padding:5px 6px 5px 10px}
+   #sevenBeatitudesFeed .feed-apple span:first-child{
+    flex:1 1 min-content;overflow-wrap:break-word;word-break:normal;
+    display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden
+   }
    #sevenBeatitudesFeed .feed-apple span:last-child{
     display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;min-width:5em;box-sizing:border-box;
-    padding:0 9px;color:white;background:#5e4384;border-radius:9px;text-decoration:none
+    margin-inline-start:auto;padding:0 9px;color:white;background:#5e4384;border-radius:9px;text-decoration:none
    }
    #sevenBeatitudesFeed .feed-apple[aria-expanded=false] span:last-child::before{
     content:'';border-block:5px solid transparent;border-left:8px solid currentColor
