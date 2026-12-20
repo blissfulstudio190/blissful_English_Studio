@@ -311,10 +311,10 @@ test('shared action icons preserve labels and skip existing and authored control
     removeAttribute(name) {if (name === 'data-action-icon') delete this.dataset.actionIcon},
   });
   const cases = [
-    ['수업 예약하기','calendar'], ['통합 검색','search'], ['단어장 복습 · 0','repeat'], ['문서 이어읽기','practice'], ['일기 이어읽기','practice'], ['수업 자료 이어읽기','practice'], ['일기 이어쓰기','edit'], ['내 학습 검색','search'],
+    ['수업 예약하기','calendar'], ['통합 검색','search'], ['단어장 복습 · 0','repeat'], ['문서 이어읽기','book'], ['일기 이어읽기','book'], ['수업 자료 이어읽기','book'], ['일기 이어쓰기','edit'], ['내 학습 검색','search'],
     ['오답노트 · 3','mistakes'], ['Urgent','urgent'], ['Important','star'],
     ['예약 확인','calendar'], ['수강권 충전','ticket'], ['저장','save'], ['삭제','trash'],
-    ['이메일 보내기','mail'], ['Reader','practice'], ['Shadowing','practice'], ['결제하기','wallet'],
+    ['이메일 보내기','mail'], ['Reader','book'], ['Shadowing','practice'], ['결제하기','wallet'],
     ['내 문서함','library'], ['My Library','library'], ['수업 자료','folder'],
     ['사진 추가','image'], ['사진 삽입','image'], ['텍스트 붙여넣기','clipboard'], ['복사','copy'],
     ['Listen & Practice','practice'], ['쉐도잉','practice'], ['편집','edit'],
