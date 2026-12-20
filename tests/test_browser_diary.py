@@ -230,7 +230,7 @@ class BrowserDiary(unittest.TestCase):
                             const bounds=e=>e.getBoundingClientRect();
                             const visible=e=>!!e.getClientRects().length;
                             const heading=hero.querySelector('h1');
-                            const buttons=[...hero.querySelectorAll('button')].filter(visible);
+                            const buttons=[...hero.querySelectorAll('.reader-document-actions > button,#readerAddToggle')].filter(visible);
                             const inside=(a,b)=>a.left>=b.left-1 && a.right<=b.right+1 && a.top>=b.top-1 && a.bottom<=b.bottom+1;
                             const middle=r=>(r.top+r.bottom)/2;
                             const outer=bounds(hero), title=bounds(heading);
@@ -242,7 +242,7 @@ class BrowserDiary(unittest.TestCase):
                                 if(width>=1024 && Math.abs(middle(box)-middle(title))>2)errors.push('header not on one row: '+b.id);
                                 if(width<=620 && box.height<43)errors.push('small touch target: '+b.id);
                             }
-                            if(width>=1024 && bounds(document.querySelector('#readerUploadOpen')).width>outer.width*.35)errors.push('stretched upload button');
+                            if(width>=1024 && bounds(document.querySelector('#readerAddToggle')).width>outer.width*.35)errors.push('stretched add menu');
                             const highlight=document.querySelector('.reader-highlight-tools');
                             const hb=bounds(highlight.querySelector('button')), palette=bounds(highlight.querySelector('fieldset'));
                             if(!inside(hb,bounds(highlight))||!inside(palette,bounds(highlight)))errors.push('highlight group overflow');
@@ -905,12 +905,21 @@ class BrowserDiary(unittest.TestCase):
                         self.assertLessEqual(hero.bounding_box()['height'],100)
                         for selector in ('.reader-hero','.reader-document-actions','#readerLibrary'):
                             self.assertTrue(page.locator(selector).evaluate('el=>el.scrollWidth<=el.clientWidth+2'),selector)
+                    add_toggle=page.locator('#readerAddToggle')
                     upload_button=page.locator('#readerUploadOpen')
-                    expect(upload_button).to_have_attribute('title','새 문서 열기')
+                    expect(page.locator('#readerLibraryOpen')).to_be_hidden()
                     expect(page.locator('.reader-information')).to_have_count(0)
                     expect(page.locator('#readerBookmark')).to_be_hidden()
-                    expect(upload_button).to_have_css('background-color','rgb(255, 255, 255)')
-                    expect(upload_button).to_have_css('color','rgb(20, 101, 208)')
+                    expect(add_toggle).to_have_css('background-color','rgb(255, 255, 255)')
+                    expect(add_toggle).to_have_css('color','rgb(87, 64, 117)')
+                    add_toggle.click()
+                    expect(page.locator('#readerFolderNew')).to_be_hidden()
+                    expect(upload_button).to_be_visible()
+                    expect(upload_button).to_have_accessible_name('새 문서 열기')
+                    expect(upload_button.locator('svg')).to_be_visible()
+                    upload_button.press('Escape')
+                    expect(add_toggle).to_be_focused()
+                    expect(upload_button).to_be_hidden()
                     # Drop routes one local file through the same import/validation path.
                     page.evaluate("""()=>{
                         const data=new DataTransfer();data.items.add(new File(['%PDF-synthetic'],'Dropped.pdf',{type:'application/pdf'}));
@@ -963,7 +972,9 @@ class BrowserDiary(unittest.TestCase):
                     expect(page.locator('#teacherReaderPage')).to_have_class(re.compile('reader-empty'))
                     expect(page.locator('#readerLibrary')).to_be_visible()
                     expect(page.locator('.document-reader-dock')).to_be_hidden()
+                    add_toggle.click()
                     page.locator('#readerPasteToggle').click()
+                    expect(page.locator('#readerText')).to_be_focused()
                     passage='Read this. Read this. Another sentence.'
                     page.locator('#readerText').fill(passage)
                     page.locator('#readerLoadText').click()
@@ -976,7 +987,7 @@ class BrowserDiary(unittest.TestCase):
                     page.set_viewport_size({'width':1440,'height':900})
                     expect(page.locator('.reader-hero > .document-reader-dock')).to_have_count(1)
                     self.assertTrue(page.locator('.reader-hero').evaluate('el=>el.scrollWidth<=el.clientWidth+2'))
-                    boxes=[page.locator(s).bounding_box() for s in ('.reader-page-title','#readerTransport .reader-play','#readerUploadOpen')]
+                    boxes=[page.locator(s).bounding_box() for s in ('.reader-page-title','#readerTransport .reader-play','#readerAddToggle')]
                     self.assertLessEqual(max(b['y']+b['height']/2 for b in boxes)-min(b['y']+b['height']/2 for b in boxes),5)
                     self.assertGreaterEqual(page.locator('#readerProgress').bounding_box()['width'],100)
                     # Sentence navigation is never hidden in playback settings.
@@ -1392,6 +1403,7 @@ class BrowserDiary(unittest.TestCase):
                     expect(panel).to_be_hidden()
                     self.assertEqual(panel.locator('audio').count(),0)
                     page.evaluate("currentStudioView='teacherReaderPage';window.teacherReader.open()")
+                    add_toggle.click()
                     page.locator('#readerPasteToggle').click()
                     page.locator('#readerText').fill('Reading line.\n'*150)
                     page.locator('#readerLoadText').click()
@@ -1565,9 +1577,11 @@ class BrowserDiary(unittest.TestCase):
                     set_tools(False)
                     # PDF original: real image geometry and a stale selection must
                     # not require an extra click, nor lose the intended offset.
-                    expect(page.locator('#readerUploadOpen')).to_be_enabled()
+                    add_toggle.click()
+                    expect(page.locator('#readerFolderNew')).to_be_hidden()
+                    expect(upload_button).to_be_enabled()
                     with page.expect_file_chooser() as chooser:
-                        page.locator('#readerUploadOpen').click()
+                        upload_button.click()
                     chooser.value.set_files({'name':'Fixture.pdf','mimeType':'application/pdf','buffer':b'%PDF-synthetic'})
                     beta=page.locator('#readerPdfImages [data-page="1"] .reader-pdf-word').filter(has_text='Beta')
                     expect(beta).to_be_visible()
@@ -1879,8 +1893,14 @@ class BrowserDiary(unittest.TestCase):
                     page.evaluate("window.scrollTo(0,0);window.teacherReader.stop();window.teacherReader.clear();local=false;positionCalls.length=0")
                     page.locator('#readerLibraryOpen').click()
                     expect(page.locator('.reader-library-row')).to_have_count(2)
+                    page.locator('#readerInfoToggle').click()
+                    expect(page.locator('#readerLibraryPolicy')).to_be_visible()
                     expect(page.locator('#readerLibraryPolicy')).to_contain_text('비공개')
                     expect(page.locator('#readerLibraryPolicy')).to_contain_text('180일간' if role.startswith('student:') else '무기한')
+                    expect(page.locator('#readerLibraryPolicy')).not_to_contain_text('닫아도')
+                    expect(page.locator('#readerLibraryUsage')).to_be_visible()
+                    page.keyboard.press('Escape')
+                    expect(page.locator('#readerInfoToggle')).to_be_focused()
                     expect(page.locator('.reader-library-name').first).to_contain_text('Reading.pdf')
                     expect(page.locator('.reader-library-open-label')).to_have_count(0)
                     self.assertIn('마지막 위치에서 열기', page.locator('.reader-library-document').first.get_attribute('aria-label'))
@@ -1897,10 +1917,12 @@ class BrowserDiary(unittest.TestCase):
                     expect(pdf_badge).to_have_text('PDF')
                     expect(doc_badge).to_have_text('DOCX')
                     self.assertNotEqual(pdf_badge.evaluate('el=>getComputedStyle(el).backgroundColor'),doc_badge.evaluate('el=>getComputedStyle(el).backgroundColor'))
+                    page.locator('#readerFilterToggle').click()
                     page.locator('#readerLibraryFavorites').check()
                     expect(page.locator('.reader-library-row')).to_have_count(1)
                     expect(page.locator('.reader-library-name')).to_contain_text('Favorite.docx')
                     page.locator('#readerLibraryFavorites').uncheck()
+                    page.keyboard.press('Escape')
                     page.locator('#readerLibrarySearch').fill('reading')
                     expect(page.locator('.reader-library-row')).to_have_count(1)
                     self.assertTrue(page.locator('#readerLibrary').evaluate('el=>el.scrollWidth<=el.clientWidth+1'))
@@ -3668,6 +3690,7 @@ class BrowserDiary(unittest.TestCase):
                 capture('board-mobile','#sevenBeatitudesFeed')
                 page.set_viewport_size({'width':1366,'height':900});capture('board-desktop','#sevenBeatitudesFeed')
                 page.evaluate("view('teacherReaderPage')")
+                page.locator('#readerAddToggle').click()
                 expect(page.locator('#readerPasteToggle')).to_be_visible()
                 page.locator('#readerPasteToggle').click()
                 page.locator('#readerText').fill('Take a moment to read carefully.\n\nPractice at your own pace. '*10)
