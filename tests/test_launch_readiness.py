@@ -2767,7 +2767,7 @@ class LaunchReadiness(unittest.TestCase):
                     self.assertEqual(result.status_code, 200)
                     self.assertIn('no-store', result.headers['Cache-Control'])
                     self.assertEqual(result.json, dict(orderId=ref, name='테스트', phone='01000000009',
-                        amount='370000', formattedAmount='370,000', item='[테스트] 1:1 영어 수강권 50분 × 8회', test=True))
+                        amount='370000', formattedAmount='370,000', item='[테스트] 영어 수강권 50분 × 8회', test=True))
                     self.assertEqual(q.legacy(ref).json['phone'], '010')
                     self.assertEqual(q.event('claim', ref, Authorization='Bearer invalid').status_code, 401)
                     self.assertEqual(q.event('claim', ref, **{'X-Webhook-Order-Id':'different'}).status_code, 409)
@@ -3217,7 +3217,7 @@ class LaunchReadiness(unittest.TestCase):
                     res = invoice(ref)
                     self.assertEqual(res.status_code, 200, res.json)
                     self.assertEqual(res.headers['Cache-Control'], 'no-store')
-                    label = '체험 수강권' if count == 1 else '1:1 영어 수강권'
+                    label = '체험 수강권' if count == 1 else '영어 수강권'
                     self.assertEqual(res.json, dict(name='모의 주문', phone='01000000000', amount=str(price),
                         formattedAmount=formatted, item=f'{label} {minutes}분 × {count}회', orderId=ref, test=False))
                     self.assertEqual(practice.json['item'], '[테스트] '+res.json['item'])
