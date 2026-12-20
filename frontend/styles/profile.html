@@ -16,7 +16,7 @@
  #profileAvatar img{width:100%;height:100%;object-fit:cover}
  #profile #profilePhotoEdit>svg {
   position:absolute;right:-1px;bottom:-1px;width:21px;height:21px;padding:2px;
-  border:1px solid var(--studio-ivory);border-radius:50%;background:#655083;color:#fff
+  border:1px solid var(--studio-ivory);border-radius:50%;background:var(--student-nav-accent);color:var(--studio-surface)
  }
  #profileMainMenu {
   position:relative;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));
@@ -24,42 +24,38 @@
  }
  #profile #profileMainMenu #profileMenuToggle{display:none}
  #profileMoreMenu{display:contents}
- #profile #profilePhotoEdit:is(:hover,[aria-expanded=true]){outline:2px solid #9b88b6;outline-offset:2px}
+ #profile #profilePhotoEdit:is(:hover,[aria-expanded=true]){outline:2px solid var(--student-nav-edge);outline-offset:2px}
  /* Anchor to the avatar row, including when a second navigation row is visible. */
  #profile #profilePhotoEditor{
   grid-area:1/1/2/-1;position:absolute;top:calc(100% + 12px);left:0;z-index:2;
   box-sizing:border-box;width:min(324px,100%);min-width:0;margin:0;padding:5px 14px 11px;
-  border:1px solid #baaecb;border-radius:13px;background:#fff;box-shadow:none;
-  color:#312d3b;word-break:keep-all;overflow-wrap:anywhere;text-align:left
+  border:1px solid var(--student-nav-line);border-radius:13px;background:var(--studio-surface);box-shadow:none;
+  color:var(--student-nav-ink);word-break:keep-all;overflow-wrap:anywhere;text-align:left
  }
  #profile #profilePhotoEditor[hidden],#profile #profilePhotoEditor [hidden]{display:none!important}
  #profile #profilePhotoEditor::before{
   content:"";position:absolute;top:-7px;left:17px;width:12px;height:12px;transform:rotate(45deg);
-  background:#fff;border-top:1px solid #baaecb;border-left:1px solid #baaecb
+  background:inherit;border:inherit;border-width:1px 0 0 1px
  }
  #profilePhotoEditor :is(.avatar-heading,.avatar-actions){display:flex;align-items:center;gap:var(--studio-control-gap);flex-wrap:wrap}
  #profilePhotoEditor .avatar-heading{justify-content:space-between;flex-wrap:nowrap}
- #profile #profilePhotoEditor :is(h3,button,button>span){
-  font-family:var(--studio-display-font)!important;font-weight:400!important;font-synthesis:none!important
- }
- #profile #avatarTitle{margin:0;font-size:1.1875rem;line-height:1.4;color:#392f4c}
+ #profile #avatarTitle{margin:0;font-size:1.1875rem;line-height:1.4;color:inherit}
  #profile #profilePhotoEditor button{
   display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:var(--studio-ui-control);
-  width:auto;margin:0;padding:4px 12px;border:1px solid #c9bfd6;border-radius:var(--studio-control-radius);box-shadow:none;
-  background:#fff;color:#503e67;font-size:1.0625rem;line-height:1.4;white-space:normal
+  width:auto;margin:0;padding:4px 12px;border:1px solid var(--student-nav-line);border-radius:var(--studio-control-radius);box-shadow:none;
+  background:var(--studio-surface);color:var(--student-nav-strong);font-size:1.0625rem;line-height:1.4;white-space:normal
  }
  #profile #profilePhotoEditor button::before{display:none!important}
- #profile #profilePhotoEditor button:hover{background:#f0edf5}
- #profile #profilePhotoEditor button:focus-visible{outline:2px solid #71559a;outline-offset:2px}
+ #profile #profilePhotoEditor button:hover{background:var(--student-nav-hover)}
  #profile #profilePhotoEditor button:disabled{opacity:.6;cursor:wait}
- #profile #profilePhotoEditor .avatar-primary{background:#614d7b;border-color:#614d7b;color:#fff}
- #profile #profilePhotoEditor .avatar-primary:hover{background:#503a6d}
+ #profile #profilePhotoEditor .avatar-primary{background:var(--student-nav-accent);border-color:transparent;color:var(--studio-surface)}
+ #profile #profilePhotoEditor .avatar-primary:hover{background:var(--student-nav-strong)}
  #profile #profilePhotoEditor .avatar-danger{color:#954041;border-color:#e1c8cb}
  #profile #profilePhotoEditor .avatar-danger:hover{background:#fcf0ef}
- #profile #profilePhotoEditor #avatarClose{flex:0 0 44px;padding:0;margin-right:-9px;border:none;color:#625d6e}
+ #profile #profilePhotoEditor #avatarClose{flex:0 0 44px;padding:0;margin-right:-9px;border:none;color:var(--studio-ui-muted)}
  #profilePhotoEditor svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linejoin:round;stroke-linecap:round;flex:none}
  #profile #avatarChoose{min-width:112px}
- #avatarFormats{font-size:.875rem;line-height:1.45;color:#625d6e;letter-spacing:-.15px}
+ #avatarFormats{font-size:.875rem;line-height:1.45;color:var(--studio-ui-muted);letter-spacing:-.15px}
  #avatarRemove[hidden]+#avatarFormats span{display:block}
  #avatarRemove:not([hidden])+#avatarFormats{flex-basis:100%}
  #avatarRemove:not([hidden])+#avatarFormats span::before{content:" · "}
@@ -87,14 +83,13 @@
  #profileMoreMenu {
   display:none;position:absolute;inset-inline-end:0;top:calc(100% + 2px);z-index:1;
   width:max-content;max-width:100%;max-height:calc(100dvh - 12px);overflow:auto;
-  padding:0;margin:0;border:1px solid #ccc3d8;border-radius:8px;background:var(--studio-surface);
-  box-shadow:0 4px 14px #2c1b4c1a
+  padding:0;margin:0;border:1px solid var(--student-nav-line);border-radius:8px;background:var(--studio-surface);
+  box-shadow:none
  }
  #profileMenuToggle[aria-expanded=true]+#profileMoreMenu{display:grid;gap:0}
  #profile #profileMainMenu #profileMoreMenu button {
-  justify-content:flex-start;gap:5px;border:0;border-radius:0;padding:0 8px;background:transparent
+  justify-content:flex-start;gap:5px;border:0;border-radius:0;padding:0 8px;outline-offset:-2px
  }
- #profile #profileMainMenu #profileMoreMenu button:is([aria-pressed=true],:hover,:focus-visible){background:var(--studio-lavender-surface);outline-offset:-2px}
 }
 @media screen and (max-width:420px){
  #profile #profilePhotoEditor{width:100%}

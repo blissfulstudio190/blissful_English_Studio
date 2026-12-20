@@ -1507,6 +1507,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 menu=page.locator('#profileMainMenu')
                 toggle=menu.locator('#profileMenuToggle')
                 popup=menu.locator('#profileMoreMenu')
+                sage='rgb(228, 237, 227)'
+                accent='rgb(82, 108, 90)'
+                expect(page.locator('#profilePhotoEdit > svg')).to_have_css('background-color',accent)
                 buttons=menu.locator('button:visible')
                 primary=['history','certificates','reservations']
                 more=['messages','personal']
@@ -1560,12 +1563,24 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         })'''))
                         toggle.press('ArrowDown')
                         expect(actions.first).to_be_focused()
+                        expect(actions.first).to_have_css('outline-color',accent)
+                        expect(toggle).to_have_css('background-color',sage)
                         page.keyboard.press('Escape')
                         expect(toggle).to_be_focused()
                         expect(popup).to_be_hidden()
                         toggle.click()
                         page.locator('#profile h1').click()
                         expect(popup).to_be_hidden()
+                        # A collapsed overflow menu still represents the selected pane.
+                        toggle.click()
+                        actions.first.click()
+                        expect(popup).to_be_hidden()
+                        expect(toggle).to_have_css('background-color',sage)
+                        toggle.click()
+                        expect(actions.first).to_have_css('background-color',sage)
+                        page.keyboard.press('Escape')
+                        expect(toggle).to_have_css('outline-offset','2px')
+                        page.evaluate("selectProfilePane('history',false)")
                         self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'),width)
                 popup.locator('button').first.focus()
                 page.set_viewport_size({'width':390,'height':844})
@@ -1587,6 +1602,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     expect(choose).to_be_in_viewport(ratio=1)
                     self.assertGreaterEqual(choose.bounding_box()['height'],44)
                     expect(choose).to_have_css('font-weight','400')
+                    expect(choose).to_have_css('background-color',accent)
                     self.assertEqual(page.locator('#bookingHistorySection').bounding_box(),before)
                     expect(page.locator('#avatarFile')).to_be_hidden()
                     self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'),width)
@@ -2266,6 +2282,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     const $ = s => document.querySelector(s);
                     $('#profile').dataset.activePane = 'bookingHistory';
                     $('.profile-submenu[data-profile-submenu="reservations"]').hidden = false;
+                    for (const b of document.querySelectorAll('#profile [data-profile-pane]'))
+                        b.setAttribute('aria-pressed', String(b.dataset.profileGroup === 'reservations' ||
+                                                             b.dataset.profilePane === 'bookingHistory'));
                     $('#profileDisplayName').textContent = 'Alex';
                     $('#journeyPanel').classList.add('hidden');
                     const journal = $('#journeyTab').cloneNode(true);
@@ -2285,6 +2304,18 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.add_script_tag(content=(ROOT / 'frontend/js/workspace-ui.js').read_text())
                 for width, height in ((1366, 820), (320, 700), (390, 844), (844, 390), (768, 1024)):
                     page.set_viewport_size({'width': width, 'height': height})
+                    for nav in ('#profileMainMenu', '#myLessonTabs'):
+                        selected = page.locator(nav + ' :is([aria-pressed=true],[aria-selected=true])')
+                        expect(selected).to_have_css('background-color', 'rgb(228, 237, 227)')
+                        expect(selected).to_have_css('border-top-color', 'rgb(105, 131, 109)')
+                        expect(selected).to_have_css('color', 'rgb(48, 79, 59)')
+                        expect(selected).to_have_css('font-weight', '400')
+                        expect(selected.locator('span')).to_have_css('font-family', re.compile('Studio Georgia Latin.*Gowun Dodum'))
+                        idle = page.locator(nav + ' button:is([aria-pressed=false],[aria-selected=false])').first
+                        expect(idle).to_have_css('background-color', 'rgba(255, 255, 255, 0.72)')
+                        expect(idle).to_have_css('color', 'rgb(63, 71, 65)')
+                    for sub in ('.profile-submenu:not([hidden]) [aria-pressed=true]', '#lessonWorkspaceTabs [aria-selected=true]'):
+                        expect(page.locator(sub)).to_have_css('border-bottom-color', 'rgb(82, 108, 90)')
                     for materials in (False, True):
                         with self.subTest(width=width, materials=materials):
                             result = page.evaluate("""materials => {
