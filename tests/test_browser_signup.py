@@ -415,13 +415,27 @@ class BrowserSignup(unittest.TestCase):
         source=load_studio_page()
         styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',source))
         panel=re.search(r'<section id="slotWatchPanel"[\s\S]*?</section>',source).group(0)
+        runtime=(Path(__file__).resolve().parents[1]/'frontend/js/booking-and-account.js').read_text(encoding='utf-8')
+        logic=runtime[runtime.index('let slotWatchMode='):runtime.index("$('#slotWatchToggle').onclick=")]
+        harness="""const $=s=>document.querySelector(s);
+        let student={id:'synthetic'},admin=false,editing=false,config={},selected='2027-01-02',duration=50;
+        const notificationValue=(student,key)=>!!student[key],setStudioNotice=()=>{};
+        """+logic
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:
-                for width in (260,340,440):
+                for width in (140,260,340,440):
                     page=browser.new_page(viewport={'width':600,'height':800})
                     page.set_content(styles+'<main class="wrap"><div style="width:'+str(width)+'px">'+panel+'</div></main>')
-                    page.evaluate("document.querySelector('#slotWatchPanel').hidden=false;document.querySelector('#slotWatchControls').hidden=false")
+                    page.add_script_tag(content=harness)
+                    page.evaluate('syncSlotWatch()')
+                    self.assertEqual(page.locator('#slotWatchTitle').inner_text(),'빈자리 알림')
+                    self.assertEqual(page.locator('#slotWatchToggle').inner_text(),'알림신청')
+                    self.assertFalse(page.locator('#slotWatchSaved').is_visible())
+                    page.evaluate("slotWatchMode=true;slotWatchChoice={date:selected,start:'20:00',duration};$('#slotWatchEmail').checked=true;syncSlotWatch()")
+                    self.assertEqual(page.locator('#slotWatchToggle').inner_text(),'일반 예약')
+                    self.assertEqual(page.locator('#slotWatchSave').inner_text(),'저장')
+                    self.assertTrue(page.locator('#slotWatchSave').is_enabled())
                     channels=page.locator('#slotWatchPanel .notification-channels')
                     for label in channels.locator('label').all():
                         check=label.locator('input').bounding_box()

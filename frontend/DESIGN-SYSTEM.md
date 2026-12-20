@@ -106,6 +106,9 @@ Use the standard page width for the Library while keeping document and Focus Mod
 
 Show up to three recent first pages per folder. Save new documents into the selected folder. Opening duplicate content preserves the existing title, folder and reading progress. Removing a folder leaves its documents in 전체 문서.
 
+### Contextual action copy
+When a card, dialog or disclosure already names a feature, use the shortest unambiguous action label inside it (e.g. `빈자리 알림` → `알림신청`, `스크랩` → `추가`, `표현 추가` → `저장`). Keep complete names for standalone actions, distinct alternatives, and destructive/financial confirmations. Do not repeat the feature name as an idle description; retain useful instructions, availability, error and success states. Preserve payment amounts, deadlines, consent, privacy, refund conditions and external disclosure details; shorten repeated words only. Use the shared action-icon vocabulary for the resulting labels and keep controls, hit targets, and behavior unchanged.
+
 ### Dropdown spacing and heading descriptions
 Use the shared menu tokens for simple action lists. Allow 1px inside the panel, 5px horizontal padding on each item and 4px between an icon and its label. Keep adjacent actions together with zero row gap and preserve the 44px tap targets. Leave space for visible keyboard focus and for slider controls. Use the shared dropdown positioning helper for new action menus so opening a panel keeps the trigger and neighboring content in place. Native select popups follow the device's picker.
 

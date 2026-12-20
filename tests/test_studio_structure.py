@@ -8,6 +8,38 @@ from studio_markup import clean_rich
 from studio_documents import teacher_reader_document
 
 class StudioStructure(unittest.TestCase):
+    def test_contextual_action_copy_keeps_distinct_controls_and_policy_details(self):
+        pages=ROOT/'frontend/pages'
+        booking=(pages/'student-booking.html').read_text(encoding='utf-8')
+        logic=(ROOT/'frontend/js/booking-and-account.js').read_text(encoding='utf-8')
+        self.assertIn('id="slotWatchTitle" data-action-icon="bell">빈자리 알림</h3>',booking)
+        self.assertIn('id="slotWatchToggle" type="button" aria-pressed="false">알림신청</button>',booking)
+        self.assertIn("slotWatchMode?'일반 예약':'알림신청'",logic)
+        self.assertNotIn('예약이 찬 시간에 빈자리가 생기면 알려 드려요.',logic)
+        self.assertIn('자동 예약되지 않아요.',booking)
+        self.assertIn('id="slotWatchSave" type="button" disabled>저장</button>',booking)
+        self.assertIn('id="slotWatchRemove" type="button" hidden>알림 취소</button>',booking)
+        notebook=(pages/'student-learning.html').read_text(encoding='utf-8')
+        self.assertIn('id="scrapAdd">추가</button>',notebook)
+        self.assertNotIn('>표현 저장하기</button>',notebook)
+        checkout=(pages/'checkout.html').read_text(encoding='utf-8')
+        for message in ('발행일 다음 날 오전 10시', '10만 원 이상은 미신청 시 자진발급',
+                        '페이싱크 및 발급대행사 팝빌을 통해 국세청에 전송', '중복 입금하지 마세요',
+                        '실제 결제금액 ÷ 구매 횟수 × 사용 횟수', '48시간', '25분 수강권 반환 없음',
+                        '0.5회 반환', '관련 법령상 더 유리한 기준 우선 적용', '환불규정</a>에 동의합니다'):
+            self.assertIn(message,checkout)
+        profile=(pages/'student-profile.html').read_text(encoding='utf-8')
+        for message in ('정산 및 법적 의무', '탈퇴는 되돌릴 수 없습니다',
+                        '최대 1년간 보관합니다', '수업 담당자만 열람할 수 있습니다',
+                        '사유 답변은 거부할 수 있습니다', '회원탈퇴에 동의합니다'):
+            self.assertIn(message,profile)
+        self.assertIn('id="withdrawSubmit"',profile)
+        self.assertNotIn('name="withdraw_detail"',profile)
+        privacy=(ROOT/'policies/privacy.txt').read_text(encoding='utf-8')
+        self.assertIn('탈퇴 사유는 실명과 상세 설명 없이 최대 1년간 보관',privacy)
+        management=(pages/'student-management.html').read_text(encoding='utf-8')
+        self.assertIn('실명·상세 의견은 기록하지 않습니다.',management)
+
     def test_pass_catalog_renders_the_checkout_and_every_public_offer(self):
         import json
         from studio_pass_catalog import BUNDLE_PRICES, BUNDLE_EXPIRY_WEEKS, GRANT_EXPIRY_WEEKS
