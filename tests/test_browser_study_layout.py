@@ -1839,7 +1839,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             labels = [b for b in row if b['text'] and b['id']!='profileNav']
                             self.assertTrue(labels, row)
                             self.assertEqual([b['id'] for b in labels], ['studentNav','bookNav','passNav'], row)
-                            target_width = min(44,nav.bounding_box()['width']/8) if width<=760 else 140
+                            target_width = min(44,nav.bounding_box()['width']/6) if width<=760 else 140
                             self.assertTrue(all(abs(b['w']-target_width)<.1 for b in labels),row)
                             self.assertEqual({b['clipped'] for b in labels}, {width<=760}, row)
                             if width>760:
@@ -1847,7 +1847,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             self.assertEqual(len({b['y'] for b in labels}), 1, row)
                             if scale == 1:
                                 self.assertEqual({b['h'] for b in labels}, {44}, row)
-                            self.assertTrue(all(b['h']>=44 and b['icon']==(32 if width<=760 else 18*scale) and b['centered'] and
+                            self.assertTrue(all(b['h']>=44 and b['icon']==(22 if width<=760 else 18*scale) and b['centered'] and
                                                 b['fits'] and (b['text'] or abs(b['w']-min(44,target_width))<.1) for b in row), row)
                             self.assertTrue(nav.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
                         if width in (390,987):
@@ -1858,7 +1858,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 expect(menu.locator(f'[data-overflow-source="{dest}"]')).to_be_visible()
                             expect(menu).to_have_css('background-color','rgba(255, 255, 255, 0.97)')
                             expect(toggle).to_have_css('background-color','rgba(238, 231, 247, 0.92)')
-                            expect(menu.locator('[data-shortcut]')).to_have_count(2 if width<=760 else 3)
+                            expect(menu.locator('[data-shortcut]')).to_have_count(3)
+                            if width<=760:
+                                expect(menu.locator('[data-shortcut="messages"]')).to_be_visible()
                             expect(menu.locator('summary')).to_have_count(0)
                             anchor = toggle.bounding_box()
                             panel = menu.bounding_box()
@@ -1892,25 +1894,20 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             expect(control).to_have_css('border-bottom-width', '1px')
                         logo = page.locator('#homeNav').bounding_box()
                         if width <= 760:
-                            # Compare to the rendered header, excluding any reserved browser gutter.
-                            header_box = page.locator('body > header').bounding_box()
-                            center = header_box['x'] + header_box['width']/2
-                            self.assertAlmostEqual(logo['x'] + logo['width']/2, center, delta=1)
-                            expect(page.locator('#studentMessageShortcut')).to_have_accessible_name('개인 메시지')
+                            boxes.pop(-2)  # The mobile menu contains notifications.
                             boxes.insert(1, page.locator('#headerCommunity > summary').bounding_box())
-                            boxes.insert(4, page.locator('#studentMessageShortcut').bounding_box())
                             boxes.insert(-1, page.locator('#profileNav').bounding_box())
+                            self.assertLessEqual(boxes[-1]['x']+boxes[-1]['width'],logo['x'])
+                            self.assertAlmostEqual(logo['y']+logo['height']/2,boxes[0]['y']+boxes[0]['height']/2,delta=2)
                             row_width = nav.bounding_box()['width']
-                            target = min(44,row_width/8)
+                            target = min(44,row_width/6)
                             for button in boxes:
                                 self.assertAlmostEqual(button['width'],target,delta=.1)
                                 self.assertEqual(button['height'],44)
                             self.assertGreaterEqual(boxes[0]['x'],0)
                             self.assertLessEqual(max(b['y'] for b in boxes)-min(b['y'] for b in boxes),1)
-                            self.assertAlmostEqual((boxes[0]['x']+boxes[-1]['x']+boxes[-1]['width'])/2,center,delta=1)
                         else:
                             self.assertLessEqual(logo['x'], 16)
-                            expect(page.locator('#studentMessageShortcut')).to_be_hidden()
                             self.assertAlmostEqual(boxes[0]['x'], logo['x'] + logo['width'] + 8, delta=1)
                             self.assertLessEqual(width - boxes[-1]['x'] - boxes[-1]['width'], 36)
                             self.assertAlmostEqual(boxes[-1]['x'] - boxes[-2]['x'] - boxes[-2]['width'], 6, delta=1)
@@ -2015,7 +2012,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                     expect(page.locator('#'+dest)).to_be_visible()
                                 self.assertTrue('studentLogout' in result['over'] and 'profileNav' not in result['over'])
                                 if width<=760:
-                                    self.assertGreaterEqual(menu['y'],logo['y']+logo['height']-1)
+                                    self.assertLessEqual(menu['x']+menu['width'],logo['x'])
+                                    self.assertAlmostEqual(menu['y']+menu['height']/2,logo['y']+logo['height']/2,delta=2)
                                 else:
                                     self.assertAlmostEqual(logo['y']+logo['height']/2,menu['y']+menu['height']/2,delta=3)
                                     self.assertGreaterEqual(menu['x'],logo['x']+logo['width']-1)
