@@ -556,7 +556,6 @@
 .payment-approved-toast>button{pointer-events:auto}
 .payment-approved-toast.studio-payment-inline{position:static!important;width:100%!important;margin:0 0 8px;pointer-events:auto}
 .studio-visible-error{position:static!important;width:100%!important;max-width:100%;max-height:none!important;box-shadow:none!important;margin:0 0 8px!important}
-#passExpiryDialog{width:min(440px,calc(100vw - 28px));box-sizing:border-box}
 #passExpiryDialog form{display:grid;gap:8px}
 @media(max-width:600px){.payment-approved-toast{position:static!important;width:100%!important;margin:0 0 8px;pointer-events:auto}#guestLoginNotice{max-width:calc(100vw - 24px)!important;font-size:13px!important}}
 @media print{#guestLoginNotice,.studio-booking-result,.studio-inline-notice,.payment-approved-toast,.studio-visible-error{display:none!important}}
@@ -564,7 +563,7 @@
 </style>
 
 <style id="manual-receipt-template">
-#manualReceiptDialog,#manualReceiptViewDialog{width:min(540px,calc(100vw - 24px));box-sizing:border-box;max-height:calc(100dvh - 24px);overflow:auto}
+#manualReceiptViewDialog{width:min(540px,calc(100vw - 24px));box-sizing:border-box;max-height:calc(100dvh - 24px);overflow:auto}
 #manualReceiptDialog form{display:grid;gap:8px;margin-bottom:14px}
 #manualReceiptDialog .receipt-preview-body[hidden],#studentManualReceipts[hidden]{display:none!important}
 #manualReceiptDialog .receipt-preview-body,#manualReceiptViewDialog .receipt-preview-body{position:relative;box-sizing:border-box;width:100%;max-width:595px;margin:12px auto;padding:9.7%;background:#fff;border:1px solid #e0d5eb;border-radius:0;overflow-wrap:anywhere}
@@ -1080,7 +1079,6 @@
 #learningTasks :is(.learning-task-deadline-picker,#learningTaskDeadlineEditForm) input[type=checkbox]{width:18px;height:18px;margin:0;flex:none}
 .learning-task-meta{grid-column:2/-1;font-size:11px;color:var(--studio-ui-muted);line-height:1.4;overflow-wrap:anywhere}
 
-#learningTaskDeadlineDialog{width:min(340px,calc(100vw - 32px));box-sizing:border-box}
 #learningTaskDeadlineEditForm{display:grid;gap:8px;margin:0}
 #learningTaskDeadlineEditForm h3{margin:0}
 #learningTaskDeadlineEditForm .board-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
@@ -1166,14 +1164,12 @@
 .insight-goals .insight-detail{padding:0;border:0;margin-top:4px}
 .insight-detail>summary{font-weight:600;cursor:pointer;min-height:32px}
 .insight-detail[open]>summary{margin-bottom:10px}
-.insight-goal-form,.insight-search-form,.insight-quick,.reader-annotation-filters{display:flex;flex-wrap:wrap;align-items:end;gap:var(--studio-control-gap)}
+.insight-goal-form,.insight-quick,.reader-annotation-filters{display:flex;flex-wrap:wrap;align-items:end;gap:var(--studio-control-gap)}
 .insight-goal-form label{flex:1;min-width:60px}
 .insight-goal-form input{width:100%;min-width:0}
-.insight-search-form input{flex:1;min-width:120px}
 .insight-days{display:grid;gap:0;margin-top:8px}
 .insight-day{display:grid;grid-template-columns:65px 100px minmax(0,1fr);gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--studio-ui-control-border);font-size:14px}
-.insight-search-results,.insight-teacher{display:grid;gap:8px}
-button.insight-search-row{display:grid;text-align:left;justify-content:start;width:100%;white-space:normal;overflow-wrap:anywhere;gap:4px;padding:12px}
+.insight-teacher{display:grid;gap:8px}
 .insight-review-card{display:grid;gap:12px;text-align:left}
 .insight-review-card h3{font-size:22px;overflow-wrap:anywhere}
 .insight-answer{white-space:pre-wrap;overflow-wrap:anywhere}
@@ -1502,7 +1498,7 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  body>header>nav.header-nav{max-width:100%;min-width:0;flex-wrap:wrap;gap:4px}
  body>header>nav.header-nav button{min-height:var(--studio-ui-control)}
  /* The bell panel is offset from the top and already accounts for that offset. */
- dialog[open]:not(.note-fullscreen,:where(#siteNoticeDialog)){max-height:calc(100dvh - 12px)!important;max-width:calc(100vw - 12px)!important;overflow:auto;box-sizing:border-box}
+ dialog[open]:not(.note-fullscreen,:where(#siteNoticeDialog,.studio-compact-dialog,.notebook-save-dialog,.pdf-dictionary-dialog)){max-height:calc(100dvh - 12px)!important;max-width:calc(100vw - 12px)!important;overflow:auto;box-sizing:border-box}
  :is(main.wrap,dialog) :is(.teacher-page-heading,.payment-page-heading,.list-filters,.acct-toolbar,.board-actions,.daily-actions){gap:5px;min-width:0;flex-wrap:wrap}
  :is(main.wrap,dialog) :is(.card,.learning-passage,.material-reading-text,.lesson-note-main,.diary-rich-editor,.daily-text,.board-content,.diary-feed-body){min-width:0;overflow-wrap:anywhere}
  :is(main.wrap,dialog) :is(.material-reading-text,.lesson-note-main,.diary-rich-editor,.daily-text,.board-content,.diary-feed-body){font-size:16px;line-height:1.65}
@@ -2435,9 +2431,6 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #todayLearningList .homework-state{margin-inline-start:6px}
  [data-homework-state=in_progress]{color:#87631d}
  [data-homework-state=completed]{color:#315f91}
- .insight-search-group{display:grid;gap:4px;padding-block:6px;border-top:1px solid var(--studio-surface-border)}
- .insight-search-group h3{font-size:14px;margin:0;font-weight:600}
- .insight-search-group .insight-search-row{justify-content:flex-start;text-align:start;min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
 }
 @media screen and (max-width:760px),(pointer:coarse){#todayLearningList .today-learning-row button{min-height:var(--studio-ui-control)!important}}
 </style>
@@ -3787,7 +3780,6 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #teacherReaderPage .reader-doc-title [data-action-icon]::before{display:block;margin:0}
  #teacherReaderPage .reader-doc-title:not(:disabled):hover{color:#34214e;background:#ede8f5}
  #teacherReaderPage .reader-doc-title:disabled [data-action-icon]{display:none}
- #teacherReaderPage #readerTitleDialog{width:min(420px,calc(100% - 24px));padding:18px;border-radius:14px}
  #readerTitleDialog .board-actions{justify-content:flex-end;gap:6px;margin:0}
  #readerTitleDialog button{margin:0;width:auto}
  #readerTitleDialog #readerTitleError{margin:0;color:var(--studio-ui-error);overflow-wrap:anywhere}
@@ -3906,7 +3898,6 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  #teacherReaderPage .reader-folder-sheet:nth-child(2):not(:last-child){z-index:1}
  #teacherReaderPage .reader-folder-sheet img{width:100%;height:100%;object-fit:contain;align-self:start;min-width:0;min-height:0}
  #teacherReaderPage .reader-folder-sheet .reader-library-excerpt{padding:3px;text-align:left;font:400 3.4px/1.25 Georgia,serif;white-space:pre-wrap;overflow-wrap:anywhere;align-self:start}
- #teacherReaderPage #readerFolderDialog{width:min(410px,calc(100% - 24px));padding:16px;border-radius:14px}
  #readerFolderDialog :is(h2,label,p){margin:0}
  #readerFolderDialog :is(input,select){width:100%;margin:3px 0 0;min-height:var(--studio-ui-control)}
  #readerFolderDialog .board-actions{display:flex;gap:5px;justify-content:flex-end;margin:0}
@@ -4559,6 +4550,107 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
     width:min(100%,22px)!important;height:22px!important;flex:0 0 auto!important
    }
   }
+ }
+}
+</style>
+
+<style id="studio-dialogs">
+@media screen {
+ /* Cap short forms and confirmations without changing document, message,
+    print or fullscreen surfaces. Smaller forms retain their individual caps. */
+ #learningTaskDeadlineDialog { --studio-dialog-limit:340px }
+ .purchase-refund { --studio-dialog-limit:384px }
+ .pdf-dictionary-dialog { --studio-dialog-limit:380px }
+ #readerFolderDialog { --studio-dialog-limit:410px }
+ #readerTitleDialog, #giftChoiceDialog, .azure-reading-consent { --studio-dialog-limit:420px }
+ .notebook-save-dialog, #passExpiryDialog { --studio-dialog-limit:440px }
+ #adminPassAdjustDialog { --studio-dialog-limit:460px }
+ #bankIssueDialog, #calendarSubscriptionDialog { --studio-dialog-limit:480px }
+ #manualReceiptDialog { --studio-dialog-limit:540px }
+
+ dialog:is(.studio-compact-dialog,.notebook-save-dialog,.pdf-dictionary-dialog) {
+  box-sizing:border-box;
+  width:min(var(--studio-dialog-limit,560px),calc(100% - 32px));
+  max-height:calc(100dvh - 32px);
+  padding:16px;
+  overflow:auto;
+  overflow-wrap:anywhere;
+ }
+ dialog:is(.studio-compact-dialog,.notebook-save-dialog,.pdf-dictionary-dialog)::backdrop {
+  background:rgb(40 36 53 / 30%);
+ }
+ dialog.studio-compact-dialog > .month {
+  display:flex;align-items:center;justify-content:space-between;
+  flex-wrap:nowrap;gap:var(--studio-control-gap);margin:0 0 8px;
+ }
+ dialog.studio-compact-dialog > .month > :is(h2,.studio-heading-caption) { min-width:0;margin:0 }
+ dialog.studio-compact-dialog :is(h2,h3) {
+  --studio-font:var(--studio-display-font);
+ }
+ /* The visible icon uses the shared action vocabulary. The button text
+    remains its accessible name and a fallback before the icon is available. */
+ dialog.studio-compact-dialog > .month > button.secondary[data-action-icon=close],
+ .insight-search-form > button[data-action-icon=search] {
+  flex:none;display:inline-flex;align-items:center;justify-content:center;
+  width:var(--studio-ui-control);height:var(--studio-ui-control);
+  margin:0;padding:0;font-size:0;gap:0;
+ }
+ dialog.studio-compact-dialog > .month > button[data-action-icon=close]::before,
+ .insight-search-form > button[data-action-icon=search]::before {
+  width:22px;height:22px;margin:0;
+ }
+ dialog.studio-compact-dialog > .month > button[data-action-icon=close] {
+  border-color:transparent;background:transparent;
+ }
+ dialog.studio-compact-dialog > .month > button[data-action-icon=close]:is(:hover,:focus-visible) {
+  background:var(--studio-lavender-surface);
+ }
+
+ /* The same native dialog also hosts full reading and practice workspaces. */
+ #learningToolsDialog:not(.studio-compact-dialog) {
+  width:min(1180px,calc(100vw - 24px));padding:16px;
+ }
+ #learningToolsDialog:not(.studio-compact-dialog) .month { margin-bottom:10px }
+ #learningToolsDialog:has(.parallel-reading) { max-height:90vh }
+ @media(max-width:650px) {
+  #learningToolsDialog:has(.parallel-reading) { padding:12px }
+ }
+
+ /* Anchor the search row while results expand below it. Only the results
+    scroll, with native dialog scrolling as a fallback for very short screens. */
+ #learningToolsDialog[open][data-mode=search] {
+  --search-top:clamp(16px,25dvh - 60px,220px);
+  margin-block:var(--search-top) auto;
+  max-height:calc(100dvh - var(--search-top) - 16px);
+  display:flex;flex-direction:column;
+ }
+ #learningToolsDialog[data-mode=search] > .month { flex:none }
+ #learningToolsDialog[data-mode=search] #learningToolsBody {
+  display:flex;flex-direction:column;min-height:0;
+ }
+ #learningToolsDialog .insight-search-form {
+  display:grid;grid-template-columns:minmax(0,1fr) var(--studio-ui-control);
+  align-items:center;gap:var(--studio-control-gap);flex:none;
+ }
+ #learningToolsDialog .insight-search-form input {
+  width:100%;min-width:0;min-height:var(--studio-ui-control);margin:0;
+ }
+ .insight-search-form + [role=status] { flex:none;margin:8px 0 4px }
+ .insight-search-form + [role=status]:empty { margin:0 }
+ .insight-search-results { overflow:auto;overscroll-behavior:contain }
+ .insight-search-group {
+  display:grid;grid-template-columns:minmax(0,1fr);gap:4px;padding-block:6px;
+  border-top:1px solid var(--studio-surface-border);
+ }
+ .insight-search-group h3 { font-size:14px;margin:0;font-weight:600 }
+ .insight-search-group button.insight-search-row {
+  display:grid;grid-template-columns:minmax(0,1fr);text-align:start;min-width:0;width:100%;
+  white-space:normal;overflow-wrap:anywhere;gap:4px;margin:0;padding:10px 12px;
+ }
+ .insight-search-row:focus-visible { outline-offset:-3px }
+ @media(max-height:300px) {
+  #learningToolsDialog[open][data-mode=search] { display:block }
+  #learningToolsDialog[data-mode=search] .insight-search-results { overflow:visible }
  }
 }
 </style>

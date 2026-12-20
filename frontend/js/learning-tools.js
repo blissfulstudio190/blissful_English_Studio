@@ -177,8 +177,11 @@ async function refreshGarden(){
 $('#gardenRetry').onclick=refreshGarden;
 async function gardenCredit(activity,text,identity){if(local||!identity.startsWith('student:')||identity!==qaIdentity()||!text||!window.crypto?.subtle)return;try{const normal=String(text).normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase(),digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(normal)),item_hash=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');if(identity!==qaIdentity())return;await learningApi('garden',{activity,item_hash});if(identity===qaIdentity()){refreshGarden();if(currentStudioView==='myLessons')void refreshLearningOverview();refreshSiteNotices()}}catch{}}
 function stopPractice(){suspendInlineStudy();if(activePractice){activePractice.dispose();activePractice=null;}if('speechSynthesis' in window)speechSynthesis.cancel()}
-function learningOpen(title,mode,caption=''){
+function learningOpen(title,mode,caption='',{compact=false}={}){
  stopPractice();learningEpoch++;learningMode=mode;
+ learningDialog.classList.toggle('studio-compact-dialog',compact);
+ learningDialog.dataset.mode=mode;
+ learningDialog.scrollTop=0;
  const heading=$('#learningToolsTitle');
  heading.textContent=title;
  if(title==='오답노트')heading.dataset.actionIcon='mistakes';else heading.removeAttribute('data-action-icon');
@@ -191,7 +194,7 @@ function learningOpen(title,mode,caption=''){
  }
  disposeInlineStudy(learningBody);learningBody.replaceChildren();if(!learningDialog.open)learningDialog.showModal();return learningEpoch;
 }
-$('#learningToolsClose').onclick=()=>learningDialog.close();learningDialog.addEventListener('close',()=>{learningEpoch++;stopPractice();disposeInlineStudy(learningBody);learningBody.replaceChildren()});
+$('#learningToolsClose').onclick=()=>learningDialog.close();learningDialog.addEventListener('close',()=>{if(learningDialog.open)return;learningEpoch++;stopPractice();disposeInlineStudy(learningBody);learningBody.replaceChildren()});
 function learningField(form,label,name,tag,max){const l=make('label','',label),e=make(tag);e.name=name;e.required=true;e.maxLength=max;if(tag==='textarea')e.rows=5;l.append(e);form.append(l);return e}
 function learningForm(parent,fields,submit,handler){const f=make('form','learning-form'),entries={};for(const [label,name,tag,max] of fields)entries[name]=learningField(f,label,name,tag,max);const b=submitButton(submit),status=make('p','message');f.append(b,status);parent.append(f);f.onsubmit=async e=>{e.preventDefault();b.disabled=true;setStudioNotice(status);try{await handler(Object.fromEntries(Object.entries(entries).map(([k,v])=>[k,v.value.trim()])),status,f)}catch(err){setStudioNotice(status,err.message,'error')}finally{b.disabled=false}};return f}
 async function learningApi(path,data,options={}){if(local)throw Error('실제 서버에 로그인 후 이용해 주세요.');try{return await studioJsonRequest('studio/'+path,data,undefined,{noStore:true,...options})}catch(e){if(e.httpStatus===404)throw Error('서버에 최신 학습 기능이 배포되었는지 확인해 주세요 (HTTP 404).');throw e}}
@@ -1363,7 +1366,7 @@ function materialDictionaryPopup(q){const d=make('dialog','pdf-dictionary-dialog
 async function openContact(){
  const identity=qaIdentity(),teacher=identity==='teacher',member=identity.startsWith('student:');
  const caption=teacher?'':member?'등록된 이메일로 답변을 보내드리며, 이곳에서도 확인하실 수 있습니다.':'입력하신 이메일로 답변을 보내드립니다. 이메일 주소를 정확히 입력하고 민감한 개인정보는 작성하지 마세요.';
- const e=learningOpen('고객센터','contact',caption);
+ const e=learningOpen('고객센터','contact',caption,{compact:!teacher});
  const list=make('div','learning-list'),deliveryLabels={sending:'이메일 발송 처리 중 (확인 필요)',sent:'이메일 발송 접수 완료',failed_or_uncertain:'이메일 발송 결과 확인 필요',unavailable:'이메일 발송 설정 확인 필요',no_email:'기존 문의 · 이메일 주소 없음'};
  function paint(items){
   if(e!==learningEpoch)return;

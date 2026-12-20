@@ -3,7 +3,7 @@
 - `static/index.html`: shared HTML shell and ordered include markers.
 - `frontend/pages/*.html`: page-level markup fragments. Existing section IDs, nesting and order are preserved by the composer. Keep shared dialogs, footer, CSS and script entry points in the shell.
 - `frontend/styles/layers-*.html`: CSS blocks in the original cascade order, including style IDs.
-- `frontend/js/ui-controls.js` supplies the native DOM helpers shared by the ordered scripts. Use `button(text, cls, fn)` for actions and `submitButton(text, cls)` for native form submission. Use `showTemporaryDialog(dialog)` only when its element is discarded on close. Reusable dialogs retain their own lifecycle.
+- `frontend/js/ui-controls.js` supplies the native DOM helpers shared by the ordered scripts. Use `button(text, cls, fn)` for actions and `submitButton(text, cls)` for native form submission. Use `showTemporaryDialog(dialog)` only when its element is discarded on close. Use `studioFormDialog(id, headingId)` to create or reuse a compact form. Each caller handles its own prefill, validation and cleanup on close.
 - `frontend/js/*.js`: feature-grouped sources; the main ordered fragments share the original script scope. Do not reorder without browser regression tests.
 - `studio_page.py`: deterministic page composition and per-process cache. All ordinary, public SEO and review pages use it.
 - Use the Flask server for local preview; opening the template directly with file:// is no longer supported. Restart the local server after source changes.

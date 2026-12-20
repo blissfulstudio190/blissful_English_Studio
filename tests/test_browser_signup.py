@@ -1347,7 +1347,7 @@ class BrowserSignup(unittest.TestCase):
         js=(ROOT/'frontend/js/booking-and-account.js').read_text()
         styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',load_studio_page()))
         component=js[js.index('function showCardInstructions('):js.index('function syncCardDelivery(')]
-        component+=js[js.index('function invoiceLabel('):js.index('function bankIssueDialog(')]
+        component+=js[js.index('function invoiceLabel('):js.index('async function openBankIssueOrder(')]
         component+=js[js.index('function canCancelCardOrder('):js.index('function renderBankOrderReceived(')]
         helpers="""let student={id:'s'},admin=false,receivedBankOrder=null;
         const local=false,config={},fmt=n=>'₩'+n.toLocaleString('en-US');
