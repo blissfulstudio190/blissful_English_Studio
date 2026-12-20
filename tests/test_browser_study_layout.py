@@ -330,66 +330,35 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     page.goto('https://studio.test/')
                     page.wait_for_function('sessionReady')
                     page.evaluate("""async()=>{
-                        const canvas=document.createElement('canvas');canvas.width=600;canvas.height=800;
-                        const ctx=canvas.getContext('2d');ctx.font='24px sans-serif';
-                        const item={id:'pdf',title:'Test',text:'',attachment:{name:'Sample.pdf',data:'YWJj'}};
-                        learningApi=async path=>{
-                          if(path.startsWith('materials?id='))return {item};
-                          if(path.startsWith('materials?'))return {items:[item],page:1,pages:1};
-                          const n=Number(new URL('https://studio.test/'+path).searchParams.get('page'));
-                          ctx.fillStyle='white';ctx.fillRect(0,0,600,800);ctx.fillStyle='black';
-                          ctx.fillText('Hello '+n,60,130);
-                          return {page:n,count:9,width:600,height:800,image:canvas.toDataURL('image/jpeg').split(',')[1],
-                            revision:'demo',source:'embedded',marks:[],notes:[],words:[{text:'Hello '+n,x:.1,y:.13,w:.2,h:.04}]};
-                        };
-                        window.spoken=[];
-                        createSelectableSpeech=opts=>({
-                          state:'idle',
-                          start(text){spoken.push(text);this.state='playing';opts.onState(this.state);opts.onWord(0)},
-                          stop(){this.state='idle';opts.onWord(null);opts.onState(this.state)}
-                        });
-                        await openMaterials('','pdf');
+                        const item={id:'pdf',title:'Sample',text:'',attachment:{name:'Sample.pdf',data:'YWJj'}};
+                        const second={...item,id:'pdf2',attachment:{name:'Sample.pdf',data:'ZGVm'}};
+                        learningApi=async path=>path.startsWith('materials?id=')?{item:path.endsWith('pdf2')?second:item}:{items:[item,second],page:1,pages:1};
+                        window.opened=[];
+                        window.teacherReader.importFile=async (file,scan,options)=>opened.push([file.name,options.targetPage]);
+                        await openMaterials();
                     }""")
-                    pdf = page.locator('.pdf-study')
-                    scroller = pdf.locator('.pdf-study-continuous-scroll')
-                    expect(scroller).to_be_visible()
-                    expect(pdf.locator('.study-pdf-edit-tools')).to_be_hidden()
-                    transcript = pdf.locator('.pdf-study-text')
-                    body = transcript.locator('.material-reading-text')
-                    expect(body).to_be_hidden()
-                    expect(pdf.locator('.pdf-study-reading .reader-control-dock')).to_have_count(1)
-                    for width, height in ((320,740), (390,844), (844,390), (768,1000), (1366,900)):
-                        with self.subTest(engine=engine, width=width):
-                            page.set_viewport_size(dict(width=width, height=height))
-                            pdf.evaluate("el=>window.scrollBy(0,el.getBoundingClientRect().top-72)")
-                            controls = pdf.locator('.pdf-study-toolbar button:visible,.pdf-study-reading button:visible,.reader-dock-settings>summary')
-                            self.assertEqual(controls.evaluate_all("""nodes=>nodes.filter(el=>{
-                              const r=el.getBoundingClientRect();
-                              return r.width<39||r.height<39||r.left<0||r.right>innerWidth+1||
-                                (el.scrollWidth>el.clientWidth+3 && !el.dataset.studyIcon)
-                            }).map(el=>el.title||el.innerText)"""), [])
-                            self.assertTrue(pdf.evaluate("el=>el.scrollWidth<=el.clientWidth+2"))
-                            self.assertTrue(scroller.evaluate('el=>el.scrollWidth<=el.clientWidth+2'))
-                    page.set_viewport_size(dict(width=390, height=844))
-                    # Let ResizeObserver restore the previous page anchor before the next user scroll.
-                    page.evaluate("()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
-                    expect(pdf.locator('.pdf-study-toolbar')).to_contain_text('1 / 9')
-                    scroller.evaluate('el=>el.scrollTop=el.querySelector("figure").offsetHeight+25')
-                    expect(pdf.locator('.pdf-study-toolbar')).to_contain_text('2 / 9')
-                    expect(body).to_have_text('Hello 2')
-                    expect(body).to_be_hidden()
-                    self.assertEqual(page.evaluate('spoken'), [])
-                    pdf.get_by_role('button', name='읽어주기', exact=True).click()
-                    highlighted = scroller.locator('[data-page="2"] .speech-original-active')
-                    expect(highlighted).to_be_visible()
-                    transcript.locator('summary').click()
-                    expect(body).to_be_visible()
-                    transcript.locator('summary').click()
-                    expect(body).to_be_hidden()
-                    expect(highlighted).to_be_visible()
-                    self.assertEqual(page.evaluate('spoken'), ['Hello 2'])
-                    pdf.get_by_role('button', name='정지', exact=True).click()
-                    expect(highlighted).to_have_count(0)
+                    preview=page.locator('#studentMaterialPreview')
+                    document=preview.get_by_role('button',name='Sample.pdf · Reader')
+                    expect(document).to_be_visible()
+                    expect(document).to_have_text('문서 열기')
+                    expect(preview.locator('.material-detail-title')).to_be_hidden()
+                    group=page.locator('#studentMaterialsList .material-title-group')
+                    expect(group.locator('summary .material-list-title')).to_have_text('Sample')
+                    expect(group.locator('button')).to_have_count(2)
+                    if os.environ.get('LESSON_READER_PREVIEW'):
+                        page.screenshot(path=os.environ['LESSON_READER_PREVIEW'],full_page=True)
+                    self.assertEqual(page.evaluate('opened'), [])
+                    expect(page.locator('.pdf-study,.material-docx-preview')).to_have_count(0)
+                    for width,height in ((320,740),(390,844),(844,390),(768,1000),(1366,900)):
+                        page.set_viewport_size(dict(width=width,height=height))
+                        self.assertTrue(document.evaluate('e=>e.getBoundingClientRect().right<=innerWidth+1&&e.getBoundingClientRect().height>=44'))
+                    page.set_viewport_size(dict(width=390,height=844))
+                    group.locator('button').nth(1).click()
+                    page.wait_for_function('opened.length===1')
+                    self.assertEqual(page.evaluate('opened'), [['Sample.pdf',None]])
+                    expect(page.locator('#teacherReaderPage')).to_be_visible()
+                    self.assertEqual(page.evaluate("typeof renderPdfStudy"),'undefined')
+                    page.evaluate("view('myLessons')")
                     page.evaluate("""()=>{
                         window.mode='error';window.saves=0;
                         api=async path=>{
@@ -1151,7 +1120,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
         """ + UI_CONTROLS + """
         function renderRich(el,text){el.classList.add('rich-render');el.textContent=text||''}
         function attachButton(a){return button('Download '+a.name,'secondary',()=>{})}
-        function materialReaderButton(a){return button('리더에서 열기','secondary',()=>{})}
+        function lessonAttachmentActions(a){const row=make('div','board-actions');row.append(button(a.name,'secondary',()=>{}),attachButton(a));return row}
         const fixtures=[
           {id:'material-1',title:'Inside Out Novel Ch 5',filename:'Inside Out Novel Ch 5.pdf',tags:'Reading',text:'Chapter five.',attachment:{name:'Inside Out Novel Ch 5.pdf'}},
           {id:'material-2',title:'Long filename and title — '+('SampleDocument'.repeat(8)),filename:'SampleDocument'.repeat(10)+'.pdf',tags:'Intermediate',text:'Synthetic material',attachment:{name:'SampleDocument'.repeat(10)+'.pdf'}}
@@ -1183,7 +1152,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 rows.locator('[data-material-id="material-1"]').click()
                 expect(rows.locator('[data-material-id="material-1"]')).to_have_attribute('aria-current','true')
                 expect(detail.locator('h3')).to_have_text('Inside Out Novel Ch 5')
-                expect(detail.get_by_role('button',name='리더에서 열기')).to_be_visible()
+                expect(detail.get_by_role('button',name='Inside Out Novel Ch 5.pdf',exact=True)).to_be_visible()
                 expect(panel.get_by_role('button',name='Assign selected (0)')).to_have_count(0)
                 expect(panel.get_by_role('button',name='Delete selected (0)')).to_have_count(0)
                 rows.locator('input[type=checkbox]').first.check()

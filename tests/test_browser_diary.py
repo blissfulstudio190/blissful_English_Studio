@@ -2893,7 +2893,7 @@ class BrowserDiary(unittest.TestCase):
                 for script in ('study-source.js','studio-autosave.js','studio-reading-position.js'):
                     page.add_script_tag(content=(ROOT/'frontend/js'/script).read_text())
                 page.add_script_tag(content=study_layout_helpers())
-                page.add_script_tag(content=(ROOT/'frontend/js/material-pdf-view.js').read_text())
+                page.add_script_tag(content=(ROOT/'tests/fixtures/legacy-material-pdf-view.js').read_text())
                 page.evaluate("renderPdfStudy(material,document.querySelector('#material'),new Uint8Array())")
                 # A scan is readable immediately with no mode switch or OCR call.
                 scroller=page.locator('.pdf-study-continuous-scroll')
@@ -2938,7 +2938,7 @@ class BrowserDiary(unittest.TestCase):
         from studio_page import load_studio_page
         styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',load_studio_page()))
         code=(ROOT/'frontend/js/learning-tools.js').read_text()
-        viewer=(ROOT/'frontend/js/material-pdf-view.js').read_text()
+        viewer=(ROOT/'tests/fixtures/legacy-material-pdf-view.js').read_text()
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:
@@ -3075,18 +3075,19 @@ class BrowserDiary(unittest.TestCase):
                     const openPractice=(title,text,ex,paragraph,shadow,parent)=>{if(shadow)parent.append(make('div','shadow-inline','Shadowing: '+text))};
                     const api=async(path,payload)=>({pages:[{page:1,text:'Practice this transcript.',source:'text'}]});""")
                     reader=(ROOT/'frontend/js/learning-tools.js').read_text(encoding='utf-8')
-                    page.add_script_tag(content=reader[reader.index('function openLearningFile('):reader.index('function showStudentMaterial(')])
+                    page.add_script_tag(content=reader[reader.index('function isReaderAttachment('):reader.index('function showStudentMaterial(')])
                     page.add_script_tag(content=study_layout_helpers()+reader[reader.index('let passagePlayerId='):reader.index('function notebookPractice(')])
                     page.add_script_tag(content=helpers)
-                    page.evaluate("""showTeacherMaterial({id:'material-a',title:'Transcript',text:'',attachment:{name:'sample.txt',data:'dGVzdA=='}})""")
-                    expect(page.locator('.source-study-player')).to_be_empty()
-                    page.get_by_role('button',name='Practice',exact=True).click()
-                    expect(page.get_by_text('Reader: Practice this transcript.')).to_be_visible()
-                    page.get_by_role('button',name='Shadowing',exact=True).click()
-                    expect(page.locator('.read-inline')).to_have_count(0)
-                    expect(page.get_by_text('Shadowing: Practice this transcript.')).to_be_visible()
-                    page.get_by_role('button',name='리더에서 열기').click()
-                    self.assertEqual(page.evaluate('importedName'),'sample.txt')
+                    for extension in ('txt','pdf','docx'):
+                        page.evaluate("""extension=>{
+                          currentStudioView='adminMaterialsPage';
+                          showTeacherMaterial({id:'material-a',title:'sample',text:'',attachment:{name:'sample.'+extension,data:'dGVzdA=='}});
+                        }""",extension)
+                        expect(page.locator('.teacher-attachment-study,.source-study-player,.material-docx-preview')).to_have_count(0)
+                        document=page.get_by_role('button',name='sample.'+extension+' · Reader')
+                        expect(document).to_have_text('문서 열기')
+                        document.click()
+                        page.wait_for_function('expected=>importedName===expected',arg='sample.'+extension)
                     expect(page.locator('#materialNoteForm')).to_be_hidden()
                     sidebar = page.locator('.teacher-list-pane').bounding_box()
                     detail = page.locator('.teacher-detail-pane').bounding_box()

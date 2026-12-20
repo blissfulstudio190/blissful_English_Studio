@@ -4559,3 +4559,14 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  }
 }
 </style>
+
+<style id="lesson-document-actions">
+.lesson-attachment-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-width:0}
+.lesson-attachment-actions .lesson-document-open{min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:left}
+.lesson-attachment-actions button{min-height:44px}
+#studentMaterialsPage:not(.learning-list-collapsed) .material-detail-title{display:none}
+#studentMaterialsPage:not(.learning-list-collapsed) .material-top-heading:not(:has(>:not(.material-detail-title))){padding:0;border:0;margin:0}
+#studentMaterialsPage .material-title-group>summary{cursor:pointer;min-height:44px}
+#studentMaterialsPage .material-title-group>button{padding-inline-start:16px}
+
+</style>
