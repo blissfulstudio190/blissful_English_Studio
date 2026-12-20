@@ -1339,7 +1339,7 @@ class BrowserSignup(unittest.TestCase):
                         return {w:card.clientWidth,h:row.getBoundingClientRect().height,
                           inside:[card,row,...row.querySelectorAll('.purchase-summary,button,.pill,.history-actions')]
                                .every(e=>e.scrollWidth<=e.clientWidth+1),
-                          offset:summary.right-price.right,alignment:actions.left-summary.left,
+                          priceArea:price.right-actions.right,offset:summary.right-price.right,alignment:actions.left-summary.left,
                           hgap:price.left-actions.right,vgap:actions.top-box('.purchase-summary').bottom,
                           buttonGap:buttons[1].left-buttons[0].right,buttons:buttons.map(b=>[b.left,b.width,b.height])};
                     })""")
@@ -1350,6 +1350,7 @@ class BrowserSignup(unittest.TestCase):
                         self.assertAlmostEqual(r['offset'],0,delta=1,msg=r)
                         if r['w']>=688*scale/100:
                             self.assertGreaterEqual(r['hgap'],11,msg=r)
+                            self.assertAlmostEqual(r['priceArea'],7*16*scale/100+12,delta=1,msg=r)
                             self.assertLessEqual(r['h'],88,r)
                         else:
                             self.assertAlmostEqual(r['alignment'],0,delta=1,msg=r)
