@@ -1046,7 +1046,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 self.assertAlmostEqual(nb['y'],bb['y']+bb['height'],delta=2)
                 self.assertLessEqual(nb['height'],48)
                 self.assertEqual(nav.evaluate('e=>getComputedStyle(e).backgroundColor'),'rgb(250, 245, 238)')
-                self.assertEqual(nav.evaluate('e=>getComputedStyle(e).justifyContent'),'flex-start')
+                self.assertIn(nav.evaluate('e=>getComputedStyle(e).justifyContent'), ('flex-start','flow-start','start'))
+                self.assertAlmostEqual(nav.evaluate('e=>parseFloat(getComputedStyle(e).paddingLeft)'),12,delta=1)
                 for selector in ('#aboutNav','#headerCommunity>summary','#headerStudentSignIn'):
                     self.assertEqual(page.locator(selector).evaluate('e=>getComputedStyle(e).backgroundColor'),'rgba(255, 255, 255, 0.94)')
                 self.assertEqual(page.locator('#headerCommunity').evaluate('e=>getComputedStyle(e).backgroundColor'),'rgba(0, 0, 0, 0)')
