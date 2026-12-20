@@ -753,6 +753,8 @@ class BrowserDiary(unittest.TestCase):
         tools=(ROOT/'frontend/js/learning-tools.js').read_text()
         art=(ROOT/'frontend/js/garden-art.js').read_text()
         controls=tools[tools.index('let gardenOwner='):tools.index('async function gardenCredit(')]
+        teacher=(ROOT/'frontend/js/teacher-workspace.js').read_text()
+        teacher=teacher[teacher.index('async function renderTeacherGarden('):teacher.index('async function openStudentLearning(')]
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:
@@ -772,6 +774,18 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('#learningGarden .garden-heading')).to_have_text('Garden')
                 expect(page.locator('#learningGarden')).not_to_contain_text('Today ·')
                 expect(page.locator('#gardenProgress .garden-leaves>svg')).to_have_count(6)
+                meter=page.locator('#gardenProgress .garden-leaves')
+                expect(meter).to_have_attribute('aria-label','Full bloom · 3 of 5 leaves filled')
+                expect(meter.locator('.garden-leaf-wash')).to_have_count(2)
+                expect(meter.locator('svg>svg')).to_have_count(1)
+                self.assertTrue(meter.evaluate("""async e=>{
+                    const sources=new Set([...e.querySelectorAll('image')].map(i=>i.getAttribute('href')));
+                    if(sources.size!==1||!sources.has('/static/garden/meter.webp'))return false;
+                    const image=new Image();
+                    image.src=[...sources][0];
+                    await image.decode();
+                    return image.naturalWidth*2===image.naturalHeight*3;
+                }"""))
                 expect(page.locator('#gardenCurrentMeaning')).to_be_hidden()
                 button=page.locator('#gardenArt button')
                 expect(page.locator('.garden-mark,.garden-favicon,[href*="blissful-bookmark"]')).to_have_count(0)
@@ -814,6 +828,11 @@ class BrowserDiary(unittest.TestCase):
                 for width,height,size in ((1366,900,16),(320,800,16),(390,844,16),(844,390,16),(390,844,32)):
                     page.set_viewport_size({'width':width,'height':height})
                     page.evaluate("size=>document.documentElement.style.setProperty('font-size',size+'px','important')",size)
+                    self.assertTrue(meter.evaluate("""e=>{
+                        const icons=[...e.children].map(node=>node.getBoundingClientRect());
+                        return icons.every((b,i)=>b.width>0 && b.height>0 &&
+                            (i===0 || (b.left>=icons[i-1].right && b.top<icons[i-1].bottom)));
+                    }"""),(width,size))
                     for part in ('#learningGarden','#gardenCollection'):
                         self.assertTrue(page.locator(part).evaluate("""e=>e.scrollWidth<=e.clientWidth+1 &&
                             [...e.querySelectorAll('button.garden-illustration')].every(b=>{
@@ -830,6 +849,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('#gardenList .garden-name').first).to_have_text('Dandelion')
                 expect(page.locator('#gardenBloom')).to_be_empty()
                 expect(page.locator('#gardenArt button')).to_have_count(0)
+                expect(meter.locator('.garden-leaf-wash')).to_have_count(5)
                 page.evaluate("window.pending=undefined;learningApi=()=>new Promise(r=>window.pending=r);void refreshGarden()")
                 page.evaluate("owner='student:other';learningApi=async()=>{throw Error()};refreshGarden()")
                 page.evaluate("window.pending(sample)")
@@ -840,6 +860,29 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('#gardenLoadStatus')).to_be_hidden()
                 expect(page.locator('#gardenToggle')).to_be_hidden()
 
+                # The same real garden meter and disclosure in the student directory.
+                page.add_script_tag(content=teacher+"""
+                    const extraOwner='example26',studentDirectoryEpoch=1;
+                    const teacherStudentLearning=async()=>({garden:sample});
+                    qaIdentity=()=>'teacher';
+                    Object.assign(sample,{growth_points:18,master_count:0});
+                    const directory=make('section');
+                    $('main.wrap').append(directory);
+                    renderTeacherGarden(directory,extraOwner,studentDirectoryEpoch);
+                """)
+                card=page.locator('.teacher-garden-card')
+                expect(card.locator('.garden-leaves')).to_have_attribute('aria-label','Leaves · 2 of 5 leaves filled')
+                expect(card.locator('.garden-leaf-wash')).to_have_count(3)
+                expect(card.locator('button.garden-illustration')).to_have_count(0)
+                page.evaluate("""async()=>{
+                    directory.replaceChildren();
+                    Object.assign(sample,{growth_points:55,master_count:15});
+                    await renderTeacherGarden(directory,extraOwner,studentDirectoryEpoch);
+                }""")
+                card.locator('button.garden-illustration').click()
+                expect(card.locator('.garden-meaning')).to_have_text('Wishes / 소원')
+                page.evaluate('directory.remove()')
+
                 # The same illustration in the compact note editor needs enough width
                 # for the name and short bilingual meaning, even on phones.
                 page.set_viewport_size({'width':390,'height':844})
@@ -849,9 +892,8 @@ class BrowserDiary(unittest.TestCase):
                     const form=make('form'),row=make('div','note-student-context-body');
                     form.id='inlineNoteForm';
                     const box=make('div','note-context-plant'),image=make('div');
-                    const plant=StudioGardenArt.variety('student:example26',15);
-                    const label=gardenLabel(plant,'noteGardenMeaning1');
-                    gardenPicture(image,StudioGardenArt.plant(3,55,15,'student:example26'),label,plant.name);
+                    const {show}=gardenView(sample,'student:example26','noteGarden1');
+                    const label=show(image,'noteGardenMeaning1');
                     box.append(image,label);
                     row.append(make('div','note-student-meta','Test profile'),box);
                     form.append(row);$('main.wrap').append(form);
