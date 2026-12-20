@@ -29,7 +29,7 @@ class BrowserDiary(unittest.TestCase):
         markup="""<main class="wrap"><section id="studentJournalPage" class="diary-compact-dialog">
             <div class="journal-heading month diary-editor-heading"><h2>Counting My Blessings</h2><button class="secondary" data-study-icon="maximize" aria-pressed="false" aria-label="집중 모드">⛶</button><div class="journal-heading-actions diary-date-row"><span class="journal-date-picker"><input type="date" value="2026-12-18"><span>2026-12-18</span></span><button class="primary">새 일기</button></div></div>
             <div class="journal-media-tools"><label class="check"><input type="checkbox"><span>자유 주제</span></label><select><option>기분 선택</option></select><button class="secondary">사진 추가</button><button class="secondary">음악 추가</button><button class="secondary">꾸미기</button></div>
-            <label class="diary-title-field">Title (Topic)<input type="text"></label>
+            <div class="diary-title-field journal-song-line"><textarea rows="1" aria-label="Title (Topic)"></textarea><button class="journal-song" aria-pressed="false"><span>Last Tram</span><span aria-hidden="true"></span></button></div>
             <div class="journal-practice-workspace"><div class="journal-practice-source"><div class="diary-writing-heading">
             <div class="journal-switch"><button data-version="original">원문</button><button data-version="corrected">교정문</button><button data-version="compare">비교</button></div><h3 hidden>Writing</h3>
             <details class="journal-format study-edit-disclosure"><summary data-study-icon="tools" aria-label="편집 도구">편집</summary><div class="diary-rich-toolbar"><button>B</button><button>I</button><select aria-label="글꼴"><option>Georgia</option></select></div></details>
@@ -45,6 +45,12 @@ class BrowserDiary(unittest.TestCase):
                     entry_title.fill('A quiet morning')
                     expect(entry_title).to_have_css('font-size','23px')
                     expect(entry_title).to_have_css('font-weight','400')
+                    self.assertTrue(entry_title.evaluate("""el=>{
+                        const a=el.getBoundingClientRect(),b=el.nextElementSibling.getBoundingClientRect();
+                        return b.left>=a.right+7 && b.top<a.bottom && b.height>=44 &&
+                            b.right<=el.parentElement.getBoundingClientRect().right+1 &&
+                            el.scrollHeight<=el.clientHeight+1 && el.scrollWidth<=el.clientWidth+1;
+                    }"""),width)
                     expect(page.locator('.diary-rich-editor')).to_have_css('font-size','18px')
                     result=page.evaluate("""width=>{
                         const errors=[],box=e=>e.getBoundingClientRect(),mid=r=>(r.top+r.bottom)/2;
@@ -2654,7 +2660,7 @@ class BrowserDiary(unittest.TestCase):
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:
-                for width in (1000,768,390,320):
+                for width in (1000,768,390,375,320):
                     page=browser.new_page(viewport={'width':width,'height':800})
                     import re
                     source=(ROOT/'static/index.html').read_text(encoding='utf-8')
@@ -2823,8 +2829,8 @@ class BrowserDiary(unittest.TestCase):
                     self.assertTrue(row.evaluate("""button=>{
                         const title=button.closest('.diary-feed-heading').querySelector('h3').getBoundingClientRect();
                         const box=button.getBoundingClientRect();
-                        if(box.top>=title.bottom)return innerWidth<=380 && Math.abs(box.left-title.left)<1;
-                        return Math.abs(box.left-title.right-(innerWidth<=380?32:40))<1;
+                        const gap=Math.min(40,Math.max(8,button.parentElement.clientWidth-304));
+                        return box.top<title.bottom && Math.abs(box.left-title.right-gap)<1;
                     }"""),width)
                     self.assertAlmostEqual(row.bounding_box()['height'],44,delta=1,msg=width)
                     self.assertTrue(row.evaluate("el=>el.scrollWidth<=el.clientWidth+1"),width)
@@ -2881,7 +2887,8 @@ class BrowserDiary(unittest.TestCase):
                         const box=button.getBoundingClientRect(),mid=r=>r.top+r.height/2;
                         const [name,icon]=Array.from(button.children,item=>item.getBoundingClientRect());
                         const triangle=getComputedStyle(button.lastElementChild,'::before');
-                        return Math.abs(box.left-title.right-(innerWidth<=380?32:40))<1 && Math.abs(mid(title)-mid(box))<1 &&
+                        const gap=Math.min(40,Math.max(8,button.parentElement.clientWidth-304));
+                        return Math.abs(box.left-title.right-gap)<1 && Math.abs(mid(title)-mid(box))<1 &&
                             icon.right<=name.left && Math.abs(mid(name)-mid(icon))<1 && icon.width===16 && icon.height===16 &&
                             triangle.borderInlineStartWidth==='11px' && triangle.borderBlockStartWidth==='7px' &&
                             triangle.borderBlockEndWidth==='7px' && box.height>=44 && box.height<=48 && box.width>=44 &&
@@ -2889,7 +2896,7 @@ class BrowserDiary(unittest.TestCase):
                             triangle.content!=='none' && button.scrollWidth<=button.clientWidth+1;
                     }"""),width)
                     self.assertLessEqual(cards.locator('.diary-feed-actions').bounding_box()['y']+44,row.bounding_box()['y']+1)
-                    # At larger text sizes the whole control wraps, leaving the linked title uncut.
+                    # Long linked titles wrap on the left while the music stays next to the first line.
                     page.evaluate("""async()=>{
                         document.documentElement.style.setProperty('font-size','200%','important');
                         communityRows[0].topic_title='A quiet morning by the window on the last day of winter';
@@ -2903,7 +2910,7 @@ class BrowserDiary(unittest.TestCase):
                     self.assertTrue(row.evaluate("""button=>{
                         const title=button.closest('article').querySelector('h3'),t=title.getBoundingClientRect();
                         const b=button.getBoundingClientRect();
-                        return b.top>=t.bottom && Math.abs(t.left-b.left)<1 && b.height>=44 &&
+                        return b.left>=t.right+7 && b.top<t.bottom && Math.abs(t.top-b.top)<2 && b.height>=44 &&
                             title.scrollWidth<=title.clientWidth+1 && button.scrollWidth<=button.clientWidth+1;
                     }"""),width)
                     self.assertTrue(cards.evaluate("el=>el.scrollWidth<=el.clientWidth+1"),width)
@@ -3238,6 +3245,34 @@ class BrowserDiary(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_gallery_uses_original_rich_fragments_and_stored_photo_order(self):
+        with sync_playwright() as pw, pw.chromium.launch(headless=True) as browser:
+            page=browser.new_page()
+            rich=(ROOT/'frontend/js/rich-text.js').read_text()
+            page.add_script_tag(content=rich[rich.index('const richFonts='):rich.index('function renderRich(')])
+            page.add_script_tag(content=(ROOT/'frontend/js/journal-tools.js').read_text())
+            page.evaluate(r"""()=>{
+                const node=(tag,text='',cls='')=>{
+                    const el=document.createElement(tag);el.className=cls;el.textContent=text;return el;
+                };
+                const photo='data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==';
+                const add=data=>document.body.append(journalOriginal(node,{corrected:'Edited',...data}));
+                add({original:'Hello\nWorld',image_url:photo,image_position:1,
+                    rich:['<b>Hello</b><script>0</script>','<span style="color:rgb(20, 30, 40)"><i>World</i></span>']});
+                add({original:'Morning',image_url:photo,image_position:0,rich:['','<u>Morning</u>']});
+                add({original:'Plain <b>text</b>'});
+            }""")
+            rows=page.locator('.journal-original')
+            expect(rows).to_have_count(3)
+            expect(rows.first.locator('b')).to_have_text('Hello')
+            expect(rows.first.locator('i')).to_have_css('color','rgb(20, 30, 40)')
+            expect(rows.first.locator('script,canvas')).to_have_count(0)
+            expect(rows.first.locator('.journal-original-part + img + .journal-original-part')).to_have_text('World')
+            expect(rows.nth(1).locator('img + .journal-original-part u')).to_have_text('Morning')
+            expect(rows.last).to_have_text('Plain <b>text</b>')
+            expect(rows.last.locator('b')).to_have_count(0)
+            expect(page.get_by_text('Edited',exact=True)).to_have_count(0)
+
     def test_diary_flow_and_shadowing(self):
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
@@ -3532,6 +3567,12 @@ class BrowserDiary(unittest.TestCase):
                 sheet.get_by_role('button',name='Pop Test 선택').click()
                 expect(sheet.locator('iframe')).to_have_attribute('src','https://embed.music.apple.com/us/song/12345678')
                 expect(sheet.get_by_label('음악 시작 지점')).to_be_hidden()
+                sheet.get_by_role('button',name='완료').click()
+                apple=page.locator('.diary-title-field .journal-song')
+                expect(apple).to_have_text('Pop Test')
+                expect(apple).to_have_attribute('aria-haspopup','dialog')
+                apple.click()
+                expect(sheet.locator('iframe')).to_have_attribute('src','https://embed.music.apple.com/us/song/12345678')
                 sheet.get_by_role('button',name='‹ 곡 목록').click()
                 expect(sheet.locator('iframe')).to_have_count(0)
                 sheet.get_by_role('searchbox').fill('Vivaldi')
@@ -3641,7 +3682,10 @@ class BrowserDiary(unittest.TestCase):
                 expect(sheet.locator('.music-credit')).to_contain_text('CC BY 4.0')
                 expect(sheet.get_by_label('음악 시작 지점')).to_be_visible()
                 sheet.get_by_role('button',name='취소').click()
-                expect(page.locator('.journal-music > .music-row')).to_contain_text('Morning Light')
+                attached=page.locator('.diary-title-field .journal-song')
+                expect(attached).to_have_text('Morning Light')
+                expect(attached).to_have_accessible_name('Morning Light 미리 듣기')
+                expect(page.locator('.journal-music > .music-row')).to_have_count(0)
                 expect(page.locator('.journal-music audio')).to_have_js_property('paused',True)
                 page.get_by_role('button',name='꾸미기',exact=True).click()
                 expect(page.get_by_label('디자인',exact=True)).to_be_visible()
@@ -3691,14 +3735,19 @@ class BrowserDiary(unittest.TestCase):
                 expect(consent).not_to_be_checked()
                 scope.select_option('private')
                 expect(consent).to_be_hidden()
-                page.get_by_role('button',name='음악 제거').click()
+                page.get_by_role('button',name='음악 변경').click()
+                sheet.get_by_role('button',name='음악 제거').click()
+                expect(attached).to_be_hidden()
                 page.wait_for_function("!items[0].design.track")
                 self.assertEqual(page.evaluate('new Set(items.map(x=>x.entry_id)).size'),2)
                 page.get_by_role('button',name='저장',exact=True).click()
                 page.get_by_text('내 일기장',exact=True).click()
                 expect(page.locator('.journal-row')).to_have_count(2)
                 page.get_by_role('button',name='갤러리').click()
-                expect(page.locator('.journal-gallery img')).to_have_count(2)
+                expect(page.locator('.journal-gallery .journal-original')).to_have_count(2)
+                expect(page.locator('.journal-gallery canvas,.journal-gallery img')).to_have_count(0)
+                expect(page.locator('.journal-gallery')).to_contain_text('My second journal today.')
+                expect(page.locator('.journal-gallery')).to_contain_text('I has another book.')
                 search=page.get_by_label('일기 검색')
                 expect(search).to_be_visible()
                 search.fill('기쁨 2026-12-15')
