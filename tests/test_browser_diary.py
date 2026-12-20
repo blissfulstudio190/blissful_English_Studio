@@ -29,7 +29,7 @@ class BrowserDiary(unittest.TestCase):
         markup="""<main class="wrap"><section id="studentJournalPage" class="diary-compact-dialog">
             <div class="journal-heading month diary-editor-heading"><h2>Counting My Blessings</h2><button class="secondary" data-study-icon="maximize" aria-pressed="false" aria-label="집중 모드">⛶</button><div class="journal-heading-actions diary-date-row"><span class="journal-date-picker"><input type="date" value="2026-12-18"><span>2026-12-18</span></span><button class="primary">새 일기</button></div></div>
             <div class="journal-media-tools"><label class="check"><input type="checkbox"><span>자유 주제</span></label><select><option>기분 선택</option></select><button class="secondary">사진 추가</button><button class="secondary">음악 추가</button><button class="secondary">꾸미기</button></div>
-            <label class="diary-title-field">Title (Topic)<input type="text"></label>
+            <div class="diary-title-field journal-song-line"><textarea rows="1" aria-label="Title (Topic)"></textarea><button class="journal-song" aria-pressed="false"><span>Last Tram</span><span aria-hidden="true"></span></button></div>
             <div class="journal-practice-workspace"><div class="journal-practice-source"><div class="diary-writing-heading">
             <div class="journal-switch"><button data-version="original">원문</button><button data-version="corrected">교정문</button><button data-version="compare">비교</button></div><h3 hidden>Writing</h3>
             <details class="journal-format study-edit-disclosure"><summary data-study-icon="tools" aria-label="편집 도구">편집</summary><div class="diary-rich-toolbar"><button>B</button><button>I</button><select aria-label="글꼴"><option>Georgia</option></select></div></details>
@@ -41,6 +41,17 @@ class BrowserDiary(unittest.TestCase):
                 for width,height in ((320,800),(390,800),(667,375),(768,800),(844,390),(1024,768),(1440,800),(1920,1080)):
                     page=browser.new_page(viewport={'width':width,'height':height})
                     page.set_content(styles+markup)
+                    entry_title=page.get_by_role('textbox',name='Title (Topic)')
+                    entry_title.fill('A quiet morning')
+                    expect(entry_title).to_have_css('font-size','23px')
+                    expect(entry_title).to_have_css('font-weight','400')
+                    self.assertTrue(entry_title.evaluate("""el=>{
+                        const a=el.getBoundingClientRect(),b=el.nextElementSibling.getBoundingClientRect();
+                        return b.left>=a.right+7 && b.top<a.bottom && b.height>=44 &&
+                            b.right<=el.parentElement.getBoundingClientRect().right+1 &&
+                            el.scrollHeight<=el.clientHeight+1 && el.scrollWidth<=el.clientWidth+1;
+                    }"""),width)
+                    expect(page.locator('.diary-rich-editor')).to_have_css('font-size','18px')
                     result=page.evaluate("""width=>{
                         const errors=[],box=e=>e.getBoundingClientRect(),mid=r=>(r.top+r.bottom)/2;
                         const checkbox=document.querySelector('.journal-media-tools input[type=checkbox]');
@@ -2501,7 +2512,7 @@ class BrowserDiary(unittest.TestCase):
             finally:
                 browser.close()
 
-    def test_feed_moves_one_opt_in_player_between_posts(self):
+    def test_feed_moves_one_player_between_posts_and_remembers_mute(self):
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:
@@ -2514,23 +2525,28 @@ class BrowserDiary(unittest.TestCase):
                   const players=[];
                   window.Audio=class {
                     constructor(){this.dataset={};this.paused=true;players.push(this)}
-                    play(){this.paused=false;return Promise.resolve()}
+                    play(){
+                      if(window.blockAutoplay)return Promise.reject(new DOMException('Tap to play','NotAllowedError'));
+                      this.paused=false;return Promise.resolve()
+                    }
                     pause(){this.paused=true}
                     load(){}
                     removeAttribute(){}
                   };
                   window.state=()=>players.map(a=>[a.dataset.track,a.currentTime,a.paused]);
                   window.emitTimeUpdate=()=>players[0].ontimeupdate();
-                  window.soundPrefs={enabled:false,volume:40};
+                  window.soundPrefs={volume:40};
                   window.player=journalFeedMusic(feed,b,()=>true,{
                     get:(key,fallback)=>soundPrefs[key]??fallback,set:(key,value)=>{soundPrefs[key]=value}
                   });
+                  player.restore();
                   for(const clip of [{track:'rain',start:3,length:5},null,{track:'spring',start:9,length:10}]){
-                    const card=document.createElement('article');feed.append(card);player.add(card,card,clip);
+                    const card=document.createElement('article');feed.append(card);player.add(card,clip);
                   }
                 }""")
-                self.assertEqual(page.evaluate('state()'),[[None,None,True]])
-                page.locator('button').first.click()
+                # First visit, no prior sound setting and no tap.
+                page.wait_for_function("state()[0][0]==='rain'&&!state()[0][2]")
+                self.assertIsNone(page.evaluate('soundPrefs.enabled'))
                 self.assertEqual(page.evaluate('state()'),[['rain',3,False]])
                 page.evaluate('scrollTo(0,700)')
                 page.wait_for_function('state()[0][2]')
@@ -2538,28 +2554,74 @@ class BrowserDiary(unittest.TestCase):
                 page.wait_for_function("state()[0][0]==='spring'&&!state()[0][2]")
                 self.assertEqual(page.evaluate('state()'),[['spring',9,False]])
                 page.locator('button').last.click()
+                self.assertFalse(page.evaluate('soundPrefs.enabled'))
+                page.evaluate('player.restore()')
                 page.evaluate('scrollTo(0,0)')
                 page.wait_for_function('scrollY===0')
                 self.assertTrue(page.evaluate('state()[0][2]'))
-                page.locator('button').first.click()
+                # A denied autoplay must leave a direct song action and no saved mute.
+                page.evaluate("delete soundPrefs.enabled; window.blockAutoplay=true; player.restore()")
+                page.wait_for_function("player.toggle.getAttribute('aria-pressed')==='false'")
+                self.assertIsNone(page.evaluate('soundPrefs.enabled'))
+                self.assertTrue(page.evaluate('state()[0][2]'))
+                page.evaluate('window.blockAutoplay=false')
+                clip_button=page.locator('button').first
+                expect(clip_button).to_have_accessible_name('Window Rain · 재생')
+                clip_button.click()
+                expect(clip_button).to_have_accessible_name('Window Rain · 소리 끄기')
+                self.assertEqual(page.evaluate('state()'),[['rain',3,False]])
                 page.evaluate('player.clear()')
                 # Changing the date discards the post before the browser sends its final timeupdate.
                 page.evaluate('emitTimeUpdate()')
                 self.assertIsNone(page.evaluate('state()[0][0]'))
                 self.assertTrue(page.evaluate('state()[0][2]'))
-                # Expanding the first player leaves a different post at the centre.
-                # Resizing the feed must not close the player the reader just chose.
-                page.route('https://embed.music.apple.com/**',lambda route:route.abort())
+                # A visible post has an inline player even if another is closer to the centre.
+                page.route('https://embed.music.apple.com/**',lambda route:route.fulfill(
+                    content_type='text/html',body='<button onclick="this.textContent=\'Pause\'">Play</button>'))
                 page.evaluate("""()=>{
                     const [song,silent]=document.querySelectorAll('article');
-                    song.style.height='auto';
-                    player.add(song,song,{track:'apple:12345678'});
-                    player.add(silent,silent,null);
+                    song.style.height='230px';
+                    song.replaceChildren();silent.replaceChildren();
+                    player.restore();scrollTo(0,0);
+                    player.add(song,{track:'apple:12345678'});
+                    player.add(silent,null);
                 }""")
-                page.locator('article').first.locator('button').last.click()
-                page.evaluate("""()=>new Promise(done=>requestAnimationFrame(()=>
-                    requestAnimationFrame(()=>requestAnimationFrame(done))))""")
+                expect(page.locator('article').first.locator('button')).to_have_count(0)
                 expect(page.locator('iframe')).to_be_visible()
+                self.assertTrue(page.evaluate('state()[0][2]'))
+                page.evaluate('player.clear()')
+                expect(page.locator('iframe')).to_have_count(0)
+                # The native player also works when Studio audio is muted.
+                page.evaluate("""()=>{
+                    const [song,next]=document.querySelectorAll('article');
+                    song.style.height='1200px';song.replaceChildren();next.replaceChildren();
+                    soundPrefs.enabled=false;player.restore();
+                    player.add(song,{track:'apple:12345678'});
+                    player.add(next,{track:'rain'});scrollTo(0,0);
+                }""")
+                page.wait_for_function('player.toggle.hidden && player.volume.hidden')
+                expect(page.locator('iframe')).to_have_count(1)
+                frame=page.frame_locator('iframe')
+                play=frame.get_by_role('button',name='Play')
+                pause=frame.get_by_role('button',name='Pause')
+                play.click()
+                page.evaluate("dispatchEvent(new Event('resize'))")
+                expect(pause).to_be_visible()
+                # The frame stays with the whole post and unloads when it scrolls away.
+                page.evaluate('scrollTo(0,1000)')
+                page.wait_for_function('scrollY===1000')
+                page.evaluate('new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)))')
+                expect(pause).to_be_visible()
+                page.evaluate('scrollTo(0,1210)')
+                expect(page.locator('iframe')).to_have_count(0)
+                self.assertFalse(page.evaluate('soundPrefs.enabled'))
+                self.assertTrue(page.evaluate('state()[0][2]'))
+                page.evaluate('scrollTo(0,0)')
+                page.wait_for_function('player.toggle.hidden && scrollY===0')
+                play.click()
+                expect(pause).to_be_visible()
+                page.evaluate("document.dispatchEvent(new Event('studio:study-playback'))")
+                expect(play).to_be_visible()
                 page.evaluate('player.clear()')
                 expect(page.locator('iframe')).to_have_count(0)
                 # Open Music uses a verified media URL and the same shared player.
@@ -2571,14 +2633,18 @@ class BrowserDiary(unittest.TestCase):
                       media:'https://upload.wikimedia.org/wikipedia/commons/a/aa/Song.ogg',
                       source:'https://commons.wikimedia.org/wiki/File:Song.ogg',
                       license:'https://creativecommons.org/licenses/by/4.0/',seconds:45}]);
-                    player.add(song,song,{track,start:12,length:10});
+                    player.add(song,{track,start:12,length:10});
                     document.body.prepend(player.toggle);
                     scrollTo(0,0);
                 }""")
                 page.get_by_role('button',name='음악 켜기',exact=True).click()
                 page.wait_for_function("state()[0][0]?.startsWith('open:')&&!state()[0][2]")
                 self.assertEqual(page.evaluate('state()[0][1]'),12)
-                expect(page.locator('.music-credit').last).to_contain_text('CC BY 4.0')
+                credit=page.locator('.music-credit').last
+                expect(credit).to_contain_text('CC BY 4.0')
+                expect(credit).to_contain_text('Artist')
+                expect(credit).not_to_contain_text('Licensed jazz')
+                expect(credit.get_by_role('link',name='원본')).to_have_attribute('href','https://commons.wikimedia.org/wiki/File:Song.ogg')
                 page.evaluate("document.dispatchEvent(new Event('studio:study-playback'))")
                 self.assertTrue(page.evaluate('state()[0][2]'))
                 expect(page.get_by_role('button',name='음악 켜기',exact=True)).to_be_visible()
@@ -2597,7 +2663,7 @@ class BrowserDiary(unittest.TestCase):
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:
-                for width in (1000,768,390,320):
+                for width in (1000,768,390,375,320):
                     page=browser.new_page(viewport={'width':width,'height':800})
                     import re
                     source=(ROOT/'static/index.html').read_text(encoding='utf-8')
@@ -2619,6 +2685,10 @@ class BrowserDiary(unittest.TestCase):
                     nav=page.locator('#sevenBeatitudes .blessing-community-navigation')
                     expect(nav).to_be_hidden()
                     page.evaluate("window.studioSevenBeatitudes.setLearningContext(true)")
+                    intro=page.locator('#sevenBeatitudes .community-intro')
+                    expect(intro).to_be_visible()
+                    expect(intro).to_have_text('일상 속 감사와 축복을 영어로 나누는 공간')
+                    self.assertTrue(intro.evaluate("el=>el.scrollWidth<=el.clientWidth+1 && el.scrollHeight<=el.clientHeight+1"))
                     expect(nav).to_be_visible()
                     expect(nav.locator('button')).to_have_count(3)
                     expect(nav.locator('.journal-back-button')).to_have_count(0)
@@ -2692,31 +2762,81 @@ class BrowserDiary(unittest.TestCase):
                                 window.communityRows=window.communityRows.filter(row=>row.post_key!==body.post);
                                 return {ok:true,json:async()=>({ok:true})};
                             }
-                            if(url.includes('/comments'))return {ok:true,json:async()=>({comments:[]})};
+                            if(url.includes('/comments')){
+                                const data=options?.body?JSON.parse(options.body):null;
+                                const comments=data?.action==='add'?[{display_name:'Alice',text:data.text}]:[];
+                                return {ok:true,json:async()=>({comments})};
+                            }
                             return {ok:true,json:async()=>({items:window.communityRows,has_more:false})};
                         };
                     }""")
                     page.evaluate("window.studioSevenBeatitudes.load()")
                     cards=page.locator('#sevenBeatitudesFeed .diary-feed-post')
                     expect(cards).to_have_count(2)
-                    expect(cards.filter(has_text='My public text').get_by_role('button',name='게시글 삭제')).to_be_visible()
-                    expect(cards.filter(has_text='Other public text').get_by_role('button',name='게시글 삭제')).to_have_count(0)
                     mine=cards.filter(has_text='My public text')
+                    other=cards.filter(has_text='Other public text')
+                    menu=mine.get_by_role('button',name='게시글 더보기')
                     edit=mine.get_by_role('button',name='게시글 수정')
-                    expect(edit).to_be_visible()
-                    expect(cards.filter(has_text='Other public text').get_by_role('button',name='게시글 수정')).to_have_count(0)
+                    delete=mine.get_by_role('button',name='게시글 삭제')
                     expect(mine.locator('.journal-shared-text')).to_be_visible()
+                    expect(mine.locator('.diary-feed-identity strong')).to_have_css('font-size','16px')
+                    expect(mine.locator('.diary-feed-date')).to_have_css('font-size','14px')
+                    heading=mine.locator('.diary-feed-heading')
+                    expect(heading).to_have_css('background-color','rgb(239, 244, 236)')
+                    expect(heading).to_have_css('border-bottom-color','rgb(214, 224, 209)')
+                    expect(heading.locator('h3')).to_have_css('color','rgb(41, 40, 50)')
+                    comments=mine.locator('.diary-comments')
+                    field=comments.get_by_role('textbox',name='댓글 작성')
+                    send=comments.get_by_role('button',name='댓글 등록')
+                    expect(field).to_be_visible()
+                    self.assertIsNone(field.get_attribute('placeholder'))
+                    expect(comments.locator(':scope > p:not([role=status])')).to_have_count(0)
+                    self.assertAlmostEqual(field.bounding_box()['y'],send.bounding_box()['y'],delta=1)
+                    field.fill('A lovely morning!')
+                    send.click()
+                    expect(comments.locator('.diary-comment-copy p')).to_have_text('A lovely morning!')
+                    expect(field).to_have_value('')
+                    expect(comments.get_by_text('댓글 · 1',exact=True)).to_have_count(0)
+                    expect(menu).to_have_attribute('aria-expanded','false')
+                    expect(other.locator('.post-more,.diary-feed-edit,.diary-feed-delete')).to_have_count(0)
+                    expect(edit).to_be_hidden()
+                    expect(delete).to_be_hidden()
+                    self.assertGreaterEqual(menu.bounding_box()['width'],44)
+                    self.assertGreaterEqual(menu.bounding_box()['height'],44)
+                    title_y=mine.locator('h3').evaluate('el=>el.offsetTop')
+                    menu.press('Enter')
+                    expect(menu).to_have_attribute('aria-expanded','true')
+                    expect(edit).to_be_focused()
+                    expect(delete).to_be_visible()
+                    self.assertGreaterEqual(edit.bounding_box()['height'],44)
+                    self.assertGreaterEqual(delete.bounding_box()['height'],44)
+                    self.assertEqual(mine.locator('h3').evaluate('el=>el.offsetTop'),title_y)
+                    edit.press('ArrowDown')
+                    expect(delete).to_be_focused()
+                    delete.press('Escape')
+                    expect(menu).to_be_focused()
+                    expect(edit).to_be_hidden()
+                    menu.click()
+                    mine.locator('.diary-feed-author').click()
+                    expect(menu).to_have_attribute('aria-expanded','false')
+                    menu.click()
                     edit.click()
                     self.assertEqual(page.evaluate("window.blessingRoutes.at(-1)"),{'id':'studentJournalPage','options':{'journalPane':'community-entry:2026-12-15~aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'}})
                     self.assertTrue(mine.evaluate("el=>el.scrollWidth<=el.clientWidth+1"))
-                    self.assertGreaterEqual(edit.bounding_box()['height'],44)
-                    delete=mine.get_by_role('button',name='게시글 삭제')
+                    expect(menu).to_have_attribute('aria-expanded','false')
+                    menu.click()
+                    page.once('dialog',lambda dialog:dialog.dismiss())
+                    delete.click()
+                    self.assertEqual(page.evaluate('window.communityDeletes'),[])
+                    expect(menu).to_be_focused()
+                    menu.click()
                     page.once('dialog',lambda dialog:dialog.accept())
                     delete.click()
                     expect(mine.locator('.community-delete-error')).to_have_text('삭제 요청 실패')
                     expect(mine.locator('.community-delete-error')).to_be_visible()
                     expect(cards.filter(has_text='Other public text').locator('.community-delete-error')).to_have_count(0)
                     expect(cards).to_have_count(2)
+                    menu.click()
                     expect(delete).to_be_enabled()
                     page.evaluate('window.failCommunityDelete=false')
                     page.once('dialog',lambda dialog:dialog.accept())
@@ -2724,6 +2844,272 @@ class BrowserDiary(unittest.TestCase):
                     expect(cards).to_have_count(1)
                     expect(cards.first).to_contain_text('Other public text')
                     self.assertEqual(page.evaluate('window.communityDeletes'),['mine','mine'])
+                    # Full-public images are shared from the post itself. Test doubles
+                    # record files locally, without opening a real share destination.
+                    page.add_script_tag(content=(ROOT/'frontend/js/journal-card.js').read_text())
+                    page.evaluate("""async()=>{
+                        const track='apple:12345678';
+                        window.shareCalls=[];
+                        Object.defineProperties(navigator,{
+                          canShare:{configurable:true,value:({files})=>files.every(f=>f.type==='image/jpeg')},
+                          share:{configurable:true,value:async data=>{shareCalls.push(data)}}
+                        });
+                        window.communityRows=[{...communityRows[0],visibility:'public',can_delete:true,edit_entry_id:'entry',
+                            topic_title:'A quiet morning',corrected:'The first morning of winter. '.repeat(40),
+                            original:'PRIVATE ENTRY',music:{track},card_design:{layout:'paper',font:'serif'},
+                            image_url:'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=='}];
+                        await studioSevenBeatitudes.load();
+                    }""")
+                    options=cards.get_by_role('button',name='게시글 더보기')
+                    options.click()
+                    share=cards.get_by_role('button',name='SNS 공유')
+                    expect(share).to_be_visible()
+                    self.assertEqual(cards.locator('.post-options button').all_text_contents(),['수정','SNS 공유','삭제'])
+                    if width==375:
+                        share.click()
+                        page.wait_for_function('shareCalls.length===1')
+                        self.assertTrue(page.evaluate("""async()=>{
+                            const message=shareCalls[0];
+                            if(Object.keys(message).join()!=='files'||message.files.length<2)return false;
+                            for(const file of message.files){
+                                const image=await createImageBitmap(file);
+                                const valid=image.width===1080&&image.height===1350&&file.type==='image/jpeg';
+                                image.close();if(!valid)return false;
+                            }
+                            return true;
+                        }"""))
+                        expect(options).to_have_attribute('aria-expanded','false')
+                        page.evaluate("""()=>window.StudioNativeBridge={canSharePost:()=>true,
+                            sharePost:async images=>{window.nativeImages=images;return 'opened'}}""")
+                        options.click()
+                        share.click()
+                        self.assertTrue(page.evaluate("nativeImages.length===shareCalls[0].files.length&&nativeImages.every(s=>s.startsWith('/9j/'))"))
+                        self.assertEqual(page.evaluate('shareCalls.length'),1)
+                        page.evaluate('delete window.StudioNativeBridge')
+                    else:
+                        page.keyboard.press('Escape')
+                    page.evaluate("""async()=>{
+                        Object.assign(communityRows[0],{can_delete:false,edit_entry_id:null});
+                        await studioSevenBeatitudes.load();
+                    }""")
+                    options.click()
+                    expect(share).to_be_visible()
+                    expect(cards.locator('.diary-feed-delete,.diary-feed-edit')).to_have_count(0)
+                    page.evaluate("""async()=>{
+                        window.communityRows=[{post_key:'member',visibility:'member_only',day:'2026-12-15',
+                            corrected:'Members only',display_name:'Jamie',can_delete:true,edit_entry_id:'entry'}];
+                        await studioSevenBeatitudes.load();
+                    }""")
+                    expect(cards.locator('.diary-feed-share')).to_have_count(0)
+                    # A long heading can use the entire width again below the byline.
+                    # Controls float beside the first line but never enter Reader's text.
+                    def check_music_position(button):
+                        self.assertTrue(button.evaluate("""el=>{
+                            const post=el.closest('article'),box=s=>post.querySelector(s)?.getBoundingClientRect();
+                            const lines=s=>{
+                                const range=document.createRange();range.selectNodeContents(post.querySelector(s));
+                                return Array.from(range.getClientRects()).filter(r=>r.width);
+                            };
+                            const head=box('.diary-feed-heading'),author=box('.diary-feed-author');
+                            const name=box('.diary-feed-byline strong'),avatar=box('.diary-feed-avatar');
+                            const title=lines('h3 a, h3:not(:has(a))'),date=box('.diary-feed-date');
+                            const card=post.getBoundingClientRect(),body=box('.diary-feed-body');
+                            if(Math.abs(head.left-card.left-post.clientLeft)>1 || Math.abs(head.width-post.clientWidth)>1 ||
+                               Math.abs(head.top-card.top-post.clientTop)>1 || Math.abs(head.bottom-body.top)>1 ||
+                               Math.abs(box('h3').left-body.left)>1 || Math.abs(author.right-body.right)>1 ||
+                               Math.abs(name.left-avatar.right-6)>1 ||
+                               title[0].top>=name.bottom || title[0].bottom<=name.top || date.top<name.bottom ||
+                               title.some(r=>r.top<author.bottom && r.right>author.left-7))return false;
+                            const tools=box('.diary-feed-tools'),text=lines('.journal-shared-text p');
+                            const music=el.getBoundingClientRect(),actions=box('.post-more'),dots=box('.post-dots');
+                            if(music.height<44 || music.width<44 || music.left<0 || music.right>innerWidth ||
+                               music.top<head.bottom || Math.abs(tools.top-head.bottom-14)>1 ||
+                               Math.abs(tools.right-body.right)>1 || text[0].top>=tools.bottom ||
+                               text.some(r=>r.top<tools.bottom && r.right>tools.left) ||
+                               post.querySelector('.journal-shared-text').textContent!==communityRows[0].corrected ||
+                               el.scrollWidth>el.clientWidth+1 || post.scrollWidth>post.clientWidth+1)return false;
+                            if(!actions)return Math.abs(body.right-music.right)<1;
+                            return Math.abs(dots.left-music.right-6)<1 && Math.abs(dots.right-body.right)<1 &&
+                                actions.width>=24 && actions.height>=44 && actions.left>=music.right-1 &&
+                                actions.top<music.bottom && actions.bottom>music.top;
+                        }"""),width)
+                    page.route('https://embed.music.apple.com/**',lambda route:route.fulfill(
+                        content_type='text/html',body='<button>Play</button>'))
+                    page.evaluate("""async()=>{
+                        const track='apple:12345678';
+                        window.communityRows=[{...communityRows[0],visibility:'member_only',can_delete:true,edit_entry_id:'entry',
+                            music:{track},topic_title:'A quiet morning'}];
+                        window.fetch=async url=>({ok:true,json:async()=>({comments:[],has_more:false,
+                            items:url.includes('/music?')?[{track,title:'Misty',artist:'Ella Fitzgerald'}]:communityRows})});
+                        await studioSevenBeatitudes.load();
+                    }""")
+                    row=cards.locator('.feed-music')
+                    frame=cards.locator('.journal-apple-player iframe')
+                    actions=cards.locator('.diary-feed-actions')
+                    def check_apple_position():
+                        expect(frame).to_have_count(1)
+                        expect(frame).to_be_visible()
+                        expect(row).to_have_count(0)
+                        expect(cards.locator('[popover]')).to_have_count(0)
+                        expect(cards.frame_locator('iframe').get_by_role('button',name='Play')).to_be_visible()
+                        self.assertEqual(frame.get_attribute('height'),'175')
+                        narrow=cards.locator('.diary-feed-body').bounding_box()['width']<=315
+                        self.assertAlmostEqual(frame.bounding_box()['width'],133 if narrow else 152,delta=1)
+                        self.assertAlmostEqual(frame.bounding_box()['height'],73 if narrow else 83,delta=1)
+                        check_music_position(frame)
+                    expect(actions).to_be_visible()
+                    expect(frame).to_have_attribute('title','Apple Music · Misty · Ella Fitzgerald')
+                    check_apple_position()
+                    # The menu is still clickable beside a cross-origin embed.
+                    options.click()
+                    expect(cards.locator('.diary-feed-edit')).to_be_focused()
+                    expect(cards.locator('.post-options')).to_be_in_viewport()
+                    page.keyboard.press('Escape')
+                    expect(options).to_be_focused()
+                    expect(frame).to_be_visible()
+                    self.assertTrue(cards.locator('h3').evaluate("""el=>{
+                        const text=document.createRange();text.selectNodeContents(el);
+                        const lines=text.getClientRects();
+                        return lines.length===1 || (el.clientWidth<300 && lines.length===2);
+                    }"""),width)
+                    if width==320:
+                        # An enlarged post title wraps without covering the Apple player.
+                        page.evaluate("""async()=>{
+                            document.documentElement.style.setProperty('font-size','200%','important');
+                            const track='apple:87654321';
+                            communityRows[0].music={track};
+                            communityRows[0].topic_title='A quiet morning with a long title';
+                            window.fetch=async url=>({ok:true,json:async()=>({comments:[],has_more:false,
+                                items:url.includes('/music?')?[{track,title:'A Very Long Song Title '.repeat(5),
+                                artist:'Example Orchestra'}]:communityRows})});
+                            await studioSevenBeatitudes.load();
+                        }""")
+                        expect(frame).to_have_attribute('title',re.compile('A Very Long Song Title .*Example Orchestra'))
+                        check_apple_position()
+                    # Without actions, the inline player reaches the right edge of the body.
+                    page.evaluate("""async()=>{
+                        document.documentElement.style.removeProperty('font-size');
+                        communityRows[0].can_delete=false;
+                        await studioSevenBeatitudes.load();
+                    }""")
+                    expect(actions).to_have_count(0)
+                    check_apple_position()
+                    page.mouse.click(2,2)
+                    expect(frame).to_be_visible()
+                    # Keep the journal title separate from the playback action and the owner's controls.
+                    page.evaluate("""async()=>{
+                        document.documentElement.style.removeProperty('font-size');
+                        HTMLMediaElement.prototype.play=()=>Promise.reject(new DOMException('Blocked','NotAllowedError'));
+                        communityRows[0].visibility='public';communityRows[0].can_delete=true;communityRows[0].topic_title='Morning';
+                        communityRows[0].music={track:'lasttram'};
+                        communityRows[0].search_path='/public/journal/'+'a'.repeat(64);
+                        await studioSevenBeatitudes.load();
+                    }""")
+                    expect(row).to_have_accessible_name('Last Tram · 재생')
+                    title=cards.get_by_role('heading',name='Morning',exact=True)
+                    expect(title.get_by_role('link')).to_have_count(1)
+                    expect(title).to_have_css('font-size','23px')
+                    expect(title.get_by_role('link')).to_have_css('font-size','23px')
+                    expect(title.get_by_role('link')).to_have_css('color','rgb(41, 40, 50)')
+                    expect(title.get_by_role('link')).to_have_css('font-weight','400')
+                    expect(cards.locator('.journal-shared-text p')).to_have_css('font-size','18px')
+                    expect(row.locator('span').first).to_have_css('font-size','14px')
+                    expect(row).to_have_css('font-weight','400')
+                    self.assertTrue(row.evaluate("""button=>{
+                        const box=button.getBoundingClientRect(),mid=r=>r.top+r.height/2;
+                        const [name,icon]=Array.from(button.children,item=>item.getBoundingClientRect());
+                        const triangle=getComputedStyle(button.lastElementChild,'::before');
+                        return icon.right<=name.left && Math.abs(mid(name)-mid(icon))<1 && icon.width===10 && icon.height===10 &&
+                            triangle.borderInlineStartWidth==='8px' && triangle.borderBlockStartWidth==='5px' &&
+                            triangle.borderBlockEndWidth==='5px' && box.height>=44 && box.height<=48 && box.width>=44 &&
+                            getComputedStyle(button).backgroundColor==='rgba(0, 0, 0, 0)' &&
+                            triangle.content!=='none' && button.scrollWidth<=button.clientWidth+1;
+                    }"""),width)
+                    check_music_position(row)
+                    if width==375:
+                        helpers=(ROOT/'frontend/js/learning-tools.js').read_text()
+                        page.add_script_tag(content=transport[transport.index('function button('):transport.index('function renderDur(')])
+                        page.add_script_tag(content=helpers[helpers.index('function expandableStudyText('):helpers.index('function readAloudButton(')])
+                        page.evaluate("""async()=>{
+                            communityRows[0].topic_title='A quiet walk on the last morning of winter, just before the first train arrived';
+                            communityRows[0].corrected='I woke up before my alarm today. For once, I had time to sit by the window. '.repeat(10);
+                            await studioSevenBeatitudes.load();
+                        }""")
+                        check_music_position(row)
+                        folded=cards.locator('.journal-shared-text')
+                        self.assertAlmostEqual(folded.bounding_box()['height'],6*18*1.75,delta=1)
+                        self.assertTrue(cards.evaluate("""card=>{
+                            const extendsPast=(selector,side)=>{
+                                const range=document.createRange();range.selectNodeContents(card.querySelector(selector));
+                                const rect=card.querySelector(side).getBoundingClientRect();
+                                return Array.from(range.getClientRects()).some(line=>line.top>=rect.bottom && line.right>rect.left);
+                            };
+                            return extendsPast('h3 a','.diary-feed-author') && extendsPast('.journal-shared-text p','.diary-feed-tools');
+                        }"""))
+                        toggle=cards.locator('.study-text-expand')
+                        toggle.click()
+                        self.assertGreater(folded.bounding_box()['height'],6*18*1.75)
+                        toggle.click()
+                        check_music_position(row)
+                        page.evaluate("communityRows[0].corrected='Members only'")
+                    # Enlarged linked titles wrap around the author without overlapping.
+                    page.evaluate("""async()=>{
+                        document.documentElement.style.setProperty('font-size','200%','important');
+                        communityRows[0].topic_title='A quiet morning by the window on the last day of winter';
+                        communityRows[0].music={track:'starlit'};
+                        await studioSevenBeatitudes.load();
+                    }""")
+                    expect(row).to_have_text('Starlit Courtyard')
+                    expect(cards.locator('.diary-feed-heading h3')).to_have_css('font-size','46px')
+                    expect(cards.locator('.journal-shared-text p')).to_have_css('font-size','36px')
+                    expect(row).to_have_accessible_name('Starlit Courtyard · 재생')
+                    check_music_position(row)
+                    self.assertTrue(cards.locator('h3').evaluate("el=>el.scrollWidth<=el.clientWidth+1"),width)
+                    self.assertTrue(cards.evaluate("el=>el.scrollWidth<=el.clientWidth+1"),width)
+                    page.evaluate("()=>{HTMLMediaElement.prototype.play=()=>Promise.reject(new DOMException('Bad file','NotSupportedError'))}")
+                    row.press('Enter')
+                    expect(row).to_have_accessible_name('Starlit Courtyard · 재생 실패')
+                    expect(row.locator('span').last).to_have_text('재생 실패')
+                    # Credits stay below the Open Music control, separate from the play action.
+                    page.evaluate("""async()=>{
+                        document.documentElement.style.removeProperty('font-size');
+                        HTMLMediaElement.prototype.play=()=>Promise.resolve();
+                        const track='open:12345678-1234-4321-8765-123456789abc';
+                        const item={track,title:'Jazz',artist:'Artist',verified:true,seconds:45,
+                            media:'https://upload.wikimedia.org/wikipedia/commons/a/aa/Song.ogg',
+                            source:'https://commons.wikimedia.org/wiki/File:Song.ogg',
+                            license:'https://creativecommons.org/licenses/by/4.0/'};
+                        communityRows[0]={...communityRows[0],topic_title:'Morning',search_path:null,
+                            visibility:'member_only',can_delete:false,music:{track}};
+                        window.fetch=async url=>({ok:true,json:async()=>({comments:[],has_more:false,
+                            items:url.includes('/open-music?')?[item]:communityRows})});
+                        await studioSevenBeatitudes.load();
+                    }""")
+                    expect(row).to_have_text('Jazz')
+                    expect(title).to_have_css('font-size','23px')
+                    credit=cards.locator('.music-credit')
+                    expect(credit.get_by_role('link',name='원본')).to_be_visible()
+                    box=row.bounding_box()
+                    check_music_position(row)
+                    self.assertGreaterEqual(credit.bounding_box()['y'],box['y']+box['height']-1)
+                    self.assertTrue(cards.evaluate("el=>el.scrollWidth<=el.clientWidth+1"),width)
+                    # Showing the volume slider must not move the song out from under the pointer.
+                    if row.get_attribute('aria-pressed')=='true':
+                        row.click()
+                    slider=toolbar.get_by_role('slider',name='게시판 음악 음량')
+                    expect(slider).to_be_hidden()
+                    row.scroll_into_view_if_needed()
+                    y=row.bounding_box()['y']
+                    height=toolbar.bounding_box()['height']
+                    row.click()
+                    expect(row).to_have_attribute('aria-pressed','true')
+                    expect(slider).to_be_visible()
+                    self.assertGreaterEqual(slider.bounding_box()['width'],60,width)
+                    self.assertAlmostEqual(toolbar.bounding_box()['height'],height,delta=1,msg=width)
+                    self.assertAlmostEqual(row.bounding_box()['y'],y,delta=1,msg=width)
+                    row.click()
+                    expect(slider).to_be_hidden()
+                    self.assertAlmostEqual(row.bounding_box()['y'],y,delta=1,msg=width)
                     page.close()
             finally:
                 browser.close()
@@ -3011,6 +3397,34 @@ class BrowserDiary(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_gallery_uses_original_rich_fragments_and_stored_photo_order(self):
+        with sync_playwright() as pw, pw.chromium.launch(headless=True) as browser:
+            page=browser.new_page()
+            rich=(ROOT/'frontend/js/rich-text.js').read_text()
+            page.add_script_tag(content=rich[rich.index('const richFonts='):rich.index('function renderRich(')])
+            page.add_script_tag(content=(ROOT/'frontend/js/journal-tools.js').read_text())
+            page.evaluate(r"""()=>{
+                const node=(tag,text='',cls='')=>{
+                    const el=document.createElement(tag);el.className=cls;el.textContent=text;return el;
+                };
+                const photo='data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==';
+                const add=data=>document.body.append(journalOriginal(node,{corrected:'Edited',...data}));
+                add({original:'Hello\nWorld',image_url:photo,image_position:1,
+                    rich:['<b>Hello</b><script>0</script>','<span style="color:rgb(20, 30, 40)"><i>World</i></span>']});
+                add({original:'Morning',image_url:photo,image_position:0,rich:['','<u>Morning</u>']});
+                add({original:'Plain <b>text</b>'});
+            }""")
+            rows=page.locator('.journal-original')
+            expect(rows).to_have_count(3)
+            expect(rows.first.locator('b')).to_have_text('Hello')
+            expect(rows.first.locator('i')).to_have_css('color','rgb(20, 30, 40)')
+            expect(rows.first.locator('script,canvas')).to_have_count(0)
+            expect(rows.first.locator('.journal-original-part + img + .journal-original-part')).to_have_text('World')
+            expect(rows.nth(1).locator('img + .journal-original-part u')).to_have_text('Morning')
+            expect(rows.last).to_have_text('Plain <b>text</b>')
+            expect(rows.last.locator('b')).to_have_count(0)
+            expect(page.get_by_text('Edited',exact=True)).to_have_count(0)
+
     def test_diary_flow_and_shadowing(self):
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
@@ -3032,7 +3446,15 @@ class BrowserDiary(unittest.TestCase):
                     window.fetch=async(url,opts={})=>{
                       const d=opts.body?JSON.parse(opts.body):null;
                       requests.push(d);
-                      if(url.includes('/api/diary/open-music')){const item={track:'open:12345678-1234-4321-8765-123456789abc',title:'Licensed Jazz',artist:'Artist',seconds:45,license:'https://creativecommons.org/licenses/by/4.0/',source:'https://commons.wikimedia.org/wiki/File:Song.ogg'};return {ok:true,json:async()=>url.endsWith('/verify')?{item:{...item,verified:true,media:'https://upload.wikimedia.org/wikipedia/commons/a/aa/Song.ogg'}}:{items:[item]}}};
+                      if(url.includes('/api/diary/open-music')){
+                        const item={track:'open:12345678-1234-4321-8765-123456789abc',title:'Licensed Jazz',artist:'Artist',seconds:45,
+                          license:'https://creativecommons.org/licenses/by/4.0/',source:'https://commons.wikimedia.org/wiki/File:Song.ogg'};
+                        if(url.endsWith('/verify'))return {ok:true,json:async()=>({item:{...item,verified:true,media:'https://upload.wikimedia.org/wikipedia/commons/a/aa/Song.ogg'}})};
+                        musicQueries.push(url);
+                        const second={...item,track:item.track.replace('12345678-','22345678-'),title:'Coastal Waltz'};
+                        if(url.includes('page=2'))return {ok:true,json:async()=>({items:[item,second],has_more:false})};
+                        return {ok:true,json:async()=>({items:[item],has_more:true})};
+                      }
                       if(url.includes('/api/diary/music?')){musicQueries.push(url);return {ok:true,json:async()=>({items:url.includes('Vivaldi')?[]:[{title:'Pop Test',artist:'Demo',track:'apple:12345678'}]})}};
                       if(url.includes('/api/student/diary/recordings'))return {ok:true,json:async()=>({items:[]})};
                       if(url.includes('/api/student/diary/topic'))return {ok:true,json:async()=>({topic:{day:'2026-12-15',source:'teacher',topic:'What made you smile today?',hint:'오늘 미소 지은 일',example:'I met a friend today.'}})};
@@ -3106,6 +3528,8 @@ class BrowserDiary(unittest.TestCase):
                 page.locator('.journal-lesson>summary').click()
                 expect(page.locator('.journal-practice-workspace>.journal-practice-source .diary-rich-editor').first).to_be_visible()
                 self.assertFalse(editor.evaluate("e=>e.classList.contains('studio-readable-source')"))
+                expect(editor).to_have_css('font-size','18px')
+                expect(page.get_by_label('글자 크기',exact=True).locator('option:checked')).to_have_text('기본 18px')
                 page.get_by_role('button',name='Listen & Practice').click()
                 expect(modes).to_be_visible()
                 modes.get_by_text('Shadowing').click()
@@ -3287,13 +3711,24 @@ class BrowserDiary(unittest.TestCase):
                 expect(sheet.locator('input[type=file]')).to_have_count(0)
                 page.route('https://embed.music.apple.com/**',lambda route:route.fulfill(body='<p>Player</p>',content_type='text/html'))
                 for label, query in (('K-Pop','chart=kr'),('Pop','chart=us'),('Jazz','q=Jazz'),('Bossa Nova','q=Bossa+Nova'),('Lo-fi','q=Lo-fi')):
-                    sheet.get_by_role('button',name=label,exact=True).click()
+                    genre=sheet.get_by_label('음악 장르')
+                    genre.select_option(label=label)
                     page.wait_for_function('q=>musicQueries.at(-1)?.includes(q)',arg=query)
-                    expect(sheet.get_by_role('button',name=label,exact=True)).to_have_attribute('aria-pressed','true')
+                    expect(genre.locator('option:checked')).to_have_text(label)
                     expect(sheet.get_by_role('button',name='Pop Test 선택')).to_be_visible()
                 sheet.get_by_role('button',name='Pop Test 선택').click()
                 expect(sheet.locator('iframe')).to_have_attribute('src','https://embed.music.apple.com/us/song/12345678')
                 expect(sheet.get_by_label('음악 시작 지점')).to_be_hidden()
+                sheet.get_by_role('button',name='완료').click()
+                apple=page.locator('.diary-title-field .journal-apple-player iframe')
+                expect(sheet).to_be_hidden()
+                expect(apple).to_be_visible()
+                expect(apple).to_have_attribute('src','https://embed.music.apple.com/us/song/12345678')
+                expect(apple).to_have_attribute('title','Apple Music · Pop Test · Demo')
+                page.get_by_role('button',name='음악 변경',exact=True).click()
+                expect(apple).to_have_count(0)
+                sheet.locator('.music-current-choice').click()
+                expect(sheet.locator('iframe')).to_have_attribute('src','https://embed.music.apple.com/us/song/12345678')
                 sheet.get_by_role('button',name='‹ 곡 목록').click()
                 expect(sheet.locator('iframe')).to_have_count(0)
                 sheet.get_by_role('searchbox').fill('Vivaldi')
@@ -3303,6 +3738,62 @@ class BrowserDiary(unittest.TestCase):
                 sheet.get_by_role('button',name='‹ 곡 목록').click()
                 expect(sheet.get_by_role('searchbox')).to_have_value('Vivaldi')
                 sheet.get_by_role('button',name='Studio',exact=True).click()
+                expect(sheet.locator('.journal-track')).to_have_count(30)
+                expect(sheet.locator('.journal-track').first).to_contain_text('Sneaky Snitch')
+                old_queries=page.evaluate('musicQueries.length')
+                sheet.get_by_role('searchbox').fill('Morning Light')
+                expect(sheet.locator('.journal-track')).to_have_count(1)
+                sheet.get_by_role('searchbox').clear()
+                load_more=sheet.get_by_role('button',name='곡 더 보기')
+                for count in range(60,301,30):
+                    load_more.click()
+                    expect(sheet.locator('.journal-track')).to_have_count(count)
+                expect(load_more).to_be_hidden()
+                self.assertEqual(sheet.locator('.journal-track .music-pick').evaluate_all(
+                    'items=>new Set(items.map(item=>item.getAttribute("aria-label"))).size'),300)
+                sheet.get_by_role('searchbox').fill('Monkeys Spinning Monkeys')
+                expect(sheet.locator('.journal-track')).to_have_count(1)
+                sheet.get_by_role('button',name='Monkeys Spinning Monkeys 선택').click()
+                expect(sheet.locator('.music-credit')).to_contain_text('CC BY 4.0')
+                expect(sheet.locator('.music-credit')).to_contain_text('Kevin MacLeod')
+                start=sheet.get_by_label('시작(초)',exact=True)
+                end=sheet.get_by_label('종료(초)',exact=True)
+                end.fill('118')
+                start.fill('64')
+                expect(sheet.locator('.music-timeline output')).to_have_text('1:04 – 1:58')
+                end.fill('60')
+                expect(sheet.get_by_role('button',name='완료')).to_be_disabled()
+                end.fill('118')
+                expect(sheet.get_by_role('button',name='완료')).to_be_enabled()
+                for width,height in [(320,640),(844,390),(1366,768),(390,800)]:
+                    page.set_viewport_size(dict(width=width,height=height))
+                    self.assertTrue(sheet.evaluate('el=>el.scrollWidth<=el.clientWidth+1'))
+                    self.assertTrue(start.evaluate('el=>el.getBoundingClientRect().height>=44'))
+                sheet.get_by_role('button',name='전체',exact=True).click()
+                expect(sheet.get_by_label('음악 시작 지점')).to_be_disabled()
+                expect(end).to_have_value('125')
+                sheet.get_by_role('button',name='‹ 곡 목록').click()
+                sheet.get_by_role('searchbox').clear()
+                genre.select_option(label='Jazz')
+                expect(sheet.locator('.journal-track')).to_have_count(30)
+                sheet.get_by_role('button',name='Last Tram 선택').click()
+                expect(sheet.locator('.music-bars i')).to_have_count(76)
+                current=sheet.locator('.music-current')
+                self.assertTrue(current.evaluate('''el=>{
+                    const [cover,copy,play]=Array.from(el.children,n=>n.getBoundingClientRect());
+                    return cover.width<=54 && play.height>=44 && cover.right<=copy.left &&
+                        copy.right<=play.left && Math.abs(cover.y-play.y)<5;
+                }'''))
+                sheet.get_by_role('button',name='15초',exact=True).click()
+                expect(sheet.get_by_label('음악 시작 지점')).to_have_attribute('max','5')
+                sheet.get_by_role('button',name='‹ 곡 목록').click()
+                expect(genre).to_have_value('jazz')
+                genre.select_option('')
+                sheet.get_by_role('searchbox').fill('보사노바')
+                expect(sheet.locator('.journal-track')).to_have_count(5)
+                sheet.get_by_role('searchbox').clear()
+                self.assertEqual(page.evaluate('musicQueries.length'),old_queries)
+                sheet.get_by_role('searchbox').fill('Morning Light')
                 sheet.get_by_role('button',name='Morning Light 즐겨찾기').click()
                 sheet.get_by_role('button',name='Favorites',exact=True).click()
                 expect(sheet.locator('.journal-track:visible')).to_have_count(1)
@@ -3329,12 +3820,28 @@ class BrowserDiary(unittest.TestCase):
                 sheet.get_by_role('button',name='취소').click()
                 page.get_by_role('button',name='음악 변경').click()
                 sheet.get_by_role('button',name='Open Music',exact=True).click()
-                sheet.get_by_role('searchbox').fill('jazz')
+                genre.select_option(label='Bossa Nova')
+                more=sheet.get_by_role('button',name='곡 더 보기')
+                expect(more).to_be_visible()
+                self.assertIn('open-music?q=Bossa+Nova&page=1',page.evaluate('musicQueries.at(-1)'))
+                more.click()
+                expect(sheet.locator('.journal-track')).to_have_count(2)
+                self.assertIn('open-music?q=Bossa+Nova&page=2',page.evaluate('musicQueries.at(-1)'))
+                expect(more).to_be_hidden()
+                expect(sheet.get_by_role('button',name='Coastal Waltz 선택')).to_be_visible()
+                genre.select_option('')
+                sheet.get_by_role('searchbox').fill('재즈')
+                expect(more).to_be_visible()
+                self.assertIn('open-music?q=Jazz&page=1',page.evaluate('musicQueries.at(-1)'))
+                expect(sheet.locator('.journal-track')).to_have_count(1)
                 sheet.get_by_role('button',name='Licensed Jazz 선택').click()
                 expect(sheet.locator('.music-credit')).to_contain_text('CC BY 4.0')
                 expect(sheet.get_by_label('음악 시작 지점')).to_be_visible()
                 sheet.get_by_role('button',name='취소').click()
-                expect(page.locator('.journal-music > .music-row')).to_contain_text('Morning Light')
+                attached=page.locator('.diary-title-field .journal-song')
+                expect(attached).to_have_text('Morning Light')
+                expect(attached).to_have_accessible_name('Morning Light 미리 듣기')
+                expect(page.locator('.journal-music > .music-row')).to_have_count(0)
                 expect(page.locator('.journal-music audio')).to_have_js_property('paused',True)
                 page.get_by_role('button',name='꾸미기',exact=True).click()
                 expect(page.get_by_label('디자인',exact=True)).to_be_visible()
@@ -3384,22 +3891,33 @@ class BrowserDiary(unittest.TestCase):
                 expect(consent).not_to_be_checked()
                 scope.select_option('private')
                 expect(consent).to_be_hidden()
-                page.get_by_role('button',name='음악 제거').click()
+                page.get_by_role('button',name='음악 변경').click()
+                sheet.get_by_role('button',name='음악 제거').click()
+                expect(attached).to_be_hidden()
                 page.wait_for_function("!items[0].design.track")
                 self.assertEqual(page.evaluate('new Set(items.map(x=>x.entry_id)).size'),2)
                 page.get_by_role('button',name='저장',exact=True).click()
                 page.get_by_text('내 일기장',exact=True).click()
                 expect(page.locator('.journal-row')).to_have_count(2)
                 page.get_by_role('button',name='갤러리').click()
-                expect(page.locator('.journal-gallery img')).to_have_count(2)
+                expect(page.locator('.journal-gallery .journal-original')).to_have_count(2)
+                expect(page.locator('.journal-gallery canvas,.journal-gallery img')).to_have_count(0)
+                expect(page.locator('.journal-gallery')).to_contain_text('My second journal today.')
+                expect(page.locator('.journal-gallery')).to_contain_text('I has another book.')
                 search=page.get_by_label('일기 검색')
                 expect(search).to_be_visible()
                 search.fill('기쁨 2026-12-15')
                 expect(page.locator('.journal-row')).to_have_count(1)
-                search.fill('')
-                page.get_by_role('button',name='달력',exact=True).click()
-                page.get_by_role('button',name='2026-12-15 · 2편').click()
+                search.fill('2026-12-15')
                 expect(page.locator('.journal-row')).to_have_count(2)
+                month=page.get_by_label('일기 작성 연월',exact=True)
+                month.select_option('2026-12')
+                page.locator('.journal-modes [data-mode="list"]').click()
+                expect(month).to_have_value('2026-12')
+                expect(search).to_have_value('2026-12-15')
+                expect(page.locator('.journal-row')).to_have_count(2)
+                month.select_option('')
+                search.fill('')
                 page.evaluate("Object.assign(items.find(i=>i.custom_title==='A happy moment'),{corrected:'I have another book.',feedback:'Use have.'})")
                 # Reload the mock server response, just as when returning after a correction.
                 page.evaluate("studentJournal.close(); view('studentJournalPage')")
@@ -3627,6 +4145,8 @@ class BrowserDiary(unittest.TestCase):
                 editor.fill('Today, I took a moment to appreciate the small things in life. '*8)
                 page.get_by_label('공개 범위',exact=True).select_option('private')
                 page.get_by_role('button',name='저장',exact=True).click()
+                # Navigation is guarded while the manual save is still in flight.
+                expect(page.locator('#studentJournalPage .diary-save-status')).to_have_text('저장되었습니다.')
                 capture('journal-desktop','#studentJournalPage')
                 # Cursor bookmark restoration is session-local and never saves text separately.
                 editor.evaluate("""e=>{e.focus();const r=document.createRange();r.setStart(e.firstChild,10);r.collapse(true);const s=getSelection();s.removeAllRanges();s.addRange(r);e.dispatchEvent(new KeyboardEvent('keyup'))}""")
@@ -3705,6 +4225,26 @@ class BrowserDiary(unittest.TestCase):
                             scope=page.get_by_label('공개 범위',exact=True)
                             self.assertEqual(scope.locator('option').all_text_contents(),['나만 보기','회원만 공개','전체 공개'])
                             expect(scope).to_have_value('private')
+                        if i==1:
+                            page.set_viewport_size(dict(width=320,height=740))
+                            modes=page.get_by_role('group',name='일기 보기 방식',exact=True)
+                            expect(modes.get_by_role('button')).to_have_text(['목록','갤러리'])
+                            expect(page.locator('#studentJournalPage :is(.journal-calendar,[data-mode="calendar"])')).to_have_count(0)
+                            for mode in ('gallery','list'):
+                                toggle=modes.locator('[data-mode="'+mode+'"]')
+                                toggle.click()
+                                expect(toggle).to_have_attribute('aria-pressed','true')
+                                topic=page.locator('.journal-entry-topic')
+                                expect(topic).to_have_text('Morning')
+                                expect(topic).to_have_css('font-size','23px')
+                                expect(topic).to_have_css('font-weight','400')
+                                expect(page.locator('.journal-preview')).to_have_css('font-size','18px')
+                                if mode=='gallery':
+                                    page.evaluate("document.documentElement.style.setProperty('font-size','200%','important')")
+                                    expect(topic).to_have_css('font-size','46px')
+                                    gallery=page.locator('.journal-gallery')
+                                    self.assertTrue(gallery.evaluate("e=>e.querySelector('.journal-row').offsetWidth>=e.clientWidth-1"))
+                                    page.evaluate("document.documentElement.style.removeProperty('font-size')")
                         if i==2:
                             expect(page.locator('#sevenBeatitudes .journal-back-button')).to_have_count(0)
                             expect(page.locator('#sevenBeatitudes .admin-community-tabs')).to_be_hidden()
@@ -3806,8 +4346,8 @@ class BrowserDiary(unittest.TestCase):
                 # Integrated path: discover a song through the new genre filter,
                 # then publish the selected card and opt-in song from the same editor.
                 with page.expect_response(lambda r:'/api/diary/music?' in r.url and 'q=Jazz' in r.url and r.ok):
-                    sheet.get_by_role('button',name='Jazz',exact=True).click()
-                expect(sheet.get_by_role('button',name='Jazz',exact=True)).to_have_attribute('aria-pressed','true')
+                    sheet.get_by_label('음악 장르').select_option(label='Jazz')
+                expect(sheet.get_by_label('음악 장르')).to_have_value('jazz')
                 sheet.get_by_role('button',name=song['title']+' 선택',exact=True).click()
                 for width in (320,460,1366):
                     page.set_viewport_size({'width':width,'height':850})
@@ -3859,7 +4399,8 @@ class BrowserDiary(unittest.TestCase):
                 button('게시하기').click()
                 expect(page.locator('.journal-published')).to_contain_text('음악과 함께 게시했어요.')
                 button('게시판에서 보기').click()
-                expect(page.locator('#sevenBeatitudesFeed .feed-music')).to_contain_text(song['title'])
+                title='Apple Music · '+song['title']+' · '+song['artist']
+                expect(page.locator('#sevenBeatitudesFeed .journal-apple-player iframe')).to_have_attribute('title',title)
 
                 guest=open_page()
                 guest.locator('#sevenBeatitudesNav').evaluate('button=>button.click()')
@@ -3872,16 +4413,20 @@ class BrowserDiary(unittest.TestCase):
                 self.assertLessEqual(post.bounding_box()['width'],760)
                 bounds=post.locator('canvas').bounding_box()
                 self.assertAlmostEqual(bounds['x']+bounds['width']/2,683,delta=12)
-                expect(post.locator('iframe')).to_have_count(0)
-                play=post.locator('.feed-music')
-                expect(play).to_contain_text(song['title'])
-                play.click()
-                expect(post.locator('iframe')).to_have_attribute('src','https://embed.music.apple.com/us/song/12345678')
-                play.click()
-                expect(post.locator('iframe')).to_have_count(0)
+                # The only Play action is inside Apple's inline player.
+                expect(guest.locator('.journal-sound')).to_be_hidden()
+                expect(post.locator('.feed-music')).to_have_count(0)
+                frame=post.locator('.diary-feed-body .journal-apple-player iframe')
+                expect(frame).to_be_visible()
+                expect(frame).to_have_attribute('title',title)
+                expect(frame).to_have_attribute('src','https://embed.music.apple.com/us/song/12345678')
+                expect(frame).to_have_attribute('referrerpolicy','no-referrer')
+                guest.keyboard.press('Escape')
+                expect(frame).to_have_count(1)
 
                 # Real owner opens exactly the published journal from its card.
                 owner_post=page.locator('.diary-feed-post')
+                owner_post.get_by_role('button',name='게시글 더보기').click()
                 owner_post.get_by_role('button',name='게시글 수정').click()
                 expect(page.get_by_role('textbox',name='영어 일기')).to_contain_text('A walk in the garden.')
                 page.get_by_role('textbox',name='Title (Topic)').fill('Updated garden journal')
@@ -3894,7 +4439,8 @@ class BrowserDiary(unittest.TestCase):
                 publish.click()
                 expect(page.locator('.diary-feed-post')).to_contain_text('Updated garden journal')
                 self.assertEqual(len(client.get('/api/student/diary').json['items']),1)
-                expect(page.locator('.diary-feed-post').get_by_role('button',name='게시글 삭제')).to_be_visible()
+                owner_post.get_by_role('button',name='게시글 더보기').click()
+                expect(owner_post.get_by_role('button',name='게시글 삭제')).to_be_visible()
 
     def test_teacher_future_lesson_note_save_and_exit(self):
         # Real server and 390px viewport: the editor's focus must not move the

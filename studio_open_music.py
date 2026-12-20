@@ -25,11 +25,14 @@ def register_open_music(app, db, diary_owner, reply):
         query = request.args.get('q', '').strip()
         if not 1 <= len(query) <= 100:
             return reply(400, error='음악 검색어를 확인해 주세요.')
+        page = request.args.get('page', '1')
+        if not (1 <= len(page) <= 4 and page.isascii() and page.isdigit() and int(page) > 0):
+            return reply(400, error='검색 페이지를 확인해 주세요.')
         try:
-            items = search(query)
+            items, has_more = search(query, int(page))
         except (OSError, ValueError, AttributeError, TypeError, RuntimeError):
             return reply(503, error='Open Music 검색을 사용할 수 없어요. 잠시 후 다시 시도해 주세요.')
-        return reply(items=items)
+        return reply(items=items, has_more=has_more)
 
     @app.post('/api/diary/open-music/verify')
     def open_music_verify():
