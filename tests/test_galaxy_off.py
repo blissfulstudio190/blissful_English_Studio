@@ -73,8 +73,8 @@ class GalaxyAlertTest(unittest.TestCase):
         self.push.assert_not_called()
 
     def prepare_job(self):
-        self.c.execute('CREATE TABLE pass_orders(id TEXT PRIMARY KEY, display_number TEXT)')
-        self.c.execute("INSERT INTO pass_orders VALUES('job','private-number')")
+        self.c.execute('CREATE TABLE pass_orders(id TEXT PRIMARY KEY, display_number TEXT,status TEXT)')
+        self.c.execute("INSERT INTO pass_orders VALUES('job','private-number','card_pending')")
         invoices.queue.install(self.c)
         invoices.queue.enqueue(self.c, 'job', 'binding', 100, 'phone')
 
@@ -125,7 +125,7 @@ class GalaxyAlertTest(unittest.TestCase):
         self.push.assert_not_called()
         self.tick(191)
         self.push.assert_called_once()
-        self.c.execute("DELETE FROM pass_orders WHERE id='job'")
+        self.c.execute("UPDATE pass_orders SET status='card_cancelled' WHERE id='job'")
         self.assertFalse(self.c.execute('SELECT 1 FROM teacher_notice_events').fetchone())
 
     def test_uncertain_result_no_resend(self):
