@@ -1018,6 +1018,9 @@ class BrowserDiary(unittest.TestCase):
                             for x,box in zip(positions,boxes[-len(positions):]):
                                 self.assertAlmostEqual(x,box['left'],delta=1,msg=w)
                         self.assertEqual([round(b['x']-a['right']) for a,b in zip(boxes,boxes[1:])],[6,6,6],w)
+                        skips=page.locator('#readerTransport button.speech-skip:visible')
+                        self.assertEqual(skips.count(),2,w)
+                        self.assertTrue(skips.evaluate_all('els=>els.every(el=>el.scrollWidth<=el.clientWidth)'),w)
                         self.assertLessEqual(boxes[-1]['right'],w)
                         self.assertTrue(bar.evaluate('e=>e.scrollWidth<=e.clientWidth+1'),w)
                     expect(bookmark).to_have_attribute('aria-pressed','false')

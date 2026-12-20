@@ -4185,6 +4185,13 @@ body>header>nav#studioHeaderNav.header-nav :is(button.link[aria-current="page"],
  @media(max-width:420px){
   #teacherReaderPage:not(.reader-mobile-collapsed) .document-reader-dock.study-single-row #readerTransport button:not([hidden]){flex:1 1 44px;min-inline-size:0!important;min-width:0!important;max-width:44px;padding-inline:1px!important}
  }
+ @media(max-width:380px){
+  /* Keep both time labels inside their controls at 320px. */
+  #teacherReaderPage:not(.reader-mobile-collapsed) .document-reader-dock.study-single-row #readerTransport{gap:2px}
+  #teacherReaderPage:not(.reader-mobile-collapsed) .document-reader-dock.study-single-row #readerTransport button.speech-skip:not([hidden]){
+   min-inline-size:36px!important
+  }
+ }
  #teacherReaderPage #readerFocusToggle{flex:none;margin:0!important;align-self:center;width:44px!important;inline-size:44px!important;min-height:44px!important}
  #teacherReaderPage .document-reader-dock>#readerFocusToggle{grid-column:-1;grid-row:1;justify-self:end}
  #teacherReaderPage .reader-adaptive-tools .reader-mobile-tools[open]>.reader-mobile-tool-fields{
