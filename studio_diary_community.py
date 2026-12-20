@@ -1,5 +1,5 @@
 """Audience-filtered journal feeds and legacy direct shares, excluding private feedback."""
-from studio_journal_social import feed_item, post_key
+from studio_diary_social import feed_item, post_key
 import re
 from flask import request
 import studio_settings as settings

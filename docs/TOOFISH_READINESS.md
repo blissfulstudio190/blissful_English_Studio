@@ -52,6 +52,6 @@ Verification status: new tests and workflow are proposed in this change. Record 
 ## Blissful-first journal and community
 
 - Current implementation: the studio resolves learning identity through `learning_member_id` without Reader uploads, bookings or purchases. The existing student session is still required for member actions. Teacher identity and moderation remain studio policies.
-- `studio_journal_social.py` builds the common feed and comment fields after server-side audience checks. The host supplies the approved name, media and links. No client can select a new audience through these changes.
+- `studio_diary_social.py` builds the common feed and comment fields after server-side audience checks. The host supplies the approved name, media and links. No client can select a new audience through these changes.
 - Next, add explicit, revocable publication consent for the second app before connecting it. Default existing posts, comments and media to no cross-app distribution. Enforce consent on individual reads and image access as well as lists. Private entries and teacher shares stay out of the feed. Test withdrawal, audience changes and deletion before rollout.
 - Use a stable shared identity with separate application sessions. Support social membership without enrollment. Keep lesson notes, bookings, payment data and teacher privileges outside the social API. Neither a second client nor account linking is active yet.

@@ -1,7 +1,7 @@
 """Journal discussion with post and comment audience checks."""
 import re
 import uuid
-from studio_journal_social import comment_item
+from studio_diary_social import comment_item
 from flask import request
 from studio_diary_schema import ensure_diary_schema as schema
 from studio_diary_community import visible_post, diary_display_names
