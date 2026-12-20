@@ -94,6 +94,21 @@ def teacher_required(message, status=403):
 def student(c):
     if bool(session.get('review_scope')) != bool(review_request()): return None
     r=c.execute('SELECT id,name,email,phone,guest_contact_email,guest_focus,verified,session_version,policy_version,avatar,phone_verified,username,english_last_name,english_first_name,english_middle_initial,speech_voice,booking_reminder,renewal_reminder,email_notifications,push_notifications,admin_change_reminder,booking_reminder_email,booking_reminder_push,renewal_reminder_email,renewal_reminder_push,admin_change_reminder_email,admin_change_reminder_push,student_board_notice,student_board_notice_email,student_board_notice_push,beatitudes_notice,beatitudes_notice_email,beatitudes_notice_push,lesson_note_notice,lesson_note_notice_email,lesson_note_notice_push,lesson_reply_notice,lesson_reply_notice_email,lesson_reply_notice_push,slot_notice,slot_notice_email,slot_notice_push,comment_reply_notice,comment_reply_notice_email,comment_reply_notice_push,promotion_notice,promotion_notice_email,promotion_notice_push,payment_notice,payment_notice_email,payment_notice_push,refund_notice,refund_notice_email,refund_notice_push,review_available_notice,review_available_notice_email,review_available_notice_push,review_gift_notice,review_gift_notice_email,review_gift_notice_push,review_gift_select_notice,review_gift_select_notice_email,review_gift_select_notice_push,garden_growth_notice,garden_growth_notice_email,garden_growth_notice_push,watch_date,watch_start,watch_duration,watch_token, '+','.join([k+'_web' for k in NOTIFICATION_KINDS]+[k for kind in ('material_notice','contact_reply_notice','direct_message_notice') for k in (kind,kind+'_email',kind+'_push')])+', COALESCE(english_display_name(english_first_name,english_last_name,english_middle_initial),username,board_public_id(id)) AS public_id, (substr(id,1,11)="trialguest_") AS guest_trial FROM students WHERE id=?',(session.get('student_id'),)).fetchone()
+    return _validated_student(c, r)
+
+
+def learning_member_id():
+    """Resolve an active member without loading a booking or billing profile."""
+    if auth() or review_request() or session.get('review_scope') or not session.get('student_id'):
+        return None
+    with db() as c:
+        row = c.execute("""SELECT id,email,session_version,verified FROM students
+            WHERE id=? AND substr(id,1,11)<>'trialguest_'""", (session['student_id'],)).fetchone()
+        member = _validated_student(c, row)
+        return member['id'] if member else None
+
+
+def _validated_student(c, r):
     if not r or r['email'].endswith('@invite.blissful.invalid') or r['session_version']!=session.get('student_version',0) or (settings.PUBLIC and not r['verified']): return None
     if session.get('remember_token'):
         digest=hashlib.sha256(session['remember_token'].encode()).hexdigest()

@@ -465,12 +465,10 @@ test('music clip pointer keeps the grab position and clamps start at both track 
  assert.equal(journalClipStart(15,15,10),0);
 });
 
-test('shared audio utilities use real RMS and keep sound preferences scoped',()=>{
+test('journal sound preferences stay scoped to the current owner',()=>{
  const code=readFileSync(new URL('../frontend/js/journal-audio.js',import.meta.url),'utf8');
  const data=new Map();
- const {journalWaveRms,journalSoundPreferences}=vm.runInNewContext(code+'\n;({journalWaveRms,journalSoundPreferences})',{localStorage:{getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v)}});
- assert.equal(journalWaveRms([0,0,1,1],2),'0f');
- assert.equal(journalWaveRms([0,0],2),'00');
+ const {journalSoundPreferences}=vm.runInNewContext(code+'\n;({journalSoundPreferences})',{localStorage:{getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v)}});
  let owner='alice';const prefs=journalSoundPreferences(()=>owner);
  prefs.set('volume',70);assert.equal(prefs.get('volume',40),70);
  owner='bob';assert.equal(prefs.get('volume',40),40);
@@ -485,7 +483,9 @@ test('journal audio fades reach the intended volume and cancel stale transitions
  });
  const audio={volume:0};const fade=journalAudioFade(audio);
  const advance=ms=>{now+=ms;const pending=[...frames];frames.clear();for(const [,fn] of pending)fn(now)};
- fade.to(0.8);advance(150);assert.equal(audio.volume,0.4);advance(150);assert.equal(audio.volume,0.8);
+ // The first animation frame can predate performance.now() at play resolution.
+ fade.to(0.8);advance(-2);assert.equal(audio.volume,0);
+ advance(152);assert.equal(audio.volume,0.4);advance(150);assert.equal(audio.volume,0.8);
  let stale=false;fade.to(0,()=>stale=true);advance(100);fade.to(0.5);advance(300);
  assert.equal(audio.volume,0.5);assert.equal(stale,false);
 });

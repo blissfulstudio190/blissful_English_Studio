@@ -441,8 +441,38 @@ function renderPasses(){const pending=passOrdersOwner===student?.id&&student?pas
 let historyPage=1,historyOwner=null,guestHistoryIntent=false;
 function historyYear(r){let t=Number(r.created);if(!Number.isFinite(t)||t<=0)return 'unknown';return new Intl.DateTimeFormat('en',{timeZone:'Asia/Seoul',year:'numeric'}).format(new Date(t<1e12?t*1000:t));}
 function placePurchaseHistory(){const guest=!!student?.guest_trial,slot=$(guest?'#guestHistorySlot':'#profileHistorySlot'),card=$('#passHistoryCard');if(card.parentElement!==slot)slot.append(card);$('#guestHistorySlot').classList.toggle('hidden',!guest);$('#purchaseHistoryLink').classList.toggle('hidden',guest);$('#passes').classList.toggle('guest-history-mode',guest);}
-function renderPurchaseHistory(){placePurchaseHistory();renderStudentManualReceipts();renderStudentManualTransactions();const select=$('#historyYear'),owner=student?.id||null;if(historyOwner!==owner){historyOwner=owner;historyPage=1;select.value='all';}const old=select.value||'all',orders=(student?passOrders:[]).slice().sort((a,b)=>Number(b.created)-Number(a.created)),years=[...new Set(orders.map(historyYear))].sort((a,b)=>b.localeCompare(a));select.replaceChildren(new Option('전체','all'));for(const y of years)select.add(new Option(y==='unknown'?'날짜 미기록':y+'년',y));select.value=years.includes(old)?old:'all';const filtered=select.value==='all'?orders:orders.filter(r=>historyYear(r)===select.value);const total=Math.max(1,Math.ceil(filtered.length/5));historyPage=Math.max(1,Math.min(historyPage,total));const start=(historyPage-1)*5;renderOrders($('#passOrders'),filtered.slice(start,start+5));if(!filtered.length&&orders.length)$('#passOrders').textContent='선택한 연도의 구매 내역이 없습니다.';$('#historyPagination').classList.toggle('hidden',!filtered.length);$('#historyCount').textContent=filtered.length?`총 ${filtered.length}건 · ${start+1}–${Math.min(start+5,filtered.length)}건`:' ';const nav=$('#historyPages');nav.replaceChildren();function add(label,page,disabled=false,current=false){const b=button(label,'secondary'+(current?' active':''),()=>{historyPage=page;renderPurchaseHistory()});b.disabled=disabled||current;if(current)b.setAttribute('aria-current','page');nav.append(b);}if(total>1){add('‹ 이전',historyPage-1,historyPage===1);let pages=[...new Set([1,total,historyPage-1,historyPage,historyPage+1].filter(n=>n>=1&&n<=total))].sort((a,b)=>a-b);let prev=0;for(const n of pages){if(prev&&n-prev>1)nav.append(make('span','tiny','…'));add(String(n),n,false,n===historyPage);prev=n;}add('다음 ›',historyPage+1,historyPage===total);}}
-$('#historyYear').onchange=()=>{historyPage=1;renderPurchaseHistory()};
+function purchaseHistoryGroup(order){
+ if(orderRequestLabel(order))return order.request_kind;
+ if(order.status==='bank_pending'&&order.bank_cancel_requested_at)return 'cancel';
+ switch(order.status){
+  case 'bank_pending':case 'card_pending':return 'pending';
+  case 'bank_rejected':case 'card_cancelled':return 'cancel';
+  case 'refund_pending':case 'refunded':return 'refund';
+  case 'paid':return Number(order.amount)>0?'paid':'';
+  default:return '';
+ }
+}
+function renderPurchaseHistory(){
+ placePurchaseHistory();
+ renderStudentManualReceipts();
+ renderStudentManualTransactions();
+ const select=$('#historyYear'),status=$('#historyStatus'),owner=student?.id||null;
+ if(historyOwner!==owner){
+  historyOwner=owner;
+  historyPage=1;
+  select.value=status.value='all';
+ }
+ const old=select.value||'all';
+ const orders=(student?passOrders:[]).slice().sort((a,b)=>Number(b.created)-Number(a.created));
+ const years=[...new Set(orders.map(historyYear))].sort((a,b)=>b.localeCompare(a));
+ select.replaceChildren(new Option('전체 연도','all'));
+ for(const y of years)select.add(new Option(y==='unknown'?'날짜 미기록':y+'년',y));
+ select.value=years.includes(old)?old:'all';
+ const filtered=orders.filter(r=>
+  (select.value==='all'||historyYear(r)===select.value)&&
+  (status.value==='all'||purchaseHistoryGroup(r)===status.value));
+ const total=Math.max(1,Math.ceil(filtered.length/5));historyPage=Math.max(1,Math.min(historyPage,total));const start=(historyPage-1)*5;renderOrders($('#passOrders'),filtered.slice(start,start+5));if(!filtered.length&&orders.length)$('#passOrders').textContent='선택한 조건에 맞는 구매 내역이 없습니다.';$('#historyPagination').classList.toggle('hidden',!filtered.length);$('#historyCount').textContent=filtered.length?`총 ${filtered.length}건 · ${start+1}–${Math.min(start+5,filtered.length)}건`:' ';const nav=$('#historyPages');nav.replaceChildren();function add(label,page,disabled=false,current=false){const b=button(label,'secondary'+(current?' active':''),()=>{historyPage=page;renderPurchaseHistory()});b.disabled=disabled||current;if(current)b.setAttribute('aria-current','page');nav.append(b);}if(total>1){add('‹ 이전',historyPage-1,historyPage===1);let pages=[...new Set([1,total,historyPage-1,historyPage,historyPage+1].filter(n=>n>=1&&n<=total))].sort((a,b)=>a-b);let prev=0;for(const n of pages){if(prev&&n-prev>1)nav.append(make('span','tiny','…'));add(String(n),n,false,n===historyPage);prev=n;}add('다음 ›',historyPage+1,historyPage===total);}}
+$('#historyStatus').onchange=$('#historyYear').onchange=()=>{historyPage=1;renderPurchaseHistory()};
 $('#purchaseHistoryLink').onclick=()=>view('purchaseHistory');
 // Receipt presentation and export live in booking-receipts.js.
 $('#receiptPreviewDialog').addEventListener('close',()=>{receiptPreviewEpoch++;previewOrderId=null;$('#receiptPreviewBody').replaceChildren();$('#receiptPreviewBody').classList.remove('receipt-rendered');});

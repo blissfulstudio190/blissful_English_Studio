@@ -17,15 +17,9 @@ from studio_documents import (
     teacher_reader_document,
 )
 from studio_items import StudioActionError
+from studio_reader_library import check_reader_upload_folder, reader_document_title
 from studio_reader_usage import monthly_speech_usage, reader_document_count, reader_usage
 from studio_request_context import auth, body, error, review_request
-
-
-def reader_student_id():
-    if auth() or review_request() or session.get('review_scope'): return None
-    with context.db() as c:
-        member=context.student(c)
-        return member['id'] if member and not member['guest_trial'] else None
 
 
 def reserve_reader_document(owner):
@@ -42,7 +36,7 @@ def reserve_reader_document(owner):
 
 def reader_library_owner():
     if review_request() or session.get('review_scope'): return None
-    return 'teacher' if auth() else reader_student_id()
+    return 'teacher' if auth() else context.learning_member_id()
 
 
 def reader_upload_payload(x):
@@ -55,7 +49,9 @@ def reader_upload_payload(x):
     raw=base64.b64decode(data,validate=True)
     if not raw or len(raw)>READER_FILE_MAX or extension not in ('.pdf','.docx','.txt'):
         raise ValueError('Choose a PDF, DOCX or TXT file of at most 2 MB.')
-    return name, raw, extension, scan_page, x.get('save') is True
+    save = x.get('save') is True
+    title = reader_document_title(x['title']) if save and extension == '.txt' and 'title' in x else None
+    return name, raw, extension, scan_page, save, title, x.get('folder', '')
 
 
 def private_reader_upload_response(**data):
@@ -64,16 +60,21 @@ def private_reader_upload_response(**data):
     return response
 
 
-def cached_reader_upload(library_owner, digest, raw_size, scan_page):
+def cached_reader_upload(library_owner, digest, raw_size, scan_page, folder=''):
     with context.db() as c:
+        c.execute('BEGIN IMMEDIATE')
         reader_library_prune(c,time.time())
-        saved=c.execute('SELECT id,name,pages,position_page,position_offset,annotations,bookmarks,expires,page_notes,edit_rich,reading_areas FROM reader_library WHERE owner=? AND digest=?',(library_owner,digest)).fetchone()
+        saved=c.execute('SELECT id,name,folder,pages,position_page,position_offset,annotations,bookmarks,expires,page_notes,edit_rich,reading_areas FROM reader_library WHERE owner=? AND digest=?',(library_owner,digest)).fetchone()
+        if not saved and scan_page is None:
+            # Reject bad destinations before charging quota. Storage rechecks after extraction.
+            check_reader_upload_folder(c,library_owner,folder)
+        c.commit()
         if saved:
             cached=json.loads(saved['pages'])
             selected=cached if scan_page is None else [p for p in cached if p['page']==scan_page and p['text'].strip()]
             if selected:
                 return private_reader_upload_response(
-                    pages=selected,id=saved['id'],name=saved['name'],position_page=saved['position_page'],
+                    pages=selected,id=saved['id'],name=saved['name'],folder=saved['folder'],position_page=saved['position_page'],
                     position_offset=saved['position_offset'],annotations=json.loads(saved['annotations']),
                     bookmarks=json.loads(saved['bookmarks']),expires=saved['expires'],
                     page_notes=json.loads(saved['page_notes']),edit_rich=saved['edit_rich'],reading_areas=json.loads(saved['reading_areas']))
@@ -95,30 +96,38 @@ def update_reader_scan(c, library_owner, digest, scan_page, pages):
     return existing['id']
 
 
-def persist_reader_upload(library_owner, digest, name, raw, scan_page, pages):
+def persist_reader_upload(library_owner, digest, name, raw, scan_page, pages, title, folder=''):
     with context.db() as c:
         c.execute('BEGIN IMMEDIATE')
         if library_owner!='teacher' and not c.execute('SELECT 1 FROM students WHERE id=?',(library_owner,)).fetchone():
             raise StudioActionError('Sign in first.',403)
         reader_library_prune(c,time.time())
         if scan_page is None:
-            ident=reader_library_store(c,library_owner,Path(name).name,raw,pages,time.time())
+            ident=reader_library_store(c,library_owner,Path(name).name,raw,pages,time.time(),title=title,folder=folder)
         else:
             ident=update_reader_scan(c,library_owner,digest,scan_page,pages)
+        saved = dict(id=ident)
+        if ident:
+            # A concurrent save may own this content under a different title or folder.
+            row = c.execute('SELECT name,folder FROM reader_library WHERE owner=? AND id=?',
+                            (library_owner,ident)).fetchone()
+            saved['folder'] = row['folder']
+            if title is not None:
+                saved['name'] = row['name']
         c.commit()
-        return ident
+        return saved
 
 
 def reader_upload_owner(student_route):
     if student_route:
-        return reader_student_id()
+        return context.learning_member_id()
     return 'teacher' if auth() and not review_request() and not session.get('review_scope') else None
 
 
 def register_routes(app):
     @app.get('/api/student/reader/usage')
     def student_reader_usage():
-        owner=reader_student_id()
+        owner=context.learning_member_id()
         if not owner: return error('Member sign-in required.',403)
         day=context.now().date().isoformat()
         with context.db() as c:
@@ -140,18 +149,18 @@ def register_routes(app):
         if context.throttled('student-reader-document' if student_route else 'teacher-reader-document'):
             return error('Too many document requests. Try again shortly.',429)
         try:
-            name, raw, extension, scan_page, save = reader_upload_payload(body())
+            name, raw, extension, scan_page, save, title, folder = reader_upload_payload(body())
             library_owner=owner
             digest=hashlib.sha256(raw).hexdigest()
             if save:
-                cached=cached_reader_upload(library_owner,digest,len(raw),scan_page)
+                cached=cached_reader_upload(library_owner,digest,len(raw),scan_page,folder)
                 if cached is not None:
                     return cached
             if student_route and not reserve_reader_document(owner):
                 return error('오늘의 문서 읽기 한도에 도달했습니다. 내일 다시 이용해 주세요.',429)
             pages=teacher_reader_document(raw,extension,scan_page)
-            ident=persist_reader_upload(library_owner,digest,name,raw,scan_page,pages) if save else None
-            return private_reader_upload_response(pages=pages,id=ident)
+            saved=persist_reader_upload(library_owner,digest,name,raw,scan_page,pages,title,folder) if save else dict(id=None)
+            return private_reader_upload_response(pages=pages,**saved)
         except StudioActionError as exc:
             return error(str(exc),exc.status)
         except (ValueError,TypeError,KeyError,UnicodeError,ET.ParseError) as exc:

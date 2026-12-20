@@ -8,7 +8,9 @@ import unittest
 from contextlib import contextmanager
 from datetime import datetime
 from unittest.mock import patch
-from flask import Flask, request
+from flask import Flask, request, session
+import studio_request_context as context
+from studio_diary_social import comment_item, feed_item
 from studio_diary import register_diary
 
 
@@ -234,47 +236,84 @@ class DiaryTests(unittest.TestCase):
                                    music=clip,updated=row['updated']).status_code,200)
         self.assertEqual(self.client.get('/api/diary/community').json['items'][0]['music'],clip)
 
-    def test_open_music_verifies_original_license_before_save_and_public_playback(self):
-        route='/api/diary/open-music'
-        headers={'X-Test-Member':'alice'}
-        track='open:12345678-1234-4321-8765-123456789abc'
-        media='https://upload.wikimedia.org/wikipedia/commons/a/aa/Song.ogg'
-        license_url='https://creativecommons.org/licenses/by/4.0/'
-        row=dict(id=track[5:],source='wikimedia_audio',category='music',title='A song',
-                 creator='Original artist',license='by',license_url=license_url,duration=45000,
-                 foreign_landing_url='https://commons.wikimedia.org/wiki/File:Song.ogg',url=media)
-        info={'query':{'pages':[{'imageinfo':[{'url':media,'mime':'audio/ogg','extmetadata':{
-            'LicenseUrl':{'value':license_url},'Artist':{'value':'<b>Original artist</b>'}}}]}]}}
-        clip=dict(track=track,start=10,length=15)
-        design=dict(layout='paper',font='serif',ratio='square',photo='fit',**clip)
-        self.assertEqual(self.client.get(route+'?q=jazz').status_code,403)
-        self.assertEqual(self.client.get(route+'?ids=https://example.org').status_code,400)
-        self.assertEqual(self.post(action='save',original='Hello.',design=design).status_code,400)
-        with patch('studio_open_music_provider._fetch',return_value={'results':[row,dict(row,license='by-nc'),dict(row,url='https://evil.example/x')]}):
-            candidates=self.client.get(route+'?q=jazz',headers=headers).json['items']
-        self.assertEqual(len(candidates),1)
-        self.assertNotIn('media',candidates[0])
-        self.assertEqual(self.client.get(route+'?ids='+track).json['items'],[])
-        with patch('studio_open_music_provider._fetch',side_effect=[row,info]):
-            result=self.client.post(route+'/verify',json={'track':track},headers=headers)
+    def test_retired_music_catalog_is_unavailable_and_cannot_be_attached(self):
+        from studio_journal_tracks import music_clip, valid_music
+        route = '/api/diary/open-music'
+        track = 'open:12345678-1234-4321-8765-123456789abc'
+        clip = dict(track=track, start=10, length=15)
+        for headers in ({}, {'X-Test-Member': 'alice'}):
+            self.assertEqual(self.client.get(route+'?q=jazz', headers=headers).status_code, 404)
+            self.assertEqual(self.client.get(route+'?ids='+track, headers=headers).status_code, 404)
+            self.assertEqual(self.client.post(route+'/verify', json={'track':track}, headers=headers).status_code, 404)
+        self.assertFalse(valid_music(clip))
+        self.assertIsNone(music_clip(track, 10, 15))
+        design = dict(layout='paper', font='serif', ratio='square', photo='fit', **clip)
+        self.assertEqual(self.post(action='save', original='Hello.', design=design).status_code, 400)
+        row = self.post(action='save', original='Hello.').json['item']
+        self.assertEqual(self.post(action='design', design=design).status_code, 400)
+        self.assertEqual(self.post(action='publish', visibility='public', share_consent=True,
+                                   music=clip, updated=row['updated']).status_code, 400)
+        self.assertEqual(self.client.get('/api/diary/community').json['items'], [])
+        self.assertFalse(any('diary_open_music' in sql for sql in self.sql))
+
+    def test_studio_tracks_match_assets_and_can_be_shared_as_clips(self):
+        from pathlib import Path
+        from studio_journal_tracks import TRACKS, valid_music
+        import re
+        root=Path(__file__).resolve().parents[1]
+        script=(root/'frontend/js/journal-music.js').read_text(encoding='utf-8')
+        lengths={k:int(v) for k,v in re.findall(r"^  (\w+):\{genre:.*?seconds:(\d+),wave:'[a-f0-9]{76}'",script,re.M)}
+        self.assertEqual(lengths,TRACKS)
+        for key,seconds in TRACKS.items():
+            self.assertTrue(valid_music(dict(track=key,start=seconds-15,length=15)))
+            self.assertFalse(valid_music(dict(track=key,start=seconds-14,length=15)))
+        for key in ['lasttram','blueink','palmlane','tangerine','nightbus','postcards','smallhours',
+                    'glassriver','lilac','starlit','footpath','paperboat','cornerseat','oatmilk']:
+            self.assertIn(key,TRACKS)
+            self.assertGreater((root/'static/journal'/(key+'.mp3')).stat().st_size,10000)
+        song=dict(track='palmlane',start=3,length=15)
+        saved=self.post(action='save',original='A seaside walk',design=dict(layout='paper',font='serif',ratio='square',photo='fit',**song)).json['item']
+        result=self.post(action='publish',visibility='public',share_consent=True,music=song,updated=saved['updated'])
         self.assertEqual(result.status_code,200)
-        item=result.json['item']
-        self.assertEqual(item['media'],media)
-        self.assertEqual(item['artist'],'Original artist')
-        self.assertEqual(item['license'],license_url)
-        self.assertEqual(self.post(action='save',original='Hello.',design=dict(design,start=40)).status_code,400)
-        stored=self.post(action='save',original='Hello.',design=design).json['item']
-        self.assertEqual(stored['design'],design)
-        self.assertEqual(self.post(action='publish',visibility='public',share_consent=True,
-                                   music=clip,updated=stored['updated']).status_code,200)
+        self.assertEqual(self.client.get('/api/diary/community').json['items'][0]['music'],song)
+
+    def test_studio_full_catalog_and_custom_range(self):
+        import csv
+        from pathlib import Path
+        from studio_journal_tracks import TRACKS, valid_music
+        root=Path(__file__).resolve().parents[1]
+        script=(root/'frontend/js/journal-music.js').read_text(encoding='utf-8')
+        with (root/'static/journal/credits.csv').open(encoding='utf-8') as f:
+            records=list(csv.DictReader(f))
+        legacy={'spring','winter','variation1','variation25'}
+        self.assertEqual(len(TRACKS.keys()-legacy),300)
+        self.assertEqual(len(records),280)
+        self.assertEqual(len({r['source'] for r in records}),280)
+        self.assertEqual(len({r['id'] for r in records}),280)
+        for old in legacy:
+            self.assertEqual(TRACKS[old],45)
+            self.assertGreater(TRACKS[old+'full'],45)
+            self.assertIn("replacement:'"+old+"full'",script)
+            self.assertTrue((root/'static/journal'/(old+'full.mp3')).is_file())
+        streams=[]
+        for r in records:
+            key=r['id']
+            self.assertEqual(TRACKS[key],int(r['seconds']))
+            if not key.startswith('usuan'):
+                continue
+            self.assertTrue(r['source'].startswith('https://incompetech.com/music/royalty-free/mp3-royaltyfree/'))
+            self.assertEqual(r['license'],'https://creativecommons.org/licenses/by/4.0/')
+            if r['spotify_streams_2026_08_25']:
+                streams.append(int(r['spotify_streams_2026_08_25']))
+        self.assertEqual(len(streams),101)
+        self.assertEqual(streams,sorted(streams,reverse=True))
+        clip=dict(track='usuan1100772',start=64,length=54)
+        for bad in [dict(clip,length=0),dict(clip,length=-1),dict(clip,length=True),
+                    dict(clip,length=1.5),dict(clip,start=-1),dict(clip,length=9999)]:
+            self.assertFalse(valid_music(bad))
+        saved=self.post(action='save',original='Music',design=dict(layout='paper',font='serif',ratio='square',photo='fit',**clip)).json['item']
+        self.assertEqual(self.post(action='publish',visibility='public',share_consent=True,music=clip,updated=saved['updated']).status_code,200)
         self.assertEqual(self.client.get('/api/diary/community').json['items'][0]['music'],clip)
-        self.assertEqual(self.client.get(route+'?ids='+track).json['items'],[item])
-        wrong=json.loads(json.dumps(info))
-        wrong['query']['pages'][0]['imageinfo'][0]['extmetadata']['LicenseUrl']['value']='https://creativecommons.org/licenses/by-nc/4.0/'
-        with patch('studio_open_music_provider._fetch',side_effect=[row,wrong]):
-            self.assertEqual(self.client.post(route+'/verify',json={'track':track},headers=headers).status_code,422)
-        self.assertEqual(self.client.get(route+'?ids='+track).json['items'],[])
-        self.assertEqual(self.post(action='design',design=design).status_code,400)
 
     def test_public_music_requires_current_clip_consent_and_never_exposes_design(self):
         clip = dict(track='winter', start=20, length=15)
@@ -1091,6 +1130,49 @@ class DiaryTests(unittest.TestCase):
         self.assertEqual(self.post(action='save',original='Hello world',rich=['x']).status_code,400)
         self.assertEqual(self.post(action='save',original='New text').status_code,200)
         self.assertIsNone(self.get().json['items'][0]['rich'])
+
+
+class JournalSocialTests(unittest.TestCase):
+    """No booking, payment, Reader or lesson tables required."""
+    def test_member_without_lessons_and_excluded_sessions(self):
+        app = Flask(__name__)
+        app.secret_key = 'test'
+        db = sqlite3.connect(':memory:')
+        self.addCleanup(db.close)
+        db.row_factory = sqlite3.Row
+        db.execute('CREATE TABLE students(id TEXT, email TEXT, session_version INTEGER, verified INTEGER)')
+        db.executemany('INSERT INTO students VALUES(?,?,1,?)', [
+            ('member', 'a@example.org', 1), ('trialguest_1', 'b@example.org', 1),
+            ('invite', 'c@invite.blissful.invalid', 1), ('pending', 'd@example.org', 0)])
+        db.execute('CREATE TABLE student_remember_sessions(digest,student_id,version,expires)')
+        with app.test_request_context(), patch.object(context, 'db', return_value=db), \
+                patch.object(context.settings, 'PUBLIC', True):
+            self.assertIsNone(context.learning_member_id())
+            session['student_version'] = 1
+            for user in ['trialguest_1', 'missing', 'invite', 'pending']:
+                session['student_id'] = user
+                self.assertIsNone(context.learning_member_id())
+            session['student_id'] = 'member'
+            self.assertEqual(context.learning_member_id(), 'member')
+            for name, value in [('student_version', 0), ('review_scope', True), ('remember_token', 'revoked')]:
+                with patch.dict(session, {name: value}):
+                    self.assertIsNone(context.learning_member_id())
+
+    def test_feed_and_comments_only_project_approved_fields(self):
+        row = dict(day='2026-12-10:2', owner='a', corrected='Shared', visibility='public',
+                   shared_at='time', topic_title='Title', original='private', phone='private',
+                   feedback='private', booking='private', email='private', author='a',
+                   id='comment', text='Hi', created='time', likes=2, liked=0)
+        for viewer in (None, 'b', 'a'):
+            item = feed_item(row, viewer, 'A')
+            self.assertEqual(item.pop('edit_entry_id', None), row['day'] if viewer == 'a' else None)
+            self.assertEqual(item['can_delete'], viewer == 'a')
+            self.assertEqual(set(item), {'day','corrected','visibility','shared_at','topic_title',
+                                         'display_name','can_delete','post_key'})
+            comment = comment_item(row, viewer, 'A', moderator=False)
+            self.assertEqual(comment['can_delete'], viewer == 'a')
+            self.assertEqual(set(comment), {'id','display_name','text','created','likes','liked','can_delete'})
+        self.assertTrue(comment_item(row, 'mod', 'A', moderator=True)['can_delete'])
 
 
 if __name__=='__main__':

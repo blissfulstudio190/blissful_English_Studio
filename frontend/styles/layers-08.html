@@ -93,7 +93,7 @@ body:has(#account:not(.hidden)) footer #footerContact:empty{display:none}
  #account .home-calendar .day{height:clamp(28px,3.8vh,34px)!important}
  #account .home-calendar .calendar{gap:2px}
  #account .home-calendar .month{margin-bottom:3px}
- #account>.hero.home-availability-hero #homeCalendarTitle{font-size:clamp(23px,2.25vw,32px)!important;margin:1px 0 3px!important}
+ #account>.hero.home-availability-hero #homeCalendarTitle{margin:1px 0 3px!important}
  #account #homeBook{margin-bottom:4px;padding:5px 4px!important}
  #account .home-times #homeSlotTitle{margin:3px 0 4px}
  #account .home-times .slots button{padding:4px 3px!important;min-height:28px!important}
@@ -212,7 +212,7 @@ body:has(#account:not(.hidden)) footer #footerContact:empty{display:none}
 <style id="peer-lesson-tabs">
 #myLessonTabs:not(.hidden){display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:6px!important;padding:0!important;margin:0 0 12px!important;background:transparent!important;border:0!important;box-shadow:none!important;width:100%;min-width:0;align-items:stretch}
 #myLessonTabs button,#myLessonTabs button[aria-selected="true"]{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;box-sizing:border-box;width:100%!important;min-width:0!important;height:58px!important;min-height:58px!important;max-height:58px!important;margin:0!important;padding:6px 2px!important;background:transparent!important;border:0!important;color:var(--studio-ui-ink)!important;border-radius:9px!important;font-size:13px!important;font-weight:400!important;box-shadow:none!important;line-height:1.3;text-align:center;white-space:normal;transform:none!important}
-#myLessonTabs button.hidden{display:none!important}#myLessonTabs button svg{width:21px;height:21px;flex:none;color:inherit}#myLessonTabs button[aria-selected="true"]{background:var(--studio-lavender-surface)!important;color:var(--studio-lavender-ink)!important;border:0!important;box-shadow:inset 0 -3px var(--studio-ui-accent)!important}#myLessonTabs button:not([aria-selected="true"]):hover{background:var(--studio-feedback-surface)!important;border:0!important;box-shadow:none!important;transform:none!important}#myLessonTabs button:focus-visible{outline:2px solid #79639e!important;outline-offset:2px!important}
+#myLessonTabs button.hidden{display:none!important}#myLessonTabs button svg{width:21px;height:21px;flex:none;color:inherit}#myLessonTabs button[aria-selected="true"]{background:var(--studio-lavender-surface)!important;color:var(--studio-lavender-ink)!important;border:0!important}#myLessonTabs button:not([aria-selected="true"]):hover{background:var(--studio-feedback-surface)!important;border:0!important;box-shadow:none!important;transform:none!important}#myLessonTabs button:focus-visible{outline:2px solid #79639e!important;outline-offset:2px!important}
 #myLessons #studentMaterialsPage.hidden,#lessonNotesTabPanel.hidden{display:none!important}#myLessons #studentMaterialsPage>.teacher-page-heading{margin-top:0}#myLessons #studentMaterialsBack.hidden{display:none!important}
 @media(max-width:600px){#myLessonTabs:not(.hidden){grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:3px!important}#myLessonTabs button,#myLessonTabs button[aria-selected="true"]{height:49px!important;min-height:49px!important;max-height:49px!important;font-size:11px!important;padding:6px 2px!important;gap:3px}#myLessonTabs button svg{width:19px;height:19px}}
 </style>
@@ -691,13 +691,19 @@ button.compact-action,.bank-depositor-edit button{min-height:var(--studio-compac
 
 <style id="community-brand-refresh">
 .header-community-menu .community-menu-icon{width:20px!important;height:20px!important;flex:0 0 20px!important;stroke-width:1.5!important;fill:none}
-.community-page-heading{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;min-width:0}
-.community-page-heading h1{display:flex;align-items:center;gap:8px;margin:0!important;line-height:1.2;font-size:clamp(23px,2.8vw,32px)!important;white-space:nowrap}
+.community-page-heading{display:flex;align-items:center;gap:8px;min-width:0}
+.community-page-heading h1{display:flex;align-items:center;gap:8px;min-width:0;margin:0!important;line-height:1.2}
 .community-page-heading .community-title-icon{width:28px;height:28px;flex:0 0 28px;stroke-width:1.5;fill:none;color:#796393}
-.community-page-heading .community-intro{color:#756782;font-size:13px;font-weight:400;line-height:1.45;margin:0!important}
+.community-page-heading h1>span{min-width:0;overflow-wrap:anywhere}
+.community-page-heading .community-intro{
+ flex:1 1 0;min-width:min(4em,40%);margin:0!important;color:#535d52;
+ font:400 max(15px,.9375rem)/1.35 "Gowun Dodum",var(--studio-ui-font,sans-serif);
+ text-align:start;word-break:keep-all;overflow-wrap:anywhere;text-wrap:pretty
+}
+.journal-archive-heading .community-intro{min-width:2.2em}
 #dailyBeatitudes .daily-head{margin-bottom:10px}
 #reviews .reviews-heading{flex:1;min-width:0}
-@media(max-width:760px){.community-page-heading{flex-direction:column;align-items:flex-start;gap:5px}.community-page-heading h1{font-size:24px!important}.community-page-heading .community-title-icon{width:26px;height:26px;flex-basis:26px}.community-page-heading .community-intro{font-size:12px}}
+@media(max-width:760px){.community-page-heading .community-title-icon{width:26px;height:26px;flex-basis:26px}}
 </style>
 
 
@@ -856,9 +862,9 @@ button.compact-action,.bank-depositor-edit button{min-height:var(--studio-compac
 <style id="student-purchase-history">
 /* Measure the history card, which can be narrower than the viewport in both profile and guest views. */
 #passHistoryCard{container:purchase-history / inline-size;--purchase-action-width:7.25rem}
-#passHistoryCard .history-heading{margin-bottom:8px;align-items:center}
-#passHistoryCard .history-heading label{width:auto;margin:0 0 0 auto}
-#passHistoryCard .history-heading select{min-width:6rem;min-height:44px}
+#passHistoryCard .history-heading{margin-bottom:8px;align-items:center;gap:8px}
+#passHistoryCard .purchase-filters{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-left:auto;max-width:100%}
+#passHistoryCard .history-heading select{width:auto;max-width:100%;min-width:0;min-height:44px;margin:0;padding-inline:8px}
 #passHistoryCard .topup-history-row{
  display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:8px 16px;
  min-width:0;padding:10px 12px;margin:0;border:1px solid var(--studio-surface-border,#e6dfeb);border-radius:10px;background:#fff
@@ -894,8 +900,8 @@ button.compact-action,.bank-depositor-edit button{min-height:var(--studio-compac
 }
 @container purchase-history (min-width:32rem){
  /* Keep the amount and status on the same right edge regardless of action count. */
- #passHistoryCard .topup-history-row{grid-template-columns:minmax(0,1fr) auto 7rem;column-gap:12px}
- #passHistoryCard .purchase-summary{grid-area:1/1/2/-1;grid-template-columns:subgrid;column-gap:12px}
+ #passHistoryCard .topup-history-row{grid-template-columns:minmax(0,1fr) auto 6.5rem;column-gap:8px}
+ #passHistoryCard .purchase-summary{grid-area:1/1/2/-1;grid-template-columns:subgrid;column-gap:8px}
  #passHistoryCard .purchase-summary>:is(.topup-history-title,.history-date){grid-column:1}
  #passHistoryCard .purchase-summary>:is(.topup-history-price,.pill){grid-column:3}
  #passHistoryCard .topup-history-row>.history-actions{

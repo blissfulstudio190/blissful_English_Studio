@@ -1,13 +1,13 @@
 // Responsive, role-aware navigation. Keep the real destinations mounted and expose
 // only overflowing destinations through a compact menu, with their original actions.
-function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority=()=>false,pinPrimary=()=>false,maxVisible=()=>Infinity,fixedGrid=()=>false}){
+function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority=()=>false,pinPrimary=()=>false,maxVisible=()=>Infinity,fixedGrid=()=>false,onOpen=()=>{}}){
  const menu=document.createElement('div');menu.className='studio-adaptive-menu';menu.hidden=true;
  root.append(menu);root.setAttribute('data-adaptive-nav','');
  trigger.classList.add('studio-adaptive-trigger');trigger.setAttribute('aria-expanded','false');
  const baseLabel=trigger.getAttribute('aria-label')||'더보기';
  const events=new AbortController(),signal=events.signal;
  let frame=0,layoutKey='',overflow=[],disposed=false;
- const close=()=>{trigger.setAttribute('aria-expanded','false');trigger.setAttribute('aria-label',baseLabel);menu.hidden=true;menu.replaceChildren()};
+ const close=()=>{trigger.setAttribute('aria-expanded','false');trigger.setAttribute('aria-label',trigger.dataset.menuLabel||baseLabel);menu.hidden=true;menu.replaceChildren()};
  function cloneDestination(source){
   const copy=source.cloneNode(true);
   for(const node of [copy,...copy.querySelectorAll('[id]')])node.removeAttribute('id');
@@ -22,11 +22,12 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
   if(copy.matches('details'))copy.removeAttribute('open');
   return copy;
  }
- function open(){
+ function open(keyboard){
   if(!overflow.length)return;menu.replaceChildren(...overflow.map(cloneDestination));menu.hidden=false;
-  trigger.setAttribute('aria-expanded','true');trigger.setAttribute('aria-label','메뉴 닫기');
+  trigger.setAttribute('aria-expanded','true');trigger.setAttribute('aria-label','메뉴 닫기');onOpen(menu);
+  if(keyboard&&pinPrimary())menu.querySelector('button:not([disabled]),summary')?.focus({preventScroll:true});
  }
- trigger.addEventListener('click',()=>menu.hidden?open():close(),{signal});
+ trigger.addEventListener('click',e=>menu.hidden?open(e.detail===0):close(),{signal});
  root.addEventListener('keydown',e=>{if(e.key==='Escape'&&!menu.hidden){e.preventDefault();e.stopPropagation();close();trigger.focus({preventScroll:true})}},{signal});
  document.addEventListener('pointerdown',e=>{if(!root.contains(e.target)&&!menu.hidden)close()},{signal});
  function layout(){
@@ -46,7 +47,7 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
    trigger.toggleAttribute('data-adaptive-unused',!overflow.length);
    actual.forEach(el=>{el.toggleAttribute('data-adaptive-overflow',!kept.has(el));if(!kept.has(el)&&el.matches('details'))el.removeAttribute('open')});
   }
-  // Student actions wrap within their own row, even on a secondary page.
+  // Student destinations share one responsive row on every page.
   if(pinPrimary()){
    all.forEach(el=>el.removeAttribute('data-adaptive-overflow'));
    items.filter(priority).forEach(el=>kept.add(el));
@@ -108,7 +109,7 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
 (()=>{
  const nav=document.getElementById('studioHeaderNav'),toggle=document.getElementById('studioHeaderMenuToggle');
  if(!nav||!toggle)return;
- const primary={student:['studentNav','bookNav','passNav'],teacher:['adminCalendarNav','extraNav','teacherReaderNav'],guest:['aboutNav','passNav','headerStudentSignIn']};
+ const primary={student:['studentNav','bookNav','passNav','profileNav','headerCommunity'],teacher:['adminCalendarNav','extraNav','teacherReaderNav'],guest:['aboutNav','passNav','headerStudentSignIn']};
  const community={dailyBeatitudes:'dailyNav',sevenBeatitudes:'sevenBeatitudesNav',reviews:'reviewNav'};
  const purchases={passes:'passNav',cart:'passNav',checkout:'passNav',orderReceived:'passNav'};
  const views={
@@ -119,8 +120,77 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
  const links=[...nav.querySelectorAll('button.link')],path=toggle.querySelector('svg path');
  const sources=()=>[...nav.querySelectorAll('.nav-left > button.link,.nav-right > button.link,.header-student-session > button.link,#headerCommunity')];
  let role='';
- const strip=installStudioAdaptiveNavigation(nav,toggle,{sources,active:el=>el.getAttribute('aria-current')==='page'||!!el.querySelector('[aria-current="page"]'),priority:el=>el.hasAttribute('data-compact-primary'),pinPrimary:()=>role==='student',maxVisible:available=>document.body.dataset.studioSessionRole!=='guest'&&available<380?1:Infinity});
- nav.addEventListener('click',event=>{if(event.target.closest('button[data-compact-primary]'))strip.close()});
+ const communityMenu=nav.querySelector('#headerCommunity');
+ const portrait=document.createElement('img');
+ portrait.alt='';portrait.hidden=true;document.getElementById('profileNav')?.prepend(portrait);
+ portrait.onerror=()=>{portrait.hidden=true};
+ const normalTitle=toggle.title;
+ const profileShortcuts=[
+  ['history','구매 내역','M5 3h14v18l-4-2-3 2-3-2-4 2zM9 8h6M9 12h6'],
+  ['messages','개인 메시지','M3 5h18v14H3zM3 6l9 7 9-7'],
+  ['personal','설정','M3 7h4m4 0h10M3 17h10m4 0h4M7 7a2 2 0 1 0 4 0a2 2 0 1 0-4 0M13 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0']
+ ];
+ const notices=document.getElementById('siteNoticeBar');
+ function placeNotices(){
+  if(!notices)return;
+  if(role==='student'){
+   if(notices.parentNode!==nav)nav.insertBefore(notices,toggle);
+  }else if(notices.parentNode===nav)nav.before(notices);
+ }
+ function visitPane(pane){
+  const profile=document.getElementById('profileNav');
+  if(!profile||profile.hidden||profile.classList.contains('hidden')||role!=='student')return;
+  strip.close();
+  profile.click();
+  if(document.getElementById('profile')?.getClientRects().length)selectProfilePane(pane);
+ }
+ function alignPanel(panel,button){
+  if(!panel||!panel.getClientRects().length)return;
+  const anchor=button.getBoundingClientRect(),parent=panel.offsetParent.getBoundingClientRect();
+  const left=Math.max(6,Math.min(anchor.right,document.documentElement.clientWidth-6)-panel.offsetWidth);
+  panel.style.left=(left-parent.left)+'px';panel.style.right='auto';
+  panel.style.top=(anchor.bottom-parent.top+4)+'px';
+  panel.style.maxHeight=Math.max(100,window.innerHeight-anchor.bottom-12)+'px';
+ }
+ function arrangeMenu(menu){
+  if(role!=='student')return;
+  if(communityMenu)communityMenu.open=false;
+  const profile=document.getElementById('profileNav');
+  if(profile){
+
+   const shortcuts=profileShortcuts.map(([pane,label,d])=>{
+    const item=document.createElement('button');
+    item.type='button';item.className='link studio-adaptive-item';
+    item.dataset.shortcut=pane;
+    item.innerHTML='<svg class="header-menu-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="'+d+'"/></svg><span class="header-menu-label">'+label+'</span>';
+    item.addEventListener('click',()=>visitPane(pane));
+    return item;
+   });
+   menu.prepend(...shortcuts);
+  }
+  alignPanel(menu,toggle);
+ }
+ const strip=installStudioAdaptiveNavigation(nav,toggle,{sources,onOpen:arrangeMenu,active:el=>el.getAttribute('aria-current')==='page'||!!el.querySelector('[aria-current="page"]'),priority:el=>el.hasAttribute('data-compact-primary'),pinPrimary:()=>role==='student',maxVisible:available=>document.body.dataset.studioSessionRole!=='guest'&&available<380?1:Infinity});
+ nav.addEventListener('click',event=>{if(event.target.closest('button[data-compact-primary],#siteNoticeBell'))strip.close()});
+ const communityButton=communityMenu?.querySelector('summary');
+ const communityPanel=communityMenu?.querySelector('.header-community-menu');
+ function alignOpenMenus(){
+  if(role==='student')alignPanel(nav.querySelector(':scope > .studio-adaptive-menu'),toggle);
+  if(communityMenu?.open)alignPanel(communityPanel,communityButton);
+ }
+ communityMenu?.addEventListener('toggle',()=>{
+  if(communityMenu.open){strip.close();alignOpenMenus()}
+ });
+ communityMenu?.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&communityMenu.open){communityMenu.open=false;communityButton.focus()}
+ });
+ window.addEventListener('resize',alignOpenMenus);
+ if(typeof ResizeObserver==='function')new ResizeObserver(alignOpenMenus).observe(nav);
+ function setAvatar(value){
+  const photo=role==='student'&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(value||'')?value:'';
+  if(!photo){portrait.hidden=true;portrait.removeAttribute('src')}
+  else if(portrait.getAttribute('src')!==photo){portrait.hidden=false;portrait.src=photo}
+ }
  function sync(view){
   const nextRole=document.body.dataset.studioSessionRole||'guest';
   const destinations=primary[nextRole]||primary.guest,activeId=views[nextRole]?.[view];
@@ -129,15 +199,106 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
    const selected=link.id===activeId&&!link.hidden&&!link.classList.contains('hidden');
    if(selected&&link.getAttribute('aria-current')!=='page')link.setAttribute('aria-current','page');else if(!selected&&link.hasAttribute('aria-current'))link.removeAttribute('aria-current');
   }
-  if(role!==nextRole){role=nextRole;strip.close()}
+  if(role!==nextRole){
+   role=nextRole;
+   if(communityMenu)communityMenu.open=false;
+   const panel=nav.querySelector(':scope > .studio-adaptive-menu');
+   panel.removeAttribute('style');
+   panel.id='studioHeaderOptions';toggle.setAttribute('aria-controls',panel.id);
+   toggle.dataset.menuLabel=role==='student'?'더보기':'메뉴';
+   toggle.title=role==='student'?'더보기':normalTitle;
+   strip.close();
+  }
+  if(communityButton){
+   communityMenu.toggleAttribute('data-compact-primary',role==='student');
+   communityButton.setAttribute('aria-label','커뮤니티');
+  }
+
+  placeNotices();
+  setAvatar(typeof student==='object'?student?.avatar:null);
   strip.schedule();
  }
- window.StudioCompactNavigation=Object.freeze({sync});
+ window.StudioCompactNavigation=Object.freeze({sync,setAvatar});
  toggle.hidden=false;
  new MutationObserver(()=>{const expanded=toggle.getAttribute('aria-expanded')==='true';path?.setAttribute('d',expanded?'M6 6l12 12M18 6L6 18':'M4 6h16M4 12h16M4 18h16')}).observe(toggle,{attributes:true,attributeFilter:['aria-expanded']});
  sync(typeof currentStudioView==='string'?currentStudioView:'account');
 })();
 
+// STUDIO_WORKSPACE_TABS
+// Keep native disclosure semantics and mount only the open panel above its row.
+let activeStudioDropdown=null;
+function bindStudioDropdown(details,panel,{align='end',enabled=()=>true}={}){
+ const summary=details.querySelector(':scope > summary');
+ let events=null;
+ function cleanup(){
+  if(!events)return;
+  events.abort();events=null;
+  if(activeStudioDropdown===close)activeStudioDropdown=null;
+  if(panel.hidePopover&&panel.matches(':popover-open'))panel.hidePopover();
+  panel.removeAttribute('popover');
+  panel.classList.remove('studio-dropdown-panel');
+  for(const prop of ['top','left','max-width','max-height'])panel.style.removeProperty(prop);
+ }
+ function close(restore=false){
+  details.open=false;cleanup();
+  if(restore)summary.focus({preventScroll:true});
+ }
+ function fit(){
+  if(!events)return;
+  if(!details.open||!enabled()){cleanup();return}
+  const rect=summary.getBoundingClientRect(),gap=2,edge=6;
+  if(!rect.width||rect.bottom<=0||rect.top>=innerHeight){close();return}
+  // Viewport rectangles include CSS zoom. Fixed coordinates use the panel's CSS units.
+  const scale=rect.width/summary.offsetWidth;
+  const width=document.documentElement.clientWidth/scale,height=innerHeight/scale;
+  const left=rect.left/scale,top=rect.top/scale,bottom=rect.bottom/scale;
+  panel.style.maxWidth=Math.max(0,width-2*edge)+'px';
+  const below=height-bottom-gap-edge,above=top-gap-edge,needed=panel.scrollHeight+2;
+  const side=panel.offsetWidth+gap;
+  if(Math.max(above,below)<needed&&(left>=side+edge||width-rect.right/scale>=side+edge)){
+   panel.style.maxHeight=Math.max(0,height-2*edge)+'px';
+   panel.style.left=(left>=side+edge?left-side:rect.right/scale+gap)+'px';
+   panel.style.top=Math.max(edge,Math.min(top,height-edge-panel.offsetHeight))+'px';
+  }else{
+   const flip=below<needed&&above>below;
+   panel.style.maxHeight=Math.max(0,flip?above:below)+'px';
+   panel.style.top=(flip?top-gap-panel.offsetHeight:bottom+gap)+'px';
+   const start=align==='start'?left:rect.right/scale-panel.offsetWidth;
+   panel.style.left=Math.max(edge,Math.min(start,width-edge-panel.offsetWidth))+'px';
+  }
+ }
+ function sync(){
+  summary.setAttribute('aria-expanded',String(details.open));
+  if(!details.open||!details.isConnected||!enabled()){cleanup();return}
+  if(events){fit();return}
+  activeStudioDropdown?.();activeStudioDropdown=close;
+  events=new AbortController();
+  const {signal}=events;
+  panel.classList.add('studio-dropdown-panel');
+  if(panel.showPopover){panel.setAttribute('popover','manual');panel.showPopover()}
+  function dismiss(event){if(!details.contains(event.target))close()}
+  document.addEventListener('pointerdown',dismiss,{signal,capture:true});
+  document.addEventListener('focusin',dismiss,{signal,capture:true});
+  document.addEventListener('keydown',event=>{
+   if(event.key==='Escape'&&!event.defaultPrevented){event.preventDefault();close(true)}
+  },{signal});
+  window.addEventListener('resize',fit,{signal,passive:true});
+  document.addEventListener('scroll',event=>{if(!panel.contains(event.target))fit()},{signal,capture:true,passive:true});
+  const observer=new ResizeObserver(fit);
+  observer.observe(panel);observer.observe(summary);
+  signal.addEventListener('abort',()=>observer.disconnect(),{once:true});
+  fit();
+ }
+ new MutationObserver(sync).observe(details,{attributes:true,attributeFilter:['open']});
+ sync();
+ return close;
+}
+
+// Static menus use the same positioning as controls created on demand.
+for(const panel of document.querySelectorAll('details > [data-studio-dropdown]')){
+ bindStudioDropdown(panel.parentElement,panel);
+}
+// End shared disclosure helper
 // Reuse the measured strip for larger secondary workspace menus. The three
 // journal destinations use a fixed equal-width grid and never overflow.
 (()=>{

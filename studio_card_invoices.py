@@ -60,10 +60,13 @@ def _notify(path, reference):
             with connection.getresponse() as response:
                 if not 200 <= response.status < 300:
                     _LOG.warning('MacroDroid rejected a card alert (HTTP %s).', response.status)
+                    return False
+                return True
         finally:
             connection.close()
     except (OSError, http.client.HTTPException, ValueError):
         _LOG.warning('MacroDroid card alert failed. Check pending card orders manually.')
+        return False
 
 
 _wake = threading.Event()
@@ -97,12 +100,27 @@ def prepare_alert(c, order_id, student, duration, quantity, amount, created, rec
     return lambda: _notify(path, reference)
 
 
+def _send_alerts(keys):
+    if not keys:
+        return
+    try:
+        from studio_notification_dispatch import push_invoice_alerts
+        push_invoice_alerts(keys, time.time())
+    except Exception:
+        _LOG.warning('Immediate invoice push unavailable. Scheduled dispatch will check stored notices.')
+
+
 def _tick():
     if not (_queue_enabled() and settings.PUBLIC and not settings.STAGING and not settings.REVIEW_MODE):
         return
     config = _device()
     if config:
-        return queue.dispatch(settings.DB, time.time(), _eligible, lambda delivery: _notify(config[0], delivery))
+        alerts = []
+        try:
+            return queue.dispatch(settings.DB, time.time(), _eligible,
+                                  lambda delivery: _notify(config[0], delivery), alerts=alerts)
+        finally:
+            _send_alerts(alerts)
 
 
 def _worker():
@@ -191,18 +209,29 @@ def invoice_details():
 
 
 def device_event(event):
-    if event not in ('claim', 'authorize', 'sent', 'low', 'sufficient'):
+    if event not in ('claim', 'authorize', 'sent', 'low', 'sufficient', 'screen-off'):
         return context.error('Not found.', 404)
     return _handle(event)
 
 
 def _handle(event):
-    config = _configuration()
+    config = _device() if event == 'screen-off' else _configuration()
     if not config:
         return context.error('Not found.', 404)
     auth = request.headers.get('Authorization', '')
     if not hmac.compare_digest(auth.encode(), ('Bearer ' + config[1]).encode()):
         return context.error('Unauthorized.', 401)
+    if event == 'screen-off':
+        if (settings.STAGING or settings.REVIEW_MODE or context.review_request()
+                or not settings.PUBLIC or not _queue_enabled()):
+            return context.error('Not found.', 404)
+        if (request.args or request.content_length is None or request.content_length > 64
+                or request.get_json(silent=True) != {} or any(name in request.headers for name in
+                    ('X-Order-Id', 'X-Webhook-Order-Id', 'X-Invoice-Claim'))):
+            return context.error('Invalid device event.', 400)
+        from studio_notification_dispatch import record_screen_off
+        record_screen_off(time.time())
+        return '', 204
     reference = request.headers.get('X-Order-Id', '')
     # The direct macro sends both the trigger value and its local snapshot.
     # Never silently substitute another order if they differ.
@@ -242,7 +271,9 @@ def _event(event, reference):
             if state == 'valid' and event == 'claim':
                 selected.append((_order(conn, job['order_id']), job['recipient_phone']))
             return state
-        result = queue.transition(c, event, reference, claim, time.time(), validate)
+        alerts = []
+        result = queue.transition(c, event, reference, claim, time.time(), validate, alerts=alerts)
+    _send_alerts(alerts)
     if not result:
         return context.error('Invoice unavailable.', 409)
     if event == 'claim':

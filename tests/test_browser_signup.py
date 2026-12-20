@@ -546,7 +546,7 @@ class BrowserSignup(unittest.TestCase):
                 ''')
                 for signed_in in (False,True):
                     page.evaluate("(v)=>document.body.classList.toggle('studio-member-nav',v)",signed_in)
-                    for width,expected in ((390,'28px'),(1366,'36px')):
+                    for width,expected in ((390,'24px'),(700,'24px'),(701,'28px'),(1366,'28px')):
                         page.set_viewport_size({'width':width,'height':800})
                         for selector in ('#bookingGreeting','.pass-page-title','#historyGreeting','.profile-page-title'):
                             self.assertEqual(page.locator(selector).evaluate('e=>getComputedStyle(e).fontSize'),expected,selector)
@@ -573,7 +573,7 @@ class BrowserSignup(unittest.TestCase):
                         title=page.locator('#'+ident+' .payment-page-heading')
                         self.assertEqual(title.evaluate('e=>getComputedStyle(e).backgroundColor'),'rgba(0, 0, 0, 0)',ident)
                         self.assertEqual(title.evaluate('e=>getComputedStyle(e).position'),'static',ident)
-                        self.assertEqual(title.locator('h1').evaluate('e=>getComputedStyle(e).fontSize'),'28px' if width<=700 else '36px',ident)
+                        self.assertEqual(title.locator('h1').evaluate('e=>getComputedStyle(e).fontSize'),'24px' if width<=700 else '28px',ident)
                         self.assertLessEqual(page.locator('#'+ident).evaluate('e=>e.scrollWidth-e.clientWidth'),1,ident)
             finally:
                 browser.close()
@@ -606,7 +606,7 @@ class BrowserSignup(unittest.TestCase):
                         self.assertLessEqual(box['x']+box['width'],width+1,name)
                         if name == 'teacher-profile':
                             heading = section.locator('h1')
-                            self.assertGreaterEqual(float(heading.evaluate('(el)=>parseFloat(getComputedStyle(el).fontSize)')),25)
+                            self.assertEqual(heading.evaluate('el=>getComputedStyle(el).fontSize'),'24px' if width<=700 else '28px')
                             self.assertLessEqual(page.locator('#teacherProfileSpeechVoice').bounding_box()['width'],361)
                         if name == 'teacher-messages' and width > 760:
                             self.assertGreaterEqual(page.locator('.teacher-split').bounding_box()['height'],520)
@@ -946,7 +946,11 @@ class BrowserSignup(unittest.TestCase):
                 page=browser.new_page()
                 page.set_content(styles+'''
                     <main class="wrap">
-                      <section id="account"><div class="hero"><h1 id="homeTitle">예약 가능 시간</h1></div></section>
+                      <section id="account"><div class="hero home-availability-hero"><h1 id="homeCalendarTitle">예약 가능 시간</h1></div></section>
+                      <section id="authPage"><div class="auth-page"><div id="studentAuthCard" class="card"><h1 id="authHeading">로그인</h1></div></div></section>
+                      <section id="orderReceived"><div class="bank-received-card"><h1 id="statusTitle">주문 접수</h1></div></section>
+                      <section id="teacherReaderPage"><div class="reader-hero"><h1 id="readerTitle" class="reader-page-title">Reader</h1></div></section>
+                      <section id="adminAllNotesPage" class="choosing-note-materials"><div class="teacher-library"><div class="teacher-page-heading"><h2 id="teacherLibraryTitle">자료실</h2></div></div></section>
                       <section id="passes"><div id="passPurchaseCard"><div class="pass-purchase-heading"><h1 id="passTitle">수강권 충전</h1></div><label id="formLabel">수업 시간</label><button id="action" class="primary">충전하기</button></div></section>
                       <section id="studentMaterialsPage"><div class="teacher-page-heading"><h2 id="materialsTitle">수업 자료</h2></div><div class="card"><h2 id="cardHeading">자료 목록</h2></div></section>
                       <section id="teacherMessagesPage"><div class="teacher-page-heading"><h2 id="messagesTitle">개인 메시지</h2></div></section>
@@ -958,7 +962,9 @@ class BrowserSignup(unittest.TestCase):
                 css=lambda selector,prop:page.locator(selector).evaluate('(el,prop)=>getComputedStyle(el)[prop]',prop)
                 for width in (390,1366):
                     page.set_viewport_size({'width':width,'height':800})
-                    for selector in ('#homeTitle','#passTitle','#materialsTitle','#messagesTitle','#reviewTitle','#englishTitle','#journalTitle'):
+                    for selector in ('#homeCalendarTitle','#passTitle','#materialsTitle','#messagesTitle','#reviewTitle',
+                                     '#englishTitle','#journalTitle','#authHeading','#statusTitle','#readerTitle','#teacherLibraryTitle'):
+                        self.assertEqual(css(selector,'fontSize'),'24px' if width<=700 else '28px',selector)
                         self.assertIn('Gowun Dodum',css(selector,'fontFamily'),selector)
                         self.assertIn('Studio Georgia Latin',css(selector,'fontFamily'),selector)
                         self.assertEqual(css(selector,'fontWeight'),'400',selector)
@@ -1266,6 +1272,47 @@ class BrowserSignup(unittest.TestCase):
                 page=browser.new_page()
                 page.set_content(styles+'<main class="wrap"><section id="orderReceived"></section><section id="purchaseHistory"><div id="passHistoryCard"></div></section><section id="extras" data-student-management="payments"><div id="teacherOrders" class="student-compact-order-detail"></div></section></main>')
                 page.add_script_tag(content=helpers+component)
+                # Use the actual profile controls and order renderer, with synthetic orders only.
+                filters=browser.new_page()
+                profile=(ROOT/'frontend/pages/student-profile.html').read_text()
+                card=profile[profile.index('<div id="profileHistorySlot">'):profile.index('<section class="card" id="profileCert')]
+                filters.set_content(styles+'<main id="profile"><div class="profile-history-notifications">'+card+
+                                    '</main><div id="guestHistorySlot"></div><a id="purchaseHistoryLink"></a><div id="passes"></div>')
+                history_js=js[js.index('let historyPage='):js.index("$('#purchaseHistoryLink').onclick")]
+                filters.add_script_tag(content=helpers+component+"""
+                    const $=s=>document.querySelector(s);
+                    function renderStudentManualReceipts(){}
+                    function renderStudentManualTransactions(){}
+                    const passOrders=['card_pending','paid','refunded','bank_pending','bank_rejected','paid','paid']
+                      .map((status,i)=>({id:String(i),status,duration:50,quantity:4,amount:190000,
+                        created:Date.UTC(i===6?2025:2026,10,20-i)/1000,payment_method:status.startsWith('bank')?'bank':'card',
+                        invoice_auto:true,can_cancel_card:false,payment_live:1}));
+                    Object.assign(passOrders[5],{request_kind:'refund',request_state:'pending'});
+                """+history_js+'renderPurchaseHistory();')
+                for width,scale in ((1280,100),(844,100),(390,100),(320,100),(390,130)):
+                    filters.set_viewport_size({'width':width,'height':800})
+                    filters.evaluate("n=>document.documentElement.style.fontSize=n+'%'",scale)
+                    year,status=[filters.locator(s).bounding_box() for s in ('#historyYear','#historyStatus')]
+                    self.assertEqual(year['height'],status['height'])
+                    self.assertGreaterEqual(year['height'],44)
+                    self.assertEqual(year['y'],status['y'])
+                    self.assertAlmostEqual(status['x']-year['x']-year['width'],8,delta=1)
+                    self.assertLessEqual(status['x']+status['width'],width)
+                    ends=filters.locator('#passOrders .history-actions button:last-child').evaluate_all(
+                        'bs=>bs.map(b=>Math.round(b.getBoundingClientRect().right))')
+                    self.assertEqual(len(set(ends)),1,ends)
+                filters.locator('#historyPages button').last.click()
+                filters.select_option('#historyYear','2026')
+                self.assertIn('1–5',filters.inner_text('#historyCount'))
+                for state,count in [('paid',1),('pending',2),('refund',2),('cancel',1)]:
+                    filters.select_option('#historyStatus',state)
+                    self.assertEqual(filters.locator('#passOrders .topup-history-row').count(),count)
+                filters.select_option('#historyYear','2025')
+                self.assertIn('선택한 조건',filters.inner_text('#passOrders'))
+                filters.evaluate("student.id='other';passOrders.length=0;renderPurchaseHistory()")
+                self.assertEqual(filters.input_value('#historyStatus'),'all')
+                self.assertEqual(filters.input_value('#historyYear'),'all')
+                filters.close()
                 for width,height in ((1366,900),(390,844),(844,390),(320,730)):
                     page.set_viewport_size({'width':width,'height':height})
                     for state in ('queued','offered','claimed','sending','review','sent','failed','stopped'):
@@ -1370,8 +1417,8 @@ class BrowserSignup(unittest.TestCase):
                         self.assertAlmostEqual(r['offset'],0,delta=1,msg=r)
                         if r['w']>=512*scale/100:
                             self.assertGreaterEqual(r['verticalOverlap'],44,msg=r)
-                            self.assertGreaterEqual(r['hgap'],11,msg=r)
-                            self.assertAlmostEqual(r['priceArea'],7*16*scale/100+12,delta=1,msg=r)
+                            self.assertGreaterEqual(r['hgap'],8,msg=r)
+                            self.assertAlmostEqual(r['priceArea'],6.5*16*scale/100+8,delta=1,msg=r)
                             self.assertLessEqual(r['h'],88*scale/100,r)
                         else:
                             self.assertAlmostEqual(r['alignment'],0,delta=1,msg=r)
