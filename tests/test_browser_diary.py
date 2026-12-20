@@ -4990,6 +4990,13 @@ class BrowserDiary(unittest.TestCase):
             btn(a,'닫기').click()
             a.evaluate("view('sevenBeatitudes')")
             a.locator('#sevenBeatitudesFilters').get_by_text('친구',exact=True).click(timeout=7000)
+            for width,height in [(320,740),(390,844),(844,390),(1366,900)]:
+                a.set_viewport_size(dict(width=width,height=height))
+                expect(btn(a,'정원')).to_be_visible()
+                self.assertLess(a.locator('.friend-sheet .friend-top').bounding_box()['height'],64)
+                row=a.locator('.friend-sheet .person')
+                self.assertTrue(row.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
+                self.assertLess(row.bounding_box()['height'],80)
             btn(a,'정원').click()
             btn(a,'물주기').click()
             expect(btn(a,'오늘 물주기 완료')).to_be_disabled()

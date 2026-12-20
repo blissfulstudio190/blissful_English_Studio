@@ -15,10 +15,14 @@ window.studioFriends=(()=>{
  .friend-sheet button:disabled,#learningGarden .friend-strip button:disabled{opacity:.72}
  .friend-sheet input{flex:1 1 118px}
  .friend-sheet .friend-line+*,.friend-sheet section>*+*{margin-top:10px}
- .friend-sheet header strong{font:400 22px/1.4 'Gowun Dodum',sans-serif}
- .friend-sheet header button{min-width:42px}
+ .friend-sheet .friend-top strong{font:400 22px/1.4 'Gowun Dodum',sans-serif}
+ .friend-sheet .friend-top button{min-width:42px}
  .friend-sheet .person{padding:10px 0;border-top:1px solid #dae2d8}
- .friend-sheet .person strong{flex-basis:90px}
+ .friend-sheet .person strong{flex-basis:52px}
+ .friend-sheet section>strong{display:block;margin-top:14px}
+ .friend-sheet .person button{padding-inline:9px}
+ .friend-sheet .person button[aria-label]{min-width:40px}
+ @media(max-width:359px){dialog.friend-sheet{padding:12px}.friend-sheet .person button{padding-inline:7px}}
  .friend-sheet small{display:block;color:#51655b;font-size:14px}
  .friend-sheet .garden-visit{text-align:center;padding:12px;background:linear-gradient(#eff5ed,#f9f5e8);border-radius:16px}
  .garden-visit svg{width:min(180px,52vw);max-height:36dvh;display:block;margin:auto}
@@ -33,7 +37,7 @@ window.studioFriends=(()=>{
  @media(max-height:450px){dialog.friend-sheet{padding:10px}.friend-sheet .thread{max-height:35dvh}}
  `);
  document.head.append(style);
- const dialog=el('dialog','','friend-sheet'),header=el('header','','friend-line'),body=el('section'),status=el('div');
+ const dialog=el('dialog','','friend-sheet'),header=el('div','','friend-line friend-top'),body=el('section'),status=el('div');
  dialog.setAttribute('aria-labelledby','friendTitle');status.setAttribute('role','status');
  dialog.append(header,body,status);document.body.append(dialog);
  const line=(...nodes)=>{const row=el('div','','friend-line');row.append(...nodes);return row};
