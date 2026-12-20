@@ -126,62 +126,6 @@ class BrowserSignup(unittest.TestCase):
             finally:
                 browser.close()
 
-    def test_notification_panel_separates_actions_and_fits_landscape(self):
-        from studio_page import load_studio_page
-        source = load_studio_page()
-
-        def offline(route):
-            if route.request.resource_type == 'document':
-                return route.fulfill(content_type='text/html', body=source)
-            if '/api/' in route.request.url:
-                return route.fulfill(json={'student': None, 'teacher': False, 'items': []})
-            route.abort()
-
-        with sync_playwright() as p:
-            browser = p.chromium.launch(headless=True, args=['--no-sandbox'])
-            try:
-                page = browser.new_page()
-                page.route('**/*', offline)
-                page.goto('https://studio.example/')
-                page.wait_for_function('sessionReady')
-                dialog = page.locator('#siteNoticeDialog')
-                for role in ('student', 'teacher'):
-                    page.evaluate("""role => {
-                        admin = role === 'teacher';
-                        student = admin ? null : {id: 7};
-                        document.body.dataset.studioSessionRole = role;
-                        siteNoticePage = 1;
-                        siteNoticeRows = Array.from({length: 13}, (_, i) => ({
-                            id: String(i), title: '새 수업 자료', detail: 'Reading ' + i,
-                            read: i % 2 === 0, created: 1797700000
-                        }));
-                        document.querySelector('#siteNoticeDialog').showModal();
-                        paintSiteNotices();
-                    }""", role)
-                    self.assertEqual(dialog.locator('.site-notice-item').count(), 6)
-                    self.assertEqual(dialog.locator('#siteNoticeFilter').is_visible(), role == 'teacher')
-                    for width, height in ((1280, 900), (390, 844), (320, 700), (844, 390)):
-                        with self.subTest(role=role, width=width):
-                            page.set_viewport_size({'width': width, 'height': height})
-                            self.assertTrue(dialog.evaluate("""panel => {
-                                const bounds = panel.getBoundingClientRect();
-                                const buttons = [...panel.querySelectorAll('button,select')]
-                                    .map(b => b.getBoundingClientRect()).filter(b => b.width);
-                                return bounds.bottom <= innerHeight && bounds.right <= innerWidth &&
-                                    panel.scrollWidth <= panel.clientWidth + 1 &&
-                                    buttons.every((a, i) => a.width >= 44 && a.height >= 44 &&
-                                        buttons.slice(i + 1).every(b => Math.max(
-                                            b.left - a.right, a.left - b.right,
-                                            b.top - a.bottom, a.top - b.bottom
-                                        ) >= 5.9));
-                            }"""))
-                    dialog.get_by_role('button', name='다음 페이지').click()
-                    self.assertEqual(dialog.locator('[aria-current="page"]').inner_text(), '2')
-                    page.keyboard.press('Escape')
-                    dialog.wait_for(state='hidden')
-            finally:
-                browser.close()
-
     def test_notification_preferences_mobile_channels_and_setup_reason(self):
         import re
         from studio_page import ROOT,load_studio_page

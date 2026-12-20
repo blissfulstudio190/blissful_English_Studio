@@ -1660,15 +1660,16 @@ class ResponsiveStudyLayout(unittest.TestCase):
 
         html = load_studio_page()
         student = {'id': 'demo', 'name': 'Sample', 'enrollment_status': 'active'}
+        teacher = False
         notices = [dict(id=str(i), title='수업 시작 알림', detail='Lesson Notes', read=True,
-                        created=1797731000) for i in range(7)]
+                        created=1797731000) for i in range(13)]
 
         def serve(route):
             path = urlsplit(route.request.url).path
             if route.request.resource_type == 'document':
                 return route.fulfill(content_type='text/html; charset=utf-8', body=html)
             if path == '/api/student/me':
-                return route.fulfill(json=dict(student=student, teacher=False))
+                return route.fulfill(json=dict(student=None if teacher else student, teacher=teacher))
             if path == '/api/studio/notification-center':
                 return route.fulfill(json=dict(items=notices, unread=0))
             if path.startswith('/api/'):
@@ -1680,31 +1681,46 @@ class ResponsiveStudyLayout(unittest.TestCase):
             try:
                 page = browser.new_page(service_workers='block')
                 page.route('**/*', serve)
-                page.goto('https://studio.test/?page=passes')
-                expect(page.locator('body')).to_have_attribute('data-studio-session-role', 'student')
-                for width in (320, 1440):
-                    page.set_viewport_size({'width': width, 'height': 844})
-                    for trigger, panel in (('#studioHeaderMenuToggle', '#studioHeaderNav .studio-adaptive-menu'),
-                                           ('#headerCommunity>summary', '#headerCommunity .header-community-menu'),
-                                           ('#siteNoticeBell', '#siteNoticeDialog')):
-                        with self.subTest(width=width, panel=panel):
-                            page.locator(trigger).click()
-                            menu = page.locator(panel)
-                            expect(menu).to_be_visible()
-                            expect(menu).to_have_css('padding', '1px')
-                            if panel == '#siteNoticeDialog':
-                                expect(menu.locator('.site-notice-item')).to_have_count(6)
-                                expect(menu.locator('#siteNoticeList')).to_have_css('gap', '0px')
-                            else:
-                                expect(menu).to_have_css('gap', '0px')
-                            self.assertTrue(menu.evaluate("""menu => {
-                                const box = menu.getBoundingClientRect();
-                                const items = [...menu.querySelectorAll('button,summary,select')].filter(b => b.offsetHeight);
-                                return box.left >= 0 && box.right <= innerWidth && menu.scrollWidth <= menu.clientWidth + 1
-                                    && items.length > 0 && items.every(b => b.offsetHeight >= 44 && b.offsetWidth >= 44);
-                            }"""))
-                            page.keyboard.press('Escape')
-                            expect(menu).to_be_hidden()
+                for teacher in (False, True):
+                    role = 'teacher' if teacher else 'student'
+                    page.goto('https://studio.test/?page=' + ('admin' if teacher else 'passes'))
+                    expect(page.locator('body')).to_have_attribute('data-studio-session-role', role)
+                    for width, height in ((320, 844), (390, 844), (844, 390), (1440, 900)):
+                        page.set_viewport_size({'width': width, 'height': height})
+                        panels = [('#siteNoticeBell', '#siteNoticeDialog')]
+                        if not teacher and width in (320, 1440):
+                            panels.extend([('#studioHeaderMenuToggle', '#studioHeaderNav .studio-adaptive-menu'),
+                                           ('#headerCommunity>summary', '#headerCommunity .header-community-menu')])
+                        for trigger, panel in panels:
+                            with self.subTest(role=role, width=width, panel=panel):
+                                page.locator(trigger).click()
+                                menu = page.locator(panel)
+                                expect(menu).to_be_visible()
+                                notices_open = panel == '#siteNoticeDialog'
+                                expect(menu).to_have_css('padding', '4px' if notices_open else '1px')
+                                expect(menu).to_have_css('gap', '6px' if notices_open else '0px')
+                                self.assertTrue(menu.evaluate("""menu => {
+                                    const box = menu.getBoundingClientRect();
+                                    const items = [...menu.querySelectorAll('button,summary,select')].filter(b => b.offsetHeight);
+                                    return box.left >= 0 && box.right <= innerWidth && menu.scrollWidth <= menu.clientWidth + 1
+                                        && items.length > 0 && items.every(b => b.offsetHeight >= 44 && b.offsetWidth >= 44);
+                                }"""))
+                                if notices_open:
+                                    expect(menu.locator('.site-notice-item')).to_have_count(6)
+                                    expect(menu.locator('#siteNoticeList')).to_have_css('gap', '6px')
+                                    self.assertEqual(menu.locator('#siteNoticeFilter').is_visible(), teacher)
+                                    self.assertTrue(menu.evaluate("""panel => {
+                                        const buttons = [...panel.querySelectorAll('button,select')]
+                                            .map(b => b.getBoundingClientRect()).filter(b => b.width);
+                                        return panel.getBoundingClientRect().bottom <= innerHeight &&
+                                            buttons.every((a, i) => buttons.slice(i + 1).every(b =>
+                                                Math.max(b.left - a.right, a.left - b.right,
+                                                         b.top - a.bottom, a.top - b.bottom) >= 5.9));
+                                    }"""))
+                                    menu.get_by_role('button', name='다음 페이지').click()
+                                    expect(menu.locator('[aria-current="page"]')).to_have_text('2')
+                                page.keyboard.press('Escape')
+                                expect(menu).to_be_hidden()
             finally:
                 browser.close()
 
