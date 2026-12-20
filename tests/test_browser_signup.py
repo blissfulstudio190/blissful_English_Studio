@@ -1182,7 +1182,7 @@ class BrowserSignup(unittest.TestCase):
         function receiptDisplayNumber(r){return r.id}
         function expiryMillis(){return Date.now()+10000}
         function expiryLabel(){return '2027-01-31'}
-        function orderDate(){return '2026년 12월 20일'}
+        function orderDate(r){return new Date(r.created*1000).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'long',day:'numeric',hour:'numeric',minute:'2-digit',hour12:true})}
         function appendCashReceipt(){}
         function make(tag,cls,text){const e=document.createElement(tag);e.className=cls;if(text)e.textContent=text;return e}
         function button(text,cls,fn){const e=make('button',cls,text);e.onclick=fn;return e}
@@ -1238,6 +1238,56 @@ class BrowserSignup(unittest.TestCase):
                         label=page.evaluate('state=>invoiceLabel({invoice_state:state})',state)
                         self.assertEqual(label,{'sent':'청구서 발송 완료','review':'청구서 발송 확인 필요',
                                                 'failed':'청구서 발송 실패','stopped':'청구서 발송 중단'}.get(state,'청구서 발송중'))
+                # Exercise the paired orders together, including a profile card narrower
+                # than the viewport. Button layout follows the card, not the device width.
+                for width,height,card_width,scale in ((1366,900,756,100),(1366,900,600,100),
+                                                    (844,390,710,100),(390,844,350,100),
+                                                    (320,730,272,100),(390,844,350,130),
+                                                    (1366,900,756,130)):
+                    page.set_viewport_size({'width':width,'height':height})
+                    page.evaluate("""([w,scale])=>{
+                        const card=document.querySelector('#passHistoryCard');
+                        document.documentElement.style.fontSize=scale+'%';
+                        card.style.width=w+'px';card.style.maxWidth='100%';
+                        const r={id:'a',payment_method:'card',status:'card_pending',amount:370000,
+                                 duration:50,quantity:8,invoice_auto:true,can_cancel_card:false,created:1797728400};
+                        renderOrders(card,[r,{...r,id:'b',amount:190000,quantity:4,created:1797638400,
+                            paid_at:1797638600,status:'paid',payment_live:1}]);
+                    }""",[card_width,scale])
+                    history=page.locator('#passHistoryCard')
+                    self.assertEqual(history.locator('button').all_text_contents(),
+                                     ['주문 보기','취소 요청','영수증 보기','환불 요청'])
+                    for opened in (False,True):
+                        history.locator('details').evaluate_all('(els,v)=>els.forEach(e=>e.open=v)',opened)
+                        sizes=history.evaluate("""card=>Array.from(card.querySelectorAll('.topup-history-row'),row=>{
+                            const box=s=>row.querySelector(s).getBoundingClientRect();
+                            const summary=box('summary'),price=box('.topup-history-price'),actions=box('.history-actions');
+                            const buttons=Array.from(row.querySelectorAll('button'),b=>b.getBoundingClientRect());
+                            return {w:card.clientWidth,h:row.getBoundingClientRect().height,
+                              inside:[card,row,...row.querySelectorAll('summary,button,.purchase-payment,.history-actions')]
+                                   .every(e=>e.scrollWidth<=e.clientWidth+1),
+                              offset:summary.right-price.right,alignment:actions.left-summary.left,
+                              hgap:actions.left-summary.right,vgap:actions.top-box('details').bottom,
+                              buttonGap:buttons[1].left-buttons[0].right,buttons:buttons.map(b=>[b.left,b.width,b.height])};
+                        })""")
+                        a,b=sizes
+                        self.assertEqual(a['buttons'],b['buttons'],(width,scale,opened,sizes))
+                        for r in sizes:
+                            self.assertTrue(r['inside'],(width,scale,opened,r))
+                            if r['w']>=400:
+                                self.assertLessEqual(r['offset'],28,r)
+                            if r['w']>=688*scale/100:
+                                self.assertAlmostEqual(r['hgap'],16,delta=1,msg=r)
+                                if not opened:
+                                    self.assertLessEqual(r['h'],88,r)
+                            else:
+                                self.assertAlmostEqual(r['alignment'],0,delta=1,msg=r)
+                                self.assertAlmostEqual(r['vgap'],8,delta=1,msg=r)
+                            if r['w']>256*scale/100:
+                                self.assertAlmostEqual(r['buttonGap'],8,delta=1,msg=r)
+                    if width==1366 and scale==100 and card_width==756:
+                        self.assertGreaterEqual(a['w'],688,a)
+                page.evaluate("document.querySelector('#passHistoryCard').removeAttribute('style');document.documentElement.style.fontSize=''")
                 # A request is not a cancellation or a refund. Show one action for each
                 # payment state and never prompt for payment while cancellation is pending.
                 for width,height in ((320,730),(844,390),(1366,900)):
